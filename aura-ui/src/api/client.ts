@@ -606,3 +606,10 @@ export function getMemoryReflectionProposals(signal?: AbortSignal): Promise<{
     method: "GET", cache: "no-store", signal,
   });
 }
+
+export function reviewSemanticIntent(text: string, signal?: AbortSignal): Promise<{
+  status: "disabled" | "unavailable" | "advisory";
+  intent: "agenda" | "system_status" | "scene_view" | "unknown";
+}> {
+  return request("/api/assistant/intent-review", { method: "POST", cache: "no-store", signal, body: JSON.stringify({ text }) });
+}

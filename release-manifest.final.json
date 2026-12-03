@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-03T14:22:58.710416+00:00",
-  "git_commit": "6f729689df5e9615ac5f2341f8b97da52eba96e0",
+  "generated_at": "2026-12-03T14:27:17.535653+00:00",
+  "git_commit": "315b51f2598fb80ff9dc5ee1b940954150ba3048",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:79c0beeeb7cb21b5ec4f82fa45bd978d9df78d19bb00f6763e866078c93ccf7f",
-  "file_count": 508,
+  "release_digest": "sha256:6b55872a80691698341036a62ec60b7ad63016c44d30efa63dfadd470242a4ae",
+  "file_count": 510,
   "files": [
     {
       "path": ".gitattributes",
@@ -66,7 +66,7 @@
     },
     {
       "path": "aura-ui/src/api/client.ts",
-      "sha256": "9b90006178f2e89ae7d1f2dec3421f4795e31d826369e61f411740ffae20066a"
+      "sha256": "5e34c7548f8f8bbd56b0e85fac9cc386b2b2a3e695939ec6830ae314bc0d7ea5"
     },
     {
       "path": "aura-ui/src/api/contracts.ts",
@@ -78,7 +78,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "e43e493fddf33eae1b6ce47b1df0b27bce3dcce65b0f0494e9bcd82d674af6e5"
+      "sha256": "fcf1106a35c80a4c93c6f673424a5c8f4432b08bce924189c5f106ad371236ce"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -171,6 +171,10 @@
     {
       "path": "aura-ui/src/components/OfflinePhotoStudio.tsx",
       "sha256": "0f1c6d27e9d1de3d399ca89d4092d2cd7864b1079837f5c7dcd186fa74e5d85d"
+    },
+    {
+      "path": "aura-ui/src/components/SemanticIntentReview.tsx",
+      "sha256": "7b25b308f68595ab7314fd770a73b851dae5a3a88f8bc29a7c414c3e27fa6575"
     },
     {
       "path": "aura-ui/src/components/StageCControlPanel.tsx",
@@ -454,7 +458,7 @@
     },
     {
       "path": "core/src/aura_core/application/api.py",
-      "sha256": "57c53bba707ecfe09fa6c72d583fd181770b77af9f0bdb8afc27e3ef408d2e9e"
+      "sha256": "c4554f81d5946db4ed9e4b651679de162ea48cbca220967102d112bd6748b63b"
     },
     {
       "path": "core/src/aura_core/application/approval_api.py",
@@ -755,6 +759,10 @@
     {
       "path": "core/src/aura_core/application/semantic_consolidation.py",
       "sha256": "13c3fd33f7045acdcc539c007a48cb47308a871631a08185fc8995c93c365a63"
+    },
+    {
+      "path": "core/src/aura_core/application/semantic_intent_review.py",
+      "sha256": "cd0380e592d738d0fb63e22cff4fd5548fc19688cf25dd00910efdf58894ff5c"
     },
     {
       "path": "core/src/aura_core/application/service.py",

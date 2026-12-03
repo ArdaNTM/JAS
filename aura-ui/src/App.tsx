@@ -10,6 +10,7 @@ import CapabilityWorkbench from "./components/CapabilityWorkbench";
 import CapabilityAndToolCenter from "./components/CapabilityAndToolCenter";
 import ChatTranscript, { type ChatTurn } from "./components/ChatTranscript";
 import EvolutionReviewPanel from "./components/EvolutionReviewPanel";
+import SemanticIntentReview from "./components/SemanticIntentReview";
 import OfflinePhotoStudio from "./components/OfflinePhotoStudio";
 import StageCControlPanel from "./components/StageCControlPanel";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -850,7 +851,7 @@ export default function App() {
           <a href="http://localhost:8766/" target="_blank" rel="noopener noreferrer">Bağımsız Owner incelemesini aç</a>
           <details><summary>Olay günlüğü</summary>{telemetry.map((line, index) => <p key={index}>{line}</p>)}</details>
         </section>,
-        voice: <><section className="astral-card" aria-label="Sesli olay bildirimleri">
+        voice: <><SemanticIntentReview draft={command} blocked={blocked} /><section className="astral-card" aria-label="Sesli olay bildirimleri">
           <h3>SESLİ OLAY BİLDİRİMLERİ</h3>
           <p>Bu oturumda görev bitişlerini ve onay bekleyen görevleri, ayrıntı okumadan bildirir.</p>
           <button type="button" className="astral-pill" aria-pressed={announcements.enabled}

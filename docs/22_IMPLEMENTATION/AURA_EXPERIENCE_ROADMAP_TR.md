@@ -30,3 +30,5 @@ Bu plan 24 modülün uygulama sırasını ve kabul sınırlarını tanımlar. Yo
 | 6 | Windows paketi | Temiz makinede sabit sürümlü kurulum ve sağlık kontrolü; veri taşıma, yedekleme ve geri yükleme ayrı doğrulanır. |
 
 İlk dilim yalnızca ekrandaki 3B sahnenin görüntüleme kontrollerine yerel Türkçe ifade desteği ekler. Bir cihaz komutu değildir; taslak ses metninden kendiliğinden çalışmaz ve eklenti veya kalıcı veri oluşturmaz. Gerçek ajanda verisi bağlanmadan “bugün ne yapacağım?” için kayıt uydurulmaz.
+
+Yerel modelle niyet önizlemesi, Ollama çalışan kurulumda `AURA_SEMANTIC_INTENT_REVIEW_ENABLED=1` ile ayrıca etkinleştirilir. Yalnızca açıkça seçilen komut taslağı, sayısal döngü adresindeki Ollama'ya gönderilir. Öneri bir yetki veya eylem değildir. Üç kategori ve bilinmiyor dışında model çıktısı gösterilmez.

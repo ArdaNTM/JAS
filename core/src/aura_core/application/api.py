@@ -46,6 +46,7 @@ from aura_core.evolution.offline_feature_preview import apply_offline_feature_pr
 from aura_core.evolution.self_patch_review import SelfPatchReview
 from aura_core.application.task_memory import TaskMemoryCoordinator
 from aura_core.application.ollama_completion import OllamaJSONCompletionProvider
+from aura_core.application.semantic_intent_review import advisory_intent, numeric_loopback_base
 from aura_core.application.self_tool_synthesis import ToolCandidate
 from aura_core.application.persona_policy import PersonaPolicy
 from aura_core.application.reflexion import ExperimentBudget, ProceduralSkillLibrary, ReflexionExperimentLoop
@@ -388,6 +389,11 @@ class AssistantRespondResponse(BaseModel):
     assistant_reply: str
     model: str
     degraded: bool = False
+
+class SemanticIntentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    text: str = Field(min_length=1, max_length=400)
+
 
 class SpeechTranscriptionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -1830,6 +1836,36 @@ def create_api(
         if worker is None:
             return {"mode": "disabled", "groups": [], "authorization_granted": False}
         return worker.goal_tree()
+
+    intent_enabled = os.getenv("AURA_SEMANTIC_INTENT_REVIEW_ENABLED", "0") == "1"
+    intent_base = numeric_loopback_base(resolved_backend_config.endpoint)
+    intent_model = (OllamaJSONCompletionProvider(
+        base_url=intent_base, model=config.model, timeout_seconds=6.0, trust_env=False,
+    ) if intent_enabled and config.runtime.casefold() == "ollama" and intent_base else None)
+    intent_lock = asyncio.Lock()
+
+    @app.post("/api/assistant/intent-review")
+    async def review_semantic_intent(
+        body: SemanticIntentRequest,
+        http_request: Request,
+        principal_id: str = Depends(authenticated_principal),
+    ) -> JSONResponse:
+        require_local_client(http_request)
+        if principal_id != "local_owner":
+            raise HTTPException(status_code=403, detail="Local Owner intent review required")
+        headers = {"Cache-Control": "no-store"}
+        if intent_model is None:
+            return JSONResponse({"status": "disabled", "intent": "unknown"}, headers=headers)
+        if intent_lock.locked():
+            raise HTTPException(status_code=429, detail="Intent review already in progress")
+        async with intent_lock:
+            try:
+                async with asyncio.timeout(7):
+                    intent = await advisory_intent(intent_model, body.text)
+            except Exception:
+                # The input and provider payload must not appear in client errors or logs.
+                return JSONResponse({"status": "unavailable", "intent": "unknown"}, headers=headers)
+        return JSONResponse({"status": "advisory", "intent": intent}, headers=headers)
 
     @app.get("/api/background-thinking/status")
     def background_thinking_status(
