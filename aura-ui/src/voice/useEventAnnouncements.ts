@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { synthesizeLocalSpeech } from "../api/client";
+import { getResearchCompletionNotice, synthesizeLocalSpeech } from "../api/client";
 import type { TaskEvent } from "../hooks/useTaskEvents";
-import { approvalNotice, isVoiceQuietHour, operationalVoiceNotice, taskVoiceNotice, type OperationalNotice, type VoiceNotice } from "./eventAnnouncements";
+import { approvalNotice, isVoiceQuietHour, operationalVoiceNotice, researchVoiceNotice, taskVoiceNotice, type OperationalNotice, type VoiceNotice } from "./eventAnnouncements";
 import { OrderedAudioPlayback } from "./orderedAudioPlayback";
 
 type AudioRun = { enabledSince: number; player: OrderedAudioPlayback; pending: AbortController | null;
@@ -14,6 +14,26 @@ export function useEventAnnouncements(taskId: string | null, events: TaskEvent[]
   const [enabled, setEnabled] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [playing, setPlaying] = useState(false);
+  const [research, setResearch] = useState<unknown>(null);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    const controller = new AbortController();
+    async function poll() {
+      if (!alive || !active.current) return;
+      try {
+        const response = await getResearchCompletionNotice(controller.signal);
+        if (alive && !controller.signal.aborted) setResearch(response.notice);
+      } catch {
+        // This optional read must never interrupt regular voice operation.
+      }
+      if (alive) timer = window.setTimeout(() => void poll(), 5000);
+    }
+    let timer = window.setTimeout(() => void poll(), 1500);
+    return () => { alive = false; controller.abort(); window.clearTimeout(timer); };
+  }, [enabled]);
+
 
   function release() {
     const run = active.current;
@@ -81,7 +101,8 @@ export function useEventAnnouncements(taskId: string | null, events: TaskEvent[]
       run.candidate = null;
       return;
     }
-    const next = priority ?? warning ?? terminal;
+    const completeResearch = mark(researchVoiceNotice(research, run.enabledSince, now));
+    const next = priority ?? warning ?? completeResearch ?? terminal;
     // Keep at most one short-lived candidate while the current response ends.
     if (next) run.candidate = { notice: next, expires: now + 15_000 };
     const candidate = run.candidate;
@@ -109,7 +130,7 @@ export function useEventAnnouncements(taskId: string | null, events: TaskEvent[]
         }
       }
     })();
-  }, [taskId, events, awaitingApproval, blocked, operational]);
+  }, [taskId, events, awaitingApproval, blocked, operational, research]);
 
   return { enabled, feedback, playing, toggle };
 }

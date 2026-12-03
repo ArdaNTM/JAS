@@ -852,7 +852,11 @@ export default function App() {
           <a href="http://localhost:8766/" target="_blank" rel="noopener noreferrer">Bağımsız Owner incelemesini aç</a>
           <details><summary>Olay günlüğü</summary>{telemetry.map((line, index) => <p key={index}>{line}</p>)}</details>
         </section>,
-        voice: <><SemanticIntentReview draft={command} blocked={blocked} /><section className="astral-card" aria-label="Sesli olay bildirimleri">
+        voice: <><SemanticIntentReview draft={command} blocked={blocked} sceneOpen={Boolean(hologramTarget)}
+          onNavigate={(target) => {
+            if (target === "system_status") showDrawer();
+            if (target === "scene_view" && hologramTarget) { setMainView("hud"); closeDrawer(); }
+          }} /><section className="astral-card" aria-label="Sesli olay bildirimleri">
           <h3>SESLİ OLAY BİLDİRİMLERİ</h3>
           <p>Bu oturumda görev bitişlerini, onay bekleyen görevleri ve yerel servis uyarılarını ayrıntı okumadan bildirir.</p>
           <button type="button" className="astral-pill" aria-pressed={announcements.enabled}

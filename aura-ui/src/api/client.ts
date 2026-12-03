@@ -630,3 +630,7 @@ export function getActivationReadiness(signal?: AbortSignal): Promise<{
 }> {
   return request("/api/evolution/activation-readiness", { cache: "no-store", signal });
 }
+
+export function getResearchCompletionNotice(signal?: AbortSignal): Promise<{ notice: unknown }> {
+  return request("/api/reasoning/completion-notice", { cache: "no-store", signal });
+}

@@ -3,6 +3,7 @@ import { reviewSemanticIntent } from "../api/client";
 
 type Result = Awaited<ReturnType<typeof reviewSemanticIntent>>;
 type Display = { input: string; result: Result };
+export type IntentNavigation = "system_status" | "scene_view";
 const categoryText: Record<Result["intent"], string> = {
   agenda: "Günlük plan. Bu yorum takvimi okumaz; henüz bağlı ajanda yok.",
   system_status: "Sistem durumunu görüntüleme. Herhangi bir tarama veya değişiklik yapılmadı.",
@@ -10,7 +11,9 @@ const categoryText: Record<Result["intent"], string> = {
   unknown: "Bu cümle için güvenilir, izinli bir kategori bulunamadı.",
 };
 
-export default function SemanticIntentReview({ draft, blocked }: { draft: string; blocked: boolean }) {
+export default function SemanticIntentReview({ draft, blocked, sceneOpen, onNavigate }: {
+  draft: string; blocked: boolean; sceneOpen: boolean; onNavigate: (target: IntentNavigation) => void;
+}) {
   const request = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [display, setDisplay] = useState<Display | null>(null);
@@ -43,5 +46,11 @@ export default function SemanticIntentReview({ draft, blocked }: { draft: string
     {shown && <p role="status">{shown.status === "disabled" ? "Yerel niyet önizlemesi bu kurulumda kapalı."
       : shown.status === "unavailable" ? "Yerel model hazır değil. Komut taslağı değişmedi."
       : categoryText[shown.intent] ?? categoryText.unknown}</p>}
+    {shown?.status === "advisory" && shown.intent === "system_status" &&
+      <button type="button" className="astral-pill" disabled={blocked}
+        onClick={() => onNavigate("system_status")}>Sistem durumunu göster</button>}
+    {shown?.status === "advisory" && shown.intent === "scene_view" && sceneOpen &&
+      <button type="button" className="astral-pill" disabled={blocked}
+        onClick={() => onNavigate("scene_view")}>Açık sahneye dön</button>}
   </section>;
 }

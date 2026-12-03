@@ -24,3 +24,13 @@ test("service notices need a fresh exact code and contain no provider data", asy
   assert.equal(operationalVoiceNotice(warning, now, now), null);
   assert.equal(parseOperationalNotice("private", new Date(now).toISOString()), null);
 });
+
+test("research completion notices require a recent post-opt-in timestamp and carry only a fixed phrase", async () => {
+  const { researchVoiceNotice } = await import("../src/voice/eventAnnouncements.ts");
+  const item = { code: "research_completed", notice_id: "abcd".repeat(8), created_ms: now - 1000, payload: "private" };
+  assert.deepEqual(researchVoiceNotice(item, now - 2000, now),
+    { key: "research:" + item.notice_id, text: "AURA: araştırma tamamlandı." });
+  assert.equal(researchVoiceNotice(item, now, now), null);
+  assert.equal(researchVoiceNotice({ ...item, created_ms: now - 16000 }, now - 20000, now), null);
+  assert.equal(researchVoiceNotice({ ...item, code: "unknown" }, now - 2000, now), null);
+});

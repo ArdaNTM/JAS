@@ -47,6 +47,7 @@ from aura_core.evolution.self_patch_review import SelfPatchReview
 from aura_core.application.task_memory import TaskMemoryCoordinator
 from aura_core.application.ollama_completion import OllamaJSONCompletionProvider
 from aura_core.application.semantic_intent_review import advisory_intent, numeric_loopback_base
+from aura_core.application.research_notices import ResearchCompletionNotices
 from aura_core.application.self_tool_synthesis import ToolCandidate
 from aura_core.application.persona_policy import PersonaPolicy
 from aura_core.application.reflexion import ExperimentBudget, ProceduralSkillLibrary, ReflexionExperimentLoop
@@ -927,6 +928,16 @@ def create_api(
     def get_metrics() -> dict[str, int | float]:
         return metrics.snapshot()
 
+    app.state.research_completion_notices = ResearchCompletionNotices()
+
+    @app.get("/api/reasoning/completion-notice")
+    def research_completion_notice(
+        http_request: Request, principal_id: str = Depends(authenticated_principal),
+    ) -> JSONResponse:
+        require_local_client(http_request)
+        return JSONResponse({"notice": app.state.research_completion_notices.latest(principal_id=principal_id)},
+                            headers={"Cache-Control": "no-store"})
+
     @app.post("/api/reasoning/execute")
     async def reasoning_execute(
         request: ReasoningExecuteRequest,
@@ -1069,6 +1080,7 @@ def create_api(
             )
             raise HTTPException(status_code=502, detail="Research completed but response composition failed")
 
+        app.state.research_completion_notices.publish(principal_id=principal_id)
         return {
             "task_id": task_id,
             "plan_id": execution.plan_id,

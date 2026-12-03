@@ -41,3 +41,13 @@ export function operationalVoiceNotice(notice: OperationalNotice | null, enabled
   return { key: "operational:" + notice.code + ":" + Math.floor(notice.at / 60_000),
     text: operationalPhrases[notice.code] };
 }
+
+export function researchVoiceNotice(value: unknown, enabledAt: number, now: number): VoiceNotice | null {
+  if (typeof value !== "object" || value === null) return null;
+  const notice = value as { notice_id?: unknown; created_ms?: unknown; code?: unknown };
+  if (notice.code !== "research_completed" || typeof notice.notice_id !== "string"
+    || !/^[0-9a-f]{32}$/.test(notice.notice_id) || typeof notice.created_ms !== "number"
+    || !Number.isFinite(notice.created_ms) || notice.created_ms < enabledAt
+    || notice.created_ms > now + 5_000 || now - notice.created_ms > 15_000) return null;
+  return { key: "research:" + notice.notice_id, text: "AURA: araştırma tamamlandı." };
+}
