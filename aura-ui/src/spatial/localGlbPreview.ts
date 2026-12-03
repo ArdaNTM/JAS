@@ -1,0 +1,169 @@
+export const MAX_LOCAL_GLB_BYTES = 4 * 1024 * 1024;
+const MAX_JSON = 256 * 1024;
+const MAX_TRIANGLES = 150_000;
+const DRAW_TRIANGLES = 900;
+
+type Point = [number, number, number];
+type RecordValue = Record<string, unknown>;
+export type LocalGlbPart = { label: string; totalTriangles: number; points: Point[] };
+
+function bad(): never {
+  throw new Error("GLB geçersiz veya desteklenen bağımsız üçgen geometrisi sınırlarının dışında.");
+}
+
+function record(value: unknown): RecordValue {
+  if (!value || typeof value !== "object" || Array.isArray(value)) bad();
+  return value as RecordValue;
+}
+
+function uint(value: unknown, limit: number): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value > limit) bad();
+  return value;
+}
+
+function array(value: unknown, max: number): unknown[] {
+  if (!Array.isArray(value) || value.length > max) bad();
+  return value;
+}
+
+function entry(values: unknown[], index: unknown): RecordValue {
+  return record(values[uint(index, values.length - 1)]);
+}
+
+const EMISSIVE_METADATA = "KHR_materials_emissive_strength";
+const RESOURCE_KEYS = new Set(["uri", "extensionsRequired", "images", "textures", "skins", "animations"]);
+function checkLocalJson(value: unknown, level = 0): void {
+  if (!value || typeof value !== "object") return;
+  if (level > 24) bad();
+  for (const [key, val] of Object.entries(value)) {
+    if (RESOURCE_KEYS.has(key)) bad();
+    // AURA's exporter writes emissive intensity; allow this inert numeric
+    // metadata only. No extension handlers or materials are run.
+    if (key === "extensionsUsed") {
+      if (!Array.isArray(val) || val.length !== 1 || val[0] !== EMISSIVE_METADATA) bad();
+    } else if (key === "extensions") {
+      const ext = record(val);
+      if (Object.keys(ext).length !== 1) bad();
+      const scalar = record(ext[EMISSIVE_METADATA]);
+      if (Object.keys(scalar).length !== 1 || typeof scalar.emissiveStrength !== "number"
+        || !Number.isFinite(scalar.emissiveStrength) || scalar.emissiveStrength < 0) bad();
+    }
+    checkLocalJson(val, level + 1);
+  }
+}
+
+// Reads positions and triangle indices directly. No glTF loader, decoder, URL
+// resolver or embedded resources are involved. Scene transforms are not applied.
+export function readLocalGlb(bytes: ArrayBuffer): LocalGlbPart[] {
+  if (bytes.byteLength < 32 || bytes.byteLength > MAX_LOCAL_GLB_BYTES) bad();
+  const data = new DataView(bytes);
+  const u32 = (offset: number) => data.getUint32(offset, true);
+  if (u32(0) !== 0x46546c67 || u32(4) !== 2 || u32(8) !== bytes.byteLength) bad();
+  const jsonSize = u32(12);
+  const binHeader = 20 + jsonSize;
+  if (!jsonSize || jsonSize > MAX_JSON || jsonSize % 4 || u32(16) !== 0x4e4f534a || binHeader + 8 > bytes.byteLength) bad();
+  const binBytes = u32(binHeader);
+  const binStart = binHeader + 8;
+  if (u32(binHeader + 4) !== 0x004e4942 || binBytes % 4 || binStart + binBytes !== bytes.byteLength) bad();
+  let json: unknown;
+  try {
+    json = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(bytes, 20, jsonSize)));
+  } catch {
+    bad();
+  }
+  checkLocalJson(json);
+  const root = record(json);
+  if (record(root.asset).version !== "2.0") bad();
+  const buffers = array(root.buffers, 1);
+  const views = array(root.bufferViews, 512);
+  const accessors = array(root.accessors, 512);
+  const meshes = array(root.meshes, 64);
+  const size = uint(entry(buffers, 0).byteLength, binBytes);
+  if (binBytes - size > 3) bad();
+
+  function span(index: unknown, type: "VEC3" | "SCALAR") {
+    const accessor = entry(accessors, index);
+    if (accessor.type !== type || "sparse" in accessor || ("normalized" in accessor && accessor.normalized !== false)) bad();
+    const view = entry(views, accessor.bufferView);
+    if (view.buffer !== 0) bad();
+    const component = accessor.componentType;
+    const element = type === "VEC3" ? (component === 5126 ? 12 : 0)
+      : component === 5125 ? 4 : component === 5123 ? 2 : component === 5121 ? 1 : 0;
+    if (!element) bad();
+    const viewLength = uint(view.byteLength, size);
+    const viewStart = uint(view.byteOffset ?? 0, size);
+    const offset = uint(accessor.byteOffset ?? 0, viewLength);
+    const count = uint(accessor.count, MAX_TRIANGLES * 3);
+    const stride = uint(view.byteStride ?? element, 252);
+    const align = type === "VEC3" ? 4 : element;
+    if (!count || stride < element || stride % align || (viewStart + offset) % align
+      || viewStart + viewLength > size || offset + (count - 1) * stride + element > viewLength) bad();
+    if (type === "SCALAR" && "byteStride" in view) bad();
+    return { start: binStart + viewStart + offset, count, stride, element };
+  }
+
+  let total = 0;
+  let totalPositions = 0;
+  let ordinal = 0;
+  const parts: LocalGlbPart[] = [];
+  for (const item of meshes) {
+    const mesh = record(item);
+    const primitives = array(mesh.primitives, 16);
+    for (const item of primitives) {
+      if (++ordinal > 64) bad();
+      const p = record(item);
+      if ((p.mode ?? 4) !== 4 || "targets" in p) bad();
+      const pos = span(record(p.attributes).POSITION, "VEC3");
+      const idx = "indices" in p ? span(p.indices, "SCALAR") : null;
+      const count = idx?.count ?? pos.count;
+      if (count < 3 || count % 3) bad();
+      const triangles = count / 3;
+      total += triangles;
+      totalPositions += pos.count;
+      if (total > MAX_TRIANGLES || totalPositions > MAX_TRIANGLES * 3) bad();
+      function readPoint(k: number): Point {
+        const start = pos.start + k * pos.stride;
+        return [data.getFloat32(start, true), data.getFloat32(start + 4, true), data.getFloat32(start + 8, true)];
+      }
+      for (let k = 0; k < pos.count; k++) {
+        if (readPoint(k).some(x => !Number.isFinite(x) || Math.abs(x) > 1e9)) bad();
+      }
+      function vertex(k: number): number {
+        if (!idx) return k;
+        const start = idx.start + k * idx.stride;
+        return idx.element === 4 ? u32(start) : idx.element === 2 ? data.getUint16(start, true) : data.getUint8(start);
+      }
+      for (let k = 0; k < count; k++) if (vertex(k) >= pos.count) bad();
+      const points: Point[] = [];
+      const step = Math.ceil(triangles / DRAW_TRIANGLES);
+      for (let k = 0; k < triangles; k += step) {
+        for (let j = 0; j < 3; j++) points.push(readPoint(vertex(3 * k + j)));
+      }
+      const name = typeof mesh.name === "string" ? mesh.name.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, 60) : "";
+      parts.push({ label: name ? "Parça " + ordinal + ": " + name : "Parça " + ordinal, totalTriangles: triangles, points });
+    }
+  }
+  if (!parts.length) bad();
+  return parts;
+}
+
+export function projectLocalPart(part: LocalGlbPart, yawDegrees: number, pitchDegrees: number): string {
+  const yaw = Math.PI / 180 * yawDegrees;
+  const pitch = Math.PI / 180 * pitchDegrees;
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (const point of part.points) for (let i = 0; i < 3; i++) {
+    min[i] = Math.min(min[i], point[i]);
+    max[i] = Math.max(max[i], point[i]);
+  }
+  const center = min.map((v, i) => (v + max[i]) * 0.5);
+  const scale = 110 / (Math.hypot(...max.map((v, i) => v - min[i])) || 1);
+  const coords = part.points.map(point => {
+    const [x, y, z] = point.map((v, i) => (v - center[i]) * scale);
+    const rest = -x * sy + z * cy;
+    return (160 + x * cy + z * sy).toFixed(2) + " " + (100 - y * cp + rest * sp).toFixed(2);
+  });
+  const commands: string[] = [];
+  for (let i = 0; i < coords.length; i += 3) commands.push("M" + coords[i] + "L" + coords[i + 1] + "L" + coords[i + 2] + "Z");
+  return commands.join("");
+}
