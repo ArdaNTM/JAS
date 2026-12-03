@@ -13,6 +13,7 @@ import EvolutionReviewPanel from "./components/EvolutionReviewPanel";
 import SemanticIntentReview from "./components/SemanticIntentReview";
 import OfflinePhotoStudio from "./components/OfflinePhotoStudio";
 import LocalDocumentPreview from "./components/LocalDocumentPreview";
+import LocalWindowPreview from "./components/LocalWindowPreview";
 import StageCControlPanel from "./components/StageCControlPanel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -866,7 +867,7 @@ export default function App() {
           {announcements.feedback && <p role="status">{announcements.feedback}</p>}
         </section><ChatTranscript turns={chatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active} /></>,
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
-        image: <OfflinePhotoStudio />,
+        image: <><LocalWindowPreview /><OfflinePhotoStudio /></>,
         documents: <LocalDocumentPreview />,
         tools: <><StageCControlPanel /><CapabilityWorkbench /></>,
       }} />
