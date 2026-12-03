@@ -21,3 +21,23 @@ export function taskVoiceNotice(event: {
 export function isVoiceQuietHour(hour: number) {
   return hour >= 22 || hour < 8;
 }
+
+
+export type OperationalNotice = { code: "service_failed" | "capability_unavailable"; at: number };
+const operationalPhrases = {
+  service_failed: "AURA: bir yerel servis hata bildirdi. Sistem panelini incele.",
+  capability_unavailable: "AURA: bir yerel yetenek kullanılamıyor. Sistem panelini incele.",
+} as const;
+
+export function parseOperationalNotice(code: unknown, timestamp: unknown): OperationalNotice | null {
+  if (code !== "service_failed" && code !== "capability_unavailable") return null;
+  if (typeof timestamp !== "string") return null;
+  const at = Date.parse(timestamp);
+  return Number.isFinite(at) ? { code, at } : null;
+}
+
+export function operationalVoiceNotice(notice: OperationalNotice | null, enabledAt: number, now: number): VoiceNotice | null {
+  if (!notice || notice.at < enabledAt || notice.at > now + 5_000 || now - notice.at > 15_000) return null;
+  return { key: "operational:" + notice.code + ":" + Math.floor(notice.at / 60_000),
+    text: operationalPhrases[notice.code] };
+}

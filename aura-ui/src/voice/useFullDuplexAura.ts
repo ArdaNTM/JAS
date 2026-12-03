@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getVoiceReadiness, respondAsAssistant } from "../api/client";
 import { normalizeSpeechText } from "../AuraJarvisBridge";
 import { OrderedAudioPlayback } from "./orderedAudioPlayback";
+import { parseOperationalNotice, type OperationalNotice } from "./eventAnnouncements";
 
 type UIEvent = {
   id?: string;
@@ -60,6 +61,7 @@ export function useFullDuplexAura(
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [active, setActive] = useState(false);
   const [wakeDetected, setWakeDetected] = useState(false);
+  const [operationalNotice, setOperationalNotice] = useState<OperationalNotice | null>(null);
   const amplitudeRef = useRef(0);
   const [speaking, setSpeaking] = useState(false);
   const [eventConnected, setEventConnected] = useState(false);
@@ -180,11 +182,11 @@ export function useFullDuplexAura(
           setMessage(error instanceof Error ? `SES OYNATMA İZNİ: ${error.message}` : "SES OYNATMA ENGELLENDİ");
           onSpeechStateRef.current?.("error");
         });
-      } else if (event.event === "SpeechWakeDetected") {
-        const session = sessionIdRef.current;
-        if (session && data.session_id === session && pcmModeRef.current) setWakeDetected(true);
       } else if (event.event === "SpeechAudioStop") {
         stopPlayer();
+      } else if (event.event === "AURAOperationalWarning") {
+        const warning = parseOperationalNotice(data.code, event.timestamp);
+        if (warning) setOperationalNotice(warning);
       } else if (event.event === "ProactiveNotificationReady") {
         const principal = typeof data.principal_id === "string" ? data.principal_id : "";
         const body = typeof data.message === "string" ? data.message : "";
@@ -265,15 +267,16 @@ export function useFullDuplexAura(
           const encoded = btoa(binary);
           pcmPendingRef.current++;
           pcmQueueRef.current = pcmQueueRef.current.then(async () => {
-            const currentId = sessionIdRef.current;
-            if (!currentId) return;
+            if (sessionIdRef.current !== id || !pcmModeRef.current) return;
             const result = await postJson<{
               wake_detected: boolean; transcript: string; listening: boolean;
             }>("/api/speech/sessions/pcm", {
-              session_id: currentId, pcm_base64: encoded, end: false,
+              session_id: id, pcm_base64: encoded, end: false,
             });
+            if (sessionIdRef.current !== id) return;
             if (result.wake_detected) {
-              setMessage("AURA WAKE DETECTED — LISTENING FOR ENGLISH COMMAND");
+              setWakeDetected(true);
+              setMessage("UYANDIRMA ALGILANDI — SES METNİ GÖNDERİLMEDİ");
             }
           }).catch(error => {
             setMessage(error instanceof Error ? error.message : "PCM STREAM ERROR");
@@ -390,11 +393,13 @@ export function useFullDuplexAura(
               const result = await postJson<{ transcript: string }>("/api/speech/sessions/pcm", {
                 session_id: endingId, pcm_base64: "", end: true,
               });
+              if (endingId !== sessionIdRef.current) return;
               const text = result.transcript.trim();
               if (text) {
+                setWakeDetected(false);
                 setTranscript(text);
                 onTranscriptRef.current(text);
-                setMessage("AURA / ENGLISH COMMAND READY");
+                setMessage("METİN İNCELEMEYE HAZIR — HENÜZ GÖNDERİLMEDİ");
               }
             }).catch(error => {
               setMessage(error instanceof Error ? error.message : "ASR FINALIZE ERROR");
@@ -550,7 +555,7 @@ export function useFullDuplexAura(
   }, [stopPlayer]);
 
   return {
-    active, busy, eventConnected, message, notices, sessionId, speaking, amplitudeRef, wakeDetected,
+    active, busy, eventConnected, message, notices, sessionId, speaking, amplitudeRef, wakeDetected, operationalNotice,
     transcript, vision, start, stop, speak, speakNotice, describeScreen, interrupt,
     autonomyState, autonomyResult, runGovernedGoal,
   };

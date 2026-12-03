@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { synthesizeLocalSpeech } from "../api/client";
 import type { TaskEvent } from "../hooks/useTaskEvents";
-import { approvalNotice, isVoiceQuietHour, taskVoiceNotice, type VoiceNotice } from "./eventAnnouncements";
+import { approvalNotice, isVoiceQuietHour, operationalVoiceNotice, taskVoiceNotice, type OperationalNotice, type VoiceNotice } from "./eventAnnouncements";
 import { OrderedAudioPlayback } from "./orderedAudioPlayback";
 
 type AudioRun = { enabledSince: number; player: OrderedAudioPlayback; pending: AbortController | null;
@@ -9,7 +9,7 @@ type AudioRun = { enabledSince: number; player: OrderedAudioPlayback; pending: A
   candidate: { notice: VoiceNotice; expires: number } | null };
 
 export function useEventAnnouncements(taskId: string | null, events: TaskEvent[],
-  awaitingApproval: boolean, blocked: boolean) {
+  awaitingApproval: boolean, blocked: boolean, operational: OperationalNotice | null) {
   const active = useRef<AudioRun | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [feedback, setFeedback] = useState("");
@@ -76,11 +76,12 @@ export function useEventAnnouncements(taskId: string | null, events: TaskEvent[]
       ? mark({ key: "approval:" + taskId, text: approvalNotice }) : null;
     const terminal = events.slice(-24).map(event => taskVoiceNotice(event, taskId, run.enabledSince, now))
       .map(mark).filter(item => item !== null).at(-1);
+    const warning = mark(operationalVoiceNotice(operational, run.enabledSince, now));
     if (isVoiceQuietHour(new Date().getHours())) {
       run.candidate = null;
       return;
     }
-    const next = priority ?? terminal;
+    const next = priority ?? warning ?? terminal;
     // Keep at most one short-lived candidate while the current response ends.
     if (next) run.candidate = { notice: next, expires: now + 15_000 };
     const candidate = run.candidate;
@@ -108,7 +109,7 @@ export function useEventAnnouncements(taskId: string | null, events: TaskEvent[]
         }
       }
     })();
-  }, [taskId, events, awaitingApproval, blocked]);
+  }, [taskId, events, awaitingApproval, blocked, operational]);
 
   return { enabled, feedback, playing, toggle };
 }

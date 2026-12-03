@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-03T15:06:32.888613+00:00",
-  "git_commit": "dac7b74906fc2ca08365835603705cb82505d20a",
+  "generated_at": "2026-12-03T15:08:54.478492+00:00",
+  "git_commit": "2f6fb1da2ac88125a16985e66a73834b9551ef4b",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:31980a9f21a2271be71136324cc88a7792c6880df16cfad4c873c2d968054c16",
+  "release_digest": "sha256:a3ee61c398dc3a22c3002e22b11dea34c43a53fb65368969079e50c88050e837",
   "file_count": 511,
   "files": [
     {
@@ -78,7 +78,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "fcf1106a35c80a4c93c6f673424a5c8f4432b08bce924189c5f106ad371236ce"
+      "sha256": "d5f323f30f095545c399506c7a5e32b0d0d42335a69d7c0eab279688f8321d2d"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -242,7 +242,7 @@
     },
     {
       "path": "aura-ui/src/voice/eventAnnouncements.ts",
-      "sha256": "7d0687ca110bac950da5e7312afc6f2b22ce1c98ee06279f2ad8eeac12c9694b"
+      "sha256": "92868bc730fb67db675352e1a6375c0f0d53bc7b8c39bc9d2265c36ec3a7bb08"
     },
     {
       "path": "aura-ui/src/voice/orderedAudioPlayback.ts",
@@ -266,11 +266,11 @@
     },
     {
       "path": "aura-ui/src/voice/useEventAnnouncements.ts",
-      "sha256": "2b80112a80ad04004daa5cc816fc3af38306756f07da71ebd93acc02cb8edfc0"
+      "sha256": "ab1c3f696d5f23f6bfe615e59a6d4fd07017d290bf1ec2ccb89366461ee94820"
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "65e3a97b3e903dd3a15cee6755e0149937bc61382bad69d7bdca8fca240672cd"
+      "sha256": "8bfe5c4104bf812db9f51840a46f45ff59e24562a4a4e6011f1330c8736e0e3f"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
@@ -846,7 +846,7 @@
     },
     {
       "path": "core/src/aura_core/application/ui_event_stream_api.py",
-      "sha256": "3dea0768585df9df603de393ba6b28e8a5b3c9b6a270ccb6ed90bd19bb02f0c9"
+      "sha256": "f9de6497e3f62ab1e3c1f9b9e57b061ebd401c7cf6e908bba4ccfd5b0a2184f7"
     },
     {
       "path": "core/src/aura_core/application/vision_adapters.py",

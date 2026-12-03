@@ -745,7 +745,8 @@ export default function App() {
   const replay = useSpeechReplay(canReplay);
   const announcements = useEventAnnouncements(taskId, events, visibleSessionState === "awaiting_approval",
     !speechEnabled || systemState !== "idle" || micCapturing || fullDuplex.active || continuousVoice.active
-      || replay.active || ["processing", "responding", "speaking", "listening"].includes(visibleSessionState));
+      || replay.active || ["processing", "responding", "speaking", "listening"].includes(visibleSessionState),
+    fullDuplex.operationalNotice);
 
   function insertVoiceReview() {
     if (!voiceReview || blocked) return;
@@ -853,7 +854,7 @@ export default function App() {
         </section>,
         voice: <><SemanticIntentReview draft={command} blocked={blocked} /><section className="astral-card" aria-label="Sesli olay bildirimleri">
           <h3>SESLİ OLAY BİLDİRİMLERİ</h3>
-          <p>Bu oturumda görev bitişlerini ve onay bekleyen görevleri, ayrıntı okumadan bildirir.</p>
+          <p>Bu oturumda görev bitişlerini, onay bekleyen görevleri ve yerel servis uyarılarını ayrıntı okumadan bildirir.</p>
           <button type="button" className="astral-pill" aria-pressed={announcements.enabled}
             disabled={!speechEnabled} onClick={announcements.toggle}>{announcements.enabled ? "Bildirimleri sustur" : "Sesli bildirimleri aç"}</button>
           {announcements.feedback && <p role="status">{announcements.feedback}</p>}
