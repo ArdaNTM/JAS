@@ -10,3 +10,23 @@ Local Owner and HTTP bearer configuration are prerequisites for these additional
 - AURA_FACE_VERIFICATION_ENABLED=1: optional separately installed OpenCV with YuNet and SFace ONNX models. Configure absolute local AURA_FACE_REFERENCE_PATH, AURA_FACE_DETECTOR_PATH, AURA_FACE_RECOGNIZER_PATH, and optional AURA_FACE_CAMERA_INDEX. POST /api/jarvis/face/verify requires existing approval. No image/features are returned or persisted by the verifier. Mismatch restricts new IoT actuation only; a match can clear that restriction but never grants authority. Camera/model unavailable preserves current restriction state. No liveness or anti-spoofing claim.
 
 Live acceptance requires real Turkish audio with cold/warm timing, actual local Ollama, a provisioned signed MQTT device, and a consented camera/reference comparison. CI evidence is software regression evidence only. Existing F2.7 and Owner cryptographic checks remain unchanged.
+
+
+### Reading STT stage timings
+
+At INFO level, a successful request emits one `STT timings` record from the
+shared faster-whisper recognizer. Use the same short recording twice in one
+Core process to compare first-use and repeat timings:
+
+- `queue_ms`: time waiting for the recognizer worker lock.
+- `decode_ms`: container decoding and conversion to 16 kHz mono PCM.
+- `model_ms`: model initialization, including a failed CUDA load and retry
+  when applicable. It is zero when the model is reused.
+- `inference_ms`: inference plus lazy segment iteration, including both attempts on a retry.
+- `total_ms`: elapsed time inside the recognizer, including queueing and overhead.
+- `device` and `fallback_attempted`: final device and whether this request retried after a CUDA model or inference error.
+
+This record does not measure microphone capture, HTTP/context preparation,
+or time until the UI displays the transcript. It contains no recording,
+transcript, prompt, or local model path. It does not change model defaults or
+fallback policy.

@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-11-27T01:58:12.408+00:00",
-  "git_commit": "dc2ed1f76ceee6e2e9e24f2856a65b845ef41c15",
+  "generated_at": "2026-12-03T12:45:21.670751+00:00",
+  "git_commit": "2a2b14f91a9ed77251fec9fbc6060ba868365ec7",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:41a720a963521f33b40cd667752ecf55b35f36518ee5b237fcdabec462e90c43",
+  "release_digest": "sha256:738a95b844795149bd953dfb910268d7cacaacaf33a123f06779d351d207ceb2",
   "file_count": 493,
   "files": [
     {
@@ -506,7 +506,7 @@
     },
     {
       "path": "core/src/aura_core/application/full_duplex_session.py",
-      "sha256": "caaf242e0e28f4a01c82a50e6fd3c24bbb31e06a0df4b44ecb096e2392e78b7d"
+      "sha256": "3c2b830affb132acc073e419ec2ae83864bc3f6101558ba2676deb4be84dd568"
     },
     {
       "path": "core/src/aura_core/application/goal_planning.py",
@@ -1882,7 +1882,7 @@
     },
     {
       "path": "core/tests/test_full_duplex_session.py",
-      "sha256": "938f853a7e131306a1c169521538fc41419a2782e8d0f71488cf07cc210e3d82"
+      "sha256": "4742c74919ffd44302fc001478793a06c30cb4e63a5fcdd8dc4e2c139157240d"
     },
     {
       "path": "core/tests/test_jarvis_new_subsystems.py",
@@ -1930,7 +1930,7 @@
     },
     {
       "path": "docs/22_IMPLEMENTATION/AURA_JARVIS_LOCAL_SUBSYSTEMS.md",
-      "sha256": "cc4dea39414053c30ac9bd606d74f4eeaf63488e25e98e337bce3a307f5920e0"
+      "sha256": "957123ca306da7fd1bda9debafeb1424125869df5ece5ffe5141d948430b50d2"
     },
     {
       "path": "docs/aura-f27-operator-acceptance.md",
