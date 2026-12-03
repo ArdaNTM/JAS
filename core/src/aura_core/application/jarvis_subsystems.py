@@ -87,6 +87,9 @@ def compose_jarvis_subsystems(app, *, kernel, gateway, tasks, workflows, memory,
     app.state.jarvis_briefing = None
     app.state.jarvis_face = None
     app.state.jarvis_iot = {}
+    app.state.jarvis_face_requested = _enabled("AURA_FACE_VERIFICATION_ENABLED")
+    app.state.jarvis_face_configuration_validated = False
+    app.state.jarvis_iot_requested = _enabled("AURA_IOT_ENABLED")
     app.include_router(router)
     if not local or principal != "local_owner" or not bearer_token:
         return
@@ -137,7 +140,7 @@ def compose_jarvis_subsystems(app, *, kernel, gateway, tasks, workflows, memory,
 
             reflection.semantic_consolidation = consolidate
 
-    if _enabled("AURA_FACE_VERIFICATION_ENABLED") and approval_store is not None:
+    if app.state.jarvis_face_requested and approval_store is not None:
         try:
             verifier = OpenCVFaceVerifier(
                 reference=os.getenv("AURA_FACE_REFERENCE_PATH", ""),
@@ -148,6 +151,8 @@ def compose_jarvis_subsystems(app, *, kernel, gateway, tasks, workflows, memory,
         except ValueError:
             logger.warning("Optional face verification configuration unavailable")
             verifier = lambda: None
+        else:
+            app.state.jarvis_face_configuration_validated = True
         gate = FaceVerificationGate(verifier)
         register_jarvis_provider(kernel, FACE_PROVIDER, gate,
             ((FACE_CAP, FACE_TOOL, "high", CapabilityCategory.SECURITY),))
@@ -155,7 +160,7 @@ def compose_jarvis_subsystems(app, *, kernel, gateway, tasks, workflows, memory,
                 decision=AuthorizationDecision.REQUIRE_APPROVAL)
         app.state.jarvis_face = gate
 
-    if _enabled("AURA_IOT_ENABLED"):
+    if app.state.jarvis_iot_requested:
         if approval_store is None:
             raise RuntimeError("IoT requires existing durable Owner approval store")
         devices = load_smart_devices(event_bus=kernel.event_bus, face_gate=app.state.jarvis_face)

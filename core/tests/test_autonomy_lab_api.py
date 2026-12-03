@@ -95,3 +95,39 @@ def test_offline_image_example_requires_authentication_and_local_owner():
     assert client.post(url).status_code == 401
     client.app.state.http_principal_id = "guest"
     assert client.post(url, headers={"Authorization": "Bearer " + "t" * 40}).status_code == 403
+
+
+def test_activation_readiness_defaults_disabled_without_grants():
+    client = make_client()
+    response = client.get("/api/evolution/activation-readiness")
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    assert response.json() == {
+        "items": [
+            {"id": "iot", "status": "off"},
+            {"id": "face_review", "status": "off"},
+            {"id": "self_patch_review", "status": "off"},
+        ],
+        "authorization_granted": False,
+        "activation_performed": False,
+    }
+
+
+def test_activation_readiness_distinguishes_composition_from_permission():
+    client = make_client()
+    state = client.app.state
+    state.jarvis_iot_requested = True
+    state.jarvis_iot = {"private-device-identity": object()}
+    state.jarvis_face_requested = True
+    state.jarvis_face = object()  # A fallback gate is not proof of working face configuration.
+    state.jarvis_face_configuration_validated = False
+    state.self_patch_requested = True
+    state.self_patch_review_configured = True
+    response = client.get("/api/evolution/activation-readiness")
+    assert response.status_code == 200
+    assert [item["status"] for item in response.json()["items"]] == [
+        "configured", "incomplete", "configured",
+    ]
+    assert "private-device-identity" not in response.text
+    assert response.json()["authorization_granted"] is False
+    state.http_principal_id = "guest"
+    assert client.get("/api/evolution/activation-readiness").status_code == 403

@@ -655,6 +655,7 @@ def create_api(
                 or parsed_endpoint.query or parsed_endpoint.fragment):
             raise RuntimeError("Evolution source inspection requires an exact loopback Ollama endpoint")
     self_patch_enabled = os.getenv("AURA_EVOLUTION_SELF_PATCH_ENABLED", "0").strip() == "1"
+    app.state.self_patch_requested = self_patch_enabled
     self_patch_review = None
     if self_patch_enabled:
         if not introspect_enabled:
@@ -663,6 +664,7 @@ def create_api(
         if not directory:
             raise RuntimeError("Preprovisioned private self-patch review directory required")
         self_patch_review = SelfPatchReview(evolution_root, directory)
+    app.state.self_patch_review_configured = self_patch_review is not None
     app.state.evolution_review = (
         ProactiveEvolutionCoordinator(
             base_evolution,
@@ -1736,6 +1738,33 @@ def create_api(
             "processed": [list(result.rgb[i:i + 3]) for i in range(0, len(result.rgb), 3)],
             "input_sha256": result.input_sha256,
             "output_sha256": result.output_sha256,
+        }, headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/evolution/activation-readiness")
+    def evolution_activation_readiness(
+        http_request: Request,
+        principal_id: str = Depends(authenticated_principal),
+    ) -> JSONResponse:
+        """Report composition only; never probe a camera, broker, or Owner credential."""
+        require_local_client(http_request)
+        if principal_id != "local_owner":
+            raise HTTPException(status_code=403, detail="Local Owner readiness review required")
+        facts = (
+            ("iot", getattr(app.state, "jarvis_iot_requested", False) is True,
+             bool(getattr(app.state, "jarvis_iot", None))),
+            ("face_review", getattr(app.state, "jarvis_face_requested", False) is True,
+             getattr(app.state, "jarvis_face_configuration_validated", False) is True
+             and getattr(app.state, "jarvis_face", None) is not None),
+            ("self_patch_review", getattr(app.state, "self_patch_requested", False) is True,
+             getattr(app.state, "self_patch_review_configured", False) is True),
+        )
+        return JSONResponse({
+            "items": [
+                {"id": key, "status": "off" if not requested else "configured" if prepared else "incomplete"}
+                for key, requested, prepared in facts
+            ],
+            "authorization_granted": False,
+            "activation_performed": False,
         }, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/evolution/status")

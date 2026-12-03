@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-03T14:37:09.771547+00:00",
-  "git_commit": "a5d9bb10ad6cb6917e9c0a16d5796e8ca4832f81",
+  "generated_at": "2026-12-03T15:06:32.888613+00:00",
+  "git_commit": "dac7b74906fc2ca08365835603705cb82505d20a",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:77af4403f233d001cc587f1719aae2ab4e56e72124f6d0adad8577d86147621b",
-  "file_count": 510,
+  "release_digest": "sha256:31980a9f21a2271be71136324cc88a7792c6880df16cfad4c873c2d968054c16",
+  "file_count": 511,
   "files": [
     {
       "path": ".gitattributes",
@@ -66,7 +66,7 @@
     },
     {
       "path": "aura-ui/src/api/client.ts",
-      "sha256": "7534b3d4b099150bb83d2bd991ce0c4f89c135044b399085c2b5b31bff37657d"
+      "sha256": "bcdbbe4af504348dccbe5093800fdbc2f36875ca60a9d1adfedefba3a7c4da93"
     },
     {
       "path": "aura-ui/src/api/contracts.ts",
@@ -99,6 +99,10 @@
     {
       "path": "aura-ui/src/AuraJarvisBridge.tsx",
       "sha256": "ec2c328eb804d8690fff3fdfe8a2717946daf974fe30caf82148aafcb635aa06"
+    },
+    {
+      "path": "aura-ui/src/components/ActivationReadinessPanel.tsx",
+      "sha256": "97d0efef1bebc5e6d3ccf47c5ae3b58c2d91e98297690ca9582026b0d0a3d706"
     },
     {
       "path": "aura-ui/src/components/ApprovalPanel.tsx",
@@ -150,7 +154,7 @@
     },
     {
       "path": "aura-ui/src/components/EvolutionReviewPanel.tsx",
-      "sha256": "7aca1d77b7f80532c26f02b7bfd3dd637220828c529a577254a722b40d7522f4"
+      "sha256": "15788121af9b292146819e03fa0cf9e7397326706ae67743221c6c16d880f6bf"
     },
     {
       "path": "aura-ui/src/components/hologramIntent.ts",
@@ -458,7 +462,7 @@
     },
     {
       "path": "core/src/aura_core/application/api.py",
-      "sha256": "c4554f81d5946db4ed9e4b651679de162ea48cbca220967102d112bd6748b63b"
+      "sha256": "bc5c6408e0b247b151a5bae752a2ba4f010012709f49cda3af56be1f0a518d7d"
     },
     {
       "path": "core/src/aura_core/application/approval_api.py",
@@ -626,7 +630,7 @@
     },
     {
       "path": "core/src/aura_core/application/jarvis_subsystems.py",
-      "sha256": "e3fe6c5f739c4347b7e451c1d91043a6f80b18d75757a295c0bd50ed3813375e"
+      "sha256": "9cd0e3463e8449f946b14973bfcfa161379901a4b11d2b82cdd7c42bc0ff8a2d"
     },
     {
       "path": "core/src/aura_core/application/language_learning.py",

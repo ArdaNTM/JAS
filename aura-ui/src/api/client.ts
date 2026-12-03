@@ -622,3 +622,11 @@ export type VoiceReadiness = {
 export function getVoiceReadiness(signal?: AbortSignal): Promise<VoiceReadiness> {
   return request("/api/speech/health", { cache: "no-store", signal });
 }
+
+export function getActivationReadiness(signal?: AbortSignal): Promise<{
+  items: Array<{ id: "iot" | "face_review" | "self_patch_review"; status: "off" | "incomplete" | "configured" }>;
+  authorization_granted: false;
+  activation_performed: false;
+}> {
+  return request("/api/evolution/activation-readiness", { cache: "no-store", signal });
+}
