@@ -268,6 +268,8 @@ export default function DynamicHologram3D({
   const [angle, setAngle] = useState(0);
   const [selected, setSelected] = useState<PartId>("Krank mili");
   const [creativeSelection, setCreativeSelection] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState(false);
   const creative = isCreativeModel(modelId) ? modelId : undefined;
   const designParts = creative ? creativeParts[creative] : [];
   const designPart = designParts.find(part => part.id === creativeSelection) ?? designParts[0];
@@ -275,6 +277,30 @@ export default function DynamicHologram3D({
   const crankRef = useRef(0);
   const cameraReset = useRef<() => void>(() => {});
   const selectedPart = engineParts.find(part => part.id === selected)!;
+  const downloadDesign = async () => {
+    if (!creative || exporting) return;
+    setExporting(true);
+    setExportError(false);
+    try {
+      const { exportCreativeGlb, GLB_MEDIA_TYPE } = await import("./creativeGlb");
+      const data = await exportCreativeGlb(makeCreativeScene(creative, target));
+      const url = URL.createObjectURL(new Blob([data], { type: GLB_MEDIA_TYPE }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = creative === "house-v1" ? "aura-ev.glb" : "aura-karakter.glb";
+      try {
+        document.body.append(anchor);
+        anchor.click();
+      } finally {
+        anchor.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      }
+    } catch {
+      setExportError(true);
+    } finally {
+      setExporting(false);
+    }
+  };
   const seek = (value: number) => {
     crankRef.current = wrapEngineCycle(value);
     setAngle(Math.round(crankRef.current) % 720);
@@ -580,6 +606,10 @@ export default function DynamicHologram3D({
             <button type="button" className="astral-pill" key={part.id} aria-pressed={part.id === designPart.id}
               onClick={() => setCreativeSelection(part.id)}>{part.id}</button>)}</div>
           <p>Modeli döndür, yakınlaştır veya parçalarını ayır. Renk ve stil kısa isteğe göre değişir.</p>
+          <button type="button" className="astral-pill" disabled={exporting}
+            onClick={() => void downloadDesign()}>{exporting ? "GLB hazırlanıyor…" : "GLB olarak indir"}</button>
+          <small>Birleşik geometrinin kopyası; ışıklar, inceleme görünümü ve sohbet dahil değil.</small>
+          {exportError && <p role="alert">GLB hazırlanamadı. Yeniden deneyebilirsin.</p>}
         </aside>}
         {modelId === "motor-v1" && <aside className="astral-engine-inspector" aria-label="Motor inceleme paneli">
           <span className="astral-engine-kicker">AURA / MEKANİK İNCELEME</span>
