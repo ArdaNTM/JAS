@@ -108,3 +108,32 @@ export function previewLocalCalendar(bytes: Uint8Array): { events: CalendarPrevi
     .sort((a, b) => a.start.localeCompare(b.start) || a.line - b.line);
   return { events, skipped: total - events.length };
 }
+
+export const CALENDAR_OVERLAP_LIMIT = 30;
+type CalendarOverlap = {
+  first: CalendarPreviewEvent; second: CalendarPreviewEvent; start: string; end: string;
+};
+
+/** Compare only normalized UTC ranges from the selected local preview. */
+export function findLocalCalendarOverlaps(events: readonly CalendarPreviewEvent[]) {
+  if (events.length > MAX_EVENTS) throw tooLarge();
+  const timed = events.filter(event => !event.allDay)
+    .sort((a, b) => a.start.localeCompare(b.start) || a.line - b.line);
+  const pairs: CalendarOverlap[] = [];
+  let total = 0;
+  for (let i = 0; i < timed.length; i++) {
+    const first = timed[i];
+    for (let j = i + 1; j < timed.length; j++) {
+      const second = timed[j];
+      // Adjacent events do not overlap; date-only entries have no UTC interval.
+      if (second.start >= first.end) break;
+      total++;
+      if (pairs.length < CALENDAR_OVERLAP_LIMIT) {
+        pairs.push({
+          first, second, start: second.start, end: first.end < second.end ? first.end : second.end,
+        });
+      }
+    }
+  }
+  return { pairs, total, excludedAllDay: events.length - timed.length };
+}

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CALENDAR_BYTE_LIMIT, canPreviewCalendar, previewLocalCalendar } from "../src/calendar/localCalendarPreview.ts";
+import { CALENDAR_BYTE_LIMIT, CALENDAR_OVERLAP_LIMIT, canPreviewCalendar, findLocalCalendarOverlaps, previewLocalCalendar } from "../src/calendar/localCalendarPreview.ts";
 
 const bytes = text => new TextEncoder().encode(text);
 const calendar = (...lines) => ["BEGIN:VCALENDAR", "VERSION:2.0", ...lines, "END:VCALENDAR", ""].join("\r\n");
@@ -62,4 +62,38 @@ test("prototype has a separate local read click and no data or action sinks", ()
   assert.match(ui, /onClick=\{\(\) => void openCalendar\(\)\}/);
   assert.match(ui, /readId.current\+\+/);
   assert.doesNotMatch(ui, /fetch\(|localStorage|ipcRenderer|dangerouslySetInnerHTML|<a[ >]/);
+});
+
+test("uses half-open UTC ranges, excludes all-day records, and cites both source lines", () => {
+  const snapshot = previewLocalCalendar(bytes(calendar(
+    ...event("adjacent", [], "DTSTART:20261202T100000Z", "DTEND:20261202T110000Z"),
+    ...event("first"),
+    ...event("nested", [], "DTSTART:20261202T093000Z", "DTEND:20261202T094000Z"),
+    ...event("all", [], "DTSTART;VALUE=DATE:20261202", "DTEND;VALUE=DATE:20261203"),
+  )));
+  const result = findLocalCalendarOverlaps(Object.freeze(snapshot.events));
+  assert.equal(result.excludedAllDay, 1);
+  assert.equal(result.total, 1);
+  const [pair] = result.pairs;
+  assert.deepEqual([pair.first.line, pair.second.line, pair.start, pair.end],
+    [9, 15, "2026-12-02T09:30:00Z", "2026-12-02T09:40:00Z"]);
+  assert.deepEqual(findLocalCalendarOverlaps([]), {total: 0, pairs: [], excludedAllDay: 0});
+});
+
+test("reports the exact pair count with a deterministic capped list", () => {
+  const snapshot = previewLocalCalendar(bytes(calendar(...Array.from({ length: 200 }, (_, i) => event("event-" + i)).flat())));
+  const result = findLocalCalendarOverlaps(snapshot.events);
+  assert.equal(result.pairs.length, CALENDAR_OVERLAP_LIMIT);
+  assert.equal(result.total, 19900);
+  assert.equal(result.pairs[0].first.line, 3);
+  assert.equal(result.pairs[0].second.line, 9);
+  assert.deepEqual(result, findLocalCalendarOverlaps(snapshot.events.toReversed()));
+  assert.throws(() => findLocalCalendarOverlaps([...snapshot.events, snapshot.events[0]]));
+});
+
+test("conflict preview is manually triggered, scoped to the file, and cleared on entry changes", () => {
+  const ui = readFileSync(new URL("../src/components/LocalCalendarPreview.tsx", import.meta.url), "utf8");
+  assert.match(ui, /onClick=\{\(\) => setOverlaps\(findLocalCalendarOverlaps\(result.events\)\)\}/);
+  assert.match(ui, /canlı müsaitlik kontrolü değildir/);
+  assert.equal(ui.match(/setOverlaps\(null\)/g)?.length, 2);
 });

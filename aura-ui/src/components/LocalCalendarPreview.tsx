@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { canPreviewCalendar, previewLocalCalendar } from "../calendar/localCalendarPreview";
+import { canPreviewCalendar, findLocalCalendarOverlaps, previewLocalCalendar } from "../calendar/localCalendarPreview";
 
 export default function LocalCalendarPreview() {
   const [file, setFile] = useState<File | null>(null);
   const [result, setResult] = useState<ReturnType<typeof previewLocalCalendar> | null>(null);
+  const [overlaps, setOverlaps] = useState<ReturnType<typeof findLocalCalendarOverlaps> | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -14,6 +15,7 @@ export default function LocalCalendarPreview() {
     readId.current++;
     setFile(next);
     setResult(null);
+    setOverlaps(null);
     setBusy(false);
     setError(next && !canPreviewCalendar(next.name, next.size) ? "256 KiB veya daha küçük bir .ics dosyası seç." : "");
   }
@@ -23,6 +25,7 @@ export default function LocalCalendarPreview() {
     const id = ++readId.current;
     setBusy(true);
     setResult(null);
+    setOverlaps(null);
     setError("");
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
@@ -63,6 +66,26 @@ export default function LocalCalendarPreview() {
           {" "}{event.allDay ? "(Tüm gün, bitiş tarihi hariç)" : "(UTC)"} · Dosya satırı {event.line}
         </li>)}
       </ol>
+      {result.events.some(event => !event.allDay) && <button className="astral-pill" type="button"
+        onClick={() => setOverlaps(findLocalCalendarOverlaps(result.events))}>
+        Saat çakışmalarını önizle
+      </button>}
+      {overlaps && <div className="space-y-2 border-t border-cyan-900 pt-2" aria-label="Yerel saat çakışmaları">
+        <p role="status">{overlaps.total} etkinlik çifti çakışıyor (UTC).</p>
+        <p className="text-xs text-slate-400">
+          Yalnızca dosyadaki saatli etkinlikler karşılaştırıldı; canlı müsaitlik kontrolü değildir.
+          {overlaps.excludedAllDay > 0 && ` Tüm gün etkinlikleri dahil edilmedi: ${overlaps.excludedAllDay}.`}
+          {result.skipped > 0 && ` Önizlemenin atladığı etkinlikler dahil edilmedi: ${result.skipped}.`}
+          {overlaps.total > overlaps.pairs.length && ` İlk ${overlaps.pairs.length} çift gösteriliyor.`}
+        </p>
+        <ol className="max-h-64 space-y-2 overflow-auto text-sm">
+          {overlaps.pairs.map(({ first, second, start, end }) => <li key={`${first.line}:${second.line}`} className="break-all">
+            <div><bdi>{first.title}</bdi> (satır {first.line}) + <bdi>{second.title}</bdi> (satır {second.line})</div>
+            <time dateTime={start}>{start.replace("T", " ")}</time>{" → "}
+            <time dateTime={end}>{end.replace("T", " ")}</time>
+          </li>)}
+        </ol>
+      </div>}
     </div>}
   </section>;
 }
