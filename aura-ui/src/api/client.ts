@@ -528,6 +528,7 @@ export interface ContinuousEvolutionStatus {
   scanned_candidates: number;
   queued_packages: number;
   active_count: number;
+  semantic_memory?: { enabled: boolean; saved: number; last_error: string };
   recent_active: string[];
   active_providers?: Array<{ repository: string; tool_count: number }>;
   proposal_count: number;

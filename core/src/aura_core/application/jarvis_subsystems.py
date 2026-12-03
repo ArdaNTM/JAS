@@ -136,6 +136,11 @@ def compose_jarvis_subsystems(app, *, kernel, gateway, tasks, workflows, memory,
                 return saved
 
             reflection.semantic_consolidation = consolidate
+            continuous = getattr(app.state, "continuous_evolution", None)
+            if continuous is not None:
+                # The start route is Owner-only; the existing callback still
+                # requires an idle window and a scoped PermissionEngine grant.
+                continuous.semantic_maintenance = consolidate
 
     if _enabled("AURA_FACE_VERIFICATION_ENABLED") and approval_store is not None:
         try:

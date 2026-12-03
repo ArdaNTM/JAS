@@ -148,10 +148,10 @@ function ContinuousEvolutionQuickControl() {
   };
   return <div className="flex items-center gap-2">
     <button type="button"
-      aria-label="Kendini Geliştirme: sürekli MCP yetenek keşfini aç veya kapat"
+      aria-label="Kendini Geliştirme: yetenek keşfini ve açık olan hafıza bakımını başlat veya durdur"
       aria-pressed={status?.state === "RUNNING"}
       disabled={busy || !status}
-      title={error || "Sürekli MCP keşfi; yeni yetenekler Owner izni ve bağımsız attestasyon gerektirir"}
+      title={error || "MCP keşfi ve yapılandırılmış yerel hafıza bakımı; yeni yetenekler Owner izni ve bağımsız attestasyon gerektirir"}
       onClick={() => void toggle()}
       className={"rounded border px-3 py-2 text-[9px] disabled:opacity-50 " +
         (status?.state === "RUNNING" ? "border-cyan-400 text-cyan-200" :
@@ -163,6 +163,11 @@ function ContinuousEvolutionQuickControl() {
     </button>
     {status && <span role="status" className="text-[9px] tracking-normal text-cyan-400">
       {status.scanned_candidates} taranan · {status.queued_packages} kuyrukta · {status.active_count} aktif
+      {status.semantic_memory && (status.semantic_memory.enabled
+        ? status.semantic_memory.last_error
+          ? ` · Hafıza bakımı başarısız (${status.semantic_memory.saved} özet)`
+          : ` · ${status.semantic_memory.saved} hafıza özeti`
+        : " · Hafıza bakımı kapalı")}
     </span>}
     {error && <span role="alert" className="max-w-36 truncate text-amber-300" title={error}>
       İŞLEM BAŞARISIZ

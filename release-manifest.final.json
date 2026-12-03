@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-11-27T01:58:12.408+00:00",
-  "git_commit": "dc2ed1f76ceee6e2e9e24f2856a65b845ef41c15",
+  "generated_at": "2026-12-03T12:52:33.288661+00:00",
+  "git_commit": "2a2b14f91a9ed77251fec9fbc6060ba868365ec7",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:41a720a963521f33b40cd667752ecf55b35f36518ee5b237fcdabec462e90c43",
+  "release_digest": "sha256:55a2f3b0d9c8909f484ac63e72debcbb48fb8f7b181104d55fa8d92c9073b348",
   "file_count": 493,
   "files": [
     {
@@ -66,7 +66,7 @@
     },
     {
       "path": "aura-ui/src/api/client.ts",
-      "sha256": "ed149eedfb45c51582d74f50190a206fab05ea00bf5fb043f57f8387ef252f52"
+      "sha256": "c85fa0a95749d4d6ef3d9b4208e36dc5e2400e6973a01315140a7bb9d1d4ed5f"
     },
     {
       "path": "aura-ui/src/api/contracts.ts",
@@ -78,7 +78,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "34edec1534addec842ca8aaa46010db2e405e3e86f33172723eb944523326f36"
+      "sha256": "7e86648824da54882c758d2e5d0ed6145aa63ef3c02cb65cfca7cf45d4411318"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -170,7 +170,7 @@
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "fcd705598e5c2bfaec0240f4130e924b33b0ec8146f65ff37f628cfb8f5db2e0"
+      "sha256": "4324c4cee888aff1f071f86ca4833307bdef2ffd6ea69aa79343db12adccc10c"
     },
     {
       "path": "aura-ui/src/index.css",
@@ -566,7 +566,7 @@
     },
     {
       "path": "core/src/aura_core/application/jarvis_subsystems.py",
-      "sha256": "e3fe6c5f739c4347b7e451c1d91043a6f80b18d75757a295c0bd50ed3813375e"
+      "sha256": "fb4aa74054986237276202dae68e88a9663d0d8cf28b59cbdec7fcbf2005b58c"
     },
     {
       "path": "core/src/aura_core/application/language_learning.py",
@@ -938,7 +938,7 @@
     },
     {
       "path": "core/src/aura_core/evolution/continuous_evolution.py",
-      "sha256": "bd450bb893be2cf46f0a9c7d5ce8ebc5e27a480b175763638aac8daa5859c4a6"
+      "sha256": "019a4206f844c7b9f123b5a81c7708e14d04c7cf0ede4d51f94651cc7f78458c"
     },
     {
       "path": "core/src/aura_core/evolution/decision_engine.py",
@@ -1930,7 +1930,7 @@
     },
     {
       "path": "docs/22_IMPLEMENTATION/AURA_JARVIS_LOCAL_SUBSYSTEMS.md",
-      "sha256": "cc4dea39414053c30ac9bd606d74f4eeaf63488e25e98e337bce3a307f5920e0"
+      "sha256": "25e8670d4e451851db089d42abdc32805b50fb72d46b38a0b88a00c6926aa621"
     },
     {
       "path": "docs/aura-f27-operator-acceptance.md",

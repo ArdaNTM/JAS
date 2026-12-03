@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 logger = logging.getLogger("aura_core.evolution.continuous")
@@ -23,6 +24,10 @@ class ContinuousEvolutionController:
         self.discovery = discovery
         self.activation = activation
         self.analyzer = analyzer
+        # Composition can attach the existing Gateway-backed idle memory writer.
+        self.semantic_maintenance: Callable[[], Awaitable[int]] | None = None
+        self._semantic_saved = 0
+        self._semantic_error = ""
         self._local_gaps = 0
         self._analyzed_files = 0
         self.interval_seconds = interval_seconds
@@ -84,6 +89,11 @@ class ContinuousEvolutionController:
             "static_ready_count": discovery.get("verified_static_count", 0),
             "cycles": self._cycles,
             "local_gap_count": self._local_gaps,
+            "semantic_memory": {
+                "enabled": self.semantic_maintenance is not None,
+                "saved": self._semantic_saved,
+                "last_error": self._semantic_error,
+            },
             "analyzed_files": self._analyzed_files,
             "last_run": self._last_run,
             "last_error": self._last_error,
@@ -123,6 +133,21 @@ class ContinuousEvolutionController:
                     local_report = await asyncio.to_thread(self.analyzer.scan)
                     self._local_gaps = len(local_report.proposals)
                     self._analyzed_files = local_report.scanned_files
+                if self.semantic_maintenance is not None and not self._stop.is_set():
+                    try:
+                        saved = await self.semantic_maintenance()
+                        if type(saved) is not int or not 0 <= saved <= 3:
+                            raise ValueError("Invalid semantic maintenance count")
+                        self._semantic_saved += saved
+                        self._semantic_error = ""
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as exc:
+                        # Keep discovery available if local inference is down.
+                        # Exceptions can contain private text and do not enter HUD status.
+                        self._semantic_error = type(exc).__name__
+                if self._stop.is_set():
+                    break
                 cycle_progress = 0
 
                 def on_progress(scanned: int) -> None:

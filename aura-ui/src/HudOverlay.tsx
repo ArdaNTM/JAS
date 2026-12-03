@@ -305,6 +305,11 @@ export default function HudOverlay() {
           </span>{" "}KENDİNİ GELİŞTİRME
           {continuous && <small>
             {continuous.scanned_candidates} TARANAN · {continuous.queued_packages} KUYRUKTA · {continuous.active_count} AKTİF
+            {continuous.semantic_memory && (continuous.semantic_memory.enabled
+              ? continuous.semantic_memory.last_error
+                ? ` · HAFIZA BAKIMI BAŞARISIZ (${continuous.semantic_memory.saved} ÖZET)`
+                : ` · ${continuous.semantic_memory.saved} HAFIZA ÖZETİ`
+              : " · HAFIZA BAKIMI KAPALI")}
             <span title={continuous.attestor_health?.last_error || "Bağımsız doğrulayıcı telemetrisi; yetkilendirme kanıtı değildir"}>
               {" · ATTESTOR: "}{continuous.attestor_health?.state ?? "UNKNOWN"}
             </span>

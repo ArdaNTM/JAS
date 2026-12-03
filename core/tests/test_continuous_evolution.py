@@ -293,3 +293,44 @@ def test_github_pagination_refuses_out_of_bounds_without_network():
                 run(provider.call_tool(TOOL_NAME, {"query": QUERIES[0], "page": page}))
     finally:
         leave_dispatch(token)
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_owner_started_cycle_runs_scoped_memory_maintenance_without_blocking_discovery(fail):
+    async def scenario():
+        discovery = FakeDiscovery()
+        controller = ContinuousEvolutionController(discovery=discovery, interval_seconds=180)
+        looked_up_memory = asyncio.Event()
+        found_candidates = asyncio.Event()
+        run_once = discovery.run_once
+
+        async def watch_discovery(**kwargs):
+            result = await run_once(**kwargs)
+            found_candidates.set()
+            return result
+
+        async def maintenance():
+            looked_up_memory.set()
+            if fail:
+                raise RuntimeError("private memory content")
+            return 2
+
+        discovery.run_once = watch_discovery
+        assert controller.status()["semantic_memory"] == {
+            "enabled": False, "saved": 0, "last_error": "",
+        }
+        controller.semantic_maintenance = maintenance
+        assert not looked_up_memory.is_set()
+        controller.start()
+        await asyncio.wait_for(found_candidates.wait(), timeout=1)
+        status = await controller.stop()
+        assert looked_up_memory.is_set()
+        assert discovery.calls == 1
+        assert status["state"] == "IDLE"
+        assert status["semantic_memory"] == {
+            "enabled": True,
+            "saved": 0 if fail else 2,
+            "last_error": "RuntimeError" if fail else "",
+        }
+        assert "private memory content" not in str(status)
+    run(scenario())
