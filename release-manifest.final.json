@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-11-27T01:58:12.408+00:00",
-  "git_commit": "dc2ed1f76ceee6e2e9e24f2856a65b845ef41c15",
+  "generated_at": "2026-12-03T13:58:59.802724+00:00",
+  "git_commit": "2a2b14f91a9ed77251fec9fbc6060ba868365ec7",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:41a720a963521f33b40cd667752ecf55b35f36518ee5b237fcdabec462e90c43",
+  "release_digest": "sha256:4369e3395e59eb3b6aee17fc899f2f27c8e3fb4b9bb1de754fe1f990d04a52bb",
   "file_count": 493,
   "files": [
     {
@@ -322,7 +322,7 @@
     },
     {
       "path": "core/scripts/start_owner_control_plane.py",
-      "sha256": "40d27a24546b7ad67c81eff40c8631fa3e8c540634b23ffe4c0b8ec873b5cef0"
+      "sha256": "cdc749b735450551a08ed394abdca88686aa4f58e695f52557c4cb19d93bddee"
     },
     {
       "path": "core/scripts/start_pinned_egress_proxy.py",
@@ -978,7 +978,7 @@
     },
     {
       "path": "core/src/aura_core/evolution/owner_challenge.py",
-      "sha256": "58e6b459b2f92f8e1b50ba2bb3c9a828523cc6784a7da68a6d3eb57075c48779"
+      "sha256": "6ef9ab23dff9c4718bb2a845488430cd03f4c960e7234ab525c80472d1c1351d"
     },
     {
       "path": "core/src/aura_core/evolution/owner_cli.py",
@@ -986,7 +986,7 @@
     },
     {
       "path": "core/src/aura_core/evolution/owner_control_plane.py",
-      "sha256": "1342d3cf4b776ae608329f21f6bd3283d0d2779cd87f59155691969bc4fbb4ce"
+      "sha256": "7e79e078362c1eb8197626c7ee301320dae9418ec6b124e47665bddfe00f022c"
     },
     {
       "path": "core/src/aura_core/evolution/owner_control_plane_http.py",
@@ -1022,11 +1022,11 @@
     },
     {
       "path": "core/src/aura_core/evolution/owner_review.html",
-      "sha256": "9a585db8766777fdee98cc79800f2175adb05f4b242437f86f5a550b192df397"
+      "sha256": "c739b58ad2675a635bc9b8910c8560a2f0167e44680e869bfa270782b3a8c4a0"
     },
     {
       "path": "core/src/aura_core/evolution/owner_review.js",
-      "sha256": "17dd75b52328f747e518a99054633e4be9c9a3141ef2044555ee1806a9f50c6e"
+      "sha256": "7525ff06e5bc2dedef2c72c61f377927f3aa00c2339bf8f6ac190c2f0d35758a"
     },
     {
       "path": "core/src/aura_core/evolution/sandbox_attestor.py",

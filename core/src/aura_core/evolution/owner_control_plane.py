@@ -22,7 +22,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from aura_core.enterprise.approval_store import ApprovalStatus, SQLiteApprovalStore
-from aura_core.evolution.owner_challenge import TrustedOwnerPasskeyDecider
+from aura_core.evolution.owner_challenge import MEMORY_EXAMPLE_CAPABILITY, TrustedOwnerPasskeyDecider
 from aura_core.evolution.owner_passkey import WebAuthnOwnerAssertion
 from aura_core.evolution.owner_receipt import OwnerReceiptIssuer
 
@@ -37,6 +37,12 @@ class QuarantineBody(BaseModel):
 class ChallengeBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     approval_id: str = Field(min_length=1, max_length=128)
+
+
+class MemoryExampleBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    operation: Literal["save_example", "remove_example"]
+    binding: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
 class DecisionBody(BaseModel):
@@ -404,6 +410,21 @@ def create_owner_control_plane(
         except (OSError, ValueError, TypeError, UnicodeError):
             raise HTTPException(503, "Sandbox preflight journal unavailable")
 
+    @app.get("/api/owner/memory-example")
+    def memory_example_status():
+        if read_only or not decider.memory_example_enabled:
+            return {"enabled": False}
+        return {"enabled": True, **decider.memory_example_status()}
+
+    @app.post("/api/owner/memory-example/stage")
+    def stage_memory_example(body: MemoryExampleBody):
+        if read_only or not decider.memory_example_enabled:
+            raise HTTPException(404, "Owner memory example is disabled")
+        try:
+            return decider.stage_memory_example(body.operation, body.binding)
+        except (PermissionError, ValueError, RuntimeError) as exc:
+            raise HTTPException(409, "Example state changed; review again") from exc
+
     @app.post("/api/owner/challenge")
     def challenge(body: ChallengeBody):
         if read_only:
@@ -430,6 +451,8 @@ def create_owner_control_plane(
             )
         except (PermissionError, ValueError, KeyError, RuntimeError) as exc:
             raise HTTPException(status_code=409, detail="Owner assertion rejected or approval changed") from exc
+        except sqlite3.Error as exc:
+            raise HTTPException(status_code=503, detail="Owner storage unavailable") from exc
         # The independent owner service issues an unforgeable, short-lived
         # handoff only after a server-verified passkey decision. The client
         # transports it explicitly; this endpoint NEVER executes an MCP tool.
@@ -442,6 +465,8 @@ def create_owner_control_plane(
             "approval_id": updated.approval_id, "status": updated.status.value,
             "version": updated.version,
             "signed_owner_receipt": receipt,
+            "memory_example_changed": (updated.capability_id == MEMORY_EXAMPLE_CAPABILITY
+                                       and updated.status is ApprovalStatus.CONSUMED),
             "activation_performed": False, "tool_executed": False,
         }
 
