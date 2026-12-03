@@ -16,6 +16,8 @@ const isDocx = (name: string) => /\.docx$/i.test(name);
 import { findLocalCells, localCellExcerpt, readLocalXlsx, type LocalSheet } from "../documents/localXlsx";
 const isXlsx = (name: string) => /\.xlsx$/i.test(name);
 
+import { buildRankedIndex, MAX_RANKED_HITS, searchRankedIndex } from "../documents/localRankedRetrieval";
+
 function WorkbookPreview({ sheets, query }: { sheets: LocalSheet[]; query: string }) {
   const [selected, setSelected] = useState(0);
   const sheet = sheets[selected];
@@ -83,6 +85,7 @@ export default function LocalDocumentPreview() {
   const generation = useRef(0);
   const [activeSource, setActiveSource] = useState<LocalSource | null>(null);
   const [sources, setSources] = useState<readonly LocalSource[]>([]);
+  const [compareMode, setCompareMode] = useState<"phrase" | "ranked">("phrase");
   const [compareQuery, setCompareQuery] = useState("");
   const [compareError, setCompareError] = useState("");
   const [workbook, setWorkbook] = useState<LocalSheet[] | null>(null);
@@ -164,7 +167,11 @@ export default function LocalDocumentPreview() {
     }
   }
 
-  const comparisons = useMemo(() => compareLocalSources(sources, compareQuery), [sources, compareQuery]);
+  const comparisons = useMemo(() => compareMode === "phrase" ? compareLocalSources(sources, compareQuery) : [],
+    [sources, compareQuery, compareMode]);
+  const rankedIndex = useMemo(() => compareMode === "ranked" && sources.length >= 2 ? buildRankedIndex(sources) : null,
+    [sources, compareMode]);
+  const ranked = useMemo(() => rankedIndex ? searchRankedIndex(rankedIndex, compareQuery) : [], [rankedIndex, compareQuery]);
   const activeCompared = activeSource && sources.some(source => source.id === activeSource.id);
   const numbering = preview && isDocx(preview.name) ? "paragraf" : "satır";
   const showTable = view === "table" && table !== null;
@@ -251,16 +258,36 @@ export default function LocalDocumentPreview() {
       </ul>
       <button type="button" className="astral-pill" onClick={() => {
         setSources([]);
+        setCompareMode("phrase");
         setCompareQuery("");
         setCompareError("");
       }}>Karşılaştırmayı temizle</button>
       {sources.length >= 2 && <>
         <label className="block text-sm">
-          Tüm ekli belgelerde aynı ifadeyi ara
+          Tüm ekli belgelerde ara
           <input type="search" value={compareQuery} maxLength={100}
             className="mt-2 block w-full rounded border border-cyan-900 p-2"
             onChange={event => setCompareQuery(event.currentTarget.value)} />
         </label>
+        <label className="block text-sm">Arama biçimi
+          <select value={compareMode} className="ml-2 rounded border border-cyan-900 p-1"
+            onChange={event => setCompareMode(event.currentTarget.value === "ranked" ? "ranked" : "phrase")}>
+            <option value="phrase">Tam ifade</option>
+            <option value="ranked">Sözcük eşleşmesine göre sırala</option>
+          </select>
+        </label>
+        {rankedIndex && <>
+          <p role="status" className="text-xs text-slate-400">
+            {compareQuery.trim() && (ranked.length ? ranked.length + " sonuç (en fazla " + MAX_RANKED_HITS + "). " : "Eşleşme bulunamadı. ")}
+            {rankedIndex.limited && "Uzun belgelerin yalnızca bir bölümü dizine alındı. "}
+            Sonuçlar yerel sözcük eşleşmesine göre sıralanır; anlam benzerliği hesaplanmaz.
+          </p>
+          <ol className="space-y-2">{ranked.map(hit => <li key={hit.sourceId + ":" + hit.number}
+            className="rounded border border-cyan-950 p-2">
+            <span className="break-all text-xs text-cyan-300">Kaynak #{hit.sourceId}: {hit.name}, satır {hit.number}</span>
+            <pre className="whitespace-pre-wrap break-words text-xs">{hit.leading ? "… " : ""}{hit.text}{hit.trailing ? " …" : ""}</pre>
+          </li>)}</ol>
+        </>}
         {comparisons.length > 0 && <p className="text-xs text-slate-400">
           Belge başına ilk {MAX_MATCHES_PER_SOURCE} eşleşme gösterilir.
         </p>}
