@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   findLocalLines, MAX_LOCAL_TEXT_BYTES, previewLocalText, supportsLocalText, type LocalSearchMode, type LocalTextPreview,
 } from "../documents/localTextPreview";
 import {
   findLocalTableRows, MAX_TABLE_ROWS, previewLocalTable, supportsLocalTable, type LocalTable,
 } from "../documents/localTablePreview";
+
+import {
+  addLocalSource, compareLocalSources, MAX_COMPARISON_SOURCES, MAX_MATCHES_PER_SOURCE, removeLocalSource, type LocalSource,
+} from "../documents/localDocumentComparison";
 
 function TableRows({ table, query }: { table: LocalTable; query: string }) {
   const rows = findLocalTableRows(table, query);
@@ -42,6 +46,10 @@ function TableRows({ table, query }: { table: LocalTable; query: string }) {
 
 export default function LocalDocumentPreview() {
   const generation = useRef(0);
+  const [activeSource, setActiveSource] = useState<LocalSource | null>(null);
+  const [sources, setSources] = useState<readonly LocalSource[]>([]);
+  const [compareQuery, setCompareQuery] = useState("");
+  const [compareError, setCompareError] = useState("");
   const [table, setTable] = useState<LocalTable | null>(null);
   const [tableError, setTableError] = useState("");
   const [view, setView] = useState<"table" | "lines">("lines");
@@ -57,6 +65,7 @@ export default function LocalDocumentPreview() {
     generation.current++;
     setPicked(file);
     setPreview(null);
+    setActiveSource(null);
     setTable(null);
     setTableError("");
     setView("lines");
@@ -90,6 +99,7 @@ export default function LocalDocumentPreview() {
       }
       if (token === generation.current) {
         setPreview(result);
+        setActiveSource({ id: token, bytes: bytes.byteLength, preview: result });
         setPicked(null);
       }
     } catch (reason) {
@@ -99,6 +109,18 @@ export default function LocalDocumentPreview() {
     }
   }
 
+  function addToComparison() {
+    if (!activeSource) return;
+    try {
+      setSources(addLocalSource(sources, activeSource));
+      setCompareError("");
+    } catch (reason) {
+      setCompareError(reason instanceof Error ? reason.message : "Belge eklenemedi.");
+    }
+  }
+
+  const comparisons = useMemo(() => compareLocalSources(sources, compareQuery), [sources, compareQuery]);
+  const activeCompared = activeSource && sources.some(source => source.id === activeSource.id);
   const showTable = view === "table" && table !== null;
   const lines = preview && !showTable ? findLocalLines(preview, query, mode) : [];
   return <section aria-label="Yerel belge önizleme" className="space-y-3 rounded border border-cyan-900 p-4">
@@ -116,11 +138,14 @@ export default function LocalDocumentPreview() {
     {picked && <button type="button" className="astral-pill" disabled={working}
       onClick={() => void showPicked()}>{working ? "Yerelde okunuyor…" : "Seçtiğim dosyayı yerelde aç"}</button>}
     {(picked || preview) && <button type="button" className="astral-pill" onClick={() => reset()}>
-      Belgeyi kapat ve temizle
+      Açık belgeyi kapat
     </button>}
     {error && <p role="alert" className="text-amber-300">{error}</p>}
     {preview && <div className="space-y-3">
       <h4 className="break-all text-cyan-200">{preview.name}</h4>
+      <button type="button" className="astral-pill" disabled={!!activeCompared} onClick={addToComparison}>
+        {activeCompared ? "Karşılaştırmaya eklendi" : "Açık belgeyi karşılaştırmaya ekle"}
+      </button>
       {table && <label className="block text-sm">
         Görünüm
         <select value={view} className="ml-2 rounded border border-cyan-900 p-1"
@@ -160,5 +185,49 @@ export default function LocalDocumentPreview() {
       </ol>
       </>}
     </div>}
+    {compareError && <p role="alert" className="text-amber-300">{compareError}</p>}
+    {sources.length > 0 && <section aria-label="Yerel belge karşılaştırma" className="space-y-3 border-t border-cyan-900 pt-3">
+      <h4 className="font-semibold text-cyan-100">Belgelerde karşılaştırmalı arama</h4>
+      <p className="text-xs text-slate-400">
+        {sources.length}/{MAX_COMPARISON_SOURCES} belge. Yalnızca eklediğin belgeler bu panel açıkken karşılaştırılır.
+        Sonuçlar sunucuya, modele veya kalıcı hafızaya gönderilmez.
+      </p>
+      <ul className="space-y-1">
+        {sources.map(source => <li key={source.id} className="flex items-start justify-between gap-2">
+          <span className="min-w-0 break-all text-sm">Kaynak #{source.id}: {source.preview.name}</span>
+          <button type="button" className="astral-pill" aria-label={"Kaynak " + source.id + " karşılaştırmadan çıkar"}
+            onClick={() => {
+              setSources(removeLocalSource(sources, source.id));
+              setCompareError("");
+              if (sources.length === 1) setCompareQuery("");
+            }}>Çıkar</button>
+        </li>)}
+      </ul>
+      <button type="button" className="astral-pill" onClick={() => {
+        setSources([]);
+        setCompareQuery("");
+        setCompareError("");
+      }}>Karşılaştırmayı temizle</button>
+      {sources.length >= 2 && <>
+        <label className="block text-sm">
+          Tüm ekli belgelerde aynı ifadeyi ara
+          <input type="search" value={compareQuery} maxLength={100}
+            className="mt-2 block w-full rounded border border-cyan-900 p-2"
+            onChange={event => setCompareQuery(event.currentTarget.value)} />
+        </label>
+        {comparisons.length > 0 && <p className="text-xs text-slate-400">
+          Belge başına ilk {MAX_MATCHES_PER_SOURCE} eşleşme gösterilir.
+        </p>}
+        {comparisons.map(source => <div key={source.id} className="rounded border border-cyan-950 p-2">
+          <h5 className="break-all text-sm text-cyan-200">Kaynak #{source.id}: {source.name}</h5>
+          {source.limited && <p className="text-xs text-slate-400">Arama ilk 1200 kaynak satırıyla sınırlı.</p>}
+          {source.lines.length === 0 ? <p className="text-xs text-slate-400">Eşleşme bulunamadı.</p> :
+            <ol className="space-y-1">{source.lines.map(line => <li key={line.number}>
+              <span className="text-xs text-cyan-300">Satır {line.number}</span>
+              <pre className="whitespace-pre-wrap break-words text-xs">{line.startsMidLine ? "… " : ""}{line.text}{line.shortened ? " …" : ""}</pre>
+            </li>)}</ol>}
+        </div>)}
+      </>}
+    </section>}
   </section>;
 }
