@@ -44,6 +44,7 @@ import { useFullDuplexAura } from "./voice/useFullDuplexAura";
 import FullDuplexPanel from "./FullDuplexPanel";
 import AuraJarvisBridge from "./AuraJarvisBridge";
 import { useTaskEvents } from "./hooks/useTaskEvents";
+import { useEventAnnouncements } from "./voice/useEventAnnouncements";
 
 const projectionMessages: Record<HologramAction, string> = {
   split: "Sahne parçalarına ayrıldı.", assemble: "Sahne parçaları birleştirildi.",
@@ -741,6 +742,10 @@ export default function App() {
   const micCapturing = voice.state === "recording" || voice.state === "listening";
   const canReplay = speechEnabled && !blocked && !micCapturing && !fullDuplex.active && !continuousVoice.active;
   const replay = useSpeechReplay(canReplay);
+  const announcements = useEventAnnouncements(taskId, events, visibleSessionState === "awaiting_approval",
+    !speechEnabled || systemState !== "idle" || micCapturing || fullDuplex.active || continuousVoice.active
+      || replay.active || ["processing", "responding", "speaking", "listening"].includes(visibleSessionState));
+
   function insertVoiceReview() {
     if (!voiceReview || blocked) return;
     const text = voiceReview.text;
@@ -817,7 +822,7 @@ export default function App() {
           </label>
           {replay.active
             ? <button type="button" className="astral-pill" onClick={replay.stop}>Okumayı durdur</button>
-            : <button type="button" className="astral-pill" disabled={!canReplay}
+            : <button type="button" className="astral-pill" disabled={!canReplay || announcements.playing}
                 title={!canReplay ? "Tekrar okumak için sesi aç, etkin mikrofonu durdur ve yanıtı bekle." : undefined}
                 onClick={() => replay.play(latestReply.content, replayRate)}>Son yanıtı seslendir</button>}
           {replay.message && <span role={replay.state === "error" ? "alert" : "status"} className="text-xs">{replay.message}</span>}
@@ -845,7 +850,13 @@ export default function App() {
           <a href="http://localhost:8766/" target="_blank" rel="noopener noreferrer">Bağımsız Owner incelemesini aç</a>
           <details><summary>Olay günlüğü</summary>{telemetry.map((line, index) => <p key={index}>{line}</p>)}</details>
         </section>,
-        voice: <><ChatTranscript turns={chatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active} /></>,
+        voice: <><section className="astral-card" aria-label="Sesli olay bildirimleri">
+          <h3>SESLİ OLAY BİLDİRİMLERİ</h3>
+          <p>Bu oturumda görev bitişlerini ve onay bekleyen görevleri, ayrıntı okumadan bildirir.</p>
+          <button type="button" className="astral-pill" aria-pressed={announcements.enabled}
+            disabled={!speechEnabled} onClick={announcements.toggle}>{announcements.enabled ? "Bildirimleri sustur" : "Sesli bildirimleri aç"}</button>
+          {announcements.feedback && <p role="status">{announcements.feedback}</p>}
+        </section><ChatTranscript turns={chatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active} /></>,
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
         image: <OfflinePhotoStudio />,
         tools: <><StageCControlPanel /><CapabilityWorkbench /></>,
