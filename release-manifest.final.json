@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-03T20:35:25.059012+00:00",
-  "git_commit": "7eb57edfd33262b09a2d5b140886d40ea273d01d",
+  "generated_at": "2026-12-03T21:06:27.906032+00:00",
+  "git_commit": "d296975cb7969d217df94dffaeb9ae95796c9b63",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:b7aa46d5751a33bbfd4e16401bc1f6d200f0b60f5e6f8c1b80073f87c6b51eb0",
-  "file_count": 524,
+  "release_digest": "sha256:f77ea7e3523712bfa557a544b93ba7b905f66ee3e690020b3efbbabfd394ad4b",
+  "file_count": 526,
   "files": [
     {
       "path": ".gitattributes",
@@ -54,11 +54,11 @@
     },
     {
       "path": "aura-ui/package-lock.json",
-      "sha256": "6d0ec0a5a2b30ec6df0516c60c6d5b8b2b3fe596c495e43af133d2394fab760e"
+      "sha256": "87c7fc9c3794273cb21d2b0a340eef22c771920641019cfe2704200678af21e9"
     },
     {
       "path": "aura-ui/package.json",
-      "sha256": "8ae25d3ec45382d09ab862c16a849b0716de2bbef8eac2c970cf16092d34944d"
+      "sha256": "be44c9f4d40a396029ae468029fea847eef17710f49cbcf85dad81219152a1c2"
     },
     {
       "path": "aura-ui/public/aura-pcm-worklet.js",
@@ -166,7 +166,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalDocumentPreview.tsx",
-      "sha256": "8183e4f023e9c654468572812ec2cac1045e5bca16f5c93a6e4223f1cdb646ad"
+      "sha256": "cefea34754f6cc3116c86826d0aacafd2d75794148aea22e985a3e07e211e555"
     },
     {
       "path": "aura-ui/src/components/LocalGlbPreview.tsx",
@@ -221,6 +221,10 @@
       "sha256": "81deb832550d87c5566a8acf2f4c63437dcd18ac794d1ed15e8c64827168ec68"
     },
     {
+      "path": "aura-ui/src/documents/localPdfText.ts",
+      "sha256": "efe19fa136aa9095192c455ee6d261804050837ed85da6c37cda18727a8aee9f"
+    },
+    {
       "path": "aura-ui/src/documents/localRankedRetrieval.ts",
       "sha256": "f4536545f8c1d7b8701d74436a1fc3671609cea88a6ee447ebad7fa12dc83b18"
     },
@@ -235,6 +239,10 @@
     {
       "path": "aura-ui/src/documents/localXlsx.ts",
       "sha256": "ffb24abe10aa57bf1d87649cfef30f10370e48f87c387146c2e4990b8d4a3b7b"
+    },
+    {
+      "path": "aura-ui/src/documents/readLocalPdf.ts",
+      "sha256": "6528998f0b5733cf3822d7819e49ca45af85ec800febaee36d22fe3e555235d4"
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",

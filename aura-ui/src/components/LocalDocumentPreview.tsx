@@ -18,6 +18,9 @@ const isXlsx = (name: string) => /\.xlsx$/i.test(name);
 
 import { buildRankedIndex, MAX_RANKED_HITS, searchRankedIndex } from "../documents/localRankedRetrieval";
 
+import { MAX_LOCAL_PDF_BYTES } from "../documents/localPdfText";
+const isPdf = (name: string) => /\.pdf$/i.test(name);
+
 function WorkbookPreview({ sheets, query }: { sheets: LocalSheet[]; query: string }) {
   const [selected, setSelected] = useState(0);
   const sheet = sheets[selected];
@@ -83,6 +86,8 @@ function TableRows({ table, query }: { table: LocalTable; query: string }) {
 
 export default function LocalDocumentPreview() {
   const generation = useRef(0);
+  const pdfAbort = useRef<AbortController | null>(null);
+  const [pdfInfo, setPdfInfo] = useState<{total: number; read: number; shortened: boolean} | null>(null);
   const [activeSource, setActiveSource] = useState<LocalSource | null>(null);
   const [sources, setSources] = useState<readonly LocalSource[]>([]);
   const [compareMode, setCompareMode] = useState<"phrase" | "ranked">("phrase");
@@ -98,10 +103,13 @@ export default function LocalDocumentPreview() {
   const [mode, setMode] = useState<LocalSearchMode>("phrase");
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
-  useEffect(() => () => { generation.current++; }, []);
+  useEffect(() => () => { generation.current++; pdfAbort.current?.abort(); }, []);
 
   function reset(file: File | null = null) {
     generation.current++;
+    pdfAbort.current?.abort();
+    pdfAbort.current = null;
+    setPdfInfo(null);
     setPicked(file);
     setPreview(null);
     setActiveSource(null);
@@ -119,9 +127,10 @@ export default function LocalDocumentPreview() {
     if (!picked || working) return;
     const docx = isDocx(picked.name);
     const xlsx = isXlsx(picked.name);
-    if (!docx && !xlsx && !supportsLocalText(picked.name)) { setError("TXT, Markdown, CSV, TSV, DOCX veya XLSX seç."); return; }
-    if (!picked.size || picked.size > ((docx || xlsx) ? MAX_DOCX_BYTES : MAX_LOCAL_TEXT_BYTES)) {
-      setError((docx || xlsx) ? "En fazla 4 MB boyutunda dolu bir Office dosyası seç." : "En fazla 256 KB boyutunda dolu bir dosya seç.");
+    const pdf = isPdf(picked.name);
+    if (!docx && !xlsx && !pdf && !supportsLocalText(picked.name)) { setError("TXT, Markdown, CSV, TSV, DOCX, XLSX veya PDF seç."); return; }
+    if (!picked.size || picked.size > (pdf ? MAX_LOCAL_PDF_BYTES : ((docx || xlsx) ? MAX_DOCX_BYTES : MAX_LOCAL_TEXT_BYTES))) {
+      setError((docx || xlsx || pdf) ? "En fazla 4 MB boyutunda dolu bir belge seç." : "En fazla 256 KB boyutunda dolu bir dosya seç.");
       return;
     }
     const token = ++generation.current;
@@ -132,7 +141,15 @@ export default function LocalDocumentPreview() {
       const bytes = new Uint8Array(buffer);
       if (token !== generation.current) return;
       const book = xlsx ? await readLocalXlsx(buffer) : null;
-      const result = docx
+      let pdfText: Awaited<ReturnType<typeof import("../documents/readLocalPdf").readLocalPdf>> | null = null;
+      if (pdf) {
+        const { readLocalPdf } = await import("../documents/readLocalPdf");
+        if (token !== generation.current) return;
+        const controller = new AbortController();
+        pdfAbort.current = controller;
+        pdfText = await readLocalPdf(buffer, controller.signal);
+      }
+      const result = pdfText ? previewLocalSourceLines(picked.name, pdfText.pages.map(page => page.text)) : docx
         ? previewLocalSourceLines(picked.name, await readLocalDocx(buffer))
         : xlsx ? previewLocalSourceLines(picked.name, []) : previewLocalText(picked.name, bytes);
       if (token !== generation.current) return;
@@ -147,13 +164,15 @@ export default function LocalDocumentPreview() {
       if (token === generation.current) {
         setPreview(result);
         setWorkbook(book);
-        setActiveSource((docx || xlsx) ? null : { id: token, bytes: bytes.byteLength, preview: result });
+        setPdfInfo(pdfText ? {total: pdfText.totalPages, read: pdfText.pages.length,
+          shortened: pdfText.pages.some(page => page.shortened)} : null);
+        setActiveSource((docx || xlsx || pdf) ? null : { id: token, bytes: bytes.byteLength, preview: result });
         setPicked(null);
       }
     } catch (reason) {
       if (token === generation.current) setError(reason instanceof Error ? reason.message : "Dosya okunamadı.");
     } finally {
-      if (token === generation.current) setWorking(false);
+      if (token === generation.current) { setWorking(false); pdfAbort.current = null; }
     }
   }
 
@@ -173,15 +192,15 @@ export default function LocalDocumentPreview() {
     [sources, compareMode]);
   const ranked = useMemo(() => rankedIndex ? searchRankedIndex(rankedIndex, compareQuery) : [], [rankedIndex, compareQuery]);
   const activeCompared = activeSource && sources.some(source => source.id === activeSource.id);
-  const numbering = preview && isDocx(preview.name) ? "paragraf" : "satır";
+  const numbering = pdfInfo ? "sayfa" : preview && isDocx(preview.name) ? "paragraf" : "satır";
   const showTable = view === "table" && table !== null;
   const lines = preview && !showTable ? findLocalLines(preview, query, mode) : [];
   return <section aria-label="Yerel belge önizleme" className="space-y-3 rounded border border-cyan-900 p-4">
     <h3 className="font-semibold text-cyan-100">Yerel belge önizleme</h3>
-    <p className="text-sm text-slate-400">UTF-8 metin, standart Word DOCX paragrafları veya Excel XLSX hücrelerini önizle. İçerik sunucuya, modele veya hafızaya gönderilmez.</p>
+    <p className="text-sm text-slate-400">UTF-8 metin, standart Word DOCX paragrafları Excel XLSX hücreleri veya PDF metnini önizle. İçerik sunucuya, modele veya hafızaya gönderilmez.</p>
     <label className="block text-sm">
-      Dosya seç (TXT, Markdown, CSV, TSV: 256 KB; DOCX, XLSX: 4 MB)
-      <input type="file" accept=".txt,.md,.markdown,.csv,.tsv,.docx,.xlsx" className="mt-2 block max-w-full"
+      Dosya seç (TXT, Markdown, CSV, TSV: 256 KB; DOCX, XLSX, PDF: 4 MB)
+      <input type="file" accept=".txt,.md,.markdown,.csv,.tsv,.docx,.xlsx,.pdf" className="mt-2 block max-w-full"
         onChange={event => {
           const selected = event.currentTarget.files?.[0];
           event.currentTarget.value = "";
@@ -196,6 +215,10 @@ export default function LocalDocumentPreview() {
     {error && <p role="alert" className="text-amber-300">{error}</p>}
     {preview && <div className="space-y-3">
       <h4 className="break-all text-cyan-200">{preview.name}</h4>
+      {pdfInfo && <p className="text-xs text-slate-400">
+        {pdfInfo.read}/{pdfInfo.total} sayfa incelendi. Yalnızca seçilebilir metin gösterilir, OCR yapılmaz.
+        {pdfInfo.shortened && " Uzun sayfaların metni kısaltıldı."}
+      </p>}
       {activeSource && <button type="button" className="astral-pill" disabled={!!activeCompared} onClick={addToComparison}>
         {activeCompared ? "Karşılaştırmaya eklendi" : "Açık belgeyi karşılaştırmaya ekle"}
       </button>}
