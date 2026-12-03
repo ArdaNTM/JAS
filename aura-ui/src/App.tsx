@@ -16,6 +16,7 @@ import LocalDocumentPreview from "./components/LocalDocumentPreview";
 import LocalWindowPreview from "./components/LocalWindowPreview";
 import LocalGlbPreview from "./components/LocalGlbPreview";
 import ScheduleDraftPreview from "./components/ScheduleDraftPreview";
+import LocalPatchReview from "./components/LocalPatchReview";
 import StageCControlPanel from "./components/StageCControlPanel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -871,7 +872,7 @@ export default function App() {
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
         image: <><LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /></>,
         documents: <LocalDocumentPreview />,
-        tools: <><StageCControlPanel /><ScheduleDraftPreview /><CapabilityWorkbench /></>,
+        tools: <><StageCControlPanel /><ScheduleDraftPreview /><LocalPatchReview /><CapabilityWorkbench /></>,
       }} />
     </div>
     <AuraJarvisBridge directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} sessionActive={fullDuplex.active} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} />
