@@ -4,11 +4,11 @@ from fastapi.testclient import TestClient
 from aura_core.application.speech_api import router
 
 
-def test_readiness_distinguishes_configuration_from_live_synthesis():
+def test_readiness_distinguishes_configuration_from_live_synthesis(monkeypatch):
     app = FastAPI()
     app.include_router(router)
-    app.state.tts_provider_kind = "piper"
-    app.state.tts_turkish_config_validated = True
+    monkeypatch.setenv("AURA_TTS_PROVIDER", "piper")
+    monkeypatch.setattr("aura_core.application.speech_api.OfflineVoiceConfig.from_environment", lambda: object())
     client = TestClient(app)
     first = client.get("/api/speech/health").json()
     assert first["tts_readiness"] == {
@@ -19,12 +19,23 @@ def test_readiness_distinguishes_configuration_from_live_synthesis():
     assert client.get("/api/speech/health").json()["tts_readiness"]["registered"] is True
 
 
-def test_readiness_never_echoes_custom_provider_strings_or_claims_kokoro_is_turkish():
+def test_readiness_never_echoes_custom_provider_strings_or_claims_kokoro_is_turkish(monkeypatch):
     app = FastAPI()
     app.include_router(router)
-    app.state.tts_turkish_config_validated = True
     client = TestClient(app)
-    app.state.tts_provider_kind = "/private/provider"
+    monkeypatch.setenv("AURA_TTS_PROVIDER", "/private/provider")
     assert client.get("/api/speech/health").json()["tts_readiness"]["provider"] is None
-    app.state.tts_provider_kind = "kokoro"
+    monkeypatch.setenv("AURA_TTS_PROVIDER", "kokoro")
     assert client.get("/api/speech/health").json()["tts_readiness"]["turkish_config_validated"] is False
+
+
+def test_invalid_local_piper_config_does_not_leak_path(monkeypatch):
+    app = FastAPI()
+    app.include_router(router)
+    monkeypatch.setenv("AURA_TTS_PROVIDER", "piper")
+    def invalid():
+        raise ValueError("/private/voice/model")
+    monkeypatch.setattr("aura_core.application.speech_api.OfflineVoiceConfig.from_environment", invalid)
+    response = TestClient(app).get("/api/speech/health")
+    assert response.status_code == 200 and "/private/" not in response.text
+    assert response.json()["tts_readiness"]["turkish_config_validated"] is False

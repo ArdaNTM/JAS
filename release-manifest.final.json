@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-03T15:35:54.451004+00:00",
-  "git_commit": "81c42f4e07aef5db4563b68159bcf696ff9040f2",
+  "generated_at": "2026-12-03T16:05:17.916137+00:00",
+  "git_commit": "0b466b54f30a2f703550e688a19c6fbbf1e9c3d3",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:44887e457ff39034712ea19a7e354ebf7437ca3ea17b5f6e99173d88c8216234",
+  "release_digest": "sha256:6b2e863e29e1ccad4e5f09c73c8a01fbfdedbcad0f044dd245dc4f8b87c96870",
   "file_count": 512,
   "files": [
     {
@@ -790,7 +790,7 @@
     },
     {
       "path": "core/src/aura_core/application/speech_api.py",
-      "sha256": "4bd7b4c9f396617e29f404962e5651b4006832e1d47845680da3fe1ab50382a8"
+      "sha256": "69918c3bbb0e3f4b58a9edd5cd14dd277abb07269db512e77a06476161c93370"
     },
     {
       "path": "core/src/aura_core/application/stage_c_api.py",
@@ -1318,7 +1318,7 @@
     },
     {
       "path": "core/src/aura_core/main.py",
-      "sha256": "520eba11ac189537e6241ecea196379afae63704cccd90c24bbe8dfe033d07bd"
+      "sha256": "d6dc21a1df95af35cb8439ab2beb3a29ff35f09cc0093e1f4046b86cd15a6376"
     },
     {
       "path": "core/src/aura_core/mcp/__init__.py",
