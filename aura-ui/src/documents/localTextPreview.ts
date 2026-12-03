@@ -34,7 +34,11 @@ export function decodeLocalText(bytes: Uint8Array): string {
 export function previewLocalText(name: string, bytes: Uint8Array): LocalTextPreview {
   if (!supportsLocalText(name)) throw new Error("TXT, Markdown, CSV veya TSV seç.");
   const text = decodeLocalText(bytes);
-  const raw = text.split("\n");
+  return previewLocalSourceLines(name, text.split("\n"));
+}
+
+// Also used by the local DOCX text extractor with ordered source paragraphs.
+export function previewLocalSourceLines(name: string, raw: readonly string[]): LocalTextPreview {
   const sourceLines = raw.slice(0, MAX_LINES).map(cleanLocalDisplay);
   return {
     sourceLines,

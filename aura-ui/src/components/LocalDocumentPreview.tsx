@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  findLocalLines, MAX_LOCAL_TEXT_BYTES, previewLocalText, supportsLocalText, type LocalSearchMode, type LocalTextPreview,
+  findLocalLines, MAX_LOCAL_TEXT_BYTES, previewLocalSourceLines, previewLocalText, supportsLocalText, type LocalSearchMode, type LocalTextPreview,
 } from "../documents/localTextPreview";
 import {
   findLocalTableRows, MAX_TABLE_ROWS, previewLocalTable, supportsLocalTable, type LocalTable,
@@ -9,6 +9,9 @@ import {
 import {
   addLocalSource, compareLocalSources, MAX_COMPARISON_SOURCES, MAX_MATCHES_PER_SOURCE, removeLocalSource, type LocalSource,
 } from "../documents/localDocumentComparison";
+
+import { MAX_DOCX_BYTES, readLocalDocx } from "../documents/localDocx";
+const isDocx = (name: string) => /\.docx$/i.test(name);
 
 function TableRows({ table, query }: { table: LocalTable; query: string }) {
   const rows = findLocalTableRows(table, query);
@@ -77,18 +80,22 @@ export default function LocalDocumentPreview() {
 
   async function showPicked() {
     if (!picked || working) return;
-    if (!supportsLocalText(picked.name)) { setError("TXT, Markdown, CSV veya TSV seç."); return; }
-    if (!picked.size || picked.size > MAX_LOCAL_TEXT_BYTES) {
-      setError("En fazla 256 KB boyutunda dolu bir dosya seç.");
+    const docx = isDocx(picked.name);
+    if (!docx && !supportsLocalText(picked.name)) { setError("TXT, Markdown, CSV, TSV veya DOCX seç."); return; }
+    if (!picked.size || picked.size > (docx ? MAX_DOCX_BYTES : MAX_LOCAL_TEXT_BYTES)) {
+      setError(docx ? "En fazla 4 MB boyutunda dolu bir DOCX seç." : "En fazla 256 KB boyutunda dolu bir dosya seç.");
       return;
     }
     const token = ++generation.current;
     setWorking(true);
     setError("");
     try {
-      const bytes = new Uint8Array(await picked.arrayBuffer());
+      const buffer = await picked.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
       if (token !== generation.current) return;
-      const result = previewLocalText(picked.name, bytes);
+      const result = docx
+        ? previewLocalSourceLines(picked.name, await readLocalDocx(buffer)) : previewLocalText(picked.name, bytes);
+      if (token !== generation.current) return;
       if (supportsLocalTable(picked.name)) {
         try {
           setTable(previewLocalTable(picked.name, bytes));
@@ -99,7 +106,7 @@ export default function LocalDocumentPreview() {
       }
       if (token === generation.current) {
         setPreview(result);
-        setActiveSource({ id: token, bytes: bytes.byteLength, preview: result });
+        setActiveSource(docx ? null : { id: token, bytes: bytes.byteLength, preview: result });
         setPicked(null);
       }
     } catch (reason) {
@@ -121,14 +128,15 @@ export default function LocalDocumentPreview() {
 
   const comparisons = useMemo(() => compareLocalSources(sources, compareQuery), [sources, compareQuery]);
   const activeCompared = activeSource && sources.some(source => source.id === activeSource.id);
+  const numbering = preview && isDocx(preview.name) ? "paragraf" : "satır";
   const showTable = view === "table" && table !== null;
   const lines = preview && !showTable ? findLocalLines(preview, query, mode) : [];
   return <section aria-label="Yerel belge önizleme" className="space-y-3 rounded border border-cyan-900 p-4">
     <h3 className="font-semibold text-cyan-100">Yerel belge önizleme</h3>
-    <p className="text-sm text-slate-400">Tek bir UTF-8 metin dosyasını satır numaralarıyla önizle. İçerik sunucuya, modele veya hafızaya gönderilmez.</p>
+    <p className="text-sm text-slate-400">UTF-8 metin veya standart Word DOCX dosyasının düz metnini önizle. İçerik sunucuya, modele veya hafızaya gönderilmez.</p>
     <label className="block text-sm">
-      Dosya seç (TXT, Markdown, CSV veya TSV; en fazla 256 KB)
-      <input type="file" accept=".txt,.md,.markdown,.csv,.tsv" className="mt-2 block max-w-full"
+      Dosya seç (TXT, Markdown, CSV, TSV: 256 KB; DOCX: 4 MB)
+      <input type="file" accept=".txt,.md,.markdown,.csv,.tsv,.docx" className="mt-2 block max-w-full"
         onChange={event => {
           const selected = event.currentTarget.files?.[0];
           event.currentTarget.value = "";
@@ -143,9 +151,9 @@ export default function LocalDocumentPreview() {
     {error && <p role="alert" className="text-amber-300">{error}</p>}
     {preview && <div className="space-y-3">
       <h4 className="break-all text-cyan-200">{preview.name}</h4>
-      <button type="button" className="astral-pill" disabled={!!activeCompared} onClick={addToComparison}>
+      {activeSource && <button type="button" className="astral-pill" disabled={!!activeCompared} onClick={addToComparison}>
         {activeCompared ? "Karşılaştırmaya eklendi" : "Açık belgeyi karşılaştırmaya ekle"}
-      </button>
+      </button>}
       {table && <label className="block text-sm">
         Görünüm
         <select value={view} className="ml-2 rounded border border-cyan-900 p-1"
@@ -167,18 +175,18 @@ export default function LocalDocumentPreview() {
         <select value={mode} className="ml-2 rounded border border-cyan-900 p-1"
           onChange={event => setMode(event.currentTarget.value === "allWords" ? "allWords" : "phrase")}>
           <option value="phrase">Tam ifade</option>
-          <option value="allWords">Tüm sözcükler aynı satırda</option>
+          <option value="allWords">Tüm sözcükler aynı {numbering} içinde</option>
         </select>
       </label>
       <p role="status" className="text-xs text-slate-400">
-        {lines.length ? `${lines.length} satır gösteriliyor (en fazla 40).` : "Eşleşme bulunamadı."}
-        {preview.lineLimitReached && " Arama ilk 1200 satırla sınırlı."}
-        {" "}Uzun satırlarda en fazla 700 karakter gösterilir. Arama satırın tamamını tarar.
+        {lines.length ? `${lines.length} ${numbering} gösteriliyor (en fazla 40).` : "Eşleşme bulunamadı."}
+        {preview.lineLimitReached && (" Arama ilk 1200 " + numbering + " ile sınırlı.")}
+        {" "}Uzun bölümlerde en fazla 700 karakter gösterilir. Arama bölümün tamamını tarar.
       </p>
       <ol aria-label="Belge kaynak satırları" className="space-y-1">
         {lines.map(line => (
           <li key={line.number} className="grid grid-cols-[3rem_minmax(0,1fr)] items-start gap-2 rounded border border-cyan-950 p-2">
-            <span className="text-xs text-cyan-300" aria-label={`Satır ${line.number}`}>{line.number}</span>
+            <span className="text-xs text-cyan-300" aria-label={numbering + " " + line.number}>{line.number}</span>
             <pre className="whitespace-pre-wrap break-words text-xs text-slate-200">{line.startsMidLine ? "… " : ""}{line.text}{line.shortened ? " …" : ""}</pre>
           </li>
         ))}
