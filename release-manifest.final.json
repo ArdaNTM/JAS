@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-03T13:43:13.778489+00:00",
+  "generated_at": "2026-12-03T13:45:53.597942+00:00",
   "git_commit": "3eec76972ae956290a752da0dea2730899b54368",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:16b348a9429c0534dbb984011be69ba528b60e2a53f80b6499a4c91c4d013cc8",
+  "release_digest": "sha256:9c0800d4a3204b0750700546e73c016c69ce2a9360d5b8917f1b3f5a28b5ae86",
   "file_count": 497,
   "files": [
     {
@@ -142,7 +142,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "e955ec96d8c04c14f3750ecd1737a386151d00378980d33380b5f1435843f65c"
+      "sha256": "bbb7a4e0adc8b46e84b5a6b0454f129aad49404195dec628323305b0cdd5f675"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",

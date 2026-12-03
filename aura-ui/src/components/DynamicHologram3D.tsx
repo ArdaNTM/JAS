@@ -278,6 +278,11 @@ export default function DynamicHologram3D({
   const [flow, setFlow] = useState(false);
   const crankRef = useRef(0);
   const cameraReset = useRef<() => void>(() => {});
+  const pauseAtDisplayedPose = () => {
+    modes.current.playing = false;
+    seek(crankRef.current);
+    setPlaying(false);
+  };
   const selectedPart = engineParts.find(part => part.id === selected)!;
   const downloadDesign = async () => {
     if (!creative || exporting) return;
@@ -649,11 +654,11 @@ export default function DynamicHologram3D({
         <button type="button" className="astral-pill" disabled={unavailable} onClick={() => cameraReset.current()}>Görünümü sıfırla</button>
       </div>
       {modelId === "motor-v1" && <div className="astral-engine-transport" aria-label="Motor çevrimi kontrolleri">
-        <button type="button" className="astral-pill" disabled={unavailable} onClick={() => setPlaying(v => !v)}>{playing ? "Duraklat" : "Çalıştır"}</button>
-        <button type="button" className="astral-pill" disabled={unavailable} onClick={() => {setPlaying(false); seek(crankRef.current + 30);}}>+30°</button>
+        <button type="button" className="astral-pill" disabled={unavailable} onClick={() => { if (playing) pauseAtDisplayedPose(); else setPlaying(true); }}>{playing ? "Duraklat" : "Çalıştır"}</button>
+        <button type="button" className="astral-pill" disabled={unavailable} onClick={() => {pauseAtDisplayedPose(); seek(crankRef.current + 30);}}>+30°</button>
         <label className="astral-engine-scrub">Krank açısı <output>{angle}° / 720°</output>
           <input type="range" min={0} max={719} value={angle} disabled={unavailable}
-            onChange={event => {setPlaying(false); seek(Number(event.target.value));}} />
+            onChange={event => {pauseAtDisplayedPose(); seek(Number(event.target.value));}} />
         </label>
         <label>Hız <select disabled={unavailable} value={speed} onChange={event => setSpeed(Number(event.target.value))}>
           <option value={.25}>0,25×</option><option value={1}>1×</option><option value={2}>2×</option>
