@@ -1,0 +1,32 @@
+# AURA ürün yol haritası
+
+Bu plan 24 modülün uygulama sırasını ve kabul sınırlarını tanımlar. Yol haritası, bir hesaba bağlanma, izin verme veya canlı sisteme dağıtma talimatı değildir. Yerel ve ücretsiz seçenek varsayılandır. Bilinmeyen ücret veya lisans kabul sayılmaz. Ücret doğuran bir işlem yapılmaz; buluta veri göndermek için ayrıca kapsamı belirtilen kullanıcı onayı gerekir.
+
+| Aşama | Modül | İlk doğrulanabilir teslimat |
+|---|---|---|
+| 1 · Günlük iletişim | Niyet yönlendirme | Önce açık sahneye doğal Türkçe komutlar; sonra yalnızca izinli niyetleri önerebilen yerel sınıflandırıcı. |
+| 1 | Türkçe ses ve uyandırma kelimesi | Mevcut yerel Türkçe Piper yolunu Windows'ta ölç; “Hey AURA” açık izinle, görünür dinleme göstergesiyle ve tek tuşla kapatılabilir. |
+| 1 | Sesli olay bildirimi | Kullanıcının açtığı bildirimlerde sessiz saatler, tekrar sınırı ve kısa, hassas ayrıntı içermeyen mesajlar. |
+| 1 | Hazır güvenlik ve Evrim bayrakları | Her özelliği ayrı devreye alma kontrolü ve geri alma planı; Owner doğrulanmadan kalıcı yama veya hafıza değişikliği yok. |
+| 2 · Görüş ve hafıza | Ekran ve OCR | Kullanıcının seçtiği pencereyi bir kez, yerel modelle incele. |
+| 2 | Kamera | Açık izinle tek kare, görünür gösterge, kayıt kapalı; önizleme sonrası iptal edilebilir. |
+| 2 | Belgeler ve kod | Seçilmiş klasör, atlanacak yollar, dosya kotası ve kaynak alıntısı; tüm disk otomatik indekslenmez. |
+| 2 | Dinamik 3B | Önce kullanıcının seçtiği, boyutu sınırlı yerel GLB; sonra salt okunur sistem ve veri görselleştirmesi. |
+| 3 · İş istasyonu | OS kontrolleri | Önce durum okuma; değişiklikler ayrı izinli ve önceki değer geri yüklenebilir. |
+| 3 | Geliştirici yardımcısı | Yetkili depoda hata analizi, test taslağı ve diff; izole koşu, otomatik birleştirme yok. |
+| 3 | Web ve veri | İzinli sayfalardan bilgi ve yerel CSV; form göndermek kullanım kapsamından ayrı onay ister. |
+| 3 | Kurallar ve zamanlama | Önce yerel bildirim; saat dilimi, durdurma ve aynı olayın iki kez çalışmaması doğrulanır. |
+| 4 · Üretkenlik | Takvim | Önce seçilmiş yerel .ics üzerinden salt okunur günlük özet ve çakışma; yazma ve uzak hesaplar ayrı aşama. |
+| 4 | E-posta ve mesaj köprüsü | Seçilen iletiden özet ve taslak; gönderimden önce alıcı ve son içerik onayı. İlk uzak köprü yalnızca izinli durum sorgusu. |
+| 4 | Notlar ve görevler | Yerel Markdown görev taslağı ve kaynak bağlantısı; kullanıcı görmeden senkronize edilmez. |
+| 4 | Medya | AURA konuşurken isteğe bağlı ses kısma; kesilme ve kapanmada önceki düzeyi geri yükle. |
+| 5 · Orkestrasyon | Model yönlendirme | Kurulu yerel modellerin kabiliyet ve hazır olma durumuyla yönlendirme; bulut kapalı. |
+| 5 | Paralel işler | Sınırlı sayıda salt okunur alt iş, açık veri kapsamları ve ortak iptal. |
+| 5 | IoT | İlk olarak izinli sensörlerin durumu; fiziksel cihaz komutları ayrı cihaz/eylem yetkisi ister. |
+| 5 | Ağ görünümü | Yalnızca sahibinin yetkilendirdiği ağdan pasif envanter ve topoloji görünümü; izinsiz ağ erişimi yok. |
+| 6 · Sağlamlaştırma | Biyometri | Varsayılan kapalı, yerel veri ve silme kontrolü; canlılık ölçümleri yapılmadan güvenlik iddiası yok. Passkey’in yerini almaz. |
+| 6 | Mobil erişim | Yetkili cihazlarda özel şifreli bağlantı, kısa ömürlü oturum ve iptal; doğrudan açık internet erişimi yok. |
+| 6 | Eklenti kurulum sihirbazı | İzin ve bütünlük raporu; güvenilmeyen kod otomatik çalıştırılmaz, aktivasyon ayrı Owner onayı ister. |
+| 6 | Windows paketi | Temiz makinede sabit sürümlü kurulum ve sağlık kontrolü; veri taşıma, yedekleme ve geri yükleme ayrı doğrulanır. |
+
+İlk dilim yalnızca ekrandaki 3B sahnenin görüntüleme kontrollerine yerel Türkçe ifade desteği ekler. Bir cihaz komutu değildir; taslak ses metninden kendiliğinden çalışmaz ve eklenti veya kalıcı veri oluşturmaz. Gerçek ajanda verisi bağlanmadan “bugün ne yapacağım?” için kayıt uydurulmaz.

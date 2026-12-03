@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import type { HologramAction } from "./hologramIntent";
 import * as THREE from "three";
 import { CanvasHologramRenderer } from "./CanvasHologramRenderer";
 import { getCylinderPose, wrapEngineCycle, type EngineStroke } from "./engineCycle";
@@ -259,12 +260,14 @@ const creativeExportNames: Record<CreativeModelId, string> = {
   "room-v1": "aura-ic-mekan.glb",
 };
 
-export default function DynamicHologram3D({
+export type HologramControls = { perform: (action: HologramAction) => boolean };
+
+export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   target,
   modelId = "procedural-object-v1",
   active,
   onInspect,
-}: Props) {
+}, ref) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [exploded, setExploded] = useState(false);
   const [thermal, setThermal] = useState(false);
@@ -321,6 +324,26 @@ export default function DynamicHologram3D({
   const hotspotRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const modes = useRef({ exploded, thermal, wireframe, playing, speed, selected, flow, creativePartId: designPart?.id });
   modes.current = { exploded, thermal, wireframe, playing, speed, selected, flow, creativePartId: designPart?.id };
+  useImperativeHandle(ref, () => ({
+    perform(action) {
+      if (!active || unavailable || !hostRef.current?.querySelector("canvas")) return false;
+      switch (action) {
+        case "split": setExploded(true); break;
+        case "assemble": setExploded(false); break;
+        case "reset": cameraReset.current(); break;
+        case "pause-animation": if (modelId !== "motor-v1") return false; pauseAtDisplayedPose(); break;
+        case "resume-animation": if (modelId !== "motor-v1") return false; setPlaying(true); break;
+        case "show-flow":
+          if (modelId !== "motor-v1") return false;
+          setExploded(false);
+          setFlow(true);
+          break;
+        case "hide-flow": if (modelId !== "motor-v1") return false; setFlow(false); break;
+      }
+      return true;
+    },
+  }));
+
 
   useEffect(() => {
     const host = hostRef.current;
@@ -688,4 +711,4 @@ export default function DynamicHologram3D({
       </div>
     </div>
   );
-}
+});
