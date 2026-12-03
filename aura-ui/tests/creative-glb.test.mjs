@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeCreativeScene } from "../src/components/creativeScenes.ts";
 import { exportCreativeGlb } from "../src/components/creativeGlb.ts";
-import { readLocalGlb } from "../src/spatial/localGlbPreview.ts";
+import { readLocalGlbModel } from "../src/spatial/localGlbPreview.ts";
 
 class BrowserFileReader {
   result = null;
@@ -52,7 +52,9 @@ test("previews triangle parts from an offline AURA house export", async () => {
   globalThis.FileReader = BrowserFileReader;
   try {
     const asset = await exportCreativeGlb(makeCreativeScene("house-v1", "modern blue"));
-    const parts = readLocalGlb(asset);
+    const { parts, assembly } = readLocalGlbModel(asset);
+    assert.ok(assembly?.points.length > 27);
+    assert.ok(assembly.points.length <= 2700);
     assert.ok(parts.length > 10);
     assert.ok(parts.every(part => part.totalTriangles > 0 && part.points.length <= 2700));
   } finally {

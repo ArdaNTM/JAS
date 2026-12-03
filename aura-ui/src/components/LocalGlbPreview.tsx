@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MAX_LOCAL_GLB_BYTES, projectLocalPart, readLocalGlb, type LocalGlbPart } from "../spatial/localGlbPreview";
+import { MAX_LOCAL_GLB_BYTES, projectLocalPart, readLocalGlbModel, type LocalGlbModel } from "../spatial/localGlbPreview";
 
 export default function LocalGlbPreview() {
   const request = useRef(0);
   const [picked, setPicked] = useState<File | null>(null);
-  const [parts, setParts] = useState<LocalGlbPart[]>([]);
-  const [selected, setSelected] = useState(0);
+  const [model, setModel] = useState<LocalGlbModel | null>(null);
+  const [selected, setSelected] = useState(-1);
   const [yaw, setYaw] = useState(30);
   const [pitch, setPitch] = useState(20);
   const [working, setWorking] = useState(false);
@@ -15,8 +15,8 @@ export default function LocalGlbPreview() {
   function reset(file: File | null) {
     request.current++;
     setPicked(file);
-    setParts([]);
-    setSelected(0);
+    setModel(null);
+    setSelected(-1);
     setYaw(30);
     setPitch(20);
     setWorking(false);
@@ -35,7 +35,9 @@ export default function LocalGlbPreview() {
     try {
       const bytes = await picked.arrayBuffer();
       if (token !== request.current) return;
-      setParts(readLocalGlb(bytes));
+      const parsed = readLocalGlbModel(bytes);
+      setModel(parsed);
+      setSelected(parsed.assembly ? -1 : 0);
       setPicked(null);
     } catch (reason) {
       if (token === request.current) setError(reason instanceof Error ? reason.message : "GLB okunamadı.");
@@ -44,13 +46,13 @@ export default function LocalGlbPreview() {
     }
   }
 
-  const part = parts[selected];
+  const part = selected === -1 ? model?.assembly : model?.parts[selected];
   const path = useMemo(() => part ? projectLocalPart(part, yaw, pitch) : "", [part, yaw, pitch]);
   return <section aria-label="Yerel GLB önizleme" className="space-y-3 rounded border border-cyan-900 p-4">
     <h3 className="font-semibold text-cyan-100">Yerel GLB parça önizleme</h3>
     <p className="text-sm text-slate-400">
-      Seçtiğin dosyayı çevrimdışı, döndürülebilir tel kafes olarak incele. Yalnızca bağımsız üçgen parçaları gösterilir;
-      sahne konumu, malzeme, doku ve animasyon gösterilmez.
+      Seçtiğin GLB’yi çevrimdışı, döndürülebilir tel kafes olarak incele. Birleşik sahne desteklenen parça konumlarını gösterir;
+      malzeme, doku ve animasyon gösterilmez.
     </p>
     <label className="block text-sm">GLB dosyası seç
       <input type="file" accept=".glb" className="mt-2 block max-w-full" onChange={event => {
@@ -65,9 +67,10 @@ export default function LocalGlbPreview() {
     {(picked || part) && <button className="astral-pill" type="button" onClick={() => reset(null)}>Önizlemeyi temizle</button>}
     {error && <p role="alert" className="text-amber-300">{error}</p>}
     {part && <>
-      <label className="block text-sm">Parça
+      <label className="block text-sm">Görünüm
         <select className="ml-2 max-w-full" value={selected} onChange={event => setSelected(Number(event.currentTarget.value))}>
-          {parts.map(({ label }, i) => <option key={i} value={i}>{label}</option>)}
+          {model?.assembly && <option value={-1}>Birleşik sahne</option>}
+          {model?.parts.map(({ label }, i) => <option key={i} value={i}>{label}</option>)}
         </select>
       </label>
       <svg viewBox="0 0 320 200" role="img" aria-label="Seçilen parçanın döndürülebilir tel kafes görünümü"

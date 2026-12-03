@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readLocalGlb, projectLocalPart } from "../src/spatial/localGlbPreview.ts";
+import { readLocalGlb, readLocalGlbModel, projectLocalPart } from "../src/spatial/localGlbPreview.ts";
 
 function fixture(change = () => {}, update = () => {}) {
   const root = {
@@ -62,4 +62,35 @@ test("rejects resources, additional features and invalid binary spans", () => {
   assert.throws(() => readLocalGlb(fixture(undefined, (view, offset) => view.setUint16(offset + 36, 3, true))), /GLB geçersiz/);
   assert.throws(() => readLocalGlb(fixture(undefined, (view, offset) => view.setFloat32(offset, NaN, true))), /GLB geçersiz/);
   assert.throws(() => readLocalGlb(fixture().slice(0, -4)), /GLB geçersiz/);
+});
+
+test("assembles nested TRS and affine matrices while preserving raw local parts", () => {
+  const model = readLocalGlbModel(fixture(root => {
+    root.nodes = [
+      { translation:[10,0,0], rotation:[0,0,Math.SQRT1_2,Math.SQRT1_2], children:[1] },
+      { mesh:0, scale:[2,1,1], translation:[3,0,0] },
+      { mesh:0, matrix:[1,0,0,0, 0,1,0,0, 0,0,1,0, -2,5,0,1] },
+    ];
+    root.scenes = [{ nodes: [2] }, { nodes: [0,2] }];
+    root.scene = 1;
+  }));
+  assert.deepEqual(model.parts[0].points[1], [1,0,0]);
+  assert.equal(model.assembly.totalTriangles, 2);
+  assert.deepEqual(model.assembly.points.map(v => v.map(Math.round)),
+    [[10,3,0],[10,5,0],[9,3,1],[-2,5,0],[-1,5,0],[-2,6,1]]);
+});
+
+test("rejects cyclic graphs, repeated parents, invalid transforms and unknown nodes", () => {
+  for (const nodes of [
+    [{ mesh:0, children:[0] }],
+    [{ children:[1,1] }, { mesh:0 }],
+    [{ mesh:0, rotation:[0,0,0,0] }],
+    [{ mesh:0, matrix:[1,0,0,1, 0,1,0,0, 0,0,1,0, 0,0,0,1] }],
+    [{ mesh:0, children:[42] }],
+  ]) {
+    assert.throws(() => readLocalGlbModel(fixture(root => {
+      root.nodes = nodes; root.scenes = [{nodes:[0]}];
+    })), /GLB geçersiz/);
+  }
+  assert.equal(readLocalGlbModel(fixture()).assembly, null);
 });

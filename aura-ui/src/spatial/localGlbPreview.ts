@@ -1,3 +1,5 @@
+import { Matrix4, Quaternion, Vector3 } from "three";
+
 export const MAX_LOCAL_GLB_BYTES = 4 * 1024 * 1024;
 const MAX_JSON = 256 * 1024;
 const MAX_TRIANGLES = 150_000;
@@ -6,6 +8,7 @@ const DRAW_TRIANGLES = 900;
 type Point = [number, number, number];
 type RecordValue = Record<string, unknown>;
 export type LocalGlbPart = { label: string; totalTriangles: number; points: Point[] };
+export type LocalGlbModel = { parts: LocalGlbPart[]; assembly: LocalGlbPart | null };
 
 function bad(): never {
   throw new Error("GLB geçersiz veya desteklenen bağımsız üçgen geometrisi sınırlarının dışında.");
@@ -53,8 +56,9 @@ function checkLocalJson(value: unknown, level = 0): void {
 }
 
 // Reads positions and triangle indices directly. No glTF loader, decoder, URL
-// resolver or embedded resources are involved. Scene transforms are not applied.
-export function readLocalGlb(bytes: ArrayBuffer): LocalGlbPart[] {
+// resolver or embedded resources are involved. Raw parts and the bounded static
+// assembly are separate so a local part can still be inspected by itself.
+export function readLocalGlbModel(bytes: ArrayBuffer): LocalGlbModel {
   if (bytes.byteLength < 32 || bytes.byteLength > MAX_LOCAL_GLB_BYTES) bad();
   const data = new DataView(bytes);
   const u32 = (offset: number) => data.getUint32(offset, true);
@@ -106,7 +110,10 @@ export function readLocalGlb(bytes: ArrayBuffer): LocalGlbPart[] {
   let totalPositions = 0;
   let ordinal = 0;
   const parts: LocalGlbPart[] = [];
+  const byMesh: LocalGlbPart[][] = [];
   for (const item of meshes) {
+    const meshParts: LocalGlbPart[] = [];
+    byMesh.push(meshParts);
     const mesh = record(item);
     const primitives = array(mesh.primitives, 16);
     for (const item of primitives) {
@@ -140,11 +147,85 @@ export function readLocalGlb(bytes: ArrayBuffer): LocalGlbPart[] {
         for (let j = 0; j < 3; j++) points.push(readPoint(vertex(3 * k + j)));
       }
       const name = typeof mesh.name === "string" ? mesh.name.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, 60) : "";
-      parts.push({ label: name ? "Parça " + ordinal + ": " + name : "Parça " + ordinal, totalTriangles: triangles, points });
+      const part = { label: name ? "Parça " + ordinal + ": " + name : "Parça " + ordinal, totalTriangles: triangles, points };
+      parts.push(part);
+      meshParts.push(part);
     }
   }
   if (!parts.length) bad();
-  return parts;
+  return { parts, assembly: assemble(root, byMesh) };
+}
+
+export function readLocalGlb(bytes: ArrayBuffer): LocalGlbPart[] {
+  return readLocalGlbModel(bytes).parts;
+}
+
+function numbers(value: unknown, length: number, abs: number): number[] {
+  const values = array(value, length);
+  if (values.length !== length) bad();
+  return values.map(item => {
+    if (typeof item !== "number" || !Number.isFinite(item) || Math.abs(item) > abs) bad();
+    return item;
+  });
+}
+
+function nodeTransform(node: RecordValue): Matrix4 {
+  if ("matrix" in node) {
+    if ("translation" in node || "rotation" in node || "scale" in node) bad();
+    const m = numbers(node.matrix, 16, 1e9);
+    if (m[3] !== 0 || m[7] !== 0 || m[11] !== 0 || m[15] !== 1) bad();
+    return new Matrix4().fromArray(m);
+  }
+  const position = new Vector3(...numbers(node.translation ?? [0, 0, 0], 3, 1e9));
+  const size = new Vector3(...numbers(node.scale ?? [1, 1, 1], 3, 1e4));
+  const q = new Quaternion(...numbers(node.rotation ?? [0, 0, 0, 1], 4, 1.001));
+  if (Math.abs(q.lengthSq() - 1) > 0.002 || !size.x || !size.y || !size.z) bad();
+  return new Matrix4().compose(position, q.normalize(), size);
+}
+
+function assemble(root: RecordValue, meshes: LocalGlbPart[][]): LocalGlbPart | null {
+  if (!("scenes" in root)) return null;
+  const scenes = array(root.scenes, 16);
+  const scene = entry(scenes, root.scene ?? 0);
+  const roots = array(scene.nodes ?? [], 128);
+  const nodes = array(root.nodes ?? [], 128);
+  const visited = new Set<number>();
+  const instances: Array<{ part: LocalGlbPart; transform: Matrix4 }> = [];
+  let totalTriangles = 0;
+
+  function visit(index: unknown, parent: Matrix4, depth: number) {
+    const id = uint(index, nodes.length - 1);
+    if (depth > 32 || visited.has(id)) bad(); // Reject cycles and multiple parents.
+    visited.add(id);
+    const node = entry(nodes, id);
+    const transform = new Matrix4().multiplyMatrices(parent, nodeTransform(node));
+    if (transform.elements.some(x => !Number.isFinite(x) || Math.abs(x) > 1e9)) bad();
+    if ("mesh" in node) {
+      for (const part of meshes[uint(node.mesh, meshes.length - 1)]) {
+        totalTriangles += part.totalTriangles;
+        instances.push({ part, transform });
+        if (instances.length > 128 || totalTriangles > MAX_TRIANGLES) bad();
+      }
+    }
+    for (const child of array(node.children ?? [], 128)) visit(child, transform, depth + 1);
+  }
+  const origin = new Matrix4();
+  for (const index of roots) visit(index, origin, 0);
+  if (!instances.length) return null;
+
+  const points: Point[] = [];
+  const perPart = Math.floor(DRAW_TRIANGLES / instances.length);
+  const v = new Vector3();
+  for (const { part, transform } of instances) {
+    const stride = 3 * Math.ceil(part.points.length / 3 / perPart);
+    for (let i = 0; i < part.points.length; i += stride) for (let j = 0; j < 3; j++) {
+      const [x, y, z] = part.points[i + j];
+      const result = v.set(x, y, z).applyMatrix4(transform).toArray();
+      if (result.some(x => !Number.isFinite(x) || Math.abs(x) > 1e9)) bad();
+      points.push(result);
+    }
+  }
+  return { label: "Birleşik sahne", totalTriangles, points };
 }
 
 export function projectLocalPart(part: LocalGlbPart, yawDegrees: number, pitchDegrees: number): string {
