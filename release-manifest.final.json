@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-11-27T01:58:12.408+00:00",
-  "git_commit": "dc2ed1f76ceee6e2e9e24f2856a65b845ef41c15",
+  "generated_at": "2026-12-03T13:00:11.058828+00:00",
+  "git_commit": "2a2b14f91a9ed77251fec9fbc6060ba868365ec7",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:41a720a963521f33b40cd667752ecf55b35f36518ee5b237fcdabec462e90c43",
-  "file_count": 493,
+  "release_digest": "sha256:181d2e0478fd3744e8b02876e9f8a5a6b7dd83c5201c9faac074de87d9181bb5",
+  "file_count": 494,
   "files": [
     {
       "path": ".gitattributes",
@@ -971,6 +971,10 @@
     {
       "path": "core/src/aura_core/evolution/mutation_engine.py",
       "sha256": "14decd174d52274bb7e72f16543d6f3003e240cb805087d20011dc9f439ff702"
+    },
+    {
+      "path": "core/src/aura_core/evolution/offline_feature_preview.py",
+      "sha256": "986df17f687258e4d263d046aacca8c8a5457a282c2c653d38ff4452918fcfda"
     },
     {
       "path": "core/src/aura_core/evolution/owner_authority.py",
