@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { CanvasHologramRenderer } from "./CanvasHologramRenderer";
 import { getCylinderPose, wrapEngineCycle, type EngineStroke } from "./engineCycle";
 import { creativeParts, isCreativeModel, makeCreativeScene, type CreativeModelId } from "./creativeScenes";
 
@@ -203,7 +204,7 @@ function makeMotor() {
       const curve = new THREE.CatmullRomCurve3(points.map(([x,y,z]) => new THREE.Vector3(x,y,z)));
       const pipe = new THREE.Mesh(new THREE.TubeGeometry(curve,24,.027,8,false),
         new THREE.MeshBasicMaterial({color,transparent:true,opacity:.31,depthWrite:false}));
-      pipe.userData.flowOverlay = true; pipe.visible = false; group.add(pipe);
+      pipe.userData.flowOverlay = true; pipe.userData.canvasPath = curve.getPoints(24); pipe.visible = false; group.add(pipe);
       for (let i=0; i<4; i++) {
         const tracer = new THREE.Mesh(new THREE.SphereGeometry(.041,10,8),new THREE.MeshBasicMaterial({color}));
         tracer.userData.flowCurve = curve;
@@ -263,6 +264,7 @@ export default function DynamicHologram3D({
   const [thermal, setThermal] = useState(false);
   const [wireframe, setWireframe] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
+  const [canvasPreview, setCanvasPreview] = useState(false);
   const [playing, setPlaying] = useState(() => !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [speed, setSpeed] = useState(1);
   const [angle, setAngle] = useState(0);
@@ -328,12 +330,18 @@ export default function DynamicHologram3D({
     camera.position.set(0, 0.3, initialDepth);
     camera.lookAt(0, 0, 0);
 
-    let renderer: THREE.WebGLRenderer;
-    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); }
-    catch { setUnavailable(true); return; }
+    let renderer: THREE.WebGLRenderer | CanvasHologramRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+    } catch {
+      try { renderer = new CanvasHologramRenderer(); }
+      catch { setUnavailable(true); setCanvasPreview(false); return; }
+    }
+    const canvasMode = renderer instanceof CanvasHologramRenderer;
+    setCanvasPreview(canvasMode);
     setUnavailable(false);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.domElement.style.cssText =
       "display:block;width:100%;height:100%;cursor:grab;touch-action:none";
     host.appendChild(renderer.domElement);
@@ -386,7 +394,7 @@ export default function DynamicHologram3D({
         object.userData.originalColor = object.material.color.clone();
         object.userData.originalWire = object.material.wireframe;
         object.userData.inspectGroup = selectionOf(object.parent ?? object);
-        if (!object.material.wireframe && !object.userData.flowCurve) {
+        if ((canvasMode || !object.material.wireframe) && !object.userData.flowCurve) {
           const edges = new THREE.LineSegments(new THREE.EdgesGeometry(object.geometry,35), new THREE.LineBasicMaterial({color:0x8bf8ff, transparent:true, opacity:.30}));
           if (creative) object.userData.creativeEdges = edges;
           object.add(edges);
@@ -629,14 +637,15 @@ export default function DynamicHologram3D({
           {onInspect && <button type="button" className="astral-pill" onClick={() => onInspect(selectedPart.label)}>AURA’ya bu parçayı sor</button>}
         </aside>}
       </div>
-      {unavailable && <p role="alert">WebGL kullanılamıyor; parça açıklamaları yine de kullanılabilir.</p>}
+      {unavailable && <p role="alert">3B çizim kullanılamıyor; parça açıklamaları açık.</p>}
+      {canvasPreview && <p className="astral-hologram-note" role="status">WebGL yok · Etkileşimli hafif tel kafes modu</p>}
       <div className="astral-chips">
         <button type="button" className="astral-pill" aria-pressed={exploded} disabled={unavailable} onClick={() => setExploded(v => !v)}>Parçaları Ayır</button>
         {modelId === "motor-v1" && <>
           <button type="button" className="astral-pill" aria-pressed={flow} disabled={unavailable} onClick={() => setFlow(v => !v)}>Akış &amp; Tahrik</button>
           <button type="button" className="astral-pill" aria-pressed={thermal} disabled={unavailable} onClick={() => setThermal(v => !v)}>Temsili Isı</button>
         </>}
-        <button type="button" className="astral-pill" aria-pressed={wireframe} disabled={unavailable} onClick={() => setWireframe(v => !v)}>X-Ray Tel Kafes</button>
+        <button type="button" className="astral-pill" aria-pressed={wireframe || canvasPreview} disabled={unavailable || canvasPreview} onClick={() => setWireframe(v => !v)}>X-Ray Tel Kafes</button>
         <button type="button" className="astral-pill" disabled={unavailable} onClick={() => cameraReset.current()}>Görünümü sıfırla</button>
       </div>
       {modelId === "motor-v1" && <div className="astral-engine-transport" aria-label="Motor çevrimi kontrolleri">
