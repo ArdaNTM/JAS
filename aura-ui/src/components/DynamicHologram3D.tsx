@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { getCylinderPose, wrapEngineCycle, type EngineStroke } from "./engineCycle";
 
 export type VisualizationModelId =
   | "procedural-object-v1"
@@ -7,6 +8,19 @@ export type VisualizationModelId =
   | "sphere-v1"
   | "motor-v1";
 
+const cylinderIndices = [0, 1, 2] as const;
+const bankIndices = [0, 1] as const;
+const strokeColors: Record<EngineStroke, number> = {
+  "Güç": 0xffb255, "Egzoz": 0xff7048, "Emme": 0x68d9ff, "Sıkıştırma": 0xb9a9ff,
+};
+const engineParts = [
+  { id: "Krank mili", label: "Krank mili", details: "Biyellerin doğrusal itişini dönme hareketine aktarır. Sarı hat tahrik çıkışını gösterir." },
+  { id: "Sol silindir grubu", label: "Sol silindir bankı", details: "Üç pistonun çevrimini ve karşı bankla eşzamanlı hareketini izle." },
+  { id: "Sağ silindir grubu", label: "Sağ silindir bankı", details: "Karşılıklı pistonlar simetrik hareket eder; güç vuruşları aynı anda başlamaz." },
+  { id: "Sağ turbo", label: "Turbo grubu", details: "Egzoz akışı türbini çevirir; bağlı kompresör emme havasını sıkıştırır. Oklar temsili akış yönünü gösterir." },
+] as const;
+
+type PartId = typeof engineParts[number]["id"];
 type Props = {
   target: string;
   modelId?: VisualizationModelId;
@@ -105,31 +119,64 @@ function makeMotor() {
   const shaftMesh = new THREE.Mesh(new THREE.CylinderGeometry(.12, .12, 2.6, 24), material());
   shaftMesh.rotation.x = Math.PI / 2;
   shaft.add(shaftMesh);
-  for (const z of [-.68, 0, .68]) {
-    const web = new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,.13,24), material());
-    web.rotation.x = Math.PI / 2; web.position.z = z; shaft.add(web);
-    const pin = new THREE.Mesh(new THREE.CylinderGeometry(.075,.075,.22,16), material());
-    pin.rotation.x = Math.PI / 2; pin.position.set(.16,0,z); shaft.add(pin);
+  const stations = [-.69, 0, .69] as const;
+  const metal = (color: number, roughness = .29) =>
+    new THREE.MeshStandardMaterial({ color, metalness: .8, roughness, emissive: 0x12202b, emissiveIntensity: .28 });
+  shaftMesh.material.dispose();
+  shaftMesh.material = metal(0x87aab7);
+  for (const [index, z] of stations.entries()) {
+    const web = new THREE.Mesh(new THREE.CylinderGeometry(.28, .23, .10, 32), metal(0x637e8e));
+    web.rotation.x = Math.PI / 2;
+    web.position.z = z;
+    shaft.add(web);
+    for (const bank of bankIndices) {
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(.082,.082,.14,20), metal(0xb8c9cd));
+      pin.rotation.x = Math.PI / 2;
+      pin.position.z = z;
+      pin.userData.crankPin = { bank, index };
+      group.add(pin);
+    }
   }
-  const pulley = new THREE.Mesh(new THREE.CylinderGeometry(.42, .42, .15, 24), material());
-  pulley.rotation.x = Math.PI / 2; pulley.position.z = 1.35; shaft.add(pulley); group.add(shaft);
-  for (const side of [-1, 1]) {
+  const pulley = new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.15,36), metal(0x385d70));
+  pulley.rotation.x = Math.PI / 2; pulley.position.z = 1.35; shaft.add(pulley);
+  for (let r = 0; r < 3; r++) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(.39, .012, 8, 48), metal(0xa6bac4));
+    ring.position.z = 1.31 + r * .035; shaft.add(ring);
+  }
+  group.add(shaft);
+  const upAxis = new THREE.Vector3(0, 1, 0);
+  for (const bankIndex of bankIndices) {
+    const side = bankIndex === 0 ? -1 : 1;
     const bank = new THREE.Group(); bank.name = side < 0 ? "Sol silindir grubu" : "Sağ silindir grubu";
     bank.position.x = side * 1.02;
-    for (const z of [-.68, 0, .68]) {
-      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(.27, .27, .72, 24, 1, true), material(true));
-      sleeve.rotation.z = Math.PI / 2; sleeve.position.z = z; bank.add(sleeve);
-      const head = new THREE.Mesh(new THREE.CylinderGeometry(.22, .22, .19, 24), material());
-      head.rotation.z = Math.PI / 2; head.position.z = z; head.position.x = side * -.12;
-      head.userData.piston = true; head.userData.baseX = head.position.x; head.userData.phase = z * 4;
-      bank.add(head);
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(.045,.065,.66,12), material());
-      rod.rotation.z = Math.PI / 2; rod.position.set(-side*.48,0,z);
-      rod.userData.piston = true; rod.userData.baseX = rod.position.x; rod.userData.phase = z * 4;
+    for (const cylinder of cylinderIndices) {
+      const z = stations[cylinder];
+      const casing = new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,.59,32,1,true),
+        new THREE.MeshStandardMaterial({color:0x61b2c4, metalness:.7, roughness:.38, transparent:true, opacity:.21, depthWrite:false, side:THREE.DoubleSide}));
+      casing.rotation.z = Math.PI / 2; casing.position.set(side * -.075, 0, z); bank.add(casing);
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(.255,.255,.16,32), metal(0x8196a6));
+      head.rotation.z = Math.PI / 2; head.position.set(side * .32, 0, z); bank.add(head);
+      const piston = new THREE.Group();
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(.223,.217,.13,32), metal(0xc9d2d3, .25));
+      crown.rotation.z = Math.PI / 2; piston.add(crown);
+      for (const x of [-.04, -.005, .034]) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(.22,.011,7,36), metal(0x3c5965));
+        ring.rotation.y = Math.PI / 2; ring.position.x = x; piston.add(ring);
+      }
+      piston.position.z = z;
+      piston.userData.piston = { bank: bankIndex, index: cylinder };
+      bank.add(piston);
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(.036,.053,1,16), metal(0xb3bab2));
+      rod.position.z = z;
+      rod.userData.rod = { bank: bankIndex, index: cylinder, upAxis };
       bank.add(rod);
+      const chamber = new THREE.Mesh(new THREE.CylinderGeometry(.235,.235,.11,24), new THREE.MeshBasicMaterial({transparent:true,opacity:.2,depthWrite:false}));
+      chamber.rotation.z = Math.PI / 2; chamber.position.set(side * .22,0,z);
+      chamber.userData.chamber = { bank: bankIndex, index: cylinder };
+      bank.add(chamber);
       for (let fin = 0; fin < 4; fin++) {
-        const cooling = new THREE.Mesh(new THREE.TorusGeometry(.29,.012,6,24), material());
-        cooling.rotation.y = Math.PI / 2; cooling.position.set((fin-1.5)*.15,0,z); bank.add(cooling);
+        const collar = new THREE.Mesh(new THREE.TorusGeometry(.29,.012,8,36), metal(0x416879));
+        collar.rotation.y = Math.PI / 2; collar.position.set((fin-1.5)*.13,0,z); bank.add(collar);
       }
     }
     group.add(bank);
@@ -146,17 +193,28 @@ function makeMotor() {
     housing.position.z = .33; turbo.add(housing);
     turbo.position.set(side * 1.38, -.42, -.9); group.add(turbo);
   }
-  // Stylized flow paths, not a physical airflow simulation.
-  for (const side of [-1,1]) {
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side*1.38,-.42,-.9),new THREE.Vector3(side*1.7,.3,-.6),
-      new THREE.Vector3(side*1.35,.72,.15),new THREE.Vector3(side*.4,.65,.6)
-    ]);
-    const pipe = new THREE.Mesh(new THREE.TubeGeometry(curve,24,.065,8,false),material());
-    pipe.name = side < 0 ? "Sol akış hattı" : "Sağ akış hattı"; group.add(pipe);
-    const tracer = new THREE.Mesh(new THREE.SphereGeometry(.055,12,8),new THREE.MeshBasicMaterial({color:0xffcb72}));
-    tracer.userData.flowCurve=curve; tracer.userData.flowOffset=side<0?0:.5; tracer.visible=false; group.add(tracer);
+  // Diagrammatic flow directions; no CFD, temperature or measured torque.
+  for (const side of [-1, 1]) {
+    for (const [kind, color, points] of [
+      ["intake", 0x5bdcff, [[side*1.94,.39,-1.15], [side*1.64,.42,-.8], [side*1.38,.33,-.36], [side*1.25,.36,.66]]],
+      ["exhaust", 0xff7442, [[side*1.27,-.38,.73], [side*1.51,-.47,.06], [side*1.39,-.43,-.86], [side*1.72,-.63,-1.34]]],
+    ] as const) {
+      const curve = new THREE.CatmullRomCurve3(points.map(([x,y,z]) => new THREE.Vector3(x,y,z)));
+      const pipe = new THREE.Mesh(new THREE.TubeGeometry(curve,24,.027,8,false),
+        new THREE.MeshBasicMaterial({color,transparent:true,opacity:.31,depthWrite:false}));
+      pipe.userData.flowOverlay = true; pipe.visible = false; group.add(pipe);
+      for (let i=0; i<4; i++) {
+        const tracer = new THREE.Mesh(new THREE.SphereGeometry(.041,10,8),new THREE.MeshBasicMaterial({color}));
+        tracer.userData.flowCurve = curve;
+        tracer.userData.flowOffset = i / 4;
+        tracer.userData.flowBank = side === -1 ? 0 : 1;
+        tracer.userData.flowKind = kind;
+        tracer.visible = false; group.add(tracer);
+      }
+    }
   }
+  const output = new THREE.ArrowHelper(new THREE.Vector3(0,0,1),new THREE.Vector3(0,0,1.43),.67,0xffd469,.18,.12);
+  output.userData.flowOverlay = true; output.visible = false; group.add(output);
   return group;
 }
 
@@ -201,9 +259,21 @@ export default function DynamicHologram3D({
   const [thermal, setThermal] = useState(false);
   const [wireframe, setWireframe] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
+  const [playing, setPlaying] = useState(() => !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [speed, setSpeed] = useState(1);
+  const [angle, setAngle] = useState(0);
+  const [selected, setSelected] = useState<PartId>("Krank mili");
+  const [flow, setFlow] = useState(false);
+  const crankRef = useRef(0);
+  const cameraReset = useRef<() => void>(() => {});
+  const selectedPart = engineParts.find(part => part.id === selected)!;
+  const seek = (value: number) => {
+    crankRef.current = wrapEngineCycle(value);
+    setAngle(Math.round(crankRef.current) % 720);
+  };
   const hotspotRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const modes = useRef({ exploded, thermal, wireframe });
-  modes.current = { exploded, thermal, wireframe };
+  const modes = useRef({ exploded, thermal, wireframe, playing, speed, selected, flow });
+  modes.current = { exploded, thermal, wireframe, playing, speed, selected, flow };
 
   useEffect(() => {
     const host = hostRef.current;
@@ -214,12 +284,15 @@ export default function DynamicHologram3D({
     let lastX = 0;
     let lastY = 0;
     let frame = 0;
+    let dragDistance = 0;
 
     const scene = new THREE.Scene();
     scene.background = null;
 
     const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
-    camera.position.set(0, 0.3, modelId === "motor-v1" ? 7.5 : 5.2);
+    const initialDepth = modelId === "motor-v1" ? 8.1 : 5.2;
+    camera.position.set(0, 0.3, initialDepth);
+    camera.lookAt(0, 0, 0);
 
     let renderer: THREE.WebGLRenderer;
     try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); }
@@ -246,15 +319,33 @@ export default function DynamicHologram3D({
     const model = makeModel(modelId);
     scene.add(model);
     model.rotation.set(.16,-.45,0);
-    const anchors = modelId === "motor-v1" ? [["Krank mili","Krank mili"],["Karşılıklı silindirler","Sol silindir grubu"],["Turbo grubu","Sağ turbo"]] : [];
+    const anchors = modelId === "motor-v1" ? engineParts : [];
+    const engineSelection = new Map<string, PartId>(engineParts.map(part => [part.id, part.id]));
+    engineSelection.set("Sol turbo", "Sağ turbo");
+    const selectionOf = (object: THREE.Object3D) => {
+      for (let node: THREE.Object3D | null = object; node && node !== model; node = node.parent) {
+        const part = engineSelection.get(node.name);
+        if (part) return part;
+      }
+    };
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    cameraReset.current = () => {
+      model.rotation.set(.16,-.45,0);
+      camera.position.z = initialDepth;
+      camera.lookAt(0, 0, 0);
+    };
     const projected = new THREE.Vector3();
     const offset = new THREE.Vector3();
     const targetColor = new THREE.Color();
-    const parts = model.children.filter(part => !part.userData.flowCurve).map((part, index) => ({ part, base: part.position.clone(), direction: part.position.lengthSq() > .01 ? part.position.clone().normalize() : new THREE.Vector3(0, 0, index % 2 ? 1 : -1) }));
+    const linkDirection = new THREE.Vector3();
+    const selectedTint = new THREE.Color(0x9fe5ff);
+    const parts = model.children.filter(part => !part.userData.flowCurve && !part.userData.flowOverlay && !part.userData.crankPin).map((part, index) => ({ part, base: part.position.clone(), direction: part.position.lengthSq() > .01 ? part.position.clone().normalize() : new THREE.Vector3(0, 0, index % 2 ? 1 : -1) }));
     model.traverse(object => {
       if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshStandardMaterial) {
         object.userData.originalColor = object.material.color.clone();
         object.userData.originalWire = object.material.wireframe;
+        object.userData.inspectGroup = selectionOf(object.parent ?? object);
         if (!object.material.wireframe && !object.userData.flowCurve) {
           const edges = new THREE.LineSegments(new THREE.EdgesGeometry(object.geometry,35), new THREE.LineBasicMaterial({color:0x8bf8ff, transparent:true, opacity:.30}));
           object.add(edges);
@@ -274,6 +365,7 @@ export default function DynamicHologram3D({
       const height = Math.max(host.clientHeight, 1);
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
+      camera.zoom = modelId === "motor-v1" ? Math.min(1, camera.aspect / .92) : 1;
       camera.updateProjectionMatrix();
     };
 
@@ -284,6 +376,7 @@ export default function DynamicHologram3D({
     const canvas = renderer.domElement;
     const down = (event: PointerEvent) => {
       dragging = true;
+      dragDistance = 0;
       lastX = event.clientX;
       lastY = event.clientY;
       canvas.style.cursor = "grabbing";
@@ -291,6 +384,7 @@ export default function DynamicHologram3D({
     };
     const move = (event: PointerEvent) => {
       if (!dragging) return;
+      dragDistance += Math.hypot(event.clientX - lastX, event.clientY - lastY);
       model.rotation.y += (event.clientX - lastX) * 0.008;
       model.rotation.x += (event.clientY - lastY) * 0.008;
       lastX = event.clientX;
@@ -299,14 +393,24 @@ export default function DynamicHologram3D({
         model.rotation.x, -Math.PI * 0.48, Math.PI * 0.48
       );
     };
-    const up = () => {
+    const up = (event: PointerEvent) => {
+      if (dragging && event.type === "pointerup" && dragDistance < 5 && modelId === "motor-v1") {
+        const rect = canvas.getBoundingClientRect();
+        pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
+        raycaster.setFromCamera(pointer, camera);
+        for (const hit of raycaster.intersectObject(model, true)) {
+          if (!(hit.object instanceof THREE.Mesh) || !hit.object.visible) continue;
+          const part = selectionOf(hit.object);
+          if (part) { setSelected(part); break; }
+        }
+      }
       dragging = false;
       canvas.style.cursor = "grab";
     };
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
       camera.position.z = THREE.MathUtils.clamp(
-        camera.position.z + event.deltaY * 0.003, 2.6, 9
+        camera.position.z + event.deltaY * 0.003, 3, 25
       );
       camera.updateProjectionMatrix();
     };
@@ -320,39 +424,82 @@ export default function DynamicHologram3D({
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let last = performance.now();
     let motion = 0;
+    let lastTelemetry = 0;
     const animate = () => {
       if (disposed) return;
       frame = requestAnimationFrame(animate);
       const now = performance.now();
       const dt = Math.min(.05,(now-last)/1000); last=now;
       if (document.hidden) return;
+      const mode = modes.current;
       if (!reduced.matches) motion += dt;
-      if (!dragging && !reduced.matches) model.rotation.y += dt * (active ? .24 : .06);
+      if (modelId === "motor-v1" && active && mode.playing) {
+        crankRef.current = wrapEngineCycle(crankRef.current + dt * 85 * mode.speed);
+        if (now - lastTelemetry > 90) {
+          setAngle(Math.round(crankRef.current) % 720);
+          lastTelemetry = now;
+        }
+      } else if (modelId !== "motor-v1" && !dragging && !reduced.matches) {
+        model.rotation.y += dt * (active ? .24 : .06);
+      }
+      const degrees = crankRef.current;
+      const poses = bankIndices.map(bank => cylinderIndices.map(index => getCylinderPose(degrees, bank, index)));
+      const showFlow = mode.flow && !mode.exploded;
       const blend = reduced.matches ? 1 : 1-Math.exp(-dt*7);
-      for (const {part, base, direction} of parts) part.position.lerp(offset.copy(base).addScaledVector(direction, modes.current.exploded ? .85 : 0), blend);
+      for (const {part, base, direction} of parts) {
+        part.position.lerp(offset.copy(base).addScaledVector(direction, mode.exploded ? .85 : 0), blend);
+      }
       model.traverse(object => {
-        if (object.userData.spin) object.rotation.z = motion * 2.8;
+        if (object.userData.spin) {
+          object.rotation.z = degrees * Math.PI / (object.name === "Krank mili" ? 180 : 30);
+        }
+        if (object.userData.crankPin) {
+          const {bank, index} = object.userData.crankPin;
+          const pose = poses[bank][index];
+          object.position.x = pose.pinX;
+          object.position.y = pose.pinY;
+          object.visible = !mode.exploded;
+        }
+        if (object.userData.piston) {
+          const {bank, index} = object.userData.piston;
+          object.position.x = poses[bank][index].pistonX - (bank === 0 ? -1.02 : 1.02);
+        }
+        if (object.userData.rod) {
+          const {bank, index, upAxis} = object.userData.rod;
+          const pose = poses[bank][index];
+          const origin = bank === 0 ? -1.02 : 1.02;
+          object.position.x = (pose.pinX + pose.pistonX) / 2 - origin;
+          object.position.y = pose.pinY / 2;
+          linkDirection.set(pose.pistonX - pose.pinX, -pose.pinY, 0);
+          object.scale.y = linkDirection.length();
+          object.quaternion.setFromUnitVectors(upAxis, linkDirection.normalize());
+        }
+        if (object.userData.flowOverlay) object.visible = showFlow;
         if (object.userData.flowCurve) {
-          object.visible = modes.current.thermal && !modes.current.exploded;
-          object.userData.flowCurve.getPointAt((motion*.35+object.userData.flowOffset)%1,object.position);
+          const isIntake = object.userData.flowKind === "intake";
+          object.visible = showFlow && poses[object.userData.flowBank].some(pose =>
+            pose.stroke === (isIntake ? "Emme" : "Egzoz"));
+          object.userData.flowCurve.getPointAt((degrees / 180 + object.userData.flowOffset) % 1, object.position);
         }
         if (!(object instanceof THREE.Mesh) || !(object.material instanceof THREE.MeshStandardMaterial)) return;
         const mat = object.material;
-        mat.wireframe = modes.current.wireframe || Boolean(object.userData.originalWire);
-        if (modes.current.thermal && modelId === "motor-v1") targetColor.setHex(object.userData.hot ? 0xff4f2b : 0xe9ad39);
-        else targetColor.copy(object.userData.originalColor);
+        mat.wireframe = mode.wireframe || Boolean(object.userData.originalWire);
+        targetColor.copy(object.userData.originalColor);
+        if (mode.thermal && modelId === "motor-v1" && object.userData.hot) targetColor.setHex(0xff6233);
+        const pistonInfo = object.parent?.userData.piston;
+        if (pistonInfo && showFlow) targetColor.setHex(strokeColors[poses[pistonInfo.bank][pistonInfo.index].stroke]);
+        if (object.userData.inspectGroup === mode.selected) targetColor.lerp(selectedTint,.19);
         mat.color.lerp(targetColor,blend);
-        if (object.userData.piston) object.position.x = object.userData.baseX + Math.sin(motion*2.8 + object.userData.phase) * .14;
       });
       halo.rotation.z = motion*.06;
       renderer.render(scene, camera);
-      for (const [label,name] of anchors) {
-        const button=hotspotRefs.current[label]; const part=model.getObjectByName(name);
+      for (const {id} of anchors) {
+        const button=hotspotRefs.current[id]; const part=model.getObjectByName(id);
         if (!button || !part) continue;
         part.getWorldPosition(projected).project(camera);
         button.style.left = ((projected.x+1)*50) + "%";
         button.style.top = ((1-projected.y)*50) + "%";
-        button.style.visibility = Math.abs(projected.x)<.88 && Math.abs(projected.y)<.86 && projected.z<1 ? "visible" : "hidden";
+        button.style.visibility = Math.abs(projected.x)<.88 && Math.abs(projected.y)<.86 && projected.z > -1 && projected.z < 1 ? "visible" : "hidden";
       }
     };
     animate();
@@ -361,21 +508,25 @@ export default function DynamicHologram3D({
       disposed = true;
       cancelAnimationFrame(frame);
       observer.disconnect();
+      cameraReset.current = () => {};
       canvas.removeEventListener("pointerdown", down);
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up);
       canvas.removeEventListener("pointercancel", up);
       canvas.removeEventListener("wheel", wheel);
 
+      const geometries = new Set<THREE.BufferGeometry>();
+      const materials = new Set<THREE.Material>();
       scene.traverse((object) => {
         const mesh = object as THREE.Mesh;
-        mesh.geometry?.dispose();
+        if (mesh.geometry) geometries.add(mesh.geometry);
         if (mesh.material) {
-          const materials = Array.isArray(mesh.material)
-            ? mesh.material : [mesh.material];
-          materials.forEach((item) => item.dispose());
+          const items = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          items.forEach(item => materials.add(item));
         }
       });
+      geometries.forEach(geometry => geometry.dispose());
+      materials.forEach(material => material.dispose());
       renderer.dispose();
       canvas.remove();
     };
@@ -387,17 +538,54 @@ export default function DynamicHologram3D({
         <span>HOLOGRAM / {labels[modelId]}</span>
         <span>DRAG · SCROLL TO ZOOM</span>
       </div>
-      <div className="astral-hologram-viewport">
-        <div ref={hostRef} className="astral-hologram-host" aria-label={`Interactive 3D visualization: ${labels[modelId]}`} />
-        {!unavailable && modelId === "motor-v1" && ["Krank mili","Karşılıklı silindirler","Turbo grubu"].map(part => <button key={part} ref={node => { hotspotRefs.current[part]=node; }} type="button" className="astral-pill astral-hotspot" disabled={!onInspect} onClick={() => onInspect?.(part)}>{part}</button>)}
+      <div className={modelId === "motor-v1" ? "astral-engine-workbench" : ""}>
+        <div className="astral-hologram-viewport">
+          <div ref={hostRef} className="astral-hologram-host" aria-label={`Etkileşimli 3B model: ${labels[modelId]}`} />
+          {!unavailable && modelId === "motor-v1" && engineParts.map(part =>
+            <button key={part.id} ref={node => { hotspotRefs.current[part.id] = node; }}
+              type="button" className="astral-pill astral-hotspot"
+              aria-pressed={selected === part.id} onClick={() => setSelected(part.id)}>{part.label}</button>)}
+        </div>
+        {modelId === "motor-v1" && <aside className="astral-engine-inspector" aria-label="Motor inceleme paneli">
+          <span className="astral-engine-kicker">AURA / MEKANİK İNCELEME</span>
+          <strong>{selectedPart.label}</strong>
+          <p>{selectedPart.details}</p>
+          <div className="astral-engine-parts">{engineParts.map(part => <button key={part.id} type="button"
+            className="astral-pill" aria-pressed={selected === part.id} onClick={() => setSelected(part.id)}>{part.label}</button>)}</div>
+          <div className="astral-engine-cycle" aria-label="Silindir çevrimleri">
+            {bankIndices.map(bank => <div key={bank}>
+              <b>{bank === 0 ? "SOL BANK" : "SAĞ BANK"}</b>
+              {cylinderIndices.map(cylinder => {
+                const {stroke} = getCylinderPose(angle, bank, cylinder);
+                return <span key={cylinder} style={{borderColor: `#${strokeColors[stroke].toString(16)}`}}>{cylinder + 1} · {stroke}</span>;
+              })}
+            </div>)}
+          </div>
+          {onInspect && <button type="button" className="astral-pill" onClick={() => onInspect(selectedPart.label)}>AURA’ya bu parçayı sor</button>}
+        </aside>}
       </div>
-      {unavailable && <p role="alert">WebGL kullanılamıyor; araştırma sonucu sohbet geçmişinde kullanılabilir.</p>}
+      {unavailable && <p role="alert">WebGL kullanılamıyor; parça açıklamaları yine de kullanılabilir.</p>}
       <div className="astral-chips">
         <button type="button" className="astral-pill" aria-pressed={exploded} disabled={unavailable} onClick={() => setExploded(v => !v)}>Parçaları Ayır</button>
-        <button type="button" className="astral-pill" aria-pressed={thermal} disabled={unavailable || modelId !== "motor-v1"} onClick={() => setThermal(v => !v)}>Termal &amp; Akış (temsili)</button>
+        {modelId === "motor-v1" && <>
+          <button type="button" className="astral-pill" aria-pressed={flow} disabled={unavailable} onClick={() => setFlow(v => !v)}>Akış &amp; Tahrik</button>
+          <button type="button" className="astral-pill" aria-pressed={thermal} disabled={unavailable} onClick={() => setThermal(v => !v)}>Temsili Isı</button>
+        </>}
         <button type="button" className="astral-pill" aria-pressed={wireframe} disabled={unavailable} onClick={() => setWireframe(v => !v)}>X-Ray Tel Kafes</button>
+        <button type="button" className="astral-pill" disabled={unavailable} onClick={() => cameraReset.current()}>Görünümü sıfırla</button>
       </div>
-      {modelId === "motor-v1" && <div className="astral-chips">{["Krank mili", "Karşılıklı silindirler", "Turbo grubu"].map(part => <button type="button" className="astral-pill" key={part} disabled={!onInspect} onClick={() => onInspect?.(part)}>{part} · incele</button>)}</div>}
+      {modelId === "motor-v1" && <div className="astral-engine-transport" aria-label="Motor çevrimi kontrolleri">
+        <button type="button" className="astral-pill" disabled={unavailable} onClick={() => setPlaying(v => !v)}>{playing ? "Duraklat" : "Çalıştır"}</button>
+        <button type="button" className="astral-pill" disabled={unavailable} onClick={() => {setPlaying(false); seek(crankRef.current + 30);}}>+30°</button>
+        <label className="astral-engine-scrub">Krank açısı <output>{angle}° / 720°</output>
+          <input type="range" min={0} max={719} value={angle} disabled={unavailable}
+            onChange={event => {setPlaying(false); seek(Number(event.target.value));}} />
+        </label>
+        <label>Hız <select disabled={unavailable} value={speed} onChange={event => setSpeed(Number(event.target.value))}>
+          <option value={.25}>0,25×</option><option value={1}>1×</option><option value={2}>2×</option>
+        </select></label>
+        {flow && <small className="astral-engine-legend">Camgöbeği: emme · Turuncu: egzoz · Sarı ok: mekanik çıkış{exploded ? " · Akış birleşik görünümde gösterilir." : ""}</small>}
+      </div>}
       <div className="astral-hologram-note">
         <div className="text-[8px] tracking-[.2em] text-slate-600">
           REQUESTED OBJECT
@@ -406,7 +594,7 @@ export default function DynamicHologram3D({
           {target}
         </div>
         <div className="mt-1 text-[9px] leading-4 text-slate-500">
-          Temsili yordamlı model; renkler ve akış parçacıkları açıklayıcıdır, doğrulanmış Porsche CAD, ölçüm veya fiziksel simülasyon değildir.
+          Temsili model. Geometri, zamanlama, ısı ve yön işaretleri eğitim amaçlıdır; doğrulanmış Porsche CAD’i, ateşleme sırası, ölçüm veya akış simülasyonu değildir.
         </div>
       </div>
     </div>

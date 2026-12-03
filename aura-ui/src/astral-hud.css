@@ -98,3 +98,19 @@
 #root .astral-dashboard .astral-hotspot { visibility:hidden; }
 #root .astral-dashboard .astral-stage { max-width:none; }
 @media (min-width:851px) and (max-height:850px) { .astral-stage { min-height:clamp(340px,51vh,450px); } .astral-stage-caption { top:3px; } .astral-core { width:min(440px,56vw,50vh); } .astral-bottom { gap:8px; } .astral-subtitle { padding:12px 20px; } }
+
+.astral-engine-workbench { display:grid; grid-template-columns:minmax(0,1.9fr) minmax(200px,1fr); gap:11px; }
+.astral-engine-inspector { display:flex; flex-direction:column; gap:9px; padding:13px; border:1px solid #347786; border-radius:12px; color:#d5f4fa; background:linear-gradient(155deg,#10293e,#071624 80%); }
+.astral-engine-inspector strong { color:#b5effb; font-size:15px; }
+.astral-engine-inspector p { margin:0; color:#c0d8e4; font-size:12px; }
+.astral-engine-kicker,.astral-engine-cycle b { color:#80dce7; font:10px/1.5 Consolas,monospace; letter-spacing:.12em; }
+.astral-engine-parts { display:flex; flex-wrap:wrap; gap:5px; }
+.astral-engine-cycle { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+.astral-engine-cycle div { display:grid; gap:3px; }
+.astral-engine-cycle span { padding:2px 4px; background:#0f2737; border-left:2px solid; font:10px/1.4 Consolas,monospace; white-space:nowrap; }
+.astral-engine-transport { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:7px; color:#c9e6ef; font-size:12px; }
+.astral-engine-scrub { display:flex; flex-wrap:wrap; justify-content:space-between; gap:3px 8px; flex:1 1 155px; }
+.astral-engine-scrub input { flex-basis:100%; min-width:0; accent-color:#76dff3; }
+.astral-engine-transport select { background:#0b2836; color:#d3f0f5; border:1px solid #367383; border-radius:4px; }
+.astral-engine-legend { flex:1 0 100%; color:#91c7d7; }
+@media(max-width:720px) { .astral-engine-workbench { grid-template-columns:minmax(0,1fr); } .astral-engine-workbench .astral-hologram-viewport { height:clamp(245px,44vh,450px); } }
