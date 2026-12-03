@@ -2,9 +2,49 @@ import { useEffect, useRef, useState } from "react";
 import {
   findLocalLines, MAX_LOCAL_TEXT_BYTES, previewLocalText, supportsLocalText, type LocalSearchMode, type LocalTextPreview,
 } from "../documents/localTextPreview";
+import {
+  findLocalTableRows, MAX_TABLE_ROWS, previewLocalTable, supportsLocalTable, type LocalTable,
+} from "../documents/localTablePreview";
+
+function TableRows({ table, query }: { table: LocalTable; query: string }) {
+  const rows = findLocalTableRows(table, query);
+  return <>
+    <p role="status" className="text-xs text-slate-400">
+      {rows.length ? 'En fazla 40 kayıt gösterilir: ' + rows.length + '.' : "Eşleşme bulunamadı."}
+      {table.rowLimitReached && ' Arama ilk ' + MAX_TABLE_ROWS + ' kayıtla sınırlı.'}
+      {" "}Kaynak satırları dosyadaki konumu gösterir. Hücreler düz metindir, formüller çalıştırılmaz.
+    </p>
+    {rows.length > 0 && <div className="overflow-x-auto">
+      <table className="w-full text-xs">
+        <caption className="sr-only">Kaynak satırı ve sütun numaralarıyla yerel tablo</caption>
+        <thead><tr>
+          <th scope="col" className="p-2 text-left">Kaynak satırı</th>
+          {Array.from({ length: table.columns }, (_, i) =>
+            <th key={i} scope="col" className="min-w-24 p-2 text-left">Sütun {i + 1}</th>)}
+        </tr></thead>
+        <tbody>{rows.map(row =>
+          <tr key={row.startLine} className="border-t border-cyan-950">
+            <th scope="row" className="p-2 text-left align-top text-cyan-300">
+              {row.startLine === row.endLine ? row.startLine : row.startLine + "–" + row.endLine}
+            </th>
+            {Array.from({ length: table.columns }, (_, i) => {
+              const cell = row.cells[i];
+              const value = cell ? (cell.leading ? "… " : "") + cell.text + (cell.trailing ? " …" : "") : "";
+              return <td key={i} className="max-w-64 whitespace-pre-wrap break-words p-2 align-top">
+                {cell?.matched ? <mark>{value}</mark> : value}
+              </td>;
+            })}
+          </tr>)}</tbody>
+      </table>
+    </div>}
+  </>;
+}
 
 export default function LocalDocumentPreview() {
   const generation = useRef(0);
+  const [table, setTable] = useState<LocalTable | null>(null);
+  const [tableError, setTableError] = useState("");
+  const [view, setView] = useState<"table" | "lines">("lines");
   const [picked, setPicked] = useState<File | null>(null);
   const [preview, setPreview] = useState<LocalTextPreview | null>(null);
   const [query, setQuery] = useState("");
@@ -17,6 +57,9 @@ export default function LocalDocumentPreview() {
     generation.current++;
     setPicked(file);
     setPreview(null);
+    setTable(null);
+    setTableError("");
+    setView("lines");
     setQuery("");
     setMode("phrase");
     setError("");
@@ -34,7 +77,17 @@ export default function LocalDocumentPreview() {
     setWorking(true);
     setError("");
     try {
-      const result = previewLocalText(picked.name, new Uint8Array(await picked.arrayBuffer()));
+      const bytes = new Uint8Array(await picked.arrayBuffer());
+      if (token !== generation.current) return;
+      const result = previewLocalText(picked.name, bytes);
+      if (supportsLocalTable(picked.name)) {
+        try {
+          setTable(previewLocalTable(picked.name, bytes));
+          setView("table");
+        } catch (reason) {
+          setTableError(reason instanceof Error ? reason.message : "Tablo okunamadı.");
+        }
+      }
       if (token === generation.current) {
         setPreview(result);
         setPicked(null);
@@ -46,7 +99,8 @@ export default function LocalDocumentPreview() {
     }
   }
 
-  const lines = preview ? findLocalLines(preview, query, mode) : [];
+  const showTable = view === "table" && table !== null;
+  const lines = preview && !showTable ? findLocalLines(preview, query, mode) : [];
   return <section aria-label="Yerel belge önizleme" className="space-y-3 rounded border border-cyan-900 p-4">
     <h3 className="font-semibold text-cyan-100">Yerel belge önizleme</h3>
     <p className="text-sm text-slate-400">Tek bir UTF-8 metin dosyasını satır numaralarıyla önizle. İçerik sunucuya, modele veya hafızaya gönderilmez.</p>
@@ -67,12 +121,22 @@ export default function LocalDocumentPreview() {
     {error && <p role="alert" className="text-amber-300">{error}</p>}
     {preview && <div className="space-y-3">
       <h4 className="break-all text-cyan-200">{preview.name}</h4>
+      {table && <label className="block text-sm">
+        Görünüm
+        <select value={view} className="ml-2 rounded border border-cyan-900 p-1"
+          onChange={event => setView(event.currentTarget.value === "table" ? "table" : "lines")}>
+          <option value="table">Tablo</option>
+          <option value="lines">Kaynak satırları</option>
+        </select>
+      </label>}
+      {tableError && <p role="status" className="text-amber-300">{tableError} Kaynak satırları gösteriliyor.</p>}
       <label className="block text-sm">
         Önizlemede ara
         <input type="search" value={query} maxLength={100}
           className="mt-2 block w-full rounded border border-cyan-900 p-2"
           onChange={event => setQuery(event.currentTarget.value)} />
       </label>
+      {showTable && table ? <TableRows table={table} query={query} /> : <>
       <label className="block text-sm">
         Arama biçimi
         <select value={mode} className="ml-2 rounded border border-cyan-900 p-1"
@@ -94,6 +158,7 @@ export default function LocalDocumentPreview() {
           </li>
         ))}
       </ol>
+      </>}
     </div>}
   </section>;
 }

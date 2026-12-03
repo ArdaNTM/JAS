@@ -17,8 +17,9 @@ export function supportsLocalText(name: string) {
   return /\.(txt|md|markdown|csv|tsv)$/i.test(name);
 }
 
-export function previewLocalText(name: string, bytes: Uint8Array): LocalTextPreview {
-  if (!supportsLocalText(name)) throw new Error("TXT, Markdown, CSV veya TSV seç.");
+export const cleanLocalDisplay = (value: string) => value.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "");
+
+export function decodeLocalText(bytes: Uint8Array): string {
   if (!bytes.length || bytes.length > MAX_LOCAL_TEXT_BYTES) throw new Error("En fazla 256 KB boyutunda dolu bir dosya seç.");
   let text: string;
   try {
@@ -27,12 +28,17 @@ export function previewLocalText(name: string, bytes: Uint8Array): LocalTextPrev
     throw new Error("Dosya UTF-8 metin olarak okunamadı.");
   }
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(text)) throw new Error("Bu dosya güvenli düz metin olarak okunamadı.");
-  const clean = (value: string) => value.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "");
-  const raw = text.replace(/\r\n?/g, "\n").split("\n");
-  const sourceLines = raw.slice(0, MAX_LINES).map(clean);
+  return text.replace(/\r\n?/g, "\n");
+}
+
+export function previewLocalText(name: string, bytes: Uint8Array): LocalTextPreview {
+  if (!supportsLocalText(name)) throw new Error("TXT, Markdown, CSV veya TSV seç.");
+  const text = decodeLocalText(bytes);
+  const raw = text.split("\n");
+  const sourceLines = raw.slice(0, MAX_LINES).map(cleanLocalDisplay);
   return {
     sourceLines,
-    name: clean(name.replace(/[/\\]/g, "_")).slice(0, 100),
+    name: cleanLocalDisplay(name.replace(/[/\\]/g, "_")).slice(0, 100),
     lines: sourceLines.map((value, i) => ({
       number: i + 1, text: value.slice(0, MAX_LINE_DISPLAY), shortened: value.length > MAX_LINE_DISPLAY,
     })),
@@ -40,7 +46,7 @@ export function previewLocalText(name: string, bytes: Uint8Array): LocalTextPrev
   };
 }
 
-const fold = (text: string) => text.normalize("NFC").toLocaleLowerCase("tr-TR");
+export const foldLocalText = (text: string) => text.normalize("NFC").toLocaleLowerCase("tr-TR");
 
 function words(text: string): string[] {
   return text.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
@@ -49,7 +55,7 @@ function words(text: string): string[] {
 export function findLocalLines(
   preview: LocalTextPreview, query: string, mode: LocalSearchMode = "phrase",
 ): LocalLine[] {
-  const key = fold(query.trim().slice(0, 100));
+  const key = foldLocalText(query.trim().slice(0, 100));
   if (!key) return preview.lines.slice(0, MAX_SEARCH_RESULTS);
   const terms = mode === "allWords" ? [...new Set(words(key))] : [];
   if (mode === "allWords" && !terms.length) return [];
@@ -57,7 +63,7 @@ export function findLocalLines(
   const results: LocalLine[] = [];
   for (const [i, source] of preview.sourceLines.entries()) {
     const original = source.normalize("NFC");
-    const text = fold(original);
+    const text = foldLocalText(original);
     let at = text.indexOf(key);
     if (mode === "allWords") {
       const firstTerm = new Map<string, number>();
