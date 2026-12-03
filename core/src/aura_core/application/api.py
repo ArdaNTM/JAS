@@ -42,6 +42,7 @@ from aura_core.application.background_thinking import IdleMemoryReflectionDaemon
 from aura_core.evolution.autonomous_analyzer import AutonomousAnalyzer
 from aura_core.evolution.self_discovery_api import continuous_router
 from aura_core.evolution.evolution_planner import EvolutionPlanner, ProactiveEvolutionCoordinator
+from aura_core.evolution.offline_feature_preview import apply_offline_feature_preview
 from aura_core.evolution.self_patch_review import SelfPatchReview
 from aura_core.application.task_memory import TaskMemoryCoordinator
 from aura_core.application.ollama_completion import OllamaJSONCompletionProvider
@@ -1707,6 +1708,29 @@ def create_api(
             "independent_verifier": "exact expected_stdout and return_code == 0",
             "tool_execution_performed": False,
         }
+
+    @app.post("/api/evolution/offline-image-example")
+    def evolution_offline_image_example(
+        http_request: Request,
+        principal_id: str = Depends(authenticated_principal),
+    ) -> JSONResponse:
+        """Apply a fixed built-in recipe to generated pixels, never caller data."""
+        require_local_client(http_request)
+        if principal_id != "local_owner":
+            raise HTTPException(status_code=403, detail="Local Owner preview required")
+        colors = ((226, 73, 92), (249, 183, 76), (94, 210, 156),
+                  (55, 188, 228), (155, 124, 255), (37, 54, 80))
+        pixels = bytes(channel for color in colors for channel in color)
+        result = apply_offline_feature_preview(
+            {"recipe_id": "grayscale-rgb-v1"}, pixels, width=3, height=2,
+        )
+        return JSONResponse({
+            "recipe_id": result.recipe_id,
+            "original": colors,
+            "processed": [list(result.rgb[i:i + 3]) for i in range(0, len(result.rgb), 3)],
+            "input_sha256": result.input_sha256,
+            "output_sha256": result.output_sha256,
+        }, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/evolution/status")
     def evolution_status(

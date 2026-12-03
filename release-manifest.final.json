@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-03T13:00:11.058828+00:00",
-  "git_commit": "2a2b14f91a9ed77251fec9fbc6060ba868365ec7",
+  "generated_at": "2026-12-03T13:50:53.099796+00:00",
+  "git_commit": "00c416b2e8ef9fbdc4a2266ea1e680e603039717",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:181d2e0478fd3744e8b02876e9f8a5a6b7dd83c5201c9faac074de87d9181bb5",
-  "file_count": 494,
+  "release_digest": "sha256:fc1a3a4e88b03fc621543149514abe63ee222162a2f10d2f963b39d81c0a138b",
+  "file_count": 495,
   "files": [
     {
       "path": ".gitattributes",
@@ -66,7 +66,7 @@
     },
     {
       "path": "aura-ui/src/api/client.ts",
-      "sha256": "ed149eedfb45c51582d74f50190a206fab05ea00bf5fb043f57f8387ef252f52"
+      "sha256": "d38254b6534e3478a8a2204dbfa2fcbc5cc5c4f0182f296e5f48994439ea19c1"
     },
     {
       "path": "aura-ui/src/api/contracts.ts",
@@ -134,11 +134,15 @@
     },
     {
       "path": "aura-ui/src/components/EvolutionReviewPanel.tsx",
-      "sha256": "d7fee13a83e627967e6157e190a4cc51da78cd81cb38875cf77dc52e91dbf183"
+      "sha256": "c890dcd17e5a386786f3ca2f8b897e86e41ce275378435d46f021f64a955622c"
     },
     {
       "path": "aura-ui/src/components/HudGameStudio.tsx",
       "sha256": "fcf0bbf8aa32cd6f8857779ad6206300c7828944b786041e7b69207f220b76fb"
+    },
+    {
+      "path": "aura-ui/src/components/OfflineImageExamplePanel.tsx",
+      "sha256": "d6b77c5ddbdcd79caf85b23061c066d9c9776ff71a0c3ec93cdacb178539700e"
     },
     {
       "path": "aura-ui/src/components/StageCControlPanel.tsx",
@@ -398,7 +402,7 @@
     },
     {
       "path": "core/src/aura_core/application/api.py",
-      "sha256": "f40516911b12ba5a25cdf1d9977f534e81664ccccf9a02c522e214bb4f8ba8b3"
+      "sha256": "95c5ecba70073a7f1e1baa3042da4bd99565d63b1d9ff1bac6aa9142a3d2d070"
     },
     {
       "path": "core/src/aura_core/application/approval_api.py",

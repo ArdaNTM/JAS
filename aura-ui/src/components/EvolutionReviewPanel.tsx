@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import OfflineImageExamplePanel from "./OfflineImageExamplePanel";
 import {
   getDiscoveryProposals, getVerifiedEvolutionPackages,
   getContinuousEvolutionStatus, setContinuousEvolution,
@@ -174,6 +175,7 @@ export default function EvolutionReviewPanel() {
       </div>
       {expanded && (
         <div className="mt-5 space-y-3 border-t border-cyan-950 pt-4">
+          <OfflineImageExamplePanel />
           <div role="status" className="text-slate-400">{loading ? "Hedefler alınıyor…" : message}</div>
           {tree && (
             <>

@@ -71,3 +71,27 @@ def test_autonomy_experiment_rejects_arbitrary_code():
         "data": {},
     })
     assert response.status_code == 422
+
+
+def test_offline_image_example_applies_recipe_without_changing_original():
+    client = make_client()
+    response = client.post("/api/evolution/offline-image-example")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    payload = response.json()
+    assert payload["recipe_id"] == "grayscale-rgb-v1"
+    assert payload["original"][0] == [226, 73, 92]
+    assert payload["processed"][0] == [121, 121, 121]
+    assert len(payload["original"]) == len(payload["processed"]) == 6
+    assert all(r == g == b for r, g, b in payload["processed"])
+    assert payload["input_sha256"] != payload["output_sha256"]
+    assert client.post("/api/evolution/offline-image-example").json() == payload
+
+
+def test_offline_image_example_requires_authentication_and_local_owner():
+    client = make_client()
+    client.headers.clear()
+    url = "/api/evolution/offline-image-example"
+    assert client.post(url).status_code == 401
+    client.app.state.http_principal_id = "guest"
+    assert client.post(url, headers={"Authorization": "Bearer " + "t" * 40}).status_code == 403

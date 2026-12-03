@@ -568,3 +568,15 @@ export interface PendingApproval {
 export function getPendingApprovals(): Promise<PendingApproval[]> {
   return request("/api/approvals", { cache: "no-store" });
 }
+
+export type OfflineImageExample = {
+  recipe_id: "grayscale-rgb-v1";
+  original: [number, number, number][];
+  processed: [number, number, number][];
+  input_sha256: string;
+  output_sha256: string;
+};
+
+export function applyOfflineImageExample(): Promise<OfflineImageExample> {
+  return request("/api/evolution/offline-image-example", { method: "POST", cache: "no-store" });
+}
