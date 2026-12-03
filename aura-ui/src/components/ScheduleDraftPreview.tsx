@@ -1,7 +1,13 @@
 import { useState } from "react";
-import { DRAFT_TIME_ZONES, previewScheduleDraft, type DraftFrequency, type DraftJob } from "../automation/localScheduleDraft";
+import { DRAFT_TIME_ZONES, previewScheduleDraft, simulateScheduleDraft, type DraftFrequency, type DraftJob, type ScheduleSimulationStep } from "../automation/localScheduleDraft";
 
 const days = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
+
+const simulationLabels = {
+  "would-run": "Çalışırdı",
+  duplicate: "Yinelenen tetikleme atlanırdı",
+  paused: "Kural duraklatıldığı için atlanırdı",
+};
 
 export default function ScheduleDraftPreview() {
   const [job, setJob] = useState<DraftJob>("daily-summary");
@@ -11,7 +17,9 @@ export default function ScheduleDraftPreview() {
   const [weekday, setWeekday] = useState(1);
   const [result, setResult] = useState<ReturnType<typeof previewScheduleDraft> | null>(null);
   const [error, setError] = useState("");
-  const reset = () => { setResult(null); setError(""); };
+  const [pauseAfterFirst, setPauseAfterFirst] = useState(true);
+  const [simulation, setSimulation] = useState<ScheduleSimulationStep[] | null>(null);
+  const reset = () => { setResult(null); setError(""); setSimulation(null); };
 
   function show() {
     reset();
@@ -25,7 +33,7 @@ export default function ScheduleDraftPreview() {
   return <section aria-label="Zaman kuralı taslağı" className="space-y-3 rounded border border-cyan-900 p-4">
     <h3 className="font-semibold text-cyan-100">Zaman kuralı taslağı</h3>
     <p className="text-sm text-slate-400">
-      Örneğin “Her sabah 08:30’da günlük özeti oku.” Burada yalnızca tarihleri görürsün; AURA bir görev kurmaz, kayıt tutmaz veya çalıştırmaz.
+      Örneğin “Her sabah 08:30’da günlük özeti oku.” Tarihleri önizle, ardından istersen kuralı simüle et. AURA bir görev kurmaz, kayıt tutmaz veya çalıştırmaz.
     </p>
     <label className="block text-sm">Kural örneği
       <select className="ml-2" value={job}
@@ -68,6 +76,27 @@ export default function ScheduleDraftPreview() {
         </li>)}
       </ol>
       <p className="text-xs text-slate-400">Önümüzdeki 35 gün için en fazla 5 tarih.</p>
+      {result.dates.length > 0 && <div className="space-y-2 border-t border-cyan-900 pt-2">
+        <label className="block text-sm">
+          <input type="checkbox" className="mr-2" checked={pauseAfterFirst} onChange={event => {
+            setPauseAfterFirst(event.currentTarget.checked); setSimulation(null);
+          }} />
+          İlk çalışmadan sonra duraklatmayı simüle et
+        </label>
+        <button className="astral-pill" type="button" onClick={() => setSimulation(simulateScheduleDraft(result, pauseAfterFirst))}>
+          Kuralı simüle et
+        </button>
+        {simulation && <div aria-label="Simülasyon sonucu">
+          <p role="status" className="text-xs text-cyan-300">Simülasyon · Hiçbir görev çalışmadı veya bildirim gönderilmedi.</p>
+          <ol className="list-decimal space-y-1 pl-5 text-sm">
+            {simulation.map((step, index) => <li key={index}>
+              {step.kind === "pause" ? "Örnek duraklatma" : <>
+                <time dateTime={step.atUtc}>{step.local}</time>: {simulationLabels[step.decision]}
+              </>}
+            </li>)}
+          </ol>
+        </div>}
+      </div>}
       {result.skippedLocal.length > 0 && <p role="status" className="text-xs text-amber-300">
         Yaz saati geçişinde var olmayan saatler atlandı: {result.skippedLocal.join(", ")}.
       </p>}

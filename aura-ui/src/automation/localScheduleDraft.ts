@@ -71,3 +71,37 @@ export function previewScheduleDraft(draft: ScheduleDraft, referenceMs: number) 
   }
   return { kind: "preview-only" as const, zone: draft.zone, dates, skippedLocal };
 }
+
+export type ScheduleSimulationDecision = "would-run" | "duplicate" | "paused";
+export type ScheduleSimulationStep =
+  | { kind: "occurrence"; atUtc: string; local: string; decision: ScheduleSimulationDecision }
+  | { kind: "pause" };
+
+/** Replay a small synthetic sequence, never a timer or notification runner. */
+export function simulateScheduleDraft(
+  preview: ReturnType<typeof previewScheduleDraft>,
+  pauseAfterFirst: boolean,
+): ScheduleSimulationStep[] {
+  const [first, ...later] = preview.dates.slice(0, MAX_RESULTS);
+  if (!first) return [];
+
+  const steps: ScheduleSimulationStep[] = [];
+  const seen = new Set<string>();
+  let paused = false;
+  function simulateOccurrence(date: typeof first) {
+    // Recurrence belongs to a single configured rule; dedup by its local clock.
+    const decision = paused ? "paused" : seen.has(date.local) ? "duplicate" : "would-run";
+    if (decision === "would-run") seen.add(date.local);
+    steps.push({ kind: "occurrence", atUtc: date.atUtc, local: date.local, decision });
+  }
+
+  simulateOccurrence(first);
+  simulateOccurrence(first); // Example re-delivery of the very same occurrence.
+  if (pauseAfterFirst) {
+    paused = true;
+    steps.push({ kind: "pause" });
+    simulateOccurrence(first); // A pause takes precedence even over re-delivery.
+  }
+  later.forEach(simulateOccurrence);
+  return steps;
+}

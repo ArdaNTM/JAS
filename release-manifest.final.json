@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-03T22:06:04.961798+00:00",
-  "git_commit": "335e989f37912662799fbdb88a024f1ec5281481",
+  "generated_at": "2026-12-03T22:36:22.555530+00:00",
+  "git_commit": "6b66d6209f32324bb71e3d7fc0da14541c1789c5",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:71a7b979fa6e628b6bd2749392f46bd5505096db42fb2c6e5c7645e4d38cef4c",
+  "release_digest": "sha256:0d5845a62e851bce552964fa00605393539395ace23bf313deea894a1d98f539",
   "file_count": 530,
   "files": [
     {
@@ -102,7 +102,7 @@
     },
     {
       "path": "aura-ui/src/automation/localScheduleDraft.ts",
-      "sha256": "96f4d2cdb5ec1f04ff447b7992bfa9d61e6749842004017ffe5688b46d6a8c6e"
+      "sha256": "a276568ae177685512f35d630a40acc9dacfdebdd005301330b085def1418b39"
     },
     {
       "path": "aura-ui/src/components/ActivationReadinessPanel.tsx",
@@ -198,7 +198,7 @@
     },
     {
       "path": "aura-ui/src/components/ScheduleDraftPreview.tsx",
-      "sha256": "8c0ae2c8d2dd19591f2353218e7fd657ef031f215fe7ac27ac322887f0dea26f"
+      "sha256": "0981c09de3f6894eb26a52a8a76cffaf805551acb0860fc745a98e5073ba1ab5"
     },
     {
       "path": "aura-ui/src/components/SemanticIntentReview.tsx",
