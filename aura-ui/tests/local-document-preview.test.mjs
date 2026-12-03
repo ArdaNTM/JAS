@@ -34,3 +34,20 @@ test("document UI reads bytes only from its selected File and has no network or 
   assert.match(src, /onClick=\{\(\) => void showPicked\(\)\}/);
   assert.doesNotMatch(src, /\bfetch\(|localStorage|dangerouslySetInnerHTML|showDirectoryPicker/);
 });
+
+test("retrieves a late phrase with its real source line and nearby display text", () => {
+  const preview = previewLocalText("notlar.txt", bytes("başlık\n" + "x".repeat(900) + " İstanbul limanı " + "y".repeat(900)));
+  const [hit] = findLocalLines(preview, "istanbul limanı");
+  assert.equal(hit.number, 2);
+  assert.match(hit.text, /İstanbul limanı/);
+  assert.equal(hit.startsMidLine, true);
+  assert.equal(hit.shortened, true);
+  assert.ok(hit.text.length <= 700);
+});
+
+test("whole words in any order stay on the same line and reject substring-only matches", () => {
+  const preview = previewLocalText("notlar.md", bytes("İzmir ve Iğdır\nIĞDIR; İzmir\nIğdır'da İzmirli\nIğdır\nİzmir"));
+  assert.deepEqual(findLocalLines(preview, "ığdır izmir").map(x => x.number), []);
+  assert.deepEqual(findLocalLines(preview, "ığdır izmir ığdır", "allWords").map(x => x.number), [1, 2]);
+  assert.deepEqual(findLocalLines(preview, "...", "allWords"), []);
+});

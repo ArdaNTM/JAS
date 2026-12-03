@@ -3,8 +3,15 @@ const MAX_LINES = 1200;
 const MAX_LINE_DISPLAY = 700;
 export const MAX_SEARCH_RESULTS = 40;
 
-export type LocalLine = { number: number; text: string; shortened: boolean };
-export type LocalTextPreview = { name: string; lines: LocalLine[]; lineLimitReached: boolean };
+export type LocalLine = { number: number; text: string; shortened: boolean; startsMidLine?: boolean };
+export type LocalTextPreview = {
+  name: string;
+  lines: LocalLine[];
+  lineLimitReached: boolean;
+  // Only for the lifetime of the selected document in this panel.
+  sourceLines: readonly string[];
+};
+export type LocalSearchMode = "phrase" | "allWords";
 
 export function supportsLocalText(name: string) {
   return /\.(txt|md|markdown|csv|tsv)$/i.test(name);
@@ -22,17 +29,53 @@ export function previewLocalText(name: string, bytes: Uint8Array): LocalTextPrev
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(text)) throw new Error("Bu dosya güvenli düz metin olarak okunamadı.");
   const clean = (value: string) => value.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "");
   const raw = text.replace(/\r\n?/g, "\n").split("\n");
+  const sourceLines = raw.slice(0, MAX_LINES).map(clean);
   return {
+    sourceLines,
     name: clean(name.replace(/[/\\]/g, "_")).slice(0, 100),
-    lines: raw.slice(0, MAX_LINES).map((value, i) => ({
-      number: i + 1, text: clean(value).slice(0, MAX_LINE_DISPLAY), shortened: value.length > MAX_LINE_DISPLAY,
+    lines: sourceLines.map((value, i) => ({
+      number: i + 1, text: value.slice(0, MAX_LINE_DISPLAY), shortened: value.length > MAX_LINE_DISPLAY,
     })),
     lineLimitReached: raw.length > MAX_LINES,
   };
 }
 
-export function findLocalLines(preview: LocalTextPreview, query: string): LocalLine[] {
-  const key = query.trim().slice(0, 100).normalize("NFC").toLocaleLowerCase("tr-TR");
-  return key ? preview.lines.filter(line => line.text.normalize("NFC").toLocaleLowerCase("tr-TR").includes(key))
-    .slice(0, MAX_SEARCH_RESULTS) : preview.lines.slice(0, MAX_SEARCH_RESULTS);
+const fold = (text: string) => text.normalize("NFC").toLocaleLowerCase("tr-TR");
+
+function words(text: string): string[] {
+  return text.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+}
+
+export function findLocalLines(
+  preview: LocalTextPreview, query: string, mode: LocalSearchMode = "phrase",
+): LocalLine[] {
+  const key = fold(query.trim().slice(0, 100));
+  if (!key) return preview.lines.slice(0, MAX_SEARCH_RESULTS);
+  const terms = mode === "allWords" ? [...new Set(words(key))] : [];
+  if (mode === "allWords" && !terms.length) return [];
+
+  const results: LocalLine[] = [];
+  for (const [i, source] of preview.sourceLines.entries()) {
+    const original = source.normalize("NFC");
+    const text = fold(original);
+    let at = text.indexOf(key);
+    if (mode === "allWords") {
+      const firstTerm = new Map<string, number>();
+      for (const token of text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)) {
+        if (terms.includes(token[0]) && !firstTerm.has(token[0])) firstTerm.set(token[0], token.index);
+        if (firstTerm.size === terms.length) break;
+      }
+      if (firstTerm.size !== terms.length) continue;
+      if (at < 0) at = Math.min(...firstTerm.values());
+    }
+    if (at < 0) continue;
+    // Show nearby source, even if a match starts beyond the initial preview.
+    let start = at > MAX_LINE_DISPLAY - key.length ? Math.max(0, at - 90) : 0;
+    let end = Math.min(original.length, start + MAX_LINE_DISPLAY);
+    if (start && /[\uDC00-\uDFFF]/u.test(original[start] ?? "")) start++;
+    if (/[\uDC00-\uDFFF]/u.test(original[end] ?? "")) end--;
+    results.push({ number: i + 1, text: original.slice(start, end), shortened: end < original.length, startsMidLine: start > 0 });
+    if (results.length >= MAX_SEARCH_RESULTS) break;
+  }
+  return results;
 }

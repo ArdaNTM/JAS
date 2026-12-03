@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-03T16:36:02.052401+00:00",
-  "git_commit": "8b2d95ac7bfe5ec9e4a1bc433d2066578a2d8a4d",
+  "generated_at": "2026-12-03T17:06:06.760710+00:00",
+  "git_commit": "91339ce88706628c7df9e84f05442e4fa77a7ae3",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:e89478d6f05c3f448556369ddba06049dea8567b66b003143b2ae1642921125c",
+  "release_digest": "sha256:d115e157d666cd6a0d3409598f737e532235c2c48f7500461ebe4591a05674b8",
   "file_count": 516,
   "files": [
     {
@@ -166,7 +166,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalDocumentPreview.tsx",
-      "sha256": "6b7f0279689f17d72213421ca15e7d3606617d299dd80d0c7d3e0881b52b1532"
+      "sha256": "f5bddf2ba518d7bbe72335a3963e2b4f1abc107345641f6164812940b232d781"
     },
     {
       "path": "aura-ui/src/components/LocalWindowPreview.tsx",
@@ -206,7 +206,7 @@
     },
     {
       "path": "aura-ui/src/documents/localTextPreview.ts",
-      "sha256": "9b216e5f98e52e4602aedb5896458919c5472c07c30e28032ce4d80b4cdce7be"
+      "sha256": "20c26f35079886db6ec08fd68f162f28deb0f6a8a837a77b4b0ecb8796d71e0a"
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",
