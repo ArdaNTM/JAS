@@ -2,7 +2,8 @@ import AstralCore from "./components/AstralCore";
 import AstralAtmosphere from "./components/AstralAtmosphere";
 import SystemDrawer from "./components/SystemDrawer";
 import "./astral-hud.css";
-import DynamicHologram3D from "./components/DynamicHologram3D";
+import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
+import { isCreativeModel } from "./components/creativeScenes";
 import CapabilityWorkbench from "./components/CapabilityWorkbench";
 import CapabilityAndToolCenter from "./components/CapabilityAndToolCenter";
 import ChatTranscript, { type ChatTurn } from "./components/ChatTranscript";
@@ -114,11 +115,6 @@ function StatusItem({
 
 
 
-type VisualizationModelId =
-  | "procedural-object-v1"
-  | "gear-v1"
-  | "sphere-v1"
-  | "motor-v1";
 function ContinuousEvolutionQuickControl() {
   const [status, setStatus] = useState<ContinuousEvolutionStatus | null>(null);
   const [busy, setBusy] = useState(false);
@@ -506,6 +502,8 @@ export default function App() {
           "gear-v1",
           "sphere-v1",
           "motor-v1",
+          "house-v1",
+          "character-v1",
         ];
 
         const modelId = args?.model_id;
@@ -522,6 +520,24 @@ export default function App() {
           target: typeof rawTarget === "string" && rawTarget.trim() ? rawTarget.trim().slice(0, 120) : "AURA yordamlı modeli",
           model: modelId as VisualizationModelId,
         };
+        if (isCreativeModel(projection.model)) {
+          // Original fictional designs are rendered locally. No research or
+          // photos are needed, and no new capability or provider is invoked.
+          setHologramTarget(projection.target);
+          setHologramModelId(projection.model);
+          setResearchOutput({ presentation: "local parametric concept; not a generated CAD asset" });
+          setPlan(generated.steps);
+          setTaskId(null);
+          setTaskState("3B TASARIM HAZIR");
+          setSystemState("idle");
+          setSessionState("idle");
+          setChatHistory(current => [...current, {
+            id: makeId(), role: "assistant" as const,
+            content: "Yerel 3B taslak hazır. Modeli döndürebilir, parçalarını ayırabilir ve ayrıntılarını inceleyebilirsin.",
+            source: "AURA · yerel 3B sahne",
+          }].slice(-40));
+          return;
+        }
         // The deterministic visualization service is presentation-only. For
         // an external object obtain a real governed research plan first.
         if (/matris|matrix/i.test(text)) {
@@ -700,7 +716,7 @@ export default function App() {
 
   const latestReply = [...chatHistory].reverse().find(turn => turn.role === "assistant");
   const blocked = systemState !== "idle" || sessionBusy;
-  const quick = ["Porsche 911'in motorunu göster", "AURA çekirdek matrisini yansıt"];
+  const quick = ["Küçük modern mavi ev tasarla", "Fütüristik yeşil robot karakter oluştur", "Porsche 911'in motorunu göster"];
   function inspectPart(part: string) {
     if (blocked || !hologramTarget) return;
     const text = hologramTarget + " — " + part + " bölümünü açıkla; araştırma kanıtı ile temsili geometrinin farkını belirt.";

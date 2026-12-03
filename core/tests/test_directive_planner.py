@@ -122,3 +122,17 @@ def test_unrelated_github_substrings_not_automatically_discovery():
     from aura_core.application.directive_planner import is_self_discovery_intent
     for message in ("githubdashboard", "superself discoverytool", "aracbulucu"):
         assert not is_self_discovery_intent(message)
+
+
+def test_original_house_and_character_are_local_presentation_plans():
+    for text, expected in (
+        ("Küçük modern mavi ev tasarla", "house-v1"),
+        ("Fütüristik yeşil robot karakter oluştur", "character-v1"),
+        ("Design a small red cabin", "house-v1"),
+        ("Create a blue character", "character-v1"),
+    ):
+        plan = DirectivePlanner().plan(text)
+        assert plan.resource_scope == "local-ui"
+        assert len(plan.steps) == 1
+        assert plan.steps[0].capability_id == "3d.visualize"
+        assert plan.steps[0].arguments == {"model_id": expected, "target": text}

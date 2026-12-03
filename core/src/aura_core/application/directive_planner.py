@@ -74,14 +74,15 @@ class DirectivePlanner:
 
     _VISUAL_VERBS = frozenset({
         "ciz", "goster", "olustur", "uret", "modelle",
-        "gorsellestir", "yansit", "visualize", "draw", "create", "make",
+        "gorsellestir", "yansit", "tasarla", "yap", "visualize", "draw", "create", "make", "design",
     })
 
     _VISUAL_OBJECTS = frozenset({
         "model", "modelini", "3d", "3b", "hologram",
         "disli", "kure", "motor", "motorunu", "motoru", "matris", "matrisini", "nesne", "obje",
         "gear", "gears", "sphere", "ball", "engine",
-        "object",
+        "object", "ev", "evi", "evini", "villa", "house", "cabin", "kulube", "konut",
+        "karakter", "karakteri", "karakterini", "character", "robot", "avatar",
     })
 
     _RESEARCH_TERMS = (
@@ -112,6 +113,8 @@ class DirectivePlanner:
     )
 
     _MODEL_RULES = (
+        (frozenset({"karakter", "karakteri", "karakterini", "character", "robot", "avatar"}), "character-v1"),
+        (frozenset({"ev", "evi", "evini", "villa", "house", "cabin", "kulube", "konut"}), "house-v1"),
         (frozenset({"disli", "gear", "gears"}), "gear-v1"),
         (frozenset({"kure", "sphere", "ball"}), "sphere-v1"),
         (frozenset({"motor", "motorunu", "motoru", "engine"}), "motor-v1"),

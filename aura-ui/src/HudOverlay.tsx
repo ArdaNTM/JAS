@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
 import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
+import { classifyCreativeScene } from "./components/creativeScenes";
 import HudGameStudio from "./components/HudGameStudio";
 import { getContinuousEvolutionStatus, setContinuousEvolution,
   type ContinuousEvolutionStatus } from "./api/client";
@@ -66,6 +67,8 @@ function splitShowRequest(transcript: string): string[] {
 function localVisualizationModel(title: string): VisualizationModelId {
   // A closed set of illustrative local models; no model choice grants tool permission.
   const request = title.toLocaleLowerCase("tr-TR");
+  const creative = classifyCreativeScene(request);
+  if (creative) return creative;
   return /motor/.test(request) ? "motor-v1"
     : /(dişli|gear)/.test(request) ? "gear-v1"
     : /(küre|sphere)/.test(request) ? "sphere-v1"
@@ -216,7 +219,8 @@ export default function HudOverlay() {
       void showBriefing();
     } else if (/(oyun|game).*(oluştur|başlat|yap|create|start)/i.test(command)) {
       void publishVisualization(command, "game");
-    } else if (/(hologram|3d|3b|üç boyut)/i.test(command)) {
+    } else if (/(hologram|3d|3b|üç boyut)/i.test(command) ||
+      (classifyCreativeScene(command) && /(tasarla|oluştur|modelle|çiz|yap|design|create|make)/i.test(command))) {
       void publishVisualization(command, "hologram");
     } else if (/\b(göster|show)\b/i.test(command)) {
       for (const name of splitShowRequest(command)) void publishObject(name);

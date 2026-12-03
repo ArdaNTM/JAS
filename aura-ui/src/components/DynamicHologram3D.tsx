@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { getCylinderPose, wrapEngineCycle, type EngineStroke } from "./engineCycle";
+import { creativeParts, isCreativeModel, makeCreativeScene, type CreativeModelId } from "./creativeScenes";
 
-export type VisualizationModelId =
+export type VisualizationModelId = CreativeModelId
   | "procedural-object-v1"
   | "gear-v1"
   | "sphere-v1"
@@ -232,7 +233,8 @@ function makeDefault() {
   return group;
 }
 
-function makeModel(id: VisualizationModelId) {
+function makeModel(id: VisualizationModelId, target: string) {
+  if (isCreativeModel(id)) return makeCreativeScene(id, target);
   switch (id) {
     case "gear-v1": return makeGear();
     case "sphere-v1": return makeSphere();
@@ -246,6 +248,8 @@ const labels: Record<VisualizationModelId, string> = {
   "gear-v1": "GEAR ASSEMBLY",
   "sphere-v1": "SPHERE MODEL",
   "motor-v1": "MOTOR ASSEMBLY",
+  "house-v1": "MİMARİ KONSEPT",
+  "character-v1": "KARAKTER KONSEPTİ",
 };
 
 export default function DynamicHologram3D({
@@ -263,6 +267,10 @@ export default function DynamicHologram3D({
   const [speed, setSpeed] = useState(1);
   const [angle, setAngle] = useState(0);
   const [selected, setSelected] = useState<PartId>("Krank mili");
+  const [creativeSelection, setCreativeSelection] = useState("");
+  const creative = isCreativeModel(modelId) ? modelId : undefined;
+  const designParts = creative ? creativeParts[creative] : [];
+  const designPart = designParts.find(part => part.id === creativeSelection) ?? designParts[0];
   const [flow, setFlow] = useState(false);
   const crankRef = useRef(0);
   const cameraReset = useRef<() => void>(() => {});
@@ -272,8 +280,8 @@ export default function DynamicHologram3D({
     setAngle(Math.round(crankRef.current) % 720);
   };
   const hotspotRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const modes = useRef({ exploded, thermal, wireframe, playing, speed, selected, flow });
-  modes.current = { exploded, thermal, wireframe, playing, speed, selected, flow };
+  const modes = useRef({ exploded, thermal, wireframe, playing, speed, selected, flow, creativePartId: designPart?.id });
+  modes.current = { exploded, thermal, wireframe, playing, speed, selected, flow, creativePartId: designPart?.id };
 
   useEffect(() => {
     const host = hostRef.current;
@@ -290,7 +298,7 @@ export default function DynamicHologram3D({
     scene.background = null;
 
     const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
-    const initialDepth = modelId === "motor-v1" ? 8.1 : 5.2;
+    const initialDepth = modelId === "motor-v1" ? 8.1 : creative ? 8.5 : 5.2;
     camera.position.set(0, 0.3, initialDepth);
     camera.lookAt(0, 0, 0);
 
@@ -316,11 +324,12 @@ export default function DynamicHologram3D({
     grid.position.y = -1.5;
     scene.add(grid);
 
-    const model = makeModel(modelId);
+    const model = makeModel(modelId, target);
     scene.add(model);
     model.rotation.set(.16,-.45,0);
-    const anchors = modelId === "motor-v1" ? engineParts : [];
-    const engineSelection = new Map<string, PartId>(engineParts.map(part => [part.id, part.id]));
+    const anchors = modelId === "motor-v1" ? engineParts : creative ? creativeParts[creative] : [];
+    const engineSelection = new Map<string, string>();
+    for (const part of anchors) engineSelection.set(part.id, part.id);
     engineSelection.set("Sol turbo", "Sağ turbo");
     const selectionOf = (object: THREE.Object3D) => {
       for (let node: THREE.Object3D | null = object; node && node !== model; node = node.parent) {
@@ -340,7 +349,12 @@ export default function DynamicHologram3D({
     const targetColor = new THREE.Color();
     const linkDirection = new THREE.Vector3();
     const selectedTint = new THREE.Color(0x9fe5ff);
-    const parts = model.children.filter(part => !part.userData.flowCurve && !part.userData.flowOverlay && !part.userData.crankPin).map((part, index) => ({ part, base: part.position.clone(), direction: part.position.lengthSq() > .01 ? part.position.clone().normalize() : new THREE.Vector3(0, 0, index % 2 ? 1 : -1) }));
+    const parts = model.children.filter(part => !part.userData.flowCurve && !part.userData.flowOverlay && !part.userData.crankPin).map((part, index) => ({
+      part, base: part.position.clone(),
+      direction: part.userData.explodeDirection
+        ? new THREE.Vector3().fromArray(part.userData.explodeDirection).normalize()
+        : part.position.lengthSq() > .01 ? part.position.clone().normalize() : new THREE.Vector3(0, 0, index % 2 ? 1 : -1),
+    }));
     model.traverse(object => {
       if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshStandardMaterial) {
         object.userData.originalColor = object.material.color.clone();
@@ -348,6 +362,7 @@ export default function DynamicHologram3D({
         object.userData.inspectGroup = selectionOf(object.parent ?? object);
         if (!object.material.wireframe && !object.userData.flowCurve) {
           const edges = new THREE.LineSegments(new THREE.EdgesGeometry(object.geometry,35), new THREE.LineBasicMaterial({color:0x8bf8ff, transparent:true, opacity:.30}));
+          if (creative) object.userData.creativeEdges = edges;
           object.add(edges);
         }
       }
@@ -365,7 +380,7 @@ export default function DynamicHologram3D({
       const height = Math.max(host.clientHeight, 1);
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
-      camera.zoom = modelId === "motor-v1" ? Math.min(1, camera.aspect / .92) : 1;
+      camera.zoom = modelId === "motor-v1" || creative ? Math.min(1, camera.aspect / .92) : 1;
       camera.updateProjectionMatrix();
     };
 
@@ -394,14 +409,21 @@ export default function DynamicHologram3D({
       );
     };
     const up = (event: PointerEvent) => {
-      if (dragging && event.type === "pointerup" && dragDistance < 5 && modelId === "motor-v1") {
+      if (dragging && event.type === "pointerup" && dragDistance < 5 && (modelId === "motor-v1" || creative)) {
         const rect = canvas.getBoundingClientRect();
         pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
         raycaster.setFromCamera(pointer, camera);
         for (const hit of raycaster.intersectObject(model, true)) {
           if (!(hit.object instanceof THREE.Mesh) || !hit.object.visible) continue;
           const part = selectionOf(hit.object);
-          if (part) { setSelected(part); break; }
+          if (part) {
+            if (creative) setCreativeSelection(part);
+            else {
+              const found = engineParts.find(candidate => candidate.id === part);
+              if (found) setSelected(found.id);
+            }
+            break;
+          }
         }
       }
       dragging = false;
@@ -439,7 +461,7 @@ export default function DynamicHologram3D({
           setAngle(Math.round(crankRef.current) % 720);
           lastTelemetry = now;
         }
-      } else if (modelId !== "motor-v1" && !dragging && !reduced.matches) {
+      } else if (modelId !== "motor-v1" && !creative && !dragging && !reduced.matches) {
         model.rotation.y += dt * (active ? .24 : .06);
       }
       const degrees = crankRef.current;
@@ -489,6 +511,10 @@ export default function DynamicHologram3D({
         const pistonInfo = object.parent?.userData.piston;
         if (pistonInfo && showFlow) targetColor.setHex(strokeColors[poses[pistonInfo.bank][pistonInfo.index].stroke]);
         if (object.userData.inspectGroup === mode.selected) targetColor.lerp(selectedTint,.19);
+        if (object.userData.creativeEdges) {
+          const picked = object.userData.inspectGroup === mode.creativePartId;
+          object.userData.creativeEdges.material.opacity = picked ? .56 : .14;
+        }
         mat.color.lerp(targetColor,blend);
       });
       halo.rotation.z = motion*.06;
@@ -530,7 +556,7 @@ export default function DynamicHologram3D({
       renderer.dispose();
       canvas.remove();
     };
-  }, [modelId, active]);
+  }, [modelId, active, target, creative]);
 
   return (
     <div className="astral-hologram">
@@ -538,7 +564,7 @@ export default function DynamicHologram3D({
         <span>HOLOGRAM / {labels[modelId]}</span>
         <span>DRAG · SCROLL TO ZOOM</span>
       </div>
-      <div className={modelId === "motor-v1" ? "astral-engine-workbench" : ""}>
+      <div className={modelId === "motor-v1" || creative ? "astral-engine-workbench" : ""}>
         <div className="astral-hologram-viewport">
           <div ref={hostRef} className="astral-hologram-host" aria-label={`Etkileşimli 3B model: ${labels[modelId]}`} />
           {!unavailable && modelId === "motor-v1" && engineParts.map(part =>
@@ -546,6 +572,15 @@ export default function DynamicHologram3D({
               type="button" className="astral-pill astral-hotspot"
               aria-pressed={selected === part.id} onClick={() => setSelected(part.id)}>{part.label}</button>)}
         </div>
+        {designPart && <aside className="astral-engine-inspector" aria-label="3B tasarım inceleme paneli">
+          <span className="astral-engine-kicker">AURA / YEREL TASARIM</span>
+          <strong>{designPart.id}</strong>
+          <p>{designPart.details}</p>
+          <div className="astral-engine-parts">{designParts.map(part =>
+            <button type="button" className="astral-pill" key={part.id} aria-pressed={part.id === designPart.id}
+              onClick={() => setCreativeSelection(part.id)}>{part.id}</button>)}</div>
+          <p>Modeli döndür, yakınlaştır veya parçalarını ayır. Renk ve stil kısa isteğe göre değişir.</p>
+        </aside>}
         {modelId === "motor-v1" && <aside className="astral-engine-inspector" aria-label="Motor inceleme paneli">
           <span className="astral-engine-kicker">AURA / MEKANİK İNCELEME</span>
           <strong>{selectedPart.label}</strong>
@@ -594,7 +629,11 @@ export default function DynamicHologram3D({
           {target}
         </div>
         <div className="mt-1 text-[9px] leading-4 text-slate-500">
-          Temsili model. Geometri, zamanlama, ısı ve yön işaretleri eğitim amaçlıdır; doğrulanmış Porsche CAD’i, ateşleme sırası, ölçüm veya akış simülasyonu değildir.
+          {creative
+            ? "Yerel parametrik tasarım taslağı. Üretime hazır CAD, inşaat planı veya animasyon iskeleti değildir."
+            : modelId === "motor-v1"
+              ? "Temsili model. Geometri, zamanlama, ısı ve yön işaretleri eğitim amaçlıdır; doğrulanmış Porsche CAD’i, ateşleme sırası, ölçüm veya akış simülasyonu değildir."
+              : "Yerel, temsili 3B model."}
         </div>
       </div>
     </div>
