@@ -1,11 +1,17 @@
 import * as THREE from "three";
 
-export type CreativeModelId = "house-v1" | "character-v1";
+export type CreativeModelId = "house-v1" | "character-v1" | "room-v1";
 export const creativeParts = {
   "house-v1": [
     { id: "Çatı", details: "Çatıyı ayırarak iç planı ve mekânların yerleşimini gör." },
     { id: "Cephe", details: "Dış duvarlar, pencereler, giriş ve taşıyıcı olmayan cephe detayları." },
     { id: "İç plan", details: "Temsili yaşam alanı, bölme ve mobilya düzeni." },
+  ],
+  "room-v1": [
+    { id: "Zemin ve halı", details: "Ahşap kaplama, alanı belirleyen halı ve yükseltilmiş maket tabanı." },
+    { id: "Duvar ve pencere", details: "İki duvarı ayrı incele. Açık cepheler yerleşimin görülmesini sağlar." },
+    { id: "Mobilya ve yerleşim", details: "Oturma odası, çalışma alanı veya stüdyo yerleşiminin temsili mobilyaları." },
+    { id: "Aydınlatma ve aksesuar", details: "Aydınlatma, saksı ve küçük dekorasyon parçaları. Işık hesabı değildir." },
   ],
   "character-v1": [
     { id: "Baş", details: "Silüeti ve yüz ayrıntılarını farklı açılardan incele." },
@@ -15,7 +21,7 @@ export const creativeParts = {
 } as const;
 
 export function isCreativeModel(id: string): id is CreativeModelId {
-  return id === "house-v1" || id === "character-v1";
+  return id === "house-v1" || id === "character-v1" || id === "room-v1";
 }
 
 const fold = (text: string) => text.toLocaleLowerCase("tr-TR").normalize("NFKD")
@@ -23,6 +29,7 @@ const fold = (text: string) => text.toLocaleLowerCase("tr-TR").normalize("NFKD")
 export function classifyCreativeScene(text: string): CreativeModelId | undefined {
   const request = fold(text.slice(0, 120));
   if (/\b(karakter(?:i|ini)?|character|robot|avatar)\b/.test(request)) return "character-v1";
+  if (/\b(oda(?:yi|si|sini)?|room|interior|ofis(?:i)?|office|studyo(?:yu)?|studio)\b/.test(request)) return "room-v1";
   if (/\b(ev|evi|evini|villa|house|cabin|kulube|konut)\b/.test(request)) return "house-v1";
 }
 
@@ -158,7 +165,118 @@ function makeCharacter(style: ReturnType<typeof creativeStyle>) {
   return model;
 }
 
+export function roomStyle(request: string) {
+  const text = fold(request.slice(0, 120));
+  const style = creativeStyle("house-v1", text);
+  const office = /\b(ofis(?:i)?|office|workspace)\b|\bcalisma odasi\b/.test(text);
+  const studio = /\b(studyo(?:yu)?|studio|yatak|bedroom)\b/.test(text);
+  return { ...style, layout: office ? "office" : studio ? "studio" : "lounge" } as const;
+}
+
+function makeRoom(request: string) {
+  const style = roomStyle(request);
+  const model = group("İç mekân konsepti");
+  const floor = group("Zemin ve halı");
+  const shell = group("Duvar ve pencere");
+  const furniture = group("Mobilya ve yerleşim");
+  const details = group("Aydınlatma ve aksesuar");
+  floor.userData.explodeDirection = [0,-1,0];
+  shell.userData.explodeDirection = [-1,0,-1];
+  furniture.userData.explodeDirection = [1,.2,0];
+  details.userData.explodeDirection = [0,.9,.65];
+
+  const wood = mat(style.modern ? 0x996c49 : 0x704b36), base = mat(0x293950);
+  const walls = mat(style.modern ? 0xc3cdd5 : 0xd2af91), trim = mat(0xf0dfc9);
+  const accent = mat(style.color), dark = mat(0x263244), lightGlass = mat(0x81b8ce);
+  const rug = mat(style.modern ? 0x5d7180 : 0x775255);
+  const green = mat(0x477f55);
+  const lampShade = new THREE.MeshStandardMaterial({ color:0xffe6bc, emissive:0xffbd78, emissiveIntensity:.35, roughness:.65 });
+  const soft = (g: THREE.Group, surface: THREE.Material, size: [number, number, number], pos: [number, number, number]) => {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), surface);
+    mesh.scale.set(...size); mesh.position.set(...pos); g.add(mesh);
+    return mesh;
+  };
+  const cylindrical = (g: THREE.Group, surface: THREE.Material, top: number, bottom: number, height: number, pos: [number, number, number]) => {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(top, bottom, height, 12), surface);
+    mesh.position.set(...pos); g.add(mesh);
+    return mesh;
+  };
+  function table(x: number, z: number, width: number, depth: number, y: number) {
+    box(furniture, wood, [width,.065,depth], [x,y,z]);
+    for (const dx of [-1,1]) for (const dz of [-1,1])
+      box(furniture, dark, [.045,y+.78,.045], [x+dx*(width/2-.08),(y-.84)/2,z+dz*(depth/2-.07)]);
+  }
+
+  box(floor, base, [3.7,.16,2.95], [0,-.96,0]);
+  for (let i=0; i<10; i++) {
+    box(floor, i%3 === 0 ? trim : wood, [3.56,.055,.269], [0,-.862,(i-4.5)*.274]);
+  }
+  box(floor, rug, [1.71,.024,1.34], [.44,-.819,.3]);
+  for (const z of [-.31,.91]) box(floor, accent, [1.64,.008,.024], [.44,-.803,z]);
+
+  // A cutaway with a real opening rather than a pane pasted onto a solid wall.
+  box(shell, walls, [.105,1.84,2.78], [-1.76,.08,0]);
+  box(shell, walls, [1.68,1.84,.105], [-.91,.08,-1.34]);
+  box(shell, walls, [.74,1.84,.105], [1.37,.08,-1.34]);
+  box(shell, walls, [1.07,.59,.105], [.47,-.54,-1.34]);
+  box(shell, walls, [1.07,.32,.105], [.47,.84,-1.34]);
+  box(shell, lightGlass, [1.01,.89,.032], [.47,.214,-1.34]);
+  for (const x of [-.055,.47,.995]) box(shell, trim, [.039,.965,.088], [x,.214,-1.28]);
+  for (const y of [-.254,.684]) box(shell, trim, [1.12,.043,.105], [.47,y,-1.28]);
+
+  if (style.layout === "office") {
+    table(.55,-.77,1.40,.57,-.13);
+    box(furniture, dark, [.62,.34,.06], [.65,.121,-.91]).name = "Monitör";
+    box(furniture, lightGlass, [.56,.278,.018], [.65,.129,-.867]);
+    box(furniture, dark, [.27,.037,.13], [.65,-.08,-.85]);
+    box(furniture, trim, [.38,.023,.10], [.65,-.085,-.59]);
+    cylindrical(furniture, dark, .17,.24,.055,[.54,-.784,-.05]);
+    cylindrical(furniture, dark, .029,.031,.29,[.54,-.604,-.05]);
+    soft(furniture, accent, [.27,.065,.25], [.54,-.435,-.05]).name = "Ofis sandalyesi";
+    soft(furniture, accent, [.25,.24,.064], [.54,-.251,.139]);
+    box(furniture, wood, [.35,.96,.49], [-1.47,-.34,-.88]);
+    for (const y of [-.62,-.36,-.10,.14]) box(furniture, trim, [.37,.028,.52], [-1.46,y,-.88]);
+  } else if (style.layout === "studio") {
+    box(furniture, wood, [1.22,.16,1.62], [-.76,-.728,-.19]);
+    box(furniture, trim, [1.15,.12,1.52], [-.76,-.593,-.19]).name = "Yatak";
+    box(furniture, accent, [1.17,.085,.99], [-.76,-.494,.045]);
+    box(furniture, wood, [1.2,.43,.09], [-.76,-.56,-.96]);
+    for (const x of [-1.02,-.50]) soft(furniture, trim, [.21,.085,.15], [x,-.477,-.69]);
+    table(.29,-.72,.35,.38,-.39);
+    box(furniture, wood, [.46,1.12,.54], [1.32,-.26,-.95]);
+    box(furniture, trim, [.015,.94,.06], [1.10,-.23,-.88]);
+  } else {
+    box(furniture, dark, [1.75,.13,.61], [.01,-.743,-.73]);
+    box(furniture, accent, [1.7,.37,.135], [.01,-.493,-.98]).name = "Kanepe";
+    for (const x of [-.54,0,.54]) {
+      box(furniture, accent, [.51,.14,.56], [x,-.614,-.706]);
+      soft(furniture, trim, [.19,.14,.07], [x,-.429,-.89]);
+    }
+    for (const x of [-.82,.82]) soft(furniture, accent, [.108,.158,.332], [x,-.54,-.713]);
+    table(.22,.38,.84,.50,-.51);
+    box(furniture, trim, [.23,.032,.15], [.31,-.457,.39]);
+    box(furniture, wood, [.39,.23,.57], [-1.38,-.714,.56]);
+  }
+
+  cylindrical(details, dark, .135,.15,.046, [1.39,-.802,.71]);
+  cylindrical(details, dark, .019,.022,1.14,[1.39,-.23,.71]);
+  cylindrical(details, lampShade, .109,.229,.24,[1.39,.38,.71]).name = "Lambader";
+  cylindrical(details, trim, .165,.119,.23,[-1.42,-.711,1.00]);
+  for (const i of [-1,0,1]) {
+    const leaf = soft(details, green, [.104,.24,.083], [-1.42+i*.092,-.46,1.00+Math.abs(i)*.07]);
+    leaf.rotation.z = -i*.7;
+  }
+  box(details, wood, [.028,.49,.59], [-1.692,.433,-.05]);
+  box(details, accent, [.009,.39,.49], [-1.672,.433,-.05]);
+  box(details, trim, [.009,.12,.19], [-1.663,.45,-.03]);
+
+  model.add(floor, shell, furniture, details);
+  model.scale.setScalar(style.scale);
+  return model;
+}
+
 export function makeCreativeScene(modelId: CreativeModelId, request: string) {
+  if (modelId === "room-v1") return makeRoom(request);
   const style = creativeStyle(modelId, request);
   return modelId === "house-v1" ? makeHouse(style) : makeCharacter(style);
 }

@@ -70,8 +70,15 @@
 #root .astral-dashboard .astral-command input { flex:1; min-width:0; border:0!important; background:transparent!important; color:#f0fdff!important; padding:11px!important; font-size:16px!important; }
 #root .astral-dashboard .astral-send { background:linear-gradient(135deg,#76ebef,#40bacd); color:#031b27; border-color:#abfcff; font-weight:700; padding-inline:24px; }
 .astral-status { font:12px/1.5 Consolas,monospace; text-align:center; color:#b0c8d6; overflow-wrap:anywhere; }
-.astral-backdrop { position:fixed; inset:0; background:#020712b8!important; border:0!important; z-index:40; border-radius:0!important; }
+.astral-drawer::backdrop { background:#020712b8; }
 .astral-drawer { position:fixed; inset:0 0 0 auto; width:min(100%,560px); z-index:41; background:linear-gradient(160deg,#10293b,#071321 55%); border-left:1px solid #67e8f480; display:flex; flex-direction:column; box-shadow:-20px 0 70px #0009; color:#e1edf4; animation:astral-reveal .24s both; }
+.astral-drawer:not([open]) { display:none; }
+.astral-drawer[open] { margin:0 0 0 auto; max-width:100%; max-height:100%; height:100dvh; padding:0; overflow:hidden; }
+.astral-drawer-nav { display:flex; flex-wrap:wrap; gap:5px; padding:10px 20px; border-bottom:1px solid #306174; }
+#root .astral-drawer-nav button { flex:1 0 auto; padding:6px 9px; font-size:12px; }
+#root .astral-drawer-nav button[aria-pressed="true"] { border-color:#79ebf4; color:#edffff; background:#176474; }
+.astral-drawer-section { display:grid; gap:16px; }
+.astral-drawer-section[hidden] { display:none; }
 .astral-drawer-heading { padding:24px; display:flex; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #306174; }
 .astral-drawer-heading small,.astral-card h3 { font:12px/1.5 Consolas,monospace; color:#f2c887; letter-spacing:.12em; }
 .astral-drawer-heading h2 { font-size:23px; font-weight:500; margin:5px 0; }

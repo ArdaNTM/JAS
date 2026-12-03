@@ -12,9 +12,12 @@ export class OrderedAudioPlayback {
     return this.context;
   }
 
-  enqueue(blob: Blob, onStart?: () => void): Promise<void> {
+  async prepare(): Promise<void> { await this.audioContext(); }
+
+  enqueue(blob: Blob, onStart?: () => void, rate = 1): Promise<void> {
     const generation = this.generation;
     const job = async () => {
+      if (generation !== this.generation) return;
       const context = await this.audioContext();
       const data = await blob.arrayBuffer();
       const decoded = await context.decodeAudioData(data.slice(0));
@@ -23,6 +26,7 @@ export class OrderedAudioPlayback {
         const source = context.createBufferSource();
         this.current = source;
         source.buffer = decoded;
+        source.playbackRate.value = Number.isFinite(rate) ? Math.min(1.25, Math.max(0.75, rate)) : 1;
         const analyser = context.createAnalyser();
         analyser.fftSize = 256;
         source.connect(analyser);

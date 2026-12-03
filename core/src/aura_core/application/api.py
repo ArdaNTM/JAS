@@ -17,7 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from aura_core.agent.runtime import Plan, PlanStep, Task
@@ -42,6 +42,7 @@ from aura_core.application.background_thinking import IdleMemoryReflectionDaemon
 from aura_core.evolution.autonomous_analyzer import AutonomousAnalyzer
 from aura_core.evolution.self_discovery_api import continuous_router
 from aura_core.evolution.evolution_planner import EvolutionPlanner, ProactiveEvolutionCoordinator
+from aura_core.evolution.offline_feature_preview import apply_offline_feature_preview
 from aura_core.evolution.self_patch_review import SelfPatchReview
 from aura_core.application.task_memory import TaskMemoryCoordinator
 from aura_core.application.ollama_completion import OllamaJSONCompletionProvider
@@ -1708,6 +1709,29 @@ def create_api(
             "tool_execution_performed": False,
         }
 
+    @app.post("/api/evolution/offline-image-example")
+    def evolution_offline_image_example(
+        http_request: Request,
+        principal_id: str = Depends(authenticated_principal),
+    ) -> JSONResponse:
+        """Apply a fixed built-in recipe to generated pixels, never caller data."""
+        require_local_client(http_request)
+        if principal_id != "local_owner":
+            raise HTTPException(status_code=403, detail="Local Owner preview required")
+        colors = ((226, 73, 92), (249, 183, 76), (94, 210, 156),
+                  (55, 188, 228), (155, 124, 255), (37, 54, 80))
+        pixels = bytes(channel for color in colors for channel in color)
+        result = apply_offline_feature_preview(
+            {"recipe_id": "grayscale-rgb-v1"}, pixels, width=3, height=2,
+        )
+        return JSONResponse({
+            "recipe_id": result.recipe_id,
+            "original": colors,
+            "processed": [list(result.rgb[i:i + 3]) for i in range(0, len(result.rgb), 3)],
+            "input_sha256": result.input_sha256,
+            "output_sha256": result.output_sha256,
+        }, headers={"Cache-Control": "no-store"})
+
     @app.get("/api/evolution/status")
     def evolution_status(
         http_request: Request,
@@ -1810,10 +1834,16 @@ def create_api(
     @app.get("/api/background-thinking/status")
     def background_thinking_status(
         http_request: Request,
+        response: Response,
         principal_id: str = Depends(authenticated_principal),
     ) -> dict[str, object]:
         require_local_client(http_request)
+        response.headers["Cache-Control"] = "no-store"
         reflection = app.state.background_thinking
+        # The local HTTP principal is deployment-controlled. Never show one
+        # principal the reflection queue configured for another principal.
+        if reflection is not None and reflection.principal_id != principal_id:
+            raise HTTPException(status_code=403, detail="Reflection is outside the authenticated memory scope")
         return reflection.status() if reflection is not None else {
             "enabled": False,
             "mode": "disabled",
@@ -1823,12 +1853,18 @@ def create_api(
     @app.get("/api/background-thinking/proposals")
     def background_thinking_proposals(
         http_request: Request,
+        response: Response,
         limit: int = 20,
         principal_id: str = Depends(authenticated_principal),
     ) -> dict[str, object]:
         require_local_client(http_request)
         bounded_limit = max(1, min(limit, 50))
+        response.headers["Cache-Control"] = "no-store"
         reflection = app.state.background_thinking
+        # The local HTTP principal is deployment-controlled. Never show one
+        # principal the reflection queue configured for another principal.
+        if reflection is not None and reflection.principal_id != principal_id:
+            raise HTTPException(status_code=403, detail="Reflection is outside the authenticated memory scope")
         return {
             "items": reflection.list_proposals(limit=bounded_limit) if reflection is not None else [],
             "mode": "reviewable_suggestions_only" if reflection is not None else "disabled",

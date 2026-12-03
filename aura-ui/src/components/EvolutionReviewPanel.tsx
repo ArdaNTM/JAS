@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import OfflineImageExamplePanel from "./OfflineImageExamplePanel";
+import MemoryReflectionPanel from "./MemoryReflectionPanel";
 import {
   getDiscoveryProposals, getVerifiedEvolutionPackages,
   getContinuousEvolutionStatus, setContinuousEvolution,
@@ -169,11 +171,13 @@ export default function EvolutionReviewPanel() {
           }}
           className="rounded border border-cyan-800 px-3 py-2 text-cyan-300 hover:border-cyan-400"
         >
-          {expanded ? "İNCELEMEYİ KAPAT" : "HEDEFLERİ İNCELE"}
+          {expanded ? "İNCELEMEYİ KAPAT" : "HEDEFLERİ VE HAFIZAYI İNCELE"}
         </button>
       </div>
       {expanded && (
         <div className="mt-5 space-y-3 border-t border-cyan-950 pt-4">
+          <OfflineImageExamplePanel />
+          <MemoryReflectionPanel />
           <div role="status" className="text-slate-400">{loading ? "Hedefler alınıyor…" : message}</div>
           {tree && (
             <>

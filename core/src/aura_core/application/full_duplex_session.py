@@ -175,11 +175,23 @@ class FasterWhisperRecognizer:
                          force_cpu: bool = False) -> tuple[str, str]:
         if not audio or len(audio) > 20_000_000:
             raise SpeechDecodeError("Audio payload is empty or exceeds the 20 MB limit")
+        started = clock.perf_counter()
+        durations = {"decode": 0.0, "model": 0.0, "inference": 0.0}
+
+        def timed(stage: str, operation, *args):
+            stage_started = clock.perf_counter()
+            try:
+                return operation(*args)
+            finally:
+                durations[stage] += (clock.perf_counter() - stage_started) * 1000
+
         with self._worker_lock:
+            queue_ms = (clock.perf_counter() - started) * 1000
+            fallback_attempted = False
             # Decode errors are input/codec failures, not CUDA failures. The
             # same PCM buffer is retained if native inference fails lazily.
             try:
-                samples = self._decode_audio(audio)
+                samples = timed("decode", self._decode_audio, audio)
             except ImportError:
                 raise
             except ValueError as exc:
@@ -194,12 +206,13 @@ class FasterWhisperRecognizer:
             if self._model is None:
                 device, precision = self._runtime()
                 try:
-                    self._load(device, precision)
+                    timed("model", self._load, device, precision)
                 except SpeechModelLoadError:
                     if device != "cuda":
                         raise
                     logger.warning("STT CUDA model load failed; using CPU INT8", exc_info=True)
-                    self._fallback()
+                    fallback_attempted = True
+                    timed("model", self._fallback)
 
             def infer() -> tuple[str, str]:
                 try:
@@ -211,13 +224,24 @@ class FasterWhisperRecognizer:
                     raise SpeechTranscriptionError("Local faster-whisper inference failed") from exc
 
             try:
-                return infer()
+                result = timed("inference", infer)
             except SpeechTranscriptionError:
                 if self._active_device != "cuda":
                     raise
                 logger.warning("STT CUDA inference failed; retrying same samples on CPU INT8", exc_info=True)
-                self._fallback()
-                return infer()
+                fallback_attempted = True
+                timed("model", self._fallback)
+                result = timed("inference", infer)
+
+            # No audio, transcript, prompt, or model path in the timing record.
+            logger.info(
+                "STT timings: device=%s fallback_attempted=%s queue_ms=%.1f "
+                "decode_ms=%.1f model_ms=%.1f inference_ms=%.1f total_ms=%.1f",
+                self._active_device, fallback_attempted, queue_ms, durations["decode"],
+                durations["model"], durations["inference"],
+                (clock.perf_counter() - started) * 1000,
+            )
+            return result
 
     def _transcribe_sync(self, audio: bytes) -> str:
         text, _ = self.transcribe_bytes(

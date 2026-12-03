@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
+from datetime import datetime, timezone
 import os
 from pathlib import Path
 import secrets
@@ -24,6 +26,10 @@ from aura_core.enterprise.approval_store import (
 from aura_core.evolution.owner_passkey import OwnerPasskeyVerifier, WebAuthnOwnerAssertion
 
 
+MEMORY_EXAMPLE_CAPABILITY = "OwnerMemoryExample"
+_MEMORY_EXAMPLE = "AURA örnek notu: Kaynak bağlantılı taslaklar, Owner onayı olmadan hafızaya yazılmaz."
+
+
 class TrustedOwnerPasskeyDecider:
     """Persistent one-shot challenge + counter; approve only after valid UV proof."""
 
@@ -34,6 +40,7 @@ class TrustedOwnerPasskeyDecider:
         policy_digest: str,
         credential_id: str,
         ttl_seconds: int = 90,
+        enable_memory_example: bool = False,
     ) -> None:
         path = Path(database_path)
         if not path.is_absolute() or not path.is_file() or path.is_symlink():
@@ -78,6 +85,14 @@ class TrustedOwnerPasskeyDecider:
         """)
         self._db.execute("INSERT OR IGNORE INTO owner_passkey_state(slot, sign_count) VALUES ('owner', 0)")
         self._lock = threading.RLock()
+        self.memory_example_enabled = enable_memory_example is True
+        if self.memory_example_enabled:
+            self._db.execute("""CREATE TABLE IF NOT EXISTS owner_memory_example (
+                slot TEXT PRIMARY KEY CHECK(slot = 'example'),
+                revision INTEGER NOT NULL CHECK(revision >= 0),
+                note TEXT, pending_id TEXT
+            )""")
+            self._db.execute("INSERT OR IGNORE INTO owner_memory_example VALUES ('example', 0, NULL, NULL)")
 
     def close(self) -> None:
         with self._lock:
@@ -88,6 +103,91 @@ class TrustedOwnerPasskeyDecider:
 
     def __exit__(self, exc: Any, val: Any, tb: Any) -> None:
         self.close()
+
+    @staticmethod
+    def _memory_binding(revision: int, operation: str, example: str) -> str:
+        data = json.dumps([revision, operation, example], ensure_ascii=False)
+        return hashlib.sha256(b"AURA:OWNER-MEMORY-EXAMPLE:v1\n" + data.encode("utf-8")).hexdigest()
+
+    def _memory_row(self):
+        if not self.memory_example_enabled:
+            raise PermissionError("Owner memory example is disabled")
+        return self._db.execute(
+            "SELECT revision, note, pending_id FROM owner_memory_example WHERE slot='example'",
+        ).fetchone()
+
+    def _matches_memory(self, record, row) -> bool:
+        revision, note, pending = row
+        operation = "save_example" if note is None else "remove_example"
+        digest = self._memory_binding(revision, operation, _MEMORY_EXAMPLE if note is None else note)
+        return (record.approval_id == pending
+                and record.capability_id == MEMORY_EXAMPLE_CAPABILITY
+                and record.operation_id == operation
+                and record.principal_id == "local_owner"
+                and record.policy_digest == self._policy
+                and record.resource_scope == "evolution:memory-example:" + digest
+                and record.request_fingerprint == digest)
+
+    def memory_example_status(self) -> dict[str, object]:
+        with self._lock:
+            revision, note, _ = self._memory_row()
+            operation = "save_example" if note is None else "remove_example"
+            example = _MEMORY_EXAMPLE if note is None else note
+            return {"saved": note is not None, "example": example, "operation": operation,
+                    "binding": self._memory_binding(revision, operation, example)}
+
+    def stage_memory_example(self, operation: str, binding: str) -> dict[str, object]:
+        with self._lock:
+            row = self._memory_row()
+            revision, note, pending = row
+            if operation != ("save_example" if note is None else "remove_example"):
+                raise PermissionError("Example state changed; review again")
+            digest = self._memory_binding(revision, operation, _MEMORY_EXAMPLE if note is None else note)
+            if binding != digest:
+                raise PermissionError("Example no longer matches reviewed content")
+            previous = self._approvals.get(pending) if pending else None
+            if (previous is not None and previous.status is ApprovalStatus.PENDING
+                    and datetime.now(timezone.utc) < datetime.fromisoformat(previous.expires_at)
+                    and self._matches_memory(previous, row)):
+                current = previous
+            else:
+                current = self._approvals.create(
+                    principal_id="local_owner", capability_id=MEMORY_EXAMPLE_CAPABILITY,
+                    operation_id=operation, resource_scope="evolution:memory-example:" + digest,
+                    request_fingerprint=digest, policy_digest=self._policy, ttl_seconds=180,
+                )
+                self._db.execute(
+                    "UPDATE owner_memory_example SET pending_id=? WHERE slot='example'",
+                    (current.approval_id,),
+                )
+            return {"approval_id": current.approval_id}
+
+    def _apply_approved_memory_example(self, updated):
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                row = self._memory_row()
+                if not self._matches_memory(updated, row):
+                    raise PermissionError("Example changed after approval")
+                # Consume the exact approval first. If the example database
+                # write fails, never reuse that proof; require a fresh review.
+                consumed = self._approvals.consume(
+                    updated.approval_id, expected_version=updated.version,
+                    principal_id="local_owner", capability_id=MEMORY_EXAMPLE_CAPABILITY,
+                    operation_id=updated.operation_id, resource_scope=updated.resource_scope,
+                    request_fingerprint=updated.request_fingerprint, policy_digest=self._policy,
+                )
+                note = _MEMORY_EXAMPLE if updated.operation_id == "save_example" else None
+                self._db.execute(
+                    "UPDATE owner_memory_example SET note=?, revision=revision+1, pending_id=NULL "
+                    "WHERE slot='example'", (note,),
+                )
+                self._db.execute("COMMIT")
+            except BaseException:
+                if self._db.in_transaction:
+                    self._db.execute("ROLLBACK")
+                raise
+            return consumed
 
     def _record(self, approval_id: str):
         record = self._approvals.get(approval_id)
@@ -106,19 +206,22 @@ class TrustedOwnerPasskeyDecider:
             and record.operation_id == "GuestAction"
             and record.resource_scope == "osworld:v2.1:disposable_vm"
         )
+        memory_example = (record.capability_id == MEMORY_EXAMPLE_CAPABILITY
+                          and self.memory_example_enabled
+                          and self._matches_memory(record, self._memory_row()))
         if (record.principal_id != "local_owner"
-                or record.policy_digest != self._policy or not (governed or vm)):
+                or record.policy_digest != self._policy or not (governed or vm or memory_example)):
             raise PermissionError("Not an eligible owner-governed pending approval")
         return record
 
     def issue(self, approval_id: str) -> dict[str, object]:
         if not isinstance(approval_id, str) or not 1 <= len(approval_id) <= 128:
             raise ValueError("Approval identifier invalid")
-        record = self._record(approval_id)
         challenge = secrets.token_bytes(32)
         challenge_id = str(uuid4())
         expires = int(time.time()) + self._ttl
         with self._lock:
+            record = self._record(approval_id)
             self._db.execute(
                 "INSERT INTO owner_passkey_challenges "
                 "(challenge_id, approval_id, approval_version, fingerprint, challenge, expires_at) "
@@ -170,7 +273,12 @@ class TrustedOwnerPasskeyDecider:
                 raise
         # Challenge is now durable/consumed. If approval-store decision fails,
         # the owner can issue a NEW challenge. Never restore used proof.
-        return self._approvals.decide(
+        updated = self._approvals.decide(
             row[0], expected_version=row[1], approver_id="human:local-owner",
             decision=decision,
         )
+
+        if (updated.capability_id == MEMORY_EXAMPLE_CAPABILITY
+                and updated.status is ApprovalStatus.APPROVED):
+            return self._apply_approved_memory_example(updated)
+        return updated

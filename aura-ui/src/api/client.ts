@@ -312,11 +312,11 @@ export async function streamAssistantResponse(
   }
 }
 
-export function synthesizeLocalSpeech(text: string): Promise<{
+export function synthesizeLocalSpeech(text: string, signal?: AbortSignal): Promise<{
   mime_type: string;
   audio_base64: string;
 }> {
-  return request("/api/speech/synthesize", { method: "POST", body: JSON.stringify({ text }) });
+  return request("/api/speech/synthesize", { method: "POST", signal, body: JSON.stringify({ text }) });
 }
 
 
@@ -567,4 +567,42 @@ export interface PendingApproval {
 }
 export function getPendingApprovals(): Promise<PendingApproval[]> {
   return request("/api/approvals", { cache: "no-store" });
+}
+
+export type OfflineImageExample = {
+  recipe_id: "grayscale-rgb-v1";
+  original: [number, number, number][];
+  processed: [number, number, number][];
+  input_sha256: string;
+  output_sha256: string;
+};
+
+export function applyOfflineImageExample(): Promise<OfflineImageExample> {
+  return request("/api/evolution/offline-image-example", { method: "POST", cache: "no-store" });
+}
+
+export type MemoryReflectionKind =
+  | "possible_memory_link"
+  | "possible_repeated_lesson"
+  | "possible_memory_contradiction";
+
+export interface MemoryReflectionProposal {
+  proposal_id: string;
+  kind: MemoryReflectionKind;
+  source_memory_id?: string;
+  target_memory_id?: string;
+  evidence_memory_ids?: string[];
+  shared_concepts?: string[];
+  confidence?: number;
+  review_required: true;
+  execution_performed: false;
+}
+
+export function getMemoryReflectionProposals(signal?: AbortSignal): Promise<{
+  mode: "reviewable_suggestions_only" | "disabled";
+  items: MemoryReflectionProposal[];
+}> {
+  return request("/api/background-thinking/proposals?limit=50", {
+    method: "GET", cache: "no-store", signal,
+  });
 }

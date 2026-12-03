@@ -286,3 +286,51 @@ def test_vision_bounds_prompt_and_output():
         assert len(result) == 8000
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("cuda_failure", [False, True])
+def test_stt_timing_logs_stages_without_recording_content(monkeypatch, caplog, cuda_failure):
+    from types import SimpleNamespace
+    from aura_core.application import full_duplex_session as voice
+
+    recognizer = FasterWhisperRecognizer()
+    loads = []
+    inputs = []
+
+    class Model:
+        def __init__(self, device):
+            self.device = device
+
+        def transcribe(self, samples, **kwargs):
+            inputs.append(samples)
+            if self.device == "cuda":
+                raise RuntimeError("unavailable")
+            return iter([SimpleNamespace(text="private transcript")]), SimpleNamespace(language="tr")
+
+    def load(device, precision):
+        loads.append((device, precision))
+        return Model(device)
+
+    pcm = object()
+    monkeypatch.setattr(recognizer, "_decode_audio", lambda _audio: pcm)
+    monkeypatch.setattr(recognizer, "_runtime", lambda: ("cuda", "float16") if cuda_failure else ("cpu", "int8"))
+    monkeypatch.setattr(recognizer, "_load_model", load)
+    monkeypatch.setattr(voice, "clock", SimpleNamespace(perf_counter=iter(n / 1000 for n in range(100)).__next__))
+
+    with caplog.at_level("INFO", logger=voice.__name__):
+        for _ in range(2):
+            assert recognizer.transcribe_bytes(
+                b"private audio", language="tr", options={"initial_prompt": "private prompt"},
+            ) == ("private transcript", "tr")
+
+    messages = [record.getMessage() for record in caplog.records if record.getMessage().startswith("STT timings:")]
+    assert len(messages) == 2
+    assert f"device=cpu fallback_attempted={cuda_failure}" in messages[0]
+    assert "model_ms=0.0" not in messages[0]
+    assert "device=cpu fallback_attempted=False" in messages[1]
+    assert "model_ms=0.0" in messages[1]
+    for message in messages:
+        assert all(field in message for field in ("queue_ms=", "decode_ms=", "inference_ms=", "total_ms="))
+        assert "private" not in message
+    assert loads == ([("cuda", "float16"), ("cpu", "int8")] if cuda_failure else [("cpu", "int8")])
+    assert inputs == [pcm] * (3 if cuda_failure else 2)

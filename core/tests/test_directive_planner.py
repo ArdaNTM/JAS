@@ -124,12 +124,17 @@ def test_unrelated_github_substrings_not_automatically_discovery():
         assert not is_self_discovery_intent(message)
 
 
-def test_original_house_and_character_are_local_presentation_plans():
+def test_original_creative_concepts_are_local_presentation_plans():
     for text, expected in (
         ("Küçük modern mavi ev tasarla", "house-v1"),
         ("Fütüristik yeşil robot karakter oluştur", "character-v1"),
         ("Design a small red cabin", "house-v1"),
         ("Create a blue character", "character-v1"),
+        ("Küçük modern yeşil oturma odası tasarla!", "room-v1"),
+        ("Ofisi çiz.", "room-v1"),
+        ("Show me a studio!", "room-v1"),
+        ("Design a home office", "room-v1"),
+        ("İki odalı ev tasarla", "house-v1"),
     ):
         plan = DirectivePlanner().plan(text)
         assert plan.resource_scope == "local-ui"

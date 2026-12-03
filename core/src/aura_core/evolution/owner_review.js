@@ -37,7 +37,7 @@ function item(parent, heading, value) {
   row.append(name, data);
   parent.append(row);
 }
-async function decide(record, decision, button) {
+async function decide(record, decision, button, stage = null) {
   if (!window.PublicKeyCredential || !navigator.credentials?.get) {
     status("Browser WebAuthn platform authenticator unavailable.");
     return;
@@ -46,7 +46,8 @@ async function decide(record, decision, button) {
   button.disabled = true;
   status("Checking owner presence…");
   try {
-    const challenge = await api("/api/owner/challenge", { approval_id: record.approval_id });
+    const target = stage ? await stage() : record;
+    const challenge = await api("/api/owner/challenge", { approval_id: target.approval_id });
     const assertion = await navigator.credentials.get({
       publicKey: {
         challenge: toBytes(challenge.challenge),
@@ -77,6 +78,9 @@ async function decide(record, decision, button) {
       }
     }
     await load();
+    if (result.memory_example_changed) {
+      status("Example " + (record.operation === "save_example" ? "saved" : "removed") + " after Owner passkey verification.");
+    }
   } catch (error) {
     status(error instanceof Error ? error.message : "Owner passkey verification failed");
   } finally {
@@ -215,16 +219,37 @@ function renderPreflights(records) {
     root.append(card);
   }
 }
+function renderMemoryExample(example) {
+  const root = $("memory-example");
+  root.replaceChildren();
+  if (!example.enabled) return;
+  const card = document.createElement("article");
+  const title = document.createElement("h2");
+  title.textContent = "Reversible local memory example";
+  card.append(title);
+  item(card, "Exact note", example.example);
+  item(card, "Current state", example.saved ? "Saved in the private example shelf" : "Not saved");
+  item(card, "Scope", "One fixed example; existing memories are not accessed or edited.");
+  item(card, "Rollback", "Remove this example with a separate Owner passkey action.");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = example.saved ? "Verify Owner + remove example" : "Verify Owner + save this example";
+  button.addEventListener("click", () => void decide(example, "approved", button, () =>
+    api("/api/owner/memory-example", {operation: example.operation, binding: example.binding})));
+  card.append(button);
+  root.append(card);
+}
 async function load() {
   try {
-    const [result, proposals, preflights, activations] = await Promise.all([
+    const [result, proposals, preflights, activations, memoryExample] = await Promise.all([
       api("/api/owner/pending"), api("/api/owner/discoveries"),
-      api("/api/owner/preflights"), api("/api/owner/activations"),
+      api("/api/owner/preflights"), api("/api/owner/activations"), api("/api/owner/memory-example"),
     ]);
     render(Array.isArray(result.items) ? result.items : []);
     renderDiscoveries(Array.isArray(proposals.items) ? proposals.items : []);
     renderPreflights(Array.isArray(preflights.items) ? preflights.items : []);
     renderActivations(Array.isArray(activations.items) ? activations.items : []);
+    renderMemoryExample(memoryExample);
     status("Review only · " + (result.items?.length ?? 0)
       + " protected approvals · " + (proposals.items?.length ?? 0)
       + " untrusted discoveries");

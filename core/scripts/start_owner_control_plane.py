@@ -39,7 +39,8 @@ def protected_path(value: str) -> Path:
 
 
 def build_app(*, owner_config: str, approval_db: str, challenge_db: str,
-              owner_receipt_key: str | None = None, owner_receipt_key_id: str | None = None):
+              owner_receipt_key: str | None = None, owner_receipt_key_id: str | None = None,
+              enable_memory_example: bool = False):
     config_path = protected_path(owner_config)
     config = json.loads(config_path.read_text(encoding="utf-8"))
     expected = {"rp_id", "origin", "credential_id", "public_key_pem", "policy_digest"}
@@ -57,7 +58,7 @@ def build_app(*, owner_config: str, approval_db: str, challenge_db: str,
         decider = TrustedOwnerPasskeyDecider(
             database_path=protected_path(challenge_db), owner_verifier=verifier,
             approvals=store, policy_digest=config["policy_digest"],
-            credential_id=config["credential_id"],
+            credential_id=config["credential_id"], enable_memory_example=enable_memory_example,
         )
         issuer = None
         if (owner_receipt_key is None) != (owner_receipt_key_id is None):
@@ -103,6 +104,8 @@ def main() -> None:
     parser.add_argument("--challenge-db")
     parser.add_argument("--owner-receipt-key")
     parser.add_argument("--owner-receipt-key-id")
+    parser.add_argument("--enable-memory-example", action="store_true",
+                        help="Enable only the fixed, passkey-gated reversible memory pilot")
     args = parser.parse_args()
     evolution_root = os.environ.get("AURA_EVOLUTION_ROOT") or (
         r"D:\AURA\Evolution" if os.name == "nt" else None
@@ -125,7 +128,7 @@ def main() -> None:
     # always go through build_app() with protected_path() NTFS/DPAPI checks.
     explicitly_configured = any((
         args.owner_config, args.approval_db, args.challenge_db,
-        args.owner_receipt_key, args.owner_receipt_key_id,
+        args.owner_receipt_key, args.owner_receipt_key_id, args.enable_memory_example,
     ))
     if (not args.require_enrollment and not explicitly_configured
             and not config_path.exists() and not config_path.is_symlink()):
@@ -140,6 +143,7 @@ def main() -> None:
             challenge_db=owner_file(args.challenge_db, "challenges.sqlite"),
             owner_receipt_key=args.owner_receipt_key,
             owner_receipt_key_id=args.owner_receipt_key_id,
+            enable_memory_example=args.enable_memory_example,
         )
     # No --reload, no multi-worker, no exposed NIC.
     uvicorn.run(app, host="127.0.0.1", port=8766, access_log=False,

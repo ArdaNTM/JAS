@@ -3,7 +3,7 @@ import type { useFullDuplexAura } from "./voice/useFullDuplexAura";
 
 type FullDuplexController = ReturnType<typeof useFullDuplexAura>;
 
-export default function FullDuplexPanel({ voice, goal }: { voice: FullDuplexController; goal: string }) {
+export default function FullDuplexPanel({ voice, goal, replayActive = false }: { voice: FullDuplexController; goal: string; replayActive?: boolean }) {
   const [visionConsent, setVisionConsent] = useState(false);
 
   async function readScreen() {
@@ -39,7 +39,7 @@ export default function FullDuplexPanel({ voice, goal }: { voice: FullDuplexCont
               </button>
             </>
           ) : (
-            <button type="button" disabled={!voice.eventConnected} onClick={() => void voice.start()} className="border border-cyan-700 px-3 py-2 text-[9px] font-bold tracking-wider text-cyan-200 hover:border-cyan-300 disabled:opacity-30">
+            <button type="button" disabled={!voice.eventConnected || replayActive} onClick={() => void voice.start()} className="border border-cyan-700 px-3 py-2 text-[9px] font-bold tracking-wider text-cyan-200 hover:border-cyan-300 disabled:opacity-30">
               MİKROFON + SESİ BAŞLAT
             </button>
           )}
@@ -53,7 +53,7 @@ export default function FullDuplexPanel({ voice, goal }: { voice: FullDuplexCont
         <div className="mt-3 rounded border border-cyan-950 p-3">
           <div className="text-[8px] tracking-[.2em] text-slate-500">SON STT TRANSKRİPSİYONU</div>
           <p className="mt-1 whitespace-pre-wrap text-xs text-cyan-100">{voice.transcript}</p>
-          <p className="mt-2 text-[8px] text-slate-500">Metin komut alanına aktarılır; görev yürütmesi için kullanıcı onayı gerekir.</p>
+          <p className="mt-2 text-[8px] text-slate-500">Metin önce incelemeye gelir. Komut alanına ekleme ve gönderme ayrı adımlardır.</p>
         </div>
       )}
 

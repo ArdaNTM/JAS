@@ -23,11 +23,11 @@ function parseGlb(buffer) {
   return JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 20, length)));
 }
 
-test("exports both editable concept families without carrying prompt metadata", async () => {
+test("exports all editable concept families without carrying prompt metadata", async () => {
   const previous = globalThis.FileReader;
   globalThis.FileReader = BrowserFileReader;
   try {
-    for (const [family, group] of [["house-v1", "Çatı"], ["character-v1", "Baş"]]) {
+    for (const [family, group] of [["house-v1", "Çatı"], ["character-v1", "Baş"], ["room-v1", "Mobilya ve yerleşim"]]) {
       const model = makeCreativeScene(family, "modern blue confidential-notes");
       model.userData = { prompt: "confidential-notes" };
       let disposed = false;

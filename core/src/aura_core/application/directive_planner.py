@@ -74,7 +74,12 @@ class DirectivePlanner:
 
     _VISUAL_VERBS = frozenset({
         "ciz", "goster", "olustur", "uret", "modelle",
-        "gorsellestir", "yansit", "tasarla", "yap", "visualize", "draw", "create", "make", "design",
+        "gorsellestir", "yansit", "tasarla", "yap", "visualize", "draw", "create", "make", "design", "show",
+    })
+
+    _ROOM_OBJECTS = frozenset({
+        "oda", "odayi", "odasi", "odasini", "room", "interior",
+        "ofis", "ofisi", "office", "studyo", "studyoyu", "studio",
     })
 
     _VISUAL_OBJECTS = frozenset({
@@ -114,6 +119,7 @@ class DirectivePlanner:
 
     _MODEL_RULES = (
         (frozenset({"karakter", "karakteri", "karakterini", "character", "robot", "avatar"}), "character-v1"),
+        (_ROOM_OBJECTS, "room-v1"),
         (frozenset({"ev", "evi", "evini", "villa", "house", "cabin", "kulube", "konut"}), "house-v1"),
         (frozenset({"disli", "gear", "gears"}), "gear-v1"),
         (frozenset({"kure", "sphere", "ball"}), "sphere-v1"),
@@ -126,7 +132,7 @@ class DirectivePlanner:
             raise ValueError("Directive is required.")
 
         normalized = _ascii_fold(text)
-        tokens = set(normalized.split())
+        tokens = set(re.findall(r"[a-z0-9_]+", normalized))
 
         # Match an explicit discovery intent anywhere in compound Turkish text,
         # before the general research, capability Q&A or model-selected tools.
@@ -143,7 +149,7 @@ class DirectivePlanner:
             term in tokens for term in self._VISUAL_VERBS
         )
         has_visual_object = any(
-            term in tokens for term in self._VISUAL_OBJECTS
+            term in tokens for term in self._VISUAL_OBJECTS | self._ROOM_OBJECTS
         )
 
         if starts_as_3d or (has_visual_verb and has_visual_object):

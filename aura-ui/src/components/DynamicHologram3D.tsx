@@ -251,6 +251,12 @@ const labels: Record<VisualizationModelId, string> = {
   "motor-v1": "MOTOR ASSEMBLY",
   "house-v1": "MİMARİ KONSEPT",
   "character-v1": "KARAKTER KONSEPTİ",
+  "room-v1": "İÇ MEKÂN KONSEPTİ",
+};
+const creativeExportNames: Record<CreativeModelId, string> = {
+  "house-v1": "aura-ev.glb",
+  "character-v1": "aura-karakter.glb",
+  "room-v1": "aura-ic-mekan.glb",
 };
 
 export default function DynamicHologram3D({
@@ -294,7 +300,7 @@ export default function DynamicHologram3D({
       const url = URL.createObjectURL(new Blob([data], { type: GLB_MEDIA_TYPE }));
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = creative === "house-v1" ? "aura-ev.glb" : "aura-karakter.glb";
+      anchor.download = creativeExportNames[creative];
       try {
         document.body.append(anchor);
         anchor.click();

@@ -23,7 +23,7 @@ def b64(x: bytes) -> str:
 
 
 @pytest.fixture
-def owner(tmp_path):
+def owner(tmp_path, request):
     key = ec.generate_private_key(ec.SECP256R1())
     cred = os.urandom(32)
     origin = "http://localhost:8766"
@@ -41,6 +41,7 @@ def owner(tmp_path):
     decider = TrustedOwnerPasskeyDecider(
         database_path=db, owner_verifier=verifier,
         approvals=store, policy_digest=policy, credential_id=b64(cred),
+        enable_memory_example=getattr(request, "param", False),
     )
 
     def pending(capability="GovernedSkillActivation", operation="activate"):
@@ -162,3 +163,67 @@ def test_numeric_ipv4_health_probe_succeeds_without_relaxing_owner_host(owner):
     assert client.post("/api/owner/challenge", json={"approval_id": "x"},
                        headers={"Origin": "http://localhost:8766",
                                 "Host": "127.0.0.1:8766"}).status_code == 403
+
+
+_MEMORY_STATUS = "/api/owner/memory-example"
+_MEMORY_STAGE = _MEMORY_STATUS + "/stage"
+
+
+def test_owner_memory_example_is_disabled_by_default(owner):
+    client, *_ = owner
+    assert client.get(_MEMORY_STATUS).json() == {"enabled": False}
+    body = {"operation": "save_example", "binding": "0" * 64}
+    assert post(client, _MEMORY_STAGE, body).status_code == 404
+
+
+@pytest.mark.parametrize("owner", [True], indirect=True)
+def test_owner_memory_example_applies_exact_review_once_and_supports_rollback(owner):
+    client, store, _, assertion = owner
+    initial = client.get(_MEMORY_STATUS).json()
+    assert initial["enabled"] and not initial["saved"]
+    save = {name: initial[name] for name in ("operation", "binding")}
+    assert client.post(_MEMORY_STAGE, json=save).status_code == 403
+    assert post(client, _MEMORY_STAGE, {**save, "example": "not accepted"}).status_code == 422
+    assert post(client, _MEMORY_STAGE, {**save, "binding": "0" * 64}).status_code == 409
+    staged = post(client, _MEMORY_STAGE, save)
+    assert staged.status_code == 200
+    assert post(client, _MEMORY_STAGE, save).json() == staged.json()
+    assert client.get(_MEMORY_STATUS).json() == initial
+    issue = post(client, "/api/owner/challenge", staged.json())
+    assert issue.status_code == 200
+    proof = assertion(issue.json(), counter=1)
+    denied_uv = assertion(issue.json(), counter=1, flags=1)
+    assert post(client, "/api/owner/decision", denied_uv).status_code == 409
+    assert client.get(_MEMORY_STATUS).json() == initial
+    saved = post(client, "/api/owner/decision", proof)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["memory_example_changed"] is True
+    assert saved.json()["signed_owner_receipt"] is None
+    assert store.get(staged.json()["approval_id"]).status is ApprovalStatus.CONSUMED
+    assert post(client, "/api/owner/decision", proof).status_code == 409
+    current = client.get(_MEMORY_STATUS).json()
+    assert current["saved"] and current["example"] == initial["example"]
+    assert current["operation"] == "remove_example"
+    assert post(client, _MEMORY_STAGE, save).status_code == 409
+
+    rollback = post(client, _MEMORY_STAGE, {name: current[name] for name in ("operation", "binding")})
+    challenge = post(client, "/api/owner/challenge", rollback.json()).json()
+    rolled = post(client, "/api/owner/decision", assertion(challenge, counter=2))
+    assert rolled.status_code == 200 and rolled.json()["memory_example_changed"]
+    restored = client.get(_MEMORY_STATUS).json()
+    assert not restored["saved"]
+    assert restored["operation"] == "save_example"
+    assert restored["binding"] != initial["binding"]
+    assert post(client, _MEMORY_STAGE, save).status_code == 409
+
+
+@pytest.mark.parametrize("owner", [True], indirect=True)
+def test_owner_memory_example_denial_does_not_save(owner):
+    client, store, _, assertion = owner
+    preview = client.get(_MEMORY_STATUS).json()
+    staged = post(client, _MEMORY_STAGE, {name: preview[name] for name in ("operation", "binding")})
+    challenge = post(client, "/api/owner/challenge", staged.json()).json()
+    decision = post(client, "/api/owner/decision", {**assertion(challenge), "decision": "denied"})
+    assert decision.status_code == 200 and not decision.json()["memory_example_changed"]
+    assert store.get(staged.json()["approval_id"]).status is ApprovalStatus.DENIED
+    assert client.get(_MEMORY_STATUS).json() == preview
