@@ -613,3 +613,12 @@ export function reviewSemanticIntent(text: string, signal?: AbortSignal): Promis
 }> {
   return request("/api/assistant/intent-review", { method: "POST", cache: "no-store", signal, body: JSON.stringify({ text }) });
 }
+
+export type VoiceReadiness = {
+  full_duplex_available: boolean;
+  sherpa_onnx: { enabled: boolean; available: boolean; reason: string };
+  tts_readiness: { provider: "piper" | "kokoro" | null; registered: boolean; turkish_config_validated: boolean };
+};
+export function getVoiceReadiness(signal?: AbortSignal): Promise<VoiceReadiness> {
+  return request("/api/speech/health", { cache: "no-store", signal });
+}

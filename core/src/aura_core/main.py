@@ -1083,6 +1083,8 @@ def build_app() -> FastAPI:
 
             # Speech is optional; a broken local model/SDK handshake must
             # not take down tasks, STT, research or the HTTP control plane.
+            app.state.tts_provider_kind = os.getenv("AURA_TTS_PROVIDER", "kokoro").strip().casefold()
+            app.state.tts_turkish_config_validated = offline_voice_config is not None
             app.state.tts_startup_available = False
             try:
                 kokoro_provider = await register_kokoro_mcp(

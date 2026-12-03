@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-03T14:27:17.535653+00:00",
-  "git_commit": "315b51f2598fb80ff9dc5ee1b940954150ba3048",
+  "generated_at": "2026-12-03T14:37:09.771547+00:00",
+  "git_commit": "a5d9bb10ad6cb6917e9c0a16d5796e8ca4832f81",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:6b55872a80691698341036a62ec60b7ad63016c44d30efa63dfadd470242a4ae",
+  "release_digest": "sha256:77af4403f233d001cc587f1719aae2ab4e56e72124f6d0adad8577d86147621b",
   "file_count": 510,
   "files": [
     {
@@ -66,7 +66,7 @@
     },
     {
       "path": "aura-ui/src/api/client.ts",
-      "sha256": "5e34c7548f8f8bbd56b0e85fac9cc386b2b2a3e695939ec6830ae314bc0d7ea5"
+      "sha256": "7534b3d4b099150bb83d2bd991ce0c4f89c135044b399085c2b5b31bff37657d"
     },
     {
       "path": "aura-ui/src/api/contracts.ts",
@@ -194,7 +194,7 @@
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",
-      "sha256": "1cb30efc659eea2266e8460b49df1afe3c486379594240df3d558ed235004329"
+      "sha256": "32391c35409620457c468d2b73725885c2becb53e37aba358d08527d58cadfef"
     },
     {
       "path": "aura-ui/src/hooks/useTaskEvents.ts",
@@ -266,7 +266,7 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "09de184a7e6edaeeba888999323dcb9826169bbfbbf83d6cb3675745f1dd4d5b"
+      "sha256": "65e3a97b3e903dd3a15cee6755e0149937bc61382bad69d7bdca8fca240672cd"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
@@ -782,7 +782,7 @@
     },
     {
       "path": "core/src/aura_core/application/speech_api.py",
-      "sha256": "f3a152c3b5b77e39971d858c079e46bb6349252ef202d5f4aeb44043188ae71c"
+      "sha256": "4bd7b4c9f396617e29f404962e5651b4006832e1d47845680da3fe1ab50382a8"
     },
     {
       "path": "core/src/aura_core/application/stage_c_api.py",
@@ -1310,7 +1310,7 @@
     },
     {
       "path": "core/src/aura_core/main.py",
-      "sha256": "d6dc21a1df95af35cb8439ab2beb3a29ff35f09cc0093e1f4046b86cd15a6376"
+      "sha256": "520eba11ac189537e6241ecea196379afae63704cccd90c24bbe8dfe033d07bd"
     },
     {
       "path": "core/src/aura_core/mcp/__init__.py",

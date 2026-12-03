@@ -1,6 +1,6 @@
 import { createSpectrumPublisher } from "./audioSpectrum";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { respondAsAssistant } from "../api/client";
+import { getVoiceReadiness, respondAsAssistant } from "../api/client";
 import { normalizeSpeechText } from "../AuraJarvisBridge";
 import { OrderedAudioPlayback } from "./orderedAudioPlayback";
 
@@ -59,6 +59,7 @@ export function useFullDuplexAura(
 ) {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [active, setActive] = useState(false);
+  const [wakeDetected, setWakeDetected] = useState(false);
   const amplitudeRef = useRef(0);
   const [speaking, setSpeaking] = useState(false);
   const [eventConnected, setEventConnected] = useState(false);
@@ -179,6 +180,9 @@ export function useFullDuplexAura(
           setMessage(error instanceof Error ? `SES OYNATMA İZNİ: ${error.message}` : "SES OYNATMA ENGELLENDİ");
           onSpeechStateRef.current?.("error");
         });
+      } else if (event.event === "SpeechWakeDetected") {
+        const session = sessionIdRef.current;
+        if (session && data.session_id === session && pcmModeRef.current) setWakeDetected(true);
       } else if (event.event === "SpeechAudioStop") {
         stopPlayer();
       } else if (event.event === "ProactiveNotificationReady") {
@@ -200,7 +204,7 @@ export function useFullDuplexAura(
     };
   }, [stopPlayer]);
 
-  const start = useCallback(async () => {
+  const start = useCallback(async (allowWake = false) => {
     if (sessionIdRef.current) return;
     let createdSessionId: string | null = null;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
@@ -209,19 +213,18 @@ export function useFullDuplexAura(
     }
     let stream: MediaStream | null = null;
     try {
+      const health = await getVoiceReadiness();
+      if (health.sherpa_onnx.enabled && !health.sherpa_onnx.available) {
+        throw new Error("Yerel uyandırma sağlayıcısı hazır değil.");
+      }
+      if (health.sherpa_onnx.available && !allowWake) {
+        throw new Error("Bu kurulum uyandırma modu için ayrı mikrofon onayı istiyor.");
+      }
+      pcmModeRef.current = health.sherpa_onnx.available;
+      setWakeDetected(false);
       const id = crypto.randomUUID();
       createdSessionId = id;
       await postJson("/api/speech/sessions", { session_id: id, confirmed: true });
-      const health = await fetch(`${API_BASE}/api/speech/health`, {
-        credentials: "same-origin",
-      }).then(r => {
-        if (!r.ok) throw new Error("Speech health unavailable");
-        return r.json() as Promise<{ sherpa_onnx: { enabled: boolean; available: boolean; reason: string } }>;
-      });
-      if (health.sherpa_onnx.enabled && !health.sherpa_onnx.available) {
-        throw new Error("Nirvana provider is not ready: " + health.sherpa_onnx.reason);
-      }
-      pcmModeRef.current = health.sherpa_onnx.available;
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       });
@@ -424,6 +427,7 @@ export function useFullDuplexAura(
     pcmNodeRef.current = null;
     pcmGainRef.current = null;
     pcmModeRef.current = false;
+    setWakeDetected(false);
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
     frameRef.current = null;
     if (recorderRef.current?.state === "recording") {
@@ -546,7 +550,7 @@ export function useFullDuplexAura(
   }, [stopPlayer]);
 
   return {
-    active, busy, eventConnected, message, notices, sessionId, speaking, amplitudeRef,
+    active, busy, eventConnected, message, notices, sessionId, speaking, amplitudeRef, wakeDetected,
     transcript, vision, start, stop, speak, speakNotice, describeScreen, interrupt,
     autonomyState, autonomyResult, runGovernedGoal,
   };

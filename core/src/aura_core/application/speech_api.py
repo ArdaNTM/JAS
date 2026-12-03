@@ -149,10 +149,17 @@ async def interrupt(
 async def voice_health(request: Request) -> dict[str, object]:
     _require_local(request)
     config = getattr(request.app.state, "sherpa_onnx_config", None)
-    sherpa = config.health() if config is not None else {"available": False, "reason": "not_composed"}
+    sherpa = config.health() if config is not None else {"enabled": False, "available": False, "reason": "not_composed"}
     manager = getattr(request.app.state, "speech_session_manager", None)
+    provider = getattr(request.app.state, "tts_provider_kind", None)
+    if provider not in {"piper", "kokoro"}:
+        provider = None
+    tts_available = getattr(request.app.state, "tts_startup_available", None)
     return {"full_duplex_available": manager is not None, "sherpa_onnx": sherpa,
-            "tts_available": getattr(request.app.state, "tts_startup_available", None),
+            "tts_available": tts_available,
+            "tts_readiness": {"provider": provider, "registered": tts_available is True,
+                              "turkish_config_validated": provider == "piper" and
+                                  getattr(request.app.state, "tts_turkish_config_validated", False) is True},
             "kokoro_language": "en-us", "kokoro_runtime": "kokoro-onnx" if
             __import__("os").getenv("AURA_KOKORO_ONNX_ENABLED", "0") == "1" else "kokoro-python",
             "latency": manager.latency_snapshot() if manager is not None else {}}
