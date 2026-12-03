@@ -12,6 +12,7 @@ import ChatTranscript, { type ChatTurn } from "./components/ChatTranscript";
 import EvolutionReviewPanel from "./components/EvolutionReviewPanel";
 import SemanticIntentReview from "./components/SemanticIntentReview";
 import OfflinePhotoStudio from "./components/OfflinePhotoStudio";
+import LocalDocumentPreview from "./components/LocalDocumentPreview";
 import StageCControlPanel from "./components/StageCControlPanel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -798,6 +799,7 @@ export default function App() {
           }}>{speechEnabled ? "Ses aktif" : "Ses kapalı"}</button>
           <button type="button" className="astral-pill" onClick={() => setMainView(mainView === "hud" ? "capabilities" : "hud")}>{mainView === "hud" ? "Yetenek merkezi" : "HUD"}</button>
           <button type="button" className="astral-pill" onClick={() => showDrawer("image")}>Görüntü stüdyosu</button>
+          <button type="button" className="astral-pill" onClick={() => showDrawer("documents")}>Belgeler</button>
           <button type="button" className="astral-pill" onClick={() => showDrawer()}>Sistem Çekirdeği &amp; Evrim{approvals.length ? " · " + approvals.length : ""}</button>
         </div>
       </header>
@@ -865,6 +867,7 @@ export default function App() {
         </section><ChatTranscript turns={chatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active} /></>,
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
         image: <OfflinePhotoStudio />,
+        documents: <LocalDocumentPreview />,
         tools: <><StageCControlPanel /><CapabilityWorkbench /></>,
       }} />
     </div>

@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-03T16:05:17.916137+00:00",
-  "git_commit": "0b466b54f30a2f703550e688a19c6fbbf1e9c3d3",
+  "generated_at": "2026-12-03T16:07:07.073129+00:00",
+  "git_commit": "08151140ce794f0b56345e8972027d25c3e3a3e3",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:6b2e863e29e1ccad4e5f09c73c8a01fbfdedbcad0f044dd245dc4f8b87c96870",
-  "file_count": 512,
+  "release_digest": "sha256:1a8ae2defd2ceee6cb006d0df709bf388adc32341717c382732f2476c12cc812",
+  "file_count": 514,
   "files": [
     {
       "path": ".gitattributes",
@@ -78,7 +78,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "d75b9b5c9b11114ea5326e99310cae54c0a83060680f285614f945c4a60d8cf7"
+      "sha256": "5097f90bb1a0c2619733934c22d249e800f95264cf62c1cf0086791ff1c3fd70"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -165,6 +165,10 @@
       "sha256": "fcf0bbf8aa32cd6f8857779ad6206300c7828944b786041e7b69207f220b76fb"
     },
     {
+      "path": "aura-ui/src/components/LocalDocumentPreview.tsx",
+      "sha256": "6b7f0279689f17d72213421ca15e7d3606617d299dd80d0c7d3e0881b52b1532"
+    },
+    {
       "path": "aura-ui/src/components/MemoryReflectionPanel.tsx",
       "sha256": "4e2892951a6fc23381651861d6aa244544d9c5c0dc3ad0b93c1d9bc301947243"
     },
@@ -186,7 +190,7 @@
     },
     {
       "path": "aura-ui/src/components/SystemDrawer.tsx",
-      "sha256": "7432a893b86b878339cd32e9845d10b8805b4fd543873100ca4d9861dc475019"
+      "sha256": "2e299f02aecda71359947d63b0fd16048cc8ab158abca55697988722382dac4f"
     },
     {
       "path": "aura-ui/src/components/TaskConsole.tsx",
@@ -195,6 +199,10 @@
     {
       "path": "aura-ui/src/components/VoiceTranscriptReview.tsx",
       "sha256": "288d86d806e377f890c4d2cf6be70eab8e42b838fc8ba1c512717b132d801a14"
+    },
+    {
+      "path": "aura-ui/src/documents/localTextPreview.ts",
+      "sha256": "9b216e5f98e52e4602aedb5896458919c5472c07c30e28032ce4d80b4cdce7be"
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",

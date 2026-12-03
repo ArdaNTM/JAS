@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getCapabilityCenter, getContinuousEvolutionStatus, getSelfPatches, getPendingApprovals,
   type CapabilityCenterResponse, type ContinuousEvolutionStatus, type SelfPatchReview, type PendingApproval } from "../api/client";
 
-export type DrawerSection = "system" | "voice" | "evolution" | "image" | "tools";
+export type DrawerSection = "system" | "voice" | "evolution" | "image" | "documents" | "tools";
 const tabs: Array<[DrawerSection, string]> = [
-  ["system", "Sistem"], ["voice", "Sohbet ve ses"], ["evolution", "Evrim ve hafıza"], ["image", "Görüntü"], ["tools", "Yetenekler"],
+  ["system", "Sistem"], ["voice", "Sohbet ve ses"], ["evolution", "Evrim ve hafıza"], ["image", "Görüntü"], ["documents", "Belgeler"], ["tools", "Yetenekler"],
 ];
 
 export default function SystemDrawer({ open, onClose, startSection, sections }: {
