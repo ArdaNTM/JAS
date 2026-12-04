@@ -2,9 +2,14 @@
 setlocal
 where py.exe >nul 2>nul
 if errorlevel 1 (
+  if /i "%~1"=="--json" exit /b 2
   echo Python Launcher py.exe bulunamadi. Bu denetim hicbir sey yuklemez.
   pause
   exit /b 2
+)
+if /i "%~1"=="--json" (
+  py.exe -3 -B "%~dp0verify_aura_windows.py" --json
+  exit /b
 )
 py.exe -3 -B "%~dp0verify_aura_windows.py"
 set "AURA_VERIFY_EXIT=%errorlevel%"

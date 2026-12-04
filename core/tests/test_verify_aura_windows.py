@@ -38,3 +38,15 @@ def test_missing_runtime_or_repo_is_not_reported_as_pass(tmp_path):
     assert report["host_is_windows"] is False
     assert report["automatic_checks"]["synthetic-hud"] == "not-run"
     assert report["automatic_checks"]["release-integrity"] == "not-run"
+
+
+def test_windows_ci_uses_batch_wrapper_and_requires_software_checks():
+    root = SCRIPTS.parent
+    workflow = (root / ".github/workflows/aura-windows-launcher.yml").read_text(encoding="utf-8")
+    wrapper = (SCRIPTS / "Verify-AURA.bat").read_text(encoding="ascii")
+    assert "Verify-AURA.bat --json" in workflow
+    assert "release-integrity' -ne 'passed'" in workflow
+    assert "synthetic-hud' -ne 'passed'" in workflow
+    assert "windows_live_acceptance -ne 'not-verified'" in workflow
+    assert 'verify_aura_windows.py" --json' in wrapper
+    assert wrapper.index('verify_aura_windows.py" --json') < wrapper.rindex("pause")

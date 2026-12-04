@@ -4,6 +4,11 @@ on:
   pull_request:
     paths:
       - "scripts/Start-AURA.bat"
+      - "scripts/Verify-AURA.bat"
+      - "scripts/verify_aura_windows.py"
+      - "scripts/check_windows_bundle_inputs.py"
+      - "core/tests/test_verify_aura_windows.py"
+      - "core/deployment/docker-compose*.yml"
       - "scripts/start_aura.ps1"
       - "scripts/aura-app-window.ps1"
       - "scripts/aura-env.ps1"
@@ -49,6 +54,11 @@ on:
       - "fix/**"
     paths:
       - "scripts/Start-AURA.bat"
+      - "scripts/Verify-AURA.bat"
+      - "scripts/verify_aura_windows.py"
+      - "scripts/check_windows_bundle_inputs.py"
+      - "core/tests/test_verify_aura_windows.py"
+      - "core/deployment/docker-compose*.yml"
       - "scripts/start_aura.ps1"
       - "scripts/aura-app-window.ps1"
       - "scripts/aura-env.ps1"
@@ -178,6 +188,26 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+      - name: Run one-step verification through the Windows batch entry point
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $raw = & cmd.exe /d /c 'scripts\Verify-AURA.bat --json'
+          $verifierExit = $LASTEXITCODE
+          $summary = ($raw -join "`n") | ConvertFrom-Json -ErrorAction Stop
+          if (-not $summary.host_is_windows -or $summary.windows_live_acceptance -ne 'not-verified') {
+            throw 'Windows smoke must not claim live acceptance'
+          }
+          if ($summary.automatic_checks.'release-integrity' -ne 'passed' -or
+              $summary.automatic_checks.'synthetic-hud' -ne 'passed') {
+            throw 'Automatic verification failed or was skipped'
+          }
+          $bundleStatus = $summary.automatic_checks.'offline-bundle-inputs'
+          $expected = if ($bundleStatus -eq 'passed') { 0 } elseif ($bundleStatus -eq 'not-ready') { 1 } else { -1 }
+          if ($verifierExit -ne $expected -or $expected -lt 0) {
+            throw "Unexpected verifier exit/status: $verifierExit / $bundleStatus"
+          }
+          $global:LASTEXITCODE = 0
       - name: Piper Unicode configuration regression (Windows PowerShell 5.1)
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\test-piper-voice-config.ps1
