@@ -153,3 +153,15 @@ sıkıştırma hareketi üretilmediği ve boş karede takip kaybının
 iletildiği gerçek modelle doğrulanır. Ayrıca 250 ms üstü model yanıtı
 sahne oturumunca atılır. Bu deney canlı kamera açmaz, Windows çalışma
 ortamını kurmaz veya gerçek 3B hareket kabulü sayılmaz.
+
+WebAssembly uyumluluk deneyi: MIT lisanslı
+[ONNX Runtime Web 1.22.0](https://github.com/microsoft/onnxruntime/tree/v1.22.0/js/web)
+sürümünün npm dağıtımı ve üç çalışma dosyasının özetleri doğrulandı.
+Geliştirici ortamında `unshare -Urn node scripts/check_offline_hand_wasm.mjs
+YEREL_ORT_DIST YEREL_MODEL_KLASORU` komutu iki sabit boş tensörü
+tek iş parçacığıyla çalıştırır. Ağ rotası veya dış arabirim olan ortamı
+reddeder; ayrıca JavaScript `fetch` kapalıdır. İki imaj modeli de
+doğrulanan yerel WASM baytlarından çalışmış ve beklenen tensörleri
+üretmiştir. Sonuç Node/Linux içindir. Tarayıcıda worker ve ağ politikası,
+Windows uyumluluğu, kamera ve hareket kabulü henüz doğrulanmamıştır.
+AURA çalışma bağımlılığı, paketlenmiş model veya otomatik indirme eklenmez.
