@@ -3,8 +3,10 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
+import stat
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -191,6 +193,101 @@ def candidate_blob_plan(root: Path) -> dict:
     }
 
 
+CACHE_MAX_BYTES = 512 * 1024 * 1024
+CACHE_STATUSES = ("missing", "size-mismatch", "hash-mismatch", "invalid-file", "unreadable", "verified")
+
+
+def _link_or_reparse(info: os.stat_result) -> bool:
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+
+def _cache_path(cache: Path) -> Path | None:
+    base = Path(os.path.abspath(cache))
+    if os.name == "nt":
+        # Reject UNC/device paths and mapped remote drives before touching the directory.
+        import ctypes
+        if not re.fullmatch(r"[a-zA-Z]:", base.drive) or ctypes.windll.kernel32.GetDriveTypeW(
+            ctypes.c_wchar_p(base.anchor)
+        ) not in (2, 3, 6):
+            raise ValueError("cache requires a local disk")
+    for folder in (*reversed(base.parents), base):
+        info = folder.lstat()
+        if _link_or_reparse(info) or not stat.S_ISDIR(info.st_mode):
+            raise ValueError("cache must be a regular directory")
+    for name in ("blobs", "sha256"):
+        base /= name
+        try:
+            info = base.lstat()
+        except FileNotFoundError:
+            return None
+        if _link_or_reparse(info) or not stat.S_ISDIR(info.st_mode):
+            raise ValueError("invalid blob directory")
+    return base
+
+
+def _fingerprint(info: os.stat_result) -> tuple:
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def _blob_status(path: Path, expected_digest: str, expected_size: int) -> str:
+    try:
+        info = path.lstat()
+        if _link_or_reparse(info) or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            return "invalid-file"
+        if info.st_size != expected_size:
+            return "size-mismatch"
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+        fd = os.open(path, flags)
+        try:
+            opened = os.fstat(fd)
+            if (not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1
+                    or _fingerprint(opened) != _fingerprint(info)):
+                return "invalid-file"
+            remaining = expected_size
+            sha = hashlib.sha256()
+            while remaining:
+                chunk = os.read(fd, min(remaining, 1024 * 1024))
+                if not chunk:
+                    return "size-mismatch"
+                sha.update(chunk)
+                remaining -= len(chunk)
+            if os.read(fd, 1):
+                return "size-mismatch"
+            if _fingerprint(os.fstat(fd)) != _fingerprint(opened):
+                return "invalid-file"
+            return "verified" if sha.hexdigest() == expected_digest else "hash-mismatch"
+        finally:
+            os.close(fd)
+    except FileNotFoundError:
+        return "missing"
+    except OSError:
+        return "unreadable"
+
+
+def candidate_cache_report(root: Path, cache: Path) -> dict:
+    plan = candidate_blob_plan(root)  # derive pins internally, never trust plan JSON from the cache
+    if not 0 < plan["total_unique_blob_bytes"] <= CACHE_MAX_BYTES:
+        raise ValueError("candidate blob budget exceeded")
+    folder = _cache_path(cache)
+    counts = dict.fromkeys(CACHE_STATUSES, 0)
+    if folder is None:
+        counts["missing"] = len(plan["blobs"])
+    else:
+        for digest, blob in plan["blobs"].items():
+            name = digest.removeprefix("sha256:")
+            counts[_blob_status(folder / name, name, blob["size"])] += 1
+    return {
+        "schema": "aura.windows-data-services.offline-cache-check.v1",
+        "expected_blobs": len(plan["blobs"]),
+        "counts": counts,
+        "candidate_payload_bytes_verified": counts["verified"] == len(plan["blobs"]),
+        "release_approved": False,
+        "windows_install_verified": False,
+    }
+
+
 def image_status(text: str, service: str) -> str:
     """Recognize only this repository's literal, two/four-space Compose shape."""
     if len(re.findall(r"^services:[ \t]*(?:#.*)?$", text, re.MULTILINE)) != 1:
@@ -240,9 +337,20 @@ def bundle_report(root: Path) -> dict:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--candidate-blob-plan", action="store_true",
-                        help="Print verified metadata as an inert local JSON artifact plan")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--candidate-blob-plan", action="store_true",
+                       help="Print verified metadata as an inert local JSON artifact plan")
+    modes.add_argument("--check-candidate-cache", metavar="LOCAL_OCI_DIR", type=Path,
+                       help="Check locally supplied blob bytes without loading or installing them")
     args = parser.parse_args(argv)
+    if args.check_candidate_cache is not None:
+        try:
+            report = candidate_cache_report(ROOT, args.check_candidate_cache)
+        except (OSError, ValueError, RecursionError):
+            print("Candidate cache check unavailable: invalid local cache or candidate metadata.", file=sys.stderr)
+            return 2
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 0 if report["candidate_payload_bytes_verified"] else 1
     if args.candidate_blob_plan:
         try:
             plan = candidate_blob_plan(ROOT)

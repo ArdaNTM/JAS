@@ -153,3 +153,78 @@ def test_candidate_blob_plan_never_emits_a_partial_plan(tmp_path, monkeypatch, c
     assert output.out == ""
     assert str(tmp_path) not in output.err
     assert "unavailable" in output.err
+
+
+def _fixture_cache(tmp_path, monkeypatch):
+    from hashlib import sha256
+    from types import SimpleNamespace
+
+    checked = symbols["candidate_cache_report"]
+    contents = (b"example config", b"stored layer", b"must be there", b"this is the right length")
+    entries = {sha256(raw).hexdigest(): raw for raw in contents}
+    blobs = {"sha256:" + digest: {"size": len(raw)} for digest, raw in entries.items()}
+    monkeypatch.setitem(checked.__globals__, "candidate_blob_plan", lambda root: {
+        "blobs": blobs, "total_unique_blob_bytes": sum(map(len, entries.values())),
+    })
+    folder = tmp_path / "blobs" / "sha256"
+    folder.mkdir(parents=True)
+    records = [(folder / digest, raw) for digest, raw in entries.items()]
+    return SimpleNamespace(checked=checked, entries=records, folder=folder)
+
+
+def test_checks_payload_size_and_hash_without_accepting_install(tmp_path, monkeypatch):
+    fixture = _fixture_cache(tmp_path, monkeypatch)
+    records = fixture.entries
+    records[0][0].write_bytes(records[0][1])
+    records[1][0].write_bytes(records[1][1][:-1])
+    records[3][0].write_bytes(b"X" * len(records[3][1]))
+    (fixture.folder / "some-unrelated-file").write_bytes(b"irrelevant")
+    before = fixture.checked(SCRIPT.parent.parent, tmp_path)
+    assert before["counts"] == {"verified": 1, "missing": 1, "size-mismatch": 1,
+                                "hash-mismatch": 1, "invalid-file": 0, "unreadable": 0}
+    assert before["candidate_payload_bytes_verified"] is False
+    for target, raw in records:
+        target.write_bytes(raw)
+    after = fixture.checked(SCRIPT.parent.parent, tmp_path)
+    assert after["counts"]["verified"] == 4
+    assert after["candidate_payload_bytes_verified"] is True
+    assert after["release_approved"] is False
+    assert after["windows_install_verified"] is False
+    assert str(tmp_path) not in str(after)
+
+
+def test_skips_links_and_special_blobs(tmp_path, monkeypatch):
+    import os
+    import pytest
+    if os.name == "nt":
+        pytest.skip("symlink permission and FIFO unavailable on Windows CI")
+    fixture = _fixture_cache(tmp_path, monkeypatch)
+    p, data = fixture.entries[0]
+    target = tmp_path / "do-not-read"
+    target.write_bytes(data)
+    p.symlink_to(target)
+    os.mkfifo(fixture.entries[1][0])
+    os.link(target, fixture.entries[2][0])
+    assert fixture.checked(SCRIPT.parent.parent, tmp_path)["counts"]["invalid-file"] == 3
+    linked_cache = tmp_path / "linked"
+    linked_cache.symlink_to(fixture.folder, target_is_directory=True)
+    with pytest.raises(ValueError):
+        fixture.checked(SCRIPT.parent.parent, linked_cache)
+
+
+def test_candidate_cache_cli_reports_empty_actual_plan_and_redacts_path(tmp_path):
+    import json
+    from subprocess import run
+    import sys
+
+    arguments = [sys.executable, "-B", str(SCRIPT), "--check-candidate-cache"]
+    result = run([*arguments, str(tmp_path)], capture_output=True, timeout=15)
+    assert result.returncode == 1
+    report = json.loads(result.stdout)
+    assert report["expected_blobs"] == report["counts"]["missing"] > 0
+    assert report["candidate_payload_bytes_verified"] is False
+    assert str(tmp_path).encode() not in result.stdout + result.stderr
+    result = run([*arguments, str(tmp_path / "missing-cache")], capture_output=True, timeout=15)
+    assert result.returncode == 2
+    assert not result.stdout
+    assert str(tmp_path).encode() not in result.stderr

@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T11:35:51.420262+00:00",
-  "git_commit": "cf18ea7ecf2fa02e13d92cc8495021054d776cef",
+  "generated_at": "2026-12-04T12:06:25.914324+00:00",
+  "git_commit": "5f7f7da1d821654cb84ddacd7e03e3025fd6b79c",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:bcacaa89a4cdd3ca0aa3fefd3d667b19fd8f23f5b3c2b6887668eaef6bbec19f",
+  "release_digest": "sha256:5e0277c3316b5ff6c661f08f082bb09036c1e877bbc422fdb2e63fde4a7d0b8c",
   "file_count": 576,
   "files": [
     {
@@ -38,7 +38,7 @@
     },
     {
       "path": ".github/workflows/aura-windows-launcher.yml",
-      "sha256": "14f018ad5040318f5e9e1e02a2379b9ffb0608135999fffd284da73a5350c339"
+      "sha256": "7a835f48b7137510d294dc65394d041fb944522dc8b5db9add494900e4a25409"
     },
     {
       "path": ".github/workflows/aura-windows-owner-security.yml",

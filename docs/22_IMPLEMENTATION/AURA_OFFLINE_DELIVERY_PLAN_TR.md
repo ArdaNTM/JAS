@@ -64,3 +64,14 @@ yapılandırma dosyaları içindir; kurulan boyut değildir. Komut dosya yazmaz,
 Docker çağırmaz, ağdan veri çekmez, kurulum profili oluşturmaz. Bir adayın
 metadata kanıtı geçersizse kısmi plan vermeden 1 ile çıkar. Başarı, katman
 bütünlüğü, güvenlik onayı veya Windows kurulum başarısı değildir.
+
+Zaten elinde bir yerel OCI klasörü varsa, `python -B
+scripts/check_windows_bundle_inputs.py --check-candidate-cache "YEREL_OCI_KLASORU"`
+ile adayın `blobs/sha256` içindeki dosyalarını salt okunur denetle.
+Yalnızca beklenen dosyalar okunur; boyut ve SHA-256, depodaki doğrulanmış
+metadata üzerinden karşılaştırılır. 0 tüm aday baytlarının eşleştiğini,
+1 eksik veya uyuşmayan içerik olduğunu, 2 kontrolün başlatılamadığını
+belirtir. Sonuçta dosya yolu, ad veya içerik yerine yalnızca sayılar vardır.
+Denetim boyunca değiştirilmeyen, güvendiğin bir yerel klasör kullan.
+Araç hiçbir şey indirmez, katmanları açmaz, kurulum yapmaz; tüm dosyalar
+eşleşse bile üretim onayı veya Windows kabulü sayılmaz.
