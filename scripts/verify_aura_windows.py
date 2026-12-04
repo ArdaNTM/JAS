@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -21,11 +22,17 @@ HUD_TESTS = (
     "scene-hand-model-asset.test.mjs",
     "scene-hand-preview.test.mjs",
     "local-schedule-draft.test.mjs",
+    "local-window-preview.test.mjs",
+    "scene-camera-ocr.test.mjs",
 )
+AUTOMATIC = ("release-integrity", "synthetic-hud", "offline-bundle-inputs")
+CHECK_STATUS = frozenset({"passed", "failed", "timeout", "not-run", "not-ready"})
 MANUAL = {
     "turkish-playback-and-latency": "Yerel Piper ile ilk ve sonraki Turkce ses cikisini dinle ve sureyi olc.",
     "wake-and-microphone-release": "Ayrica izin vererek dogru ve benzer tetikleyicileri dene; kapatinca mikrofonun birakildigini gor.",
     "local-intent-and-scene": "Hazir yerel modeli ve acik 3B sahneyi gercek Windows oturumunda dene.",
+    "window-and-turkish-ocr": "Izinli tek pencere ve ornek Turkce metinle yerel OCR kontrolu yap.",
+    "camera-ocr-and-hand-tracking": "Ayrica izin vererek kamerada OCR ve el takibini ayri ayri kontrol et.",
     "physical-camera": "Izinli yerel onizlemeyi ac/kapat; donanim gostergesinin sondugunu dogrula.",
     "owner-passkey": "Gercek Owner passkey onayini ve iptalini ayri kontrol et.",
     "clean-windows-install": "Ayrilmis temiz Windows ortaminda kurulum, veri sagligi ve geri yukleme kontrolu yap.",
@@ -66,12 +73,48 @@ def collect_report(root: Path, *, python: str, node: str | None,
     }
 
 
+def _verified_release_digest(root: Path, passed: bool) -> str | None:
+    if not passed:
+        return None
+    try:
+        with (root / "release-manifest.final.json").open("rb") as handle:
+            raw = handle.read(2 * 1024 * 1024 + 1)
+        if len(raw) > 2 * 1024 * 1024:
+            return None
+        digest = json.loads(raw).get("release_digest")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return digest if isinstance(digest, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", digest) else None
+
+
+def share_safe_report(report: dict, root: Path) -> dict:
+    """Construct a closed schema; do not copy unknown labels, metadata or output."""
+    statuses = report.get("automatic_checks", {})
+    automatic = {}
+    for key in AUTOMATIC:
+        value = statuses.get(key) if isinstance(statuses, dict) else None
+        automatic[key] = value if isinstance(value, str) and value in CHECK_STATUS else "not-run"
+    return {
+        "schema": "aura-verification-summary-v1",
+        "host_is_windows": report.get("host_is_windows") is True,
+        "release_digest": _verified_release_digest(root, automatic["release-integrity"] == "passed"),
+        "automatic_checks": automatic,
+        "windows_live_acceptance": "not-verified",
+        "manual_checks_not_run": list(MANUAL),
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--json", action="store_true", help="Print one self-contained JSON report.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--json", action="store_true", help="Print one self-contained JSON report.")
+    mode.add_argument("--share-safe", action="store_true", help="Print only the allowlisted support summary.")
     args = parser.parse_args()
     report = collect_report(ROOT, python=sys.executable, node=shutil.which("node"))
-    if args.json:
+    safe = share_safe_report(report, ROOT)
+    if args.share_safe:
+        print(json.dumps(safe, indent=2))
+    elif args.json:
         print(json.dumps(report, indent=2))
     else:
         print("AURA - Windows dogrulama ozeti")
@@ -85,6 +128,8 @@ def main() -> int:
         print("\nCanli kabul: DOGRULANMADI (izinli, ayri kontroller)")
         for item in report["manual_checks"]:
             print(f"  - {item['step']}")
+        print("\nPaylasilabilir ozet (yalnizca surum ve sonuc kodlari):")
+        print(json.dumps(safe, separators=(",", ":")))
     return 0 if all(value == "passed" for value in report["automatic_checks"].values()) else 1
 
 

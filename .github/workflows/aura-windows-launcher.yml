@@ -207,6 +207,19 @@ jobs:
           if ($verifierExit -ne $expected -or $expected -lt 0) {
             throw "Unexpected verifier exit/status: $verifierExit / $bundleStatus"
           }
+          $shareRaw = & cmd.exe /d /c 'scripts\Verify-AURA.bat --share-safe'
+          $shareExit = $LASTEXITCODE
+          $share = ($shareRaw -join "`n") | ConvertFrom-Json -ErrorAction Stop
+          if ($shareExit -ne $expected -or $share.schema -ne 'aura-verification-summary-v1' -or
+              $share.release_digest -notmatch '^sha256:[0-9a-f]{64}$' -or
+              $share.windows_live_acceptance -ne 'not-verified' -or
+              $share.automatic_checks.'synthetic-hud' -ne 'passed') {
+            throw 'Unexpected share-safe verifier status'
+          }
+          $allowed = @('schema', 'host_is_windows', 'release_digest', 'automatic_checks', 'windows_live_acceptance', 'manual_checks_not_run')
+          if (Compare-Object $allowed @($share.PSObject.Properties.Name)) {
+            throw 'Share-safe output has unexpected fields'
+          }
           $global:LASTEXITCODE = 0
       - name: Piper Unicode configuration regression (Windows PowerShell 5.1)
         shell: cmd

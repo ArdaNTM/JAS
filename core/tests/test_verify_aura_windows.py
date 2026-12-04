@@ -53,3 +53,50 @@ def test_windows_ci_uses_batch_wrapper_and_requires_software_checks():
     assert 'verify_aura_windows.py" --json' in machine
     assert "exit /b %errorlevel%" in machine
     assert "pause" not in machine
+
+
+def test_share_safe_summary_is_allowlisted_and_has_no_raw_diagnostics(tmp_path):
+    import json
+    from verify_aura_windows import share_safe_report
+
+    digest = "sha256:" + "a" * 64
+    (tmp_path / "release-manifest.final.json").write_text(json.dumps({
+        "release_digest": digest, "leaked": "PRIVATE_MODEL_PATH",
+    }), encoding="utf-8")
+    report = share_safe_report({
+        "host_is_windows": True,
+        "automatic_checks": {
+            "release-integrity": "passed", "synthetic-hud": "C:\\PRIVATE_USER\\raw.log",
+            "offline-bundle-inputs": "not-ready", "PRIVATE_USER": "passed",
+        },
+        "offline_bundle_inputs": {"images": [{"status": "PRIVATE_REGISTRY_TOKEN"}]},
+        "windows_live_acceptance": "verified",
+        "manual_checks": [{"id": "PRIVATE_ID"}],
+    }, tmp_path)
+    assert report["release_digest"] == digest
+    assert report["automatic_checks"] == {
+        "release-integrity": "passed", "synthetic-hud": "not-run", "offline-bundle-inputs": "not-ready",
+    }
+    assert report["windows_live_acceptance"] == "not-verified"
+    assert "window-and-turkish-ocr" in report["manual_checks_not_run"]
+    assert "PRIVATE" not in json.dumps(report)
+
+
+def test_share_safe_summary_requires_valid_digest_and_successful_integrity(tmp_path):
+    import json
+    from verify_aura_windows import share_safe_report
+
+    manifest = tmp_path / "release-manifest.final.json"
+    manifest.write_text(json.dumps({"release_digest": "PRIVATE_TOKEN"}), encoding="utf-8")
+    assert share_safe_report({"automatic_checks": {"release-integrity": "passed"}}, tmp_path)["release_digest"] is None
+    manifest.write_text(json.dumps({"release_digest": "sha256:" + "b" * 64}), encoding="utf-8")
+    assert share_safe_report({"automatic_checks": {"release-integrity": "failed"}}, tmp_path)["release_digest"] is None
+
+
+def test_share_safe_batch_uses_separate_noninteractive_label():
+    wrapper = (SCRIPTS / "Verify-AURA.bat").read_text(encoding="ascii")
+    assert 'if /i "%~1"=="--share-safe" goto share_safe_report' in wrapper
+    machine = wrapper.split(":share_safe_report\n", 1)[1].split(":machine_report\n", 1)[0]
+    assert 'verify_aura_windows.py" --share-safe' in machine
+    assert "exit /b %errorlevel%" in machine
+    assert "pause" not in machine
