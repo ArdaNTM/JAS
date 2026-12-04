@@ -29,3 +29,16 @@ Windows adımına ancak bağımsız yapılabilen kod, entegrasyon, testler ve ku
 ### Paylaşılabilir yazılım raporu
 
 Çift tıklanan doğrulayıcı özetin sonunda ayrı bir paylaşılabilir satır verir. Aynı satırları JSON olarak almak için Windows'ta depo kökünden scripts\Verify-AURA.bat --share-safe çalıştır. Yalnızca doğrulanmış sürüm özeti, sabit kontrol kimlikleri ve sonuç kodları bulunur; dosya yolları, ayar değerleri, cihaz etiketleri, ekran/metin çıktısı ve günlükler dahil edilmez. Canlı Windows doğrulaması otomatik olarak başarılı sayılmaz. Rapor üretmek uygulamayı, mikrofonu veya kamerayı başlatmaz.
+
+### Yerel Ollama model kontrolü
+
+Araçlar'daki **Yerel modelleri kontrol et** düğmesi yalnızca AURA Core'un aynı
+makinedeki Ollama yapılandırmasını (`AURA_BACKEND_ENDPOINT`) kullanır.
+Sohbet için `AURA_MODEL` kontrol edilir; kod ve görsel rolleri için istenirse
+`AURA_LOCAL_READINESS_CODE_MODEL` ve `AURA_LOCAL_READINESS_VISION_MODEL`
+ortam değişkenlerine aynı yerel Ollama'da beklenen tam etiketler yazılır. Bu
+değişkenler yalnızca kurulum kontrolünü etkiler, model seçimini veya çalışmasını
+değiştirmez. Model indirme, bulut sağlayıcısına bağlanma veya modelde görev
+çalıştırma yapılmaz. **Kurulu** ifadesi yalnızca yerel listede tam etiketin
+bulunduğu anlamına gelir; modelin yüklenebildiği veya uzmanlık gereksinimini
+karşıladığı ayrıca sınanmalıdır.

@@ -696,3 +696,13 @@ export function reviewSelectedEmailFile(file: File, signal: AbortSignal): Promis
     headers: { "Content-Type": "application/octet-stream", "X-Aura-Selected-Email": "1" },
   });
 }
+
+export function canCheckLocalModels() {
+  return !API_BASE && typeof window !== "undefined" && window.top === window && window.isSecureContext
+    && window.location.protocol === "http:" && window.location.hostname === "127.0.0.1";
+}
+
+export function checkConfiguredLocalModels(signal: AbortSignal): Promise<unknown> {
+  if (!canCheckLocalModels()) throw new Error("Model kontrolü yalnızca yerel AURA oturumunda kullanılabilir.");
+  return request("/api/runtime/local-model-readiness", { cache: "no-store", redirect: "error", signal });
+}

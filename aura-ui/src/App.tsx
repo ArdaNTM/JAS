@@ -25,6 +25,7 @@ import LocalReplyPreview from "./components/LocalReplyPreview";
 import LocalTaskPreview from "./components/LocalTaskPreview";
 import DuckingPreview from "./components/DuckingPreview";
 import LocalRoutePreview from "./components/LocalRoutePreview";
+import LocalModelReadiness from "./components/LocalModelReadiness";
 import LocalParallelResearch from "./components/LocalParallelResearch";
 import DeviceInventoryPreview from "./components/DeviceInventoryPreview";
 import LocalPluginManifest from "./components/LocalPluginManifest";
@@ -928,7 +929,7 @@ export default function App() {
         image: <><LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /></>,
         documents: <LocalDocumentPreview />,
         agenda: <LocalCalendarPreview />,
-        tools: <><StageCControlPanel /><ScheduleDraftPreview reminder={localReminder} /><LocalMailReview /><details><summary>Kurgusal e-posta örneği</summary><LocalReplyPreview /></details><LocalTaskPreview /><DuckingPreview /><LocalRoutePreview /><LocalParallelResearch /><DeviceInventoryPreview /><LocalPluginManifest /><LocalPatchReview /><CapabilityWorkbench /></>,
+        tools: <><StageCControlPanel /><ScheduleDraftPreview reminder={localReminder} /><LocalMailReview /><details><summary>Kurgusal e-posta örneği</summary><LocalReplyPreview /></details><LocalTaskPreview /><DuckingPreview /><LocalModelReadiness /><details><summary>Model yönlendirme örneği</summary><LocalRoutePreview /></details><LocalParallelResearch /><DeviceInventoryPreview /><LocalPluginManifest /><LocalPatchReview /><CapabilityWorkbench /></>,
       }} />
     </div>
     <AuraJarvisBridge directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} sessionActive={fullDuplex.active} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} />

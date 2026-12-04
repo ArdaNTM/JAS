@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T10:07:01.570331+00:00",
-  "git_commit": "0b06b58f35fd82b218e36308680ff0cdb08b34b3",
+  "generated_at": "2026-12-04T10:37:26.325953+00:00",
+  "git_commit": "75e9772742bc2d4d5d3644673cd0d1611f008112",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:3721c089e3e70a92e546f1f93c290051c1c3e183449e6cf2a39798337780b57a",
-  "file_count": 573,
+  "release_digest": "sha256:b109a42a86791ddeacdaa26df6dbdf695de123d785ade70d7cf2f3f08f431a55",
+  "file_count": 576,
   "files": [
     {
       "path": ".gitattributes",
@@ -66,7 +66,7 @@
     },
     {
       "path": "aura-ui/src/api/client.ts",
-      "sha256": "6c5145ca2bf3f3abbc9bb50cc591eb4c69760beab6b4a8efb5091a46d21d125f"
+      "sha256": "224a82374918a864e986beb444231bf3c1655ca9f927f914a6f7d053adfc0e58"
     },
     {
       "path": "aura-ui/src/api/contracts.ts",
@@ -78,7 +78,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "80ef7b916a07dbd1a840f40c9ce4c215bc227d2f2a1ce2fa977470e09d0fd757"
+      "sha256": "1ee93236a612175e2444245a9a92069c3842ea3bd14c11f7a61cf64f4e5614bf"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -215,6 +215,10 @@
     {
       "path": "aura-ui/src/components/LocalMailReview.tsx",
       "sha256": "5081588e16fa9f6c995fe702082ec3ae23005b92f6d423874af340b34630a1d2"
+    },
+    {
+      "path": "aura-ui/src/components/LocalModelReadiness.tsx",
+      "sha256": "48009c4e489e2e89745cc0ede787a6c606e0e72c66625626e706f581abe2fa9a"
     },
     {
       "path": "aura-ui/src/components/localPanelIntent.ts",
@@ -395,6 +399,10 @@
     {
       "path": "aura-ui/src/main.tsx",
       "sha256": "7e76df173f50dc12f31c78cff6df9170926dc7625cfc0fb817a158e21d5ca3de"
+    },
+    {
+      "path": "aura-ui/src/models/localModelReadiness.ts",
+      "sha256": "038d862ae43255a2a859a792d33dc97409b64a3ae44800c4b4202514b3492691"
     },
     {
       "path": "aura-ui/src/models/localRoutePreview.ts",
@@ -742,7 +750,7 @@
     },
     {
       "path": "core/src/aura_core/application/composition.py",
-      "sha256": "3a7e2e1ff5ef4824f2929662f53502ebd7bb76f5d9f7af2e421caa258fcc870c"
+      "sha256": "ed9fd59635bac60a997adb21bfbf4e00cc16bc06db5c7f5f23005870b3620e2a"
     },
     {
       "path": "core/src/aura_core/application/context_aware_stt.py",
@@ -887,6 +895,10 @@
     {
       "path": "core/src/aura_core/application/live_task_panel.py",
       "sha256": "baf6d47e09388bd868790c2d3ba86bf3c70b5c0a11d4c9b4fb1021a562deb8b8"
+    },
+    {
+      "path": "core/src/aura_core/application/local_model_readiness_api.py",
+      "sha256": "854425b0e2d85e05365e65f357c3617fdd79293cc73590e4138f3b9ff7939e51"
     },
     {
       "path": "core/src/aura_core/application/local_object_detection.py",

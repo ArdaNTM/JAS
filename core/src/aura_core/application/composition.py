@@ -24,6 +24,8 @@ from aura_core.application.stage_c_api import router as stage_c_router
 from aura_core.application.speech_api import router as speech_router
 from aura_core.application.perception_api import router as perception_router
 from aura_core.application.disk_warning_api import router as disk_warning_router
+from aura_core.application.local_model_readiness_api import readiness_binding, router as local_model_readiness_router
+from aura_core.config.backend import BackendConfig
 from aura_core.application.email_file_api import router as email_file_router
 from aura_core.application.ocr_api import router as ocr_router
 from aura_core.mcp.gateway import MCPGateway
@@ -63,6 +65,11 @@ def create_composed_app(
         storage_mode=storage_mode,
     )
 
+    app.state.local_model_readiness = readiness_binding(
+        config, backend_config if backend_config is not None else BackendConfig.from_environment(),
+        os.getenv("AURA_LOCAL_READINESS_CODE_MODEL", ""),
+        os.getenv("AURA_LOCAL_READINESS_VISION_MODEL", ""),
+    )
     app.state.kernel = kernel
     app.state.mcp_gateway = gateway
     app.state.permission_engine = permission_engine
@@ -114,6 +121,7 @@ def create_composed_app(
     app.include_router(perception_router)
     app.include_router(ocr_router)
     app.include_router(email_file_router)
+    app.include_router(local_model_readiness_router)
     app.include_router(disk_warning_router)
     app.include_router(hud_router)
     app.include_router(ui_event_stream_router)
