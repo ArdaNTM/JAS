@@ -1,12 +1,13 @@
 """Real governed OCR Gateway and Tesseract subprocess security/regression tests."""
 import asyncio
 import base64
-import io
 import os
 import shutil
+import zlib
 
 import pytest
 
+from aura_core.providers.ocr_png_gate import _chunk
 from aura_core.providers.tesseract_ocr_mcp import (
     GovernedOCRReader, LocalTesseractOCRProvider, OCRDenied, OCRUnavailable,
     register_local_tesseract_ocr,
@@ -235,21 +236,23 @@ def test_real_tesseract_executes_when_local_binary_and_language_are_installed():
     binary = shutil.which("tesseract")
     if not binary:
         pytest.skip("Tesseract OCR binary is not installed in this runner")
-    try:
-        from PIL import Image, ImageDraw, ImageFont
-    except ImportError:
-        pytest.skip("Pillow not available for real OCR smoke test")
-    image = Image.new("RGB", (440, 150), "white")
-    try:
-        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", size=75)
-    except OSError:
-        pytest.skip("Known test font unavailable")
-    draw = ImageDraw.Draw(image)
-    draw.text((60, 28), "AURA", fill="black", font=font)
-    file_obj = io.BytesIO()
-    image.save(file_obj, format="PNG")
-    content = file_obj.getvalue()
-    provider = LocalTesseractOCRProvider(executable=binary, timeout_seconds=30)
+
+    # Fixed synthetic “AURA” image; no font, Pillow or camera needed on the runner.
+    content = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAcwAAACWCAAAAAB20ud/AAACpUlEQVR42u3c227jMAxF0TLo//8y"
+        "520w0zapHUs2Ka/9WDgBwe1DyZcm8gOr8NACMkEmyASZZIJMkAkyQSaZIBNkgkyQSSbIBJkgk0yQ"
+        "CTJBJsgkE2SCTJAJMskEmSATZJIJMkEmyASZZIJMkAky8Q+fU741vv0ltx2a+w6IV0XkhGrvKLME"
+        "0deKMfuj0CBz+JT9iLo6K1UrmftlSSabd5QZ1ToaraqVTNmcIzNaNTQW0u8O0EKsdNMgn+cqbnH3"
+        "YHwyo8DCldmpWmN2c0pvxLJrZpI5espm8cnVq9prk5nCvOyY7XWyx+1lRquzPdbK5tRkmrKtZUar"
+        "ydWr2muTmXXO92xVrevM9tuXajKjTIujVbX1k5nX7Su+vviTpasdxkpPTWLdfeoFyYwhh5y1+yla"
+        "bckxm1Vyka2qrSIzhh00UmV2qtaaeTSV1swdbcxW0pPM7SPp1MkV0anawteZxa9XjNn3FqusbrNO"
+        "tUVkRtWsRKtq7Wb/i9RNX5qdKDOudBp7bS6ysD4usDe9db+/Ax0tTsvldrPRfE50lBljDh7V9Tyl"
+        "Wsnc1/Z3j847RtO/9JF5cBRtn7MxKPExpVrJ3NO5ELdWMvOFzSNvnN9w1XxMiNPBD/x90jHr57Vi"
+        "+gcu4vOErA27Tt+58/0ysXNStYslM7a0/OnvUZ595/RYtdbMMRePeex71181XWeSuX9uvZpcOSWY"
+        "T6J5uFrJPO4pJa/JmM05Lm+2ag6QGVub/mpy/fIIMoflcki1kvl+9N5Xea9oFnoHKJ8022K5eeqU"
+        "a1UQuY5MuGkAMskEmSATZJIJMkEmyASZZIJMkAkyQSaZIBNkgkwyQSbIBJkgk0yQCTJBJsgkE2SC"
+        "TJBJJsgEmSATZJIJMkEmyASZZIJMkAkyyQSZKMcfgtlqWkBIolEAAAAASUVORK5CYII="
+    )
     services = ServiceRegistry()
     providers = ProviderRegistry(services)
     caps = CapabilityRegistry(services)
@@ -265,12 +268,11 @@ def test_real_tesseract_executes_when_local_binary_and_language_are_installed():
     ))
     reader = GovernedOCRReader(MCPGateway(caps, providers, engine), authenticated_principal_id="owner")
     result = asyncio.run(reader.read(content, capture_confirmed=True, language="eng"))
-    assert result.text.strip()
+    assert result.text == "AURA"
     assert result.trust == "UNTRUSTED_OCR_TEXT"
 
 
 def test_native_ocr_only_receives_bounded_png_without_metadata(monkeypatch):
-    from aura_core.providers.ocr_png_gate import _chunk
     reader, _, _, calls, *_ = _setup(monkeypatch, decision=AuthorizationDecision.ALLOW)
     with_metadata = _PNG[:33] + _chunk(b"tEXt", b"Comment\x00synthetic") + _PNG[33:]
     result = asyncio.run(reader.read(with_metadata, capture_confirmed=True))
@@ -279,8 +281,6 @@ def test_native_ocr_only_receives_bounded_png_without_metadata(monkeypatch):
 
 
 def test_png_decoder_budget_mismatch_does_not_launch_tesseract(monkeypatch):
-    import zlib
-    from aura_core.providers.ocr_png_gate import _chunk
     reader, _, _, calls, *_ = _setup(monkeypatch, decision=AuthorizationDecision.ALLOW)
     altered = _PNG[:33] + _chunk(b"IDAT", zlib.compress(b"\0" * 100)) + _PNG[-12:]
     with pytest.raises(OCRUnavailable):
