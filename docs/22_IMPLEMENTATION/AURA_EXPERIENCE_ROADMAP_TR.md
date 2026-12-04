@@ -100,3 +100,9 @@ Sesli olay bildirimleri etkinse, kısacık bekleme süresinde sıraya alınan bi
 “Bugün ne yapacağım?” ve “sistem durumunu göster” gibi kesin Türkçe ifadeler gönderildiğinde ilgili yerel paneli açar ve genel bir görev başlatmaz. Takvim paneli açılınca dosya okunmaz; kullanıcı yerel .ics dosyasını ayrıca seçer ve açar. Modelin gündem yorumu da yalnızca ayrı düğmeyle aynı panele geçiş önerir, takvim veya hesap yetkisi vermez.
 
 Yerel belge dizinine, ayrı “karşılaştırmaya ekle” seçimiyle Word, Excel ve PDF dahil edilebilir. Sonuçlar sırasıyla paragraf, çalışma sayfası/hücre ve PDF sayfa konumunu gösterir. Excel formülleri dışarıda kalır. Çıkarılmış içerik sınırı 256 KB/belge ve 512 KB/toplamdır; belge çıkarılınca sonuçlar yeniden hesaplanır. Ağ, klasör taraması ve kalıcı hafıza yazımı yoktur.
+
+### 3B çalışma alanı düzeni
+
+[Huw Prosser’ın mimari notu](https://buymeacoffee.com/huwprosser/mk4-architecture-building-iron-man-jarvis-irl) ekran ve görüntü işleme işlevlerini ayrı tutuyor; [bağlama göre açılan yetenek kartları](https://buymeacoffee.com/huwprosser/giving-jarvis-skills) bunları yalnızca gerektiğinde görünür yapıyor. [Jarvis-Vision](https://github.com/duybeobn1/Jarvis-Vision), görsel sahne ile etkinleştirilmiş el kontrolünü aynı çalışma alanında tutan ikinci bir referans. Bu kaynaklar tasarım ilkeleri için kullanıldı, kodları kopyalanmadı.
+
+AURA’da 3B model ana alanda kalır; standart döndürme, yakınlaştırma ve parça düğmeleri fare/klavye ile kullanılabilir. Kamera ve el kontrolü ayrı, isteğe bağlı bir panelde açılır. Paneli açmak kamerayı açmaz; paneli, sahneyi veya tarayıcı görünümünü kapatmak oturumu durdurur. Kamerasız el modeli testinin sonucu, canlı hareket sonucundan ayrı gösterilir.

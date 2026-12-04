@@ -120,3 +120,54 @@ test("synthetic detector results drive scene zoom only during an active session"
   await session.submit(frame(), 600);
   assert.deepEqual(commands, [-.18]);
 });
+
+test("valid slow inference can arm and rotate; a truly stale result or pause drops the grab", async () => {
+  const commands = [];
+  const statuses = [];
+  const ctrl = createLiveSceneGrab(change => commands.push(change));
+  let clock = 0, inferenceMs = 180, x = .5, gap = .035, visible = true;
+  const session = createOfflineSceneHandSession({
+    allowed: () => true,
+    clock: () => clock,
+    detect: async () => {
+      clock += inferenceMs;
+      const points = Array.from({ length: 21 }, () => [x, .5]);
+      points[4] = [x - gap / 2, .5];
+      points[8] = [x + gap / 2, .5];
+      return { schema: "aura.offline-hand-observations.v1", hands: visible ? [{ confidence: .9, points }] : [] };
+    },
+    publish: hands => statuses.push(ctrl.consume(hands)),
+    onSlowFrame: () => statuses.push("slow"),
+  });
+  const sample = async (idle = 90) => {
+    const frame = { closed: 0, close() { this.closed++; } };
+    const accepted = await session.submit(frame, clock);
+    assert.equal(frame.closed, 1);
+    clock += idle;
+    return accepted;
+  };
+  assert.equal(session.start(), true);
+  visible = false;
+  await sample();
+  visible = true;
+  gap = .12;
+  await sample();
+  gap = .035;
+  await sample(); await sample(); await sample();
+  x = .6;
+  await sample();
+  assert.deepEqual(statuses, ["searching", "hand", "hand", "hand", "holding", "action"]);
+  assert.deepEqual(commands.map(change => change.yaw), [0, .13]);
+
+  inferenceMs = 251;
+  x = .7;
+  assert.equal(await sample(), false);
+  assert.deepEqual(statuses.slice(-2), ["searching", "slow"]);
+  inferenceMs = 180;
+  await sample(); await sample(); await sample(300);
+  assert.equal(statuses.at(-1), "holding");
+  x = .8;
+  await sample();
+  assert.deepEqual(statuses.slice(-2), ["searching", "hand"]);
+  assert.deepEqual(commands.map(change => change.yaw), [0, .13, 0]);
+});

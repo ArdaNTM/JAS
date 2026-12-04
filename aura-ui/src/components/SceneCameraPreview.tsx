@@ -3,10 +3,30 @@ import { allowSceneCameraOcr, readSceneCameraFrame } from "../spatial/sceneCamer
 import { useEffect, useRef, useState } from "react";
 import { openLocalHandInference } from "../spatial/localHandInference";
 import { createOfflineSceneHandSession } from "../spatial/offlineSceneHandSession";
-import { createLiveSceneGrab, createLiveSceneZoom, sampleGestureFrame, type LocalRgbFrame } from "../spatial/liveSceneHand";
+import { createLiveSceneGrab, createLiveSceneZoom, sampleGestureFrame, type LiveHandProgress, type LocalRgbFrame } from "../spatial/liveSceneHand";
 import type { HandPreview } from "../spatial/sceneHandPreview";
 
 import { allowLocalSceneCamera, createSceneCameraSession, type CameraPreviewState } from "../spatial/sceneCameraSession";
+
+const SAMPLE_INTERVAL_MS = 90;
+const gestureProgress = {
+  grab: {
+    waiting: "Kamera karesi bekleniyor.",
+    searching: "Tek bir el algılanmadı. Elin tamamen karede olsun.",
+    hand: "El algılandı. Başparmağınla işaret parmağını birleştirip kısa süre sabit tut.",
+    holding: "Tutma algılandı. Parmaklarını ayırmadan elini yana kaydır.",
+    action: "Modele döndürme hareketi gönderildi.",
+    slow: "El takibi bu karede çok yavaş kaldı; sahneye hareket gönderilmedi.",
+  },
+  zoom: {
+    waiting: "Kamera karesi bekleniyor.",
+    searching: "İki el uygun konumda algılanmadı. İki elin de tamamen karede olsun.",
+    hand: "İki el algılandı. Başlangıç mesafesi için ellerini kısa süre sabit tut.",
+    holding: "Yakınlaştırma hazır. Ellerini birbirine yaklaştır veya uzaklaştır.",
+    action: "Modele yakınlaştırma hareketi gönderildi.",
+    slow: "El takibi bu karede çok yavaş kaldı; sahneye hareket gönderilmedi.",
+  },
+};
 
 export default function SceneCameraPreview({ onGesture, onZoom }: {
   onGesture?: (change: HandPreview) => void;
@@ -20,6 +40,7 @@ export default function SceneCameraPreview({ onGesture, onZoom }: {
   const pendingOcr = useRef<AbortController | null>(null);
   const tracking = useRef<AbortController | null>(null);
   const [gesture, setGesture] = useState<"off" | "starting" | "live" | "unavailable">("off");
+  const [progress, setProgress] = useState<LiveHandProgress | "waiting" | "slow">("waiting");
   const [gestureMode, setGestureMode] = useState<"grab" | "zoom">("grab");
   const callback = useRef(onGesture);
   const zoomCallback = useRef(onZoom);
@@ -82,6 +103,7 @@ export default function SceneCameraPreview({ onGesture, onZoom }: {
     const job = new AbortController();
     tracking.current = job;
     setGesture("starting");
+    setProgress("waiting");
     const allowed = () => tracking.current === job && !job.signal.aborted &&
       video.srcObject === stream && document.visibilityState === "visible" && actionAvailable();
     const worker = await openLocalHandInference(job.signal);
@@ -92,7 +114,9 @@ export default function SceneCameraPreview({ onGesture, onZoom }: {
       ? createLiveSceneZoom(delta => { if (allowed()) zoomCallback.current?.(delta); })
       : createLiveSceneGrab(change => { if (allowed()) callback.current?.(change); });
     const detector = createOfflineSceneHandSession<LocalRgbFrame>({
-      allowed, detect: frame => worker.detect(frame), publish: control.consume,
+      allowed, detect: frame => worker.detect(frame),
+      publish: hands => { setProgress(control.consume(hands)); },
+      onSlowFrame: () => { setProgress("slow"); },
     });
     let timer: ReturnType<typeof setTimeout>;
     job.signal.addEventListener("abort", () => { detector.stop(); clearTimeout(timer); control.reset(); }, { once: true });
@@ -101,19 +125,21 @@ export default function SceneCameraPreview({ onGesture, onZoom }: {
 
     async function tick() {
       if (!allowed() || !video || !worker) return;
+      const sampledAt = performance.now();
       try {
         const frame = sampleGestureFrame(video);
-        if (frame) await detector.submit(frame, Math.round(performance.now()));
-        else control.reset();
+        if (frame) await detector.submit(frame, Math.round(sampledAt));
+        else { control.reset(); setProgress("waiting"); }
       } catch {
         if (allowed()) { stopTracking(); setGesture("unavailable"); }
         return;
       }
       if (!allowed()) return;
       if (!worker.active()) { stopTracking(); setGesture("unavailable"); return; }
-      timer = setTimeout(() => { void tick(); }, 90);
+      const remaining = Math.max(0, SAMPLE_INTERVAL_MS - (performance.now() - sampledAt));
+      timer = setTimeout(() => { void tick(); }, remaining);
     }
-    timer = setTimeout(() => { void tick(); }, 90);
+    timer = setTimeout(() => { void tick(); }, SAMPLE_INTERVAL_MS);
   }
 
   async function readFrame() {
@@ -171,9 +197,7 @@ export default function SceneCameraPreview({ onGesture, onZoom }: {
         else void startTracking();
       }}>{gesture === "starting" || gesture === "live" ? "El kontrolünü durdur" : "El kontrolünü başlat"}</button>
       {gesture !== "off" && <p role="status">{gesture === "starting" ? "Yerel el modeli başlatılıyor."
-        : gesture === "live" ? (gestureMode === "zoom"
-          ? "El kontrolü açık. İki elini sabit tut, sonra açıp kapatarak yakınlaştır veya uzaklaştır."
-          : "El kontrolü açık. Başparmak ve işaret parmağını birleştirip modeli seç ve döndür.")
+        : gesture === "live" ? gestureProgress[gestureMode][progress]
         : "Yerel el modeli kullanılamıyor. Kamera önizlemesi etkilenmedi."}</p>}
     </>}
     {localOcr && state === "live" && <>

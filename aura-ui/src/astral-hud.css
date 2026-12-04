@@ -121,3 +121,24 @@
 .astral-engine-transport select { background:#0b2836; color:#d3f0f5; border:1px solid #367383; border-radius:4px; }
 .astral-engine-legend { flex:1 0 100%; color:#91c7d7; }
 @media(max-width:720px) { .astral-engine-workbench { grid-template-columns:minmax(0,1fr); } .astral-engine-workbench .astral-hologram-viewport { height:clamp(245px,44vh,450px); } }
+
+/* Contextual workspace: the model stays primary; sensor controls are opt-in. */
+#root .astral-dashboard .astral-stage-projection { min-height:0; padding-block:14px; }
+.astral-stage-projection .astral-projection { width:min(100%,1320px); padding:0; }
+.astral-stage-projection .astral-hologram { width:100%; min-width:0; }
+.astral-scene-heading { display:flex; justify-content:space-between; align-items:start; gap:14px; flex-wrap:wrap; padding:16px 18px; border-block-end:1px solid #315263; background:#0b1c29; border-radius:14px 14px 0 0; }
+.astral-scene-kicker,.astral-scene-badge { font:600 11px/1.5 Consolas,monospace; letter-spacing:.09em; color:#9fdae4; }
+.astral-scene-heading h2 { margin:2px 0 5px; font-size:clamp(20px,3vw,32px); line-height:1.15; color:#f3fbfd; overflow-wrap:anywhere; }
+.astral-scene-heading p,.astral-scene-camera > p { margin:0; color:#bad1dd; font-size:13px; line-height:1.5; }
+.astral-scene-badge { background:#122c38; border:1px solid #3c7281; border-radius:999px; padding:5px 10px; white-space:nowrap; }
+.astral-scene-layout { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+.astral-scene-layout-with-camera { grid-template-columns:minmax(0,1fr) minmax(270px,325px); align-items:start; }
+.astral-scene-primary,.astral-scene-camera { min-width:0; }
+.astral-scene-toolbar { display:flex; gap:7px; flex-wrap:wrap; padding:10px 0; }
+.astral-scene-camera { margin-top:10px; padding:12px; border:1px solid #315263; border-radius:12px; background:#0b1c29; overflow-wrap:anywhere; }
+.astral-scene-camera-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
+.astral-scene-camera-heading h3 { margin:0; color:#f3fbfd; font-size:16px; }
+.astral-scene-diagnostics { margin-top:8px; border-top:1px solid #315263; padding-top:8px; }
+.astral-scene-diagnostics summary { cursor:pointer; padding:7px 4px; color:#a0e9ef; }
+.astral-scene-diagnostics summary:focus-visible { outline:2px solid #98f6ff; outline-offset:3px; }
+@media (max-width:1070px) { .astral-scene-layout-with-camera { grid-template-columns:minmax(0,1fr); } .astral-scene-camera { grid-row:1; } }
