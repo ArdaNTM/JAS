@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 import math
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -96,6 +97,16 @@ class SystemTelemetry:
         }
         self._last_snapshot = result
         return result
+
+    def disk_usage_percent(self) -> float | None:
+        """One read of the same volume; independent of optional psutil metrics."""
+        try:
+            total, _, free = shutil.disk_usage(self.disk_path)
+            if type(total) is not int or type(free) is not int or not 0 <= free <= total or total <= 0:
+                return None
+            return 100 * ((total - free) / total)
+        except (OSError, ValueError, TypeError, OverflowError):
+            return None
 
     def latest(self) -> dict[str, Any] | None:
         return dict(self._last_snapshot) if self._last_snapshot else None

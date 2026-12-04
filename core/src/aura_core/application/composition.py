@@ -23,6 +23,7 @@ from aura_core.application.autonomy_api import router as autonomy_router
 from aura_core.application.stage_c_api import router as stage_c_router
 from aura_core.application.speech_api import router as speech_router
 from aura_core.application.perception_api import router as perception_router
+from aura_core.application.disk_warning_api import router as disk_warning_router
 from aura_core.application.ocr_api import router as ocr_router
 from aura_core.mcp.gateway import MCPGateway
 from aura_core.providers.tesseract_ocr_mcp import register_local_tesseract_ocr
@@ -111,6 +112,7 @@ def create_composed_app(
     app.include_router(speech_router)
     app.include_router(perception_router)
     app.include_router(ocr_router)
+    app.include_router(disk_warning_router)
     app.include_router(hud_router)
     app.include_router(ui_event_stream_router)
     app.include_router(approval_router)

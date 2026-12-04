@@ -17,6 +17,7 @@ import LocalDocumentPreview from "./components/LocalDocumentPreview";
 import LocalWindowPreview from "./components/LocalWindowPreview";
 import LocalGlbPreview from "./components/LocalGlbPreview";
 import ScheduleDraftPreview from "./components/ScheduleDraftPreview";
+import { useDiskWarning } from "./automation/useDiskWarning";
 import { useSessionReminder } from "./automation/useSessionReminder";
 import LocalCalendarPreview from "./components/LocalCalendarPreview";
 import LocalReplyPreview from "./components/LocalReplyPreview";
@@ -202,6 +203,7 @@ function ContinuousEvolutionQuickControl() {
 
 export default function App() {
   const localReminder = useSessionReminder();
+  const diskWarning = useDiskWarning();
   const [mainView, setMainView] = useState<"capabilities" | "hud">("hud");
   const [drawer, setDrawer] = useState(false);
   const [drawerSection, setDrawerSection] = useState<DrawerSection>("system");
@@ -861,6 +863,12 @@ export default function App() {
 
         {visibleSessionState === "awaiting_approval" && <div className="astral-chips"><button type="button" className="astral-pill" onClick={() => showDrawer()}>Bağımsız Owner onayı gerekiyor · İncele</button><button type="button" className="astral-pill" onClick={() => { setSessionState("idle"); setTaskId(null); setTaskState("BEKLEMEDE"); }}>Yeni komut (onayı değiştirmez)</button></div>}
         <div className="astral-chips">{quick.map(value => <button type="button" className="astral-pill" key={value} disabled={blocked} onClick={() => { void executeDirective(value); setCommand(""); }}>{value}</button>)}<button type="button" className="astral-pill" onClick={() => showDrawer()}>Sistem ve MCP durumu</button><button type="button" className="astral-pill" onClick={() => showDrawer("evolution")}>Yeni evrim önerileri</button></div>
+        {diskWarning.active && diskWarning.reading?.warning && <div className="astral-chips">
+          <span role="alert">{diskWarning.reading.band === "unavailable"
+            ? "Son disk uyarısı açık; yeni ölçüm alınamıyor."
+            : "AURA Core’un çalıştığı bilgisayarda disk alanı düşük."}</span>
+          <button type="button" className="astral-pill" onClick={diskWarning.stop}>Disk izlemesini durdur</button>
+        </div>}
         {localReminder.notice && <div className="astral-chips">
           <span role="status">{localReminder.notice.job === "daily-summary"
             ? "Günün planını gözden geçirme zamanı." : "Disk alanını kontrol etme zamanı."}</span>
@@ -884,6 +892,19 @@ export default function App() {
       </footer>
       <SystemDrawer open={drawer} startSection={drawerSection} onClose={closeDrawer} sections={{
         system: <section className="astral-card"><h3>CANLI CORE DURUMU</h3>
+          <section className="space-y-2" aria-label="Yerel disk alanı uyarısı">
+            <h4>Disk alanı uyarısı</h4>
+            <p>Bu oturumda AURA Core’un izlediği diskin boş alanını kontrol eder. Dosyaları taramaz veya değiştirmez.</p>
+            {diskWarning.available ? <>
+              <button type="button" className="astral-pill" aria-pressed={diskWarning.active}
+                onClick={diskWarning.active ? diskWarning.stop : diskWarning.start}>
+                {diskWarning.active ? "Disk izlemesini durdur" : "Bu oturumda disk alanını izle"}
+              </button>
+              {diskWarning.active && <p role="status">{!diskWarning.reading ? "Ölçüm bekleniyor."
+                : diskWarning.reading.band === "unavailable" ? "Güncel AURA Core ölçümü alınamadı."
+                : diskWarning.reading.warning ? "Düşük disk alanı uyarısı etkin." : "Düşük disk alanı uyarısı yok."}</p>}
+            </> : <p>Yalnızca aynı cihazdaki yerel AURA oturumunda kullanılabilir.</p>}
+          </section>
           <StatusItem label="Çekirdek" value={kernelStatus} /><StatusItem label="Gateway" value={gatewayStatus} /><StatusItem label="PermissionEngine" value={permissionStatus} /><StatusItem label="EventBus" value={eventBusStatus} /><StatusItem label="Öğrenme" value={learningStatus} />
           <p>Görev: {taskState} {taskId && <small>{taskId}</small>}</p><p>Plan: {plan.map(step => step.tool_name).join(" → ") || "Direktif bekleniyor"}</p><p>{sources.length} araştırma olayı · {approvals.length} yetki olayı</p>
           {approvals.map((event, index) => <p key={event.id ?? index}>{event.event ?? event.type}</p>)}

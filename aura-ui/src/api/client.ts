@@ -662,3 +662,16 @@ export function getActivationReadiness(signal?: AbortSignal): Promise<{
 export function getResearchCompletionNotice(signal?: AbortSignal): Promise<{ notice: unknown }> {
   return request("/api/reasoning/completion-notice", { cache: "no-store", signal });
 }
+
+export function canWatchLocalDisk() {
+  return !API_BASE && typeof window !== "undefined" && window.top === window && window.isSecureContext
+    && window.location.protocol === "http:" && window.location.hostname === "127.0.0.1";
+}
+
+export async function readLocalDiskBand(signal: AbortSignal): Promise<unknown> {
+  if (!canWatchLocalDisk()) throw new Error("Disk uyarısı yalnızca yerel AURA oturumunda kullanılabilir.");
+  const body = await request<{ band?: unknown }>("/api/runtime/disk-warning", {
+    cache: "no-store", redirect: "error", signal,
+  });
+  return body?.band;
+}

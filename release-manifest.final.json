@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T08:06:32.320169+00:00",
-  "git_commit": "7574eb7883c1dd6f793c160593233b8ed21a6288",
+  "generated_at": "2026-12-04T08:36:44.701254+00:00",
+  "git_commit": "8697f6160f7fe3e1b9386831878e3a8fb1b0936d",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:aee2e20623be0e8736a71f39418b4bcb9606247e0afe940f1829464a927ed088",
-  "file_count": 566,
+  "release_digest": "sha256:3632a7cf754653b1e0a8df1053c7f58ab8e62b927ecacb232a886f75ab8c633e",
+  "file_count": 569,
   "files": [
     {
       "path": ".gitattributes",
@@ -66,7 +66,7 @@
     },
     {
       "path": "aura-ui/src/api/client.ts",
-      "sha256": "e4f5ad8d504a81788b9b2416d8335b72815f34da7e0193d5f3b450b7c212454b"
+      "sha256": "1aeeb5b2faad9c1501b91c291be053c8b9f9cfc6ae501d46177c3ad883a2db67"
     },
     {
       "path": "aura-ui/src/api/contracts.ts",
@@ -78,7 +78,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "59bff42803739d4ca9e375782e4c0d2d4e4206b30afd36a1e5fe62c0d8bc89d0"
+      "sha256": "32574cc1fd3b58db83b8aa0c5040ed52b7825ca97cc61549cde1262f36240ffb"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -101,12 +101,20 @@
       "sha256": "ec2c328eb804d8690fff3fdfe8a2717946daf974fe30caf82148aafcb635aa06"
     },
     {
+      "path": "aura-ui/src/automation/diskWarning.ts",
+      "sha256": "0afe3aa73f9d57246122edec96566fa4eacd9211e1904b42ab6f05315917e364"
+    },
+    {
       "path": "aura-ui/src/automation/localScheduleDraft.ts",
       "sha256": "a276568ae177685512f35d630a40acc9dacfdebdd005301330b085def1418b39"
     },
     {
       "path": "aura-ui/src/automation/sessionReminder.ts",
       "sha256": "a49f9aa86ec3cc57f397744468ca81b8416347d5faf4527bc4405de9d4dd8641"
+    },
+    {
+      "path": "aura-ui/src/automation/useDiskWarning.ts",
+      "sha256": "2d50fe9380ea6dee990a16efa12525ca23aefead1f2d96ce4ecd1006f63d24bf"
     },
     {
       "path": "aura-ui/src/automation/useSessionReminder.ts",
@@ -722,7 +730,7 @@
     },
     {
       "path": "core/src/aura_core/application/composition.py",
-      "sha256": "93a31e4f8482b0e36177b4c9b548ace92f267919b744132a170324c3e956f4e5"
+      "sha256": "21516ab7b6623e911250e6b694eb9b15e05044d7ea9d19deb26b3d4413b1db0b"
     },
     {
       "path": "core/src/aura_core/application/context_aware_stt.py",
@@ -747,6 +755,10 @@
     {
       "path": "core/src/aura_core/application/directive_planner.py",
       "sha256": "56c2bf03d514fecd459ab587b21450c9b0be0b8fb035eefe8bcc07018774af09"
+    },
+    {
+      "path": "core/src/aura_core/application/disk_warning_api.py",
+      "sha256": "f2f212e1cee4b5fe288f062d108af9f9251ad82293b5f0a40f9fc224a6a374c0"
     },
     {
       "path": "core/src/aura_core/application/episodic_memory.py",
@@ -1034,7 +1046,7 @@
     },
     {
       "path": "core/src/aura_core/application/system_telemetry.py",
-      "sha256": "0bd9090e24d4ca76a4458fe275874c4d75a27ff68da8ce7e9e9d2c208ccf0505"
+      "sha256": "1ba0d30b758d146aba40dfa8bcd5b9a0aec7aa75a6a06be89c415bafd48e49f7"
     },
     {
       "path": "core/src/aura_core/application/task_memory.py",
