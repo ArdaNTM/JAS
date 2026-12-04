@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from aura_core.mcp.gateway import MCPGateway
-from aura_core.providers.tesseract_ocr_mcp import GovernedOCRReader, OCRDenied, OCRUnavailable
+from aura_core.providers.tesseract_ocr_mcp import GovernedOCRReader, OCRDenied, OCRTurkishDataUnavailable, OCRUnavailable
 from aura_core.security.http_auth import authenticated_principal
 
 router = APIRouter(prefix="/api/vision/ocr", tags=["local-ocr"])
@@ -46,6 +46,8 @@ async def read_selected_png(
         raise HTTPException(422, "Invalid selected PNG") from exc
     except OCRDenied as exc:
         raise HTTPException(403, "Explicit OCR permission is required") from exc
+    except OCRTurkishDataUnavailable as exc:
+        raise HTTPException(503, "ocr_turkish_data_unavailable") from exc
     except OCRUnavailable as exc:
         raise HTTPException(503, "Local Tesseract OCR failed or could not read this PNG") from exc
     response.headers["Cache-Control"] = "no-store"

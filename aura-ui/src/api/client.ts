@@ -374,7 +374,7 @@ export function analyzeLocalVision(body: {
   return request("/api/vision/analyze", { method: "POST", body: JSON.stringify(body) });
 }
 
-export function readSelectedLocalPng(body: {
+export async function readSelectedLocalPng(body: {
   image_base64: string;
   language: "tur" | "eng" | "eng+tur";
   confirmed: true;
@@ -383,9 +383,17 @@ export function readSelectedLocalPng(body: {
   if (API_BASE || window.location.protocol !== "http:" || window.location.hostname !== "127.0.0.1") {
     throw new Error("Yerel OCR yalnızca AURA’nın 127.0.0.1 arayüzünde kullanılabilir.");
   }
-  return request("/api/vision/ocr", {
-    method: "POST", cache: "no-store", redirect: "error", signal, body: JSON.stringify(body),
-  });
+  try {
+    return await request("/api/vision/ocr", {
+      method: "POST", cache: "no-store", redirect: "error", signal, body: JSON.stringify(body),
+    });
+  } catch (error) {
+    if (error instanceof AuraApiError && error.status === 503 &&
+        error.details === "ocr_turkish_data_unavailable") {
+      throw new Error("Türkçe OCR dil paketi (tur.traineddata) eksik veya okunamıyor. İngilizceye otomatik geçilmedi.");
+    }
+    throw error;
+  }
 }
 
 export function synthesizeToolProposal(body: {

@@ -75,3 +75,8 @@ belirtir. Sonuçta dosya yolu, ad veya içerik yerine yalnızca sayılar vardır
 Denetim boyunca değiştirilmeyen, güvendiğin bir yerel klasör kullan.
 Araç hiçbir şey indirmez, katmanları açmaz, kurulum yapmaz; tüm dosyalar
 eşleşse bile üretim onayı veya Windows kabulü sayılmaz.
+
+Türkçe OCR veya Türkçe + İngilizce seçiliyken yerel Tesseract Türkçe
+verisini yükleyemediğini bildirirse AURA sonucu göstermez; dil paketi
+uyarısı verir. Türkçe paketi otomatik indirilmez. Türkçe metnin doğru
+okunması, mevcut izinlerle ve kurulu dil paketiyle ayrıca doğrulanır.

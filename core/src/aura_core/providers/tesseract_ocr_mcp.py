@@ -39,6 +39,8 @@ _MAX_IMAGE = 8 * 1024 * 1024
 _MAX_BASE64 = ((_MAX_IMAGE + 2) // 3) * 4
 _MAX_TEXT = 32000
 _MAX_STDOUT = 128000
+_TURKISH_DATA_UNAVAILABLE = "turkish-ocr-data-unavailable"
+_TURKISH_LOAD_ERROR = b"Failed loading language 'tur'"
 
 
 class OCRDenied(PermissionError):
@@ -47,6 +49,10 @@ class OCRDenied(PermissionError):
 
 class OCRUnavailable(RuntimeError):
     """Local Tesseract binary failed, timed out or returned invalid output."""
+
+
+class OCRTurkishDataUnavailable(OCRUnavailable):
+    """The selected Turkish model was missing or could not be loaded."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +131,9 @@ class LocalTesseractOCRProvider:
             raise ValueError("Invalid OCR image encoding") from exc
         safe_png = normalize_ocr_png(image)
 
+        # In mixed mode Tesseract can return English output and exit successfully
+        # after a Turkish load error. Never return that as a Turkish OCR result.
+        uses_turkish = language in {"tur", "eng+tur"}
         try:
             # No shell=True, no user-supplied filename, command switch or URL.
             proc = await asyncio.create_subprocess_exec(
@@ -132,13 +141,13 @@ class LocalTesseractOCRProvider:
                 "stdin", "stdout", "-l", language, "--psm", "6",
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.PIPE if uses_turkish else asyncio.subprocess.DEVNULL,
                 env={"LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"},
             )
         except OSError as exc:
             raise OCRUnavailable("Local Tesseract OCR is not installed or launchable") from exc
         try:
-            output, _ = await asyncio.wait_for(
+            output, diagnostic = await asyncio.wait_for(
                 proc.communicate(safe_png), timeout=self._timeout_seconds,
             )
         except (TimeoutError, asyncio.CancelledError) as exc:
@@ -148,6 +157,11 @@ class LocalTesseractOCRProvider:
             if isinstance(exc, asyncio.CancelledError):
                 raise
             raise OCRUnavailable("Local Tesseract OCR timed out") from exc
+        if uses_turkish:
+            if not isinstance(diagnostic, bytes) or len(diagnostic) > 8192:
+                raise OCRUnavailable("Local Tesseract OCR returned excessive diagnostics")
+            if _TURKISH_LOAD_ERROR in diagnostic.splitlines():
+                return {"status": _TURKISH_DATA_UNAVAILABLE}
         if proc.returncode != 0 or not isinstance(output, bytes) or len(output) > _MAX_STDOUT:
             raise OCRUnavailable("Local Tesseract OCR failed or returned excessive text")
         decoded = output.decode("utf-8", errors="replace").replace("\x00", "").strip()
@@ -234,6 +248,9 @@ class GovernedOCRReader:
         if response.decision is not AuthorizationDecision.ALLOW:
             raise OCRDenied("Explicit OCR PermissionEngine policy is required")
         result = response.result
+        if (language in {"tur", "eng+tur"} and response.provider_id == _PROVIDER
+                and result == {"status": _TURKISH_DATA_UNAVAILABLE}):
+            raise OCRTurkishDataUnavailable("Turkish Tesseract data unavailable")
         if (
             not isinstance(result, dict)
             or result.get("status") == "failed"

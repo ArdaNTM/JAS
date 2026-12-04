@@ -351,3 +351,61 @@ def test_local_owner_http_ocr_uses_composed_gateway_and_no_default_grant(monkeyp
             assert response.json()["trust"] == "UNTRUSTED_OCR_TEXT"
             assert response.json()["cloud_used"] is False
             assert response.headers["cache-control"] == "no-store"
+            async def fail_turkish(*args, **kwargs):
+                class Mixed(_FakeProcess):
+                    async def communicate(self, data):
+                        return b"AURA", b"Private path\nFailed loading language 'tur'\n"
+                return Mixed([])
+
+            monkeypatch.setattr("aura_core.providers.tesseract_ocr_mcp.asyncio.create_subprocess_exec", fail_turkish)
+            missing = http.post(url, json={**body, "language": "eng+tur"}, headers=headers)
+            assert missing.status_code == 503
+            assert "ocr_turkish_data_unavailable" in missing.text
+            assert "Private path" not in missing.text and "AURA" not in missing.text
+
+
+
+def test_mixed_ocr_never_returns_english_as_turkish(monkeypatch):
+    from aura_core.providers import tesseract_ocr_mcp as ocr
+    reader, _, _, calls, *_ = _setup(monkeypatch, decision=AuthorizationDecision.ALLOW)
+
+    class Mixed(_FakeProcess):
+        async def communicate(self, data):
+            return b"AURA", b"Error opening data file C:/private/tur.traineddata\nFailed loading language 'tur'\n"
+
+    async def execute(*args, **kwargs):
+        calls.append(args)
+        return Mixed(calls)
+
+    monkeypatch.setattr(ocr.asyncio, "create_subprocess_exec", execute)
+    with pytest.raises(ocr.OCRTurkishDataUnavailable, match="Turkish Tesseract data unavailable"):
+        _read(reader, language="eng+tur")
+    assert len(calls) == 1 and calls[0][4] == "eng+tur"
+
+
+def test_installed_tesseract_reports_missing_turkish_for_mixed_mode():
+    import subprocess
+    from aura_core.providers.tesseract_ocr_mcp import OCRTurkishDataUnavailable
+
+    binary = shutil.which("tesseract")
+    if not binary:
+        pytest.skip("Tesseract OCR binary is not installed")
+    env = {"LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
+    languages = subprocess.run([binary, "--list-langs"], env=env, capture_output=True, timeout=10)
+    if languages.returncode or b"eng" not in languages.stdout.splitlines() or b"tur" in languages.stdout.splitlines():
+        pytest.skip("This test requires English data and missing Turkish data")
+
+    services = ServiceRegistry()
+    caps = CapabilityRegistry(services)
+    providers = ProviderRegistry(services)
+    register_local_tesseract_ocr(services=services, providers=providers, capabilities=caps, executable=binary)
+    engine = PermissionEngine(caps)
+    engine.add_policy(PermissionPolicy(
+        policy_id="owner.real-ocr", policy_version="1.0.0",
+        principal_id="owner", capability_id="vision.ocr.extract", operation_id="vision.ocr.extract",
+        resource_scope="vision/consented/ocr", authorization_level=AuthorizationLevel.READ,
+        decision=AuthorizationDecision.ALLOW,
+    ))
+    reader = GovernedOCRReader(MCPGateway(caps, providers, engine), authenticated_principal_id="owner")
+    with pytest.raises(OCRTurkishDataUnavailable):
+        asyncio.run(reader.read(_synthetic_ocr_fixture(), capture_confirmed=True, language="eng+tur"))
