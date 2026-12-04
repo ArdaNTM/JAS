@@ -7,6 +7,9 @@ on:
       - "scripts/Verify-AURA.bat"
       - "scripts/verify_aura_windows.py"
       - "scripts/check_windows_bundle_inputs.py"
+      - "version_lock/windows-data-services.baseline-candidate.json"
+      - "version_lock/windows-data-services.oci-metadata/*.json"
+      - "core/tests/test_windows_bundle_inputs.py"
       - "core/tests/test_verify_aura_windows.py"
       - "core/deployment/docker-compose*.yml"
       - "scripts/start_aura.ps1"
@@ -57,6 +60,9 @@ on:
       - "scripts/Verify-AURA.bat"
       - "scripts/verify_aura_windows.py"
       - "scripts/check_windows_bundle_inputs.py"
+      - "version_lock/windows-data-services.baseline-candidate.json"
+      - "version_lock/windows-data-services.oci-metadata/*.json"
+      - "core/tests/test_windows_bundle_inputs.py"
       - "core/tests/test_verify_aura_windows.py"
       - "core/deployment/docker-compose*.yml"
       - "scripts/start_aura.ps1"
@@ -203,6 +209,13 @@ jobs:
             throw 'Automatic verification failed or was skipped'
           }
           $bundleStatus = $summary.automatic_checks.'offline-bundle-inputs'
+          $candidate = @($summary.offline_bundle_inputs.candidate_oci_metadata)
+          if ($candidate.Count -ne 2 -or @($candidate | Where-Object { $_.status -ne 'metadata-verified' }).Count -ne 0) {
+            throw 'Windows candidate OCI metadata did not match pinned bytes and platform.'
+          }
+          if ($summary.offline_bundle_inputs.offline_artifacts_verified -or $summary.offline_bundle_inputs.windows_install_verified) {
+            throw 'Candidate metadata must not claim artifact or installation verification.'
+          }
           $expected = if ($bundleStatus -eq 'passed') { 0 } elseif ($bundleStatus -eq 'not-ready') { 1 } else { -1 }
           if ($verifierExit -ne $expected -or $expected -lt 0) {
             throw "Unexpected verifier exit/status: $verifierExit / $bundleStatus"

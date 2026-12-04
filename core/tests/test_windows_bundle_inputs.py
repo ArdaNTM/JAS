@@ -56,3 +56,53 @@ def test_baseline_candidate_is_explicitly_not_promoted():
             assert re.fullmatch(r"sha256:[0-9a-f]{64}", image[key])
         assert image["platform_manifest_digest"] != image["index_digest"]
     assert set(data["images"]) == set(symbols["TARGETS"])
+
+
+def test_real_registry_metadata_matches_pinned_candidate_without_promoting():
+    result = bundle_report(SCRIPT.parent.parent)
+    assert result["candidate_oci_metadata"] == [
+        {"service": "postgres", "status": "metadata-verified"},
+        {"service": "qdrant", "status": "metadata-verified"},
+    ]
+    assert result["offline_artifacts_verified"] is False
+    assert result["windows_install_verified"] is False
+
+
+def test_candidate_tampering_and_missing_bytes_never_pass(tmp_path):
+    import shutil
+    root = SCRIPT.parent.parent
+    for name in (symbols["CANDIDATE"],):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(root / name, tmp_path / name)
+    checker = symbols["candidate_evidence_report"]
+    assert {row["status"] for row in checker(tmp_path)} == {"not-collected"}
+    evidence = tmp_path / symbols["EVIDENCE_FOLDER"]
+    shutil.copytree(root / symbols["EVIDENCE_FOLDER"], evidence)
+    target = evidence / "postgres.linux-amd64.json"
+    target.write_bytes(target.read_bytes() + b"\n ")
+    assert checker(tmp_path)[0] == {"service": "postgres", "status": "digest-mismatch"}
+    assert checker(tmp_path)[1]["status"] == "metadata-verified"
+    candidate = tmp_path / symbols["CANDIDATE"]
+    candidate.write_text(candidate.read_text().replace('"release_approved": false', '"release_approved": true'))
+    assert {row["status"] for row in checker(tmp_path)} == {"invalid-candidate"}
+
+
+def test_platform_binding_is_required_even_when_file_digests_match(tmp_path):
+    import hashlib
+    import json
+    root = SCRIPT.parent.parent
+    key = symbols["CANDIDATE"]
+    candidate = json.loads((root / key).read_bytes())
+    folder = tmp_path / symbols["EVIDENCE_FOLDER"]
+    folder.mkdir(parents=True)
+    evidence = root / symbols["EVIDENCE_FOLDER"]
+    index = json.loads((evidence / "postgres.index.json").read_bytes())
+    for item in index["manifests"]:
+        if item.get("digest") == candidate["images"]["postgres"]["platform_manifest_digest"]:
+            item["platform"]["architecture"] = "arm64"
+    raw = json.dumps(index).encode()
+    candidate["images"]["postgres"]["index_digest"] = "sha256:" + hashlib.sha256(raw).hexdigest()
+    (tmp_path / key).write_text(json.dumps(candidate))
+    (folder / "postgres.index.json").write_bytes(raw)
+    (folder / "postgres.linux-amd64.json").write_bytes((evidence / "postgres.linux-amd64.json").read_bytes())
+    assert symbols["candidate_evidence_report"](tmp_path)[0]["status"] == "platform-unverified"

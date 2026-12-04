@@ -129,6 +129,8 @@ def main() -> int:
         for image in report["offline_bundle_inputs"]["images"]:
             if image["status"] != "digest-declared":
                 print(f"  {image['service']} ({image['profile']}): {image['status']}")
+        for image in report["offline_bundle_inputs"]["candidate_oci_metadata"]:
+            print(f"  {image['service']} (aday OCI metadata): {image['status']}")
         print("\nCanli kabul: DOGRULANMADI (izinli, ayri kontroller)")
         for item in report["manual_checks"]:
             print(f"  - {item['step']}")

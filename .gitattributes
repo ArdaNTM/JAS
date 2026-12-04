@@ -33,3 +33,6 @@ docs/aura-f27-operator-acceptance.md text eol=lf
 scripts/Invoke-AuraF27BuildRuntime.ps1 text eol=lf
 scripts/verify_f27_runtime_imports.py text eol=lf
 scripts/Test-AuraF27NativeRuntimeToken.ps1 text eol=lf
+
+# OCI metadata hashes cover original registry bytes; never normalize them.
+version_lock/windows-data-services.oci-metadata/*.json -text !eol

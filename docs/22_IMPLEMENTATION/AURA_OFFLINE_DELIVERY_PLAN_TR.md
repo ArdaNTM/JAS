@@ -42,3 +42,15 @@ değiştirmez. Model indirme, bulut sağlayıcısına bağlanma veya modelde gö
 çalıştırma yapılmaz. **Kurulu** ifadesi yalnızca yerel listede tam etiketin
 bulunduğu anlamına gelir; modelin yüklenebildiği veya uzmanlık gereksinimini
 karşıladığı ayrıca sınanmalıdır.
+
+### Windows veri imajları için çevrimdışı metadata doğrulaması
+
+Kurulum öncesi rapor, PostgreSQL ve Qdrant adayının ham imaj indeksi ile
+`linux/amd64` manifestini ayrı olarak denetler. Varsa, bağımsız olarak alınmış
+orijinal JSON baytları `version_lock/windows-data-services.oci-metadata/`
+altında `postgres.index.json`, `postgres.linux-amd64.json`,
+`qdrant.index.json` ve `qdrant.linux-amd64.json` olarak tutulur. Dosyaları
+yeniden biçimlendirmek özetlerini değiştirir. Kontrol hiçbir şeye bağlanmaz,
+imaj indirmez veya çalıştırmaz. `metadata-verified` yalnızca aday özetlerine
+ve platform tanımına uygunluğu ifade eder; imaj katmanlarının doğrulandığı,
+üretime onay verildiği veya temiz Windows kurulumunun tamamlandığı anlamına gelmez.
