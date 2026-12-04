@@ -30,12 +30,12 @@ def test_optional_asset_check_does_not_conflate_bytes_with_hardware(tmp_path):
     assert hand_assets_status(tmp_path, "relative-folder") == "unavailable"
     assert hand_assets_status(tmp_path, str(folder)) == "verified"
     safe = share_safe_report({"optional_hand_assets": "verified"}, tmp_path)
-    assert safe["optional_hand_assets"] == "verified"
+    assert "optional_hand_assets" not in safe
     assert safe["windows_live_acceptance"] == "not-verified"
     (folder / names[0]).write_bytes(b"x" * expected[0][1])
     assert hand_assets_status(tmp_path, str(folder)) == "mismatched"
     safe = share_safe_report({"optional_hand_assets": str(folder)}, tmp_path)
-    assert safe["optional_hand_assets"] == "not-configured" and str(folder) not in str(safe)
+    assert "optional_hand_assets" not in safe and str(folder) not in str(safe)
 
 
 def test_hand_asset_directory_symlink_is_rejected(tmp_path):

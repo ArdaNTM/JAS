@@ -73,6 +73,10 @@ def test_share_safe_summary_is_allowlisted_and_has_no_raw_diagnostics(tmp_path):
         "windows_live_acceptance": "verified",
         "manual_checks": [{"id": "PRIVATE_ID"}],
     }, tmp_path)
+    assert set(report) == {
+        "schema", "host_is_windows", "release_digest", "automatic_checks",
+        "windows_live_acceptance", "manual_checks_not_run",
+    }
     assert report["release_digest"] == digest
     assert report["automatic_checks"] == {
         "release-integrity": "passed", "synthetic-hud": "not-run", "offline-bundle-inputs": "not-ready",

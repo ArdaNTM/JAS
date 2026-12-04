@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from check_windows_bundle_inputs import bundle_report
-from check_local_hand_assets import STATUS as HAND_ASSET_STATUS, hand_assets_status
+from check_local_hand_assets import hand_assets_status
 
 ROOT = Path(__file__).resolve().parents[1]
 HUD_TESTS = (
@@ -104,10 +104,8 @@ def share_safe_report(report: dict, root: Path) -> dict:
     for key in AUTOMATIC:
         value = statuses.get(key) if isinstance(statuses, dict) else None
         automatic[key] = value if isinstance(value, str) and value in CHECK_STATUS else "not-run"
-    hand_status = report.get("optional_hand_assets")
     return {
         "schema": "aura-verification-summary-v1",
-        "optional_hand_assets": hand_status if isinstance(hand_status, str) and hand_status in HAND_ASSET_STATUS else "not-configured",
         "host_is_windows": report.get("host_is_windows") is True,
         "release_digest": _verified_release_digest(root, automatic["release-integrity"] == "passed"),
         "automatic_checks": automatic,
