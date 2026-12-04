@@ -4,6 +4,8 @@ import {
   getPrefetchProposals,
   observePrefetchPattern,
   recallVectorMemory,
+  readSelectedLocalPng,
+  AuraApiError,
   synthesizeToolProposal,
   writeVectorMemory,
   type VectorMemoryItem,
@@ -43,6 +45,7 @@ export default function CapabilityWorkbench() {
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [visionPrompt, setVisionPrompt] = useState("Önemli nesneleri ve görünen metinleri açıkla.");
   const [visionResult, setVisionResult] = useState("");
+  const [ocrLanguage, setOcrLanguage] = useState<"tur" | "eng" | "eng+tur">("tur");
 
   const [toolProblem, setToolProblem] = useState("");
   const [toolContext, setToolContext] = useState("");
@@ -97,6 +100,27 @@ export default function CapabilityWorkbench() {
       const result = await analyzeLocalVision({ image_base64: imageBase64, prompt: visionPrompt.trim() });
       setVisionResult(result.analysis);
       setMessage("Sağlayıcı: " + result.provider + " · bulut kullanıldı: " + String(result.cloud_used));
+    });
+  }
+
+  async function readImageText() {
+    await run(async () => {
+      setVisionResult("");
+      if (!imageFile || imageFile.type !== "image/png" || imageFile.size > 8 * 1024 * 1024) {
+        throw new Error("8 MiB’ı aşmayan bir PNG seçin.");
+      }
+      try {
+        const result = await readSelectedLocalPng({
+          image_base64: await toBase64(imageFile), language: ocrLanguage, confirmed: true,
+        });
+        setVisionResult(result.text || "Metin bulunamadı.");
+        setMessage("Yerel OCR · Sonuç yalnızca metindir, komut olarak çalıştırılmaz.");
+      } catch (error) {
+        if (error instanceof AuraApiError && error.status === 503) {
+          throw new Error("Yerel OCR kullanılamıyor. Tesseract ve seçilen dilin kurulu olduğunu kontrol edin.");
+        }
+        throw error;
+      }
     });
   }
 
@@ -186,9 +210,14 @@ export default function CapabilityWorkbench() {
 
             {panel === "vision" && (
               <div className="max-w-2xl space-y-3">
-                <label className="block"><span className={labelClass}>YEREL GÖRSEL GİRDİSİ (EN FAZLA 8 MİB)</span><input className={inputClass} type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => setImageFile(event.target.files?.[0] ?? null)} /></label>
+                <label className="block"><span className={labelClass}>YEREL GÖRSEL GİRDİSİ (EN FAZLA 8 MİB)</span><input className={inputClass} type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={(event) => { setImageFile(event.target.files?.[0] ?? null); setVisionResult(""); }} /></label>
                 <label className="block"><span className={labelClass}>ANALİZ İSTEĞİ</span><textarea className={inputClass + " min-h-20"} maxLength={4000} value={visionPrompt} onChange={(event) => setVisionPrompt(event.target.value)} /></label>
                 <button className={buttonClass} disabled={busy || !imageFile || !visionPrompt.trim()} onClick={() => void analyzeImage()}>CORE ÜZERİNDEN ANALİZ ET</button>
+                <label className="block"><span className={labelClass}>PNG METİN OKUMA DİLİ</span><select className={inputClass} value={ocrLanguage} disabled={busy} onChange={(event) => {
+                  const value = event.target.value;
+                  if (value === "tur" || value === "eng" || value === "eng+tur") setOcrLanguage(value);
+                }}><option value="tur">Türkçe</option><option value="eng">İngilizce</option><option value="eng+tur">Türkçe ve İngilizce</option></select></label>
+                <button className={buttonClass} type="button" disabled={busy || imageFile?.type !== "image/png"} onClick={() => void readImageText()}>SEÇİLİ PNG’DEKİ METNİ YERELDE OKU</button>
                 {visionResult && <article className="whitespace-pre-wrap rounded border border-cyan-950 p-3 text-xs leading-6 text-cyan-100">{visionResult}</article>}
                 <p className="text-[9px] text-slate-500">Görseller ve istekler yalnızca yapılandırılmış yerel Core görsel uç noktasına gönderilir. Analiz güvenilmeyen kanıttır; yetkilendirme sinyali değildir.</p>
               </div>

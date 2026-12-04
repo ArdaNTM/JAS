@@ -1,0 +1,21 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+test("voice readiness and wake opt-in precede creating the remote session, and microphone capture follows", () => {
+  const controller = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
+  const start = controller.slice(controller.indexOf("const start ="), controller.indexOf("const stop ="));
+  assert.match(start, /allowWake = false/);
+  const review = start.indexOf("await getVoiceReadiness()");
+  const consent = start.indexOf("health.sherpa_onnx.available && !allowWake");
+  const server = start.indexOf('postJson("/api/speech/sessions"');
+  const mic = start.indexOf("getUserMedia(");
+  assert.ok(review >= 0 && review < consent && consent < server && server < mic);
+});
+
+test("wake feedback comes from the current session's PCM reply, not the general SSE feed", () => {
+  const controller = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(controller, /event\.event === "SpeechWakeDetected"/);
+  assert.match(controller, /if \(sessionIdRef\.current !== id\) return;\s+if \(result\.wake_detected\) \{\s+setWakeDetected\(true\);/);
+  assert.match(controller, /if \(endingId !== sessionIdRef\.current\) return;\s+const text = result\.transcript/);
+});

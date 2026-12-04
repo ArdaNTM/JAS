@@ -1,10 +1,25 @@
 import { useState } from "react";
+import { getVoiceReadiness, type VoiceReadiness } from "./api/client";
+import LocalTtsBenchmark from "./components/LocalTtsBenchmark";
 import type { useFullDuplexAura } from "./voice/useFullDuplexAura";
 
 type FullDuplexController = ReturnType<typeof useFullDuplexAura>;
 
-export default function FullDuplexPanel({ voice, goal }: { voice: FullDuplexController; goal: string }) {
+export default function FullDuplexPanel({ voice, goal, replayActive = false }: { voice: FullDuplexController; goal: string; replayActive?: boolean }) {
   const [visionConsent, setVisionConsent] = useState(false);
+  const [readiness, setReadiness] = useState<VoiceReadiness | null>(null);
+  const [readinessBusy, setReadinessBusy] = useState(false);
+  const [readinessError, setReadinessError] = useState(false);
+  const [wakeConsent, setWakeConsent] = useState(false);
+  async function checkReadiness() {
+    setReadinessBusy(true);
+    setReadinessError(false);
+    setWakeConsent(false);
+    try { setReadiness(await getVoiceReadiness()); }
+    catch { setReadiness(null); setReadinessError(true); }
+    finally { setReadinessBusy(false); }
+  }
+
 
   async function readScreen() {
     if (!visionConsent) return;
@@ -34,12 +49,13 @@ export default function FullDuplexPanel({ voice, goal }: { voice: FullDuplexCont
               <button type="button" onClick={() => void voice.interrupt()} className="border border-amber-700 px-3 py-2 text-[9px] tracking-wider text-amber-200 hover:border-amber-300">
                 SESİ KES
               </button>
-              <button type="button" onClick={() => void voice.stop()} className="border border-red-900 px-3 py-2 text-[9px] tracking-wider text-red-300 hover:border-red-500">
+              <button type="button" onClick={() => { setWakeConsent(false); void voice.stop(); }} className="border border-red-900 px-3 py-2 text-[9px] tracking-wider text-red-300 hover:border-red-500">
                 OTURUMU KAPAT
               </button>
             </>
           ) : (
-            <button type="button" disabled={!voice.eventConnected} onClick={() => void voice.start()} className="border border-cyan-700 px-3 py-2 text-[9px] font-bold tracking-wider text-cyan-200 hover:border-cyan-300 disabled:opacity-30">
+            <button type="button" disabled={!voice.eventConnected || replayActive || (readiness?.sherpa_onnx.enabled && !wakeConsent)}
+              onClick={() => { const approved = wakeConsent; setWakeConsent(false); void voice.start(approved); }} className="border border-cyan-700 px-3 py-2 text-[9px] font-bold tracking-wider text-cyan-200 hover:border-cyan-300 disabled:opacity-30">
               MİKROFON + SESİ BAŞLAT
             </button>
           )}
@@ -49,11 +65,29 @@ export default function FullDuplexPanel({ voice, goal }: { voice: FullDuplexCont
       <div role="status" aria-live="polite" className="mt-3 border-l border-cyan-800 pl-3 text-[10px] leading-5 text-slate-400">
         {voice.message}
       </div>
+      <section className="mt-3 rounded border border-cyan-950 p-3" aria-label="Yerel ses hazırlığı">
+        <button type="button" className="astral-pill" disabled={readinessBusy}
+          onClick={() => void checkReadiness()}>{readinessBusy ? "Kontrol ediliyor…" : "Yerel ses hazırlığını kontrol et"}</button>
+        {readinessError && <p role="status">Core ses durumu alınamadı. Mikrofon açılmadı.</p>}
+        {readiness && <div className="mt-2 text-xs text-slate-300">
+          <p>Türkçe Piper: {readiness.tts_readiness.turkish_config_validated && readiness.tts_readiness.registered
+            ? "Yerel yapılandırma doğrulandı; gerçek ses çıkışı ayrıca denenmeli."
+            : "Bu kurulumda doğrulanmış Türkçe Piper görünmüyor."}</p>
+          {readiness.tts_readiness.provider === "piper" && readiness.tts_readiness.turkish_config_validated
+            && readiness.tts_readiness.registered && <LocalTtsBenchmark disabled={voice.active || replayActive} />}
+          <p>Uyandırma: {!readiness.sherpa_onnx.enabled ? "Kapalı" : readiness.sherpa_onnx.available ? "Yerel modeller hazır; mikrofon ayrı onay ister." : "Yerel modeller veya lisans onayı eksik."}</p>
+          {readiness.sherpa_onnx.available && !voice.active && <label className="mt-2 flex gap-2">
+            <input type="checkbox" checked={wakeConsent} onChange={event => setWakeConsent(event.currentTarget.checked)} />
+            Bu oturumda yerel uyandırma kelimesi için mikrofonu kullanmayı onaylıyorum.
+          </label>}
+        </div>}
+        {voice.active && voice.wakeDetected && <p role="status">Uyandırma kelimesi algılandı. Komut gönderilmedi.</p>}
+      </section>
       {voice.transcript && (
         <div className="mt-3 rounded border border-cyan-950 p-3">
           <div className="text-[8px] tracking-[.2em] text-slate-500">SON STT TRANSKRİPSİYONU</div>
           <p className="mt-1 whitespace-pre-wrap text-xs text-cyan-100">{voice.transcript}</p>
-          <p className="mt-2 text-[8px] text-slate-500">Metin komut alanına aktarılır; görev yürütmesi için kullanıcı onayı gerekir.</p>
+          <p className="mt-2 text-[8px] text-slate-500">Metin önce incelemeye gelir. Komut alanına ekleme ve gönderme ayrı adımlardır.</p>
         </div>
       )}
 

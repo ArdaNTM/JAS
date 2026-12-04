@@ -37,6 +37,7 @@ class EmailPreview:
     attachments: tuple[AttachmentDescriptor, ...]
     source_sha256: str
     html_omitted: bool
+    attachments_omitted: bool = False
     untrusted: bool = True
     authorization_checked: bool = False
     delivery_verified: bool = False
@@ -59,7 +60,7 @@ def _single_header(message: Message, name: str, max_len: int) -> str:
     return _label(str(entries[0]) if entries else "", max_len=max_len)
 
 
-def preview_eml(raw: bytes, *, max_parts: int = _MAX_PARTS) -> EmailPreview:
+def preview_eml(raw: bytes, *, max_parts: int = _MAX_PARTS, plain_review_only: bool = False) -> EmailPreview:
     """Inspect an RFC822/MIME envelope without fetching or executing content."""
     if type(raw) is not bytes or not 1 <= len(raw) <= _MAX_BYTES:
         raise ValueError("bounded email bytes required")
@@ -82,6 +83,23 @@ def preview_eml(raw: bytes, *, max_parts: int = _MAX_PARTS) -> EmailPreview:
     attachments: list[AttachmentDescriptor] = []
     body: str | None = None
     html_omitted = False
+    attachments_omitted = False
+    if plain_review_only:
+        # Only descend through multipart containers that belong to the message
+        # itself. A forwarded email or attached multipart cannot become its body.
+        pending = [message]
+        visible = []
+        while pending:
+            part = pending.pop()
+            if (part.get_content_disposition() == "attachment" or part.get_filename() is not None
+                    or part.get_content_maintype() == "message"):
+                attachments_omitted = True
+                continue
+            if part.is_multipart():
+                pending.extend(reversed(list(part.iter_parts())))
+            else:
+                visible.append(part)
+        parts = visible
     for part in parts:
         if part.is_multipart():
             continue
@@ -124,5 +142,5 @@ def preview_eml(raw: bytes, *, max_parts: int = _MAX_PARTS) -> EmailPreview:
         sender=sender, recipients=recipients, subject=subject,
         text_body=body or "", attachments=tuple(attachments),
         source_sha256=hashlib.sha256(raw).hexdigest(),
-        html_omitted=html_omitted,
+        html_omitted=html_omitted, attachments_omitted=attachments_omitted,
     )

@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import base64
 import binascii
+import os
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from aura_core.security.http_auth import authenticated_principal
+from aura_core.tts.offline_voice import OfflineVoiceConfig
 
 
 router = APIRouter(prefix="/api/speech", tags=["full-duplex-speech"])
@@ -149,10 +151,22 @@ async def interrupt(
 async def voice_health(request: Request) -> dict[str, object]:
     _require_local(request)
     config = getattr(request.app.state, "sherpa_onnx_config", None)
-    sherpa = config.health() if config is not None else {"available": False, "reason": "not_composed"}
+    sherpa = config.health() if config is not None else {"enabled": False, "available": False, "reason": "not_composed"}
     manager = getattr(request.app.state, "speech_session_manager", None)
+    provider = os.getenv("AURA_TTS_PROVIDER", "kokoro").strip().casefold()
+    if provider not in {"piper", "kokoro"}:
+        provider = None
+    tts_available = getattr(request.app.state, "tts_startup_available", None)
+    # This is configuration evidence only; do not launch synthesis or alter
+    # Core composition just to report it. Never return config paths or errors.
+    try:
+        turkish_config_validated = provider == "piper" and OfflineVoiceConfig.from_environment() is not None
+    except (OSError, ValueError, RuntimeError):
+        turkish_config_validated = False
     return {"full_duplex_available": manager is not None, "sherpa_onnx": sherpa,
-            "tts_available": getattr(request.app.state, "tts_startup_available", None),
+            "tts_available": tts_available,
+            "tts_readiness": {"provider": provider, "registered": tts_available is True,
+                              "turkish_config_validated": turkish_config_validated},
             "kokoro_language": "en-us", "kokoro_runtime": "kokoro-onnx" if
             __import__("os").getenv("AURA_KOKORO_ONNX_ENABLED", "0") == "1" else "kokoro-python",
             "latency": manager.latency_snapshot() if manager is not None else {}}

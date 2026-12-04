@@ -23,6 +23,13 @@ from aura_core.application.autonomy_api import router as autonomy_router
 from aura_core.application.stage_c_api import router as stage_c_router
 from aura_core.application.speech_api import router as speech_router
 from aura_core.application.perception_api import router as perception_router
+from aura_core.application.disk_warning_api import router as disk_warning_router
+from aura_core.application.local_model_readiness_api import readiness_binding, router as local_model_readiness_router
+from aura_core.config.backend import BackendConfig
+from aura_core.application.email_file_api import router as email_file_router
+from aura_core.application.ocr_api import router as ocr_router
+from aura_core.mcp.gateway import MCPGateway
+from aura_core.providers.tesseract_ocr_mcp import register_local_tesseract_ocr
 from aura_core.application.hud_api import router as hud_router, TrustedScreenReadSessions
 from aura_core.application.ui_event_stream_api import router as ui_event_stream_router
 from aura_core.application.jarvis_intelligence import InitiativeEngine, SelfAdaptationEngine
@@ -58,9 +65,27 @@ def create_composed_app(
         storage_mode=storage_mode,
     )
 
+    app.state.local_model_readiness = readiness_binding(
+        config, backend_config if backend_config is not None else BackendConfig.from_environment(),
+        os.getenv("AURA_LOCAL_READINESS_CODE_MODEL", ""),
+        os.getenv("AURA_LOCAL_READINESS_VISION_MODEL", ""),
+    )
     app.state.kernel = kernel
     app.state.mcp_gateway = gateway
     app.state.permission_engine = permission_engine
+    app.state.ocr_provider_configured = False
+    ocr_executable = os.getenv("AURA_TESSERACT_EXECUTABLE", "").strip()
+    if ocr_executable and kernel is not None and isinstance(gateway, MCPGateway):
+        # The existing Kernel registries are shared with the Gateway.
+        # Registration accepts no policy and grants no permission.
+        register_local_tesseract_ocr(
+            services=kernel.service_registry,
+            capabilities=kernel.capability_registry,
+            providers=kernel.provider_registry,
+            executable=ocr_executable,
+            tessdata_directory=os.getenv("AURA_TESSERACT_DATA_DIR", "").strip() or None,
+        )
+        app.state.ocr_provider_configured = True
     app.state.approval_store = approval_store
     app.state.hud_trusted_sessions = TrustedScreenReadSessions()
     app.state.self_adaptation = SelfAdaptationEngine()
@@ -95,6 +120,10 @@ def create_composed_app(
     app.include_router(stage_c_router)
     app.include_router(speech_router)
     app.include_router(perception_router)
+    app.include_router(ocr_router)
+    app.include_router(email_file_router)
+    app.include_router(local_model_readiness_router)
+    app.include_router(disk_warning_router)
     app.include_router(hud_router)
     app.include_router(ui_event_stream_router)
     app.include_router(approval_router)

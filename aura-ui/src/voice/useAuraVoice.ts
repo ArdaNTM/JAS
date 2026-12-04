@@ -84,7 +84,7 @@ export function useAuraVoice(onDirective: (value: string) => void) {
         .trim();
       if (transcript) {
         onDirective(normalizeDirective(transcript));
-        setMessage("KONUŞMA METNİ HAZIR — ÇALIŞTIRMAK İÇİN ENTER'A BASIN");
+        setMessage("KONUŞMA METNİ İNCELEMEYE HAZIR");
       } else {
         setMessage("KONUŞMA ALGILANMADI");
       }
@@ -149,7 +149,7 @@ export function useAuraVoice(onDirective: (value: string) => void) {
           }
           onDirective(normalizeDirective(result.text));
           setState("idle");
-          setMessage(`YEREL SES TANIMA HAZIR (${result.language}) — ÇALIŞTIRMAK İÇİN ENTER'A BASIN`);
+          setMessage(`YEREL SES TANIMA HAZIR (${result.language}) — METNİ İNCELE`);
         }).catch((cause: unknown) => {
           // Do not silently start a second capture session after STOP. That made
           // the first STOP appear to be ignored when local STT was unavailable.

@@ -2,15 +2,15 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-11-27T01:58:12.408+00:00",
-  "git_commit": "dc2ed1f76ceee6e2e9e24f2856a65b845ef41c15",
+  "generated_at": "2026-12-04T14:32:37.990917+00:00",
+  "git_commit": "81a5f1460288987b6671eb2fbc804bb83c73212a",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:41a720a963521f33b40cd667752ecf55b35f36518ee5b237fcdabec462e90c43",
-  "file_count": 493,
+  "release_digest": "sha256:c819d4b6873ba5abd64f15d1e14b4eeac372d394fcd7e1dc87cdf0de7b7d9dd9",
+  "file_count": 593,
   "files": [
     {
       "path": ".gitattributes",
-      "sha256": "b731f317404d39ab56346844b2581dd6abaadb167962b63c4d9b2df0c44b18e9"
+      "sha256": "d421543a7b3804f2280ace00a5b3fa3a150d8c741d583d440627a43f44e7da4d"
     },
     {
       "path": ".github/workflows/aura-f27-offline.yml",
@@ -38,7 +38,7 @@
     },
     {
       "path": ".github/workflows/aura-windows-launcher.yml",
-      "sha256": "1f87d9adb2b6a514d59b1e540802ef661c759ba891849937e72348fbd7c7f7b1"
+      "sha256": "7a835f48b7137510d294dc65394d041fb944522dc8b5db9add494900e4a25409"
     },
     {
       "path": ".github/workflows/aura-windows-owner-security.yml",
@@ -46,27 +46,47 @@
     },
     {
       "path": "aura-ui/electron-main.cjs",
-      "sha256": "adf73842ff8990239d80504d07d69043004e162953888302430aaeced61557c6"
+      "sha256": "99cf7fbe9aa2315025e18ac0d3c5a2df1e264813fd21042d51a939aad53b73ba"
     },
     {
       "path": "aura-ui/electron-preload.cjs",
       "sha256": "0398f039bd5ee9efc10070afc914e456711a734ac149a3dbc124046e71884be5"
     },
     {
+      "path": "aura-ui/hand-runtime/plugin.mjs",
+      "sha256": "02de24d16c1d932f7bd84666738f228dfa023e2e2144dc4ca4137861b958e0c9"
+    },
+    {
+      "path": "aura-ui/hand-runtime/scene-worker.mjs",
+      "sha256": "2991b4d7794d4ed187d52fcfcb7d36dcbfbdafe08248c8d991566cbad816e734"
+    },
+    {
+      "path": "aura-ui/hand-runtime/worker.mjs",
+      "sha256": "c64e4137e5db140e9ac0b47aeb88e480b9aafa3240f243f55e274e3f94df0ba5"
+    },
+    {
       "path": "aura-ui/package-lock.json",
-      "sha256": "6d0ec0a5a2b30ec6df0516c60c6d5b8b2b3fe596c495e43af133d2394fab760e"
+      "sha256": "87c7fc9c3794273cb21d2b0a340eef22c771920641019cfe2704200678af21e9"
     },
     {
       "path": "aura-ui/package.json",
-      "sha256": "8ae25d3ec45382d09ab862c16a849b0716de2bbef8eac2c970cf16092d34944d"
+      "sha256": "be44c9f4d40a396029ae468029fea847eef17710f49cbcf85dad81219152a1c2"
     },
     {
       "path": "aura-ui/public/aura-pcm-worklet.js",
       "sha256": "e214eb93c9e7e94fb8f2f2db458c8a0e300e799e2c811fdea3ea64ed3e19d88b"
     },
     {
+      "path": "aura-ui/public/aura-recovery.css",
+      "sha256": "0b86b3f7dd22ae25973b20b1ab6e7578c1442307eef00242426cd5c124a0a11e"
+    },
+    {
+      "path": "aura-ui/public/recovery.html",
+      "sha256": "742f3ef194bb3975062a80bd0a4474732a1767f64ae29424bc89c1f9fa1b0ddc"
+    },
+    {
       "path": "aura-ui/src/api/client.ts",
-      "sha256": "ed149eedfb45c51582d74f50190a206fab05ea00bf5fb043f57f8387ef252f52"
+      "sha256": "527346f9b210f1fcc987937e43df8b9d1efeae161817f002a19cd09297d4524d"
     },
     {
       "path": "aura-ui/src/api/contracts.ts",
@@ -78,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "34edec1534addec842ca8aaa46010db2e405e3e86f33172723eb944523326f36"
+      "sha256": "2a7e2fa7885447e9a896e591a39ed19a5f4aa45828c49f4f112694e63548acd7"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -94,11 +114,47 @@
     },
     {
       "path": "aura-ui/src/astral-hud.css",
-      "sha256": "1eefebca7856f8d3af90287e2b7dd0c86a605d3d24dfe972edc304f595524ab6"
+      "sha256": "84be588e7534fb2ddfced559854dd294c5b5022b86fdb078b07c4c791c8dbfe1"
     },
     {
       "path": "aura-ui/src/AuraJarvisBridge.tsx",
       "sha256": "ec2c328eb804d8690fff3fdfe8a2717946daf974fe30caf82148aafcb635aa06"
+    },
+    {
+      "path": "aura-ui/src/automation/diskWarning.ts",
+      "sha256": "0afe3aa73f9d57246122edec96566fa4eacd9211e1904b42ab6f05315917e364"
+    },
+    {
+      "path": "aura-ui/src/automation/localScheduleDraft.ts",
+      "sha256": "a276568ae177685512f35d630a40acc9dacfdebdd005301330b085def1418b39"
+    },
+    {
+      "path": "aura-ui/src/automation/sessionReminder.ts",
+      "sha256": "a49f9aa86ec3cc57f397744468ca81b8416347d5faf4527bc4405de9d4dd8641"
+    },
+    {
+      "path": "aura-ui/src/automation/useDiskWarning.ts",
+      "sha256": "2d50fe9380ea6dee990a16efa12525ca23aefead1f2d96ce4ecd1006f63d24bf"
+    },
+    {
+      "path": "aura-ui/src/automation/useSessionReminder.ts",
+      "sha256": "f953605ba280cc2f87e298ff7b3d4aa06e40fe47c38ab4900770fb4e749a7675"
+    },
+    {
+      "path": "aura-ui/src/calendar/localCalendarDraft.ts",
+      "sha256": "5227bc26b6000ac01a9a2f1139a2383c10805120cb60f7b521dfa47f3d751f0c"
+    },
+    {
+      "path": "aura-ui/src/calendar/localCalendarPreview.ts",
+      "sha256": "4d53d9f675e890c847c6e1762b96b6387d00621884651bdf4a684909156fc454"
+    },
+    {
+      "path": "aura-ui/src/calendar/localDayBriefing.ts",
+      "sha256": "3ba43d9bc65c4a01122df6d7be85c38145e13c63c5bc14b4499139dbc8bd9c1e"
+    },
+    {
+      "path": "aura-ui/src/components/ActivationReadinessPanel.tsx",
+      "sha256": "97d0efef1bebc5e6d3ccf47c5ae3b58c2d91e98297690ca9582026b0d0a3d706"
     },
     {
       "path": "aura-ui/src/components/ApprovalPanel.tsx",
@@ -117,28 +173,144 @@
       "sha256": "81874eaaa8f722720b3a59143cceef7daf161281eae770476f83d4a79edee8fc"
     },
     {
+      "path": "aura-ui/src/components/CanvasHologramRenderer.ts",
+      "sha256": "4092fad1fba8c8126ce166f7ba85570f994a5da1bce1b7c85ecc8058101c168e"
+    },
+    {
       "path": "aura-ui/src/components/CapabilityAndToolCenter.tsx",
       "sha256": "11ed5c96bc3d7de8f74d5b84c71c9331a35f12c55d137c34d7d629ec9ec405b8"
     },
     {
       "path": "aura-ui/src/components/CapabilityWorkbench.tsx",
-      "sha256": "5f4fad6e4d4115ca000ca5af31465e6e40c550db2f3f02e921962b36945e89fd"
+      "sha256": "7b2597b133c58bc1afcb2611c2e8df98db0391f3526b7e5729e1a951d92e25b1"
     },
     {
       "path": "aura-ui/src/components/ChatTranscript.tsx",
       "sha256": "a1f564d7b180e74bac4e16b5e5d4a5c98e5cae81b20f1db41737eef4e1e1b338"
     },
     {
+      "path": "aura-ui/src/components/creativeGlb.ts",
+      "sha256": "a17e327a5f8b6fd6f2982d5b6263b631748421cf9580fc35f1628ee90c9e1a2f"
+    },
+    {
+      "path": "aura-ui/src/components/creativeScenes.ts",
+      "sha256": "d49b8fb7ceacb8172b8a8b1d9ee3757439e2636fd62dc16398eeeef4e84a1635"
+    },
+    {
+      "path": "aura-ui/src/components/DeviceInventoryPreview.tsx",
+      "sha256": "10f760f000f014af8db24b0b7fa733b812fe057686b90183c1f5758ff2728109"
+    },
+    {
+      "path": "aura-ui/src/components/DuckingPreview.tsx",
+      "sha256": "cd10f858fc93a89376b1538170b94ba5e14e6003aac567f58b9b1085d7a48dc8"
+    },
+    {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "b288202ae14873751f85de86b4df5bf02268f5f8f9fb1691e5a01dacedbbff7e"
+      "sha256": "360da09d3b8b6fc288b80fffb23652d52382542ea11b45660e5013986def3078"
+    },
+    {
+      "path": "aura-ui/src/components/engineCycle.ts",
+      "sha256": "6a237c8d56750e1fd076d6b3dc60530cf9a1ecf959372a48944a22dc5e8ad6e9"
     },
     {
       "path": "aura-ui/src/components/EvolutionReviewPanel.tsx",
-      "sha256": "d7fee13a83e627967e6157e190a4cc51da78cd81cb38875cf77dc52e91dbf183"
+      "sha256": "15788121af9b292146819e03fa0cf9e7397326706ae67743221c6c16d880f6bf"
+    },
+    {
+      "path": "aura-ui/src/components/hologramIntent.ts",
+      "sha256": "7f52831dfba4e221e99db76485ac945c7b8c653a1bc473aa2334fed635e02625"
     },
     {
       "path": "aura-ui/src/components/HudGameStudio.tsx",
       "sha256": "fcf0bbf8aa32cd6f8857779ad6206300c7828944b786041e7b69207f220b76fb"
+    },
+    {
+      "path": "aura-ui/src/components/LocalCalendarDraftEditor.tsx",
+      "sha256": "9e77700f10d6397be4237091304e72487b0a5157de0c81626d624099faa89651"
+    },
+    {
+      "path": "aura-ui/src/components/LocalCalendarPreview.tsx",
+      "sha256": "2e6dd823459895dcfe90226ee5077e492d41dc833f3f71132a77317fb43877fd"
+    },
+    {
+      "path": "aura-ui/src/components/LocalDocumentPreview.tsx",
+      "sha256": "783fddf6371b179d407b6a6f485764f25562052f86cb35d2ab45f6b61a6f88e9"
+    },
+    {
+      "path": "aura-ui/src/components/LocalGlbPreview.tsx",
+      "sha256": "5591e5d7239ea45288cdb9234eb7603cba1858acf2e5ae8ddf33bf93ad6decd3"
+    },
+    {
+      "path": "aura-ui/src/components/LocalMailReview.tsx",
+      "sha256": "5081588e16fa9f6c995fe702082ec3ae23005b92f6d423874af340b34630a1d2"
+    },
+    {
+      "path": "aura-ui/src/components/LocalModelReadiness.tsx",
+      "sha256": "48009c4e489e2e89745cc0ede787a6c606e0e72c66625626e706f581abe2fa9a"
+    },
+    {
+      "path": "aura-ui/src/components/localPanelIntent.ts",
+      "sha256": "4584d19ce529d0477bd23f2ac15b638ccd61976e7a9272c20c9684e618092c46"
+    },
+    {
+      "path": "aura-ui/src/components/LocalParallelResearch.tsx",
+      "sha256": "4ea69af41e56e2619d4daff81198d237c6c01e64db1e74818384d605d90eef88"
+    },
+    {
+      "path": "aura-ui/src/components/LocalPatchReview.tsx",
+      "sha256": "814ed403dbd8190544584001885ba45552bee06d13f754028b5212661088c3d9"
+    },
+    {
+      "path": "aura-ui/src/components/LocalPluginManifest.tsx",
+      "sha256": "a3996adb2eda165b2f2a1d9b1c940a14b4cd2be608f1b250c694617928569c3b"
+    },
+    {
+      "path": "aura-ui/src/components/LocalReplyPreview.tsx",
+      "sha256": "d325c910a37b01b16ada920c586b25594df3c22fb198a4cae7cf4ba85c103bae"
+    },
+    {
+      "path": "aura-ui/src/components/LocalRoutePreview.tsx",
+      "sha256": "54fe0fafe357730fb00f40ba912e604cd3e7b692c5c3bd03d2745747d4c3dc8a"
+    },
+    {
+      "path": "aura-ui/src/components/LocalTaskPreview.tsx",
+      "sha256": "04b0dab8bc01ccfb5486a0c77b8301658d992b2a1fb92f08e44fbf694210a373"
+    },
+    {
+      "path": "aura-ui/src/components/LocalTtsBenchmark.tsx",
+      "sha256": "ca7b96e6a8a8bb1b6f5032f35631c2e3f2ad301590a653e0d4b04024a034977b"
+    },
+    {
+      "path": "aura-ui/src/components/LocalWindowPreview.tsx",
+      "sha256": "43c88078562e62e06f4157e2e7415df27cecf0d0118a75bafcc9b0f544e65efc"
+    },
+    {
+      "path": "aura-ui/src/components/MemoryReflectionPanel.tsx",
+      "sha256": "4e2892951a6fc23381651861d6aa244544d9c5c0dc3ad0b93c1d9bc301947243"
+    },
+    {
+      "path": "aura-ui/src/components/OfflineImageExamplePanel.tsx",
+      "sha256": "d6b77c5ddbdcd79caf85b23061c066d9c9776ff71a0c3ec93cdacb178539700e"
+    },
+    {
+      "path": "aura-ui/src/components/OfflinePhotoStudio.tsx",
+      "sha256": "0f1c6d27e9d1de3d399ca89d4092d2cd7864b1079837f5c7dcd186fa74e5d85d"
+    },
+    {
+      "path": "aura-ui/src/components/SceneCameraPreview.tsx",
+      "sha256": "cc4be590b587ffadc666c9d99abfc44d637213bbf838f0c859ba66bdf692109a"
+    },
+    {
+      "path": "aura-ui/src/components/SceneHandModelCheck.tsx",
+      "sha256": "86a2aab723272115a792fed3084b21ae0f512a71325da6c2c09f12157d9d9642"
+    },
+    {
+      "path": "aura-ui/src/components/ScheduleDraftPreview.tsx",
+      "sha256": "ad6a419bd262672cdd495b86a5661076e93cf05e83ffe7234e7e6a22ea96b0b0"
+    },
+    {
+      "path": "aura-ui/src/components/SemanticIntentReview.tsx",
+      "sha256": "474e9d41cbccbeb2b58aa59803fc7934e02becb469079fb912670a1f776540fb"
     },
     {
       "path": "aura-ui/src/components/StageCControlPanel.tsx",
@@ -146,15 +318,79 @@
     },
     {
       "path": "aura-ui/src/components/SystemDrawer.tsx",
-      "sha256": "4720094630aac7069f86793557246634d3c44293168afdea83cdedd7308bc596"
+      "sha256": "c0c484a17f48f75db581db12593fb19667b6393a07e4d1ccc5cb51517255537f"
     },
     {
       "path": "aura-ui/src/components/TaskConsole.tsx",
       "sha256": "0bf1fbb632aac8a3549c279de7d24ffc235101cd29a6b0d45c2304c302b098a3"
     },
     {
+      "path": "aura-ui/src/components/TranscriptTaskReview.tsx",
+      "sha256": "6e393832f2111a8dfbcc43dd2fcf6e1108817777ecc087cde530319157867205"
+    },
+    {
+      "path": "aura-ui/src/components/VoiceTranscriptReview.tsx",
+      "sha256": "1ba3984cbd61840d76d56970730127bcab30e1e7b21b807c3083b58c4dbee7d8"
+    },
+    {
+      "path": "aura-ui/src/developer/localPatchReview.ts",
+      "sha256": "4ae92466fe025bd146a521a7a8fc229215b64ee5c41aae9a827a391d0c9596d1"
+    },
+    {
+      "path": "aura-ui/src/devices/deviceInventoryPreview.ts",
+      "sha256": "0e8ad61fcf277023955c0fdcc5a28b51f4ce172c6bcbc940e9068a2011480b4b"
+    },
+    {
+      "path": "aura-ui/src/documents/localCitationReport.ts",
+      "sha256": "b04cd69af15901a0e631329df30e442181971c1ea20d7d2fdf84bd91f2f5f13a"
+    },
+    {
+      "path": "aura-ui/src/documents/localCollectionSource.ts",
+      "sha256": "35b63a8595a038323bf10add8f70725223be0a3fcdb67b5e3ce6b3672160da4d"
+    },
+    {
+      "path": "aura-ui/src/documents/localDocumentComparison.ts",
+      "sha256": "fbba478c36e0f79f603e95935877bf9458586445552f488f80c7f2557950c3e1"
+    },
+    {
+      "path": "aura-ui/src/documents/localDocx.ts",
+      "sha256": "4295933ea73946ed9294db0b031a719b94af1abbddaefd67c0435d4b85b43128"
+    },
+    {
+      "path": "aura-ui/src/documents/localOfficeArchive.ts",
+      "sha256": "81deb832550d87c5566a8acf2f4c63437dcd18ac794d1ed15e8c64827168ec68"
+    },
+    {
+      "path": "aura-ui/src/documents/localPdfText.ts",
+      "sha256": "efe19fa136aa9095192c455ee6d261804050837ed85da6c37cda18727a8aee9f"
+    },
+    {
+      "path": "aura-ui/src/documents/localRankedRetrieval.ts",
+      "sha256": "83529175a4d1a925bae62d068a4d4d929a84ca0dddd415d62645026a30d6858e"
+    },
+    {
+      "path": "aura-ui/src/documents/localTablePreview.ts",
+      "sha256": "8dc9efe87fbe200e1d6bc558fdb40e45a1260fefcfe949370a49a94d233dbac0"
+    },
+    {
+      "path": "aura-ui/src/documents/localTextPreview.ts",
+      "sha256": "6850fe87ed48c51ab7f62b14cd1ce797baa31c40526b1fe8a5eb30214132180a"
+    },
+    {
+      "path": "aura-ui/src/documents/localXlsx.ts",
+      "sha256": "ffb24abe10aa57bf1d87649cfef30f10370e48f87c387146c2e4990b8d4a3b7b"
+    },
+    {
+      "path": "aura-ui/src/documents/readLocalDocument.ts",
+      "sha256": "c3276db2e6df8ab97e4b08f023832ddd36e522484c6767cd1b15c58159775cdf"
+    },
+    {
+      "path": "aura-ui/src/documents/readLocalPdf.ts",
+      "sha256": "6528998f0b5733cf3822d7819e49ca45af85ec800febaee36d22fe3e555235d4"
+    },
+    {
       "path": "aura-ui/src/FullDuplexPanel.tsx",
-      "sha256": "92be2910a0805307eb49c7e7d4b7469ae7f9773c11a246dd09890004d36eb8dc"
+      "sha256": "a65bc63fbb0843aa639f5aea32ffcb1880e7d5b7ed5c4a57917ca56ee54c0137"
     },
     {
       "path": "aura-ui/src/hooks/useTaskEvents.ts",
@@ -170,7 +406,11 @@
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "fcd705598e5c2bfaec0240f4130e924b33b0ec8146f65ff37f628cfb8f5db2e0"
+      "sha256": "0162310e5dbcf4a22ef718256260f1ef872d6aa6211fa8a4463dc6936b1dfec7"
+    },
+    {
+      "path": "aura-ui/src/image/offlinePhoto.ts",
+      "sha256": "2be7c8d07881d354da6719b9be0d126b9bbf13bf284ff0fcaaace377583f017d"
     },
     {
       "path": "aura-ui/src/index.css",
@@ -181,20 +421,124 @@
       "sha256": "80ad60b07bcdc40b73c55263244c4791931fc53b71e5c0039d2fd37a96c5bcea"
     },
     {
+      "path": "aura-ui/src/mail/localReplyPreview.ts",
+      "sha256": "b1c0ed1aed7ed54d4efe383f6a5dcc436a7108a2f17594c1c467be27eb433787"
+    },
+    {
       "path": "aura-ui/src/main.tsx",
       "sha256": "7e76df173f50dc12f31c78cff6df9170926dc7625cfc0fb817a158e21d5ca3de"
+    },
+    {
+      "path": "aura-ui/src/models/localModelReadiness.ts",
+      "sha256": "038d862ae43255a2a859a792d33dc97409b64a3ae44800c4b4202514b3492691"
+    },
+    {
+      "path": "aura-ui/src/models/localRoutePreview.ts",
+      "sha256": "31573f467e9cdbf8e9a4ba29cdacefe098bb2a4d7008c52664b86868e6b0f029"
+    },
+    {
+      "path": "aura-ui/src/notes/localTaskPreview.ts",
+      "sha256": "79bb84ed04930185c0a7a23df24bfa5934d48e0ae6bcd4f65774c48635fba86e"
+    },
+    {
+      "path": "aura-ui/src/plugins/localPluginManifest.ts",
+      "sha256": "8dd5099a482f5de4c9f2523f41ec4be195601a287e5dbb0cdbf6830fde0f4418"
+    },
+    {
+      "path": "aura-ui/src/research/localParallelResearch.ts",
+      "sha256": "3ad4fbb7d81d3abfbd8bf93582566bed99ca070d51b81441bf01ab4a98707f66"
+    },
+    {
+      "path": "aura-ui/src/research/localResearch.worker.ts",
+      "sha256": "74d24ac35bacc3dd1be1f8db7722ef407184f17f14949198b2615ab1ff1543c0"
     },
     {
       "path": "aura-ui/src/services/api.ts",
       "sha256": "3573b5800212ca04be5ee549e9b5b7267d3972acdf2368b4fe5fb75cb1d473e9"
     },
     {
+      "path": "aura-ui/src/spatial/checkLocalHandRuntime.ts",
+      "sha256": "e1774893a531a7b41e86792cf2808bbc52fe8981035880c24f0ddc57ae579c0f"
+    },
+    {
+      "path": "aura-ui/src/spatial/handRgbGeometry.mjs",
+      "sha256": "d26174778a5c04cf5d280fbdfcb8b86b248b1ab5da43b04ffc5b3e5db66539a1"
+    },
+    {
+      "path": "aura-ui/src/spatial/liveSceneHand.ts",
+      "sha256": "980ec9e960d074b2661a6ddd27a10a4a00cfaed0f41eab5c3c2da97826528c59"
+    },
+    {
+      "path": "aura-ui/src/spatial/localGlbPreview.ts",
+      "sha256": "672284e6f2989a3d8a865bafceb95f8af9b23efee2dbf7cfd24aec3677b2323a"
+    },
+    {
+      "path": "aura-ui/src/spatial/localHandInference.ts",
+      "sha256": "ffc7cec47c4ae66e6c713253150667ec9eef3a04f7dc8c7291fd9f2c501abe5d"
+    },
+    {
+      "path": "aura-ui/src/spatial/offlineSceneHandSession.ts",
+      "sha256": "e7ee47e5f6401a40d39967be7ac9e60b4862f1b8702e4c95b2d240127709e06a"
+    },
+    {
+      "path": "aura-ui/src/spatial/sceneCameraOcr.ts",
+      "sha256": "69d1abb30ecfe67649a49d158603dba3093d54e5cf6a6c2e1fdbac817ec2f31a"
+    },
+    {
+      "path": "aura-ui/src/spatial/sceneCameraSession.ts",
+      "sha256": "ec83f78f7e1bce3742b37a76041dc3844f4d873178d5efce6bd91d6cc614d4b3"
+    },
+    {
+      "path": "aura-ui/src/spatial/sceneDetectorFrames.ts",
+      "sha256": "16cb74a053f18a60a569fcccafc02a8d363a8739485a4c7da7c6a63cfb063dea"
+    },
+    {
+      "path": "aura-ui/src/spatial/sceneDetectorSession.ts",
+      "sha256": "becdde12dc2086b6b403a70cf8b5ae3b5345eca81ffbfbaa89d14dcfb33bd095"
+    },
+    {
+      "path": "aura-ui/src/spatial/sceneHandModelAsset.ts",
+      "sha256": "927806d1c0f3c31c029e025f2da65b8ce5609c18d15648613e2d8b9233447d48"
+    },
+    {
+      "path": "aura-ui/src/spatial/sceneHandPreview.ts",
+      "sha256": "13a8b8eef57ff371764ed8b52b732f7b0efe9484f9151218af3065e00cd6feab"
+    },
+    {
+      "path": "aura-ui/src/vision/encodeWindowOcr.ts",
+      "sha256": "61b0bf6b36c5bd0962a894fd81c4d324964275e4d1462ee7645d18d192aec9ab"
+    },
+    {
+      "path": "aura-ui/src/vision/localWindowPreview.ts",
+      "sha256": "7f46d1513cbd2e7152465f5daf119a8e3e471670388a9319c853a2dc3796d512"
+    },
+    {
       "path": "aura-ui/src/voice/audioSpectrum.ts",
       "sha256": "3737de3813da418a077676f2549f5f1cd5b5f142d06932cdea3291db723f6d2b"
     },
     {
+      "path": "aura-ui/src/voice/duckingPreview.ts",
+      "sha256": "2e884e3a8d2378e8a0f5880965635cc9b8b874c9e36ba4db1664a2dd7a019988"
+    },
+    {
+      "path": "aura-ui/src/voice/eventAnnouncements.ts",
+      "sha256": "308d4f61862a9eadf40b00cf30280b8bb82a39acf5db540064754616cdfe14ad"
+    },
+    {
+      "path": "aura-ui/src/voice/localSttBenchmark.ts",
+      "sha256": "08e1b6a600ce56bd82a484471dc3a8b1eb1b9fcfbc56d1369f7421c84ccadf14"
+    },
+    {
+      "path": "aura-ui/src/voice/localTtsBenchmark.ts",
+      "sha256": "8569819a737381eb043930f15a7625812ed27da8dd3bb006100a4a730dde0cca"
+    },
+    {
       "path": "aura-ui/src/voice/orderedAudioPlayback.ts",
-      "sha256": "e190416a1a561a090acdab2eecad4aea1ee46de675d04c7fd9199ac7af7973f2"
+      "sha256": "5253ad061cc5bac7690ce96ca19982673e36f8a66d835310084285d04cd1babf"
+    },
+    {
+      "path": "aura-ui/src/voice/reviewTranscript.ts",
+      "sha256": "7fd01789db8deee9505222044e83c2896b5e9071be56116230a94147237dd4e9"
     },
     {
       "path": "aura-ui/src/voice/sessionState.ts",
@@ -202,23 +546,35 @@
     },
     {
       "path": "aura-ui/src/voice/useAuraVoice.ts",
-      "sha256": "c46c55fc321403bb568dcdb231a4d6458701bb9c5369424509f2e05c9a7dfcdc"
+      "sha256": "bc99b8ba88f5882d8e52b366d8fbd04bbdefe2bf9972a9dfdb2326b2bca9667a"
     },
     {
       "path": "aura-ui/src/voice/useContinuousAuraVoice.ts",
       "sha256": "c4f28dca2dd7ea00ea89f1d7ed9058a804cedbc7611c1056ea4e4abc9f5f271a"
     },
     {
+      "path": "aura-ui/src/voice/useEventAnnouncements.ts",
+      "sha256": "f8f39d880f3fac37b497ca0d1cc80e8a3cfbfbf96bb60b130119ddd216514e55"
+    },
+    {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "09de184a7e6edaeeba888999323dcb9826169bbfbbf83d6cb3675745f1dd4d5b"
+      "sha256": "8bfe5c4104bf812db9f51840a46f45ff59e24562a4a4e6011f1330c8736e0e3f"
+    },
+    {
+      "path": "aura-ui/src/voice/useSpeechReplay.ts",
+      "sha256": "eed37aefdd937d111dd8bbcc116b415cc4dd05633ddc2f3da3f9704ded3d772a"
     },
     {
       "path": "aura-ui/tests/aura-hud-shell.test.mjs",
-      "sha256": "5660849142ebd7e4db29abc03a416bd14f820e2c345deec9fedd365c38618b65"
+      "sha256": "9cbff3709257947b6e2fa035368048a9c4638ee79b404f560c10c627e216c23f"
+    },
+    {
+      "path": "aura-ui/tests/recovery-shell.test.mjs",
+      "sha256": "61aabef6e79b896e18c58634c4efa86fa53a9dd1edf153dc8f73dd08fa44160b"
     },
     {
       "path": "aura-ui/vite.config.ts",
-      "sha256": "164f9a96a00aeec83da2f142acff49a22fa972d7c153fca4b572e6dbf3c84606"
+      "sha256": "58976a117c467e54dd2b088b27782399595b0437f6b3e2babc0570b9ca2f4ce6"
     },
     {
       "path": "core/frontend/package-lock.json",
@@ -262,7 +618,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "3e8ce713512c643a2785f76c73b193f623bed3c559ca341d54fc7124fba9914c"
+      "sha256": "537b5b370576aa10287959dbedfa0c2e0df1615ea410a6ea21d17f5b5296d33c"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -322,7 +678,7 @@
     },
     {
       "path": "core/scripts/start_owner_control_plane.py",
-      "sha256": "40d27a24546b7ad67c81eff40c8631fa3e8c540634b23ffe4c0b8ec873b5cef0"
+      "sha256": "cdc749b735450551a08ed394abdca88686aa4f58e695f52557c4cb19d93bddee"
     },
     {
       "path": "core/scripts/start_pinned_egress_proxy.py",
@@ -398,7 +754,7 @@
     },
     {
       "path": "core/src/aura_core/application/api.py",
-      "sha256": "f40516911b12ba5a25cdf1d9977f534e81664ccccf9a02c522e214bb4f8ba8b3"
+      "sha256": "443bf479f9cd963811f5cfde8352658f725c74e2528eadd0f8c3eb1b18ac230a"
     },
     {
       "path": "core/src/aura_core/application/approval_api.py",
@@ -450,7 +806,7 @@
     },
     {
       "path": "core/src/aura_core/application/composition.py",
-      "sha256": "ebe47263983ff5d790dd98dc70f7d2f06abe9038ee158197b27d357f89d8d6e0"
+      "sha256": "0e013608a9af84b5c916bb4ac85117424b62eda2309e4df7c47d0380d79981a7"
     },
     {
       "path": "core/src/aura_core/application/context_aware_stt.py",
@@ -474,7 +830,15 @@
     },
     {
       "path": "core/src/aura_core/application/directive_planner.py",
-      "sha256": "e9a5e061d3bcd735ccd1f9f4025a62983a466fe4a279c8e9ffe4c29248fe71b5"
+      "sha256": "56c2bf03d514fecd459ab587b21450c9b0be0b8fb035eefe8bcc07018774af09"
+    },
+    {
+      "path": "core/src/aura_core/application/disk_warning_api.py",
+      "sha256": "f2f212e1cee4b5fe288f062d108af9f9251ad82293b5f0a40f9fc224a6a374c0"
+    },
+    {
+      "path": "core/src/aura_core/application/email_file_api.py",
+      "sha256": "0125b6baa6392ef113e28390cc23f606785409a4c3c2bd8ee0df8e7714fde593"
     },
     {
       "path": "core/src/aura_core/application/episodic_memory.py",
@@ -506,7 +870,7 @@
     },
     {
       "path": "core/src/aura_core/application/full_duplex_session.py",
-      "sha256": "caaf242e0e28f4a01c82a50e6fd3c24bbb31e06a0df4b44ecb096e2392e78b7d"
+      "sha256": "d7471049250e20f39a214aa2e9e956f02e4788d646d2def28bfc366e5ee34472"
     },
     {
       "path": "core/src/aura_core/application/goal_planning.py",
@@ -566,7 +930,7 @@
     },
     {
       "path": "core/src/aura_core/application/jarvis_subsystems.py",
-      "sha256": "e3fe6c5f739c4347b7e451c1d91043a6f80b18d75757a295c0bd50ed3813375e"
+      "sha256": "9cd0e3463e8449f946b14973bfcfa161379901a4b11d2b82cdd7c42bc0ff8a2d"
     },
     {
       "path": "core/src/aura_core/application/language_learning.py",
@@ -589,6 +953,10 @@
       "sha256": "baf6d47e09388bd868790c2d3ba86bf3c70b5c0a11d4c9b4fb1021a562deb8b8"
     },
     {
+      "path": "core/src/aura_core/application/local_model_readiness_api.py",
+      "sha256": "854425b0e2d85e05365e65f357c3617fdd79293cc73590e4138f3b9ff7939e51"
+    },
+    {
       "path": "core/src/aura_core/application/local_object_detection.py",
       "sha256": "77c65c22af1ea8f7c70071bc541fb1939298cf8aca985b1c31ac340adf0b4f6f"
     },
@@ -601,12 +969,16 @@
       "sha256": "f1574cd1292386ffc789e87beef3e4f78ef915c941c17766cc47453167a2ca87"
     },
     {
+      "path": "core/src/aura_core/application/ocr_api.py",
+      "sha256": "9a9e30d3ca9760f6977807597b7d343bd999984f500fb2caf87ef29a69dfa0b5"
+    },
+    {
       "path": "core/src/aura_core/application/offline_code_quality.py",
       "sha256": "1c35544d611287cd826eee1c3f43a1458cafdadb80c0d7c3bb5f96f68e7e9408"
     },
     {
       "path": "core/src/aura_core/application/offline_email.py",
-      "sha256": "efd23e4a9a5f00ca980b0532ae3146ab62971a176297c291773a7bfadf59efdc"
+      "sha256": "e39e404a604e7f995e7b83e069bf89408f090fbbca8d9290b5ab0be9b877c8a3"
     },
     {
       "path": "core/src/aura_core/application/offline_xlsx_report.py",
@@ -681,6 +1053,10 @@
       "sha256": "2215a44162cdcc7ca3a8421386bb2dbdf94b0d772893c5339db6b0f9c471e05b"
     },
     {
+      "path": "core/src/aura_core/application/research_notices.py",
+      "sha256": "f1d509d6f5288373425ef11b5f362cca3e2b38581666b8ea299895052aacabb6"
+    },
+    {
       "path": "core/src/aura_core/application/safe_live_status.py",
       "sha256": "a9ac5d9f4c8026912b38a01abdd125cfc89483e83b7d0d65f74efee9d85afa44"
     },
@@ -701,6 +1077,10 @@
       "sha256": "13c3fd33f7045acdcc539c007a48cb47308a871631a08185fc8995c93c365a63"
     },
     {
+      "path": "core/src/aura_core/application/semantic_intent_review.py",
+      "sha256": "cd0380e592d738d0fb63e22cff4fd5548fc19688cf25dd00910efdf58894ff5c"
+    },
+    {
       "path": "core/src/aura_core/application/service.py",
       "sha256": "ad5f2173820f2b4fc14e92acea7f0a4eb1ae8253398f4bfb22f3760f60f4d2fc"
     },
@@ -718,7 +1098,7 @@
     },
     {
       "path": "core/src/aura_core/application/speech_api.py",
-      "sha256": "f3a152c3b5b77e39971d858c079e46bb6349252ef202d5f4aeb44043188ae71c"
+      "sha256": "69918c3bbb0e3f4b58a9edd5cd14dd277abb07269db512e77a06476161c93370"
     },
     {
       "path": "core/src/aura_core/application/stage_c_api.py",
@@ -750,7 +1130,7 @@
     },
     {
       "path": "core/src/aura_core/application/system_telemetry.py",
-      "sha256": "0bd9090e24d4ca76a4458fe275874c4d75a27ff68da8ce7e9e9d2c208ccf0505"
+      "sha256": "1ba0d30b758d146aba40dfa8bcd5b9a0aec7aa75a6a06be89c415bafd48e49f7"
     },
     {
       "path": "core/src/aura_core/application/task_memory.py",
@@ -778,7 +1158,7 @@
     },
     {
       "path": "core/src/aura_core/application/ui_event_stream_api.py",
-      "sha256": "3dea0768585df9df603de393ba6b28e8a5b3c9b6a270ccb6ed90bd19bb02f0c9"
+      "sha256": "f9de6497e3f62ab1e3c1f9b9e57b061ebd401c7cf6e908bba4ccfd5b0a2184f7"
     },
     {
       "path": "core/src/aura_core/application/vision_adapters.py",
@@ -973,12 +1353,16 @@
       "sha256": "14decd174d52274bb7e72f16543d6f3003e240cb805087d20011dc9f439ff702"
     },
     {
+      "path": "core/src/aura_core/evolution/offline_feature_preview.py",
+      "sha256": "986df17f687258e4d263d046aacca8c8a5457a282c2c653d38ff4452918fcfda"
+    },
+    {
       "path": "core/src/aura_core/evolution/owner_authority.py",
       "sha256": "df655c3a98ae2414f7ece2fa70ff6a2e277e23f7f22346b8a6add89663e79690"
     },
     {
       "path": "core/src/aura_core/evolution/owner_challenge.py",
-      "sha256": "58e6b459b2f92f8e1b50ba2bb3c9a828523cc6784a7da68a6d3eb57075c48779"
+      "sha256": "6ef9ab23dff9c4718bb2a845488430cd03f4c960e7234ab525c80472d1c1351d"
     },
     {
       "path": "core/src/aura_core/evolution/owner_cli.py",
@@ -986,7 +1370,7 @@
     },
     {
       "path": "core/src/aura_core/evolution/owner_control_plane.py",
-      "sha256": "1342d3cf4b776ae608329f21f6bd3283d0d2779cd87f59155691969bc4fbb4ce"
+      "sha256": "7e79e078362c1eb8197626c7ee301320dae9418ec6b124e47665bddfe00f022c"
     },
     {
       "path": "core/src/aura_core/evolution/owner_control_plane_http.py",
@@ -1022,11 +1406,11 @@
     },
     {
       "path": "core/src/aura_core/evolution/owner_review.html",
-      "sha256": "9a585db8766777fdee98cc79800f2175adb05f4b242437f86f5a550b192df397"
+      "sha256": "c739b58ad2675a635bc9b8910c8560a2f0167e44680e869bfa270782b3a8c4a0"
     },
     {
       "path": "core/src/aura_core/evolution/owner_review.js",
-      "sha256": "17dd75b52328f747e518a99054633e4be9c9a3141ef2044555ee1806a9f50c6e"
+      "sha256": "7525ff06e5bc2dedef2c72c61f377927f3aa00c2339bf8f6ac190c2f0d35758a"
     },
     {
       "path": "core/src/aura_core/evolution/sandbox_attestor.py",
@@ -1593,6 +1977,10 @@
       "sha256": "a498844d6e617e37fd3485fdc0c1db95a3e0d47b857f49152f416a62911f9a8e"
     },
     {
+      "path": "core/src/aura_core/providers/ocr_png_gate.py",
+      "sha256": "2b230aa4f156ec68b20dbce882f2cc94c5c96793314196f27b3013e18fd4a6ee"
+    },
+    {
       "path": "core/src/aura_core/providers/ollama_vision_mcp.py",
       "sha256": "68d3f18d979f5a90c62bd02852e7297d59753d01bf1c44fa41a66225a0caa8e9"
     },
@@ -1610,7 +1998,7 @@
     },
     {
       "path": "core/src/aura_core/providers/tesseract_ocr_mcp.py",
-      "sha256": "8d52dd384437b07c7d218bfc5988a446527f92b825171ea6505ea571ce3194fb"
+      "sha256": "94e78928d30202da73a94c24f8c42c40e36e78874a1b5f9e418239b658cb781b"
     },
     {
       "path": "core/src/aura_core/release/manifest.py",
@@ -1882,7 +2270,7 @@
     },
     {
       "path": "core/tests/test_full_duplex_session.py",
-      "sha256": "938f853a7e131306a1c169521538fc41419a2782e8d0f71488cf07cc210e3d82"
+      "sha256": "aa1222b2994f2d799f48b5948a124ab68bcb4674e851a1922561b36b08ae8d8b"
     },
     {
       "path": "core/tests/test_jarvis_new_subsystems.py",
@@ -1918,7 +2306,7 @@
     },
     {
       "path": "core/tests/test_voice_transcription_api.py",
-      "sha256": "a28fa89d7f0f1e77b425012a0ae07d2fe63e131866eac5d59e1585e2afee98aa"
+      "sha256": "606f157eaf95bf71b9fe5a13c664790fd1b34173223a198fc4b4e24a14fccf38"
     },
     {
       "path": "core/uv.lock",
@@ -1930,7 +2318,7 @@
     },
     {
       "path": "docs/22_IMPLEMENTATION/AURA_JARVIS_LOCAL_SUBSYSTEMS.md",
-      "sha256": "cc4dea39414053c30ac9bd606d74f4eeaf63488e25e98e337bce3a307f5920e0"
+      "sha256": "957123ca306da7fd1bda9debafeb1424125869df5ece5ffe5141d948430b50d2"
     },
     {
       "path": "docs/aura-f27-operator-acceptance.md",
@@ -1945,6 +2333,14 @@
       "sha256": "35c43cb734ed0505b72a50dcb8c8d2b0c7aebddb73b6af8916cc41f61767151f"
     },
     {
+      "path": "scripts/check_local_hand_assets.py",
+      "sha256": "5a145786989907617c45796490e1d99c25fed1db40ceaf7017f3d4b053781f1e"
+    },
+    {
+      "path": "scripts/check_offline_hand_wasm.mjs",
+      "sha256": "c781d301ea0d967ee6f7d9d92fc66edd597b70fe7ff82a5361e31131e356283a"
+    },
+    {
       "path": "scripts/Invoke-AuraF27BuildRuntime.ps1",
       "sha256": "b3cd00bc3eaedcac980d6f9ffefe03ea8534596ba8138ff60c5e7b4a111f1475"
     },
@@ -1955,6 +2351,10 @@
     {
       "path": "scripts/launch-aura-desktop.ps1",
       "sha256": "5f0fa6526427aa9fdc75b4a98d62004a3c796409e9a4d2a3acaaaaa8265e4607"
+    },
+    {
+      "path": "scripts/offline-hand-asset-pins.json",
+      "sha256": "a8bff79973e1b8d7dec44e7efedd0ae27b06ac8b5af7628dcabac1debb3f3430"
     },
     {
       "path": "scripts/Register-AuraIndependentAttestor.ps1",

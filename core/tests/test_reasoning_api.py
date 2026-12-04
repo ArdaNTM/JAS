@@ -69,3 +69,18 @@ def test_reasoning_execute_requires_runtime_instead_of_bypassing_gateway() -> No
 
     assert response.status_code == 503
     assert response.json()["detail"] == "Agent runtime is not configured"
+
+
+def test_research_notice_route_uses_authenticated_principal_not_query_selection():
+    client = make_client()
+    url = "/api/reasoning/completion-notice"
+    auth = {"Authorization": "Bearer " + "test-token-" + "x" * 40}
+    buffer = client.app.state.research_completion_notices
+    buffer.publish(principal_id="guest")
+    assert client.get(url).status_code == 401
+    assert client.get(url + "?principal_id=guest", headers=auth).json() == {"notice": None}
+    buffer.publish(principal_id="local_owner")
+    response = client.get(url, headers=auth)
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    assert response.json()["notice"]["code"] == "research_completed"
+    assert "local_owner" not in response.text

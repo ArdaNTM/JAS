@@ -1,0 +1,72 @@
+{
+  "schema": "aura.offline-hand-assets.v1",
+  "runtime": {
+    "module": [
+      "ort.wasm.min.mjs",
+      48259,
+      "6ef726f355b791129f7ddf3f62e7877a16b9b777abe87004b8ab306e6b9cf265"
+    ],
+    "glue": [
+      "ort-wasm-simd-threaded.mjs",
+      20856,
+      "30dd851d9c00622940500f71ddd2ff8820c5cb65270816080175b958705385a8"
+    ],
+    "wasm": [
+      "ort-wasm-simd-threaded.wasm",
+      11210254,
+      "71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4"
+    ]
+  },
+  "models": [
+    {
+      "role": "palm",
+      "file": [
+        "palm_detection_mediapipe_2023feb.onnx",
+        3905734,
+        "78ff51c38496b7fc8b8ebdb6cc8c1abb02fa6c38427c6848254cdaba57fcce7c"
+      ],
+      "side": 192,
+      "outputs": [
+        [
+          1,
+          2016,
+          18
+        ],
+        [
+          1,
+          2016,
+          1
+        ]
+      ],
+      "blankLimit": 0
+    },
+    {
+      "role": "landmarks",
+      "file": [
+        "handpose_estimation_mediapipe_2023feb.onnx",
+        4099621,
+        "db0898ae717b76b075d9bf563af315b29562e11f8df5027a1ef07b02bef6d81c"
+      ],
+      "side": 224,
+      "outputs": [
+        [
+          1,
+          63
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          63
+        ]
+      ],
+      "blankLimit": 0.5
+    }
+  ]
+}

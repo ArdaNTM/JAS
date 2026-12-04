@@ -145,17 +145,29 @@ class FasterWhisperRecognizer:
             logger.warning("STT runtime unavailable; using CPU INT8")
             return "cpu", "int8"
 
-    def _load_model(self, device: str, precision: str):
+    def _load_model(self, device: str, precision: str, *, local_files_only: bool = False):
         from faster_whisper import WhisperModel
 
+        model = configured_whisper_model(device, self._model_size)
+        extras = {}
+        if local_files_only:
+            from faster_whisper.utils import download_model
+
+            if not os.path.isdir(model):
+                model = download_model(model, local_files_only=True)
+            # Even a locally cached model must have its tokenizer to avoid an
+            # independent upstream fallback in the tokenizer constructor.
+            if not os.path.isfile(os.path.join(model, "tokenizer.json")):
+                raise ValueError("Offline STT tokenizer is missing")
+            extras["local_files_only"] = True
         return WhisperModel(
-            configured_whisper_model(device, self._model_size),
-            device=device, compute_type=precision, cpu_threads=whisper_cpu_threads(),
+            model, device=device, compute_type=precision, cpu_threads=whisper_cpu_threads(), **extras,
         )
 
-    def _load(self, device: str, precision: str) -> None:
+    def _load(self, device: str, precision: str, *, local_files_only: bool = False) -> None:
         try:
-            self._model = self._load_model(device, precision)
+            extras = {"local_files_only": True} if local_files_only else {}
+            self._model = self._load_model(device, precision, **extras)
             self._active_device = device
         except ImportError:
             raise
@@ -164,22 +176,35 @@ class FasterWhisperRecognizer:
             self._active_device = None
             raise SpeechModelLoadError("Unable to initialize the local faster-whisper model") from exc
 
-    def _fallback(self) -> None:
+    def _fallback(self, *, local_files_only: bool = False) -> None:
         # Keep the latch set even if CPU model initialization itself fails.
         self._cpu_only = True
         self._model = None
         self._active_device = None
-        self._load("cpu", "int8")
+        self._load("cpu", "int8", **({"local_files_only": True} if local_files_only else {}))
 
     def transcribe_bytes(self, audio: bytes, *, language: str, options: Mapping[str, Any],
-                         force_cpu: bool = False) -> tuple[str, str]:
+                         force_cpu: bool = False, local_files_only: bool = False) -> tuple[str, str]:
         if not audio or len(audio) > 20_000_000:
             raise SpeechDecodeError("Audio payload is empty or exceeds the 20 MB limit")
+        started = clock.perf_counter()
+        durations = {"decode": 0.0, "model": 0.0, "inference": 0.0}
+
+        def timed(stage: str, operation, *args, **kwargs):
+            stage_started = clock.perf_counter()
+            try:
+                return operation(*args, **kwargs)
+            finally:
+                durations[stage] += (clock.perf_counter() - stage_started) * 1000
+
         with self._worker_lock:
+            queue_ms = (clock.perf_counter() - started) * 1000
+            fallback_attempted = False
+            load_policy = {"local_files_only": True} if local_files_only else {}
             # Decode errors are input/codec failures, not CUDA failures. The
             # same PCM buffer is retained if native inference fails lazily.
             try:
-                samples = self._decode_audio(audio)
+                samples = timed("decode", self._decode_audio, audio)
             except ImportError:
                 raise
             except ValueError as exc:
@@ -194,12 +219,13 @@ class FasterWhisperRecognizer:
             if self._model is None:
                 device, precision = self._runtime()
                 try:
-                    self._load(device, precision)
+                    timed("model", self._load, device, precision, **load_policy)
                 except SpeechModelLoadError:
                     if device != "cuda":
                         raise
                     logger.warning("STT CUDA model load failed; using CPU INT8", exc_info=True)
-                    self._fallback()
+                    fallback_attempted = True
+                    timed("model", self._fallback, **load_policy)
 
             def infer() -> tuple[str, str]:
                 try:
@@ -211,13 +237,24 @@ class FasterWhisperRecognizer:
                     raise SpeechTranscriptionError("Local faster-whisper inference failed") from exc
 
             try:
-                return infer()
+                result = timed("inference", infer)
             except SpeechTranscriptionError:
                 if self._active_device != "cuda":
                     raise
                 logger.warning("STT CUDA inference failed; retrying same samples on CPU INT8", exc_info=True)
-                self._fallback()
-                return infer()
+                fallback_attempted = True
+                timed("model", self._fallback, **load_policy)
+                result = timed("inference", infer)
+
+            # No audio, transcript, prompt, or model path in the timing record.
+            logger.info(
+                "STT timings: device=%s fallback_attempted=%s queue_ms=%.1f "
+                "decode_ms=%.1f model_ms=%.1f inference_ms=%.1f total_ms=%.1f",
+                self._active_device, fallback_attempted, queue_ms, durations["decode"],
+                durations["model"], durations["inference"],
+                (clock.perf_counter() - started) * 1000,
+            )
+            return result
 
     def _transcribe_sync(self, audio: bytes) -> str:
         text, _ = self.transcribe_bytes(

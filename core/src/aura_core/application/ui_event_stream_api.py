@@ -24,6 +24,23 @@ _UI_EVENT_ALLOWLIST = frozenset({
     "HUDVisionScanStarted",
     "HUDVisionScanEnded",
 })
+_OPERATIONAL_WARNING_CODES = {
+    "ServiceFailed": "service_failed",
+    "CapabilityUnavailable": "capability_unavailable",
+}
+
+
+def project_ui_event(event: dict[str, object]) -> dict[str, object] | None:
+    name = event.get("event")
+    if type(name) is not str:
+        return None
+    if name in _OPERATIONAL_WARNING_CODES:
+        # Keep identifiers, provider errors, text and credentials out of this stream.
+        return {"event": "AURAOperationalWarning", "timestamp": event.get("timestamp"),
+                "data": {"code": _OPERATIONAL_WARNING_CODES[name]}}
+    return event if name in _UI_EVENT_ALLOWLIST else None
+
+
 SSE_HEARTBEAT_SECONDS = 15.0
 
 
@@ -67,7 +84,8 @@ async def ui_event_stream(request: Request) -> StreamingResponse:
 
                 if await request.is_disconnected():
                     break
-                if event.get("event") not in _UI_EVENT_ALLOWLIST:
+                projected = project_ui_event(event)
+                if projected is None:
                     continue
                 try:
                     event_time = datetime.fromisoformat(str(event.get("timestamp", "")))
@@ -77,7 +95,7 @@ async def ui_event_stream(request: Request) -> StreamingResponse:
                         continue
                 except ValueError:
                     continue
-                payload = json.dumps(event, ensure_ascii=False, separators=(",", ":"))
+                payload = json.dumps(projected, ensure_ascii=False, separators=(",", ":"))
                 yield f"data: {payload}\n\n"
         except asyncio.CancelledError:
             raise

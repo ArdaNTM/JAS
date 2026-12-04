@@ -4,6 +4,14 @@ on:
   pull_request:
     paths:
       - "scripts/Start-AURA.bat"
+      - "scripts/Verify-AURA.bat"
+      - "scripts/verify_aura_windows.py"
+      - "scripts/check_windows_bundle_inputs.py"
+      - "version_lock/windows-data-services.baseline-candidate.json"
+      - "version_lock/windows-data-services.oci-metadata/*.json"
+      - "core/tests/test_windows_bundle_inputs.py"
+      - "core/tests/test_verify_aura_windows.py"
+      - "core/deployment/docker-compose*.yml"
       - "scripts/start_aura.ps1"
       - "scripts/aura-app-window.ps1"
       - "scripts/aura-env.ps1"
@@ -49,6 +57,14 @@ on:
       - "fix/**"
     paths:
       - "scripts/Start-AURA.bat"
+      - "scripts/Verify-AURA.bat"
+      - "scripts/verify_aura_windows.py"
+      - "scripts/check_windows_bundle_inputs.py"
+      - "version_lock/windows-data-services.baseline-candidate.json"
+      - "version_lock/windows-data-services.oci-metadata/*.json"
+      - "core/tests/test_windows_bundle_inputs.py"
+      - "core/tests/test_verify_aura_windows.py"
+      - "core/deployment/docker-compose*.yml"
       - "scripts/start_aura.ps1"
       - "scripts/aura-app-window.ps1"
       - "scripts/aura-env.ps1"
@@ -178,6 +194,70 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+      - name: Run one-step verification through the Windows batch entry point
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $raw = & cmd.exe /d /c 'scripts\Verify-AURA.bat --json'
+          $verifierExit = $LASTEXITCODE
+          $summary = ($raw -join "`n") | ConvertFrom-Json -ErrorAction Stop
+          if (-not $summary.host_is_windows -or $summary.windows_live_acceptance -ne 'not-verified') {
+            throw 'Windows smoke must not claim live acceptance'
+          }
+          if ($summary.automatic_checks.'release-integrity' -ne 'passed' -or
+              $summary.automatic_checks.'synthetic-hud' -ne 'passed') {
+            throw 'Automatic verification failed or was skipped'
+          }
+          $bundleStatus = $summary.automatic_checks.'offline-bundle-inputs'
+          $candidate = @($summary.offline_bundle_inputs.candidate_oci_metadata)
+          if ($candidate.Count -ne 2 -or @($candidate | Where-Object { $_.status -ne 'metadata-verified' }).Count -ne 0) {
+            throw 'Windows candidate OCI metadata did not match pinned bytes and platform.'
+          }
+          if ($summary.offline_bundle_inputs.offline_artifacts_verified -or $summary.offline_bundle_inputs.windows_install_verified) {
+            throw 'Candidate metadata must not claim artifact or installation verification.'
+          }
+          $planRaw = & python -B scripts/check_windows_bundle_inputs.py --candidate-blob-plan
+          if ($LASTEXITCODE -ne 0) { throw 'Offline blob plan generation failed.' }
+          $plan = ($planRaw -join "`n") | ConvertFrom-Json -ErrorAction Stop
+          if ($plan.status -ne 'candidate-plan-only' -or $plan.platform -ne 'linux/amd64' -or
+              $plan.image_layers_verified -or $plan.release_approved -or $plan.windows_install_verified -or
+              $plan.total_unique_blob_bytes -le 0 -or
+              $plan.services.postgres.image_ref -notmatch '^docker.io/library/postgres@sha256:[0-9a-f]{64}$' -or
+              $plan.services.qdrant.image_ref -notmatch '^docker.io/qdrant/qdrant@sha256:[0-9a-f]{64}$') {
+            throw 'Unexpected offline blob plan scope or immutable image references.'
+          }
+          $emptyCache = Join-Path $env:RUNNER_TEMP ("aura-empty-cache-" + [guid]::NewGuid().ToString("N"))
+          [void](New-Item -ItemType Directory -Path $emptyCache -ErrorAction Stop)
+          try {
+            $cacheRaw = & python -B scripts/check_windows_bundle_inputs.py --check-candidate-cache $emptyCache
+            $cacheExit = $LASTEXITCODE
+            $cache = ($cacheRaw -join "`n") | ConvertFrom-Json -ErrorAction Stop
+            if ($cacheExit -ne 1 -or $cache.expected_blobs -le 0 -or
+                $cache.counts.missing -ne $cache.expected_blobs -or
+                $cache.candidate_payload_bytes_verified -or $cache.release_approved -or $cache.windows_install_verified) {
+              throw 'Empty Windows candidate cache should remain unverified.'
+            }
+          } finally {
+            Remove-Item -LiteralPath $emptyCache
+          }
+          $expected = if ($bundleStatus -eq 'passed') { 0 } elseif ($bundleStatus -eq 'not-ready') { 1 } else { -1 }
+          if ($verifierExit -ne $expected -or $expected -lt 0) {
+            throw "Unexpected verifier exit/status: $verifierExit / $bundleStatus"
+          }
+          $shareRaw = & cmd.exe /d /c 'scripts\Verify-AURA.bat --share-safe'
+          $shareExit = $LASTEXITCODE
+          $share = ($shareRaw -join "`n") | ConvertFrom-Json -ErrorAction Stop
+          if ($shareExit -ne $expected -or $share.schema -ne 'aura-verification-summary-v1' -or
+              $share.release_digest -notmatch '^sha256:[0-9a-f]{64}$' -or
+              $share.windows_live_acceptance -ne 'not-verified' -or
+              $share.automatic_checks.'synthetic-hud' -ne 'passed') {
+            throw 'Unexpected share-safe verifier status'
+          }
+          $allowed = @('schema', 'host_is_windows', 'release_digest', 'automatic_checks', 'windows_live_acceptance', 'manual_checks_not_run')
+          if (Compare-Object $allowed @($share.PSObject.Properties.Name)) {
+            throw 'Share-safe output has unexpected fields'
+          }
+          $global:LASTEXITCODE = 0
       - name: Piper Unicode configuration regression (Windows PowerShell 5.1)
         shell: cmd
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\test-piper-voice-config.ps1

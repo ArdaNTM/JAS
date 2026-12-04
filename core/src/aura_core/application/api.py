@@ -17,8 +17,8 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi.responses import JSONResponse, Response, StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from aura_core.agent.runtime import Plan, PlanStep, Task
 from aura_core.application.bootstrap import create_application
@@ -42,9 +42,12 @@ from aura_core.application.background_thinking import IdleMemoryReflectionDaemon
 from aura_core.evolution.autonomous_analyzer import AutonomousAnalyzer
 from aura_core.evolution.self_discovery_api import continuous_router
 from aura_core.evolution.evolution_planner import EvolutionPlanner, ProactiveEvolutionCoordinator
+from aura_core.evolution.offline_feature_preview import apply_offline_feature_preview
 from aura_core.evolution.self_patch_review import SelfPatchReview
 from aura_core.application.task_memory import TaskMemoryCoordinator
 from aura_core.application.ollama_completion import OllamaJSONCompletionProvider
+from aura_core.application.semantic_intent_review import advisory_intent, numeric_loopback_base
+from aura_core.application.research_notices import ResearchCompletionNotices
 from aura_core.application.self_tool_synthesis import ToolCandidate
 from aura_core.application.persona_policy import PersonaPolicy
 from aura_core.application.reflexion import ExperimentBudget, ProceduralSkillLibrary, ReflexionExperimentLoop
@@ -184,6 +187,7 @@ def transcribe_audio_bytes(
     suffix: str = ".webm",
     *,
     _force_cpu: bool = False,
+    local_files_only: bool = False,
 ) -> tuple[str, str]:
     """Decode and transcribe locally through the process-owned voice runtime.
 
@@ -209,6 +213,7 @@ def transcribe_audio_bytes(
 
     return shared_whisper_recognizer().transcribe_bytes(
         audio_bytes, language=language, options=options, force_cpu=_force_cpu,
+        **({"local_files_only": True} if local_files_only else {}),
     )
 
 
@@ -388,11 +393,17 @@ class AssistantRespondResponse(BaseModel):
     model: str
     degraded: bool = False
 
+class SemanticIntentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    text: str = Field(min_length=1, max_length=400)
+
+
 class SpeechTranscriptionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     audio_base64: str = Field(min_length=1, max_length=16_000_000)
     mime_type: str = Field(default="audio/webm", min_length=1, max_length=100)
     language: str = Field(default="tr", min_length=2, max_length=10)
+    benchmark_local_only: StrictBool = False
 
 
 class SpeechTranscriptionResponse(BaseModel):
@@ -648,6 +659,7 @@ def create_api(
                 or parsed_endpoint.query or parsed_endpoint.fragment):
             raise RuntimeError("Evolution source inspection requires an exact loopback Ollama endpoint")
     self_patch_enabled = os.getenv("AURA_EVOLUTION_SELF_PATCH_ENABLED", "0").strip() == "1"
+    app.state.self_patch_requested = self_patch_enabled
     self_patch_review = None
     if self_patch_enabled:
         if not introspect_enabled:
@@ -656,6 +668,7 @@ def create_api(
         if not directory:
             raise RuntimeError("Preprovisioned private self-patch review directory required")
         self_patch_review = SelfPatchReview(evolution_root, directory)
+    app.state.self_patch_review_configured = self_patch_review is not None
     app.state.evolution_review = (
         ProactiveEvolutionCoordinator(
             base_evolution,
@@ -918,6 +931,16 @@ def create_api(
     def get_metrics() -> dict[str, int | float]:
         return metrics.snapshot()
 
+    app.state.research_completion_notices = ResearchCompletionNotices()
+
+    @app.get("/api/reasoning/completion-notice")
+    def research_completion_notice(
+        http_request: Request, principal_id: str = Depends(authenticated_principal),
+    ) -> JSONResponse:
+        require_local_client(http_request)
+        return JSONResponse({"notice": app.state.research_completion_notices.latest(principal_id=principal_id)},
+                            headers={"Cache-Control": "no-store"})
+
     @app.post("/api/reasoning/execute")
     async def reasoning_execute(
         request: ReasoningExecuteRequest,
@@ -1060,6 +1083,7 @@ def create_api(
             )
             raise HTTPException(status_code=502, detail="Research completed but response composition failed")
 
+        app.state.research_completion_notices.publish(principal_id=principal_id)
         return {
             "task_id": task_id,
             "plan_id": execution.plan_id,
@@ -1708,6 +1732,56 @@ def create_api(
             "tool_execution_performed": False,
         }
 
+    @app.post("/api/evolution/offline-image-example")
+    def evolution_offline_image_example(
+        http_request: Request,
+        principal_id: str = Depends(authenticated_principal),
+    ) -> JSONResponse:
+        """Apply a fixed built-in recipe to generated pixels, never caller data."""
+        require_local_client(http_request)
+        if principal_id != "local_owner":
+            raise HTTPException(status_code=403, detail="Local Owner preview required")
+        colors = ((226, 73, 92), (249, 183, 76), (94, 210, 156),
+                  (55, 188, 228), (155, 124, 255), (37, 54, 80))
+        pixels = bytes(channel for color in colors for channel in color)
+        result = apply_offline_feature_preview(
+            {"recipe_id": "grayscale-rgb-v1"}, pixels, width=3, height=2,
+        )
+        return JSONResponse({
+            "recipe_id": result.recipe_id,
+            "original": colors,
+            "processed": [list(result.rgb[i:i + 3]) for i in range(0, len(result.rgb), 3)],
+            "input_sha256": result.input_sha256,
+            "output_sha256": result.output_sha256,
+        }, headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/evolution/activation-readiness")
+    def evolution_activation_readiness(
+        http_request: Request,
+        principal_id: str = Depends(authenticated_principal),
+    ) -> JSONResponse:
+        """Report composition only; never probe a camera, broker, or Owner credential."""
+        require_local_client(http_request)
+        if principal_id != "local_owner":
+            raise HTTPException(status_code=403, detail="Local Owner readiness review required")
+        facts = (
+            ("iot", getattr(app.state, "jarvis_iot_requested", False) is True,
+             bool(getattr(app.state, "jarvis_iot", None))),
+            ("face_review", getattr(app.state, "jarvis_face_requested", False) is True,
+             getattr(app.state, "jarvis_face_configuration_validated", False) is True
+             and getattr(app.state, "jarvis_face", None) is not None),
+            ("self_patch_review", getattr(app.state, "self_patch_requested", False) is True,
+             getattr(app.state, "self_patch_review_configured", False) is True),
+        )
+        return JSONResponse({
+            "items": [
+                {"id": key, "status": "off" if not requested else "configured" if prepared else "incomplete"}
+                for key, requested, prepared in facts
+            ],
+            "authorization_granted": False,
+            "activation_performed": False,
+        }, headers={"Cache-Control": "no-store"})
+
     @app.get("/api/evolution/status")
     def evolution_status(
         http_request: Request,
@@ -1807,13 +1881,49 @@ def create_api(
             return {"mode": "disabled", "groups": [], "authorization_granted": False}
         return worker.goal_tree()
 
+    intent_enabled = os.getenv("AURA_SEMANTIC_INTENT_REVIEW_ENABLED", "0") == "1"
+    intent_base = numeric_loopback_base(resolved_backend_config.endpoint)
+    intent_model = (OllamaJSONCompletionProvider(
+        base_url=intent_base, model=config.model, timeout_seconds=6.0, trust_env=False,
+    ) if intent_enabled and config.runtime.casefold() == "ollama" and intent_base else None)
+    intent_lock = asyncio.Lock()
+
+    @app.post("/api/assistant/intent-review")
+    async def review_semantic_intent(
+        body: SemanticIntentRequest,
+        http_request: Request,
+        principal_id: str = Depends(authenticated_principal),
+    ) -> JSONResponse:
+        require_local_client(http_request)
+        if principal_id != "local_owner":
+            raise HTTPException(status_code=403, detail="Local Owner intent review required")
+        headers = {"Cache-Control": "no-store"}
+        if intent_model is None:
+            return JSONResponse({"status": "disabled", "intent": "unknown"}, headers=headers)
+        if intent_lock.locked():
+            raise HTTPException(status_code=429, detail="Intent review already in progress")
+        async with intent_lock:
+            try:
+                async with asyncio.timeout(7):
+                    intent = await advisory_intent(intent_model, body.text)
+            except Exception:
+                # The input and provider payload must not appear in client errors or logs.
+                return JSONResponse({"status": "unavailable", "intent": "unknown"}, headers=headers)
+        return JSONResponse({"status": "advisory", "intent": intent}, headers=headers)
+
     @app.get("/api/background-thinking/status")
     def background_thinking_status(
         http_request: Request,
+        response: Response,
         principal_id: str = Depends(authenticated_principal),
     ) -> dict[str, object]:
         require_local_client(http_request)
+        response.headers["Cache-Control"] = "no-store"
         reflection = app.state.background_thinking
+        # The local HTTP principal is deployment-controlled. Never show one
+        # principal the reflection queue configured for another principal.
+        if reflection is not None and reflection.principal_id != principal_id:
+            raise HTTPException(status_code=403, detail="Reflection is outside the authenticated memory scope")
         return reflection.status() if reflection is not None else {
             "enabled": False,
             "mode": "disabled",
@@ -1823,12 +1933,18 @@ def create_api(
     @app.get("/api/background-thinking/proposals")
     def background_thinking_proposals(
         http_request: Request,
+        response: Response,
         limit: int = 20,
         principal_id: str = Depends(authenticated_principal),
     ) -> dict[str, object]:
         require_local_client(http_request)
         bounded_limit = max(1, min(limit, 50))
+        response.headers["Cache-Control"] = "no-store"
         reflection = app.state.background_thinking
+        # The local HTTP principal is deployment-controlled. Never show one
+        # principal the reflection queue configured for another principal.
+        if reflection is not None and reflection.principal_id != principal_id:
+            raise HTTPException(status_code=403, detail="Reflection is outside the authenticated memory scope")
         return {
             "items": reflection.list_proposals(limit=bounded_limit) if reflection is not None else [],
             "mode": "reviewable_suggestions_only" if reflection is not None else "disabled",
@@ -2010,7 +2126,8 @@ def create_api(
 
         try:
             text, detected_language = await asyncio.to_thread(
-                transcribe_audio_bytes, audio_bytes, request.language, suffix
+                transcribe_audio_bytes, audio_bytes, request.language, suffix,
+                **({"local_files_only": True} if request.benchmark_local_only else {}),
             )
         except ImportError as exc:
             return failure_response(
@@ -2024,6 +2141,8 @@ def create_api(
             return failure_response(
                 503,
                 "stt_model_load_failed",
+                "Install or select a complete local STT package before running the offline benchmark."
+                if request.benchmark_local_only else
                 "The local STT model could not be loaded. Check AURA_STT_MODEL, AURA_STT_DEVICE, and AURA_STT_COMPUTE_TYPE, plus local model-cache or download availability. The server log contains the diagnostic traceback.",
                 exc,
                 False,

@@ -312,11 +312,11 @@ export async function streamAssistantResponse(
   }
 }
 
-export function synthesizeLocalSpeech(text: string): Promise<{
+export function synthesizeLocalSpeech(text: string, signal?: AbortSignal): Promise<{
   mime_type: string;
   audio_base64: string;
 }> {
-  return request("/api/speech/synthesize", { method: "POST", body: JSON.stringify({ text }) });
+  return request("/api/speech/synthesize", { method: "POST", signal, body: JSON.stringify({ text }) });
 }
 
 
@@ -372,6 +372,28 @@ export function analyzeLocalVision(body: {
   prompt: string;
 }): Promise<{ model: string; analysis: string; provider: string; cloud_used: boolean }> {
   return request("/api/vision/analyze", { method: "POST", body: JSON.stringify(body) });
+}
+
+export async function readSelectedLocalPng(body: {
+  image_base64: string;
+  language: "tur" | "eng" | "eng+tur";
+  confirmed: true;
+}, signal?: AbortSignal): Promise<{ text: string; language: string; trust: string; cloud_used: false }> {
+  // OCR uses only the same-origin loopback UI proxy, never a custom API origin.
+  if (API_BASE || window.location.protocol !== "http:" || window.location.hostname !== "127.0.0.1") {
+    throw new Error("Yerel OCR yalnızca AURA’nın 127.0.0.1 arayüzünde kullanılabilir.");
+  }
+  try {
+    return await request("/api/vision/ocr", {
+      method: "POST", cache: "no-store", redirect: "error", signal, body: JSON.stringify(body),
+    });
+  } catch (error) {
+    if (error instanceof AuraApiError && error.status === 503 &&
+        error.details === "ocr_turkish_data_unavailable") {
+      throw new Error("Türkçe OCR dil paketi (tur.traineddata) eksik veya okunamıyor. İngilizceye otomatik geçilmedi.");
+    }
+    throw error;
+  }
 }
 
 export function synthesizeToolProposal(body: {
@@ -567,4 +589,139 @@ export interface PendingApproval {
 }
 export function getPendingApprovals(): Promise<PendingApproval[]> {
   return request("/api/approvals", { cache: "no-store" });
+}
+
+export type OfflineImageExample = {
+  recipe_id: "grayscale-rgb-v1";
+  original: [number, number, number][];
+  processed: [number, number, number][];
+  input_sha256: string;
+  output_sha256: string;
+};
+
+export function applyOfflineImageExample(): Promise<OfflineImageExample> {
+  return request("/api/evolution/offline-image-example", { method: "POST", cache: "no-store" });
+}
+
+export type MemoryReflectionKind =
+  | "possible_memory_link"
+  | "possible_repeated_lesson"
+  | "possible_memory_contradiction";
+
+export interface MemoryReflectionProposal {
+  proposal_id: string;
+  kind: MemoryReflectionKind;
+  source_memory_id?: string;
+  target_memory_id?: string;
+  evidence_memory_ids?: string[];
+  shared_concepts?: string[];
+  confidence?: number;
+  review_required: true;
+  execution_performed: false;
+}
+
+export function getMemoryReflectionProposals(signal?: AbortSignal): Promise<{
+  mode: "reviewable_suggestions_only" | "disabled";
+  items: MemoryReflectionProposal[];
+}> {
+  return request("/api/background-thinking/proposals?limit=50", {
+    method: "GET", cache: "no-store", signal,
+  });
+}
+
+export function reviewSemanticIntent(text: string, signal?: AbortSignal): Promise<{
+  status: "disabled" | "unavailable" | "advisory";
+  intent: "agenda" | "system_status" | "scene_view" | "unknown";
+}> {
+  return request("/api/assistant/intent-review", { method: "POST", cache: "no-store", signal, body: JSON.stringify({ text }) });
+}
+
+export function canBenchmarkLocalTts() {
+  return !API_BASE && typeof window !== "undefined" && window.top === window && window.isSecureContext
+    && window.location.protocol === "http:" && window.location.hostname === "127.0.0.1";
+}
+
+export function requestLocalBenchmarkTts(text: string, signal: AbortSignal) {
+  if (!canBenchmarkLocalTts()) {
+    throw new Error("Ses ölçümü yalnızca yerel AURA oturumunda kullanılabilir.");
+  }
+  return request<{ mime_type: string; audio_base64: string }>("/api/speech/synthesize", {
+    method: "POST", cache: "no-store", redirect: "error", signal, body: JSON.stringify({ text }),
+  });
+}
+
+export function requestLocalBenchmarkStt(audio: { audio_base64: string; mime_type: "audio/wav" }, signal: AbortSignal) {
+  if (!canBenchmarkLocalTts() || audio.mime_type !== "audio/wav" ||
+      audio.audio_base64.length < 60 || audio.audio_base64.length > 2_000_000) {
+    throw new Error("Konuşma tanıma ölçümü yerel ve sınırlı bir WAV örneği gerektirir.");
+  }
+  return request<SpeechTranscriptionResponse>("/api/speech/transcribe", {
+    method: "POST", cache: "no-store", redirect: "error", signal,
+    body: JSON.stringify({ audio_base64: audio.audio_base64, mime_type: "audio/wav", language: "tr", benchmark_local_only: true }),
+  });
+}
+
+export type VoiceReadiness = {
+  full_duplex_available: boolean;
+  sherpa_onnx: { enabled: boolean; available: boolean; reason: string };
+  tts_readiness: { provider: "piper" | "kokoro" | null; registered: boolean; turkish_config_validated: boolean };
+};
+export function getVoiceReadiness(signal?: AbortSignal): Promise<VoiceReadiness> {
+  return request("/api/speech/health", { cache: "no-store", signal });
+}
+
+export function getActivationReadiness(signal?: AbortSignal): Promise<{
+  items: Array<{ id: "iot" | "face_review" | "self_patch_review"; status: "off" | "incomplete" | "configured" }>;
+  authorization_granted: false;
+  activation_performed: false;
+}> {
+  return request("/api/evolution/activation-readiness", { cache: "no-store", signal });
+}
+
+export function getResearchCompletionNotice(signal?: AbortSignal): Promise<{ notice: unknown }> {
+  return request("/api/reasoning/completion-notice", { cache: "no-store", signal });
+}
+
+export function canWatchLocalDisk() {
+  return !API_BASE && typeof window !== "undefined" && window.top === window && window.isSecureContext
+    && window.location.protocol === "http:" && window.location.hostname === "127.0.0.1";
+}
+
+export async function readLocalDiskBand(signal: AbortSignal): Promise<unknown> {
+  if (!canWatchLocalDisk()) throw new Error("Disk uyarısı yalnızca yerel AURA oturumunda kullanılabilir.");
+  const body = await request<{ band?: unknown }>("/api/runtime/disk-warning", {
+    cache: "no-store", redirect: "error", signal,
+  });
+  return body?.band;
+}
+
+export function canReviewLocalEmail() {
+  return !API_BASE && typeof window !== "undefined" && window.top === window && window.isSecureContext
+    && window.location.protocol === "http:" && window.location.hostname === "127.0.0.1";
+}
+
+export function reviewSelectedEmailFile(file: File, signal: AbortSignal): Promise<{
+  subject: string;
+  lines: Array<{ line: number; text: string }>;
+  has_plain_text: boolean;
+  html_omitted: boolean;
+  attachments_omitted: boolean;
+}> {
+  if (!canReviewLocalEmail() || !/\.eml$/i.test(file.name) || !file.size || file.size > 128 * 1024) {
+    throw new Error("Yerel AURA oturumunda 128 KiB veya daha küçük bir .eml dosyası seç.");
+  }
+  return request("/api/mail/selected-file-review", {
+    method: "POST", cache: "no-store", redirect: "error", signal, body: file,
+    headers: { "Content-Type": "application/octet-stream", "X-Aura-Selected-Email": "1" },
+  });
+}
+
+export function canCheckLocalModels() {
+  return !API_BASE && typeof window !== "undefined" && window.top === window && window.isSecureContext
+    && window.location.protocol === "http:" && window.location.hostname === "127.0.0.1";
+}
+
+export function checkConfiguredLocalModels(signal: AbortSignal): Promise<unknown> {
+  if (!canCheckLocalModels()) throw new Error("Model kontrolü yalnızca yerel AURA oturumunda kullanılabilir.");
+  return request("/api/runtime/local-model-readiness", { cache: "no-store", redirect: "error", signal });
 }

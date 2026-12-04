@@ -49,12 +49,12 @@ The context-aware adapter extracts a short, sanitized list of domain terms from 
 Continuous background reflection is opt-in and disabled by default. To enable bounded idle-time suggestions, set:
 
 - `AURA_BACKGROUND_THINKING_ENABLED=1`
-- `AURA_BACKGROUND_THINKING_PRINCIPAL_ID=local_default`
+- `AURA_BACKGROUND_THINKING_PRINCIPAL_ID=local_owner` (set this to the same principal as `AURA_API_PRINCIPAL_ID` to review the queue)
 - `AURA_BACKGROUND_THINKING_IDLE_SECONDS=300`
 - `AURA_BACKGROUND_THINKING_INTERVAL_SECONDS=900`
 - `AURA_REFLECTION_DB=./data/background-reflection.sqlite3`
 
-The worker examines at most 20 existing records per cycle and stores at most five deterministic, lexical candidate links. It does not rewrite source memories, call an inference provider, grant permissions, invoke tools, or execute actions. Suggestions are reviewable data available from `/api/background-thinking/proposals`; status is available from `/api/background-thinking/status`. Both endpoints are local-client-only. This is bounded memory housekeeping, not unconstrained autonomous reasoning or model self-training.
+The worker examines at most 20 existing records per cycle and stores at most five lexical candidate links and five repeat/contradiction hypotheses. It does not rewrite source memories, call an inference provider, grant permissions, invoke tools, or execute actions. In Evolution, open **Hedefleri ve Hafızayı İncele** to filter the latest suggestions and inspect the associated source record IDs. This panel is read-only. The endpoints `/api/background-thinking/proposals` and `/api/background-thinking/status` are accessible only to a local, authenticated client whose configured principal matches the worker’s principal. This is bounded memory housekeeping, not unconstrained autonomous reasoning or model self-training.
 
 CUDA availability and precision depend on the installed CTranslate2 build, NVIDIA driver, CUDA runtime, and hardware. Automatic mode safely selects CPU INT8 when CUDA is unavailable. Measure end-to-end latency on the target machine before deciding whether GPU acceleration is active.
 

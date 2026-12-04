@@ -27,7 +27,8 @@ let hudRegions = [];
 let hudDrag = null;
 let hudDragTimer = null;
 let hudSequence = 0;
-const HUD_MODE = process.env.AURA_HUD_MODE === "1";
+const RECOVERY_MODE = process.env.AURA_UI_RECOVERY === "1";
+const HUD_MODE = !RECOVERY_MODE && process.env.AURA_HUD_MODE === "1";
 
 function startBackend() {
   if (backend && !backend.killed) {
@@ -77,7 +78,29 @@ function stopBackend() {
   backend = null;
 }
 
+function createRecoveryWindow() {
+  mainWindow = new BrowserWindow({
+    width: 820,
+    height: 720,
+    title: "AURA | Arayuz kurtarma",
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  mainWindow.webContents.on("will-navigate", event => event.preventDefault());
+  const built = process.env.AURA_DESKTOP_MODE === "production";
+  mainWindow.loadFile(path.join(__dirname, built ? "dist" : "public", "recovery.html"));
+  mainWindow.on("closed", () => {
+    mainWindow = null;
+    app.quit();
+  });
+}
+
 function createWindow() {
+  if (RECOVERY_MODE) return createRecoveryWindow();
   mainWindow = new BrowserWindow({
     width: 1480,
     height: 940,
@@ -408,10 +431,10 @@ app.whenReady().then(() => {
     screen.on("display-metrics-changed", syncHudWindows);
     globalShortcut.register("Control+Alt+H", toggleHudInteractive);
   } else {
-    startBackend();
+    if (!RECOVERY_MODE) startBackend();
     createWindow();
   }
-  createTray();
+  if (!RECOVERY_MODE) createTray();
 });
 
 app.on("before-quit", () => {

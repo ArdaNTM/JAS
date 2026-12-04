@@ -27,6 +27,7 @@ from aura_core.mcp.gateway import MCPGateway, MCPGatewayRequest
 from aura_core.mcp.mcp_provider import MCPTool
 from aura_core.mcp.provider import ProviderRegistry, ProviderDefinition
 from aura_core.providers.ollama_vision_mcp import _validate_image, _validate_identity
+from aura_core.providers.ocr_png_gate import normalize_ocr_png
 
 _CAP = "vision.ocr.extract"
 _OP = "vision.ocr.extract"
@@ -38,6 +39,8 @@ _MAX_IMAGE = 8 * 1024 * 1024
 _MAX_BASE64 = ((_MAX_IMAGE + 2) // 3) * 4
 _MAX_TEXT = 32000
 _MAX_STDOUT = 128000
+_TURKISH_DATA_UNAVAILABLE = "turkish-ocr-data-unavailable"
+_TURKISH_LOAD_ERROR = b"Failed loading language 'tur'"
 
 
 class OCRDenied(PermissionError):
@@ -46,6 +49,10 @@ class OCRDenied(PermissionError):
 
 class OCRUnavailable(RuntimeError):
     """Local Tesseract binary failed, timed out or returned invalid output."""
+
+
+class OCRTurkishDataUnavailable(OCRUnavailable):
+    """The selected Turkish model was missing or could not be loaded."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +71,21 @@ def _lang(language: str) -> str:
     return language
 
 
+def _trusted_tessdata_dir(value: str | None) -> str | None:
+    if value is None:
+        return None
+    if (not isinstance(value, str) or not 1 <= len(value) <= 260
+            or any(ord(char) < 32 or ord(char) == 127 for char in value)
+            or value.startswith(("//", "\\"))):
+        raise ValueError("Invalid local Tesseract data directory")
+    folder = Path(value)
+    if not folder.is_absolute() or ".." in folder.parts:
+        raise ValueError("An explicit absolute Tesseract data directory is required")
+    if any(part.is_symlink() or part.is_junction() for part in (folder, *folder.parents)):
+        raise ValueError("Tesseract data directory must not use links or junctions")
+    return str(folder)
+
+
 class LocalTesseractOCRProvider:
     """The real image-to-text subprocess backend, guarded by Gateway dispatch."""
 
@@ -71,6 +93,7 @@ class LocalTesseractOCRProvider:
         self,
         *,
         executable: str = "/usr/bin/tesseract",
+        tessdata_directory: str | None = None,
         timeout_seconds: float = 20.0,
     ) -> None:
         if (
@@ -87,6 +110,7 @@ class LocalTesseractOCRProvider:
                 or not 1 <= timeout_seconds <= 60):
             raise ValueError("OCR timeout must be 1..60 seconds")
         self._executable = str(path)
+        self._tessdata_directory = _trusted_tessdata_dir(tessdata_directory)
         self._timeout_seconds = float(timeout_seconds)
 
     async def list_tools(self) -> tuple[MCPTool, ...]:
@@ -122,23 +146,27 @@ class LocalTesseractOCRProvider:
             image = base64.b64decode(encoded, validate=True)
         except (ValueError, binascii.Error) as exc:
             raise ValueError("Invalid OCR image encoding") from exc
-        _validate_image(image)
+        safe_png = normalize_ocr_png(image)
 
+        # In mixed mode Tesseract can return English output and exit successfully
+        # after a Turkish load error. Never return that as a Turkish OCR result.
+        uses_turkish = language in {"tur", "eng+tur"}
+        options = ("--tessdata-dir", self._tessdata_directory) if self._tessdata_directory is not None else ()
         try:
             # No shell=True, no user-supplied filename, command switch or URL.
             proc = await asyncio.create_subprocess_exec(
                 self._executable,
-                "stdin", "stdout", "-l", language, "--psm", "6",
+                "stdin", "stdout", *options, "-l", language, "--psm", "6",
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.PIPE if uses_turkish else asyncio.subprocess.DEVNULL,
                 env={"LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"},
             )
         except OSError as exc:
             raise OCRUnavailable("Local Tesseract OCR is not installed or launchable") from exc
         try:
-            output, _ = await asyncio.wait_for(
-                proc.communicate(image), timeout=self._timeout_seconds,
+            output, diagnostic = await asyncio.wait_for(
+                proc.communicate(safe_png), timeout=self._timeout_seconds,
             )
         except (TimeoutError, asyncio.CancelledError) as exc:
             if proc.returncode is None:
@@ -147,6 +175,11 @@ class LocalTesseractOCRProvider:
             if isinstance(exc, asyncio.CancelledError):
                 raise
             raise OCRUnavailable("Local Tesseract OCR timed out") from exc
+        if uses_turkish:
+            if not isinstance(diagnostic, bytes) or len(diagnostic) > 8192:
+                raise OCRUnavailable("Local Tesseract OCR returned excessive diagnostics")
+            if _TURKISH_LOAD_ERROR in diagnostic.splitlines():
+                return {"status": _TURKISH_DATA_UNAVAILABLE}
         if proc.returncode != 0 or not isinstance(output, bytes) or len(output) > _MAX_STDOUT:
             raise OCRUnavailable("Local Tesseract OCR failed or returned excessive text")
         decoded = output.decode("utf-8", errors="replace").replace("\x00", "").strip()
@@ -166,6 +199,7 @@ def register_local_tesseract_ocr(
     providers: ProviderRegistry,
     capabilities: CapabilityRegistry,
     executable: str = "/usr/bin/tesseract",
+    tessdata_directory: str | None = None,
 ) -> LocalTesseractOCRProvider:
     """Explicit trusted registration with **no automatic permission policy**."""
     if not (
@@ -174,7 +208,7 @@ def register_local_tesseract_ocr(
         and isinstance(capabilities, CapabilityRegistry)
     ):
         raise TypeError("Authoritative existing Core registries are required")
-    instance = LocalTesseractOCRProvider(executable=executable)
+    instance = LocalTesseractOCRProvider(executable=executable, tessdata_directory=tessdata_directory)
     if any(x.definition.provider_id == _PROVIDER for x in providers.records()):
         raise ValueError("OCR provider is already registered")
     if capabilities.providers(_CAP):
@@ -233,6 +267,9 @@ class GovernedOCRReader:
         if response.decision is not AuthorizationDecision.ALLOW:
             raise OCRDenied("Explicit OCR PermissionEngine policy is required")
         result = response.result
+        if (language in {"tur", "eng+tur"} and response.provider_id == _PROVIDER
+                and result == {"status": _TURKISH_DATA_UNAVAILABLE}):
+            raise OCRTurkishDataUnavailable("Turkish Tesseract data unavailable")
         if (
             not isinstance(result, dict)
             or result.get("status") == "failed"

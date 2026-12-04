@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv, type ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { auraLocalHandRuntime } from "./hand-runtime/plugin.mjs";
 
 // Only the local Vite proxy sees this secret; never use VITE_ variables,
 // never send it to the browser, and never weaken Core's bearer validation.
@@ -60,6 +61,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
+      auraLocalHandRuntime(uiPort, process.env.AURA_HAND_WORKER_ASSET_DIR),
       {
         name: "aura-loopback-api-guard",
         configureServer(server: import("vite").ViteDevServer) {

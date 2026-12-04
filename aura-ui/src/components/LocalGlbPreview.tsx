@@ -1,0 +1,93 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { MAX_LOCAL_GLB_BYTES, projectLocalPart, readLocalGlbModel, type LocalGlbModel } from "../spatial/localGlbPreview";
+
+export default function LocalGlbPreview() {
+  const request = useRef(0);
+  const [picked, setPicked] = useState<File | null>(null);
+  const [model, setModel] = useState<LocalGlbModel | null>(null);
+  const [selected, setSelected] = useState(-1);
+  const [yaw, setYaw] = useState(30);
+  const [pitch, setPitch] = useState(20);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => () => { request.current++; }, []);
+
+  function reset(file: File | null) {
+    request.current++;
+    setPicked(file);
+    setModel(null);
+    setSelected(-1);
+    setYaw(30);
+    setPitch(20);
+    setWorking(false);
+    setError("");
+  }
+
+  async function openFile() {
+    if (!picked || working) return;
+    if (!/\.glb$/i.test(picked.name) || !picked.size || picked.size > MAX_LOCAL_GLB_BYTES) {
+      setError("En fazla 4 MB boyutunda dolu bir GLB dosyası seç.");
+      return;
+    }
+    const token = ++request.current;
+    setWorking(true);
+    setError("");
+    try {
+      const bytes = await picked.arrayBuffer();
+      if (token !== request.current) return;
+      const parsed = readLocalGlbModel(bytes);
+      setModel(parsed);
+      setSelected(parsed.assembly ? -1 : 0);
+      setPicked(null);
+    } catch (reason) {
+      if (token === request.current) setError(reason instanceof Error ? reason.message : "GLB okunamadı.");
+    } finally {
+      if (token === request.current) setWorking(false);
+    }
+  }
+
+  const part = selected === -1 ? model?.assembly : model?.parts[selected];
+  const path = useMemo(() => part ? projectLocalPart(part, yaw, pitch) : "", [part, yaw, pitch]);
+  return <section aria-label="Yerel GLB önizleme" className="space-y-3 rounded border border-cyan-900 p-4">
+    <h3 className="font-semibold text-cyan-100">Yerel GLB parça önizleme</h3>
+    <p className="text-sm text-slate-400">
+      Seçtiğin GLB’yi çevrimdışı, döndürülebilir tel kafes olarak incele. Birleşik sahne desteklenen parça konumlarını gösterir;
+      malzeme, doku ve animasyon gösterilmez.
+    </p>
+    <label className="block text-sm">GLB dosyası seç
+      <input type="file" accept=".glb" className="mt-2 block max-w-full" onChange={event => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = "";
+        if (file) reset(file);
+      }} />
+    </label>
+    {picked && <button className="astral-pill" type="button" disabled={working} onClick={() => void openFile()}>
+      {working ? "Yerelde okunuyor…" : "Seçtiğim GLB’yi yerelde aç"}
+    </button>}
+    {(picked || part) && <button className="astral-pill" type="button" onClick={() => reset(null)}>Önizlemeyi temizle</button>}
+    {error && <p role="alert" className="text-amber-300">{error}</p>}
+    {part && <>
+      <label className="block text-sm">Görünüm
+        <select className="ml-2 max-w-full" value={selected} onChange={event => setSelected(Number(event.currentTarget.value))}>
+          {model?.assembly && <option value={-1}>Birleşik sahne</option>}
+          {model?.parts.map(({ label }, i) => <option key={i} value={i}>{label}</option>)}
+        </select>
+      </label>
+      <svg viewBox="0 0 320 200" role="img" aria-label="Seçilen parçanın döndürülebilir tel kafes görünümü"
+        className="w-full rounded bg-slate-950 text-cyan-300">
+        <path d={path} fill="none" stroke="currentColor" strokeWidth="0.65" />
+      </svg>
+      <label className="block text-sm">Yatay döndürme: {yaw}°
+        <input type="range" min={-180} max={180} value={yaw} className="ml-2"
+          onChange={event => setYaw(Number(event.currentTarget.value))} />
+      </label>
+      <label className="block text-sm">Dikey eğim: {pitch}°
+        <input type="range" min={-90} max={90} value={pitch} className="ml-2"
+          onChange={event => setPitch(Number(event.currentTarget.value))} />
+      </label>
+      <p className="text-xs text-slate-400">
+        {part.points.length / 3} / {part.totalTriangles} üçgen çiziliyor. Karmaşık parçalar örneklenir.
+      </p>
+    </>}
+  </section>;
+}
