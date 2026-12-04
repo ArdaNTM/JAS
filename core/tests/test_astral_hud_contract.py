@@ -70,7 +70,10 @@ def test_hud_uses_real_task_and_read_only_review_contracts():
     assert "generated.resource_scope" in app
     assert "invokeCapabilityTool" not in app
     assert "respondAsAssistant(" in bridge
-    assert "speechChunks(result.assistant_reply" in bridge
+    # Both streaming and legacy replies use the same local TTS queue.
+    assert "reply += delta" in bridge
+    assert "reply = result.assistant_reply" in bridge
+    assert "speechChunks(reply, 420)" in bridge
     assert "LLM OFFLINE / DEGRADED" in bridge
     assert "getSelfPatches()" in drawer and "getPendingApprovals()" in drawer
     assert "/decision" not in drawer and "/resolve" not in drawer
