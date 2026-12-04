@@ -129,3 +129,15 @@ döngü arabiriminin bulunduğu, dış rotası olmayan ortamda kabul edilen
 yerel dosyalarla sabit boş tensörleri CPU’da çalıştırır. Açılış ve ilk/sonraki
 süreleri raporlar, kamera açmaz, gerçek el takibi sonucunu veya Windows
 uyumluluğunu doğrulanmış saymaz.
+
+Bir sonraki yazılım deneyi, avuç tespiti ve 21 noktalı el modelini aynı
+tek kare akışında birleştirir. `unshare -Urn python -B
+scripts/check_offline_hand_frame.py YEREL_MODEL_KLASORU ORNEK.ppm` yalnızca
+sınırları doğrulanmış ikili RGB PPM dosyasını alır. Bağlantısız Linux
+oturumunda, [OpenCV Zoo’nun lisanslı animasyonunun ilk karesindeki
+kırpılmış örnekle](https://github.com/opencv/opencv_zoo/blob/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/handpose_estimation_mediapipe/example_outputs/mphandpose_demo.webp)
+bir el ve 21 ayrı nokta bulundu; boş karede hiç el bulunmadı. Örnek
+kare `[0]` ve `290x360+55+10` kırpmasıyla seçildi, RGB PPM SHA-256:
+`7172b407f8cb60ecf9e12b350489ce3079066c4a029d7b20f247cc0df984b61e`.
+Görsel ve noktalar çıktıya, depoya veya AURA verisine yazılmaz.
+Canlı kamera, takip kararlılığı, 3B kontrol ve Windows kabulü ayrıdır.
