@@ -78,3 +78,5 @@ Paralel yerel arama örneği, iki sabit kurgusal notu ayrı tarayıcı iş parç
 Cihaz envanteri kartı, yalnızca iki kurgusal envanterin bağlantı gruplarını ve değişikliklerini gösterir. Son listede yer almayan bir cihazın çevrimdışı olduğu varsayılmaz. Gerçek ağ trafiği, tarama, IP/MAC adresi, cihaz komutu veya hesap bağlantısı kullanılmaz.
 
 Eklenti bildirimi önizlemesi, elle seçilen JSON dosyasında AURA çekirdeğinin bildirim alanlarına karşılık gelen kimlik, sürüm, yetenek ve izin beyanını listeler. SHA-256 yalnızca seçilen bildirim dosyasının parmak izidir; yayıncı, imza, eklenti paketi veya izin doğrulaması değildir. Başka alanlar yorumlanmaz; hiçbir dosya çalıştırılmaz, indirilmez veya kurulmaz.
+
+Windows paket hazırlığı için `python scripts/check_windows_bundle_inputs.py` salt okunur depo girdisi raporunu üretir. PostgreSQL ve Qdrant imajları değişmez SHA-256 özeti içermediğinde veya bağımlılık kilit dosyaları yoksa başarısız döner. Mevcut üretim tanımında `latest`, temel tanımda değişebilen sürüm etiketleri bulunmaktadır; rapor bunları hazır saymaz. İmaj indirme veya kurulum yapmaz; çevrimdışı paketlerin bütünlüğü ve temiz Windows kabulü ayrı kalır.
