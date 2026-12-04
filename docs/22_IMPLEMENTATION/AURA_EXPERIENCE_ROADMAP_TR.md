@@ -72,3 +72,5 @@ Yerel model doğrulama kartı, seçilen dosyanın adını, tam boyutunu ve SHA-2
 Model yönlendirme önizlemesinde kurgusal sohbet, kod ve görsel işlere uygun ve hazır bir yerel model seçilir. Uzman yoksa yalnızca aynı yeteneğe sahip genel yerel model düşünülebilir; uygun model yoksa buluta geçilmez. Henüz kurulu modeller okunmaz, görev çalıştırılmaz veya sağlayıcıya istek gönderilmez.
 
 MediaPipe Tasks'ın [paket gizlilik notu](https://www.npmjs.com/package/@mediapipe/tasks-vision), yerel girdi işleme yanında kullanım ve performans ölçümlerinin Google'a gönderilebildiğini belirtir. Bu bağımlılık, çevrimdışı çalışması ve ağ çıkışı yapmadığı doğrulanana kadar kamera akışına eklenmez.
+
+Paralel yerel arama örneği, iki sabit kurgusal notu ayrı tarayıcı iş parçacıklarında arar ve kaynak satırlarını gösterir. İptal, metni değiştirme veya paneli kapatma her iki işlemi de durdurur. Gerçek dosya, web, model, dış araç veya kalıcı kayıt kullanılmaz.
