@@ -17,6 +17,7 @@ import LocalWindowPreview from "./components/LocalWindowPreview";
 import LocalGlbPreview from "./components/LocalGlbPreview";
 import ScheduleDraftPreview from "./components/ScheduleDraftPreview";
 import LocalCalendarPreview from "./components/LocalCalendarPreview";
+import LocalReplyPreview from "./components/LocalReplyPreview";
 import LocalPatchReview from "./components/LocalPatchReview";
 import StageCControlPanel from "./components/StageCControlPanel";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -873,7 +874,7 @@ export default function App() {
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
         image: <><LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /></>,
         documents: <LocalDocumentPreview />,
-        tools: <><StageCControlPanel /><ScheduleDraftPreview /><LocalCalendarPreview /><LocalPatchReview /><CapabilityWorkbench /></>,
+        tools: <><StageCControlPanel /><ScheduleDraftPreview /><LocalCalendarPreview /><LocalReplyPreview /><LocalPatchReview /><CapabilityWorkbench /></>,
       }} />
     </div>
     <AuraJarvisBridge directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} sessionActive={fullDuplex.active} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} />
