@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T05:36:11.066924+00:00",
-  "git_commit": "e50411e6ee1ed19f14d102d2e86a689aaded9986",
+  "generated_at": "2026-12-04T06:06:53.928858+00:00",
+  "git_commit": "75526437d1da751da1060a35cfee236de369861e",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ea896a8b71b8987a25656638ab81596653ab5b39050c8e3dc588dc65dc907896",
-  "file_count": 560,
+  "release_digest": "sha256:a0683d6bdefcc6df827a547af6080190399d63e45cc5bc00865733f0f5b5845b",
+  "file_count": 561,
   "files": [
     {
       "path": ".gitattributes",
@@ -78,7 +78,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "b91d9ac7e848bce8122b360a40d0012d03fe5402d2c8c8c9d65bd59a18465666"
+      "sha256": "d3eed5e5995f0e23ff818250e16d7daa1033584e8da25fd3e43512ab91c986ba"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -193,6 +193,10 @@
       "sha256": "5591e5d7239ea45288cdb9234eb7603cba1858acf2e5ae8ddf33bf93ad6decd3"
     },
     {
+      "path": "aura-ui/src/components/localPanelIntent.ts",
+      "sha256": "4584d19ce529d0477bd23f2ac15b638ccd61976e7a9272c20c9684e618092c46"
+    },
+    {
       "path": "aura-ui/src/components/LocalParallelResearch.tsx",
       "sha256": "4ea69af41e56e2619d4daff81198d237c6c01e64db1e74818384d605d90eef88"
     },
@@ -250,7 +254,7 @@
     },
     {
       "path": "aura-ui/src/components/SemanticIntentReview.tsx",
-      "sha256": "3f480022d82488f0faa0ddc454e07fce57a4b14e8640fa1039e5db8df9457888"
+      "sha256": "474e9d41cbccbeb2b58aa59803fc7934e02becb469079fb912670a1f776540fb"
     },
     {
       "path": "aura-ui/src/components/StageCControlPanel.tsx",
@@ -258,7 +262,7 @@
     },
     {
       "path": "aura-ui/src/components/SystemDrawer.tsx",
-      "sha256": "2e299f02aecda71359947d63b0fd16048cc8ab158abca55697988722382dac4f"
+      "sha256": "c0c484a17f48f75db581db12593fb19667b6393a07e4d1ccc5cb51517255537f"
     },
     {
       "path": "aura-ui/src/components/TaskConsole.tsx",

@@ -96,3 +96,5 @@ Pencere önizlemesi artık ayrı bir “Önizlemedeki metni yerelde oku” işle
 Yerel ses hazırlığı kartında, yapılandırılmış yerel Türkçe Piper için elle başlatılan sessiz kıyaslama üç sabit örneği mevcut yetkili ses üretim yoluyla işler. İlk isteğin ve sonraki isteklerin yanıt sürelerini ayrı gösterir; ses çalmaz, mikrofon açmaz ve çıktı saklamaz. İlk istek modeli baştan yüklemekle aynı şey değildir; Windows'ta gerçek ses çıkışı ve uyandırma ölçümlerini karşılamaz.
 
 Sesli olay bildirimleri etkinse, kısacık bekleme süresinde sıraya alınan bildirim artık yeni olay gelmese de bir kez yeniden değerlendirilir. Süresi bitmiş, onayı artık gerekmeyen veya sessiz saatlere sarkan bir bildirim ses üretimi sonrasında dahi çalınmaz. Yerel açık oturum tercihi, sessiz saat ve izin kapıları değişmez.
+
+“Bugün ne yapacağım?” ve “sistem durumunu göster” gibi kesin Türkçe ifadeler gönderildiğinde ilgili yerel paneli açar ve genel bir görev başlatmaz. Takvim paneli açılınca dosya okunmaz; kullanıcı yerel .ics dosyasını ayrıca seçer ve açar. Modelin gündem yorumu da yalnızca ayrı düğmeyle aynı panele geçiş önerir, takvim veya hesap yetkisi vermez.

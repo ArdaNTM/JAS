@@ -3,9 +3,9 @@ import { reviewSemanticIntent } from "../api/client";
 
 type Result = Awaited<ReturnType<typeof reviewSemanticIntent>>;
 type Display = { input: string; result: Result };
-export type IntentNavigation = "system_status" | "scene_view";
+export type IntentNavigation = "system_status" | "scene_view" | "agenda";
 const categoryText: Record<Result["intent"], string> = {
-  agenda: "Günlük plan. Bu yorum takvimi okumaz; henüz bağlı ajanda yok.",
+  agenda: "Günlük plan. Yerel takvim panelinde yalnızca kendin seçtiğin dosyayı açabilirsin.",
   system_status: "Sistem durumunu görüntüleme. Herhangi bir tarama veya değişiklik yapılmadı.",
   scene_view: "Açık 3B görünümü inceleme. Uygulanabilir sahne komutları mevcut; yorum tek başına işlem yapmaz.",
   unknown: "Bu cümle için güvenilir, izinli bir kategori bulunamadı.",
@@ -49,6 +49,9 @@ export default function SemanticIntentReview({ draft, blocked, sceneOpen, onNavi
     {shown?.status === "advisory" && shown.intent === "system_status" &&
       <button type="button" className="astral-pill" disabled={blocked}
         onClick={() => onNavigate("system_status")}>Sistem durumunu göster</button>}
+    {shown?.status === "advisory" && shown.intent === "agenda" &&
+      <button type="button" className="astral-pill" disabled={blocked}
+        onClick={() => onNavigate("agenda")}>Yerel takvim panelini aç</button>}
     {shown?.status === "advisory" && shown.intent === "scene_view" && sceneOpen &&
       <button type="button" className="astral-pill" disabled={blocked}
         onClick={() => onNavigate("scene_view")}>Açık sahneye dön</button>}

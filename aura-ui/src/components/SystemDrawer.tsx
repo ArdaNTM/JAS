@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getCapabilityCenter, getContinuousEvolutionStatus, getSelfPatches, getPendingApprovals,
   type CapabilityCenterResponse, type ContinuousEvolutionStatus, type SelfPatchReview, type PendingApproval } from "../api/client";
 
-export type DrawerSection = "system" | "voice" | "evolution" | "image" | "documents" | "tools";
+export type DrawerSection = "system" | "voice" | "evolution" | "image" | "documents" | "agenda" | "tools";
 const tabs: Array<[DrawerSection, string]> = [
-  ["system", "Sistem"], ["voice", "Sohbet ve ses"], ["evolution", "Evrim ve hafıza"], ["image", "Görüntü"], ["documents", "Belgeler"], ["tools", "Yetenekler"],
+  ["system", "Sistem"], ["voice", "Sohbet ve ses"], ["evolution", "Evrim ve hafıza"], ["image", "Görüntü"], ["documents", "Belgeler"], ["agenda", "Yerel takvim"], ["tools", "Yetenekler"],
 ];
 
 export default function SystemDrawer({ open, onClose, startSection, sections }: {
@@ -31,7 +31,7 @@ export default function SystemDrawer({ open, onClose, startSection, sections }: 
   const [patches, setPatches] = useState<SelfPatchReview[] | null>(null);
   const [approvals, setApprovals] = useState<PendingApproval[] | null>(null);
   useEffect(() => {
-    if (!open) return;
+    if (!open || section !== "system") return;
     let alive = true;
     const refresh = () => {
       void getCapabilityCenter().then(value => { if (alive) setCenter(value); }).catch(() => { if (alive) setCenter(null); });
@@ -42,7 +42,7 @@ export default function SystemDrawer({ open, onClose, startSection, sections }: 
     refresh();
     const timer = window.setInterval(refresh, 10000);
     return () => { alive = false; clearInterval(timer); };
-  }, [open]);
+  }, [open, section]);
   if (!open) return null;
   const providers = new Map<string, number>();
   center?.tools.filter(t => t.gateway_registered).forEach(t => providers.set(t.provider_id, (providers.get(t.provider_id) ?? 0) + 1));

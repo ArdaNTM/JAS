@@ -11,6 +11,7 @@ import CapabilityAndToolCenter from "./components/CapabilityAndToolCenter";
 import ChatTranscript, { type ChatTurn } from "./components/ChatTranscript";
 import EvolutionReviewPanel from "./components/EvolutionReviewPanel";
 import SemanticIntentReview from "./components/SemanticIntentReview";
+import { parseLocalPanelIntent } from "./components/localPanelIntent";
 import OfflinePhotoStudio from "./components/OfflinePhotoStudio";
 import LocalDocumentPreview from "./components/LocalDocumentPreview";
 import LocalWindowPreview from "./components/LocalWindowPreview";
@@ -712,11 +713,17 @@ export default function App() {
 
     const text = command.trim();
 
-    if (!text) {
+    if (!text || blocked) {
       return;
     }
 
     replay.stop();
+    const localPanel = parseLocalPanelIntent(text);
+    if (localPanel) {
+      showDrawer(localPanel === "agenda" ? "agenda" : "system");
+      setCommand("");
+      return;
+    }
     const sceneCommand = parseHologramIntent(text);
     if (sceneCommand) {
       const match = hologramIntentStatus(sceneCommand, mainView === "hud" && hologramTarget ? hologramModelId : null);
@@ -873,6 +880,7 @@ export default function App() {
         voice: <><SemanticIntentReview draft={command} blocked={blocked} sceneOpen={Boolean(hologramTarget)}
           onNavigate={(target) => {
             if (target === "system_status") showDrawer();
+            if (target === "agenda") showDrawer("agenda");
             if (target === "scene_view" && hologramTarget) { setMainView("hud"); closeDrawer(); }
           }} /><section className="astral-card" aria-label="Sesli olay bildirimleri">
           <h3>SESLİ OLAY BİLDİRİMLERİ</h3>
@@ -884,7 +892,8 @@ export default function App() {
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
         image: <><LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /></>,
         documents: <LocalDocumentPreview />,
-        tools: <><StageCControlPanel /><ScheduleDraftPreview /><LocalCalendarPreview /><LocalReplyPreview /><LocalTaskPreview /><DuckingPreview /><LocalRoutePreview /><LocalParallelResearch /><DeviceInventoryPreview /><LocalPluginManifest /><LocalPatchReview /><CapabilityWorkbench /></>,
+        agenda: <LocalCalendarPreview />,
+        tools: <><StageCControlPanel /><ScheduleDraftPreview /><LocalReplyPreview /><LocalTaskPreview /><DuckingPreview /><LocalRoutePreview /><LocalParallelResearch /><DeviceInventoryPreview /><LocalPluginManifest /><LocalPatchReview /><CapabilityWorkbench /></>,
       }} />
     </div>
     <AuraJarvisBridge directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} sessionActive={fullDuplex.active} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} />

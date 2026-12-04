@@ -14,6 +14,7 @@ from check_windows_bundle_inputs import bundle_report
 ROOT = Path(__file__).resolve().parents[1]
 HUD_TESTS = (
     "hologram-intent.test.mjs",
+    "local-panel-intent.test.mjs",
     "voice-readiness.test.mjs",
     "voice-review.test.mjs",
     "local-tts-benchmark.test.mjs",
