@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T18:46:30.669868+00:00",
-  "git_commit": "916653f0a45fcf4a0222783e2da932354af4300c",
+  "generated_at": "2026-12-04T18:52:51.889583+00:00",
+  "git_commit": "464c1d338474dcbd3e935ed437739a5fe30b382a",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ec40e2a7eda50baa6f15fe4b98014784a4dbb04421b319186aa7c5fe816f2e78",
+  "release_digest": "sha256:707b367fb13f73cca9c781285ba79c4ad00bc943a9345a22ad0b49171614f5ad",
   "file_count": 594,
   "files": [
     {
@@ -86,7 +86,7 @@
     },
     {
       "path": "aura-ui/src/api/client.ts",
-      "sha256": "024672367b77bb5300065a45052eb7dc11c890efe6a3da2b07d82e2d196c30ae"
+      "sha256": "700f14861153191b3d140d568c3cc49b9a0bd68d14e2a7b354bdcb2098b86b1c"
     },
     {
       "path": "aura-ui/src/api/contracts.ts",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "5665dce3b949d26e434785ec60621daef10e51ca26d7efa0cfd31dc18924c03a"
+      "sha256": "253550c9075f942e32faf6d7f8322d74c03a2c7dc41e6113b2d6947d50812f74"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -390,7 +390,7 @@
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",
-      "sha256": "5481394af9a0abdab27ba42a5dc45a482e4b74524d22b492fea3028b56e423f8"
+      "sha256": "c6606357dd5b68a19839ce58e8e327c7725e0513377213e3390727830e7df099"
     },
     {
       "path": "aura-ui/src/hooks/useTaskEvents.ts",
@@ -562,7 +562,7 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "80aa28704494ff3cae2a1eb62693f9f3c66b02dc16ef12723ecd5837252d4ad2"
+      "sha256": "75f209b01206a620490eebb0a3e254cf8d8204320fa57eb74e93c77bc6e736d3"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
@@ -758,7 +758,7 @@
     },
     {
       "path": "core/src/aura_core/application/api.py",
-      "sha256": "63de288b0e346b9fa46bcf0dab6120f1601761d6a0008432df7ed2f65cbbc3ff"
+      "sha256": "39e649af488c6c3b660aa801b208f1058dadd83c2d894a216c73ba37cfed9d24"
     },
     {
       "path": "core/src/aura_core/application/approval_api.py",
@@ -1102,7 +1102,7 @@
     },
     {
       "path": "core/src/aura_core/application/speech_api.py",
-      "sha256": "69918c3bbb0e3f4b58a9edd5cd14dd277abb07269db512e77a06476161c93370"
+      "sha256": "59f67309120b4d84fcc192c32f473e8d5d9540da70c204ecae9347181e45e427"
     },
     {
       "path": "core/src/aura_core/application/stage_c_api.py",
@@ -2202,7 +2202,7 @@
     },
     {
       "path": "core/tests/test_astral_hud_contract.py",
-      "sha256": "f76069ccbea8710e4c30dbb9ea80c3146003ea459b89a6fef2734f62989774ae"
+      "sha256": "31f4ee2c2d6752984b345f8dd959f2b0d26702e2b2a79eb8a1feed2ea169c00f"
     },
     {
       "path": "core/tests/test_audit_broker_attestor.py",

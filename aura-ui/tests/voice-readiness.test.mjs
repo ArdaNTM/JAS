@@ -32,3 +32,18 @@ test("local Hey AURA matches an exact standalone phrase, then one bounded draft"
   assert.deepEqual(transcriptWake("Bugün nasılsın?", 13000, 13000), inactive);
   assert.deepEqual(transcriptWake("başka bir komut", 0, 12500), inactive);
 });
+
+test("continuous chat opt-in is separate from wake, local-ready, and revoked on stop", () => {
+  const panel = readFileSync(new URL("../src/FullDuplexPanel.tsx", import.meta.url), "utf8");
+  const controller = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
+  const optIn = panel.slice(panel.indexOf("function startConversation"), panel.indexOf("  return ("));
+  assert.match(optIn, /window\.confirm/);
+  assert.match(optIn, /voice\.start\(false, true\)/);
+  assert.match(controller, /autoConversation = false/);
+  const localReady = controller.indexOf("health.local_conversation_available !== true");
+  const start = controller.indexOf('postJson("/api/speech/sessions"');
+  assert.ok(localReady >= 0 && localReady < start);
+  assert.match(controller, /onTranscriptRef\.current\(text, false\)/);
+  assert.match(controller, /speakingRef\.current.*conversationQuietUntil/);
+  assert.match(controller, /conversationRef\.current = false;\s+setConversationActive\(false\);\s+window\.dispatchEvent/);
+});

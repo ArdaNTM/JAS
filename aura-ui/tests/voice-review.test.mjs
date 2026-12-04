@@ -42,3 +42,12 @@ test("voice handoff stages separate drafts; only the selected form submit can di
   assert.match(localChat, /setConversationOnly\(true\)/);
   assert.doesNotMatch(localChat, /executeDirective|generateTaskPlan|submitTask|setHologramTarget/);
 });
+
+test("continuous conversation can send only to local chat and does not erase typed drafts", () => {
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const callback = app.slice(app.indexOf("const fullDuplex = useFullDuplexAura"), app.indexOf("const handleVoiceStatus"));
+  assert.match(callback, /!liveConversation \|\| !sendConversation\(directive, "live"\)/);
+  assert.match(callback, /stageTranscript\(directive, "full-duplex"\)/);
+  assert.doesNotMatch(callback, /executeDirective|postJson|runGovernedGoal/);
+  assert.match(app, /if \(origin === "typed"\) setChatDraft\(""\)/);
+});

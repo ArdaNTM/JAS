@@ -5,7 +5,9 @@ import type { useFullDuplexAura } from "./voice/useFullDuplexAura";
 
 type FullDuplexController = ReturnType<typeof useFullDuplexAura>;
 
-export default function FullDuplexPanel({ voice, goal, replayActive = false }: { voice: FullDuplexController; goal: string; replayActive?: boolean }) {
+export default function FullDuplexPanel({ voice, goal, replayActive = false, conversationStartBlocked = false }: {
+  voice: FullDuplexController; goal: string; replayActive?: boolean; conversationStartBlocked?: boolean;
+}) {
   const [visionConsent, setVisionConsent] = useState(false);
   const [readiness, setReadiness] = useState<VoiceReadiness | null>(null);
   const [readinessBusy, setReadinessBusy] = useState(false);
@@ -33,13 +35,21 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false }: {
     await voice.describeScreen();
   }
 
+  function startConversation() {
+    if (voice.active || voice.starting || !voice.eventConnected || conversationStartBlocked || replayActive) return;
+    if (!window.confirm("Mikrofon bu oturumda açık kalır. Konuşman yalnız yerel sohbete gider; görev çalışmaz. Başlatılsın mı?")) return;
+    setWakeConsent(false);
+    void voice.start(false, true);
+  }
+
   return (
     <section className="mx-auto mt-6 w-full max-w-5xl rounded border border-cyan-950/80 bg-slate-950/70 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="text-[9px] font-bold tracking-[.25em] text-cyan-500">FULL-DUPLEX / ALGILAMA</div>
           <div className="mt-1 text-xs text-cyan-100">
-            {voice.active ? (voice.speaking ? "AURA KONUŞUYOR — ARAYA GİREBİLİRSİN" : "MİKROFON DİNLİYOR") : "OTURUM KAPALI"}
+            {voice.active ? (voice.speaking ? (voice.conversationActive ? "AURA KONUŞUYOR — İSTERSEN SESİ KES" : "AURA KONUŞUYOR — ARAYA GİREBİLİRSİN")
+              : voice.conversationActive ? "KARŞILIKLI SOHBET — MİKROFON AÇIK" : "MİKROFON DİNLİYOR") : "OTURUM KAPALI"}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -55,12 +65,14 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false }: {
                 OTURUMU KAPAT
               </button>
             </>
-          ) : (
-            <button type="button" disabled={!voice.eventConnected || replayActive || (readiness?.sherpa_onnx.enabled && (!readiness.sherpa_onnx.available || !wakeConsent))}
+          ) : (<>
+            <button type="button" disabled={!voice.eventConnected || voice.starting || conversationStartBlocked || replayActive}
+              onClick={startConversation} className="astral-pill">Karşılıklı sohbet başlat</button>
+            <button type="button" disabled={!voice.eventConnected || voice.starting || replayActive || (readiness?.sherpa_onnx.enabled && (!readiness.sherpa_onnx.available || !wakeConsent))}
               onClick={() => { const approved = wakeConsent ? wakeOption : false; setWakeConsent(false); void voice.start(approved); }} className="border border-cyan-700 px-3 py-2 text-[9px] font-bold tracking-wider text-cyan-200 hover:border-cyan-300 disabled:opacity-30">
-              MİKROFON + SESİ BAŞLAT
+              SES METNİNİ İNCELEME MODUNDA BAŞLAT
             </button>
-          )}
+          </>)}
         </div>
       </div>
 
@@ -93,7 +105,7 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false }: {
         </div>}
         {voice.active && voice.wakeDetected && <p role="status">Uyandırma kelimesi algılandı. Komut gönderilmedi.</p>}
       </section>
-      {voice.transcript && (
+      {!voice.conversationActive && voice.transcript && (
         <div className="mt-3 rounded border border-cyan-950 p-3">
           <div className="text-[8px] tracking-[.2em] text-slate-500">SON STT TRANSKRİPSİYONU</div>
           <p className="mt-1 whitespace-pre-wrap text-xs text-cyan-100">{voice.transcript}</p>

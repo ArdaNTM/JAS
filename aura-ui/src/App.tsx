@@ -238,6 +238,7 @@ export default function App() {
   const [chatDraft, setChatDraft] = useState("");
   const [voiceTaskDraft, setVoiceTaskDraft] = useState(false);
   const [conversationOnly, setConversationOnly] = useState(false);
+  const conversationPending = useRef(false);
   const [command, setCommand] = useState("");
   const commandInputRef = useRef<HTMLInputElement>(null);
   const [voiceReview, setVoiceReview] = useState<ReviewedTranscript | null>(null);
@@ -287,7 +288,11 @@ export default function App() {
   const continuousVoice = useContinuousAuraVoice((directive) => stageTranscript(directive, "continuous"));
 
   const fullDuplex = useFullDuplexAura(
-    (directive) => stageTranscript(directive, "full-duplex"),
+    (directive, liveConversation) => {
+      if ((!liveConversation || !sendConversation(directive, "live"))) {
+        stageTranscript(directive, "full-duplex");
+      }
+    },
     (status) => {
       if (status === "speaking") setSessionState("speaking");
       else if (status === "listening") setSessionState(current => current === "processing" || current === "responding" || current === "awaiting_approval" ? current : "listening");
@@ -301,6 +306,7 @@ export default function App() {
     errorMessage?: string,
     degraded?: boolean,
   ) => {
+    if (status === "ready" || status === "error") conversationPending.current = false;
     if (status === "error") setLlmOffline(Boolean(degraded));
     if (status === "speaking") setLlmOffline(false);
     setSessionState(status === "ready" ? "idle" : status);
@@ -716,8 +722,9 @@ export default function App() {
     } finally { executionRef.current = false; }
   }
 
-  function sendConversation(text: string) {
-    if (blocked || !text || text.length > 4000) return;
+  function sendConversation(text: string, origin: "typed" | "live" = "typed"): boolean {
+    if (blocked || conversationPending.current || !text.trim() || text.length > 4000) return false;
+    conversationPending.current = true;
     const history = chatHistory.filter(turn => turn.conversation && turn.role !== "tool" && turn.content.trim())
       .slice(-8).map(turn => ({ role: turn.role as "user" | "assistant", content: turn.content.slice(0, 4000) }));
     const replyId = makeId();
@@ -734,7 +741,8 @@ export default function App() {
     setConversationOnly(true);
     setAssistantDirective(text);
     setAssistantRequestId(current => current + 1);
-    setChatDraft("");
+    if (origin === "typed") setChatDraft("");
+    return true;
   }
 
   function handleSubmit(
@@ -863,6 +871,9 @@ export default function App() {
             setSpeechEnabled(value => !value);
           }}>{speechEnabled ? "Ses aktif" : "Ses kapalı"}</button>
           <button type="button" className="astral-pill" onClick={() => setMainView(mainView === "hud" ? "capabilities" : "hud")}>{mainView === "hud" ? "Yetenek merkezi" : "HUD"}</button>
+          {fullDuplex.conversationActive
+            ? <button type="button" className="astral-pill" onClick={() => void fullDuplex.stop()}>Mikrofonu kapat</button>
+            : <button type="button" className="astral-pill" onClick={() => showDrawer("voice")}>Sesli sohbet</button>}
           <button type="button" className="astral-pill" onClick={() => showDrawer("image")}>Görüntü stüdyosu</button>
           <button type="button" className="astral-pill" onClick={() => showDrawer("documents")}>Belgeler</button>
           <a className="astral-pill" href="./recovery.html">Arayüz kurtarma</a>
@@ -989,7 +1000,8 @@ export default function App() {
           <button type="button" className="astral-pill" aria-pressed={announcements.enabled}
             disabled={!speechEnabled} onClick={announcements.toggle}>{announcements.enabled ? "Bildirimleri sustur" : "Sesli bildirimleri aç"}</button>
           {announcements.feedback && <p role="status">{announcements.feedback}</p>}
-        </section><ChatTranscript turns={chatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active} /></>,
+        </section><ChatTranscript turns={chatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active}
+          conversationStartBlocked={blocked || micCapturing || continuousVoice.active} /></>,
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
         image: <><LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /></>,
         documents: <LocalDocumentPreview />,

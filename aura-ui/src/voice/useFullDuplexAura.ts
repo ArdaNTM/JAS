@@ -56,12 +56,17 @@ function decodeBase64(value: string): Blob {
 }
 
 export function useFullDuplexAura(
-  onTranscript: (text: string) => void,
+  onTranscript: (text: string, conversation: boolean) => void,
   onSpeechState?: (state: "listening" | "speaking" | "idle" | "error") => void,
 ) {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [active, setActive] = useState(false);
   const [wakeDetected, setWakeDetected] = useState(false);
+  const [conversationActive, setConversationActive] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const startingRef = useRef(false);
+  const conversationRef = useRef(false);
+  const conversationQuietUntil = useRef(0);
   const [transcriptWakeActive, setTranscriptWakeActive] = useState(false);
   const [operationalNotice, setOperationalNotice] = useState<OperationalNotice | null>(null);
   const amplitudeRef = useRef(0);
@@ -209,16 +214,21 @@ export function useFullDuplexAura(
     };
   }, [stopPlayer]);
 
-  const start = useCallback(async (wakeMode: false | "sherpa" | "transcript" = false) => {
-    if (sessionIdRef.current) return;
+  const start = useCallback(async (wakeMode: false | "sherpa" | "transcript" = false, autoConversation = false) => {
+    if (sessionIdRef.current || startingRef.current) return;
     let createdSessionId: string | null = null;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       setMessage("FULL-DUPLEX SES İÇİN MEDİADEVICES VE MEDIARRECORDER GEREKLİ");
       return;
     }
     let stream: MediaStream | null = null;
+    startingRef.current = true;
+    setStarting(true);
     try {
       const health = await getVoiceReadiness();
+      if (autoConversation && (wakeMode !== false || health.local_conversation_available !== true || health.sherpa_onnx.enabled)) {
+        throw new Error("Karşılıklı sohbet için yerel Ollama ve standart ses oturumu gerekir.");
+      }
       if (health.sherpa_onnx.enabled && !health.sherpa_onnx.available) {
         throw new Error("Yerel uyandırma sağlayıcısı hazır değil.");
       }
@@ -302,10 +312,14 @@ export function useFullDuplexAura(
       streamRef.current = stream;
       audioContextRef.current = context;
       analyserRef.current = analyser;
+      conversationRef.current = autoConversation;
+      conversationQuietUntil.current = 0;
+      setConversationActive(autoConversation);
       setActive(true);
       setTranscriptWakeActive(transcriptWakeEnabled);
       setMessage(transcriptWakeEnabled
         ? "YEREL METİN TABANLI UYANDIRMA: HEY AURA DE, SONRA DURAKLA."
+        : autoConversation ? "Karşılıklı sohbet açık. Mikrofon dinliyor."
         : "MİKROFON ETKİN — KONUŞMA ALGILANDIĞINDA TTS ANINDA KESİLİR");
       onSpeechStateRef.current?.("listening");
 
@@ -320,6 +334,20 @@ export function useFullDuplexAura(
         const rms = Math.sqrt(energy / samples.length);
         amplitudeRef.current = Math.min(1, rms * 5);
         const now = performance.now();
+        if (autoConversation && speakingRef.current) conversationQuietUntil.current = now + 350;
+        if (autoConversation && now < conversationQuietUntil.current) {
+          // AURA's playback must not become the next automatic chat turn.
+          const recorder = recorderRef.current;
+          if (recorder?.state === "recording") {
+            recorder.onstop = null;
+            recorder.stop();
+            recorderRef.current = null;
+            chunksRef.current = [];
+            speechStartedAtRef.current = null;
+          }
+          frameRef.current = requestAnimationFrame(tick);
+          return;
+        }
         if (transcriptWakeEnabled && wakeUntilRef.current && now >= wakeUntilRef.current
           && !processingRef.current && speechStartedAtRef.current === null) {
           wakeUntilRef.current = 0;
@@ -372,6 +400,7 @@ export function useFullDuplexAura(
                     });
                   }).then((result) => {
                     if (sessionIdRef.current !== id || !result) return;
+                    if (autoConversation && (speakingRef.current || performance.now() < conversationQuietUntil.current)) return;
                     let value = result.transcript.trim();
                     if (transcriptWakeEnabled && value) {
                       const decision = transcriptWake(value, wakeUntilRef.current, capturedAt);
@@ -391,8 +420,9 @@ export function useFullDuplexAura(
                     }
                     setTranscript(value);
                     if (value) {
-                      onTranscriptRef.current(value);
-                      setMessage("TRANSKRİPSİYON HAZIR — GÖREVİ BAŞLATMAK İÇİN AÇIK ONAY GEREKLİ");
+                      onTranscriptRef.current(value, conversationRef.current);
+                      setMessage(conversationRef.current ? "Konuşman yazıya çevrildi."
+                        : "METİN İNCELEMEYE HAZIR — HENÜZ GÖNDERİLMEDİ");
                     } else {
                       setMessage("KONUŞMA METNE DÖNÜŞMEDİ");
                     }
@@ -439,7 +469,7 @@ export function useFullDuplexAura(
               if (text) {
                 setWakeDetected(false);
                 setTranscript(text);
-                onTranscriptRef.current(text);
+                onTranscriptRef.current(text, false);
                 setMessage("METİN İNCELEMEYE HAZIR — HENÜZ GÖNDERİLMEDİ");
               }
             }).catch(error => {
@@ -463,10 +493,18 @@ export function useFullDuplexAura(
       }
       setMessage(error instanceof Error ? `OTURUM BAŞLATILAMADI: ${error.message}` : "OTURUM BAŞLATILAMADI");
       onSpeechStateRef.current?.("error");
+    } finally {
+      startingRef.current = false;
+      setStarting(false);
     }
   }, [interrupt]);
 
   const stop = useCallback(async () => {
+    if (conversationRef.current) {
+      conversationRef.current = false;
+      setConversationActive(false);
+      window.dispatchEvent(new Event("aura:voice-barge-in"));
+    }
     pcmNodeRef.current?.port.close();
     pcmNodeRef.current?.disconnect();
     pcmGainRef.current?.disconnect();
@@ -598,7 +636,7 @@ export function useFullDuplexAura(
   }, [stopPlayer]);
 
   return {
-    active, busy, eventConnected, message, notices, sessionId, speaking, amplitudeRef, wakeDetected, transcriptWakeActive, operationalNotice,
+    active, busy, conversationActive, starting, eventConnected, message, notices, sessionId, speaking, amplitudeRef, wakeDetected, transcriptWakeActive, operationalNotice,
     transcript, vision, start, stop, speak, speakNotice, describeScreen, interrupt,
     autonomyState, autonomyResult, runGovernedGoal,
   };

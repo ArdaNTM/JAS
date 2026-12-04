@@ -1904,6 +1904,8 @@ def create_api(
     ) if (intent_base and config.runtime.casefold() == "ollama"
           and not ("cloud" in conversation_model.replace(":", "-").split("-"))) else None
 
+    app.state.local_conversation_available = local_conversation is not None
+
     intent_lock = asyncio.Lock()
 
     @app.post("/api/assistant/intent-review")
