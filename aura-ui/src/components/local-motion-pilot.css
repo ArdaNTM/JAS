@@ -1,0 +1,6 @@
+/* AURA-local override only. The existing OS reduced-motion rules remain active. */
+:root[data-aura-local-motion="reduce"] .astral-dashboard *,
+:root[data-aura-local-motion="reduce"] .astral-drawer * {
+  animation: none !important;
+  transition: none !important;
+}

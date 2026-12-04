@@ -1,0 +1,19 @@
+# AURA Windows sesli sohbet kabulü
+
+Yalnız kullanıcının fiziksel Windows oturumunda, mikrofon için açık onayla
+uygula. Otomatik testler gerçek ses veya gecikme ölçümü değildir. Branch/commit,
+STT sağlayıcısı/modeli, CPU/GPU, yerel Ollama modeli, TTS sağlayıcısı, mikrofon
+ve hoparlör/kulaklık kullanımını yaz. Başlamadan diğer ses oturumlarını kapat.
+
+| Senaryo | Adım | Kabul ölçütü |
+| --- | --- | --- |
+| Soğuk ve sıcak ses | Core yeni açılmışken ve aynı oturumda ikinci kez “Bugün hava durumu nasıl?” de. | Konuşma bitişinden yazıya, ilk yanıta ve ilk duyar sese kadar üç ayrı süreyi yaz. Hava durumu iddiası değil, yerel akış ve gecikme ölçülür. |
+| Duraksama | “Bana kısa bir fikir ver” cümlesinde doğal duraklama yap. | Yanıt erken bölünürse duraklamayı ve bölünme noktasını kaydet; kısmi/çift yanıt kabul edilmez. |
+| İki tur | “Bir örnek şehir seç” de. Yanıttan sonra “Bir de o şehir için kısa bir gezi fikri ver” de. | İkinci yanıt ilk turdaki şehri kullanır; görev veya araç çalışmaz. |
+| Yankı | Hoparlör açıkken AURA yanıt verirken sessiz kal. | Sistem kendi sesini yeni sohbet turu olarak eklemez. Sonra kulaklıkla karşılaştır. |
+| Elle kes | Yanıt hazırlanırken veya ses duyulurken **Kes ve dinle**'ye bas; ardından ayrı cümle söyle. | Önceki konuşma kesilir, mikrofon açık kalır, yeni cümle tek bir sohbet turu olur. Eski ses geri gelmez. |
+| Görev sınırı | Karşılıklı sohbet açıldıktan sonra “Kendini geliştir” de; ardından **Mikrofonu kapat**. | Sohbet yanıtı dışında işlem başlamaz ve mikrofon göstergesi kapanır. Normal ses inceleme modu, metni ancak kullanıcı eylemiyle iletir. |
+
+Uyandırma ayrı bir oturum modudur. Yerel “Hey AURA” seçeneğini ayrıca dene:
+tek başına söyle, göstergeyi bekle ve sonra komutu söyle. Komut kendiliğinden
+gönderilmemeli. Karşılıklı sohbet denemesiyle sonuçları karıştırma.

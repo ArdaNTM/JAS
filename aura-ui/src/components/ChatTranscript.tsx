@@ -5,6 +5,7 @@ export type ChatTurn = {
   role: "user" | "assistant" | "tool";
   content: string;
   source?: string;
+  conversation?: boolean;
   approvalId?: string | null;
   reviewAvailable?: boolean;
 };

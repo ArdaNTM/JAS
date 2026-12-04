@@ -39,6 +39,9 @@ def _ollama_http_error(exc: httpx.HTTPStatusError) -> BackendUnavailableError:
 
 
 class HttpJsonTransport:
+    def __init__(self, *, stream_trust_env: bool = True) -> None:
+        self._stream_trust_env = stream_trust_env
+
     def get_json(
         self,
         endpoint: str,
@@ -107,7 +110,8 @@ class HttpJsonTransport:
         """
         total_bytes = 0
         try:
-            with httpx.Client(timeout=httpx.Timeout(timeout, connect=min(timeout, 10.0))) as client:
+            with httpx.Client(timeout=httpx.Timeout(timeout, connect=min(timeout, 10.0)),
+                              trust_env=self._stream_trust_env, follow_redirects=False) as client:
                 with client.stream("POST", endpoint, json=payload) as response:
                     response.raise_for_status()
                     for line in response.iter_lines():

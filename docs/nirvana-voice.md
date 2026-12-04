@@ -13,29 +13,36 @@ local UI event stream.
 
 `AURA_NIRVANA_VOICE_ENABLED` defaults to `0`. No package/model is installed,
 downloaded, or loaded automatically. The normal local faster-whisper path
-continues when the flag is off or sherpa is unhealthy.
+continues when the flag is off. An enabled but unhealthy Sherpa profile
+blocks microphone startup instead of silently switching providers.
 
-## Provision sherpa-onnx
+## Use “Hey AURA” with the local Turkish speech recognizer
 
-Install the optional package in the same Core environment, then obtain a
-compatible transducer model and keyword model under their upstream licenses.
-Do not add binaries to this repository. Create a local `core/.env.local` with:
+The standard full-duplex session uses the existing local faster-whisper
+recognizer. With the optional Sherpa profile **off**, open
+**Sistem Çekirdeği → Full-Duplex → Yerel ses hazırlığını kontrol et**.
+Check the “Hey AURA” microphone option for this session, then press
+**Mikrofon + Sesi Başlat** and grant the local microphone prompt if needed.
+Say **“Hey AURA”** as a standalone phrase and wait for confirmation. Then say
+one command; the 12-second window begins after the wake phrase has been
+transcribed. The command appears for review only. Inserting and submitting
+are separate user actions. Stop the session when finished.
 
-```ini
-AURA_NIRVANA_VOICE_ENABLED=1
-AURA_SHERPA_MODEL_LICENSE_ACCEPTED=1
-AURA_SHERPA_TOKENS_PATH=D:\AURA\voices\sherpa\tokens.txt
-AURA_SHERPA_ENCODER_PATH=D:\AURA\voices\sherpa\encoder.onnx
-AURA_SHERPA_DECODER_PATH=D:\AURA\voices\sherpa\decoder.onnx
-AURA_SHERPA_JOINER_PATH=D:\AURA\voices\sherpa\joiner.onnx
-AURA_SHERPA_KEYWORDS_PATH=D:\AURA\voices\sherpa\keywords.txt
-```
+This is text matching **after local transcription**, not an acoustic keyword
+model. Speech detected by the session is locally transcribed even before a
+match; browser permission and the explicit session opt-in remain required.
+Recognition quality depends on the active model and microphone. No model or
+license acknowledgment is installed or set by this option.
 
-The keywords file must contain the owner-selected wake phrase (for example,
-`AURA`) in the model's expected keyword format. AURA reports unavailable rather
-than silently switching provider if the package, explicit license acknowledgement,
-or any model file is absent. Check `GET /api/speech/health` before enabling a
-microphone session.
+## Optional dedicated sherpa-onnx profile
+
+The separate profile still requires owner-installed compatible keyword and
+streaming ASR assets, an explicit model-license acknowledgment and a local
+microphone opt-in. The documented installer below provisions an English
+profile, not verified Turkish wake or command recognition. Prefer its
+generated configuration instead of obsolete single-model variables:
+the runtime reads separate `AURA_SHERPA_KWS_*` and `AURA_SHERPA_ASR_*`
+paths. See **Revision 2** for requirements and the opt-in commands.
 
 ## Kokoro and playback
 

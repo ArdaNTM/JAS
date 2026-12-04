@@ -162,3 +162,65 @@ def test_missing_ollama_model_error_is_classified_without_exposing_backend_body(
             list(HttpJsonTransport().post_stream_json(
                 "http://127.0.0.1:11434/api/chat", {"stream": True}, 30
             ))
+
+
+def test_conversation_only_routes_exact_evolution_phrase_to_local_ollama(monkeypatch):
+    class Transport:
+        def post_stream_json(self, endpoint, payload, timeout):
+            assert endpoint == "http://127.0.0.1:11434/api/chat"
+            assert "conversation only" in payload["messages"][0]["content"]
+            assert "never include me" not in str(payload)
+            assert payload["messages"][-2]["content"] == "Önceki konu"
+            yield {"message": {"content": "Bunu sohbetten çalıştıramam."}, "done": False}
+            yield {"done": True, "done_reason": "stop"}
+
+    class Controller:
+        def start(self):
+            raise AssertionError("Chat attempted to start evolution")
+
+    monkeypatch.setenv("AURA_CHAT_MEMORY_ENABLED", "1")
+    app = create_api(RuntimeConfig(runtime="ollama", model="test"),
+                     backend_config=BackendConfig(endpoint="http://localhost:11434"), transport=Transport())
+    app.state.http_bearer_token = "t" * 40
+    app.state.http_principal_id = "local_owner"
+    app.state.continuous_evolution = Controller()
+    response = TestClient(app).post("/api/assistant/respond/stream", json={
+        "message": "Kendini geliştir", "history": [{"role": "user", "content": "Önceki konu"}],
+        "research_output": "never include me", "conversation_only": True,
+    }, headers={"Authorization": "Bearer " + "t" * 40})
+    assert response.status_code == 200 and "Bunu sohbetten çalıştıramam." in response.text
+    assert '"done": true' in response.text
+
+
+def test_conversation_only_rejects_nonlocal_backend_and_cloud_tag():
+    headers = {"Authorization": "Bearer " + "t" * 40}
+    for model, endpoint in [("test", "https://example.invalid"), ("qwen3:cloud", "http://127.0.0.1:11434")]:
+        app = create_api(RuntimeConfig(runtime="ollama", model=model), backend_config=BackendConfig(endpoint=endpoint))
+        app.state.http_bearer_token = "t" * 40
+        app.state.http_principal_id = "local_owner"
+        response = TestClient(app).post("/api/assistant/respond/stream", json={
+            "message": "Merhaba", "conversation_only": True,
+        }, headers=headers)
+        assert response.status_code == 503
+
+
+def test_continuous_chat_readiness_is_local_and_exclusive_of_sherpa():
+    from aura_core.application.speech_api import router
+
+    class Manager:
+        def latency_snapshot(self):
+            return {}
+
+    class Sherpa:
+        def health(self):
+            return {"enabled": True, "available": True, "reason": "ready"}
+
+    app = create_api(RuntimeConfig(runtime="ollama", model="test"),
+                     backend_config=BackendConfig(endpoint="http://127.0.0.1:11434"))
+    app.include_router(router)
+    client = TestClient(app)
+    assert not client.get("/api/speech/health").json()["local_conversation_available"]
+    app.state.speech_session_manager = Manager()
+    assert client.get("/api/speech/health").json()["local_conversation_available"]
+    app.state.sherpa_onnx_config = Sherpa()
+    assert not client.get("/api/speech/health").json()["local_conversation_available"]
