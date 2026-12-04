@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T03:21:50.970889+00:00",
-  "git_commit": "0b363240636389517122cd584088451ac30b8e8e",
+  "generated_at": "2026-12-04T04:06:17.364676+00:00",
+  "git_commit": "943f1ab0c4c040b763227a89da795170c357eaf9",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:4c802c3cebdf97a31abc0436548d482cb812f516128af9d9c5a134c259ec8f6a",
-  "file_count": 557,
+  "release_digest": "sha256:327ffda2240eb1d9e64d573a3a9d792ab3264908d9b9bec9ed797c74fddb3834",
+  "file_count": 558,
   "files": [
     {
       "path": ".gitattributes",
@@ -218,7 +218,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalWindowPreview.tsx",
-      "sha256": "c48327c0803f44b856c6469391316382d926bdaad469751204f340721198a4c6"
+      "sha256": "43c88078562e62e06f4157e2e7415df27cecf0d0118a75bafcc9b0f544e65efc"
     },
     {
       "path": "aura-ui/src/components/MemoryReflectionPanel.tsx",
@@ -399,6 +399,10 @@
     {
       "path": "aura-ui/src/spatial/sceneHandPreview.ts",
       "sha256": "13a8b8eef57ff371764ed8b52b732f7b0efe9484f9151218af3065e00cd6feab"
+    },
+    {
+      "path": "aura-ui/src/vision/encodeWindowOcr.ts",
+      "sha256": "61b0bf6b36c5bd0962a894fd81c4d324964275e4d1462ee7645d18d192aec9ab"
     },
     {
       "path": "aura-ui/src/vision/localWindowPreview.ts",

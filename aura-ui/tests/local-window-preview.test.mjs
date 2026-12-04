@@ -56,9 +56,27 @@ test("sampling errors still release the stream and frame size is bounded", async
   assert.throws(() => fitWindowFrame(0, 10), /boyut/);
 });
 
-test("preview UI exposes only opt-in capture and canvas drawing, not network or file access", () => {
+test("preview UI keeps explicit opt-in capture and no direct external or file sinks", () => {
   const src = readFileSync(new URL("../src/components/LocalWindowPreview.tsx", import.meta.url), "utf8");
   assert.match(src, /\|\| !consent\) return/);
   assert.match(src, /onClick=\{\(\) => void pickWindow\(\)\}/);
   assert.doesNotMatch(src, /\bfetch\(|localStorage|download|toDataURL|getUserMedia/);
+});
+
+test("selected-window OCR encodes only the displayed bounded canvas", async () => {
+  const { encodeWindowOcr } = await import("../src/vision/encodeWindowOcr.ts");
+  const canvas = { width: 1280, height: 720, toDataURL(type) {
+    assert.equal(type, "image/png"); return "data:image/png;base64,cG5n";
+  }};
+  assert.equal(encodeWindowOcr(canvas), "cG5n");
+  assert.throws(() => encodeWindowOcr({ ...canvas, width: 1281 }), /boyutu/);
+  assert.throws(() => encodeWindowOcr({ ...canvas, toDataURL: () => "data:," }), /PNG/);
+});
+
+test("preview analysis requires a separate click and drops any cleared result", () => {
+  const src = readFileSync(new URL("../src/components/LocalWindowPreview.tsx", import.meta.url), "utf8");
+  assert.match(src, /onClick=\{\(\) => void readPreview\(\)\}/);
+  assert.match(src, /drawn.current !== frame/);
+  assert.match(src, /reading.current === job && !job.signal.aborted/);
+  assert.match(src, /window.top === window/);
 });

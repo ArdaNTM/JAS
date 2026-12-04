@@ -90,3 +90,5 @@ Windows için tek adım: `scripts/Verify-AURA.bat` dosyasına çift tıkla. Pyth
 Windows CI aynı giriş noktasını `scripts\Verify-AURA.bat --json` ile etkileşimsiz çalıştırır. Sürüm ve arayüz kontrolleri atlanır veya başarısız olursa CI durur. Bilinen paket engeli ayrı durum olarak kalır ve gerçek Windows donanım kabulü işaretlenmez.
 
 Yerel kamera paneli artık kullanıcı düğmeye bastığında, açık kameradan tek bir kareyi mevcut Owner izinli OCR yoluyla okuyabilir. Kare en uzun kenarda 960 piksele küçültülür; kamerayı durdurmak veya paneli kapatmak bekleyen sonucu iptal eder ve paneldeki metni temizler. Kamera görüntüsü dosyaya kaydedilmez; bu akış el takibi veya kimlik doğrulama değildir.
+
+Pencere önizlemesi artık ayrı bir “Önizlemedeki metni yerelde oku” işlemi sunar. Kullanıcı yalnızca önizlediği tek kareyi mevcut yerel ve Owner izinli OCR hattına gönderebilir; yeniden ekran yakalanmaz ve kaynak tek kare alındığında durdurulur. Sonuç ayrı olarak gösterilir, komut değildir ve kayıt edilmez. Sekme gizlenir veya kare temizlenirse bekleyen yanıt yok sayılır.
