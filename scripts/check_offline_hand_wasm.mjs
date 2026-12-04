@@ -4,13 +4,13 @@ import { closeSync, fstatSync, lstatSync, openSync, readFileSync, readSync } fro
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const runtime = {
+export const runtime = {
   module: ["ort.wasm.min.mjs", 48259, "6ef726f355b791129f7ddf3f62e7877a16b9b777abe87004b8ab306e6b9cf265"],
   glue: ["ort-wasm-simd-threaded.mjs", 20856, "30dd851d9c00622940500f71ddd2ff8820c5cb65270816080175b958705385a8"],
   wasm: ["ort-wasm-simd-threaded.wasm", 11210254, "71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4"],
 };
 
-const models = [
+export const models = [
   { role: "palm", file: ["palm_detection_mediapipe_2023feb.onnx", 3905734, "78ff51c38496b7fc8b8ebdb6cc8c1abb02fa6c38427c6848254cdaba57fcce7c"],
     side: 192, outputs: [[1, 2016, 18], [1, 2016, 1]], blankLimit: 0 },
   { role: "landmarks", file: ["handpose_estimation_mediapipe_2023feb.onnx", 4099621, "db0898ae717b76b075d9bf563af315b29562e11f8df5027a1ef07b02bef6d81c"],
@@ -53,7 +53,7 @@ export function onlyLoopback(devices, ipv4, ipv6) {
     ipv6.trim().split("\n").filter(Boolean).every(row => row.trim().split(/\s+/).at(-1) === "lo");
 }
 
-function requireRouteFree() {
+export function requireRouteFree() {
   if (process.platform !== "linux") throw new Error("Linux isolation required");
   let ipv6;
   try { ipv6 = readFileSync("/proc/net/ipv6_route", "ascii"); } catch (error) {

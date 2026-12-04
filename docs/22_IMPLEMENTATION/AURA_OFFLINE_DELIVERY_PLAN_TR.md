@@ -165,3 +165,15 @@ doğrulanan yerel WASM baytlarından çalışmış ve beklenen tensörleri
 üretmiştir. Sonuç Node/Linux içindir. Tarayıcıda worker ve ağ politikası,
 Windows uyumluluğu, kamera ve hareket kabulü henüz doğrulanmamıştır.
 AURA çalışma bağımlılığı, paketlenmiş model veya otomatik indirme eklenmez.
+
+Gerçek tarayıcı deneyi:
+`node scripts/check_offline_hand_browser.mjs YEREL_CHROMIUM YEREL_ORT_DIST YEREL_MODEL_KLASORU`.
+Yönlendirmesi olmayan geliştirici Linux ortamında geçici bir
+`127.0.0.1` sunucusu açar; önceden doğrulanmış varlıkları verir ve test
+bitince kapanır. Ayrı Chromium worker’ında `connect-src 'none'` etkindir.
+Aynı makinedeki deneme isteğinin worker’dan sunucuya ulaşmadığı, buna
+rağmen iki sabit boş tensörün çalıştığı [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/)
+158.0.8127.107 ile doğrulandı. Tarayıcı yalıtımını kapatan bayrak
+kullanılmadı; kamera ve mikrofon izinleri açıkça kapalıydı.
+Bu geliştirici deneyi AURA’ya yeni bir sunucu, indirme ya da kalıcı
+bağımlılık eklemez; Windows veya gerçek hareket kabulü değildir.
