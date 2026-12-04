@@ -46,7 +46,8 @@ def test_native_positive_and_blank_offline_frames(chain):
         pytest.skip("Optional pinned ONNX and local PPM fixtures; no download in tests")
     hands = chain["infer_hands"](Path(assets), Path(positive))
     assert len(hands) == 1
-    assert len(hands[0]) == 21
-    assert all(0 <= v <= 1 for pair in hands[0] for v in pair)
-    assert len(set(hands[0])) == 21
+    assert 0.8 <= hands[0].confidence <= 1.0
+    assert len(hands[0].points) == 21
+    assert all(0 <= v <= 1 for pair in hands[0].points for v in pair)
+    assert len(set(hands[0].points)) == 21
     assert chain["infer_hands"](Path(assets), Path(blank)) == ()

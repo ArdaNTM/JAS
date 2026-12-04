@@ -7,6 +7,7 @@ Model layout and palm references: OpenCV Zoo (Apache-2.0), commit
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 import json
 import math
 from pathlib import Path
@@ -101,7 +102,13 @@ def _forward(net, role, image, np):
     return output
 
 
-def infer_hands(folder: Path, fixture: Path) -> tuple:
+@dataclass(frozen=True)
+class HandObservation:
+    confidence: float
+    points: tuple[tuple[float, float], ...]
+
+
+def infer_hands(folder: Path, fixture: Path) -> tuple[HandObservation, ...]:
     cv, np, nets = _nets_and_runtime(folder)
     w, h, pixels = read_ppm(fixture)
     rgb = np.frombuffer(pixels, dtype=np.uint8).reshape((h, w, 3))
@@ -146,7 +153,8 @@ def infer_hands(folder: Path, fixture: Path) -> tuple:
         normalized = coords / (w, h)
         if not np.isfinite(normalized).all() or np.any(normalized < -0.02) or np.any(normalized > 1.02):
             continue
-        result.append(tuple((float(x), float(y)) for x, y in np.clip(normalized, 0.0, 1.0)))
+        result.append(HandObservation(float(confidence[0, 0]),
+                                      tuple((float(x), float(y)) for x, y in np.clip(normalized, 0.0, 1.0))))
         if len(result) == 2:
             break
     return tuple(result)
@@ -164,7 +172,7 @@ def main():
         return 2
     # Deliberately omit the image, coordinates, filenames and model internals.
     print(json.dumps({"schema": "aura.offline-hand-frame.v1", "hand_count": len(hands),
-                      "points_per_hand": [len(points) for points in hands],
+                      "points_per_hand": [len(hand.points) for hand in hands],
                       "live_camera_used": False, "windows_verified": False}))
     return 0 if hands else 1
 

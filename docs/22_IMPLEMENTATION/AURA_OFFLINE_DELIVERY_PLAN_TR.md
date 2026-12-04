@@ -141,3 +141,15 @@ kare `[0]` ve `290x360+55+10` kırpmasıyla seçildi, RGB PPM SHA-256:
 `7172b407f8cb60ecf9e12b350489ce3079066c4a029d7b20f247cc0df984b61e`.
 Görsel ve noktalar çıktıya, depoya veya AURA verisine yazılmaz.
 Canlı kamera, takip kararlılığı, 3B kontrol ve Windows kabulü ayrıdır.
+
+Sahne bağlantısı deneyi:
+`unshare -Urn python -B scripts/prove_offline_scene_hand.py YEREL_MODEL_KLASORU POZITIF.ppm BOS.ppm`.
+Boş girdi 280×300 siyah, ikili RGB PPM (SHA-256
+`f451f6e4f2b792c4676d89f8a9d1ba639799baa6535ae9989d83fe6769d385f8`).
+Yalnızca iki sabit dosya kabul edilir. Modelin 21 noktası geliştirici
+deneyindeki yerel borudan geçer, ekrana veya dosyaya yazılmaz. Sahneye
+yalnızca başparmak, işaret parmağı ve güven değeri ulaşır. Açık elde
+sıkıştırma hareketi üretilmediği ve boş karede takip kaybının
+iletildiği gerçek modelle doğrulanır. Ayrıca 250 ms üstü model yanıtı
+sahne oturumunca atılır. Bu deney canlı kamera açmaz, Windows çalışma
+ortamını kurmaz veya gerçek 3B hareket kabulü sayılmaz.
