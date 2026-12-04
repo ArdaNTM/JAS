@@ -30,7 +30,12 @@ test("caps long lines and source search while preserving code as display text", 
 
 test("document UI reads bytes only from its selected File and has no network or HTML sink", () => {
   const src = readFileSync(new URL("../src/components/LocalDocumentPreview.tsx", import.meta.url), "utf8");
-  assert.match(src, /await picked\.arrayBuffer\(\)/);
+  const reader = readFileSync(new URL("../src/documents/readLocalDocument.ts", import.meta.url), "utf8");
+  assert.match(src, /await readLocalDocument\(picked,/);
+  assert.match(src, /await readLocalDocumentBatch\(\s*batchFiles,/);
+  assert.match(src, /onClick=\{\(\) => void addSelectedBatch\(\)\}/);
+  assert.match(reader, /await file\.arrayBuffer\(\)/);
+  assert.doesNotMatch(reader, /\bfetch\(|localStorage|dangerouslySetInnerHTML|showDirectoryPicker/);
   assert.match(src, /onClick=\{\(\) => void showPicked\(\)\}/);
   assert.doesNotMatch(src, /\bfetch\(|localStorage|dangerouslySetInnerHTML|showDirectoryPicker/);
 });

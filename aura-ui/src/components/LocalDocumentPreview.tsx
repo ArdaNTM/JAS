@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  findLocalLines, MAX_LOCAL_TEXT_BYTES, previewLocalSourceLines, previewLocalText, supportsLocalText, type LocalSearchMode, type LocalTextPreview,
+  findLocalLines, type LocalSearchMode, type LocalTextPreview,
 } from "../documents/localTextPreview";
 import {
   findLocalTableRows, MAX_TABLE_ROWS, previewLocalTable, supportsLocalTable, type LocalTable,
@@ -10,18 +10,12 @@ import {
   addLocalSource, compareLocalSources, MAX_COMPARISON_SOURCES, MAX_MATCHES_PER_SOURCE, removeLocalSource, type LocalSource,
 } from "../documents/localDocumentComparison";
 
-import { MAX_DOCX_BYTES, readLocalDocx } from "../documents/localDocx";
-const isDocx = (name: string) => /\.docx$/i.test(name);
-
-import { findLocalCells, localCellExcerpt, readLocalXlsx, type LocalSheet } from "../documents/localXlsx";
-const isXlsx = (name: string) => /\.xlsx$/i.test(name);
-
-import { makeExtractedSource, workbookRows } from "../documents/localCollectionSource";
+import { findLocalCells, localCellExcerpt, type LocalSheet } from "../documents/localXlsx";
+import { readLocalDocument, readLocalDocumentBatch } from "../documents/readLocalDocument";
+import { cleanLocalDisplay } from "../documents/localTextPreview";
 import { localCitationReport } from "../documents/localCitationReport";
 import { buildRankedIndex, MAX_RANKED_HITS, searchRankedIndex } from "../documents/localRankedRetrieval";
-
-import { MAX_LOCAL_PDF_BYTES } from "../documents/localPdfText";
-const isPdf = (name: string) => /\.pdf$/i.test(name);
+const isDocx = (name: string) => /\.docx$/i.test(name);
 
 function WorkbookPreview({ sheets, query }: { sheets: LocalSheet[]; query: string }) {
   const [selected, setSelected] = useState(0);
@@ -88,7 +82,12 @@ function TableRows({ table, query }: { table: LocalTable; query: string }) {
 
 export default function LocalDocumentPreview() {
   const generation = useRef(0);
-  const pdfAbort = useRef<AbortController | null>(null);
+  const singleAbort = useRef<AbortController | null>(null);
+  const batchAbort = useRef<AbortController | null>(null);
+  const sourceId = useRef(0);
+  const [batchFiles, setBatchFiles] = useState<File[]>([]);
+  const [batchWorking, setBatchWorking] = useState(false);
+  const [batchResult, setBatchResult] = useState<{ added: number; skipped: { position: number; name: string; explanation: string }[] } | null>(null);
   const [pdfInfo, setPdfInfo] = useState<{total: number; read: number; shortened: boolean} | null>(null);
   const [activeSource, setActiveSource] = useState<LocalSource | null>(null);
   const [sources, setSources] = useState<readonly LocalSource[]>([]);
@@ -107,12 +106,12 @@ export default function LocalDocumentPreview() {
   const [mode, setMode] = useState<LocalSearchMode>("phrase");
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
-  useEffect(() => () => { generation.current++; pdfAbort.current?.abort(); }, []);
+  useEffect(() => () => { generation.current++; singleAbort.current?.abort(); batchAbort.current?.abort(); batchAbort.current = null; }, []);
 
   function reset(file: File | null = null) {
     generation.current++;
-    pdfAbort.current?.abort();
-    pdfAbort.current = null;
+    singleAbort.current?.abort();
+    singleAbort.current = null;
     setPdfInfo(null);
     setPicked(file);
     setPreview(null);
@@ -128,35 +127,16 @@ export default function LocalDocumentPreview() {
   }
 
   async function showPicked() {
-    if (!picked || working) return;
-    const docx = isDocx(picked.name);
-    const xlsx = isXlsx(picked.name);
-    const pdf = isPdf(picked.name);
-    if (!docx && !xlsx && !pdf && !supportsLocalText(picked.name)) { setError("TXT, Markdown, CSV, TSV, DOCX, XLSX veya PDF seç."); return; }
-    if (!picked.size || picked.size > (pdf ? MAX_LOCAL_PDF_BYTES : ((docx || xlsx) ? MAX_DOCX_BYTES : MAX_LOCAL_TEXT_BYTES))) {
-      setError((docx || xlsx || pdf) ? "En fazla 4 MB boyutunda dolu bir belge seç." : "En fazla 256 KB boyutunda dolu bir dosya seç.");
-      return;
-    }
+    if (!picked || singleAbort.current) return;
     const token = ++generation.current;
+    const controller = new AbortController();
+    singleAbort.current = controller;
     setWorking(true);
     setError("");
     try {
-      const buffer = await picked.arrayBuffer();
-      const bytes = new Uint8Array(buffer);
+      const result = await readLocalDocument(picked, ++sourceId.current, controller.signal);
       if (token !== generation.current) return;
-      const book = xlsx ? await readLocalXlsx(buffer) : null;
-      let pdfText: Awaited<ReturnType<typeof import("../documents/readLocalPdf").readLocalPdf>> | null = null;
-      if (pdf) {
-        const { readLocalPdf } = await import("../documents/readLocalPdf");
-        if (token !== generation.current) return;
-        const controller = new AbortController();
-        pdfAbort.current = controller;
-        pdfText = await readLocalPdf(buffer, controller.signal);
-      }
-      const result = pdfText ? previewLocalSourceLines(picked.name, pdfText.pages.map(page => page.text)) : docx
-        ? previewLocalSourceLines(picked.name, await readLocalDocx(buffer))
-        : xlsx ? previewLocalSourceLines(picked.name, []) : previewLocalText(picked.name, bytes);
-      if (token !== generation.current) return;
+      const { bytes } = result;
       if (supportsLocalTable(picked.name)) {
         try {
           setTable(previewLocalTable(picked.name, bytes));
@@ -166,33 +146,54 @@ export default function LocalDocumentPreview() {
         }
       }
       if (token === generation.current) {
-        setPreview(result);
-        setWorkbook(book);
-        setPdfInfo(pdfText ? {total: pdfText.totalPages, read: pdfText.pages.length,
-          shortened: pdfText.pages.some(page => page.shortened)} : null);
-        const source = pdfText
-          ? makeExtractedSource(token, picked.name, pdfText.pages.map(page => ({
-              text: page.text, citation: "Sayfa " + page.number,
-            })), pdfText.pages.length < pdfText.totalPages || pdfText.pages.some(page => page.shortened))
-          : book
-            ? makeExtractedSource(token, picked.name, workbookRows(book), book.some(sheet => sheet.limited))
-            : docx
-              ? makeExtractedSource(token, picked.name, result.sourceLines.map((text, index) => ({
-                  text, citation: "Paragraf " + (index + 1),
-                })), result.lineLimitReached)
-              : { id: token, bytes: bytes.byteLength, preview: result };
-        setActiveSource(source);
+        setPreview(result.preview);
+        setWorkbook(result.book);
+        setPdfInfo(result.pdfInfo);
+        setActiveSource(result.source);
         setPicked(null);
       }
     } catch (reason) {
       if (token === generation.current) setError(reason instanceof Error ? reason.message : "Dosya okunamadı.");
     } finally {
-      if (token === generation.current) { setWorking(false); pdfAbort.current = null; }
+      if (token === generation.current) { setWorking(false); singleAbort.current = null; }
+    }
+  }
+
+  function cancelBatch() {
+    batchAbort.current?.abort();
+    batchAbort.current = null;
+    setBatchWorking(false);
+    setBatchFiles([]);
+    setBatchResult(null);
+  }
+
+  async function addSelectedBatch() {
+    if (!batchFiles.length || batchAbort.current) return;
+    const controller = new AbortController();
+    batchAbort.current = controller;
+    setBatchWorking(true);
+    setBatchResult(null);
+    setCompareError("");
+    try {
+      const { sources: next, added, skipped } = await readLocalDocumentBatch(
+        batchFiles, sources, () => ++sourceId.current, controller.signal,
+      );
+      if (batchAbort.current !== controller) return;
+      setSources(next);
+      setIncludeExcerpts(false);
+      setBatchResult({ added, skipped });
+      setBatchFiles([]);
+    } catch (reason) {
+      if (batchAbort.current === controller) {
+        setCompareError(reason instanceof Error ? reason.message : "Belgeler eklenemedi.");
+      }
+    } finally {
+      if (batchAbort.current === controller) { batchAbort.current = null; setBatchWorking(false); }
     }
   }
 
   function addToComparison() {
-    if (!activeSource) return;
+    if (!activeSource || batchAbort.current) return;
     try {
       setSources(addLocalSource(sources, activeSource));
       setIncludeExcerpts(false);
@@ -262,7 +263,7 @@ export default function LocalDocumentPreview() {
         {pdfInfo.read}/{pdfInfo.total} sayfa incelendi. Yalnızca seçilebilir metin gösterilir, OCR yapılmaz.
         {pdfInfo.shortened && " Uzun sayfaların metni kısaltıldı."}
       </p>}
-      {activeSource && <button type="button" className="astral-pill" disabled={!!activeCompared} onClick={addToComparison}>
+      {activeSource && <button type="button" className="astral-pill" disabled={!!activeCompared || batchWorking} onClick={addToComparison}>
         {activeCompared ? "Karşılaştırmaya eklendi" : "Açık belgeyi karşılaştırmaya ekle"}
       </button>}
       {table && <label className="block text-sm">
@@ -304,6 +305,38 @@ export default function LocalDocumentPreview() {
       </ol>
       </>}
     </div>}
+    <div className="space-y-2 border-t border-cyan-900 pt-3">
+      <label className="block text-sm">Aramaya birden çok belge seç
+        <input type="file" multiple accept=".txt,.md,.markdown,.csv,.tsv,.docx,.xlsx,.pdf"
+          disabled={batchWorking || sources.length === MAX_COMPARISON_SOURCES}
+          className="mt-2 block max-w-full" onChange={event => {
+            const files = event.currentTarget.files;
+            const count = files?.length ?? 0;
+            setBatchResult(null);
+            if (count + sources.length > MAX_COMPARISON_SOURCES) {
+              setBatchFiles([]);
+              setCompareError("Toplamda en fazla 4 belge eklenebilir.");
+            } else {
+              setBatchFiles(Array.from(files ?? []));
+              setCompareError("");
+            }
+            event.currentTarget.value = "";
+          }} />
+      </label>
+      {batchFiles.length > 0 && <>
+        <ol className="list-decimal pl-5 text-xs">
+          {batchFiles.map((file, i) => <li key={i} className="break-all">{cleanLocalDisplay(file.name).slice(0, 100)}</li>)}
+        </ol>
+        <button type="button" className="astral-pill"
+          disabled={batchWorking || batchFiles.length + sources.length > MAX_COMPARISON_SOURCES}
+          onClick={() => void addSelectedBatch()}>{batchWorking ? "Belgeler yerelde okunuyor…" : "Seçili belgeleri yerel aramaya ekle"}</button>
+        <button type="button" className="astral-pill" onClick={cancelBatch}>{batchWorking ? "Okumayı iptal et" : "Seçimi temizle"}</button>
+      </>}
+      {batchResult && <div role="status" className="text-xs text-slate-400">
+        {batchResult.added} belge eklendi. {batchResult.skipped.length} belge atlandı.
+        <ul>{batchResult.skipped.map(item => <li key={item.position} className="break-all">{item.name}: {item.explanation}</li>)}</ul>
+      </div>}
+    </div>
     {compareError && <p role="alert" className="text-amber-300">{compareError}</p>}
     {sources.length > 0 && <section aria-label="Yerel belge karşılaştırma" className="space-y-3 border-t border-cyan-900 pt-3">
       <h4 className="font-semibold text-cyan-100">Belgelerde karşılaştırmalı arama</h4>
@@ -314,8 +347,9 @@ export default function LocalDocumentPreview() {
       <ul className="space-y-1">
         {sources.map(source => <li key={source.id} className="flex items-start justify-between gap-2">
           <span className="min-w-0 break-all text-sm">Kaynak #{source.id}: {source.preview.name}</span>
-          <button type="button" className="astral-pill" aria-label={"Kaynak " + source.id + " karşılaştırmadan çıkar"}
+          <button type="button" className="astral-pill" disabled={batchWorking} aria-label={"Kaynak " + source.id + " karşılaştırmadan çıkar"}
             onClick={() => {
+              if (batchAbort.current) return;
               setSources(removeLocalSource(sources, source.id));
               setCompareError("");
               if (compareSourceId === source.id) setCompareSourceId(null);
@@ -324,8 +358,10 @@ export default function LocalDocumentPreview() {
             }}>Çıkar</button>
         </li>)}
       </ul>
-      <button type="button" className="astral-pill" onClick={() => {
+      <button type="button" className="astral-pill" disabled={batchWorking} onClick={() => {
+        if (batchAbort.current) return;
         setSources([]);
+        setBatchResult(null);
         setCompareMode("phrase");
         setCompareSourceId(null);
         setIncludeExcerpts(false);
