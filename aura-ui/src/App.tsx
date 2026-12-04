@@ -22,6 +22,7 @@ import LocalTaskPreview from "./components/LocalTaskPreview";
 import DuckingPreview from "./components/DuckingPreview";
 import LocalRoutePreview from "./components/LocalRoutePreview";
 import LocalParallelResearch from "./components/LocalParallelResearch";
+import DeviceInventoryPreview from "./components/DeviceInventoryPreview";
 import LocalPatchReview from "./components/LocalPatchReview";
 import StageCControlPanel from "./components/StageCControlPanel";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -878,7 +879,7 @@ export default function App() {
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
         image: <><LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /></>,
         documents: <LocalDocumentPreview />,
-        tools: <><StageCControlPanel /><ScheduleDraftPreview /><LocalCalendarPreview /><LocalReplyPreview /><LocalTaskPreview /><DuckingPreview /><LocalRoutePreview /><LocalParallelResearch /><LocalPatchReview /><CapabilityWorkbench /></>,
+        tools: <><StageCControlPanel /><ScheduleDraftPreview /><LocalCalendarPreview /><LocalReplyPreview /><LocalTaskPreview /><DuckingPreview /><LocalRoutePreview /><LocalParallelResearch /><DeviceInventoryPreview /><LocalPatchReview /><CapabilityWorkbench /></>,
       }} />
     </div>
     <AuraJarvisBridge directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} sessionActive={fullDuplex.active} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} />

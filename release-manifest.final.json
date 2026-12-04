@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T02:06:25.116979+00:00",
-  "git_commit": "028b857c2a12d274e6906cf83ea0525d0ba73ff7",
+  "generated_at": "2026-12-04T02:09:11.958574+00:00",
+  "git_commit": "ce1d6ca277b9383f71cf72d32b4bad0b533db153",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:11455711073342cc7ad6fd5cec1541586e6a44d102e88869b9115cd16002d766",
-  "file_count": 550,
+  "release_digest": "sha256:838d64db74882c04f173fbe17208eb76e905b968d8f2293cad95a4d61e5298aa",
+  "file_count": 552,
   "files": [
     {
       "path": ".gitattributes",
@@ -78,7 +78,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "588aa4200cc7e82846f5d007837451677f74dd8c518f4a295c257f62cdfdabf1"
+      "sha256": "bced55d23c27eac61dd76df3167d1f880071c3368875586acbcb071af2cbdc81"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -151,6 +151,10 @@
     {
       "path": "aura-ui/src/components/creativeScenes.ts",
       "sha256": "d49b8fb7ceacb8172b8a8b1d9ee3757439e2636fd62dc16398eeeef4e84a1635"
+    },
+    {
+      "path": "aura-ui/src/components/DeviceInventoryPreview.tsx",
+      "sha256": "10f760f000f014af8db24b0b7fa733b812fe057686b90183c1f5758ff2728109"
     },
     {
       "path": "aura-ui/src/components/DuckingPreview.tsx",
@@ -259,6 +263,10 @@
     {
       "path": "aura-ui/src/developer/localPatchReview.ts",
       "sha256": "4ae92466fe025bd146a521a7a8fc229215b64ee5c41aae9a827a391d0c9596d1"
+    },
+    {
+      "path": "aura-ui/src/devices/deviceInventoryPreview.ts",
+      "sha256": "0e8ad61fcf277023955c0fdcc5a28b51f4ce172c6bcbc940e9068a2011480b4b"
     },
     {
       "path": "aura-ui/src/documents/localDocumentComparison.ts",
