@@ -16,6 +16,7 @@ HUD_TESTS = (
     "hologram-intent.test.mjs",
     "voice-readiness.test.mjs",
     "voice-review.test.mjs",
+    "local-tts-benchmark.test.mjs",
     "scene-camera-session.test.mjs",
     "scene-detector-frames.test.mjs",
     "scene-detector-session.test.mjs",

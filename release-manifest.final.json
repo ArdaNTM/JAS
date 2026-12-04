@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T04:34:32.508945+00:00",
-  "git_commit": "0452e54085d757a59170f631c4d521c7e808f541",
+  "generated_at": "2026-12-04T05:05:44.211821+00:00",
+  "git_commit": "1ac554fe73683df7dec5cad8e79941ac3066499a",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:7cbd9ce66acc9236c07166a0702c5ccdc84e7926cf805cbbf4fd3e7303ce25b2",
-  "file_count": 558,
+  "release_digest": "sha256:eccab765c64c178c86417cef144bcf4256ee38661268fc4c49a995e4be8e02de",
+  "file_count": 560,
   "files": [
     {
       "path": ".gitattributes",
@@ -66,7 +66,7 @@
     },
     {
       "path": "aura-ui/src/api/client.ts",
-      "sha256": "bb06c58044100d3ff5f2f840ec67b51d54cbe8b18a8fa024e392eee366060eb6"
+      "sha256": "e4f5ad8d504a81788b9b2416d8335b72815f34da7e0193d5f3b450b7c212454b"
     },
     {
       "path": "aura-ui/src/api/contracts.ts",
@@ -217,6 +217,10 @@
       "sha256": "da95c6daf68a9273796e49e83dcf837f33b9af290c895d7a33cabf6eb419f7d5"
     },
     {
+      "path": "aura-ui/src/components/LocalTtsBenchmark.tsx",
+      "sha256": "90ce8e55aa332eb4d24964ca60f8521a6a99c5ca3140038b4a4be8c5c9b656c2"
+    },
+    {
       "path": "aura-ui/src/components/LocalWindowPreview.tsx",
       "sha256": "43c88078562e62e06f4157e2e7415df27cecf0d0118a75bafcc9b0f544e65efc"
     },
@@ -310,7 +314,7 @@
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",
-      "sha256": "32391c35409620457c468d2b73725885c2becb53e37aba358d08527d58cadfef"
+      "sha256": "a65bc63fbb0843aa639f5aea32ffcb1880e7d5b7ed5c4a57917ca56ee54c0137"
     },
     {
       "path": "aura-ui/src/hooks/useTaskEvents.ts",
@@ -419,6 +423,10 @@
     {
       "path": "aura-ui/src/voice/eventAnnouncements.ts",
       "sha256": "bf63d530018c71db24c9b65c912117457192241ff1d9724e89978908fb16e55b"
+    },
+    {
+      "path": "aura-ui/src/voice/localTtsBenchmark.ts",
+      "sha256": "31f61a8adaa31ee53796812c851b56bce7ca0fc002bc7dc91326a8a3d0e2c735"
     },
     {
       "path": "aura-ui/src/voice/orderedAudioPlayback.ts",

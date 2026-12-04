@@ -628,6 +628,20 @@ export function reviewSemanticIntent(text: string, signal?: AbortSignal): Promis
   return request("/api/assistant/intent-review", { method: "POST", cache: "no-store", signal, body: JSON.stringify({ text }) });
 }
 
+export function canBenchmarkLocalTts() {
+  return !API_BASE && typeof window !== "undefined" && window.top === window && window.isSecureContext
+    && window.location.protocol === "http:" && window.location.hostname === "127.0.0.1";
+}
+
+export function requestLocalBenchmarkTts(text: string, signal: AbortSignal) {
+  if (!canBenchmarkLocalTts()) {
+    throw new Error("Ses ölçümü yalnızca yerel AURA oturumunda kullanılabilir.");
+  }
+  return request<{ mime_type: string; audio_base64: string }>("/api/speech/synthesize", {
+    method: "POST", cache: "no-store", redirect: "error", signal, body: JSON.stringify({ text }),
+  });
+}
+
 export type VoiceReadiness = {
   full_duplex_available: boolean;
   sherpa_onnx: { enabled: boolean; available: boolean; reason: string };

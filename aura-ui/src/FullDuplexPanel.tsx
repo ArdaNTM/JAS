@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { getVoiceReadiness, type VoiceReadiness } from "./api/client";
+import LocalTtsBenchmark from "./components/LocalTtsBenchmark";
 import type { useFullDuplexAura } from "./voice/useFullDuplexAura";
 
 type FullDuplexController = ReturnType<typeof useFullDuplexAura>;
@@ -72,6 +73,8 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false }: {
           <p>Türkçe Piper: {readiness.tts_readiness.turkish_config_validated && readiness.tts_readiness.registered
             ? "Yerel yapılandırma doğrulandı; gerçek ses çıkışı ayrıca denenmeli."
             : "Bu kurulumda doğrulanmış Türkçe Piper görünmüyor."}</p>
+          {readiness.tts_readiness.provider === "piper" && readiness.tts_readiness.turkish_config_validated
+            && readiness.tts_readiness.registered && <LocalTtsBenchmark disabled={voice.active || replayActive} />}
           <p>Uyandırma: {!readiness.sherpa_onnx.enabled ? "Kapalı" : readiness.sherpa_onnx.available ? "Yerel modeller hazır; mikrofon ayrı onay ister." : "Yerel modeller veya lisans onayı eksik."}</p>
           {readiness.sherpa_onnx.available && !voice.active && <label className="mt-2 flex gap-2">
             <input type="checkbox" checked={wakeConsent} onChange={event => setWakeConsent(event.currentTarget.checked)} />
