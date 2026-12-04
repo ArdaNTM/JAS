@@ -60,3 +60,5 @@ Arka plan sesini kısma kartı, seçilen kurgusal konuşma aralıkları ve kısm
 Kamera/3B hattının ilk dilimi, açık 3B modelde elle etkinleştirilen el hareketi örneğidir. Kurgusal parmak konumları bir parçayı seçmeyi dener ve modeli sınırlı döndürür; takip kaybından sonraki istemsiz hareket uygulanmaz. Kamerayı açmaz, gerçek el takibi, yakınlaştırma, kimlik veya izin onayı sağlamaz. Normal işaretçi ve düğme kontrolleri değişmez.
 
 3B paneldeki yerel kamera önizlemesi yalnızca güvenli, üst düzey loopback oturumunda ve elle açılır. Ses talep etmez; görüntü kamera panelinin dışına aktarılmaz. Kullanıcı durdurduğunda, sekme görünmez olduğunda, sayfadan ayrıldığında veya sahne kapandığında akış serbest bırakılır. Geç gelen akış da durdurulur. Bu dilim el tanıma veya biyometrik doğrulama yapmaz.
+
+İki elle yakınlaştırma örneği, kurgusal el konumlarından dengeli bir başlangıç mesafesi alır; küçük titreşimleri yok sayar, hareketi sınırlar ve takip kaybından sonra yeniden kalibrasyon ister. Kamera ve model dosyası kullanılmaz; klavyeyle erişilebilir yakınlaştırma ve uzaklaştırma düğmeleri de vardır.

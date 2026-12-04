@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T01:51:59.508612+00:00",
-  "git_commit": "c92041eee418b3813ee638ccb48c76f909057d50",
+  "generated_at": "2026-12-04T01:54:10.651572+00:00",
+  "git_commit": "5ec6697117935aaed9d1c78f4d72f39c33835b8e",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:c59b33496c9a3f964aabd89ec8b2f0fa9ee1bdf23d8cc39e70f70cbd50774a49",
+  "release_digest": "sha256:1f4924de6565f9ff02f61770dc0307e61c4e14a782d2ccad30020f5e813f397a",
   "file_count": 541,
   "files": [
     {
@@ -158,7 +158,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "f81e97b9fa220cc2e796f32a365d707b4f3ce073d9ac13407f90ecec08b156b8"
+      "sha256": "a2ab7aaea4bad04dca491b4513fa7ec58ba0ac39660bb08becb91bfc7e82ca89"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -342,7 +342,7 @@
     },
     {
       "path": "aura-ui/src/spatial/sceneHandPreview.ts",
-      "sha256": "3d76a552b3cea7710a029a7af677cff6d2a34a8b22a7f6ce3fb86dc2f984d6ef"
+      "sha256": "827ecfe143e426f7f1133e4d086af7231a07a426760132c3b4c59a61442efb80"
     },
     {
       "path": "aura-ui/src/vision/localWindowPreview.ts",

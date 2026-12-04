@@ -48,3 +48,46 @@ export function sceneHandExample(lost: boolean): HandFrame[] {
     hand(0.55, 0.53), ...(lost ? [null, hand(0.85, 0.8)] : [hand(0.61, 0.57)]),
     hand(0.61, 0.57, 0.12)];
 }
+
+export type TwoHandFrame = readonly [HandFrame, HandFrame];
+
+export function reviewTwoHandZoom(frames: readonly TwoHandFrame[], enabled: boolean) {
+  let zoom = 0, lost = false, stable: number[] = [];
+  let neutral: number | null = null, lastTarget = 0;
+  if (!enabled) return { zoom, lost };
+  if (frames.length > 48) throw new Error("Hareket örneği çok uzun.");
+  for (const [first, second] of frames) {
+    const valid = (value: HandFrame): value is NonNullable<HandFrame> => !!value &&
+      value.confidence >= 0.8 && [value.confidence, value.thumb.x, value.thumb.y, value.index.x, value.index.y].every(within);
+    if (!valid(first) || !valid(second)) {
+      lost = true;
+      neutral = null; stable = []; lastTarget = 0;
+      continue;
+    }
+    const distance = Math.hypot((first.thumb.x + first.index.x - second.thumb.x - second.index.x) / 2,
+      (first.thumb.y + first.index.y - second.thumb.y - second.index.y) / 2);
+    if (distance < 0.12) {
+      lost = true;
+      neutral = null; stable = []; lastTarget = 0;
+      continue;
+    }
+    if (neutral === null) {
+      if (stable.length && Math.abs(distance - stable[0]) > 0.025) stable = [];
+      stable.push(distance);
+      if (stable.length === 3) neutral = stable.reduce((a, b) => a + b) / 3;
+      continue;
+    }
+    const change = distance / neutral - 1;
+    const target = Math.abs(change) < 0.035 ? 0 : clamp(change * 3, 1.2);
+    const step = clamp(target - lastTarget, 0.3);
+    lastTarget += step;
+    zoom = clamp(zoom + step, 1.2);
+  }
+  return { zoom, lost };
+}
+
+export function twoHandZoomExample(lost: boolean): TwoHandFrame[] {
+  const pair = (spread: number): TwoHandFrame => [hand(0.5 - spread / 2, 0.5), hand(0.5 + spread / 2, 0.5)];
+  return [pair(0.3), pair(0.32), pair(0.31), pair(0.42), pair(0.46),
+    ...(lost ? [[hand(0.25, 0.5), null] as const, pair(0.85)] : [pair(0.5), pair(0.5)])];
+}

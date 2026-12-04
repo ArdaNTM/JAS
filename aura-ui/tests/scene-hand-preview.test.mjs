@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { reviewHandFrames, sceneHandExample } from "../src/spatial/sceneHandPreview.ts";
+import { reviewHandFrames, reviewTwoHandZoom, sceneHandExample, twoHandZoomExample } from "../src/spatial/sceneHandPreview.ts";
 const frame = (distance = .03, confidence = .95) => ({
   confidence, thumb: { x: .5, y: .5 }, index: { x: .5 + distance, y: .5 },
 });
@@ -34,4 +34,24 @@ test("HUD scopes fixture gestures to the mounted scene and retains pointer suppo
   assert.match(ui, /Kamera kapalı/);
   assert.match(ui, /addEventListener\("pointerdown"/);
   assert.doesNotMatch(ui + input, /getUserMedia|fetch\(|localStorage|ipcRenderer/);
+});
+
+test("two-hand zoom calibrates, clamps changes, and ignores movement after loss", () => {
+  const full = twoHandZoomExample(false);
+  assert.deepEqual(reviewTwoHandZoom(full, false), {zoom:0,lost:false});
+  assert.equal(reviewTwoHandZoom(full.slice(0, 3), true).zoom, 0);
+  assert.ok(reviewTwoHandZoom(full.slice(0, 4), true).zoom <= .3);
+  assert.equal(reviewTwoHandZoom(full, true).zoom, 1.2);
+  const lost = twoHandZoomExample(true);
+  assert.equal(reviewTwoHandZoom(lost, true).lost, true);
+  assert.equal(reviewTwoHandZoom(lost,true).zoom, reviewTwoHandZoom(lost.slice(0,5),true).zoom);
+  assert.throws(() => reviewTwoHandZoom(Array(49).fill([null,null]), true));
+});
+
+test("jitter inside the deadband stays put; bad initial calibration does not jump", () => {
+  const pair = spread => [{...frame(),thumb:{x:.5-spread/2,y:.5},index:{x:.5-spread/2,y:.5}},
+    {...frame(),thumb:{x:.5+spread/2,y:.5},index:{x:.5+spread/2,y:.5}}];
+  assert.equal(reviewTwoHandZoom([.3,.3,.3,.309].map(pair),true).zoom,0);
+  assert.equal(reviewTwoHandZoom([.2,.3,.4,.5,.5].map(pair),true).zoom,0);
+  assert.ok(reviewTwoHandZoom([.5,.5,.5,.4,.4].map(pair),true).zoom < 0);
 });

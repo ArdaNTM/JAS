@@ -1,4 +1,4 @@
-import { reviewHandFrames, sceneHandExample, type HandPreview } from "../spatial/sceneHandPreview";
+import { reviewHandFrames, reviewTwoHandZoom, sceneHandExample, twoHandZoomExample, type HandPreview } from "../spatial/sceneHandPreview";
 import SceneCameraPreview from "./SceneCameraPreview";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { HologramAction } from "./hologramIntent";
@@ -295,6 +295,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   useEffect(() => { setHandModeFor(null); }, [sceneKey]);
   const [handStatus, setHandStatus] = useState<{ scene: string; text: string } | null>(null);
   const applyHandPreview = useRef<(preview: HandPreview) => boolean>(() => false);
+  const applySceneZoom = useRef<(delta: number) => boolean>(() => false);
   const cameraReset = useRef<() => void>(() => {});
   const pauseAtDisplayedPose = () => {
     modes.current.playing = false;
@@ -516,12 +517,17 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       dragging = false;
       canvas.style.cursor = "grab";
     };
-    const wheel = (event: WheelEvent) => {
-      event.preventDefault();
+    applySceneZoom.current = delta => {
+      if (disposed || !active) return false;
       camera.position.z = THREE.MathUtils.clamp(
-        camera.position.z + event.deltaY * 0.003, 3, 25
+        camera.position.z + delta, 3, 25
       );
       camera.updateProjectionMatrix();
+      return true;
+    };
+    const wheel = (event: WheelEvent) => {
+      event.preventDefault();
+      applySceneZoom.current(event.deltaY * 0.003);
     };
 
     canvas.addEventListener("pointerdown", down);
@@ -623,6 +629,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       observer.disconnect();
       cameraReset.current = () => {};
       applyHandPreview.current = () => false;
+      applySceneZoom.current = () => false;
       canvas.removeEventListener("pointerdown", down);
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up);
@@ -657,6 +664,8 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         <button type="button" className="astral-pill" aria-pressed={handMode} onClick={() => {
           setHandModeFor(handMode ? null : sceneKey); setHandStatus(null);
         }}>{handMode ? "El hareketi örneğini kapat" : "El hareketi örneğini aç"}</button>
+        <button type="button" className="astral-pill" onClick={() => applySceneZoom.current(-0.7)}>Yakınlaştır</button>
+        <button type="button" className="astral-pill" onClick={() => applySceneZoom.current(0.7)}>Uzaklaştır</button>
         {handMode && <>
           <span>Kamera kapalı · Yalnızca örnek hareket</span>
           {[false, true].map(lost => <button key={String(lost)} type="button" className="astral-pill" onClick={() => {
@@ -666,6 +675,12 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
               : preview.lost ? "Örnek takip kesildi; sonraki hareket yok sayıldı."
               : "Örnek tutma ve döndürme açık sahneye uygulandı." });
           }}>{lost ? "Takip kaybı örneği" : "Tut ve döndür örneği"}</button>)}
+          <button type="button" className="astral-pill" onClick={() => {
+            const preview = reviewTwoHandZoom(twoHandZoomExample(false), handMode);
+            const applied = applySceneZoom.current(-preview.zoom);
+            setHandStatus({ scene: sceneKey, text: applied && preview.zoom
+              ? "İki el örneğiyle sahne yakınlaştırıldı." : "Yakınlaştırma uygulanmadı." });
+          }}>İki elle yakınlaştırma örneği</button>
           {handStatus?.scene === sceneKey && <p role="status">{handStatus.text}</p>}
         </>}
       </div>}
