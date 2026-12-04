@@ -219,3 +219,10 @@ kapanınca uzaklaşır; küçük titreşimler ve çok hızlı adımlar sınırla
 Bir el kaybolduğunda veya sonuç güvenilir olmadığında kamera konumu
 olduğu yerde kalır ve yeniden üç kararlı örnek beklenir. Bu kontrol
 sentetik el gözlemleriyle sınandı, gerçek iki elle Windows kabulü açık.
+
+Tek tık doğrulayıcı, `AURA_HAND_WORKER_ASSET_DIR` ayarlıysa el modeli
+paketindeki beş dosyanın boyut ve SHA-256 değerini çalıştırmadan karşılaştırır.
+Paket seçilmemişse `not-configured` bildirir ve bu, diğer kontrolleri
+başarısız saymaz. Paylaşılabilir özette yalnız durum etiketi bulunur;
+dosya yolları ve veri içeriği yoktur. `verified` sadece paket baytlarının
+eşleştiğini gösterir; kamera veya canlı hareket doğrulanmış olmaz.

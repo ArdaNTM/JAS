@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T14:02:41.844976+00:00",
-  "git_commit": "f8f7eb156fe6e797bab2ae946efb739c86322b12",
+  "generated_at": "2026-12-04T14:26:35.630246+00:00",
+  "git_commit": "e5f37562b9fe24a7850fc010414c3ddc4f36c27a",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:3deabb6388d36ccc78d7f736586d535356306f99f86859657b43e3ac563061c4",
-  "file_count": 590,
+  "release_digest": "sha256:6df7ee2454c26195c3cf619aeb65114b3eac7159099cfc364db0fb4cd4439bd4",
+  "file_count": 592,
   "files": [
     {
       "path": ".gitattributes",
@@ -614,7 +614,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "d0fb169f1b9fe88237c925b44cdfdf1825eb983a7318c046da08501a8d87d7c5"
+      "sha256": "537b5b370576aa10287959dbedfa0c2e0df1615ea410a6ea21d17f5b5296d33c"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2329,8 +2329,12 @@
       "sha256": "35c43cb734ed0505b72a50dcb8c8d2b0c7aebddb73b6af8916cc41f61767151f"
     },
     {
+      "path": "scripts/check_local_hand_assets.py",
+      "sha256": "5a145786989907617c45796490e1d99c25fed1db40ceaf7017f3d4b053781f1e"
+    },
+    {
       "path": "scripts/check_offline_hand_wasm.mjs",
-      "sha256": "1585e5b6597f18be82165c86b8cc930411db518a676b088c8b3695b5ff883616"
+      "sha256": "c781d301ea0d967ee6f7d9d92fc66edd597b70fe7ff82a5361e31131e356283a"
     },
     {
       "path": "scripts/Invoke-AuraF27BuildRuntime.ps1",
@@ -2343,6 +2347,10 @@
     {
       "path": "scripts/launch-aura-desktop.ps1",
       "sha256": "5f0fa6526427aa9fdc75b4a98d62004a3c796409e9a4d2a3acaaaaa8265e4607"
+    },
+    {
+      "path": "scripts/offline-hand-asset-pins.json",
+      "sha256": "a8bff79973e1b8d7dec44e7efedd0ae27b06ac8b5af7628dcabac1debb3f3430"
     },
     {
       "path": "scripts/Register-AuraIndependentAttestor.ps1",

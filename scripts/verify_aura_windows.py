@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -10,6 +11,7 @@ import sys
 from pathlib import Path
 
 from check_windows_bundle_inputs import bundle_report
+from check_local_hand_assets import STATUS as HAND_ASSET_STATUS, hand_assets_status
 
 ROOT = Path(__file__).resolve().parents[1]
 HUD_TESTS = (
@@ -74,6 +76,7 @@ def collect_report(root: Path, *, python: str, node: str | None,
         "host_is_windows": host == "win32",
         "automatic_checks": checked,
         "offline_bundle_inputs": bundle,
+        "optional_hand_assets": hand_assets_status(root, os.getenv("AURA_HAND_WORKER_ASSET_DIR")),
         "windows_live_acceptance": "not-verified",
         "manual_checks": [{"id": name, "status": "not-run", "step": step} for name, step in MANUAL.items()],
     }
@@ -100,8 +103,10 @@ def share_safe_report(report: dict, root: Path) -> dict:
     for key in AUTOMATIC:
         value = statuses.get(key) if isinstance(statuses, dict) else None
         automatic[key] = value if isinstance(value, str) and value in CHECK_STATUS else "not-run"
+    hand_status = report.get("optional_hand_assets")
     return {
         "schema": "aura-verification-summary-v1",
+        "optional_hand_assets": hand_status if isinstance(hand_status, str) and hand_status in HAND_ASSET_STATUS else "not-configured",
         "host_is_windows": report.get("host_is_windows") is True,
         "release_digest": _verified_release_digest(root, automatic["release-integrity"] == "passed"),
         "automatic_checks": automatic,
@@ -133,6 +138,7 @@ def main() -> int:
                 print(f"  {image['service']} ({image['profile']}): {image['status']}")
         for image in report["offline_bundle_inputs"]["candidate_oci_metadata"]:
             print(f"  {image['service']} (aday OCI metadata): {image['status']}")
+        print(f"Yerel el modeli paketi (istege bagli): {report['optional_hand_assets']}")
         print("\nCanli kabul: DOGRULANMADI (izinli, ayri kontroller)")
         for item in report["manual_checks"]:
             print(f"  - {item['step']}")
