@@ -40,6 +40,16 @@ class ResearchClaim:
     lease_token: str
 
 
+@dataclass(frozen=True, slots=True)
+class ReleaseFeedEntry:
+    topic: str
+    repository: str
+    tag: str
+    published_at: str
+    source_url: str
+    untrusted: bool = True
+
+
 class PublicResearchQueue:
     def __init__(
         self, database_path: Path, *, now: Callable[[], datetime] = lambda: datetime.now(UTC),
@@ -58,6 +68,15 @@ class PublicResearchQueue:
                         ('queued','running','succeeded','failed','cancelled','interrupted')),
                     daily_key TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL,
                     lease_token TEXT, lease_until REAL, UNIQUE(owner, daily_key)
+                )
+            """)
+
+        with self._transaction() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS public_research_latest_release (
+                    owner TEXT NOT NULL, topic TEXT NOT NULL, repository TEXT NOT NULL,
+                    tag TEXT NOT NULL, published_at TEXT NOT NULL, source_url TEXT NOT NULL,
+                    PRIMARY KEY(owner, topic)
                 )
             """)
 
@@ -196,3 +215,71 @@ class PublicResearchQueue:
                 UPDATE public_research_jobs SET state='cancelled', lease_token=NULL, lease_until=NULL,
                     updated_at=? WHERE owner=? AND job_id=? AND state IN ('queued','running')
             """, (now, owner, job_id)).rowcount == 1
+
+
+    def latest_release(self, principal_id: str, topic: str) -> ReleaseFeedEntry | None:
+        owner = self._owner(principal_id)
+        if type(topic) is not str or topic not in PUBLIC_RESEARCH_QUERIES:
+            raise ValueError("Expected an allowlisted research topic")
+        with self._transaction() as db:
+            row = db.execute("""
+                SELECT topic, repository, tag, published_at, source_url
+                FROM public_research_latest_release WHERE owner=? AND topic=?
+            """, (owner, topic)).fetchone()
+            return ReleaseFeedEntry(*row) if row is not None else None
+
+    def finish_with_release(
+        self, principal_id: str, claim: ResearchClaim, entry: ReleaseFeedEntry,
+    ) -> str | None:
+        """Atomically finish a lease and advance the validated source feed."""
+        owner = self._owner(principal_id)
+        if type(entry) is not ReleaseFeedEntry or entry.topic != claim.job.topic:
+            raise ValueError("Release does not match claimed topic")
+        # Validate this boundary too, so another internal caller cannot persist
+        # arbitrary source locations or turn external metadata into authority.
+        import json
+        from aura_core.evolution.public_release_metadata import parse_release_metadata
+
+        if (type(entry.tag) is not str or len(entry.tag) > 80
+                or type(entry.published_at) is not str or len(entry.published_at) != 20
+                or type(entry.repository) is not str or type(entry.source_url) is not str):
+            raise ValueError("Invalid release feed entry")
+        expected = parse_release_metadata(entry.topic, json.dumps({
+            "draft": False, "prerelease": False,
+            "tag_name": entry.tag, "published_at": entry.published_at,
+        }).encode("utf-8"))
+        if (entry.repository != expected["repository"] or entry.source_url != expected["source_url"]
+                or entry.untrusted is not True):
+            raise ValueError("Invalid release feed entry")
+
+        now = self._time().timestamp()
+        with self._transaction() as db:
+            self._expire(db, owner, now)
+            if db.execute("""
+                UPDATE public_research_jobs SET state='succeeded', updated_at=?,
+                    lease_token=NULL, lease_until=NULL
+                WHERE owner=? AND job_id=? AND topic=? AND state='running' AND lease_token=?
+            """, (now, owner, claim.job.job_id, entry.topic, claim.lease_token)).rowcount != 1:
+                return None
+
+            current = db.execute("""
+                SELECT tag, published_at FROM public_research_latest_release
+                WHERE owner=? AND topic=?
+            """, (owner, entry.topic)).fetchone()
+            if current is not None:
+                if (entry.tag, entry.published_at) == tuple(current):
+                    return "unchanged"
+                # An older or conflicting same-time response must not roll
+                # the durable source feed backward.
+                if entry.published_at <= current["published_at"]:
+                    return "stale"
+
+            db.execute("""
+                INSERT INTO public_research_latest_release
+                    (owner, topic, repository, tag, published_at, source_url)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(owner, topic) DO UPDATE SET repository=excluded.repository,
+                    tag=excluded.tag, published_at=excluded.published_at,
+                    source_url=excluded.source_url
+            """, (owner, entry.topic, entry.repository, entry.tag, entry.published_at, entry.source_url))
+            return "new"
