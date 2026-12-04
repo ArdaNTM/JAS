@@ -672,7 +672,8 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         <span>DRAG · SCROLL TO ZOOM</span>
       </div>
       {active && !unavailable && <SceneCameraPreview key={sceneKey}
-        onGesture={change => { applyHandPreview.current(change); }} />}
+        onGesture={change => { applyHandPreview.current(change); }}
+        onZoom={delta => { applySceneZoom.current(delta); }} />}
       {active && !unavailable && <SceneHandModelCheck key={sceneKey + ":model"} />}
       {active && !unavailable && <div className="flex flex-wrap items-center gap-2 p-2 text-xs">
         <button type="button" className="astral-pill" aria-pressed={handMode} onClick={() => {

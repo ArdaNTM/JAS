@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createLiveSceneGrab, sampleGestureFrame } from "../src/spatial/liveSceneHand.ts";
+import { createLiveSceneGrab, createLiveSceneZoom, sampleGestureFrame } from "../src/spatial/liveSceneHand.ts";
+import { createOfflineSceneHandSession } from "../src/spatial/offlineSceneHandSession.ts";
 
 const hand = (x, gap = .035, confidence = .95) => ({
   confidence, thumb: { x: x - gap / 2, y: .5 }, index: { x: x + gap / 2, y: .5 },
@@ -58,7 +59,64 @@ test("camera and gestures are separate clicks, stop removes the inference sessio
   assert.match(panel, /else void lifecycle\.current\?\.start\(\)/);
   assert.match(panel, /else void startTracking\(\)/);
   assert.match(panel, /if \(next !== "live"\) stopTracking\(\)/);
-  assert.match(panel, /detector\.stop\(\); clearTimeout\(timer\); grab\.reset\(\)/);
+  assert.match(panel, /detector\.stop\(\); clearTimeout\(timer\); control\.reset\(\)/);
   const scene = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
   assert.match(scene, /onGesture=\{change => \{ applyHandPreview\.current\(change\); \}\}/);
+});
+
+test("two-hand zoom calibrates, clamps changes and never uses stale calibration after loss", () => {
+  const commands = [];
+  const ctrl = createLiveSceneZoom(delta => commands.push(delta));
+  const pair = spread => [hand(.5 - spread / 2), hand(.5 + spread / 2)];
+  for (const spread of [.22, .31, .3, .31]) ctrl.consume(pair(spread));
+  assert.deepEqual(commands, []);
+  ctrl.consume(pair(.32).reverse());
+  assert.deepEqual(commands, []);
+  ctrl.consume(pair(.5));
+  assert.deepEqual(commands, [-.18]);
+  ctrl.consume([hand(.45)]); // track loss must not produce compensating zoom
+  ctrl.consume(pair(.5));
+  ctrl.consume(pair(.5));
+  ctrl.consume(pair(.5).reverse());
+  assert.deepEqual(commands, [-.18]);
+  ctrl.consume(pair(.26));
+  assert.deepEqual(commands, [-.18, .18]);
+  ctrl.consume([hand(.3, .03, .79), hand(.6)]);
+  ctrl.consume(pair(.63));
+  assert.equal(commands.length, 2);
+});
+
+test("zoom stays within the scene and cannot run in parallel with single-hand control", () => {
+  const panel = readFileSync(new URL("../src/components/SceneCameraPreview.tsx", import.meta.url), "utf8");
+  assert.match(panel, /gestureMode === "zoom"\s*\? createLiveSceneZoom/);
+  assert.match(panel, /disabled=\{gesture === "starting" \|\| gesture === "live"\}/);
+  const scene = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
+  assert.match(scene, /onZoom=\{delta => \{ applySceneZoom\.current\(delta\); \}\}/);
+});
+
+test("synthetic detector results drive scene zoom only during an active session", async () => {
+  const commands = [];
+  const ctrl = createLiveSceneZoom(delta => commands.push(delta));
+  const encode = (x) => ({ confidence: .9, points: Array.from({ length: 21 }, () => [x, .5]) });
+  let spread = .3;
+  const session = createOfflineSceneHandSession({
+    allowed: () => true,
+    detect: async () => ({ schema: "aura.offline-hand-observations.v1", hands: spread === 0 ? [] :
+      [encode(.5 - spread / 2), encode(.5 + spread / 2)] }),
+    publish: ctrl.consume,
+  });
+  const frame = () => ({ close() {} });
+  assert.equal(await session.submit(frame(), 0), false);
+  assert.equal(session.start(), true);
+  for (const t of [0, 100, 200]) assert.equal(await session.submit(frame(), t), true);
+  spread = .55;
+  await session.submit(frame(), 300);
+  assert.deepEqual(commands, [-.18]);
+  spread = 0;
+  await session.submit(frame(), 400);
+  spread = .4;
+  await session.submit(frame(), 500);
+  session.stop();
+  await session.submit(frame(), 600);
+  assert.deepEqual(commands, [-.18]);
 });

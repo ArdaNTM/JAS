@@ -3,12 +3,15 @@ import { allowSceneCameraOcr, readSceneCameraFrame } from "../spatial/sceneCamer
 import { useEffect, useRef, useState } from "react";
 import { openLocalHandInference } from "../spatial/localHandInference";
 import { createOfflineSceneHandSession } from "../spatial/offlineSceneHandSession";
-import { createLiveSceneGrab, sampleGestureFrame, type LocalRgbFrame } from "../spatial/liveSceneHand";
+import { createLiveSceneGrab, createLiveSceneZoom, sampleGestureFrame, type LocalRgbFrame } from "../spatial/liveSceneHand";
 import type { HandPreview } from "../spatial/sceneHandPreview";
 
 import { allowLocalSceneCamera, createSceneCameraSession, type CameraPreviewState } from "../spatial/sceneCameraSession";
 
-export default function SceneCameraPreview({ onGesture }: { onGesture?: (change: HandPreview) => void }) {
+export default function SceneCameraPreview({ onGesture, onZoom }: {
+  onGesture?: (change: HandPreview) => void;
+  onZoom?: (cameraDelta: number) => void;
+}) {
   const [state, setState] = useState<CameraPreviewState>("off");
   const [reading, setReading] = useState(false);
   const [ocrMessage, setOcrMessage] = useState("");
@@ -17,8 +20,10 @@ export default function SceneCameraPreview({ onGesture }: { onGesture?: (change:
   const pendingOcr = useRef<AbortController | null>(null);
   const tracking = useRef<AbortController | null>(null);
   const [gesture, setGesture] = useState<"off" | "starting" | "live" | "unavailable">("off");
+  const [gestureMode, setGestureMode] = useState<"grab" | "zoom">("grab");
   const callback = useRef(onGesture);
-  useEffect(() => { callback.current = onGesture; }, [onGesture]);
+  const zoomCallback = useRef(onZoom);
+  useEffect(() => { callback.current = onGesture; zoomCallback.current = onZoom; }, [onGesture, onZoom]);
   const ref = useRef<HTMLVideoElement>(null);
   const lifecycle = useRef<ReturnType<typeof createSceneCameraSession> | null>(null);
   const local = allowLocalSceneCamera(window.location.origin, window.top === window, window.isSecureContext)
@@ -72,22 +77,25 @@ export default function SceneCameraPreview({ onGesture }: { onGesture?: (change:
   async function startTracking() {
     const video = ref.current;
     const stream = video?.srcObject;
-    if (!video || !stream || !localOcr || state !== "live" || tracking.current || !callback.current) return;
+    const actionAvailable = () => gestureMode === "zoom" ? !!zoomCallback.current : !!callback.current;
+    if (!video || !stream || !localOcr || state !== "live" || tracking.current || !actionAvailable()) return;
     const job = new AbortController();
     tracking.current = job;
     setGesture("starting");
     const allowed = () => tracking.current === job && !job.signal.aborted &&
-      video.srcObject === stream && document.visibilityState === "visible" && !!callback.current;
+      video.srcObject === stream && document.visibilityState === "visible" && actionAvailable();
     const worker = await openLocalHandInference(job.signal);
     if (!allowed()) { worker?.close(); return; }
     if (!worker) { stopTracking(); setGesture("unavailable"); return; }
 
-    const grab = createLiveSceneGrab(change => { if (allowed()) callback.current?.(change); });
+    const control = gestureMode === "zoom"
+      ? createLiveSceneZoom(delta => { if (allowed()) zoomCallback.current?.(delta); })
+      : createLiveSceneGrab(change => { if (allowed()) callback.current?.(change); });
     const detector = createOfflineSceneHandSession<LocalRgbFrame>({
-      allowed, detect: frame => worker.detect(frame), publish: grab.consume,
+      allowed, detect: frame => worker.detect(frame), publish: control.consume,
     });
     let timer: ReturnType<typeof setTimeout>;
-    job.signal.addEventListener("abort", () => { detector.stop(); clearTimeout(timer); grab.reset(); }, { once: true });
+    job.signal.addEventListener("abort", () => { detector.stop(); clearTimeout(timer); control.reset(); }, { once: true });
     if (!detector.start()) { stopTracking(); setGesture("unavailable"); return; }
     setGesture("live");
 
@@ -96,7 +104,7 @@ export default function SceneCameraPreview({ onGesture }: { onGesture?: (change:
       try {
         const frame = sampleGestureFrame(video);
         if (frame) await detector.submit(frame, Math.round(performance.now()));
-        else grab.reset();
+        else control.reset();
       } catch {
         if (allowed()) { stopTracking(); setGesture("unavailable"); }
         return;
@@ -148,12 +156,24 @@ export default function SceneCameraPreview({ onGesture }: { onGesture?: (change:
     <video ref={ref} onError={() => lifecycle.current?.stop("unavailable")} muted autoPlay playsInline disablePictureInPicture aria-label="Yerel kamera görüntüsü"
       className="max-h-40 max-w-full" hidden={state !== "live"} />
     {localOcr && state === "live" && onGesture && <>
+      {onZoom && <label className="block">El kontrolü modu
+        <select className="ml-2" value={gestureMode} disabled={gesture === "starting" || gesture === "live"}
+          onChange={event => {
+            const value = event.currentTarget.value;
+            if (value === "grab" || value === "zoom") setGestureMode(value);
+          }}>
+          <option value="grab">Tek elle seç ve döndür</option>
+          <option value="zoom">İki elle yakınlaştır</option>
+        </select>
+      </label>}
       <button className="astral-pill" type="button" onClick={() => {
         if (tracking.current) { stopTracking(); setGesture("off"); }
         else void startTracking();
       }}>{gesture === "starting" || gesture === "live" ? "El kontrolünü durdur" : "El kontrolünü başlat"}</button>
       {gesture !== "off" && <p role="status">{gesture === "starting" ? "Yerel el modeli başlatılıyor."
-        : gesture === "live" ? "El kontrolü açık. Başparmak ve işaret parmağını birleştirip modeli seç ve döndür."
+        : gesture === "live" ? (gestureMode === "zoom"
+          ? "El kontrolü açık. İki elini sabit tut, sonra açıp kapatarak yakınlaştır veya uzaklaştır."
+          : "El kontrolü açık. Başparmak ve işaret parmağını birleştirip modeli seç ve döndür.")
         : "Yerel el modeli kullanılamıyor. Kamera önizlemesi etkilenmedi."}</p>}
     </>}
     {localOcr && state === "live" && <>

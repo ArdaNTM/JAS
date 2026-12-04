@@ -3,6 +3,12 @@ import type { HandFrame, HandPreview } from "./sceneHandPreview";
 export type LocalRgbFrame = { width: number; height: number; rgb: ArrayBuffer; close: () => void };
 const EDGE = 384;
 const clamp = (n: number) => Math.min(.13, Math.max(-.13, n));
+const healthyHand = (hand: HandFrame): hand is NonNullable<HandFrame> => !!hand &&
+  hand.confidence >= .8 && [hand.confidence, hand.thumb.x, hand.thumb.y, hand.index.x, hand.index.y]
+    .every(n => Number.isFinite(n) && n >= 0 && n <= 1);
+const centerOf = (hand: NonNullable<HandFrame>) => ({
+  x: (hand.thumb.x + hand.index.x) / 2, y: (hand.thumb.y + hand.index.y) / 2,
+});
 
 /** Captures only an already playing preview, without data URLs or any network. */
 export function sampleGestureFrame(
@@ -45,15 +51,13 @@ export function createLiveSceneGrab(publish: (change: HandPreview) => void) {
   function reset() { previous = null; closeCount = 0; }
   function consume(hands: readonly HandFrame[]) {
     const hand = hands.length === 1 ? hands[0] : null;
-    if (!hand || hand.confidence < .8 ||
-        ![hand.confidence, hand.thumb.x, hand.thumb.y, hand.index.x, hand.index.y]
-          .every(n => Number.isFinite(n) && n >= 0 && n <= 1)) {
+    if (!healthyHand(hand)) {
       reset();
       return;
     }
     const distance = Math.hypot(hand.index.x - hand.thumb.x, hand.index.y - hand.thumb.y);
     // The local preview is not mirrored. Its coordinates use the scene's natural orientation.
-    const center = { x: (hand.thumb.x + hand.index.x) / 2, y: (hand.thumb.y + hand.index.y) / 2 };
+    const center = centerOf(hand);
     if (distance >= .085) { reset(); return; }
     if (previous) {
       const yaw = clamp((center.x - previous.x) * 3);
@@ -67,6 +71,39 @@ export function createLiveSceneGrab(publish: (change: HandPreview) => void) {
         publish({ selection: center, yaw: 0, pitch: 0, lost: false });
       }
     }
+  }
+  return { consume, reset };
+}
+
+/** One opted-in mode, calibrated against three stable two-hand observations. */
+export function createLiveSceneZoom(publish: (cameraDelta: number) => void) {
+  let neutral: number | null = null;
+  let offset = 0;
+  let stable: number[] = [];
+  function reset() { neutral = null; offset = 0; stable = []; }
+
+  function consume(hands: readonly HandFrame[]) {
+    const [left, right] = hands;
+    if (hands.length !== 2 || !healthyHand(left) || !healthyHand(right)) { reset(); return; }
+    // Distance is symmetric: detector ordering or handedness never changes the sign.
+    const a = centerOf(left), b = centerOf(right);
+    const span = Math.hypot(a.x - b.x, a.y - b.y);
+    if (span < .12 || span > .9) { reset(); return; }
+    if (neutral === null) {
+      if (stable.some(value => Math.abs(span - value) > .025)) stable = [];
+      stable.push(span);
+      if (stable.length === 3) {
+        neutral = stable.reduce((sum, item) => sum + item, 0) / 3;
+        stable = [];
+      }
+      return;
+    }
+    const ratio = span / neutral - 1;
+    const goal = Math.abs(ratio) < .045 ? 0 : Math.min(1.2, Math.max(-1.2, ratio * 3));
+    const step = Math.min(.18, Math.max(-.18, goal - offset));
+    if (Math.abs(step) < .012) return;
+    offset += step;
+    publish(-step); // Camera distance decreases as the hands spread.
   }
   return { consume, reset };
 }

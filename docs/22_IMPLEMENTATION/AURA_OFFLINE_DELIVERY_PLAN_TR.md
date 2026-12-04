@@ -211,3 +211,11 @@ sahte kamera akışı kullanıldı. Model örnek karede eli, boş karede sıfır
 döndürdü. Ayrı başlatma/durdurma ve kamera akışının temiz kapanması
 doğrulandı. Tek tık Windows doğrulamasına sentetik hareket kodu testleri
 eklendi; fiziksel Windows kamerası ve gerçek el ile kabul ayrı kalır.
+
+El kontrolü düğmesinden önce **İki elle yakınlaştır** modu seçilirse
+tek elin seçim ve döndürme hareketleri devre dışı kalır. İki el sabit
+tutulduğunda başlangıç mesafesi öğrenilir. Eller açılınca yakınlaşır,
+kapanınca uzaklaşır; küçük titreşimler ve çok hızlı adımlar sınırlandırılır.
+Bir el kaybolduğunda veya sonuç güvenilir olmadığında kamera konumu
+olduğu yerde kalır ve yeniden üç kararlı örnek beklenir. Bu kontrol
+sentetik el gözlemleriyle sınandı, gerçek iki elle Windows kabulü açık.
