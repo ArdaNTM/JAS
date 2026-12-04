@@ -1,0 +1,27 @@
+# AURA: bilgisayar kapalıyken geliştirilecek paket
+
+Bu belge [24 modüllük ürün yol haritasını](./AURA_EXPERIENCE_ROADMAP_TR.md) tamamlar. Hedef: kodu, kurulum adayını ve tekrarlanabilir doğrulama paketini hazırlamak. Taslak, simülasyon veya başarılı CI sonucu gerçek Windows/donanım kabulü değildir. Başlangıç: taslak PR 259, 131 arayüz testi ve 12 GitHub kontrolü başarılı; gerçek kamera/Windows kabulü açık.
+
+| Aşama | Windows kapalıyken bitirilecek yazılım | Sonda gerçek cihazda veya ayrı izinle |
+|---|---|---|
+| 1 · Türkçe iletişim | Doğal Türkçe niyetleri izinli ve geri alınabilir yerel kontrollere bağla; belirsizi öneride bırak. Piper, STT ve “Hey AURA” hazırlığı ve güvenli kapatma, yerel bildirim ve sessiz saatler, sesli/yazılı yedek akış, denetimli Evrim taslakları ve geri alma. | İlk/sıcak STT ve Piper gecikmesi, Türkçe doğruluk, gürültü ve yanlış uyandırma; mikrofonun bırakılması ve gerçek yerel model. |
+| 2 · Görüş ve hafıza | Elle seçilen pencere veya kamera karesini yerel OCR/görüye bağla. Kullanıcının seçtiği belgeleri sınırlı oku, kaynakla yanıtla ve indeks temizleme ekle. GLB ve genel etkileşimli 3B modelleme; döndürme, yakınlaştırma, parça ayırma, animasyon, dışa aktarma, düşük donanım önizlemesi. El hareketini yalnızca açık sahnede ve doğrulanmış çevrimdışı bir model bulunduğunda bağla. | Canlı pencere ve kamera görüntüsü, Türkçe OCR, gerçek el takibi, farklı ışık ve takip kaybı, gerçek GPU ve WebGL. |
+| 3 · İş istasyonu | Ses/ekran/pencere için geri alınabilir yerel sürücüler; geliştiriciye inceleme, test taslağı ve kendi kodunda yalıtılmış çalıştırma (otomatik uygulama yok); izinli web okuma ve yerel dışa aktarma; saat dilimi, iptal ve yineleme korumalı kurallar. | Gerçek Windows sürücüleri ve önceki değerlerin geri yüklenmesi; kişisel klasör/hizmet erişimi ayrı izinle. |
+| 4 · Üretkenlik | Yerel takvim ve çakışma, seçilmiş e-posta özeti/taslağı, notlarla görev çıkarma, medya kısma/geri yükleme. Senkronizasyon ve uzak özet için sahte hizmetle sözleşme testleri, yinelenen kayıt ve çakışma koruması. | Kişisel hesap bağlantıları ve gerçek entegrasyonlar ayrı izinle. Gönderim önceden onaylanır; gerçek ses davranışı ayrıca ölçülür. |
+| 5 · Orkestrasyon | Kurulu yerel modeller için hazır olma, görev yönlendirme ve maliyetsiz geri dönüş; sınırlı, iptal edilebilir paralel işler; salt okunur IoT durum adaptörleri ve izinli ortam için pasif ağ görünümü. | Gerçek yerel model ve donanım, izinli akıllı ev ve ağ bağlantıları ayrı kapsam/izinle. Aktif tarama veya fiziksel eylem varsayılmaz. |
+| 6 · Sağlamlaştırma | Varsayılan kapalı yerel biyometrik hazırlık, canlılık test düzeneği ve silme seçeneği; kısa ömürlü oturumlu özel mobil erişim; eklentilerde imza/bütünlük/izin önizlemesi; sürümü sabit Windows bileşenleri, yükseltme/geri dönüş ve doğrulama komutu. | Temiz Windows kurulumu, Passkey ve ayrı onaylı biyometri, telefonla özel bağlantı, yedekten gerçek geri dönüş. Biyometri Passkey’in yerini almaz. |
+
+## Ek öneriler
+
+- **Yerel tanılama:** Model, ses, kamera, depolama ve Core hazır olma durumu; kişisel içerik, dosya yolları ve kimlik bilgileri ayıklanmış dışa aktarma.
+- **Hız ve kaynak sınırı:** İlk/sıcak çalışma, işlem kuyruğu, CPU/GPU geçişi ve iptal; 3B için düşük donanım seçeneği. Karşılaştırma kurgusal sabit girdilerle tekrarlanabilir.
+- **Güvenli mod ve geri dönüş:** Bir tıklamayla geçici özellikleri ve işleri durdurma; sürüm, ayar ve veri şeması için kontrollü yükseltme ve geri yükleme. Kalıcı değişiklikler mevcut Owner onayından geçer.
+- **Erişilebilir arayüz:** Mikrofon, kamera veya WebGL olmasa da eşdeğer yazı, klavye ve düz/2B görünüm; izin durumunun ve “çevrimdışı / simülasyon / gerçek” ayrımının görünür olması.
+- **Model ve eklenti envanteri:** Kaynak, lisans, sabit sürüm/bütünlük, ağ davranışı ve veri erişim kapsamı. Lisansı ya da mahremiyet sınırı belirsiz bileşen devreye alınmaz.
+- **Tek kabul raporu:** Sabit commit ve test girdisiyle Windows betiği yazılım kontrollerini toplar. Kullanıcı katılımı gereken adımları “denenmedi” olarak listeler; mikrofon, kamera ve Passkey kendiliğinden açılmaz.
+
+## Bitirme kuralı ve Windows mesajı
+
+Her çalışma paketinde işlevi tamamla, sonra test ve derleme kanıtını kaydet; salt önizlemeyi tamamlandı sayma. Benzer değişiklikleri tek taslak PR’da birleştir. Ücret, ana dala yazma, canlı dağıtım, Codespaces, onaysız hesap/cihaz erişimi veya buluta veri gönderme yok. Kamera ve biyometriyi geliştirme sırasında gerçekten açma. Uygun çevrimdışı sağlayıcı veya ayrı izin yoksa ilgili modülü bloke olarak belirt ve diğer işlere devam et. Hücum amaçlı otomasyon veya işlevsel silah tasarımı yok.
+
+Windows adımına ancak bağımsız yapılabilen kod, entegrasyon, testler ve kurulum girdileri tamamlandıktan sonra geç. Yazılım hazırlığıyla gerçek donanım kabulünü ayrı raporla. Kullanıcı Windows doğrulamasını istediğinde özel sohbetinde ayrıntılı bir mesaj ver: doğru dal/sürüm, başlamadan önce gerekenler, scripts/Verify-AURA.bat ile tek tık kontrol, elle yapılacak her izinli adım, beklenen sonuç, bir adım başarısız olursa yapılacaklar ve hangi hassas olmayan rapor satırlarının paylaşılacağı. Kullanılmayan cihazı, hesabı veya passkey’i otomatik açma.
