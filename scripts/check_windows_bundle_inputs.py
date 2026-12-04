@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Read-only, fail-closed check of repository inputs to an offline Windows bundle."""
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -84,31 +85,31 @@ def _candidate_file(root: Path) -> dict:
     return images
 
 
-def _check_evidence(root: Path, service: str, candidate: dict) -> str:
+def _inspect_evidence(root: Path, service: str, candidate: dict) -> tuple[str, dict | None]:
     tag = candidate.get("source_tag") if isinstance(candidate, dict) else None
     if not isinstance(tag, str) or not re.fullmatch(r"[a-zA-Z0-9._-]{1,128}", tag):
-        return "invalid-candidate"
+        return "invalid-candidate", None
     repo = "docker.io/" + ("library/" if service == "postgres" else "") + REPOSITORIES[service]
     if (not isinstance(candidate, dict) or candidate.get("repository") != repo
             or not _is_digest(candidate.get("index_digest")) or not _is_digest(candidate.get("platform_manifest_digest"))
             or candidate["index_digest"] == candidate["platform_manifest_digest"]):
-        return "invalid-candidate"
+        return "invalid-candidate", None
     folder = root / EVIDENCE_FOLDER
     if folder.is_symlink():
-        return "invalid-evidence"
+        return "invalid-evidence", None
     try:
         index_raw, index = _read_metadata(folder / f"{service}.index.json")
         manifest_raw, manifest = _read_metadata(folder / f"{service}.linux-amd64.json")
     except FileNotFoundError:
-        return "not-collected"
+        return "not-collected", None
     except (OSError, ValueError, RecursionError):
-        return "invalid-evidence"
+        return "invalid-evidence", None
     if _sha(index_raw) != candidate["index_digest"] or _sha(manifest_raw) != candidate["platform_manifest_digest"]:
-        return "digest-mismatch"
+        return "digest-mismatch", None
     entries = index.get("manifests")
     if (index.get("schemaVersion") != 2 or type(index.get("mediaType")) is not str or index["mediaType"] not in INDEX_TYPES
             or not isinstance(entries, list) or not 1 <= len(entries) <= 128):
-        return "invalid-evidence"
+        return "invalid-evidence", None
     matching = []
     for row in entries:
         platform = row.get("platform") if isinstance(row, dict) else None
@@ -117,18 +118,18 @@ def _check_evidence(root: Path, service: str, candidate: dict) -> str:
         if platform.get("variant") in (None, "v1"):
             matching.append(row)
     if len(matching) != 1:
-        return "platform-unverified"
+        return "platform-unverified", None
     selected = matching[0]
     if (not _descriptor(selected, media_types=MANIFEST_TYPES)
             or selected["digest"] != candidate["platform_manifest_digest"]
             or selected["size"] != len(manifest_raw)):
-        return "platform-unverified"
+        return "platform-unverified", None
     layers = manifest.get("layers")
     if (manifest.get("schemaVersion") != 2 or manifest.get("mediaType") != selected["mediaType"]
             or not _descriptor(manifest.get("config")) or not isinstance(layers, list)
             or not 1 <= len(layers) <= 128 or not all(_descriptor(layer) for layer in layers)):
-        return "invalid-evidence"
-    return "metadata-verified"
+        return "invalid-evidence", None
+    return "metadata-verified", manifest
 
 
 def candidate_evidence_report(root: Path) -> list[dict]:
@@ -138,7 +139,56 @@ def candidate_evidence_report(root: Path) -> list[dict]:
         return [{"service": service, "status": "not-collected"} for service in TARGETS]
     except (OSError, ValueError, RecursionError):
         return [{"service": service, "status": "invalid-candidate"} for service in TARGETS]
-    return [{"service": service, "status": _check_evidence(root, service, images[service])} for service in TARGETS]
+    return [{"service": service, "status": _inspect_evidence(root, service, images[service])[0]} for service in TARGETS]
+
+
+PLAN_SCHEMA = "aura.windows-data-services.offline-blob-plan.v1"
+CONFIG_TYPES = {
+    "application/vnd.oci.image.config.v1+json",
+    "application/vnd.docker.container.image.v1+json",
+}
+LAYER_TYPES = {
+    "application/vnd.oci.image.layer.v1.tar",
+    "application/vnd.oci.image.layer.v1.tar+gzip",
+    "application/vnd.oci.image.layer.v1.tar+zstd",
+    "application/vnd.docker.image.rootfs.diff.tar.gzip",
+}
+
+
+def candidate_blob_plan(root: Path) -> dict:
+    """Describe the exact bytes needed, without fetching or accepting them."""
+    images = _candidate_file(root)
+    services, blobs = {}, {}
+    for service in TARGETS:
+        image = images[service]
+        status, manifest = _inspect_evidence(root, service, image)
+        if manifest is None:
+            raise ValueError(f"{service}: {status}")
+        items = [manifest["config"], *manifest["layers"]]
+        for position, descriptor in enumerate(items):
+            if not _descriptor(descriptor, media_types=CONFIG_TYPES if position == 0 else LAYER_TYPES):
+                raise ValueError(f"{service}: unsupported-blob-media-type")
+            digest = descriptor["digest"]
+            spec = {"size": descriptor["size"], "media_type": descriptor["mediaType"]}
+            if digest in blobs and blobs[digest] != spec:
+                raise ValueError("conflicting-blob-metadata")
+            blobs[digest] = spec
+        services[service] = {
+            "image_ref": f"{image['repository']}@{image['platform_manifest_digest']}",
+            "config_digest": items[0]["digest"],
+            "layer_digests": [item["digest"] for item in items[1:]],
+        }
+    return {
+        "schema": PLAN_SCHEMA,
+        "status": "candidate-plan-only",
+        "platform": "linux/amd64",
+        "services": services,
+        "blobs": blobs,
+        "total_unique_blob_bytes": sum(item["size"] for item in blobs.values()),
+        "image_layers_verified": False,
+        "release_approved": False,
+        "windows_install_verified": False,
+    }
 
 
 def image_status(text: str, service: str) -> str:
@@ -188,7 +238,23 @@ def bundle_report(root: Path) -> dict:
     }
 
 
-if __name__ == "__main__":
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--candidate-blob-plan", action="store_true",
+                        help="Print verified metadata as an inert local JSON artifact plan")
+    args = parser.parse_args(argv)
+    if args.candidate_blob_plan:
+        try:
+            plan = candidate_blob_plan(ROOT)
+        except (OSError, ValueError, RecursionError):
+            print("Candidate blob plan unavailable: local metadata is missing or invalid.", file=sys.stderr)
+            return 1
+        print(json.dumps(plan, indent=2, sort_keys=True))
+        return 0
     report = bundle_report(ROOT)
     print(json.dumps(report, indent=2))
-    sys.exit(0 if report["repository_inputs_ready"] else 1)
+    return 0 if report["repository_inputs_ready"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -54,3 +54,13 @@ yeniden biçimlendirmek özetlerini değiştirir. Kontrol hiçbir şeye bağlanm
 imaj indirmez veya çalıştırmaz. `metadata-verified` yalnızca aday özetlerine
 ve platform tanımına uygunluğu ifade eder; imaj katmanlarının doğrulandığı,
 üretime onay verildiği veya temiz Windows kurulumunun tamamlandığı anlamına gelmez.
+
+Paket için gereken kesin yapılandırma ve katman özetlerini, indirme yapmadan
+listelemek için depo kökünde `python scripts/check_windows_bundle_inputs.py
+--candidate-blob-plan` çalıştır. JSON, her imajı linux/amd64 manifest özetiyle
+tanımlar, katman sırasını korur ve yinelenen içerikleri depolama hesabında bir
+kez sayar. Boyut toplamı yalnızca listelenen sıkıştırılmış OCI gövdeleri ve
+yapılandırma dosyaları içindir; kurulan boyut değildir. Komut dosya yazmaz,
+Docker çağırmaz, ağdan veri çekmez, kurulum profili oluşturmaz. Bir adayın
+metadata kanıtı geçersizse kısmi plan vermeden 1 ile çıkar. Başarı, katman
+bütünlüğü, güvenlik onayı veya Windows kurulum başarısı değildir.

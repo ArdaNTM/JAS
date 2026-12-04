@@ -216,6 +216,16 @@ jobs:
           if ($summary.offline_bundle_inputs.offline_artifacts_verified -or $summary.offline_bundle_inputs.windows_install_verified) {
             throw 'Candidate metadata must not claim artifact or installation verification.'
           }
+          $planRaw = & python -B scripts/check_windows_bundle_inputs.py --candidate-blob-plan
+          if ($LASTEXITCODE -ne 0) { throw 'Offline blob plan generation failed.' }
+          $plan = ($planRaw -join "`n") | ConvertFrom-Json -ErrorAction Stop
+          if ($plan.status -ne 'candidate-plan-only' -or $plan.platform -ne 'linux/amd64' -or
+              $plan.image_layers_verified -or $plan.release_approved -or $plan.windows_install_verified -or
+              $plan.total_unique_blob_bytes -le 0 -or
+              $plan.services.postgres.image_ref -notmatch '^docker.io/library/postgres@sha256:[0-9a-f]{64}$' -or
+              $plan.services.qdrant.image_ref -notmatch '^docker.io/qdrant/qdrant@sha256:[0-9a-f]{64}$') {
+            throw 'Unexpected offline blob plan scope or immutable image references.'
+          }
           $expected = if ($bundleStatus -eq 'passed') { 0 } elseif ($bundleStatus -eq 'not-ready') { 1 } else { -1 }
           if ($verifierExit -ne $expected -or $expected -lt 0) {
             throw "Unexpected verifier exit/status: $verifierExit / $bundleStatus"

@@ -106,3 +106,50 @@ def test_platform_binding_is_required_even_when_file_digests_match(tmp_path):
     (folder / "postgres.index.json").write_bytes(raw)
     (folder / "postgres.linux-amd64.json").write_bytes((evidence / "postgres.linux-amd64.json").read_bytes())
     assert symbols["candidate_evidence_report"](tmp_path)[0]["status"] == "platform-unverified"
+
+
+def test_candidate_blob_plan_pins_exact_platform_and_counts_unique_payload_bytes():
+    import json
+    from subprocess import check_output
+    import sys
+
+    root = SCRIPT.parent.parent
+    plan = json.loads(check_output([sys.executable, "-B", str(SCRIPT), "--candidate-blob-plan"]))
+    assert plan == symbols["candidate_blob_plan"](root)
+    assert plan["status"] == "candidate-plan-only"
+    assert plan["platform"] == "linux/amd64"
+    for flag in ("release_approved", "image_layers_verified", "windows_install_verified"):
+        assert plan[flag] is False
+
+    candidates = json.loads((root / symbols["CANDIDATE"]).read_bytes())["images"]
+    expected = {}
+    for service, image in candidates.items():
+        manifest = json.loads((root / symbols["EVIDENCE_FOLDER"] / f"{service}.linux-amd64.json").read_bytes())
+        row = plan["services"][service]
+        assert row["image_ref"] == image["repository"] + "@" + image["platform_manifest_digest"]
+        assert row["config_digest"] == manifest["config"]["digest"]
+        assert row["layer_digests"] == [layer["digest"] for layer in manifest["layers"]]
+        expected.update({d["digest"]: {"size": d["size"], "media_type": d["mediaType"]}
+                         for d in (manifest["config"], *manifest["layers"])})
+    assert plan["blobs"] == expected
+    assert plan["total_unique_blob_bytes"] == sum(d["size"] for d in expected.values())
+
+
+def test_candidate_blob_plan_never_emits_a_partial_plan(tmp_path, monkeypatch, capsys):
+    import shutil
+
+    root = SCRIPT.parent.parent
+    candidate = tmp_path / symbols["CANDIDATE"]
+    candidate.parent.mkdir()
+    shutil.copyfile(root / symbols["CANDIDATE"], candidate)
+    folder = tmp_path / symbols["EVIDENCE_FOLDER"]
+    shutil.copytree(root / symbols["EVIDENCE_FOLDER"], folder)
+    (folder / "qdrant.linux-amd64.json").unlink()
+
+    main = symbols["main"]
+    monkeypatch.setitem(main.__globals__, "ROOT", tmp_path)
+    assert main(["--candidate-blob-plan"]) == 1
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert str(tmp_path) not in output.err
+    assert "unavailable" in output.err
