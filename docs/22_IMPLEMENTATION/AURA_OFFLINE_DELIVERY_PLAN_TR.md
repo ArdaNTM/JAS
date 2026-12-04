@@ -195,3 +195,19 @@ kapalı kalır. Uygulama dosya indirmez veya buluta bağlanmaz.
 İptal edildiğinde veya panel kapandığında worker ve bekleyen okuma durur.
 Bu seçenek yalnız AURA'nın 127.0.0.1 üzerindeki Vite dev/preview
 sunumuna bağlıdır; Electron dosya sunumu veya canlı Windows kabulü değildir.
+
+Yerel model paketi hazırken açık 3B sahnede önce **Yerel kamerayı aç**,
+sonra ayrı olarak **El kontrolünü başlat** seçilir. Başparmak ve işaret
+parmağının üç geçerli karede yaklaşması seçim, sıkıştırma sürerken
+hareket ise yalnızca açık sahnede sınırlı döndürme üretir. İki el, takip
+kaybı veya gecikmiş sonuç seçimi askıya alır. Kamera veya panel kapanınca
+kare örneklemesi ve worker durur. Sadece el kontrolü kapatılırsa kamera
+önizlemesi açık kalabilir. Kamera kareleri yalnızca yerel bellekteki
+worker’a aktarılır, kaydedilmez ve dışarı gönderilmez. Kimlik doğrulama,
+cihaz kontrolü ve iki elle canlı yakınlaştırma bu işleme bağlı değildir.
+
+Gerçek Chromium + AURA Vite geliştirici deneyinde, test kodunun ürettiği
+sahte kamera akışı kullanıldı. Model örnek karede eli, boş karede sıfır eli
+döndürdü. Ayrı başlatma/durdurma ve kamera akışının temiz kapanması
+doğrulandı. Tek tık Windows doğrulamasına sentetik hareket kodu testleri
+eklendi; fiziksel Windows kamerası ve gerçek el ile kabul ayrı kalır.

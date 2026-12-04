@@ -671,7 +671,8 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         <span>HOLOGRAM / {labels[modelId]}</span>
         <span>DRAG · SCROLL TO ZOOM</span>
       </div>
-      {active && !unavailable && <SceneCameraPreview key={sceneKey} />}
+      {active && !unavailable && <SceneCameraPreview key={sceneKey}
+        onGesture={change => { applyHandPreview.current(change); }} />}
       {active && !unavailable && <SceneHandModelCheck key={sceneKey + ":model"} />}
       {active && !unavailable && <div className="flex flex-wrap items-center gap-2 p-2 text-xs">
         <button type="button" className="astral-pill" aria-pressed={handMode} onClick={() => {
@@ -682,7 +683,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         <button type="button" className="astral-pill" onClick={() => applySceneTurn.current(-Math.PI / 6)}>Sola döndür</button>
         <button type="button" className="astral-pill" onClick={() => applySceneTurn.current(Math.PI / 6)}>Sağa döndür</button>
         {handMode && <>
-          <span>Kamera kapalı · Yalnızca örnek hareket</span>
+          <span>Kameradan bağımsız · Yalnızca örnek hareket</span>
           {[false, true].map(lost => <button key={String(lost)} type="button" className="astral-pill" onClick={() => {
             const preview = reviewHandFrames(sceneHandExample(lost), handMode);
             const applied = applyHandPreview.current(preview);

@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T13:35:06.360514+00:00",
-  "git_commit": "3bf754754221547eceea7940f725792407cb0991",
+  "generated_at": "2026-12-04T13:51:43.402283+00:00",
+  "git_commit": "b5863b4ba7d8d4d07c42c32195c8e9ed3e885e2b",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:8f9bdfedf0ce60412ba333cb39d4329652f4890282bce7173f834000db65077a",
-  "file_count": 587,
+  "release_digest": "sha256:0da10fa108a34d4d7f46febc88ba229a89c5cdbdea8597ea08f5687fb7437a33",
+  "file_count": 590,
   "files": [
     {
       "path": ".gitattributes",
@@ -54,7 +54,11 @@
     },
     {
       "path": "aura-ui/hand-runtime/plugin.mjs",
-      "sha256": "37402c587dde16cf7638a2577cddaf27ee8e99a1becd5ced5959b1be09221ee5"
+      "sha256": "02de24d16c1d932f7bd84666738f228dfa023e2e2144dc4ca4137861b958e0c9"
+    },
+    {
+      "path": "aura-ui/hand-runtime/scene-worker.mjs",
+      "sha256": "2991b4d7794d4ed187d52fcfcb7d36dcbfbdafe08248c8d991566cbad816e734"
     },
     {
       "path": "aura-ui/hand-runtime/worker.mjs",
@@ -202,7 +206,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "54b75a52a45cb4dfb231e864d2fc2abd258fe4e0e1ad1e70020729800838a20a"
+      "sha256": "fda3f12254d93df40560d2fb16c6635629a73aa37a9b25e6e1398c542c0788a0"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -294,7 +298,7 @@
     },
     {
       "path": "aura-ui/src/components/SceneCameraPreview.tsx",
-      "sha256": "3f321f4f54758c064728c2f3ce24478e8c6dd406da3e4c65bb9728d30af42572"
+      "sha256": "fcd0dc53e36016e89ba9591a2edc027c472511814f7465e5c090d830138ccef6"
     },
     {
       "path": "aura-ui/src/components/SceneHandModelCheck.tsx",
@@ -454,15 +458,23 @@
     },
     {
       "path": "aura-ui/src/spatial/checkLocalHandRuntime.ts",
-      "sha256": "3c27ee8700a265a64df74f055f33b25e0831d1a4951866f633b1469e152a94e4"
+      "sha256": "e1774893a531a7b41e86792cf2808bbc52fe8981035880c24f0ddc57ae579c0f"
     },
     {
       "path": "aura-ui/src/spatial/handRgbGeometry.mjs",
       "sha256": "d26174778a5c04cf5d280fbdfcb8b86b248b1ab5da43b04ffc5b3e5db66539a1"
     },
     {
+      "path": "aura-ui/src/spatial/liveSceneHand.ts",
+      "sha256": "19bee81ee923bbe9612615edb0c6d3e3fa6f903636bfa11ecd43d2b81b8ec72b"
+    },
+    {
       "path": "aura-ui/src/spatial/localGlbPreview.ts",
       "sha256": "672284e6f2989a3d8a865bafceb95f8af9b23efee2dbf7cfd24aec3677b2323a"
+    },
+    {
+      "path": "aura-ui/src/spatial/localHandInference.ts",
+      "sha256": "ffc7cec47c4ae66e6c713253150667ec9eef3a04f7dc8c7291fd9f2c501abe5d"
     },
     {
       "path": "aura-ui/src/spatial/offlineSceneHandSession.ts",

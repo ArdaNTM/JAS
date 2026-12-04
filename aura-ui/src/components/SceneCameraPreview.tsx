@@ -1,15 +1,24 @@
 import { readSelectedLocalPng } from "../api/client";
 import { allowSceneCameraOcr, readSceneCameraFrame } from "../spatial/sceneCameraOcr";
 import { useEffect, useRef, useState } from "react";
+import { openLocalHandInference } from "../spatial/localHandInference";
+import { createOfflineSceneHandSession } from "../spatial/offlineSceneHandSession";
+import { createLiveSceneGrab, sampleGestureFrame, type LocalRgbFrame } from "../spatial/liveSceneHand";
+import type { HandPreview } from "../spatial/sceneHandPreview";
+
 import { allowLocalSceneCamera, createSceneCameraSession, type CameraPreviewState } from "../spatial/sceneCameraSession";
 
-export default function SceneCameraPreview() {
+export default function SceneCameraPreview({ onGesture }: { onGesture?: (change: HandPreview) => void }) {
   const [state, setState] = useState<CameraPreviewState>("off");
   const [reading, setReading] = useState(false);
   const [ocrMessage, setOcrMessage] = useState("");
   const [ocrText, setOcrText] = useState("");
   const [language, setLanguage] = useState<"eng" | "tur" | "eng+tur">("tur");
   const pendingOcr = useRef<AbortController | null>(null);
+  const tracking = useRef<AbortController | null>(null);
+  const [gesture, setGesture] = useState<"off" | "starting" | "live" | "unavailable">("off");
+  const callback = useRef(onGesture);
+  useEffect(() => { callback.current = onGesture; }, [onGesture]);
   const ref = useRef<HTMLVideoElement>(null);
   const lifecycle = useRef<ReturnType<typeof createSceneCameraSession> | null>(null);
   const local = allowLocalSceneCamera(window.location.origin, window.top === window, window.isSecureContext)
@@ -29,10 +38,12 @@ export default function SceneCameraPreview() {
       publish: (next, stream) => {
         if (element) element.srcObject = stream;
         if (next !== "live") cancelOcr();
+        if (next !== "live") stopTracking();
         if (mounted) {
           setState(next);
           if (next !== "live") {
             setReading(false);
+            setGesture("off");
             setOcrMessage("");
             setOcrText("");
           }
@@ -52,6 +63,50 @@ export default function SceneCameraPreview() {
       window.removeEventListener("pagehide", leave);
     };
   }, [local]);
+
+  function stopTracking() {
+    tracking.current?.abort();
+    tracking.current = null;
+  }
+
+  async function startTracking() {
+    const video = ref.current;
+    const stream = video?.srcObject;
+    if (!video || !stream || !localOcr || state !== "live" || tracking.current || !callback.current) return;
+    const job = new AbortController();
+    tracking.current = job;
+    setGesture("starting");
+    const allowed = () => tracking.current === job && !job.signal.aborted &&
+      video.srcObject === stream && document.visibilityState === "visible" && !!callback.current;
+    const worker = await openLocalHandInference(job.signal);
+    if (!allowed()) { worker?.close(); return; }
+    if (!worker) { stopTracking(); setGesture("unavailable"); return; }
+
+    const grab = createLiveSceneGrab(change => { if (allowed()) callback.current?.(change); });
+    const detector = createOfflineSceneHandSession<LocalRgbFrame>({
+      allowed, detect: frame => worker.detect(frame), publish: grab.consume,
+    });
+    let timer: ReturnType<typeof setTimeout>;
+    job.signal.addEventListener("abort", () => { detector.stop(); clearTimeout(timer); grab.reset(); }, { once: true });
+    if (!detector.start()) { stopTracking(); setGesture("unavailable"); return; }
+    setGesture("live");
+
+    async function tick() {
+      if (!allowed() || !video || !worker) return;
+      try {
+        const frame = sampleGestureFrame(video);
+        if (frame) await detector.submit(frame, Math.round(performance.now()));
+        else grab.reset();
+      } catch {
+        if (allowed()) { stopTracking(); setGesture("unavailable"); }
+        return;
+      }
+      if (!allowed()) return;
+      if (!worker.active()) { stopTracking(); setGesture("unavailable"); return; }
+      timer = setTimeout(() => { void tick(); }, 90);
+    }
+    timer = setTimeout(() => { void tick(); }, 90);
+  }
 
   async function readFrame() {
     const video = ref.current;
@@ -83,7 +138,7 @@ export default function SceneCameraPreview() {
   if (!local) return <p className="p-2 text-xs">Kamera önizlemesi yalnızca güvenli yerel AURA oturumunda kullanılabilir.</p>;
   const busy = state === "live" || state === "requesting";
   return <section aria-label="Yerel 3B kamera önizlemesi" className="space-y-2 p-2 text-xs">
-    <p>Ses veya kayıt yok. El takibi ve kimlik doğrulama bu panelde çalışmaz.</p>
+    <p>Ses veya kayıt yok. El kontrolü ayrıca açılır ve yalnız bu sahneyi etkiler. Kimlik doğrulamaz.</p>
     <p role="status">{state === "live" ? "Kamera açık" : state === "requesting" ? "Kamera izni bekleniyor"
       : state === "unavailable" ? "Kamera açılamadı. İzni ve cihazı kontrol et." : "Kamera kapalı"}</p>
     <button className="astral-pill" type="button" onClick={() => {
@@ -92,6 +147,15 @@ export default function SceneCameraPreview() {
     }}>{busy ? "Kamerayı durdur" : "Yerel kamerayı aç"}</button>
     <video ref={ref} onError={() => lifecycle.current?.stop("unavailable")} muted autoPlay playsInline disablePictureInPicture aria-label="Yerel kamera görüntüsü"
       className="max-h-40 max-w-full" hidden={state !== "live"} />
+    {localOcr && state === "live" && onGesture && <>
+      <button className="astral-pill" type="button" onClick={() => {
+        if (tracking.current) { stopTracking(); setGesture("off"); }
+        else void startTracking();
+      }}>{gesture === "starting" || gesture === "live" ? "El kontrolünü durdur" : "El kontrolünü başlat"}</button>
+      {gesture !== "off" && <p role="status">{gesture === "starting" ? "Yerel el modeli başlatılıyor."
+        : gesture === "live" ? "El kontrolü açık. Başparmak ve işaret parmağını birleştirip modeli seç ve döndür."
+        : "Yerel el modeli kullanılamıyor. Kamera önizlemesi etkilenmedi."}</p>}
+    </>}
     {localOcr && state === "live" && <>
       <label className="block">Metin okuma dili <select disabled={reading} value={language}
         onChange={event => {

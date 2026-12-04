@@ -23,6 +23,8 @@ export function handRuntimeMiddleware(uiPort, assetDir) {
       if (!lstatSync(assetDir).isDirectory()) throw new Error("Unusable local asset directory");
       const loaded = new Map([
         ["bootstrap.mjs", [JS, readFileSync(new URL("./worker.mjs", import.meta.url))]],
+        ["scene-worker.mjs", [JS, readFileSync(new URL("./scene-worker.mjs", import.meta.url))]],
+        ["handRgbGeometry.mjs", [JS, readFileSync(new URL("../src/spatial/handRgbGeometry.mjs", import.meta.url))]],
         ["ort.wasm.min.mjs", [JS, readVerifiedAsset(assetDir, runtime.module)]],
         ["ort-wasm-simd-threaded.mjs", [JS, readVerifiedAsset(assetDir, runtime.glue)]],
         ["engine.wasm", ["application/wasm", readVerifiedAsset(assetDir, runtime.wasm)]],

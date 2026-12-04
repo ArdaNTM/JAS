@@ -31,7 +31,7 @@ test("HUD scopes fixture gestures to the mounted scene and retains pointer suppo
   const input = readFileSync(new URL("../src/spatial/sceneHandPreview.ts", import.meta.url), "utf8");
   assert.match(ui, /setHandModeFor\(null\).*\[sceneKey\]/);
   assert.match(ui, /reviewHandFrames\(sceneHandExample\(lost\), handMode\)/);
-  assert.match(ui, /Kamera kapalı/);
+  assert.match(ui, /Kameradan bağımsız · Yalnızca örnek hareket/);
   assert.match(ui, /addEventListener\("pointerdown"/);
   assert.doesNotMatch(ui + input, /getUserMedia|fetch\(|localStorage|ipcRenderer/);
 });

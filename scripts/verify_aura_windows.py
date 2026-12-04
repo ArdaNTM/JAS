@@ -23,6 +23,7 @@ HUD_TESTS = (
     "scene-camera-session.test.mjs",
     "scene-detector-frames.test.mjs",
     "scene-detector-session.test.mjs",
+    "live-scene-hand.test.mjs",
     "scene-hand-model-asset.test.mjs",
     "scene-hand-preview.test.mjs",
     "local-schedule-draft.test.mjs",

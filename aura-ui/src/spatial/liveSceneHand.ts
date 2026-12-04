@@ -1,0 +1,72 @@
+import type { HandFrame, HandPreview } from "./sceneHandPreview";
+
+export type LocalRgbFrame = { width: number; height: number; rgb: ArrayBuffer; close: () => void };
+const EDGE = 384;
+const clamp = (n: number) => Math.min(.13, Math.max(-.13, n));
+
+/** Captures only an already playing preview, without data URLs or any network. */
+export function sampleGestureFrame(
+  video: Pick<HTMLVideoElement, "videoWidth" | "videoHeight" | "readyState">,
+  allocate = () => document.createElement("canvas"),
+): LocalRgbFrame | null {
+  const { videoWidth: w, videoHeight: h } = video;
+  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 16 || h < 16 || video.readyState < 2) return null;
+  const scale = Math.min(1, EDGE / Math.max(w, h));
+  const width = Math.round(w * scale), height = Math.round(h * scale);
+  if (width < 16 || height < 16) return null;
+  const canvas = allocate();
+  canvas.width = width;
+  canvas.height = height;
+  try {
+    const ctx = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(video as HTMLVideoElement, 0, 0, width, height);
+    const rgba = ctx.getImageData(0, 0, width, height).data;
+    if (rgba.length !== width * height * 4) return null;
+    const rgb = new Uint8Array(width * height * 3);
+    for (let inAt = 0, outAt = 0; inAt < rgba.length; inAt += 4) {
+      rgb[outAt++] = rgba[inAt];
+      rgb[outAt++] = rgba[inAt + 1];
+      rgb[outAt++] = rgba[inAt + 2];
+    }
+    rgba.fill(0);
+    return { width, height, rgb: rgb.buffer,
+      close: () => { if (rgb.buffer.byteLength > 0) rgb.fill(0); } };
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+/** Produces only one-shot 3D deltas. A missing or ambiguous hand drops a grab. */
+export function createLiveSceneGrab(publish: (change: HandPreview) => void) {
+  let previous: { x: number; y: number } | null = null;
+  let closeCount = 0;
+  function reset() { previous = null; closeCount = 0; }
+  function consume(hands: readonly HandFrame[]) {
+    const hand = hands.length === 1 ? hands[0] : null;
+    if (!hand || hand.confidence < .8 ||
+        ![hand.confidence, hand.thumb.x, hand.thumb.y, hand.index.x, hand.index.y]
+          .every(n => Number.isFinite(n) && n >= 0 && n <= 1)) {
+      reset();
+      return;
+    }
+    const distance = Math.hypot(hand.index.x - hand.thumb.x, hand.index.y - hand.thumb.y);
+    // The local preview is not mirrored. Its coordinates use the scene's natural orientation.
+    const center = { x: (hand.thumb.x + hand.index.x) / 2, y: (hand.thumb.y + hand.index.y) / 2 };
+    if (distance >= .085) { reset(); return; }
+    if (previous) {
+      const yaw = clamp((center.x - previous.x) * 3);
+      const pitch = clamp((center.y - previous.y) * 3);
+      if (yaw || pitch) publish({ selection: null, yaw, pitch, lost: false });
+      previous = center;
+    } else {
+      closeCount = distance <= .055 ? closeCount + 1 : 0;
+      if (closeCount >= 3) {
+        previous = center;
+        publish({ selection: center, yaw: 0, pitch: 0, lost: false });
+      }
+    }
+  }
+  return { consume, reset };
+}
