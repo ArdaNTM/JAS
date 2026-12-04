@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T02:24:08.915133+00:00",
-  "git_commit": "32998c743e70a5aaeceed62e2828f8c3e814801d",
+  "generated_at": "2026-12-04T02:34:50.982706+00:00",
+  "git_commit": "28fe7308fbf16076d4753ad44f729add7fd7c33e",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ea0e4fbb3c1b6b46ee02f055d86eb0a7666ff42bacb9a791180d665963da5456",
+  "release_digest": "sha256:c66a5970fc267fa426736ab4146e35621f9a80d09784cbd22348e30268dbe459",
   "file_count": 554,
   "files": [
     {
@@ -78,7 +78,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "143af64f75c69d6f470264e0d7eaa7998cc3bff7da2c60650bc6b6e04c9015c3"
+      "sha256": "b91d9ac7e848bce8122b360a40d0012d03fe5402d2c8c8c9d65bd59a18465666"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -162,7 +162,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "9fc14c797d4834edef08feae175630019d58de054dc1577cc02937b516dbf8c1"
+      "sha256": "54b75a52a45cb4dfb231e864d2fc2abd258fe4e0e1ad1e70020729800838a20a"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -174,7 +174,7 @@
     },
     {
       "path": "aura-ui/src/components/hologramIntent.ts",
-      "sha256": "cace4822ae2804b38d29d7458d1f07ddd9d6a037c91d3f202a1c355e5b5745ac"
+      "sha256": "7f52831dfba4e221e99db76485ac945c7b8c653a1bc473aa2334fed635e02625"
     },
     {
       "path": "aura-ui/src/components/HudGameStudio.tsx",

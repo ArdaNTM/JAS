@@ -34,3 +34,16 @@ test("scene intent enters only the explicit submit route and the 3D component", 
   assert.match(submit, /hologramControls\.current\?\.perform/);
   assert.match(submit, /\} else \{\s+void executeDirective\(text\)/);
 });
+
+test("Turkish zoom and rotation commands are exact, scoped scene shortcuts", () => {
+  for (const [phrase, action, subject] of [
+    ["Modeli biraz yakınlaştır", "zoom-in", null],
+    ["Evi uzaklaştırır mısın?", "zoom-out", "house"],
+    ["Motoru sola çevir", "rotate-left", "motor"],
+    ["Hey AURA, karakteri sağa döndürür müsün?", "rotate-right", "character"],
+  ]) assert.deepEqual(parseHologramIntent(phrase), {action,subject});
+  for (const phrase of ["Kamerayı yakınlaştır", "Sağa döndürme", "Modeli sağa döndür ve notu kaydet", "Modeli nasıl yakınlaştırırım?"]) {
+    assert.equal(parseHologramIntent(phrase),null);
+  }
+  assert.equal(hologramIntentStatus(parseHologramIntent("Evi biraz yakınlaştır"),"motor-v1"),"wrong-scene");
+});

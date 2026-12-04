@@ -296,6 +296,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   useEffect(() => { setHandModeFor(null); }, [sceneKey]);
   const [handStatus, setHandStatus] = useState<{ scene: string; text: string } | null>(null);
   const applyHandPreview = useRef<(preview: HandPreview) => boolean>(() => false);
+  const applySceneTurn = useRef<(delta: number) => boolean>(() => false);
   const applySceneZoom = useRef<(delta: number) => boolean>(() => false);
   const cameraReset = useRef<() => void>(() => {});
   const pauseAtDisplayedPose = () => {
@@ -342,6 +343,10 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         case "split": setExploded(true); break;
         case "assemble": setExploded(false); break;
         case "reset": cameraReset.current(); break;
+        case "zoom-in": return applySceneZoom.current(-0.7);
+        case "zoom-out": return applySceneZoom.current(0.7);
+        case "rotate-left": return applySceneTurn.current(-Math.PI / 6);
+        case "rotate-right": return applySceneTurn.current(Math.PI / 6);
         case "pause-animation": if (modelId !== "motor-v1") return false; pauseAtDisplayedPose(); break;
         case "resume-animation": if (modelId !== "motor-v1") return false; setPlaying(true); break;
         case "show-flow":
@@ -518,6 +523,11 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       dragging = false;
       canvas.style.cursor = "grab";
     };
+    applySceneTurn.current = delta => {
+      if (disposed || !active) return false;
+      model.rotation.y = (model.rotation.y + delta) % (2 * Math.PI);
+      return true;
+    };
     applySceneZoom.current = delta => {
       if (disposed || !active) return false;
       camera.position.z = THREE.MathUtils.clamp(
@@ -631,6 +641,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       cameraReset.current = () => {};
       applyHandPreview.current = () => false;
       applySceneZoom.current = () => false;
+      applySceneTurn.current = () => false;
       canvas.removeEventListener("pointerdown", down);
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up);
@@ -668,6 +679,8 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         }}>{handMode ? "El hareketi örneğini kapat" : "El hareketi örneğini aç"}</button>
         <button type="button" className="astral-pill" onClick={() => applySceneZoom.current(-0.7)}>Yakınlaştır</button>
         <button type="button" className="astral-pill" onClick={() => applySceneZoom.current(0.7)}>Uzaklaştır</button>
+        <button type="button" className="astral-pill" onClick={() => applySceneTurn.current(-Math.PI / 6)}>Sola döndür</button>
+        <button type="button" className="astral-pill" onClick={() => applySceneTurn.current(Math.PI / 6)}>Sağa döndür</button>
         {handMode && <>
           <span>Kamera kapalı · Yalnızca örnek hareket</span>
           {[false, true].map(lost => <button key={String(lost)} type="button" className="astral-pill" onClick={() => {

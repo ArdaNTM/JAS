@@ -61,6 +61,10 @@ import { useTaskEvents } from "./hooks/useTaskEvents";
 import { useEventAnnouncements } from "./voice/useEventAnnouncements";
 
 const projectionMessages: Record<HologramAction, string> = {
+  "zoom-in": "3B görünüm yakınlaştırıldı.",
+  "zoom-out": "3B görünüm uzaklaştırıldı.",
+  "rotate-left": "3B model sola döndürüldü.",
+  "rotate-right": "3B model sağa döndürüldü.",
   split: "Sahne parçalarına ayrıldı.", assemble: "Sahne parçaları birleştirildi.",
   reset: "Kamera başlangıç görünümüne döndü.", "pause-animation": "Motor animasyonu duraklatıldı.",
   "resume-animation": "Motor animasyonu devam ediyor.", "show-flow": "Temsili enerji akışı açık.",

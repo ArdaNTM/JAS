@@ -1,4 +1,4 @@
-export type HologramAction = "split" | "assemble" | "reset" | "pause-animation" | "resume-animation" | "show-flow" | "hide-flow";
+export type HologramAction = "split" | "assemble" | "reset" | "pause-animation" | "resume-animation" | "show-flow" | "hide-flow" | "zoom-in" | "zoom-out" | "rotate-left" | "rotate-right";
 export type HologramSubject = "motor" | "room" | "house" | "character" | null;
 export type HologramIntent = { action: HologramAction; subject: HologramSubject };
 
@@ -8,6 +8,10 @@ const subjects: Readonly<Record<string, HologramSubject>> = {
   evi: "house", karakteri: "character", robotu: "character", modeli: null, sahneyi: null,
 };
 const actions: ReadonlyArray<[RegExp, HologramAction]> = [
+  [/^(?:yak[ıi]nlaşt[ıi]r|biraz yak[ıi]nlaşt[ıi]r|yak[ıi]nlaşt[ıi]r[ıi]r m[ıi]s[ıi]n)$/, "zoom-in"],
+  [/^(?:uzaklaşt[ıi]r|biraz uzaklaşt[ıi]r|uzaklaşt[ıi]r[ıi]r m[ıi]s[ıi]n)$/, "zoom-out"],
+  [/^(?:sola döndür|sola çevir|sola döndürür müsün)$/, "rotate-left"],
+  [/^(?:sağa döndür|sağa çevir|sağa döndürür müsün)$/, "rotate-right"],
   [/^(?:parçalarına ay[ıi]r|parçala|parçalar[ıi] ay[ıi]r|parçalar[ıi]n[ıi] ay[ıi]r|parçalarına ayırır mısın)$/, "split"],
   [/^(?:birleştir|parçalar[ıi] birleştir|parçalar[ıi]n[ıi] birleştir|eski haline getir|yeniden birleştir)$/, "assemble"],
   [/^(?:görünümü s[ıi]f[ıi]rla|kameray[ıi] s[ıi]f[ıi]rla|başlangıç görünümüne dön)$/, "reset"],
