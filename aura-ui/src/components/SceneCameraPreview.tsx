@@ -3,7 +3,8 @@ import { allowSceneCameraOcr, readSceneCameraFrame } from "../spatial/sceneCamer
 import { useEffect, useRef, useState } from "react";
 import { openLocalHandInference } from "../spatial/localHandInference";
 import { createOfflineSceneHandSession } from "../spatial/offlineSceneHandSession";
-import { createLiveSceneGrab, createLiveSceneZoom, sampleGestureFrame, type LiveHandProgress, type LocalRgbFrame } from "../spatial/liveSceneHand";
+import { createLiveSceneGrab, createLiveSceneZoom, sampleGestureFrame, type LiveHandProgress, type LocalRgbFrame, type SceneHandCursor } from "../spatial/liveSceneHand";
+import { createSceneGestureMotion } from "../spatial/sceneGestureMotion";
 import type { HandPreview } from "../spatial/sceneHandPreview";
 
 import { allowLocalSceneCamera, createSceneCameraSession, type CameraPreviewState } from "../spatial/sceneCameraSession";
@@ -28,8 +29,9 @@ const gestureProgress = {
   },
 };
 
-export default function SceneCameraPreview({ onGesture, onZoom }: {
+export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
   onGesture?: (change: HandPreview) => void;
+  onCursor?: (position: SceneHandCursor | null) => void;
   onZoom?: (cameraDelta: number) => void;
 }) {
   const [state, setState] = useState<CameraPreviewState>("off");
@@ -44,7 +46,8 @@ export default function SceneCameraPreview({ onGesture, onZoom }: {
   const [gestureMode, setGestureMode] = useState<"grab" | "zoom">("grab");
   const callback = useRef(onGesture);
   const zoomCallback = useRef(onZoom);
-  useEffect(() => { callback.current = onGesture; zoomCallback.current = onZoom; }, [onGesture, onZoom]);
+  const cursorCallback = useRef(onCursor);
+  useEffect(() => { callback.current = onGesture; zoomCallback.current = onZoom; cursorCallback.current = onCursor; }, [onGesture, onZoom, onCursor]);
   const ref = useRef<HTMLVideoElement>(null);
   const lifecycle = useRef<ReturnType<typeof createSceneCameraSession> | null>(null);
   const local = allowLocalSceneCamera(window.location.origin, window.top === window, window.isSecureContext)
@@ -110,26 +113,56 @@ export default function SceneCameraPreview({ onGesture, onZoom }: {
     if (!allowed()) { worker?.close(); return; }
     if (!worker) { stopTracking(); setGesture("unavailable"); return; }
 
+    const motion = createSceneGestureMotion(change => { if (allowed()) callback.current?.(change); });
+    let displayFrame = 0;
+    let stale: ReturnType<typeof setTimeout>;
+    function resetMotion() {
+      motion.reset();
+      cancelAnimationFrame(displayFrame);
+      displayFrame = 0;
+    }
+    function draw(now: number) {
+      displayFrame = 0;
+      if (allowed() && motion.advance(now)) displayFrame = requestAnimationFrame(draw);
+    }
     const control = gestureMode === "zoom"
       ? createLiveSceneZoom(delta => { if (allowed()) zoomCallback.current?.(delta); })
-      : createLiveSceneGrab(change => { if (allowed()) callback.current?.(change); });
+      : createLiveSceneGrab(change => {
+        if (allowed() && motion.observe(change, performance.now()) && !displayFrame) {
+          displayFrame = requestAnimationFrame(draw);
+        }
+      }, cursor => {
+        clearTimeout(stale);
+        if (!cursor?.grabbed) resetMotion();
+        cursorCallback.current?.(cursor);
+        if (cursor) stale = setTimeout(() => {
+          control.reset();
+        }, 250);
+      });
     const detector = createOfflineSceneHandSession<LocalRgbFrame>({
       allowed, detect: frame => worker.detect(frame),
       publish: hands => { setProgress(control.consume(hands)); },
       onSlowFrame: () => { setProgress("slow"); },
     });
     let timer: ReturnType<typeof setTimeout>;
-    job.signal.addEventListener("abort", () => { detector.stop(); clearTimeout(timer); control.reset(); }, { once: true });
+    job.signal.addEventListener("abort", () => {
+      detector.stop(); clearTimeout(timer); clearTimeout(stale); resetMotion(); control.reset();
+    }, { once: true });
     if (!detector.start()) { stopTracking(); setGesture("unavailable"); return; }
     setGesture("live");
 
+    let lastFrameTime = -1;
     async function tick() {
       if (!allowed() || !video || !worker) return;
       const sampledAt = performance.now();
       try {
-        const frame = sampleGestureFrame(video);
-        if (frame) await detector.submit(frame, Math.round(sampledAt));
-        else { control.reset(); setProgress("waiting"); }
+        if (video.currentTime !== lastFrameTime) {
+          const frame = sampleGestureFrame(video);
+          if (frame) {
+            lastFrameTime = video.currentTime;
+            await detector.submit(frame, Math.round(sampledAt));
+          } else { control.reset(); setProgress("waiting"); }
+        }
       } catch {
         if (allowed()) { stopTracking(); setGesture("unavailable"); }
         return;

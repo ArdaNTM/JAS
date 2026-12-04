@@ -1,5 +1,6 @@
 import { reviewHandFrames, reviewTwoHandZoom, sceneHandExample, twoHandZoomExample, type HandPreview } from "../spatial/sceneHandPreview";
 import SceneCameraPreview from "./SceneCameraPreview";
+import type { SceneHandCursor } from "../spatial/liveSceneHand";
 import SceneHandModelCheck from "./SceneHandModelCheck";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { HologramAction } from "./hologramIntent";
@@ -297,6 +298,16 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   // A new scene starts with the simulated input disabled.
   useEffect(() => { setHandModeFor(null); }, [sceneKey]);
   const [handStatus, setHandStatus] = useState<{ scene: string; text: string } | null>(null);
+  const handCursorRef = useRef<HTMLSpanElement>(null);
+  function paintHandCursor(cursor: SceneHandCursor | null) {
+    const node = handCursorRef.current;
+    if (!node) return;
+    if (!cursor) { node.hidden = true; return; }
+    node.style.left = `${cursor.x * 100}%`;
+    node.style.top = `${cursor.y * 100}%`;
+    node.dataset.grabbed = String(cursor.grabbed);
+    node.hidden = false;
+  }
   const applyHandPreview = useRef<(preview: HandPreview) => boolean>(() => false);
   const applySceneTurn = useRef<(delta: number) => boolean>(() => false);
   const applySceneZoom = useRef<(delta: number) => boolean>(() => false);
@@ -711,6 +722,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       <div className={modelId === "motor-v1" || creative ? "astral-engine-workbench" : ""}>
         <div className="astral-hologram-viewport">
           <div ref={hostRef} className="astral-hologram-host" aria-label={`Etkileşimli 3B model: ${labels[modelId]}`} />
+          <span ref={handCursorRef} key={sceneKey} className="astral-hand-cursor" aria-hidden="true" hidden />
           {!unavailable && modelId === "motor-v1" && engineParts.map(part =>
             <button key={part.id} ref={node => { hotspotRefs.current[part.id] = node; }}
               type="button" className="astral-pill astral-hotspot"
@@ -778,6 +790,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         </div>
         <p>Paneli açmak kamerayı başlatmaz. Panel kapanınca görüntü ve el takibi durur.</p>
         <SceneCameraPreview key={sceneKey}
+          onCursor={paintHandCursor}
           onGesture={change => { applyHandPreview.current(change); }}
           onZoom={delta => { applySceneZoom.current(delta); }} />
         <details className="astral-scene-diagnostics">

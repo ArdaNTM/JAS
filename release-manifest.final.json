@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T20:08:06.346432+00:00",
-  "git_commit": "7749d5bacb31221871aae17f1b59df1e869f0c21",
+  "generated_at": "2026-12-04T23:41:21.525836+00:00",
+  "git_commit": "90c31d570c90bc42924a0724e3405c0cbc5293f4",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:b30447c59e1db9d7f311ec8ba1e3e5197f467d78749e06252a6758bf291a8a96",
-  "file_count": 604,
+  "release_digest": "sha256:d7dfdc9723bf8e3276f0e9239706afaa8b2e63817a50e13c4e5a0f1a47dfb2b0",
+  "file_count": 605,
   "files": [
     {
       "path": ".gitattributes",
@@ -114,7 +114,7 @@
     },
     {
       "path": "aura-ui/src/astral-hud.css",
-      "sha256": "5d695a7fe8a7b528b26e44a058d481389f8b9b07f9e8db04456e3241ef408931"
+      "sha256": "7247ae248732c337013da7a3121234b13c9887d70c0a93d2af7acd8d34f055e7"
     },
     {
       "path": "aura-ui/src/AuraJarvisBridge.tsx",
@@ -214,7 +214,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "5b2f6aa5ea84ca5c466b299c2772714f4bcf3a5e84fa19f4d394c97f4724ff65"
+      "sha256": "2cee06c03341c2eac284d94a081a44824388d091746e100510642ed401bb79b8"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -314,7 +314,7 @@
     },
     {
       "path": "aura-ui/src/components/SceneCameraPreview.tsx",
-      "sha256": "e3f44aa32bbb80b02206583f5e4c60c56201b497a172c879feadedbc58fe842c"
+      "sha256": "afd978ae06fd0c3b57bed60d623ee46037be449f874a91edaa7d599cfa6401eb"
     },
     {
       "path": "aura-ui/src/components/SceneHandModelCheck.tsx",
@@ -482,7 +482,7 @@
     },
     {
       "path": "aura-ui/src/spatial/liveSceneHand.ts",
-      "sha256": "9a66edeb2ecdee0abc26894721538aaa60691b4a1646470a7c9511466154bd9a"
+      "sha256": "78971f4a369103523997a1260fc073cbcfbb13e6acb8db4f8a855d9665c29d28"
     },
     {
       "path": "aura-ui/src/spatial/localGlbPreview.ts",
@@ -511,6 +511,10 @@
     {
       "path": "aura-ui/src/spatial/sceneDetectorSession.ts",
       "sha256": "856eefd30d917c85c74415c3127371aeb6d13742d25b5d4f52d0d12ad7e3df77"
+    },
+    {
+      "path": "aura-ui/src/spatial/sceneGestureMotion.ts",
+      "sha256": "081f2220c1f0818c68a69f22273e9929b98475893f0a5458a4b840f92c0a4805"
     },
     {
       "path": "aura-ui/src/spatial/sceneHandModelAsset.ts",
