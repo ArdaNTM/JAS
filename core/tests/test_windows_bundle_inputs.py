@@ -35,3 +35,24 @@ def test_digest_declarations_do_not_imply_install_verification(tmp_path):
     assert result["repository_inputs_ready"] is True
     assert result["offline_artifacts_verified"] is False
     assert result["windows_install_verified"] is False
+
+
+def test_baseline_candidate_is_explicitly_not_promoted():
+    import json
+    import re
+    root = SCRIPT.parent.parent
+    data = json.loads((root / "version_lock/windows-data-services.baseline-candidate.json").read_text())
+    assert data["schema"] == "aura.windows-data-services.baseline-candidate.v1"
+    assert data["status"] == "registry-metadata-only"
+    assert data["platform"] == "linux/amd64"
+    for flag in ("release_approved", "image_layers_verified", "windows_install_verified"):
+        assert data[flag] is False
+    source = (root / symbols["PROFILES"][0]).read_text()
+    assert data["source_profile"] == symbols["PROFILES"][0]
+    for service, image in data["images"].items():
+        repo = symbols["REPOSITORIES"][service]
+        assert f"image: {repo}:{image['source_tag']}" in source
+        for key in ("index_digest", "platform_manifest_digest"):
+            assert re.fullmatch(r"sha256:[0-9a-f]{64}", image[key])
+        assert image["platform_manifest_digest"] != image["index_digest"]
+    assert set(data["images"]) == set(symbols["TARGETS"])

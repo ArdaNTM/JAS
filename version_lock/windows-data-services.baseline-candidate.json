@@ -1,0 +1,24 @@
+{
+  "schema": "aura.windows-data-services.baseline-candidate.v1",
+  "status": "registry-metadata-only",
+  "platform": "linux/amd64",
+  "observed_utc": "2026-12-04",
+  "source_profile": "core/deployment/docker-compose.yml",
+  "images": {
+    "postgres": {
+      "repository": "docker.io/library/postgres",
+      "source_tag": "16.4-alpine",
+      "index_digest": "sha256:5660c2cbfea50c7a9127d17dc4e48543eedd3d7a41a595a2dfa572471e37e64c",
+      "platform_manifest_digest": "sha256:f5aa7cac1dc299a77761ada5a5cf9c6ef4064bc85c89fed49c587dd2381d6f05"
+    },
+    "qdrant": {
+      "repository": "docker.io/qdrant/qdrant",
+      "source_tag": "v1.11.1",
+      "index_digest": "sha256:32288a02fb453df396718a887b83eb51c6dbc978b8e4edd62dbf0d7cda88adf3",
+      "platform_manifest_digest": "sha256:042a81c53c22b82eda17fbbce186953c97ae1cffb864f15fba33cdd71244f5b3"
+    }
+  },
+  "release_approved": false,
+  "image_layers_verified": false,
+  "windows_install_verified": false
+}
