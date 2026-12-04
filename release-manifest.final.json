@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T02:00:29.138976+00:00",
-  "git_commit": "c2d20b0399b54af5a48cb7bc52f526370ee617e5",
+  "generated_at": "2026-12-04T02:03:17.357635+00:00",
+  "git_commit": "6d4f9321d93b479480258910bb845fa134bdda20",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:14a508f387c55fd711182139311a48f533b274dbb11813b01a7a05824740a552",
-  "file_count": 545,
+  "release_digest": "sha256:fcd6c394326bc2d0f5a0dcb7c211a2e8b0e4da90645f8460a47a6cc43910adc6",
+  "file_count": 547,
   "files": [
     {
       "path": ".gitattributes",
@@ -78,7 +78,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "94d0904f8b839e0f59dd7a8a0730e876985f9f70511cab70048c16f57bf1563b"
+      "sha256": "78cf798d0e4ff9dc13423e3928a22848713e746ce3c6d57abb71d2f6d8f2fa6f"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -195,6 +195,10 @@
     {
       "path": "aura-ui/src/components/LocalReplyPreview.tsx",
       "sha256": "d325c910a37b01b16ada920c586b25594df3c22fb198a4cae7cf4ba85c103bae"
+    },
+    {
+      "path": "aura-ui/src/components/LocalRoutePreview.tsx",
+      "sha256": "54fe0fafe357730fb00f40ba912e604cd3e7b692c5c3bd03d2745747d4c3dc8a"
     },
     {
       "path": "aura-ui/src/components/LocalTaskPreview.tsx",
@@ -327,6 +331,10 @@
     {
       "path": "aura-ui/src/main.tsx",
       "sha256": "7e76df173f50dc12f31c78cff6df9170926dc7625cfc0fb817a158e21d5ca3de"
+    },
+    {
+      "path": "aura-ui/src/models/localRoutePreview.ts",
+      "sha256": "31573f467e9cdbf8e9a4ba29cdacefe098bb2a4d7008c52664b86868e6b0f029"
     },
     {
       "path": "aura-ui/src/notes/localTaskPreview.ts",

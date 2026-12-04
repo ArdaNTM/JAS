@@ -68,3 +68,7 @@ Kamera/3B için yerel el işareti veri sınırı, küçük ve zaman sıralı pak
 Yerel el algılayıcısı oturum sınırı sahne başına tek bir etkin işlem kabul eder. Kareler sıraya dizilmez ve bitince serbest bırakılır; oturum kapanırsa iptal sinyali iletilir, sonradan gelen sonuçlar sahneye ulaşmaz. Bu aşamada bileşen yalnızca sahte algılayıcıyla test edilir; gerçek kamera veya model bağlanmaz.
 
 Yerel model doğrulama kartı, seçilen dosyanın adını, tam boyutunu ve SHA-256 değerini [MediaPipe Hand Landmarker Full v1](https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full/tree/74806d5014cdd5bd6ce94a80a0e4e93ae4cf2f9b) ile karşılaştırır. Geliştirmede [Google'ın sürüm 1 model dosyasının](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task) baytları doğrulandı. Dosya AURA ile dağıtılmaz, kendi kendine indirilmez veya çalıştırılmaz; kart sadece doğrulama yapar.
+
+Model yönlendirme önizlemesinde kurgusal sohbet, kod ve görsel işlere uygun ve hazır bir yerel model seçilir. Uzman yoksa yalnızca aynı yeteneğe sahip genel yerel model düşünülebilir; uygun model yoksa buluta geçilmez. Henüz kurulu modeller okunmaz, görev çalıştırılmaz veya sağlayıcıya istek gönderilmez.
+
+MediaPipe Tasks'ın [paket gizlilik notu](https://www.npmjs.com/package/@mediapipe/tasks-vision), yerel girdi işleme yanında kullanım ve performans ölçümlerinin Google'a gönderilebildiğini belirtir. Bu bağımlılık, çevrimdışı çalışması ve ağ çıkışı yapmadığı doğrulanana kadar kamera akışına eklenmez.
