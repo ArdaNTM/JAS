@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T09:05:55.650762+00:00",
-  "git_commit": "319ce40d569e2abc00d3fdc2925731be22f2ba7d",
+  "generated_at": "2026-12-04T09:36:26.720423+00:00",
+  "git_commit": "e319b439d53c5cf29f121e033ade0a7e96f6230c",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:20912b9b6b6b933150e455da60d1bdd8b2721d0e734a4ed67ae18509aa689a0e",
-  "file_count": 570,
+  "release_digest": "sha256:e39f45f87d8a9034285e9834add14a8f8d6ce0ce2bfb02398bb0f7f35fbd2b13",
+  "file_count": 572,
   "files": [
     {
       "path": ".gitattributes",
@@ -66,7 +66,7 @@
     },
     {
       "path": "aura-ui/src/api/client.ts",
-      "sha256": "1aeeb5b2faad9c1501b91c291be053c8b9f9cfc6ae501d46177c3ad883a2db67"
+      "sha256": "6c5145ca2bf3f3abbc9bb50cc591eb4c69760beab6b4a8efb5091a46d21d125f"
     },
     {
       "path": "aura-ui/src/api/contracts.ts",
@@ -78,7 +78,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "32574cc1fd3b58db83b8aa0c5040ed52b7825ca97cc61549cde1262f36240ffb"
+      "sha256": "80ef7b916a07dbd1a840f40c9ce4c215bc227d2f2a1ce2fa977470e09d0fd757"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -211,6 +211,10 @@
     {
       "path": "aura-ui/src/components/LocalGlbPreview.tsx",
       "sha256": "5591e5d7239ea45288cdb9234eb7603cba1858acf2e5ae8ddf33bf93ad6decd3"
+    },
+    {
+      "path": "aura-ui/src/components/LocalMailReview.tsx",
+      "sha256": "5081588e16fa9f6c995fe702082ec3ae23005b92f6d423874af340b34630a1d2"
     },
     {
       "path": "aura-ui/src/components/localPanelIntent.ts",
@@ -382,7 +386,7 @@
     },
     {
       "path": "aura-ui/src/mail/localReplyPreview.ts",
-      "sha256": "1bec67b59aeede216351fe733af071129e4e8054b6f7dd37ba67e725c94d83b3"
+      "sha256": "b1c0ed1aed7ed54d4efe383f6a5dcc436a7108a2f17594c1c467be27eb433787"
     },
     {
       "path": "aura-ui/src/main.tsx",
@@ -734,7 +738,7 @@
     },
     {
       "path": "core/src/aura_core/application/composition.py",
-      "sha256": "21516ab7b6623e911250e6b694eb9b15e05044d7ea9d19deb26b3d4413b1db0b"
+      "sha256": "3a7e2e1ff5ef4824f2929662f53502ebd7bb76f5d9f7af2e421caa258fcc870c"
     },
     {
       "path": "core/src/aura_core/application/context_aware_stt.py",
@@ -763,6 +767,10 @@
     {
       "path": "core/src/aura_core/application/disk_warning_api.py",
       "sha256": "f2f212e1cee4b5fe288f062d108af9f9251ad82293b5f0a40f9fc224a6a374c0"
+    },
+    {
+      "path": "core/src/aura_core/application/email_file_api.py",
+      "sha256": "0125b6baa6392ef113e28390cc23f606785409a4c3c2bd8ee0df8e7714fde593"
     },
     {
       "path": "core/src/aura_core/application/episodic_memory.py",
@@ -898,7 +906,7 @@
     },
     {
       "path": "core/src/aura_core/application/offline_email.py",
-      "sha256": "efd23e4a9a5f00ca980b0532ae3146ab62971a176297c291773a7bfadf59efdc"
+      "sha256": "e39e404a604e7f995e7b83e069bf89408f090fbbca8d9290b5ab0be9b877c8a3"
     },
     {
       "path": "core/src/aura_core/application/offline_xlsx_report.py",

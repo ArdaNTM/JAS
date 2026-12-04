@@ -66,3 +66,14 @@ export function buildDemoReply(id: string, mode: string) {
     status: "preview-only" as const,
   };
 }
+
+// For a manually reviewed real message, seed an editable response without
+// copying quoted body text, recipients, or unverified sender instructions.
+export function buildLocalReplyDraft(subject: string, mode: string) {
+  if (!DEMO_REPLY_MODES.some(item => item.id === mode)) throw new Error("Yanıt biçimi geçersiz.");
+  const clean = subject.replace(/[\u0000-\u001f\u007f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, 300);
+  return {
+    subject: /^(?:re|ynt):/i.test(clean) ? clean : clean ? "Ynt: " + clean : "Ynt: (konu yok)",
+    body: "Merhaba,\n\n" + replies[mode as DemoReplyMode] + "\n\nİyi çalışmalar.",
+  };
+}

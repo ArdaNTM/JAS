@@ -675,3 +675,24 @@ export async function readLocalDiskBand(signal: AbortSignal): Promise<unknown> {
   });
   return body?.band;
 }
+
+export function canReviewLocalEmail() {
+  return !API_BASE && typeof window !== "undefined" && window.top === window && window.isSecureContext
+    && window.location.protocol === "http:" && window.location.hostname === "127.0.0.1";
+}
+
+export function reviewSelectedEmailFile(file: File, signal: AbortSignal): Promise<{
+  subject: string;
+  lines: Array<{ line: number; text: string }>;
+  has_plain_text: boolean;
+  html_omitted: boolean;
+  attachments_omitted: boolean;
+}> {
+  if (!canReviewLocalEmail() || !/\.eml$/i.test(file.name) || !file.size || file.size > 128 * 1024) {
+    throw new Error("Yerel AURA oturumunda 128 KiB veya daha küçük bir .eml dosyası seç.");
+  }
+  return request("/api/mail/selected-file-review", {
+    method: "POST", cache: "no-store", redirect: "error", signal, body: file,
+    headers: { "Content-Type": "application/octet-stream", "X-Aura-Selected-Email": "1" },
+  });
+}
