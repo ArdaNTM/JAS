@@ -21,6 +21,7 @@ HUD_TESTS = (
     "voice-readiness.test.mjs",
     "voice-review.test.mjs",
     "local-tts-benchmark.test.mjs",
+    "local-stt-benchmark.test.mjs",
     "event-announcements.test.mjs",
     "scene-camera-session.test.mjs",
     "scene-detector-frames.test.mjs",

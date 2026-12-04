@@ -3,7 +3,7 @@ export const LOCAL_TTS_FIXTURE = "Merhaba. Bugün AURA'nın Türkçe ses üretim
 type Synthesized = { mime_type?: unknown; audio_base64?: unknown };
 const MAX_BASE64 = 2_000_000;
 
-function pcmBytes(result: Synthesized) {
+export function pcmBytes(result: Synthesized) {
   const wav = result.audio_base64;
   if (result.mime_type !== "audio/wav" || typeof wav !== "string"
       || wav.length > MAX_BASE64 || wav.length < 60) throw new Error("Geçerli yerel WAV alınamadı.");

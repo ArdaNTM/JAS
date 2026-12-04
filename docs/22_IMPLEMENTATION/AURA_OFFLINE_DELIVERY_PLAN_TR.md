@@ -226,3 +226,11 @@ Paket seçilmemişse `not-configured` bildirir ve bu, diğer kontrolleri
 başarısız saymaz. Paylaşılabilir özette yalnız durum etiketi bulunur;
 dosya yolları ve veri içeriği yoktur. `verified` sadece paket baytlarının
 eşleştiğini gösterir; kamera veya canlı hareket doğrulanmış olmaz.
+
+Ses hazırlığı panelindeki **Mikrofonsuz Türkçe tanımayı ölç** seçeneği
+Piper'dan bir sabit Türkçe cümle üretip aynı yerel WAV’ı üç kez tanıtır.
+İlk ve sonraki istek süreleri ile tam eşleşme sayısı gösterilir;
+tanınan metin komut alanına gönderilmez ve mikrofon açılmaz.
+Benchmark, [faster-whisper’ın yerel önbellekten yükleme seçeneği](https://github.com/SYSTRAN/faster-whisper/blob/master/faster_whisper/transcribe.py)
+ve yerel tokenizer dosyasıyla çalışır; eksik model indirilmez. İlk istek,
+soğuk model açılışı veya gerçek mikrofon gecikmesi diye sunulmaz.

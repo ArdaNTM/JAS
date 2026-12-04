@@ -18,7 +18,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from aura_core.agent.runtime import Plan, PlanStep, Task
 from aura_core.application.bootstrap import create_application
@@ -187,6 +187,7 @@ def transcribe_audio_bytes(
     suffix: str = ".webm",
     *,
     _force_cpu: bool = False,
+    local_files_only: bool = False,
 ) -> tuple[str, str]:
     """Decode and transcribe locally through the process-owned voice runtime.
 
@@ -212,6 +213,7 @@ def transcribe_audio_bytes(
 
     return shared_whisper_recognizer().transcribe_bytes(
         audio_bytes, language=language, options=options, force_cpu=_force_cpu,
+        **({"local_files_only": True} if local_files_only else {}),
     )
 
 
@@ -401,6 +403,7 @@ class SpeechTranscriptionRequest(BaseModel):
     audio_base64: str = Field(min_length=1, max_length=16_000_000)
     mime_type: str = Field(default="audio/webm", min_length=1, max_length=100)
     language: str = Field(default="tr", min_length=2, max_length=10)
+    benchmark_local_only: StrictBool = False
 
 
 class SpeechTranscriptionResponse(BaseModel):
@@ -2123,7 +2126,8 @@ def create_api(
 
         try:
             text, detected_language = await asyncio.to_thread(
-                transcribe_audio_bytes, audio_bytes, request.language, suffix
+                transcribe_audio_bytes, audio_bytes, request.language, suffix,
+                **({"local_files_only": True} if request.benchmark_local_only else {}),
             )
         except ImportError as exc:
             return failure_response(
@@ -2137,6 +2141,8 @@ def create_api(
             return failure_response(
                 503,
                 "stt_model_load_failed",
+                "Install or select a complete local STT package before running the offline benchmark."
+                if request.benchmark_local_only else
                 "The local STT model could not be loaded. Check AURA_STT_MODEL, AURA_STT_DEVICE, and AURA_STT_COMPUTE_TYPE, plus local model-cache or download availability. The server log contains the diagnostic traceback.",
                 exc,
                 False,

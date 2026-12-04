@@ -334,3 +334,38 @@ def test_stt_timing_logs_stages_without_recording_content(monkeypatch, caplog, c
         assert "private" not in message
     assert loads == ([("cuda", "float16"), ("cpu", "int8")] if cuda_failure else [("cpu", "int8")])
     assert inputs == [pcm] * (3 if cuda_failure else 2)
+
+
+def test_benchmark_model_lookup_is_offline_and_requires_tokenizer(monkeypatch, tmp_path):
+    import sys
+    from types import ModuleType
+    from aura_core.application import full_duplex_session as speech
+
+    model_dir = tmp_path / "cached"
+    model_dir.mkdir()
+    packages = ModuleType("faster_whisper")
+    utils = ModuleType("faster_whisper.utils")
+    called = []
+
+    def cache_lookup(name, *, local_files_only):
+        assert local_files_only is True
+        called.append(("lookup", name))
+        return str(model_dir)
+
+    def constructor(model, **kwargs):
+        assert kwargs["local_files_only"] is True
+        called.append(("load", model))
+        return object()
+
+    packages.WhisperModel = constructor
+    utils.download_model = cache_lookup
+    monkeypatch.setitem(sys.modules, "faster_whisper", packages)
+    monkeypatch.setitem(sys.modules, "faster_whisper.utils", utils)
+    monkeypatch.setattr(speech, "configured_whisper_model", lambda *_: "test-model")
+    checker = speech.FasterWhisperRecognizer()
+    with pytest.raises(ValueError, match="tokenizer"):
+        checker._load_model("cpu", "int8", local_files_only=True)
+    assert called == [("lookup", "test-model")]
+    (model_dir / "tokenizer.json").write_text("{}")
+    checker._load_model("cpu", "int8", local_files_only=True)
+    assert called[-1] == ("load", str(model_dir))

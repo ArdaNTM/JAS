@@ -464,3 +464,19 @@ def test_http_and_full_duplex_share_cpu_fallback_model(monkeypatch):
     assert calls[0][1] is calls[1][1] is decoded[0]
     assert calls[2][1] is decoded[1]
     assert len(decoded) == 2
+
+
+def test_synthetic_benchmark_uses_local_only_recognizer_policy(monkeypatch):
+    calls = []
+
+    def spy(audio, lang, suffix, *, local_files_only):
+        calls.append((audio, lang, suffix, local_files_only))
+        return "Bugün hava durumu nasıl?", "tr"
+
+    monkeypatch.setattr(api_module, "transcribe_audio_bytes", spy)
+    reply = make_client().post("/api/speech/transcribe", json={
+        "audio_base64": base64.b64encode(b"synthetic").decode("ascii"),
+        "mime_type": "audio/wav", "language": "tr", "benchmark_local_only": True,
+    })
+    assert reply.status_code == 200
+    assert calls == [(b"synthetic", "tr", ".wav", True)]

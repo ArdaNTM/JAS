@@ -650,6 +650,17 @@ export function requestLocalBenchmarkTts(text: string, signal: AbortSignal) {
   });
 }
 
+export function requestLocalBenchmarkStt(audio: { audio_base64: string; mime_type: "audio/wav" }, signal: AbortSignal) {
+  if (!canBenchmarkLocalTts() || audio.mime_type !== "audio/wav" ||
+      audio.audio_base64.length < 60 || audio.audio_base64.length > 2_000_000) {
+    throw new Error("Konuşma tanıma ölçümü yerel ve sınırlı bir WAV örneği gerektirir.");
+  }
+  return request<SpeechTranscriptionResponse>("/api/speech/transcribe", {
+    method: "POST", cache: "no-store", redirect: "error", signal,
+    body: JSON.stringify({ audio_base64: audio.audio_base64, mime_type: "audio/wav", language: "tr", benchmark_local_only: true }),
+  });
+}
+
 export type VoiceReadiness = {
   full_duplex_available: boolean;
   sherpa_onnx: { enabled: boolean; available: boolean; reason: string };
