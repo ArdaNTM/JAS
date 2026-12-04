@@ -142,3 +142,20 @@
 .astral-scene-diagnostics summary { cursor:pointer; padding:7px 4px; color:#a0e9ef; }
 .astral-scene-diagnostics summary:focus-visible { outline:2px solid #98f6ff; outline-offset:3px; }
 @media (max-width:1070px) { .astral-scene-layout-with-camera { grid-template-columns:minmax(0,1fr); } .astral-scene-camera { grid-row:1; } }
+
+.astral-hand-cursor {
+  position: absolute;
+  z-index: 4;
+  width: 18px;
+  height: 18px;
+  border: 2px solid #67e8f9;
+  border-radius: 50%;
+  box-shadow: 0 0 12px #22d3ee;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: left 72ms linear, top 72ms linear;
+}
+.astral-hand-cursor[data-grabbed="true"] { background: #67e8f9; }
+@media (prefers-reduced-motion: reduce) {
+  .astral-hand-cursor { transition: none; }
+}

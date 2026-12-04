@@ -59,7 +59,7 @@ test("camera and gestures are separate clicks, stop removes the inference sessio
   assert.match(panel, /else void lifecycle\.current\?\.start\(\)/);
   assert.match(panel, /else void startTracking\(\)/);
   assert.match(panel, /if \(next !== "live"\) stopTracking\(\)/);
-  assert.match(panel, /detector\.stop\(\); clearTimeout\(timer\); control\.reset\(\)/);
+  assert.match(panel, /detector\.stop\(\); clearTimeout\(timer\); clearTimeout\(stale\); resetMotion\(\); control\.reset\(\)/);
   const scene = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
   assert.match(scene, /onGesture=\{change => \{ applyHandPreview\.current\(change\); \}\}/);
 });
