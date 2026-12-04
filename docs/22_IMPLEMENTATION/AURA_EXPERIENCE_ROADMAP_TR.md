@@ -54,3 +54,5 @@ Yerel takvim önizlemesindeki isteğe bağlı saat çakışması kontrolü aynı
 E-posta yanıtı önizlemesi yalnızca iki kurgusal metin kullanır. Kaynak satırlarıyla kısa özet gösterir ve elle seçilen yanıt biçimine göre düzenlenebilir bir taslak hazırlar. Taslak yalnızca panel belleğinde tutulur; hesap, posta kutusu, alıcı, gönderim, kalıcı kayıt veya model bağlantısı yoktur. Gerçek e-posta gönderimi için gereken ayrı kullanıcı onayı değişmez.
 
 Not görevleri önizlemesi, elle yapıştırılan Markdown veya yerleşik örnekte açıkça işaretlenmiş tamamlanmamış kutuları özgün satır numaralarıyla gösterir. Tamamlanmış, alıntılanmış, kod bloğundaki ve yorum satırlarındaki örnekler dışarıda kalır. Notlar taranmaz, görev uydurulmaz ve hiçbir kayıt, ses çözme, yazma veya senkronizasyon yapılmaz.
+
+Arka plan sesini kısma kartı, seçilen kurgusal konuşma aralıkları ve kısma seviyesi için geçişleri görselleştirir. Art arda konuşmada yükselme kesilirse yeni geçiş mevcut seviyeden başlar. Bu simülasyon ses çalmaz, mikrofon kullanmaz ve Spotify’a veya işletim sistemi ses ayarlarına dokunmaz.
