@@ -76,3 +76,5 @@ MediaPipe Tasks'ın [paket gizlilik notu](https://www.npmjs.com/package/@mediapi
 Paralel yerel arama örneği, iki sabit kurgusal notu ayrı tarayıcı iş parçacıklarında arar ve kaynak satırlarını gösterir. İptal, metni değiştirme veya paneli kapatma her iki işlemi de durdurur. Gerçek dosya, web, model, dış araç veya kalıcı kayıt kullanılmaz.
 
 Cihaz envanteri kartı, yalnızca iki kurgusal envanterin bağlantı gruplarını ve değişikliklerini gösterir. Son listede yer almayan bir cihazın çevrimdışı olduğu varsayılmaz. Gerçek ağ trafiği, tarama, IP/MAC adresi, cihaz komutu veya hesap bağlantısı kullanılmaz.
+
+Eklenti bildirimi önizlemesi, elle seçilen JSON dosyasında AURA çekirdeğinin bildirim alanlarına karşılık gelen kimlik, sürüm, yetenek ve izin beyanını listeler. SHA-256 yalnızca seçilen bildirim dosyasının parmak izidir; yayıncı, imza, eklenti paketi veya izin doğrulaması değildir. Başka alanlar yorumlanmaz; hiçbir dosya çalıştırılmaz, indirilmez veya kurulmaz.
