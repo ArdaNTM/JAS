@@ -1,3 +1,4 @@
+import { adaptSceneDetectorFrames } from "./sceneDetectorFrames.ts";
 type Point = { x: number; y: number };
 export type HandFrame = { confidence: number; thumb: Point; index: Point } | null;
 export type HandPreview = { selection: Point | null; yaw: number; pitch: number; lost: boolean };
@@ -44,9 +45,15 @@ const hand = (x: number, y: number, distance = 0.03): HandFrame =>
   ({ confidence: 0.96, thumb: { x: x - distance / 2, y }, index: { x: x + distance / 2, y } });
 
 export function sceneHandExample(lost: boolean): HandFrame[] {
-  return [hand(0.5, 0.5, 0.12), hand(0.5, 0.5), hand(0.5, 0.5), hand(0.5, 0.5),
+  const gestures = [hand(0.5, 0.5, 0.12), hand(0.5, 0.5), hand(0.5, 0.5), hand(0.5, 0.5),
     hand(0.55, 0.53), ...(lost ? [null, hand(0.85, 0.8)] : [hand(0.61, 0.57)]),
     hand(0.61, 0.57, 0.12)];
+  const fixture = gestures.map((frame, i) => ({
+    timeMs: i * 50,
+    hands: frame ? [{ confidence: frame.confidence, points: Array.from({ length: 21 }, (_, index) =>
+      index === 4 ? frame.thumb : index === 8 ? frame.index : null) }] : [],
+  }));
+  return adaptSceneDetectorFrames(fixture, true).map(hands => hands[0] ?? null);
 }
 
 export type TwoHandFrame = readonly [HandFrame, HandFrame];

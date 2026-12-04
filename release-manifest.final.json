@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T01:54:10.651572+00:00",
-  "git_commit": "5ec6697117935aaed9d1c78f4d72f39c33835b8e",
+  "generated_at": "2026-12-04T01:56:21.410785+00:00",
+  "git_commit": "a2337dafc8f5fda74c38769ddb5027e6f931571a",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:1f4924de6565f9ff02f61770dc0307e61c4e14a782d2ccad30020f5e813f397a",
-  "file_count": 541,
+  "release_digest": "sha256:ad023981655351ea7d48d5a92bbc4fea74de7805507a6f5bb4c18fb9d6fe21e4",
+  "file_count": 542,
   "files": [
     {
       "path": ".gitattributes",
@@ -341,8 +341,12 @@
       "sha256": "ec83f78f7e1bce3742b37a76041dc3844f4d873178d5efce6bd91d6cc614d4b3"
     },
     {
+      "path": "aura-ui/src/spatial/sceneDetectorFrames.ts",
+      "sha256": "16cb74a053f18a60a569fcccafc02a8d363a8739485a4c7da7c6a63cfb063dea"
+    },
+    {
       "path": "aura-ui/src/spatial/sceneHandPreview.ts",
-      "sha256": "827ecfe143e426f7f1133e4d086af7231a07a426760132c3b4c59a61442efb80"
+      "sha256": "13a8b8eef57ff371764ed8b52b732f7b0efe9484f9151218af3065e00cd6feab"
     },
     {
       "path": "aura-ui/src/vision/localWindowPreview.ts",
