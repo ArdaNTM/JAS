@@ -1,23 +1,37 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { astralCalmSession, wantsStaticAstralCore } from "./astralCalmSession";
+import "./astral-calm-session.css";
 
 type Props = { state: string; amplitude: number; docked: boolean };
 const TAU = Math.PI * 2;
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 const RUNES = ["◇","⟐","✧","△","⊙","⌁","✦","○","⟡","▽","⋈","⊕"];
 const clamp = (n: number) => Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
 
 export default function AstralCore({ state, amplitude, docked }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const calmSetting = useSyncExternalStore(astralCalmSession.subscribe, astralCalmSession.snapshot);
+  const [osReducesMotion, setOsReducesMotion] = useState(() => window.matchMedia(REDUCED_MOTION).matches);
+  const calm = wantsStaticAstralCore(calmSetting, osReducesMotion);
   const input = useRef({ state, amplitude });
   input.current = { state, amplitude };
+  useEffect(() => {
+    const preference = window.matchMedia(REDUCED_MOTION);
+    const sync = () => setOsReducesMotion(preference.matches);
+    sync();
+    preference.addEventListener("change", sync);
+    return () => preference.removeEventListener("change", sync);
+  }, []);
   useEffect(() => {
     const element = canvas.current;
     const ctx = element?.getContext("2d");
     if (!element || !ctx) return;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const reduced = window.matchMedia(REDUCED_MOTION);
     const spectrum = new Float32Array(64);
     let sampleTime = -Infinity;
     let sampleSource = "";
     const receive = (event: Event) => {
+      if (wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches)) return;
       const detail = (event as CustomEvent<{ source: string; bands: number[] }>).detail;
       if (!detail || !Array.isArray(detail.bands) || detail.bands.length !== 64) return;
       const speaking = input.current.state === "speaking";
@@ -57,6 +71,7 @@ export default function AstralCore({ state, amplitude, docked }: Props) {
       const dt = Math.min(.05, Math.max(0, (now - (previous || now)) / 1000));
       previous = now;
       if (document.hidden) return;
+      const staticAudio = wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches);
       if (!reduced.matches) elapsed += dt;
       const t = elapsed;
       const { state, amplitude } = input.current;
@@ -65,7 +80,14 @@ export default function AstralCore({ state, amplitude, docked }: Props) {
       const working = state === "processing" || state === "responding";
       const live = listening || speaking;
       const target = live ? clamp(amplitude) : 0;
-      energy += (target - energy) * (1 - Math.exp(-dt * (target > energy ? 20 : 6)));
+      if (staticAudio) {
+        energy = 0;
+        spectrum.fill(0);
+        sampleTime = -Infinity;
+        sampleSource = "";
+      } else {
+        energy += (target - energy) * (1 - Math.exp(-dt * (target > energy ? 20 : 6)));
+      }
       const r = width * .39;
       const pulse = reduced.matches ? 0 : Math.sin(t * 1.7) * .022;
       const scale = 1 + pulse + energy * .065;
@@ -117,7 +139,7 @@ export default function AstralCore({ state, amplitude, docked }: Props) {
       }
       ctx.shadowBlur = 0;
       // No synthetic speech spectrum: stale samples decay to zero.
-      const fresh = live && sampleSource === (speaking ? "playback" : "microphone") && now - sampleTime < 350;
+      const fresh = !staticAudio && live && sampleSource === (speaking ? "playback" : "microphone") && now - sampleTime < 350;
       for (let i = 0; i < 64; i++) {
         const a = i * TAU / 64;
         const band = fresh ? spectrum[i] : 0;
@@ -160,8 +182,26 @@ export default function AstralCore({ state, amplitude, docked }: Props) {
     };
   }, []);
   const labels: Record<string, string> = { idle: "STANDBY", listening: "DİNLİYOR", speaking: "KONUŞUYOR", processing: "İŞLİYOR", responding: "YANITLIYOR", awaiting_approval: "ONAY BEKLİYOR", error: "DEGRADED" };
-  return <div className={"astral-core" + (docked ? " astral-docked" : "")} data-state={state} role="img" aria-label={"AURA çekirdek durumu: " + state}>
-    <canvas ref={canvas} aria-hidden="true" />
-    <div className="astral-nucleus"><small>{labels[state] ?? state.toUpperCase()}</small><strong>AURA</strong><span>ASTRAL // CORE</span></div>
-  </div>;
+  return <>
+    <div className={"astral-core" + (docked ? " astral-docked" : "")} data-state={state} role="img" aria-label={"AURA çekirdek durumu: " + state}>
+      <canvas ref={canvas} aria-hidden="true" />
+      <div className="astral-nucleus"><small>{labels[state] ?? state.toUpperCase()}</small><strong>AURA</strong><span>ASTRAL // CORE</span></div>
+    </div>
+    {!docked && <details className="aura-astral-calm">
+      <summary>Hareket ayarı</summary>
+      <p>Sistem azaltılmış hareket önerdiğinde AURA’nın sesle hareket eden halkalarını sabitler. Mikrofonu, sesi veya 3B kontrolleri değiştirmez. Bu sekme kapanınca sıfırlanır.</p>
+      <p role="status">{calm ? "Sabit halkalar etkin"
+        : calmSetting === "enabled" ? "Açık · Sistem önerisi bekleniyor"
+        : calmSetting === "paused" ? "Duraklatıldı · Sistem görünümü"
+        : "Kapalı · Sistem görünümü"}</p>
+      <div className="aura-astral-calm-actions">
+        <button type="button" className="astral-pill"
+          onClick={() => astralCalmSession.update(calmSetting === "enabled" ? "pause" : "enable")}>
+          {calmSetting === "enabled" ? "Duraklat" : "Sistem önerisini izle"}
+        </button>
+        {calmSetting !== "system" && <button type="button" className="astral-pill"
+          onClick={() => astralCalmSession.update("reset")}>Sıfırla</button>}
+      </div>
+    </details>}
+  </>;
 }
