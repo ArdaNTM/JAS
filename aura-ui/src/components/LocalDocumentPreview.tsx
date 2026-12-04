@@ -17,6 +17,7 @@ import { findLocalCells, localCellExcerpt, readLocalXlsx, type LocalSheet } from
 const isXlsx = (name: string) => /\.xlsx$/i.test(name);
 
 import { makeExtractedSource, workbookRows } from "../documents/localCollectionSource";
+import { localCitationReport } from "../documents/localCitationReport";
 import { buildRankedIndex, MAX_RANKED_HITS, searchRankedIndex } from "../documents/localRankedRetrieval";
 
 import { MAX_LOCAL_PDF_BYTES } from "../documents/localPdfText";
@@ -93,6 +94,8 @@ export default function LocalDocumentPreview() {
   const [sources, setSources] = useState<readonly LocalSource[]>([]);
   const [compareMode, setCompareMode] = useState<"phrase" | "ranked">("phrase");
   const [compareQuery, setCompareQuery] = useState("");
+  const [compareSourceId, setCompareSourceId] = useState<number | null>(null);
+  const [includeExcerpts, setIncludeExcerpts] = useState(false);
   const [compareError, setCompareError] = useState("");
   const [workbook, setWorkbook] = useState<LocalSheet[] | null>(null);
   const [table, setTable] = useState<LocalTable | null>(null);
@@ -192,17 +195,45 @@ export default function LocalDocumentPreview() {
     if (!activeSource) return;
     try {
       setSources(addLocalSource(sources, activeSource));
+      setIncludeExcerpts(false);
       setCompareError("");
     } catch (reason) {
       setCompareError(reason instanceof Error ? reason.message : "Belge eklenemedi.");
     }
   }
 
-  const comparisons = useMemo(() => compareMode === "phrase" ? compareLocalSources(sources, compareQuery) : [],
-    [sources, compareQuery, compareMode]);
-  const rankedIndex = useMemo(() => compareMode === "ranked" && sources.length > 0 ? buildRankedIndex(sources) : null,
-    [sources, compareMode]);
+  const scopedSources = useMemo(() => compareSourceId === null ? sources
+    : sources.filter(source => source.id === compareSourceId), [sources, compareSourceId]);
+  const comparisons = useMemo(() => compareMode === "phrase" ? compareLocalSources(scopedSources, compareQuery) : [],
+    [scopedSources, compareQuery, compareMode]);
+  const rankedIndex = useMemo(() => compareMode === "ranked" && scopedSources.length > 0 ? buildRankedIndex(scopedSources) : null,
+    [scopedSources, compareMode]);
   const ranked = useMemo(() => rankedIndex ? searchRankedIndex(rankedIndex, compareQuery) : [], [rankedIndex, compareQuery]);
+  const citations = compareMode === "ranked" ? ranked : comparisons.flatMap(source => source.lines.map(line => ({
+    sourceId: source.id, name: source.name, citation: line.citation, text: line.text,
+    leading: line.startsMidLine, trailing: line.shortened,
+  })));
+
+  function downloadCitations() {
+    if (!citations.length) return;
+    try {
+      const partial = rankedIndex?.limited ?? comparisons.some(source => source.limited);
+      const data = localCitationReport(compareMode, partial, citations, includeExcerpts);
+      const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+      try {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "aura-belge-kaynaklari.json";
+        link.click();
+      } finally {
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      setCompareError("");
+    } catch {
+      setCompareError("Kaynak raporu indirilemedi.");
+    }
+  }
+
   const activeCompared = activeSource && sources.some(source => source.id === activeSource.id);
   const numbering = pdfInfo ? "sayfa" : preview && isDocx(preview.name) ? "paragraf" : "satır";
   const showTable = view === "table" && table !== null;
@@ -287,6 +318,8 @@ export default function LocalDocumentPreview() {
             onClick={() => {
               setSources(removeLocalSource(sources, source.id));
               setCompareError("");
+              if (compareSourceId === source.id) setCompareSourceId(null);
+              setIncludeExcerpts(false);
               if (sources.length === 1) setCompareQuery("");
             }}>Çıkar</button>
         </li>)}
@@ -294,23 +327,49 @@ export default function LocalDocumentPreview() {
       <button type="button" className="astral-pill" onClick={() => {
         setSources([]);
         setCompareMode("phrase");
+        setCompareSourceId(null);
+        setIncludeExcerpts(false);
         setCompareQuery("");
         setCompareError("");
       }}>Karşılaştırmayı temizle</button>
       {sources.length > 0 && <>
         <label className="block text-sm">
-          Tüm ekli belgelerde ara
+          Ekli belgelerde ara
           <input type="search" value={compareQuery} maxLength={100}
             className="mt-2 block w-full rounded border border-cyan-900 p-2"
-            onChange={event => setCompareQuery(event.currentTarget.value)} />
+            onChange={event => { setCompareQuery(event.currentTarget.value); setIncludeExcerpts(false); }} />
         </label>
         <label className="block text-sm">Arama biçimi
           <select value={compareMode} className="ml-2 rounded border border-cyan-900 p-1"
-            onChange={event => setCompareMode(event.currentTarget.value === "ranked" ? "ranked" : "phrase")}>
+            onChange={event => {
+              setCompareMode(event.currentTarget.value === "ranked" ? "ranked" : "phrase");
+              setIncludeExcerpts(false);
+            }}>
             <option value="phrase">Tam ifade</option>
             <option value="ranked">Sözcük eşleşmesine göre sırala</option>
           </select>
         </label>
+        <label className="block text-sm">Aranacak kaynak
+          <select value={compareSourceId ?? ""} className="ml-2 max-w-full rounded border border-cyan-900 p-1"
+            onChange={event => {
+              setCompareSourceId(event.currentTarget.value === "" ? null : Number(event.currentTarget.value));
+              setIncludeExcerpts(false);
+            }}>
+            <option value="">Tüm ekli belgeler</option>
+            {sources.map(source => <option key={source.id} value={source.id}>
+              Kaynak #{source.id}: {source.preview.name}
+            </option>)}
+          </select>
+        </label>
+        {citations.length > 0 && <div className="space-y-2">
+          <label className="block text-xs">
+            <input type="checkbox" className="mr-2" checked={includeExcerpts}
+              onChange={event => setIncludeExcerpts(event.currentTarget.checked)} />
+            Görünen metin alıntılarını da rapora ekle
+          </label>
+          <p className="text-xs text-slate-400">Rapor kaynak adlarını içerir. Alıntıları eklersen belge metni de dosyaya yazılır.</p>
+          <button type="button" className="astral-pill" onClick={downloadCitations}>Görünen kaynakları JSON olarak indir</button>
+        </div>}
         {rankedIndex && <>
           <p role="status" className="text-xs text-slate-400">
             {compareQuery.trim() && (ranked.length ? ranked.length + " sonuç (en fazla " + MAX_RANKED_HITS + "). " : "Eşleşme bulunamadı. ")}
