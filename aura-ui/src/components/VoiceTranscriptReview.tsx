@@ -1,3 +1,4 @@
+import TranscriptTaskReview from "./TranscriptTaskReview";
 import { voiceHudShortcut, type ReviewedTranscript, type VoiceHudShortcut } from "../voice/reviewTranscript";
 
 const CAPTURE_LABELS = {
@@ -36,6 +37,7 @@ export default function VoiceTranscriptReview({ pending, hasDraft, blocked, onIn
         </button>}
         <button type="button" className="astral-pill" onClick={onDiscard}>Ses metnini bırak</button>
       </div>
+      {!blocked && <TranscriptTaskReview text={pending.text} />}
     </section>
   );
 }

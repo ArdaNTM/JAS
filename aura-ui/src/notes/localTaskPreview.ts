@@ -10,7 +10,7 @@ export const EXAMPLE_TASK_NOTE = [
 
 type NoteTask = { line: number; text: string; shortened: boolean };
 
-export function previewNoteTasks(note: string) {
+function previewTaskLines(note: string, fromLine: (line: string) => string | undefined) {
   if (typeof note !== "string" || note.length > NOTE_INPUT_LIMIT) throw new Error("Not önizleme sınırını aşıyor.");
   const lines = note.replace(/^\uFEFF/, "").split(/\r\n|\n|\r/);
   if (lines.length > NOTE_LINE_LIMIT) throw new Error("En fazla 500 satır önizlenebilir.");
@@ -40,9 +40,8 @@ export function previewNoteTasks(note: string) {
       fence = match[1];
       return;
     }
-    const task = /^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+\[ \][ \t]+(\S.*)$/.exec(line);
-    if (!task) return;
-    const label = task[1].trim();
+    const label = fromLine(line)?.trim();
+    if (!label) return;
     total++;
     if (tasks.length < TASK_RESULT_LIMIT) {
       const characters = Array.from(label);
@@ -50,4 +49,24 @@ export function previewNoteTasks(note: string) {
     }
   });
   return { tasks, total };
+}
+
+
+const uncheckedItem = (line: string) => /^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+\[ \][ \t]+(\S.*)$/.exec(line)?.[1];
+
+export function previewNoteTasks(note: string) {
+  return previewTaskLines(note, uncheckedItem);
+}
+
+export function previewTranscriptTasks(transcript: string) {
+  return previewTaskLines(transcript, line => {
+    const checkbox = uncheckedItem(line);
+    if (checkbox) return checkbox;
+    // Explicit line-level task markers only. Labels are not inferred from
+    // questions, descriptions, negations, quoted messages or normal commands.
+    const label = /^ {0,3}(?:aura(?:[ \t]*[,.:][ \t]*|[ \t]+))?(?:(?:görev ekle|not al)(?:[ \t]*[:–-][ \t]*|[ \t]+)|yap[ıiIİ]lacak[ \t]*[:–-][ \t]*)([^\s<>"“”?!].*)$/iu
+      .exec(line)?.[1]?.trim();
+    if (!label || /\?$/.test(label) || /^(?:demedim|diyemem|deme|dedim)\b/iu.test(label)) return undefined;
+    return label;
+  });
 }
