@@ -15,7 +15,7 @@ test("the hand worker may run local WASM but cannot connect or spin up another w
 test("browser proof uses only local in-memory assets, and no camera", () => {
   const parent = readFileSync(new URL("../../scripts/offline_hand_browser/main.mjs", import.meta.url), "utf8");
   const child = readFileSync(new URL("../../scripts/offline_hand_browser/worker.mjs", import.meta.url), "utf8");
-  assert.match(parent, /postMessage\(\{ wasm, palm, landmarks \}, \[wasm, palm, landmarks\]\)/);
+  assert.match(parent, /postMessage\(\{ wasm, palm, landmarks, positive \}, \[wasm, palm, landmarks, positive\]\)/);
   assert.match(parent, /worker\.terminate\(\)/);
   assert.doesNotMatch(parent + child, /getUserMedia|VideoCapture|navigator\.mediaDevices|indexedDB|localStorage|https?:\/\//);
   assert.match(child, /await requireFetchDenial\(\)/);

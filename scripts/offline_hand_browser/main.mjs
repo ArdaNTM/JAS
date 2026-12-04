@@ -5,18 +5,18 @@ async function load(path) {
 }
 
 async function prove() {
-  const [wasm, palm, landmarks] = await Promise.all([
-    load("./engine.wasm"), load("./palm.onnx"), load("./landmarks.onnx"),
+  const [wasm, palm, landmarks, positive] = await Promise.all([
+    load("./engine.wasm"), load("./palm.onnx"), load("./landmarks.onnx"), load("./positive.ppm"),
   ]);
   const worker = new Worker("./worker.mjs", { type: "module" });
   try {
     await new Promise((resolve, reject) => {
       worker.addEventListener("error", () => reject(new Error("Worker failed")), { once: true });
       worker.addEventListener("message", event => {
-        if (event.data === "isolated-blank-graphs-passed") resolve();
+        if (event.data === "isolated-positive-and-blank-passed") resolve();
         else reject(new Error("Invalid worker outcome"));
       }, { once: true });
-      worker.postMessage({ wasm, palm, landmarks }, [wasm, palm, landmarks]);
+      worker.postMessage({ wasm, palm, landmarks, positive }, [wasm, palm, landmarks, positive]);
     });
   } finally {
     worker.terminate();

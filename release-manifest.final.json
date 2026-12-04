@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T13:17:27.885402+00:00",
-  "git_commit": "73a9afdb439336307de7d58e7de8ee92109d7566",
+  "generated_at": "2026-12-04T13:19:35.893795+00:00",
+  "git_commit": "b9a6982bcc22a2525dd63186a497c193977faf63",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ffca23219f174bef7f8e55a7419d0ce36d5721b44f58f9adb3cd4f9673786a2a",
-  "file_count": 582,
+  "release_digest": "sha256:030588a62e3a584206b52afed9a78054ab3a8928086eb1affa3aa920b1684315",
+  "file_count": 583,
   "files": [
     {
       "path": ".gitattributes",
@@ -443,6 +443,10 @@
     {
       "path": "aura-ui/src/services/api.ts",
       "sha256": "3573b5800212ca04be5ee549e9b5b7267d3972acdf2368b4fe5fb75cb1d473e9"
+    },
+    {
+      "path": "aura-ui/src/spatial/handRgbGeometry.mjs",
+      "sha256": "d26174778a5c04cf5d280fbdfcb8b86b248b1ab5da43b04ffc5b3e5db66539a1"
     },
     {
       "path": "aura-ui/src/spatial/localGlbPreview.ts",

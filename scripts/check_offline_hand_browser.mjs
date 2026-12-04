@@ -16,7 +16,7 @@ const JS = "text/javascript; charset=utf-8";
 const BIN = "application/octet-stream";
 const local = name => readFileSync(new URL("./offline_hand_browser/" + name, import.meta.url));
 
-async function proof(browser, runtimeDir, modelDir) {
+async function proof(browser, runtimeDir, modelDir, sampleDir) {
   requireRouteFree();
   const resultPath = "/done-" + randomBytes(16).toString("hex");
   let blockedProbeHits = 0;
@@ -27,6 +27,10 @@ async function proof(browser, runtimeDir, modelDir) {
       Buffer.from(`<!doctype html><meta charset="utf-8"><meta name="aura-result" content="${resultPath}"><title>AURA offline hand proof</title><script type="module" src="/main.mjs"></script>`)]],
     ["/main.mjs", [JS, PAGE_POLICY, local("main.mjs")]],
     ["/worker.mjs", [JS, WORKER_POLICY, local("worker.mjs")]],
+    ["/handRgbGeometry.mjs", [JS, WORKER_POLICY, readFileSync(new URL("../aura-ui/src/spatial/handRgbGeometry.mjs", import.meta.url))]],
+    ["/positive.ppm", [BIN, PAGE_POLICY, readVerifiedAsset(sampleDir, [
+      "hand-demo-positive.ppm", 313215, "7172b407f8cb60ecf9e12b350489ce3079066c4a029d7b20f247cc0df984b61e",
+    ])]],
     ["/ort.wasm.min.mjs", [JS, WORKER_POLICY, readVerifiedAsset(runtimeDir, runtime.module)]],
     ["/ort-wasm-simd-threaded.mjs", [JS, WORKER_POLICY, readVerifiedAsset(runtimeDir, runtime.glue)]],
     ["/engine.wasm", ["application/wasm", PAGE_POLICY, readVerifiedAsset(runtimeDir, runtime.wasm)]],
@@ -77,7 +81,8 @@ async function proof(browser, runtimeDir, modelDir) {
     timer = setTimeout(() => settle(false), 25000);
     if (!await outcome || blockedProbeHits !== 0) throw new Error("Browser worker proof failed");
     return { schema: "aura.offline-hand-browser-proof.v1", engine: "chromium-wasm",
-      palm: "passed", landmarks: "passed", worker_fetch_blocked: true,
+      palm: "passed", landmarks: "passed", positive_hand_count: 1, positive_points: 21,
+      blank_hand_count: 0, worker_fetch_blocked: true,
       sandbox_disable_flag_used: false, windows_verified: false, live_camera_used: false };
   } finally {
     clearTimeout(timer);
@@ -94,7 +99,7 @@ async function proof(browser, runtimeDir, modelDir) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    if (process.argv.length !== 5) throw new Error("Choose a local browser executable and asset folders");
+    if (process.argv.length !== 6) throw new Error("Choose a local browser and local asset folders");
     console.log(JSON.stringify(await proof(...process.argv.slice(2)), null, 2));
   } catch {
     console.error("Offline Chromium hand worker proof unavailable or failed.");

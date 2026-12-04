@@ -167,7 +167,7 @@ Windows uyumluluğu, kamera ve hareket kabulü henüz doğrulanmamıştır.
 AURA çalışma bağımlılığı, paketlenmiş model veya otomatik indirme eklenmez.
 
 Gerçek tarayıcı deneyi:
-`node scripts/check_offline_hand_browser.mjs YEREL_CHROMIUM YEREL_ORT_DIST YEREL_MODEL_KLASORU`.
+`node scripts/check_offline_hand_browser.mjs YEREL_CHROMIUM YEREL_ORT_DIST YEREL_MODEL_KLASORU YEREL_ORNEK_KLASORU`.
 Yönlendirmesi olmayan geliştirici Linux ortamında geçici bir
 `127.0.0.1` sunucusu açar; önceden doğrulanmış varlıkları verir ve test
 bitince kapanır. Ayrı Chromium worker’ında `connect-src 'none'` etkindir.
@@ -177,3 +177,11 @@ rağmen iki sabit boş tensörün çalıştığı [Chrome for Testing](https://g
 kullanılmadı; kamera ve mikrofon izinleri açıkça kapalıydı.
 Bu geliştirici deneyi AURA’ya yeni bir sunucu, indirme ya da kalıcı
 bağımlılık eklemez; Windows veya gerçek hareket kabulü değildir.
+
+Tarayıcıdaki tek kare deneyi artık, önceki sabit
+`hand-demo-positive.ppm` dosyasını (yukarıdaki SHA-256) alıp avuç
+algılamayı, bileğe göre kırpmayı ve 21 noktanın görüntü koordinatlarına
+geri taşınmasını worker içinde birlikte çalıştırır. Aynı boyda boş kare
+sıfır el, kırpılmış örnek ise 21 ayrı noktalı bir el döndürdü. Ham
+nokta verileri dışarı çıkmaz; raporda yalnız sayılar vardır. Bu test
+kurulum veya canlı AURA kamera bağlantısını etkinleştirmez.
