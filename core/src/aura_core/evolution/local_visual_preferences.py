@@ -32,7 +32,17 @@ class LocalVisualPreferenceStatus:
     revision: int = 0
 
 
-def _validate_recipe(recipe: object) -> None:
+@dataclass(frozen=True, slots=True)
+class LocalMotionPilotStatus:
+    motion_mode: MotionMode = "system"
+    revision: int = 0
+    opted_in: bool = False
+
+
+PilotAction = Literal["opt_in", "reconcile", "pause", "reset"]
+
+
+def _motion_for_recipe(recipe: object) -> MotionMode:
     if (
         type(recipe) is not dict
         or len(recipe) != 2
@@ -43,6 +53,7 @@ def _validate_recipe(recipe: object) -> None:
         or recipe["recipe"] != _RECIPE
     ):
         raise ValueError("Unsupported local visual preference recipe")
+    return "reduce"
 
 
 def _validate_scope(scope: str) -> None:
@@ -132,24 +143,28 @@ class LocalVisualPreferenceStore:
             if current.motion_mode == mode:
                 return current
             next_revision = current.revision + 1
-            db.execute(
-                "INSERT INTO local_motion (scope, motion_mode, revision) VALUES (?, ?, ?) "
-                "ON CONFLICT(scope) DO UPDATE SET motion_mode=excluded.motion_mode, revision=excluded.revision",
-                (scope, mode, next_revision),
-            )
+            self._write_motion(db, scope, mode, next_revision)
             return LocalVisualPreferenceStatus(mode, next_revision)
+
+    @staticmethod
+    def _write_motion(db: sqlite3.Connection, scope: str, mode: MotionMode, revision: int) -> None:
+        db.execute(
+            "INSERT INTO local_motion (scope, motion_mode, revision) VALUES (?, ?, ?) "
+            "ON CONFLICT(scope) DO UPDATE SET motion_mode=excluded.motion_mode, revision=excluded.revision",
+            (scope, mode, revision),
+        )
 
     def apply(self, scope: str, recipe: object, *, expected_revision: int) -> LocalVisualPreferenceStatus:
         """Select reduced HUD motion; never run code or interpret supplied values."""
         _validate_scope(scope)
-        _validate_recipe(recipe)
+        mode = _motion_for_recipe(recipe)
         _validate_revision(expected_revision)
         if not self._allow_auto_apply:
             raise PermissionError("Local visual preference auto-apply is disabled")
         # A stale review of an untouched profile must not create even the database.
         if expected_revision != 0 and not self._exists():
             raise VisualPreferenceConflict("Local visual preference changed; review its current status")
-        return self._transition(scope, "reduce", expected_revision=expected_revision)
+        return self._transition(scope, mode, expected_revision=expected_revision)
 
     def rollback(self, scope: str, *, expected_revision: int) -> LocalVisualPreferenceStatus:
         """Restore system motion preference for this profile without touching other scopes."""
@@ -160,3 +175,63 @@ class LocalVisualPreferenceStore:
                 raise VisualPreferenceConflict("Local visual preference changed; review its current status")
             return LocalVisualPreferenceStatus()
         return self._transition(scope, "system", expected_revision=expected_revision)
+
+    def motion_pilot_status(self, scope: str) -> LocalMotionPilotStatus:
+        """Read a consistent motion and per-profile pilot opt-in snapshot."""
+        _validate_scope(scope)
+        if not self._exists():
+            return LocalMotionPilotStatus()
+        with closing(sqlite3.connect(self._path.as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
+            db.execute("BEGIN")
+            current = self._read(db, scope)
+            return LocalMotionPilotStatus(current.motion_mode, current.revision, self._read_opt_in(db, scope))
+
+    @staticmethod
+    def _read_opt_in(db: sqlite3.Connection, scope: str) -> bool:
+        table = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='local_motion_opt_in'",
+        ).fetchone()
+        return table is not None and db.execute(
+            "SELECT 1 FROM local_motion_opt_in WHERE scope=?", (scope,),
+        ).fetchone() is not None
+
+    def control_motion_pilot(
+        self, scope: str, action: PilotAction, *, expected_revision: int,
+    ) -> LocalMotionPilotStatus:
+        """Only reconcile the fixed recipe after an explicit per-profile opt-in."""
+        _validate_scope(scope)
+        _validate_revision(expected_revision)
+        if type(action) is not str or action not in {"opt_in", "reconcile", "pause", "reset"}:
+            raise ValueError("Unsupported local motion pilot action")
+        if action in {"opt_in", "reconcile"} and not self._allow_auto_apply:
+            raise PermissionError("Local motion pilot is disabled")
+        if not self._exists() and action != "opt_in":
+            if expected_revision != 0:
+                raise VisualPreferenceConflict("Local motion pilot changed; refresh its status")
+            return LocalMotionPilotStatus()
+        with self._writer() as db:
+            current = self._read(db, scope)
+            opted_in = self._read_opt_in(db, scope)
+            if current.revision != expected_revision:
+                raise VisualPreferenceConflict("Local motion pilot changed; refresh its status")
+            mode: MotionMode = current.motion_mode
+            next_opt_in = opted_in
+            if action == "opt_in":
+                next_opt_in = True
+            elif action == "reconcile" and opted_in:
+                # The only candidate is a reviewed built-in data recipe.
+                mode = _motion_for_recipe({"schema": _SCHEMA, "recipe": _RECIPE})
+            elif action in {"pause", "reset"}:
+                next_opt_in = False
+                if action == "reset":
+                    mode = "system"
+            if mode == current.motion_mode and next_opt_in == opted_in:
+                return LocalMotionPilotStatus(mode, current.revision, opted_in)
+            revision = current.revision + 1
+            self._write_motion(db, scope, mode, revision)
+            db.execute("CREATE TABLE IF NOT EXISTS local_motion_opt_in (scope TEXT PRIMARY KEY NOT NULL)")
+            if next_opt_in:
+                db.execute("INSERT OR IGNORE INTO local_motion_opt_in (scope) VALUES (?)", (scope,))
+            else:
+                db.execute("DELETE FROM local_motion_opt_in WHERE scope=?", (scope,))
+            return LocalMotionPilotStatus(mode, revision, next_opt_in)
