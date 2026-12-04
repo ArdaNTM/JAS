@@ -80,3 +80,15 @@ Türkçe OCR veya Türkçe + İngilizce seçiliyken yerel Tesseract Türkçe
 verisini yükleyemediğini bildirirse AURA sonucu göstermez; dil paketi
 uyarısı verir. Türkçe paketi otomatik indirilmez. Türkçe metnin doğru
 okunması, mevcut izinlerle ve kurulu dil paketiyle ayrıca doğrulanır.
+
+### Arayüz açılmazsa
+
+AURA web sunucusu ayaktaysa, normal adresin sonuna `/recovery.html` ekle
+(örneğin `http://127.0.0.1:5173/recovery.html`). Bu sayfa ana arayüzün
+JavaScript’ine bağlı değildir. Masaüstü geliştirici oturumunda PowerShell
+üzerinden `aura-ui` klasöründe
+`cmd /d /c 'set "AURA_UI_RECOVERY=1" && node_modules\.bin\electron.cmd .'`
+kullanılabilir; yerel Electron önceden kurulu olmalıdır. Bu başlatma Core’u,
+HUD’ı ve masaüstü köprüsünü yüklemez. Pencereyi kapatıp AURA’yı standart
+yoldan açmak normal oturumu geri getirir. Bu bir veri geri yükleme işlemi
+değildir ve başka oturumları durdurmaz.

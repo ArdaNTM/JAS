@@ -829,6 +829,7 @@ export default function App() {
           <button type="button" className="astral-pill" onClick={() => setMainView(mainView === "hud" ? "capabilities" : "hud")}>{mainView === "hud" ? "Yetenek merkezi" : "HUD"}</button>
           <button type="button" className="astral-pill" onClick={() => showDrawer("image")}>Görüntü stüdyosu</button>
           <button type="button" className="astral-pill" onClick={() => showDrawer("documents")}>Belgeler</button>
+          <a className="astral-pill" href="./recovery.html">Arayüz kurtarma</a>
           <button type="button" className="astral-pill" onClick={() => showDrawer()}>Sistem Çekirdeği &amp; Evrim{approvals.length ? " · " + approvals.length : ""}</button>
         </div>
       </header>

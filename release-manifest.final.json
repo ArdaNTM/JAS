@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T12:26:42.153450+00:00",
-  "git_commit": "38e77e04f96db98bf38a854e88697a3d36977610",
+  "generated_at": "2026-12-04T12:36:52.574771+00:00",
+  "git_commit": "6ef63fa440e6e023212d7170e8da8d9fc6b81908",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ba780feb43f158453b5a0dadd94ee21b8d94c24d0593e23f802782d24b1ee161",
-  "file_count": 576,
+  "release_digest": "sha256:0aec6da3fc09f752f8891ef9a812ff8f6c6433a4c365ac6672971fb5554afd06",
+  "file_count": 579,
   "files": [
     {
       "path": ".gitattributes",
@@ -46,7 +46,7 @@
     },
     {
       "path": "aura-ui/electron-main.cjs",
-      "sha256": "adf73842ff8990239d80504d07d69043004e162953888302430aaeced61557c6"
+      "sha256": "99cf7fbe9aa2315025e18ac0d3c5a2df1e264813fd21042d51a939aad53b73ba"
     },
     {
       "path": "aura-ui/electron-preload.cjs",
@@ -65,6 +65,14 @@
       "sha256": "e214eb93c9e7e94fb8f2f2db458c8a0e300e799e2c811fdea3ea64ed3e19d88b"
     },
     {
+      "path": "aura-ui/public/aura-recovery.css",
+      "sha256": "0b86b3f7dd22ae25973b20b1ab6e7578c1442307eef00242426cd5c124a0a11e"
+    },
+    {
+      "path": "aura-ui/public/recovery.html",
+      "sha256": "742f3ef194bb3975062a80bd0a4474732a1767f64ae29424bc89c1f9fa1b0ddc"
+    },
+    {
       "path": "aura-ui/src/api/client.ts",
       "sha256": "654edeedd4197d786da8999ecad94fd94df7a4a755ceeb60688ad9d60a6a30fc"
     },
@@ -78,7 +86,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "1ee93236a612175e2444245a9a92069c3842ea3bd14c11f7a61cf64f4e5614bf"
+      "sha256": "2a7e2fa7885447e9a896e591a39ed19a5f4aa45828c49f4f112694e63548acd7"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -514,7 +522,11 @@
     },
     {
       "path": "aura-ui/tests/aura-hud-shell.test.mjs",
-      "sha256": "5660849142ebd7e4db29abc03a416bd14f820e2c345deec9fedd365c38618b65"
+      "sha256": "9cbff3709257947b6e2fa035368048a9c4638ee79b404f560c10c627e216c23f"
+    },
+    {
+      "path": "aura-ui/tests/recovery-shell.test.mjs",
+      "sha256": "61aabef6e79b896e18c58634c4efa86fa53a9dd1edf153dc8f73dd08fa44160b"
     },
     {
       "path": "aura-ui/vite.config.ts",
@@ -562,7 +574,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "3e8ce713512c643a2785f76c73b193f623bed3c559ca341d54fc7124fba9914c"
+      "sha256": "8a027a42ebf17cdd1f7c2d37e95379cbb7507ff79625c187b1fc184af0dcaffa"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",

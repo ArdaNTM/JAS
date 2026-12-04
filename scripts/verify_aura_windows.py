@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HUD_TESTS = (
     "hologram-intent.test.mjs",
     "local-panel-intent.test.mjs",
+    "recovery-shell.test.mjs",
     "voice-readiness.test.mjs",
     "voice-review.test.mjs",
     "local-tts-benchmark.test.mjs",
