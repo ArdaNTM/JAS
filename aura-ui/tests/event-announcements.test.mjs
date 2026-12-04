@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { isVoiceQuietHour, taskVoiceNotice } from "../src/voice/eventAnnouncements.ts";
@@ -33,4 +34,21 @@ test("research completion notices require a recent post-opt-in timestamp and car
   assert.equal(researchVoiceNotice(item, now, now), null);
   assert.equal(researchVoiceNotice({ ...item, created_ms: now - 16000 }, now - 20000, now), null);
   assert.equal(researchVoiceNotice({ ...item, code: "unknown" }, now - 2000, now), null);
+});
+
+test("queued notices wake at the cooldown boundary only before expiration", async () => {
+  const { announcementWakeDelay } = await import("../src/voice/eventAnnouncements.ts");
+  assert.equal(announcementWakeDelay(125_000, 100_000, 136_000), 5_000);
+  assert.equal(announcementWakeDelay(130_000, 100_000, 136_000), 0);
+  assert.equal(announcementWakeDelay(125_000, 100_000, 129_000), null);
+  assert.equal(announcementWakeDelay(137_000, 100_000, 136_000), null);
+});
+
+test("voice notice retries within its deadline and rechecks policy at actual playback start", () => {
+  const source = readFileSync(new URL("../src/voice/useEventAnnouncements.ts", import.meta.url), "utf8");
+  assert.match(source, /announcementWakeDelay\(now, run.lastStarted, candidate.expires\)/);
+  assert.match(source, /return \(\) => window.clearTimeout\(timer\)/);
+  assert.match(source, /Date.now\(\) <= candidate.expires/);
+  assert.match(source, /run.awaitingApproval\)/);
+  assert.match(source, /if \(!valid\(\)\) throw new DOMException/);
 });

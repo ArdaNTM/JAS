@@ -51,3 +51,10 @@ export function researchVoiceNotice(value: unknown, enabledAt: number, now: numb
     || notice.created_ms > now + 5_000 || now - notice.created_ms > 15_000) return null;
   return { key: "research:" + notice.notice_id, text: "AURA: araştırma tamamlandı." };
 }
+
+/** One bounded wake-up for a queued notice; never extend its expiry. */
+export function announcementWakeDelay(now: number, lastStarted: number, expires: number): number | null {
+  const wait = Math.max(0, lastStarted + 30_000 - now);
+  if (!Number.isFinite(wait) || expires < now + wait) return null;
+  return wait;
+}

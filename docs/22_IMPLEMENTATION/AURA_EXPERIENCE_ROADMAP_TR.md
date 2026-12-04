@@ -94,3 +94,5 @@ Yerel kamera paneli artık kullanıcı düğmeye bastığında, açık kameradan
 Pencere önizlemesi artık ayrı bir “Önizlemedeki metni yerelde oku” işlemi sunar. Kullanıcı yalnızca önizlediği tek kareyi mevcut yerel ve Owner izinli OCR hattına gönderebilir; yeniden ekran yakalanmaz ve kaynak tek kare alındığında durdurulur. Sonuç ayrı olarak gösterilir, komut değildir ve kayıt edilmez. Sekme gizlenir veya kare temizlenirse bekleyen yanıt yok sayılır.
 
 Yerel ses hazırlığı kartında, yapılandırılmış yerel Türkçe Piper için elle başlatılan sessiz kıyaslama üç sabit örneği mevcut yetkili ses üretim yoluyla işler. İlk isteğin ve sonraki isteklerin yanıt sürelerini ayrı gösterir; ses çalmaz, mikrofon açmaz ve çıktı saklamaz. İlk istek modeli baştan yüklemekle aynı şey değildir; Windows'ta gerçek ses çıkışı ve uyandırma ölçümlerini karşılamaz.
+
+Sesli olay bildirimleri etkinse, kısacık bekleme süresinde sıraya alınan bildirim artık yeni olay gelmese de bir kez yeniden değerlendirilir. Süresi bitmiş, onayı artık gerekmeyen veya sessiz saatlere sarkan bir bildirim ses üretimi sonrasında dahi çalınmaz. Yerel açık oturum tercihi, sessiz saat ve izin kapıları değişmez.
