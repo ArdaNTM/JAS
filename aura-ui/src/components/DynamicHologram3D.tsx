@@ -1,3 +1,4 @@
+import { reviewHandFrames, sceneHandExample, type HandPreview } from "../spatial/sceneHandPreview";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { HologramAction } from "./hologramIntent";
 import * as THREE from "three";
@@ -286,6 +287,13 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const designPart = designParts.find(part => part.id === creativeSelection) ?? designParts[0];
   const [flow, setFlow] = useState(false);
   const crankRef = useRef(0);
+  const [handModeFor, setHandModeFor] = useState<string | null>(null);
+  const sceneKey = modelId + ":" + target;
+  const handMode = active && !unavailable && handModeFor === sceneKey;
+  // A new scene starts with the simulated input disabled.
+  useEffect(() => { setHandModeFor(null); }, [sceneKey]);
+  const [handStatus, setHandStatus] = useState<{ scene: string; text: string } | null>(null);
+  const applyHandPreview = useRef<(preview: HandPreview) => boolean>(() => false);
   const cameraReset = useRef<() => void>(() => {});
   const pauseAtDisplayedPose = () => {
     modes.current.playing = false;
@@ -476,23 +484,33 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         model.rotation.x, -Math.PI * 0.48, Math.PI * 0.48
       );
     };
-    const up = (event: PointerEvent) => {
-      if (dragging && event.type === "pointerup" && dragDistance < 5 && (modelId === "motor-v1" || creative)) {
-        const rect = canvas.getBoundingClientRect();
-        pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
-        raycaster.setFromCamera(pointer, camera);
-        for (const hit of raycaster.intersectObject(model, true)) {
-          if (!(hit.object instanceof THREE.Mesh) || !hit.object.visible) continue;
-          const part = selectionOf(hit.object);
-          if (part) {
-            if (creative) setCreativeSelection(part);
-            else {
-              const found = engineParts.find(candidate => candidate.id === part);
-              if (found) setSelected(found.id);
-            }
-            break;
-          }
+    const pickPart = (x: number, y: number) => {
+      if (!(modelId === "motor-v1" || creative)) return;
+      pointer.set(x * 2 - 1, 1 - y * 2);
+      raycaster.setFromCamera(pointer, camera);
+      for (const hit of raycaster.intersectObject(model, true)) {
+        if (!(hit.object instanceof THREE.Mesh) || !hit.object.visible) continue;
+        const part = selectionOf(hit.object);
+        if (!part) continue;
+        if (creative) setCreativeSelection(part);
+        else {
+          const found = engineParts.find(candidate => candidate.id === part);
+          if (found) setSelected(found.id);
         }
+        break;
+      }
+    };
+    applyHandPreview.current = preview => {
+      if (disposed || !active) return false;
+      if (preview.selection) pickPart(preview.selection.x, preview.selection.y);
+      model.rotation.y += preview.yaw;
+      model.rotation.x = THREE.MathUtils.clamp(model.rotation.x + preview.pitch, -Math.PI * 0.48, Math.PI * 0.48);
+      return true;
+    };
+    const up = (event: PointerEvent) => {
+      if (dragging && event.type === "pointerup" && dragDistance < 5) {
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width && rect.height) pickPart((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height);
       }
       dragging = false;
       canvas.style.cursor = "grab";
@@ -603,6 +621,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       cancelAnimationFrame(frame);
       observer.disconnect();
       cameraReset.current = () => {};
+      applyHandPreview.current = () => false;
       canvas.removeEventListener("pointerdown", down);
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up);
@@ -632,6 +651,22 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         <span>HOLOGRAM / {labels[modelId]}</span>
         <span>DRAG · SCROLL TO ZOOM</span>
       </div>
+      {active && !unavailable && <div className="flex flex-wrap items-center gap-2 p-2 text-xs">
+        <button type="button" className="astral-pill" aria-pressed={handMode} onClick={() => {
+          setHandModeFor(handMode ? null : sceneKey); setHandStatus(null);
+        }}>{handMode ? "El hareketi örneğini kapat" : "El hareketi örneğini aç"}</button>
+        {handMode && <>
+          <span>Kamera kapalı · Yalnızca örnek hareket</span>
+          {[false, true].map(lost => <button key={String(lost)} type="button" className="astral-pill" onClick={() => {
+            const preview = reviewHandFrames(sceneHandExample(lost), handMode);
+            const applied = applyHandPreview.current(preview);
+            setHandStatus({ scene: sceneKey, text: !applied ? "3B sahne hazır değil."
+              : preview.lost ? "Örnek takip kesildi; sonraki hareket yok sayıldı."
+              : "Örnek tutma ve döndürme açık sahneye uygulandı." });
+          }}>{lost ? "Takip kaybı örneği" : "Tut ve döndür örneği"}</button>)}
+          {handStatus?.scene === sceneKey && <p role="status">{handStatus.text}</p>}
+        </>}
+      </div>}
       <div className={modelId === "motor-v1" || creative ? "astral-engine-workbench" : ""}>
         <div className="astral-hologram-viewport">
           <div ref={hostRef} className="astral-hologram-host" aria-label={`Etkileşimli 3B model: ${labels[modelId]}`} />

@@ -56,3 +56,5 @@ E-posta yanıtı önizlemesi yalnızca iki kurgusal metin kullanır. Kaynak sat�
 Not görevleri önizlemesi, elle yapıştırılan Markdown veya yerleşik örnekte açıkça işaretlenmiş tamamlanmamış kutuları özgün satır numaralarıyla gösterir. Tamamlanmış, alıntılanmış, kod bloğundaki ve yorum satırlarındaki örnekler dışarıda kalır. Notlar taranmaz, görev uydurulmaz ve hiçbir kayıt, ses çözme, yazma veya senkronizasyon yapılmaz.
 
 Arka plan sesini kısma kartı, seçilen kurgusal konuşma aralıkları ve kısma seviyesi için geçişleri görselleştirir. Art arda konuşmada yükselme kesilirse yeni geçiş mevcut seviyeden başlar. Bu simülasyon ses çalmaz, mikrofon kullanmaz ve Spotify’a veya işletim sistemi ses ayarlarına dokunmaz.
+
+Kamera/3B hattının ilk dilimi, açık 3B modelde elle etkinleştirilen el hareketi örneğidir. Kurgusal parmak konumları bir parçayı seçmeyi dener ve modeli sınırlı döndürür; takip kaybından sonraki istemsiz hareket uygulanmaz. Kamerayı açmaz, gerçek el takibi, yakınlaştırma, kimlik veya izin onayı sağlamaz. Normal işaretçi ve düğme kontrolleri değişmez.
