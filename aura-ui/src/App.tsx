@@ -234,6 +234,10 @@ export default function App() {
   const [assistantRequestId, setAssistantRequestId] =
     useState(0);
 
+  const [composerMode, setComposerMode] = useState<"chat" | "task">("chat");
+  const [chatDraft, setChatDraft] = useState("");
+  const [voiceTaskDraft, setVoiceTaskDraft] = useState(false);
+  const [conversationOnly, setConversationOnly] = useState(false);
   const [command, setCommand] = useState("");
   const commandInputRef = useRef<HTMLInputElement>(null);
   const [voiceReview, setVoiceReview] = useState<ReviewedTranscript | null>(null);
@@ -412,6 +416,7 @@ export default function App() {
 
     if (!text || executionRef.current || sessionBusy || systemState !== "idle") return;
     executionRef.current = true;
+    setConversationOnly(false);
     setLocalSceneStatus("");
     setHologramTarget("");
     setAssistantHistory(chatHistory.filter((turn) =>
@@ -711,19 +716,45 @@ export default function App() {
     } finally { executionRef.current = false; }
   }
 
+  function sendConversation(text: string) {
+    if (blocked || !text || text.length > 4000) return;
+    const history = chatHistory.filter(turn => turn.conversation && turn.role !== "tool" && turn.content.trim())
+      .slice(-8).map(turn => ({ role: turn.role as "user" | "assistant", content: turn.content.slice(0, 4000) }));
+    const replyId = makeId();
+    activeReplyId.current = replyId;
+    setAssistantHistory(history);
+    setChatHistory(current => [...current,
+      { id: makeId(), role: "user" as const, content: text, conversation: true },
+      { id: replyId, role: "assistant" as const, content: "", source: "Ollama · yerel sohbet", conversation: true },
+    ].slice(-40));
+    // No planner or task submission; preserve any active 3B scene.
+    setResearchOutput(null);
+    setError(null);
+    setSessionState("processing");
+    setConversationOnly(true);
+    setAssistantDirective(text);
+    setAssistantRequestId(current => current + 1);
+    setChatDraft("");
+  }
+
   function handleSubmit(
     event: FormEvent<HTMLFormElement>
 ,
   ) {
     event.preventDefault();
 
-    const text = command.trim();
+    const text = (composerMode === "chat" ? chatDraft : command).trim();
 
     if (!text || blocked) {
       return;
     }
 
     replay.stop();
+    if (composerMode === "chat") {
+      sendConversation(text);
+      return;
+    }
+    setVoiceTaskDraft(false);
     const localPanel = parseLocalPanelIntent(text);
     if (localPanel) {
       showDrawer(localPanel === "agenda" ? "agenda" : "system");
@@ -769,6 +800,7 @@ export default function App() {
     );
 
   const latestReply = [...chatHistory].reverse().find(turn => turn.role === "assistant");
+  const taskHandoffVisible = !voiceReview && voiceTaskDraft && composerMode === "task" && Boolean(command.trim());
   const blocked = systemState !== "idle" || sessionBusy;
   const micCapturing = voice.state === "recording" || voice.state === "listening";
   const canReplay = speechEnabled && !blocked && !micCapturing && !fullDuplex.active && !continuousVoice.active;
@@ -778,10 +810,13 @@ export default function App() {
       || replay.active || ["processing", "responding", "speaking", "listening"].includes(visibleSessionState),
     fullDuplex.operationalNotice);
 
-  function insertVoiceReview() {
+  function insertVoiceReview(destination: "chat" | "task") {
     if (!voiceReview || blocked) return;
     const text = voiceReview.text;
-    setCommand(current => current.trim() ? current.trimEnd() + " " + text : text);
+    const append = (current: string) => current.trim() ? current.trimEnd() + " " + text : text;
+    if (destination === "chat") setChatDraft(append);
+    else { setCommand(append); setVoiceTaskDraft(true); }
+    setComposerMode(destination);
     setVoiceReview(null);
     commandInputRef.current?.focus();
   }
@@ -812,6 +847,7 @@ export default function App() {
     activeReplyId.current = replyId;
     setChatHistory(current => [...current, {id: makeId(), role: "user" as const, content: part + " bölümünü incele"}, {id: replyId, role: "assistant" as const, content: "", source: "Ollama · araştırma bağlamı"}].slice(-40));
     setSessionState("processing");
+    setConversationOnly(false);
     setAssistantDirective(text);
     setAssistantRequestId(current => current + 1);
   }
@@ -833,7 +869,7 @@ export default function App() {
           <button type="button" className="astral-pill" onClick={() => showDrawer()}>Sistem Çekirdeği &amp; Evrim{approvals.length ? " · " + approvals.length : ""}</button>
         </div>
       </header>
-      {mainView === "capabilities" ? <CapabilityAndToolCenter onInsertDirective={value => { setCommand(value); setMainView("hud"); }} /> :
+      {mainView === "capabilities" ? <CapabilityAndToolCenter onInsertDirective={value => { setCommand(value); setComposerMode("task"); setVoiceTaskDraft(false); setMainView("hud"); }} /> :
         <main className={"astral-stage" + (hologramTarget ? " astral-stage-projection" : "")}>
           {!hologramTarget && <AstralCore state={visibleSessionState} amplitude={visibleSessionState === "speaking" ? audioEnergy : Math.max(micEnergy, voice.amplitude)} docked={false} />}
           {hologramTarget && <div className="astral-projection">
@@ -842,9 +878,20 @@ export default function App() {
           </div>}
         </main>}
       <footer className="astral-bottom">
-        <div className="astral-subtitle" role="status"><small>AURA // HOLOGRAFİK İLETİŞİM</small>{latestReply?.content || (blocked ? sessionStateLabel(visibleSessionState) : "Komutunuzu bekliyorum. Araştırma, 3B projeksiyon veya sistem incelemesi isteyebilirsiniz.")}</div>
         {error && <div role="alert" className="astral-degraded">{error}</div>}
-        {latestReply?.content && <div className="astral-chips">
+        {voiceReview && <VoiceTranscriptReview pending={voiceReview} blocked={blocked}
+          onChat={() => insertVoiceReview("chat")} onTask={() => insertVoiceReview("task")}
+          onDiscard={() => setVoiceReview(null)} onShortcut={applyVoiceHudShortcut} />}
+        {taskHandoffVisible && <section className="astral-card" aria-label="Sesli görev taslağı">
+          <h3>Sesli görev taslağı</h3>
+          <p>Gönderilmedi. Gerekli izinler ayrıca istenir.</p>
+        </section>}
+        {!voiceReview && !taskHandoffVisible && (latestReply || blocked) &&
+          <section className="astral-subtitle" aria-label={latestReply?.conversation ? "Sohbet yanıtı" : "Son AURA sonucu"}>
+            <small>{latestReply?.conversation ? "YEREL SOHBET" : "SON AURA SONUCU"}</small>
+            <div className="whitespace-pre-wrap">{latestReply?.content || sessionStateLabel(visibleSessionState)}</div>
+          </section>}
+        {latestReply?.content && (replay.active || (!voiceReview && !taskHandoffVisible)) && <div className="astral-chips">
           <label className="flex items-center gap-2 text-xs">
             Okuma hızı
             <select className="astral-pill" value={replayRate} disabled={replay.active}
@@ -859,11 +906,14 @@ export default function App() {
                 onClick={() => replay.play(latestReply.content, replayRate)}>Son yanıtı seslendir</button>}
           {replay.message && <span role={replay.state === "error" ? "alert" : "status"} className="text-xs">{replay.message}</span>}
         </div>}
-        {voiceReview && <VoiceTranscriptReview pending={voiceReview} hasDraft={Boolean(command.trim())} blocked={blocked}
-          onInsert={insertVoiceReview} onDiscard={() => setVoiceReview(null)} onShortcut={applyVoiceHudShortcut} />}
-
         {visibleSessionState === "awaiting_approval" && <div className="astral-chips"><button type="button" className="astral-pill" onClick={() => showDrawer()}>Bağımsız Owner onayı gerekiyor · İncele</button><button type="button" className="astral-pill" onClick={() => { setSessionState("idle"); setTaskId(null); setTaskState("BEKLEMEDE"); }}>Yeni komut (onayı değiştirmez)</button></div>}
-        <div className="astral-chips">{quick.map(value => <button type="button" className="astral-pill" key={value} disabled={blocked} onClick={() => { void executeDirective(value); setCommand(""); }}>{value}</button>)}<button type="button" className="astral-pill" onClick={() => showDrawer()}>Sistem ve MCP durumu</button><button type="button" className="astral-pill" onClick={() => showDrawer("evolution")}>Yeni evrim önerileri</button></div>
+        {composerMode === "task" && <details>
+          <summary className="astral-status cursor-pointer">Görev ve 3B örnekleri</summary>
+          <div className="astral-chips">{quick.map(value => <button type="button" className="astral-pill" key={value} disabled={blocked}
+            onClick={() => { setCommand(value); setVoiceTaskDraft(false); commandInputRef.current?.focus(); }}>{value}</button>)}
+            <button type="button" className="astral-pill" onClick={() => showDrawer()}>Sistem durumu</button>
+            <button type="button" className="astral-pill" onClick={() => showDrawer("evolution")}>Evrim önerileri</button></div>
+        </details>}
         {diskWarning.active && diskWarning.reading?.warning && <div className="astral-chips">
           <span role="alert">{diskWarning.reading.band === "unavailable"
             ? "Son disk uyarısı açık; yeni ölçüm alınamıyor."
@@ -882,13 +932,28 @@ export default function App() {
           <button type="button" className="astral-pill" onClick={localReminder.stop}>Kuralı durdur</button>
         </div>}
         {localSceneStatus && <p className="astral-status" role="status">{localSceneStatus}</p>}
+        <div className="astral-chips" role="group" aria-label="AURA ile ne yapmak istiyorsun?">
+          <button type="button" className="astral-pill" aria-pressed={composerMode === "chat"}
+            onClick={() => setComposerMode("chat")}>Sohbet</button>
+          <button type="button" className="astral-pill" aria-pressed={composerMode === "task"}
+            onClick={() => setComposerMode("task")}>Görev / 3B</button>
+        </div>
         <form className="astral-command" onSubmit={handleSubmit}>
           <button type="button" className="astral-pill" disabled={!voice.available || blocked || fullDuplex.active || continuousVoice.active || replay.active} onClick={voice.state === "recording" || voice.state === "listening" ? voice.stop : voice.start}>{voice.state === "recording" || voice.state === "listening" ? "Durdur" : "Mikrofon"}</button>
-          <input ref={commandInputRef} aria-label="AURA komutu" aria-describedby={hologramTarget && mainView === "hud" ? "aura-scene-command-help" : undefined} value={command} onChange={event => setCommand(event.target.value)} placeholder={hologramTarget && mainView === "hud" ? "Örnek: Parçaları ayır" : "AURA’ya seslenin veya komut yazın…"} disabled={blocked} />
+          <input ref={commandInputRef} aria-label={composerMode === "chat" ? "AURA sohbet mesajı" : "AURA görev taslağı"}
+            aria-describedby={composerMode === "task" && hologramTarget && mainView === "hud" ? "aura-scene-command-help" : undefined}
+            value={composerMode === "chat" ? chatDraft : command}
+            maxLength={4000}
+            onChange={event => {
+              const value = event.target.value;
+              if (composerMode === "chat") setChatDraft(value);
+              else { setCommand(value); if (!value.trim()) setVoiceTaskDraft(false); }
+            }}
+            placeholder={composerMode === "chat" ? "AURA’ya bir şey söyle…" : hologramTarget && mainView === "hud" ? "Örnek: Parçaları ayır" : "AURA ne yapsın?"} disabled={blocked} />
           <button type="button" className="astral-pill" aria-pressed={continuousVoice.active} disabled={blocked || fullDuplex.active || micCapturing || replay.active} onClick={() => continuousVoice.active ? continuousVoice.stop() : void continuousVoice.start()}>{continuousVoice.active ? "Dinlemeyi kapat" : "Sürekli dinle"}</button>
-          <button type="submit" className="astral-pill astral-send" disabled={blocked || !command.trim()}>İlet</button>
+          <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : "Görevi gönder"}</button>
         </form>
-        {hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">3B komutları: Parçaları ayır · Birleştir · Sola döndür</p>}
+        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">3B komutları: Parçaları ayır · Birleştir · Sola döndür</p>}
         {voice.state !== "idle" && voice.state !== "unavailable" && <div role={voice.state === "error" ? "alert" : "status"} className="astral-status">{voice.message}</div>}
         <div className="astral-status">{sessionStateLabel(visibleSessionState)} · {eventsConnected ? "GÜVENLİ OLAY BAĞLANTISI" : taskState}{continuousVoice.active ? " · " + continuousVoice.message : ""}</div>
       </footer>
@@ -932,6 +997,6 @@ export default function App() {
         tools: <><StageCControlPanel /><ScheduleDraftPreview reminder={localReminder} /><LocalMailReview /><details><summary>Kurgusal e-posta örneği</summary><LocalReplyPreview /></details><LocalTaskPreview /><DuckingPreview /><LocalModelReadiness /><details><summary>Model yönlendirme örneği</summary><LocalRoutePreview /></details><LocalParallelResearch /><DeviceInventoryPreview /><LocalPluginManifest /><LocalPatchReview /><CapabilityWorkbench /></>,
       }} />
     </div>
-    <AuraJarvisBridge directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} sessionActive={fullDuplex.active} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} />
+    <AuraJarvisBridge conversationOnly={conversationOnly} directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} sessionActive={fullDuplex.active} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} />
   </>;
 }

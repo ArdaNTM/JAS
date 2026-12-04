@@ -40,7 +40,7 @@ test("voice review uses only the pending transcript and explicit local task acti
   const voice = readFileSync(new URL("../src/components/VoiceTranscriptReview.tsx", import.meta.url), "utf8");
   const task = readFileSync(new URL("../src/components/TranscriptTaskReview.tsx", import.meta.url), "utf8");
   const note = readFileSync(new URL("../src/components/LocalTaskPreview.tsx", import.meta.url), "utf8");
-  assert.match(voice, /!blocked && <TranscriptTaskReview text=\{pending.text\}/);
+  assert.match(voice, /!blocked && <details>[\s\S]*?<TranscriptTaskReview text=\{pending.text\}/);
   assert.match(note, /key=\{revision\} text=\{note\}/);
   assert.match(task, /onClick=\{review\}/);
   assert.match(task, /readOnly value=\{draft\}/);
