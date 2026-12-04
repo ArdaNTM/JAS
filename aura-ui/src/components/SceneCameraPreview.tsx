@@ -5,6 +5,7 @@ import { openLocalHandInference } from "../spatial/localHandInference";
 import { createOfflineSceneHandSession } from "../spatial/offlineSceneHandSession";
 import { createLiveSceneGrab, createLiveSceneZoom, sampleGestureFrame, type LiveHandProgress, type LocalRgbFrame, type SceneHandCursor } from "../spatial/liveSceneHand";
 import { createSceneGestureMotion } from "../spatial/sceneGestureMotion";
+import { createSceneHandTiming } from "../spatial/sceneHandTiming";
 import type { HandPreview } from "../spatial/sceneHandPreview";
 
 import { allowLocalSceneCamera, createSceneCameraSession, type CameraPreviewState } from "../spatial/sceneCameraSession";
@@ -43,6 +44,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
   const tracking = useRef<AbortController | null>(null);
   const [gesture, setGesture] = useState<"off" | "starting" | "live" | "unavailable">("off");
   const [progress, setProgress] = useState<LiveHandProgress | "waiting" | "slow">("waiting");
+  const [timing, setTiming] = useState<ReturnType<ReturnType<typeof createSceneHandTiming>["snapshot"]> | null>(null);
   const [gestureMode, setGestureMode] = useState<"grab" | "zoom">("grab");
   const callback = useRef(onGesture);
   const zoomCallback = useRef(onZoom);
@@ -73,6 +75,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
           if (next !== "live") {
             setReading(false);
             setGesture("off");
+            setTiming(null);
             setOcrMessage("");
             setOcrText("");
           }
@@ -105,6 +108,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
     if (!video || !stream || !localOcr || state !== "live" || tracking.current || !actionAvailable()) return;
     const job = new AbortController();
     tracking.current = job;
+    setTiming(null);
     setGesture("starting");
     setProgress("waiting");
     const allowed = () => tracking.current === job && !job.signal.aborted &&
@@ -151,6 +155,8 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
     if (!detector.start()) { stopTracking(); setGesture("unavailable"); return; }
     setGesture("live");
 
+    const statistics = createSceneHandTiming();
+    let lastSnapshot = performance.now();
     let lastFrameTime = -1;
     async function tick() {
       if (!allowed() || !video || !worker) return;
@@ -160,16 +166,22 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
           const frame = sampleGestureFrame(video);
           if (frame) {
             lastFrameTime = video.currentTime;
-            await detector.submit(frame, Math.round(sampledAt));
+            const accepted = await detector.submit(frame, Math.round(sampledAt));
+            statistics.observe(sampledAt, performance.now(), accepted);
           } else { control.reset(); setProgress("waiting"); }
-        }
+        } else { statistics.duplicate(); }
       } catch {
         if (allowed()) { stopTracking(); setGesture("unavailable"); }
         return;
       }
       if (!allowed()) return;
       if (!worker.active()) { stopTracking(); setGesture("unavailable"); return; }
-      const remaining = Math.max(0, SAMPLE_INTERVAL_MS - (performance.now() - sampledAt));
+      const now = performance.now();
+      if (now - lastSnapshot >= 1000) {
+        setTiming(statistics.snapshot());
+        lastSnapshot = now;
+      }
+      const remaining = Math.max(0, SAMPLE_INTERVAL_MS - (now - sampledAt));
       timer = setTimeout(() => { void tick(); }, remaining);
     }
     timer = setTimeout(() => { void tick(); }, SAMPLE_INTERVAL_MS);
@@ -226,12 +238,23 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
         </select>
       </label>}
       <button className="astral-pill" type="button" onClick={() => {
-        if (tracking.current) { stopTracking(); setGesture("off"); }
+        if (tracking.current) { stopTracking(); setGesture("off"); setTiming(null); }
         else void startTracking();
       }}>{gesture === "starting" || gesture === "live" ? "El kontrolünü durdur" : "El kontrolünü başlat"}</button>
       {gesture !== "off" && <p role="status">{gesture === "starting" ? "Yerel el modeli başlatılıyor."
         : gesture === "live" ? gestureProgress[gestureMode][progress]
         : "Yerel el modeli kullanılamıyor. Kamera önizlemesi etkilenmedi."}</p>}
+      {gesture === "live" && <details>
+        <summary>El takibi zamanlaması (yerel)</summary>
+        <p>Bu değerler kamera örneğinden takip sonucuna kadardır; ekran gecikmesi veya FPS değildir.</p>
+        {timing ? <dl>
+          <div><dt>Sonuç süresi (ortanca / p95)</dt><dd>{timing.p50Ms ?? "—"} / {timing.p95Ms ?? "—"} ms</dd></div>
+          <div><dt>Sonuç aralığı (p95)</dt><dd>{timing.gapP95Ms ?? "—"} ms</dd></div>
+          <div><dt>İşlenen / reddedilen / tekrar kare</dt><dd>{timing.accepted} / {timing.rejected} / {timing.duplicates}</dd></div>
+        </dl> : <p>Oturum ölçümü bekleniyor.</p>}
+        <p>Son 120 örneğin özeti. Oturum kapanınca silinir; görüntü ve el koordinatı kaydedilmez.</p>
+      </details>}
+
     </>}
     {localOcr && state === "live" && <>
       <label className="block">Metin okuma dili <select disabled={reading} value={language}
