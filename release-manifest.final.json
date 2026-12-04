@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T19:56:57.075032+00:00",
-  "git_commit": "3441a5a0fb7f8b3b97312808c29da6805930fe13",
+  "generated_at": "2026-12-04T20:06:22.286185+00:00",
+  "git_commit": "ef4c862ad47af783715a647fe07215209dcdc0e5",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:8b983b99a83fd16791af4e98b8644b034a6330f2e4ee979665fe78f95242154b",
-  "file_count": 594,
+  "release_digest": "sha256:ea7a313afd62ae76bed1e5c6ea169a5a9be2f8db086ac74a3cab2a7cc9dc062c",
+  "file_count": 602,
   "files": [
     {
       "path": ".gitattributes",
@@ -225,6 +225,10 @@
       "sha256": "fcf0bbf8aa32cd6f8857779ad6206300c7828944b786041e7b69207f220b76fb"
     },
     {
+      "path": "aura-ui/src/components/local-motion-pilot.css",
+      "sha256": "db9c2f5575040da0d9b13403ef0937886b7da6f05a30158a215708a9482f6851"
+    },
+    {
       "path": "aura-ui/src/components/LocalCalendarDraftEditor.tsx",
       "sha256": "9e77700f10d6397be4237091304e72487b0a5157de0c81626d624099faa89651"
     },
@@ -247,6 +251,10 @@
     {
       "path": "aura-ui/src/components/LocalModelReadiness.tsx",
       "sha256": "48009c4e489e2e89745cc0ede787a6c606e0e72c66625626e706f581abe2fa9a"
+    },
+    {
+      "path": "aura-ui/src/components/LocalMotionPilot.tsx",
+      "sha256": "4625ad05a58269e6530710056345f932addef00357a865092ba8a834c9e7e4fe"
     },
     {
       "path": "aura-ui/src/components/localPanelIntent.ts",
@@ -1353,6 +1361,14 @@
       "sha256": "b8d22d1f409c5c86ec69a71ae1892fadd2af204f1648add94e42d7245aacdb74"
     },
     {
+      "path": "core/src/aura_core/evolution/local_motion_pilot_api.py",
+      "sha256": "9fa6156e9975dc3dbd43e04a672e71fc985ed950a94c0155064129a11b7e89ab"
+    },
+    {
+      "path": "core/src/aura_core/evolution/local_visual_preferences.py",
+      "sha256": "17b09ab083f02187e5a41e046e4bf63c5d70702907a491717e72167e32f08b50"
+    },
+    {
       "path": "core/src/aura_core/evolution/mutation_engine.py",
       "sha256": "14decd174d52274bb7e72f16543d6f3003e240cb805087d20011dc9f439ff702"
     },
@@ -1415,6 +1431,22 @@
     {
       "path": "core/src/aura_core/evolution/owner_review.js",
       "sha256": "7525ff06e5bc2dedef2c72c61f377927f3aa00c2339bf8f6ac190c2f0d35758a"
+    },
+    {
+      "path": "core/src/aura_core/evolution/public_release_metadata.py",
+      "sha256": "d2b9a21867e1f330a19e42761a88c2297a821c49614452b2d096760b5a70be21"
+    },
+    {
+      "path": "core/src/aura_core/evolution/public_research_composition.py",
+      "sha256": "f7188321f75767f4aff8076082a730fcf57dca279c7faab0293eab3e4fb3796f"
+    },
+    {
+      "path": "core/src/aura_core/evolution/public_research_queue.py",
+      "sha256": "2a49359513341fba4dafe724f639ef6f4b73ef7c82c6accbca0037efe2dd13f2"
+    },
+    {
+      "path": "core/src/aura_core/evolution/public_research_service.py",
+      "sha256": "8aec3dadcdc6c1c391f4daa34cf6455597ce77c4b2ad451f843f9d2d38079638"
     },
     {
       "path": "core/src/aura_core/evolution/sandbox_attestor.py",
