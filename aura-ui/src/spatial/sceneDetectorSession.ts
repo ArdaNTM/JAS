@@ -11,11 +11,13 @@ export function createSceneDetectorSession<Frame extends DisposableFrame>(option
   detect: (frame: Frame, timeMs: number, signal: AbortSignal) => Promise<unknown>;
   publish: (hands: HandResult) => void;
   clock?: () => number;
+  onSlowFrame?: () => void;
 }) {
   const life = new AbortController();
   let active = false;
   let inFlight = false;
   let lastTime: number | null = null;
+  let lastAcceptedDuration = 0;
   const clock = options.clock ?? (() => performance.now());
 
   function start() {
@@ -34,7 +36,10 @@ export function createSceneDetectorSession<Frame extends DisposableFrame>(option
       frame.close();
       return false;
     }
-    const gap = lastTime !== null && timeMs - lastTime > maxGapMs;
+    // Frames are processed serially. Time spent waiting for the previous valid result
+    // is not a capture pause: counting it here prevents grabs on slower computers.
+    const gap = lastTime !== null && timeMs - lastTime - lastAcceptedDuration > maxGapMs;
+    lastAcceptedDuration = 0;
     lastTime = timeMs;
     inFlight = true;
     const mayPublish = () => active && !life.signal.aborted && options.allowed();
@@ -47,8 +52,10 @@ export function createSceneDetectorSession<Frame extends DisposableFrame>(option
       const elapsed = clock() - started;
       if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed > maxGapMs) {
         options.publish([]);
+        options.onSlowFrame?.();
         return false;
       }
+      lastAcceptedDuration = elapsed;
       const [parsed] = adaptSceneDetectorFrames([{ timeMs, hands }], true);
       options.publish(parsed);
       return true;

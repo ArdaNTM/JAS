@@ -11,6 +11,8 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false }: {
   const [readinessBusy, setReadinessBusy] = useState(false);
   const [readinessError, setReadinessError] = useState(false);
   const [wakeConsent, setWakeConsent] = useState(false);
+  const wakeOption: false | "sherpa" | "transcript" = readiness?.sherpa_onnx.available ? "sherpa"
+    : readiness?.full_duplex_available && !readiness.sherpa_onnx.enabled ? "transcript" : false;
   async function checkReadiness() {
     setReadinessBusy(true);
     setReadinessError(false);
@@ -54,8 +56,8 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false }: {
               </button>
             </>
           ) : (
-            <button type="button" disabled={!voice.eventConnected || replayActive || (readiness?.sherpa_onnx.enabled && !wakeConsent)}
-              onClick={() => { const approved = wakeConsent; setWakeConsent(false); void voice.start(approved); }} className="border border-cyan-700 px-3 py-2 text-[9px] font-bold tracking-wider text-cyan-200 hover:border-cyan-300 disabled:opacity-30">
+            <button type="button" disabled={!voice.eventConnected || replayActive || (readiness?.sherpa_onnx.enabled && (!readiness.sherpa_onnx.available || !wakeConsent))}
+              onClick={() => { const approved = wakeConsent ? wakeOption : false; setWakeConsent(false); void voice.start(approved); }} className="border border-cyan-700 px-3 py-2 text-[9px] font-bold tracking-wider text-cyan-200 hover:border-cyan-300 disabled:opacity-30">
               MİKROFON + SESİ BAŞLAT
             </button>
           )}
@@ -75,11 +77,19 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false }: {
             : "Bu kurulumda doğrulanmış Türkçe Piper görünmüyor."}</p>
           {readiness.tts_readiness.provider === "piper" && readiness.tts_readiness.turkish_config_validated
             && readiness.tts_readiness.registered && <LocalTtsBenchmark disabled={voice.active || replayActive} />}
-          <p>Uyandırma: {!readiness.sherpa_onnx.enabled ? "Kapalı" : readiness.sherpa_onnx.available ? "Yerel modeller hazır; mikrofon ayrı onay ister." : "Yerel modeller veya lisans onayı eksik."}</p>
-          {readiness.sherpa_onnx.available && !voice.active && <label className="mt-2 flex gap-2">
+          <p>Uyandırma: {readiness.sherpa_onnx.available
+            ? "Ayrı Sherpa profili hazır görünüyor; gerçek mikrofon ve model ayrıca denenmeli."
+            : readiness.sherpa_onnx.enabled ? "Sherpa etkin ama model, lisans veya paket eksik."
+            : readiness.full_duplex_available ? "Sherpa kapalı; yerel Hey AURA (metin tabanlı) seçilebilir."
+            : "Core ses oturumu hazır değil."}</p>
+          {wakeOption !== false && !voice.active && <label className="mt-2 flex gap-2">
             <input type="checkbox" checked={wakeConsent} onChange={event => setWakeConsent(event.currentTarget.checked)} />
-            Bu oturumda yerel uyandırma kelimesi için mikrofonu kullanmayı onaylıyorum.
+            {wakeOption === "transcript"
+              ? "Bu oturumda Hey AURA için mikrofonu ve yerel ses tanımayı kullan. Hey AURA de, algılandıktan sonra komutu söyle."
+              : "Bu oturumda Sherpa uyandırması için mikrofonu kullanmayı onaylıyorum."}
           </label>}
+          {wakeOption === "transcript" && !voice.active && <p>Konuşma, yerel Core’da metne çevrildikten sonra eşleşir; ayrı akustik model değildir.</p>}
+          {voice.transcriptWakeActive && <p>Hey AURA · Yerel metin eşleşmesi etkin (bu oturum için).</p>}
         </div>}
         {voice.active && voice.wakeDetected && <p role="status">Uyandırma kelimesi algılandı. Komut gönderilmedi.</p>}
       </section>

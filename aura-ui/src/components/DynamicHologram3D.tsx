@@ -292,6 +292,8 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const [handModeFor, setHandModeFor] = useState<string | null>(null);
   const sceneKey = modelId + ":" + target;
   const handMode = active && !unavailable && handModeFor === sceneKey;
+  const [controlsScene, setControlsScene] = useState<string | null>(null);
+  const showCameraControls = active && !unavailable && controlsScene === sceneKey;
   // A new scene starts with the simulated input disabled.
   useEffect(() => { setHandModeFor(null); }, [sceneKey]);
   const [handStatus, setHandStatus] = useState<{ scene: string; text: string } | null>(null);
@@ -667,15 +669,20 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
 
   return (
     <div className="astral-hologram">
-      <div className="astral-hologram-header">
-        <span>HOLOGRAM / {labels[modelId]}</span>
-        <span>DRAG · SCROLL TO ZOOM</span>
-      </div>
-      {active && !unavailable && <SceneCameraPreview key={sceneKey}
-        onGesture={change => { applyHandPreview.current(change); }}
-        onZoom={delta => { applySceneZoom.current(delta); }} />}
-      {active && !unavailable && <SceneHandModelCheck key={sceneKey + ":model"} />}
-      {active && !unavailable && <div className="flex flex-wrap items-center gap-2 p-2 text-xs">
+      <header className="astral-scene-heading">
+        <div>
+          <span className="astral-scene-kicker">3B Çalışma Alanı / {labels[modelId]}</span>
+          <h2>{target}</h2>
+          <p>Fareyle sürükle, tekerlekle yakınlaştır veya aşağıdaki düğmeleri kullan.</p>
+        </div>
+        <span className="astral-scene-badge">{unavailable ? "Çizim kullanılamıyor" : canvasPreview ? "Tel kafes önizleme" : "Yerel sahne"}</span>
+      </header>
+      <div className={showCameraControls ? "astral-scene-layout astral-scene-layout-with-camera" : "astral-scene-layout"}>
+      <div className="astral-scene-primary">
+      {active && !unavailable && <div className="astral-scene-toolbar" aria-label="3B görünüm kontrolleri">
+        <button type="button" className="astral-pill" aria-expanded={showCameraControls}
+          aria-controls={showCameraControls ? "aura-scene-camera-controls" : undefined}
+          onClick={() => setControlsScene(showCameraControls ? null : sceneKey)}>{showCameraControls ? "Kamera panelini kapat" : "Kamera ve el kontrolü"}</button>
         <button type="button" className="astral-pill" aria-pressed={handMode} onClick={() => {
           setHandModeFor(handMode ? null : sceneKey); setHandStatus(null);
         }}>{handMode ? "El hareketi örneğini kapat" : "El hareketi örneğini aç"}</button>
@@ -743,7 +750,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       {unavailable && <p role="alert">3B çizim kullanılamıyor; parça açıklamaları açık.</p>}
       {canvasPreview && <p className="astral-hologram-note" role="status">WebGL yok · Etkileşimli hafif tel kafes modu</p>}
       <div className="astral-chips">
-        <button type="button" className="astral-pill" aria-pressed={exploded} disabled={unavailable} onClick={() => setExploded(v => !v)}>Parçaları Ayır</button>
+        <button type="button" className="astral-pill" aria-pressed={exploded} disabled={unavailable} onClick={() => setExploded(v => !v)}>{exploded ? "Parçaları birleştir" : "Parçaları ayır"}</button>
         {modelId === "motor-v1" && <>
           <button type="button" className="astral-pill" aria-pressed={flow} disabled={unavailable} onClick={() => setFlow(v => !v)}>Akış &amp; Tahrik</button>
           <button type="button" className="astral-pill" aria-pressed={thermal} disabled={unavailable} onClick={() => setThermal(v => !v)}>Temsili Isı</button>
@@ -763,13 +770,23 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         </select></label>
         {flow && <small className="astral-engine-legend">Camgöbeği: emme · Turuncu: egzoz · Sarı ok: mekanik çıkış{exploded ? " · Akış birleşik görünümde gösterilir." : ""}</small>}
       </div>}
+      </div>
+      {showCameraControls && <aside id="aura-scene-camera-controls" className="astral-scene-camera" aria-label="Kamera ve el kontrolü">
+        <div className="astral-scene-camera-heading">
+          <h3>Kamera ve el kontrolü</h3>
+          <button type="button" className="astral-pill" onClick={() => setControlsScene(null)}>Paneli kapat</button>
+        </div>
+        <p>Paneli açmak kamerayı başlatmaz. Panel kapanınca görüntü ve el takibi durur.</p>
+        <SceneCameraPreview key={sceneKey}
+          onGesture={change => { applyHandPreview.current(change); }}
+          onZoom={delta => { applySceneZoom.current(delta); }} />
+        <details className="astral-scene-diagnostics">
+          <summary>El modeli tanılama</summary>
+          <SceneHandModelCheck key={sceneKey + ":model"} />
+        </details>
+      </aside>}
+      </div>
       <div className="astral-hologram-note">
-        <div className="text-[8px] tracking-[.2em] text-slate-600">
-          REQUESTED OBJECT
-        </div>
-        <div className="mt-1 break-words text-sm font-semibold text-cyan-200">
-          {target}
-        </div>
         <div className="mt-1 text-[9px] leading-4 text-slate-500">
           {creative
             ? "Yerel parametrik tasarım taslağı. Üretime hazır CAD, inşaat planı veya animasyon iskeleti değildir."

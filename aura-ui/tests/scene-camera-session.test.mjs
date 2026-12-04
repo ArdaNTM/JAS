@@ -78,7 +78,9 @@ test("denied requests and unexpected audio tracks do not preview anything", asyn
 test("only the mounted scene has the preview; hide and unmount stop it without data sinks", () => {
   const ui = readFileSync(new URL("../src/components/SceneCameraPreview.tsx", import.meta.url), "utf8");
   const scene = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
-  assert.match(scene, /active && !unavailable && <SceneCameraPreview key=\{sceneKey\}/);
+  assert.match(scene, /showCameraControls = active && !unavailable && controlsScene === sceneKey/);
+  assert.match(scene, /showCameraControls && <aside id="aura-scene-camera-controls"[\s\S]*?<SceneCameraPreview key=\{sceneKey\}/);
+  assert.match(scene, /onClick=\{\(\) => setControlsScene\(null\)\}>Paneli kapat/);
   assert.match(ui, /else void lifecycle.current\?\.start\(\)/);
   assert.match(ui, /visibilitychange/);
   assert.match(ui, /pagehide/);
