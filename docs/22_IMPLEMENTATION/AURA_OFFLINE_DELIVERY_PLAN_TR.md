@@ -112,3 +112,20 @@ taslağı önizle, ardından ayrı bir `.ics` dosyası indir. Saatli girişler
 UTC’dir; tüm gün bitişi hariçtir. Yeni kimlik kullanılır; kaynak dosya
 değişmez. Davet, hesap bağlantısı veya takvim eşitlemesi yoktur.
 Dosya biçimi için [iCalendar, RFC 5545](https://www.rfc-editor.org/rfc/rfc5545.html).
+
+### Çevrimdışı el modeli deneyi
+
+[OpenCV Zoo avuç algılama](https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/palm_detection_mediapipe)
+ve [21 noktalı el modeli](https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/handpose_estimation_mediapipe)
+için klasör lisansları Apache-2.0 olarak incelendi. İki adayın orijinal
+ONNX dosyasının özeti ve boyutu, aynı commit’teki Git LFS kayıtlarıyla
+eşleştirildi. Adaylar uygulama ile dağıtılmaz veya indirilmez.
+
+Geliştirici deneyi: önceden hazırlanmış geçici Linux Python ortamında
+OpenCV headless 4.12.0.88 ve NumPy 2.2.6 kullanarak
+`unshare -Urn python -B scripts/check_offline_hand_models.py YEREL_MODEL_KLASORU`
+çalıştır. Betik normal ağ ortamında çalışmayı reddeder; yalnızca geri
+döngü arabiriminin bulunduğu, dış rotası olmayan ortamda kabul edilen
+yerel dosyalarla sabit boş tensörleri CPU’da çalıştırır. Açılış ve ilk/sonraki
+süreleri raporlar, kamera açmaz, gerçek el takibi sonucunu veya Windows
+uyumluluğunu doğrulanmış saymaz.
