@@ -231,14 +231,9 @@ def test_ocr_text_is_untrusted_even_when_injection_is_read(monkeypatch):
     assert result.trust == "UNTRUSTED_OCR_TEXT" and result.physical_action is False
 
 
-def test_real_tesseract_executes_when_local_binary_and_language_are_installed():
-    """Optional integration with real installed CLI, never a fake model assertion."""
-    binary = shutil.which("tesseract")
-    if not binary:
-        pytest.skip("Tesseract OCR binary is not installed in this runner")
-
+def _synthetic_ocr_fixture() -> bytes:
     # Fixed synthetic “AURA” image; no font, Pillow or camera needed on the runner.
-    content = base64.b64decode(
+    return base64.b64decode(
         "iVBORw0KGgoAAAANSUhEUgAAAcwAAACWCAAAAAB20ud/AAACpUlEQVR42u3c227jMAxF0TLo//8y"
         "520w0zapHUs2Ka/9WDgBwe1DyZcm8gOr8NACMkEmyASZZIJMkAkyQSaZIBNkgkyQSSbIBJkgk0yQ"
         "CTJBJsgkE2SCTJAJMskEmSATZJIJMkEmyASZZIJMkAky8Q+fU741vv0ltx2a+w6IV0XkhGrvKLME"
@@ -253,6 +248,15 @@ def test_real_tesseract_executes_when_local_binary_and_language_are_installed():
         "a1UQuY5MuGkAMskEmSATZJIJMkEmyASZZIJMkAkyQSaZIBNkgkwyQSbIBJkgk0yQCTJBJsgkE2SC"
         "TJBJJsgEmSATZJIJMkEmyASZZIJMkAkyyQSZKMcfgtlqWkBIolEAAAAASUVORK5CYII="
     )
+
+
+def test_real_tesseract_executes_when_local_binary_and_language_are_installed():
+    """Optional integration with real installed CLI, never a fake model assertion."""
+    binary = shutil.which("tesseract")
+    if not binary:
+        pytest.skip("Tesseract OCR binary is not installed in this runner")
+
+    content = _synthetic_ocr_fixture()
     services = ServiceRegistry()
     providers = ProviderRegistry(services)
     caps = CapabilityRegistry(services)
@@ -286,3 +290,64 @@ def test_png_decoder_budget_mismatch_does_not_launch_tesseract(monkeypatch):
     with pytest.raises(OCRUnavailable):
         asyncio.run(reader.read(altered, capture_confirmed=True))
     assert calls == []
+
+
+def test_local_owner_http_ocr_uses_composed_gateway_and_no_default_grant(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from fastapi.testclient import TestClient
+    from aura_core.application.composition import create_composed_app
+    from aura_core.config.runtime import RuntimeConfig
+
+    binary = shutil.which("tesseract")
+    monkeypatch.setenv("AURA_API_BEARER_TOKEN", "a" * 40)
+    monkeypatch.setenv("AURA_API_PRINCIPAL_ID", "local_owner")
+    monkeypatch.setenv("AURA_PREFETCH_DB", str(tmp_path / "prefetch.sqlite3"))
+    monkeypatch.delenv("AURA_TESSERACT_EXECUTABLE", raising=False)
+    services = ServiceRegistry()
+    caps = CapabilityRegistry(services)
+    providers = ProviderRegistry(services)
+    engine = PermissionEngine(caps)
+    gateway = MCPGateway(caps, providers, engine)
+    kernel = SimpleNamespace(service_registry=services, capability_registry=caps, provider_registry=providers)
+    body = {"image_base64": base64.b64encode(_synthetic_ocr_fixture()).decode(),
+            "confirmed": True, "language": "eng"}
+    url = "/api/vision/ocr"
+    headers = {"Authorization": "Bearer " + "a" * 40}
+    options = dict(kernel=kernel, gateway=gateway, permission_engine=engine,
+                   config=RuntimeConfig(model="qwen3-test"), storage_mode="local")
+
+    app = create_composed_app(**options)
+    app.state.http_bearer_token = "a" * 40
+    app.state.http_principal_id = "local_owner"
+    with TestClient(app, client=("127.0.0.1", 50000)) as http:
+        assert http.post(url, json=body, headers=headers).status_code == 503
+        assert http.post(url, json=body).status_code == 401
+    assert not caps.records()
+
+    # With an explicit path the capability exists, but it does not gain a grant.
+    monkeypatch.setenv("AURA_TESSERACT_EXECUTABLE", binary or TEST_TESSERACT)
+    app = create_composed_app(**options)
+    app.state.http_bearer_token = "a" * 40
+    app.state.http_principal_id = "local_owner"
+    with TestClient(app, client=("192.0.2.10", 50000)) as remote_http:
+        assert remote_http.post(url, json=body, headers=headers).status_code == 403
+    with TestClient(app, client=("127.0.0.1", 50000)) as http:
+        app.state.http_principal_id = "guest"
+        assert http.post(url, json=body, headers=headers).status_code == 403
+        app.state.http_principal_id = "local_owner"
+        assert http.post(url, json={**body, "confirmed": False}, headers=headers).status_code == 409
+        assert http.post(url, json={**body, "principal_id": "local_owner"}, headers=headers).status_code == 422
+        assert http.post(url, json=body, headers=headers).status_code == 403
+        if binary:
+            engine.add_policy(PermissionPolicy(
+                policy_id="test.owner.http.ocr", policy_version="1.0.0",
+                principal_id="local_owner", capability_id="vision.ocr.extract",
+                operation_id="vision.ocr.extract", resource_scope="vision/consented/ocr",
+                authorization_level=AuthorizationLevel.READ, decision=AuthorizationDecision.ALLOW,
+            ))
+            response = http.post(url, json=body, headers=headers)
+            assert response.status_code == 200
+            assert response.json()["text"] == "AURA"
+            assert response.json()["trust"] == "UNTRUSTED_OCR_TEXT"
+            assert response.json()["cloud_used"] is False
+            assert response.headers["cache-control"] == "no-store"

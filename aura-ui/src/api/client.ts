@@ -374,6 +374,20 @@ export function analyzeLocalVision(body: {
   return request("/api/vision/analyze", { method: "POST", body: JSON.stringify(body) });
 }
 
+export function readSelectedLocalPng(body: {
+  image_base64: string;
+  language: "tur" | "eng" | "eng+tur";
+  confirmed: true;
+}): Promise<{ text: string; language: string; trust: string; cloud_used: false }> {
+  // OCR uses only the same-origin loopback UI proxy, never a custom API origin.
+  if (API_BASE || window.location.protocol !== "http:" || window.location.hostname !== "127.0.0.1") {
+    throw new Error("Yerel OCR yalnızca AURA’nın 127.0.0.1 arayüzünde kullanılabilir.");
+  }
+  return request("/api/vision/ocr", {
+    method: "POST", cache: "no-store", redirect: "error", body: JSON.stringify(body),
+  });
+}
+
 export function synthesizeToolProposal(body: {
   problem: string;
   capability_context?: string;

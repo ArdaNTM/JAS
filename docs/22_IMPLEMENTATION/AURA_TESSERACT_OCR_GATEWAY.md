@@ -26,3 +26,10 @@ Tests use real Core Service/Capability/Provider registries, PermissionEngine and
 - Feature #80 stays `TESTING / PARTIAL_VERIFIED` after exact-head CI, **not COMPLETED**. No auto-merge; PR #137 must be independently Owner-approved before stacking this branch into production.
 
 Native OCR input is now intentionally narrow: bounded 8-bit, non-interlaced grayscale, RGB or RGBA PNG only. Headers, CRCs, ordering and exact decompressed scanline lengths are checked after Gateway authorization and before the process starts. Only pixel-essential chunks reach Tesseract; approved metadata chunks are stripped and the evidence fingerprint still refers to the original input. JPEG/WebP and other PNG layouts remain outside this path. This does not register OCR in live Core or change grants.
+
+## Local application
+
+- The Görü panel can send a selected PNG to `POST /api/vision/ocr` via the same-origin `http://127.0.0.1` AURA proxy. OCR does not accept a custom API origin or redirects.
+- By default the endpoint cannot run OCR. Set `AURA_TESSERACT_EXECUTABLE` to an absolute path of a trusted installed Tesseract executable. Install the desired English and/or Turkish data locally; the app never downloads it.
+- Configuring an executable does **not** create a grant. A reviewed deployment policy must separately grant only `vision.ocr.extract` (capability and operation) on `vision/consented/ocr` for `local_owner`. Without it the existing Gateway denies the operation. Borrow no permission from another vision feature.
+- No screen/camera capture, fallback, memory writes, or action dispatch. Returned text is untrusted and displayed as plain text; the response is not cacheable.
