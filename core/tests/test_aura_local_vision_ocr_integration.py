@@ -29,7 +29,7 @@ from aura_core.kernel.permissions import (
 from aura_core.mcp.provider import ProviderRegistry
 from aura_core.mcp.gateway import MCPGateway
 
-_IMAGE = b"\x89PNG\r\n\x1a\n" + b"\x00" * 24
+_IMAGE = b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x00\x00\x00\x00:~\x9bU\x00\x00\x00\nIDATx\x9cc\xf8\x0f\x00\x01\x01\x01\x00\xb18\xf6\x14\x00\x00\x00\x00IEND\xaeB`\x82'
 TEST_TESSERACT = r"C:\AURA_TEST_BIN\tesseract.exe" if os.name == "nt" else "/usr/bin/tesseract"
 
 

@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T02:42:41.898811+00:00",
-  "git_commit": "11f533b8ca541dc1bb3c0597a4dbf5c9f295d2f1",
+  "generated_at": "2026-12-04T02:45:42.094544+00:00",
+  "git_commit": "9d7dfa573452b4c14793f149f2077ea38614f820",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:4c6abf146167216ad45e2e7c39880c8e06329ba9d99319f0c7470ea8ecd2879a",
-  "file_count": 554,
+  "release_digest": "sha256:d2cd5983aa06c556392e819e94271b4c6bcb32227b7399cb5a4c6cee52fb996d",
+  "file_count": 555,
   "files": [
     {
       "path": ".gitattributes",
@@ -1837,6 +1837,10 @@
       "sha256": "a498844d6e617e37fd3485fdc0c1db95a3e0d47b857f49152f416a62911f9a8e"
     },
     {
+      "path": "core/src/aura_core/providers/ocr_png_gate.py",
+      "sha256": "2b230aa4f156ec68b20dbce882f2cc94c5c96793314196f27b3013e18fd4a6ee"
+    },
+    {
       "path": "core/src/aura_core/providers/ollama_vision_mcp.py",
       "sha256": "68d3f18d979f5a90c62bd02852e7297d59753d01bf1c44fa41a66225a0caa8e9"
     },
@@ -1854,7 +1858,7 @@
     },
     {
       "path": "core/src/aura_core/providers/tesseract_ocr_mcp.py",
-      "sha256": "8d52dd384437b07c7d218bfc5988a446527f92b825171ea6505ea571ce3194fb"
+      "sha256": "209393e7572c2f24e75f6b2134d96d225a69c79996b1d845a5b16dc232db9480"
     },
     {
       "path": "core/src/aura_core/release/manifest.py",

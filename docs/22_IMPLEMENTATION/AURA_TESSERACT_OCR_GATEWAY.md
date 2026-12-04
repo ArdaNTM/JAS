@@ -24,3 +24,5 @@ Tests use real Core Service/Capability/Provider registries, PermissionEngine and
 - Existing image signature routing checks are not full pixel/file/decompression-bomb validation. Do not OCR untrusted massive images without additional hardened image decoding and resource limits in production.
 - No live screen/camera/Owner UI or model accuracy report. This PR **does not** implement video frame extraction, object recognition or physical actions.
 - Feature #80 stays `TESTING / PARTIAL_VERIFIED` after exact-head CI, **not COMPLETED**. No auto-merge; PR #137 must be independently Owner-approved before stacking this branch into production.
+
+Native OCR input is now intentionally narrow: bounded 8-bit, non-interlaced grayscale, RGB or RGBA PNG only. Headers, CRCs, ordering and exact decompressed scanline lengths are checked after Gateway authorization and before the process starts. Only pixel-essential chunks reach Tesseract; approved metadata chunks are stripped and the evidence fingerprint still refers to the original input. JPEG/WebP and other PNG layouts remain outside this path. This does not register OCR in live Core or change grants.

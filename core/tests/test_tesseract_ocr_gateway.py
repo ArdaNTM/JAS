@@ -19,7 +19,7 @@ from aura_core.kernel.services import ServiceRegistry
 from aura_core.mcp.gateway import MCPGateway
 from aura_core.mcp.provider import ProviderRegistry
 
-_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+_PNG = b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x00\x00\x00\x00:~\x9bU\x00\x00\x00\nIDATx\x9cc\xf8\x0f\x00\x01\x01\x01\x00\xb18\xf6\x14\x00\x00\x00\x00IEND\xaeB`\x82'
 
 TEST_TESSERACT = r"C:\AURA_TEST_BIN\tesseract.exe" if os.name == "nt" else "/usr/bin/tesseract"
 
@@ -267,3 +267,22 @@ def test_real_tesseract_executes_when_local_binary_and_language_are_installed():
     result = asyncio.run(reader.read(content, capture_confirmed=True, language="eng"))
     assert result.text.strip()
     assert result.trust == "UNTRUSTED_OCR_TEXT"
+
+
+def test_native_ocr_only_receives_bounded_png_without_metadata(monkeypatch):
+    from aura_core.providers.ocr_png_gate import _chunk
+    reader, _, _, calls, *_ = _setup(monkeypatch, decision=AuthorizationDecision.ALLOW)
+    with_metadata = _PNG[:33] + _chunk(b"tEXt", b"Comment\x00synthetic") + _PNG[33:]
+    result = asyncio.run(reader.read(with_metadata, capture_confirmed=True))
+    assert calls[-1] == ("stdin", _PNG)
+    assert result.image_sha256 == __import__("hashlib").sha256(with_metadata).hexdigest()
+
+
+def test_png_decoder_budget_mismatch_does_not_launch_tesseract(monkeypatch):
+    import zlib
+    from aura_core.providers.ocr_png_gate import _chunk
+    reader, _, _, calls, *_ = _setup(monkeypatch, decision=AuthorizationDecision.ALLOW)
+    altered = _PNG[:33] + _chunk(b"IDAT", zlib.compress(b"\0" * 100)) + _PNG[-12:]
+    with pytest.raises(OCRUnavailable):
+        asyncio.run(reader.read(altered, capture_confirmed=True))
+    assert calls == []

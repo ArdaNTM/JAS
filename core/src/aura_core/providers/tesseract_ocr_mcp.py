@@ -27,6 +27,7 @@ from aura_core.mcp.gateway import MCPGateway, MCPGatewayRequest
 from aura_core.mcp.mcp_provider import MCPTool
 from aura_core.mcp.provider import ProviderRegistry, ProviderDefinition
 from aura_core.providers.ollama_vision_mcp import _validate_image, _validate_identity
+from aura_core.providers.ocr_png_gate import normalize_ocr_png
 
 _CAP = "vision.ocr.extract"
 _OP = "vision.ocr.extract"
@@ -122,7 +123,7 @@ class LocalTesseractOCRProvider:
             image = base64.b64decode(encoded, validate=True)
         except (ValueError, binascii.Error) as exc:
             raise ValueError("Invalid OCR image encoding") from exc
-        _validate_image(image)
+        safe_png = normalize_ocr_png(image)
 
         try:
             # No shell=True, no user-supplied filename, command switch or URL.
@@ -138,7 +139,7 @@ class LocalTesseractOCRProvider:
             raise OCRUnavailable("Local Tesseract OCR is not installed or launchable") from exc
         try:
             output, _ = await asyncio.wait_for(
-                proc.communicate(image), timeout=self._timeout_seconds,
+                proc.communicate(safe_png), timeout=self._timeout_seconds,
             )
         except (TimeoutError, asyncio.CancelledError) as exc:
             if proc.returncode is None:
