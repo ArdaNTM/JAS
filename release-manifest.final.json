@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T18:52:51.889583+00:00",
-  "git_commit": "464c1d338474dcbd3e935ed437739a5fe30b382a",
+  "generated_at": "2026-12-04T19:56:57.075032+00:00",
+  "git_commit": "3441a5a0fb7f8b3b97312808c29da6805930fe13",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:707b367fb13f73cca9c781285ba79c4ad00bc943a9345a22ad0b49171614f5ad",
+  "release_digest": "sha256:8b983b99a83fd16791af4e98b8644b034a6330f2e4ee979665fe78f95242154b",
   "file_count": 594,
   "files": [
     {
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "253550c9075f942e32faf6d7f8322d74c03a2c7dc41e6113b2d6947d50812f74"
+      "sha256": "a8536ea9bc0882615761852d795f18fa4454d1323cf88f94f60b18a77a00ae01"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -294,7 +294,7 @@
     },
     {
       "path": "aura-ui/src/components/OfflinePhotoStudio.tsx",
-      "sha256": "0f1c6d27e9d1de3d399ca89d4092d2cd7864b1079837f5c7dcd186fa74e5d85d"
+      "sha256": "d8f8ef4abacfe07149db1f8b39bfe2609523d46d5eeb56c9fd61a71fb04b3ccf"
     },
     {
       "path": "aura-ui/src/components/SceneCameraPreview.tsx",
@@ -390,7 +390,7 @@
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",
-      "sha256": "c6606357dd5b68a19839ce58e8e327c7725e0513377213e3390727830e7df099"
+      "sha256": "869df9491e5c3d2af1a7e108f6973b0aaf586e70aea157d77ce925b013916348"
     },
     {
       "path": "aura-ui/src/hooks/useTaskEvents.ts",
@@ -410,7 +410,7 @@
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
-      "sha256": "2be7c8d07881d354da6719b9be0d126b9bbf13bf284ff0fcaaace377583f017d"
+      "sha256": "ba406310b51be754f8bc320b4070a14b92c3328c235b6b9ba229b45eecd63799"
     },
     {
       "path": "aura-ui/src/index.css",
@@ -562,7 +562,7 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "75f209b01206a620490eebb0a3e254cf8d8204320fa57eb74e93c77bc6e736d3"
+      "sha256": "179b75a5a7cac8c31327f2869999c84f48dca1eb66133af48610753b8503d942"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",

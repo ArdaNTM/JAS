@@ -872,7 +872,11 @@ export default function App() {
           }}>{speechEnabled ? "Ses aktif" : "Ses kapalı"}</button>
           <button type="button" className="astral-pill" onClick={() => setMainView(mainView === "hud" ? "capabilities" : "hud")}>{mainView === "hud" ? "Yetenek merkezi" : "HUD"}</button>
           {fullDuplex.conversationActive
-            ? <button type="button" className="astral-pill" onClick={() => void fullDuplex.stop()}>Mikrofonu kapat</button>
+            ? <>
+              {(fullDuplex.speaking || visibleSessionState === "processing" || visibleSessionState === "responding") &&
+                <button type="button" className="astral-pill" onClick={() => void fullDuplex.interruptAndListen()}>Kes ve dinle</button>}
+              <button type="button" className="astral-pill" onClick={() => void fullDuplex.stop()}>Mikrofonu kapat</button>
+            </>
             : <button type="button" className="astral-pill" onClick={() => showDrawer("voice")}>Sesli sohbet</button>}
           <button type="button" className="astral-pill" onClick={() => showDrawer("image")}>Görüntü stüdyosu</button>
           <button type="button" className="astral-pill" onClick={() => showDrawer("documents")}>Belgeler</button>

@@ -67,6 +67,8 @@ export function useFullDuplexAura(
   const startingRef = useRef(false);
   const conversationRef = useRef(false);
   const conversationQuietUntil = useRef(0);
+  const playbackEpoch = useRef(0);
+  const manualPlaybackBlocked = useRef(false);
   const [transcriptWakeActive, setTranscriptWakeActive] = useState(false);
   const [operationalNotice, setOperationalNotice] = useState<OperationalNotice | null>(null);
   const amplitudeRef = useRef(0);
@@ -107,6 +109,7 @@ export function useFullDuplexAura(
   onSpeechStateRef.current = onSpeechState;
 
   const stopPlayer = useCallback(() => {
+    playbackEpoch.current += 1;
     orderedPlaybackRef.current?.cancel();
     const player = playerRef.current;
     if (player) {
@@ -123,6 +126,7 @@ export function useFullDuplexAura(
   const speak = useCallback(async (text: string): Promise<boolean> => {
     const id = sessionIdRef.current;
     if (!id || !text.trim()) return false;
+    manualPlaybackBlocked.current = false;
     await postJson("/api/speech/sessions/speak", {
       session_id: id,
       text: text.trim().slice(0, 8000),
@@ -149,6 +153,14 @@ export function useFullDuplexAura(
     }
   }, [stopPlayer]);
 
+  const interruptAndListen = useCallback(async () => {
+    if (!conversationRef.current || !sessionIdRef.current) return;
+    manualPlaybackBlocked.current = true;
+    conversationQuietUntil.current = Math.max(conversationQuietUntil.current, performance.now() + 350);
+    setMessage("Ses kesildi. Mikrofon açık; sıradaki cümleni söyle.");
+    await interrupt();
+  }, [interrupt]);
+
   useEffect(() => {
     const source = new EventSource(`${API_BASE}/api/events/stream`, { withCredentials: true });
     source.onopen = () => {
@@ -170,6 +182,10 @@ export function useFullDuplexAura(
       }
       const data = event.data ?? {};
       if (event.event === "SpeechAudioReady") {
+        const id = sessionIdRef.current;
+        if (!id || data.session_id !== id || manualPlaybackBlocked.current) return;
+        const epoch = playbackEpoch.current;
+        const isCurrent = () => playbackEpoch.current === epoch && sessionIdRef.current === id;
         const encoded = data.audio_base64;
         if (typeof encoded !== "string") return;
         const mimeType = typeof data.mime_type === "string" ? data.mime_type : "audio/wav";
@@ -177,21 +193,23 @@ export function useFullDuplexAura(
         orderedPlaybackRef.current = playback;
         const receivedAt = performance.now();
         void playback.enqueue(new Blob([decodeBase64(encoded)], { type: mimeType }), () => {
+          if (!isCurrent()) return;
           speakingRef.current = true;
           setSpeaking(true);
           onSpeechStateRef.current?.("speaking");
-          const id = sessionIdRef.current;
-          if (id) void postJson("/api/speech/sessions/latency", { session_id: id, confirmed: true, stage: "browser_first_audio", milliseconds: performance.now() - receivedAt }).catch(() => undefined);
+          void postJson("/api/speech/sessions/latency", { session_id: id, confirmed: true, stage: "browser_first_audio", milliseconds: performance.now() - receivedAt }).catch(() => undefined);
         }).then(() => {
+          if (!isCurrent()) return;
           speakingRef.current = false;
           setSpeaking(false);
           onSpeechStateRef.current?.("listening");
         }).catch((error: unknown) => {
+          if (!isCurrent()) return;
           setMessage(error instanceof Error ? `SES OYNATMA İZNİ: ${error.message}` : "SES OYNATMA ENGELLENDİ");
           onSpeechStateRef.current?.("error");
         });
       } else if (event.event === "SpeechAudioStop") {
-        stopPlayer();
+        if (sessionIdRef.current && data.session_id === sessionIdRef.current) stopPlayer();
       } else if (event.event === "AURAOperationalWarning") {
         const warning = parseOperationalNotice(data.code, event.timestamp);
         if (warning) setOperationalNotice(warning);
@@ -313,6 +331,7 @@ export function useFullDuplexAura(
       audioContextRef.current = context;
       analyserRef.current = analyser;
       conversationRef.current = autoConversation;
+      manualPlaybackBlocked.current = false;
       conversationQuietUntil.current = 0;
       setConversationActive(autoConversation);
       setActive(true);
@@ -637,7 +656,7 @@ export function useFullDuplexAura(
 
   return {
     active, busy, conversationActive, starting, eventConnected, message, notices, sessionId, speaking, amplitudeRef, wakeDetected, transcriptWakeActive, operationalNotice,
-    transcript, vision, start, stop, speak, speakNotice, describeScreen, interrupt,
+    transcript, vision, start, stop, speak, speakNotice, describeScreen, interrupt, interruptAndListen,
     autonomyState, autonomyResult, runGovernedGoal,
   };
 }

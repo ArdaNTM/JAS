@@ -3,7 +3,14 @@ const MAX_INPUT_EDGE = 4096;
 const MAX_INPUT_PIXELS = 8_000_000;
 const MAX_PREVIEW_EDGE = 1280;
 export type PhotoMode = "original" | "grayscale" | "warm" | "cool";
-export type PhotoAdjustments = { mode: PhotoMode; brightness: number; contrast: number };
+export type SoftLight = { strength: number; horizontal: number; vertical: number; spread: number };
+export const DEFAULT_SOFT_LIGHT: Readonly<SoftLight> = Object.freeze({
+  strength: 0, horizontal: 50, vertical: 50, spread: 50,
+});
+export type PhotoAdjustments = {
+  mode: PhotoMode; brightness: number; contrast: number; softLight?: Readonly<SoftLight>;
+};
+type PhotoDimensions = { width: number; height: number };
 
 export function readPhotoHeader(bytes: Uint8Array) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -39,9 +46,27 @@ export function readPhotoHeader(bytes: Uint8Array) {
   throw new Error("Geçerli bir PNG veya JPEG dosyası seç.");
 }
 
-export function adjustPhoto(source: Uint8ClampedArray, { mode, brightness, contrast }: PhotoAdjustments) {
+export function adjustPhoto(
+  source: Uint8ClampedArray,
+  { mode, brightness, contrast, softLight }: PhotoAdjustments,
+  dimensions?: PhotoDimensions,
+) {
   const output = new Uint8ClampedArray(source.length);
   const clamp = (n: number) => Number.isFinite(n) ? Math.min(100, Math.max(-100, n)) : 0;
+  const width = dimensions?.width ?? 0;
+  const height = dimensions?.height ?? 0;
+  const strength = clamp(softLight?.strength ?? 0) * .006;
+  const hasLight = strength !== 0 && Number.isInteger(width) && Number.isInteger(height)
+    && width > 0 && height > 0 && width <= MAX_PREVIEW_EDGE && height <= MAX_PREVIEW_EDGE
+    && width * height * 4 === source.length;
+  const percent = (n: number | undefined, fallback: number) =>
+    n === undefined || !Number.isFinite(n) ? fallback : Math.min(100, Math.max(0, n));
+  const span = Math.max(width - 1, height - 1, 1);
+  const centerX = percent(softLight?.horizontal, 50) * (width - 1) / 100;
+  const centerY = percent(softLight?.vertical, 50) * (height - 1) / 100;
+  const reach = 0.12 + percent(softLight?.spread, 50) * .007;
+  // A finite 2D radial falloff measured in image pixels, not depth or normals.
+  const radiusSquared = (span * reach) ** 2;
   const shift = clamp(brightness) * 1.275;
   const factor = 1 + clamp(contrast) / 125;
   for (let i = 0; i < source.length; i += 4) {
@@ -52,7 +77,20 @@ export function adjustPhoto(source: Uint8ClampedArray, { mode, brightness, contr
     output[i] = (r - 128) * factor + 128 + shift;
     output[i + 1] = (g - 128) * factor + 128 + shift;
     output[i + 2] = (b - 128) * factor + 128 + shift;
-    output[i + 3] = source[i + 3];
+    const alpha = source[i + 3];
+    output[i + 3] = alpha;
+    if (hasLight && alpha !== 0) {
+      const index = i / 4;
+      const dx = (index % width) - centerX;
+      const dy = Math.floor(index / width) - centerY;
+      const t = 1 - (dx * dx + dy * dy) / radiusSquared;
+      if (t <= 0) continue;
+      const influence = strength * t * t * (3 - 2 * t);
+      for (let channel = i; channel < i + 3; channel++) {
+        const value = output[channel];
+        output[channel] = value + influence * (influence > 0 ? 255 - value : value);
+      }
+    }
   }
   return output;
 }

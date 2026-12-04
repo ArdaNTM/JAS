@@ -41,3 +41,41 @@ test("pixel recipe preserves transparency and never mutates the source", () => {
   assert.equal(warm[0], 255);
   assert.equal(warm[3], 48);
 });
+
+test("the 2D light stays local, can brighten or darken and preserves alpha and input", () => {
+  const width = 7, height = 3;
+  const bytes = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < bytes.length; i += 4) bytes.set([100, 120, 140, 55], i);
+  bytes.set([10, 20, 30, 0], (width + 1) * 4);
+  const original = bytes.slice();
+  const options = { mode: "original", brightness: 0, contrast: 0 };
+  const lighting = { strength: 90, horizontal: 0, vertical: 50, spread: 45 };
+  const bright = adjustPhoto(bytes, { ...options, softLight: lighting }, { width, height });
+  const point = (index, x, y) => index.slice((y * width + x) * 4, (y * width + x) * 4 + 4);
+  assert.ok(point(bright, 0, 1)[0] > point(bright, 0, 0)[0]);
+  assert.deepEqual(point(bright, 6, 1), point(bytes, 6, 1));
+  assert.deepEqual(point(bright, 1, 1), Uint8ClampedArray.of(10, 20, 30, 0));
+  assert.equal(point(bright, 0, 1)[3], 55);
+  const dark = adjustPhoto(bytes, { ...options, softLight: { ...lighting, strength: -90 } },
+    { width, height });
+  assert.ok(point(dark, 0, 1)[0] < 100);
+  assert.deepEqual(bytes, original);
+  assert.deepEqual(adjustPhoto(bytes, { ...options, softLight: {...lighting, strength: 0} },
+    { width, height }), original);
+  assert.deepEqual(adjustPhoto(bytes, { ...options, softLight: lighting },
+    { width: width + 1, height }), original);
+});
+
+test("increasing spread extends the effect smoothly without changing peak strength", () => {
+  const dimensions = { width: 9, height: 1 };
+  const bytes = Uint8ClampedArray.from({ length: 36 }, () => 110);
+  const options = { mode: "original", brightness: 0, contrast: 0 };
+  const light = { strength: 70, horizontal: 50, vertical: 50, spread: 25 };
+  const narrow = adjustPhoto(bytes, {...options, softLight: light }, dimensions);
+  const wide = adjustPhoto(bytes, {...options, softLight: { ...light, spread: 80 } }, dimensions);
+  assert.equal(narrow[4 * 4], wide[4 * 4]);
+  assert.equal(narrow[1 * 4], 110);
+  assert.ok(wide[1 * 4] > 110 && wide[1 * 4] < wide[4 * 4]);
+  assert.deepEqual(adjustPhoto(bytes, { ...options, softLight: {...light, strength: Number.NaN} },
+    dimensions), bytes);
+});

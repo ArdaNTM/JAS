@@ -47,3 +47,18 @@ test("continuous chat opt-in is separate from wake, local-ready, and revoked on 
   assert.match(controller, /speakingRef\.current.*conversationQuietUntil/);
   assert.match(controller, /conversationRef\.current = false;\s+setConversationActive\(false\);\s+window\.dispatchEvent/);
 });
+
+test("manual continuous interruption keeps the microphone session and drops stale playback", () => {
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const controller = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
+  const interrupt = controller.slice(controller.indexOf("const interruptAndListen"), controller.indexOf("  useEffect", controller.indexOf("const interruptAndListen")));
+  assert.match(interrupt, /!conversationRef\.current \|\| !sessionIdRef\.current/);
+  assert.match(interrupt, /manualPlaybackBlocked\.current = true/);
+  assert.match(interrupt, /performance\.now\(\) \+ 350/);
+  assert.match(interrupt, /await interrupt\(\)/);
+  assert.doesNotMatch(interrupt, /stop\(|getUserMedia|executeDirective/);
+  assert.match(controller, /data\.session_id !== id \|\| manualPlaybackBlocked\.current/);
+  assert.match(controller, /playbackEpoch\.current === epoch && sessionIdRef\.current === id/);
+  assert.match(controller, /if \(sessionIdRef\.current && data\.session_id === sessionIdRef\.current\) stopPlayer\(\)/);
+  assert.match(app, /onClick=\{\(\) => void fullDuplex\.interruptAndListen\(\)\}>Kes ve dinle/);
+});
