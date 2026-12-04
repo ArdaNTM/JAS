@@ -105,3 +105,10 @@ ile yapıldı. Doğrulama girdisi SHA-256:
 `7393381111e1152420fc4092cb44eef4237580d21b92bf30d7d221aad192c6b7`.
 Dil dosyası depoya eklenmez veya uygulama tarafından indirilmez.
 Bu yazılım deneyi fiziksel Windows/kamera kabulü değildir.
+
+Yerel takvim panelinden tek seferlik bir etkinlik ayrı bir taslağa
+kopyalanabilir veya boş taslak açılabilir. Başlık ve tarihleri düzenle,
+taslağı önizle, ardından ayrı bir `.ics` dosyası indir. Saatli girişler
+UTC’dir; tüm gün bitişi hariçtir. Yeni kimlik kullanılır; kaynak dosya
+değişmez. Davet, hesap bağlantısı veya takvim eşitlemesi yoktur.
+Dosya biçimi için [iCalendar, RFC 5545](https://www.rfc-editor.org/rfc/rfc5545.html).

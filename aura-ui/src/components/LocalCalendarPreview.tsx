@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { DRAFT_TIME_ZONES } from "../automation/localScheduleDraft";
 import { localDayBriefing } from "../calendar/localDayBriefing";
+import { copyCalendarEvent, type LocalCalendarDraft } from "../calendar/localCalendarDraft";
+import LocalCalendarDraftEditor from "./LocalCalendarDraftEditor";
 import { canPreviewCalendar, findLocalCalendarOverlaps, previewLocalCalendar } from "../calendar/localCalendarPreview";
 
 export default function LocalCalendarPreview() {
@@ -11,6 +13,7 @@ export default function LocalCalendarPreview() {
   const [briefing, setBriefing] = useState<ReturnType<typeof localDayBriefing> | null>(null);
   const [briefingError, setBriefingError] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [draftSeed, setDraftSeed] = useState<{ revision: number; initial: LocalCalendarDraft | undefined }>({ revision: 0, initial: undefined });
   const [result, setResult] = useState<ReturnType<typeof previewLocalCalendar> | null>(null);
   const [overlaps, setOverlaps] = useState<ReturnType<typeof findLocalCalendarOverlaps> | null>(null);
   const [error, setError] = useState("");
@@ -22,6 +25,7 @@ export default function LocalCalendarPreview() {
   function select(next: File | null) {
     readId.current++;
     setFile(next);
+    setDraftSeed(previous => ({ revision: previous.revision + 1, initial: undefined }));
     setResult(null);
     setOverlaps(null);
     setBriefing(null);
@@ -83,6 +87,7 @@ export default function LocalCalendarPreview() {
       select(null);
     }}>Temizle</button>}
     {error && <p role="alert" className="text-amber-300">{error}</p>}
+    <LocalCalendarDraftEditor key={draftSeed.revision} initial={draftSeed.initial} />
     {result && <div className="space-y-2">
       <p role="status">{result.events.length} etkinlik gösteriliyor.</p>
       {result.skipped > 0 && <p className="text-sm text-amber-300">
@@ -145,6 +150,10 @@ export default function LocalCalendarPreview() {
           <time dateTime={event.start}>{event.start.replace("T", " ")}</time>{" → "}
           <time dateTime={event.end}>{event.end.replace("T", " ")}</time>
           {" "}{event.allDay ? "(Tüm gün, bitiş tarihi hariç)" : "(UTC)"} · Dosya satırı {event.line}
+          <div><button className="astral-pill" type="button"
+            onClick={() => setDraftSeed(previous => ({ revision: previous.revision + 1, initial: copyCalendarEvent(event) }))}>
+            Yeni taslağa kopyala
+          </button></div>
         </li>)}
       </ol>
       {result.events.some(event => !event.allDay) && <button className="astral-pill" type="button"
