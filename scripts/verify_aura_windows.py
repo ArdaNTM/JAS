@@ -26,6 +26,7 @@ HUD_TESTS = (
     "scene-hand-preview.test.mjs",
     "local-schedule-draft.test.mjs",
     "local-window-preview.test.mjs",
+    "local-collection-source.test.mjs",
     "scene-camera-ocr.test.mjs",
 )
 AUTOMATIC = ("release-integrity", "synthetic-hud", "offline-bundle-inputs")

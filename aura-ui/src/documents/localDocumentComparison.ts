@@ -4,7 +4,7 @@ export const MAX_COMPARISON_SOURCES = 4;
 export const MAX_COMPARISON_BYTES = 512 * 1024;
 export const MAX_MATCHES_PER_SOURCE = 5;
 
-export type LocalSource = { id: number; bytes: number; preview: LocalTextPreview };
+export type LocalSource = { id: number; bytes: number; preview: LocalTextPreview; citations?: readonly string[] };
 
 export function addLocalSource(sources: readonly LocalSource[], source: LocalSource): readonly LocalSource[] {
   if (sources.some(item => item.id === source.id)) return sources;
@@ -13,7 +13,7 @@ export function addLocalSource(sources: readonly LocalSource[], source: LocalSou
   }
   if (sources.length >= MAX_COMPARISON_SOURCES) throw new Error("Karşılaştırmaya en fazla 4 belge eklenebilir.");
   if (sources.reduce((total, item) => total + item.bytes, source.bytes) > MAX_COMPARISON_BYTES) {
-    throw new Error("Karşılaştırmada toplam dosya boyutu 512 KB’ı aşamaz.");
+    throw new Error("Karşılaştırmada toplam dizin girdisi 512 KB’ı aşamaz.");
   }
   return [...sources, source];
 }
@@ -24,8 +24,9 @@ export function removeLocalSource(sources: readonly LocalSource[], id: number): 
 
 export function compareLocalSources(sources: readonly LocalSource[], query: string) {
   if (!query.trim()) return [];
-  return sources.map(({ id, preview }) => ({
+  return sources.map(({ id, preview, citations }) => ({
     id, name: preview.name, limited: preview.lineLimitReached,
-    lines: findLocalLines(preview, query).slice(0, MAX_MATCHES_PER_SOURCE),
+    lines: findLocalLines(preview, query).slice(0, MAX_MATCHES_PER_SOURCE)
+      .map(line => ({ ...line, citation: citations?.[line.number - 1] ?? "Satır " + line.number })),
   }));
 }

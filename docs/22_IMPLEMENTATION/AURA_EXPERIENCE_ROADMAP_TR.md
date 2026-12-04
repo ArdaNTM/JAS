@@ -98,3 +98,5 @@ Yerel ses hazırlığı kartında, yapılandırılmış yerel Türkçe Piper iç
 Sesli olay bildirimleri etkinse, kısacık bekleme süresinde sıraya alınan bildirim artık yeni olay gelmese de bir kez yeniden değerlendirilir. Süresi bitmiş, onayı artık gerekmeyen veya sessiz saatlere sarkan bir bildirim ses üretimi sonrasında dahi çalınmaz. Yerel açık oturum tercihi, sessiz saat ve izin kapıları değişmez.
 
 “Bugün ne yapacağım?” ve “sistem durumunu göster” gibi kesin Türkçe ifadeler gönderildiğinde ilgili yerel paneli açar ve genel bir görev başlatmaz. Takvim paneli açılınca dosya okunmaz; kullanıcı yerel .ics dosyasını ayrıca seçer ve açar. Modelin gündem yorumu da yalnızca ayrı düğmeyle aynı panele geçiş önerir, takvim veya hesap yetkisi vermez.
+
+Yerel belge dizinine, ayrı “karşılaştırmaya ekle” seçimiyle Word, Excel ve PDF dahil edilebilir. Sonuçlar sırasıyla paragraf, çalışma sayfası/hücre ve PDF sayfa konumunu gösterir. Excel formülleri dışarıda kalır. Çıkarılmış içerik sınırı 256 KB/belge ve 512 KB/toplamdır; belge çıkarılınca sonuçlar yeniden hesaplanır. Ağ, klasör taraması ve kalıcı hafıza yazımı yoktur.

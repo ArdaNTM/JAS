@@ -11,7 +11,7 @@ export const MAX_RANKED_HITS = 20;
 const MAX_EXCERPT = 700;
 
 type Posting = { row: number; count: number; at: number };
-type Row = { sourceId: number; name: string; number: number; text: string; length: number };
+type Row = { sourceId: number; name: string; number: number; citation: string; text: string; length: number };
 type Index = { terms: Map<string, Posting[]>; rows: Row[]; average: number; limited: boolean };
 
 function termMatches(text: string) {
@@ -55,7 +55,7 @@ export function buildRankedIndex(sources: readonly LocalSource[]): Index {
         else terms.set(term, [posting]);
       }
       length += Math.min(tokens, MAX_TOKENS_PER_ROW);
-      rows.push({ sourceId: source.id, name: source.preview.name, number: i + 1, text: original, length: Math.min(tokens, MAX_TOKENS_PER_ROW) });
+      rows.push({ sourceId: source.id, name: source.preview.name, number: i + 1, citation: source.citations?.[i] ?? "Satır " + (i + 1), text: original, length: Math.min(tokens, MAX_TOKENS_PER_ROW) });
     }
   }
   return { terms, rows, average: rows.length ? length / rows.length : 1, limited };
@@ -82,12 +82,12 @@ export function searchRankedIndex(index: Index, query: string) {
   }
   return [...scores].sort((a, b) => b[1].hits - a[1].hits || b[1].score - a[1].score || a[0] - b[0])
     .slice(0, MAX_RANKED_HITS).map(([row, rank]) => {
-      const { sourceId, name, number, text } = index.rows[row];
+      const { sourceId, name, number, citation, text } = index.rows[row];
       const nfc = text.slice(0, MAX_INPUT_PER_ROW).normalize("NFC");
       let start = rank.at > MAX_EXCERPT - 100 ? Math.max(0, rank.at - 80) : 0;
       let end = Math.min(start + MAX_EXCERPT, nfc.length);
       if (start && /[\uDC00-\uDFFF]/u.test(nfc[start] ?? "")) start++;
       if (/[\uDC00-\uDFFF]/u.test(nfc[end] ?? "")) end--;
-      return { sourceId, name, number, hits: rank.hits, text: nfc.slice(start, end), leading: start > 0, trailing: end < nfc.length || text.length > MAX_INPUT_PER_ROW };
+      return { sourceId, name, number, citation, hits: rank.hits, text: nfc.slice(start, end), leading: start > 0, trailing: end < nfc.length || text.length > MAX_INPUT_PER_ROW };
     });
 }

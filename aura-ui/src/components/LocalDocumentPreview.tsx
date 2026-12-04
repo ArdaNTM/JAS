@@ -16,6 +16,7 @@ const isDocx = (name: string) => /\.docx$/i.test(name);
 import { findLocalCells, localCellExcerpt, readLocalXlsx, type LocalSheet } from "../documents/localXlsx";
 const isXlsx = (name: string) => /\.xlsx$/i.test(name);
 
+import { makeExtractedSource, workbookRows } from "../documents/localCollectionSource";
 import { buildRankedIndex, MAX_RANKED_HITS, searchRankedIndex } from "../documents/localRankedRetrieval";
 
 import { MAX_LOCAL_PDF_BYTES } from "../documents/localPdfText";
@@ -166,7 +167,18 @@ export default function LocalDocumentPreview() {
         setWorkbook(book);
         setPdfInfo(pdfText ? {total: pdfText.totalPages, read: pdfText.pages.length,
           shortened: pdfText.pages.some(page => page.shortened)} : null);
-        setActiveSource((docx || xlsx || pdf) ? null : { id: token, bytes: bytes.byteLength, preview: result });
+        const source = pdfText
+          ? makeExtractedSource(token, picked.name, pdfText.pages.map(page => ({
+              text: page.text, citation: "Sayfa " + page.number,
+            })), pdfText.pages.length < pdfText.totalPages || pdfText.pages.some(page => page.shortened))
+          : book
+            ? makeExtractedSource(token, picked.name, workbookRows(book), book.some(sheet => sheet.limited))
+            : docx
+              ? makeExtractedSource(token, picked.name, result.sourceLines.map((text, index) => ({
+                  text, citation: "Paragraf " + (index + 1),
+                })), result.lineLimitReached)
+              : { id: token, bytes: bytes.byteLength, preview: result };
+        setActiveSource(source);
         setPicked(null);
       }
     } catch (reason) {
@@ -188,7 +200,7 @@ export default function LocalDocumentPreview() {
 
   const comparisons = useMemo(() => compareMode === "phrase" ? compareLocalSources(sources, compareQuery) : [],
     [sources, compareQuery, compareMode]);
-  const rankedIndex = useMemo(() => compareMode === "ranked" && sources.length >= 2 ? buildRankedIndex(sources) : null,
+  const rankedIndex = useMemo(() => compareMode === "ranked" && sources.length > 0 ? buildRankedIndex(sources) : null,
     [sources, compareMode]);
   const ranked = useMemo(() => rankedIndex ? searchRankedIndex(rankedIndex, compareQuery) : [], [rankedIndex, compareQuery]);
   const activeCompared = activeSource && sources.some(source => source.id === activeSource.id);
@@ -266,7 +278,7 @@ export default function LocalDocumentPreview() {
       <h4 className="font-semibold text-cyan-100">Belgelerde karşılaştırmalı arama</h4>
       <p className="text-xs text-slate-400">
         {sources.length}/{MAX_COMPARISON_SOURCES} belge. Yalnızca eklediğin belgeler bu panel açıkken karşılaştırılır.
-        Sonuçlar sunucuya, modele veya kalıcı hafızaya gönderilmez.
+        Metin satırı, Word paragrafı, Excel hücresi ve PDF sayfası kaynak olarak gösterilir. Sonuçlar sunucuya, modele veya kalıcı hafızaya gönderilmez.
       </p>
       <ul className="space-y-1">
         {sources.map(source => <li key={source.id} className="flex items-start justify-between gap-2">
@@ -285,7 +297,7 @@ export default function LocalDocumentPreview() {
         setCompareQuery("");
         setCompareError("");
       }}>Karşılaştırmayı temizle</button>
-      {sources.length >= 2 && <>
+      {sources.length > 0 && <>
         <label className="block text-sm">
           Tüm ekli belgelerde ara
           <input type="search" value={compareQuery} maxLength={100}
@@ -307,7 +319,7 @@ export default function LocalDocumentPreview() {
           </p>
           <ol className="space-y-2">{ranked.map(hit => <li key={hit.sourceId + ":" + hit.number}
             className="rounded border border-cyan-950 p-2">
-            <span className="break-all text-xs text-cyan-300">Kaynak #{hit.sourceId}: {hit.name}, satır {hit.number}</span>
+            <span className="break-all text-xs text-cyan-300">Kaynak #{hit.sourceId}: {hit.name}, {hit.citation}</span>
             <pre className="whitespace-pre-wrap break-words text-xs">{hit.leading ? "… " : ""}{hit.text}{hit.trailing ? " …" : ""}</pre>
           </li>)}</ol>
         </>}
@@ -316,10 +328,10 @@ export default function LocalDocumentPreview() {
         </p>}
         {comparisons.map(source => <div key={source.id} className="rounded border border-cyan-950 p-2">
           <h5 className="break-all text-sm text-cyan-200">Kaynak #{source.id}: {source.name}</h5>
-          {source.limited && <p className="text-xs text-slate-400">Arama ilk 1200 kaynak satırıyla sınırlı.</p>}
+          {source.limited && <p className="text-xs text-slate-400">Belgenin yalnızca bir bölümü dizine alındı.</p>}
           {source.lines.length === 0 ? <p className="text-xs text-slate-400">Eşleşme bulunamadı.</p> :
             <ol className="space-y-1">{source.lines.map(line => <li key={line.number}>
-              <span className="text-xs text-cyan-300">Satır {line.number}</span>
+              <span className="text-xs text-cyan-300">{line.citation}</span>
               <pre className="whitespace-pre-wrap break-words text-xs">{line.startsMidLine ? "… " : ""}{line.text}{line.shortened ? " …" : ""}</pre>
             </li>)}</ol>}
         </div>)}
