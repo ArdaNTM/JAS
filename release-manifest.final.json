@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T01:56:21.410785+00:00",
-  "git_commit": "a2337dafc8f5fda74c38769ddb5027e6f931571a",
+  "generated_at": "2026-12-04T01:58:15.396180+00:00",
+  "git_commit": "1b2eda57e5e4163482ff293b6baf467b2b5f6c3e",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ad023981655351ea7d48d5a92bbc4fea74de7805507a6f5bb4c18fb9d6fe21e4",
-  "file_count": 542,
+  "release_digest": "sha256:d2c334a5bca34fc6b0897001fb5ec4a7757c5ca1659190a3de92b80bf857b5de",
+  "file_count": 543,
   "files": [
     {
       "path": ".gitattributes",
@@ -343,6 +343,10 @@
     {
       "path": "aura-ui/src/spatial/sceneDetectorFrames.ts",
       "sha256": "16cb74a053f18a60a569fcccafc02a8d363a8739485a4c7da7c6a63cfb063dea"
+    },
+    {
+      "path": "aura-ui/src/spatial/sceneDetectorSession.ts",
+      "sha256": "21f28b8987d35bd5f1d63870cf91facbf3fa9e0421cd381d175de3b7a85033dd"
     },
     {
       "path": "aura-ui/src/spatial/sceneHandPreview.ts",

@@ -64,3 +64,5 @@ Kamera/3B hattının ilk dilimi, açık 3B modelde elle etkinleştirilen el hare
 İki elle yakınlaştırma örneği, kurgusal el konumlarından dengeli bir başlangıç mesafesi alır; küçük titreşimleri yok sayar, hareketi sınırlar ve takip kaybından sonra yeniden kalibrasyon ister. Kamera ve model dosyası kullanılmaz; klavyeyle erişilebilir yakınlaştırma ve uzaklaştırma düğmeleri de vardır.
 
 Kamera/3B için yerel el işareti veri sınırı, küçük ve zaman sıralı paketlerden yalnızca gereken iki parmak koordinatını alır. Düşük güven, geçersiz sıra veya takip boşluğu hareketi keser. Şimdilik örnek veri bağlıdır; canlı model, kamera işleme veya yetki bağlantısı eklenmez.
+
+Yerel el algılayıcısı oturum sınırı sahne başına tek bir etkin işlem kabul eder. Kareler sıraya dizilmez ve bitince serbest bırakılır; oturum kapanırsa iptal sinyali iletilir, sonradan gelen sonuçlar sahneye ulaşmaz. Bu aşamada bileşen yalnızca sahte algılayıcıyla test edilir; gerçek kamera veya model bağlanmaz.
