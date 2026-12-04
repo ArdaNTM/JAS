@@ -409,3 +409,76 @@ def test_installed_tesseract_reports_missing_turkish_for_mixed_mode():
     reader = GovernedOCRReader(MCPGateway(caps, providers, engine), authenticated_principal_id="owner")
     with pytest.raises(OCRTurkishDataUnavailable):
         asyncio.run(reader.read(_synthetic_ocr_fixture(), capture_confirmed=True, language="eng+tur"))
+
+
+@pytest.mark.parametrize("value", ["models/tessdata", "bad\npath", r"\\server\share\tessdata"])
+def test_tessdata_override_is_absolute_local_and_fixed(value):
+    with pytest.raises(ValueError):
+        LocalTesseractOCRProvider(executable=TEST_TESSERACT, tessdata_directory=value)
+
+
+def test_tessdata_override_will_not_follow_a_directory_link(tmp_path):
+    actual = tmp_path / "actual"
+    actual.mkdir()
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(actual, target_is_directory=True)
+    except OSError:
+        pytest.skip("Directory symlink creation unavailable")
+    with pytest.raises(ValueError):
+        LocalTesseractOCRProvider(executable=TEST_TESSERACT, tessdata_directory=str(link))
+
+
+def test_opt_in_pinned_turkish_model_reads_diacritics_through_http(monkeypatch, tmp_path):
+    import hashlib
+    from pathlib import Path
+    from types import SimpleNamespace
+    from fastapi.testclient import TestClient
+    from aura_core.application.composition import create_composed_app
+    from aura_core.config.runtime import RuntimeConfig
+
+    opt_in = os.getenv("AURA_TEST_TESSERACT_DATA_DIR")
+    if not opt_in:
+        pytest.skip("Choose an existing real Turkish OCR fixture directory explicitly")
+    binary = shutil.which("tesseract")
+    assert binary, "Tesseract is required for this opt-in test"
+    model = Path(opt_in) / "tur.traineddata"
+    assert model.stat().st_size == 4550554
+    with model.open("rb") as stream:
+        assert hashlib.file_digest(stream, "sha256").hexdigest() == (
+            "7393381111e1152420fc4092cb44eef4237580d21b92bf30d7d221aad192c6b7"
+        )
+    monkeypatch.setenv("AURA_TESSERACT_EXECUTABLE", binary)
+    monkeypatch.setenv("AURA_TESSERACT_DATA_DIR", opt_in)
+    monkeypatch.setenv("AURA_API_BEARER_TOKEN", "a" * 40)
+    monkeypatch.setenv("AURA_API_PRINCIPAL_ID", "local_owner")
+    monkeypatch.setenv("AURA_PREFETCH_DB", str(tmp_path / "prefetch.sqlite3"))
+    services = ServiceRegistry()
+    caps = CapabilityRegistry(services)
+    providers = ProviderRegistry(services)
+    engine = PermissionEngine(caps)
+    gateway = MCPGateway(caps, providers, engine)
+    kernel = SimpleNamespace(service_registry=services, capability_registry=caps, provider_registry=providers)
+    app = create_composed_app(kernel=kernel, gateway=gateway, permission_engine=engine,
+                              config=RuntimeConfig(model="qwen3-test"), storage_mode="local")
+    app.state.http_bearer_token = "a" * 40
+    app.state.http_principal_id = "local_owner"
+    fixture = Path(__file__).parent / "fixtures" / "turkish_ocr_smoke.png.b64"
+    body = {"image_base64": "".join(fixture.read_text(encoding="ascii").split()),
+            "confirmed": True, "language": "tur"}
+    url = "/api/vision/ocr"
+    headers = {"Authorization": "Bearer " + "a" * 40}
+    with TestClient(app, client=("127.0.0.1", 50000)) as http:
+        assert http.post(url, json=body, headers=headers).status_code == 403
+        engine.add_policy(PermissionPolicy(
+            policy_id="test.owner.http.ocr", policy_version="1.0.0",
+            principal_id="local_owner", capability_id="vision.ocr.extract",
+            operation_id="vision.ocr.extract", resource_scope="vision/consented/ocr",
+            authorization_level=AuthorizationLevel.READ, decision=AuthorizationDecision.ALLOW,
+        ))
+        response = http.post(url, json=body, headers=headers)
+        assert response.status_code == 200
+        assert response.json()["text"] == "TÜRKÇE SAĞLIK"
+        assert response.json()["language"] == "tur"
+        assert response.json()["cloud_used"] is False
+        assert response.headers["cache-control"] == "no-store"

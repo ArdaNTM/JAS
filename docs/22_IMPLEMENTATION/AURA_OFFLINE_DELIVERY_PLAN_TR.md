@@ -92,3 +92,16 @@ kullanılabilir; yerel Electron önceden kurulu olmalıdır. Bu başlatma Core�
 HUD’ı ve masaüstü köprüsünü yüklemez. Pencereyi kapatıp AURA’yı standart
 yoldan açmak normal oturumu geri getirir. Bu bir veri geri yükleme işlemi
 değildir ve başka oturumları durdurmaz.
+
+Tesseract dil dosyaları standart dizinin dışında, sahibi tarafından
+hazırlanmış yerel bir klasördeyse, isteğe bağlı
+`AURA_TESSERACT_DATA_DIR` ayarına mutlak klasör yolu verilebilir.
+İstek gövdesinden klasör seçilemez; mevcut Owner/OCR izinleri değişmez.
+Ayar yoksa Tesseract’ın varsayılan yerel dizini kullanılır.
+
+Gerçek Türkçe yazılım deneyi, Apache-2.0 lisanslı
+[Tesseract tessdata_fast 4.1.0 Türkçe verisi](https://github.com/tesseract-ocr/tessdata_fast/blob/65727574dfcd264acbb0c3e07860e4e9e9b22185/tur.traineddata)
+ile yapıldı. Doğrulama girdisi SHA-256:
+`7393381111e1152420fc4092cb44eef4237580d21b92bf30d7d221aad192c6b7`.
+Dil dosyası depoya eklenmez veya uygulama tarafından indirilmez.
+Bu yazılım deneyi fiziksel Windows/kamera kabulü değildir.

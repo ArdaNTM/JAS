@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T12:36:52.574771+00:00",
-  "git_commit": "6ef63fa440e6e023212d7170e8da8d9fc6b81908",
+  "generated_at": "2026-12-04T12:45:52.260471+00:00",
+  "git_commit": "52d4068701b08bdb5d372fd2825437e0765b2827",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:0aec6da3fc09f752f8891ef9a812ff8f6c6433a4c365ac6672971fb5554afd06",
+  "release_digest": "sha256:4e4f3346e05a519b1fef9611232e5949ef26fc34429c795065d684b595aab795",
   "file_count": 579,
   "files": [
     {
@@ -762,7 +762,7 @@
     },
     {
       "path": "core/src/aura_core/application/composition.py",
-      "sha256": "ed9fd59635bac60a997adb21bfbf4e00cc16bc06db5c7f5f23005870b3620e2a"
+      "sha256": "0e013608a9af84b5c916bb4ac85117424b62eda2309e4df7c47d0380d79981a7"
     },
     {
       "path": "core/src/aura_core/application/context_aware_stt.py",
@@ -1954,7 +1954,7 @@
     },
     {
       "path": "core/src/aura_core/providers/tesseract_ocr_mcp.py",
-      "sha256": "dd88a08c709839c19be44175a6e395406530e1d1525c57f4896ab4b732ca4182"
+      "sha256": "94e78928d30202da73a94c24f8c42c40e36e78874a1b5f9e418239b658cb781b"
     },
     {
       "path": "core/src/aura_core/release/manifest.py",

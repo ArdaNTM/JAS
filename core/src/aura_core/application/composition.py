@@ -83,6 +83,7 @@ def create_composed_app(
             capabilities=kernel.capability_registry,
             providers=kernel.provider_registry,
             executable=ocr_executable,
+            tessdata_directory=os.getenv("AURA_TESSERACT_DATA_DIR", "").strip() or None,
         )
         app.state.ocr_provider_configured = True
     app.state.approval_store = approval_store

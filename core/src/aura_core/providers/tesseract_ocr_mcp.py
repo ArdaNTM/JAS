@@ -71,6 +71,21 @@ def _lang(language: str) -> str:
     return language
 
 
+def _trusted_tessdata_dir(value: str | None) -> str | None:
+    if value is None:
+        return None
+    if (not isinstance(value, str) or not 1 <= len(value) <= 260
+            or any(ord(char) < 32 or ord(char) == 127 for char in value)
+            or value.startswith(("//", "\\"))):
+        raise ValueError("Invalid local Tesseract data directory")
+    folder = Path(value)
+    if not folder.is_absolute() or ".." in folder.parts:
+        raise ValueError("An explicit absolute Tesseract data directory is required")
+    if any(part.is_symlink() or part.is_junction() for part in (folder, *folder.parents)):
+        raise ValueError("Tesseract data directory must not use links or junctions")
+    return str(folder)
+
+
 class LocalTesseractOCRProvider:
     """The real image-to-text subprocess backend, guarded by Gateway dispatch."""
 
@@ -78,6 +93,7 @@ class LocalTesseractOCRProvider:
         self,
         *,
         executable: str = "/usr/bin/tesseract",
+        tessdata_directory: str | None = None,
         timeout_seconds: float = 20.0,
     ) -> None:
         if (
@@ -94,6 +110,7 @@ class LocalTesseractOCRProvider:
                 or not 1 <= timeout_seconds <= 60):
             raise ValueError("OCR timeout must be 1..60 seconds")
         self._executable = str(path)
+        self._tessdata_directory = _trusted_tessdata_dir(tessdata_directory)
         self._timeout_seconds = float(timeout_seconds)
 
     async def list_tools(self) -> tuple[MCPTool, ...]:
@@ -134,11 +151,12 @@ class LocalTesseractOCRProvider:
         # In mixed mode Tesseract can return English output and exit successfully
         # after a Turkish load error. Never return that as a Turkish OCR result.
         uses_turkish = language in {"tur", "eng+tur"}
+        options = ("--tessdata-dir", self._tessdata_directory) if self._tessdata_directory is not None else ()
         try:
             # No shell=True, no user-supplied filename, command switch or URL.
             proc = await asyncio.create_subprocess_exec(
                 self._executable,
-                "stdin", "stdout", "-l", language, "--psm", "6",
+                "stdin", "stdout", *options, "-l", language, "--psm", "6",
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE if uses_turkish else asyncio.subprocess.DEVNULL,
@@ -181,6 +199,7 @@ def register_local_tesseract_ocr(
     providers: ProviderRegistry,
     capabilities: CapabilityRegistry,
     executable: str = "/usr/bin/tesseract",
+    tessdata_directory: str | None = None,
 ) -> LocalTesseractOCRProvider:
     """Explicit trusted registration with **no automatic permission policy**."""
     if not (
@@ -189,7 +208,7 @@ def register_local_tesseract_ocr(
         and isinstance(capabilities, CapabilityRegistry)
     ):
         raise TypeError("Authoritative existing Core registries are required")
-    instance = LocalTesseractOCRProvider(executable=executable)
+    instance = LocalTesseractOCRProvider(executable=executable, tessdata_directory=tessdata_directory)
     if any(x.definition.provider_id == _PROVIDER for x in providers.records()):
         raise ValueError("OCR provider is already registered")
     if capabilities.providers(_CAP):
