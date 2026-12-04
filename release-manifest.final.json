@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T14:32:37.990917+00:00",
-  "git_commit": "81a5f1460288987b6671eb2fbc804bb83c73212a",
+  "generated_at": "2026-12-04T16:31:26.560678+00:00",
+  "git_commit": "7cede3faff6f3950ae93efed70a1b391e2f8a148",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:c819d4b6873ba5abd64f15d1e14b4eeac372d394fcd7e1dc87cdf0de7b7d9dd9",
-  "file_count": 593,
+  "release_digest": "sha256:e6b07d8b495d516cf82b68c7c0da1d748acb5fdd4af605a7b6e5ae4b29b8459f",
+  "file_count": 594,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "2a7e2fa7885447e9a896e591a39ed19a5f4aa45828c49f4f112694e63548acd7"
+      "sha256": "2b9da733a430afeb06c1a2814fe1c4c10bc68bd3203739d38f31c4c31c60f56c"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -114,7 +114,7 @@
     },
     {
       "path": "aura-ui/src/astral-hud.css",
-      "sha256": "84be588e7534fb2ddfced559854dd294c5b5022b86fdb078b07c4c791c8dbfe1"
+      "sha256": "5d695a7fe8a7b528b26e44a058d481389f8b9b07f9e8db04456e3241ef408931"
     },
     {
       "path": "aura-ui/src/AuraJarvisBridge.tsx",
@@ -206,7 +206,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "360da09d3b8b6fc288b80fffb23652d52382542ea11b45660e5013986def3078"
+      "sha256": "5b2f6aa5ea84ca5c466b299c2772714f4bcf3a5e84fa19f4d394c97f4724ff65"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -298,7 +298,7 @@
     },
     {
       "path": "aura-ui/src/components/SceneCameraPreview.tsx",
-      "sha256": "cc4be590b587ffadc666c9d99abfc44d637213bbf838f0c859ba66bdf692109a"
+      "sha256": "e3f44aa32bbb80b02206583f5e4c60c56201b497a172c879feadedbc58fe842c"
     },
     {
       "path": "aura-ui/src/components/SceneHandModelCheck.tsx",
@@ -390,7 +390,7 @@
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",
-      "sha256": "a65bc63fbb0843aa639f5aea32ffcb1880e7d5b7ed5c4a57917ca56ee54c0137"
+      "sha256": "5481394af9a0abdab27ba42a5dc45a482e4b74524d22b492fea3028b56e423f8"
     },
     {
       "path": "aura-ui/src/hooks/useTaskEvents.ts",
@@ -466,7 +466,7 @@
     },
     {
       "path": "aura-ui/src/spatial/liveSceneHand.ts",
-      "sha256": "980ec9e960d074b2661a6ddd27a10a4a00cfaed0f41eab5c3c2da97826528c59"
+      "sha256": "9a66edeb2ecdee0abc26894721538aaa60691b4a1646470a7c9511466154bd9a"
     },
     {
       "path": "aura-ui/src/spatial/localGlbPreview.ts",
@@ -494,7 +494,7 @@
     },
     {
       "path": "aura-ui/src/spatial/sceneDetectorSession.ts",
-      "sha256": "becdde12dc2086b6b403a70cf8b5ae3b5345eca81ffbfbaa89d14dcfb33bd095"
+      "sha256": "856eefd30d917c85c74415c3127371aeb6d13742d25b5d4f52d0d12ad7e3df77"
     },
     {
       "path": "aura-ui/src/spatial/sceneHandModelAsset.ts",
@@ -545,6 +545,10 @@
       "sha256": "2e8695b1501bf7df1e29780ffef7fbc747f869289f2a38bcc9dd60967c18bb47"
     },
     {
+      "path": "aura-ui/src/voice/transcriptWake.ts",
+      "sha256": "27427a828c3e0cbb81fab4f78ef23103dea2e7ecd43cf95b6541938f22a7c934"
+    },
+    {
       "path": "aura-ui/src/voice/useAuraVoice.ts",
       "sha256": "bc99b8ba88f5882d8e52b366d8fbd04bbdefe2bf9972a9dfdb2326b2bca9667a"
     },
@@ -558,7 +562,7 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "8bfe5c4104bf812db9f51840a46f45ff59e24562a4a4e6011f1330c8736e0e3f"
+      "sha256": "80aa28704494ff3cae2a1eb62693f9f3c66b02dc16ef12723ecd5837252d4ad2"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",

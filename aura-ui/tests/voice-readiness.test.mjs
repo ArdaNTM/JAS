@@ -1,13 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { transcriptWake } from "../src/voice/transcriptWake.ts";
 
 test("voice readiness and wake opt-in precede creating the remote session, and microphone capture follows", () => {
   const controller = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
   const start = controller.slice(controller.indexOf("const start ="), controller.indexOf("const stop ="));
-  assert.match(start, /allowWake = false/);
+  assert.match(start, /wakeMode: false \| "sherpa" \| "transcript" = false/);
   const review = start.indexOf("await getVoiceReadiness()");
-  const consent = start.indexOf("health.sherpa_onnx.available && !allowWake");
+  const consent = start.indexOf('health.sherpa_onnx.available && wakeMode !== "sherpa"');
   const server = start.indexOf('postJson("/api/speech/sessions"');
   const mic = start.indexOf("getUserMedia(");
   assert.ok(review >= 0 && review < consent && consent < server && server < mic);
@@ -18,4 +19,16 @@ test("wake feedback comes from the current session's PCM reply, not the general 
   assert.doesNotMatch(controller, /event\.event === "SpeechWakeDetected"/);
   assert.match(controller, /if \(sessionIdRef\.current !== id\) return;\s+if \(result\.wake_detected\) \{\s+setWakeDetected\(true\);/);
   assert.match(controller, /if \(endingId !== sessionIdRef\.current\) return;\s+const text = result\.transcript/);
+});
+
+
+test("local Hey AURA matches an exact standalone phrase, then one bounded draft", () => {
+  const inactive = { armedUntil: 0, detected: false, draft: "" };
+  for (const phrase of ["aura", "hey orada", "hey auraya", "hey aura sistemi kapat", "şarkıda hey aura diyor"]) {
+    assert.deepEqual(transcriptWake(phrase, 0, 1000), inactive);
+  }
+  assert.deepEqual(transcriptWake(" HEY AURA! ", 0, 1000), { armedUntil: 13000, detected: true, draft: "" });
+  assert.deepEqual(transcriptWake("Bugün nasılsın?", 13000, 12000), { ...inactive, draft: "Bugün nasılsın?" });
+  assert.deepEqual(transcriptWake("Bugün nasılsın?", 13000, 13000), inactive);
+  assert.deepEqual(transcriptWake("başka bir komut", 0, 12500), inactive);
 });
