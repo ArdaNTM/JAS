@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { useSessionReminder } from "../automation/useSessionReminder";
 import { DRAFT_TIME_ZONES, previewScheduleDraft, simulateScheduleDraft, type DraftFrequency, type DraftJob, type ScheduleSimulationStep } from "../automation/localScheduleDraft";
 
 const days = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
@@ -9,7 +10,7 @@ const simulationLabels = {
   paused: "Kural duraklatıldığı için atlanırdı",
 };
 
-export default function ScheduleDraftPreview() {
+export default function ScheduleDraftPreview({ reminder }: { reminder: ReturnType<typeof useSessionReminder> }) {
   const [job, setJob] = useState<DraftJob>("daily-summary");
   const [frequency, setFrequency] = useState<DraftFrequency>("daily");
   const [zone, setZone] = useState("");
@@ -33,7 +34,7 @@ export default function ScheduleDraftPreview() {
   return <section aria-label="Zaman kuralı taslağı" className="space-y-3 rounded border border-cyan-900 p-4">
     <h3 className="font-semibold text-cyan-100">Zaman kuralı taslağı</h3>
     <p className="text-sm text-slate-400">
-      Örneğin “Her sabah 08:30’da günlük özeti oku.” Tarihleri önizle, ardından istersen kuralı simüle et. AURA bir görev kurmaz, kayıt tutmaz veya çalıştırmaz.
+      Örneğin “Her sabah 08:30’da günlük özeti oku.” Tarihleri önizle veya kuralı simüle et. İstersen ayrıca yalnızca açık AURA oturumunda gözüken bir hatırlatma başlat.
     </p>
     <label className="block text-sm">Kural örneği
       <select className="ml-2" value={job}
@@ -66,7 +67,11 @@ export default function ScheduleDraftPreview() {
       </select>
     </label>
     <button className="astral-pill" type="button" onClick={show}>Tarihleri önizle</button>
-    {error && <p role="alert" className="text-amber-300">{error}</p>}
+    {(error || reminder.error) && <p role="alert" className="text-amber-300">{error || reminder.error}</p>}
+    {reminder.next && <div className="space-y-2 border border-cyan-900 p-2">
+      <p role="status">Oturum hatırlatması etkin. Sıradaki: <time dateTime={reminder.next.atUtc}>{reminder.next.local}</time>.</p>
+      <button className="astral-pill" type="button" onClick={reminder.stop}>Hatırlatmayı durdur</button>
+    </div>}
     {result && <div className="space-y-2" aria-label="Hesaplanan tarihler">
       <p className="text-xs text-cyan-300">Önizleme · Etkin değil · {result.zone}</p>
       <ol className="space-y-1">
@@ -76,6 +81,11 @@ export default function ScheduleDraftPreview() {
         </li>)}
       </ol>
       <p className="text-xs text-slate-400">Önümüzdeki 35 gün için en fazla 5 tarih.</p>
+      {result.dates.length > 0 && !reminder.next && <div className="space-y-2">
+        <p className="text-xs text-slate-400">Kural kaydedilmez. Uygulama kapanınca durur ve kaçırılan bildirimleri geriye dönük göstermez.</p>
+        <button className="astral-pill" type="button"
+          onClick={() => reminder.start({ job, frequency, zone, time, weekday })}>Bu oturumda hatırlat</button>
+      </div>}
       {result.dates.length > 0 && <div className="space-y-2 border-t border-cyan-900 pt-2">
         <label className="block text-sm">
           <input type="checkbox" className="mr-2" checked={pauseAfterFirst} onChange={event => {

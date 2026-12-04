@@ -17,6 +17,7 @@ import LocalDocumentPreview from "./components/LocalDocumentPreview";
 import LocalWindowPreview from "./components/LocalWindowPreview";
 import LocalGlbPreview from "./components/LocalGlbPreview";
 import ScheduleDraftPreview from "./components/ScheduleDraftPreview";
+import { useSessionReminder } from "./automation/useSessionReminder";
 import LocalCalendarPreview from "./components/LocalCalendarPreview";
 import LocalReplyPreview from "./components/LocalReplyPreview";
 import LocalTaskPreview from "./components/LocalTaskPreview";
@@ -200,6 +201,7 @@ function ContinuousEvolutionQuickControl() {
 }
 
 export default function App() {
+  const localReminder = useSessionReminder();
   const [mainView, setMainView] = useState<"capabilities" | "hud">("hud");
   const [drawer, setDrawer] = useState(false);
   const [drawerSection, setDrawerSection] = useState<DrawerSection>("system");
@@ -859,6 +861,17 @@ export default function App() {
 
         {visibleSessionState === "awaiting_approval" && <div className="astral-chips"><button type="button" className="astral-pill" onClick={() => showDrawer()}>Bağımsız Owner onayı gerekiyor · İncele</button><button type="button" className="astral-pill" onClick={() => { setSessionState("idle"); setTaskId(null); setTaskState("BEKLEMEDE"); }}>Yeni komut (onayı değiştirmez)</button></div>}
         <div className="astral-chips">{quick.map(value => <button type="button" className="astral-pill" key={value} disabled={blocked} onClick={() => { void executeDirective(value); setCommand(""); }}>{value}</button>)}<button type="button" className="astral-pill" onClick={() => showDrawer()}>Sistem ve MCP durumu</button><button type="button" className="astral-pill" onClick={() => showDrawer("evolution")}>Yeni evrim önerileri</button></div>
+        {localReminder.notice && <div className="astral-chips">
+          <span role="status">{localReminder.notice.job === "daily-summary"
+            ? "Günün planını gözden geçirme zamanı." : "Disk alanını kontrol etme zamanı."}</span>
+          <button type="button" className="astral-pill" onClick={() => {
+            if (localReminder.notice?.job === "daily-summary") showDrawer("agenda");
+            else showDrawer();
+            localReminder.dismiss();
+          }}>{localReminder.notice.job === "daily-summary" ? "Ajandayı aç" : "Sistem panelini aç"}</button>
+          <button type="button" className="astral-pill" onClick={localReminder.dismiss}>Hatırlatmayı kapat</button>
+          <button type="button" className="astral-pill" onClick={localReminder.stop}>Kuralı durdur</button>
+        </div>}
         {localSceneStatus && <p className="astral-status" role="status">{localSceneStatus}</p>}
         <form className="astral-command" onSubmit={handleSubmit}>
           <button type="button" className="astral-pill" disabled={!voice.available || blocked || fullDuplex.active || continuousVoice.active || replay.active} onClick={voice.state === "recording" || voice.state === "listening" ? voice.stop : voice.start}>{voice.state === "recording" || voice.state === "listening" ? "Durdur" : "Mikrofon"}</button>
@@ -893,7 +906,7 @@ export default function App() {
         image: <><LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /></>,
         documents: <LocalDocumentPreview />,
         agenda: <LocalCalendarPreview />,
-        tools: <><StageCControlPanel /><ScheduleDraftPreview /><LocalReplyPreview /><LocalTaskPreview /><DuckingPreview /><LocalRoutePreview /><LocalParallelResearch /><DeviceInventoryPreview /><LocalPluginManifest /><LocalPatchReview /><CapabilityWorkbench /></>,
+        tools: <><StageCControlPanel /><ScheduleDraftPreview reminder={localReminder} /><LocalReplyPreview /><LocalTaskPreview /><DuckingPreview /><LocalRoutePreview /><LocalParallelResearch /><DeviceInventoryPreview /><LocalPluginManifest /><LocalPatchReview /><CapabilityWorkbench /></>,
       }} />
     </div>
     <AuraJarvisBridge directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} sessionActive={fullDuplex.active} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} />
