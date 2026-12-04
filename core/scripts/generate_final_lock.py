@@ -150,6 +150,8 @@ def files_to_hash() -> list[Path]:
         ROOT / "aura-ui" / "package.json",
         ROOT / "aura-ui" / "package-lock.json",
         ROOT / "aura-ui" / "vite.config.ts",
+        ROOT / "aura-ui" / "hand-runtime",
+        ROOT / "scripts" / "check_offline_hand_wasm.mjs",
         ROOT / "core" / "frontend" / "package.json",
         ROOT / "core" / "frontend" / "package-lock.json",
     )

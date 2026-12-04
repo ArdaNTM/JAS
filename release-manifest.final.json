@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T13:19:35.893795+00:00",
-  "git_commit": "b9a6982bcc22a2525dd63186a497c193977faf63",
+  "generated_at": "2026-12-04T13:35:06.360514+00:00",
+  "git_commit": "3bf754754221547eceea7940f725792407cb0991",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:030588a62e3a584206b52afed9a78054ab3a8928086eb1affa3aa920b1684315",
-  "file_count": 583,
+  "release_digest": "sha256:8f9bdfedf0ce60412ba333cb39d4329652f4890282bce7173f834000db65077a",
+  "file_count": 587,
   "files": [
     {
       "path": ".gitattributes",
@@ -51,6 +51,14 @@
     {
       "path": "aura-ui/electron-preload.cjs",
       "sha256": "0398f039bd5ee9efc10070afc914e456711a734ac149a3dbc124046e71884be5"
+    },
+    {
+      "path": "aura-ui/hand-runtime/plugin.mjs",
+      "sha256": "37402c587dde16cf7638a2577cddaf27ee8e99a1becd5ced5959b1be09221ee5"
+    },
+    {
+      "path": "aura-ui/hand-runtime/worker.mjs",
+      "sha256": "c64e4137e5db140e9ac0b47aeb88e480b9aafa3240f243f55e274e3f94df0ba5"
     },
     {
       "path": "aura-ui/package-lock.json",
@@ -290,7 +298,7 @@
     },
     {
       "path": "aura-ui/src/components/SceneHandModelCheck.tsx",
-      "sha256": "14d4be3370e333ac38b62ac3b4230672640f8a4df3d37711e9042242e40a93b7"
+      "sha256": "86a2aab723272115a792fed3084b21ae0f512a71325da6c2c09f12157d9d9642"
     },
     {
       "path": "aura-ui/src/components/ScheduleDraftPreview.tsx",
@@ -445,6 +453,10 @@
       "sha256": "3573b5800212ca04be5ee549e9b5b7267d3972acdf2368b4fe5fb75cb1d473e9"
     },
     {
+      "path": "aura-ui/src/spatial/checkLocalHandRuntime.ts",
+      "sha256": "3c27ee8700a265a64df74f055f33b25e0831d1a4951866f633b1469e152a94e4"
+    },
+    {
       "path": "aura-ui/src/spatial/handRgbGeometry.mjs",
       "sha256": "d26174778a5c04cf5d280fbdfcb8b86b248b1ab5da43b04ffc5b3e5db66539a1"
     },
@@ -546,7 +558,7 @@
     },
     {
       "path": "aura-ui/vite.config.ts",
-      "sha256": "164f9a96a00aeec83da2f142acff49a22fa972d7c153fca4b572e6dbf3c84606"
+      "sha256": "58976a117c467e54dd2b088b27782399595b0437f6b3e2babc0570b9ca2f4ce6"
     },
     {
       "path": "core/frontend/package-lock.json",
@@ -590,7 +602,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "8a027a42ebf17cdd1f7c2d37e95379cbb7507ff79625c187b1fc184af0dcaffa"
+      "sha256": "d0fb169f1b9fe88237c925b44cdfdf1825eb983a7318c046da08501a8d87d7c5"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2303,6 +2315,10 @@
     {
       "path": "scripts/aura-processes.ps1",
       "sha256": "35c43cb734ed0505b72a50dcb8c8d2b0c7aebddb73b6af8916cc41f61767151f"
+    },
+    {
+      "path": "scripts/check_offline_hand_wasm.mjs",
+      "sha256": "1585e5b6597f18be82165c86b8cc930411db518a676b088c8b3695b5ff883616"
     },
     {
       "path": "scripts/Invoke-AuraF27BuildRuntime.ps1",

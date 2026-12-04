@@ -185,3 +185,13 @@ geri taşınmasını worker içinde birlikte çalıştırır. Aynı boyda boş k
 sıfır el, kırpılmış örnek ise 21 ayrı noktalı bir el döndürdü. Ham
 nokta verileri dışarı çıkmaz; raporda yalnız sayılar vardır. Bu test
 kurulum veya canlı AURA kamera bağlantısını etkinleştirmez.
+
+AURA'nın gerçek tarayıcı arayüzünde artık sadece açık 3B görünümden
+**El modeli çalışıyor mu?** kontrolü başlatılabilir. İsteğe bağlı
+`AURA_HAND_WORKER_ASSET_DIR`, önceden hazırlanmış mutlak yerel klasörü
+gösterir. Tüm WASM/ONNX sürümleri ve dosya özetleri eşleşmezse yol
+kapalı kalır. Uygulama dosya indirmez veya buluta bağlanmaz.
+İki model boş girdilerle sınanır; kamera açılmaz, hareket uygulanmaz.
+İptal edildiğinde veya panel kapandığında worker ve bekleyen okuma durur.
+Bu seçenek yalnız AURA'nın 127.0.0.1 üzerindeki Vite dev/preview
+sunumuna bağlıdır; Electron dosya sunumu veya canlı Windows kabulü değildir.

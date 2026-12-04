@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { checkLocalHandRuntime } from "../spatial/checkLocalHandRuntime";
 import { canVerifySceneHandModel, verifySceneHandModelAsset } from "../spatial/sceneHandModelAsset";
 
 export default function SceneHandModelCheck() {
@@ -6,7 +7,26 @@ export default function SceneHandModelCheck() {
   const [state, setState] = useState<"idle" | "checking" | "match" | "rejected">("idle");
   const input = useRef<HTMLInputElement>(null);
   const run = useRef(0);
-  useEffect(() => () => { run.current++; }, []);
+  const runtimeRun = useRef<AbortController | null>(null);
+  const [runtimeState, setRuntimeState] = useState<"idle" | "checking" | "ready" | "unavailable">("idle");
+  useEffect(() => () => { run.current++; runtimeRun.current?.abort(); }, []);
+
+  async function checkWorker() {
+    runtimeRun.current?.abort();
+    const request = new AbortController();
+    runtimeRun.current = request;
+    setRuntimeState("checking");
+    const ready = await checkLocalHandRuntime(request.signal);
+    if (!request.signal.aborted && runtimeRun.current === request) {
+      setRuntimeState(ready ? "ready" : "unavailable");
+    }
+  }
+
+  function cancelWorker() {
+    runtimeRun.current?.abort();
+    runtimeRun.current = null;
+    setRuntimeState("idle");
+  }
 
   function reset(next: File | null) {
     run.current++;
@@ -24,6 +44,13 @@ export default function SceneHandModelCheck() {
   }
 
   return <section aria-label="Yerel el modeli dosyası" className="space-y-2 p-2 text-xs">
+    <p>Yerel el modeli çalışma kontrolü kamerayı açmaz; yalnızca boş bir test girdisi kullanır.</p>
+    <button className="astral-pill" type="button" disabled={runtimeState === "checking"}
+      onClick={() => void checkWorker()}>El modeli çalışıyor mu?</button>
+    {runtimeState === "checking" && <button className="astral-pill ml-2" type="button" onClick={cancelWorker}>İptal</button>}
+    {runtimeState !== "idle" && <p role="status">{runtimeState === "checking" ? "Yerel model sınanıyor."
+      : runtimeState === "ready" ? "İki el modeli yerelde çalıştı. Kamera ve hareket kontrolü başlatılmadı."
+      : "Yerel çalışma paketi eksik veya bu tarayıcıda başlatılamadı."}</p>}
     <p>El takibi modeli için yalnızca yerel dosya doğrulaması. Dosya gönderilmez ve el takibi başlatılmaz.</p>
     <label className="block">Model dosyası <input ref={input} type="file" accept=".task" className="ml-2"
       onChange={event => reset(event.currentTarget.files?.[0] ?? null)} /></label>
