@@ -49,4 +49,7 @@ def test_windows_ci_uses_batch_wrapper_and_requires_software_checks():
     assert "synthetic-hud' -ne 'passed'" in workflow
     assert "windows_live_acceptance -ne 'not-verified'" in workflow
     assert 'verify_aura_windows.py" --json' in wrapper
-    assert wrapper.index('verify_aura_windows.py" --json') < wrapper.rindex("pause")
+    machine = wrapper.split(":machine_report\n", 1)[1]
+    assert 'verify_aura_windows.py" --json' in machine
+    assert "exit /b %errorlevel%" in machine
+    assert "pause" not in machine

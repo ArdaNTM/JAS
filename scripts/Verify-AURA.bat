@@ -7,12 +7,13 @@ if errorlevel 1 (
   pause
   exit /b 2
 )
-if /i "%~1"=="--json" (
-  py.exe -3 -B "%~dp0verify_aura_windows.py" --json
-  exit /b
-)
+if /i "%~1"=="--json" goto machine_report
 py.exe -3 -B "%~dp0verify_aura_windows.py"
 set "AURA_VERIFY_EXIT=%errorlevel%"
 echo.
 pause
 exit /b %AURA_VERIFY_EXIT%
+
+:machine_report
+py.exe -3 -B "%~dp0verify_aura_windows.py" --json
+exit /b %errorlevel%
