@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T01:49:36.150056+00:00",
-  "git_commit": "389827d9642e5e116bfefe2195a568795c651757",
+  "generated_at": "2026-12-04T01:51:59.508612+00:00",
+  "git_commit": "c92041eee418b3813ee638ccb48c76f909057d50",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:3cc03b17a5bce009593ae314c83fef1bfd3703439a4addb765fc833902b4cc3c",
-  "file_count": 539,
+  "release_digest": "sha256:c59b33496c9a3f964aabd89ec8b2f0fa9ee1bdf23d8cc39e70f70cbd50774a49",
+  "file_count": 541,
   "files": [
     {
       "path": ".gitattributes",
@@ -158,7 +158,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "b2a34339a02c0f8fdec13fc6ab277d49465901b0bfe974ad46a76ad5bd6e4f9e"
+      "sha256": "f81e97b9fa220cc2e796f32a365d707b4f3ce073d9ac13407f90ecec08b156b8"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -215,6 +215,10 @@
     {
       "path": "aura-ui/src/components/OfflinePhotoStudio.tsx",
       "sha256": "0f1c6d27e9d1de3d399ca89d4092d2cd7864b1079837f5c7dcd186fa74e5d85d"
+    },
+    {
+      "path": "aura-ui/src/components/SceneCameraPreview.tsx",
+      "sha256": "318e94f82d67c0a311810476428499543cae7677f81921986c7ddcff2452083e"
     },
     {
       "path": "aura-ui/src/components/ScheduleDraftPreview.tsx",
@@ -331,6 +335,10 @@
     {
       "path": "aura-ui/src/spatial/localGlbPreview.ts",
       "sha256": "672284e6f2989a3d8a865bafceb95f8af9b23efee2dbf7cfd24aec3677b2323a"
+    },
+    {
+      "path": "aura-ui/src/spatial/sceneCameraSession.ts",
+      "sha256": "ec83f78f7e1bce3742b37a76041dc3844f4d873178d5efce6bd91d6cc614d4b3"
     },
     {
       "path": "aura-ui/src/spatial/sceneHandPreview.ts",

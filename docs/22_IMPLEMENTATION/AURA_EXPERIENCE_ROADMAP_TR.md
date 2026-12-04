@@ -58,3 +58,5 @@ Not görevleri önizlemesi, elle yapıştırılan Markdown veya yerleşik örnek
 Arka plan sesini kısma kartı, seçilen kurgusal konuşma aralıkları ve kısma seviyesi için geçişleri görselleştirir. Art arda konuşmada yükselme kesilirse yeni geçiş mevcut seviyeden başlar. Bu simülasyon ses çalmaz, mikrofon kullanmaz ve Spotify’a veya işletim sistemi ses ayarlarına dokunmaz.
 
 Kamera/3B hattının ilk dilimi, açık 3B modelde elle etkinleştirilen el hareketi örneğidir. Kurgusal parmak konumları bir parçayı seçmeyi dener ve modeli sınırlı döndürür; takip kaybından sonraki istemsiz hareket uygulanmaz. Kamerayı açmaz, gerçek el takibi, yakınlaştırma, kimlik veya izin onayı sağlamaz. Normal işaretçi ve düğme kontrolleri değişmez.
+
+3B paneldeki yerel kamera önizlemesi yalnızca güvenli, üst düzey loopback oturumunda ve elle açılır. Ses talep etmez; görüntü kamera panelinin dışına aktarılmaz. Kullanıcı durdurduğunda, sekme görünmez olduğunda, sayfadan ayrıldığında veya sahne kapandığında akış serbest bırakılır. Geç gelen akış da durdurulur. Bu dilim el tanıma veya biyometrik doğrulama yapmaz.

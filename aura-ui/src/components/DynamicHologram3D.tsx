@@ -1,4 +1,5 @@
 import { reviewHandFrames, sceneHandExample, type HandPreview } from "../spatial/sceneHandPreview";
+import SceneCameraPreview from "./SceneCameraPreview";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { HologramAction } from "./hologramIntent";
 import * as THREE from "three";
@@ -651,6 +652,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         <span>HOLOGRAM / {labels[modelId]}</span>
         <span>DRAG · SCROLL TO ZOOM</span>
       </div>
+      {active && !unavailable && <SceneCameraPreview key={sceneKey} />}
       {active && !unavailable && <div className="flex flex-wrap items-center gap-2 p-2 text-xs">
         <button type="button" className="astral-pill" aria-pressed={handMode} onClick={() => {
           setHandModeFor(handMode ? null : sceneKey); setHandStatus(null);
