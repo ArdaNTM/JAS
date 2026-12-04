@@ -330,6 +330,10 @@ class AssistantRespondRequest(BaseModel):
     history: list[AssistantHistoryMessage] = Field(default_factory=list, max_length=8)
 
 
+class AssistantStreamRequest(AssistantRespondRequest):
+    conversation_only: bool = False
+
+
 class CapabilityEvidencePayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
     capability_id: str = Field(min_length=1, max_length=128)
@@ -1223,6 +1227,7 @@ def create_api(
         request: AssistantRespondRequest,
         http_request: Request,
         principal_id: str,
+        *, conversation_only: bool = False,
     ) -> tuple[InferenceRequest, bool, str]:
         app.state.last_user_activity = time.monotonic()
 
@@ -1230,7 +1235,7 @@ def create_api(
 
         research_context = ""
 
-        if request.research_output is not None:
+        if not conversation_only and request.research_output is not None:
             try:
                 research_context = json.dumps(
                     request.research_output,
@@ -1254,7 +1259,7 @@ def create_api(
 
         memory_context = ""
         memory_enabled = (
-            os.getenv("AURA_CHAT_MEMORY_ENABLED", "0").strip() == "1"
+            not conversation_only and os.getenv("AURA_CHAT_MEMORY_ENABLED", "0").strip() == "1"
         )
 
         if memory_enabled:
@@ -1321,7 +1326,7 @@ def create_api(
         registry_kernel = getattr(app.state, "kernel", None)
         caps = getattr(registry_kernel, "capability_registry", None)
         providers = getattr(registry_kernel, "provider_registry", None)
-        if caps is not None and providers is not None:
+        if not conversation_only and caps is not None and providers is not None:
             try:
                 for record in sorted(
                     caps.records(),
@@ -1353,6 +1358,12 @@ def create_api(
               "and MCPGateway may deny or require independent Owner approval. "
               "Never claim you executed a tool from this list."
         )
+        if conversation_only:
+            system_prompt += (
+                "\nThis session is conversation only. No external actions, jobs, or state changes occur. "
+                "For a real action, say the user can review it in the Görev / 3B mode. Never claim an action ran. "
+                "For Turkish messages, use concise, natural conversational Turkish and remember the prior turns."
+            )
         user_content = synthesized.user_content
 
         inference_request = InferenceRequest(
@@ -1886,6 +1897,15 @@ def create_api(
     intent_model = (OllamaJSONCompletionProvider(
         base_url=intent_base, model=config.model, timeout_seconds=6.0, trust_env=False,
     ) if intent_enabled and config.runtime.casefold() == "ollama" and intent_base else None)
+    conversation_model = config.model.strip().casefold()
+    local_conversation = create_application(
+        config, backend_config=resolved_backend_config.model_copy(update={"endpoint": intent_base}),
+        transport=transport or HttpJsonTransport(stream_trust_env=False),
+    ) if (intent_base and config.runtime.casefold() == "ollama"
+          and not ("cloud" in conversation_model.replace(":", "-").split("-"))) else None
+
+    app.state.local_conversation_available = local_conversation is not None
+
     intent_lock = asyncio.Lock()
 
     @app.post("/api/assistant/intent-review")
@@ -1952,12 +1972,18 @@ def create_api(
 
     @app.post("/api/assistant/respond/stream")
     async def assistant_respond_stream(
-        request: AssistantRespondRequest,
+        request: AssistantStreamRequest,
         http_request: Request,
         principal_id: str = Depends(authenticated_principal),
     ) -> StreamingResponse:
         """Authenticated incremental NDJSON; never exposes thought traces or tools."""
-        control = await _continuous_control_reply(request, http_request, principal_id)
+        if request.conversation_only:
+            require_local_client(http_request)
+            if local_conversation is None:
+                raise HTTPException(status_code=503, detail="A local loopback Ollama model is required for chat")
+        control = None if request.conversation_only else await _continuous_control_reply(
+            request, http_request, principal_id,
+        )
         if control is not None:
             async def control_stream():
                 yield json.dumps({"delta": control}, ensure_ascii=False) + "\n"
@@ -1969,7 +1995,7 @@ def create_api(
                 headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
             )
         prepared, _, request_id = await _prepare_assistant_inference(
-            request, http_request, principal_id
+            request, http_request, principal_id, conversation_only=request.conversation_only,
         )
         gate = getattr(app.state, "assistant_stream_gate", None)
         if gate is None:
@@ -1985,7 +2011,8 @@ def create_api(
             completed = False
             try:
                 async with gate:
-                    iterator = application.infer_stream(prepared)
+                    responder = local_conversation if request.conversation_only else application
+                    iterator = responder.infer_stream(prepared)
                     while True:
                         # Keep the SSE/NDJSON socket alive during cold model
                         # loading and thinking-only Ollama chunks. Never

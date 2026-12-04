@@ -5,12 +5,16 @@ import type { useFullDuplexAura } from "./voice/useFullDuplexAura";
 
 type FullDuplexController = ReturnType<typeof useFullDuplexAura>;
 
-export default function FullDuplexPanel({ voice, goal, replayActive = false }: { voice: FullDuplexController; goal: string; replayActive?: boolean }) {
+export default function FullDuplexPanel({ voice, goal, replayActive = false, conversationStartBlocked = false }: {
+  voice: FullDuplexController; goal: string; replayActive?: boolean; conversationStartBlocked?: boolean;
+}) {
   const [visionConsent, setVisionConsent] = useState(false);
   const [readiness, setReadiness] = useState<VoiceReadiness | null>(null);
   const [readinessBusy, setReadinessBusy] = useState(false);
   const [readinessError, setReadinessError] = useState(false);
   const [wakeConsent, setWakeConsent] = useState(false);
+  const wakeOption: false | "sherpa" | "transcript" = readiness?.sherpa_onnx.available ? "sherpa"
+    : readiness?.full_duplex_available && !readiness.sherpa_onnx.enabled ? "transcript" : false;
   async function checkReadiness() {
     setReadinessBusy(true);
     setReadinessError(false);
@@ -31,13 +35,21 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false }: {
     await voice.describeScreen();
   }
 
+  function startConversation() {
+    if (voice.active || voice.starting || !voice.eventConnected || conversationStartBlocked || replayActive) return;
+    if (!window.confirm("Mikrofon bu oturumda açık kalır. Konuşman yalnız yerel sohbete gider; görev çalışmaz. Başlatılsın mı?")) return;
+    setWakeConsent(false);
+    void voice.start(false, true);
+  }
+
   return (
     <section className="mx-auto mt-6 w-full max-w-5xl rounded border border-cyan-950/80 bg-slate-950/70 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="text-[9px] font-bold tracking-[.25em] text-cyan-500">FULL-DUPLEX / ALGILAMA</div>
           <div className="mt-1 text-xs text-cyan-100">
-            {voice.active ? (voice.speaking ? "AURA KONUŞUYOR — ARAYA GİREBİLİRSİN" : "MİKROFON DİNLİYOR") : "OTURUM KAPALI"}
+            {voice.active ? (voice.speaking ? (voice.conversationActive ? "AURA KONUŞUYOR — İSTERSEN SESİ KES" : "AURA KONUŞUYOR — ARAYA GİREBİLİRSİN")
+              : voice.conversationActive ? "KARŞILIKLI SOHBET — MİKROFON AÇIK" : "MİKROFON DİNLİYOR") : "OTURUM KAPALI"}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -46,19 +58,21 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false }: {
           </span>
           {voice.active ? (
             <>
-              <button type="button" onClick={() => void voice.interrupt()} className="border border-amber-700 px-3 py-2 text-[9px] tracking-wider text-amber-200 hover:border-amber-300">
-                SESİ KES
+              <button type="button" onClick={() => void (voice.conversationActive ? voice.interruptAndListen() : voice.interrupt())} className="border border-amber-700 px-3 py-2 text-[9px] tracking-wider text-amber-200 hover:border-amber-300">
+                {voice.conversationActive ? "Kes ve dinle" : "Sesi kes"}
               </button>
               <button type="button" onClick={() => { setWakeConsent(false); void voice.stop(); }} className="border border-red-900 px-3 py-2 text-[9px] tracking-wider text-red-300 hover:border-red-500">
                 OTURUMU KAPAT
               </button>
             </>
-          ) : (
-            <button type="button" disabled={!voice.eventConnected || replayActive || (readiness?.sherpa_onnx.enabled && !wakeConsent)}
-              onClick={() => { const approved = wakeConsent; setWakeConsent(false); void voice.start(approved); }} className="border border-cyan-700 px-3 py-2 text-[9px] font-bold tracking-wider text-cyan-200 hover:border-cyan-300 disabled:opacity-30">
-              MİKROFON + SESİ BAŞLAT
+          ) : (<>
+            <button type="button" disabled={!voice.eventConnected || voice.starting || conversationStartBlocked || replayActive}
+              onClick={startConversation} className="astral-pill">Karşılıklı sohbet başlat</button>
+            <button type="button" disabled={!voice.eventConnected || voice.starting || replayActive || (readiness?.sherpa_onnx.enabled && (!readiness.sherpa_onnx.available || !wakeConsent))}
+              onClick={() => { const approved = wakeConsent ? wakeOption : false; setWakeConsent(false); void voice.start(approved); }} className="border border-cyan-700 px-3 py-2 text-[9px] font-bold tracking-wider text-cyan-200 hover:border-cyan-300 disabled:opacity-30">
+              SES METNİNİ İNCELEME MODUNDA BAŞLAT
             </button>
-          )}
+          </>)}
         </div>
       </div>
 
@@ -75,15 +89,23 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false }: {
             : "Bu kurulumda doğrulanmış Türkçe Piper görünmüyor."}</p>
           {readiness.tts_readiness.provider === "piper" && readiness.tts_readiness.turkish_config_validated
             && readiness.tts_readiness.registered && <LocalTtsBenchmark disabled={voice.active || replayActive} />}
-          <p>Uyandırma: {!readiness.sherpa_onnx.enabled ? "Kapalı" : readiness.sherpa_onnx.available ? "Yerel modeller hazır; mikrofon ayrı onay ister." : "Yerel modeller veya lisans onayı eksik."}</p>
-          {readiness.sherpa_onnx.available && !voice.active && <label className="mt-2 flex gap-2">
+          <p>Uyandırma: {readiness.sherpa_onnx.available
+            ? "Ayrı Sherpa profili hazır görünüyor; gerçek mikrofon ve model ayrıca denenmeli."
+            : readiness.sherpa_onnx.enabled ? "Sherpa etkin ama model, lisans veya paket eksik."
+            : readiness.full_duplex_available ? "Sherpa kapalı; yerel Hey AURA (metin tabanlı) seçilebilir."
+            : "Core ses oturumu hazır değil."}</p>
+          {wakeOption !== false && !voice.active && <label className="mt-2 flex gap-2">
             <input type="checkbox" checked={wakeConsent} onChange={event => setWakeConsent(event.currentTarget.checked)} />
-            Bu oturumda yerel uyandırma kelimesi için mikrofonu kullanmayı onaylıyorum.
+            {wakeOption === "transcript"
+              ? "Bu oturumda Hey AURA için mikrofonu ve yerel ses tanımayı kullan. Hey AURA de, algılandıktan sonra komutu söyle."
+              : "Bu oturumda Sherpa uyandırması için mikrofonu kullanmayı onaylıyorum."}
           </label>}
+          {wakeOption === "transcript" && !voice.active && <p>Konuşma, yerel Core’da metne çevrildikten sonra eşleşir; ayrı akustik model değildir.</p>}
+          {voice.transcriptWakeActive && <p>Hey AURA · Yerel metin eşleşmesi etkin (bu oturum için).</p>}
         </div>}
         {voice.active && voice.wakeDetected && <p role="status">Uyandırma kelimesi algılandı. Komut gönderilmedi.</p>}
       </section>
-      {voice.transcript && (
+      {!voice.conversationActive && voice.transcript && (
         <div className="mt-3 rounded border border-cyan-950 p-3">
           <div className="text-[8px] tracking-[.2em] text-slate-500">SON STT TRANSKRİPSİYONU</div>
           <p className="mt-1 whitespace-pre-wrap text-xs text-cyan-100">{voice.transcript}</p>

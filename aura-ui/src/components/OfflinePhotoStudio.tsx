@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { adjustPhoto, MAX_IMAGE_BYTES, readPhotoHeader, type PhotoAdjustments, type PhotoMode } from "../image/offlinePhoto";
+import { adjustPhoto, DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, readPhotoHeader, type PhotoAdjustments, type PhotoMode } from "../image/offlinePhoto";
 
-const defaults: PhotoAdjustments = { mode: "original", brightness: 0, contrast: 0 };
+const defaults: PhotoAdjustments & { softLight: typeof DEFAULT_SOFT_LIGHT } = {
+  mode: "original", brightness: 0, contrast: 0, softLight: DEFAULT_SOFT_LIGHT,
+};
 const modes: Array<[PhotoMode, string]> = [
   ["original", "Doğal"], ["grayscale", "Gri ton"], ["warm", "Sıcak"], ["cool", "Soğuk"],
 ];
@@ -33,7 +35,7 @@ export default function OfflinePhotoStudio() {
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
       const next = ctx.createImageData(source.width, source.height);
-      next.data.set(adjustPhoto(source.data, settings));
+      next.data.set(adjustPhoto(source.data, settings, source));
       ctx.putImageData(next, 0, 0);
     });
     return () => cancelAnimationFrame(frame);
@@ -95,7 +97,7 @@ export default function OfflinePhotoStudio() {
     const context = canvas.getContext("2d");
     if (!context) { setError("Dışa aktarma hazırlanamadı."); return; }
     const frame = context.createImageData(source.width, source.height);
-    frame.data.set(adjustPhoto(source.data, settings));
+    frame.data.set(adjustPhoto(source.data, settings, source));
     context.putImageData(frame, 0, 0);
     canvas.toBlob((blob) => {
       if (token !== generation.current) return;
@@ -153,6 +155,29 @@ export default function OfflinePhotoStudio() {
                 onChange={(event) => setSettings({ ...settings, [field]: event.currentTarget.valueAsNumber })} />
             </label>
           ))}
+        </fieldset>
+        <fieldset className="rounded border border-cyan-950 p-3">
+          <legend className="px-1 text-cyan-200">Bölgesel yumuşak ışık · 2B</legend>
+          <p className="mb-3 text-slate-400">Seçtiğin bölgeyi kademeli aydınlatır veya koyulaştırır. Sahnenin derinliğini ya da gerçek gölgelerini hesaplamaz.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {([
+              ["strength", "Işık etkisi", -100],
+              ["horizontal", "Yatay konum", 0],
+              ["vertical", "Dikey konum", 0],
+              ["spread", "Yayılım", 0],
+            ] as const).map(([field, label, min]) => (
+              <label key={field}>{label}: {settings.softLight[field]}
+                <input className="block w-full" type="range" min={min} max={100}
+                  value={settings.softLight[field]}
+                  onChange={(event) => {
+                    const value = event.currentTarget.valueAsNumber;
+                    setSettings(current => ({ ...current, softLight: { ...current.softLight, [field]: value } }));
+                  }} />
+              </label>
+            ))}
+          </div>
+          <button type="button" className={ctl + " mt-3"} onClick={() =>
+            setSettings(current => ({ ...current, softLight: DEFAULT_SOFT_LIGHT }))}>Yalnız ışığı sıfırla</button>
         </fieldset>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={ctl} onClick={() => setSettings(defaults)}>Ayarları sıfırla</button>

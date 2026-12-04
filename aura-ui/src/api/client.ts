@@ -246,12 +246,13 @@ export async function streamAssistantResponse(
   onDelta: (text: string) => void,
   signal?: AbortSignal,
   history: Array<{ role: "user" | "assistant"; content: string }> = [],
+  conversationOnly = false,
 ): Promise<{ model: string; finish_reason: string }> {
   const response = await fetch(`${API_BASE}/api/assistant/respond/stream`, {
     method: "POST",
     credentials: "same-origin",
     headers: { Accept: "application/x-ndjson", "Content-Type": "application/json" },
-    body: JSON.stringify({ message, research_output: researchOutput ?? null, history }),
+    body: JSON.stringify({ message, research_output: researchOutput ?? null, history, ...(conversationOnly ? { conversation_only: true } : {}) }),
     signal,
   });
   if (!response.ok || !response.body) {
@@ -662,6 +663,7 @@ export function requestLocalBenchmarkStt(audio: { audio_base64: string; mime_typ
 }
 
 export type VoiceReadiness = {
+  local_conversation_available?: boolean;
   full_duplex_available: boolean;
   sherpa_onnx: { enabled: boolean; available: boolean; reason: string };
   tts_readiness: { provider: "piper" | "kokoro" | null; registered: boolean; turkish_config_validated: boolean };

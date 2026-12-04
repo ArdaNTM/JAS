@@ -164,6 +164,9 @@ async def voice_health(request: Request) -> dict[str, object]:
     except (OSError, ValueError, RuntimeError):
         turkish_config_validated = False
     return {"full_duplex_available": manager is not None, "sherpa_onnx": sherpa,
+            "local_conversation_available": (manager is not None
+                and getattr(request.app.state, "local_conversation_available", False) is True
+                and sherpa["enabled"] is False),
             "tts_available": tts_available,
             "tts_readiness": {"provider": provider, "registered": tts_available is True,
                               "turkish_config_validated": turkish_config_validated},
