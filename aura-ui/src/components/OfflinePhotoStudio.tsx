@@ -1,3 +1,4 @@
+import LocalProductDraft from "./LocalProductDraft";
 import { useEffect, useRef, useState } from "react";
 import { adjustPhoto, DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, readPhotoHeader, type PhotoAdjustments, type PhotoMode } from "../image/offlinePhoto";
 
@@ -52,6 +53,7 @@ export default function OfflinePhotoStudio() {
   async function load(file: File) {
     const token = ++generation.current;
     setError("");
+    setSource(null);
     setBusy(true);
     try {
       if (file.size < 4 || file.size > MAX_IMAGE_BYTES) throw new Error("En fazla 12 MB boyutunda bir görsel seç.");
@@ -183,6 +185,7 @@ export default function OfflinePhotoStudio() {
           <button type="button" className={ctl} onClick={() => setSettings(defaults)}>Ayarları sıfırla</button>
           <button type="button" className={ctl} onClick={download} disabled={busy}>PNG kopyasını indir</button>
         </div>
+        <LocalProductDraft key={generation.current} source={source} />
       </>}
     </section>
   );

@@ -24,3 +24,8 @@ Bu kayıt 117 V1 yeteneğini değiştirmez. “Plan”, “otomatik kanıt” ve
 - Kadrajdan çıkma, iki el belirsizliği, izin kaybı ve panel kapanışında imleç/motion durur; yeniden yakalama eski hareketi uygulamaz. Sessiz kamera takibi ve kayıt yok.
 - Canlı ölçüm için çıkarım aralığı ile sahne kare süresini ayır; onaylı ayarda 20 tut/bırak denemesi, algı kayıpları ve yanlış tetik sayısı. İlk hedef 20 denemede sıfır yanlış etkileşim; performans iyileşmesi gerçek Windows A/B olmadan kabul edilmez.
 - Referans: [Huw Prosser'ın JARVIS profili](https://github.com/huwprosser), [bağımsız etkileşim örneği](https://github.com/jaredrhod/barehands). İlgili Huw videosu doğrulanmadı; tasarım ve kod özgün.
+
+## Ürün fotoğrafı → ilan taslağı (P3)
+
+- Mevcut yerel PNG/JPEG seçici ve doğrulanmış boyut sınırları kullanılır. Kullanıcı isterse orijinal fotoğrafın baskın renkleri çıkarılır. Arka plan ayrıştırılmaz; palet ilan metnine otomatik ürün özelliği olarak eklenmez.
+- İlan önizlemesi yalnızca kullanıcının girdiği ad, doğrulanmış açıklama ve durum bilgileriyle oluşur. Kusur, fiyat ve marka çıkarımı; yükleme, satış ve kalıcı kayıt yok. Başka fotoğraf seçme veya paneli kapatma taslağı temizler. Tarayıcı/Windows canlı kabulü bekliyor.
