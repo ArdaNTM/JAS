@@ -103,3 +103,19 @@ Bu taslak #363 ve #349'un doğrulanmış uçlarını birleştirir. Tek mavi ev o
 ### Aktif el kontrolü kesintilerinin ayrılması
 - Aynı yerel oturumda aktif seçim veya yakınlaştırmayı sıfırlayan uygulama olayları ayrı görülür: kareler arası bekleme, yavaş sonuç, örnek alınamaması, yeni sonuç için zaman aşımı, takip hatası. Bir kesinti sonrası yeniden aktif kontrol kurulmadan ikinci sıfırlama sayılmaz. Normal parmak ayırma ve işlenmiş karede uygun el bulunmaması ayrı davranışlardır. Sadece sayılar oturumda tutulur; bu değerler donanım FPS'ini veya neden-sonucu ispatlamaz. El kontrolü kapanınca tanı görünümü temizlenir.
 - Doğrulama: mavi evde aktif tutuş ve normal bırakmayı sırayla dene. Tutuş sırasında elini uzaklaştır; “uygun el bulunamadığı kareye geçiş” ile bir zamanlama kesintisi aynı şey değildir. Oturumu kapatıp yeniden açınca eski sayaçların görünmediğini kontrol et. Sentetik olaylar ve gerçek dedektör oturumunun boş/yavaş/aksayan kareleri sınandı; canlı Windows ve kamera akıcılığı bekliyor.
+
+### Canlı sohbet: tanımadan ilk yanıta
+- Yalnız açık iki yönlü sesli sohbet oturumunda, kabul edilen metinden ilk boş olmayan yanıt parçasına ve varsa mevcut yerel seslendirme isteğinin başlangıcına kadar tarayıcı süreleri gösterilir. Boş parçalar, kalp atışı, yazılı sohbet ve arka plan bildirimi ölçülmez. Ölçüm iptal, yeni yanıt veya kapanan oturumda görünmez; yeni istek, cihaz izni veya kalıcı kayıt eklenmez.
+- Ses olayı yalnız ses oturumu kimliğini taşıdığı için belirli yanıtın oynatılmasını doğrulamaz. Ekrandaki ikinci süre istek başlangıcıdır, duyulan ilk ses değildir. Sahte NDJSON akışıyla gerçek istemci, Türkçe panel ve iptal sınırı otomatik sınanır; canlı Windows ve gerçek ses kabulü bekler.
+
+### Ses oynatma ve kesme
+- Yerel Web Audio oynatıcısı, ancak tarayıcı ses tamponunun başlatılmasını kabul edince oynatma durumunu bildirir. Var olan iç ölçüm adı değişmedi; ölçüm, ses olayının tarayıcıya gelişinden tamponun oynatma için kabulüne kadardır. Yanıt kimliğiyle eşleştirilmiş ilk duyulan ses ölçümü değildir.
+- Ses kesildiğinde oynatıcı ve görsel ölçüm döngüsü gecikmeden kapanır; eski sesin bitiş olayı yeni sesi temizleyemez. Ses verisi veya tarayıcı oynatması başarısız olursa Türkçe açıklama görünür, metin kalır. Gerçek oynatıcı sınıfı taklit ses donanımıyla sınandı; canlı Windows ve hoparlör doğrulaması bekliyor.
+
+### Seslendirme metninde duraklar
+
+Modelin görünen yanıtı veya sohbet geçmişi değiştirilmeden ses kopyası hazırlanır. Başlıklar, liste maddeleri ve ayrı paragraflar durak alırken satıra sığmadığı için bölünmüş düz yazı birleşir. “Dr.”, “Örn.” gibi bilinen kısaltmalar tek başına cümle sonu sayılmaz; uzun metnin sonu korunur. Tamamlanmamış kod blokları ve ham web adresleri okunmaz. Sesli yanıt ve yeniden oynatma aynı yardımcıyı kullanır. Bu otomatik metin testi; Windows, yerel model telaffuzu ve fiziksel hoparlörde duyulan sonuç doğrulanmadı.
+
+### Türkçe canlı sohbette metin ve seslendirme bekleyişini ayırma
+
+Kabul edilen bir konuşma turunda ilk metne ek olarak, ilk metin ile başarılı yanıt akışının tamamlanması arasındaki süre gösterilir. Ayrı değer ilk seslendirme isteğinden mevcut yerel sunucunun başarılı yanıtına kadar geçen süredir. Yarım akış tamamlanmış sayılmaz; hata, kesme, eski oturum veya susturma geç bir başarı ölçümü üretmez. Susturulan turda metin devam eder, eski ses parçaları yeniden ses açıldığında başlatılmaz. Sayılar yalnız o açık oturumda görünür; yeni istek, cihaz açma veya kayıt yoktur. Bunlar hoparlörden duyulan ilk sesin ölçümü değildir. Yerel akış istemcisi, Türkçe panel ve sıralama otomatik sınandı; canlı Windows ve fiziksel ses doğrulaması bekliyor.

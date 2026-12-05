@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { speechChunks } from "../AuraJarvisBridge";
+import { speechChunks } from "./speechPresentation";
 import { synthesizeLocalSpeech } from "../api/client";
 import { OrderedAudioPlayback } from "./orderedAudioPlayback";
 
