@@ -1,5 +1,9 @@
 // Windows CI source-level invariants; Electron native rendering is a local smoke test.
 import assert from "node:assert/strict";
+import test from "node:test";
+import { runInNewContext } from "node:vm";
+import { EventEmitter } from "node:events";
+import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 const main = readFileSync(new URL("../electron-main.cjs", import.meta.url), "utf8");
 const preload = readFileSync(new URL("../electron-preload.cjs", import.meta.url), "utf8");
@@ -79,3 +83,90 @@ const singleMic = readFileSync(new URL("../src/voice/useAuraVoice.ts", import.me
 assert.ok(cockpit.includes("aura:audio-spectrum") && cockpit.includes("prefers-reduced-motion"));
 assert.ok(singleMic.includes("getFloatTimeDomainData") && !singleMic.includes("Math.sin(phase)"));
 console.log("PASS: real spectrum measurement, source isolation, silence and throttling");
+
+test("the Electron HUD relocates an existing panel after unplug and clamps it after resize", () => {
+  const handles = new Map(), windows = [], shortcuts = new Map();
+  let ready, primary = 1, cursor = { x: 0, y: 0 }, dragTick = null;
+  let listed = [{ id: 2, bounds: { x: -1600, y: -200, width: 1600, height: 900 } },
+    { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 } }];
+  class Window extends EventEmitter {
+    constructor(opts) {
+      super();
+      this.bounds = { x: opts.x, y: opts.y, width: opts.width, height: opts.height };
+      this.webContents = Object.assign(new EventEmitter(), {
+        setWindowOpenHandler() {}, send: (_, data) => { this.last = data; }, isDestroyed: () => this.dead === true,
+      });
+      windows.push(this);
+    }
+    getBounds() { return this.bounds; }
+    setBounds(bounds) { this.bounds = bounds; }
+    isDestroyed() { return this.dead === true; }
+    setContentProtection() {}
+    setIgnoreMouseEvents(ignore) { this.ignores = ignore; }
+    setAlwaysOnTop() {}
+    loadURL() {}
+    showInactive() {}
+    focus() {}
+    close() { this.dead = true; this.emit("closed"); }
+  }
+  const screen = Object.assign(new EventEmitter(), {
+    getAllDisplays: () => [...listed], getPrimaryDisplay: () => listed.find(d => d.id === primary),
+    getCursorScreenPoint: () => cursor,
+    getDisplayNearestPoint: () => listed.find(d => cursor.x >= d.bounds.x && cursor.x < d.bounds.x + d.bounds.width),
+  });
+  const app = Object.assign(new EventEmitter(), { whenReady: () => ({ then: fn => { ready = fn; } }) });
+  const electron = {
+    app, BrowserWindow: Window, ipcMain: { handle: (name, fn) => handles.set(name, fn) },
+    nativeImage: { createEmpty() {} }, Tray: class { setToolTip() {} setContextMenu() {} },
+    Menu: { buildFromTemplate() {} },
+    globalShortcut: { register: (name, fn) => shortcuts.set(name, fn) }, screen,
+  };
+  const require = createRequire(import.meta.url);
+  runInNewContext(main, {
+    require: name => name === "electron" ? electron : name === "child_process"
+      ? { spawn: () => assert.fail("HUD started a backend") } : require(name),
+    process: { env: { AURA_HUD_MODE: "1" } }, __dirname: ".",
+    setInterval: fn => { dragTick = fn; return 1; }, clearInterval: () => { dragTick = null; },
+  });
+  ready();
+  const [left, right] = windows;
+  const call = (name, w, ...args) => handles.get("aura-hud-" + name)({ sender: w.webContents }, ...args);
+  const panelId = call("publish-panel", right, { title: "Mavi ev" });
+  let first = call("get-scene", left).panels[0];
+  assert.equal(first.id, panelId);
+  assert.ok(first.x < 0 && first.y >= -192);
+  assert.equal(call("get-scene", right).panels.length, 0);
+  shortcuts.get("Control+Alt+H")();
+  assert.equal(call("drag-start", right, panelId), false);
+  cursor = { x: first.x + 5, y: first.y + 5 };
+  assert.equal(call("drag-start", left, panelId), true);
+  cursor = { x: -12, y: 685 };
+  dragTick();
+  first = call("get-scene", left).panels[0];
+  assert.ok(first.x + 320 <= -8 && first.y + 145 <= 692);
+
+  listed = [{ id: 1, bounds: { x: 0, y: 0, width: 640, height: 420 } }];
+  screen.emit("display-removed");
+  assert.equal(left.isDestroyed(), true);
+  assert.equal(dragTick, null);
+  const recovered = call("get-scene", right).panels[0];
+  assert.equal(recovered.id, panelId);
+  assert.equal(recovered.displayId, 1);
+  assert.equal(recovered.title, "Mavi ev");
+  assert.ok(recovered.x >= 8 && recovered.x + 210 <= 632);
+  assert.ok(recovered.y >= 8 && recovered.y + 145 <= 412);
+
+  listed = [{ id: 1, bounds: { x: -420, y: 100, width: 420, height: 290 } },
+    { id: 3, bounds: { x: 0, y: 0, width: 820, height: 620 } }];
+  screen.emit("display-metrics-changed");
+  const moved = call("get-scene", right).panels[0];
+  assert.equal(moved.id, panelId);
+  assert.ok(moved.x >= -412 && moved.x + 210 <= -8);
+  assert.ok(moved.y >= 108 && moved.y + 145 <= 382);
+  assert.equal(windows.at(-1).ignores, false, "new monitor retains current interaction mode");
+  shortcuts.get("Control+Alt+H")();
+  assert.equal(windows.at(-1).ignores, true);
+});
+
+assert.match(hud, /scene\?\.interactive \? " is-interactive" : ""/);
+assert.match(css, /\.hud-float\.is-interactive\{pointer-events:auto\}/);

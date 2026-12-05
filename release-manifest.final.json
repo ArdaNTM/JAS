@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T23:06:38.269285+00:00",
-  "git_commit": "5b50fb26b5c0f19f1889f4e7ef7cff58684f49d8",
+  "generated_at": "2026-12-05T23:36:34.643776+00:00",
+  "git_commit": "768327bebe01b82cc1e20006924fed3121ea34d0",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:af789a65cde9e9d5769661b2140d90d365a26eafde53cb03f85ad474547aca6e",
+  "release_digest": "sha256:d5c25ab5e048646b5a2fad9611c73a73dabf698ea666a7e0ede1a45429e0e817",
   "file_count": 670,
   "files": [
     {
@@ -46,7 +46,7 @@
     },
     {
       "path": "aura-ui/electron-main.cjs",
-      "sha256": "99cf7fbe9aa2315025e18ac0d3c5a2df1e264813fd21042d51a939aad53b73ba"
+      "sha256": "0da893d652aed00a934f2dccd4e3eb5f486ca802e975fd7e9e9273ec2267db41"
     },
     {
       "path": "aura-ui/electron-preload.cjs",
@@ -578,11 +578,11 @@
     },
     {
       "path": "aura-ui/src/hud.css",
-      "sha256": "08e17f0709825472b16986e426570277ed963d026d2da9701a85ed8a61c9718c"
+      "sha256": "4b16e5e17cb384e8b5ce6ecf785bfb45ed93de05af68fc234ca43943488ba7c0"
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "0162310e5dbcf4a22ef718256260f1ef872d6aa6211fa8a4463dc6936b1dfec7"
+      "sha256": "34b561048690032e79a6159fba829d63d56231ddb52a5af66034603e51f739d7"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
@@ -850,7 +850,7 @@
     },
     {
       "path": "aura-ui/tests/aura-hud-shell.test.mjs",
-      "sha256": "9cbff3709257947b6e2fa035368048a9c4638ee79b404f560c10c627e216c23f"
+      "sha256": "9e560434fa32510450acaa2af3d2d8b45d81a85a077197f2a7fa49aa10e0aae0"
     },
     {
       "path": "aura-ui/tests/recovery-shell.test.mjs",
