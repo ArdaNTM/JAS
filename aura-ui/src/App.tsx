@@ -10,7 +10,9 @@ import { hologramIntentStatus, parseHologramIntent, type HologramAction } from "
 import { changeToyRobot, parseToyRobotDesign, toyRobotTitle, type ToyRobotHistory } from "./components/toyRobotDesign";
 import { DESIGN_COLORS, isDesignColor } from "./components/designRevision";
 import { parseLampDesign, changeLamp, lampDesignTitle, formatShadeWidth, SHADE_WIDTH, type LampHistory } from "./components/lampDesign";
-import { isCreativeModel } from "./components/creativeScenes";
+import { isCreativeModel, roomStyle } from "./components/creativeScenes";
+import OfficeDeskPlacementPicker from "./components/OfficeDeskPlacementPicker";
+import { officeDeskPlacement, parseOfficeDeskPlacement, targetWithOfficeDesk, type OfficeDeskPlacement } from "./components/officeDeskPlacement";
 import CapabilityWorkbench from "./components/CapabilityWorkbench";
 import CapabilityAndToolCenter from "./components/CapabilityAndToolCenter";
 import ChatTranscript, { type ChatTurn } from "./components/ChatTranscript";
@@ -789,6 +791,13 @@ export default function App() {
       setCommand("");
       return;
     }
+    const deskPlacement = parseOfficeDeskPlacement(text);
+    if (deskPlacement) {
+      if (!officeSceneOpen) setLocalSceneStatus("Önce yerel bir 3B çalışma odası aç.");
+      else moveOpenOfficeDesk(deskPlacement);
+      setCommand("");
+      return;
+    }
     const relief = parseDecorativeReliefBrief(text);
     if (relief) {
       setLampHistory(null);
@@ -885,6 +894,15 @@ export default function App() {
   const latestReply = [...chatHistory].reverse().find(turn => turn.role === "assistant");
   const taskHandoffVisible = !voiceReview && voiceTaskDraft && composerMode === "task" && Boolean(command.trim());
   const blocked = systemState !== "idle" || sessionBusy;
+  const officeSceneOpen = mainView === "hud" && hologramModelId === "room-v1" &&
+    Boolean(hologramTarget) && roomStyle(hologramTarget).layout === "office";
+  function moveOpenOfficeDesk(placement: OfficeDeskPlacement) {
+    if (blocked || !officeSceneOpen) return;
+    const next = targetWithOfficeDesk(hologramTarget, placement);
+    if (next === hologramTarget) return;
+    setHologramTarget(next);
+    setLocalSceneStatus("Yerel çalışma masası konumu güncellendi.");
+  }
   const micCapturing = voice.state === "recording" || voice.state === "listening";
   const canReplay = speechEnabled && !blocked && !micCapturing && !fullDuplex.active && !continuousVoice.active;
   const replay = useSpeechReplay(canReplay);
@@ -1074,7 +1092,7 @@ export default function App() {
           <button type="button" className="astral-pill" aria-pressed={continuousVoice.active} disabled={blocked || fullDuplex.active || micCapturing || replay.active} onClick={() => continuousVoice.active ? continuousVoice.stop() : void continuousVoice.start()}>{continuousVoice.active ? "Dinlemeyi kapat" : "Sürekli dinle"}</button>
           <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : "Görevi gönder"}</button>
         </form>
-        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Lambaya biraz yaklaş · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Robotun üst görünüşünü aç · Yüz kabuğunu mavi yap · Robotu yüzde 20 büyüt · Geri al · Yinele" : "3B komutları: Modele biraz yaklaş · Parçaları ayır · Birleştir · Sola döndür"}</p>}
+        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Lambaya biraz yaklaş · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Robotun üst görünüşünü aç · Yüz kabuğunu mavi yap · Robotu yüzde 20 büyüt · Geri al · Yinele" : officeSceneOpen ? "Çalışma odası: Çalışma masasını sola taşı · Çalışma masasının yerini sıfırla" : "3B komutları: Modele biraz yaklaş · Parçaları ayır · Birleştir · Sola döndür"}</p>}
         {mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget && lampHistory && (
           <section aria-label="Abajur genişliği ayarı" className="astral-chips">
             <button type="button" className="astral-pill" disabled={blocked || lampHistory.current.shadeWidth <= SHADE_WIDTH.min}
@@ -1095,6 +1113,8 @@ export default function App() {
             </label>
           </section>
         )}
+        {officeSceneOpen && <OfficeDeskPlacementPicker current={officeDeskPlacement(hologramTarget).id}
+          disabled={blocked} onSelect={moveOpenOfficeDesk} />}
         {voice.state === "transcribing" && <button type="button" className="astral-pill"
           onClick={voice.cancelTranscription}>Ses metni beklemeyi iptal et</button>}
         {voice.state !== "unavailable" && voice.message && <div role={voice.state === "error" ? "alert" : "status"} className="astral-status">{voice.message}</div>}

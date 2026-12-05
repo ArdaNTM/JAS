@@ -1,4 +1,5 @@
 import { makeRelief, reliefProfileFromTitle } from "./decorativeRelief.ts";
+import { officeDeskPlacement } from "./officeDeskPlacement.ts";
 import * as THREE from "three";
 import { lampRenderStyle, SHADE_WIDTH } from "./lampDesign.ts";
 
@@ -228,10 +229,10 @@ function makeRoom(request: string) {
     mesh.position.set(...pos); g.add(mesh);
     return mesh;
   };
-  function table(x: number, z: number, width: number, depth: number, y: number) {
-    box(furniture, wood, [width,.065,depth], [x,y,z]);
+  function table(x: number, z: number, width: number, depth: number, y: number, parent = furniture) {
+    box(parent, wood, [width,.065,depth], [x,y,z]);
     for (const dx of [-1,1]) for (const dz of [-1,1])
-      box(furniture, dark, [.045,y+.78,.045], [x+dx*(width/2-.08),(y-.84)/2,z+dz*(depth/2-.07)]);
+      box(parent, dark, [.045,y+.78,.045], [x+dx*(width/2-.08),(y-.84)/2,z+dz*(depth/2-.07)]);
   }
 
   box(floor, base, [3.7,.16,2.95], [0,-.96,0]);
@@ -252,15 +253,18 @@ function makeRoom(request: string) {
   for (const y of [-.254,.684]) box(shell, trim, [1.12,.043,.105], [.47,y,-1.28]);
 
   if (style.layout === "office") {
-    table(.55,-.77,1.40,.57,-.13);
-    box(furniture, dark, [.62,.34,.06], [.65,.121,-.91]).name = "Monitör";
-    box(furniture, lightGlass, [.56,.278,.018], [.65,.129,-.867]);
-    box(furniture, dark, [.27,.037,.13], [.65,-.08,-.85]);
-    box(furniture, trim, [.38,.023,.10], [.65,-.085,-.59]);
-    cylindrical(furniture, dark, .17,.24,.055,[.54,-.784,-.05]);
-    cylindrical(furniture, dark, .029,.031,.29,[.54,-.604,-.05]);
-    soft(furniture, accent, [.27,.065,.25], [.54,-.435,-.05]).name = "Ofis sandalyesi";
-    soft(furniture, accent, [.25,.24,.064], [.54,-.251,.139]);
+    const desk = group("Çalışma masası ve sandalye");
+    desk.position.x = officeDeskPlacement(request).offset;
+    furniture.add(desk);
+    table(.55,-.77,1.40,.57,-.13,desk);
+    box(desk, dark, [.62,.34,.06], [.65,.121,-.91]).name = "Monitör";
+    box(desk, lightGlass, [.56,.278,.018], [.65,.129,-.867]);
+    box(desk, dark, [.27,.037,.13], [.65,-.08,-.85]);
+    box(desk, trim, [.38,.023,.10], [.65,-.085,-.59]);
+    cylindrical(desk, dark, .17,.24,.055,[.54,-.784,-.05]);
+    cylindrical(desk, dark, .029,.031,.29,[.54,-.604,-.05]);
+    soft(desk, accent, [.27,.065,.25], [.54,-.435,-.05]).name = "Ofis sandalyesi";
+    soft(desk, accent, [.25,.24,.064], [.54,-.251,.139]);
     box(furniture, wood, [.35,.96,.49], [-1.47,-.34,-.88]);
     for (const y of [-.62,-.36,-.10,.14]) box(furniture, trim, [.37,.028,.52], [-1.46,y,-.88]);
   } else if (style.layout === "studio") {
