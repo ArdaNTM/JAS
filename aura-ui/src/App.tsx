@@ -61,7 +61,7 @@ import {
 } from "./voice/sessionState";
 
 import VoiceTranscriptReview from "./components/VoiceTranscriptReview";
-import { appendReviewedText, COMPOSER_TEXT_LIMIT, stageVoiceReview, type ReviewedTranscript, type VoiceCaptureSource, type VoiceHudShortcut } from "./voice/reviewTranscript";
+import { appendReviewedText, COMPOSER_TEXT_LIMIT, stageVoiceReview, type ReviewedTranscript, type VoiceCaptureSource, type VoiceHudShortcut, type VoiceRecognitionEvidence } from "./voice/reviewTranscript";
 import { useSpeechReplay } from "./voice/useSpeechReplay";
 import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
@@ -250,8 +250,8 @@ export default function App() {
   const commandInputRef = useRef<HTMLInputElement>(null);
   const [voiceReview, setVoiceReview] = useState<ReviewedTranscript | null>(null);
   const [replayRate, setReplayRate] = useState(1);
-  const stageTranscript = useCallback((value: string, source: VoiceCaptureSource) => {
-    setVoiceReview(pending => stageVoiceReview(pending, value, source));
+  const stageTranscript = useCallback((value: string, source: VoiceCaptureSource, evidence: VoiceRecognitionEvidence) => {
+    setVoiceReview(pending => stageVoiceReview(pending, value, source, evidence));
   }, []);
   const [toyRobotHistory, setToyRobotHistory] = useState<ToyRobotHistory | null>(null);
   const [lampHistory, setLampHistory] = useState<LampHistory | null>(null);
@@ -293,13 +293,13 @@ export default function App() {
   const [telemetry, setTelemetry] =
     useState<string[]>([]);
 
-  const voice = useAuraVoice((directive) => stageTranscript(directive, "microphone"));
-  const continuousVoice = useContinuousAuraVoice((directive) => stageTranscript(directive, "continuous"));
+  const voice = useAuraVoice((directive, evidence) => stageTranscript(directive, "microphone", evidence));
+  const continuousVoice = useContinuousAuraVoice((directive, evidence) => stageTranscript(directive, "continuous", evidence));
 
   const fullDuplex = useFullDuplexAura(
     (directive, liveConversation) => {
       if ((!liveConversation || !sendConversation(directive, "live"))) {
-        stageTranscript(directive, "full-duplex");
+        stageTranscript(directive, "full-duplex", { kind: "aura-session" });
       }
     },
     (status) => {
