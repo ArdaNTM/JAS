@@ -6,6 +6,7 @@ import SceneHandModelCheck from "./SceneHandModelCheck";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { HologramAction } from "./hologramIntent";
 import * as THREE from "three";
+import { sceneDrawingDensity } from "./sceneDrawingDensity";
 import { CanvasHologramRenderer } from "./CanvasHologramRenderer";
 import { createMotorScenePoseCache } from "./motorScenePoseCache";
 import { getCylinderPose, wrapEngineCycle, type EngineStroke } from "./engineCycle";
@@ -290,6 +291,9 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const [wireframe, setWireframe] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const [canvasPreview, setCanvasPreview] = useState(false);
+  const [economyDrawing, setEconomyDrawing] = useState(false);
+  const economyDrawingRef = useRef(false);
+  const refreshDrawingDensity = useRef<() => void>(() => {});
   const [playing, setPlaying] = useState(() => !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [speed, setSpeed] = useState(1);
   const [angle, setAngle] = useState(0);
@@ -432,7 +436,6 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     const canvasMode = renderer instanceof CanvasHologramRenderer;
     setCanvasPreview(canvasMode);
     setUnavailable(false);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.domElement.style.cssText =
       "display:block;width:100%;height:100%;cursor:grab;touch-action:none";
     host.appendChild(renderer.domElement);
@@ -503,8 +506,14 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     );
     scene.add(halo);
 
+    let appliedDensity = 0;
     const resize = () => {
       if (disposed) return;
+      const density = sceneDrawingDensity(window.devicePixelRatio, economyDrawingRef.current, canvasMode);
+      if (density !== appliedDensity) {
+        renderer.setPixelRatio(density);
+        appliedDensity = density;
+      }
       const width = Math.max(host.clientWidth, 1);
       const height = Math.max(host.clientHeight, 1);
       renderer.setSize(width, height, false);
@@ -515,6 +524,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
 
     const observer = new ResizeObserver(resize);
     observer.observe(host);
+    refreshDrawingDensity.current = resize;
     resize();
 
     const canvas = renderer.domElement;
@@ -685,6 +695,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       cancelAnimationFrame(frame);
       observer.disconnect();
       cameraReset.current = () => {};
+      refreshDrawingDensity.current = () => {};
       applyHandPreview.current = () => false;
       applySceneZoom.current = () => false;
       applySceneTurn.current = () => false;
@@ -726,6 +737,13 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       {active && !unavailable && <div className="astral-scene-toolbar" aria-label="3B görünüm kontrolleri">
         <button type="button" className="astral-pill" aria-pressed={sceneFocused}
           onClick={() => setFocusedScene(sceneFocused ? null : sceneKey)}>Sahneye odaklan</button>
+        <button type="button" className="astral-pill" aria-pressed={economyDrawing}
+          title="Yalnız 3B çizimin piksel yoğunluğunu sınırlar; model ve kamera değişmez."
+          onClick={() => {
+            economyDrawingRef.current = !economyDrawingRef.current;
+            setEconomyDrawing(economyDrawingRef.current);
+            refreshDrawingDensity.current();
+          }}>Hafif çizim</button>
         <button type="button" className="astral-pill" aria-expanded={showCameraControls}
           aria-controls={showCameraControls ? "aura-scene-camera-controls" : undefined}
           onClick={() => setControlsScene(showCameraControls ? null : sceneKey)}>{showCameraControls ? "Kamera panelini kapat" : "Kamera ve el kontrolü"}</button>
