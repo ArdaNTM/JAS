@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import LocalQuarantineHandoff from "./LocalQuarantineHandoff";
 import { compareLocalSourceDigest, MAX_SOURCE_BYTES } from "./localSourceDigest";
 import { quarantineReviewStages, type SourceComparison } from "./quarantineReviewStages";
 
@@ -64,5 +65,6 @@ export default function LocalSourceDigestCheck({ expected, proposedTests }: { ex
       </button>
       {notice && <p role="status">{notice}</p>}
     </details>
+    {!busy && <LocalQuarantineHandoff key={comparison} expected={expected} comparison={comparison} proposedTests={proposedTests} />}
   </section>;
 }

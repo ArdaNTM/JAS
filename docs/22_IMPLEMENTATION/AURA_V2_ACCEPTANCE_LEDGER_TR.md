@@ -46,3 +46,7 @@ Bu kayıt 117 V1 yeteneğini değiştirmez. “Plan”, “otomatik kanıt” ve
 - Karantina özeti karşılaştırması: açıkça seçilen imzasız yerel JSON, paneldeki doğrulanmış bekleyen özet/sayı çiftleriyle karşılaştırılır. Yalnız sayısal fark gösterilir; yetki, test sonucu veya imza çıkarılmaz. Canlı Windows doğrulaması bekliyor.
 - Windows derleme regresyonu: karantina karşılaştırma bileşeni ve veri yardımcısı büyük/küçük harf duyarsız çözümlemede ayrıdır; TS/TSX gövde çakışmaları otomatik aranır. Canlı Windows doğrulaması ayrı kalır.
 - İnceleme zinciri dilimi: gerçek karantina taslağında yerel bayt eşleşmesi, önerilen test sayısı ve bekleyen Owner adımı ayrı gösterilir. Kaynak eşleşmesi bağımsız doğrulama veya yetki üretmez; dosya değişimi/kapanış yerel sonucu temizler.
+
+### Karantina: açık Owner inceleme adımları
+- Bekleyen taslakta, mevcut yerel özet karşılaştırmasını ve önerilen test sayısını içeren imzasız inceleme notu ayrıca önizlenebilir ve istenirse yerel .txt olarak indirilebilir. Not, bağımsız kaynak/lisans, test kanıtı ve Owner kararını açık iş olarak bırakır; yerel kaynak adı, baytlar veya dosya yolu içermez.
+- Okuma devam ederken not gösterilmez; özet sonucu değiştiğinde önizleme tekrar açılmalıdır. Otomatik testler durum bağımsızlığı ve gerçek bileşen girişini doğrular; tarayıcı indirmesi veya gerçek Owner kararı değildir.
