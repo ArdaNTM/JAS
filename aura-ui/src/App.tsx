@@ -1,5 +1,6 @@
 import AstralCore from "./components/AstralCore";
 import AstralAtmosphere from "./components/AstralAtmosphere";
+import { astralActivity } from "./spatial/astralActivity";
 import SystemDrawer, { type DrawerSection } from "./components/SystemDrawer";
 import "./astral-hud.css";
 import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
@@ -859,11 +860,20 @@ export default function App() {
     setAssistantDirective(text);
     setAssistantRequestId(current => current + 1);
   }
+  const activity = astralActivity({
+    session: visibleSessionState,
+    task: systemState,
+    discoveryRunning: taskState === "GITHUB KEŞFİ",
+    sceneVisible: mainView === "hud" && Boolean(hologramTarget),
+    operationError: Boolean(error),
+  });
   return <>
     <div className="astral-dashboard">
       <AstralAtmosphere />
       <header className="astral-top">
-        <div className="astral-brand" data-online={isHealthyStatus(coreStatus)}><i /><b>AURA <span style={{color:"#00e7f1"}}>//</span> CORE</b><small>Core: {durumMetni(coreStatus)} · Gateway: {durumMetni(gatewayStatus)}</small></div>
+        <div className="astral-brand" data-online={isHealthyStatus(coreStatus)}><i /><b>AURA <span style={{color:"#00e7f1"}}>//</span> CORE</b><small>Core: {durumMetni(coreStatus)} · Gateway: {durumMetni(gatewayStatus)}</small>
+          <span className="astral-activity-badge" data-mode={activity.mode} role="status">{activity.label}</span>
+        </div>
         <div className="astral-actions">
           {llmOffline && <span className="astral-degraded" role="status">LLM OFFLINE / DEGRADED</span>}
           <button type="button" className="astral-pill" aria-pressed={speechEnabled} onClick={() => {
