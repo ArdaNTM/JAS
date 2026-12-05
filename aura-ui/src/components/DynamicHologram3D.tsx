@@ -258,6 +258,7 @@ const labels: Record<VisualizationModelId, string> = {
   "house-v1": "MİMARİ KONSEPT",
   "character-v1": "KARAKTER KONSEPTİ",
   "room-v1": "İÇ MEKÂN KONSEPTİ",
+  "lamp-v1": "MASA LAMBASI KONSEPTİ",
 };
 const formatModelUnits = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 });
 const extentLabel = ({ width, height, depth }: SceneExtents) =>
@@ -266,6 +267,7 @@ const creativeExportNames: Record<CreativeModelId, string> = {
   "house-v1": "aura-ev.glb",
   "character-v1": "aura-karakter.glb",
   "room-v1": "aura-ic-mekan.glb",
+  "lamp-v1": "aura-masa-lambasi.glb",
 };
 
 export type HologramControls = { perform: (action: HologramAction) => boolean };
