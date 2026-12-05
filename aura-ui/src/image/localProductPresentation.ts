@@ -1,4 +1,4 @@
-import { reviewedProductText, type ProductDraftFields } from "./localProductDraft.ts";
+import { confirmedPhotoNotes, reviewedProductText, type ProductDraftFields } from "./localProductDraft.ts";
 
 // 1280×1280 RGBA, PNG overhead and base64 expansion fit within this bound.
 const MAX_PNG_DATA_URL = 10 * 1024 * 1024;
@@ -17,11 +17,15 @@ function escapeHtml(text: string): string {
 }
 
 /** Standalone static review document. The PNG is freshly encoded from local canvas pixels. */
-export function localProductPresentation(fields: ProductDraftFields, pngDataUrl: string): string {
+export function localProductPresentation(fields: ProductDraftFields, pngDataUrl: string, notes: readonly string[] = []): string {
   const { title, details, condition } = reviewedProductText(fields);
   if (!title || pngDataUrl.length > MAX_PNG_DATA_URL || !PNG_DATA_URL.test(pngDataUrl)) return "";
   const block = (heading: string, value: string) => value
     ? `<section><h2>${heading}</h2><p>${escapeHtml(value)}</p></section>` : "";
+  const confirmed = confirmedPhotoNotes(notes);
+  const observations = confirmed.length
+    ? `<section><h2>Fotoğraf gözlemleri (elle doğrulandı)</h2><ul>${confirmed.map(note => `<li><bdi>${escapeHtml(note)}</bdi></li>`).join("")}</ul></section>`
+    : "";
   return `<!doctype html>
 <html lang="tr">
 <head>
@@ -35,7 +39,7 @@ body{margin:0;padding:24px;color:#18323a;background:#edf5f4;font:1rem/1.5 system
 article{margin:auto;max-width:62rem;background:white;padding:clamp(1rem,4vw,3rem);border:1px solid #a7c7c4;border-radius:1rem}
 header{margin-bottom:1.5rem;border-bottom:1px solid #a7c7c4}
 header p{font-size:.875rem;letter-spacing:.08em;color:#3b625e}
-h1,h2,p{overflow-wrap:anywhere}
+h1,h2,p,li{overflow-wrap:anywhere}
 h1{font-size:clamp(1.6rem,5vw,3rem);margin:.35em 0;line-height:1.12}
 h2{font-size:1.1rem;margin:0}
 section p{margin-top:.25rem}
@@ -50,7 +54,7 @@ footer{margin-top:1.5rem;color:#3b625e;font-size:.875rem}
 <body><main><article>
 <header><p>ÜRÜN SUNUMU · İNCELEME TASLAĞI</p><h1>${escapeHtml(title)}</h1></header>
 <div class="layout"><figure class="photo"><img alt="Seçilen orijinal fotoğraf" src="${pngDataUrl}"></figure>
-<div>${block("Ürün bilgileri", details)}${block("Ürün durumu", condition)}</div></div>
+<div>${block("Ürün bilgileri", details)}${block("Ürün durumu", condition)}${observations}</div></div>
 <footer>Bu taslak seçilen fotoğrafı ve elle girilen bilgileri içerir. Satış ilanı değildir.</footer>
 </article></main></body>
 </html>`;
