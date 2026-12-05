@@ -28,3 +28,7 @@ Bu kayıt 117 V1 yeteneğini değiştirmez. “Plan”, “otomatik kanıt” ve
 ### Tek seferlik yerel hatırlatma
 - Zaman kuralında “Bir kez”, seçili gün/saat dilimi için tek tarihi önizler. Kullanıcı ayrıca oturum hatırlatmasını başlatırsa görünür HUD bildirimi en fazla bir kez gelir, sonra kural durur. Uygulama dışında çalışmaz, bildirim biriktirmez ve disk/ajanda işlemi başlatmaz.
 - Otomatik kanıt: geçersiz/geçmiş tarih, yaz saati boşluğu ve yinelenen saat, uyku sonrası geç bildirim, manuel durdurma ve panelin gerçek SSR girişi. Gerçek Windows takvimi/uyku ve tarayıcı etkileşimi bekliyor.
+
+### Türkçe cümleden yerel hatırlatma taslağı
+- Araçlar → Zaman kuralı taslağı: “Yarın saat 09:00’da günlük özeti hatırlat” ve sınırlı bugün / her gün / her sabah / hafta içi benzerleri, seçili saat dilimine göre yalnız düzenlenebilir alanları doldurur. Tarihleri önizlemek ve daha sonra yerel hatırlatmayı başlatmak ayrı adımlardır. Cümle veya çalıştırma ayarı saklanmaz; herhangi bir görev otomatik çalıştırılmaz.
+- Otomatik kanıt: Türkçe büyük harf / kesme işareti, Berlin–UTC yerel gün farkı, yaz saati geçişi, geçersiz/belirsiz girdi ve gerçek panelin SSR girişi. Fiziksel Windows etkileşimi doğrulanmış değildir.

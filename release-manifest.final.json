@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T12:37:11.774666+00:00",
-  "git_commit": "a0cdec8480e964c8158e919136a60ae0c7f38e9b",
+  "generated_at": "2026-12-05T13:36:18.687035+00:00",
+  "git_commit": "d96063d870aec97f9766747c26224040fd4a7816",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:6d69f457b27fe564dc85c323e892a3d192361cf05ca30d7688ee8ae2364baf79",
-  "file_count": 606,
+  "release_digest": "sha256:f30d833c3448dc562b29a0491e88ea3bc92bf030a9e7405cf2da84de3b79534b",
+  "file_count": 607,
   "files": [
     {
       "path": ".gitattributes",
@@ -131,6 +131,10 @@
     {
       "path": "aura-ui/src/automation/sessionReminder.ts",
       "sha256": "b2404cb2801a7eb9f3e7d850b7938c280a0ac78bbb77575ba9b702eee3daa675"
+    },
+    {
+      "path": "aura-ui/src/automation/turkishScheduleBrief.ts",
+      "sha256": "2a726a6accedf2cfdd15f809d96bbbf81a398b2d72b908a5e8fdce04e6499ef3"
     },
     {
       "path": "aura-ui/src/automation/useDiskWarning.ts",
@@ -322,7 +326,7 @@
     },
     {
       "path": "aura-ui/src/components/ScheduleDraftPreview.tsx",
-      "sha256": "e087d1dd2df1a9db9c2d6d90de19bc7549dbcd0d3d03ecd3e4907e661bb829be"
+      "sha256": "f125d0c25e19f32f05301a00618e60e35f58abbb7672cd37ded0aec24ec35b76"
     },
     {
       "path": "aura-ui/src/components/SemanticIntentReview.tsx",
