@@ -1,3 +1,4 @@
+import { DEFAULT_TOY_ARM_POSE, type ToyArmPose } from "./toyArmOperation.ts";
 import { makeRelief, reliefProfileFromTitle } from "./decorativeRelief.ts";
 import * as THREE from "three";
 import { lampRenderStyle, SHADE_WIDTH } from "./lampDesign.ts";
@@ -140,7 +141,7 @@ function makeHouse(style: ReturnType<typeof creativeStyle>) {
   model.scale.setScalar(style.scale);
   return model;
 }
-function makeCharacter(style: ReturnType<typeof creativeStyle>, toy = false) {
+function makeCharacter(style: ReturnType<typeof creativeStyle>, toy = false, arms: ToyArmPose = DEFAULT_TOY_ARM_POSE) {
   const model = group(toy ? "Oyuncak robot konsepti" : "Karakter modeli");
   const head = group("Baş"), torso = group("Gövde"), limbs = group("Eklem ve uzuvlar");
   head.userData.explodeDirection = [0, 1, 0];
@@ -176,14 +177,24 @@ function makeCharacter(style: ReturnType<typeof creativeStyle>, toy = false) {
   box(torso, accent,[.16,.09,.04],[0,.43,.268]);
   for (const x of [-1,1]) {
     round(limbs, bright,[.14,.15,.139],[x*.45,.68,0]);
-    if (style.robotic) {
+    if (toy) {
+      const partId = x < 0 ? "toy.arm.left" : "toy.arm.right";
+      const pivot = group(x < 0 ? "Sol kol" : "Sağ kol");
+      pivot.userData.partId = partId;
+      pivot.position.set(x*.45,.68,0);
+      if (arms[partId]) pivot.rotation.z = x * THREE.MathUtils.degToRad(arms[partId]);
+      box(pivot, primary,[.18,.48,.21],[x*.03,-.32,0]).rotation.z = x*.15;
+      round(pivot, pale,[.115,.13,.11],[x*.08,-.62,.02]);
+      limbs.add(pivot);
+      box(limbs, primary,[.20,.46,.24],[x*.20,-.45,0]);
+    } else if (style.robotic) {
       box(limbs, primary,[.18,.48,.21],[x*.48,.36,0]).rotation.z = x*.15;
       box(limbs, primary,[.20,.46,.24],[x*.20,-.45,0]);
     } else {
       round(limbs, primary,[.15,.34,.16],[x*.47,.39,0]).rotation.z = x*.18;
       round(limbs, dark,[.14,.37,.15],[x*.19,-.45,0]);
     }
-    round(limbs, pale,[.115,.13,.11],[x*.53,.06,.02]);
+    if (!toy) round(limbs, pale,[.115,.13,.11],[x*.53,.06,.02]);
     box(limbs, dark,[.28,.15,.40],[x*.197,-.83,.08]);
   }
   model.add(limbs, torso, head);
@@ -327,7 +338,10 @@ function makeLamp(request: string) {
 }
 
 export function makeCreativeScene(modelId: CreativeModelId, request: string) {
-  if (modelId === "toy-robot-v1") return makeCharacter({ ...toyRobotRenderStyle(request), modern: false, robotic: true }, true);
+  if (modelId === "toy-robot-v1") {
+    const style = toyRobotRenderStyle(request);
+    return makeCharacter({ ...style, modern: false, robotic: true }, true, style.arms);
+  }
   if (modelId === "room-v1") return makeRoom(request);
   if (modelId === "lamp-v1") return makeLamp(request);
   if (modelId === "relief-v1") return makeRelief(reliefProfileFromTitle(request));
