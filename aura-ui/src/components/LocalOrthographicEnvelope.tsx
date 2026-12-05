@@ -1,4 +1,5 @@
 import { useState } from "react";
+import EnvelopeMockupEditor from "./EnvelopeMockupEditor";
 import OrthographicStillRegion from "./OrthographicStillRegion";
 import type { StillDimensions } from "../spatial/orthographicStill";
 import {
@@ -54,10 +55,14 @@ export default function LocalOrthographicEnvelope() {
   const [sources, setSources] = useState<StillSources>({});
   const [stillView, setStillView] = useState<OrthographicViewId>("front");
   const [pickerVersion, setPickerVersion] = useState(0);
+  const [mockupOpen, setMockupOpen] = useState(false);
   const [outcome, setOutcome] = useState<EnvelopeOutcome | null>(null);
-  const invalidate = () => { setOutcome(null); setSample(false); };
+  const invalidate = () => { setMockupOpen(false); setOutcome(null); setSample(false); };
   return <details className="astral-card" onToggle={event => {
-    if (!event.currentTarget.open) setPickerVersion(version => version + 1);
+    if (!event.currentTarget.open) {
+      setPickerVersion(version => version + 1);
+      setMockupOpen(false);
+    }
   }}>
     <summary>Üç görünüşten yaklaşık kutu</summary>
     <p>Ön, yan ve üst görünüşler perspektifsiz, aynı nesneye ait ve eksenlerle hizalı olmalı.
@@ -86,6 +91,7 @@ export default function LocalOrthographicEnvelope() {
     </details>
     <form onSubmit={event => {
       event.preventDefault();
+      setMockupOpen(false);
       setOutcome(estimateOrthographicEnvelope(parseMeasurement(reference), {
         front: parseView(views.front), side: parseView(views.side), top: parseView(views.top),
       }));
@@ -111,7 +117,7 @@ export default function LocalOrthographicEnvelope() {
         <button type="submit" className="astral-pill">Kutuyu hesapla</button>
         <button type="button" className="astral-pill" onClick={() => {
           setReference(String(DEMO_REFERENCE_MM)); setViews(stringViews(DEMO_VIEWS)); setSources({});
-          setPickerVersion(version => version + 1); setSample(true); setOutcome(null);
+          setPickerVersion(version => version + 1); setSample(true); setOutcome(null); setMockupOpen(false);
         }}>Karton kutu örneğini doldur</button>
         <button type="button" className="astral-pill" onClick={() => {
           setReference(""); setViews(stringViews()); setSources({}); setPickerVersion(version => version + 1); invalidate();
@@ -119,5 +125,10 @@ export default function LocalOrthographicEnvelope() {
       </div>
     </form>
     {outcome && <OrthographicEnvelopeResult outcome={outcome} sample={sample} sources={sources} />}
+    {outcome?.kind === "envelope" && <button type="button" className="astral-pill"
+      aria-expanded={mockupOpen} onClick={() => setMockupOpen(open => !open)}>
+      {mockupOpen ? "Temsili kutu taslağını kapat" : "Düzenlenebilir temsili kutu aç"}
+    </button>}
+    {outcome?.kind === "envelope" && mockupOpen && <EnvelopeMockupEditor measured={outcome.dimensions} />}
   </details>;
 }

@@ -18,10 +18,10 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   const output = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "--experimental-strip-types", script], { encoding: "utf8" });
   const report = JSON.parse(output);
   assert.equal(report.comparedToAstra, false);
-  assert.equal(report.results.length, 56);
+  assert.equal(report.results.length, 57);
   assert.equal(report.results.length, engineeringTasks.length);
   assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 43);
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 13);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 14);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");
@@ -62,4 +62,14 @@ test("ES-056 applies only the explicitly chosen side to the same revision", asyn
   const actual = report.results.find(row => row.id === "ES-056").actual;
   assert.equal(actual.selectedId, "toy.arm.right");
   assert.equal(actual.rejectedStale, true);
+});
+
+test("ES-057 exports the revised three-view mockup without changing source measurements", async () => {
+  const { runEngineeringStudio } = await import("../benchmarks/run-engineering-studio.mjs");
+  const report = await runEngineeringStudio();
+  const result = report.results.find(row => row.id === "ES-057");
+  assert.equal(result.result, "geçti", result.detail);
+  assert.equal(result.actual.measuredMm.width, 80);
+  assert.equal(result.actual.draftMm.width, 90);
+  assert.equal(result.actual.triangles, 12);
 });
