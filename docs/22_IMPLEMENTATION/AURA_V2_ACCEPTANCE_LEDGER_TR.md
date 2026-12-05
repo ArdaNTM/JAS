@@ -52,3 +52,5 @@ Temel #317: etkin el oturumunda kare hazırlama/çıkarım ayrımı ve sabit tut
 2. Türkçe kısa bir komut kaydet; gerekirse metni düzelt ve yalnızca görev taslağına ekle. Gönderince oyuncak robotu göster; renk veya ölçek değiştir, geri al, GLB'yi yeniden aç. Ayrı kayıtta metin beklemeyi iptal et ve geç taslağın gelmediğini doğrula.
 3. Ayrı bir test TXT dosyasında kaynak bağlamını aç, farkı denetle ve ayrı kopya indir. Klavyeyle panel sekmelerini kontrol et. Bu canlı adımların kabulü henüz yapılmadı; sentetik bileşim testi gerçek mikrofon, kamera veya ekran okuyucu sonucu değildir.
 - Sessiz HUD görev durumu yalnızca açıkça seçildiği oturumda görünür. Etkin görev için gözlenen bitiş/başarısızlık olayları veya mevcut Owner bekleme durumu kısa sabit metinle gösterilir; ses, yeni istek, onay, olay içeriği veya kalıcı kayıt yok. Canlı Windows doğrulaması bekler.
+
+- Astral HUD klavye geçişi: Tab ile çalışma alanına veya sohbet/görev alanına atla; görev alanı devre dışıysa klavye odağı formda kalır. 3B alanını kapatınca odak geri döner. Gerçek Windows/Electron görsel ve ekran okuyucu kabulü ayrı.

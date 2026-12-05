@@ -3,6 +3,7 @@ import { parseDecorativeReliefBrief, reliefTitle } from "./components/decorative
 import AstralCore from "./components/AstralCore";
 import AstralAtmosphere from "./components/AstralAtmosphere";
 import { astralActivity } from "./spatial/astralActivity";
+import { focusAstralComposer } from "./spatial/astralNavigation";
 import SystemDrawer, { type DrawerSection } from "./components/SystemDrawer";
 import "./astral-hud.css";
 import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
@@ -249,6 +250,13 @@ export default function App() {
   const conversationPending = useRef(false);
   const [command, setCommand] = useState("");
   const commandInputRef = useRef<HTMLInputElement>(null);
+  const composerFormRef = useRef<HTMLFormElement>(null);
+  const workspaceRef = useRef<HTMLElement>(null);
+
+  function focusComposer() {
+    return focusAstralComposer(commandInputRef.current, composerFormRef.current);
+  }
+
   const [voiceReview, setVoiceReview] = useState<ReviewedTranscript | null>(null);
   const [replayRate, setReplayRate] = useState(1);
   const stageTranscript = useCallback((value: string, source: VoiceCaptureSource) => {
@@ -946,6 +954,16 @@ export default function App() {
   });
   return <>
     <div className="astral-dashboard">
+      <nav className="astral-skip-links" aria-label="Klavye erişimi">
+        <a href="#aura-main-workspace" onClick={event => {
+          if (!workspaceRef.current) return;
+          event.preventDefault();
+          workspaceRef.current.focus();
+        }}>Çalışma alanına geç</a>
+        <a href="#aura-composer" onClick={event => {
+          if (focusComposer()) event.preventDefault();
+        }}>Sohbet veya görev alanına geç</a>
+      </nav>
       <AstralAtmosphere paused={ambientPaused} />
       <header className="astral-top">
         <div className="astral-brand" data-online={isHealthyStatus(coreStatus)}><i /><b>AURA <span style={{color:"#00e7f1"}}>//</span> CORE</b><small>Core: {durumMetni(coreStatus)} · Gateway: {durumMetni(gatewayStatus)}</small>
@@ -974,14 +992,22 @@ export default function App() {
           <button type="button" className="astral-pill" onClick={() => showDrawer()}>Sistem Çekirdeği &amp; Evrim{approvals.length ? " · " + approvals.length : ""}</button>
         </div>
       </header>
-      {mainView === "capabilities" ? <CapabilityAndToolCenter onInsertDirective={value => { setCommand(value); setComposerMode("task"); setVoiceTaskDraft(false); setMainView("hud"); }} /> :
-        <main className={"astral-stage" + (hologramTarget ? " astral-stage-projection" : "")}>
+      <main id="aura-main-workspace" ref={workspaceRef} tabIndex={-1}
+        aria-label={mainView === "capabilities" ? "Yetenek ve Araç Merkezi" : "AURA çalışma alanı"}
+        className={mainView === "capabilities" ? "astral-capability-workspace" : "astral-stage" + (hologramTarget ? " astral-stage-projection" : "")}>
+        {mainView === "capabilities" ? <CapabilityAndToolCenter onInsertDirective={value => {
+          setCommand(value); setComposerMode("task"); setVoiceTaskDraft(false); setMainView("hud"); focusComposer();
+        }} /> : <>
           {!hologramTarget && <AstralCore state={visibleSessionState} amplitude={visibleSessionState === "speaking" ? audioEnergy : Math.max(micEnergy, voice.amplitude)} docked={false} />}
           {hologramTarget && <div className="astral-projection">
             <DynamicHologram3D ref={hologramControls} target={hologramTarget} modelId={hologramModelId} active={true} onInspect={blocked ? undefined : inspectPart} />
-            <button type="button" className="astral-pill" onClick={() => { setLocalSceneStatus(""); setHologramTarget(""); setLampHistory(null); setToyRobotHistory(null); }}>3B çalışma alanını kapat</button>
+            <button type="button" className="astral-pill" onClick={() => {
+              setLocalSceneStatus(""); setHologramTarget(""); setLampHistory(null); setToyRobotHistory(null);
+              focusComposer();
+            }}>3B çalışma alanını kapat</button>
           </div>}
-        </main>}
+        </>}
+      </main>
       <footer className="astral-bottom">
         {error && <div role="alert" className="astral-degraded">{error}</div>}
         {voiceReview && <VoiceTranscriptReview pending={voiceReview} blocked={blocked}
@@ -1044,7 +1070,8 @@ export default function App() {
           <button type="button" className="astral-pill" aria-pressed={composerMode === "task"}
             onClick={() => setComposerMode("task")}>Görev / 3B</button>
         </div>
-        <form className="astral-command" onSubmit={handleSubmit}>
+        <form id="aura-composer" ref={composerFormRef} tabIndex={-1} aria-label="AURA sohbet ve görev alanı"
+          className="astral-command" onSubmit={handleSubmit}>
           <button type="button" className="astral-pill" disabled={!voice.available || blocked || fullDuplex.active || continuousVoice.active || replay.active} onClick={voice.state === "recording" || voice.state === "listening" ? voice.stop : voice.start}>{voice.state === "recording" || voice.state === "listening" ? "Durdur" : "Mikrofon"}</button>
           <input ref={commandInputRef} aria-label={composerMode === "chat" ? "AURA sohbet mesajı" : "AURA görev taslağı"}
             aria-describedby={composerMode === "task" && hologramTarget && mainView === "hud" ? "aura-scene-command-help" : undefined}
