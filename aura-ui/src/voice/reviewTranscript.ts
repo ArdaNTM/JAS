@@ -10,21 +10,27 @@ export function appendReviewedText(current: string, reviewed: string): string | 
 }
 
 export type VoiceCaptureSource = "microphone" | "continuous" | "full-duplex";
-export type VoiceHudShortcut = "status" | "capabilities" | "hud";
+export const HUD_SHORTCUT_LABELS = {
+  status: "Sistem durumunu göster",
+  capabilities: "Yetenek merkezini aç",
+  hud: "Ana ekrana dön",
+  agenda: "Ajandamı göster",
+} as const;
+export type VoiceHudShortcut = keyof typeof HUD_SHORTCUT_LABELS;
 
 export interface ReviewedTranscript {
   text: string;
   source: VoiceCaptureSource;
 }
 
-const HUD_SHORTCUTS: ReadonlyMap<string, VoiceHudShortcut> = new Map([
-  ["sistem durumunu göster", "status"],
-  ["yetenek merkezini aç", "capabilities"],
-  ["ana ekrana dön", "hud"],
-]);
+const HUD_SHORTCUTS = new Map(
+  (Object.entries(HUD_SHORTCUT_LABELS) as Array<[VoiceHudShortcut, string]>)
+    .map(([id, label]) => [label.toLocaleLowerCase("tr-TR"), id] as const),
+);
 
 /** Matches only whole Turkish phrases, after optional leading wake word and punctuation. */
 export function voiceHudShortcut(transcript: string): VoiceHudShortcut | null {
+  if (!transcript || transcript.length > 120 || /[\r\n]/u.test(transcript)) return null;
   const cleaned = transcript.normalize("NFC").toLocaleLowerCase("tr-TR").trim()
     .replace(/^aura(?:\s*[,.:;!?-]\s*|\s+)/u, "")
     .replace(/[.!?…]+$/u, "").trim().replace(/\s+/gu, " ");

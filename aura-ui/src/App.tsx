@@ -61,8 +61,9 @@ import {
 } from "./voice/sessionState";
 
 import AuraVoiceComposer from "./components/AuraVoiceComposer";
+import LocalNavigationHelp from "./components/LocalNavigationHelp";
 import VoiceTranscriptReview from "./components/VoiceTranscriptReview";
-import { appendReviewedText, stageVoiceReview, type ReviewedTranscript, type VoiceCaptureSource, type VoiceHudShortcut } from "./voice/reviewTranscript";
+import { appendReviewedText, stageVoiceReview, voiceHudShortcut, type ReviewedTranscript, type VoiceCaptureSource, type VoiceHudShortcut } from "./voice/reviewTranscript";
 import { useSpeechReplay } from "./voice/useSpeechReplay";
 import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
@@ -796,6 +797,12 @@ export default function App() {
       return;
     }
     setVoiceTaskDraft(false);
+    const navigation = voiceHudShortcut(text);
+    if (navigation) {
+      navigateHudShortcut(navigation);
+      setCommand("");
+      return;
+    }
     if (isAsteroidPreviewRequest(text)) {
       showDrawer("games");
       setCommand("");
@@ -896,6 +903,7 @@ export default function App() {
   const latestReply = [...chatHistory].reverse().find(turn => turn.role === "assistant");
   const taskHandoffVisible = !voiceReview && voiceTaskDraft && composerMode === "task" && Boolean(command.trim());
   const blocked = systemState !== "idle" || sessionBusy;
+  const localNavigationDraft = composerMode === "task" && Boolean(voiceHudShortcut(command));
   const micCapturing = voice.state === "recording" || voice.state === "listening";
   const canReplay = speechEnabled && !blocked && !micCapturing && !fullDuplex.active && !continuousVoice.active;
   const replay = useSpeechReplay(canReplay);
@@ -914,12 +922,14 @@ export default function App() {
     setVoiceReview(null);
     commandInputRef.current?.focus();
   }
-  function applyVoiceHudShortcut(shortcut: VoiceHudShortcut) {
-    if (!voiceReview || blocked) return;
+  function navigateHudShortcut(shortcut: VoiceHudShortcut) {
     // Keep this a closed, UI-only switch. Never forward a recognized shortcut to Core.
     switch (shortcut) {
       case "status":
         showDrawer();
+        break;
+      case "agenda":
+        showDrawer("agenda");
         break;
       case "capabilities":
         setMainView("capabilities");
@@ -930,6 +940,10 @@ export default function App() {
         setDrawer(false);
         break;
     }
+  }
+  function applyVoiceHudShortcut(shortcut: VoiceHudShortcut) {
+    if (!voiceReview || blocked) return;
+    navigateHudShortcut(shortcut);
     setVoiceReview(null);
   }
   function adjustOpenLampShade(delta: number) {
@@ -1069,8 +1083,9 @@ export default function App() {
               else { setCommand(value); if (!value.trim()) setVoiceTaskDraft(false); }
             }} />
           <button type="button" className="astral-pill" aria-pressed={continuousVoice.active} disabled={blocked || fullDuplex.active || micCapturing || replay.active} onClick={() => continuousVoice.active ? continuousVoice.stop() : void continuousVoice.start()}>{continuousVoice.active ? "Dinlemeyi kapat" : "Sürekli dinle"}</button>
-          <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : "Görevi gönder"}</button>
+          <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localNavigationDraft ? "Yerel kısayolu aç" : "Görevi gönder"}</button>
         </form>
+        {composerMode === "task" && <LocalNavigationHelp />}
         <p id="aura-composer-key-help" className="astral-status">Enter gönderir. Shift + Enter yeni satır açar.</p>
         {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
         {mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget && lampHistory && (
