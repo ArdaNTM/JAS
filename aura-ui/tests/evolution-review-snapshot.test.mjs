@@ -113,6 +113,9 @@ test("real evolution HUD starts with read-only Turkish instructions and no appro
     assert.match(html, /AURA GELİŞİM İNCELEMESİ/);
     assert.match(html, /Sahip onayı ve imzalama ayrı yetkilerdir/);
     assert.match(html, /aria-expanded="false"/);
+    assert.match(html, /DURUM DOĞRULANMADI/);
+    assert.match(html, /Gelişim durumu kontrol ediliyor/);
+    assert.doesNotMatch(html, /GELİŞTİRME · KAPALI|aria-pressed=/);
     assert.doesNotMatch(html, /PRIMAL ANCHOR|TRUSTED OWNER REVIEW|localhost:8766|href=/);
   } finally { await server.close(); }
 });

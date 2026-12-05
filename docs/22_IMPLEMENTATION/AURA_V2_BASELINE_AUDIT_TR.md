@@ -62,3 +62,7 @@ Sistem paneli artık yalnızca Core'un seçili görev için yayımladığı dör
 ### Salt okunur gelişim incelemesini yeniden deneme
 
 Hedefler ve karantina taslakları birlikte yüklenir; bir yanıt veya JSON gövdesi 5 saniyede tamamlanmazsa iki okuma iptal edilir ve hiçbir kısmi kanıt gösterilmez. Yerel oturum yetkisi ve zaman aşımı farklı Türkçe durumlar üretir. Açık panelden kullanıcı yalnızca iki mevcut GET işlemini yeniden deneyebilir; kapanan panelin geç yanıtı işlenmez. Tekrarlanan kanıt kimlikleri veya tutarsız toplam doğrulanmış görünmez. Bu onay, imza, kaynak yürütme veya yetki değişikliği değildir. Gerçek yerel Windows oturumu ayrıca doğrulanacaktır.
+
+### Sürekli gelişim durumunun bilinmediği anlar
+
+Sürekli gelişim durumunda servis yanıtı veya zorunlu sahip/bağımsız doğrulama/Gateway bilgisi alınamazsa düğme “kapalı” yerine “durum doğrulanmadı” gösterir ve değişiklik yapmaz. Yalnız mevcut durum isteği veya kullanıcının açık düğme seçimi kullanılır. Eski durum cevabı yeni seçimi ezmez. Zamanında tamamlanmayan ayar isteği kendiliğinden tekrarlanmaz; sunucudaki sonuç okunana kadar doğrulanmış sayılmaz. Oturum kapanınca bekleyen tarayıcı isteği iptal edilir; daha önce sunucuya ulaşmış ayrı işlem için geri alma iddiası yoktur. Otomatik yarış/iptal testleri ve Türkçe Vite görünümü doğrulandı; gerçek yetkili Windows oturumu henüz denenmedi.
