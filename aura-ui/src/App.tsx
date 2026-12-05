@@ -19,6 +19,7 @@ import EvolutionReviewPanel from "./components/EvolutionReviewPanel";
 import SemanticIntentReview from "./components/SemanticIntentReview";
 import { parseLocalPanelIntent } from "./components/localPanelIntent";
 import OfflinePhotoStudio from "./components/OfflinePhotoStudio";
+import LocalOrthographicEnvelope from "./components/LocalOrthographicEnvelope";
 import LocalAsteroidPreview from "./components/LocalAsteroidPreview";
 import { isAsteroidPreviewRequest } from "./spatial/asteroidFlight";
 import LocalDocumentPreview from "./components/LocalDocumentPreview";
@@ -1161,7 +1162,7 @@ export default function App() {
         </section><ChatTranscript turns={chatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active}
           conversationStartBlocked={blocked || micCapturing || continuousVoice.active} /></>,
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
-        image: <><LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /></>,
+        image: <><LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /><LocalOrthographicEnvelope /></>,
         games: <LocalAsteroidPreview />,
         documents: <LocalDocumentPreview />,
         agenda: <LocalCalendarPreview />,

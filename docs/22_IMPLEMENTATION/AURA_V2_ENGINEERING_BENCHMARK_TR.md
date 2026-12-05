@@ -1,13 +1,13 @@
 # Engineering Studio kıyası, sürüm 1
 
-53 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-053 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
+54 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-054 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
 
 ```sh
 cd aura-ui
 node --disable-warning=ExperimentalWarning --experimental-strip-types benchmarks/run-engineering-studio.mjs
 ```
 
-- **Otomatik:** On sabit görev. Sentetik düzeltilmiş Türkçe metin el ile girilen 3B komutla aynı koda ulaşır. Lamba parçası/ölçüsü/geri alma, robot ölçeği, GLB yazıp yerel okuyucuda açma ve GLB içindeki grup adları, gerçek STL yeniden okuma ve izinli komutun sınırı ve seçili abajurun açık yüzey kontrolü ölçülür. Node ortamında GLB FileReader uyumluluk katmanı vardır; gerçek tarayıcı ve mikrofon çalıştırılmaz.
+- **Otomatik:** On bir sabit görev. Sentetik düzeltilmiş Türkçe metin el ile girilen 3B komutla aynı koda ulaşır. Lamba parçası/ölçüsü/geri alma, robot ölçeği, GLB yazıp yerel okuyucuda açma ve GLB içindeki grup adları, gerçek STL yeniden okuma ve izinli komutun sınırı ve seçili abajurun açık yüzey kontrolü ölçülür. Node ortamında GLB FileReader uyumluluk katmanı vardır; gerçek tarayıcı ve mikrofon çalıştırılmaz.
 - **Üretim girişi:** Kullanıcı arayüzü veya henüz uygulanmamış gerçek iş akışı gerektirir. Her görevin adımı ve ayrı kanıtı listelenir. Destek eksikse sonuç «çalıştırılmadı» kalmalıdır.
 - **Donanım:** Windows, gerçek mikrofon, kamera veya yerel GPU gerektiren işler. Kullanıcı donanımı veya izinleri program tarafından kullanılmaz.
 
@@ -15,6 +15,8 @@ node --disable-warning=ExperimentalWarning --experimental-strip-types benchmarks
 
 Gerçek karşılaştırma yapılmadı; rapor her zaman `comparedToAstra: false` üretir. Doğrudan karşılaştırma imkânı yoksa sonraki bir raporda yalnız kaynaklı tahmini fark verilebilir. GLB/STL model birimleri fiziksel ölçü veya baskı doğrulaması değildir.
 
-ES-052 yerel oyuncak robot dosyasını, düzenleme geçmişini, uzuvların yüzey ağını ve yeniden okunan GLB içindeki iki kararlı kol kimliği/dönüşümünü tek akışta ölçer. Çıktıda on başarılı otomatik kontrol ve çalıştırılmamış 43 görev ayrı kalır. Dosya seçici, indirme ve gerçek Windows tarayıcısı ayrıca doğrulanmalıdır.
+ES-052 yerel oyuncak robot dosyasını, düzenleme geçmişini, uzuvların yüzey ağını ve yeniden okunan GLB içindeki iki kararlı kol kimliği/dönüşümünü tek akışta ölçer. Çıktıda on bir başarılı otomatik kontrol ve çalıştırılmamış 43 görev ayrı kalır. Dosya seçici, indirme ve gerçek Windows tarayıcısı ayrıca doğrulanmalıdır.
 
 ES-053 iki sınırlı maket bloğunun birleşik çerçevedeki kutularını 0,1 birim ayrık, bitişik ve 0,1 birim örtüşür durumda karşılaştırır (tolerans 0,001 model birimi). Bu, gerçek yüzey teması veya çarpışma deneyi değildir.
+
+ES-054 sentetik karton kutunun üç ayrı piksel ölçeğini bilinen 20 mm çizgiyle dönüştürür; 80 × 50 × 30 mm yaklaşık kutu verir. Bilinçli olarak 10 mm çelişen genişlikte kutu üretilmez. Fotoğraf, perspektif düzeltme, kapalı yüzey tahmini veya fiziksel doğruluk testi değildir.
