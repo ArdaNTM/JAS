@@ -67,6 +67,7 @@ import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
 import { useFullDuplexAura } from "./voice/useFullDuplexAura";
 import FullDuplexPanel from "./FullDuplexPanel";
+import type { ConversationReplyProbe, ConversationReplyTiming } from "./voice/conversationReplyTiming";
 import AuraJarvisBridge from "./AuraJarvisBridge";
 import { useTaskEvents } from "./hooks/useTaskEvents";
 import { useEventAnnouncements } from "./voice/useEventAnnouncements";
@@ -225,6 +226,13 @@ export default function App() {
   const [chatHistory, setChatHistory] = useState<ChatTurn[]>([]);
   const [assistantHistory, setAssistantHistory] = useState<Array<{role: "user" | "assistant"; content: string}>>([]);
   const activeReplyId = useRef<string | null>(null);
+  const visibleReplyProbeRef = useRef<ConversationReplyProbe | undefined>(undefined);
+  const [replyProbe, setReplyProbe] = useState<ConversationReplyProbe>();
+  const [replyMeasurement, setReplyMeasurement] = useState<{ probe: ConversationReplyProbe; timing: ConversationReplyTiming } | null>(null);
+  const handleReplyTiming = useCallback((probe: ConversationReplyProbe, timing: ConversationReplyTiming | null) => {
+    if (activeReplyId.current !== probe.replyId || visibleReplyProbeRef.current !== probe) return;
+    setReplyMeasurement(timing ? { probe, timing } : null);
+  }, []);
   const handleAssistantDelta = useCallback((delta: string) => {
     setLlmOffline(false);
     setChatHistory((current) => current.map((turn) =>
@@ -309,6 +317,15 @@ export default function App() {
       else if (status === "error") setSessionState("error");
     },
   );
+
+  const validReplyProbe = fullDuplex.conversationActive && replyProbe?.sessionId === fullDuplex.sessionId
+    && replyProbe?.replyId === activeReplyId.current ? replyProbe : undefined;
+  visibleReplyProbeRef.current = validReplyProbe;
+  const visibleReplyTiming = validReplyProbe && replyMeasurement?.probe === validReplyProbe ? replyMeasurement.timing : null;
+  useEffect(() => {
+    setReplyProbe(current => fullDuplex.conversationActive && current?.sessionId === fullDuplex.sessionId ? current : undefined);
+    setReplyMeasurement(current => fullDuplex.conversationActive && current?.probe.sessionId === fullDuplex.sessionId ? current : null);
+  }, [fullDuplex.conversationActive, fullDuplex.sessionId]);
 
   const handleVoiceStatus = useCallback((
     status: "processing" | "ready" | "speaking" | "error",
@@ -735,11 +752,15 @@ export default function App() {
 
   function sendConversation(text: string, origin: "typed" | "live" = "typed"): boolean {
     if (blocked || conversationPending.current || !text.trim() || text.length > 4000) return false;
+    const acceptedAt = performance.now();
     conversationPending.current = true;
     const history = chatHistory.filter(turn => turn.conversation && turn.role !== "tool" && turn.content.trim())
       .slice(-8).map(turn => ({ role: turn.role as "user" | "assistant", content: turn.content.slice(0, 4000) }));
     const replyId = makeId();
     activeReplyId.current = replyId;
+    setReplyMeasurement(null);
+    setReplyProbe(origin === "live" && fullDuplex.sessionId
+      ? { replyId, sessionId: fullDuplex.sessionId, acceptedAt } : undefined);
     setAssistantHistory(history);
     setChatHistory(current => [...current,
       { id: makeId(), role: "user" as const, content: text, conversation: true },
@@ -1123,7 +1144,7 @@ export default function App() {
           <button type="button" className="astral-pill" aria-pressed={announcements.enabled}
             disabled={!speechEnabled} onClick={announcements.toggle}>{announcements.enabled ? "Bildirimleri sustur" : "Sesli bildirimleri aç"}</button>
           {announcements.feedback && <p role="status">{announcements.feedback}</p>}
-        </section><ChatTranscript turns={chatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active}
+        </section><ChatTranscript turns={chatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active} replyTiming={visibleReplyTiming}
           conversationStartBlocked={blocked || micCapturing || continuousVoice.active} /></>,
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
         image: <><LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /></>,
@@ -1133,6 +1154,6 @@ export default function App() {
         tools: <><StageCControlPanel /><ScheduleDraftPreview reminder={localReminder} /><LocalMailReview /><details><summary>Kurgusal e-posta örneği</summary><LocalReplyPreview /></details><LocalTaskPreview /><DuckingPreview /><LocalModelReadiness /><details><summary>Model yönlendirme örneği</summary><LocalRoutePreview /></details><LocalParallelResearch /><DeviceInventoryPreview /><LocalPluginManifest /><LocalPatchReview /><CapabilityWorkbench /></>,
       }} />
     </div>
-    <AuraJarvisBridge conversationOnly={conversationOnly} directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} sessionActive={fullDuplex.active} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} />
+    <AuraJarvisBridge conversationOnly={conversationOnly} directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} sessionActive={fullDuplex.active} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} replyProbe={validReplyProbe} onReplyTiming={handleReplyTiming} />
   </>;
 }

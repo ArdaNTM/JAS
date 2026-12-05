@@ -11,3 +11,14 @@ Bu belge kurulum izni veya canlı test sonucu değildir. Öncelik, aday sürüm�
 7. **Evrim:** Araştırma ve hareket azaltma denemelerinin testte geçmesi, canlı otomatik evrim demek değildir. Mevcut uzak depolamayı veya izin kurallarını değiştirme; izinsiz zamanlayıcı, ağ erişimi veya arka plan kurulumunu açma.
 
 Kabulden sonra yalnızca doğrulanmış aday aktarılır. Her başarısız kontrolde hangi adımın durduğu ve önceki kurulumun değişip değişmediği yazılır.
+
+## Ayrı ölçüm turları: mavi ev ve Türkçe konuşma
+
+Bu izole aday yerel el kesintisi ve yanıt sürelerini aynı sürümde gösterir. Aşağıdaki turları ayrı yap; ikinci tur için kamera gerekmez. Hiçbir ölçüm tek başına gecikmenin nedenini kanıtlamaz.
+
+1. **Mavi ev:** Aynı görüntü alanında fareyle döndürmeyi, sonra el kontrolünü ayrıca açıp on saniye tutarak döndürmeyi karşılaştır. Normal bırakma, elin kadrajdan çıkması ve yeniden tutmayı ayrı dene. Kaynak örneği aralığı, algılayıcının işlediği kareler ve aktif tutuşu sıfırlayan olaylar ayrı değerlerdir. Normal bırakma bir kesinti olarak sayılmamalı; uygun el bulunmayan işlenmiş kareyi zaman aşımıyla karıştırma. El kontrolü kapanınca tanıyı, kamera kapanınca görüntüyü görmemelisin.
+2. **Tek seferlik ses:** İzin verip ses ölçümünü aç. Aynı Türkçe cümleyi önce soğuk, sonra en az üç sıcak denemede kullan. “Durdur”dan yazının gelmesine kadar geçen süreyi ayrı yaz. İptal edilen denemeyi toplama katma.
+3. **İki yönlü sohbet:** Ayrı sohbet oturumunda kabul edilen metinden ilk yanıta, ilk yanıttan metin akışının tamamlanmasına ve seslendirme isteğinden yerel sunucu yanıtına kadar olan değerleri not al. Bir yanıtta tamamlanmadan susturmayı dene; metin devam etmeli, susturulan eski ses kendiliğinden başlamamalı. Sunucu yanıtı veya tarayıcı ses zamanlaması hoparlörde duyulan an değildir. Canlı duyulan tepkiyi ayrı kaydet.
+4. **Sonuç:** Yalnız aday commit’ini, başarılı/başarısız adımı, sayısal süre veya sayaç özetini ve gözlenen davranışı paylaş. Görüntü, ses ya da konuşma metni gerekmez. Bir test başarısız olursa çalışan AURA kurulumu olduğu gibi kalır.
+
+Birleşik otomatik sınama sentetik cihaz olaylarında iki akışın sayaçlarını ve temizleme sınırlarını kontrol eder. Gerçek kamera, mikrofon, hoparlör, GPU, Windows ve daha akıcı el kontrolü henüz doğrulanmadı.
