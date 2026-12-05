@@ -3,7 +3,7 @@ import { boundedDesignScale, DESIGN_COLORS as colors, isDesignColor as colorName
 export const SHADE_WIDTH = { min: 80, standard: 116, max: 180 } as const;
 export const STEM_HEIGHT = { min: 90, standard: 124, max: 160 } as const;
 export const BASE_WIDTH = { min: 70, standard: 96, max: 140 } as const;
-type Lamp = { color: Color; scale: number; shadeWidth: number; stemHeight: number; baseWidth: number };
+export type Lamp = { color: Color; scale: number; shadeWidth: number; stemHeight: number; baseWidth: number };
 type Command = { kind: "new"; color: Color } | { kind: "color"; color: Color }
   | { kind: "scale"; delta: number } | { kind: "shade"; width: number } | { kind: "stem"; height: number } | { kind: "base"; width: number } | { kind: "undo" | "redo" };
 export type LampHistory = DesignHistory<Lamp>;
