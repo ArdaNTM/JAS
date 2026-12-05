@@ -62,3 +62,20 @@ test("previews triangle parts from an offline AURA house export", async () => {
     else globalThis.FileReader = previous;
   }
 });
+
+test("reopens the exported revised lamp as a local mesh", async () => {
+  const previous = globalThis.FileReader;
+  globalThis.FileReader = BrowserFileReader;
+  try {
+    const asset = await exportCreativeGlb(makeCreativeScene("lamp-v1", "Masa lambası · mavi · ölçek %120"));
+    const json = parseGlb(asset);
+    assert.ok(json.nodes.some(node => node.name === "Abajur"));
+    assert.ok(json.nodes.some(node => node.name === "Masa lambası konsepti" && Math.abs((node.scale?.[0] ?? node.matrix?.[0]) - 1.2) < 1e-7));
+    const { parts, assembly } = readLocalGlbModel(asset);
+    assert.ok(parts.length >= 3);
+    assert.ok(assembly.points.length > 27);
+  } finally {
+    if (previous === undefined) delete globalThis.FileReader;
+    else globalThis.FileReader = previous;
+  }
+});

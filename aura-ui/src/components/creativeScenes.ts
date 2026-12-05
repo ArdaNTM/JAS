@@ -1,7 +1,13 @@
 import * as THREE from "three";
+import { lampRenderStyle } from "./lampDesign.ts";
 
-export type CreativeModelId = "house-v1" | "character-v1" | "room-v1";
+export type CreativeModelId = "house-v1" | "character-v1" | "room-v1" | "lamp-v1";
 export const creativeParts = {
+  "lamp-v1": [
+    { id: "Abajur", details: "Renkli dekoratif başlık; ışık ve elektrik hesabı değildir." },
+    { id: "Gövde", details: "Temsili bağlantı ve gövde." },
+    { id: "Taban", details: "Konsept taban; üretim ölçüsü değildir." },
+  ],
   "house-v1": [
     { id: "Çatı", details: "Çatıyı ayırarak iç planı ve mekânların yerleşimini gör." },
     { id: "Cephe", details: "Dış duvarlar, pencereler, giriş ve taşıyıcı olmayan cephe detayları." },
@@ -21,7 +27,7 @@ export const creativeParts = {
 } as const;
 
 export function isCreativeModel(id: string): id is CreativeModelId {
-  return id === "house-v1" || id === "character-v1" || id === "room-v1";
+  return id === "house-v1" || id === "character-v1" || id === "room-v1" || id === "lamp-v1";
 }
 
 const fold = (text: string) => text.toLocaleLowerCase("tr-TR").normalize("NFKD")
@@ -275,8 +281,33 @@ function makeRoom(request: string) {
   return model;
 }
 
+function makeLamp(request: string) {
+  const { color, scale } = lampRenderStyle(request);
+  const model = group("Masa lambası konsepti");
+  const shade = group("Abajur"), stem = group("Gövde"), base = group("Taban");
+  shade.userData.explodeDirection = [0, 1, 0];
+  stem.userData.explodeDirection = [1, 0, 0];
+  base.userData.explodeDirection = [0, -1, 0];
+  const cylinder = (parent: THREE.Group, surface: THREE.Material, top: number, bottom: number, height: number, y: number) => {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(top, bottom, height, 24), surface);
+    mesh.position.y = y;
+    parent.add(mesh);
+  };
+  const finish = mat(color), steel = mat(0x475568, .55), warm = mat(0xffe6bc);
+  cylinder(base, steel, .42, .48, .13, -.83);
+  cylinder(base, finish, .40, .42, .045, -.75);
+  cylinder(stem, steel, .06, .085, 1.24, -.10);
+  cylinder(stem, finish, .115, .085, .12, .48);
+  cylinder(shade, finish, .24, .58, .48, .79);
+  cylinder(shade, warm, .53, .53, .03, .55);
+  model.add(shade, stem, base);
+  model.scale.setScalar(scale);
+  return model;
+}
+
 export function makeCreativeScene(modelId: CreativeModelId, request: string) {
   if (modelId === "room-v1") return makeRoom(request);
+  if (modelId === "lamp-v1") return makeLamp(request);
   const style = creativeStyle(modelId, request);
   return modelId === "house-v1" ? makeHouse(style) : makeCharacter(style);
 }

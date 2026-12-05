@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T00:04:49.607090+00:00",
-  "git_commit": "a0cdec8480e964c8158e919136a60ae0c7f38e9b",
+  "generated_at": "2026-12-05T00:36:23.944267+00:00",
+  "git_commit": "04e0e501a9c8282c8fc626bb90976a724712b7e8",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:def0dfe8264c1630659434c9dee95df6b2bca130f03503a0a83bbcd7464ed02f",
-  "file_count": 607,
+  "release_digest": "sha256:8924669971fa4f0bae035c2ccb6f1a4fb0a6aeb86f7a687f0a88f497e49dfd1f",
+  "file_count": 608,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "a8536ea9bc0882615761852d795f18fa4454d1323cf88f94f60b18a77a00ae01"
+      "sha256": "97f5dd7f59aad6c4f62686c2d0b798bffdfbd0f02c9fe2e2031968eb9e27d92f"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -206,7 +206,7 @@
     },
     {
       "path": "aura-ui/src/components/creativeScenes.ts",
-      "sha256": "d49b8fb7ceacb8172b8a8b1d9ee3757439e2636fd62dc16398eeeef4e84a1635"
+      "sha256": "b7fb00f7797c6c29c2d610e31e5cec55d1fd30a36592b65d61241fcd39a3bbb4"
     },
     {
       "path": "aura-ui/src/components/DeviceInventoryPreview.tsx",
@@ -218,7 +218,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "ad125bfe5cf965d2544cd43548c7e84c1f1bf094d6cd29064c24be9f7f6960e2"
+      "sha256": "3a407d07d99b5d52665063506c55a649cbe58d6a06b0249135e099438567200c"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -235,6 +235,10 @@
     {
       "path": "aura-ui/src/components/HudGameStudio.tsx",
       "sha256": "fcf0bbf8aa32cd6f8857779ad6206300c7828944b786041e7b69207f220b76fb"
+    },
+    {
+      "path": "aura-ui/src/components/lampDesign.ts",
+      "sha256": "53582fabe80258a99694f74c3219358197a13e9cd820b03f77ddbe88bfee49ce"
     },
     {
       "path": "aura-ui/src/components/local-motion-pilot.css",
