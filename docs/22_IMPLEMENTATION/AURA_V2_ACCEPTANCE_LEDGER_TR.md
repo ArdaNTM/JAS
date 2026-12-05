@@ -46,3 +46,7 @@ Bu kayıt 117 V1 yeteneğini değiştirmez. “Plan”, “otomatik kanıt” ve
 - Yerel belge projesi dilimi: iki açıkça seçilen geçici karşılaştırma alanı aynı adlı/numaralı dosyaları ayrı tutar. Geçiş aktif önizlemeyi, aramayı ve bekleyen okuma işini kapatır; geri dönüldüğünde önceki okuma sonucu yeni oturuma geçemez. Ayrım yalnız bu yerel belge paneli kapsamındadır; kalıcı/hesap geneli proje yalıtımı değildir. Sentetik testler var, Windows tarayıcı kabulü bekliyor.
 
 - Yerel belge projesinde arama kapsamı başlangıçta boş. Kullanıcı tek tek kaynakları veya o sırada listelenen belgelerin tümünü seçer; sonradan eklenen dosyalar seçime otomatik dahil edilmez. Seçili dosya kaldırılırsa arama ve kaynak raporu kapsam yeniden gözden geçirilene kadar durur. Kayıt ve ağ yok; gerçek Windows kabulü ayrı.
+
+### Yerel belgelerde tüm sözcüklerle karşılaştırma
+- Ekli belgeler karşılaştırmasında "Tüm sözcükler aynı kaynak konumunda" seçeneği, sıradan bağımsız tam sözcüklerin tamamını tek satır/paragraf/sayfa/hücre içinde arar. Tam ifade varsayılanı ve sıralı sözcük eşleşmesi korunur. Yalnız açık projedeki açıkça seçilen kaynaklar aranır; kaynak çıkarılırsa arama ve rapor kapalı kalır.
+- Otomatik kanıt: Türkçe büyük/küçük harf, ayrı konumların birleşmemesi, çıkarılan kaynak, JSON kaynak etiketi ve gerçek görünüm denetimi (SSR). Windows tarayıcı etkileşimi ve fiziksel indirme ayrıca doğrulanmalıdır. Ağ, hesap veya yeni kalıcı kayıt yok.

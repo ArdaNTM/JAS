@@ -1,5 +1,6 @@
 import { selectDocumentProject, storeDocumentProjectSources, type LocalDocumentProject, type LocalDocumentProjects, type LocalDocumentSession } from "../documents/localDocumentProjects";
 import LocalCitationContext from "./LocalCitationContext";
+import LocalComparisonModePicker from "./LocalComparisonModePicker";
 import LocalCitationCopy from "./LocalCitationCopy";
 import LocalLineRevision from "./LocalLineRevision";
 import { supportsLocalLineRevision } from "../documents/localLineRevision";
@@ -12,7 +13,7 @@ import {
 } from "../documents/localTablePreview";
 
 import {
-  addLocalSource, compareLocalSources, MAX_COMPARISON_SOURCES, MAX_MATCHES_PER_SOURCE, removeLocalSource, scopeLocalSources, type LocalSource,
+  addLocalSource, compareLocalSources, type LocalComparisonMode, MAX_COMPARISON_SOURCES, MAX_MATCHES_PER_SOURCE, removeLocalSource, scopeLocalSources, type LocalSource,
 } from "../documents/localDocumentComparison";
 
 import { findLocalCells, localCellExcerpt, type LocalSheet } from "../documents/localXlsx";
@@ -127,7 +128,7 @@ function LocalDocumentProjectPanel({ sources, setSources }: {
   const [batchResult, setBatchResult] = useState<{ added: number; skipped: { position: number; name: string; explanation: string }[] } | null>(null);
   const [pdfInfo, setPdfInfo] = useState<{total: number; read: number; shortened: boolean} | null>(null);
   const [activeSource, setActiveSource] = useState<LocalSource | null>(null);
-  const [compareMode, setCompareMode] = useState<"phrase" | "ranked">("phrase");
+  const [compareMode, setCompareMode] = useState<LocalComparisonMode>("phrase");
   const [compareQuery, setCompareQuery] = useState("");
   const [compareSourceIds, setCompareSourceIds] = useState<readonly number[]>([]);
   const [includeExcerpts, setIncludeExcerpts] = useState(false);
@@ -245,7 +246,7 @@ function LocalDocumentProjectPanel({ sources, setSources }: {
   const { sources: scopedSources, missing: scopeMissing } = useMemo(
     () => scopeLocalSources(sources, compareSourceIds), [sources, compareSourceIds]);
   const missingSourceIds = compareSourceIds.filter(id => !sources.some(source => source.id === id));
-  const comparisons = useMemo(() => compareMode === "phrase" ? compareLocalSources(scopedSources, compareQuery) : [],
+  const comparisons = useMemo(() => compareMode === "ranked" ? [] : compareLocalSources(scopedSources, compareQuery, compareMode),
     [scopedSources, compareQuery, compareMode]);
   const rankedIndex = useMemo(() => compareMode === "ranked" && scopedSources.length > 0 ? buildRankedIndex(scopedSources) : null,
     [scopedSources, compareMode]);
@@ -421,16 +422,10 @@ function LocalDocumentProjectPanel({ sources, setSources }: {
             className="mt-2 block w-full rounded border border-cyan-900 p-2"
             onChange={event => { setCompareQuery(event.currentTarget.value); setIncludeExcerpts(false); }} />
         </label>
-        <label className="block text-sm">Arama biçimi
-          <select value={compareMode} className="ml-2 rounded border border-cyan-900 p-1"
-            onChange={event => {
-              setCompareMode(event.currentTarget.value === "ranked" ? "ranked" : "phrase");
-              setIncludeExcerpts(false);
-            }}>
-            <option value="phrase">Tam ifade</option>
-            <option value="ranked">Sözcük eşleşmesine göre sırala</option>
-          </select>
-        </label>
+        <LocalComparisonModePicker mode={compareMode} onMode={mode => {
+          setCompareMode(mode);
+          setIncludeExcerpts(false);
+        }} />
         <fieldset className="space-y-2 rounded border border-cyan-900 p-2">
           <legend className="px-1 text-sm">Aranacak kaynaklar</legend>
           <div className="astral-chips">
@@ -486,7 +481,7 @@ function LocalDocumentProjectPanel({ sources, setSources }: {
             <span className="break-all text-xs text-cyan-300">Kaynak #{hit.sourceId}: {hit.name}, {hit.citation}</span>
             <pre className="whitespace-pre-wrap break-words text-xs">{hit.leading ? "… " : ""}{hit.text}{hit.trailing ? " …" : ""}</pre>
             <LocalCitationCopy sourceId={hit.sourceId} name={hit.name} citation={hit.citation} />
-            <LocalCitationContext key={compareQuery} sources={scopedSources} sourceId={hit.sourceId} number={hit.number} />
+            <LocalCitationContext key={compareMode + ":" + compareQuery} sources={scopedSources} sourceId={hit.sourceId} number={hit.number} />
           </li>)}</ol>
         </>}
         {comparisons.length > 0 && <p className="text-xs text-slate-400">
@@ -500,7 +495,7 @@ function LocalDocumentProjectPanel({ sources, setSources }: {
               <span className="text-xs text-cyan-300">{line.citation}</span>
               <pre className="whitespace-pre-wrap break-words text-xs">{line.startsMidLine ? "… " : ""}{line.text}{line.shortened ? " …" : ""}</pre>
               <LocalCitationCopy sourceId={source.id} name={source.name} citation={line.citation} />
-              <LocalCitationContext key={compareQuery} sources={scopedSources} sourceId={source.id} number={line.number} />
+              <LocalCitationContext key={compareMode + ":" + compareQuery} sources={scopedSources} sourceId={source.id} number={line.number} />
             </li>)}</ol>}
         </div>)}
       </>}

@@ -1,8 +1,11 @@
-import { findLocalLines, MAX_LOCAL_TEXT_BYTES, type LocalTextPreview } from "./localTextPreview.ts";
+import { findLocalLines, MAX_LOCAL_TEXT_BYTES, type LocalSearchMode, type LocalTextPreview } from "./localTextPreview.ts";
 
 export const MAX_COMPARISON_SOURCES = 4;
 export const MAX_COMPARISON_BYTES = 512 * 1024;
 export const MAX_MATCHES_PER_SOURCE = 5;
+
+export const LOCAL_COMPARISON_MODES = ["phrase", "allWords", "ranked"] as const;
+export type LocalComparisonMode = typeof LOCAL_COMPARISON_MODES[number];
 
 export type LocalSource = { id: number; bytes: number; preview: LocalTextPreview; citations?: readonly string[] };
 
@@ -32,11 +35,13 @@ export function scopeLocalSources(sources: readonly LocalSource[], selection: nu
   return { sources: missing ? [] : scoped, missing };
 }
 
-export function compareLocalSources(sources: readonly LocalSource[], query: string) {
+export function compareLocalSources(
+  sources: readonly LocalSource[], query: string, mode: LocalSearchMode = "phrase",
+) {
   if (!query.trim()) return [];
   return sources.map(({ id, preview, citations }) => ({
     id, name: preview.name, limited: preview.lineLimitReached,
-    lines: findLocalLines(preview, query).slice(0, MAX_MATCHES_PER_SOURCE)
+    lines: findLocalLines(preview, query, mode).slice(0, MAX_MATCHES_PER_SOURCE)
       .map(line => ({ ...line, citation: citations?.[line.number - 1] ?? "Satır " + line.number })),
   }));
 }
