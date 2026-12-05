@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { adjustPhoto, DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, readPhotoHeader, type PhotoAdjustments, type PhotoMode } from "../image/offlinePhoto";
+import { validatePhotoCrop, type CropInput, type PhotoCrop } from "../image/photoCrop";
+import { drawPhotoCopy } from "../image/renderPhotoCopy";
+import { DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, readPhotoHeader, type PhotoAdjustments, type PhotoMode } from "../image/offlinePhoto";
 
 const defaults: PhotoAdjustments & { softLight: typeof DEFAULT_SOFT_LIGHT } = {
   mode: "original", brightness: 0, contrast: 0, softLight: DEFAULT_SOFT_LIGHT,
@@ -8,12 +10,19 @@ const modes: Array<[PhotoMode, string]> = [
   ["original", "Doğal"], ["grayscale", "Gri ton"], ["warm", "Sıcak"], ["cool", "Soğuk"],
 ];
 
+function fullCrop(source: ImageData): CropInput {
+  return { left: "0", top: "0", width: String(source.width), height: String(source.height) };
+}
+
 export default function OfflinePhotoStudio() {
   const before = useRef<HTMLCanvasElement>(null);
   const after = useRef<HTMLCanvasElement>(null);
   const generation = useRef(0);
   const [source, setSource] = useState<ImageData | null>(null);
   const [settings, setSettings] = useState(defaults);
+  const [cropDraft, setCropDraft] = useState<CropInput | null>(null);
+  const [crop, setCrop] = useState<PhotoCrop | null>(null);
+  const validCrop = source && cropDraft ? validatePhotoCrop(cropDraft, source) : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => () => { generation.current++; }, []);
@@ -30,20 +39,16 @@ export default function OfflinePhotoStudio() {
     const canvas = after.current;
     if (!source || !canvas) return;
     const frame = requestAnimationFrame(() => {
-      canvas.width = source.width;
-      canvas.height = source.height;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      const next = ctx.createImageData(source.width, source.height);
-      next.data.set(adjustPhoto(source.data, settings, source));
-      ctx.putImageData(next, 0, 0);
+      drawPhotoCopy(canvas, source, settings, crop);
     });
     return () => cancelAnimationFrame(frame);
-  }, [source, settings]);
+  }, [source, settings, crop]);
 
   function clear() {
     generation.current++;
     setSource(null);
+    setCrop(null);
+    setCropDraft(null);
     setBusy(false);
     setError("");
     setSettings(defaults);
@@ -74,7 +79,10 @@ export default function OfflinePhotoStudio() {
         const ctx = canvas.getContext("2d", { willReadFrequently: true });
         if (!ctx) throw new Error("Görsel düzenleme tuvali bu cihazda açılamadı.");
         ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-        setSource(ctx.getImageData(0, 0, canvas.width, canvas.height));
+        const next = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        setSource(next);
+        setCrop(null);
+        setCropDraft(fullCrop(next));
         setSettings(defaults);
       } finally {
         bitmap.close();
@@ -92,13 +100,7 @@ export default function OfflinePhotoStudio() {
     const token = generation.current;
     if (!canvas || !source) return;
     // Render current controls synchronously; do not export an earlier animation frame.
-    canvas.width = source.width;
-    canvas.height = source.height;
-    const context = canvas.getContext("2d");
-    if (!context) { setError("Dışa aktarma hazırlanamadı."); return; }
-    const frame = context.createImageData(source.width, source.height);
-    frame.data.set(adjustPhoto(source.data, settings, source));
-    context.putImageData(frame, 0, 0);
+    if (!drawPhotoCopy(canvas, source, settings, crop)) { setError("Dışa aktarma hazırlanamadı."); return; }
     canvas.toBlob((blob) => {
       if (token !== generation.current) return;
       if (!blob) { setError("PNG oluşturulamadı."); return; }
@@ -138,7 +140,7 @@ export default function OfflinePhotoStudio() {
           </figure>
           <figure>
             <canvas ref={after} aria-label="Düzenlenmiş önizleme" role="img" className="h-auto max-h-80 max-w-full rounded border border-cyan-950" />
-            <figcaption className="mt-1 text-slate-300">Sonra · {source.width} × {source.height} piksel</figcaption>
+            <figcaption className="mt-1 text-slate-300">Sonra · {crop?.width ?? source.width} × {crop?.height ?? source.height} piksel</figcaption>
           </figure>
         </div>
         <fieldset className="grid gap-3 sm:grid-cols-3">
@@ -179,8 +181,33 @@ export default function OfflinePhotoStudio() {
           <button type="button" className={ctl + " mt-3"} onClick={() =>
             setSettings(current => ({ ...current, softLight: DEFAULT_SOFT_LIGHT }))}>Yalnız ışığı sıfırla</button>
         </fieldset>
+        {cropDraft && <fieldset className="rounded border border-cyan-950 p-3" disabled={busy}>
+          <legend className="px-1 text-cyan-200">Kopyayı kırp</legend>
+          <p>Sol üst köşe (0, 0). Koordinatlar önceki görünümün {source.width} × {source.height} piksellik çalışma kopyasına aittir.</p>
+          <div className="my-2 grid gap-2 sm:grid-cols-4">
+            {([["left", "Soldan"], ["top", "Üstten"], ["width", "Genişlik"], ["height", "Yükseklik"]] as const).map(([field, label]) =>
+              <label key={field}>{label} (piksel)
+                <input type="text" inputMode="numeric" maxLength={4} value={cropDraft[field]}
+                  className="block w-full rounded border border-cyan-900 bg-slate-950 p-2"
+                  onChange={event => {
+                    const value = event.currentTarget.value;
+                    setCropDraft(current => current ? { ...current, [field]: value } : current);
+                  }} />
+              </label>)}
+          </div>
+          <p role="status">{validCrop
+            ? `Seçim: ${validCrop.width} × ${validCrop.height} piksel`
+            : "Seçim, görüntü sınırları içinde ve sıfırdan büyük olmalı."}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" className={ctl} disabled={!validCrop}
+              onClick={() => validCrop && setCrop(validCrop)}>Kırpmayı önizle</button>
+            <button type="button" className={ctl} disabled={!crop}
+              onClick={() => { setCrop(null); setCropDraft(fullCrop(source)); }}>Kırpmayı geri al</button>
+          </div>
+          {crop && <p className="mt-2">Önizleme ve PNG, uygulanan kırpmayı kullanır. Sayıları değiştirmek tek başına kopyayı değiştirmez.</p>}
+        </fieldset>}
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={ctl} onClick={() => setSettings(defaults)}>Ayarları sıfırla</button>
+          <button type="button" className={ctl} onClick={() => { setSettings(defaults); setCrop(null); setCropDraft(fullCrop(source)); }}>Ayarları sıfırla</button>
           <button type="button" className={ctl} onClick={download} disabled={busy}>PNG kopyasını indir</button>
         </div>
       </>}
