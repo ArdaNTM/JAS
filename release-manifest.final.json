@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T21:07:54.367592+00:00",
-  "git_commit": "67f7ae9e78d4d1a11862bf163f0d3b88b9d1a9c3",
+  "generated_at": "2026-12-05T21:37:22.848493+00:00",
+  "git_commit": "f7947a91d4f27fe7afb9d2c5cf88b77f26639a60",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:1079c74a74e3412a73150c6e33c3822d2dec1406f3805b482b8f1a2a8907e688",
-  "file_count": 650,
+  "release_digest": "sha256:923266911a0885d986f2c634e37dd6c6dcbe0eef473292bfe4ad205a51431fbd",
+  "file_count": 652,
   "files": [
     {
       "path": ".gitattributes",
@@ -165,6 +165,10 @@
       "sha256": "0e75c2d49b308a1b9bb25f6549c2941da83c4d1b092de2a7451da4592f759e01"
     },
     {
+      "path": "aura-ui/src/components/AssemblyEnvelopeFit.tsx",
+      "sha256": "9dca3c8c4408f21f3f63a2cdf5df0951aa3843fd131bfbd6414bb5abfaca6fec"
+    },
+    {
       "path": "aura-ui/src/components/astral-calm-session.css",
       "sha256": "a31098d4587efce1f464228b717e88ae2f6077e5f363f4cb52c6390bc75312ba"
     },
@@ -262,7 +266,7 @@
     },
     {
       "path": "aura-ui/src/components/EnvelopePedestalCheck.tsx",
-      "sha256": "9c3aa03c153e17b0c7fc33780fb6d83350273aea0f172b0eda9addaa8de46db0"
+      "sha256": "6ff81167b3562400c9c0c3e615043ffabd0335057412fce30b39b57a69876358"
     },
     {
       "path": "aura-ui/src/components/EvolutionReviewPanel.tsx",
@@ -302,7 +306,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalDeskShelf.tsx",
-      "sha256": "a286951c81812c26c5687fd764bfe2277baab90343ffa30d82247e969f4dcdf5"
+      "sha256": "9a0455d66f808d59c4d00fc45b5c9be22eb9824fb1f24f3f100928cfdc4e651c"
     },
     {
       "path": "aura-ui/src/components/LocalDocumentPreview.tsx",
@@ -583,6 +587,10 @@
     {
       "path": "aura-ui/src/services/api.ts",
       "sha256": "3573b5800212ca04be5ee549e9b5b7267d3972acdf2368b4fe5fb75cb1d473e9"
+    },
+    {
+      "path": "aura-ui/src/spatial/assemblyEnvelopeFit.ts",
+      "sha256": "fa3f896a7efea6ed3476439f84725585b001b301aa061dea5f11664ba1633c64"
     },
     {
       "path": "aura-ui/src/spatial/asteroidFlight.ts",
