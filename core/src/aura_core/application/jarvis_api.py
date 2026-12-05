@@ -9,7 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from aura_core.application.episodic_memory import EpisodicMemoryStore
 from aura_core.application.jarvis_intelligence import InitiativeEngine, SelfAdaptationEngine
-from aura_core.application.persona_policy import PersonaPolicy, persona_from_mapping
+from aura_core.security.http_auth import authenticated_principal
+from aura_core.application.persona_policy import DEFAULT_PRODUCT_LANGUAGE, PersonaPolicy, persona_from_mapping
 
 
 router = APIRouter(prefix="/api/jarvis", tags=["jarvis-intelligence"])
@@ -51,7 +52,7 @@ def _initiatives(request: Request) -> InitiativeEngine:
 class PersonaSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
     tone: Literal["professional", "warm", "witty", "dry_sarcastic"] = "witty"
-    language: Literal["auto", "tr", "en"] = "auto"
+    language: Literal["auto", "tr", "en"] = DEFAULT_PRODUCT_LANGUAGE
     humor_intensity: int = Field(default=2, ge=0, le=3)
     initiative_enabled: bool = False
     initiative_threshold: int = Field(default=3, ge=1, le=5)
@@ -244,6 +245,8 @@ def get_persona(request: Request) -> dict[str, object]:
 @router.put("/persona")
 def update_persona(body: PersonaSettings, request: Request) -> dict[str, object]:
     _require_local(request)
+    if body.language == "en" and authenticated_principal(request) != "local_owner":
+        raise HTTPException(status_code=403, detail="İngilizce dil seçimi için yerel Owner kimliği gerekiyor.")
     try:
         policy = persona_from_mapping(body.model_dump())
     except (TypeError, ValueError) as exc:

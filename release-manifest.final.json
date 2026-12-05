@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T12:06:46.815685+00:00",
-  "git_commit": "9831175f25871823ff9263fe9344a6b6e62e9acc",
+  "generated_at": "2026-12-05T13:52:27.334286+00:00",
+  "git_commit": "f3e083394eb4ce507e14e989aafbb7f9a700ada8",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:a5943a2c68280aac341db9931fe6c1e35b859a1905ee5150e275773d04016297",
-  "file_count": 628,
+  "release_digest": "sha256:ad02c91b873b52af74cb96a5c58c62becac195ccd1de202d8e08e8a8922ef41c",
+  "file_count": 629,
   "files": [
     {
       "path": ".gitattributes",
@@ -382,7 +382,7 @@
     },
     {
       "path": "aura-ui/src/components/SystemDrawer.tsx",
-      "sha256": "7ed2db59460144252d8c0798b2a3f03cbff5e95647e665d4bccfc8bb9dc185d7"
+      "sha256": "8baa35c5288246e817f4d8660574669cd0874290d612252827f9d5be9bf6b15e"
     },
     {
       "path": "aura-ui/src/components/TaskConsole.tsx",
@@ -662,7 +662,7 @@
     },
     {
       "path": "aura-ui/src/voice/useAuraVoice.ts",
-      "sha256": "90fe1bcb6280efb9df1455febc79a81271e492c672438e27cb721403b84f68e7"
+      "sha256": "c5ac6bb878e333dddccdb0dcb3e08d29c70af25eee9fe59aa104b343c73d63de"
     },
     {
       "path": "aura-ui/src/voice/useContinuousAuraVoice.ts",
@@ -679,6 +679,10 @@
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
       "sha256": "eed37aefdd937d111dd8bbcc116b415cc4dd05633ddc2f3da3f9704ded3d772a"
+    },
+    {
+      "path": "aura-ui/src/voice/voiceMessagesTr.ts",
+      "sha256": "f1628cdd80b9c01a9ce6ecda64f8c81e8e1acd31e88e14170c9a0e4aa4cf8d83"
     },
     {
       "path": "aura-ui/tests/aura-hud-shell.test.mjs",
@@ -870,7 +874,7 @@
     },
     {
       "path": "core/src/aura_core/application/api.py",
-      "sha256": "39e649af488c6c3b660aa801b208f1058dadd83c2d894a216c73ba37cfed9d24"
+      "sha256": "5dd5edf1f0745eb42540a9fabcb738b3e4f4ac185e54a35e4a53881c3889f534"
     },
     {
       "path": "core/src/aura_core/application/approval_api.py",
@@ -930,7 +934,7 @@
     },
     {
       "path": "core/src/aura_core/application/context_synthesizer.py",
-      "sha256": "84408c6f7e1e5d0563307a501ea1d0d9f7ffa2d27dd535cb2dcfd0ac020ca5ef"
+      "sha256": "2d22a5190fb8746ed2803e6c0869956adecd49e8ba4ba8ddd84ae9169d858b0b"
     },
     {
       "path": "core/src/aura_core/application/cross_capability_reasoning.py",
@@ -1038,7 +1042,7 @@
     },
     {
       "path": "core/src/aura_core/application/jarvis_api.py",
-      "sha256": "1c8045975ce70a4782a71f3752ae5d8e1748755411d7a49ab5525565836afe51"
+      "sha256": "cd578b2ca977ebc339f0958e62904a71db1459a76334647aeceafe8c45ed5c97"
     },
     {
       "path": "core/src/aura_core/application/jarvis_intelligence.py",
@@ -1114,7 +1118,7 @@
     },
     {
       "path": "core/src/aura_core/application/persona_policy.py",
-      "sha256": "5606546d3c646a84006d70ec8c12f882016e588b54b5f6faf3194595a27f066a"
+      "sha256": "4fad2dc3df4a21861c684c6c4f958d4be01b34ae26285bf100848189279503d0"
     },
     {
       "path": "core/src/aura_core/application/physics_simulation.py",
