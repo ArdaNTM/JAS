@@ -3,6 +3,7 @@ import { DRAFT_TIME_ZONES } from "../automation/localScheduleDraft";
 import { localDayBriefing } from "../calendar/localDayBriefing";
 import { copyCalendarEvent, type LocalCalendarDraft } from "../calendar/localCalendarDraft";
 import LocalCalendarDraftEditor from "./LocalCalendarDraftEditor";
+import LocalCalendarCompare from "./LocalCalendarCompare";
 import { canPreviewCalendar, findLocalCalendarOverlaps, previewLocalCalendar } from "../calendar/localCalendarPreview";
 
 export default function LocalCalendarPreview() {
@@ -87,6 +88,7 @@ export default function LocalCalendarPreview() {
       select(null);
     }}>Temizle</button>}
     {error && <p role="alert" className="text-amber-300">{error}</p>}
+    <details className="space-y-2"><summary>İki yerel takvimi karşılaştır</summary><LocalCalendarCompare /></details>
     <LocalCalendarDraftEditor key={draftSeed.revision} initial={draftSeed.initial} />
     {result && <div className="space-y-2">
       <p role="status">{result.events.length} etkinlik gösteriliyor.</p>

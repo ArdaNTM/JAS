@@ -24,3 +24,8 @@ Bu kayıt 117 V1 yeteneğini değiştirmez. “Plan”, “otomatik kanıt” ve
 - Kadrajdan çıkma, iki el belirsizliği, izin kaybı ve panel kapanışında imleç/motion durur; yeniden yakalama eski hareketi uygulamaz. Sessiz kamera takibi ve kayıt yok.
 - Canlı ölçüm için çıkarım aralığı ile sahne kare süresini ayır; onaylı ayarda 20 tut/bırak denemesi, algı kayıpları ve yanlış tetik sayısı. İlk hedef 20 denemede sıfır yanlış etkileşim; performans iyileşmesi gerçek Windows A/B olmadan kabul edilmez.
 - Referans: [Huw Prosser'ın JARVIS profili](https://github.com/huwprosser), [bağımsız etkileşim örneği](https://github.com/jaredrhod/barehands). İlgili Huw videosu doğrulanmadı; tasarım ve kod özgün.
+
+## İki dosyada yerel takvim çakışmaları
+
+- Takvim panelinde açıkça seçilen iki iCalendar dosyası yalnızca tek seferlik, bilinen UTC aralıkları üzerinden karşılaştırılır. Bitiş sınırında bitişik etkinlikler çakışmaz; tüm gün, yinelenen veya desteklenmeyen saatler dışarıda kalır. Çiftlerde kaynak dosya/satır, dışlanan kayıt sayısı ve yinelenen kimliklerin aynı/farklı saat durumu gösterilir; etkinlik kimlikleri sonuçta bulunmaz.
+- Otomatik kapsam: dar kesişim, ortak kimliklerin çakışmadan ayrılması, en fazla 30 çiftin gösterilmesi, dosya bazında hata ve sıfırlanan okuma. Canlı müsaitlik, hesap bağlama, senkronizasyon, davet veya takvim dosyalarını değiştirme yok. Windows tarayıcı kabulü ayrı.
