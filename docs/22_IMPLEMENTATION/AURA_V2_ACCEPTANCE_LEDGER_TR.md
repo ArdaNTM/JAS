@@ -107,7 +107,7 @@ Bu taslak #363 ve #349'un doğrulanmış uçlarını birleştirir. Tek mavi ev o
 
 
 ### Profesyonel 3B görev kıyası
-- [V1 kıyas kaydı](AURA_V2_ENGINEERING_BENCHMARK_TR.md) Türkçe 54 sabit zararsız görevi; kanıt, kabul ve tekrar adımıyla ayırır. Gerçek uygulama modüllerine bağlı on bir çevrimdışı otomatik görev CLI üzerinden çalışır. Kalanlar başarı değildir; üretim girişi/donanım kanıtı bekler. Astra eşdeğerliği, gerçek render/ses veya baskı iddiası yoktur.
+- [V1 kıyas kaydı](AURA_V2_ENGINEERING_BENCHMARK_TR.md) Türkçe 66 sabit zararsız görevi; kanıt, kabul ve tekrar adımıyla ayırır. Gerçek uygulama modüllerine bağlı 23 çevrimdışı otomatik görev CLI üzerinden çalışır. Kalanlar başarı değildir; üretim girişi/donanım kanıtı bekler. Astra eşdeğerliği, gerçek render/ses veya baskı iddiası yoktur.
 - Geometri incelemesi: açık yerel tasarım sahnesinde kullanıcı parça seçip “Seçili parçayı ölç”e basar. Abajur ile açık test yüzeyi farklı sonuç verir (ES-051). Sonuç, sahne veya parça değişince sıfırlanır; görünüm, izin, kamera veya model değişmez. Süre ve çıktı sınırlıdır; komşuluk her yüzey ağında ayrı ve yerel koordinatlarda yaklaşık ölçülür. İki yüzeyin kesişimini, fiziksel ölçeği ve üretime uygunluğu doğrulamaz. Gerçek Windows tarayıcı etkileşimi bekliyor.
 - ES-052, bu ayrılmış taslakta yerel JSON kopyasına yazılıp gerçekten yeniden okunan oyuncak robotu ölçer: geçmiş ve iki sabit kol kimliği korunur, uzuvların yüzey ağı incelenir, GLB tekrar açılır ve iki dönüşüm kaynak geometriyle karşılaştırılır. Bu işlem masaüstü tarayıcı, fiziksel üretim, gerçek mikrofon veya Astra eşdeğerliği kabulü değildir.
 
@@ -163,3 +163,64 @@ Beş ölçü birlikte ve geçerli olduklarında tek bir oturum adımı olarak ka
 ### Temsili raf ölçüsü için Türkçe yazılı ve incelenen ses metniyle komut
 
 Görüntü paneline yazılan veya ses incelemesinde açıkça seçilen tek raf komutu aynı ölçü doğrulamasına gider. Örnek: “Rafın derinliğini iki yüz elli milimetre yap.” Beş ölçü, sayıyla veya desteklenen tam sayı sözcükleriyle düzenlenebilir. Önizleme formu ve geçmişi değiştirmez; yalnız “Ölçüyü uygula” incelenen geometrinin yeni revizyonunu kaydeder. Eski önizleme yeni revizyona uygulanmaz. Yalnız temsili raf içindir; görev göndermez, mikrofon açmaz ve ses metnini kalıcı olarak saklamaz. ES-066 otomatik, gerçek Windows panel etkileşimi ve canlı mikrofon sırası bekliyor.
+
+### Astral çekirdek çizim döngüsü
+- Gizli sekmede bekleyen çekirdek tuvali karesi iptal edilir ve geri dönünce yeniden çizilir; önceki ses görselleştirme örneği taşınmaz. Kullanıcı sabit halkaları seçmişse ve sistem azaltılmış hareket öneriyorsa yalnız görünüm, boyut veya gerçek durum değiştiğinde yeni kare çizilir. Mikrofon, oynatma ve 3B araçlar etkilenmez. Tuval durumunun görünür ve erişilebilir etiketi Türkçedir.
+- Sahte kare sürücüsünde bekleyen kare sayısı ve sekmeye dönüş; gerçek tuval bileşeninde sunucu tarafı görünür ve erişilebilir etiket test edildi. Canlı Windows GPU ve kare süresi ölçülmedi.
+
+### El takibi örnek aralıklarını ayırma
+
+- Yerel kamera ve el kontrolünü ayrı ayrı başlatınca zamanlama bölümünde uygulamanın aldığı/alınamayan örnek sayısı, alınan örnekler arasındaki uygulama saati farkı ve seçilen karelerin video zamanı farkı ayrı görünür. İki aralık da işleyici sonucu reddedilse bile kopyalanan farklı kareleri hesaba katar. Tekrar kare sorgusu ayrı sayılmaya devam eder, video zamanı geriye sıçrarsa o aralık penceresi yeniden başlar. Bunlar kamera FPS'i veya hareketin ekrana ulaştığı an değildir. Görüntü, el noktası ve ham zaman izi kaydedilmez; ölçüm el kontrolü oturumu kapanınca temizlenir.
+- Doğrulama: mavi ev karşılaştırmasında aynı kamera/yerleşimle 10 saniye el tutmadan, ardından 10 saniye aynı tek el döndürmesiyle izle. Ölçülen örnek aralığı model sonuç aralığından farklıysa ikisini birbirine karıştırma; tek başına neden veya akıcılık sonucu çıkarma. Oturumu kapattığında değerler sıfırlanmalı. Otomatik testler kapalı düzen ve sentetik zamanları kapsar; gerçek Windows/kamera sonucu bekliyor.
+
+### Aktif el kontrolü kesintilerinin ayrılması
+- Aynı yerel oturumda aktif seçim veya yakınlaştırmayı sıfırlayan uygulama olayları ayrı görülür: kareler arası bekleme, yavaş sonuç, örnek alınamaması, yeni sonuç için zaman aşımı, takip hatası. Bir kesinti sonrası yeniden aktif kontrol kurulmadan ikinci sıfırlama sayılmaz. Normal parmak ayırma ve işlenmiş karede uygun el bulunmaması ayrı davranışlardır. Sadece sayılar oturumda tutulur; bu değerler donanım FPS'ini veya neden-sonucu ispatlamaz. El kontrolü kapanınca tanı görünümü temizlenir.
+- Doğrulama: mavi evde aktif tutuş ve normal bırakmayı sırayla dene. Tutuş sırasında elini uzaklaştır; “uygun el bulunamadığı kareye geçiş” ile bir zamanlama kesintisi aynı şey değildir. Oturumu kapatıp yeniden açınca eski sayaçların görünmediğini kontrol et. Sentetik olaylar ve gerçek dedektör oturumunun boş/yavaş/aksayan kareleri sınandı; canlı Windows ve kamera akıcılığı bekliyor.
+
+### Canlı sohbet: tanımadan ilk yanıta
+- Yalnız açık iki yönlü sesli sohbet oturumunda, kabul edilen metinden ilk boş olmayan yanıt parçasına ve varsa mevcut yerel seslendirme isteğinin başlangıcına kadar tarayıcı süreleri gösterilir. Boş parçalar, kalp atışı, yazılı sohbet ve arka plan bildirimi ölçülmez. Ölçüm iptal, yeni yanıt veya kapanan oturumda görünmez; yeni istek, cihaz izni veya kalıcı kayıt eklenmez.
+- Ses olayı yalnız ses oturumu kimliğini taşıdığı için belirli yanıtın oynatılmasını doğrulamaz. Ekrandaki ikinci süre istek başlangıcıdır, duyulan ilk ses değildir. Sahte NDJSON akışıyla gerçek istemci, Türkçe panel ve iptal sınırı otomatik sınanır; canlı Windows ve gerçek ses kabulü bekler.
+
+### Ses oynatma ve kesme
+- Yerel Web Audio oynatıcısı, ancak tarayıcı ses tamponunun başlatılmasını kabul edince oynatma durumunu bildirir. Var olan iç ölçüm adı değişmedi; ölçüm, ses olayının tarayıcıya gelişinden tamponun oynatma için kabulüne kadardır. Yanıt kimliğiyle eşleştirilmiş ilk duyulan ses ölçümü değildir.
+- Ses kesildiğinde oynatıcı ve görsel ölçüm döngüsü gecikmeden kapanır; eski sesin bitiş olayı yeni sesi temizleyemez. Ses verisi veya tarayıcı oynatması başarısız olursa Türkçe açıklama görünür, metin kalır. Gerçek oynatıcı sınıfı taklit ses donanımıyla sınandı; canlı Windows ve hoparlör doğrulaması bekliyor.
+
+### Seslendirme metninde duraklar
+
+Modelin görünen yanıtı veya sohbet geçmişi değiştirilmeden ses kopyası hazırlanır. Başlıklar, liste maddeleri ve ayrı paragraflar durak alırken satıra sığmadığı için bölünmüş düz yazı birleşir. “Dr.”, “Örn.” gibi bilinen kısaltmalar tek başına cümle sonu sayılmaz; uzun metnin sonu korunur. Tamamlanmamış kod blokları ve ham web adresleri okunmaz. Sesli yanıt ve yeniden oynatma aynı yardımcıyı kullanır. Bu otomatik metin testi; Windows, yerel model telaffuzu ve fiziksel hoparlörde duyulan sonuç doğrulanmadı.
+
+### Türkçe canlı sohbette metin ve seslendirme bekleyişini ayırma
+
+Kabul edilen bir konuşma turunda ilk metne ek olarak, ilk metin ile başarılı yanıt akışının tamamlanması arasındaki süre gösterilir. Ayrı değer ilk seslendirme isteğinden mevcut yerel sunucunun başarılı yanıtına kadar geçen süredir. Yarım akış tamamlanmış sayılmaz; hata, kesme, eski oturum veya susturma geç bir başarı ölçümü üretmez. Susturulan turda metin devam eder, eski ses parçaları yeniden ses açıldığında başlatılmaz. Sayılar yalnız o açık oturumda görünür; yeni istek, cihaz açma veya kayıt yoktur. Bunlar hoparlörden duyulan ilk sesin ölçümü değildir. Yerel akış istemcisi, Türkçe panel ve sıralama otomatik sınandı; canlı Windows ve fiziksel ses doğrulaması bekliyor.
+
+### Astral sistem panelinin pencere içindeki konumu
+
+Kullanıcı panelin içindeki “Panel konumu” seçenekleriyle aynı açık paneli sol veya sağ kenara alabilir. Seçim, panel ve sekme arasında gezinirken bu pencerenin açık çalışma oturumunda korunur; yeniden yüklemede sağ kenardan başlar. İçerik, aktif sekme ve klavye odağı konum değişirken yerinden çıkarılmaz. Dar pencerede panel tam genişlikte açılır; kısa pencerede başlık, sekmeler ve içerik birlikte kaydırılabilir. Bu tek pencere yerleşimidir; bağımsız pencere ya da monitör yönetimi değildir. Konum değiştirmek cihaz, ağ isteği veya kalıcı kayıt başlatmaz. Doğrulamada dar/geniş ve kısa pencerede yön tuşlarıyla konum seçimi, aktif sekmenin korunması ve Escape ile kapanış ayrı gözlenir.
+
+### 3B sahne yalnız gerektiğinde yeniden çizilir
+
+Ev ve benzeri sabit yerel sahneler ilk çizimden sonra boşta kare istemez. Fare, el hareketi, yakınlaştırma, görünüm, boyut veya parça değişikliği çizimi yeniden başlatır; kısa parça geçişinden sonra tam konum çizilir. Duraklatılmış motor ve azaltılmış animasyon da boşta bekleyebilir; kullanıcının çalıştırdığı motor animasyonu görünürken devam eder. Gizli sekmede çizim iptal edilir ve dönüşte geçen gizli süre konuma uygulanmaz. Kamera ve algılama davranışı değişmez. Zamanlayıcı ve gerçek giriş bağlantıları otomatik sınandı; canlı Windows GPU, kare süresi ve el akıcılığı ölçülmedi.
+
+### Açık 3B çizim ölçümü
+
+Kullanıcı isterse mevcut 3B sahnenin çizim işi on saniye örneklenir. Ölçüm ayrıca çizim talep etmez; gerçek çağrıları sayar. Kare sayısı sıfır olabilir, süre örneği yoksa süre “Ölçülemedi” görünür. Ana iş parçacığındaki çizim hazırlığı ve çağrı süresi GPU, kamera FPS'i veya hareket gecikmesi değildir. Son 600 süreyle sınırlıdır; sekme gizlenirse, panel kapanırsa, boyut veya hafif çizim ayarı değişirse yarım ölçüm gösterilmez. Canlı Windows ve gerçek donanım kazancı doğrulanmadı.
+
+### 3B sahnenin klavyeyle yerel denetimi
+
+Klavye odağı açık 3B modeldeyken yön tuşları görünümü iki eksende döndürür; artı/eksi yakınlığı değiştirir, Home açılış görünümüne döner. Tab ve Escape el konulmadan kalır; düzenleyici odakları, modifiye tuşlar ve giriş birleştirme etkilenmez. Aynı sahne dönüşü ve çizim uyandırma yolu kullanılır. Fare ve el kontrolü değişmez; otomatik testler kısayolları ve gerçek Türkçe Vite görünümünü doğruladı. Gerçek tarayıcı odağı, erişilebilirlik yazılımı ve Windows donanımı henüz sınanmadı.
+
+### Türkçe canlı seste tamamlanmamış kaydı ve ses dışı metni ayırma
+
+Yalnız konuşma sonunu algılayan tarayıcı döngüsünün kapattığı güncel kayıt yerel tanımaya gider. Tarayıcı erken kapatırsa veya konuşma modu AURA'nın sesini oynatıyorsa istem dışı kayıt yeni tura gönderilmez. Noktalama, müzik simgeleri ve boş tanıma sonucu taslak, yeni sohbet turu veya başarılı süre ölçümü oluşturmaz; Türkçe harfler ve yalnız sayıdan oluşan geçerli yanıtlar korunur. Her iki yerel tanıma yolu ve eski PCM hata yanıtının oturum sınırı otomatik sınandı. Canlı mikrofon, yankı ve Windows doğrulaması bekliyor.
+
+### Ses taslağında satırları koruma
+
+Yerel ses metni incelenip düzeltilince paragraflar hem Sohbet hem de Görev / 3B taslağında görünür ve düzenlenebilir. Çok satırlı bir bölüm mevcut taslaktan satır sonuyla ayrılır. Ekleme göndermez; Enter veya ayrı gönderme düğmesi eski gönderme yolunu kullanır. Shift + Enter yeni satır ekler; giriş yöntemi onayı veya tuş tekrarı gönderme başlatmaz. Türkçe önizleme ve tuş sınırları otomatik sınandı; canlı Windows ve fiziksel klavye/mikrofon ayrıca doğrulanır.
+
+### Türkçe yerel gezinmenin yazı ve ses eşdeğeri
+
+Sistem durumu, yetenek merkezi, ana ekran ve ajanda için tam Türkçe ifadeler Görev / 3B alanında gösterilir. İfade tek başına girilirse düğme “Yerel kısayolu aç” der; açık gönderim yalnız aynı yerel görünümü açar. Ses incelemesindeki açık kısayol düğmesi aynı gezinme yolunu kullanır. Sohbet metni, birleşik veya olumsuz ifadeler yerel kısayola dönüşmez. Ajanda mevcut yerel önizlemeyi açar; takvim dosyası seçmez veya bağlayıcı yetkisi vermez. Otomatik test gerçek Vite sunucu görünümünü ve kapalı yönlendirme dallarını doğrular; Windows klavye/mikrofon etkileşimi ayrıca bekliyor.
+
+### Ses metninde tek düzeltmeyi geri alma
+
+Kullanıcı açık ses incelemesindeki “Düzeltmeleri karşılaştır” bölümünü açarsa algılanan ve düzenlenen parçalar yerelde gösterilir. İstenilen parça eski algılanan değerine dönerken diğer elle yapılan düzeltmeler korunur. Eski düzenlemeye ait düğme güncel metni değiştirmez. Türkçe harfler, noktalama ve satır sonları karşılaştırmada aynen kalır; uzun metinde parçalı inceleme yerine mevcut düzenleme ve tümünü geri alma seçenekleri korunur. Gönderim, mikrofon, ağ veya kalıcı kayıt başlatmaz. Otomatik örnekler ve gerçek Vite sunucu görünümü sınandı; canlı Windows ve ses algılama doğrulaması bekliyor.
