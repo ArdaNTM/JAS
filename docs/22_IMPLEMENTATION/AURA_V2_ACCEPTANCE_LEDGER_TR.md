@@ -163,3 +163,5 @@ Beş ölçü birlikte ve geçerli olduklarında tek bir oturum adımı olarak ka
 ### Temsili raf ölçüsü için Türkçe yazılı ve incelenen ses metniyle komut
 
 Görüntü paneline yazılan veya ses incelemesinde açıkça seçilen tek raf komutu aynı ölçü doğrulamasına gider. Örnek: “Rafın derinliğini iki yüz elli milimetre yap.” Beş ölçü, sayıyla veya desteklenen tam sayı sözcükleriyle düzenlenebilir. Önizleme formu ve geçmişi değiştirmez; yalnız “Ölçüyü uygula” incelenen geometrinin yeni revizyonunu kaydeder. Eski önizleme yeni revizyona uygulanmaz. Yalnız temsili raf içindir; görev göndermez, mikrofon açmaz ve ses metnini kalıcı olarak saklamaz. ES-066 otomatik, gerçek Windows panel etkileşimi ve canlı mikrofon sırası bekliyor.
+
+**Temsili raf proje dosyası:** Sadece son incelenen beş ölçü, sürümlü 1 KiB sınırındaki yerel JSON kopyasına yazılır. Önizleme modeli değiştirmez. Açık uygulama oturumdaki geri alma geçmişini korur; geçmiş, ağ veya kişisel dosya bilgileri JSON’a yazılmaz. ES-067 gerçek dosya ve yeniden açılan GLB ile doğrulanır; Windows dosya seçici ve indirme bekliyor.

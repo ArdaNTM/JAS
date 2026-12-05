@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T22:37:32.878167+00:00",
-  "git_commit": "d7c50f40b4f6af5cb4da9b674c07361f78003fa0",
+  "generated_at": "2026-12-05T23:06:52.215563+00:00",
+  "git_commit": "5b50fb26b5c0f19f1889f4e7ef7cff58684f49d8",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:088a667432717cf4febb4952d516d1a95707063185c22f2dcf541b435e6b5d37",
-  "file_count": 654,
+  "release_digest": "sha256:5173d9205c464cd5eea7ff182f848f0859a20da0d9cadb53aa593f360cd6e045",
+  "file_count": 655,
   "files": [
     {
       "path": ".gitattributes",
@@ -306,7 +306,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalDeskShelf.tsx",
-      "sha256": "cf37383cc3a71e7d3a23e9aa7471bc210b1f8168a7b5d0e6dd64379616e34a66"
+      "sha256": "41c477b7071c1a003e05a12b9d0bb6492bda18dd6c7df3c3367a747db3468ea4"
     },
     {
       "path": "aura-ui/src/components/LocalDocumentPreview.tsx",
@@ -611,6 +611,10 @@
     {
       "path": "aura-ui/src/spatial/deskShelfCommand.ts",
       "sha256": "d873004d2798e3191d9391f6d399449fd8200d67e176429da0790ea89605e88f"
+    },
+    {
+      "path": "aura-ui/src/spatial/deskShelfProject.ts",
+      "sha256": "4a0e72d93bf78258486ece97f476c11f84b1057803b6cec85ed1c93c61e064e2"
     },
     {
       "path": "aura-ui/src/spatial/envelopeMockup.ts",
