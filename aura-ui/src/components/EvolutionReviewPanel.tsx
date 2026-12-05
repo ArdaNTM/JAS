@@ -6,11 +6,11 @@ import { quarantineEvidence } from "./quarantineEvidence";
 import {
   getDiscoveryProposals, getVerifiedEvolutionPackages,
   getContinuousEvolutionStatus, setContinuousEvolution,
-  type ContinuousEvolutionStatus,
   type DiscoveryProposal, type StaticEvolutionPackage,
 } from "../api/client";
 
 import { fetchEvolutionSnapshot, type ReviewSnapshot } from "./evolutionReviewSnapshot";
+import { createEvolutionStatusMonitor, type MonitorState } from "./evolutionStatusMonitor";
 
 /**
  * AURA HUD has NO approval authority. The OS-owner WebAuthn review surface
@@ -27,32 +27,11 @@ export default function EvolutionReviewPanel() {
   const [message, setMessage] = useState("Gelişim incelemesi yalnızca görüntüleme modundadır.");
   const [exportNotice, setExportNotice] = useState("");
   const [discovered, setDiscovered] = useState<DiscoveryProposal[]>([]);
-  const [continuous, setContinuous] = useState<ContinuousEvolutionStatus | null>(null);
-  const [continuousBusy, setContinuousBusy] = useState(false);
-  const [continuousError, setContinuousError] = useState("");
+  const [continuousState, setContinuousState] = useState<MonitorState>({ kind: "checking" });
+  const continuous = continuousState.kind === "ready" ? continuousState.status : null;
+  const monitor = useRef<ReturnType<typeof createEvolutionStatusMonitor> | null>(null);
   const [discoveryCount, setDiscoveryCount] = useState(0);
   const [staticReady, setStaticReady] = useState<StaticEvolutionPackage[]>([]);
-  const refreshContinuous = useCallback(async () => {
-    try {
-      const current = await getContinuousEvolutionStatus();
-      setContinuous(current);
-      setContinuousError("");
-    } catch {
-      setContinuous(null);
-    }
-  }, []);
-  const toggleContinuous = useCallback(async () => {
-    setContinuousBusy(true);
-    try {
-      const next = await setContinuousEvolution(continuous?.state !== "RUNNING");
-      setContinuous(next);
-      setContinuousError("");
-    } catch {
-      setContinuousError("Sürekli geliştirme ayarı değiştirilemedi.");
-    } finally {
-      setContinuousBusy(false);
-    }
-  }, [continuous?.state]);
   const refreshDiscovered = useCallback(async () => {
     const generation = ++discoveryGeneration.current;
     try {
@@ -76,16 +55,20 @@ export default function EvolutionReviewPanel() {
   }, []);
   useEffect(() => {
     void refreshDiscovered();
-    void refreshContinuous();
+    const status = createEvolutionStatusMonitor(getContinuousEvolutionStatus, setContinuousEvolution, setContinuousState);
+    monitor.current = status;
+    void status.refresh();
     const discoveryTimer = window.setInterval(() => void refreshDiscovered(), 15000);
-    const statusTimer = window.setInterval(() => void refreshContinuous(), 5000);
+    const statusTimer = window.setInterval(() => void status.refresh(), 5000);
     return () => {
       window.clearInterval(discoveryTimer);
       window.clearInterval(statusTimer);
+      status.close();
+      if (monitor.current === status) monitor.current = null;
       discoveryGeneration.current++;
       reviewRequest.current?.abort();
     };
-  }, [refreshDiscovered, refreshContinuous]);
+  }, [refreshDiscovered]);
 
   const refresh = useCallback(async () => {
     reviewRequest.current?.abort();
@@ -137,22 +120,31 @@ export default function EvolutionReviewPanel() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button"
-            aria-pressed={continuous?.state === "RUNNING"}
-            disabled={continuousBusy || continuous === null}
-            onClick={() => void toggleContinuous()}
+            aria-pressed={continuous ? continuous.state === "RUNNING" : undefined}
+            disabled={continuous === null}
+            onClick={() => void monitor.current?.toggle()}
             className="rounded border border-cyan-800 px-3 py-2 text-cyan-300 hover:border-cyan-400 disabled:opacity-50">
             <span className={continuous?.state === "RUNNING" ? "inline-block animate-pulse" : ""}>
               {continuous?.state === "RUNNING" ? "● " : "○ "}
             </span>
             {continuous?.state === "RUNNING"
               ? "SÜREKLİ MCP YETENEK GELİŞTİRME · AÇIK"
-              : "SÜREKLİ MCP YETENEK GELİŞTİRME · KAPALI"}
+              : continuous ? "SÜREKLİ MCP YETENEK GELİŞTİRME · KAPALI"
+                : "SÜREKLİ MCP YETENEK GELİŞTİRME · DURUM DOĞRULANMADI"}
           </button>
           {continuous && <span role="status" className="text-[10px] text-cyan-300">
             Taranan: {continuous.scanned_candidates} · Kuyrukta: {continuous.queued_packages}
             {" · "}Aktif: {continuous.active_count}
           </span>}
-          {continuousError && <span role="alert" className="text-amber-300">{continuousError}</span>}
+          {continuousState.kind === "checking" && <span role="status">Gelişim durumu kontrol ediliyor…</span>}
+          {continuousState.kind === "unavailable" && <div>
+            <p role="status" className="text-amber-300">{continuousState.changeUnconfirmed
+              ? "İstenen değişiklik doğrulanamadı. Yeniden değiştirmeden önce durumu kontrol et."
+              : "Gelişim durumu alınamadı."}</p>
+            <button type="button" className="astral-pill" onClick={() => void monitor.current?.refresh()}>
+              Durumu yeniden kontrol et
+            </button>
+          </div>}
         </div>
         <button
           type="button"
