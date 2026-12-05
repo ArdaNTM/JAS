@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { appendReviewedText, COMPOSER_TEXT_LIMIT, stageVoiceReview, voiceHudShortcut } from "../src/voice/reviewTranscript.ts";
+import { appendReviewedText, COMPOSER_TEXT_LIMIT, stageVoiceReview, voiceHudShortcut, voiceRecognitionDisplay } from "../src/voice/reviewTranscript.ts";
 
 test("local voice shortcuts match whole Turkish phrases only", () => {
   assert.equal(voiceHudShortcut(" AURA, SİSTEM DURUMUNU GÖSTER! "), "status");
@@ -23,7 +23,7 @@ test("capture cannot replace a transcript already shown for review", () => {
 test("each capture source stages a review and shortcuts stay on the HUD", () => {
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   for (const source of ["microphone", "continuous", "full-duplex"]) {
-    assert.match(app, new RegExp(`stageTranscript\\(directive, "${source}"\\)`));
+    assert.match(app, new RegExp(`stageTranscript\\(directive, "${source}",`));
   }
   const callback = app.slice(app.indexOf("function applyVoiceHudShortcut"), app.indexOf("  const quick"));
   assert.match(callback, /setMainView\("capabilities"\)/);
@@ -49,7 +49,7 @@ test("continuous conversation can send only to local chat and does not erase typ
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const callback = app.slice(app.indexOf("const fullDuplex = useFullDuplexAura"), app.indexOf("const handleVoiceStatus"));
   assert.match(callback, /!liveConversation \|\| !sendConversation\(directive, "live"\)/);
-  assert.match(callback, /stageTranscript\(directive, "full-duplex"\)/);
+  assert.match(callback, /stageTranscript\(directive, "full-duplex", \{ kind: "aura-session" \}\)/);
   assert.doesNotMatch(callback, /executeDirective|postJson|runGovernedGoal/);
   assert.match(app, /if \(origin === "typed"\) setChatDraft\(""\)/);
 });
@@ -73,4 +73,31 @@ test("HUD exposes editable recognition review and explicit corrected draft hando
   assert.match(ui, /onClick=\{\(\) => onTask\(reviewed\)\}/);
   assert.match(ui, /reviewed === pending.text \? voiceHudShortcut\(pending.text\) : null/);
   assert.match(app, /onTask=\{reviewed => insertVoiceReview\("task", reviewed\)\}/);
+});
+
+test("recognition labels distinguish local metadata from a browser fallback or an unspecified session engine", () => {
+  const local = voiceRecognitionDisplay({ kind: "local-faster-whisper", reportedLanguage: " tr-TR " });
+  assert.equal(local.label, "Yerel Faster-Whisper");
+  assert.match(local.detail, /Türkçe.*doğruluk puanı değildir/);
+  const localEnglish = voiceRecognitionDisplay({ kind: "local-faster-whisper", reportedLanguage: "en" });
+  assert.match(localEnglish.detail, /Core dil etiketi: en\./);
+  for (const invalid of ["a <script>tr", "\u0001TR", "", {}, undefined]) {
+    assert.equal(voiceRecognitionDisplay({ kind: "local-faster-whisper", reportedLanguage: invalid }).detail,
+      "Core kullanılabilir bir dil etiketi vermedi.");
+  }
+  assert.match(voiceRecognitionDisplay({ kind: "browser-recognition" }).detail, /doğrulanmadı/);
+  assert.match(voiceRecognitionDisplay({ kind: "aura-session" }).detail, /belirtilmedi/);
+});
+
+test("capture path supplies its own evidence and a late capture cannot relabel a review", () => {
+  const fallback = stageVoiceReview(null, "Önceki tanıma", "microphone", { kind: "browser-recognition" });
+  assert.equal(fallback.recognition.label, "Tarayıcı ses tanıma");
+  const evidence = { kind: "local-faster-whisper", reportedLanguage: "tr" };
+  assert.equal(stageVoiceReview(fallback, "Yeni tanıma", "continuous", evidence), fallback);
+  assert.equal(stageVoiceReview(null, "   ", "continuous", evidence), null);
+  const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
+  assert.match(read("../src/voice/useAuraVoice.ts"), /onDirective\(normalizeDirective\(transcript\), \{ kind: "browser-recognition" \}\)/);
+  assert.match(read("../src/voice/useAuraVoice.ts"), /onDirective\(normalizeDirective\(result.text\), \{ kind: "local-faster-whisper", reportedLanguage: result.language \}\)/);
+  assert.match(read("../src/voice/useContinuousAuraVoice.ts"), /onDirectiveRef.current\(transcript, \{ kind: "local-faster-whisper", reportedLanguage: result.language \}\)/);
+  assert.match(read("../src/components/VoiceTranscriptReview.tsx"), /Tanıma kaynağı: \{pending.recognition.label\}/);
 });

@@ -34,6 +34,9 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
     <section className="astral-card" aria-label="Ses metnini incele">
       <h3>Ses metnini kontrol et</h3>
       <div role="status">{CAPTURE_LABELS[pending.source]} · Henüz gönderilmedi</div>
+      {pending.recognition && <p className="text-sm break-words">
+        <strong>Tanıma kaynağı: {pending.recognition.label}</strong> · {pending.recognition.detail}
+      </p>}
       <label className="block">
         Algılanan metin
         <textarea className="block w-full rounded border border-cyan-900 bg-slate-950 p-2"

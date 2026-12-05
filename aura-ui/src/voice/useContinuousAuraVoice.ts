@@ -1,10 +1,11 @@
+import type { VoiceRecognitionEvidence } from "./reviewTranscript";
 import { createSpectrumPublisher } from "./audioSpectrum";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { transcribeLocalAudio } from "../api/client";
 
 type TimedChunk = { at: number; blob: Blob };
 
-export function useContinuousAuraVoice(onDirective: (value: string) => void) {
+export function useContinuousAuraVoice(onDirective: (value: string, evidence: VoiceRecognitionEvidence) => void) {
   const [active, setActive] = useState(false);
   const amplitudeRef = useRef(0);
   const [message, setMessage] = useState("SÜREKLİ DİNLEME KAPALI");
@@ -144,7 +145,7 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
                 if (previous.text !== normalized || performance.now() - previous.at > 2500) {
                   lastTranscriptRef.current = { text: normalized, at: performance.now() };
                   // Preserve the wake phrase: HUD alone decides if "AURA" exists.
-                  onDirectiveRef.current(transcript);
+                  onDirectiveRef.current(transcript, { kind: "local-faster-whisper", reportedLanguage: result.language });
                 }
                 setMessage("YEREL SES TANIMA TAMAMLANDI — YENİ KOMUT BEKLENİYOR");
               } else {

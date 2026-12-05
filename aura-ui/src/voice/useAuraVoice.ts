@@ -1,3 +1,4 @@
+import type { VoiceRecognitionEvidence } from "./reviewTranscript";
 import { createSingleTranscriptWindow, measureSingleTranscript } from "./singleTranscriptTiming";
 import { createSingleTranscriptJob } from "./singleTranscriptJob";
 import { createSpectrumPublisher } from "./audioSpectrum";
@@ -35,7 +36,7 @@ function normalizeDirective(transcript: string): string {
   return trimmed.replace(/^aura\b[\s,.:;!-]*/i, "").trim() || trimmed;
 }
 
-export function useAuraVoice(onDirective: (value: string) => void) {
+export function useAuraVoice(onDirective: (value: string, evidence: VoiceRecognitionEvidence) => void) {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const recognitionRef = useRef<Recognition | null>(null);
@@ -99,7 +100,7 @@ export function useAuraVoice(onDirective: (value: string) => void) {
         .join(" ")
         .trim();
       if (transcript) {
-        onDirective(normalizeDirective(transcript));
+        onDirective(normalizeDirective(transcript), { kind: "browser-recognition" });
         setMessage("KONUŞMA METNİ İNCELEMEYE HAZIR");
       } else {
         setMessage("KONUŞMA ALGILANMADI");
@@ -184,7 +185,7 @@ export function useAuraVoice(onDirective: (value: string) => void) {
             return;
           }
           const completed = performance.now();
-          onDirective(normalizeDirective(result.text));
+          onDirective(normalizeDirective(result.text), { kind: "local-faster-whisper", reportedLanguage: result.language });
           const measured = measureSingleTranscript(stopped, prepared, completed);
           setTiming(measured);
           if (token !== null && token === timingWindow.token()) {

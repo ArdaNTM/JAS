@@ -11,9 +11,35 @@ export function appendReviewedText(current: string, reviewed: string): string | 
 export type VoiceCaptureSource = "microphone" | "continuous" | "full-duplex";
 export type VoiceHudShortcut = "status" | "capabilities" | "hud";
 
+export type VoiceRecognitionEvidence =
+  | { kind: "local-faster-whisper"; reportedLanguage: unknown }
+  | { kind: "browser-recognition" }
+  | { kind: "aura-session" };
+
+type VoiceRecognitionDisplay = Readonly<{ label: string; detail: string }>;
+
 export interface ReviewedTranscript {
   text: string;
   source: VoiceCaptureSource;
+  recognition?: VoiceRecognitionDisplay;
+}
+
+export function voiceRecognitionDisplay(evidence: VoiceRecognitionEvidence): VoiceRecognitionDisplay {
+  switch (evidence.kind) {
+    case "local-faster-whisper": {
+      const language = typeof evidence.reportedLanguage === "string" ? evidence.reportedLanguage.trim().toLowerCase() : "";
+      const display = language === "tr" || language === "tr-tr" ? "Türkçe"
+        : /^[a-z]{2,3}(?:-[a-z]{2})?$/.test(language) ? language : null;
+      return {
+        label: "Yerel Faster-Whisper",
+        detail: display ? `Core dil etiketi: ${display}. Bu etiket doğruluk puanı değildir.` : "Core kullanılabilir bir dil etiketi vermedi.",
+      };
+    }
+    case "browser-recognition":
+      return { label: "Tarayıcı ses tanıma", detail: "Bu işlemin cihazında kaldığı AURA tarafından doğrulanmadı." };
+    case "aura-session":
+      return { label: "AURA ses oturumu", detail: "Bu sonuçta tanıma motoru ve dil etiketi belirtilmedi." };
+  }
 }
 
 const HUD_SHORTCUTS: ReadonlyMap<string, VoiceHudShortcut> = new Map([
@@ -35,7 +61,9 @@ export function stageVoiceReview(
   pending: ReviewedTranscript | null,
   transcript: string,
   source: VoiceCaptureSource,
+  evidence?: VoiceRecognitionEvidence,
 ): ReviewedTranscript | null {
   const text = transcript.trim();
-  return pending ?? (text ? { text, source } : null);
+  if (pending || !text) return pending;
+  return evidence ? { text, source, recognition: voiceRecognitionDisplay(evidence) } : { text, source };
 }
