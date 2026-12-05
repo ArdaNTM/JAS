@@ -1,6 +1,11 @@
 import { ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Shape } from "three";
 
 export const MAX_CONTOUR_BYTES = 4096;
+export const decorativeDepth = { shallow: .08, original: .14, raised: .22 } as const;
+export type DecorativeDepth = keyof typeof decorativeDepth;
+export function isDecorativeDepth(value: string): value is DecorativeDepth {
+  return Object.hasOwn(decorativeDepth, value);
+}
 const MAX_VERTICES = 32;
 type Point = readonly [number, number];
 const invalid = () => new Error("3–32 ayrı tam sayı noktası olan, kendini kesmeyen bir JSON konturu seç.");
@@ -50,14 +55,15 @@ export function parseDecorativeContour(bytes: Uint8Array): Point[] {
   return points.map(([x,y])=>[(x-(x0+x1)/2)*f,(y-(y0+y1)/2)*f]);
 }
 
-/** A single decorative surface; the fixed depth has no real-world units. */
-export function makeLocalDecorativeContour(bytes: Uint8Array) {
+/** A single decorative surface; the preset depth has no real-world units. */
+export function makeLocalDecorativeContour(bytes: Uint8Array, style: DecorativeDepth = "original") {
+  if (!isDecorativeDepth(style)) throw new Error("Dekoratif derinlik seçeneği geçersiz.");
   const points = parseDecorativeContour(bytes);
   const shape = new Shape();
   shape.moveTo(...points[0]);
   for (const [x,y] of points.slice(1)) shape.lineTo(x,y);
   shape.closePath();
-  const mesh = new Mesh(new ExtrudeGeometry(shape, { depth: .14, bevelEnabled: false }),
+  const mesh = new Mesh(new ExtrudeGeometry(shape, { depth: decorativeDepth[style], bevelEnabled: false }),
     new MeshStandardMaterial({ color: 0x448bdb, metalness: .12, roughness: .65 }));
   mesh.name = "Dekoratif kontur";
   const model = new Group();

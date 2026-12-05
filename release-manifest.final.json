@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T06:05:11.717383+00:00",
-  "git_commit": "d5583f2dd63c35dd41a70fd68f36dfdb3eef5c37",
+  "generated_at": "2026-12-05T08:36:20.576234+00:00",
+  "git_commit": "33ba046d33307ea0160f7c47271aaeb6bed82f0f",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:2afa5f60c8b37785488d0c5f2da9a73ab6484fe33163842dc5676a93d57bda9e",
+  "release_digest": "sha256:5bcd6302025542c14ee84395f55c4d2d67486ba68da3a8c138909df7409b3078",
   "file_count": 628,
   "files": [
     {
@@ -226,7 +226,7 @@
     },
     {
       "path": "aura-ui/src/components/decorativeContourModel.ts",
-      "sha256": "7dfe240ae35f423130ada165114f390bec289d7a7e7618b5e8359087dd52e1aa"
+      "sha256": "c526d79227af3cca1b3d56b768c43a93ab77efeecebf26df72ea61c4ae333aeb"
     },
     {
       "path": "aura-ui/src/components/decorativeRelief.ts",
@@ -294,7 +294,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalDecorativeContour.tsx",
-      "sha256": "f8f8c21084970adf9d15e42f8d53c3a6ddbf56c3a976a3c3eed5e1fd59c04ccb"
+      "sha256": "cdf4c1a8fd866f2f6d5613eb5651ab1f1210a8241687939c52b8ad5aff7be35a"
     },
     {
       "path": "aura-ui/src/components/LocalDocumentPreview.tsx",
