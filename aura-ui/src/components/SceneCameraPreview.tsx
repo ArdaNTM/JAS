@@ -6,6 +6,7 @@ import { createOfflineSceneHandSession } from "../spatial/offlineSceneHandSessio
 import { createLiveSceneGrab, createLiveSceneZoom, createGestureFrameSampler, type LiveHandProgress, type LocalRgbFrame, type SceneHandCursor } from "../spatial/liveSceneHand";
 import { createSceneGestureMotion } from "../spatial/sceneGestureMotion";
 import { createSceneHandCadence } from "../spatial/sceneHandCadence";
+import { waitForFreshSceneFrame } from "../spatial/sceneFreshVideoFrame";
 import { SCENE_HAND_STALE_MS } from "../spatial/sceneDetectorSession";
 import { createSceneHandOutcomeWindow } from "../spatial/sceneHandOutcomeWindow";
 import { createSceneHandTiming } from "../spatial/sceneHandTiming";
@@ -169,8 +170,10 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
     });
     const sampler = createGestureFrameSampler();
     let timer: ReturnType<typeof setTimeout>;
+    let cancelFrameWait: (() => void) | undefined;
     job.signal.addEventListener("abort", () => {
       detector.stop(); clearTimeout(timer); clearTimeout(stale); resetMotion(); control.reset(); sampler.close();
+      cancelFrameWait?.();
     }, { once: true });
     if (!detector.start()) { stopTracking(); setGesture("unavailable"); return; }
     setGesture("live");
@@ -182,8 +185,9 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
     async function tick() {
       if (!allowed() || !video || !worker) return;
       const sampledAt = performance.now();
+      const duplicate = video.currentTime === lastFrameTime;
       try {
-        if (video.currentTime !== lastFrameTime) {
+        if (!duplicate) {
           const frame = sampler.sample(video);
           if (frame) {
             lastFrameTime = video.currentTime;
@@ -206,7 +210,14 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
         lastSnapshot = now;
       }
       const remaining = cadence.delayAfter(now - sampledAt);
-      timer = setTimeout(() => { void tick(); }, remaining);
+      if (duplicate) {
+        cancelFrameWait = waitForFreshSceneFrame(video, remaining, () => {
+          cancelFrameWait = undefined;
+          void tick();
+        });
+      } else {
+        timer = setTimeout(() => { void tick(); }, remaining);
+      }
     }
     timer = setTimeout(() => { void tick(); }, cadence.intervalMs());
   }
@@ -282,7 +293,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
           <div><dt>Tutma / yakınlaştırma hazır kareleri (hareket gönderen dahil)</dt><dd>{timing.outcomes.active} ({timing.outcomes.movement})</dd></div>
           <div><dt>Aktif kontrolden uygun el bulunamadığı kareye geçiş</dt><dd>{timing.outcomes.interrupted}</dd></div>
         </dl> : <p>Oturum ölçümü bekleniyor.</p>}
-        <p>Süreler ve el bulunan kare dağılımı son 120 işlenmiş kareye aittir. Geçiş sayısı tüm oturumu kapsar; parmakları normal ayırmak veya kamera kesintisi ve yavaş kare reddi bu sayıya katılmaz. Hedef aralık ölçülmüş kare aralığı değildir. Oturum kapanınca silinir; görüntü veya el koordinatı kaydedilmez.</p>
+        <p>Süreler ve el bulunan kare dağılımı son 120 işlenmiş kareye aittir. Geçiş sayısı tüm oturumu kapsar; parmakları normal ayırmak veya kamera kesintisi ve yavaş kare reddi bu sayıya katılmaz. Hedef aralık ölçülmüş kare aralığı değildir. Tekrar karede, destekleniyorsa, yeni kamera karesi beklenir. Oturum kapanınca silinir; görüntü veya el koordinatı kaydedilmez.</p>
       </details>}
 
     </>}
