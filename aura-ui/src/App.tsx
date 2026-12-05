@@ -1066,6 +1066,22 @@ export default function App() {
         )}
         {voice.state === "transcribing" && <button type="button" className="astral-pill"
           onClick={voice.cancelTranscription}>Ses metni beklemeyi iptal et</button>}
+        {voice.available && <details className="astral-status">
+          <summary>Yerel ses süresi karşılaştırması</summary>
+          <label><input type="checkbox" checked={voice.timingSummary.enabled}
+            onChange={event => voice.enableTimingSummary(event.currentTarget.checked)} /> Oturumda süreleri karşılaştır</label>
+          <p>Yalnızca Durdur sonrası başarılı son 12 yerel metin dönüşümünün süreleri. Ses ve metin bu ölçüme kaydedilmez.</p>
+          {voice.timingSummary.enabled && <>
+            <button type="button" className="astral-pill" onClick={voice.resetTimingSummary}>Ölçümleri temizle</button>
+            {voice.timingSummary.metrics ? <dl>
+              <dt>Başarılı örnek</dt><dd>{voice.timingSummary.metrics.count}</dd>
+              <dt>Durdur → metin sonucu ortancası</dt><dd>{voice.timingSummary.metrics.totalMedianMs} ms</dd>
+              <dt>En kısa / en uzun</dt><dd>{voice.timingSummary.metrics.totalMinMs} / {voice.timingSummary.metrics.totalMaxMs} ms</dd>
+              <dt>Kayıt kapanışı / yerel istek ortancası</dt>
+              <dd>{voice.timingSummary.metrics.recordingFinishMedianMs} / {voice.timingSummary.metrics.requestMedianMs} ms</dd>
+            </dl> : <p>Henüz başarılı bir ölçüm yok.</p>}
+          </>}
+        </details>}
         {voice.timing && <details className="astral-status">
           <summary>Son yerel ses metni süresi</summary>
           <p>Durdur → metin sonucu: {voice.timing.totalMs} ms</p>
