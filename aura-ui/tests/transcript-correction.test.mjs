@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { appendReviewedText, updateTranscriptCorrection } from "../src/voice/reviewTranscript.ts";
+import { previewTranscriptTasks } from "../src/notes/localTaskPreview.ts";
+
+test("edits and restores have distinct task preview revisions, even after returning to exactly the original text", () => {
+  const initial = { text: "Yapılacak: mavi ışığı aç.\nNot al: defteri getir.", revision: 0 };
+  assert.equal(updateTranscriptCorrection(initial, initial.text), initial);
+  const edit = updateTranscriptCorrection(initial, "Yapılacak: yaşil ışığı aç.");
+  const corrected = updateTranscriptCorrection(edit, "Yapılacak: yeşil ışığı aç.");
+  const restored = updateTranscriptCorrection(corrected, initial.text);
+  assert.deepEqual([initial.revision, edit.revision, corrected.revision, restored.revision], [0, 1, 2, 3]);
+  assert.equal(restored.text, initial.text);
+  assert.equal(previewTranscriptTasks(corrected.text).tasks[0].text, "yeşil ışığı aç.");
+  assert.equal(appendReviewedText("Yazdığım", corrected.text), "Yazdığım Yapılacak: yeşil ışığı aç.");
+});
+
+test("HUD keeps comparison read-only and fences extraction across edit and restore", async () => {
+  const { default: React } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createServer } = await import("vite");
+  const server = await createServer({
+    root: fileURLToPath(new URL("..", import.meta.url)),
+    configFile: false, server: { middlewareMode: true, ws: false }, appType: "custom",
+    esbuild: { jsx: "automatic" },
+  });
+  const transcript = "İlk söylenen: <script>ş</script>\nİkinci satır";
+  try {
+    const { default: Review, TranscriptOriginalComparison } = await server.ssrLoadModule("/src/components/VoiceTranscriptReview.tsx");
+    const initial = renderToStaticMarkup(React.createElement(Review, {
+      pending: { text: transcript, source: "microphone" }, blocked: false, chatDraft: "", taskDraft: "",
+    }));
+    assert.match(initial, /Henüz gönderilmedi/);
+    assert.match(initial, /Görev taslağına ekle/);
+    assert.doesNotMatch(initial, /İlk algılanan metinle karşılaştır|Algılanan metne dön/);
+    const comparison = renderToStaticMarkup(React.createElement(TranscriptOriginalComparison, { original: transcript, reviewed: "Düzeltilmiş metin" }));
+    assert.match(comparison, /İlk algılanan metinle karşılaştır/);
+    assert.match(comparison, /&lt;script&gt;ş&lt;\/script&gt;\nİkinci satır/);
+    assert.doesNotMatch(comparison, /Düzeltilmiş metin|<script>|textarea|button|<details open/);
+    const source = readFileSync(new URL("../src/components/VoiceTranscriptReview.tsx", import.meta.url), "utf8");
+    assert.match(source, /<TranscriptOriginalComparison original=\{pending.text\} reviewed=\{reviewed\}/);
+    assert.match(source, /setCorrection\(previous => updateTranscriptCorrection\(previous, text\)\)/);
+    assert.match(source, /setReviewed\(pending.text\);\s*reviewEditor.current\?\.focus\(\);/);
+    assert.match(source, /<TranscriptTaskReview key=\{revision\} text=\{reviewed\}/);
+  } finally {
+    await server.close();
+  }
+});

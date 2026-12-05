@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import TranscriptTaskReview from "./TranscriptTaskReview";
-import { appendReviewedText, COMPOSER_TEXT_LIMIT, voiceHudShortcut, type ReviewedTranscript, type VoiceHudShortcut } from "../voice/reviewTranscript";
+import { appendReviewedText, COMPOSER_TEXT_LIMIT, updateTranscriptCorrection, voiceHudShortcut, type ReviewedTranscript, type VoiceHudShortcut } from "../voice/reviewTranscript";
 
 const CAPTURE_LABELS = {
   microphone: "Mikrofon",
@@ -14,6 +14,15 @@ const SHORTCUT_LABELS = {
   hud: "Ana ekrana dön",
 };
 
+export function TranscriptOriginalComparison({ original, reviewed }: { original: string; reviewed: string }) {
+  if (original === reviewed) return null;
+  return <details>
+    <summary className="cursor-pointer">İlk algılanan metinle karşılaştır</summary>
+    <p className="text-sm">Bu ilk sonuçtur; düzenlediğin metnin yerine geçmez.</p>
+    <p className="max-h-28 overflow-auto whitespace-pre-wrap break-words"><bdi>{original}</bdi></p>
+  </details>;
+}
+
 export default function VoiceTranscriptReview({ pending, blocked, chatDraft, taskDraft, onChat, onTask, onDiscard, onShortcut }: {
   pending: ReviewedTranscript;
   blocked: boolean;
@@ -24,7 +33,15 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
   onDiscard: () => void;
   onShortcut: (shortcut: VoiceHudShortcut) => void;
 }) {
-  const [reviewed, setReviewed] = useState(pending.text);
+  const [{ text: reviewed, revision }, setCorrection] = useState({ text: pending.text, revision: 0 });
+  const reviewEditor = useRef<HTMLTextAreaElement>(null);
+  function setReviewed(text: string) {
+    setCorrection(previous => updateTranscriptCorrection(previous, text));
+  }
+  function restoreOriginal() {
+    setReviewed(pending.text);
+    reviewEditor.current?.focus();
+  }
   const hasText = Boolean(reviewed.trim());
   const chatFits = appendReviewedText(chatDraft, reviewed) !== null;
   const taskFits = appendReviewedText(taskDraft, reviewed) !== null;
@@ -40,9 +57,10 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
       <label className="block">
         Algılanan metin
         <textarea className="block w-full rounded border border-cyan-900 bg-slate-950 p-2"
-          rows={3} value={reviewed} maxLength={Math.max(COMPOSER_TEXT_LIMIT, pending.text.length)}
+          ref={reviewEditor} rows={3} value={reviewed} maxLength={Math.max(COMPOSER_TEXT_LIMIT, pending.text.length)}
           onChange={event => setReviewed(event.currentTarget.value)} />
       </label>
+      <TranscriptOriginalComparison original={pending.text} reviewed={reviewed} />
       <p>Türkçe algılama hatalarını burada düzelt. Ekleme, mesajı veya görevi göndermez.</p>
       {hasText && (!chatFits || !taskFits) && <p role="status">
         {(!chatFits && !taskFits) ? "İki taslakta da" : !chatFits ? "Sohbet taslağında" : "Görev taslağında"} yeterli yer yok. Bu metni kısalt veya ilgili taslağı düzenle.
@@ -57,14 +75,15 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
         {shortcut && <button type="button" className="astral-pill" disabled={blocked} onClick={() => onShortcut(shortcut)}>
           Yerel kısayol: {SHORTCUT_LABELS[shortcut]}
         </button>}
-        {reviewed !== pending.text && <button type="button" className="astral-pill" onClick={() => setReviewed(pending.text)}>
+        {reviewed !== pending.text && <button type="button" className="astral-pill" onClick={restoreOriginal}>
           Algılanan metne dön
         </button>}
         <button type="button" className="astral-pill" onClick={onDiscard}>Ses metnini bırak</button>
       </div>
       {!blocked && <details>
         <summary className="cursor-pointer">Görev ifadelerini ayıkla</summary>
-        <TranscriptTaskReview text={reviewed} />
+        <p className="text-sm">Metin değişince önceki görev önizlemesi temizlenir.</p>
+        <TranscriptTaskReview key={revision} text={reviewed} />
       </details>}
     </section>
   );

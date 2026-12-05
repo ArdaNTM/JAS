@@ -69,3 +69,7 @@ Aynı oturumda iki açık soruyu denemek için #340 (kamera kare bekleme, tutuş
 4. Sonucu “otomatik geçti”, “Windows canlı geçti/başarısız” veya “bekliyor” diye ayrı kaydet. Fare akıcı kalırken el hâlâ takılıyorsa bu aday el akıcılığını geçmiş sayılmaz. Test sonu kamera ve mikrofonu ayrı durdur; ana kurulum/yayın değişmez.
 
 - Ses metni inceleme kartı çekim modu ile tanıma kaynağını ayrı gösterir: yerel Faster-Whisper, yerelliği doğrulanmamış tarayıcı tanıma veya motor/dil belirtilmemiş AURA ses oturumu. Yalnız Core'un verdiği geçerli dil etiketi gösterilir; bu bir doğruluk puanı değildir. Etiket bekleyen incelemeyle birlikte temizlenir; yeni tanıma isteği, izin değişikliği veya kayıt eklenmez.
+
+### Türkçe ses incelemesi: ilk metinle karşılaştırma
+- Ses metni düzeltildiyse ilk tanıma sonucu yalnızca aynı bekleyen incelemede, ayrı ve salt okunur biçimde görülebilir. İlk sonuca dönmek isteğe bağlıdır ve alan odağını geri getirir. Her metin revizyonu önceki görev ayıklamasını temizler; sohbet/görev taslağına ekleme yine ayrı bir kullanıcı eylemi, gönderim değildir.
+- Otomatik kanıt: revizyon ve geri yükleme, gerçek bileşenin SSR çıktısı ve açık kullanıcı denetimleri. Fiziksel mikrofon, tarayıcı tıklaması/odak ve Windows kabulü bekliyor. Yeni izin, kayıt veya ağ isteği yoktur.
