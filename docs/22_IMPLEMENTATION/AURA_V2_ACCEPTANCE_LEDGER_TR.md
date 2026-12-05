@@ -57,3 +57,7 @@ Temel #317: etkin el oturumunda kare hazırlama/çıkarım ayrımı ve sabit tut
 ### Seçili PNG OCR: hızlı çerçeve ayarları
 - Üst bölüm, orta kutu ve alt bölüm düğmeleri mevcut PNG önizlemesinde yalnızca çerçeveyi değiştirir. Önceki sonuç ve onay temizlenir; yeni çerçeveyi okumak için yeniden onay ve ayrı okuma düğmesi gerekir. Piksel üretmeyen ayar devre dışıdır; dört elle ayarlanan kenar korunur.
 - Otomatik kanıt: gerçek seçici bileşenin çıktısı, piksel sınırları ve onay akışı. Gerçek tarayıcıda dosya seçimi ve yerel Tesseract sonucu henüz doğrulanmadı.
+
+### Geçici görüntü incelemesinin kapsamı
+- Pencere önizlemesi ve seçili PNG bölge OCR aracı yalnız Görüntü sekmesi açıkken monte edilir. Sekmeden çıkmak yerel görüntüyü ve OCR sonucunu temizler; bekleyen tarayıcı isteği iptal edilir ve geç kalan sonuç görünmez. Bu, Core işleminin mutlaka anında sonlandığı iddiası değildir. Çevrimdışı fotoğraf/GLB taslakları sekme değişiminden etkilenmez.
+- Otomatik kanıt: gerçek çekmecenin açık/kapalı ve başka sekme SSR çıktıları; temizleme hattı ve önceden var olan geç gelen pencere akışının durdurulması. Gerçek Windows pencere seçicisi ve Tesseract doğrulaması bekliyor.
