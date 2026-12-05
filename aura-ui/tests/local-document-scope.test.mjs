@@ -21,12 +21,32 @@ test("removing the scoped document never silently exposes another result or cita
   assert.deepEqual(scopeLocalSources(list, null), { sources: [second], missing: false });
 });
 
-test("HUD keeps removed selection explicit and blocks citation export with no results", () => {
+test("exact subset searches only checked sources; removals never substitute new imports", () => {
+  const third = { id: 3, bytes: 42, preview: { name: "üç.txt", sourceLines: ["arama üç"], lineLimitReached: false } };
+  const fourth = { ...first, id: 4 };
+  const all = [first, second, third];
+  assert.deepEqual(scopeLocalSources(all, []), { sources: [], missing: false });
+  assert.deepEqual(scopeLocalSources(all, null), { sources: all, missing: false });
+  const selected = scopeLocalSources([...all, fourth], [third.id, first.id]);
+  assert.deepEqual(selected.sources, [first, third]);
+  assert.deepEqual(compareLocalSources(selected.sources, "arama").map(source => source.name), ["bir.txt", "üç.txt"]);
+  assert.deepEqual(searchRankedIndex(buildRankedIndex(selected.sources), "arama").map(hit => hit.sourceId).sort(), [1, 3]);
+  assert.equal(localCitationContext(selected.sources, second.id, 1), null);
+  const removed = scopeLocalSources([second, third, fourth], [third.id, first.id]);
+  assert.deepEqual(removed, { sources: [], missing: true });
+  assert.deepEqual(scopeLocalSources([second, third, fourth], [third.id]), { sources: [third], missing: false });
+});
+
+test("HUD defaults to no sources, keeps removal explicit and blocks citation export with no results", () => {
   const panel = readFileSync(new URL("../src/components/LocalDocumentPreview.tsx", import.meta.url), "utf8");
   const removal = panel.match(/setSources\(removeLocalSource\(sources, source.id\)\);([\s\S]*?)}}>Çıkar/);
   assert.ok(removal);
-  assert.doesNotMatch(removal[1], /setCompareSourceId/);
-  assert.match(panel, /scopeLocalSources\(sources, compareSourceId\)/);
-  assert.match(panel, /scopeMissing && compareSourceId !== null && <option value=\{compareSourceId\} disabled>/);
+  assert.doesNotMatch(removal[1], /setCompareSourceIds/);
+  assert.match(panel, /useState<readonly number\[\]>\(\[\]\)/);
+  assert.match(panel, /scopeLocalSources\(sources, compareSourceIds\)/);
+  assert.match(panel, /<input type="checkbox" checked=\{compareSourceIds.includes\(source.id\)\}/);
+  assert.match(panel, /Çıkarılmış kaynakları kapsamdan kaldır/);
+  assert.match(panel, /setCompareSourceIds\(sources.map\(source => source.id\)\)/);
+  assert.doesNotMatch(panel, /setCompareSourceIds\(null\)/);
   assert.match(panel, /if \(!citations.length\) return;/);
 });
