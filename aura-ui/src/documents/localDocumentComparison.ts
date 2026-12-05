@@ -22,6 +22,12 @@ export function removeLocalSource(sources: readonly LocalSource[], id: number): 
   return sources.filter(source => source.id !== id);
 }
 
+/** An unavailable explicitly selected source must not fall back to all documents. */
+export function scopeLocalSources(sources: readonly LocalSource[], id: number | null) {
+  const scoped = id === null ? sources : sources.filter(source => source.id === id);
+  return { sources: scoped, missing: id !== null && scoped.length === 0 };
+}
+
 export function compareLocalSources(sources: readonly LocalSource[], query: string) {
   if (!query.trim()) return [];
   return sources.map(({ id, preview, citations }) => ({
