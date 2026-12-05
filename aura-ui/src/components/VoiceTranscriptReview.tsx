@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import ReviewedVoiceEdits from "./ReviewedVoiceEdits";
+import { focusReviewedEdit } from "../voice/reviewedWordEdits";
 import TranscriptTaskReview from "./TranscriptTaskReview";
 import { appendReviewedText, COMPOSER_TEXT_LIMIT, HUD_SHORTCUT_LABELS, voiceHudShortcut, type ReviewedTranscript, type VoiceHudShortcut } from "../voice/reviewTranscript";
 
@@ -58,7 +59,9 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
       </div>
       {!blocked && <details onToggle={event => setShowEdits(event.currentTarget.open)}>
         <summary className="cursor-pointer">Düzeltmeleri karşılaştır</summary>
-        {showEdits && <ReviewedVoiceEdits original={pending.text} draft={reviewed} onRestore={update => { setReviewed(update); reviewEditor.current?.focus(); }} />}
+        {showEdits && <ReviewedVoiceEdits original={pending.text} draft={reviewed}
+          onFocusEdit={(snapshot, edit) => focusReviewedEdit(reviewEditor.current, reviewed, snapshot, edit)}
+          onRestore={update => { setReviewed(update); reviewEditor.current?.focus(); }} />}
       </details>}
       {!blocked && <details>
         <summary className="cursor-pointer">Görev ifadelerini ayıkla</summary>
