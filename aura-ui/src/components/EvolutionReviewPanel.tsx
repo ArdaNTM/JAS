@@ -284,15 +284,15 @@ export default function EvolutionReviewPanel() {
               {exportNotice && <p role="status">{exportNotice}</p>}
               {drafts.map(draft => (
                 <div key={draft.draft_id} className="rounded border border-amber-900 p-3">
-                  <p className="text-cyan-100">{draft.tool_name} · {draft.test_count} test</p>
+                  <p className="text-cyan-100">{draft.tool_name}</p>
                   <p className="break-all font-mono text-[10px] text-slate-500">
                     SHA-256: {draft.source_sha256}
                   </p>
                   <p className="text-amber-300">
                     Onay: YOK · Bağımsız attestation: YOK · Durum: {draft.status}
                   </p>
-                  {!loading && quarantineEvidence([draft]).drafts.length === 1 &&
-                    <LocalSourceDigestCheck key={draft.source_sha256} expected={draft.source_sha256} />}
+                  {!loading && evidenceAvailable && quarantineEvidence([draft]).drafts.length === 1 &&
+                    <LocalSourceDigestCheck key={draft.source_sha256} expected={draft.source_sha256} proposedTests={draft.test_count} />}
                 </div>
               ))}
             </div>

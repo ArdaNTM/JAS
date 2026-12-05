@@ -21,7 +21,7 @@ test("source digest rejects malformed fingerprints and files outside the byte ca
 test("read-only quarantine cards offer local comparison only for validated pending rows", () => {
   const view = readFileSync(new URL("../src/components/EvolutionReviewPanel.tsx", import.meta.url), "utf8");
   const comparison = readFileSync(new URL("../src/components/LocalSourceDigestCheck.tsx", import.meta.url), "utf8");
-  assert.match(view, /!loading && quarantineEvidence\(\[draft\]\)\.drafts.length === 1 &&\s*<LocalSourceDigestCheck/);
+  assert.match(view, /!loading && evidenceAvailable && quarantineEvidence\(\[draft\]\)\.drafts.length === 1 &&\s*<LocalSourceDigestCheck/);
   assert.match(comparison, /type="file"[\s\S]*onClick=\{\(\) => void check\(\)\}/);
   assert.doesNotMatch(comparison, /\b(fetch|XMLHttpRequest|sendBeacon|localStorage|indexedDB)\b/);
 });
