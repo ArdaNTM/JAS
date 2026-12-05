@@ -1,3 +1,4 @@
+import { visualTaskNotice, visualTaskNoticeText } from "./spatial/visualTaskNotice";
 import { parseDecorativeReliefBrief, reliefTitle } from "./components/decorativeRelief";
 import AstralCore from "./components/AstralCore";
 import AstralAtmosphere from "./components/AstralAtmosphere";
@@ -282,6 +283,7 @@ export default function App() {
   const { events, connected: eventsConnected } =
     useTaskEvents(taskId);
 
+  const [visualTaskNotices, setVisualTaskNotices] = useState(false);
   const liveEvents = events.slice(-8).reverse();
   const sources = liveEvents.filter((event) =>
     /source|research|search/i.test(event.event ?? event.type ?? ""),
@@ -877,6 +879,9 @@ export default function App() {
   const micCapturing = voice.state === "recording" || voice.state === "listening";
   const canReplay = speechEnabled && !blocked && !micCapturing && !fullDuplex.active && !continuousVoice.active;
   const replay = useSpeechReplay(canReplay);
+  const taskNotice = visualTaskNotices
+    ? visualTaskNotice(taskId, visibleSessionState === "awaiting_approval", events)
+    : null;
   const announcements = useEventAnnouncements(taskId, events, visibleSessionState === "awaiting_approval",
     !speechEnabled || systemState !== "idle" || micCapturing || fullDuplex.active || continuousVoice.active
       || replay.active || ["processing", "responding", "speaking", "listening"].includes(visibleSessionState),
@@ -1067,6 +1072,7 @@ export default function App() {
         {voice.state === "transcribing" && <button type="button" className="astral-pill"
           onClick={voice.cancelTranscription}>Ses metni beklemeyi iptal et</button>}
         {voice.state !== "unavailable" && voice.message && <div role={voice.state === "error" ? "alert" : "status"} className="astral-status">{voice.message}</div>}
+        {visualTaskNotices && <p className="astral-status" role="status">{taskNotice ? visualTaskNoticeText[taskNotice] : ""}</p>}
         <div className="astral-status">{sessionStateLabel(visibleSessionState)} · {eventsConnected ? "GÜVENLİ OLAY BAĞLANTISI" : taskState}{continuousVoice.active ? " · " + continuousVoice.message : ""}</div>
       </footer>
       <SystemDrawer open={drawer} startSection={drawerSection} onClose={closeDrawer} sections={{
@@ -1088,6 +1094,10 @@ export default function App() {
           <p>Görev: {taskState} {taskId && <small>{taskId}</small>}</p><p>Plan: {plan.map(step => step.tool_name).join(" → ") || "Direktif bekleniyor"}</p><p>{sources.length} araştırma olayı · {approvals.length} yetki olayı</p>
           {approvals.map((event, index) => <p key={event.id ?? index}>{event.event ?? event.type}</p>)}
           <a href="http://localhost:8766/" target="_blank" rel="noopener noreferrer">Bağımsız Owner incelemesini aç</a>
+          <label className="astral-status"><input type="checkbox" checked={visualTaskNotices}
+            onChange={event => setVisualTaskNotices(event.currentTarget.checked)} />
+            Bu oturumda görev durumunu HUD’da sessiz göster
+          </label>
           <details><summary>Olay günlüğü</summary>{telemetry.map((line, index) => <p key={index}>{line}</p>)}</details>
         </section>,
         voice: <><SemanticIntentReview draft={command} blocked={blocked} sceneOpen={Boolean(hologramTarget)}
