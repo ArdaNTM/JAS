@@ -6,6 +6,7 @@ import { createOfflineSceneHandSession } from "../spatial/offlineSceneHandSessio
 import { createLiveSceneGrab, createLiveSceneZoom, createGestureFrameSampler, type LiveHandProgress, type LocalRgbFrame, type SceneHandCursor } from "../spatial/liveSceneHand";
 import { createSceneGestureMotion } from "../spatial/sceneGestureMotion";
 import { createSceneHandCadence } from "../spatial/sceneHandCadence";
+import { SCENE_HAND_STALE_MS } from "../spatial/sceneDetectorSession";
 import { createSceneHandOutcomeWindow } from "../spatial/sceneHandOutcomeWindow";
 import { createSceneHandTiming } from "../spatial/sceneHandTiming";
 import type { HandPreview } from "../spatial/sceneHandPreview";
@@ -137,20 +138,32 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
           displayFrame = requestAnimationFrame(draw);
         }
       }, cursor => {
-        clearTimeout(stale);
         if (!cursor?.grabbed) resetMotion();
         cursorCallback.current?.(cursor);
-        if (cursor) stale = setTimeout(() => {
-          control.reset();
-        }, 250);
       });
     const outcomes = createSceneHandOutcomeWindow();
+    function interruptTracking() {
+      clearTimeout(stale);
+      outcomes.breakContinuity();
+      control.reset();
+    }
     const detector = createOfflineSceneHandSession<LocalRgbFrame>({
       allowed, cadence: "adaptive-local", detect: frame => worker.detect(frame),
-      publish: hands => {
+      publish: (hands, delivery) => {
+        if (delivery !== "sample") {
+          interruptTracking();
+          setProgress("waiting");
+          return;
+        }
         const outcome = control.consume(hands);
         outcomes.observe(outcome);
         setProgress(outcome);
+        clearTimeout(stale);
+        if (outcome !== "searching") stale = setTimeout(() => {
+          if (!allowed()) return;
+          interruptTracking();
+          setProgress("waiting");
+        }, SCENE_HAND_STALE_MS);
       },
       onSlowFrame: () => { setProgress("slow"); },
     });
@@ -179,7 +192,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
             const completedAt = performance.now();
             statistics.observe(sampledAt, preparedAt, completedAt, accepted);
             cadence.observe(completedAt - sampledAt, accepted);
-          } else { control.reset(); setProgress("waiting"); }
+          } else { interruptTracking(); setProgress("waiting"); }
         } else { statistics.duplicate(); }
       } catch {
         if (allowed()) { stopTracking(); setGesture("unavailable"); }
@@ -269,7 +282,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
           <div><dt>Tutma / yakınlaştırma hazır kareleri (hareket gönderen dahil)</dt><dd>{timing.outcomes.active} ({timing.outcomes.movement})</dd></div>
           <div><dt>Aktif kontrolden uygun el bulunamadığı kareye geçiş</dt><dd>{timing.outcomes.interrupted}</dd></div>
         </dl> : <p>Oturum ölçümü bekleniyor.</p>}
-        <p>Süreler ve el bulunan kare dağılımı son 120 işlenmiş kareye aittir. Geçiş sayısı tüm oturumu kapsar; parmakları normal ayırmak veya yavaş kare reddi bu sayıya katılmaz. Hedef aralık ölçülmüş kare aralığı değildir. Oturum kapanınca silinir; görüntü veya el koordinatı kaydedilmez.</p>
+        <p>Süreler ve el bulunan kare dağılımı son 120 işlenmiş kareye aittir. Geçiş sayısı tüm oturumu kapsar; parmakları normal ayırmak veya kamera kesintisi ve yavaş kare reddi bu sayıya katılmaz. Hedef aralık ölçülmüş kare aralığı değildir. Oturum kapanınca silinir; görüntü veya el koordinatı kaydedilmez.</p>
       </details>}
 
     </>}

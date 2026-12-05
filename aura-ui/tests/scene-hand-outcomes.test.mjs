@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createSceneDetectorSession } from "../src/spatial/sceneDetectorSession.ts";
 import { createSceneHandOutcomeWindow } from "../src/spatial/sceneHandOutcomeWindow.ts";
 
 test("delivered outcomes distinguish resting, pinch and movement from tracking loss", () => {
@@ -24,8 +25,38 @@ test("detection and movement counts roll over; interruptions remain session-wide
 
 test("camera panel reads only explicitly active detector outcomes, never rejected frames", () => {
   const panel = readFileSync(new URL("../src/components/SceneCameraPreview.tsx", import.meta.url), "utf8");
-  assert.match(panel, /const outcomes = createSceneHandOutcomeWindow\(\);[\s\S]*publish: hands => \{\s*const outcome = control.consume\(hands\);\s*outcomes.observe\(outcome\);/);
+  assert.match(panel, /const outcomes = createSceneHandOutcomeWindow\(\);[\s\S]*publish: \(hands, delivery\) => \{\s*if \(delivery !== "sample"\) \{[\s\S]*?return;\s*\}\s*const outcome = control.consume\(hands\);\s*outcomes.observe\(outcome\);/);
+  assert.match(panel, /if \(outcome !== "searching"\) stale = setTimeout\([\s\S]+?interruptTracking\(\);[\s\S]+?SCENE_HAND_STALE_MS/);
   assert.match(panel, /onSlowFrame: \(\) => \{ setProgress\("slow"\); \}/);
   assert.match(panel, /gesture === "live" && <details>[\s\S]*timing.outcomes.interrupted/);
   assert.match(panel, /stopTracking\(\); setGesture\("off"\); setTiming\(null\)/);
+});
+
+test("detector distinguishes an accepted empty frame from gap, slow and failure resets", async () => {
+  let now = 0, duration = 0, failure = false;
+  const seen = [];
+  const outcomes = createSceneHandOutcomeWindow();
+  const detector = createSceneDetectorSession({
+    allowed: () => true, clock: () => now,
+    detect: async () => { now += duration; if (failure) throw Error("offline"); return []; },
+    publish: (_hands, delivery) => {
+      seen.push(delivery);
+      if (delivery === "sample") outcomes.observe("searching");
+      else outcomes.breakContinuity();
+    },
+  });
+  const frame = () => ({ close() {} });
+  detector.start();
+  outcomes.observe("holding");
+  assert.equal(await detector.submit(frame(), 0), true);
+  outcomes.observe("holding");
+  now = 400;
+  assert.equal(await detector.submit(frame(), 400), true);
+  outcomes.observe("action");
+  duration = 300; now = 500;
+  assert.equal(await detector.submit(frame(), 500), false);
+  failure = true; now = 810;
+  assert.equal(await detector.submit(frame(), 810), false);
+  assert.deepEqual(seen, ["sample", "gap", "sample", "slow", "gap", "failure"]);
+  assert.deepEqual(outcomes.snapshot(), { frames: 5, usable: 3, active: 3, movement: 1, interrupted: 1 });
 });

@@ -19,6 +19,7 @@ export function createSceneHandOutcomeWindow() {
       if (previousActive && outcome === "searching") interrupted++;
       previousActive = outcome === "holding" || outcome === "action";
     },
+    breakContinuity() { previousActive = false; },
     snapshot() {
       return {
         frames: ring.length,
