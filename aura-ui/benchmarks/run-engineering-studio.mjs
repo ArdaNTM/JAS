@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
-import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, Quaternion, Vector3 } from "three";
+import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, Quaternion, Vector3 } from "three";
 import { reviewCreativePartMesh } from "../src/components/creativeMeshReview.ts";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { DEMO_REFERENCE_MM, DEMO_VIEWS, estimateOrthographicEnvelope, projectEnvelope } from "../src/spatial/orthographicEnvelope.ts";
 import { createEnvelopeMockup, makeEnvelopeMockupMesh } from "../src/spatial/envelopeMockup.ts";
 import { readEnvelopeMockupProject, saveEnvelopeMockupProject } from "../src/spatial/envelopeMockupProject.ts";
+import { newPedestalHistory, reviewPedestalPlacement, stepPedestalHistory } from "../src/spatial/envelopePedestalHistory.ts";
 import { inspectEnvelopePedestal, makePedestalAssembly } from "../src/spatial/envelopePedestal.ts";
 import { measureStillRegion } from "../src/spatial/orthographicStill.ts";
 import { engineeringTasks } from "./engineering-studio.v1.mjs";
@@ -383,6 +384,30 @@ const cases = {
       if (previous === undefined) delete globalThis.FileReader;
       else globalThis.FileReader = previous;
     }
+  },
+  "ES-061": () => {
+    const draft = createEnvelopeMockup({ width: 80, height: 50, depth: 30 });
+    const first = { width: 100, depth: 50, x: 0, z: 0, lift: 0 };
+    const a = reviewPedestalPlacement(draft, newPedestalHistory(), first);
+    const b = reviewPedestalPlacement(draft, a, { ...first, lift: 3, x: 12 });
+    const previous = stepPedestalHistory(b, "undo");
+    const restored = stepPedestalHistory(previous, "redo");
+    const measured = [previous, restored].map(item => {
+      const { base, box } = makePedestalAssembly(draft, item.current.placement);
+      try {
+        const baseBounds = new Box3().setFromObject(base, true);
+        const boxBounds = new Box3().setFromObject(box, true);
+        return (boxBounds.min.y - baseBounds.max.y) * 1000;
+      } finally { base.geometry.dispose(); base.material.dispose(); box.geometry.dispose(); box.material.dispose(); }
+    });
+    near(measured[0], 0);
+    near(measured[1], 3);
+    assert.equal(reviewPedestalPlacement(draft, previous, { ...first, width: 0 }), null);
+    const branch = reviewPedestalPlacement(draft, previous, { ...first, lift: -2 });
+    assert.equal(branch.current.report.clearance, -2);
+    assert.equal(stepPedestalHistory(branch, "redo"), branch);
+    assert.deepEqual(draft.dimensionsMm, { width: 80, height: 50, depth: 30 });
+    return { undoGapMm: Math.round(measured[0]), redoGapMm: Math.round(measured[1]), newGapMm: branch.current.report.clearance };
   },
 };
 
