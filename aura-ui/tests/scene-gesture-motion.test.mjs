@@ -40,3 +40,33 @@ test("cursor has passive and grabbed states, then disappears on ambiguous tracki
   assert.equal(cursors.at(-1).grabbed, false);
   assert.equal(events.length, 1);
 });
+test("stationary pinch jitter cannot rotate the scene but the cursor stays live", () => {
+  const events = [], cursors = [];
+  const control = createLiveSceneGrab(change => events.push(change), cursor => cursors.push(cursor));
+  const trace = [[0, 0], [0, 0], [0, 0], [.0014, -.0017], [-.0016, .0011], [.0021, .0012], [0, 0]];
+  for (const [dx, dy] of trace) control.consume([pinched(.5 + dx, .5 + dy)]);
+  assert.equal(events.length, 1);
+  assert.deepEqual(events[0].selection, { x: .5, y: .5 });
+  assert.equal(cursors.length, trace.length);
+  assert.notDeepEqual(cursors[3], cursors[4]);
+});
+
+test("slow movement crosses the noise radius without losing deltas or crossing a lost grab", () => {
+  const events = [];
+  const control = createLiveSceneGrab(change => events.push(change));
+  for (let i = 0; i < 3; i++) control.consume([pinched(.5)]);
+  for (const dx of [.001, .002, .004]) control.consume([pinched(.5 + dx)]);
+  assert.equal(events.length, 2);
+  assert.ok(Math.abs(events[1].yaw - .012) < 1e-8);
+  assert.equal(control.consume([pinched(.505)]), "holding");
+  assert.equal(control.consume([]), "searching");
+  for (let i = 0; i < 3; i++) control.consume([pinched(.7)]);
+  assert.equal(events.length, 3);
+  assert.equal(events[2].yaw, 0);
+  assert.equal(control.consume([pinched(.74)]), "action");
+  assert.ok(Math.abs(events[3].yaw - .12) < 1e-8);
+});
+
+function pinched(x, y = .5) {
+  return { confidence: .96, thumb: { x: x - .015, y }, index: { x: x + .015, y } };
+}

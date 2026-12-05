@@ -6,6 +6,7 @@ export type LiveHandProgress = "searching" | "hand" | "holding" | "action";
 
 export type LocalRgbFrame = { width: number; height: number; rgb: ArrayBuffer; close: () => void };
 const EDGE = 384;
+const GRAB_NOISE_RADIUS = .003;
 const clamp = (n: number) => Math.min(.13, Math.max(-.13, n));
 const healthyHand = (hand: HandFrame): hand is NonNullable<HandFrame> => !!hand &&
   hand.confidence >= .8 && [hand.confidence, hand.thumb.x, hand.thumb.y, hand.index.x, hand.index.y]
@@ -81,14 +82,13 @@ export function createLiveSceneGrab(
     if (distance >= .085) { previous = null; closeCount = 0; cursor({ ...center, grabbed: false }); return "hand"; }
     if (previous) {
       cursor({ ...center, grabbed: true });
-      const yaw = clamp((center.x - previous.x) * 3);
-      const pitch = clamp((center.y - previous.y) * 3);
+      const dx = center.x - previous.x, dy = center.y - previous.y;
+      // Anchor to the last applied position so steady, small intentional steps add up.
+      // No extra frame wait or extrapolation; release/loss discards the anchor.
+      if (Math.hypot(dx, dy) < GRAB_NOISE_RADIUS) return "holding";
       previous = center;
-      if (yaw || pitch) {
-        publish({ selection: null, yaw, pitch, lost: false });
-        return "action";
-      }
-      return "holding";
+      publish({ selection: null, yaw: clamp(dx * 3), pitch: clamp(dy * 3), lost: false });
+      return "action";
     } else {
       closeCount = distance <= .055 ? closeCount + 1 : 0;
       if (closeCount >= 3) {
