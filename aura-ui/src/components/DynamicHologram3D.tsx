@@ -1,3 +1,4 @@
+import { reliefOutline, reliefInk, reliefProfileFromTitle } from "./decorativeRelief";
 import { reviewHandFrames, reviewTwoHandZoom, sceneHandExample, twoHandZoomExample, type HandPreview } from "../spatial/sceneHandPreview";
 import SceneCameraPreview from "./SceneCameraPreview";
 import type { SceneHandCursor } from "../spatial/liveSceneHand";
@@ -259,6 +260,7 @@ const labels: Record<VisualizationModelId, string> = {
   "character-v1": "KARAKTER KONSEPTİ",
   "room-v1": "İÇ MEKÂN KONSEPTİ",
   "lamp-v1": "MASA LAMBASI KONSEPTİ",
+  "relief-v1": "DEKORATİF RÖLYEF",
 };
 const formatModelUnits = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 });
 const extentLabel = ({ width, height, depth }: SceneExtents) =>
@@ -268,6 +270,7 @@ const creativeExportNames: Record<CreativeModelId, string> = {
   "character-v1": "aura-karakter.glb",
   "room-v1": "aura-ic-mekan.glb",
   "lamp-v1": "aura-masa-lambasi.glb",
+  "relief-v1": "aura-dekoratif-rolyef.glb",
 };
 
 export type HologramControls = { perform: (action: HologramAction) => boolean };
@@ -292,6 +295,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const [exporting, setExporting] = useState<"glb" | "stl" | null>(null);
   const [exportError, setExportError] = useState<"glb" | "stl" | null>(null);
   const creative = isCreativeModel(modelId) ? modelId : undefined;
+  const relief = creative === "relief-v1" ? reliefProfileFromTitle(target) : null;
   const designParts = creative ? creativeParts[creative] : [];
   const designPart = designParts.find(part => part.id === creativeSelection) ?? designParts[0];
   const [flow, setFlow] = useState(false);
@@ -757,6 +761,14 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
           <div className="astral-engine-parts">{designParts.map(part =>
             <button type="button" className="astral-pill" key={part.id} aria-pressed={part.id === designPart.id}
               onClick={() => setCreativeSelection(part.id)}>{part.id}</button>)}</div>
+          {relief && <details open>
+            <summary>2B kaynak kontur</summary>
+            <svg viewBox="-110 -110 220 220" width="100" height="100" role="img" aria-label="Rölyefin iki boyutlu çizimi">
+              <polygon points={reliefOutline(relief).map(([x, y]) => `${100 * x},${-100 * y}`).join(" ")}
+                fill={`#${reliefInk(relief).toString(16).padStart(6, "0")}`} />
+            </svg>
+            <small>Aynı yerel kontur 3B rölyef tabakalarının geometrisini oluşturur.</small>
+          </details>}
           {sceneDimensions?.whole && <details>
             <summary>Geometri boyutları</summary>
             <p>Genişlik × yükseklik × derinlik, model birimi. Gerçek dünya ölçeği doğrulanmamıştır.</p>
