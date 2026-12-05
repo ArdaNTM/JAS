@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T10:05:15.244241+00:00",
-  "git_commit": "3943d96f03811f837500df45b6be3ed6706f09c8",
+  "generated_at": "2026-12-05T13:06:13.055645+00:00",
+  "git_commit": "d7d88c06b3bf0798932b717599ddebb96f32fba8",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:69af492d15b466ff2d81c7ff48990a302be88f3edbb8a937a20794555be1e49a",
-  "file_count": 624,
+  "release_digest": "sha256:7f368ee63d7dbedae87686885fff75dc8ddcd7228c24c4add690b7717f7b0181",
+  "file_count": 625,
   "files": [
     {
       "path": ".gitattributes",
@@ -158,7 +158,7 @@
     },
     {
       "path": "aura-ui/src/components/ActivationReadinessPanel.tsx",
-      "sha256": "d4340e78d8ec140f2684ad85b0cf55db9bccabac2a0a681f57b5ede3854350b6"
+      "sha256": "30f77c4ca4d581444505704331513e86eb4d30bad80b2b99ad1af4c3dbc1a26f"
     },
     {
       "path": "aura-ui/src/components/ApprovalPanel.tsx",
@@ -343,6 +343,10 @@
     {
       "path": "aura-ui/src/components/MemoryReflectionPanel.tsx",
       "sha256": "4e2892951a6fc23381651861d6aa244544d9c5c0dc3ad0b93c1d9bc301947243"
+    },
+    {
+      "path": "aura-ui/src/components/MobileReadinessBoundary.tsx",
+      "sha256": "a9911797e71844ec653d116107ee187477152935859ad758eaecccf6649bdc17"
     },
     {
       "path": "aura-ui/src/components/OfflineImageExamplePanel.tsx",
