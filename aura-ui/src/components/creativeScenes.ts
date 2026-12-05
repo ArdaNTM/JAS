@@ -140,7 +140,7 @@ function makeHouse(style: ReturnType<typeof creativeStyle>) {
   model.scale.setScalar(style.scale);
   return model;
 }
-function makeCharacter(style: ReturnType<typeof creativeStyle>, toy = false) {
+function makeCharacter(style: ReturnType<typeof creativeStyle> & { faceColor?: number }, toy = false) {
   const model = group(toy ? "Oyuncak robot konsepti" : "Karakter modeli");
   const head = group("Baş"), torso = group("Gövde"), limbs = group("Eklem ve uzuvlar");
   head.userData.explodeDirection = [0, 1, 0];
@@ -148,10 +148,11 @@ function makeCharacter(style: ReturnType<typeof creativeStyle>, toy = false) {
   limbs.userData.explodeDirection = [0, -1, 0];
   const primary = mat(style.color, style.robotic && !toy ? .67 : .15);
   const dark = mat(0x253246, .37), bright = mat(style.robotic ? 0x8eebff : 0xffc7a6);
-  const pale = mat(style.robotic ? 0xbccdce : 0xdcae97);
+  const pale = mat(toy && style.faceColor !== undefined ? style.faceColor : style.robotic ? 0xbccdce : 0xdcae97);
   const accent = new THREE.MeshStandardMaterial({color:0x64cef2, emissive:0x33b6eb, emissiveIntensity:.75});
   if (style.robotic) {
-    box(head, pale,[.66,.56,.58],[0,1.15,0]);
+    const shell = box(head, pale,[.66,.56,.58],[0,1.15,0]);
+    if (toy) shell.name = "Yüz kabuğu";
     box(head, dark,[.60,.22,.085],[0,1.18,.305]);
     for (const x of [-.145,.145]) {
       if (toy) round(head, bright, [.045,.053,.025], [x,1.196,.36]);
