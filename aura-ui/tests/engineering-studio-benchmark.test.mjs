@@ -7,7 +7,7 @@ import { validateEngineeringTasks } from "../benchmarks/run-engineering-studio.m
 
 test("versioned Engineering Studio catalog rejects duplicates, omissions and mismatched evidence", () => {
   validateEngineeringTasks();
-  assert.throws(() => validateEngineeringTasks(engineeringTasks.slice(1)), /En az 50/);
+  assert.throws(() => validateEngineeringTasks(engineeringTasks.slice(0, 49)), /En az 50/);
   assert.throws(() => validateEngineeringTasks([...engineeringTasks, engineeringTasks[1]]), /Yinelenen görev kimliği/);
   const wrongEvidence = engineeringTasks.map(task => task.id === "ES-001" ? { ...task, evidence: "donanım" } : task);
   assert.throws(() => validateEngineeringTasks(wrongEvidence), /çalıştırıcı uyuşmuyor/);
@@ -19,7 +19,7 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   const report = JSON.parse(output);
   assert.equal(report.comparedToAstra, false);
   assert.equal(report.results.length, engineeringTasks.length);
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 7);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 8);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");
@@ -30,5 +30,6 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
       assert.ok(task.actual);
     }
   }
+  assert.equal(report.results.find(t => t.id === "ES-051").actual.openSurface.open, 3);
   assert.deepEqual(report.results.find(t => t.id === "ES-031").actual.namedGlbGroups, ["Abajur", "Gövde", "Taban"]);
 });

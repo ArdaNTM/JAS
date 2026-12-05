@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
+import { BufferGeometry, Float32BufferAttribute, Group, Mesh } from "three";
+import { reviewCreativePartMesh } from "../src/components/creativeMeshReview.ts";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { engineeringTasks } from "./engineering-studio.v1.mjs";
 import { makeCreativeScene } from "../src/components/creativeScenes.ts";
@@ -103,6 +105,33 @@ const cases = {
     const verdict = parseLampDesign("Rengini mavi yap\ndosya aç");
     assert.equal(verdict, null);
     return { verdict: "reddedildi", title: lampDesignTitle(state.current) };
+  },
+  "ES-051": () => {
+    const source = lamp();
+    const openFixture = new Group();
+    const part = new Group();
+    part.name = "Açık örnek";
+    openFixture.add(part);
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+    const mesh = new Mesh(geometry);
+    part.add(mesh);
+    try {
+      const lampshade = reviewCreativePartMesh(source, "Abajur");
+      const openSurface = reviewCreativePartMesh(openFixture, part.name);
+      assert.equal(lampshade.status, "measured");
+      assert.ok(lampshade.triangles > 0);
+      assert.equal(lampshade.open, 0);
+      assert.equal(openSurface.status, "measured");
+      assert.equal(openSurface.open, 3);
+      return { lampshade, openSurface };
+    } finally {
+      geometry.dispose();
+      mesh.material.dispose();
+      source.traverse(object => {
+        if (object.isMesh) { object.geometry.dispose(); object.material.dispose(); }
+      });
+    }
   },
 };
 

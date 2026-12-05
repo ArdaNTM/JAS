@@ -10,6 +10,8 @@ import { sceneDrawingDensity } from "./sceneDrawingDensity";
 import { CanvasHologramRenderer } from "./CanvasHologramRenderer";
 import { createMotorScenePoseCache } from "./motorScenePoseCache";
 import { getCylinderPose, wrapEngineCycle, type EngineStroke } from "./engineCycle";
+import { reviewCreativePartMesh, type MeshReview } from "./creativeMeshReview";
+import { CreativeMeshReviewResult } from "./CreativeMeshReviewResult";
 import { creativeParts, isCreativeModel, makeCreativeScene, type CreativeModelId } from "./creativeScenes";
 import { measureAssembledScene, type SceneExtents } from "./creativeSceneExtents";
 
@@ -318,6 +320,15 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   } | null>(null);
   const sceneDimensions = dimensions?.scene === sceneKey ? dimensions.extents : null;
   const partDimensions = designPart && sceneDimensions?.parts.get(designPart.id);
+  const meshReviewModel = useRef<{ scene: string; model: THREE.Object3D } | null>(null);
+  const [meshReview, setMeshReview] = useState<{ scene: string; part: string; review: MeshReview } | null>(null);
+  useEffect(() => { setMeshReview(null); }, [sceneKey, designPart?.id, active]);
+  const runMeshReview = () => {
+    const current = meshReviewModel.current;
+    if (!active || !designPart || !current || current.scene !== sceneKey) return;
+    setMeshReview({ scene: sceneKey, part: designPart.id, review: reviewCreativePartMesh(current.model, designPart.id) });
+  };
+
   const handMode = active && !unavailable && handModeFor === sceneKey;
   const [controlsScene, setControlsScene] = useState<string | null>(null);
   const showCameraControls = active && !unavailable && controlsScene === sceneKey;
@@ -455,6 +466,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     const model = makeModel(modelId, target);
     scene.add(model);
     if (creative) {
+      meshReviewModel.current = { scene: sceneKey, model };
       const extents = measureAssembledScene(model, creativeParts[creative].map(part => part.id));
       setDimensions({ scene: modelId + ":" + target, extents });
     }
@@ -692,6 +704,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
 
     return () => {
       disposed = true;
+      if (meshReviewModel.current?.model === model) meshReviewModel.current = null;
       cancelAnimationFrame(frame);
       observer.disconnect();
       cameraReset.current = () => {};
@@ -804,6 +817,13 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
               {partDimensions && <><dt>{designPart.id}</dt><dd>{extentLabel(partDimensions)}</dd></>}
             </dl>
             <small>Modelin kendi eksenlerindeki sınırlar; bakış açısı, yakınlaştırma ve parça ayırma bu değerleri değiştirmez. Üretim ölçüsü değildir.</small>
+          </details>}
+          {active && <details>
+            <summary>Parçanın yüzey ağını incele</summary>
+            {!unavailable && sceneDimensions ? <button type="button" className="astral-pill" onClick={runMeshReview}>Seçili parçayı ölç</button>
+              : <p>Sahne hazır olduğunda seçili parçanın yüzeyi incelenebilir.</p>}
+            {!unavailable && meshReview?.scene === sceneKey && meshReview.part === designPart.id &&
+              <CreativeMeshReviewResult review={meshReview.review} />}
           </details>}
           <p>Modeli döndür, yakınlaştır veya parçalarını ayır. Renk ve stil kısa isteğe göre değişir.</p>
           <button type="button" className="astral-pill" disabled={Boolean(exporting)}
