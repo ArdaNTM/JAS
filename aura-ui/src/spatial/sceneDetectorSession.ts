@@ -4,13 +4,14 @@ import { adaptSceneDetectorFrames } from "./sceneDetectorFrames.ts";
 type DisposableFrame = { close: () => void };
 type HandResult = ReturnType<typeof adaptSceneDetectorFrames>[number];
 const minIntervalMs = 80;
-const maxGapMs = 250;
+export const SCENE_HAND_STALE_MS = 250;
+export type SceneHandDelivery = "sample" | "gap" | "slow" | "failure";
 
 /** One instance per explicitly activated scene. It never acquires the camera. */
 export function createSceneDetectorSession<Frame extends DisposableFrame>(options: {
   allowed: () => boolean;
   detect: (frame: Frame, timeMs: number, signal: AbortSignal) => Promise<unknown>;
-  publish: (hands: HandResult) => void;
+  publish: (hands: HandResult, delivery: SceneHandDelivery) => void;
   clock?: () => number;
   onSlowFrame?: () => void;
   cadence?: "adaptive-local";
@@ -41,29 +42,29 @@ export function createSceneDetectorSession<Frame extends DisposableFrame>(option
     }
     // Frames are processed serially. Time spent waiting for the previous valid result
     // is not a capture pause: counting it here prevents grabs on slower computers.
-    const gap = lastTime !== null && timeMs - lastTime - lastAcceptedDuration > maxGapMs;
+    const gap = lastTime !== null && timeMs - lastTime - lastAcceptedDuration > SCENE_HAND_STALE_MS;
     lastAcceptedDuration = 0;
     lastTime = timeMs;
     inFlight = true;
     const mayPublish = () => active && !life.signal.aborted && options.allowed();
     try {
-      if (gap && mayPublish()) options.publish([]);
+      if (gap && mayPublish()) options.publish([], "gap");
       if (!mayPublish()) return false;
       const started = clock();
       const hands = await options.detect(frame, timeMs, life.signal);
       if (!mayPublish()) return false;
       const elapsed = clock() - started;
-      if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed > maxGapMs) {
-        options.publish([]);
+      if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed > SCENE_HAND_STALE_MS) {
+        options.publish([], "slow");
         options.onSlowFrame?.();
         return false;
       }
       lastAcceptedDuration = elapsed;
       const [parsed] = adaptSceneDetectorFrames([{ timeMs, hands }], true);
-      options.publish(parsed);
+      options.publish(parsed, "sample");
       return true;
     } catch {
-      if (mayPublish()) options.publish([]);
+      if (mayPublish()) options.publish([], "failure");
       stop();
       return false;
     } finally {
