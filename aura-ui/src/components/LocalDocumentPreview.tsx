@@ -10,7 +10,7 @@ import {
 } from "../documents/localTablePreview";
 
 import {
-  addLocalSource, compareLocalSources, MAX_COMPARISON_SOURCES, MAX_MATCHES_PER_SOURCE, removeLocalSource, type LocalSource,
+  addLocalSource, compareLocalSources, MAX_COMPARISON_SOURCES, MAX_MATCHES_PER_SOURCE, removeLocalSource, scopeLocalSources, type LocalSource,
 } from "../documents/localDocumentComparison";
 
 import { findLocalCells, localCellExcerpt, type LocalSheet } from "../documents/localXlsx";
@@ -209,8 +209,8 @@ export default function LocalDocumentPreview() {
     }
   }
 
-  const scopedSources = useMemo(() => compareSourceId === null ? sources
-    : sources.filter(source => source.id === compareSourceId), [sources, compareSourceId]);
+  const { sources: scopedSources, missing: scopeMissing } = useMemo(
+    () => scopeLocalSources(sources, compareSourceId), [sources, compareSourceId]);
   const comparisons = useMemo(() => compareMode === "phrase" ? compareLocalSources(scopedSources, compareQuery) : [],
     [scopedSources, compareQuery, compareMode]);
   const rankedIndex = useMemo(() => compareMode === "ranked" && scopedSources.length > 0 ? buildRankedIndex(scopedSources) : null,
@@ -365,7 +365,6 @@ export default function LocalDocumentPreview() {
               if (batchAbort.current) return;
               setSources(removeLocalSource(sources, source.id));
               setCompareError("");
-              if (compareSourceId === source.id) setCompareSourceId(null);
               setIncludeExcerpts(false);
               if (sources.length === 1) setCompareQuery("");
             }}>Çıkar</button>
@@ -405,11 +404,15 @@ export default function LocalDocumentPreview() {
               setIncludeExcerpts(false);
             }}>
             <option value="">Tüm ekli belgeler</option>
+            {scopeMissing && compareSourceId !== null && <option value={compareSourceId} disabled>Seçilen kaynak çıkarıldı</option>}
             {sources.map(source => <option key={source.id} value={source.id}>
               Kaynak #{source.id}: {source.preview.name}
             </option>)}
           </select>
         </label>
+        {scopeMissing && <p role="status" className="text-xs text-amber-300">
+          Seçilen kaynak çıkarıldığı için arama durdu. Devam etmek için başka bir kaynak veya tüm ekli belgeleri seç.
+        </p>}
         {citations.length > 0 && <div className="space-y-2">
           <label className="block text-xs">
             <input type="checkbox" className="mr-2" checked={includeExcerpts}
