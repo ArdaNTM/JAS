@@ -8,7 +8,7 @@ import { createSceneGestureMotion } from "../spatial/sceneGestureMotion";
 import { createSceneHandCadence } from "../spatial/sceneHandCadence";
 import { waitForFreshSceneFrame } from "../spatial/sceneFreshVideoFrame";
 import { SCENE_HAND_STALE_MS } from "../spatial/sceneDetectorSession";
-import { createSceneHandOutcomeWindow } from "../spatial/sceneHandOutcomeWindow";
+import { createSceneHandOutcomeWindow, type SceneHandContinuityReset } from "../spatial/sceneHandOutcomeWindow";
 import { SceneHandSourceTiming } from "./SceneHandSourceTiming";
 import { createSceneHandTiming } from "../spatial/sceneHandTiming";
 import type { HandPreview } from "../spatial/sceneHandPreview";
@@ -48,7 +48,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
   const tracking = useRef<AbortController | null>(null);
   const [gesture, setGesture] = useState<"off" | "starting" | "live" | "unavailable">("off");
   const [progress, setProgress] = useState<LiveHandProgress | "waiting" | "slow">("waiting");
-  const [timing, setTiming] = useState<(ReturnType<ReturnType<typeof createSceneHandTiming>["snapshot"]> & { targetIntervalMs: number; outcomes: ReturnType<ReturnType<typeof createSceneHandOutcomeWindow>["snapshot"]> }) | null>(null);
+  const [timing, setTiming] = useState<(ReturnType<ReturnType<typeof createSceneHandTiming>["snapshot"]> & { targetIntervalMs: number; activeResets: Record<SceneHandContinuityReset, number>; outcomes: ReturnType<ReturnType<typeof createSceneHandOutcomeWindow>["snapshot"]> }) | null>(null);
   const [mirrored, setMirrored] = useState(false);
   const [gestureMode, setGestureMode] = useState<"grab" | "zoom">("grab");
   const [sensitivity, setSensitivity] = useState<SceneGrabSensitivity>("standard");
@@ -146,16 +146,16 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
         cursorCallback.current?.(cursor);
       }, mirrored, sensitivity);
     const outcomes = createSceneHandOutcomeWindow();
-    function interruptTracking() {
+    function interruptTracking(reason: SceneHandContinuityReset) {
       clearTimeout(stale);
-      outcomes.breakContinuity();
+      outcomes.breakContinuity(reason);
       control.reset();
     }
     const detector = createOfflineSceneHandSession<LocalRgbFrame>({
       allowed, cadence: "adaptive-local", detect: frame => worker.detect(frame),
       publish: (hands, delivery) => {
         if (delivery !== "sample") {
-          interruptTracking();
+          interruptTracking(delivery);
           setProgress("waiting");
           return;
         }
@@ -165,7 +165,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
         clearTimeout(stale);
         if (outcome !== "searching") stale = setTimeout(() => {
           if (!allowed()) return;
-          interruptTracking();
+          interruptTracking("timeout");
           setProgress("waiting");
         }, SCENE_HAND_STALE_MS);
       },
@@ -200,7 +200,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
             const completedAt = performance.now();
             statistics.observe(sampledAt, preparedAt, completedAt, accepted);
             cadence.observe(completedAt - sampledAt, accepted);
-          } else { statistics.sourceUnavailable(); interruptTracking(); setProgress("waiting"); }
+          } else { statistics.sourceUnavailable(); interruptTracking("source"); setProgress("waiting"); }
         } else { statistics.duplicate(); }
       } catch {
         if (allowed()) { stopTracking(); setGesture("unavailable"); }
@@ -210,7 +210,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
       if (!worker.active()) { stopTracking(); setGesture("unavailable"); return; }
       const now = performance.now();
       if (now - lastSnapshot >= 1000) {
-        setTiming({ ...statistics.snapshot(), targetIntervalMs: cadence.intervalMs(), outcomes: outcomes.snapshot() });
+        setTiming({ ...statistics.snapshot(), targetIntervalMs: cadence.intervalMs(), outcomes: outcomes.snapshot(), activeResets: outcomes.activeResetCounts() });
         lastSnapshot = now;
       }
       const remaining = cadence.delayAfter(now - sampledAt);
@@ -314,8 +314,13 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
           <div><dt>Uygun el bulunan işlenmiş kare</dt><dd>{timing.outcomes.usable} / {timing.outcomes.frames}</dd></div>
           <div><dt>Tutma / yakınlaştırma hazır kareleri (hareket gönderen dahil)</dt><dd>{timing.outcomes.active} ({timing.outcomes.movement})</dd></div>
           <div><dt>Aktif kontrolden uygun el bulunamadığı kareye geçiş</dt><dd>{timing.outcomes.interrupted}</dd></div>
+          <div><dt>Aktif kontrolü sıfırlayan kesintiler (oturum)</dt><dd>
+            Kareler arası bekleme: {timing.activeResets.gap} · Yavaş sonuç: {timing.activeResets.slow} ·
+            Kare alınamadı: {timing.activeResets.source} · Yeni sonuç zamanında gelmedi: {timing.activeResets.timeout} ·
+            Takip hatası: {timing.activeResets.failure}
+          </dd></div>
         </dl> : <p>Oturum ölçümü bekleniyor.</p>}
-        <p>Yukarıdaki sonuç süreleri son 120 işlenmiş kareye, örnek aralıkları son 120 aralığa aittir. Aralıklar kameranın tamamını değil, izleme için seçilen kareleri kapsar. Geçiş sayısı tüm oturumu kapsar; parmakları normal ayırmak veya kamera kesintisi ve yavaş kare reddi bu sayıya katılmaz. Hedef aralık ölçülmüş kare aralığı değildir. Tekrar karede, destekleniyorsa, yeni kamera karesi beklenir. Oturum kapanınca silinir; görüntü veya el koordinatı kaydedilmez.</p>
+        <p>Yukarıdaki sonuç süreleri son 120 işlenmiş kareye, örnek aralıkları son 120 aralığa aittir. Aralıklar kameranın tamamını değil, izleme için seçilen kareleri kapsar. Uygun el bulunamayan kareye geçiş ve takip kesintileri ayrı sayılır. Aynı kontrol için yalnız ilk kesinti sayılır; parmaklarını normal ayırman kesinti değildir. Hedef aralık ölçülmüş kare aralığı değildir. Tekrar karede, destekleniyorsa, yeni kamera karesi beklenir. Oturum kapanınca silinir; görüntü veya el koordinatı kaydedilmez.</p>
       </details>}
 
     </>}
