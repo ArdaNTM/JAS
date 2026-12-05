@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import ReviewedVoiceEdits from "./ReviewedVoiceEdits";
 import TranscriptTaskReview from "./TranscriptTaskReview";
 import { appendReviewedText, COMPOSER_TEXT_LIMIT, HUD_SHORTCUT_LABELS, voiceHudShortcut, type ReviewedTranscript, type VoiceHudShortcut } from "../voice/reviewTranscript";
 
@@ -19,6 +20,8 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
   onShortcut: (shortcut: VoiceHudShortcut) => void;
 }) {
   const [reviewed, setReviewed] = useState(pending.text);
+  const [showEdits, setShowEdits] = useState(false);
+  const reviewEditor = useRef<HTMLTextAreaElement>(null);
   const hasText = Boolean(reviewed.trim());
   const chatFits = appendReviewedText(chatDraft, reviewed) !== null;
   const taskFits = appendReviewedText(taskDraft, reviewed) !== null;
@@ -30,7 +33,7 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
       <div role="status">{CAPTURE_LABELS[pending.source]} · Henüz gönderilmedi</div>
       <label className="block">
         Algılanan metin
-        <textarea className="block w-full rounded border border-cyan-900 bg-slate-950 p-2"
+        <textarea ref={reviewEditor} className="block w-full rounded border border-cyan-900 bg-slate-950 p-2"
           rows={3} value={reviewed} maxLength={Math.max(COMPOSER_TEXT_LIMIT, pending.text.length)}
           onChange={event => setReviewed(event.currentTarget.value)} />
       </label>
@@ -53,6 +56,10 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
         </button>}
         <button type="button" className="astral-pill" onClick={onDiscard}>Ses metnini bırak</button>
       </div>
+      {!blocked && <details onToggle={event => setShowEdits(event.currentTarget.open)}>
+        <summary className="cursor-pointer">Düzeltmeleri karşılaştır</summary>
+        {showEdits && <ReviewedVoiceEdits original={pending.text} draft={reviewed} onRestore={update => { setReviewed(update); reviewEditor.current?.focus(); }} />}
+      </details>}
       {!blocked && <details>
         <summary className="cursor-pointer">Görev ifadelerini ayıkla</summary>
         <TranscriptTaskReview text={reviewed} />

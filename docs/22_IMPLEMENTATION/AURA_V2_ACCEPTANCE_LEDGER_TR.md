@@ -147,3 +147,7 @@ Yerel ses metni incelenip düzeltilince paragraflar hem Sohbet hem de Görev / 3
 ### Türkçe yerel gezinmenin yazı ve ses eşdeğeri
 
 Sistem durumu, yetenek merkezi, ana ekran ve ajanda için tam Türkçe ifadeler Görev / 3B alanında gösterilir. İfade tek başına girilirse düğme “Yerel kısayolu aç” der; açık gönderim yalnız aynı yerel görünümü açar. Ses incelemesindeki açık kısayol düğmesi aynı gezinme yolunu kullanır. Sohbet metni, birleşik veya olumsuz ifadeler yerel kısayola dönüşmez. Ajanda mevcut yerel önizlemeyi açar; takvim dosyası seçmez veya bağlayıcı yetkisi vermez. Otomatik test gerçek Vite sunucu görünümünü ve kapalı yönlendirme dallarını doğrular; Windows klavye/mikrofon etkileşimi ayrıca bekliyor.
+
+### Ses metninde tek düzeltmeyi geri alma
+
+Kullanıcı açık ses incelemesindeki “Düzeltmeleri karşılaştır” bölümünü açarsa algılanan ve düzenlenen parçalar yerelde gösterilir. İstenilen parça eski algılanan değerine dönerken diğer elle yapılan düzeltmeler korunur. Eski düzenlemeye ait düğme güncel metni değiştirmez. Türkçe harfler, noktalama ve satır sonları karşılaştırmada aynen kalır; uzun metinde parçalı inceleme yerine mevcut düzenleme ve tümünü geri alma seçenekleri korunur. Gönderim, mikrofon, ağ veya kalıcı kayıt başlatmaz. Otomatik örnekler ve gerçek Vite sunucu görünümü sınandı; canlı Windows ve ses algılama doğrulaması bekliyor.
