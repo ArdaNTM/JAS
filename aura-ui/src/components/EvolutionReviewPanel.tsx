@@ -3,6 +3,7 @@ import OfflineImageExamplePanel from "./OfflineImageExamplePanel";
 import MemoryReflectionPanel from "./MemoryReflectionPanel";
 import ActivationReadinessPanel from "./ActivationReadinessPanel";
 import { quarantineEvidence } from "./quarantineEvidence";
+import LocalSourceDigestCheck from "./LocalSourceDigestCheck";
 import {
   getDiscoveryProposals, getVerifiedEvolutionPackages,
   getContinuousEvolutionStatus, setContinuousEvolution,
@@ -283,6 +284,8 @@ export default function EvolutionReviewPanel() {
                   <p className="text-amber-300">
                     Onay: YOK · Bağımsız attestation: YOK · Durum: {draft.status}
                   </p>
+                  {!loading && quarantineEvidence([draft]).drafts.length === 1 &&
+                    <LocalSourceDigestCheck key={draft.source_sha256} expected={draft.source_sha256} />}
                 </div>
               ))}
             </div>
