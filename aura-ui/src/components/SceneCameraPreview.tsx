@@ -3,7 +3,7 @@ import { allowSceneCameraOcr, readSceneCameraFrame } from "../spatial/sceneCamer
 import { useEffect, useRef, useState } from "react";
 import { openLocalHandInference } from "../spatial/localHandInference";
 import { createOfflineSceneHandSession } from "../spatial/offlineSceneHandSession";
-import { createLiveSceneGrab, createLiveSceneZoom, sampleGestureFrame, type LiveHandProgress, type LocalRgbFrame, type SceneHandCursor } from "../spatial/liveSceneHand";
+import { createLiveSceneGrab, createLiveSceneZoom, createGestureFrameSampler, type LiveHandProgress, type LocalRgbFrame, type SceneHandCursor } from "../spatial/liveSceneHand";
 import { createSceneGestureMotion } from "../spatial/sceneGestureMotion";
 import { createSceneHandTiming } from "../spatial/sceneHandTiming";
 import type { HandPreview } from "../spatial/sceneHandPreview";
@@ -148,9 +148,10 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
       publish: hands => { setProgress(control.consume(hands)); },
       onSlowFrame: () => { setProgress("slow"); },
     });
+    const sampler = createGestureFrameSampler();
     let timer: ReturnType<typeof setTimeout>;
     job.signal.addEventListener("abort", () => {
-      detector.stop(); clearTimeout(timer); clearTimeout(stale); resetMotion(); control.reset();
+      detector.stop(); clearTimeout(timer); clearTimeout(stale); resetMotion(); control.reset(); sampler.close();
     }, { once: true });
     if (!detector.start()) { stopTracking(); setGesture("unavailable"); return; }
     setGesture("live");
@@ -163,7 +164,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
       const sampledAt = performance.now();
       try {
         if (video.currentTime !== lastFrameTime) {
-          const frame = sampleGestureFrame(video);
+          const frame = sampler.sample(video);
           if (frame) {
             lastFrameTime = video.currentTime;
             const accepted = await detector.submit(frame, Math.round(sampledAt));
