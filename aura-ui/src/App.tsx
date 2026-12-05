@@ -1,4 +1,6 @@
-import { parseToyArmOperation } from "./components/toyArmOperation";
+import { inspectToyArmBrief, parseToyArmChoice, resolveToyArmChoice,
+  type ToyArmId, type ToyArmOperation, type ToyArmQuestion } from "./components/toyArmOperation";
+import { ToyArmClarification } from "./components/ToyArmClarification";
 import { parseDecorativeReliefBrief, reliefTitle } from "./components/decorativeRelief";
 import AstralCore from "./components/AstralCore";
 import AstralAtmosphere from "./components/AstralAtmosphere";
@@ -257,6 +259,10 @@ export default function App() {
     setVoiceReview(pending => stageVoiceReview(pending, value, source));
   }, []);
   const [toyRobotHistory, setToyRobotHistory] = useState<ToyRobotHistory | null>(null);
+  type ArmClarification = { revision: ToyRobotHistory; question: ToyArmQuestion };
+  const [armQuestion, setArmQuestion] = useState<ArmClarification | null>(null);
+  const pendingArm = useRef<ArmClarification | null>(null);
+
   const [lampHistory, setLampHistory] = useState<LampHistory | null>(null);
   const [hologramTarget, setHologramTarget] = useState("");
   const toyDesign = toyRobotHistory?.current;
@@ -764,6 +770,32 @@ export default function App() {
     return true;
   }
 
+  const openToyRevision = mainView === "hud" && hologramModelId === "toy-robot-v1" && hologramTarget
+    ? toyRobotHistory : null;
+  useEffect(() => {
+    pendingArm.current = null;
+    setArmQuestion(null);
+  }, [openToyRevision, composerMode]);
+  function clearArmQuestion() {
+    pendingArm.current = null;
+    setArmQuestion(null);
+  }
+  function applyArm(operation: ToyArmOperation) {
+    if (!openToyRevision || blocked) return;
+    const pose = changeToyRobot(openToyRevision, operation);
+    if (pose && pose !== openToyRevision) {
+      setToyRobotHistory(pose);
+      setLocalSceneStatus("Kol açısı güncellendi.");
+    } else setLocalSceneStatus("Kol zaten bu açıda.");
+  }
+  function choosePendingArm(partId: ToyArmId) {
+    const operation = blocked || composerMode !== "task" ? null
+      : resolveToyArmChoice(pendingArm.current, openToyRevision, partId);
+    clearArmQuestion();
+    if (operation) applyArm(operation);
+    else setLocalSceneStatus("Etkin kol seçimi yok. Hedefi ve açıyı birlikte belirt.");
+  }
+
   function handleSubmit(
     event: FormEvent<HTMLFormElement>
 ,
@@ -782,6 +814,13 @@ export default function App() {
       return;
     }
     setVoiceTaskDraft(false);
+    const armChoice = parseToyArmChoice(text);
+    if (armChoice) {
+      choosePendingArm(armChoice);
+      setCommand("");
+      return;
+    }
+    clearArmQuestion();
     if (isAsteroidPreviewRequest(text)) {
       showDrawer("games");
       setCommand("");
@@ -805,18 +844,16 @@ export default function App() {
       return;
     }
     const toyOpen = mainView === "hud" && hologramModelId === "toy-robot-v1" && Boolean(hologramTarget);
-    const armOperation = parseToyArmOperation(text);
+    const armOperation = inspectToyArmBrief(text);
     if (armOperation) {
-      if (armOperation === "ambiguous") setLocalSceneStatus("Hangi kolu kaldırayım: sol kolu mu, sağ kolu mu?");
-      else if (armOperation === "invalid") setLocalSceneStatus("Kol açısı için 0–60 arasında tam derece kullan. Örnek: Sol kolu 30 derece kaldır.");
-      else if (!toyOpen || !toyRobotHistory) setLocalSceneStatus("Kol açısını değiştirmek için önce yerel oyuncak robot taslağını aç.");
-      else {
-        const pose = changeToyRobot(toyRobotHistory, armOperation);
-        if (pose && pose !== toyRobotHistory) {
-          setToyRobotHistory(pose);
-          setLocalSceneStatus("Kol açısı güncellendi.");
-        } else setLocalSceneStatus("Kol zaten bu açıda.");
-      }
+      if (armOperation === "invalid") setLocalSceneStatus("Kol açısı için 0–60 arasında tam derece kullan. Örnek: Sol kolu 30 derece kaldır.");
+      else if (!openToyRevision) setLocalSceneStatus("Kol açısını değiştirmek için önce yerel oyuncak robot taslağını aç.");
+      else if (armOperation.kind === "choose-arm") {
+        const pending = { revision: openToyRevision, question: armOperation };
+        pendingArm.current = pending;
+        setArmQuestion(pending);
+        setLocalSceneStatus("");
+      } else applyArm(armOperation);
       setCommand("");
       return;
     }
@@ -1068,6 +1105,9 @@ export default function App() {
           <button type="button" className="astral-pill" onClick={localReminder.dismiss}>Hatırlatmayı kapat</button>
           <button type="button" className="astral-pill" onClick={localReminder.stop}>Kuralı durdur</button>
         </div>}
+        {armQuestion && armQuestion.revision === openToyRevision && composerMode === "task" &&
+          <ToyArmClarification angle={armQuestion.question.angleDegrees} busy={blocked}
+            onChoose={choosePendingArm} onCancel={() => { clearArmQuestion(); setLocalSceneStatus("Kol seçimi iptal edildi."); }} />}
         {localSceneStatus && <p className="astral-status" role="status">{localSceneStatus}</p>}
         <div className="astral-chips" role="group" aria-label="AURA ile ne yapmak istiyorsun?">
           <button type="button" className="astral-pill" aria-pressed={composerMode === "chat"}

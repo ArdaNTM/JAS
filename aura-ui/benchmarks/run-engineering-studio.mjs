@@ -13,7 +13,7 @@ import { compareCreativePartBoxes, PART_BOX_TOLERANCE } from "../src/components/
 import { measureAssembledScene } from "../src/components/creativeSceneExtents.ts";
 import { lampDesignTitle, changeLamp, parseLampDesign } from "../src/components/lampDesign.ts";
 import { toyRobotTitle, changeToyRobot, parseToyRobotDesign } from "../src/components/toyRobotDesign.ts";
-import { parseToyArmOperation, TOY_ARM_IDS } from "../src/components/toyArmOperation.ts";
+import { inspectToyArmBrief, parseToyArmChoice, parseToyArmOperation, resolveToyArmChoice, TOY_ARM_IDS } from "../src/components/toyArmOperation.ts";
 import { readToyRobotProject, serializeToyRobotProject } from "../src/components/toyRobotProject.ts";
 import { readLocalGlbModel } from "../src/spatial/localGlbPreview.ts";
 import { appendReviewedText, stageVoiceReview } from "../src/voice/reviewTranscript.ts";
@@ -236,6 +236,29 @@ const cases = {
     assert.equal("dimensions" in rejected, false);
     return { dimensionsMm: measured.dimensions, mmPerPixel: measured.mmPerPixel,
       faces: faces.length, rejectedAxis: rejected.axis, rejectedDifferenceMm: rejected.estimate.delta };
+  },
+  "ES-056": () => {
+    const initial = changeToyRobot(null, parseToyRobotDesign("Bir oyuncak robot tasarla"));
+    const question = inspectToyArmBrief("Kolu otuz derece kaldır");
+    assert.equal(question.kind, "choose-arm");
+    const pending = { question, revision: initial };
+    assert.deepEqual(initial.current.arms, { "toy.arm.left": 0, "toy.arm.right": 0 });
+    const target = parseToyArmChoice("Sağ kolu");
+    const operation = resolveToyArmChoice(pending, initial, target);
+    const changed = changeToyRobot(initial, operation);
+    assert.deepEqual(changed.current.arms, { "toy.arm.left": 0, "toy.arm.right": 30 });
+    assert.equal(resolveToyArmChoice(pending, changed, "toy.arm.left"), null);
+    const model = robot(changed);
+    try {
+      const arm = model.getObjectByName("Sağ kol");
+      assert.equal(arm.userData.partId, target);
+      near(arm.rotation.z, Math.PI / 6);
+      return { initial: initial.current.arms, after: changed.current.arms, selectedId: target, rejectedStale: true };
+    } finally {
+      model.traverse(object => {
+        if (object.isMesh) { object.geometry.dispose(); object.material.dispose(); }
+      });
+    }
   },
 };
 
