@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { asteroidFlightStep, FLIGHT_STEP_MS, startAsteroidFlight } from "../spatial/asteroidFlight";
 import { DEFAULT_PRACTICE_BRIEF, PRACTICE_DENSITIES, PRACTICE_LABELS, PRACTICE_LAYOUTS,
   parseAsteroidPracticeText, reviewAsteroidPracticeBrief } from "../spatial/asteroidPracticeBrief";
-const CONTROLS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"] as const;
+import { createAsteroidFlightInput, FLIGHT_CONTROLS } from "../spatial/asteroidFlightInput";
 
 export default function LocalAsteroidPreview() {
   const [state, setState] = useState(startAsteroidFlight);
@@ -14,9 +14,9 @@ export default function LocalAsteroidPreview() {
   const reviewed = reviewAsteroidPracticeBrief(draftDensity, draftLayout);
   const changed = Boolean(reviewed && (reviewed.density !== state.scenario.density || reviewed.layout !== state.scenario.layout));
   const active = playing && !state.crashed;
-  const keys = useRef(new Set<string>());
+  const [input] = useState(createAsteroidFlightInput);
   const board = useRef<HTMLDivElement>(null);
-  function pause() { keys.current.clear(); setPlaying(false); }
+  function pause() { input.clear(); setPlaying(false); }
   useEffect(() => {
     const hide = () => { if (document.visibilityState !== "visible") pause(); };
     document.addEventListener("visibilitychange", hide);
@@ -24,23 +24,30 @@ export default function LocalAsteroidPreview() {
     return () => {
       document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("blur", pause);
-      keys.current.clear();
+      input.clear();
     };
   }, []);
   useEffect(() => {
     if (!playing || state.crashed) return;
     const timer = window.setInterval(() => {
-      if (document.hidden || document.activeElement !== board.current) return;
-      const [left, right, up, down, boost] = CONTROLS.map(key => keys.current.has(key));
-      setState(previous => asteroidFlightStep(previous, [left, right, up, down, boost]));
+      if (document.hidden || !board.current?.contains(document.activeElement)) return;
+      const snapshot = input.read();
+      setState(previous => asteroidFlightStep(previous, snapshot));
     }, FLIGHT_STEP_MS);
     return () => window.clearInterval(timer);
   }, [playing, state.crashed]);
   function handleKey(event: KeyboardEvent, down: boolean) {
-    if (!playing || state.crashed || !CONTROLS.some(code => code === event.code)) return;
+    if (active && input.key(event.code, down)) event.preventDefault();
+  }
+  function holdPointer(event: PointerEvent<HTMLButtonElement>, control: typeof FLIGHT_CONTROLS[number][0]) {
+    if (!active || event.button !== 0 || document.hidden) return;
     event.preventDefault();
-    if (down) keys.current.add(event.code);
-    else keys.current.delete(event.code);
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { return; }
+    board.current?.focus();
+    input.hold(event.pointerId, control);
+  }
+  function releasePointer(event: PointerEvent<HTMLButtonElement>) {
+    input.release(event.pointerId);
   }
   function stageBriefText() {
     if (active) return;
@@ -60,14 +67,14 @@ export default function LocalAsteroidPreview() {
     setBriefNotice("");
   }
   function run(reset: boolean) {
-    keys.current.clear();
+    input.clear();
     if (reset) setState(startAsteroidFlight(state.scenario));
     board.current?.focus();
     setPlaying(true);
   }
   return <section className="astral-card" aria-label="Yerel oyun önizlemesi">
     <h3>Asteroitlerden Kaçış</h3>
-    <p>Tek oyunculu yerel asteroit alıştırması. Ok tuşlarıyla yön değiştir; hızlanmak için Space tuşunu basılı tut.</p>
+    <p>Tek oyunculu yerel asteroit alıştırması. Yön tuşlarını veya ekrandaki yön düğmelerini basılı tut. Hızlanmak için Space veya Hızlan düğmesini kullan.</p>
     <fieldset disabled={active} aria-describedby="asteroid-practice-scope" className="space-y-2">
       <legend>Alıştırma taslağı</legend>
       <p id="asteroid-practice-scope">Yalnızca bu oturum için hazır oyun ayarları. Uygulamak mevcut koşuyu sıfırlar, oyunu başlatmaz.</p>
@@ -96,13 +103,20 @@ export default function LocalAsteroidPreview() {
     </fieldset>
     <p>Etkin alıştırma: {PRACTICE_LABELS[state.scenario.density]} · düzen {state.scenario.layout}</p>
     <div ref={board} tabIndex={0} aria-label="Oyun alanı"
-      onKeyDown={event => handleKey(event, true)} onKeyUp={event => handleKey(event, false)} onBlur={pause}
+      onKeyDown={event => handleKey(event, true)} onKeyUp={event => handleKey(event, false)}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) pause(); }}
       style={{ maxWidth: 640, border: "1px solid #51cdd9", borderRadius: 8, overflow: "hidden" }}>
       <svg viewBox="0 0 320 180" aria-hidden="true" style={{ display: "block", width: "100%", background: "#09152a" }}>
         {state.rocks.map(rock => <circle key={rock.id} cx={rock.x} cy={rock.y} r={rock.radius} fill="#bba9d5" />)}
         <path d="M 0 -7 L 7 6 L 0 3 L -7 6 Z" fill={state.crashed ? "#ff8c8c" : "#7ffbff"}
           transform={"translate(" + state.x + " " + state.y + ")"} />
       </svg>
+      <div role="group" aria-label="Dokunmatik uçuş kontrolleri" className="astral-chips">
+        {FLIGHT_CONTROLS.map(([control, label, glyph]) => <button key={control} type="button" className="astral-pill"
+          aria-label={label} disabled={!active} style={{ touchAction: "none", minWidth: 44, minHeight: 44 }}
+          onPointerDown={event => holdPointer(event, control)} onPointerUp={releasePointer}
+          onPointerCancel={releasePointer} onLostPointerCapture={releasePointer}>{glyph}</button>)}
+      </div>
     </div>
     <p>Simülasyon süresi: {Math.floor(state.tick / 30)} sn · Hız rezervi: {Math.round(state.reserve / 0.9)}%</p>
     <p role="status">{state.crashed ? "Çarpışma · yeniden deneyebilirsin." : playing ? "Oyun çalışıyor." : state.tick ? "Duraklatıldı." : "Başlatmaya hazır."}</p>
