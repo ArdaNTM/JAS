@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T15:07:29.881302+00:00",
-  "git_commit": "79f353043e8c7c4f0a0e3f93fea97710f1de3b51",
+  "generated_at": "2026-12-05T15:37:11.536282+00:00",
+  "git_commit": "7b645af40bb359ab6bab8b5580cdd5d37d3593b2",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:312ccffcba0b06a5248c88ae99eed7b5df7650fe21f4fb35c3d3e46dc00a1801",
-  "file_count": 629,
+  "release_digest": "sha256:36dc8f99b3077934741d5430768b529a4d9ee390b26fc4e714a91bd50de1ae61",
+  "file_count": 631,
   "files": [
     {
       "path": ".gitattributes",
@@ -277,6 +277,10 @@
       "sha256": "e312a96b3e18966db894e5c2fa56c0a836e97774475066b485c47f7580ff32d0"
     },
     {
+      "path": "aura-ui/src/components/LocalColorContrast.tsx",
+      "sha256": "43977221229949eccb7405947455a541121e111becbc2c0adb25060d5af37e5d"
+    },
+    {
       "path": "aura-ui/src/components/LocalDocumentPreview.tsx",
       "sha256": "a262e171a0d793d1b93d42598bad147b9c15b57622ebba2e31751e783e9416dd"
     },
@@ -350,7 +354,7 @@
     },
     {
       "path": "aura-ui/src/components/OfflinePhotoStudio.tsx",
-      "sha256": "d8f8ef4abacfe07149db1f8b39bfe2609523d46d5eeb56c9fd61a71fb04b3ccf"
+      "sha256": "da5675212e3ffcbab044fc6efb6a47631d7ea032af5df3e8d30f7c00863d1822"
     },
     {
       "path": "aura-ui/src/components/quarantineEvidence.ts",
@@ -483,6 +487,10 @@
     {
       "path": "aura-ui/src/HudOverlay.tsx",
       "sha256": "0162310e5dbcf4a22ef718256260f1ef872d6aa6211fa8a4463dc6936b1dfec7"
+    },
+    {
+      "path": "aura-ui/src/image/localColorContrast.ts",
+      "sha256": "f59df77c063888d18d9013c9eb7167e81a2564f12ae3f2b3d3bed2f25fa41955"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
