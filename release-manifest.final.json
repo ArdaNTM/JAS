@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T16:06:55.886747+00:00",
-  "git_commit": "ef7eab5523bc4bd060729ea554eca31eac17921e",
+  "generated_at": "2026-12-05T16:37:35.835553+00:00",
+  "git_commit": "0bce8bada7a874879c42cdeaed83dcb7882bd334",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:c313a1fe5d70ae5974b01894d468ef1cc68971630a29389c3579204e7a953456",
-  "file_count": 632,
+  "release_digest": "sha256:a390b7fe1840e08bf7018a3cb43e00fb792aa27d410cc29d36b80df8cf225dd4",
+  "file_count": 634,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "b73e0e3fb24e781876a57f9dc6b971db8816843f8c5108d5c86c4a25cbc137db"
+      "sha256": "86cecd6d1ffffa516c1f1c3a23338b5bc941d51d4478a3e0f38903826471601b"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -394,7 +394,11 @@
     },
     {
       "path": "aura-ui/src/components/TaskConsole.tsx",
-      "sha256": "0bf1fbb632aac8a3549c279de7d24ffc235101cd29a6b0d45c2304c302b098a3"
+      "sha256": "13e69d6303a7704514ecacc8531b31d4331f1e00fcd12b4900e5e80e625733f6"
+    },
+    {
+      "path": "aura-ui/src/components/TaskEventTimeline.tsx",
+      "sha256": "af9e2ae8ae03f91e0fb6e4561325887cd37f01de556256604588d5130d1b764e"
     },
     {
       "path": "aura-ui/src/components/toyRobotDesign.ts",
@@ -478,7 +482,7 @@
     },
     {
       "path": "aura-ui/src/hooks/useTaskEvents.ts",
-      "sha256": "427e954ffaa5e9f19280a8c9713bd0d7eb7424dbed01803f97897683d4030aee"
+      "sha256": "c58218258997bd110ba014b86b2f4cbeeb29685469ee4933e3915be337db953c"
     },
     {
       "path": "aura-ui/src/hooks/useWebSocket.ts",
@@ -621,6 +625,10 @@
       "sha256": "3f59a8850598084caff82b1b5f8ed572235324d5ccf7fac3a8a866bbbbacdc9d"
     },
     {
+      "path": "aura-ui/src/spatial/taskEventProjection.ts",
+      "sha256": "262b1d398c5414dce3db76ab3b879956537c7f9eab70b88c55b4e4415a7531f6"
+    },
+    {
       "path": "aura-ui/src/vision/encodeWindowOcr.ts",
       "sha256": "61b0bf6b36c5bd0962a894fd81c4d324964275e4d1462ee7645d18d192aec9ab"
     },
@@ -638,7 +646,7 @@
     },
     {
       "path": "aura-ui/src/voice/eventAnnouncements.ts",
-      "sha256": "308d4f61862a9eadf40b00cf30280b8bb82a39acf5db540064754616cdfe14ad"
+      "sha256": "7d16c6b0fdfe213c3426c8069ba41a497156018464f164fcf884c6bb96f1b4ba"
     },
     {
       "path": "aura-ui/src/voice/localSttBenchmark.ts",

@@ -54,3 +54,7 @@ Yerel Owner izniyle önceden onaylanmış servis bileşimine eklenen salt okunur
 ### Gelişim incelemesi: Türkçe ve tutarlı kanıt
 
 Gelişim HUD'ı hedef ve karantina taslağı özetini birlikte doğrular. Kaynak yetki, test veya araç kaydı bildiren bir yanıt döndürürse ya da iki görünümden biri alınamazsa önceki doğrulanmış görünüm gösterilmez. Kapatılan incelemenin geç yanıtı yeni görünümü değiştiremez; statik paket sorgusundaki çelişki veya hata eski hazır paket listesini temizler. Sunucu durum kodları çevrilmeden iç protokolde kalır; ekranda doğal Türkçe durum ve hata metinleri, kaynak alıntıları ise ayrı etiketle görünür. HTTP yöntemi, izin ve Passkey denetimi değişmedi; HUD'a onay veya çalıştırma yetkisi verilmez. Otomatik doğrulama sabit test yanıtlarını ve HUD girişini kapsar; gerçek Windows sahip oturumu kullanılmadı.
+
+### Yerel görev olayları
+
+Sistem paneli artık yalnızca Core'un seçili görev için yayımladığı dört yürütme olayını Türkçe gösterir. Önceki araştırma/izin sayaçları bu akıştan hesaplanamazdı ve kaldırıldı. Eski görevden kalan veya başka görev kimliği taşıyan olaylar gösterilmez. Akışın gerçek veri alanına uyarlanan sesli bitiş bildirimi, yalnız önceden açıkça etkinleştirilmiş oturumlarda, taze ve eşleşen terminal olaylar için değerlendirilmeye devam eder. Görev sonucu, onay, ağ bağlantısı ve yetki kuralları değişmedi; pencereye yalnızca görev kimliği, olay, zaman ve varsa izinli durum taşınır. Otomatik testte Core biçiminde yerel test iletileri ve sistem paneli bileşeni kullanıldı; canlı WebSocket/Windows ve ses çıkışı doğrulanmadı.

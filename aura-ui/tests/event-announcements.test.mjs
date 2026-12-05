@@ -1,13 +1,17 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readTaskEventFrame } from "../src/spatial/taskEventProjection.ts";
 import { isVoiceQuietHour, taskVoiceNotice } from "../src/voice/eventAnnouncements.ts";
 const now = Date.parse("2026-01-03T11:30:00Z");
-const base = { event: "TaskSucceeded", id: "1", payload: { task_id: "active", text: "private" }, timestamp: new Date(now - 1000).toISOString() };
+const wire = { event: "TaskSucceeded", id: "1", source: "agent_executor", task_id: "active",
+  data: { task_id: "active" }, timestamp: new Date(now - 1000).toISOString() };
+const base = readTaskEventFrame(JSON.stringify(wire), "active");
 test("announces only scoped, fresh terminal events without payload details", () => {
   assert.deepEqual(taskVoiceNotice(base, "active", now - 60_000, now), {
     key: "terminal:active", text: "AURA: arka plan görevi tamamlandı.",
   });
+  assert.equal(taskVoiceNotice({ ...base, data: { task_id: "other" } }, "active", 0, now), null);
   assert.equal(taskVoiceNotice(base, "other", now - 60_000, now), null);
   assert.equal(taskVoiceNotice(base, "active", now, now), null);
   assert.equal(taskVoiceNotice({ ...base, timestamp: "" }, "active", 0, now), null);
