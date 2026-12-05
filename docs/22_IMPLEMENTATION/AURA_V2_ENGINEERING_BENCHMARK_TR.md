@@ -1,13 +1,13 @@
 # Engineering Studio kıyası, sürüm 1
 
-64 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-064 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
+65 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-065 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
 
 ```sh
 cd aura-ui
 node --disable-warning=ExperimentalWarning --experimental-strip-types benchmarks/run-engineering-studio.mjs
 ```
 
-- **Otomatik:** Yirmi bir sabit görev. Sentetik düzeltilmiş Türkçe metin el ile girilen 3B komutla aynı koda ulaşır. Lamba parçası/ölçüsü/geri alma, robot ölçeği, GLB yazıp yerel okuyucuda açma ve GLB içindeki grup adları, gerçek STL yeniden okuma ve izinli komutun sınırı ve seçili abajurun açık yüzey kontrolü ölçülür. Node ortamında GLB FileReader uyumluluk katmanı vardır; gerçek tarayıcı ve mikrofon çalıştırılmaz.
+- **Otomatik:** Yirmi iki sabit görev. Sentetik düzeltilmiş Türkçe metin el ile girilen 3B komutla aynı koda ulaşır. Lamba parçası/ölçüsü/geri alma, robot ölçeği, GLB yazıp yerel okuyucuda açma ve GLB içindeki grup adları, gerçek STL yeniden okuma ve izinli komutun sınırı ve seçili abajurun açık yüzey kontrolü ölçülür. Node ortamında GLB FileReader uyumluluk katmanı vardır; gerçek tarayıcı ve mikrofon çalıştırılmaz.
 - **Üretim girişi:** Kullanıcı arayüzü veya henüz uygulanmamış gerçek iş akışı gerektirir. Her görevin adımı ve ayrı kanıtı listelenir. Destek eksikse sonuç «çalıştırılmadı» kalmalıdır.
 - **Donanım:** Windows, gerçek mikrofon, kamera veya yerel GPU gerektiren işler. Kullanıcı donanımı veya izinleri program tarafından kullanılmaz.
 
@@ -15,7 +15,7 @@ node --disable-warning=ExperimentalWarning --experimental-strip-types benchmarks
 
 Gerçek karşılaştırma yapılmadı; rapor her zaman `comparedToAstra: false` üretir. Doğrudan karşılaştırma imkânı yoksa sonraki bir raporda yalnız kaynaklı tahmini fark verilebilir. GLB/STL model birimleri fiziksel ölçü veya baskı doğrulaması değildir.
 
-ES-052 yerel oyuncak robot dosyasını, düzenleme geçmişini, uzuvların yüzey ağını ve yeniden okunan GLB içindeki iki kararlı kol kimliği/dönüşümünü tek akışta ölçer. Çıktıda yirmi bir başarılı otomatik kontrol ve çalıştırılmamış 43 görev ayrı kalır. Dosya seçici, indirme ve gerçek Windows tarayıcısı ayrıca doğrulanmalıdır.
+ES-052 yerel oyuncak robot dosyasını, düzenleme geçmişini, uzuvların yüzey ağını ve yeniden okunan GLB içindeki iki kararlı kol kimliği/dönüşümünü tek akışta ölçer. Çıktıda yirmi iki başarılı otomatik kontrol ve çalıştırılmamış 43 görev ayrı kalır. Dosya seçici, indirme ve gerçek Windows tarayıcısı ayrıca doğrulanmalıdır.
 
 ES-053 iki sınırlı maket bloğunun birleşik çerçevedeki kutularını 0,1 birim ayrık, bitişik ve 0,1 birim örtüşür durumda karşılaştırır (tolerans 0,001 model birimi). Bu, gerçek yüzey teması veya çarpışma deneyi değildir.
 
@@ -40,3 +40,5 @@ ES-062 mevcut iki parçalı yerleşimi ayrı bir JSON dosyasından açar ve yeni
 ES-063 temsili masa rafında kenardan destek payını değiştirir. Gerçek GLB dosyası üç adlandırılmış parçayı, 36 üçgeni, 400 mm tabla genişliğini, temas yüksekliğini ve 300 mm destek açıklığını korur. Aşırı pay reddedilir. Bu, fiziksel uyum veya dayanıklılık kanıtı değildir.
 
 ES-064 aynı sınırlı ağ yordamında masa rafı ve kaide-kutu montajlarının gerçek dönüşümlü sınırlarını ölçer. Rafın derinliği için 5 mm eksik pay ve yana kaymış kutuyla birlikte 100 mm dış genişlik doğrulanır; geçersiz alan reddedilir. Fiziksel yerleşim kanıtı değildir.
+
+ES-065 iki gerçek GLB dosyasını yeniden açar: geri alırken rafın derinliği 210 mm, destekler arası açıklık 330 mm; yinelemede 250 mm ve 300 mm ölçülür. Geçersiz bir düzenleme geçmişe alınmaz. Bu ölçüler yalnızca temsili modeldedir.

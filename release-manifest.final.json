@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T21:37:22.848493+00:00",
-  "git_commit": "f7947a91d4f27fe7afb9d2c5cf88b77f26639a60",
+  "generated_at": "2026-12-05T22:06:25.959556+00:00",
+  "git_commit": "70a575fd8d340f39717edffb1d1ce2ae8fe9b1cf",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:923266911a0885d986f2c634e37dd6c6dcbe0eef473292bfe4ad205a51431fbd",
-  "file_count": 652,
+  "release_digest": "sha256:d4c9f7a1c15d6ac9be616982ea0a8fe46d54fe95e55d4825f469728d1e778fa6",
+  "file_count": 653,
   "files": [
     {
       "path": ".gitattributes",
@@ -306,7 +306,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalDeskShelf.tsx",
-      "sha256": "9a0455d66f808d59c4d00fc45b5c9be22eb9824fb1f24f3f100928cfdc4e651c"
+      "sha256": "ca4d73e93c4def568f13deea46757b2812b6034ac78bf6b612dbfccc28c45e07"
     },
     {
       "path": "aura-ui/src/components/LocalDocumentPreview.tsx",
@@ -606,7 +606,7 @@
     },
     {
       "path": "aura-ui/src/spatial/deskShelf.ts",
-      "sha256": "5200ff7b920cf07e3d607fad6377aeb9c9260db50948dbabff30df761d89558a"
+      "sha256": "c4a9095692f78f4c152d3d0e18612c7f72112011295f7ff73ac4a15af8d694c8"
     },
     {
       "path": "aura-ui/src/spatial/envelopeMockup.ts",
@@ -627,6 +627,10 @@
     {
       "path": "aura-ui/src/spatial/envelopePedestalProject.ts",
       "sha256": "81f54ac7d42045d8adfbe9a65c9efd6aaadf10ea12988556bc0057305b9d8d8e"
+    },
+    {
+      "path": "aura-ui/src/spatial/geometryRevisionHistory.ts",
+      "sha256": "2195a504f3ea88c511534ea038f288737437f9be56f8c84a2f28cc485ce909d8"
     },
     {
       "path": "aura-ui/src/spatial/handRgbGeometry.mjs",
