@@ -1,4 +1,4 @@
-import { measureSingleTranscript } from "./singleTranscriptTiming";
+import { createSingleTranscriptWindow, measureSingleTranscript } from "./singleTranscriptTiming";
 import { createSingleTranscriptJob } from "./singleTranscriptJob";
 import { createSpectrumPublisher } from "./audioSpectrum";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -41,6 +41,17 @@ export function useAuraVoice(onDirective: (value: string) => void) {
   const recognitionRef = useRef<Recognition | null>(null);
   const [transcriptJob] = useState(createSingleTranscriptJob);
   const stoppedAt = useRef<number | null>(null);
+  const windowToken = useRef<number | null>(null);
+  const [timingWindow] = useState(createSingleTranscriptWindow);
+  const [timingSummary, setTimingSummary] = useState(timingWindow.snapshot);
+  function enableTimingSummary(enabled: boolean) {
+    timingWindow.setEnabled(enabled);
+    setTimingSummary(timingWindow.snapshot());
+  }
+  function resetTimingSummary() {
+    timingWindow.reset();
+    setTimingSummary(timingWindow.snapshot());
+  }
   const [timing, setTiming] = useState<ReturnType<typeof measureSingleTranscript>>(null);
   const chunksRef = useRef<BlobPart[]>([]);
   const [state, setState] = useState<VoiceState>(() =>
@@ -107,16 +118,18 @@ export function useAuraVoice(onDirective: (value: string) => void) {
   const stop = useCallback(() => {
     if (recorderRef.current?.state === "recording") {
       stoppedAt.current = performance.now();
+      windowToken.current = timingWindow.token();
       recorderRef.current.stop();
       return;
     }
     recognitionRef.current?.stop();
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
-  }, []);
+  }, [timingWindow]);
 
   const start = useCallback(() => {
     stoppedAt.current = null;
+    windowToken.current = null;
     setTiming(null);
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia ||
         typeof MediaRecorder === "undefined") {
@@ -146,7 +159,9 @@ export function useAuraVoice(onDirective: (value: string) => void) {
       };
       recorder.onstop = () => {
         const stopped = stoppedAt.current;
+        const token = windowToken.current;
         stoppedAt.current = null;
+        windowToken.current = null;
         const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
         chunksRef.current = [];
         stream.getTracks().forEach((track) => track.stop());
@@ -170,7 +185,12 @@ export function useAuraVoice(onDirective: (value: string) => void) {
           }
           const completed = performance.now();
           onDirective(normalizeDirective(result.text));
-          setTiming(measureSingleTranscript(stopped, prepared, completed));
+          const measured = measureSingleTranscript(stopped, prepared, completed);
+          setTiming(measured);
+          if (token !== null && token === timingWindow.token()) {
+            timingWindow.observe(token, measured);
+            setTimingSummary(timingWindow.snapshot());
+          }
           setState("idle");
           setMessage(`YEREL SES TANIMA HAZIR (${result.language}) — METNİ İNCELE`);
         }).catch((cause: unknown) => {
@@ -190,7 +210,7 @@ export function useAuraVoice(onDirective: (value: string) => void) {
       setState("error");
       setMessage(cause instanceof Error ? `MİKROFON HATASI: ${cause.message}` : "MİKROFONA ERİŞİLEMEDİ");
     });
-  }, [onDirective, startBrowserFallback, transcriptJob]);
+  }, [onDirective, startBrowserFallback, timingWindow, transcriptJob]);
 
   useEffect(() => {
     if (state !== "recording" || !streamRef.current) {
@@ -242,5 +262,5 @@ export function useAuraVoice(onDirective: (value: string) => void) {
   const available = typeof navigator !== "undefined" &&
     (!!navigator.mediaDevices?.getUserMedia || getRecognitionConstructor() !== null);
 
-  return { available, amplitude, message, start, state, stop, cancelTranscription, timing };
+  return { available, amplitude, message, start, state, stop, cancelTranscription, timing, timingSummary, enableTimingSummary, resetTimingSummary };
 }

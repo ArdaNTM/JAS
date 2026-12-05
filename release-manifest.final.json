@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T05:07:08.294887+00:00",
-  "git_commit": "f0bfa5d96a40d7b2bb46a9d994a05096c81b333d",
+  "generated_at": "2026-12-05T08:04:37.064012+00:00",
+  "git_commit": "39a0534935bb4d2ac006bd489d5de5ea42f5fdc9",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:9196843b3a88c22a039ad226f98bc0b3ca1aa5845d54b8b9f2e967adf08c304e",
+  "release_digest": "sha256:416d4b2fc7b65b423064c4b8deb8d4c952a0c2a264709ff7200a4f239a7a7121",
   "file_count": 624,
   "files": [
     {
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "3aa86b5c216d3a80c5e54b5a0ef5f059881ff6d814f699cb7f8dcfca53146874"
+      "sha256": "b73e0e3fb24e781876a57f9dc6b971db8816843f8c5108d5c86c4a25cbc137db"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -638,7 +638,7 @@
     },
     {
       "path": "aura-ui/src/voice/singleTranscriptTiming.ts",
-      "sha256": "ca3cd5e11cc09450968ecebfa9a5133024d7030ca4a9b5b1ca78fe6491f77131"
+      "sha256": "7237a8f96164c04d251fe4298e912da8fe4be6f86695b8aaaa78cd27c9ae1e65"
     },
     {
       "path": "aura-ui/src/voice/transcriptWake.ts",
@@ -646,7 +646,7 @@
     },
     {
       "path": "aura-ui/src/voice/useAuraVoice.ts",
-      "sha256": "040c0b106ab86c9a114a5d8c5bc35ed8f87067501f2c2d3b6cff83c17b1373b3"
+      "sha256": "90fe1bcb6280efb9df1455febc79a81271e492c672438e27cb721403b84f68e7"
     },
     {
       "path": "aura-ui/src/voice/useContinuousAuraVoice.ts",
