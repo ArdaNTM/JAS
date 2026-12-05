@@ -143,3 +143,7 @@ Yerleşim kontrolünden sonra ayrı dosyada iki temsili ağ indirilebilir. Giri�
 ### Kaide yerleşiminde geri alma ve yineleme
 
 Yalnız geçerli ve açıkça incelenen yerleşimler, aynı temsili kutu için bellekte en fazla 12 adım geri alınabilir. İncelenmemiş form değişiklikleri sonuç ve dışa aktarmayı kapatır; son incelenen ölçüler geri çağrılabilir. Yeni inceleme ileri adımları geçersiz kılar. Panel kapanınca veya kaynak kutu değişince geçmiş temizlenir. ES-061 gerçek ağ sınırlarını tekrar ölçer; fiziksel doğruluk ve canlı Windows bekliyor.
+
+### İncelenen kaide yerleşimini yerel dosyadan sürdürme
+
+Yalnız geçerli ve incelenmiş aktif yerleşim en fazla 1 KiB sürümlü JSON olarak dışa aktarılır. Aynı kutu boyutlarında yerel dosya seçilir; ölçü ve üstten görünüm uygulanmadan önce incelemeye açılır. Açık uygulama düğmesi mevcut yerleşimin oturum geçmişini sıfırlar; diğer kutu ölçüsü, bilinmeyen sürüm ve geçersiz yerleşim reddedilir. Dosya resim, fiziksel kalibrasyon, geçmiş veya yol içermez. ES-062 gerçek `File` verisinin yeniden kurulan iki ağda 2,25 mm örnek boşluğu koruduğunu doğrular. Windows dosya seçici/indirme ve fiziksel doğruluk ayrıca doğrulanmadı.

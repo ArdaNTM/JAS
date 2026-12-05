@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { EnvelopeMockup } from "../spatial/envelopeMockup";
 import { makePedestalAssembly, parsePedestalNumber, type PedestalReport } from "../spatial/envelopePedestal";
-import { newPedestalHistory, reviewPedestalPlacement, stepPedestalHistory } from "../spatial/envelopePedestalHistory";
+import { newPedestalHistory, reviewPedestalPlacement, stepPedestalHistory, type PedestalHistory } from "../spatial/envelopePedestalHistory";
+
+import { readPedestalRevision, savePedestalRevision } from "../spatial/envelopePedestalProject";
 
 const fields = {
   width: "Kaide genişliği", depth: "Kaide derinliği", x: "Yanal kaydırma (X)",
@@ -46,19 +48,50 @@ export default function EnvelopePedestalCheck({ draft }: { draft: EnvelopeMockup
   const revision = useRef(0);
   const [exporting, setExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState("");
+  const [opened, setOpened] = useState<PedestalHistory | null>(null);
+  const [fileMessage, setFileMessage] = useState("");
+  const fileEpoch = useRef(0);
+  function discardFile() { fileEpoch.current++; setOpened(null); setFileMessage(""); }
+  async function openRevision(file: File) {
+    const panel = scope.current;
+    const epoch = ++fileEpoch.current;
+    setOpened(null);
+    setFileMessage("Yerleşim dosyası okunuyor…");
+    const result = await readPedestalRevision(file, draft);
+    if (epoch !== fileEpoch.current || !panel?.isConnected || panel.closest("details:not([open])")) return;
+    if (result.kind === "ready") {
+      setOpened(result.history); setFileMessage("");
+    } else {
+      setFileMessage(result.kind === "different-box" ? "Dosyadaki kutu ölçüleri açık taslakla eşleşmiyor."
+        : "Geçerli bir yerleşim dosyası açılamadı.");
+    }
+  }
+  function saveRevision() {
+    if (!review || !scope.current?.isConnected || scope.current.closest("details:not([open])")) return;
+    const file = savePedestalRevision(draft, history);
+    if (!file) return;
+    try {
+      const url = URL.createObjectURL(file);
+      try {
+        const link = document.createElement("a");
+        link.href = url; link.download = "aura-kaide-yerlesimi.json"; link.click();
+      } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
+    } catch { setExportMessage("Düzenlenebilir yerleşim dosyası hazırlanamadı."); }
+  }
   useEffect(() => {
     const details = scope.current?.closest("details");
     if (!details) return;
     const discardClosedReview = () => {
       if (!details.open) {
         revision.current++;
+        discardFile();
         setHistory(newPedestalHistory());
         setDirty(true);
         setExportMessage("");
       }
     };
     details.addEventListener("toggle", discardClosedReview);
-    return () => { revision.current++; details.removeEventListener("toggle", discardClosedReview); };
+    return () => { revision.current++; fileEpoch.current++; details.removeEventListener("toggle", discardClosedReview); };
   }, []);
   async function downloadAssembly() {
     const panel = scope.current;
@@ -95,6 +128,7 @@ export default function EnvelopePedestalCheck({ draft }: { draft: EnvelopeMockup
     if (!next.current || (direction && next === history)) return;
     const { width, depth, x, z, lift } = next.current.placement;
     revision.current++;
+    discardFile();
     setValues({ width: String(width), depth: String(depth), x: String(x), z: String(z), lift: String(lift) });
     setHistory(next); setDirty(false); setInvalid(false); setExportMessage("");
   }
@@ -105,7 +139,7 @@ export default function EnvelopePedestalCheck({ draft }: { draft: EnvelopeMockup
       {(Object.keys(fields) as (keyof typeof fields)[]).map(field => <label key={field}>{fields[field]} (mm)
         <input type="text" inputMode="decimal" maxLength={10} value={values[field]} onChange={event => {
           const value = event.currentTarget.value;
-          setValues(previous => ({ ...previous, [field]: value })); revision.current++; setDirty(true); setInvalid(false); setExportMessage("");
+          setValues(previous => ({ ...previous, [field]: value })); revision.current++; discardFile(); setDirty(true); setInvalid(false); setExportMessage("");
         }} />
       </label>)}
       <button type="button" className="astral-pill" onClick={() => {
@@ -116,6 +150,7 @@ export default function EnvelopePedestalCheck({ draft }: { draft: EnvelopeMockup
         };
         const next = reviewPedestalPlacement(draft, history, placement);
         revision.current++;
+        discardFile();
         if (next) setHistory(next);
         setDirty(!next); setInvalid(!next); setExportMessage("");
       }}>Yerleşimi kontrol et</button>
@@ -127,9 +162,30 @@ export default function EnvelopePedestalCheck({ draft }: { draft: EnvelopeMockup
         onClick={() => restore("redo")}>Yerleşimi yinele</button>
       <p>Yalnız incelenmiş yerleşimler bu açık taslakta tutulur. Kapanınca geçmiş silinir.</p>
     </fieldset>
+    <label>Kaydedilmiş yerleşimi aç <input type="file" accept=".json,application/json" onChange={event => {
+      const file = event.currentTarget.files?.[0]; event.currentTarget.value = "";
+      if (file) void openRevision(file);
+    }} /></label>
+    <p>Dosya yalnız aynı kutu boyutlarında açılır; geçmişi, resmi veya kalibrasyonu içermez.</p>
+    {fileMessage && <p role="status">{fileMessage}</p>}
+    {opened?.current && <section aria-label="Dosyadaki yerleşim önizlemesi">
+      <strong>Dosyadaki ölçüler henüz uygulanmadı</strong>
+      <dl>{(Object.keys(fields) as (keyof typeof fields)[]).map(field =>
+        <div key={field}><dt>{fields[field]}</dt><dd>{format(opened.current!.placement[field])} mm</dd></div>)}</dl>
+      <EnvelopePedestalResult result={opened.current.report} />
+      <button type="button" className="astral-pill" onClick={() => {
+        if (!opened.current || !scope.current?.isConnected || scope.current.closest("details:not([open])")) return;
+        const { width, depth, x, z, lift } = opened.current.placement;
+        revision.current++;
+        setValues({ width: String(width), depth: String(depth), x: String(x), z: String(z), lift: String(lift) });
+        setHistory(opened); setDirty(false); setInvalid(false); setExportMessage(""); discardFile();
+      }}>Dosyadaki yerleşimi uygula ve geçmişi sıfırla</button>
+      <button type="button" className="astral-pill" onClick={discardFile}>Dosya önizlemesini kapat</button>
+    </section>}
     {invalid && <p role="status">Kaide boyutları 1–10.000 mm, yatay kaydırma ±10.000 mm ve yükseklik farkı ±5.000 mm arasında olmalı.</p>}
     {review && <>
       <EnvelopePedestalResult result={review.report} />
+      <button type="button" className="astral-pill" onClick={saveRevision}>İncelenen yerleşimi yerel JSON olarak indir</button>
       <button type="button" className="astral-pill" disabled={exporting} onClick={() => void downloadAssembly()}>
         {exporting ? "Yerleşim dosyası hazırlanıyor…" : "İncelenen kutu ve kaideyi GLB olarak indir"}
       </button>

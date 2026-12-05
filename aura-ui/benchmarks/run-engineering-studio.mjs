@@ -8,6 +8,7 @@ import { DEMO_REFERENCE_MM, DEMO_VIEWS, estimateOrthographicEnvelope, projectEnv
 import { createEnvelopeMockup, makeEnvelopeMockupMesh } from "../src/spatial/envelopeMockup.ts";
 import { readEnvelopeMockupProject, saveEnvelopeMockupProject } from "../src/spatial/envelopeMockupProject.ts";
 import { newPedestalHistory, reviewPedestalPlacement, stepPedestalHistory } from "../src/spatial/envelopePedestalHistory.ts";
+import { readPedestalRevision, savePedestalRevision } from "../src/spatial/envelopePedestalProject.ts";
 import { inspectEnvelopePedestal, makePedestalAssembly } from "../src/spatial/envelopePedestal.ts";
 import { measureStillRegion } from "../src/spatial/orthographicStill.ts";
 import { engineeringTasks } from "./engineering-studio.v1.mjs";
@@ -408,6 +409,29 @@ const cases = {
     assert.equal(stepPedestalHistory(branch, "redo"), branch);
     assert.deepEqual(draft.dimensionsMm, { width: 80, height: 50, depth: 30 });
     return { undoGapMm: Math.round(measured[0]), redoGapMm: Math.round(measured[1]), newGapMm: branch.current.report.clearance };
+  },
+  "ES-062": async () => {
+    const draft = createEnvelopeMockup({ width: 80, height: 50, depth: 30 });
+    const first = reviewPedestalPlacement(draft, newPedestalHistory(), { width: 100, depth: 50, x: 0, z: 0, lift: 0 });
+    const second = reviewPedestalPlacement(draft, first, { width: 100, depth: 50, x: 3.125, z: -6, lift: 2.25 });
+    const blob = savePedestalRevision(draft, second);
+    const file = new File([blob], "fixture.json");
+    const loaded = await readPedestalRevision(file, draft);
+    assert.equal(loaded.kind, "ready");
+    assert.deepEqual(loaded.history.current.placement, second.current.placement);
+    assert.equal(loaded.history.past.length, 0);
+    const wrong = await readPedestalRevision(file, createEnvelopeMockup({ width: 81, height: 50, depth: 30 }));
+    assert.equal(wrong.kind, "different-box");
+    const { box, base } = makePedestalAssembly(draft, loaded.history.current.placement);
+    try {
+      const a = new Box3().setFromObject(base, true), b = new Box3().setFromObject(box, true);
+      const gapMm = (b.min.y - a.max.y) * 1000;
+      near(gapMm, 2.25);
+      near(box.position.x, .003125);
+      near(box.position.z, -.006);
+      return { fileBytes: file.size, gapMm: Math.round(gapMm * 1000) / 1000,
+        boxCenterMm: [box.position.x * 1000, box.position.z * 1000], rejectsMismatchedSource: true };
+    } finally { base.geometry.dispose(); base.material.dispose(); box.geometry.dispose(); box.material.dispose(); }
   },
 };
 

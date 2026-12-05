@@ -18,10 +18,10 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   const output = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "--experimental-strip-types", script], { encoding: "utf8" });
   const report = JSON.parse(output);
   assert.equal(report.comparedToAstra, false);
-  assert.equal(report.results.length, 61);
+  assert.equal(report.results.length, 62);
   assert.equal(report.results.length, engineeringTasks.length);
   assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 43);
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 18);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 19);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");

@@ -28,6 +28,8 @@ test("production panel and result render usable Turkish labels for both mesh foo
     const markup = renderToStaticMarkup(createElement(Editor, { measured: draft.dimensionsMm }));
     assert.match(markup, /Temsili kaideye yerleşimi incele/);
     assert.match(markup, /Yerleşimi kontrol et/);
+    assert.match(markup, /Kaydedilmiş yerleşimi aç/);
+    assert.doesNotMatch(markup, /Dosyadaki yerleşimi uygula|İncelenen yerleşimi yerel JSON olarak indir/);
     assert.doesNotMatch(markup, /Kaide yerleşimi sonucu|İncelenen kutu ve kaideyi GLB olarak indir/);
     const result = inspectEnvelopePedestal(draft, { ...origin, x: 15, lift: 2 });
     const html = renderToStaticMarkup(createElement(EnvelopePedestalResult, { result }));
@@ -35,4 +37,22 @@ test("production panel and result render usable Turkish labels for both mesh foo
     assert.match(html, /sağ 5/);
     assert.equal((html.match(/<rect /g) ?? []).length, 2);
   } finally { await server.close(); }
+});
+
+test("reviewed JSON is exact, bounded, and requires the original box dimensions", async () => {
+  const { readPedestalRevision, savePedestalRevision } = await import("../src/spatial/envelopePedestalProject.ts");
+  const { newPedestalHistory, reviewPedestalPlacement } = await import("../src/spatial/envelopePedestalHistory.ts");
+  const read = b => readPedestalRevision(b, draft);
+  assert.equal(savePedestalRevision(draft, newPedestalHistory()), null);
+  const review = reviewPedestalPlacement(draft, newPedestalHistory(), { ...origin, lift: 2.25 });
+  const blob = savePedestalRevision(draft, review);
+  const saved = JSON.parse(await blob.text());
+  assert.deepEqual(Object.keys(saved), ["format", "version", "unit", "box", "placement"]);
+  assert.equal((await read(blob)).history.current.report.clearance, 2.25);
+  for (const bad of [{ ...saved, version: 2 }, { ...saved, image: "data" },
+    { ...saved, placement: { ...saved.placement, x: 10001 } }, { ...saved, placement: { ...saved.placement, lift: .1234 } }]) {
+    assert.equal((await read(new Blob([JSON.stringify(bad)]))).kind, "invalid");
+  }
+  assert.equal((await read(new Blob([new Uint8Array([0xc3, 0x28])]))).kind, "invalid");
+  assert.equal((await read(new Blob(["x".repeat(1025)]))).kind, "invalid");
 });
