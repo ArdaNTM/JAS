@@ -1,15 +1,15 @@
 export type VoiceNotice = { key: string; text: string };
-export const approvalNotice = "AURA: bir görev yerel Owner onayı bekliyor.";
+export const approvalNotice = "AURA: bir görev yerel sahip onayı bekliyor.";
 const notices = {
   TaskSucceeded: "AURA: arka plan görevi tamamlandı.",
   TaskFailed: "AURA: arka plan görevi tamamlanamadı.",
 } as const;
 
 export function taskVoiceNotice(event: {
-  event?: string; id?: string; timestamp?: string; payload?: Record<string, unknown>;
+  event?: string; id?: string; timestamp?: string; task_id?: string; data?: Record<string, unknown>;
 }, taskId: string | null, enabledSince: number, now: number): VoiceNotice | null {
   const name = event.event;
-  if (!taskId || event.payload?.task_id !== taskId || !event.id
+  if (!taskId || (event.task_id !== taskId || event.data?.task_id !== taskId) || !event.id
     || (name !== "TaskSucceeded" && name !== "TaskFailed")) return null;
   const eventTime = Date.parse(event.timestamp ?? "");
   if (!Number.isFinite(eventTime) || eventTime < enabledSince

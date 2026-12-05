@@ -68,6 +68,7 @@ import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
 import { useFullDuplexAura } from "./voice/useFullDuplexAura";
 import FullDuplexPanel from "./FullDuplexPanel";
 import AuraJarvisBridge from "./AuraJarvisBridge";
+import { TaskEventTimeline } from "./components/TaskEventTimeline";
 import { useTaskEvents } from "./hooks/useTaskEvents";
 import { useEventAnnouncements } from "./voice/useEventAnnouncements";
 
@@ -279,16 +280,8 @@ export default function App() {
   const [sessionState, setSessionState] =
     useState<VoiceSessionState>("idle");
 
-  const { events, connected: eventsConnected } =
+  const { events, connected: eventsConnected, reconnecting: eventsReconnecting } =
     useTaskEvents(taskId);
-
-  const liveEvents = events.slice(-8).reverse();
-  const sources = liveEvents.filter((event) =>
-    /source|research|search/i.test(event.event ?? event.type ?? ""),
-  );
-  const approvals = liveEvents.filter((event) =>
-    /approval|permission|authoriz/i.test(event.event ?? event.type ?? ""),
-  );
 
   const [telemetry, setTelemetry] =
     useState<string[]>([]);
@@ -333,7 +326,7 @@ export default function App() {
       ));
       // A successful task can still fail while generating or playing its answer.
       // Keep the task summary and lifecycle state consistent with that failure.
-      setTaskState("ERROR");
+      setTaskState("HATA");
       setSystemState("idle");
       setSessionState("error");
       setError(errorMessage ?? "Sesli yanıt tamamlanamadı. Hata ayrıntılarını inceleyip yeniden deneyin.");
@@ -950,7 +943,7 @@ export default function App() {
           <button type="button" className="astral-pill" aria-pressed={ambientPaused}
             title="Yalnızca arka planı etkiler; sistemin azaltılmış hareket ayarı her zaman geçerlidir."
             onClick={() => setAmbientPaused(value => !value)}>Arka planı sabitle</button>
-          {llmOffline && <span className="astral-degraded" role="status">LLM OFFLINE / DEGRADED</span>}
+          {llmOffline && <span className="astral-degraded" role="status">Yerel dil modeli kullanılamıyor</span>}
           <button type="button" className="astral-pill" aria-pressed={speechEnabled} onClick={() => {
             if (speechEnabled) { window.dispatchEvent(new Event("aura:voice-mute")); void fullDuplex.interrupt(false); }
             setSpeechEnabled(value => !value);
@@ -966,7 +959,7 @@ export default function App() {
           <button type="button" className="astral-pill" onClick={() => showDrawer("image")}>Görüntü stüdyosu</button>
           <button type="button" className="astral-pill" onClick={() => showDrawer("documents")}>Belgeler</button>
           <a className="astral-pill" href="./recovery.html">Arayüz kurtarma</a>
-          <button type="button" className="astral-pill" onClick={() => showDrawer()}>Sistem Çekirdeği &amp; Evrim{approvals.length ? " · " + approvals.length : ""}</button>
+          <button type="button" className="astral-pill" onClick={() => showDrawer()}>Sistem Çekirdeği ve Evrim</button>
         </div>
       </header>
       {mainView === "capabilities" ? <CapabilityAndToolCenter onInsertDirective={value => { setCommand(value); setComposerMode("task"); setVoiceTaskDraft(false); setMainView("hud"); }} /> :
@@ -1089,7 +1082,7 @@ export default function App() {
           <p>Bu ölçüm AURA yanıtını veya ilk sesini içermez. Yalnızca son deneme için oturumda görünür.</p>
         </details>}
         {voice.state !== "unavailable" && voice.message && <div role={voice.state === "error" ? "alert" : "status"} className="astral-status">{voice.message}</div>}
-        <div className="astral-status">{sessionStateLabel(visibleSessionState)} · {eventsConnected ? "GÜVENLİ OLAY BAĞLANTISI" : taskState}{continuousVoice.active ? " · " + continuousVoice.message : ""}</div>
+        <div className="astral-status">{sessionStateLabel(visibleSessionState)} · {taskState}{continuousVoice.active ? " · " + continuousVoice.message : ""}</div>
       </footer>
       <SystemDrawer open={drawer} startSection={drawerSection} onClose={closeDrawer} sections={{
         system: <section className="astral-card"><h3>CANLI CORE DURUMU</h3>
@@ -1107,9 +1100,9 @@ export default function App() {
             </> : <p>Yalnızca aynı cihazdaki yerel AURA oturumunda kullanılabilir.</p>}
           </section>
           <StatusItem label="Çekirdek" value={kernelStatus} /><StatusItem label="Gateway" value={gatewayStatus} /><StatusItem label="PermissionEngine" value={permissionStatus} /><StatusItem label="EventBus" value={eventBusStatus} /><StatusItem label="Öğrenme" value={learningStatus} />
-          <p>Görev: {taskState} {taskId && <small>{taskId}</small>}</p><p>Plan: {plan.map(step => step.tool_name).join(" → ") || "Direktif bekleniyor"}</p><p>{sources.length} araştırma olayı · {approvals.length} yetki olayı</p>
-          {approvals.map((event, index) => <p key={event.id ?? index}>{event.event ?? event.type}</p>)}
-          <a href="http://localhost:8766/" target="_blank" rel="noopener noreferrer">Bağımsız Owner incelemesini aç</a>
+          <p>Görev: {taskState} {taskId && <small>{taskId}</small>}</p><p>Plan: {plan.map(step => step.tool_name).join(" → ") || "Görev bekleniyor"}</p>
+          <TaskEventTimeline taskId={taskId} events={events} connected={eventsConnected} reconnecting={eventsReconnecting} />
+          <a href="http://localhost:8766/" target="_blank" rel="noopener noreferrer">Bağımsız sahip incelemesini aç</a>
           <details><summary>Olay günlüğü</summary>{telemetry.map((line, index) => <p key={index}>{line}</p>)}</details>
         </section>,
         voice: <><SemanticIntentReview draft={command} blocked={blocked} sceneOpen={Boolean(hologramTarget)}

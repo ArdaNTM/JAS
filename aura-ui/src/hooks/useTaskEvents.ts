@@ -8,21 +8,11 @@ import {
   getWebSocketTicket,
 } from "../api/client";
 
-export interface TaskEvent {
-  id?: string;
-  event?: string;
-  type?: string;
-  task_id?: string;
-  timestamp?: string;
-  source?: string;
-  payload?: Record<string, unknown>;
-  data?: Record<string, unknown>;
-}
+import { readTaskEventFrame, type TaskEvent } from "../spatial/taskEventProjection";
+export type { TaskEvent } from "../spatial/taskEventProjection";
 
-interface EventConnectionState {
-  connected: boolean;
-  reconnecting: boolean;
-}
+const EMPTY_EVENTS: TaskEvent[] = [];
+type EventSnapshot = { taskId: string | null; events: TaskEvent[]; connected: boolean; reconnecting: boolean };
 
 function websocketBaseUrl(): string {
   const apiBase = import.meta.env.VITE_API_BASE_URL || window.location.origin;
@@ -35,15 +25,9 @@ function websocketBaseUrl(): string {
 export function useTaskEvents(
   taskId: string | null,
 ) {
-  const [events, setEvents] =
-    useState<TaskEvent[]>([]);
-
-  const [connection, setConnection] =
-    useState<EventConnectionState>({
-      connected: false,
-      reconnecting: false,
-    });
-
+  const [snapshot, setSnapshot] = useState<EventSnapshot>({
+    taskId: null, events: EMPTY_EVENTS, connected: false, reconnecting: false,
+  });
   const socketRef =
     useRef<WebSocket | null>(null);
 
@@ -53,20 +37,11 @@ export function useTaskEvents(
 
   useEffect(() => {
     let stopped = false;
-    setEvents([]);
-
-    if (!taskId) {
-      setEvents([]);
-
-      setConnection({
-        connected: false,
-        reconnecting: false,
-      });
-
-      return () => {
-        stopped = true;
-      };
-    }
+    setSnapshot({ taskId, events: EMPTY_EVENTS, connected: false, reconnecting: false });
+    if (!taskId) return () => { stopped = true; };
+    const setConnection = (connection: Pick<EventSnapshot, "connected" | "reconnecting">) => {
+      setSnapshot(current => current.taskId === taskId ? { ...current, ...connection } : current);
+    };
 
     let retry = 0;
 
@@ -105,25 +80,12 @@ export function useTaskEvents(
           });
         };
 
-        socket.onmessage = (
-          message,
-        ) => {
-          if (stopped) return;
-          try {
-            const event =
-              JSON.parse(
-                message.data,
-              ) as TaskEvent;
-
-            setEvents(
-              (current) => event.id && current.some(item => item.id === event.id) ? current : [
-                ...current.slice(-199),
-                event,
-              ],
-            );
-          } catch {
-            // Ignore malformed event frames.
-          }
+        socket.onmessage = message => {
+          if (stopped || socketRef.current !== socket) return;
+          const event = readTaskEventFrame(message.data, taskId);
+          if (!event) return;
+          setSnapshot(current => current.taskId !== taskId || current.events.some(item => item.id === event.id)
+            ? current : { ...current, events: [...current.events.slice(-199), event] });
         };
 
         socket.onerror = () => {
@@ -214,11 +176,7 @@ export function useTaskEvents(
     };
   }, [taskId]);
 
-  return {
-    events,
-    connected:
-      connection.connected,
-    reconnecting:
-      connection.reconnecting,
-  };
+  // The old socket's snapshot cannot flash while the next effect is starting.
+  return snapshot.taskId === taskId ? snapshot
+    : { taskId, events: EMPTY_EVENTS, connected: false, reconnecting: false };
 }

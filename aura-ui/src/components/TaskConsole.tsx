@@ -214,7 +214,7 @@ export function TaskConsole() {
               <pre
                 key={
                   event.id ??
-                  `${event.event ?? event.type ?? "event"}-${index}`
+                  `${event.event}-${index}`
                 }
                 className="overflow-x-auto rounded border border-slate-900 bg-black/30 p-2 text-[10px] leading-5 text-cyan-100/70"
               >
