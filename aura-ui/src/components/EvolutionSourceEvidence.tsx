@@ -1,3 +1,4 @@
+import EvolutionLocalArchiveCheck from "./EvolutionLocalArchiveCheck";
 import { pairEvolutionSource } from "./sourceEvidencePairing";
 
 type Inputs = Parameters<typeof pairEvolutionSource>;
@@ -14,7 +15,10 @@ export default function EvolutionSourceEvidence({ proposal, packages }: {
   }[match.kind];
   return <div className="mt-2 space-y-1 text-[10px] text-amber-300">
     <p>{title}</p>
-    {match.kind === "matched" && <p className="break-all font-mono">SHA-256: {match.digest}</p>}
+    {match.kind === "matched" && <>
+      <p className="break-all font-mono">SHA-256: {match.digest}</p>
+      <EvolutionLocalArchiveCheck key={JSON.stringify([proposal.repository, match.digest])} digest={match.digest} />
+    </>}
     <ul className="list-disc pl-4">
       <li>Bağımsız yalıtılmış test sonucu doğrulanmadı.</li>
       <li>Bu öneriyle ilişkilendirilmiş kod değişikliği veya PR kanıtı bu görünümde yok.</li>
