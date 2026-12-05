@@ -3,7 +3,7 @@ import { makeRelief, reliefProfileFromTitle } from "./decorativeRelief.ts";
 import * as THREE from "three";
 import { lampRenderStyle, SHADE_WIDTH } from "./lampDesign.ts";
 
-import { toyRobotRenderStyle } from "./toyRobotDesign.ts";
+import { toyRobotRenderStyle, type ToyRobotSceneState } from "./toyRobotDesign.ts";
 
 export type CreativeModelId = "house-v1" | "character-v1" | "room-v1" | "lamp-v1" | "relief-v1" | "toy-robot-v1";
 export const creativeParts = {
@@ -337,9 +337,9 @@ function makeLamp(request: string) {
   return model;
 }
 
-export function makeCreativeScene(modelId: CreativeModelId, request: string) {
+export function makeCreativeScene(modelId: CreativeModelId, request: string, sceneState?: ToyRobotSceneState) {
   if (modelId === "toy-robot-v1") {
-    const style = toyRobotRenderStyle(request);
+    const style = toyRobotRenderStyle(request, sceneState);
     return makeCharacter({ ...style, modern: false, robotic: true }, true, style.arms);
   }
   if (modelId === "room-v1") return makeRoom(request);

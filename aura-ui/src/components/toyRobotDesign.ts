@@ -2,7 +2,9 @@ import { changeToyArmPose, DEFAULT_TOY_ARM_POSE, MAX_TOY_ARM_ANGLE, type ToyArmO
 import { boundedDesignScale, DESIGN_COLORS, isDesignColor, moveRevision, normalizeDesignBrief, recordRevision,
   startDesign, type DesignColor, type DesignHistory } from "./designRevision.ts";
 
-type ToyRobot = { color: DesignColor; scale: number; arms: ToyArmPose };
+export type ToyRobot = Readonly<{ color: DesignColor; scale: number; arms: ToyArmPose }>;
+export type ToyRobotSceneState = Readonly<{ modelId: "toy-robot-v1"; design: ToyRobot }>;
+
 type RobotCommand = ToyArmOperation | { kind: "new" | "color"; color: DesignColor } | { kind: "scale"; delta: number } | { kind: "undo" | "redo" };
 export type ToyRobotHistory = DesignHistory<ToyRobot>;
 
@@ -40,7 +42,18 @@ export const toyRobotTitle = ({ color, scale, arms }: ToyRobot) => {
   return `Oyuncak robot · ${color} · ölçek %${scale}` + (left || right ? ` · sol kol ${left}° · sağ kol ${right}°` : "");
 };
 
-export function toyRobotRenderStyle(target: string) {
+// Renderer input for new edits comes from the same immutable revision as the
+// heading, but does not parse the heading. The key invalidates stale scene UI.
+export function toyRobotSceneKey({ design: { color, scale, arms } }: ToyRobotSceneState) {
+  return `${color}:${scale}:${arms["toy.arm.left"]}:${arms["toy.arm.right"]}`;
+}
+
+export function toyRobotRenderStyle(target: string, sceneState?: ToyRobotSceneState) {
+  if (sceneState) {
+    const { color, scale, arms } = sceneState.design;
+    return { color: DESIGN_COLORS[color], scale: scale / 100, arms };
+  }
+  // Existing projections and older preview targets may only carry a label.
   const match = /^Oyuncak robot · (mavi|kırmızı|yeşil|sarı|beyaz) · ölçek %(\d{2,3})(?: · sol kol (\d{1,2})° · sağ kol (\d{1,2})°)?$/.exec(target);
   const scale = Number(match?.[2]);
   const left = Number(match?.[3] ?? 0), right = Number(match?.[4] ?? 0);

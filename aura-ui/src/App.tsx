@@ -38,7 +38,7 @@ import DeviceInventoryPreview from "./components/DeviceInventoryPreview";
 import LocalPluginManifest from "./components/LocalPluginManifest";
 import LocalPatchReview from "./components/LocalPatchReview";
 import StageCControlPanel from "./components/StageCControlPanel";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import {
@@ -257,6 +257,8 @@ export default function App() {
   const [toyRobotHistory, setToyRobotHistory] = useState<ToyRobotHistory | null>(null);
   const [lampHistory, setLampHistory] = useState<LampHistory | null>(null);
   const [hologramTarget, setHologramTarget] = useState("");
+  const toyDesign = toyRobotHistory?.current;
+  const toySceneState = useMemo(() => toyDesign ? { modelId: "toy-robot-v1" as const, design: toyDesign } : undefined, [toyDesign]);
   const hologramControls = useRef<HologramControls>(null);
   const [localSceneStatus, setLocalSceneStatus] = useState("");
   const [hologramModelId, setHologramModelId] =
@@ -582,6 +584,7 @@ export default function App() {
         if (isCreativeModel(projection.model)) {
           // Original fictional designs are rendered locally. No research or
           // photos are needed, and no new capability or provider is invoked.
+          setToyRobotHistory(null);
           setHologramTarget(projection.target);
           setHologramModelId(projection.model);
           setResearchOutput({ presentation: "local parametric concept; not a generated CAD asset" });
@@ -600,6 +603,7 @@ export default function App() {
         // The deterministic visualization service is presentation-only. For
         // an external object obtain a real governed research plan first.
         if (/matris|matrix/i.test(text)) {
+          setToyRobotHistory(null);
           setHologramTarget(projection.target);
           setHologramModelId(projection.model);
           setResearchOutput({ presentation: "illustrative procedural model", health });
@@ -698,6 +702,7 @@ export default function App() {
       if (result.state === "succeeded") {
         setSystemState("idle");
         if (projection) {
+          setToyRobotHistory(null);
           setHologramTarget(projection.target);
           setHologramModelId(projection.model);
         }
@@ -807,7 +812,6 @@ export default function App() {
         const pose = changeToyRobot(toyRobotHistory, armOperation);
         if (pose && pose !== toyRobotHistory) {
           setToyRobotHistory(pose);
-          setHologramTarget(toyRobotTitle(pose.current));
           setLocalSceneStatus("Kol açısı güncellendi.");
         } else setLocalSceneStatus("Kol zaten bu açıda.");
       }
@@ -821,7 +825,7 @@ export default function App() {
         setLampHistory(null);
         setToyRobotHistory(next);
         setHologramModelId("toy-robot-v1");
-        setHologramTarget(toyRobotTitle(next.current));
+        if (robotAction.kind === "new") setHologramTarget("Oyuncak robot");
         setMainView("hud");
         setLocalSceneStatus(robotAction.kind === "new" ? "Yerel 3B oyuncak robot taslağı hazır." : "Oyuncak robot revizyonu uygulandı.");
       } else setLocalSceneStatus("Oyuncak robotta uygulanabilir değişiklik yok. Ölçek %50 ile %200 arasında kalmalı.");
@@ -939,7 +943,8 @@ export default function App() {
   const quick = ["Sarı daireden dekoratif rozet oluştur", "Bir masa lambası tasarla", "Küçük modern mavi ev tasarla", "Fütüristik yeşil robot karakter oluştur", "Bir sarı oyuncak robot tasarla", "Küçük modern çalışma odası tasarla", "Porsche 911'in motorunu göster"];
   function inspectPart(part: string) {
     if (blocked || !hologramTarget) return;
-    const text = hologramTarget + " — " + part + " bölümünü açıkla; araştırma kanıtı ile temsili geometrinin farkını belirt.";
+    const title = hologramModelId === "toy-robot-v1" && toyDesign ? toyRobotTitle(toyDesign) : hologramTarget;
+    const text = title + " — " + part + " bölümünü açıkla; araştırma kanıtı ile temsili geometrinin farkını belirt.";
     setAssistantHistory(chatHistory.filter(turn => (turn.role === "user" || turn.role === "assistant") && turn.content.trim()).slice(-8).map(turn => ({role: turn.role as "user" | "assistant", content: turn.content.slice(0, 4000)})));
     const replyId = makeId();
     activeReplyId.current = replyId;
@@ -990,7 +995,7 @@ export default function App() {
         <main className={"astral-stage" + (hologramTarget ? " astral-stage-projection" : "")}>
           {!hologramTarget && <AstralCore state={visibleSessionState} amplitude={visibleSessionState === "speaking" ? audioEnergy : Math.max(micEnergy, voice.amplitude)} docked={false} />}
           {hologramTarget && <div className="astral-projection">
-            <DynamicHologram3D ref={hologramControls} target={hologramTarget} modelId={hologramModelId} active={true} onInspect={blocked ? undefined : inspectPart} />
+            <DynamicHologram3D ref={hologramControls} target={hologramTarget} toySceneState={toySceneState} modelId={hologramModelId} active={true} onInspect={blocked ? undefined : inspectPart} />
             <button type="button" className="astral-pill" onClick={() => { setLocalSceneStatus(""); setHologramTarget(""); setLampHistory(null); setToyRobotHistory(null); }}>3B çalışma alanını kapat</button>
           </div>}
         </main>}
