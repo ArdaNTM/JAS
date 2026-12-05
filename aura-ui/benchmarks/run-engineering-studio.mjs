@@ -5,6 +5,7 @@ import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Me
 import { reviewCreativePartMesh } from "../src/components/creativeMeshReview.ts";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { DEMO_REFERENCE_MM, DEMO_VIEWS, estimateOrthographicEnvelope, projectEnvelope } from "../src/spatial/orthographicEnvelope.ts";
+import { measureStillRegion } from "../src/spatial/orthographicStill.ts";
 import { engineeringTasks } from "./engineering-studio.v1.mjs";
 import { makeCreativeScene } from "../src/components/creativeScenes.ts";
 import { exportCreativeGlb } from "../src/components/creativeGlb.ts";
@@ -236,6 +237,18 @@ const cases = {
     assert.equal("dimensions" in rejected, false);
     return { dimensionsMm: measured.dimensions, mmPerPixel: measured.mmPerPixel,
       faces: faces.length, rejectedAxis: rejected.axis, rejectedDifferenceMm: rejected.estimate.delta };
+  },
+  "ES-055": () => {
+    const sourcePixels = { width: 200, height: 150 };
+    const manual = { x: 4, y: 8, width: 160, height: 100, refX: 10, refY: 120, refWidth: 40 };
+    const front = measureStillRegion(sourcePixels, manual);
+    assert.deepEqual(front, DEMO_VIEWS.front);
+    const measured = estimateOrthographicEnvelope(DEMO_REFERENCE_MM, { ...DEMO_VIEWS, front });
+    assert.equal(measured.kind, "envelope");
+    assert.deepEqual(measured.dimensions, { width: 80, height: 50, depth: 30 });
+    const outside = measureStillRegion(sourcePixels, { ...manual, x: 50 });
+    assert.equal(outside, null);
+    return { sourcePixels, front, dimensionsMm: measured.dimensions, outsideRejected: true };
   },
 };
 

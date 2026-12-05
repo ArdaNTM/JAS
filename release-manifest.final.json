@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T16:37:32.091670+00:00",
-  "git_commit": "373f9139c62fc920a1db98643892de525281e3c3",
+  "generated_at": "2026-12-05T17:08:00.208626+00:00",
+  "git_commit": "b3b6056a00f57c76277e00a60ca8d4c57eecaad0",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:32c2b23fdc9b265c480d5bd802be28e8ca75bafca3bd97692c21a55627919e84",
-  "file_count": 638,
+  "release_digest": "sha256:9c00da2daaca1eefae044d4559d95e826d1085489388455497652e1dcab6941c",
+  "file_count": 640,
   "files": [
     {
       "path": ".gitattributes",
@@ -318,7 +318,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalOrthographicEnvelope.tsx",
-      "sha256": "9e5630c6710445402a2e3dda0b5d8c76e16afa5fd6dd68d2c4a603f0fe05028e"
+      "sha256": "2c5a4c3b080de2885f1b292f4a2441f0a83e7c6b91253b1725c3ad4f57b13e62"
     },
     {
       "path": "aura-ui/src/components/localPanelIntent.ts",
@@ -375,6 +375,10 @@
     {
       "path": "aura-ui/src/components/OfflinePhotoStudio.tsx",
       "sha256": "d8f8ef4abacfe07149db1f8b39bfe2609523d46d5eeb56c9fd61a71fb04b3ccf"
+    },
+    {
+      "path": "aura-ui/src/components/OrthographicStillRegion.tsx",
+      "sha256": "5f3aeeb823a3e42694b5371deb24b33d23b10e9a1cbc4938df0fc2dd6de4e514"
     },
     {
       "path": "aura-ui/src/components/quarantineEvidence.ts",
@@ -599,6 +603,10 @@
     {
       "path": "aura-ui/src/spatial/orthographicEnvelope.ts",
       "sha256": "5a1a68af1926694cf83c8a5c0076bfe1f6cd0bb3bb0e6e49c554ee8bd549b4a4"
+    },
+    {
+      "path": "aura-ui/src/spatial/orthographicStill.ts",
+      "sha256": "701d694eda7cb22cd079dd228ea8b9783515d31cfa1992f1d1a6d41402fe3106"
     },
     {
       "path": "aura-ui/src/spatial/sceneCameraOcr.ts",
