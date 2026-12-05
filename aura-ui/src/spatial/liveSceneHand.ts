@@ -66,6 +66,7 @@ export function createGestureFrameSampler(allocate = () => document.createElemen
 export function createLiveSceneGrab(
   publish: (change: HandPreview) => void,
   cursor: (position: SceneHandCursor | null) => void = () => {},
+  mirrored = false,
 ) {
   let previous: { x: number; y: number } | null = null;
   let closeCount = 0;
@@ -77,8 +78,9 @@ export function createLiveSceneGrab(
       return "searching";
     }
     const distance = Math.hypot(hand.index.x - hand.thumb.x, hand.index.y - hand.thumb.y);
-    // The local preview is not mirrored. Its coordinates use the scene's natural orientation.
-    const center = centerOf(hand);
+    // Reflect only the scene control coordinate, never the detector/OCR pixels.
+    const rawCenter = centerOf(hand);
+    const center = mirrored ? { x: 1 - rawCenter.x, y: rawCenter.y } : rawCenter;
     if (distance >= .085) { previous = null; closeCount = 0; cursor({ ...center, grabbed: false }); return "hand"; }
     if (previous) {
       cursor({ ...center, grabbed: true });

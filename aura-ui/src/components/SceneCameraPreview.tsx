@@ -48,6 +48,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
   const [gesture, setGesture] = useState<"off" | "starting" | "live" | "unavailable">("off");
   const [progress, setProgress] = useState<LiveHandProgress | "waiting" | "slow">("waiting");
   const [timing, setTiming] = useState<(ReturnType<ReturnType<typeof createSceneHandTiming>["snapshot"]> & { targetIntervalMs: number; outcomes: ReturnType<ReturnType<typeof createSceneHandOutcomeWindow>["snapshot"]> }) | null>(null);
+  const [mirrored, setMirrored] = useState(false);
   const [gestureMode, setGestureMode] = useState<"grab" | "zoom">("grab");
   const callback = useRef(onGesture);
   const zoomCallback = useRef(onZoom);
@@ -141,7 +142,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
       }, cursor => {
         if (!cursor?.grabbed) resetMotion();
         cursorCallback.current?.(cursor);
-      });
+      }, mirrored);
     const outcomes = createSceneHandOutcomeWindow();
     function interruptTracking() {
       clearTimeout(stale);
@@ -260,8 +261,14 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
       else void lifecycle.current?.start();
     }}>{busy ? "Kamerayı durdur" : "Yerel kamerayı aç"}</button>
     <video ref={ref} onError={() => lifecycle.current?.stop("unavailable")} muted autoPlay playsInline disablePictureInPicture aria-label="Yerel kamera görüntüsü"
-      className="max-h-40 max-w-full" hidden={state !== "live"} />
+      className="max-h-40 max-w-full" style={mirrored ? { transform: "scaleX(-1)" } : undefined} hidden={state !== "live"} />
     {localOcr && state === "live" && onGesture && <>
+      <label className="block">
+        <input type="checkbox" checked={mirrored} disabled={gesture === "starting" || gesture === "live"}
+          onChange={event => { if (!tracking.current) setMirrored(event.currentTarget.checked); }} />
+        {" "}Ayna görünümü
+      </label>
+      <p>Tek el imleci ve yatay sürükleme önizlemeyle aynı yönde olur. Ayarı değiştirmek için el kontrolünü durdur; OCR görüntüsü aynalanmaz.</p>
       {onZoom && <label className="block">El kontrolü modu
         <select className="ml-2" value={gestureMode} disabled={gesture === "starting" || gesture === "live"}
           onChange={event => {
