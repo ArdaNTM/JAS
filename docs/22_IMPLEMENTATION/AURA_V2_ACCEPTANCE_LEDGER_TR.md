@@ -53,3 +53,5 @@ Temel #317: etkin el oturumunda kare hazırlama/çıkarım ayrımı ve sabit tut
 3. Ayrı bir test TXT dosyasında kaynak bağlamını aç, farkı denetle ve ayrı kopya indir. Klavyeyle panel sekmelerini kontrol et. Bu canlı adımların kabulü henüz yapılmadı; sentetik bileşim testi gerçek mikrofon, kamera veya ekran okuyucu sonucu değildir.
 - Masa lambası ve işlevsiz oyuncak robotun birleşik geometrisi yerel X/Z yüzey kesişimi olarak gösterilir. Kesit yalnız inceleme içindir; GLB/STL değişmez, ölçüler fiziksel değildir. Canlı Windows önizlemesi bekliyor.
 - Yerel tasarım sahnesinde önden/yandan/üstten görünümler düğme veya gönderilen Türkçe taslak komutla seçilir. Görüş dönüşü modele uygulanır; yakınlaştırma, dışa aktarma geometrisi ve aygıt izinleri değişmez. Tarayıcı ve fiziksel Windows kabulü bekler.
+
+- Türkçe sahne komutları: “Eve biraz yaklaş”, “Lambadan uzaklaş” ve “Rölyefin üst görünüşünü göster” gibi tam ifadeler yalnızca gönderilen görevde mevcut sahneye yönlenir. Yanlış model, belirsiz veya birleşik ifadeler bu kontrolleri çalıştırmaz. Otomatik metin ve kapsam testleri, canlı mikrofon kabulünün yerine geçmez.

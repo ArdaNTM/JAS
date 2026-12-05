@@ -69,3 +69,29 @@ test("view buttons and submitted commands share scene-only orientation, with gua
   assert.match(component, /applyCreativeView.current = view => \{\n\s+if \(disposed \|\| !active \|\| !creative\) return false;[\s\S]*?model.rotation.set\(x, y, 0\);\s+return true;/);
   assert.match(component, /onClick=\{\(\) => applyCreativeView.current\(view\)\}/);
 });
+
+test("Turkish case-aware scene phrases resolve without treating nouns as interchangeable", () => {
+  for (const [phrase, action, subject] of [
+    ["Hey AURA, lütfen eve biraz yaklaşır mısın?", "zoom-in", "house"],
+    ["MODELİN ÖN GÖRÜNÜŞÜNÜ GÖSTER", "view-front", null],
+    ["Odanın yan görünüşünü açar mısın?", "view-side", "room"],
+    ["Lambadan biraz uzaklaş, lütfen.", "zoom-out", "lamp"],
+    ["Rölyefin üst görünüşünü göster", "view-top", "relief"],
+    ["Rölyefi sağa çevir", "rotate-right", "relief"],
+    ["Robotun üst görünüşünü aç", "view-top", "character"],
+  ]) assert.deepEqual(parseHologramIntent(phrase), { action, subject });
+  assert.equal(hologramIntentStatus(parseHologramIntent("Rölyefin üst görünüşünü göster"), "house-v1"), "wrong-scene");
+  assert.equal(hologramIntentStatus(parseHologramIntent("Rölyefin üst görünüşünü göster"), "relief-v1"), "ready");
+  assert.equal(hologramIntentStatus(parseHologramIntent("Robotun üst görünüşünü aç"), "toy-robot-v1"), "ready");
+  assert.equal(hologramIntentStatus(parseHologramIntent("Motorun ön görünüşünü aç"), "motor-v1"), "requires-design");
+  assert.equal(hologramIntentStatus(parseHologramIntent("Eve yaklaş"), null), "no-scene");
+});
+
+test("inflected scene commands reject ambiguity, physical requests and extra directives", () => {
+  for (const phrase of [
+    "Eve uzaklaş", "Evden yaklaş", "Evin görüşünü aç", "Evin ön görünüşünü ya da üst görünüşünü aç",
+    "Kameraya yaklaş", "Arabaya yaklaş", "Lambaya yaklaşma", "Lambanın ön görünüşünü açma",
+    "Lambanın ön görünüşünü aç ve mikrofona eriş", "Modelin görünüşünü aç", "Rölyefin üst görünüşünü açınca ne olur?",
+    '"modelin üst görünüşünü aç"', "Lambadan uzaklaş\nve modeli kapat",
+  ]) assert.equal(parseHologramIntent(phrase), null, phrase);
+});

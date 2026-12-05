@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T05:36:08.707083+00:00",
-  "git_commit": "6f3672255a498fca056e323cbf48f49337d1165e",
+  "generated_at": "2026-12-05T07:05:41.978619+00:00",
+  "git_commit": "d5583f2dd63c35dd41a70fd68f36dfdb3eef5c37",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:1c974f16344f087103b35f4f78d2b20866f3eeedef848e8675d74225d0feae12",
+  "release_digest": "sha256:a2ea4e90832fe355602fd6dbf61ea2352eb6c4a4296d6ff38b3c57678882f0fc",
   "file_count": 626,
   "files": [
     {
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "91d1c7fda89477d4cecdb4bf47f9cc402eea9652b4500cc22dc45ae8ce3ea0f4"
+      "sha256": "a4686e6c4575de30079a2c317f9d1b89080bd013023d4b04b9d47f5b83dcf72e"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -258,7 +258,7 @@
     },
     {
       "path": "aura-ui/src/components/hologramIntent.ts",
-      "sha256": "b576bd9779e6a2a3c6b1bbdc03f7edd306cde8f2b5410f27f81f378650bd2e37"
+      "sha256": "223b704c1c9421696c76a0a44b62b4cb096958b445e2479fcb2645879922797b"
     },
     {
       "path": "aura-ui/src/components/HudGameStudio.tsx",
