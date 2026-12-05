@@ -51,3 +51,5 @@ Temel #317: etkin el oturumunda kare hazırlama/çıkarım ayrımı ve sabit tut
 1. Mavi evi fareyle döndür. Kamerayı ve el kontrolünü ayrı aç. Sabit tutuş, yavaş sürükleme, bırakma, kadrajdan çıkıp dönme ve fareyi tekrar dene. Sonuç aralığı ile hedef aralığı birbirine karıştırma.
 2. Türkçe kısa bir komut kaydet; gerekirse metni düzelt ve yalnızca görev taslağına ekle. Gönderince oyuncak robotu göster; renk veya ölçek değiştir, geri al, GLB'yi yeniden aç. Ayrı kayıtta metin beklemeyi iptal et ve geç taslağın gelmediğini doğrula.
 3. Ayrı bir test TXT dosyasında kaynak bağlamını aç, farkı denetle ve ayrı kopya indir. Klavyeyle panel sekmelerini kontrol et. Bu canlı adımların kabulü henüz yapılmadı; sentetik bileşim testi gerçek mikrofon, kamera veya ekran okuyucu sonucu değildir.
+
+- Görüntü stüdyosunda kullanıcı tarafından seçilen PNG önizlenir; çerçevenin yalnızca iç pikselleri ayrı bir tıklamayla izinli yerel OCR’a iletilir. Görüntü/OCR sonucu panelden ayrılınca temizlenir. Canlı Windows ve Tesseract dil paketi kabulü ayrı.
