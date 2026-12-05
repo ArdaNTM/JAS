@@ -135,3 +135,7 @@ Tutarlı üç görünüşten hesaplanan dış boyutlarla kullanıcı ayrı bir d
 ### Temsili kaide ve kutu yerleşimi
 
 Açık yerel kutu taslağında isteğe bağlı kaide genişliği, derinliği, X/Z kaydırması ve üst yüzeyden yükseklik girilir. Açık kontrol düğmesi iki gerçek kutu ağının ortak eksen sınırlarını ölçer; yatay örtüşme, dikey fark ve dört yandaki taşma ayrı gösterilir. Değişen giriş eski sonucu kaldırır. Türkçe önizleme ve ES-059 sentetik yerleşim senaryoları otomatik doğrulanır; gerçek Windows etkileşimi, yük, denge ve üretim doğrulanmadı. İnceleme taslağın ölçülerini ve mevcut dosya çıktısını değiştirmez.
+
+### İncelenen kaide ve kutu için yerel GLB
+
+Yerleşim kontrolünden sonra ayrı dosyada iki temsili ağ indirilebilir. Girişler değişirse önce yeniden incelemek gerekir; eski sonuç asenkron indirme başlatamaz. Tek kutu projesi, kalibrasyon ve kaynak dosya değişmez. ES-060 gerçek GLB’yi açıp metrik dönüşümleri ve boşluğu doğruladı; Windows indirimi ve fiziksel uygunluk doğrulanmadı.

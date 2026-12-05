@@ -28,7 +28,7 @@ test("production panel and result render usable Turkish labels for both mesh foo
     const markup = renderToStaticMarkup(createElement(Editor, { measured: draft.dimensionsMm }));
     assert.match(markup, /Temsili kaideye yerleşimi incele/);
     assert.match(markup, /Yerleşimi kontrol et/);
-    assert.doesNotMatch(markup, /Kaide yerleşimi sonucu/);
+    assert.doesNotMatch(markup, /Kaide yerleşimi sonucu|İncelenen kutu ve kaideyi GLB olarak indir/);
     const result = inspectEnvelopePedestal(draft, { ...origin, x: 15, lift: 2 });
     const html = renderToStaticMarkup(createElement(EnvelopePedestalResult, { result }));
     assert.match(html, /Üst yüzeyle arasında boşluk var/);

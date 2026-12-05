@@ -18,10 +18,10 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   const output = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "--experimental-strip-types", script], { encoding: "utf8" });
   const report = JSON.parse(output);
   assert.equal(report.comparedToAstra, false);
-  assert.equal(report.results.length, 59);
+  assert.equal(report.results.length, 60);
   assert.equal(report.results.length, engineeringTasks.length);
   assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 43);
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 16);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 17);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");
@@ -93,4 +93,15 @@ test("ES-059 distinguishes level, gap, overlap and disjoint footprints using bot
     ["level", "gap", "intersection", "outside"]);
   assert.equal(actual.gap.overhang.right, 5);
   assert.equal(actual.intersection.clearance, -2);
+});
+
+
+test("ES-060 reopens reviewed named part transforms and measures clearance from GLB triangles", async () => {
+  const { runEngineeringStudio } = await import("../benchmarks/run-engineering-studio.mjs");
+  const { result, actual, detail } = (await runEngineeringStudio()).results.find(row => row.id === "ES-060");
+  assert.equal(result, "geçti", detail);
+  assert.deepEqual(actual.names, ["Temsili kaide", "Temsili çevre kutusu"]);
+  assert.equal(actual.gapMm, 3);
+  assert.equal(actual.triangles, 24);
+  assert.ok(actual.bytes > 32);
 });

@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { EnvelopeMockup } from "../spatial/envelopeMockup";
-import { inspectEnvelopePedestal, parsePedestalNumber, type PedestalReport } from "../spatial/envelopePedestal";
+import { inspectEnvelopePedestal, makePedestalAssembly, parsePedestalNumber, type PedestalReport, type Placement } from "../spatial/envelopePedestal";
+
 
 const fields = {
   width: "Kaide genişliği", depth: "Kaide derinliği", x: "Yanal kaydırma (X)",
@@ -37,28 +38,83 @@ export default function EnvelopePedestalCheck({ draft }: { draft: EnvelopeMockup
     width: String(Math.round(Math.min(10000, draft.dimensionsMm.width + 10) * 1000) / 1000),
     depth: String(Math.round(Math.min(10000, draft.dimensionsMm.depth + 10) * 1000) / 1000), x: "0", z: "0", lift: "0",
   });
-  const [result, setResult] = useState<PedestalReport | null>(null);
+  const [review, setReview] = useState<{ report: PedestalReport; placement: Placement } | null>(null);
+  const scope = useRef<HTMLElement>(null);
+  const pending = useRef(false);
+  const revision = useRef(0);
+  const [exporting, setExporting] = useState(false);
+  const [exportMessage, setExportMessage] = useState("");
+  useEffect(() => {
+    const details = scope.current?.closest("details");
+    if (!details) return;
+    const discardClosedReview = () => {
+      if (!details.open) {
+        revision.current++;
+        setReview(null);
+        setExportMessage("");
+      }
+    };
+    details.addEventListener("toggle", discardClosedReview);
+    return () => { revision.current++; details.removeEventListener("toggle", discardClosedReview); };
+  }, []);
+  async function downloadAssembly() {
+    const panel = scope.current;
+    if (!review || !panel || pending.current || panel.closest("details:not([open])")) return;
+    const run = revision.current;
+    pending.current = true;
+    setExporting(true);
+    setExportMessage("");
+    try {
+      const { exportCreativeGlb, GLB_MEDIA_TYPE } = await import("./creativeGlb");
+      if (run !== revision.current || !panel.isConnected || panel.closest("details:not([open])")) return;
+      const meshes = makePedestalAssembly(draft, review.placement);
+      if (!meshes) throw new Error();
+      const bytes = await exportCreativeGlb(meshes.assembly);
+      if (run !== revision.current || !panel.isConnected || panel.closest("details:not([open])")) return;
+      const url = URL.createObjectURL(new Blob([bytes], { type: GLB_MEDIA_TYPE }));
+      try {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "aura-temsili-kutu-ve-kaide.glb";
+        link.click();
+      } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
+      setExportMessage("İncelenen iki parçalı GLB indirmeye hazır.");
+    } catch {
+      if (run === revision.current && panel.isConnected) setExportMessage("Yerleşim dosyası hazırlanamadı.");
+    } finally {
+      pending.current = false;
+      if (panel.isConnected) setExporting(false);
+    }
+  }
   const [invalid, setInvalid] = useState(false);
-  return <section aria-label="Temsili kaide yerleşimi">
+  return <section ref={scope} aria-label="Temsili kaide yerleşimi">
     <p>İki eksen hizalı kutunun ağ sınırlarını karşılaştırır. Kaide 5 mm yüksekliğindedir.
-      Bu bir yük, denge veya üretim testi değildir; taslağı ve indirilen dosyayı değiştirmez.</p>
+      Bu bir yük, denge veya üretim testi değildir; kaynak taslağı veya tek kutu dosyasını değiştirmez.</p>
     <fieldset><legend>Yerleşim ölçüleri (mm)</legend>
       {(Object.keys(fields) as (keyof typeof fields)[]).map(field => <label key={field}>{fields[field]} (mm)
         <input type="text" inputMode="decimal" maxLength={10} value={values[field]} onChange={event => {
           const value = event.currentTarget.value;
-          setValues(previous => ({ ...previous, [field]: value })); setResult(null); setInvalid(false);
+          setValues(previous => ({ ...previous, [field]: value })); revision.current++; setReview(null); setInvalid(false); setExportMessage("");
         }} />
       </label>)}
       <button type="button" className="astral-pill" onClick={() => {
         const { width, depth, x, z, lift } = values;
-        const report = inspectEnvelopePedestal(draft, {
+        const placement = {
           width: parsePedestalNumber(width), depth: parsePedestalNumber(depth),
           x: parsePedestalNumber(x), z: parsePedestalNumber(z), lift: parsePedestalNumber(lift),
-        });
-        setResult(report); setInvalid(!report);
+        };
+        const report = inspectEnvelopePedestal(draft, placement);
+        revision.current++;
+        setReview(report ? { report, placement } : null); setInvalid(!report); setExportMessage("");
       }}>Yerleşimi kontrol et</button>
     </fieldset>
     {invalid && <p role="status">Kaide boyutları 1–10.000 mm, yatay kaydırma ±10.000 mm ve yükseklik farkı ±5.000 mm arasında olmalı.</p>}
-    {result && <EnvelopePedestalResult result={result} />}
+    {review && <>
+      <EnvelopePedestalResult result={review.report} />
+      <button type="button" className="astral-pill" disabled={exporting} onClick={() => void downloadAssembly()}>
+        {exporting ? "Yerleşim dosyası hazırlanıyor…" : "İncelenen kutu ve kaideyi GLB olarak indir"}
+      </button>
+    </>}
+    {exportMessage && <p role="status">{exportMessage}</p>}
   </section>;
 }
