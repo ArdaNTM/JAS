@@ -21,7 +21,7 @@ test("capture path binds the sample to the real recorder, local request and acce
   assert.match(hook, /const recorder = recorderRef\.current;\s*recordingEndRef\.current = \{ recorder, lastVoiceAt: lastVoiceAtRef\.current, stoppedAt: now \};\s*recorder\.stop\(\)/);
   assert.match(hook, /if \(sessionIdRef\.current !== id \|\| recorderRef\.current !== recorder\) return;/);
   assert.match(hook, /submittedAt = performance\.now\(\);\s*return postJson<\{ transcript: string \}>\("\/api\/speech\/sessions\/audio"/);
-  assert.match(hook, /if \(value\) \{\s*if \(end\?\.recorder === recorder && submittedAt !== null\) \{\s*setCaptureTiming\(conversationCaptureTiming\(end\.lastVoiceAt, end\.stoppedAt, submittedAt, performance\.now\(\)\)\)/);
+  assert.match(hook, /if \(value\) \{\s*if \(submittedAt !== null\) \{\s*setCaptureTiming\(conversationCaptureTiming\(end\.lastVoiceAt, end\.stoppedAt, submittedAt, performance\.now\(\)\)\)/);
   assert.match(hook, /recordingEndRef\.current = null;\s*setCaptureTiming\(null\);\s*streamRef\.current\?\.getTracks\(\)/);
 });
 

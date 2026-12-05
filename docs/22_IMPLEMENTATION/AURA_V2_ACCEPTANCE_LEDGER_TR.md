@@ -123,3 +123,7 @@ Kabul edilen bir konuşma turunda ilk metne ek olarak, ilk metin ile başarılı
 ### Astral sistem panelinin pencere içindeki konumu
 
 Kullanıcı panelin içindeki “Panel konumu” seçenekleriyle aynı açık paneli sol veya sağ kenara alabilir. Seçim, panel ve sekme arasında gezinirken bu pencerenin açık çalışma oturumunda korunur; yeniden yüklemede sağ kenardan başlar. İçerik, aktif sekme ve klavye odağı konum değişirken yerinden çıkarılmaz. Dar pencerede panel tam genişlikte açılır; kısa pencerede başlık, sekmeler ve içerik birlikte kaydırılabilir. Bu tek pencere yerleşimidir; bağımsız pencere ya da monitör yönetimi değildir. Konum değiştirmek cihaz, ağ isteği veya kalıcı kayıt başlatmaz. Doğrulamada dar/geniş ve kısa pencerede yön tuşlarıyla konum seçimi, aktif sekmenin korunması ve Escape ile kapanış ayrı gözlenir.
+
+### Türkçe canlı seste tamamlanmamış kaydı ve ses dışı metni ayırma
+
+Yalnız konuşma sonunu algılayan tarayıcı döngüsünün kapattığı güncel kayıt yerel tanımaya gider. Tarayıcı erken kapatırsa veya konuşma modu AURA'nın sesini oynatıyorsa istem dışı kayıt yeni tura gönderilmez. Noktalama, müzik simgeleri ve boş tanıma sonucu taslak, yeni sohbet turu veya başarılı süre ölçümü oluşturmaz; Türkçe harfler ve yalnız sayıdan oluşan geçerli yanıtlar korunur. Her iki yerel tanıma yolu ve eski PCM hata yanıtının oturum sınırı otomatik sınandı. Canlı mikrofon, yankı ve Windows doğrulaması bekliyor.
