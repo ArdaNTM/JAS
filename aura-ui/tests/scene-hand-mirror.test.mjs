@@ -34,7 +34,7 @@ test("HUD mirrors preview only and prevents orientation changes mid-tracking", (
   assert.match(panel, /useState\(false\);\s*const \[gestureMode/);
   assert.match(panel, /scaleX\(-1\)/);
   assert.match(panel, /checked=\{mirrored\} disabled=\{gesture === "starting" \|\| gesture === "live"\}[\s\S]*?if \(!tracking.current\) setMirrored/);
-  assert.match(panel, /createLiveSceneGrab[\s\S]*?\}, mirrored\);/);
+  assert.match(panel, /createLiveSceneGrab[\s\S]*?\}, mirrored, sensitivity\);/);
   assert.match(panel, /image_base64: readSceneCameraFrame\(video\)/);
   assert.match(panel, /createLiveSceneZoom\(delta =>[^\n]+\n\s*: createLiveSceneGrab/);
 });
