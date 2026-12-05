@@ -1,3 +1,4 @@
+import { hasLocalTurnEnd, readLocalVoiceTurn } from "./localVoiceTurnAcceptance";
 import { transcriptWake } from "./transcriptWake";
 import { conversationCaptureTiming, type ConversationCaptureTiming } from "./conversationCaptureTiming";
 import { createSpectrumPublisher } from "./audioSpectrum";
@@ -418,6 +419,12 @@ export function useFullDuplexAura(
                 const end = recordingEndRef.current;
                 recordingEndRef.current = null;
                 recorderRef.current = null;
+                if (!hasLocalTurnEnd(recorder, end)) {
+                  speechStartedAtRef.current = null;
+                  bargeInSentRef.current = false;
+                  setMessage("Kayıt konuşma tamamlanmadan kapandı; metin gönderilmedi.");
+                  return;
+                }
                 const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
                 if (blob.size > 0) {
                   processingRef.current = true;
@@ -433,6 +440,7 @@ export function useFullDuplexAura(
                       binary += String.fromCharCode(...bytes.subarray(offset, offset + step));
                     }
                     if (sessionIdRef.current !== id) return null;
+                    if (autoConversation && (speakingRef.current || performance.now() < conversationQuietUntil.current)) return null;
                     const audioBase64 = btoa(binary);
                     submittedAt = performance.now();
                     return postJson<{ transcript: string }>("/api/speech/sessions/audio", {
@@ -443,7 +451,7 @@ export function useFullDuplexAura(
                   }).then((result) => {
                     if (sessionIdRef.current !== id || !result) return;
                     if (autoConversation && (speakingRef.current || performance.now() < conversationQuietUntil.current)) return;
-                    let value = result.transcript.trim();
+                    let value = readLocalVoiceTurn(result.transcript);
                     if (transcriptWakeEnabled && value) {
                       const decision = transcriptWake(value, wakeUntilRef.current, capturedAt);
                       // Start the response window after the wake transcript is ready.
@@ -454,7 +462,7 @@ export function useFullDuplexAura(
                         setMessage("HEY AURA ALGILANDI — ŞİMDİ KOMUTUNU SÖYLE. HENÜZ BİR ŞEY GÖNDERİLMEDİ.");
                         return;
                       }
-                      value = decision.draft;
+                      value = readLocalVoiceTurn(decision.draft);
                       if (!value) {
                         setMessage("UYANDIRMA BEKLENİYOR — HEY AURA DE.");
                         return;
@@ -462,14 +470,14 @@ export function useFullDuplexAura(
                     }
                     setTranscript(value);
                     if (value) {
-                      if (end?.recorder === recorder && submittedAt !== null) {
+                      if (submittedAt !== null) {
                         setCaptureTiming(conversationCaptureTiming(end.lastVoiceAt, end.stoppedAt, submittedAt, performance.now()));
                       }
                       onTranscriptRef.current(value, conversationRef.current);
                       setMessage(conversationRef.current ? "Konuşman yazıya çevrildi."
                         : "METİN İNCELEMEYE HAZIR — HENÜZ GÖNDERİLMEDİ");
                     } else {
-                      setMessage("KONUŞMA METNE DÖNÜŞMEDİ");
+                      setMessage("Anlamlı bir konuşma metni bulunamadı.");
                     }
                   }).catch(() => {
                     if (sessionIdRef.current !== id) return;
@@ -510,15 +518,15 @@ export function useFullDuplexAura(
                 session_id: endingId, pcm_base64: "", end: true,
               });
               if (endingId !== sessionIdRef.current) return;
-              const text = result.transcript.trim();
+              const text = readLocalVoiceTurn(result.transcript);
               if (text) {
                 setWakeDetected(false);
                 setTranscript(text);
                 onTranscriptRef.current(text, false);
                 setMessage("METİN İNCELEMEYE HAZIR — HENÜZ GÖNDERİLMEDİ");
               }
-            }).catch(error => {
-              setMessage(error instanceof Error ? error.message : "ASR FINALIZE ERROR");
+            }).catch(() => {
+              if (endingId === sessionIdRef.current) setMessage("Ses tanıma tamamlanamadı. Yeniden dene.");
             });
             speechStartedAtRef.current = null;
             bargeInSentRef.current = false;
