@@ -1,6 +1,6 @@
 # Engineering Studio kıyası, sürüm 1
 
-66 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-066 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
+67 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-067 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
 
 ```sh
 cd aura-ui
@@ -44,3 +44,5 @@ ES-064 aynı sınırlı ağ yordamında masa rafı ve kaide-kutu montajlarının
 ES-065 iki gerçek GLB dosyasını yeniden açar: geri alırken rafın derinliği 210 mm, destekler arası açıklık 330 mm; yinelemede 250 mm ve 300 mm ölçülür. Geçersiz bir düzenleme geçmişe alınmaz. Bu ölçüler yalnızca temsili modeldedir.
 
 ES-066 sentetik olarak yanlış algılanan Türkçe ses metnini düzeltip sayıyla yazılan eşdeğer komutla aynı raf taslağına ulaştığını denetler. Önizleme geçmişi değiştirmez; onay sonrası yeniden açılan GLB 250 mm derinlik verir, eski önizleme güncel revizyona uygulanmaz. Mikrofon, Windows ve genel amaçlı 3B modelleme doğrulanmadı.
+
+ES-067 incelenen raf ölçülerinin taşınabilir JSON dosyasından okunmasını, onaydan önce değişiklik yapılmamasını, oturumda geri alınmasını ve yeniden açılan GLB’de 440 × 120 × 253 mm ölçüyü doğrular. Sonuç 24/67 otomatik başarılı, 43 görev çalıştırılmadı. Fiziksel üretim, gerçek Windows dosya seçici ve indirme ayrıca doğrulanmalıdır.

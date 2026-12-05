@@ -30,6 +30,8 @@ test("production shelf panel keeps its export gated behind the Turkish review", 
     const initial = renderToStaticMarkup(createElement(Panel));
     assert.match(initial, /Raf ölçülerini incele/);
     assert.match(initial, /Türkçe komutla raf ölçüsünü düzenle/);
+    assert.match(initial, /Raf proje dosyası seç/);
+    assert.doesNotMatch(initial, /Proje ölçülerini uygula|İncelenen rafı proje olarak indir/);
     assert.doesNotMatch(initial, /Ölçüyü uygula/);
     const { default: VoiceReview } = await server.ssrLoadModule("/src/components/VoiceTranscriptReview.tsx");
     const voice = pending => renderToStaticMarkup(createElement(VoiceReview, {

@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, Quaternion, Vector3 } from "three";
 import { designDeskShelf, makeDeskShelf, reviewDeskShelfDimensions, SAMPLE_SHELF } from "../src/spatial/deskShelf.ts";
 import { confirmShelfDimensionCommand, parseShelfDimensionCommand, previewShelfDimensionCommand } from "../src/spatial/deskShelfCommand.ts";
+import { applyDeskShelfProject, previewDeskShelfProject, saveDeskShelfProject } from "../src/spatial/deskShelfProject.ts";
 import { startGeometryHistory, stepGeometryRevision } from "../src/spatial/geometryRevisionHistory.ts";
 import { inspectAssemblyEnvelope } from "../src/spatial/assemblyEnvelopeFit.ts";
 import { reviewCreativePartMesh } from "../src/components/creativeMeshReview.ts";
@@ -564,6 +565,38 @@ const cases = {
       const depthMm = Math.round(1000 * (Math.max(...positions) - Math.min(...positions)));
       assert.equal(depthMm, 250);
       return { depthMm, staleRejected: true, equivalent: true, untouchedUntilConfirmation: true };
+    } finally {
+      if (previousReader === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = previousReader;
+    }
+  },
+  "ES-067": async () => {
+    const fresh = startGeometryHistory();
+    const base = reviewDeskShelfDimensions(fresh, SAMPLE_SHELF);
+    const other = { width: 440, clearHeight: 103, depth: 253, thickness: 17, inset: 39 };
+    const blob = saveDeskShelfProject(reviewDeskShelfDimensions(base, other));
+    assert.deepEqual(Object.keys(JSON.parse(await blob.text())), ["format", "version", "unit", "dimensions"]);
+    const preview = await previewDeskShelfProject(new File([blob], "raftaki-olculer.json"), base);
+    assert.deepEqual(base.current.dimensions, SAMPLE_SHELF);
+    assert.deepEqual(preview.geometry.dimensions, other);
+    const applied = applyDeskShelfProject(base, preview);
+    assert.equal(applyDeskShelfProject(applied, preview), null);
+    assert.equal(stepGeometryRevision(applied, "undo").current, base.current);
+    const previousReader = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); });
+      }
+    };
+    try {
+      const loaded = readLocalGlbModel(await exportCreativeGlb(makeDeskShelf(applied.current)));
+      assert.equal(loaded.assembly.totalTriangles, 36);
+      const dimensionsMm = [0, 1, 2].map(axis => {
+        const points = loaded.assembly.points.map(point => point[axis]);
+        return Math.round((Math.max(...points) - Math.min(...points)) * 1000);
+      });
+      assert.deepEqual(dimensionsMm, [440, 120, 253]);
+      return { bytes: blob.size, dimensionsMm, undoDepthMm: 210, staleRejected: true };
     } finally {
       if (previousReader === undefined) delete globalThis.FileReader;
       else globalThis.FileReader = previousReader;
