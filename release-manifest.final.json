@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T13:52:27.334286+00:00",
-  "git_commit": "f3e083394eb4ce507e14e989aafbb7f9a700ada8",
+  "generated_at": "2026-12-05T15:36:59.628835+00:00",
+  "git_commit": "28f55b02912cf7be84459d83cfd81c255d9d01a1",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ad02c91b873b52af74cb96a5c58c62becac195ccd1de202d8e08e8a8922ef41c",
-  "file_count": 629,
+  "release_digest": "sha256:b21b043ea5ed552f6dcc12ab8c3d5b0861030644ce7454d9683c0e408ebd830d",
+  "file_count": 630,
   "files": [
     {
       "path": ".gitattributes",
@@ -178,7 +178,11 @@
     },
     {
       "path": "aura-ui/src/components/AstralCore.tsx",
-      "sha256": "5877404b7211e6d9d508a2ad923dd3b019d2451a91bcba40d2e1a182616e15e0"
+      "sha256": "a7aeb7543496162e3e387d50a480c46e2924bffdc157e7d2bda383581ff85b2f"
+    },
+    {
+      "path": "aura-ui/src/components/astralFrameScheduler.ts",
+      "sha256": "e2398524216a57f21171939de66d03aef04df0d79cdac9f87e4a629f1c7486dd"
     },
     {
       "path": "aura-ui/src/components/CanvasHologramRenderer.ts",
