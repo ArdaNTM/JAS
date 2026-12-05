@@ -6,6 +6,7 @@ import { createOfflineSceneHandSession } from "../spatial/offlineSceneHandSessio
 import { createLiveSceneGrab, createLiveSceneZoom, createGestureFrameSampler, type LiveHandProgress, type LocalRgbFrame, type SceneHandCursor } from "../spatial/liveSceneHand";
 import { createSceneGestureMotion } from "../spatial/sceneGestureMotion";
 import { createSceneHandCadence } from "../spatial/sceneHandCadence";
+import { createSceneHandOutcomeWindow } from "../spatial/sceneHandOutcomeWindow";
 import { createSceneHandTiming } from "../spatial/sceneHandTiming";
 import type { HandPreview } from "../spatial/sceneHandPreview";
 
@@ -44,7 +45,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
   const tracking = useRef<AbortController | null>(null);
   const [gesture, setGesture] = useState<"off" | "starting" | "live" | "unavailable">("off");
   const [progress, setProgress] = useState<LiveHandProgress | "waiting" | "slow">("waiting");
-  const [timing, setTiming] = useState<(ReturnType<ReturnType<typeof createSceneHandTiming>["snapshot"]> & { targetIntervalMs: number }) | null>(null);
+  const [timing, setTiming] = useState<(ReturnType<ReturnType<typeof createSceneHandTiming>["snapshot"]> & { targetIntervalMs: number; outcomes: ReturnType<ReturnType<typeof createSceneHandOutcomeWindow>["snapshot"]> }) | null>(null);
   const [gestureMode, setGestureMode] = useState<"grab" | "zoom">("grab");
   const callback = useRef(onGesture);
   const zoomCallback = useRef(onZoom);
@@ -143,9 +144,14 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
           control.reset();
         }, 250);
       });
+    const outcomes = createSceneHandOutcomeWindow();
     const detector = createOfflineSceneHandSession<LocalRgbFrame>({
       allowed, cadence: "adaptive-local", detect: frame => worker.detect(frame),
-      publish: hands => { setProgress(control.consume(hands)); },
+      publish: hands => {
+        const outcome = control.consume(hands);
+        outcomes.observe(outcome);
+        setProgress(outcome);
+      },
       onSlowFrame: () => { setProgress("slow"); },
     });
     const sampler = createGestureFrameSampler();
@@ -183,7 +189,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
       if (!worker.active()) { stopTracking(); setGesture("unavailable"); return; }
       const now = performance.now();
       if (now - lastSnapshot >= 1000) {
-        setTiming({ ...statistics.snapshot(), targetIntervalMs: cadence.intervalMs() });
+        setTiming({ ...statistics.snapshot(), targetIntervalMs: cadence.intervalMs(), outcomes: outcomes.snapshot() });
         lastSnapshot = now;
       }
       const remaining = cadence.delayAfter(now - sampledAt);
@@ -259,8 +265,11 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
           <div><dt>Hedef örnekleme aralığı</dt><dd>{timing.targetIntervalMs} ms</dd></div>
           <div><dt>Sonuç aralığı (p95)</dt><dd>{timing.gapP95Ms ?? "—"} ms</dd></div>
           <div><dt>İşlenen / reddedilen / tekrar kare</dt><dd>{timing.accepted} / {timing.rejected} / {timing.duplicates}</dd></div>
+          <div><dt>Uygun el bulunan işlenmiş kare</dt><dd>{timing.outcomes.usable} / {timing.outcomes.frames}</dd></div>
+          <div><dt>Tutma / yakınlaştırma hazır kareleri (hareket gönderen dahil)</dt><dd>{timing.outcomes.active} ({timing.outcomes.movement})</dd></div>
+          <div><dt>Aktif kontrolden uygun el bulunamadığı kareye geçiş</dt><dd>{timing.outcomes.interrupted}</dd></div>
         </dl> : <p>Oturum ölçümü bekleniyor.</p>}
-        <p>Süreler son 120 başarılı örnekten, sayaçlar bu oturumun tamamından gelir. Hedef aralık ölçülmüş kare aralığı değildir. Oturum kapanınca silinir; görüntü veya el koordinatı kaydedilmez.</p>
+        <p>Süreler ve el bulunan kare dağılımı son 120 işlenmiş kareye aittir. Geçiş sayısı tüm oturumu kapsar; parmakları normal ayırmak veya yavaş kare reddi bu sayıya katılmaz. Hedef aralık ölçülmüş kare aralığı değildir. Oturum kapanınca silinir; görüntü veya el koordinatı kaydedilmez.</p>
       </details>}
 
     </>}
