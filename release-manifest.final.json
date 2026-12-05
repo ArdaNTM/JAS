@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T02:06:40.130993+00:00",
-  "git_commit": "792480389ce3ce78b45f3d002f893a207130f47b",
+  "generated_at": "2026-12-05T02:36:51.560467+00:00",
+  "git_commit": "b02097f36bf2be64c7b2fa42799c6d180340f1c1",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:4271066b7dda8d076a4a212854405516030351f7647e53d38a6a31a43a90c390",
-  "file_count": 616,
+  "release_digest": "sha256:7c558f3714d84d481381ccb555cb5209a957c60c5e74422566f6d8d2534480a2",
+  "file_count": 618,
   "files": [
     {
       "path": ".gitattributes",
@@ -234,7 +234,7 @@
     },
     {
       "path": "aura-ui/src/components/EvolutionReviewPanel.tsx",
-      "sha256": "cf742b2ba73b70829a37e0f10f3dfbfb018a620a7a9956e935f4fbe9bcaf3fe2"
+      "sha256": "824a2fe7689d4cdd72a63d26e0b98c43423f273162c11f7812469c79ab73503d"
     },
     {
       "path": "aura-ui/src/components/hologramIntent.ts",
@@ -311,6 +311,14 @@
     {
       "path": "aura-ui/src/components/LocalRoutePreview.tsx",
       "sha256": "54fe0fafe357730fb00f40ba912e604cd3e7b692c5c3bd03d2745747d4c3dc8a"
+    },
+    {
+      "path": "aura-ui/src/components/localSourceDigest.ts",
+      "sha256": "569958766e2ba9f59a3acad656f3aa812b3a871b1da4e18a66be91918d27cdc2"
+    },
+    {
+      "path": "aura-ui/src/components/LocalSourceDigestCheck.tsx",
+      "sha256": "d86794f4d2360061a4c42ed2481316e14e28a4a1754b2fc788baaac532d0d466"
     },
     {
       "path": "aura-ui/src/components/LocalTaskPreview.tsx",
