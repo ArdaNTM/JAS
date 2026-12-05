@@ -215,3 +215,8 @@
   .astral-drawer[open] { overflow:auto; }
   .astral-drawer-body { overflow:visible; }
 }
+
+.astral-hologram-host:focus-visible {
+  outline: 2px solid #67e8f9;
+  outline-offset: -2px;
+}
