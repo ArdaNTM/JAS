@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T14:07:07.389074+00:00",
-  "git_commit": "28f55b02912cf7be84459d83cfd81c255d9d01a1",
+  "generated_at": "2026-12-05T15:07:29.881302+00:00",
+  "git_commit": "79f353043e8c7c4f0a0e3f93fea97710f1de3b51",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ad02c91b873b52af74cb96a5c58c62becac195ccd1de202d8e08e8a8922ef41c",
+  "release_digest": "sha256:312ccffcba0b06a5248c88ae99eed7b5df7650fe21f4fb35c3d3e46dc00a1801",
   "file_count": 629,
   "files": [
     {
@@ -1550,11 +1550,11 @@
     },
     {
       "path": "core/src/aura_core/evolution/public_research_queue.py",
-      "sha256": "2a49359513341fba4dafe724f639ef6f4b73ef7c82c6accbca0037efe2dd13f2"
+      "sha256": "2537f2d2993c8caa31106813be52e3be94de09a3149d77c392ca0e09b28cbf89"
     },
     {
       "path": "core/src/aura_core/evolution/public_research_service.py",
-      "sha256": "8aec3dadcdc6c1c391f4daa34cf6455597ce77c4b2ad451f843f9d2d38079638"
+      "sha256": "656d3800c3799c7c0bebbc5ffd81f428f885137cd24fb9e749b635f88d72644b"
     },
     {
       "path": "core/src/aura_core/evolution/sandbox_attestor.py",

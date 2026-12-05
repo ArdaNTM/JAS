@@ -78,6 +78,8 @@ def test_unprovisioned_or_blocked_does_not_claim_or_dispatch(tmp_path, settings,
     queue, service = provision(tmp_path, **settings)
     job = queue.enqueue(OWNER, "local-ai")
     assert asyncio.run(service.run_once(OWNER)).status == expected
+    with pytest.raises(PermissionError):
+        asyncio.run(service.review_recent(OWNER))
     assert queue.get(OWNER, job.job_id).state == "queued"
     assert queue.latest_release(OWNER, "local-ai") is None
     with pytest.raises(PermissionError):
@@ -104,13 +106,22 @@ def test_real_gateway_mock_transport_records_duplicate_new_and_stale_feed(tmp_pa
 
     queue, service = provision(tmp_path, decision=AuthorizationDecision.ALLOW, handler=handler)
     assert asyncio.run(service.run_once(OWNER)).status == "idle"
+    expected_rows = []
     for status in ("new", "unchanged", "new", "stale", "stale"):
         job = queue.enqueue(OWNER, "local-ai")
         result = asyncio.run(service.run_once(OWNER))
         assert (result.status, result.job_id) == (status, job.job_id)
         assert queue.get(OWNER, job.job_id).state == "succeeded"
+        expected_rows.append((job.job_id, status))
+    review = asyncio.run(service.review_recent(OWNER, limit=3))
+    assert [(row.job.job_id, row.disposition) for row in review] == expected_rows[::-1][:3]
+    assert [row.release.tag for row in review] == ["v3.0", "v1.0", "v2.0"]
+    assert all(row.release.untrusted for row in review)
+    with pytest.raises(PermissionError):
+        asyncio.run(service.review_recent("other"))
     assert calls == ["https://api.github.com/repos/ollama/ollama/releases/latest"] * 5
     reopened = PublicResearchQueue(tmp_path / "jobs.sqlite3")
+    assert [(row.job.job_id, row.disposition) for row in reopened.recent_observations(OWNER)] == expected_rows[::-1]
     record = reopened.latest_release(OWNER, "local-ai")
     assert (record.tag, record.untrusted) == ("v2.0", True)
     assert record.source_url == "https://github.com/ollama/ollama/releases/tag/v2.0"
@@ -127,4 +138,7 @@ def test_failed_fetch_does_not_advance_source_feed(tmp_path):
     job = queue.enqueue(OWNER, "local-ai")
     assert asyncio.run(service.run_once(OWNER)).status == "unavailable"
     assert queue.get(OWNER, job.job_id).state == "failed"
+    (review,) = asyncio.run(service.review_recent(OWNER))
+    assert (review.job.job_id, review.job.state) == (job.job_id, "failed")
+    assert review.disposition is None and review.release is None
     assert queue.latest_release(OWNER, "local-ai") is None

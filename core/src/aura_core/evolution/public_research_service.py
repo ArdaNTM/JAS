@@ -10,7 +10,7 @@ import asyncio
 from dataclasses import dataclass
 
 from aura_core.evolution.public_release_metadata import RELEASE_CAPABILITY, RELEASE_TOOL
-from aura_core.evolution.public_research_queue import PublicResearchQueue, ReleaseFeedEntry
+from aura_core.evolution.public_research_queue import PublicResearchQueue, ReleaseFeedEntry, ResearchObservation
 from aura_core.kernel.capabilities import CapabilityRegistry, ProviderType
 from aura_core.kernel.permissions import (
     AuthorizationDecision, AuthorizationRequest, PermissionEngine, RiskLevel,
@@ -40,30 +40,39 @@ class PublicResearchService:
         self._permissions = permissions
         self._enabled = enabled
 
-    async def run_once(self, principal_id: str) -> ResearchRun:
-        """Attempt one already-queued job; do not generate jobs or start a loop."""
+    def _blocked_reason(self, principal_id: str) -> str | None:
         if type(principal_id) is not str or principal_id != "local_owner":
             raise PermissionError("Public release research requires the authenticated Local Owner")
         if not self._enabled:
-            return ResearchRun("disabled")
-
+            return "disabled"
         try:
             definition = self._capabilities.resolve(RELEASE_CAPABILITY).definition
         except LookupError:
-            return ResearchRun("unprovisioned")
+            return "unprovisioned"
         if (definition.provider_id != RESEARCH_PROVIDER or definition.provider_type is not ProviderType.MCP
                 or definition.tool_name != RELEASE_TOOL or definition.risk_level != "low"):
-            return ResearchRun("unprovisioned")
-
-        # Fail closed without soliciting a pending approval from a passive job.
-        # The real Gateway still authorizes each dispatch with the same scope.
+            return "unprovisioned"
+        # This checks the same scope as dispatch; no passive approval request.
         request = AuthorizationRequest(
             request_id="public-release-preflight", principal_id=principal_id,
             capability_id=RELEASE_CAPABILITY, operation_id=RELEASE_CAPABILITY,
             resource_scope=RESEARCH_SCOPE, risk_level=RiskLevel.LOW, tool_name=RELEASE_TOOL,
         )
         if self._permissions.authorize(request).decision is not AuthorizationDecision.ALLOW:
-            return ResearchRun("blocked")
+            return "blocked"
+        return None
+
+    async def review_recent(self, principal_id: str, *, limit: int = 32) -> tuple[ResearchObservation, ...]:
+        """Trusted local caller only; no HTTP route, dispatch or approval challenge."""
+        if self._blocked_reason(principal_id) is not None:
+            raise PermissionError("Public release review requires the reviewed research grant")
+        return await asyncio.to_thread(self._queue.recent_observations, principal_id, limit=limit)
+
+    async def run_once(self, principal_id: str) -> ResearchRun:
+        """Attempt one already-queued job; do not generate jobs or start a loop."""
+        reason = self._blocked_reason(principal_id)
+        if reason is not None:
+            return ResearchRun(reason)
 
         claim = await asyncio.to_thread(self._queue.claim, principal_id)
         if claim is None:
