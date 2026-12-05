@@ -147,3 +147,7 @@ Yalnız geçerli ve açıkça incelenen yerleşimler, aynı temsili kutu için b
 ### İncelenen kaide yerleşimini yerel dosyadan sürdürme
 
 Yalnız geçerli ve incelenmiş aktif yerleşim en fazla 1 KiB sürümlü JSON olarak dışa aktarılır. Aynı kutu boyutlarında yerel dosya seçilir; ölçü ve üstten görünüm uygulanmadan önce incelemeye açılır. Açık uygulama düğmesi mevcut yerleşimin oturum geçmişini sıfırlar; diğer kutu ölçüsü, bilinmeyen sürüm ve geçersiz yerleşim reddedilir. Dosya resim, fiziksel kalibrasyon, geçmiş veya yol içermez. ES-062 gerçek `File` verisinin yeniden kurulan iki ağda 2,25 mm örnek boşluğu koruduğunu doğrular. Windows dosya seçici/indirme ve fiziksel doğruluk ayrıca doğrulanmadı.
+
+### Ayrı parçalardan temsili masa rafı
+
+Görüntü çalışma alanında tabla genişliği, derinlik, raf altı yüksekliği, parça kalınlığı ve simetrik destek payı değiştirilebilir. Geçerli ölçüler açıkça incelenince üç parça ön görünüşte, iç açıklık ve dış ölçü ayrı görünür. Ölçü değişikliği önceki incelemeyi kaldırır; kullanıcı yalnızca incelenen modeli indirir. ES-063 gerçek GLB tekrar açılırken adları, metre dönüşümünü ve değişen açıklığı doğrular. Windows indirmesi, yük taşıma, gerçek malzeme ve üretim doğrulanmadı.

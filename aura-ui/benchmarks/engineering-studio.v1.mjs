@@ -62,6 +62,7 @@ const rows = [
   ["ES-060", "biçim", "otomatik", "İncelenen kutu ve kaide", "Kutunun onaylanan 12 mm sağ, 8 mm ön ve 3 mm yukarı yerleşimini ayrı GLB yazıp yeniden aç.", "İki ağ, adları, metre dönüşümleri, 3 mm dikey boşluk ve 24 üçgen korunmalı; kaynak taslak değişmemeli.", "Yeniden açılan GLB konumları, ağdan ölçülen boşluk ve özgün taslak"],
   ["ES-061", "düzenleme", "otomatik", "Kaide ve kutu revizyonları", "İki yerleşimi sırayla incele, geri al, yinele ve önceki revizyondan farklı bir yerleşim oluştur.", "Gerçek iki ağ arasında boşluk eski revizyonda 0 mm, yenisinde 3 mm olmalı; geçersiz giriş geçmişi değiştirmemeli.", "Yeniden ölçülen boşluk ve artık geçerli olmayan ileri adım"],
   ["ES-062", "biçim", "otomatik", "Yerel kaide yerleşim dosyası", "İncelenen iki parçalı yerleşimi JSON olarak kaydet, aynı kutuyla aç ve gerçek ağları yeniden kur.", "Ağda 2,25 mm boşluk ve iki yatay konum korunmalı, eski geçmiş taşınmamalı ve başka ölçüdeki kutu reddedilmeli.", "Dosya baytları, iki parça arasındaki açıklık ve eşleşme reddi"],
+  ["ES-063", "montaj", "otomatik", "Temsili masa rafı", "Simetrik destek payını 20 mm'den 35 mm'ye değiştir ve rafı GLB olarak aç.", "Tabla dış ölçüsü kalmalı, açıklık 330 mm'den 300 mm'ye inmeli; üç ağ ve aşırı pay reddi doğrulanmalı.", "Gerçek GLB açıklığı, üç parça etiketi ve sınır reddi"],
 ];
 
 export const engineeringTasks = Object.freeze(rows.map(([id, area, evidence, fixture, input, check, artifact]) =>
