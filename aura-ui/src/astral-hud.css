@@ -180,3 +180,17 @@
 .astral-atmosphere[data-paused="true"] :is(.astral-orbit-outer, .astral-orbit-inner, .astral-particles i) {
   animation-play-state: paused;
 }
+
+/* Bypass controls precede the dense HUD action bar in natural tab order. */
+.astral-skip-links { position:absolute; inset-inline-start:1rem; inset-block-start:1rem; z-index:20; }
+.astral-skip-links a:not(:focus) {
+  position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+}
+.astral-skip-links a:focus {
+  display:block; padding:.65rem .85rem; border-radius:.4rem;
+  color:#021724; background:#b9f4fe; outline:2px solid #fff; outline-offset:3px;
+}
+#root .astral-dashboard .astral-capability-workspace { display:flex; flex:1; min-width:0; width:100%; max-width:none; }
+#root .astral-dashboard :is(#aura-main-workspace, #aura-composer):focus-visible {
+  outline:2px solid #98f6ff; outline-offset:3px;
+}
