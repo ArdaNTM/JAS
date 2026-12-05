@@ -1,3 +1,4 @@
+import LocalDecorativeContour from "./LocalDecorativeContour";
 import { creativeViewPresets, type CreativeViewPreset } from "./creativeViewPreset";
 import CreativeSectionPreview from "./CreativeSectionPreview";
 import { reliefOutline, reliefInk, reliefProfileFromTitle } from "./decorativeRelief";
@@ -783,6 +784,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
             </svg>
             <small>Aynı yerel kontur 3B rölyef tabakalarının geometrisini oluşturur.</small>
           </details>}
+          {relief && <LocalDecorativeContour key={sceneKey} />}
           {sceneDimensions?.whole && <details>
             <summary>Geometri boyutları</summary>
             <p>Genişlik × yükseklik × derinlik, model birimi. Gerçek dünya ölçeği doğrulanmamıştır.</p>
