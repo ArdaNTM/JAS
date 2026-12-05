@@ -1,3 +1,4 @@
+import { toyRobotTitle, toyRobotSceneKey, type ToyRobotSceneState } from "./toyRobotDesign";
 import { reliefOutline, reliefInk, reliefProfileFromTitle } from "./decorativeRelief";
 import { reviewHandFrames, reviewTwoHandZoom, sceneHandExample, twoHandZoomExample, type HandPreview } from "../spatial/sceneHandPreview";
 import SceneCameraPreview from "./SceneCameraPreview";
@@ -34,6 +35,7 @@ const engineParts = [
 type PartId = typeof engineParts[number]["id"];
 type Props = {
   target: string;
+  toySceneState?: ToyRobotSceneState;
   modelId?: VisualizationModelId;
   active: boolean;
   onInspect?: (part: string) => void;
@@ -243,8 +245,8 @@ function makeDefault() {
   return group;
 }
 
-function makeModel(id: VisualizationModelId, target: string) {
-  if (isCreativeModel(id)) return makeCreativeScene(id, target);
+function makeModel(id: VisualizationModelId, target: string, toySceneState?: ToyRobotSceneState) {
+  if (isCreativeModel(id)) return makeCreativeScene(id, target, toySceneState);
   switch (id) {
     case "gear-v1": return makeGear();
     case "sphere-v1": return makeSphere();
@@ -281,6 +283,7 @@ export type HologramControls = { perform: (action: HologramAction) => boolean };
 
 export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   target,
+  toySceneState,
   modelId = "procedural-object-v1",
   active,
   onInspect,
@@ -308,7 +311,12 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const [flow, setFlow] = useState(false);
   const crankRef = useRef(0);
   const [handModeFor, setHandModeFor] = useState<string | null>(null);
-  const sceneKey = modelId + ":" + target;
+  const sceneKey = toySceneState && modelId === toySceneState.modelId
+    ? modelId + ":design:" + toyRobotSceneKey(toySceneState)
+    : modelId + ":target:" + target;
+  const sceneHeading = toySceneState && modelId === toySceneState.modelId
+    ? toyRobotTitle(toySceneState.design)
+    : target;
   const [focusedScene, setFocusedScene] = useState<string | null>(null);
   const sceneFocused = active && !unavailable && focusedScene === sceneKey;
   useEffect(() => { setFocusedScene(null); }, [sceneKey]);
@@ -352,10 +360,10 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       const stl = format === "stl";
       const { data, mime } = stl
         ? await import("./creativeStl").then(async ({ exportCreativeStl, STL_MEDIA_TYPE }) => ({
-          data: await exportCreativeStl(makeCreativeScene(creative, target)), mime: STL_MEDIA_TYPE,
+          data: await exportCreativeStl(makeCreativeScene(creative, target, toySceneState)), mime: STL_MEDIA_TYPE,
         }))
         : await import("./creativeGlb").then(async ({ exportCreativeGlb, GLB_MEDIA_TYPE }) => ({
-          data: await exportCreativeGlb(makeCreativeScene(creative, target)), mime: GLB_MEDIA_TYPE,
+          data: await exportCreativeGlb(makeCreativeScene(creative, target, toySceneState)), mime: GLB_MEDIA_TYPE,
         }));
       const url = URL.createObjectURL(new Blob([data], { type: mime }));
       const anchor = document.createElement("a");
@@ -452,11 +460,11 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     grid.position.y = -1.5;
     scene.add(grid);
 
-    const model = makeModel(modelId, target);
+    const model = makeModel(modelId, target, toySceneState);
     scene.add(model);
     if (creative) {
       const extents = measureAssembledScene(model, creativeParts[creative].map(part => part.id));
-      setDimensions({ scene: modelId + ":" + target, extents });
+      setDimensions({ scene: sceneKey, extents });
     }
     model.rotation.set(.16,-.45,0);
     const anchors = modelId === "motor-v1" ? engineParts : creative ? creativeParts[creative] : [];
@@ -720,14 +728,14 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       renderer.dispose();
       canvas.remove();
     };
-  }, [modelId, active, target, creative]);
+  }, [modelId, active, target, creative, toySceneState, sceneKey]);
 
   return (
     <div className="astral-hologram" data-scene-focus={sceneFocused}>
       <header className="astral-scene-heading">
         <div>
           <span className="astral-scene-kicker">3B Çalışma Alanı / {labels[modelId]}</span>
-          <h2>{target}</h2>
+          <h2>{sceneHeading}</h2>
           <p>Fareyle sürükle, tekerlekle yakınlaştır veya aşağıdaki düğmeleri kullan.</p>
         </div>
         <span className="astral-scene-badge">{unavailable ? "Çizim kullanılamıyor" : canvasPreview ? "Tel kafes önizleme" : "Yerel sahne"}</span>

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseToyArmOperation, changeToyArmPose, DEFAULT_TOY_ARM_POSE } from "../src/components/toyArmOperation.ts";
-import { changeToyRobot, parseToyRobotDesign, toyRobotTitle } from "../src/components/toyRobotDesign.ts";
+import { changeToyRobot, parseToyRobotDesign, toyRobotSceneKey, toyRobotTitle } from "../src/components/toyRobotDesign.ts";
 import { makeCreativeScene } from "../src/components/creativeScenes.ts";
 import { exportCreativeGlb } from "../src/components/creativeGlb.ts";
 import { readLocalGlbModel } from "../src/spatial/localGlbPreview.ts";
@@ -32,9 +32,23 @@ test("Turkish typed and corrected voice use the same validated articulation and 
 
 test("actual one-arm geometry pivots at the joint and reopened GLB preserves the named transform", async () => {
   const history = initial();
-  const scene = state => makeCreativeScene("toy-robot-v1", toyRobotTitle(state.current));
+  const legacyHeading = "Oyuncak robot · mavi · ölçek %150 · sol kol 60° · sağ kol 60°";
+  const sceneState = history => ({ modelId: "toy-robot-v1", design: history.current });
+  const scene = state => makeCreativeScene("toy-robot-v1", legacyHeading, sceneState(state));
   const before = scene(history);
-  const edited = scene(changeToyRobot(history, parseToyArmOperation("Sağ kolu 45 derece kaldır")));
+  const editedHistory = changeToyRobot(history, parseToyArmOperation("Sağ kolu 45 derece kaldır"));
+  const edited = scene(editedHistory);
+  const undo = changeToyRobot(editedHistory, { kind:"undo" });
+  const redo = changeToyRobot(undo, { kind:"redo" });
+  assert.equal(edited.scale.x, 1);
+  assert.notEqual(toyRobotSceneKey(sceneState(history)), toyRobotSceneKey(sceneState(editedHistory)));
+  assert.equal(toyRobotSceneKey(sceneState(history)), toyRobotSceneKey(sceneState(undo)));
+  assert.equal(scene(undo).getObjectByName("Sağ kol").rotation.z, 0);
+  assert.equal(scene(redo).getObjectByName("Sağ kol").rotation.z, Math.PI/4);
+  const compatibility = makeCreativeScene("toy-robot-v1", legacyHeading);
+  assert.equal(compatibility.scale.x, 1.5);
+  assert.equal(compatibility.getObjectByName("Sağ kol").rotation.z, Math.PI/3);
+  assert.match(toyRobotTitle(editedHistory.current), /sağ kol 45°$/);
   const rightBefore = before.getObjectByName("Sağ kol");
   const right = edited.getObjectByName("Sağ kol");
   assert.deepEqual(right.position, rightBefore.position);
@@ -63,4 +77,39 @@ test("recognized operations enter the actual Görev submit path and never fall t
   assert.match(source, /insertVoiceReview\("task", reviewed\)/);
   assert.match(source, /const armOperation = parseToyArmOperation\(text\);[\s\S]*?if \(!toyOpen \|\| !toyRobotHistory\)[\s\S]*?setCommand\(""\);\s*return;/);
   assert.match(source, /Hangi kolu kaldırayım: sol kolu mu, sağ kolu mu\?/);
+  assert.match(source, /const toyDesign = toyRobotHistory\?\.current/);
+  assert.match(source, /<DynamicHologram3D [^>]+toySceneState=\{toySceneState\}/);
+  assert.doesNotMatch(source, /setHologramTarget\(toyRobotTitle\(/);
+  const renderer = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
+  assert.match(renderer, /const model = makeModel\(modelId, target, toySceneState\)/);
+  assert.match(renderer, /exportCreativeGlb\(makeCreativeScene\(creative, target, toySceneState\)\)/);
+});
+
+test("the actual Turkish scene entry renders the revision instead of the legacy heading", async () => {
+  const { default: React } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createServer } = await import("vite");
+  const { fileURLToPath } = await import("node:url");
+  const server = await createServer({
+    root: fileURLToPath(new URL("..", import.meta.url)), configFile: false,
+    server: { middlewareMode: true, ws: false }, appType: "custom", esbuild: { jsx: "automatic" },
+  });
+  const priorWindow = globalThis.window;
+  try {
+    globalThis.window = { matchMedia: () => ({ matches: true }) };
+    const { default: Scene } = await server.ssrLoadModule("/src/components/DynamicHologram3D.tsx");
+    const revision = changeToyRobot(initial(), parseToyArmOperation("Sağ kolu 45 derece kaldır"));
+    const props = { target: "Eski başlık", modelId: "toy-robot-v1", active: true };
+    const html = renderToStaticMarkup(React.createElement(Scene, {
+      ...props, toySceneState: { modelId: "toy-robot-v1", design: revision.current },
+    }));
+    assert.match(html, /<h2>Oyuncak robot · sarı · ölçek %100 · sol kol 0° · sağ kol 45°<\/h2>/);
+    assert.doesNotMatch(html, /Eski başlık|<video/);
+    const legacy = renderToStaticMarkup(React.createElement(Scene, props));
+    assert.match(legacy, /<h2>Eski başlık<\/h2>/);
+  } finally {
+    if (priorWindow === undefined) delete globalThis.window;
+    else globalThis.window = priorWindow;
+    await server.close();
+  }
 });
