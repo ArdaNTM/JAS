@@ -289,8 +289,8 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const [angle, setAngle] = useState(0);
   const [selected, setSelected] = useState<PartId>("Krank mili");
   const [creativeSelection, setCreativeSelection] = useState("");
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState(false);
+  const [exporting, setExporting] = useState<"glb" | "stl" | null>(null);
+  const [exportError, setExportError] = useState<"glb" | "stl" | null>(null);
   const creative = isCreativeModel(modelId) ? modelId : undefined;
   const designParts = creative ? creativeParts[creative] : [];
   const designPart = designParts.find(part => part.id === creativeSelection) ?? designParts[0];
@@ -330,17 +330,23 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     setPlaying(false);
   };
   const selectedPart = engineParts.find(part => part.id === selected)!;
-  const downloadDesign = async () => {
-    if (!creative || exporting) return;
-    setExporting(true);
-    setExportError(false);
+  const downloadDesign = async (format: "glb" | "stl" = "glb") => {
+    if (!creative || exporting || (format === "stl" && creative !== "lamp-v1")) return;
+    setExporting(format);
+    setExportError(null);
     try {
-      const { exportCreativeGlb, GLB_MEDIA_TYPE } = await import("./creativeGlb");
-      const data = await exportCreativeGlb(makeCreativeScene(creative, target));
-      const url = URL.createObjectURL(new Blob([data], { type: GLB_MEDIA_TYPE }));
+      const stl = format === "stl";
+      const { data, mime } = stl
+        ? await import("./creativeStl").then(async ({ exportCreativeStl, STL_MEDIA_TYPE }) => ({
+          data: await exportCreativeStl(makeCreativeScene(creative, target)), mime: STL_MEDIA_TYPE,
+        }))
+        : await import("./creativeGlb").then(async ({ exportCreativeGlb, GLB_MEDIA_TYPE }) => ({
+          data: await exportCreativeGlb(makeCreativeScene(creative, target)), mime: GLB_MEDIA_TYPE,
+        }));
+      const url = URL.createObjectURL(new Blob([data], { type: mime }));
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = creativeExportNames[creative];
+      anchor.download = stl ? "aura-masa-lambasi-model-birimi.stl" : creativeExportNames[creative];
       try {
         document.body.append(anchor);
         anchor.click();
@@ -349,9 +355,9 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
       }
     } catch {
-      setExportError(true);
+      setExportError(format);
     } finally {
-      setExporting(false);
+      setExporting(null);
     }
   };
   const seek = (value: number) => {
@@ -761,10 +767,15 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
             <small>Modelin kendi eksenlerindeki sınırlar; bakış açısı, yakınlaştırma ve parça ayırma bu değerleri değiştirmez. Üretim ölçüsü değildir.</small>
           </details>}
           <p>Modeli döndür, yakınlaştır veya parçalarını ayır. Renk ve stil kısa isteğe göre değişir.</p>
-          <button type="button" className="astral-pill" disabled={exporting}
-            onClick={() => void downloadDesign()}>{exporting ? "GLB hazırlanıyor…" : "GLB olarak indir"}</button>
+          <button type="button" className="astral-pill" disabled={Boolean(exporting)}
+            onClick={() => void downloadDesign()}>{exporting === "glb" ? "GLB hazırlanıyor…" : "GLB olarak indir"}</button>
+          {creative === "lamp-v1" && <>
+            <button type="button" className="astral-pill" disabled={Boolean(exporting)}
+              onClick={() => void downloadDesign("stl")}>{exporting === "stl" ? "STL hazırlanıyor…" : "STL olarak indir"}</button>
+            <small>STL yalnızca yüzey geometrisi içerir. Renk ve fiziksel birim içermez; baskıya hazır olduğu doğrulanmadı.</small>
+          </>}
           <small>Birleşik geometrinin kopyası; ışıklar, inceleme görünümü ve sohbet dahil değil.</small>
-          {exportError && <p role="alert">GLB hazırlanamadı. Yeniden deneyebilirsin.</p>}
+          {exportError && <p role="alert">{exportError.toUpperCase()} hazırlanamadı. Yeniden deneyebilirsin.</p>}
         </aside>}
         {modelId === "motor-v1" && <aside className="astral-engine-inspector" aria-label="Motor inceleme paneli">
           <span className="astral-engine-kicker">AURA / MEKANİK İNCELEME</span>

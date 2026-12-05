@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T00:36:23.944267+00:00",
-  "git_commit": "04e0e501a9c8282c8fc626bb90976a724712b7e8",
+  "generated_at": "2026-12-05T01:05:09.345446+00:00",
+  "git_commit": "95aad7fa6c89b403de5491060c58e45a16156682",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:8924669971fa4f0bae035c2ccb6f1a4fb0a6aeb86f7a687f0a88f497e49dfd1f",
-  "file_count": 608,
+  "release_digest": "sha256:ec282c0ca0320b82bf6a849b564ff799292ddc1913f9b4561a8519b58f4e434c",
+  "file_count": 609,
   "files": [
     {
       "path": ".gitattributes",
@@ -209,6 +209,10 @@
       "sha256": "b7fb00f7797c6c29c2d610e31e5cec55d1fd30a36592b65d61241fcd39a3bbb4"
     },
     {
+      "path": "aura-ui/src/components/creativeStl.ts",
+      "sha256": "d138734557ff3205be2de368a89a3389678a4a21d189e332d14b648555b51249"
+    },
+    {
       "path": "aura-ui/src/components/DeviceInventoryPreview.tsx",
       "sha256": "10f760f000f014af8db24b0b7fa733b812fe057686b90183c1f5758ff2728109"
     },
@@ -218,7 +222,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "3a407d07d99b5d52665063506c55a649cbe58d6a06b0249135e099438567200c"
+      "sha256": "1c57a82d8ec0c5a283190b8b496daffdf0c8376b17817513547e8c0b07b59209"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
