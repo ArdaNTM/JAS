@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T02:36:51.560467+00:00",
-  "git_commit": "b02097f36bf2be64c7b2fa42799c6d180340f1c1",
+  "generated_at": "2026-12-05T05:36:08.656345+00:00",
+  "git_commit": "e4244b1241adcacfeb7b7dfdb8f33d80a0e85411",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:7c558f3714d84d481381ccb555cb5209a957c60c5e74422566f6d8d2534480a2",
-  "file_count": 618,
+  "release_digest": "sha256:cdfe08026282ff10713ea85d85f75c0638360d0523ef915cc76adef85bcb87aa",
+  "file_count": 620,
   "files": [
     {
       "path": ".gitattributes",
@@ -234,7 +234,7 @@
     },
     {
       "path": "aura-ui/src/components/EvolutionReviewPanel.tsx",
-      "sha256": "824a2fe7689d4cdd72a63d26e0b98c43423f273162c11f7812469c79ab73503d"
+      "sha256": "4569d21db72894e864b927b789930882e8fd429e5d9603bb758a60df01dcf26b"
     },
     {
       "path": "aura-ui/src/components/hologramIntent.ts",
@@ -347,6 +347,14 @@
     {
       "path": "aura-ui/src/components/quarantineEvidence.ts",
       "sha256": "a496eac2048356fc4e984e1fe7e8e2736b1a017b8eb1b339f0df7946b1753aad"
+    },
+    {
+      "path": "aura-ui/src/components/quarantineEvidenceComparison.ts",
+      "sha256": "02d82581cee8d9bc4d0ad670753fc74a1757e89d40df76048ce0a7888557db83"
+    },
+    {
+      "path": "aura-ui/src/components/QuarantineEvidenceComparison.tsx",
+      "sha256": "724811cbb8cc30f83b58310ed49e56877a6a4cc0f627eab35afe042a345d73e5"
     },
     {
       "path": "aura-ui/src/components/SceneCameraPreview.tsx",

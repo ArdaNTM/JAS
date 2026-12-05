@@ -3,6 +3,7 @@ import OfflineImageExamplePanel from "./OfflineImageExamplePanel";
 import MemoryReflectionPanel from "./MemoryReflectionPanel";
 import ActivationReadinessPanel from "./ActivationReadinessPanel";
 import { quarantineEvidence } from "./quarantineEvidence";
+import QuarantineEvidenceComparison from "./QuarantineEvidenceComparison";
 import LocalSourceDigestCheck from "./LocalSourceDigestCheck";
 import {
   getDiscoveryProposals, getVerifiedEvolutionPackages,
@@ -43,6 +44,7 @@ export default function EvolutionReviewPanel() {
   const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [tree, setTree] = useState<GoalTree | null>(null);
+  const [evidenceAvailable, setEvidenceAvailable] = useState(false);
   const [drafts, setDrafts] = useState<ReviewDraft[]>([]);
   const [message, setMessage] = useState("Evolution incelemesi yalnızca görüntüleme modundadır.");
   const [exportNotice, setExportNotice] = useState("");
@@ -100,6 +102,7 @@ export default function EvolutionReviewPanel() {
 
   const refresh = useCallback(async () => {
     setLoading(true);
+    setEvidenceAvailable(false);
     setExportNotice("");
     void refreshDiscovered();
     try {
@@ -120,9 +123,11 @@ export default function EvolutionReviewPanel() {
         method: "GET", headers: { Accept: "application/json" }, cache: "no-store",
       });
       if (pending.ok) {
-        const payload: { items?: ReviewDraft[]; approval_granted?: boolean } = await pending.json();
+        const payload: { items?: ReviewDraft[]; approval_granted?: boolean; execution_performed?: boolean; mode?: string } = await pending.json();
         if (payload.approval_granted) throw new Error("Unexpected authorization from review API");
         setDrafts((payload.items ?? []).filter(d => !d.approval_granted).slice(0, 20));
+        setEvidenceAvailable(Array.isArray(payload.items) && payload.approval_granted === false &&
+          payload.execution_performed === false && payload.mode === "quarantined_owner_review");
       } else {
         setDrafts([]);
       }
@@ -268,6 +273,8 @@ export default function EvolutionReviewPanel() {
               ))}
             </div>
           )}
+          {!loading && evidenceAvailable && <QuarantineEvidenceComparison
+            key={JSON.stringify(evidence.drafts)} current={evidence.drafts} />}
           {drafts.length > 0 && (
             <div className="space-y-3 border-t border-cyan-950 pt-4">
               <h3 className="text-amber-300">KARANTİNA / OWNER REVIEW BEKLİYOR</h3>
