@@ -18,6 +18,7 @@ import { inspectEnvelopePedestal, makePedestalAssembly } from "../src/spatial/en
 import { measureStillRegion } from "../src/spatial/orthographicStill.ts";
 import { engineeringTasks } from "./engineering-studio.v1.mjs";
 import { makeCreativeScene } from "../src/components/creativeScenes.ts";
+import { exportToyArmGlb } from "../src/components/toyArmGlb.ts";
 import { exportCreativeGlb } from "../src/components/creativeGlb.ts";
 import { exportCreativeStl } from "../src/components/creativeStl.ts";
 import { compareCreativePartBoxes, PART_BOX_TOLERANCE } from "../src/components/creativePartRelationship.ts";
@@ -597,6 +598,40 @@ const cases = {
       });
       assert.deepEqual(dimensionsMm, [440, 120, 253]);
       return { bytes: blob.size, dimensionsMm, undoDepthMm: 210, staleRejected: true };
+    } finally {
+      if (previousReader === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = previousReader;
+    }
+  },
+  "ES-068": async () => {
+    let history = changeToyRobot(null, parseToyRobotDesign("Bir mavi oyuncak robot tasarla"));
+    history = changeToyRobot(history, parseToyRobotDesign("Robotu yüzde 20 büyüt"));
+    history = changeToyRobot(history, parseToyArmOperation("Sağ kolu 30 derece kaldır"));
+    const target = toyRobotTitle(history.current);
+    const state = { modelId: "toy-robot-v1", design: history.current };
+    const full = robot(history);
+    full.updateMatrixWorld(true);
+    const expected = new Box3().setFromObject(full.getObjectByName("Sağ kol"), true);
+    const previousReader = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); });
+      }
+    };
+    try {
+      const bytes = await exportToyArmGlb(target, state, "toy.arm.right");
+      const loaded = readLocalGlbModel(bytes);
+      const jsonLength = new DataView(bytes).getUint32(12, true);
+      const json = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 20, jsonLength)));
+      const armIds = json.nodes.flatMap(node => node.extras?.partId ? [node.extras.partId] : []);
+      assert.deepEqual(armIds, ["toy.arm.right"]);
+      assert.ok(!json.nodes.some(node => ["Sol kol", "Baş", "Gövde"].includes(node.name)));
+      assert.equal(loaded.parts.length, 2);
+      const actual = new Box3().setFromPoints(loaded.assembly.points.map(point => new Vector3(...point)));
+      actual.min.toArray().forEach((value, i) => near(value, expected.min.getComponent(i)));
+      actual.max.toArray().forEach((value, i) => near(value, expected.max.getComponent(i)));
+      return { armIds, meshes: loaded.parts.length, triangles: loaded.assembly.totalTriangles,
+        poseAndScalePreserved: true };
     } finally {
       if (previousReader === undefined) delete globalThis.FileReader;
       else globalThis.FileReader = previousReader;

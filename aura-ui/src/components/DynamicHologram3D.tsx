@@ -1,3 +1,4 @@
+import ToyArmGlbExport from "./ToyArmGlbExport";
 import { toyRobotTitle, toyRobotSceneKey, type ToyRobotSceneState } from "./toyRobotDesign";
 import { reliefOutline, reliefInk, reliefProfileFromTitle } from "./decorativeRelief";
 import { reviewHandFrames, reviewTwoHandZoom, sceneHandExample, twoHandZoomExample, type HandPreview } from "../spatial/sceneHandPreview";
@@ -840,6 +841,8 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
           <p>Modeli döndür, yakınlaştır veya parçalarını ayır. Renk ve stil kısa isteğe göre değişir.</p>
           <button type="button" className="astral-pill" disabled={Boolean(exporting)}
             onClick={() => void downloadDesign()}>{exporting === "glb" ? "GLB hazırlanıyor…" : "GLB olarak indir"}</button>
+          {active && !unavailable && creative === "toy-robot-v1" &&
+            <ToyArmGlbExport key={sceneKey} target={target} sceneState={toySceneState} />}
           {creative === "lamp-v1" && <>
             <button type="button" className="astral-pill" disabled={Boolean(exporting)}
               onClick={() => void downloadDesign("stl")}>{exporting === "stl" ? "STL hazırlanıyor…" : "STL olarak indir"}</button>
