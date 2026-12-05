@@ -22,6 +22,7 @@ PUBLIC_RESEARCH_QUERIES = MappingProxyType({
 })
 _MAX_ACTIVE = 8
 _MAX_HISTORY = 128
+_MAX_REVIEW_ROWS = 32
 _LEASE = timedelta(minutes=5)
 _TERMINAL = ("succeeded", "failed", "cancelled", "interrupted")
 
@@ -48,6 +49,13 @@ class ReleaseFeedEntry:
     published_at: str
     source_url: str
     untrusted: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class ResearchObservation:
+    job: ResearchJob
+    disposition: str | None
+    release: ReleaseFeedEntry | None
 
 
 class PublicResearchQueue:
@@ -79,11 +87,21 @@ class PublicResearchQueue:
                     PRIMARY KEY(owner, topic)
                 )
             """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS public_research_observations (
+                    job_id TEXT PRIMARY KEY
+                        REFERENCES public_research_jobs(job_id) ON DELETE CASCADE,
+                    disposition TEXT NOT NULL CHECK(disposition IN ('new','unchanged','stale')),
+                    repository TEXT NOT NULL, tag TEXT NOT NULL,
+                    published_at TEXT NOT NULL, source_url TEXT NOT NULL
+                )
+            """)
 
     @contextmanager
     def _transaction(self) -> Iterator[sqlite3.Connection]:
         with closing(sqlite3.connect(self._path, isolation_level=None, timeout=5)) as db:
             db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys = ON")
             db.execute("BEGIN IMMEDIATE")
             try:
                 yield db
@@ -228,6 +246,34 @@ class PublicResearchQueue:
             """, (owner, topic)).fetchone()
             return ReleaseFeedEntry(*row) if row is not None else None
 
+    def recent_observations(
+        self, principal_id: str, *, limit: int = _MAX_REVIEW_ROWS,
+    ) -> tuple[ResearchObservation, ...]:
+        """Read a bounded review view without mutating jobs or dispatching work."""
+        owner = self._owner(principal_id)
+        if type(limit) is not int or not 1 <= limit <= _MAX_REVIEW_ROWS:
+            raise ValueError("Invalid public research review limit")
+        now = self._time().timestamp()
+        uri = self._path.as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True, timeout=5)) as db:
+            db.row_factory = sqlite3.Row
+            rows = db.execute("""
+                SELECT job.job_id, job.topic, job.daily_key,
+                    CASE WHEN job.state='running' AND job.lease_until<=?
+                         THEN 'interrupted' ELSE job.state END AS state,
+                    obs.disposition, obs.repository, obs.tag, obs.published_at, obs.source_url
+                FROM public_research_jobs AS job
+                LEFT JOIN public_research_observations AS obs USING (job_id)
+                WHERE job.owner=?
+                ORDER BY job.updated_at DESC, job.rowid DESC LIMIT ?
+            """, (now, owner, limit)).fetchall()
+        return tuple(ResearchObservation(
+            self._job(row), row["disposition"],
+            ReleaseFeedEntry(row["topic"], row["repository"], row["tag"],
+                             row["published_at"], row["source_url"])
+            if row["disposition"] is not None else None,
+        ) for row in rows)
+
     def finish_with_release(
         self, principal_id: str, claim: ResearchClaim, entry: ReleaseFeedEntry,
     ) -> str | None:
@@ -266,20 +312,26 @@ class PublicResearchQueue:
                 SELECT tag, published_at FROM public_research_latest_release
                 WHERE owner=? AND topic=?
             """, (owner, entry.topic)).fetchone()
+            disposition = "new"
             if current is not None:
                 if (entry.tag, entry.published_at) == tuple(current):
-                    return "unchanged"
+                    disposition = "unchanged"
                 # An older or conflicting same-time response must not roll
                 # the durable source feed backward.
-                if entry.published_at <= current["published_at"]:
-                    return "stale"
+                elif entry.published_at <= current["published_at"]:
+                    disposition = "stale"
 
+            if disposition == "new":
+                db.execute("""
+                    INSERT INTO public_research_latest_release
+                        (owner, topic, repository, tag, published_at, source_url)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(owner, topic) DO UPDATE SET repository=excluded.repository,
+                        tag=excluded.tag, published_at=excluded.published_at, source_url=excluded.source_url
+                """, (owner, entry.topic, entry.repository, entry.tag, entry.published_at, entry.source_url))
             db.execute("""
-                INSERT INTO public_research_latest_release
-                    (owner, topic, repository, tag, published_at, source_url)
+                INSERT INTO public_research_observations
+                    (job_id, disposition, repository, tag, published_at, source_url)
                 VALUES (?, ?, ?, ?, ?, ?)
-                ON CONFLICT(owner, topic) DO UPDATE SET repository=excluded.repository,
-                    tag=excluded.tag, published_at=excluded.published_at,
-                    source_url=excluded.source_url
-            """, (owner, entry.topic, entry.repository, entry.tag, entry.published_at, entry.source_url))
-            return "new"
+            """, (claim.job.job_id, disposition, entry.repository, entry.tag, entry.published_at, entry.source_url))
+            return disposition

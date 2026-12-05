@@ -39,3 +39,7 @@ Bu kayıt seçilen dalların ve kaynakların 14:04 UTC denetimidir. Ana dal dı�
 | [OpenUSD](https://openusd.org/release/intro.html) | Katman ve sahne bileşimi için ileri aşama adayı; tek ilk iş akışına ek yük olarak alınmaz. | İkinci düzenleme katmanını veya varlık referanslarını gerçekten gerektiren kullanım çıktıktan sonra. |
 
 Her çıktı [Türkçe ve donanım kabul koşullarına](AURA_V2_ACCEPTANCE_LEDGER_TR.md) tabidir. 50 vakanın hedefi kapsamı görmek içindir; yürütülmeyen test, performans veya kıyas sonucu olarak raporlanmaz.
+
+### Evolution kaynak gözlem kaydı
+
+Yerel Owner izniyle önceden onaylanmış servis bileşimine eklenen salt okunur inceleme, son en fazla 32 işi ve her işin doğrulanmış kaynak künyesini gösteren iç veri modelidir. Yeni, değişmemiş ve eski/çakışan gözlemler farklı durumlardır; eski sonuç güncel sürümü değiştirmez. İptal, süre aşımı, hata ve eski biçimde tamamlanmış işte kaynak kanıtı uydurulmaz. Künye, iş sonucu ve güncel kaynak aynı işlemde kaydedilir; iş geçmişinden silinen gözlem de silinir. Tam sürüm notu, kişisel veri, kurulum bağlantısı veya yetki kaydedilmez. Gerçek MCP Gateway ve SQLite, sabit HTTP test yanıtıyla çalıştırıldı. Standart başlangıçta servis kapalıdır; HUD, canlı internet, lisans inceleme, prototip çalıştırma veya otomatik uygulama/draft PR iddiası yoktur.

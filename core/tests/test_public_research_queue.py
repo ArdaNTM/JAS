@@ -79,3 +79,69 @@ def test_history_is_bounded_without_forgetting_todays_daily_run(tmp_path):
         assert queue.finish(OWNER, queue.claim(OWNER), succeeded=True)
     assert queue.get(OWNER, first_manual.job_id) is None
     assert queue.enqueue(OWNER, "local-ai", daily=True).job_id == daily.job_id
+
+
+def _fixture_release():
+    from aura_core.evolution.public_research_queue import ReleaseFeedEntry
+
+    return ReleaseFeedEntry("local-ai", "ollama/ollama", "v1.0", "2026-12-01T10:00:00Z",
+                            "https://github.com/ollama/ollama/releases/tag/v1.0")
+
+
+def test_read_only_snapshot_does_not_finish_or_replay_lease(tmp_path):
+    import sqlite3
+    from contextlib import closing
+
+    now = datetime(2026, 12, 4, tzinfo=UTC)
+    path = tmp_path / "queue #1.sqlite"
+    queue = PublicResearchQueue(path, now=lambda: now)
+    job = queue.enqueue(OWNER, "local-ai")
+    claim = queue.claim(OWNER)
+    now += timedelta(minutes=6)
+    (view,) = queue.recent_observations(OWNER, limit=1)
+    assert (view.job.job_id, view.job.state, view.release) == (job.job_id, "interrupted", None)
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("SELECT state FROM public_research_jobs").fetchone() == ("running",)
+    assert queue.finish_with_release(OWNER, claim, _fixture_release()) is None
+    assert queue.latest_release(OWNER, "local-ai") is None
+    for invalid in (True, 0, 33, "1"):
+        with pytest.raises(ValueError):
+            queue.recent_observations(OWNER, limit=invalid)
+    with pytest.raises(PermissionError):
+        queue.recent_observations("another", limit=1)
+
+
+def test_failed_observation_write_rolls_back_lease_and_latest_feed(tmp_path):
+    import sqlite3
+    from contextlib import closing
+
+    path = tmp_path / "queue.sqlite"
+    queue = PublicResearchQueue(path)
+    job = queue.enqueue(OWNER, "local-ai")
+    claim = queue.claim(OWNER)
+    with closing(sqlite3.connect(path)) as db:
+        db.execute("""CREATE TRIGGER refusal BEFORE INSERT ON public_research_observations
+                       BEGIN SELECT RAISE(ABORT, 'fixture refusal'); END""")
+    with pytest.raises(sqlite3.IntegrityError, match="fixture refusal"):
+        queue.finish_with_release(OWNER, claim, _fixture_release())
+    assert queue.get(OWNER, job.job_id).state == "running"
+    assert queue.latest_release(OWNER, "local-ai") is None
+    assert queue.recent_observations(OWNER)[0].release is None
+
+
+def test_observation_retention_follows_job_while_latest_feed_remains(tmp_path):
+    import sqlite3
+    from contextlib import closing
+
+    path = tmp_path / "queue.sqlite"
+    queue = PublicResearchQueue(path)
+    original = queue.enqueue(OWNER, "local-ai")
+    assert queue.finish_with_release(OWNER, queue.claim(OWNER), _fixture_release()) == "new"
+    for _ in range(128):
+        queue.enqueue(OWNER, "local-ai")
+        assert queue.finish(OWNER, queue.claim(OWNER), succeeded=True)
+    assert queue.get(OWNER, original.job_id) is None
+    assert queue.latest_release(OWNER, "local-ai") == _fixture_release()
+    assert len(queue.recent_observations(OWNER)) == 32
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("SELECT COUNT(*) FROM public_research_observations").fetchone() == (0,)
