@@ -57,7 +57,7 @@ test("downscaling has no access to the original pixels outside the crop", () => 
 test("mounted image drawer only calls existing OCR after explicit region action", () => {
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const panel = readFileSync(new URL("../src/components/LocalImageRegionOcr.tsx", import.meta.url), "utf8");
-  assert.match(app, /image: <>[^\n]*<LocalImageRegionOcr \/>/);
+  assert.match(app, /imageReview=\{<>[^\n]*<LocalImageRegionOcr \/>/);
   assert.match(panel, /image_base64: encodeLocalOcrRegion\(image, edges\), language, confirmed: true/);
   assert.match(panel, /onClick=\{\(\) => void readRegion\(\)\}/);
   assert.match(panel, /useState\(false\)/);

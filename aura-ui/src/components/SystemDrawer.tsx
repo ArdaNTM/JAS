@@ -8,9 +8,10 @@ const tabs: Array<[DrawerSection, string]> = [
   ["system", "Sistem"], ["voice", "Sohbet ve ses"], ["evolution", "Evrim ve hafıza"], ["image", "Görüntü"], ["documents", "Belgeler"], ["agenda", "Yerel takvim"], ["tools", "Yetenekler"], ["games", "Yerel oyun"],
 ];
 
-export default function SystemDrawer({ open, onClose, startSection, sections }: {
+export default function SystemDrawer({ open, onClose, startSection, sections, imageReview }: {
   open: boolean; onClose: () => void; startSection: DrawerSection;
   sections: Record<DrawerSection, ReactNode>;
+  imageReview?: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -102,7 +103,13 @@ export default function SystemDrawer({ open, onClose, startSection, sections }: 
         {tabs.filter(([id]) => id !== "system").map(([id]) => (
           <section key={id} id={"aura-drawer-section-" + id} role="tabpanel"
             aria-labelledby={"aura-drawer-tab-" + id} tabIndex={0}
-            className="astral-drawer-section" hidden={section !== id}>{id !== "games" || section === id ? sections[id] : null}</section>
+            className="astral-drawer-section" hidden={section !== id}>
+            {id === "image" && section === id && imageReview && <div aria-label="Geçici görüntü incelemesi" className="space-y-2">
+              <p>Bu bölümden çıktığında pencere görüntüsü, PNG okuma seçimi ve metin sonucu temizlenir. Fotoğraf düzenleme taslağın bu çekmece açıkken ayrı kalır.</p>
+              {imageReview}
+            </div>}
+            {id !== "games" || section === id ? sections[id] : null}
+          </section>
         ))}
       </div>
     </dialog>

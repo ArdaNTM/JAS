@@ -1070,7 +1070,8 @@ export default function App() {
         {voice.state !== "unavailable" && voice.message && <div role={voice.state === "error" ? "alert" : "status"} className="astral-status">{voice.message}</div>}
         <div className="astral-status">{sessionStateLabel(visibleSessionState)} · {eventsConnected ? "GÜVENLİ OLAY BAĞLANTISI" : taskState}{continuousVoice.active ? " · " + continuousVoice.message : ""}</div>
       </footer>
-      <SystemDrawer open={drawer} startSection={drawerSection} onClose={closeDrawer} sections={{
+      <SystemDrawer open={drawer} startSection={drawerSection} onClose={closeDrawer}
+        imageReview={<><LocalWindowPreview /><LocalImageRegionOcr /></>} sections={{
         system: <section className="astral-card"><h3>CANLI CORE DURUMU</h3>
           <section className="space-y-2" aria-label="Yerel disk alanı uyarısı">
             <h4>Disk alanı uyarısı</h4>
@@ -1105,7 +1106,7 @@ export default function App() {
         </section><ChatTranscript turns={chatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active}
           conversationStartBlocked={blocked || micCapturing || continuousVoice.active} /></>,
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
-        image: <><LocalWindowPreview /><LocalImageRegionOcr /><LocalGlbPreview /><OfflinePhotoStudio /></>,
+        image: <><LocalGlbPreview /><OfflinePhotoStudio /></>,
         games: <LocalAsteroidPreview />,
         documents: <LocalDocumentPreview />,
         agenda: <LocalCalendarPreview />,
