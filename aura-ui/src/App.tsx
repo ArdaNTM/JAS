@@ -13,6 +13,8 @@ import EvolutionReviewPanel from "./components/EvolutionReviewPanel";
 import SemanticIntentReview from "./components/SemanticIntentReview";
 import { parseLocalPanelIntent } from "./components/localPanelIntent";
 import OfflinePhotoStudio from "./components/OfflinePhotoStudio";
+import LocalAsteroidPreview from "./components/LocalAsteroidPreview";
+import { isAsteroidPreviewRequest } from "./spatial/asteroidFlight";
 import LocalDocumentPreview from "./components/LocalDocumentPreview";
 import LocalWindowPreview from "./components/LocalWindowPreview";
 import LocalGlbPreview from "./components/LocalGlbPreview";
@@ -763,6 +765,11 @@ export default function App() {
       return;
     }
     setVoiceTaskDraft(false);
+    if (isAsteroidPreviewRequest(text)) {
+      showDrawer("games");
+      setCommand("");
+      return;
+    }
     const localPanel = parseLocalPanelIntent(text);
     if (localPanel) {
       showDrawer(localPanel === "agenda" ? "agenda" : "system");
@@ -1008,6 +1015,7 @@ export default function App() {
           conversationStartBlocked={blocked || micCapturing || continuousVoice.active} /></>,
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
         image: <><LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /></>,
+        games: <LocalAsteroidPreview />,
         documents: <LocalDocumentPreview />,
         agenda: <LocalCalendarPreview />,
         tools: <><StageCControlPanel /><ScheduleDraftPreview reminder={localReminder} /><LocalMailReview /><details><summary>Kurgusal e-posta örneği</summary><LocalReplyPreview /></details><LocalTaskPreview /><DuckingPreview /><LocalModelReadiness /><details><summary>Model yönlendirme örneği</summary><LocalRoutePreview /></details><LocalParallelResearch /><DeviceInventoryPreview /><LocalPluginManifest /><LocalPatchReview /><CapabilityWorkbench /></>,

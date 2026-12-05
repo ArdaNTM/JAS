@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getCapabilityCenter, getContinuousEvolutionStatus, getSelfPatches, getPendingApprovals,
   type CapabilityCenterResponse, type ContinuousEvolutionStatus, type SelfPatchReview, type PendingApproval } from "../api/client";
 
-export type DrawerSection = "system" | "voice" | "evolution" | "image" | "documents" | "agenda" | "tools";
+export type DrawerSection = "system" | "voice" | "evolution" | "image" | "documents" | "agenda" | "tools" | "games";
 const tabs: Array<[DrawerSection, string]> = [
-  ["system", "Sistem"], ["voice", "Sohbet ve ses"], ["evolution", "Evrim ve hafıza"], ["image", "Görüntü"], ["documents", "Belgeler"], ["agenda", "Yerel takvim"], ["tools", "Yetenekler"],
+  ["system", "Sistem"], ["voice", "Sohbet ve ses"], ["evolution", "Evrim ve hafıza"], ["image", "Görüntü"], ["documents", "Belgeler"], ["agenda", "Yerel takvim"], ["tools", "Yetenekler"], ["games", "Yerel oyun"],
 ];
 
 export default function SystemDrawer({ open, onClose, startSection, sections }: {
@@ -80,7 +80,7 @@ export default function SystemDrawer({ open, onClose, startSection, sections }: 
         </section>
         {tabs.filter(([id]) => id !== "system").map(([id, label]) => (
           <section key={id} id={"aura-drawer-section-" + id} aria-label={label}
-            className="astral-drawer-section" hidden={section !== id}>{sections[id]}</section>
+            className="astral-drawer-section" hidden={section !== id}>{id !== "games" || section === id ? sections[id] : null}</section>
         ))}
       </div>
     </dialog>
