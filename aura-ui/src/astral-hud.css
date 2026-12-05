@@ -76,7 +76,8 @@
 .astral-drawer[open] { margin:0 0 0 auto; max-width:100%; max-height:100%; height:100dvh; padding:0; overflow:hidden; }
 .astral-drawer-nav { display:flex; flex-wrap:wrap; gap:5px; padding:10px 20px; border-bottom:1px solid #306174; }
 #root .astral-drawer-nav button { flex:1 0 auto; padding:6px 9px; font-size:12px; }
-#root .astral-drawer-nav button[aria-pressed="true"] { border-color:#79ebf4; color:#edffff; background:#176474; }
+#root .astral-drawer-nav button[aria-selected="true"] { border-color:#79ebf4; color:#edffff; background:#176474; }
+#root .astral-drawer-nav button:focus-visible, #root .astral-drawer-section:focus-visible { outline:2px solid #f6e2a6; outline-offset:2px; }
 .astral-drawer-section { display:grid; gap:16px; }
 .astral-drawer-section[hidden] { display:none; }
 .astral-drawer-heading { padding:24px; display:flex; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #306174; }

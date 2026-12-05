@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T02:06:40.130993+00:00",
-  "git_commit": "792480389ce3ce78b45f3d002f893a207130f47b",
+  "generated_at": "2026-12-05T03:05:52.628329+00:00",
+  "git_commit": "b02097f36bf2be64c7b2fa42799c6d180340f1c1",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:4271066b7dda8d076a4a212854405516030351f7647e53d38a6a31a43a90c390",
-  "file_count": 616,
+  "release_digest": "sha256:e5410aa1378fe9f5eef66d95828626671fc702492025979e0c170da5f1053267",
+  "file_count": 617,
   "files": [
     {
       "path": ".gitattributes",
@@ -114,7 +114,7 @@
     },
     {
       "path": "aura-ui/src/astral-hud.css",
-      "sha256": "985af1ad74324ef47d94ddddc3154f156fe3bbdbdeb6679fc7cc541ad2238e1c"
+      "sha256": "e5adf98c7f6530289ed0b8b33c9d2775c314acc5f5676125b66a598f02791307"
     },
     {
       "path": "aura-ui/src/AuraJarvisBridge.tsx",
@@ -219,6 +219,10 @@
     {
       "path": "aura-ui/src/components/DeviceInventoryPreview.tsx",
       "sha256": "10f760f000f014af8db24b0b7fa733b812fe057686b90183c1f5758ff2728109"
+    },
+    {
+      "path": "aura-ui/src/components/drawerTabKey.ts",
+      "sha256": "0600cc4484ff45347caf97d3ac7398f6449816c5d0878d60b0590c343143fb16"
     },
     {
       "path": "aura-ui/src/components/DuckingPreview.tsx",
@@ -362,7 +366,7 @@
     },
     {
       "path": "aura-ui/src/components/SystemDrawer.tsx",
-      "sha256": "756b03ce146f1996e28a0b4bbee219ad8584a7efc2f45c1864d611cd3c23e008"
+      "sha256": "7ed2db59460144252d8c0798b2a3f03cbff5e95647e665d4bccfc8bb9dc185d7"
     },
     {
       "path": "aura-ui/src/components/TaskConsole.tsx",
