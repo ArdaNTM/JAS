@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T07:35:05.649966+00:00",
-  "git_commit": "fc2c3b0da59c0d489c945bb3d82559193ef03154",
+  "generated_at": "2026-12-05T08:04:14.645083+00:00",
+  "git_commit": "ab93bf13ff07e3eb59c0ba9482d710bd139dd537",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:a0ec8a1b7b60a8f25db1922a252feb043955cecfc9c79c5feafaa39d8924d8aa",
-  "file_count": 625,
+  "release_digest": "sha256:114f799066559a2c03a98e5d1eb1540f62e16967c9f57456b27f1782521349c4",
+  "file_count": 626,
   "files": [
     {
       "path": ".gitattributes",
@@ -234,7 +234,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "9f875aa1d1d9570dec1164cdbff7e22bfcffd0f77c3cbe5ff494952df3fc69c9"
+      "sha256": "7a02a1dd23bfd5d87ac9195764ad297c76760c454efa8591f8c8582d0b33d575"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -339,6 +339,10 @@
     {
       "path": "aura-ui/src/components/MemoryReflectionPanel.tsx",
       "sha256": "4e2892951a6fc23381651861d6aa244544d9c5c0dc3ad0b93c1d9bc301947243"
+    },
+    {
+      "path": "aura-ui/src/components/motorScenePoseCache.ts",
+      "sha256": "5330d5c7c4fa67abdd648b1a1c3e3cce735ab4979a96bcf9c496d1c6407ea7ed"
     },
     {
       "path": "aura-ui/src/components/OfflineImageExamplePanel.tsx",
