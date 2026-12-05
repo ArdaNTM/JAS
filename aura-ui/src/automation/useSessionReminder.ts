@@ -22,15 +22,22 @@ export function useSessionReminder() {
     setError("");
     setNotice(null);
     try {
-      stopRef.current = startSessionReminder(draft, {
+      let finished = false;
+      function complete() {
+        finished = true;
+        stopRef.current = null;
+        setNext(null);
+      }
+      const cancel = startSessionReminder(draft, {
         next: setNext,
         deliver: setNotice,
         unavailable: () => {
-          stopRef.current = null;
-          setNext(null);
+          complete();
           setError("Saat doğrulanamadığı için hatırlatma durdu.");
         },
+        completed: complete,
       });
+      if (!finished) stopRef.current = cancel;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Hatırlatma başlatılamadı.");
     }

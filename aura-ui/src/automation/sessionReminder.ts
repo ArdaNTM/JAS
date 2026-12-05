@@ -24,6 +24,7 @@ export function startSessionReminder(draft: ScheduleDraft, callbacks: {
   next(occurrence: Occurrence): void;
   deliver(notice: ReminderNotice): void;
   unavailable(): void;
+  completed?(): void;
 }, clock = defaultClock): () => void {
   const rule = { ...draft };
   let target = previewScheduleDraft(rule, clock.now()).dates[0];
@@ -51,6 +52,12 @@ export function startSessionReminder(draft: ScheduleDraft, callbacks: {
       // Advance the rule before delivery so a fall-back clock change cannot
       // repeat an occurrence. If the machine slept, skip stale reminders.
       const current = target;
+      if (rule.frequency === "once") {
+        stop();
+        callbacks.completed?.();
+        if (now - due <= LATE_GRACE_MS) callbacks.deliver({ job: rule.job, occurrence: current });
+        return;
+      }
       try {
         const following = previewScheduleDraft(rule, Math.max(now, due)).dates[0];
         if (!following) throw new Error();

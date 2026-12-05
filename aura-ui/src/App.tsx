@@ -944,7 +944,7 @@ export default function App() {
             localReminder.dismiss();
           }}>{localReminder.notice.job === "daily-summary" ? "Ajandayı aç" : "Sistem panelini aç"}</button>
           <button type="button" className="astral-pill" onClick={localReminder.dismiss}>Hatırlatmayı kapat</button>
-          <button type="button" className="astral-pill" onClick={localReminder.stop}>Kuralı durdur</button>
+          {localReminder.next && <button type="button" className="astral-pill" onClick={localReminder.stop}>Kuralı durdur</button>}
         </div>}
         {localSceneStatus && <p className="astral-status" role="status">{localSceneStatus}</p>}
         <div className="astral-chips" role="group" aria-label="AURA ile ne yapmak istiyorsun?">
