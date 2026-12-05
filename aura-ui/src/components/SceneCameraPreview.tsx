@@ -44,7 +44,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
   const tracking = useRef<AbortController | null>(null);
   const [gesture, setGesture] = useState<"off" | "starting" | "live" | "unavailable">("off");
   const [progress, setProgress] = useState<LiveHandProgress | "waiting" | "slow">("waiting");
-  const [timing, setTiming] = useState<ReturnType<ReturnType<typeof createSceneHandTiming>["snapshot"]> | null>(null);
+  const [timing, setTiming] = useState<(ReturnType<ReturnType<typeof createSceneHandTiming>["snapshot"]> & { targetIntervalMs: number }) | null>(null);
   const [gestureMode, setGestureMode] = useState<"grab" | "zoom">("grab");
   const callback = useRef(onGesture);
   const zoomCallback = useRef(onZoom);
@@ -168,9 +168,10 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
           const frame = sampler.sample(video);
           if (frame) {
             lastFrameTime = video.currentTime;
+            const preparedAt = performance.now();
             const accepted = await detector.submit(frame, Math.round(sampledAt));
             const completedAt = performance.now();
-            statistics.observe(sampledAt, completedAt, accepted);
+            statistics.observe(sampledAt, preparedAt, completedAt, accepted);
             cadence.observe(completedAt - sampledAt, accepted);
           } else { control.reset(); setProgress("waiting"); }
         } else { statistics.duplicate(); }
@@ -182,7 +183,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
       if (!worker.active()) { stopTracking(); setGesture("unavailable"); return; }
       const now = performance.now();
       if (now - lastSnapshot >= 1000) {
-        setTiming(statistics.snapshot());
+        setTiming({ ...statistics.snapshot(), targetIntervalMs: cadence.intervalMs() });
         lastSnapshot = now;
       }
       const remaining = cadence.delayAfter(now - sampledAt);
@@ -253,10 +254,13 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
         <p>Bu değerler kamera örneğinden takip sonucuna kadardır; ekran gecikmesi veya FPS değildir.</p>
         {timing ? <dl>
           <div><dt>Sonuç süresi (ortanca / p95)</dt><dd>{timing.p50Ms ?? "—"} / {timing.p95Ms ?? "—"} ms</dd></div>
+          <div><dt>Kare hazırlama (p95)</dt><dd>{timing.prepareP95Ms ?? "—"} ms</dd></div>
+          <div><dt>Yerel takip ve sonuç işleme (p95)</dt><dd>{timing.processP95Ms ?? "—"} ms</dd></div>
+          <div><dt>Hedef örnekleme aralığı</dt><dd>{timing.targetIntervalMs} ms</dd></div>
           <div><dt>Sonuç aralığı (p95)</dt><dd>{timing.gapP95Ms ?? "—"} ms</dd></div>
           <div><dt>İşlenen / reddedilen / tekrar kare</dt><dd>{timing.accepted} / {timing.rejected} / {timing.duplicates}</dd></div>
         </dl> : <p>Oturum ölçümü bekleniyor.</p>}
-        <p>Son 120 örneğin özeti. Oturum kapanınca silinir; görüntü ve el koordinatı kaydedilmez.</p>
+        <p>Süreler son 120 başarılı örnekten, sayaçlar bu oturumun tamamından gelir. Hedef aralık ölçülmüş kare aralığı değildir. Oturum kapanınca silinir; görüntü veya el koordinatı kaydedilmez.</p>
       </details>}
 
     </>}
