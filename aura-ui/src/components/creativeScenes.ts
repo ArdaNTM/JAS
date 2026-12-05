@@ -1,6 +1,6 @@
 import { makeRelief, reliefProfileFromTitle } from "./decorativeRelief.ts";
 import * as THREE from "three";
-import { lampRenderStyle, SHADE_WIDTH } from "./lampDesign.ts";
+import { lampRenderStyle, SHADE_WIDTH, STEM_HEIGHT } from "./lampDesign.ts";
 
 import { toyRobotRenderStyle } from "./toyRobotDesign.ts";
 
@@ -302,7 +302,8 @@ function makeRoom(request: string) {
 }
 
 function makeLamp(request: string) {
-  const { color, scale, shadeWidth } = lampRenderStyle(request);
+  const { color, scale, shadeWidth, stemHeight } = lampRenderStyle(request);
+  const lift = stemHeight - STEM_HEIGHT.standard / 100;
   const shadeRatio = shadeWidth * 100 / SHADE_WIDTH.standard;
   const model = group("Masa lambası konsepti");
   const shade = group("Abajur"), stem = group("Gövde"), base = group("Taban");
@@ -317,10 +318,10 @@ function makeLamp(request: string) {
   const finish = mat(color), steel = mat(0x475568, .55), warm = mat(0xffe6bc);
   cylinder(base, steel, .42, .48, .13, -.83);
   cylinder(base, finish, .40, .42, .045, -.75);
-  cylinder(stem, steel, .06, .085, 1.24, -.10);
-  cylinder(stem, finish, .115, .085, .12, .48);
-  cylinder(shade, finish, .24 * shadeRatio, shadeWidth / 2, .48, .79);
-  cylinder(shade, warm, .53 * shadeRatio, .53 * shadeRatio, .03, .55);
+  cylinder(stem, steel, .06, .085, stemHeight, -.10 + lift / 2);
+  cylinder(stem, finish, .115, .085, .12, .48 + lift);
+  cylinder(shade, finish, .24 * shadeRatio, shadeWidth / 2, .48, .79 + lift);
+  cylinder(shade, warm, .53 * shadeRatio, .53 * shadeRatio, .03, .55 + lift);
   model.add(shade, stem, base);
   model.scale.setScalar(scale);
   return model;
