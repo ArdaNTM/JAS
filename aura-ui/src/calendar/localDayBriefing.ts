@@ -26,16 +26,33 @@ function dayBoundary(day: string, formatter: Intl.DateTimeFormat) {
 
 const utc = (ms: number) => new Date(ms).toISOString().replace(".000Z", "Z");
 
-export function localDayBriefing(events: readonly CalendarPreviewEvent[], now: number, zone: string) {
-  if (!DRAFT_TIME_ZONES.some(candidate => candidate === zone)
-      || !Number.isFinite(now) || now < Date.UTC(2000, 0, 1) || now >= Date.UTC(2099, 0, 1)
-      || events.length > 200) {
-    throw new Error("Günlük özet için geçerli saat ve saat dilimi gerekiyor.");
+export const CALENDAR_AGENDA_MIN_DATE = "2000-01-01";
+export const CALENDAR_AGENDA_MAX_DATE = "2098-12-31";
+
+function formatterForZone(zone: string) {
+  if (!DRAFT_TIME_ZONES.some(candidate => candidate === zone)) {
+    throw new Error("Günlük özet için desteklenen bir saat dilimi seç.");
   }
-  const formatter = new Intl.DateTimeFormat("en-GB", {
+  return new Intl.DateTimeFormat("en-GB", {
     timeZone: zone, calendar: "gregory", numberingSystem: "latn", year: "numeric", month: "2-digit", day: "2-digit",
   });
-  const date = dayKey(formatter, now);
+}
+
+export function localDayBriefing(events: readonly CalendarPreviewEvent[], now: number, zone: string) {
+  if (!Number.isFinite(now) || now < Date.UTC(1999, 11, 31) || now >= Date.UTC(2099, 0, 1)) {
+    throw new Error("Günlük özet için geçerli saat gerekiyor.");
+  }
+  return localDayBriefingForDate(events, dayKey(formatterForZone(zone), now), zone);
+}
+
+export function localDayBriefingForDate(events: readonly CalendarPreviewEvent[], date: string, zone: string) {
+  const ms = Date.parse(date + "T00:00:00Z");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < CALENDAR_AGENDA_MIN_DATE
+      || date > CALENDAR_AGENDA_MAX_DATE || !Number.isFinite(ms)
+      || new Date(ms).toISOString().slice(0, 10) !== date || events.length > 200) {
+    throw new Error("Günlük özet için 2000–2098 arasında geçerli bir tarih seç.");
+  }
+  const formatter = formatterForZone(zone);
   const tomorrow = new Date(Date.parse(date + "T00:00:00Z") + DAY_MS).toISOString().slice(0, 10);
   const begin = dayBoundary(date, formatter), finish = dayBoundary(tomorrow, formatter);
   const allDay = events.filter(event => event.allDay && event.start <= date && date < event.end)
