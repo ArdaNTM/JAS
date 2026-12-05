@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T04:35:40.467577+00:00",
-  "git_commit": "d3d7bd8dbce976e1f01305aa8c5cd6fc045f00b7",
+  "generated_at": "2026-12-05T05:35:44.822862+00:00",
+  "git_commit": "f0bfa5d96a40d7b2bb46a9d994a05096c81b333d",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:9e256c5e44e55c2512810c2bef2e587fb3c26fd65148d8ab8df28958de05b8cc",
-  "file_count": 623,
+  "release_digest": "sha256:437effe59c73f48d4ab99e12b1dd184ca1c0ab370e9d5a021e9e6e461db2593b",
+  "file_count": 624,
   "files": [
     {
       "path": ".gitattributes",
@@ -153,8 +153,12 @@
       "sha256": "3ba43d9bc65c4a01122df6d7be85c38145e13c63c5bc14b4499139dbc8bd9c1e"
     },
     {
+      "path": "aura-ui/src/components/activationReadiness.ts",
+      "sha256": "e1a20550435338878d3f0fbebeb02ef71628cf377cd83f6457817cdc2adba10e"
+    },
+    {
       "path": "aura-ui/src/components/ActivationReadinessPanel.tsx",
-      "sha256": "97d0efef1bebc5e6d3ccf47c5ae3b58c2d91e98297690ca9582026b0d0a3d706"
+      "sha256": "269959ac6633d4615610ad9491b2481253b031fec94c66147adf5bbd9bb2a21d"
     },
     {
       "path": "aura-ui/src/components/ApprovalPanel.tsx",
