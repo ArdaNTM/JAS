@@ -5,7 +5,7 @@ import { createSpectrumPublisher } from "./audioSpectrum";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getVoiceReadiness, respondAsAssistant } from "../api/client";
 import { normalizeSpeechText } from "./speechPresentation";
-import { OrderedAudioPlayback } from "./orderedAudioPlayback";
+import { OrderedAudioPlayback, type BrowserAudioScheduling } from "./orderedAudioPlayback";
 import { parseOperationalNotice, type OperationalNotice } from "./eventAnnouncements";
 
 type UIEvent = {
@@ -78,6 +78,7 @@ export function useFullDuplexAura(
   const [eventConnected, setEventConnected] = useState(false);
   const [message, setMessage] = useState("FULL-DUPLEX SES HAZIR — BAŞLATMAK İÇİN ONAY GEREKLİ");
   const [transcript, setTranscript] = useState("");
+  const [browserAudioScheduling, setBrowserAudioScheduling] = useState<BrowserAudioScheduling | null>(null);
   const [captureTiming, setCaptureTiming] = useState<ConversationCaptureTiming | null>(null);
   const [notices, setNotices] = useState<ProactiveNotice[]>([]);
   const [vision, setVision] = useState<VisionResult | null>(null);
@@ -113,6 +114,7 @@ export function useFullDuplexAura(
 
   const stopPlayer = useCallback(() => {
     playbackEpoch.current += 1;
+    setBrowserAudioScheduling(null);
     orderedPlaybackRef.current?.cancel();
     const player = playerRef.current;
     if (player) {
@@ -202,12 +204,14 @@ export function useFullDuplexAura(
         try {
           audio = new Blob([decodeBase64(encoded)], { type: mimeType });
         } catch {
+          setBrowserAudioScheduling(null);
           setMessage("Ses verisi okunamadı. Yanıt metni açık kalır.");
           onSpeechStateRef.current?.("error");
           return;
         }
-        void playback.enqueue(audio, () => {
+        void playback.enqueue(audio, timing => {
           if (!isCurrent()) return;
+          setBrowserAudioScheduling(timing);
           speakingRef.current = true;
           setSpeaking(true);
           onSpeechStateRef.current?.("speaking");
@@ -222,6 +226,7 @@ export function useFullDuplexAura(
           if (!isCurrent()) return;
           speakingRef.current = false;
           setSpeaking(false);
+          setBrowserAudioScheduling(null);
           setMessage("Ses tarayıcıda oynatılamadı. Yanıt metni açık kalır.");
           onSpeechStateRef.current?.("error");
         });
@@ -585,6 +590,7 @@ export function useFullDuplexAura(
     amplitudeRef.current = 0;
     const id = sessionIdRef.current;
     sessionIdRef.current = null;
+    stopPlayer(); // Invalidate queued audio before awaiting microphone-context cleanup.
     await audioContextRef.current?.close().catch(() => undefined);
     audioContextRef.current = null;
     setSessionId(null);
@@ -592,7 +598,6 @@ export function useFullDuplexAura(
     setBusy(false);
     processingRef.current = false;
     speechStartedAtRef.current = null;
-    stopPlayer();
     if (id) {
       try {
         await fetch(`${API_BASE}/api/speech/sessions/${encodeURIComponent(id)}`, {
@@ -694,7 +699,7 @@ export function useFullDuplexAura(
 
   return {
     active, busy, conversationActive, starting, eventConnected, message, notices, sessionId, speaking, amplitudeRef, wakeDetected, transcriptWakeActive, operationalNotice,
-    transcript, captureTiming, vision, start, stop, speak, speakNotice, describeScreen, interrupt, interruptAndListen,
+    transcript, captureTiming, browserAudioScheduling, vision, start, stop, speak, speakNotice, describeScreen, interrupt, interruptAndListen,
     autonomyState, autonomyResult, runGovernedGoal,
   };
 }

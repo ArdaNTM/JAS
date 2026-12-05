@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T23:06:38.269285+00:00",
-  "git_commit": "5b50fb26b5c0f19f1889f4e7ef7cff58684f49d8",
+  "generated_at": "2026-12-05T23:36:27.529558+00:00",
+  "git_commit": "768327bebe01b82cc1e20006924fed3121ea34d0",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:af789a65cde9e9d5769661b2140d90d365a26eafde53cb03f85ad474547aca6e",
+  "release_digest": "sha256:4dbc0125320df18ae303a6eb038d0235ab997d5a6fbc2209b3b6d48682da54f7",
   "file_count": 670,
   "files": [
     {
@@ -566,7 +566,7 @@
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",
-      "sha256": "acb74b411cf0b7fb7ec2fe1f9e44cf85eb7d5c200412ac5ffd41e8547ced3d33"
+      "sha256": "51d4943970edfd23da33ac0eaaf8475c4a9dbf56bf2cb3ed30f00dffb1f05dc1"
     },
     {
       "path": "aura-ui/src/hooks/useTaskEvents.ts",
@@ -794,7 +794,7 @@
     },
     {
       "path": "aura-ui/src/voice/orderedAudioPlayback.ts",
-      "sha256": "2f9b4878717f4a98f7a586e7d01469f35bd0deb8ae241a566989baa484e53349"
+      "sha256": "3cb48fcb5e73ff944e47373ad765851a85dc938ec2da59c41f9adc11d8e3ae9f"
     },
     {
       "path": "aura-ui/src/voice/reviewedWordEdits.ts",
@@ -838,7 +838,7 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "94af23a095a333d14a27bf450493c82d8d434620616e46fbe5c12f6dcd1e6840"
+      "sha256": "b7270af0d5aa90df427a9ab019ecfd7faef45341dd025516a1283aa7f81c6573"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",

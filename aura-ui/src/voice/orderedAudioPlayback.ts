@@ -1,6 +1,17 @@
 import { createSpectrumPublisher } from "./audioSpectrum.ts";
 
 type Playback = { stop: () => void };
+export type BrowserAudioScheduling = Readonly<{
+  waitForPreviousMs: number;
+  prepareBufferMs: number;
+  scheduleBufferMs: number;
+}>;
+
+function measureScheduling(times: readonly [number, number, number, number]): BrowserAudioScheduling | null {
+  if (times.some((time, index) => !Number.isFinite(time) || time < 0 || (index > 0 && time < times[index - 1]))) return null;
+  const [enqueue, begin, decoded, started] = times;
+  return { waitForPreviousMs: begin - enqueue, prepareBufferMs: decoded - begin, scheduleBufferMs: started - decoded };
+}
 
 /** Cancellable, ordered Web Audio playback for generated local speech chunks. */
 export class OrderedAudioPlayback {
@@ -8,6 +19,10 @@ export class OrderedAudioPlayback {
   private tail: Promise<void> = Promise.resolve();
   private generation = 0;
   private current: Playback | null = null;
+
+  private readonly now: () => number;
+
+  constructor(now = () => performance.now()) { this.now = now; }
 
   private async audioContext(): Promise<AudioContext> {
     if (!this.context || this.context.state === "closed") this.context = new AudioContext();
@@ -18,17 +33,20 @@ export class OrderedAudioPlayback {
 
   async prepare(): Promise<void> { await this.audioContext(); }
 
-  enqueue(blob: Blob, onScheduled?: () => void, rate = 1): Promise<void> {
+  enqueue(blob: Blob, onScheduled?: (timing: BrowserAudioScheduling | null) => void, rate = 1): Promise<void> {
+    const enqueuedAt = this.now();
     const generation = this.generation;
     const valid = () => generation === this.generation;
     const job = async () => {
       if (!valid()) return;
+      const beganAt = this.now();
       const context = await this.audioContext();
       if (!valid()) return;
       const data = await blob.arrayBuffer();
       if (!valid()) return;
       const decoded = await context.decodeAudioData(data);
       if (!valid()) return;
+      const decodedAt = this.now();
       await new Promise<void>((resolve, reject) => {
         const source = context.createBufferSource();
         const analyser = context.createAnalyser();
@@ -70,7 +88,7 @@ export class OrderedAudioPlayback {
           source.start();
           scheduled = true;
           // start() accepting the buffer is not evidence that a speaker emitted sound.
-          onScheduled?.();
+          onScheduled?.(measureScheduling([enqueuedAt, beganAt, decodedAt, this.now()]));
           level();
         } catch (error) {
           finish(true);

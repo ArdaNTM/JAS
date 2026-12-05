@@ -114,3 +114,32 @@ test("cancel while decoding prevents scheduling, while replacement can play", as
   await player.close();
   await current;
 });
+
+test("ordered browser playback separates queue time, buffer preparation and scheduling", async t => {
+  const fake = fakeBrowser(t);
+  let clock = 0;
+  let second;
+  const player = new OrderedAudioPlayback(() => clock);
+  fake.decode(() => { clock += 8; return Promise.resolve({ duration: .5 }); });
+  const first = player.enqueue(sample);
+  await flush();
+  assert.equal(clock, 8);
+  clock = 10;
+  const queued = player.enqueue(sample, timing => { second = timing; });
+  await flush();
+  assert.equal(second, undefined);
+  clock = 80;
+  fake.sources[0].onended();
+  await flush();
+  assert.deepEqual(second, { waitForPreviousMs: 70, prepareBufferMs: 8, scheduleBufferMs: 0 });
+  fake.sources[1].onended();
+  await Promise.all([first, queued]);
+  fake.decode(() => { clock = 1; return Promise.resolve({ duration: .5 }); });
+  let invalid;
+  const brokenClock = player.enqueue(sample, timing => { invalid = timing; });
+  await flush();
+  assert.equal(invalid, null);
+  fake.sources[2].onended();
+  await brokenClock;
+  await player.close();
+});
