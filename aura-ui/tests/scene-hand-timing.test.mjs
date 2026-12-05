@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { createSceneHandTiming } from "../src/spatial/sceneHandTiming.ts";
 
@@ -15,6 +16,7 @@ test("empty, valid, rejected and duplicate observations are distinct", () => {
   timing.observe(529, 528, 531, true);
   timing.observe(30, 30, 40, true);
   assert.deepEqual(timing.snapshot(), {
+    source: { sampled: 0, unavailable: 0, videoResets: 0, captureGapP95Ms: null, videoGapP95Ms: null },
     accepted: 2, rejected: 1, duplicates: 1, p50Ms: 40, p95Ms: 60, gapP95Ms: 110, prepareP95Ms: 8, processP95Ms: 55,
   });
 });
@@ -23,6 +25,7 @@ test("timing windows expire old outliers and keep session totals", () => {
   for (let i = 0; i < 10; i++) timing.observe(i * 500, i * 500 + 100, i * 500 + 200, true);
   for (let i = 10; i < 140; i++) timing.observe(i * 500, i * 500 + 5, i * 500 + 25, true);
   assert.deepEqual(timing.snapshot(), {
+    source: { sampled: 0, unavailable: 0, videoResets: 0, captureGapP95Ms: null, videoGapP95Ms: null },
     accepted: 140, rejected: 0, duplicates: 0, p50Ms: 25, p95Ms: 25, gapP95Ms: 500, prepareP95Ms: 5, processP95Ms: 20,
   });
   assert.equal(createSceneHandTiming().snapshot().accepted, 0);
@@ -31,7 +34,62 @@ test("timing windows expire old outliers and keep session totals", () => {
 test("camera panel measures each side of the detector and never calls target cadence observed fps", () => {
   const panel = readFileSync(new URL("../src/components/SceneCameraPreview.tsx", import.meta.url), "utf8");
   assert.match(panel, /const frame = sampler.sample\(video\);[\s\S]*?const preparedAt = performance.now\(\);\s+const accepted = await detector.submit[\s\S]*?statistics.observe\(sampledAt, preparedAt, completedAt, accepted\)/);
+  assert.match(panel, /statistics.sourceSample\(sampledAt, lastFrameTime\);[\s\S]*?detector.submit/);
   assert.match(panel, /targetIntervalMs: cadence.intervalMs\(\)/);
   assert.match(panel, /Hedef aralık ölçülmüş kare aralığı değildir/);
   assert.match(panel, /setTiming\(null\)/);
+});
+
+test("copy clocks are independent of detector acceptance and a backwards video timestamp starts a fresh window", () => {
+  const timing = createSceneHandTiming();
+  timing.sourceSample(10, .1);
+  timing.sourceSample(93, .13);
+  timing.observe(93, 98, 147, false);
+  timing.sourceUnavailable();
+  timing.duplicate();
+  assert.deepEqual(timing.snapshot().source, {
+    sampled: 2, unavailable: 1, videoResets: 0, captureGapP95Ms: 83, videoGapP95Ms: 30,
+  });
+  assert.equal(timing.snapshot().gapP95Ms, null);
+  timing.sourceSample(173, .01);
+  assert.deepEqual(timing.snapshot().source, {
+    sampled: 3, unavailable: 1, videoResets: 1, captureGapP95Ms: 83, videoGapP95Ms: null,
+  });
+  timing.sourceSample(173, 999);
+  timing.sourceSample(206, .04);
+  timing.sourceSample(240, NaN);
+  timing.sourceSample(274, .99);
+  assert.deepEqual(timing.snapshot().source, {
+    sampled: 6, unavailable: 1, videoResets: 1, captureGapP95Ms: 83, videoGapP95Ms: 30,
+  });
+});
+
+test("source intervals age out without erasing session sample counts", () => {
+  const timing = createSceneHandTiming();
+  timing.sourceSample(0, 0);
+  for (let i = 1; i <= 10; i++) timing.sourceSample(i * 500, i);
+  for (let i = 1; i <= 135; i++) timing.sourceSample(5000 + i * 75, 10 + i * .033);
+  assert.deepEqual(timing.snapshot().source, {
+    sampled: 146, unavailable: 0, videoResets: 0, captureGapP95Ms: 75, videoGapP95Ms: 33,
+  });
+});
+
+test("real timing rows render Turkish source distinctions and absent measurements honestly", async () => {
+  const { default: React } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createServer } = await import("vite");
+  const server = await createServer({
+    root: fileURLToPath(new URL("..", import.meta.url)), configFile: false,
+    server: { middlewareMode: true, ws: false }, appType: "custom", esbuild: { jsx: "automatic" },
+  });
+  try {
+    const { SceneHandSourceTiming } = await server.ssrLoadModule("/src/components/SceneHandSourceTiming.tsx");
+    const timing = createSceneHandTiming();
+    timing.sourceSample(0, .03);
+    timing.sourceSample(63, 0);
+    const html = renderToStaticMarkup(React.createElement(SceneHandSourceTiming, { source: timing.snapshot().source }));
+    assert.match(html, /Örnekler arası uygulama süresi \(p95\)<\/dt><dd>63 ms/);
+    assert.match(html, /Seçilen karelerin video zamanı farkı \(p95\)<\/dt><dd>— ms/);
+    assert.match(html, /Video zamanının geri sıçraması \(oturum\)<\/dt><dd>1/);
+  } finally { await server.close(); }
 });
