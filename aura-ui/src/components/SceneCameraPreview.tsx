@@ -9,6 +9,7 @@ import { createSceneHandCadence } from "../spatial/sceneHandCadence";
 import { waitForFreshSceneFrame } from "../spatial/sceneFreshVideoFrame";
 import { SCENE_HAND_STALE_MS } from "../spatial/sceneDetectorSession";
 import { createSceneHandOutcomeWindow } from "../spatial/sceneHandOutcomeWindow";
+import { SceneHandSourceTiming } from "./SceneHandSourceTiming";
 import { createSceneHandTiming } from "../spatial/sceneHandTiming";
 import type { HandPreview } from "../spatial/sceneHandPreview";
 
@@ -193,12 +194,13 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
           const frame = sampler.sample(video);
           if (frame) {
             lastFrameTime = video.currentTime;
+            statistics.sourceSample(sampledAt, lastFrameTime);
             const preparedAt = performance.now();
             const accepted = await detector.submit(frame, Math.round(sampledAt));
             const completedAt = performance.now();
             statistics.observe(sampledAt, preparedAt, completedAt, accepted);
             cadence.observe(completedAt - sampledAt, accepted);
-          } else { interruptTracking(); setProgress("waiting"); }
+          } else { statistics.sourceUnavailable(); interruptTracking(); setProgress("waiting"); }
         } else { statistics.duplicate(); }
       } catch {
         if (allowed()) { stopTracking(); setGesture("unavailable"); }
@@ -306,13 +308,14 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
           <div><dt>Kare hazırlama (p95)</dt><dd>{timing.prepareP95Ms ?? "—"} ms</dd></div>
           <div><dt>Yerel takip ve sonuç işleme (p95)</dt><dd>{timing.processP95Ms ?? "—"} ms</dd></div>
           <div><dt>Hedef örnekleme aralığı</dt><dd>{timing.targetIntervalMs} ms</dd></div>
+          <SceneHandSourceTiming source={timing.source} />
           <div><dt>Sonuç aralığı (p95)</dt><dd>{timing.gapP95Ms ?? "—"} ms</dd></div>
           <div><dt>İşlenen / reddedilen / tekrar kare</dt><dd>{timing.accepted} / {timing.rejected} / {timing.duplicates}</dd></div>
           <div><dt>Uygun el bulunan işlenmiş kare</dt><dd>{timing.outcomes.usable} / {timing.outcomes.frames}</dd></div>
           <div><dt>Tutma / yakınlaştırma hazır kareleri (hareket gönderen dahil)</dt><dd>{timing.outcomes.active} ({timing.outcomes.movement})</dd></div>
           <div><dt>Aktif kontrolden uygun el bulunamadığı kareye geçiş</dt><dd>{timing.outcomes.interrupted}</dd></div>
         </dl> : <p>Oturum ölçümü bekleniyor.</p>}
-        <p>Süreler ve el bulunan kare dağılımı son 120 işlenmiş kareye aittir. Geçiş sayısı tüm oturumu kapsar; parmakları normal ayırmak veya kamera kesintisi ve yavaş kare reddi bu sayıya katılmaz. Hedef aralık ölçülmüş kare aralığı değildir. Tekrar karede, destekleniyorsa, yeni kamera karesi beklenir. Oturum kapanınca silinir; görüntü veya el koordinatı kaydedilmez.</p>
+        <p>Yukarıdaki sonuç süreleri son 120 işlenmiş kareye, örnek aralıkları son 120 aralığa aittir. Aralıklar kameranın tamamını değil, izleme için seçilen kareleri kapsar. Geçiş sayısı tüm oturumu kapsar; parmakları normal ayırmak veya kamera kesintisi ve yavaş kare reddi bu sayıya katılmaz. Hedef aralık ölçülmüş kare aralığı değildir. Tekrar karede, destekleniyorsa, yeni kamera karesi beklenir. Oturum kapanınca silinir; görüntü veya el koordinatı kaydedilmez.</p>
       </details>}
 
     </>}

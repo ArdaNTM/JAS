@@ -94,3 +94,8 @@ Bu taslak #363 ve #349'un doğrulanmış uçlarını birleştirir. Tek mavi ev o
 ### Astral çekirdek çizim döngüsü
 - Gizli sekmede bekleyen çekirdek tuvali karesi iptal edilir ve geri dönünce yeniden çizilir; önceki ses görselleştirme örneği taşınmaz. Kullanıcı sabit halkaları seçmişse ve sistem azaltılmış hareket öneriyorsa yalnız görünüm, boyut veya gerçek durum değiştiğinde yeni kare çizilir. Mikrofon, oynatma ve 3B araçlar etkilenmez. Tuval durumunun görünür ve erişilebilir etiketi Türkçedir.
 - Sahte kare sürücüsünde bekleyen kare sayısı ve sekmeye dönüş; gerçek tuval bileşeninde sunucu tarafı görünür ve erişilebilir etiket test edildi. Canlı Windows GPU ve kare süresi ölçülmedi.
+
+### El takibi örnek aralıklarını ayırma
+
+- Yerel kamera ve el kontrolünü ayrı ayrı başlatınca zamanlama bölümünde uygulamanın aldığı/alınamayan örnek sayısı, alınan örnekler arasındaki uygulama saati farkı ve seçilen karelerin video zamanı farkı ayrı görünür. İki aralık da işleyici sonucu reddedilse bile kopyalanan farklı kareleri hesaba katar. Tekrar kare sorgusu ayrı sayılmaya devam eder, video zamanı geriye sıçrarsa o aralık penceresi yeniden başlar. Bunlar kamera FPS'i veya hareketin ekrana ulaştığı an değildir. Görüntü, el noktası ve ham zaman izi kaydedilmez; ölçüm el kontrolü oturumu kapanınca temizlenir.
+- Doğrulama: mavi ev karşılaştırmasında aynı kamera/yerleşimle 10 saniye el tutmadan, ardından 10 saniye aynı tek el döndürmesiyle izle. Ölçülen örnek aralığı model sonuç aralığından farklıysa ikisini birbirine karıştırma; tek başına neden veya akıcılık sonucu çıkarma. Oturumu kapattığında değerler sıfırlanmalı. Otomatik testler kapalı düzen ve sentetik zamanları kapsar; gerçek Windows/kamera sonucu bekliyor.
