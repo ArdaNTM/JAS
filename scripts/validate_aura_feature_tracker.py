@@ -8,10 +8,14 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 SCHEMA = "aura.feature-tracker.v1"
+ROOT = Path(__file__).resolve().parents[1]
+TRACKER_PATH = "docs/22_IMPLEMENTATION/AURA_FEATURE_TRACKER.json"
+MAX_TRACKER_BYTES = 512_000
 STATUSES = {
     "NOT_STARTED", "RESEARCHING", "DESIGNED", "IMPLEMENTING", "IMPLEMENTED",
     "TESTING", "FAILED", "BLOCKED", "COMPLETED",
@@ -118,24 +122,50 @@ def validate(data: object) -> None:
         visit(feature_id)
 
 
+def tracker_bytes_at_commit(commit: str, root: Path = ROOT) -> bytes:
+    """Read the fixed tracked path from an exact existing commit, not a dirty file."""
+    if re.fullmatch(r"[a-f0-9]{40}", commit) is None:
+        raise ValueError("expected an exact lowercase 40-character commit SHA")
+    def git(*args: str) -> bytes:
+        result = subprocess.run(
+            ["git", *args], cwd=root, capture_output=True, check=False, timeout=10,
+        )
+        if result.returncode:
+            raise ValueError("exact commit or tracked feature ledger unavailable")
+        return result.stdout
+    if git("cat-file", "-t", commit).strip() != b"commit":
+        raise ValueError("expected a commit object, not another Git object")
+    object_spec = f"{commit}:{TRACKER_PATH}"
+    size = int(git("cat-file", "-s", object_spec))
+    if not 0 < size <= MAX_TRACKER_BYTES:
+        raise ValueError("tracker exceeds size cap or is empty")
+    raw = git("cat-file", "blob", object_spec)
+    if len(raw) != size:
+        raise ValueError("unexpected tracker byte length")
+    return raw
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Validate AURA 117-feature evidence tracker")
-    parser.add_argument(
-        "--file", type=Path,
-        default=Path(__file__).resolve().parents[1] /
-                "docs/22_IMPLEMENTATION/AURA_FEATURE_TRACKER.json",
-    )
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--file", type=Path, help="Local tracker file to validate")
+    source.add_argument("--commit", help="Exact 40-character local commit to read without changing the checkout")
     args = parser.parse_args(argv)
     try:
-        raw = args.file.read_bytes()
-        if len(raw) > 512_000:
+        if args.commit is not None:
+            raw = tracker_bytes_at_commit(args.commit)
+        else:
+            with (args.file or ROOT / TRACKER_PATH).open("rb") as handle:
+                raw = handle.read(MAX_TRACKER_BYTES + 1)
+        if len(raw) > MAX_TRACKER_BYTES:
             raise ValueError("tracker exceeds size cap")
         document = json.loads(raw.decode("utf-8"))
         validate(document)
-    except (OSError, UnicodeError, ValueError, TypeError, RecursionError) as exc:
+    except (OSError, UnicodeError, ValueError, TypeError, RecursionError, subprocess.TimeoutExpired) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 2
-    print("PASS: 117 feature entries validated; no unproven COMPLETED claims")
+    suffix = f" ({args.commit})" if args.commit is not None else ""
+    print("PASS: 117 feature entries validated; no unproven COMPLETED claims" + suffix)
     return 0
 
 

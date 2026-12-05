@@ -114,3 +114,34 @@ def test_completed_requires_license_hardware_and_explicit_criteria():
     item["license_review"] = "PASS"
     item["hardware_review"] = "NOT_APPLICABLE"
     module.validate(doc)
+
+
+@pytest.fixture
+def pinned_tracker(tmp_path):
+    import subprocess
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=tmp_path).decode().strip()
+    git("init", "-q")
+    target = tmp_path / module.TRACKER_PATH
+    target.parent.mkdir(parents=True)
+    target.write_bytes(TRACKER.read_bytes())
+    git("add", module.TRACKER_PATH)
+    git("-c", "user.name=Audit Test", "-c", "user.email=audit@example.invalid", "commit", "-qm", "test fixture")
+    return git, git("rev-parse", "HEAD"), target
+
+
+def test_pinned_tracker_ignores_dirty_or_untracked_checkout_files(pinned_tracker):
+    git, sha, tracker = pinned_tracker
+    tracker.write_text("changed checkout fixture", encoding="utf-8")
+    before = git("status", "--porcelain")
+    module.validate(json.loads(module.tracker_bytes_at_commit(sha, tracker.parents[2])))
+    assert git("status", "--porcelain") == before
+    assert tracker.read_text(encoding="utf-8") == "changed checkout fixture"
+
+
+def test_pinned_tracker_requires_exact_available_commit_not_branch_or_blob(pinned_tracker):
+    git, sha, tracker = pinned_tracker
+    blob = git("rev-parse", sha + ":" + module.TRACKER_PATH)
+    for rejected in ["HEAD", "--help", sha[:12], blob, "f" * 40]:
+        with pytest.raises(ValueError):
+            module.tracker_bytes_at_commit(rejected, tracker.parents[2])
