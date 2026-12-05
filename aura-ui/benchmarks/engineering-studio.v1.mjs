@@ -52,6 +52,7 @@ const rows = [
   ["ES-050", "sınırlar", "üretim-girişi", "Oyuncak robot", "Çıktı biçimi desteklenmezken kullanıcı metnini yanlışlıkla İngilizce ver.", "Türkçe ve anlaşılır hata; otomatik farklı biçim/dil seçilmemeli.", "Hata metni ve çıktı listesi"],
   ["ES-051", "geometri", "otomatik", "Masa lambası", "Seçili abajurun yüzey ağını incele; temsili açık yüzeyle karşılaştır.", "Abajurda açık kenar bulunmamalı; açık yüzeyin üç dış kenarı raporlanmalı.", "İki yüzey ağı raporu"],
   ["ES-052", "biçim", "otomatik", "Oyuncak robot", "Sağ kolu düzenle, ölçeği büyüt ve geri al. Yerel taslak dosyasını yeniden aç; yüzey ağını incele ve GLB yazıp aç.", "Düzenleme geçmişi, iki kararlı parça kimliği ve sahnedeki iki kol dönüşümü korunmalı; yüzey inceleme aynı açılan tasarımdan gelmeli.", "Yerel taslak özeti, parça yüzey raporu ve okunan GLB dönüşümleri"],
+  ["ES-053", "montaj", "otomatik", "İki bloklu masa maketi", "İki sabit model bloğunu 0,1 birim arada, bitişik ve 0,1 birim örtüşür yerleştir.", "Ortak model eksenlerindeki kutu incelemesi üç durumu ayrı göstermeli.", "Üç kutu ilişkisi ve 0,001 model birimi toleransı"],
 ];
 
 export const engineeringTasks = Object.freeze(rows.map(([id, area, evidence, fixture, input, check, artifact]) =>

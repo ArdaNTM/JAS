@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
-import { BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, Quaternion, Vector3 } from "three";
+import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, Quaternion, Vector3 } from "three";
 import { reviewCreativePartMesh } from "../src/components/creativeMeshReview.ts";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { engineeringTasks } from "./engineering-studio.v1.mjs";
 import { makeCreativeScene } from "../src/components/creativeScenes.ts";
 import { exportCreativeGlb } from "../src/components/creativeGlb.ts";
 import { exportCreativeStl } from "../src/components/creativeStl.ts";
+import { compareCreativePartBoxes, PART_BOX_TOLERANCE } from "../src/components/creativePartRelationship.ts";
 import { measureAssembledScene } from "../src/components/creativeSceneExtents.ts";
 import { lampDesignTitle, changeLamp, parseLampDesign } from "../src/components/lampDesign.ts";
 import { toyRobotTitle, changeToyRobot, parseToyRobotDesign } from "../src/components/toyRobotDesign.ts";
@@ -196,6 +197,28 @@ const cases = {
     } finally {
       if (previous === undefined) delete globalThis.FileReader;
       else globalThis.FileReader = previous;
+    }
+  },
+  "ES-053": () => {
+    const scene = new Group();
+    const base = new Mesh(new BoxGeometry(1, 1, 1));
+    const compared = new Mesh(new BoxGeometry(1, 1, 1));
+    base.name = "Taban";
+    compared.name = "Blok";
+    scene.add(base, compared);
+    try {
+      const measured = [1.1, 1, 0.9].map(offset => {
+        compared.position.set(offset, 0, 0);
+        const snapshot = measureAssembledScene(scene, [base.name, compared.name]);
+        return compareCreativePartBoxes(snapshot.partBoxes, base.name, compared.name);
+      });
+      assert.deepEqual(measured.map(row => row?.kind), ["separate", "within-tolerance", "overlap"]);
+      near(measured[0].boxDistance, .1);
+      near(measured[1].boxDistance, 0);
+      near(measured[2].boxDistance, 0);
+      return { tolerance: PART_BOX_TOLERANCE, measured };
+    } finally {
+      [base, compared].forEach(part => { part.geometry.dispose(); part.material.dispose(); });
     }
   },
 };

@@ -13,6 +13,7 @@ import { createMotorScenePoseCache } from "./motorScenePoseCache";
 import { getCylinderPose, wrapEngineCycle, type EngineStroke } from "./engineCycle";
 import { reviewCreativePartMesh, type MeshReview } from "./creativeMeshReview";
 import { CreativeMeshReviewResult } from "./CreativeMeshReviewResult";
+import CreativePartRelationshipReview from "./CreativePartRelationshipReview";
 import { creativeParts, isCreativeModel, makeCreativeScene, type CreativeModelId } from "./creativeScenes";
 import { measureAssembledScene, type SceneExtents } from "./creativeSceneExtents";
 
@@ -826,6 +827,9 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
             </dl>
             <small>Modelin kendi eksenlerindeki sınırlar; bakış açısı, yakınlaştırma ve parça ayırma bu değerleri değiştirmez. Üretim ölçüsü değildir.</small>
           </details>}
+          {active && <CreativePartRelationshipReview key={`${sceneKey}:${designPart.id}`}
+            primary={designPart.id} parts={designParts}
+            boxes={!unavailable ? sceneDimensions?.partBoxes ?? null : null} />}
           {active && <details>
             <summary>Parçanın yüzey ağını incele</summary>
             {!unavailable && sceneDimensions ? <button type="button" className="astral-pill" onClick={runMeshReview}>Seçili parçayı ölç</button>
