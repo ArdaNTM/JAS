@@ -3,7 +3,7 @@ import { conversationCaptureTiming, type ConversationCaptureTiming } from "./con
 import { createSpectrumPublisher } from "./audioSpectrum";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getVoiceReadiness, respondAsAssistant } from "../api/client";
-import { normalizeSpeechText } from "../AuraJarvisBridge";
+import { normalizeSpeechText } from "./speechPresentation";
 import { OrderedAudioPlayback } from "./orderedAudioPlayback";
 import { parseOperationalNotice, type OperationalNotice } from "./eventAnnouncements";
 

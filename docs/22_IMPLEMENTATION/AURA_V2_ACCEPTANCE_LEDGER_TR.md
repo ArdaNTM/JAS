@@ -98,3 +98,7 @@ Bu taslak #363 ve #349'un doğrulanmış uçlarını birleştirir. Tek mavi ev o
 ### Ses oynatma ve kesme
 - Yerel Web Audio oynatıcısı, ancak tarayıcı ses tamponunun başlatılmasını kabul edince oynatma durumunu bildirir. Var olan iç ölçüm adı değişmedi; ölçüm, ses olayının tarayıcıya gelişinden tamponun oynatma için kabulüne kadardır. Yanıt kimliğiyle eşleştirilmiş ilk duyulan ses ölçümü değildir.
 - Ses kesildiğinde oynatıcı ve görsel ölçüm döngüsü gecikmeden kapanır; eski sesin bitiş olayı yeni sesi temizleyemez. Ses verisi veya tarayıcı oynatması başarısız olursa Türkçe açıklama görünür, metin kalır. Gerçek oynatıcı sınıfı taklit ses donanımıyla sınandı; canlı Windows ve hoparlör doğrulaması bekliyor.
+
+### Seslendirme metninde duraklar
+
+Modelin görünen yanıtı veya sohbet geçmişi değiştirilmeden ses kopyası hazırlanır. Başlıklar, liste maddeleri ve ayrı paragraflar durak alırken satıra sığmadığı için bölünmüş düz yazı birleşir. “Dr.”, “Örn.” gibi bilinen kısaltmalar tek başına cümle sonu sayılmaz; uzun metnin sonu korunur. Tamamlanmamış kod blokları ve ham web adresleri okunmaz. Sesli yanıt ve yeniden oynatma aynı yardımcıyı kullanır. Bu otomatik metin testi; Windows, yerel model telaffuzu ve fiziksel hoparlörde duyulan sonuç doğrulanmadı.
