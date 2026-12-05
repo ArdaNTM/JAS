@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T05:07:09.449722+00:00",
-  "git_commit": "f0bfa5d96a40d7b2bb46a9d994a05096c81b333d",
+  "generated_at": "2026-12-05T05:36:08.707083+00:00",
+  "git_commit": "6f3672255a498fca056e323cbf48f49337d1165e",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:c954a0e9f0d58828511391bf789f38fda20587f5eddc6b318c2d126e243b4fed",
-  "file_count": 625,
+  "release_digest": "sha256:1c974f16344f087103b35f4f78d2b20866f3eeedef848e8675d74225d0feae12",
+  "file_count": 626,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "9cd1ecabcd8fe5fd6205b313e820e0e9b28474725c3174610cce0acc5372783e"
+      "sha256": "91d1c7fda89477d4cecdb4bf47f9cc402eea9652b4500cc22dc45ae8ce3ea0f4"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -221,6 +221,10 @@
       "sha256": "d138734557ff3205be2de368a89a3389678a4a21d189e332d14b648555b51249"
     },
     {
+      "path": "aura-ui/src/components/creativeViewPreset.ts",
+      "sha256": "d70d90e0ccbe15f523fe3e7aeefe013e649ded618cdb334bdb346aaa296ce1cb"
+    },
+    {
       "path": "aura-ui/src/components/decorativeRelief.ts",
       "sha256": "fcf23cb507bf52ac7bb5fc3c3cafb752dae98591c8aa5e7d1953715ff9a9de1b"
     },
@@ -242,7 +246,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "a4158e5420d554e3f172bed700c5d4a11189c721bbe7f457382169ccac8bc340"
+      "sha256": "c26136dc9cc0fa3fba9648c9d668dfda59fd7ad0743c4371be8161a44d2e31aa"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -254,7 +258,7 @@
     },
     {
       "path": "aura-ui/src/components/hologramIntent.ts",
-      "sha256": "7f52831dfba4e221e99db76485ac945c7b8c653a1bc473aa2334fed635e02625"
+      "sha256": "b576bd9779e6a2a3c6b1bbdc03f7edd306cde8f2b5410f27f81f378650bd2e37"
     },
     {
       "path": "aura-ui/src/components/HudGameStudio.tsx",

@@ -76,6 +76,9 @@ const projectionMessages: Record<HologramAction, string> = {
   "zoom-out": "3B görünüm uzaklaştırıldı.",
   "rotate-left": "3B model sola döndürüldü.",
   "rotate-right": "3B model sağa döndürüldü.",
+  "view-front": "3B tasarım önden gösteriliyor.",
+  "view-side": "3B tasarım yandan gösteriliyor.",
+  "view-top": "3B tasarım üstten gösteriliyor.",
   split: "Sahne parçalarına ayrıldı.", assemble: "Sahne parçaları birleştirildi.",
   reset: "Kamera başlangıç görünümüne döndü.", "pause-animation": "Motor animasyonu duraklatıldı.",
   "resume-animation": "Motor animasyonu devam ediyor.", "show-flow": "Temsili enerji akışı açık.",
@@ -838,6 +841,7 @@ export default function App() {
       const match = hologramIntentStatus(sceneCommand, mainView === "hud" && hologramTarget ? hologramModelId : null);
       const message = match === "no-scene" ? "Önce 3B sahneyi aç."
         : match === "wrong-scene" ? "Bu komut için ilgili modeli aç."
+        : match === "requires-design" ? "Bu görünüm yalnızca yerel tasarım sahnesinde kullanılabilir."
         : match === "requires-engine" ? "Bu kontrol yalnızca motor animasyonunda kullanılabilir."
         : hologramControls.current?.perform(sceneCommand.action) ? projectionMessages[sceneCommand.action]
         : "3B sahne henüz hazır değil.";
