@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T00:04:51.912815+00:00",
-  "git_commit": "a0cdec8480e964c8158e919136a60ae0c7f38e9b",
+  "generated_at": "2026-12-05T00:36:13.313904+00:00",
+  "git_commit": "e6420ae54e833873de51194e4d75fbe356dbcf6b",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:1a81626a17ba903c656f1a7adaa13c38ccaaa0e3d1528df441907a2dd962fb5c",
+  "release_digest": "sha256:173141e4a11dee452380ff2a1f0ef6657c023530e845f6864f28119077a0a752",
   "file_count": 607,
   "files": [
     {
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "504d97c0d19c108197fe2ad13523ab423300727b75f06121301f8ceae02ea455"
+      "sha256": "66533c4cae256a217e2af628b78abb1ee2272855a56e511f682286af4f617c6e"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -114,7 +114,7 @@
     },
     {
       "path": "aura-ui/src/astral-hud.css",
-      "sha256": "acca4e231fc39cb357a21060c9380652433331d1f13087f94e38c3c5faf7a647"
+      "sha256": "985af1ad74324ef47d94ddddc3154f156fe3bbdbdeb6679fc7cc541ad2238e1c"
     },
     {
       "path": "aura-ui/src/AuraJarvisBridge.tsx",
@@ -170,7 +170,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralAtmosphere.tsx",
-      "sha256": "50fc2c1f1d673c0773293389d63b5510020a8ee040e304abe107c29fd807c98c"
+      "sha256": "131f16af721fd6b5f6c5e8189f97f6e337ed87618f6a23579c9e2a68195dc9d8"
     },
     {
       "path": "aura-ui/src/components/astralCalmSession.ts",

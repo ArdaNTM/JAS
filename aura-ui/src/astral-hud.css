@@ -174,3 +174,8 @@
 .astral-activity-badge[data-mode="speaking"] { color: #7af3fa; }
 .astral-activity-badge[data-mode="review"] { color: #ffd18c; }
 .astral-activity-badge[data-mode="error"] { color: #ffb1b1; }
+
+/* Only decorative atmosphere. Preserves its animation phase without overriding OS reduction. */
+.astral-atmosphere[data-paused="true"] :is(.astral-orbit-outer, .astral-orbit-inner, .astral-particles i) {
+  animation-play-state: paused;
+}
