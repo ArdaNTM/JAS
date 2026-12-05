@@ -22,6 +22,7 @@ import { useSessionReminder } from "./automation/useSessionReminder";
 import LocalCalendarPreview from "./components/LocalCalendarPreview";
 import LocalMailReview from "./components/LocalMailReview";
 import LocalReplyPreview from "./components/LocalReplyPreview";
+import LocalHandoffPreview from "./components/LocalHandoffPreview";
 import LocalTaskPreview from "./components/LocalTaskPreview";
 import DuckingPreview from "./components/DuckingPreview";
 import LocalRoutePreview from "./components/LocalRoutePreview";
@@ -1010,7 +1011,7 @@ export default function App() {
         image: <><LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /></>,
         documents: <LocalDocumentPreview />,
         agenda: <LocalCalendarPreview />,
-        tools: <><StageCControlPanel /><ScheduleDraftPreview reminder={localReminder} /><LocalMailReview /><details><summary>Kurgusal e-posta örneği</summary><LocalReplyPreview /></details><LocalTaskPreview /><DuckingPreview /><LocalModelReadiness /><details><summary>Model yönlendirme örneği</summary><LocalRoutePreview /></details><LocalParallelResearch /><DeviceInventoryPreview /><LocalPluginManifest /><LocalPatchReview /><CapabilityWorkbench /></>,
+        tools: <><StageCControlPanel /><ScheduleDraftPreview reminder={localReminder} /><LocalMailReview /><details><summary>Kurgusal e-posta örneği</summary><LocalReplyPreview /></details><LocalTaskPreview /><DuckingPreview /><LocalModelReadiness /><details><summary>Model yönlendirme örneği</summary><LocalRoutePreview /></details><LocalParallelResearch /><details><summary>Sipariş ve rezervasyon karşılaştırması</summary><LocalHandoffPreview /></details><DeviceInventoryPreview /><LocalPluginManifest /><LocalPatchReview /><CapabilityWorkbench /></>,
       }} />
     </div>
     <AuraJarvisBridge conversationOnly={conversationOnly} directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} sessionActive={fullDuplex.active} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} />
