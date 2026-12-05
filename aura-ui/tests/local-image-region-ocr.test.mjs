@@ -68,3 +68,43 @@ test("mounted image drawer only calls existing OCR after explicit region action"
   assert.match(panel, /attributeFilter: \["hidden"\]/);
   assert.doesNotMatch(panel, /getDisplayMedia|getUserMedia|fetch\(|localStorage|createObjectURL/);
 });
+
+test("keyboard-ready presets expose only bounded crop choices and identify the current frame", async () => {
+  const { default: React } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createServer } = await import("vite");
+  const { fileURLToPath } = await import("node:url");
+  const { OCR_REGION_PRESETS, INITIAL_OCR_REGION } = await import("../src/vision/localImageRegion.ts");
+  const server = await createServer({
+    root: fileURLToPath(new URL("..", import.meta.url)), configFile: false,
+    server: { middlewareMode: true, ws: false }, appType: "custom", esbuild: { jsx: "automatic" },
+  });
+  try {
+    const { default: Panel, OcrRegionPresetPicker } = await server.ssrLoadModule("/src/components/LocalImageRegionOcr.tsx");
+    const idle = renderToStaticMarkup(React.createElement(Panel));
+    assert.match(idle, /Görselin seçili bölgesinden metin/);
+    assert.doesNotMatch(idle, /Hızlı bölge seçimi/);
+    const props = { size: { width: 100, height: 100 }, edges: INITIAL_OCR_REGION, disabled: false, onSelect() {} };
+    const html = renderToStaticMarkup(React.createElement(OcrRegionPresetPicker, props));
+    assert.match(html, /type="button"[^>]+aria-pressed="false">Üst bölüm/);
+    assert.match(html, /type="button"[^>]+aria-pressed="true">Orta kutu/);
+    assert.match(html, /type="button"[^>]+aria-pressed="false">Alt bölüm/);
+    const tiny = renderToStaticMarkup(React.createElement(OcrRegionPresetPicker, { ...props, size: { width: 1, height: 1 }, disabled: true }));
+    assert.match(tiny, /<fieldset disabled=""/);
+    assert.equal((tiny.match(/<button[^>]+disabled=""/g) ?? []).length, 3);
+    assert.deepEqual(OCR_REGION_PRESETS.map(preset => localOcrRegion(props.size, preset.edges)), [
+      { x: 0, y: 0, width: 100, height: 60 },
+      { x: 25, y: 25, width: 50, height: 50 },
+      { x: 0, y: 40, width: 100, height: 60 },
+    ]);
+  } finally { await server.close(); }
+});
+
+test("applying a crop preset invalidates previous consent and never invokes OCR directly", () => {
+  const panel = readFileSync(new URL("../src/components/LocalImageRegionOcr.tsx", import.meta.url), "utf8");
+  const callback = panel.match(/<OcrRegionPresetPicker[^\n]*onSelect=\{next => \{([\s\S]*?)\}\} \/>/)?.[1];
+  assert.ok(callback);
+  assert.match(callback, /if \(active.current \|\| !localOcrRegion\(size, next\)\) return;/);
+  assert.match(callback, /setEdges\(next\);\s+setConfirmed\(false\);[\s\S]*setResult\(""\);/);
+  assert.doesNotMatch(callback, /readRegion|readSelectedLocalPng|encodeLocalOcrRegion/);
+});

@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T10:06:04.722747+00:00",
-  "git_commit": "f0bfa5d96a40d7b2bb46a9d994a05096c81b333d",
+  "generated_at": "2026-12-05T12:36:51.921511+00:00",
+  "git_commit": "5dfaf5b0a4d769df0e46968dce4f00b3c417b46a",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:f0e53ff838a63572409b2b0b02d008bd30f92efd5bdd7afe203a590fe72846d8",
+  "release_digest": "sha256:5c747e61529ddec9826551ee3c8c5da2e1b027a5c9aeceb18e66ac0364fd3c10",
   "file_count": 625,
   "files": [
     {
@@ -286,7 +286,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalImageRegionOcr.tsx",
-      "sha256": "a5bd98c6c579a3f512246e782b8443de30b851981f5e50271c2093074684e239"
+      "sha256": "ac0550f9c95031f95cecc09fa6366ccc26dd555486fde9a7aa3b88d2035c8ddd"
     },
     {
       "path": "aura-ui/src/components/LocalLineRevision.tsx",
@@ -602,7 +602,7 @@
     },
     {
       "path": "aura-ui/src/vision/localImageRegion.ts",
-      "sha256": "f810f0e1669d9aa265acb4f41a04248d52b34a481d9392ff98d78c9ae2516148"
+      "sha256": "cd41c32337bba391b9eaa7e6585e7f7ea3be51e1d9fba37d761c00fffa5af5aa"
     },
     {
       "path": "aura-ui/src/vision/localWindowPreview.ts",

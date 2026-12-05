@@ -2,10 +2,28 @@ import { useEffect, useRef, useState } from "react";
 import { readSelectedLocalPng } from "../api/client";
 import { allowSceneCameraOcr } from "../spatial/sceneCameraOcr";
 import { encodeLocalOcrRegion, inspectLocalOcrImage, localOcrRegion, previewOcrImageSize,
-  type RegionEdges } from "../vision/localImageRegion";
+  INITIAL_OCR_REGION, OCR_REGION_PRESETS, type RegionEdges } from "../vision/localImageRegion";
 
-const initialRegion: Readonly<RegionEdges> = { left: 25, top: 25, right: 75, bottom: 75 };
 const edgeLabels: Record<keyof RegionEdges, string> = { left: "Sol", top: "Üst", right: "Sağ", bottom: "Alt" };
+
+export function OcrRegionPresetPicker({ size, edges, disabled, onSelect }: {
+  size: { width: number; height: number };
+  edges: RegionEdges;
+  disabled: boolean;
+  onSelect: (edges: RegionEdges) => void;
+}) {
+  return <fieldset disabled={disabled} className="space-y-2">
+    <legend className="text-sm">Hızlı bölge seçimi</legend>
+    <p className="text-xs">Bu düğmeler yalnız çerçeveyi ayarlar; metni okumaz.</p>
+    <div className="flex flex-wrap gap-2">
+      {OCR_REGION_PRESETS.map(preset => <button key={preset.id} type="button" className="astral-pill"
+        disabled={!localOcrRegion(size, preset.edges)}
+        aria-pressed={preset.edges.left === edges.left && preset.edges.top === edges.top
+          && preset.edges.right === edges.right && preset.edges.bottom === edges.bottom}
+        onClick={() => onSelect({ ...preset.edges })}>{preset.label}</button>)}
+    </div>
+  </fieldset>;
+}
 
 export default function LocalImageRegionOcr() {
   const section = useRef<HTMLElement>(null);
@@ -13,7 +31,7 @@ export default function LocalImageRegionOcr() {
   const bitmap = useRef<ImageBitmap | null>(null);
   const active = useRef<AbortController | null>(null);
   const [size, setSize] = useState<{width: number; height: number} | null>(null);
-  const [edges, setEdges] = useState<RegionEdges>(initialRegion);
+  const [edges, setEdges] = useState<RegionEdges>(INITIAL_OCR_REGION);
   const [confirmed, setConfirmed] = useState(false);
   const [language, setLanguage] = useState<"eng" | "tur" | "eng+tur">("tur");
   const [working, setWorking] = useState<"decode" | "ocr" | null>(null);
@@ -32,7 +50,7 @@ export default function LocalImageRegionOcr() {
   function clear() {
     release();
     setSize(null);
-    setEdges(initialRegion);
+    setEdges(INITIAL_OCR_REGION);
     setConfirmed(false);
     setWorking(null);
     setError("");
@@ -132,6 +150,13 @@ export default function LocalImageRegionOcr() {
             width: 100 * region.width / size.width + "%", height: 100 * region.height / size.height + "%",
             boxShadow: "0 0 0 2px #0f172a" }} />}
       </div>
+      <OcrRegionPresetPicker size={size} edges={edges} disabled={working !== null} onSelect={next => {
+        if (active.current || !localOcrRegion(size, next)) return;
+        setEdges(next);
+        setConfirmed(false);
+        setError("");
+        setResult("");
+      }} />
       <fieldset disabled={working !== null} className="space-y-2">
         <legend className="text-sm">Okunacak bölgenin kenarları</legend>
         {(Object.keys(edgeLabels) as Array<keyof RegionEdges>).map(edge => <label key={edge} className="block text-xs">

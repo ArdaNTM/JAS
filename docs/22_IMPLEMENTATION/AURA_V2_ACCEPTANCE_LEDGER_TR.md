@@ -53,3 +53,7 @@ Temel #317: etkin el oturumunda kare hazırlama/çıkarım ayrımı ve sabit tut
 3. Ayrı bir test TXT dosyasında kaynak bağlamını aç, farkı denetle ve ayrı kopya indir. Klavyeyle panel sekmelerini kontrol et. Bu canlı adımların kabulü henüz yapılmadı; sentetik bileşim testi gerçek mikrofon, kamera veya ekran okuyucu sonucu değildir.
 
 - Görüntü stüdyosunda kullanıcı tarafından seçilen PNG önizlenir; çerçevenin yalnızca iç pikselleri ayrı bir tıklamayla izinli yerel OCR’a iletilir. Görüntü/OCR sonucu panelden ayrılınca temizlenir. Canlı Windows ve Tesseract dil paketi kabulü ayrı.
+
+### Seçili PNG OCR: hızlı çerçeve ayarları
+- Üst bölüm, orta kutu ve alt bölüm düğmeleri mevcut PNG önizlemesinde yalnızca çerçeveyi değiştirir. Önceki sonuç ve onay temizlenir; yeni çerçeveyi okumak için yeniden onay ve ayrı okuma düğmesi gerekir. Piksel üretmeyen ayar devre dışıdır; dört elle ayarlanan kenar korunur.
+- Otomatik kanıt: gerçek seçici bileşenin çıktısı, piksel sınırları ve onay akışı. Gerçek tarayıcıda dosya seçimi ve yerel Tesseract sonucu henüz doğrulanmadı.

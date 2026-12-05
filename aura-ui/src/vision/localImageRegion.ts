@@ -9,6 +9,13 @@ type Size = { width: number; height: number };
 export type RegionEdges = { left: number; top: number; right: number; bottom: number };
 export type RegionPixels = Size & { x: number; y: number };
 export const wholeImage: Readonly<RegionEdges> = { left: 0, top: 0, right: 100, bottom: 100 };
+export const OCR_REGION_PRESETS = [
+  { id: "top", label: "Üst bölüm", edges: { left: 0, top: 0, right: 100, bottom: 60 } },
+  { id: "center", label: "Orta kutu", edges: { left: 25, top: 25, right: 75, bottom: 75 } },
+  { id: "bottom", label: "Alt bölüm", edges: { left: 0, top: 40, right: 100, bottom: 100 } },
+] as const;
+export const INITIAL_OCR_REGION: Readonly<RegionEdges> = OCR_REGION_PRESETS[1].edges;
+
 
 function bounded(size: Size) {
   return [size.width, size.height].every(side => Number.isSafeInteger(side) && side >= 1 && side <= maxSide)
