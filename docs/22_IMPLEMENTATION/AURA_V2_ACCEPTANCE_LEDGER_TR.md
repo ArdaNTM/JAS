@@ -51,3 +51,7 @@ Temel #317: etkin el oturumunda kare hazırlama/çıkarım ayrımı ve sabit tut
 1. Mavi evi fareyle döndür. Kamerayı ve el kontrolünü ayrı aç. Sabit tutuş, yavaş sürükleme, bırakma, kadrajdan çıkıp dönme ve fareyi tekrar dene. Sonuç aralığı ile hedef aralığı birbirine karıştırma.
 2. Türkçe kısa bir komut kaydet; gerekirse metni düzelt ve yalnızca görev taslağına ekle. Gönderince oyuncak robotu göster; renk veya ölçek değiştir, geri al, GLB'yi yeniden aç. Ayrı kayıtta metin beklemeyi iptal et ve geç taslağın gelmediğini doğrula.
 3. Ayrı bir test TXT dosyasında kaynak bağlamını aç, farkı denetle ve ayrı kopya indir. Klavyeyle panel sekmelerini kontrol et. Bu canlı adımların kabulü henüz yapılmadı; sentetik bileşim testi gerçek mikrofon, kamera veya ekran okuyucu sonucu değildir.
+
+### El kontrolü sonuç dağılımı (ayrı taslak)
+- Yerel kamera ve el kontrolü kullanıcı tarafından başlatıldığında zamanlama paneli, son 120 işlenmiş karede seçili mod için uygun el gözlemi, hazır kontrol ve sahneye hareket gönderen kareleri ayrı sayar. Aktif kontrolden uygun el bulunamayan kareye geçiş sayısı oturum geneline aittir; yavaş/reddedilen karelerden ayrıdır ve tek başına gecikme ölçümü değildir.
+- Canlı Windows kabulü: mavi evde önce sabit tutma, sonra yavaş yana hareket, sonra parmakları ayırmadan eli kadrajdan çıkarma. Hareket sırasında dağılımı ve geçişleri zamanlama değerleriyle karşılaştır; parmakları normal ayırınca doğrudan geçiş artmamalı. Durup yeniden başlatınca ölçüm temiz başlamalı. Kamera veya el verisi kaydedilmez. Fiziksel test bekliyor.

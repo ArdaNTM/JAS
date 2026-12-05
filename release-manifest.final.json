@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T04:35:40.467577+00:00",
-  "git_commit": "d3d7bd8dbce976e1f01305aa8c5cd6fc045f00b7",
+  "generated_at": "2026-12-05T06:35:25.081319+00:00",
+  "git_commit": "f0bfa5d96a40d7b2bb46a9d994a05096c81b333d",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:9e256c5e44e55c2512810c2bef2e587fb3c26fd65148d8ab8df28958de05b8cc",
-  "file_count": 623,
+  "release_digest": "sha256:5b098f4ba740ad0aef1ef762755bc5954bf49b20a7bdc906cc534bac37fea456",
+  "file_count": 624,
   "files": [
     {
       "path": ".gitattributes",
@@ -354,7 +354,7 @@
     },
     {
       "path": "aura-ui/src/components/SceneCameraPreview.tsx",
-      "sha256": "4843386ad6fb9880d130f73c75ef78ee1f763a0cae7dbe6c818b05464ef3b0c5"
+      "sha256": "2afdecbe6136351ed082c6aae3c531dd0dd159c5e043a4919c659f2e60d60e34"
     },
     {
       "path": "aura-ui/src/components/SceneHandModelCheck.tsx",
@@ -583,6 +583,10 @@
     {
       "path": "aura-ui/src/spatial/sceneHandModelAsset.ts",
       "sha256": "927806d1c0f3c31c029e025f2da65b8ce5609c18d15648613e2d8b9233447d48"
+    },
+    {
+      "path": "aura-ui/src/spatial/sceneHandOutcomeWindow.ts",
+      "sha256": "33d9cc9da45b931ce68d291fbe6e40968fa7d8b206dabf12c1c4d8b22e6c061c"
     },
     {
       "path": "aura-ui/src/spatial/sceneHandPreview.ts",
