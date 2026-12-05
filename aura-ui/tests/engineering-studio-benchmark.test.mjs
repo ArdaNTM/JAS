@@ -18,10 +18,10 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   const output = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "--experimental-strip-types", script], { encoding: "utf8" });
   const report = JSON.parse(output);
   assert.equal(report.comparedToAstra, false);
-  assert.equal(report.results.length, 58);
+  assert.equal(report.results.length, 59);
   assert.equal(report.results.length, engineeringTasks.length);
   assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 43);
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 15);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 16);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");
@@ -82,4 +82,15 @@ test("ES-058 really reopens a local file and regenerates geometry from edited di
   assert.deepEqual(result.actual.reopenedMm, { width: 90.125, height: 50, depth: 30 });
   assert.equal(result.actual.rejectedVersion, true);
   assert.ok(result.actual.bytes > 0 && result.actual.bytes <= 1024);
+});
+
+
+test("ES-059 distinguishes level, gap, overlap and disjoint footprints using both meshes", async () => {
+  const { runEngineeringStudio } = await import("../benchmarks/run-engineering-studio.mjs");
+  const { result, actual, detail } = (await runEngineeringStudio()).results.find(row => row.id === "ES-059");
+  assert.equal(result, "geçti", detail);
+  assert.deepEqual([actual.contact.contact, actual.gap.contact, actual.intersection.contact, actual.outside.contact],
+    ["level", "gap", "intersection", "outside"]);
+  assert.equal(actual.gap.overhang.right, 5);
+  assert.equal(actual.intersection.clearance, -2);
 });

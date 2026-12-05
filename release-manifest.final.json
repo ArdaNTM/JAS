@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T18:35:52.009098+00:00",
-  "git_commit": "909e0564c269c707591faffe833b984eff33607e",
+  "generated_at": "2026-12-05T19:05:52.509534+00:00",
+  "git_commit": "882528efee15c0291cb0936dbd9f8748349733f4",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:6f74eb18e0ff5c9e351a00d1871cf8000b0722b75b6039983eb773d1f4af42bc",
-  "file_count": 644,
+  "release_digest": "sha256:eaf5e28ba6546940f0be1debd38ef3fb3cf7db4becc56c333697eb924c1e091d",
+  "file_count": 646,
   "files": [
     {
       "path": ".gitattributes",
@@ -258,7 +258,11 @@
     },
     {
       "path": "aura-ui/src/components/EnvelopeMockupEditor.tsx",
-      "sha256": "6837fc334994ed35053986ba8a9054923b7a83d2e5828e207e522370e4cf9145"
+      "sha256": "0945c617c008af8de693e3d5dd92fffaf053e32e5b6359bf24f48c9ef12959e0"
+    },
+    {
+      "path": "aura-ui/src/components/EnvelopePedestalCheck.tsx",
+      "sha256": "9c7b6d2455505ac8165033e45a2d426e2b5f36b066d59a6119ee31b58fdca513"
     },
     {
       "path": "aura-ui/src/components/EvolutionReviewPanel.tsx",
@@ -595,6 +599,10 @@
     {
       "path": "aura-ui/src/spatial/envelopeMockupProject.ts",
       "sha256": "6ad6cbb7662806140e250ce4d157b0a907286884d9260c5fea704ca5eb32a8c9"
+    },
+    {
+      "path": "aura-ui/src/spatial/envelopePedestal.ts",
+      "sha256": "5d9752c2585ab8689f58a0c70ec27b6ff803078eb56372a8411cb4b2527872c5"
     },
     {
       "path": "aura-ui/src/spatial/handRgbGeometry.mjs",

@@ -7,6 +7,7 @@ import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { DEMO_REFERENCE_MM, DEMO_VIEWS, estimateOrthographicEnvelope, projectEnvelope } from "../src/spatial/orthographicEnvelope.ts";
 import { createEnvelopeMockup, makeEnvelopeMockupMesh } from "../src/spatial/envelopeMockup.ts";
 import { readEnvelopeMockupProject, saveEnvelopeMockupProject } from "../src/spatial/envelopeMockupProject.ts";
+import { inspectEnvelopePedestal } from "../src/spatial/envelopePedestal.ts";
 import { measureStillRegion } from "../src/spatial/orthographicStill.ts";
 import { engineeringTasks } from "./engineering-studio.v1.mjs";
 import { makeCreativeScene } from "../src/components/creativeScenes.ts";
@@ -325,6 +326,24 @@ const cases = {
       assert.deepEqual(measured.dimensions, { width: 80, height: 50, depth: 30 });
       return { bytes: saved.size, measuredMm: measured.dimensions, reopenedMm: reopened.dimensionsMm, extentM, rejectedVersion: true };
     } finally { mesh.geometry.dispose(); mesh.material.dispose(); }
+  },
+  "ES-059": () => {
+    const draft = createEnvelopeMockup({ width: 80, height: 50, depth: 30 });
+    const centered = { width: 100, depth: 50, x: 0, z: 0, lift: 0 };
+    const contact = inspectEnvelopePedestal(draft, centered);
+    const gap = inspectEnvelopePedestal(draft, { ...centered, x: 15, lift: 2 });
+    const intersection = inspectEnvelopePedestal(draft, { ...centered, x: 15, lift: -2 });
+    const outside = inspectEnvelopePedestal(draft, { ...centered, x: 95 });
+    assert.equal(contact.contact, "level");
+    assert.equal(gap.contact, "gap");
+    assert.equal(gap.clearance, 2);
+    assert.deepEqual(gap.overhang, { left: 0, right: 5, front: 0, back: 0 });
+    assert.equal(intersection.contact, "intersection");
+    assert.equal(intersection.clearance, -2);
+    assert.equal(outside.contact, "outside");
+    assert.deepEqual(draft.dimensionsMm, { width: 80, height: 50, depth: 30 });
+    assert.equal(inspectEnvelopePedestal(draft, { ...centered, depth: 0 }), null);
+    return { contact, gap, intersection, outside, draft: draft.dimensionsMm };
   },
 };
 

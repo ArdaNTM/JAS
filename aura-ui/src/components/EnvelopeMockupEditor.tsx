@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import EnvelopePedestalCheck from "./EnvelopePedestalCheck";
 import { createEnvelopeMockup, makeEnvelopeMockupMesh, MOCKUP_AXES, type EnvelopeMockup } from "../spatial/envelopeMockup";
 import { parseMeasurement, projectEnvelope, type Envelope } from "../spatial/orthographicEnvelope";
 
@@ -120,6 +121,10 @@ export default function EnvelopeMockupEditor({ measured }: { measured?: Envelope
         {projectEnvelope(draft.dimensionsMm).map((points, index) =>
           <polygon key={index} points={points} fill={["#145781", "#10364f", "#1a7992"][index]} stroke="#92e3ef" />)}
       </svg>
+      <details>
+        <summary>Temsili kaideye yerleşimi incele</summary>
+        <EnvelopePedestalCheck key={MOCKUP_AXES.map(axis => draft.dimensionsMm[axis]).join(":")} draft={draft} />
+      </details>
       <button type="button" disabled={busy} className="astral-pill" onClick={() => {
         try {
           downloadFile(saveEnvelopeMockupProject(draft), "aura-temsili-kutu.json");
