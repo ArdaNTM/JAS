@@ -3,13 +3,15 @@ import { canBenchmarkLocalTts, getVoiceReadiness, requestLocalBenchmarkTts, requ
 import { measureLocalTts } from "../voice/localTtsBenchmark";
 import { measureLocalStt } from "../voice/localSttBenchmark";
 
+type BenchmarkMode = "tts" | "stt" | "corpus";
+
 export default function LocalTtsBenchmark({ disabled }: { disabled: boolean }) {
   const current = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<(
     Awaited<ReturnType<typeof measureLocalTts>> & { kind: "tts" }
-  ) | (Awaited<ReturnType<typeof measureLocalStt>> & { kind: "stt" }) | null>(null);
-  const [mode, setMode] = useState<"tts" | "stt">("tts");
+  ) | (Awaited<ReturnType<typeof measureLocalStt>> & { kind: "stt" | "corpus" }) | null>(null);
+  const [mode, setMode] = useState<BenchmarkMode>("tts");
   const [status, setStatus] = useState("");
   useEffect(() => {
     const hide = () => { if (document.visibilityState !== "visible") current.current?.abort(); };
@@ -25,7 +27,7 @@ export default function LocalTtsBenchmark({ disabled }: { disabled: boolean }) {
     if (disabled) current.current?.abort();
   }, [disabled]);
 
-  async function measure(kind: "tts" | "stt" = "tts") {
+  async function measure(kind: BenchmarkMode = "tts") {
     if (!canBenchmarkLocalTts() || disabled || current.current || document.visibilityState !== "visible") return;
     const run = new AbortController();
     current.current = run;
@@ -43,7 +45,7 @@ export default function LocalTtsBenchmark({ disabled }: { disabled: boolean }) {
       const measured = kind === "tts"
         ? { kind, ...(await measureLocalTts({ signal: run.signal, synthesize: requestLocalBenchmarkTts })) } as const
         : { kind, ...(await measureLocalStt({ signal: run.signal, synthesize: requestLocalBenchmarkTts,
-          transcribe: requestLocalBenchmarkStt })) } as const;
+          transcribe: requestLocalBenchmarkStt, profile: kind === "corpus" ? "corpus" : "repeat" })) } as const;
       if (current.current === run && !run.signal.aborted) setResult(measured);
     } catch (error) {
       if (current.current === run) {
@@ -70,12 +72,18 @@ export default function LocalTtsBenchmark({ disabled }: { disabled: boolean }) {
     <button className="astral-pill ml-2" type="button" disabled={disabled || busy} onClick={() => void measure("stt")}>
       {busy && mode === "stt" ? "Konuşma tanıma ölçülüyor…" : "Mikrofonsuz Türkçe tanımayı ölç"}
     </button>
+    <button className="astral-pill ml-2" type="button" disabled={disabled || busy} onClick={() => void measure("corpus")}>
+      {busy && mode === "corpus" ? "Türkçe örnek kümesi ölçülüyor…" : "Üç farklı Türkçe cümleyi ölç"}
+    </button>
     {busy && <button className="astral-pill ml-2" type="button" onClick={() => current.current?.abort()}>Durdur</button>}
     {status && <p role="status">{status}</p>}
     {result && <p role="status">
-      {result.kind === "stt" ? "Konuşma tanıma. " : "Ses üretimi. "}İlk istek: {result.firstRequestMs} ms. Sonraki istekler: {result.followingRequestMs.join(" / ")} ms.
-      {result.kind === "stt" && <> Sabit cümle {result.exactMatches}/3 kez tam eşleşti.</>}
-      {" "}İlk istek modelin soğuk açılışı demek değildir; mikrofon veya dinleme gecikmesi ölçülmez.
+      {result.kind === "corpus" ? "Üç farklı cümle. " : result.kind === "stt" ? "Aynı cümleyle konuşma tanıma. " : "Ses üretimi. "}İlk istek: {result.firstRequestMs} ms. Sonraki istekler: {result.followingRequestMs.join(" / ")} ms.
+      {result.kind !== "tts" && <> {result.exactMatches}/3 tanıma tam eşleşti.
+        Sözcük hata oranı: {new Intl.NumberFormat("tr-TR", { style: "percent", maximumFractionDigits: 1 })
+          .format(result.wordErrors / result.referenceWords)} ({result.wordErrors} hata / {result.referenceWords} referans sözcük).
+        Bu oran yalnızca bu sentetik çalışmaya aittir ve eklenen sözcüklerle %100’ü aşabilir.</>}
+      {" "}İlk istek modelin soğuk açılışı demek değildir; mikrofon veya dinleme gecikmesi ölçülmez. {result.kind === "corpus" && "Farklı cümle süreleri doğrudan sıcak/soğuk performans karşılaştırması değildir."}
     </p>}
   </section>;
 }

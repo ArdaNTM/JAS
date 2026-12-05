@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readLocalDocumentBatch } from "../src/documents/readLocalDocument.ts";
+import { inspectLocalDocument, readLocalDocument, readLocalDocumentBatch } from "../src/documents/readLocalDocument.ts";
 import { buildRankedIndex, searchRankedIndex } from "../src/documents/localRankedRetrieval.ts";
 
 test("explicit batch indexes real text in selection order, skipping invalid and blank files", async () => {
@@ -39,4 +39,14 @@ test("batch keeps valid later files when cumulative extracted text would exceed 
   const result = await readLocalDocumentBatch(files, [], (() => { let id = 0; return () => ++id; })(), new AbortController().signal);
   assert.deepEqual(result.sources.map(x => x.preview.name), ["a.txt", "b.txt", "d.txt"]);
   assert.deepEqual(result.skipped.map(x => x.position), [3]);
+});
+
+test("selection preflight displays a bounded basename and never reads document bytes", async () => {
+  const file = { name: "private/rapor\u202e.MD", size: 12, arrayBuffer() { assert.fail("preflight must not read"); } };
+  assert.deepEqual(inspectLocalDocument(file), { name: "rapor.MD", format: "md", size: 12, problem: null });
+  const oversized = { ...file, size: 256 * 1024 + 1 };
+  assert.match(inspectLocalDocument(oversized).problem, /256 KB/);
+  await assert.rejects(readLocalDocument(oversized, 1, new AbortController().signal), /256 KB/);
+  assert.match(inspectLocalDocument({ ...file, name: "invalid.exe" }).problem, /TXT/);
+  assert.equal(inspectLocalDocument({ ...file, size: NaN }).size, null);
 });

@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T01:38:11.092062+00:00",
-  "git_commit": "98c293c3b198192dd03fae306643ccc9c4d16091",
+  "generated_at": "2026-12-05T02:06:40.130993+00:00",
+  "git_commit": "792480389ce3ce78b45f3d002f893a207130f47b",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:d4f7056f7c125efc88dc7fc96f1f1f28817e6e7f34497a07ed0bb06fa4fcb598",
-  "file_count": 610,
+  "release_digest": "sha256:4271066b7dda8d076a4a212854405516030351f7647e53d38a6a31a43a90c390",
+  "file_count": 616,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "94c25178eb9de47d94beb5974b6b42c7013b4f2f0ba10580455c51c7a2fafd74"
+      "sha256": "14ed1adcf3d05cbaac966836098d6e55d3f8dc3140451466a774adafa4c3e445"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -114,7 +114,7 @@
     },
     {
       "path": "aura-ui/src/astral-hud.css",
-      "sha256": "7247ae248732c337013da7a3121234b13c9887d70c0a93d2af7acd8d34f055e7"
+      "sha256": "985af1ad74324ef47d94ddddc3154f156fe3bbdbdeb6679fc7cc541ad2238e1c"
     },
     {
       "path": "aura-ui/src/AuraJarvisBridge.tsx",
@@ -170,7 +170,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralAtmosphere.tsx",
-      "sha256": "50fc2c1f1d673c0773293389d63b5510020a8ee040e304abe107c29fd807c98c"
+      "sha256": "131f16af721fd6b5f6c5e8189f97f6e337ed87618f6a23579c9e2a68195dc9d8"
     },
     {
       "path": "aura-ui/src/components/astralCalmSession.ts",
@@ -234,7 +234,7 @@
     },
     {
       "path": "aura-ui/src/components/EvolutionReviewPanel.tsx",
-      "sha256": "15788121af9b292146819e03fa0cf9e7397326706ae67743221c6c16d880f6bf"
+      "sha256": "cf742b2ba73b70829a37e0f10f3dfbfb018a620a7a9956e935f4fbe9bcaf3fe2"
     },
     {
       "path": "aura-ui/src/components/hologramIntent.ts",
@@ -253,6 +253,10 @@
       "sha256": "db9c2f5575040da0d9b13403ef0937886b7da6f05a30158a215708a9482f6851"
     },
     {
+      "path": "aura-ui/src/components/LocalAsteroidPreview.tsx",
+      "sha256": "8b0f7da2927fdf5725d4465e5404312484ccff72762318bcce7f7774663632b8"
+    },
+    {
       "path": "aura-ui/src/components/LocalCalendarDraftEditor.tsx",
       "sha256": "9e77700f10d6397be4237091304e72487b0a5157de0c81626d624099faa89651"
     },
@@ -262,11 +266,15 @@
     },
     {
       "path": "aura-ui/src/components/LocalDocumentPreview.tsx",
-      "sha256": "783fddf6371b179d407b6a6f485764f25562052f86cb35d2ab45f6b61a6f88e9"
+      "sha256": "a795d017e7a04552f30c29037b0a4795d7d09dcf6169f4d2a62a9bcc4df3b1f5"
     },
     {
       "path": "aura-ui/src/components/LocalGlbPreview.tsx",
       "sha256": "5591e5d7239ea45288cdb9234eb7603cba1858acf2e5ae8ddf33bf93ad6decd3"
+    },
+    {
+      "path": "aura-ui/src/components/LocalLineRevision.tsx",
+      "sha256": "2e8e333f2df3cdbe78f7ecf4417d8d0f1bb91603beb91f1ab8d15538cc221cc1"
     },
     {
       "path": "aura-ui/src/components/LocalMailReview.tsx",
@@ -310,7 +318,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalTtsBenchmark.tsx",
-      "sha256": "ca7b96e6a8a8bb1b6f5032f35631c2e3f2ad301590a653e0d4b04024a034977b"
+      "sha256": "b799521dbda3668d85f6c82332798720dc7ab273a8ae7af1e0eee39b31aa83b8"
     },
     {
       "path": "aura-ui/src/components/LocalWindowPreview.tsx",
@@ -327,6 +335,10 @@
     {
       "path": "aura-ui/src/components/OfflinePhotoStudio.tsx",
       "sha256": "d8f8ef4abacfe07149db1f8b39bfe2609523d46d5eeb56c9fd61a71fb04b3ccf"
+    },
+    {
+      "path": "aura-ui/src/components/quarantineEvidence.ts",
+      "sha256": "a496eac2048356fc4e984e1fe7e8e2736b1a017b8eb1b339f0df7946b1753aad"
     },
     {
       "path": "aura-ui/src/components/SceneCameraPreview.tsx",
@@ -350,7 +362,7 @@
     },
     {
       "path": "aura-ui/src/components/SystemDrawer.tsx",
-      "sha256": "c0c484a17f48f75db581db12593fb19667b6393a07e4d1ccc5cb51517255537f"
+      "sha256": "756b03ce146f1996e28a0b4bbee219ad8584a7efc2f45c1864d611cd3c23e008"
     },
     {
       "path": "aura-ui/src/components/TaskConsole.tsx",
@@ -389,6 +401,10 @@
       "sha256": "4295933ea73946ed9294db0b031a719b94af1abbddaefd67c0435d4b85b43128"
     },
     {
+      "path": "aura-ui/src/documents/localLineRevision.ts",
+      "sha256": "71affc262133e1be8aaddeb4f409850345530ec6e67df38d81cf08c92375d0eb"
+    },
+    {
       "path": "aura-ui/src/documents/localOfficeArchive.ts",
       "sha256": "81deb832550d87c5566a8acf2f4c63437dcd18ac794d1ed15e8c64827168ec68"
     },
@@ -414,7 +430,7 @@
     },
     {
       "path": "aura-ui/src/documents/readLocalDocument.ts",
-      "sha256": "c3276db2e6df8ab97e4b08f023832ddd36e522484c6767cd1b15c58159775cdf"
+      "sha256": "a99bee9d394afa834366c1045f85882fda25f32829dc00387867f39336ece97b"
     },
     {
       "path": "aura-ui/src/documents/readLocalPdf.ts",
@@ -487,6 +503,14 @@
     {
       "path": "aura-ui/src/services/api.ts",
       "sha256": "3573b5800212ca04be5ee549e9b5b7267d3972acdf2368b4fe5fb75cb1d473e9"
+    },
+    {
+      "path": "aura-ui/src/spatial/asteroidFlight.ts",
+      "sha256": "1ea5070df7368da98d5d7f6d9d80ce8efbf673df0b7276a9274e47ae47bd19f9"
+    },
+    {
+      "path": "aura-ui/src/spatial/astralActivity.ts",
+      "sha256": "d96d7c132738bc6f6dca08d736efc36be176f653e0edb48659872e1aa1e306ac"
     },
     {
       "path": "aura-ui/src/spatial/checkLocalHandRuntime.ts",
@@ -566,7 +590,7 @@
     },
     {
       "path": "aura-ui/src/voice/localSttBenchmark.ts",
-      "sha256": "08e1b6a600ce56bd82a484471dc3a8b1eb1b9fcfbc56d1369f7421c84ccadf14"
+      "sha256": "09b3300b7fb7f22927af75046451cd17711a374d66913cd5d697cb909d239e51"
     },
     {
       "path": "aura-ui/src/voice/localTtsBenchmark.ts",

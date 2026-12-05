@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { LOCAL_STT_FIXTURE, measureLocalStt } from "../src/voice/localSttBenchmark.ts";
+import { LOCAL_STT_CORPUS, LOCAL_STT_FIXTURE, measureLocalStt } from "../src/voice/localSttBenchmark.ts";
 
 function wave() {
   const bytes = Buffer.alloc(46);
@@ -20,7 +20,7 @@ function wave() {
   return { mime_type: "audio/wav", audio_base64: bytes.toString("base64") };
 }
 
-test("fixed Turkish phrase is synthesized once; recognition returns only timing and exact match count", async () => {
+test("fixed Turkish phrase is synthesized once; recognition returns only timing and aggregate recognition counts", async () => {
   const signal = new AbortController().signal;
   const times = [10, 112, 200, 264, 325, 360];
   let synthesis = 0, calls = 0;
@@ -40,7 +40,7 @@ test("fixed Turkish phrase is synthesized once; recognition returns only timing 
   });
   assert.equal(synthesis, 1);
   assert.equal(calls, 3);
-  assert.deepEqual(result, { firstRequestMs: 102, followingRequestMs: [64, 35], exactMatches: 2 });
+  assert.deepEqual(result, { firstRequestMs: 102, followingRequestMs: [64, 35], exactMatches: 2, wordErrors: 1, referenceWords: 12 });
 });
 
 test("bad audio never reaches recognition; cancellation does not enqueue more work", async () => {
@@ -60,4 +60,50 @@ test("readiness UI initiates STT explicitly without capture, playback, persisten
   assert.match(source, /onClick=\{\(\) => void measure\("stt"\)\}/);
   assert.match(source, /exactMatches/);
   assert.doesNotMatch(source, /getUserMedia|createObjectURL|new Audio|localStorage|\.play\(|result\.text/);
+});
+
+test("Turkish word edit rate includes deletions and insertions without keeping text", async () => {
+  const predicted = ["", "bugün bugün hava durumu nasıl", "yarın şöyle bir şey söylesem acaba beni tanır mı"];
+  const result = await measureLocalStt({
+    signal: new AbortController().signal,
+    now: () => 0,
+    synthesize: async () => wave(),
+    transcribe: async () => ({ text: predicted.shift(), language: "tr" }),
+  });
+  assert.deepEqual(result, { firstRequestMs: 0, followingRequestMs: [0, 0],
+    exactMatches: 0, wordErrors: 14, referenceWords: 12 });
+});
+
+test("corpus sends three distinct fixed phrases serially, returns aggregate Turkish metrics", async () => {
+  const calls = [];
+  let current = null;
+  const result = await measureLocalStt({
+    profile: "corpus", signal: new AbortController().signal, now: () => 0,
+    synthesize: async phrase => {
+      assert.equal(current, null);
+      calls.push(phrase);
+      current = phrase;
+      return wave();
+    },
+    transcribe: async () => {
+      const text = current.toLocaleUpperCase("tr");
+      current = null;
+      return { language: "tr", text };
+    },
+  });
+  assert.deepEqual(calls, [...LOCAL_STT_CORPUS]);
+  assert.equal(new Set(calls).size, 3);
+  assert.deepEqual(result, { firstRequestMs: 0, followingRequestMs: [0, 0],
+    exactMatches: 3, wordErrors: 0, referenceWords: 13 });
+});
+
+test("corpus abort stops synthesis and recognition of further phrases", async () => {
+  const controller = new AbortController();
+  const synthesized = [];
+  await assert.rejects(() => measureLocalStt({
+    profile: "corpus", signal: controller.signal,
+    synthesize: async phrase => { synthesized.push(phrase); return wave(); },
+    transcribe: async () => { controller.abort(); return { language: "tr", text: "" }; },
+  }), { name: "AbortError" });
+  assert.deepEqual(synthesized, [LOCAL_STT_FIXTURE]);
 });
