@@ -131,3 +131,7 @@ Tutarlı üç görünüşten hesaplanan dış boyutlarla kullanıcı ayrı bir d
 
 ### Düzenlenebilir temsili kutu dosyası
 - Yerel JSON v1 yalnız üç milimetre boyutunu saklar; PNG, yol veya kaynak ölçüleri aktarılmaz. İndirilen taslak üç görünüşü yeniden hesaplamadan açılabilir. Kullanıcı dosyadaki boyutları görüp “Dosyadaki boyutları düzenleyiciye al” dediğinde çalışma kopyası değişir. Geçersiz, eski/gelecek sürüm veya 1.024 bayttan büyük dosya düzenleyiciyi değiştirmez. Gerçek File → düzenlenebilir taslak → yeni ağ ölçümü ES-058 ile doğrulandı; gerçek Windows seçici ve indirme bekliyor.
+
+### Temsili kaide ve kutu yerleşimi
+
+Açık yerel kutu taslağında isteğe bağlı kaide genişliği, derinliği, X/Z kaydırması ve üst yüzeyden yükseklik girilir. Açık kontrol düğmesi iki gerçek kutu ağının ortak eksen sınırlarını ölçer; yatay örtüşme, dikey fark ve dört yandaki taşma ayrı gösterilir. Değişen giriş eski sonucu kaldırır. Türkçe önizleme ve ES-059 sentetik yerleşim senaryoları otomatik doğrulanır; gerçek Windows etkileşimi, yük, denge ve üretim doğrulanmadı. İnceleme taslağın ölçülerini ve mevcut dosya çıktısını değiştirmez.
