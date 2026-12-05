@@ -29,6 +29,15 @@ test("production shelf panel keeps its export gated behind the Turkish review", 
     const { default: Panel, DeskShelfFront } = await server.ssrLoadModule("/src/components/LocalDeskShelf.tsx");
     const initial = renderToStaticMarkup(createElement(Panel));
     assert.match(initial, /Raf ölçülerini incele/);
+    assert.match(initial, /Türkçe komutla raf ölçüsünü düzenle/);
+    assert.doesNotMatch(initial, /Ölçüyü uygula/);
+    const { default: VoiceReview } = await server.ssrLoadModule("/src/components/VoiceTranscriptReview.tsx");
+    const voice = pending => renderToStaticMarkup(createElement(VoiceReview, {
+      pending: { text: pending, source: "microphone" }, blocked: false, chatDraft: "", taskDraft: "",
+      onChat() {}, onTask() {}, onDiscard() {}, onShortcut() {}, onShelfPreview() {},
+    }));
+    assert.match(voice("Rafın derinliğini 250 mm yap"), /Raf ölçüsü önizlemesini aç/);
+    assert.doesNotMatch(voice("Rafın derinliğini 250 ölç"), /Raf ölçüsü önizlemesini aç/);
     assert.doesNotMatch(initial, /GLB olarak indir|Raf değişikliğini geri al|<svg/);
     const reviewed = renderToStaticMarkup(createElement(DeskShelfFront, { draft: designDeskShelf(SAMPLE_SHELF) }));
     assert.match(reviewed, /330 × 105 mm/);

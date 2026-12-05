@@ -65,6 +65,7 @@ const rows = [
   ["ES-063", "montaj", "otomatik", "Temsili masa rafı", "Simetrik destek payını 20 mm'den 35 mm'ye değiştir ve rafı GLB olarak aç.", "Tabla dış ölçüsü kalmalı, açıklık 330 mm'den 300 mm'ye inmeli; üç ağ ve aşırı pay reddi doğrulanmalı.", "Gerçek GLB açıklığı, üç parça etiketi ve sınır reddi"],
   ["ES-064", "montaj", "otomatik", "Masa rafı ve kutu-kaide", "İki gerçek montajı ayrılan alana göre karşılaştır.", "Rafta yalnız derinlikte 5 mm eksik; yandan kaymış kutuyla toplam kaide genişliği 100 mm olmalı.", "Ağdan ölçülen üç boyut, eksik pay ve geçersiz ölçü reddi"],
   ["ES-065", "montaj", "otomatik", "Temsili rafın oturum geçmişi", "Rafın derinliğini ve destek payını incele; bir geçersiz adımı reddet, sonra geri al ve yinele.", "Yeniden açılan GLB ağlarında önceki 210 mm derinlik ve 330 mm açıklık; yinelemede 250 mm derinlik ve 300 mm açıklık doğrulanmalı.", "İki gerçek GLB ve geçersiz işlemden sonra korunan geçmiş"],
+  ["ES-066", "ses", "otomatik", "Temsili rafın Türkçe ölçü komutu", "Sentetik ses metninde yanlış algılanan bir kelimeyi düzeltip raf derinliğini önizle; sayısal yazılı komutla karşılaştır.", "İki önizleme de onaydan önce geçmişi değiştirmemeli. Onaydan sonra yeniden açılan GLB 250 mm ölçülmeli; eski önizleme reddedilmeli.", "Yeniden açılan GLB ağı, değişmeyen ilk geçmiş ve eski önizleme reddi"],
 ];
 
 export const engineeringTasks = Object.freeze(rows.map(([id, area, evidence, fixture, input, check, artifact]) =>

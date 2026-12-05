@@ -3,6 +3,7 @@ import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
 import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, Quaternion, Vector3 } from "three";
 import { designDeskShelf, makeDeskShelf, reviewDeskShelfDimensions, SAMPLE_SHELF } from "../src/spatial/deskShelf.ts";
+import { confirmShelfDimensionCommand, parseShelfDimensionCommand, previewShelfDimensionCommand } from "../src/spatial/deskShelfCommand.ts";
 import { startGeometryHistory, stepGeometryRevision } from "../src/spatial/geometryRevisionHistory.ts";
 import { inspectAssemblyEnvelope } from "../src/spatial/assemblyEnvelopeFit.ts";
 import { reviewCreativePartMesh } from "../src/components/creativeMeshReview.ts";
@@ -532,6 +533,37 @@ const cases = {
       assert.deepEqual(restored, { depthMm: 210, gapMm: 330 });
       assert.deepEqual(reapplied, { depthMm: 250, gapMm: 300 });
       return { restored, reapplied, invalidRejected: true };
+    } finally {
+      if (previousReader === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = previousReader;
+    }
+  },
+  "ES-066": async () => {
+    const history = startGeometryHistory();
+    const captured = stageVoiceReview(null, "Rafın derinliğini iki yüz el milimetre yap", "microphone");
+    assert.equal(parseShelfDimensionCommand(captured.text), null);
+    const reviewed = captured.text.replace("yüz el ", "yüz elli ");
+    const voice = previewShelfDimensionCommand(history, parseShelfDimensionCommand(reviewed));
+    const typed = previewShelfDimensionCommand(history, parseShelfDimensionCommand("Rafın derinliğini 250 mm yap"));
+    assert.deepEqual(voice.geometry, typed.geometry);
+    assert.equal(history.current, null);
+    const applied = confirmShelfDimensionCommand(history, voice);
+    assert.equal(confirmShelfDimensionCommand(applied, typed), null);
+    assert.equal(stepGeometryRevision(applied, "undo").current.dimensions.depth, 210);
+    const previousReader = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); });
+      }
+    };
+    try {
+      const { parts, assembly } = readLocalGlbModel(await exportCreativeGlb(makeDeskShelf(applied.current)));
+      assert.equal(parts.length, 3);
+      assert.equal(assembly.totalTriangles, 36);
+      const positions = assembly.points.map(point => point[2]);
+      const depthMm = Math.round(1000 * (Math.max(...positions) - Math.min(...positions)));
+      assert.equal(depthMm, 250);
+      return { depthMm, staleRejected: true, equivalent: true, untouchedUntilConfirmation: true };
     } finally {
       if (previousReader === undefined) delete globalThis.FileReader;
       else globalThis.FileReader = previousReader;
