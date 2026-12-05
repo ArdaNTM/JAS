@@ -127,3 +127,7 @@ Kullanıcı panelin içindeki “Panel konumu” seçenekleriyle aynı açık pa
 ### 3B sahne yalnız gerektiğinde yeniden çizilir
 
 Ev ve benzeri sabit yerel sahneler ilk çizimden sonra boşta kare istemez. Fare, el hareketi, yakınlaştırma, görünüm, boyut veya parça değişikliği çizimi yeniden başlatır; kısa parça geçişinden sonra tam konum çizilir. Duraklatılmış motor ve azaltılmış animasyon da boşta bekleyebilir; kullanıcının çalıştırdığı motor animasyonu görünürken devam eder. Gizli sekmede çizim iptal edilir ve dönüşte geçen gizli süre konuma uygulanmaz. Kamera ve algılama davranışı değişmez. Zamanlayıcı ve gerçek giriş bağlantıları otomatik sınandı; canlı Windows GPU, kare süresi ve el akıcılığı ölçülmedi.
+
+### Yerel görüntü kopyasını kırpma
+
+Seçilen PNG veya JPEG’in en fazla 1280 piksel kenarlı çalışma kopyasında sol, üst, genişlik ve yükseklik sınanır. Kırpma ancak “Kırpmayı önizle” düğmesine basılınca düzenlenen kopyaya uygulanır; özgün önizleme ve dosya değişmez. Uygulanmış kırpma ve renk ayarları aynı piksel yordamıyla önizlenir ve kullanıcı PNG indirmesini seçerse kullanılır. Geri alma yalnız kırpmayı kaldırabilir. Gerçek RGBA dizisi ve tuvale yazılan çıktı benzetimle sınandı; canlı Windows dosya seçici ve yerel PNG indirme doğrulanmadı.
