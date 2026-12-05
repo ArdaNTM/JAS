@@ -72,3 +72,14 @@ Aynı oturumda iki açık soruyu denemek için #340 (kamera kare bekleme, tutuş
 ### Tek el döndürme hassasiyeti
 - 3B kamera panelinde İnce / Normal / Geniş ayarı yalnız tek el döndürmesini değiştirir. Normal önceki davranıştır. Ayar aktif el kontrolü sırasında kilitlidir; yalnız bu panel oturumunda tutulur. İmleç, seçim, çimdikleme, iki el yakınlaştırma ve OCR değişmez.
 - Test: gerçek yerel el kontrol koduna aynı sentetik iz uygulanır; hassasiyet oranları, sıçrama sınırı ve el kaybından sonra sıfırdan seçim karşılaştırılır. Bu, fiziksel kamera performansı veya Windows akıcılığı ölçümü değildir.
+- Görsel yerleşim taslağı: “Sahneye odaklan”, model alanını büyütür ve açık kamera ile inceleme panellerini aşağı alır. Aynı kamera oturumu/izinleri ve model tutuşu korunur; özellik kendi başına kamera açmaz, kapatmaz veya tam ekrana geçmez. Mavi evde fareyle ve açık el kontrolüyle yerleşim değişimini, dar ekranı, klavye odağını ve yeni sahnenin varsayılana dönüşünü canlı doğrula. Canlı Windows veya performans kabulü bekliyor.
+- Hafif çizim: kullanıcı 3B araç çubuğundan yalnız çizim tamponunun piksel yoğunluğunu 1× ile sınırlayabilir; varsayılan yüksek yoğunluk korunur ve tekrar tıklayınca geri gelir. 800×500 CSS piksel ve 2× cihaz yoğunluğunda örnek WebGL tamponu 1.225.000 yerine 400.000 piksel işaretler; GPU/FPS ölçümü değildir. Yerleşim, model, dışa aktarma ve kamera ayarları değişmez. Odak görünümü, fare ve kamera ile canlı karşılaştırmayı kullanıcı hazır olduğunda yap.
+
+## Ayrılmış 3B karşılaştırma: çizim yükü ve el girişi
+
+Bu taslak #363 ve #349'un doğrulanmış uçlarını birleştirir. Tek mavi ev oturumunda odak, 1× çizim, ayna ve tek-el hassasiyeti birlikte kullanılabilir. #343 ayrı kamera/ses karşılaştırmasının değişmemiş tabanıdır; bu taslak kurulum veya performans kabulü değildir.
+
+1. Yalnız ayrı D: test kopyasında aynı mavi ev, pencere, ekran ve kamera ile #343 tabanındaki fare/el karşılaştırmasını tekrarla. Kendi izninle önce kamerayı, sonra el kontrolünü aç.
+2. Yerleşimi sabit tut; önce fare, sonra tek el ile Hafif çizim kapalı/açık iken aynı hareketi dene. Ekrandaki akıcılığı ve el sonucu aralığını ayrı değerlendir. Bu sırada ayna ve Normal hassasiyeti değiştirme. Çizim seçeneğini değiştirirken kamera/işaretçi oturumu açık kalmalı.
+3. Ayrı geçişte sabit çizim ve yerleşim ile, el kontrolü durmuşken İnce veya Geniş seç, sonra tekrar başlat. Bu yalnız dönüş miktarıdır, FPS veya model doğruluğu artışı değildir. Odak görünümünü bağımsız, kamera çalışırken değiştir; açık kontrol paneli kapanmamalı.
+4. Test sonunda kamerayı durdur. Yalnız kullanıcı isterse sayı veya gözlemi paylaş; kamera görüntüsü paylaşımı, kaydı veya ana kurulum değişikliği gerekmez.

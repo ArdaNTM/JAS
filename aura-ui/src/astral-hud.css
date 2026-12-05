@@ -180,3 +180,16 @@
 .astral-atmosphere[data-paused="true"] :is(.astral-orbit-outer, .astral-orbit-inner, .astral-particles i) {
   animation-play-state: paused;
 }
+
+/* Focus mode is layout-only: keep camera controls mounted and move both side panels under the model. */
+.astral-hologram[data-scene-focus="true"] .astral-scene-layout-with-camera,
+.astral-hologram[data-scene-focus="true"] .astral-engine-workbench {
+  grid-template-columns:minmax(0,1fr);
+}
+.astral-hologram[data-scene-focus="true"] .astral-scene-camera { grid-row:auto; }
+.astral-hologram[data-scene-focus="true"] .astral-hologram-viewport {
+  height:clamp(310px,62vh,700px);
+}
+@media (max-height:520px) {
+  .astral-hologram[data-scene-focus="true"] .astral-hologram-viewport { height:clamp(245px,68vh,380px); }
+}
