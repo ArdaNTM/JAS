@@ -1,17 +1,11 @@
 import { useState } from "react";
 import TranscriptTaskReview from "./TranscriptTaskReview";
-import { appendReviewedText, COMPOSER_TEXT_LIMIT, voiceHudShortcut, type ReviewedTranscript, type VoiceHudShortcut } from "../voice/reviewTranscript";
+import { appendReviewedText, COMPOSER_TEXT_LIMIT, HUD_SHORTCUT_LABELS, voiceHudShortcut, type ReviewedTranscript, type VoiceHudShortcut } from "../voice/reviewTranscript";
 
 const CAPTURE_LABELS = {
   microphone: "Mikrofon",
   continuous: "Sürekli dinleme",
   "full-duplex": "Çift yönlü ses",
-};
-
-const SHORTCUT_LABELS = {
-  status: "Sistem durumunu göster",
-  capabilities: "Yetenek merkezini aç",
-  hud: "Ana ekrana dön",
 };
 
 export default function VoiceTranscriptReview({ pending, blocked, chatDraft, taskDraft, onChat, onTask, onDiscard, onShortcut }: {
@@ -52,7 +46,7 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
           Görev taslağına ekle
         </button>
         {shortcut && <button type="button" className="astral-pill" disabled={blocked} onClick={() => onShortcut(shortcut)}>
-          Yerel kısayol: {SHORTCUT_LABELS[shortcut]}
+          Yerel kısayol: {HUD_SHORTCUT_LABELS[shortcut]}
         </button>}
         {reviewed !== pending.text && <button type="button" className="astral-pill" onClick={() => setReviewed(pending.text)}>
           Algılanan metne dön

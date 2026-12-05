@@ -22,3 +22,9 @@ Bu izole aday yerel el kesintisi ve yanıt sürelerini aynı sürümde gösterir
 4. **Sonuç:** Yalnız aday commit’ini, başarılı/başarısız adımı, sayısal süre veya sayaç özetini ve gözlenen davranışı paylaş. Görüntü, ses ya da konuşma metni gerekmez. Bir test başarısız olursa çalışan AURA kurulumu olduğu gibi kalır.
 
 Birleşik otomatik sınama sentetik cihaz olaylarında iki akışın sayaçlarını ve temizleme sınırlarını kontrol eder. Gerçek kamera, mikrofon, hoparlör, GPU, Windows ve daha akıcı el kontrolü henüz doğrulanmadı.
+
+## Ayrı klavye ve Türkçe gezinme turu
+
+Bu geliştirme adayı gerçek Windows kabulü yerine geçmez. Sensörleri açmadan mavi evde Tab ile 3B görünüme ulaş; yön tuşu, artı/eksi ve Home’u dene. Bir sonraki Tab sahneyi terk etmeli; Görev / 3B alanına dönünce aynı tuşlar metin düzenlemeyi veya sayfa gezinmesini engellememeli. Çok satırlı taslağı gönderme: önce paragrafların görünmesini kontrol et. Ardından ayrı bir boş taslakta “Ajandamı göster” komutunu gönder. Yalnız açık yerel ajanda paneli görünmeli; hiçbir takvim dosyası seçilmemeli veya görev oluşturulmamalı. Sesle aynı kısayolu daha sonra, yalnız açık bir mikrofon oturumunda, ses incelemesindeki ayrı düğmeyle dene.
+
+İsteğe bağlı 3B çizim ölçümü çalıştırılırsa önce boşta, sonra odaklı tuşlarla hareket ederken ayrı on saniyelik deneme yap. Ölçümde ana iş parçacığı süresini kamera FPS’i, GPU veya algılama gecikmesi diye yorumlama. Ana uygulama ve birleştirilmiş bileşenler gerçek Vite sunucu görünümünde cihaz isteği olmadan doğrulandı; gerçek odak geçişi ve Windows ayrıca bekliyor.
