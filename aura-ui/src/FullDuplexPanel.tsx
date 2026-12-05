@@ -2,11 +2,12 @@ import { useState } from "react";
 import { getVoiceReadiness, type VoiceReadiness } from "./api/client";
 import LocalTtsBenchmark from "./components/LocalTtsBenchmark";
 import type { useFullDuplexAura } from "./voice/useFullDuplexAura";
+import type { ConversationReplyTiming } from "./voice/conversationReplyTiming";
 
 type FullDuplexController = ReturnType<typeof useFullDuplexAura>;
 
-export default function FullDuplexPanel({ voice, goal, replayActive = false, conversationStartBlocked = false }: {
-  voice: FullDuplexController; goal: string; replayActive?: boolean; conversationStartBlocked?: boolean;
+export default function FullDuplexPanel({ voice, goal, replayActive = false, conversationStartBlocked = false, replyTiming = null }: {
+  voice: FullDuplexController; goal: string; replayActive?: boolean; conversationStartBlocked?: boolean; replyTiming?: ConversationReplyTiming | null;
 }) {
   const [visionConsent, setVisionConsent] = useState(false);
   const [readiness, setReadiness] = useState<VoiceReadiness | null>(null);
@@ -46,7 +47,7 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
     <section className="mx-auto mt-6 w-full max-w-5xl rounded border border-cyan-950/80 bg-slate-950/70 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="text-[9px] font-bold tracking-[.25em] text-cyan-500">FULL-DUPLEX / ALGILAMA</div>
+          <div className="text-[9px] font-bold tracking-[.25em] text-cyan-500">KARŞILIKLI SES VE ALGILAMA</div>
           <div className="mt-1 text-xs text-cyan-100">
             {voice.active ? (voice.speaking ? (voice.conversationActive ? "AURA KONUŞUYOR — İSTERSEN SESİ KES" : "AURA KONUŞUYOR — ARAYA GİREBİLİRSİN")
               : voice.conversationActive ? "KARŞILIKLI SOHBET — MİKROFON AÇIK" : "MİKROFON DİNLİYOR") : "OTURUM KAPALI"}
@@ -105,6 +106,36 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
         </div>}
         {voice.active && voice.wakeDetected && <p role="status">Uyandırma kelimesi algılandı. Komut gönderilmedi.</p>}
       </section>
+      {voice.active && voice.captureTiming && (
+        <details className="mt-3 rounded border border-cyan-950 p-3 text-xs">
+          <summary className="cursor-pointer">Son başarılı ses tanıma ölçümü</summary>
+          <dl className="mt-2">
+            <dt>Konuşma sonunu algılama</dt><dd>{Math.round(voice.captureTiming.endDetectionMs)} ms</dd>
+            <dt>Kaydı kapatma ve hazırlama</dt><dd>{Math.round(voice.captureTiming.recordingFinalizeMs)} ms</dd>
+            <dt>Yerel ses tanıma isteği ve yanıtı</dt><dd>{Math.round(voice.captureTiming.localRecognitionRoundTripMs)} ms</dd>
+            <dt>Son algılanan sesten metne</dt><dd>{Math.round(voice.captureTiming.totalMs)} ms</dd>
+          </dl>
+          <p>Bu ölçüm AURA’nın yanıt süresini veya ilk sesini içermez. Süreler yalnızca bu oturumda görünür.</p>
+        </details>
+      )}
+      {voice.active && voice.conversationActive && replyTiming && (
+        <details className="mt-3 rounded border border-cyan-950 p-3 text-xs">
+          <summary className="cursor-pointer">Son sesli sohbet yanıtının süreleri</summary>
+          <dl className="mt-2">
+            <dt>Tanıma sonrası ilk yanıt metni</dt><dd>{Math.round(replyTiming.firstTextMs)} ms</dd>
+            {replyTiming.completedTextMs !== null && <>
+              <dt>İlk metinden yanıtın tamamlanmasına</dt><dd>{Math.round(replyTiming.completedTextMs - replyTiming.firstTextMs)} ms</dd>
+            </>}
+            {replyTiming.firstSpeechDispatchMs !== null && <>
+              <dt>Tanıma sonrası ilk seslendirme isteği</dt><dd>{Math.round(replyTiming.firstSpeechDispatchMs)} ms</dd>
+            </>}
+            {replyTiming.firstSpeechResponseMs !== null && replyTiming.firstSpeechDispatchMs !== null && <>
+              <dt>İlk seslendirme isteği ile yerel sunucu yanıtı arası</dt><dd>{Math.round(replyTiming.firstSpeechResponseMs - replyTiming.firstSpeechDispatchMs)} ms</dd>
+            </>}
+          </dl>
+          <p>Bu değerler yalnızca bu oturumda görünür. İlk sesin duyulduğu anı ölçmez.</p>
+        </details>
+      )}
       {!voice.conversationActive && voice.transcript && (
         <div className="mt-3 rounded border border-cyan-950 p-3">
           <div className="text-[8px] tracking-[.2em] text-slate-500">SON STT TRANSKRİPSİYONU</div>

@@ -11,3 +11,28 @@ Bu belge kurulum izni veya canlı test sonucu değildir. Öncelik, aday sürüm�
 7. **Evrim:** Araştırma ve hareket azaltma denemelerinin testte geçmesi, canlı otomatik evrim demek değildir. Mevcut uzak depolamayı veya izin kurallarını değiştirme; izinsiz zamanlayıcı, ağ erişimi veya arka plan kurulumunu açma.
 
 Kabulden sonra yalnızca doğrulanmış aday aktarılır. Her başarısız kontrolde hangi adımın durduğu ve önceki kurulumun değişip değişmediği yazılır.
+
+## Ayrı ölçüm turları: mavi ev ve Türkçe konuşma
+
+Bu izole aday yerel el kesintisi ve yanıt sürelerini aynı sürümde gösterir. Aşağıdaki turları ayrı yap; ikinci tur için kamera gerekmez. Hiçbir ölçüm tek başına gecikmenin nedenini kanıtlamaz.
+
+1. **Mavi ev:** Aynı görüntü alanında fareyle döndürmeyi, sonra el kontrolünü ayrıca açıp on saniye tutarak döndürmeyi karşılaştır. Normal bırakma, elin kadrajdan çıkması ve yeniden tutmayı ayrı dene. Kaynak örneği aralığı, algılayıcının işlediği kareler ve aktif tutuşu sıfırlayan olaylar ayrı değerlerdir. Normal bırakma bir kesinti olarak sayılmamalı; uygun el bulunmayan işlenmiş kareyi zaman aşımıyla karıştırma. El kontrolü kapanınca tanıyı, kamera kapanınca görüntüyü görmemelisin.
+2. **Tek seferlik ses:** İzin verip ses ölçümünü aç. Aynı Türkçe cümleyi önce soğuk, sonra en az üç sıcak denemede kullan. “Durdur”dan yazının gelmesine kadar geçen süreyi ayrı yaz. İptal edilen denemeyi toplama katma.
+3. **İki yönlü sohbet:** Ayrı sohbet oturumunda kabul edilen metinden ilk yanıta, ilk yanıttan metin akışının tamamlanmasına ve seslendirme isteğinden yerel sunucu yanıtına kadar olan değerleri not al. Bir yanıtta tamamlanmadan susturmayı dene; metin devam etmeli, susturulan eski ses kendiliğinden başlamamalı. Sunucu yanıtı veya tarayıcı ses zamanlaması hoparlörde duyulan an değildir. Canlı duyulan tepkiyi ayrı kaydet.
+4. **Sonuç:** Yalnız aday commit’ini, başarılı/başarısız adımı, sayısal süre veya sayaç özetini ve gözlenen davranışı paylaş. Görüntü, ses ya da konuşma metni gerekmez. Bir test başarısız olursa çalışan AURA kurulumu olduğu gibi kalır.
+
+Birleşik otomatik sınama sentetik cihaz olaylarında iki akışın sayaçlarını ve temizleme sınırlarını kontrol eder. Gerçek kamera, mikrofon, hoparlör, GPU, Windows ve daha akıcı el kontrolü henüz doğrulanmadı.
+
+## Ayrı klavye ve Türkçe gezinme turu
+
+Bu geliştirme adayı gerçek Windows kabulü yerine geçmez. Sensörleri açmadan mavi evde Tab ile 3B görünüme ulaş; yön tuşu, artı/eksi ve Home’u dene. Bir sonraki Tab sahneyi terk etmeli; Görev / 3B alanına dönünce aynı tuşlar metin düzenlemeyi veya sayfa gezinmesini engellememeli. Çok satırlı taslağı gönderme: önce paragrafların görünmesini kontrol et. Ardından ayrı bir boş taslakta “Ajandamı göster” komutunu gönder. Yalnız açık yerel ajanda paneli görünmeli; hiçbir takvim dosyası seçilmemeli veya görev oluşturulmamalı. Sesle aynı kısayolu daha sonra, yalnız açık bir mikrofon oturumunda, ses incelemesindeki ayrı düğmeyle dene.
+
+İsteğe bağlı 3B çizim ölçümü çalıştırılırsa önce boşta, sonra odaklı tuşlarla hareket ederken ayrı on saniyelik deneme yap. Ölçümde ana iş parçacığı süresini kamera FPS’i, GPU veya algılama gecikmesi diye yorumlama. Ana uygulama ve birleştirilmiş bileşenler gerçek Vite sunucu görünümünde cihaz isteği olmadan doğrulandı; gerçek odak geçişi ve Windows ayrıca bekliyor.
+
+## Ayrı Türkçe raf düzenleme turu
+
+1. Kamera ve mikrofon kapalıyken Görüntü stüdyosundaki temsili rafı aç. “Rafın derinliğini 250 mm yap” komutunu yaz. Önizlemede 210 → 250 mm görünmeli; vazgeçince değişiklik uygulanmamalı. Yeniden önizleyip “Ölçüyü uygula” de. Geri alma 210 mm’ye dönmeli.
+2. Daha sonra izinli bir mikrofon oturumunda “Rafın derinliğini iki yüz elli milimetre yap” de. Ses metnini kontrol edip gerekirse düzelt; “Düzeltme yerine git” yalnızca seçimi değiştirmeli. “Raf ölçüsü önizlemesini aç” görevi göndermez ve ölçüyü değiştirmez. “Ölçüyü uygula” ayrı kalmalı.
+3. Mikrofonu kapat. Yanlış birim ve birden fazla talebi bir arada dene: geçerli raf önizlemesi oluşmamalı. Ayrı “Ajandamı göster” kısayolu raf yerine ajandayı açmalı. Sonuçta yalnız gözlenen davranış, aday sürümü ve gerekiyorsa sayısal ölçüyü kaydet.
+
+Otomatik sınamada sentetik metin, düzeltmeye gitme, yanlış birim reddi, taslak sınırı, onay, geri alma ve farklı Türkçe yolların sunucu tarafı görünümü kullanıldı. Gerçek tarayıcı odağı, mikrofon ve Windows fiziksel testleri açık.

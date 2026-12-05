@@ -20,7 +20,7 @@ test("paused visualization reuses exactly six computed poses across 120 drawing 
 test("motor pose work exists only in the motor render path; the renderer keeps drawing", () => {
   const panel = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
   assert.match(panel, /const motorPoses = modelId === "motor-v1" \? createMotorScenePoseCache\(\) : null/);
-  const animation = panel.slice(panel.indexOf("const animate ="), panel.indexOf("    animate();"));
+  const animation = panel.slice(panel.indexOf("const animate ="), panel.indexOf("    const frames = createAstralFrameScheduler"));
   assert.match(animation, /const poses = motorPoses\?\.\(degrees\)/);
   assert.doesNotMatch(animation, /getCylinderPose\(/);
   assert.match(animation, /renderer\.render\(scene, camera\)/);

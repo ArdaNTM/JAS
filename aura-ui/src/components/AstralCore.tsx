@@ -1,17 +1,25 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { astralCalmSession, wantsStaticAstralCore } from "./astralCalmSession";
+import { createAstralFrameScheduler } from "./astralFrameScheduler";
+import type { VoiceSessionState } from "../voice/sessionState";
 import "./astral-calm-session.css";
 
-type Props = { state: string; amplitude: number; docked: boolean };
+type Props = { state: VoiceSessionState; amplitude: number; docked: boolean };
 const TAU = Math.PI * 2;
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 const RUNES = ["◇","⟐","✧","△","⊙","⌁","✦","○","⟡","▽","⋈","⊕"];
+const labels: Record<VoiceSessionState, string> = {
+  idle: "Hazır", listening: "Dinliyor", speaking: "Konuşuyor", processing: "İşliyor",
+  responding: "Yanıt hazırlıyor", awaiting_approval: "Onay bekliyor", error: "Hata",
+};
 const clamp = (n: number) => Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
 
 export default function AstralCore({ state, amplitude, docked }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const calmSetting = useSyncExternalStore(astralCalmSession.subscribe, astralCalmSession.snapshot);
-  const [osReducesMotion, setOsReducesMotion] = useState(() => window.matchMedia(REDUCED_MOTION).matches);
+  const invalidateFrame = useRef<() => void>(() => {});
+  useEffect(() => { invalidateFrame.current(); }, [state]);
+  const calmSetting = useSyncExternalStore(astralCalmSession.subscribe, astralCalmSession.snapshot, () => "system" as const);
+  const [osReducesMotion, setOsReducesMotion] = useState(() => typeof window !== "undefined" && window.matchMedia(REDUCED_MOTION).matches);
   const calm = wantsStaticAstralCore(calmSetting, osReducesMotion);
   const input = useRef({ state, amplitude });
   input.current = { state, amplitude };
@@ -31,7 +39,7 @@ export default function AstralCore({ state, amplitude, docked }: Props) {
     let sampleTime = -Infinity;
     let sampleSource = "";
     const receive = (event: Event) => {
-      if (wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches)) return;
+      if (document.hidden || wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches)) return;
       const detail = (event as CustomEvent<{ source: string; bands: number[] }>).detail;
       if (!detail || !Array.isArray(detail.bands) || detail.bands.length !== 64) return;
       const speaking = input.current.state === "speaking";
@@ -41,13 +49,14 @@ export default function AstralCore({ state, amplitude, docked }: Props) {
       sampleTime = performance.now();
     };
     window.addEventListener("aura:audio-spectrum", receive);
-    let frame = 0, energy = 0, width = 480, previous = 0, elapsed = 0;
+    let energy = 0, width = 480, previous = 0, elapsed = 0;
     const resize = () => {
       width = element.clientWidth || 480;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       element.width = Math.round(width * dpr);
       element.height = Math.round(width * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      invalidateFrame.current();
     };
     const observer = new ResizeObserver(resize);
     observer.observe(element);
@@ -67,10 +76,8 @@ export default function AstralCore({ state, amplitude, docked }: Props) {
       ctx.stroke();
     };
     const draw = (now: number) => {
-      frame = requestAnimationFrame(draw);
       const dt = Math.min(.05, Math.max(0, (now - (previous || now)) / 1000));
       previous = now;
-      if (document.hidden) return;
       const staticAudio = wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches);
       if (!reduced.matches) elapsed += dt;
       const t = elapsed;
@@ -175,17 +182,42 @@ export default function AstralCore({ state, amplitude, docked }: Props) {
       ctx.shadowBlur = 0; arc(r * .39, 0, TAU, "#75ddea45");
       ctx.restore();
     };
-    frame = requestAnimationFrame(draw);
+    const frames = createAstralFrameScheduler({
+      request: callback => requestAnimationFrame(callback),
+      cancel: handle => cancelAnimationFrame(handle),
+      hidden: () => document.hidden,
+      staticFrame: () => wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches),
+    }, draw);
+    const visibilityChanged = () => {
+      previous = 0;
+      if (document.hidden) {
+        energy = 0;
+        spectrum.fill(0);
+        sampleTime = -Infinity;
+        sampleSource = "";
+      }
+      frames.visibilityChanged();
+    };
+    invalidateFrame.current = frames.invalidate;
+    document.addEventListener("visibilitychange", visibilityChanged);
+    reduced.addEventListener("change", frames.invalidate);
+    const unsubscribe = astralCalmSession.subscribe(frames.invalidate);
+    frames.invalidate();
     return () => {
-      cancelAnimationFrame(frame); observer.disconnect();
+      invalidateFrame.current = () => {};
+      frames.dispose();
+      observer.disconnect();
+      unsubscribe();
+      reduced.removeEventListener("change", frames.invalidate);
+      document.removeEventListener("visibilitychange", visibilityChanged);
       window.removeEventListener("aura:audio-spectrum", receive);
     };
   }, []);
-  const labels: Record<string, string> = { idle: "STANDBY", listening: "DİNLİYOR", speaking: "KONUŞUYOR", processing: "İŞLİYOR", responding: "YANITLIYOR", awaiting_approval: "ONAY BEKLİYOR", error: "DEGRADED" };
+  const label = labels[state];
   return <>
-    <div className={"astral-core" + (docked ? " astral-docked" : "")} data-state={state} role="img" aria-label={"AURA çekirdek durumu: " + state}>
+    <div className={"astral-core" + (docked ? " astral-docked" : "")} data-state={state} role="img" aria-label={"AURA çekirdek durumu: " + label}>
       <canvas ref={canvas} aria-hidden="true" />
-      <div className="astral-nucleus"><small>{labels[state] ?? state.toUpperCase()}</small><strong>AURA</strong><span>ASTRAL // CORE</span></div>
+      <div className="astral-nucleus"><small>{label}</small><strong>AURA</strong><span>ASTRAL ÇEKİRDEK</span></div>
     </div>
     {!docked && <details className="aura-astral-calm">
       <summary>Hareket ayarı</summary>

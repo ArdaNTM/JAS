@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { createAstralFrameScheduler } from "../src/components/astralFrameScheduler.ts";
+
+test("static frames are demand-only and hidden tabs cancel the animation loop", () => {
+  let hidden = false, still = false, last = 0;
+  const queued = new Map(), draws = [];
+  const scheduler = createAstralFrameScheduler({
+    request(callback) { queued.set(++last, callback); return last; },
+    cancel(id) { assert.ok(queued.delete(id)); },
+    hidden: () => hidden,
+    staticFrame: () => still,
+  }, time => draws.push(time));
+  const tick = time => {
+    assert.equal(queued.size, 1);
+    const [id, callback] = queued.entries().next().value;
+    queued.delete(id);
+    callback(time);
+  };
+  scheduler.invalidate();
+  tick(1);
+  assert.equal(queued.size, 1);
+  hidden = true;
+  scheduler.visibilityChanged();
+  scheduler.invalidate();
+  assert.equal(queued.size, 0);
+  hidden = false;
+  still = true;
+  scheduler.visibilityChanged();
+  tick(200);
+  assert.equal(queued.size, 0);
+  scheduler.invalidate();
+  scheduler.invalidate();
+  tick(201);
+  assert.equal(queued.size, 0);
+  still = false;
+  scheduler.invalidate();
+  tick(202);
+  assert.equal(queued.size, 1);
+  scheduler.dispose();
+  scheduler.invalidate();
+  assert.equal(queued.size, 0);
+  assert.deepEqual(draws, [1, 200, 201, 202]);
+});
+
+test("production Astral Core displays a Turkish state and accessible name without a sensor", async () => {
+  const { default: React } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createServer } = await import("vite");
+  const server = await createServer({
+    root: fileURLToPath(new URL("..", import.meta.url)), configFile: false,
+    server: { middlewareMode: true, ws: false }, appType: "custom", esbuild: { jsx: "automatic" },
+  });
+  const priorWindow = globalThis.window;
+  try {
+    globalThis.window = { matchMedia: () => ({ matches: true }) };
+    const { default: AstralCore } = await server.ssrLoadModule("/src/components/AstralCore.tsx");
+    const render = state => renderToStaticMarkup(React.createElement(AstralCore, { state, amplitude: 0, docked: false }));
+    for (const [state, label] of [["idle", "Hazır"], ["error", "Hata"], ["awaiting_approval", "Onay bekliyor"]]) {
+      const html = render(state);
+      assert.match(html, new RegExp(`aria-label="AURA çekirdek durumu: ${label}"`));
+      assert.match(html, new RegExp(`<small>${label}</small>`));
+      assert.doesNotMatch(html, /STANDBY|DEGRADED|<video/);
+    }
+  } finally {
+    if (priorWindow === undefined) delete globalThis.window;
+    else globalThis.window = priorWindow;
+    await server.close();
+  }
+});

@@ -18,7 +18,7 @@ test("wake feedback comes from the current session's PCM reply, not the general 
   const controller = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
   assert.doesNotMatch(controller, /event\.event === "SpeechWakeDetected"/);
   assert.match(controller, /if \(sessionIdRef\.current !== id\) return;\s+if \(result\.wake_detected\) \{\s+setWakeDetected\(true\);/);
-  assert.match(controller, /if \(endingId !== sessionIdRef\.current\) return;\s+const text = result\.transcript/);
+  assert.match(controller, /if \(endingId !== sessionIdRef\.current\) return;\s+const text = readLocalVoiceTurn\(result\.transcript\)/);
 });
 
 

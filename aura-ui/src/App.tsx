@@ -67,13 +67,16 @@ import {
   type VoiceSessionState,
 } from "./voice/sessionState";
 
+import AuraVoiceComposer from "./components/AuraVoiceComposer";
+import LocalNavigationHelp from "./components/LocalNavigationHelp";
 import VoiceTranscriptReview from "./components/VoiceTranscriptReview";
-import { appendReviewedText, COMPOSER_TEXT_LIMIT, stageVoiceReview, type ReviewedTranscript, type VoiceCaptureSource, type VoiceHudShortcut } from "./voice/reviewTranscript";
+import { appendReviewedText, stageVoiceReview, voiceHudShortcut, type ReviewedTranscript, type VoiceCaptureSource, type VoiceHudShortcut } from "./voice/reviewTranscript";
 import { useSpeechReplay } from "./voice/useSpeechReplay";
 import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
 import { useFullDuplexAura } from "./voice/useFullDuplexAura";
 import FullDuplexPanel from "./FullDuplexPanel";
+import type { ConversationReplyProbe, ConversationReplyTiming } from "./voice/conversationReplyTiming";
 import AuraJarvisBridge from "./AuraJarvisBridge";
 import { useTaskEvents } from "./hooks/useTaskEvents";
 import { useEventAnnouncements } from "./voice/useEventAnnouncements";
@@ -232,6 +235,13 @@ export default function App() {
   const [chatHistory, setChatHistory] = useState<ChatTurn[]>([]);
   const [assistantHistory, setAssistantHistory] = useState<Array<{role: "user" | "assistant"; content: string}>>([]);
   const activeReplyId = useRef<string | null>(null);
+  const visibleReplyProbeRef = useRef<ConversationReplyProbe | undefined>(undefined);
+  const [replyProbe, setReplyProbe] = useState<ConversationReplyProbe>();
+  const [replyMeasurement, setReplyMeasurement] = useState<{ probe: ConversationReplyProbe; timing: ConversationReplyTiming } | null>(null);
+  const handleReplyTiming = useCallback((probe: ConversationReplyProbe, timing: ConversationReplyTiming | null) => {
+    if (activeReplyId.current !== probe.replyId || visibleReplyProbeRef.current !== probe) return;
+    setReplyMeasurement(timing ? { probe, timing } : null);
+  }, []);
   const handleAssistantDelta = useCallback((delta: string) => {
     setLlmOffline(false);
     setChatHistory((current) => current.map((turn) =>
@@ -254,7 +264,7 @@ export default function App() {
   const [conversationOnly, setConversationOnly] = useState(false);
   const conversationPending = useRef(false);
   const [command, setCommand] = useState("");
-  const commandInputRef = useRef<HTMLInputElement>(null);
+  const commandInputRef = useRef<HTMLTextAreaElement>(null);
   const [shelfVoiceInput, setShelfVoiceInput] = useState<ShelfDimensionCommand | null>(null);
   const [voiceReview, setVoiceReview] = useState<ReviewedTranscript | null>(null);
   const [replayRate, setReplayRate] = useState(1);
@@ -323,6 +333,15 @@ export default function App() {
       else if (status === "error") setSessionState("error");
     },
   );
+
+  const validReplyProbe = fullDuplex.conversationActive && replyProbe?.sessionId === fullDuplex.sessionId
+    && replyProbe?.replyId === activeReplyId.current ? replyProbe : undefined;
+  visibleReplyProbeRef.current = validReplyProbe;
+  const visibleReplyTiming = validReplyProbe && replyMeasurement?.probe === validReplyProbe ? replyMeasurement.timing : null;
+  useEffect(() => {
+    setReplyProbe(current => fullDuplex.conversationActive && current?.sessionId === fullDuplex.sessionId ? current : undefined);
+    setReplyMeasurement(current => fullDuplex.conversationActive && current?.probe.sessionId === fullDuplex.sessionId ? current : null);
+  }, [fullDuplex.conversationActive, fullDuplex.sessionId]);
 
   const handleVoiceStatus = useCallback((
     status: "processing" | "ready" | "speaking" | "error",
@@ -752,11 +771,15 @@ export default function App() {
 
   function sendConversation(text: string, origin: "typed" | "live" = "typed"): boolean {
     if (blocked || conversationPending.current || !text.trim() || text.length > 4000) return false;
+    const acceptedAt = performance.now();
     conversationPending.current = true;
     const history = chatHistory.filter(turn => turn.conversation && turn.role !== "tool" && turn.content.trim())
       .slice(-8).map(turn => ({ role: turn.role as "user" | "assistant", content: turn.content.slice(0, 4000) }));
     const replyId = makeId();
     activeReplyId.current = replyId;
+    setReplyMeasurement(null);
+    setReplyProbe(origin === "live" && fullDuplex.sessionId
+      ? { replyId, sessionId: fullDuplex.sessionId, acceptedAt } : undefined);
     setAssistantHistory(history);
     setChatHistory(current => [...current,
       { id: makeId(), role: "user" as const, content: text, conversation: true },
@@ -817,6 +840,12 @@ export default function App() {
       return;
     }
     setVoiceTaskDraft(false);
+    const navigation = voiceHudShortcut(text);
+    if (navigation) {
+      navigateHudShortcut(navigation);
+      setCommand("");
+      return;
+    }
     const armChoice = parseToyArmChoice(text);
     if (armChoice) {
       choosePendingArm(armChoice);
@@ -937,6 +966,7 @@ export default function App() {
   const latestReply = [...chatHistory].reverse().find(turn => turn.role === "assistant");
   const taskHandoffVisible = !voiceReview && voiceTaskDraft && composerMode === "task" && Boolean(command.trim());
   const blocked = systemState !== "idle" || sessionBusy;
+  const localNavigationDraft = composerMode === "task" && Boolean(voiceHudShortcut(command));
   const micCapturing = voice.state === "recording" || voice.state === "listening";
   const canReplay = speechEnabled && !blocked && !micCapturing && !fullDuplex.active && !continuousVoice.active;
   const replay = useSpeechReplay(canReplay);
@@ -955,12 +985,15 @@ export default function App() {
     setVoiceReview(null);
     commandInputRef.current?.focus();
   }
-  function applyVoiceHudShortcut(shortcut: VoiceHudShortcut) {
-    if (!voiceReview || blocked) return;
+  function navigateHudShortcut(shortcut: VoiceHudShortcut) {
     // Keep this a closed, UI-only switch. Never forward a recognized shortcut to Core.
+    clearArmQuestion();
     switch (shortcut) {
       case "status":
         showDrawer();
+        break;
+      case "agenda":
+        showDrawer("agenda");
         break;
       case "capabilities":
         setMainView("capabilities");
@@ -971,6 +1004,10 @@ export default function App() {
         setDrawer(false);
         break;
     }
+  }
+  function applyVoiceHudShortcut(shortcut: VoiceHudShortcut) {
+    if (!voiceReview || blocked) return;
+    navigateHudShortcut(shortcut);
     setVoiceReview(null);
   }
   function adjustOpenLampShade(delta: number) {
@@ -1061,6 +1098,7 @@ export default function App() {
           onDiscard={() => setVoiceReview(null)} onShortcut={applyVoiceHudShortcut}
           onShelfPreview={edit => {
             if (!voiceReview || blocked) return;
+            clearArmQuestion();
             setShelfVoiceInput(edit); setVoiceReview(null); showDrawer("image");
           }} />}
         {taskHandoffVisible && <section className="astral-card" aria-label="Sesli görev taslağı">
@@ -1124,19 +1162,16 @@ export default function App() {
         </div>
         <form className="astral-command" onSubmit={handleSubmit}>
           <button type="button" className="astral-pill" disabled={!voice.available || blocked || fullDuplex.active || continuousVoice.active || replay.active} onClick={voice.state === "recording" || voice.state === "listening" ? voice.stop : voice.start}>{voice.state === "recording" || voice.state === "listening" ? "Durdur" : "Mikrofon"}</button>
-          <input ref={commandInputRef} aria-label={composerMode === "chat" ? "AURA sohbet mesajı" : "AURA görev taslağı"}
-            aria-describedby={composerMode === "task" && hologramTarget && mainView === "hud" ? "aura-scene-command-help" : undefined}
-            value={composerMode === "chat" ? chatDraft : command}
-            maxLength={COMPOSER_TEXT_LIMIT}
-            onChange={event => {
-              const value = event.target.value;
+          <AuraVoiceComposer inputRef={commandInputRef} mode={composerMode} sceneOpen={Boolean(hologramTarget) && mainView === "hud"}
+            value={composerMode === "chat" ? chatDraft : command} blocked={blocked} onChange={value => {
               if (composerMode === "chat") setChatDraft(value);
               else { setCommand(value); if (!value.trim()) setVoiceTaskDraft(false); }
-            }}
-            placeholder={composerMode === "chat" ? "AURA’ya bir şey söyle…" : hologramTarget && mainView === "hud" ? "Örnek: Parçaları ayır" : "AURA ne yapsın?"} disabled={blocked} />
+            }} />
           <button type="button" className="astral-pill" aria-pressed={continuousVoice.active} disabled={blocked || fullDuplex.active || micCapturing || replay.active} onClick={() => continuousVoice.active ? continuousVoice.stop() : void continuousVoice.start()}>{continuousVoice.active ? "Dinlemeyi kapat" : "Sürekli dinle"}</button>
-          <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : "Görevi gönder"}</button>
+          <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localNavigationDraft ? "Yerel kısayolu aç" : "Görevi gönder"}</button>
         </form>
+        {composerMode === "task" && <LocalNavigationHelp />}
+        <p id="aura-composer-key-help" className="astral-status">Enter gönderir. Shift + Enter yeni satır açar.</p>
         {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Sol kolu 30 derece kaldır · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
         {mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget && lampHistory && (
           <section aria-label="Abajur genişliği ayarı" className="astral-chips">
@@ -1206,7 +1241,7 @@ export default function App() {
           <button type="button" className="astral-pill" aria-pressed={announcements.enabled}
             disabled={!speechEnabled} onClick={announcements.toggle}>{announcements.enabled ? "Bildirimleri sustur" : "Sesli bildirimleri aç"}</button>
           {announcements.feedback && <p role="status">{announcements.feedback}</p>}
-        </section><ChatTranscript turns={chatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active}
+        </section><ChatTranscript turns={chatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active} replyTiming={visibleReplyTiming}
           conversationStartBlocked={blocked || micCapturing || continuousVoice.active} /></>,
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
         image: <><LocalDeskShelf voiceInput={shelfVoiceInput}
@@ -1218,6 +1253,6 @@ export default function App() {
         tools: <><StageCControlPanel /><ScheduleDraftPreview reminder={localReminder} /><LocalMailReview /><details><summary>Kurgusal e-posta örneği</summary><LocalReplyPreview /></details><LocalTaskPreview /><DuckingPreview /><LocalModelReadiness /><details><summary>Model yönlendirme örneği</summary><LocalRoutePreview /></details><LocalParallelResearch /><DeviceInventoryPreview /><LocalPluginManifest /><LocalPatchReview /><CapabilityWorkbench /></>,
       }} />
     </div>
-    <AuraJarvisBridge conversationOnly={conversationOnly} directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} sessionActive={fullDuplex.active} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} />
+    <AuraJarvisBridge conversationOnly={conversationOnly} directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} sessionActive={fullDuplex.active} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} replyProbe={validReplyProbe} onReplyTiming={handleReplyTiming} />
   </>;
 }
