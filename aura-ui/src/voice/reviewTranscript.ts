@@ -8,6 +8,13 @@ export function appendReviewedText(current: string, reviewed: string): string | 
   return draft.length <= COMPOSER_TEXT_LIMIT ? draft : null;
 }
 
+export type TranscriptCorrection = Readonly<{ text: string; revision: number }>;
+
+/** Changing or restoring text must invalidate any extraction from the previous revision. */
+export function updateTranscriptCorrection(previous: TranscriptCorrection, text: string): TranscriptCorrection {
+  return previous.text === text ? previous : { text, revision: previous.revision + 1 };
+}
+
 export type VoiceCaptureSource = "microphone" | "continuous" | "full-duplex";
 export type VoiceHudShortcut = "status" | "capabilities" | "hud";
 
