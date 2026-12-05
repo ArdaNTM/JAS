@@ -151,3 +151,7 @@ Yalnız geçerli ve incelenmiş aktif yerleşim en fazla 1 KiB sürümlü JSON o
 ### Ayrı parçalardan temsili masa rafı
 
 Görüntü çalışma alanında tabla genişliği, derinlik, raf altı yüksekliği, parça kalınlığı ve simetrik destek payı değiştirilebilir. Geçerli ölçüler açıkça incelenince üç parça ön görünüşte, iç açıklık ve dış ölçü ayrı görünür. Ölçü değişikliği önceki incelemeyi kaldırır; kullanıcı yalnızca incelenen modeli indirir. ES-063 gerçek GLB tekrar açılırken adları, metre dönüşümünü ve değişen açıklığı doğrular. Windows indirmesi, yük taşıma, gerçek malzeme ve üretim doğrulanmadı.
+
+### İki temsili montajın ayrılan alana göre kontrolü
+
+İncelenen raf ve kutu-kaide aynı gerçek ağ sınırı karşılaştırmasını kullanır. Girilen X/Y/Z alanı, mevcut konumdaki bütün ağlarla eksen eksen kıyaslanır; gereken boyut ve kalan ya da eksik pay ayrı gösterilir. Taslak düzenlendiğinde önceki sonuç taşınmaz. Kaynak/geometri değişmez; döndürme, yerleştirme yolu, taşıma ve gerçek fiziksel uygunluk değerlendirilmez. ES-064 gerçek dönüşümlü ağları sınar; canlı Windows ayrıca doğrulanır.

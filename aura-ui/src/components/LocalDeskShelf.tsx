@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import AssemblyEnvelopeFit from "./AssemblyEnvelopeFit";
 import { designDeskShelf, makeDeskShelf, SAMPLE_SHELF, SHELF_FIELDS, type DeskShelf } from "../spatial/deskShelf";
 import { parseMeasurement } from "../spatial/orthographicEnvelope";
 
@@ -77,6 +78,7 @@ export default function LocalDeskShelf() {
     </form>
     {draft && <>
       <DeskShelfFront draft={draft} />
+      <AssemblyEnvelopeFit key={SHELF_FIELDS.map(field => draft.dimensions[field]).join(":")} build={() => makeDeskShelf(draft)} />
       <button type="button" className="astral-pill" disabled={busy} onClick={() => void download()}>
         {busy ? "Rafın dosyası hazırlanıyor…" : "İncelenen rafı GLB olarak indir"}
       </button>

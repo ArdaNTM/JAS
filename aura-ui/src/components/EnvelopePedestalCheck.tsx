@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import AssemblyEnvelopeFit from "./AssemblyEnvelopeFit";
 import type { EnvelopeMockup } from "../spatial/envelopeMockup";
 import { makePedestalAssembly, parsePedestalNumber, type PedestalReport } from "../spatial/envelopePedestal";
 import { newPedestalHistory, reviewPedestalPlacement, stepPedestalHistory, type PedestalHistory } from "../spatial/envelopePedestalHistory";
@@ -185,6 +186,7 @@ export default function EnvelopePedestalCheck({ draft }: { draft: EnvelopeMockup
     {invalid && <p role="status">Kaide boyutları 1–10.000 mm, yatay kaydırma ±10.000 mm ve yükseklik farkı ±5.000 mm arasında olmalı.</p>}
     {review && <>
       <EnvelopePedestalResult result={review.report} />
+      <AssemblyEnvelopeFit key={Object.values(review.placement).join(":")} build={() => makePedestalAssembly(draft, review.placement)?.assembly ?? null} />
       <button type="button" className="astral-pill" onClick={saveRevision}>İncelenen yerleşimi yerel JSON olarak indir</button>
       <button type="button" className="astral-pill" disabled={exporting} onClick={() => void downloadAssembly()}>
         {exporting ? "Yerleşim dosyası hazırlanıyor…" : "İncelenen kutu ve kaideyi GLB olarak indir"}

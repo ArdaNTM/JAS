@@ -3,6 +3,7 @@ import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
 import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, Quaternion, Vector3 } from "three";
 import { designDeskShelf, makeDeskShelf, SAMPLE_SHELF } from "../src/spatial/deskShelf.ts";
+import { inspectAssemblyEnvelope } from "../src/spatial/assemblyEnvelopeFit.ts";
 import { reviewCreativePartMesh } from "../src/components/creativeMeshReview.ts";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { DEMO_REFERENCE_MM, DEMO_VIEWS, estimateOrthographicEnvelope, projectEnvelope } from "../src/spatial/orthographicEnvelope.ts";
@@ -474,6 +475,26 @@ const cases = {
     } finally {
       if (prior === undefined) delete globalThis.FileReader;
       else globalThis.FileReader = prior;
+    }
+  },
+  "ES-064": () => {
+    const shelf = makeDeskShelf(designDeskShelf(SAMPLE_SHELF));
+    const box = createEnvelopeMockup({ width: 80, height: 50, depth: 30 });
+    const pedestal = makePedestalAssembly(box, { width: 90, depth: 40, x: 15, z: 0, lift: 3 }).assembly;
+    try {
+      const storage = inspectAssemblyEnvelope(shelf, { width: 400, height: 125, depth: 205 });
+      const stand = inspectAssemblyEnvelope(pedestal, { width: 100, height: 58, depth: 40 });
+      assert.equal(storage.fits, false);
+      assert.equal(stand.fits, true);
+      assert.deepEqual(storage.axes.map(a => Math.round(a.difference) || 0), [0, 5, -5]);
+      assert.deepEqual(stand.axes.map(a => Math.round(a.required)), [100, 58, 40]);
+      assert.equal(inspectAssemblyEnvelope(pedestal, { width: 100, height: 0, depth: 40 }), null);
+      return { shelfMarginsMm: storage.axes.map(a => Math.round(a.difference) || 0),
+        pedestalBoundsMm: stand.axes.map(a => Math.round(a.required)), invalidRejected: true };
+    } finally {
+      for (const assembly of [shelf, pedestal]) assembly.traverse(node => {
+        if (node.isMesh) { node.geometry.dispose(); node.material.dispose(); }
+      });
     }
   },
 };
