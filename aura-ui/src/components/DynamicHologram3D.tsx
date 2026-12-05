@@ -1,3 +1,4 @@
+import { creativeViewPresets, type CreativeViewPreset } from "./creativeViewPreset";
 import CreativeSectionPreview from "./CreativeSectionPreview";
 import { reliefOutline, reliefInk, reliefProfileFromTitle } from "./decorativeRelief";
 import { reviewHandFrames, reviewTwoHandZoom, sceneHandExample, twoHandZoomExample, type HandPreview } from "../spatial/sceneHandPreview";
@@ -328,6 +329,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     node.hidden = false;
   }
   const applyHandPreview = useRef<(preview: HandPreview) => boolean>(() => false);
+  const applyCreativeView = useRef<(view: CreativeViewPreset) => boolean>(() => false);
   const applySceneTurn = useRef<(delta: number) => boolean>(() => false);
   const applySceneZoom = useRef<(delta: number) => boolean>(() => false);
   const cameraReset = useRef<() => void>(() => {});
@@ -385,6 +387,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         case "zoom-out": return applySceneZoom.current(0.7);
         case "rotate-left": return applySceneTurn.current(-Math.PI / 6);
         case "rotate-right": return applySceneTurn.current(Math.PI / 6);
+        case "view-front": case "view-side": case "view-top": return applyCreativeView.current(action);
         case "pause-animation": if (modelId !== "motor-v1") return false; pauseAtDisplayedPose(); break;
         case "resume-animation": if (modelId !== "motor-v1") return false; setPlaying(true); break;
         case "show-flow":
@@ -500,6 +503,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     );
     scene.add(halo);
 
+    const pitchLimit = Math.PI * (creative ? .5 : .48);
     const resize = () => {
       if (disposed) return;
       const width = Math.max(host.clientWidth, 1);
@@ -531,7 +535,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       lastX = event.clientX;
       lastY = event.clientY;
       model.rotation.x = THREE.MathUtils.clamp(
-        model.rotation.x, -Math.PI * 0.48, Math.PI * 0.48
+        model.rotation.x, -pitchLimit, pitchLimit
       );
     };
     const pickPart = (x: number, y: number) => {
@@ -554,7 +558,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       if (disposed || !active) return false;
       if (preview.selection) pickPart(preview.selection.x, preview.selection.y);
       model.rotation.y += preview.yaw;
-      model.rotation.x = THREE.MathUtils.clamp(model.rotation.x + preview.pitch, -Math.PI * 0.48, Math.PI * 0.48);
+      model.rotation.x = THREE.MathUtils.clamp(model.rotation.x + preview.pitch, -pitchLimit, pitchLimit);
       return true;
     };
     const up = (event: PointerEvent) => {
@@ -564,6 +568,12 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       }
       dragging = false;
       canvas.style.cursor = "grab";
+    };
+    applyCreativeView.current = view => {
+      if (disposed || !active || !creative) return false;
+      const { x, y } = creativeViewPresets[view];
+      model.rotation.set(x, y, 0);
+      return true;
     };
     applySceneTurn.current = delta => {
       if (disposed || !active) return false;
@@ -684,6 +694,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       applyHandPreview.current = () => false;
       applySceneZoom.current = () => false;
       applySceneTurn.current = () => false;
+      applyCreativeView.current = () => false;
       canvas.removeEventListener("pointerdown", down);
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up);
@@ -782,6 +793,11 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
             <small>Modelin kendi eksenlerindeki sınırlar; bakış açısı, yakınlaştırma ve parça ayırma bu değerleri değiştirmez. Üretim ölçüsü değildir.</small>
           </details>}
           {(creative === "lamp-v1" || creative === "toy-robot-v1") && <CreativeSectionPreview key={sceneKey} modelId={creative} target={target} />}
+          <div className="astral-engine-parts" role="group" aria-label="Sabit tasarım görünümleri">
+            {(Object.keys(creativeViewPresets) as CreativeViewPreset[]).map(view =>
+              <button type="button" className="astral-pill" key={view} disabled={!active || unavailable}
+                onClick={() => applyCreativeView.current(view)}>{creativeViewPresets[view].label}</button>)}
+          </div>
           <p>Modeli döndür, yakınlaştır veya parçalarını ayır. Renk ve stil kısa isteğe göre değişir.</p>
           <button type="button" className="astral-pill" disabled={Boolean(exporting)}
             onClick={() => void downloadDesign()}>{exporting === "glb" ? "GLB hazırlanıyor…" : "GLB olarak indir"}</button>

@@ -47,3 +47,25 @@ test("Turkish zoom and rotation commands are exact, scoped scene shortcuts", () 
   }
   assert.equal(hologramIntentStatus(parseHologramIntent("Evi biraz yakınlaştır"),"motor-v1"),"wrong-scene");
 });
+
+test("standard Turkish view requests stay scoped to the named scene", () => {
+  for (const [phrase, action, subject] of [
+    ["Modeli önden göster", "view-front", null],
+    ["Hey AURA, evi yandan göster!", "view-side", "house"],
+    ["Robotu üstten göster", "view-top", "character"],
+    ["Lambayı üstten göster", "view-top", "lamp"],
+  ]) assert.deepEqual(parseHologramIntent(phrase), { action, subject });
+  assert.equal(parseHologramIntent("Önden göster ve dosyayı aç"), null);
+  assert.equal(hologramIntentStatus(parseHologramIntent("Üstten göster"), "motor-v1"), "requires-design");
+  assert.equal(hologramIntentStatus(parseHologramIntent("Lambayı üstten göster"), "toy-robot-v1"), "wrong-scene");
+  assert.equal(hologramIntentStatus(parseHologramIntent("Robotu üstten göster"), "toy-robot-v1"), "ready");
+});
+
+test("view buttons and submitted commands share scene-only orientation, with guarded disposal", async () => {
+  const { creativeViewPresets } = await import("../src/components/creativeViewPreset.ts");
+  assert.deepEqual(Object.values(creativeViewPresets).map(({x,y}) => [x,y]), [[0,0],[0,-Math.PI/2],[Math.PI/2,0]]);
+  const component = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
+  assert.match(component, /case "view-front": case "view-side": case "view-top": return applyCreativeView.current\(action\)/);
+  assert.match(component, /applyCreativeView.current = view => \{\n\s+if \(disposed \|\| !active \|\| !creative\) return false;[\s\S]*?model.rotation.set\(x, y, 0\);\s+return true;/);
+  assert.match(component, /onClick=\{\(\) => applyCreativeView.current\(view\)\}/);
+});

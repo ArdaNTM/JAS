@@ -1,17 +1,22 @@
-export type HologramAction = "split" | "assemble" | "reset" | "pause-animation" | "resume-animation" | "show-flow" | "hide-flow" | "zoom-in" | "zoom-out" | "rotate-left" | "rotate-right";
-export type HologramSubject = "motor" | "room" | "house" | "character" | null;
+import { creativeViewPresets, type CreativeViewPreset } from "./creativeViewPreset.ts";
+
+export type HologramAction = CreativeViewPreset | "split" | "assemble" | "reset" | "pause-animation" | "resume-animation" | "show-flow" | "hide-flow" | "zoom-in" | "zoom-out" | "rotate-left" | "rotate-right";
+export type HologramSubject = "motor" | "room" | "house" | "character" | "lamp" | null;
 export type HologramIntent = { action: HologramAction; subject: HologramSubject };
 
 const subjects: Readonly<Record<string, HologramSubject>> = {
   motoru: "motor", "motor modelini": "motor", "porsche motorunu": "motor",
   odayı: "room", "odayi": "room", "ofisi": "room", "stüdyoyu": "room",
-  evi: "house", karakteri: "character", robotu: "character", modeli: null, sahneyi: null,
+  evi: "house", karakteri: "character", robotu: "character", lambayı: "lamp", modeli: null, sahneyi: null,
 };
 const actions: ReadonlyArray<[RegExp, HologramAction]> = [
   [/^(?:yak[ıi]nlaşt[ıi]r|biraz yak[ıi]nlaşt[ıi]r|yak[ıi]nlaşt[ıi]r[ıi]r m[ıi]s[ıi]n)$/, "zoom-in"],
   [/^(?:uzaklaşt[ıi]r|biraz uzaklaşt[ıi]r|uzaklaşt[ıi]r[ıi]r m[ıi]s[ıi]n)$/, "zoom-out"],
   [/^(?:sola döndür|sola çevir|sola döndürür müsün)$/, "rotate-left"],
   [/^(?:sağa döndür|sağa çevir|sağa döndürür müsün)$/, "rotate-right"],
+  [/^(?:önden göster|ön görünüşe geç)$/, "view-front"],
+  [/^(?:yandan göster|yan görünüşe geç)$/, "view-side"],
+  [/^(?:üstten göster|üst görünüşe geç)$/, "view-top"],
   [/^(?:parçalarına ay[ıi]r|parçala|parçalar[ıi] ay[ıi]r|parçalar[ıi]n[ıi] ay[ıi]r|parçalarına ayırır mısın)$/, "split"],
   [/^(?:birleştir|parçalar[ıi] birleştir|parçalar[ıi]n[ıi] birleştir|eski haline getir|yeniden birleştir)$/, "assemble"],
   [/^(?:görünümü s[ıi]f[ıi]rla|kameray[ıi] s[ıi]f[ıi]rla|başlangıç görünümüne dön)$/, "reset"],
@@ -42,12 +47,15 @@ export function parseHologramIntent(raw: string): HologramIntent | null {
 
 const subjectsByModel: Readonly<Record<string, HologramSubject>> = {
   "motor-v1": "motor", "room-v1": "room", "house-v1": "house", "character-v1": "character",
+  "toy-robot-v1": "character", "lamp-v1": "lamp", "relief-v1": null,
 };
 const motorActions = new Set<HologramAction>(["pause-animation", "resume-animation", "show-flow", "hide-flow"]);
 
 export function hologramIntentStatus(intent: HologramIntent, modelId: string | null) {
   if (!modelId) return "no-scene" as const;
   if (intent.subject !== null && subjectsByModel[modelId] !== intent.subject) return "wrong-scene" as const;
+  if (Object.hasOwn(creativeViewPresets, intent.action) &&
+      (modelId === "motor-v1" || !Object.hasOwn(subjectsByModel, modelId))) return "requires-design" as const;
   if (motorActions.has(intent.action) && modelId !== "motor-v1") return "requires-engine" as const;
   return "ready" as const;
 }
