@@ -7,6 +7,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "re
 import type { HologramAction } from "./hologramIntent";
 import * as THREE from "three";
 import { CanvasHologramRenderer } from "./CanvasHologramRenderer";
+import { createMotorScenePoseCache } from "./motorScenePoseCache";
 import { getCylinderPose, wrapEngineCycle, type EngineStroke } from "./engineCycle";
 import { creativeParts, isCreativeModel, makeCreativeScene, type CreativeModelId } from "./creativeScenes";
 import { measureAssembledScene, type SceneExtents } from "./creativeSceneExtents";
@@ -592,6 +593,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     let last = performance.now();
     let motion = 0;
     let lastTelemetry = 0;
+    const motorPoses = modelId === "motor-v1" ? createMotorScenePoseCache() : null;
     const animate = () => {
       if (disposed) return;
       frame = requestAnimationFrame(animate);
@@ -610,7 +612,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         model.rotation.y += dt * (active ? .24 : .06);
       }
       const degrees = crankRef.current;
-      const poses = bankIndices.map(bank => cylinderIndices.map(index => getCylinderPose(degrees, bank, index)));
+      const poses = motorPoses?.(degrees);
       const showFlow = mode.flow && !mode.exploded;
       const blend = reduced.matches ? 1 : 1-Math.exp(-dt*7);
       for (const {part, base, direction} of parts) {
@@ -620,18 +622,18 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         if (object.userData.spin) {
           object.rotation.z = degrees * Math.PI / (object.name === "Krank mili" ? 180 : 30);
         }
-        if (object.userData.crankPin) {
+        if (poses && object.userData.crankPin) {
           const {bank, index} = object.userData.crankPin;
           const pose = poses[bank][index];
           object.position.x = pose.pinX;
           object.position.y = pose.pinY;
           object.visible = !mode.exploded;
         }
-        if (object.userData.piston) {
+        if (poses && object.userData.piston) {
           const {bank, index} = object.userData.piston;
           object.position.x = poses[bank][index].pistonX - (bank === 0 ? -1.02 : 1.02);
         }
-        if (object.userData.rod) {
+        if (poses && object.userData.rod) {
           const {bank, index, upAxis} = object.userData.rod;
           const pose = poses[bank][index];
           const origin = bank === 0 ? -1.02 : 1.02;
@@ -642,7 +644,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
           object.quaternion.setFromUnitVectors(upAxis, linkDirection.normalize());
         }
         if (object.userData.flowOverlay) object.visible = showFlow;
-        if (object.userData.flowCurve) {
+        if (poses && object.userData.flowCurve) {
           const isIntake = object.userData.flowKind === "intake";
           object.visible = showFlow && poses[object.userData.flowBank].some(pose =>
             pose.stroke === (isIntake ? "Emme" : "Egzoz"));
@@ -654,7 +656,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         targetColor.copy(object.userData.originalColor);
         if (mode.thermal && modelId === "motor-v1" && object.userData.hot) targetColor.setHex(0xff6233);
         const pistonInfo = object.parent?.userData.piston;
-        if (pistonInfo && showFlow) targetColor.setHex(strokeColors[poses[pistonInfo.bank][pistonInfo.index].stroke]);
+        if (poses && pistonInfo && showFlow) targetColor.setHex(strokeColors[poses[pistonInfo.bank][pistonInfo.index].stroke]);
         if (object.userData.inspectGroup === mode.selected) targetColor.lerp(selectedTint,.19);
         if (object.userData.creativeEdges) {
           const picked = object.userData.inspectGroup === mode.creativePartId;
