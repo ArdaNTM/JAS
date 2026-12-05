@@ -43,3 +43,5 @@ Bu kayıt 117 V1 yeteneğini değiştirmez. “Plan”, “otomatik kanıt” ve
 ## Türkçe algılama metnini düzeltme
 
 - İnceleme kartı algılanan metni, seçilen sohbet/görev taslağına eklemeden önce düzenlemeye veya ilk metne dönmeye izin verir. Düzenlenmiş metin yalnızca açıkça seçilen taslağa gider; ekleme gönderme sayılmaz ve mevcut taslak sessizce kesilmez. Canlı Windows ve mikrofon testi bekliyor.
+
+- Tek mikrofon kaydından sonra yerel metin dönüşümü beklenirken iptal edilebilir. Tarayıcı isteği iptal edilir ve eski sonuç taslağa yazılmaz; Core içindeki çıkarımın durduğu iddia edilmez. Windows mikrofonuyla doğrulama bekler.
