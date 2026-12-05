@@ -73,3 +73,7 @@ Aynı oturumda iki açık soruyu denemek için #340 (kamera kare bekleme, tutuş
 ### Türkçe ses incelemesi: ilk metinle karşılaştırma
 - Ses metni düzeltildiyse ilk tanıma sonucu yalnızca aynı bekleyen incelemede, ayrı ve salt okunur biçimde görülebilir. İlk sonuca dönmek isteğe bağlıdır ve alan odağını geri getirir. Her metin revizyonu önceki görev ayıklamasını temizler; sohbet/görev taslağına ekleme yine ayrı bir kullanıcı eylemi, gönderim değildir.
 - Otomatik kanıt: revizyon ve geri yükleme, gerçek bileşenin SSR çıktısı ve açık kullanıcı denetimleri. Fiziksel mikrofon, tarayıcı tıklaması/odak ve Windows kabulü bekliyor. Yeni izin, kayıt veya ağ isteği yoktur.
+
+### Düzeltilmiş ses metninden bölüm seçimi
+- Kullanıcı düzeltilmiş metinde bir aralık seçip ayrıca onaylayarak, tamamını değiştirmeden yalnız o bölümü sohbet veya görev taslağına ekleyebilir. Eklenecek bölüm ayrı gösterilir, tekrar tam metne dönülebilir. Yeniden düzenleme ya da aslına dönüş seçimi iptal eder. Seçili bölüm bir yerel kısayolu tetiklemez; ekleme gönderme veya görev çalıştırma değildir.
+- Otomatik kanıt: Türkçe aralık, boş/geçersiz aralık, taslak sınırı, düzeltme sonrası eski seçimin reddi ve gerçek inceleme paneli SSR. Canlı Windows ve tarayıcı metin seçimi bekliyor.

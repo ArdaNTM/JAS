@@ -15,6 +15,21 @@ export function updateTranscriptCorrection(previous: TranscriptCorrection, text:
   return previous.text === text ? previous : { text, revision: previous.revision + 1 };
 }
 
+export type TranscriptExcerpt = Readonly<{ text: string; revision: number }>;
+
+export function selectedTranscriptExcerpt(
+  correction: TranscriptCorrection, start: number, end: number,
+): TranscriptExcerpt | null {
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start || end > correction.text.length) return null;
+  const text = correction.text.slice(start, end).trim();
+  if (!text || text === correction.text.trim()) return null;
+  return { text, revision: correction.revision };
+}
+
+export function transcriptHandoff(correction: TranscriptCorrection, excerpt: TranscriptExcerpt | null): string {
+  return excerpt?.revision === correction.revision ? excerpt.text : correction.text;
+}
+
 export type VoiceCaptureSource = "microphone" | "continuous" | "full-duplex";
 export type VoiceHudShortcut = "status" | "capabilities" | "hud";
 

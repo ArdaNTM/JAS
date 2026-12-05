@@ -69,9 +69,9 @@ test("HUD exposes editable recognition review and explicit corrected draft hando
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   assert.match(ui, /<textarea[^>]*value=\{reviewed\}/s);
   assert.match(ui, /setReviewed\(pending.text\)/);
-  assert.match(ui, /onClick=\{\(\) => onChat\(reviewed\)\}/);
-  assert.match(ui, /onClick=\{\(\) => onTask\(reviewed\)\}/);
-  assert.match(ui, /reviewed === pending.text \? voiceHudShortcut\(pending.text\) : null/);
+  assert.match(ui, /onClick=\{\(\) => onChat\(handoff\)\}/);
+  assert.match(ui, /onClick=\{\(\) => onTask\(handoff\)\}/);
+  assert.match(ui, /!currentExcerpt && reviewed === pending.text \? voiceHudShortcut\(pending.text\) : null/);
   assert.match(app, /onTask=\{reviewed => insertVoiceReview\("task", reviewed\)\}/);
 });
 
