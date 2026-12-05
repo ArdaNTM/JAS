@@ -93,6 +93,9 @@
 .astral-metrics div { background:#061523b3; border:1px solid #2f6276; padding:12px; border-radius:9px; min-width:0; }
 .astral-metrics strong { display:block; font:25px/1.2 Consolas,monospace; color:#8feafa; }
 .astral-metrics span { display:block; font-size:11px; color:#afc7d5; margin-top:5px; }
+.astral-health-timestamps { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); gap:8px 16px; margin:10px 0; }
+.astral-health-timestamps dt { color:#aec6d4; font-size:12px; }
+.astral-health-timestamps dd { margin:0; }
 .astral-indicator { display:inline-flex; align-items:center; gap:8px; font-weight:600; }
 .astral-indicator:before { content:""; width:8px; height:8px; border-radius:50%; background:#f0b968; }
 .astral-indicator[data-healthy=true]:before { background:#52d9b1; box-shadow:0 0 10px #52d9b177; }
