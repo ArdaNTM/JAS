@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T23:48:42.324510+00:00",
-  "git_commit": "76a726c979770c7a9e5daf7e965d42689e00f476",
+  "generated_at": "2026-12-05T00:05:19.334330+00:00",
+  "git_commit": "a0cdec8480e964c8158e919136a60ae0c7f38e9b",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:9f30820362671e0996a2f4aa7ac4ef032a552dd2edb5213376c805864748af32",
+  "release_digest": "sha256:67d16fcc16604e07063a0590da0bdcce192d8b47bb98aaea0a355b17b90a4657",
   "file_count": 606,
   "files": [
     {
@@ -294,7 +294,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalTtsBenchmark.tsx",
-      "sha256": "ca7b96e6a8a8bb1b6f5032f35631c2e3f2ad301590a653e0d4b04024a034977b"
+      "sha256": "8b01460dfe5ea0cf7a8bebafb73f51f08466b7c85b183b9fc808d9c8efb99368"
     },
     {
       "path": "aura-ui/src/components/LocalWindowPreview.tsx",
@@ -550,7 +550,7 @@
     },
     {
       "path": "aura-ui/src/voice/localSttBenchmark.ts",
-      "sha256": "08e1b6a600ce56bd82a484471dc3a8b1eb1b9fcfbc56d1369f7421c84ccadf14"
+      "sha256": "22b842f89833ea134e1145e5ddbec15f003e7e791c35e341dc37a09b630f5cea"
     },
     {
       "path": "aura-ui/src/voice/localTtsBenchmark.ts",

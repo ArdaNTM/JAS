@@ -5,7 +5,22 @@ type SyntheticWav = { mime_type?: unknown; audio_base64?: unknown };
 type Sample = { mime_type: "audio/wav"; audio_base64: string };
 
 function words(value: string) {
-  return value.normalize("NFC").toLocaleLowerCase("tr").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return value.normalize("NFC").toLocaleLowerCase("tr").replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").filter(Boolean);
+}
+
+/** Bounded word-level Levenshtein distance, using one dynamic programming row. */
+function wordEdits(reference: readonly string[], actual: readonly string[]) {
+  const row = Array.from({ length: reference.length + 1 }, (_, index) => index);
+  for (const token of actual) {
+    let diagonal = row[0];
+    row[0]++;
+    for (let index = 1; index < row.length; index++) {
+      const above = row[index];
+      row[index] = Math.min(row[index - 1] + 1, above + 1, diagonal + Number(token !== reference[index - 1]));
+      diagonal = above;
+    }
+  }
+  return row[reference.length];
 }
 
 /** One generated fixture, three serial recognitions. Retain times and count, never text or audio. */
@@ -23,7 +38,8 @@ export async function measureLocalStt(options: {
   pcmBytes(wav);
   const asset: Sample = { mime_type: "audio/wav", audio_base64: wav.audio_base64 as string };
   const observations: number[] = [];
-  let exactMatches = 0;
+  const reference = words(LOCAL_STT_FIXTURE);
+  let exactMatches = 0, wordErrors = 0;
   for (let i = 0; i < 3; i++) {
     signal.throwIfAborted();
     const start = now();
@@ -33,7 +49,10 @@ export async function measureLocalStt(options: {
     if (!Number.isFinite(elapsed) || elapsed < 0 || !result || typeof result.text !== "string" ||
         result.text.length > 512 || result.language !== "tr") throw new Error("Geçerli Türkçe tanıma ölçümü alınamadı.");
     observations.push(Math.round(elapsed));
-    if (words(result.text) === words(LOCAL_STT_FIXTURE)) exactMatches++;
+    const edits = wordEdits(reference, words(result.text));
+    if (edits === 0) exactMatches++;
+    wordErrors += edits;
   }
-  return { firstRequestMs: observations[0], followingRequestMs: observations.slice(1), exactMatches };
+  return { firstRequestMs: observations[0], followingRequestMs: observations.slice(1), exactMatches,
+    wordErrors, referenceWords: reference.length * observations.length };
 }
