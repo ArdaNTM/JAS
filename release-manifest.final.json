@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T15:37:11.536282+00:00",
-  "git_commit": "7b645af40bb359ab6bab8b5580cdd5d37d3593b2",
+  "generated_at": "2026-12-05T16:06:55.886747+00:00",
+  "git_commit": "ef7eab5523bc4bd060729ea554eca31eac17921e",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:36dc8f99b3077934741d5430768b529a4d9ee390b26fc4e714a91bd50de1ae61",
-  "file_count": 631,
+  "release_digest": "sha256:c313a1fe5d70ae5974b01894d468ef1cc68971630a29389c3579204e7a953456",
+  "file_count": 632,
   "files": [
     {
       "path": ".gitattributes",
@@ -242,7 +242,11 @@
     },
     {
       "path": "aura-ui/src/components/EvolutionReviewPanel.tsx",
-      "sha256": "cf742b2ba73b70829a37e0f10f3dfbfb018a620a7a9956e935f4fbe9bcaf3fe2"
+      "sha256": "591cd0b33fae97430c62cde0aff9033ea6bb0cbc52a43997f7e14fa34b73c231"
+    },
+    {
+      "path": "aura-ui/src/components/evolutionReviewSnapshot.ts",
+      "sha256": "2462d3e9948ae6b6b21ecb29d6b68aa6736e2bd6b2bfc9246c7ae4867f4e8fb2"
     },
     {
       "path": "aura-ui/src/components/hologramIntent.ts",
