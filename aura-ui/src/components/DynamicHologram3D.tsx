@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { CanvasHologramRenderer } from "./CanvasHologramRenderer";
 import { getCylinderPose, wrapEngineCycle, type EngineStroke } from "./engineCycle";
 import { creativeParts, isCreativeModel, makeCreativeScene, type CreativeModelId } from "./creativeScenes";
+import { measureAssembledScene, type SceneExtents } from "./creativeSceneExtents";
 
 export type VisualizationModelId = CreativeModelId
   | "procedural-object-v1"
@@ -258,6 +259,9 @@ const labels: Record<VisualizationModelId, string> = {
   "character-v1": "KARAKTER KONSEPTİ",
   "room-v1": "İÇ MEKÂN KONSEPTİ",
 };
+const formatModelUnits = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 });
+const extentLabel = ({ width, height, depth }: SceneExtents) =>
+  [width, height, depth].map(value => formatModelUnits.format(value)).join(" × ");
 const creativeExportNames: Record<CreativeModelId, string> = {
   "house-v1": "aura-ev.glb",
   "character-v1": "aura-karakter.glb",
@@ -292,6 +296,12 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const crankRef = useRef(0);
   const [handModeFor, setHandModeFor] = useState<string | null>(null);
   const sceneKey = modelId + ":" + target;
+  const [dimensions, setDimensions] = useState<{
+    scene: string;
+    extents: ReturnType<typeof measureAssembledScene>;
+  } | null>(null);
+  const sceneDimensions = dimensions?.scene === sceneKey ? dimensions.extents : null;
+  const partDimensions = designPart && sceneDimensions?.parts.get(designPart.id);
   const handMode = active && !unavailable && handModeFor === sceneKey;
   const [controlsScene, setControlsScene] = useState<string | null>(null);
   const showCameraControls = active && !unavailable && controlsScene === sceneKey;
@@ -423,6 +433,10 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
 
     const model = makeModel(modelId, target);
     scene.add(model);
+    if (creative) {
+      const extents = measureAssembledScene(model, creativeParts[creative].map(part => part.id));
+      setDimensions({ scene: modelId + ":" + target, extents });
+    }
     model.rotation.set(.16,-.45,0);
     const anchors = modelId === "motor-v1" ? engineParts : creative ? creativeParts[creative] : [];
     const engineSelection = new Map<string, string>();
@@ -735,6 +749,15 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
           <div className="astral-engine-parts">{designParts.map(part =>
             <button type="button" className="astral-pill" key={part.id} aria-pressed={part.id === designPart.id}
               onClick={() => setCreativeSelection(part.id)}>{part.id}</button>)}</div>
+          {sceneDimensions?.whole && <details>
+            <summary>Geometri boyutları</summary>
+            <p>Genişlik × yükseklik × derinlik, model birimi. Gerçek dünya ölçeği doğrulanmamıştır.</p>
+            <dl>
+              <dt>Birleşik model</dt><dd>{extentLabel(sceneDimensions.whole)}</dd>
+              {partDimensions && <><dt>{designPart.id}</dt><dd>{extentLabel(partDimensions)}</dd></>}
+            </dl>
+            <small>Modelin kendi eksenlerindeki sınırlar; bakış açısı, yakınlaştırma ve parça ayırma bu değerleri değiştirmez. Üretim ölçüsü değildir.</small>
+          </details>}
           <p>Modeli döndür, yakınlaştır veya parçalarını ayır. Renk ve stil kısa isteğe göre değişir.</p>
           <button type="button" className="astral-pill" disabled={exporting}
             onClick={() => void downloadDesign()}>{exporting ? "GLB hazırlanıyor…" : "GLB olarak indir"}</button>
