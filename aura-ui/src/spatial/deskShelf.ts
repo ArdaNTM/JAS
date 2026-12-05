@@ -1,4 +1,5 @@
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from "three";
+import { recordGeometryRevision, type GeometryRevisionHistory } from "./geometryRevisionHistory.ts";
 
 export const SHELF_FIELDS = ["width", "depth", "clearHeight", "thickness", "inset"] as const;
 export type ShelfEdit = Readonly<Record<typeof SHELF_FIELDS[number], number>>;
@@ -23,6 +24,13 @@ export function designDeskShelf(input: ShelfEdit): DeskShelf | null {
       part("Sağ destek", [supportX, clearHeight / 2, 0], [thickness, clearHeight, depth]),
     ]),
   });
+}
+
+/** Reject an invalid dimension transaction without changing the last reviewed geometry. */
+export function reviewDeskShelfDimensions(history: GeometryRevisionHistory<DeskShelf>, input: ShelfEdit) {
+  const validated = designDeskShelf(input);
+  return validated && recordGeometryRevision(history, validated, (a, b) =>
+    SHELF_FIELDS.every(field => a.dimensions[field] === b.dimensions[field]));
 }
 
 /** Illustrative geometry only; GLB coordinates in metres, with Y up. */

@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { designDeskShelf, SAMPLE_SHELF } from "../src/spatial/deskShelf.ts";
+import { designDeskShelf, reviewDeskShelfDimensions, SAMPLE_SHELF } from "../src/spatial/deskShelf.ts";
+
+import { startGeometryHistory, stepGeometryRevision } from "../src/spatial/geometryRevisionHistory.ts";
 
 test("the shelf edit keeps invariant outside width and bounded inner opening", () => {
   const prior = designDeskShelf(SAMPLE_SHELF);
@@ -27,9 +29,29 @@ test("production shelf panel keeps its export gated behind the Turkish review", 
     const { default: Panel, DeskShelfFront } = await server.ssrLoadModule("/src/components/LocalDeskShelf.tsx");
     const initial = renderToStaticMarkup(createElement(Panel));
     assert.match(initial, /Raf ölçülerini incele/);
-    assert.doesNotMatch(initial, /GLB olarak indir|<svg/);
+    assert.doesNotMatch(initial, /GLB olarak indir|Raf değişikliğini geri al|<svg/);
     const reviewed = renderToStaticMarkup(createElement(DeskShelfFront, { draft: designDeskShelf(SAMPLE_SHELF) }));
     assert.match(reviewed, /330 × 105 mm/);
     assert.equal([...reviewed.matchAll(/<rect/g)].length, 3);
   } finally { await server.close(); }
+});
+
+test("reviewed shelf transactions cap history, reject invalid edits and fork redo only after a new review", () => {
+  const clean = startGeometryHistory();
+  let timeline = reviewDeskShelfDimensions(clean, SAMPLE_SHELF);
+  assert.equal(stepGeometryRevision(timeline, "undo"), timeline);
+  assert.equal(reviewDeskShelfDimensions(timeline, { ...SAMPLE_SHELF }), timeline);
+  for (let depth = 211; depth <= 228; depth++) {
+    timeline = reviewDeskShelfDimensions(timeline, { ...SAMPLE_SHELF, depth });
+  }
+  assert.equal(timeline.past.length, 12);
+  for (let i = 0; i < 12; i++) timeline = stepGeometryRevision(timeline, "undo");
+  assert.equal(timeline.current.dimensions.depth, 216);
+  assert.equal(reviewDeskShelfDimensions(timeline, { ...SAMPLE_SHELF, inset: 176 }), null);
+  assert.equal(stepGeometryRevision(timeline, "redo").current.dimensions.depth, 217);
+  const fork = reviewDeskShelfDimensions(timeline, { ...SAMPLE_SHELF, depth: 500 });
+  assert.equal(stepGeometryRevision(fork, "redo"), fork);
+  assert.equal(stepGeometryRevision(fork, "undo").current.dimensions.depth, 216);
+  assert.equal(timeline.future.length, 12);
+  assert.throws(() => timeline.future.pop(), TypeError);
 });

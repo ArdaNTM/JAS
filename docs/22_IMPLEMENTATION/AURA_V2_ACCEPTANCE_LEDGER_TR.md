@@ -150,8 +150,12 @@ Yalnız geçerli ve incelenmiş aktif yerleşim en fazla 1 KiB sürümlü JSON o
 
 ### Ayrı parçalardan temsili masa rafı
 
-Görüntü çalışma alanında tabla genişliği, derinlik, raf altı yüksekliği, parça kalınlığı ve simetrik destek payı değiştirilebilir. Geçerli ölçüler açıkça incelenince üç parça ön görünüşte, iç açıklık ve dış ölçü ayrı görünür. Ölçü değişikliği önceki incelemeyi kaldırır; kullanıcı yalnızca incelenen modeli indirir. ES-063 gerçek GLB tekrar açılırken adları, metre dönüşümünü ve değişen açıklığı doğrular. Windows indirmesi, yük taşıma, gerçek malzeme ve üretim doğrulanmadı.
+Görüntü çalışma alanında tabla genişliği, derinlik, raf altı yüksekliği, parça kalınlığı ve simetrik destek payı değiştirilebilir. Geçerli ölçüler açıkça incelenince üç parça ön görünüşte, iç açıklık ve dış ölçü ayrı görünür. İncelenmemiş ölçüler önceki sonucu gizler; kullanıcı geçerli ölçüleri inceleyebilir veya değişiklikleri bırakıp incelediği modele dönebilir. Yalnız incelenen model indirilebilir. ES-063 gerçek GLB tekrar açılırken adları, metre dönüşümünü ve değişen açıklığı doğrular. Windows indirmesi, yük taşıma, gerçek malzeme ve üretim doğrulanmadı.
 
 ### İki temsili montajın ayrılan alana göre kontrolü
 
 İncelenen raf ve kutu-kaide aynı gerçek ağ sınırı karşılaştırmasını kullanır. Girilen X/Y/Z alanı, mevcut konumdaki bütün ağlarla eksen eksen kıyaslanır; gereken boyut ve kalan ya da eksik pay ayrı gösterilir. Taslak düzenlendiğinde önceki sonuç taşınmaz. Kaynak/geometri değişmez; döndürme, yerleştirme yolu, taşıma ve gerçek fiziksel uygunluk değerlendirilmez. ES-064 gerçek dönüşümlü ağları sınar; canlı Windows ayrıca doğrulanır.
+
+### İncelenen raf düzenlemelerini geri alma ve yineleme
+
+Beş ölçü birlikte ve geçerli olduklarında tek bir oturum adımı olarak kaydedilir. En çok 12 adım geri alınır; değişmeyen veya geçersiz bir giriş geçmişi bozmaz. Geri alma veya yineleme gerçek ön görünüş, alan karşılaştırması ve GLB için aynı incelenen ölçüleri kullanır. Panel kapatılınca oturum geçmişi silinir ve örnek ölçüler geri gelir. ES-065 iki gerçek GLB'yi yeniden açıp ölçer; Windows düğme/indirme davranışı ve fiziksel üretim doğrulanmadı.

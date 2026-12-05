@@ -1,10 +1,12 @@
 import { useRef, useState } from "react";
 import AssemblyEnvelopeFit from "./AssemblyEnvelopeFit";
-import { designDeskShelf, makeDeskShelf, SAMPLE_SHELF, SHELF_FIELDS, type DeskShelf } from "../spatial/deskShelf";
+import { reviewDeskShelfDimensions, makeDeskShelf, SAMPLE_SHELF, SHELF_FIELDS, type DeskShelf, type ShelfEdit } from "../spatial/deskShelf";
+import { startGeometryHistory, stepGeometryRevision } from "../spatial/geometryRevisionHistory";
 import { parseMeasurement } from "../spatial/orthographicEnvelope";
 
 const LABELS = { width: "Tabla genişliği", depth: "Tabla derinliği", clearHeight: "Raf altı yüksekliği",
   thickness: "Parça kalınlığı", inset: "İki desteğin kenardan payı" };
+const editValues = (shape: ShelfEdit) => Object.fromEntries(SHELF_FIELDS.map(field => [field, String(shape[field])]));
 const fmt = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 3 });
 
 export function DeskShelfFront({ draft }: { draft: DeskShelf }) {
@@ -23,12 +25,23 @@ export function DeskShelfFront({ draft }: { draft: DeskShelf }) {
 }
 
 export default function LocalDeskShelf() {
-  const [values, setValues] = useState(() => Object.fromEntries(SHELF_FIELDS.map(field => [field, String(SAMPLE_SHELF[field])])));
-  const [draft, setDraft] = useState<DeskShelf | null>(null);
+  const [values, setValues] = useState(() => editValues(SAMPLE_SHELF));
+  const [history, setHistory] = useState(() => startGeometryHistory<DeskShelf>());
+  const [dirty, setDirty] = useState(false);
+  const draft = dirty ? null : history.current;
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const generation = useRef(0);
   const destination = useRef<HTMLDetailsElement>(null);
+
+  function step(direction: "undo" | "redo") {
+    if (busy || dirty) return;
+    const next = stepGeometryRevision(history, direction);
+    if (next === history || !next.current) return;
+    generation.current++;
+    setHistory(next); setValues(editValues(next.current.dimensions));
+    setNotice(direction === "undo" ? "Önceki incelenen raf ölçüleri geri getirildi." : "Sonraki incelenen raf ölçüleri geri getirildi.");
+  }
 
   async function download() {
     const panel = destination.current;
@@ -52,16 +65,17 @@ export default function LocalDeskShelf() {
   }
 
   return <details ref={destination} className="astral-card" onToggle={event => {
-    if (!event.currentTarget.open) { generation.current++; setBusy(false); setDraft(null); setNotice(""); }
+    if (!event.currentTarget.open) { generation.current++; setBusy(false); setHistory(startGeometryHistory()); setDirty(false); setValues(editValues(SAMPLE_SHELF)); setNotice(""); }
   }}>
     <summary>Temsili masa rafı tasarla</summary>
     <p>Tabla ve iki simetrik desteği ayrı parçalar olarak düzenle. Bu taslak yük, dayanıklılık veya üretim hesabı yapmaz.</p>
     <form onSubmit={event => {
       event.preventDefault();
+      if (busy || !destination.current?.open) return;
       generation.current++;
       const [width, depth, clearHeight, thickness, inset] = SHELF_FIELDS.map(field => parseMeasurement(values[field]));
-      const next = designDeskShelf({ width, depth, clearHeight, thickness, inset });
-      setDraft(next);
+      const next = reviewDeskShelfDimensions(history, { width, depth, clearHeight, thickness, inset });
+      if (next) { setHistory(next); setDirty(false); } else setDirty(true);
       setNotice(next ? "" : "Ölçüleri verilen aralıklarda tut. Destekler arasında en az 20 mm kalmalı.");
     }}>
       <fieldset disabled={busy}>
@@ -70,12 +84,22 @@ export default function LocalDeskShelf() {
           <input type="text" inputMode="decimal" maxLength={9} value={values[field]} onChange={event => {
             const value = event.currentTarget.value;
             generation.current++;
-            setValues(previous => ({ ...previous, [field]: value })); setDraft(null); setNotice("");
+            setValues(previous => ({ ...previous, [field]: value })); setDirty(true); setNotice("");
           }} />
         </label>)}
         <button type="submit" className="astral-pill">Raf ölçülerini incele</button>
       </fieldset>
     </form>
+    {history.current && (dirty
+      ? <button type="button" className="astral-pill" disabled={busy} onClick={() => {
+          if (!history.current) return;
+          generation.current++; setValues(editValues(history.current.dimensions)); setDirty(false);
+          setNotice("İncelenmemiş raf ölçüleri bırakıldı.");
+        }}>İncelenmemiş değişiklikleri bırak</button>
+      : <>
+          <button type="button" className="astral-pill" disabled={busy || !history.past.length} onClick={() => step("undo")}>Raf değişikliğini geri al</button>
+          <button type="button" className="astral-pill" disabled={busy || !history.future.length} onClick={() => step("redo")}>Raf değişikliğini yinele</button>
+        </>)}
     {draft && <>
       <DeskShelfFront draft={draft} />
       <AssemblyEnvelopeFit key={SHELF_FIELDS.map(field => draft.dimensions[field]).join(":")} build={() => makeDeskShelf(draft)} />

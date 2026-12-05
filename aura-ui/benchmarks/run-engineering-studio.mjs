@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
 import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, Quaternion, Vector3 } from "three";
-import { designDeskShelf, makeDeskShelf, SAMPLE_SHELF } from "../src/spatial/deskShelf.ts";
+import { designDeskShelf, makeDeskShelf, reviewDeskShelfDimensions, SAMPLE_SHELF } from "../src/spatial/deskShelf.ts";
+import { startGeometryHistory, stepGeometryRevision } from "../src/spatial/geometryRevisionHistory.ts";
 import { inspectAssemblyEnvelope } from "../src/spatial/assemblyEnvelopeFit.ts";
 import { reviewCreativePartMesh } from "../src/components/creativeMeshReview.ts";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
@@ -495,6 +496,45 @@ const cases = {
       for (const assembly of [shelf, pedestal]) assembly.traverse(node => {
         if (node.isMesh) { node.geometry.dispose(); node.material.dispose(); }
       });
+    }
+  },
+  "ES-065": async () => {
+    const original = reviewDeskShelfDimensions(startGeometryHistory(), SAMPLE_SHELF);
+    const edited = reviewDeskShelfDimensions(original, { ...SAMPLE_SHELF, depth: 250, inset: 35 });
+    assert.equal(reviewDeskShelfDimensions(edited, { ...SAMPLE_SHELF, inset: 180 }), null);
+    const undone = stepGeometryRevision(edited, "undo");
+    const redone = stepGeometryRevision(undone, "redo");
+    const previousReader = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); });
+      }
+    };
+    const measure = async (revision) => {
+      const { parts, assembly } = readLocalGlbModel(await exportCreativeGlb(makeDeskShelf(revision)));
+      assert.equal(parts.length, 3);
+      assert.equal(assembly.totalTriangles, 36);
+      let offset = 0;
+      const [top, left, right] = parts.map(part => {
+        const points = assembly.points.slice(offset, offset + part.points.length);
+        offset += part.points.length;
+        return points;
+      });
+      const extent = (points, axis, select) => select(...points.map(point => point[axis]));
+      return {
+        depthMm: Math.round(1000 * (extent(top, 2, Math.max) - extent(top, 2, Math.min))),
+        gapMm: Math.round(1000 * (extent(right, 0, Math.min) - extent(left, 0, Math.max))),
+      };
+    };
+    try {
+      const restored = await measure(undone.current);
+      const reapplied = await measure(redone.current);
+      assert.deepEqual(restored, { depthMm: 210, gapMm: 330 });
+      assert.deepEqual(reapplied, { depthMm: 250, gapMm: 300 });
+      return { restored, reapplied, invalidRejected: true };
+    } finally {
+      if (previousReader === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = previousReader;
     }
   },
 };

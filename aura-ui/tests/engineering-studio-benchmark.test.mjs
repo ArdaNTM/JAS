@@ -18,10 +18,10 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   const output = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "--experimental-strip-types", script], { encoding: "utf8" });
   const report = JSON.parse(output);
   assert.equal(report.comparedToAstra, false);
-  assert.equal(report.results.length, 64);
+  assert.equal(report.results.length, 65);
   assert.equal(report.results.length, engineeringTasks.length);
   assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 43);
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 21);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 22);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");
@@ -34,6 +34,9 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   }
   assert.equal(report.results.find(t => t.id === "ES-063").actual.gapMm, 300);
   assert.deepEqual(report.results.find(t => t.id === "ES-064").actual.shelfMarginsMm, [0, 5, -5]);
+  assert.deepEqual(report.results.find(t => t.id === "ES-065").actual, {
+    restored: { depthMm: 210, gapMm: 330 }, reapplied: { depthMm: 250, gapMm: 300 }, invalidRejected: true,
+  });
   assert.equal(report.results.find(t => t.id === "ES-051").actual.openSurface.open, 3);
   assert.deepEqual(report.results.find(t => t.id === "ES-053").actual.measured.map(row => row.kind),
     ["separate", "within-tolerance", "overlap"]);
