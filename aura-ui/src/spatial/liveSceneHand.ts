@@ -62,12 +62,17 @@ export function createGestureFrameSampler(allocate = () => document.createElemen
   return { sample, close };
 }
 
+export const SCENE_GRAB_SENSITIVITIES = ["precise", "standard", "wide"] as const;
+export type SceneGrabSensitivity = typeof SCENE_GRAB_SENSITIVITIES[number];
+
 /** Produces only one-shot 3D deltas. A missing or ambiguous hand drops a grab. */
 export function createLiveSceneGrab(
   publish: (change: HandPreview) => void,
   cursor: (position: SceneHandCursor | null) => void = () => {},
   mirrored = false,
+  sensitivity: SceneGrabSensitivity = "standard",
 ) {
+  const gain = sensitivity === "precise" ? 1.5 : sensitivity === "wide" ? 4.5 : 3;
   let previous: { x: number; y: number } | null = null;
   let closeCount = 0;
   function reset() { previous = null; closeCount = 0; cursor(null); }
@@ -89,7 +94,7 @@ export function createLiveSceneGrab(
       // No extra frame wait or extrapolation; release/loss discards the anchor.
       if (Math.hypot(dx, dy) < GRAB_NOISE_RADIUS) return "holding";
       previous = center;
-      publish({ selection: null, yaw: clamp(dx * 3), pitch: clamp(dy * 3), lost: false });
+      publish({ selection: null, yaw: clamp(dx * gain), pitch: clamp(dy * gain), lost: false });
       return "action";
     } else {
       closeCount = distance <= .055 ? closeCount + 1 : 0;

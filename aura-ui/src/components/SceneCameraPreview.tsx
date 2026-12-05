@@ -3,7 +3,7 @@ import { allowSceneCameraOcr, readSceneCameraFrame } from "../spatial/sceneCamer
 import { useEffect, useRef, useState } from "react";
 import { openLocalHandInference } from "../spatial/localHandInference";
 import { createOfflineSceneHandSession } from "../spatial/offlineSceneHandSession";
-import { createLiveSceneGrab, createLiveSceneZoom, createGestureFrameSampler, type LiveHandProgress, type LocalRgbFrame, type SceneHandCursor } from "../spatial/liveSceneHand";
+import { createLiveSceneGrab, createLiveSceneZoom, createGestureFrameSampler, SCENE_GRAB_SENSITIVITIES, type SceneGrabSensitivity, type LiveHandProgress, type LocalRgbFrame, type SceneHandCursor } from "../spatial/liveSceneHand";
 import { createSceneGestureMotion } from "../spatial/sceneGestureMotion";
 import { createSceneHandCadence } from "../spatial/sceneHandCadence";
 import { waitForFreshSceneFrame } from "../spatial/sceneFreshVideoFrame";
@@ -50,6 +50,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
   const [timing, setTiming] = useState<(ReturnType<ReturnType<typeof createSceneHandTiming>["snapshot"]> & { targetIntervalMs: number; outcomes: ReturnType<ReturnType<typeof createSceneHandOutcomeWindow>["snapshot"]> }) | null>(null);
   const [mirrored, setMirrored] = useState(false);
   const [gestureMode, setGestureMode] = useState<"grab" | "zoom">("grab");
+  const [sensitivity, setSensitivity] = useState<SceneGrabSensitivity>("standard");
   const callback = useRef(onGesture);
   const zoomCallback = useRef(onZoom);
   const cursorCallback = useRef(onCursor);
@@ -142,7 +143,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
       }, cursor => {
         if (!cursor?.grabbed) resetMotion();
         cursorCallback.current?.(cursor);
-      }, mirrored);
+      }, mirrored, sensitivity);
     const outcomes = createSceneHandOutcomeWindow();
     function interruptTracking() {
       clearTimeout(stale);
@@ -277,6 +278,17 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
           }}>
           <option value="grab">Tek elle seç ve döndür</option>
           <option value="zoom">İki elle yakınlaştır</option>
+        </select>
+      </label>}
+      {gestureMode === "grab" && <label className="block">Tek el döndürme ayarı
+        <select className="ml-2" value={sensitivity} disabled={gesture === "starting" || gesture === "live"}
+          onChange={event => {
+            const value = SCENE_GRAB_SENSITIVITIES.find(option => option === event.currentTarget.value);
+            if (value && !tracking.current) setSensitivity(value);
+          }}>
+          <option value="precise">İnce · aynı harekette daha az dönüş</option>
+          <option value="standard">Normal</option>
+          <option value="wide">Geniş · aynı harekette daha çok dönüş</option>
         </select>
       </label>}
       <button className="astral-pill" type="button" onClick={() => {
