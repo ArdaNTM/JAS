@@ -2,6 +2,8 @@ import { useState } from "react";
 import type { useSessionReminder } from "../automation/useSessionReminder";
 import { DRAFT_TIME_ZONES, previewScheduleDraft, simulateScheduleDraft, type DraftFrequency, type DraftJob, type ScheduleSimulationStep } from "../automation/localScheduleDraft";
 
+import { MAX_SCHEDULE_BRIEF_LENGTH, parseTurkishScheduleBrief } from "../automation/turkishScheduleBrief";
+
 const days = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
 
 const simulationLabels = {
@@ -11,6 +13,8 @@ const simulationLabels = {
 };
 
 export default function ScheduleDraftPreview({ reminder }: { reminder: ReturnType<typeof useSessionReminder> }) {
+  const [brief, setBrief] = useState("");
+  const [briefNotice, setBriefNotice] = useState("");
   const [job, setJob] = useState<DraftJob>("daily-summary");
   const [frequency, setFrequency] = useState<DraftFrequency>("daily");
   const [zone, setZone] = useState("");
@@ -21,7 +25,24 @@ export default function ScheduleDraftPreview({ reminder }: { reminder: ReturnTyp
   const [error, setError] = useState("");
   const [pauseAfterFirst, setPauseAfterFirst] = useState(true);
   const [simulation, setSimulation] = useState<ScheduleSimulationStep[] | null>(null);
-  const reset = () => { setResult(null); setError(""); setSimulation(null); };
+  const reset = () => { setResult(null); setError(""); setSimulation(null); setBriefNotice(""); };
+
+  function fillBrief() {
+    const parsed = parseTurkishScheduleBrief(brief, zone, Date.now());
+    if (parsed.kind !== "ready") {
+      setBriefNotice(parsed.kind === "choose-zone" ? "Önce saat dilimini seç."
+        : parsed.kind === "invalid-clock" ? "Bilgisayar saati doğrulanamadı."
+        : "Cümleyi tanıyamadım. Örnekteki gibi günü ve 24 saat biçiminde saati yaz.");
+      return;
+    }
+    const { draft } = parsed;
+    reset();
+    setJob(draft.job);
+    setFrequency(draft.frequency);
+    setTime(draft.time);
+    setDate(draft.date ?? "");
+    setBriefNotice("Alanlar dolduruldu. Tarihleri önizlemeden hatırlatma başlamaz.");
+  }
 
   function show() {
     reset();
@@ -35,7 +56,7 @@ export default function ScheduleDraftPreview({ reminder }: { reminder: ReturnTyp
   return <section aria-label="Zaman kuralı taslağı" className="space-y-3 rounded border border-cyan-900 p-4">
     <h3 className="font-semibold text-cyan-100">Zaman kuralı taslağı</h3>
     <p className="text-sm text-slate-400">
-      Örneğin “Her sabah 08:30’da günlük özeti oku.” Tarihleri önizle veya kuralı simüle et. İstersen ayrıca yalnızca açık AURA oturumunda gözüken bir hatırlatma başlat.
+      Alanları elle doldur ya da Türkçe bir cümleyle hazırla. Tarihleri önizle veya kuralı simüle et. İstersen ayrıca yalnızca açık AURA oturumunda gözüken bir hatırlatma başlat.
     </p>
     <label className="block text-sm">Kural örneği
       <select className="ml-2" value={job}
@@ -71,6 +92,16 @@ export default function ScheduleDraftPreview({ reminder }: { reminder: ReturnTyp
         {DRAFT_TIME_ZONES.map(item => <option key={item} value={item}>{item}</option>)}
       </select>
     </label>
+    <label className="block text-sm">Türkçe hatırlatma cümlesi (isteğe bağlı)
+      <input className="block w-full rounded border border-cyan-900 bg-slate-950 p-2"
+        aria-describedby="aura-schedule-brief-example" value={brief} maxLength={MAX_SCHEDULE_BRIEF_LENGTH}
+        onChange={event => { setBrief(event.currentTarget.value); setBriefNotice(""); }} />
+    </label>
+    <p id="aura-schedule-brief-example" className="text-sm text-slate-400">
+      Örnek: “Yarın saat 09:00’da günlük özeti hatırlat.” Önce saat dilimini seç.
+    </p>
+    <button className="astral-pill" type="button" disabled={!brief.trim()} onClick={fillBrief}>Alanları cümleden doldur</button>
+    {briefNotice && <p role="status">{briefNotice}</p>}
     <button className="astral-pill" type="button" onClick={show}>Tarihleri önizle</button>
     {(error || reminder.error) && <p role="alert" className="text-amber-300">{error || reminder.error}</p>}
     {reminder.next && <div className="space-y-2 border border-cyan-900 p-2">
