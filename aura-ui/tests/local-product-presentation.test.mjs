@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { confirmedPhotoNotes, localProductDraft } from "../src/image/localProductDraft.ts";
 import { localProductPresentation } from "../src/image/localProductPresentation.ts";
 
 const pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGOQaHD4DwADZAHY4hyFrAAAAABJRU5ErkJggg==";
@@ -38,6 +40,47 @@ test("the selected-image panel gates download on visible review and leaves netwo
   const ui = readFileSync(new URL("../src/components/LocalProductDraft.tsx", import.meta.url), "utf8");
   assert.match(studio, /\{source && <>[\s\S]*<LocalProductDraft key=\{generation\.current\} source=\{source\}/);
   assert.match(ui, /visible && <section[\s\S]*onClick=\{downloadPresentation\}/);
-  assert.match(ui, /putImageData\(source, 0, 0\);\s*const html = localProductPresentation\(value, canvas\.toDataURL\("image\/png"\)\)/);
+  assert.match(ui, /putImageData\(source, 0, 0\);\s*const html = localProductPresentation\(value, canvas\.toDataURL\("image\/png"\), notes\)/);
   assert.doesNotMatch(ui, /fetch\(|WebSocket|localStorage|ipcRenderer|window\.open/);
+});
+
+test("marked observations agree across listing and static offline export, separately from general condition", () => {
+  const values = { title: "Kupa", details: "", condition: "Kullanılmış" };
+  const observations = [ " Sapın altında\nçizik ", "Kenar <b>mat</b> & temiz" ];
+  assert.deepEqual(confirmedPhotoNotes(observations), ["Sapın altında çizik", "Kenar <b>mat</b> & temiz"]);
+  const listing = localProductDraft(values, observations);
+  const html = localProductPresentation(values, pixel, observations);
+  assert.match(listing, /Durum: Kullanılmış\n\nFotoğraf gözlemleri \(elle doğrulandı\):\n- Sapın altında çizik\n- Kenar <b>mat<\/b> & temiz$/);
+  assert.match(html, /Ürün durumu<\/h2><p>Kullanılmış<\/p><\/section><section><h2>Fotoğraf gözlemleri \(elle doğrulandı\)<\/h2><ul><li><bdi>Sapın altında çizik<\/bdi><\/li><li><bdi>Kenar &lt;b&gt;mat&lt;\/b&gt; &amp; temiz<\/bdi><\/li><\/ul>/);
+  assert.ok(html.includes(pixel));
+  assert.doesNotMatch(localProductPresentation(values, pixel, observations.slice(0, 1)), /Kenar/);
+  assert.deepEqual(confirmedPhotoNotes(["Çizik", "Çizik", "x".repeat(141), "\u202E   ", "Beşinci"]), ["Çizik"]);
+});
+
+test("photo-review component exposes an explicit confirmation action, bounds, and removable reviewed notes", async () => {
+  const { default: React } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createServer } = await import("vite");
+  const server = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), configFile: false,
+    server: { middlewareMode: true, ws: false }, appType: "custom", esbuild: { jsx: "automatic" } });
+  try {
+    const { default: LocalProductDraft, ConfirmedProductPhotoNotes } = await server.ssrLoadModule("/src/components/LocalProductDraft.tsx");
+    const markup = renderToStaticMarkup(React.createElement(LocalProductDraft, {
+      source: { width: 1, height: 1, data: new Uint8ClampedArray([0, 0, 0, 255]) },
+    }));
+    assert.match(markup, /Fotoğraf gözlemi ekle/);
+    assert.match(markup, /Yeni gözlem<input[^>]*maxLength="140"/);
+    assert.match(markup, /<button[^>]*disabled="">Doğrula ve taslağa ekle/);
+    assert.doesNotMatch(markup, /HTML taslağını indir/);
+    const notes = ["Sap çizik", "Kenar <mat>"];
+    const reviewed = renderToStaticMarkup(React.createElement(ConfirmedProductPhotoNotes, { notes, onRemove() {} }));
+    assert.match(reviewed, /Gözlemi kaldır: Sap çizik/);
+    assert.match(reviewed, /<bdi>Kenar &lt;mat&gt;<\/bdi>/);
+    const presentation = renderToStaticMarkup(React.createElement(ConfirmedProductPhotoNotes, { notes }));
+    assert.doesNotMatch(presentation, /<button/);
+    const ui = readFileSync(new URL("../src/components/LocalProductDraft.tsx", import.meta.url), "utf8");
+    assert.match(ui, /setNotes\(previous => previous\.filter\(value => value !== note\)\)/);
+    assert.match(ui, /localProductDraft\(value, notes\)/);
+    assert.match(ui, /if \(!visible \|\| notePending\) return;/);
+  } finally { await server.close(); }
 });

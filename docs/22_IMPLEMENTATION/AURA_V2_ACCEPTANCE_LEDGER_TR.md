@@ -34,3 +34,8 @@ Bu kayıt 117 V1 yeteneğini değiştirmez. “Plan”, “otomatik kanıt” ve
 
 - Görüntü stüdyosunda kullanıcı tarafından seçilen fotoğraf ve elle doğrulanan ürün bilgileri ile sunum önizlenebilir. Açık indirme isteği, yeniden kodlanmış orijinal fotoğrafı içeren tek bir statik HTML üretir; dosya çevrimdışı açılabilir ve tarayıcıdan yazdırılabilir.
 - Metin HTML olarak çalıştırılmaz; fotoğraf dışa aktarılmadığı sürece sayfada kalır. Ağ, ilan yayımlama ve ürün durumu tahmini yok. HTML içeriği ve sınırları otomatik test edildi; Windows ve gerçek tarayıcıdan yazdırma kabulü ayrı.
+
+### Ürün fotoğrafında elle doğrulanan gözlemler
+
+- En fazla dört kısa gözlem ayrı ayrı doğrulanıp eklenir ve kaldırılabilir. İlan metni ve çevrimdışı HTML aynı doğrulanan satırları kullanır; düzenlenmekte olan satır eklenmez ve temizlenene veya doğrulanana kadar HTML indirme bekler.
+- Fotoğraf değişince oturum taslağı temizlenir. AURA kusur tahmin etmez, fotoğrafa yazmaz, hiçbir şey yüklemez veya yayımlamaz. Bileşen SSR, metin, HTML kaçış ve orijinal PNG verisi otomatik test edildi; tarayıcı etkileşimi ve fiziksel fotoğraf kabulü bekliyor.

@@ -19,6 +19,18 @@ export function photoPalette(pixels: Uint8ClampedArray): string[] {
 
 export const PRODUCT_DRAFT_LIMIT = { title: 100, details: 600, condition: 240 } as const;
 
+export const PRODUCT_PHOTO_NOTES = { count: 4, length: 140 } as const;
+
+export function confirmedPhotoNotes(notes: readonly string[]): string[] {
+  const clean: string[] = [];
+  for (const note of notes.slice(0, PRODUCT_PHOTO_NOTES.count)) {
+    if (typeof note !== "string" || note.length > PRODUCT_PHOTO_NOTES.length) continue;
+    const value = note.replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim();
+    if (value && !clean.includes(value)) clean.push(value);
+  }
+  return clean;
+}
+
 export type ProductDraftFields = Record<keyof typeof PRODUCT_DRAFT_LIMIT, string>;
 
 export function reviewedProductText(fields: ProductDraftFields) {
@@ -28,8 +40,11 @@ export function reviewedProductText(fields: ProductDraftFields) {
   return { title: clean("title"), details: clean("details"), condition: clean("condition") };
 }
 
-export function localProductDraft(fields: ProductDraftFields): string {
+export function localProductDraft(fields: ProductDraftFields, notes: readonly string[] = []): string {
   const { title, details, condition } = reviewedProductText(fields);
   if (!title) return "";
-  return [title, details, condition ? "Durum: " + condition : ""].filter(Boolean).join("\n\n");
+  const confirmed = confirmedPhotoNotes(notes);
+  return [title, details, condition ? "Durum: " + condition : "",
+    confirmed.length ? ["Fotoğraf gözlemleri (elle doğrulandı):", ...confirmed.map(note => "- " + note)].join("\n") : ""]
+    .filter(Boolean).join("\n\n");
 }
