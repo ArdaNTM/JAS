@@ -1,4 +1,5 @@
 import { drawerTabIndex } from "./drawerTabKey";
+import DrawerPlacementControl, { type DrawerPlacement } from "./DrawerPlacementControl";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getCapabilityCenter, getContinuousEvolutionStatus, getSelfPatches, getPendingApprovals,
   type CapabilityCenterResponse, type ContinuousEvolutionStatus, type SelfPatchReview, type PendingApproval } from "../api/client";
@@ -17,6 +18,7 @@ export default function SystemDrawer({ open, onClose, startSection, sections }: 
   const tabButtons = useRef<Partial<Record<DrawerSection, HTMLButtonElement>>>({});
   const [section, setSection] = useState<DrawerSection>(startSection);
   const [roving, setRoving] = useState<DrawerSection>(startSection);
+  const [placement, setPlacement] = useState<DrawerPlacement>("right");
   useEffect(() => {
     const node = dialog.current;
     if (!open || !node) return;
@@ -31,6 +33,7 @@ export default function SystemDrawer({ open, onClose, startSection, sections }: 
   }, [open, startSection]);
   useEffect(() => {
     body.current?.scrollTo(0, 0);
+    dialog.current?.scrollTo(0, 0);
   }, [section]);
   const [center, setCenter] = useState<CapabilityCenterResponse | null>(null);
   const [evolution, setEvolution] = useState<ContinuousEvolutionStatus | null>(null);
@@ -53,7 +56,7 @@ export default function SystemDrawer({ open, onClose, startSection, sections }: 
   const providers = new Map<string, number>();
   center?.tools.filter(t => t.gateway_registered).forEach(t => providers.set(t.provider_id, (providers.get(t.provider_id) ?? 0) + 1));
   return (
-    <dialog ref={dialog} className="astral-drawer" aria-labelledby="aura-drawer-heading"
+    <dialog ref={dialog} className="astral-drawer" data-placement={placement} aria-labelledby="aura-drawer-heading"
       onCancel={event => { event.preventDefault(); onClose(); }}
       onClick={event => { if (event.target === event.currentTarget) {
         const rect = event.currentTarget.getBoundingClientRect();
@@ -61,6 +64,7 @@ export default function SystemDrawer({ open, onClose, startSection, sections }: 
           || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
       } }}>
       <div className="astral-drawer-heading"><div><small>AURA // YÖNETİM PANELİ</small><h2 id="aura-drawer-heading">Sistem Çekirdeği &amp; Evrim</h2></div><button autoFocus onClick={onClose} type="button" aria-label="Kapat">×</button></div>
+      <DrawerPlacementControl placement={placement} onChoose={setPlacement} />
       <div role="tablist" className="astral-drawer-nav" aria-label="Panel bölümleri"
         onBlur={event => {
           if (!event.currentTarget.contains(event.relatedTarget)) setRoving(section);

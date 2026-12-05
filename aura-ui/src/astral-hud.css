@@ -193,3 +193,25 @@
 @media (max-height:520px) {
   .astral-hologram[data-scene-focus="true"] .astral-hologram-viewport { height:clamp(245px,68vh,380px); }
 }
+
+/* Move the same modal surface; placement never changes tab/focus or mounts new content. */
+.astral-drawer[open][data-placement="left"] { inset:0 auto 0 0; margin:0 auto 0 0; border-left:0; border-right:1px solid #67e8f480; box-shadow:20px 0 70px #0009; }
+.astral-drawer-placement { flex:none; margin:0; padding:2px 20px 8px; min-inline-size:0; border:0; }
+.astral-drawer-placement legend { padding:0 20px; color:#badddf; font-size:12px; }
+.astral-drawer-placement div { display:flex; flex-wrap:wrap; gap:4px 18px; }
+.astral-drawer-placement label { display:inline-flex; align-items:center; gap:7px; color:#e1edf4; font-size:13px; min-height:32px; cursor:pointer; }
+.astral-drawer-placement input { margin:0; accent-color:#76edee; }
+#root .astral-drawer-placement input:focus-visible { outline:2px solid #f6e2a6; outline-offset:3px; }
+.astral-drawer-placement small { display:none; color:#aec6d4; font-size:11px; }
+.astral-drawer-body { min-height:0; }
+@media (max-width:560px) {
+  .astral-drawer[open], .astral-drawer[open][data-placement="left"] { inset:0; width:100%; margin:0; border-inline:0; box-shadow:none; }
+  .astral-drawer-placement small { display:block; }
+}
+@media (max-height:620px) {
+  .astral-drawer-heading { padding-block:8px; }
+  .astral-drawer-heading h2 { font-size:18px; }
+  .astral-drawer-body { flex:none; }
+  .astral-drawer[open] { overflow:auto; }
+  .astral-drawer-body { overflow:visible; }
+}
