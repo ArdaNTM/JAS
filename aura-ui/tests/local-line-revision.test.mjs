@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { localRevisionCopy as copy, previewLocalLineRevision as review } from "../src/documents/localLineRevision.ts";
+import { addLocalRevisionDraft, localRevisionBatchCopy, localRevisionCopy as copy, previewLocalLineRevision as review } from "../src/documents/localLineRevision.ts";
 
 test("literal revision previews one occurrence on the selected line without mutation", () => {
   const lines = Object.freeze(["Ödeme tarihi: 12 Aralık", "Ödeme tarihi: 12 Aralık"]);
@@ -27,7 +27,10 @@ test("explicit download takes its copy only from the opened text snapshot", () =
   assert.match(panel, /revisionSource && <LocalLineRevision lines=\{preview.sourceLines\} source=\{revisionSource\}/);
   assert.match(panel, /setRevisionSource\(null\)/);
   assert.match(revision, /onClick=\{downloadCopy\}/);
-  assert.match(revision, /if \(!result \|\| "problem" in result\) return/);
+  assert.match(revision, /onClick=\{stageRevision\}/);
+  assert.match(revision, /if \(!result \|\| "problem" in result \|\| full \|\| duplicate\) return/);
+  assert.match(revision, /localRevisionBatchCopy\(source.name, source.bytes, drafts\)/);
+  assert.match(revision, /previous.filter\(item => item.reviewed.line !== reviewed.line\)/);
   assert.doesNotMatch(revision, /fetch\(|localStorage|clipboard|showSaveFilePicker|dangerouslySetInnerHTML/);
 });
 
@@ -46,4 +49,25 @@ test("copy fails if the raw line differs from its reviewed preview or the result
     ["a.txt", "B\u202Eugün", "Yarın"], ["a.txt", "Bugün", "Dün"], ["a.csv", "Bugün", "Yarın"],
     ["a.txt", "Bugün\n" + "x".repeat(256 * 1024), "Yarın"],
   ]) assert.throws(() => copy(name, encode(content), "1", "Bugün", replacement, preview));
+});
+
+test("two distinct staged revisions export only reviewed lines, keeping the source byte-for-byte", () => {
+  const text = "\uFEFFBugün\r\nKalan\rÜcret\nDördüncü";
+  const bytes = encode(text);
+  const lines = ["Bugün", "Kalan", "Ücret", "Dördüncü"];
+  const first = { line: "1", search: "Bugün", replacement: "Yarın", reviewed: review(lines, "1", "Bugün", "Yarın") };
+  const third = { line: "3", search: "Ücret", replacement: "", reviewed: review(lines, "3", "Ücret", "") };
+  const staged = addLocalRevisionDraft(addLocalRevisionDraft([], third), first);
+  assert.equal(staged.length, 2);
+  assert.equal(addLocalRevisionDraft([third], third).length, 1);
+  assert.equal(addLocalRevisionDraft(staged, { ...third, reviewed: { ...third.reviewed, line: 4 } }), staged);
+  assert.deepEqual(localRevisionBatchCopy("Plan.TXT", bytes, staged), {
+    name: "Plan-duzenlenmis.txt", bytes: encode("\uFEFFYarın\r\nKalan\r\nDördüncü"),
+  });
+  assert.deepEqual(localRevisionBatchCopy("Plan.TXT", bytes, [first]).bytes, encode(text.replace("Bugün", "Yarın")));
+  assert.deepEqual(bytes, encode(text));
+  assert.throws(() => localRevisionBatchCopy("Plan.TXT", bytes, [first, first]), /iki farklı/);
+  assert.throws(() => localRevisionBatchCopy("Plan.TXT", bytes, [first, third, first]), /iki farklı/);
+  assert.throws(() => localRevisionBatchCopy("Plan.TXT", bytes, []), /iki farklı/);
+  assert.throws(() => localRevisionBatchCopy("Plan.TXT", bytes, [first, { ...third, replacement: "X" }]), /önizlemeyle aynı değil/);
 });

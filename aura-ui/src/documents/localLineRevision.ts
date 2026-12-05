@@ -26,25 +26,49 @@ export function supportsLocalLineRevision(name: string) {
   return /\.(txt|md|markdown)$/i.test(name);
 }
 
-/** Copy one reviewed line into a new UTF-8 snapshot, preserving all other source bytes. */
-export function localRevisionCopy(
-  name: string, bytes: Uint8Array, line: string, search: string, replacement: string,
-  reviewed: { line: number; before: string; after: string },
-) {
+export const MAX_LOCAL_REVISION_DRAFTS = 2;
+
+export type LocalRevisionDraft = Readonly<{
+  line: string;
+  search: string;
+  replacement: string;
+  reviewed: Readonly<{ line: number; before: string; after: string }>;
+}>;
+
+export function addLocalRevisionDraft(drafts: readonly LocalRevisionDraft[], draft: LocalRevisionDraft) {
+  if (drafts.length >= MAX_LOCAL_REVISION_DRAFTS || drafts.some(item => item.reviewed.line === draft.reviewed.line)) return drafts;
+  return [...drafts, draft];
+}
+
+/** Apply only separately reviewed and accepted lines to a new UTF-8 snapshot. */
+export function localRevisionBatchCopy(name: string, bytes: Uint8Array, drafts: readonly LocalRevisionDraft[]) {
+  if (!drafts.length || drafts.length > MAX_LOCAL_REVISION_DRAFTS ||
+      new Set(drafts.map(item => item.reviewed.line)).size !== drafts.length) {
+    throw new Error("Bir veya iki farklı gözden geçirilmiş satır seç.");
+  }
   const format = /\.(txt|md|markdown)$/i.exec(name)?.[1].toLowerCase();
   if (!format || !bytes.length || bytes.length > MAX_LOCAL_TEXT_BYTES) throw new Error("Bu belge kopya için uygun değil.");
   const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   const bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
   const parts = text.slice(bom.length).split(/(\r\n|\r|\n)/);
   const source = parts.filter((_, n) => n % 2 === 0);
-  const actual = previewLocalLineRevision(source, line, search, replacement);
-  if ("problem" in actual || actual.line !== reviewed.line || actual.before !== reviewed.before || actual.after !== reviewed.after) {
-    throw new Error("Kaynak satırı önizlemeyle aynı değil; kopya oluşturulmadı.");
+  for (const { line, search, replacement, reviewed } of drafts) {
+    const actual = previewLocalLineRevision(source, line, search, replacement);
+    if ("problem" in actual || actual.line !== reviewed.line || actual.before !== reviewed.before || actual.after !== reviewed.after) {
+      throw new Error("Kaynak satırı önizlemeyle aynı değil; kopya oluşturulmadı.");
+    }
+    parts[(actual.line - 1) * 2] = actual.after;
   }
-  parts[(actual.line - 1) * 2] = actual.after;
   const copy = new TextEncoder().encode(bom + parts.join(""));
   if (copy.length > MAX_LOCAL_TEXT_BYTES) throw new Error("Düzenlenen kopya 256 KB sınırını aşıyor.");
   const base = (name.split(/[/\\]/).pop() ?? "").replace(/\.[^.]*$/, "")
     .replace(/[^\p{L}\p{N}_. -]/gu, "").slice(0, 60).replace(/^[. ]+|[. ]+$/g, "");
   return { name: (base || "aura-belge") + "-duzenlenmis." + format, bytes: copy };
+}
+
+export function localRevisionCopy(
+  name: string, bytes: Uint8Array, line: string, search: string, replacement: string,
+  reviewed: LocalRevisionDraft["reviewed"],
+) {
+  return localRevisionBatchCopy(name, bytes, [{ line, search, replacement, reviewed }]);
 }
