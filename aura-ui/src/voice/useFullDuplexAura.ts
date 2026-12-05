@@ -125,15 +125,17 @@ export function useFullDuplexAura(
     onSpeechStateRef.current?.("listening");
   }, []);
 
-  const speak = useCallback(async (text: string): Promise<boolean> => {
+  const speak = useCallback(async (text: string, onDispatch?: () => void, expectedSessionId?: string): Promise<boolean> => {
     const id = sessionIdRef.current;
-    if (!id || !text.trim()) return false;
+    if (!id || !text.trim() || (expectedSessionId && id !== expectedSessionId)) return false;
     manualPlaybackBlocked.current = false;
-    await postJson("/api/speech/sessions/speak", {
+    const dispatch = postJson("/api/speech/sessions/speak", {
       session_id: id,
       text: text.trim().slice(0, 8000),
       confirmed: true,
     });
+    onDispatch?.();
+    await dispatch;
     // Playback itself begins when the allow-listed SpeechAudioReady event arrives.
     return true;
   }, []);

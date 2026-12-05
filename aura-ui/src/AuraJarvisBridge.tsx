@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 
 import { AuraApiError, respondAsAssistant, streamAssistantResponse, synthesizeLocalSpeech } from "./api/client";
 import { OrderedAudioPlayback } from "./voice/orderedAudioPlayback";
+import { observeConversationReply, type ConversationReplyProbe, type ConversationReplyTiming } from "./voice/conversationReplyTiming";
 
 /** Speech text is presentation-only; untrusted research/tool evidence is untouched. */
 export function normalizeSpeechText(text: string): string {
@@ -50,7 +51,9 @@ type AuraJarvisBridgeProps = {
     errorMessage?: string,
     degraded?: boolean,
   ) => void;
-  speakThroughSession?: (text: string) => Promise<boolean>;
+  speakThroughSession?: (text: string, onDispatch?: () => void, expectedSessionId?: string) => Promise<boolean>;
+  replyProbe?: ConversationReplyProbe;
+  onReplyTiming?: (probe: ConversationReplyProbe, timing: ConversationReplyTiming | null) => void;
   sessionActive?: boolean;
   enableSpeech?: boolean;
   history?: Array<{ role: "user" | "assistant"; content: string }>;
@@ -68,18 +71,24 @@ export default function AuraJarvisBridge({
   enableSpeech = false,
   history = [],
   onDelta,
+  replyProbe,
+  onReplyTiming,
 }: AuraJarvisBridgeProps) {
-  const latest = useRef({ directive, researchOutput, conversationOnly, onStatus, speakThroughSession, sessionActive, enableSpeech, history, onDelta });
-  latest.current = { directive, researchOutput, conversationOnly, onStatus, speakThroughSession, sessionActive, enableSpeech, history, onDelta };
+  const latest = useRef({ directive, researchOutput, conversationOnly, onStatus, speakThroughSession, sessionActive, enableSpeech, history, onDelta, replyProbe, onReplyTiming });
+  latest.current = { directive, researchOutput, conversationOnly, onStatus, speakThroughSession, sessionActive, enableSpeech, history, onDelta, replyProbe, onReplyTiming };
   useEffect(() => {
-    const { directive, researchOutput, conversationOnly, onStatus, speakThroughSession, sessionActive, enableSpeech, history, onDelta } = latest.current;
+    const { directive, researchOutput, conversationOnly, onStatus, speakThroughSession, sessionActive, enableSpeech, history, onDelta, replyProbe, onReplyTiming } = latest.current;
     if (requestId <= 0 || !directive?.trim()) return;
 
     const abort = new AbortController();
     let cancelled = false;
     const playback = new OrderedAudioPlayback();
+    const replyTiming = conversationOnly && replyProbe && onReplyTiming
+      ? observeConversationReply(replyProbe.acceptedAt, () => performance.now(), timing => onReplyTiming(replyProbe, timing))
+      : null;
     const bargeIn = () => {
       cancelled = true;
+      replyTiming?.cancel();
       abort.abort();
       playback.cancel();
       onStatus?.("ready");
@@ -96,6 +105,7 @@ export default function AuraJarvisBridge({
           await streamAssistantResponse(directive.trim(), null, (delta) => {
             if (cancelled) return;
             reply += delta;
+            replyTiming?.delta(delta);
             onDelta?.(delta);
           }, abort.signal, history, true);
         } else {
@@ -116,7 +126,7 @@ export default function AuraJarvisBridge({
             if (cancelled) return;
             if (!latest.current.enableSpeech) break;
             if (sessionActive && speakThroughSession) {
-              if (!await speakThroughSession(segment)) throw new Error("Ses oturumu kapandı.");
+              if (!await speakThroughSession(segment, () => { if (!cancelled) replyTiming?.dispatch(); }, replyProbe?.sessionId)) throw new Error("Ses oturumu kapandı.");
             } else {
               const audio = await synthesizeLocalSpeech(segment);
               if (cancelled) return;
@@ -130,8 +140,10 @@ export default function AuraJarvisBridge({
       } catch (error) {
         if (!cancelled) {
           const degraded = !inferred && error instanceof AuraApiError && error.status === 503;
-          const message = degraded ? "LLM OFFLINE / DEGRADED" :
-            error instanceof Error ? error.message : "Sesli yanıt başarısız oldu.";
+          const message = conversationOnly
+            ? inferred ? "Yanıt metni hazır, ancak seslendirilemedi." : "Yerel modelden yanıt alınamadı."
+            : degraded ? "LLM OFFLINE / DEGRADED" :
+              error instanceof Error ? error.message : "Sesli yanıt başarısız oldu.";
           onStatus?.("error", message, degraded);
         }
       } finally {

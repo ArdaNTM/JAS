@@ -2,11 +2,12 @@ import { useState } from "react";
 import { getVoiceReadiness, type VoiceReadiness } from "./api/client";
 import LocalTtsBenchmark from "./components/LocalTtsBenchmark";
 import type { useFullDuplexAura } from "./voice/useFullDuplexAura";
+import type { ConversationReplyTiming } from "./voice/conversationReplyTiming";
 
 type FullDuplexController = ReturnType<typeof useFullDuplexAura>;
 
-export default function FullDuplexPanel({ voice, goal, replayActive = false, conversationStartBlocked = false }: {
-  voice: FullDuplexController; goal: string; replayActive?: boolean; conversationStartBlocked?: boolean;
+export default function FullDuplexPanel({ voice, goal, replayActive = false, conversationStartBlocked = false, replyTiming = null }: {
+  voice: FullDuplexController; goal: string; replayActive?: boolean; conversationStartBlocked?: boolean; replyTiming?: ConversationReplyTiming | null;
 }) {
   const [visionConsent, setVisionConsent] = useState(false);
   const [readiness, setReadiness] = useState<VoiceReadiness | null>(null);
@@ -115,6 +116,18 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
             <dt>Son algılanan sesten metne</dt><dd>{Math.round(voice.captureTiming.totalMs)} ms</dd>
           </dl>
           <p>Bu ölçüm AURA’nın yanıt süresini veya ilk sesini içermez. Süreler yalnızca bu oturumda görünür.</p>
+        </details>
+      )}
+      {voice.active && voice.conversationActive && replyTiming && (
+        <details className="mt-3 rounded border border-cyan-950 p-3 text-xs">
+          <summary className="cursor-pointer">Son sesli sohbet yanıtının süreleri</summary>
+          <dl className="mt-2">
+            <dt>Tanıma sonrası ilk yanıt metni</dt><dd>{Math.round(replyTiming.firstTextMs)} ms</dd>
+            {replyTiming.firstSpeechDispatchMs !== null && <>
+              <dt>Tanıma sonrası ilk seslendirme isteği</dt><dd>{Math.round(replyTiming.firstSpeechDispatchMs)} ms</dd>
+            </>}
+          </dl>
+          <p>Bu değerler yalnızca bu oturumda görünür. İlk sesin duyulduğu anı ölçmez.</p>
         </details>
       )}
       {!voice.conversationActive && voice.transcript && (
