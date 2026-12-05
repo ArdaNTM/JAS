@@ -127,3 +127,7 @@ Kullanıcı panelin içindeki “Panel konumu” seçenekleriyle aynı açık pa
 ### 3B sahne yalnız gerektiğinde yeniden çizilir
 
 Ev ve benzeri sabit yerel sahneler ilk çizimden sonra boşta kare istemez. Fare, el hareketi, yakınlaştırma, görünüm, boyut veya parça değişikliği çizimi yeniden başlatır; kısa parça geçişinden sonra tam konum çizilir. Duraklatılmış motor ve azaltılmış animasyon da boşta bekleyebilir; kullanıcının çalıştırdığı motor animasyonu görünürken devam eder. Gizli sekmede çizim iptal edilir ve dönüşte geçen gizli süre konuma uygulanmaz. Kamera ve algılama davranışı değişmez. Zamanlayıcı ve gerçek giriş bağlantıları otomatik sınandı; canlı Windows GPU, kare süresi ve el akıcılığı ölçülmedi.
+
+### Açık 3B çizim ölçümü
+
+Kullanıcı isterse mevcut 3B sahnenin çizim işi on saniye örneklenir. Ölçüm ayrıca çizim talep etmez; gerçek çağrıları sayar. Kare sayısı sıfır olabilir, süre örneği yoksa süre “Ölçülemedi” görünür. Ana iş parçacığındaki çizim hazırlığı ve çağrı süresi GPU, kamera FPS'i veya hareket gecikmesi değildir. Son 600 süreyle sınırlıdır; sekme gizlenirse, panel kapanırsa, boyut veya hafif çizim ayarı değişirse yarım ölçüm gösterilmez. Canlı Windows ve gerçek donanım kazancı doğrulanmadı.
