@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { engineeringTasks } from "../benchmarks/engineering-studio.v1.mjs";
+import { validateEngineeringTasks } from "../benchmarks/run-engineering-studio.mjs";
+
+test("versioned Engineering Studio catalog rejects duplicates, omissions and mismatched evidence", () => {
+  validateEngineeringTasks();
+  assert.throws(() => validateEngineeringTasks(engineeringTasks.slice(1)), /En az 50/);
+  assert.throws(() => validateEngineeringTasks([...engineeringTasks, engineeringTasks[1]]), /Yinelenen görev kimliği/);
+  const wrongEvidence = engineeringTasks.map(task => task.id === "ES-001" ? { ...task, evidence: "donanım" } : task);
+  assert.throws(() => validateEngineeringTasks(wrongEvidence), /çalıştırıcı uyuşmuyor/);
+});
+
+test("engineering CLI evaluates only fixed adapters and marks remaining cases not executed", () => {
+  const script = fileURLToPath(new URL("../benchmarks/run-engineering-studio.mjs", import.meta.url));
+  const output = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "--experimental-strip-types", script], { encoding: "utf8" });
+  const report = JSON.parse(output);
+  assert.equal(report.comparedToAstra, false);
+  assert.equal(report.results.length, engineeringTasks.length);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 7);
+  for (const task of report.results) {
+    if (task.evidence !== "otomatik") {
+      assert.equal(task.result, "çalıştırılmadı");
+      assert.equal(task.durationMs, null);
+      assert.ok(!("actual" in task));
+    } else {
+      assert.ok(task.durationMs >= 0);
+      assert.ok(task.actual);
+    }
+  }
+  assert.deepEqual(report.results.find(t => t.id === "ES-031").actual.namedGlbGroups, ["Abajur", "Gövde", "Taban"]);
+});
