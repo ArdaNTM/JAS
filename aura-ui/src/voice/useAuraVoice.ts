@@ -1,3 +1,4 @@
+import { measureSingleTranscript } from "./singleTranscriptTiming";
 import { createSingleTranscriptJob } from "./singleTranscriptJob";
 import { createSpectrumPublisher } from "./audioSpectrum";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -39,6 +40,8 @@ export function useAuraVoice(onDirective: (value: string) => void) {
   const streamRef = useRef<MediaStream | null>(null);
   const recognitionRef = useRef<Recognition | null>(null);
   const [transcriptJob] = useState(createSingleTranscriptJob);
+  const stoppedAt = useRef<number | null>(null);
+  const [timing, setTiming] = useState<ReturnType<typeof measureSingleTranscript>>(null);
   const chunksRef = useRef<BlobPart[]>([]);
   const [state, setState] = useState<VoiceState>(() =>
     typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia
@@ -96,12 +99,14 @@ export function useAuraVoice(onDirective: (value: string) => void) {
 
   const cancelTranscription = useCallback(() => {
     if (!transcriptJob.cancel()) return;
+    setTiming(null);
     setState("idle");
     setMessage("Ses metni bekleme iptal edildi; yeni taslak oluşmadı.");
   }, [transcriptJob]);
 
   const stop = useCallback(() => {
     if (recorderRef.current?.state === "recording") {
+      stoppedAt.current = performance.now();
       recorderRef.current.stop();
       return;
     }
@@ -111,6 +116,8 @@ export function useAuraVoice(onDirective: (value: string) => void) {
   }, []);
 
   const start = useCallback(() => {
+    stoppedAt.current = null;
+    setTiming(null);
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia ||
         typeof MediaRecorder === "undefined") {
       startBrowserFallback();
@@ -138,6 +145,8 @@ export function useAuraVoice(onDirective: (value: string) => void) {
         setMessage("MİKROFON KAYDI BAŞARISIZ");
       };
       recorder.onstop = () => {
+        const stopped = stoppedAt.current;
+        stoppedAt.current = null;
         const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
         chunksRef.current = [];
         stream.getTracks().forEach((track) => track.stop());
@@ -151,6 +160,7 @@ export function useAuraVoice(onDirective: (value: string) => void) {
         setState("transcribing");
         setMessage("YEREL FASTER-WHISPER SESİ METNE DÖNÜŞTÜRÜYOR…");
         const attempt = transcriptJob.start();
+        const prepared = performance.now();
         void transcribeLocalAudio(blob, attempt.signal).then((result) => {
           if (!attempt.current()) return;
           if (!result.text.trim()) {
@@ -158,7 +168,9 @@ export function useAuraVoice(onDirective: (value: string) => void) {
             setMessage("KONUŞMA ALGILANMADI");
             return;
           }
+          const completed = performance.now();
           onDirective(normalizeDirective(result.text));
+          setTiming(measureSingleTranscript(stopped, prepared, completed));
           setState("idle");
           setMessage(`YEREL SES TANIMA HAZIR (${result.language}) — METNİ İNCELE`);
         }).catch((cause: unknown) => {
@@ -230,5 +242,5 @@ export function useAuraVoice(onDirective: (value: string) => void) {
   const available = typeof navigator !== "undefined" &&
     (!!navigator.mediaDevices?.getUserMedia || getRecognitionConstructor() !== null);
 
-  return { available, amplitude, message, start, state, stop, cancelTranscription };
+  return { available, amplitude, message, start, state, stop, cancelTranscription, timing };
 }
