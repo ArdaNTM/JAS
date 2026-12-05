@@ -43,3 +43,5 @@ Bu kayıt 117 V1 yeteneğini değiştirmez. “Plan”, “otomatik kanıt” ve
 ## Yerel abajur parametresi
 
 - Yerel masa lambasında görünür daralt/genişlet düğmeleri ve “Abajur genişliğini 1,40 model birimi yap” komutu aynı sınırlı 0,80–1,80 parametreyi ve geri al/yinele geçmişini kullanır. Değer, sahne ölçeği öncesi model birimidir. Yalnızca abajur genişler, gövde ve taban değişmez. Düzenlenen STL'nin içe alımında ölçü otomatik doğrulanır; fiziksel birim, baskı ve canlı konuşma kabulü ayrı kalır.
+
+- İkinci düzenlenebilir yerel model: “Bir sarı oyuncak robot tasarla”, “Robotun rengini mavi yap” ve “Robotu yüzde 20 büyüt” açıkça gönderilen görev taslağında çalışır. Kendi geri al/yinele geçmişi vardır; başka modelin revizyonları taşınmaz. Renk ve ölçek gerçek geometri/GLB ile otomatik doğrulanır. Canlı ses, fiziksel üretim ve robot işlevleri kapsam dışıdır.

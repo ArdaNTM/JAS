@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T03:05:57.085367+00:00",
-  "git_commit": "b02097f36bf2be64c7b2fa42799c6d180340f1c1",
+  "generated_at": "2026-12-05T03:35:02.908123+00:00",
+  "git_commit": "67be57d1fb541fc5eb9a7d8a765e58582a785139",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:0497051f88991f80702c6090e2de170fa6d85ecbca64c64bf118a0d5bb8b14ce",
-  "file_count": 616,
+  "release_digest": "sha256:6db66dccf6deab9f6dbc660bfe876fb0e4c001b456e7582f96a8c3cbbbcb3dc8",
+  "file_count": 618,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "0224b6266e0decf7dd629701636104aa341762b8daf10032b017fc5618b7856f"
+      "sha256": "2282f1bca5303ff4e33ec78b4ed6a42368e673b356c8189c639725b869823423"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -206,7 +206,7 @@
     },
     {
       "path": "aura-ui/src/components/creativeScenes.ts",
-      "sha256": "0f26b928ece3e29e605194babe1cab0fd24240b6c0b14c2d8cc3bfb4c35953bd"
+      "sha256": "814d2bbd1495f33faf5d0cbdc35fb6d7aab8b26b2d9da5bb40466e98c71b5f40"
     },
     {
       "path": "aura-ui/src/components/creativeStl.ts",
@@ -215,6 +215,10 @@
     {
       "path": "aura-ui/src/components/decorativeRelief.ts",
       "sha256": "fcf23cb507bf52ac7bb5fc3c3cafb752dae98591c8aa5e7d1953715ff9a9de1b"
+    },
+    {
+      "path": "aura-ui/src/components/designRevision.ts",
+      "sha256": "65152c8d4cfc61713eefe321d8a14ed379696d929c9de4d25450ab2dd54f71ff"
     },
     {
       "path": "aura-ui/src/components/DeviceInventoryPreview.tsx",
@@ -226,7 +230,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "b5335f4f9a591482ddaef4451be562100ff439dfcd3670979e60404187c93920"
+      "sha256": "9f875aa1d1d9570dec1164cdbff7e22bfcffd0f77c3cbe5ff494952df3fc69c9"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -246,7 +250,7 @@
     },
     {
       "path": "aura-ui/src/components/lampDesign.ts",
-      "sha256": "d1db18c83a3f6096b81e2960a0c63318255d995fe87f66ddda35bf5c7cf35488"
+      "sha256": "708e80f1f1dd8cb50528980f3c07d08c8542397d52ebff6fd93339fdb74c8729"
     },
     {
       "path": "aura-ui/src/components/local-motion-pilot.css",
@@ -367,6 +371,10 @@
     {
       "path": "aura-ui/src/components/TaskConsole.tsx",
       "sha256": "0bf1fbb632aac8a3549c279de7d24ffc235101cd29a6b0d45c2304c302b098a3"
+    },
+    {
+      "path": "aura-ui/src/components/toyRobotDesign.ts",
+      "sha256": "51bb99ff243b01ab7bdbf6a3523558e344a70579c5a8095bbe563df5ca6509a5"
     },
     {
       "path": "aura-ui/src/components/TranscriptTaskReview.tsx",

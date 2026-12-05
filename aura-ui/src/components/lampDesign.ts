@@ -1,15 +1,10 @@
-const colors = { mavi: 0x327cc3, kırmızı: 0xab454d, yeşil: 0x43866b, sarı: 0xe9ae37, beyaz: 0xe5e8e9 } as const;
-type Color = keyof typeof colors;
+import { boundedDesignScale, DESIGN_COLORS as colors, isDesignColor as colorName, moveRevision, normalizeDesignBrief as normalize, recordRevision, startDesign, type DesignColor as Color, type DesignHistory } from "./designRevision.ts";
 // Integral hundredths keep decimal Turkish requests exact in history.
 export const SHADE_WIDTH = { min: 80, standard: 116, max: 180 } as const;
 type Lamp = { color: Color; scale: number; shadeWidth: number };
 type Command = { kind: "new"; color: Color } | { kind: "color"; color: Color }
   | { kind: "scale"; delta: number } | { kind: "shade"; width: number } | { kind: "undo" | "redo" };
-export type LampHistory = { current: Lamp; past: Lamp[]; future: Lamp[] };
-
-const normalize = (raw: string) => raw.normalize("NFC").toLocaleLowerCase("tr-TR").trim()
-  .replace(/[.!?]+$/, "").replace(/\s+/g, " ").replace(/^(?:hey )?aura[ ,]+/, "");
-const colorName = (value: string): value is Color => Object.hasOwn(colors, value);
+export type LampHistory = DesignHistory<Lamp>;
 
 export function parseLampDesign(raw: string): Command | null {
   if (raw.length > 120 || /[\r\n]/.test(raw)) return null;
@@ -28,24 +23,21 @@ export function parseLampDesign(raw: string): Command | null {
 }
 
 export function changeLamp(history: LampHistory | null, command: Command): LampHistory | null {
-  if (command.kind === "new") return { current: { color: command.color, scale: 100, shadeWidth: SHADE_WIDTH.standard }, past: [], future: [] };
+  if (command.kind === "new") return startDesign({ color: command.color, scale: 100, shadeWidth: SHADE_WIDTH.standard });
   if (!history) return null;
-  const { current, past, future } = history;
-  if (command.kind === "undo") return past.length
-    ? { current: past[past.length - 1], past: past.slice(0, -1), future: [current, ...future] } : history;
-  if (command.kind === "redo") return future.length
-    ? { current: future[0], past: [...past, current], future: future.slice(1) } : history;
+  if (command.kind === "undo" || command.kind === "redo") return moveRevision(history, command.kind);
+  const { current } = history;
   let next: Lamp;
   if (command.kind === "color") next = { ...current, color: command.color };
-  else if (command.kind === "scale" && Number.isInteger(command.delta) && Math.abs(command.delta) <= 50) {
-    const scale = Math.round(current.scale * (100 + command.delta) / 100);
-    if (scale < 50 || scale > 200) return history;
+  else if (command.kind === "scale") {
+    const scale = boundedDesignScale(current.scale, command.delta);
+    if (scale === null) return history;
     next = { ...current, scale };
   } else if (command.kind === "shade" && validShadeWidth(command.width)) {
     next = { ...current, shadeWidth: command.width };
   } else return history;
   if (next.color === current.color && next.scale === current.scale && next.shadeWidth === current.shadeWidth) return history;
-  return { current: next, past: [...past.slice(-11), current], future: [] };
+  return recordRevision(history, next);
 }
 
 const validShadeWidth = (width: number) => Number.isInteger(width) && width >= SHADE_WIDTH.min && width <= SHADE_WIDTH.max;
