@@ -7,7 +7,7 @@ import "./astral-hud.css";
 import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
 import type { HologramControls } from "./components/DynamicHologram3D";
 import { hologramIntentStatus, parseHologramIntent, type HologramAction } from "./components/hologramIntent";
-import { parseLampDesign, changeLamp, lampDesignTitle, type LampHistory } from "./components/lampDesign";
+import { parseLampDesign, changeLamp, lampDesignTitle, formatShadeWidth, SHADE_WIDTH, type LampHistory } from "./components/lampDesign";
 import { isCreativeModel } from "./components/creativeScenes";
 import CapabilityWorkbench from "./components/CapabilityWorkbench";
 import CapabilityAndToolCenter from "./components/CapabilityAndToolCenter";
@@ -794,6 +794,11 @@ export default function App() {
     }
     const lampAction = parseLampDesign(text);
     const lampOpen = mainView === "hud" && hologramModelId === "lamp-v1" && Boolean(hologramTarget);
+    if (lampAction?.kind === "shade" && (!lampOpen || !lampHistory)) {
+      setLocalSceneStatus("Abajur genişliğini değiştirmek için önce yerel masa lambası taslağını aç.");
+      setCommand("");
+      return;
+    }
     if (lampAction && (lampAction.kind === "new" || lampOpen)) {
       const next = changeLamp(lampOpen ? lampHistory : null, lampAction);
       if (next && next !== lampHistory) {
@@ -802,7 +807,9 @@ export default function App() {
         setHologramTarget(lampDesignTitle(next.current));
         setMainView("hud");
         setLocalSceneStatus(lampAction.kind === "new" ? "Yerel 3B masa lambası taslağı hazır." : "Yerel model revizyonu uygulandı.");
-      } else setLocalSceneStatus("Uygulanabilir değişiklik yok. Ölçek %50 ile %200 arasında kalmalı.");
+      } else setLocalSceneStatus(lampAction.kind === "shade"
+        ? "Değişiklik yok. Abajur genişliği 0,80 ile 1,80 model birimi arasında olmalı."
+        : "Uygulanabilir değişiklik yok. Ölçek %50 ile %200 arasında kalmalı.");
       setCommand("");
       return;
     }
@@ -882,6 +889,15 @@ export default function App() {
         break;
     }
     setVoiceReview(null);
+  }
+  function adjustOpenLampShade(delta: number) {
+    if (blocked || mainView !== "hud" || hologramModelId !== "lamp-v1" || !hologramTarget || !lampHistory) return;
+    const width = Math.min(SHADE_WIDTH.max, Math.max(SHADE_WIDTH.min, lampHistory.current.shadeWidth + delta));
+    const next = changeLamp(lampHistory, { kind: "shade", width });
+    if (!next || next === lampHistory) return;
+    setLampHistory(next);
+    setHologramTarget(lampDesignTitle(next.current));
+    setLocalSceneStatus("Abajur genişliği güncellendi.");
   }
   const quick = ["Sarı daireden dekoratif rozet oluştur", "Bir masa lambası tasarla", "Küçük modern mavi ev tasarla", "Fütüristik yeşil robot karakter oluştur", "Küçük modern çalışma odası tasarla", "Porsche 911'in motorunu göster"];
   function inspectPart(part: string) {
@@ -1017,7 +1033,16 @@ export default function App() {
           <button type="button" className="astral-pill" aria-pressed={continuousVoice.active} disabled={blocked || fullDuplex.active || micCapturing || replay.active} onClick={() => continuousVoice.active ? continuousVoice.stop() : void continuousVoice.start()}>{continuousVoice.active ? "Dinlemeyi kapat" : "Sürekli dinle"}</button>
           <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : "Görevi gönder"}</button>
         </form>
-        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
+        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
+        {mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget && lampHistory && (
+          <section aria-label="Abajur genişliği ayarı" className="astral-chips">
+            <button type="button" className="astral-pill" disabled={blocked || lampHistory.current.shadeWidth <= SHADE_WIDTH.min}
+              onClick={() => adjustOpenLampShade(-10)}>Abajuru daralt</button>
+            <span>Abajur: {formatShadeWidth(lampHistory.current.shadeWidth)} model birimi (sahne ölçeği öncesi)</span>
+            <button type="button" className="astral-pill" disabled={blocked || lampHistory.current.shadeWidth >= SHADE_WIDTH.max}
+              onClick={() => adjustOpenLampShade(10)}>Abajuru genişlet</button>
+          </section>
+        )}
         {voice.state !== "idle" && voice.state !== "unavailable" && <div role={voice.state === "error" ? "alert" : "status"} className="astral-status">{voice.message}</div>}
         <div className="astral-status">{sessionStateLabel(visibleSessionState)} · {eventsConnected ? "GÜVENLİ OLAY BAĞLANTISI" : taskState}{continuousVoice.active ? " · " + continuousVoice.message : ""}</div>
       </footer>
