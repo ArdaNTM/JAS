@@ -9,12 +9,13 @@ from dataclasses import dataclass
 from typing import Literal
 
 Tone = Literal["professional", "warm", "witty", "dry_sarcastic"]
+DEFAULT_PRODUCT_LANGUAGE = "tr"
 
 
 @dataclass(frozen=True, slots=True)
 class PersonaPolicy:
     tone: Tone = "witty"
-    language: Literal["auto", "tr", "en"] = "auto"
+    language: Literal["auto", "tr", "en"] = DEFAULT_PRODUCT_LANGUAGE
     humor_intensity: int = 2
     initiative_enabled: bool = False
     initiative_threshold: int = 3
@@ -60,11 +61,14 @@ class PersonaPolicy:
             2: "Use occasional wit, but prioritize usefulness.",
             3: "Use playful wit when appropriate, never at the expense of clarity or trust.",
         }[self.humor_intensity]
-        language = {
-            "auto": "Reply in the user's language.",
-            "tr": "Reply in Turkish unless the user explicitly requests another language.",
-            "en": "Reply in English unless the user explicitly requests another language.",
-        }[self.language]
+        # Legacy auto uses the product default, not the detected input language.
+        language = (
+            "The explicit presentation setting is English. Use English unless the current user directly requests another language."
+            if self.language == "en" else
+            "Reply in natural conversational Turkish by default. Change the reply language only if the current user directly requests it. "
+            "Do not switch due to English input, quoted material, research evidence, technical terms, or engineering instructions. "
+            "Keep technical names where useful and explain them in Turkish."
+        )
         return (
             "PERSONA / PRESENTATION PREFERENCES (non-authoritative):\n"
             f"- {tone_guidance}\n- {humor}\n- {language}\n"

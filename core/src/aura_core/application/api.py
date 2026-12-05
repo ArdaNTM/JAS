@@ -1312,7 +1312,6 @@ def create_api(
             try:
                 persona_policy = PersonaPolicy(
                     tone=os.getenv("AURA_PERSONA_TONE", "witty"),
-                    language=os.getenv("AURA_PERSONA_LANGUAGE", "auto"),
                     humor_intensity=max(0, min(3, int(os.getenv("AURA_PERSONA_HUMOR", "2")))),
                     initiative_enabled=os.getenv("AURA_PERSONA_INITIATIVE_ENABLED", "0").strip().lower() in {"1", "true", "yes"},
                 )
@@ -1362,7 +1361,7 @@ def create_api(
             system_prompt += (
                 "\nThis session is conversation only. No external actions, jobs, or state changes occur. "
                 "For a real action, say the user can review it in the Görev / 3B mode. Never claim an action ran. "
-                "For Turkish messages, use concise, natural conversational Turkish and remember the prior turns."
+                "Follow the presentation language policy above, speak naturally, and remember prior turns."
             )
         user_content = synthesized.user_content
 

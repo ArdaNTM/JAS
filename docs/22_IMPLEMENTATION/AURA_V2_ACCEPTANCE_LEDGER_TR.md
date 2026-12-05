@@ -83,3 +83,10 @@ Bu taslak #363 ve #349'un doğrulanmış uçlarını birleştirir. Tek mavi ev o
 2. Yerleşimi sabit tut; önce fare, sonra tek el ile Hafif çizim kapalı/açık iken aynı hareketi dene. Ekrandaki akıcılığı ve el sonucu aralığını ayrı değerlendir. Bu sırada ayna ve Normal hassasiyeti değiştirme. Çizim seçeneğini değiştirirken kamera/işaretçi oturumu açık kalmalı.
 3. Ayrı geçişte sabit çizim ve yerleşim ile, el kontrolü durmuşken İnce veya Geniş seç, sonra tekrar başlat. Bu yalnız dönüş miktarıdır, FPS veya model doğruluğu artışı değildir. Odak görünümünü bağımsız, kamera çalışırken değiştir; açık kontrol paneli kapanmamalı.
 4. Test sonunda kamerayı durdur. Yalnız kullanıcı isterse sayı veya gözlemi paylaş; kamera görüntüsü paylaşımı, kaydı veya ana kurulum değişikliği gerekmez.
+
+## Zorunlu Türkçe dil kabulü
+
+- AURA'nın varsayılan ürün, sohbet ve ses dili doğal Türkçedir. İç geliştirme dili, işletim sistemi, tarayıcı dili, model varsayılanları, kaynak alıntısı veya İngilizce girdi bu tercihi değiştirmez. İngilizce, yalnız açık bir kullanıcı isteği veya yetkili açık dil seçimiyle kullanılır. Mevcut geçmiş ve yapılandırma dosyaları dönüştürülmez.
+- Her ilgili taslakta HUD, menü, panel, erişilebilir ad, bildirim, durum, boş/izin/hata yolu, ayar, ipucu ve açıklama gerçek girişten gözden geçirilir. Gerekli teknik adlar korunabilir; ne anlama geldikleri Türkçe açıklanır. Yeni Türkçe metin doğal ve doğru yazımlı olmalıdır. Bu denetim PR kabulüne yazılır.
+- Ses/komut kabulünde günlük Türkçe, telaffuz, bağlam, kesinti ve 3B/mühendislik/sistem komutları ayrı sınanır. Sentetik veri ve istek metni testleri gerçek model kalitesi değildir. Canlı Windows veya mikrofon gerekli ise adımlar, beklenti ve otomatik kanıt kayda alınır, bağımsız geliştirme sürer.
+- İlk uygulama: standart ve akışlı sohbet istekleri Türkçe sunum varsayılanını taşır; ortam değişkeni ve eski `auto` değeri dil değiştirmez. Yerel açık İngilizce tercihi mevcut kimlik doğrulamasıyla sınırlanır. Tek seferlik mikrofon hatalarında dış sağlayıcı/tarayıcı metni yerine Türkçe açıklama gösterilir. Canlı model yanıtı veya ses kalitesi kabulü değildir.

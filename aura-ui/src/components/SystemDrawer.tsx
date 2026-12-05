@@ -60,7 +60,7 @@ export default function SystemDrawer({ open, onClose, startSection, sections }: 
         if (event.clientX < rect.left || event.clientX > rect.right
           || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
       } }}>
-      <div className="astral-drawer-heading"><div><small>AURA // CONTROL PLANE</small><h2 id="aura-drawer-heading">Sistem Çekirdeği &amp; Evrim</h2></div><button autoFocus onClick={onClose} type="button" aria-label="Kapat">×</button></div>
+      <div className="astral-drawer-heading"><div><small>AURA // YÖNETİM PANELİ</small><h2 id="aura-drawer-heading">Sistem Çekirdeği &amp; Evrim</h2></div><button autoFocus onClick={onClose} type="button" aria-label="Kapat">×</button></div>
       <div role="tablist" className="astral-drawer-nav" aria-label="Panel bölümleri"
         onBlur={event => {
           if (!event.currentTarget.contains(event.relatedTarget)) setRoving(section);

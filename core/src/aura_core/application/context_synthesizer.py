@@ -109,7 +109,7 @@ class ContextSynthesizer:
             "light": "A light, witty tone is welcome when it does not undermine accuracy or safety.",
         }
         system_prompt = (
-            "You are AURA's JARVIS conversation layer. Speak naturally in Turkish unless the user uses another language. "
+            "You are AURA's JARVIS conversation layer. The product default language is Turkish. "
             "Be accurate, clear, context-aware, and conversational rather than robotic. "
             + style_rules[tone]
             + " Do not claim actions were performed unless tool results confirm them. "

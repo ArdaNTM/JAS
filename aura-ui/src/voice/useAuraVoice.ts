@@ -1,3 +1,4 @@
+import { microphoneErrorTr, transcriptionErrorTr } from "./voiceMessagesTr";
 import { createSingleTranscriptWindow, measureSingleTranscript } from "./singleTranscriptTiming";
 import { createSingleTranscriptJob } from "./singleTranscriptJob";
 import { createSpectrumPublisher } from "./audioSpectrum";
@@ -198,17 +199,13 @@ export function useAuraVoice(onDirective: (value: string) => void) {
           // Do not silently start a second capture session after STOP. That made
           // the first STOP appear to be ignored when local STT was unavailable.
           setState("error");
-          setMessage(
-            cause instanceof Error
-              ? `YEREL SES TANIMA BAŞARISIZ: ${cause.message} — YENİDEN DENEMEK İÇİN SES'E BASIN`
-              : "YEREL SES TANIMA KULLANILAMIYOR — YENİDEN DENEMEK İÇİN SES'E BASIN",
-          );
+          setMessage(transcriptionErrorTr(cause));
         }).finally(attempt.finish);
       };
       recorder.start();
     }).catch((cause: unknown) => {
       setState("error");
-      setMessage(cause instanceof Error ? `MİKROFON HATASI: ${cause.message}` : "MİKROFONA ERİŞİLEMEDİ");
+      setMessage(microphoneErrorTr(cause));
     });
   }, [onDirective, startBrowserFallback, timingWindow, transcriptJob]);
 
