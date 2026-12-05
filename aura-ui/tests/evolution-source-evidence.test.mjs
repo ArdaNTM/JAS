@@ -37,9 +37,12 @@ test("production HUD renders exact metadata without claiming tests, a PR, or aut
     assert.match(good, /Bağımsız yalıtılmış test sonucu doğrulanmadı/);
     assert.match(good, /PR kanıtı bu görünümde yok/);
     assert.match(good, /çalıştırma veya onay yetkisi vermez/);
+    assert.match(good, /Aynı kaynak arşivini karşılaştır/);
+    assert.match(good, /paketin güvenli veya onaylı olduğunu göstermez/);
     assert.doesNotMatch(good, /href=|<button/);
     const bad = render([{ ...row, source_sha256: other }]);
     assert.match(bad, /eşleşme doğrulanmadı/);
+    assert.doesNotMatch(bad, /Aynı kaynak arşivini karşılaştır/);
     assert.doesNotMatch(bad, new RegExp(digest + "|" + other));
     const source = readFileSync(new URL("../src/components/EvolutionReviewPanel.tsx", import.meta.url), "utf8");
     assert.match(source, /<EvolutionSourceEvidence proposal=\{item\} packages=\{staticReady\}/);
