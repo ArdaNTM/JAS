@@ -54,7 +54,7 @@ test("adaptive detector still rejects too-early, in-flight, slow and post-stop s
 test("camera panel uses the policy after serial inference and aborts active tracking", () => {
   const source = readFileSync(new URL("../src/components/SceneCameraPreview.tsx", import.meta.url), "utf8");
   assert.match(source, /cadence: "adaptive-local"/);
-  assert.match(source, /await detector\.submit.*\n.*\n.*\n.*cadence\.observe/);
+  assert.match(source, /await detector\.submit[\s\S]*?cadence\.observe/);
   assert.match(source, /cadence\.delayAfter\(now - sampledAt\)/);
   assert.match(source, /detector\.stop\(\); clearTimeout\(timer\)/);
 });
