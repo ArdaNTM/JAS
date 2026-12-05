@@ -11,7 +11,7 @@ import {
 } from "../documents/localDocumentComparison";
 
 import { findLocalCells, localCellExcerpt, type LocalSheet } from "../documents/localXlsx";
-import { readLocalDocument, readLocalDocumentBatch } from "../documents/readLocalDocument";
+import { inspectLocalDocument, readLocalDocument, readLocalDocumentBatch } from "../documents/readLocalDocument";
 import { cleanLocalDisplay } from "../documents/localTextPreview";
 import { localCitationReport } from "../documents/localCitationReport";
 import { buildRankedIndex, MAX_RANKED_HITS, searchRankedIndex } from "../documents/localRankedRetrieval";
@@ -235,6 +235,7 @@ export default function LocalDocumentPreview() {
     }
   }
 
+  const selection = picked ? inspectLocalDocument(picked) : null;
   const activeCompared = activeSource && sources.some(source => source.id === activeSource.id);
   const numbering = pdfInfo ? "sayfa" : preview && isDocx(preview.name) ? "paragraf" : "satır";
   const showTable = view === "table" && table !== null;
@@ -251,8 +252,13 @@ export default function LocalDocumentPreview() {
           if (selected) reset(selected);
         }} />
     </label>
-    {picked && <button type="button" className="astral-pill" disabled={working}
-      onClick={() => void showPicked()}>{working ? "Yerelde okunuyor…" : "Seçtiğim dosyayı yerelde aç"}</button>}
+    {selection && <div className="space-y-2" aria-label="Seçilen dosya bilgileri">
+      <p className="text-sm break-all"><strong>{selection.name}</strong> · {selection.format?.toUpperCase() ?? "Desteklenmeyen uzantı"}
+        {selection.size !== null && <> · {selection.size.toLocaleString("tr-TR")} bayt</>}</p>
+      {selection.problem ? <p role="status" className="text-amber-300">{selection.problem} Dosya okunmadı.</p>
+        : <button type="button" className="astral-pill" disabled={working}
+          onClick={() => void showPicked()}>{working ? "Yerelde okunuyor…" : "Seçtiğim dosyayı yerelde aç"}</button>}
+    </div>}
     {(picked || preview) && <button type="button" className="astral-pill" onClick={() => reset()}>
       Açık belgeyi kapat
     </button>}

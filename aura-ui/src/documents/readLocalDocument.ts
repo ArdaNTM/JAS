@@ -2,19 +2,28 @@ import { MAX_DOCX_BYTES, readLocalDocx } from "./localDocx.ts";
 import { readLocalXlsx } from "./localXlsx.ts";
 import { MAX_LOCAL_PDF_BYTES } from "./localPdfText.ts";
 import { makeExtractedSource, workbookRows } from "./localCollectionSource.ts";
-import { cleanLocalDisplay, MAX_LOCAL_TEXT_BYTES, previewLocalSourceLines, previewLocalText, supportsLocalText } from "./localTextPreview.ts";
+import { cleanLocalDisplay, MAX_LOCAL_TEXT_BYTES, previewLocalSourceLines, previewLocalText } from "./localTextPreview.ts";
 import { addLocalSource, MAX_COMPARISON_SOURCES, type LocalSource } from "./localDocumentComparison.ts";
 
+export function inspectLocalDocument(file: Pick<File, "name" | "size">) {
+  const name = cleanLocalDisplay(file.name.split(/[/\\]/).pop() ?? "")
+    .replace(/[\p{Cc}]/gu, "").trim().slice(0, 100) || "Adsız dosya";
+  const format = /\.(txt|md|markdown|csv|tsv|docx|xlsx|pdf)$/i.exec(file.name)?.[1].toLowerCase() ?? null;
+  const office = format === "docx" || format === "xlsx" || format === "pdf";
+  const maxBytes = format === "pdf" ? MAX_LOCAL_PDF_BYTES : office ? MAX_DOCX_BYTES : MAX_LOCAL_TEXT_BYTES;
+  const size = Number.isSafeInteger(file.size) && file.size >= 0 ? file.size : null;
+  const problem = !format ? "TXT, Markdown, CSV, TSV, DOCX, XLSX veya PDF seç."
+    : size === null || size === 0 || size > maxBytes
+      ? office ? "En fazla 4 MB boyutunda dolu bir belge seç." : "En fazla 256 KB boyutunda dolu bir dosya seç."
+      : null;
+  return { name, format, size, problem };
+}
+
 export async function readLocalDocument(file: Pick<File, "name" | "size" | "arrayBuffer">, id: number, signal: AbortSignal) {
+  const selected = inspectLocalDocument(file);
+  if (selected.problem) throw new Error(selected.problem);
   const name = file.name;
-  const docx = /\.docx$/i.test(name);
-  const xlsx = /\.xlsx$/i.test(name);
-  const pdf = /\.pdf$/i.test(name);
-  if (!docx && !xlsx && !pdf && !supportsLocalText(name)) throw new Error("TXT, Markdown, CSV, TSV, DOCX, XLSX veya PDF seç.");
-  const maxBytes = pdf ? MAX_LOCAL_PDF_BYTES : docx || xlsx ? MAX_DOCX_BYTES : MAX_LOCAL_TEXT_BYTES;
-  if (!Number.isSafeInteger(file.size) || file.size <= 0 || file.size > maxBytes) {
-    throw new Error(docx || xlsx || pdf ? "En fazla 4 MB boyutunda dolu bir belge seç." : "En fazla 256 KB boyutunda dolu bir dosya seç.");
-  }
+  const docx = selected.format === "docx", xlsx = selected.format === "xlsx", pdf = selected.format === "pdf";
   signal.throwIfAborted();
   const buffer = await file.arrayBuffer();
   signal.throwIfAborted();
