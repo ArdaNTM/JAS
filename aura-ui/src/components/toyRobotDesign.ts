@@ -1,8 +1,9 @@
+import { changeToyArmPose, DEFAULT_TOY_ARM_POSE, MAX_TOY_ARM_ANGLE, type ToyArmOperation, type ToyArmPose } from "./toyArmOperation.ts";
 import { boundedDesignScale, DESIGN_COLORS, isDesignColor, moveRevision, normalizeDesignBrief, recordRevision,
   startDesign, type DesignColor, type DesignHistory } from "./designRevision.ts";
 
-type ToyRobot = { color: DesignColor; scale: number };
-type RobotCommand = { kind: "new" | "color"; color: DesignColor } | { kind: "scale"; delta: number } | { kind: "undo" | "redo" };
+type ToyRobot = { color: DesignColor; scale: number; arms: ToyArmPose };
+type RobotCommand = ToyArmOperation | { kind: "new" | "color"; color: DesignColor } | { kind: "scale"; delta: number } | { kind: "undo" | "redo" };
 export type ToyRobotHistory = DesignHistory<ToyRobot>;
 
 export function parseToyRobotDesign(raw: string): RobotCommand | null {
@@ -20,22 +21,32 @@ export function parseToyRobotDesign(raw: string): RobotCommand | null {
 }
 
 export function changeToyRobot(history: ToyRobotHistory | null, command: RobotCommand): ToyRobotHistory | null {
-  if (command.kind === "new") return startDesign({ color: command.color, scale: 100 });
+  if (command.kind === "new") return startDesign({ color: command.color, scale: 100, arms: DEFAULT_TOY_ARM_POSE });
   if (!history) return null;
   if (command.kind === "undo" || command.kind === "redo") return moveRevision(history, command.kind);
   const { current } = history;
   if (command.kind === "color") return command.color === current.color ? history : recordRevision(history, { ...current, color: command.color });
+  if (command.kind === "set-shoulder-angle") {
+    const arms = changeToyArmPose(current.arms, command);
+    return arms === current.arms ? history : recordRevision(history, { ...current, arms });
+  }
   if (command.kind !== "scale") return history;
   const scale = boundedDesignScale(current.scale, command.delta);
   return scale === null || scale === current.scale ? history : recordRevision(history, { ...current, scale });
 }
 
-export const toyRobotTitle = ({ color, scale }: ToyRobot) => `Oyuncak robot · ${color} · ölçek %${scale}`;
+export const toyRobotTitle = ({ color, scale, arms }: ToyRobot) => {
+  const left = arms["toy.arm.left"], right = arms["toy.arm.right"];
+  return `Oyuncak robot · ${color} · ölçek %${scale}` + (left || right ? ` · sol kol ${left}° · sağ kol ${right}°` : "");
+};
 
 export function toyRobotRenderStyle(target: string) {
-  const match = /^Oyuncak robot · (mavi|kırmızı|yeşil|sarı|beyaz) · ölçek %(\d{2,3})$/.exec(target);
+  const match = /^Oyuncak robot · (mavi|kırmızı|yeşil|sarı|beyaz) · ölçek %(\d{2,3})(?: · sol kol (\d{1,2})° · sağ kol (\d{1,2})°)?$/.exec(target);
   const scale = Number(match?.[2]);
+  const left = Number(match?.[3] ?? 0), right = Number(match?.[4] ?? 0);
+  const arms: ToyArmPose = left <= MAX_TOY_ARM_ANGLE && right <= MAX_TOY_ARM_ANGLE
+    ? { "toy.arm.left": left, "toy.arm.right": right } : DEFAULT_TOY_ARM_POSE;
   return match && isDesignColor(match[1]) && scale >= 50 && scale <= 200
-    ? { color: DESIGN_COLORS[match[1]], scale: scale / 100 }
-    : { color: DESIGN_COLORS.sarı, scale: 1 };
+    ? { color: DESIGN_COLORS[match[1]], scale: scale / 100, arms }
+    : { color: DESIGN_COLORS.sarı, scale: 1, arms: DEFAULT_TOY_ARM_POSE };
 }

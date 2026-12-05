@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T13:52:27.334286+00:00",
-  "git_commit": "f3e083394eb4ce507e14e989aafbb7f9a700ada8",
+  "generated_at": "2026-12-05T14:07:13.206327+00:00",
+  "git_commit": "28f55b02912cf7be84459d83cfd81c255d9d01a1",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ad02c91b873b52af74cb96a5c58c62becac195ccd1de202d8e08e8a8922ef41c",
-  "file_count": 629,
+  "release_digest": "sha256:63264538ac9029b4baf105a5e3315f6ab2e044a0a9c2b2f16026754a44a9d86b",
+  "file_count": 630,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "b73e0e3fb24e781876a57f9dc6b971db8816843f8c5108d5c86c4a25cbc137db"
+      "sha256": "4472c430d369b93833d19406eb3a107d7f76bd10874e16d5bca54569ceecf1a8"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -198,7 +198,7 @@
     },
     {
       "path": "aura-ui/src/components/creativeGlb.ts",
-      "sha256": "a17e327a5f8b6fd6f2982d5b6263b631748421cf9580fc35f1628ee90c9e1a2f"
+      "sha256": "468d07e6c1ed3d6624183a0bcc5fe477a056b42d363f9506ea2ca4a2cffd34e9"
     },
     {
       "path": "aura-ui/src/components/creativeSceneExtents.ts",
@@ -206,7 +206,7 @@
     },
     {
       "path": "aura-ui/src/components/creativeScenes.ts",
-      "sha256": "814d2bbd1495f33faf5d0cbdc35fb6d7aab8b26b2d9da5bb40466e98c71b5f40"
+      "sha256": "360f235be316987c2372e39c85c9199b916b157089ae2b147be274f5380be8b2"
     },
     {
       "path": "aura-ui/src/components/creativeStl.ts",
@@ -389,8 +389,12 @@
       "sha256": "0bf1fbb632aac8a3549c279de7d24ffc235101cd29a6b0d45c2304c302b098a3"
     },
     {
+      "path": "aura-ui/src/components/toyArmOperation.ts",
+      "sha256": "fbefe1d7b297ccee599b8ba6f8ec2250d725851ae012267182f5cbf89a9f4028"
+    },
+    {
       "path": "aura-ui/src/components/toyRobotDesign.ts",
-      "sha256": "51bb99ff243b01ab7bdbf6a3523558e344a70579c5a8095bbe563df5ca6509a5"
+      "sha256": "72164be732f88d0344e0ca60f3abe006f8558259cccb5e36308b6bdd68363c49"
     },
     {
       "path": "aura-ui/src/components/TranscriptTaskReview.tsx",

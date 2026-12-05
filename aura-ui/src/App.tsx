@@ -1,3 +1,4 @@
+import { parseToyArmOperation } from "./components/toyArmOperation";
 import { parseDecorativeReliefBrief, reliefTitle } from "./components/decorativeRelief";
 import AstralCore from "./components/AstralCore";
 import AstralAtmosphere from "./components/AstralAtmosphere";
@@ -796,8 +797,24 @@ export default function App() {
       setCommand("");
       return;
     }
-    const robotAction = parseToyRobotDesign(text);
     const toyOpen = mainView === "hud" && hologramModelId === "toy-robot-v1" && Boolean(hologramTarget);
+    const armOperation = parseToyArmOperation(text);
+    if (armOperation) {
+      if (armOperation === "ambiguous") setLocalSceneStatus("Hangi kolu kaldırayım: sol kolu mu, sağ kolu mu?");
+      else if (armOperation === "invalid") setLocalSceneStatus("Kol açısı için 0–60 arasında tam derece kullan. Örnek: Sol kolu 30 derece kaldır.");
+      else if (!toyOpen || !toyRobotHistory) setLocalSceneStatus("Kol açısını değiştirmek için önce yerel oyuncak robot taslağını aç.");
+      else {
+        const pose = changeToyRobot(toyRobotHistory, armOperation);
+        if (pose && pose !== toyRobotHistory) {
+          setToyRobotHistory(pose);
+          setHologramTarget(toyRobotTitle(pose.current));
+          setLocalSceneStatus("Kol açısı güncellendi.");
+        } else setLocalSceneStatus("Kol zaten bu açıda.");
+      }
+      setCommand("");
+      return;
+    }
+    const robotAction = parseToyRobotDesign(text);
     if (robotAction && (robotAction.kind === "new" || toyOpen && toyRobotHistory)) {
       const next = changeToyRobot(toyOpen ? toyRobotHistory : null, robotAction);
       if (next && next !== toyRobotHistory) {
@@ -1054,7 +1071,7 @@ export default function App() {
           <button type="button" className="astral-pill" aria-pressed={continuousVoice.active} disabled={blocked || fullDuplex.active || micCapturing || replay.active} onClick={() => continuousVoice.active ? continuousVoice.stop() : void continuousVoice.start()}>{continuousVoice.active ? "Dinlemeyi kapat" : "Sürekli dinle"}</button>
           <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : "Görevi gönder"}</button>
         </form>
-        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
+        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Sol kolu 30 derece kaldır · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
         {mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget && lampHistory && (
           <section aria-label="Abajur genişliği ayarı" className="astral-chips">
             <button type="button" className="astral-pill" disabled={blocked || lampHistory.current.shadeWidth <= SHADE_WIDTH.min}

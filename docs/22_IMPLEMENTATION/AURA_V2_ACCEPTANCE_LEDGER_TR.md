@@ -90,3 +90,9 @@ Bu taslak #363 ve #349'un doğrulanmış uçlarını birleştirir. Tek mavi ev o
 - Her ilgili taslakta HUD, menü, panel, erişilebilir ad, bildirim, durum, boş/izin/hata yolu, ayar, ipucu ve açıklama gerçek girişten gözden geçirilir. Gerekli teknik adlar korunabilir; ne anlama geldikleri Türkçe açıklanır. Yeni Türkçe metin doğal ve doğru yazımlı olmalıdır. Bu denetim PR kabulüne yazılır.
 - Ses/komut kabulünde günlük Türkçe, telaffuz, bağlam, kesinti ve 3B/mühendislik/sistem komutları ayrı sınanır. Sentetik veri ve istek metni testleri gerçek model kalitesi değildir. Canlı Windows veya mikrofon gerekli ise adımlar, beklenti ve otomatik kanıt kayda alınır, bağımsız geliştirme sürer.
 - İlk uygulama: standart ve akışlı sohbet istekleri Türkçe sunum varsayılanını taşır; ortam değişkeni ve eski `auto` değeri dil değiştirmez. Yerel açık İngilizce tercihi mevcut kimlik doğrulamasıyla sınırlanır. Tek seferlik mikrofon hatalarında dış sağlayıcı/tarayıcı metni yerine Türkçe açıklama gösterilir. Canlı model yanıtı veya ses kalitesi kabulü değildir.
+
+### Yapılandırılmış 3B işlem: yerel oyuncak robot kol açısı
+
+- Mevcut Görev/3B alanına “Sağ kolu 30 derece kaldır” yaz veya düzeltilmiş ses metnini görev taslağına ekleyip gönder. Sadece açık yerel oyuncakta ilgili omuz açısı 0–60 tam derece olur. Taraf belirsizse soru görünür; açık sahne yokluğu ve uygunsuz komutlar yerelde durur. Geri al/yinele korunur.
+- Yerel işlem, kararlı parça kimliği ve dereceyle temsil edilir. Görünüm ve dışa aktarma aynı merkezden döndürür; GLB yalnız izinli kimliği taşır. Bu tek eklem işlemi genel CAD, fiziksel güvenlik veya üretim kabulü değildir.
+- Otomatik kanıt: düzeltilmiş sentetik ses/yazı eşitliği, belirsizlik ve sınırlar, geçmiş, yerel geometri ve yeniden açılan GLB. Windows mikrofonu ve tarayıcı etkileşimi bekliyor.
