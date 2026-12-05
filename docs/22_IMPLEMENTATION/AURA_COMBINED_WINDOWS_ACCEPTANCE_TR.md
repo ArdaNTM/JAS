@@ -36,3 +36,7 @@ Bu geliştirme adayı gerçek Windows kabulü yerine geçmez. Sensörleri açmad
 3. Mikrofonu kapat. Yanlış birim ve birden fazla talebi bir arada dene: geçerli raf önizlemesi oluşmamalı. Ayrı “Ajandamı göster” kısayolu raf yerine ajandayı açmalı. Sonuçta yalnız gözlenen davranış, aday sürümü ve gerekiyorsa sayısal ölçüyü kaydet.
 
 Otomatik sınamada sentetik metin, düzeltmeye gitme, yanlış birim reddi, taslak sınırı, onay, geri alma ve farklı Türkçe yolların sunucu tarafı görünümü kullanıldı. Gerçek tarayıcı odağı, mikrofon ve Windows fiziksel testleri açık.
+
+## Ayrı masaüstü katmanı ekran turu
+
+İzinli Windows test kopyasında iki ekran aynı anda bağlıyken masaüstü katmanında yerel bir mavi ev paneli aç. Ctrl + Alt + H ile etkileşimi açıp paneli ikinci ekranın kenarına taşı. İkinci ekran çıkarılırsa sürükleme sona ermeli; aynı panel ana ekranda erişilebilir kalmalı. Kalan ekranın çözünürlüğünü veya konumunu değiştirince panel kenar dışına kaçmamalı; uzun içerik panel içinde kayabilmeli. Etkileşim kapatılınca tıklamalar masaüstüne geçmeli. Kamera, mikrofon, hesap veya yeni uygulama izni gerekmez. Otomatik test Electron ekran olaylarını taklit eder; gerçek Windows ve karma ölçekli iki ekran sonucu bekliyor.
