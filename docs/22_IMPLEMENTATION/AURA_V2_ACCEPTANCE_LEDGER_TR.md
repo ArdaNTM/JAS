@@ -43,3 +43,5 @@ Bu kayıt 117 V1 yeteneğini değiştirmez. “Plan”, “otomatik kanıt” ve
 ## Karantina kaynağı için yerel bayt eşleşmesi
 
 - Salt okunur karantina kartında mevcut, geçerli ve onaysız kaynak özetiyle kullanıcının seçtiği en fazla 16 MiB dosyanın SHA-256 özeti karşılaştırılır. Bu yalnızca bayt eşleşmesidir; içerik, köken zinciri, lisans, bağımsız test, imza veya Owner onayı değildir. Yeni ağ işlemi, dosya önizlemesi ve kalıcı kayıt yok. Otomatik eşleşme/uyuşmazlık ve sınır testleri ayrı; canlı Owner ortamı kabulü bekliyor.
+- Karantina özeti karşılaştırması: açıkça seçilen imzasız yerel JSON, paneldeki doğrulanmış bekleyen özet/sayı çiftleriyle karşılaştırılır. Yalnız sayısal fark gösterilir; yetki, test sonucu veya imza çıkarılmaz. Canlı Windows doğrulaması bekliyor.
+- Windows derleme regresyonu: karantina karşılaştırma bileşeni ve veri yardımcısı büyük/küçük harf duyarsız çözümlemede ayrıdır; TS/TSX gövde çakışmaları otomatik aranır. Canlı Windows doğrulaması ayrı kalır.

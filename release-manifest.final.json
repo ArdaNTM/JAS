@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T02:36:51.560467+00:00",
-  "git_commit": "b02097f36bf2be64c7b2fa42799c6d180340f1c1",
+  "generated_at": "2026-12-05T06:04:47.437526+00:00",
+  "git_commit": "6d517db379e8e634a6fea8aa8f2323c5e0e1750e",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:7c558f3714d84d481381ccb555cb5209a957c60c5e74422566f6d8d2534480a2",
-  "file_count": 618,
+  "release_digest": "sha256:a877f9ae25e0c3a945c4d8bcb0c6dd37e8786a339f97a52cb0ebbef999680f0a",
+  "file_count": 620,
   "files": [
     {
       "path": ".gitattributes",
@@ -197,6 +197,10 @@
       "sha256": "8c3517746af2c487602f3b98bafd26a5070817f3e525a25f8c46a379a30d9aba"
     },
     {
+      "path": "aura-ui/src/components/compareQuarantineEvidence.ts",
+      "sha256": "02d82581cee8d9bc4d0ad670753fc74a1757e89d40df76048ce0a7888557db83"
+    },
+    {
       "path": "aura-ui/src/components/creativeGlb.ts",
       "sha256": "a17e327a5f8b6fd6f2982d5b6263b631748421cf9580fc35f1628ee90c9e1a2f"
     },
@@ -234,7 +238,7 @@
     },
     {
       "path": "aura-ui/src/components/EvolutionReviewPanel.tsx",
-      "sha256": "824a2fe7689d4cdd72a63d26e0b98c43423f273162c11f7812469c79ab73503d"
+      "sha256": "4569d21db72894e864b927b789930882e8fd429e5d9603bb758a60df01dcf26b"
     },
     {
       "path": "aura-ui/src/components/hologramIntent.ts",
@@ -347,6 +351,10 @@
     {
       "path": "aura-ui/src/components/quarantineEvidence.ts",
       "sha256": "a496eac2048356fc4e984e1fe7e8e2736b1a017b8eb1b339f0df7946b1753aad"
+    },
+    {
+      "path": "aura-ui/src/components/QuarantineEvidenceComparison.tsx",
+      "sha256": "e8f3ce7d327cbee547c00bf5cf92a4d503a68193e5409914ae87e7a8e6fc3f7d"
     },
     {
       "path": "aura-ui/src/components/SceneCameraPreview.tsx",
