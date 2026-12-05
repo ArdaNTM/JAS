@@ -8,6 +8,7 @@ import DynamicHologram3D, { type VisualizationModelId } from "./components/Dynam
 import type { HologramControls } from "./components/DynamicHologram3D";
 import { hologramIntentStatus, parseHologramIntent, type HologramAction } from "./components/hologramIntent";
 import { changeToyRobot, parseToyRobotDesign, toyRobotTitle, type ToyRobotHistory } from "./components/toyRobotDesign";
+import { DESIGN_COLORS, isDesignColor } from "./components/designRevision";
 import { parseLampDesign, changeLamp, lampDesignTitle, formatShadeWidth, SHADE_WIDTH, type LampHistory } from "./components/lampDesign";
 import { isCreativeModel } from "./components/creativeScenes";
 import CapabilityWorkbench from "./components/CapabilityWorkbench";
@@ -801,6 +802,11 @@ export default function App() {
     }
     const robotAction = parseToyRobotDesign(text);
     const toyOpen = mainView === "hud" && hologramModelId === "toy-robot-v1" && Boolean(hologramTarget);
+    if (robotAction?.kind === "face" && (!toyOpen || !toyRobotHistory)) {
+      setLocalSceneStatus("Yüz kabuğunu boyamak için önce yerel oyuncak robot taslağını aç.");
+      setCommand("");
+      return;
+    }
     if (robotAction && (robotAction.kind === "new" || toyOpen && toyRobotHistory)) {
       const next = changeToyRobot(toyOpen ? toyRobotHistory : null, robotAction);
       if (next && next !== toyRobotHistory) {
@@ -810,7 +816,8 @@ export default function App() {
         setHologramTarget(toyRobotTitle(next.current));
         setMainView("hud");
         setLocalSceneStatus(robotAction.kind === "new" ? "Yerel 3B oyuncak robot taslağı hazır." : "Oyuncak robot revizyonu uygulandı.");
-      } else setLocalSceneStatus("Oyuncak robotta uygulanabilir değişiklik yok. Ölçek %50 ile %200 arasında kalmalı.");
+      } else setLocalSceneStatus(robotAction.kind === "face" ? "Yüz kabuğu renginde değişiklik yok."
+        : "Oyuncak robotta uygulanabilir değişiklik yok. Ölçek %50 ile %200 arasında kalmalı.");
       setCommand("");
       return;
     }
@@ -913,6 +920,15 @@ export default function App() {
         break;
     }
     setVoiceReview(null);
+  }
+  function paintOpenToyFace(value: string) {
+    if (blocked || mainView !== "hud" || hologramModelId !== "toy-robot-v1" || !hologramTarget || !toyRobotHistory) return;
+    if (value !== "" && !isDesignColor(value)) return;
+    const next = changeToyRobot(toyRobotHistory, { kind: "face", color: isDesignColor(value) ? value : undefined });
+    if (!next || next === toyRobotHistory) return;
+    setToyRobotHistory(next);
+    setHologramTarget(toyRobotTitle(next.current));
+    setLocalSceneStatus("Oyuncak robotun yüz kabuğu rengi güncellendi.");
   }
   function adjustOpenLampShade(delta: number) {
     if (blocked || mainView !== "hud" || hologramModelId !== "lamp-v1" || !hologramTarget || !lampHistory) return;
@@ -1058,7 +1074,7 @@ export default function App() {
           <button type="button" className="astral-pill" aria-pressed={continuousVoice.active} disabled={blocked || fullDuplex.active || micCapturing || replay.active} onClick={() => continuousVoice.active ? continuousVoice.stop() : void continuousVoice.start()}>{continuousVoice.active ? "Dinlemeyi kapat" : "Sürekli dinle"}</button>
           <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : "Görevi gönder"}</button>
         </form>
-        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Lambaya biraz yaklaş · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Robotun üst görünüşünü aç · Robotu yüzde 20 büyüt · Geri al · Yinele" : "3B komutları: Modele biraz yaklaş · Parçaları ayır · Birleştir · Sola döndür"}</p>}
+        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Lambaya biraz yaklaş · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Robotun üst görünüşünü aç · Yüz kabuğunu mavi yap · Robotu yüzde 20 büyüt · Geri al · Yinele" : "3B komutları: Modele biraz yaklaş · Parçaları ayır · Birleştir · Sola döndür"}</p>}
         {mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget && lampHistory && (
           <section aria-label="Abajur genişliği ayarı" className="astral-chips">
             <button type="button" className="astral-pill" disabled={blocked || lampHistory.current.shadeWidth <= SHADE_WIDTH.min}
@@ -1066,6 +1082,17 @@ export default function App() {
             <span>Abajur: {formatShadeWidth(lampHistory.current.shadeWidth)} model birimi (sahne ölçeği öncesi)</span>
             <button type="button" className="astral-pill" disabled={blocked || lampHistory.current.shadeWidth >= SHADE_WIDTH.max}
               onClick={() => adjustOpenLampShade(10)}>Abajuru genişlet</button>
+          </section>
+        )}
+        {mainView === "hud" && hologramModelId === "toy-robot-v1" && hologramTarget && toyRobotHistory && (
+          <section aria-label="Oyuncak robot boya ayarı" className="astral-chips">
+            <label>Yüz kabuğu rengi{" "}
+              <select value={toyRobotHistory.current.faceColor ?? ""} disabled={blocked}
+                onChange={event => paintOpenToyFace(event.currentTarget.value)}>
+                <option value="">Varsayılan</option>
+                {Object.keys(DESIGN_COLORS).map(color => <option key={color} value={color}>{color}</option>)}
+              </select>
+            </label>
           </section>
         )}
         {voice.state === "transcribing" && <button type="button" className="astral-pill"
