@@ -1,3 +1,4 @@
+import LocalColorContrast from "./LocalColorContrast";
 import { useEffect, useRef, useState } from "react";
 import { adjustPhoto, DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, readPhotoHeader, type PhotoAdjustments, type PhotoMode } from "../image/offlinePhoto";
 
@@ -130,6 +131,7 @@ export default function OfflinePhotoStudio() {
       {busy && <p role="status" className="text-cyan-200">Görsel yerelde açılıyor…</p>}
       {error && <p role="alert" className="text-amber-300">{error}</p>}
       {(source || busy) && <button className={ctl} type="button" onClick={clear}>Görseli kapat</button>}
+      <LocalColorContrast />
       {source && <>
         <div className="grid gap-3 sm:grid-cols-2">
           <figure>
