@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { validatePhotoCrop, type CropInput, type PhotoCrop } from "../image/photoCrop";
 import { orientedPhotoSize, turnPhoto, type PhotoOrientation } from "../image/photoOrientation";
+import { parsePhotoOutputFrame, type PhotoOutputFrame } from "../image/photoOutputFrame";
 import { drawPhotoCopy } from "../image/renderPhotoCopy";
 import { DEFAULT_PHOTO_MASK, DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, PhotoInputError, photoInputErrorText, readPhotoHeader, type PhotoAdjustments, type PhotoMode } from "../image/offlinePhoto";
 
@@ -24,7 +25,13 @@ export default function OfflinePhotoStudio() {
   const [cropDraft, setCropDraft] = useState<CropInput | null>(null);
   const [orientation, setOrientation] = useState<PhotoOrientation>(0);
   const [crop, setCrop] = useState<PhotoCrop | null>(null);
-  const outputSize = source && orientedPhotoSize(crop ?? source, orientation);
+  const imageSize = source && orientedPhotoSize(crop ?? source, orientation);
+  const [frameDraft, setFrameDraft] = useState<{ width: string; height: string } | null>(null);
+  const [frame, setFrame] = useState<PhotoOutputFrame | null>(null);
+  const validFrame = imageSize && frameDraft && parsePhotoOutputFrame(frameDraft.width, frameDraft.height, imageSize);
+  const effectiveFrame = imageSize && frame && frame.width >= imageSize.width && frame.height >= imageSize.height ? frame : null;
+  const outputSize = effectiveFrame ?? imageSize;
+  const frameDoesNotFit = Boolean(frame && !effectiveFrame);
   const validCrop = source && cropDraft ? validatePhotoCrop(cropDraft, source) : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -42,14 +49,16 @@ export default function OfflinePhotoStudio() {
     const canvas = after.current;
     if (!source || !canvas) return;
     const frame = requestAnimationFrame(() => {
-      drawPhotoCopy(canvas, source, settings, crop, orientation);
+      drawPhotoCopy(canvas, source, settings, crop, orientation, effectiveFrame);
     });
     return () => cancelAnimationFrame(frame);
-  }, [source, settings, crop, orientation]);
+  }, [source, settings, crop, orientation, effectiveFrame]);
 
   function clear() {
     generation.current++;
     setSource(null);
+    setFrame(null);
+    setFrameDraft(null);
     setCrop(null);
     setOrientation(0);
     setCropDraft(null);
@@ -85,6 +94,8 @@ export default function OfflinePhotoStudio() {
         ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
         const next = ctx.getImageData(0, 0, canvas.width, canvas.height);
         setSource(next);
+        setFrame(null);
+        setFrameDraft(null);
         setCrop(null);
         setOrientation(0);
         setCropDraft(fullCrop(next));
@@ -102,9 +113,9 @@ export default function OfflinePhotoStudio() {
   function download() {
     const canvas = after.current;
     const token = generation.current;
-    if (!canvas || !source) return;
+    if (!canvas || !source || frameDoesNotFit) return;
     // Render current controls synchronously; do not export an earlier animation frame.
-    if (!drawPhotoCopy(canvas, source, settings, crop, orientation)) { setError("Dışa aktarma hazırlanamadı."); return; }
+    if (!drawPhotoCopy(canvas, source, settings, crop, orientation, effectiveFrame)) { setError("Dışa aktarma hazırlanamadı."); return; }
     canvas.toBlob((blob) => {
       if (token !== generation.current) return;
       if (!blob) { setError("PNG oluşturulamadı."); return; }
@@ -144,7 +155,7 @@ export default function OfflinePhotoStudio() {
           </figure>
           <figure>
             <canvas ref={after} aria-label="Düzenlenmiş önizleme" role="img" className="h-auto max-h-80 max-w-full rounded border border-cyan-950"
-              style={settings.colorMask ? { background: "repeating-conic-gradient(#30414e 0% 25%, #1d2b37 0% 50%) 0 0 / 16px 16px" } : undefined} />
+              style={settings.colorMask || effectiveFrame ? { background: "repeating-conic-gradient(#30414e 0% 25%, #1d2b37 0% 50%) 0 0 / 16px 16px" } : undefined} />
             <figcaption className="mt-1 text-slate-300">Sonra · {outputSize?.width} × {outputSize?.height} piksel</figcaption>
           </figure>
         </div>
@@ -253,9 +264,37 @@ export default function OfflinePhotoStudio() {
           </div>
           <p role="status">Dönüş: {orientation * 90}°</p>
         </fieldset>
+        {imageSize && <fieldset className="rounded border border-cyan-950 p-3" disabled={busy}>
+          <legend className="px-1 text-cyan-200">Saydam PNG tuvali</legend>
+          <p>Görseli seçilen boyutta ortalar; pikselleri büyütmez veya kırpmaz. Her kenar en fazla 1280 piksel olabilir.</p>
+          <div className="my-2 flex flex-wrap gap-2">
+            {([["width", "Tuval genişliği"], ["height", "Tuval yüksekliği"]] as const).map(([field, label]) => (
+              <label key={field}>{label} (piksel)
+                <input type="text" inputMode="numeric" maxLength={4}
+                  className="block rounded border border-cyan-900 bg-slate-950 p-2"
+                  value={frameDraft?.[field] ?? String(imageSize[field])}
+                  onChange={event => {
+                    const value = event.currentTarget.value;
+                    setFrameDraft(current => ({ width: String(imageSize.width), height: String(imageSize.height),
+                      ...current, [field]: value }));
+                  }} />
+              </label>
+            ))}
+          </div>
+          {frameDraft && !validFrame && <p role="status">Her kenar en az görsel kadar ve en fazla 1280 piksel olmalı. Tam sayı gir.</p>}
+          {frameDoesNotFit && <p role="alert">Görsel artık seçilen tuvale sığmıyor. Önizleme tuvalsiz gösteriliyor. PNG’yi indirmek için tuvali büyüt veya kaldır.</p>}
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" className={ctl} onClick={() => {
+              const edge = String(Math.max(imageSize.width, imageSize.height));
+              setFrameDraft({ width: edge, height: edge });
+            }}>Kare tuval ölçülerini doldur</button>
+            <button type="button" className={ctl} disabled={!validFrame} onClick={() => validFrame && setFrame(validFrame)}>Tuvali önizle</button>
+            <button type="button" className={ctl} disabled={!frame} onClick={() => { setFrame(null); setFrameDraft(null); }}>Saydam tuvali kaldır</button>
+          </div>
+        </fieldset>}
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={ctl} onClick={() => { setSettings(defaults); setOrientation(0); setCrop(null); setCropDraft(fullCrop(source)); }}>Ayarları sıfırla</button>
-          <button type="button" className={ctl} onClick={download} disabled={busy}>PNG kopyasını indir</button>
+          <button type="button" className={ctl} onClick={() => { setSettings(defaults); setOrientation(0); setCrop(null); setCropDraft(fullCrop(source)); setFrame(null); setFrameDraft(null); }}>Ayarları sıfırla</button>
+          <button type="button" className={ctl} onClick={download} disabled={busy || frameDoesNotFit}>PNG kopyasını indir</button>
         </div>
       </>}
     </section>
