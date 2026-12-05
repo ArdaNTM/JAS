@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { validatePhotoCrop, type CropInput, type PhotoCrop } from "../image/photoCrop";
 import { orientedPhotoSize, turnPhoto, type PhotoOrientation } from "../image/photoOrientation";
 import { drawPhotoCopy } from "../image/renderPhotoCopy";
-import { DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, readPhotoHeader, type PhotoAdjustments, type PhotoMode } from "../image/offlinePhoto";
+import { DEFAULT_PHOTO_MASK, DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, PhotoInputError, photoInputErrorText, readPhotoHeader, type PhotoAdjustments, type PhotoMode } from "../image/offlinePhoto";
 
 const defaults: PhotoAdjustments & { softLight: typeof DEFAULT_SOFT_LIGHT } = {
   mode: "original", brightness: 0, contrast: 0, softLight: DEFAULT_SOFT_LIGHT,
@@ -63,7 +63,7 @@ export default function OfflinePhotoStudio() {
     setError("");
     setBusy(true);
     try {
-      if (file.size < 4 || file.size > MAX_IMAGE_BYTES) throw new Error("En fazla 12 MB boyutunda bir görsel seç.");
+      if (file.size < 4 || file.size > MAX_IMAGE_BYTES) throw new PhotoInputError("En fazla 12 MB boyutunda bir görsel seç.");
       const bytes = await file.arrayBuffer();
       if (token !== generation.current) return;
       const meta = readPhotoHeader(new Uint8Array(bytes));
@@ -74,14 +74,14 @@ export default function OfflinePhotoStudio() {
         // EXIF rotation can swap dimensions. Follow the actual decoded orientation.
         if (bitmap.width * bitmap.height !== meta.width * meta.height
           || Math.max(bitmap.width, bitmap.height) !== Math.max(meta.width, meta.height)) {
-          throw new Error("Görsel boyutları doğrulanamadı.");
+          throw new PhotoInputError("Görsel boyutları doğrulanamadı.");
         }
         const sameOrientation = bitmap.width === meta.width;
         const canvas = document.createElement("canvas");
         canvas.width = sameOrientation ? meta.outputWidth : meta.outputHeight;
         canvas.height = sameOrientation ? meta.outputHeight : meta.outputWidth;
         const ctx = canvas.getContext("2d", { willReadFrequently: true });
-        if (!ctx) throw new Error("Görsel düzenleme tuvali bu cihazda açılamadı.");
+        if (!ctx) throw new PhotoInputError("Görsel düzenleme tuvali bu cihazda açılamadı.");
         ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
         const next = ctx.getImageData(0, 0, canvas.width, canvas.height);
         setSource(next);
@@ -93,8 +93,7 @@ export default function OfflinePhotoStudio() {
         bitmap.close();
       }
     } catch (reason) {
-      if (token === generation.current) setError(reason instanceof Error
-        && reason.name !== "InvalidStateError" ? reason.message : "Görsel okunamadı.");
+      if (token === generation.current) setError(photoInputErrorText(reason));
     } finally {
       if (token === generation.current) setBusy(false);
     }
@@ -144,7 +143,8 @@ export default function OfflinePhotoStudio() {
             <figcaption className="mt-1 text-slate-300">Önce</figcaption>
           </figure>
           <figure>
-            <canvas ref={after} aria-label="Düzenlenmiş önizleme" role="img" className="h-auto max-h-80 max-w-full rounded border border-cyan-950" />
+            <canvas ref={after} aria-label="Düzenlenmiş önizleme" role="img" className="h-auto max-h-80 max-w-full rounded border border-cyan-950"
+              style={settings.colorMask ? { background: "repeating-conic-gradient(#30414e 0% 25%, #1d2b37 0% 50%) 0 0 / 16px 16px" } : undefined} />
             <figcaption className="mt-1 text-slate-300">Sonra · {outputSize?.width} × {outputSize?.height} piksel</figcaption>
           </figure>
         </div>
@@ -185,6 +185,38 @@ export default function OfflinePhotoStudio() {
           </div>
           <button type="button" className={ctl + " mt-3"} onClick={() =>
             setSettings(current => ({ ...current, softLight: DEFAULT_SOFT_LIGHT }))}>Yalnız ışığı sıfırla</button>
+        </fieldset>
+        <fieldset className="rounded border border-cyan-950 p-3" disabled={busy}>
+          <legend className="px-1 text-cyan-200">Renge göre saydamlaştır</legend>
+          <p className="mb-2 text-slate-400">Tek renkli fonlar için. Seçilen renge yakın bütün pikseller etkilenir; nesne ile fon otomatik ayrılmaz. Kareli zemin yalnızca önizlemede görünür.</p>
+          <label className="block">
+            <input type="checkbox" className="mr-2" checked={Boolean(settings.colorMask)}
+              onChange={event => {
+                const enabled = event.currentTarget.checked;
+                setSettings(current => ({ ...current, colorMask: enabled ? DEFAULT_PHOTO_MASK : undefined }));
+              }} />
+            Kopyada seçili rengi saydamlaştır
+          </label>
+          {settings.colorMask && <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            <label>Saydamlaştırılacak renk
+              <input type="color" className="ml-2" value={settings.colorMask.color}
+                onChange={event => {
+                  const color = event.currentTarget.value;
+                  setSettings(current => current.colorMask
+                    ? { ...current, colorMask: { ...current.colorMask, color } } : current);
+                }} />
+            </label>
+            {([["tolerance", "Renk toleransı"], ["feather", "Geçiş yumuşaklığı"]] as const).map(([field, label]) => (
+              <label key={field}>{label}: %{settings.colorMask?.[field]}
+                <input type="range" min={0} max={100} className="block w-full" value={settings.colorMask?.[field]}
+                  onChange={event => {
+                    const value = event.currentTarget.valueAsNumber;
+                    setSettings(current => current.colorMask
+                      ? { ...current, colorMask: { ...current.colorMask, [field]: value } } : current);
+                  }} />
+              </label>
+            ))}
+          </div>}
         </fieldset>
         {cropDraft && <fieldset className="rounded border border-cyan-950 p-3" disabled={busy}>
           <legend className="px-1 text-cyan-200">Kopyayı kırp</legend>

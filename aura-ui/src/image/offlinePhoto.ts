@@ -7,10 +7,20 @@ export type SoftLight = { strength: number; horizontal: number; vertical: number
 export const DEFAULT_SOFT_LIGHT: Readonly<SoftLight> = Object.freeze({
   strength: 0, horizontal: 50, vertical: 50, spread: 50,
 });
+export type PhotoColorMask = { color: string; tolerance: number; feather: number };
+export const DEFAULT_PHOTO_MASK: Readonly<PhotoColorMask> = Object.freeze({
+  color: "#ffffff", tolerance: 10, feather: 12,
+});
 export type PhotoAdjustments = {
-  mode: PhotoMode; brightness: number; contrast: number; softLight?: Readonly<SoftLight>;
+  mode: PhotoMode; brightness: number; contrast: number; softLight?: Readonly<SoftLight>; colorMask?: Readonly<PhotoColorMask>;
 };
 type PhotoDimensions = { width: number; height: number };
+
+export class PhotoInputError extends Error {}
+
+export function photoInputErrorText(reason: unknown) {
+  return reason instanceof PhotoInputError ? reason.message : "Görsel okunamadı.";
+}
 
 export function readPhotoHeader(bytes: Uint8Array) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -18,7 +28,7 @@ export function readPhotoHeader(bytes: Uint8Array) {
   function checked(width: number, height: number, mime: "image/png" | "image/jpeg") {
     if (width < 1 || height < 1 || width > MAX_INPUT_EDGE || height > MAX_INPUT_EDGE
       || width * height > MAX_INPUT_PIXELS) {
-      throw new Error("Görsel çok büyük. En fazla 4096 piksel kenar ve 8 milyon piksel.");
+      throw new PhotoInputError("Görsel çok büyük. En fazla 4096 piksel kenar ve 8 milyon piksel.");
     }
     const scale = Math.min(1, MAX_PREVIEW_EDGE / Math.max(width, height));
     return { width, height, mime, outputWidth: Math.max(1, Math.round(width * scale)),
@@ -43,12 +53,12 @@ export function readPhotoHeader(bytes: Uint8Array) {
       i += length;
     }
   }
-  throw new Error("Geçerli bir PNG veya JPEG dosyası seç.");
+  throw new PhotoInputError("Geçerli bir PNG veya JPEG dosyası seç.");
 }
 
 export function adjustPhoto(
   source: Uint8ClampedArray,
-  { mode, brightness, contrast, softLight }: PhotoAdjustments,
+  { mode, brightness, contrast, softLight, colorMask }: PhotoAdjustments,
   dimensions?: PhotoDimensions,
 ) {
   const output = new Uint8ClampedArray(source.length);
@@ -61,6 +71,13 @@ export function adjustPhoto(
     && width * height * 4 === source.length;
   const percent = (n: number | undefined, fallback: number) =>
     n === undefined || !Number.isFinite(n) ? fallback : Math.min(100, Math.max(0, n));
+  const key = colorMask && /^#[0-9a-f]{6}$/i.test(colorMask.color) ? Number.parseInt(colorMask.color.slice(1), 16) : null;
+  const targetR = (key ?? 0) >> 16;
+  const targetG = ((key ?? 0) >> 8) & 255;
+  const targetB = (key ?? 0) & 255;
+  // Max RGB channel distance (0–255). Edges within the transition keep partial alpha.
+  const keyInner = percent(colorMask?.tolerance, DEFAULT_PHOTO_MASK.tolerance) * 255 / 100;
+  const keyFade = percent(colorMask?.feather, DEFAULT_PHOTO_MASK.feather) * 255 / 100;
   const span = Math.max(width - 1, height - 1, 1);
   const centerX = percent(softLight?.horizontal, 50) * (width - 1) / 100;
   const centerY = percent(softLight?.vertical, 50) * (height - 1) / 100;
@@ -78,8 +95,18 @@ export function adjustPhoto(
     output[i + 1] = (g - 128) * factor + 128 + shift;
     output[i + 2] = (b - 128) * factor + 128 + shift;
     const alpha = source[i + 3];
-    output[i + 3] = alpha;
-    if (hasLight && alpha !== 0) {
+    let maskedAlpha = alpha;
+    if (alpha !== 0 && key !== null) {
+      // Classify original color; tone, exposure, crop and rotation do not change the mask.
+      const distance = Math.max(Math.abs(source[i] - targetR), Math.abs(source[i + 1] - targetG),
+        Math.abs(source[i + 2] - targetB));
+      if (distance <= keyInner) maskedAlpha = 0;
+      else if (keyFade > 0 && distance < keyInner + keyFade) {
+        maskedAlpha = Math.round(alpha * (distance - keyInner) / keyFade);
+      }
+    }
+    output[i + 3] = maskedAlpha;
+    if (hasLight && maskedAlpha !== 0) {
       const index = i / 4;
       const dx = (index % width) - centerX;
       const dy = Math.floor(index / width) - centerY;
