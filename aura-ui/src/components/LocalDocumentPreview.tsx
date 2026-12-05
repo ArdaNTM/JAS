@@ -128,7 +128,7 @@ function LocalDocumentProjectPanel({ sources, setSources }: {
   const [activeSource, setActiveSource] = useState<LocalSource | null>(null);
   const [compareMode, setCompareMode] = useState<"phrase" | "ranked">("phrase");
   const [compareQuery, setCompareQuery] = useState("");
-  const [compareSourceId, setCompareSourceId] = useState<number | null>(null);
+  const [compareSourceIds, setCompareSourceIds] = useState<readonly number[]>([]);
   const [includeExcerpts, setIncludeExcerpts] = useState(false);
   const [compareError, setCompareError] = useState("");
   const [workbook, setWorkbook] = useState<LocalSheet[] | null>(null);
@@ -242,7 +242,8 @@ function LocalDocumentProjectPanel({ sources, setSources }: {
   }
 
   const { sources: scopedSources, missing: scopeMissing } = useMemo(
-    () => scopeLocalSources(sources, compareSourceId), [sources, compareSourceId]);
+    () => scopeLocalSources(sources, compareSourceIds), [sources, compareSourceIds]);
+  const missingSourceIds = compareSourceIds.filter(id => !sources.some(source => source.id === id));
   const comparisons = useMemo(() => compareMode === "phrase" ? compareLocalSources(scopedSources, compareQuery) : [],
     [scopedSources, compareQuery, compareMode]);
   const rankedIndex = useMemo(() => compareMode === "ranked" && scopedSources.length > 0 ? buildRankedIndex(scopedSources) : null,
@@ -407,7 +408,7 @@ function LocalDocumentProjectPanel({ sources, setSources }: {
         setSources([]);
         setBatchResult(null);
         setCompareMode("phrase");
-        setCompareSourceId(null);
+        setCompareSourceIds([]);
         setIncludeExcerpts(false);
         setCompareQuery("");
         setCompareError("");
@@ -429,22 +430,41 @@ function LocalDocumentProjectPanel({ sources, setSources }: {
             <option value="ranked">Sözcük eşleşmesine göre sırala</option>
           </select>
         </label>
-        <label className="block text-sm">Aranacak kaynak
-          <select value={compareSourceId ?? ""} className="ml-2 max-w-full rounded border border-cyan-900 p-1"
-            onChange={event => {
-              setCompareSourceId(event.currentTarget.value === "" ? null : Number(event.currentTarget.value));
+        <fieldset className="space-y-2 rounded border border-cyan-900 p-2">
+          <legend className="px-1 text-sm">Aranacak kaynaklar</legend>
+          <div className="astral-chips">
+            <button type="button" className="astral-pill" onClick={() => {
+              setCompareSourceIds(sources.map(source => source.id));
               setIncludeExcerpts(false);
-            }}>
-            <option value="">Tüm ekli belgeler</option>
-            {scopeMissing && compareSourceId !== null && <option value={compareSourceId} disabled>Seçilen kaynak çıkarıldı</option>}
-            {sources.map(source => <option key={source.id} value={source.id}>
-              Kaynak #{source.id}: {source.preview.name}
-            </option>)}
-          </select>
-        </label>
-        {scopeMissing && <p role="status" className="text-xs text-amber-300">
-          Seçilen kaynak çıkarıldığı için arama durdu. Devam etmek için başka bir kaynak veya tüm ekli belgeleri seç.
-        </p>}
+            }}>Şu anki belgelerin tümünü seç</button>
+            <button type="button" className="astral-pill" disabled={!compareSourceIds.length} onClick={() => {
+              setCompareSourceIds([]);
+              setIncludeExcerpts(false);
+            }}>Arama seçimini temizle</button>
+          </div>
+          <ul className="space-y-1">
+            {sources.map(source => <li key={source.id}>
+              <label className="break-all text-xs">
+                <input type="checkbox" checked={compareSourceIds.includes(source.id)} onChange={event => {
+                  const checked = event.currentTarget.checked;
+                  setCompareSourceIds(current => checked ?
+                    [...new Set([...current, source.id])] : current.filter(id => id !== source.id));
+                  setIncludeExcerpts(false);
+                }} />
+                {" "}Kaynak #{source.id}: {source.preview.name}
+              </label>
+            </li>)}
+          </ul>
+          <p role="status" className={"text-xs " + (scopeMissing ? "text-amber-300" : "text-slate-400")}>
+            {scopeMissing ? "Seçilen bir kaynak çıkarıldı; arama ve kaynak raporu durdu."
+              : scopedSources.length ? scopedSources.length + " belge arama kapsamına dahil."
+              : "Arama kapalı. Aranacak belgeleri seç."}
+          </p>
+          {scopeMissing && <button className="astral-pill" type="button" onClick={() => {
+            setCompareSourceIds(current => current.filter(id => !missingSourceIds.includes(id)));
+            setIncludeExcerpts(false);
+          }}>Çıkarılmış kaynakları kapsamdan kaldır</button>}
+        </fieldset>
         {citations.length > 0 && <div className="space-y-2">
           <label className="block text-xs">
             <input type="checkbox" className="mr-2" checked={includeExcerpts}

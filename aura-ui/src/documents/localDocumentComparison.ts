@@ -22,10 +22,14 @@ export function removeLocalSource(sources: readonly LocalSource[], id: number): 
   return sources.filter(source => source.id !== id);
 }
 
-/** An unavailable explicitly selected source must not fall back to all documents. */
-export function scopeLocalSources(sources: readonly LocalSource[], id: number | null) {
-  const scoped = id === null ? sources : sources.filter(source => source.id === id);
-  return { sources: scoped, missing: id !== null && scoped.length === 0 };
+/** null explicitly means all current sources; an empty selection means none.
+ * Do not substitute or silently continue if any reviewed source went away. */
+export function scopeLocalSources(sources: readonly LocalSource[], selection: number | readonly number[] | null) {
+  if (selection === null) return { sources, missing: false };
+  const expected = new Set(typeof selection === "number" ? [selection] : selection);
+  const scoped = sources.filter(source => expected.has(source.id));
+  const missing = scoped.length !== expected.size;
+  return { sources: missing ? [] : scoped, missing };
 }
 
 export function compareLocalSources(sources: readonly LocalSource[], query: string) {
