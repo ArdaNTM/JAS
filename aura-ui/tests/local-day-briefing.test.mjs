@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { previewLocalCalendar } from "../src/calendar/localCalendarPreview.ts";
-import { localDayBriefing } from "../src/calendar/localDayBriefing.ts";
+import { localDayBriefing, localDayBriefingForDate } from "../src/calendar/localDayBriefing.ts";
 
 const utc = (id, from, to) => [
   "BEGIN:VEVENT", "UID:" + id, "SUMMARY:" + id, "DTSTART:" + from, "DTEND:" + to, "END:VEVENT",
@@ -59,4 +60,68 @@ test("uses only the explicitly opened source and requires its own click", () => 
   assert.match(ui, /onClick=\{showDayBriefing\}/);
   assert.match(ui, /localDayBriefing\(result.events, Date.now\(\), zone\)/);
   assert.doesNotMatch(ui, /fetch\(|localStorage|ipcRenderer/);
+});
+
+test("selected civil date is exact, sorted, and limited to the chosen calendar across DST", () => {
+  const { events, skipped } = calendar(
+    utc("Geç", "20261025T014500Z", "20261025T023000Z"),
+    utc("Erken", "20261025T004500Z", "20261025T013000Z"),
+    utc("Önce-yerel", "20261024T220000Z", "20261024T221500Z"),
+    utc("Sınır-dışı", "20261025T230000Z", "20261025T231500Z"),
+    allDay("Bütün gün", "20261025", "20261026"),
+  );
+  assert.equal(skipped, 0);
+  const summary = localDayBriefingForDate(events, "2026-10-25", "Europe/Berlin");
+  assert.equal(summary.date, "2026-10-25");
+  assert.equal(summary.dayStart, "2026-10-24T22:00:00Z");
+  assert.equal(summary.dayEnd, "2026-10-25T23:00:00Z");
+  assert.deepEqual(summary.timed.map(event => event.title), ["Önce-yerel", "Erken", "Geç"]);
+  assert.deepEqual(summary.allDay.map(event => event.title), ["Bütün gün"]);
+  assert.equal(summary.conflicts.total, 0);
+  assert.equal(localDayBriefingForDate(events, "2026-10-25", "UTC").timedCount, 3);
+  assert.equal(localDayBriefingForDate(events, "2026-10-26", "Europe/Berlin").allDayCount, 0);
+  assert.doesNotThrow(() => localDayBriefingForDate([], "2028-02-29", "UTC"));
+  for (const invalid of ["2026-10-3", "2026-02-29", "2026-04-31", "1999-12-31", "2099-01-01", ""]) {
+    assert.throws(() => localDayBriefingForDate(events, invalid, "UTC"));
+  }
+});
+
+test("date selector binds the chosen date and zone and clears displayed agenda on edits", () => {
+  const ui = readFileSync(new URL("../src/components/LocalCalendarPreview.tsx", import.meta.url), "utf8");
+  assert.match(ui, /<input type="date"[^>]+value=\{agendaDate\}/);
+  assert.match(ui, /setAgendaDate\(event.currentTarget.value\);\s*setBriefing\(null\)/);
+  assert.match(ui, /setZone\(event.currentTarget.value\);\s*setBriefing\(null\)/);
+  assert.match(ui, /setAgendaDate\(""\)/);
+  assert.match(ui, /onClick=\{showSelectedDateBriefing\}/);
+  assert.match(ui, /localDayBriefingForDate\(result.events, agendaDate, zone\)/);
+  assert.match(ui, /briefing && <LocalCalendarDayAgenda briefing=\{briefing\} skipped=\{result.skipped\}/);
+});
+
+test("actual local agenda component renders only selected day with ordered, offset-labelled results", async () => {
+  const { default: React } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createServer } = await import("vite");
+  const server = await createServer({
+    root: fileURLToPath(new URL("..", import.meta.url)),
+    configFile: false, server: { middlewareMode: true, ws: false }, appType: "custom",
+    esbuild: { jsx: "automatic" },
+  });
+  try {
+    const { default: Calendar, LocalCalendarDayAgenda } = await server.ssrLoadModule("/src/components/LocalCalendarPreview.tsx");
+    const unopened = renderToStaticMarkup(React.createElement(Calendar));
+    assert.match(unopened, /Takvimi yerelde aç/);
+    assert.doesNotMatch(unopened, /Ajanda tarihi|Günlük özet ·/);
+    const { events, skipped } = calendar(
+      utc("İkinci", "20261025T011500Z", "20261025T012500Z"),
+      utc("Birinci", "20261025T001500Z", "20261025T002500Z"),
+      utc("Ertesi", "20261026T100000Z", "20261026T102000Z"),
+    );
+    const briefing = localDayBriefingForDate(events, "2026-10-25", "Europe/Berlin");
+    const markup = renderToStaticMarkup(React.createElement(LocalCalendarDayAgenda, { briefing, skipped }));
+    assert.match(markup, /dateTime="2026-10-25">2026-10-25<\/time> · Europe\/Berlin/);
+    assert.match(markup, /GMT\+2.*Birinci.*GMT\+1.*İkinci/);
+    assert.doesNotMatch(markup, /Ertesi/);
+  } finally {
+    await server.close();
+  }
 });

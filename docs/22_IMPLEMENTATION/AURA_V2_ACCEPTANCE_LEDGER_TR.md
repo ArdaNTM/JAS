@@ -29,3 +29,9 @@ Bu kayıt 117 V1 yeteneğini değiştirmez. “Plan”, “otomatik kanıt” ve
 
 - Takvim panelinde açıkça seçilen iki iCalendar dosyası yalnızca tek seferlik, bilinen UTC aralıkları üzerinden karşılaştırılır. Bitiş sınırında bitişik etkinlikler çakışmaz; tüm gün, yinelenen veya desteklenmeyen saatler dışarıda kalır. Çiftlerde kaynak dosya/satır, dışlanan kayıt sayısı ve yinelenen kimliklerin aynı/farklı saat durumu gösterilir; etkinlik kimlikleri sonuçta bulunmaz.
 - Otomatik kapsam: dar kesişim, ortak kimliklerin çakışmadan ayrılması, en fazla 30 çiftin gösterilmesi, dosya bazında hata ve sıfırlanan okuma. Canlı müsaitlik, hesap bağlama, senkronizasyon, davet veya takvim dosyalarını değiştirme yok. Windows tarayıcı kabulü ayrı.
+
+## Yerel takvim ajandasında tarih seçimi
+
+- Tek bir seçilmiş ve açılmış ICS dosyasından geçmiş veya gelecek günün ajandası açık bir önizleme eylemiyle oluşturulur. Bugün kısayolu korunur. Tarih, saat dilimi veya kaynak değişikliği görünen özeti temizler.
+- Saatli etkinlikler seçilen yerel günün sınırlarına göre sıralanır; yaz/kış saati geçişindeki aynı duvar saati farklı UTC sapmalarıyla gösterilir. Tüm gün etkinliklerinin bitiş tarihi hariçtir. Yineleyen veya desteklenmeyen girdiler açılmaz; hesap bağlama, senkronizasyon, davet veya dosya değişikliği yok.
+- Otomatik kapsam: seçilen tarihin normalizasyonu, saat dilimine göre sıralama ve gün sınırları, tekrarlanan saatin gerçek ajanda bileşeninde oluşturulması. Fiziksel Windows tarih seçicisi ve tıklama akışı bekliyor.

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { DRAFT_TIME_ZONES } from "../automation/localScheduleDraft";
-import { localDayBriefing } from "../calendar/localDayBriefing";
+import { CALENDAR_AGENDA_MAX_DATE, CALENDAR_AGENDA_MIN_DATE, localDayBriefing, localDayBriefingForDate } from "../calendar/localDayBriefing";
 import { copyCalendarEvent, type LocalCalendarDraft } from "../calendar/localCalendarDraft";
 import LocalCalendarDraftEditor from "./LocalCalendarDraftEditor";
 import LocalCalendarCompare from "./LocalCalendarCompare";
@@ -11,6 +11,7 @@ export default function LocalCalendarPreview() {
     const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
     return DRAFT_TIME_ZONES.some(candidate => candidate === local) ? local : "";
   });
+  const [agendaDate, setAgendaDate] = useState("");
   const [briefing, setBriefing] = useState<ReturnType<typeof localDayBriefing> | null>(null);
   const [briefingError, setBriefingError] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -30,6 +31,7 @@ export default function LocalCalendarPreview() {
     setResult(null);
     setOverlaps(null);
     setBriefing(null);
+    setAgendaDate("");
     setBriefingError("");
     setBusy(false);
     setError(next && !canPreviewCalendar(next.name, next.size) ? "256 KiB veya daha küçük bir .ics dosyası seç." : "");
@@ -57,7 +59,9 @@ export default function LocalCalendarPreview() {
   function showDayBriefing() {
     if (!result) return;
     try {
-      setBriefing(localDayBriefing(result.events, Date.now(), zone));
+      const summary = localDayBriefing(result.events, Date.now(), zone);
+      setAgendaDate(summary.date);
+      setBriefing(summary);
       setBriefingError("");
     } catch (reason) {
       setBriefing(null);
@@ -65,11 +69,15 @@ export default function LocalCalendarPreview() {
     }
   }
 
-  function showTime(instant: string) {
-    if (!briefing) return "";
-    return new Intl.DateTimeFormat("tr-TR", {
-      timeZone: briefing.zone, hour: "2-digit", minute: "2-digit", timeZoneName: "shortOffset", hourCycle: "h23",
-    }).format(Date.parse(instant));
+  function showSelectedDateBriefing() {
+    if (!result || !agendaDate) return;
+    try {
+      setBriefing(localDayBriefingForDate(result.events, agendaDate, zone));
+      setBriefingError("");
+    } catch (reason) {
+      setBriefing(null);
+      setBriefingError(reason instanceof Error ? reason.message : "Seçilen günün özeti hazırlanamadı.");
+    }
   }
 
   return <section aria-label="Yerel takvim önizlemesi" className="space-y-3 rounded border border-cyan-900 p-4">
@@ -106,45 +114,19 @@ export default function LocalCalendarPreview() {
             {DRAFT_TIME_ZONES.map(item => <option key={item} value={item}>{item}</option>)}
           </select>
         </label>
+        <label className="block text-sm">Ajanda tarihi
+          <input type="date" className="ml-2" value={agendaDate} min={CALENDAR_AGENDA_MIN_DATE} max={CALENDAR_AGENDA_MAX_DATE}
+            onChange={event => {
+              setAgendaDate(event.currentTarget.value);
+              setBriefing(null);
+              setBriefingError("");
+            }} />
+        </label>
+        <button className="astral-pill mr-2" type="button" disabled={!zone || !agendaDate}
+          onClick={showSelectedDateBriefing}>Seçilen günün özetini göster</button>
         <button className="astral-pill" type="button" disabled={!zone} onClick={showDayBriefing}>Bugünün özetini göster</button>
         {briefingError && <p role="alert" className="text-amber-300">{briefingError}</p>}
-        {briefing && <section aria-label="Yerel günlük takvim özeti" className="space-y-2">
-          <h4 className="font-medium">Günlük özet · <time dateTime={briefing.date}>{briefing.date}</time> · {briefing.zone}</h4>
-          <p role="status">{briefing.timedCount} saatli etkinlik · {briefing.allDayCount} tüm gün · {briefing.conflicts.total} saat çakışması</p>
-          <p className="text-xs text-slate-400">
-            Yalnızca açtığın dosya ve seçilen gün. Tüm gün etkinlikleri saat çakışması sayılmaz.
-            {result.skipped > 0 && ` Dosyada desteklenmediği için atlanan ${result.skipped} etkinlik bu özete dahil değil.`}
-          </p>
-          {briefing.timedCount + briefing.allDayCount === 0 && <p>Bu tarih için okunabilir etkinlik bulunamadı.</p>}
-          {briefing.allDay.length > 0 && <ul aria-label="Tüm gün" className="space-y-1">
-            {briefing.allDay.map(event => <li key={event.line} className="break-all">
-              Tüm gün: <bdi>{event.title}</bdi> · Dosya satırı {event.line}
-            </li>)}
-          </ul>}
-          {briefing.timed.length > 0 && <ol aria-label="Saatli etkinlikler" className="max-h-64 space-y-1 overflow-auto">
-            {briefing.timed.map(event => <li key={event.line} className="break-all">
-              {event.startedEarlier ? "Önceki günden devam" : <time dateTime={event.start}>{showTime(event.start)}</time>}
-              {" → "}
-              {event.end === briefing.dayEnd ? (event.endsLater ? "Sonraki güne devam" : "Gün sonu")
-                : <time dateTime={event.end}>{showTime(event.end)}</time>}
-              {" · "}<bdi>{event.title}</bdi> · Dosya satırı {event.line}
-            </li>)}
-          </ol>}
-          {briefing.timedCount > briefing.timed.length || briefing.allDayCount > briefing.allDay.length
-            ? <p className="text-xs text-slate-400">Her grupta en fazla 30 etkinlik listelenir; sayılar tüm etkinlikleri kapsar.</p> : null}
-          {briefing.conflicts.total > 0 && <details>
-            <summary>Saat çakışmalarını göster</summary>
-            {briefing.conflicts.total > briefing.conflicts.pairs.length && <p className="text-xs text-slate-400">
-              İlk {briefing.conflicts.pairs.length} çift gösteriliyor.
-            </p>}
-            <ul className="max-h-64 space-y-1 overflow-auto">
-              {briefing.conflicts.pairs.map(({ first, second, start, end }) => <li key={`${first.line}:${second.line}`} className="break-all">
-                <time dateTime={start}>{showTime(start)}</time>{" → "}{end === briefing.dayEnd ? "Gün sonu" : <time dateTime={end}>{showTime(end)}</time>}
-                {" · "}<bdi>{first.title}</bdi> (satır {first.line}) + <bdi>{second.title}</bdi> (satır {second.line})
-              </li>)}
-            </ul>
-          </details>}
-        </section>}
+        {briefing && <LocalCalendarDayAgenda briefing={briefing} skipped={result.skipped} />}
       </div>
       <ol className="max-h-64 space-y-2 overflow-auto text-sm">
         {result.events.map(event => <li key={event.line} className="break-all">
@@ -179,5 +161,49 @@ export default function LocalCalendarPreview() {
         </ol>
       </div>}
     </div>}
+  </section>;
+}
+
+export function LocalCalendarDayAgenda({ briefing, skipped }: { briefing: ReturnType<typeof localDayBriefingForDate>; skipped: number }) {
+  const timeFormatter = new Intl.DateTimeFormat("tr-TR", {
+    timeZone: briefing.zone, hour: "2-digit", minute: "2-digit", timeZoneName: "shortOffset", hourCycle: "h23",
+  });
+  const showTime = (instant: string) => timeFormatter.format(Date.parse(instant));
+  return <section aria-label="Yerel günlük takvim özeti" className="space-y-2">
+    <h4 className="font-medium">Günlük özet · <time dateTime={briefing.date}>{briefing.date}</time> · {briefing.zone}</h4>
+    <p role="status">{briefing.timedCount} saatli etkinlik · {briefing.allDayCount} tüm gün · {briefing.conflicts.total} saat çakışması</p>
+    <p className="text-xs text-slate-400">
+      Yalnızca açtığın dosya ve seçilen gün. Tüm gün etkinlikleri saat çakışması sayılmaz.
+      {skipped > 0 && ` Dosyada desteklenmediği için atlanan ${skipped} etkinlik bu özete dahil değil.`}
+    </p>
+    {briefing.timedCount + briefing.allDayCount === 0 && <p>Bu tarih için okunabilir etkinlik bulunamadı.</p>}
+    {briefing.allDay.length > 0 && <ul aria-label="Tüm gün" className="space-y-1">
+      {briefing.allDay.map(event => <li key={event.line} className="break-all">
+        Tüm gün: <bdi>{event.title}</bdi> · Dosya satırı {event.line}
+      </li>)}
+    </ul>}
+    {briefing.timed.length > 0 && <ol aria-label="Saatli etkinlikler" className="max-h-64 space-y-1 overflow-auto">
+      {briefing.timed.map(event => <li key={event.line} className="break-all">
+        {event.startedEarlier ? "Önceki günden devam" : <time dateTime={event.start}>{showTime(event.start)}</time>}
+        {" → "}
+        {event.end === briefing.dayEnd ? (event.endsLater ? "Sonraki güne devam" : "Gün sonu")
+          : <time dateTime={event.end}>{showTime(event.end)}</time>}
+        {" · "}<bdi>{event.title}</bdi> · Dosya satırı {event.line}
+      </li>)}
+    </ol>}
+    {briefing.timedCount > briefing.timed.length || briefing.allDayCount > briefing.allDay.length
+      ? <p className="text-xs text-slate-400">Her grupta en fazla 30 etkinlik listelenir; sayılar tüm etkinlikleri kapsar.</p> : null}
+    {briefing.conflicts.total > 0 && <details>
+      <summary>Saat çakışmalarını göster</summary>
+      {briefing.conflicts.total > briefing.conflicts.pairs.length && <p className="text-xs text-slate-400">
+        İlk {briefing.conflicts.pairs.length} çift gösteriliyor.
+      </p>}
+      <ul className="max-h-64 space-y-1 overflow-auto">
+        {briefing.conflicts.pairs.map(({ first, second, start, end }) => <li key={`${first.line}:${second.line}`} className="break-all">
+          <time dateTime={start}>{showTime(start)}</time>{" → "}{end === briefing.dayEnd ? "Gün sonu" : <time dateTime={end}>{showTime(end)}</time>}
+          {" · "}<bdi>{first.title}</bdi> (satır {first.line}) + <bdi>{second.title}</bdi> (satır {second.line})
+        </li>)}
+      </ul>
+    </details>}
   </section>;
 }
