@@ -30,3 +30,5 @@ Bu kayıt 117 V1 yeteneğini değiştirmez. “Plan”, “otomatik kanıt” ve
 - İlk dilim: Görev alanına yazılan veya incelenmiş ses taslağından eklenen “Bir masa lambası tasarla”, “modeli yüzde 20 büyüt”, “rengini mavi yap”, “geri al”, “yinele”; yerel düzenlenebilir model ve GLB. Fiziksel ölçek, elektrik, canlı mikrofon ve üretime hazır çıktı iddiası yok.
 - Sonraki kabul: seçilen tek pencere/dosya ile izinli masaüstü ve yerel dosya kullanımı; 2B referanstan 3B taslak, isteğe bağlı Blender bağlantısı, GLB/STL turu; izole oynanabilir zararsız oyun; seçilen görselden ürün ilanı ve sunum taslağı; sipariş/rezervasyon hazırlığı; seçilen belge üzerinde değişiklik önerisi ve fark önizlemesi.
 - Dış paylaşım, dosya yükleme, ilan yayımlama, ödeme, rezervasyon ve hukuki taahhüt geliştirme ya da önizleme ile aynı yetki değildir. Uygulama adımları ayrıca yetkilendirilir.
+
+- STL format dilimi: lamba örneğinin düzenlenmiş birleşik geometrisi yerelde ikili STL olarak çıkarılır; yeniden içe alma ile üç eksendeki boyut korunumu otomatik test edilir. Dosyada fiziksel birim, renk veya baskı doğrulaması yoktur. Diğer modeller ve Blender bağlantısı bu dilim kapsamında değildir.
