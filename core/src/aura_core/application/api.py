@@ -1777,17 +1777,21 @@ def create_api(
             raise HTTPException(status_code=403, detail="Local Owner readiness review required")
         facts = (
             ("iot", getattr(app.state, "jarvis_iot_requested", False) is True,
-             bool(getattr(app.state, "jarvis_iot", None))),
+             {"adapter_present": bool(getattr(app.state, "jarvis_iot", None))}),
             ("face_review", getattr(app.state, "jarvis_face_requested", False) is True,
-             getattr(app.state, "jarvis_face_configuration_validated", False) is True
-             and getattr(app.state, "jarvis_face", None) is not None),
+             {"model_configuration_validated": getattr(
+                  app.state, "jarvis_face_configuration_validated", False
+              ) is True,
+              "adapter_present": getattr(app.state, "jarvis_face", None) is not None}),
             ("self_patch_review", getattr(app.state, "self_patch_requested", False) is True,
-             getattr(app.state, "self_patch_review_configured", False) is True),
+             {"review_area_configured": getattr(app.state, "self_patch_review_configured", False) is True}),
         )
         return JSONResponse({
+            "evidence_scope": "core_composition_v1",
             "items": [
-                {"id": key, "status": "off" if not requested else "configured" if prepared else "incomplete"}
-                for key, requested, prepared in facts
+                {"id": key, "status": "off" if not requested else "configured" if all(checks.values()) else "incomplete",
+                 "configuration": {"requested": requested, **checks}}
+                for key, requested, checks in facts
             ],
             "authorization_granted": False,
             "activation_performed": False,

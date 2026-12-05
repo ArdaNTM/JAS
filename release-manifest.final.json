@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T05:35:44.822862+00:00",
-  "git_commit": "f0bfa5d96a40d7b2bb46a9d994a05096c81b333d",
+  "generated_at": "2026-12-05T10:05:15.244241+00:00",
+  "git_commit": "3943d96f03811f837500df45b6be3ed6706f09c8",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:437effe59c73f48d4ab99e12b1dd184ca1c0ab370e9d5a021e9e6e461db2593b",
+  "release_digest": "sha256:69af492d15b466ff2d81c7ff48990a302be88f3edbb8a937a20794555be1e49a",
   "file_count": 624,
   "files": [
     {
@@ -86,7 +86,7 @@
     },
     {
       "path": "aura-ui/src/api/client.ts",
-      "sha256": "dc3e98f4092aa36908fd4d6d990f75bd06b006ab31bc833cc007d8245b0ea25c"
+      "sha256": "c273c6c8e1a4bd6ed8182dc6ea445f0c091a3a07f6a0dbe9b884670b05c6813c"
     },
     {
       "path": "aura-ui/src/api/contracts.ts",
@@ -154,11 +154,11 @@
     },
     {
       "path": "aura-ui/src/components/activationReadiness.ts",
-      "sha256": "e1a20550435338878d3f0fbebeb02ef71628cf377cd83f6457817cdc2adba10e"
+      "sha256": "62f1adc8bce60b6c285aeee2f4fcf58f2326ba64c7a609970143715234d41403"
     },
     {
       "path": "aura-ui/src/components/ActivationReadinessPanel.tsx",
-      "sha256": "269959ac6633d4615610ad9491b2481253b031fec94c66147adf5bbd9bb2a21d"
+      "sha256": "d4340e78d8ec140f2684ad85b0cf55db9bccabac2a0a681f57b5ede3854350b6"
     },
     {
       "path": "aura-ui/src/components/ApprovalPanel.tsx",
@@ -854,7 +854,7 @@
     },
     {
       "path": "core/src/aura_core/application/api.py",
-      "sha256": "39e649af488c6c3b660aa801b208f1058dadd83c2d894a216c73ba37cfed9d24"
+      "sha256": "71b17de38894e3a1c707feb86f89565d69974e57630908e742cdd45b5d46b804"
     },
     {
       "path": "core/src/aura_core/application/approval_api.py",

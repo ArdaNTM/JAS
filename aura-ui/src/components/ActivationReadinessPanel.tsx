@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getActivationReadiness } from "../api/client";
-import { faceReviewReadinessNotice, parseActivationReadiness, type ReadinessId, type ReadinessItem } from "./activationReadiness";
+import { compositionSignalLabel, faceReviewReadinessNotice, parseActivationReadiness, type ReadinessId, type ReadinessItem } from "./activationReadiness";
 
 const names: Record<ReadinessId, [string, string, string]> = {
   iot: ["Akıllı cihazlar", "İmzalı bağlantı ve cihaz başına Owner izni ayrı doğrulanır.",
@@ -42,8 +42,14 @@ export default function ActivationReadinessPanel() {
       {loading ? "Kontrol ediliyor…" : "Yerel hazırlığı kontrol et"}
     </button>
     {failed && <p role="status">Yerel hazırlık raporu eksik veya doğrulanamadı.</p>}
-    {results?.map(({ id, status }) => <article key={id} className="rounded border border-cyan-950 p-2">
+    {results && <p>Kaynak: Yerel Core’un salt okunur hazırlık raporu. Canlı kullanım ve yetki bu kontrolde sınanmaz.</p>}
+    {results?.map(({ id, status, signals }) => <article key={id} className="rounded border border-cyan-950 p-2">
       <h4>{names[id][0]} · {labels[status]}</h4><p>{names[id][1]}</p>
+      {signals ? <dl aria-label="Core yapılandırma bulguları" className="my-1 space-y-1">
+        {signals.map(({ key, observed }) => <div key={key} className="flex flex-wrap gap-x-2">
+          <dt>{compositionSignalLabel[key]}</dt><dd>{observed ? "Evet" : "Hayır"}</dd>
+        </div>)}
+      </dl> : <p>Bu Core sürümü yalnızca özet durum bildiriyor; yapılandırma ayrıntıları bilinmiyor.</p>}
       {id === "face_review" && <p>{faceReviewReadinessNotice}</p>}
       <p>{names[id][2]}</p>
     </article>)}

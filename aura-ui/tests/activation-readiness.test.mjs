@@ -32,3 +32,44 @@ test("HUD renders only validated readiness and never probes credentials or devic
   assert.match(panel, /id === "face_review" && <p>\{faceReviewReadinessNotice\}/);
   assert.doesNotMatch(panel, /getUserMedia|navigator\.credentials|requestPermission/);
 });
+
+test("versioned Core evidence distinguishes adapter presence from model configuration", () => {
+  const withEvidence = {
+    ...report, evidence_scope: "core_composition_v1",
+    items: [
+      { id: "iot", status: "off", configuration: { requested: false, adapter_present: false } },
+      { id: "face_review", status: "incomplete", configuration: {
+        requested: true, adapter_present: true, model_configuration_validated: false,
+      } },
+      { id: "self_patch_review", status: "configured", configuration: {
+        requested: true, review_area_configured: true,
+      } },
+    ],
+  };
+  const parsed = parseActivationReadiness(withEvidence);
+  assert.deepEqual(parsed[1], { id: "face_review", status: "incomplete", signals: [
+    { key: "requested", observed: true },
+    { key: "model_configuration_validated", observed: false },
+    { key: "adapter_present", observed: true },
+  ] });
+  assert.equal(parseActivationReadiness({ ...withEvidence, evidence_scope: "other" }), null);
+  const { evidence_scope: _, ...unversioned } = withEvidence;
+  assert.equal(parseActivationReadiness(unversioned), null);
+  const inconsistent = structuredClone(withEvidence);
+  inconsistent.items[1].status = "configured";
+  assert.equal(parseActivationReadiness(inconsistent), null);
+  const missingFact = structuredClone(withEvidence);
+  delete missingFact.items[1].configuration.model_configuration_validated;
+  assert.equal(parseActivationReadiness(missingFact), null);
+  const extraFact = structuredClone(withEvidence);
+  extraFact.items[1].configuration.passkey = true;
+  assert.equal(parseActivationReadiness(extraFact), null);
+  assert.equal(parseActivationReadiness(report)[1].signals, undefined);
+});
+
+test("HUD tells configuration evidence apart from legacy and live acceptance", () => {
+  const panel = readFileSync(new URL("../src/components/ActivationReadinessPanel.tsx", import.meta.url), "utf8");
+  assert.match(panel, /Kaynak: Yerel Core’un salt okunur hazırlık raporu/);
+  assert.match(panel, /yapılandırma ayrıntıları bilinmiyor/);
+  assert.match(panel, /Canlı kullanım ve yetki bu kontrolde sınanmaz/);
+});
