@@ -1,3 +1,4 @@
+import { FAST_SCENE_HAND_INTERVAL_MS } from "./sceneHandCadence.ts";
 import { adaptSceneDetectorFrames } from "./sceneDetectorFrames.ts";
 
 type DisposableFrame = { close: () => void };
@@ -12,12 +13,14 @@ export function createSceneDetectorSession<Frame extends DisposableFrame>(option
   publish: (hands: HandResult) => void;
   clock?: () => number;
   onSlowFrame?: () => void;
+  cadence?: "adaptive-local";
 }) {
   const life = new AbortController();
   let active = false;
   let inFlight = false;
   let lastTime: number | null = null;
   let lastAcceptedDuration = 0;
+  const minimum = options.cadence === "adaptive-local" ? FAST_SCENE_HAND_INTERVAL_MS : minIntervalMs;
   const clock = options.clock ?? (() => performance.now());
 
   function start() {
@@ -32,7 +35,7 @@ export function createSceneDetectorSession<Frame extends DisposableFrame>(option
   async function submit(frame: Frame, timeMs: number): Promise<boolean> {
     if (!active || life.signal.aborted || !options.allowed() || inFlight
         || !Number.isSafeInteger(timeMs) || timeMs < 0
-        || (lastTime !== null && timeMs - lastTime < minIntervalMs)) {
+        || (lastTime !== null && timeMs - lastTime < minimum)) {
       frame.close();
       return false;
     }

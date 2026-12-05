@@ -5,12 +5,12 @@ import { openLocalHandInference } from "../spatial/localHandInference";
 import { createOfflineSceneHandSession } from "../spatial/offlineSceneHandSession";
 import { createLiveSceneGrab, createLiveSceneZoom, createGestureFrameSampler, type LiveHandProgress, type LocalRgbFrame, type SceneHandCursor } from "../spatial/liveSceneHand";
 import { createSceneGestureMotion } from "../spatial/sceneGestureMotion";
+import { createSceneHandCadence } from "../spatial/sceneHandCadence";
 import { createSceneHandTiming } from "../spatial/sceneHandTiming";
 import type { HandPreview } from "../spatial/sceneHandPreview";
 
 import { allowLocalSceneCamera, createSceneCameraSession, type CameraPreviewState } from "../spatial/sceneCameraSession";
 
-const SAMPLE_INTERVAL_MS = 90;
 const gestureProgress = {
   grab: {
     waiting: "Kamera karesi bekleniyor.",
@@ -144,7 +144,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
         }, 250);
       });
     const detector = createOfflineSceneHandSession<LocalRgbFrame>({
-      allowed, detect: frame => worker.detect(frame),
+      allowed, cadence: "adaptive-local", detect: frame => worker.detect(frame),
       publish: hands => { setProgress(control.consume(hands)); },
       onSlowFrame: () => { setProgress("slow"); },
     });
@@ -157,6 +157,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
     setGesture("live");
 
     const statistics = createSceneHandTiming();
+    const cadence = createSceneHandCadence();
     let lastSnapshot = performance.now();
     let lastFrameTime = -1;
     async function tick() {
@@ -168,7 +169,9 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
           if (frame) {
             lastFrameTime = video.currentTime;
             const accepted = await detector.submit(frame, Math.round(sampledAt));
-            statistics.observe(sampledAt, performance.now(), accepted);
+            const completedAt = performance.now();
+            statistics.observe(sampledAt, completedAt, accepted);
+            cadence.observe(completedAt - sampledAt, accepted);
           } else { control.reset(); setProgress("waiting"); }
         } else { statistics.duplicate(); }
       } catch {
@@ -182,10 +185,10 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
         setTiming(statistics.snapshot());
         lastSnapshot = now;
       }
-      const remaining = Math.max(0, SAMPLE_INTERVAL_MS - (now - sampledAt));
+      const remaining = cadence.delayAfter(now - sampledAt);
       timer = setTimeout(() => { void tick(); }, remaining);
     }
-    timer = setTimeout(() => { void tick(); }, SAMPLE_INTERVAL_MS);
+    timer = setTimeout(() => { void tick(); }, cadence.intervalMs());
   }
 
   async function readFrame() {
