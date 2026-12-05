@@ -327,8 +327,10 @@ export interface SpeechTranscriptionResponse {
 }
 
 /** Send microphone audio to AURA's local faster-whisper endpoint. */
-export async function transcribeLocalAudio(blob: Blob): Promise<SpeechTranscriptionResponse> {
+export async function transcribeLocalAudio(blob: Blob, signal?: AbortSignal): Promise<SpeechTranscriptionResponse> {
+  signal?.throwIfAborted();
   const bytes = new Uint8Array(await blob.arrayBuffer());
+  signal?.throwIfAborted();
   let binary = "";
   const chunkSize = 0x8000;
   for (let offset = 0; offset < bytes.length; offset += chunkSize) {
@@ -336,6 +338,7 @@ export async function transcribeLocalAudio(blob: Blob): Promise<SpeechTranscript
   }
   return request<SpeechTranscriptionResponse>("/api/speech/transcribe", {
     method: "POST",
+    signal,
     body: JSON.stringify({
       audio_base64: btoa(binary),
       mime_type: blob.type || "audio/webm",

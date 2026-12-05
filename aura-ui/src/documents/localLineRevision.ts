@@ -1,3 +1,5 @@
+import { MAX_LOCAL_TEXT_BYTES } from "./localTextPreview.ts";
+
 export const MAX_REVISION_FRAGMENT = 160;
 const MAX_LINE = 700;
 const CONTROL = /[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
@@ -18,4 +20,31 @@ export function previewLocalLineRevision(lines: readonly string[], rawLine: stri
   const after = before.slice(0, index) + replacement + before.slice(index + search.length);
   if (after.length > MAX_LINE) return { problem: "Önerilen satır önizleme için çok uzun." } as const;
   return { line, before, after } as const;
+}
+
+export function supportsLocalLineRevision(name: string) {
+  return /\.(txt|md|markdown)$/i.test(name);
+}
+
+/** Copy one reviewed line into a new UTF-8 snapshot, preserving all other source bytes. */
+export function localRevisionCopy(
+  name: string, bytes: Uint8Array, line: string, search: string, replacement: string,
+  reviewed: { line: number; before: string; after: string },
+) {
+  const format = /\.(txt|md|markdown)$/i.exec(name)?.[1].toLowerCase();
+  if (!format || !bytes.length || bytes.length > MAX_LOCAL_TEXT_BYTES) throw new Error("Bu belge kopya için uygun değil.");
+  const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  const bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
+  const parts = text.slice(bom.length).split(/(\r\n|\r|\n)/);
+  const source = parts.filter((_, n) => n % 2 === 0);
+  const actual = previewLocalLineRevision(source, line, search, replacement);
+  if ("problem" in actual || actual.line !== reviewed.line || actual.before !== reviewed.before || actual.after !== reviewed.after) {
+    throw new Error("Kaynak satırı önizlemeyle aynı değil; kopya oluşturulmadı.");
+  }
+  parts[(actual.line - 1) * 2] = actual.after;
+  const copy = new TextEncoder().encode(bom + parts.join(""));
+  if (copy.length > MAX_LOCAL_TEXT_BYTES) throw new Error("Düzenlenen kopya 256 KB sınırını aşıyor.");
+  const base = (name.split(/[/\\]/).pop() ?? "").replace(/\.[^.]*$/, "")
+    .replace(/[^\p{L}\p{N}_. -]/gu, "").slice(0, 60).replace(/^[. ]+|[. ]+$/g, "");
+  return { name: (base || "aura-belge") + "-duzenlenmis." + format, bytes: copy };
 }

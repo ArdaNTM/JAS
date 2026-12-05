@@ -1,9 +1,16 @@
 import { makeRelief, reliefProfileFromTitle } from "./decorativeRelief.ts";
 import * as THREE from "three";
-import { lampRenderStyle } from "./lampDesign.ts";
+import { lampRenderStyle, SHADE_WIDTH } from "./lampDesign.ts";
 
-export type CreativeModelId = "house-v1" | "character-v1" | "room-v1" | "lamp-v1" | "relief-v1";
+import { toyRobotRenderStyle } from "./toyRobotDesign.ts";
+
+export type CreativeModelId = "house-v1" | "character-v1" | "room-v1" | "lamp-v1" | "relief-v1" | "toy-robot-v1";
 export const creativeParts = {
+  "toy-robot-v1": [
+    { id: "Baş", details: "Yuvarlak gözlü dekoratif oyuncak yüzü." },
+    { id: "Gövde", details: "Temsili renkli gövde; elektronik içermez." },
+    { id: "Eklem ve uzuvlar", details: "Oyuncak silüetini oluşturan sabit parçalar." },
+  ],
   "relief-v1": [
     { id: "Ana plaka", details: "2B konturdan yükseltilen dekoratif yüzey." },
     { id: "Rölyef yüzü", details: "Seçilen renkteki kabartma tabakası." },
@@ -33,7 +40,7 @@ export const creativeParts = {
 } as const;
 
 export function isCreativeModel(id: string): id is CreativeModelId {
-  return id === "house-v1" || id === "character-v1" || id === "room-v1" || id === "lamp-v1" || id === "relief-v1";
+  return id === "house-v1" || id === "character-v1" || id === "room-v1" || id === "lamp-v1" || id === "relief-v1" || id === "toy-robot-v1";
 }
 
 const fold = (text: string) => text.toLocaleLowerCase("tr-TR").normalize("NFKD")
@@ -133,20 +140,27 @@ function makeHouse(style: ReturnType<typeof creativeStyle>) {
   model.scale.setScalar(style.scale);
   return model;
 }
-function makeCharacter(style: ReturnType<typeof creativeStyle>) {
-  const model = group("Karakter modeli");
+function makeCharacter(style: ReturnType<typeof creativeStyle>, toy = false) {
+  const model = group(toy ? "Oyuncak robot konsepti" : "Karakter modeli");
   const head = group("Baş"), torso = group("Gövde"), limbs = group("Eklem ve uzuvlar");
   head.userData.explodeDirection = [0, 1, 0];
   torso.userData.explodeDirection = [0, 0, 1];
   limbs.userData.explodeDirection = [0, -1, 0];
-  const primary = mat(style.color, style.robotic ? .67 : .15);
+  const primary = mat(style.color, style.robotic && !toy ? .67 : .15);
   const dark = mat(0x253246, .37), bright = mat(style.robotic ? 0x8eebff : 0xffc7a6);
   const pale = mat(style.robotic ? 0xbccdce : 0xdcae97);
   const accent = new THREE.MeshStandardMaterial({color:0x64cef2, emissive:0x33b6eb, emissiveIntensity:.75});
   if (style.robotic) {
     box(head, pale,[.66,.56,.58],[0,1.15,0]);
     box(head, dark,[.60,.22,.085],[0,1.18,.305]);
-    for (const x of [-.145,.145]) box(head, accent,[.135,.069,.04],[x,1.18,.36]);
+    for (const x of [-.145,.145]) {
+      if (toy) round(head, bright, [.045,.053,.025], [x,1.196,.36]);
+      else box(head, accent,[.135,.069,.04],[x,1.18,.36]);
+    }
+    if (toy) {
+      round(head, bright, [.067,.017,.024], [0,1.125,.36]);
+      for (const side of [-1,1]) round(head, primary, [.082,.112,.102], [side*.34,1.15,0]);
+    }
     box(head, dark,[.025,.18,.025],[.205,1.52,-.05]);
     round(head, accent,[.05,.05,.05],[.205,1.62,-.05]);
     box(torso, primary,[.73,.65,.44],[0,.39,0]);
@@ -288,7 +302,8 @@ function makeRoom(request: string) {
 }
 
 function makeLamp(request: string) {
-  const { color, scale } = lampRenderStyle(request);
+  const { color, scale, shadeWidth } = lampRenderStyle(request);
+  const shadeRatio = shadeWidth * 100 / SHADE_WIDTH.standard;
   const model = group("Masa lambası konsepti");
   const shade = group("Abajur"), stem = group("Gövde"), base = group("Taban");
   shade.userData.explodeDirection = [0, 1, 0];
@@ -304,14 +319,15 @@ function makeLamp(request: string) {
   cylinder(base, finish, .40, .42, .045, -.75);
   cylinder(stem, steel, .06, .085, 1.24, -.10);
   cylinder(stem, finish, .115, .085, .12, .48);
-  cylinder(shade, finish, .24, .58, .48, .79);
-  cylinder(shade, warm, .53, .53, .03, .55);
+  cylinder(shade, finish, .24 * shadeRatio, shadeWidth / 2, .48, .79);
+  cylinder(shade, warm, .53 * shadeRatio, .53 * shadeRatio, .03, .55);
   model.add(shade, stem, base);
   model.scale.setScalar(scale);
   return model;
 }
 
 export function makeCreativeScene(modelId: CreativeModelId, request: string) {
+  if (modelId === "toy-robot-v1") return makeCharacter({ ...toyRobotRenderStyle(request), modern: false, robotic: true }, true);
   if (modelId === "room-v1") return makeRoom(request);
   if (modelId === "lamp-v1") return makeLamp(request);
   if (modelId === "relief-v1") return makeRelief(reliefProfileFromTitle(request));

@@ -1,4 +1,6 @@
+import LocalCitationContext from "./LocalCitationContext";
 import LocalLineRevision from "./LocalLineRevision";
+import { supportsLocalLineRevision } from "../documents/localLineRevision";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   findLocalLines, type LocalSearchMode, type LocalTextPreview,
@@ -101,6 +103,7 @@ export default function LocalDocumentPreview() {
   const [table, setTable] = useState<LocalTable | null>(null);
   const [tableError, setTableError] = useState("");
   const [view, setView] = useState<"table" | "lines">("lines");
+  const [revisionSource, setRevisionSource] = useState<{ name: string; bytes: Uint8Array } | null>(null);
   const [picked, setPicked] = useState<File | null>(null);
   const [preview, setPreview] = useState<LocalTextPreview | null>(null);
   const [query, setQuery] = useState("");
@@ -116,6 +119,7 @@ export default function LocalDocumentPreview() {
     setPdfInfo(null);
     setPicked(file);
     setPreview(null);
+    setRevisionSource(null);
     setActiveSource(null);
     setWorkbook(null);
     setTable(null);
@@ -148,6 +152,7 @@ export default function LocalDocumentPreview() {
       }
       if (token === generation.current) {
         setPreview(result.preview);
+        setRevisionSource(supportsLocalLineRevision(picked.name) ? { name: picked.name, bytes } : null);
         setWorkbook(result.book);
         setPdfInfo(result.pdfInfo);
         setActiveSource(result.source);
@@ -266,7 +271,7 @@ export default function LocalDocumentPreview() {
     {error && <p role="alert" className="text-amber-300">{error}</p>}
     {preview && <div className="space-y-3">
       <h4 className="break-all text-cyan-200">{preview.name}</h4>
-      {picked && /\.(txt|md|markdown)$/i.test(picked.name) && <LocalLineRevision lines={preview.sourceLines} />}
+      {revisionSource && <LocalLineRevision lines={preview.sourceLines} source={revisionSource} />}
       {pdfInfo && <p className="text-xs text-slate-400">
         {pdfInfo.read}/{pdfInfo.total} sayfa incelendi. Yalnızca seçilebilir metin gösterilir, OCR yapılmaz.
         {pdfInfo.shortened && " Uzun sayfaların metni kısaltıldı."}
@@ -424,6 +429,7 @@ export default function LocalDocumentPreview() {
             className="rounded border border-cyan-950 p-2">
             <span className="break-all text-xs text-cyan-300">Kaynak #{hit.sourceId}: {hit.name}, {hit.citation}</span>
             <pre className="whitespace-pre-wrap break-words text-xs">{hit.leading ? "… " : ""}{hit.text}{hit.trailing ? " …" : ""}</pre>
+            <LocalCitationContext key={compareQuery} sources={scopedSources} sourceId={hit.sourceId} number={hit.number} />
           </li>)}</ol>
         </>}
         {comparisons.length > 0 && <p className="text-xs text-slate-400">
@@ -436,6 +442,7 @@ export default function LocalDocumentPreview() {
             <ol className="space-y-1">{source.lines.map(line => <li key={line.number}>
               <span className="text-xs text-cyan-300">{line.citation}</span>
               <pre className="whitespace-pre-wrap break-words text-xs">{line.startsMidLine ? "… " : ""}{line.text}{line.shortened ? " …" : ""}</pre>
+              <LocalCitationContext key={compareQuery} sources={scopedSources} sourceId={source.id} number={line.number} />
             </li>)}</ol>}
         </div>)}
       </>}

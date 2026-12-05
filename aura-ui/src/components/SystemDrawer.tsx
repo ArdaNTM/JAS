@@ -1,3 +1,4 @@
+import { drawerTabIndex } from "./drawerTabKey";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getCapabilityCenter, getContinuousEvolutionStatus, getSelfPatches, getPendingApprovals,
   type CapabilityCenterResponse, type ContinuousEvolutionStatus, type SelfPatchReview, type PendingApproval } from "../api/client";
@@ -13,16 +14,21 @@ export default function SystemDrawer({ open, onClose, startSection, sections }: 
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const tabButtons = useRef<Partial<Record<DrawerSection, HTMLButtonElement>>>({});
   const [section, setSection] = useState<DrawerSection>(startSection);
-  useEffect(() => {
-    if (open) setSection(startSection);
-  }, [open, startSection]);
+  const [roving, setRoving] = useState<DrawerSection>(startSection);
   useEffect(() => {
     const node = dialog.current;
     if (!open || !node) return;
     if (!node.open) node.showModal();
     return () => { if (node.open) node.close(); };
   }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    setSection(startSection);
+    setRoving(startSection);
+    tabButtons.current[startSection]?.focus();
+  }, [open, startSection]);
   useEffect(() => {
     body.current?.scrollTo(0, 0);
   }, [section]);
@@ -55,12 +61,27 @@ export default function SystemDrawer({ open, onClose, startSection, sections }: 
           || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
       } }}>
       <div className="astral-drawer-heading"><div><small>AURA // CONTROL PLANE</small><h2 id="aura-drawer-heading">Sistem Çekirdeği &amp; Evrim</h2></div><button autoFocus onClick={onClose} type="button" aria-label="Kapat">×</button></div>
-      <nav className="astral-drawer-nav" aria-label="Panel bölümleri">
-        {tabs.map(([id, label]) => <button key={id} type="button" aria-pressed={section === id}
-          aria-controls={"aura-drawer-section-" + id} onClick={() => setSection(id)}>{label}</button>)}
-      </nav>
+      <div role="tablist" className="astral-drawer-nav" aria-label="Panel bölümleri"
+        onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setRoving(section);
+        }}>
+        {tabs.map(([id, label], index) => <button key={id} type="button" role="tab" id={"aura-drawer-tab-" + id}
+          ref={node => { if (node) tabButtons.current[id] = node; else delete tabButtons.current[id]; }}
+          tabIndex={roving === id ? 0 : -1} aria-selected={section === id}
+          aria-controls={"aura-drawer-section-" + id}
+          onClick={() => { setSection(id); setRoving(id); }}
+          onKeyDown={event => {
+            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            const next = drawerTabIndex(event.key, index, tabs.length);
+            if (next === null) return;
+            event.preventDefault();
+            const nextId = tabs[next][0];
+            setRoving(nextId);
+            tabButtons.current[nextId]?.focus();
+          }}>{label}</button>)}
+      </div>
       <div ref={body} className="astral-drawer-body">
-        <section id="aura-drawer-section-system" aria-label="Sistem özeti" className="astral-drawer-section" hidden={section !== "system"}>
+        <section id="aura-drawer-section-system" role="tabpanel" aria-labelledby="aura-drawer-tab-system" tabIndex={0} className="astral-drawer-section" hidden={section !== "system"}>
         <section className="astral-metrics" aria-label="Canlı envanter özeti">
           <div><strong>{evolution?.active_providers?.length ?? "—"}</strong><span>Aktif evrim sağlayıcısı</span></div>
           <div><strong>{approvals?.length ?? "—"}</strong><span>Bekleyen onay</span></div>
@@ -78,8 +99,9 @@ export default function SystemDrawer({ open, onClose, startSection, sections }: 
         <small>Salt okunur · Bağımsız Owner incelemesi ve release kapısı gerekli.</small></section>
           {sections.system}
         </section>
-        {tabs.filter(([id]) => id !== "system").map(([id, label]) => (
-          <section key={id} id={"aura-drawer-section-" + id} aria-label={label}
+        {tabs.filter(([id]) => id !== "system").map(([id]) => (
+          <section key={id} id={"aura-drawer-section-" + id} role="tabpanel"
+            aria-labelledby={"aura-drawer-tab-" + id} tabIndex={0}
             className="astral-drawer-section" hidden={section !== id}>{id !== "games" || section === id ? sections[id] : null}</section>
         ))}
       </div>

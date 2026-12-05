@@ -7,7 +7,8 @@ import "./astral-hud.css";
 import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
 import type { HologramControls } from "./components/DynamicHologram3D";
 import { hologramIntentStatus, parseHologramIntent, type HologramAction } from "./components/hologramIntent";
-import { parseLampDesign, changeLamp, lampDesignTitle, type LampHistory } from "./components/lampDesign";
+import { changeToyRobot, parseToyRobotDesign, toyRobotTitle, type ToyRobotHistory } from "./components/toyRobotDesign";
+import { parseLampDesign, changeLamp, lampDesignTitle, formatShadeWidth, SHADE_WIDTH, type LampHistory } from "./components/lampDesign";
 import { isCreativeModel } from "./components/creativeScenes";
 import CapabilityWorkbench from "./components/CapabilityWorkbench";
 import CapabilityAndToolCenter from "./components/CapabilityAndToolCenter";
@@ -60,7 +61,7 @@ import {
 } from "./voice/sessionState";
 
 import VoiceTranscriptReview from "./components/VoiceTranscriptReview";
-import { stageVoiceReview, type ReviewedTranscript, type VoiceCaptureSource, type VoiceHudShortcut } from "./voice/reviewTranscript";
+import { appendReviewedText, COMPOSER_TEXT_LIMIT, stageVoiceReview, type ReviewedTranscript, type VoiceCaptureSource, type VoiceHudShortcut } from "./voice/reviewTranscript";
 import { useSpeechReplay } from "./voice/useSpeechReplay";
 import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
@@ -252,6 +253,7 @@ export default function App() {
   const stageTranscript = useCallback((value: string, source: VoiceCaptureSource) => {
     setVoiceReview(pending => stageVoiceReview(pending, value, source));
   }, []);
+  const [toyRobotHistory, setToyRobotHistory] = useState<ToyRobotHistory | null>(null);
   const [lampHistory, setLampHistory] = useState<LampHistory | null>(null);
   const [hologramTarget, setHologramTarget] = useState("");
   const hologramControls = useRef<HologramControls>(null);
@@ -433,6 +435,7 @@ export default function App() {
     setLocalSceneStatus("");
     setHologramTarget("");
     setLampHistory(null);
+    setToyRobotHistory(null);
     setAssistantHistory(chatHistory.filter((turn) =>
       (turn.role === "user" || turn.role === "assistant") && turn.content.trim()
     ).slice(-8).map((turn) => ({ role: turn.role as "user" | "assistant", content: turn.content.slice(0, 4000) })));
@@ -785,6 +788,7 @@ export default function App() {
     const relief = parseDecorativeReliefBrief(text);
     if (relief) {
       setLampHistory(null);
+      setToyRobotHistory(null);
       setHologramModelId("relief-v1");
       setHologramTarget(reliefTitle(relief));
       setMainView("hud");
@@ -792,17 +796,40 @@ export default function App() {
       setCommand("");
       return;
     }
+    const robotAction = parseToyRobotDesign(text);
+    const toyOpen = mainView === "hud" && hologramModelId === "toy-robot-v1" && Boolean(hologramTarget);
+    if (robotAction && (robotAction.kind === "new" || toyOpen && toyRobotHistory)) {
+      const next = changeToyRobot(toyOpen ? toyRobotHistory : null, robotAction);
+      if (next && next !== toyRobotHistory) {
+        setLampHistory(null);
+        setToyRobotHistory(next);
+        setHologramModelId("toy-robot-v1");
+        setHologramTarget(toyRobotTitle(next.current));
+        setMainView("hud");
+        setLocalSceneStatus(robotAction.kind === "new" ? "Yerel 3B oyuncak robot taslağı hazır." : "Oyuncak robot revizyonu uygulandı.");
+      } else setLocalSceneStatus("Oyuncak robotta uygulanabilir değişiklik yok. Ölçek %50 ile %200 arasında kalmalı.");
+      setCommand("");
+      return;
+    }
     const lampAction = parseLampDesign(text);
     const lampOpen = mainView === "hud" && hologramModelId === "lamp-v1" && Boolean(hologramTarget);
+    if (lampAction?.kind === "shade" && (!lampOpen || !lampHistory)) {
+      setLocalSceneStatus("Abajur genişliğini değiştirmek için önce yerel masa lambası taslağını aç.");
+      setCommand("");
+      return;
+    }
     if (lampAction && (lampAction.kind === "new" || lampOpen)) {
       const next = changeLamp(lampOpen ? lampHistory : null, lampAction);
       if (next && next !== lampHistory) {
+        setToyRobotHistory(null);
         setLampHistory(next);
         setHologramModelId("lamp-v1");
         setHologramTarget(lampDesignTitle(next.current));
         setMainView("hud");
         setLocalSceneStatus(lampAction.kind === "new" ? "Yerel 3B masa lambası taslağı hazır." : "Yerel model revizyonu uygulandı.");
-      } else setLocalSceneStatus("Uygulanabilir değişiklik yok. Ölçek %50 ile %200 arasında kalmalı.");
+      } else setLocalSceneStatus(lampAction.kind === "shade"
+        ? "Değişiklik yok. Abajur genişliği 0,80 ile 1,80 model birimi arasında olmalı."
+        : "Uygulanabilir değişiklik yok. Ölçek %50 ile %200 arasında kalmalı.");
       setCommand("");
       return;
     }
@@ -855,12 +882,12 @@ export default function App() {
       || replay.active || ["processing", "responding", "speaking", "listening"].includes(visibleSessionState),
     fullDuplex.operationalNotice);
 
-  function insertVoiceReview(destination: "chat" | "task") {
+  function insertVoiceReview(destination: "chat" | "task", reviewed: string) {
     if (!voiceReview || blocked) return;
-    const text = voiceReview.text;
-    const append = (current: string) => current.trim() ? current.trimEnd() + " " + text : text;
-    if (destination === "chat") setChatDraft(append);
-    else { setCommand(append); setVoiceTaskDraft(true); }
+    const next = appendReviewedText(destination === "chat" ? chatDraft : command, reviewed);
+    if (next === null) return;
+    if (destination === "chat") setChatDraft(next);
+    else { setCommand(next); setVoiceTaskDraft(true); }
     setComposerMode(destination);
     setVoiceReview(null);
     commandInputRef.current?.focus();
@@ -883,7 +910,16 @@ export default function App() {
     }
     setVoiceReview(null);
   }
-  const quick = ["Sarı daireden dekoratif rozet oluştur", "Bir masa lambası tasarla", "Küçük modern mavi ev tasarla", "Fütüristik yeşil robot karakter oluştur", "Küçük modern çalışma odası tasarla", "Porsche 911'in motorunu göster"];
+  function adjustOpenLampShade(delta: number) {
+    if (blocked || mainView !== "hud" || hologramModelId !== "lamp-v1" || !hologramTarget || !lampHistory) return;
+    const width = Math.min(SHADE_WIDTH.max, Math.max(SHADE_WIDTH.min, lampHistory.current.shadeWidth + delta));
+    const next = changeLamp(lampHistory, { kind: "shade", width });
+    if (!next || next === lampHistory) return;
+    setLampHistory(next);
+    setHologramTarget(lampDesignTitle(next.current));
+    setLocalSceneStatus("Abajur genişliği güncellendi.");
+  }
+  const quick = ["Sarı daireden dekoratif rozet oluştur", "Bir masa lambası tasarla", "Küçük modern mavi ev tasarla", "Fütüristik yeşil robot karakter oluştur", "Bir sarı oyuncak robot tasarla", "Küçük modern çalışma odası tasarla", "Porsche 911'in motorunu göster"];
   function inspectPart(part: string) {
     if (blocked || !hologramTarget) return;
     const text = hologramTarget + " — " + part + " bölümünü açıkla; araştırma kanıtı ile temsili geometrinin farkını belirt.";
@@ -938,13 +974,14 @@ export default function App() {
           {!hologramTarget && <AstralCore state={visibleSessionState} amplitude={visibleSessionState === "speaking" ? audioEnergy : Math.max(micEnergy, voice.amplitude)} docked={false} />}
           {hologramTarget && <div className="astral-projection">
             <DynamicHologram3D ref={hologramControls} target={hologramTarget} modelId={hologramModelId} active={true} onInspect={blocked ? undefined : inspectPart} />
-            <button type="button" className="astral-pill" onClick={() => { setLocalSceneStatus(""); setHologramTarget(""); setLampHistory(null); }}>3B çalışma alanını kapat</button>
+            <button type="button" className="astral-pill" onClick={() => { setLocalSceneStatus(""); setHologramTarget(""); setLampHistory(null); setToyRobotHistory(null); }}>3B çalışma alanını kapat</button>
           </div>}
         </main>}
       <footer className="astral-bottom">
         {error && <div role="alert" className="astral-degraded">{error}</div>}
         {voiceReview && <VoiceTranscriptReview pending={voiceReview} blocked={blocked}
-          onChat={() => insertVoiceReview("chat")} onTask={() => insertVoiceReview("task")}
+          chatDraft={chatDraft} taskDraft={command}
+          onChat={reviewed => insertVoiceReview("chat", reviewed)} onTask={reviewed => insertVoiceReview("task", reviewed)}
           onDiscard={() => setVoiceReview(null)} onShortcut={applyVoiceHudShortcut} />}
         {taskHandoffVisible && <section className="astral-card" aria-label="Sesli görev taslağı">
           <h3>Sesli görev taslağı</h3>
@@ -1007,7 +1044,7 @@ export default function App() {
           <input ref={commandInputRef} aria-label={composerMode === "chat" ? "AURA sohbet mesajı" : "AURA görev taslağı"}
             aria-describedby={composerMode === "task" && hologramTarget && mainView === "hud" ? "aura-scene-command-help" : undefined}
             value={composerMode === "chat" ? chatDraft : command}
-            maxLength={4000}
+            maxLength={COMPOSER_TEXT_LIMIT}
             onChange={event => {
               const value = event.target.value;
               if (composerMode === "chat") setChatDraft(value);
@@ -1017,8 +1054,19 @@ export default function App() {
           <button type="button" className="astral-pill" aria-pressed={continuousVoice.active} disabled={blocked || fullDuplex.active || micCapturing || replay.active} onClick={() => continuousVoice.active ? continuousVoice.stop() : void continuousVoice.start()}>{continuousVoice.active ? "Dinlemeyi kapat" : "Sürekli dinle"}</button>
           <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : "Görevi gönder"}</button>
         </form>
-        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
-        {voice.state !== "idle" && voice.state !== "unavailable" && <div role={voice.state === "error" ? "alert" : "status"} className="astral-status">{voice.message}</div>}
+        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
+        {mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget && lampHistory && (
+          <section aria-label="Abajur genişliği ayarı" className="astral-chips">
+            <button type="button" className="astral-pill" disabled={blocked || lampHistory.current.shadeWidth <= SHADE_WIDTH.min}
+              onClick={() => adjustOpenLampShade(-10)}>Abajuru daralt</button>
+            <span>Abajur: {formatShadeWidth(lampHistory.current.shadeWidth)} model birimi (sahne ölçeği öncesi)</span>
+            <button type="button" className="astral-pill" disabled={blocked || lampHistory.current.shadeWidth >= SHADE_WIDTH.max}
+              onClick={() => adjustOpenLampShade(10)}>Abajuru genişlet</button>
+          </section>
+        )}
+        {voice.state === "transcribing" && <button type="button" className="astral-pill"
+          onClick={voice.cancelTranscription}>Ses metni beklemeyi iptal et</button>}
+        {voice.state !== "unavailable" && voice.message && <div role={voice.state === "error" ? "alert" : "status"} className="astral-status">{voice.message}</div>}
         <div className="astral-status">{sessionStateLabel(visibleSessionState)} · {eventsConnected ? "GÜVENLİ OLAY BAĞLANTISI" : taskState}{continuousVoice.active ? " · " + continuousVoice.message : ""}</div>
       </footer>
       <SystemDrawer open={drawer} startSection={drawerSection} onClose={closeDrawer} sections={{
