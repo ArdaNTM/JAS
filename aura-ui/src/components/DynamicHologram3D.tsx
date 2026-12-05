@@ -1,3 +1,4 @@
+import CreativeExportReview from "./CreativeExportReview";
 import LocalDecorativeContour from "./LocalDecorativeContour";
 import { creativeViewPresets, type CreativeViewPreset } from "./creativeViewPreset";
 import CreativeSectionPreview from "./CreativeSectionPreview";
@@ -269,15 +270,6 @@ const labels: Record<VisualizationModelId, string> = {
 const formatModelUnits = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 });
 const extentLabel = ({ width, height, depth }: SceneExtents) =>
   [width, height, depth].map(value => formatModelUnits.format(value)).join(" × ");
-const creativeExportNames: Record<CreativeModelId, string> = {
-  "house-v1": "aura-ev.glb",
-  "character-v1": "aura-karakter.glb",
-  "toy-robot-v1": "aura-oyuncak-robot.glb",
-  "room-v1": "aura-ic-mekan.glb",
-  "lamp-v1": "aura-masa-lambasi.glb",
-  "relief-v1": "aura-dekoratif-rolyef.glb",
-};
-
 export type HologramControls = { perform: (action: HologramAction) => boolean };
 
 export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
@@ -297,8 +289,6 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const [angle, setAngle] = useState(0);
   const [selected, setSelected] = useState<PartId>("Krank mili");
   const [creativeSelection, setCreativeSelection] = useState("");
-  const [exporting, setExporting] = useState<"glb" | "stl" | null>(null);
-  const [exportError, setExportError] = useState<"glb" | "stl" | null>(null);
   const creative = isCreativeModel(modelId) ? modelId : undefined;
   const relief = creative === "relief-v1" ? reliefProfileFromTitle(target) : null;
   const designParts = creative ? creativeParts[creative] : [];
@@ -340,36 +330,6 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     setPlaying(false);
   };
   const selectedPart = engineParts.find(part => part.id === selected)!;
-  const downloadDesign = async (format: "glb" | "stl" = "glb") => {
-    if (!creative || exporting || (format === "stl" && creative !== "lamp-v1")) return;
-    setExporting(format);
-    setExportError(null);
-    try {
-      const stl = format === "stl";
-      const { data, mime } = stl
-        ? await import("./creativeStl").then(async ({ exportCreativeStl, STL_MEDIA_TYPE }) => ({
-          data: await exportCreativeStl(makeCreativeScene(creative, target)), mime: STL_MEDIA_TYPE,
-        }))
-        : await import("./creativeGlb").then(async ({ exportCreativeGlb, GLB_MEDIA_TYPE }) => ({
-          data: await exportCreativeGlb(makeCreativeScene(creative, target)), mime: GLB_MEDIA_TYPE,
-        }));
-      const url = URL.createObjectURL(new Blob([data], { type: mime }));
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = stl ? "aura-masa-lambasi-model-birimi.stl" : creativeExportNames[creative];
-      try {
-        document.body.append(anchor);
-        anchor.click();
-      } finally {
-        anchor.remove();
-        window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      }
-    } catch {
-      setExportError(format);
-    } finally {
-      setExporting(null);
-    }
-  };
   const seek = (value: number) => {
     crankRef.current = wrapEngineCycle(value);
     setAngle(Math.round(crankRef.current) % 720);
@@ -801,15 +761,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
                 onClick={() => applyCreativeView.current(view)}>{creativeViewPresets[view].label}</button>)}
           </div>
           <p>Modeli döndür, yakınlaştır veya parçalarını ayır. Renk ve stil kısa isteğe göre değişir.</p>
-          <button type="button" className="astral-pill" disabled={Boolean(exporting)}
-            onClick={() => void downloadDesign()}>{exporting === "glb" ? "GLB hazırlanıyor…" : "GLB olarak indir"}</button>
-          {creative === "lamp-v1" && <>
-            <button type="button" className="astral-pill" disabled={Boolean(exporting)}
-              onClick={() => void downloadDesign("stl")}>{exporting === "stl" ? "STL hazırlanıyor…" : "STL olarak indir"}</button>
-            <small>STL yalnızca yüzey geometrisi içerir. Renk ve fiziksel birim içermez; baskıya hazır olduğu doğrulanmadı.</small>
-          </>}
-          <small>Birleşik geometrinin kopyası; ışıklar, inceleme görünümü ve sohbet dahil değil.</small>
-          {exportError && <p role="alert">{exportError.toUpperCase()} hazırlanamadı. Yeniden deneyebilirsin.</p>}
+          {creative && active && <CreativeExportReview key={sceneKey} creative={creative} target={target} />}
         </aside>}
         {modelId === "motor-v1" && <aside className="astral-engine-inspector" aria-label="Motor inceleme paneli">
           <span className="astral-engine-kicker">AURA / MEKANİK İNCELEME</span>

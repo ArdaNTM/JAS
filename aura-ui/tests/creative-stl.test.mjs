@@ -35,7 +35,7 @@ test("empty or non-finite meshes are rejected and generated resources disposed",
   assert.equal(disposed, 2);
 });
 test("scene offers STL only for the benign lamp and states format limits", () => {
-  const source = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
-  assert.match(source, /creative === "lamp-v1" && <>[\s\S]*?downloadDesign\("stl"\)/);
+  const source = readFileSync(new URL("../src/components/CreativeExportReview.tsx", import.meta.url), "utf8");
+  assert.match(source, /creative === "lamp-v1" && <button[\s\S]*?prepare\("stl"\)/);
   assert.match(source, /Renk ve fiziksel birim içermez; baskıya hazır olduğu doğrulanmadı/);
 });
