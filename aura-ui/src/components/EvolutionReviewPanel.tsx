@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import OfflineImageExamplePanel from "./OfflineImageExamplePanel";
 import MemoryReflectionPanel from "./MemoryReflectionPanel";
 import ActivationReadinessPanel from "./ActivationReadinessPanel";
+import EvolutionSourceEvidence from "./EvolutionSourceEvidence";
 import { quarantineEvidence } from "./quarantineEvidence";
 import {
   getDiscoveryProposals, getVerifiedEvolutionPackages,
@@ -30,7 +31,7 @@ export default function EvolutionReviewPanel() {
   const [continuousState, setContinuousState] = useState<MonitorState>({ kind: "checking" });
   const continuous = continuousState.kind === "ready" ? continuousState.status : null;
   const monitor = useRef<ReturnType<typeof createEvolutionStatusMonitor> | null>(null);
-  const [discoveryCount, setDiscoveryCount] = useState(0);
+  const [discoveryCount, setDiscoveryCount] = useState<number | null>(null);
   const [staticReady, setStaticReady] = useState<StaticEvolutionPackage[]>([]);
   const refreshDiscovered = useCallback(async () => {
     const generation = ++discoveryGeneration.current;
@@ -38,7 +39,8 @@ export default function EvolutionReviewPanel() {
       const [result, ready] = await Promise.all([getDiscoveryProposals(), getVerifiedEvolutionPackages()]);
       if (generation !== discoveryGeneration.current) return;
       if (result.mode !== "review_only" || result.activation_performed !== false
-          || ready.activation_performed !== false || !Array.isArray(result.items)
+          || ready.activation_performed !== false || !Number.isSafeInteger(result.proposal_count)
+          || result.proposal_count < 0 || !Array.isArray(result.items)
           || !Array.isArray(ready.items) || ready.items.some(item =>
             !item || item.activation_performed !== false || item.sandbox_attested !== false
             || item.status !== "READY_FOR_OWNER_REVIEW")) throw new Error();
@@ -49,7 +51,7 @@ export default function EvolutionReviewPanel() {
       if (generation !== discoveryGeneration.current) return;
       // Do not keep previously ready evidence when the current snapshot fails.
       setDiscovered([]);
-      setDiscoveryCount(0);
+      setDiscoveryCount(null);
       setStaticReady([]);
     }
   }, []);
@@ -115,7 +117,8 @@ export default function EvolutionReviewPanel() {
           </p>
           <p className="mt-2 text-slate-400">Gelişim önerileri · HUD yalnızca taramayı başlatabilir. Sahip onayı ve imzalama ayrı yetkilerdir.</p>
           <p className="mt-2 text-[10px] text-cyan-300">
-            GitHub öneri kuyruğu: {discoveryCount} · Statik taraması tamamlanan: {staticReady.length}
+            {discoveryCount === null ? "Keşif ve statik paket bilgisi doğrulanmadı."
+              : <>GitHub öneri kuyruğu: {discoveryCount} · Statik paket kaydı: {staticReady.length}</>}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -202,13 +205,7 @@ export default function EvolutionReviewPanel() {
                     Lisans: {item.license} · Kaynaktan: {item.capability_hint} · {item.description}
                     {item.stars != null ? " · ⭐ " + item.stars : ""}
                   </div>
-                  <div className="mt-2 text-[10px] text-amber-300">
-                    {item.package_status === "READY_FOR_OWNER_REVIEW"
-                      ? "STATİK TARAMA TAMAMLANDI · SAHİP ONAYI VE BAĞIMSIZ YALITILMIŞ ORTAM DOĞRULAMASI BEKLENİYOR"
-                      : item.package_status === "STAGING_REJECTED"
-                        ? "HAZIRLAMA REDDEDİLDİ · KAYNAK GÜVENLİĞİ DOĞRULANMADI"
-                        : "HAZIRLAMA VE İNCELEME BEKLENİYOR"} · KOD ÇALIŞTIRILMADI
-                  </div>
+                  <EvolutionSourceEvidence proposal={item} packages={staticReady} />
                 </div>
               ))}
             </div>
