@@ -17,3 +17,7 @@ ve hoparlör/kulaklık kullanımını yaz. Başlamadan diğer ses oturumlarını
 Uyandırma ayrı bir oturum modudur. Yerel “Hey AURA” seçeneğini ayrıca dene:
 tek başına söyle, göstergeyi bekle ve sonra komutu söyle. Komut kendiliğinden
 gönderilmemeli. Karşılıklı sohbet denemesiyle sonuçları karıştırma.
+
+### Tarayıcıda ses tamponu hazırlığı
+
+İzinli ses oturumunda yanıt birden fazla ses parçası üretiyorsa, son kabul edilen parça için tarayıcı kuyruğunda bekleme, ses tamponunun hazırlanıp çözülmesi ve hazır tamponun Web Audio'ya verilmesi ayrı görünür. Ardışık parçalar önceki ses biterken bekleyebilir. Ses kesilince veya oturum bitince süreler temizlenir. Bu ölçüm hoparlör çıkışını, sunucudan gelen ilk sesi veya tüm yanıtı ölçmez. Tarayıcı zamanlaması ve kuyruk sahte donanımla sınandı; canlı Windows ve hoparlör doğrulaması bekliyor.

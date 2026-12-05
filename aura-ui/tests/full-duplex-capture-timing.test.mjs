@@ -33,9 +33,9 @@ test("real full-duplex panel renders only accepted current-session timing with T
   try {
     const { default: Panel } = await server.ssrLoadModule("/src/FullDuplexPanel.tsx");
     const timing = conversationCaptureTiming(0, 850, 880, 1500);
-    const render = (active, captureTiming) => renderToStaticMarkup(createElement(Panel, {
+    const render = (active, captureTiming, browserAudioScheduling) => renderToStaticMarkup(createElement(Panel, {
       goal: "",
-      voice: { active, captureTiming, conversationActive: true, notices: [], message: "Mikrofon dinliyor." },
+      voice: { active, captureTiming, browserAudioScheduling, conversationActive: true, notices: [], message: "Mikrofon dinliyor." },
     }));
     assert.match(render(true, timing), /Son başarılı ses tanıma ölçümü/);
     const markup = render(true, timing);
@@ -46,5 +46,16 @@ test("real full-duplex panel renders only accepted current-session timing with T
     assert.match(markup, /ilk sesini içermez/);
     assert.doesNotMatch(render(false, timing), /Son başarılı ses tanıma ölçümü/);
     assert.doesNotMatch(render(true, null), /Son başarılı ses tanıma ölçümü/);
+    const playback = { waitForPreviousMs: 70, prepareBufferMs: 8, scheduleBufferMs: 0 };
+    const accepted = render(true, null, playback);
+    assert.match(accepted, /Oynatma kuyruğunda bekleme<\/dt><dd>70 ms/);
+    assert.match(accepted, /Ses tamponunu hazırlama ve çözme<\/dt><dd>8 ms/);
+    assert.match(accepted, /Hazır sesi tarayıcıya verme<\/dt><dd>0 ms/);
+    assert.match(accepted, /Hoparlörden ilk duyulan sesi veya tüm yanıt süresini ölçmez/);
+    assert.doesNotMatch(render(false, null, playback), /Son ses parçasının tarayıcıdaki hazırlık süreleri/);
+    assert.doesNotMatch(render(true, null), /Son ses parçasının tarayıcıdaki hazırlık süreleri/);
+    const hook = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
+    assert.match(hook, /playbackEpoch\.current \+= 1;\s*setBrowserAudioScheduling\(null\)/);
+    assert.match(hook, /playback\.enqueue\(audio, timing => \{\s*if \(!isCurrent\(\)\) return;\s*setBrowserAudioScheduling\(timing\)/);
   } finally { await server.close(); }
 });

@@ -136,6 +136,17 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
           <p>Bu değerler yalnızca bu oturumda görünür. İlk sesin duyulduğu anı ölçmez.</p>
         </details>
       )}
+      {voice.active && voice.browserAudioScheduling && (
+        <details className="mt-3 rounded border border-cyan-950 p-3 text-xs">
+          <summary className="cursor-pointer">Son ses parçasının tarayıcıdaki hazırlık süreleri</summary>
+          <dl className="mt-2">
+            <dt>Oynatma kuyruğunda bekleme</dt><dd>{Math.round(voice.browserAudioScheduling.waitForPreviousMs)} ms</dd>
+            <dt>Ses tamponunu hazırlama ve çözme</dt><dd>{Math.round(voice.browserAudioScheduling.prepareBufferMs)} ms</dd>
+            <dt>Hazır sesi tarayıcıya verme</dt><dd>{Math.round(voice.browserAudioScheduling.scheduleBufferMs)} ms</dd>
+          </dl>
+          <p>Bu değerler yalnızca bu oturumun son tarayıcı tarafından oynatmaya kabul edilen ses parçasına aittir. Hoparlörden ilk duyulan sesi veya tüm yanıt süresini ölçmez.</p>
+        </details>
+      )}
       {!voice.conversationActive && voice.transcript && (
         <div className="mt-3 rounded border border-cyan-950 p-3">
           <div className="text-[8px] tracking-[.2em] text-slate-500">SON STT TRANSKRİPSİYONU</div>
