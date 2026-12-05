@@ -55,6 +55,7 @@ const rows = [
   ["ES-053", "montaj", "otomatik", "İki bloklu masa maketi", "İki sabit model bloğunu 0,1 birim arada, bitişik ve 0,1 birim örtüşür yerleştir.", "Ortak model eksenlerindeki kutu incelemesi üç durumu ayrı göstermeli.", "Üç kutu ilişkisi ve 0,001 model birimi toleransı"],
   ["ES-054", "yeniden-oluşturma", "otomatik", "Karton kutu örneği", "Ön, yan ve üst görünüşün ayrı piksel ölçekleriyle yaklaşık kutu çıkar; üste bilinçli yanlış genişlik gir.", "20 mm referansla 80 × 50 × 30 mm kutu; üç çizim yüzü; tutarsızlıkta kutu yok.", "Üç kalibrasyon oranı, çevre kutusu ve ret nedeni"],
   ["ES-055", "yeniden-oluşturma", "otomatik", "Yerel PNG bölge ölçüsü", "200 × 150 piksel örnek kaynakta elle belirtilen ön görünüş bölgesini aktar; bir taşan sınırı dene.", "160 × 100 piksel bölge ve 40 piksel yatay referans 80 × 50 × 30 mm kutu örneğini korumalı; taşan bölge reddedilmeli.", "Bölge piksel ölçüleri, yaklaşık kutu ve sınır reddi"],
+  ["ES-056", "düzenleme", "otomatik", "Oyuncak robot", "Kolu otuz derece kaldır de; sağ kolu seç. Sonra aynı eski seçimi yeni revizyona uygula.", "Seçimden önce iki açı sabit; sonra yalnız sağ kol 30 derece; eski seçim yeni revizyonda reddedilmeli.", "İki revizyon, hedef kimliği ve gerçek sağ kol dönüşü"],
 ];
 
 export const engineeringTasks = Object.freeze(rows.map(([id, area, evidence, fixture, input, check, artifact]) =>

@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T17:08:00.208626+00:00",
-  "git_commit": "b3b6056a00f57c76277e00a60ca8d4c57eecaad0",
+  "generated_at": "2026-12-05T17:36:16.333832+00:00",
+  "git_commit": "e6defe7c78e660ab67994b81096bc8e4085b7f73",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:9c00da2daaca1eefae044d4559d95e826d1085489388455497652e1dcab6941c",
-  "file_count": 640,
+  "release_digest": "sha256:99198ed83034bf5c57b408357430c419d1a6e7af4e7332d4b56c6b66707e892e",
+  "file_count": 641,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "3e68d9c5b464568dbcd4a56f4400b05631cd405b55fd0f10578abd2a8dc93c71"
+      "sha256": "3acb8e1e62867bd4d971b58b1e30f639b3e1df491fc71421a6294c8ce875aa40"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -417,8 +417,12 @@
       "sha256": "0bf1fbb632aac8a3549c279de7d24ffc235101cd29a6b0d45c2304c302b098a3"
     },
     {
+      "path": "aura-ui/src/components/ToyArmClarification.tsx",
+      "sha256": "d65a9910989f45456c1d7a425026b333ceb59a5ab6ce4f9df034b08885745027"
+    },
+    {
       "path": "aura-ui/src/components/toyArmOperation.ts",
-      "sha256": "fbefe1d7b297ccee599b8ba6f8ec2250d725851ae012267182f5cbf89a9f4028"
+      "sha256": "59835f3e7d325cdea418d73a39fda6cd474beedb683792dd3e246a3cd64032d8"
     },
     {
       "path": "aura-ui/src/components/toyRobotDesign.ts",

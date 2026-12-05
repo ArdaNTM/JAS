@@ -18,8 +18,10 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   const output = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "--experimental-strip-types", script], { encoding: "utf8" });
   const report = JSON.parse(output);
   assert.equal(report.comparedToAstra, false);
+  assert.equal(report.results.length, 56);
   assert.equal(report.results.length, engineeringTasks.length);
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 12);
+  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 43);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 13);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");
@@ -52,4 +54,12 @@ test("integrated benchmark checks actual reopened robot project, mesh and GLB", 
   const envelope = report.results.find(t => t.id === "ES-054").actual;
   assert.deepEqual(envelope.dimensionsMm, { width: 80, height: 50, depth: 30 });
   assert.equal(envelope.rejectedDifferenceMm, 10);
+});
+
+test("ES-056 applies only the explicitly chosen side to the same revision", async () => {
+  const { runEngineeringStudio } = await import("../benchmarks/run-engineering-studio.mjs");
+  const report = await runEngineeringStudio();
+  const actual = report.results.find(row => row.id === "ES-056").actual;
+  assert.equal(actual.selectedId, "toy.arm.right");
+  assert.equal(actual.rejectedStale, true);
 });
