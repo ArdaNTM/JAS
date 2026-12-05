@@ -3,8 +3,11 @@ import { getResearchCompletionNotice, synthesizeLocalSpeech } from "../api/clien
 import type { TaskEvent } from "../hooks/useTaskEvents";
 import { announcementWakeDelay, approvalNotice, isVoiceQuietHour, operationalVoiceNotice, researchVoiceNotice, taskVoiceNotice, type OperationalNotice, type VoiceNotice } from "./eventAnnouncements";
 import { OrderedAudioPlayback } from "./orderedAudioPlayback";
+import { localEventChime } from "./localEventChime";
 
-type AudioRun = { enabledSince: number; player: OrderedAudioPlayback; pending: AbortController | null;
+type AnnouncementStyle = "speech" | "chime";
+
+type AudioRun = { style: AnnouncementStyle; enabledSince: number; player: OrderedAudioPlayback; pending: AbortController | null;
   seen: Set<string>; lastStarted: number; ready: boolean; blocked: boolean; taskId: string | null; awaitingApproval: boolean;
   candidate: { notice: VoiceNotice; expires: number } | null };
 
@@ -12,6 +15,7 @@ export function useEventAnnouncements(taskId: string | null, events: TaskEvent[]
   awaitingApproval: boolean, blocked: boolean, operational: OperationalNotice | null) {
   const active = useRef<AudioRun | null>(null);
   const [enabled, setEnabled] = useState(false);
+  const [style, setStyle] = useState<AnnouncementStyle>("speech");
   const [feedback, setFeedback] = useState("");
   const [playing, setPlaying] = useState(false);
   const [research, setResearch] = useState<unknown>(null);
@@ -59,7 +63,7 @@ export function useEventAnnouncements(taskId: string | null, events: TaskEvent[]
       setFeedback("");
       return;
     }
-    const run: AudioRun = { enabledSince: Date.now(), player: new OrderedAudioPlayback(),
+    const run: AudioRun = { style, enabledSince: Date.now(), player: new OrderedAudioPlayback(),
       pending: null, seen: new Set(), lastStarted: 0, ready: false, blocked, taskId, awaitingApproval, candidate: null };
     if (taskId && awaitingApproval) run.seen.add("approval:" + taskId);
     active.current = run;
@@ -140,10 +144,17 @@ export function useEventAnnouncements(taskId: string | null, events: TaskEvent[]
     setPlaying(true);
     void (async () => {
       try {
-        const audio = await synthesizeLocalSpeech(notice.text, controller.signal);
-        if (!valid()) return;
-        const bytes = Uint8Array.from(atob(audio.audio_base64), character => character.charCodeAt(0));
-        await run.player.enqueue(new Blob([bytes], { type: audio.mime_type }), () => {
+        let clip: Blob;
+        if (run.style === "chime") {
+          if (!valid()) return;
+          clip = localEventChime(notice.key);
+        } else {
+          const audio = await synthesizeLocalSpeech(notice.text, controller.signal);
+          if (!valid()) return;
+          const bytes = Uint8Array.from(atob(audio.audio_base64), character => character.charCodeAt(0));
+          clip = new Blob([bytes], { type: audio.mime_type });
+        }
+        await run.player.enqueue(clip, () => {
           if (!valid()) throw new DOMException("Notice no longer eligible", "AbortError");
         });
       } catch {
@@ -158,5 +169,9 @@ export function useEventAnnouncements(taskId: string | null, events: TaskEvent[]
     })();
   }, [taskId, events, awaitingApproval, blocked, operational, research, clock]);
 
-  return { enabled, feedback, playing, toggle };
+  function chooseStyle(value: string) {
+    if (!active.current && (value === "speech" || value === "chime")) setStyle(value);
+  }
+
+  return { enabled, feedback, playing, toggle, style, chooseStyle };
 }
