@@ -1,8 +1,14 @@
+import { makeRelief, reliefProfileFromTitle } from "./decorativeRelief.ts";
 import * as THREE from "three";
 import { lampRenderStyle } from "./lampDesign.ts";
 
-export type CreativeModelId = "house-v1" | "character-v1" | "room-v1" | "lamp-v1";
+export type CreativeModelId = "house-v1" | "character-v1" | "room-v1" | "lamp-v1" | "relief-v1";
 export const creativeParts = {
+  "relief-v1": [
+    { id: "Ana plaka", details: "2B konturdan yükseltilen dekoratif yüzey." },
+    { id: "Rölyef yüzü", details: "Seçilen renkteki kabartma tabakası." },
+    { id: "Merkez deseni", details: "Süsleme için ayrı dekoratif katman." },
+  ],
   "lamp-v1": [
     { id: "Abajur", details: "Renkli dekoratif başlık; ışık ve elektrik hesabı değildir." },
     { id: "Gövde", details: "Temsili bağlantı ve gövde." },
@@ -27,7 +33,7 @@ export const creativeParts = {
 } as const;
 
 export function isCreativeModel(id: string): id is CreativeModelId {
-  return id === "house-v1" || id === "character-v1" || id === "room-v1" || id === "lamp-v1";
+  return id === "house-v1" || id === "character-v1" || id === "room-v1" || id === "lamp-v1" || id === "relief-v1";
 }
 
 const fold = (text: string) => text.toLocaleLowerCase("tr-TR").normalize("NFKD")
@@ -308,6 +314,7 @@ function makeLamp(request: string) {
 export function makeCreativeScene(modelId: CreativeModelId, request: string) {
   if (modelId === "room-v1") return makeRoom(request);
   if (modelId === "lamp-v1") return makeLamp(request);
+  if (modelId === "relief-v1") return makeRelief(reliefProfileFromTitle(request));
   const style = creativeStyle(modelId, request);
   return modelId === "house-v1" ? makeHouse(style) : makeCharacter(style);
 }

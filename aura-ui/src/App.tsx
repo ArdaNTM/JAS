@@ -1,3 +1,4 @@
+import { parseDecorativeReliefBrief, reliefTitle } from "./components/decorativeRelief";
 import AstralCore from "./components/AstralCore";
 import AstralAtmosphere from "./components/AstralAtmosphere";
 import SystemDrawer, { type DrawerSection } from "./components/SystemDrawer";
@@ -772,6 +773,16 @@ export default function App() {
       setCommand("");
       return;
     }
+    const relief = parseDecorativeReliefBrief(text);
+    if (relief) {
+      setLampHistory(null);
+      setHologramModelId("relief-v1");
+      setHologramTarget(reliefTitle(relief));
+      setMainView("hud");
+      setLocalSceneStatus("2B konturdan yerel dekoratif rölyef oluşturuldu.");
+      setCommand("");
+      return;
+    }
     const lampAction = parseLampDesign(text);
     const lampOpen = mainView === "hud" && hologramModelId === "lamp-v1" && Boolean(hologramTarget);
     if (lampAction && (lampAction.kind === "new" || lampOpen)) {
@@ -863,7 +874,7 @@ export default function App() {
     }
     setVoiceReview(null);
   }
-  const quick = ["Bir masa lambası tasarla", "Küçük modern mavi ev tasarla", "Fütüristik yeşil robot karakter oluştur", "Küçük modern çalışma odası tasarla", "Porsche 911'in motorunu göster"];
+  const quick = ["Sarı daireden dekoratif rozet oluştur", "Bir masa lambası tasarla", "Küçük modern mavi ev tasarla", "Fütüristik yeşil robot karakter oluştur", "Küçük modern çalışma odası tasarla", "Porsche 911'in motorunu göster"];
   function inspectPart(part: string) {
     if (blocked || !hologramTarget) return;
     const text = hologramTarget + " — " + part + " bölümünü açıkla; araştırma kanıtı ile temsili geometrinin farkını belirt.";

@@ -32,3 +32,4 @@ Bu kayıt 117 V1 yeteneğini değiştirmez. “Plan”, “otomatik kanıt” ve
 - Dış paylaşım, dosya yükleme, ilan yayımlama, ödeme, rezervasyon ve hukuki taahhüt geliştirme ya da önizleme ile aynı yetki değildir. Uygulama adımları ayrıca yetkilendirilir.
 
 - STL format dilimi: lamba örneğinin düzenlenmiş birleşik geometrisi yerelde ikili STL olarak çıkarılır; yeniden içe alma ile üç eksendeki boyut korunumu otomatik test edilir. Dosyada fiziksel birim, renk veya baskı doğrulaması yoktur. Diğer modeller ve Blender bağlantısı bu dilim kapsamında değildir.
+- 2B çizimden rölyef: iki yerel konturdan biri Türkçe komutla seçilir; aynı noktalardan SVG ve üç katmanlı dekoratif geometri üretilir. Görsel dosyadan yeniden oluşturma, Blender ve üretim doğrulaması kapsam dışıdır.
