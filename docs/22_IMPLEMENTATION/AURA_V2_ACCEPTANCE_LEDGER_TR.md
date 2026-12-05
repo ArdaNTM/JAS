@@ -131,3 +131,7 @@ Ev ve benzeri sabit yerel sahneler ilk çizimden sonra boşta kare istemez. Fare
 ### Yerel görüntü kopyasını kırpma
 
 Seçilen PNG veya JPEG’in en fazla 1280 piksel kenarlı çalışma kopyasında sol, üst, genişlik ve yükseklik sınanır. Kırpma ancak “Kırpmayı önizle” düğmesine basılınca düzenlenen kopyaya uygulanır; özgün önizleme ve dosya değişmez. Uygulanmış kırpma ve renk ayarları aynı piksel yordamıyla önizlenir ve kullanıcı PNG indirmesini seçerse kullanılır. Geri alma yalnız kırpmayı kaldırabilir. Gerçek RGBA dizisi ve tuvale yazılan çıktı benzetimle sınandı; canlı Windows dosya seçici ve yerel PNG indirme doğrulanmadı.
+
+### Yerel görüntü kopyasını döndürme
+
+Seçilen PNG/JPEG çalışma kopyasının yönü 90° adımlarla değiştirilebilir. Kırpma ve ışık, sol taraftaki kaynak koordinatlarına göre önce uygulanır; sonra aynı RGBA pikselleri örnekleme veya dolgu olmadan döner. Boyut etiketi ve açık PNG indirme sonucu aynı düzeni kullanır. Yalnız yönü sıfırlamak kırpmayı ve tonu bırakır. Özgün dosya değişmez ve ağ açılmaz. Dikdörtgen, kırpılmış şerit, saydamlık ve gerçek tuval yazma yolu otomatik sınandı; canlı Windows ve gerçek tarayıcı PNG indirmesi bekliyor.

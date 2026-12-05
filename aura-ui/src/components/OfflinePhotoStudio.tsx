@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { validatePhotoCrop, type CropInput, type PhotoCrop } from "../image/photoCrop";
+import { orientedPhotoSize, turnPhoto, type PhotoOrientation } from "../image/photoOrientation";
 import { drawPhotoCopy } from "../image/renderPhotoCopy";
 import { DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, readPhotoHeader, type PhotoAdjustments, type PhotoMode } from "../image/offlinePhoto";
 
@@ -21,7 +22,9 @@ export default function OfflinePhotoStudio() {
   const [source, setSource] = useState<ImageData | null>(null);
   const [settings, setSettings] = useState(defaults);
   const [cropDraft, setCropDraft] = useState<CropInput | null>(null);
+  const [orientation, setOrientation] = useState<PhotoOrientation>(0);
   const [crop, setCrop] = useState<PhotoCrop | null>(null);
+  const outputSize = source && orientedPhotoSize(crop ?? source, orientation);
   const validCrop = source && cropDraft ? validatePhotoCrop(cropDraft, source) : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -39,15 +42,16 @@ export default function OfflinePhotoStudio() {
     const canvas = after.current;
     if (!source || !canvas) return;
     const frame = requestAnimationFrame(() => {
-      drawPhotoCopy(canvas, source, settings, crop);
+      drawPhotoCopy(canvas, source, settings, crop, orientation);
     });
     return () => cancelAnimationFrame(frame);
-  }, [source, settings, crop]);
+  }, [source, settings, crop, orientation]);
 
   function clear() {
     generation.current++;
     setSource(null);
     setCrop(null);
+    setOrientation(0);
     setCropDraft(null);
     setBusy(false);
     setError("");
@@ -82,6 +86,7 @@ export default function OfflinePhotoStudio() {
         const next = ctx.getImageData(0, 0, canvas.width, canvas.height);
         setSource(next);
         setCrop(null);
+        setOrientation(0);
         setCropDraft(fullCrop(next));
         setSettings(defaults);
       } finally {
@@ -100,7 +105,7 @@ export default function OfflinePhotoStudio() {
     const token = generation.current;
     if (!canvas || !source) return;
     // Render current controls synchronously; do not export an earlier animation frame.
-    if (!drawPhotoCopy(canvas, source, settings, crop)) { setError("Dışa aktarma hazırlanamadı."); return; }
+    if (!drawPhotoCopy(canvas, source, settings, crop, orientation)) { setError("Dışa aktarma hazırlanamadı."); return; }
     canvas.toBlob((blob) => {
       if (token !== generation.current) return;
       if (!blob) { setError("PNG oluşturulamadı."); return; }
@@ -140,7 +145,7 @@ export default function OfflinePhotoStudio() {
           </figure>
           <figure>
             <canvas ref={after} aria-label="Düzenlenmiş önizleme" role="img" className="h-auto max-h-80 max-w-full rounded border border-cyan-950" />
-            <figcaption className="mt-1 text-slate-300">Sonra · {crop?.width ?? source.width} × {crop?.height ?? source.height} piksel</figcaption>
+            <figcaption className="mt-1 text-slate-300">Sonra · {outputSize?.width} × {outputSize?.height} piksel</figcaption>
           </figure>
         </div>
         <fieldset className="grid gap-3 sm:grid-cols-3">
@@ -206,8 +211,18 @@ export default function OfflinePhotoStudio() {
           </div>
           {crop && <p className="mt-2">Önizleme ve PNG, uygulanan kırpmayı kullanır. Sayıları değiştirmek tek başına kopyayı değiştirmez.</p>}
         </fieldset>}
+        <fieldset className="rounded border border-cyan-950 p-3" disabled={busy}>
+          <legend className="px-1 text-cyan-200">Çalışma kopyasının yönü</legend>
+          <p>Kırpma önceki görünümün koordinatlarında kalır. Dönüş yalnız düzenlenmiş kopyayı ve PNG’yi etkiler.</p>
+          <div className="my-2 flex flex-wrap gap-2">
+            <button type="button" className={ctl} onClick={() => setOrientation(current => turnPhoto(current, -1))}>90° sola döndür</button>
+            <button type="button" className={ctl} onClick={() => setOrientation(current => turnPhoto(current, 1))}>90° sağa döndür</button>
+            <button type="button" className={ctl} disabled={orientation === 0} onClick={() => setOrientation(0)}>Yalnız yönü sıfırla</button>
+          </div>
+          <p role="status">Dönüş: {orientation * 90}°</p>
+        </fieldset>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={ctl} onClick={() => { setSettings(defaults); setCrop(null); setCropDraft(fullCrop(source)); }}>Ayarları sıfırla</button>
+          <button type="button" className={ctl} onClick={() => { setSettings(defaults); setOrientation(0); setCrop(null); setCropDraft(fullCrop(source)); }}>Ayarları sıfırla</button>
           <button type="button" className={ctl} onClick={download} disabled={busy}>PNG kopyasını indir</button>
         </div>
       </>}
