@@ -56,3 +56,7 @@ Temel #317: etkin el oturumunda kare hazırlama/çıkarım ayrımı ve sabit tut
 - Dekoratif rölyefte kullanıcı en fazla 4 KiB JSON içinde 3–32 tam sayı noktası seçebilir. Açıkça açılan, kendini kesmeyen kapalı kontur gerçek dekoratif GLB'ye dönüşür; aynı dosya dönüşten sonra yerelde tekrar okunur ve tel kafesle gösterilir. SVG/URL/dış kaynak, fiziksel birim ve üretim iddiası yok. Windows tarayıcı kabulü ayrı.
 - Yerel kontur rölyefinde sığ/başlangıç/belirgin dekoratif derinlik açıkça uygulanabilir. Başlangıç seçilerek geri dönülür; düzlemdeki kontur değişmez. İndirilen GLB tam olarak yeniden açılıp gösterilen baytlardır; bekleyen ayarla indirme engellenir. Fiziksel birim veya üretim iddiası yok; Windows tarayıcı doğrulaması ayrı.
 - Yerel tasarım dışa aktarmadan önce dosya adı, boyut ve aynı birleşik geometriden G×Y×D gösterir. İndir ayrı bir düğmedir ve yalnız incelenen baytları kaydeder. Model değişince inceleme kapanır; ölçüler yalnız model birimi, fiziksel veya üretim doğrulaması değildir. Windows tarayıcı kabulü ayrı.
+
+### Engineering Studio: dekoratif lamba tabanı
+- Açık yerel masa lambasında butonla veya incelenmiş Türkçe görev metniyle taban genişliği 0,70–1,40 model birimi arasında ayarlanabilir. Sadece tabanın yatay boyutu değişir; gövde ve abajur korunur. Geri al/yinele geçmişi ve incelenecek GLB/STL verisi aynı sahneyi kullanır.
+- Otomatik kanıt: Türkçe komut, sınır, bağımsız parça geometrisi ve yeniden açılan STL zarfı. Gerçek mikrofon, tarayıcı etkileşimi ve fiziksel üretim kabulü değildir; birimler fiziksel ölçü değildir.
