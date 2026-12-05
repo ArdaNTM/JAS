@@ -24,3 +24,8 @@ Bu kayıt 117 V1 yeteneğini değiştirmez. “Plan”, “otomatik kanıt” ve
 - Kadrajdan çıkma, iki el belirsizliği, izin kaybı ve panel kapanışında imleç/motion durur; yeniden yakalama eski hareketi uygulamaz. Sessiz kamera takibi ve kayıt yok.
 - Canlı ölçüm için çıkarım aralığı ile sahne kare süresini ayır; onaylı ayarda 20 tut/bırak denemesi, algı kayıpları ve yanlış tetik sayısı. İlk hedef 20 denemede sıfır yanlış etkileşim; performans iyileşmesi gerçek Windows A/B olmadan kabul edilmez.
 - Referans: [Huw Prosser'ın JARVIS profili](https://github.com/huwprosser), [bağımsız etkileşim örneği](https://github.com/jaredrhod/barehands). İlgili Huw videosu doğrulanmadı; tasarım ve kod özgün.
+
+## Yerel asteroit önizlemesi: dokunmatik kontroller
+
+- Başlatıldıktan sonra aynı sahnede bir yön düğmesini ve isteğe bağlı Hızlan düğmesini basılı tut. Düğmeler mevcut ok/Space ile aynı yerel simülasyona giriş verir; bırakma, iptal ve odak kaybı basılı kontrolleri sonlandırır. Gizli sekmeden dönüşte oyun kendiliğinden sürmez.
+- Otomatik kanıt: gerçek panelin başlangıç görünümü, çoklu girişin simülasyon eşdeğerliği ve iptal/temizleme. Dokunmatik cihazda veya tarayıcıda olay teslimi henüz canlı denenmedi. Ağ, cihaz izni veya kayıt eklenmedi; bu dilim tek taslak olarak geri alınabilir.

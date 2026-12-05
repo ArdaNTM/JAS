@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T08:36:18.665117+00:00",
-  "git_commit": "136bfa7722ab59d256197e14fa7fb049a4cfa749",
+  "generated_at": "2026-12-05T11:06:30.587763+00:00",
+  "git_commit": "50aa22bacf451295a70b5891dceb1444be26e1fa",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:cd701f7b0f0d4d44e9ac7916e82329411554dfdb47e1accfd6a3effefce55f05",
-  "file_count": 609,
+  "release_digest": "sha256:949ccc305c7e29c5996c4c3401d3b40429d5cdea0704f9aaa3b7206c19ac6190",
+  "file_count": 610,
   "files": [
     {
       "path": ".gitattributes",
@@ -238,7 +238,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalAsteroidPreview.tsx",
-      "sha256": "dcad22a9614e8c2b8e71fc49bfc99fc62a690d6a4f13b6ed50cf73f8a2d2b2b6"
+      "sha256": "ecb75d747d5b6f0303c2011f3fc4a25ee604d1aca479bf75b9d4957a74288a62"
     },
     {
       "path": "aura-ui/src/components/LocalCalendarDraftEditor.tsx",
@@ -479,6 +479,10 @@
     {
       "path": "aura-ui/src/spatial/asteroidFlight.ts",
       "sha256": "223d76bf6b1df10756c6ed4a8cd154d393cf6df3e874cf8a3e94ffdc7a7b8ab4"
+    },
+    {
+      "path": "aura-ui/src/spatial/asteroidFlightInput.ts",
+      "sha256": "8d703e3f7204fcce6fc8a39f9a4956c57d0b2b4bbf1212a56c6ea6f41e633542"
     },
     {
       "path": "aura-ui/src/spatial/asteroidPracticeBrief.ts",
