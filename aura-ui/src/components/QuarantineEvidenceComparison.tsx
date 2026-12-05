@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { quarantineEvidence } from "./quarantineEvidence";
-import { compareQuarantineEvidence, MAX_EVIDENCE_BYTES } from "./quarantineEvidenceComparison";
+import { compareQuarantineEvidence, MAX_EVIDENCE_BYTES } from "./compareQuarantineEvidence";
 
 export default function QuarantineEvidenceComparison({ current }: {
   current: ReturnType<typeof quarantineEvidence>["drafts"];

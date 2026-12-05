@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { quarantineEvidence } from "../src/components/quarantineEvidence.ts";
-import { compareQuarantineEvidence } from "../src/components/quarantineEvidenceComparison.ts";
+import { compareQuarantineEvidence } from "../src/components/compareQuarantineEvidence.ts";
 
 function row(source, count) {
   return { source_sha256: source.repeat(64), test_count: count,
