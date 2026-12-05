@@ -24,7 +24,7 @@ export default function EvolutionReviewPanel() {
   const discoveryGeneration = useRef(0);
   const tree = snapshot?.kind === "ready" ? snapshot : null;
   const drafts = tree?.drafts ?? [];
-  const [message, setMessage] = useState("Evolution incelemesi yalnızca görüntüleme modundadır.");
+  const [message, setMessage] = useState("Gelişim incelemesi yalnızca görüntüleme modundadır.");
   const [exportNotice, setExportNotice] = useState("");
   const [discovered, setDiscovered] = useState<DiscoveryProposal[]>([]);
   const [continuous, setContinuous] = useState<ContinuousEvolutionStatus | null>(null);
@@ -94,13 +94,12 @@ export default function EvolutionReviewPanel() {
     setLoading(true);
     setSnapshot(null);
     setExportNotice("");
-    void refreshDiscovered();
     const result = await fetchEvolutionSnapshot(controller.signal);
     if (controller.signal.aborted || reviewRequest.current !== controller) return;
     setSnapshot(result);
     setMessage(result.kind === "ready" ? "Kaynak kanıtlı hedefler; yetkilendirme verilmedi." : result.message);
     setLoading(false);
-  }, [refreshDiscovered]);
+  }, []);
 
   const evidence = quarantineEvidence(drafts);
   function downloadEvidence() {
@@ -173,7 +172,13 @@ export default function EvolutionReviewPanel() {
           <OfflineImageExamplePanel />
           <MemoryReflectionPanel />
           <ActivationReadinessPanel />
-          <div role="status" className="text-slate-400">{loading ? "Hedefler alınıyor…" : message}</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div role="status" className="text-slate-400">{loading ? "İnceleme bilgileri alınıyor…" : message}</div>
+            <button type="button" className="astral-pill" disabled={loading}
+              onClick={() => void refresh()}>
+              {tree ? "İncelemeyi yenile" : "İncelemeyi yeniden dene"}
+            </button>
+          </div>
           {tree && (
             <>
               <div className="flex flex-wrap gap-4 text-cyan-300">

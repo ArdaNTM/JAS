@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { fetchEvolutionSnapshot, readEvolutionSnapshot, REVIEW_UNAVAILABLE, REVIEW_UNVERIFIED } from "../src/components/evolutionReviewSnapshot.ts";
+import { fetchEvolutionSnapshot, readEvolutionSnapshot, REVIEW_UNAVAILABLE, REVIEW_UNVERIFIED, REVIEW_ACCESS, REVIEW_TIMEOUT } from "../src/components/evolutionReviewSnapshot.ts";
 
 const goals = {
   mode: "read_only_proposals", authorization_granted: false, proposal_count: 1,
@@ -30,8 +30,12 @@ test("incomplete or contradictory authorization never retains a partial verified
     [{ ...goals, mode: "untrusted_internal_mode" }, pending],
     [goals, { ...pending, approval_granted: true }],
     [goals, { ...pending, execution_performed: undefined }],
-    [goals, { ...pending, items: [row, { ...row, tool_registered: true }] }],
-    [goals, { ...pending, items: [row, { ...row, independent_attestation: true }] }],
+    [goals, { ...pending, items: [row, { ...row, draft_id: "3".repeat(64), tool_registered: true }] }],
+    [goals, { ...pending, items: [row, { ...row, draft_id: "3".repeat(64), independent_attestation: true }] }],
+    [goals, { ...pending, items: [row, row] }],
+    [{ ...goals, proposal_count: 2 }, pending],
+    [{ ...goals, proposal_count: 2, groups: [...goals.groups, { ...goals.groups[0], goal_id: "c".repeat(24), category: "maintenance" }] }, pending],
+    [{ ...goals, mode: "disabled", proposal_count: 1, groups: [] }, pending],
     [{ ...goals, groups: [{ ...goals.groups[0], requires_owner_review: false }] }, pending],
   ]) assert.deepEqual(readEvolutionSnapshot(tree, drafts), { kind: "unverified", message: REVIEW_UNVERIFIED });
 });
@@ -39,18 +43,60 @@ test("incomplete or contradictory authorization never retains a partial verified
 test("existing read-only endpoints share abort signal and never show upstream failures", async () => {
   const signal = new AbortController().signal;
   const calls = [];
+  const signals = [];
   const fetcher = async (path, options) => {
     calls.push(path);
-    assert.deepEqual(options, { method: "GET", headers: { Accept: "application/json" }, cache: "no-store", signal });
+    signals.push(options.signal);
+    assert.equal(options.signal.aborted, false);
+    assert.deepEqual({ ...options, signal: undefined },
+      { method: "GET", headers: { Accept: "application/json" }, cache: "no-store", signal: undefined });
     return new Response(JSON.stringify(path.endsWith("goals") ? goals : pending), { status: 200 });
   };
   assert.equal((await fetchEvolutionSnapshot(signal, fetcher)).kind, "ready");
   assert.deepEqual(calls, ["/api/evolution/goals", "/api/evolution/drafts"]);
+  assert.equal(signals[0], signals[1]);
+  assert.equal(signals[0].aborted, true);
+  assert.equal(signal.aborted, false);
   const bad = await fetchEvolutionSnapshot(signal, async path => {
     if (path.endsWith("drafts")) throw new Error("UNEXPECTED INTERNAL PATH");
     return new Response(JSON.stringify(goals), { status: 200 });
   });
   assert.deepEqual(bad, { kind: "unavailable", message: REVIEW_UNAVAILABLE });
+});
+
+test("a hung JSON body times out the pair and does not publish late evidence", async () => {
+  const parent = new AbortController();
+  const used = [];
+  let release;
+  const hung = new Promise(resolve => { release = resolve; });
+  const result = await fetchEvolutionSnapshot(parent.signal, async (path, options) => {
+    used.push(options.signal);
+    return path.endsWith("drafts") ? { ok: true, json: () => hung }
+      : Response.json(goals);
+  }, 10);
+  assert.deepEqual(result, { kind: "unavailable", message: REVIEW_TIMEOUT });
+  assert.equal(used.length, 2);
+  assert.ok(used.every(signal => signal.aborted));
+  release(pending);
+  assert.equal((await fetchEvolutionSnapshot(parent.signal, async path =>
+    Response.json(path.endsWith("drafts") ? pending : goals))).kind, "ready");
+});
+
+test("authorization failures, parent cancellation and a fresh retry stay separate", async () => {
+  const denied = await fetchEvolutionSnapshot(new AbortController().signal, async path =>
+    path.endsWith("drafts") ? new Response("private internal details", { status: 403 }) : Response.json(goals));
+  assert.deepEqual(denied, { kind: "unavailable", message: REVIEW_ACCESS });
+  const parent = new AbortController();
+  const seen = [];
+  const promise = fetchEvolutionSnapshot(parent.signal, async (_path, options) => {
+    seen.push(options.signal);
+    return new Promise(() => {});
+  });
+  parent.abort();
+  assert.deepEqual(await promise, { kind: "unavailable", message: REVIEW_UNAVAILABLE });
+  assert.equal(seen.length, 2);
+  assert.ok(seen.every(signal => signal.aborted));
+  await fetchEvolutionSnapshot(parent.signal, async () => assert.fail("already cancelled"));
 });
 
 test("real evolution HUD starts with read-only Turkish instructions and no approval controls", async () => {
