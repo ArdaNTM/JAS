@@ -124,3 +124,7 @@ Bu taslak #363 ve #349'un doğrulanmış uçlarını birleştirir. Tek mavi ev o
 ### Üç görünüş için yerel PNG dayanağı
 
 Kullanıcı, ön/yan/üst görünüşü kendisi seçer. Tek seferde bir yerel PNG önizlemesi açık kalır. İsteğe bağlı tıklamayla özgün piksel konumu okunabilir; nesneyi çevreleyen dikdörtgeni ve aynı düzlemdeki yatay referansı kullanıcı elle belirler. Geçerli ölçüler açık düğmeyle seçili görünüşe aktarılır ve görsel kapatılır. Yalnız piksel değerleri ve kaynak boyutları oturumda kalır; elle düzenleme ilgili kaynak etiketini kaldırır. Dosya adı, pikseller veya yollar saklanmaz/gönderilmez. Perspektif, ölçek ve nesne kimliği çıkarılmaz; görüşlerin hizası ve aynı nesneyi göstermesi kullanıcı varsayımıdır. PNG başlığı, sahte tarayıcı kod çözücüsü, sınır ölçüleri ve gerçek Vite sunucu görünümü sınandı; canlı Windows ve kod çözme/piksel etkileşimi ayrıca doğrulanacak.
+
+### Düzenlenebilir temsili kutu ve yerel GLB
+
+Tutarlı üç görünüşten hesaplanan dış boyutlarla kullanıcı ayrı bir dolu kutu taslağı açabilir. Üç boyutu değiştirip oran çizimini görebilir, ilk ölçülere dönebilir ve açıkça GLB indirebilir. GLB’nin metre cinsinden ağ boyutu yerel okuyucuyla ölçüldü (ES-057); kaynak PNG, piksel koordinatları ve ölçüm geçmişi dosyaya eklenmez. Yeni ölçüm ya da panelin kapanması taslağı bırakır. Bu gerçek şekil, üretim ölçüsü veya baskı doğruluğu değildir; canlı Windows ve tarayıcı indirmesi ayrıca doğrulanır.

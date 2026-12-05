@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T17:36:16.333832+00:00",
-  "git_commit": "e6defe7c78e660ab67994b81096bc8e4085b7f73",
+  "generated_at": "2026-12-05T18:05:32.440357+00:00",
+  "git_commit": "20dbc64bc9b3ba4bf13f387f851064ca105775ac",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:99198ed83034bf5c57b408357430c419d1a6e7af4e7332d4b56c6b66707e892e",
-  "file_count": 641,
+  "release_digest": "sha256:c515c3e1dc7035e7a24cb248f638556d9d8dc2250b4c82a2ef0949e9f9304639",
+  "file_count": 643,
   "files": [
     {
       "path": ".gitattributes",
@@ -257,6 +257,10 @@
       "sha256": "6a237c8d56750e1fd076d6b3dc60530cf9a1ecf959372a48944a22dc5e8ad6e9"
     },
     {
+      "path": "aura-ui/src/components/EnvelopeMockupEditor.tsx",
+      "sha256": "469ae6a450db22692465925fb47655669d060512caa4b87fe3b622a27063940d"
+    },
+    {
       "path": "aura-ui/src/components/EvolutionReviewPanel.tsx",
       "sha256": "cf742b2ba73b70829a37e0f10f3dfbfb018a620a7a9956e935f4fbe9bcaf3fe2"
     },
@@ -318,7 +322,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalOrthographicEnvelope.tsx",
-      "sha256": "2c5a4c3b080de2885f1b292f4a2441f0a83e7c6b91253b1725c3ad4f57b13e62"
+      "sha256": "1d8db6f327250625bc9b25659bc56dd7f1cc46197a0eac75bcf38da559366ea2"
     },
     {
       "path": "aura-ui/src/components/localPanelIntent.ts",
@@ -583,6 +587,10 @@
     {
       "path": "aura-ui/src/spatial/checkLocalHandRuntime.ts",
       "sha256": "e1774893a531a7b41e86792cf2808bbc52fe8981035880c24f0ddc57ae579c0f"
+    },
+    {
+      "path": "aura-ui/src/spatial/envelopeMockup.ts",
+      "sha256": "6290e694b8cfe28a7fbc143cc8f46569590ca6c06858c596ce56fadceec91620"
     },
     {
       "path": "aura-ui/src/spatial/handRgbGeometry.mjs",

@@ -5,6 +5,7 @@ import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Me
 import { reviewCreativePartMesh } from "../src/components/creativeMeshReview.ts";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { DEMO_REFERENCE_MM, DEMO_VIEWS, estimateOrthographicEnvelope, projectEnvelope } from "../src/spatial/orthographicEnvelope.ts";
+import { createEnvelopeMockup, makeEnvelopeMockupMesh } from "../src/spatial/envelopeMockup.ts";
 import { measureStillRegion } from "../src/spatial/orthographicStill.ts";
 import { engineeringTasks } from "./engineering-studio.v1.mjs";
 import { makeCreativeScene } from "../src/components/creativeScenes.ts";
@@ -271,6 +272,38 @@ const cases = {
       model.traverse(object => {
         if (object.isMesh) { object.geometry.dispose(); object.material.dispose(); }
       });
+    }
+  },
+  "ES-057": async () => {
+    const measured = estimateOrthographicEnvelope(DEMO_REFERENCE_MM, DEMO_VIEWS);
+    assert.equal(measured.kind, "envelope");
+    const initial = createEnvelopeMockup(measured.dimensions);
+    assert.deepEqual(initial.dimensionsMm, { width: 80, height: 50, depth: 30 });
+    const revised = createEnvelopeMockup({ ...initial.dimensionsMm, width: 90 });
+    assert.equal(measured.dimensions.width, 80);
+    assert.equal(createEnvelopeMockup({ ...initial.dimensionsMm, width: 0 }), null);
+    const previous = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => {
+          this.result = value;
+          this.onloadend?.();
+        });
+      }
+    };
+    try {
+      const bytes = await exportCreativeGlb(makeEnvelopeMockupMesh(revised));
+      const { assembly } = readLocalGlbModel(bytes);
+      assert.equal(assembly.totalTriangles, 12);
+      const extentM = [0, 1, 2].map(axis => {
+        const coords = assembly.points.map(point => point[axis]);
+        return Math.max(...coords) - Math.min(...coords);
+      });
+      [0.09, 0.05, 0.03].forEach((value, axis) => near(extentM[axis], value));
+      return { measuredMm: measured.dimensions, draftMm: revised.dimensionsMm, extentM, triangles: assembly.totalTriangles };
+    } finally {
+      if (previous === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = previous;
     }
   },
 };
