@@ -1,3 +1,4 @@
+import LocalCitationContext from "./LocalCitationContext";
 import LocalLineRevision from "./LocalLineRevision";
 import { supportsLocalLineRevision } from "../documents/localLineRevision";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -428,6 +429,7 @@ export default function LocalDocumentPreview() {
             className="rounded border border-cyan-950 p-2">
             <span className="break-all text-xs text-cyan-300">Kaynak #{hit.sourceId}: {hit.name}, {hit.citation}</span>
             <pre className="whitespace-pre-wrap break-words text-xs">{hit.leading ? "… " : ""}{hit.text}{hit.trailing ? " …" : ""}</pre>
+            <LocalCitationContext key={compareQuery} sources={scopedSources} sourceId={hit.sourceId} number={hit.number} />
           </li>)}</ol>
         </>}
         {comparisons.length > 0 && <p className="text-xs text-slate-400">
@@ -440,6 +442,7 @@ export default function LocalDocumentPreview() {
             <ol className="space-y-1">{source.lines.map(line => <li key={line.number}>
               <span className="text-xs text-cyan-300">{line.citation}</span>
               <pre className="whitespace-pre-wrap break-words text-xs">{line.startsMidLine ? "… " : ""}{line.text}{line.shortened ? " …" : ""}</pre>
+              <LocalCitationContext key={compareQuery} sources={scopedSources} sourceId={source.id} number={line.number} />
             </li>)}</ol>}
         </div>)}
       </>}
