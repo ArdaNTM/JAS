@@ -9,12 +9,13 @@ const near = (a,b) => assert.ok(Math.abs(a-b) < 1e-6, `${a} vs ${b}`);
 
 test("reviewed lamp dimensions agree with the exact staged STL envelope", async () => {
   const snapshot = await prepareCreativeExport("lamp-v1",
-    "Masa lambası · mavi · ölçek %120 · abajur 1,40 model birimi · gövde 1,50 model birimi", "stl");
+    "Masa lambası · mavi · ölçek %120 · abajur 1,20 model birimi · gövde 1,50 model birimi · taban 1,40 model birimi", "stl");
   assert.equal(snapshot.name, "aura-masa-lambasi-model-birimi.stl");
   assert.equal(snapshot.mime, "model/stl");
   const reopened = new STLLoader().parse(snapshot.bytes);
   reopened.computeBoundingBox();
   const { min, max } = reopened.boundingBox;
+  near(snapshot.extents.width, 1.40 * 1.20);
   near(snapshot.extents.width, max.x-min.x);
   near(snapshot.extents.height, max.y-min.y);
   near(snapshot.extents.depth, max.z-min.z);

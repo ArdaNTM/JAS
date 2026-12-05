@@ -95,3 +95,29 @@ test("stem controls require the mounted local lamp and guard unmatched scope", (
   assert.match(app, /function adjustOpenLampStem[\s\S]*?if \(blocked \|\| mainView !== "hud" \|\| hologramModelId !== "lamp-v1"/);
   assert.match(app, /onClick=\{\(\) => adjustOpenLampStem\(10\)\}/);
 });
+
+test("Turkish lamp base revisions change only the two base pieces and are reversible", () => {
+  const base = changeLamp(null, parseLampDesign("Bir masa lambası tasarla"));
+  const edited = changeLamp(base, parseLampDesign("Lambanın taban genişliğini 1,30 model birimi yap"));
+  assert.deepEqual(parseLampDesign("Taban genişliğini 1.3 model birimi yap"), { kind: "base", width: 130 });
+  assert.equal(edited.current.baseWidth, 130);
+  assert.match(lampDesignTitle(edited.current), /taban 1,30 model birimi$/);
+  for (const width of [69, 141, NaN, 85.5]) assert.equal(changeLamp(edited, { kind: "base", width }), edited);
+  assert.equal(parseLampDesign("Taban genişliğini 1,30 cm yap"), null);
+  const a = measureAssembledScene(makeCreativeScene("lamp-v1", lampDesignTitle(base.current)), ["Abajur", "Gövde", "Taban"]);
+  const b = measureAssembledScene(makeCreativeScene("lamp-v1", lampDesignTitle(edited.current)), ["Abajur", "Gövde", "Taban"]);
+  assert.ok(Math.abs(a.parts.get("Taban").width - .96) < 1e-6);
+  assert.ok(Math.abs(b.parts.get("Taban").width - 1.30) < 1e-6);
+  assert.equal(a.parts.get("Taban").height, b.parts.get("Taban").height);
+  for (const part of ["Abajur", "Gövde"]) assert.deepEqual(a.parts.get(part), b.parts.get(part));
+  const undone = changeLamp(edited, { kind: "undo" });
+  assert.deepEqual(undone.current, base.current);
+  assert.deepEqual(changeLamp(undone, { kind: "redo" }).current, edited.current);
+});
+
+test("HUD submission keeps lamp base intent local and buttons require an open lamp", () => {
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  assert.match(app, /lampAction\?\.kind === "base" && \(!lampOpen \|\| !lampHistory\)[\s\S]*?return;/);
+  assert.match(app, /function adjustOpenLampBase[\s\S]*?if \(blocked \|\| mainView !== "hud" \|\| hologramModelId !== "lamp-v1"/);
+  assert.match(app, /onClick=\{\(\) => adjustOpenLampBase\(10\)\}>Tabanı genişlet/);
+});
