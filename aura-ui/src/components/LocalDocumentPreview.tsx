@@ -1,5 +1,6 @@
 import { selectDocumentProject, storeDocumentProjectSources, type LocalDocumentProject, type LocalDocumentProjects, type LocalDocumentSession } from "../documents/localDocumentProjects";
 import LocalCitationContext from "./LocalCitationContext";
+import LocalCitationCopy from "./LocalCitationCopy";
 import LocalLineRevision from "./LocalLineRevision";
 import { supportsLocalLineRevision } from "../documents/localLineRevision";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -484,6 +485,7 @@ function LocalDocumentProjectPanel({ sources, setSources }: {
             className="rounded border border-cyan-950 p-2">
             <span className="break-all text-xs text-cyan-300">Kaynak #{hit.sourceId}: {hit.name}, {hit.citation}</span>
             <pre className="whitespace-pre-wrap break-words text-xs">{hit.leading ? "… " : ""}{hit.text}{hit.trailing ? " …" : ""}</pre>
+            <LocalCitationCopy sourceId={hit.sourceId} name={hit.name} citation={hit.citation} />
             <LocalCitationContext key={compareQuery} sources={scopedSources} sourceId={hit.sourceId} number={hit.number} />
           </li>)}</ol>
         </>}
@@ -497,6 +499,7 @@ function LocalDocumentProjectPanel({ sources, setSources }: {
             <ol className="space-y-1">{source.lines.map(line => <li key={line.number}>
               <span className="text-xs text-cyan-300">{line.citation}</span>
               <pre className="whitespace-pre-wrap break-words text-xs">{line.startsMidLine ? "… " : ""}{line.text}{line.shortened ? " …" : ""}</pre>
+              <LocalCitationCopy sourceId={source.id} name={source.name} citation={line.citation} />
               <LocalCitationContext key={compareQuery} sources={scopedSources} sourceId={source.id} number={line.number} />
             </li>)}</ol>}
         </div>)}
