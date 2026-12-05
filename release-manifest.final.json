@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T14:36:28.035761+00:00",
-  "git_commit": "7eabf4ce5325451dd7ea9a3ed4cb9eb17dba4bd6",
+  "generated_at": "2026-12-05T15:07:56.634600+00:00",
+  "git_commit": "df142573ca7ff045e156e3ed3a16093b907fbf74",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:e06493a11f917fd70fa9f5567ef02405a57311c4d70f82106996bf19815c15d8",
-  "file_count": 630,
+  "release_digest": "sha256:3f572c10228427cf615562e459fb8c9af80c22cb7e01451e856292394eef7b50",
+  "file_count": 632,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "9a17b6ec6ef45fb0a6dc5ee5ac36eb69e9e81eb6a2254b525a1d79cf59be1918"
+      "sha256": "2b5b5950eaddbe37fc140bb10cb7733311f3ee352f01376aa443b0ec97c295c9"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -218,7 +218,7 @@
     },
     {
       "path": "aura-ui/src/components/designRevision.ts",
-      "sha256": "65152c8d4cfc61713eefe321d8a14ed379696d929c9de4d25450ab2dd54f71ff"
+      "sha256": "09a6cbbf117964cc8249af62d77aad4c289cc4de43b0ab817d44c9100300d666"
     },
     {
       "path": "aura-ui/src/components/DeviceInventoryPreview.tsx",
@@ -329,6 +329,10 @@
       "sha256": "04b0dab8bc01ccfb5486a0c77b8301658d992b2a1fb92f08e44fbf694210a373"
     },
     {
+      "path": "aura-ui/src/components/LocalToyRobotProject.tsx",
+      "sha256": "eb9d9bcd3c12ec2f80150ac0f1f287fd1d3bf22ac1068dd7c2e1707c010d2077"
+    },
+    {
       "path": "aura-ui/src/components/LocalTtsBenchmark.tsx",
       "sha256": "b799521dbda3668d85f6c82332798720dc7ab273a8ae7af1e0eee39b31aa83b8"
     },
@@ -395,6 +399,10 @@
     {
       "path": "aura-ui/src/components/toyRobotDesign.ts",
       "sha256": "56e5ab98f7178908d3f02b3930db145f5f6c160c6e6bd2a716192a13d5a21a97"
+    },
+    {
+      "path": "aura-ui/src/components/toyRobotProject.ts",
+      "sha256": "1fb1fb27fce7c8c3174ee56ad6c2abc65d32d2202691ba633e3765bf0bb0bf77"
     },
     {
       "path": "aura-ui/src/components/TranscriptTaskReview.tsx",

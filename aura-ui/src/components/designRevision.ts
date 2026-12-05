@@ -1,4 +1,5 @@
 export type DesignHistory<T> = { current: T; past: T[]; future: T[] };
+export const MAX_PAST_REVISIONS = 12;
 export const DESIGN_COLORS = { mavi: 0x327cc3, kırmızı: 0xab454d, yeşil: 0x43866b, sarı: 0xe9ae37, beyaz: 0xe5e8e9 } as const;
 export type DesignColor = keyof typeof DESIGN_COLORS;
 export const isDesignColor = (value: string): value is DesignColor => Object.hasOwn(DESIGN_COLORS, value);
@@ -20,7 +21,7 @@ export function moveRevision<T>(history: DesignHistory<T>, direction: "undo" | "
 }
 
 export function recordRevision<T>(history: DesignHistory<T>, next: T): DesignHistory<T> {
-  return { current: next, past: [...history.past.slice(-11), history.current], future: [] };
+  return { current: next, past: [...history.past.slice(1 - MAX_PAST_REVISIONS), history.current], future: [] };
 }
 
 export function boundedDesignScale(current: number, delta: number): number | null {

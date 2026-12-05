@@ -8,6 +8,7 @@ import "./astral-hud.css";
 import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
 import type { HologramControls } from "./components/DynamicHologram3D";
 import { hologramIntentStatus, parseHologramIntent, type HologramAction } from "./components/hologramIntent";
+import LocalToyRobotProject from "./components/LocalToyRobotProject";
 import { changeToyRobot, parseToyRobotDesign, toyRobotTitle, type ToyRobotHistory } from "./components/toyRobotDesign";
 import { parseLampDesign, changeLamp, lampDesignTitle, formatShadeWidth, SHADE_WIDTH, type LampHistory } from "./components/lampDesign";
 import { isCreativeModel } from "./components/creativeScenes";
@@ -941,6 +942,14 @@ export default function App() {
     setLocalSceneStatus("Abajur genişliği güncellendi.");
   }
   const quick = ["Sarı daireden dekoratif rozet oluştur", "Bir masa lambası tasarla", "Küçük modern mavi ev tasarla", "Fütüristik yeşil robot karakter oluştur", "Bir sarı oyuncak robot tasarla", "Küçük modern çalışma odası tasarla", "Porsche 911'in motorunu göster"];
+  function openToyRobotProject(history: ToyRobotHistory) {
+    if (blocked || mainView !== "hud" || (hologramTarget && (hologramModelId !== "toy-robot-v1" || !toyRobotHistory))) return;
+    setLampHistory(null);
+    setToyRobotHistory(history);
+    setHologramModelId("toy-robot-v1");
+    setHologramTarget("Oyuncak robot");
+    setLocalSceneStatus("Yerel robot taslağı ve düzenleme geçmişi açıldı.");
+  }
   function inspectPart(part: string) {
     if (blocked || !hologramTarget) return;
     const title = hologramModelId === "toy-robot-v1" && toyDesign ? toyRobotTitle(toyDesign) : hologramTarget;
@@ -1000,6 +1009,10 @@ export default function App() {
           </div>}
         </main>}
       <footer className="astral-bottom">
+        {mainView === "hud" && (!hologramTarget || hologramModelId === "toy-robot-v1" && toyRobotHistory) &&
+          <LocalToyRobotProject key={hologramTarget ? "robot" : "boş"} history={hologramTarget ? toyRobotHistory : null}
+            busy={blocked} onOpen={openToyRobotProject} />}
+
         {error && <div role="alert" className="astral-degraded">{error}</div>}
         {voiceReview && <VoiceTranscriptReview pending={voiceReview} blocked={blocked}
           chatDraft={chatDraft} taskDraft={command}

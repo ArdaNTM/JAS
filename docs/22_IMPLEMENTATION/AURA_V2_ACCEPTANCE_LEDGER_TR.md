@@ -98,3 +98,9 @@ Bu taslak #363 ve #349'un doğrulanmış uçlarını birleştirir. Tek mavi ev o
 - Otomatik kanıt: düzeltilmiş sentetik ses/yazı eşitliği, belirsizlik ve sınırlar, geçmiş, yerel geometri ve yeniden açılan GLB. Windows mikrofonu ve tarayıcı etkileşimi bekliyor.
 
 - Oyuncak robotun renk, ölçek ve kol durumunu başlık değil, düzenleme geçmişindeki tipli sahne verisi belirler. Bu veri hem önizleme hem GLB için aynı yerel geometri üreticisine gider. Başlık yalnızca gösterim ve parça açıklaması içindir; yalnızca başlık taşıyan eski sahneler desteklenir. Farklı sahne açılınca önceki düzenleme geçmişi temizlenir. Otomatik kapsam: çelişkili eski başlık, iki bağımsız kol, geri al/yinele ve yeniden açılan GLB. Canlı Windows ve mikrofon doğrulaması bekliyor.
+
+### Düzenlenebilir oyuncak robot dosyası
+
+- Boş HUD veya düzenlenebilir oyuncak robot sahnesinde “Düzenlenebilir robot taslağı” açılır. “Taslak dosyasını indir”, o anki tasarım ve en çok 12 geri alma/yineleme kaydını ayrı bir yerel JSON kopyasına yazar. Dosyada sohbet, dosya yolu, ses, komut metni veya ağ konumu yoktur.
+- Başka bir oturumda yerel dosyayı seçip Türkçe önizlemeyi kontrol et; yalnız “Bu taslağı aç” onayı etkin tasarım ve geçmişin yerini alır. 8 KB üstü, geçersiz UTF-8, bilinmeyen sürüm/alan ve sınır dışı değer reddedilir. Dosya seçimi ağ isteği yapmaz. Geometri, taşınan tipli durumdan yeniden oluşturulur; tesisat, fiziksel ölçek veya üretim doğrulaması değildir.
+- Otomatik kanıt: gerçekten kodlanıp okunan dosya, sabit kol kimlikleri ve açısı, yeniden oluşturulan sahne, geri alma/yineleme, bozuk dosya reddi ve gerçek HUD girişinde Türkçe etiketler. Windows tarayıcısında indirme, yeni oturumda seçme, önizlemede vazgeçme, açık taslağı değiştirme ve yeniden GLB indirme kullanıcı hazır olduğunda doğrulanacak.
