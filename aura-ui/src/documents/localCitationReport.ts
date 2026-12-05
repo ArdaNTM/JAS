@@ -1,5 +1,7 @@
 import { cleanLocalDisplay } from "./localTextPreview.ts";
 
+import type { LocalComparisonMode } from "./localDocumentComparison.ts";
+
 type VisibleCitation = {
   sourceId: number;
   name: string;
@@ -10,7 +12,7 @@ type VisibleCitation = {
 };
 
 export function localCitationReport(
-  mode: "phrase" | "ranked", partialSources: boolean, hits: readonly VisibleCitation[], includeExcerpts = false,
+  mode: LocalComparisonMode, partialSources: boolean, hits: readonly VisibleCitation[], includeExcerpts = false,
 ) {
   // Export only visible matches, never the query, input files, full index, or local paths.
   return JSON.stringify({

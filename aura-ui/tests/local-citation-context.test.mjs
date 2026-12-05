@@ -35,10 +35,10 @@ test("context stays bounded and does not cut a surrogate pair", () => {
   assert.equal(ctx.rows.length, 3);
 });
 
-test("both real comparison result modes supply the narrowed source scope to explicit context", () => {
+test("all comparison modes scope explicit context and reset it on mode or query change", () => {
   const view = readFileSync(new URL("../src/components/LocalDocumentPreview.tsx", import.meta.url), "utf8");
   const component = readFileSync(new URL("../src/components/LocalCitationContext.tsx", import.meta.url), "utf8");
-  assert.match(view, /key=\{compareQuery\} sources=\{scopedSources\} sourceId=\{hit.sourceId\} number=\{hit.number\}/);
-  assert.match(view, /key=\{compareQuery\} sources=\{scopedSources\} sourceId=\{source.id\} number=\{line.number\}/);
+  assert.match(view, /key=\{compareMode \+ ":" \+ compareQuery\} sources=\{scopedSources\} sourceId=\{hit.sourceId\} number=\{hit.number\}/);
+  assert.match(view, /key=\{compareMode \+ ":" \+ compareQuery\} sources=\{scopedSources\} sourceId=\{source.id\} number=\{line.number\}/);
   assert.match(component, /open \? localCitationContext\(sources, sourceId, number\) : null/);
 });
