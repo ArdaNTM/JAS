@@ -1,3 +1,13 @@
+export const COMPOSER_TEXT_LIMIT = 4000;
+
+/** Reject overflow without losing either the typed draft or the reviewed text. */
+export function appendReviewedText(current: string, reviewed: string): string | null {
+  const part = reviewed.trim();
+  if (!part) return null;
+  const draft = current.trim() ? current.trimEnd() + " " + part : part;
+  return draft.length <= COMPOSER_TEXT_LIMIT ? draft : null;
+}
+
 export type VoiceCaptureSource = "microphone" | "continuous" | "full-duplex";
 export type VoiceHudShortcut = "status" | "capabilities" | "hud";
 

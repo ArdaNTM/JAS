@@ -27,7 +27,34 @@ test("edits change actual assembled mesh scale and material, not only the label"
 });
 test("reviewed speech goes into editable task input used by the local lamp route", () => {
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
-  assert.match(app, /else \{ setCommand\(append\); setVoiceTaskDraft\(true\); \}/);
+  assert.match(app, /else \{ setCommand\(next\); setVoiceTaskDraft\(true\); \}/);
   assert.match(app, /const lampAction = parseLampDesign\(text\)/);
   assert.match(app, /setHologramModelId\("lamp-v1"\);/);
+});
+test("Turkish decimal shade revision updates only the shade and preserves undo/redo", () => {
+  const base = changeLamp(null, parseLampDesign("Bir masa lambası tasarla"));
+  const edited = changeLamp(base, parseLampDesign("Abajur genişliğini 1,40 model birimi yap"));
+  assert.equal(edited.current.shadeWidth, 140);
+  assert.deepEqual(parseLampDesign("Başlık genişliğini 1.4 model birimi yap"), { kind: "shade", width: 140 });
+  assert.equal(changeLamp(edited, parseLampDesign("Abajur genişliğini 0,79 model birimi yap")), edited);
+  assert.equal(changeLamp(edited, parseLampDesign("Abajur genişliğini 1,81 model birimi yap")), edited);
+  assert.equal(changeLamp(edited, { kind: "shade", width: NaN }), edited);
+  assert.equal(changeLamp(edited, parseLampDesign("Abajur genişliğini 1,40 model birimi yap")), edited);
+  assert.equal(parseLampDesign("Abajur genişliğini 1,40 cm yap"), null);
+  const a = measureAssembledScene(makeCreativeScene("lamp-v1", lampDesignTitle(base.current)), ["Abajur", "Gövde", "Taban"]);
+  const b = measureAssembledScene(makeCreativeScene("lamp-v1", lampDesignTitle(edited.current)), ["Abajur", "Gövde", "Taban"]);
+  assert.ok(Math.abs(a.parts.get("Abajur").width - 1.16) < 1e-6);
+  assert.ok(Math.abs(b.parts.get("Abajur").width - 1.40) < 1e-6);
+  assert.equal(a.parts.get("Abajur").height, b.parts.get("Abajur").height);
+  assert.deepEqual(a.parts.get("Gövde"), b.parts.get("Gövde"));
+  assert.deepEqual(a.parts.get("Taban"), b.parts.get("Taban"));
+  const undone = changeLamp(edited, { kind: "undo" });
+  assert.deepEqual(undone.current, base.current);
+  assert.deepEqual(changeLamp(undone, { kind: "redo" }).current, edited.current);
+});
+test("shade controls are non-submit buttons gated to the local lamp scene", () => {
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  assert.match(app, /lampAction\?\.kind === "shade" && \(!lampOpen \|\| !lampHistory\)[\s\S]*?return;/);
+  assert.match(app, /if \(blocked \|\| mainView !== "hud" \|\| hologramModelId !== "lamp-v1"/);
+  assert.match(app, /type="button" className="astral-pill" disabled=\{blocked \|\| lampHistory.current.shadeWidth >= SHADE_WIDTH.max\}\s+onClick=\{\(\) => adjustOpenLampShade\(10\)\}/);
 });

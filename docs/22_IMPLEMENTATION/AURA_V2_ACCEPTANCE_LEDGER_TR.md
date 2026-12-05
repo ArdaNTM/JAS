@@ -43,3 +43,11 @@ Bu kayıt 117 V1 yeteneğini değiştirmez. “Plan”, “otomatik kanıt” ve
 - El yakalama aralığı: seri çalışan yerel takip hızlı sonuçlarla kademeli olarak daha sık örnek alır; yavaş veya reddedilen sonuçlarda geri çekilir. Tek seferde bir çıkarım ve eski sonuçların reddi korunur. Sentetik seri ve sahne giriş bağlantısı otomatik doğrulanır; Windows mavi ev karşılaştırmasının aralık p95, yanlış tutma ve algı kayıpları bekliyor.
 - Kamera teşhisinde kare hazırlama p95, yerel takip/sonuç işleme p95, ölçülen sonuç aralığı ve hedef örnekleme aralığı ayrıdır. Bu değerler FPS, GPU gecikmesi veya elden ekrana gecikme değildir. Oturum kapandığında silinir. Mavi evde Windows canlı karşılaştırması bekler.
 - Sabit tutuşta küçük takip sıçramaları sahneyi döndürmez. Yavaş fakat aynı yöne ilerleyen hareket kaybolmaz; imleç güncellenir, el kaybolduğunda önceki yön başlangıcı sıfırlanır. Sentetik seri doğrulandı; gerçek mavi ev sabit tutuşu ve ağır/yavaş sürükleme kabulü bekler.
+
+## Güncel birleşik aday: ayrı kurulumda canlı doğrulama
+
+Temel #317: etkin el oturumunda kare hazırlama/çıkarım ayrımı ve sabit tutuş filtresi. #319 ile Türkçe ses metnini düzeltme ve beklemeyi iptal etme; #316 ile oyuncak robot/abajur ve dışa aktarma; #312 ile klavye sekmeleri; #318 ile yerel belge farkı/kopyası ve kaynak bağlamı birlikte. #305/#306/#309 bu adaya dahil değildir. Ana kurulum değişmez.
+
+1. Mavi evi fareyle döndür. Kamerayı ve el kontrolünü ayrı aç. Sabit tutuş, yavaş sürükleme, bırakma, kadrajdan çıkıp dönme ve fareyi tekrar dene. Sonuç aralığı ile hedef aralığı birbirine karıştırma.
+2. Türkçe kısa bir komut kaydet; gerekirse metni düzelt ve yalnızca görev taslağına ekle. Gönderince oyuncak robotu göster; renk veya ölçek değiştir, geri al, GLB'yi yeniden aç. Ayrı kayıtta metin beklemeyi iptal et ve geç taslağın gelmediğini doğrula.
+3. Ayrı bir test TXT dosyasında kaynak bağlamını aç, farkı denetle ve ayrı kopya indir. Klavyeyle panel sekmelerini kontrol et. Bu canlı adımların kabulü henüz yapılmadı; sentetik bileşim testi gerçek mikrofon, kamera veya ekran okuyucu sonucu değildir.

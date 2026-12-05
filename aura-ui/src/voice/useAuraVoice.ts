@@ -1,3 +1,4 @@
+import { createSingleTranscriptJob } from "./singleTranscriptJob";
 import { createSpectrumPublisher } from "./audioSpectrum";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { transcribeLocalAudio } from "../api/client";
@@ -37,13 +38,14 @@ export function useAuraVoice(onDirective: (value: string) => void) {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const recognitionRef = useRef<Recognition | null>(null);
+  const [transcriptJob] = useState(createSingleTranscriptJob);
   const chunksRef = useRef<BlobPart[]>([]);
   const [state, setState] = useState<VoiceState>(() =>
     typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia
       ? "idle"
       : getRecognitionConstructor() ? "idle" : "unavailable",
   );
-  const [message, setMessage] = useState("YEREL SES TANIMA HAZIR");
+  const [message, setMessage] = useState("");
   const [amplitude, setAmplitude] = useState(0);
 
   const startBrowserFallback = useCallback(() => {
@@ -92,6 +94,12 @@ export function useAuraVoice(onDirective: (value: string) => void) {
     recognition.start();
   }, [onDirective]);
 
+  const cancelTranscription = useCallback(() => {
+    if (!transcriptJob.cancel()) return;
+    setState("idle");
+    setMessage("Ses metni bekleme iptal edildi; yeni taslak oluşmadı.");
+  }, [transcriptJob]);
+
   const stop = useCallback(() => {
     if (recorderRef.current?.state === "recording") {
       recorderRef.current.stop();
@@ -131,6 +139,7 @@ export function useAuraVoice(onDirective: (value: string) => void) {
       };
       recorder.onstop = () => {
         const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        chunksRef.current = [];
         stream.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
         recorderRef.current = null;
@@ -141,7 +150,9 @@ export function useAuraVoice(onDirective: (value: string) => void) {
         }
         setState("transcribing");
         setMessage("YEREL FASTER-WHISPER SESİ METNE DÖNÜŞTÜRÜYOR…");
-        void transcribeLocalAudio(blob).then((result) => {
+        const attempt = transcriptJob.start();
+        void transcribeLocalAudio(blob, attempt.signal).then((result) => {
+          if (!attempt.current()) return;
           if (!result.text.trim()) {
             setState("idle");
             setMessage("KONUŞMA ALGILANMADI");
@@ -151,6 +162,7 @@ export function useAuraVoice(onDirective: (value: string) => void) {
           setState("idle");
           setMessage(`YEREL SES TANIMA HAZIR (${result.language}) — METNİ İNCELE`);
         }).catch((cause: unknown) => {
+          if (!attempt.current()) return;
           // Do not silently start a second capture session after STOP. That made
           // the first STOP appear to be ignored when local STT was unavailable.
           setState("error");
@@ -159,14 +171,14 @@ export function useAuraVoice(onDirective: (value: string) => void) {
               ? `YEREL SES TANIMA BAŞARISIZ: ${cause.message} — YENİDEN DENEMEK İÇİN SES'E BASIN`
               : "YEREL SES TANIMA KULLANILAMIYOR — YENİDEN DENEMEK İÇİN SES'E BASIN",
           );
-        });
+        }).finally(attempt.finish);
       };
       recorder.start();
     }).catch((cause: unknown) => {
       setState("error");
       setMessage(cause instanceof Error ? `MİKROFON HATASI: ${cause.message}` : "MİKROFONA ERİŞİLEMEDİ");
     });
-  }, [onDirective, startBrowserFallback]);
+  }, [onDirective, startBrowserFallback, transcriptJob]);
 
   useEffect(() => {
     if (state !== "recording" || !streamRef.current) {
@@ -203,13 +215,20 @@ export function useAuraVoice(onDirective: (value: string) => void) {
   }, [state]);
 
   useEffect(() => () => {
-    recorderRef.current?.stop();
+    transcriptJob.cancel();
+    const recorder = recorderRef.current;
+    if (recorder) {
+      recorder.ondataavailable = null;
+      recorder.onstop = null;
+      if (recorder.state === "recording") recorder.stop();
+    }
+    chunksRef.current = [];
     recognitionRef.current?.stop();
     streamRef.current?.getTracks().forEach((track) => track.stop());
-  }, []);
+  }, [transcriptJob]);
 
   const available = typeof navigator !== "undefined" &&
     (!!navigator.mediaDevices?.getUserMedia || getRecognitionConstructor() !== null);
 
-  return { available, amplitude, message, start, state, stop };
+  return { available, amplitude, message, start, state, stop, cancelTranscription };
 }
