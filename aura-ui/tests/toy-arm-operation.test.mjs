@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseToyArmOperation, changeToyArmPose, DEFAULT_TOY_ARM_POSE } from "../src/components/toyArmOperation.ts";
+import { inspectToyArmBrief, parseToyArmChoice, resolveToyArmChoice, parseToyArmOperation, changeToyArmPose, DEFAULT_TOY_ARM_POSE } from "../src/components/toyArmOperation.ts";
 import { changeToyRobot, parseToyRobotDesign, toyRobotSceneKey, toyRobotTitle } from "../src/components/toyRobotDesign.ts";
 import { makeCreativeScene } from "../src/components/creativeScenes.ts";
 import { exportCreativeGlb } from "../src/components/creativeGlb.ts";
@@ -75,8 +75,8 @@ test("actual one-arm geometry pivots at the joint and reopened GLB preserves the
 test("recognized operations enter the actual Görev submit path and never fall through on missing context", () => {
   const source = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   assert.match(source, /insertVoiceReview\("task", reviewed\)/);
-  assert.match(source, /const armOperation = parseToyArmOperation\(text\);[\s\S]*?if \(!toyOpen \|\| !toyRobotHistory\)[\s\S]*?setCommand\(""\);\s*return;/);
-  assert.match(source, /Hangi kolu kaldırayım: sol kolu mu, sağ kolu mu\?/);
+  assert.match(source, /const armOperation = inspectToyArmBrief\(text\);[\s\S]*?if \(!openToyRevision\)[\s\S]*?setCommand\(""\);\s*return;/);
+  assert.match(source, /<ToyArmClarification angle=\{armQuestion.question.angleDegrees\}/);
   assert.match(source, /const toyDesign = toyRobotHistory\?\.current/);
   assert.match(source, /<DynamicHologram3D [^>]+toySceneState=\{toySceneState\}/);
   assert.doesNotMatch(source, /setHologramTarget\(toyRobotTitle\(/);
@@ -112,4 +112,42 @@ test("the actual Turkish scene entry renders the revision instead of the legacy 
     else globalThis.window = priorWindow;
     await server.close();
   }
+});
+
+test("ambiguity consumes only an explicit Turkish choice in the same revision", () => {
+  const revision = initial();
+  const question = inspectToyArmBrief("Kolu otuz derece kaldır");
+  assert.deepEqual(question, { kind: "choose-arm", angleDegrees: 30 });
+  const corrected = appendReviewedText("", stageVoiceReview(null, "Sağ kolu", "microphone").text);
+  const choice = parseToyArmChoice(corrected);
+  const pending = { revision, question };
+  assert.deepEqual(resolveToyArmChoice(pending, revision, choice),
+    { kind: "set-shoulder-angle", partId: "toy.arm.right", angleDegrees: 30 });
+  assert.equal(resolveToyArmChoice(pending, initial(), choice), null);
+  assert.equal(resolveToyArmChoice(pending, null, choice), null);
+  assert.equal(resolveToyArmChoice(null, revision, choice), null);
+  assert.equal(resolveToyArmChoice(pending, revision, "unrelated"), null);
+  assert.equal(parseToyArmChoice("Sol kolu seç ve paylaş"), null);
+  assert.equal(parseToyArmChoice("Sol\nkolu"), null);
+  assert.deepEqual(revision.current.arms, { "toy.arm.left": 0, "toy.arm.right": 0 });
+});
+
+test("production clarification renders explicit accessible Turkish controls", async () => {
+  const { default: React } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createServer } = await import("vite");
+  const { fileURLToPath } = await import("node:url");
+  const vite = await createServer({
+    root: fileURLToPath(new URL("..", import.meta.url)), configFile: false,
+    server: { middlewareMode: true, ws: false }, appType: "custom", esbuild: { jsx: "automatic" },
+  });
+  try {
+    const { ToyArmClarification } = await vite.ssrLoadModule("/src/components/ToyArmClarification.tsx");
+    const render = busy => renderToStaticMarkup(React.createElement(ToyArmClarification,
+      { angle: 30, busy, onChoose: () => {}, onCancel: () => {} }));
+    const html = render(false);
+    assert.match(html, /Hangi kolu 30 dereceye getireyim/);
+    assert.match(html, /Sol kolu seç[\s\S]*Sağ kolu seç[\s\S]*Seçimi iptal et/);
+    assert.match(render(true), /disabled=""[^>]*>Sol kolu seç/);
+  } finally { await vite.close(); }
 });
