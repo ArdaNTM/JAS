@@ -55,3 +55,7 @@ Temel #317: etkin el oturumunda kare hazırlama/çıkarım ayrımı ve sabit tut
 - Yerel tasarım sahnesinde önden/yandan/üstten görünümler düğme veya gönderilen Türkçe taslak komutla seçilir. Görüş dönüşü modele uygulanır; yakınlaştırma, dışa aktarma geometrisi ve aygıt izinleri değişmez. Tarayıcı ve fiziksel Windows kabulü bekler.
 
 - Türkçe sahne komutları: “Eve biraz yaklaş”, “Lambadan uzaklaş” ve “Rölyefin üst görünüşünü göster” gibi tam ifadeler yalnızca gönderilen görevde mevcut sahneye yönlenir. Yanlış model, belirsiz veya birleşik ifadeler bu kontrolleri çalıştırmaz. Otomatik metin ve kapsam testleri, canlı mikrofon kabulünün yerine geçmez.
+
+### Yerel çalışma odası: masa yerleşimi
+- Açık çalışma odasında Sol / Varsayılan / Sağ seçimi, masa, monitör ve sandalyeyi birlikte kaydırır. Yazılı ya da incelenmiş Türkçe görev metniyle de seçilebilir. Duvarlar ve raf sabit kalır; Varsayılan konum değişikliği geri çevirir. Oda dışı sahnelere uygulanmaz.
+- Otomatik kanıt: sınırlandırılmış Türkçe komut, gerçek seçim paneli SSR, masa grubunun konumu ve aynı yerleşimi yeniden açan GLB. Canlı Windows ve fiziksel yerleşim uygunluğu doğrulanmadı.

@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T07:35:21.601470+00:00",
-  "git_commit": "49bce2bf4b26e43d2d0df9fdeacf534961d93da9",
+  "generated_at": "2026-12-05T13:36:13.383249+00:00",
+  "git_commit": "b601dfe688aeda96d08649b17cf403c5eac326e3",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:a93bcc3ecca370d453db78f14747a3fb31da9add8a1c7291df019c3bbb96885b",
-  "file_count": 626,
+  "release_digest": "sha256:3ad22ffcddd440011a2d5fb9d73af2101793dcc8ad1bcb919b8eaad7a88196d0",
+  "file_count": 628,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "4c07b326ba9bfcfec6d5b1022f5d82f909c9f45adbc9f6f7c4e7959daf270b38"
+      "sha256": "5d557575b0c4f8c721422358f5f15e8e2d2c727dfe86f4bfd0aff32aeae33022"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -206,7 +206,7 @@
     },
     {
       "path": "aura-ui/src/components/creativeScenes.ts",
-      "sha256": "dd3745de9a193c00207c07d1b47ac6c27bf934dc23a48501fb7ea2baf85e9d1d"
+      "sha256": "f75f896a76ab49b454af8f7d305c8b1fc22f244e0fbc1ed1733538b8d69551b7"
     },
     {
       "path": "aura-ui/src/components/creativeSection.ts",
@@ -351,6 +351,14 @@
     {
       "path": "aura-ui/src/components/MemoryReflectionPanel.tsx",
       "sha256": "4e2892951a6fc23381651861d6aa244544d9c5c0dc3ad0b93c1d9bc301947243"
+    },
+    {
+      "path": "aura-ui/src/components/officeDeskPlacement.ts",
+      "sha256": "6c31eb3ea80eaa41f803db00d0b0a3813bcea5fca731558aae85a71ae57f2f8f"
+    },
+    {
+      "path": "aura-ui/src/components/OfficeDeskPlacementPicker.tsx",
+      "sha256": "f22636e01eccb13cd479eeeecd7073bda84058354ab3395abb8366bfbf7a9e31"
     },
     {
       "path": "aura-ui/src/components/OfflineImageExamplePanel.tsx",
