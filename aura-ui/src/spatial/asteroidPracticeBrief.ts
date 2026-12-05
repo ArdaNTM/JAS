@@ -14,6 +14,16 @@ export function reviewAsteroidPracticeBrief(density: unknown, layout: unknown): 
   return Object.freeze({ density, layout });
 }
 
+const TURKISH_DENSITIES = { sakin: "calm", normal: "normal", yoğun: "dense" } as const;
+
+export function parseAsteroidPracticeText(raw: string): AsteroidPracticeBrief | null {
+  if (raw.length > 72 || /[\p{Cc}\p{Cf}\u2028\u2029]/u.test(raw)) return null;
+  const normalized = raw.normalize("NFC").toLocaleLowerCase("tr-TR").trim().replace(/ +/g, " ");
+  const match = /^(sakin|normal|yoğun)(?: alıştırma)?(?: *, *| )düzen (1[0-6]|[1-9])[.!]?$/u.exec(normalized);
+  if (!match) return null;
+  return reviewAsteroidPracticeBrief(TURKISH_DENSITIES[match[1] as keyof typeof TURKISH_DENSITIES], Number(match[2]));
+}
+
 export function asteroidPracticeRules(density: PracticeDensity) {
   switch (density) {
     case "calm": return { interval: 26, baseFall: 1.4, maxFall: 3.2 };

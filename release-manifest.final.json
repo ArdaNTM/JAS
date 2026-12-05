@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T06:35:24.356113+00:00",
-  "git_commit": "a4410ebcad1ebc464d03027aa03a45db290a521a",
+  "generated_at": "2026-12-05T08:36:18.665117+00:00",
+  "git_commit": "136bfa7722ab59d256197e14fa7fb049a4cfa749",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:5ef346f415a426f2cd3a10ba502a01c5e66854985a4504c7c1aa36aabcec5ba2",
+  "release_digest": "sha256:cd701f7b0f0d4d44e9ac7916e82329411554dfdb47e1accfd6a3effefce55f05",
   "file_count": 609,
   "files": [
     {
@@ -238,7 +238,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalAsteroidPreview.tsx",
-      "sha256": "25585c5642b2405d06c5b56363fd93b62fbbbe6fec03bb3c11062edf0b548a3b"
+      "sha256": "dcad22a9614e8c2b8e71fc49bfc99fc62a690d6a4f13b6ed50cf73f8a2d2b2b6"
     },
     {
       "path": "aura-ui/src/components/LocalCalendarDraftEditor.tsx",
@@ -482,7 +482,7 @@
     },
     {
       "path": "aura-ui/src/spatial/asteroidPracticeBrief.ts",
-      "sha256": "12e4124b073f712a37631aefb0215b0dbc11407ce63501c8e6158a327d40d11d"
+      "sha256": "9b84630c7ef6c197792bf4f5c1512b1b93c5fd7518838e3476527b59574bae58"
     },
     {
       "path": "aura-ui/src/spatial/checkLocalHandRuntime.ts",

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { asteroidFlightStep, FLIGHT_STEP_MS, startAsteroidFlight } from "../spatial/asteroidFlight";
 import { DEFAULT_PRACTICE_BRIEF, PRACTICE_DENSITIES, PRACTICE_LABELS, PRACTICE_LAYOUTS,
-  reviewAsteroidPracticeBrief } from "../spatial/asteroidPracticeBrief";
+  parseAsteroidPracticeText, reviewAsteroidPracticeBrief } from "../spatial/asteroidPracticeBrief";
 const CONTROLS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"] as const;
 
 export default function LocalAsteroidPreview() {
@@ -9,6 +9,8 @@ export default function LocalAsteroidPreview() {
   const [playing, setPlaying] = useState(false);
   const [draftDensity, setDraftDensity] = useState<string>(DEFAULT_PRACTICE_BRIEF.density);
   const [draftLayout, setDraftLayout] = useState(DEFAULT_PRACTICE_BRIEF.layout);
+  const [briefText, setBriefText] = useState("");
+  const [briefNotice, setBriefNotice] = useState("");
   const reviewed = reviewAsteroidPracticeBrief(draftDensity, draftLayout);
   const changed = Boolean(reviewed && (reviewed.density !== state.scenario.density || reviewed.layout !== state.scenario.layout));
   const active = playing && !state.crashed;
@@ -40,10 +42,22 @@ export default function LocalAsteroidPreview() {
     if (down) keys.current.add(event.code);
     else keys.current.delete(event.code);
   }
+  function stageBriefText() {
+    if (active) return;
+    const parsed = parseAsteroidPracticeText(briefText);
+    if (!parsed) {
+      setBriefNotice('Metin yorumlanamadı. “Sakin alıştırma, düzen 7” gibi bir yoğunluk ve 1–16 arasında bir düzen yaz.');
+      return;
+    }
+    setDraftDensity(parsed.density);
+    setDraftLayout(parsed.layout);
+    setBriefNotice("Seçimler taslağa aktarıldı. Aşağıda kontrol et; etkin alıştırma henüz değişmedi.");
+  }
   function applyBrief() {
     if (!reviewed || !changed || active) return;
     pause();
     setState(startAsteroidFlight(reviewed));
+    setBriefNotice("");
   }
   function run(reset: boolean) {
     keys.current.clear();
@@ -57,13 +71,23 @@ export default function LocalAsteroidPreview() {
     <fieldset disabled={active} aria-describedby="asteroid-practice-scope" className="space-y-2">
       <legend>Alıştırma taslağı</legend>
       <p id="asteroid-practice-scope">Yalnızca bu oturum için hazır oyun ayarları. Uygulamak mevcut koşuyu sıfırlar, oyunu başlatmaz.</p>
+      <label className="block">Alıştırmayı Türkçe tarif et
+        <input type="text" maxLength={72} value={briefText} aria-describedby="asteroid-practice-example"
+          onChange={event => { setBriefText(event.target.value); setBriefNotice(""); }}
+          className="astral-pill ml-2" placeholder="Sakin alıştırma, düzen 7" />
+      </label>
+      <p id="asteroid-practice-example">Sakin, normal veya yoğun yazıp bir düzen numarası seç. Örnek: Yoğun düzen 12.</p>
+      <button type="button" className="astral-pill" disabled={active || !briefText.trim()} onClick={stageBriefText}>
+        Metni taslağa aktar
+      </button>
+      {briefNotice && <p role="status">{briefNotice}</p>}
       <label className="block">Yoğunluk
-        <select value={draftDensity} onChange={event => setDraftDensity(event.target.value)} className="astral-pill ml-2">
+        <select value={draftDensity} onChange={event => { setDraftDensity(event.target.value); setBriefNotice(""); }} className="astral-pill ml-2">
           {PRACTICE_DENSITIES.map(density => <option key={density} value={density}>{PRACTICE_LABELS[density]}</option>)}
         </select>
       </label>
       <label className="block">Düzen
-        <select value={draftLayout} onChange={event => setDraftLayout(Number(event.target.value))} className="astral-pill ml-2">
+        <select value={draftLayout} onChange={event => { setDraftLayout(Number(event.target.value)); setBriefNotice(""); }} className="astral-pill ml-2">
           {PRACTICE_LAYOUTS.map(layout => <option key={layout} value={layout}>{layout}</option>)}
         </select>
       </label>
