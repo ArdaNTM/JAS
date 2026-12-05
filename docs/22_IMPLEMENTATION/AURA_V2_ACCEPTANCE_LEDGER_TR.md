@@ -139,3 +139,7 @@ Açık yerel kutu taslağında isteğe bağlı kaide genişliği, derinliği, X/
 ### İncelenen kaide ve kutu için yerel GLB
 
 Yerleşim kontrolünden sonra ayrı dosyada iki temsili ağ indirilebilir. Girişler değişirse önce yeniden incelemek gerekir; eski sonuç asenkron indirme başlatamaz. Tek kutu projesi, kalibrasyon ve kaynak dosya değişmez. ES-060 gerçek GLB’yi açıp metrik dönüşümleri ve boşluğu doğruladı; Windows indirimi ve fiziksel uygunluk doğrulanmadı.
+
+### Kaide yerleşiminde geri alma ve yineleme
+
+Yalnız geçerli ve açıkça incelenen yerleşimler, aynı temsili kutu için bellekte en fazla 12 adım geri alınabilir. İncelenmemiş form değişiklikleri sonuç ve dışa aktarmayı kapatır; son incelenen ölçüler geri çağrılabilir. Yeni inceleme ileri adımları geçersiz kılar. Panel kapanınca veya kaynak kutu değişince geçmiş temizlenir. ES-061 gerçek ağ sınırlarını tekrar ölçer; fiziksel doğruluk ve canlı Windows bekliyor.

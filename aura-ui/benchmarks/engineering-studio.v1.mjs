@@ -60,6 +60,7 @@ const rows = [
   ["ES-058", "biçim", "otomatik", "Yerel düzenlenebilir kutu dosyası", "Kalibre temsili kutuyu ayrı JSON olarak kaydet, File olarak aç ve yüksekliği ikinci kez düzenle.", "Düzenleme kaynak ölçülerini değiştirmez; yeni ağ boyutları okunur; bilinmeyen sürüm reddedilir.", "Dosya bayt sayısı, yeniden açılan ölçüler ve yeniden düzenlenen ağ sınırı"],
   ["ES-059", "montaj", "otomatik", "Temsili kutu ve kaide", "Kutuyu 15 mm yana kaydır, 2 mm boşluk bırak, sonra dikeyde 2 mm içe geçir ve yatayda ayır.", "Ağ sınırları bir sağ taşma, boşluk, iç içe geçme ve yatayda ayrılma göstermeli; kaynak kutu boyutu değişmemeli.", "Dört yerleşim raporu, yan taşma, ölçü ve geçersiz girdi reddi"],
   ["ES-060", "biçim", "otomatik", "İncelenen kutu ve kaide", "Kutunun onaylanan 12 mm sağ, 8 mm ön ve 3 mm yukarı yerleşimini ayrı GLB yazıp yeniden aç.", "İki ağ, adları, metre dönüşümleri, 3 mm dikey boşluk ve 24 üçgen korunmalı; kaynak taslak değişmemeli.", "Yeniden açılan GLB konumları, ağdan ölçülen boşluk ve özgün taslak"],
+  ["ES-061", "düzenleme", "otomatik", "Kaide ve kutu revizyonları", "İki yerleşimi sırayla incele, geri al, yinele ve önceki revizyondan farklı bir yerleşim oluştur.", "Gerçek iki ağ arasında boşluk eski revizyonda 0 mm, yenisinde 3 mm olmalı; geçersiz giriş geçmişi değiştirmemeli.", "Yeniden ölçülen boşluk ve artık geçerli olmayan ileri adım"],
 ];
 
 export const engineeringTasks = Object.freeze(rows.map(([id, area, evidence, fixture, input, check, artifact]) =>

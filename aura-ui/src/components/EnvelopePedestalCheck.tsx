@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { EnvelopeMockup } from "../spatial/envelopeMockup";
-import { inspectEnvelopePedestal, makePedestalAssembly, parsePedestalNumber, type PedestalReport, type Placement } from "../spatial/envelopePedestal";
-
+import { makePedestalAssembly, parsePedestalNumber, type PedestalReport } from "../spatial/envelopePedestal";
+import { newPedestalHistory, reviewPedestalPlacement, stepPedestalHistory } from "../spatial/envelopePedestalHistory";
 
 const fields = {
   width: "Kaide genişliği", depth: "Kaide derinliği", x: "Yanal kaydırma (X)",
@@ -38,7 +38,9 @@ export default function EnvelopePedestalCheck({ draft }: { draft: EnvelopeMockup
     width: String(Math.round(Math.min(10000, draft.dimensionsMm.width + 10) * 1000) / 1000),
     depth: String(Math.round(Math.min(10000, draft.dimensionsMm.depth + 10) * 1000) / 1000), x: "0", z: "0", lift: "0",
   });
-  const [review, setReview] = useState<{ report: PedestalReport; placement: Placement } | null>(null);
+  const [history, setHistory] = useState(newPedestalHistory);
+  const [dirty, setDirty] = useState(false);
+  const review = dirty ? null : history.current;
   const scope = useRef<HTMLElement>(null);
   const pending = useRef(false);
   const revision = useRef(0);
@@ -50,7 +52,8 @@ export default function EnvelopePedestalCheck({ draft }: { draft: EnvelopeMockup
     const discardClosedReview = () => {
       if (!details.open) {
         revision.current++;
-        setReview(null);
+        setHistory(newPedestalHistory());
+        setDirty(true);
         setExportMessage("");
       }
     };
@@ -87,6 +90,14 @@ export default function EnvelopePedestalCheck({ draft }: { draft: EnvelopeMockup
     }
   }
   const [invalid, setInvalid] = useState(false);
+  function restore(direction?: "undo" | "redo") {
+    const next = direction ? stepPedestalHistory(history, direction) : history;
+    if (!next.current || (direction && next === history)) return;
+    const { width, depth, x, z, lift } = next.current.placement;
+    revision.current++;
+    setValues({ width: String(width), depth: String(depth), x: String(x), z: String(z), lift: String(lift) });
+    setHistory(next); setDirty(false); setInvalid(false); setExportMessage("");
+  }
   return <section ref={scope} aria-label="Temsili kaide yerleşimi">
     <p>İki eksen hizalı kutunun ağ sınırlarını karşılaştırır. Kaide 5 mm yüksekliğindedir.
       Bu bir yük, denge veya üretim testi değildir; kaynak taslağı veya tek kutu dosyasını değiştirmez.</p>
@@ -94,7 +105,7 @@ export default function EnvelopePedestalCheck({ draft }: { draft: EnvelopeMockup
       {(Object.keys(fields) as (keyof typeof fields)[]).map(field => <label key={field}>{fields[field]} (mm)
         <input type="text" inputMode="decimal" maxLength={10} value={values[field]} onChange={event => {
           const value = event.currentTarget.value;
-          setValues(previous => ({ ...previous, [field]: value })); revision.current++; setReview(null); setInvalid(false); setExportMessage("");
+          setValues(previous => ({ ...previous, [field]: value })); revision.current++; setDirty(true); setInvalid(false); setExportMessage("");
         }} />
       </label>)}
       <button type="button" className="astral-pill" onClick={() => {
@@ -103,10 +114,18 @@ export default function EnvelopePedestalCheck({ draft }: { draft: EnvelopeMockup
           width: parsePedestalNumber(width), depth: parsePedestalNumber(depth),
           x: parsePedestalNumber(x), z: parsePedestalNumber(z), lift: parsePedestalNumber(lift),
         };
-        const report = inspectEnvelopePedestal(draft, placement);
+        const next = reviewPedestalPlacement(draft, history, placement);
         revision.current++;
-        setReview(report ? { report, placement } : null); setInvalid(!report); setExportMessage("");
+        if (next) setHistory(next);
+        setDirty(!next); setInvalid(!next); setExportMessage("");
       }}>Yerleşimi kontrol et</button>
+      <button type="button" className="astral-pill" disabled={!dirty || !history.current}
+        onClick={() => restore()}>Son incelenen ölçülere dön</button>
+      <button type="button" className="astral-pill" disabled={dirty || !history.past.length}
+        onClick={() => restore("undo")}>Yerleşimi geri al</button>
+      <button type="button" className="astral-pill" disabled={dirty || !history.future.length}
+        onClick={() => restore("redo")}>Yerleşimi yinele</button>
+      <p>Yalnız incelenmiş yerleşimler bu açık taslakta tutulur. Kapanınca geçmiş silinir.</p>
     </fieldset>
     {invalid && <p role="status">Kaide boyutları 1–10.000 mm, yatay kaydırma ±10.000 mm ve yükseklik farkı ±5.000 mm arasında olmalı.</p>}
     {review && <>
