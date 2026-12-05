@@ -7,6 +7,9 @@ const CATEGORY: Readonly<Record<string, string>> = Object.freeze({
   capability_review: "Yetenek incelemesi",
 });
 export const REVIEW_UNAVAILABLE = "Gelişim incelemesi şu anda alınamadı.";
+export const REVIEW_TIMEOUT = "Gelişim incelemesi zamanında yanıt vermedi.";
+export const REVIEW_ACCESS = "Gelişim incelemesini okumak için yetkili bir yerel oturum gerekiyor.";
+const REVIEW_DEADLINE_MS = 5_000;
 export const REVIEW_UNVERIFIED = "Salt okunur inceleme doğrulanamadı; hedefler ve taslaklar gösterilmedi.";
 
 export interface ReviewDraft {
@@ -43,19 +46,32 @@ export function readEvolutionSnapshot(goals: unknown, pending: unknown): ReviewS
       || (pending.mode === "disabled" && pending.items.length)) return unverified();
 
   const groups: GoalGroup[] = [];
+  const goalIds = new Set<string>();
+  const categories = new Set<string>();
+  const proposalIds = new Set<string>();
   for (const group of goals.groups) {
     if (!record(group) || !id(group.goal_id) || typeof group.category !== "string"
         || !count(group.evidence_count) || group.requires_owner_review !== true
         || !Array.isArray(group.proposal_ids) || group.proposal_ids.length !== group.evidence_count
-        || !group.proposal_ids.every(id)) return unverified();
+        || group.evidence_count === 0 || !group.proposal_ids.every(id)
+        || goalIds.has(group.goal_id) || categories.has(group.category)) return unverified();
+    goalIds.add(group.goal_id);
+    categories.add(group.category);
+    for (const proposalId of group.proposal_ids) {
+      if (proposalIds.has(proposalId) || proposalIds.size >= 100) return unverified();
+      proposalIds.add(proposalId);
+    }
     const categoryLabel = Object.hasOwn(CATEGORY, group.category) ? CATEGORY[group.category] : "Diğer inceleme bulguları";
     groups.push({ goal_id: group.goal_id, categoryLabel, evidence_count: group.evidence_count,
       proposal_ids: group.proposal_ids });
   }
+  if (proposalIds.size !== (goals.proposal_count ?? 0)) return unverified();
   const drafts: ReviewDraft[] = [];
+  const draftIds = new Set<string>();
   for (const draft of pending.items) {
     if (!record(draft) || typeof draft.draft_id !== "string" || !/^[a-f0-9]{64}$/.test(draft.draft_id)
-        || typeof draft.tool_name !== "string" || draft.tool_name.length < 1 || draft.tool_name.length > 120) return unverified();
+        || typeof draft.tool_name !== "string" || draft.tool_name.length < 1 || draft.tool_name.length > 120 || draftIds.has(draft.draft_id)) return unverified();
+    draftIds.add(draft.draft_id);
     const [evidence] = quarantineEvidence([draft]).drafts;
     if (!evidence) return unverified();
     if (drafts.length < 20) drafts.push({ draft_id: draft.draft_id, tool_name: draft.tool_name,
@@ -66,17 +82,47 @@ export function readEvolutionSnapshot(goals: unknown, pending: unknown): ReviewS
     proposalCount: Number(goals.proposal_count ?? 0), groups, drafts };
 }
 
-/** The two read-only views are published together, never as mismatched evidence. */
-export async function fetchEvolutionSnapshot(signal: AbortSignal, request: typeof fetch = fetch): Promise<ReviewSnapshot> {
-  const options = { method: "GET", headers: { Accept: "application/json" }, cache: "no-store", signal } as const;
+/** No partial read is published, nor may a late response outlive this review. */
+export async function fetchEvolutionSnapshot(
+  signal: AbortSignal,
+  request: typeof fetch = fetch,
+  deadlineMs = REVIEW_DEADLINE_MS,
+): Promise<ReviewSnapshot> {
+  const failed = (message: string): ReviewSnapshot => ({ kind: "unavailable", message });
+  if (signal.aborted) return failed(REVIEW_UNAVAILABLE);
+  const local = new AbortController();
+  const options = { method: "GET", headers: { Accept: "application/json" }, cache: "no-store", signal: local.signal } as const;
+  let finish: (result: ReviewSnapshot) => void = () => {};
+  const abandoned = new Promise<ReviewSnapshot>(resolve => { finish = resolve; });
+  const stop = (message: string) => {
+    finish(failed(message));
+    local.abort();
+  };
+  const cancel = () => stop(REVIEW_UNAVAILABLE);
+  signal.addEventListener("abort", cancel, { once: true });
+  const timer = setTimeout(() => stop(REVIEW_TIMEOUT), deadlineMs);
+  async function load(): Promise<ReviewSnapshot> {
+    async function read(path: string): Promise<unknown> {
+      const response = await request(path, options);
+      if (response.status === 401 || response.status === 403) throw REVIEW_ACCESS;
+      if (!response.ok) throw REVIEW_UNAVAILABLE;
+      return response.json();
+    }
+    try {
+      const [goals, pending] = await Promise.all([
+        read("/api/evolution/goals"), read("/api/evolution/drafts"),
+      ]);
+      if (local.signal.aborted) return failed(REVIEW_UNAVAILABLE);
+      return readEvolutionSnapshot(goals, pending);
+    } catch (error) {
+      return failed(error === REVIEW_ACCESS ? REVIEW_ACCESS : REVIEW_UNAVAILABLE);
+    }
+  }
   try {
-    const [goals, pending] = await Promise.all([
-      request("/api/evolution/goals", options),
-      request("/api/evolution/drafts", options),
-    ]);
-    if (!goals.ok || !pending.ok) return { kind: "unavailable", message: REVIEW_UNAVAILABLE };
-    return readEvolutionSnapshot(await goals.json(), await pending.json());
-  } catch {
-    return { kind: "unavailable", message: REVIEW_UNAVAILABLE };
+    return await Promise.race([abandoned, load()]);
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", cancel);
+    local.abort();
   }
 }

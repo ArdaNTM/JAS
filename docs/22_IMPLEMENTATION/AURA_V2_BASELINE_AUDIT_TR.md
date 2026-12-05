@@ -58,3 +58,7 @@ Gelişim HUD'ı hedef ve karantina taslağı özetini birlikte doğrular. Kaynak
 ### Yerel görev olayları
 
 Sistem paneli artık yalnızca Core'un seçili görev için yayımladığı dört yürütme olayını Türkçe gösterir. Önceki araştırma/izin sayaçları bu akıştan hesaplanamazdı ve kaldırıldı. Eski görevden kalan veya başka görev kimliği taşıyan olaylar gösterilmez. Akışın gerçek veri alanına uyarlanan sesli bitiş bildirimi, yalnız önceden açıkça etkinleştirilmiş oturumlarda, taze ve eşleşen terminal olaylar için değerlendirilmeye devam eder. Görev sonucu, onay, ağ bağlantısı ve yetki kuralları değişmedi; pencereye yalnızca görev kimliği, olay, zaman ve varsa izinli durum taşınır. Otomatik testte Core biçiminde yerel test iletileri ve sistem paneli bileşeni kullanıldı; canlı WebSocket/Windows ve ses çıkışı doğrulanmadı.
+
+### Salt okunur gelişim incelemesini yeniden deneme
+
+Hedefler ve karantina taslakları birlikte yüklenir; bir yanıt veya JSON gövdesi 5 saniyede tamamlanmazsa iki okuma iptal edilir ve hiçbir kısmi kanıt gösterilmez. Yerel oturum yetkisi ve zaman aşımı farklı Türkçe durumlar üretir. Açık panelden kullanıcı yalnızca iki mevcut GET işlemini yeniden deneyebilir; kapanan panelin geç yanıtı işlenmez. Tekrarlanan kanıt kimlikleri veya tutarsız toplam doğrulanmış görünmez. Bu onay, imza, kaynak yürütme veya yetki değişikliği değildir. Gerçek yerel Windows oturumu ayrıca doğrulanacaktır.
