@@ -18,10 +18,10 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   const output = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "--experimental-strip-types", script], { encoding: "utf8" });
   const report = JSON.parse(output);
   assert.equal(report.comparedToAstra, false);
-  assert.equal(report.results.length, 57);
+  assert.equal(report.results.length, 58);
   assert.equal(report.results.length, engineeringTasks.length);
   assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 43);
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 14);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 15);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");
@@ -72,4 +72,14 @@ test("ES-057 exports the revised three-view mockup without changing source measu
   assert.equal(result.actual.measuredMm.width, 80);
   assert.equal(result.actual.draftMm.width, 90);
   assert.equal(result.actual.triangles, 12);
+});
+
+test("ES-058 really reopens a local file and regenerates geometry from edited dimensions", async () => {
+  const { runEngineeringStudio } = await import("../benchmarks/run-engineering-studio.mjs");
+  const report = await runEngineeringStudio();
+  const result = report.results.find(row => row.id === "ES-058");
+  assert.equal(result.result, "geçti", result.detail);
+  assert.deepEqual(result.actual.reopenedMm, { width: 90.125, height: 50, depth: 30 });
+  assert.equal(result.actual.rejectedVersion, true);
+  assert.ok(result.actual.bytes > 0 && result.actual.bytes <= 1024);
 });

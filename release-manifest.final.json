@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T18:05:32.440357+00:00",
-  "git_commit": "20dbc64bc9b3ba4bf13f387f851064ca105775ac",
+  "generated_at": "2026-12-05T18:35:52.009098+00:00",
+  "git_commit": "909e0564c269c707591faffe833b984eff33607e",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:c515c3e1dc7035e7a24cb248f638556d9d8dc2250b4c82a2ef0949e9f9304639",
-  "file_count": 643,
+  "release_digest": "sha256:6f74eb18e0ff5c9e351a00d1871cf8000b0722b75b6039983eb773d1f4af42bc",
+  "file_count": 644,
   "files": [
     {
       "path": ".gitattributes",
@@ -258,7 +258,7 @@
     },
     {
       "path": "aura-ui/src/components/EnvelopeMockupEditor.tsx",
-      "sha256": "469ae6a450db22692465925fb47655669d060512caa4b87fe3b622a27063940d"
+      "sha256": "6837fc334994ed35053986ba8a9054923b7a83d2e5828e207e522370e4cf9145"
     },
     {
       "path": "aura-ui/src/components/EvolutionReviewPanel.tsx",
@@ -322,7 +322,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalOrthographicEnvelope.tsx",
-      "sha256": "1d8db6f327250625bc9b25659bc56dd7f1cc46197a0eac75bcf38da559366ea2"
+      "sha256": "23161f2df878db598f7d0ff8535642f6e5fca0a4be7d8cb1a51fdea73f7872f9"
     },
     {
       "path": "aura-ui/src/components/localPanelIntent.ts",
@@ -591,6 +591,10 @@
     {
       "path": "aura-ui/src/spatial/envelopeMockup.ts",
       "sha256": "6290e694b8cfe28a7fbc143cc8f46569590ca6c06858c596ce56fadceec91620"
+    },
+    {
+      "path": "aura-ui/src/spatial/envelopeMockupProject.ts",
+      "sha256": "6ad6cbb7662806140e250ce4d157b0a907286884d9260c5fea704ca5eb32a8c9"
     },
     {
       "path": "aura-ui/src/spatial/handRgbGeometry.mjs",

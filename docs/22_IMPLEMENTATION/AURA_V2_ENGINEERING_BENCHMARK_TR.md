@@ -1,13 +1,13 @@
 # Engineering Studio kıyası, sürüm 1
 
-57 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-057 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
+58 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-058 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
 
 ```sh
 cd aura-ui
 node --disable-warning=ExperimentalWarning --experimental-strip-types benchmarks/run-engineering-studio.mjs
 ```
 
-- **Otomatik:** On dört sabit görev. Sentetik düzeltilmiş Türkçe metin el ile girilen 3B komutla aynı koda ulaşır. Lamba parçası/ölçüsü/geri alma, robot ölçeği, GLB yazıp yerel okuyucuda açma ve GLB içindeki grup adları, gerçek STL yeniden okuma ve izinli komutun sınırı ve seçili abajurun açık yüzey kontrolü ölçülür. Node ortamında GLB FileReader uyumluluk katmanı vardır; gerçek tarayıcı ve mikrofon çalıştırılmaz.
+- **Otomatik:** On beş sabit görev. Sentetik düzeltilmiş Türkçe metin el ile girilen 3B komutla aynı koda ulaşır. Lamba parçası/ölçüsü/geri alma, robot ölçeği, GLB yazıp yerel okuyucuda açma ve GLB içindeki grup adları, gerçek STL yeniden okuma ve izinli komutun sınırı ve seçili abajurun açık yüzey kontrolü ölçülür. Node ortamında GLB FileReader uyumluluk katmanı vardır; gerçek tarayıcı ve mikrofon çalıştırılmaz.
 - **Üretim girişi:** Kullanıcı arayüzü veya henüz uygulanmamış gerçek iş akışı gerektirir. Her görevin adımı ve ayrı kanıtı listelenir. Destek eksikse sonuç «çalıştırılmadı» kalmalıdır.
 - **Donanım:** Windows, gerçek mikrofon, kamera veya yerel GPU gerektiren işler. Kullanıcı donanımı veya izinleri program tarafından kullanılmaz.
 
@@ -15,7 +15,7 @@ node --disable-warning=ExperimentalWarning --experimental-strip-types benchmarks
 
 Gerçek karşılaştırma yapılmadı; rapor her zaman `comparedToAstra: false` üretir. Doğrudan karşılaştırma imkânı yoksa sonraki bir raporda yalnız kaynaklı tahmini fark verilebilir. GLB/STL model birimleri fiziksel ölçü veya baskı doğrulaması değildir.
 
-ES-052 yerel oyuncak robot dosyasını, düzenleme geçmişini, uzuvların yüzey ağını ve yeniden okunan GLB içindeki iki kararlı kol kimliği/dönüşümünü tek akışta ölçer. Çıktıda on dört başarılı otomatik kontrol ve çalıştırılmamış 43 görev ayrı kalır. Dosya seçici, indirme ve gerçek Windows tarayıcısı ayrıca doğrulanmalıdır.
+ES-052 yerel oyuncak robot dosyasını, düzenleme geçmişini, uzuvların yüzey ağını ve yeniden okunan GLB içindeki iki kararlı kol kimliği/dönüşümünü tek akışta ölçer. Çıktıda on beş başarılı otomatik kontrol ve çalıştırılmamış 43 görev ayrı kalır. Dosya seçici, indirme ve gerçek Windows tarayıcısı ayrıca doğrulanmalıdır.
 
 ES-053 iki sınırlı maket bloğunun birleşik çerçevedeki kutularını 0,1 birim ayrık, bitişik ve 0,1 birim örtüşür durumda karşılaştırır (tolerans 0,001 model birimi). Bu, gerçek yüzey teması veya çarpışma deneyi değildir.
 
@@ -26,3 +26,5 @@ ES-055 yerel PNG bölge aracının kullandığı gerçek ölçüm yordamına sen
 ES-056 yönü belirsiz Türkçe oyuncak robot komutunun açı bilgisini aynı yerel revizyona bağlı tutar. Kullanıcı sağ kolu açıkça seçmeden iki kol da değişmez; seçim sonrası gerçek ağdaki sağ kol dönüşü okunur. Aynı eski seçimin yeni revizyona uygulanması reddedilir. Sentetik incelenmiş ses metniyle aynı ayrıştırma yolu test edilir; canlı mikrofon değildir.
 
 ES-057 üç görünüşün ölçüm sonucunu 80 × 50 × 30 mm olarak korur. Bağımsız temsili kutu taslağı 90 × 50 × 30 mm olarak yazılır; yerel GLB okuyucusu 12 üçgeni ve metreye çevrilmiş üç ağ boyutunu yeniden ölçer. Bu bir dolu kutu temsili ve dosya denetimidir; gerçek nesnenin taraması, tarayıcı indirme veya üretim doğrulaması değildir.
+
+ES-058 bağımsız, sürümlü bir JSON taslağını gerçek yerel File nesnesiyle yeniden açar. Yeniden düzenlenen ağın boyutları okunur; bilinmeyen sürüm reddedilir. 1.024 bayt sınırını aşan dosya okunmaz, kaynak ölçüleri ve PNG bu biçime girmez. Gerçek dosya seçici ve indirme Windows üzerinde ayrıca doğrulanacaktır.

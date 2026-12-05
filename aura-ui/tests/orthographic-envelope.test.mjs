@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
+import { createEnvelopeMockup } from "../src/spatial/envelopeMockup.ts";
+import { readEnvelopeMockupProject, saveEnvelopeMockupProject } from "../src/spatial/envelopeMockupProject.ts";
 import { DEMO_REFERENCE_MM, DEMO_VIEWS, estimateOrthographicEnvelope, parseMeasurement, projectEnvelope } from "../src/spatial/orthographicEnvelope.ts";
 
 test("independently calibrated views yield consistent units and bounded projected geometry", () => {
@@ -49,6 +51,7 @@ test("production Vite panel uses Turkish labels and exposes drawing only on vali
     assert.match(initial, /Üç görünüşten yaklaşık kutu/);
     assert.match(initial, /Bilinen referans uzunluğu \(mm\)/);
     assert.match(initial, /Karton kutu örneğini doldur/);
+    assert.match(initial, /Kaydedilmiş kutu taslağını aç/);
     assert.match(initial, /type="file" accept="image\/png/);
     assert.doesNotMatch(initial, /<svg|<video|Temsili kutuyu GLB olarak indir/);
     const outcome = estimateOrthographicEnvelope(20, DEMO_VIEWS);
@@ -56,8 +59,14 @@ test("production Vite panel uses Turkish labels and exposes drawing only on vali
     assert.match(measured, /Kaynak: temsili karton kutu ölçüleri/);
     assert.match(measured, /Görünmeyen yüzeyler/);
     assert.equal(measured.match(/<polygon/g)?.length, 3);
-    const { default: Mockup } = await server.ssrLoadModule("/src/components/EnvelopeMockupEditor.tsx");
+    const { default: Mockup, EnvelopeMockupProjectReview } = await server.ssrLoadModule("/src/components/EnvelopeMockupEditor.tsx");
     const editor = renderToStaticMarkup(React.createElement(Mockup, { measured: outcome.dimensions }));
+    const local = renderToStaticMarkup(React.createElement(Mockup));
+    assert.match(local, /Yerel AURA taslağını seç/);
+    assert.doesNotMatch(local, /Düzenlenebilir taslağı kaydet|Hesaplanan ölçülere dön|Temsili kutuyu GLB olarak indir/);
+    assert.match(editor, /Düzenlenebilir taslağı kaydet/);
+    const reopened = await readEnvelopeMockupProject(saveEnvelopeMockupProject(createEnvelopeMockup({ width: 90, height: 55, depth: 30 })));
+    assert.match(renderToStaticMarkup(React.createElement(EnvelopeMockupProjectReview, { complete: reopened })), /90 × 55 × 30 mm/);
     assert.match(editor, /Taslak boyutları \(mm\)/);
     assert.match(editor, /80 × 50 × 30 mm/);
     assert.match(editor, /Temsili kutuyu GLB olarak indir/);
@@ -68,4 +77,25 @@ test("production Vite panel uses Turkish labels and exposes drawing only on vali
     assert.match(error, /role="status"/);
     assert.doesNotMatch(error, /<svg/);
   } finally { await server.close(); }
+});
+
+test("bounded project serializes only editable dimensions and rejects external fields and invalid bytes", async () => {
+  const original = createEnvelopeMockup({ width: 10000, height: 20.125, depth: 1 });
+  const saved = saveEnvelopeMockupProject(original);
+  const reopened = await readEnvelopeMockupProject(new File([saved], "örnek.json"));
+  assert.deepEqual(reopened, original);
+  assert.ok(Object.isFrozen(reopened.dimensionsMm));
+  const parsed = JSON.parse(await saved.text());
+  assert.deepEqual(Object.keys(parsed), ["format", "version", "unit", "dimensions"]);
+  for (const bad of [{ ...parsed, version: 2 }, { ...parsed, unit: "m" }, { ...parsed, png: "görsel" },
+    { ...parsed, dimensions: { ...parsed.dimensions, width: -1 } },
+    { ...parsed, dimensions: { ...parsed.dimensions, width: 20.1234 } },
+    { ...parsed, dimensions: { ...parsed.dimensions, height: "20" } }]) {
+    assert.equal(await readEnvelopeMockupProject(new Blob([JSON.stringify(bad)])), null);
+  }
+  assert.equal(await readEnvelopeMockupProject(new Blob([new Uint8Array([0xff, 0xff])])), null);
+  let read = false;
+  const tooBig = { size: 1025, async arrayBuffer() { read = true; return new ArrayBuffer(1025); } };
+  assert.equal(await readEnvelopeMockupProject(tooBig), null);
+  assert.equal(read, false);
 });
