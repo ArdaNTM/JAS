@@ -1,7 +1,7 @@
-import { Box3, BoxGeometry, Mesh, MeshStandardMaterial } from "three";
+import { Box3, BoxGeometry, Group, Mesh, MeshStandardMaterial } from "three";
 import { makeEnvelopeMockupMesh, type EnvelopeMockup } from "./envelopeMockup.ts";
 
-type Placement = Readonly<{ width: number; depth: number; x: number; z: number; lift: number }>;
+export type Placement = Readonly<{ width: number; depth: number; x: number; z: number; lift: number }>;
 const BASE_HEIGHT = 5;
 const TOLERANCE_MM = 0.001;
 const mm = (meters: number) => Math.round(meters * 1_000_000) / 1000;
@@ -12,15 +12,26 @@ export function parsePedestalNumber(text: string): number {
 }
 
 /** Analyze two actual, axis-aligned illustrative meshes in the same coordinate frame. */
-export function inspectEnvelopePedestal(draft: EnvelopeMockup, input: Placement) {
+export function makePedestalAssembly(draft: EnvelopeMockup, input: Placement) {
   const { width, depth, x, z, lift } = input;
   if (![width, depth].every(n => Number.isFinite(n) && n >= 1 && n <= 10_000)
     || ![x, z].every(n => Number.isFinite(n) && Math.abs(n) <= 10_000)
     || !Number.isFinite(lift) || Math.abs(lift) > 5_000) return null;
   const box = makeEnvelopeMockupMesh(draft);
-  const base = new Mesh(new BoxGeometry(width / 1000, BASE_HEIGHT / 1000, depth / 1000), new MeshStandardMaterial());
+  const base = new Mesh(new BoxGeometry(width / 1000, BASE_HEIGHT / 1000, depth / 1000), new MeshStandardMaterial({ color: "#697d8b" }));
   box.position.set(x / 1000, (BASE_HEIGHT + lift + draft.dimensionsMm.height / 2) / 1000, z / 1000);
   base.position.y = BASE_HEIGHT / 2000;
+  base.name = "Temsili kaide";
+  const assembly = new Group();
+  assembly.name = "Temsili kutu ve kaide";
+  assembly.add(base, box);
+  return { assembly, base, box };
+}
+
+export function inspectEnvelopePedestal(draft: EnvelopeMockup, input: Placement) {
+  const built = makePedestalAssembly(draft, input);
+  if (!built) return null;
+  const { base, box } = built;
   try {
     const a = new Box3().setFromObject(base, true);
     const b = new Box3().setFromObject(box, true);

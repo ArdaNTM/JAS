@@ -59,6 +59,7 @@ const rows = [
   ["ES-057", "biçim", "otomatik", "Temsili çevre kutusu", "Üç kalibre görünüşün 80 × 50 × 30 mm sonucunu taslağa al, genişliği 90 mm yap ve GLB dosyasını yeniden aç.", "Ölçüm 80 mm olarak kalırken GLB ağının genişliği 90 mm olmalı; üç eksen metreye dönüştürülmeli; geçersiz taslak reddedilmeli.", "Ölçüm ve taslak boyutları, yeniden açılan ağ boyutları ve üçgen sayısı"],
   ["ES-058", "biçim", "otomatik", "Yerel düzenlenebilir kutu dosyası", "Kalibre temsili kutuyu ayrı JSON olarak kaydet, File olarak aç ve yüksekliği ikinci kez düzenle.", "Düzenleme kaynak ölçülerini değiştirmez; yeni ağ boyutları okunur; bilinmeyen sürüm reddedilir.", "Dosya bayt sayısı, yeniden açılan ölçüler ve yeniden düzenlenen ağ sınırı"],
   ["ES-059", "montaj", "otomatik", "Temsili kutu ve kaide", "Kutuyu 15 mm yana kaydır, 2 mm boşluk bırak, sonra dikeyde 2 mm içe geçir ve yatayda ayır.", "Ağ sınırları bir sağ taşma, boşluk, iç içe geçme ve yatayda ayrılma göstermeli; kaynak kutu boyutu değişmemeli.", "Dört yerleşim raporu, yan taşma, ölçü ve geçersiz girdi reddi"],
+  ["ES-060", "biçim", "otomatik", "İncelenen kutu ve kaide", "Kutunun onaylanan 12 mm sağ, 8 mm ön ve 3 mm yukarı yerleşimini ayrı GLB yazıp yeniden aç.", "İki ağ, adları, metre dönüşümleri, 3 mm dikey boşluk ve 24 üçgen korunmalı; kaynak taslak değişmemeli.", "Yeniden açılan GLB konumları, ağdan ölçülen boşluk ve özgün taslak"],
 ];
 
 export const engineeringTasks = Object.freeze(rows.map(([id, area, evidence, fixture, input, check, artifact]) =>

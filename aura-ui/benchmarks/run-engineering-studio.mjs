@@ -7,7 +7,7 @@ import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { DEMO_REFERENCE_MM, DEMO_VIEWS, estimateOrthographicEnvelope, projectEnvelope } from "../src/spatial/orthographicEnvelope.ts";
 import { createEnvelopeMockup, makeEnvelopeMockupMesh } from "../src/spatial/envelopeMockup.ts";
 import { readEnvelopeMockupProject, saveEnvelopeMockupProject } from "../src/spatial/envelopeMockupProject.ts";
-import { inspectEnvelopePedestal } from "../src/spatial/envelopePedestal.ts";
+import { inspectEnvelopePedestal, makePedestalAssembly } from "../src/spatial/envelopePedestal.ts";
 import { measureStillRegion } from "../src/spatial/orthographicStill.ts";
 import { engineeringTasks } from "./engineering-studio.v1.mjs";
 import { makeCreativeScene } from "../src/components/creativeScenes.ts";
@@ -344,6 +344,45 @@ const cases = {
     assert.deepEqual(draft.dimensionsMm, { width: 80, height: 50, depth: 30 });
     assert.equal(inspectEnvelopePedestal(draft, { ...centered, depth: 0 }), null);
     return { contact, gap, intersection, outside, draft: draft.dimensionsMm };
+  },
+  "ES-060": async () => {
+    const draft = createEnvelopeMockup({ width: 80, height: 50, depth: 30 });
+    const placement = { width: 100, depth: 50, x: 12, z: -8, lift: 3 };
+    assert.equal(inspectEnvelopePedestal(draft, placement).clearance, 3);
+    const previous = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => {
+          this.result = value;
+          this.onloadend?.();
+        });
+      }
+    };
+    try {
+      const bytes = await exportCreativeGlb(makePedestalAssembly(draft, placement).assembly);
+      const { parts, assembly } = readLocalGlbModel(bytes);
+      assert.equal(parts.length, 2);
+      assert.deepEqual(parts.map(part => part.totalTriangles), [12, 12]);
+      assert.equal(assembly.totalTriangles, 24);
+      const jsonLength = new DataView(bytes).getUint32(12, true);
+      const { nodes } = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 20, jsonLength)));
+      const group = nodes.find(node => node.name === "Temsili kutu ve kaide");
+      const [base, box] = group.children.map(index => nodes[index]);
+      assert.deepEqual([base.name, box.name], ["Temsili kaide", "Temsili çevre kutusu"]);
+      const translation = node => node.translation ?? node.matrix?.slice(12, 15) ?? [0, 0, 0];
+      translation(base).forEach((value, i) => near(value, [0, 0.0025, 0][i]));
+      translation(box).forEach((value, i) => near(value, [0.012, 0.033, -0.008][i]));
+      const heights = assembly.points.map(point => point[1]);
+      const split = parts[0].points.length;
+      const gapM = Math.min(...heights.slice(split)) - Math.max(...heights.slice(0, split));
+      near(gapM, 0.003);
+      assert.deepEqual(draft.dimensionsMm, { width: 80, height: 50, depth: 30 });
+      return { names: [base.name, box.name], translationsM: [translation(base), translation(box)],
+        gapMm: Math.round(gapM * 1_000_000) / 1000, triangles: assembly.totalTriangles, bytes: bytes.byteLength };
+    } finally {
+      if (previous === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = previous;
+    }
   },
 };
 
