@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getActivationReadiness } from "../api/client";
+import MobileReadinessBoundary from "./MobileReadinessBoundary";
 import { compositionSignalLabel, faceReviewReadinessNotice, parseActivationReadiness, type ReadinessId, type ReadinessItem } from "./activationReadiness";
 
 const names: Record<ReadinessId, [string, string, string]> = {
@@ -53,5 +54,6 @@ export default function ActivationReadinessPanel() {
       {id === "face_review" && <p>{faceReviewReadinessNotice}</p>}
       <p>{names[id][2]}</p>
     </article>)}
+    <MobileReadinessBoundary localReportReceived={results !== null} />
   </section>;
 }

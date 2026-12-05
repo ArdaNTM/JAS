@@ -53,3 +53,7 @@ Temel #317: etkin el oturumunda kare hazırlama/çıkarım ayrımı ve sabit tut
 3. Ayrı bir test TXT dosyasında kaynak bağlamını aç, farkı denetle ve ayrı kopya indir. Klavyeyle panel sekmelerini kontrol et. Bu canlı adımların kabulü henüz yapılmadı; sentetik bileşim testi gerçek mikrofon, kamera veya ekran okuyucu sonucu değildir.
 - Yüz hazırlığı kartı kısmi, tekrar eden veya çelişkili yerel hazırlık raporlarını göstermeyi reddeder. Yapılandırılmış sonucu kamera izni, canlılık, yüz doğrulaması ya da Owner Passkey oturumu olarak yorumlanmaz; mevcut salt okunur kontrol yeni bir izin veya sensör kullanmaz. Canlı Windows doğrulaması bekliyor.
 - Salt okunur hazırlık kaynağı: Core’un bildirdiği yapılandırma isteği ve bileşen bulguları ayrı görüntülenir. Yüz bileşeninin bulunması, model yapılandırması, kamera izni ve canlı Owner doğrulaması aynı şey değildir. Eski Core yalnız özet verirse ayrıntılar bilinmiyor olarak kalır.
+
+### Telefon ve tablet erişimi: canlı kabul koşulları
+- Owner yerel hazırlık paneli, Core raporu alınmış olsa bile mobil erişimi doğrulanmış göstermez. Şifreli bağlantı, kısa ömürlü oturum, cihaza özel izin ve iptal koşullarını ayrı ve doğrulanmamış olarak listeler.
+- Otomatik kanıt: gerçek panelin ve rapor-alındı görünümünün SSR denemesi. Bu ek herhangi bir ağ çağrısı, bilet üretimi, izin ya da eşleştirme yapmaz; fiziksel telefon/tablet kabulü bekliyor.
