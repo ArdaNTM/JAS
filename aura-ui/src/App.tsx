@@ -21,6 +21,7 @@ import LocalAsteroidPreview from "./components/LocalAsteroidPreview";
 import { isAsteroidPreviewRequest } from "./spatial/asteroidFlight";
 import LocalDocumentPreview from "./components/LocalDocumentPreview";
 import LocalWindowPreview from "./components/LocalWindowPreview";
+import LocalImageRegionOcr from "./components/LocalImageRegionOcr";
 import LocalGlbPreview from "./components/LocalGlbPreview";
 import ScheduleDraftPreview from "./components/ScheduleDraftPreview";
 import { useDiskWarning } from "./automation/useDiskWarning";
@@ -1104,7 +1105,7 @@ export default function App() {
         </section><ChatTranscript turns={chatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active}
           conversationStartBlocked={blocked || micCapturing || continuousVoice.active} /></>,
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
-        image: <><LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /></>,
+        image: <><LocalWindowPreview /><LocalImageRegionOcr /><LocalGlbPreview /><OfflinePhotoStudio /></>,
         games: <LocalAsteroidPreview />,
         documents: <LocalDocumentPreview />,
         agenda: <LocalCalendarPreview />,
