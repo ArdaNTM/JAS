@@ -19,7 +19,7 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   const report = JSON.parse(output);
   assert.equal(report.comparedToAstra, false);
   assert.equal(report.results.length, engineeringTasks.length);
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 10);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 11);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");
@@ -48,4 +48,7 @@ test("integrated benchmark checks actual reopened robot project, mesh and GLB", 
   assert.deepEqual(armIds, ["toy.arm.left", "toy.arm.right"]);
   assert.deepEqual(openedAngles, { "toy.arm.left": 0, "toy.arm.right": 30 });
   assert.equal(redoScale, 120);
+  const envelope = report.results.find(t => t.id === "ES-054").actual;
+  assert.deepEqual(envelope.dimensionsMm, { width: 80, height: 50, depth: 30 });
+  assert.equal(envelope.rejectedDifferenceMm, 10);
 });

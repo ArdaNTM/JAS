@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, Quaternion, Vector3 } from "three";
 import { reviewCreativePartMesh } from "../src/components/creativeMeshReview.ts";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
+import { DEMO_REFERENCE_MM, DEMO_VIEWS, estimateOrthographicEnvelope, projectEnvelope } from "../src/spatial/orthographicEnvelope.ts";
 import { engineeringTasks } from "./engineering-studio.v1.mjs";
 import { makeCreativeScene } from "../src/components/creativeScenes.ts";
 import { exportCreativeGlb } from "../src/components/creativeGlb.ts";
@@ -220,6 +221,21 @@ const cases = {
     } finally {
       [base, compared].forEach(part => { part.geometry.dispose(); part.material.dispose(); });
     }
+  },
+  "ES-054": () => {
+    const measured = estimateOrthographicEnvelope(DEMO_REFERENCE_MM, DEMO_VIEWS);
+    assert.equal(measured.kind, "envelope");
+    assert.deepEqual(measured.dimensions, { width: 80, height: 50, depth: 30 });
+    const faces = projectEnvelope(measured.dimensions);
+    assert.equal(faces.length, 3);
+    const rejected = estimateOrthographicEnvelope(DEMO_REFERENCE_MM, {
+      ...DEMO_VIEWS, top: { ...DEMO_VIEWS.top, horizontalPx: 360 },
+    });
+    assert.equal(rejected.kind, "disagreement");
+    assert.equal(rejected.axis, "width");
+    assert.equal("dimensions" in rejected, false);
+    return { dimensionsMm: measured.dimensions, mmPerPixel: measured.mmPerPixel,
+      faces: faces.length, rejectedAxis: rejected.axis, rejectedDifferenceMm: rejected.estimate.delta };
   },
 };
 

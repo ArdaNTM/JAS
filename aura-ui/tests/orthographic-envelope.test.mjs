@@ -1,0 +1,62 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { DEMO_REFERENCE_MM, DEMO_VIEWS, estimateOrthographicEnvelope, parseMeasurement, projectEnvelope } from "../src/spatial/orthographicEnvelope.ts";
+
+test("independently calibrated views yield consistent units and bounded projected geometry", () => {
+  const result = estimateOrthographicEnvelope(DEMO_REFERENCE_MM, DEMO_VIEWS);
+  assert.equal(result.kind, "envelope");
+  assert.deepEqual(result.dimensions, { width: 80, height: 50, depth: 30 });
+  assert.deepEqual(result.mmPerPixel, { front: .5, side: 1/3, top: .25 });
+  const tolerable = estimateOrthographicEnvelope(20, { ...DEMO_VIEWS, top: { ...DEMO_VIEWS.top, horizontalPx: 324 } });
+  assert.equal(tolerable.kind, "envelope");
+  assert.equal(tolerable.dimensions.width, 81);
+  assert.equal(tolerable.estimates.width.delta, 1);
+  const corners = projectEnvelope(result.dimensions).map(polygon => polygon.split(" "));
+  assert.equal(corners.length, 3);
+  assert.ok(corners.every(face => new Set(face).size === 4 && face.every(point => {
+    const [x, y] = point.split(",").map(Number);
+    return x >= 0 && x <= 320 && y >= 0 && y <= 188;
+  })));
+});
+
+test("rejects impossible input and reports mismatched axis without drawing a box", () => {
+  assert.ok(Number.isNaN(parseMeasurement("1e3")));
+  assert.ok(Number.isNaN(parseMeasurement("  ")));
+  assert.equal(parseMeasurement(" 20,5 "), 20.5);
+  assert.equal(parseMeasurement("20.5"), 20.5);
+  assert.equal(estimateOrthographicEnvelope(Infinity, DEMO_VIEWS).kind, "reference");
+  assert.deepEqual(estimateOrthographicEnvelope(20, { ...DEMO_VIEWS, side: { ...DEMO_VIEWS.side, scalePx: 9 } }), { kind: "view", view: "side" });
+  assert.deepEqual(estimateOrthographicEnvelope(20, { ...DEMO_VIEWS, front: { ...DEMO_VIEWS.front, horizontalPx: 1 } }), { kind: "range", axis: "width" });
+  const mismatched = estimateOrthographicEnvelope(20, { ...DEMO_VIEWS, top: { ...DEMO_VIEWS.top, horizontalPx: 360 } });
+  assert.equal(mismatched.kind, "disagreement");
+  assert.equal(mismatched.axis, "width");
+  assert.deepEqual(mismatched.estimate, { first: 80, second: 90, delta: 10, tolerance: 1.7 });
+  assert.equal("dimensions" in mismatched, false);
+});
+
+test("production Vite panel uses Turkish labels and exposes drawing only on valid report", async () => {
+  const { default: React } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createServer } = await import("vite");
+  const server = await createServer({
+    root: fileURLToPath(new URL("..", import.meta.url)), configFile: false,
+    server: { middlewareMode: true, ws: false }, appType: "custom", esbuild: { jsx: "automatic" },
+  });
+  try {
+    const { default: Panel, OrthographicEnvelopeResult } = await server.ssrLoadModule("/src/components/LocalOrthographicEnvelope.tsx");
+    const initial = renderToStaticMarkup(React.createElement(Panel));
+    assert.match(initial, /Üç görünüşten yaklaşık kutu/);
+    assert.match(initial, /Bilinen referans uzunluğu \(mm\)/);
+    assert.match(initial, /Karton kutu örneğini doldur/);
+    assert.doesNotMatch(initial, /<svg|type="file"|<video/);
+    const outcome = estimateOrthographicEnvelope(20, DEMO_VIEWS);
+    const measured = renderToStaticMarkup(React.createElement(OrthographicEnvelopeResult, { outcome, sample: true }));
+    assert.match(measured, /Kaynak: temsili karton kutu ölçüleri/);
+    assert.match(measured, /Görünmeyen yüzeyler/);
+    assert.equal(measured.match(/<polygon/g)?.length, 3);
+    const error = renderToStaticMarkup(React.createElement(OrthographicEnvelopeResult, { outcome: { kind: "reference" }, sample: false }));
+    assert.match(error, /role="status"/);
+    assert.doesNotMatch(error, /<svg/);
+  } finally { await server.close(); }
+});

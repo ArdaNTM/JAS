@@ -53,6 +53,7 @@ const rows = [
   ["ES-051", "geometri", "otomatik", "Masa lambası", "Seçili abajurun yüzey ağını incele; temsili açık yüzeyle karşılaştır.", "Abajurda açık kenar bulunmamalı; açık yüzeyin üç dış kenarı raporlanmalı.", "İki yüzey ağı raporu"],
   ["ES-052", "biçim", "otomatik", "Oyuncak robot", "Sağ kolu düzenle, ölçeği büyüt ve geri al. Yerel taslak dosyasını yeniden aç; yüzey ağını incele ve GLB yazıp aç.", "Düzenleme geçmişi, iki kararlı parça kimliği ve sahnedeki iki kol dönüşümü korunmalı; yüzey inceleme aynı açılan tasarımdan gelmeli.", "Yerel taslak özeti, parça yüzey raporu ve okunan GLB dönüşümleri"],
   ["ES-053", "montaj", "otomatik", "İki bloklu masa maketi", "İki sabit model bloğunu 0,1 birim arada, bitişik ve 0,1 birim örtüşür yerleştir.", "Ortak model eksenlerindeki kutu incelemesi üç durumu ayrı göstermeli.", "Üç kutu ilişkisi ve 0,001 model birimi toleransı"],
+  ["ES-054", "yeniden-oluşturma", "otomatik", "Karton kutu örneği", "Ön, yan ve üst görünüşün ayrı piksel ölçekleriyle yaklaşık kutu çıkar; üste bilinçli yanlış genişlik gir.", "20 mm referansla 80 × 50 × 30 mm kutu; üç çizim yüzü; tutarsızlıkta kutu yok.", "Üç kalibrasyon oranı, çevre kutusu ve ret nedeni"],
 ];
 
 export const engineeringTasks = Object.freeze(rows.map(([id, area, evidence, fixture, input, check, artifact]) =>

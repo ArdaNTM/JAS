@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T16:06:19.363481+00:00",
-  "git_commit": "969904add3552158082792a6a581b51d83325c13",
+  "generated_at": "2026-12-05T16:37:32.091670+00:00",
+  "git_commit": "373f9139c62fc920a1db98643892de525281e3c3",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:2c2caa5be84a9ad8b77251b8c190e2a64a94fe1f1719a43304d2815aba9940d0",
-  "file_count": 636,
+  "release_digest": "sha256:32c2b23fdc9b265c480d5bd802be28e8ca75bafca3bd97692c21a55627919e84",
+  "file_count": 638,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "2b5b5950eaddbe37fc140bb10cb7733311f3ee352f01376aa443b0ec97c295c9"
+      "sha256": "3e68d9c5b464568dbcd4a56f4400b05631cd405b55fd0f10578abd2a8dc93c71"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -315,6 +315,10 @@
     {
       "path": "aura-ui/src/components/LocalMotionPilot.tsx",
       "sha256": "4625ad05a58269e6530710056345f932addef00357a865092ba8a834c9e7e4fe"
+    },
+    {
+      "path": "aura-ui/src/components/LocalOrthographicEnvelope.tsx",
+      "sha256": "9e5630c6710445402a2e3dda0b5d8c76e16afa5fd6dd68d2c4a603f0fe05028e"
     },
     {
       "path": "aura-ui/src/components/localPanelIntent.ts",
@@ -591,6 +595,10 @@
     {
       "path": "aura-ui/src/spatial/offlineSceneHandSession.ts",
       "sha256": "e7ee47e5f6401a40d39967be7ac9e60b4862f1b8702e4c95b2d240127709e06a"
+    },
+    {
+      "path": "aura-ui/src/spatial/orthographicEnvelope.ts",
+      "sha256": "5a1a68af1926694cf83c8a5c0076bfe1f6cd0bb3bb0e6e49c554ee8bd549b4a4"
     },
     {
       "path": "aura-ui/src/spatial/sceneCameraOcr.ts",
