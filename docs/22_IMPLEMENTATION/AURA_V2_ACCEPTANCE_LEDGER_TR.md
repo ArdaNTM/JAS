@@ -127,3 +127,7 @@ Kullanıcı panelin içindeki “Panel konumu” seçenekleriyle aynı açık pa
 ### Türkçe canlı seste tamamlanmamış kaydı ve ses dışı metni ayırma
 
 Yalnız konuşma sonunu algılayan tarayıcı döngüsünün kapattığı güncel kayıt yerel tanımaya gider. Tarayıcı erken kapatırsa veya konuşma modu AURA'nın sesini oynatıyorsa istem dışı kayıt yeni tura gönderilmez. Noktalama, müzik simgeleri ve boş tanıma sonucu taslak, yeni sohbet turu veya başarılı süre ölçümü oluşturmaz; Türkçe harfler ve yalnız sayıdan oluşan geçerli yanıtlar korunur. Her iki yerel tanıma yolu ve eski PCM hata yanıtının oturum sınırı otomatik sınandı. Canlı mikrofon, yankı ve Windows doğrulaması bekliyor.
+
+### Ses taslağında satırları koruma
+
+Yerel ses metni incelenip düzeltilince paragraflar hem Sohbet hem de Görev / 3B taslağında görünür ve düzenlenebilir. Çok satırlı bir bölüm mevcut taslaktan satır sonuyla ayrılır. Ekleme göndermez; Enter veya ayrı gönderme düğmesi eski gönderme yolunu kullanır. Shift + Enter yeni satır ekler; giriş yöntemi onayı veya tuş tekrarı gönderme başlatmaz. Türkçe önizleme ve tuş sınırları otomatik sınandı; canlı Windows ve fiziksel klavye/mikrofon ayrıca doğrulanır.

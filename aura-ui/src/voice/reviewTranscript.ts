@@ -4,7 +4,8 @@ export const COMPOSER_TEXT_LIMIT = 4000;
 export function appendReviewedText(current: string, reviewed: string): string | null {
   const part = reviewed.trim();
   if (!part) return null;
-  const draft = current.trim() ? current.trimEnd() + " " + part : part;
+  const separator = /[\r\n]/u.test(current.trim() + part) ? "\n" : " ";
+  const draft = current.trim() ? current.trimEnd() + separator + part : part;
   return draft.length <= COMPOSER_TEXT_LIMIT ? draft : null;
 }
 
@@ -38,4 +39,13 @@ export function stageVoiceReview(
 ): ReviewedTranscript | null {
   const text = transcript.trim();
   return pending ?? (text ? { text, source } : null);
+}
+
+/** Match the old Enter-to-submit behavior without treating IME confirmation as submit. */
+export function composerSubmitKey(event: Readonly<{
+  key: string; keyCode: number; isComposing: boolean; shiftKey: boolean;
+  ctrlKey: boolean; altKey: boolean; metaKey: boolean; repeat: boolean;
+}>): boolean {
+  return event.key === "Enter" && event.keyCode !== 229 && !event.isComposing
+    && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat;
 }
