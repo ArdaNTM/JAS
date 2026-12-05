@@ -194,3 +194,18 @@
 #root .astral-dashboard :is(#aura-main-workspace, #aura-composer):focus-visible {
   outline:2px solid #98f6ff; outline-offset:3px;
 }
+
+.astral-workspace-nav {
+  z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px 18px; margin: 14px 0 0; padding: 8px 12px;
+  border: 1px solid var(--astral-line); border-radius: 12px; background: #081625;
+}
+.astral-workspace-switch { display: flex; flex-wrap: wrap; gap: 6px; }
+#root .astral-workspace-switch button[aria-pressed=true] {
+  box-shadow: inset 0 -3px 0 #75eef5; font-weight: 650;
+}
+.astral-composer-jump {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 0 5px;
+  color: #b6ecf3; font-size: 13px; text-decoration: underline; text-underline-offset: 3px;
+}
+.astral-composer-jump:focus-visible { outline: 2px solid #98f6ff; outline-offset: 3px; border-radius: 3px; }
