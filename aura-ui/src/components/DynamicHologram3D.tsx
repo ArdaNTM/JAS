@@ -6,6 +6,8 @@ import SceneHandModelCheck from "./SceneHandModelCheck";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { HologramAction } from "./hologramIntent";
 import * as THREE from "three";
+import { hologramIsStill } from "./hologramDrawPolicy";
+import { createAstralFrameScheduler } from "./astralFrameScheduler";
 import { sceneDrawingDensity } from "./sceneDrawingDensity";
 import { CanvasHologramRenderer } from "./CanvasHologramRenderer";
 import { createMotorScenePoseCache } from "./motorScenePoseCache";
@@ -254,10 +256,10 @@ function makeModel(id: VisualizationModelId, target: string) {
 }
 
 const labels: Record<VisualizationModelId, string> = {
-  "procedural-object-v1": "PROCEDURAL OBJECT",
-  "gear-v1": "GEAR ASSEMBLY",
-  "sphere-v1": "SPHERE MODEL",
-  "motor-v1": "MOTOR ASSEMBLY",
+  "procedural-object-v1": "YORDAMSAL NESNE",
+  "gear-v1": "DİŞLİ TAKIMI",
+  "sphere-v1": "KÜRE MODELİ",
+  "motor-v1": "MOTOR MONTAJI",
   "house-v1": "MİMARİ KONSEPT",
   "character-v1": "KARAKTER KONSEPTİ",
   "toy-robot-v1": "OYUNCAK ROBOT KONSEPTİ",
@@ -293,6 +295,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const [canvasPreview, setCanvasPreview] = useState(false);
   const [economyDrawing, setEconomyDrawing] = useState(false);
   const economyDrawingRef = useRef(false);
+  const invalidateScene = useRef<() => void>(() => {});
   const refreshDrawingDensity = useRef<() => void>(() => {});
   const [playing, setPlaying] = useState(() => !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [speed, setSpeed] = useState(1);
@@ -377,10 +380,12 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const seek = (value: number) => {
     crankRef.current = wrapEngineCycle(value);
     setAngle(Math.round(crankRef.current) % 720);
+    invalidateScene.current();
   };
   const hotspotRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const modes = useRef({ exploded, thermal, wireframe, playing, speed, selected, flow, creativePartId: designPart?.id });
   modes.current = { exploded, thermal, wireframe, playing, speed, selected, flow, creativePartId: designPart?.id };
+  useEffect(() => { invalidateScene.current(); }, [exploded, thermal, wireframe, playing, speed, selected, flow, designPart?.id]);
   useImperativeHandle(ref, () => ({
     perform(action) {
       if (!active || unavailable || !hostRef.current?.querySelector("canvas")) return false;
@@ -414,7 +419,6 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     let dragging = false;
     let lastX = 0;
     let lastY = 0;
-    let frame = 0;
     let dragDistance = 0;
 
     const scene = new THREE.Scene();
@@ -475,6 +479,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       model.rotation.set(.16,-.45,0);
       camera.position.z = initialDepth;
       camera.lookAt(0, 0, 0);
+      invalidateScene.current();
     };
     const projected = new THREE.Vector3();
     const offset = new THREE.Vector3();
@@ -520,6 +525,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       camera.aspect = width / height;
       camera.zoom = modelId === "motor-v1" || creative ? Math.min(1, camera.aspect / .92) : 1;
       camera.updateProjectionMatrix();
+      invalidateScene.current();
     };
 
     const observer = new ResizeObserver(resize);
@@ -546,9 +552,12 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       model.rotation.x = THREE.MathUtils.clamp(
         model.rotation.x, -Math.PI * 0.48, Math.PI * 0.48
       );
+      invalidateScene.current();
     };
     const pickPart = (x: number, y: number) => {
       if (!(modelId === "motor-v1" || creative)) return;
+      model.updateMatrixWorld(true);
+      camera.updateMatrixWorld(true);
       pointer.set(x * 2 - 1, 1 - y * 2);
       raycaster.setFromCamera(pointer, camera);
       for (const hit of raycaster.intersectObject(model, true)) {
@@ -568,6 +577,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       if (preview.selection) pickPart(preview.selection.x, preview.selection.y);
       model.rotation.y += preview.yaw;
       model.rotation.x = THREE.MathUtils.clamp(model.rotation.x + preview.pitch, -Math.PI * 0.48, Math.PI * 0.48);
+      if (preview.yaw || preview.pitch) invalidateScene.current();
       return true;
     };
     const up = (event: PointerEvent) => {
@@ -577,10 +587,12 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       }
       dragging = false;
       canvas.style.cursor = "grab";
+      invalidateScene.current();
     };
     applySceneTurn.current = delta => {
       if (disposed || !active) return false;
       model.rotation.y = (model.rotation.y + delta) % (2 * Math.PI);
+      invalidateScene.current();
       return true;
     };
     applySceneZoom.current = delta => {
@@ -589,6 +601,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         camera.position.z + delta, 3, 25
       );
       camera.updateProjectionMatrix();
+      invalidateScene.current();
       return true;
     };
     const wheel = (event: WheelEvent) => {
@@ -603,18 +616,29 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     canvas.addEventListener("wheel", wheel, { passive: false });
 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let last = performance.now();
+    let last: number | null = null;
+    let lastVisual: ReturnType<typeof readAppearance> | null = null;
+    let transitionUntil = 0;
+    let transitioning = false;
+    function readAppearance() {
+      const { exploded, thermal, wireframe, selected, flow, creativePartId } = modes.current;
+      return { exploded, thermal, wireframe, selected, flow, creativePartId };
+    }
     let motion = 0;
     let lastTelemetry = 0;
     const motorPoses = modelId === "motor-v1" ? createMotorScenePoseCache() : null;
-    const animate = () => {
-      if (disposed) return;
-      frame = requestAnimationFrame(animate);
-      const now = performance.now();
-      const dt = Math.min(.05,(now-last)/1000); last=now;
-      if (document.hidden) return;
+    const animate = (now: number) => {
+      const dt = last === null ? 0 : Math.max(0, Math.min(.05, (now - last) / 1000));
+      last = now;
       const mode = modes.current;
-      if (!reduced.matches) motion += dt;
+      const appearance = readAppearance();
+      if (lastVisual !== null && Object.keys(appearance).some(key => {
+        const name = key as keyof typeof appearance;
+        return appearance[name] !== lastVisual?.[name];
+      })) transitionUntil = now + 480;
+      lastVisual = appearance;
+      transitioning = !reduced.matches && now < transitionUntil;
+      if (!reduced.matches && (!creative || transitioning)) motion += dt;
       if (modelId === "motor-v1" && active && mode.playing) {
         crankRef.current = wrapEngineCycle(crankRef.current + dt * 85 * mode.speed);
         if (now - lastTelemetry > 90) {
@@ -627,7 +651,8 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       const degrees = crankRef.current;
       const poses = motorPoses?.(degrees);
       const showFlow = mode.flow && !mode.exploded;
-      const blend = reduced.matches ? 1 : 1-Math.exp(-dt*7);
+      // Finish the final render at exact coordinates/colors before stopping the loop.
+      const blend = transitioning ? 1 - Math.exp(-dt * 7) : 1;
       for (const {part, base, direction} of parts) {
         part.position.lerp(offset.copy(base).addScaledVector(direction, mode.exploded ? .85 : 0), blend);
       }
@@ -688,11 +713,33 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         button.style.visibility = Math.abs(projected.x)<.88 && Math.abs(projected.y)<.86 && projected.z > -1 && projected.z < 1 ? "visible" : "hidden";
       }
     };
-    animate();
+    const drawKind = modelId === "motor-v1" ? "motor" : creative ? "editable" : "ambient";
+    const isStill = () => hologramIsStill(drawKind, transitioning, active && modes.current.playing, dragging, reduced.matches);
+    const frames = createAstralFrameScheduler({
+      request: callback => window.requestAnimationFrame(callback),
+      cancel: token => window.cancelAnimationFrame(token),
+      hidden: () => document.hidden,
+      staticFrame: isStill,
+    }, now => {
+      animate(now);
+      if (isStill()) last = null;
+    });
+    const onVisibilityChange = () => {
+      last = null; // No elapsed hidden time is applied to scene rotation or the crank.
+      frames.visibilityChanged();
+    };
+    const onMotionChange = () => frames.invalidate();
+    invalidateScene.current = frames.invalidate;
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    reduced.addEventListener("change", onMotionChange);
+    frames.invalidate();
 
     return () => {
       disposed = true;
-      cancelAnimationFrame(frame);
+      frames.dispose();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      reduced.removeEventListener("change", onMotionChange);
+      invalidateScene.current = () => {};
       observer.disconnect();
       cameraReset.current = () => {};
       refreshDrawingDensity.current = () => {};

@@ -123,3 +123,7 @@ Kabul edilen bir konuşma turunda ilk metne ek olarak, ilk metin ile başarılı
 ### Astral sistem panelinin pencere içindeki konumu
 
 Kullanıcı panelin içindeki “Panel konumu” seçenekleriyle aynı açık paneli sol veya sağ kenara alabilir. Seçim, panel ve sekme arasında gezinirken bu pencerenin açık çalışma oturumunda korunur; yeniden yüklemede sağ kenardan başlar. İçerik, aktif sekme ve klavye odağı konum değişirken yerinden çıkarılmaz. Dar pencerede panel tam genişlikte açılır; kısa pencerede başlık, sekmeler ve içerik birlikte kaydırılabilir. Bu tek pencere yerleşimidir; bağımsız pencere ya da monitör yönetimi değildir. Konum değiştirmek cihaz, ağ isteği veya kalıcı kayıt başlatmaz. Doğrulamada dar/geniş ve kısa pencerede yön tuşlarıyla konum seçimi, aktif sekmenin korunması ve Escape ile kapanış ayrı gözlenir.
+
+### 3B sahne yalnız gerektiğinde yeniden çizilir
+
+Ev ve benzeri sabit yerel sahneler ilk çizimden sonra boşta kare istemez. Fare, el hareketi, yakınlaştırma, görünüm, boyut veya parça değişikliği çizimi yeniden başlatır; kısa parça geçişinden sonra tam konum çizilir. Duraklatılmış motor ve azaltılmış animasyon da boşta bekleyebilir; kullanıcının çalıştırdığı motor animasyonu görünürken devam eder. Gizli sekmede çizim iptal edilir ve dönüşte geçen gizli süre konuma uygulanmaz. Kamera ve algılama davranışı değişmez. Zamanlayıcı ve gerçek giriş bağlantıları otomatik sınandı; canlı Windows GPU, kare süresi ve el akıcılığı ölçülmedi.
