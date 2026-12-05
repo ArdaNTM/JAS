@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T20:06:54.345707+00:00",
-  "git_commit": "f17ad5432be9cbd9caf7a21fe8bbf78c824391da",
+  "generated_at": "2026-12-05T20:36:48.268262+00:00",
+  "git_commit": "71c9a75f5a7b81c47856c5ec6f80783b9d95608f",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:296a99005f280a1658621171c35b2e420cab03a99539fe2ccd3ba85015c5f0e6",
-  "file_count": 637,
+  "release_digest": "sha256:d4406ee90455cfb197987e6630b639e4805590b3fcad2d93cc24e0870377f7c2",
+  "file_count": 638,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "54fad86b511a6318755ee34b9aeb9f2bedf0d8c0d584718ca88e935952faceac"
+      "sha256": "39d42dc3d456427d91403115dc3ff17a2a432f3784e3cc7e695e18b338d90afa"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -313,6 +313,10 @@
       "sha256": "4625ad05a58269e6530710056345f932addef00357a865092ba8a834c9e7e4fe"
     },
     {
+      "path": "aura-ui/src/components/LocalNavigationHelp.tsx",
+      "sha256": "33d33ba6dce17e3920f708a89f0a321a17709278649a1f09696d3914b16a0d68"
+    },
+    {
       "path": "aura-ui/src/components/localPanelIntent.ts",
       "sha256": "4584d19ce529d0477bd23f2ac15b638ccd61976e7a9272c20c9684e618092c46"
     },
@@ -414,7 +418,7 @@
     },
     {
       "path": "aura-ui/src/components/VoiceTranscriptReview.tsx",
-      "sha256": "7dde7ef99d8cfa78459c128701fd04cbb24c1d956bc768e62df720a055bee70d"
+      "sha256": "fd9288dcc044fc6e502799668a43b83c06953be70ae4fcfee50920b78bb859d3"
     },
     {
       "path": "aura-ui/src/developer/localPatchReview.ts",
@@ -670,7 +674,7 @@
     },
     {
       "path": "aura-ui/src/voice/reviewTranscript.ts",
-      "sha256": "2cadde510a51c381333d6f4b58a7f050c8a2f7a478a1aa207d666269162b7dc2"
+      "sha256": "2c3dcf0d073b25a2c6217667d8ffb1a55b49dcb87d13d36bc2fe75c92e626c41"
     },
     {
       "path": "aura-ui/src/voice/sessionState.ts",
