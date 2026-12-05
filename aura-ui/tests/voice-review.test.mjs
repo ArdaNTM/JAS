@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { stageVoiceReview, voiceHudShortcut } from "../src/voice/reviewTranscript.ts";
+import { appendReviewedText, COMPOSER_TEXT_LIMIT, stageVoiceReview, voiceHudShortcut } from "../src/voice/reviewTranscript.ts";
 
 test("local voice shortcuts match whole Turkish phrases only", () => {
   assert.equal(voiceHudShortcut(" AURA, SİSTEM DURUMUNU GÖSTER! "), "status");
@@ -34,8 +34,10 @@ test("each capture source stages a review and shortcuts stay on the HUD", () => 
 test("voice handoff stages separate drafts; only the selected form submit can dispatch", () => {
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const section = app.slice(app.indexOf("function insertVoiceReview"), app.indexOf("function applyVoiceHudShortcut"));
-  assert.match(section, /setChatDraft\(append\)/);
-  assert.match(section, /setCommand\(append\)/);
+  assert.match(section, /appendReviewedText\(destination === "chat" \? chatDraft : command, reviewed\)/);
+  assert.match(section, /if \(next === null\) return/);
+  assert.match(section, /setChatDraft\(next\)/);
+  assert.match(section, /setCommand\(next\)/);
   assert.doesNotMatch(section, /executeDirective|sendConversation|setAssistantDirective/);
   const localChat = app.slice(app.indexOf("function sendConversation"), app.indexOf("function handleSubmit"));
   assert.match(localChat, /turn\.conversation/);
@@ -50,4 +52,25 @@ test("continuous conversation can send only to local chat and does not erase typ
   assert.match(callback, /stageTranscript\(directive, "full-duplex"\)/);
   assert.doesNotMatch(callback, /executeDirective|postJson|runGovernedGoal/);
   assert.match(app, /if \(origin === "typed"\) setChatDraft\(""\)/);
+});
+
+test("reviewed Turkish text is appended only when the selected composer has space", () => {
+  assert.equal(appendReviewedText("Yazdığım   ", "  mavi ışık  "), "Yazdığım mavi ışık");
+  assert.equal(appendReviewedText("", "hızlı bir düzeltme"), "hızlı bir düzeltme");
+  assert.equal(appendReviewedText("Silinmemeli", "  "), null);
+  const draft = "a".repeat(COMPOSER_TEXT_LIMIT - 2);
+  assert.equal(appendReviewedText(draft, "ğ"), draft + " ğ");
+  assert.equal(appendReviewedText(draft, "ış"), null);
+  assert.equal(appendReviewedText("", "ş".repeat(COMPOSER_TEXT_LIMIT + 1)), null);
+});
+
+test("HUD exposes editable recognition review and explicit corrected draft handoff", () => {
+  const ui = readFileSync(new URL("../src/components/VoiceTranscriptReview.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  assert.match(ui, /<textarea[^>]*value=\{reviewed\}/s);
+  assert.match(ui, /setReviewed\(pending.text\)/);
+  assert.match(ui, /onClick=\{\(\) => onChat\(reviewed\)\}/);
+  assert.match(ui, /onClick=\{\(\) => onTask\(reviewed\)\}/);
+  assert.match(ui, /reviewed === pending.text \? voiceHudShortcut\(pending.text\) : null/);
+  assert.match(app, /onTask=\{reviewed => insertVoiceReview\("task", reviewed\)\}/);
 });
