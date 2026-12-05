@@ -1,3 +1,4 @@
+import CreativeSectionPreview from "./CreativeSectionPreview";
 import { reliefOutline, reliefInk, reliefProfileFromTitle } from "./decorativeRelief";
 import { reviewHandFrames, reviewTwoHandZoom, sceneHandExample, twoHandZoomExample, type HandPreview } from "../spatial/sceneHandPreview";
 import SceneCameraPreview from "./SceneCameraPreview";
@@ -780,6 +781,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
             </dl>
             <small>Modelin kendi eksenlerindeki sınırlar; bakış açısı, yakınlaştırma ve parça ayırma bu değerleri değiştirmez. Üretim ölçüsü değildir.</small>
           </details>}
+          {(creative === "lamp-v1" || creative === "toy-robot-v1") && <CreativeSectionPreview key={sceneKey} modelId={creative} target={target} />}
           <p>Modeli döndür, yakınlaştır veya parçalarını ayır. Renk ve stil kısa isteğe göre değişir.</p>
           <button type="button" className="astral-pill" disabled={Boolean(exporting)}
             onClick={() => void downloadDesign()}>{exporting === "glb" ? "GLB hazırlanıyor…" : "GLB olarak indir"}</button>
