@@ -131,3 +131,7 @@ Ev ve benzeri sabit yerel sahneler ilk çizimden sonra boşta kare istemez. Fare
 ### Açık 3B çizim ölçümü
 
 Kullanıcı isterse mevcut 3B sahnenin çizim işi on saniye örneklenir. Ölçüm ayrıca çizim talep etmez; gerçek çağrıları sayar. Kare sayısı sıfır olabilir, süre örneği yoksa süre “Ölçülemedi” görünür. Ana iş parçacığındaki çizim hazırlığı ve çağrı süresi GPU, kamera FPS'i veya hareket gecikmesi değildir. Son 600 süreyle sınırlıdır; sekme gizlenirse, panel kapanırsa, boyut veya hafif çizim ayarı değişirse yarım ölçüm gösterilmez. Canlı Windows ve gerçek donanım kazancı doğrulanmadı.
+
+### 3B sahnenin klavyeyle yerel denetimi
+
+Klavye odağı açık 3B modeldeyken yön tuşları görünümü iki eksende döndürür; artı/eksi yakınlığı değiştirir, Home açılış görünümüne döner. Tab ve Escape el konulmadan kalır; düzenleyici odakları, modifiye tuşlar ve giriş birleştirme etkilenmez. Aynı sahne dönüşü ve çizim uyandırma yolu kullanılır. Fare ve el kontrolü değişmez; otomatik testler kısayolları ve gerçek Türkçe Vite görünümünü doğruladı. Gerçek tarayıcı odağı, erişilebilirlik yazılımı ve Windows donanımı henüz sınanmadı.

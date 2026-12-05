@@ -43,7 +43,7 @@ test("live scene drawing is invalidated by physical input, intent, resize and ap
   const panel = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
   for (const [from, to] of [["const seek =", "const hotspotRefs"], ["cameraReset.current = ()", "const projected"],
     ["const resize =", "const observer"], ["const move =", "const pickPart"],
-    ["applyHandPreview.current = preview", "const up"], ["applySceneTurn.current = delta", "applySceneZoom.current"],
+    ["applyHandPreview.current = preview", "const up"], ["applySceneOrbit.current = (yaw, pitch)", "applySceneTurn.current"],
     ["applySceneZoom.current = delta", "const wheel"]]) {
     const start = panel.indexOf(from), end = panel.indexOf(to, start + from.length);
     assert.ok(start >= 0 && end > start);

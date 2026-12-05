@@ -3,9 +3,10 @@ import { reviewHandFrames, reviewTwoHandZoom, sceneHandExample, twoHandZoomExamp
 import SceneCameraPreview from "./SceneCameraPreview";
 import type { SceneHandCursor } from "../spatial/liveSceneHand";
 import SceneHandModelCheck from "./SceneHandModelCheck";
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import type { HologramAction } from "./hologramIntent";
 import * as THREE from "three";
+import { handleSceneViewKey } from "./sceneViewKeys";
 import { createHologramDrawSample, DRAW_SAMPLE_MS, type DrawSample } from "./hologramDrawSample";
 import HologramDrawSampleView from "./HologramDrawSampleView";
 import { hologramIsStill } from "./hologramDrawPolicy";
@@ -290,6 +291,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   onInspect,
 }, ref) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const keyboardHelpId = useId();
   const [exploded, setExploded] = useState(false);
   const [thermal, setThermal] = useState(false);
   const [wireframe, setWireframe] = useState(false);
@@ -377,6 +379,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   }
   const applyHandPreview = useRef<(preview: HandPreview) => boolean>(() => false);
   const applySceneTurn = useRef<(delta: number) => boolean>(() => false);
+  const applySceneOrbit = useRef<(yaw: number, pitch: number) => boolean>(() => false);
   const applySceneZoom = useRef<(delta: number) => boolean>(() => false);
   const cameraReset = useRef<() => void>(() => {});
   const pauseAtDisplayedPose = () => {
@@ -631,12 +634,14 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       canvas.style.cursor = "grab";
       invalidateScene.current();
     };
-    applySceneTurn.current = delta => {
+    applySceneOrbit.current = (yaw, pitch) => {
       if (disposed || !active) return false;
-      model.rotation.y = (model.rotation.y + delta) % (2 * Math.PI);
+      model.rotation.y = (model.rotation.y + yaw) % (2 * Math.PI);
+      model.rotation.x = THREE.MathUtils.clamp(model.rotation.x + pitch, -Math.PI * 0.48, Math.PI * 0.48);
       invalidateScene.current();
       return true;
     };
+    applySceneTurn.current = delta => applySceneOrbit.current(delta, 0);
     applySceneZoom.current = delta => {
       if (disposed || !active) return false;
       camera.position.z = THREE.MathUtils.clamp(
@@ -792,6 +797,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       applyHandPreview.current = () => false;
       applySceneZoom.current = () => false;
       applySceneTurn.current = () => false;
+      applySceneOrbit.current = () => false;
       canvas.removeEventListener("pointerdown", down);
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up);
@@ -886,7 +892,23 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       </div>}
       <div className={modelId === "motor-v1" || creative ? "astral-engine-workbench" : ""}>
         <div className="astral-hologram-viewport">
-          <div ref={hostRef} className="astral-hologram-host" aria-label={`Etkileşimli 3B model: ${labels[modelId]}`} />
+          <div ref={hostRef} className="astral-hologram-host" role="region"
+            aria-label={`Etkileşimli 3B model: ${labels[modelId]}`}
+            aria-describedby={active && !unavailable ? keyboardHelpId : undefined}
+            tabIndex={active && !unavailable ? 0 : undefined}
+            onKeyDown={event => {
+              if (event.currentTarget !== event.target || !active || unavailable || document.hidden
+                  || !hostRef.current?.querySelector("canvas")) return;
+              if (handleSceneViewKey(event.nativeEvent, {
+                orbit: applySceneOrbit.current,
+                zoom: applySceneZoom.current,
+                reset: () => { cameraReset.current(); return true; },
+              })) event.preventDefault();
+            }} />
+          {active && !unavailable && <p id={keyboardHelpId} className="sr-only">
+            Model odaktayken yön tuşlarıyla döndür, artı veya eksiyle yakınlaştır ya da uzaklaştır,
+            Home tuşuyla başlangıç görünümüne dön. Tab tuşuyla modelden çık.
+          </p>}
           <span ref={handCursorRef} key={sceneKey} className="astral-hand-cursor" aria-hidden="true" hidden />
           {!unavailable && modelId === "motor-v1" && engineParts.map(part =>
             <button key={part.id} ref={node => { hotspotRefs.current[part.id] = node; }}
