@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T18:35:59.124169+00:00",
-  "git_commit": "6778d995e882cbbda25d099cbe98fa623697629b",
+  "generated_at": "2026-12-05T20:06:48.606589+00:00",
+  "git_commit": "0c149b4215e9d200f15fa1b7ff0d8b1bdcb631df",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:07395fec533ec60adbcf3dc211ac42ecda8cb3b2bcc91e2973e0f740f5b0b879",
-  "file_count": 635,
+  "release_digest": "sha256:32cab3e0c3b236eaf0f4393ee4a08441dddfb41838f57543e9c49ea697d6a691",
+  "file_count": 636,
   "files": [
     {
       "path": ".gitattributes",
@@ -273,6 +273,10 @@
       "sha256": "8b0f7da2927fdf5725d4465e5404312484ccff72762318bcce7f7774663632b8"
     },
     {
+      "path": "aura-ui/src/components/LocalBorderContrast.tsx",
+      "sha256": "e8f560d48c96fcfac3831d6aa02c8091997864039023718cd0790006d8d5f520"
+    },
+    {
       "path": "aura-ui/src/components/LocalCalendarDraftEditor.tsx",
       "sha256": "9e77700f10d6397be4237091304e72487b0a5157de0c81626d624099faa89651"
     },
@@ -362,7 +366,7 @@
     },
     {
       "path": "aura-ui/src/components/OfflinePhotoStudio.tsx",
-      "sha256": "da5675212e3ffcbab044fc6efb6a47631d7ea032af5df3e8d30f7c00863d1822"
+      "sha256": "4b0a08d154db5da09fd803977ded7c9949d1e498931f545a3e3eced7b876aaa7"
     },
     {
       "path": "aura-ui/src/components/quarantineEvidence.ts",
@@ -502,7 +506,7 @@
     },
     {
       "path": "aura-ui/src/image/localColorContrast.ts",
-      "sha256": "f59df77c063888d18d9013c9eb7167e81a2564f12ae3f2b3d3bed2f25fa41955"
+      "sha256": "2c9c27ce0c401686f45ee441eb0ae5d76f9f4bdf8722393002a627cc8d4074b3"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
