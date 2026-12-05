@@ -2,6 +2,7 @@ import { visualTaskNotice, visualTaskNoticeText } from "./spatial/visualTaskNoti
 import { parseDecorativeReliefBrief, reliefTitle } from "./components/decorativeRelief";
 import AstralCore from "./components/AstralCore";
 import AstralAtmosphere from "./components/AstralAtmosphere";
+import AstralWorkspaceNavigation, { type AstralWorkspace } from "./components/AstralWorkspaceNavigation";
 import { astralActivity } from "./spatial/astralActivity";
 import { focusAstralComposer } from "./spatial/astralNavigation";
 import SystemDrawer, { type DrawerSection } from "./components/SystemDrawer";
@@ -214,7 +215,7 @@ function ContinuousEvolutionQuickControl() {
 export default function App() {
   const localReminder = useSessionReminder();
   const diskWarning = useDiskWarning();
-  const [mainView, setMainView] = useState<"capabilities" | "hud">("hud");
+  const [mainView, setMainView] = useState<AstralWorkspace>("hud");
   const [drawer, setDrawer] = useState(false);
   const [drawerSection, setDrawerSection] = useState<DrawerSection>("system");
   function showDrawer(section: DrawerSection = "system") { setDrawerSection(section); setDrawer(true); }
@@ -978,7 +979,6 @@ export default function App() {
             if (speechEnabled) { window.dispatchEvent(new Event("aura:voice-mute")); void fullDuplex.interrupt(false); }
             setSpeechEnabled(value => !value);
           }}>{speechEnabled ? "Ses aktif" : "Ses kapalı"}</button>
-          <button type="button" className="astral-pill" onClick={() => setMainView(mainView === "hud" ? "capabilities" : "hud")}>{mainView === "hud" ? "Yetenek merkezi" : "HUD"}</button>
           {fullDuplex.conversationActive
             ? <>
               {(fullDuplex.speaking || visibleSessionState === "processing" || visibleSessionState === "responding") &&
@@ -992,6 +992,7 @@ export default function App() {
           <button type="button" className="astral-pill" onClick={() => showDrawer()}>Sistem Çekirdeği &amp; Evrim{approvals.length ? " · " + approvals.length : ""}</button>
         </div>
       </header>
+      <AstralWorkspaceNavigation current={mainView} onSelect={setMainView} focusComposer={focusComposer} />
       <main id="aura-main-workspace" ref={workspaceRef} tabIndex={-1}
         aria-label={mainView === "capabilities" ? "Yetenek ve Araç Merkezi" : "AURA çalışma alanı"}
         className={mainView === "capabilities" ? "astral-capability-workspace" : "astral-stage" + (hologramTarget ? " astral-stage-projection" : "")}>

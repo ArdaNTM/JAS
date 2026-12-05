@@ -54,3 +54,7 @@ Temel #317: etkin el oturumunda kare hazırlama/çıkarım ayrımı ve sabit tut
 - Sessiz HUD görev durumu yalnızca açıkça seçildiği oturumda görünür. Etkin görev için gözlenen bitiş/başarısızlık olayları veya mevcut Owner bekleme durumu kısa sabit metinle gösterilir; ses, yeni istek, onay, olay içeriği veya kalıcı kayıt yok. Canlı Windows doğrulaması bekler.
 
 - Astral HUD klavye geçişi: Tab ile çalışma alanına veya sohbet/görev alanına atla; görev alanı devre dışıysa klavye odağı formda kalır. 3B alanını kapatınca odak geri döner. Gerçek Windows/Electron görsel ve ekran okuyucu kabulü ayrı.
+
+### Astral HUD: görünür çalışma alanı seçimi
+- Ana HUD ve Yetenek merkezi mevcut çalışma alanını gösteren iki kalıcı klavye düğmesiyle seçilir. Giriş alanına geçiş bağlantısı gerçek sohbet/görev formuna odaklanır; komut alanı kapalıysa etkileşimli olmayan form hedefi kullanılır.
+- Görünüm seçmek bir görev, kamera veya mikrofon başlatmaz. Otomatik bileşen HTML’si ve gerçek hedef bağlantıları doğrulanır; gerçek ekran okuyucu, dar ekran ve Windows klavye kabulü bekler.
