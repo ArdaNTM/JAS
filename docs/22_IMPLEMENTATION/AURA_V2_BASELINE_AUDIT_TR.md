@@ -66,3 +66,9 @@ Hedefler ve karantina taslakları birlikte yüklenir; bir yanıt veya JSON gövd
 ### Sürekli gelişim durumunun bilinmediği anlar
 
 Sürekli gelişim durumunda servis yanıtı veya zorunlu sahip/bağımsız doğrulama/Gateway bilgisi alınamazsa düğme “kapalı” yerine “durum doğrulanmadı” gösterir ve değişiklik yapmaz. Yalnız mevcut durum isteği veya kullanıcının açık düğme seçimi kullanılır. Eski durum cevabı yeni seçimi ezmez. Zamanında tamamlanmayan ayar isteği kendiliğinden tekrarlanmaz; sunucudaki sonuç okunana kadar doğrulanmış sayılmaz. Oturum kapanınca bekleyen tarayıcı isteği iptal edilir; daha önce sunucuya ulaşmış ayrı işlem için geri alma iddiası yoktur. Otomatik yarış/iptal testleri ve Türkçe Vite görünümü doğrulandı; gerçek yetkili Windows oturumu henüz denenmedi.
+
+### Kaynaktan çalışan taslağa: iki zemine temas eden kenar işareti
+
+- Kaynak: W3C'nin [WCAG 2.2, 1.4.11 metin dışı kontrast](https://www.w3.org/TR/2023/REC-WCAG22-20231005/#non-text-contrast) önerisi ve [komşu renkler açıklaması](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html#adjacent-colors). Teknik kural yeniden uygulandı; belge metni ya da harici kod kopyalanmadı, paket/kurulum yok.
+- Açık, yerel araç: Kullanıcı tek opak kenar ve iki düz komşu renk seçip sonucu ister. İç ve dış oran ayrı ve eşik tam değerle değerlendirilir. Sabit #959595 kenar siyaha karşı 3:1 üstünde, beyaza karşı 2,99 civarında olduğu için geçmez; alternatif gri varsa gerçek iki oranıyla yalnız ikinci örnekte gösterilir. #555555 ve #aaaaaa için karşılayan tek gri bulunamaz. Genel erişilebilirlik veya bir tasarımın tüm odak durumlarına ilişkin sonuç verilmez.
+- Gerçek stüdyo ve sonuç bileşeni Vite sunucu görünümü, sayısal sınır ve çözüm olmayan örnekle sınandı. Kaynak → küçük yerel özellik → test bu taslakla elde doğrulandı; Evolution kendiliğinden ağ taramadı, yükleme/onay yapmadı. Gerçek Windows renk seçimi bekliyor.
