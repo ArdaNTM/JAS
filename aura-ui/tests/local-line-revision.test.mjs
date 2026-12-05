@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { previewLocalLineRevision as review } from "../src/documents/localLineRevision.ts";
+import { localRevisionCopy as copy, previewLocalLineRevision as review } from "../src/documents/localLineRevision.ts";
 
 test("literal revision previews one occurrence on the selected line without mutation", () => {
   const lines = Object.freeze(["Ödeme tarihi: 12 Aralık", "Ödeme tarihi: 12 Aralık"]);
@@ -18,10 +18,32 @@ test("missing, ambiguous, unbounded and visually deceptive revisions are blocked
     assert.ok(result.problem);
   }
 });
-test("entry is limited to the already opened text preview and has no write path", () => {
+const encode = value => new TextEncoder().encode(value);
+
+test("explicit download takes its copy only from the opened text snapshot", () => {
   const panel = readFileSync(new URL("../src/components/LocalDocumentPreview.tsx", import.meta.url), "utf8");
   const revision = readFileSync(new URL("../src/components/LocalLineRevision.tsx", import.meta.url), "utf8");
-  assert.match(panel, /picked && .*txt\|md\|markdown.*<LocalLineRevision lines=\{preview.sourceLines\}/);
-  assert.match(revision, /onClick=\{\(\) => setResult\(previewLocalLineRevision/);
+  assert.match(panel, /setRevisionSource\(supportsLocalLineRevision\(picked.name\) \? \{ name: picked.name, bytes \}/);
+  assert.match(panel, /revisionSource && <LocalLineRevision lines=\{preview.sourceLines\} source=\{revisionSource\}/);
+  assert.match(panel, /setRevisionSource\(null\)/);
+  assert.match(revision, /onClick=\{downloadCopy\}/);
+  assert.match(revision, /if \(!result \|\| "problem" in result\) return/);
   assert.doesNotMatch(revision, /fetch\(|localStorage|clipboard|showSaveFilePicker|dangerouslySetInnerHTML/);
+});
+
+test("revision copy preserves exact BOM, mixed separators, trailing content and original bytes", () => {
+  const content = "\uFEFFö\r\nBugün\r" + "kalan\n".repeat(1201);
+  const bytes = encode(content);
+  const result = copy("C:\\Test\\Belge.MD", bytes, "2", "Bugün", "Yarın", review(["ö", "Bugün"], "2", "Bugün", "Yarın"));
+  assert.equal(result.name, "Belge-duzenlenmis.md");
+  assert.deepEqual(result.bytes, encode(content.replace("Bugün", "Yarın")));
+  assert.deepEqual(bytes, encode(content));
+});
+
+test("copy fails if the raw line differs from its reviewed preview or the result is stale", () => {
+  const preview = review(["Bugün"], "1", "Bugün", "Yarın");
+  for (const [name, content, replacement] of [
+    ["a.txt", "B\u202Eugün", "Yarın"], ["a.txt", "Bugün", "Dün"], ["a.csv", "Bugün", "Yarın"],
+    ["a.txt", "Bugün\n" + "x".repeat(256 * 1024), "Yarın"],
+  ]) assert.throws(() => copy(name, encode(content), "1", "Bugün", replacement, preview));
 });
