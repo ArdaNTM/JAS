@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import OfflineImageExamplePanel from "./OfflineImageExamplePanel";
 import MemoryReflectionPanel from "./MemoryReflectionPanel";
 import ActivationReadinessPanel from "./ActivationReadinessPanel";
+import { quarantineEvidence } from "./quarantineEvidence";
 import {
   getDiscoveryProposals, getVerifiedEvolutionPackages,
   getContinuousEvolutionStatus, setContinuousEvolution,
@@ -43,6 +44,7 @@ export default function EvolutionReviewPanel() {
   const [tree, setTree] = useState<GoalTree | null>(null);
   const [drafts, setDrafts] = useState<ReviewDraft[]>([]);
   const [message, setMessage] = useState("Evolution incelemesi yalnızca görüntüleme modundadır.");
+  const [exportNotice, setExportNotice] = useState("");
   const [discovered, setDiscovered] = useState<DiscoveryProposal[]>([]);
   const [continuous, setContinuous] = useState<ContinuousEvolutionStatus | null>(null);
   const [continuousBusy, setContinuousBusy] = useState(false);
@@ -97,6 +99,7 @@ export default function EvolutionReviewPanel() {
 
   const refresh = useCallback(async () => {
     setLoading(true);
+    setExportNotice("");
     void refreshDiscovered();
     try {
       const response = await fetch("/api/evolution/goals", {
@@ -131,6 +134,28 @@ export default function EvolutionReviewPanel() {
       setLoading(false);
     }
   }, [refreshDiscovered]);
+
+  const evidence = quarantineEvidence(drafts);
+  function downloadEvidence() {
+    if (loading || !evidence.drafts.length) return;
+    try {
+      const file = new Blob([JSON.stringify(evidence, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(file);
+      try {
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = "aura-karantina-kaniti.json";
+        document.body.appendChild(anchor);
+        try { anchor.click(); }
+        finally { anchor.remove(); }
+      } finally {
+        window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      }
+      setExportNotice("");
+    } catch {
+      setExportNotice("Yerel inceleme kopyası indirilemedi.");
+    }
+  }
 
   return (
     <section className="mx-auto mt-6 w-full max-w-5xl border border-cyan-900/70 bg-slate-950/80 p-5 text-xs text-slate-200">
@@ -245,6 +270,10 @@ export default function EvolutionReviewPanel() {
           {drafts.length > 0 && (
             <div className="space-y-3 border-t border-cyan-950 pt-4">
               <h3 className="text-amber-300">KARANTİNA / OWNER REVIEW BEKLİYOR</h3>
+              <p>İmzasız yerel JSON kopyasına yalnızca kaynak özetleri ve önerilen test sayıları girer. Bu dosya onay veya test sonucu değildir.</p>
+              <button type="button" className="astral-pill" disabled={loading || !evidence.drafts.length}
+                onClick={downloadEvidence}>İnceleme özetini yerel indir ({evidence.drafts.length})</button>
+              {exportNotice && <p role="status">{exportNotice}</p>}
               {drafts.map(draft => (
                 <div key={draft.draft_id} className="rounded border border-amber-900 p-3">
                   <p className="text-cyan-100">{draft.tool_name} · {draft.test_count} test</p>
