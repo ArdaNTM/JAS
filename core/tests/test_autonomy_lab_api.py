@@ -102,10 +102,15 @@ def test_activation_readiness_defaults_disabled_without_grants():
     response = client.get("/api/evolution/activation-readiness")
     assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
     assert response.json() == {
+        "evidence_scope": "core_composition_v1",
         "items": [
-            {"id": "iot", "status": "off"},
-            {"id": "face_review", "status": "off"},
-            {"id": "self_patch_review", "status": "off"},
+            {"id": "iot", "status": "off",
+             "configuration": {"requested": False, "adapter_present": False}},
+            {"id": "face_review", "status": "off",
+             "configuration": {"requested": False, "adapter_present": False,
+                               "model_configuration_validated": False}},
+            {"id": "self_patch_review", "status": "off",
+             "configuration": {"requested": False, "review_area_configured": False}},
         ],
         "authorization_granted": False,
         "activation_performed": False,
@@ -126,6 +131,11 @@ def test_activation_readiness_distinguishes_composition_from_permission():
     assert response.status_code == 200
     assert [item["status"] for item in response.json()["items"]] == [
         "configured", "incomplete", "configured",
+    ]
+    assert [item["configuration"] for item in response.json()["items"]] == [
+        {"requested": True, "adapter_present": True},
+        {"requested": True, "adapter_present": True, "model_configuration_validated": False},
+        {"requested": True, "review_area_configured": True},
     ]
     assert "private-device-identity" not in response.text
     assert response.json()["authorization_granted"] is False
