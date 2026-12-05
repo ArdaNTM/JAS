@@ -14,38 +14,51 @@ const centerOf = (hand: NonNullable<HandFrame>) => ({
   x: (hand.thumb.x + hand.index.x) / 2, y: (hand.thumb.y + hand.index.y) / 2,
 });
 
-/** Captures only an already playing preview, without data URLs or any network. */
-export function sampleGestureFrame(
-  video: Pick<HTMLVideoElement, "videoWidth" | "videoHeight" | "readyState">,
-  allocate = () => document.createElement("canvas"),
-): LocalRgbFrame | null {
-  const { videoWidth: w, videoHeight: h } = video;
-  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 16 || h < 16 || video.readyState < 2) return null;
-  const scale = Math.min(1, EDGE / Math.max(w, h));
-  const width = Math.round(w * scale), height = Math.round(h * scale);
-  if (width < 16 || height < 16) return null;
-  const canvas = allocate();
-  canvas.width = width;
-  canvas.height = height;
-  try {
-    const ctx = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
-    if (!ctx) return null;
-    ctx.drawImage(video as HTMLVideoElement, 0, 0, width, height);
-    const rgba = ctx.getImageData(0, 0, width, height).data;
-    if (rgba.length !== width * height * 4) return null;
-    const rgb = new Uint8Array(width * height * 3);
-    for (let inAt = 0, outAt = 0; inAt < rgba.length; inAt += 4) {
-      rgb[outAt++] = rgba[inAt];
-      rgb[outAt++] = rgba[inAt + 1];
-      rgb[outAt++] = rgba[inAt + 2];
-    }
-    rgba.fill(0);
-    return { width, height, rgb: rgb.buffer,
-      close: () => { if (rgb.buffer.byteLength > 0) rgb.fill(0); } };
-  } finally {
-    canvas.width = 0;
-    canvas.height = 0;
+type CaptureVideo = Pick<HTMLVideoElement, "videoWidth" | "videoHeight" | "readyState">;
+
+/** Reuses one scratch surface for an explicitly active gesture session, never its pixels. */
+export function createGestureFrameSampler(allocate = () => document.createElement("canvas")) {
+  let canvas: HTMLCanvasElement | null = null;
+  let ctx: CanvasRenderingContext2D | null = null;
+  let ended = false;
+  function close() {
+    ended = true;
+    if (canvas) { canvas.width = 0; canvas.height = 0; }
+    canvas = null;
+    ctx = null;
   }
+
+  function sample(video: CaptureVideo): LocalRgbFrame | null {
+    if (ended) return null;
+    const { videoWidth: w, videoHeight: h } = video;
+    if (!Number.isInteger(w) || !Number.isInteger(h) || w < 16 || h < 16 || video.readyState < 2) return null;
+    const scale = Math.min(1, EDGE / Math.max(w, h));
+    const width = Math.round(w * scale), height = Math.round(h * scale);
+    if (width < 16 || height < 16) return null;
+    canvas ??= allocate();
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    ctx ??= canvas.getContext("2d", { alpha: false, willReadFrequently: true });
+    if (!ctx) return null;
+
+    let rgba: Uint8ClampedArray | null = null;
+    try {
+      ctx.drawImage(video as HTMLVideoElement, 0, 0, width, height);
+      rgba = ctx.getImageData(0, 0, width, height).data;
+      if (rgba.length !== width * height * 4) return null;
+      const rgb = new Uint8Array(width * height * 3);
+      for (let inAt = 0, outAt = 0; inAt < rgba.length; inAt += 4) {
+        rgb[outAt++] = rgba[inAt]; rgb[outAt++] = rgba[inAt + 1]; rgb[outAt++] = rgba[inAt + 2];
+      }
+      return { width, height, rgb: rgb.buffer,
+        close: () => { if (rgb.buffer.byteLength > 0) rgb.fill(0); } };
+    } finally {
+      rgba?.fill(0);
+      // The scratch surface outlives this call, so do not keep the captured frame on it.
+      ctx.clearRect(0, 0, width, height);
+    }
+  }
+  return { sample, close };
 }
 
 /** Produces only one-shot 3D deltas. A missing or ambiguous hand drops a grab. */

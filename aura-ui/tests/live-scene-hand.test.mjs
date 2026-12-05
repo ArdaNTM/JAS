@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createLiveSceneGrab, createLiveSceneZoom, sampleGestureFrame } from "../src/spatial/liveSceneHand.ts";
+import { createLiveSceneGrab, createLiveSceneZoom, createGestureFrameSampler } from "../src/spatial/liveSceneHand.ts";
 import { createOfflineSceneHandSession } from "../src/spatial/offlineSceneHandSession.ts";
 
 const hand = (x, gap = .035, confidence = .95) => ({
@@ -27,14 +27,15 @@ test("three close frames select once; rotation is bounded and lost hands need re
   assert.equal(events.length, 2);
 });
 
-test("capture clamps the RGB budget, wipes the canvas and clears frame bytes on disposal", () => {
+test("a session reuses the bounded surface but wipes pixels per frame and releases it on stop", () => {
   const trace = [];
-  let rgba;
+  let rgba, allocations = 0, contexts = 0, clears = 0;
   const canvas = {
     getContext(type, options) {
-      assert.equal(type, "2d"); assert.deepEqual(options, { alpha: false, willReadFrequently: true });
+      contexts++; assert.equal(type, "2d"); assert.deepEqual(options, { alpha: false, willReadFrequently: true });
       return {
         drawImage: (...args) => trace.push(args),
+        clearRect: () => { clears++; },
         getImageData: (_x,_y,w,h) => {
           rgba = new Uint8ClampedArray(w*h*4).fill(17);
           return { data: rgba };
@@ -43,15 +44,22 @@ test("capture clamps the RGB budget, wipes the canvas and clears frame bytes on 
     },
   };
   const video = { videoWidth: 1920, videoHeight: 1080, readyState: 2 };
-  const frame = sampleGestureFrame(video, () => canvas);
-  assert.deepEqual(trace, [[video, 0, 0, 384, 216]]);
-  assert.equal(canvas.width * canvas.height, 0);
+  const sampler = createGestureFrameSampler(() => { allocations++; return canvas; });
+  assert.equal(sampler.sample({ ...video, readyState: 1 }), null);
+  const frame = sampler.sample(video);
+  const second = sampler.sample(video);
+  assert.deepEqual(trace, [[video, 0, 0, 384, 216], [video, 0, 0, 384, 216]]);
+  assert.deepEqual([allocations, contexts, clears], [1, 1, 2]);
   assert.equal(frame.rgb.byteLength, 384 * 216 * 3);
   assert.equal(new Uint8Array(frame.rgb)[0], 17);
   assert.equal(rgba[0], 0);
   frame.close();
   assert.equal(new Uint8Array(frame.rgb)[0], 0);
-  assert.equal(sampleGestureFrame({ ...video, readyState: 1 }, () => assert.fail()), null);
+  assert.equal(new Uint8Array(second.rgb)[0], 17);
+  second.close();
+  sampler.close();
+  assert.equal(canvas.width * canvas.height, 0);
+  assert.equal(sampler.sample(video), null);
 });
 
 test("camera and gestures are separate clicks, stop removes the inference session", () => {
@@ -59,7 +67,7 @@ test("camera and gestures are separate clicks, stop removes the inference sessio
   assert.match(panel, /else void lifecycle\.current\?\.start\(\)/);
   assert.match(panel, /else void startTracking\(\)/);
   assert.match(panel, /if \(next !== "live"\) stopTracking\(\)/);
-  assert.match(panel, /detector\.stop\(\); clearTimeout\(timer\); clearTimeout\(stale\); resetMotion\(\); control\.reset\(\)/);
+  assert.match(panel, /detector\.stop\(\); clearTimeout\(timer\); clearTimeout\(stale\); resetMotion\(\); control\.reset\(\); sampler\.close\(\)/);
   const scene = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
   assert.match(scene, /onGesture=\{change => \{ applyHandPreview\.current\(change\); \}\}/);
 });

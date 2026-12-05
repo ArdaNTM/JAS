@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T02:06:40.130993+00:00",
-  "git_commit": "792480389ce3ce78b45f3d002f893a207130f47b",
+  "generated_at": "2026-12-05T02:36:37.850649+00:00",
+  "git_commit": "b02097f36bf2be64c7b2fa42799c6d180340f1c1",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:4271066b7dda8d076a4a212854405516030351f7647e53d38a6a31a43a90c390",
+  "release_digest": "sha256:9de07d2337ef0c96cc772db8a9270a374f2ffbe0ef73c352b9567519d9a83850",
   "file_count": 616,
   "files": [
     {
@@ -342,7 +342,7 @@
     },
     {
       "path": "aura-ui/src/components/SceneCameraPreview.tsx",
-      "sha256": "3915fa1cb485b4ef132a1ff937f3f9ab6f5c6d4bfe47174360cbbad5687e1563"
+      "sha256": "0b312b558d30d2a7bb72a811d58e07b407b76a9317e215d50b22d349f45dd936"
     },
     {
       "path": "aura-ui/src/components/SceneHandModelCheck.tsx",
@@ -522,7 +522,7 @@
     },
     {
       "path": "aura-ui/src/spatial/liveSceneHand.ts",
-      "sha256": "78971f4a369103523997a1260fc073cbcfbb13e6acb8db4f8a855d9665c29d28"
+      "sha256": "3e2b45f2d27639c862fd9e0c190a53985129cac9c69a39e0b1446ac215af2c3b"
     },
     {
       "path": "aura-ui/src/spatial/localGlbPreview.ts",
