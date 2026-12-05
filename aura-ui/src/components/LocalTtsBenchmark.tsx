@@ -74,7 +74,10 @@ export default function LocalTtsBenchmark({ disabled }: { disabled: boolean }) {
     {status && <p role="status">{status}</p>}
     {result && <p role="status">
       {result.kind === "stt" ? "Konuşma tanıma. " : "Ses üretimi. "}İlk istek: {result.firstRequestMs} ms. Sonraki istekler: {result.followingRequestMs.join(" / ")} ms.
-      {result.kind === "stt" && <> Sabit cümle {result.exactMatches}/3 kez tam eşleşti.</>}
+      {result.kind === "stt" && <> Sabit cümle {result.exactMatches}/3 kez tam eşleşti.
+        Sözcük hata oranı: {new Intl.NumberFormat("tr-TR", { style: "percent", maximumFractionDigits: 1 })
+          .format(result.wordErrors / result.referenceWords)} ({result.wordErrors} hata / {result.referenceWords} referans sözcük).
+        Bu oran yalnızca sentetik örneğe aittir ve eklenen sözcüklerle %100’ü aşabilir.</>}
       {" "}İlk istek modelin soğuk açılışı demek değildir; mikrofon veya dinleme gecikmesi ölçülmez.
     </p>}
   </section>;
