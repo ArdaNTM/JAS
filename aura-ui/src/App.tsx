@@ -60,7 +60,7 @@ import {
 } from "./voice/sessionState";
 
 import VoiceTranscriptReview from "./components/VoiceTranscriptReview";
-import { stageVoiceReview, type ReviewedTranscript, type VoiceCaptureSource, type VoiceHudShortcut } from "./voice/reviewTranscript";
+import { appendReviewedText, COMPOSER_TEXT_LIMIT, stageVoiceReview, type ReviewedTranscript, type VoiceCaptureSource, type VoiceHudShortcut } from "./voice/reviewTranscript";
 import { useSpeechReplay } from "./voice/useSpeechReplay";
 import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
@@ -855,12 +855,12 @@ export default function App() {
       || replay.active || ["processing", "responding", "speaking", "listening"].includes(visibleSessionState),
     fullDuplex.operationalNotice);
 
-  function insertVoiceReview(destination: "chat" | "task") {
+  function insertVoiceReview(destination: "chat" | "task", reviewed: string) {
     if (!voiceReview || blocked) return;
-    const text = voiceReview.text;
-    const append = (current: string) => current.trim() ? current.trimEnd() + " " + text : text;
-    if (destination === "chat") setChatDraft(append);
-    else { setCommand(append); setVoiceTaskDraft(true); }
+    const next = appendReviewedText(destination === "chat" ? chatDraft : command, reviewed);
+    if (next === null) return;
+    if (destination === "chat") setChatDraft(next);
+    else { setCommand(next); setVoiceTaskDraft(true); }
     setComposerMode(destination);
     setVoiceReview(null);
     commandInputRef.current?.focus();
@@ -944,7 +944,8 @@ export default function App() {
       <footer className="astral-bottom">
         {error && <div role="alert" className="astral-degraded">{error}</div>}
         {voiceReview && <VoiceTranscriptReview pending={voiceReview} blocked={blocked}
-          onChat={() => insertVoiceReview("chat")} onTask={() => insertVoiceReview("task")}
+          chatDraft={chatDraft} taskDraft={command}
+          onChat={reviewed => insertVoiceReview("chat", reviewed)} onTask={reviewed => insertVoiceReview("task", reviewed)}
           onDiscard={() => setVoiceReview(null)} onShortcut={applyVoiceHudShortcut} />}
         {taskHandoffVisible && <section className="astral-card" aria-label="Sesli görev taslağı">
           <h3>Sesli görev taslağı</h3>
@@ -1007,7 +1008,7 @@ export default function App() {
           <input ref={commandInputRef} aria-label={composerMode === "chat" ? "AURA sohbet mesajı" : "AURA görev taslağı"}
             aria-describedby={composerMode === "task" && hologramTarget && mainView === "hud" ? "aura-scene-command-help" : undefined}
             value={composerMode === "chat" ? chatDraft : command}
-            maxLength={4000}
+            maxLength={COMPOSER_TEXT_LIMIT}
             onChange={event => {
               const value = event.target.value;
               if (composerMode === "chat") setChatDraft(value);

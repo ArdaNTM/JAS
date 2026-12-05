@@ -27,7 +27,7 @@ test("edits change actual assembled mesh scale and material, not only the label"
 });
 test("reviewed speech goes into editable task input used by the local lamp route", () => {
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
-  assert.match(app, /else \{ setCommand\(append\); setVoiceTaskDraft\(true\); \}/);
+  assert.match(app, /else \{ setCommand\(next\); setVoiceTaskDraft\(true\); \}/);
   assert.match(app, /const lampAction = parseLampDesign\(text\)/);
   assert.match(app, /setHologramModelId\("lamp-v1"\);/);
 });
