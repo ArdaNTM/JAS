@@ -39,3 +39,7 @@ Bu kayıt 117 V1 yeteneğini değiştirmez. “Plan”, “otomatik kanıt” ve
 - #304 tabanında #297 (HUD durumu ve hareket azaltma), #296 (Türkçe sentetik ses ölçümü), #300 (salt okunur evrim kanıtı), #302 (yerel belge farkı) ve #303 (yerel oyun) birlikte derlenir ve test edilir. Main ve çalışan kurulum değişmez; bu aday sürüm onayı değildir.
 - Windows kabul sırası: mavi evde önce fare, sonra kamera ve ayrıca el kontrolü; kadrajdan çıkıp geri girerek eski hareketin yeniden uygulanmadığını kontrol et. Ardından hareket azaltma etkinken HUD durumu değişikliklerini ve ses açıkça başlatıldıktan sonra Türkçe komutları dene. Bunlar otomatik test diye kaydedilmez.
 - Bağımsız çalışma alanı kontrolü: yerel lambayı oluştur, düzenle, geri al ve GLB/STL'yi yeniden aç; yalnız seçili test metni için fark al; oyun kontrollerinin odağı dışarıda yakalamadığını doğrula. Kamera, mikrofon ve Passkey kabulü kullanıcı hazır olana kadar ayrı bekler.
+
+## Yerel abajur parametresi
+
+- Yerel masa lambasında görünür daralt/genişlet düğmeleri ve “Abajur genişliğini 1,40 model birimi yap” komutu aynı sınırlı 0,80–1,80 parametreyi ve geri al/yinele geçmişini kullanır. Değer, sahne ölçeği öncesi model birimidir. Yalnızca abajur genişler, gövde ve taban değişmez. Düzenlenen STL'nin içe alımında ölçü otomatik doğrulanır; fiziksel birim, baskı ve canlı konuşma kabulü ayrı kalır.
