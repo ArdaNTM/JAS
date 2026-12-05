@@ -305,6 +305,9 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const crankRef = useRef(0);
   const [handModeFor, setHandModeFor] = useState<string | null>(null);
   const sceneKey = modelId + ":" + target;
+  const [focusedScene, setFocusedScene] = useState<string | null>(null);
+  const sceneFocused = active && !unavailable && focusedScene === sceneKey;
+  useEffect(() => { setFocusedScene(null); }, [sceneKey]);
   const [dimensions, setDimensions] = useState<{
     scene: string;
     extents: ReturnType<typeof measureAssembledScene>;
@@ -709,7 +712,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   }, [modelId, active, target, creative]);
 
   return (
-    <div className="astral-hologram">
+    <div className="astral-hologram" data-scene-focus={sceneFocused}>
       <header className="astral-scene-heading">
         <div>
           <span className="astral-scene-kicker">3B Çalışma Alanı / {labels[modelId]}</span>
@@ -721,6 +724,8 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       <div className={showCameraControls ? "astral-scene-layout astral-scene-layout-with-camera" : "astral-scene-layout"}>
       <div className="astral-scene-primary">
       {active && !unavailable && <div className="astral-scene-toolbar" aria-label="3B görünüm kontrolleri">
+        <button type="button" className="astral-pill" aria-pressed={sceneFocused}
+          onClick={() => setFocusedScene(sceneFocused ? null : sceneKey)}>Sahneye odaklan</button>
         <button type="button" className="astral-pill" aria-expanded={showCameraControls}
           aria-controls={showCameraControls ? "aura-scene-camera-controls" : undefined}
           onClick={() => setControlsScene(showCameraControls ? null : sceneKey)}>{showCameraControls ? "Kamera panelini kapat" : "Kamera ve el kontrolü"}</button>
@@ -840,7 +845,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
           <h3>Kamera ve el kontrolü</h3>
           <button type="button" className="astral-pill" onClick={() => setControlsScene(null)}>Paneli kapat</button>
         </div>
-        <p>Paneli açmak kamerayı başlatmaz. Panel kapanınca görüntü ve el takibi durur.</p>
+        <p>Paneli açmak kamerayı başlatmaz. Panel kapanınca görüntü ve el takibi durur. Sahneye odaklanmak bu paneli yalnızca aşağı taşır.</p>
         <SceneCameraPreview key={sceneKey}
           onCursor={paintHandCursor}
           onGesture={change => { applyHandPreview.current(change); }}
