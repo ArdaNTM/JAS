@@ -1,3 +1,4 @@
+import LocalLineRevision from "./LocalLineRevision";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   findLocalLines, type LocalSearchMode, type LocalTextPreview,
@@ -265,6 +266,7 @@ export default function LocalDocumentPreview() {
     {error && <p role="alert" className="text-amber-300">{error}</p>}
     {preview && <div className="space-y-3">
       <h4 className="break-all text-cyan-200">{preview.name}</h4>
+      {picked && /\.(txt|md|markdown)$/i.test(picked.name) && <LocalLineRevision lines={preview.sourceLines} />}
       {pdfInfo && <p className="text-xs text-slate-400">
         {pdfInfo.read}/{pdfInfo.total} sayfa incelendi. Yalnızca seçilebilir metin gösterilir, OCR yapılmaz.
         {pdfInfo.shortened && " Uzun sayfaların metni kısaltıldı."}
