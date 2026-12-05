@@ -43,9 +43,26 @@ export function reviewedWordEdits(original: string, draft: string): ReviewedEdit
 
 /** Never apply an old range to a later draft or truncate a different correction. */
 export function restoreReviewedEdit(current: string, snapshot: string, edit: ReviewedEdit): string {
-  if (current !== snapshot || !Number.isInteger(edit.start) || !Number.isInteger(edit.end)
-      || edit.start < 0 || edit.end < edit.start || edit.end > current.length
-      || current.slice(edit.start, edit.end) !== edit.edited) return current;
+  if (!matchesEdit(current, snapshot, edit)) return current;
   const next = current.slice(0, edit.start) + edit.detected + current.slice(edit.end);
   return next.length <= COMPOSER_TEXT_LIMIT ? next : current;
+}
+
+function matchesEdit(current: string, snapshot: string, edit: ReviewedEdit): boolean {
+  return current === snapshot && Number.isInteger(edit.start) && Number.isInteger(edit.end)
+    && edit.start >= 0 && edit.end >= edit.start && edit.end <= current.length
+    && current.slice(edit.start, edit.end) === edit.edited;
+}
+
+type ReviewEditor = Pick<HTMLTextAreaElement, "value" | "focus" | "setSelectionRange">;
+const textareaText = (text: string) => text.replace(/\r\n?/gu, "\n");
+
+/** Focus an exact reviewed range without editing it. Deleted spans become a caret. */
+export function focusReviewedEdit(editor: ReviewEditor | null, current: string, snapshot: string, edit: ReviewedEdit): void {
+  if (!editor || !matchesEdit(current, snapshot, edit) || editor.value !== textareaText(current)) return;
+  // HTML textarea offsets count normalized line endings and UTF-16 code units.
+  const start = textareaText(current.slice(0, edit.start)).length;
+  const end = textareaText(current.slice(0, edit.end)).length;
+  editor.focus();
+  editor.setSelectionRange(start, end);
 }
