@@ -8,7 +8,9 @@ import DynamicHologram3D, { type VisualizationModelId } from "./components/Dynam
 import type { HologramControls } from "./components/DynamicHologram3D";
 import { hologramIntentStatus, parseHologramIntent, type HologramAction } from "./components/hologramIntent";
 import { changeToyRobot, parseToyRobotDesign, toyRobotTitle, type ToyRobotHistory } from "./components/toyRobotDesign";
-import { parseLampDesign, changeLamp, lampDesignTitle, formatShadeWidth, SHADE_WIDTH, STEM_HEIGHT, BASE_WIDTH, type LampHistory } from "./components/lampDesign";
+import { parseLampDesign, changeLamp, lampDesignTitle, formatShadeWidth, SHADE_WIDTH, STEM_HEIGHT, BASE_WIDTH, type Lamp, type LampHistory } from "./components/lampDesign";
+import LocalLampRecipe from "./components/LocalLampRecipe";
+import { applyLampRecipe } from "./components/lampRecipe";
 import { isCreativeModel } from "./components/creativeScenes";
 import CapabilityWorkbench from "./components/CapabilityWorkbench";
 import CapabilityAndToolCenter from "./components/CapabilityAndToolCenter";
@@ -953,6 +955,19 @@ export default function App() {
     setHologramTarget(lampDesignTitle(next.current));
     setLocalSceneStatus("Lamba tabanının genişliği güncellendi.");
   }
+  const openLampForRecipe = mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget ? lampHistory : null;
+  function openReviewedLampRecipe(lamp: Lamp) {
+    if (blocked) return false;
+    const next = applyLampRecipe(openLampForRecipe, lamp);
+    setLampHistory(next);
+    setToyRobotHistory(null);
+    setHologramModelId("lamp-v1");
+    setHologramTarget(lampDesignTitle(next.current));
+    setMainView("hud");
+    setLocalSceneStatus("İncelenen yerel lamba tasarımı açıldı.");
+    closeDrawer();
+    return true;
+  }
   const quick = ["Sarı daireden dekoratif rozet oluştur", "Bir masa lambası tasarla", "Küçük modern mavi ev tasarla", "Fütüristik yeşil robot karakter oluştur", "Bir sarı oyuncak robot tasarla", "Küçük modern çalışma odası tasarla", "Porsche 911'in motorunu göster"];
   function inspectPart(part: string) {
     if (blocked || !hologramTarget) return;
@@ -1160,7 +1175,7 @@ export default function App() {
         games: <LocalAsteroidPreview />,
         documents: <LocalDocumentPreview />,
         agenda: <LocalCalendarPreview />,
-        tools: <><StageCControlPanel /><ScheduleDraftPreview reminder={localReminder} /><LocalMailReview /><details><summary>Kurgusal e-posta örneği</summary><LocalReplyPreview /></details><LocalTaskPreview /><DuckingPreview /><LocalModelReadiness /><details><summary>Model yönlendirme örneği</summary><LocalRoutePreview /></details><LocalParallelResearch /><DeviceInventoryPreview /><LocalPluginManifest /><LocalPatchReview /><CapabilityWorkbench /></>,
+        tools: <><LocalLampRecipe key={mainView + ":" + hologramModelId + ":" + (hologramTarget ?? "no-scene")} current={openLampForRecipe?.current ?? null} blocked={blocked} onApply={openReviewedLampRecipe} /><StageCControlPanel /><ScheduleDraftPreview reminder={localReminder} /><LocalMailReview /><details><summary>Kurgusal e-posta örneği</summary><LocalReplyPreview /></details><LocalTaskPreview /><DuckingPreview /><LocalModelReadiness /><details><summary>Model yönlendirme örneği</summary><LocalRoutePreview /></details><LocalParallelResearch /><DeviceInventoryPreview /><LocalPluginManifest /><LocalPatchReview /><CapabilityWorkbench /></>,
       }} />
     </div>
     <AuraJarvisBridge conversationOnly={conversationOnly} directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} sessionActive={fullDuplex.active} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} />

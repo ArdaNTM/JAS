@@ -60,3 +60,7 @@ Temel #317: etkin el oturumunda kare hazırlama/çıkarım ayrımı ve sabit tut
 ### Engineering Studio: dekoratif lamba tabanı
 - Açık yerel masa lambasında butonla veya incelenmiş Türkçe görev metniyle taban genişliği 0,70–1,40 model birimi arasında ayarlanabilir. Sadece tabanın yatay boyutu değişir; gövde ve abajur korunur. Geri al/yinele geçmişi ve incelenecek GLB/STL verisi aynı sahneyi kullanır.
 - Otomatik kanıt: Türkçe komut, sınır, bağımsız parça geometrisi ve yeniden açılan STL zarfı. Gerçek mikrofon, tarayıcı etkileşimi ve fiziksel üretim kabulü değildir; birimler fiziksel ölçü değildir.
+
+### Düzenlenebilir yerel lamba tasarımı aktarımı
+- Araçlar panelinden açık dekoratif lambanın yalnız sürümlü parametre metnini kopyala. Başka oturumda metni yapıştır, renk/ölçüleri incele ve ardından ayrı tıklamayla lambayı aç. Renk ve aralıklar sabit şemayla sınırlıdır; kod/dosya yolu yoktur. Açık lamba varsa uygulama geri alınabilir, yoksa yeni geçici sahne açılır.
+- Otomatik kanıt: beş düzenleme ile metin turu, aynı mesh ve STL baytları, reddedilen şemalar ve gerçek panelin SSR girişi. Fiziksel üretim ya da Windows tarayıcı etkileşimi doğrulanmış değildir.
