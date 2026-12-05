@@ -235,6 +235,7 @@ export default function App() {
   const [assistantRequestId, setAssistantRequestId] =
     useState(0);
 
+  const [ambientPaused, setAmbientPaused] = useState(false);
   const [composerMode, setComposerMode] = useState<"chat" | "task">("chat");
   const [chatDraft, setChatDraft] = useState("");
   const [voiceTaskDraft, setVoiceTaskDraft] = useState(false);
@@ -869,12 +870,15 @@ export default function App() {
   });
   return <>
     <div className="astral-dashboard">
-      <AstralAtmosphere />
+      <AstralAtmosphere paused={ambientPaused} />
       <header className="astral-top">
         <div className="astral-brand" data-online={isHealthyStatus(coreStatus)}><i /><b>AURA <span style={{color:"#00e7f1"}}>//</span> CORE</b><small>Core: {durumMetni(coreStatus)} · Gateway: {durumMetni(gatewayStatus)}</small>
           <span className="astral-activity-badge" data-mode={activity.mode} role="status">{activity.label}</span>
         </div>
         <div className="astral-actions">
+          <button type="button" className="astral-pill" aria-pressed={ambientPaused}
+            title="Yalnızca arka planı etkiler; sistemin azaltılmış hareket ayarı her zaman geçerlidir."
+            onClick={() => setAmbientPaused(value => !value)}>Arka planı sabitle</button>
           {llmOffline && <span className="astral-degraded" role="status">LLM OFFLINE / DEGRADED</span>}
           <button type="button" className="astral-pill" aria-pressed={speechEnabled} onClick={() => {
             if (speechEnabled) { window.dispatchEvent(new Event("aura:voice-mute")); void fullDuplex.interrupt(false); }
