@@ -15,6 +15,7 @@ export default function ScheduleDraftPreview({ reminder }: { reminder: ReturnTyp
   const [frequency, setFrequency] = useState<DraftFrequency>("daily");
   const [zone, setZone] = useState("");
   const [time, setTime] = useState("08:30");
+  const [date, setDate] = useState("");
   const [weekday, setWeekday] = useState(1);
   const [result, setResult] = useState<ReturnType<typeof previewScheduleDraft> | null>(null);
   const [error, setError] = useState("");
@@ -25,7 +26,7 @@ export default function ScheduleDraftPreview({ reminder }: { reminder: ReturnTyp
   function show() {
     reset();
     try {
-      setResult(previewScheduleDraft({ job, frequency, zone, time, weekday }, Date.now()));
+      setResult(previewScheduleDraft({ job, frequency, zone, time, weekday, date }, Date.now()));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Önizleme oluşturulamadı.");
     }
@@ -46,9 +47,9 @@ export default function ScheduleDraftPreview({ reminder }: { reminder: ReturnTyp
     <label className="block text-sm">Tekrar
       <select className="ml-2" value={frequency} onChange={event => {
         const value = event.currentTarget.value;
-        setFrequency(value === "weekdays" || value === "weekly" ? value : "daily"); reset();
+        setFrequency(value === "weekdays" || value === "weekly" || value === "once" ? value : "daily"); reset();
       }}>
-        <option value="daily">Her gün</option><option value="weekdays">Hafta içi</option><option value="weekly">Her hafta</option>
+        <option value="once">Bir kez</option><option value="daily">Her gün</option><option value="weekdays">Hafta içi</option><option value="weekly">Her hafta</option>
       </select>
     </label>
     {frequency === "weekly" && <label className="block text-sm">Haftanın günü
@@ -56,6 +57,10 @@ export default function ScheduleDraftPreview({ reminder }: { reminder: ReturnTyp
         onChange={event => { setWeekday(Number(event.currentTarget.value)); reset(); }}>
         {days.map((label, index) => <option key={label} value={index}>{label}</option>)}
       </select>
+    </label>}
+    {frequency === "once" && <label className="block text-sm">Hatırlatma tarihi
+      <input className="ml-2" type="date" value={date}
+        onChange={event => { setDate(event.currentTarget.value); reset(); }} />
     </label>}
     <label className="block text-sm">Yerel saat
       <input className="ml-2" type="time" value={time} onChange={event => { setTime(event.currentTarget.value); reset(); }} />
@@ -80,11 +85,11 @@ export default function ScheduleDraftPreview({ reminder }: { reminder: ReturnTyp
           {item.repeatedHour && " (Saat tekrarlanır; ilk oluşum gösterildi.)"}
         </li>)}
       </ol>
-      <p className="text-xs text-slate-400">Önümüzdeki 35 gün için en fazla 5 tarih.</p>
+      <p className="text-xs text-slate-400">{frequency === "once" ? "Seçilen tarihte yalnızca bir kez." : "Önümüzdeki 35 gün için en fazla 5 tarih."}</p>
       {result.dates.length > 0 && !reminder.next && <div className="space-y-2">
         <p className="text-xs text-slate-400">Kural kaydedilmez. Uygulama kapanınca durur ve kaçırılan bildirimleri geriye dönük göstermez.</p>
         <button className="astral-pill" type="button"
-          onClick={() => reminder.start({ job, frequency, zone, time, weekday })}>Bu oturumda hatırlat</button>
+          onClick={() => reminder.start({ job, frequency, zone, time, weekday, date })}>Bu oturumda hatırlat</button>
       </div>}
       {result.dates.length > 0 && <div className="space-y-2 border-t border-cyan-900 pt-2">
         <label className="block text-sm">

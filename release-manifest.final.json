@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T23:48:42.324510+00:00",
-  "git_commit": "76a726c979770c7a9e5daf7e965d42689e00f476",
+  "generated_at": "2026-12-05T12:37:11.774666+00:00",
+  "git_commit": "a0cdec8480e964c8158e919136a60ae0c7f38e9b",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:9f30820362671e0996a2f4aa7ac4ef032a552dd2edb5213376c805864748af32",
+  "release_digest": "sha256:6d69f457b27fe564dc85c323e892a3d192361cf05ca30d7688ee8ae2364baf79",
   "file_count": 606,
   "files": [
     {
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "a8536ea9bc0882615761852d795f18fa4454d1323cf88f94f60b18a77a00ae01"
+      "sha256": "cbcfce603336afca67d1b9e4791d87762d8baf74549ae056fbb5dd9c7239a3e6"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -126,11 +126,11 @@
     },
     {
       "path": "aura-ui/src/automation/localScheduleDraft.ts",
-      "sha256": "a276568ae177685512f35d630a40acc9dacfdebdd005301330b085def1418b39"
+      "sha256": "b19f72a829f5c0d5c88e4d26239939c73b420a48954eaa082157147bb1a167ec"
     },
     {
       "path": "aura-ui/src/automation/sessionReminder.ts",
-      "sha256": "a49f9aa86ec3cc57f397744468ca81b8416347d5faf4527bc4405de9d4dd8641"
+      "sha256": "b2404cb2801a7eb9f3e7d850b7938c280a0ac78bbb77575ba9b702eee3daa675"
     },
     {
       "path": "aura-ui/src/automation/useDiskWarning.ts",
@@ -138,7 +138,7 @@
     },
     {
       "path": "aura-ui/src/automation/useSessionReminder.ts",
-      "sha256": "f953605ba280cc2f87e298ff7b3d4aa06e40fe47c38ab4900770fb4e749a7675"
+      "sha256": "01daab2bfdd3f2eb2e3dcc1aa6ed960e2aa3e570b5d69147d6cf0145b0614c24"
     },
     {
       "path": "aura-ui/src/calendar/localCalendarDraft.ts",
@@ -322,7 +322,7 @@
     },
     {
       "path": "aura-ui/src/components/ScheduleDraftPreview.tsx",
-      "sha256": "ad6a419bd262672cdd495b86a5661076e93cf05e83ffe7234e7e6a22ea96b0b0"
+      "sha256": "e087d1dd2df1a9db9c2d6d90de19bc7549dbcd0d3d03ecd3e4907e661bb829be"
     },
     {
       "path": "aura-ui/src/components/SemanticIntentReview.tsx",

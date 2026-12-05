@@ -6,6 +6,7 @@ function harness(time, draft = {job:"daily-summary", frequency:"daily", zone:"Eu
   let now = Date.parse(time);
   let pending;
   const notices = [], next = [];
+  let completions = 0;
   const clock = {
     now: () => now,
     later(callback, delay) {
@@ -19,8 +20,9 @@ function harness(time, draft = {job:"daily-summary", frequency:"daily", zone:"Eu
     next: occurrence => next.push(occurrence.atUtc),
     deliver: item => notices.push(item),
     unavailable: () => assert.fail("clock unavailable"),
+    completed: () => { completions++; },
   }, clock);
-  return { stop, next, notices, tick(at) {
+  return { stop, next, notices, get completed() { return completions; }, tick(at) {
     now = Date.parse(at);
     const callback = pending;
     pending = undefined;
@@ -64,4 +66,24 @@ test("invokes a real timer for a due occurrence", async () => {
     assert.ok(requested >= 1);
     assert.equal(received.job, "disk-reminder");
   } finally { stop?.(); }
+});
+
+test("single-date reminder terminates after first occurrence, repeated clock hour cannot replay", () => {
+  const draft = {job:"daily-summary", frequency:"once", zone:"Europe/Berlin", time:"02:30", date:"2026-10-25"};
+  const run = harness("2026-10-25T00:29:59Z", draft);
+  run.tick("2026-10-25T00:30:01Z");
+  run.tick("2026-10-25T01:30:00Z");
+  run.tick("2026-10-26T01:30:00Z");
+  assert.deepEqual(run.next, ["2026-10-25T00:30:00.000Z"]);
+  assert.equal(run.notices[0].occurrence.local, "2026-10-25 02:30");
+  assert.equal(run.notices.length, 1);
+  assert.equal(run.completed, 1);
+  const late = harness("2026-10-25T00:29:59Z", draft);
+  late.tick("2026-10-25T00:32:00Z");
+  assert.equal(late.completed, 1);
+  assert.equal(late.notices.length, 0);
+  const canceled = harness("2026-10-25T00:29:59Z", draft);
+  canceled.stop();
+  canceled.tick("2026-10-25T00:30:00Z");
+  assert.equal(canceled.completed + canceled.notices.length, 0);
 });

@@ -24,3 +24,7 @@ Bu kayıt 117 V1 yeteneğini değiştirmez. “Plan”, “otomatik kanıt” ve
 - Kadrajdan çıkma, iki el belirsizliği, izin kaybı ve panel kapanışında imleç/motion durur; yeniden yakalama eski hareketi uygulamaz. Sessiz kamera takibi ve kayıt yok.
 - Canlı ölçüm için çıkarım aralığı ile sahne kare süresini ayır; onaylı ayarda 20 tut/bırak denemesi, algı kayıpları ve yanlış tetik sayısı. İlk hedef 20 denemede sıfır yanlış etkileşim; performans iyileşmesi gerçek Windows A/B olmadan kabul edilmez.
 - Referans: [Huw Prosser'ın JARVIS profili](https://github.com/huwprosser), [bağımsız etkileşim örneği](https://github.com/jaredrhod/barehands). İlgili Huw videosu doğrulanmadı; tasarım ve kod özgün.
+
+### Tek seferlik yerel hatırlatma
+- Zaman kuralında “Bir kez”, seçili gün/saat dilimi için tek tarihi önizler. Kullanıcı ayrıca oturum hatırlatmasını başlatırsa görünür HUD bildirimi en fazla bir kez gelir, sonra kural durur. Uygulama dışında çalışmaz, bildirim biriktirmez ve disk/ajanda işlemi başlatmaz.
+- Otomatik kanıt: geçersiz/geçmiş tarih, yaz saati boşluğu ve yinelenen saat, uyku sonrası geç bildirim, manuel durdurma ve panelin gerçek SSR girişi. Gerçek Windows takvimi/uyku ve tarayıcı etkileşimi bekliyor.

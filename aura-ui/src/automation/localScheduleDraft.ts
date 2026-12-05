@@ -1,5 +1,5 @@
 export const DRAFT_TIME_ZONES = ["Europe/Berlin", "Europe/Istanbul", "UTC"] as const;
-export type DraftFrequency = "daily" | "weekdays" | "weekly";
+export type DraftFrequency = "daily" | "weekdays" | "weekly" | "once";
 export type DraftJob = "daily-summary" | "disk-reminder";
 export type ScheduleDraft = {
   job: DraftJob;
@@ -7,6 +7,7 @@ export type ScheduleDraft = {
   zone: string;
   time: string;
   weekday?: number;
+  date?: string;
 };
 
 const minute = 60_000, hour = 60 * minute, day = 24 * hour;
@@ -36,7 +37,7 @@ export function previewScheduleDraft(draft: ScheduleDraft, referenceMs: number) 
   if (!DRAFT_TIME_ZONES.some(zone => zone === draft.zone)) throw new Error("Desteklenen bir saat dilimini seç.");
   const clock = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(draft.time);
   if (!clock) throw new Error("Saati 08:30 biçiminde gir.");
-  if (!["daily", "weekdays", "weekly"].includes(draft.frequency)) throw new Error("Tekrar biçimi geçersiz.");
+  if (!["daily", "weekdays", "weekly", "once"].includes(draft.frequency)) throw new Error("Tekrar biçimi geçersiz.");
   const weekday = draft.weekday ?? -1;
   if (draft.frequency === "weekly" && (!Number.isInteger(weekday) || weekday < 0 || weekday > 6)) {
     throw new Error("Haftalık kural için gün seç.");
@@ -53,6 +54,21 @@ export function previewScheduleDraft(draft: ScheduleDraft, referenceMs: number) 
   const timeMs = Number(clock[1]) * hour + Number(clock[2]) * minute;
   const dates: { atUtc: string; local: string; repeatedHour: boolean }[] = [];
   const skippedLocal: string[] = [];
+  if (draft.frequency === "once") {
+    const input = draft.date ?? "";
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(input) ? Date.parse(input + "T00:00:00Z") : NaN;
+    if (!Number.isFinite(date) || new Date(date).toISOString().slice(0, 10) !== input
+        || date < localMidnight || date >= localMidnight + MAX_DAYS * day) {
+      throw new Error("Bugün ile önümüzdeki 34 gün arasında geçerli bir tarih seç.");
+    }
+    const wall = date + timeMs;
+    const label = input + " " + draft.time;
+    const choices = localInstants(wall, format);
+    if (!choices.length) skippedLocal.push(label);
+    else if (choices[0] <= referenceMs) throw new Error("Tek seferlik hatırlatma gelecekte olmalı.");
+    else dates.push({ atUtc: new Date(choices[0]).toISOString(), local: label, repeatedHour: choices.length > 1 });
+    return { kind: "preview-only" as const, zone: draft.zone, dates, skippedLocal };
+  }
   for (let delta = 0; delta < MAX_DAYS && dates.length < MAX_RESULTS; delta++) {
     const date = localMidnight + delta * day;
     const d = new Date(date).getUTCDay();
