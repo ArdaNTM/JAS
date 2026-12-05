@@ -1066,6 +1066,12 @@ export default function App() {
         )}
         {voice.state === "transcribing" && <button type="button" className="astral-pill"
           onClick={voice.cancelTranscription}>Ses metni beklemeyi iptal et</button>}
+        {voice.timing && <details className="astral-status">
+          <summary>Son yerel ses metni süresi</summary>
+          <p>Durdur → metin sonucu: {voice.timing.totalMs} ms</p>
+          <p>Kayıt kapanışı: {voice.timing.recordingFinishMs} ms · Yerel istek: {voice.timing.requestMs} ms</p>
+          <p>Bu ölçüm AURA yanıtını veya ilk sesini içermez. Yalnızca son deneme için oturumda görünür.</p>
+        </details>}
         {voice.state !== "unavailable" && voice.message && <div role={voice.state === "error" ? "alert" : "status"} className="astral-status">{voice.message}</div>}
         <div className="astral-status">{sessionStateLabel(visibleSessionState)} · {eventsConnected ? "GÜVENLİ OLAY BAĞLANTISI" : taskState}{continuousVoice.active ? " · " + continuousVoice.message : ""}</div>
       </footer>
