@@ -128,3 +128,6 @@ Kullanıcı, ön/yan/üst görünüşü kendisi seçer. Tek seferde bir yerel PN
 ### Düzenlenebilir temsili kutu ve yerel GLB
 
 Tutarlı üç görünüşten hesaplanan dış boyutlarla kullanıcı ayrı bir dolu kutu taslağı açabilir. Üç boyutu değiştirip oran çizimini görebilir, ilk ölçülere dönebilir ve açıkça GLB indirebilir. GLB’nin metre cinsinden ağ boyutu yerel okuyucuyla ölçüldü (ES-057); kaynak PNG, piksel koordinatları ve ölçüm geçmişi dosyaya eklenmez. Yeni ölçüm ya da panelin kapanması taslağı bırakır. Bu gerçek şekil, üretim ölçüsü veya baskı doğruluğu değildir; canlı Windows ve tarayıcı indirmesi ayrıca doğrulanır.
+
+### Düzenlenebilir temsili kutu dosyası
+- Yerel JSON v1 yalnız üç milimetre boyutunu saklar; PNG, yol veya kaynak ölçüleri aktarılmaz. İndirilen taslak üç görünüşü yeniden hesaplamadan açılabilir. Kullanıcı dosyadaki boyutları görüp “Dosyadaki boyutları düzenleyiciye al” dediğinde çalışma kopyası değişir. Geçersiz, eski/gelecek sürüm veya 1.024 bayttan büyük dosya düzenleyiciyi değiştirmez. Gerçek File → düzenlenebilir taslak → yeni ağ ölçümü ES-058 ile doğrulandı; gerçek Windows seçici ve indirme bekliyor.

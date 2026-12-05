@@ -6,6 +6,7 @@ import { reviewCreativePartMesh } from "../src/components/creativeMeshReview.ts"
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { DEMO_REFERENCE_MM, DEMO_VIEWS, estimateOrthographicEnvelope, projectEnvelope } from "../src/spatial/orthographicEnvelope.ts";
 import { createEnvelopeMockup, makeEnvelopeMockupMesh } from "../src/spatial/envelopeMockup.ts";
+import { readEnvelopeMockupProject, saveEnvelopeMockupProject } from "../src/spatial/envelopeMockupProject.ts";
 import { measureStillRegion } from "../src/spatial/orthographicStill.ts";
 import { engineeringTasks } from "./engineering-studio.v1.mjs";
 import { makeCreativeScene } from "../src/components/creativeScenes.ts";
@@ -305,6 +306,25 @@ const cases = {
       if (previous === undefined) delete globalThis.FileReader;
       else globalThis.FileReader = previous;
     }
+  },
+  "ES-058": async () => {
+    const measured = estimateOrthographicEnvelope(DEMO_REFERENCE_MM, DEMO_VIEWS);
+    assert.equal(measured.kind, "envelope");
+    const saved = saveEnvelopeMockupProject(createEnvelopeMockup({ ...measured.dimensions, width: 90.125 }));
+    const reopened = await readEnvelopeMockupProject(new File([saved], "taslak.json"));
+    assert.deepEqual(reopened.dimensionsMm, { width: 90.125, height: 50, depth: 30 });
+    const applied = createEnvelopeMockup({ ...reopened.dimensionsMm, height: 55 });
+    const mesh = makeEnvelopeMockupMesh(applied);
+    try {
+      mesh.geometry.computeBoundingBox();
+      const bounds = mesh.geometry.boundingBox;
+      const extentM = ["x","y","z"].map(axis => bounds.max[axis] - bounds.min[axis]);
+      [0.090125, 0.055, 0.03].forEach((value, axis) => near(extentM[axis], value));
+      const future = new File([(await saved.text()).replace('"version":1', '"version":2')], "gelecek.json");
+      assert.equal(await readEnvelopeMockupProject(future), null);
+      assert.deepEqual(measured.dimensions, { width: 80, height: 50, depth: 30 });
+      return { bytes: saved.size, measuredMm: measured.dimensions, reopenedMm: reopened.dimensionsMm, extentM, rejectedVersion: true };
+    } finally { mesh.geometry.dispose(); mesh.material.dispose(); }
   },
 };
 
