@@ -1,6 +1,11 @@
 import { pcmBytes } from "./localTtsBenchmark.ts";
 
 export const LOCAL_STT_FIXTURE = "Bugün hava durumu nasıl?";
+export const LOCAL_STT_CORPUS = Object.freeze([
+  LOCAL_STT_FIXTURE,
+  "Işıklar söndü mü?",
+  "Öğleden önce küçük bir yürüyüşe çıkacağım.",
+] as const);
 type SyntheticWav = { mime_type?: unknown; audio_base64?: unknown };
 type Sample = { mime_type: "audio/wav"; audio_base64: string };
 
@@ -23,25 +28,33 @@ function wordEdits(reference: readonly string[], actual: readonly string[]) {
   return row[reference.length];
 }
 
-/** One generated fixture, three serial recognitions. Retain times and count, never text or audio. */
+/** Three serial recognitions: one repeated fixture or a short fixed corpus. Return aggregates only. */
 export async function measureLocalStt(options: {
   signal: AbortSignal;
+  profile?: "repeat" | "corpus";
   synthesize: (text: string, signal: AbortSignal) => Promise<SyntheticWav>;
   transcribe: (sample: Sample, signal: AbortSignal) => Promise<{ text?: unknown; language?: unknown }>;
   now?: () => number;
 }) {
   const { signal } = options;
   const now = options.now ?? (() => performance.now());
-  signal.throwIfAborted();
-  const wav = await options.synthesize(LOCAL_STT_FIXTURE, signal);
-  signal.throwIfAborted();
-  pcmBytes(wav);
-  const asset: Sample = { mime_type: "audio/wav", audio_base64: wav.audio_base64 as string };
+  const fixtures = options.profile === "corpus" ? LOCAL_STT_CORPUS
+    : [LOCAL_STT_FIXTURE, LOCAL_STT_FIXTURE, LOCAL_STT_FIXTURE];
   const observations: number[] = [];
-  const reference = words(LOCAL_STT_FIXTURE);
-  let exactMatches = 0, wordErrors = 0;
-  for (let i = 0; i < 3; i++) {
+  let previousFixture: string | null = null;
+  let asset: Sample | undefined;
+  let exactMatches = 0, wordErrors = 0, referenceWords = 0;
+  for (const fixture of fixtures) {
     signal.throwIfAborted();
+    if (!asset || fixture !== previousFixture) {
+      const wav = await options.synthesize(fixture, signal);
+      signal.throwIfAborted();
+      pcmBytes(wav);
+      asset = { mime_type: "audio/wav", audio_base64: wav.audio_base64 as string };
+      previousFixture = fixture;
+    }
+    const reference = words(fixture);
+    referenceWords += reference.length;
     const start = now();
     const result = await options.transcribe(asset, signal);
     const elapsed = now() - start;
@@ -54,5 +67,5 @@ export async function measureLocalStt(options: {
     wordErrors += edits;
   }
   return { firstRequestMs: observations[0], followingRequestMs: observations.slice(1), exactMatches,
-    wordErrors, referenceWords: reference.length * observations.length };
+    wordErrors, referenceWords };
 }
