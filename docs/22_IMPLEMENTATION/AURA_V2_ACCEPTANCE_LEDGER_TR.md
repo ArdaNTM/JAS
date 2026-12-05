@@ -159,3 +159,7 @@ Görüntü çalışma alanında tabla genişliği, derinlik, raf altı yüksekli
 ### İncelenen raf düzenlemelerini geri alma ve yineleme
 
 Beş ölçü birlikte ve geçerli olduklarında tek bir oturum adımı olarak kaydedilir. En çok 12 adım geri alınır; değişmeyen veya geçersiz bir giriş geçmişi bozmaz. Geri alma veya yineleme gerçek ön görünüş, alan karşılaştırması ve GLB için aynı incelenen ölçüleri kullanır. Panel kapatılınca oturum geçmişi silinir ve örnek ölçüler geri gelir. ES-065 iki gerçek GLB'yi yeniden açıp ölçer; Windows düğme/indirme davranışı ve fiziksel üretim doğrulanmadı.
+
+### Temsili raf ölçüsü için Türkçe yazılı ve incelenen ses metniyle komut
+
+Görüntü paneline yazılan veya ses incelemesinde açıkça seçilen tek raf komutu aynı ölçü doğrulamasına gider. Örnek: “Rafın derinliğini iki yüz elli milimetre yap.” Beş ölçü, sayıyla veya desteklenen tam sayı sözcükleriyle düzenlenebilir. Önizleme formu ve geçmişi değiştirmez; yalnız “Ölçüyü uygula” incelenen geometrinin yeni revizyonunu kaydeder. Eski önizleme yeni revizyona uygulanmaz. Yalnız temsili raf içindir; görev göndermez, mikrofon açmaz ve ses metnini kalıcı olarak saklamaz. ES-066 otomatik, gerçek Windows panel etkileşimi ve canlı mikrofon sırası bekliyor.

@@ -1,13 +1,13 @@
 # Engineering Studio kıyası, sürüm 1
 
-65 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-065 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
+66 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-066 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
 
 ```sh
 cd aura-ui
 node --disable-warning=ExperimentalWarning --experimental-strip-types benchmarks/run-engineering-studio.mjs
 ```
 
-- **Otomatik:** Yirmi iki sabit görev. Sentetik düzeltilmiş Türkçe metin el ile girilen 3B komutla aynı koda ulaşır. Lamba parçası/ölçüsü/geri alma, robot ölçeği, GLB yazıp yerel okuyucuda açma ve GLB içindeki grup adları, gerçek STL yeniden okuma ve izinli komutun sınırı ve seçili abajurun açık yüzey kontrolü ölçülür. Node ortamında GLB FileReader uyumluluk katmanı vardır; gerçek tarayıcı ve mikrofon çalıştırılmaz.
+- **Otomatik:** Yirmi üç sabit görev. Sentetik düzeltilmiş Türkçe metin el ile girilen 3B komutla aynı koda ulaşır. Lamba parçası/ölçüsü/geri alma, robot ölçeği, GLB yazıp yerel okuyucuda açma ve GLB içindeki grup adları, gerçek STL yeniden okuma ve izinli komutun sınırı ve seçili abajurun açık yüzey kontrolü ölçülür. Node ortamında GLB FileReader uyumluluk katmanı vardır; gerçek tarayıcı ve mikrofon çalıştırılmaz.
 - **Üretim girişi:** Kullanıcı arayüzü veya henüz uygulanmamış gerçek iş akışı gerektirir. Her görevin adımı ve ayrı kanıtı listelenir. Destek eksikse sonuç «çalıştırılmadı» kalmalıdır.
 - **Donanım:** Windows, gerçek mikrofon, kamera veya yerel GPU gerektiren işler. Kullanıcı donanımı veya izinleri program tarafından kullanılmaz.
 
@@ -42,3 +42,5 @@ ES-063 temsili masa rafında kenardan destek payını değiştirir. Gerçek GLB 
 ES-064 aynı sınırlı ağ yordamında masa rafı ve kaide-kutu montajlarının gerçek dönüşümlü sınırlarını ölçer. Rafın derinliği için 5 mm eksik pay ve yana kaymış kutuyla birlikte 100 mm dış genişlik doğrulanır; geçersiz alan reddedilir. Fiziksel yerleşim kanıtı değildir.
 
 ES-065 iki gerçek GLB dosyasını yeniden açar: geri alırken rafın derinliği 210 mm, destekler arası açıklık 330 mm; yinelemede 250 mm ve 300 mm ölçülür. Geçersiz bir düzenleme geçmişe alınmaz. Bu ölçüler yalnızca temsili modeldedir.
+
+ES-066 sentetik olarak yanlış algılanan Türkçe ses metnini düzeltip sayıyla yazılan eşdeğer komutla aynı raf taslağına ulaştığını denetler. Önizleme geçmişi değiştirmez; onay sonrası yeniden açılan GLB 250 mm derinlik verir, eski önizleme güncel revizyona uygulanmaz. Mikrofon, Windows ve genel amaçlı 3B modelleme doğrulanmadı.

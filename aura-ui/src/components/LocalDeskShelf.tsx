@@ -1,8 +1,10 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AssemblyEnvelopeFit from "./AssemblyEnvelopeFit";
 import { reviewDeskShelfDimensions, makeDeskShelf, SAMPLE_SHELF, SHELF_FIELDS, type DeskShelf, type ShelfEdit } from "../spatial/deskShelf";
 import { startGeometryHistory, stepGeometryRevision } from "../spatial/geometryRevisionHistory";
 import { parseMeasurement } from "../spatial/orthographicEnvelope";
+import { confirmShelfDimensionCommand, formatShelfDimensionCommand, parseShelfDimensionCommand,
+  previewShelfDimensionCommand, SHELF_COMMAND_FIELDS, type ShelfCommandPreview, type ShelfDimensionCommand } from "../spatial/deskShelfCommand";
 
 const LABELS = { width: "Tabla genişliği", depth: "Tabla derinliği", clearHeight: "Raf altı yüksekliği",
   thickness: "Parça kalınlığı", inset: "İki desteğin kenardan payı" };
@@ -24,18 +26,37 @@ export function DeskShelfFront({ draft }: { draft: DeskShelf }) {
   </>;
 }
 
-export default function LocalDeskShelf() {
+export default function LocalDeskShelf({ voiceInput = null, onVoiceInputUsed }: {
+  voiceInput?: ShelfDimensionCommand | null;
+  onVoiceInputUsed?: (input: ShelfDimensionCommand) => void;
+} = {}) {
   const [values, setValues] = useState(() => editValues(SAMPLE_SHELF));
   const [history, setHistory] = useState(() => startGeometryHistory<DeskShelf>());
   const [dirty, setDirty] = useState(false);
-  const draft = dirty ? null : history.current;
+  const [instruction, setInstruction] = useState("");
+  const [proposed, setProposed] = useState<ShelfCommandPreview | null>(null);
+  const draft = dirty || proposed ? null : history.current;
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const generation = useRef(0);
   const destination = useRef<HTMLDetailsElement>(null);
+  const lastVoiceInput = useRef<ShelfDimensionCommand | null>(null);
+
+  useEffect(() => {
+    const panel = destination.current;
+    if (!voiceInput || !panel || busy || lastVoiceInput.current === voiceInput) return;
+    lastVoiceInput.current = voiceInput;
+    onVoiceInputUsed?.(voiceInput);
+    panel.open = true;
+    setInstruction(formatShelfDimensionCommand(voiceInput));
+    const next = dirty ? null : previewShelfDimensionCommand(history, voiceInput);
+    setProposed(next);
+    setNotice(dirty ? "Önce formdaki düzenlemeyi incele veya bırak; ardından ses metninden gelen ölçüyü önizle."
+      : next ? "" : "Ölçü geçersiz veya mevcut ölçüyle aynı.");
+  }, [busy, dirty, history, onVoiceInputUsed, voiceInput]);
 
   function step(direction: "undo" | "redo") {
-    if (busy || dirty) return;
+    if (busy || dirty || proposed) return;
     const next = stepGeometryRevision(history, direction);
     if (next === history || !next.current) return;
     generation.current++;
@@ -65,14 +86,14 @@ export default function LocalDeskShelf() {
   }
 
   return <details ref={destination} className="astral-card" onToggle={event => {
-    if (!event.currentTarget.open) { generation.current++; setBusy(false); setHistory(startGeometryHistory()); setDirty(false); setValues(editValues(SAMPLE_SHELF)); setNotice(""); }
+    if (!event.currentTarget.open) { generation.current++; setBusy(false); setHistory(startGeometryHistory()); setDirty(false); setValues(editValues(SAMPLE_SHELF)); setInstruction(""); setProposed(null); setNotice(""); }
   }}>
     <summary>Temsili masa rafı tasarla</summary>
     <p>Tabla ve iki simetrik desteği ayrı parçalar olarak düzenle. Bu taslak yük, dayanıklılık veya üretim hesabı yapmaz.</p>
     <form onSubmit={event => {
       event.preventDefault();
       if (busy || !destination.current?.open) return;
-      generation.current++;
+      setProposed(null); generation.current++;
       const [width, depth, clearHeight, thickness, inset] = SHELF_FIELDS.map(field => parseMeasurement(values[field]));
       const next = reviewDeskShelfDimensions(history, { width, depth, clearHeight, thickness, inset });
       if (next) { setHistory(next); setDirty(false); } else setDirty(true);
@@ -84,13 +105,47 @@ export default function LocalDeskShelf() {
           <input type="text" inputMode="decimal" maxLength={9} value={values[field]} onChange={event => {
             const value = event.currentTarget.value;
             generation.current++;
-            setValues(previous => ({ ...previous, [field]: value })); setDirty(true); setNotice("");
+            setValues(previous => ({ ...previous, [field]: value })); setProposed(null); setDirty(true); setNotice("");
           }} />
         </label>)}
         <button type="submit" className="astral-pill">Raf ölçülerini incele</button>
       </fieldset>
     </form>
-    {history.current && (dirty
+    <form onSubmit={event => {
+      event.preventDefault();
+      if (busy || dirty || !destination.current?.open) return;
+      const edit = parseShelfDimensionCommand(instruction);
+      const next = edit && previewShelfDimensionCommand(history, edit);
+      setProposed(next || null);
+      setNotice(!edit ? "Tek bir raf ölçüsü ve birim yaz. Örnek: Rafın derinliğini 250 mm yap."
+        : !next ? "Ölçü geçersiz veya mevcut ölçüyle aynı." : "");
+    }}>
+      <fieldset disabled={busy || dirty}>
+        <legend>Türkçe komutla raf ölçüsünü düzenle</legend>
+        <label>Raf ölçüsü komutu
+          <input type="text" maxLength={128} value={instruction} placeholder="Rafın derinliğini 250 mm yap"
+            onChange={event => { setInstruction(event.currentTarget.value); setProposed(null); setNotice(""); }} />
+        </label>
+        <button type="submit" className="astral-pill">Komutu önizle</button>
+      </fieldset>
+    </form>
+    {proposed && <section aria-label="Raf ölçüsü değişiklik önizlemesi">
+      <p>{SHELF_COMMAND_FIELDS[proposed.command.field].label}: {fmt.format(proposed.before)} → {fmt.format(proposed.command.millimetres)} mm. Henüz uygulanmadı.</p>
+      <DeskShelfFront draft={proposed.geometry} />
+      <button type="button" className="astral-pill" disabled={busy || dirty} onClick={() => {
+        if (busy || dirty || !destination.current?.open) return;
+        const next = confirmShelfDimensionCommand(history, proposed);
+        setProposed(null);
+        if (!next?.current) { setNotice("Raf değişti. Komutu yeniden önizle."); return; }
+        generation.current++;
+        setHistory(next); setValues(editValues(next.current.dimensions)); setInstruction("");
+        setNotice("Raf ölçüsü uygulandı.");
+      }}>Ölçüyü uygula</button>
+      <button type="button" className="astral-pill" onClick={() => { setProposed(null); setNotice("Önizlemeden vazgeçildi."); }}>
+        Önizlemeden vazgeç
+      </button>
+    </section>}
+    {history.current && !proposed && (dirty
       ? <button type="button" className="astral-pill" disabled={busy} onClick={() => {
           if (!history.current) return;
           generation.current++; setValues(editValues(history.current.dimensions)); setDirty(false);

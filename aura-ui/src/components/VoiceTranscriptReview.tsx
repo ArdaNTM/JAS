@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { parseShelfDimensionCommand, type ShelfDimensionCommand } from "../spatial/deskShelfCommand";
 import TranscriptTaskReview from "./TranscriptTaskReview";
 import { appendReviewedText, COMPOSER_TEXT_LIMIT, voiceHudShortcut, type ReviewedTranscript, type VoiceHudShortcut } from "../voice/reviewTranscript";
 
@@ -14,7 +15,7 @@ const SHORTCUT_LABELS = {
   hud: "Ana ekrana dön",
 };
 
-export default function VoiceTranscriptReview({ pending, blocked, chatDraft, taskDraft, onChat, onTask, onDiscard, onShortcut }: {
+export default function VoiceTranscriptReview({ pending, blocked, chatDraft, taskDraft, onChat, onTask, onDiscard, onShortcut, onShelfPreview }: {
   pending: ReviewedTranscript;
   blocked: boolean;
   chatDraft: string;
@@ -23,6 +24,7 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
   onTask: (reviewed: string) => void;
   onDiscard: () => void;
   onShortcut: (shortcut: VoiceHudShortcut) => void;
+  onShelfPreview?: (edit: ShelfDimensionCommand) => void;
 }) {
   const [reviewed, setReviewed] = useState(pending.text);
   const hasText = Boolean(reviewed.trim());
@@ -30,6 +32,7 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
   const taskFits = appendReviewedText(taskDraft, reviewed) !== null;
   // Edited text belongs only to a composer, not the capture shortcut path.
   const shortcut = reviewed === pending.text ? voiceHudShortcut(pending.text) : null;
+  const shelfEdit = onShelfPreview ? parseShelfDimensionCommand(reviewed) : null;
   return (
     <section className="astral-card" aria-label="Ses metnini incele">
       <h3>Ses metnini kontrol et</h3>
@@ -54,6 +57,8 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
         {shortcut && <button type="button" className="astral-pill" disabled={blocked} onClick={() => onShortcut(shortcut)}>
           Yerel kısayol: {SHORTCUT_LABELS[shortcut]}
         </button>}
+        {shelfEdit && onShelfPreview && <button type="button" className="astral-pill" disabled={blocked}
+          onClick={() => onShelfPreview(shelfEdit)}>Raf ölçüsü önizlemesini aç</button>}
         {reviewed !== pending.text && <button type="button" className="astral-pill" onClick={() => setReviewed(pending.text)}>
           Algılanan metne dön
         </button>}

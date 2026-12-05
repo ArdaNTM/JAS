@@ -23,6 +23,7 @@ import { parseLocalPanelIntent } from "./components/localPanelIntent";
 import OfflinePhotoStudio from "./components/OfflinePhotoStudio";
 import LocalOrthographicEnvelope from "./components/LocalOrthographicEnvelope";
 import LocalDeskShelf from "./components/LocalDeskShelf";
+import type { ShelfDimensionCommand } from "./spatial/deskShelfCommand";
 import LocalAsteroidPreview from "./components/LocalAsteroidPreview";
 import { isAsteroidPreviewRequest } from "./spatial/asteroidFlight";
 import LocalDocumentPreview from "./components/LocalDocumentPreview";
@@ -254,6 +255,7 @@ export default function App() {
   const conversationPending = useRef(false);
   const [command, setCommand] = useState("");
   const commandInputRef = useRef<HTMLInputElement>(null);
+  const [shelfVoiceInput, setShelfVoiceInput] = useState<ShelfDimensionCommand | null>(null);
   const [voiceReview, setVoiceReview] = useState<ReviewedTranscript | null>(null);
   const [replayRate, setReplayRate] = useState(1);
   const stageTranscript = useCallback((value: string, source: VoiceCaptureSource) => {
@@ -1056,7 +1058,11 @@ export default function App() {
         {voiceReview && <VoiceTranscriptReview pending={voiceReview} blocked={blocked}
           chatDraft={chatDraft} taskDraft={command}
           onChat={reviewed => insertVoiceReview("chat", reviewed)} onTask={reviewed => insertVoiceReview("task", reviewed)}
-          onDiscard={() => setVoiceReview(null)} onShortcut={applyVoiceHudShortcut} />}
+          onDiscard={() => setVoiceReview(null)} onShortcut={applyVoiceHudShortcut}
+          onShelfPreview={edit => {
+            if (!voiceReview || blocked) return;
+            setShelfVoiceInput(edit); setVoiceReview(null); showDrawer("image");
+          }} />}
         {taskHandoffVisible && <section className="astral-card" aria-label="Sesli görev taslağı">
           <h3>Sesli görev taslağı</h3>
           <p>Gönderilmedi. Gerekli izinler ayrıca istenir.</p>
@@ -1203,7 +1209,9 @@ export default function App() {
         </section><ChatTranscript turns={chatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active}
           conversationStartBlocked={blocked || micCapturing || continuousVoice.active} /></>,
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
-        image: <><LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /><LocalOrthographicEnvelope /><LocalDeskShelf /></>,
+        image: <><LocalDeskShelf voiceInput={shelfVoiceInput}
+          onVoiceInputUsed={input => setShelfVoiceInput(current => current === input ? null : current)} />
+          <LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /><LocalOrthographicEnvelope /></>,
         games: <LocalAsteroidPreview />,
         documents: <LocalDocumentPreview />,
         agenda: <LocalCalendarPreview />,
