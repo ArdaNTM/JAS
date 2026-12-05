@@ -94,3 +94,7 @@ Bu taslak #363 ve #349'un doğrulanmış uçlarını birleştirir. Tek mavi ev o
 ### Canlı sohbet: tanımadan ilk yanıta
 - Yalnız açık iki yönlü sesli sohbet oturumunda, kabul edilen metinden ilk boş olmayan yanıt parçasına ve varsa mevcut yerel seslendirme isteğinin başlangıcına kadar tarayıcı süreleri gösterilir. Boş parçalar, kalp atışı, yazılı sohbet ve arka plan bildirimi ölçülmez. Ölçüm iptal, yeni yanıt veya kapanan oturumda görünmez; yeni istek, cihaz izni veya kalıcı kayıt eklenmez.
 - Ses olayı yalnız ses oturumu kimliğini taşıdığı için belirli yanıtın oynatılmasını doğrulamaz. Ekrandaki ikinci süre istek başlangıcıdır, duyulan ilk ses değildir. Sahte NDJSON akışıyla gerçek istemci, Türkçe panel ve iptal sınırı otomatik sınanır; canlı Windows ve gerçek ses kabulü bekler.
+
+### Ses oynatma ve kesme
+- Yerel Web Audio oynatıcısı, ancak tarayıcı ses tamponunun başlatılmasını kabul edince oynatma durumunu bildirir. Var olan iç ölçüm adı değişmedi; ölçüm, ses olayının tarayıcıya gelişinden tamponun oynatma için kabulüne kadardır. Yanıt kimliğiyle eşleştirilmiş ilk duyulan ses ölçümü değildir.
+- Ses kesildiğinde oynatıcı ve görsel ölçüm döngüsü gecikmeden kapanır; eski sesin bitiş olayı yeni sesi temizleyemez. Ses verisi veya tarayıcı oynatması başarısız olursa Türkçe açıklama görünür, metin kalır. Gerçek oynatıcı sınıfı taklit ses donanımıyla sınandı; canlı Windows ve hoparlör doğrulaması bekliyor.

@@ -196,20 +196,31 @@ export function useFullDuplexAura(
         const playback = orderedPlaybackRef.current ?? new OrderedAudioPlayback();
         orderedPlaybackRef.current = playback;
         const receivedAt = performance.now();
-        void playback.enqueue(new Blob([decodeBase64(encoded)], { type: mimeType }), () => {
+        let audio: Blob;
+        try {
+          audio = new Blob([decodeBase64(encoded)], { type: mimeType });
+        } catch {
+          setMessage("Ses verisi okunamadı. Yanıt metni açık kalır.");
+          onSpeechStateRef.current?.("error");
+          return;
+        }
+        void playback.enqueue(audio, () => {
           if (!isCurrent()) return;
           speakingRef.current = true;
           setSpeaking(true);
           onSpeechStateRef.current?.("speaking");
+          // Historical protocol stage: event receipt to accepted Web Audio scheduling, not speaker output.
           void postJson("/api/speech/sessions/latency", { session_id: id, confirmed: true, stage: "browser_first_audio", milliseconds: performance.now() - receivedAt }).catch(() => undefined);
         }).then(() => {
           if (!isCurrent()) return;
           speakingRef.current = false;
           setSpeaking(false);
           onSpeechStateRef.current?.("listening");
-        }).catch((error: unknown) => {
+        }).catch(() => {
           if (!isCurrent()) return;
-          setMessage(error instanceof Error ? `SES OYNATMA İZNİ: ${error.message}` : "SES OYNATMA ENGELLENDİ");
+          speakingRef.current = false;
+          setSpeaking(false);
+          setMessage("Ses tarayıcıda oynatılamadı. Yanıt metni açık kalır.");
           onSpeechStateRef.current?.("error");
         });
       } else if (event.event === "SpeechAudioStop") {
