@@ -180,3 +180,18 @@
 .astral-atmosphere[data-paused="true"] :is(.astral-orbit-outer, .astral-orbit-inner, .astral-particles i) {
   animation-play-state: paused;
 }
+
+/* Keep the selected panel usable when wrapped tabs would fill a short dialog. */
+@media (max-width: 480px), (max-height: 520px) {
+  .astral-drawer-heading { flex: 0 0 auto; padding: 8px 12px; }
+  .astral-drawer-heading h2 { font-size: 17px; }
+  .astral-drawer-nav {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 7px 12px;
+    scroll-padding-inline: 8px;
+  }
+  #root .astral-drawer-nav button { flex: 0 0 auto; white-space: nowrap; }
+  .astral-drawer-body { flex: 1 1 0; min-height: 0; padding: 12px; }
+}

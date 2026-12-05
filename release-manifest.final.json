@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T03:05:52.628329+00:00",
-  "git_commit": "b02097f36bf2be64c7b2fa42799c6d180340f1c1",
+  "generated_at": "2026-12-05T04:35:10.192665+00:00",
+  "git_commit": "d359804e03fc464a0687a107c69005d64d098ff9",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:e5410aa1378fe9f5eef66d95828626671fc702492025979e0c170da5f1053267",
+  "release_digest": "sha256:39712ce67f71f36eccafd2d456ee7ca1cd04ccf64316dffd536aaaca0ef6ead2",
   "file_count": 617,
   "files": [
     {
@@ -114,7 +114,7 @@
     },
     {
       "path": "aura-ui/src/astral-hud.css",
-      "sha256": "e5adf98c7f6530289ed0b8b33c9d2775c314acc5f5676125b66a598f02791307"
+      "sha256": "560dc4f13e80f5c7f012e07b06db9a44e2de882d7b188a3bb1ce9624aa484585"
     },
     {
       "path": "aura-ui/src/AuraJarvisBridge.tsx",
