@@ -36,8 +36,8 @@ test("production canvas draws the expected edited crop and undo restores full ca
 
 test("copy preview and synchronous PNG export share the applied crop, not draft fields", () => {
   const panel = readFileSync(new URL("../src/components/OfflinePhotoStudio.tsx", import.meta.url), "utf8");
-  assert.equal((panel.match(/drawPhotoCopy\(canvas, source, settings, crop\)/g) ?? []).length, 2);
-  assert.match(panel, /drawPhotoCopy\(canvas, source, settings, crop\)[^\n]*\n\s*canvas.toBlob/);
+  assert.equal((panel.match(/drawPhotoCopy\(canvas, source, settings, crop, orientation\)/g) ?? []).length, 2);
+  assert.match(panel, /drawPhotoCopy\(canvas, source, settings, crop, orientation\)[^\n]*\n\s*canvas.toBlob/);
   assert.match(panel, /validCrop && setCrop\(validCrop\)/);
   assert.match(panel, /Kırpmayı geri al/);
 });
