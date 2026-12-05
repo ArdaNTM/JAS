@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T08:36:20.576234+00:00",
-  "git_commit": "33ba046d33307ea0160f7c47271aaeb6bed82f0f",
+  "generated_at": "2026-12-05T09:35:10.586440+00:00",
+  "git_commit": "48653c1ed9d6038de2d62aefb8118fc7e8f360b0",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:5bcd6302025542c14ee84395f55c4d2d67486ba68da3a8c138909df7409b3078",
+  "release_digest": "sha256:e0b47bb1d209cfea5261c074746a75c6b3ff7b654b274f611b510726dacf08a7",
   "file_count": 628,
   "files": [
     {
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "91d1c7fda89477d4cecdb4bf47f9cc402eea9652b4500cc22dc45ae8ce3ea0f4"
+      "sha256": "5d8613ccbc7c63e1d0b8573869b744f538976e9fa7c576f03172798e2b08acc1"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -206,7 +206,7 @@
     },
     {
       "path": "aura-ui/src/components/creativeScenes.ts",
-      "sha256": "814d2bbd1495f33faf5d0cbdc35fb6d7aab8b26b2d9da5bb40466e98c71b5f40"
+      "sha256": "df6f4e009a7803d0d23ba200bf63bae353c98362859548c2acbae122935f6181"
     },
     {
       "path": "aura-ui/src/components/creativeSection.ts",
@@ -270,7 +270,7 @@
     },
     {
       "path": "aura-ui/src/components/lampDesign.ts",
-      "sha256": "708e80f1f1dd8cb50528980f3c07d08c8542397d52ebff6fd93339fdb74c8729"
+      "sha256": "51da325558e844cbe60d841ab8fb1433eed3e722b6a46c05c109f31614f15e86"
     },
     {
       "path": "aura-ui/src/components/local-motion-pilot.css",

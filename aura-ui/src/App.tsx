@@ -8,7 +8,7 @@ import DynamicHologram3D, { type VisualizationModelId } from "./components/Dynam
 import type { HologramControls } from "./components/DynamicHologram3D";
 import { hologramIntentStatus, parseHologramIntent, type HologramAction } from "./components/hologramIntent";
 import { changeToyRobot, parseToyRobotDesign, toyRobotTitle, type ToyRobotHistory } from "./components/toyRobotDesign";
-import { parseLampDesign, changeLamp, lampDesignTitle, formatShadeWidth, SHADE_WIDTH, type LampHistory } from "./components/lampDesign";
+import { parseLampDesign, changeLamp, lampDesignTitle, formatShadeWidth, SHADE_WIDTH, STEM_HEIGHT, type LampHistory } from "./components/lampDesign";
 import { isCreativeModel } from "./components/creativeScenes";
 import CapabilityWorkbench from "./components/CapabilityWorkbench";
 import CapabilityAndToolCenter from "./components/CapabilityAndToolCenter";
@@ -821,6 +821,11 @@ export default function App() {
       setCommand("");
       return;
     }
+    if (lampAction?.kind === "stem" && (!lampOpen || !lampHistory)) {
+      setLocalSceneStatus("Gövde yüksekliğini değiştirmek için önce yerel masa lambası taslağını aç.");
+      setCommand("");
+      return;
+    }
     if (lampAction && (lampAction.kind === "new" || lampOpen)) {
       const next = changeLamp(lampOpen ? lampHistory : null, lampAction);
       if (next && next !== lampHistory) {
@@ -832,6 +837,7 @@ export default function App() {
         setLocalSceneStatus(lampAction.kind === "new" ? "Yerel 3B masa lambası taslağı hazır." : "Yerel model revizyonu uygulandı.");
       } else setLocalSceneStatus(lampAction.kind === "shade"
         ? "Değişiklik yok. Abajur genişliği 0,80 ile 1,80 model birimi arasında olmalı."
+        : lampAction.kind === "stem" ? "Değişiklik yok. Gövde yüksekliği 0,90 ile 1,60 model birimi arasında olmalı."
         : "Uygulanabilir değişiklik yok. Ölçek %50 ile %200 arasında kalmalı.");
       setCommand("");
       return;
@@ -922,6 +928,15 @@ export default function App() {
     setLampHistory(next);
     setHologramTarget(lampDesignTitle(next.current));
     setLocalSceneStatus("Abajur genişliği güncellendi.");
+  }
+  function adjustOpenLampStem(delta: number) {
+    if (blocked || mainView !== "hud" || hologramModelId !== "lamp-v1" || !hologramTarget || !lampHistory) return;
+    const height = Math.min(STEM_HEIGHT.max, Math.max(STEM_HEIGHT.min, lampHistory.current.stemHeight + delta));
+    const next = changeLamp(lampHistory, { kind: "stem", height });
+    if (!next || next === lampHistory) return;
+    setLampHistory(next);
+    setHologramTarget(lampDesignTitle(next.current));
+    setLocalSceneStatus("Gövde yüksekliği güncellendi; abajur yukarı ya da aşağı taşındı.");
   }
   const quick = ["Sarı daireden dekoratif rozet oluştur", "Bir masa lambası tasarla", "Küçük modern mavi ev tasarla", "Fütüristik yeşil robot karakter oluştur", "Bir sarı oyuncak robot tasarla", "Küçük modern çalışma odası tasarla", "Porsche 911'in motorunu göster"];
   function inspectPart(part: string) {
@@ -1058,7 +1073,7 @@ export default function App() {
           <button type="button" className="astral-pill" aria-pressed={continuousVoice.active} disabled={blocked || fullDuplex.active || micCapturing || replay.active} onClick={() => continuousVoice.active ? continuousVoice.stop() : void continuousVoice.start()}>{continuousVoice.active ? "Dinlemeyi kapat" : "Sürekli dinle"}</button>
           <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : "Görevi gönder"}</button>
         </form>
-        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
+        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Gövde yüksekliğini 1,40 model birimi yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
         {mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget && lampHistory && (
           <section aria-label="Abajur genişliği ayarı" className="astral-chips">
             <button type="button" className="astral-pill" disabled={blocked || lampHistory.current.shadeWidth <= SHADE_WIDTH.min}
@@ -1066,6 +1081,15 @@ export default function App() {
             <span>Abajur: {formatShadeWidth(lampHistory.current.shadeWidth)} model birimi (sahne ölçeği öncesi)</span>
             <button type="button" className="astral-pill" disabled={blocked || lampHistory.current.shadeWidth >= SHADE_WIDTH.max}
               onClick={() => adjustOpenLampShade(10)}>Abajuru genişlet</button>
+          </section>
+        )}
+        {mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget && lampHistory && (
+          <section aria-label="Lamba gövde yüksekliği ayarı" className="astral-chips">
+            <button type="button" className="astral-pill" disabled={blocked || lampHistory.current.stemHeight <= STEM_HEIGHT.min}
+              onClick={() => adjustOpenLampStem(-10)}>Gövdeyi kısalt</button>
+            <span>Gövde çubuğu: {formatShadeWidth(lampHistory.current.stemHeight)} model birimi (sahne ölçeği öncesi)</span>
+            <button type="button" className="astral-pill" disabled={blocked || lampHistory.current.stemHeight >= STEM_HEIGHT.max}
+              onClick={() => adjustOpenLampStem(10)}>Gövdeyi uzat</button>
           </section>
         )}
         {voice.state === "transcribing" && <button type="button" className="astral-pill"

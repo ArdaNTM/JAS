@@ -8,7 +8,7 @@ import { measureAssembledScene } from "../src/components/creativeSceneExtents.ts
 import { exportCreativeStl } from "../src/components/creativeStl.ts";
 
 test("edited lamp binary STL round-trips assembled extents in unchanged model units", async () => {
-  const lamp = makeCreativeScene("lamp-v1", "Masa lambası · mavi · ölçek %120 · abajur 1,40 model birimi");
+  const lamp = makeCreativeScene("lamp-v1", "Masa lambası · mavi · ölçek %120 · abajur 1,40 model birimi · gövde 1,50 model birimi");
   const { whole } = measureAssembledScene(lamp, []);
   assert.ok(Math.abs(whole.width - 1.68) < 1e-6);
   const data = await exportCreativeStl(lamp);

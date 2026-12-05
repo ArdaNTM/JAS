@@ -67,10 +67,14 @@ test("reopens the exported revised lamp as a local mesh", async () => {
   const previous = globalThis.FileReader;
   globalThis.FileReader = BrowserFileReader;
   try {
-    const asset = await exportCreativeGlb(makeCreativeScene("lamp-v1", "Masa lambası · mavi · ölçek %120"));
+    const asset = await exportCreativeGlb(makeCreativeScene("lamp-v1", "Masa lambası · mavi · ölçek %120 · gövde 1,50 model birimi"));
     const json = parseGlb(asset);
     assert.ok(json.nodes.some(node => node.name === "Abajur"));
     assert.ok(json.nodes.some(node => node.name === "Masa lambası konsepti" && Math.abs((node.scale?.[0] ?? node.matrix?.[0]) - 1.2) < 1e-7));
+    const stem = json.nodes.find(node => node.name === "Gövde");
+    const rod = json.nodes[stem.children[0]];
+    const { min, max } = json.accessors[json.meshes[rod.mesh].primitives[0].attributes.POSITION];
+    assert.ok(Math.abs(max[1] - min[1] - 1.50) < 1e-7);
     const { parts, assembly } = readLocalGlbModel(asset);
     assert.ok(parts.length >= 3);
     assert.ok(assembly.points.length > 27);

@@ -58,3 +58,40 @@ test("shade controls are non-submit buttons gated to the local lamp scene", () =
   assert.match(app, /if \(blocked \|\| mainView !== "hud" \|\| hologramModelId !== "lamp-v1"/);
   assert.match(app, /type="button" className="astral-pill" disabled=\{blocked \|\| lampHistory.current.shadeWidth >= SHADE_WIDTH.max\}\s+onClick=\{\(\) => adjustOpenLampShade\(10\)\}/);
 });
+
+test("stem revision leaves shade and base dimensions unchanged and preserves assembly contact", () => {
+  const base = changeLamp(null, parseLampDesign("Bir masa lambası tasarla"));
+  const edited = changeLamp(base, parseLampDesign("Lambanın gövde yüksekliğini 1,50 model birimi yap"));
+  assert.equal(edited.current.stemHeight, 150);
+  assert.equal(lampDesignTitle(edited.current), "Masa lambası · beyaz · ölçek %100 · gövde 1,50 model birimi");
+  assert.equal(changeLamp(edited, parseLampDesign("Gövde yüksekliğini 1.61 model birimi yap")), edited);
+  assert.equal(changeLamp(edited, parseLampDesign("Gövde yüksekliğini 0,89 model birimi yap")), edited);
+  assert.equal(parseLampDesign("Gövde yüksekliğini 1,50 cm yap"), null);
+  const a = makeCreativeScene("lamp-v1", lampDesignTitle(base.current));
+  const b = makeCreativeScene("lamp-v1", lampDesignTitle(edited.current));
+  const rod = model => model.getObjectByName("Gövde").children[0];
+  const bottom = model => rod(model).position.y - rod(model).geometry.parameters.height / 2;
+  const close = (x, y) => assert.ok(Math.abs(x - y) < 1e-6);
+  close(bottom(a), bottom(b));
+  const ma = measureAssembledScene(a, ["Abajur", "Taban"]);
+  const mb = measureAssembledScene(b, ["Abajur", "Taban"]);
+  close(mb.whole.height - ma.whole.height, .26);
+  for (const axis of ["width", "height", "depth"]) {
+    close(mb.parts.get("Abajur")[axis], ma.parts.get("Abajur")[axis]);
+    close(mb.parts.get("Taban")[axis], ma.parts.get("Taban")[axis]);
+  }
+  const undo = changeLamp(edited, { kind: "undo" });
+  assert.deepEqual(undo.current, base.current);
+  assert.deepEqual(changeLamp(undo, { kind: "redo" }).current, edited.current);
+  const combined = changeLamp(edited, parseLampDesign("Abajur genişliğini 1,40 model birimi yap"));
+  const model = makeCreativeScene("lamp-v1", lampDesignTitle(combined.current));
+  close(rod(model).geometry.parameters.height, 1.50);
+  close(measureAssembledScene(model, ["Abajur"]).parts.get("Abajur").width, 1.40);
+});
+
+test("stem controls require the mounted local lamp and guard unmatched scope", () => {
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  assert.match(app, /lampAction\?\.kind === "stem" && \(!lampOpen \|\| !lampHistory\)[\s\S]*?return;/);
+  assert.match(app, /function adjustOpenLampStem[\s\S]*?if \(blocked \|\| mainView !== "hud" \|\| hologramModelId !== "lamp-v1"/);
+  assert.match(app, /onClick=\{\(\) => adjustOpenLampStem\(10\)\}/);
+});
