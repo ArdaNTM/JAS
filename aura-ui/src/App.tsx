@@ -1108,6 +1108,12 @@ export default function App() {
           }} /><section className="astral-card" aria-label="Sesli olay bildirimleri">
           <h3>SESLİ OLAY BİLDİRİMLERİ</h3>
           <p>Bu oturumda görev bitişlerini, onay bekleyen görevleri ve yerel servis uyarılarını ayrıntı okumadan bildirir.</p>
+          <label>Bildirim sesi <select value={announcements.style} disabled={announcements.enabled || !speechEnabled}
+            onChange={event => announcements.chooseStyle(event.currentTarget.value)}>
+            <option value="speech">Yerel konuşma</option>
+            <option value="chime">Kısa ton</option>
+          </select></label>
+          {announcements.style === "chime" && <p>Onay beklerken iki kısa ton, diğer olaylarda bir kısa ton. Tonlar konuşma motorunu kullanmaz.</p>}
           <button type="button" className="astral-pill" aria-pressed={announcements.enabled}
             disabled={!speechEnabled} onClick={announcements.toggle}>{announcements.enabled ? "Bildirimleri sustur" : "Sesli bildirimleri aç"}</button>
           {announcements.feedback && <p role="status">{announcements.feedback}</p>}
