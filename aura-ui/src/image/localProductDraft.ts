@@ -19,12 +19,17 @@ export function photoPalette(pixels: Uint8ClampedArray): string[] {
 
 export const PRODUCT_DRAFT_LIMIT = { title: 100, details: 600, condition: 240 } as const;
 
-export function localProductDraft(fields: Record<keyof typeof PRODUCT_DRAFT_LIMIT, string>): string {
-  const clean = (key: keyof typeof PRODUCT_DRAFT_LIMIT) =>
-    fields[key].slice(0, PRODUCT_DRAFT_LIMIT[key]).replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
-  const title = clean("title");
+export type ProductDraftFields = Record<keyof typeof PRODUCT_DRAFT_LIMIT, string>;
+
+export function reviewedProductText(fields: ProductDraftFields) {
+  function clean(key: keyof ProductDraftFields) {
+    return fields[key].slice(0, PRODUCT_DRAFT_LIMIT[key]).replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+  }
+  return { title: clean("title"), details: clean("details"), condition: clean("condition") };
+}
+
+export function localProductDraft(fields: ProductDraftFields): string {
+  const { title, details, condition } = reviewedProductText(fields);
   if (!title) return "";
-  const details = clean("details");
-  const condition = clean("condition");
   return [title, details, condition ? "Durum: " + condition : ""].filter(Boolean).join("\n\n");
 }

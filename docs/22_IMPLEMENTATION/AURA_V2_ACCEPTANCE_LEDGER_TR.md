@@ -29,3 +29,8 @@ Bu kayıt 117 V1 yeteneğini değiştirmez. “Plan”, “otomatik kanıt” ve
 
 - Mevcut yerel PNG/JPEG seçici ve doğrulanmış boyut sınırları kullanılır. Kullanıcı isterse orijinal fotoğrafın baskın renkleri çıkarılır. Arka plan ayrıştırılmaz; palet ilan metnine otomatik ürün özelliği olarak eklenmez.
 - İlan önizlemesi yalnızca kullanıcının girdiği ad, doğrulanmış açıklama ve durum bilgileriyle oluşur. Kusur, fiyat ve marka çıkarımı; yükleme, satış ve kalıcı kayıt yok. Başka fotoğraf seçme veya paneli kapatma taslağı temizler. Tarayıcı/Windows canlı kabulü bekliyor.
+
+## Yerel ürün sunumu taslağı
+
+- Görüntü stüdyosunda kullanıcı tarafından seçilen fotoğraf ve elle doğrulanan ürün bilgileri ile sunum önizlenebilir. Açık indirme isteği, yeniden kodlanmış orijinal fotoğrafı içeren tek bir statik HTML üretir; dosya çevrimdışı açılabilir ve tarayıcıdan yazdırılabilir.
+- Metin HTML olarak çalıştırılmaz; fotoğraf dışa aktarılmadığı sürece sayfada kalır. Ağ, ilan yayımlama ve ürün durumu tahmini yok. HTML içeriği ve sınırları otomatik test edildi; Windows ve gerçek tarayıcıdan yazdırma kabulü ayrı.
