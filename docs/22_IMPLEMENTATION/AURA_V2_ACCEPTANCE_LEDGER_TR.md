@@ -41,3 +41,4 @@ Bu kayıt 117 V1 yeteneğini değiştirmez. “Plan”, “otomatik kanıt” ve
 - Bağımsız çalışma alanı kontrolü: yerel lambayı oluştur, düzenle, geri al ve GLB/STL'yi yeniden aç; yalnız seçili test metni için fark al; oyun kontrollerinin odağı dışarıda yakalamadığını doğrula. Kamera, mikrofon ve Passkey kabulü kullanıcı hazır olana kadar ayrı bekler.
 
 - Astral HUD klavye: sistem çekmecesi açılırken hedef sekmeye odaklanır. Sol/sağ ve Home/End yalnız odağı, Enter/Boşluk etkin paneli değiştirir. Klavye odağı görünür; etkin olmayan paneller gizli kalır. Sentetik gezinme ve HUD bağlantısı test edildi; Windows ve ekran okuyucu kabulü ayrı.
+- Dar veya kısa görünümde Astral sistem panelinin başlığı yerinde kalır; sekmeler tek kaydırılabilir şeride geçer ve içerik ayrı kayar. Geniş görünüm değişmez. CSS ve gerçek HUD giriş bağlantısı otomatik doğrulanır; küçük pencere ve klavye odağı canlı tarayıcıda doğrulanmayı bekler.
