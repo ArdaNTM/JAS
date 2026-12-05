@@ -1,4 +1,5 @@
 import { transcriptWake } from "./transcriptWake";
+import { conversationCaptureTiming, type ConversationCaptureTiming } from "./conversationCaptureTiming";
 import { createSpectrumPublisher } from "./audioSpectrum";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getVoiceReadiness, respondAsAssistant } from "../api/client";
@@ -76,6 +77,7 @@ export function useFullDuplexAura(
   const [eventConnected, setEventConnected] = useState(false);
   const [message, setMessage] = useState("FULL-DUPLEX SES HAZIR — BAŞLATMAK İÇİN ONAY GEREKLİ");
   const [transcript, setTranscript] = useState("");
+  const [captureTiming, setCaptureTiming] = useState<ConversationCaptureTiming | null>(null);
   const [notices, setNotices] = useState<ProactiveNotice[]>([]);
   const [vision, setVision] = useState<VisionResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -91,7 +93,7 @@ export function useFullDuplexAura(
   const pcmGainRef = useRef<GainNode | null>(null);
   const pcmQueueRef = useRef<Promise<void>>(Promise.resolve());
   const pcmPendingRef = useRef(0);
-  const chunksRef = useRef<BlobPart[]>([]);
+  const recordingEndRef = useRef<{ recorder: MediaRecorder; lastVoiceAt: number; stoppedAt: number } | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const frameRef = useRef<number | null>(null);
@@ -262,6 +264,7 @@ export function useFullDuplexAura(
       wakeUntilRef.current = 0;
       setWakeDetected(false);
       setTranscript("");
+      setCaptureTiming(null);
       setTranscriptWakeActive(false);
       const id = crypto.randomUUID();
       createdSessionId = id;
@@ -345,7 +348,7 @@ export function useFullDuplexAura(
       const samples = new Float32Array(analyser.fftSize);
       const publishSpectrum = createSpectrumPublisher(analyser, "microphone");
       const tick = () => {
-        if (!analyserRef.current || !sessionIdRef.current) return;
+        if (!analyserRef.current || sessionIdRef.current !== id) return;
         analyserRef.current.getFloatTimeDomainData(samples);
         publishSpectrum();
         let energy = 0;
@@ -361,7 +364,7 @@ export function useFullDuplexAura(
             recorder.onstop = null;
             recorder.stop();
             recorderRef.current = null;
-            chunksRef.current = [];
+            recordingEndRef.current = null;
             speechStartedAtRef.current = null;
           }
           frameRef.current = requestAnimationFrame(tick);
@@ -387,23 +390,27 @@ export function useFullDuplexAura(
                 void interrupt();
               }
             } else {
-            chunksRef.current = [];
             bargeInSentRef.current = false;
             try {
               const recorder = new MediaRecorder(stream as MediaStream);
+              const chunks: BlobPart[] = [];
               recorderRef.current = recorder;
+              recordingEndRef.current = null;
               recorder.ondataavailable = (event) => {
-                if (event.data.size > 0) chunksRef.current.push(event.data);
+                if (sessionIdRef.current === id && recorderRef.current === recorder && event.data.size > 0) chunks.push(event.data);
               };
               recorder.onstop = () => {
-                const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
-                chunksRef.current = [];
-                if (recorderRef.current === recorder) recorderRef.current = null;
-                if (blob.size > 0 && sessionIdRef.current) {
+                if (sessionIdRef.current !== id || recorderRef.current !== recorder) return;
+                const end = recordingEndRef.current;
+                recordingEndRef.current = null;
+                recorderRef.current = null;
+                const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+                if (blob.size > 0) {
                   processingRef.current = true;
                   setBusy(true);
                   const capturedAt = performance.now();
-                  setMessage("KONUŞMA ALGILANDI — STT İŞLENİYOR");
+                  let submittedAt: number | null = null;
+                  setMessage("Konuşma algılandı. Ses yerelde metne dönüştürülüyor.");
                   void blob.arrayBuffer().then((buffer) => {
                     let binary = "";
                     const bytes = new Uint8Array(buffer);
@@ -412,9 +419,11 @@ export function useFullDuplexAura(
                       binary += String.fromCharCode(...bytes.subarray(offset, offset + step));
                     }
                     if (sessionIdRef.current !== id) return null;
+                    const audioBase64 = btoa(binary);
+                    submittedAt = performance.now();
                     return postJson<{ transcript: string }>("/api/speech/sessions/audio", {
                       session_id: id,
-                      audio_base64: btoa(binary),
+                      audio_base64: audioBase64,
                       confirmed: true,
                     });
                   }).then((result) => {
@@ -439,15 +448,18 @@ export function useFullDuplexAura(
                     }
                     setTranscript(value);
                     if (value) {
+                      if (end?.recorder === recorder && submittedAt !== null) {
+                        setCaptureTiming(conversationCaptureTiming(end.lastVoiceAt, end.stoppedAt, submittedAt, performance.now()));
+                      }
                       onTranscriptRef.current(value, conversationRef.current);
                       setMessage(conversationRef.current ? "Konuşman yazıya çevrildi."
                         : "METİN İNCELEMEYE HAZIR — HENÜZ GÖNDERİLMEDİ");
                     } else {
                       setMessage("KONUŞMA METNE DÖNÜŞMEDİ");
                     }
-                  }).catch((error: unknown) => {
+                  }).catch(() => {
                     if (sessionIdRef.current !== id) return;
-                    setMessage(error instanceof Error ? `STT HATASI: ${error.message}` : "STT HATASI");
+                    setMessage("Ses metne dönüştürülemedi. Yerel ses hazırlığını kontrol edip yeniden dene.");
                   }).finally(() => {
                     if (sessionIdRef.current !== id) return;
                     processingRef.current = false;
@@ -497,8 +509,10 @@ export function useFullDuplexAura(
             speechStartedAtRef.current = null;
             bargeInSentRef.current = false;
           } else if (recorderRef.current?.state === "recording") {
-            recorderRef.current.stop();
-          } else speechStartedAtRef.current = null;
+            const recorder = recorderRef.current;
+            recordingEndRef.current = { recorder, lastVoiceAt: lastVoiceAtRef.current, stoppedAt: now };
+            recorder.stop();
+          } else if (!recorderRef.current) speechStartedAtRef.current = null;
         }
         frameRef.current = requestAnimationFrame(tick);
       };
@@ -541,6 +555,8 @@ export function useFullDuplexAura(
       recorder.stop();
     }
     recorderRef.current = null;
+    recordingEndRef.current = null;
+    setCaptureTiming(null);
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
     analyserRef.current = null;
@@ -656,7 +672,7 @@ export function useFullDuplexAura(
 
   return {
     active, busy, conversationActive, starting, eventConnected, message, notices, sessionId, speaking, amplitudeRef, wakeDetected, transcriptWakeActive, operationalNotice,
-    transcript, vision, start, stop, speak, speakNotice, describeScreen, interrupt, interruptAndListen,
+    transcript, captureTiming, vision, start, stop, speak, speakNotice, describeScreen, interrupt, interruptAndListen,
     autonomyState, autonomyResult, runGovernedGoal,
   };
 }
