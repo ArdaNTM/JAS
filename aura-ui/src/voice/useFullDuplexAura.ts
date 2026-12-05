@@ -129,6 +129,7 @@ export function useFullDuplexAura(
     const id = sessionIdRef.current;
     if (!id || !text.trim() || (expectedSessionId && id !== expectedSessionId)) return false;
     manualPlaybackBlocked.current = false;
+    const generation = playbackEpoch.current;
     const dispatch = postJson("/api/speech/sessions/speak", {
       session_id: id,
       text: text.trim().slice(0, 8000),
@@ -137,7 +138,7 @@ export function useFullDuplexAura(
     onDispatch?.();
     await dispatch;
     // Playback itself begins when the allow-listed SpeechAudioReady event arrives.
-    return true;
+    return sessionIdRef.current === id && playbackEpoch.current === generation;
   }, []);
 
   const interrupt = useCallback(async (cancelInference = true) => {

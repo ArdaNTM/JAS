@@ -123,8 +123,14 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
           <summary className="cursor-pointer">Son sesli sohbet yanıtının süreleri</summary>
           <dl className="mt-2">
             <dt>Tanıma sonrası ilk yanıt metni</dt><dd>{Math.round(replyTiming.firstTextMs)} ms</dd>
+            {replyTiming.completedTextMs !== null && <>
+              <dt>İlk metinden yanıtın tamamlanmasına</dt><dd>{Math.round(replyTiming.completedTextMs - replyTiming.firstTextMs)} ms</dd>
+            </>}
             {replyTiming.firstSpeechDispatchMs !== null && <>
               <dt>Tanıma sonrası ilk seslendirme isteği</dt><dd>{Math.round(replyTiming.firstSpeechDispatchMs)} ms</dd>
+            </>}
+            {replyTiming.firstSpeechResponseMs !== null && replyTiming.firstSpeechDispatchMs !== null && <>
+              <dt>İlk seslendirme isteği ile yerel sunucu yanıtı arası</dt><dd>{Math.round(replyTiming.firstSpeechResponseMs - replyTiming.firstSpeechDispatchMs)} ms</dd>
             </>}
           </dl>
           <p>Bu değerler yalnızca bu oturumda görünür. İlk sesin duyulduğu anı ölçmez.</p>

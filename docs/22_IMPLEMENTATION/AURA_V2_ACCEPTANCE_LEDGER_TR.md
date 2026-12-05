@@ -102,3 +102,7 @@ Bu taslak #363 ve #349'un doğrulanmış uçlarını birleştirir. Tek mavi ev o
 ### Seslendirme metninde duraklar
 
 Modelin görünen yanıtı veya sohbet geçmişi değiştirilmeden ses kopyası hazırlanır. Başlıklar, liste maddeleri ve ayrı paragraflar durak alırken satıra sığmadığı için bölünmüş düz yazı birleşir. “Dr.”, “Örn.” gibi bilinen kısaltmalar tek başına cümle sonu sayılmaz; uzun metnin sonu korunur. Tamamlanmamış kod blokları ve ham web adresleri okunmaz. Sesli yanıt ve yeniden oynatma aynı yardımcıyı kullanır. Bu otomatik metin testi; Windows, yerel model telaffuzu ve fiziksel hoparlörde duyulan sonuç doğrulanmadı.
+
+### Türkçe canlı sohbette metin ve seslendirme bekleyişini ayırma
+
+Kabul edilen bir konuşma turunda ilk metne ek olarak, ilk metin ile başarılı yanıt akışının tamamlanması arasındaki süre gösterilir. Ayrı değer ilk seslendirme isteğinden mevcut yerel sunucunun başarılı yanıtına kadar geçen süredir. Yarım akış tamamlanmış sayılmaz; hata, kesme, eski oturum veya susturma geç bir başarı ölçümü üretmez. Susturulan turda metin devam eder, eski ses parçaları yeniden ses açıldığında başlatılmaz. Sayılar yalnız o açık oturumda görünür; yeni istek, cihaz açma veya kayıt yoktur. Bunlar hoparlörden duyulan ilk sesin ölçümü değildir. Yerel akış istemcisi, Türkçe panel ve sıralama otomatik sınandı; canlı Windows ve fiziksel ses doğrulaması bekliyor.

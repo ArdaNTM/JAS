@@ -46,6 +46,7 @@ export default function AuraJarvisBridge({
     if (requestId <= 0 || !directive?.trim()) return;
 
     const abort = new AbortController();
+    const speechAbort = new AbortController();
     let cancelled = false;
     const playback = new OrderedAudioPlayback();
     const replyTiming = conversationOnly && replyProbe && onReplyTiming
@@ -55,10 +56,12 @@ export default function AuraJarvisBridge({
       cancelled = true;
       replyTiming?.cancel();
       abort.abort();
+      speechAbort.abort();
       playback.cancel();
       onStatus?.("ready");
     };
-    const mute = () => playback.cancel();
+    let muted = false;
+    const mute = () => { muted = true; speechAbort.abort(); playback.cancel(); };
     window.addEventListener("aura:voice-barge-in", bargeIn);
     window.addEventListener("aura:voice-mute", mute);
     const run = async () => {
@@ -85,17 +88,22 @@ export default function AuraJarvisBridge({
         }
         if (cancelled) return;
         if (!reply.trim()) throw new Error("Yerel model boş yanıt üretti.");
+        replyTiming?.completeText();
         inferred = true;
-        if (enableSpeech && latest.current.enableSpeech) {
+        if (enableSpeech && !muted && latest.current.enableSpeech) {
           for (const segment of speechChunks(reply, 420)) {
             if (cancelled) return;
-            if (!latest.current.enableSpeech) break;
+            if (muted || !latest.current.enableSpeech) break;
             if (sessionActive && speakThroughSession) {
-              if (!await speakThroughSession(segment, () => { if (!cancelled) replyTiming?.dispatch(); }, replyProbe?.sessionId)) throw new Error("Ses oturumu kapandı.");
-            } else {
-              const audio = await synthesizeLocalSpeech(segment);
+              const accepted = await speakThroughSession(segment, () => { if (!cancelled && !muted) replyTiming?.dispatch(); }, replyProbe?.sessionId);
               if (cancelled) return;
-              if (!latest.current.enableSpeech) break;
+              if (muted) break;
+              if (!accepted) throw new Error("Ses oturumu kapandı.");
+              replyTiming?.confirmSpeech();
+            } else {
+              const audio = await synthesizeLocalSpeech(segment, speechAbort.signal);
+              if (cancelled) return;
+              if (muted || !latest.current.enableSpeech) break;
               const bytes = Uint8Array.from(atob(audio.audio_base64), ch => ch.charCodeAt(0));
               await playback.enqueue(new Blob([bytes], { type: audio.mime_type }), () => onStatus?.("speaking"));
             }
@@ -103,13 +111,15 @@ export default function AuraJarvisBridge({
         }
         if (!cancelled) onStatus?.("ready");
       } catch (error) {
-        if (!cancelled) {
+        if (!cancelled && !(inferred && muted)) {
           const degraded = !inferred && error instanceof AuraApiError && error.status === 503;
           const message = conversationOnly
             ? inferred ? "Yanıt metni hazır, ancak seslendirilemedi." : "Yerel modelden yanıt alınamadı."
             : degraded ? "LLM OFFLINE / DEGRADED" :
               error instanceof Error ? error.message : "Sesli yanıt başarısız oldu.";
           onStatus?.("error", message, degraded);
+        } else if (!cancelled) {
+          onStatus?.("ready");
         }
       } finally {
         await playback.close().catch(() => undefined);
@@ -121,6 +131,7 @@ export default function AuraJarvisBridge({
       window.removeEventListener("aura:voice-mute", mute);
       cancelled = true;
       abort.abort();
+      speechAbort.abort();
       playback.cancel();
       void playback.close().catch(() => undefined);
     };
