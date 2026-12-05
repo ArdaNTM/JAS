@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import OfflineImageExamplePanel from "./OfflineImageExamplePanel";
 import MemoryReflectionPanel from "./MemoryReflectionPanel";
 import ActivationReadinessPanel from "./ActivationReadinessPanel";
@@ -10,29 +10,7 @@ import {
   type DiscoveryProposal, type StaticEvolutionPackage,
 } from "../api/client";
 
-interface GoalGroup {
-  goal_id: string;
-  category: string;
-  evidence_count: number;
-  proposal_ids: string[];
-  requires_owner_review: boolean;
-}
-interface ReviewDraft {
-  draft_id: string;
-  source_sha256: string;
-  tool_name: string;
-  test_count: number;
-  status: string;
-  independent_attestation: false;
-  approval_granted: false;
-}
-interface GoalTree {
-  root_goal?: string;
-  groups?: GoalGroup[];
-  proposal_count?: number;
-  mode: string;
-  authorization_granted: boolean;
-}
+import { fetchEvolutionSnapshot, type ReviewSnapshot } from "./evolutionReviewSnapshot";
 
 /**
  * AURA HUD has NO approval authority. The OS-owner WebAuthn review surface
@@ -41,8 +19,11 @@ interface GoalTree {
 export default function EvolutionReviewPanel() {
   const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [tree, setTree] = useState<GoalTree | null>(null);
-  const [drafts, setDrafts] = useState<ReviewDraft[]>([]);
+  const [snapshot, setSnapshot] = useState<ReviewSnapshot | null>(null);
+  const reviewRequest = useRef<AbortController | null>(null);
+  const discoveryGeneration = useRef(0);
+  const tree = snapshot?.kind === "ready" ? snapshot : null;
+  const drafts = tree?.drafts ?? [];
   const [message, setMessage] = useState("Evolution incelemesi yalnızca görüntüleme modundadır.");
   const [exportNotice, setExportNotice] = useState("");
   const [discovered, setDiscovered] = useState<DiscoveryProposal[]>([]);
@@ -66,24 +47,31 @@ export default function EvolutionReviewPanel() {
       const next = await setContinuousEvolution(continuous?.state !== "RUNNING");
       setContinuous(next);
       setContinuousError("");
-    } catch (error) {
-      setContinuousError(error instanceof Error ? error.message : "Sürekli mod açılamadı");
+    } catch {
+      setContinuousError("Sürekli geliştirme ayarı değiştirilemedi.");
     } finally {
       setContinuousBusy(false);
     }
   }, [continuous?.state]);
   const refreshDiscovered = useCallback(async () => {
+    const generation = ++discoveryGeneration.current;
     try {
-      const result = await getDiscoveryProposals();
+      const [result, ready] = await Promise.all([getDiscoveryProposals(), getVerifiedEvolutionPackages()]);
+      if (generation !== discoveryGeneration.current) return;
+      if (result.mode !== "review_only" || result.activation_performed !== false
+          || ready.activation_performed !== false || !Array.isArray(result.items)
+          || !Array.isArray(ready.items) || ready.items.some(item =>
+            !item || item.activation_performed !== false || item.sandbox_attested !== false
+            || item.status !== "READY_FOR_OWNER_REVIEW")) throw new Error();
       setDiscovered(result.items);
       setDiscoveryCount(result.proposal_count);
-      const ready = await getVerifiedEvolutionPackages();
-      if (ready.activation_performed) {
-        throw new Error("Untrusted static review must not authorize tool execution");
-      }
       setStaticReady(ready.items);
     } catch {
-      // Local discovery may be independently disabled; no false readiness.
+      if (generation !== discoveryGeneration.current) return;
+      // Do not keep previously ready evidence when the current snapshot fails.
+      setDiscovered([]);
+      setDiscoveryCount(0);
+      setStaticReady([]);
     }
   }, []);
   useEffect(() => {
@@ -94,45 +82,24 @@ export default function EvolutionReviewPanel() {
     return () => {
       window.clearInterval(discoveryTimer);
       window.clearInterval(statusTimer);
+      discoveryGeneration.current++;
+      reviewRequest.current?.abort();
     };
   }, [refreshDiscovered, refreshContinuous]);
 
   const refresh = useCallback(async () => {
+    reviewRequest.current?.abort();
+    const controller = new AbortController();
+    reviewRequest.current = controller;
     setLoading(true);
+    setSnapshot(null);
     setExportNotice("");
     void refreshDiscovered();
-    try {
-      const response = await fetch("/api/evolution/goals", {
-        method: "GET",
-        headers: { Accept: "application/json" },
-        cache: "no-store",
-      });
-      if (!response.ok) throw new Error("Evolution Core etkin değil / yetki gerekiyor (" + response.status + ")");
-      const result: GoalTree = await response.json();
-      if (result.authorization_granted) {
-        throw new Error("Beklenmeyen yetki bildirimi; güvenlik için inceleme kapatıldı.");
-      }
-      setTree(result);
-      // Read-only metadata: the HUD NEVER receives source, attestation keys,
-      // WebAuthn assertions, or an activation endpoint.
-      const pending = await fetch("/api/evolution/drafts", {
-        method: "GET", headers: { Accept: "application/json" }, cache: "no-store",
-      });
-      if (pending.ok) {
-        const payload: { items?: ReviewDraft[]; approval_granted?: boolean } = await pending.json();
-        if (payload.approval_granted) throw new Error("Unexpected authorization from review API");
-        setDrafts((payload.items ?? []).filter(d => !d.approval_granted).slice(0, 20));
-      } else {
-        setDrafts([]);
-      }
-      setMessage("Kaynak kanıtlı hedefler; yetkilendirme verilmedi.");
-    } catch (error) {
-      setTree(null);
-      setDrafts([]);
-      setMessage(error instanceof Error ? error.message : "Evolution durumuna erişilemedi");
-    } finally {
-      setLoading(false);
-    }
+    const result = await fetchEvolutionSnapshot(controller.signal);
+    if (controller.signal.aborted || reviewRequest.current !== controller) return;
+    setSnapshot(result);
+    setMessage(result.kind === "ready" ? "Kaynak kanıtlı hedefler; yetkilendirme verilmedi." : result.message);
+    setLoading(false);
   }, [refreshDiscovered]);
 
   const evidence = quarantineEvidence(drafts);
@@ -162,11 +129,11 @@ export default function EvolutionReviewPanel() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-[10px] font-bold tracking-[.28em] text-cyan-400">
-            EVOLUTION / PRIMAL ANCHOR
+            AURA GELİŞİM İNCELEMESİ
           </p>
-          <p className="mt-2 text-slate-400">Gelişim önerileri · HUD yalnızca taramayı başlatır; Owner onayı ve imzalama ayrı yetkilerdir.</p>
+          <p className="mt-2 text-slate-400">Gelişim önerileri · HUD yalnızca taramayı başlatabilir. Sahip onayı ve imzalama ayrı yetkilerdir.</p>
           <p className="mt-2 text-[10px] text-cyan-300">
-            GitHub öneri kuyruğu: {discoveryCount} · Statik paketi hazır: {staticReady.length}
+            GitHub öneri kuyruğu: {discoveryCount} · Statik taraması tamamlanan: {staticReady.length}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -194,6 +161,7 @@ export default function EvolutionReviewPanel() {
           onClick={() => {
             setExpanded(!expanded);
             if (!expanded) void refresh();
+            else { reviewRequest.current?.abort(); setSnapshot(null); setLoading(false); }
           }}
           className="rounded border border-cyan-800 px-3 py-2 text-cyan-300 hover:border-cyan-400"
         >
@@ -209,18 +177,18 @@ export default function EvolutionReviewPanel() {
           {tree && (
             <>
               <div className="flex flex-wrap gap-4 text-cyan-300">
-                <span>Mod: {tree.mode}</span>
-                <span>Öneri: {tree.proposal_count ?? 0}</span>
+                <span>Mod: {tree.modeLabel}</span>
+                <span>Öneri: {tree.proposalCount}</span>
                 <span>Yetki: YOK</span>
               </div>
-              {(tree.groups ?? []).map(group => (
+              {tree.groups.map(group => (
                 <div key={group.goal_id} className="rounded border border-cyan-950 p-3">
-                  <h3 className="text-cyan-200">{group.category} · {group.evidence_count} bulgu</h3>
+                  <h3 className="text-cyan-200">{group.categoryLabel} · {group.evidence_count} bulgu</h3>
                   <p className="mt-1 break-all text-[10px] text-slate-500">
-                    Proposal IDs: {group.proposal_ids.join(", ")}
+                    Öneri kimlikleri: {group.proposal_ids.join(", ")}
                   </p>
                   <p className="mt-2 text-amber-300">
-                    {group.requires_owner_review ? "Local Owner incelemesi gerekli" : "İnceleme bekleniyor"}
+                    Yerel sahip incelemesi gerekli
                   </p>
                 </div>
               ))}
@@ -234,15 +202,15 @@ export default function EvolutionReviewPanel() {
                   <a href={item.url} target="_blank" rel="noopener noreferrer"
                      className="text-cyan-200 underline">{item.repository}</a>
                   <div className="mt-1 text-[10px] text-slate-400">
-                    {item.license} · {item.capability_hint} · {item.description}
+                    Lisans: {item.license} · Kaynaktan: {item.capability_hint} · {item.description}
                     {item.stars != null ? " · ⭐ " + item.stars : ""}
                   </div>
                   <div className="mt-2 text-[10px] text-amber-300">
                     {item.package_status === "READY_FOR_OWNER_REVIEW"
-                      ? "STATİK TARAMA TAMAMLANDI · OWNER / BAĞIMSIZ SANDBOX ATTESTATION BEKLİYOR"
+                      ? "STATİK TARAMA TAMAMLANDI · SAHİP ONAYI VE BAĞIMSIZ YALITILMIŞ ORTAM DOĞRULAMASI BEKLENİYOR"
                       : item.package_status === "STAGING_REJECTED"
-                        ? "STAGING REDDEDİLDİ · KAYNAK GÜVENLİĞİ DOĞRULANMADI"
-                        : "İNCELEME / STAGING BEKLİYOR"} · KOD ÇALIŞTIRILMADI
+                        ? "HAZIRLAMA REDDEDİLDİ · KAYNAK GÜVENLİĞİ DOĞRULANMADI"
+                        : "HAZIRLAMA VE İNCELEME BEKLENİYOR"} · KOD ÇALIŞTIRILMADI
                   </div>
                 </div>
               ))}
@@ -250,7 +218,7 @@ export default function EvolutionReviewPanel() {
           )}
           {staticReady.length > 0 && (
             <div className="space-y-2 border-t border-cyan-950 pt-4">
-              <h3 className="text-amber-300">DEPO DIŞI STATİK PAKETLER · ATTESTATION BEKLİYOR</h3>
+              <h3 className="text-amber-300">DEPO DIŞI STATİK PAKETLER · BAĞIMSIZ DOĞRULAMA BEKLENİYOR</h3>
               {staticReady.map((candidate) => (
                 <div key={candidate.repository} className="rounded border border-amber-900 p-3">
                   <p className="font-medium text-cyan-200">{candidate.repository}</p>
@@ -261,7 +229,7 @@ export default function EvolutionReviewPanel() {
                     SHA-256: {candidate.source_sha256}
                   </p>
                   <p className="mt-2 text-amber-300">
-                    STATİK KONTROL · BAĞIMSIZ SANDBOX ATTESTATION VE PASSKEY GEREKLİ
+                    STATİK KONTROL · BAĞIMSIZ YALITILMIŞ ORTAM DOĞRULAMASI VE PASSKEY GEREKLİ
                   </p>
                 </div>
               ))}
@@ -269,7 +237,7 @@ export default function EvolutionReviewPanel() {
           )}
           {drafts.length > 0 && (
             <div className="space-y-3 border-t border-cyan-950 pt-4">
-              <h3 className="text-amber-300">KARANTİNA / OWNER REVIEW BEKLİYOR</h3>
+              <h3 className="text-amber-300">KARANTİNA · SAHİP İNCELEMESİ BEKLENİYOR</h3>
               <p>İmzasız yerel JSON kopyasına yalnızca kaynak özetleri ve önerilen test sayıları girer. Bu dosya onay veya test sonucu değildir.</p>
               <button type="button" className="astral-pill" disabled={loading || !evidence.drafts.length}
                 onClick={downloadEvidence}>İnceleme özetini yerel indir ({evidence.drafts.length})</button>
@@ -281,7 +249,7 @@ export default function EvolutionReviewPanel() {
                     SHA-256: {draft.source_sha256}
                   </p>
                   <p className="text-amber-300">
-                    Onay: YOK · Bağımsız attestation: YOK · Durum: {draft.status}
+                    Onay yok · Bağımsız doğrulama yok · Sahip incelemesi bekleniyor
                   </p>
                 </div>
               ))}
@@ -289,17 +257,17 @@ export default function EvolutionReviewPanel() {
           )}
           <div className="border-t border-amber-950 pt-3">
             <h3 className="text-[11px] font-semibold text-amber-300">
-              Çekirdek Kaynak Kodu Mutasyonu (Güvenlik Kilidi)
+              Çekirdek kaynak kodu değişiklikleri (güvenlik kilidi)
             </h3>
             <p className="mt-1 text-[10px] text-slate-400">
-              F2.7 mühürlü Owner güvenlik sınırları ayrıdır. Sürekli MCP Yetenek Geliştirme
+              F2.7 mühürlü sahip güvenlik sınırları ayrıdır. Sürekli MCP Yetenek Geliştirme
               düğmesi çekirdek kaynak kodunu değiştirmez, imza üretmez veya güvenlik kilidini açmaz.
             </p>
           </div>
           <div className="border-t border-cyan-950 pt-3">
             <p className="mb-2 text-[11px] text-slate-400">
-              Gerçek passkey doğrulaması ayrı, yerel owner-control-plane origin'inde yapılır.
-              Bu bağlantı hiçbir izin veya tool çalıştırma işlemi yapmaz.
+              Passkey doğrulaması ayrı yerel sahip denetim adresinde yapılır.
+              Bu bağlantı izin vermez ve araç çalıştırmaz.
             </p>
             <a
               href="http://localhost:8766/"
@@ -307,7 +275,7 @@ export default function EvolutionReviewPanel() {
               rel="noopener noreferrer"
               className="inline-flex rounded border border-amber-700 px-4 py-2 text-amber-200 hover:border-amber-400"
             >
-              TRUSTED OWNER REVIEW AÇ
+              GÜVENİLİR SAHİP İNCELEMESİNİ AÇ
             </a>
           </div>
         </div>
