@@ -49,7 +49,8 @@ test("production Vite panel uses Turkish labels and exposes drawing only on vali
     assert.match(initial, /Üç görünüşten yaklaşık kutu/);
     assert.match(initial, /Bilinen referans uzunluğu \(mm\)/);
     assert.match(initial, /Karton kutu örneğini doldur/);
-    assert.doesNotMatch(initial, /<svg|type="file"|<video/);
+    assert.match(initial, /type="file" accept="image\/png/);
+    assert.doesNotMatch(initial, /<svg|<video/);
     const outcome = estimateOrthographicEnvelope(20, DEMO_VIEWS);
     const measured = renderToStaticMarkup(React.createElement(OrthographicEnvelopeResult, { outcome, sample: true }));
     assert.match(measured, /Kaynak: temsili karton kutu ölçüleri/);

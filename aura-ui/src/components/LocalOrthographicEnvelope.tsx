@@ -1,4 +1,6 @@
 import { useState } from "react";
+import OrthographicStillRegion from "./OrthographicStillRegion";
+import type { StillDimensions } from "../spatial/orthographicStill";
 import {
   DEMO_REFERENCE_MM, DEMO_VIEWS, ENVELOPE_AXES, ORTHOGRAPHIC_VIEWS, estimateOrthographicEnvelope,
   parseMeasurement, projectEnvelope,
@@ -19,7 +21,10 @@ const parseView = (source: StringViews[OrthographicViewId]) => ({
   scalePx: parseMeasurement(source.scalePx), horizontalPx: parseMeasurement(source.horizontalPx), verticalPx: parseMeasurement(source.verticalPx),
 });
 
-export function OrthographicEnvelopeResult({ outcome, sample }: { outcome: EnvelopeOutcome; sample: boolean }) {
+type StillSources = Partial<Record<OrthographicViewId, StillDimensions>>;
+export function OrthographicEnvelopeResult({ outcome, sample, sources = {} }: {
+  outcome: EnvelopeOutcome; sample: boolean; sources?: StillSources;
+}) {
   if (outcome.kind === "reference") return <p role="status">Bilinen referans uzunluğunu 1 ile 1.000 mm arasında gir.</p>;
   if (outcome.kind === "view") return <p role="status">{viewLabel[outcome.view]} görünüşte tüm piksel değerlerini kontrol et. Referans 10–20.000 piksel, ölçü çizgileri 1–20.000 piksel olmalı.</p>;
   if (outcome.kind === "range") return <p role="status">{axisLabel[outcome.axis]} ölçüsü 1–10.000 mm sınırının dışında. Piksel ve referans değerlerini kontrol et.</p>;
@@ -27,7 +32,9 @@ export function OrthographicEnvelopeResult({ outcome, sample }: { outcome: Envel
     {" "}Fark {format(outcome.estimate.delta)} mm, denetim sınırı {format(outcome.estimate.tolerance)} mm. Çevre kutusu oluşturulmadı.</p>;
   return <section aria-label="Çevre kutusu sonucu">
     <strong>Hesaplanan yaklaşık çevre kutusu</strong>
-    <p>{sample ? "Kaynak: temsili karton kutu ölçüleri." : "Kaynak: elle girilen üç görünüşün ölçüleri."}</p>
+    <p>{sample ? "Kaynak: temsili karton kutu ölçüleri." : "Kaynak: kullanıcının belirlediği üç görünüşün ölçüleri."}</p>
+    {!sample && <ul>{ORTHOGRAPHIC_VIEWS.map(({ id }) => <li key={id}>{viewLabel[id]}: {sources[id]
+      ? `yerel PNG’de işaretlenen bölge (${sources[id]?.width} × ${sources[id]?.height} piksel kaynak)` : "elle girilen sayılar"}</li>)}</ul>}
     <svg viewBox="0 0 320 188" width="320" height="188" className="max-w-full" role="img" aria-label="Ölçülerin oranını gösteren temsili üç boyutlu kutu">
       {projectEnvelope(outcome.dimensions).map((points, index) =>
         <polygon key={index} points={points} fill={["#145781", "#10364f", "#1a7992"][index]} stroke="#92e3ef" />)}
@@ -44,13 +51,39 @@ export default function LocalOrthographicEnvelope() {
   const [reference, setReference] = useState("");
   const [views, setViews] = useState(() => stringViews());
   const [sample, setSample] = useState(false);
+  const [sources, setSources] = useState<StillSources>({});
+  const [stillView, setStillView] = useState<OrthographicViewId>("front");
+  const [pickerVersion, setPickerVersion] = useState(0);
   const [outcome, setOutcome] = useState<EnvelopeOutcome | null>(null);
   const invalidate = () => { setOutcome(null); setSample(false); };
-  return <details className="astral-card">
+  return <details className="astral-card" onToggle={event => {
+    if (!event.currentTarget.open) setPickerVersion(version => version + 1);
+  }}>
     <summary>Üç görünüşten yaklaşık kutu</summary>
     <p>Ön, yan ve üst görünüşler perspektifsiz, aynı nesneye ait ve eksenlerle hizalı olmalı.
-      Aynı bilinen uzunluğun görünüş düzlemindeki karşılığını her görünüşte ölç. Fotoğraf veya dosya okunmaz.</p>
+      Aynı bilinen uzunluğun görünüş düzlemindeki karşılığını her görünüşte ölç. Sayıları yaz ya da kendi yerel PNG’inde elle bölge işaretle.</p>
     <p>Bir ekseni gösteren iki görünüş için, fark 1 mm veya ortalamanın %2’sinden büyük olan sınırı aşarsa sonuç verilmez. Bu sınır ölçüm doğruluğu garantisi değildir.</p>
+    <details onToggle={event => {
+      if (!event.currentTarget.open) setPickerVersion(version => version + 1);
+    }}>
+      <summary>Yerel PNG üzerinde bölge işaretle</summary>
+      <p>Dosya bu cihazda kalır. AURA fotoğraftan şekil, ölçek veya kamera açısı çıkarmaz.</p>
+      <label>PNG’nin ait olduğu görünüş
+        <select value={stillView} onChange={event => {
+          const selection = ORTHOGRAPHIC_VIEWS.find(view => view.id === event.currentTarget.value);
+          if (selection) setStillView(selection.id);
+        }}>
+          {ORTHOGRAPHIC_VIEWS.map(({ id }) => <option key={id} value={id}>{viewLabel[id]}</option>)}
+        </select>
+      </label>
+      <OrthographicStillRegion key={`${stillView}:${pickerVersion}`} onMeasure={(measurement, dimensions) => {
+        setViews(current => ({ ...current, [stillView]: {
+          scalePx: String(measurement.scalePx), horizontalPx: String(measurement.horizontalPx), verticalPx: String(measurement.verticalPx),
+        } }));
+        setSources(current => ({ ...current, [stillView]: dimensions }));
+        invalidate();
+      }} />
+    </details>
     <form onSubmit={event => {
       event.preventDefault();
       setOutcome(estimateOrthographicEnvelope(parseMeasurement(reference), {
@@ -64,10 +97,12 @@ export default function LocalOrthographicEnvelope() {
       </label>
       {ORTHOGRAPHIC_VIEWS.map(({ id, axes }) => <fieldset key={id}>
         <legend>{viewLabel[id]} görünüş</legend>
+        {sources[id] && <p>Ölçü kaynağı: yerel PNG’de elle işaretlenen bölge.</p>}
         {fields.map((field, index) => <label key={field}>{index === 0 ? "Referans çizgisi" : axisLabel[axes[index - 1]]} (piksel)
           <input type="text" inputMode="decimal" maxLength={9} value={views[id][field]} onChange={event => {
             const value = event.currentTarget.value;
             setViews(current => ({ ...current, [id]: { ...current[id], [field]: value } }));
+            setSources(current => ({ ...current, [id]: undefined }));
             invalidate();
           }} />
         </label>)}
@@ -75,13 +110,14 @@ export default function LocalOrthographicEnvelope() {
       <div className="astral-chips">
         <button type="submit" className="astral-pill">Kutuyu hesapla</button>
         <button type="button" className="astral-pill" onClick={() => {
-          setReference(String(DEMO_REFERENCE_MM)); setViews(stringViews(DEMO_VIEWS)); setSample(true); setOutcome(null);
+          setReference(String(DEMO_REFERENCE_MM)); setViews(stringViews(DEMO_VIEWS)); setSources({});
+          setPickerVersion(version => version + 1); setSample(true); setOutcome(null);
         }}>Karton kutu örneğini doldur</button>
         <button type="button" className="astral-pill" onClick={() => {
-          setReference(""); setViews(stringViews()); invalidate();
+          setReference(""); setViews(stringViews()); setSources({}); setPickerVersion(version => version + 1); invalidate();
         }}>Ölçüleri temizle</button>
       </div>
     </form>
-    {outcome && <OrthographicEnvelopeResult outcome={outcome} sample={sample} />}
+    {outcome && <OrthographicEnvelopeResult outcome={outcome} sample={sample} sources={sources} />}
   </details>;
 }

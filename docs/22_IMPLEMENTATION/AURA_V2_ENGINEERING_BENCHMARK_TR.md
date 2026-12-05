@@ -1,13 +1,13 @@
 # Engineering Studio kıyası, sürüm 1
 
-54 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-054 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
+55 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-055 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
 
 ```sh
 cd aura-ui
 node --disable-warning=ExperimentalWarning --experimental-strip-types benchmarks/run-engineering-studio.mjs
 ```
 
-- **Otomatik:** On bir sabit görev. Sentetik düzeltilmiş Türkçe metin el ile girilen 3B komutla aynı koda ulaşır. Lamba parçası/ölçüsü/geri alma, robot ölçeği, GLB yazıp yerel okuyucuda açma ve GLB içindeki grup adları, gerçek STL yeniden okuma ve izinli komutun sınırı ve seçili abajurun açık yüzey kontrolü ölçülür. Node ortamında GLB FileReader uyumluluk katmanı vardır; gerçek tarayıcı ve mikrofon çalıştırılmaz.
+- **Otomatik:** On iki sabit görev. Sentetik düzeltilmiş Türkçe metin el ile girilen 3B komutla aynı koda ulaşır. Lamba parçası/ölçüsü/geri alma, robot ölçeği, GLB yazıp yerel okuyucuda açma ve GLB içindeki grup adları, gerçek STL yeniden okuma ve izinli komutun sınırı ve seçili abajurun açık yüzey kontrolü ölçülür. Node ortamında GLB FileReader uyumluluk katmanı vardır; gerçek tarayıcı ve mikrofon çalıştırılmaz.
 - **Üretim girişi:** Kullanıcı arayüzü veya henüz uygulanmamış gerçek iş akışı gerektirir. Her görevin adımı ve ayrı kanıtı listelenir. Destek eksikse sonuç «çalıştırılmadı» kalmalıdır.
 - **Donanım:** Windows, gerçek mikrofon, kamera veya yerel GPU gerektiren işler. Kullanıcı donanımı veya izinleri program tarafından kullanılmaz.
 
@@ -20,3 +20,5 @@ ES-052 yerel oyuncak robot dosyasını, düzenleme geçmişini, uzuvların yüze
 ES-053 iki sınırlı maket bloğunun birleşik çerçevedeki kutularını 0,1 birim ayrık, bitişik ve 0,1 birim örtüşür durumda karşılaştırır (tolerans 0,001 model birimi). Bu, gerçek yüzey teması veya çarpışma deneyi değildir.
 
 ES-054 sentetik karton kutunun üç ayrı piksel ölçeğini bilinen 20 mm çizgiyle dönüştürür; 80 × 50 × 30 mm yaklaşık kutu verir. Bilinçli olarak 10 mm çelişen genişlikte kutu üretilmez. Fotoğraf, perspektif düzeltme, kapalı yüzey tahmini veya fiziksel doğruluk testi değildir.
+
+ES-055 yerel PNG bölge aracının kullandığı gerçek ölçüm yordamına sentetik boyut ve koordinatlar verir; geçerli 160 × 100 piksel bölge ve 40 piksel yatay referans örnek kutunun ölçülerini korur. Dışarı taşan bölge reddedilir. Bu kıyas PNG kod çözmeyi veya tarayıcı etkileşimini içermez.
