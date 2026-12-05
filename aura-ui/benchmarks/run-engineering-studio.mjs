@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
 import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, Quaternion, Vector3 } from "three";
+import { designDeskShelf, makeDeskShelf, SAMPLE_SHELF } from "../src/spatial/deskShelf.ts";
 import { reviewCreativePartMesh } from "../src/components/creativeMeshReview.ts";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { DEMO_REFERENCE_MM, DEMO_VIEWS, estimateOrthographicEnvelope, projectEnvelope } from "../src/spatial/orthographicEnvelope.ts";
@@ -432,6 +433,48 @@ const cases = {
       return { fileBytes: file.size, gapMm: Math.round(gapMm * 1000) / 1000,
         boxCenterMm: [box.position.x * 1000, box.position.z * 1000], rejectsMismatchedSource: true };
     } finally { base.geometry.dispose(); base.material.dispose(); box.geometry.dispose(); box.material.dispose(); }
+  },
+  "ES-063": async () => {
+    const original = designDeskShelf(SAMPLE_SHELF);
+    const edited = designDeskShelf({ ...SAMPLE_SHELF, inset: 35 });
+    assert.equal(original.opening, 330);
+    assert.equal(edited.opening, 300);
+    assert.equal(designDeskShelf({ ...SAMPLE_SHELF, inset: 184 }), null);
+    const prior = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); });
+      }
+    };
+    try {
+      const bytes = await exportCreativeGlb(makeDeskShelf(edited));
+      const { parts, assembly } = readLocalGlbModel(bytes);
+      assert.equal(parts.length, 3);
+      assert.equal(assembly.totalTriangles, 36);
+      const jsonLength = new DataView(bytes).getUint32(12, true);
+      const { nodes } = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 20, jsonLength)));
+      const names = nodes.find(node => node.name === "Temsili masa rafı").children.map(index => nodes[index].name);
+      assert.deepEqual(names, ["Tabla", "Sol destek", "Sağ destek"]);
+      let start = 0;
+      const [top, left, right] = parts.map(part => {
+        const points = assembly.points.slice(start, start + part.points.length);
+        start += part.points.length;
+        return { points };
+      });
+      const min = (part, axis) => Math.min(...part.points.map(point => point[axis]));
+      const max = (part, axis) => Math.max(...part.points.map(point => point[axis]));
+      const gap = min(right, 0) - max(left, 0);
+      near(gap, .3);
+      near(max(top, 0) - min(top, 0), .4);
+      near(min(top, 1), .105);
+      near(max(left, 1), min(top, 1));
+      near(max(right, 1), min(top, 1));
+      return { names, gapMm: Math.round(gap * 1000), originalGapMm: original.opening,
+        triangles: assembly.totalTriangles, invalidInsetRejected: true };
+    } finally {
+      if (prior === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = prior;
+    }
   },
 };
 
