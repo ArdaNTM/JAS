@@ -1,13 +1,13 @@
 # Engineering Studio kıyası, sürüm 1
 
-50 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-050 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
+51 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-051 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
 
 ```sh
 cd aura-ui
 node --disable-warning=ExperimentalWarning --experimental-strip-types benchmarks/run-engineering-studio.mjs
 ```
 
-- **Otomatik:** Yedi sabit görev. Sentetik düzeltilmiş Türkçe metin el ile girilen 3B komutla aynı koda ulaşır. Lamba parçası/ölçüsü/geri alma, robot ölçeği, GLB yazıp yerel okuyucuda açma ve GLB içindeki grup adları, gerçek STL yeniden okuma ve izinli komutun sınırı ölçülür. Node ortamında GLB FileReader uyumluluk katmanı vardır; gerçek tarayıcı ve mikrofon çalıştırılmaz.
+- **Otomatik:** Sekiz sabit görev. Sentetik düzeltilmiş Türkçe metin el ile girilen 3B komutla aynı koda ulaşır. Lamba parçası/ölçüsü/geri alma, robot ölçeği, GLB yazıp yerel okuyucuda açma ve GLB içindeki grup adları, gerçek STL yeniden okuma ve izinli komutun sınırı ve seçili abajurun açık yüzey kontrolü ölçülür. Node ortamında GLB FileReader uyumluluk katmanı vardır; gerçek tarayıcı ve mikrofon çalıştırılmaz.
 - **Üretim girişi:** Kullanıcı arayüzü veya henüz uygulanmamış gerçek iş akışı gerektirir. Her görevin adımı ve ayrı kanıtı listelenir. Destek eksikse sonuç «çalıştırılmadı» kalmalıdır.
 - **Donanım:** Windows, gerçek mikrofon, kamera veya yerel GPU gerektiren işler. Kullanıcı donanımı veya izinleri program tarafından kullanılmaz.
 

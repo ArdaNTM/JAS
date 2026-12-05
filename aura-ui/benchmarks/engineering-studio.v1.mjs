@@ -50,6 +50,7 @@ const rows = [
   ["ES-048", "sınırlar", "üretim-girişi", "Masa lambası", "Uzun işlemi iptal et; kısa bir renk revizyonu başlat.", "Geç kalan eski sonuç yeni sahneyi değiştirmemeli.", "İstek kimlikleri ve son renk"],
   ["ES-049", "sınırlar", "donanım", "Mavi ev", "Kamera izni vermeden sahneye geç, sonra kamera isteğini reddet.", "Fare çalışmalı; el izleme başlamamalı ve durum Türkçe olmalı.", "İzin durumu ve sahne işlevi"],
   ["ES-050", "sınırlar", "üretim-girişi", "Oyuncak robot", "Çıktı biçimi desteklenmezken kullanıcı metnini yanlışlıkla İngilizce ver.", "Türkçe ve anlaşılır hata; otomatik farklı biçim/dil seçilmemeli.", "Hata metni ve çıktı listesi"],
+  ["ES-051", "geometri", "otomatik", "Masa lambası", "Seçili abajurun yüzey ağını incele; temsili açık yüzeyle karşılaştır.", "Abajurda açık kenar bulunmamalı; açık yüzeyin üç dış kenarı raporlanmalı.", "İki yüzey ağı raporu"],
 ];
 
 export const engineeringTasks = Object.freeze(rows.map(([id, area, evidence, fixture, input, check, artifact]) =>
