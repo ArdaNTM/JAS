@@ -60,8 +60,9 @@ import {
   type VoiceSessionState,
 } from "./voice/sessionState";
 
+import AuraVoiceComposer from "./components/AuraVoiceComposer";
 import VoiceTranscriptReview from "./components/VoiceTranscriptReview";
-import { appendReviewedText, COMPOSER_TEXT_LIMIT, stageVoiceReview, type ReviewedTranscript, type VoiceCaptureSource, type VoiceHudShortcut } from "./voice/reviewTranscript";
+import { appendReviewedText, stageVoiceReview, type ReviewedTranscript, type VoiceCaptureSource, type VoiceHudShortcut } from "./voice/reviewTranscript";
 import { useSpeechReplay } from "./voice/useSpeechReplay";
 import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
@@ -255,7 +256,7 @@ export default function App() {
   const [conversationOnly, setConversationOnly] = useState(false);
   const conversationPending = useRef(false);
   const [command, setCommand] = useState("");
-  const commandInputRef = useRef<HTMLInputElement>(null);
+  const commandInputRef = useRef<HTMLTextAreaElement>(null);
   const [voiceReview, setVoiceReview] = useState<ReviewedTranscript | null>(null);
   const [replayRate, setReplayRate] = useState(1);
   const stageTranscript = useCallback((value: string, source: VoiceCaptureSource) => {
@@ -1062,19 +1063,15 @@ export default function App() {
         </div>
         <form className="astral-command" onSubmit={handleSubmit}>
           <button type="button" className="astral-pill" disabled={!voice.available || blocked || fullDuplex.active || continuousVoice.active || replay.active} onClick={voice.state === "recording" || voice.state === "listening" ? voice.stop : voice.start}>{voice.state === "recording" || voice.state === "listening" ? "Durdur" : "Mikrofon"}</button>
-          <input ref={commandInputRef} aria-label={composerMode === "chat" ? "AURA sohbet mesajı" : "AURA görev taslağı"}
-            aria-describedby={composerMode === "task" && hologramTarget && mainView === "hud" ? "aura-scene-command-help" : undefined}
-            value={composerMode === "chat" ? chatDraft : command}
-            maxLength={COMPOSER_TEXT_LIMIT}
-            onChange={event => {
-              const value = event.target.value;
+          <AuraVoiceComposer inputRef={commandInputRef} mode={composerMode} sceneOpen={Boolean(hologramTarget) && mainView === "hud"}
+            value={composerMode === "chat" ? chatDraft : command} blocked={blocked} onChange={value => {
               if (composerMode === "chat") setChatDraft(value);
               else { setCommand(value); if (!value.trim()) setVoiceTaskDraft(false); }
-            }}
-            placeholder={composerMode === "chat" ? "AURA’ya bir şey söyle…" : hologramTarget && mainView === "hud" ? "Örnek: Parçaları ayır" : "AURA ne yapsın?"} disabled={blocked} />
+            }} />
           <button type="button" className="astral-pill" aria-pressed={continuousVoice.active} disabled={blocked || fullDuplex.active || micCapturing || replay.active} onClick={() => continuousVoice.active ? continuousVoice.stop() : void continuousVoice.start()}>{continuousVoice.active ? "Dinlemeyi kapat" : "Sürekli dinle"}</button>
           <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : "Görevi gönder"}</button>
         </form>
+        <p id="aura-composer-key-help" className="astral-status">Enter gönderir. Shift + Enter yeni satır açar.</p>
         {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
         {mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget && lampHistory && (
           <section aria-label="Abajur genişliği ayarı" className="astral-chips">
