@@ -36,7 +36,7 @@ function eventFrom(draft: EventDraft) {
   return { line: draft.line, title, start: start.label, end: end.label, allDay: start.allDay };
 }
 
-export function previewLocalCalendar(bytes: Uint8Array): { events: CalendarPreviewEvent[]; skipped: number } {
+function parseLocalCalendar(bytes: Uint8Array): { entries: [string, CalendarPreviewEvent][]; skipped: number } {
   if (!bytes.length) throw invalid();
   if (bytes.length > CALENDAR_BYTE_LIMIT) throw tooLarge();
   let raw: string;
@@ -104,9 +104,14 @@ export function previewLocalCalendar(bytes: Uint8Array): { events: CalendarPrevi
     }
   }
   if (!version || components.length || cancelledCalendar) throw invalid();
-  const events = [...records.values()].flatMap(event => event ? [event] : [])
-    .sort((a, b) => a.start.localeCompare(b.start) || a.line - b.line);
-  return { events, skipped: total - events.length };
+  const entries = [...records.entries()].filter((entry): entry is [string, CalendarPreviewEvent] => entry[1] !== null)
+    .sort(([, a], [, b]) => a.start.localeCompare(b.start) || a.line - b.line);
+  return { entries, skipped: total - entries.length };
+}
+
+export function previewLocalCalendar(bytes: Uint8Array): { events: CalendarPreviewEvent[]; skipped: number } {
+  const { entries, skipped } = parseLocalCalendar(bytes);
+  return { events: entries.map(([, event]) => event), skipped };
 }
 
 export const CALENDAR_OVERLAP_LIMIT = 30;
@@ -136,4 +141,52 @@ export function findLocalCalendarOverlaps(events: readonly CalendarPreviewEvent[
     }
   }
   return { pairs, total, excludedAllDay: events.length - timed.length };
+}
+
+/** Compare two deliberately chosen local files without exposing internal event identifiers. */
+export function compareLocalCalendarFiles(firstBytes: Uint8Array, secondBytes: Uint8Array) {
+  function readSlot(bytes: Uint8Array, slot: number) {
+    try { return parseLocalCalendar(bytes); }
+    catch (error) {
+      const message = error instanceof Error ? error.message : "Takvim okunamadı.";
+      throw new Error(`Dosya ${slot}: ${message}`);
+    }
+  }
+  const first = readSlot(firstBytes, 1), second = readSlot(secondBytes, 2);
+  const a = first.entries.filter(([, event]) => !event.allDay);
+  const b = second.entries.filter(([, event]) => !event.allDay);
+  const secondByUid = new Map(b);
+  const matchingTimes = new Set<string>();
+  let differingTimes = 0;
+  for (const [uid, event] of a) {
+    const other = secondByUid.get(uid);
+    if (!other) continue;
+    if (event.start === other.start && event.end === other.end) matchingTimes.add(uid);
+    else differingTimes++;
+  }
+  const pairs: CalendarOverlap[] = [];
+  let total = 0;
+  for (const [aUid, firstEvent] of a) {
+    for (const [bUid, secondEvent] of b) {
+      // Only normalized UTC intervals reach this code. Endpoints are exclusive.
+      if (secondEvent.start >= firstEvent.end) break;
+      if (secondEvent.end <= firstEvent.start || aUid === bUid) continue;
+      // If both appointments have identical copies in both files, count the mirrored pair once.
+      if (matchingTimes.has(aUid) && matchingTimes.has(bUid) && aUid > bUid) continue;
+      total++;
+      if (pairs.length < CALENDAR_OVERLAP_LIMIT) {
+        pairs.push({
+          first: firstEvent, second: secondEvent,
+          start: firstEvent.start > secondEvent.start ? firstEvent.start : secondEvent.start,
+          end: firstEvent.end < secondEvent.end ? firstEvent.end : secondEvent.end,
+        });
+      }
+    }
+  }
+  return {
+    pairs, total, matchingTimes: matchingTimes.size, differingTimes,
+    timed: [a.length, b.length] as const,
+    excludedAllDay: [first.entries.length - a.length, second.entries.length - b.length] as const,
+    skipped: [first.skipped, second.skipped] as const,
+  };
 }

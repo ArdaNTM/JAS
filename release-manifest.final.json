@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-04T23:48:42.324510+00:00",
-  "git_commit": "76a726c979770c7a9e5daf7e965d42689e00f476",
+  "generated_at": "2026-12-05T09:35:50.760828+00:00",
+  "git_commit": "a0cdec8480e964c8158e919136a60ae0c7f38e9b",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:9f30820362671e0996a2f4aa7ac4ef032a552dd2edb5213376c805864748af32",
-  "file_count": 606,
+  "release_digest": "sha256:e7ba1c94cf992df7ae33efd0c45b81f24c9b6b35761b2e19808143db0b259f03",
+  "file_count": 607,
   "files": [
     {
       "path": ".gitattributes",
@@ -146,7 +146,7 @@
     },
     {
       "path": "aura-ui/src/calendar/localCalendarPreview.ts",
-      "sha256": "4d53d9f675e890c847c6e1762b96b6387d00621884651bdf4a684909156fc454"
+      "sha256": "c293020ed51486e90a69d66086b7cbfc53a638f3306dc6924d6fb8f4ab8feaf0"
     },
     {
       "path": "aura-ui/src/calendar/localDayBriefing.ts",
@@ -237,12 +237,16 @@
       "sha256": "db9c2f5575040da0d9b13403ef0937886b7da6f05a30158a215708a9482f6851"
     },
     {
+      "path": "aura-ui/src/components/LocalCalendarCompare.tsx",
+      "sha256": "d186b80d8a0b5669827035b6e1ef752b8c8e269bc0bae963d5b116cf494e54d5"
+    },
+    {
       "path": "aura-ui/src/components/LocalCalendarDraftEditor.tsx",
       "sha256": "9e77700f10d6397be4237091304e72487b0a5157de0c81626d624099faa89651"
     },
     {
       "path": "aura-ui/src/components/LocalCalendarPreview.tsx",
-      "sha256": "2e6dd823459895dcfe90226ee5077e492d41dc833f3f71132a77317fb43877fd"
+      "sha256": "4d202ab8cf9468d56c3c4a9fae15fdb11a1d45e56d2f6e73d9fca2c83e752a77"
     },
     {
       "path": "aura-ui/src/components/LocalDocumentPreview.tsx",
