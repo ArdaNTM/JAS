@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { asteroidFlightStep, FLIGHT_STEP_MS, startAsteroidFlight } from "../spatial/asteroidFlight";
+import { DEFAULT_PRACTICE_BRIEF, PRACTICE_DENSITIES, PRACTICE_LABELS, PRACTICE_LAYOUTS,
+  reviewAsteroidPracticeBrief } from "../spatial/asteroidPracticeBrief";
 const CONTROLS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"] as const;
 
 export default function LocalAsteroidPreview() {
   const [state, setState] = useState(startAsteroidFlight);
   const [playing, setPlaying] = useState(false);
+  const [draftDensity, setDraftDensity] = useState<string>(DEFAULT_PRACTICE_BRIEF.density);
+  const [draftLayout, setDraftLayout] = useState(DEFAULT_PRACTICE_BRIEF.layout);
+  const reviewed = reviewAsteroidPracticeBrief(draftDensity, draftLayout);
+  const changed = Boolean(reviewed && (reviewed.density !== state.scenario.density || reviewed.layout !== state.scenario.layout));
+  const active = playing && !state.crashed;
   const keys = useRef(new Set<string>());
   const board = useRef<HTMLDivElement>(null);
   function pause() { keys.current.clear(); setPlaying(false); }
@@ -33,15 +40,37 @@ export default function LocalAsteroidPreview() {
     if (down) keys.current.add(event.code);
     else keys.current.delete(event.code);
   }
+  function applyBrief() {
+    if (!reviewed || !changed || active) return;
+    pause();
+    setState(startAsteroidFlight(reviewed));
+  }
   function run(reset: boolean) {
     keys.current.clear();
-    if (reset) setState(startAsteroidFlight());
+    if (reset) setState(startAsteroidFlight(state.scenario));
     board.current?.focus();
     setPlaying(true);
   }
   return <section className="astral-card" aria-label="Yerel oyun önizlemesi">
     <h3>Asteroitlerden Kaçış</h3>
-    <p>Tek oyunculu sabit yerel örnek. Ok tuşlarıyla yön değiştir; hızlanmak için Space tuşunu basılı tut.</p>
+    <p>Tek oyunculu yerel asteroit alıştırması. Ok tuşlarıyla yön değiştir; hızlanmak için Space tuşunu basılı tut.</p>
+    <fieldset disabled={active} aria-describedby="asteroid-practice-scope" className="space-y-2">
+      <legend>Alıştırma taslağı</legend>
+      <p id="asteroid-practice-scope">Yalnızca bu oturum için hazır oyun ayarları. Uygulamak mevcut koşuyu sıfırlar, oyunu başlatmaz.</p>
+      <label className="block">Yoğunluk
+        <select value={draftDensity} onChange={event => setDraftDensity(event.target.value)} className="astral-pill ml-2">
+          {PRACTICE_DENSITIES.map(density => <option key={density} value={density}>{PRACTICE_LABELS[density]}</option>)}
+        </select>
+      </label>
+      <label className="block">Düzen
+        <select value={draftLayout} onChange={event => setDraftLayout(Number(event.target.value))} className="astral-pill ml-2">
+          {PRACTICE_LAYOUTS.map(layout => <option key={layout} value={layout}>{layout}</option>)}
+        </select>
+      </label>
+      {reviewed && <p>Taslak: {PRACTICE_LABELS[reviewed.density]} · düzen {reviewed.layout}</p>}
+      <button type="button" className="astral-pill" disabled={!changed || active} onClick={applyBrief}>Taslağı uygula</button>
+    </fieldset>
+    <p>Etkin alıştırma: {PRACTICE_LABELS[state.scenario.density]} · düzen {state.scenario.layout}</p>
     <div ref={board} tabIndex={0} aria-label="Oyun alanı"
       onKeyDown={event => handleKey(event, true)} onKeyUp={event => handleKey(event, false)} onBlur={pause}
       style={{ maxWidth: 640, border: "1px solid #51cdd9", borderRadius: 8, overflow: "hidden" }}>
