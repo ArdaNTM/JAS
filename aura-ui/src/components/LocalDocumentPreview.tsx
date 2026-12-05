@@ -1,3 +1,4 @@
+import { selectDocumentProject, storeDocumentProjectSources, type LocalDocumentProject, type LocalDocumentProjects, type LocalDocumentSession } from "../documents/localDocumentProjects";
 import LocalCitationContext from "./LocalCitationContext";
 import LocalLineRevision from "./LocalLineRevision";
 import { supportsLocalLineRevision } from "../documents/localLineRevision";
@@ -84,16 +85,47 @@ function TableRows({ table, query }: { table: LocalTable; query: string }) {
 }
 
 export default function LocalDocumentPreview() {
+  const [session, setSession] = useState<LocalDocumentSession>({ project: "project-a", epoch: 0 });
+  const active = useRef(session);
+  const [projects, setProjects] = useState<LocalDocumentProjects>({ "project-a": [], "project-b": [] });
+
+  function select(project: LocalDocumentProject) {
+    // Update before React commits the switch; no completion may cross the boundary.
+    const next = selectDocumentProject(active.current, project);
+    active.current = next;
+    setSession(next);
+  }
+
+  return <section aria-label="Yerel belge projeleri" className="space-y-3">
+    <div role="group" aria-label="Etkin belge projesi" className="astral-chips">
+      <button type="button" className="astral-pill" aria-pressed={session.project === "project-a"}
+        onClick={() => select("project-a")}>Proje A</button>
+      <button type="button" className="astral-pill" aria-pressed={session.project === "project-b"}
+        onClick={() => select("project-b")}>Proje B</button>
+    </div>
+    <p className="text-sm text-slate-400">Karşılaştırmaya eklenen belgeler yalnızca bu oturumda kendi projesinde kalır.
+      Proje değişince açık önizleme ve arama temizlenir; devam eden dosya okuması iptal edilir.</p>
+    <LocalDocumentProjectPanel key={session.epoch} sources={projects[session.project]} setSources={sources => {
+      const current = active.current;
+      if (current !== session) return;
+      setProjects(previous => storeDocumentProjectSources(previous, current, session, sources));
+    }} />
+  </section>;
+}
+
+function LocalDocumentProjectPanel({ sources, setSources }: {
+  sources: readonly LocalSource[];
+  setSources: (sources: readonly LocalSource[]) => void;
+}) {
   const generation = useRef(0);
   const singleAbort = useRef<AbortController | null>(null);
   const batchAbort = useRef<AbortController | null>(null);
-  const sourceId = useRef(0);
+  const sourceId = useRef(Math.max(0, ...sources.map(source => source.id)));
   const [batchFiles, setBatchFiles] = useState<File[]>([]);
   const [batchWorking, setBatchWorking] = useState(false);
   const [batchResult, setBatchResult] = useState<{ added: number; skipped: { position: number; name: string; explanation: string }[] } | null>(null);
   const [pdfInfo, setPdfInfo] = useState<{total: number; read: number; shortened: boolean} | null>(null);
   const [activeSource, setActiveSource] = useState<LocalSource | null>(null);
-  const [sources, setSources] = useState<readonly LocalSource[]>([]);
   const [compareMode, setCompareMode] = useState<"phrase" | "ranked">("phrase");
   const [compareQuery, setCompareQuery] = useState("");
   const [compareSourceId, setCompareSourceId] = useState<number | null>(null);
