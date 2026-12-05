@@ -1,0 +1,35 @@
+import type { VoiceSessionState } from "../voice/sessionState";
+
+const presentation = {
+  standby: "Beklemede",
+  listening: "Dinliyor",
+  answering: "Yanıt hazırlanıyor",
+  speaking: "Konuşuyor",
+  planning: "Görev planlanıyor",
+  discovery: "GitHub keşfi",
+  task: "Görev durumu izleniyor",
+  review: "Owner onayı bekleniyor",
+  engineering: "3B çalışma alanı açık",
+  error: "İşlem hatası",
+} as const;
+
+export function astralActivity(input: {
+  session: VoiceSessionState;
+  task: "idle" | "thinking" | "executing";
+  discoveryRunning: boolean;
+  sceneVisible: boolean;
+  operationError: boolean;
+}) {
+  const { session, task, discoveryRunning, sceneVisible, operationError } = input;
+  const mode = session === "awaiting_approval" ? "review"
+    : session === "error" || operationError ? "error"
+    : session === "speaking" ? "speaking"
+    : task === "executing" && discoveryRunning ? "discovery"
+    : task === "thinking" ? "planning"
+    : task === "executing" ? "task"
+    : session === "processing" || session === "responding" ? "answering"
+    : session === "listening" ? "listening"
+    : sceneVisible ? "engineering"
+    : "standby";
+  return { mode, label: presentation[mode] };
+}

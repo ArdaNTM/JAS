@@ -1,6 +1,6 @@
 /** Decorative astrolabe: no simulated metrics or fabricated system telemetry. */
-export default function AstralAtmosphere() {
-  return <div className="astral-atmosphere" aria-hidden="true">
+export default function AstralAtmosphere({ paused }: { paused: boolean }) {
+  return <div className="astral-atmosphere" data-paused={paused} aria-hidden="true">
     <div className="astral-grid" />
     <svg className="astral-astrolabe" viewBox="0 0 1000 1000" fill="none">
       <g className="astral-orbit-outer">

@@ -1,6 +1,7 @@
 import { parseDecorativeReliefBrief, reliefTitle } from "./components/decorativeRelief";
 import AstralCore from "./components/AstralCore";
 import AstralAtmosphere from "./components/AstralAtmosphere";
+import { astralActivity } from "./spatial/astralActivity";
 import SystemDrawer, { type DrawerSection } from "./components/SystemDrawer";
 import "./astral-hud.css";
 import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
@@ -15,6 +16,8 @@ import EvolutionReviewPanel from "./components/EvolutionReviewPanel";
 import SemanticIntentReview from "./components/SemanticIntentReview";
 import { parseLocalPanelIntent } from "./components/localPanelIntent";
 import OfflinePhotoStudio from "./components/OfflinePhotoStudio";
+import LocalAsteroidPreview from "./components/LocalAsteroidPreview";
+import { isAsteroidPreviewRequest } from "./spatial/asteroidFlight";
 import LocalDocumentPreview from "./components/LocalDocumentPreview";
 import LocalWindowPreview from "./components/LocalWindowPreview";
 import LocalGlbPreview from "./components/LocalGlbPreview";
@@ -236,6 +239,7 @@ export default function App() {
   const [assistantRequestId, setAssistantRequestId] =
     useState(0);
 
+  const [ambientPaused, setAmbientPaused] = useState(false);
   const [composerMode, setComposerMode] = useState<"chat" | "task">("chat");
   const [chatDraft, setChatDraft] = useState("");
   const [voiceTaskDraft, setVoiceTaskDraft] = useState(false);
@@ -767,6 +771,11 @@ export default function App() {
       return;
     }
     setVoiceTaskDraft(false);
+    if (isAsteroidPreviewRequest(text)) {
+      showDrawer("games");
+      setCommand("");
+      return;
+    }
     const localPanel = parseLocalPanelIntent(text);
     if (localPanel) {
       showDrawer(localPanel === "agenda" ? "agenda" : "system");
@@ -887,12 +896,24 @@ export default function App() {
     setAssistantDirective(text);
     setAssistantRequestId(current => current + 1);
   }
+  const activity = astralActivity({
+    session: visibleSessionState,
+    task: systemState,
+    discoveryRunning: taskState === "GITHUB KEŞFİ",
+    sceneVisible: mainView === "hud" && Boolean(hologramTarget),
+    operationError: Boolean(error),
+  });
   return <>
     <div className="astral-dashboard">
-      <AstralAtmosphere />
+      <AstralAtmosphere paused={ambientPaused} />
       <header className="astral-top">
-        <div className="astral-brand" data-online={isHealthyStatus(coreStatus)}><i /><b>AURA <span style={{color:"#00e7f1"}}>//</span> CORE</b><small>Core: {durumMetni(coreStatus)} · Gateway: {durumMetni(gatewayStatus)}</small></div>
+        <div className="astral-brand" data-online={isHealthyStatus(coreStatus)}><i /><b>AURA <span style={{color:"#00e7f1"}}>//</span> CORE</b><small>Core: {durumMetni(coreStatus)} · Gateway: {durumMetni(gatewayStatus)}</small>
+          <span className="astral-activity-badge" data-mode={activity.mode} role="status">{activity.label}</span>
+        </div>
         <div className="astral-actions">
+          <button type="button" className="astral-pill" aria-pressed={ambientPaused}
+            title="Yalnızca arka planı etkiler; sistemin azaltılmış hareket ayarı her zaman geçerlidir."
+            onClick={() => setAmbientPaused(value => !value)}>Arka planı sabitle</button>
           {llmOffline && <span className="astral-degraded" role="status">LLM OFFLINE / DEGRADED</span>}
           <button type="button" className="astral-pill" aria-pressed={speechEnabled} onClick={() => {
             if (speechEnabled) { window.dispatchEvent(new Event("aura:voice-mute")); void fullDuplex.interrupt(false); }
@@ -1036,6 +1057,7 @@ export default function App() {
           conversationStartBlocked={blocked || micCapturing || continuousVoice.active} /></>,
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
         image: <><LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /></>,
+        games: <LocalAsteroidPreview />,
         documents: <LocalDocumentPreview />,
         agenda: <LocalCalendarPreview />,
         tools: <><StageCControlPanel /><ScheduleDraftPreview reminder={localReminder} /><LocalMailReview /><details><summary>Kurgusal e-posta örneği</summary><LocalReplyPreview /></details><LocalTaskPreview /><DuckingPreview /><LocalModelReadiness /><details><summary>Model yönlendirme örneği</summary><LocalRoutePreview /></details><LocalParallelResearch /><DeviceInventoryPreview /><LocalPluginManifest /><LocalPatchReview /><CapabilityWorkbench /></>,
