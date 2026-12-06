@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { projectLocalVertices, triangleSvgPath } from "../spatial/localGlbPreview";
-import { completeViewportPick, type ViewportPress, type ViewportPick } from "../spatial/primitiveViewportPick";
-import type { PrimitivePlan } from "../spatial/localPrimitivePlan";
+import { completeViewportPick, scopeViewportEditTarget, viewportEditPart, type PrimitiveEditTarget, type ViewportPress, type ViewportPick } from "../spatial/primitiveViewportPick";
+import type { PlanHistory, PrimitivePlan } from "../spatial/localPrimitivePlan";
 import { appliedPrimitiveWireframes, type PrimitiveWireframe } from "../spatial/primitiveInteractiveView";
 
 export function PrimitiveWireframeSvg({ meshes, yaw, pitch, selected, onPick }: {
@@ -32,27 +32,38 @@ export function PrimitiveWireframeSvg({ meshes, yaw, pitch, selected, onPick }: 
   </svg>;
 }
 
-export function AppliedSceneViewer({ parts }: { parts: PrimitivePlan }) {
+type SceneViewProps = {
+  parts: PrimitivePlan; history: PlanHistory; editBlocked?: boolean; onEdit?: (target: PrimitiveEditTarget) => void;
+};
+
+export function AppliedSceneViewer({ parts, history, editBlocked, onEdit }: SceneViewProps) {
   const meshes = useMemo(() => appliedPrimitiveWireframes(parts), [parts]);
-  const [picked, setPicked] = useState<{ parts: PrimitivePlan; id: string } | null>(null);
-  const selected = picked?.parts === parts ? picked.id : "";
-  const [ambiguity, setAmbiguity] = useState<PrimitivePlan | null>(null);
+  const [picked, setPicked] = useState<PrimitiveEditTarget | null>(null);
+  const selected = viewportEditPart(history, picked);
+  const [ambiguity, setAmbiguity] = useState<PlanHistory | null>(null);
   const [yaw, setYaw] = useState(30);
   const [pitch, setPitch] = useState(20);
 
   return <>
     <p>Bu görünüm yalnız uygulanan modeli gösterir. Döndürme ve parça vurgusu ölçüleri değiştirmez. Malzeme ve doku gösterilmez. Bir çizgiye tıkla veya listeden bir parça seç.</p>
     <label className="block">Vurgulanacak parça
-      <select className="ml-2 max-w-full" value={selected} onChange={event => { setPicked({ parts, id: event.currentTarget.value }); setAmbiguity(null); }}>
+      <select className="ml-2 max-w-full" value={selected} onChange={event => { setPicked(scopeViewportEditTarget(history, { kind: "part", id: event.currentTarget.value })); setAmbiguity(null); }}>
         <option value="">Tüm parçalar</option>
         {meshes.map(mesh => <option key={mesh.id} value={mesh.id}>{mesh.label}</option>)}
       </select>
     </label>
     <PrimitiveWireframeSvg meshes={meshes} yaw={yaw} pitch={pitch} selected={selected} onPick={pick => {
-      setAmbiguity(pick.kind === "ambiguous" ? parts : null);
-      if (pick.kind === "part") setPicked({ parts, id: pick.id });
+      setAmbiguity(pick.kind === "ambiguous" ? history : null);
+      setPicked(scopeViewportEditTarget(history, pick));
     }} />
-    <p role="status">{ambiguity === parts ? "Çizgiler üst üste geliyor. Parçayı listeden seç veya görünümü döndür." : ""}</p>
+    <p role="status">{ambiguity === history ? "Çizgiler üst üste geliyor. Parçayı listeden seç veya görünümü döndür." : ""}</p>
+    {onEdit && <>
+      <button type="button" className="astral-pill" disabled={!selected || editBlocked}
+        onClick={() => { if (!editBlocked && selected && picked) onEdit(picked); }}>
+        Seçili parçayı düzenle
+      </button>
+      {selected && editBlocked && <p>Parçayı düzenleyiciye almak için açık önizlemeyi kapat veya bitir; varsa mevcut parça komutunu temizle.</p>}
+    </>}
     <label className="block">Yatay döndürme: {yaw}°
       <input type="range" min={-180} max={180} value={yaw} className="ml-2"
         onChange={event => { setYaw(event.currentTarget.valueAsNumber); setAmbiguity(null); }} />
@@ -65,11 +76,11 @@ export function AppliedSceneViewer({ parts }: { parts: PrimitivePlan }) {
   </>;
 }
 
-export default function PrimitiveInteractiveView({ parts }: { parts: PrimitivePlan }) {
+export default function PrimitiveInteractiveView(props: SceneViewProps) {
   const [open, setOpen] = useState(false);
   return <details className="space-y-2 rounded border border-cyan-900 p-2"
     onToggle={event => setOpen(event.currentTarget.open)}>
     <summary className="cursor-pointer">Uygulanan modeli 3B incele</summary>
-    {open && <AppliedSceneViewer parts={parts} />}
+    {open && <AppliedSceneViewer {...props} />}
   </details>;
 }

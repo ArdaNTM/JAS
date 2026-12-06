@@ -6,6 +6,7 @@ import {
   type PlanHistory, type PlanReview, type PrimitivePlan,
 } from "../spatial/localPrimitivePlan";
 import { previewScopedPrimitiveVoicePart, type ScopedPrimitiveVoicePart } from "../spatial/primitiveVoicePlan";
+import { scopeViewportEditTarget, viewportEditPart, type PrimitiveEditTarget } from "../spatial/primitiveViewportPick";
 import { encodePrimitivePlanProject, readPrimitivePlanProject } from "../spatial/primitivePlanProject";
 
 export const SAMPLE_PRIMITIVE_PLAN = "Mavi kutu 40 × 20 × 30 mm; merkez 0 × 10 × 0 mm\nSarı silindir 20 × 25 mm; merkez 0 × 32,5 × 0 mm";
@@ -51,7 +52,13 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
   const [localHistory, setLocalHistory] = useState(emptyPlanHistory);
   const history = appliedHistory ?? localHistory;
   const [review, setReview] = useState<{ plan: PlanReview; source: "text" | "voice" | "part" } | { plan: PlanReview; source: "voice-part"; partId: string } | { plan: PlanReview; source: "file"; text: string } | null>(null);
-  const [partId, setPartId] = useState("");
+  const [editTarget, setEditTarget] = useState<PrimitiveEditTarget | null>(null);
+  const partId = viewportEditPart(history, editTarget);
+  const editInput = useRef<HTMLInputElement>(null);
+  const [focusRequest, setFocusRequest] = useState(0);
+  useEffect(() => {
+    if (focusRequest && partId && !blocked) editInput.current?.focus();
+  }, [focusRequest]);
   const [partCommand, setPartCommand] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -108,7 +115,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     projectGeneration.current++;
     setReading(false);
     const plan = blocked ? null : previewScopedPrimitiveVoicePart(history, voicePart);
-    if (plan) { setPartId(voicePart.partId); setPartCommand(""); }
+    if (plan) { setEditTarget(scopeViewportEditTarget(history, { kind: "part", id: voicePart.partId })); setPartCommand(""); }
     setReview(plan ? { plan, source: "voice-part", partId: voicePart.partId } : null);
     setNotice(plan ? "" : "İncelenen ses metnindeki parça değişikliği artık önizlenemiyor.");
     onVoicePartUsed(voicePart);
@@ -118,10 +125,20 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
   const canApply = !blocked && review?.plan.base === history
     && (review.source !== "voice-part" || review.partId === partId);
 
+  const handoffBlocked = blocked || reading || review?.plan.base === history || Boolean(partId && partCommand.trim());
+
+  function handoffViewportPart(target: PrimitiveEditTarget) {
+    if (handoffBlocked || !viewportEditPart(history, target)) return;
+    setEditTarget(target);
+    setPartCommand("");
+    setNotice("");
+    setFocusRequest(request => request + 1);
+  }
+
   function changeText(value: string) { cancelProjectRead(); setText(value); setReview(null); setNotice(""); }
   function commit(next: typeof history, keepSelection = false) {
     cancelProjectRead();
-    if (!keepSelection) setPartId("");
+    setEditTarget(keepSelection ? scopeViewportEditTarget(next, { kind: "part", id: partId }) : null);
     setPartCommand("");
     generation.current++;
     setBusy(false);
@@ -190,13 +207,13 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     </section>}
     {history.current && <section aria-label="Uygulanan model">
       <PrimitivePlanPreview parts={history.current} />
-      <PrimitiveInteractiveView parts={history.current} />
+      <PrimitiveInteractiveView parts={history.current} history={history} editBlocked={handoffBlocked} onEdit={handoffViewportPart} />
       <PrimitivePairInspection history={history} />
       <fieldset disabled={blocked} className="space-y-2 rounded border border-cyan-900 p-2">
         <legend>Tek parçayı düzenle</legend>
         <label className="block">Düzenlenecek parça
           <select className="block" value={partId} onChange={event => {
-            cancelProjectRead(); setPartId(event.currentTarget.value); setPartCommand("");
+            cancelProjectRead(); setEditTarget(scopeViewportEditTarget(history, { kind: "part", id: event.currentTarget.value })); setPartCommand("");
             setReview(null); setNotice("");
           }}>
             <option value="">Parça seç</option>
@@ -206,7 +223,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
           </select>
         </label>
         <label className="block">Türkçe parça düzenleme komutu
-          <input className="block w-full" type="text" maxLength={64} value={partCommand}
+          <input className="block w-full" type="text" maxLength={64} ref={editInput} value={partId ? partCommand : ""}
             disabled={!partId} onChange={event => {
               cancelProjectRead(); setPartCommand(event.currentTarget.value); setReview(null); setNotice("");
             }} />
