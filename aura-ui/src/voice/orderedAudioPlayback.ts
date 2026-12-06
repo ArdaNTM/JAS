@@ -1,6 +1,10 @@
 import { createSpectrumPublisher } from "./audioSpectrum.ts";
 
 type Playback = { stop: () => void };
+
+export class BrowserAudioInterrupted extends Error {
+  constructor() { super("Tarayıcıdaki ses oynatma kesildi."); }
+}
 export type BrowserAudioScheduling = Readonly<{
   waitForPreviousMs: number;
   prepareBufferMs: number;
@@ -34,11 +38,11 @@ export class OrderedAudioPlayback {
   async prepare(): Promise<void> { await this.audioContext(); }
 
   enqueue(blob: Blob, onScheduled?: (timing: BrowserAudioScheduling | null) => void, rate = 1,
-    options?: { shouldStart: () => boolean }): Promise<void> {
+    options?: { shouldStart?: () => boolean; failOnInterruption?: boolean }): Promise<void> {
     const enqueuedAt = this.now();
     const generation = this.generation;
     const valid = () => generation === this.generation;
-    const eligible = () => valid() && (options?.shouldStart() ?? true);
+    const eligible = () => valid() && (options?.shouldStart?.() ?? true);
     const job = async () => {
       if (!eligible()) return;
       const beganAt = this.now();
@@ -61,6 +65,7 @@ export class OrderedAudioPlayback {
           if (this.current === playback) this.current = null;
           if (frame !== null) cancelAnimationFrame(frame);
           source.onended = null;
+          if (options?.failOnInterruption) context.removeEventListener("statechange", onContextState);
           if (stop && scheduled) {
             try { source.stop(); } catch { /* already stopped */ }
           }
@@ -69,6 +74,11 @@ export class OrderedAudioPlayback {
           if (scheduled) window.dispatchEvent(new CustomEvent("aura:audio-energy", { detail: 0 }));
         };
         const playback: Playback = { stop: () => { finish(true); resolve(); } };
+        function onContextState() {
+          if (done || context.state === "running") return;
+          finish(true);
+          reject(new BrowserAudioInterrupted());
+        }
         this.current = playback;
         try {
           source.buffer = decoded;
@@ -88,6 +98,11 @@ export class OrderedAudioPlayback {
           };
           source.onended = () => { finish(false); resolve(); };
           if (!eligible()) { finish(false); resolve(); return; }
+          if (options?.failOnInterruption) {
+            context.addEventListener("statechange", onContextState);
+            // Audio time can stop; a source end event is not a recovery path.
+            if (context.state !== "running") { onContextState(); return; }
+          }
           source.start();
           scheduled = true;
           // start() accepting the buffer is not evidence that a speaker emitted sound.
