@@ -1216,6 +1216,7 @@ export default function App() {
           <button type="button" className="astral-pill" aria-pressed={continuousVoice.active} disabled={blocked || fullDuplex.active || micCapturing || replay.active} onClick={() => continuousVoice.active ? continuousVoice.stop() : void continuousVoice.start()}>{continuousVoice.active ? "Dinlemeyi kapat" : "Sürekli dinle"}</button>
           <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localNavigationDraft ? "Yerel kısayolu aç" : "Görevi gönder"}</button>
         </form>
+        {continuousVoice.problem && <p className="astral-status" role="status">{continuousVoice.problem}</p>}
         {composerMode === "task" && <LocalNavigationHelp />}
         <p id="aura-composer-key-help" className="astral-status">Enter gönderir. Shift + Enter yeni satır açar.</p>
         {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Sol kolu 30 derece kaldır · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}

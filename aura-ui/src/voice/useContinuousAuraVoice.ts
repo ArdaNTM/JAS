@@ -1,3 +1,4 @@
+import { CONTINUOUS_CAPTURE_INTERRUPTED_TR, watchContinuousCapture } from "./continuousCaptureLifetime";
 import { createContinuousVoiceSessions } from "./continuousVoiceSession";
 import { microphoneErrorTr } from "./voiceMessagesTr";
 import { createSpectrumPublisher } from "./audioSpectrum";
@@ -11,9 +12,11 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
   const amplitudeRef = useRef(0);
   const [message, setMessage] = useState("SÜREKLİ DİNLEME KAPALI");
   const [processing, setProcessing] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const onDirectiveRef = useRef(onDirective);
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const unsubscribeCaptureRef = useRef<(() => void) | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
@@ -27,15 +30,18 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
 
   onDirectiveRef.current = onDirective;
 
-  const stop = useCallback(() => {
-    sessions.stop();
-    amplitudeRef.current = 0;
-    setActive(false);
-    setProcessing(false);
+  const releaseCapture = useCallback(() => {
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
     frameRef.current = null;
-    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+    unsubscribeCaptureRef.current?.();
+    unsubscribeCaptureRef.current = null;
+    const recorder = recorderRef.current;
     recorderRef.current = null;
+    if (recorder) {
+      recorder.ondataavailable = null;
+      // The browser may have stopped the recorder between the state read and stop().
+      try { if (recorder.state !== "inactive") recorder.stop(); } catch { /* still release tracks */ }
+    }
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
     sourceRef.current?.disconnect();
@@ -45,16 +51,26 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
     analyserRef.current = null;
     chunksRef.current = [];
     speechStartRef.current = null;
+  }, []);
+
+  const stop = useCallback(() => {
+    sessions.stop();
+    releaseCapture();
+    amplitudeRef.current = 0;
+    setActive(false);
+    setProcessing(false);
+    setProblem(null);
     setMessage("SÜREKLİ DİNLEME KAPALI — MİKROFON SERBEST BIRAKILDI");
-  }, [sessions]);
+  }, [sessions, releaseCapture]);
 
   const start = useCallback(async () => {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      setMessage("SÜREKLİ DİNLEME DESTEKLENMİYOR — TARAYICI VE MİKROFON İZNİNİ KONTROL EDİN");
+      setProblem("Bu ortam sürekli dinlemeyi desteklemiyor. Komutunu yazarak devam edebilirsin.");
       return;
     }
     const session = sessions.start();
     if (!session) return;
+    setProblem(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
@@ -93,10 +109,14 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
         const cutoff = at - 9500;
         chunksRef.current = chunksRef.current.filter((chunk) => chunk.at >= cutoff);
       };
-      recorder.onerror = () => {
-        if (session.current()) setMessage("Sürekli dinlemede kayıt hatası. Dinlemeyi durdurup yeniden dene.");
-      };
+      const capture = watchContinuousCapture(recorder, stream.getAudioTracks(), session.current, () => {
+        stop();
+        setProblem(CONTINUOUS_CAPTURE_INTERRUPTED_TR);
+      });
+      unsubscribeCaptureRef.current = capture.unsubscribe;
+      if (!capture.verifyLive()) return;
       recorder.start(200);
+      if (!session.current()) return;
 
       const samples = new Float32Array(analyser.fftSize);
       const publishSpectrum = createSpectrumPublisher(analyser, "microphone");
@@ -173,18 +193,14 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
     } catch (error) {
       if (!session.current()) return;
       stop();
-      setMessage(microphoneErrorTr(error));
+      setProblem(microphoneErrorTr(error));
     }
   }, [sessions, stop]);
 
   useEffect(() => () => {
     sessions.stop();
-    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
-    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    sourceRef.current?.disconnect();
-    void audioContextRef.current?.close().catch(() => undefined);
-  }, [sessions]);
+    releaseCapture();
+  }, [sessions, releaseCapture]);
 
-  return { active, processing, message, start, stop, amplitudeRef };
+  return { active, processing, message, problem, start, stop, amplitudeRef };
 }
