@@ -169,3 +169,7 @@ Görüntü paneline yazılan veya ses incelemesinde açıkça seçilen tek raf k
 ### Tek oyuncak kolunun yerel GLB kopyası
 
 Aktif oyuncak robotta “Tek oyuncak kolunu dışa aktar” bölümünden açıkça sol veya sağ kol seçilir. Dosya yalnız o kolun geometrisini birleşik sahnenin ölçeği ve duruşuyla taşır; görünüş, sohbet ve diğer parçaları taşımaz. ES-068 gerçek GLB’yi yeniden açıp sınırları doğrular. Windows indirmesi ve fiziksel ölçek doğrulanmadı.
+
+### Temsili oyuncak omuz hareketi
+
+Açık oyuncak modelinde bir kolun geçerli mevcut duruşundan 0–60° aralığında farklı bir son açıya ve 1–5 saniyelik süreye kopya hareket klibi hazırlanır. Zaman çizgisi şematik açı gösterir; modeldeki çalışma revizyonu değişmez. İndirilen gerçek GLB yalnız bir omuzun dönme izini içerir. Otomatik sınama dosyayı bağımsız GLTFLoader ile tekrar açar ve yarı sürede seçilen omuzun açısı değişirken diğer omzun sabit kaldığını görür. Fizik, Windows indirmesi veya üretim doğrulanmadı.
