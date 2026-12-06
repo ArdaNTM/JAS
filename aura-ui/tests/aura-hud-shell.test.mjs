@@ -137,6 +137,7 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.ok(first.x < 0 && first.y >= -192);
   assert.equal(call("get-scene", right).panels.length, 0);
   assert.equal(call("nudge-panel", left, panelId, "right", false), "unavailable");
+  assert.equal(call("panel-placement", left, panelId, "reset"), "unavailable");
   shortcuts.get("Control+Alt+H")();
   assert.equal(call("drag-start", right, panelId), false);
   assert.equal(call("nudge-panel", right, panelId, "right", false), "unavailable");
@@ -150,11 +151,28 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.equal(first.y, original.y - 8);
   assert.equal(first.displayId, 2);
   assert.equal(left.last.panels[0].x, first.x);
+  assert.equal(call("panel-placement", right, panelId, "reset"), "unavailable");
+  assert.equal(handles.get("aura-hud-panel-placement")({ sender: {} }, panelId, "reset"), "unavailable");
+  assert.equal(call("panel-placement", left, panelId, "open"), "unavailable");
+  assert.equal(call("panel-placement", left, panelId, "undo"), "unavailable");
+  const displaced = { x: first.x, y: first.y };
+  assert.equal(call("panel-placement", left, panelId, "reset"), "changed");
+  assert.deepEqual({ x: left.last.panels[0].x, y: left.last.panels[0].y }, original);
+  assert.equal(left.last.panels[0].canUndoPlacement, true);
+  assert.equal(left.last.panels[0].displayId, 2);
+  assert.equal(call("panel-placement", left, panelId, "reset"), "unchanged");
+  assert.equal(call("panel-placement", left, panelId, "undo"), "changed");
+  assert.deepEqual({ x: left.last.panels[0].x, y: left.last.panels[0].y }, displaced);
+  assert.equal(left.last.panels[0].canUndoPlacement, false);
+  assert.equal(call("panel-placement", left, panelId, "reset"), "changed");
+  assert.equal(call("nudge-panel", left, panelId, "right", false), "moved");
+  assert.equal(call("panel-placement", left, panelId, "undo"), "unavailable");
   for (let tries = 0; tries < 55; tries++) call("nudge-panel", left, panelId, "left", false);
   assert.equal(call("nudge-panel", left, panelId, "left", false), "edge");
   assert.equal(call("get-scene", left).panels[0].x, -1592);
   cursor = { x: first.x + 5, y: first.y + 5 };
   assert.equal(call("drag-start", left, panelId), true);
+  assert.equal(call("panel-placement", left, panelId, "reset"), "unavailable");
   assert.equal(call("nudge-panel", left, panelId, "right", false), "unavailable");
   cursor = { x: -12, y: 685 };
   dragTick();
@@ -172,11 +190,17 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.ok(recovered.x >= 8 && recovered.x + 210 <= 632);
   assert.ok(recovered.y >= 8 && recovered.y + 145 <= 412);
 
+  assert.equal(call("panel-placement", right, panelId, "reset"), "changed");
+  assert.equal(right.last.panels[0].displayId, 1);
+  assert.equal(right.last.panels[0].x, 26);
+  assert.equal(right.last.panels[0].y, 76);
+
   listed = [{ id: 1, bounds: { x: -420, y: 100, width: 420, height: 290 } },
     { id: 3, bounds: { x: 0, y: 0, width: 820, height: 620 } }];
   screen.emit("display-metrics-changed");
   const moved = call("get-scene", right).panels[0];
   assert.equal(moved.id, panelId);
+  assert.equal(moved.canUndoPlacement, false);
   assert.ok(moved.x >= -412 && moved.x + 210 <= -8);
   assert.ok(moved.y >= 108 && moved.y + 145 <= 382);
   assert.equal(windows.at(-1).ignores, false, "new monitor retains current interaction mode");
@@ -195,5 +219,7 @@ test("production preload exposes only the narrow keyboard panel movement argumen
     ipcRenderer: { invoke: (...args) => { calls.push(args); return Promise.resolve("moved"); } },
   }) });
   assert.equal(await desktop.hudNudgePanel("panel-id", "right", true), "moved");
-  assert.deepEqual(calls, [["aura-hud-nudge-panel", "panel-id", "right", true]]);
+  await desktop.hudPanelPlacement("panel-id", "reset");
+  assert.deepEqual(calls, [["aura-hud-nudge-panel", "panel-id", "right", true],
+    ["aura-hud-panel-placement", "panel-id", "reset"]]);
 });

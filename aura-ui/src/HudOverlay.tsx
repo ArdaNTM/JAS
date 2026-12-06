@@ -5,6 +5,7 @@ import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
 import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
 import { classifyCreativeScene } from "./components/creativeScenes";
 import HudGameStudio from "./components/HudGameStudio";
+import HudPanelPlacement, { type PlacementAction, type PlacementResult } from "./components/HudPanelPlacement";
 import HudPanelKeyboardMove, { type PanelDirection, type PanelMoveResult } from "./components/HudPanelKeyboardMove";
 import { getContinuousEvolutionStatus, setContinuousEvolution,
   type ContinuousEvolutionStatus } from "./api/client";
@@ -16,7 +17,7 @@ type Region = {
 };
 type MediaAsset = { url: string; page: string; artist: string; license: string };
 type Panel = {
-  id: string; displayId: number; x: number; y: number;
+  id: string; displayId: number; x: number; y: number; canUndoPlacement?: boolean;
   title: string; kind: string; copy: string; media: MediaAsset | null;
 };
 type Scene = {
@@ -34,6 +35,7 @@ type HUDDesktop = {
   hudDismissPanel?: (id: string) => Promise<boolean>;
   hudSetRegions?: (regions: Region[]) => Promise<boolean>;
   hudNudgePanel?: (id: string, direction: PanelDirection, fine: boolean) => Promise<PanelMoveResult>;
+  hudPanelPlacement?: (id: string, action: PlacementAction) => Promise<PlacementResult>;
   hudDragStart?: (id: string) => Promise<boolean>;
   hudDragEnd?: () => Promise<boolean>;
 };
@@ -354,6 +356,9 @@ export default function HudOverlay() {
         <div className="hud-media-source">WIKIMEDIA COMMONS · EXTERNAL QUERY · SOURCE AVAILABLE</div>
       </div> : panel.copy ? <p style={panel.kind === "briefing" ? { whiteSpace: "pre-wrap" } : undefined}>{panel.copy}</p> : <Schematic title={panel.title} />}
       {panel.copy && panel.media && <p>{panel.copy}</p>}
+      {scene?.interactive && window.auraDesktop?.hudPanelPlacement &&
+        <HudPanelPlacement title={panel.title} canUndo={panel.canUndoPlacement === true}
+          change={action => window.auraDesktop?.hudPanelPlacement?.(panel.id, action)} />}
       <footer>{panel.kind.startsWith("vision") ? "UNTRUSTED VLM ESTIMATE · NOT VERIFIED" :
         panel.kind === "briefing" ? "DURABLE TASK STATE · READ ONLY" : panel.media ? "SOURCED IMAGE · CREDIT ABOVE" : "ILLUSTRATIVE · ASSET NOT FOUND"}</footer>
     </article>)}

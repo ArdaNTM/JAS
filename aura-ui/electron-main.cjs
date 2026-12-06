@@ -23,6 +23,7 @@ let hudWindow = null; // Primary overlay; retained for compatibility
 const hudWindows = new Map();
 let hudInteractive = false;
 let hudPanels = [];
+const hudPanelPlacement = new WeakMap();
 let hudRegions = [];
 let hudDrag = null;
 let hudDragTimer = null;
@@ -174,7 +175,9 @@ function sceneFor(id) {
     primary: id === screen.getPrimaryDisplay().id,
     bounds: display?.bounds ?? null,
     interactive: hudInteractive,
-    panels: hudPanels.filter(panel => panel.displayId === id),
+    panels: hudPanels.filter(panel => panel.displayId === id).map(panel => ({
+      ...panel, canUndoPlacement: Boolean(hudPanelPlacement.get(panel)?.previous),
+    })),
     regions: id === screen.getPrimaryDisplay().id ? hudRegions : [],
   };
 }
@@ -247,6 +250,7 @@ function syncHudWindows() {
     const bounds = target.bounds;
     const localX = before ? panel.x - before.x : 8;
     const localY = before ? panel.y - before.y : 8;
+    hudPanelPlacement.get(panel).previous = null;
     Object.assign(panel, fitHudPanel(bounds.x + localX, bounds.y + localY, bounds), { displayId: target.id });
   }
   hudDisplayBounds = new Map(current.map(d => [d.id, { ...d.bounds }]));
@@ -273,6 +277,12 @@ function setHudInteractive(enabled) {
 function toggleHudInteractive() {
   return setHudInteractive(!hudInteractive);
 }
+function slotHudPanel(slot, bounds) {
+  const xSlots = [0.04, 0.60, 0.10, 0.56];
+  const ySlots = [0.18, 0.15, 0.57, 0.59];
+  return fitHudPanel(bounds.x + bounds.width * xSlots[slot], bounds.y + bounds.height * ySlots[slot], bounds);
+}
+
 function addHudPanel(body) {
   if (!body || typeof body !== "object" || typeof body.title !== "string" ||
       body.title.trim().length < 1 || body.title.length > 100) return null;
@@ -281,18 +291,16 @@ function addHudPanel(body) {
   const placement = current[hudSequence % current.length];
   const slot = Math.floor(hudSequence / current.length) % 4;
   hudSequence++;
-  const b = placement.bounds;
-  const xSlots = [0.04, 0.60, 0.10, 0.56];
-  const ySlots = [0.18, 0.15, 0.57, 0.59];
   const panel = {
     id: randomUUID(),
     displayId: placement.id,
-    ...fitHudPanel(b.x + b.width * xSlots[slot], b.y + b.height * ySlots[slot], b),
+    ...slotHudPanel(slot, placement.bounds),
     title: body.title.slice(0, 100),
     kind: typeof body.kind === "string" ? body.kind.slice(0, 40) : "object",
     copy: typeof body.copy === "string" ? body.copy.slice(0, 4000) : "",
     media: null,
   };
+  hudPanelPlacement.set(panel, { slot, previous: null });
   hudPanels.push(panel);
   hudPanels = hudPanels.slice(-9);
   broadcastScene();
@@ -310,7 +318,10 @@ function moveDraggedPanel() {
   const cursor = screen.getCursorScreenPoint();
   const target = screen.getDisplayNearestPoint(cursor);
   const b = target.bounds;
-  Object.assign(panel, fitHudPanel(cursor.x - hudDrag.offsetX, cursor.y - hudDrag.offsetY, b), { displayId: target.id });
+  const next = fitHudPanel(cursor.x - hudDrag.offsetX, cursor.y - hudDrag.offsetY, b);
+  if (next.x === panel.x && next.y === panel.y && target.id === panel.displayId) return;
+  hudPanelPlacement.get(panel).previous = null;
+  Object.assign(panel, next, { displayId: target.id });
   broadcastScene();
 }
 function createTray() {
@@ -443,9 +454,30 @@ ipcMain.handle("aura-hud-nudge-panel", (event, id, direction, fine) => {
   const step = fine ? 8 : 32;
   const next = fitHudPanel(panel.x + step * delta[0], panel.y + step * delta[1], display.bounds);
   if (next.x === panel.x && next.y === panel.y) return "edge";
+  hudPanelPlacement.get(panel).previous = null;
   Object.assign(panel, next);
   broadcastScene();
   return "moved";
+});
+
+// Only the interactive HUD window that currently owns the panel may change
+// its position. Undo is one step, in memory, and never moves to another display.
+ipcMain.handle("aura-hud-panel-placement", (event, id, action) => {
+  const source = owner(event);
+  if (!HUD_MODE || !hudInteractive || source === null || hudDrag ||
+      typeof id !== "string" || (action !== "reset" && action !== "undo")) return "unavailable";
+  const panel = hudPanels.find(p => p.id === id && p.displayId === source);
+  const display = displays().find(d => d.id === source);
+  if (!panel || !display) return "unavailable";
+  const placement = hudPanelPlacement.get(panel);
+  if (action === "undo" && !placement.previous) return "unavailable";
+  const next = action === "reset" ? slotHudPanel(placement.slot, display.bounds)
+    : fitHudPanel(placement.previous.x, placement.previous.y, display.bounds);
+  if (next.x === panel.x && next.y === panel.y) return "unchanged";
+  placement.previous = action === "reset" ? { x: panel.x, y: panel.y } : null;
+  Object.assign(panel, next);
+  broadcastScene();
+  return "changed";
 });
 
 ipcMain.handle("aura-hud-drag-start", (event, id) => {
