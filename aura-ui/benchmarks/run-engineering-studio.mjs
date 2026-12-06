@@ -15,7 +15,7 @@ import { appliedPrimitiveWireframes } from "../src/spatial/primitiveInteractiveV
 import { projectLocalParts, projectLocalVertices } from "../src/spatial/localGlbPreview.ts";
 import { inspectPrimitivePair } from "../src/spatial/primitivePairInspection.ts";
 import { canonicalReviewedPrimitivePlan, scopeReviewedPrimitiveVoicePart, previewScopedPrimitiveVoicePart } from "../src/spatial/primitiveVoicePlan.ts";
-import { applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, reviewPrimitiveDuplicate, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan } from "../src/spatial/localPrimitivePlan.ts";
+import { applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, reviewPrimitiveDuplicate, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan, reviewPrimitiveBaseRow } from "../src/spatial/localPrimitivePlan.ts";
 import { encodePrimitivePlanProject, readPrimitivePlanProject } from "../src/spatial/primitivePlanProject.ts";
 import { confirmReliefWidth, previewReliefWidth, startReliefWidth, undoReliefWidth } from "../src/components/reliefWidthEdit.ts";
 import { naturalReliefWidth, parseDecorativeReliefBrief, reliefOutline, reliefTitle } from "../src/components/decorativeRelief.ts";
@@ -1065,6 +1065,49 @@ const cases = {
     }
   },
 
+  async "ES-016"() {
+    const initial = emptyPlanHistory();
+    const text = ["Sarı kutu 18 × 20 × 16 mm; merkez -35 × 25 × 10 mm", "Mavi kutu 80 × 6 × 36 mm; merkez 4 × 3 × -6 mm",
+      "Yeşil silindir 16 × 18 mm; merkez 0 × 42 × 0 mm", "Kırmızı kutu 12 × 14 × 14 mm; merkez 35 × 22 × -10 mm"].join("\n");
+    const source = reviewPrimitivePlan(initial, text);
+    assert.ok(source);
+    const authored = applyPrimitivePlan(initial, source);
+    assert.equal(reviewPrimitiveBaseRow(authored, "parca-2", "50").kind, "fit");
+    const aligned = reviewPrimitiveBaseRow(authored, "parca-2", "3");
+    assert.equal(aligned.kind, "ready");
+    assert.deepEqual(aligned.alignedIds, ["parca-1", "parca-3", "parca-4"]);
+    assert.deepEqual(authored.current[0].center, [-35, 25, 10]);
+    const placed = applyPrimitivePlan(authored, aligned.plan);
+    const prior = undoPrimitivePlan(placed);
+    assert.deepEqual(prior.current, authored.current);
+    assert.equal(applyPrimitivePlan(prior, aligned.plan), prior);
+    assert.equal(placed.current[1], authored.current[1]);
+    const previousReader = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    const mesh = makePrimitivePlan(placed.current);
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(mesh), "");
+      scene.updateMatrixWorld(true);
+      const nodes = scene.children[0].children;
+      const ids = nodes.map(node => node.userData.primitivePartId);
+      assert.deepEqual(ids, ["parca-1", "parca-2", "parca-3", "parca-4"]);
+      const [a, base, b, c] = nodes.map(node => new Box3().setFromObject(node));
+      const mm = n => (Math.round(n * 1e6) / 1000) || 0;
+      const measuredGaps = [mm(b.min.x - a.max.x), mm(c.min.x - b.max.x)];
+      const padMargins = [mm(a.min.x - base.min.x), mm(base.max.x - c.max.x)];
+      const touching = [a,b,c].map(part => [mm(part.min.y - base.max.y), mm(part.getCenter(new Vector3()).z - base.getCenter(new Vector3()).z)]);
+      assert.deepEqual(touching, [[0,0],[0,0],[0,0]]);
+      assert.deepEqual(measuredGaps, [3,3]);
+      assert.deepEqual(padMargins, [14,14]);
+      return { ids, children: aligned.alignedIds, measuredGaps, padMargins, touching, staleRejected: true };
+    } finally {
+      mesh.traverse(node => { node.geometry?.dispose(); node.material?.dispose(); });
+      if (previousReader === undefined) delete globalThis.FileReader; else globalThis.FileReader = previousReader;
+    }
+  },
   async "ES-020"() {
     const original = startBoxedBookshelf();
     const preview = previewShelfRemoval(original, "orta-raf");
