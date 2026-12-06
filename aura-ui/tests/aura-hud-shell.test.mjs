@@ -139,6 +139,52 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.equal(rightScene.displayPosition.index, 2);
   assert.equal(rightScene.displayPosition.total, 2);
   assert.equal(rightScene.primary, true);
+  const synthetic = [{ verified: false, source: "model_estimate", label: "Deneme nesnesi",
+    x: .1, y: .2, width: .3, height: .4 }];
+  const captureRevision = call("get-scene", right).screenRevision;
+  assert.equal(Number.isSafeInteger(captureRevision), true);
+  assert.equal(call("set-regions", left, synthetic, captureRevision), false);
+  assert.equal(call("set-regions", right, synthetic), false);
+  assert.equal(call("set-regions", right, synthetic, captureRevision), true);
+  assert.equal(right.last.regions.length, 1);
+  assert.equal(left.last.regions.length, 0);
+  assert.equal(left.last.screenRevision, null);
+  const screensForCapture = listed;
+  // Moving the secondary monitor updates ranks but does not invalidate the untouched primary's frame.
+  listed = [{ ...listed[0], bounds: { ...listed[0].bounds, x: 1920 } }, listed[1]];
+  screen.emit("display-metrics-changed");
+  assert.equal(right.last.displayPosition.index, 1);
+  assert.equal(left.last.displayPosition.index, 2);
+  assert.equal(right.last.screenRevision, captureRevision);
+  assert.equal(right.last.regions.length, 1);
+  assert.equal(call("set-regions", left, synthetic, captureRevision), false);
+  listed = screensForCapture;
+  listed = [{ ...listed[0], scaleFactor: 1.5 }, listed[1]];
+  screen.emit("display-metrics-changed");
+  assert.equal(right.last.screenRevision, captureRevision);
+  assert.equal(right.last.regions.length, 1);
+  listed = [{ ...listed[0], scaleFactor: 1.5 }, { ...listed[1], scaleFactor: 1.25 }];
+  screen.emit("display-metrics-changed");
+  assert.notEqual(right.last.screenRevision, captureRevision);
+  assert.equal(right.last.regions.length, 0);
+  assert.equal(call("set-regions", right, synthetic, captureRevision), false);
+  const resumedRevision = right.last.screenRevision;
+  assert.equal(call("set-regions", right, synthetic, resumedRevision), true);
+  primary = 2;
+  screen.emit("display-metrics-changed");
+  assert.equal(left.last.displayPosition.index, 1);
+  assert.equal(left.last.primary, true);
+  assert.equal(right.last.displayPosition.index, 2);
+  assert.equal(right.last.primary, false);
+  assert.equal(right.last.screenRevision, null);
+  assert.equal(left.last.regions.length, 0);
+  assert.equal(right.last.regions.length, 0);
+  assert.equal(call("set-regions", right, synthetic, resumedRevision), false);
+  primary = 1;
+  listed = screensForCapture;
+  screen.emit("display-metrics-changed");
+  assert.notEqual(right.last.screenRevision, captureRevision);
+  assert.equal(call("set-regions", right, synthetic, captureRevision), false);
   const panelId = call("publish-panel", right, { title: "Mavi ev" });
   let first = call("get-scene", left).panels[0];
   assert.equal(first.id, panelId);
@@ -168,8 +214,21 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.deepEqual({ x: left.last.panels[0].x, y: left.last.panels[0].y }, original);
   assert.equal(left.last.panels[0].canUndoPlacement, true);
   assert.equal(left.last.panels[0].displayId, 2);
+  const screensBefore = listed;
+  // A change elsewhere must not discard this monitor's undo.
+  listed = [screensBefore[0], { ...screensBefore[1], bounds: { ...screensBefore[1].bounds, width: 1800 } }];
+  screen.emit("display-metrics-changed");
+  assert.equal(call("get-scene", left).panels[0].canUndoPlacement, true);
+  // A monitor's DIP origin may shift even when its usable local space is unchanged.
+  listed = [{ ...screensBefore[0], bounds: { ...screensBefore[0].bounds, x: -1800, y: -230 } }, screensBefore[1]];
+  screen.emit("display-metrics-changed");
+  assert.deepEqual({ x: left.last.panels[0].x, y: left.last.panels[0].y }, { x: original.x - 200, y: original.y - 30 });
+  assert.equal(left.last.panels[0].canUndoPlacement, true);
   assert.equal(call("panel-placement", left, panelId, "reset"), "unchanged");
   assert.equal(call("panel-placement", left, panelId, "undo"), "changed");
+  assert.deepEqual({ x: left.last.panels[0].x, y: left.last.panels[0].y }, { x: displaced.x - 200, y: displaced.y - 30 });
+  listed = screensBefore;
+  screen.emit("display-metrics-changed");
   assert.deepEqual({ x: left.last.panels[0].x, y: left.last.panels[0].y }, displaced);
   assert.equal(left.last.panels[0].canUndoPlacement, false);
   assert.equal(call("panel-placement", left, panelId, "reset"), "changed");
@@ -186,17 +245,59 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   dragTick();
   first = call("get-scene", left).panels[0];
   assert.ok(first.x + 320 <= -8 && first.y + 145 <= 692);
+  assert.equal(call("drag-end", right), false);
+  assert.ok(dragTick);
 
-  listed = [{ id: 1, bounds: { x: 0, y: 0, width: 640, height: 420 } }];
+  cursor = { x: 120, y: 180 };
+  dragTick();
+  assert.equal(call("get-scene", left).panels.length, 0);
+  assert.equal(call("get-scene", right).panels[0].id, panelId);
+  assert.equal(call("drag-start", right, panelId), false);
+  assert.equal(call("drag-end", right), false);
+  assert.ok(dragTick);
+  assert.equal(call("drag-end", left), true);
+  assert.equal(dragTick, null);
+  assert.equal(call("drag-end", left), false);
+
+  // The receiving window can then initiate its own drag, and losing a
+  // display still stops the timer and recovers the same panel.
+  assert.equal(call("drag-start", right, panelId), true);
+  cursor = { x: -220, y: 325 };
+  dragTick();
+  assert.equal(call("get-scene", left).panels[0].id, panelId);
+  assert.equal(call("drag-end", right), true);
+  assert.equal(call("drag-start", left, panelId), true);
+  cursor = { x: 120, y: 180 };
+  dragTick();
+  assert.equal(call("get-scene", right).panels[0].id, panelId);
+
+  // The initiating monitor can be removed after the panel is already elsewhere.
+  const [leftDisplay, rightDisplay] = listed;
+  listed = [rightDisplay];
   screen.emit("display-removed");
   assert.equal(right.last.displayPosition.index, 1);
   assert.equal(right.last.displayPosition.total, 1);
   assert.equal(right.last.primary, true);
   assert.equal(left.isDestroyed(), true);
   assert.equal(dragTick, null);
+  assert.equal(call("drag-end", left), false);
+  assert.equal(call("get-scene", right).panels[0].id, panelId);
+
+  listed = [leftDisplay, rightDisplay];
+  screen.emit("display-added");
+  const restoredLeft = windows.at(-1);
+  assert.equal(call("drag-start", right, panelId), true);
+  cursor = { x: -220, y: 325 };
+  dragTick();
+  assert.equal(call("get-scene", restoredLeft).panels[0].id, panelId);
+  listed = [{ id: 1, bounds: { x: 0, y: 0, width: 640, height: 420 } }];
+  screen.emit("display-removed");
+  assert.equal(restoredLeft.isDestroyed(), true);
+  assert.equal(dragTick, null);
   const recovered = call("get-scene", right).panels[0];
   assert.equal(recovered.id, panelId);
   assert.equal(recovered.displayId, 1);
+  assert.equal(recovered.canUndoPlacement, false);
   assert.equal(recovered.title, "Mavi ev");
   assert.ok(recovered.x >= 8 && recovered.x + 210 <= 632);
   assert.ok(recovered.y >= 8 && recovered.y + 145 <= 412);
@@ -211,10 +312,25 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   screen.emit("display-metrics-changed");
   const moved = call("get-scene", right).panels[0];
   assert.equal(moved.id, panelId);
-  assert.equal(moved.canUndoPlacement, false);
+  assert.equal(moved.canUndoPlacement, true);
   assert.ok(moved.x >= -412 && moved.x + 210 <= -8);
   assert.ok(moved.y >= 108 && moved.y + 145 <= 382);
+  assert.equal(call("panel-placement", right, panelId, "undo"), "changed");
+  const restored = call("get-scene", right).panels[0];
+  assert.ok(restored.x >= -412 && restored.x + 210 <= -8);
+  assert.ok(restored.y >= 108 && restored.y + 145 <= 382);
+  assert.equal(restored.canUndoPlacement, false);
   assert.equal(windows.at(-1).ignores, false, "new monitor retains current interaction mode");
+  assert.equal(call("panel-placement", right, panelId, "reset"), "changed");
+  assert.equal(right.last.panels[0].canUndoPlacement, true);
+  // A tiny display can collapse both placements to the same legal coordinate.
+  const large = listed;
+  listed = [{ ...large[0], bounds: { ...large[0].bounds, width: 226, height: 161 } }, large[1]];
+  screen.emit("display-metrics-changed");
+  assert.equal(right.last.panels[0].canUndoPlacement, false);
+  assert.equal(call("panel-placement", right, panelId, "undo"), "unavailable");
+  listed = large;
+  screen.emit("display-metrics-changed");
 
   // Exercise the real Electron handler with controlled displays, then feed its
   // actual pushed scene and acknowledgement through the renderer's focus gate.
@@ -246,6 +362,16 @@ test("production preload exposes only the narrow keyboard panel movement argumen
   assert.equal(await desktop.hudNudgePanel("panel-id", "right", true), "moved");
   await desktop.hudPanelPlacement("panel-id", "reset");
   await desktop.hudDismissPanel("panel-id");
+  await desktop.hudSetRegions([], 7);
   assert.deepEqual(calls, [["aura-hud-nudge-panel", "panel-id", "right", true],
-    ["aura-hud-panel-placement", "panel-id", "reset"], ["aura-hud-dismiss-panel", "panel-id"]]);
+    ["aura-hud-panel-placement", "panel-id", "reset"], ["aura-hud-dismiss-panel", "panel-id"],
+    ["aura-hud-set-regions", [], 7]]);
+});
+
+test("renderer asks to show reticles on the initiating screen revision only and explains discarded results in Turkish", () => {
+  const section = hud.slice(hud.indexOf("const readScreen = "), hud.indexOf("const showBriefing"));
+  assert.match(section, /if \(!source\?\.primary \|\| source\.screenRevision == null \|\| !desktop\?\.hudSetRegions\) return;/);
+  assert.match(section, /confirmed: true/);
+  assert.match(section, /Ekran düzeni değişti; eski sonuç gösterilmedi/);
+  assert.match(section, /if \(!sameScreen\(\) \|\| !await desktop\.hudSetRegions\(regions, source\.screenRevision\) \|\| !sameScreen\(\)\) \{\s*skipped\(\);\s*return;[\s\S]*?hudPublishPanel/);
 });
