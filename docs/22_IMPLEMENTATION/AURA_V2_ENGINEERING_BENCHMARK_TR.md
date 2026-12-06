@@ -1,13 +1,13 @@
 # Engineering Studio kıyası, sürüm 1
 
-72 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-072 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
+73 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-073 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
 
 ```sh
 cd aura-ui
 node --disable-warning=ExperimentalWarning --experimental-strip-types benchmarks/run-engineering-studio.mjs
 ```
 
-- **Otomatik:** Yirmi altı sabit görev. Sentetik düzeltilmiş Türkçe metin el ile girilen 3B komutla aynı koda ulaşır. Lamba parçası/ölçüsü/geri alma, robot ölçeği, GLB yazıp yerel okuyucuda açma ve GLB içindeki grup adları, gerçek STL yeniden okuma ve izinli komutun sınırı ve seçili abajurun açık yüzey kontrolü ölçülür. Node ortamında GLB FileReader uyumluluk katmanı vardır; gerçek tarayıcı ve mikrofon çalıştırılmaz.
+- **Otomatik:** Otuz bir sabit görev. Sentetik düzeltilmiş Türkçe metin el ile girilen 3B komutla aynı koda ulaşır. Lamba parçası/ölçüsü/geri alma, robot ölçeği, GLB yazıp yerel okuyucuda açma ve GLB içindeki grup adları, gerçek STL yeniden okuma ve izinli komutun sınırı ve seçili abajurun açık yüzey kontrolü ölçülür. Node ortamında GLB FileReader uyumluluk katmanı vardır; gerçek tarayıcı ve mikrofon çalıştırılmaz.
 - **Üretim girişi:** Kullanıcı arayüzü veya henüz uygulanmamış gerçek iş akışı gerektirir. Her görevin adımı ve ayrı kanıtı listelenir. Destek eksikse sonuç «çalıştırılmadı» kalmalıdır.
 - **Donanım:** Windows, gerçek mikrofon, kamera veya yerel GPU gerektiren işler. Kullanıcı donanımı veya izinleri program tarafından kullanılmaz.
 
@@ -58,3 +58,5 @@ ES-071 açık kutu ve kaidede tam Türkçe kenar payı komutunu önizler; açık
 ES-024 artık daire ve içe çentikli yaprağın ağ kapaklarını ölçer; bağımsız kontur alanı hesabı ve yeniden açılan iki GLB’nin gerçek üçgen alanlarıyla karşılaştırır. 29/71 görev otomatik geçti, 42 görev çalıştırılmadı. Katman ölçüleri model birimi cinsindendir; kapalı katı veya fiziksel üretim doğrulaması değildir.
 
 ES-072, Türkçe 2,5 model birimi genişlik komutunu önizler, ayrı onayla rölyefin bütün katmanlarını aynı oranda yeniden boyutlandırır ve geri alır. Bağımsız yeniden açılan iki GLB’de X genişliği ve sabit .14/.085/.12 model birimi katman kalınlıkları ölçüldü. 30/72 otomatik geçti, 42 çalıştırılmadı. Akustik dikte, canlı Windows ve fiziksel ölçek denenmedi.
+
+ES-073 incelenen sentetik Türkçe ses metninde yanlış birimi düzeltir. Önizleme kişisel bir taslağa yazmaz; kullanıcı uyguladıktan sonra dışa aktarılan GLB 40 mm genişlik gösterir, geri alma 50 mm’yi geri getirir ve silindir merkezinin X değeri −5 mm olarak korunur. İki GLB bağımsız yerel okuyucuda yeniden ölçülür. Toplam 31/73 otomatik başarılı, 42 çalıştırılmadı. Akustik dikte, canlı Windows arayüzü, fiziksel üretim ve tarayıcı indirme doğrulanmadı.

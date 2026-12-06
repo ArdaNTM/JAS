@@ -30,14 +30,24 @@ export function PrimitivePlanPreview({ parts }: { parts: PrimitivePlan }) {
   </>;
 }
 
-export default function LocalPrimitivePlan() {
+export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed, blocked = false }: {
+  voiceInput?: string | null; onVoiceInputUsed?: (input: string) => void; blocked?: boolean;
+}) {
   const [text, setText] = useState("");
   const [history, setHistory] = useState(emptyPlanHistory);
-  const [review, setReview] = useState<PlanReview | null>(null);
+  const [review, setReview] = useState<{ plan: PlanReview; source: "text" | "voice" } | null>(null);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const generation = useRef(0);
   useEffect(() => () => { generation.current++; }, []);
+
+  useEffect(() => {
+    if (!voiceInput || !onVoiceInputUsed) return;
+    const plan = blocked ? null : reviewPrimitivePlan(history, voiceInput);
+    setReview(plan ? { plan, source: "voice" } : null);
+    setNotice(plan ? "" : "Ses planı önizlemeye alınamadı.");
+    onVoiceInputUsed(voiceInput);
+  }, [voiceInput, onVoiceInputUsed, history, blocked]);
 
   function changeText(value: string) { setText(value); setReview(null); setNotice(""); }
   function commit(next: typeof history) {
@@ -68,6 +78,11 @@ export default function LocalPrimitivePlan() {
     <p>Her satıra bir renkli kutu veya silindir yaz (2–4 parça). Kutu ölçüleri genişlik × yükseklik × derinlik;
       silindir ölçüleri çap × yükseklik. Merkez koordinatları X × Y × Z sırasındadır. Yalnızca mm.
       Temsili modeldir; üretim veya fiziksel uyum göstermez.</p>
+    <details><summary>Sesle parça planı örneği</summary>
+      <p>Ses metnini kontrol ettikten sonra 3B parça planını önizle. Örneğin: Parça planı:
+        Mavi kutu kırk çarpı yirmi çarpı otuz milimetre, merkez sıfır çarpı on çarpı sıfır milimetre.
+        Sonraki parça: sarı silindir yirmi çarpı yirmi beş milimetre, merkez sıfır çarpı otuz iki virgül beş çarpı sıfır milimetre.</p>
+    </details>
     <button type="button" className="astral-pill" onClick={() => changeText(SAMPLE_PRIMITIVE_PLAN)}>Örnek taslağı doldur</button>
     <label className="block">Türkçe parça planı
       <textarea className="block w-full rounded border border-cyan-900 p-2" rows={4} value={text} maxLength={420}
@@ -75,13 +90,15 @@ export default function LocalPrimitivePlan() {
     </label>
     <button type="button" className="astral-pill" disabled={!text.trim()} onClick={() => {
       const next = reviewPrimitivePlan(history, text);
-      setReview(next);
+      setReview(next ? { plan: next, source: "text" } : null);
       setNotice(next ? "" : "Planı okuyamadım. Örnek biçimini, parça sayısını, ölçüleri (2–200 mm) ve merkezleri (±250 mm) kontrol et. Parçaların dış sınırları iç içe geçemez.");
     }}>Planı önizle</button>
     {notice && <p role="status">{notice}</p>}
     {review && <section aria-label="Uygulanmamış parça önizlemesi">
-      <p>Önizleme: henüz uygulanmadı.</p><PrimitivePlanPreview parts={review.next} />
-      <button type="button" className="astral-pill" onClick={() => commit(applyPrimitivePlan(history, review))}>Parça planını uygula</button>
+      <p>{review.source === "voice" ? "İncelenen ses metninden önizleme: henüz uygulanmadı." : "Önizleme: henüz uygulanmadı."}</p>
+      <PrimitivePlanPreview parts={review.plan.next} />
+      <button type="button" className="astral-pill" disabled={blocked || review.plan.base !== history}
+        onClick={() => { if (!blocked && review.plan.base === history) commit(applyPrimitivePlan(history, review.plan)); }}>Parça planını uygula</button>
       <button type="button" className="astral-pill" onClick={() => setReview(null)}>Önizlemeyi kapat</button>
     </section>}
     {history.current && <section aria-label="Uygulanan model">

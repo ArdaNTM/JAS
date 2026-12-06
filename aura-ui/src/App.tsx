@@ -24,6 +24,7 @@ import OfflinePhotoStudio from "./components/OfflinePhotoStudio";
 import LocalOrthographicEnvelope from "./components/LocalOrthographicEnvelope";
 import LocalDeskShelf from "./components/LocalDeskShelf";
 import LocalPrimitivePlan from "./components/LocalPrimitivePlan";
+import { canonicalReviewedPrimitivePlan } from "./spatial/primitiveVoicePlan";
 import type { ShelfDimensionCommand } from "./spatial/deskShelfCommand";
 import LocalAsteroidPreview from "./components/LocalAsteroidPreview";
 import { isAsteroidPreviewRequest } from "./spatial/asteroidFlight";
@@ -224,7 +225,11 @@ export default function App() {
   const [drawer, setDrawer] = useState(false);
   const [drawerSection, setDrawerSection] = useState<DrawerSection>("system");
   function showDrawer(section: DrawerSection = "system") { setDrawerSection(section); setDrawer(true); }
-  const closeDrawer = useCallback(() => setDrawer(false), []);
+  const [primitiveVoiceInput, setPrimitiveVoiceInput] = useState<string | null>(null);
+  const closeDrawer = useCallback(() => { setPrimitiveVoiceInput(null); setDrawer(false); }, []);
+  const consumePrimitiveVoiceInput = useCallback((input: string) => {
+    setPrimitiveVoiceInput(current => current === input ? null : current);
+  }, []);
   const [speechEnabled, setSpeechEnabled] = useState(true);
   const [llmOffline, setLlmOffline] = useState(false);
   const [audioEnergy, setAudioEnergy] = useState(0);
@@ -965,11 +970,11 @@ export default function App() {
         break;
       case "capabilities":
         setMainView("capabilities");
-        setDrawer(false);
+        closeDrawer();
         break;
       case "hud":
         setMainView("hud");
-        setDrawer(false);
+        closeDrawer();
         break;
     }
     setVoiceReview(null);
@@ -1060,6 +1065,12 @@ export default function App() {
           chatDraft={chatDraft} taskDraft={command}
           onChat={reviewed => insertVoiceReview("chat", reviewed)} onTask={reviewed => insertVoiceReview("task", reviewed)}
           onDiscard={() => setVoiceReview(null)} onShortcut={applyVoiceHudShortcut}
+          onPrimitivePreview={reviewed => {
+            if (!voiceReview || blocked || drawer) return;
+            const plan = canonicalReviewedPrimitivePlan(reviewed);
+            if (!plan) return;
+            setPrimitiveVoiceInput(plan); setVoiceReview(null); showDrawer("image");
+          }}
           onShelfPreview={edit => {
             if (!voiceReview || blocked) return;
             setShelfVoiceInput(edit); setVoiceReview(null); showDrawer("image");
@@ -1212,7 +1223,8 @@ export default function App() {
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
         image: <><LocalDeskShelf voiceInput={shelfVoiceInput}
           onVoiceInputUsed={input => setShelfVoiceInput(current => current === input ? null : current)} />
-          <LocalPrimitivePlan /><LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /><LocalOrthographicEnvelope /></>,
+          <LocalPrimitivePlan voiceInput={primitiveVoiceInput} onVoiceInputUsed={consumePrimitiveVoiceInput} blocked={blocked} />
+          <LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /><LocalOrthographicEnvelope /></>,
         games: <LocalAsteroidPreview />,
         documents: <LocalDocumentPreview />,
         agenda: <LocalCalendarPreview />,
