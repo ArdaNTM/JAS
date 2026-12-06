@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import {
   applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, primitiveColor, primitivePartId, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan,
-  type PlanReview, type PrimitivePlan,
+  type PlanHistory, type PlanReview, type PrimitivePlan,
 } from "../spatial/localPrimitivePlan";
+import { previewScopedPrimitiveVoicePart, type ScopedPrimitiveVoicePart } from "../spatial/primitiveVoicePlan";
 import { encodePrimitivePlanProject, readPrimitivePlanProject } from "../spatial/primitivePlanProject";
 
 export const SAMPLE_PRIMITIVE_PLAN = "Mavi kutu 40 × 20 × 30 mm; merkez 0 × 10 × 0 mm\nSarı silindir 20 × 25 mm; merkez 0 × 32,5 × 0 mm";
@@ -39,12 +40,15 @@ function downloadLocalCopy(blob: Blob, name: string) {
   } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
 }
 
-export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed, blocked = false }: {
+export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed, blocked = false, appliedHistory, onHistoryChange, voicePart, onVoicePartUsed }: {
   voiceInput?: string | null; onVoiceInputUsed?: (input: string) => void; blocked?: boolean;
+  appliedHistory?: PlanHistory; onHistoryChange?: (history: PlanHistory) => void;
+  voicePart?: ScopedPrimitiveVoicePart | null; onVoicePartUsed?: (input: ScopedPrimitiveVoicePart) => void;
 }) {
   const [text, setText] = useState("");
-  const [history, setHistory] = useState(emptyPlanHistory);
-  const [review, setReview] = useState<{ plan: PlanReview; source: "text" | "voice" | "part" } | { plan: PlanReview; source: "file"; text: string } | null>(null);
+  const [localHistory, setLocalHistory] = useState(emptyPlanHistory);
+  const history = appliedHistory ?? localHistory;
+  const [review, setReview] = useState<{ plan: PlanReview; source: "text" | "voice" | "part" } | { plan: PlanReview; source: "voice-part"; partId: string } | { plan: PlanReview; source: "file"; text: string } | null>(null);
   const [partId, setPartId] = useState("");
   const [partCommand, setPartCommand] = useState("");
   const [notice, setNotice] = useState("");
@@ -57,7 +61,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     if (!blocked) return;
     projectGeneration.current++;
     setReading(false);
-    setReview(current => current?.source === "file" || current?.source === "part" ? null : current);
+    setReview(current => current?.source === "file" || current?.source === "part" || current?.source === "voice-part" ? null : current);
   }, [blocked]);
 
   function cancelProjectRead() {
@@ -97,6 +101,21 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     onVoiceInputUsed(voiceInput);
   }, [voiceInput, onVoiceInputUsed, history, blocked]);
 
+  useEffect(() => {
+    if (!voicePart || !onVoicePartUsed) return;
+    projectGeneration.current++;
+    setReading(false);
+    const plan = blocked ? null : previewScopedPrimitiveVoicePart(history, voicePart);
+    if (plan) { setPartId(voicePart.partId); setPartCommand(""); }
+    setReview(plan ? { plan, source: "voice-part", partId: voicePart.partId } : null);
+    setNotice(plan ? "" : "İncelenen ses metnindeki parça değişikliği artık önizlenemiyor.");
+    onVoicePartUsed(voicePart);
+  }, [voicePart, onVoicePartUsed, history, blocked]);
+
+  const reviewingOnePart = review?.source === "part" || review?.source === "voice-part";
+  const canApply = !blocked && review?.plan.base === history
+    && (review.source !== "voice-part" || review.partId === partId);
+
   function changeText(value: string) { cancelProjectRead(); setText(value); setReview(null); setNotice(""); }
   function commit(next: typeof history, keepSelection = false) {
     cancelProjectRead();
@@ -104,7 +123,8 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     setPartCommand("");
     generation.current++;
     setBusy(false);
-    setHistory(next); setReview(null); setNotice("");
+    if (onHistoryChange) onHistoryChange(next); else setLocalHistory(next);
+    setReview(null); setNotice("");
   }
   async function download() {
     if (!history.current || busy) return;
@@ -155,10 +175,11 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     {review && <section aria-label="Uygulanmamış parça önizlemesi">
       <p>{review.source === "voice" ? "İncelenen ses metninden önizleme: henüz uygulanmadı."
         : review.source === "file" ? "Yerel proje önizlemesi: henüz uygulanmadı."
+        : review.source === "voice-part" ? `İncelenen ses metninden parça ${review.partId.slice(-1)} değişikliği: henüz uygulanmadı.`
         : review.source === "part" ? "Seçilen parça düzenlemesi: henüz uygulanmadı." : "Önizleme: henüz uygulanmadı."}</p>
       <PrimitivePlanPreview parts={review.plan.next} />
-      <button type="button" className="astral-pill" disabled={blocked || review.plan.base !== history}
-        onClick={() => { if (!blocked && review.plan.base === history) commit(applyPrimitivePlan(history, review.plan), review.source === "part"); }}>{review.source === "part" ? "Parça değişikliğini uygula" : "Parça planını uygula"}</button>
+      <button type="button" className="astral-pill" disabled={!canApply}
+        onClick={() => { if (canApply) commit(applyPrimitivePlan(history, review.plan), reviewingOnePart); }}>{reviewingOnePart ? "Parça değişikliğini uygula" : "Parça planını uygula"}</button>
       {review.source === "file" && <button type="button" className="astral-pill" disabled={blocked}
         onClick={() => { if (!blocked && review.plan.base === history) changeText(review.text); }}>
         {text.trim() ? "Metin taslağını bu projeyle değiştir" : "Düzenlemek için metin taslağına al"}
@@ -188,6 +209,8 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
         </label>
         <p>Örnek: “yüksekliğini 25 mm yap” veya “x merkezini -7,25 mm yap”. Kutu için genişlik, yükseklik ve derinlik;
           silindir için çap ve yükseklik kullanılabilir. Merkezler X, Y ve Z olarak ayrı düzenlenir.</p>
+        <p>Sesle düzenlemek için paneli kapat, örneğin “İkinci parçanın genişliğini otuz sekiz virgül beş milimetre yap” de
+          ve ses metnini kontrol edip değişikliği önizle. Bu oturumda uygulanan kompozisyon panel kapanınca korunur.</p>
         <button type="button" className="astral-pill" disabled={!partId || !partCommand.trim()} onClick={() => {
           if (blocked) return;
           cancelProjectRead();

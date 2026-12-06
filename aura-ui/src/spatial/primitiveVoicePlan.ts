@@ -1,4 +1,4 @@
-import { emptyPlanHistory, reviewPrimitivePlan } from "./localPrimitivePlan.ts";
+import { emptyPlanHistory, primitivePartId, reviewPrimitivePart, reviewPrimitivePlan, type PlanHistory, type PlanReview } from "./localPrimitivePlan.ts";
 
 const digits = ["sıfır", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz"];
 const tens = ["", "on", "yirmi", "otuz", "kırk", "elli", "altmış", "yetmiş", "seksen", "doksan"];
@@ -55,4 +55,29 @@ export function canonicalReviewedPrimitivePlan(input: string): string | null {
     normalized.push(`${color} ${kind} ${dimensions.join(" × ")} mm; merkez ${coordinates.join(" × ")} mm`);
   }
   return checked(normalized.join("\n"));
+}
+
+export type ScopedPrimitiveVoicePart = Readonly<{ base: PlanHistory; partId: string; command: string }>;
+
+const ordinals = ["birinci", "ikinci", "üçüncü", "dördüncü"] as const;
+const voicePart = /^(?:(birinci|ikinci|üçüncü|dördüncü|[1-4]\.) parçanın|parça ([1-4])[:,]?) (genişlik|genişliğini|yükseklik|yüksekliğini|derinlik|derinliğini|çap|çapını|[xyz] merkezi(?:ni)?) (.+?) (?:mm|milimetre) (?:yap|ayarla)$/u;
+
+/** Only an explicit numbered part and one bounded millimetre revision. */
+export function scopeReviewedPrimitiveVoicePart(base: PlanHistory, raw: string): ScopedPrimitiveVoicePart | null {
+  if (!raw || raw.length > 150 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(raw)) return null;
+  const cleaned = raw.normalize("NFC").toLocaleLowerCase("tr-TR").trim()
+    .replace(/^aura(?: *[,.:] *| +)/u, "").replace(/[.!?]$/u, "").replace(/ +/gu, " ");
+  const [, ordinal, numbered, field, quantity] = voicePart.exec(cleaned) ?? [];
+  if (!field) return null;
+  const slot = numbered ? Number(numbered) - 1 : ordinal.endsWith(".") ? Number(ordinal.slice(0, -1)) - 1
+    : ordinals.findIndex(word => word === ordinal);
+  if (slot < 0 || slot > 3) return null;
+  const value = measure(quantity);
+  if (value === null) return null;
+  const draft = { base, partId: primitivePartId(slot), command: `${field} ${value} mm` };
+  return previewScopedPrimitiveVoicePart(base, draft) ? draft : null;
+}
+
+export function previewScopedPrimitiveVoicePart(current: PlanHistory, draft: ScopedPrimitiveVoicePart): PlanReview | null {
+  return draft.base === current ? reviewPrimitivePart(current, draft.partId, draft.command) : null;
 }

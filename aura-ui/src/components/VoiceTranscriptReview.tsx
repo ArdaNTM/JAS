@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { parseShelfDimensionCommand, type ShelfDimensionCommand } from "../spatial/deskShelfCommand";
-import { canonicalReviewedPrimitivePlan } from "../spatial/primitiveVoicePlan";
+import { canonicalReviewedPrimitivePlan, scopeReviewedPrimitiveVoicePart, type ScopedPrimitiveVoicePart } from "../spatial/primitiveVoicePlan";
+import type { PlanHistory } from "../spatial/localPrimitivePlan";
 import TranscriptTaskReview from "./TranscriptTaskReview";
 import { appendReviewedText, COMPOSER_TEXT_LIMIT, voiceHudShortcut, type ReviewedTranscript, type VoiceHudShortcut } from "../voice/reviewTranscript";
 
@@ -16,7 +17,7 @@ const SHORTCUT_LABELS = {
   hud: "Ana ekrana dön",
 };
 
-export default function VoiceTranscriptReview({ pending, blocked, chatDraft, taskDraft, onChat, onTask, onDiscard, onShortcut, onShelfPreview, onPrimitivePreview }: {
+export default function VoiceTranscriptReview({ pending, blocked, chatDraft, taskDraft, onChat, onTask, onDiscard, onShortcut, onShelfPreview, onPrimitivePreview, primitiveRevisionBase, onPrimitivePartPreview }: {
   pending: ReviewedTranscript;
   blocked: boolean;
   chatDraft: string;
@@ -27,6 +28,8 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
   onShortcut: (shortcut: VoiceHudShortcut) => void;
   onPrimitivePreview?: (reviewed: string) => void;
   onShelfPreview?: (edit: ShelfDimensionCommand) => void;
+  primitiveRevisionBase?: PlanHistory | null;
+  onPrimitivePartPreview?: (draft: ScopedPrimitiveVoicePart) => void;
 }) {
   const [reviewed, setReviewed] = useState(pending.text);
   const hasText = Boolean(reviewed.trim());
@@ -36,6 +39,8 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
   const shortcut = reviewed === pending.text ? voiceHudShortcut(pending.text) : null;
   const shelfEdit = onShelfPreview ? parseShelfDimensionCommand(reviewed) : null;
   const primitivePlanReady = onPrimitivePreview && canonicalReviewedPrimitivePlan(reviewed) !== null;
+  const primitivePart = primitiveRevisionBase && onPrimitivePartPreview
+    ? scopeReviewedPrimitiveVoicePart(primitiveRevisionBase, reviewed) : null;
   return (
     <section className="astral-card" aria-label="Ses metnini incele">
       <h3>Ses metnini kontrol et</h3>
@@ -64,6 +69,11 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
           onClick={() => onShelfPreview(shelfEdit)}>Raf ölçüsü önizlemesini aç</button>}
         {primitivePlanReady && <button type="button" className="astral-pill" disabled={blocked}
           onClick={() => onPrimitivePreview(reviewed)}>3B parça planını önizle</button>}
+        {primitivePart && onPrimitivePartPreview && <>
+          <span>Ses metni incelemeye geldiğinde açık olan kompozisyonda parça {primitivePart.partId.slice(-1)} hedeflenir.</span>
+          <button type="button" className="astral-pill" disabled={blocked}
+            onClick={() => onPrimitivePartPreview(primitivePart)}>Parça değişikliğini önizle</button>
+        </>}
         {reviewed !== pending.text && <button type="button" className="astral-pill" onClick={() => setReviewed(pending.text)}>
           Algılanan metne dön
         </button>}
