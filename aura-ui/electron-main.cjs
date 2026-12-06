@@ -25,6 +25,8 @@ let hudInteractive = false;
 let hudPanels = [];
 const hudPanelPlacement = new WeakMap();
 let hudRegions = [];
+let hudRegionScreenKey = null;
+let hudScreenRevision = 0;
 let hudDrag = null;
 let hudDragTimer = null;
 let hudSequence = 0;
@@ -168,17 +170,30 @@ function fitHudPanel(x, y, bounds) {
   };
 }
 
+function observeHudRegionScreen(primary) {
+  const b = primary?.bounds;
+  const key = b ? [primary.id, b.x, b.y, b.width, b.height, primary.scaleFactor, primary.rotation].join(":") : null;
+  if (key !== hudRegionScreenKey) {
+    hudRegionScreenKey = key;
+    hudScreenRevision++;
+    hudRegions = [];
+  }
+}
+
 function sceneFor(id) {
+  const primary = screen.getPrimaryDisplay();
+  observeHudRegionScreen(primary);
   const display = displays().find(d => d.id === id);
   return {
     displayId: id,
-    primary: id === screen.getPrimaryDisplay().id,
+    primary: id === primary?.id,
     bounds: display?.bounds ?? null,
     interactive: hudInteractive,
     panels: hudPanels.filter(panel => panel.displayId === id).map(panel => ({
       ...panel, canUndoPlacement: Boolean(hudPanelPlacement.get(panel)?.previous),
     })),
-    regions: id === screen.getPrimaryDisplay().id ? hudRegions : [],
+    screenRevision: id === primary?.id ? hudScreenRevision : null,
+    regions: id === primary?.id ? hudRegions : [],
   };
 }
 function broadcastScene() {
@@ -240,7 +255,7 @@ function syncHudWindows() {
       }
     }
   }
-  if (!current.length) { hudWindow = null; return; }
+  if (!current.length) { hudWindow = null; observeHudRegionScreen(null); return; }
   const available = new Map(current.map(d => [d.id, d]));
   const primary = available.get(screen.getPrimaryDisplay().id) ?? current[0];
   hudWindow = hudWindows.get(primary.id) ?? null;
@@ -434,8 +449,12 @@ ipcMain.handle("aura-hud-dismiss-panel", (event, id) => {
   broadcastScene();
   return true;
 });
-ipcMain.handle("aura-hud-set-regions", (event, regions) => {
-  if (!HUD_MODE || owner(event) === null || !Array.isArray(regions)) return false;
+ipcMain.handle("aura-hud-set-regions", (event, regions, screenRevision) => {
+  const source = owner(event);
+  if (!HUD_MODE || source === null || !Array.isArray(regions)) return false;
+  const primary = screen.getPrimaryDisplay();
+  observeHudRegionScreen(primary);
+  if (source !== primary?.id || screenRevision !== hudScreenRevision) return false;
   hudRegions = regions.slice(0, 8).filter(r =>
     r && r.verified === false && r.source === "model_estimate" &&
     ["x","y","width","height"].every(k => typeof r[k] === "number" &&

@@ -34,7 +34,7 @@ type Panel = {
 type Scene = {
   displayId: number; primary: boolean; interactive: boolean;
   bounds: { x: number; y: number; width: number; height: number } | null;
-  panels: Panel[]; regions: Region[];
+  panels: Panel[]; regions: Region[]; screenRevision: number | null;
 };
 type HUDDesktop = {
   hudSetInteractive?: (enabled: boolean) => Promise<boolean>;
@@ -44,7 +44,7 @@ type HUDDesktop = {
   hudPublishPanel?: (panel: { title: string; kind: string; copy?: string }) => Promise<string | null>;
   hudUpdatePanel?: (id: string, media: MediaAsset) => Promise<boolean>;
   hudDismissPanel?: (id: string) => Promise<boolean>;
-  hudSetRegions?: (regions: Region[]) => Promise<boolean>;
+  hudSetRegions?: (regions: Region[], screenRevision: number) => Promise<boolean>;
   hudNudgePanel?: (id: string, direction: PanelDirection, fine: boolean) => Promise<PanelMoveResult>;
   hudPanelPlacement?: (id: string, action: PlacementAction) => Promise<PlacementResult>;
   hudDragStart?: (id: string) => Promise<boolean>;
@@ -97,6 +97,8 @@ function Schematic({ title }: { title: string }) {
 
 export default function HudOverlay() {
   const [scene, setScene] = useState<Scene | null>(null);
+  const currentScene = useRef(scene);
+  currentScene.current = scene;
   const [connected, setConnected] = useState(false);
   const [topic, setTopic] = useState("Porsche 911");
   const [question, setQuestion] = useState("Ekranda hangi nesneler var?");
@@ -174,6 +176,12 @@ export default function HudOverlay() {
   }, []);
 
   const readScreen = useCallback(async (prompt: string, session?: HudCaptureSession) => {
+    const source = currentScene.current;
+    const desktop = window.auraDesktop;
+    if (!source?.primary || source.screenRevision == null || !desktop?.hudSetRegions) return;
+    const sameScreen = () => currentScene.current?.displayId === source.displayId &&
+      currentScene.current?.screenRevision === source.screenRevision;
+    const skipped = () => setError("Ekran düzeni değişti; eski sonuç gösterilmedi.");
     setError(""); setScanning(true);
     try {
       const usable = activeHudCaptureSession(session ?? null, Date.now());
@@ -189,15 +197,19 @@ export default function HudOverlay() {
           typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1) &&
         region.x + region.width <= 1.001 && region.y + region.height <= 1.001
       ).slice(0, 8) : [];
-      await window.auraDesktop?.hudSetRegions?.(regions);
+      if (!sameScreen() || !await desktop.hudSetRegions(regions, source.screenRevision) || !sameScreen()) {
+        skipped();
+        return;
+      }
       if (regions.length) {
         for (const item of regions) {
-          await window.auraDesktop?.hudPublishPanel?.({
+          if (!sameScreen()) { skipped(); return; }
+          await desktop.hudPublishPanel?.({
             title: item.label, kind: "vision · unverified", copy: result.description.slice(0, 4000),
           });
         }
       } else {
-        await window.auraDesktop?.hudPublishPanel?.({
+        await desktop.hudPublishPanel?.({
           title: "YEREL EKRAN İNCELEMESİ", kind: "vision",
           copy: result.description.slice(0, 4000),
         });
