@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { measureStillRegion, readOrthographicStill } from "../src/spatial/orthographicStill.ts";
+import { estimateOrthographicInputs, measureStillRegion, readOrthographicStill } from "../src/spatial/orthographicStill.ts";
 import { DEMO_VIEWS, estimateOrthographicEnvelope } from "../src/spatial/orthographicEnvelope.ts";
 
 const dims = { width: 200, height: 150 };
@@ -31,7 +31,8 @@ test("local header limits and real import path release decoder on success, misma
   const decoded = async image => { assert.equal(image.type, "image/png"); return { ...dims, close: () => { closed++; } }; };
   const read = await readOrthographicStill(header(), signal(), decoded);
   assert.equal(read.kind, "ready");
-  assert.deepEqual(read.dimensions, dims);
+  assert.deepEqual({ width: read.source.width, height: read.source.height }, dims);
+  assert.match(read.source.fingerprint, /^[0-9a-f]{64}$/);
   assert.equal((await readOrthographicStill(header(21, 21), signal(), decoded)).kind, "invalid");
   assert.equal((await readOrthographicStill(header(4096, 4096), signal(), decoded)).kind, "invalid");
   assert.equal((await readOrthographicStill(new File(["malformed".repeat(4)], "x.png"), signal(), decoded)).kind, "invalid");
@@ -42,6 +43,30 @@ test("local header limits and real import path release decoder on success, misma
   assert.equal(outcome.kind, "cancelled");
   assert.equal(closed, 3);
 });
+test("byte-identical PNG sources cannot pretend to be three views; names and equal dimensions are not identity", async () => {
+  const begin = () => new AbortController().signal;
+  const bytes = await header().arrayBuffer();
+  const file = (data, name) => new File([data], name, { type: "image/png" });
+  const decode = async () => ({ ...dims, close() {} });
+  const view = await readOrthographicStill(file(bytes, "ön.png"), begin(), decode);
+  const renamed = await readOrthographicStill(file(bytes, "yan.png"), begin(), decode);
+  const otherBytes = new Uint8Array(bytes.slice(0));
+  otherBytes[24] = 8; // This fixture checks identity of decoded input bytes, not browser decoding.
+  const different = await readOrthographicStill(file(otherBytes, "ön.png"), begin(), decode);
+  assert.deepEqual(view.source, renamed.source);
+  assert.notEqual(view.source.fingerprint, different.source.fingerprint);
+  assert.deepEqual(estimateOrthographicInputs(20, DEMO_VIEWS, {}, {
+    front: view.source, side: renamed.source, top: renamed.source,
+  }), { kind: "duplicate-still", first: "front", repeated: "side" });
+  assert.equal(estimateOrthographicInputs(20, DEMO_VIEWS, {}, {
+    front: view.source, side: { ...different.source, fingerprint: null },
+  }).kind, "still-comparison-unavailable");
+  assert.equal(estimateOrthographicInputs(20, DEMO_VIEWS, {}, {
+    front: view.source, side: different.source,
+  }).kind, "envelope");
+  assert.equal(estimateOrthographicInputs(20, DEMO_VIEWS, {}, {}).kind, "envelope");
+});
+
 test("actual Vite entry renders source labeling, bounded projection overlay and no implicit source", async () => {
   const { default: React } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
@@ -50,6 +75,12 @@ test("actual Vite entry renders source labeling, bounded projection overlay and 
     server: { middlewareMode: true, ws: false }, appType: "custom", esbuild: { jsx: "automatic" } });
   try {
     const { default: Panel, OrthographicEnvelopeResult } = await server.ssrLoadModule("/src/components/LocalOrthographicEnvelope.tsx");
+    const duplicate = renderToStaticMarkup(React.createElement(OrthographicEnvelopeResult, {
+      outcome: { kind: "duplicate-still", first: "front", repeated: "side" }, sample: false,
+    }));
+    assert.match(duplicate, /aynı PNG kullanılmış/);
+    assert.match(duplicate, /Çevre kutusu oluşturulmadı/);
+    assert.doesNotMatch(duplicate, /<svg/);
     const { StillRegionOverlay } = await server.ssrLoadModule("/src/components/OrthographicStillRegion.tsx");
     const render = (component, props) => renderToStaticMarkup(React.createElement(component, props));
     assert.match(render(Panel), /Dosya bu cihazda kalır/);

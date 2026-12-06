@@ -42,7 +42,7 @@ import { readEnvelopeMockupProject, saveEnvelopeMockupProject } from "../src/spa
 import { newPedestalHistory, reviewPedestalPlacement, stepPedestalHistory } from "../src/spatial/envelopePedestalHistory.ts";
 import { readPedestalProject, readPedestalRevision, savePedestalRevision } from "../src/spatial/envelopePedestalProject.ts";
 import { inspectEnvelopePedestal, makePedestalAssembly, parsePedestalNumber } from "../src/spatial/envelopePedestal.ts";
-import { measureStillRegion } from "../src/spatial/orthographicStill.ts";
+import { estimateOrthographicInputs, measureStillRegion, readOrthographicStill } from "../src/spatial/orthographicStill.ts";
 import { engineeringTasks } from "./engineering-studio.v1.mjs";
 import { makeCreativeScene } from "../src/components/creativeScenes.ts";
 import { exportToyArmGlb } from "../src/components/toyArmGlb.ts";
@@ -64,6 +64,29 @@ const areaSet = new Set(["metin", "ses", "düzenleme", "montaj", "geometri", "g�
 const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 
 const cases = {
+  async "ES-039"() {
+    // Real small PNG of a synthetic front silhouette; decoder boundary is instrumented.
+    const picture = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAMgAAACWCAAAAAC+t5jFAAAAx0lEQVR4nO3PQRHAIADAMOTMvx7EoGC/3RFYo6AdzyXG7oCvNKJpRNOIphFNI5pGNI1oGtE0omlE04imEU0jmkY07yOT1IimEU0jmkY0jWga0TSiaUTTiKYRTSOaRjSNaBrRNKJpRNOIphFNI5pGNI1oGtE0omlE04imEU0jmkY0jWga0TSiaUTTiKYRTSOaRjSNaBrRNKJpRNOIphFNI5pGNH8eOUwjmkY0jWga0TSiaUTTiKYRTSOaRjSNaBrRNKJpRHPNyALjhGbqjNGmpgAAAABJRU5ErkJggg==", "base64");
+    const controller = new AbortController();
+    const sources = {};
+    let decoded = 0;
+    for (const id of ["front", "side", "top"]) {
+      const file = new File([picture], id + ".png", { type: "image/png" });
+      const result = await readOrthographicStill(file, controller.signal, async () => ({
+        width: 200, height: 150, close: () => { decoded++; },
+      }));
+      assert.equal(result.kind, "ready");
+      sources[id] = result.source;
+    }
+    assert.equal(decoded, 3);
+    assert.ok(sources.front.fingerprint);
+    assert.equal(sources.front.fingerprint, sources.top.fingerprint);
+    const rejected = estimateOrthographicInputs(DEMO_REFERENCE_MM, DEMO_VIEWS, {}, sources);
+    assert.deepEqual(rejected, { kind: "duplicate-still", first: "front", repeated: "side" });
+    assert.equal(estimateOrthographicInputs(DEMO_REFERENCE_MM, DEMO_VIEWS, {}, {}).kind, "envelope");
+    return { selectedFiles: 3, uniqueFiles: 1, duplicate: [rejected.first, rejected.repeated], envelopeCreated: false,
+      scope: "Birebir aynı yerel PNG; açı tanıma değil." };
+  },
   async "ES-045"() {
     const authored = changeLamp(null, parseLampDesign("Bir mavi masa lambası tasarla"));
     const design = { modelId: "lamp-v1", design: authored.current };
