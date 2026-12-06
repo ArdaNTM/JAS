@@ -3,14 +3,33 @@ import { validatePhotoCrop, type CropInput, type PhotoCrop } from "../image/phot
 import { NO_PHOTO_REFLECTION, orientedPhotoSize, turnPhoto, type PhotoOrientation, type PhotoReflection } from "../image/photoOrientation";
 import { parsePhotoOutputFrame, type PhotoOutputFrame } from "../image/photoOutputFrame";
 import { drawPhotoCopy } from "../image/renderPhotoCopy";
-import { DEFAULT_PHOTO_MASK, DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, PhotoInputError, photoInputErrorText, readPhotoHeader, type PhotoAdjustments, type PhotoMode } from "../image/offlinePhoto";
+import { encodePhotoAppearance, readPhotoAppearance, type PhotoAppearance } from "../image/photoAppearancePreset";
+import { DEFAULT_PHOTO_MASK, DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, PhotoInputError, photoInputErrorText, readPhotoHeader, type PhotoMode } from "../image/offlinePhoto";
 
-const defaults: PhotoAdjustments & { softLight: typeof DEFAULT_SOFT_LIGHT } = {
+const defaults: PhotoAppearance = {
   mode: "original", brightness: 0, contrast: 0, saturation: 0, softLight: DEFAULT_SOFT_LIGHT,
 };
 const modes: Array<[PhotoMode, string]> = [
   ["original", "Doğal"], ["grayscale", "Gri ton"], ["warm", "Sıcak"], ["cool", "Soğuk"],
 ];
+
+export function AppearancePresetReview({ appearance, disabled, onApply, onDiscard }: {
+  appearance: PhotoAppearance; disabled: boolean; onApply: () => void; onDiscard: () => void;
+}) {
+  const { mode, brightness, contrast, saturation, softLight, colorMask } = appearance;
+  return <section aria-label="Uygulanmamış görünüm ayarları" className="space-y-2 rounded border border-cyan-900 p-3">
+    <p>Bu ayarlar henüz görsele uygulanmadı.</p>
+    <p>Renk tonu: {modes.find(([value]) => value === mode)?.[1]} · Parlaklık: {brightness} · Kontrast: {contrast} · Doygunluk: {saturation}</p>
+    <p>Bölgesel ışık: {softLight.strength} · Yatay: %{softLight.horizontal} · Dikey: %{softLight.vertical} · Yayılım: %{softLight.spread}</p>
+    <p>{colorMask
+      ? `Saydamlaştırma: ${colorMask.color} · Tolerans: %${colorMask.tolerance} · Geçiş: %${colorMask.feather}`
+      : "Renge göre saydamlaştırma kapalı."}</p>
+    <div className="flex flex-wrap gap-2">
+      <button type="button" className="astral-pill" disabled={disabled} onClick={onApply}>Görünüm ayarlarını uygula</button>
+      <button type="button" className="astral-pill" onClick={onDiscard}>Ayar önizlemesini kapat</button>
+    </div>
+  </section>;
+}
 
 function fullCrop(source: ImageData): CropInput {
   return { left: "0", top: "0", width: String(source.width), height: String(source.height) };
@@ -22,6 +41,10 @@ export default function OfflinePhotoStudio() {
   const generation = useRef(0);
   const [source, setSource] = useState<ImageData | null>(null);
   const [settings, setSettings] = useState(defaults);
+  const presetGeneration = useRef(0);
+  const [preset, setPreset] = useState<{ source: ImageData; settings: PhotoAppearance } | null>(null);
+  const [undoPreset, setUndoPreset] = useState<{ source: ImageData; before: PhotoAppearance; after: PhotoAppearance } | null>(null);
+  const canUndoPreset = undoPreset?.source === source && undoPreset?.after === settings;
   const [cropDraft, setCropDraft] = useState<CropInput | null>(null);
   const [orientation, setOrientation] = useState<PhotoOrientation>(0);
   const [reflection, setReflection] = useState<PhotoReflection>(NO_PHOTO_REFLECTION);
@@ -36,7 +59,7 @@ export default function OfflinePhotoStudio() {
   const validCrop = source && cropDraft ? validatePhotoCrop(cropDraft, source) : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => () => { generation.current++; }, []);
+  useEffect(() => () => { generation.current++; presetGeneration.current++; }, []);
 
   useEffect(() => {
     if (!source || !before.current) return;
@@ -56,6 +79,8 @@ export default function OfflinePhotoStudio() {
   }, [source, settings, crop, orientation, effectiveFrame, reflection]);
 
   function clear() {
+    invalidatePreset();
+    setUndoPreset(null);
     generation.current++;
     setSource(null);
     setFrame(null);
@@ -69,7 +94,35 @@ export default function OfflinePhotoStudio() {
     setSettings(defaults);
   }
 
+  function invalidatePreset() {
+    presetGeneration.current++;
+    setPreset(null);
+  }
+
+  async function previewPreset(file: File) {
+    if (!source || busy) return;
+    const token = ++presetGeneration.current;
+    setPreset(null); setError("");
+    try {
+      const loaded = await readPhotoAppearance(file);
+      if (token === presetGeneration.current) setPreset({ source, settings: loaded });
+    } catch (reason) { if (token === presetGeneration.current) setError(reason instanceof Error ? reason.message : "Görünüm ayarları açılamadı."); }
+  }
+
+  function downloadPreset() {
+    if (!source || busy) return;
+    try {
+      const url = URL.createObjectURL(new Blob([encodePhotoAppearance(settings)], { type: "application/json" }));
+      try {
+        const link = document.createElement("a");
+        link.href = url; link.download = "aura-gorunum-ayari.json"; link.click();
+      } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
+    } catch { setError("Görünüm ayarları indirilemedi."); }
+  }
+
   async function load(file: File) {
+    invalidatePreset();
+    setUndoPreset(null);
     const token = ++generation.current;
     setError("");
     setBusy(true);
@@ -185,6 +238,30 @@ export default function OfflinePhotoStudio() {
           </label>
           <button type="button" className={ctl} disabled={!settings.saturation}
             onClick={() => setSettings(current => ({ ...current, saturation: 0 }))}>Yalnız doygunluğu sıfırla</button>
+        </fieldset>
+        <fieldset className="rounded border border-cyan-950 p-3" disabled={busy}>
+          <legend className="px-1 text-cyan-200">Yeniden kullanılabilir görünüm ayarları</legend>
+          <p>Renk, ışık ve saydamlaştırma değerleri kaydedilir. Görsel, kırpma, dönüş ve tuval dosyaya eklenmez.</p>
+          <div className="my-2 flex flex-wrap gap-2">
+            <button type="button" className={ctl} onClick={downloadPreset}>Görünüm ayarlarını indir</button>
+            <label>Yerel ayar dosyasını aç (JSON, en fazla 1 KiB)
+              <input type="file" accept=".json,application/json" className="block max-w-full" onChange={event => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (file) void previewPreset(file);
+              }} />
+            </label>
+          </div>
+          {preset?.source === source && <AppearancePresetReview appearance={preset.settings} disabled={busy}
+            onApply={() => {
+              if (!busy && preset.source === source) {
+                setUndoPreset({ source, before: settings, after: preset.settings });
+                setSettings(preset.settings); invalidatePreset(); setError("");
+              }
+            }} onDiscard={invalidatePreset} />}
+          {canUndoPreset && undoPreset && <button type="button" className={ctl} onClick={() => {
+            if (canUndoPreset) { setSettings(undoPreset.before); setUndoPreset(null); invalidatePreset(); }
+          }}>Son ayar aktarımını geri al</button>}
         </fieldset>
         <fieldset className="rounded border border-cyan-950 p-3">
           <legend className="px-1 text-cyan-200">Bölgesel yumuşak ışık · 2B</legend>
@@ -316,7 +393,7 @@ export default function OfflinePhotoStudio() {
           </div>
         </fieldset>}
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={ctl} onClick={() => { setSettings(defaults); setOrientation(0); setReflection(NO_PHOTO_REFLECTION); setCrop(null); setCropDraft(fullCrop(source)); setFrame(null); setFrameDraft(null); }}>Ayarları sıfırla</button>
+          <button type="button" className={ctl} onClick={() => { invalidatePreset(); setUndoPreset(null); setSettings(defaults); setOrientation(0); setReflection(NO_PHOTO_REFLECTION); setCrop(null); setCropDraft(fullCrop(source)); setFrame(null); setFrameDraft(null); }}>Ayarları sıfırla</button>
           <button type="button" className={ctl} onClick={download} disabled={busy || frameDoesNotFit}>PNG kopyasını indir</button>
         </div>
       </>}
