@@ -1,3 +1,4 @@
+import { applyShelfRemoval, makeBoxedBookshelf, previewShelfRemoval, startBoxedBookshelf } from "../src/spatial/boxedBookshelf.ts";
 import { createSceneExportGate } from "../src/spatial/sceneExportGate.ts";
 import { reviewCreativeGlb } from "../src/components/reviewedCreativeGlb.ts";
 import { applyContourSpeech, reviewContourSpeech } from "../src/spatial/contourSpeechReview.ts";
@@ -1008,6 +1009,39 @@ const cases = {
     }
   },
 
+  async "ES-020"() {
+    const original = startBoxedBookshelf();
+    const preview = previewShelfRemoval(original, "orta-raf");
+    assert.equal(preview.removed.label, "Orta raf");
+    const reduced = applyShelfRemoval(original, preview);
+    const restored = stepGeometryRevision(reduced, "undo");
+    assert.strictEqual(restored.current, original.current);
+    const previous = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        blob.arrayBuffer().then(value => { this.result = value; this.onloadend(); });
+      }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const snapshots = await Promise.all([original, reduced, restored].map(async state => {
+        const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(makeBoxedBookshelf(state.current)), "");
+        const parts = [];
+        scene.traverse(node => {
+          if (!node.isMesh) return;
+          const bounds = new Box3().setFromObject(node, true);
+          const mm = value => value.toArray().map(n => Math.round(n * 1000));
+          parts.push({ id: node.userData.bookshelfPartId, at: mm(node.position), size: mm(bounds.getSize(new Vector3())) });
+        });
+        return parts;
+      }));
+      assert.deepEqual(snapshots[0].map(item => item.id), ["sol-yan", "sag-yan", "ust-tabla", "alt-raf", "orta-raf", "ust-raf"]);
+      assert.deepEqual(snapshots[0][4], { id: "orta-raf", at: [0, 90, 0], size: [164, 8, 90] });
+      assert.deepEqual(snapshots[1], snapshots[0].filter(item => item.id !== "orta-raf"));
+      assert.deepEqual(snapshots[2], snapshots[0]);
+      return { partCounts: snapshots.map(items => items.length), restoredId: "orta-raf", otherPartsUnchanged: true };
+    } finally { globalThis.FileReader = previous; }
+  },
   async "ES-021"() {
     const profile = parseDecorativeReliefBrief("Sarı altıgenden dekoratif rozet oluştur");
     assert.equal(profile?.outline, "altıgen");
