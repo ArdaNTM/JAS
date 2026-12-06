@@ -44,3 +44,29 @@ export function photoCropOverlay(crop: PhotoCrop, source: Dimensions) {
     height: `${100 * crop.height / source.height}%`,
   };
 }
+
+export type TransparentCropResult =
+  | { kind: "draft"; crop: CropInput }
+  | { kind: "empty" | "unchanged" | "invalid" };
+
+/** Retain every nonzero-alpha source pixel, including faint antialiasing. */
+export function transparentPhotoCrop(source: Dimensions & { data: Uint8ClampedArray }): TransparentCropResult {
+  const { width, height, data } = source;
+  if (!validatePhotoCrop({ left: "0", top: "0", width: String(width), height: String(height) }, source)
+      || data.length !== width * height * 4) return { kind: "invalid" };
+  let minX = width, minY = height, maxX = -1, maxY = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4 + 3] === 0) continue;
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  if (maxX < 0) return { kind: "empty" };
+  if (minX === 0 && minY === 0 && maxX === width - 1 && maxY === height - 1) return { kind: "unchanged" };
+  return { kind: "draft", crop: {
+    left: String(minX), top: String(minY), width: String(maxX - minX + 1), height: String(maxY - minY + 1),
+  } };
+}

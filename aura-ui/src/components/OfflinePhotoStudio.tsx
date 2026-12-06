@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import AppearancePresetComparison from "./AppearancePresetComparison";
-import { movePhotoCrop, photoCropOverlay, validatePhotoCrop, type CropInput, type PhotoCrop } from "../image/photoCrop";
+import { movePhotoCrop, photoCropOverlay, transparentPhotoCrop, validatePhotoCrop, type TransparentCropResult, type CropInput, type PhotoCrop } from "../image/photoCrop";
 import { NO_PHOTO_REFLECTION, orientedPhotoSize, turnPhoto, type PhotoOrientation, type PhotoReflection } from "../image/photoOrientation";
 import { parsePhotoOutputFrame, type PhotoOutputFrame } from "../image/photoOutputFrame";
 import { drawPhotoCopy } from "../image/renderPhotoCopy";
@@ -65,6 +65,22 @@ export function PhotoCropMoveControls({ disabled, onMove, step, onStep }: {
   </fieldset>;
 }
 
+const transparentCropMessage = {
+  draft: "Saydam kenarlar seçim dışında. Kopyayı değiştirmek için Kırpmayı önizle’ye bas.",
+  empty: "Görüntü tamamen saydam; geçerli bir kırpma seçimi oluşturulamadı.",
+  unchanged: "Görünür pikseller tam çerçeveye yayılıyor; çıkarılacak saydam kenar yok.",
+  invalid: "Görüntü sınırları okunamadı; kırpma seçimi değişmedi.",
+};
+
+export function TransparentCropControl({ source, disabled, onReview }: {
+  source: ImageData; disabled: boolean; onReview: (result: TransparentCropResult) => void;
+}) {
+  return <button type="button" className="astral-pill" disabled={disabled}
+    onClick={() => { if (!disabled) onReview(transparentPhotoCrop(source)); }}>
+    Saydam kenarlar olmadan seç
+  </button>;
+}
+
 function fullCrop(source: ImageData): CropInput {
   return { left: "0", top: "0", width: String(source.width), height: String(source.height) };
 }
@@ -81,6 +97,7 @@ export default function OfflinePhotoStudio() {
   const canUndoPreset = undoPreset?.source === source && undoPreset?.after === settings;
   const [cropStep, setCropStep] = useState<1 | 10>(1);
   const [showCropGuide, setShowCropGuide] = useState(false);
+  const [trimNotice, setTrimNotice] = useState<{ source: ImageData; text: string } | null>(null);
   const [cropDraft, setCropDraft] = useState<CropInput | null>(null);
   const [orientation, setOrientation] = useState<PhotoOrientation>(0);
   const [reflection, setReflection] = useState<PhotoReflection>(NO_PHOTO_REFLECTION);
@@ -128,6 +145,7 @@ export default function OfflinePhotoStudio() {
     setOrientation(0);
     setReflection(NO_PHOTO_REFLECTION);
     setCropDraft(null);
+    setTrimNotice(null);
     setShowCropGuide(false);
     setCropStep(1);
     setBusy(false);
@@ -196,6 +214,7 @@ export default function OfflinePhotoStudio() {
         setOrientation(0);
         setReflection(NO_PHOTO_REFLECTION);
         setCropDraft(fullCrop(next));
+        setTrimNotice(null);
         setShowCropGuide(false);
         setCropStep(1);
         setSettings(defaults);
@@ -378,6 +397,7 @@ export default function OfflinePhotoStudio() {
                   className="block w-full rounded border border-cyan-900 bg-slate-950 p-2"
                   onChange={event => {
                     const value = event.currentTarget.value;
+                    setTrimNotice(null);
                     setCropDraft(current => current ? { ...current, [field]: value } : current);
                   }} />
               </label>)}
@@ -385,15 +405,27 @@ export default function OfflinePhotoStudio() {
           <label className="block"><input type="checkbox" className="mr-2" checked={showCropGuide}
             onChange={event => setShowCropGuide(event.currentTarget.checked)} />Seçimi önceki görünümde göster</label>
           <PhotoCropMoveControls disabled={!validCrop || busy} step={cropStep} onStep={setCropStep}
-            onMove={(direction, step) => setCropDraft(current => current && movePhotoCrop(current, source, direction, step))} />
+            onMove={(direction, step) => {
+              setTrimNotice(null);
+              setCropDraft(current => current && movePhotoCrop(current, source, direction, step));
+            }} />
+          <p>Bu seçim önceki görünümdeki tamamen saydam dış kenarlara bakar. Yarı saydam pikselleri ve iç boşlukları korur.</p>
+          <TransparentCropControl source={source} disabled={busy} onReview={result => {
+            if (result.kind === "draft") {
+              setCropDraft(result.crop);
+              setShowCropGuide(true);
+            }
+            setTrimNotice({ source, text: transparentCropMessage[result.kind] });
+          }} />
+          {trimNotice?.source === source && <p role="status">{trimNotice.text}</p>}
           <p role="status">{validCrop
             ? `Seçim: soldan ${validCrop.left}, üstten ${validCrop.top} · ${validCrop.width} × ${validCrop.height} piksel`
             : "Seçim, görüntü sınırları içinde ve sıfırdan büyük olmalı."}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" className={ctl} disabled={!validCrop}
-              onClick={() => validCrop && setCrop(validCrop)}>Kırpmayı önizle</button>
+              onClick={() => { if (validCrop) { setTrimNotice(null); setCrop(validCrop); } }}>Kırpmayı önizle</button>
             <button type="button" className={ctl} disabled={!crop}
-              onClick={() => { setCrop(null); setCropDraft(fullCrop(source)); }}>Kırpmayı geri al</button>
+              onClick={() => { setCrop(null); setTrimNotice(null); setCropDraft(fullCrop(source)); }}>Kırpmayı geri al</button>
           </div>
           {crop && <p className="mt-2">Önizleme ve PNG, uygulanan kırpmayı kullanır. Sayıları değiştirmek tek başına kopyayı değiştirmez.</p>}
         </fieldset>}
@@ -447,7 +479,7 @@ export default function OfflinePhotoStudio() {
           </div>
         </fieldset>}
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={ctl} onClick={() => { invalidatePreset(); setUndoPreset(null); setSettings(defaults); setOrientation(0); setReflection(NO_PHOTO_REFLECTION); setCrop(null); setCropDraft(fullCrop(source)); setFrame(null); setFrameDraft(null); }}>Ayarları sıfırla</button>
+          <button type="button" className={ctl} onClick={() => { invalidatePreset(); setUndoPreset(null); setSettings(defaults); setOrientation(0); setReflection(NO_PHOTO_REFLECTION); setCrop(null); setTrimNotice(null); setCropDraft(fullCrop(source)); setFrame(null); setFrameDraft(null); }}>Ayarları sıfırla</button>
           <button type="button" className={ctl} onClick={download} disabled={busy || frameDoesNotFit}>PNG kopyasını indir</button>
         </div>
       </>}
