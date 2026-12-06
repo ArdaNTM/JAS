@@ -229,22 +229,29 @@ function assemble(root: RecordValue, meshes: LocalGlbPart[][]): LocalGlbPart | n
 }
 
 export function projectLocalPart(part: LocalGlbPart, yawDegrees: number, pitchDegrees: number): string {
+  return projectLocalParts([part], yawDegrees, pitchDegrees)[0];
+}
+
+/** Apply one projection frame to every part, preserving assembled placement. */
+export function projectLocalParts(parts: readonly LocalGlbPart[], yawDegrees: number, pitchDegrees: number): string[] {
   const yaw = Math.PI / 180 * yawDegrees;
   const pitch = Math.PI / 180 * pitchDegrees;
   const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-  for (const point of part.points) for (let i = 0; i < 3; i++) {
+  for (const part of parts) for (const point of part.points) for (let i = 0; i < 3; i++) {
     min[i] = Math.min(min[i], point[i]);
     max[i] = Math.max(max[i], point[i]);
   }
   const center = min.map((v, i) => (v + max[i]) * 0.5);
   const scale = 110 / (Math.hypot(...max.map((v, i) => v - min[i])) || 1);
-  const coords = part.points.map(point => {
-    const [x, y, z] = point.map((v, i) => (v - center[i]) * scale);
-    const rest = -x * sy + z * cy;
-    return (160 + x * cy + z * sy).toFixed(2) + " " + (100 - y * cp + rest * sp).toFixed(2);
+  return parts.map(part => {
+    const coords = part.points.map(point => {
+      const [x, y, z] = point.map((v, i) => (v - center[i]) * scale);
+      const rest = -x * sy + z * cy;
+      return (160 + x * cy + z * sy).toFixed(2) + " " + (100 - y * cp + rest * sp).toFixed(2);
+    });
+    const commands: string[] = [];
+    for (let i = 0; i < coords.length; i += 3) commands.push("M" + coords[i] + "L" + coords[i + 1] + "L" + coords[i + 2] + "Z");
+    return commands.join("");
   });
-  const commands: string[] = [];
-  for (let i = 0; i < coords.length; i += 3) commands.push("M" + coords[i] + "L" + coords[i + 1] + "L" + coords[i + 2] + "Z");
-  return commands.join("");
 }

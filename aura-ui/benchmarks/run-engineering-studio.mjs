@@ -1,3 +1,5 @@
+import { appliedPrimitiveWireframes } from "../src/spatial/primitiveInteractiveView.ts";
+import { projectLocalParts } from "../src/spatial/localGlbPreview.ts";
 import { inspectPrimitivePair } from "../src/spatial/primitivePairInspection.ts";
 import { canonicalReviewedPrimitivePlan, scopeReviewedPrimitiveVoicePart, previewScopedPrimitiveVoicePart } from "../src/spatial/primitiveVoicePlan.ts";
 import { applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan } from "../src/spatial/localPrimitivePlan.ts";
@@ -1042,6 +1044,23 @@ const cases = {
       if (previous === undefined) delete globalThis.FileReader;
       else globalThis.FileReader = previous;
     }
+  },
+
+  async "ES-078"() {
+    const base = emptyPlanHistory();
+    const current = applyPrimitivePlan(base, reviewPrimitivePlan(base, "mavi kutu 20 × 12 × 10 mm; merkez -22 × 0 × 0 mm\nsarı silindir 10 × 12 mm; merkez 22 × 12 × 0 mm"));
+    const meshes = appliedPrimitiveWireframes(current.current);
+    const front = projectLocalParts(meshes, 0, 0), back = projectLocalParts(meshes, 180, 0);
+    const horizontalLimits = path => {
+      const xs = [...path.matchAll(/[ML](-?\d+\.\d+) /g)].map(row => Number(row[1]));
+      return [Math.min(...xs), Math.max(...xs)];
+    };
+    assert.deepEqual(meshes.map(mesh => [mesh.id, mesh.totalTriangles]), [["parca-1", 12], ["parca-2", 128]]);
+    const [left, right] = front.map(horizontalLimits);
+    const [backRight, backLeft] = back.map(horizontalLimits);
+    assert.ok(left[1] < right[0] && backLeft[1] < backRight[0]);
+    assert.deepEqual(current.current.map(part => part.center[0]), [-22, 22]);
+    return { triangles: meshes.map(mesh => mesh.totalTriangles), orderReversed: true, centerMm: [-22, 22] };
   },
 
 };
