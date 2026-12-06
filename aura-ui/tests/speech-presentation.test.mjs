@@ -36,6 +36,6 @@ test("actual bridge and replay share the helper only for synthesis, leaving visi
   const replay = read("../src/voice/useSpeechReplay.ts");
   assert.match(bridge, /onDelta\?\.\(delta\)/);
   assert.match(bridge, /speechChunks\(reply, 420\)/);
-  assert.match(replay, /speechReplayPlan\(raw, segment\)/);
+  assert.match(replay, /speechReplayPlan\(raw, segment, scope\)/);
   assert.match(read("../src/voice/speechReplaySegments.ts"), /from "\.\/speechPresentation\.ts"/);
 });

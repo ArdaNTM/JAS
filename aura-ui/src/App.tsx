@@ -1132,7 +1132,7 @@ export default function App() {
             </button>}
           <SpeechReplaySegments key={latestReply.id} raw={latestReply.content}
             disabled={replay.active || !canReplay || announcements.playing}
-            onPlay={index => replay.play(latestReply.content, replayRate, index)} />
+            onPlay={(index, scope) => replay.play(latestReply.content, replayRate, index, scope)} />
           {replay.message && <span role={replay.state === "error" ? "alert" : "status"} className="text-xs">{replay.message}</span>}
         </div>}
         {visibleSessionState === "awaiting_approval" && <div className="astral-chips"><button type="button" className="astral-pill" onClick={() => showDrawer()}>Bağımsız Owner onayı gerekiyor · İncele</button><button type="button" className="astral-pill" onClick={() => { setSessionState("idle"); setTaskId(null); setTaskState("BEKLEMEDE"); }}>Yeni komut (onayı değiştirmez)</button></div>}
