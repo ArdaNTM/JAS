@@ -1,3 +1,4 @@
+import { compareLampFinishes } from "../src/components/lampFinishComparison.ts";
 import { prepareLampCameraPath } from "../src/components/lampCameraPath.ts";
 import { applyBookmarkCorner, beginBookmarkVariants, makeBookmarkVariant, previewBookmarkCorner } from "../src/spatial/bookmarkVariant.ts";
 import { FURNITURE_IDS, makeFurnitureContact, reviewFurnitureContact } from "../src/spatial/furnitureContact.ts";
@@ -44,7 +45,7 @@ import { readPedestalProject, readPedestalRevision, savePedestalRevision } from 
 import { inspectEnvelopePedestal, makePedestalAssembly, parsePedestalNumber } from "../src/spatial/envelopePedestal.ts";
 import { measureStillRegion } from "../src/spatial/orthographicStill.ts";
 import { engineeringTasks } from "./engineering-studio.v1.mjs";
-import { makeCreativeScene } from "../src/components/creativeScenes.ts";
+import { makeLampFinishVariant, makeCreativeScene } from "../src/components/creativeScenes.ts";
 import { exportToyArmGlb } from "../src/components/toyArmGlb.ts";
 import { exportCreativeGlb } from "../src/components/creativeGlb.ts";
 import { exportCreativeStl } from "../src/components/creativeStl.ts";
@@ -64,6 +65,56 @@ const areaSet = new Set(["metin", "ses", "düzenleme", "montaj", "geometri", "g�
 const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 
 const cases = {
+  async "ES-026"() {
+    const history = changeLamp(null, parseLampDesign("Bir mavi masa lambası tasarla"));
+    const design = { modelId: "lamp-v1", design: history.current };
+    const [matte, metal] = compareLampFinishes(design);
+    assert.deepEqual(matte.cameraMatrix, metal.cameraMatrix);
+    assert.deepEqual(matte.projectionMatrix, metal.projectionMatrix);
+    assert.ok(matte.polygons.length > 100);
+    assert.deepEqual(matte.polygons.map(polygon => polygon.points), metal.polygons.map(polygon => polygon.points));
+    assert.notDeepEqual(matte.polygons.map(polygon => polygon.color), metal.polygons.map(polygon => polygon.color));
+    const previousReader = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); });
+      }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const read = async variant => {
+        const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(variant), "");
+        scene.updateMatrixWorld(true);
+        const meshes = [];
+        scene.traverse(node => {
+          if (!node.isMesh) return;
+          meshes.push({
+            world: node.matrixWorld.toArray(), part: node.parent.userData.lampPartId,
+            vertices: Array.from(node.geometry.getAttribute("position").array), indices: Array.from(node.geometry.index.array),
+            color: node.material.color.getHex(), roughness: node.material.roughness, metallic: node.material.metalness,
+            glow: node.material.emissive.getHex(), glowStrength: node.material.emissiveIntensity,
+          });
+        });
+        return meshes;
+      };
+      const a = await read(makeLampFinishVariant(design, "matte"));
+      const b = await read(makeLampFinishVariant(design, "metal"));
+      const normal = await read(makeCreativeScene("lamp-v1", "", undefined, undefined, design));
+      const fixed = meshes => meshes.map(({ roughness, metallic, ...geometry }) => geometry);
+      assert.equal(a.length, 6);
+      assert.deepEqual(fixed(a), fixed(b));
+      assert.deepEqual(fixed(a), fixed(normal));
+      const changed = a.map((mesh, i) => mesh.roughness === b[i].roughness && mesh.metallic === b[i].metallic ? -1 : i).filter(i => i >= 0);
+      assert.equal(changed.length, 3);
+      for (const i of changed) {
+        assert.equal(a[i].color, 0x327cc3);
+        assert.deepEqual([a[i].roughness, a[i].metallic, b[i].roughness, b[i].metallic], [.82, 0, .26, .83]);
+        assert.deepEqual([normal[i].roughness, normal[i].metallic], [.48, .14]);
+      }
+      return { fixedCamera: true, baseColorUnchanged: true, meshes: a.length, changedFinishes: changed.length,
+        roughnessMetallic: [[.82, 0], [.26, .83]], projectedFrames: 2, originalUnchanged: true };
+    } finally { if (previousReader === undefined) delete globalThis.FileReader; else globalThis.FileReader = previousReader; }
+  },
   async "ES-045"() {
     const authored = changeLamp(null, parseLampDesign("Bir mavi masa lambası tasarla"));
     const design = { modelId: "lamp-v1", design: authored.current };

@@ -1,3 +1,4 @@
+import LampFinishPanel from "./LampFinishPanel";
 import LampCameraPathPanel from "./LampCameraPathPanel";
 import { lampDesignTitle, lampRenderStyle, lampSceneKey, resolveLampPartSelection, type LampPartId, type LampSceneState } from "./lampDesign";
 import { createSceneExportGate, type SceneExportTicket } from "../spatial/sceneExportGate";
@@ -1116,6 +1117,8 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
             <ToyArmMotionPanel key={sceneKey} target={target} sceneState={toySceneState} />}
           {active && creative === "lamp-v1" && lampSceneState &&
             <LampCameraPathPanel key={sceneKey} design={lampSceneState} />}
+          {active && creative === "lamp-v1" && lampSceneState &&
+            <LampFinishPanel key={`${sceneKey}:finish`} design={lampSceneState} />}
           {creative === "lamp-v1" && !lampIsSeparated && <>
             <button type="button" className="astral-pill" disabled={!exportScene || Boolean(exporting)}
               onClick={() => void downloadDesign("stl")}>{exporting === "stl" ? "STL hazırlanıyor…" : "STL olarak indir"}</button>

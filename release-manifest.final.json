@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T22:06:44.274034+00:00",
-  "git_commit": "7f4a6c4458530568ac60122a7cd030fc080a307b",
+  "generated_at": "2026-12-06T22:35:49.407989+00:00",
+  "git_commit": "2bcf868b193c2977a9edcbff4adf97cc1862a675",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:c041a33590da43a7a998d8cc010da4adbc2a962a79c40a8c8aa4102377a3a390",
-  "file_count": 735,
+  "release_digest": "sha256:c6d479a2c4bcd92b7da357efcd9ea34cb7896216b91a09fbf278ab25df624df3",
+  "file_count": 737,
   "files": [
     {
       "path": ".gitattributes",
@@ -242,7 +242,7 @@
     },
     {
       "path": "aura-ui/src/components/creativeScenes.ts",
-      "sha256": "ac3ff0836aff38a9f83350114728ac1862b119dd5989acf3238d13df5f5941ad"
+      "sha256": "efaec5746b39985c7d12a75c19cc2bd8dabf08d741f7ce249601c81f35318c9c"
     },
     {
       "path": "aura-ui/src/components/creativeStl.ts",
@@ -282,7 +282,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "00619f352c2068cb70a851a137b06cf1518fc0e94e328d75f99a0f4823dc08c6"
+      "sha256": "245856f468d997fe143a91be5b62a8adafbaa0a856f6c28a7c621f3c81ab173a"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -343,6 +343,14 @@
     {
       "path": "aura-ui/src/components/lampDesign.ts",
       "sha256": "365ad1587357462a2487a0ff82d69e239b5d03029a5674ae62217d5d9af14457"
+    },
+    {
+      "path": "aura-ui/src/components/lampFinishComparison.ts",
+      "sha256": "7faa1d8fe9891f165dc4723fb4fa6472e9f0d44fd9a81fa812cec75a8da39453"
+    },
+    {
+      "path": "aura-ui/src/components/LampFinishPanel.tsx",
+      "sha256": "0edeacb4a1db22bc4c78d748363d2d1c543871110d96494c4dae76dab170bcaa"
     },
     {
       "path": "aura-ui/src/components/LampHorizontalSection.tsx",
