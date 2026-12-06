@@ -1,3 +1,4 @@
+import { confirmPedestalMargin, parsePedestalMarginCommand, previewPedestalMargin } from "../src/spatial/envelopePedestalCommand.ts";
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
@@ -704,6 +705,51 @@ const cases = {
       assert.equal(first.current.placement.lift, 2.5);
       assert.equal(await readPedestalProject(new File([new Uint8Array(1025)], "fazla.json")), null);
       return { fileBytes: file.size, draftMm: opened.draft.dimensionsMm, gapsMm: measured };
+    } finally {
+      if (previous === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = previous;
+    }
+  },
+
+  "ES-071": async () => {
+    const draft = createEnvelopeMockup({ width: 90, height: 57, depth: 32 });
+    const base = reviewPedestalPlacement(draft, newPedestalHistory(), { width: 110, depth: 66, x: -5.25, z: 8, lift: 2.5 });
+    const command = parsePedestalMarginCommand("Kaidenin her kenarında 5,25 mm pay bırak.");
+    assert.ok(command);
+    assert.equal(parsePedestalMarginCommand("Kenar payı 5 mm ve yüksekliği 7 mm yap"), null);
+    const proposed = previewPedestalMargin(draft, base, command);
+    assert.ok(proposed);
+    assert.equal(base.current.placement.x, -5.25);
+    assert.equal(confirmPedestalMargin(draft, { ...base }, proposed), null);
+    const applied = confirmPedestalMargin(draft, base, proposed);
+    const reverted = stepPedestalHistory(applied, "undo");
+    assert.deepEqual(reverted.current.placement, base.current.placement);
+    const previous = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const measured = [];
+      for (const rev of [applied, reverted]) {
+        const { assembly: mesh } = makePedestalAssembly(draft, rev.current.placement);
+        try {
+          const { parts, assembly } = readLocalGlbModel(await exportCreativeGlb(mesh));
+          assert.deepEqual(parts.map(part => part.totalTriangles), [12, 12]);
+          const split = parts[0].points.length;
+          const basePoints = assembly.points.slice(0, split);
+          const boxPoints = assembly.points.slice(split);
+          const extremes = (points, axis) => [Math.min(...points.map(point => point[axis])), Math.max(...points.map(point => point[axis]))];
+          const mm = n => Math.round(n * 1_000_000) / 1000;
+          measured.push([0,2].flatMap(axis => {
+            const [a,b] = extremes(basePoints, axis);
+            const [c,d] = extremes(boxPoints, axis);
+            return [mm(c-a), mm(b-d)];
+          }));
+          assert.equal(mm(extremes(boxPoints, 1)[0] - extremes(basePoints, 1)[1]), 2.5);
+        } finally { mesh.traverse(node => { if (node.isMesh) { node.geometry.dispose(); node.material.dispose(); } }); }
+      }
+      assert.deepEqual(measured, [[5.25, 5.25, 5.25, 5.25], [4.75, 15.25, 25, 9]]);
+      return { appliedAndUndoneMarginsMm: measured, unchangedVerticalGapMm: 2.5 };
     } finally {
       if (previous === undefined) delete globalThis.FileReader;
       else globalThis.FileReader = previous;
