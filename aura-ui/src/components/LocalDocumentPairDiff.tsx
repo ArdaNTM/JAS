@@ -11,10 +11,17 @@ export function PairDiffResults({ beforeName, afterName, result }: {
     <p role="status">{count ? `${result.before} satır çıkarılmış, ${result.after} satır eklenmiş.`
       : "Görünen metin satırlarında fark yok."}</p>
     {count > result.visible.length && <p>İlk {result.visible.length} satır farkı gösteriliyor.</p>}
+    {result.visible.some(change => change.changed) && <p className="text-xs">Tek satırlık değişikliklerde değişen metin ayrıca vurgulanır.</p>}
     {count > 0 && <ol className="max-h-64 space-y-1 overflow-y-auto">
       {result.visible.map(change => <li key={change.kind + ":" + change.line} className="rounded border border-cyan-950 p-2 text-sm">
         <p>{change.kind === "before" ? "Çıkarılmış" : "Eklenmiş"} · Satır {change.line}</p>
-        <pre className="whitespace-pre-wrap break-words text-xs">{change.text || "(boş satır)"}{change.shortened ? " …" : ""}</pre>
+        <pre className="whitespace-pre-wrap break-words text-xs">{change.changed ? <>
+          {change.text.slice(0, change.changed.start)}
+          <mark className="bg-amber-200 text-slate-950 underline">
+            <span className="sr-only select-none">Değişen bölüm: </span>{change.text.slice(change.changed.start, change.changed.end)}
+            <span className="sr-only select-none">. Değişen bölüm sonu. </span>
+          </mark>{change.text.slice(change.changed.end)}
+        </> : change.text || "(boş satır)"}{change.shortened ? " …" : ""}</pre>
       </li>)}
     </ol>}
   </section>;

@@ -4,7 +4,38 @@ export const MAX_PAIR_LINES = 240;
 export const MAX_PAIR_CHANGES = 80;
 const MAX_VISIBLE_LINE = 280;
 
-type Change = Readonly<{ kind: "before" | "after"; line: number; text: string; shortened: boolean }>;
+type TextSpan = Readonly<{ start: number; end: number }>;
+type Change = Readonly<{
+  kind: "before" | "after"; line: number; text: string; shortened: boolean; changed?: TextSpan;
+}>;
+
+// Find the residual text between equal word/grapheme runs. This deliberately
+// does not try to pair multiple removals and insertions or infer semantic edits.
+function changedSpans(before: string, after: string): [TextSpan, TextSpan] | null {
+  if (typeof Intl.Segmenter !== "function") return null;
+  const segmenter = new Intl.Segmenter("tr", { granularity: "grapheme" });
+  const units = (text: string) => {
+    const result: { segment: string; index: number }[] = [];
+    for (const { segment, index } of segmenter.segment(text)) {
+      const current = result.at(-1);
+      if (current && /^[\p{L}\p{M}\p{N}]+$/u.test(current.segment)
+          && /^[\p{L}\p{M}\p{N}]+$/u.test(segment)) current.segment += segment;
+      else result.push({ segment, index });
+    }
+    return result;
+  };
+  const a = units(before), b = units(after);
+  let prefix = 0, suffix = 0;
+  while (prefix < Math.min(a.length, b.length) && a[prefix].segment === b[prefix].segment) prefix++;
+  while (suffix < Math.min(a.length, b.length) - prefix
+      && a[a.length - suffix - 1].segment === b[b.length - suffix - 1].segment) suffix++;
+  // Fully different lines already have clear whole-line labels.
+  if (!prefix && !suffix) return null;
+  return [
+    { start: a[prefix]?.index ?? before.length, end: a[a.length - suffix]?.index ?? before.length },
+    { start: b[prefix]?.index ?? after.length, end: b[b.length - suffix]?.index ?? after.length },
+  ];
+}
 export type PairDiff = Readonly<{
   before: number; after: number; visible: readonly Change[];
 }>;
@@ -37,7 +68,25 @@ export function compareDocumentPair(before: LocalSource, after: LocalSource): Pa
   }
   let removed = 0, added = 0, i = 0, j = 0;
   const visible: Change[] = [];
+  let hunkStart = 0, hunkSize = 0;
+  function closeHunk() {
+    // When the display limit cuts a hunk, treat it as unpaired rather than
+    // presenting a plausible but unsupported correspondence.
+    if (hunkSize === 2 && hunkStart + 2 <= visible.length) {
+      const left = visible[hunkStart], right = visible[hunkStart + 1];
+      if (left.kind === "before" && right.kind === "after" && !left.shortened && !right.shortened) {
+        const spans = changedSpans(left.text, right.text);
+        if (spans) [left, right].forEach((change, index) => {
+          const changed = spans[index];
+          if (changed.start < changed.end) visible[hunkStart + index] = { ...change, changed };
+        });
+      }
+    }
+    hunkStart = visible.length;
+    hunkSize = 0;
+  }
   function record(kind: Change["kind"], line: number, full: string) {
+    hunkSize++;
     if (kind === "before") removed++; else added++;
     if (visible.length >= MAX_PAIR_CHANGES) return;
     let end = Math.min(full.length, MAX_VISIBLE_LINE);
@@ -45,12 +94,13 @@ export function compareDocumentPair(before: LocalSource, after: LocalSource): Pa
     visible.push({ kind, line, text: full.slice(0, end), shortened: end < full.length });
   }
   while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) { i++; j++; continue; }
+    if (i < a.length && j < b.length && a[i] === b[j]) { closeHunk(); i++; j++; continue; }
     if (i < a.length && (j === b.length || common[(i + 1) * width + j] >= common[i * width + j + 1])) {
       record("before", i + 1, a[i]); i++;
     } else {
       record("after", j + 1, b[j]); j++;
     }
   }
+  closeHunk();
   return { before: removed, after: added, visible };
 }
