@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T11:37:20.861137+00:00",
-  "git_commit": "8a62d149d6744383e55ddf75e577dca65d91a831",
+  "generated_at": "2026-12-06T12:06:51.468852+00:00",
+  "git_commit": "f911167f986d27c6a2372594c169f5ec95edb043",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:a95393727bdff2bd37c237e6eaf701f52b6e5497154c99c2a370399a2d211308",
+  "release_digest": "sha256:7254e14a143f63ecf9ca1441b543630e7515c610fbf10ec768e0544f108667d9",
   "file_count": 701,
   "files": [
     {
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "b335bd19c9e5b9a27b81f6e1915480d3772b0aab613a7be8f871809ec13956f5"
+      "sha256": "0cf3272cbd4275116bd42cc49dde77298df0ce06403eab42b4665bff2a00e926"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -246,7 +246,7 @@
     },
     {
       "path": "aura-ui/src/components/decorativeRelief.ts",
-      "sha256": "f0d72515dc85eaebc1c07070077126cc14a01508bf2cdb5adf39533772e7f54d"
+      "sha256": "c644ed5598a662100829da245d458f2d58bab4e24b9776a00269d982f102a10f"
     },
     {
       "path": "aura-ui/src/components/DeferredImageStudioBoundary.tsx",
