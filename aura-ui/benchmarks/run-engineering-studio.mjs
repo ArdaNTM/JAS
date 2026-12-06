@@ -1,3 +1,5 @@
+import { createSceneExportGate } from "../src/spatial/sceneExportGate.ts";
+import { reviewCreativeGlb } from "../src/components/reviewedCreativeGlb.ts";
 import { applyContourSpeech, reviewContourSpeech } from "../src/spatial/contourSpeechReview.ts";
 import { reviewContourVertexCommand } from "../src/spatial/contourVertexCommand.ts";
 import { applyContourVertex, reviewContourVertex, startContourRevision, stepContourRevision } from "../src/spatial/localContourRevision.ts";
@@ -1454,6 +1456,50 @@ const cases = {
       model.geometry.dispose(); model.material.dispose();
       if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old;
     }
+  },
+
+  async "ES-034"() {
+    const brief = parseDecorativeReliefBrief("Sarı altıgenden dekoratif rozet oluştur");
+    const title = reliefTitle(brief);
+    const start = startReliefWidth(naturalReliefWidth(brief));
+    const proposed = previewReliefWidth(start, "Rölyefin genişliğini 3 model birimi yap.");
+    assert.ok(proposed);
+    const updated = confirmReliefWidth(start, proposed);
+    assert.equal(updated.current, 3);
+    const old = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const gate = createSceneExportGate();
+      gate.select("first");
+      const first = gate.begin("first");
+      const firstGlb = await exportCreativeGlb(makeCreativeScene("relief-v1", title, undefined, start.current));
+      assert.ok(reviewCreativeGlb(firstGlb).path.length);
+      assert.equal(gate.ready(first), true);
+      gate.select("changed");
+      assert.equal(gate.take(first), false);
+      const late = gate.begin("changed");
+      gate.select("first");
+      gate.select("changed");
+      assert.equal(gate.ready(late), false);
+      const current = gate.begin("changed");
+      const freshGlb = await exportCreativeGlb(makeCreativeScene("relief-v1", title, undefined, updated.current));
+      const preview = reviewCreativeGlb(freshGlb);
+      assert.ok(preview.path.length && preview.triangles > 0);
+      assert.equal(gate.ready(current), true);
+      assert.equal(gate.take(current), true);
+      assert.equal(gate.take(current), false);
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const widths = [];
+      for (const bytes of [firstGlb, freshGlb]) {
+        const { scene } = await new GLTFLoader().parseAsync(bytes, "");
+        scene.updateMatrixWorld(true);
+        widths.push(Math.round(new Box3().setFromObject(scene).getSize(new Vector3()).x * 1e5) / 1e5);
+      }
+      assert.deepEqual(widths, [2, 3]);
+      return { widths, oldDownloadRejected: true, stalePrepareRejected: true, previewTriangles: preview.triangles };
+    } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
   },
 
 };
