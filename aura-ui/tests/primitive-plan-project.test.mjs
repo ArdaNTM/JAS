@@ -110,6 +110,6 @@ test("the actual file handoff only stages current results; editor change and mod
   assert.match(reader, /setReview\(\{ plan: loaded.review, source: "file", text: loaded.text \}\)/);
   assert.doesNotMatch(reader, /setHistory|applyPrimitivePlan|fetch\(/);
   assert.match(source, /changeText\(value: string\) \{ cancelProjectRead\(\)/);
-  assert.match(source, /commit\(next: typeof history(?:, keepSelection = false)?\) \{\s*cancelProjectRead\(\)/);
+  assert.match(source, /function commit\([^)]*\) \{\s*cancelProjectRead\(\);/);
   assert.match(source, /if \(!blocked && review.plan.base === history\) changeText\(review.text\);/);
 });

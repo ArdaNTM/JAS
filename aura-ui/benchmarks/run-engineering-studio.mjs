@@ -3,7 +3,7 @@ import { appliedPrimitiveWireframes } from "../src/spatial/primitiveInteractiveV
 import { projectLocalParts, projectLocalVertices } from "../src/spatial/localGlbPreview.ts";
 import { inspectPrimitivePair } from "../src/spatial/primitivePairInspection.ts";
 import { canonicalReviewedPrimitivePlan, scopeReviewedPrimitiveVoicePart, previewScopedPrimitiveVoicePart } from "../src/spatial/primitiveVoicePlan.ts";
-import { applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan } from "../src/spatial/localPrimitivePlan.ts";
+import { applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, reviewPrimitiveDuplicate, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan } from "../src/spatial/localPrimitivePlan.ts";
 import { encodePrimitivePlanProject, readPrimitivePlanProject } from "../src/spatial/primitivePlanProject.ts";
 import { confirmReliefWidth, previewReliefWidth, startReliefWidth, undoReliefWidth } from "../src/components/reliefWidthEdit.ts";
 import { naturalReliefWidth, parseDecorativeReliefBrief, reliefOutline, reliefTitle } from "../src/components/decorativeRelief.ts";
@@ -1127,6 +1127,51 @@ const cases = {
       assert.deepEqual(reopenedWidthsMm, [[20, 20], [20, 26], [20, 20]]);
       return { selectedPart: id, reopenedWidthsMm, staleAfterUndo: true };
     } finally { if (previous === undefined) delete globalThis.FileReader; else globalThis.FileReader = previous; }
+  },
+
+  async "ES-081"() {
+    const initial = emptyPlanHistory();
+    const before = applyPrimitivePlan(initial, reviewPrimitivePlan(initial,
+      "mavi kutu 20 × 12 × 10 mm; merkez -22 × 0 × 0 mm\nsarı silindir 10 × 12 mm; merkez 22 × 0 × 0 mm"));
+    assert.equal(reviewPrimitiveDuplicate(before, "parca-2", ["22", "0", "0"]).kind, "overlap");
+    const reviewed = reviewPrimitiveDuplicate(before, "parca-2", ["-7,25", "32", "18,5"]);
+    assert.equal(reviewed.kind, "ready");
+    assert.equal(reviewed.newId, "parca-3");
+    assert.equal(before.current.length, 2);
+    const after = applyPrimitivePlan(before, reviewed.plan);
+    assert.ok(after.current.slice(0, 2).every((part, index) => part === before.current[index]));
+    const undone = undoPrimitivePlan(after);
+    assert.equal(applyPrimitivePlan(undone, reviewed.plan), undone);
+    const reopened = applyPrimitivePlan(initial,
+      (await readPrimitivePlanProject(new File([encodePrimitivePlanProject(after.current)], "kompozisyon.json"), initial)).review);
+    assert.deepEqual(reopened.current, after.current);
+    const originalReader = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    const round = value => Math.round(value * 1e6) / 1000;
+    async function readWorld(history) {
+      const mesh = makePrimitivePlan(history.current);
+      try {
+        const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+        const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(mesh), "");
+        scene.updateMatrixWorld(true);
+        return scene.children[0].children.map(node => {
+          const box = new Box3().setFromObject(node);
+          return { id: node.userData.primitivePartId,
+            centerMm: box.getCenter(new Vector3()).toArray().map(round),
+            sizeMm: box.getSize(new Vector3()).toArray().map(round) };
+        });
+      } finally { mesh.traverse(node => { if (node.isMesh) { node.geometry.dispose(); node.material.dispose(); } }); }
+    }
+    try {
+      const added = await readWorld(reopened);
+      const restored = await readWorld(undone);
+      assert.deepEqual(added.slice(0, 2), restored);
+      assert.deepEqual(added.map(item => item.id), ["parca-1", "parca-2", "parca-3"]);
+      assert.deepEqual(added[2], { id: "parca-3", centerMm: [-7.25, 32, 18.5], sizeMm: [10, 12, 10] });
+      return { added: added[2], restoredIds: restored.map(item => item.id), overlapRejected: true };
+    } finally { if (originalReader === undefined) delete globalThis.FileReader; else globalThis.FileReader = originalReader; }
   },
 
 };

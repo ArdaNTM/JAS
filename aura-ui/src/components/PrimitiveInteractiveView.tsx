@@ -62,7 +62,7 @@ export function AppliedSceneViewer({ parts, history, editBlocked, onEdit }: Scen
         onClick={() => { if (!editBlocked && selected && picked) onEdit(picked); }}>
         Seçili parçayı düzenle
       </button>
-      {selected && editBlocked && <p>Parçayı düzenleyiciye almak için açık önizlemeyi kapat veya bitir; varsa mevcut parça komutunu temizle.</p>}
+      {selected && editBlocked && <p>Parçayı düzenleyiciye almak için açık önizlemeyi kapat veya bitir; varsa mevcut parça komutunu veya kopya konumunu temizle.</p>}
     </>}
     <label className="block">Yatay döndürme: {yaw}°
       <input type="range" min={-180} max={180} value={yaw} className="ml-2"
