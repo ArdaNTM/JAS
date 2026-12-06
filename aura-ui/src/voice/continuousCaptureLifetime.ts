@@ -7,13 +7,13 @@ export function watchContinuousCapture(
   tracks: readonly (EventTarget & { readonly readyState: string })[],
   isCurrent: () => boolean,
   onInterrupted: () => void,
+  failureEvents: readonly string[] = ["stop", "error"],
 ) {
   let watching = true;
   const unsubscribe = () => {
     if (!watching) return;
     watching = false;
-    recorder.removeEventListener("stop", interrupted);
-    recorder.removeEventListener("error", interrupted);
+    failureEvents.forEach(name => recorder.removeEventListener(name, interrupted));
     tracks.forEach(track => track.removeEventListener("ended", interrupted));
   };
   function interrupted() {
@@ -21,8 +21,7 @@ export function watchContinuousCapture(
     unsubscribe();
     onInterrupted();
   }
-  recorder.addEventListener("stop", interrupted);
-  recorder.addEventListener("error", interrupted);
+  failureEvents.forEach(name => recorder.addEventListener(name, interrupted));
   tracks.forEach(track => track.addEventListener("ended", interrupted));
   return {
     unsubscribe,

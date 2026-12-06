@@ -1,3 +1,4 @@
+import { createContinuousPcmClips, localContinuousPcmSupport, PCM_CLIP_SETUP_FAILED_TR } from "./continuousPcmClip";
 import { CONTINUOUS_CAPTURE_INTERRUPTED_TR, watchContinuousCapture } from "./continuousCaptureLifetime";
 import { CONTINUOUS_RECORDING_MISMATCH_TR, CONTINUOUS_RECORDING_UNAVAILABLE_TR,
   localContinuousRecordingSupport, localRecordingMime } from "./localOneWayRecordingSupport";
@@ -18,6 +19,7 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
   const onDirectiveRef = useRef(onDirective);
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const releasePcmRef = useRef<(() => void) | null>(null);
   const unsubscribeCaptureRef = useRef<(() => void) | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -37,6 +39,8 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
     frameRef.current = null;
     unsubscribeCaptureRef.current?.();
     unsubscribeCaptureRef.current = null;
+    releasePcmRef.current?.();
+    releasePcmRef.current = null;
     const recorder = recorderRef.current;
     recorderRef.current = null;
     if (recorder) {
@@ -66,8 +70,10 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
   }, [sessions, releaseCapture]);
 
   const start = useCallback(async () => {
-    const support = localContinuousRecordingSupport();
-    if (!support) {
+    const pcm = localContinuousPcmSupport();
+    const support = pcm ? null : localContinuousRecordingSupport();
+    const mediaDevices = pcm?.mediaDevices ?? support?.mediaDevices;
+    if (!mediaDevices) {
       setProblem(CONTINUOUS_RECORDING_UNAVAILABLE_TR);
       return;
     }
@@ -75,22 +81,37 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
     if (!session) return;
     setProblem(null);
     try {
-      const stream = await support.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
-      });
+      const pcmContext = pcm ? new pcm.Context() : null;
+      if (pcm && pcmContext) {
+        audioContextRef.current = pcmContext;
+        try {
+          // A hanging or failed module load must not hold any microphone track.
+          await pcmContext.audioWorklet.addModule(pcm.asset);
+        } catch {
+          if (session.current()) { stop(); setProblem(PCM_CLIP_SETUP_FAILED_TR); }
+          return;
+        }
+        if (!session.current()) return;
+      }
+      const options = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } };
+      const stream = await mediaDevices.getUserMedia(options);
       if (!session.current()) {
         stream.getTracks().forEach(track => track.stop());
         return;
       }
       streamRef.current = stream;
-      const audioContext = new AudioContext();
+      const audioContext = pcmContext ?? new AudioContext();
       audioContextRef.current = audioContext;
       const source = audioContext.createMediaStreamSource(stream);
       sourceRef.current = source;
       const analyser = audioContext.createAnalyser();
       analyser.fftSize = 1024;
       source.connect(analyser);
-      const recorder = new support.Recorder(stream, { mimeType: support.mimeType });
+      let makeUtterance: (speechStartAt: number, endAt: number, now: number) => Blob | null;
+      const interrupted = () => {
+        stop();
+        setProblem(CONTINUOUS_CAPTURE_INTERRUPTED_TR);
+      };
       const stopIncompatibleCapture = () => {
         if (!session.current()) return;
         stop();
@@ -98,44 +119,77 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
       };
 
       analyserRef.current = analyser;
-      recorderRef.current = recorder;
-      if (!localRecordingMime(support.mimeType, recorder.mimeType, [])) {
-        stopIncompatibleCapture();
-        return;
-      }
       chunksRef.current = [];
       speechStartRef.current = null;
       lastSpeechRef.current = 0;
       noiseFloorRef.current = 0.006;
       lastTranscriptRef.current = { text: "", at: 0 };
-      setActive(true);
-      setMessage("SÜREKLİ DİNLEME ETKİN — YALNIZCA KONUŞMA PARÇALARI CORE'A GÖNDERİLİR");
-
-      recorder.ondataavailable = (event) => {
-        if (!session.current() || !event.data.size) return;
-        if (!localRecordingMime(support.mimeType, recorder.mimeType, [event.data])) {
-          stopIncompatibleCapture();
+      if (pcm) {
+        const clips = createContinuousPcmClips(audioContext.sampleRate);
+        if (!clips) { stop(); setProblem(PCM_CLIP_SETUP_FAILED_TR); return; }
+        try {
+          const node = new pcm.Node(audioContext, "aura-continuous-pcm");
+          releasePcmRef.current = () => {
+            clips.clear();
+            try { node.port.onmessage = null; node.port.close(); } catch { /* closed by host */ }
+            try { node.disconnect(); } catch { /* detached by host */ }
+          };
+          const capture = watchContinuousCapture(node, stream.getAudioTracks(), session.current, interrupted, ["processorerror"]);
+          unsubscribeCaptureRef.current = capture.unsubscribe;
+          if (!capture.verifyLive()) return;
+          node.port.onmessage = event => {
+            if (session.current()) clips.add(event.data, audioContext.currentTime * audioContext.sampleRate);
+          };
+          source.connect(node);
+          // The worklet leaves all output samples at zero; never replay the mic.
+          node.connect(audioContext.destination);
+          if (audioContext.state === "suspended") await audioContext.resume();
+          if (!session.current()) return;
+          makeUtterance = (startAt, endAt, now) => {
+            const frame = audioContext.currentTime * audioContext.sampleRate;
+            const toFrame = (at: number) => frame + (at - now) * audioContext.sampleRate / 1000;
+            return clips.clip(toFrame(startAt - 600), toFrame(endAt), toFrame(startAt));
+          };
+        } catch {
+          if (session.current()) { stop(); setProblem(PCM_CLIP_SETUP_FAILED_TR); }
           return;
         }
-        const at = performance.now();
-        chunksRef.current.push({ at, blob: event.data });
-        // Keep only a short rolling buffer. No raw audio is persisted to disk.
-        const cutoff = at - 9500;
-        chunksRef.current = chunksRef.current.filter((chunk) => chunk.at >= cutoff);
-      };
-      const capture = watchContinuousCapture(recorder, stream.getAudioTracks(), session.current, () => {
-        stop();
-        setProblem(CONTINUOUS_CAPTURE_INTERRUPTED_TR);
-      });
-      unsubscribeCaptureRef.current = capture.unsubscribe;
-      if (!capture.verifyLive()) return;
-      recorder.start(200);
-      if (!session.current()) return;
-      if (!localRecordingMime(support.mimeType, recorder.mimeType, [])) {
-        stopIncompatibleCapture();
-        return;
+      } else {
+        if (!support) return;
+        const recorder = new support.Recorder(stream, { mimeType: support.mimeType });
+        recorderRef.current = recorder;
+        if (!localRecordingMime(support.mimeType, recorder.mimeType, [])) { stopIncompatibleCapture(); return; }
+        recorder.ondataavailable = (event) => {
+          if (!session.current() || !event.data.size) return;
+          if (!localRecordingMime(support.mimeType, recorder.mimeType, [event.data])) {
+            stopIncompatibleCapture();
+            return;
+          }
+          const at = performance.now();
+          chunksRef.current.push({ at, blob: event.data });
+          const cutoff = at - 9500;
+          chunksRef.current = chunksRef.current.filter((chunk) => chunk.at >= cutoff);
+        };
+        const capture = watchContinuousCapture(recorder, stream.getAudioTracks(), session.current, interrupted);
+        unsubscribeCaptureRef.current = capture.unsubscribe;
+        if (!capture.verifyLive()) return;
+        recorder.start(200);
+        if (!session.current()) return;
+        if (!localRecordingMime(support.mimeType, recorder.mimeType, [])) { stopIncompatibleCapture(); return; }
+        makeUtterance = (startAt, endAt) => {
+          const selected = chunksRef.current
+            .filter((chunk) => chunk.at >= startAt - 600 && chunk.at <= endAt)
+            .map((chunk) => chunk.blob);
+          const format = localRecordingMime(support.mimeType, recorder.mimeType, selected);
+          if (!format) { stopIncompatibleCapture(); return null; }
+          // Legacy fallback: matching container metadata does not prove a decodable slice.
+          return selected.length ? new Blob(selected, { type: format }) : null;
+        };
       }
 
+      setActive(true);
+      setMessage(pcm ? "Yerel WAV yakalama açık. Core yalnızca algılanan konuşma parçalarını alır."
+        : "Önceki yerel kayıt yolu açık. Bazı kayıt parçaları çözümlenemeyebilir.");
       const samples = new Float32Array(analyser.fftSize);
       const publishSpectrum = createSpectrumPublisher(analyser, "microphone");
       const MIN_UTTERANCE_MS = 320;
@@ -175,18 +229,9 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
           const startAt = speechStartRef.current;
           const endAt = Math.min(now, lastSpeechRef.current + 450);
           speechStartRef.current = null;
-          const selected = chunksRef.current
-            .filter((chunk) => chunk.at >= startAt - 600 && chunk.at <= endAt)
-            .map((chunk) => chunk.blob);
-          const format = localRecordingMime(support.mimeType, recorder.mimeType, selected);
-          if (!format) {
-            stopIncompatibleCapture();
-            return;
-          }
-          // Check container metadata; this does not assert each timed slice
-          // is independently decodable by the installed Core backend.
-          const blob = new Blob(selected, { type: format });
-          if (blob.size > 0) {
+          const blob = makeUtterance(startAt, endAt, now);
+          if (!session.current()) return;
+          if (blob?.size) {
             void session.recognize(signal => transcribeLocalAudio(blob, signal), {
               onStart: () => {
                 setProcessing(true);
@@ -209,6 +254,8 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
               onFailure: () => setMessage("Ses çözümlenemedi. Dinleme sürüyor."),
               onSettled: () => setProcessing(false),
             });
+          } else if (pcm) {
+            setMessage("Ses parçası eksik kaldı. Yeniden söyleyebilir veya yazabilirsin.");
           }
           lastSpeechRef.current = 0;
         }
