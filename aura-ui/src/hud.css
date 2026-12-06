@@ -97,7 +97,7 @@ html:has(.hud-root),body:has(.hud-root),body:has(.hud-root) #root {
 .hud-placement-actions select{background:#102b3b;color:inherit;padding:5px;border:1px solid currentColor;border-radius:4px}
 .hud-placement-actions button:disabled{opacity:.55}
 .hud-placement-actions select:focus-visible,.hud-placement-actions button:focus-visible{outline:2px solid #fff;outline-offset:2px}
-.hud-placement-actions button[aria-disabled="true"]{opacity:.55}
+.hud-placement-actions button[aria-disabled="true"],.hud-placement-actions select[aria-disabled="true"]{opacity:.55}
 
 /* Navigate overlapping panels within this display, without moving or reopening any panel. */
 .hud-panel-navigator{position:absolute;z-index:22;right:25px;top:14px;max-width:min(350px,calc(100vw - 50px));padding:8px;
