@@ -2,7 +2,8 @@ import { applyContourSpeech, reviewContourSpeech } from "../src/spatial/contourS
 import { reviewContourVertexCommand } from "../src/spatial/contourVertexCommand.ts";
 import { applyContourVertex, reviewContourVertex, startContourRevision, stepContourRevision } from "../src/spatial/localContourRevision.ts";
 import { encodeContourProject, readContourProject } from "../src/spatial/localContourProject.ts";
-import { makeContourPlate, reviewContourPlate } from "../src/spatial/localContourPlate.ts";
+import { makeContourPlate, makePerforatedContourPlate, reviewContourPlate, reviewPerforatedContourPlate } from "../src/spatial/localContourPlate.ts";
+import { inspectPlateSurface } from "../src/spatial/plateSurfaceReport.ts";
 import { completeViewportPick, scopeViewportEditTarget, viewportEditPart } from "../src/spatial/primitiveViewportPick.ts";
 import { appliedPrimitiveWireframes } from "../src/spatial/primitiveInteractiveView.ts";
 import { projectLocalParts, projectLocalVertices } from "../src/spatial/localGlbPreview.ts";
@@ -17,7 +18,7 @@ import { confirmPedestalMargin, parsePedestalMarginCommand, previewPedestalMargi
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
-import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, Quaternion, Vector3 } from "three";
+import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, Quaternion, Raycaster, Vector3 } from "three";
 import { designDeskShelf, makeDeskShelf, reviewDeskShelfDimensions, SAMPLE_SHELF } from "../src/spatial/deskShelf.ts";
 import { confirmShelfDimensionCommand, parseShelfDimensionCommand, previewShelfDimensionCommand } from "../src/spatial/deskShelfCommand.ts";
 import { applyDeskShelfProject, previewDeskShelfProject, saveDeskShelfProject } from "../src/spatial/deskShelfProject.ts";
@@ -1043,6 +1044,57 @@ const cases = {
     }
   },
 
+  "ES-022": async () => {
+    const boundary = "0;0\n80;0\n80;50\n0;50";
+    const first = "10;10\n25;10\n25;20\n10;20";
+    const second = "45;20\n65;20\n65;30\n45;30";
+    const checked = reviewPerforatedContourPlate(boundary, first, second, "4");
+    assert.equal(checked.kind, "ready");
+    const plate = makePerforatedContourPlate(checked.plate);
+    const invalid = new BufferGeometry();
+    invalid.setAttribute("position", new Float32BufferAttribute([0,0,0, 1,0,0, 0,1,0, 0,0,0, 1,0,0, 2,0,0], 3));
+    invalid.setAttribute("normal", new Float32BufferAttribute([0,0,-1, 0,0,-1, 0,0,-1, 0,0,-1, 0,0,-1, 0,0,-1], 3));
+    const prior = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      assert.deepEqual(inspectPlateSurface(invalid), { triangles: 2, zeroArea: 1, incorrectNormals: 1 });
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(plate), "");
+      scene.updateMatrixWorld(true);
+      assert.equal(scene.children.length, 1);
+      const mesh = scene.children[0];
+      assert.deepEqual(inspectPlateSurface(mesh.geometry), { triangles: 60, zeroArea: 0, incorrectNormals: 0 });
+      const topology = reviewCreativePartMesh(scene, mesh.name);
+      assert.deepEqual(topology, { status: "measured", meshes: 1, triangles: 60, invalid: 0, collapsed: 0,
+        open: 0, overShared: 0, sameWinding: 0 });
+      const surface = mesh.geometry;
+      const pos = surface.getAttribute("position"), normals = surface.getAttribute("normal"), index = surface.getIndex();
+      let topMm2 = 0, bottomMm2 = 0;
+      for (let i = 0; i < (index?.count ?? pos.count); i += 3) {
+        const ids = [0, 1, 2].map(n => index ? index.getX(i + n) : i + n);
+        const [a, b, c] = ids.map(id => new Vector3().fromBufferAttribute(pos, id).applyMatrix4(mesh.matrixWorld));
+        const top = [a, b, c].every(v => Math.abs(v.z - .004) < 1e-8);
+        const bottom = [a, b, c].every(v => Math.abs(v.z) < 1e-8);
+        if (!top && !bottom) continue;
+        const nz = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+        assert.ok(top ? nz > 0 : nz < 0);
+        assert.ok(ids.every(id => top ? normals.getZ(id) > .999 : normals.getZ(id) < -.999));
+        if (top) topMm2 += nz * .5 * 1e6;
+        else bottomMm2 -= nz * .5 * 1e6;
+      }
+      const capAreasMm2 = [topMm2, bottomMm2].map(value => Math.round(value * 100) / 100);
+      assert.deepEqual(capAreasMm2, [3650, 3650]);
+      const intersects = (x, y) => new Raycaster(new Vector3(x / 1000, y / 1000, .1),
+        new Vector3(0, 0, -1)).intersectObject(mesh).length !== 0;
+      assert.deepEqual([intersects(5, 5), intersects(18, 14), intersects(54, 25)], [true, false, false]);
+      return { capAreasMm2, triangles: 60, openEdges: 0, openHoles: 2, faultyFixture: { normals: 1, zeroArea: 1 } };
+    } finally {
+      if (prior === undefined) delete globalThis.FileReader; else globalThis.FileReader = prior;
+      plate.geometry.dispose(); plate.material.dispose(); invalid.dispose();
+    }
+  },
   "ES-024": async () => {
     const previous = globalThis.FileReader;
     globalThis.FileReader = class {

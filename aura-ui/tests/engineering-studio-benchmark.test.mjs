@@ -39,8 +39,11 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.ok(contour.intactSource && contour.exactPointOrder);
   assert.deepEqual(report.results.find(t => t.id === "ES-025").actual, { rejectedCrossing: true, topCapMm2: 840, sizeMm: [40, 30, 4], triangles: 16 });
   assert.equal(report.results.length, engineeringTasks.length);
-  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 40);
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 46);
+  assert.deepEqual(report.results.find(t => t.id === "ES-022").actual, {
+    capAreasMm2: [3650, 3650], triangles: 60, openEdges: 0, openHoles: 2, faultyFixture: { normals: 1, zeroArea: 1 },
+  });
+  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 39);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 47);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");
