@@ -40,7 +40,7 @@ test("only explicit stop of this exact recorder hands off once, not an unexpecte
 test("the production one-way capture defers existing local Turkish recognition until exact explicit stop", async () => {
   const hook = readFileSync(new URL("../src/voice/useAuraVoice.ts", import.meta.url), "utf8");
   assert.match(hook, /const capture = localCapture.begin\(\);\s*if \(!capture\) return;/);
-  assert.match(hook, /getUserMedia\(\{ audio: true \}\).then\(\(stream\) => \{\s*if \(!capture.current\(\)\) \{\s*stream.getTracks\(\).forEach\(track => track.stop\(\)\)/);
+  assert.match(hook, /support.mediaDevices.getUserMedia\(\{ audio: true \}\).then\(\(stream\) => \{\s*if \(!capture.current\(\)\) \{\s*stream.getTracks\(\).forEach\(track => track.stop\(\)\)/);
   assert.match(hook, /activeCapture.current\?\.requestStop\(recorderRef.current\)/);
   assert.match(hook, /const submitted = capture.takeStop\(recorder\);[\s\S]*?if \(!submitted \|\| !blob.size\) \{[\s\S]*?return;[\s\S]*?transcribeLocalAudio\(blob, attempt.signal\)/);
   assert.match(hook, /if \(!attempt.current\(\) \|\| !capture.current\(\)\) return;\s*const transcript = readLocalVoiceTurn\(result.text\)/);

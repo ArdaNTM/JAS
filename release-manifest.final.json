@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T14:35:44.026409+00:00",
-  "git_commit": "9420a558ea6bf5baa5206bd2cefdf98c3bc2aa2d",
+  "generated_at": "2026-12-06T15:07:50.605501+00:00",
+  "git_commit": "af8fa6eb54c7673ca0ca8db7bd7c86752053018f",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:73f3db2398f96b9fe1586796eeb8606a0360c726993114046383261d80c786be",
-  "file_count": 709,
+  "release_digest": "sha256:c77de09b6d81a5d3a52c7b809b8f0ca076e5931a521d3853fda187696362d5ec",
+  "file_count": 710,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "bc6515b69742d4b95e0a7f680b28a381f5e70609b8b5fa7b962d0557879b13c7"
+      "sha256": "a50d61d387e0cef1886b68aec792ab1447b03d9b583b4c124e2911624415977d"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -650,7 +650,7 @@
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "34b561048690032e79a6159fba829d63d56231ddb52a5af66034603e51f739d7"
+      "sha256": "90f598c8ee97bb9363bb191fe1d3518df23ee85c3d6dacf4cfbe3eeaaacf3dc0"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
@@ -905,6 +905,10 @@
       "sha256": "308d4f61862a9eadf40b00cf30280b8bb82a39acf5db540064754616cdfe14ad"
     },
     {
+      "path": "aura-ui/src/voice/localOneWayRecordingSupport.ts",
+      "sha256": "e4bf77180c55067db373fb2441bbfad03f0c4a5b7eba36efe813595e3de284a8"
+    },
+    {
       "path": "aura-ui/src/voice/localSttBenchmark.ts",
       "sha256": "09b3300b7fb7f22927af75046451cd17711a374d66913cd5d697cb909d239e51"
     },
@@ -974,7 +978,7 @@
     },
     {
       "path": "aura-ui/src/voice/useAuraVoice.ts",
-      "sha256": "9e7fcfbefd680a516815740a47732cb4ba2a80d6f6b64bbc33b677165dbcdbd0"
+      "sha256": "9b11785f58bd22e3bda911978ff648011d2b24729f853511cfc2dd5525d1fe8e"
     },
     {
       "path": "aura-ui/src/voice/useContinuousAuraVoice.ts",
