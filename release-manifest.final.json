@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T03:05:09.347488+00:00",
-  "git_commit": "f9aca06d5fc08dc61ff6d9c0b3ad4439864497b0",
+  "generated_at": "2026-12-06T03:35:54.903785+00:00",
+  "git_commit": "923f360fe7f8dc0473c9b3373b422144f4f8c90b",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:75db058d1788f5ca876078081857ca1afe4b11e68078abf01483d2f5e3e293b3",
-  "file_count": 661,
+  "release_digest": "sha256:5dd07dcff925dcf81b8b32effca8825e25a1c32aa019c14aa7108808da47f49a",
+  "file_count": 663,
   "files": [
     {
       "path": ".gitattributes",
@@ -254,7 +254,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "de2d363aca6fc95940cfac7b45e45e3a3f84390a023e6b8f7f8d2033ffad9b57"
+      "sha256": "b990daa0c92bf4072c45dc71e7d2aaff34fb02048d29e272cce86d8511f97b62"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -271,6 +271,14 @@
     {
       "path": "aura-ui/src/components/EvolutionReviewPanel.tsx",
       "sha256": "cf742b2ba73b70829a37e0f10f3dfbfb018a620a7a9956e935f4fbe9bcaf3fe2"
+    },
+    {
+      "path": "aura-ui/src/components/extrusionCapReview.ts",
+      "sha256": "68b07093b3150bc40318d66385711126928d9c77e5a10dc3b82bf0612563c66b"
+    },
+    {
+      "path": "aura-ui/src/components/ExtrusionCapReviewView.tsx",
+      "sha256": "713671f92a349b05277e947ebbf6df76699f30c451d2079184edce6d72f4d92c"
     },
     {
       "path": "aura-ui/src/components/hologramIntent.ts",

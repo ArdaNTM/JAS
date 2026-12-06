@@ -1,3 +1,5 @@
+import { reviewExtrusionCaps, type ExtrusionCapReport } from "./extrusionCapReview";
+import { ExtrusionCapReview } from "./ExtrusionCapReviewView";
 import ToyArmMotionPanel from "./ToyArmMotionPanel";
 import ToyArmGlbExport from "./ToyArmGlbExport";
 import { toyRobotTitle, toyRobotSceneKey, type ToyRobotSceneState } from "./toyRobotDesign";
@@ -334,6 +336,14 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const meshReviewModel = useRef<{ scene: string; model: THREE.Object3D } | null>(null);
   const [meshReview, setMeshReview] = useState<{ scene: string; part: string; review: MeshReview } | null>(null);
   useEffect(() => { setMeshReview(null); }, [sceneKey, designPart?.id, active]);
+  const [capReview, setCapReview] = useState<{ scene: string; part: string; report: ExtrusionCapReport | null } | null>(null);
+  useEffect(() => { setCapReview(null); }, [sceneKey, designPart?.id, active]);
+  const runCapReview = () => {
+    const current = meshReviewModel.current;
+    if (!active || !current || current.scene !== sceneKey || !designPart || !relief || unavailable) return;
+    const part = current.model.children.find(child => child.name === designPart.id);
+    setCapReview({ scene: sceneKey, part: designPart.id, report: reviewExtrusionCaps(part) });
+  };
   const runMeshReview = () => {
     const current = meshReviewModel.current;
     if (!active || !designPart || !current || current.scene !== sceneKey) return;
@@ -819,6 +829,10 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
                 fill={`#${reliefInk(relief).toString(16).padStart(6, "0")}`} />
             </svg>
             <small>Aynı yerel kontur 3B rölyef tabakalarının geometrisini oluşturur.</small>
+            {active && !unavailable && sceneDimensions && <button type="button" className="astral-pill"
+              onClick={runCapReview}>Seçili katmanın kapaklarını ölç</button>}
+            {active && !unavailable && capReview?.scene === sceneKey && capReview.part === designPart.id &&
+              <ExtrusionCapReview report={capReview.report} />}
           </details>}
           {sceneDimensions?.whole && <details>
             <summary>Geometri boyutları</summary>
