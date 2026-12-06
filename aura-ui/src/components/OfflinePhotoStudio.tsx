@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { drawPhotoComparison, encodeEditedPhoto, type PhotoDifferenceStats } from "../image/photoPixelComparison";
+import { drawPhotoComparison, encodeEditedPhoto, type PhotoClippingStats, type PhotoDifferenceStats } from "../image/photoPixelComparison";
 import { DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, readPhotoHeader, type PhotoAdjustments, type PhotoMode } from "../image/offlinePhoto";
 
 const defaults: PhotoAdjustments & { softLight: typeof DEFAULT_SOFT_LIGHT } = {
@@ -23,15 +23,34 @@ export function PhotoDifferenceControl({ show, busy, onToggle, stats }: {
   </section>;
 }
 
+export function PhotoClippingControl({ show, busy, onToggle, stats }: {
+  show: boolean; busy: boolean; onToggle: (value: boolean) => void; stats: PhotoClippingStats | null;
+}) {
+  const count = (value: number) => value.toLocaleString("tr-TR");
+  return <section aria-label="Yeni renk kanalı kırpılması" className="space-y-1">
+    <label className="block"><input type="checkbox" checked={show} disabled={busy}
+      onChange={event => { if (!busy) onToggle(event.currentTarget.checked); }} /> Yeni renk kanalı kırpılmasını göster</label>
+    {show && <>
+      <p>Bu maske, düzenlemenin 0 veya 255 değerine ittiği renk kanallarını gösterir. Aynı sınırda kalan kanallar ve tam saydam pikseller sayılmaz. PNG kopyasında maske yoktur.</p>
+      <p role="status">{stats
+        ? `Yalnız gölge (mavi): ${count(stats.shadow)} · Yalnız parlak alan (sarı): ${count(stats.highlight)} · İkisi birden (mor): ${count(stats.mixed)} piksel.`
+        : "Yeni renk kırpılması hesaplanıyor…"}</p>
+    </>}
+  </section>;
+}
+
 export default function OfflinePhotoStudio() {
   const before = useRef<HTMLCanvasElement>(null);
   const after = useRef<HTMLCanvasElement>(null);
   const generation = useRef(0);
   const [source, setSource] = useState<ImageData | null>(null);
   const [settings, setSettings] = useState(defaults);
-  const [showDifference, setShowDifference] = useState(false);
-  const [comparison, setComparison] = useState<{ source: ImageData; settings: typeof defaults; stats: PhotoDifferenceStats } | null>(null);
-  const stats = comparison && comparison.source === source && comparison.settings === settings ? comparison.stats : null;
+  const [previewMode, setPreviewMode] = useState<"edited" | "difference" | "clipping">("edited");
+  const showDifference = previewMode === "difference";
+  const showClipping = previewMode === "clipping";
+  const [comparison, setComparison] = useState<{ source: ImageData; settings: typeof defaults; mode: typeof previewMode; stats: PhotoDifferenceStats | null; clipping: PhotoClippingStats | null } | null>(null);
+  const matchingComparison = comparison && comparison.source === source && comparison.settings === settings && comparison.mode === previewMode
+    ? comparison : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => () => { generation.current++; }, []);
@@ -48,16 +67,16 @@ export default function OfflinePhotoStudio() {
     const canvas = after.current;
     if (!source || !canvas) return;
     const frame = requestAnimationFrame(() => {
-      const current = drawPhotoComparison(canvas, source, settings, showDifference ? "difference" : "edited");
-      if (current?.stats) setComparison({ source, settings, stats: current.stats });
+      const current = drawPhotoComparison(canvas, source, settings, previewMode);
+      if (current) setComparison({ source, settings, mode: previewMode, ...current });
     });
     return () => cancelAnimationFrame(frame);
-  }, [source, settings, showDifference]);
+  }, [source, settings, previewMode]);
 
   function clear() {
     generation.current++;
     setSource(null);
-    setShowDifference(false);
+    setPreviewMode("edited");
     setComparison(null);
     setBusy(false);
     setError("");
@@ -90,7 +109,7 @@ export default function OfflinePhotoStudio() {
         if (!ctx) throw new Error("Görsel düzenleme tuvali bu cihazda açılamadı.");
         ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
         setSource(ctx.getImageData(0, 0, canvas.width, canvas.height));
-        setShowDifference(false);
+        setPreviewMode("edited");
         setComparison(null);
         setSettings(defaults);
       } finally {
@@ -145,12 +164,15 @@ export default function OfflinePhotoStudio() {
             <figcaption className="mt-1 text-slate-300">Önce</figcaption>
           </figure>
           <figure>
-            <canvas ref={after} aria-label={showDifference ? "Piksel farkı maskesi" : "Düzenlenmiş önizleme"} role="img"
-              className={"h-auto max-h-80 max-w-full rounded border border-cyan-950" + (showDifference ? " bg-slate-950" : "")} />
-            <figcaption className="mt-1 text-slate-300">{showDifference ? "Fark görünümü" : "Sonra"} · {source.width} × {source.height} piksel</figcaption>
+            <canvas ref={after} aria-label={showClipping ? "Yeni renk kırpılması maskesi" : showDifference ? "Piksel farkı maskesi" : "Düzenlenmiş önizleme"} role="img"
+              className={"h-auto max-h-80 max-w-full rounded border border-cyan-950" + (previewMode !== "edited" ? " bg-slate-950" : "")} />
+            <figcaption className="mt-1 text-slate-300">{showClipping ? "Renk kırpılması" : showDifference ? "Fark görünümü" : "Sonra"} · {source.width} × {source.height} piksel</figcaption>
           </figure>
         </div>
-        <PhotoDifferenceControl show={showDifference} busy={busy} stats={stats} onToggle={setShowDifference} />
+        <PhotoDifferenceControl show={showDifference} busy={busy} stats={matchingComparison?.stats ?? null}
+          onToggle={show => setPreviewMode(show ? "difference" : "edited")} />
+        <PhotoClippingControl show={showClipping} busy={busy} stats={matchingComparison?.clipping ?? null}
+          onToggle={show => setPreviewMode(show ? "clipping" : "edited")} />
         <fieldset className="grid gap-3 sm:grid-cols-3">
           <legend className="mb-2 text-cyan-200">Düzenleme araçları</legend>
           <label className="space-y-1">Renk tonu
