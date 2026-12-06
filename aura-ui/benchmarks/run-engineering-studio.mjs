@@ -1,3 +1,4 @@
+import { prepareLampCameraPath } from "../src/components/lampCameraPath.ts";
 import { applyBookmarkCorner, beginBookmarkVariants, makeBookmarkVariant, previewBookmarkCorner } from "../src/spatial/bookmarkVariant.ts";
 import { FURNITURE_IDS, makeFurnitureContact, reviewFurnitureContact } from "../src/spatial/furnitureContact.ts";
 import { previewShoulderWidth, applyShoulderWidth } from "../src/components/toyShoulderAssembly.ts";
@@ -63,6 +64,46 @@ const areaSet = new Set(["metin", "ses", "düzenleme", "montaj", "geometri", "g�
 const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 
 const cases = {
+  async "ES-045"() {
+    const authored = changeLamp(null, parseLampDesign("Bir mavi masa lambası tasarla"));
+    const design = { modelId: "lamp-v1", design: authored.current };
+    const previousReader = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); });
+      }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const glb = async () => {
+        const { scene } = await new GLTFLoader().parseAsync(
+          await exportCreativeGlb(makeCreativeScene("lamp-v1", "", undefined, undefined, design)), "");
+        scene.updateMatrixWorld(true);
+        const meshes = [];
+        scene.traverse(node => { if (node.isMesh) meshes.push({
+          matrix: node.matrixWorld.toArray(), points: Array.from(node.geometry.getAttribute("position").array),
+        }); });
+        return meshes;
+      };
+      const baseline = await glb();
+      const path = prepareLampCameraPath(design);
+      const frames = [0, 1500, 3000].map(time => path.preview(time));
+      assert.ok(frames.every(frame => frame?.length === 6 && frame.every(mesh => mesh.path.startsWith("M"))));
+      assert.equal(new Set(frames.map(frame => frame[0].path)).size, 3);
+      assert.deepEqual(frames[1], path.preview(1500));
+      const saved = JSON.parse(path.serialize());
+      assert.deepEqual(saved.frames, [0,1500,3000].map(time => path.frameAt(time)));
+      assert.ok(saved.frames.every(frame => frame.lookAt.every((coord, idx) => coord === saved.frames[0].lookAt[idx])));
+      assert.equal(new Set(saved.frames.map(frame => frame.position.join(","))).size, 3);
+      assert.ok(!("model" in saved) && !("meshes" in saved));
+      assert.equal(path.preview(-1), null);
+      const after = await glb();
+      assert.equal(baseline.length, 6);
+      assert.deepEqual(after, baseline);
+      return { positionsMs: saved.frames.map(frame => frame.atMs), projectedFrames: frames.length,
+        meshesUnchanged: baseline.length, pathStoredSeparately: true };
+    } finally { if (previousReader === undefined) delete globalThis.FileReader; else globalThis.FileReader = previousReader; }
+  },
   "ES-001": () => {
     const state = changeLamp(null, parseLampDesign("Bir mavi masa lambası tasarla"));
     const scene = makeCreativeScene("lamp-v1", lampDesignTitle(state.current));
