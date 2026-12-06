@@ -11,7 +11,7 @@ test("focus is explicit, current-scene only and does not remount camera or rende
   assert.match(panel, /aria-pressed=\{sceneFocused\}\s*onClick=\{\(\) => setFocusedScene\(sceneFocused \? null : sceneKey\)\}>Sahneye odaklan/);
   assert.match(panel, /showCameraControls && <aside[\s\S]+?<SceneCameraPreview key=\{sceneKey\}/);
   assert.match(panel, /new ResizeObserver\(resize\)/);
-  assert.match(panel, /\}, \[modelId, active, target, creative, toySceneState, sceneKey, reliefWidth, lampSceneState\]\);/);
+  assert.match(panel, /\}, \[modelId, active, target, creative, toySceneState, sceneKey, reliefWidth, lampSceneState, deskRevision\.side\]\);/);
 });
 
 test("focus puts camera and inspector below a larger model with short-height fallback", () => {

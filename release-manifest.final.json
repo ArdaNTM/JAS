@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T23:05:07.593924+00:00",
-  "git_commit": "d05b8b8a3a702da3110018a7a947b6b409be5463",
+  "generated_at": "2026-12-06T23:38:04.506207+00:00",
+  "git_commit": "2334bbaa12cdc685da0425764cfd5efe645d2c77",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:6bd284e7a5110338e954defa3c7063e8d61b27a13d2c6fcc702c7d28ec141418",
-  "file_count": 741,
+  "release_digest": "sha256:2634f9dcd02e4821caedcb7476392c43d528a78318d1674ec80d1da787623f44",
+  "file_count": 743,
   "files": [
     {
       "path": ".gitattributes",
@@ -222,7 +222,7 @@
     },
     {
       "path": "aura-ui/src/components/creativeGlb.ts",
-      "sha256": "8bf6444c87514374f6258cee6a9fea09e871cf8934165744b6d444560f49ff04"
+      "sha256": "8f058d55fb7b683b9f53b5158bbb182812458cc29ecbbf0b468daa20a99ee8a8"
     },
     {
       "path": "aura-ui/src/components/creativeMeshReview.ts",
@@ -246,7 +246,7 @@
     },
     {
       "path": "aura-ui/src/components/creativeScenes.ts",
-      "sha256": "ac3ff0836aff38a9f83350114728ac1862b119dd5989acf3238d13df5f5941ad"
+      "sha256": "0893aaba604e0fafbe56979dcf7274a4f1130c1f1d947357b7e00af5242a587a"
     },
     {
       "path": "aura-ui/src/components/creativeStl.ts",
@@ -286,7 +286,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "52f30e9ce24295040afc5946de96a7c667892105efcc0ea819a311a8bb4fce6f"
+      "sha256": "555a230499f7b58dca0b9f1df6d0823c77ff20dd2e5d5105b43ca82fc5b1f9f7"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -501,6 +501,10 @@
       "sha256": "5330d5c7c4fa67abdd648b1a1c3e3cce735ab4979a96bcf9c496d1c6407ea7ed"
     },
     {
+      "path": "aura-ui/src/components/officeDeskRevision.ts",
+      "sha256": "d7a2ff8f666e2962564d176fb255de21cba7074688b78b1a85a8c5ea80975058"
+    },
+    {
       "path": "aura-ui/src/components/OfflineImageExamplePanel.tsx",
       "sha256": "d6b77c5ddbdcd79caf85b23061c066d9c9776ff71a0c3ec93cdacb178539700e"
     },
@@ -539,6 +543,10 @@
     {
       "path": "aura-ui/src/components/ReviewedVoiceEdits.tsx",
       "sha256": "d4539051918f7fb02111bc858f7a41692fb1f3da59bd3bc49e39f5f7f76b5603"
+    },
+    {
+      "path": "aura-ui/src/components/RoomDeskPlacement.tsx",
+      "sha256": "47d6f860176f106707825b77c6f32752db175bdf65da7c0e776a600e4a53adef"
     },
     {
       "path": "aura-ui/src/components/SceneCameraPreview.tsx",

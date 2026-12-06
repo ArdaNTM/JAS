@@ -1,3 +1,4 @@
+import { ROOM_DESK, ROOM_DESK_ID, ROOM_DESK_LABEL, ROOM_FURNITURE_LABEL, ROOM_LABEL, type DeskSide } from "./officeDeskRevision.ts";
 import { DEFAULT_SHOULDER_WIDTH, SHOULDER_FRAME_ID, SHOULDER_SOCKETS } from "./toyShoulderAssembly.ts";
 import { DEFAULT_TOY_ARM_POSE, type ToyArmPose } from "./toyArmOperation.ts";
 import { makeRelief, reliefProfileFromTitle } from "./decorativeRelief.ts";
@@ -217,12 +218,12 @@ export function roomStyle(request: string) {
   return { ...style, layout: office ? "office" : studio ? "studio" : "lounge" } as const;
 }
 
-function makeRoom(request: string) {
+function makeRoom(request: string, deskSide: DeskSide = "right") {
   const style = roomStyle(request);
-  const model = group("İç mekân konsepti");
+  const model = group(ROOM_LABEL);
   const floor = group("Zemin ve halı");
   const shell = group("Duvar ve pencere");
-  const furniture = group("Mobilya ve yerleşim");
+  const furniture = group(ROOM_FURNITURE_LABEL);
   const details = group("Aydınlatma ve aksesuar");
   floor.userData.explodeDirection = [0,-1,0];
   shell.userData.explodeDirection = [-1,0,-1];
@@ -245,10 +246,10 @@ function makeRoom(request: string) {
     mesh.position.set(...pos); g.add(mesh);
     return mesh;
   };
-  function table(x: number, z: number, width: number, depth: number, y: number) {
-    box(furniture, wood, [width,.065,depth], [x,y,z]);
+  function table(x: number, z: number, width: number, depth: number, y: number, parent = furniture) {
+    box(parent, wood, [width,.065,depth], [x,y,z]);
     for (const dx of [-1,1]) for (const dz of [-1,1])
-      box(furniture, dark, [.045,y+.78,.045], [x+dx*(width/2-.08),(y-.84)/2,z+dz*(depth/2-.07)]);
+      box(parent, dark, [.045,y+.78,.045], [x+dx*(width/2-.08),(y-.84)/2,z+dz*(depth/2-.07)]);
   }
 
   box(floor, base, [3.7,.16,2.95], [0,-.96,0]);
@@ -269,11 +270,15 @@ function makeRoom(request: string) {
   for (const y of [-.254,.684]) box(shell, trim, [1.12,.043,.105], [.47,y,-1.28]);
 
   if (style.layout === "office") {
-    table(.55,-.77,1.40,.57,-.13);
-    box(furniture, dark, [.62,.34,.06], [.65,.121,-.91]).name = "Monitör";
-    box(furniture, lightGlass, [.56,.278,.018], [.65,.129,-.867]);
-    box(furniture, dark, [.27,.037,.13], [.65,-.08,-.85]);
-    box(furniture, trim, [.38,.023,.10], [.65,-.085,-.59]);
+    const desk = group(ROOM_DESK_LABEL);
+    desk.userData.roomDeskId = ROOM_DESK_ID;
+    desk.position.x = ROOM_DESK[deskSide] - ROOM_DESK.right;
+    furniture.add(desk);
+    table(ROOM_DESK.right, ROOM_DESK.z, ROOM_DESK.width, ROOM_DESK.depth, -.13, desk);
+    box(desk, dark, [.62,.34,.06], [.65,.121,-.91]).name = "Monitör";
+    box(desk, lightGlass, [.56,.278,.018], [.65,.129,-.867]);
+    box(desk, dark, [.27,.037,.13], [.65,-.08,-.85]);
+    box(desk, trim, [.38,.023,.10], [.65,-.085,-.59]);
     cylindrical(furniture, dark, .17,.24,.055,[.54,-.784,-.05]);
     cylindrical(furniture, dark, .029,.031,.29,[.54,-.604,-.05]);
     soft(furniture, accent, [.27,.065,.25], [.54,-.435,-.05]).name = "Ofis sandalyesi";
@@ -353,12 +358,12 @@ function makeLamp(request: string, state?: LampSceneState) {
   return model;
 }
 
-export function makeCreativeScene(modelId: CreativeModelId, request: string, sceneState?: ToyRobotSceneState, reliefWidth?: number, lampSceneState?: LampSceneState) {
+export function makeCreativeScene(modelId: CreativeModelId, request: string, sceneState?: ToyRobotSceneState, reliefWidth?: number, lampSceneState?: LampSceneState, deskSide?: DeskSide) {
   if (modelId === "toy-robot-v1") {
     const style = toyRobotRenderStyle(request, sceneState);
     return makeCharacter({ ...style, modern: false, robotic: true }, true, style.arms, style.shoulderWidth);
   }
-  if (modelId === "room-v1") return makeRoom(request);
+  if (modelId === "room-v1") return makeRoom(request, deskSide);
   if (modelId === "lamp-v1") return makeLamp(request, lampSceneState);
   if (modelId === "relief-v1") return makeRelief(reliefProfileFromTitle(request), reliefWidth);
   const style = creativeStyle(modelId, request);

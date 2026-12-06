@@ -1,3 +1,5 @@
+import RoomDeskPlacement from "./RoomDeskPlacement";
+import { applyDeskPlacement, ORIGINAL_DESK, undoDeskPlacement, type DeskRevision, type DeskSide } from "./officeDeskRevision";
 import LampCameraPathPanel from "./LampCameraPathPanel";
 import { lampDesignTitle, lampRenderStyle, lampSceneKey, resolveLampPartSelection, type LampPartId, type LampSceneState } from "./lampDesign";
 import { createSceneExportGate, type SceneExportTicket } from "../spatial/sceneExportGate";
@@ -31,7 +33,7 @@ import { getCylinderPose, wrapEngineCycle, type EngineStroke } from "./engineCyc
 import { reviewCreativePartMesh, type MeshReview } from "./creativeMeshReview";
 import { CreativeMeshReviewResult } from "./CreativeMeshReviewResult";
 import CreativePartRelationshipReview from "./CreativePartRelationshipReview";
-import { creativeParts, isCreativeModel, makeCreativeScene, type CreativeModelId } from "./creativeScenes";
+import { creativeParts, isCreativeModel, makeCreativeScene, roomStyle, type CreativeModelId } from "./creativeScenes";
 import { measureAssembledScene, type SceneExtents } from "./creativeSceneExtents";
 
 export type VisualizationModelId = CreativeModelId
@@ -266,8 +268,8 @@ function makeDefault() {
   return group;
 }
 
-function makeModel(id: VisualizationModelId, target: string, toySceneState?: ToyRobotSceneState, reliefWidth?: number, lampSceneState?: LampSceneState) {
-  if (isCreativeModel(id)) return makeCreativeScene(id, target, toySceneState, reliefWidth, lampSceneState);
+function makeModel(id: VisualizationModelId, target: string, toySceneState?: ToyRobotSceneState, reliefWidth?: number, lampSceneState?: LampSceneState, deskSide?: DeskSide) {
+  if (isCreativeModel(id)) return makeCreativeScene(id, target, toySceneState, reliefWidth, lampSceneState, deskSide);
   switch (id) {
     case "gear-v1": return makeGear();
     case "sphere-v1": return makeSphere();
@@ -359,11 +361,20 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const [flow, setFlow] = useState(false);
   const crankRef = useRef(0);
   const [handModeFor, setHandModeFor] = useState<string | null>(null);
+  const [deskEdit, setDeskEdit] = useState<{ target: string; revision: DeskRevision } | null>(null);
+  const office = creative === "room-v1" && roomStyle(target).layout === "office";
+  const deskRevision = office && deskEdit?.target === target ? deskEdit.revision : ORIGINAL_DESK;
+  useSceneExportCommit(() => { setDeskEdit(null); }, [active, target, modelId]);
+  const deskScope = useRef<{ target: string; revision: DeskRevision } | null>(null);
+  useSceneExportCommit(() => {
+    deskScope.current = active && office ? { target, revision: deskRevision } : null;
+    return () => { deskScope.current = null; };
+  }, [active, office, target, deskRevision]);
   const sceneKey = toySceneState && modelId === toySceneState.modelId
     ? modelId + ":design:" + toyRobotSceneKey(toySceneState)
     : lampSceneState && modelId === lampSceneState.modelId
     ? modelId + ":design:" + lampSceneKey(lampSceneState)
-    : modelId + ":target:" + target + (reliefWidth === undefined ? "" : ":width:" + reliefWidth);
+    : modelId + ":target:" + target + (reliefWidth === undefined ? "" : ":width:" + reliefWidth) + (office ? ":desk:" + deskRevision.side : "");
   const exportScene = active && creative ? sceneKey : null;
   useSceneExportCommit(() => {
     exportGate.select(exportScene);
@@ -484,10 +495,10 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       const stl = format === "stl";
       const { data, mime } = stl
         ? await import("./creativeStl").then(async ({ exportCreativeStl, STL_MEDIA_TYPE }) => ({
-          data: await exportCreativeStl(makeCreativeScene(creative, target, toySceneState, reliefWidth, lampSceneState)), mime: STL_MEDIA_TYPE,
+          data: await exportCreativeStl(makeCreativeScene(creative, target, toySceneState, reliefWidth, lampSceneState, deskRevision.side)), mime: STL_MEDIA_TYPE,
         }))
         : await import("./creativeGlb").then(async ({ exportCreativeGlb, GLB_MEDIA_TYPE }) => ({
-          data: await exportCreativeGlb(makeCreativeScene(creative, target, toySceneState, reliefWidth, lampSceneState)), mime: GLB_MEDIA_TYPE,
+          data: await exportCreativeGlb(makeCreativeScene(creative, target, toySceneState, reliefWidth, lampSceneState, deskRevision.side)), mime: GLB_MEDIA_TYPE,
         }));
       if (!exportGate.preparing(ticket)) return;
       if (stl) {
@@ -590,7 +601,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     grid.position.y = -1.5;
     scene.add(grid);
 
-    const model = makeModel(modelId, target, toySceneState, reliefWidth, lampSceneState);
+    const model = makeModel(modelId, target, toySceneState, reliefWidth, lampSceneState, deskRevision.side);
     scene.add(model);
     if (creative) {
       meshReviewModel.current = { scene: sceneKey, model };
@@ -964,7 +975,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       renderer.dispose();
       canvas.remove();
     };
-  }, [modelId, active, target, creative, toySceneState, sceneKey, reliefWidth, lampSceneState]);
+  }, [modelId, active, target, creative, toySceneState, sceneKey, reliefWidth, lampSceneState, deskRevision.side]);
 
   return (
     <div className="astral-hologram" data-scene-focus={sceneFocused}>
@@ -1119,6 +1130,22 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
             <ToyArmGlbExport key={sceneKey} target={target} sceneState={toySceneState} />}
           {active && !unavailable && creative === "toy-robot-v1" &&
             <ToyArmMotionPanel key={sceneKey} target={target} sceneState={toySceneState} />}
+          {active && office && <RoomDeskPlacement key={target} revision={deskRevision}
+            onApply={proposal => {
+              const scope = deskScope.current;
+              if (scope?.target !== target || scope.revision !== proposal.base) return;
+              setDeskEdit(previous => {
+                const current = previous?.target === target ? previous.revision : ORIGINAL_DESK;
+                const next = applyDeskPlacement(current, proposal);
+                return next === current ? previous : { target, revision: next };
+              });
+            }}
+            onUndo={expected => {
+              const scope = deskScope.current;
+              if (scope?.target !== target || scope.revision !== expected) return;
+              setDeskEdit(previous => previous?.target === target && previous.revision === expected
+                ? { target, revision: undoDeskPlacement(previous.revision) } : previous);
+            }} />}
           {active && creative === "lamp-v1" && lampSceneState &&
             <LampCameraPathPanel key={sceneKey} design={lampSceneState} />}
           {creative === "lamp-v1" && !lampIsSeparated && <>
