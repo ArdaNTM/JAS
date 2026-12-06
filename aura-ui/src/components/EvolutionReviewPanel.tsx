@@ -3,6 +3,8 @@ import OfflineImageExamplePanel from "./OfflineImageExamplePanel";
 import MemoryReflectionPanel from "./MemoryReflectionPanel";
 import ActivationReadinessPanel from "./ActivationReadinessPanel";
 import EvolutionSourceEvidence from "./EvolutionSourceEvidence";
+import EvolutionReviewComparison from "./EvolutionReviewComparison";
+import type { ReadyReview } from "./evolutionReviewDelta";
 import { quarantineEvidence } from "./quarantineEvidence";
 import {
   getDiscoveryProposals, getVerifiedEvolutionPackages,
@@ -10,7 +12,7 @@ import {
   type DiscoveryProposal, type StaticEvolutionPackage,
 } from "../api/client";
 
-import { fetchEvolutionSnapshot, type ReviewSnapshot } from "./evolutionReviewSnapshot";
+import { fetchEvolutionSnapshot, REVIEW_ACCESS, type ReviewSnapshot } from "./evolutionReviewSnapshot";
 import { createEvolutionStatusMonitor, type MonitorState } from "./evolutionStatusMonitor";
 
 /**
@@ -24,6 +26,7 @@ export default function EvolutionReviewPanel() {
   const reviewRequest = useRef<AbortController | null>(null);
   const discoveryGeneration = useRef(0);
   const tree = snapshot?.kind === "ready" ? snapshot : null;
+  const [comparisonBaseline, setComparisonBaseline] = useState<ReadyReview | null>(null);
   const drafts = tree?.drafts ?? [];
   const [message, setMessage] = useState("Gelişim incelemesi yalnızca görüntüleme modundadır.");
   const [exportNotice, setExportNotice] = useState("");
@@ -81,6 +84,7 @@ export default function EvolutionReviewPanel() {
     setExportNotice("");
     const result = await fetchEvolutionSnapshot(controller.signal);
     if (controller.signal.aborted || reviewRequest.current !== controller) return;
+    if (result.kind !== "ready" && result.message === REVIEW_ACCESS) setComparisonBaseline(null);
     setSnapshot(result);
     setMessage(result.kind === "ready" ? "Kaynak kanıtlı hedefler; yetkilendirme verilmedi." : result.message);
     setLoading(false);
@@ -155,7 +159,7 @@ export default function EvolutionReviewPanel() {
           onClick={() => {
             setExpanded(!expanded);
             if (!expanded) void refresh();
-            else { reviewRequest.current?.abort(); setSnapshot(null); setLoading(false); }
+            else { reviewRequest.current?.abort(); setSnapshot(null); setComparisonBaseline(null); setLoading(false); }
           }}
           className="rounded border border-cyan-800 px-3 py-2 text-cyan-300 hover:border-cyan-400"
         >
@@ -174,6 +178,9 @@ export default function EvolutionReviewPanel() {
               {tree ? "İncelemeyi yenile" : "İncelemeyi yeniden dene"}
             </button>
           </div>
+          <EvolutionReviewComparison baseline={comparisonBaseline} current={tree}
+            onPin={() => { if (tree && !loading) setComparisonBaseline(tree); }}
+            onClear={() => setComparisonBaseline(null)} />
           {tree && (
             <>
               <div className="flex flex-wrap gap-4 text-cyan-300">
