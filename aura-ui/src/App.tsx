@@ -976,15 +976,18 @@ export default function App() {
       || replay.active || ["processing", "responding", "speaking", "listening"].includes(visibleSessionState),
     fullDuplex.operationalNotice);
 
-  function insertVoiceReview(destination: "chat" | "task", reviewed: string) {
-    if (!voiceReview || blocked) return;
+  function insertVoiceReview(destination: "chat" | "task", reviewed: string, keepReview = false): boolean {
+    if (!voiceReview || blocked) return false;
     const next = appendReviewedText(destination === "chat" ? chatDraft : command, reviewed);
-    if (next === null) return;
+    if (next === null) return false;
     if (destination === "chat") setChatDraft(next);
     else { setCommand(next); setVoiceTaskDraft(true); }
     setComposerMode(destination);
-    setVoiceReview(null);
-    commandInputRef.current?.focus();
+    if (!keepReview) {
+      setVoiceReview(null);
+      commandInputRef.current?.focus();
+    }
+    return true;
   }
   function navigateHudShortcut(shortcut: VoiceHudShortcut) {
     // Keep this a closed, UI-only switch. Never forward a recognized shortcut to Core.
@@ -1099,6 +1102,7 @@ export default function App() {
           chatDraft={chatDraft} taskDraft={command}
           onChat={reviewed => insertVoiceReview("chat", reviewed)} onTask={reviewed => insertVoiceReview("task", reviewed)}
           onDiscard={() => setVoiceReview(null)} onShortcut={applyVoiceHudShortcut}
+          onSelection={(destination, part) => insertVoiceReview(destination, part, true)}
           onShelfPreview={edit => {
             if (!voiceReview || blocked) return;
             clearArmQuestion();

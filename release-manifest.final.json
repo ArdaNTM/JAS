@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T12:35:07.883250+00:00",
-  "git_commit": "defc5722372f098abaf8f7cd55b3667ab9034bf9",
+  "generated_at": "2026-12-06T13:05:37.971858+00:00",
+  "git_commit": "17c32178cf9ea6613a116641539f2fc1497cf780",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:041f071bfcbe66ffa42c07072ccfccbbb87ec08bbee23585b6cf0d91fac450f7",
-  "file_count": 678,
+  "release_digest": "sha256:eec1496bfa9ae8f505948b6bb6564fe544b3bac51a3922114358a417c8b93849",
+  "file_count": 679,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "4ad25518e32401f73b3166565d4372577992d84e3d8e39ac0cd85385a9d847a7"
+      "sha256": "03d99190cae24c842f78a78458efd6c1938d9551d72e486e9cd08bc99a93aa09"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -501,8 +501,12 @@
       "sha256": "6e393832f2111a8dfbcc43dd2fcf6e1108817777ecc087cde530319157867205"
     },
     {
+      "path": "aura-ui/src/components/VoiceSelectionHandoff.tsx",
+      "sha256": "cd37eaf38130aba84a22e5808a04e42ee0c3698c9c13ce1119080fe4b9385d14"
+    },
+    {
       "path": "aura-ui/src/components/VoiceTranscriptReview.tsx",
-      "sha256": "78082a14af269d8734dfa3119b661a07361a29effe0f48ad4e8dba5033113656"
+      "sha256": "b7fbd7f3dc6b92870fb4ff843841613101c1662b31c79b2f4b7eca343763f109"
     },
     {
       "path": "aura-ui/src/developer/localPatchReview.ts",
@@ -818,7 +822,7 @@
     },
     {
       "path": "aura-ui/src/voice/reviewTranscript.ts",
-      "sha256": "2c3dcf0d073b25a2c6217667d8ffb1a55b49dcb87d13d36bc2fe75c92e626c41"
+      "sha256": "35446d2e9aafb7866996b581c0f3ee912a601a20900375bd3b42dfd4c3717f9b"
     },
     {
       "path": "aura-ui/src/voice/sessionState.ts",

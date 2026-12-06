@@ -55,3 +55,18 @@ export function composerSubmitKey(event: Readonly<{
   return event.key === "Enter" && event.keyCode !== 229 && !event.isComposing
     && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat;
 }
+
+export type ReviewedSelection = Readonly<{ snapshot: string; part: string }>;
+type SelectionEditor = Pick<HTMLTextAreaElement, "value" | "selectionStart" | "selectionEnd">;
+
+/** Read the explicit corrected selection as shown in the textarea; never split a grapheme. */
+export function readReviewedSelection(editor: SelectionEditor, snapshot: string): ReviewedSelection | null {
+  const { value, selectionStart: start, selectionEnd: end } = editor;
+  if (value !== snapshot.replace(/\r\n?/gu, "\n") || value.length > COMPOSER_TEXT_LIMIT
+    || !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start || end > value.length) return null;
+  if (typeof Intl.Segmenter !== "function") return null;
+  const segments = new Intl.Segmenter("tr", { granularity: "grapheme" }).segment(value);
+  if (segments.containing(start)?.index !== start || (end < value.length && segments.containing(end)?.index !== end)) return null;
+  const part = value.slice(start, end).trim();
+  return /[\p{L}\p{N}]/u.test(part) ? { snapshot, part } : null;
+}
