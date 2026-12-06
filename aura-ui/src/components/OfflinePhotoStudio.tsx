@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { drawPhotoComparison, encodeEditedPhoto, type PhotoClippingStats, type PhotoDifferenceStats } from "../image/photoPixelComparison";
-import { DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, readPhotoHeader, type PhotoAdjustments, type PhotoMode } from "../image/offlinePhoto";
+import { DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, readPhotoHeader, type PhotoMode } from "../image/offlinePhoto";
+import { addPhotoAdjustment, beginPhotoHistory, closePhotoAdjustmentGroup, DEFAULT_PHOTO_ADJUSTMENTS,
+  stepPhotoAdjustment } from "../image/photoAdjustmentHistory";
 
-const defaults: PhotoAdjustments & { softLight: typeof DEFAULT_SOFT_LIGHT } = {
-  mode: "original", brightness: 0, contrast: 0, softLight: DEFAULT_SOFT_LIGHT,
-};
 const modes: Array<[PhotoMode, string]> = [
   ["original", "Doğal"], ["grayscale", "Gri ton"], ["warm", "Sıcak"], ["cool", "Soğuk"],
 ];
@@ -39,16 +38,30 @@ export function PhotoClippingControl({ show, busy, onToggle, stats }: {
   </section>;
 }
 
+export function PhotoAdjustmentHistoryControls({ undo, redo, busy, onStep, buttonClass }: {
+  undo: boolean; redo: boolean; busy: boolean; onStep: (direction: "undo" | "redo") => void; buttonClass: string;
+}) {
+  return <div role="group" aria-label="Görsel düzenleme geçmişi" className="flex flex-wrap gap-2">
+    <button className={buttonClass} type="button" disabled={busy || !undo}
+      onClick={() => { if (!busy && undo) onStep("undo"); }}>Geri al</button>
+    <button className={buttonClass} type="button" disabled={busy || !redo}
+      onClick={() => { if (!busy && redo) onStep("redo"); }}>Yinele</button>
+    <small>Son 16 düzenleme bu görsel açıkken geri alınabilir.</small>
+  </div>;
+}
+
 export default function OfflinePhotoStudio() {
   const before = useRef<HTMLCanvasElement>(null);
   const after = useRef<HTMLCanvasElement>(null);
   const generation = useRef(0);
   const [source, setSource] = useState<ImageData | null>(null);
-  const [settings, setSettings] = useState(defaults);
+  const revision = useRef(0);
+  const [history, setHistory] = useState(beginPhotoHistory);
+  const settings = history.current;
   const [previewMode, setPreviewMode] = useState<"edited" | "difference" | "clipping">("edited");
   const showDifference = previewMode === "difference";
   const showClipping = previewMode === "clipping";
-  const [comparison, setComparison] = useState<{ source: ImageData; settings: typeof defaults; mode: typeof previewMode; stats: PhotoDifferenceStats | null; clipping: PhotoClippingStats | null } | null>(null);
+  const [comparison, setComparison] = useState<{ source: ImageData; settings: typeof DEFAULT_PHOTO_ADJUSTMENTS; mode: typeof previewMode; stats: PhotoDifferenceStats | null; clipping: PhotoClippingStats | null } | null>(null);
   const matchingComparison = comparison && comparison.source === source && comparison.settings === settings && comparison.mode === previewMode
     ? comparison : null;
   const [busy, setBusy] = useState(false);
@@ -80,7 +93,7 @@ export default function OfflinePhotoStudio() {
     setComparison(null);
     setBusy(false);
     setError("");
-    setSettings(defaults);
+    setHistory(beginPhotoHistory());
   }
 
   async function load(file: File) {
@@ -111,7 +124,7 @@ export default function OfflinePhotoStudio() {
         setSource(ctx.getImageData(0, 0, canvas.width, canvas.height));
         setPreviewMode("edited");
         setComparison(null);
-        setSettings(defaults);
+        setHistory(beginPhotoHistory());
       } finally {
         bitmap.close();
       }
@@ -124,10 +137,10 @@ export default function OfflinePhotoStudio() {
   }
 
   function download() {
-    const token = generation.current;
+    const token = generation.current, edit = revision.current;
     if (!source || busy) return;
     if (!encodeEditedPhoto(source, settings, blob => {
-      if (token !== generation.current) return;
+      if (token !== generation.current || edit !== revision.current) return;
       if (!blob) { setError("PNG oluşturulamadı."); return; }
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -137,6 +150,21 @@ export default function OfflinePhotoStudio() {
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     })) setError("Dışa aktarma hazırlanamadı.");
   }
+
+  function adjust(update: (value: typeof settings) => typeof settings, group: string | null = null) {
+    if (busy) return;
+    revision.current++;
+    setHistory(current => addPhotoAdjustment(current, update(current.current), group));
+  }
+
+  function step(direction: "undo" | "redo") {
+    if (busy) return;
+    revision.current++;
+    setHistory(current => stepPhotoAdjustment(current, direction));
+  }
+
+  const endGroup = () => setHistory(closePhotoAdjustmentGroup);
+  const sliderEnd = { onBlur: endGroup, onPointerUp: endGroup, onPointerCancel: endGroup, onKeyUp: endGroup };
 
   const ctl = "rounded border border-cyan-800 px-3 py-2 text-cyan-200 disabled:opacity-50";
   return (
@@ -173,22 +201,28 @@ export default function OfflinePhotoStudio() {
           onToggle={show => setPreviewMode(show ? "difference" : "edited")} />
         <PhotoClippingControl show={showClipping} busy={busy} stats={matchingComparison?.clipping ?? null}
           onToggle={show => setPreviewMode(show ? "clipping" : "edited")} />
-        <fieldset className="grid gap-3 sm:grid-cols-3">
+        <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-3">
           <legend className="mb-2 text-cyan-200">Düzenleme araçları</legend>
           <label className="space-y-1">Renk tonu
             <select className="block w-full rounded border border-cyan-900 bg-slate-950 p-2" value={settings.mode}
-              onChange={(e) => setSettings({ ...settings, mode: e.target.value as PhotoMode })}>
+              onChange={(event) => {
+                const mode = event.currentTarget.value as PhotoMode;
+                adjust(current => ({ ...current, mode }));
+              }}>
               {modes.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
             </select>
           </label>
           {([["brightness", "Parlaklık"], ["contrast", "Kontrast"]] as const).map(([field, label]) => (
             <label key={field}>{label}: {settings[field]}
               <input className="block w-full" type="range" min={-100} max={100} value={settings[field]}
-                onChange={(event) => setSettings({ ...settings, [field]: event.currentTarget.valueAsNumber })} />
+                {...sliderEnd} onChange={(event) => {
+                  const value = event.currentTarget.valueAsNumber;
+                  adjust(current => ({ ...current, [field]: value }), field);
+                }} />
             </label>
           ))}
         </fieldset>
-        <fieldset className="rounded border border-cyan-950 p-3">
+        <fieldset disabled={busy} className="rounded border border-cyan-950 p-3">
           <legend className="px-1 text-cyan-200">Bölgesel yumuşak ışık · 2B</legend>
           <p className="mb-3 text-slate-400">Seçtiğin bölgeyi kademeli aydınlatır veya koyulaştırır. Sahnenin derinliğini ya da gerçek gölgelerini hesaplamaz.</p>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -201,18 +235,20 @@ export default function OfflinePhotoStudio() {
               <label key={field}>{label}: {settings.softLight[field]}
                 <input className="block w-full" type="range" min={min} max={100}
                   value={settings.softLight[field]}
-                  onChange={(event) => {
+                  {...sliderEnd} onChange={(event) => {
                     const value = event.currentTarget.valueAsNumber;
-                    setSettings(current => ({ ...current, softLight: { ...current.softLight, [field]: value } }));
+                    adjust(current => ({ ...current, softLight: { ...current.softLight, [field]: value } }), "softLight." + field);
                   }} />
               </label>
             ))}
           </div>
           <button type="button" className={ctl + " mt-3"} onClick={() =>
-            setSettings(current => ({ ...current, softLight: DEFAULT_SOFT_LIGHT }))}>Yalnız ışığı sıfırla</button>
+            adjust(current => ({ ...current, softLight: DEFAULT_SOFT_LIGHT }))}>Yalnız ışığı sıfırla</button>
         </fieldset>
+        <PhotoAdjustmentHistoryControls undo={history.past.length > 0} redo={history.future.length > 0}
+          busy={busy} onStep={step} buttonClass={ctl} />
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={ctl} onClick={() => setSettings(defaults)}>Ayarları sıfırla</button>
+          <button className={ctl} type="button" disabled={busy} onClick={() => adjust(() => DEFAULT_PHOTO_ADJUSTMENTS)}>Ayarları sıfırla</button>
           <button type="button" className={ctl} onClick={download} disabled={busy}>PNG kopyasını indir</button>
         </div>
       </>}
