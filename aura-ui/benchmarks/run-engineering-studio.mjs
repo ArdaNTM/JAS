@@ -1,3 +1,5 @@
+import { parseDecorativeReliefBrief, reliefOutline, reliefTitle } from "../src/components/decorativeRelief.ts";
+import { reviewExtrusionCaps } from "../src/components/extrusionCapReview.ts";
 import { confirmPedestalMargin, parsePedestalMarginCommand, previewPedestalMargin } from "../src/spatial/envelopePedestalCommand.ts";
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
@@ -750,6 +752,52 @@ const cases = {
       }
       assert.deepEqual(measured, [[5.25, 5.25, 5.25, 5.25], [4.75, 15.25, 25, 9]]);
       return { appliedAndUndoneMarginsMm: measured, unchangedVerticalGapMm: 2.5 };
+    } finally {
+      if (previous === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = previous;
+    }
+  },
+
+  "ES-024": async () => {
+    const previous = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const results = [];
+      for (const [command, concave] of [["mavi daireden dekoratif rozet tasarla", false],
+        ["mavi yapraktan dekoratif rozet tasarla", true]]) {
+        const profile = parseDecorativeReliefBrief(command);
+        const outline = reliefOutline(profile);
+        const count = outline.length;
+        const expected = Math.abs(outline.reduce((sum, [x, y], i) => {
+          const [u, v] = outline[(i + 1) % count]; return sum + x*v - y*u;
+        }, 0)) / 2;
+        assert.equal(outline.some(([x, y], i) => {
+          const [u, v] = outline[(i + 1) % count], [w, k] = outline[(i + 2) % count];
+          return (u-x)*(k-v) - (v-y)*(w-u) < 0;
+        }), concave);
+        const scene = makeCreativeScene("relief-v1", reliefTitle(profile));
+        const report = reviewExtrusionCaps(scene.children[0]);
+        near(report.areaFront, expected); near(report.areaBack, expected); near(report.depth, .14);
+        const loaded = readLocalGlbModel(await exportCreativeGlb(scene));
+        assert.equal(loaded.parts.length, 3);
+        const points = loaded.parts[0].points;
+        const z = points.map(p => p[2]);
+        const bottom = Math.min(...z), top = Math.max(...z);
+        near(top - bottom, .14);
+        let reopenedArea = 0;
+        for (let i = 0; i < points.length; i += 3) {
+          const [a,b,c] = points.slice(i, i + 3);
+          if ([a,b,c].every(p => Math.abs(p[2] - top) < 1e-6)) {
+            reopenedArea += Math.abs((b[0]-a[0])*(c[1]-a[1]) - (c[0]-a[0])*(b[1]-a[1])) / 2;
+          }
+        }
+        near(reopenedArea, expected);
+        results.push({ outline: profile.outline, concave, modelDepth: report.depth,
+          outlineArea: expected, measuredCap: report.areaFront, reopenedArea });
+      }
+      return { profiles: results };
     } finally {
       if (previous === undefined) delete globalThis.FileReader;
       else globalThis.FileReader = previous;
