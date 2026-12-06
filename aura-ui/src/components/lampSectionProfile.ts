@@ -1,6 +1,6 @@
 import { InstancedMesh, Mesh, SkinnedMesh, Vector3, type Object3D } from "three";
 import { makeCreativeScene } from "./creativeScenes.ts";
-import { lampRenderStyle } from "./lampDesign.ts";
+import { lampRenderStyle, type LampSceneState } from "./lampDesign.ts";
 
 type Point = readonly [number, number];
 type Profile = { points: Point[]; width: number; depth: number; area: number };
@@ -97,10 +97,10 @@ export function readLampPlanes(root: Object3D, scale: number) {
     ? rows.map(row => ({ ...row, profile: row.profile! })) : null;
 }
 
-export function previewLampPlanes(title: string) {
-  const style = lampRenderStyle(title);
+export function previewLampPlanes(title: string, state?: LampSceneState) {
+  const style = lampRenderStyle(title, state);
   if (style.separated) return null;
-  const root = makeCreativeScene("lamp-v1", title);
+  const root = makeCreativeScene("lamp-v1", title, undefined, undefined, state);
   const materials = new Set<Mesh["material"]>();
   try { return readLampPlanes(root, style.scale); }
   finally {

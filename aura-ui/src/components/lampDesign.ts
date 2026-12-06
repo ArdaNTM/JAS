@@ -11,12 +11,13 @@ export const LAMP_PARTS = [
 export const LAMP_BODY_SHAFT = { id: "lamba-govde-cubuk", label: "Gövde çubuğu", parent: LAMP_PARTS[1] } as const;
 export type LampPartId = typeof LAMP_PARTS[number]["id"];
 export type LampArrangement = "assembled" | "separated";
-type Lamp = { color: Color; scale: number; shadeWidth: number; bodyLength?: number; arrangement?: LampArrangement };
+export type LampDesign = Readonly<{ color: Color; scale: number; shadeWidth: number; bodyLength?: number; arrangement?: LampArrangement }>;
+export type LampSceneState = Readonly<{ modelId: "lamp-v1"; design: LampDesign }>;
 type Command = { kind: "new"; color: Color } | { kind: "color"; color: Color }
   | { kind: "body-length"; length: number; expected?: number }
   | { kind: "select-part"; partId: LampPartId }
   | { kind: "scale"; delta: number } | { kind: "shade"; width: number } | { kind: "arrangement"; value: LampArrangement } | { kind: "undo" | "redo" };
-export type LampHistory = DesignHistory<Lamp>;
+export type LampHistory = DesignHistory<LampDesign>;
 
 const modelHundredths = (whole: string, fraction?: string) =>
   Number(whole) * 100 + Number((fraction ?? "").padEnd(2, "0"));
@@ -64,7 +65,7 @@ export function changeLamp(history: LampHistory | null, command: Command): LampH
   if (!history) return null;
   if (command.kind === "undo" || command.kind === "redo") return moveRevision(history, command.kind);
   const { current } = history;
-  let next: Lamp;
+  let next: LampDesign;
   if (command.kind === "color") next = { ...current, color: command.color };
   else if (command.kind === "scale") {
     const scale = boundedDesignScale(current.scale, command.delta);
@@ -89,21 +90,44 @@ export function changeLamp(history: LampHistory | null, command: Command): LampH
 }
 
 const validBodyLength = (length: number) => Number.isInteger(length) && length >= LAMP_BODY_LENGTH.min && length <= LAMP_BODY_LENGTH.max;
-export const lampBodyLength = (lamp: Lamp) => lamp.bodyLength ?? LAMP_BODY_LENGTH.standard;
+export const lampBodyLength = (lamp: LampDesign) => lamp.bodyLength ?? LAMP_BODY_LENGTH.standard;
 const validShadeWidth = (width: number) => Number.isInteger(width) && width >= SHADE_WIDTH.min && width <= SHADE_WIDTH.max;
 export const formatShadeWidth = (width: number) => (width / 100).toFixed(2).replace(".", ",");
 
-export const lampDesignTitle = ({ color, scale, shadeWidth, arrangement, bodyLength }: Lamp) =>
+export const lampDesignTitle = ({ color, scale, shadeWidth, arrangement, bodyLength }: LampDesign) =>
   `Masa lambası · ${color} · ölçek %${scale}` + (shadeWidth === SHADE_WIDTH.standard ? "" : ` · abajur ${formatShadeWidth(shadeWidth)} model birimi`)
     + (bodyLength === undefined || bodyLength === LAMP_BODY_LENGTH.standard ? "" : ` · gövde çubuğu ${formatShadeWidth(bodyLength)} model birimi`)
     + (arrangement === "separated" ? " · parçalar ayrı" : "");
 
-export function lampRenderStyle(target: string) {
+const defaultLampStyle = () => ({
+  color: colors.beyaz, scale: 1, shadeWidth: SHADE_WIDTH.standard / 100,
+  bodyLength: LAMP_BODY_LENGTH.standard / 100, separated: false,
+});
+
+/** A typed design wins over presentation text; title parsing is legacy only. */
+export function lampRenderStyle(target: string, sceneState?: LampSceneState) {
+  if (sceneState) {
+    const design = sceneState.design;
+    if (sceneState.modelId !== "lamp-v1" || !design || !colorName(design.color)
+      || !Number.isInteger(design.scale) || design.scale < 50 || design.scale > 200
+      || !validShadeWidth(design.shadeWidth) || !validBodyLength(lampBodyLength(design))
+      || (design.arrangement !== undefined && design.arrangement !== "assembled" && design.arrangement !== "separated")) {
+      return defaultLampStyle();
+    }
+    return { color: colors[design.color], scale: design.scale / 100, shadeWidth: design.shadeWidth / 100,
+      bodyLength: lampBodyLength(design) / 100, separated: design.arrangement === "separated" };
+  }
   const match = /^Masa lambası · (mavi|kırmızı|yeşil|sarı|beyaz) · ölçek %(\d{2,3})(?: · abajur ([0-9]),([0-9]{2}) model birimi)?(?: · gövde çubuğu ([0-9]),([0-9]{2}) model birimi)?( · parçalar ayrı)?$/.exec(target);
   const scale = Number(match?.[2]);
   const shadeWidth = match?.[3] === undefined ? SHADE_WIDTH.standard : Number(match[3]) * 100 + Number(match[4]);
   const bodyLength = match?.[5] === undefined ? LAMP_BODY_LENGTH.standard : modelHundredths(match[5], match[6]);
   return match && colorName(match[1]) && scale >= 50 && scale <= 200 && validShadeWidth(shadeWidth) && validBodyLength(bodyLength)
     ? { color: colors[match[1]], scale: scale / 100, shadeWidth: shadeWidth / 100, bodyLength: bodyLength / 100, separated: Boolean(match[7]) }
-    : { color: colors.beyaz, scale: 1, shadeWidth: SHADE_WIDTH.standard / 100, bodyLength: LAMP_BODY_LENGTH.standard / 100, separated: false };
+    : defaultLampStyle();
+}
+
+/** Identity is effective geometry, not localized labels or object identity. */
+export function lampSceneKey(sceneState: LampSceneState) {
+  const { color, scale, shadeWidth, bodyLength, separated } = lampRenderStyle("", sceneState);
+  return [color, scale, shadeWidth, bodyLength, separated].join(":");
 }
