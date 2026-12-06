@@ -1,13 +1,13 @@
 # Engineering Studio kıyası, sürüm 1
 
-68 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-068 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
+69 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-069 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
 
 ```sh
 cd aura-ui
 node --disable-warning=ExperimentalWarning --experimental-strip-types benchmarks/run-engineering-studio.mjs
 ```
 
-- **Otomatik:** Yirmi üç sabit görev. Sentetik düzeltilmiş Türkçe metin el ile girilen 3B komutla aynı koda ulaşır. Lamba parçası/ölçüsü/geri alma, robot ölçeği, GLB yazıp yerel okuyucuda açma ve GLB içindeki grup adları, gerçek STL yeniden okuma ve izinli komutun sınırı ve seçili abajurun açık yüzey kontrolü ölçülür. Node ortamında GLB FileReader uyumluluk katmanı vardır; gerçek tarayıcı ve mikrofon çalıştırılmaz.
+- **Otomatik:** Yirmi altı sabit görev. Sentetik düzeltilmiş Türkçe metin el ile girilen 3B komutla aynı koda ulaşır. Lamba parçası/ölçüsü/geri alma, robot ölçeği, GLB yazıp yerel okuyucuda açma ve GLB içindeki grup adları, gerçek STL yeniden okuma ve izinli komutun sınırı ve seçili abajurun açık yüzey kontrolü ölçülür. Node ortamında GLB FileReader uyumluluk katmanı vardır; gerçek tarayıcı ve mikrofon çalıştırılmaz.
 - **Üretim girişi:** Kullanıcı arayüzü veya henüz uygulanmamış gerçek iş akışı gerektirir. Her görevin adımı ve ayrı kanıtı listelenir. Destek eksikse sonuç «çalıştırılmadı» kalmalıdır.
 - **Donanım:** Windows, gerçek mikrofon, kamera veya yerel GPU gerektiren işler. Kullanıcı donanımı veya izinleri program tarafından kullanılmaz.
 
@@ -48,3 +48,5 @@ ES-066 sentetik olarak yanlış algılanan Türkçe ses metnini düzeltip sayıy
 ES-067 incelenen raf ölçülerinin taşınabilir JSON dosyasından okunmasını, onaydan önce değişiklik yapılmamasını, oturumda geri alınmasını ve yeniden açılan GLB’de 440 × 120 × 253 mm ölçüyü doğrular. Sonuç 24/67 otomatik başarılı, 43 görev çalıştırılmadı. Fiziksel üretim, gerçek Windows dosya seçici ve indirme ayrıca doğrulanmalıdır.
 
 ES-068 yalnız sağ oyuncak kolunu, %120 ölçek ve 30° omuz dönüşü sonrasında GLB olarak yeniden açar. Sağ kol kimliği ve iki ağ kalır; diğer parçalar yoktur. Birleşik sahnedeki iki uç gerçek ağdan karşılaştırılır. 25/68 görev otomatik doğrulandı; kalan 43 görev çalıştırılmadı. Fiziksel ölçek, üretim ve Windows indirmesi doğrulanmadı.
+
+ES-069 üç parçalı masa rafı ve kutu-kaide maketinin altı dik açılı eksen dizilimini karşılaştırır. Verilen iki alana mevcut yönelimde sığmaz; her örnekte yalnız Z, Y, X dizilimi yeterlidir. Ayrı bir ağ kopyası Y ekseninde 90° çevrilip yeniden ölçülür. Kaynak yönelimi değişmez. Sonuç 26/69 otomatik başarılı, 43 görev çalıştırılmadı. Fiziksel yerleşim, çarpışma ve canlı Windows arayüzü doğrulanmadı.

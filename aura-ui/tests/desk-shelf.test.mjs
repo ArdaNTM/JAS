@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { designDeskShelf, reviewDeskShelfDimensions, SAMPLE_SHELF } from "../src/spatial/deskShelf.ts";
+import { inspectAssemblyOrientations } from "../src/spatial/assemblyEnvelopeFit.ts";
+import { makeDeskShelf, designDeskShelf, reviewDeskShelfDimensions, SAMPLE_SHELF } from "../src/spatial/deskShelf.ts";
 
 import { startGeometryHistory, stepGeometryRevision } from "../src/spatial/geometryRevisionHistory.ts";
 
@@ -44,6 +45,21 @@ test("production shelf panel keeps its export gated behind the Turkish review", 
     const reviewed = renderToStaticMarkup(createElement(DeskShelfFront, { draft: designDeskShelf(SAMPLE_SHELF) }));
     assert.match(reviewed, /330 × 105 mm/);
     assert.equal([...reviewed.matchAll(/<rect/g)].length, 3);
+    const { default: Fit, AssemblyOrientationResults } = await server.ssrLoadModule("/src/components/AssemblyEnvelopeFit.tsx");
+    const shelf = makeDeskShelf(designDeskShelf(SAMPLE_SHELF));
+    const initialFit = renderToStaticMarkup(createElement(Fit, { build: () => { throw Error("Render must not build mesh"); } }));
+    assert.match(initialFit, /Dik açılı diğer yönelimleri karşılaştır/);
+    assert.doesNotMatch(initialFit, /eksen diziliminde ağ sınırları/);
+    try {
+      const results = inspectAssemblyOrientations(shelf, { width: 215, height: 125, depth: 410 }, true);
+      const html = renderToStaticMarkup(createElement(AssemblyOrientationResults, { results }));
+      assert.match(html, /1 \/ 6 eksen diziliminde/);
+      assert.match(html, /Z, Y, X: Sığıyor/);
+      assert.match(html, /X: 5 mm pay; Y: 5 mm pay; Z: 10 mm pay/);
+      assert.match(html, /Model döndürülmez/);
+    } finally {
+      shelf.traverse(node => { if (node.isMesh) { node.geometry.dispose(); node.material.dispose(); } });
+    }
   } finally { await server.close(); }
 });
 

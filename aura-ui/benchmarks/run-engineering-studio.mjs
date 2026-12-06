@@ -6,7 +6,7 @@ import { designDeskShelf, makeDeskShelf, reviewDeskShelfDimensions, SAMPLE_SHELF
 import { confirmShelfDimensionCommand, parseShelfDimensionCommand, previewShelfDimensionCommand } from "../src/spatial/deskShelfCommand.ts";
 import { applyDeskShelfProject, previewDeskShelfProject, saveDeskShelfProject } from "../src/spatial/deskShelfProject.ts";
 import { startGeometryHistory, stepGeometryRevision } from "../src/spatial/geometryRevisionHistory.ts";
-import { inspectAssemblyEnvelope } from "../src/spatial/assemblyEnvelopeFit.ts";
+import { inspectAssemblyEnvelope, inspectAssemblyOrientations } from "../src/spatial/assemblyEnvelopeFit.ts";
 import { reviewCreativePartMesh } from "../src/components/creativeMeshReview.ts";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { DEMO_REFERENCE_MM, DEMO_VIEWS, estimateOrthographicEnvelope, projectEnvelope } from "../src/spatial/orthographicEnvelope.ts";
@@ -635,6 +635,40 @@ const cases = {
     } finally {
       if (previousReader === undefined) delete globalThis.FileReader;
       else globalThis.FileReader = previousReader;
+    }
+  },
+  "ES-069": () => {
+    const shelf = makeDeskShelf(designDeskShelf(SAMPLE_SHELF));
+    const box = createEnvelopeMockup({ width: 80, height: 50, depth: 30 });
+    const pedestal = makePedestalAssembly(box, { width: 90, depth: 40, x: 15, z: 0, lift: 3 }).assembly;
+    try {
+      const exercise = (assembly, area) => {
+        const before = new Box3().setFromObject(assembly, true);
+        const rows = inspectAssemblyOrientations(assembly, area, true);
+        assert.equal(rows.length, 6);
+        assert.equal(new Set(rows.map(row => row.order.join("-"))).size, 6);
+        assert.equal(rows[0].fits, false);
+        assert.equal(inspectAssemblyOrientations(assembly, area, false).length, 1);
+        assert.equal(inspectAssemblyOrientations(assembly, { ...area, depth: NaN }, true), null);
+        const fitting = rows.filter(row => row.fits);
+        assert.deepEqual(fitting.map(row => row.order), [["depth", "height", "width"]]);
+        // Independently rotate a separate copy by 90° about Y and measure real vertices.
+        const actualTurn = new Group();
+        actualTurn.rotation.y = Math.PI / 2;
+        actualTurn.add(assembly.clone(true));
+        const physicallyRotatedCopy = new Box3().setFromObject(actualTurn, true).getSize(new Vector3()).toArray();
+        fitting[0].axes.forEach((axis, i) => near(axis.required, physicallyRotatedCopy[i] * 1000));
+        assert.ok(new Box3().setFromObject(assembly, true).equals(before));
+        assert.deepEqual(assembly.rotation.toArray().slice(0, 3), [0, 0, 0]);
+        return { order: fitting[0].order, marginsMm: fitting[0].axes.map(axis => Math.round(axis.difference)) };
+      };
+      return { shelf: exercise(shelf, { width: 215, height: 125, depth: 410 }),
+        pedestal: exercise(pedestal, { width: 41, height: 59, depth: 101 }),
+        checkedOrientations: 6, modelUnchanged: true };
+    } finally {
+      for (const assembly of [shelf, pedestal]) assembly.traverse(node => {
+        if (node.isMesh) { node.geometry.dispose(); node.material.dispose(); }
+      });
     }
   },
 };

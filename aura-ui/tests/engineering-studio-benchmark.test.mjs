@@ -18,10 +18,10 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   const output = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "--experimental-strip-types", script], { encoding: "utf8" });
   const report = JSON.parse(output);
   assert.equal(report.comparedToAstra, false);
-  assert.equal(report.results.length, 68);
+  assert.equal(report.results.length, 69);
   assert.equal(report.results.length, engineeringTasks.length);
   assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 43);
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 25);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 26);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");
@@ -40,6 +40,10 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.deepEqual(report.results.find(t => t.id === "ES-066").actual, {
     depthMm: 250, staleRejected: true, equivalent: true, untouchedUntilConfirmation: true,
   });
+  const orientation = report.results.find(t => t.id === "ES-069").actual;
+  assert.deepEqual(orientation.shelf.marginsMm, [5, 5, 10]);
+  assert.deepEqual(orientation.pedestal.marginsMm, [1, 1, 1]);
+  assert.equal(orientation.modelUnchanged, true);
   const arm = report.results.find(t => t.id === "ES-068").actual;
   assert.deepEqual(arm.armIds, ["toy.arm.right"]);
   assert.equal(arm.meshes, 2);
