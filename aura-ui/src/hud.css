@@ -111,3 +111,8 @@ html:has(.hud-root),body:has(.hud-root),body:has(.hud-root) #root {
 .hud-float.is-interactive:focus-within{z-index:23}
 .hud-panel-navigator :focus-visible,.hud-float.is-interactive :focus-visible{outline:2px solid #fff;outline-offset:-3px}
 .hud-float.is-interactive:focus{outline:2px solid #fff;outline-offset:-3px}
+
+.hud-no-panels:not(:focus){position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
+.hud-no-panels:focus{position:absolute;top:14px;right:25px;z-index:22;max-width:calc(100vw - 50px);
+  margin:0;padding:8px;color:#d9faff;background:#071e2e;border:1px solid #5ccadd;border-radius:6px;outline:2px solid #fff}
+.hud-float-actions button[aria-disabled="true"]{opacity:.55}
