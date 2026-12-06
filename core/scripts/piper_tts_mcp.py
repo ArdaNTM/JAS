@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from aura_core.tts.text import clean_for_speech
-from aura_core.tts.turkish_measurements import spell_turkish_measurements
+from aura_core.tts.turkish_measurements import spell_turkish_currency, spell_turkish_measurements
 
 import mcp.server.stdio
 import mcp.types as types
@@ -55,7 +55,7 @@ def synthesize(text: str) -> dict[str, Any]:
     if not text:
         raise ValueError("Speech text has no speakable content")
     model, config = _voice_paths()
-    text = spell_turkish_measurements(text)
+    text = spell_turkish_currency(spell_turkish_measurements(text))
     identity = (str(model.resolve()), str(config.resolve()))
     try:
         from piper import PiperVoice, SynthesisConfig
