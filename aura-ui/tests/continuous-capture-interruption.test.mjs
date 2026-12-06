@@ -1,3 +1,4 @@
+import * as pcmClips from "../src/voice/continuousPcmClip.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -19,11 +20,12 @@ test("actual continuous voice hook releases the microphone on unexpected stop an
     read("../src/voice/useContinuousAuraVoice.ts").replace("import.meta.env.VITE_AURA_VAD_THRESHOLD", "undefined"),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
   );
-  const globals = new Map(["AudioContext", "MediaRecorder", "navigator", "requestAnimationFrame", "cancelAnimationFrame", "performance", "SpeechRecognition", "webkitSpeechRecognition"]
+  const globals = new Map(["AudioContext", "AudioWorkletNode", "location", "MediaRecorder", "navigator", "requestAnimationFrame", "cancelAnimationFrame", "performance", "SpeechRecognition", "webkitSpeechRecognition"]
     .map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   const setGlobal = (key, value) => Object.defineProperty(globalThis, key, { configurable: true, value });
   let current = 0, requests = 0, pending, stopCalls = 0, closes = 0, disconnects = 0, releases = 0;
   let frameId = 0, now = 0, energy = 0, rejectPermission = false, initialTrackState = "live", throwOnStop = false;
+  let expectedFormat = "audio/webm";
   let supported = type => type.startsWith("audio/webm"), reportedMime = "audio/webm";
   const hooks = [], recorders = [], tracks = [], callbacks = new Map(), recognized = [], formats = [];
   for (const key of ["SpeechRecognition", "webkitSpeechRecognition"]) {
@@ -79,6 +81,7 @@ test("actual continuous voice hook releases the microphone on unexpected stop an
   };
   const require = name => ({
     react: fakeReact,
+    "./continuousPcmClip": pcmClips,
     "./continuousCaptureLifetime": { CONTINUOUS_CAPTURE_INTERRUPTED_TR, watchContinuousCapture },
     "./continuousVoiceSession": { createContinuousVoiceSessions },
     "./localOneWayRecordingSupport": { CONTINUOUS_RECORDING_MISMATCH_TR, CONTINUOUS_RECORDING_UNAVAILABLE_TR,
@@ -87,8 +90,8 @@ test("actual continuous voice hook releases the microphone on unexpected stop an
     "./audioSpectrum": { createSpectrumPublisher: () => () => {} },
     "../api/client": { transcribeLocalAudio(blob, signal) {
       assert.ok(blob.size);
-      assert.equal(blob.type, "audio/webm");
-      return new Promise(resolve => { pending = { signal, resolve }; });
+      assert.equal(blob.type, expectedFormat);
+      return new Promise(resolve => { pending = { signal, resolve, blob }; });
     } },
   })[name] ?? assert.fail("Unexpected hook dependency: " + name);
   try {
@@ -232,6 +235,97 @@ test("actual continuous voice hook releases the microphone on unexpected stop an
     await Promise.resolve();
     assert.deepEqual(recognized, [freshCommand]);
     assert.deepEqual(formats, Array(7).fill("audio/webm;codecs=opus"));
+
+    // Canvas/DOM and live microphone remain absent; drive the actual PCM path
+    // using fake tracks, AudioContext time and transferable synthetic samples.
+    setGlobal("location", { href: "http://127.0.0.1:5173/?auraHud=1" });
+    const NativeMock = globalThis.AudioContext;
+    const nodes = [];
+    let moduleGate, portCloses = 0, nodeDisconnects = 0;
+    setGlobal("AudioContext", class extends NativeMock {
+      sampleRate = 16000;
+      destination = {};
+      get currentTime() { return now / 1000; }
+      get audioWorklet() { return {
+        addModule(path) {
+          assert.equal(path, "http://127.0.0.1:5173/aura-pcm-worklet.js");
+          return moduleGate?.promise ?? Promise.resolve();
+        },
+      }; }
+    });
+    setGlobal("AudioWorkletNode", class extends EventTarget {
+      constructor(_context, name) {
+        super();
+        assert.equal(name, "aura-continuous-pcm");
+        nodes.push(this);
+      }
+      port = { onmessage: null, close: () => { ++portCloses; } };
+      connect() {}
+      disconnect() { ++nodeDisconnects; }
+    });
+    expectedFormat = "audio/wav";
+    supported = () => assert.fail("PCM path should not probe legacy codecs");
+    await render().start();
+    assert.equal(render().active, true);
+    assert.equal(nodes.length, 1);
+    const emitBlock = (node, at) => {
+      now = at;
+      node.port.onmessage({ data: {
+        endFrame: at * 16,
+        frames: new Float32Array(1600).fill(.25).buffer,
+      } });
+    };
+    runFrame(7000, .1);
+    for (let at = 7100; at <= 7400; at += 100) emitBlock(nodes[0], at);
+    runFrame(7400, .1);
+    for (let at = 7500; at <= 7800; at += 100) emitBlock(nodes[0], at);
+    runFrame(8050, 0);
+    const wave = pending;
+    const wav = new DataView(await wave.blob.arrayBuffer());
+    assert.equal(wav.getUint32(24, true), 16000);
+    assert.equal(wav.getUint32(40, true), 25600);
+    assert.equal(wav.getInt16(44, true), 8192);
+    const requestCount = requests;
+    nodes[0].dispatchEvent(new Event("processorerror"));
+    assert.deepEqual([render().active, render().processing, requests, portCloses, nodeDisconnects],
+      [false, false, requestCount, 1, 1]);
+    assert.ok(wave.signal.aborted);
+    wave.resolve({ text: "Bu eski ses hiçbir öneri oluşturmamalı." });
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.deepEqual(recognized, [freshCommand]);
+    assert.equal(render().problem, CONTINUOUS_CAPTURE_INTERRUPTED_TR);
+
+    let finishSetup;
+    moduleGate = { promise: new Promise(resolve => { finishSetup = resolve; }) };
+    const requestsBeforeSetup = requests;
+    const pendingStart = render().start();
+    await Promise.resolve();
+    assert.equal(requests, requestsBeforeSetup, "pending worklet module cannot open a microphone or hold a track");
+    render().stop();
+    finishSetup();
+    await pendingStart;
+    assert.equal(nodes.length, 1, "late worklet setup does not attach after stop");
+    assert.equal(requests, requestsBeforeSetup, "late module resolution never requests permission");
+
+    moduleGate = null;
+    await render().start();
+    assert.equal(nodes.length, 2);
+    runFrame(9000, .1);
+    for (let at = 9100; at <= 9400; at += 100) emitBlock(nodes[1], at);
+    runFrame(9400, .1);
+    for (let at = 9500; at <= 9800; at += 100) emitBlock(nodes[1], at);
+    runFrame(10050, 0);
+    voiceReview = null;
+    const latestCommand = "Seçili köşeyi X 55 Y 37 milimetreye taşı.";
+    pending.resolve({ text: latestCommand });
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.deepEqual(recognized, [freshCommand, latestCommand]);
+    assert.deepEqual(voiceReview, { text: latestCommand, source: "continuous" });
+    assert.equal(recorders.length, 7); // No old or browser recording path for worklet sessions.
+    render().stop();
+    assert.deepEqual([portCloses, nodeDisconnects], [2, 2]);
   } finally {
     for (const [key, descriptor] of globals) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);

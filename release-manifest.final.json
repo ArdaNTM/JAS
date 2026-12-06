@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T19:08:27.712083+00:00",
-  "git_commit": "8576165490df41310f0a3671690dbf10b99a088f",
+  "generated_at": "2026-12-06T19:41:06.338860+00:00",
+  "git_commit": "3ead633be1ca4590a046f5331aa130493555b046",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:4cf6a39e2acba06a07a3a981cd533e246a653321921ba531f452efe94eff41ef",
-  "file_count": 726,
+  "release_digest": "sha256:c27365fa05f3bc11d5283a826dc7a909836077e8aeb3dee7b6371a8cca71d607",
+  "file_count": 727,
   "files": [
     {
       "path": ".gitattributes",
@@ -74,7 +74,7 @@
     },
     {
       "path": "aura-ui/public/aura-pcm-worklet.js",
-      "sha256": "e214eb93c9e7e94fb8f2f2db458c8a0e300e799e2c811fdea3ea64ed3e19d88b"
+      "sha256": "839c0e75142f62ef4e4cd2bec452655de5fc01da3c9afe24e956e654b8ec4c47"
     },
     {
       "path": "aura-ui/public/aura-recovery.css",
@@ -946,7 +946,11 @@
     },
     {
       "path": "aura-ui/src/voice/continuousCaptureLifetime.ts",
-      "sha256": "eb6bdfdf792a055fab0ec564adb58e6e0ea0cc9a7a5e868ecb646c2202185588"
+      "sha256": "d94febfa4ae0e5359630b57d1d3e08bf41889e70e00779de2c119686efb68db3"
+    },
+    {
+      "path": "aura-ui/src/voice/continuousPcmClip.ts",
+      "sha256": "82a5f23ac7d71d82a777ef9a146374858681267123c14d08c2ba197a5746f10d"
     },
     {
       "path": "aura-ui/src/voice/continuousVoiceSession.ts",
@@ -1046,7 +1050,7 @@
     },
     {
       "path": "aura-ui/src/voice/useContinuousAuraVoice.ts",
-      "sha256": "e6b6da6aeb5b36b679de0f692b6535923094982d944286731d1c99194f4b656b"
+      "sha256": "aeadc49172552b8359befd3ba002365b4c9eca3927d904288547a82ad5163c53"
     },
     {
       "path": "aura-ui/src/voice/useEventAnnouncements.ts",
