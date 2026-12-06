@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { LOCAL_ONE_WAY_RECORDING_UNAVAILABLE, localOneWayRecordingSupport } from "../src/voice/localOneWayRecordingSupport.ts";
+import { LOCAL_ONE_WAY_RECORDING_UNAVAILABLE, localOneWayRecordingSupport, localRecordingMime } from "../src/voice/localOneWayRecordingSupport.ts";
 
 test("local capability must be complete, and a browser recognizer is never consulted", () => {
   function unsupported() { assert.fail("browser speech recognizer consulted"); }
@@ -12,7 +12,26 @@ test("local capability must be complete, and a browser recognizer is never consu
   assert.equal(localOneWayRecordingSupport({ navigator: { mediaDevices }, get webkitSpeechRecognition() { return unsupported(); } }), null);
   assert.equal(localOneWayRecordingSupport({ navigator: { mediaDevices }, MediaRecorder: class NoCodecs {} }), null);
   assert.equal(localOneWayRecordingSupport({ MediaRecorder: Recorder }), null);
-  assert.deepEqual(localOneWayRecordingSupport({ navigator: { mediaDevices }, MediaRecorder: Recorder }), { mediaDevices, Recorder });
+  assert.deepEqual(localOneWayRecordingSupport({ navigator: { mediaDevices }, MediaRecorder: Recorder }), { mediaDevices, Recorder, mimeType: "audio/webm;codecs=opus" });
+});
+
+test("preflight selects a known container without prompting and rejects mismatched capture metadata", () => {
+  const mediaDevices = { getUserMedia() { assert.fail("preflight must not ask for permission"); } };
+  const probed = [];
+  class MP4Recorder {
+    constructor() { assert.fail("preflight must not construct a recorder"); }
+    static isTypeSupported(type) { probed.push(type); return type === "audio/mp4"; }
+  }
+  const scope = MediaRecorder => ({ navigator: { mediaDevices }, MediaRecorder });
+  assert.equal(localOneWayRecordingSupport(scope(MP4Recorder)).mimeType, "audio/mp4");
+  assert.deepEqual(probed, ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/ogg", "audio/mp4"]);
+  assert.equal(localOneWayRecordingSupport(scope(class Video { static isTypeSupported(type) { return type.startsWith("video/"); } })), null);
+  assert.equal(localOneWayRecordingSupport(scope(class Broken { static isTypeSupported() { throw Error("unavailable"); } })), null);
+  assert.equal(localRecordingMime("audio/webm;codecs=opus", "audio/webm", [new Blob([], { type: "audio/webm" })]), "audio/webm");
+  assert.equal(localRecordingMime("audio/mp4", "", [new Blob([], { type: "audio/mp4;codecs=mp4a.40.2" })]), "audio/mp4");
+  assert.equal(localRecordingMime("audio/mp4", "audio/ogg", []), null);
+  assert.equal(localRecordingMime("audio/mp4", "audio/mp4", [new Blob([], { type: "video/mp4" })]), null);
+  assert.equal(localRecordingMime("video/mp4", "", []), null);
 });
 
 test("production Turkish UI blocks unsupported microphone with typed input left available", async () => {
@@ -21,12 +40,13 @@ test("production Turkish UI blocks unsupported microphone with typed input left 
   ]);
   const vite = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), configFile: false,
     server: { middlewareMode: true, ws: false }, appType: "custom", esbuild: { jsx: "automatic" } });
-  const globals = new Map(["window", "MediaRecorder", "SpeechRecognition", "webkitSpeechRecognition", "fetch"]
+  const globals = new Map(["window", "navigator", "MediaRecorder", "SpeechRecognition", "webkitSpeechRecognition", "fetch"]
     .map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   const forbidden = () => assert.fail("unsupported local recording must not probe browser speech or issue a request");
   try {
     globalThis.window = { matchMedia: () => ({ matches: true }) };
-    delete globalThis.MediaRecorder;
+    Object.defineProperty(globalThis, "navigator", { configurable: true, value: { mediaDevices: { getUserMedia: forbidden } } });
+    globalThis.MediaRecorder = class Unsupported { static isTypeSupported() { return false; } };
     for (const key of ["SpeechRecognition", "webkitSpeechRecognition"]) {
       Object.defineProperty(globalThis, key, { configurable: true, get: forbidden });
       Object.defineProperty(globalThis.window, key, { configurable: true, get: forbidden });
@@ -48,7 +68,10 @@ test("production Turkish UI blocks unsupported microphone with typed input left 
     assert.match(nativeHud, /disabled=\{!voice.available\}[^\n]*voice\.start\(\)/);
     assert.match(nativeHud, /!voice.available && <small role="status">\{voice.message\}/);
     const hook = readFileSync(new URL("../src/voice/useAuraVoice.ts", import.meta.url), "utf8");
-    assert.doesNotMatch(hook, /SpeechRecognition|startBrowserFallback/);
+    assert.doesNotMatch(hook, /SpeechRecognition|startBrowserFallback|new support\.Recorder\(stream\)/);
+    assert.match(hook, /new support\.Recorder\(stream, \{ mimeType: support\.mimeType \}\)/);
+    assert.match(hook, /localRecordingMime\(support\.mimeType, recorder\.mimeType, chunksRef\.current\)/);
+    assert.match(hook, /if \(!submitted \|\| !blob\?\.size\)[\s\S]*?return;[\s\S]*?transcribeLocalAudio\(blob/);
   } finally {
     for (const [key, descriptor] of globals) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
