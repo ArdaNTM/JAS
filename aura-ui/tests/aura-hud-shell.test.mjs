@@ -192,7 +192,31 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.equal(call("get-scene", right).panels.length, 0);
   assert.equal(call("nudge-panel", left, panelId, "right", false), "unavailable");
   assert.equal(call("panel-placement", left, panelId, "reset"), "unavailable");
+  const transferTopology = win => call("get-scene", win).placementTopology;
+  const transfer = (win, target, revision) => call("transfer-panel", win, panelId, target, revision);
+  const oldLayout = transferTopology(left);
+  assert.deepEqual(JSON.parse(JSON.stringify(oldLayout.targets)), [{ id: 1, index: 2, total: 2, primary: true }]);
+  assert.equal(transfer(left, 1, oldLayout.revision), "unavailable"); // click-through
   shortcuts.get("Control+Alt+H")();
+  const preTransferScreens = listed;
+  listed = [listed[0], { ...listed[1], scaleFactor: 1.5 }];
+  assert.equal(transfer(left, 1, oldLayout.revision), "stale"); // native event has not arrived
+  listed = preTransferScreens;
+  screen.emit("display-metrics-changed");
+  assert.equal(transfer(right, 2, transferTopology(right).revision), "unavailable"); // non-owner
+  assert.equal(transfer(left, 99, transferTopology(left).revision), "unavailable");
+  assert.equal(transfer(left, 2, transferTopology(left).revision), "unavailable");
+  assert.equal(call("drag-start", left, panelId), true);
+  assert.equal(transfer(left, 1, transferTopology(left).revision), "unavailable");
+  assert.equal(call("drag-end", left), true);
+  assert.equal(call("nudge-panel", left, panelId, "right", false), "moved");
+  assert.equal(transfer(left, 1, transferTopology(left).revision), "moved");
+  assert.equal(call("get-scene", left).panels.length, 0);
+  assert.equal(call("get-scene", right).panels[0].id, panelId);
+  assert.equal(call("get-scene", right).panels[0].canUndoPlacement, false);
+  assert.equal(transfer(right, 2, transferTopology(right).revision), "moved");
+  assert.equal(call("get-scene", left).panels[0].x, first.x);
+  assert.equal(call("get-scene", left).panels[0].y, first.y);
   assert.equal(call("drag-start", right, panelId), false);
   assert.equal(call("nudge-panel", right, panelId, "right", false), "unavailable");
   assert.equal(call("nudge-panel", left, panelId, "prototype", false), "unavailable");
@@ -405,11 +429,12 @@ test("production preload exposes only the narrow keyboard panel movement argumen
     ipcRenderer: { invoke: (...args) => { calls.push(args); return Promise.resolve("moved"); } },
   }) });
   assert.equal(await desktop.hudNudgePanel("panel-id", "right", true), "moved");
+  await desktop.hudTransferPanel("panel-id", 2, 9);
   await desktop.hudPanelPlacement("panel-id", "reset");
   await desktop.hudDismissPanel("panel-id");
   await desktop.hudSetRegions([], 7);
   assert.deepEqual(calls, [["aura-hud-nudge-panel", "panel-id", "right", true],
-    ["aura-hud-panel-placement", "panel-id", "reset"], ["aura-hud-dismiss-panel", "panel-id"],
+    ["aura-hud-transfer-panel", "panel-id", 2, 9], ["aura-hud-panel-placement", "panel-id", "reset"], ["aura-hud-dismiss-panel", "panel-id"],
     ["aura-hud-set-regions", [], 7]]);
 });
 

@@ -27,6 +27,8 @@ const hudPanelPlacement = new WeakMap();
 let hudRegions = [];
 let hudRegionScreenKey = null;
 let hudScreenRevision = 0;
+let hudTopologyRevision = 0;
+let hudTopologyKey = null;
 let hudDrag = null;
 let hudDragTimer = null;
 let hudSequence = 0;
@@ -180,17 +182,31 @@ function observeHudRegionScreen(primary) {
   }
 }
 
+function observeHudTopology(ordered, primary) {
+  const key = JSON.stringify([primary?.id ?? null, ordered.map(d => [
+    d.id, d.bounds.x, d.bounds.y, d.bounds.width, d.bounds.height, d.scaleFactor, d.rotation,
+  ])]);
+  if (key !== hudTopologyKey) {
+    hudTopologyKey = key;
+    hudTopologyRevision++;
+  }
+}
+
 function sceneFor(id) {
   const ordered = displays();
   const index = ordered.findIndex(display => display.id === id);
   const display = ordered[index];
   const systemPrimary = screen.getPrimaryDisplay();
   observeHudRegionScreen(systemPrimary);
+  observeHudTopology(ordered, systemPrimary);
   const primary = Boolean(display) && id === systemPrimary?.id;
   return {
     displayId: id,
     displayPosition: display ? { index: index + 1, total: ordered.length } : null,
     primary,
+    placementTopology: display ? { revision: hudTopologyRevision, targets: ordered.flatMap((d, index) =>
+      d.id !== id && hudWindows.has(d.id) ? [{ id: d.id, index: index + 1, total: ordered.length, primary: d.id === systemPrimary?.id }] : []
+    ) } : null,
     bounds: display?.bounds ?? null,
     interactive: hudInteractive,
     panels: hudPanels.filter(panel => panel.displayId === id).map(panel => ({
@@ -240,6 +256,8 @@ function createHudForDisplay(display) {
 }
 function syncHudWindows() {
   stopHudDrag();
+  // Invalidate a selection even when an unplug/replug recreates the same geometry.
+  hudTopologyRevision++;
   const current = displays();
   const ids = new Set(current.map(d => d.id));
   for (const [id, win] of hudWindows) {
@@ -512,6 +530,28 @@ ipcMain.handle("aura-hud-panel-placement", (event, id, action) => {
   Object.assign(panel, next);
   broadcastScene();
   return "changed";
+});
+
+// A transfer changes only already-visible presentation state, never OS focus or input.
+ipcMain.handle("aura-hud-transfer-panel", (event, id, targetId, revision) => {
+  const source = owner(event);
+  if (!HUD_MODE || !hudInteractive || source === null || hudDrag ||
+      typeof id !== "string" || !Number.isSafeInteger(targetId) || !Number.isSafeInteger(revision) ||
+      source === targetId) return "unavailable";
+  const ordered = displays();
+  observeHudTopology(ordered, screen.getPrimaryDisplay());
+  if (revision !== hudTopologyRevision) { broadcastScene(); return "stale"; }
+  const panel = hudPanels.find(p => p.id === id && p.displayId === source);
+  const target = ordered.find(d => d.id === targetId);
+  const window = hudWindows.get(targetId);
+  if (!panel || !ordered.some(d => d.id === source) || !target || !window ||
+      window.isDestroyed() || window.webContents.isDestroyed()) return "unavailable";
+  const placement = hudPanelPlacement.get(panel);
+  const next = slotHudPanel(placement.slot, target.bounds);
+  placement.previous = null; // Undo never crosses displays.
+  Object.assign(panel, next, { displayId: targetId });
+  broadcastScene();
+  return "moved";
 });
 
 ipcMain.handle("aura-hud-drag-start", (event, id) => {

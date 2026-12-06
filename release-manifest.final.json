@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T19:08:32.862304+00:00",
-  "git_commit": "07091e226030516f1042b18b4695c98fe2103ebc",
+  "generated_at": "2026-12-06T20:06:51.588082+00:00",
+  "git_commit": "ee17e7fc467b8f589fa623448c0be3da1cf3d9b0",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:227185d98de597fff3027f3852549666727044434c06f3a38424c937d4a8baa5",
-  "file_count": 682,
+  "release_digest": "sha256:323bd966cc94a8c739c0b391b436ed8df0acf5689735d6e2b0b0b90bee9a7e66",
+  "file_count": 683,
   "files": [
     {
       "path": ".gitattributes",
@@ -46,11 +46,11 @@
     },
     {
       "path": "aura-ui/electron-main.cjs",
-      "sha256": "ad5d14a288c903e2ff495655450f4f2a0ebc293cb45d67e7ab22288d6a9be1c8"
+      "sha256": "7127724339896c3cca7e1daa414de846fe4f5549d42c759a3b9a4bd92725f555"
     },
     {
       "path": "aura-ui/electron-preload.cjs",
-      "sha256": "b064a8429515b51f5b1145e3f044246cba8e095b68c5bebf96d21051f85cfec7"
+      "sha256": "b0e494545c724fbcb34470623e5ba20917464483b726acc568832c06f1612c59"
     },
     {
       "path": "aura-ui/hand-runtime/plugin.mjs",
@@ -323,6 +323,10 @@
     {
       "path": "aura-ui/src/components/HudGameStudio.tsx",
       "sha256": "fcf0bbf8aa32cd6f8857779ad6206300c7828944b786041e7b69207f220b76fb"
+    },
+    {
+      "path": "aura-ui/src/components/HudPanelDisplayTransfer.tsx",
+      "sha256": "a218b062cd94eafe3fea3634708d3caa4279dfafcebcb9f71a2f9c9ef0299607"
     },
     {
       "path": "aura-ui/src/components/hudPanelFocus.ts",
@@ -618,11 +622,11 @@
     },
     {
       "path": "aura-ui/src/hud.css",
-      "sha256": "7de9b048f27abee2090719db441db4a8ccca9dad2145333e39303e71e5ff72a8"
+      "sha256": "13e66b47759e4aaf80c58a3c25c80550c5f63fe8738df9266f7430e0e25f6d3c"
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "ac5a0964e444a5ac80c6570eaf42444a36fff68fdfb414688378b0432de4e69d"
+      "sha256": "95923ced0e1f53dfa8fd80106af7328ed059b614e33fb13cbcd52f2a28cdbf18"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
@@ -898,7 +902,7 @@
     },
     {
       "path": "aura-ui/tests/aura-hud-shell.test.mjs",
-      "sha256": "aa9e564532ab5b0ce719b1dddbe7089f53d01afea8b231e481ee0ffb50c975d9"
+      "sha256": "cf531e9841e15168ca5ccac22108b5ed92242a6bcf3e97357bbd9ebd09c58540"
     },
     {
       "path": "aura-ui/tests/recovery-shell.test.mjs",
