@@ -179,10 +179,51 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   dragTick();
   first = call("get-scene", left).panels[0];
   assert.ok(first.x + 320 <= -8 && first.y + 145 <= 692);
+  assert.equal(call("drag-end", right), false);
+  assert.ok(dragTick);
 
-  listed = [{ id: 1, bounds: { x: 0, y: 0, width: 640, height: 420 } }];
+  cursor = { x: 120, y: 180 };
+  dragTick();
+  assert.equal(call("get-scene", left).panels.length, 0);
+  assert.equal(call("get-scene", right).panels[0].id, panelId);
+  assert.equal(call("drag-start", right, panelId), false);
+  assert.equal(call("drag-end", right), false);
+  assert.ok(dragTick);
+  assert.equal(call("drag-end", left), true);
+  assert.equal(dragTick, null);
+  assert.equal(call("drag-end", left), false);
+
+  // The receiving window can then initiate its own drag, and losing a
+  // display still stops the timer and recovers the same panel.
+  assert.equal(call("drag-start", right, panelId), true);
+  cursor = { x: -220, y: 325 };
+  dragTick();
+  assert.equal(call("get-scene", left).panels[0].id, panelId);
+  assert.equal(call("drag-end", right), true);
+  assert.equal(call("drag-start", left, panelId), true);
+  cursor = { x: 120, y: 180 };
+  dragTick();
+  assert.equal(call("get-scene", right).panels[0].id, panelId);
+
+  // The initiating monitor can be removed after the panel is already elsewhere.
+  const [leftDisplay, rightDisplay] = listed;
+  listed = [rightDisplay];
   screen.emit("display-removed");
   assert.equal(left.isDestroyed(), true);
+  assert.equal(dragTick, null);
+  assert.equal(call("drag-end", left), false);
+  assert.equal(call("get-scene", right).panels[0].id, panelId);
+
+  listed = [leftDisplay, rightDisplay];
+  screen.emit("display-added");
+  const restoredLeft = windows.at(-1);
+  assert.equal(call("drag-start", right, panelId), true);
+  cursor = { x: -220, y: 325 };
+  dragTick();
+  assert.equal(call("get-scene", restoredLeft).panels[0].id, panelId);
+  listed = [{ id: 1, bounds: { x: 0, y: 0, width: 640, height: 420 } }];
+  screen.emit("display-removed");
+  assert.equal(restoredLeft.isDestroyed(), true);
   assert.equal(dragTick, null);
   const recovered = call("get-scene", right).panels[0];
   assert.equal(recovered.id, panelId);

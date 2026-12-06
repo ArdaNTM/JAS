@@ -482,17 +482,17 @@ ipcMain.handle("aura-hud-panel-placement", (event, id, action) => {
 
 ipcMain.handle("aura-hud-drag-start", (event, id) => {
   const source = owner(event);
-  if (!HUD_MODE || !hudInteractive || source === null) return false;
+  if (!HUD_MODE || !hudInteractive || source === null || hudDrag) return false;
   const panel = hudPanels.find(p => p.id === id && p.displayId === source);
   if (!panel) return false;
-  stopHudDrag();
   const cursor = screen.getCursorScreenPoint();
-  hudDrag = { id, offsetX: cursor.x - panel.x, offsetY: cursor.y - panel.y };
+  // Keep the initiating renderer as the drag owner even when the panel moves.
+  hudDrag = { id, sender: event.sender, offsetX: cursor.x - panel.x, offsetY: cursor.y - panel.y };
   hudDragTimer = setInterval(moveDraggedPanel, 32);
   return true;
 });
 ipcMain.handle("aura-hud-drag-end", event => {
-  if (owner(event) === null) return false;
+  if (owner(event) === null || !hudDrag || hudDrag.sender !== event.sender) return false;
   stopHudDrag(); return true;
 });
 

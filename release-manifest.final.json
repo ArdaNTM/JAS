@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T11:37:15.363969+00:00",
-  "git_commit": "d0a55ed41955ab4d21ee39d24729022cda2a74e4",
+  "generated_at": "2026-12-06T12:08:29.672374+00:00",
+  "git_commit": "5b29e2626ab24e8779863712057d3670fe7e9dac",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:daa410e09d13080d6450878c0bc38ca7faca093dd731e19ddd3dda554dd26981",
-  "file_count": 680,
+  "release_digest": "sha256:be2b69147934b39f072ce1c84a27583449e8b2d2e3cda911dd59f6fb3bd1cece",
+  "file_count": 681,
   "files": [
     {
       "path": ".gitattributes",
@@ -46,7 +46,7 @@
     },
     {
       "path": "aura-ui/electron-main.cjs",
-      "sha256": "b7075d4278723a1e412177e952cdd424a6c581c2890bf685115be7fb8f8251c7"
+      "sha256": "99ec7816e05ab155907bc46b5b2cbbe67875aeb24d315bc93272707a7fad7860"
     },
     {
       "path": "aura-ui/electron-preload.cjs",
@@ -311,6 +311,10 @@
     {
       "path": "aura-ui/src/components/hudCommandState.ts",
       "sha256": "a88e8cb1bb39b1778dce7412298f2f1307bf07fddfffb171c8ca77ed8886afc4"
+    },
+    {
+      "path": "aura-ui/src/components/hudDragRelease.ts",
+      "sha256": "2968e2cb13ddf49cccaa407162836098039bff7627b0b2b55ed0d7ce8e09cdc0"
     },
     {
       "path": "aura-ui/src/components/HudGameStudio.tsx",
@@ -614,7 +618,7 @@
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "9a38fd2cc4864a4fe88bdfc1f8f1b8323f82cda1d7332fbaf024e795f7f2b5b7"
+      "sha256": "149b9fde4cea8dfa87edfd10deafe3ce4de58ee700c308080e98e03b8dd80c26"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
@@ -890,7 +894,7 @@
     },
     {
       "path": "aura-ui/tests/aura-hud-shell.test.mjs",
-      "sha256": "dde1d187e361e5d8aa664d4ae2fbd200df133bbf25b83fab262bfbecb4817368"
+      "sha256": "b9181af15b3ed5f1ae50b8c51cb2cc574d4ba2b6eeea6bb69536feeca52ea6e5"
     },
     {
       "path": "aura-ui/tests/recovery-shell.test.mjs",

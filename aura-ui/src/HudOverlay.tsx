@@ -4,6 +4,7 @@ import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
 import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
 import { classifyCreativeScene } from "./components/creativeScenes";
+import { releaseAcknowledgedHudDrag } from "./components/hudDragRelease";
 import { connectHudScene } from "./components/hudSceneConnection";
 import { createHudStatusRefresh } from "./components/hudStatusRefresh";
 import HudCommandControls from "./components/HudCommandControls";
@@ -296,12 +297,44 @@ export default function HudOverlay() {
     setTrusted(null);
     if (session) await postHUD("/api/hud/session/revoke", { token: session.token }).catch(() => undefined);
   };
+  const dragRoot = useRef<HTMLDivElement>(null);
+  const dragPointer = useRef<{ pointerId: number; host: HTMLElement; started: Promise<boolean>; finishing: boolean } | null>(null);
+  const finishDrag = useCallback((pointerId?: number, notify = true) => {
+    const current = dragPointer.current;
+    if (!current || current.finishing || (pointerId !== undefined && current.pointerId !== pointerId)) return;
+    current.finishing = true;
+    try {
+      if (current.host.hasPointerCapture(current.pointerId)) current.host.releasePointerCapture(current.pointerId);
+    } catch { /* A closed or detached renderer still requests native release. */ }
+    if (!notify) { dragPointer.current = null; return; }
+    // Drain this renderer's acknowledgement before a second gesture can start.
+    void releaseAcknowledgedHudDrag(current.started, () => window.auraDesktop?.hudDragEnd?.()).finally(() => {
+      if (dragPointer.current === current) dragPointer.current = null;
+    });
+  }, []);
   const startDrag = (e: ReactPointerEvent<HTMLElement>, id: string) => {
-    if (!scene?.interactive) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    void window.auraDesktop?.hudDragStart?.(id);
+    const host = dragRoot.current, desktop = window.auraDesktop;
+    if (!scene?.interactive || !host || !desktop?.hudDragStart || dragPointer.current || !e.isPrimary || e.button !== 0) return;
+    // Keep clicks on any nested panel control with the control, not the HUD root.
+    const control = e.target instanceof Element ? e.target.closest(
+      'button, a[href], input, select, textarea, summary, [contenteditable], [tabindex], [role="button"], [role="link"]',
+    ) : null;
+    if (control && e.currentTarget.contains(control)) return;
+    try { host.setPointerCapture(e.pointerId); } catch { return; }
+    const pending = { pointerId: e.pointerId, host,
+      started: desktop.hudDragStart(id).catch(() => false), finishing: false };
+    dragPointer.current = pending;
+    // The originating renderer remains mounted after the panel leaves its screen.
+    void pending.started.then(started => {
+      if (!started && dragPointer.current === pending) finishDrag(pending.pointerId, false);
+    });
   };
-  const stopDrag = () => { void window.auraDesktop?.hudDragEnd?.(); };
+  useEffect(() => {
+    const blur = () => finishDrag();
+    window.addEventListener("blur", blur);
+    return () => { window.removeEventListener("blur", blur); finishDrag(); };
+  }, [finishDrag]);
+  useEffect(() => { if (!scene?.interactive) finishDrag(); }, [scene?.interactive, finishDrag]);
 
   async function dismissPanel(id: string, button: HTMLButtonElement) {
     const desktop = window.auraDesktop;
@@ -342,7 +375,9 @@ export default function HudOverlay() {
     return () => window.clearTimeout(timer);
   }, [trusted]);
 
-  return <div className={"hud-root hud-canvas" + (scanning ? " is-scanning" : "")}>
+  return <div ref={dragRoot} className={"hud-root hud-canvas" + (scanning ? " is-scanning" : "")}
+    onPointerUp={event => finishDrag(event.pointerId)} onPointerCancel={event => finishDrag(event.pointerId)}
+    onLostPointerCapture={event => finishDrag(event.pointerId)}>
     <div className="hud-identity">
       <b>A.U.R.A.</b>
       <small>{connected || scene ? "MASAÜSTÜ KATMANI" : "ÇEKİRDEK BEKLENİYOR"}
@@ -387,9 +422,7 @@ export default function HudOverlay() {
         top: panel.y - (scene?.bounds?.y ?? 0),
         maxHeight: Math.max(0, (scene?.bounds?.height ?? 145) - (panel.y - (scene?.bounds?.y ?? 0)) - 8) }}>
       <header className={scene?.interactive ? "can-drag" : ""}
-        onPointerDown={e => startDrag(e, panel.id)}
-        onPointerUp={stopDrag} onPointerCancel={stopDrag}
-        onLostPointerCapture={stopDrag}>
+        onPointerDown={e => startDrag(e, panel.id)}>
         <span>✧ {panel.kind.startsWith("vision") ? "GÖRSEL TAHMİN" : panelKindLabels.get(panel.kind) ?? "PANEL"}</span>
         {scene?.interactive && <div className="hud-float-actions">
           {window.auraDesktop?.hudNudgePanel && <HudPanelKeyboardMove title={panel.title}
