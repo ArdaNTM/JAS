@@ -5,6 +5,7 @@ import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
 import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
 import { classifyCreativeScene } from "./components/creativeScenes";
 import HudGameStudio from "./components/HudGameStudio";
+import HudPanelKeyboardMove, { type PanelDirection, type PanelMoveResult } from "./components/HudPanelKeyboardMove";
 import { getContinuousEvolutionStatus, setContinuousEvolution,
   type ContinuousEvolutionStatus } from "./api/client";
 import "./hud.css";
@@ -32,6 +33,7 @@ type HUDDesktop = {
   hudUpdatePanel?: (id: string, media: MediaAsset) => Promise<boolean>;
   hudDismissPanel?: (id: string) => Promise<boolean>;
   hudSetRegions?: (regions: Region[]) => Promise<boolean>;
+  hudNudgePanel?: (id: string, direction: PanelDirection, fine: boolean) => Promise<PanelMoveResult>;
   hudDragStart?: (id: string) => Promise<boolean>;
   hudDragEnd?: () => Promise<boolean>;
 };
@@ -333,9 +335,13 @@ export default function HudOverlay() {
         onPointerUp={stopDrag} onPointerCancel={stopDrag}
         onLostPointerCapture={stopDrag}>
         <span>✧ {panel.kind.toUpperCase()}</span>
-        {scene?.interactive && <button onPointerDown={e => e.stopPropagation()}
-          aria-label={"Kapat " + panel.title}
-          onClick={() => void window.auraDesktop?.hudDismissPanel?.(panel.id)}>×</button>}
+        {scene?.interactive && <div className="hud-float-actions">
+          {window.auraDesktop?.hudNudgePanel && <HudPanelKeyboardMove title={panel.title}
+            move={(direction, fine) => window.auraDesktop?.hudNudgePanel?.(panel.id, direction, fine)} />}
+          <button type="button" onPointerDown={e => e.stopPropagation()}
+            aria-label={"Kapat " + panel.title}
+            onClick={() => void window.auraDesktop?.hudDismissPanel?.(panel.id)}>×</button>
+        </div>}
       </header>
       <div className="hud-float-title">{panel.title}</div>
       {panel.kind === "game" ? <HudGameStudio interactive={Boolean(scene?.interactive)} /> :

@@ -136,10 +136,26 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.equal(first.id, panelId);
   assert.ok(first.x < 0 && first.y >= -192);
   assert.equal(call("get-scene", right).panels.length, 0);
+  assert.equal(call("nudge-panel", left, panelId, "right", false), "unavailable");
   shortcuts.get("Control+Alt+H")();
   assert.equal(call("drag-start", right, panelId), false);
+  assert.equal(call("nudge-panel", right, panelId, "right", false), "unavailable");
+  assert.equal(call("nudge-panel", left, panelId, "prototype", false), "unavailable");
+  assert.equal(call("nudge-panel", left, panelId, "right", 999), "unavailable");
+  const original = { x: first.x, y: first.y };
+  assert.equal(call("nudge-panel", left, panelId, "right", false), "moved");
+  assert.equal(call("nudge-panel", left, panelId, "up", true), "moved");
+  first = call("get-scene", left).panels[0];
+  assert.equal(first.x, original.x + 32);
+  assert.equal(first.y, original.y - 8);
+  assert.equal(first.displayId, 2);
+  assert.equal(left.last.panels[0].x, first.x);
+  for (let tries = 0; tries < 55; tries++) call("nudge-panel", left, panelId, "left", false);
+  assert.equal(call("nudge-panel", left, panelId, "left", false), "edge");
+  assert.equal(call("get-scene", left).panels[0].x, -1592);
   cursor = { x: first.x + 5, y: first.y + 5 };
   assert.equal(call("drag-start", left, panelId), true);
+  assert.equal(call("nudge-panel", left, panelId, "right", false), "unavailable");
   cursor = { x: -12, y: 685 };
   dragTick();
   first = call("get-scene", left).panels[0];
@@ -170,3 +186,14 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
 
 assert.match(hud, /scene\?\.interactive \? " is-interactive" : ""/);
 assert.match(css, /\.hud-float\.is-interactive\{pointer-events:auto\}/);
+
+test("production preload exposes only the narrow keyboard panel movement arguments", async () => {
+  const calls = [];
+  let desktop;
+  runInNewContext(preload, { require: () => ({
+    contextBridge: { exposeInMainWorld: (name, value) => { assert.equal(name, "auraDesktop"); desktop = value; } },
+    ipcRenderer: { invoke: (...args) => { calls.push(args); return Promise.resolve("moved"); } },
+  }) });
+  assert.equal(await desktop.hudNudgePanel("panel-id", "right", true), "moved");
+  assert.deepEqual(calls, [["aura-hud-nudge-panel", "panel-id", "right", true]]);
+});
