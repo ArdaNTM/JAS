@@ -2,6 +2,7 @@ import type { HandPreview } from "./sceneHandPreview";
 
 const SETTLE_MS = 72;
 const MAX_DELTA = .26;
+const MAX_GESTURE_DRAW_STEP = .06;
 const bounded = (value: number) => Math.max(-MAX_DELTA, Math.min(MAX_DELTA, value));
 
 /** Spread observed rotation across display frames. Never predicts unobserved rotation. */
@@ -13,8 +14,13 @@ export function createSceneGestureMotion(publish: (change: HandPreview) => void,
     if (!pending() || !Number.isFinite(now)) return false;
     if (now <= start) return true;
     if (now > end + SETTLE_MS) { reset(); return false; }
-    const ratio = Math.min(1, (now - start) / (end - start));
-    const dy = yaw * ratio, dp = pitch * ratio;
+    const ratio = now >= end ? 1 : (now - start) / (end - start);
+    const step = Math.hypot(yaw, pitch) * ratio;
+    // A delayed draw may make the whole interpolation due, but applying it in
+    // one visible frame creates a jump. Draw only a bounded vector, keep its
+    // direction, and let the existing expiration discard any too-late tail.
+    const visibleRatio = step > MAX_GESTURE_DRAW_STEP ? ratio * MAX_GESTURE_DRAW_STEP / step : ratio;
+    const dy = yaw * visibleRatio, dp = pitch * visibleRatio;
     yaw -= dy;
     pitch -= dp;
     start = now;
