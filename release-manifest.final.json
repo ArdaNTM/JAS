@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T09:05:56.042169+00:00",
-  "git_commit": "a2cb1eaa117397363e118e505efc1513913c6d03",
+  "generated_at": "2026-12-06T10:35:46.061456+00:00",
+  "git_commit": "95864a32bd5011f1d9d071ef72f5b1b37090f0ae",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:9ce54cf6fef0f007c9558c2611c4bb52350bd651cbc0cde8176ac0b9077a13a1",
-  "file_count": 678,
+  "release_digest": "sha256:b5a6da576253fd260cb7bad192f0df891aebcbacf1643da2244bdce7596c1d09",
+  "file_count": 679,
   "files": [
     {
       "path": ".gitattributes",
@@ -86,7 +86,7 @@
     },
     {
       "path": "aura-ui/src/api/client.ts",
-      "sha256": "dc3e98f4092aa36908fd4d6d990f75bd06b006ab31bc833cc007d8245b0ea25c"
+      "sha256": "3180330740db4238ec178e4aacf01d06e1b952329b65178b7a9767fabe9af87a"
     },
     {
       "path": "aura-ui/src/api/contracts.ts",
@@ -331,6 +331,10 @@
     {
       "path": "aura-ui/src/components/HudPanelPlacement.tsx",
       "sha256": "ded061fb477a28abdbfb3a3da8e8e3d63cc09451d7bf2c736c0e97b9187b887b"
+    },
+    {
+      "path": "aura-ui/src/components/hudStatusRefresh.ts",
+      "sha256": "3a1195ddc4ee05947fef5d86975d812593ade13cc72ed269d72c9a3139280a33"
     },
     {
       "path": "aura-ui/src/components/lampDesign.ts",
@@ -606,7 +610,7 @@
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "009c14591b6bbe0cb41552de1243e32f53ac8184dbacacf91eaf0729ee1fab74"
+      "sha256": "3d8cd84afc3df125605dc9a4fa4224f09527043851408ccc21b9d09ea7bacbb9"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
