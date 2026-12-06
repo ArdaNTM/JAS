@@ -81,6 +81,9 @@ jobs:
           cache-dependency-glob: core/uv.lock
       - name: Install locked test dependencies
         run: uv sync --frozen --group dev
+      - name: Decode normal local WAV, WebM and Ogg (no microphone or model)
+        shell: pwsh
+        run: uv run --frozen pytest tests/test_locked_audio_decode.py -q --tb=short
       - name: Reproduce live environment flags and checkout-local TEMP
         shell: pwsh
         env:
