@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T17:38:37.836690+00:00",
-  "git_commit": "fcd0bdba8a5ee6ae347b1954297ac28ee20aa4e0",
+  "generated_at": "2026-12-06T18:08:44.437209+00:00",
+  "git_commit": "e9453bfc932001ff1b3cc1a19e9f70b8cfebaec6",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:f3a55afdc528c5357a5e0cd4904ea75278c6fc3f523c249e75aedc22ab4db09e",
-  "file_count": 722,
+  "release_digest": "sha256:d4e27df25e7ed073a660a973a4503542bae6889bb2cb70341953aaa270da75c2",
+  "file_count": 724,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "9a4eb62dbc6095b6a80a061a3d081485a9d67c663aff66fcbb909aefd90ea718"
+      "sha256": "f42749d17e0ae6cb727ace51381dc9f977b1082ffd1cbf1b6c334f9205d07fc4"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -218,7 +218,7 @@
     },
     {
       "path": "aura-ui/src/components/creativeGlb.ts",
-      "sha256": "76ef3409495fabe9c779f466a04e06d206939b835997aff9a2c8e6fad065e158"
+      "sha256": "6db1a0b12b976efc051ccb4641019768d6e2f9d92905d88dbd8f0dcbe457669c"
     },
     {
       "path": "aura-ui/src/components/creativeMeshReview.ts",
@@ -242,7 +242,7 @@
     },
     {
       "path": "aura-ui/src/components/creativeScenes.ts",
-      "sha256": "ab991e4d175371dd9fde5b5611bd089865515b04fadd42a6c8e11fc4fdbb4121"
+      "sha256": "510930fc366cf52debcf6add52ad45fd049ef3f1b622e9cc20a20d9ee628903b"
     },
     {
       "path": "aura-ui/src/components/creativeStl.ts",
@@ -554,7 +554,7 @@
     },
     {
       "path": "aura-ui/src/components/toyArmGlb.ts",
-      "sha256": "e2c9fc238f6a84e97a6941b050de8d1d6e47b581052a33ac3e78b13cfefcf3c8"
+      "sha256": "c312319530f248c25c1d0fca05873c11ea133d8cad503eef63f8deea7d854a23"
     },
     {
       "path": "aura-ui/src/components/ToyArmGlbExport.tsx",
@@ -574,11 +574,19 @@
     },
     {
       "path": "aura-ui/src/components/toyRobotDesign.ts",
-      "sha256": "56e5ab98f7178908d3f02b3930db145f5f6c160c6e6bd2a716192a13d5a21a97"
+      "sha256": "fb99a99c819fc46d89c71bef7d6b248555b54ea4423f2598fb0d5d29eacea9e9"
     },
     {
       "path": "aura-ui/src/components/toyRobotProject.ts",
-      "sha256": "1fb1fb27fce7c8c3174ee56ad6c2abc65d32d2202691ba633e3765bf0bb0bf77"
+      "sha256": "a343af764a30547923fb865a4b0085879dd27fe0a50dafcf2c95acb3f50fc15d"
+    },
+    {
+      "path": "aura-ui/src/components/toyShoulderAssembly.ts",
+      "sha256": "a931666d3141b0efee85840c4d1c201aa4425106aa8a91cd7e359d20fa6ec9fc"
+    },
+    {
+      "path": "aura-ui/src/components/ToyShoulderReview.tsx",
+      "sha256": "6dc6bca399bee6e6a3da48f7121256856e1d2ee214eefdf29f5ee76fc8dd6d83"
     },
     {
       "path": "aura-ui/src/components/TranscriptTaskReview.tsx",

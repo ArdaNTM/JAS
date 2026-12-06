@@ -1,8 +1,9 @@
+import { DEFAULT_SHOULDER_WIDTH } from "./toyShoulderAssembly.ts";
 import { changeToyArmPose, DEFAULT_TOY_ARM_POSE, MAX_TOY_ARM_ANGLE, type ToyArmOperation, type ToyArmPose } from "./toyArmOperation.ts";
 import { boundedDesignScale, DESIGN_COLORS, isDesignColor, moveRevision, normalizeDesignBrief, recordRevision,
   startDesign, type DesignColor, type DesignHistory } from "./designRevision.ts";
 
-export type ToyRobot = Readonly<{ color: DesignColor; scale: number; arms: ToyArmPose }>;
+export type ToyRobot = Readonly<{ color: DesignColor; scale: number; arms: ToyArmPose; shoulderWidth?: number }>;
 export type ToyRobotSceneState = Readonly<{ modelId: "toy-robot-v1"; design: ToyRobot }>;
 
 type RobotCommand = ToyArmOperation | { kind: "new" | "color"; color: DesignColor } | { kind: "scale"; delta: number } | { kind: "undo" | "redo" };
@@ -44,14 +45,14 @@ export const toyRobotTitle = ({ color, scale, arms }: ToyRobot) => {
 
 // Renderer input for new edits comes from the same immutable revision as the
 // heading, but does not parse the heading. The key invalidates stale scene UI.
-export function toyRobotSceneKey({ design: { color, scale, arms } }: ToyRobotSceneState) {
-  return `${color}:${scale}:${arms["toy.arm.left"]}:${arms["toy.arm.right"]}`;
+export function toyRobotSceneKey({ design: { color, scale, arms, shoulderWidth = DEFAULT_SHOULDER_WIDTH } }: ToyRobotSceneState) {
+  return `${color}:${scale}:${arms["toy.arm.left"]}:${arms["toy.arm.right"]}:${shoulderWidth}`;
 }
 
 export function toyRobotRenderStyle(target: string, sceneState?: ToyRobotSceneState) {
   if (sceneState) {
-    const { color, scale, arms } = sceneState.design;
-    return { color: DESIGN_COLORS[color], scale: scale / 100, arms };
+    const { color, scale, arms, shoulderWidth = DEFAULT_SHOULDER_WIDTH } = sceneState.design;
+    return { color: DESIGN_COLORS[color], scale: scale / 100, arms, shoulderWidth };
   }
   // Existing projections and older preview targets may only carry a label.
   const match = /^Oyuncak robot · (mavi|kırmızı|yeşil|sarı|beyaz) · ölçek %(\d{2,3})(?: · sol kol (\d{1,2})° · sağ kol (\d{1,2})°)?$/.exec(target);
@@ -60,6 +61,6 @@ export function toyRobotRenderStyle(target: string, sceneState?: ToyRobotSceneSt
   const arms: ToyArmPose = left <= MAX_TOY_ARM_ANGLE && right <= MAX_TOY_ARM_ANGLE
     ? { "toy.arm.left": left, "toy.arm.right": right } : DEFAULT_TOY_ARM_POSE;
   return match && isDesignColor(match[1]) && scale >= 50 && scale <= 200
-    ? { color: DESIGN_COLORS[match[1]], scale: scale / 100, arms }
-    : { color: DESIGN_COLORS.sarı, scale: 1, arms: DEFAULT_TOY_ARM_POSE };
+    ? { color: DESIGN_COLORS[match[1]], scale: scale / 100, arms, shoulderWidth: DEFAULT_SHOULDER_WIDTH }
+    : { color: DESIGN_COLORS.sarı, scale: 1, arms: DEFAULT_TOY_ARM_POSE, shoulderWidth: DEFAULT_SHOULDER_WIDTH };
 }

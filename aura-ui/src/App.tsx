@@ -11,6 +11,8 @@ import DynamicHologram3D, { type VisualizationModelId } from "./components/Dynam
 import type { HologramControls } from "./components/DynamicHologram3D";
 import { hologramIntentStatus, parseHologramIntent, type HologramAction } from "./components/hologramIntent";
 import LocalToyRobotProject from "./components/LocalToyRobotProject";
+import ToyShoulderReview from "./components/ToyShoulderReview";
+import { applyShoulderWidth } from "./components/toyShoulderAssembly";
 import { changeToyRobot, parseToyRobotDesign, toyRobotTitle, type ToyRobotHistory } from "./components/toyRobotDesign";
 import { parseLampDesign, changeLamp, lampDesignTitle, formatShadeWidth, SHADE_WIDTH, type LampHistory } from "./components/lampDesign";
 import { isCreativeModel } from "./components/creativeScenes";
@@ -1116,6 +1118,16 @@ export default function App() {
         {mainView === "hud" && (!hologramTarget || hologramModelId === "toy-robot-v1" && toyRobotHistory) &&
           <LocalToyRobotProject key={hologramTarget ? "robot" : "boş"} history={hologramTarget ? toyRobotHistory : null}
             busy={blocked} onOpen={openToyRobotProject} />}
+
+        {openToyRevision && <ToyShoulderReview history={openToyRevision} busy={blocked}
+          onApply={review => {
+            if (blocked) return;
+            setToyRobotHistory(current => current ? applyShoulderWidth(current, review) : null);
+          }}
+          onStep={kind => {
+            if (blocked) return;
+            setToyRobotHistory(current => current === openToyRevision ? changeToyRobot(current, { kind }) : current);
+          }} />}
 
         {error && <div role="alert" className="astral-degraded">{error}</div>}
         {voiceReview && <VoiceTranscriptReview pending={voiceReview} blocked={blocked}
