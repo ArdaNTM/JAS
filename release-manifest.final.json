@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T12:35:51.224164+00:00",
-  "git_commit": "8d912b9feaeddbdd45041fb1744040da9d84c05b",
+  "generated_at": "2026-12-06T13:05:40.481546+00:00",
+  "git_commit": "b36e638af0cd06fe27aae96553fd06e7227f84cc",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ab5c518d5e744c75b4735751ee7b0428fcdb347a16d18b43fb0ab7ba698f8479",
-  "file_count": 702,
+  "release_digest": "sha256:3d7c8758f00e2c1290d4785590c47d0fc81c6f2a845bca148a7e6c9b3c58e167",
+  "file_count": 704,
   "files": [
     {
       "path": ".gitattributes",
@@ -346,7 +346,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalContourPlate.tsx",
-      "sha256": "6271cffcccb792695c8c7a41588179823e2af6e0e657da8c1dbfc4afa9ec5034"
+      "sha256": "ac6c1d3305c996f59f0b2e4f3726080c22a7acbde3b9aeb828deba014d8186b3"
     },
     {
       "path": "aura-ui/src/components/LocalDeskShelf.tsx",
@@ -713,6 +713,10 @@
       "sha256": "e1774893a531a7b41e86792cf2808bbc52fe8981035880c24f0ddc57ae579c0f"
     },
     {
+      "path": "aura-ui/src/spatial/contourVertexCommand.ts",
+      "sha256": "fa24630504f5d22fa89f6a4beadb498e003260d3b6f774acc6485cbf7d8d372f"
+    },
+    {
       "path": "aura-ui/src/spatial/deskShelf.ts",
       "sha256": "c4a9095692f78f4c152d3d0e18612c7f72112011295f7ff73ac4a15af8d694c8"
     },
@@ -814,7 +818,7 @@
     },
     {
       "path": "aura-ui/src/spatial/primitiveVoicePlan.ts",
-      "sha256": "7e9778e29c81248406a7b376d314004b0d02cc713675e35780b10ed47f1f0360"
+      "sha256": "b1c75f6643fa0130baf5300cf17b8d96feb034d8da66997e498bf9f5206f8a03"
     },
     {
       "path": "aura-ui/src/spatial/sceneCameraOcr.ts",
@@ -859,6 +863,10 @@
     {
       "path": "aura-ui/src/spatial/sceneHandTiming.ts",
       "sha256": "f2a196cc77b108c96d53acdfaa9e8a472e103a1fde67a7e8a60047b7a6eb7baa"
+    },
+    {
+      "path": "aura-ui/src/spatial/turkishMeasure.ts",
+      "sha256": "1895bd97e850336f4458f2c23fd0bae6c8a2a19a08fd0bb1e643bb5c51bce9b9"
     },
     {
       "path": "aura-ui/src/vision/encodeWindowOcr.ts",

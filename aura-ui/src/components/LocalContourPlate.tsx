@@ -1,3 +1,4 @@
+import { reviewContourVertexCommand } from "../spatial/contourVertexCommand";
 import { useEffect, useRef, useState } from "react";
 import { makeContourPlate, reviewContourPlate, type ContourPlate } from "../spatial/localContourPlate";
 
@@ -28,11 +29,12 @@ type VertexControlProps = {
   plate: ContourPlate; vertex: number; vertexX: string; vertexY: string;
   vertexPreview: ContourVertexReview | null; revisionNote: string; canUndo: boolean; canRedo: boolean;
   onSelect: (i: number) => void; onX: (value: string) => void; onY: (value: string) => void;
+  command?: string; commandError?: string; onCommand?: (value: string) => void; onCommandPreview?: () => void;
   onPreview: () => void; onAccept: () => void; onDiscard: () => void; onUndo: () => void; onRedo: () => void;
 };
 
 export function ContourVertexControls({ plate, vertex, vertexX, vertexY, vertexPreview, revisionNote, canUndo, canRedo,
-  onSelect, onX, onY, onPreview, onAccept, onDiscard, onUndo, onRedo }: VertexControlProps) {
+  onSelect, onX, onY, onPreview, onAccept, onDiscard, onUndo, onRedo, command, commandError, onCommand, onCommandPreview }: VertexControlProps) {
   return <fieldset aria-label="Köşe konumunu düzenle" className="space-y-2">
     <legend>Köşe konumunu düzenle</legend>
     <p>Seçili köşe sarıyla gösterilir. Dosya değiştirildiğinde veya metin elle düzenlendiğinde köşe geçmişi sıfırlanır.</p>
@@ -46,6 +48,13 @@ export function ContourVertexControls({ plate, vertex, vertexX, vertexY, vertexP
     <label>Y (mm) <input inputMode="decimal" maxLength={7} value={vertexY}
       onChange={event => onY(event.currentTarget.value)} /></label>
     <button type="button" className="astral-pill" onClick={onPreview}>Köşe değişikliğini önizle</button>
+    {onCommand && onCommandPreview && <details>
+      <summary>Türkçe komutla köşe konumu</summary>
+      <p>Komutu yazabilir veya düzelttiğin metni yapıştırabilirsin. Örnek: “Seçili köşeyi X elli virgül yirmi beş Y otuz dört virgül yetmiş beş milimetreye taşı.”</p>
+      <label>Köşe komutu <input value={command} onChange={event => onCommand(event.currentTarget.value)} maxLength={150} /></label>
+      <button type="button" className="astral-pill" disabled={!command?.trim()} onClick={onCommandPreview}>Komutu önizle</button>
+      {commandError && <p role="status">{commandError}</p>}
+    </details>}
     {vertexPreview?.kind === "invalid" && <p role="status">Bu konum geçersiz. Koordinatları, köşe sırasını ve kesişen kenarları kontrol et.</p>}
     {vertexPreview?.kind === "unchanged" && <p role="status">Köşe zaten bu konumda.</p>}
     {vertexPreview?.kind === "ready" && <section aria-label="Uygulanmamış köşe önizlemesi">
@@ -91,13 +100,16 @@ export default function LocalContourPlate() {
   const [vertexY, setVertexY] = useState("");
   const [vertexPreview, setVertexPreview] = useState<ContourVertexReview | null>(null);
   const [revisionNote, setRevisionNote] = useState("");
+  const [vertexCommand, setVertexCommand] = useState("");
+  const [commandError, setCommandError] = useState("");
+  function resetCommand() { setVertexCommand(""); setCommandError(""); }
   function resetExport() { generation.current++; setBusy(false); setFailed(false); }
   function clear() { discardProject(); resetExport(); revision.current = null; setResult(null);
-    setVertex(0); setVertexX(""); setVertexY(""); setVertexPreview(null); setRevisionNote(""); }
+    setVertex(0); setVertexX(""); setVertexY(""); setVertexPreview(null); setRevisionNote(""); resetCommand(); }
   function selectVertex(plate: ContourPlate, index: number) {
     setVertex(index);
     const [x, y] = plate.points[index].map(value => format.format(value / 100));
-    setVertexX(x); setVertexY(y); setVertexPreview(null); setRevisionNote("");
+    setVertexX(x); setVertexY(y); setVertexPreview(null); setRevisionNote(""); resetCommand();
   }
   function initializeRevision(plate: ContourPlate) {
     revision.current = startContourRevision(plate); selectVertex(plate, 0);
@@ -107,6 +119,18 @@ export default function LocalContourPlate() {
     setPoints(contourPointsText(next.current)); setDepth(contourDepthText(next.current));
     setResult({ kind: "ready", plate: next.current });
     selectVertex(next.current, vertex); setRevisionNote(note);
+  }
+  function previewVertexCommand() {
+    if (!revision.current) return;
+    setVertexPreview(null); setRevisionNote(""); setCommandError("");
+    const parsed = reviewContourVertexCommand(revision.current, vertex, vertexCommand);
+    if (parsed.kind !== "coordinates") {
+      setCommandError(parsed.kind === "target"
+        ? "Komuttaki köşe seçili değil. Önce düzenleyeceğin köşeyi seç."
+        : "Komutu örnekteki gibi X ve Y konumlarıyla, milimetre olarak yaz.");
+      return;
+    }
+    setVertexX(parsed.x); setVertexY(parsed.y); setVertexPreview(parsed.review);
   }
   function acceptVertex() {
     const current = revision.current;
@@ -204,10 +228,12 @@ export default function LocalContourPlate() {
         vertexPreview={vertexPreview} revisionNote={revisionNote}
         canUndo={Boolean(revision.current?.past.length)} canRedo={Boolean(revision.current?.future.length)}
         onSelect={index => selectVertex(result.plate, index)}
-        onX={value => { setVertexX(value); setVertexPreview(null); setRevisionNote(""); }}
-        onY={value => { setVertexY(value); setVertexPreview(null); setRevisionNote(""); }}
+        onX={value => { setVertexX(value); setVertexPreview(null); setRevisionNote(""); resetCommand(); }}
+        onY={value => { setVertexY(value); setVertexPreview(null); setRevisionNote(""); resetCommand(); }}
         onPreview={() => { if (revision.current) setVertexPreview(reviewContourVertex(revision.current, vertex, vertexX, vertexY)); }}
-        onAccept={acceptVertex} onDiscard={() => setVertexPreview(null)}
+        command={vertexCommand} commandError={commandError}
+        onCommand={value => { setVertexCommand(value); setCommandError(""); setVertexPreview(null); setRevisionNote(""); }}
+        onCommandPreview={previewVertexCommand} onAccept={acceptVertex} onDiscard={() => setVertexPreview(null)}
         onUndo={() => stepRevision("undo")} onRedo={() => stepRevision("redo")} />
       <button type="button" className="astral-pill" disabled={busy} onClick={() => void save()}>
         {busy ? "Plaka hazırlanıyor…" : "Plaka kopyasını GLB olarak indir"}
