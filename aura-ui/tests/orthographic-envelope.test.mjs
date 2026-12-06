@@ -37,6 +37,19 @@ test("rejects impossible input and reports mismatched axis without drawing a box
   assert.equal("dimensions" in mismatched, false);
 });
 
+test("only independent same-view scales are compared and partial checks fail closed", () => {
+  const clean = estimateOrthographicEnvelope(20, DEMO_VIEWS, { front: { lengthMm: 15.15, spanPx: 30 },
+    side: { lengthMm: 30, spanPx: 90 } });
+  assert.equal(clean.kind, "envelope");
+  assert.deepEqual(clean.checkedViews, ["front", "side"]);
+  assert.deepEqual(clean.mmPerPixel, { front: .5, side: 1/3, top: .25 });
+  const conflicts = estimateOrthographicEnvelope(20, DEMO_VIEWS, { front: { lengthMm: 15.31, spanPx: 30 } });
+  assert.equal(conflicts.kind, "check-disagreement");
+  assert.equal("dimensions" in conflicts, false);
+  assert.deepEqual(estimateOrthographicEnvelope(20, DEMO_VIEWS, { top: { lengthMm: 20, spanPx: NaN } }),
+    { kind: "check-input", view: "top" });
+});
+
 test("production Vite panel uses Turkish labels and exposes drawing only on valid report", async () => {
   const { default: React } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
@@ -46,10 +59,21 @@ test("production Vite panel uses Turkish labels and exposes drawing only on vali
     server: { middlewareMode: true, ws: false }, appType: "custom", esbuild: { jsx: "automatic" },
   });
   try {
-    const { default: Panel, OrthographicEnvelopeResult } = await server.ssrLoadModule("/src/components/LocalOrthographicEnvelope.tsx");
+    const { default: Panel, OrthographicEnvelopeResult, readReferenceChecks } = await server.ssrLoadModule("/src/components/LocalOrthographicEnvelope.tsx");
     const initial = renderToStaticMarkup(React.createElement(Panel));
     assert.match(initial, /Üç görünüşten yaklaşık kutu/);
     assert.match(initial, /Bilinen referans uzunluğu \(mm\)/);
+    assert.equal(initial.match(/Aynı görünüşte ikinci bir referans çizgisiyle ölçeği denetle/g).length, 3);
+    assert.doesNotMatch(initial, /İkinci çizginin karşılığı/);
+    const props = { sample: false };
+    const checks = readReferenceChecks({ front: { length: "15,1", span: "30" }, side: { length: "18", span: "60" } });
+    assert.equal(checks.front.lengthMm, 15.1);
+    const inconsistent = estimateOrthographicEnvelope(20, DEMO_VIEWS, checks);
+    const rejected = renderToStaticMarkup(React.createElement(OrthographicEnvelopeResult, { ...props, outcome: inconsistent }));
+    assert.match(rejected, /Yan görünüşte iki referansın ölçeği uyuşmuyor/);
+    assert.match(rejected, /0,333333 ve 0,3 mm\/piksel/);
+    assert.match(rejected, /Çevre kutusu oluşturulmadı/);
+    assert.doesNotMatch(rejected, /<svg/);
     assert.match(initial, /Karton kutu örneğini doldur/);
     assert.match(initial, /Kaydedilmiş kutu taslağını aç/);
     assert.match(initial, /type="file" accept="image\/png/);
