@@ -1,6 +1,33 @@
 export const PCM_CLIP_SETUP_FAILED_TR =
   "Yerel ses yakalama başlatılamadı. Mikrofonu yeniden açabilir veya komutunu yazabilirsin.";
 
+export const PCM_SETUP_LIMIT_MS = 6_000;
+export const PCM_SETUP_TIMED_OUT_TR =
+  "Yerel ses hazırlığı zamanında tamamlanmadı. Dinlemeyi yeniden başlatabilir veya yazabilirsin.";
+
+type SetupResult = "ready" | "stopped" | "timeout";
+
+/** Bound local graph preparation, not the browser's subsequent permission decision. */
+export async function boundedContinuousPcmSetup(
+  prepare: () => Promise<boolean>, signal: AbortSignal,
+): Promise<SetupResult> {
+  if (signal.aborted) return "stopped";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let abort = () => {};
+  const ending = new Promise<SetupResult>(resolve => {
+    timer = setTimeout(() => resolve("timeout"), PCM_SETUP_LIMIT_MS);
+    abort = () => resolve("stopped");
+    signal.addEventListener("abort", abort, { once: true });
+  });
+  try {
+    // Invoke immediately so AudioContext.resume still runs in the start gesture.
+    return await Promise.race([ending, prepare().then(ready => ready ? "ready" as const : "stopped" as const)]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    signal.removeEventListener("abort", abort);
+  }
+}
+
 export function localContinuousWorkletAsset(location: Pick<Location, "href"> | undefined): string | null {
   try {
     const page = new URL(location?.href ?? "");

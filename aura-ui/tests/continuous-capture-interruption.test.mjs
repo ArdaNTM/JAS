@@ -24,7 +24,7 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
     read("../src/voice/useContinuousAuraVoice.ts").replace("import.meta.env.VITE_AURA_VAD_THRESHOLD", "undefined"),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
   );
-  const globals = new Map(["AudioContext", "AudioWorkletNode", "location", "MediaRecorder", "navigator", "requestAnimationFrame", "cancelAnimationFrame", "performance", "SpeechRecognition", "webkitSpeechRecognition"]
+  const globals = new Map(["AudioContext", "AudioWorkletNode", "location", "MediaRecorder", "navigator", "requestAnimationFrame", "cancelAnimationFrame", "performance", "SpeechRecognition", "webkitSpeechRecognition", "setTimeout", "clearTimeout"]
     .map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   const setGlobal = (key, value) => Object.defineProperty(globalThis, key, { configurable: true, value });
   let current = 0, requests = 0, pending, stopCalls = 0, closes = 0, disconnects = 0, releases = 0;
@@ -305,17 +305,58 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
     assert.deepEqual(recognized, [freshCommand]);
     assert.equal(render().problem, CONTINUOUS_CAPTURE_INTERRUPTED_TR);
 
+    const setupTimers = new Map();
+    let setupTimerId = 0;
+    setGlobal("setTimeout", (callback, ms) => {
+      assert.equal(ms, pcmClips.PCM_SETUP_LIMIT_MS);
+      setupTimers.set(++setupTimerId, callback);
+      return setupTimerId;
+    });
+    setGlobal("clearTimeout", id => setupTimers.delete(id));
+    const expireSetup = () => {
+      assert.equal(setupTimers.size, 1, "there is one deadline for the entire local graph");
+      const [id, callback] = setupTimers.entries().next().value;
+      setupTimers.delete(id);
+      callback();
+    };
+
     let finishSetup;
     moduleGate = { promise: new Promise(resolve => { finishSetup = resolve; }) };
     const requestsBeforeSetup = requests;
     const pendingStart = render().start();
     await Promise.resolve();
     assert.equal(requests, requestsBeforeSetup, "pending worklet module cannot open a microphone or hold a track");
+    let startSettled = false;
+    void pendingStart.then(() => { startSettled = true; });
     render().stop();
-    finishSetup();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(startSettled, true, "explicit stop must settle even while worklet load is unresolved");
     await pendingStart;
+    assert.equal(setupTimers.size, 0, "explicit stop clears the setup deadline");
+    finishSetup();
+    await Promise.resolve();
     assert.equal(nodes.length, 1, "late worklet setup does not attach after stop");
     assert.equal(requests, requestsBeforeSetup, "late module resolution never requests permission");
+
+    for (const blockedPhase of ["resume", "worklet"]) {
+      let unblock;
+      const gate = { promise: new Promise(resolve => { unblock = resolve; }) };
+      startState = blockedPhase === "resume" ? "suspended" : "running";
+      resumeGate = blockedPhase === "resume" ? gate : null;
+      moduleGate = blockedPhase === "worklet" ? gate : null;
+      const started = render().start();
+      assert.equal(requests, requestsBeforeSetup);
+      expireSetup();
+      await started;
+      assert.deepEqual([render().active, render().problem, requests, setupTimers.size],
+        [false, pcmClips.PCM_SETUP_TIMED_OUT_TR, requestsBeforeSetup, 0]);
+      const old = contexts.at(-1);
+      assert.equal(old.state, "closed");
+      unblock();
+      await Promise.resolve();
+      assert.equal(requests, requestsBeforeSetup);
+      assert.equal(nodes.length, 1);
+    }
 
     moduleGate = null;
     startState = "suspended";
@@ -454,7 +495,7 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
     assert.deepEqual(base.current.points[2], [4000, 3000]);
     assert.equal(recorders.length, 7); // No old or browser recording path for worklet sessions.
     render().stop();
-    assert.deepEqual([portCloses, nodeDisconnects], [3, 3]);
+    assert.deepEqual([portCloses, nodeDisconnects, setupTimers.size], [3, 3, 0]);
   } finally {
     for (const [key, descriptor] of globals) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
