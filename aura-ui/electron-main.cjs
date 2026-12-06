@@ -248,10 +248,16 @@ function syncHudWindows() {
     const before = hudDisplayBounds.get(panel.displayId);
     const target = available.get(panel.displayId) ?? primary;
     const bounds = target.bounds;
-    const localX = before ? panel.x - before.x : 8;
-    const localY = before ? panel.y - before.y : 8;
-    hudPanelPlacement.get(panel).previous = null;
-    Object.assign(panel, fitHudPanel(bounds.x + localX, bounds.y + localY, bounds), { displayId: target.id });
+    const fitOnDisplay = point => fitHudPanel(bounds.x + (before ? point.x - before.x : 8),
+      bounds.y + (before ? point.y - before.y : 8), bounds);
+    const next = fitOnDisplay(panel);
+    const placement = hudPanelPlacement.get(panel);
+    // Keep an undo only on the same display and map it to the new DIP origin
+    // and bounds just like the current position. Never undo onto another display.
+    const previous = before && panel.displayId === target.id && placement.previous
+      ? fitOnDisplay(placement.previous) : null;
+    placement.previous = previous && (previous.x !== next.x || previous.y !== next.y) ? previous : null;
+    Object.assign(panel, next, { displayId: target.id });
   }
   hudDisplayBounds = new Map(current.map(d => [d.id, { ...d.bounds }]));
   broadcastScene();
