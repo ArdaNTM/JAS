@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T19:37:55.365929+00:00",
-  "git_commit": "78ef9cb29c1ecd3daef6b06e86ab88af71c25ad4",
+  "generated_at": "2026-12-06T19:43:55.006207+00:00",
+  "git_commit": "42d0c5548e0ea103d45a49c76fb777d212159631",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:968b90ba097424ad3207793fc4a35317eaeebba37a811893346d7575c596ca5f",
+  "release_digest": "sha256:97a08390446282ea857e5935824d53a717941ef9dd91c4956cddd641261bd77d",
   "file_count": 729,
   "files": [
     {
@@ -337,12 +337,12 @@
       "sha256": "d86e1c44f8de5d68e2d5423de0f65077dd1a9ad791c605e3fc84f7f249adfeb5"
     },
     {
-      "path": "aura-ui/src/components/lampHorizontalSection.ts",
-      "sha256": "05302121ff571753f8d701291f05e8b4ebb2a6a70f07815606b6df0f4e9e83a2"
+      "path": "aura-ui/src/components/LampHorizontalSection.tsx",
+      "sha256": "4f1be494b54352fcc046588881aa139539238ce4a8b62ebfeeb3d8d9c218ae27"
     },
     {
-      "path": "aura-ui/src/components/LampHorizontalSection.tsx",
-      "sha256": "97be8bdf0c7b945213c2aa1fb7fa19027ea2eba315b83c941fe518ec5b22dd73"
+      "path": "aura-ui/src/components/lampSectionProfile.ts",
+      "sha256": "05302121ff571753f8d701291f05e8b4ebb2a6a70f07815606b6df0f4e9e83a2"
     },
     {
       "path": "aura-ui/src/components/local-motion-pilot.css",

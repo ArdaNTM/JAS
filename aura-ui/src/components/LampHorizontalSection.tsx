@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { previewLampPlanes } from "./lampHorizontalSection";
+import { previewLampPlanes } from "./lampSectionProfile";
 import { lampRenderStyle } from "./lampDesign";
 
 const format = (value: number) => new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 3 }).format(value);

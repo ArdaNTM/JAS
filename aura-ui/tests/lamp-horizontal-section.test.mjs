@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { BoxGeometry, Group, Mesh, PlaneGeometry } from "three";
-import { horizontalMeshProfile, previewLampPlanes } from "../src/components/lampHorizontalSection.ts";
+import { horizontalMeshProfile, previewLampPlanes } from "../src/components/lampSectionProfile.ts";
 
 const title = "Masa lambası · mavi · ölçek %120 · abajur 1,40 model birimi";
 

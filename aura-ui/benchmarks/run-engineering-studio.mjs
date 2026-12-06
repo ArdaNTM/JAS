@@ -136,7 +136,7 @@ const cases = {
     }
   },
   async "ES-023"() {
-    const { readLampPlanes, previewLampPlanes } = await import("../src/components/lampHorizontalSection.ts");
+    const { readLampPlanes, previewLampPlanes } = await import("../src/components/lampSectionProfile.ts");
     const title = "Masa lambası · mavi · ölçek %120 · abajur 1,40 model birimi";
     const live = previewLampPlanes(title);
     assert.ok(live);
