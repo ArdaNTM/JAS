@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPhotoComparisonRenderer, encodeEditedPhoto, type PhotoClippingStats, type PhotoComparisonView, type PhotoDifferenceStats } from "../image/photoPixelComparison";
-import { DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, readPhotoHeader, type PhotoMode } from "../image/offlinePhoto";
+import { DEFAULT_PHOTO_CHANNELS, DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, PHOTO_CHANNEL_LIMIT, photoChannelOffset, readPhotoHeader, type PhotoMode } from "../image/offlinePhoto";
 import { addPhotoAdjustment, applyPhotoReference, beginPhotoHistory, closePhotoAdjustmentGroup, DEFAULT_PHOTO_ADJUSTMENTS,
   photoReferenceChanges, stepPhotoAdjustment, type PhotoReferenceScope } from "../image/photoAdjustmentHistory";
 
@@ -342,6 +342,24 @@ export default function OfflinePhotoStudio() {
                 }} />
             </label>
           ))}
+        </fieldset>
+        <fieldset disabled={busy} className="rounded border border-cyan-950 p-3">
+          <legend className="px-1 text-cyan-200">Renk kanalı düzeltmesi</legend>
+          <p>Her kaydırıcı yalnız kendi kanalını değiştirir. PNG kopyası güncel ayarları içerir; saydamlık ve kaynak dosya değişmez.</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {([["red", "Kırmızı"], ["green", "Yeşil"], ["blue", "Mavi"]] as const).map(([field, label]) => (
+              <label key={field}>{label}: {settings.channels?.[field] ?? 0}
+                <input className="block w-full" type="range" min={-PHOTO_CHANNEL_LIMIT} max={PHOTO_CHANNEL_LIMIT}
+                  value={settings.channels?.[field] ?? 0}
+                  {...sliderEnd} onChange={(event) => {
+                    const value = photoChannelOffset(event.currentTarget.valueAsNumber);
+                    adjust(current => ({ ...current, channels: { ...(current.channels ?? DEFAULT_PHOTO_CHANNELS), [field]: value } }), "channel." + field);
+                  }} />
+              </label>
+            ))}
+          </div>
+          <button type="button" className={ctl + " mt-3"} onClick={() =>
+            adjust(current => ({ ...current, channels: DEFAULT_PHOTO_CHANNELS }))}>Yalnız renk kanallarını sıfırla</button>
         </fieldset>
         <fieldset disabled={busy} className="rounded border border-cyan-950 p-3">
           <legend className="px-1 text-cyan-200">Bölgesel yumuşak ışık · 2B</legend>

@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T22:36:21.815270+00:00",
-  "git_commit": "8f4fa4ad50ce0d71341895e277b07578f8d7cdbe",
+  "generated_at": "2026-12-06T23:37:42.486900+00:00",
+  "git_commit": "b5d17fa285a7ec8dd2dc63c4543c811062379896",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:14c3547da459944c82d4fe66527f04ea609453c962d691d3e2452b5fa50541ca",
+  "release_digest": "sha256:4b29b999bb1ad58aa76722b3f22253c6bd48aec46ac9716a2aa36aa570fb6d5b",
   "file_count": 716,
   "files": [
     {
@@ -454,7 +454,7 @@
     },
     {
       "path": "aura-ui/src/components/OfflinePhotoStudio.tsx",
-      "sha256": "0daef139630a89c76145120d72ead5f61f89a96b1e00e94ec80cd4240ad21e15"
+      "sha256": "1a4e499e3e874cb129deaf9935c5739da60c05c46c7f7afdb8390899801849df"
     },
     {
       "path": "aura-ui/src/components/OrthographicStillRegion.tsx",
@@ -666,11 +666,11 @@
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
-      "sha256": "ba406310b51be754f8bc320b4070a14b92c3328c235b6b9ba229b45eecd63799"
+      "sha256": "e2d07b0437f5acdae70d16fd185fabf9ff19a06fead8f2bf99da5897d05a23c0"
     },
     {
       "path": "aura-ui/src/image/photoAdjustmentHistory.ts",
-      "sha256": "e749346d2e284ff39ccfdd036ee1f3f91217c9ab0e24fcfe189290038b67fc81"
+      "sha256": "7138c2bd882b53a5ce941d56ae1ba46d947be054250eabb9e6358665249bcf9d"
     },
     {
       "path": "aura-ui/src/image/photoPixelComparison.ts",

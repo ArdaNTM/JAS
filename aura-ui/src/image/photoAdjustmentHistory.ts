@@ -1,4 +1,4 @@
-import { DEFAULT_SOFT_LIGHT, type PhotoAdjustments } from "./offlinePhoto.ts";
+import { DEFAULT_SOFT_LIGHT, PHOTO_CHANNELS, photoChannelOffset, type PhotoAdjustments } from "./offlinePhoto.ts";
 
 export type PhotoReferenceScope = "color" | "light" | "all";
 type Values = PhotoAdjustments & { softLight: typeof DEFAULT_SOFT_LIGHT };
@@ -15,7 +15,8 @@ export function beginPhotoHistory(): History {
 }
 export function photoReferenceChanges(current: Values, reference: Values) {
   const color = current.mode !== reference.mode || current.brightness !== reference.brightness
-    || current.contrast !== reference.contrast;
+    || current.contrast !== reference.contrast
+    || PHOTO_CHANNELS.some(channel => photoChannelOffset(current.channels?.[channel]) !== photoChannelOffset(reference.channels?.[channel]));
   const light = current.softLight.strength !== reference.softLight.strength
     || current.softLight.horizontal !== reference.softLight.horizontal
     || current.softLight.vertical !== reference.softLight.vertical || current.softLight.spread !== reference.softLight.spread;
@@ -24,10 +25,13 @@ export function photoReferenceChanges(current: Values, reference: Values) {
 
 /** Copy one explicitly selected adjustment group without replacing source/history. */
 export function applyPhotoReference(state: History, reference: Values, scope: PhotoReferenceScope): History {
-  const overlay = scope === "color" ? { mode: reference.mode, brightness: reference.brightness, contrast: reference.contrast }
+  const overlay = scope === "color" ? { mode: reference.mode, brightness: reference.brightness, contrast: reference.contrast, channels: reference.channels }
     : scope === "light" ? { softLight: reference.softLight }
     : scope === "all" ? reference : null;
-  return overlay ? addPhotoAdjustment(state, { ...state.current, ...overlay }) : state;
+  if (!overlay) return state;
+  const next = { ...state.current, ...overlay };
+  if (scope !== "light" && reference.channels === undefined) delete next.channels;
+  return addPhotoAdjustment(state, next);
 }
 export function addPhotoAdjustment(current: History, next: Values, group: string | null = null): History {
   const previous = current.current;

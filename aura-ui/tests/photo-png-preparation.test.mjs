@@ -45,7 +45,7 @@ function canvasFixture(emitPng) {
 test("prepare local PNG only from current rendered pixels; independent IDAT reopen preserves alpha and original", async () => {
   const original = [10, 20, 30, 255, 40, 50, 60, 128, 70, 80, 90, 0, 100, 110, 120, 255];
   const source = { width: 2, height: 2, data: Uint8ClampedArray.from(original) };
-  const settings = { mode: "original", brightness: 20, contrast: 0 };
+  const settings = { mode: "original", brightness: 20, contrast: 0, channels: { red: 48, green: 0, blue: 0 } };
   const preview = canvasFixture();
   assert.ok(drawPhotoComparison(preview, source, settings, "split", 50));
   assert.deepEqual([...preview.pixels().slice(0, 4)], original.slice(0, 4));
@@ -58,8 +58,8 @@ test("prepare local PNG only from current rendered pixels; independent IDAT reop
   assert.strictEqual(await verifyPhotoPng(encoded, 2, 2), encoded);
   assert.equal(bytes.toString("ascii", 37, 41), "IDAT");
   const rows = [...inflateSync(bytes.subarray(41, 41 + bytes.readUInt32BE(33)))];
-  assert.deepEqual(rows.slice(0, 9), [0, 36, 46, 56, 255, 66, 76, 86, 128]);
-  assert.deepEqual(rows.slice(9), [0, 96, 106, 116, 0, 126, 136, 146, 255]);
+  assert.deepEqual(rows.slice(0, 9), [0, 84, 46, 56, 255, 114, 76, 86, 128]);
+  assert.deepEqual(rows.slice(9), [0, 96, 106, 116, 0, 174, 136, 146, 255]);
   assert.deepEqual([...source.data], original);
 });
 
