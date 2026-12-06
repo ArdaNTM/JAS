@@ -15,9 +15,10 @@ test("production HUD placement controls announce Turkish actions and keep reset 
       title: "Mavi ev", canUndo, change: () => assert.fail("render must not invoke IPC"),
     }));
     assert.match(render(false), /role="group" aria-label="Panel konumu: Mavi ev"/);
-    assert.match(render(false), /aria-disabled="true">Konumu geri al/);
-    assert.match(render(true), /aria-disabled="false">Konumu geri al/);
+    assert.match(render(false), /aria-disabled="true"[^>]*>Konumu geri al/);
+    assert.match(render(true), /aria-disabled="false"[^>]*>Konumu geri al/);
     assert.match(render(true), /Konumu sıfırla/);
+    assert.match(render(true), /Bu ekrandaki son taşıma veya sıfırlamayı geri al/);
     assert.match(render(true), /role="status"/);
     const overlay = readFileSync(new URL("../src/HudOverlay.tsx", import.meta.url), "utf8");
     assert.match(overlay, /scene\?\.interactive && window\.auraDesktop\?\.hudPanelPlacement[\s\S]*hudPanelPlacement\?\.\(panel\.id, action\)/);

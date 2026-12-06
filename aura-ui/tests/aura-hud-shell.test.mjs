@@ -208,7 +208,12 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.equal(call("panel-placement", right, panelId, "reset"), "unavailable");
   assert.equal(handles.get("aura-hud-panel-placement")({ sender: {} }, panelId, "reset"), "unavailable");
   assert.equal(call("panel-placement", left, panelId, "open"), "unavailable");
+  assert.equal(call("panel-placement", right, panelId, "undo"), "unavailable");
+  assert.equal(first.canUndoPlacement, true);
+  assert.equal(call("panel-placement", left, panelId, "undo"), "changed");
+  assert.deepEqual({ x: left.last.panels[0].x, y: left.last.panels[0].y }, { x: original.x + 32, y: original.y });
   assert.equal(call("panel-placement", left, panelId, "undo"), "unavailable");
+  assert.equal(call("nudge-panel", left, panelId, "up", true), "moved");
   const displaced = { x: first.x, y: first.y };
   assert.equal(call("panel-placement", left, panelId, "reset"), "changed");
   assert.deepEqual({ x: left.last.panels[0].x, y: left.last.panels[0].y }, original);
@@ -233,6 +238,45 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.equal(left.last.panels[0].canUndoPlacement, false);
   assert.equal(call("panel-placement", left, panelId, "reset"), "changed");
   assert.equal(call("nudge-panel", left, panelId, "right", false), "moved");
+  assert.equal(call("panel-placement", left, panelId, "undo"), "changed");
+  assert.deepEqual({ x: left.last.panels[0].x, y: left.last.panels[0].y }, original);
+
+  // A same-display drag restores its starting point, not the last sampled frame.
+  cursor = { x: original.x + 5, y: original.y + 5 };
+  assert.equal(call("drag-start", left, panelId), true);
+  cursor = { x: cursor.x + 120, y: cursor.y + 30 };
+  dragTick();
+  cursor = { x: cursor.x + 120, y: cursor.y + 30 };
+  dragTick();
+  assert.equal(call("panel-placement", left, panelId, "undo"), "unavailable");
+  assert.equal(call("drag-end", left), true);
+  assert.equal(left.last.panels[0].canUndoPlacement, true);
+  assert.equal(call("panel-placement", left, panelId, "undo"), "changed");
+  assert.deepEqual({ x: left.last.panels[0].x, y: left.last.panels[0].y }, original);
+  assert.equal(call("panel-placement", left, panelId, "undo"), "unavailable");
+
+  // A drag that returns without a net move preserves the preceding nudge.
+  assert.equal(call("nudge-panel", left, panelId, "right", false), "moved");
+  const noMoveStart = { x: original.x + 37, y: original.y + 5 };
+  cursor = noMoveStart;
+  assert.equal(call("drag-start", left, panelId), true);
+  cursor = { x: cursor.x + 120, y: cursor.y + 30 };
+  dragTick();
+  cursor = noMoveStart;
+  dragTick();
+  assert.equal(call("drag-end", left), true);
+  assert.equal(call("panel-placement", left, panelId, "undo"), "changed");
+  assert.deepEqual({ x: left.last.panels[0].x, y: left.last.panels[0].y }, original);
+
+  // Visiting the other monitor and coming back must not restore cross-display undo.
+  cursor = { x: original.x + 5, y: original.y + 5 };
+  const dragOrigin = cursor;
+  assert.equal(call("drag-start", left, panelId), true);
+  cursor = { x: 120, y: 180 };
+  dragTick();
+  cursor = dragOrigin;
+  dragTick();
+  assert.equal(call("drag-end", left), true);
   assert.equal(call("panel-placement", left, panelId, "undo"), "unavailable");
   for (let tries = 0; tries < 55; tries++) call("nudge-panel", left, panelId, "left", false);
   assert.equal(call("nudge-panel", left, panelId, "left", false), "edge");
@@ -258,6 +302,7 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.equal(call("drag-end", left), true);
   assert.equal(dragTick, null);
   assert.equal(call("drag-end", left), false);
+  assert.equal(call("panel-placement", right, panelId, "undo"), "unavailable");
 
   // The receiving window can then initiate its own drag, and losing a
   // display still stops the timer and recovers the same panel.
