@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import AssemblyEnvelopeFit from "./AssemblyEnvelopeFit";
 import type { EnvelopeMockup } from "../spatial/envelopeMockup";
-import { makePedestalAssembly, parsePedestalNumber, type PedestalReport } from "../spatial/envelopePedestal";
+import { makePedestalAssembly, parsePedestalNumber, type PedestalReport, type Placement } from "../spatial/envelopePedestal";
 import { newPedestalHistory, reviewPedestalPlacement, stepPedestalHistory, type PedestalHistory } from "../spatial/envelopePedestalHistory";
 
 import { readPedestalRevision, savePedestalRevision } from "../spatial/envelopePedestalProject";
@@ -10,6 +10,9 @@ const fields = {
   width: "Kaide genişliği", depth: "Kaide derinliği", x: "Yanal kaydırma (X)",
   z: "Boyuna kaydırma (Z)", lift: "Üst yüzeyden yükseklik (Y)",
 } as const;
+function placementInputs({ width, depth, x, z, lift }: Placement) {
+  return { width: String(width), depth: String(depth), x: String(x), z: String(z), lift: String(lift) };
+}
 const format = (n: number) => n.toLocaleString("tr-TR", { maximumFractionDigits: 3 });
 
 export function EnvelopePedestalResult({ result }: { result: PedestalReport }) {
@@ -36,12 +39,12 @@ export function EnvelopePedestalResult({ result }: { result: PedestalReport }) {
   </section>;
 }
 
-export default function EnvelopePedestalCheck({ draft }: { draft: EnvelopeMockup }) {
-  const [values, setValues] = useState({
+export default function EnvelopePedestalCheck({ draft, restored }: { draft: EnvelopeMockup; restored?: PedestalHistory }) {
+  const [values, setValues] = useState(() => restored?.current ? placementInputs(restored.current.placement) : ({
     width: String(Math.round(Math.min(10000, draft.dimensionsMm.width + 10) * 1000) / 1000),
     depth: String(Math.round(Math.min(10000, draft.dimensionsMm.depth + 10) * 1000) / 1000), x: "0", z: "0", lift: "0",
-  });
-  const [history, setHistory] = useState(newPedestalHistory);
+  }));
+  const [history, setHistory] = useState(() => restored ?? newPedestalHistory());
   const [dirty, setDirty] = useState(false);
   const review = dirty ? null : history.current;
   const scope = useRef<HTMLElement>(null);
@@ -187,7 +190,7 @@ export default function EnvelopePedestalCheck({ draft }: { draft: EnvelopeMockup
     {review && <>
       <EnvelopePedestalResult result={review.report} />
       <AssemblyEnvelopeFit key={Object.values(review.placement).join(":")} build={() => makePedestalAssembly(draft, review.placement)?.assembly ?? null} />
-      <button type="button" className="astral-pill" onClick={saveRevision}>İncelenen yerleşimi yerel JSON olarak indir</button>
+      <button type="button" className="astral-pill" onClick={saveRevision}>İncelenen kutu ve kaide projesini JSON olarak indir</button>
       <button type="button" className="astral-pill" disabled={exporting} onClick={() => void downloadAssembly()}>
         {exporting ? "Yerleşim dosyası hazırlanıyor…" : "İncelenen kutu ve kaideyi GLB olarak indir"}
       </button>

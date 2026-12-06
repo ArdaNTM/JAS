@@ -29,7 +29,7 @@ test("production panel and result render usable Turkish labels for both mesh foo
     assert.match(markup, /Temsili kaideye yerleşimi incele/);
     assert.match(markup, /Yerleşimi kontrol et/);
     assert.match(markup, /Kaydedilmiş yerleşimi aç/);
-    assert.doesNotMatch(markup, /Dosyadaki yerleşimi uygula|İncelenen yerleşimi yerel JSON olarak indir/);
+    assert.doesNotMatch(markup, /Dosyadaki yerleşimi uygula|İncelenen kutu ve kaide projesini JSON olarak indir/);
     assert.doesNotMatch(markup, /Kaide yerleşimi sonucu|İncelenen kutu ve kaideyi GLB olarak indir/);
     const result = inspectEnvelopePedestal(draft, { ...origin, x: 15, lift: 2 });
     const html = renderToStaticMarkup(createElement(EnvelopePedestalResult, { result }));

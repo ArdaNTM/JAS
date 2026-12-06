@@ -1,10 +1,15 @@
-import { useRef, useState } from "react";
-import EnvelopePedestalCheck from "./EnvelopePedestalCheck";
+import { useEffect, useRef, useState } from "react";
+import EnvelopePedestalCheck, { EnvelopePedestalResult } from "./EnvelopePedestalCheck";
 import { createEnvelopeMockup, makeEnvelopeMockupMesh, MOCKUP_AXES, type EnvelopeMockup } from "../spatial/envelopeMockup";
 import { parseMeasurement, projectEnvelope, type Envelope } from "../spatial/orthographicEnvelope";
 
 import { MOCKUP_PROJECT_MAX_BYTES, readEnvelopeMockupProject, saveEnvelopeMockupProject } from "../spatial/envelopeMockupProject";
 
+import { readPedestalProject } from "../spatial/envelopePedestalProject";
+import type { Placement } from "../spatial/envelopePedestal";
+import type { PedestalHistory } from "../spatial/envelopePedestalHistory";
+
+type ProjectPreview = { draft: EnvelopeMockup; history?: PedestalHistory };
 const emptyInputs = { width: "", height: "", depth: "" };
 const label = { width: "Genişlik", height: "Yükseklik", depth: "Derinlik" };
 const inputValues = (value: Envelope) => ({
@@ -24,8 +29,13 @@ function downloadFile(blob: Blob, name: string) {
   } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
 }
 
-export function EnvelopeMockupProjectReview({ complete }: { complete: EnvelopeMockup }) {
-  return <p>Dosyadaki taslak (genişlik × yükseklik × derinlik): {dimensionText(complete)} mm.</p>;
+export function EnvelopeMockupProjectReview({ complete, placement }: { complete: EnvelopeMockup; placement?: Placement }) {
+  return <>
+    <p>Dosyadaki taslak (genişlik × yükseklik × derinlik): {dimensionText(complete)} mm.</p>
+    {placement && <p>Kaide (genişlik × derinlik): {format(placement.width)} × {format(placement.depth)} mm.
+      {" "}Kutu konumu (X, Z): {format(placement.x)} ve {format(placement.z)} mm; üst boşluk {format(placement.lift)} mm.
+      {" "}Uygulandığında açık taslak ve oturum geçmişi değiştirilir.</p>}
+  </>;
 }
 
 export default function EnvelopeMockupEditor({ measured }: { measured?: Envelope }) {
@@ -36,7 +46,10 @@ export default function EnvelopeMockupEditor({ measured }: { measured?: Envelope
   const exporting = useRef(false);
   const readGeneration = useRef(0);
   const [reading, setReading] = useState(false);
-  const [pending, setPending] = useState<EnvelopeMockup | null>(null);
+  const [pending, setPending] = useState<ProjectPreview | null>(null);
+  const [restored, setRestored] = useState<{ history: PedestalHistory; id: number } | null>(null);
+  const assemblyDetails = useRef<HTMLDetailsElement>(null);
+  useEffect(() => { if (restored && assemblyDetails.current) assemblyDetails.current.open = true; }, [restored]);
   const [fileApplied, setFileApplied] = useState(false);
   const draft = createEnvelopeMockup({
     width: parseMeasurement(values.width),
@@ -51,11 +64,13 @@ export default function EnvelopeMockupEditor({ measured }: { measured?: Envelope
     setMessage("");
     setReading(Boolean(file));
     if (!file || !panel) return;
-    const restored = await readEnvelopeMockupProject(file);
+    const box = await readEnvelopeMockupProject(file);
+    if (token !== readGeneration.current || !panel.isConnected || !panel.closest("details")?.open) return;
+    const project = box ? { draft: box } : await readPedestalProject(file);
     if (token !== readGeneration.current || !panel.isConnected || !panel.closest("details")?.open) return;
     setReading(false);
-    if (restored) setPending(restored);
-    else setMessage("Dosya geçerli bir AURA temsili kutu taslağı değil veya boyut sınırını aşıyor.");
+    if (project) setPending(project);
+    else setMessage("Dosya geçerli bir AURA temsili kutu veya montaj projesi değil veya boyut sınırını aşıyor.");
   }
 
   async function download() {
@@ -82,8 +97,8 @@ export default function EnvelopeMockupEditor({ measured }: { measured?: Envelope
     <strong>Temsili 3B kutu taslağı</strong>
     <p>{measured ? "İlk ölçüler taslağa 0,001 mm’ye yuvarlanarak alınır; değişiklikler kaynak ölçüleri etkilemez. " : ""}
       Bu dolu bir kutudur, nesnenin taraması veya üretim modeli değildir.</p>
-    <p>Yerel taslak yalnız düzenlenen üç boyutu içerir. Kaynak ölçüleri, PNG ve dosya yolu kaydedilmez.</p>
-    <label>Yerel AURA taslağını seç (JSON, en fazla {MOCKUP_PROJECT_MAX_BYTES} bayt)
+    <p>Kutu dosyası üç boyutu, montaj projesi ayrıca son incelenen kaide yerleşimini içerir. Geçmiş, kaynak ölçüleri, PNG ve dosya yolu kaydedilmez.</p>
+    <label>Yerel kutu veya montaj projesini seç (JSON, en fazla {MOCKUP_PROJECT_MAX_BYTES} bayt)
       <input type="file" accept=".json,application/json" disabled={busy} onChange={event => {
         const input = event.currentTarget;
         const file = input.files?.[0];
@@ -93,11 +108,15 @@ export default function EnvelopeMockupEditor({ measured }: { measured?: Envelope
     </label>
     {reading && <p role="status">Taslak okunuyor…</p>}
     {pending && <section aria-label="Uygulama öncesi taslak incelemesi">
-      <EnvelopeMockupProjectReview complete={pending} />
+      <EnvelopeMockupProjectReview complete={pending.draft} placement={pending.history?.current?.placement} />
+      {pending.history?.current && <EnvelopePedestalResult result={pending.history.current.report} />}
       <button type="button" className="astral-pill" disabled={busy} onClick={() => {
-        setValues(inputValues(pending.dimensionsMm)); setPending(null); setFileApplied(true);
-        setMessage("Taslak düzenleyiciye açıldı. Kaynak ölçüleri değişmedi.");
-      }}>Dosyadaki boyutları düzenleyiciye al</button>
+        readGeneration.current++;
+        setValues(inputValues(pending.draft.dimensionsMm)); setPending(null); setFileApplied(true);
+        setRestored(pending.history ? { history: pending.history, id: readGeneration.current } : null);
+        setMessage(pending.history ? "Kutu ve kaide ölçüleri düzenleyiciye açıldı. Kaynak ölçüleri değişmedi."
+          : "Taslak düzenleyiciye açıldı. Kaynak ölçüleri değişmedi.");
+      }}>{pending.history ? "Dosyadaki kutu ve kaideyi düzenleyiciye al" : "Dosyadaki boyutları düzenleyiciye al"}</button>
       <button type="button" className="astral-pill" onClick={() => {
         setPending(null); setMessage("");
       }}>Dosyayı uygulamadan kapat</button>
@@ -108,10 +127,12 @@ export default function EnvelopeMockupEditor({ measured }: { measured?: Envelope
         <input type="text" inputMode="decimal" maxLength={9} value={values[axis]} onChange={event => {
           const value = event.currentTarget.value;
           setValues(current => ({ ...current, [axis]: value }));
+          readGeneration.current++; setReading(false); setPending(null); setRestored(null);
           setMessage("");
         }} />
       </label>)}
       {measured && <button type="button" className="astral-pill" onClick={() => {
+        readGeneration.current++; setReading(false); setPending(null); setRestored(null);
         setValues(inputValues(measured)); setMessage("");
       }}>Hesaplanan ölçülere dön</button>}
     </fieldset>
@@ -121,9 +142,9 @@ export default function EnvelopeMockupEditor({ measured }: { measured?: Envelope
         {projectEnvelope(draft.dimensionsMm).map((points, index) =>
           <polygon key={index} points={points} fill={["#145781", "#10364f", "#1a7992"][index]} stroke="#92e3ef" />)}
       </svg>
-      <details>
+      <details ref={assemblyDetails} key={restored?.id ?? "local"}>
         <summary>Temsili kaideye yerleşimi incele</summary>
-        <EnvelopePedestalCheck key={MOCKUP_AXES.map(axis => draft.dimensionsMm[axis]).join(":")} draft={draft} />
+        <EnvelopePedestalCheck key={MOCKUP_AXES.map(axis => draft.dimensionsMm[axis]).join(":")} draft={draft} restored={restored?.history} />
       </details>
       <button type="button" disabled={busy} className="astral-pill" onClick={() => {
         try {

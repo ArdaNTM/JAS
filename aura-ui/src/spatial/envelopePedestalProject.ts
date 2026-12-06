@@ -1,5 +1,6 @@
-import { MOCKUP_AXES, type EnvelopeMockup } from "./envelopeMockup.ts";
+import { createEnvelopeMockup, MOCKUP_AXES, type EnvelopeMockup } from "./envelopeMockup.ts";
 import { reviewPedestalPlacement, newPedestalHistory, type PedestalHistory } from "./envelopePedestalHistory.ts";
+import type { Envelope } from "./orthographicEnvelope.ts";
 import type { Placement } from "./envelopePedestal.ts";
 
 const FORMAT = "aura-temsili-kutu-kaide";
@@ -17,24 +18,34 @@ export function savePedestalRevision(draft: EnvelopeMockup, history: PedestalHis
     { type: "application/json" });
 }
 
+type AssemblyProject = { draft: EnvelopeMockup; history: PedestalHistory };
 type ReadResult = { kind: "ready"; history: PedestalHistory } | { kind: "invalid" | "different-box" };
 
-export async function readPedestalRevision(file: Blob, draft: EnvelopeMockup): Promise<ReadResult> {
-  const invalid = { kind: "invalid" } as const;
-  if (file.size < 2 || file.size > MAX_BYTES) return invalid;
+export async function readPedestalProject(file: Blob): Promise<AssemblyProject | null> {
+  if (file.size < 2 || file.size > MAX_BYTES) return null;
   try {
     const bytes = await file.arrayBuffer();
-    if (bytes.byteLength !== file.size || bytes.byteLength > MAX_BYTES) return invalid;
+    if (bytes.byteLength !== file.size || bytes.byteLength > MAX_BYTES) return null;
     const value: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
     if (!shape(value, ["format", "version", "unit", "box", "placement"])
       || value.format !== FORMAT || value.version !== 1 || value.unit !== "mm"
-      || !shape(value.box, MOCKUP_AXES) || !shape(value.placement, PLACEMENT_KEYS)) return invalid;
+      || !shape(value.box, MOCKUP_AXES) || !shape(value.placement, PLACEMENT_KEYS)) return null;
     const { box, placement } = value;
     if (!MOCKUP_AXES.every(key => typeof box[key] === "number" && box[key] >= 1 && box[key] <= 10000
       && Math.round(box[key] * 1000) / 1000 === box[key])
-      || !PLACEMENT_KEYS.every(key => typeof placement[key] === "number" && Number.isFinite(placement[key]))) return invalid;
-    if (!MOCKUP_AXES.every(key => box[key] === draft.dimensionsMm[key])) return { kind: "different-box" };
+      || !PLACEMENT_KEYS.every(key => typeof placement[key] === "number" && Number.isFinite(placement[key]))) return null;
+    const draft = createEnvelopeMockup(box as Envelope);
+    if (!draft) return null;
     const history = reviewPedestalPlacement(draft, newPedestalHistory(), placement as Placement);
-    return history ? { kind: "ready", history } : invalid;
-  } catch { return invalid; }
+    return history ? { draft, history } : null;
+  } catch { return null; }
+}
+
+export async function readPedestalRevision(file: Blob, draft: EnvelopeMockup): Promise<ReadResult> {
+  const project = await readPedestalProject(file);
+  if (!project) return { kind: "invalid" };
+  if (!MOCKUP_AXES.every(key => project.draft.dimensionsMm[key] === draft.dimensionsMm[key])) {
+    return { kind: "different-box" };
+  }
+  return { kind: "ready", history: project.history };
 }

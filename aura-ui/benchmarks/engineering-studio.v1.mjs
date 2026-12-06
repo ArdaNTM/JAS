@@ -69,6 +69,7 @@ const rows = [
   ["ES-067", "biçim", "otomatik", "Temsili rafın taşınabilir revizyonu", "Beş raf ölçüsünün JSON kopyasını yeni yerel dosyadan önizle, sonra uygula ve yeniden açılan GLB ile karşılaştır.", "Dosya tek revizyon taşımalı; onaydan önce model değişmemeli, onaydan sonra 440 × 120 × 253 mm kutuya oturmalı; önceki model geri alınabilmeli.", "Gerçek JSON File, doğrulanmış revizyon ve yeniden açılan GLB"],
   ["ES-068", "biçim", "otomatik", "Ayrı oyuncak robot kolu", "Oyuncağı yüzde 20 büyüt, sağ kolunu 30 derece kaldır ve yalnız sağ kolu GLB olarak aç.", "İki kol ağı dışında geometri olmamalı; birleşik sahnedeki ölçek, açı ve konum korunmalı.", "Gerçek tek parça GLB yeniden açılır; sınırlar ve sağ kol kimliği kontrol edilir."],
   ["ES-069", "montaj", "otomatik", "Temsili raf ve kutu-kaide için dar alan", "Mevcut yönelim yetmediğinde altı dik açılı eksen dizilimini karşılaştır.", "Her montajda yalnız Z, Y, X dizilimi sığmalı; bağımsız dik açıyla döndürülmüş ağ ölçüleri eşleşmeli ve kaynaklar sabit kalmalı.", "İki gerçek montajın eksen payı, tekrar ölçülen ağ ve geçersiz alan reddi"],
+  ["ES-070", "biçim", "otomatik", "Tek dosyada kutu ve kaide ölçüleri", "Bir montaj dosyasını kaynak kutu olmadan aç, Türkçe virgüllü yerleşim sayısını değiştir ve iki GLB’yi karşılaştır.", "Gerçek iki parça korunmalı, boşluk 2,5 mm’den 4,75 mm’ye çıkmalı, işlem geri alınabilmeli.", "Gerçek JSON File, doğrulanmış sayı ve yeniden açılan iki GLB"],
 ];
 
 export const engineeringTasks = Object.freeze(rows.map(([id, area, evidence, fixture, input, check, artifact]) =>
