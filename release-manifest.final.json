@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T19:43:55.006207+00:00",
-  "git_commit": "42d0c5548e0ea103d45a49c76fb777d212159631",
+  "generated_at": "2026-12-06T20:07:37.551744+00:00",
+  "git_commit": "7b0f592b19faaa607c7e5ff144fd9fe451ed90b0",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:97a08390446282ea857e5935824d53a717941ef9dd91c4956cddd641261bd77d",
-  "file_count": 729,
+  "release_digest": "sha256:7b962d85f757721185af8aab64ca083a82c6cf504180c638810bc1f35b113844",
+  "file_count": 731,
   "files": [
     {
       "path": ".gitattributes",
@@ -353,6 +353,10 @@
       "sha256": "8b0f7da2927fdf5725d4465e5404312484ccff72762318bcce7f7774663632b8"
     },
     {
+      "path": "aura-ui/src/components/LocalBookmarkVariants.tsx",
+      "sha256": "84e04e2358663c42117cfd7c66ded6f0765888d3993587cb11d8a30643172f16"
+    },
+    {
       "path": "aura-ui/src/components/LocalBoxedBookshelf.tsx",
       "sha256": "9769b8f4e56437e45c1bb43fa7b4e1b84c46b63fc652003f1368bfab54c3af5d"
     },
@@ -394,7 +398,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "2ca790bf4bb9337243d9ae3b394e94f67a4d03302d8d2354fde6276b09b8d5f4"
+      "sha256": "03c04c60c4bfd00475bda4d0bd994e2adac6453b561576dce57cfd4f44e197de"
     },
     {
       "path": "aura-ui/src/components/LocalLineRevision.tsx",
@@ -759,6 +763,10 @@
     {
       "path": "aura-ui/src/spatial/astralActivity.ts",
       "sha256": "d96d7c132738bc6f6dca08d736efc36be176f653e0edb48659872e1aa1e306ac"
+    },
+    {
+      "path": "aura-ui/src/spatial/bookmarkVariant.ts",
+      "sha256": "fd17be7338c9521b97b978aeda1610d4a6959c2a6432bfcb5b0cc3e1917e82ce"
     },
     {
       "path": "aura-ui/src/spatial/boxedBookshelf.ts",

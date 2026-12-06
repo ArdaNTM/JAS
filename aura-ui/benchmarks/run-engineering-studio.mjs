@@ -1,3 +1,4 @@
+import { applyBookmarkCorner, beginBookmarkVariants, makeBookmarkVariant, previewBookmarkCorner } from "../src/spatial/bookmarkVariant.ts";
 import { FURNITURE_IDS, makeFurnitureContact, reviewFurnitureContact } from "../src/spatial/furnitureContact.ts";
 import { previewShoulderWidth, applyShoulderWidth } from "../src/components/toyShoulderAssembly.ts";
 import { decorativeTurntableFrame } from "../src/spatial/decorativeTurntable.ts";
@@ -100,6 +101,57 @@ const cases = {
     assert.deepEqual(undo.current, before.current);
     assert.deepEqual(redo.current, after.current);
     return { width, undo: lampDesignTitle(undo.current), redo: lampDesignTitle(redo.current) };
+  },
+  async "ES-015"() {
+    const source = beginBookmarkVariants();
+    const reviewed = previewBookmarkCorner(source, "2,5");
+    assert.ok(reviewed);
+    assert.equal(source.variant, null);
+    const changed = applyBookmarkCorner(source, reviewed);
+    assert.equal(changed.original, source.original);
+    assert.equal(changed.variant.cornerMm, 2.5);
+    assert.equal(applyBookmarkCorner(changed, reviewed), changed);
+    const saved = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); });
+      }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      async function reopen(variant) {
+        const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(makeBookmarkVariant(variant)), "");
+        const meshes = [];
+        scene.traverse(part => { if (part.isMesh) meshes.push(part); });
+        assert.equal(meshes.length, 1);
+        const mesh = meshes[0], coordinates = mesh.geometry.getAttribute("position");
+        const index = mesh.geometry.index;
+        const spans = new Box3().setFromObject(mesh, true).getSize(new Vector3()).toArray();
+        const extents = spans.map(x => Math.round(x * 1e6) / 1000);
+        const abs = i => index?.getX(i) ?? i;
+        let area = 0;
+        for (let k = 0; k < (index?.count ?? coordinates.count); k += 3) {
+          const points = [0,1,2].map(n => abs(k + n));
+          if (!points.every(n => Math.abs(coordinates.getZ(n) - .002) < 1e-8)) continue;
+          const [a, b, c] = points.map(n => [coordinates.getX(n), coordinates.getY(n)]);
+          area += Math.abs((b[0]-a[0])*(c[1]-a[1]) - (c[0]-a[0])*(b[1]-a[1])) / 2;
+        }
+        const roundArea = Math.round(area * 1e9) / 1000;
+        const result = { extents, area: roundArea, positions: [...coordinates.array], color: mesh.material.color.getHex() };
+        mesh.geometry.dispose(); mesh.material.dispose();
+        return result;
+      }
+      const before = await reopen(source.original), first = await reopen(changed.original), second = await reopen(changed.variant);
+      assert.deepEqual(before, first);
+      assert.deepEqual([first.extents, second.extents], [[30, 130, 2], [30, 130, 2]]);
+      assert.equal(first.color, second.color);
+      assert.notDeepEqual(first.positions, second.positions);
+      assert.deepEqual([first.area, second.area], [3900, 3887.5]); // Four 2.5 × 2.5 / 2 corner triangles removed.
+      return { extentsMm: [first.extents, second.extents], topCapMm2: [first.area, second.area], originalUnchanged: true };
+    } finally {
+      if (saved === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = saved;
+    }
   },
   async "ES-017"() {
     const saved = globalThis.FileReader;
