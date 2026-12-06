@@ -4,6 +4,7 @@ import MemoryReflectionPanel from "./MemoryReflectionPanel";
 import ActivationReadinessPanel from "./ActivationReadinessPanel";
 import EvolutionSourceEvidence from "./EvolutionSourceEvidence";
 import EvolutionReviewComparison from "./EvolutionReviewComparison";
+import EvolutionEvidenceLookup from "./EvolutionEvidenceLookup";
 import type { ReadyReview } from "./evolutionReviewDelta";
 import { quarantineEvidence } from "./quarantineEvidence";
 import {
@@ -188,6 +189,7 @@ export default function EvolutionReviewPanel() {
                 <span>Öneri: {tree.proposalCount}</span>
                 <span>Yetki: YOK</span>
               </div>
+              <EvolutionEvidenceLookup view={tree} />
               {tree.groups.map(group => (
                 <div key={group.goal_id} className="rounded border border-cyan-950 p-3">
                   <h3 className="text-cyan-200">{group.categoryLabel} · {group.evidence_count} bulgu</h3>
