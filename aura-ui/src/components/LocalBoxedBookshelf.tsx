@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { DrawerImageVisibility } from "./drawerImageVisibility";
 import { applyShelfRemoval, makeBoxedBookshelf, previewShelfRemoval, startBoxedBookshelf, type Bookshelf,
   type ShelfRemoval } from "../spatial/boxedBookshelf";
 import { stepGeometryRevision } from "../spatial/geometryRevisionHistory";
@@ -12,6 +13,7 @@ export function BoxedShelfFront({ parts, selected }: { parts: Bookshelf; selecte
 }
 
 export default function LocalBoxedBookshelf({ blocked = false }: { blocked?: boolean }) {
+  const visible = useContext(DrawerImageVisibility);
   const [history, setHistory] = useState(startBoxedBookshelf);
   const [selected, setSelected] = useState("");
   const [preview, setPreview] = useState<ShelfRemoval | null>(null);
@@ -21,15 +23,15 @@ export default function LocalBoxedBookshelf({ blocked = false }: { blocked?: boo
   const generation = useRef(0);
   const parts = history.current!;
   const selectedPart = parts.find(part => part.id === selected);
-  useEffect(() => () => { generation.current++; }, []);
-  useEffect(() => {
-    if (!blocked) return;
+  useLayoutEffect(() => () => { generation.current++; }, []);
+  useLayoutEffect(() => {
+    if (!blocked && visible) return;
     generation.current++; setBusy(false); setPreview(null); setSelected(""); setStatus("");
-  }, [blocked]);
+  }, [blocked, visible]);
 
   async function download() {
     const panel = details.current;
-    if (blocked || !panel?.open || busy || preview) return;
+    if (!visible || blocked || !panel?.open || busy || preview) return;
     const token = ++generation.current;
     const valid = () => token === generation.current && panel.isConnected && panel.open;
     setBusy(true); setStatus("");
@@ -55,7 +57,7 @@ export default function LocalBoxedBookshelf({ blocked = false }: { blocked?: boo
   }}>
     <summary>Kutulu kitap rafı parçalarını düzenle</summary>
     <p>Temsili montaj. Yük, dayanıklılık veya üretim hesabı yapmaz.</p>
-    <fieldset disabled={blocked || busy}>
+    <fieldset disabled={!visible || blocked || busy}>
       <legend>Kitap rafının parçaları</legend>
       <label>Çıkarılabilir raf seç
         <select value={selected} onChange={event => {

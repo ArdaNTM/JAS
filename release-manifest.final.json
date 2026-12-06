@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T15:37:30.450715+00:00",
-  "git_commit": "87291a27880933e8fa44db67d0599cfd3ff6c64b",
+  "generated_at": "2026-12-06T16:06:08.660469+00:00",
+  "git_commit": "4cb3bea973fe6ef818c686ea57509457d411593e",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:42df2b89d4e82ca2d6649e2b6a3efff7461dd79e5139ed0ae407721bc7454e9e",
-  "file_count": 715,
+  "release_digest": "sha256:caf8ff80a96453c60f9ec9266186363e682db31882980bd55cd56507021788f5",
+  "file_count": 719,
   "files": [
     {
       "path": ".gitattributes",
@@ -342,7 +342,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalBoxedBookshelf.tsx",
-      "sha256": "54dc09f0a0361e11a9dd53717e8ba02391868c92aa90c65c9e22d260c120defb"
+      "sha256": "9769b8f4e56437e45c1bb43fa7b4e1b84c46b63fc652003f1368bfab54c3af5d"
     },
     {
       "path": "aura-ui/src/components/LocalCalendarDraftEditor.tsx",
@@ -374,7 +374,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "65470f172f156c7d81deda8392ed18f241145601c74c7959c37f2a5433e15cdf"
+      "sha256": "415e5c863df223c7fe3cf4e6e3a5053787f0e9390d7aafd64fdc818b216712f2"
     },
     {
       "path": "aura-ui/src/components/LocalLineRevision.tsx",
@@ -411,6 +411,10 @@
     {
       "path": "aura-ui/src/components/LocalPatchReview.tsx",
       "sha256": "814ed403dbd8190544584001885ba45552bee06d13f754028b5212661088c3d9"
+    },
+    {
+      "path": "aura-ui/src/components/LocalPerforatedPlate.tsx",
+      "sha256": "85663fcbd88c8fbec149b6d2ba861a701d278344be89807fb465c4204ee08457"
     },
     {
       "path": "aura-ui/src/components/LocalPluginManifest.tsx",
@@ -794,7 +798,7 @@
     },
     {
       "path": "aura-ui/src/spatial/localContourPlate.ts",
-      "sha256": "7b5bf7e6df38f7298028a7ddf0a7877925c961a6d49bb5268b0e130fa514a9f1"
+      "sha256": "97e3697d75cdc0cdf88734a4d7c2f970416575c01cdb2214fd51567a273126d2"
     },
     {
       "path": "aura-ui/src/spatial/localContourProject.ts",
@@ -827,6 +831,18 @@
     {
       "path": "aura-ui/src/spatial/orthographicStill.ts",
       "sha256": "701d694eda7cb22cd079dd228ea8b9783515d31cfa1992f1d1a6d41402fe3106"
+    },
+    {
+      "path": "aura-ui/src/spatial/perforatedPlateProject.ts",
+      "sha256": "ce42fb2b524fa4fbbf81eb2c204bc057b22c6ae11b25dd2eb9e5449fe8a881f3"
+    },
+    {
+      "path": "aura-ui/src/spatial/perforatedPlateValidation.ts",
+      "sha256": "9e40e89e9dbac29768e772efd64007f12f2a1fe41ba38f8590ff1b554f9f17f2"
+    },
+    {
+      "path": "aura-ui/src/spatial/plateSurfaceReport.ts",
+      "sha256": "51745837de01ef9ce8557c94c00abf1147fd5419f7d53e9fe8528f766b1bdc2e"
     },
     {
       "path": "aura-ui/src/spatial/primitiveInteractiveView.ts",

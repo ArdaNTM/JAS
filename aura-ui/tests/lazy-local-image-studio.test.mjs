@@ -26,6 +26,15 @@ test("the production drawer requests the optional studio only on its tab, with a
     const { default: RealStudio } = await vite.ssrLoadModule("/src/components/LocalImageStudio.tsx");
     const html = renderToStaticMarkup(createElement(RealStudio, { shelfVoiceInput: null, primitiveVoiceInput: null }));
     assert.match(html, /Metinle geometrik kompozisyon/);
+    assert.match(html, /Kutulu kitap rafı parçalarını düzenle/);
+    assert.match(html, /İki delikli dekoratif plaka/);
+    const { DrawerImageVisibility } = await vite.ssrLoadModule("/src/components/drawerImageVisibility.ts");
+    const editor = createElement(RealStudio, { shelfVoiceInput: null, primitiveVoiceInput: null });
+    const accessible = renderToStaticMarkup(createElement(DrawerImageVisibility.Provider, { value: true }, editor));
+    assert.match(html, /<fieldset disabled=""><legend>Kitap rafının parçaları/);
+    assert.match(html, /<fieldset class="space-y-2" disabled=""><p>Her çevrim/);
+    assert.match(accessible, /<fieldset><legend>Kitap rafının parçaları/);
+    assert.match(accessible, /<fieldset class="space-y-2"><p>Her çevrim/);
     assert.doesNotMatch(html, /<video/);
   } finally { await vite.close(); }
 });
