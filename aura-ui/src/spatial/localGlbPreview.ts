@@ -232,8 +232,10 @@ export function projectLocalPart(part: LocalGlbPart, yawDegrees: number, pitchDe
   return projectLocalParts([part], yawDegrees, pitchDegrees)[0];
 }
 
+export type SvgPoint = readonly [number, number];
+
 /** Apply one projection frame to every part, preserving assembled placement. */
-export function projectLocalParts(parts: readonly LocalGlbPart[], yawDegrees: number, pitchDegrees: number): string[] {
+export function projectLocalVertices(parts: readonly LocalGlbPart[], yawDegrees: number, pitchDegrees: number): SvgPoint[][] {
   const yaw = Math.PI / 180 * yawDegrees;
   const pitch = Math.PI / 180 * pitchDegrees;
   const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -244,14 +246,20 @@ export function projectLocalParts(parts: readonly LocalGlbPart[], yawDegrees: nu
   }
   const center = min.map((v, i) => (v + max[i]) * 0.5);
   const scale = 110 / (Math.hypot(...max.map((v, i) => v - min[i])) || 1);
-  return parts.map(part => {
-    const coords = part.points.map(point => {
-      const [x, y, z] = point.map((v, i) => (v - center[i]) * scale);
-      const rest = -x * sy + z * cy;
-      return (160 + x * cy + z * sy).toFixed(2) + " " + (100 - y * cp + rest * sp).toFixed(2);
-    });
-    const commands: string[] = [];
-    for (let i = 0; i < coords.length; i += 3) commands.push("M" + coords[i] + "L" + coords[i + 1] + "L" + coords[i + 2] + "Z");
-    return commands.join("");
-  });
+  return parts.map(part => part.points.map((point): SvgPoint => {
+    const [x, y, z] = point.map((v, i) => (v - center[i]) * scale);
+    const rest = -x * sy + z * cy;
+    return [Number((160 + x * cy + z * sy).toFixed(2)), Number((100 - y * cp + rest * sp).toFixed(2))];
+  }));
+}
+
+export function triangleSvgPath(points: readonly SvgPoint[]): string {
+  const coords = points.map(([x, y]) => x.toFixed(2) + " " + y.toFixed(2));
+  const commands: string[] = [];
+  for (let i = 0; i < coords.length; i += 3) commands.push("M" + coords[i] + "L" + coords[i + 1] + "L" + coords[i + 2] + "Z");
+  return commands.join("");
+}
+
+export function projectLocalParts(parts: readonly LocalGlbPart[], yawDegrees: number, pitchDegrees: number): string[] {
+  return projectLocalVertices(parts, yawDegrees, pitchDegrees).map(triangleSvgPath);
 }

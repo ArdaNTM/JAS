@@ -1,5 +1,6 @@
+import { completeViewportPick } from "../src/spatial/primitiveViewportPick.ts";
 import { appliedPrimitiveWireframes } from "../src/spatial/primitiveInteractiveView.ts";
-import { projectLocalParts } from "../src/spatial/localGlbPreview.ts";
+import { projectLocalParts, projectLocalVertices } from "../src/spatial/localGlbPreview.ts";
 import { inspectPrimitivePair } from "../src/spatial/primitivePairInspection.ts";
 import { canonicalReviewedPrimitivePlan, scopeReviewedPrimitiveVoicePart, previewScopedPrimitiveVoicePart } from "../src/spatial/primitiveVoicePlan.ts";
 import { applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan } from "../src/spatial/localPrimitivePlan.ts";
@@ -1061,6 +1062,27 @@ const cases = {
     assert.ok(left[1] < right[0] && backLeft[1] < backRight[0]);
     assert.deepEqual(current.current.map(part => part.center[0]), [-22, 22]);
     return { triangles: meshes.map(mesh => mesh.totalTriangles), orderReversed: true, centerMm: [-22, 22] };
+  },
+
+  async "ES-079"() {
+    const base = emptyPlanHistory();
+    const current = applyPrimitivePlan(base, reviewPrimitivePlan(base, "mavi kutu 20 × 12 × 10 mm; merkez -22 × 0 × 0 mm\nsarı kutu 20 × 12 × 10 mm; merkez 22 × 0 × 0 mm"));
+    const meshes = appliedPrimitiveWireframes(current.current);
+    const screen = { a: 1.5, b: 0, c: 0, d: 1.5, e: 40, f: 80 };
+    const view = yaw => projectLocalVertices(meshes, yaw, 0).map((points, i) => ({ points, id: meshes[i].id }));
+    const front = view(0), side = view(90);
+    const screenPoint = ([x, y]) => [x * 1.5 + 40, y * 1.5 + 80];
+    const point = screenPoint(front[0].points[0]), overlappingPoint = screenPoint(side[0].points[0]);
+    const press = { projection: front, pointerId: 3, point };
+    const picked = completeViewportPick(press, front, 3, screen, point);
+    const stale = completeViewportPick(press, side, 3, screen, point);
+    const overlap = completeViewportPick({ projection: side, pointerId: 3, point: overlappingPoint }, side, 3, screen, overlappingPoint);
+    assert.deepEqual(picked, { kind: "part", id: "parca-1" });
+    assert.equal(stale.kind, "miss");
+    assert.equal(overlap.kind, "ambiguous");
+    const centerMm = current.current.map(part => part.center[0]);
+    assert.deepEqual(centerMm, [-22, 22]);
+    return { selectedPart: picked.id, overlapping: overlap.kind, stale: stale.kind, centerMm };
   },
 
 };

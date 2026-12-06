@@ -78,6 +78,7 @@ const rows = [
   ["ES-076", "ses", "otomatik", "Aynı renkli iki kutu ve bir silindir", "Yanlış algılanan birimi düzelt ve incelenen ses metninden ikinci parçanın genişliğini değiştir.", "Eski revizyon reddedilir. Onaydan önce 30 mm korunur, uygulama ve geri alma ayrı GLB'lerde ölçülür.", "İki gerçek GLB ve sentetik Türkçe ses metni"],
   ["ES-077", "montaj", "otomatik", "Kutu ve silindirli üç parçalı kompozisyon", "Birinci ve ikinci parçanın ortak eksenlerindeki açıklığı ayrı incele.", "Yeniden açılan GLB’de X ekseni 7 mm ayrı, Y ekseni bitişik, Z ekseni 10 mm örtüşür. Fiziksel temas iddia edilmez.", "Üç ağlı gerçek GLB ve bağımsız izdüşüm ölçüsü"],
   ["ES-078", "montaj", "otomatik", "İki parçalı döndürülebilir tel kafes", "Uygulanan kutu ve silindire iki karşıt açıdan bak.", "Bakış 180° dönünce ayrı parçaların ekrandaki sırası değişir; konumlar ve ağ kimliği aynı kalır.", "Doğrudan gerçek ağ üçgenleri ve iki ortak SVG izdüşümü"],
+  ["ES-079", "montaj", "otomatik", "Aynı ölçüde iki ayrı kutu", "Ön görünümde bir kutunun çizgisine tıkla, sonra örtüşecek açıya çevir.", "Ayrık çizgide sabit kimlik bulunur; örtüşen çizgide seçim belirtilmez, geometri değişmez.", "Gerçek iki ağ, iki ortak izdüşüm ve ekran dönüşümü"],
 ];
 
 export const engineeringTasks = Object.freeze(rows.map(([id, area, evidence, fixture, input, check, artifact]) =>
