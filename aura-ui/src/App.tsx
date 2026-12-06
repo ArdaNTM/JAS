@@ -14,6 +14,7 @@ import LocalToyRobotProject from "./components/LocalToyRobotProject";
 import ToyShoulderReview from "./components/ToyShoulderReview";
 import { applyShoulderWidth } from "./components/toyShoulderAssembly";
 import { changeToyRobot, parseToyRobotDesign, toyRobotTitle, type ToyRobotHistory } from "./components/toyRobotDesign";
+import LampHorizontalSection from "./components/LampHorizontalSection";
 import LampArrangementControls from "./components/LampArrangementControls";
 import { parseLampDesign, changeLamp, lampDesignTitle, formatShadeWidth, SHADE_WIDTH, type LampArrangement, type LampHistory } from "./components/lampDesign";
 import { isCreativeModel } from "./components/creativeScenes";
@@ -1247,7 +1248,8 @@ export default function App() {
         <p id="aura-composer-key-help" className="astral-status">Enter gönderir. Shift + Enter yeni satır açar.</p>
         {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Sol kolu 30 derece kaldır · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
         {mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget && lampHistory && (
-          <LampArrangementControls arrangement={lampHistory.current.arrangement ?? "assembled"} blocked={blocked} onChange={setOpenLampArrangement} />
+          <><LampArrangementControls arrangement={lampHistory.current.arrangement ?? "assembled"} blocked={blocked} onChange={setOpenLampArrangement} />
+          <LampHorizontalSection key={hologramTarget} target={hologramTarget} blocked={blocked} /></>
         )}
         {mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget && lampHistory && (
           <section aria-label="Abajur genişliği ayarı" className="astral-chips">
