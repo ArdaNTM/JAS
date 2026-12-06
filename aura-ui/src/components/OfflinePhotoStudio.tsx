@@ -6,7 +6,7 @@ import { drawPhotoCopy } from "../image/renderPhotoCopy";
 import { DEFAULT_PHOTO_MASK, DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, PhotoInputError, photoInputErrorText, readPhotoHeader, type PhotoAdjustments, type PhotoMode } from "../image/offlinePhoto";
 
 const defaults: PhotoAdjustments & { softLight: typeof DEFAULT_SOFT_LIGHT } = {
-  mode: "original", brightness: 0, contrast: 0, softLight: DEFAULT_SOFT_LIGHT,
+  mode: "original", brightness: 0, contrast: 0, saturation: 0, softLight: DEFAULT_SOFT_LIGHT,
 };
 const modes: Array<[PhotoMode, string]> = [
   ["original", "Doğal"], ["grayscale", "Gri ton"], ["warm", "Sıcak"], ["cool", "Soğuk"],
@@ -176,6 +176,15 @@ export default function OfflinePhotoStudio() {
                 onChange={(event) => setSettings({ ...settings, [field]: event.currentTarget.valueAsNumber })} />
             </label>
           ))}
+          <label>Renk doygunluğu: {settings.saturation ?? 0}
+            <input className="block w-full" type="range" min={-100} max={100} value={settings.saturation ?? 0}
+              onChange={event => {
+                const saturation = event.currentTarget.valueAsNumber;
+                setSettings(current => ({ ...current, saturation }));
+              }} />
+          </label>
+          <button type="button" className={ctl} disabled={!settings.saturation}
+            onClick={() => setSettings(current => ({ ...current, saturation: 0 }))}>Yalnız doygunluğu sıfırla</button>
         </fieldset>
         <fieldset className="rounded border border-cyan-950 p-3">
           <legend className="px-1 text-cyan-200">Bölgesel yumuşak ışık · 2B</legend>
