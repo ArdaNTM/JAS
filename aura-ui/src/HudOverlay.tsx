@@ -6,6 +6,7 @@ import DynamicHologram3D, { type VisualizationModelId } from "./components/Dynam
 import { classifyCreativeScene } from "./components/creativeScenes";
 import { connectHudScene } from "./components/hudSceneConnection";
 import { createHudStatusRefresh } from "./components/hudStatusRefresh";
+import HudDisplayStatus, { type HudDisplayPosition } from "./components/HudDisplayStatus";
 import HudCommandControls from "./components/HudCommandControls";
 import { activeHudCaptureSession, describeHudBriefingRows, HudRequestFailure, hudRequestError, type HudCaptureSession } from "./components/hudCommandState";
 import { astralAttestorLabel } from "./components/AstralAttestorHealth";
@@ -32,6 +33,7 @@ type Panel = {
 };
 type Scene = {
   displayId: number; primary: boolean; interactive: boolean;
+  displayPosition?: HudDisplayPosition | null;
   bounds: { x: number; y: number; width: number; height: number } | null;
   panels: Panel[]; regions: Region[];
 };
@@ -345,8 +347,7 @@ export default function HudOverlay() {
   return <div className={"hud-root hud-canvas" + (scanning ? " is-scanning" : "")}>
     <div className="hud-identity">
       <b>A.U.R.A.</b>
-      <small>{connected || scene ? "MASAÜSTÜ KATMANI" : "ÇEKİRDEK BEKLENİYOR"}
-        {scene?.displayId !== undefined ? " · EKRAN " + scene.displayId : ""}</small>
+      <HudDisplayStatus layerAvailable={connected || Boolean(scene)} primary={scene?.primary} position={scene?.displayPosition} />
       {isPrimary && scene?.interactive && (
         <button type="button" className="hud-evolution-top"
           aria-pressed={continuous?.state === "RUNNING"}

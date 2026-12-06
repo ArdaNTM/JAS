@@ -132,6 +132,13 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   ready();
   const [left, right] = windows;
   const call = (name, w, ...args) => handles.get("aura-hud-" + name)({ sender: w.webContents }, ...args);
+  const leftScene = call("get-scene", left), rightScene = call("get-scene", right);
+  assert.equal(leftScene.displayPosition.index, 1);
+  assert.equal(leftScene.displayPosition.total, 2);
+  assert.equal(leftScene.primary, false);
+  assert.equal(rightScene.displayPosition.index, 2);
+  assert.equal(rightScene.displayPosition.total, 2);
+  assert.equal(rightScene.primary, true);
   const panelId = call("publish-panel", right, { title: "Mavi ev" });
   let first = call("get-scene", left).panels[0];
   assert.equal(first.id, panelId);
@@ -182,6 +189,9 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
 
   listed = [{ id: 1, bounds: { x: 0, y: 0, width: 640, height: 420 } }];
   screen.emit("display-removed");
+  assert.equal(right.last.displayPosition.index, 1);
+  assert.equal(right.last.displayPosition.total, 1);
+  assert.equal(right.last.primary, true);
   assert.equal(left.isDestroyed(), true);
   assert.equal(dragTick, null);
   const recovered = call("get-scene", right).panels[0];
