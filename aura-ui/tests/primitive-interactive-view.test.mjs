@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { emptyPlanHistory, reviewPrimitivePlan } from "../src/spatial/localPrimitivePlan.ts";
+import { applyPrimitivePlan, emptyPlanHistory, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan } from "../src/spatial/localPrimitivePlan.ts";
 import { appliedPrimitiveWireframes } from "../src/spatial/primitiveInteractiveView.ts";
 import { projectLocalPart, projectLocalParts } from "../src/spatial/localGlbPreview.ts";
 
@@ -30,15 +30,17 @@ test("applied-only viewer is closed by default, with Turkish keyboard controls a
     server: { middlewareMode: true, ws: false }, appType: "custom", esbuild: { jsx: "automatic" } });
   try {
     const { default: Panel, AppliedSceneViewer, PrimitiveWireframeSvg } = await server.ssrLoadModule("/src/components/PrimitiveInteractiveView.tsx");
-    const closed = renderToStaticMarkup(createElement(Panel, { parts }));
+    const history = { current: parts, past: [] };
+    const closed = renderToStaticMarkup(createElement(Panel, { parts, history }));
     assert.match(closed, /Uygulanan modeli 3B incele/);
     assert.doesNotMatch(closed, /<svg/);
-    const html = renderToStaticMarkup(createElement(AppliedSceneViewer, { parts }));
+    const html = renderToStaticMarkup(createElement(AppliedSceneViewer, { parts, history, onEdit() {} }));
     assert.match(html, /Vurgulanacak parça/);
     assert.match(html, /Yatay döndürme: 30°/);
     assert.match(html, /Dikey eğim: 20°/);
     assert.equal((html.match(/type="range"/g) ?? []).length, 2);
     assert.match(html, /vermez|değiştirmez/);
+    assert.match(html, /<button[^>]+disabled=""[^>]*>Seçili parçayı düzenle/);
     const picked = renderToStaticMarkup(createElement(PrimitiveWireframeSvg, {
       meshes: appliedPrimitiveWireframes(parts), yaw: 30, pitch: 20, selected: "parca-2",
     }));
@@ -80,4 +82,22 @@ test("a perpendicular view gives a deliberately ambiguous hit on two different r
   const screen = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
   assert.equal(pickPrimitiveWireframe(projection, screen, projection[0].points[0]).kind, "ambiguous");
   assert.deepEqual(twoBoxes.map(({ center }) => center[0]), [-22, 22]);
+});
+
+test("only a unique edit target from the exact applied revision can be handed to the review command", async () => {
+  const { scopeViewportEditTarget, viewportEditPart } = await import("../src/spatial/primitiveViewportPick.ts");
+  const history = { current: parts, past: [] };
+  const target = scopeViewportEditTarget(history, { kind: "part", id: "parca-2" });
+  assert.equal(viewportEditPart(history, target), "parca-2");
+  const review = reviewPrimitivePart(history, viewportEditPart(history, target), "çap 11 mm");
+  assert.equal(history.current[1].dimensions[0], 10);
+  assert.equal(review.next[1].dimensions[0], 11);
+  const next = applyPrimitivePlan(history, review);
+  const undone = undoPrimitivePlan(next);
+  assert.equal(undone.current, history.current);
+  for (const revision of [next, undone]) assert.equal(viewportEditPart(revision, target), "");
+  for (const pick of [{ kind: "miss" }, { kind: "ambiguous" }, { kind: "part", id: "parca-9" }]) {
+    assert.equal(scopeViewportEditTarget(history, pick), null);
+  }
+  assert.equal(scopeViewportEditTarget(emptyPlanHistory(), { kind: "part", id: "parca-2" }), null);
 });

@@ -1,3 +1,4 @@
+import { primitivePartId, type PlanHistory } from "./localPrimitivePlan.ts";
 import type { SvgPoint } from "./localGlbPreview.ts";
 
 type ScreenTransform = Pick<DOMMatrixReadOnly, "a" | "b" | "c" | "d" | "e" | "f">;
@@ -37,4 +38,16 @@ export function completeViewportPick(press: ViewportPress | null, projection: re
   if (!press || press.projection !== projection || press.pointerId !== pointerId
       || Math.hypot(point[0] - press.point[0], point[1] - press.point[1]) > 5) return { kind: "miss" };
   return pickPrimitiveWireframe(projection, screen, point);
+}
+
+export type PrimitiveEditTarget = Readonly<{ revision: PlanHistory; id: string }>;
+
+export function scopeViewportEditTarget(revision: PlanHistory, pick: ViewportPick): PrimitiveEditTarget | null {
+  return pick.kind === "part" && revision.current?.some((_, index) => primitivePartId(index) === pick.id)
+    ? { revision, id: pick.id } : null;
+}
+
+export function viewportEditPart(revision: PlanHistory, target: PrimitiveEditTarget | null): string {
+  return target?.revision === revision
+    ? scopeViewportEditTarget(revision, { kind: "part", id: target.id })?.id ?? "" : "";
 }

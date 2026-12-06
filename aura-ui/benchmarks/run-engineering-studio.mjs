@@ -1,4 +1,4 @@
-import { completeViewportPick } from "../src/spatial/primitiveViewportPick.ts";
+import { completeViewportPick, scopeViewportEditTarget, viewportEditPart } from "../src/spatial/primitiveViewportPick.ts";
 import { appliedPrimitiveWireframes } from "../src/spatial/primitiveInteractiveView.ts";
 import { projectLocalParts, projectLocalVertices } from "../src/spatial/localGlbPreview.ts";
 import { inspectPrimitivePair } from "../src/spatial/primitivePairInspection.ts";
@@ -1083,6 +1083,50 @@ const cases = {
     const centerMm = current.current.map(part => part.center[0]);
     assert.deepEqual(centerMm, [-22, 22]);
     return { selectedPart: picked.id, overlapping: overlap.kind, stale: stale.kind, centerMm };
+  },
+
+  async "ES-080"() {
+    const initial = emptyPlanHistory();
+    const before = applyPrimitivePlan(initial, reviewPrimitivePlan(initial,
+      "mavi kutu 20 × 12 × 10 mm; merkez -22 × 0 × 0 mm\nmavi kutu 20 × 12 × 10 mm; merkez 22 × 0 × 0 mm"));
+    const meshes = appliedPrimitiveWireframes(before.current);
+    const projection = projectLocalVertices(meshes, 0, 0).map((points, i) => ({ id: meshes[i].id, points }));
+    const point = projection[1].points[0];
+    const screen = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+    const pick = completeViewportPick({ projection, pointerId: 4, point }, projection, 4, screen, point);
+    const target = scopeViewportEditTarget(before, pick);
+    const id = viewportEditPart(before, target);
+    assert.equal(id, "parca-2");
+    const reviewed = reviewPrimitivePart(before, id, "genişliğini 26 mm yap");
+    assert.ok(reviewed);
+    assert.deepEqual(before.current.map(part => part.dimensions[0]), [20, 20]);
+    const after = applyPrimitivePlan(before, reviewed);
+    assert.equal(after.current[0], before.current[0]);
+    const undone = undoPrimitivePlan(after);
+    assert.equal(undone.current, before.current);
+    assert.equal(viewportEditPart(after, target), "");
+    assert.equal(viewportEditPart(undone, target), "");
+    assert.equal(applyPrimitivePlan(undone, reviewed), undone);
+    const previous = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const reopenedWidthsMm = [];
+      for (const history of [before, after, undone]) {
+        const mesh = makePrimitivePlan(history.current);
+        try {
+          const { parts } = readLocalGlbModel(await exportCreativeGlb(mesh));
+          assert.equal(parts.length, 2);
+          reopenedWidthsMm.push(parts.map(part => {
+            const xs = part.points.map(point => point[0]);
+            return Math.round((Math.max(...xs) - Math.min(...xs)) * 1e6) / 1e3;
+          }));
+        } finally { mesh.traverse(node => { if (node.isMesh) { node.geometry.dispose(); node.material.dispose(); } }); }
+      }
+      assert.deepEqual(reopenedWidthsMm, [[20, 20], [20, 26], [20, 20]]);
+      return { selectedPart: id, reopenedWidthsMm, staleAfterUndo: true };
+    } finally { if (previous === undefined) delete globalThis.FileReader; else globalThis.FileReader = previous; }
   },
 
 };
