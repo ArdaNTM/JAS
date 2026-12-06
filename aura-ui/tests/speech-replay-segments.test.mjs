@@ -26,7 +26,7 @@ test("the selected bounded speech copy dispatches one explicit section only", ()
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const hook = readFileSync(new URL("../src/voice/useSpeechReplay.ts", import.meta.url), "utf8");
   assert.match(app, /key=\{latestReply\.id\}[\s\S]*?onPlay=\{\(index, scope\) => replay\.play\(latestReply\.content, replayRate, index, scope\)\}/);
-  assert.match(hook, /const \{ chunks, bounded \} = plan;[\s\S]+?playLocalReplay\(chunks,[\s\S]+?synthesizeLocalSpeech\(chunk, session\.abort\.signal\)/);
+  assert.match(hook, /const \{ chunks, bounded \} = plan;[\s\S]+?playLocalReplay\(chunks,[\s\S]+?synthesizeLocalSpeech\(chunk, signal\),\s*session\.abort\.signal/);
 });
 
 test("production Turkish segment control is opt-in and hidden for a short response", async () => {

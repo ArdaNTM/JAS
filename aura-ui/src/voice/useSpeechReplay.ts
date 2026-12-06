@@ -3,6 +3,7 @@ import { speechReplayPlan, type ReplaySectionScope } from "./speechReplaySegment
 import { synthesizeLocalSpeech } from "../api/client";
 import { OrderedAudioPlayback } from "./orderedAudioPlayback";
 import { playLocalReplay } from "./replayPipeline";
+import { boundedReplaySynthesis, ReplaySynthesisDeadline } from "./replaySynthesisDeadline";
 
 type ReplayState = "idle" | "preparing" | "playing" | "error";
 type ReplaySession = { abort: AbortController; player: OrderedAudioPlayback; reply: object };
@@ -77,7 +78,8 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
     void (async () => {
       try {
         await ready;
-        await playLocalReplay(chunks, chunk => synthesizeLocalSpeech(chunk, session.abort.signal), (audio, scheduled) => {
+        await playLocalReplay(chunks, chunk => boundedReplaySynthesis(signal => synthesizeLocalSpeech(chunk, signal),
+          session.abort.signal), (audio, scheduled) => {
           const bytes = Uint8Array.from(atob(audio.audio_base64), character => character.charCodeAt(0));
           return session.player.enqueue(new Blob([bytes], { type: audio.mime_type }), () => {
             if (!current()) return;
@@ -96,13 +98,15 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
           setState("idle");
           setMessage("Seslendirme tamamlandı.");
         }
-      } catch {
+      } catch (reason) {
         if (current()) {
           setState("error");
           const retry = { ...position, next };
           failed.current = retry;
           setFailedPosition(retry);
-          setMessage(next ? `Bölüm ${start + next + 1} seslendirilemedi. Tamamlanan bölümler yeniden okunmayacak.`
+          setMessage(reason instanceof ReplaySynthesisDeadline
+            ? `Bölüm ${start + next + 1}: ${reason.message} Bu bölümden yeniden deneyebilirsin.`
+            : next ? `Bölüm ${start + next + 1} seslendirilemedi. Tamamlanan bölümler yeniden okunmayacak.`
             : `Bölüm ${start + next + 1} seslendirilemedi. Yerel ses sağlayıcısını kontrol edip yeniden dene.`);
         }
       } finally {
