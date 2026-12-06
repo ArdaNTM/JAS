@@ -1061,9 +1061,11 @@ export default function App() {
             onClick={() => setAmbientPaused(value => !value)}>Arka planı sabitle</button>
           {llmOffline && <span className="astral-degraded" role="status">LLM OFFLINE / DEGRADED</span>}
           <button type="button" className="astral-pill" aria-pressed={speechEnabled} onClick={() => {
-            if (speechEnabled) { window.dispatchEvent(new Event("aura:voice-mute")); void fullDuplex.interrupt(false); }
-            setSpeechEnabled(value => !value);
-          }}>{speechEnabled ? "Ses aktif" : "Ses kapalı"}</button>
+            const enabled = !speechEnabled;
+            fullDuplex.setOutputEnabled(enabled);
+            if (!enabled) window.dispatchEvent(new Event("aura:voice-mute"));
+            setSpeechEnabled(enabled);
+          }} aria-label="Yanıt sesi">{speechEnabled ? "Yanıt sesi açık" : "Yanıt sesi kapalı"}</button>
           <button type="button" className="astral-pill" onClick={() => setMainView(mainView === "hud" ? "capabilities" : "hud")}>{mainView === "hud" ? "Yetenek merkezi" : "HUD"}</button>
           {fullDuplex.conversationActive
             ? <>
@@ -1241,7 +1243,7 @@ export default function App() {
           <button type="button" className="astral-pill" aria-pressed={announcements.enabled}
             disabled={!speechEnabled} onClick={announcements.toggle}>{announcements.enabled ? "Bildirimleri sustur" : "Sesli bildirimleri aç"}</button>
           {announcements.feedback && <p role="status">{announcements.feedback}</p>}
-        </section><ChatTranscript turns={chatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active} replyTiming={visibleReplyTiming}
+        </section><ChatTranscript turns={chatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active} replyTiming={visibleReplyTiming} outputEnabled={speechEnabled}
           conversationStartBlocked={blocked || micCapturing || continuousVoice.active} /></>,
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
         image: <><LocalDeskShelf voiceInput={shelfVoiceInput}

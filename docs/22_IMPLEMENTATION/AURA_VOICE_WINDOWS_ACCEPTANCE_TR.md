@@ -21,3 +21,7 @@ gönderilmemeli. Karşılıklı sohbet denemesiyle sonuçları karıştırma.
 ### Tarayıcıda ses tamponu hazırlığı
 
 İzinli ses oturumunda yanıt birden fazla ses parçası üretiyorsa, son kabul edilen parça için tarayıcı kuyruğunda bekleme, ses tamponunun hazırlanıp çözülmesi ve hazır tamponun Web Audio'ya verilmesi ayrı görünür. Ardışık parçalar önceki ses biterken bekleyebilir. Ses kesilince veya oturum bitince süreler temizlenir. Bu ölçüm hoparlör çıkışını, sunucudan gelen ilk sesi veya tüm yanıtı ölçmez. Tarayıcı zamanlaması ve kuyruk sahte donanımla sınandı; canlı Windows ve hoparlör doğrulaması bekliyor.
+
+### Yanıt sesini susturma ve yeniden açma
+
+İzinli açık bir karşılıklı sohbet oturumunda, AURA yanıt verirken üstteki **Yanıt sesi** düğmesini kapat. Çalan veya bekleyen tarayıcı sesi durmalı; metin tamamlanabilmeli ve açık mikrofon kapanmamalı. Yanıt sesini yeniden açınca yeni bir seslendirme isteği olmadan ses başlamamalı. Eski protokol ses paketlerini yalnız oturum kimliğiyle eşleştirdiği için, yeni bir seslendirme isteği başladıktan sonra eski ve yeni paketler bağımsız olarak ayırt edilemez. Gerçek Windows mikrofonu, hoparlörü ve bağlantı davranışı ayrıca doğrulanacak.

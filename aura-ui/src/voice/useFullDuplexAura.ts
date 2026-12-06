@@ -1,3 +1,4 @@
+import { createVoiceOutputGate } from "./voiceOutputGate";
 import { hasLocalTurnEnd, readLocalVoiceTurn } from "./localVoiceTurnAcceptance";
 import { transcriptWake } from "./transcriptWake";
 import { conversationCaptureTiming, type ConversationCaptureTiming } from "./conversationCaptureTiming";
@@ -71,6 +72,7 @@ export function useFullDuplexAura(
   const conversationQuietUntil = useRef(0);
   const playbackEpoch = useRef(0);
   const manualPlaybackBlocked = useRef(false);
+  const outputGate = useRef(createVoiceOutputGate());
   const [transcriptWakeActive, setTranscriptWakeActive] = useState(false);
   const [operationalNotice, setOperationalNotice] = useState<OperationalNotice | null>(null);
   const amplitudeRef = useRef(0);
@@ -131,6 +133,7 @@ export function useFullDuplexAura(
   const speak = useCallback(async (text: string, onDispatch?: () => void, expectedSessionId?: string): Promise<boolean> => {
     const id = sessionIdRef.current;
     if (!id || !text.trim() || (expectedSessionId && id !== expectedSessionId)) return false;
+    if (!outputGate.current.dispatch()) return false;
     manualPlaybackBlocked.current = false;
     const generation = playbackEpoch.current;
     const dispatch = postJson("/api/speech/sessions/speak", {
@@ -156,10 +159,16 @@ export function useFullDuplexAura(
         session_id: id,
         confirmed: true,
       });
-    } catch (error) {
-      setMessage(error instanceof Error ? `SES KESİLEMEDİ: ${error.message}` : "SES KESİLEMEDİ");
+    } catch {
+      if (cancelInference && sessionIdRef.current === id) {
+        setMessage("Ses bu cihazda durdu; yerel sunucu kesme isteğine yanıt vermedi.");
+      }
     }
   }, [stopPlayer]);
+
+  const setOutputEnabled = useCallback((enabled: boolean) => {
+    if (outputGate.current.setEnabled(enabled) && !enabled) void interrupt(false);
+  }, [interrupt]);
 
   const interruptAndListen = useCallback(async () => {
     if (!conversationRef.current || !sessionIdRef.current) return;
@@ -191,7 +200,7 @@ export function useFullDuplexAura(
       const data = event.data ?? {};
       if (event.event === "SpeechAudioReady") {
         const id = sessionIdRef.current;
-        if (!id || data.session_id !== id || manualPlaybackBlocked.current) return;
+        if (!id || data.session_id !== id || manualPlaybackBlocked.current || !outputGate.current.acceptsAudio()) return;
         const epoch = playbackEpoch.current;
         const isCurrent = () => playbackEpoch.current === epoch && sessionIdRef.current === id;
         const encoded = data.audio_base64;
@@ -679,12 +688,16 @@ export function useFullDuplexAura(
   }, []);
 
   const speakNotice = useCallback(async (text: string) => {
+    if (!outputGate.current.enabled()) return;
+    const epoch = playbackEpoch.current;
     try {
       const reply = await respondAsAssistant("Bu bildirimi Türkçe doğal bir cümleyle aktar; ham bağlantıları okuma.", text);
+      if (epoch !== playbackEpoch.current || !outputGate.current.enabled()) return;
       if (reply.degraded) throw new Error("LLM OFFLINE / DEGRADED");
       const ok = await speak(normalizeSpeechText(reply.assistant_reply));
-      if (!ok) setMessage("BİLDİRİMİ SESLENDİRMEK İÇİN ÖNCE FULL-DUPLEX OTURUMUNU BAŞLATIN");
+      if (!ok && epoch === playbackEpoch.current && outputGate.current.enabled()) setMessage("BİLDİRİMİ SESLENDİRMEK İÇİN ÖNCE FULL-DUPLEX OTURUMUNU BAŞLATIN");
     } catch (error) {
+      if (epoch !== playbackEpoch.current || !outputGate.current.enabled()) return;
       setMessage(error instanceof Error ? error.message : "BİLDİRİM SESLENDİRİLEMEDİ");
     }
   }, [speak]);
@@ -699,7 +712,7 @@ export function useFullDuplexAura(
 
   return {
     active, busy, conversationActive, starting, eventConnected, message, notices, sessionId, speaking, amplitudeRef, wakeDetected, transcriptWakeActive, operationalNotice,
-    transcript, captureTiming, browserAudioScheduling, vision, start, stop, speak, speakNotice, describeScreen, interrupt, interruptAndListen,
+    transcript, captureTiming, browserAudioScheduling, vision, start, stop, speak, speakNotice, describeScreen, interrupt, interruptAndListen, setOutputEnabled,
     autonomyState, autonomyResult, runGovernedGoal,
   };
 }

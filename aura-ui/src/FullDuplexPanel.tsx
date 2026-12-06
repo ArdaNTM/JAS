@@ -6,8 +6,8 @@ import type { ConversationReplyTiming } from "./voice/conversationReplyTiming";
 
 type FullDuplexController = ReturnType<typeof useFullDuplexAura>;
 
-export default function FullDuplexPanel({ voice, goal, replayActive = false, conversationStartBlocked = false, replyTiming = null }: {
-  voice: FullDuplexController; goal: string; replayActive?: boolean; conversationStartBlocked?: boolean; replyTiming?: ConversationReplyTiming | null;
+export default function FullDuplexPanel({ voice, goal, replayActive = false, conversationStartBlocked = false, replyTiming = null, outputEnabled = true }: {
+  voice: FullDuplexController; goal: string; replayActive?: boolean; conversationStartBlocked?: boolean; replyTiming?: ConversationReplyTiming | null; outputEnabled?: boolean;
 }) {
   const [visionConsent, setVisionConsent] = useState(false);
   const [readiness, setReadiness] = useState<VoiceReadiness | null>(null);
@@ -77,6 +77,9 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
         </div>
       </div>
 
+      {!outputEnabled && <p role="status" className="mt-2 text-xs text-cyan-100">
+        Yanıt sesi kapalı. Metin yanıtları devam eder. Mikrofonun durumu değişmedi.
+      </p>}
       <div role="status" aria-live="polite" className="mt-3 border-l border-cyan-800 pl-3 text-[10px] leading-5 text-slate-400">
         {voice.message}
       </div>
@@ -186,7 +189,7 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
             <div className="mt-3 max-h-40 overflow-auto rounded bg-black/30 p-2">
               <div className="text-[8px] tracking-wider text-slate-500">GÖRSEL SAĞLAYICI ÇIKTISI · GÜVENİLMEYEN BAĞLAM</div>
               <p className="mt-1 whitespace-pre-wrap text-[10px] leading-5 text-cyan-100">{voice.vision.description}</p>
-              <button type="button" disabled={!voice.active} onClick={() => void voice.speakNotice(voice.vision!.description.slice(0, 1500))} className="mt-2 text-[9px] text-cyan-500 hover:text-cyan-200 disabled:opacity-30">
+              <button type="button" disabled={!voice.active || !outputEnabled} onClick={() => void voice.speakNotice(voice.vision!.description.slice(0, 1500))} className="mt-2 text-[9px] text-cyan-500 hover:text-cyan-200 disabled:opacity-30">
                 SONUCU SESLENDİR
               </button>
             </div>
@@ -206,7 +209,7 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
                   <p className="whitespace-pre-wrap text-xs text-cyan-100">{notice.message}</p>
                   <time className="mt-1 block text-[8px] text-slate-600" dateTime={notice.timestamp}>{new Date(notice.timestamp).toLocaleString()}</time>
                 </div>
-                <button type="button" disabled={!voice.active} onClick={() => void voice.speakNotice(notice.message)} className="text-[9px] tracking-wider text-cyan-500 hover:text-cyan-200 disabled:opacity-30">
+                <button type="button" disabled={!voice.active || !outputEnabled} onClick={() => void voice.speakNotice(notice.message)} className="text-[9px] tracking-wider text-cyan-500 hover:text-cyan-200 disabled:opacity-30">
                   SESLENDİR
                 </button>
               </li>
