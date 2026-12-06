@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T14:36:47.524044+00:00",
-  "git_commit": "fa200e26f34d45e518846586f658f68677b44da6",
+  "generated_at": "2026-12-06T15:09:04.341782+00:00",
+  "git_commit": "17ed1397c261a0285e70245ddb52160d9129e018",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:6bc411c65a387549b439d4bdea21591e955263d992e3c47175c91299b953a518",
-  "file_count": 711,
+  "release_digest": "sha256:088b1498b5417c0b10b4b93684d4aa0c9355891ab25d8bc8a1e7794d82aed23f",
+  "file_count": 713,
   "files": [
     {
       "path": ".gitattributes",
@@ -370,7 +370,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "31d9148037139d6a5f71c562c286fb3c608105bcaeba47bf8c3e3dad0a0f2b42"
+      "sha256": "fcbc420a583c1a3d9abcbf37003aaffa81ecaa5bbde5d5da390b6704fb52b095"
     },
     {
       "path": "aura-ui/src/components/LocalLineRevision.tsx",
@@ -407,6 +407,10 @@
     {
       "path": "aura-ui/src/components/LocalPatchReview.tsx",
       "sha256": "814ed403dbd8190544584001885ba45552bee06d13f754028b5212661088c3d9"
+    },
+    {
+      "path": "aura-ui/src/components/LocalPerforatedPlate.tsx",
+      "sha256": "e7ce6869af9b02c1ed018e3222ed3f1041056afd7f75c8f414cf9f401e31b3e3"
     },
     {
       "path": "aura-ui/src/components/LocalPluginManifest.tsx",
@@ -782,7 +786,7 @@
     },
     {
       "path": "aura-ui/src/spatial/localContourPlate.ts",
-      "sha256": "7b5bf7e6df38f7298028a7ddf0a7877925c961a6d49bb5268b0e130fa514a9f1"
+      "sha256": "97e3697d75cdc0cdf88734a4d7c2f970416575c01cdb2214fd51567a273126d2"
     },
     {
       "path": "aura-ui/src/spatial/localContourProject.ts",
@@ -815,6 +819,10 @@
     {
       "path": "aura-ui/src/spatial/orthographicStill.ts",
       "sha256": "701d694eda7cb22cd079dd228ea8b9783515d31cfa1992f1d1a6d41402fe3106"
+    },
+    {
+      "path": "aura-ui/src/spatial/plateSurfaceReport.ts",
+      "sha256": "51745837de01ef9ce8557c94c00abf1147fd5419f7d53e9fe8528f766b1bdc2e"
     },
     {
       "path": "aura-ui/src/spatial/primitiveInteractiveView.ts",
