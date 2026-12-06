@@ -1,4 +1,4 @@
-import { canonicalReviewedPrimitivePlan } from "../src/spatial/primitiveVoicePlan.ts";
+import { canonicalReviewedPrimitivePlan, scopeReviewedPrimitiveVoicePart, previewScopedPrimitiveVoicePart } from "../src/spatial/primitiveVoicePlan.ts";
 import { applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan } from "../src/spatial/localPrimitivePlan.ts";
 import { encodePrimitivePlanProject, readPrimitivePlanProject } from "../src/spatial/primitivePlanProject.ts";
 import { confirmReliefWidth, previewReliefWidth, startReliefWidth, undoReliefWidth } from "../src/components/reliefWidthEdit.ts";
@@ -896,6 +896,49 @@ const cases = {
       assert.equal(reviewPrimitivePart(imported, "parca-2", "derinlik 25 mm").next[1].dimensions[0], 38.5);
       const widths = [];
       for (const [history, target] of [[imported, 38.5], [undoPrimitivePlan(after), 30]]) {
+        const mesh = makePrimitivePlan(history.current);
+        try {
+          const { parts } = readLocalGlbModel(await exportCreativeGlb(mesh));
+          assert.equal(parts.length, 3);
+          const measured = parts.map(part => {
+            const xs = part.points.map(point => point[0]);
+            return Math.round((Math.max(...xs) - Math.min(...xs)) * 1e6) / 1e3;
+          });
+          assert.deepEqual(measured, [40, target, 20]);
+          widths.push(measured);
+        } finally { mesh.traverse(node => { if (node.isMesh) { node.geometry.dispose(); node.material.dispose(); } }); }
+      }
+      return { changedPart: "parca-2", reopenedWidthsMm: widths };
+    } finally { if (previous === undefined) delete globalThis.FileReader; else globalThis.FileReader = previous; }
+  },
+
+  "ES-076": async () => {
+    const previous = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const blank = emptyPlanHistory();
+      const plan = "mavi kutu 40 × 20 × 30 mm; merkez 0 × 10 × 0 mm\n"
+        + "mavi kutu 30 × 20 × 30 mm; merkez 65 × 10 × 0 mm\n"
+        + "sarı silindir 20 × 25 mm; merkez -5 × 32,5 × 0 mm";
+      const before = applyPrimitivePlan(blank, reviewPrimitivePlan(blank, plan));
+      assert.equal(scopeReviewedPrimitiveVoicePart(before, "İkinci parçanın genişliğini otuz dört virgül beş santimetre yap."), null);
+      const draft = scopeReviewedPrimitiveVoicePart(before, "İkinci parçanın genişliğini otuz dört virgül beş milimetre yap.");
+      assert.equal(draft.partId, "parca-2");
+      assert.equal(previewScopedPrimitiveVoicePart({ ...before }, draft), null);
+      const review = previewScopedPrimitiveVoicePart(before, draft);
+      assert.ok(review);
+      assert.equal(before.current[1].dimensions[0], 30);
+      const after = applyPrimitivePlan(before, review);
+      assert.equal(after.current[0], before.current[0]);
+      assert.equal(after.current[2], before.current[2]);
+      assert.equal(reviewPrimitivePart(after, "parca-2", "x merkezi 20 mm"), null);
+      const imported = applyPrimitivePlan(blank,
+        (await readPrimitivePlanProject(new File([encodePrimitivePlanProject(after.current)], "kompozisyon.json"), blank)).review);
+      assert.equal(reviewPrimitivePart(imported, "parca-2", "derinlik 25 mm").next[1].dimensions[0], 34.5);
+      const widths = [];
+      for (const [history, target] of [[imported, 34.5], [undoPrimitivePlan(after), 30]]) {
         const mesh = makePrimitivePlan(history.current);
         try {
           const { parts } = readLocalGlbModel(await exportCreativeGlb(mesh));

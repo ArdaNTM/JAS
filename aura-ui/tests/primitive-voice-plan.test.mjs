@@ -85,9 +85,9 @@ test("App fences the explicit handoff, keeps chat/task untouched and discards th
   assert.match(callback, /canonicalReviewedPrimitivePlan\(reviewed\)/);
   assert.match(callback, /setPrimitiveVoiceInput\(plan\); setVoiceReview\(null\); showDrawer\("image"\)/);
   assert.doesNotMatch(callback, /executeDirective|sendConversation|setCommand\(|setChatDraft\(|applyPrimitivePlan/);
-  assert.match(app, /closeDrawer = useCallback\(\(\) => \{ setPrimitiveVoiceInput\(null\); setDrawer\(false\); \}/);
+  assert.match(app, /closeDrawer = useCallback\(\(\) => \{ setPrimitiveVoiceInput\(null\); setPrimitiveVoicePart\(null\); setDrawer\(false\); \}/);
   const plan = readFileSync(new URL("../src/components/LocalPrimitivePlan.tsx", import.meta.url), "utf8");
   assert.match(plan, /plan = blocked \? null : reviewPrimitivePlan\(history, voiceInput\)/);
   assert.match(plan, /onVoiceInputUsed\(voiceInput\)/);
-  assert.match(plan, /disabled=\{blocked \|\| review.plan.base !== history\}/);
+  assert.match(plan, /const canApply = !blocked && review\?\.plan\.base === history/);
 });

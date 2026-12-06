@@ -24,7 +24,8 @@ import OfflinePhotoStudio from "./components/OfflinePhotoStudio";
 import LocalOrthographicEnvelope from "./components/LocalOrthographicEnvelope";
 import LocalDeskShelf from "./components/LocalDeskShelf";
 import LocalPrimitivePlan from "./components/LocalPrimitivePlan";
-import { canonicalReviewedPrimitivePlan } from "./spatial/primitiveVoicePlan";
+import { canonicalReviewedPrimitivePlan, type ScopedPrimitiveVoicePart } from "./spatial/primitiveVoicePlan";
+import { emptyPlanHistory, type PlanHistory } from "./spatial/localPrimitivePlan";
 import type { ShelfDimensionCommand } from "./spatial/deskShelfCommand";
 import LocalAsteroidPreview from "./components/LocalAsteroidPreview";
 import { isAsteroidPreviewRequest } from "./spatial/asteroidFlight";
@@ -226,7 +227,17 @@ export default function App() {
   const [drawerSection, setDrawerSection] = useState<DrawerSection>("system");
   function showDrawer(section: DrawerSection = "system") { setDrawerSection(section); setDrawer(true); }
   const [primitiveVoiceInput, setPrimitiveVoiceInput] = useState<string | null>(null);
-  const closeDrawer = useCallback(() => { setPrimitiveVoiceInput(null); setDrawer(false); }, []);
+  const [primitiveHistory, setPrimitiveHistory] = useState(emptyPlanHistory);
+  const primitiveHistoryRef = useRef(primitiveHistory);
+  const [primitiveVoicePart, setPrimitiveVoicePart] = useState<ScopedPrimitiveVoicePart | null>(null);
+  const commitPrimitiveHistory = useCallback((history: PlanHistory) => {
+    primitiveHistoryRef.current = history;
+    setPrimitiveHistory(history);
+  }, []);
+  const closeDrawer = useCallback(() => { setPrimitiveVoiceInput(null); setPrimitiveVoicePart(null); setDrawer(false); }, []);
+  const consumePrimitiveVoicePart = useCallback((input: ScopedPrimitiveVoicePart) => {
+    setPrimitiveVoicePart(current => current === input ? null : current);
+  }, []);
   const consumePrimitiveVoiceInput = useCallback((input: string) => {
     setPrimitiveVoiceInput(current => current === input ? null : current);
   }, []);
@@ -262,10 +273,15 @@ export default function App() {
   const [command, setCommand] = useState("");
   const commandInputRef = useRef<HTMLInputElement>(null);
   const [shelfVoiceInput, setShelfVoiceInput] = useState<ShelfDimensionCommand | null>(null);
-  const [voiceReview, setVoiceReview] = useState<ReviewedTranscript | null>(null);
+  const [voiceReview, setVoiceReview] = useState<(ReviewedTranscript & { primitiveBase: PlanHistory }) | null>(null);
   const [replayRate, setReplayRate] = useState(1);
   const stageTranscript = useCallback((value: string, source: VoiceCaptureSource) => {
-    setVoiceReview(pending => stageVoiceReview(pending, value, source));
+    const primitiveBase = primitiveHistoryRef.current;
+    setVoiceReview(pending => {
+      if (pending) return pending;
+      const next = stageVoiceReview(null, value, source);
+      return next ? { ...next, primitiveBase } : null;
+    });
   }, []);
   const [toyRobotHistory, setToyRobotHistory] = useState<ToyRobotHistory | null>(null);
   type ArmClarification = { revision: ToyRobotHistory; question: ToyArmQuestion };
@@ -1071,6 +1087,12 @@ export default function App() {
             if (!plan) return;
             setPrimitiveVoiceInput(plan); setVoiceReview(null); showDrawer("image");
           }}
+          primitiveRevisionBase={voiceReview.primitiveBase === primitiveHistory ? primitiveHistory : null}
+          onPrimitivePartPreview={draft => {
+            if (!voiceReview || blocked || drawer || voiceReview.primitiveBase !== draft.base
+                || primitiveHistoryRef.current !== draft.base) return;
+            setPrimitiveVoicePart(draft); setVoiceReview(null); showDrawer("image");
+          }}
           onShelfPreview={edit => {
             if (!voiceReview || blocked) return;
             setShelfVoiceInput(edit); setVoiceReview(null); showDrawer("image");
@@ -1223,7 +1245,9 @@ export default function App() {
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
         image: <><LocalDeskShelf voiceInput={shelfVoiceInput}
           onVoiceInputUsed={input => setShelfVoiceInput(current => current === input ? null : current)} />
-          <LocalPrimitivePlan voiceInput={primitiveVoiceInput} onVoiceInputUsed={consumePrimitiveVoiceInput} blocked={blocked} />
+          <LocalPrimitivePlan voiceInput={primitiveVoiceInput} onVoiceInputUsed={consumePrimitiveVoiceInput}
+            appliedHistory={primitiveHistory} onHistoryChange={commitPrimitiveHistory}
+            voicePart={primitiveVoicePart} onVoicePartUsed={consumePrimitiveVoicePart} blocked={blocked} />
           <LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /><LocalOrthographicEnvelope /></>,
         games: <LocalAsteroidPreview />,
         documents: <LocalDocumentPreview />,
