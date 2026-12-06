@@ -1,4 +1,4 @@
-import { createContinuousPcmClips, localContinuousPcmSupport, PCM_CLIP_SETUP_FAILED_TR } from "./continuousPcmClip";
+import { boundedContinuousPcmSetup, createContinuousPcmClips, localContinuousPcmSupport, PCM_CLIP_SETUP_FAILED_TR, PCM_SETUP_TIMED_OUT_TR } from "./continuousPcmClip";
 import { CONTINUOUS_CAPTURE_INTERRUPTED_TR, CONTINUOUS_PCM_PAUSED_TR, watchContinuousCapture } from "./continuousCaptureLifetime";
 import { CONTINUOUS_RECORDING_MISMATCH_TR, CONTINUOUS_RECORDING_UNAVAILABLE_TR,
   localContinuousRecordingSupport, localRecordingMime } from "./localOneWayRecordingSupport";
@@ -22,6 +22,7 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
   const releasePcmRef = useRef<(() => void) | null>(null);
   const unsubscribeCaptureRef = useRef<(() => void) | null>(null);
   const unsubscribePcmContextRef = useRef<(() => void) | null>(null);
+  const pcmSetupRef = useRef<AbortController | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
@@ -38,6 +39,8 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
   const releaseCapture = useCallback(() => {
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
     frameRef.current = null;
+    pcmSetupRef.current?.abort();
+    pcmSetupRef.current = null;
     unsubscribeCaptureRef.current?.();
     unsubscribeCaptureRef.current = null;
     unsubscribePcmContextRef.current?.();
@@ -96,20 +99,28 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
       };
       if (pcm && pcmContext) {
         audioContextRef.current = pcmContext;
+        const setup = new AbortController();
+        pcmSetupRef.current = setup;
         try {
-          // Resume from the explicit start gesture, before requesting a track.
-          // An unavailable graph or stalled setup must not hold the microphone.
-          if (pcmContext.state === "suspended") await pcmContext.resume();
-          if (!pcmRunning()) return;
-          const stateChanged = () => { pcmRunning(); };
-          pcmContext.addEventListener("statechange", stateChanged);
-          unsubscribePcmContextRef.current = () => pcmContext.removeEventListener("statechange", stateChanged);
-          await pcmContext.audioWorklet.addModule(pcm.asset);
+          // No permission request or device track while the local graph is preparing.
+          const result = await boundedContinuousPcmSetup(async () => {
+            if (pcmContext.state === "suspended") await pcmContext.resume();
+            if (setup.signal.aborted || !pcmRunning()) return false;
+            const stateChanged = () => { pcmRunning(); };
+            pcmContext.addEventListener("statechange", stateChanged);
+            unsubscribePcmContextRef.current = () => pcmContext.removeEventListener("statechange", stateChanged);
+            await pcmContext.audioWorklet.addModule(pcm.asset);
+            return !setup.signal.aborted && pcmRunning();
+          }, setup.signal);
+          if (!session.current()) return;
+          if (result === "timeout") { stop(); setProblem(PCM_SETUP_TIMED_OUT_TR); return; }
+          if (result !== "ready" || !pcmRunning()) return;
         } catch {
           if (session.current()) { stop(); setProblem(PCM_CLIP_SETUP_FAILED_TR); }
           return;
+        } finally {
+          if (pcmSetupRef.current === setup) pcmSetupRef.current = null;
         }
-        if (!pcmRunning()) return;
       }
       const options = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } };
       const stream = await mediaDevices.getUserMedia(options);
