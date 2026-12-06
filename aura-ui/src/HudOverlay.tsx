@@ -104,7 +104,6 @@ export default function HudOverlay() {
   const [scene, setScene] = useState<Scene | null>(null);
   const currentScene = useRef(scene);
   currentScene.current = scene;
-  const [transferStatus, setTransferStatus] = useState("");
   const [connected, setConnected] = useState(false);
   const [topic, setTopic] = useState("Porsche 911");
   const [question, setQuestion] = useState("Ekranda hangi nesneler var?");
@@ -474,12 +473,10 @@ export default function HudOverlay() {
       {scene?.interactive && scene.placementTopology && window.auraDesktop?.hudTransferPanel
         ? <HudPanelDisplayTransfer title={panel.title}
           topology={scene.placementTopology}
-          move={(target, revision) => window.auraDesktop?.hudTransferPanel?.(panel.id, target, revision)}
-          announce={setTransferStatus} /> : null}
+          move={(target, revision) => window.auraDesktop?.hudTransferPanel?.(panel.id, target, revision)} /> : null}
       <footer>{panel.kind.startsWith("vision") ? "MODEL TAHMİNİ · DOĞRULANMADI" :
         panel.kind === "briefing" ? "GÖREV DURUMU · SALT OKUNUR" : panel.media ? "KAYNAKLI GÖRSEL · ATIF YUKARIDA" : "TEMSİLİ GÖSTERİM"}</footer>
     </article>)}
-    <span className="sr-only" role="status">{scene?.interactive ? transferStatus : ""}</span>
     <div className="hud-hint">CTRL + ALT + H · {scene?.interactive ? "ETKİLEŞİM AÇIK" : "TIKLAMA MASAÜSTÜNE GEÇER"}</div>
     {isPrimary && scene?.interactive && <HudCommandControls
       topic={topic} question={question} scanning={scanning} sessionRemaining={activeSession?.remaining}
