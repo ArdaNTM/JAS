@@ -92,3 +92,13 @@ Adayın iki girdisi #516 (Türkçe yerel kontur düzenleyicisi) ve #517 (seçili
 - **Ayrı iş akışları:** Düzeltilen konuşma metninden seçili bölüm, açık eylemle sohbet veya görev taslağına eklenir; inceleme açık kalır ve hiçbir şey gönderilmez. Konuşma metnindeki mevcut 3B parça önizlemesi ancak aynı revizyon açıkken sunulur. Ayrı kontur düzenleyicisindeki Türkçe komut (yazılı veya elle yapıştırılan metin), seçili köşeyi önizler; ayrı onay gerekir. Konuşmadan kontura otomatik aktarım yoktur.
 - **Otomatik kanıt:** Aynı üretim bileşenlerinde her yolun ayrı Türkçe kontrolü ve yanlış revizyonun reddi; önceki bölüm oynatma ve bekleme sınırları; ES-085 dahil 45/85 modelleme görevi çalıştı ve geçti, 40’ı çalıştırılmadı.
 - **Canlı kabul bekliyor:** Windows’ta yalnız açık onayla ayrı D: kopyasında önceki el/kamera karşılaştırmasını, Türkçe mikrofon ve hoparlörü, metin seçimini ve yerel dosya seçici/indirme işlemlerini ayrı ayrı gözle. Gerçek el takibi, mikrofon, hoparlör, Passkey ve GPU performansı otomatik kanıttan çıkarılamaz.
+
+## 6 Aralık: fare ile el kontrolünün aynı sürümde kabulü
+
+Önceki ortak #520 ile fare/el sahipliği #519 aynı adayda değerlendirilir. Core, yerel izinler, kamera açma koşulu ve çalışan kurulum değişmez. Gerçek test için ayrıca izin verilmedikçe Windows’a kurulmaz.
+
+1. Aynı “Mavi ev” modelinde önce kamera kapalı, sonra el kontrolü ayrı başlatılmışken **fareyle** döndür; aynı pencere boyutu ve çizim ayarını kullan. Ardından yalnız **el hareketiyle** döndür. Her birini ayrı kaydet.
+2. El kontrolü açıkken fareyi basılı tutup el hareketiyle dönüş ve iki elle yakınlaştırmayı ayrı dene. Fare sürüklemesi sürerken bu sinyaller dönüş/yakınlaştırma üretmemeli. Fareyi bırak, sonra yeni bir el hareketi yap; önceki hareket sıçramamalı ve yeni hareket alınmalı. Odak kaybını/bırakmayı ayrı tekrarla.
+3. Sonra kamerayı kapat. Düzeltilen Türkçe metnin iki farklı bölümünü sohbet ve görev taslaklarına ayrı ekle, gönderme. Kontur komutunu ayrı yerel panelde önizle; önceki koordinatların açık uygulamaya kadar korunduğunu doğrula. Ses ve kamera performans sonuçlarını karıştırma.
+
+Otomatik birleşik senaryo, eski el hareketinin bastırıldığını ve yeni hareket için tek ölçüm oluştuğunu doğrular. Bu, fiziksel el takibi, akıcılık, kamera izni, ses tanıma veya donanım gecikmesi ölçümü değildir.
