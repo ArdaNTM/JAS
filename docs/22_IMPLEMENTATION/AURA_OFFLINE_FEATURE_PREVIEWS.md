@@ -19,3 +19,7 @@ Run the focused checks from `core`:
 ```console
 uv run --frozen pytest -q tests/test_offline_feature_preview.py
 ```
+
+## Yerel belge farkında ortak satır bağlamı
+
+[GNU Diffutils kılavuzundaki bağlam kavramı](https://www.gnu.org/software/diffutils/manual/html_node/diff-Options.html), farklı satırların çevresindeki ortak satırları okuyucuya göstermeyi tarif eder. AURA kendi mevcut satır eşlemesini kullanır: yerel incelemede değişiklik başına her yönde en fazla iki bitişik ortak satırı ve her iki belgedeki özgün numaralarını gösterir. Sınırda kesilen değişikliğin sonrasını göstermez. Kaynak kodu veya paket alınmadı; bu görünüm bir yama biçimi değildir, yama üretmez ya da uygulamaz ve kaynak dosyaları değiştirmez. Otomatik Türkçe görünüm ile seçili yerel dosya örnekleri doğrulandı; gerçek Windows tarayıcısı ayrıca sınanmalı.

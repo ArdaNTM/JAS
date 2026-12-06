@@ -6,6 +6,7 @@ export function PairDiffResults({ beforeName, afterName, result }: {
   beforeName: string; afterName: string; result: PairDiff;
 }) {
   const count = result.before + result.after;
+  const contextByIndex = new Map(result.context?.map(item => [item.firstVisibleIndex, item]));
   return <section aria-label="Belge farkları" className="space-y-2">
     <p className="break-all">Önce: <bdi>{beforeName}</bdi> · Sonra: <bdi>{afterName}</bdi></p>
     <p role="status">{count ? `${result.before} satır çıkarılmış, ${result.after} satır eklenmiş.`
@@ -13,7 +14,7 @@ export function PairDiffResults({ beforeName, afterName, result }: {
     {count > result.visible.length && <p>İlk {result.visible.length} satır farkı gösteriliyor.</p>}
     {result.visible.some(change => change.changed) && <p className="text-xs">Tek satırlık değişikliklerde değişen metin ayrıca vurgulanır.</p>}
     {count > 0 && <ol className="max-h-64 space-y-1 overflow-y-auto">
-      {result.visible.map(change => <li key={change.kind + ":" + change.line} className="rounded border border-cyan-950 p-2 text-sm">
+      {result.visible.map((change, index) => <li key={change.kind + ":" + change.line} className="rounded border border-cyan-950 p-2 text-sm">
         <p>{change.kind === "before" ? "Çıkarılmış" : "Eklenmiş"} · Satır {change.line}</p>
         <pre className="whitespace-pre-wrap break-words text-xs">{change.changed ? <>
           {change.text.slice(0, change.changed.start)}
@@ -22,6 +23,22 @@ export function PairDiffResults({ beforeName, afterName, result }: {
             <span className="sr-only select-none">. Değişen bölüm sonu. </span>
           </mark>{change.text.slice(change.changed.end)}
         </> : change.text || "(boş satır)"}{change.shortened ? " …" : ""}</pre>
+        {contextByIndex.has(index) && <details className="mt-1">
+          <summary className="cursor-pointer">Bu değişikliğin çevresindeki ortak satırlar</summary>
+          {(["before", "after"] as const).map(side => {
+            const lines = contextByIndex.get(index)?.[side] ?? [];
+            return <div key={side} className="mt-1">
+              <p>{side === "before" ? "Değişiklikten önce" : "Değişiklikten sonra"}</p>
+              {side === "after" && contextByIndex.get(index)?.clipped
+                ? <p>Değişiklik sınırda kesildiği için sonraki bağlam gösterilmiyor.</p>
+                : lines.length === 0 ? <p>Ortak satır yok.</p>
+                : <ul>{lines.map(line => <li key={line.before}>
+                  <p>Önceki belge: satır {line.before} · Sonraki belge: satır {line.after}</p>
+                  <pre className="whitespace-pre-wrap break-words text-xs">{line.text || "(boş satır)"}{line.shortened ? " …" : ""}</pre>
+                </li>)}</ul>}
+            </div>;
+          })}
+        </details>}
       </li>)}
     </ol>}
   </section>;
@@ -66,7 +83,7 @@ export default function LocalDocumentPairDiff({ sources }: { sources: readonly L
       onClick={() => {
         clear();
         if (!before || !after) return;
-        try { setReview({ before, after, value: compareDocumentPair(before, after) }); }
+        try { setReview({ before, after, value: compareDocumentPair(before, after, true) }); }
         catch (reason) { setError(reason instanceof Error ? reason.message : "Belge farkları hesaplanamadı."); }
       }}>Satır farklarını göster</button>
     {error && <p role="alert">{error}</p>}

@@ -36,8 +36,10 @@ function changedSpans(before: string, after: string): [TextSpan, TextSpan] | nul
     { start: b[prefix]?.index ?? after.length, end: b[b.length - suffix]?.index ?? after.length },
   ];
 }
+type ContextLine = Readonly<{ before: number; after: number; text: string; shortened: boolean }>;
+type HunkContext = Readonly<{ firstVisibleIndex: number; before: readonly ContextLine[]; after: readonly ContextLine[]; clipped: boolean }>;
 export type PairDiff = Readonly<{
-  before: number; after: number; visible: readonly Change[];
+  before: number; after: number; visible: readonly Change[]; context?: readonly HunkContext[];
 }>;
 
 export function eligiblePairSource(source: LocalSource) {
@@ -45,7 +47,7 @@ export function eligiblePairSource(source: LocalSource) {
 }
 
 /** Compare the existing safe line views; no file reopening, normalization or write. */
-export function compareDocumentPair(before: LocalSource, after: LocalSource): PairDiff {
+export function compareDocumentPair(before: LocalSource, after: LocalSource, includeContext = false): PairDiff {
   if (before.id === after.id || !eligiblePairSource(before) || !eligiblePairSource(after)) {
     throw new Error("Önce ve sonra için iki farklı TXT veya Markdown belgesi seç.");
   }
@@ -68,7 +70,14 @@ export function compareDocumentPair(before: LocalSource, after: LocalSource): Pa
   }
   let removed = 0, added = 0, i = 0, j = 0;
   const visible: Change[] = [];
+  const aligned: ContextLine[] = [];
+  const anchors: { firstVisibleIndex: number; nextMatch: number; clipped: boolean }[] = [];
   let hunkStart = 0, hunkSize = 0;
+  function excerpt(full: string) {
+    let end = Math.min(full.length, MAX_VISIBLE_LINE);
+    if (/[\uDC00-\uDFFF]/u.test(full[end] ?? "")) end--;
+    return { text: full.slice(0, end), shortened: end < full.length };
+  }
   function closeHunk() {
     // When the display limit cuts a hunk, treat it as unpaired rather than
     // presenting a plausible but unsupported correspondence.
@@ -82,6 +91,10 @@ export function compareDocumentPair(before: LocalSource, after: LocalSource): Pa
         });
       }
     }
+    if (includeContext && hunkStart < visible.length) {
+      anchors.push({ firstVisibleIndex: hunkStart, nextMatch: aligned.length,
+        clipped: hunkStart + hunkSize > visible.length });
+    }
     hunkStart = visible.length;
     hunkSize = 0;
   }
@@ -89,12 +102,14 @@ export function compareDocumentPair(before: LocalSource, after: LocalSource): Pa
     hunkSize++;
     if (kind === "before") removed++; else added++;
     if (visible.length >= MAX_PAIR_CHANGES) return;
-    let end = Math.min(full.length, MAX_VISIBLE_LINE);
-    if (/[\uDC00-\uDFFF]/u.test(full[end] ?? "")) end--;
-    visible.push({ kind, line, text: full.slice(0, end), shortened: end < full.length });
+    visible.push({ kind, line, ...excerpt(full) });
   }
   while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) { closeHunk(); i++; j++; continue; }
+    if (i < a.length && j < b.length && a[i] === b[j]) {
+      closeHunk();
+      if (includeContext) aligned.push({ before: i + 1, after: j + 1, ...excerpt(a[i]) });
+      i++; j++; continue;
+    }
     if (i < a.length && (j === b.length || common[(i + 1) * width + j] >= common[i * width + j + 1])) {
       record("before", i + 1, a[i]); i++;
     } else {
@@ -102,5 +117,20 @@ export function compareDocumentPair(before: LocalSource, after: LocalSource): Pa
     }
   }
   closeHunk();
-  return { before: removed, after: added, visible };
+  if (!includeContext) return { before: removed, after: added, visible };
+  const adjacent = (start: number, step: -1 | 1) => {
+    const rows: ContextLine[] = [];
+    for (let index = start; rows.length < 2; index += step) {
+      const row = aligned[index], last = rows.at(-1);
+      if (!row || (last && (row.before - last.before !== step || row.after - last.after !== step))) break;
+      rows.push(row);
+    }
+    return step === -1 ? rows.reverse() : rows;
+  };
+  return { before: removed, after: added, visible, context: anchors.map(anchor => ({
+    firstVisibleIndex: anchor.firstVisibleIndex,
+    before: adjacent(anchor.nextMatch - 1, -1),
+    after: anchor.clipped ? [] : adjacent(anchor.nextMatch, 1),
+    clipped: anchor.clipped,
+  })) };
 }
