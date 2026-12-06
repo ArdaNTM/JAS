@@ -108,3 +108,11 @@ Otomatik birleşik senaryo, eski el hareketinin bastırıldığını ve yeni har
 1. Açık 3B sahnede tek elle tutma ile modeli çevir. Tutmayı sürdürürken sahneyi fareyle sürükle; el imleci gizlenmeli ve model yalnızca fareyi izlemeli.
 2. Fareyi bıraktıktan sonra hareketin eski konumdan sıçramadığını gözle. El tekrar yeterli sayıda yeni karede tutma algıladığında dönüş devam etmeli. İki elle yakınlaştırmada da başlangıç aralığı yeni karelerle ölçülmeli. Kamera ayrı bir eylem olmadan kapanıp açılmamalı.
 3. Oturum tanılamasında aktif el kontrolünü kesen fareye geçişler ayrı sayılır. Bu sayı süre ya da akıcılık ölçümü değildir. Yerel otomasyon geciken sonucu ve yeniden tutmayı sınar; canlı Windows kamerası ve fiziksel akıcılık ayrıca bekliyor.
+
+## 6 Aralık: fare sonrası el kontrolü ve tek seferlik yerel kayıt
+
+#535 ve #538’in ortak test adayıdır. İki girdi ve birleşimde Core ağacı aynıdır: `569bfb9249d6526593646e66fcfe86f58abc716d`. Ayrı ve ayrıca izin verilen D: test kopyasında, aynı aday commit’iyle aşağıdaki turları yap. Bu aday kurulum izni vermez.
+
+1. Mikrofon kapalı kalsın. Mavi evde fareyi El Kontrolü açıkken sürükle ve bırak. Eski çıkarım sonradan ulaşırsa model sıçramamalı; yeni tek el tutuşu ve iki el yakınlaştırması önce yeniden ölçülmeli. El kontrolünü ve kamerayı kapat.
+2. Ayrı izinle tek seferlik mikrofonu dene. Ortam AURA Core ile uyumlu kayıt biçimi sunmazsa AURA mikrofon izni istememeli, anlaşılır Türkçe bilgi ile yazılı giriş açık kalmalı. Normal ortamda yalnız kendi oturumunda açık Durdur sonrasında yeni ses metni incelemeye gelmeli; kaydı kendiliğinden kapatma veya geçersiz kapsayıcı metin oluşturmamalı.
+3. Sonuçta görüntü, ses veya konuşma metni paylaşmak gerekmez. El akıcılığı, cihaz izinleri, gerçek ses kapsayıcı/kod çözücü, tanıma kalitesi, GPU, hoparlör ve donanım süreleri canlı Windows’ta ayrı ölçülür; otomatik sonuç donanım kabulü değildir.

@@ -17,7 +17,7 @@ test("HUD measures real successful local stop path, not cancelled/stale results 
   const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
   const hook = read("../src/voice/useAuraVoice.ts");
   assert.match(hook, /stoppedAt.current = performance.now\(\);\s+windowToken.current = timingWindow.token\(\);\s+recorderRef.current.stop\(\)/);
-  assert.match(hook, /transcribeLocalAudio\(blob, attempt.signal\)[\s\S]*?if \(!attempt.current\(\)\) return;[\s\S]*?const measured = measureSingleTranscript\(stopped, prepared, completed\);[\s\S]*?timingWindow.observe\(token, measured\)/);
+  assert.match(hook, /transcribeLocalAudio\(blob, attempt.signal\)[\s\S]*?if \(!attempt.current\(\) \|\| !capture.current\(\)\) return;[\s\S]*?const measured = measureSingleTranscript\(stopped, prepared, completed\);[\s\S]*?timingWindow.observe\(token, measured\)/);
   assert.match(hook, /if \(!transcriptJob.cancel\(\)\) return;\s+setTiming\(null\)/);
   const app = read("../src/App.tsx");
   assert.match(app, /voice\.timing\.totalMs/);
