@@ -680,7 +680,7 @@ export function getActivationReadiness(signal?: AbortSignal): Promise<{
   authorization_granted: false;
   activation_performed: false;
 }> {
-  return request("/api/evolution/activation-readiness", { cache: "no-store", signal });
+  return request("/api/evolution/activation-readiness", { method: "GET", cache: "no-store", redirect: "error", signal });
 }
 
 export function getResearchCompletionNotice(signal?: AbortSignal): Promise<{ notice: unknown }> {

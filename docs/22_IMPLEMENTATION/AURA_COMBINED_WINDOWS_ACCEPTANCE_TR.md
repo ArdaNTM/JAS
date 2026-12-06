@@ -40,3 +40,7 @@ Otomatik sınamada sentetik metin, düzeltmeye gitme, yanlış birim reddi, tasl
 ## Ayrı masaüstü katmanı ekran turu
 
 İzinli Windows test kopyasında iki ekran aynı anda bağlıyken masaüstü katmanında yerel bir mavi ev paneli aç. Ctrl + Alt + H ile etkileşimi açıp paneli ikinci ekranın kenarına taşı. İkinci ekran çıkarılırsa sürükleme sona ermeli; aynı panel ana ekranda erişilebilir kalmalı. Kalan ekranın çözünürlüğünü veya konumunu değiştirince panel kenar dışına kaçmamalı; uzun içerik panel içinde kayabilmeli. Etkileşim kapatılınca tıklamalar masaüstüne geçmeli. Kamera, mikrofon, hesap veya yeni uygulama izni gerekmez. Otomatik test Electron ekran olaylarını taklit eder; gerçek Windows ve karma ölçekli iki ekran sonucu bekliyor.
+
+## Salt okunur hazırlık raporu
+
+İzinli test kopyasında Gelişim incelemesindeki “Yerel hazırlığı kontrol et” düğmesini kullan. Akıllı cihazlar, yüz doğrulama ve kod iyileştirme taslaklarının üç yapılandırma durumu birlikte görünmeli; hiçbir satır izin, kimlik veya Windows donanım kabulü göstermemeli. Başarısız veya iptal edilen denetim eski sonucu göstermemeli. Kamera, mikrofon, cihaz bağlantısı, kayıt, etkinleştirme ve passkey değişikliği bu turda denenmez. Eksik/çelişkili rapor, yerel oturum reddi, kullanılamayan hizmet, zaman aşımı ve geç yanıt otomatik sınanmıştır; gerçek Windows oturumu açık kabul maddesidir.
