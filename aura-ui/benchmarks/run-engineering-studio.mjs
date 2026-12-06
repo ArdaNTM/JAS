@@ -13,8 +13,8 @@ import { DEMO_REFERENCE_MM, DEMO_VIEWS, estimateOrthographicEnvelope, projectEnv
 import { createEnvelopeMockup, makeEnvelopeMockupMesh } from "../src/spatial/envelopeMockup.ts";
 import { readEnvelopeMockupProject, saveEnvelopeMockupProject } from "../src/spatial/envelopeMockupProject.ts";
 import { newPedestalHistory, reviewPedestalPlacement, stepPedestalHistory } from "../src/spatial/envelopePedestalHistory.ts";
-import { readPedestalRevision, savePedestalRevision } from "../src/spatial/envelopePedestalProject.ts";
-import { inspectEnvelopePedestal, makePedestalAssembly } from "../src/spatial/envelopePedestal.ts";
+import { readPedestalProject, readPedestalRevision, savePedestalRevision } from "../src/spatial/envelopePedestalProject.ts";
+import { inspectEnvelopePedestal, makePedestalAssembly, parsePedestalNumber } from "../src/spatial/envelopePedestal.ts";
 import { measureStillRegion } from "../src/spatial/orthographicStill.ts";
 import { engineeringTasks } from "./engineering-studio.v1.mjs";
 import { makeCreativeScene } from "../src/components/creativeScenes.ts";
@@ -671,6 +671,45 @@ const cases = {
       });
     }
   },
+  "ES-070": async () => {
+    const source = createEnvelopeMockup({ width: 94.125, height: 57, depth: 32 });
+    const first = reviewPedestalPlacement(source, newPedestalHistory(), { width: 110, depth: 66.5, x: -5.25, z: 8, lift: 2.5 });
+    const file = new File([savePedestalRevision(source, first)], "montaj.json");
+    const opened = await readPedestalProject(file);
+    assert.deepEqual(opened.draft.dimensionsMm, source.dimensionsMm);
+    assert.equal(opened.history.past.length, 0);
+    const edited = reviewPedestalPlacement(opened.draft, opened.history, {
+      ...opened.history.current.placement, lift: parsePedestalNumber("4,75"),
+    });
+    const old = stepPedestalHistory(edited, "undo");
+    const previous = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const measured = [];
+      for (const rev of [edited, old]) {
+        const { assembly: mesh } = makePedestalAssembly(opened.draft, rev.current.placement);
+        try {
+          const { parts, assembly } = readLocalGlbModel(await exportCreativeGlb(mesh));
+          assert.deepEqual(parts.map(part => part.totalTriangles), [12, 12]);
+          assert.equal(assembly.totalTriangles, 24);
+          const split = parts[0].points.length;
+          const baseTop = Math.max(...assembly.points.slice(0, split).map(point => point[1]));
+          const boxBottom = Math.min(...assembly.points.slice(split).map(point => point[1]));
+          measured.push(Math.round((boxBottom - baseTop) * 1_000_000) / 1000);
+        } finally { mesh.traverse(node => { if (node.isMesh) { node.geometry.dispose(); node.material.dispose(); } }); }
+      }
+      assert.deepEqual(measured, [4.75, 2.5]);
+      assert.equal(first.current.placement.lift, 2.5);
+      assert.equal(await readPedestalProject(new File([new Uint8Array(1025)], "fazla.json")), null);
+      return { fileBytes: file.size, draftMm: opened.draft.dimensionsMm, gapsMm: measured };
+    } finally {
+      if (previous === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = previous;
+    }
+  },
+
 };
 
 export function validateEngineeringTasks(tasks = engineeringTasks, adapters = cases) {

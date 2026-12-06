@@ -62,11 +62,16 @@ test("production Vite panel uses Turkish labels and exposes drawing only on vali
     const { default: Mockup, EnvelopeMockupProjectReview } = await server.ssrLoadModule("/src/components/EnvelopeMockupEditor.tsx");
     const editor = renderToStaticMarkup(React.createElement(Mockup, { measured: outcome.dimensions }));
     const local = renderToStaticMarkup(React.createElement(Mockup));
-    assert.match(local, /Yerel AURA taslağını seç/);
+    assert.match(local, /Yerel kutu veya montaj projesini seç/);
     assert.doesNotMatch(local, /Düzenlenebilir taslağı kaydet|Hesaplanan ölçülere dön|Temsili kutuyu GLB olarak indir/);
     assert.match(editor, /Düzenlenebilir taslağı kaydet/);
     const reopened = await readEnvelopeMockupProject(saveEnvelopeMockupProject(createEnvelopeMockup({ width: 90, height: 55, depth: 30 })));
     assert.match(renderToStaticMarkup(React.createElement(EnvelopeMockupProjectReview, { complete: reopened })), /90 × 55 × 30 mm/);
+    const placement = { width: 110, depth: 66.5, x: -5.25, z: 8, lift: 2.5 };
+    const combined = renderToStaticMarkup(React.createElement(EnvelopeMockupProjectReview, { complete: reopened, placement }));
+    assert.match(combined, /110 × 66,5 mm/);
+    assert.match(combined, /-5,25 ve 8 mm; üst boşluk 2,5 mm/);
+    assert.match(combined, /oturum geçmişi değiştirilir/);
     assert.match(editor, /Taslak boyutları \(mm\)/);
     assert.match(editor, /80 × 50 × 30 mm/);
     assert.match(editor, /Temsili kutuyu GLB olarak indir/);

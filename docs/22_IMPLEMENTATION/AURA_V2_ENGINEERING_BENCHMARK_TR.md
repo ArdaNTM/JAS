@@ -1,6 +1,6 @@
 # Engineering Studio kıyası, sürüm 1
 
-69 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-069 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
+70 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-070 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
 
 ```sh
 cd aura-ui
@@ -50,3 +50,5 @@ ES-067 incelenen raf ölçülerinin taşınabilir JSON dosyasından okunmasını
 ES-068 yalnız sağ oyuncak kolunu, %120 ölçek ve 30° omuz dönüşü sonrasında GLB olarak yeniden açar. Sağ kol kimliği ve iki ağ kalır; diğer parçalar yoktur. Birleşik sahnedeki iki uç gerçek ağdan karşılaştırılır. 25/68 görev otomatik doğrulandı; kalan 43 görev çalıştırılmadı. Fiziksel ölçek, üretim ve Windows indirmesi doğrulanmadı.
 
 ES-069 üç parçalı masa rafı ve kutu-kaide maketinin altı dik açılı eksen dizilimini karşılaştırır. Verilen iki alana mevcut yönelimde sığmaz; her örnekte yalnız Z, Y, X dizilimi yeterlidir. Ayrı bir ağ kopyası Y ekseninde 90° çevrilip yeniden ölçülür. Kaynak yönelimi değişmez. Sonuç 26/69 otomatik başarılı, 43 görev çalıştırılmadı. Fiziksel yerleşim, çarpışma ve canlı Windows arayüzü doğrulanmadı.
+
+ES-070 için 1024 bayta kadar yerel kutu-kaide JSON dosyası önce kaynak ölçüsü olmadan önizlenir, açık onaydan sonra iki parça düzenleyiciye alınır. Geçmiş taşınmaz; yeni Türkçe virgüllü ölçü düzenlemesi geri alınabilir. Yapılan değişiklik ve geri alma ayrı gerçek GLB’lerde 4,75 ve 2,5 mm açıklık olarak yeniden ölçülür. Toplam 27/70 otomatik başarılı, 43 görev çalıştırılmadı. Canlı Windows ve fiziksel yerleşim doğrulanmadı.
