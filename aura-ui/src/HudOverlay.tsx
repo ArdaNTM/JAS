@@ -4,6 +4,7 @@ import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
 import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
 import { classifyCreativeScene } from "./components/creativeScenes";
+import { connectHudScene } from "./components/hudSceneConnection";
 import { createHudStatusRefresh } from "./components/hudStatusRefresh";
 import HudCommandControls from "./components/HudCommandControls";
 import { activeHudCaptureSession, describeHudBriefingRows, HudRequestFailure, hudRequestError, type HudCaptureSession } from "./components/hudCommandState";
@@ -114,14 +115,7 @@ export default function HudOverlay() {
   const trustedRef = useRef(trusted);
   trustedRef.current = trusted;
 
-  useEffect(() => {
-    const desktop = window.auraDesktop;
-    const detachScene = desktop?.onHudScene?.(setScene);
-    const detachInteractive = desktop?.onHudInteractive?.(interactive =>
-      setScene(previous => previous ? { ...previous, interactive } : previous));
-    void desktop?.hudGetScene?.().then(setScene);
-    return () => { detachScene?.(); detachInteractive?.(); };
-  }, []);
+  useEffect(() => connectHudScene<Scene>(window.auraDesktop, setScene), []);
 
   useEffect(() => {
     if (!monitorContinuous) return;
