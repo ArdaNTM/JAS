@@ -2,7 +2,7 @@ import { DEFAULT_SHOULDER_WIDTH, SHOULDER_FRAME_ID, SHOULDER_SOCKETS } from "./t
 import { DEFAULT_TOY_ARM_POSE, type ToyArmPose } from "./toyArmOperation.ts";
 import { makeRelief, reliefProfileFromTitle } from "./decorativeRelief.ts";
 import * as THREE from "three";
-import { LAMP_BODY_SHAFT, LAMP_PARTS, lampRenderStyle, SHADE_WIDTH, type LampSceneState } from "./lampDesign.ts";
+import { isLampFinish, LAMP_BODY_SHAFT, LAMP_PARTS, lampRenderStyle, SHADE_WIDTH, type LampFinish, type LampSceneState } from "./lampDesign.ts";
 
 import { toyRobotRenderStyle, type ToyRobotSceneState } from "./toyRobotDesign.ts";
 
@@ -323,7 +323,7 @@ const lampFinishes = {
   matte: { roughness: .82, metalness: 0 },
   metal: { roughness: .26, metalness: .83 },
 } as const;
-export type LampFinish = keyof typeof lampFinishes;
+export type { LampFinish } from "./lampDesign.ts";
 export function makeLampFinishVariant(state: LampSceneState, finish: LampFinish) {
   return makeLamp("", state, finish);
 }
@@ -343,7 +343,8 @@ function makeLamp(request: string, state?: LampSceneState, variant?: LampFinish)
     return mesh;
   };
   const finish = mat(color), steel = mat(0x475568, .55), warm = mat(0xffe6bc);
-  if (variant) finish.setValues(lampFinishes[variant]);
+  const surface = variant ?? state?.design.finish;
+  if (isLampFinish(surface)) finish.setValues(lampFinishes[surface]);
   cylinder(base, steel, .42, .48, .13, -.83);
   cylinder(base, finish, .40, .42, .045, -.75);
   // The collar-side endpoint stays fixed; only this decorative shaft changes.

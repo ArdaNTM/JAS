@@ -10,8 +10,11 @@ export const LAMP_PARTS = [
 ] as const;
 export const LAMP_BODY_SHAFT = { id: "lamba-govde-cubuk", label: "Gövde çubuğu", parent: LAMP_PARTS[1] } as const;
 export type LampPartId = typeof LAMP_PARTS[number]["id"];
+export type LampFinish = "matte" | "metal";
+export const isLampFinish = (finish: unknown): finish is LampFinish => finish === "matte" || finish === "metal";
+export const lampFinishLabel = (finish: LampFinish) => finish === "matte" ? "Mat yüzey" : "Metalik yüzey";
 export type LampArrangement = "assembled" | "separated";
-export type LampDesign = Readonly<{ color: Color; scale: number; shadeWidth: number; bodyLength?: number; arrangement?: LampArrangement }>;
+export type LampDesign = Readonly<{ color: Color; scale: number; shadeWidth: number; bodyLength?: number; arrangement?: LampArrangement; finish?: LampFinish }>;
 export type LampSceneState = Readonly<{ modelId: "lamp-v1"; design: LampDesign }>;
 type Command = { kind: "new"; color: Color } | { kind: "color"; color: Color }
   | { kind: "body-length"; length: number; expected?: number }
@@ -89,15 +92,22 @@ export function changeLamp(history: LampHistory | null, command: Command): LampH
   return recordRevision(history, next);
 }
 
+/** Confirm only against the exact design instance shown in the preview. */
+export function applyLampFinish(history: LampHistory | null, expected: LampDesign, finish: LampFinish) {
+  if (!history || history.current !== expected || !isLampFinish(finish) || history.current.finish === finish) return history;
+  return recordRevision(history, { ...history.current, finish });
+}
+
 const validBodyLength = (length: number) => Number.isInteger(length) && length >= LAMP_BODY_LENGTH.min && length <= LAMP_BODY_LENGTH.max;
 export const lampBodyLength = (lamp: LampDesign) => lamp.bodyLength ?? LAMP_BODY_LENGTH.standard;
 const validShadeWidth = (width: number) => Number.isInteger(width) && width >= SHADE_WIDTH.min && width <= SHADE_WIDTH.max;
 export const formatShadeWidth = (width: number) => (width / 100).toFixed(2).replace(".", ",");
 
-export const lampDesignTitle = ({ color, scale, shadeWidth, arrangement, bodyLength }: LampDesign) =>
+export const lampDesignTitle = ({ color, scale, shadeWidth, arrangement, bodyLength, finish }: LampDesign) =>
   `Masa lambası · ${color} · ölçek %${scale}` + (shadeWidth === SHADE_WIDTH.standard ? "" : ` · abajur ${formatShadeWidth(shadeWidth)} model birimi`)
     + (bodyLength === undefined || bodyLength === LAMP_BODY_LENGTH.standard ? "" : ` · gövde çubuğu ${formatShadeWidth(bodyLength)} model birimi`)
-    + (arrangement === "separated" ? " · parçalar ayrı" : "");
+    + (arrangement === "separated" ? " · parçalar ayrı" : "")
+    + (finish ? ` · ${lampFinishLabel(finish)}` : "");
 
 const defaultLampStyle = () => ({
   color: colors.beyaz, scale: 1, shadeWidth: SHADE_WIDTH.standard / 100,
@@ -111,6 +121,7 @@ export function lampRenderStyle(target: string, sceneState?: LampSceneState) {
     if (sceneState.modelId !== "lamp-v1" || !design || !colorName(design.color)
       || !Number.isInteger(design.scale) || design.scale < 50 || design.scale > 200
       || !validShadeWidth(design.shadeWidth) || !validBodyLength(lampBodyLength(design))
+      || (design.finish !== undefined && !isLampFinish(design.finish))
       || (design.arrangement !== undefined && design.arrangement !== "assembled" && design.arrangement !== "separated")) {
       return defaultLampStyle();
     }
@@ -126,8 +137,8 @@ export function lampRenderStyle(target: string, sceneState?: LampSceneState) {
     : defaultLampStyle();
 }
 
-/** Identity is effective geometry, not localized labels or object identity. */
+/** Identity is effective geometry and appearance, not localized labels or object identity. */
 export function lampSceneKey(sceneState: LampSceneState) {
   const { color, scale, shadeWidth, bodyLength, separated } = lampRenderStyle("", sceneState);
-  return [color, scale, shadeWidth, bodyLength, separated].join(":");
+  return [color, scale, shadeWidth, bodyLength, separated, isLampFinish(sceneState.design.finish) ? sceneState.design.finish : ""].join(":");
 }

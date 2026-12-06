@@ -18,7 +18,7 @@ import { applyShoulderWidth } from "./components/toyShoulderAssembly";
 import { changeToyRobot, parseToyRobotDesign, toyRobotTitle, type ToyRobotHistory } from "./components/toyRobotDesign";
 import LampHorizontalSection from "./components/LampHorizontalSection";
 import LampArrangementControls from "./components/LampArrangementControls";
-import { parseLampDesign, changeLamp, lampSceneKey, lampBodyLength, lampPartLabel, formatShadeWidth, LAMP_BODY_LENGTH, SHADE_WIDTH, type LampArrangement, type LampDesign, type LampHistory } from "./components/lampDesign";
+import { applyLampFinish, parseLampDesign, changeLamp, lampSceneKey, lampBodyLength, lampPartLabel, formatShadeWidth, LAMP_BODY_LENGTH, SHADE_WIDTH, type LampArrangement, type LampDesign, type LampFinish, type LampHistory } from "./components/lampDesign";
 import { isCreativeModel } from "./components/creativeScenes";
 import CapabilityWorkbench from "./components/CapabilityWorkbench";
 import CapabilityAndToolCenter from "./components/CapabilityAndToolCenter";
@@ -1084,6 +1084,10 @@ export default function App() {
     setLocalSceneStatus("Abajur genişliği güncellendi.");
   }
   const quick = ["Sarı daireden dekoratif rozet oluştur", "Sarı altıgenden dekoratif rozet oluştur", "Bir masa lambası tasarla", "Küçük modern mavi ev tasarla", "Fütüristik yeşil robot karakter oluştur", "Bir sarı oyuncak robot tasarla", "Küçük modern çalışma odası tasarla", "Porsche 911'in motorunu göster"];
+  function confirmLampFinish(expected: LampDesign, finish: LampFinish) {
+    if (blocked || mainView !== "hud" || hologramModelId !== "lamp-v1" || !hologramTarget || lampHistory?.current !== expected) return;
+    setLampHistory(current => applyLampFinish(current, expected, finish));
+  }
   function openLampProject(design: LampDesign, expected: LampHistory | null) {
     if (blocked || mainView !== "hud" || (hologramTarget && (hologramModelId !== "lamp-v1" || !lampHistory))) return;
     const current = hologramTarget ? lampHistory : null;
@@ -1159,7 +1163,7 @@ export default function App() {
         <main className={"astral-stage" + (hologramTarget ? " astral-stage-projection" : "")}>
           {!hologramTarget && <AstralCore state={visibleSessionState} amplitude={visibleSessionState === "speaking" ? audioEnergy : Math.max(micEnergy, voice.amplitude)} docked={false} />}
           {hologramTarget && <div className="astral-projection">
-            <DynamicHologram3D ref={hologramControls} target={hologramTarget} toySceneState={toySceneState} lampSceneState={hologramModelId === "lamp-v1" ? lampSceneState : undefined} modelId={hologramModelId} active={true} onInspect={blocked ? undefined : inspectPart} />
+            <DynamicHologram3D ref={hologramControls} target={hologramTarget} toySceneState={toySceneState} lampSceneState={hologramModelId === "lamp-v1" ? lampSceneState : undefined} onLampFinish={blocked ? undefined : confirmLampFinish} modelId={hologramModelId} active={true} onInspect={blocked ? undefined : inspectPart} />
             <button type="button" className="astral-pill" onClick={() => { setLocalSceneStatus(""); setHologramTarget(""); setLampHistory(null); setToyRobotHistory(null); }}>3B çalışma alanını kapat</button>
           </div>}
         </main>}
