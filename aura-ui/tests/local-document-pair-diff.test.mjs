@@ -103,3 +103,49 @@ test("Turkish inline review exposes escaped changes as accessible marks", async 
     assert.doesNotMatch(html, /<elli>/);
   } finally { await server.close(); }
 });
+
+test("context uses nearby unchanged aligned lines with both original line numbers", async () => {
+  const sources = await files("Kılavuz\nÖnceki satır\nEski ölçü\n<bağlam>\nNot\nSon",
+    "Kılavuz\nÖnceki satır\nYeni satır\nYeni ölçü\n<bağlam>\nNot\nSon");
+  const result = compareDocumentPair(...sources, true);
+  assert.deepEqual(result.context, [{ firstVisibleIndex: 0, clipped: false,
+    before: [
+      { before: 1, after: 1, text: "Kılavuz", shortened: false },
+      { before: 2, after: 2, text: "Önceki satır", shortened: false },
+    ], after: [
+      { before: 4, after: 5, text: "<bağlam>", shortened: false },
+      { before: 5, after: 6, text: "Not", shortened: false },
+    ],
+  }]);
+  assert.equal(compareDocumentPair(...sources).context, undefined);
+});
+
+test("context never crosses another change or shows following lines beyond a clipped change", async () => {
+  const near = compareDocumentPair(...await files("Giriş\nKırk\nOrtak\nDört\nSon",
+    "Giriş\nElli\nOrtak\nAltı\nSon"), true);
+  assert.deepEqual(near.context.map(hunk => [hunk.before.map(line => line.text), hunk.after.map(line => line.text)]),
+    [[["Giriş"], ["Ortak"]], [["Ortak"], ["Son"]]]);
+  const masked = compareDocumentPair(...await files("Giriş\n" + "eski\n".repeat(81) + "Özel son",
+    "Giriş\nYeni\nÖzel son"), true);
+  assert.equal(masked.context.length, 1);
+  assert.equal(masked.context[0].clipped, true);
+  assert.deepEqual(masked.context[0].after, []);
+  assert.equal(masked.visible.length, 80);
+});
+
+test("the actual Turkish Vite context view escapes text and reports distinct line numbering", async () => {
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createServer } = await import("vite");
+  const server = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), configFile: false,
+    server: { middlewareMode: true, ws: false }, appType: "custom", esbuild: { jsx: "automatic" } });
+  try {
+    const { PairDiffResults } = await server.ssrLoadModule("/src/components/LocalDocumentPairDiff.tsx");
+    const result = compareDocumentPair(...await files("Giriş\nÖnce\n<b>\nSon", "Giriş\nSonra\nEk\n<b>\nSon"), true);
+    const html = renderToStaticMarkup(createElement(PairDiffResults, { beforeName: "önce.md", afterName: "sonra.md", result }));
+    assert.match(html, /Bu değişikliğin çevresindeki ortak satırlar/);
+    assert.match(html, /Önceki belge: satır 3 · Sonraki belge: satır 4/);
+    assert.match(html, /&lt;b&gt;/);
+    assert.doesNotMatch(html, /<pre[^>]*><b>/);
+  } finally { await server.close(); }
+});
