@@ -84,3 +84,11 @@ Bu iki kaynak dalın birleştirilmiş arayüzü otomatik olarak sınandı; canl�
 3. Ayrı kamera oturumunda mavi evde fare ve el dönüşlerini karşılaştır. Eli kadrajdan çekince kalan hareket uygulanmamalı. Bu tur 3B kompozisyonu veya ses yetkisini değiştirmemeli. El kontrolünü ve kamerayı kapat.
 
 Otomatik kanıt: gerçek Türkçe bileşenler, revizyona bağlı inceleme, yerel kopya ve geri alma, sentetik el hareketi kaybı ve susturma sayacı; ayrıca ES-081 bağımsız GLB ölçüleri. Canlı kamera/mikrofon, duyulan ses, GPU ve fiziksel uyum bekliyor.
+
+## 6 Aralık: yerel 3B ve ses incelemesi ortak adayı
+
+Adayın iki girdisi #516 (Türkçe yerel kontur düzenleyicisi) ve #517 (seçili ses metni ve bölüm oynatma), ortak tabanı #479’dur. İki girdide de ve #496’da Core ağacı aynıdır: `569bfb9249d6526593646e66fcfe86f58abc716d`. Birleşim Core, izin veya yerel sağlayıcı ayarlarını değiştirmez. Bu aday, kurulumu ya da ana dal değişikliğini yetkilendirmez.
+
+- **Ayrı iş akışları:** Düzeltilen konuşma metninden seçili bölüm, açık eylemle sohbet veya görev taslağına eklenir; inceleme açık kalır ve hiçbir şey gönderilmez. Konuşma metnindeki mevcut 3B parça önizlemesi ancak aynı revizyon açıkken sunulur. Ayrı kontur düzenleyicisindeki Türkçe komut (yazılı veya elle yapıştırılan metin), seçili köşeyi önizler; ayrı onay gerekir. Konuşmadan kontura otomatik aktarım yoktur.
+- **Otomatik kanıt:** Aynı üretim bileşenlerinde her yolun ayrı Türkçe kontrolü ve yanlış revizyonun reddi; önceki bölüm oynatma ve bekleme sınırları; ES-085 dahil 45/85 modelleme görevi çalıştı ve geçti, 40’ı çalıştırılmadı.
+- **Canlı kabul bekliyor:** Windows’ta yalnız açık onayla ayrı D: kopyasında önceki el/kamera karşılaştırmasını, Türkçe mikrofon ve hoparlörü, metin seçimini ve yerel dosya seçici/indirme işlemlerini ayrı ayrı gözle. Gerçek el takibi, mikrofon, hoparlör, Passkey ve GPU performansı otomatik kanıttan çıkarılamaz.
