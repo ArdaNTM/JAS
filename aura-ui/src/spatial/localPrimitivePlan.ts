@@ -120,6 +120,42 @@ export function reviewPrimitiveDuplicate(base: PlanHistory, id: string, xyz: rea
   return { kind: "ready", plan: { base, next: [...current, copy] }, newId: primitivePartId(current.length) };
 }
 
+export type BaseRowReview = Readonly<{
+  kind: "ready"; plan: PlanReview; baseId: string; alignedIds: readonly string[]; gapMm: number;
+}> | Readonly<{ kind: "selection" | "gap" | "fit" | "precision" | "bounds" | "no-change" }>;
+
+/** Stage one atomic, non-persistent placement constraint over authored slot IDs. */
+export function reviewPrimitiveBaseRow(base: PlanHistory, baseId: string, rawGap: string): BaseRowReview {
+  const current = base.current;
+  const baseIndex = current?.findIndex((_, i) => primitivePartId(i) === baseId) ?? -1;
+  if (!current || current.length !== 4 || baseIndex < 0 || current[baseIndex].kind !== "kutu") return { kind: "selection" };
+  const clean = rawGap.trim();
+  if (!coordinate.test(clean)) return { kind: "gap" };
+  const gap = Math.round(mm(clean) * 100);
+  if (gap < 0 || gap > 5000) return { kind: "gap" };
+
+  const centi = (value: number) => Math.round(value * 100);
+  const ground = current[baseIndex];
+  const placed = current.map((item, index) => ({ item, index })).filter(({ index }) => index !== baseIndex);
+  const span = placed.reduce((sum, { item }) => sum + centi(item.dimensions[0]), 0) + gap * (placed.length - 1);
+  if (span > centi(ground.dimensions[0]) || placed.some(({ item }) => centi(item.dimensions[2]) > centi(ground.dimensions[2]))) return { kind: "fit" };
+
+  // Double integer hundredths allow exact face intervals without silently rounding contact.
+  let edge2 = 2 * centi(ground.center[0]) - span;
+  const next = [...current];
+  for (const { item, index } of placed) {
+    const width = centi(item.dimensions[0]);
+    const x2 = edge2 + width;
+    const y2 = 2 * centi(ground.center[1]) + centi(ground.dimensions[1]) + centi(item.dimensions[1]);
+    if (x2 % 2 !== 0 || y2 % 2 !== 0) return { kind: "precision" };
+    next[index] = { ...item, center: [x2 / 200, y2 / 200, ground.center[2]] };
+    edge2 += 2 * (width + gap);
+  }
+  if (next.some((item, i) => !fitsPrimitivePlan(item, next.filter((_, n) => n !== i)))) return { kind: "bounds" };
+  if (next.every((item, i) => item.center.every((value, axis) => value === current[i].center[axis]))) return { kind: "no-change" };
+  return { kind: "ready", plan: { base, next }, baseId, alignedIds: placed.map(({ index }) => primitivePartId(index)), gapMm: gap / 100 };
+}
+
 export function applyPrimitivePlan(history: PlanHistory, review: PlanReview): PlanHistory {
   return review.base === history ? { current: review.next, past: [history.current, ...history.past].slice(0, 8) } : history;
 }

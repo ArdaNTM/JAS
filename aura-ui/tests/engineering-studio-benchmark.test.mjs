@@ -49,6 +49,10 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.deepEqual(report.results.find(t => t.id === "ES-042").actual, {
     pauseMs: 250, scrubMs: 500, anglesDeg: [45, 90], markerXyz: [0, .48, -.55], deterministicWireframe: true, endMs: 1000,
   });
+  assert.deepEqual(report.results.find(t => t.id === "ES-016").actual, {
+    ids: ["parca-1", "parca-2", "parca-3", "parca-4"], children: ["parca-1", "parca-3", "parca-4"],
+    measuredGaps: [3,3], padMargins: [14,14], touching: [[0,0],[0,0],[0,0]], staleRejected: true,
+  });
   const contour = report.results.find(t => t.id === "ES-083").actual;
   assert.ok(contour.bytes > 1 && contour.bytes <= 1024);
   assert.deepEqual(contour.extentsMm, [[40.25, 30, 4.5], [40.25, 30, 7.25]]);
@@ -58,8 +62,8 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.deepEqual(report.results.find(t => t.id === "ES-022").actual, {
     capAreasMm2: [3650, 3650], triangles: 60, openEdges: 0, openHoles: 2, faultyFixture: { normals: 1, zeroArea: 1 },
   });
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 52);
-  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 35);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 53);
+  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 34);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");
