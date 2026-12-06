@@ -428,6 +428,26 @@ ipcMain.handle("aura-hud-set-regions", (event, regions) => {
   broadcastScene();
   return true;
 });
+const hudKeyboardDirections = new Map([
+  ["left", [-1, 0]], ["right", [1, 0]], ["up", [0, -1]], ["down", [0, 1]],
+]);
+ipcMain.handle("aura-hud-nudge-panel", (event, id, direction, fine) => {
+  const source = owner(event);
+  if (!HUD_MODE || !hudInteractive || source === null || hudDrag ||
+      typeof id !== "string" || typeof fine !== "boolean") return "unavailable";
+  const delta = hudKeyboardDirections.get(direction);
+  const panel = hudPanels.find(p => p.id === id && p.displayId === source);
+  const display = displays().find(d => d.id === source);
+  if (!delta || !panel || !display) return "unavailable";
+  // A bounded presentation change on the existing display, never a mouse event.
+  const step = fine ? 8 : 32;
+  const next = fitHudPanel(panel.x + step * delta[0], panel.y + step * delta[1], display.bounds);
+  if (next.x === panel.x && next.y === panel.y) return "edge";
+  Object.assign(panel, next);
+  broadcastScene();
+  return "moved";
+});
+
 ipcMain.handle("aura-hud-drag-start", (event, id) => {
   const source = owner(event);
   if (!HUD_MODE || !hudInteractive || source === null) return false;
