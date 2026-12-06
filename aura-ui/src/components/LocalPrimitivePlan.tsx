@@ -236,9 +236,10 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
             }} />
         </label>
         <p>Örnek: “yüksekliğini 25 mm yap” veya “x merkezini -7,25 mm yap”. Kutu için genişlik, yükseklik ve derinlik;
-          silindir için çap ve yükseklik kullanılabilir. Merkezler X, Y ve Z olarak ayrı düzenlenir.</p>
-        <p>Sesle düzenlemek için paneli kapat, örneğin “İkinci parçanın genişliğini otuz sekiz virgül beş milimetre yap” de
-          ve ses metnini kontrol edip değişikliği önizle. Bu oturumda uygulanan kompozisyon panel kapanınca korunur.</p>
+          silindir için çap ve yükseklik kullanılabilir. Konumu tek adımda değiştirmek için “merkezini 30,25 × 30 × -0,5 mm yap” yaz.
+          X, Y, Z sırası kullanılır; yalnız son konumun dış sınırları denetlenir, hareket yolu hesaplanmaz.</p>
+        <p>Sesle düzenlemek için paneli kapat, örneğin “İkinci parçanın genişliğini otuz sekiz virgül beş milimetre yap” ya da “Birinci parçanın merkezini otuz virgül yirmi beş çarpı otuz çarpı eksi sıfır virgül beş milimetre yap” de.
+          Ses metnini kontrol edip değişikliği önizle. Bu oturumda uygulanan kompozisyon panel kapanınca korunur.</p>
         <button type="button" className="astral-pill" disabled={!partId || !partCommand.trim()} onClick={() => {
           if (blocked) return;
           cancelProjectRead();

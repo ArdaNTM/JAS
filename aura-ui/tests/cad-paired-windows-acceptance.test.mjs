@@ -71,6 +71,9 @@ test("production scene, CAD and voice review render together without starting a 
     assert.match(html, /Seçili parçanın kopyasını ekle/);
     assert.doesNotMatch(html, /Kopyayı modele ekle|<video/);
     assert.doesNotMatch(reviewRegion(render(spoken, null)), /Parça değişikliğini önizle/);
+    const place = "İkinci parçanın merkezini otuz çarpı otuz çarpı eksi sıfır virgül beş milimetre yap.";
+    assert.match(reviewRegion(render(place, scene)), /Parça değişikliğini önizle/);
+    assert.doesNotMatch(reviewRegion(render(place.replace("milimetre", "santimetre"), scene)), /Parça değişikliğini önizle/);
     assert.match(render("Ajandamı göster", scene), /Yerel kısayol: Ajandamı göster/);
   } finally {
     if (windowBefore === undefined) delete globalThis.window; else globalThis.window = windowBefore;

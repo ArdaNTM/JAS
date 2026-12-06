@@ -1174,6 +1174,52 @@ const cases = {
     } finally { if (originalReader === undefined) delete globalThis.FileReader; else globalThis.FileReader = originalReader; }
   },
 
+  async "ES-082"() {
+    const initial = emptyPlanHistory();
+    const before = applyPrimitivePlan(initial, reviewPrimitivePlan(initial, [
+      "mavi kutu 20 × 16 × 12 mm; merkez -30 × -30 × 0 mm",
+      "sarı kutu 20 × 16 × 12 mm; merkez 30 × -30 × 0 mm",
+      "yeşil kutu 20 × 16 × 12 mm; merkez -30 × 30 × 0 mm",
+    ].join("\n")));
+    assert.equal(reviewPrimitivePart(before, "parca-1", "x merkezini 30,25 mm yap"), null);
+    assert.equal(reviewPrimitivePart(before, "parca-1", "y merkezini 30 mm yap"), null);
+    const typed = reviewPrimitivePart(before, "parca-1", "merkezini 30,25 × 30 × −0,5 mm yap");
+    const scoped = scopeReviewedPrimitiveVoicePart(before,
+      "Birinci parçanın merkezini otuz virgül yirmi beş çarpı otuz çarpı eksi sıfır virgül beş milimetre yap.");
+    assert.ok(typed);
+    assert.deepEqual(previewScopedPrimitiveVoicePart(before, scoped), typed);
+    const moved = applyPrimitivePlan(before, typed);
+    assert.deepEqual(before.current[0].center, [-30, -30, 0]);
+    assert.ok(moved.current.slice(1).every((part, i) => part === before.current[i + 1]));
+    const undone = undoPrimitivePlan(moved);
+    assert.equal(previewScopedPrimitiveVoicePart(undone, scoped), null);
+    const reopened = applyPrimitivePlan(initial,
+      (await readPrimitivePlanProject(new File([encodePrimitivePlanProject(moved.current)], "taslak.json"), initial)).review);
+    assert.deepEqual(reopened.current, moved.current);
+    const originalReader = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const centers = [];
+      for (const history of [reopened, undone]) {
+        const mesh = makePrimitivePlan(history.current);
+        try {
+          const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+          const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(mesh), "");
+          scene.updateMatrixWorld(true);
+          const parts = scene.children[0].children;
+          assert.deepEqual(parts.map(node => node.userData.primitivePartId), ["parca-1", "parca-2", "parca-3"]);
+          centers.push(parts.map(node => new Box3().setFromObject(node).getCenter(new Vector3()).toArray()
+            .map(value => Math.round(value * 1e6) / 1000)));
+        } finally { mesh.traverse(node => { if (node.isMesh) { node.geometry.dispose(); node.material.dispose(); } }); }
+      }
+      assert.deepEqual(centers, [[[30.25, 30, -0.5], [30, -30, 0], [-30, 30, 0]],
+        [[-30, -30, 0], [30, -30, 0], [-30, 30, 0]]]);
+      return { movedCenterMm: centers[0][0], restoredCenterMm: centers[1][0], otherCentersUnchanged: true };
+    } finally { if (originalReader === undefined) delete globalThis.FileReader; else globalThis.FileReader = originalReader; }
+  },
+
 };
 
 export function validateEngineeringTasks(tasks = engineeringTasks, adapters = cases) {
