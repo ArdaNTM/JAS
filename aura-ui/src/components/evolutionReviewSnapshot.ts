@@ -10,6 +10,9 @@ export const REVIEW_UNAVAILABLE = "Gelişim incelemesi şu anda alınamadı.";
 export const REVIEW_TIMEOUT = "Gelişim incelemesi zamanında yanıt vermedi.";
 export const REVIEW_ACCESS = "Gelişim incelemesini okumak için yetkili bir yerel oturum gerekiyor.";
 const REVIEW_DEADLINE_MS = 5_000;
+export const REVIEW_BODY_LIMIT = 256 * 1024;
+export const REVIEW_BODY_TOO_LARGE = "Gelişim incelemesi yanıt sınırını aştı. Hedefler ve taslaklar gösterilmedi.";
+export const REVIEW_BODY_INVALID = "Yerel gelişim incelemesi yanıtı okunamadı. Hedefler ve taslaklar gösterilmedi.";
 export const REVIEW_UNVERIFIED = "Salt okunur inceleme doğrulanamadı; hedefler ve taslaklar gösterilmedi.";
 
 export interface ReviewDraft {
@@ -82,6 +85,44 @@ export function readEvolutionSnapshot(goals: unknown, pending: unknown): ReviewS
     proposalCount: Number(goals.proposal_count ?? 0), groups, drafts };
 }
 
+async function readReviewBody(response: Response, signal: AbortSignal): Promise<unknown> {
+  const validType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() === "application/json";
+  if (response.redirected || !response.body || !validType) {
+    void response.body?.cancel().catch(() => undefined);
+    throw REVIEW_BODY_INVALID;
+  }
+  const declared = response.headers.get("content-length");
+  if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > REVIEW_BODY_LIMIT)) {
+    void response.body.cancel().catch(() => undefined);
+    throw /^\d+$/.test(declared) ? REVIEW_BODY_TOO_LARGE : REVIEW_BODY_INVALID;
+  }
+  const reader = response.body.getReader();
+  const cancel = () => { void reader.cancel().catch(() => undefined); };
+  signal.addEventListener("abort", cancel, { once: true });
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let bytes = 0;
+  let text = "";
+  try {
+    while (!signal.aborted) {
+      const { done, value } = await reader.read();
+      if (done) {
+        if (signal.aborted) throw REVIEW_UNAVAILABLE;
+        return JSON.parse(text + decoder.decode());
+      }
+      bytes += value.byteLength;
+      if (bytes > REVIEW_BODY_LIMIT) throw REVIEW_BODY_TOO_LARGE;
+      text += decoder.decode(value, { stream: true });
+    }
+    throw REVIEW_UNAVAILABLE;
+  } catch (error) {
+    cancel();
+    throw error === REVIEW_BODY_TOO_LARGE || error === REVIEW_UNAVAILABLE ? error : REVIEW_BODY_INVALID;
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    reader.releaseLock();
+  }
+}
+
 /** No partial read is published, nor may a late response outlive this review. */
 export async function fetchEvolutionSnapshot(
   signal: AbortSignal,
@@ -91,7 +132,7 @@ export async function fetchEvolutionSnapshot(
   const failed = (message: string): ReviewSnapshot => ({ kind: "unavailable", message });
   if (signal.aborted) return failed(REVIEW_UNAVAILABLE);
   const local = new AbortController();
-  const options = { method: "GET", headers: { Accept: "application/json" }, cache: "no-store", signal: local.signal } as const;
+  const options = { method: "GET", headers: { Accept: "application/json" }, cache: "no-store", credentials: "same-origin", redirect: "error", signal: local.signal } as const;
   let finish: (result: ReviewSnapshot) => void = () => {};
   const abandoned = new Promise<ReviewSnapshot>(resolve => { finish = resolve; });
   const stop = (message: string) => {
@@ -104,9 +145,12 @@ export async function fetchEvolutionSnapshot(
   async function load(): Promise<ReviewSnapshot> {
     async function read(path: string): Promise<unknown> {
       const response = await request(path, options);
-      if (response.status === 401 || response.status === 403) throw REVIEW_ACCESS;
-      if (!response.ok) throw REVIEW_UNAVAILABLE;
-      return response.json();
+      if (!response.ok || local.signal.aborted) {
+        void response.body?.cancel().catch(() => undefined);
+        if (response.status === 401 || response.status === 403) throw REVIEW_ACCESS;
+        throw REVIEW_UNAVAILABLE;
+      }
+      return readReviewBody(response, local.signal);
     }
     try {
       const [goals, pending] = await Promise.all([
@@ -115,7 +159,8 @@ export async function fetchEvolutionSnapshot(
       if (local.signal.aborted) return failed(REVIEW_UNAVAILABLE);
       return readEvolutionSnapshot(goals, pending);
     } catch (error) {
-      return failed(error === REVIEW_ACCESS ? REVIEW_ACCESS : REVIEW_UNAVAILABLE);
+      return failed(error === REVIEW_ACCESS || error === REVIEW_BODY_TOO_LARGE || error === REVIEW_BODY_INVALID
+        ? error : REVIEW_UNAVAILABLE);
     }
   }
   try {
