@@ -122,3 +122,9 @@ Otomatik birleşik senaryo, eski el hareketinin bastırıldığını ve yeni har
 Bu aday #539 ve #544'ü aynı Core ağacıyla bir araya getirir. Önceki fare/el ve tek seferlik yerel kayıt turlarını ayrı tut. Bunları bitirip cihazları kapattıktan sonra Görüntü stüdyosunda dört parçalı yerel örneği yazılı olarak aç. Taban kutusunu seç, 3 mm boşlukla hizalamayı önce önizle, sonra ayrı düğmeyle uygula. Geri alma eski konumları geri getirmeli. Bir konturda mevcut ses taslağını kullanırsan önce metni düzelt ve yalnız seçili köşeyi önizle; farklı kontura geçince eski öneri uygulanmamalı. Yerel kayıt biçimi desteklenmezse aynı geometri düzenlemesi yazılı yolla yapılabilmeli.
 
 Temsili bir 3B nesnede önce GLB kopyasını önizle. Sahneyi kapatır veya nesneyi değiştirirsen önceki kopyanın indirme düğmesi kalmamalı. Yeni kopya için yeniden önizleme ve ayrı indirme gerekir. Bunlar otomatik yerel testlerde sınandı; canlı Windows, gerçek kamera/mikrofon, yerel dosya kaydı, GPU ve fiziksel model doğrulaması ayrı kabul adımlarıdır.
+
+### Sürekli dinleme kesintisinden sonra yerel kontur
+
+Ayrı ve izinli D: testinde diğer ses oturumlarını kapat. Sürekli dinlemeyi açıkça başlat ve yerel tanıma sürerken mikrofon bağlantısı kesilirse dinleme kapanmalı; Türkçe durum görünmeli. O anki eski metin sohbete, göreve veya kontura düşmemeli. Mikrofon geri geldikten sonra dinlemeyi açıkça başlat ve yeni bir kontur komutu ver. Önce hangi metnin geldiğini, ardından yalnız seçili köşenin önizlemesini kontrol et. Ayrı “uygula” eylemine kadar geometri değişmemeli. Farklı köşe seçilirse önceki öneri geçersiz olmalı. Çalışan AURA kurulumunu veya izinleri değiştirme.
+
+Otomatik birleşik sınama, kullanıcı cihazına erişmeden üretim dinleme kancasına taklit cihaz ve yerel tanıma sonuçları verir. Canlı Windows ve fiziksel mikrofon kabulü değildir.

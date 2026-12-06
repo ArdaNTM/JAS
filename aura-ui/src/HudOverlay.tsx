@@ -376,11 +376,12 @@ export default function HudOverlay() {
         {voice.state === "recording" ? "Kaydı durdur" : "Bas konuş"}</button>
       {!voice.available && <small role="status">{voice.message}</small>}
       <button aria-pressed={wake.active} onClick={() => wake.active ? wake.stop() : void wake.start()}>
-        {wake.active ? "MİKROFONU KAPAT" : "AURA WAKE PHRASE / OPT-IN"}
+        {wake.active ? "Dinlemeyi kapat" : "“Hey AURA” dinlemesini aç"}
       </button>
-      <small>{wake.active ? "MIC ON · YEREL STT" : "MIC OFF"}
+      {wake.problem && <small role="status">{wake.problem}</small>}
+      <small>{wake.active ? "Mikrofon açık · Yerel ses tanıma" : "Mikrofon kapalı"}
         {" · "}
-        {activeSession ? "TRUSTED CAPTURE ACTIVE" : "CAPTURE REQUIRES NATIVE APPROVAL"}</small>
+        {activeSession ? "Onaylı ekran okuma etkin" : "Ekran okuma uygulama onayı gerektirir"}</small>
       <small>Ses tek başına yeni ekran yetkisi vermez. Trusted Session otomatik yenilenmez.</small>
       {error && <div role="alert" className="hud-error">{error}</div>}
     </section>}
