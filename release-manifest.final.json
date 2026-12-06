@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T17:05:43.790314+00:00",
-  "git_commit": "e0ee3cca811c5fe6cbfdbf5f2811fc2dbbe154c0",
+  "generated_at": "2026-12-06T18:39:32.189189+00:00",
+  "git_commit": "14778e7b6ba723a385e98309357a4116e7bc539a",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:b511be7f935d821aa875fbc9ce02e7b7c07fec7ce8051c94b9dcee0319603cdc",
+  "release_digest": "sha256:fddf109a5b8f2fd7ddd09c7aab42e1a1bda332f4cf94b2c8088cf54750815a38",
   "file_count": 715,
   "files": [
     {
@@ -454,7 +454,7 @@
     },
     {
       "path": "aura-ui/src/components/OfflinePhotoStudio.tsx",
-      "sha256": "989bd04f9cc09115c77ed607ba954e3d72c810f527c891f991b6c8a5b0a791d4"
+      "sha256": "3fb9af31903d7d1640ca2a5d473de93ce9c1daf39b476ce916bb6c4d17ead1c0"
     },
     {
       "path": "aura-ui/src/components/OrthographicStillRegion.tsx",
@@ -674,7 +674,7 @@
     },
     {
       "path": "aura-ui/src/image/photoPixelComparison.ts",
-      "sha256": "7817a4bf864d41b27641cbf1b5e3a92541a4f67fd2437786e7ec4650be1e59e6"
+      "sha256": "a358b5cffb9d50b0d3d81b8182782d08bc4b0847f44fbffa46b3798e584fbf6e"
     },
     {
       "path": "aura-ui/src/index.css",

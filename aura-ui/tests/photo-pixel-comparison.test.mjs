@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { drawPhotoComparison, encodeEditedPhoto, measurePhotoDifference, measureNewPhotoClipping } from "../src/image/photoPixelComparison.ts";
+import { createPhotoComparisonRenderer, drawPhotoComparison, encodeEditedPhoto, measurePhotoDifference, measureNewPhotoClipping } from "../src/image/photoPixelComparison.ts";
 
 function canvasFixture() {
   let pixels, mime;
@@ -62,7 +62,7 @@ test("production Turkish photo control is opt-in and does not turn the differenc
     assert.match(on, /PNG kopyasında maske yoktur/);
     assert.match(on, /2 görünür pikselden 1 tanesi değişti/);
     const studio = readFileSync(new URL("../src/components/OfflinePhotoStudio.tsx", import.meta.url), "utf8");
-    assert.match(studio, /drawPhotoComparison\(canvas, source, settings, previewMode\)/);
+    assert.match(studio, /comparisonRenderer\.draw\(canvas, source, settings, previewMode, splitPosition\)/);
     assert.match(studio, /encodeEditedPhoto\(source, settings, blob =>/);
   } finally { await vite.close(); }
 });
@@ -109,4 +109,96 @@ test("production clipping control exposes disjoint Turkish counts and remains di
     assert.match(on, /Aynı sınırda kalan kanallar ve tam saydam pikseller sayılmaz/);
     assert.match(on, /Yalnız gölge \(mavi\): 1 · Yalnız parlak alan \(sarı\): 2 · İkisi birden \(mor\): 3 piksel/);
   } finally { await vite.close(); }
+});
+
+
+test("split comparison selects the original left columns and edited right columns on every row", async () => {
+  const sourceBytes = [
+    10,20,30,255, 40,50,60,128, 70,80,90,0,
+    90,80,70,0, 60,50,40,47, 30,20,10,255,
+  ];
+  const source = { width: 3, height: 2, data: Uint8ClampedArray.from(sourceBytes) };
+  const settings = { mode: "original", brightness: 20, contrast: 0 };
+  const preview = canvasFixture(), exported = canvasFixture();
+  assert.deepEqual(drawPhotoComparison(preview.canvas, source, settings, "split", 33), { stats: null, clipping: null });
+  assert.equal(preview.canvas.width, 3);
+  assert.equal(preview.canvas.height, 2);
+  assert.deepEqual(preview.pixels(), [
+    10,20,30,255, 66,76,86,128, 96,106,116,0,
+    90,80,70,0, 86,76,66,47, 56,46,36,255,
+  ]);
+  assert.equal(drawPhotoComparison(preview.canvas, source, settings, "split", -1), null);
+  assert.equal(drawPhotoComparison(preview.canvas, source, settings, "split", 50.5), null);
+  assert.equal(drawPhotoComparison(preview.canvas, source, settings, "split", 101), null);
+  drawPhotoComparison(preview.canvas, source, settings, "split", 100);
+  assert.deepEqual(preview.pixels(), sourceBytes);
+  const fullyEdited = [
+    36,46,56,255, 66,76,86,128, 96,106,116,0,
+    116,106,96,0, 86,76,66,47, 56,46,36,255,
+  ];
+  let emitted;
+  assert.equal(encodeEditedPhoto(source, settings, blob => { emitted = blob; }, () => exported.canvas), true);
+  assert.equal(exported.mime(), "image/png");
+  assert.deepEqual([...new Uint8Array(await emitted.arrayBuffer())], fullyEdited);
+  assert.deepEqual(preview.pixels(), sourceBytes);
+  assert.deepEqual([...source.data], sourceBytes);
+  drawPhotoComparison(preview.canvas, source, settings, "split", 0);
+  assert.deepEqual(preview.pixels(), fullyEdited);
+});
+
+test("production split control exposes a Turkish native range only when selected", async () => {
+  const [{ createElement }, { renderToStaticMarkup }, { createServer }] = await Promise.all([
+    import("react"), import("react-dom/server"), import("vite"),
+  ]);
+  const vite = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), configFile: false,
+    server: { middlewareMode: true, ws: false }, appType: "custom", esbuild: { jsx: "automatic" } });
+  try {
+    const { default: Studio, PhotoSplitControl } = await vite.ssrLoadModule("/src/components/OfflinePhotoStudio.tsx");
+    const calls = [];
+    const props = { show: false, percent: 35, busy: false, onToggle: value => calls.push(value), onMove: value => calls.push(value) };
+    assert.doesNotMatch(renderToStaticMarkup(createElement(Studio)), /Önceyi ve sonrayı tek görüntüde karşılaştır/);
+    const off = renderToStaticMarkup(createElement(PhotoSplitControl, props));
+    assert.match(off, /Önceyi ve sonrayı tek görüntüde karşılaştır/);
+    assert.doesNotMatch(off, /type="range"/);
+    PhotoSplitControl(props).props.children[0].props.children[0].props.onChange({ currentTarget: { checked: true } });
+    const onProps = { ...props, show: true };
+    const on = renderToStaticMarkup(createElement(PhotoSplitControl, onProps));
+    assert.match(on, /type="range"/);
+    assert.match(on, /Sol tarafta yüzde 35 önce, sağ tarafta yüzde 65 sonra/);
+    assert.match(on, /PNG kopyasının tamamı düzenlenmiş hâlidir/);
+    const range = p => PhotoSplitControl(p).props.children[1].props.children[0].props.children.at(-1).props;
+    range(onProps).onChange({ currentTarget: { valueAsNumber: 64 } });
+    range(onProps).onChange({ currentTarget: { valueAsNumber: NaN } });
+    const blocked = range({ ...onProps, busy: true });
+    assert.equal(blocked.disabled, true);
+    blocked.onChange({ currentTarget: { valueAsNumber: 22 } });
+    assert.deepEqual(calls, [true, 64]);
+  } finally { await vite.close(); }
+});
+
+test("moving the divider reuses one adjusted raster; changing image, settings, or view invalidates it", () => {
+  const renderer = createPhotoComparisonRenderer(), preview = canvasFixture();
+  const first = { width: 2, height: 1, data: Uint8ClampedArray.from([10,20,30,255,40,50,60,128]) };
+  const second = { width: 2, height: 1, data: Uint8ClampedArray.from([70,80,90,255,90,80,70,128]) };
+  let computations = 0;
+  const settings = { mode: "original", get brightness() { computations++; return 20; }, contrast: 0 };
+  renderer.draw(preview.canvas, first, settings, "split", 0);
+  assert.deepEqual(preview.pixels(), [36,46,56,255,66,76,86,128]);
+  renderer.draw(preview.canvas, first, settings, "split", 50);
+  assert.deepEqual(preview.pixels(), [10,20,30,255,66,76,86,128]);
+  assert.equal(computations, 1);
+  renderer.draw(preview.canvas, second, settings, "split", 50);
+  assert.deepEqual(preview.pixels(), [70,80,90,255,116,106,96,128]);
+  assert.equal(computations, 2);
+  const dark = { mode: "original", brightness: -20, contrast: 0 };
+  renderer.draw(preview.canvas, second, dark, "split", 50);
+  assert.deepEqual(preview.pixels(), [70,80,90,255,64,54,44,128]);
+  renderer.draw(preview.canvas, second, settings, "split", 50);
+  assert.equal(computations, 3);
+  renderer.draw(preview.canvas, second, dark, "edited", 50);
+  renderer.draw(preview.canvas, second, settings, "split", 50);
+  assert.equal(computations, 4);
+  renderer.clear();
+  renderer.draw(preview.canvas, second, settings, "split", 0);
+  assert.equal(computations, 5);
 });

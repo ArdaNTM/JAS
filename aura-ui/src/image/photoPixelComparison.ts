@@ -1,6 +1,6 @@
 import { adjustPhoto, type PhotoAdjustments } from "./offlinePhoto.ts";
 
-type View = "edited" | "difference" | "clipping";
+export type PhotoComparisonView = "edited" | "difference" | "clipping" | "split";
 export type PhotoDifferenceStats = Readonly<{ visible: number; changed: number; peak: number }>;
 export type PhotoClippingStats = Readonly<{ shadow: number; highlight: number; mixed: number }>;
 const MAX_EDGE = 1280;
@@ -49,21 +49,58 @@ export function measureNewPhotoClipping(original: Uint8ClampedArray, edited: Uin
 }
 
 /** One color pipeline for actual preview and export; the optional mask is display-only. */
-export function drawPhotoComparison(canvas: HTMLCanvasElement, source: ImageData, settings: PhotoAdjustments, view: View) {
+function drawView(canvas: HTMLCanvasElement, source: ImageData, settings: PhotoAdjustments,
+  view: PhotoComparisonView, splitPercent: number, color: typeof adjustPhoto) {
   const { width, height } = source;
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1
-      || width > MAX_EDGE || height > MAX_EDGE || source.data.length !== width * height * 4) return null;
+      || width > MAX_EDGE || height > MAX_EDGE || source.data.length !== width * height * 4
+      || (view === "split" && (!Number.isInteger(splitPercent) || splitPercent < 0 || splitPercent > 100))) return null;
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d");
   if (!context) return null;
-  const edited = adjustPhoto(source.data, settings, source);
+  const edited = color(source.data, settings, source);
   const difference = view === "difference" ? measurePhotoDifference(source.data, edited) : null;
   const clipping = view === "clipping" ? measureNewPhotoClipping(source.data, edited) : null;
   const output = context.createImageData(width, height);
   output.data.set(difference?.overlay ?? clipping?.overlay ?? edited);
+  if (view === "split") {
+    // Both sides use the same decoded, bounded pixel grid. Replace the left
+    // columns, including source alpha, rather than compositing over the edit.
+    const leftBytes = Math.round(width * splitPercent / 100) * 4;
+    for (let row = 0; row < height && leftBytes > 0; row++) {
+      const start = row * width * 4;
+      output.data.set(source.data.subarray(start, start + leftBytes), start);
+    }
+  }
   context.putImageData(output, 0, 0);
   return { stats: difference?.stats ?? null, clipping: clipping?.clipping ?? null };
+}
+
+export function drawPhotoComparison(canvas: HTMLCanvasElement, source: ImageData, settings: PhotoAdjustments,
+  view: PhotoComparisonView, splitPercent = 50) {
+  return drawView(canvas, source, settings, view, splitPercent, adjustPhoto);
+}
+
+/** One bounded, display-only raster per mounted studio, not per divider position. */
+export function createPhotoComparisonRenderer() {
+  let cached: { source: ImageData; settings: PhotoAdjustments; edited: ReturnType<typeof adjustPhoto> } | null = null;
+  return {
+    clear() { cached = null; },
+    draw(canvas: HTMLCanvasElement, source: ImageData, settings: PhotoAdjustments, view: PhotoComparisonView, splitPercent: number) {
+      if (view !== "split") {
+        cached = null;
+        return drawPhotoComparison(canvas, source, settings, view);
+      }
+      if (!cached || cached.source !== source || cached.settings !== settings) cached = null;
+      return drawView(canvas, source, settings, view, splitPercent, (data, current, dimensions) => {
+        if (cached) return cached.edited;
+        const edited = adjustPhoto(data, current, dimensions);
+        cached = { source, settings, edited };
+        return edited;
+      });
+    },
+  };
 }
 
 export function encodeEditedPhoto(
@@ -71,7 +108,7 @@ export function encodeEditedPhoto(
   newCanvas = () => document.createElement("canvas"),
 ): boolean {
   const canvas = newCanvas();
-  // Never reuse the preview canvas: it may display the comparison mask.
+  // Never reuse the preview canvas: it may display a mask or part of the unedited source.
   if (!drawPhotoComparison(canvas, source, settings, "edited")) return false;
   canvas.toBlob(emit, "image/png");
   return true;
