@@ -1,3 +1,4 @@
+import LocalDocumentPairDiff from "./LocalDocumentPairDiff";
 import RankedCitationExcerpt from "./RankedCitationExcerpt";
 import LocalCitationContext from "./LocalCitationContext";
 import LocalLineRevision from "./LocalLineRevision";
@@ -402,6 +403,7 @@ export default function LocalDocumentPreview() {
         setCompareQuery("");
         setCompareError("");
       }}>Karşılaştırmayı temizle</button>
+      <LocalDocumentPairDiff key={sources.map(source => source.id).join(":")} sources={sources} />
       {sources.length > 0 && <>
         <label className="block text-sm">
           Ekli belgelerde ara
