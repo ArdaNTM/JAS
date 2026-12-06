@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { createContinuousVoiceSessions } from "../src/voice/continuousVoiceSession.ts";
 import { microphoneErrorTr } from "../src/voice/voiceMessagesTr.ts";
+import { CONTINUOUS_RECORDING_MISMATCH_TR, CONTINUOUS_RECORDING_UNAVAILABLE_TR,
+  localContinuousRecordingSupport, localRecordingMime } from "../src/voice/localOneWayRecordingSupport.ts";
 import { stageVoiceReview } from "../src/voice/reviewTranscript.ts";
 import { reviewContourPlate } from "../src/spatial/localContourPlate.ts";
 import { startContourRevision } from "../src/spatial/localContourRevision.ts";
@@ -17,21 +19,25 @@ test("actual continuous voice hook releases the microphone on unexpected stop an
     read("../src/voice/useContinuousAuraVoice.ts").replace("import.meta.env.VITE_AURA_VAD_THRESHOLD", "undefined"),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
   );
-  const globals = new Map(["AudioContext", "MediaRecorder", "navigator", "requestAnimationFrame", "cancelAnimationFrame", "performance"]
+  const globals = new Map(["AudioContext", "MediaRecorder", "navigator", "requestAnimationFrame", "cancelAnimationFrame", "performance", "SpeechRecognition", "webkitSpeechRecognition"]
     .map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   const setGlobal = (key, value) => Object.defineProperty(globalThis, key, { configurable: true, value });
   let current = 0, requests = 0, pending, stopCalls = 0, closes = 0, disconnects = 0, releases = 0;
   let frameId = 0, now = 0, energy = 0, rejectPermission = false, initialTrackState = "live", throwOnStop = false;
-  const hooks = [], recorders = [], tracks = [], callbacks = new Map(), recognized = [];
+  let supported = type => type.startsWith("audio/webm"), reportedMime = "audio/webm";
+  const hooks = [], recorders = [], tracks = [], callbacks = new Map(), recognized = [], formats = [];
+  for (const key of ["SpeechRecognition", "webkitSpeechRecognition"]) {
+    Object.defineProperty(globalThis, key, { configurable: true, get() { assert.fail("browser recognition fallback read"); } });
+  }
   class Track extends EventTarget {
     readyState = initialTrackState;
     stop() { this.readyState = "ended"; ++releases; }
   }
   class Recorder extends EventTarget {
     state = "inactive";
-    mimeType = "audio/webm";
-    constructor() { super(); recorders.push(this); }
-    static isTypeSupported(type) { return type.startsWith("audio/webm"); }
+    mimeType = reportedMime;
+    constructor(_stream, options) { super(); recorders.push(this); formats.push(options.mimeType); }
+    static isTypeSupported(type) { return supported(type); }
     start() { this.state = "recording"; }
     stop() {
       ++stopCalls;
@@ -75,10 +81,13 @@ test("actual continuous voice hook releases the microphone on unexpected stop an
     react: fakeReact,
     "./continuousCaptureLifetime": { CONTINUOUS_CAPTURE_INTERRUPTED_TR, watchContinuousCapture },
     "./continuousVoiceSession": { createContinuousVoiceSessions },
+    "./localOneWayRecordingSupport": { CONTINUOUS_RECORDING_MISMATCH_TR, CONTINUOUS_RECORDING_UNAVAILABLE_TR,
+      localContinuousRecordingSupport, localRecordingMime },
     "./voiceMessagesTr": { microphoneErrorTr },
     "./audioSpectrum": { createSpectrumPublisher: () => () => {} },
     "../api/client": { transcribeLocalAudio(blob, signal) {
       assert.ok(blob.size);
+      assert.equal(blob.type, "audio/webm");
       return new Promise(resolve => { pending = { signal, resolve }; });
     } },
   })[name] ?? assert.fail("Unexpected hook dependency: " + name);
@@ -104,6 +113,14 @@ test("actual continuous voice hook releases the microphone on unexpected stop an
       callback();
     };
 
+    for (const support of [() => false, type => type === "audio/mp4", () => { throw Error("not available"); }]) {
+      supported = support;
+      await render().start();
+      assert.equal(render().problem, CONTINUOUS_RECORDING_UNAVAILABLE_TR);
+      assert.equal(requests, 0);
+      assert.deepEqual(recorders, []);
+    }
+    supported = type => type.startsWith("audio/webm");
     rejectPermission = true;
     await render().start();
     assert.match(render().problem, /Mikrofon izni verilmedi/);
@@ -113,6 +130,7 @@ test("actual continuous voice hook releases the microphone on unexpected stop an
     await render().start();
     assert.equal(render().problem, null);
     assert.equal(render().active, true);
+    assert.deepEqual(formats, ["audio/webm;codecs=opus"]);
     runFrame(1000, 0.1);
     now = 1300;
     recorders[0].ondataavailable({ data: new Blob([Uint8Array.of(1)]) });
@@ -183,6 +201,37 @@ test("actual continuous voice hook releases the microphone on unexpected stop an
     assert.equal(render().problem, CONTINUOUS_CAPTURE_INTERRUPTED_TR);
     assert.equal(recorders[4].state, "inactive");
     assert.equal(releases, 5);
+
+    initialTrackState = "live";
+    reportedMime = "audio/mp4";
+    await render().start();
+    assert.equal(render().problem, CONTINUOUS_RECORDING_MISMATCH_TR);
+    assert.equal(render().active, false);
+    assert.equal(recorders[5].state, "inactive");
+    assert.equal(releases, 6);
+    assert.equal(callbacks.size, 0);
+
+    reportedMime = "audio/webm";
+    await render().start();
+    assert.equal(render().problem, null);
+    runFrame(5000, 0.1);
+    now = 5300;
+    recorders[6].ondataavailable({ data: new Blob([Uint8Array.of(3)], { type: "audio/webm;codecs=opus" }) });
+    runFrame(5400, 0.1);
+    runFrame(6050, 0);
+    const old = pending;
+    assert.equal(old.signal.aborted, false);
+    recorders[6].ondataavailable({ data: new Blob([Uint8Array.of(4)], { type: "audio/ogg" }) });
+    assert.equal(render().problem, CONTINUOUS_RECORDING_MISMATCH_TR);
+    assert.equal(render().active, false);
+    assert.equal(render().processing, false);
+    assert.equal(old.signal.aborted, true);
+    assert.equal(callbacks.size, 0);
+    old.resolve({ text: "Bu eski sonuç kullanılmamalı." });
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.deepEqual(recognized, [freshCommand]);
+    assert.deepEqual(formats, Array(7).fill("audio/webm;codecs=opus"));
   } finally {
     for (const [key, descriptor] of globals) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);

@@ -1,4 +1,6 @@
 import { CONTINUOUS_CAPTURE_INTERRUPTED_TR, watchContinuousCapture } from "./continuousCaptureLifetime";
+import { CONTINUOUS_RECORDING_MISMATCH_TR, CONTINUOUS_RECORDING_UNAVAILABLE_TR,
+  localContinuousRecordingSupport, localRecordingMime } from "./localOneWayRecordingSupport";
 import { createContinuousVoiceSessions } from "./continuousVoiceSession";
 import { microphoneErrorTr } from "./voiceMessagesTr";
 import { createSpectrumPublisher } from "./audioSpectrum";
@@ -64,15 +66,16 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
   }, [sessions, releaseCapture]);
 
   const start = useCallback(async () => {
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      setProblem("Bu ortam sürekli dinlemeyi desteklemiyor. Komutunu yazarak devam edebilirsin.");
+    const support = localContinuousRecordingSupport();
+    if (!support) {
+      setProblem(CONTINUOUS_RECORDING_UNAVAILABLE_TR);
       return;
     }
     const session = sessions.start();
     if (!session) return;
     setProblem(null);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      const stream = await support.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       });
       if (!session.current()) {
@@ -87,12 +90,19 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
       const analyser = audioContext.createAnalyser();
       analyser.fftSize = 1024;
       source.connect(analyser);
-      const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg"]
-        .find((type) => MediaRecorder.isTypeSupported(type));
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      const recorder = new support.Recorder(stream, { mimeType: support.mimeType });
+      const stopIncompatibleCapture = () => {
+        if (!session.current()) return;
+        stop();
+        setProblem(CONTINUOUS_RECORDING_MISMATCH_TR);
+      };
 
       analyserRef.current = analyser;
       recorderRef.current = recorder;
+      if (!localRecordingMime(support.mimeType, recorder.mimeType, [])) {
+        stopIncompatibleCapture();
+        return;
+      }
       chunksRef.current = [];
       speechStartRef.current = null;
       lastSpeechRef.current = 0;
@@ -103,6 +113,10 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
 
       recorder.ondataavailable = (event) => {
         if (!session.current() || !event.data.size) return;
+        if (!localRecordingMime(support.mimeType, recorder.mimeType, [event.data])) {
+          stopIncompatibleCapture();
+          return;
+        }
         const at = performance.now();
         chunksRef.current.push({ at, blob: event.data });
         // Keep only a short rolling buffer. No raw audio is persisted to disk.
@@ -117,6 +131,10 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
       if (!capture.verifyLive()) return;
       recorder.start(200);
       if (!session.current()) return;
+      if (!localRecordingMime(support.mimeType, recorder.mimeType, [])) {
+        stopIncompatibleCapture();
+        return;
+      }
 
       const samples = new Float32Array(analyser.fftSize);
       const publishSpectrum = createSpectrumPublisher(analyser, "microphone");
@@ -160,7 +178,14 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
           const selected = chunksRef.current
             .filter((chunk) => chunk.at >= startAt - 600 && chunk.at <= endAt)
             .map((chunk) => chunk.blob);
-          const blob = new Blob(selected, { type: recorder.mimeType || "audio/webm" });
+          const format = localRecordingMime(support.mimeType, recorder.mimeType, selected);
+          if (!format) {
+            stopIncompatibleCapture();
+            return;
+          }
+          // Check container metadata; this does not assert each timed slice
+          // is independently decodable by the installed Core backend.
+          const blob = new Blob(selected, { type: format });
           if (blob.size > 0) {
             void session.recognize(signal => transcribeLocalAudio(blob, signal), {
               onStart: () => {

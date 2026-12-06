@@ -58,7 +58,7 @@ test("production hook wires the same fence to native recorder, existing Turkish 
   const path = file => readFileSync(new URL(file, import.meta.url), "utf8");
   const hook = path("../src/voice/useContinuousAuraVoice.ts");
   const api = path("../src/api/client.ts");
-  assert.match(hook, /const stream = await navigator.mediaDevices.getUserMedia[\s\S]*?if \(!session.current\(\)\) \{\s*stream.getTracks\(\).forEach\(track => track.stop\(\)\)/);
+  assert.match(hook, /const stream = await support\.mediaDevices\.getUserMedia[\s\S]*?if \(!session.current\(\)\) \{\s*stream.getTracks\(\).forEach\(track => track.stop\(\)\)/);
   assert.match(hook, /ondataavailable = \(event\) => \{\s*if \(!session.current\(\) \|\| !event.data.size\) return;/);
   assert.match(hook, /session.recognize\(signal => transcribeLocalAudio\(blob, signal\)/);
   assert.match(hook, /const stop = useCallback\(\(\) => \{\s*sessions.stop\(\);[\s\S]*?setProcessing\(false\)/);
