@@ -165,3 +165,46 @@ test("replay uses the actual scheduler to prepare one local section while the pr
   assert.equal(fake.sources[0].stops, 1);
   assert.equal(fake.contexts[0].state, "closed");
 });
+
+test("an expired approval announcement is never started if eligibility changes during decoding", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback();
+  let complete;
+  let stillAwaiting = true;
+  fake.decode(() => new Promise(resolve => { complete = resolve; }));
+  const present = player.enqueue(sample, () => assert.fail("expired notice was scheduled"), 1,
+    { shouldStart: () => stillAwaiting });
+  await flush();
+  assert.equal(typeof complete, "function");
+  stillAwaiting = false;
+  complete({ duration: .5 });
+  await present;
+  assert.equal(fake.sources.length, 0);
+  assert.equal(fake.frames.size, 0);
+  assert.deepEqual(fake.energies, []);
+  await player.close();
+});
+
+test("do not decode a queued announcement after expiration; later playback still works", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback();
+  const first = player.enqueue(sample);
+  await flush();
+  let clock = 0, decoded = 0;
+  fake.decode(() => { decoded++; return Promise.resolve({ duration: .5 }); });
+  const queued = player.enqueue(sample, () => assert.fail("queued notice was scheduled"), 1,
+    { shouldStart: () => clock < 15_000 });
+  await flush();
+  clock = 15_000;
+  fake.sources[0].onended();
+  await Promise.all([first, queued]);
+  assert.equal(decoded, 0);
+  assert.equal(fake.sources.length, 1);
+  const fresh = player.enqueue(sample, undefined, 1, { shouldStart: () => true });
+  await flush();
+  assert.equal(fake.sources[1].started, true);
+  fake.sources[1].onended();
+  await fresh;
+  assert.equal(decoded, 1);
+  await player.close();
+});
