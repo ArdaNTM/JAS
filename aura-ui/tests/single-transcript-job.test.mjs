@@ -26,7 +26,7 @@ test("HUD exposes cancellation during transcription and guards the unsent review
   const hook = readFileSync(new URL("../src/voice/useAuraVoice.ts", import.meta.url), "utf8");
   const client = readFileSync(new URL("../src/api/client.ts", import.meta.url), "utf8");
   assert.match(app, /voice.state === "transcribing" && <button[^>]+onClick=\{voice.cancelTranscription\}/);
-  assert.match(hook, /transcribeLocalAudio\(blob, attempt.signal\).then\(\(result\) => \{\s*if \(!attempt.current\(\)\) return;/);
-  assert.match(hook, /\.finally\(attempt.finish\)/);
+  assert.match(hook, /transcribeLocalAudio\(blob, attempt.signal\).then\(\(result\) => \{\s*if \(!attempt.current\(\) \|\| !capture.current\(\)\) return;/);
+  assert.match(hook, /\.finally\(\(\) => \{\s*attempt.finish\(\);\s*if \(!capture.current\(\)\) return;\s*capture.finish\(\)/);
   assert.match(client, /transcribeLocalAudio\(blob: Blob, signal\?: AbortSignal\)[\s\S]*?method: "POST",\s*signal,/);
 });
