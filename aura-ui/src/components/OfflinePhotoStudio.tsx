@@ -1,8 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPhotoComparisonRenderer, encodeEditedPhoto, type PhotoClippingStats, type PhotoComparisonView, type PhotoDifferenceStats } from "../image/photoPixelComparison";
 import { DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, readPhotoHeader, type PhotoMode } from "../image/offlinePhoto";
 import { addPhotoAdjustment, applyPhotoReference, beginPhotoHistory, closePhotoAdjustmentGroup, DEFAULT_PHOTO_ADJUSTMENTS,
   photoReferenceChanges, stepPhotoAdjustment, type PhotoReferenceScope } from "../image/photoAdjustmentHistory";
+
+import { createPhotoPngPreparation, verifyPhotoPng, type PhotoPngTicket } from "../image/photoPngPreparation";
+
+const usePhotoCommit = import.meta.env.SSR ? useEffect : useLayoutEffect;
 
 const modes: Array<[PhotoMode, string]> = [
   ["original", "Doğal"], ["grayscale", "Gri ton"], ["warm", "Sıcak"], ["cool", "Soğuk"],
@@ -128,7 +132,14 @@ export default function OfflinePhotoStudio() {
     ? comparison : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => () => { generation.current++; }, []);
+  const [pngGate] = useState(createPhotoPngPreparation);
+  const [png, setPng] = useState<null | { ticket: PhotoPngTicket; blob: Blob | null }>(null);
+  usePhotoCommit(() => () => { generation.current++; pngGate.invalidate(); }, [pngGate]);
+
+  function discardPng() {
+    pngGate.invalidate();
+    setPng(null);
+  }
 
   useEffect(() => {
     if (!source || !before.current) return;
@@ -149,6 +160,7 @@ export default function OfflinePhotoStudio() {
   }, [source, settings, previewMode, splitPosition, comparisonRenderer, activeReference]);
 
   function clear() {
+    discardPng();
     comparisonRenderer.clear();
     generation.current++;
     setSource(null);
@@ -162,6 +174,7 @@ export default function OfflinePhotoStudio() {
   }
 
   async function load(file: File) {
+    discardPng();
     const token = ++generation.current;
     setError("");
     setBusy(true);
@@ -204,29 +217,55 @@ export default function OfflinePhotoStudio() {
     }
   }
 
-  function download() {
-    const token = generation.current, edit = revision.current;
-    if (!source || busy) return;
-    if (!encodeEditedPhoto(source, settings, blob => {
-      if (token !== generation.current || edit !== revision.current) return;
-      if (!blob) { setError("PNG oluşturulamadı."); return; }
-      const url = URL.createObjectURL(blob);
+  function preparePng() {
+    if (!source || busy || renderedGeneration !== generation.current || renderedRevision !== revision.current) return;
+    const ticket = pngGate.begin(renderedGeneration, renderedRevision);
+    if (!ticket) return;
+    setError("");
+    setPng({ ticket, blob: null });
+    const fail = () => {
+      if (!pngGate.owns(ticket, generation.current, revision.current)) return;
+      discardPng();
+      setError("Düzenlenen PNG doğrulanamadı. Yeniden hazırlayabilirsin.");
+    };
+    try {
+      if (!encodeEditedPhoto(source, settings, blob => {
+        if (!pngGate.owns(ticket, generation.current, revision.current)) return;
+        void verifyPhotoPng(blob, source.width, source.height).then(verified => {
+          if (!verified) { fail(); return; }
+          if (pngGate.prepared(ticket, generation.current, revision.current)) setPng({ ticket, blob: verified });
+        });
+      })) fail();
+    } catch { fail(); }
+  }
+
+  function savePng() {
+    if (!png?.blob || busy || !pngGate.take(png.ticket, generation.current, revision.current)) return;
+    setPng(null);
+    const blob = png.blob;
+    let url = "";
+    try {
+      url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.download = "aura-duzenlenmis-kopya.png";
       link.href = url;
       link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    })) setError("Dışa aktarma hazırlanamadı.");
+    } catch { setError("PNG kopyası indirilemedi."); }
+    finally {
+      if (url) window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
   }
 
   function adjust(update: (value: typeof settings) => typeof settings, group: string | null = null) {
     if (busy) return;
+    discardPng();
     revision.current++;
     setHistory(current => addPhotoAdjustment(current, update(current.current), group));
   }
 
   function step(direction: "undo" | "redo") {
     if (busy) return;
+    discardPng();
     revision.current++;
     setHistory(current => stepPhotoAdjustment(current, direction));
   }
@@ -234,6 +273,7 @@ export default function OfflinePhotoStudio() {
   function takeReference(scope: PhotoReferenceScope) {
     if (busy || !showSplit || !activeReference || !referenceChanges?.[scope]
       || renderedGeneration !== generation.current || renderedRevision !== revision.current) return;
+    discardPng();
     revision.current++;
     setHistory(current => applyPhotoReference(current, activeReference.settings, scope));
   }
@@ -330,8 +370,13 @@ export default function OfflinePhotoStudio() {
           busy={busy} onStep={step} buttonClass={ctl} />
         <div className="flex flex-wrap gap-2">
           <button className={ctl} type="button" disabled={busy} onClick={() => adjust(() => DEFAULT_PHOTO_ADJUSTMENTS)}>Ayarları sıfırla</button>
-          <button type="button" className={ctl} onClick={download} disabled={busy}>PNG kopyasını indir</button>
+          <button type="button" className={ctl} onClick={preparePng} disabled={busy || Boolean(png)}>PNG kopyasını hazırla</button>
+          {png?.blob && <button type="button" className={ctl} onClick={savePng} disabled={busy}>Hazırlanan PNG kopyasını indir</button>}
+          {png && <button type="button" className={ctl} onClick={discardPng}>Hazırlanan kopyadan vazgeç</button>}
         </div>
+        {png && <p role="status">{png.blob
+          ? `${source.width} × ${source.height} piksel · ${new Intl.NumberFormat("tr-TR").format(png.blob.size)} bayt · Güncel düzenleme hazır.`
+          : "Güncel düzenlemenin PNG kopyası hazırlanıyor…"}</p>}
       </>}
     </section>
   );
