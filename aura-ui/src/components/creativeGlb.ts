@@ -1,3 +1,4 @@
+import { ROOM_DESK_ID, ROOM_DESK_LABEL, ROOM_FURNITURE_LABEL, ROOM_LABEL } from "./officeDeskRevision.ts";
 import { LAMP_BODY_SHAFT, LAMP_PARTS } from "./lampDesign.ts";
 import { SHOULDER_FRAME_ID, SHOULDER_SOCKETS } from "./toyShoulderAssembly.ts";
 import { BOOKSHELF_PARTS } from "../spatial/boxedBookshelf.ts";
@@ -23,6 +24,9 @@ export async function exportCreativeGlb(scene: Object3D, animations: AnimationCl
         && object.parent?.parent === scene && object.parent.name === LAMP_BODY_SHAFT.parent.label
         && !(object.parent as Mesh).isMesh && object.parent.userData.lampPartId === LAMP_BODY_SHAFT.parent.id
         && object.name === LAMP_BODY_SHAFT.label && object.userData.lampElementId === LAMP_BODY_SHAFT.id;
+      const roomDesk = scene.name === ROOM_LABEL && object.parent?.parent === scene
+        && object.parent.name === ROOM_FURNITURE_LABEL && object.name === ROOM_DESK_LABEL
+        && !(object as Mesh).isMesh && object.userData.roomDeskId === ROOM_DESK_ID;
       const frame = scene.name === "Oyuncak robot konsepti" && object.parent === scene
         && object.name === "Gövde" && !(object as Mesh).isMesh && object.userData.shoulderFrameId === SHOULDER_FRAME_ID;
       const socket = scene.name === "Oyuncak robot konsepti" && object.parent?.parent === scene
@@ -33,7 +37,7 @@ export async function exportCreativeGlb(scene: Object3D, animations: AnimationCl
       object.userData = (partId === "toy.arm.left" && object.name === "Sol kol")
         || (partId === "toy.arm.right" && object.name === "Sağ kol") ? { partId }
         : (object as Mesh).isMesh && primitiveName && primitivePartId === "parca-" + primitiveName[1]
-          ? { primitivePartId } : shelfPart ? { bookshelfPartId } : lampPart ? { lampPartId: object.userData.lampPartId } : lampShaft ? { lampElementId: LAMP_BODY_SHAFT.id } : socket ? { shoulderSocketId: socket.id } : frame ? { shoulderFrameId: SHOULDER_FRAME_ID } : {};
+          ? { primitivePartId } : shelfPart ? { bookshelfPartId } : lampPart ? { lampPartId: object.userData.lampPartId } : lampShaft ? { lampElementId: LAMP_BODY_SHAFT.id } : roomDesk ? { roomDeskId: ROOM_DESK_ID } : socket ? { shoulderSocketId: socket.id } : frame ? { shoulderFrameId: SHOULDER_FRAME_ID } : {};
       const mesh = object as Mesh;
       if (!mesh.isMesh) return;
       geometries.add(mesh.geometry);

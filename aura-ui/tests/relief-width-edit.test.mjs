@@ -63,7 +63,7 @@ test("Turkish production editor and preview separate review from committing a wi
     }));
     assert.match(html, /2 → 2,5 model birimi/);
     const panel = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
-    assert.match(panel, /makeModel\(modelId, target, toySceneState, reliefWidth, lampSceneState\)/);
-    assert.match(panel, /makeCreativeScene\(creative, target, toySceneState, reliefWidth, lampSceneState\)/);
+    assert.match(panel, /makeModel\(modelId, target, toySceneState, reliefWidth, lampSceneState, deskRevision\.side\)/);
+    assert.match(panel, /makeCreativeScene\(creative, target, toySceneState, reliefWidth, lampSceneState, deskRevision\.side\)/);
   } finally { await server.close(); }
 });

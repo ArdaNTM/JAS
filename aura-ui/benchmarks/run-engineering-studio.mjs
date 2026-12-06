@@ -1,3 +1,4 @@
+import { applyDeskPlacement, reviewDeskPlacement, undoDeskPlacement, ORIGINAL_DESK, ROOM_DESK_ID } from "../src/components/officeDeskRevision.ts";
 import { prepareLampCameraPath } from "../src/components/lampCameraPath.ts";
 import { applyBookmarkCorner, beginBookmarkVariants, makeBookmarkVariant, previewBookmarkCorner } from "../src/spatial/bookmarkVariant.ts";
 import { FURNITURE_IDS, makeFurnitureContact, reviewFurnitureContact } from "../src/spatial/furnitureContact.ts";
@@ -64,6 +65,50 @@ const areaSet = new Set(["metin", "ses", "düzenleme", "montaj", "geometri", "g�
 const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 
 const cases = {
+  async "ES-013"() {
+    const proposal = reviewDeskPlacement(ORIGINAL_DESK, "left");
+    assert.ok(proposal);
+    assert.equal(ORIGINAL_DESK.side, "right");
+    const moved = applyDeskPlacement(ORIGINAL_DESK, proposal);
+    assert.equal(applyDeskPlacement(moved, proposal), moved);
+    const reverted = undoDeskPlacement(moved);
+    assert.equal(reverted.side, "right");
+    const old = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const snapshots = [];
+      for (const rev of [ORIGINAL_DESK, moved, reverted]) {
+        const bytes = await exportCreativeGlb(makeCreativeScene("room-v1", "Modern çalışma odası", undefined, undefined, undefined, rev.side));
+        const { scene } = await new GLTFLoader().parseAsync(bytes, "");
+        scene.updateMatrixWorld(true);
+        const desk = [], fixed = [];
+        let deskGroup;
+        scene.traverse(node => { if (node.userData?.roomDeskId === ROOM_DESK_ID) { assert.equal(deskGroup, undefined); deskGroup = node; } });
+        assert.ok(deskGroup);
+        scene.traverse(node => {
+          if (!node.isMesh) return;
+          const values = { name: node.name, matrix: node.matrixWorld.toArray(), points: Array.from(node.geometry.attributes.position.array), index: Array.from(node.geometry.index.array), color: node.material.color.getHex() };
+          (node.parent === deskGroup ? desk : fixed).push(values);
+        });
+        assert.equal(desk.length, 9);
+        snapshots.push({ desk, fixed, id: deskGroup.userData.roomDeskId });
+      }
+      const [before, after, undo] = snapshots;
+      assert.deepEqual(before, undo);
+      assert.deepEqual(before.fixed, after.fixed);
+      assert.equal(before.id, after.id);
+      for (const [i, mesh] of after.desk.entries()) {
+        const reference = before.desk[i];
+        near(mesh.matrix[12] - reference.matrix[12], -1.09);
+        mesh.matrix[12] = reference.matrix[12];
+        assert.deepEqual(mesh, reference);
+      }
+      return { movedX: -1.09, fixed: before.fixed.length, deskMeshes: before.desk.length, id: before.id, undo: true };
+    } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+  },
   async "ES-045"() {
     const authored = changeLamp(null, parseLampDesign("Bir mavi masa lambası tasarla"));
     const design = { modelId: "lamp-v1", design: authored.current };
