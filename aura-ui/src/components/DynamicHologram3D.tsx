@@ -1,3 +1,5 @@
+import { createSceneExportGate, type SceneExportTicket } from "../spatial/sceneExportGate";
+import type { reviewCreativeGlb } from "./reviewedCreativeGlb";
 import ReliefWidthEditor from "./ReliefWidthEditor";
 import { confirmReliefWidth, startReliefWidth, undoReliefWidth, type ReliefWidthHistory } from "./reliefWidthEdit";
 import { reviewExtrusionCaps, type ExtrusionCapReport } from "./extrusionCapReview";
@@ -12,7 +14,7 @@ import { createSceneInputOwnership } from "../spatial/sceneInputOwnership";
 import { createSceneGestureMotion } from "../spatial/sceneGestureMotion";
 import type { SceneHandCursor } from "../spatial/liveSceneHand";
 import SceneHandModelCheck from "./SceneHandModelCheck";
-import { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { HologramAction } from "./hologramIntent";
 import * as THREE from "three";
 import { handleSceneViewKey } from "./sceneViewKeys";
@@ -297,6 +299,9 @@ const creativeExportNames: Record<CreativeModelId, string> = {
 
 export type HologramControls = { perform: (action: HologramAction) => boolean };
 
+// Tests render the initial shell with Vite SSR; browser commits must invalidate before paint.
+const useSceneExportCommit = import.meta.env.SSR ? useEffect : useLayoutEffect;
+
 export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   target,
   toySceneState,
@@ -331,6 +336,9 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const [selected, setSelected] = useState<PartId>("Krank mili");
   const [creativeSelection, setCreativeSelection] = useState("");
   const [exporting, setExporting] = useState<"glb" | "stl" | null>(null);
+  const [exportGate] = useState(createSceneExportGate);
+  const [preparedGlb, setPreparedGlb] = useState<{ ticket: SceneExportTicket; data: ArrayBuffer; mime: string;
+    filename: string; review: ReturnType<typeof reviewCreativeGlb> } | null>(null);
   const [exportError, setExportError] = useState<"glb" | "stl" | null>(null);
   const creative = isCreativeModel(modelId) ? modelId : undefined;
   const relief = creative === "relief-v1" ? reliefProfileFromTitle(target) : null;
@@ -347,6 +355,13 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const sceneKey = toySceneState && modelId === toySceneState.modelId
     ? modelId + ":design:" + toyRobotSceneKey(toySceneState)
     : modelId + ":target:" + target + (reliefWidth === undefined ? "" : ":width:" + reliefWidth);
+  const exportScene = active && creative ? sceneKey : null;
+  useSceneExportCommit(() => {
+    exportGate.select(exportScene);
+    setExporting(null); setPreparedGlb(null); setExportError(null);
+    return () => exportGate.select(null);
+  }, [exportGate, exportScene]);
+  const visibleGlb = preparedGlb?.ticket.scene === exportScene ? preparedGlb : null;
   const sceneHeading = toySceneState && modelId === toySceneState.modelId
     ? toyRobotTitle(toySceneState.design)
     : target;
@@ -432,10 +447,28 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     setPlaying(false);
   };
   const selectedPart = engineParts.find(part => part.id === selected)!;
+  function saveDesignCopy(data: ArrayBuffer, mime: string, filename: string) {
+    const url = URL.createObjectURL(new Blob([data], { type: mime }));
+    const anchor = document.createElement("a");
+    try {
+      anchor.href = url; anchor.download = filename;
+      document.body.append(anchor); anchor.click();
+    } finally {
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    }
+  }
+  function savePreparedGlb() {
+    if (!visibleGlb || !exportGate.take(visibleGlb.ticket)) return;
+    setPreparedGlb(null);
+    try { saveDesignCopy(visibleGlb.data, visibleGlb.mime, visibleGlb.filename); }
+    catch { setExportError("glb"); }
+  }
   const downloadDesign = async (format: "glb" | "stl" = "glb") => {
-    if (!creative || exporting || (format === "stl" && creative !== "lamp-v1")) return;
-    setExporting(format);
-    setExportError(null);
+    if (!creative || !exportScene || (format === "stl" && creative !== "lamp-v1")) return;
+    const ticket = exportGate.begin(exportScene);
+    if (!ticket) return;
+    setExporting(format); setPreparedGlb(null); setExportError(null);
     try {
       const stl = format === "stl";
       const { data, mime } = stl
@@ -445,21 +478,22 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         : await import("./creativeGlb").then(async ({ exportCreativeGlb, GLB_MEDIA_TYPE }) => ({
           data: await exportCreativeGlb(makeCreativeScene(creative, target, toySceneState, reliefWidth)), mime: GLB_MEDIA_TYPE,
         }));
-      const url = URL.createObjectURL(new Blob([data], { type: mime }));
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = stl ? "aura-masa-lambasi-model-birimi.stl" : creativeExportNames[creative];
-      try {
-        document.body.append(anchor);
-        anchor.click();
-      } finally {
-        anchor.remove();
-        window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      if (!exportGate.preparing(ticket)) return;
+      if (stl) {
+        if (!exportGate.ready(ticket) || !exportGate.take(ticket)) return;
+        setExporting(null);
+        try { saveDesignCopy(data, mime, "aura-masa-lambasi-model-birimi.stl"); }
+        catch { setExportError("stl"); }
+        return;
       }
-    } catch {
-      setExportError(format);
-    } finally {
+      const { reviewCreativeGlb } = await import("./reviewedCreativeGlb");
+      if (!exportGate.preparing(ticket)) return;
+      const review = reviewCreativeGlb(data);
+      if (!exportGate.ready(ticket)) return;
+      setPreparedGlb({ ticket, data, mime, filename: creativeExportNames[creative], review });
       setExporting(null);
+    } catch {
+      if (exportGate.fail(ticket)) { setExportError(format); setExporting(null); }
     }
   };
   const seek = (value: number) => {
@@ -1049,14 +1083,22 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
               <CreativeMeshReviewResult review={meshReview.review} />}
           </details>}
           <p>Modeli döndür, yakınlaştır veya parçalarını ayır. Renk ve stil kısa isteğe göre değişir.</p>
-          <button type="button" className="astral-pill" disabled={Boolean(exporting)}
-            onClick={() => void downloadDesign()}>{exporting === "glb" ? "GLB hazırlanıyor…" : "GLB olarak indir"}</button>
+          <button type="button" className="astral-pill" disabled={!exportScene || Boolean(exporting)}
+            onClick={() => void downloadDesign()}>{exporting === "glb" ? "GLB hazırlanıyor…" : "GLB kopyasını önizle"}</button>
+          {visibleGlb && <section aria-label="Geçerli sahnenin GLB önizlemesi">
+            <p>{visibleGlb.review.assembly ? "Birleşik tel kafes" : "İlk parçanın tel kafesi"}:
+              {" "}{visibleGlb.review.visible} / {visibleGlb.review.triangles} üçgen. Malzeme ve ışık gösterilmez.</p>
+            <svg viewBox="0 0 320 200" role="img" aria-label="Hazırlanan GLB tel kafesi">
+              <path d={visibleGlb.review.path} fill="none" stroke="currentColor" strokeWidth="0.65" />
+            </svg>
+            <button type="button" className="astral-pill" onClick={savePreparedGlb}>Önizlenen GLB kopyasını indir</button>
+          </section>}
           {active && !unavailable && creative === "toy-robot-v1" &&
             <ToyArmGlbExport key={sceneKey} target={target} sceneState={toySceneState} />}
           {active && !unavailable && creative === "toy-robot-v1" &&
             <ToyArmMotionPanel key={sceneKey} target={target} sceneState={toySceneState} />}
           {creative === "lamp-v1" && <>
-            <button type="button" className="astral-pill" disabled={Boolean(exporting)}
+            <button type="button" className="astral-pill" disabled={!exportScene || Boolean(exporting)}
               onClick={() => void downloadDesign("stl")}>{exporting === "stl" ? "STL hazırlanıyor…" : "STL olarak indir"}</button>
             <small>STL yalnızca yüzey geometrisi içerir. Renk ve fiziksel birim içermez; baskıya hazır olduğu doğrulanmadı.</small>
           </>}

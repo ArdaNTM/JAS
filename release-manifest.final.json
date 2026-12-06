@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T14:36:47.524044+00:00",
-  "git_commit": "fa200e26f34d45e518846586f658f68677b44da6",
+  "generated_at": "2026-12-06T15:08:39.559309+00:00",
+  "git_commit": "17ed1397c261a0285e70245ddb52160d9129e018",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:6bc411c65a387549b439d4bdea21591e955263d992e3c47175c91299b953a518",
-  "file_count": 711,
+  "release_digest": "sha256:9c6a62300ca60143ae7eafd9507209c2c9637f547940ae2687189e5fe159544c",
+  "file_count": 713,
   "files": [
     {
       "path": ".gitattributes",
@@ -282,7 +282,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "ea86ef3186da3b453df8156d60e124384ffde5ff7eea2b3c3a62f102fa4f9656"
+      "sha256": "e007331898bc57f5f72eb8730adea0159f97c1933ea9694186b371f8b07d8684"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -479,6 +479,10 @@
     {
       "path": "aura-ui/src/components/ReliefWidthEditor.tsx",
       "sha256": "13e6293e56c53b4973cc0953c650010b5782da10d16190c96bb915820ac4359c"
+    },
+    {
+      "path": "aura-ui/src/components/reviewedCreativeGlb.ts",
+      "sha256": "18125e60a76b8f850f1d4e8159b9c0ebdc10063936a332e47cf8974e81613cee"
     },
     {
       "path": "aura-ui/src/components/ReviewedVoiceEdits.tsx",
@@ -851,6 +855,10 @@
     {
       "path": "aura-ui/src/spatial/sceneDetectorSession.ts",
       "sha256": "e44a7817ed4382fb12f5a7b27006180965953a4462e0ae313281f3c3510de964"
+    },
+    {
+      "path": "aura-ui/src/spatial/sceneExportGate.ts",
+      "sha256": "74448e5e31dc8b3499b57b8c2886cded7a4065058d0ec817bd655b7acdf86269"
     },
     {
       "path": "aura-ui/src/spatial/sceneFreshVideoFrame.ts",

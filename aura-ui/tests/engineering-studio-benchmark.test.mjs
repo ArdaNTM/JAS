@@ -33,14 +33,17 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.deepEqual(report.results.find(t => t.id === "ES-086").actual, {
     boundsMm: [54, 36, 4.5], selected: 3, sourceUnchanged: true, rejectsStaleScope: true,
   });
+  const scopedGlb = report.results.find(t => t.id === "ES-034").actual;
+  assert.deepEqual(scopedGlb.widths, [2, 3]);
+  assert.ok(scopedGlb.oldDownloadRejected && scopedGlb.stalePrepareRejected && scopedGlb.previewTriangles > 0);
   const contour = report.results.find(t => t.id === "ES-083").actual;
   assert.ok(contour.bytes > 1 && contour.bytes <= 1024);
   assert.deepEqual(contour.extentsMm, [[40.25, 30, 4.5], [40.25, 30, 7.25]]);
   assert.ok(contour.intactSource && contour.exactPointOrder);
   assert.deepEqual(report.results.find(t => t.id === "ES-025").actual, { rejectedCrossing: true, topCapMm2: 840, sizeMm: [40, 30, 4], triangles: 16 });
   assert.equal(report.results.length, engineeringTasks.length);
-  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 40);
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 46);
+  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 39);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 47);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");
