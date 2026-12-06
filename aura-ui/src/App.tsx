@@ -11,8 +11,14 @@ import DynamicHologram3D, { type VisualizationModelId } from "./components/Dynam
 import type { HologramControls } from "./components/DynamicHologram3D";
 import { hologramIntentStatus, parseHologramIntent, type HologramAction } from "./components/hologramIntent";
 import LocalToyRobotProject from "./components/LocalToyRobotProject";
+import LocalLampProject from "./components/LocalLampProject";
+import { applyLampProject } from "./components/lampProject";
+import ToyShoulderReview from "./components/ToyShoulderReview";
+import { applyShoulderWidth } from "./components/toyShoulderAssembly";
 import { changeToyRobot, parseToyRobotDesign, toyRobotTitle, type ToyRobotHistory } from "./components/toyRobotDesign";
-import { parseLampDesign, changeLamp, lampDesignTitle, formatShadeWidth, SHADE_WIDTH, type LampHistory } from "./components/lampDesign";
+import LampHorizontalSection from "./components/LampHorizontalSection";
+import LampArrangementControls from "./components/LampArrangementControls";
+import { parseLampDesign, changeLamp, lampSceneKey, lampBodyLength, lampPartLabel, formatShadeWidth, LAMP_BODY_LENGTH, SHADE_WIDTH, type LampArrangement, type LampDesign, type LampHistory } from "./components/lampDesign";
 import { isCreativeModel } from "./components/creativeScenes";
 import CapabilityWorkbench from "./components/CapabilityWorkbench";
 import CapabilityAndToolCenter from "./components/CapabilityAndToolCenter";
@@ -298,6 +304,8 @@ export default function App() {
   const pendingArm = useRef<ArmClarification | null>(null);
 
   const [lampHistory, setLampHistory] = useState<LampHistory | null>(null);
+  const lampDesign = lampHistory?.current;
+  const lampSceneState = useMemo(() => lampDesign ? { modelId: "lamp-v1" as const, design: lampDesign } : undefined, [lampDesign]);
   const [hologramTarget, setHologramTarget] = useState("");
   const toyDesign = toyRobotHistory?.current;
   const toySceneState = useMemo(() => toyDesign ? { modelId: "toy-robot-v1" as const, design: toyDesign } : undefined, [toyDesign]);
@@ -636,6 +644,7 @@ export default function App() {
           // Original fictional designs are rendered locally. No research or
           // photos are needed, and no new capability or provider is invoked.
           setToyRobotHistory(null);
+          setLampHistory(null);
           setHologramTarget(projection.target);
           setHologramModelId(projection.model);
           setResearchOutput({ presentation: "local parametric concept; not a generated CAD asset" });
@@ -655,6 +664,7 @@ export default function App() {
         // an external object obtain a real governed research plan first.
         if (/matris|matrix/i.test(text)) {
           setToyRobotHistory(null);
+          setLampHistory(null);
           setHologramTarget(projection.target);
           setHologramModelId(projection.model);
           setResearchOutput({ presentation: "illustrative procedural model", health });
@@ -754,6 +764,7 @@ export default function App() {
         setSystemState("idle");
         if (projection) {
           setToyRobotHistory(null);
+          setLampHistory(null);
           setHologramTarget(projection.target);
           setHologramModelId(projection.model);
         }
@@ -931,17 +942,40 @@ export default function App() {
       setCommand("");
       return;
     }
+    if (lampAction?.kind === "arrangement" && (!lampOpen || !lampHistory)) {
+      setLocalSceneStatus("Parça yerleşimini değiştirmek için önce yerel masa lambası taslağını aç.");
+      setCommand("");
+      return;
+    }
+    if (lampAction?.kind === "select-part") {
+      const label = lampPartLabel(lampAction.partId);
+      setLocalSceneStatus(lampOpen && lampSceneState && hologramTarget && label
+        && hologramControls.current?.selectLampPart(lampAction.partId, hologramTarget, lampSceneKey(lampSceneState))
+        ? `${label} seçildi.` : "Lamba parçası seçmek için yerel masa lambası taslağını aç.");
+      setCommand("");
+      return;
+    }
+    if (lampAction?.kind === "body-length" && (!lampOpen || !lampHistory)) {
+      setLocalSceneStatus("Gövde çubuğunun uzunluğunu değiştirmek için yerel masa lambası taslağını aç.");
+      setCommand("");
+      return;
+    }
     if (lampAction && (lampAction.kind === "new" || lampOpen)) {
       const next = changeLamp(lampOpen ? lampHistory : null, lampAction);
       if (next && next !== lampHistory) {
         setToyRobotHistory(null);
         setLampHistory(next);
         setHologramModelId("lamp-v1");
-        setHologramTarget(lampDesignTitle(next.current));
+        if (lampAction.kind === "new") setHologramTarget("Masa lambası");
         setMainView("hud");
         setLocalSceneStatus(lampAction.kind === "new" ? "Yerel 3B masa lambası taslağı hazır." : "Yerel model revizyonu uygulandı.");
       } else setLocalSceneStatus(lampAction.kind === "shade"
         ? "Değişiklik yok. Abajur genişliği 0,80 ile 1,80 model birimi arasında olmalı."
+        : lampAction.kind === "body-length"
+          ? lampAction.expected !== undefined && lampHistory && lampAction.expected !== lampBodyLength(lampHistory.current)
+            ? `Değişiklik yok. Önceki uzunluk eşleşmedi; gövde çubuğu şu anda ${formatShadeWidth(lampBodyLength(lampHistory.current))} model birimi.`
+            : `Değişiklik yok. ${formatShadeWidth(LAMP_BODY_LENGTH.min)} ile ${formatShadeWidth(LAMP_BODY_LENGTH.max)} model birimi arasında farklı bir uzunluk gir.`
+        : lampAction.kind === "arrangement" ? "Lamba zaten bu yerleşimde."
         : "Uygulanabilir değişiklik yok. Ölçek %50 ile %200 arasında kalmalı.");
       setCommand("");
       return;
@@ -1034,16 +1068,33 @@ export default function App() {
     navigateHudShortcut(shortcut);
     setVoiceReview(null);
   }
+  function setOpenLampArrangement(value: LampArrangement) {
+    if (blocked || mainView !== "hud" || hologramModelId !== "lamp-v1" || !hologramTarget || !lampHistory) return;
+    const next = changeLamp(lampHistory, { kind: "arrangement", value });
+    if (!next || next === lampHistory) return;
+    setLampHistory(next);
+    setLocalSceneStatus(value === "separated" ? "Üç lamba parçası ayrı konumlara taşındı." : "Üç parça başlangıç konumlarına döndü.");
+  }
   function adjustOpenLampShade(delta: number) {
     if (blocked || mainView !== "hud" || hologramModelId !== "lamp-v1" || !hologramTarget || !lampHistory) return;
     const width = Math.min(SHADE_WIDTH.max, Math.max(SHADE_WIDTH.min, lampHistory.current.shadeWidth + delta));
     const next = changeLamp(lampHistory, { kind: "shade", width });
     if (!next || next === lampHistory) return;
     setLampHistory(next);
-    setHologramTarget(lampDesignTitle(next.current));
     setLocalSceneStatus("Abajur genişliği güncellendi.");
   }
   const quick = ["Sarı daireden dekoratif rozet oluştur", "Sarı altıgenden dekoratif rozet oluştur", "Bir masa lambası tasarla", "Küçük modern mavi ev tasarla", "Fütüristik yeşil robot karakter oluştur", "Bir sarı oyuncak robot tasarla", "Küçük modern çalışma odası tasarla", "Porsche 911'in motorunu göster"];
+  function openLampProject(design: LampDesign, expected: LampHistory | null) {
+    if (blocked || mainView !== "hud" || (hologramTarget && (hologramModelId !== "lamp-v1" || !lampHistory))) return;
+    const current = hologramTarget ? lampHistory : null;
+    const next = applyLampProject(current, expected, design);
+    if (!next || next === current) return;
+    setToyRobotHistory(null);
+    setLampHistory(next);
+    setHologramModelId("lamp-v1");
+    setHologramTarget("Masa lambası");
+    setLocalSceneStatus("Yerel lamba taslağı uygulandı.");
+  }
   function openToyRobotProject(history: ToyRobotHistory) {
     if (blocked || mainView !== "hud" || (hologramTarget && (hologramModelId !== "toy-robot-v1" || !toyRobotHistory))) return;
     setLampHistory(null);
@@ -1108,7 +1159,7 @@ export default function App() {
         <main className={"astral-stage" + (hologramTarget ? " astral-stage-projection" : "")}>
           {!hologramTarget && <AstralCore state={visibleSessionState} amplitude={visibleSessionState === "speaking" ? audioEnergy : Math.max(micEnergy, voice.amplitude)} docked={false} />}
           {hologramTarget && <div className="astral-projection">
-            <DynamicHologram3D ref={hologramControls} target={hologramTarget} toySceneState={toySceneState} modelId={hologramModelId} active={true} onInspect={blocked ? undefined : inspectPart} />
+            <DynamicHologram3D ref={hologramControls} target={hologramTarget} toySceneState={toySceneState} lampSceneState={hologramModelId === "lamp-v1" ? lampSceneState : undefined} modelId={hologramModelId} active={true} onInspect={blocked ? undefined : inspectPart} />
             <button type="button" className="astral-pill" onClick={() => { setLocalSceneStatus(""); setHologramTarget(""); setLampHistory(null); setToyRobotHistory(null); }}>3B çalışma alanını kapat</button>
           </div>}
         </main>}
@@ -1116,6 +1167,20 @@ export default function App() {
         {mainView === "hud" && (!hologramTarget || hologramModelId === "toy-robot-v1" && toyRobotHistory) &&
           <LocalToyRobotProject key={hologramTarget ? "robot" : "boş"} history={hologramTarget ? toyRobotHistory : null}
             busy={blocked} onOpen={openToyRobotProject} />}
+
+        {mainView === "hud" && (!hologramTarget || hologramModelId === "lamp-v1" && lampHistory) &&
+          <LocalLampProject key={hologramTarget ? "lamba" : "boş-lamba"} history={hologramTarget ? lampHistory : null}
+            busy={blocked} onApply={openLampProject} />}
+
+        {openToyRevision && <ToyShoulderReview history={openToyRevision} busy={blocked}
+          onApply={review => {
+            if (blocked) return;
+            setToyRobotHistory(current => current ? applyShoulderWidth(current, review) : null);
+          }}
+          onStep={kind => {
+            if (blocked) return;
+            setToyRobotHistory(current => current === openToyRevision ? changeToyRobot(current, { kind }) : current);
+          }} />}
 
         {error && <div role="alert" className="astral-degraded">{error}</div>}
         {voiceReview && <VoiceTranscriptReview pending={voiceReview} blocked={blocked}
@@ -1219,7 +1284,12 @@ export default function App() {
         {continuousVoice.problem && <p className="astral-status" role="status">{continuousVoice.problem}</p>}
         {composerMode === "task" && <LocalNavigationHelp />}
         <p id="aura-composer-key-help" className="astral-status">Enter gönderir. Shift + Enter yeni satır açar.</p>
-        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Sol kolu 30 derece kaldır · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
+        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Gövde uzunluğunu 1,40 model birimi yap · Abajuru seç · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Sol kolu 30 derece kaldır · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
+        {mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget && lampHistory && (
+          <><LampArrangementControls arrangement={lampHistory.current.arrangement ?? "assembled"} blocked={blocked} onChange={setOpenLampArrangement} />
+          <LampHorizontalSection key={lampSceneState ? lampSceneKey(lampSceneState) : hologramTarget} target={hologramTarget} blocked={blocked} lampSceneState={lampSceneState} />
+          <p className="astral-status">Gövde çubuğu: {formatShadeWidth(lampBodyLength(lampHistory.current))} model birimi (sahne ölçeği öncesi).</p></>
+        )}
         {mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget && lampHistory && (
           <section aria-label="Abajur genişliği ayarı" className="astral-chips">
             <button type="button" className="astral-pill" disabled={blocked || lampHistory.current.shadeWidth <= SHADE_WIDTH.min}

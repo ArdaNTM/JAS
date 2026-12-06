@@ -13,10 +13,9 @@ export async function exportToyArmGlb(target: string, sceneState: ToyRobotSceneS
   if (!Object.hasOwn(TOY_ARM_EXPORTS, id)) throw new Error("Seçilen oyuncak kolu bulunamadı.");
   const scene = makeCreativeScene("toy-robot-v1", target, sceneState);
   const arm = scene.getObjectByProperty("name", TOY_ARM_EXPORTS[id].label)!;
-  // GLTFExporter skips invisible branches. The standard export still owns and
-  // disposes every geometry and material, including the hidden siblings.
-  for (let node = arm; node.parent; node = node.parent) {
-    for (const sibling of node.parent.children) if (sibling !== node) sibling.visible = false;
-  }
+  // Keep the socket's world transform while omitting its assembly-only node.
+  // Hidden siblings remain in the owned scene so the exporter still disposes them.
+  scene.attach(arm);
+  for (const sibling of scene.children) if (sibling !== arm) sibling.visible = false;
   return exportCreativeGlb(scene);
 }

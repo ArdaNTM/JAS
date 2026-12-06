@@ -1,3 +1,5 @@
+import { LAMP_BODY_SHAFT, LAMP_PARTS } from "./lampDesign.ts";
+import { SHOULDER_FRAME_ID, SHOULDER_SOCKETS } from "./toyShoulderAssembly.ts";
 import { BOOKSHELF_PARTS } from "../spatial/boxedBookshelf.ts";
 import type { AnimationClip, BufferGeometry, Material, Mesh, Object3D } from "three";
 
@@ -15,11 +17,23 @@ export async function exportCreativeGlb(scene: Object3D, animations: AnimationCl
       const bookshelfPartId = object.userData.bookshelfPartId;
       const shelfPart = (object as Mesh).isMesh && object.parent === scene && scene.name === "Kutulu kitap rafı"
         && BOOKSHELF_PARTS.some(part => part.id === bookshelfPartId && part.label === object.name);
+      const lampPart = scene.name === "Masa lambası konsepti" && object.parent === scene
+        && !(object as Mesh).isMesh && LAMP_PARTS.some(part => part.id === object.userData.lampPartId && part.label === object.name);
+      const lampShaft = scene.name === "Masa lambası konsepti" && (object as Mesh).isMesh
+        && object.parent?.parent === scene && object.parent.name === LAMP_BODY_SHAFT.parent.label
+        && !(object.parent as Mesh).isMesh && object.parent.userData.lampPartId === LAMP_BODY_SHAFT.parent.id
+        && object.name === LAMP_BODY_SHAFT.label && object.userData.lampElementId === LAMP_BODY_SHAFT.id;
+      const frame = scene.name === "Oyuncak robot konsepti" && object.parent === scene
+        && object.name === "Gövde" && !(object as Mesh).isMesh && object.userData.shoulderFrameId === SHOULDER_FRAME_ID;
+      const socket = scene.name === "Oyuncak robot konsepti" && object.parent?.parent === scene
+        && object.parent.name === "Gövde" && object.parent.userData.shoulderFrameId === SHOULDER_FRAME_ID && !(object as Mesh).isMesh
+        && SHOULDER_SOCKETS.find(definition => definition.id === object.userData.shoulderSocketId
+          && definition.label === object.name && object.children.some(child => child.userData.partId === definition.armId));
       // Preserve bounded authored semantic IDs only, never arbitrary metadata.
       object.userData = (partId === "toy.arm.left" && object.name === "Sol kol")
         || (partId === "toy.arm.right" && object.name === "Sağ kol") ? { partId }
         : (object as Mesh).isMesh && primitiveName && primitivePartId === "parca-" + primitiveName[1]
-          ? { primitivePartId } : shelfPart ? { bookshelfPartId } : {};
+          ? { primitivePartId } : shelfPart ? { bookshelfPartId } : lampPart ? { lampPartId: object.userData.lampPartId } : lampShaft ? { lampElementId: LAMP_BODY_SHAFT.id } : socket ? { shoulderSocketId: socket.id } : frame ? { shoulderFrameId: SHOULDER_FRAME_ID } : {};
       const mesh = object as Mesh;
       if (!mesh.isMesh) return;
       geometries.add(mesh.geometry);

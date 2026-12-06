@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T22:06:17.304826+00:00",
-  "git_commit": "41ad0297c132d2261b911a8c4e9b6b70440f53d8",
+  "generated_at": "2026-12-06T22:35:37.153421+00:00",
+  "git_commit": "2148f6072ac21e90dc777702563ae9136b25e06b",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:f4e053eb7dfdb1a970b3b27e219dfc08a594c0e0da3ac7752c161052bbb28b27",
-  "file_count": 727,
+  "release_digest": "sha256:6f8bba3839c425798e5c0216676f1f2b12e13707befcab7bc4d89643f10f0ff8",
+  "file_count": 740,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "4fb780207f5653111f6347fb15631e2c4732a6546da3ef6cdd4e006779391d9f"
+      "sha256": "b07a475506370ebca56c29d7c9081e44297f02c17411da095a3e466a59800bc8"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -218,7 +218,7 @@
     },
     {
       "path": "aura-ui/src/components/creativeGlb.ts",
-      "sha256": "76ef3409495fabe9c779f466a04e06d206939b835997aff9a2c8e6fad065e158"
+      "sha256": "8bf6444c87514374f6258cee6a9fea09e871cf8934165744b6d444560f49ff04"
     },
     {
       "path": "aura-ui/src/components/creativeMeshReview.ts",
@@ -242,7 +242,7 @@
     },
     {
       "path": "aura-ui/src/components/creativeScenes.ts",
-      "sha256": "ab991e4d175371dd9fde5b5611bd089865515b04fadd42a6c8e11fc4fdbb4121"
+      "sha256": "ac3ff0836aff38a9f83350114728ac1862b119dd5989acf3238d13df5f5941ad"
     },
     {
       "path": "aura-ui/src/components/creativeStl.ts",
@@ -282,7 +282,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "66fe14d3cddb4d5d177ffcca368cd0940cc17677537af6e3f779bdd1f5b49f19"
+      "sha256": "52f30e9ce24295040afc5946de96a7c667892105efcc0ea819a311a8bb4fce6f"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -329,8 +329,32 @@
       "sha256": "fcf0bbf8aa32cd6f8857779ad6206300c7828944b786041e7b69207f220b76fb"
     },
     {
+      "path": "aura-ui/src/components/LampArrangementControls.tsx",
+      "sha256": "ee129ed5fbc44d979afd9d237ab13c47345822fd4a083775ba6ce157bf7dc381"
+    },
+    {
+      "path": "aura-ui/src/components/lampCameraPath.ts",
+      "sha256": "bfd69d8ab975edef57a8d55a712b9ff9ebd029ec2b4b8ba369b0097293c1853c"
+    },
+    {
+      "path": "aura-ui/src/components/LampCameraPathPanel.tsx",
+      "sha256": "0fddb733791f91de4ef26d8b4850801cf97f413fe0ceb00b7183f9c5914d16b6"
+    },
+    {
       "path": "aura-ui/src/components/lampDesign.ts",
-      "sha256": "708e80f1f1dd8cb50528980f3c07d08c8542397d52ebff6fd93339fdb74c8729"
+      "sha256": "365ad1587357462a2487a0ff82d69e239b5d03029a5674ae62217d5d9af14457"
+    },
+    {
+      "path": "aura-ui/src/components/LampHorizontalSection.tsx",
+      "sha256": "822af3c507ef0bf061edcc9cda15a6eac895c045b9336d06c39741d11e2ac684"
+    },
+    {
+      "path": "aura-ui/src/components/lampProject.ts",
+      "sha256": "92a15f0f5a1f02ff40aa35b42e32ebc8bb0f709d320776825b9ada1414dc567d"
+    },
+    {
+      "path": "aura-ui/src/components/lampSectionProfile.ts",
+      "sha256": "cf130add281a8fd983f692f32d07a2ba45ab4ddac8b4ad86abc9ef0d7799026c"
     },
     {
       "path": "aura-ui/src/components/local-motion-pilot.css",
@@ -339,6 +363,10 @@
     {
       "path": "aura-ui/src/components/LocalAsteroidPreview.tsx",
       "sha256": "8b0f7da2927fdf5725d4465e5404312484ccff72762318bcce7f7774663632b8"
+    },
+    {
+      "path": "aura-ui/src/components/LocalBookmarkVariants.tsx",
+      "sha256": "84e04e2358663c42117cfd7c66ded6f0765888d3993587cb11d8a30643172f16"
     },
     {
       "path": "aura-ui/src/components/LocalBoxedBookshelf.tsx",
@@ -373,12 +401,20 @@
       "sha256": "a262e171a0d793d1b93d42598bad147b9c15b57622ebba2e31751e783e9416dd"
     },
     {
+      "path": "aura-ui/src/components/LocalFurnitureContact.tsx",
+      "sha256": "26a400421878f66068e7b4e5f9310e5efc528cbbd7309b2f810c8da2900b5b42"
+    },
+    {
       "path": "aura-ui/src/components/LocalGlbPreview.tsx",
       "sha256": "5591e5d7239ea45288cdb9234eb7603cba1858acf2e5ae8ddf33bf93ad6decd3"
     },
     {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "f250c91058ecd32ec1ce48ce5c11ae34cd43f71e1196d7cf893c76f36a8047ca"
+      "sha256": "03c04c60c4bfd00475bda4d0bd994e2adac6453b561576dce57cfd4f44e197de"
+    },
+    {
+      "path": "aura-ui/src/components/LocalLampProject.tsx",
+      "sha256": "91da70c38c95a9019ec69e42b627bdc159d0359b86e2850c729fa70af58f9232"
     },
     {
       "path": "aura-ui/src/components/LocalLineRevision.tsx",
@@ -554,7 +590,7 @@
     },
     {
       "path": "aura-ui/src/components/toyArmGlb.ts",
-      "sha256": "e2c9fc238f6a84e97a6941b050de8d1d6e47b581052a33ac3e78b13cfefcf3c8"
+      "sha256": "c312319530f248c25c1d0fca05873c11ea133d8cad503eef63f8deea7d854a23"
     },
     {
       "path": "aura-ui/src/components/ToyArmGlbExport.tsx",
@@ -574,11 +610,19 @@
     },
     {
       "path": "aura-ui/src/components/toyRobotDesign.ts",
-      "sha256": "56e5ab98f7178908d3f02b3930db145f5f6c160c6e6bd2a716192a13d5a21a97"
+      "sha256": "fb99a99c819fc46d89c71bef7d6b248555b54ea4423f2598fb0d5d29eacea9e9"
     },
     {
       "path": "aura-ui/src/components/toyRobotProject.ts",
-      "sha256": "1fb1fb27fce7c8c3174ee56ad6c2abc65d32d2202691ba633e3765bf0bb0bf77"
+      "sha256": "a343af764a30547923fb865a4b0085879dd27fe0a50dafcf2c95acb3f50fc15d"
+    },
+    {
+      "path": "aura-ui/src/components/toyShoulderAssembly.ts",
+      "sha256": "a931666d3141b0efee85840c4d1c201aa4425106aa8a91cd7e359d20fa6ec9fc"
+    },
+    {
+      "path": "aura-ui/src/components/ToyShoulderReview.tsx",
+      "sha256": "6dc6bca399bee6e6a3da48f7121256856e1d2ee214eefdf29f5ee76fc8dd6d83"
     },
     {
       "path": "aura-ui/src/components/TranscriptTaskReview.tsx",
@@ -737,6 +781,10 @@
       "sha256": "d96d7c132738bc6f6dca08d736efc36be176f653e0edb48659872e1aa1e306ac"
     },
     {
+      "path": "aura-ui/src/spatial/bookmarkVariant.ts",
+      "sha256": "fd17be7338c9521b97b978aeda1610d4a6959c2a6432bfcb5b0cc3e1917e82ce"
+    },
+    {
       "path": "aura-ui/src/spatial/boxedBookshelf.ts",
       "sha256": "df66a9776f5b198df7ef8b62782fc5c4ff7c530017d10592524e7e531045cd69"
     },
@@ -791,6 +839,10 @@
     {
       "path": "aura-ui/src/spatial/envelopePedestalProject.ts",
       "sha256": "9dbcf5621d009dfcc9152df55614412402bbb620e69dfd91613607f701085571"
+    },
+    {
+      "path": "aura-ui/src/spatial/furnitureContact.ts",
+      "sha256": "787812ab3ec329f9ffc27a4636a7ae7e60ed361712b30844b1eb1ad08bdea507"
     },
     {
       "path": "aura-ui/src/spatial/geometryRevisionHistory.ts",

@@ -1,7 +1,8 @@
+import { DEFAULT_SHOULDER_WIDTH, SHOULDER_FRAME_ID, SHOULDER_SOCKETS } from "./toyShoulderAssembly.ts";
 import { DEFAULT_TOY_ARM_POSE, type ToyArmPose } from "./toyArmOperation.ts";
 import { makeRelief, reliefProfileFromTitle } from "./decorativeRelief.ts";
 import * as THREE from "three";
-import { lampRenderStyle, SHADE_WIDTH } from "./lampDesign.ts";
+import { LAMP_BODY_SHAFT, LAMP_PARTS, lampRenderStyle, SHADE_WIDTH, type LampSceneState } from "./lampDesign.ts";
 
 import { toyRobotRenderStyle, type ToyRobotSceneState } from "./toyRobotDesign.ts";
 
@@ -141,11 +142,12 @@ function makeHouse(style: ReturnType<typeof creativeStyle>) {
   model.scale.setScalar(style.scale);
   return model;
 }
-function makeCharacter(style: ReturnType<typeof creativeStyle>, toy = false, arms: ToyArmPose = DEFAULT_TOY_ARM_POSE) {
+function makeCharacter(style: ReturnType<typeof creativeStyle>, toy = false, arms: ToyArmPose = DEFAULT_TOY_ARM_POSE, shoulderWidth = DEFAULT_SHOULDER_WIDTH) {
   const model = group(toy ? "Oyuncak robot konsepti" : "Karakter modeli");
   const head = group("Baş"), torso = group("Gövde"), limbs = group("Eklem ve uzuvlar");
   head.userData.explodeDirection = [0, 1, 0];
   torso.userData.explodeDirection = [0, 0, 1];
+  if (toy) torso.userData.shoulderFrameId = SHOULDER_FRAME_ID;
   limbs.userData.explodeDirection = [0, -1, 0];
   const primary = mat(style.color, style.robotic && !toy ? .67 : .15);
   const dark = mat(0x253246, .37), bright = mat(style.robotic ? 0x8eebff : 0xffc7a6);
@@ -164,7 +166,7 @@ function makeCharacter(style: ReturnType<typeof creativeStyle>, toy = false, arm
     }
     box(head, dark,[.025,.18,.025],[.205,1.52,-.05]);
     round(head, accent,[.05,.05,.05],[.205,1.62,-.05]);
-    box(torso, primary,[.73,.65,.44],[0,.39,0]);
+    box(torso, primary,[toy ? .73 + (shoulderWidth - DEFAULT_SHOULDER_WIDTH) / 100 : .73,.65,.44],[0,.39,0]);
   } else {
     round(head, pale,[.38,.42,.34],[0,1.14,0]);
     round(head, primary,[.40,.25,.36],[0,1.36,-.045]);
@@ -176,16 +178,21 @@ function makeCharacter(style: ReturnType<typeof creativeStyle>, toy = false, arm
   box(torso, dark,[.46,.18,.36],[0,-.01,0]);
   box(torso, accent,[.16,.09,.04],[0,.43,.268]);
   for (const x of [-1,1]) {
-    round(limbs, bright,[.14,.15,.139],[x*.45,.68,0]);
+    if (!toy) round(limbs, bright,[.14,.15,.139],[x*.45,.68,0]);
     if (toy) {
-      const partId = x < 0 ? "toy.arm.left" : "toy.arm.right";
+      const socketDefinition = SHOULDER_SOCKETS[x < 0 ? 0 : 1];
+      const socket = group(socketDefinition.label);
+      socket.userData.shoulderSocketId = socketDefinition.id;
+      socket.position.set(x * shoulderWidth / 200,.68,0);
+      round(socket, bright,[.14,.15,.139],[0,0,0]);
+      torso.add(socket);
+      const partId = socketDefinition.armId;
       const pivot = group(x < 0 ? "Sol kol" : "Sağ kol");
       pivot.userData.partId = partId;
-      pivot.position.set(x*.45,.68,0);
       if (arms[partId]) pivot.rotation.z = x * THREE.MathUtils.degToRad(arms[partId]);
       box(pivot, primary,[.18,.48,.21],[x*.03,-.32,0]).rotation.z = x*.15;
       round(pivot, pale,[.115,.13,.11],[x*.08,-.62,.02]);
-      limbs.add(pivot);
+      socket.add(pivot);
       box(limbs, primary,[.20,.46,.24],[x*.20,-.45,0]);
     } else if (style.robotic) {
       box(limbs, primary,[.18,.48,.21],[x*.48,.36,0]).rotation.z = x*.15;
@@ -312,8 +319,8 @@ function makeRoom(request: string) {
   return model;
 }
 
-function makeLamp(request: string) {
-  const { color, scale, shadeWidth } = lampRenderStyle(request);
+function makeLamp(request: string, state?: LampSceneState) {
+  const { color, scale, shadeWidth, bodyLength, separated } = lampRenderStyle(request, state);
   const shadeRatio = shadeWidth * 100 / SHADE_WIDTH.standard;
   const model = group("Masa lambası konsepti");
   const shade = group("Abajur"), stem = group("Gövde"), base = group("Taban");
@@ -324,26 +331,35 @@ function makeLamp(request: string) {
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(top, bottom, height, 24), surface);
     mesh.position.y = y;
     parent.add(mesh);
+    return mesh;
   };
   const finish = mat(color), steel = mat(0x475568, .55), warm = mat(0xffe6bc);
   cylinder(base, steel, .42, .48, .13, -.83);
   cylinder(base, finish, .40, .42, .045, -.75);
-  cylinder(stem, steel, .06, .085, 1.24, -.10);
+  // The collar-side endpoint stays fixed; only this decorative shaft changes.
+  const shaft = cylinder(stem, steel, .06, .085, bodyLength, .52 - bodyLength / 2);
+  shaft.name = LAMP_BODY_SHAFT.label;
+  shaft.userData.lampElementId = LAMP_BODY_SHAFT.id;
   cylinder(stem, finish, .115, .085, .12, .48);
   cylinder(shade, finish, .24 * shadeRatio, shadeWidth / 2, .48, .79);
   cylinder(shade, warm, .53 * shadeRatio, .53 * shadeRatio, .03, .55);
+  [shade, stem, base].forEach((part, index) => {
+    const { id, separated: offset } = LAMP_PARTS[index];
+    part.userData.lampPartId = id;
+    if (separated) part.position.set(offset[0], offset[1], offset[2]);
+  });
   model.add(shade, stem, base);
   model.scale.setScalar(scale);
   return model;
 }
 
-export function makeCreativeScene(modelId: CreativeModelId, request: string, sceneState?: ToyRobotSceneState, reliefWidth?: number) {
+export function makeCreativeScene(modelId: CreativeModelId, request: string, sceneState?: ToyRobotSceneState, reliefWidth?: number, lampSceneState?: LampSceneState) {
   if (modelId === "toy-robot-v1") {
     const style = toyRobotRenderStyle(request, sceneState);
-    return makeCharacter({ ...style, modern: false, robotic: true }, true, style.arms);
+    return makeCharacter({ ...style, modern: false, robotic: true }, true, style.arms, style.shoulderWidth);
   }
   if (modelId === "room-v1") return makeRoom(request);
-  if (modelId === "lamp-v1") return makeLamp(request);
+  if (modelId === "lamp-v1") return makeLamp(request, lampSceneState);
   if (modelId === "relief-v1") return makeRelief(reliefProfileFromTitle(request), reliefWidth);
   const style = creativeStyle(modelId, request);
   return modelId === "house-v1" ? makeHouse(style) : makeCharacter(style);
