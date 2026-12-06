@@ -1,0 +1,62 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { readLocalDocumentBatch } from "../src/documents/readLocalDocument.ts";
+import { compareDocumentPair } from "../src/documents/localDocumentPairDiff.ts";
+
+async function files(oldText, newText) {
+  let id = 0;
+  const { sources } = await readLocalDocumentBatch([
+    new File([oldText], "dün.md"), new File([newText], "bugün.txt"),
+  ], [], () => ++id, new AbortController().signal);
+  return sources;
+}
+
+test("actual selected TXT/Markdown source lines preserve previous/new numbering", async () => {
+  const [before, after] = await files("Başlık\r\nTekrar\r\nEski ölçü\r\nTekrar\r\nDipnot",
+    "Başlık\nTekrar\nYeni ölçü\nTekrar\nDipnot\nSon");
+  const result = compareDocumentPair(before, after);
+  assert.deepEqual(result, { before: 1, after: 2, visible: [
+    { kind: "before", line: 3, text: "Eski ölçü", shortened: false },
+    { kind: "after", line: 3, text: "Yeni ölçü", shortened: false },
+    { kind: "after", line: 6, text: "Son", shortened: false },
+  ] });
+  assert.equal(before.preview.sourceLines[2], "Eski ölçü");
+  assert.deepEqual(compareDocumentPair(after, { ...after, id: 8 }), { before: 0, after: 0, visible: [] });
+});
+
+test("incomplete or unsupported inputs fail; render stays bounded without splitting Unicode", async () => {
+  const [tooLong, after] = await files("geniş\n".repeat(240), "metin");
+  assert.throws(() => compareDocumentPair(tooLong, after), /240 satır/);
+  assert.throws(() => compareDocumentPair(after, after), /iki farklı/);
+  assert.throws(() => compareDocumentPair({ ...after, id: 3, preview: { ...after.preview, name: "belge.pdf" } }, after), /TXT/);
+  const [a, b] = await files("x".repeat(279) + "🧩\n" + "a\n".repeat(100), "b\n".repeat(100));
+  const result = compareDocumentPair(a, b);
+  assert.deepEqual([result.before, result.after, result.visible.length, result.visible[0].text.length], [101, 100, 80, 279]);
+  assert.equal(result.visible[0].shortened, true);
+});
+
+test("real Turkish Vite pair view requires explicit selection and escapes source text", async () => {
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createServer } = await import("vite");
+  const server = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), configFile: false,
+    server: { middlewareMode: true, ws: false }, appType: "custom", esbuild: { jsx: "automatic" } });
+  try {
+    const { default: Panel, PairDiffResults } = await server.ssrLoadModule("/src/components/LocalDocumentPairDiff.tsx");
+    const sources = await files("<img>", "yeni");
+    const initial = renderToStaticMarkup(createElement(Panel, { sources }));
+    assert.match(initial, /Önceki belge/);
+    assert.match(initial, /Sonraki belge/);
+    assert.match(initial, /disabled="">Satır farklarını göster/);
+    assert.doesNotMatch(initial, /&lt;img&gt;/);
+    const html = renderToStaticMarkup(createElement(PairDiffResults, {
+      beforeName: sources[0].preview.name, afterName: sources[1].preview.name,
+      result: compareDocumentPair(...sources),
+    }));
+    assert.match(html, /1 satır çıkarılmış, 1 satır eklenmiş/);
+    assert.match(html, /Çıkarılmış · Satır 1/);
+    assert.match(html, /&lt;img&gt;/);
+    assert.doesNotMatch(html, /<img>/);
+  } finally { await server.close(); }
+});
