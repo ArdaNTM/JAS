@@ -1,5 +1,6 @@
 import { DEFAULT_SOFT_LIGHT, type PhotoAdjustments } from "./offlinePhoto.ts";
 
+export type PhotoReferenceScope = "color" | "light" | "all";
 type Values = PhotoAdjustments & { softLight: typeof DEFAULT_SOFT_LIGHT };
 type History = Readonly<{
   current: Values; past: readonly Values[]; future: readonly Values[]; group: string | null;
@@ -12,11 +13,25 @@ export const DEFAULT_PHOTO_ADJUSTMENTS: Values = {
 export function beginPhotoHistory(): History {
   return { current: DEFAULT_PHOTO_ADJUSTMENTS, past: [], future: [], group: null };
 }
+export function photoReferenceChanges(current: Values, reference: Values) {
+  const color = current.mode !== reference.mode || current.brightness !== reference.brightness
+    || current.contrast !== reference.contrast;
+  const light = current.softLight.strength !== reference.softLight.strength
+    || current.softLight.horizontal !== reference.softLight.horizontal
+    || current.softLight.vertical !== reference.softLight.vertical || current.softLight.spread !== reference.softLight.spread;
+  return { color, light, all: color || light };
+}
+
+/** Copy one explicitly selected adjustment group without replacing source/history. */
+export function applyPhotoReference(state: History, reference: Values, scope: PhotoReferenceScope): History {
+  const overlay = scope === "color" ? { mode: reference.mode, brightness: reference.brightness, contrast: reference.contrast }
+    : scope === "light" ? { softLight: reference.softLight }
+    : scope === "all" ? reference : null;
+  return overlay ? addPhotoAdjustment(state, { ...state.current, ...overlay }) : state;
+}
 export function addPhotoAdjustment(current: History, next: Values, group: string | null = null): History {
   const previous = current.current;
-  if (next.mode === previous.mode && next.brightness === previous.brightness && next.contrast === previous.contrast
-      && next.softLight.strength === previous.softLight.strength && next.softLight.horizontal === previous.softLight.horizontal
-      && next.softLight.vertical === previous.softLight.vertical && next.softLight.spread === previous.softLight.spread) return current;
+  if (!photoReferenceChanges(previous, next).all) return current;
   return { current: next, group, future: [], past: group !== null && group === current.group
     ? current.past : [...current.past, previous].slice(-HISTORY_LIMIT) };
 }
