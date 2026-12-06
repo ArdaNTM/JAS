@@ -1042,7 +1042,7 @@ export default function App() {
     setHologramTarget(lampDesignTitle(next.current));
     setLocalSceneStatus("Abajur genişliği güncellendi.");
   }
-  const quick = ["Sarı daireden dekoratif rozet oluştur", "Bir masa lambası tasarla", "Küçük modern mavi ev tasarla", "Fütüristik yeşil robot karakter oluştur", "Bir sarı oyuncak robot tasarla", "Küçük modern çalışma odası tasarla", "Porsche 911'in motorunu göster"];
+  const quick = ["Sarı daireden dekoratif rozet oluştur", "Sarı altıgenden dekoratif rozet oluştur", "Bir masa lambası tasarla", "Küçük modern mavi ev tasarla", "Fütüristik yeşil robot karakter oluştur", "Bir sarı oyuncak robot tasarla", "Küçük modern çalışma odası tasarla", "Porsche 911'in motorunu göster"];
   function openToyRobotProject(history: ToyRobotHistory) {
     if (blocked || mainView !== "hud" || (hologramTarget && (hologramModelId !== "toy-robot-v1" || !toyRobotHistory))) return;
     setLampHistory(null);

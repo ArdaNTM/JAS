@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T10:06:44.676605+00:00",
-  "git_commit": "05392f24914497afe6eefd1bb6b773e69f0c3c4e",
+  "generated_at": "2026-12-06T10:35:25.360018+00:00",
+  "git_commit": "770d5bc9a3247af430568f0ed40b31afc3874fce",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:1ae1eae23a5db13d17e195c85203d06655e58ddc8e8ece0570d862c7117e18b6",
+  "release_digest": "sha256:fc6ef199d19be5131a8845a34fde8d114c13798b8c67f913066eb5294c6703a6",
   "file_count": 696,
   "files": [
     {
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "bb2090d3bf1999eed962a467092f81088d602ff4fc3010a505269df2b1b52ce6"
+      "sha256": "a634297f9afb4eb459857a94ddfee2889f66046eb221ecedf969996dca24da21"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -246,7 +246,7 @@
     },
     {
       "path": "aura-ui/src/components/decorativeRelief.ts",
-      "sha256": "f0d72515dc85eaebc1c07070077126cc14a01508bf2cdb5adf39533772e7f54d"
+      "sha256": "c644ed5598a662100829da245d458f2d58bab4e24b9776a00269d982f102a10f"
     },
     {
       "path": "aura-ui/src/components/designRevision.ts",
