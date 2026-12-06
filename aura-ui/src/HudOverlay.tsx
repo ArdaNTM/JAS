@@ -14,6 +14,7 @@ import { astralAttestorLabel } from "./components/AstralAttestorHealth";
 import HudGameStudio from "./components/HudGameStudio";
 import HudPanelNavigator from "./components/HudPanelNavigator";
 import { focusVisibleHudPanel, settleHudDismissal, type HudDismissal } from "./components/hudPanelFocus";
+import HudPanelDisplayTransfer, { type PlacementTopology, type TransferResult } from "./components/HudPanelDisplayTransfer";
 import HudPanelPlacement, { type PlacementAction, type PlacementResult } from "./components/HudPanelPlacement";
 import HudPanelKeyboardMove, { type PanelDirection, type PanelMoveResult } from "./components/HudPanelKeyboardMove";
 import { getContinuousEvolutionStatus, setContinuousEvolution,
@@ -34,6 +35,7 @@ type Panel = {
 };
 type Scene = {
   displayId: number; primary: boolean; interactive: boolean;
+  placementTopology?: PlacementTopology | null;
   displayPosition?: HudDisplayPosition | null;
   bounds: { x: number; y: number; width: number; height: number } | null;
   panels: Panel[]; regions: Region[]; screenRevision: number | null;
@@ -48,6 +50,7 @@ type HUDDesktop = {
   hudDismissPanel?: (id: string) => Promise<boolean>;
   hudSetRegions?: (regions: Region[], screenRevision: number) => Promise<boolean>;
   hudNudgePanel?: (id: string, direction: PanelDirection, fine: boolean) => Promise<PanelMoveResult>;
+  hudTransferPanel?: (id: string, target: number, revision: number) => Promise<TransferResult>;
   hudPanelPlacement?: (id: string, action: PlacementAction) => Promise<PlacementResult>;
   hudDragStart?: (id: string) => Promise<boolean>;
   hudDragEnd?: () => Promise<boolean>;
@@ -101,6 +104,7 @@ export default function HudOverlay() {
   const [scene, setScene] = useState<Scene | null>(null);
   const currentScene = useRef(scene);
   currentScene.current = scene;
+  const [transferStatus, setTransferStatus] = useState("");
   const [connected, setConnected] = useState(false);
   const [topic, setTopic] = useState("Porsche 911");
   const [question, setQuestion] = useState("Ekranda hangi nesneler var?");
@@ -467,9 +471,15 @@ export default function HudOverlay() {
       {scene?.interactive && window.auraDesktop?.hudPanelPlacement &&
         <HudPanelPlacement title={panel.title} canUndo={panel.canUndoPlacement === true}
           change={action => window.auraDesktop?.hudPanelPlacement?.(panel.id, action)} />}
+      {scene?.interactive && scene.placementTopology?.targets.length && window.auraDesktop?.hudTransferPanel
+        ? <HudPanelDisplayTransfer key={scene.placementTopology.revision} title={panel.title}
+          topology={scene.placementTopology}
+          move={(target, revision) => window.auraDesktop?.hudTransferPanel?.(panel.id, target, revision)}
+          announce={setTransferStatus} /> : null}
       <footer>{panel.kind.startsWith("vision") ? "MODEL TAHMİNİ · DOĞRULANMADI" :
         panel.kind === "briefing" ? "GÖREV DURUMU · SALT OKUNUR" : panel.media ? "KAYNAKLI GÖRSEL · ATIF YUKARIDA" : "TEMSİLİ GÖSTERİM"}</footer>
     </article>)}
+    <span className="sr-only" role="status">{scene?.interactive ? transferStatus : ""}</span>
     <div className="hud-hint">CTRL + ALT + H · {scene?.interactive ? "ETKİLEŞİM AÇIK" : "TIKLAMA MASAÜSTÜNE GEÇER"}</div>
     {isPrimary && scene?.interactive && <HudCommandControls
       topic={topic} question={question} scanning={scanning} sessionRemaining={activeSession?.remaining}
