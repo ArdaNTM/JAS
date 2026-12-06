@@ -42,6 +42,6 @@ test("production Turkish section is opt-in, uses equal-scale measured contours a
     assert.match(html, /Gövde yatay kesit çizgisi/);
     assert.match(html, /Abajur yatay kesit çizgisi/);
     const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
-    assert.match(app, /<LampHorizontalSection key=\{hologramTarget\} target=\{hologramTarget\} blocked=\{blocked\}/);
+    assert.match(app, /<LampHorizontalSection [^>]+target=\{hologramTarget\} blocked=\{blocked\} lampSceneState=\{lampSceneState\}/);
   } finally { await vite.close(); }
 });

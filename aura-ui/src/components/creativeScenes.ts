@@ -2,7 +2,7 @@ import { DEFAULT_SHOULDER_WIDTH, SHOULDER_FRAME_ID, SHOULDER_SOCKETS } from "./t
 import { DEFAULT_TOY_ARM_POSE, type ToyArmPose } from "./toyArmOperation.ts";
 import { makeRelief, reliefProfileFromTitle } from "./decorativeRelief.ts";
 import * as THREE from "three";
-import { LAMP_BODY_SHAFT, LAMP_PARTS, lampRenderStyle, SHADE_WIDTH } from "./lampDesign.ts";
+import { LAMP_BODY_SHAFT, LAMP_PARTS, lampRenderStyle, SHADE_WIDTH, type LampSceneState } from "./lampDesign.ts";
 
 import { toyRobotRenderStyle, type ToyRobotSceneState } from "./toyRobotDesign.ts";
 
@@ -319,8 +319,8 @@ function makeRoom(request: string) {
   return model;
 }
 
-function makeLamp(request: string) {
-  const { color, scale, shadeWidth, bodyLength, separated } = lampRenderStyle(request);
+function makeLamp(request: string, state?: LampSceneState) {
+  const { color, scale, shadeWidth, bodyLength, separated } = lampRenderStyle(request, state);
   const shadeRatio = shadeWidth * 100 / SHADE_WIDTH.standard;
   const model = group("Masa lambası konsepti");
   const shade = group("Abajur"), stem = group("Gövde"), base = group("Taban");
@@ -353,13 +353,13 @@ function makeLamp(request: string) {
   return model;
 }
 
-export function makeCreativeScene(modelId: CreativeModelId, request: string, sceneState?: ToyRobotSceneState, reliefWidth?: number) {
+export function makeCreativeScene(modelId: CreativeModelId, request: string, sceneState?: ToyRobotSceneState, reliefWidth?: number, lampSceneState?: LampSceneState) {
   if (modelId === "toy-robot-v1") {
     const style = toyRobotRenderStyle(request, sceneState);
     return makeCharacter({ ...style, modern: false, robotic: true }, true, style.arms, style.shoulderWidth);
   }
   if (modelId === "room-v1") return makeRoom(request);
-  if (modelId === "lamp-v1") return makeLamp(request);
+  if (modelId === "lamp-v1") return makeLamp(request, lampSceneState);
   if (modelId === "relief-v1") return makeRelief(reliefProfileFromTitle(request), reliefWidth);
   const style = creativeStyle(modelId, request);
   return modelId === "house-v1" ? makeHouse(style) : makeCharacter(style);

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { previewLampPlanes } from "./lampSectionProfile";
-import { lampRenderStyle } from "./lampDesign";
+import { lampRenderStyle, lampSceneKey, type LampSceneState } from "./lampDesign";
 
 const format = (value: number) => new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 3 }).format(value);
 
@@ -19,13 +19,14 @@ export function LampSectionResult({ rows }: { rows: NonNullable<ReturnType<typeo
   </div>;
 }
 
-export default function LampHorizontalSection({ target, blocked }: { target: string; blocked: boolean }) {
+export default function LampHorizontalSection({ target, blocked, lampSceneState }: { target: string; blocked: boolean; lampSceneState?: LampSceneState }) {
   const [result, setResult] = useState<{ target: string; rows: ReturnType<typeof previewLampPlanes> } | null>(null);
-  const separated = lampRenderStyle(target).separated;
-  const visible = !blocked && !separated && result?.target === target ? result : null;
+  const geometryKey = lampSceneState ? lampSceneKey(lampSceneState) : target;
+  const separated = lampRenderStyle(target, lampSceneState).separated;
+  const visible = !blocked && !separated && result?.target === geometryKey ? result : null;
   return <section aria-label="Masa lambası yatay kesitleri">
     <button className="astral-pill" type="button" disabled={blocked || separated} onClick={() => {
-      if (!blocked && !separated) setResult({ target, rows: previewLampPlanes(target) });
+      if (!blocked && !separated) setResult({ target: geometryKey, rows: previewLampPlanes(target, lampSceneState) });
     }}>Üç yatay kesiti ölç</button>
     <p>{separated ? "Kesit için parçaları birleştir." : "Üç sabit düzlem, mevcut modelin üçgen ağını keser. Ölçüler fiziksel değil, model birimindedir."}</p>
     {visible?.rows ? <LampSectionResult rows={visible.rows} /> : visible &&
