@@ -1,6 +1,6 @@
 import LampFinishPanel from "./LampFinishPanel";
 import LampCameraPathPanel from "./LampCameraPathPanel";
-import { lampDesignTitle, lampRenderStyle, lampSceneKey, resolveLampPartSelection, type LampPartId, type LampSceneState } from "./lampDesign";
+import { lampDesignTitle, lampRenderStyle, lampSceneKey, resolveLampPartSelection, type LampDesign, type LampFinish, type LampPartId, type LampSceneState } from "./lampDesign";
 import { createSceneExportGate, type SceneExportTicket } from "../spatial/sceneExportGate";
 import type { reviewCreativeGlb } from "./reviewedCreativeGlb";
 import ReliefWidthEditor from "./ReliefWidthEditor";
@@ -58,6 +58,7 @@ type Props = {
   target: string;
   toySceneState?: ToyRobotSceneState;
   lampSceneState?: LampSceneState;
+  onLampFinish?: (expected: LampDesign, finish: LampFinish) => void;
   modelId?: VisualizationModelId;
   active: boolean;
   onInspect?: (part: string) => void;
@@ -313,6 +314,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   target,
   toySceneState,
   lampSceneState,
+  onLampFinish,
   modelId = "procedural-object-v1",
   active,
   onInspect,
@@ -1118,7 +1120,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
           {active && creative === "lamp-v1" && lampSceneState &&
             <LampCameraPathPanel key={sceneKey} design={lampSceneState} />}
           {active && creative === "lamp-v1" && lampSceneState &&
-            <LampFinishPanel key={`${sceneKey}:finish`} design={lampSceneState} />}
+            <LampFinishPanel key={`${sceneKey}:finish`} design={lampSceneState} onApply={onLampFinish} />}
           {creative === "lamp-v1" && !lampIsSeparated && <>
             <button type="button" className="astral-pill" disabled={!exportScene || Boolean(exporting)}
               onClick={() => void downloadDesign("stl")}>{exporting === "stl" ? "STL hazırlanıyor…" : "STL olarak indir"}</button>
