@@ -173,3 +173,6 @@ Aktif oyuncak robotta “Tek oyuncak kolunu dışa aktar” bölümünden açık
 ### Temsili oyuncak omuz hareketi
 
 Açık oyuncak modelinde bir kolun geçerli mevcut duruşundan 0–60° aralığında farklı bir son açıya ve 1–5 saniyelik süreye kopya hareket klibi hazırlanır. Zaman çizgisi şematik açı gösterir; modeldeki çalışma revizyonu değişmez. İndirilen gerçek GLB yalnız bir omuzun dönme izini içerir. Otomatik sınama dosyayı bağımsız GLTFLoader ile tekrar açar ve yarı sürede seçilen omuzun açısı değişirken diğer omzun sabit kaldığını görür. Fizik, Windows indirmesi veya üretim doğrulanmadı.
+
+### Yerel oyuncak hareketinde iki bağımsız omuz kanalı
+- Tek klipte sol ve sağ omuz ayrı ayrı seçilebilir. Her seçilen kolun hedef açısı ve başlangıç beklemesi bağımsızdır. Ortak zaman çizgisi seçilen anda her iki açıyı şematik olarak gösterir. Hareket taslağı çalışma modelini değiştirmez. Yeniden açılan GLB'de iki gerçek dönüş kanalı, ikinci omuzun bekleme süresi ve iki bitiş açısı bağımsız olarak sınandı. Canlı Windows dosya indirmesi veya fiziksel hareket doğrulanmadı.
