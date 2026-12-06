@@ -1,3 +1,4 @@
+import { reviewContourVertexCommand } from "../src/spatial/contourVertexCommand.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -30,6 +31,21 @@ test("only explicit current-revision edits move the selected coordinate, with st
   assert.equal(many.past.length, 12);
 });
 
+test("Turkish command requires one explicit selected corner and one bounded X/Y operation", () => {
+  const base = initial();
+  const raw = "Seçili köşeyi X elli virgül yirmi beş Y otuz dört virgül yetmiş beş milimetreye taşı.";
+  const parsed = reviewContourVertexCommand(base, 2, raw);
+  assert.equal(parsed.kind, "coordinates");
+  assert.deepEqual(parsed.review.plate.points[2], [5025, 3475]);
+  assert.equal(reviewContourVertexCommand(base, 1, "3. köşeyi X 50,25 Y 34,75 mm ayarla").kind, "target");
+  assert.equal(reviewContourVertexCommand(base, 2, "Seçili köşeyi X 999 Y 10 mm ayarla").review.kind, "invalid");
+  assert.equal(reviewContourVertexCommand(base, 2, "Seçili köşeyi X eksi sıfır virgül beş Y 34,75 mm ayarla").x, "-0,5");
+  for (const bad of [raw + " ve gönder", raw.replace("milimetreye", "santimetreye"), raw.replace("X", "Y"),
+    raw.replace("Seçili", "Her"), raw.replace(" Y ", "\n Y "), raw.replace("X", "X\u200b")]) {
+    assert.equal(reviewContourVertexCommand(base, 2, bad).kind, "format");
+  }
+});
+
 test("production vertex controls show the selected Turkish coordinates and require a separate apply", async () => {
   const [{ createElement: h }, { renderToStaticMarkup }, { createServer }] =
     await Promise.all([import("react"), import("react-dom/server"), import("vite")]);
@@ -39,9 +55,12 @@ test("production vertex controls show the selected Turkish coordinates and requi
     const { ContourVertexControls } = await vite.ssrLoadModule("/src/components/LocalContourPlate.tsx");
     const base = initial(), proposed = reviewContourVertex(base, 2, "50,25", "34,75");
     const common = { plate: base.current, vertex: 2, vertexX: "50,25", vertexY: "34,75", revisionNote: "",
-      canUndo: false, canRedo: false };
+      canUndo: false, canRedo: false, command: "Seçili köşeyi X 50,25 Y 34,75 mm ayarla",
+      onCommand() {}, onCommandPreview() {} };
     const cold = renderToStaticMarkup(h(ContourVertexControls, { ...common, vertexPreview: null }));
     assert.match(cold, /Köşe değişikliğini önizle/);
+    assert.match(cold, /Türkçe komutla köşe konumu/);
+    assert.match(cold, /Komutu önizle/);
     assert.doesNotMatch(cold, />Köşe değişikliğini uygula</);
     assert.match(cold, /disabled="">Köşe değişikliğini geri al/);
     const review = renderToStaticMarkup(h(ContourVertexControls, { ...common, vertexPreview: proposed }));
