@@ -1,3 +1,4 @@
+import EvolutionProposalComparison from "./EvolutionProposalComparison";
 import EvolutionDraftComparison from "./EvolutionDraftComparison";
 import { compareEvolutionReviews, type ReadyReview } from "./evolutionReviewDelta";
 
@@ -28,7 +29,10 @@ export default function EvolutionReviewComparison({ baseline, current, onPin, on
       ? "İlk inceleme tutuldu. Farkları görmek için incelemeyi yenile."
       : "Yeni geçerli bir inceleme olmadığından farklar gösterilmiyor."}</p>}
     {delta && <>
-      {baseline && current && <EvolutionDraftComparison baseline={baseline} current={current} />}
+      {baseline && current && <>
+        <EvolutionProposalComparison baseline={baseline} current={current} />
+        <EvolutionDraftComparison baseline={baseline} current={current} />
+      </>}
       <p role="status">{delta.modeChanged
         ? `İnceleme modu değişti: ${delta.priorMode} → ${delta.latestMode}.`
         : "İnceleme modu değişmedi."}{" "}{total ? `${total} kayıt farkı bulundu.` : "Görünen kayıtlarda fark bulunmadı."}</p>
