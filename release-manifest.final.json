@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T01:35:01.152859+00:00",
-  "git_commit": "bdb9c7e50888a1d9771a2d56574911fa2f246cb1",
+  "generated_at": "2026-12-06T02:06:59.345592+00:00",
+  "git_commit": "29d94872a6d7586a5e1cb4a66141bd63ac29eb56",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:89a0f1a7004eb5043857d20db16c722710730b97ac764df106d5f0cd7b1a2535",
+  "release_digest": "sha256:6822ea8f630b4b169311da8bf36d39a74a05ab0c1857b468fc477d870103a7ca",
   "file_count": 660,
   "files": [
     {
@@ -166,7 +166,7 @@
     },
     {
       "path": "aura-ui/src/components/AssemblyEnvelopeFit.tsx",
-      "sha256": "efffa1a8827b1da068dd22f4f1a449fbe7b025cd29133eaf0c94ac4e5e9e7763"
+      "sha256": "93e2d2090df37be7d741a549396958eb2d4082dab5dc0eed907afd6248feb060"
     },
     {
       "path": "aura-ui/src/components/astral-calm-session.css",
@@ -610,7 +610,7 @@
     },
     {
       "path": "aura-ui/src/spatial/assemblyEnvelopeFit.ts",
-      "sha256": "d3485ca683b93acec1a7224116e290f1772febb1f72e4dd1572f012524ffac8d"
+      "sha256": "65968416744f6dc2d66b8abfeee4318f635c163ee00883545f579a055f968393"
     },
     {
       "path": "aura-ui/src/spatial/asteroidFlight.ts",
