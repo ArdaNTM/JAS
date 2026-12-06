@@ -65,6 +65,7 @@ test("production photo studio offers Turkish undo and redo with actionable scope
     const source = readFileSync(new URL("../src/components/OfflinePhotoStudio.tsx", import.meta.url), "utf8");
     assert.match(source, /setSource\(ctx.getImageData[\s\S]*?setHistory\(beginPhotoHistory\(\)\)/);
     assert.match(source, /sliderEnd = \{ onBlur: endGroup, onPointerUp: endGroup, onPointerCancel: endGroup, onKeyUp: endGroup \}/);
-    assert.match(source, /if \(token !== generation.current \|\| edit !== revision.current\) return;/);
+    assert.match(source, /pngGate\.prepared\(ticket, generation.current, revision.current\)/);
+    assert.match(source, /pngGate\.take\(png.ticket, generation.current, revision.current\)/);
   } finally { await vite.close(); }
 });
