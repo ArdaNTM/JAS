@@ -26,18 +26,33 @@ function dayBoundary(day: string, formatter: Intl.DateTimeFormat) {
 
 const utc = (ms: number) => new Date(ms).toISOString().replace(".000Z", "Z");
 
+function dateFormatter(zone: string) {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: zone, calendar: "gregory", numberingSystem: "latn", year: "numeric", month: "2-digit", day: "2-digit",
+  });
+}
+
+export function localCalendarDayBounds(date: string, zone: string) {
+  if (!DRAFT_TIME_ZONES.some(candidate => candidate === zone) || !/^(?:20[0-9][0-9])-\d{2}-\d{2}$/.test(date)) {
+    throw new Error("Geçerli bir tarih ve saat dilimi seç.");
+  }
+  const midnight = Date.parse(date + "T00:00:00Z");
+  if (!Number.isFinite(midnight) || new Date(midnight).toISOString().slice(0, 10) !== date) {
+    throw new Error("Geçerli bir tarih seç.");
+  }
+  const formatter = dateFormatter(zone);
+  const tomorrow = new Date(midnight + DAY_MS).toISOString().slice(0, 10);
+  return { begin: dayBoundary(date, formatter), finish: dayBoundary(tomorrow, formatter) };
+}
+
 export function localDayBriefing(events: readonly CalendarPreviewEvent[], now: number, zone: string) {
   if (!DRAFT_TIME_ZONES.some(candidate => candidate === zone)
       || !Number.isFinite(now) || now < Date.UTC(2000, 0, 1) || now >= Date.UTC(2099, 0, 1)
       || events.length > 200) {
     throw new Error("Günlük özet için geçerli saat ve saat dilimi gerekiyor.");
   }
-  const formatter = new Intl.DateTimeFormat("en-GB", {
-    timeZone: zone, calendar: "gregory", numberingSystem: "latn", year: "numeric", month: "2-digit", day: "2-digit",
-  });
-  const date = dayKey(formatter, now);
-  const tomorrow = new Date(Date.parse(date + "T00:00:00Z") + DAY_MS).toISOString().slice(0, 10);
-  const begin = dayBoundary(date, formatter), finish = dayBoundary(tomorrow, formatter);
+  const date = dayKey(dateFormatter(zone), now);
+  const { begin, finish } = localCalendarDayBounds(date, zone);
   const allDay = events.filter(event => event.allDay && event.start <= date && date < event.end)
     .sort((a, b) => a.line - b.line);
   const timed = events.flatMap(event => {

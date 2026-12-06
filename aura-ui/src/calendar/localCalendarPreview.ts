@@ -36,7 +36,7 @@ function eventFrom(draft: EventDraft) {
   return { line: draft.line, title, start: start.label, end: end.label, allDay: start.allDay };
 }
 
-export function previewLocalCalendar(bytes: Uint8Array): { events: CalendarPreviewEvent[]; skipped: number } {
+export function previewLocalCalendar(bytes: Uint8Array): { events: CalendarPreviewEvent[]; skipped: number; hasFreeBusy?: true } {
   if (!bytes.length) throw invalid();
   if (bytes.length > CALENDAR_BYTE_LIMIT) throw tooLarge();
   let raw: string;
@@ -61,7 +61,7 @@ export function previewLocalCalendar(bytes: Uint8Array): { events: CalendarPrevi
   const components: string[] = [];
   const records = new Map<string, CalendarPreviewEvent | null>();
   let version = false, current: EventDraft | null = null, total = 0;
-  let cancelledCalendar = false;
+  let cancelledCalendar = false, hasFreeBusy = false;
   for (const { value, line } of lines.slice(1, -1)) {
     const boundary = /^(BEGIN|END):([A-Z0-9-]+)$/i.exec(value);
     if (boundary) {
@@ -74,6 +74,7 @@ export function previewLocalCalendar(bytes: Uint8Array): { events: CalendarPrevi
           if (++total > MAX_EVENTS) throw tooLarge();
           current = { line, fields: new Map(), unsupported: false };
         }
+        if (component === "VFREEBUSY") hasFreeBusy = true;
         components.push(component);
       } else {
         if (components.pop() !== component) throw invalid();
@@ -106,7 +107,7 @@ export function previewLocalCalendar(bytes: Uint8Array): { events: CalendarPrevi
   if (!version || components.length || cancelledCalendar) throw invalid();
   const events = [...records.values()].flatMap(event => event ? [event] : [])
     .sort((a, b) => a.start.localeCompare(b.start) || a.line - b.line);
-  return { events, skipped: total - events.length };
+  return { events, skipped: total - events.length, ...(hasFreeBusy ? { hasFreeBusy: true } : {}) };
 }
 
 export const CALENDAR_OVERLAP_LIMIT = 30;
