@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T07:05:02.182679+00:00",
-  "git_commit": "54545594ffb34bb982a08823f07f552505a599a6",
+  "generated_at": "2026-12-06T07:35:37.742597+00:00",
+  "git_commit": "97f0ac43287aec7dbe20786edfc03065430df730",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:7e0475a74333788f576956dd129052a17a0d56a3254def721a4915e245a2588e",
-  "file_count": 671,
+  "release_digest": "sha256:845162e094a9f490ccff8a9bfcf3639fb53269495391e3e3683c082b0ef2f252",
+  "file_count": 673,
   "files": [
     {
       "path": ".gitattributes",
@@ -362,7 +362,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalPrimitivePlan.tsx",
-      "sha256": "070a5dd7a7bb8584223d2ca22c5092a074f9e92e97da952e4f77120d9a8e5c8c"
+      "sha256": "524ced2c2262e5ef2da797f88922a4c668b41d0430b230d6ef64af144b80eb10"
     },
     {
       "path": "aura-ui/src/components/LocalReplyPreview.tsx",
@@ -407,6 +407,10 @@
     {
       "path": "aura-ui/src/components/OrthographicStillRegion.tsx",
       "sha256": "5f3aeeb823a3e42694b5371deb24b33d23b10e9a1cbc4938df0fc2dd6de4e514"
+    },
+    {
+      "path": "aura-ui/src/components/PrimitiveInteractiveView.tsx",
+      "sha256": "15c19bbd981a9e5474a383d795e946a4e6d99437f6c23f4497cbc4dfed003143"
     },
     {
       "path": "aura-ui/src/components/PrimitivePairInspection.tsx",
@@ -698,7 +702,7 @@
     },
     {
       "path": "aura-ui/src/spatial/localGlbPreview.ts",
-      "sha256": "672284e6f2989a3d8a865bafceb95f8af9b23efee2dbf7cfd24aec3677b2323a"
+      "sha256": "b411a64f91b8c02d7161ce115928a0b57c3b923d117a3adb7a6b2d6161324611"
     },
     {
       "path": "aura-ui/src/spatial/localHandInference.ts",
@@ -719,6 +723,10 @@
     {
       "path": "aura-ui/src/spatial/orthographicStill.ts",
       "sha256": "701d694eda7cb22cd079dd228ea8b9783515d31cfa1992f1d1a6d41402fe3106"
+    },
+    {
+      "path": "aura-ui/src/spatial/primitiveInteractiveView.ts",
+      "sha256": "b325907d3da75301b991829d50ec172548f95967964c8a83c1e8e0f584333381"
     },
     {
       "path": "aura-ui/src/spatial/primitivePairInspection.ts",
