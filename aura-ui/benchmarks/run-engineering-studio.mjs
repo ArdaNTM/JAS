@@ -1,3 +1,4 @@
+import { previewShoulderWidth, applyShoulderWidth } from "../src/components/toyShoulderAssembly.ts";
 import { decorativeTurntableFrame } from "../src/spatial/decorativeTurntable.ts";
 import { createLocalMotionTimeline } from "../src/spatial/localMotionTimeline.ts";
 import { applyShelfRemoval, makeBoxedBookshelf, previewShelfRemoval, startBoxedBookshelf } from "../src/spatial/boxedBookshelf.ts";
@@ -98,6 +99,61 @@ const cases = {
     assert.deepEqual(undo.current, before.current);
     assert.deepEqual(redo.current, after.current);
     return { width, undo: lampDesignTitle(undo.current), redo: lampDesignTitle(redo.current) };
+  },
+  "ES-019": async () => {
+    let source = changeToyRobot(null, parseToyRobotDesign("Bir mavi oyuncak robot tasarla"));
+    source = changeToyRobot(source, parseToyArmOperation("Sağ kolu 30 derece kaldır"));
+    const review = previewShoulderWidth(source, "bir virgül yirmi dört");
+    assert.equal(review.before, 90);
+    assert.equal(review.after, 124);
+    assert.equal(source.current.shoulderWidth, undefined);
+    const edited = applyShoulderWidth(source, review);
+    assert.equal(applyShoulderWidth(edited, review), edited);
+    const undo = changeToyRobot(edited, { kind: "undo" });
+    const redo = changeToyRobot(undo, { kind: "redo" });
+    const saved = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); });
+      }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const samples = [], frameWidths = [];
+      for (const history of [source, edited, undo, redo]) {
+        const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(robot(history)), "");
+        const groups = [["toy.shoulder.left", "toy.arm.left"], ["toy.shoulder.right", "toy.arm.right"]];
+        const offsets = [];
+        const frame = scene.getObjectByName("Gövde");
+        assert.equal(frame.userData.shoulderFrameId, "toy.body");
+        const frameMesh = frame.children.find(child => child.isMesh);
+        frameWidths.push(Math.round(new Box3().setFromObject(frameMesh, true).getSize(new Vector3()).x * 100));
+        for (const [socketId, armId] of groups) {
+          let joint, arm;
+          scene.traverse(object => {
+            if (object.userData.shoulderSocketId === socketId) joint = object;
+            if (object.userData.partId === armId) arm = object;
+          });
+          assert.ok(joint && arm);
+          assert.equal(joint.parent, frame);
+          assert.equal(arm.parent, joint);
+          const world = arm.getWorldPosition(new Vector3());
+          near(world.distanceTo(joint.getWorldPosition(new Vector3())), 0);
+          near(world.y, .68);
+          near(world.z, 0);
+          near(arm.rotation.z, armId === "toy.arm.right" ? Math.PI / 6 : 0);
+          offsets.push(Math.round(world.x * 100));
+        }
+        samples.push(offsets);
+      }
+      assert.deepEqual(samples, [[-45, 45], [-62, 62], [-45, 45], [-62, 62]]);
+      assert.deepEqual(frameWidths, [73, 107, 73, 107]);
+      return { appliedAndUndonePositions: samples, frameWidths, frameId: "toy.body", connectionIds: ["toy.shoulder.left", "toy.shoulder.right"],
+        childIds: ["toy.arm.left", "toy.arm.right"], preservedPose: true, staleRejected: true };
+    } finally {
+      if (saved === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = saved;
+    }
   },
   "ES-031": async () => {
     const previous = globalThis.FileReader;
