@@ -61,6 +61,7 @@ test("production Turkish calendar controls are explicit and render observed gaps
     const view = renderToStaticMarkup(createElement(Panel, { preview: ics }));
     assert.match(view, /Aranacak tarih/);
     assert.match(view, /Aramanın saat dilimi/);
+    assert.match(view, /Yalnız belirli saatler arasında ara/);
     assert.match(view, /disabled="">Boş aralıkları göster/);
     assert.match(view, /canlı müsaitlik kontrol edilmez/);
     assert.doesNotMatch(view, /aralık bulundu|type="submit"/);
@@ -70,7 +71,40 @@ test("production Turkish calendar controls are explicit and render observed gaps
     assert.match(results, /1 aralık bulundu/);
     assert.match(results, /1500 dakika/);
     assert.match(results, /Gün sonu/);
+    const limited = renderToStaticMarkup(createElement(LocalCalendarGapResults, {
+      result: localCalendarGaps(ics, "2026-10-25", "Europe/Berlin", 30, { start: "09:00", end: "12:00" }),
+    }));
+    assert.match(limited, /Yalnız 09:00–12:00/);
+    assert.match(limited, /180 dakika/);
+    assert.doesNotMatch(limited, /Gün sonu/);
     assert.match(readFileSync(new URL("../src/components/LocalCalendarPreview.tsx", import.meta.url), "utf8"),
       /\{result &&[\s\S]*<LocalCalendarGaps preview=\{result\} \/>/);
   } finally { await server.close(); }
+});
+
+test("selected civil hours clip UTC events at both boundaries without entering busy seconds", () => {
+  const result = localCalendarGaps(calendar(
+    record("1", "20261205T070000Z", "20261205T090030Z"),
+    record("2", "20261205T151559Z", "20261205T170000Z"),
+  ), "2026-12-05", "Europe/Berlin", 30, { start: "09:00", end: "17:00" });
+  assert.deepEqual(result.gaps, [
+    { start: "2026-12-05T09:01:00.000Z", end: "2026-12-05T15:15:00.000Z", minutes: 374 },
+  ]);
+  assert.deepEqual(result.clockWindow, { start: "09:00", end: "17:00" });
+  assert.equal(result.dayEnd, "2026-12-05T23:00:00.000Z");
+  assert.equal(localCalendarGaps(calendar(
+    ["BEGIN:VFREEBUSY", "FREEBUSY:20261205T010000Z/20261205T020000Z", "END:VFREEBUSY"],
+  ), "2026-12-05", "Europe/Berlin", 30, { start: "09:00", end: "17:00" }).status, "freeBusy");
+});
+
+test("elapsed duration honors civil offset changes; nonexistent, repeated and overnight boundaries are refused", () => {
+  const same = { start: "01:30", end: "04:30" };
+  assert.equal(localCalendarGaps(calendar(), "2026-03-29", "Europe/Berlin", 30, same).gaps[0].minutes, 120);
+  assert.equal(localCalendarGaps(calendar(), "2026-10-25", "Europe/Berlin", 30, same).gaps[0].minutes, 240);
+  assert.throws(() => localCalendarGaps(calendar(), "2026-03-29", "Europe/Berlin", 30,
+    { start: "02:30", end: "04:30" }), /bu günde yok/);
+  assert.throws(() => localCalendarGaps(calendar(), "2026-10-25", "Europe/Berlin", 30,
+    { start: "01:30", end: "02:30" }), /iki kez/);
+  assert.throws(() => localCalendarGaps(calendar(), "2026-10-25", "Europe/Berlin", 30,
+    { start: "23:00", end: "01:00" }), /aynı gün/i);
 });
