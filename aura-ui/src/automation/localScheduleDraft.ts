@@ -19,7 +19,7 @@ function asLocalClock(when: number, format: Intl.DateTimeFormat): number {
   return Date.UTC(year, month - 1, dayOfMonth, h, m);
 }
 
-function localInstants(wall: number, format: Intl.DateTimeFormat): number[] {
+export function localInstants(wall: number, format: Intl.DateTimeFormat): number[] {
   // Probe offsets around the prospective local time. Each accepted instant is
   // validated by a round trip, so a spring gap cannot silently shift a run.
   const possible = new Set<number>();
@@ -29,6 +29,13 @@ function localInstants(wall: number, format: Intl.DateTimeFormat): number[] {
     if (asLocalClock(guess, format) === wall) possible.add(guess);
   }
   return [...possible].sort((a, b) => a - b);
+}
+
+export function localWallClockFormat(zone: string) {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: zone, calendar: "gregory", numberingSystem: "latn", hourCycle: "h23",
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+  });
 }
 
 export function previewScheduleDraft(draft: ScheduleDraft, referenceMs: number) {
@@ -44,10 +51,7 @@ export function previewScheduleDraft(draft: ScheduleDraft, referenceMs: number) 
   if (!Number.isFinite(referenceMs) || referenceMs < Date.UTC(2000, 0, 1) || referenceMs >= Date.UTC(2099, 0, 1)) {
     throw new Error("Önizleme için bilgisayar saati geçersiz.");
   }
-  const format = new Intl.DateTimeFormat("en-GB", {
-    timeZone: draft.zone, calendar: "gregory", numberingSystem: "latn", hourCycle: "h23",
-    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
-  });
+  const format = localWallClockFormat(draft.zone);
   const nowLocal = asLocalClock(referenceMs, format);
   const localMidnight = Math.floor(nowLocal / day) * day;
   const timeMs = Number(clock[1]) * hour + Number(clock[2]) * minute;

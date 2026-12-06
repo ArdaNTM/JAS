@@ -12,7 +12,8 @@ export function LocalCalendarGapResults({ result }: { result: ReturnType<typeof 
     : result.status === "allDay" ? "Bu tarihte tüm gün etkinliği var; boş aralık gösterilmiyor."
     : result.total ? result.total + " aralık bulundu." : "Bu süreye uyan boş aralık bulunamadı.";
   return <section aria-label="Dosyaya göre boş aralıklar" className="space-y-2">
-    <p>{result.date} · {result.zone} · En az {result.minimumMinutes} dakika</p>
+    <p>{result.date} · {result.zone} · En az {result.minimumMinutes} dakika
+      {result.clockWindow && <> · Yalnız {result.clockWindow.start}–{result.clockWindow.end}</>}</p>
     <p role="status">{resultLine}</p>
     {result.gaps.length > 0 && <ol className="max-h-64 space-y-1 overflow-auto">
       {result.gaps.map(gap => <li key={gap.start}>
@@ -29,6 +30,9 @@ export default function LocalCalendarGaps({ preview }: { preview: ReturnType<typ
   const [date, setDate] = useState("");
   const [zone, setZone] = useState("");
   const [minutes, setMinutes] = useState(30);
+  const [hasHours, setHasHours] = useState(false);
+  const [from, setFrom] = useState("09:00");
+  const [until, setUntil] = useState("18:00");
   const [result, setResult] = useState<ReturnType<typeof localCalendarGaps> | null>(null);
   const [error, setError] = useState("");
   function clear() { setError(""); setResult(null); }
@@ -52,9 +56,23 @@ export default function LocalCalendarGaps({ preview }: { preview: ReturnType<typ
         {[15, 30, 45, 60, 90, 120, 180, 240].map(item => <option key={item} value={item}>{item} dakika</option>)}
       </select>
     </label>
-    <button className="astral-pill" type="button" disabled={!date || !zone} onClick={() => {
+    <label className="block text-sm">
+      <input type="checkbox" className="mr-2" checked={hasHours} onChange={event => {
+        setHasHours(event.currentTarget.checked); clear();
+      }} /> Yalnız belirli saatler arasında ara
+    </label>
+    {hasHours && <fieldset className="flex flex-wrap gap-2">
+      <legend className="text-sm">Aynı gün içindeki arama saatleri</legend>
+      <label className="block">Başlangıç
+        <input type="time" className="ml-2" value={from} onChange={event => { setFrom(event.currentTarget.value); clear(); }} />
+      </label>
+      <label className="block">Bitiş
+        <input type="time" className="ml-2" value={until} onChange={event => { setUntil(event.currentTarget.value); clear(); }} />
+      </label>
+    </fieldset>}
+    <button className="astral-pill" type="button" disabled={!date || !zone || (hasHours && (!from || !until))} onClick={() => {
       clear();
-      try { setResult(localCalendarGaps(preview, date, zone, minutes)); }
+      try { setResult(localCalendarGaps(preview, date, zone, minutes, hasHours ? { start: from, end: until } : undefined)); }
       catch (reason) { setError(reason instanceof Error ? reason.message : "Aralıklar hesaplanamadı."); }
     }}>Boş aralıkları göster</button>
     {error && <p role="alert" className="text-amber-300">{error}</p>}

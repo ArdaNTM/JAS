@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T03:05:10.919008+00:00",
-  "git_commit": "acd5c575e0aa51edd21de3bf8737af8f0c53a817",
+  "generated_at": "2026-12-06T08:05:23.413661+00:00",
+  "git_commit": "6701242cbc7884296b058cb0e063e0f18f673115",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:91b95e3917345f4fca56e8f14bb2b32e23c514e55a4e48c50cb1eae487277368",
+  "release_digest": "sha256:d3d00565067d9883d1736493bbca0029d397c440207a20fae018c5f6248ba03d",
   "file_count": 674,
   "files": [
     {
@@ -126,7 +126,7 @@
     },
     {
       "path": "aura-ui/src/automation/localScheduleDraft.ts",
-      "sha256": "a276568ae177685512f35d630a40acc9dacfdebdd005301330b085def1418b39"
+      "sha256": "44a432d22732e09bfa8b916d204b3cebe50a7a1684c936ec464fcb14e241df73"
     },
     {
       "path": "aura-ui/src/automation/sessionReminder.ts",
@@ -146,7 +146,7 @@
     },
     {
       "path": "aura-ui/src/calendar/localCalendarGaps.ts",
-      "sha256": "4c7a70847ab5e828e0c1fad082d468f8ae64a40d68282698e8f2ff0bc7f40324"
+      "sha256": "0496885f92a0229647df7b446add21d0867088d0c04ed851f10eceee9e278d82"
     },
     {
       "path": "aura-ui/src/calendar/localCalendarPreview.ts",
@@ -330,7 +330,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalCalendarGaps.tsx",
-      "sha256": "a81389e43c6837fc4545bbb6ba9e7b467f028027cad0dcd4d3738dcda9150648"
+      "sha256": "eef5e481133c8b4efbc65341bc4e0dab82e9453395d96edcaabf0dc9ab766d46"
     },
     {
       "path": "aura-ui/src/components/LocalCalendarPreview.tsx",
