@@ -1,3 +1,5 @@
+import { decorativeTurntableFrame } from "../src/spatial/decorativeTurntable.ts";
+import { createLocalMotionTimeline } from "../src/spatial/localMotionTimeline.ts";
 import { applyShelfRemoval, makeBoxedBookshelf, previewShelfRemoval, startBoxedBookshelf } from "../src/spatial/boxedBookshelf.ts";
 import { createSceneExportGate } from "../src/spatial/sceneExportGate.ts";
 import { reviewCreativeGlb } from "../src/components/reviewedCreativeGlb.ts";
@@ -270,6 +272,42 @@ const cases = {
     assert.deepEqual(good.dimensions, { width: 80, height: 50, depth: 30 });
     return { checkedViews: good.checkedViews, rejectedView: wrong.view, missingView: missing.view,
       rejectedDifferencePercent: Math.round(wrong.differencePercent * 100) / 100, dimensionsMm: good.dimensions };
+  },
+  "ES-042": () => {
+    const queue = new Map(), frames = [];
+    let now = 100, id = 0;
+    const timeline = createLocalMotionTimeline({ now: () => now,
+      request(callback) { queue.set(++id, callback); return id; },
+      cancel(handle) { queue.delete(handle); },
+    }, 1000, state => frames.push(state));
+    const at = stamp => {
+      now = stamp;
+      const [handle, callback] = [...queue][0];
+      queue.delete(handle); callback(stamp);
+    };
+    assert.deepEqual(timeline.snapshot(), { positionMs: 0, playing: false });
+    assert.equal(queue.size, 0);
+    timeline.play(); at(350);
+    const late = [...queue.values()][0];
+    timeline.pause(); late(900);
+    assert.deepEqual(timeline.snapshot(), { positionMs: 250, playing: false });
+    const pauseMs = timeline.snapshot().positionMs;
+    const still = decorativeTurntableFrame(pauseMs);
+    assert.equal(still.yawDegrees, 45);
+    timeline.seek(500);
+    const scrubMs = timeline.snapshot().positionMs;
+    const middle = decorativeTurntableFrame(scrubMs);
+    assert.equal(middle.yawDegrees, 90);
+    assert.deepEqual(middle.parts.map(part => part.totalTriangles), [96, 6, 6]);
+    assert.deepEqual(middle.parts[1].points.find(([, y]) => y === .48).map(c => Math.round(c * 100) / 100), [0, .48, -.55]);
+    assert.notEqual(still.wireframes[1], middle.wireframes[1]);
+    assert.deepEqual(middle.wireframes, decorativeTurntableFrame(500).wireframes);
+    timeline.play(); at(850);
+    assert.deepEqual(timeline.snapshot(), { positionMs: 1000, playing: false });
+    assert.equal(queue.size, 0);
+    assert.equal(frames.length, 6);
+    return { pauseMs, scrubMs, anglesDeg: [still.yawDegrees, middle.yawDegrees],
+      markerXyz: [0, .48, -.55], deterministicWireframe: true, endMs: timeline.snapshot().positionMs };
   },
   "ES-054": () => {
     const measured = estimateOrthographicEnvelope(DEMO_REFERENCE_MM, DEMO_VIEWS);

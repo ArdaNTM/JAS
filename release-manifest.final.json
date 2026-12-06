@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T16:36:11.327274+00:00",
-  "git_commit": "59ca4007d286b7958ca779cb640f9f49ae34392c",
+  "generated_at": "2026-12-06T17:06:47.623586+00:00",
+  "git_commit": "da495093835a6494634a04d226b3138f01fb4a6c",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:394c4961e00d019c83395c23db7568a6003f473a966c6db4c373236523953403",
-  "file_count": 719,
+  "release_digest": "sha256:ade580f5462425ca393fab180f68bff93cea99f6d28d1f0e96dd89bfe1ae811d",
+  "file_count": 722,
   "files": [
     {
       "path": ".gitattributes",
@@ -361,6 +361,10 @@
       "sha256": "413e1a24899949107de521ec89ff719880d997bbe98bbb70ebf711a09fd958df"
     },
     {
+      "path": "aura-ui/src/components/LocalDecorativeTurntable.tsx",
+      "sha256": "9a22c7a938e4b80e535c2633557ccd703662382a1d0defbcd1717237d38e080f"
+    },
+    {
       "path": "aura-ui/src/components/LocalDeskShelf.tsx",
       "sha256": "41c477b7071c1a003e05a12b9d0bb6492bda18dd6c7df3c3367a747db3468ea4"
     },
@@ -374,7 +378,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "415e5c863df223c7fe3cf4e6e3a5053787f0e9390d7aafd64fdc818b216712f2"
+      "sha256": "f250c91058ecd32ec1ce48ce5c11ae34cd43f71e1196d7cf893c76f36a8047ca"
     },
     {
       "path": "aura-ui/src/components/LocalLineRevision.tsx",
@@ -749,6 +753,10 @@
       "sha256": "fa24630504f5d22fa89f6a4beadb498e003260d3b6f774acc6485cbf7d8d372f"
     },
     {
+      "path": "aura-ui/src/spatial/decorativeTurntable.ts",
+      "sha256": "7225f9582d18649df21b38a49e09cf1bb72f94b9dccf93dca4de6ea537032a63"
+    },
+    {
       "path": "aura-ui/src/spatial/deskShelf.ts",
       "sha256": "c4a9095692f78f4c152d3d0e18612c7f72112011295f7ff73ac4a15af8d694c8"
     },
@@ -815,6 +823,10 @@
     {
       "path": "aura-ui/src/spatial/localHandInference.ts",
       "sha256": "ffc7cec47c4ae66e6c713253150667ec9eef3a04f7dc8c7291fd9f2c501abe5d"
+    },
+    {
+      "path": "aura-ui/src/spatial/localMotionTimeline.ts",
+      "sha256": "6ad56119bec197d373673c5b8f01eab91b476d353d34ae304e204f9b41cab0ad"
     },
     {
       "path": "aura-ui/src/spatial/localPrimitivePlan.ts",
