@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import AppearancePresetComparison from "./AppearancePresetComparison";
-import { movePhotoCrop, photoCropOverlay, transparentPhotoCrop, validatePhotoCrop, type TransparentCropResult, type CropInput, type PhotoCrop } from "../image/photoCrop";
+import { movePhotoCrop, photoCropOverlay, parseTransparentCropMargin, transparentPhotoCrop, validatePhotoCrop, type TransparentCropResult, type CropInput, type PhotoCrop } from "../image/photoCrop";
 import { NO_PHOTO_REFLECTION, orientedPhotoSize, turnPhoto, type PhotoOrientation, type PhotoReflection } from "../image/photoOrientation";
 import { parsePhotoOutputFrame, type PhotoOutputFrame } from "../image/photoOutputFrame";
 import { drawPhotoCopy } from "../image/renderPhotoCopy";
@@ -66,18 +66,19 @@ export function PhotoCropMoveControls({ disabled, onMove, step, onStep }: {
 }
 
 const transparentCropMessage = {
-  draft: "Saydam kenarlar seçim dışında. Kopyayı değiştirmek için Kırpmayı önizle’ye bas.",
+  draft: "Saydam kenarlara göre seçim hazır. Kopyayı değiştirmek için Kırpmayı önizle’ye bas.",
   empty: "Görüntü tamamen saydam; geçerli bir kırpma seçimi oluşturulamadı.",
   unchanged: "Görünür pikseller tam çerçeveye yayılıyor; çıkarılacak saydam kenar yok.",
+  "margin-full": "İstenen saydam pay tüm kaynak çerçeveyi kapsıyor; seçim değişmedi.",
   invalid: "Görüntü sınırları okunamadı; kırpma seçimi değişmedi.",
 };
 
-export function TransparentCropControl({ source, disabled, onReview }: {
-  source: ImageData; disabled: boolean; onReview: (result: TransparentCropResult) => void;
+export function TransparentCropControl({ source, disabled, onReview, margin = 0 }: {
+  source: ImageData; disabled: boolean; margin?: number; onReview: (result: TransparentCropResult) => void;
 }) {
   return <button type="button" className="astral-pill" disabled={disabled}
-    onClick={() => { if (!disabled) onReview(transparentPhotoCrop(source)); }}>
-    Saydam kenarlar olmadan seç
+    onClick={() => { if (!disabled) onReview(transparentPhotoCrop(source, margin)); }}>
+    {margin ? "Saydam payla seçim oluştur" : "Saydam kenarlar olmadan seç"}
   </button>;
 }
 
@@ -97,6 +98,8 @@ export default function OfflinePhotoStudio() {
   const canUndoPreset = undoPreset?.source === source && undoPreset?.after === settings;
   const [cropStep, setCropStep] = useState<1 | 10>(1);
   const [showCropGuide, setShowCropGuide] = useState(false);
+  const [trimMargin, setTrimMargin] = useState("0");
+  const validTrimMargin = parseTransparentCropMargin(trimMargin);
   const [trimNotice, setTrimNotice] = useState<{ source: ImageData; text: string } | null>(null);
   const [cropDraft, setCropDraft] = useState<CropInput | null>(null);
   const [orientation, setOrientation] = useState<PhotoOrientation>(0);
@@ -148,6 +151,7 @@ export default function OfflinePhotoStudio() {
     setTrimNotice(null);
     setShowCropGuide(false);
     setCropStep(1);
+    setTrimMargin("0");
     setBusy(false);
     setError("");
     setSettings(defaults);
@@ -217,6 +221,7 @@ export default function OfflinePhotoStudio() {
         setTrimNotice(null);
         setShowCropGuide(false);
         setCropStep(1);
+        setTrimMargin("0");
         setSettings(defaults);
       } finally {
         bitmap.close();
@@ -410,7 +415,16 @@ export default function OfflinePhotoStudio() {
               setCropDraft(current => current && movePhotoCrop(current, source, direction, step));
             }} />
           <p>Bu seçim önceki görünümdeki tamamen saydam dış kenarlara bakar. Yarı saydam pikselleri ve iç boşlukları korur.</p>
-          <TransparentCropControl source={source} disabled={busy} onReview={result => {
+          <label className="block">Korunacak saydam kenar payı (piksel)
+            <input type="text" inputMode="numeric" maxLength={3} value={trimMargin}
+              className="ml-2 w-20 rounded border border-cyan-900 bg-slate-950 p-1"
+              aria-invalid={validTrimMargin === null}
+              onChange={event => { setTrimMargin(event.currentTarget.value); setTrimNotice(null); }} />
+          </label>
+          <p>0–128 piksel. Kaynak kenarına gelindiğinde pay durur; yeni piksel eklenmez.</p>
+          {validTrimMargin === null && <p role="status">Saydam kenar payı 0–128 arasında bir tam sayı olmalı.</p>}
+          <TransparentCropControl source={source} disabled={busy || validTrimMargin === null}
+            margin={validTrimMargin ?? 0} onReview={result => {
             if (result.kind === "draft") {
               setCropDraft(result.crop);
               setShowCropGuide(true);
@@ -479,7 +493,7 @@ export default function OfflinePhotoStudio() {
           </div>
         </fieldset>}
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={ctl} onClick={() => { invalidatePreset(); setUndoPreset(null); setSettings(defaults); setOrientation(0); setReflection(NO_PHOTO_REFLECTION); setCrop(null); setTrimNotice(null); setCropDraft(fullCrop(source)); setFrame(null); setFrameDraft(null); }}>Ayarları sıfırla</button>
+          <button type="button" className={ctl} onClick={() => { invalidatePreset(); setUndoPreset(null); setSettings(defaults); setOrientation(0); setReflection(NO_PHOTO_REFLECTION); setCrop(null); setTrimNotice(null); setTrimMargin("0"); setCropDraft(fullCrop(source)); setFrame(null); setFrameDraft(null); }}>Ayarları sıfırla</button>
           <button type="button" className={ctl} onClick={download} disabled={busy || frameDoesNotFit}>PNG kopyasını indir</button>
         </div>
       </>}

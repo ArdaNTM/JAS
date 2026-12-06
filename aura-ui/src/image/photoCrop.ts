@@ -47,12 +47,18 @@ export function photoCropOverlay(crop: PhotoCrop, source: Dimensions) {
 
 export type TransparentCropResult =
   | { kind: "draft"; crop: CropInput }
-  | { kind: "empty" | "unchanged" | "invalid" };
+  | { kind: "empty" | "unchanged" | "margin-full" | "invalid" };
+
+export function parseTransparentCropMargin(input: string): number | null {
+  const value = Number(input);
+  return /^\d{1,3}$/u.test(input) && value <= 128 ? value : null;
+}
 
 /** Retain every nonzero-alpha source pixel, including faint antialiasing. */
-export function transparentPhotoCrop(source: Dimensions & { data: Uint8ClampedArray }): TransparentCropResult {
+export function transparentPhotoCrop(source: Dimensions & { data: Uint8ClampedArray }, margin = 0): TransparentCropResult {
   const { width, height, data } = source;
-  if (!validatePhotoCrop({ left: "0", top: "0", width: String(width), height: String(height) }, source)
+  if (!Number.isInteger(margin) || margin < 0 || margin > 128
+      || !validatePhotoCrop({ left: "0", top: "0", width: String(width), height: String(height) }, source)
       || data.length !== width * height * 4) return { kind: "invalid" };
   let minX = width, minY = height, maxX = -1, maxY = -1;
   for (let y = 0; y < height; y++) {
@@ -66,6 +72,11 @@ export function transparentPhotoCrop(source: Dimensions & { data: Uint8ClampedAr
   }
   if (maxX < 0) return { kind: "empty" };
   if (minX === 0 && minY === 0 && maxX === width - 1 && maxY === height - 1) return { kind: "unchanged" };
+  minX = Math.max(0, minX - margin);
+  minY = Math.max(0, minY - margin);
+  maxX = Math.min(width - 1, maxX + margin);
+  maxY = Math.min(height - 1, maxY + margin);
+  if (minX === 0 && minY === 0 && maxX === width - 1 && maxY === height - 1) return { kind: "margin-full" };
   return { kind: "draft", crop: {
     left: String(minX), top: String(minY), width: String(maxX - minX + 1), height: String(maxY - minY + 1),
   } };
