@@ -16,7 +16,7 @@ import {
 import { findLocalCells, localCellExcerpt, type LocalSheet } from "../documents/localXlsx";
 import { inspectLocalDocument, readLocalDocument, readLocalDocumentBatch } from "../documents/readLocalDocument";
 import { cleanLocalDisplay } from "../documents/localTextPreview";
-import { localCitationReport } from "../documents/localCitationReport";
+import { citationRowKey, MAX_CITATION_REPORT_ROWS, selectedCitationReport, updateCitationSelection, type CitationSelection } from "../documents/localCitationReport";
 import { buildRankedIndex, MAX_RANKED_HITS, searchRankedIndex } from "../documents/localRankedRetrieval";
 const isDocx = (name: string) => /\.docx$/i.test(name);
 
@@ -98,6 +98,19 @@ export default function LocalDocumentPreview() {
   const [compareQuery, setCompareQuery] = useState("");
   const [compareSourceId, setCompareSourceId] = useState<number | null>(null);
   const [includeExcerpts, setIncludeExcerpts] = useState(false);
+  const citationRevision = useRef(0);
+  const liveCitationSelection = useRef<CitationSelection>({ revision: 0, keys: [] });
+  const liveIncludeExcerpts = useRef(false);
+  const [citationSelection, setCitationSelection] = useState(liveCitationSelection.current);
+  function allowCitationExcerpts(allowed: boolean) {
+    liveIncludeExcerpts.current = allowed;
+    setIncludeExcerpts(allowed);
+  }
+  function resetCitationSelection() {
+    liveCitationSelection.current = { revision: ++citationRevision.current, keys: [] };
+    setCitationSelection(liveCitationSelection.current);
+    allowCitationExcerpts(false);
+  }
   const [compareError, setCompareError] = useState("");
   const [workbook, setWorkbook] = useState<LocalSheet[] | null>(null);
   const [table, setTable] = useState<LocalTable | null>(null);
@@ -110,7 +123,7 @@ export default function LocalDocumentPreview() {
   const [mode, setMode] = useState<LocalSearchMode>("phrase");
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
-  useEffect(() => () => { generation.current++; singleAbort.current?.abort(); batchAbort.current?.abort(); batchAbort.current = null; }, []);
+  useEffect(() => () => { generation.current++; singleAbort.current?.abort(); batchAbort.current?.abort(); batchAbort.current = null; citationRevision.current++; }, []);
 
   function reset(file: File | null = null) {
     generation.current++;
@@ -186,7 +199,7 @@ export default function LocalDocumentPreview() {
       );
       if (batchAbort.current !== controller) return;
       setSources(next);
-      setIncludeExcerpts(false);
+      resetCitationSelection();
       setBatchResult({ added, skipped });
       setBatchFiles([]);
     } catch (reason) {
@@ -202,7 +215,7 @@ export default function LocalDocumentPreview() {
     if (!activeSource || batchAbort.current) return;
     try {
       setSources(addLocalSource(sources, activeSource));
-      setIncludeExcerpts(false);
+      resetCitationSelection();
       setCompareError("");
     } catch (reason) {
       setCompareError(reason instanceof Error ? reason.message : "Belge eklenemedi.");
@@ -217,15 +230,44 @@ export default function LocalDocumentPreview() {
     [scopedSources, compareMode]);
   const ranked = useMemo(() => rankedIndex ? searchRankedIndex(rankedIndex, compareQuery) : [], [rankedIndex, compareQuery]);
   const citations = compareMode === "ranked" ? ranked : comparisons.flatMap(source => source.lines.map(line => ({
-    sourceId: source.id, name: source.name, citation: line.citation, text: line.text,
+    sourceId: source.id, number: line.number, name: source.name, citation: line.citation, text: line.text,
     leading: line.startsMidLine, trailing: line.shortened,
   })));
 
+  const displayedRevision = citationRevision.current;
+  const citationKeys = citations.map(hit => citationRowKey(hit.sourceId, hit.number));
+  const checkedKeys = citationSelection.revision === displayedRevision ? citationSelection.keys : [];
+  function commitCitationSelection(next: CitationSelection) {
+    if (next === liveCitationSelection.current) return;
+    liveCitationSelection.current = next;
+    setCitationSelection(next);
+    allowCitationExcerpts(false);
+  }
+  function chooseCitation(key: string, checked: boolean) {
+    if (displayedRevision !== citationRevision.current || batchAbort.current) return;
+    commitCitationSelection(updateCitationSelection(liveCitationSelection.current, displayedRevision, citationKeys, key, checked));
+  }
+  function selectVisibleCitations() {
+    if (displayedRevision !== citationRevision.current || batchAbort.current) return;
+    commitCitationSelection({ revision: displayedRevision, keys: citationKeys.slice(0, MAX_CITATION_REPORT_ROWS) });
+  }
+  function citationChoice(sourceId: number, number: number, citation: string) {
+    const key = citationRowKey(sourceId, number);
+    const checked = checkedKeys.includes(key);
+    return <label className="block text-xs">
+      <input type="checkbox" className="mr-2" checked={checked}
+        disabled={batchWorking || !checked && checkedKeys.length >= MAX_CITATION_REPORT_ROWS}
+        onChange={event => chooseCitation(key, event.currentTarget.checked)} />
+      Rapora ekle: Kaynak #{sourceId}, {citation}
+    </label>;
+  }
   function downloadCitations() {
-    if (!citations.length) return;
+    if (displayedRevision !== citationRevision.current || batchAbort.current
+        || citationSelection !== liveCitationSelection.current || includeExcerpts !== liveIncludeExcerpts.current) return;
     try {
       const partial = rankedIndex?.limited ?? comparisons.some(source => source.limited);
-      const data = localCitationReport(compareMode, partial, citations, includeExcerpts);
+      const data = selectedCitationReport(compareMode, partial, citations, citationSelection, citationRevision.current, includeExcerpts);
+      if (data === null) return;
       const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
       try {
         const link = document.createElement("a");
@@ -366,7 +408,7 @@ export default function LocalDocumentPreview() {
               setSources(removeLocalSource(sources, source.id));
               setCompareError("");
               if (compareSourceId === source.id) setCompareSourceId(null);
-              setIncludeExcerpts(false);
+              resetCitationSelection();
               if (sources.length === 1) setCompareQuery("");
             }}>Çıkar</button>
         </li>)}
@@ -377,7 +419,7 @@ export default function LocalDocumentPreview() {
         setBatchResult(null);
         setCompareMode("phrase");
         setCompareSourceId(null);
-        setIncludeExcerpts(false);
+        resetCitationSelection();
         setCompareQuery("");
         setCompareError("");
       }}>Karşılaştırmayı temizle</button>
@@ -386,13 +428,13 @@ export default function LocalDocumentPreview() {
           Ekli belgelerde ara
           <input type="search" value={compareQuery} maxLength={100}
             className="mt-2 block w-full rounded border border-cyan-900 p-2"
-            onChange={event => { setCompareQuery(event.currentTarget.value); setIncludeExcerpts(false); }} />
+            onChange={event => { setCompareQuery(event.currentTarget.value); resetCitationSelection(); }} />
         </label>
         <label className="block text-sm">Arama biçimi
           <select value={compareMode} className="ml-2 rounded border border-cyan-900 p-1"
             onChange={event => {
               setCompareMode(event.currentTarget.value === "ranked" ? "ranked" : "phrase");
-              setIncludeExcerpts(false);
+              resetCitationSelection();
             }}>
             <option value="phrase">Tam ifade</option>
             <option value="ranked">Sözcük eşleşmesine göre sırala</option>
@@ -402,7 +444,7 @@ export default function LocalDocumentPreview() {
           <select value={compareSourceId ?? ""} className="ml-2 max-w-full rounded border border-cyan-900 p-1"
             onChange={event => {
               setCompareSourceId(event.currentTarget.value === "" ? null : Number(event.currentTarget.value));
-              setIncludeExcerpts(false);
+              resetCitationSelection();
             }}>
             <option value="">Tüm ekli belgeler</option>
             {sources.map(source => <option key={source.id} value={source.id}>
@@ -412,12 +454,18 @@ export default function LocalDocumentPreview() {
         </label>
         {citations.length > 0 && <div className="space-y-2">
           <label className="block text-xs">
-            <input type="checkbox" className="mr-2" checked={includeExcerpts}
-              onChange={event => setIncludeExcerpts(event.currentTarget.checked)} />
-            Görünen metin alıntılarını da rapora ekle
+            <input type="checkbox" className="mr-2" checked={includeExcerpts} disabled={!checkedKeys.length || batchWorking}
+              onChange={event => {
+                if (displayedRevision === citationRevision.current && !batchAbort.current && checkedKeys.length
+                    && citationSelection === liveCitationSelection.current)
+                  allowCitationExcerpts(event.currentTarget.checked);
+              }} />
+            Seçilen metin alıntılarını da rapora ekle
           </label>
           <p className="text-xs text-slate-400">Rapor kaynak adlarını içerir. Alıntıları eklersen belge metni de dosyaya yazılır.</p>
-          <button type="button" className="astral-pill" onClick={downloadCitations}>Görünen kaynakları JSON olarak indir</button>
+          <p role="status" className="text-xs text-slate-400">{checkedKeys.length}/{MAX_CITATION_REPORT_ROWS} kaynak konumu seçildi. Arama değişirse seçim, kaynak seçimi değişirse alıntı izni temizlenir.</p>
+          <button type="button" className="astral-pill" disabled={batchWorking} onClick={selectVisibleCitations}>İlk {MAX_CITATION_REPORT_ROWS} görünen konumu seç</button>
+          <button type="button" className="astral-pill" disabled={!checkedKeys.length || batchWorking} onClick={downloadCitations}>Seçilen kaynakları JSON olarak indir</button>
         </div>}
         {rankedIndex && <>
           <p role="status" className="text-xs text-slate-400">
@@ -429,6 +477,7 @@ export default function LocalDocumentPreview() {
             className="rounded border border-cyan-950 p-2">
             <span className="break-all text-xs text-cyan-300">Kaynak #{hit.sourceId}: {hit.name}, {hit.citation}</span>
             <pre className="whitespace-pre-wrap break-words text-xs">{hit.leading ? "… " : ""}{hit.text}{hit.trailing ? " …" : ""}</pre>
+            {citationChoice(hit.sourceId, hit.number, hit.citation)}
             <LocalCitationContext key={compareQuery} sources={scopedSources} sourceId={hit.sourceId} number={hit.number} />
           </li>)}</ol>
         </>}
@@ -442,6 +491,7 @@ export default function LocalDocumentPreview() {
             <ol className="space-y-1">{source.lines.map(line => <li key={line.number}>
               <span className="text-xs text-cyan-300">{line.citation}</span>
               <pre className="whitespace-pre-wrap break-words text-xs">{line.startsMidLine ? "… " : ""}{line.text}{line.shortened ? " …" : ""}</pre>
+              {citationChoice(source.id, line.number, line.citation)}
               <LocalCitationContext key={compareQuery} sources={scopedSources} sourceId={source.id} number={line.number} />
             </li>)}</ol>}
         </div>)}
