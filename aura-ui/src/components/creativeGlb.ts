@@ -1,9 +1,9 @@
-import type { BufferGeometry, Material, Mesh, Object3D } from "three";
+import type { AnimationClip, BufferGeometry, Material, Mesh, Object3D } from "three";
 
 export const GLB_MEDIA_TYPE = "model/gltf-binary";
 
 // This function takes ownership of a fresh, assembled procedural scene.
-export async function exportCreativeGlb(scene: Object3D): Promise<ArrayBuffer> {
+export async function exportCreativeGlb(scene: Object3D, animations: AnimationClip[] = []): Promise<ArrayBuffer> {
   const geometries = new Set<BufferGeometry>();
   const materials = new Set<Material>();
   try {
@@ -20,7 +20,7 @@ export async function exportCreativeGlb(scene: Object3D): Promise<ArrayBuffer> {
       }
     });
     const { GLTFExporter } = await import("three/addons/exporters/GLTFExporter.js");
-    const result = await new GLTFExporter().parseAsync(scene, { binary: true, onlyVisible: true });
+    const result = await new GLTFExporter().parseAsync(scene, { binary: true, onlyVisible: true, animations });
     if (!(result instanceof ArrayBuffer) || result.byteLength < 20) {
       throw new Error("GLB export returned no binary model");
     }

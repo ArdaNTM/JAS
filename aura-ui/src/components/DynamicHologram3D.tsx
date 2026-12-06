@@ -1,3 +1,4 @@
+import ToyArmMotionPanel from "./ToyArmMotionPanel";
 import ToyArmGlbExport from "./ToyArmGlbExport";
 import { toyRobotTitle, toyRobotSceneKey, type ToyRobotSceneState } from "./toyRobotDesign";
 import { reliefOutline, reliefInk, reliefProfileFromTitle } from "./decorativeRelief";
@@ -843,6 +844,8 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
             onClick={() => void downloadDesign()}>{exporting === "glb" ? "GLB hazırlanıyor…" : "GLB olarak indir"}</button>
           {active && !unavailable && creative === "toy-robot-v1" &&
             <ToyArmGlbExport key={sceneKey} target={target} sceneState={toySceneState} />}
+          {active && !unavailable && creative === "toy-robot-v1" &&
+            <ToyArmMotionPanel key={sceneKey} target={target} sceneState={toySceneState} />}
           {creative === "lamp-v1" && <>
             <button type="button" className="astral-pill" disabled={Boolean(exporting)}
               onClick={() => void downloadDesign("stl")}>{exporting === "stl" ? "STL hazırlanıyor…" : "STL olarak indir"}</button>
