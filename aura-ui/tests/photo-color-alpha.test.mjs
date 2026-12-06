@@ -37,7 +37,7 @@ test("shared preview/export compositor composes mask, crop and rotation; turning
   const panel = readFileSync(new URL("../src/components/OfflinePhotoStudio.tsx", import.meta.url), "utf8");
   assert.match(panel, /Kopyada seçili rengi saydamlaştır/);
   assert.match(panel, /nesne ile fon otomatik ayrılmaz/);
-  assert.equal([...panel.matchAll(/drawPhotoCopy\(canvas, source, settings, crop, orientation, effectiveFrame\)/g)].length, 2);
+  assert.equal([...panel.matchAll(/drawPhotoCopy\(canvas, source, settings, crop, orientation, effectiveFrame, reflection\)/g)].length, 2);
   assert.match(panel, /"image\/png"/);
 });
 
