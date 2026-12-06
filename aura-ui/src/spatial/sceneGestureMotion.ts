@@ -5,9 +5,9 @@ const MAX_DELTA = .26;
 const bounded = (value: number) => Math.max(-MAX_DELTA, Math.min(MAX_DELTA, value));
 
 /** Spread observed rotation across display frames. Never predicts unobserved rotation. */
-export function createSceneGestureMotion(publish: (change: HandPreview) => void) {
+export function createSceneGestureMotion(publish: (change: HandPreview) => void, onDiscard?: () => void) {
   let yaw = 0, pitch = 0, start = 0, end = 0;
-  function reset() { yaw = pitch = start = end = 0; }
+  function reset() { yaw = pitch = start = end = 0; onDiscard?.(); }
   const pending = () => Boolean(yaw || pitch);
   function advance(now: number) {
     if (!pending() || !Number.isFinite(now)) return false;

@@ -44,3 +44,7 @@ Otomatik sınamada sentetik metin, düzeltmeye gitme, yanlış birim reddi, tasl
 ## El döndürmesinde tek çizim kuyruğu
 
 Canlı el dönüşü kabul edilmiş model sonucunu artık ayrı bir kamera animasyon karesinden geçirmez. Döndürme adımı doğrudan sahnenin çizim karesinde, görüntü çizilmeden önce uygulanır. Bırakma, kayıp, gizleme, görünümü sıfırlama ve fare ile tutma bekleyen adımları temizler. Bu düzenleme kameradan yeni kare istemez ve takip hızını artırmaz. Ayrı adayda aynı mavi ev ve aynı pencere boyutunda fare ile dönmeyi ve el tutuşunu karşılaştır; parmaklar ayrıldıktan veya el kadrajdan çıktıktan sonra sahneye eski hareket eklenmemeli. Kare kuyruğu otomatik olarak sınandı; iyileşmenin derecesi canlı Windows kamerasında henüz ölçülmedi.
+
+## El dönüşü: kabulden ilk çizim çağrısına
+
+Aynı mavi ev ve aynı çözünürlükte 3B çizim ölçümünü ayrı turlarda kullan. Fare dışındaki hareketi kapatıp fareyle çevir: el dönüşü satırı boş olmalı. Açık izinle kamerayı ve el kontrolünü ayrı başlat, bir sonraki 10 saniyede tek elle tut ve yana kaydır. “El dönüşü kabulünden ilk çizim çağrısına” değeri yalnız gerçekten yerel dönüş uygulanan grupları sayar; aynı kareden önce kabul edilen örneklerden ilkini esas alır. Seçim, bırakılan veya iptal edilen hareket olayları dahil değildir. Çizim çağrısının dönmesi GPU'nun bitirdiğini veya kullanıcının dönen modeli gördüğünü göstermez. Az sayıda örnekle sonuca varma; takılmanın gözlendiği anı ve mevcut kamera örnek aralığını ayrı değerlendir.
