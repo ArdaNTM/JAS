@@ -30,7 +30,8 @@ import { readEnvelopeMockupProject, saveEnvelopeMockupProject } from "../src/spa
 import { newPedestalHistory, reviewPedestalPlacement, stepPedestalHistory } from "../src/spatial/envelopePedestalHistory.ts";
 import { readPedestalProject, readPedestalRevision, savePedestalRevision } from "../src/spatial/envelopePedestalProject.ts";
 import { inspectEnvelopePedestal, makePedestalAssembly, parsePedestalNumber } from "../src/spatial/envelopePedestal.ts";
-import { measureStillRegion } from "../src/spatial/orthographicStill.ts";
+import { estimateSourcedOrthographicEnvelope, measureStillRegion, readOrthographicStill } from "../src/spatial/orthographicStill.ts";
+import { orthographicPngFixture } from "./fixtures/orthographic-png-fixture.mjs";
 import { engineeringTasks } from "./engineering-studio.v1.mjs";
 import { makeCreativeScene } from "../src/components/creativeScenes.ts";
 import { exportToyArmGlb } from "../src/components/toyArmGlb.ts";
@@ -263,6 +264,34 @@ const cases = {
     assert.equal("dimensions" in rejected, false);
     return { dimensionsMm: measured.dimensions, mmPerPixel: measured.mmPerPixel,
       faces: faces.length, rejectedAxis: rejected.axis, rejectedDifferenceMm: rejected.estimate.delta };
+  },
+  "ES-039": async () => {
+    const bytes = orthographicPngFixture(72);
+    const signal = new AbortController().signal;
+    let closed = 0;
+    const decodeInFixture = async blob => {
+      assert.equal(blob.type, "image/png");
+      assert.ok(blob.size > 24);
+      return { width: 200, height: 150, close: () => { closed++; } };
+    };
+    async function imported(content, name) {
+      const read = await readOrthographicStill(new File([content], name), signal, decodeInFixture);
+      assert.equal(read.kind, "ready");
+      return read.source;
+    }
+    const front = await imported(bytes, "on.png");
+    const side = await imported(Buffer.from(bytes), "yan-yeni-ad.png");
+    const top = await imported(Buffer.from(bytes), "ust-yeni-ad.png");
+    const edited = { ...DEMO_VIEWS, side: { ...DEMO_VIEWS.side, horizontalPx: DEMO_VIEWS.side.horizontalPx + 1 } };
+    const repeated = estimateSourcedOrthographicEnvelope(20, edited, { front, side, top });
+    assert.deepEqual(repeated, { kind: "duplicate-source", first: "front", repeated: "side" });
+    assert.ok(!("dimensions" in repeated));
+    const distinctSide = await imported(orthographicPngFixture(73), "yan-yeni-ad.png");
+    const distinctTop = await imported(orthographicPngFixture(74), "ust-yeni-ad.png");
+    const changed = estimateSourcedOrthographicEnvelope(20, DEMO_VIEWS, { front, side: distinctSide, top: distinctTop });
+    assert.equal(changed.kind, "envelope");
+    assert.equal(closed, 5);
+    return { renamedDuplicateRejected: true, exactDuplicateHasNoDimensions: true, changedBytesMayPassCalibrationOnly: true };
   },
   "ES-055": () => {
     const sourcePixels = { width: 200, height: 150 };
