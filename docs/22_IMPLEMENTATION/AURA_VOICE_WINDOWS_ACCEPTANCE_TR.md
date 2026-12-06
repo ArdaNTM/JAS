@@ -17,3 +17,21 @@ ve hoparlör/kulaklık kullanımını yaz. Başlamadan diğer ses oturumlarını
 Uyandırma ayrı bir oturum modudur. Yerel “Hey AURA” seçeneğini ayrıca dene:
 tek başına söyle, göstergeyi bekle ve sonra komutu söyle. Komut kendiliğinden
 gönderilmemeli. Karşılıklı sohbet denemesiyle sonuçları karıştırma.
+
+### Tarayıcıda ses tamponu hazırlığı
+
+İzinli ses oturumunda yanıt birden fazla ses parçası üretiyorsa, son kabul edilen parça için tarayıcı kuyruğunda bekleme, ses tamponunun hazırlanıp çözülmesi ve hazır tamponun Web Audio'ya verilmesi ayrı görünür. Ardışık parçalar önceki ses biterken bekleyebilir. Ses kesilince veya oturum bitince süreler temizlenir. Bu ölçüm hoparlör çıkışını, sunucudan gelen ilk sesi veya tüm yanıtı ölçmez. Tarayıcı zamanlaması ve kuyruk sahte donanımla sınandı; canlı Windows ve hoparlör doğrulaması bekliyor.
+
+### Yanıt sesini susturma ve yeniden açma
+
+İzinli açık bir karşılıklı sohbet oturumunda, AURA yanıt verirken üstteki **Yanıt sesi** düğmesini kapat. Çalan veya bekleyen tarayıcı sesi durmalı; metin tamamlanabilmeli ve açık mikrofon kapanmamalı. Yanıt sesini yeniden açınca yeni bir seslendirme isteği olmadan ses başlamamalı. Eski protokol ses paketlerini yalnız oturum kimliğiyle eşleştirdiği için, yeni bir seslendirme isteği başladıktan sonra eski ve yeni paketler bağımsız olarak ayırt edilemez. Gerçek Windows mikrofonu, hoparlörü ve bağlantı davranışı ayrıca doğrulanacak.
+
+Ses isteği kimliği: İki yönlü sesin tarayıcıdan gönderilen her seslendirme isteği ayrı bir yerel kimlik taşır. Bir geçerli ses olayı bu kimliği bir kez kullanır. Susturma veya oturumu durdurma eski kimlikleri siler; yeni seslendirme başlasa bile önceki istekten gelen ses oynatılmamalı. Kimlik yetkilendirme işlevi görmez. Numara döndürmeyen eski çekirdekte yeni arayüz ses oynatmaz; eşleşen çekirdek sürümünü kullan. Önce güvenli model testi, gerçek hoparlör doğrulaması ayrı yapılır.
+
+## Yerel Türkçe seste ölçüleri okuma
+
+İzinli Türkçe Piper oturumunda metin yanıtına “Raf 250 mm, boşluk 12,05 cm” gibi bir örnek yazıp mevcut seslendirmeyi dene. Ekrandaki sayı ve birim kısaltmaları değişmez. Ses kopyası “iki yüz elli milimetre” ve “on iki virgül sıfır beş santimetre” olarak hazırlanır. Bu kural sınırlı birim listesi içindir; sürüm numaraları, bileşik birimler ve belirsiz ifadeler dönüştürülmez. Otomatik sınama yerel sağlayıcı sınırına aktarılan metni ve WAV paketini doğrular; gerçek hoparlörde telaffuz ayrıca sınanır.
+
+## Yerel Türkçe seste tutarları okuma
+
+Mevcut yerel Türkçe Piper ile “Toplam 1.250,05 TL; iade 2,50 EUR” yanıtını seslendir. Ses için “bin iki yüz elli Türk lirası beş kuruş” ve “iki avro elli sent” hazırlanır; ekrandaki metin değişmez. Yalnız açıkça belirtilen TL, TRY, EUR ve USD tutarlarında Türkçe sayı biçimi işlenir. Başka biçimlerde para birimi tahmini veya kur dönüşümü yapılmaz. Otomatik sınama yerel sağlayıcıya gönderilen metni doğrular; hoparlörde telaffuz ayrıca sınanır.

@@ -4,26 +4,33 @@ export const COMPOSER_TEXT_LIMIT = 4000;
 export function appendReviewedText(current: string, reviewed: string): string | null {
   const part = reviewed.trim();
   if (!part) return null;
-  const draft = current.trim() ? current.trimEnd() + " " + part : part;
+  const separator = /[\r\n]/u.test(current.trim() + part) ? "\n" : " ";
+  const draft = current.trim() ? current.trimEnd() + separator + part : part;
   return draft.length <= COMPOSER_TEXT_LIMIT ? draft : null;
 }
 
 export type VoiceCaptureSource = "microphone" | "continuous" | "full-duplex";
-export type VoiceHudShortcut = "status" | "capabilities" | "hud";
+export const HUD_SHORTCUT_LABELS = {
+  status: "Sistem durumunu göster",
+  capabilities: "Yetenek merkezini aç",
+  hud: "Ana ekrana dön",
+  agenda: "Ajandamı göster",
+} as const;
+export type VoiceHudShortcut = keyof typeof HUD_SHORTCUT_LABELS;
 
 export interface ReviewedTranscript {
   text: string;
   source: VoiceCaptureSource;
 }
 
-const HUD_SHORTCUTS: ReadonlyMap<string, VoiceHudShortcut> = new Map([
-  ["sistem durumunu göster", "status"],
-  ["yetenek merkezini aç", "capabilities"],
-  ["ana ekrana dön", "hud"],
-]);
+const HUD_SHORTCUTS = new Map(
+  (Object.entries(HUD_SHORTCUT_LABELS) as Array<[VoiceHudShortcut, string]>)
+    .map(([id, label]) => [label.toLocaleLowerCase("tr-TR"), id] as const),
+);
 
 /** Matches only whole Turkish phrases, after optional leading wake word and punctuation. */
 export function voiceHudShortcut(transcript: string): VoiceHudShortcut | null {
+  if (!transcript || transcript.length > 120 || /[\r\n]/u.test(transcript)) return null;
   const cleaned = transcript.normalize("NFC").toLocaleLowerCase("tr-TR").trim()
     .replace(/^aura(?:\s*[,.:;!?-]\s*|\s+)/u, "")
     .replace(/[.!?…]+$/u, "").trim().replace(/\s+/gu, " ");
@@ -38,4 +45,13 @@ export function stageVoiceReview(
 ): ReviewedTranscript | null {
   const text = transcript.trim();
   return pending ?? (text ? { text, source } : null);
+}
+
+/** Match the old Enter-to-submit behavior without treating IME confirmation as submit. */
+export function composerSubmitKey(event: Readonly<{
+  key: string; keyCode: number; isComposing: boolean; shiftKey: boolean;
+  ctrlKey: boolean; altKey: boolean; metaKey: boolean; repeat: boolean;
+}>): boolean {
+  return event.key === "Enter" && event.keyCode !== 229 && !event.isComposing
+    && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat;
 }

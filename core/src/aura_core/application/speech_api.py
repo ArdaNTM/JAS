@@ -47,6 +47,7 @@ class PCMChunkRequest(SessionRequest):
 
 class SpeakRequest(SessionRequest):
     text: str = Field(min_length=1, max_length=8000)
+    speech_request_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$", min_length=36, max_length=36)
 
 
 class LatencySampleRequest(SessionRequest):
@@ -123,14 +124,20 @@ async def speak(
     if getattr(request.app.state, "tts_startup_available", None) is False:
         raise HTTPException(status_code=503, detail="Local TTS provider is unavailable")
     try:
-        await manager.speak(body.text)
+        if body.speech_request_id is None:
+            await manager.speak(body.text)
+        else:
+            await manager.speak(body.text, speech_request_id=body.speech_request_id)
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail="TTS execution was not authorized") from exc
     except TimeoutError as exc:
         raise HTTPException(status_code=504, detail="Local TTS deadline exceeded") from exc
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=502, detail="Local TTS provider failed") from exc
-    return {"session_id": body.session_id, "state": manager.snapshot().state}
+    response = {"session_id": body.session_id, "state": manager.snapshot().state}
+    if body.speech_request_id is not None:
+        response["speech_request_id"] = body.speech_request_id
+    return response
 
 
 @router.post("/sessions/interrupt")

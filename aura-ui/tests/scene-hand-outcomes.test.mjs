@@ -26,7 +26,7 @@ test("detection and movement counts roll over; interruptions remain session-wide
 test("camera panel reads only explicitly active detector outcomes, never rejected frames", () => {
   const panel = readFileSync(new URL("../src/components/SceneCameraPreview.tsx", import.meta.url), "utf8");
   assert.match(panel, /const outcomes = createSceneHandOutcomeWindow\(\);[\s\S]*publish: \(hands, delivery\) => \{\s*if \(delivery !== "sample"\) \{[\s\S]*?return;\s*\}\s*const outcome = control.consume\(hands\);\s*outcomes.observe\(outcome\);/);
-  assert.match(panel, /if \(outcome !== "searching"\) stale = setTimeout\([\s\S]+?interruptTracking\(\);[\s\S]+?SCENE_HAND_STALE_MS/);
+  assert.match(panel, /if \(outcome !== "searching"\) stale = setTimeout\([\s\S]+?interruptTracking\("timeout"\);[\s\S]+?SCENE_HAND_STALE_MS/);
   assert.match(panel, /onSlowFrame: \(\) => \{ setProgress\("slow"\); \}/);
   assert.match(panel, /gesture === "live" && <details>[\s\S]*timing.outcomes.interrupted/);
   assert.match(panel, /stopTracking\(\); setGesture\("off"\); setTiming\(null\)/);
@@ -42,7 +42,7 @@ test("detector distinguishes an accepted empty frame from gap, slow and failure 
     publish: (_hands, delivery) => {
       seen.push(delivery);
       if (delivery === "sample") outcomes.observe("searching");
-      else outcomes.breakContinuity();
+      else outcomes.breakContinuity(delivery);
     },
   });
   const frame = () => ({ close() {} });
@@ -58,5 +58,32 @@ test("detector distinguishes an accepted empty frame from gap, slow and failure 
   failure = true; now = 810;
   assert.equal(await detector.submit(frame(), 810), false);
   assert.deepEqual(seen, ["sample", "gap", "sample", "slow", "gap", "failure"]);
+  assert.deepEqual(outcomes.activeResetCounts(), { gap: 1, slow: 1, failure: 0, source: 0, timeout: 0 });
   assert.deepEqual(outcomes.snapshot(), { frames: 5, usable: 3, active: 3, movement: 1, interrupted: 1 });
+});
+
+test("only the first active reset counts; normal release does not become a source or timeout interruption", () => {
+  const values = createSceneHandOutcomeWindow();
+  values.observe("holding");
+  values.observe("hand");
+  values.breakContinuity("timeout");
+  values.observe("action");
+  values.breakContinuity("source");
+  values.breakContinuity("timeout");
+  values.observe("holding");
+  values.breakContinuity("timeout");
+  values.breakContinuity("failure");
+  assert.deepEqual(values.activeResetCounts(), { gap: 0, slow: 0, failure: 0, source: 1, timeout: 1 });
+  const snapshot = values.activeResetCounts();
+  snapshot.timeout = 9;
+  assert.equal(values.activeResetCounts().timeout, 1);
+  assert.equal(createSceneHandOutcomeWindow().activeResetCounts().timeout, 0);
+});
+
+test("camera panel connects the actual timeout, unavailable source and detector reset handlers", () => {
+  const panel = readFileSync(new URL("../src/components/SceneCameraPreview.tsx", import.meta.url), "utf8");
+  assert.match(panel, /statistics.sourceUnavailable\(\); interruptTracking\("source"\);/);
+  assert.match(panel, /delivery !== "sample"\) \{\s*interruptTracking\(delivery\);/);
+  assert.match(panel, /activeResets: outcomes.activeResetCounts\(\)/);
+  assert.match(panel, /Aktif kontrolü sıfırlayan kesintiler \(oturum\)/);
 });

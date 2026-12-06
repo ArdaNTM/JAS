@@ -1,4 +1,6 @@
+import AstralAttestorHealth from "./AstralAttestorHealth";
 import { drawerTabIndex } from "./drawerTabKey";
+import DrawerPlacementControl, { type DrawerPlacement } from "./DrawerPlacementControl";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getCapabilityCenter, getContinuousEvolutionStatus, getSelfPatches, getPendingApprovals,
   type CapabilityCenterResponse, type ContinuousEvolutionStatus, type SelfPatchReview, type PendingApproval } from "../api/client";
@@ -17,6 +19,7 @@ export default function SystemDrawer({ open, onClose, startSection, sections }: 
   const tabButtons = useRef<Partial<Record<DrawerSection, HTMLButtonElement>>>({});
   const [section, setSection] = useState<DrawerSection>(startSection);
   const [roving, setRoving] = useState<DrawerSection>(startSection);
+  const [placement, setPlacement] = useState<DrawerPlacement>("right");
   useEffect(() => {
     const node = dialog.current;
     if (!open || !node) return;
@@ -31,6 +34,7 @@ export default function SystemDrawer({ open, onClose, startSection, sections }: 
   }, [open, startSection]);
   useEffect(() => {
     body.current?.scrollTo(0, 0);
+    dialog.current?.scrollTo(0, 0);
   }, [section]);
   const [center, setCenter] = useState<CapabilityCenterResponse | null>(null);
   const [evolution, setEvolution] = useState<ContinuousEvolutionStatus | null>(null);
@@ -53,7 +57,7 @@ export default function SystemDrawer({ open, onClose, startSection, sections }: 
   const providers = new Map<string, number>();
   center?.tools.filter(t => t.gateway_registered).forEach(t => providers.set(t.provider_id, (providers.get(t.provider_id) ?? 0) + 1));
   return (
-    <dialog ref={dialog} className="astral-drawer" aria-labelledby="aura-drawer-heading"
+    <dialog ref={dialog} className="astral-drawer" data-placement={placement} aria-labelledby="aura-drawer-heading"
       onCancel={event => { event.preventDefault(); onClose(); }}
       onClick={event => { if (event.target === event.currentTarget) {
         const rect = event.currentTarget.getBoundingClientRect();
@@ -61,6 +65,7 @@ export default function SystemDrawer({ open, onClose, startSection, sections }: 
           || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
       } }}>
       <div className="astral-drawer-heading"><div><small>AURA // YÖNETİM PANELİ</small><h2 id="aura-drawer-heading">Sistem Çekirdeği &amp; Evrim</h2></div><button autoFocus onClick={onClose} type="button" aria-label="Kapat">×</button></div>
+      <DrawerPlacementControl placement={placement} onChoose={setPlacement} />
       <div role="tablist" className="astral-drawer-nav" aria-label="Panel bölümleri"
         onBlur={event => {
           if (!event.currentTarget.contains(event.relatedTarget)) setRoving(section);
@@ -87,11 +92,7 @@ export default function SystemDrawer({ open, onClose, startSection, sections }: 
           <div><strong>{approvals?.length ?? "—"}</strong><span>Bekleyen onay</span></div>
           <div><strong>{patches?.length ?? "—"}</strong><span>Self-Patch taslağı</span></div>
         </section>
-        <section className="astral-card"><h3>BAĞIMSIZ ATTESTOR</h3><p className="astral-indicator" data-healthy={["IDLE","SCANNING"].includes(evolution?.attestor_health?.state ?? "") && !evolution?.attestor_health?.last_error}>{evolution?.attestor_health?.state ?? "BİLİNMİYOR"}</p>
-          {evolution?.attestor_health?.last_success ? <small>Son başarılı tarama: {new Date(evolution.attestor_health.last_success * 1000).toLocaleString("tr-TR")}</small> : null}
-          {evolution?.attestor_health?.last_error && <p role="status">{evolution.attestor_health.last_error}</p>}
-          <p>{evolution ? evolution.active_count + " aktif evrim yeteneği · " + evolution.queued_packages + " kuyrukta" : "Evrim durumu alınamadı"}</p>
-        </section>
+        <AstralAttestorHealth status={evolution} />
         <section className="astral-card"><h3>AKTİF EVRİM SAĞLAYICILARI</h3>{evolution?.active_providers ? (evolution.active_providers.length ? evolution.active_providers.map(p => <p key={p.repository}>{p.repository} · {p.tool_count} araç</p>) : <p>Aktif evrim sağlayıcısı yok.</p>) : <p>Durum alınamadı.</p>}</section>
         <section className="astral-card"><h3>PERMISSION ENGINE · ONAYLAR</h3>{approvals === null ? <p>Onay kuyruğu alınamadı.</p> : approvals.length === 0 ? <p>Bekleyen onay yok.</p> : approvals.map(a => <article key={a.approval_id}><strong>{a.capability_id}</strong><p>{a.operation_id} · {a.resource_scope}</p><small>{a.status} · {a.approval_id}</small></article>)}<a href="http://localhost:8766/" target="_blank" rel="noopener noreferrer">Bağımsız Owner incelemesini aç</a></section>
         <section className="astral-card"><h3>GATEWAY KAYITLARI</h3>{center ? (providers.size ? Array.from(providers, ([id, count]) => <p key={id}>{id} · {count} araç</p>) : <p>Kayıtlı araç yok.</p>) : <p>Kayıtlar alınamadı.</p>}<small>Kayıtlı olmak yürütme izni anlamına gelmez.</small></section>

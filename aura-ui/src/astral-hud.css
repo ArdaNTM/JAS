@@ -67,7 +67,7 @@
 .astral-chips { display:flex; gap:8px; flex-wrap:wrap; padding:2px; scrollbar-width:thin; }
 .astral-chips button { flex:none; white-space:normal; }
 .astral-command { border-radius:17px; display:flex; gap:9px; align-items:center; padding:9px; }
-#root .astral-dashboard .astral-command input { flex:1; min-width:0; border:0!important; background:transparent!important; color:#f0fdff!important; padding:11px!important; font-size:16px!important; }
+#root .astral-dashboard .astral-command textarea { flex:1; min-width:0; border:0!important; background:transparent!important; color:#f0fdff!important; padding:11px!important; font-size:16px!important; resize:vertical; max-height:22vh; }
 #root .astral-dashboard .astral-send { background:linear-gradient(135deg,#76ebef,#40bacd); color:#031b27; border-color:#abfcff; font-weight:700; padding-inline:24px; }
 .astral-status { font:12px/1.5 Consolas,monospace; text-align:center; color:#b0c8d6; overflow-wrap:anywhere; }
 .astral-drawer::backdrop { background:#020712b8; }
@@ -93,13 +93,16 @@
 .astral-metrics div { background:#061523b3; border:1px solid #2f6276; padding:12px; border-radius:9px; min-width:0; }
 .astral-metrics strong { display:block; font:25px/1.2 Consolas,monospace; color:#8feafa; }
 .astral-metrics span { display:block; font-size:11px; color:#afc7d5; margin-top:5px; }
+.astral-health-timestamps { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); gap:8px 16px; margin:10px 0; }
+.astral-health-timestamps dt { color:#aec6d4; font-size:12px; }
+.astral-health-timestamps dd { margin:0; }
 .astral-indicator { display:inline-flex; align-items:center; gap:8px; font-weight:600; }
 .astral-indicator:before { content:""; width:8px; height:8px; border-radius:50%; background:#f0b968; }
 .astral-indicator[data-healthy=true]:before { background:#52d9b1; box-shadow:0 0 10px #52d9b177; }
 .astral-degraded { color:#ffcb88; font:12px/1.5 Consolas,monospace; }
 .astral-drawer a { color:#f0c687; text-decoration:underline; display:inline-block; margin-top:8px; }
 @media(max-width:850px) { .astral-core { width:min(460px,76vw,47vh); } .astral-stage { min-height:390px; } .astral-projection { padding-top:65px; } .astral-stage-caption { font-size:9px; } .astral-brand small { border:0; padding:0; } }
-@media(max-width:600px) { .astral-dashboard { padding:14px; } .astral-stage { min-height:350px; } .astral-core.astral-docked { transform:scale(.27); } .astral-command { flex-wrap:wrap; } .astral-command input { min-width:140px!important; } .astral-subtitle { max-height:22vh; } .astral-brand { padding:10px 12px; } .astral-hologram-viewport { height:330px; } .astral-drawer-body { padding:12px; } }
+@media(max-width:600px) { .astral-dashboard { padding:14px; } .astral-stage { min-height:350px; } .astral-core.astral-docked { transform:scale(.27); } .astral-command { flex-wrap:wrap; } .astral-command textarea { min-width:140px!important; } .astral-subtitle { max-height:22vh; } .astral-brand { padding:10px 12px; } .astral-hologram-viewport { height:330px; } .astral-drawer-body { padding:12px; } }
 @media(prefers-reduced-motion:reduce) { .astral-dashboard *, .astral-drawer * { animation:none!important; transition:none!important; } }
 
 #root .astral-dashboard .astral-hotspot:hover:not(:disabled) { transform:translate(-50%,-50%); }
@@ -192,4 +195,31 @@
 }
 @media (max-height:520px) {
   .astral-hologram[data-scene-focus="true"] .astral-hologram-viewport { height:clamp(245px,68vh,380px); }
+}
+
+/* Move the same modal surface; placement never changes tab/focus or mounts new content. */
+.astral-drawer[open][data-placement="left"] { inset:0 auto 0 0; margin:0 auto 0 0; border-left:0; border-right:1px solid #67e8f480; box-shadow:20px 0 70px #0009; }
+.astral-drawer-placement { flex:none; margin:0; padding:2px 20px 8px; min-inline-size:0; border:0; }
+.astral-drawer-placement legend { padding:0 20px; color:#badddf; font-size:12px; }
+.astral-drawer-placement div { display:flex; flex-wrap:wrap; gap:4px 18px; }
+.astral-drawer-placement label { display:inline-flex; align-items:center; gap:7px; color:#e1edf4; font-size:13px; min-height:32px; cursor:pointer; }
+.astral-drawer-placement input { margin:0; accent-color:#76edee; }
+#root .astral-drawer-placement input:focus-visible { outline:2px solid #f6e2a6; outline-offset:3px; }
+.astral-drawer-placement small { display:none; color:#aec6d4; font-size:11px; }
+.astral-drawer-body { min-height:0; }
+@media (max-width:560px) {
+  .astral-drawer[open], .astral-drawer[open][data-placement="left"] { inset:0; width:100%; margin:0; border-inline:0; box-shadow:none; }
+  .astral-drawer-placement small { display:block; }
+}
+@media (max-height:620px) {
+  .astral-drawer-heading { padding-block:8px; }
+  .astral-drawer-heading h2 { font-size:18px; }
+  .astral-drawer-body { flex:none; }
+  .astral-drawer[open] { overflow:auto; }
+  .astral-drawer-body { overflow:visible; }
+}
+
+.astral-hologram-host:focus-visible {
+  outline: 2px solid #67e8f9;
+  outline-offset: -2px;
 }

@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { openLocalHandInference } from "../spatial/localHandInference";
 import { createOfflineSceneHandSession } from "../spatial/offlineSceneHandSession";
 import { createLiveSceneGrab, createLiveSceneZoom, createGestureFrameSampler, SCENE_GRAB_SENSITIVITIES, type SceneGrabSensitivity, type LiveHandProgress, type LocalRgbFrame, type SceneHandCursor } from "../spatial/liveSceneHand";
-import { createSceneGestureMotion } from "../spatial/sceneGestureMotion";
 import { createSceneHandCadence } from "../spatial/sceneHandCadence";
 import { waitForFreshSceneFrame } from "../spatial/sceneFreshVideoFrame";
 import { SCENE_HAND_STALE_MS } from "../spatial/sceneDetectorSession";
-import { createSceneHandOutcomeWindow } from "../spatial/sceneHandOutcomeWindow";
+import { createSceneHandOutcomeWindow, type SceneHandContinuityReset } from "../spatial/sceneHandOutcomeWindow";
+import { SceneHandSourceTiming } from "./SceneHandSourceTiming";
 import { createSceneHandTiming } from "../spatial/sceneHandTiming";
 import type { HandPreview } from "../spatial/sceneHandPreview";
 
@@ -33,8 +33,9 @@ const gestureProgress = {
   },
 };
 
-export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
+export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGestureReset }: {
   onGesture?: (change: HandPreview) => void;
+  onGestureReset?: () => void;
   onCursor?: (position: SceneHandCursor | null) => void;
   onZoom?: (cameraDelta: number) => void;
 }) {
@@ -47,14 +48,15 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
   const tracking = useRef<AbortController | null>(null);
   const [gesture, setGesture] = useState<"off" | "starting" | "live" | "unavailable">("off");
   const [progress, setProgress] = useState<LiveHandProgress | "waiting" | "slow">("waiting");
-  const [timing, setTiming] = useState<(ReturnType<ReturnType<typeof createSceneHandTiming>["snapshot"]> & { targetIntervalMs: number; outcomes: ReturnType<ReturnType<typeof createSceneHandOutcomeWindow>["snapshot"]> }) | null>(null);
+  const [timing, setTiming] = useState<(ReturnType<ReturnType<typeof createSceneHandTiming>["snapshot"]> & { targetIntervalMs: number; activeResets: Record<SceneHandContinuityReset, number>; outcomes: ReturnType<ReturnType<typeof createSceneHandOutcomeWindow>["snapshot"]> }) | null>(null);
   const [mirrored, setMirrored] = useState(false);
   const [gestureMode, setGestureMode] = useState<"grab" | "zoom">("grab");
   const [sensitivity, setSensitivity] = useState<SceneGrabSensitivity>("standard");
   const callback = useRef(onGesture);
   const zoomCallback = useRef(onZoom);
   const cursorCallback = useRef(onCursor);
-  useEffect(() => { callback.current = onGesture; zoomCallback.current = onZoom; cursorCallback.current = onCursor; }, [onGesture, onZoom, onCursor]);
+  const resetCallback = useRef(onGestureReset);
+  useEffect(() => { callback.current = onGesture; zoomCallback.current = onZoom; cursorCallback.current = onCursor; resetCallback.current = onGestureReset; }, [onGesture, onZoom, onCursor, onGestureReset]);
   const ref = useRef<HTMLVideoElement>(null);
   const lifecycle = useRef<ReturnType<typeof createSceneCameraSession> | null>(null);
   const local = allowLocalSceneCamera(window.location.origin, window.top === window, window.isSecureContext)
@@ -122,39 +124,26 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
     if (!allowed()) { worker?.close(); return; }
     if (!worker) { stopTracking(); setGesture("unavailable"); return; }
 
-    const motion = createSceneGestureMotion(change => { if (allowed()) callback.current?.(change); });
-    let displayFrame = 0;
     let stale: ReturnType<typeof setTimeout>;
-    function resetMotion() {
-      motion.reset();
-      cancelAnimationFrame(displayFrame);
-      displayFrame = 0;
-    }
-    function draw(now: number) {
-      displayFrame = 0;
-      if (allowed() && motion.advance(now)) displayFrame = requestAnimationFrame(draw);
-    }
     const control = gestureMode === "zoom"
       ? createLiveSceneZoom(delta => { if (allowed()) zoomCallback.current?.(delta); })
       : createLiveSceneGrab(change => {
-        if (allowed() && motion.observe(change, performance.now()) && !displayFrame) {
-          displayFrame = requestAnimationFrame(draw);
-        }
+        if (allowed()) callback.current?.(change);
       }, cursor => {
-        if (!cursor?.grabbed) resetMotion();
+        if (!cursor?.grabbed) resetCallback.current?.();
         cursorCallback.current?.(cursor);
       }, mirrored, sensitivity);
     const outcomes = createSceneHandOutcomeWindow();
-    function interruptTracking() {
+    function interruptTracking(reason: SceneHandContinuityReset) {
       clearTimeout(stale);
-      outcomes.breakContinuity();
+      outcomes.breakContinuity(reason);
       control.reset();
     }
     const detector = createOfflineSceneHandSession<LocalRgbFrame>({
       allowed, cadence: "adaptive-local", detect: frame => worker.detect(frame),
       publish: (hands, delivery) => {
         if (delivery !== "sample") {
-          interruptTracking();
+          interruptTracking(delivery);
           setProgress("waiting");
           return;
         }
@@ -164,7 +153,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
         clearTimeout(stale);
         if (outcome !== "searching") stale = setTimeout(() => {
           if (!allowed()) return;
-          interruptTracking();
+          interruptTracking("timeout");
           setProgress("waiting");
         }, SCENE_HAND_STALE_MS);
       },
@@ -174,7 +163,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
     let timer: ReturnType<typeof setTimeout>;
     let cancelFrameWait: (() => void) | undefined;
     job.signal.addEventListener("abort", () => {
-      detector.stop(); clearTimeout(timer); clearTimeout(stale); resetMotion(); control.reset(); sampler.close();
+      detector.stop(); clearTimeout(timer); clearTimeout(stale); resetCallback.current?.(); control.reset(); sampler.close();
       cancelFrameWait?.();
     }, { once: true });
     if (!detector.start()) { stopTracking(); setGesture("unavailable"); return; }
@@ -193,12 +182,13 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
           const frame = sampler.sample(video);
           if (frame) {
             lastFrameTime = video.currentTime;
+            statistics.sourceSample(sampledAt, lastFrameTime);
             const preparedAt = performance.now();
             const accepted = await detector.submit(frame, Math.round(sampledAt));
             const completedAt = performance.now();
             statistics.observe(sampledAt, preparedAt, completedAt, accepted);
             cadence.observe(completedAt - sampledAt, accepted);
-          } else { interruptTracking(); setProgress("waiting"); }
+          } else { statistics.sourceUnavailable(); interruptTracking("source"); setProgress("waiting"); }
         } else { statistics.duplicate(); }
       } catch {
         if (allowed()) { stopTracking(); setGesture("unavailable"); }
@@ -208,7 +198,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
       if (!worker.active()) { stopTracking(); setGesture("unavailable"); return; }
       const now = performance.now();
       if (now - lastSnapshot >= 1000) {
-        setTiming({ ...statistics.snapshot(), targetIntervalMs: cadence.intervalMs(), outcomes: outcomes.snapshot() });
+        setTiming({ ...statistics.snapshot(), targetIntervalMs: cadence.intervalMs(), outcomes: outcomes.snapshot(), activeResets: outcomes.activeResetCounts() });
         lastSnapshot = now;
       }
       const remaining = cadence.delayAfter(now - sampledAt);
@@ -306,13 +296,19 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
           <div><dt>Kare hazırlama (p95)</dt><dd>{timing.prepareP95Ms ?? "—"} ms</dd></div>
           <div><dt>Yerel takip ve sonuç işleme (p95)</dt><dd>{timing.processP95Ms ?? "—"} ms</dd></div>
           <div><dt>Hedef örnekleme aralığı</dt><dd>{timing.targetIntervalMs} ms</dd></div>
+          <SceneHandSourceTiming source={timing.source} />
           <div><dt>Sonuç aralığı (p95)</dt><dd>{timing.gapP95Ms ?? "—"} ms</dd></div>
           <div><dt>İşlenen / reddedilen / tekrar kare</dt><dd>{timing.accepted} / {timing.rejected} / {timing.duplicates}</dd></div>
           <div><dt>Uygun el bulunan işlenmiş kare</dt><dd>{timing.outcomes.usable} / {timing.outcomes.frames}</dd></div>
           <div><dt>Tutma / yakınlaştırma hazır kareleri (hareket gönderen dahil)</dt><dd>{timing.outcomes.active} ({timing.outcomes.movement})</dd></div>
           <div><dt>Aktif kontrolden uygun el bulunamadığı kareye geçiş</dt><dd>{timing.outcomes.interrupted}</dd></div>
+          <div><dt>Aktif kontrolü sıfırlayan kesintiler (oturum)</dt><dd>
+            Kareler arası bekleme: {timing.activeResets.gap} · Yavaş sonuç: {timing.activeResets.slow} ·
+            Kare alınamadı: {timing.activeResets.source} · Yeni sonuç zamanında gelmedi: {timing.activeResets.timeout} ·
+            Takip hatası: {timing.activeResets.failure}
+          </dd></div>
         </dl> : <p>Oturum ölçümü bekleniyor.</p>}
-        <p>Süreler ve el bulunan kare dağılımı son 120 işlenmiş kareye aittir. Geçiş sayısı tüm oturumu kapsar; parmakları normal ayırmak veya kamera kesintisi ve yavaş kare reddi bu sayıya katılmaz. Hedef aralık ölçülmüş kare aralığı değildir. Tekrar karede, destekleniyorsa, yeni kamera karesi beklenir. Oturum kapanınca silinir; görüntü veya el koordinatı kaydedilmez.</p>
+        <p>Yukarıdaki sonuç süreleri son 120 işlenmiş kareye, örnek aralıkları son 120 aralığa aittir. Aralıklar kameranın tamamını değil, izleme için seçilen kareleri kapsar. Uygun el bulunamayan kareye geçiş ve takip kesintileri ayrı sayılır. Aynı kontrol için yalnız ilk kesinti sayılır; parmaklarını normal ayırman kesinti değildir. Hedef aralık ölçülmüş kare aralığı değildir. Tekrar karede, destekleniyorsa, yeni kamera karesi beklenir. Oturum kapanınca silinir; görüntü veya el koordinatı kaydedilmez.</p>
       </details>}
 
     </>}

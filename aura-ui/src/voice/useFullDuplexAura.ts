@@ -1,9 +1,13 @@
+import { createSpeechRequestTracker } from "./speechRequestTracker";
+import { createVoiceOutputGate } from "./voiceOutputGate";
+import { hasLocalTurnEnd, readLocalVoiceTurn } from "./localVoiceTurnAcceptance";
 import { transcriptWake } from "./transcriptWake";
+import { conversationCaptureTiming, type ConversationCaptureTiming } from "./conversationCaptureTiming";
 import { createSpectrumPublisher } from "./audioSpectrum";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getVoiceReadiness, respondAsAssistant } from "../api/client";
-import { normalizeSpeechText } from "../AuraJarvisBridge";
-import { OrderedAudioPlayback } from "./orderedAudioPlayback";
+import { normalizeSpeechText } from "./speechPresentation";
+import { OrderedAudioPlayback, type BrowserAudioScheduling } from "./orderedAudioPlayback";
 import { parseOperationalNotice, type OperationalNotice } from "./eventAnnouncements";
 
 type UIEvent = {
@@ -69,6 +73,8 @@ export function useFullDuplexAura(
   const conversationQuietUntil = useRef(0);
   const playbackEpoch = useRef(0);
   const manualPlaybackBlocked = useRef(false);
+  const outputGate = useRef(createVoiceOutputGate());
+  const speechRequests = useRef(createSpeechRequestTracker());
   const [transcriptWakeActive, setTranscriptWakeActive] = useState(false);
   const [operationalNotice, setOperationalNotice] = useState<OperationalNotice | null>(null);
   const amplitudeRef = useRef(0);
@@ -76,6 +82,8 @@ export function useFullDuplexAura(
   const [eventConnected, setEventConnected] = useState(false);
   const [message, setMessage] = useState("FULL-DUPLEX SES HAZIR — BAŞLATMAK İÇİN ONAY GEREKLİ");
   const [transcript, setTranscript] = useState("");
+  const [browserAudioScheduling, setBrowserAudioScheduling] = useState<BrowserAudioScheduling | null>(null);
+  const [captureTiming, setCaptureTiming] = useState<ConversationCaptureTiming | null>(null);
   const [notices, setNotices] = useState<ProactiveNotice[]>([]);
   const [vision, setVision] = useState<VisionResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -91,7 +99,7 @@ export function useFullDuplexAura(
   const pcmGainRef = useRef<GainNode | null>(null);
   const pcmQueueRef = useRef<Promise<void>>(Promise.resolve());
   const pcmPendingRef = useRef(0);
-  const chunksRef = useRef<BlobPart[]>([]);
+  const recordingEndRef = useRef<{ recorder: MediaRecorder; lastVoiceAt: number; stoppedAt: number } | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const frameRef = useRef<number | null>(null);
@@ -110,6 +118,8 @@ export function useFullDuplexAura(
 
   const stopPlayer = useCallback(() => {
     playbackEpoch.current += 1;
+    speechRequests.current.clear();
+    setBrowserAudioScheduling(null);
     orderedPlaybackRef.current?.cancel();
     const player = playerRef.current;
     if (player) {
@@ -123,17 +133,41 @@ export function useFullDuplexAura(
     onSpeechStateRef.current?.("listening");
   }, []);
 
-  const speak = useCallback(async (text: string): Promise<boolean> => {
+  const speak = useCallback(async (text: string, onDispatch?: () => void, expectedSessionId?: string): Promise<boolean> => {
     const id = sessionIdRef.current;
-    if (!id || !text.trim()) return false;
+    if (!id || !text.trim() || (expectedSessionId && id !== expectedSessionId)) return false;
+    if (!outputGate.current.enabled()) return false;
+    const requestId = globalThis.crypto?.randomUUID?.();
+    if (!requestId) {
+      setMessage("Bu tarayıcı güvenli ses isteği kimliği üretemiyor. AURA’yı yerel güvenli adresten aç.");
+      return false;
+    }
+    if (!outputGate.current.dispatch()) return false;
+    if (!speechRequests.current.add(requestId, performance.now())) return false;
     manualPlaybackBlocked.current = false;
-    await postJson("/api/speech/sessions/speak", {
+    const generation = playbackEpoch.current;
+    const dispatch = postJson<{ speech_request_id?: string }>("/api/speech/sessions/speak", {
+      speech_request_id: requestId,
       session_id: id,
       text: text.trim().slice(0, 8000),
       confirmed: true,
     });
-    // Playback itself begins when the allow-listed SpeechAudioReady event arrives.
-    return true;
+    onDispatch?.();
+    try {
+      const result = await dispatch;
+      if (result?.speech_request_id !== requestId) {
+        speechRequests.current.revoke(requestId);
+        if (sessionIdRef.current === id && playbackEpoch.current === generation) {
+          setMessage("Yerel sunucu ses isteği kimliğini doğrulamadı. Güvenli oynatma için aynı sürümdeki AURA Çekirdeğini kullan.");
+        }
+        return false;
+      }
+    } catch (error) {
+      speechRequests.current.revoke(requestId);
+      throw error;
+    }
+    // Playback itself begins when the correlated SpeechAudioReady event arrives.
+    return sessionIdRef.current === id && playbackEpoch.current === generation;
   }, []);
 
   const interrupt = useCallback(async (cancelInference = true) => {
@@ -148,10 +182,16 @@ export function useFullDuplexAura(
         session_id: id,
         confirmed: true,
       });
-    } catch (error) {
-      setMessage(error instanceof Error ? `SES KESİLEMEDİ: ${error.message}` : "SES KESİLEMEDİ");
+    } catch {
+      if (cancelInference && sessionIdRef.current === id) {
+        setMessage("Ses bu cihazda durdu; yerel sunucu kesme isteğine yanıt vermedi.");
+      }
     }
   }, [stopPlayer]);
+
+  const setOutputEnabled = useCallback((enabled: boolean) => {
+    if (outputGate.current.setEnabled(enabled) && !enabled) void interrupt(false);
+  }, [interrupt]);
 
   const interruptAndListen = useCallback(async () => {
     if (!conversationRef.current || !sessionIdRef.current) return;
@@ -165,13 +205,13 @@ export function useFullDuplexAura(
     const source = new EventSource(`${API_BASE}/api/events/stream`, { withCredentials: true });
     source.onopen = () => {
       setEventConnected(true);
-      setMessage((current) => current.startsWith("SSE BAĞLANTISI KURULAMADI")
-        ? "Olay akışı bağlandı — ses oturumu başlatılabilir"
+      setMessage((current) => current.startsWith("Ses için yerel olay akışına bağlanılamadı.")
+        ? "Ses bağlantısı hazır. Ses oturumunu başlatabilirsin."
         : current);
     };
     source.onerror = () => {
       setEventConnected(false);
-      setMessage("SSE BAĞLANTISI KURULAMADI — Core sunucusunun güncel feature/frontend-full-duplex-wiring koduyla yeniden başlatıldığını ve /api/events/stream rotasının mevcut olduğunu kontrol edin.");
+      setMessage("Ses için yerel olay akışına bağlanılamadı. AURA Çekirdeğinin açık ve aynı sürümde olduğunu kontrol et.");
     };
     source.onmessage = (messageEvent) => {
       let event: UIEvent;
@@ -183,29 +223,43 @@ export function useFullDuplexAura(
       const data = event.data ?? {};
       if (event.event === "SpeechAudioReady") {
         const id = sessionIdRef.current;
-        if (!id || data.session_id !== id || manualPlaybackBlocked.current) return;
+        if (!id || data.session_id !== id || manualPlaybackBlocked.current || !outputGate.current.acceptsAudio()) return;
         const epoch = playbackEpoch.current;
         const isCurrent = () => playbackEpoch.current === epoch && sessionIdRef.current === id;
         const encoded = data.audio_base64;
-        if (typeof encoded !== "string") return;
+        if (typeof encoded !== "string" || !speechRequests.current.consume(data.speech_request_id, performance.now())) return;
         const mimeType = typeof data.mime_type === "string" ? data.mime_type : "audio/wav";
         const playback = orderedPlaybackRef.current ?? new OrderedAudioPlayback();
         orderedPlaybackRef.current = playback;
         const receivedAt = performance.now();
-        void playback.enqueue(new Blob([decodeBase64(encoded)], { type: mimeType }), () => {
+        let audio: Blob;
+        try {
+          audio = new Blob([decodeBase64(encoded)], { type: mimeType });
+        } catch {
+          setBrowserAudioScheduling(null);
+          setMessage("Ses verisi okunamadı. Yanıt metni açık kalır.");
+          onSpeechStateRef.current?.("error");
+          return;
+        }
+        void playback.enqueue(audio, timing => {
           if (!isCurrent()) return;
+          setBrowserAudioScheduling(timing);
           speakingRef.current = true;
           setSpeaking(true);
           onSpeechStateRef.current?.("speaking");
+          // Historical protocol stage: event receipt to accepted Web Audio scheduling, not speaker output.
           void postJson("/api/speech/sessions/latency", { session_id: id, confirmed: true, stage: "browser_first_audio", milliseconds: performance.now() - receivedAt }).catch(() => undefined);
         }).then(() => {
           if (!isCurrent()) return;
           speakingRef.current = false;
           setSpeaking(false);
           onSpeechStateRef.current?.("listening");
-        }).catch((error: unknown) => {
+        }).catch(() => {
           if (!isCurrent()) return;
-          setMessage(error instanceof Error ? `SES OYNATMA İZNİ: ${error.message}` : "SES OYNATMA ENGELLENDİ");
+          speakingRef.current = false;
+          setSpeaking(false);
+          setBrowserAudioScheduling(null);
+          setMessage("Ses tarayıcıda oynatılamadı. Yanıt metni açık kalır.");
           onSpeechStateRef.current?.("error");
         });
       } else if (event.event === "SpeechAudioStop") {
@@ -236,7 +290,7 @@ export function useFullDuplexAura(
     if (sessionIdRef.current || startingRef.current) return;
     let createdSessionId: string | null = null;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      setMessage("FULL-DUPLEX SES İÇİN MEDİADEVICES VE MEDIARRECORDER GEREKLİ");
+      setMessage("Bu tarayıcı karşılıklı sohbet için mikrofon kaydını desteklemiyor.");
       return;
     }
     let stream: MediaStream | null = null;
@@ -262,6 +316,7 @@ export function useFullDuplexAura(
       wakeUntilRef.current = 0;
       setWakeDetected(false);
       setTranscript("");
+      setCaptureTiming(null);
       setTranscriptWakeActive(false);
       const id = crypto.randomUUID();
       createdSessionId = id;
@@ -294,7 +349,7 @@ export function useFullDuplexAura(
         node.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
           if (!sessionIdRef.current || !(event.data instanceof ArrayBuffer)) return;
           if (pcmPendingRef.current >= 12) {
-            setMessage("MIC STREAM BACKPRESSURE — SESSION STOP REQUIRED");
+            setMessage("Mikrofon verisi zamanında işlenemedi. Ses oturumunu kapatıp yeniden başlat.");
             void interrupt();
             return;
           }
@@ -317,8 +372,8 @@ export function useFullDuplexAura(
               setWakeDetected(true);
               setMessage("UYANDIRMA ALGILANDI — SES METNİ GÖNDERİLMEDİ");
             }
-          }).catch(error => {
-            setMessage(error instanceof Error ? error.message : "PCM STREAM ERROR");
+          }).catch(() => {
+            setMessage("Mikrofon verisi işlenemedi. Sorun sürerse ses oturumunu yeniden başlat.");
           }).finally(() => {
             pcmPendingRef.current = Math.max(0, pcmPendingRef.current - 1);
           });
@@ -345,7 +400,7 @@ export function useFullDuplexAura(
       const samples = new Float32Array(analyser.fftSize);
       const publishSpectrum = createSpectrumPublisher(analyser, "microphone");
       const tick = () => {
-        if (!analyserRef.current || !sessionIdRef.current) return;
+        if (!analyserRef.current || sessionIdRef.current !== id) return;
         analyserRef.current.getFloatTimeDomainData(samples);
         publishSpectrum();
         let energy = 0;
@@ -361,7 +416,7 @@ export function useFullDuplexAura(
             recorder.onstop = null;
             recorder.stop();
             recorderRef.current = null;
-            chunksRef.current = [];
+            recordingEndRef.current = null;
             speechStartedAtRef.current = null;
           }
           frameRef.current = requestAnimationFrame(tick);
@@ -387,23 +442,33 @@ export function useFullDuplexAura(
                 void interrupt();
               }
             } else {
-            chunksRef.current = [];
             bargeInSentRef.current = false;
             try {
               const recorder = new MediaRecorder(stream as MediaStream);
+              const chunks: BlobPart[] = [];
               recorderRef.current = recorder;
+              recordingEndRef.current = null;
               recorder.ondataavailable = (event) => {
-                if (event.data.size > 0) chunksRef.current.push(event.data);
+                if (sessionIdRef.current === id && recorderRef.current === recorder && event.data.size > 0) chunks.push(event.data);
               };
               recorder.onstop = () => {
-                const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
-                chunksRef.current = [];
-                if (recorderRef.current === recorder) recorderRef.current = null;
-                if (blob.size > 0 && sessionIdRef.current) {
+                if (sessionIdRef.current !== id || recorderRef.current !== recorder) return;
+                const end = recordingEndRef.current;
+                recordingEndRef.current = null;
+                recorderRef.current = null;
+                if (!hasLocalTurnEnd(recorder, end)) {
+                  speechStartedAtRef.current = null;
+                  bargeInSentRef.current = false;
+                  setMessage("Kayıt konuşma tamamlanmadan kapandı; metin gönderilmedi.");
+                  return;
+                }
+                const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+                if (blob.size > 0) {
                   processingRef.current = true;
                   setBusy(true);
                   const capturedAt = performance.now();
-                  setMessage("KONUŞMA ALGILANDI — STT İŞLENİYOR");
+                  let submittedAt: number | null = null;
+                  setMessage("Konuşma algılandı. Ses yerelde metne dönüştürülüyor.");
                   void blob.arrayBuffer().then((buffer) => {
                     let binary = "";
                     const bytes = new Uint8Array(buffer);
@@ -412,15 +477,18 @@ export function useFullDuplexAura(
                       binary += String.fromCharCode(...bytes.subarray(offset, offset + step));
                     }
                     if (sessionIdRef.current !== id) return null;
+                    if (autoConversation && (speakingRef.current || performance.now() < conversationQuietUntil.current)) return null;
+                    const audioBase64 = btoa(binary);
+                    submittedAt = performance.now();
                     return postJson<{ transcript: string }>("/api/speech/sessions/audio", {
                       session_id: id,
-                      audio_base64: btoa(binary),
+                      audio_base64: audioBase64,
                       confirmed: true,
                     });
                   }).then((result) => {
                     if (sessionIdRef.current !== id || !result) return;
                     if (autoConversation && (speakingRef.current || performance.now() < conversationQuietUntil.current)) return;
-                    let value = result.transcript.trim();
+                    let value = readLocalVoiceTurn(result.transcript);
                     if (transcriptWakeEnabled && value) {
                       const decision = transcriptWake(value, wakeUntilRef.current, capturedAt);
                       // Start the response window after the wake transcript is ready.
@@ -431,7 +499,7 @@ export function useFullDuplexAura(
                         setMessage("HEY AURA ALGILANDI — ŞİMDİ KOMUTUNU SÖYLE. HENÜZ BİR ŞEY GÖNDERİLMEDİ.");
                         return;
                       }
-                      value = decision.draft;
+                      value = readLocalVoiceTurn(decision.draft);
                       if (!value) {
                         setMessage("UYANDIRMA BEKLENİYOR — HEY AURA DE.");
                         return;
@@ -439,15 +507,18 @@ export function useFullDuplexAura(
                     }
                     setTranscript(value);
                     if (value) {
+                      if (submittedAt !== null) {
+                        setCaptureTiming(conversationCaptureTiming(end.lastVoiceAt, end.stoppedAt, submittedAt, performance.now()));
+                      }
                       onTranscriptRef.current(value, conversationRef.current);
                       setMessage(conversationRef.current ? "Konuşman yazıya çevrildi."
                         : "METİN İNCELEMEYE HAZIR — HENÜZ GÖNDERİLMEDİ");
                     } else {
-                      setMessage("KONUŞMA METNE DÖNÜŞMEDİ");
+                      setMessage("Anlamlı bir konuşma metni bulunamadı.");
                     }
-                  }).catch((error: unknown) => {
+                  }).catch(() => {
                     if (sessionIdRef.current !== id) return;
-                    setMessage(error instanceof Error ? `STT HATASI: ${error.message}` : "STT HATASI");
+                    setMessage("Ses metne dönüştürülemedi. Yerel ses hazırlığını kontrol edip yeniden dene.");
                   }).finally(() => {
                     if (sessionIdRef.current !== id) return;
                     processingRef.current = false;
@@ -460,9 +531,9 @@ export function useFullDuplexAura(
                 }
               };
               recorder.start(100);
-            } catch (error) {
+            } catch {
               speechStartedAtRef.current = null;
-              setMessage(error instanceof Error ? error.message : "SES KAYDI BAŞLATILAMADI");
+              setMessage("Ses kaydı başlatılamadı. Mikrofon iznini ve cihazı kontrol et.");
             }
             }
             if (speakingRef.current && !bargeInSentRef.current) {
@@ -484,21 +555,23 @@ export function useFullDuplexAura(
                 session_id: endingId, pcm_base64: "", end: true,
               });
               if (endingId !== sessionIdRef.current) return;
-              const text = result.transcript.trim();
+              const text = readLocalVoiceTurn(result.transcript);
               if (text) {
                 setWakeDetected(false);
                 setTranscript(text);
                 onTranscriptRef.current(text, false);
                 setMessage("METİN İNCELEMEYE HAZIR — HENÜZ GÖNDERİLMEDİ");
               }
-            }).catch(error => {
-              setMessage(error instanceof Error ? error.message : "ASR FINALIZE ERROR");
+            }).catch(() => {
+              if (endingId === sessionIdRef.current) setMessage("Ses tanıma tamamlanamadı. Yeniden dene.");
             });
             speechStartedAtRef.current = null;
             bargeInSentRef.current = false;
           } else if (recorderRef.current?.state === "recording") {
-            recorderRef.current.stop();
-          } else speechStartedAtRef.current = null;
+            const recorder = recorderRef.current;
+            recordingEndRef.current = { recorder, lastVoiceAt: lastVoiceAtRef.current, stoppedAt: now };
+            recorder.stop();
+          } else if (!recorderRef.current) speechStartedAtRef.current = null;
         }
         frameRef.current = requestAnimationFrame(tick);
       };
@@ -541,12 +614,15 @@ export function useFullDuplexAura(
       recorder.stop();
     }
     recorderRef.current = null;
+    recordingEndRef.current = null;
+    setCaptureTiming(null);
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
     analyserRef.current = null;
     amplitudeRef.current = 0;
     const id = sessionIdRef.current;
     sessionIdRef.current = null;
+    stopPlayer(); // Invalidate queued audio before awaiting microphone-context cleanup.
     await audioContextRef.current?.close().catch(() => undefined);
     audioContextRef.current = null;
     setSessionId(null);
@@ -554,7 +630,6 @@ export function useFullDuplexAura(
     setBusy(false);
     processingRef.current = false;
     speechStartedAtRef.current = null;
-    stopPlayer();
     if (id) {
       try {
         await fetch(`${API_BASE}/api/speech/sessions/${encodeURIComponent(id)}`, {
@@ -565,7 +640,7 @@ export function useFullDuplexAura(
         // Local resources are already released even if shutdown notification fails.
       }
     }
-    setMessage("FULL-DUPLEX OTURUM KAPANDI — MİKROFON SERBEST BIRAKILDI");
+    setMessage("Ses oturumu kapandı. Mikrofon bırakıldı.");
     onSpeechStateRef.current?.("idle");
   }, [stopPlayer]);
 
@@ -636,12 +711,16 @@ export function useFullDuplexAura(
   }, []);
 
   const speakNotice = useCallback(async (text: string) => {
+    if (!outputGate.current.enabled()) return;
+    const epoch = playbackEpoch.current;
     try {
       const reply = await respondAsAssistant("Bu bildirimi Türkçe doğal bir cümleyle aktar; ham bağlantıları okuma.", text);
+      if (epoch !== playbackEpoch.current || !outputGate.current.enabled()) return;
       if (reply.degraded) throw new Error("LLM OFFLINE / DEGRADED");
       const ok = await speak(normalizeSpeechText(reply.assistant_reply));
-      if (!ok) setMessage("BİLDİRİMİ SESLENDİRMEK İÇİN ÖNCE FULL-DUPLEX OTURUMUNU BAŞLATIN");
+      if (!ok && epoch === playbackEpoch.current && outputGate.current.enabled()) setMessage("BİLDİRİMİ SESLENDİRMEK İÇİN ÖNCE FULL-DUPLEX OTURUMUNU BAŞLATIN");
     } catch (error) {
+      if (epoch !== playbackEpoch.current || !outputGate.current.enabled()) return;
       setMessage(error instanceof Error ? error.message : "BİLDİRİM SESLENDİRİLEMEDİ");
     }
   }, [speak]);
@@ -656,7 +735,7 @@ export function useFullDuplexAura(
 
   return {
     active, busy, conversationActive, starting, eventConnected, message, notices, sessionId, speaking, amplitudeRef, wakeDetected, transcriptWakeActive, operationalNotice,
-    transcript, vision, start, stop, speak, speakNotice, describeScreen, interrupt, interruptAndListen,
+    transcript, captureTiming, browserAudioScheduling, vision, start, stop, speak, speakNotice, describeScreen, interrupt, interruptAndListen, setOutputEnabled,
     autonomyState, autonomyResult, runGovernedGoal,
   };
 }
