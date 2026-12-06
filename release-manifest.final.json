@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T07:35:37.742597+00:00",
-  "git_commit": "97f0ac43287aec7dbe20786edfc03065430df730",
+  "generated_at": "2026-12-06T08:05:38.422264+00:00",
+  "git_commit": "27479a39cf8dc5f16725b5caa63f021dd6613138",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:845162e094a9f490ccff8a9bfcf3639fb53269495391e3e3683c082b0ef2f252",
-  "file_count": 673,
+  "release_digest": "sha256:e3d87ec0f4b595eec2360c2cd6c361b781562fde4753bb818b399a5897da4718",
+  "file_count": 674,
   "files": [
     {
       "path": ".gitattributes",
@@ -410,7 +410,7 @@
     },
     {
       "path": "aura-ui/src/components/PrimitiveInteractiveView.tsx",
-      "sha256": "15c19bbd981a9e5474a383d795e946a4e6d99437f6c23f4497cbc4dfed003143"
+      "sha256": "79b7d1b4892dfc1a5715d661d614b75b3283faf500d709e70d3f6cb22a87cf8e"
     },
     {
       "path": "aura-ui/src/components/PrimitivePairInspection.tsx",
@@ -702,7 +702,7 @@
     },
     {
       "path": "aura-ui/src/spatial/localGlbPreview.ts",
-      "sha256": "b411a64f91b8c02d7161ce115928a0b57c3b923d117a3adb7a6b2d6161324611"
+      "sha256": "00ed1cd160e7ac061db96549faf294df40ac7c80ff9fa7661a99c03a40553cf5"
     },
     {
       "path": "aura-ui/src/spatial/localHandInference.ts",
@@ -735,6 +735,10 @@
     {
       "path": "aura-ui/src/spatial/primitivePlanProject.ts",
       "sha256": "811b8ee468c81c63a1f3abffc02cc5932f9d2047b93b6bfd2eef75282fa060b4"
+    },
+    {
+      "path": "aura-ui/src/spatial/primitiveViewportPick.ts",
+      "sha256": "a75cbe9b5b74dd2fe6d00f5fe1a507d93bc2a960203c3f0a8548568ad09a9699"
     },
     {
       "path": "aura-ui/src/spatial/primitiveVoicePlan.ts",
