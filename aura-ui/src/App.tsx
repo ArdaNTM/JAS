@@ -1,3 +1,4 @@
+import ContinuousListenControl from "./components/ContinuousListenControl";
 import { inspectToyArmBrief, parseToyArmChoice, resolveToyArmChoice,
   type ToyArmId, type ToyArmOperation, type ToyArmQuestion } from "./components/toyArmOperation";
 import { ToyArmClarification } from "./components/ToyArmClarification";
@@ -1023,10 +1024,11 @@ export default function App() {
   const blocked = systemState !== "idle" || sessionBusy;
   const localNavigationDraft = composerMode === "task" && Boolean(voiceHudShortcut(command));
   const micCapturing = voice.state === "recording";
-  const canReplay = speechEnabled && !blocked && !micCapturing && !fullDuplex.active && !continuousVoice.active;
+  const continuousMicBusy = continuousVoice.active || continuousVoice.starting;
+  const canReplay = speechEnabled && !blocked && !micCapturing && !fullDuplex.active && !continuousMicBusy;
   const replay = useSpeechReplay(canReplay, latestReply);
   const announcements = useEventAnnouncements(taskId, events, visibleSessionState === "awaiting_approval",
-    !speechEnabled || systemState !== "idle" || micCapturing || fullDuplex.active || continuousVoice.active
+    !speechEnabled || systemState !== "idle" || micCapturing || fullDuplex.active || continuousMicBusy
       || replay.active || ["processing", "responding", "speaking", "listening"].includes(visibleSessionState),
     fullDuplex.operationalNotice);
 
@@ -1272,15 +1274,17 @@ export default function App() {
             onClick={() => setComposerMode("task")}>Görev / 3B</button>
         </div>
         <form className="astral-command" onSubmit={handleSubmit}>
-          <button type="button" className="astral-pill" disabled={!voice.available || blocked || fullDuplex.active || continuousVoice.active || replay.active} onClick={voice.state === "recording" ? voice.stop : voice.start}>{voice.state === "recording" ? "Durdur" : "Mikrofon"}</button>
+          <button type="button" className="astral-pill" disabled={!voice.available || blocked || fullDuplex.active || continuousMicBusy || replay.active} onClick={voice.state === "recording" ? voice.stop : voice.start}>{voice.state === "recording" ? "Durdur" : "Mikrofon"}</button>
           <AuraVoiceComposer inputRef={commandInputRef} mode={composerMode} sceneOpen={Boolean(hologramTarget) && mainView === "hud"}
             value={composerMode === "chat" ? chatDraft : command} blocked={blocked} onChange={value => {
               if (composerMode === "chat") setChatDraft(value);
               else { setCommand(value); if (!value.trim()) setVoiceTaskDraft(false); }
             }} />
-          <button type="button" className="astral-pill" aria-pressed={continuousVoice.active} disabled={blocked || fullDuplex.active || micCapturing || replay.active} onClick={() => continuousVoice.active ? continuousVoice.stop() : void continuousVoice.start()}>{continuousVoice.active ? "Dinlemeyi kapat" : "Sürekli dinle"}</button>
+          <ContinuousListenControl className="astral-pill" voice={continuousVoice} idleLabel="Sürekli dinle"
+            blocked={blocked || fullDuplex.active || micCapturing || replay.active} />
           <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localNavigationDraft ? "Yerel kısayolu aç" : "Görevi gönder"}</button>
         </form>
+        {continuousVoice.starting && <p className="astral-status" role="status">Yerel dinleme hazırlanıyor. İstersen iptal edebilirsin.</p>}
         {continuousVoice.problem && <p className="astral-status" role="status">{continuousVoice.problem}</p>}
         {composerMode === "task" && <LocalNavigationHelp />}
         <p id="aura-composer-key-help" className="astral-status">Enter gönderir. Shift + Enter yeni satır açar.</p>
@@ -1359,7 +1363,7 @@ export default function App() {
             disabled={!speechEnabled} onClick={announcements.toggle}>{announcements.enabled ? "Bildirimleri sustur" : "Sesli bildirimleri aç"}</button>
           {announcements.feedback && <p role="status">{announcements.feedback}</p>}
         </section><ChatTranscript turns={chatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active} replyTiming={visibleReplyTiming} outputEnabled={speechEnabled}
-          conversationStartBlocked={blocked || micCapturing || continuousVoice.active} /></>,
+          conversationStartBlocked={blocked || micCapturing || continuousMicBusy} /></>,
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
         image: <LocalImageStudio contourVoiceSource={voiceReview} shelfVoiceInput={shelfVoiceInput}
           onShelfVoiceInputUsed={input => setShelfVoiceInput(current => current === input ? null : current)}

@@ -12,6 +12,7 @@ type TimedChunk = { at: number; blob: Blob };
 
 export function useContinuousAuraVoice(onDirective: (value: string) => void) {
   const [active, setActive] = useState(false);
+  const [starting, setStarting] = useState(false);
   const amplitudeRef = useRef(0);
   const [message, setMessage] = useState("SÜREKLİ DİNLEME KAPALI");
   const [processing, setProcessing] = useState(false);
@@ -70,6 +71,7 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
     releaseCapture();
     amplitudeRef.current = 0;
     setActive(false);
+    setStarting(false);
     setProcessing(false);
     setProblem(null);
     setMessage("SÜREKLİ DİNLEME KAPALI — MİKROFON SERBEST BIRAKILDI");
@@ -85,6 +87,7 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
     }
     const session = sessions.start();
     if (!session) return;
+    setStarting(true);
     setProblem(null);
     try {
       const pcmContext = pcm ? new pcm.Context() : null;
@@ -216,6 +219,7 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
         };
       }
 
+      setStarting(false);
       setActive(true);
       setMessage(pcm ? "Yerel WAV yakalama açık. Core yalnızca algılanan konuşma parçalarını alır."
         : "Önceki yerel kayıt yolu açık. Bazı kayıt parçaları çözümlenemeyebilir.");
@@ -303,5 +307,5 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
     releaseCapture();
   }, [sessions, releaseCapture]);
 
-  return { active, processing, message, problem, start, stop, amplitudeRef };
+  return { active, starting, processing, message, problem, start, stop, amplitudeRef };
 }

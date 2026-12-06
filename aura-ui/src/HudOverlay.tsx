@@ -1,3 +1,4 @@
+import ContinuousListenControl from "./components/ContinuousListenControl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useAuraVoice } from "./voice/useAuraVoice";
@@ -372,14 +373,14 @@ export default function HudOverlay() {
           "TRUSTED SESSION AÇ · 90S / 3 OKUMA"}
       </button>
       <small>Yetenek gelişimi yalnızca Owner imzası ve bağımsız attestasyonla etkinleşir.</small>
-      <button type="button" disabled={!voice.available} onClick={() => voice.state === "recording" ? voice.stop() : voice.start()}>
+      <button type="button" disabled={!voice.available || (voice.state !== "recording" && (wake.starting || wake.active))}
+        onClick={() => voice.state === "recording" ? voice.stop() : voice.start()}>
         {voice.state === "recording" ? "Kaydı durdur" : "Bas konuş"}</button>
       {!voice.available && <small role="status">{voice.message}</small>}
-      <button aria-pressed={wake.active} onClick={() => wake.active ? wake.stop() : void wake.start()}>
-        {wake.active ? "Dinlemeyi kapat" : "“Hey AURA” dinlemesini aç"}
-      </button>
+      <ContinuousListenControl voice={wake} idleLabel="“Hey AURA” dinlemesini aç" blocked={voice.state === "recording"} />
+      {wake.starting && <small role="status">Yerel dinleme hazırlanıyor. İstersen iptal edebilirsin.</small>}
       {wake.problem && <small role="status">{wake.problem}</small>}
-      <small>{wake.active ? "Mikrofon açık · Yerel ses tanıma" : "Mikrofon kapalı"}
+      <small>{wake.starting ? "Dinleme henüz başlamadı" : wake.active ? "Mikrofon açık · Yerel ses tanıma" : "Mikrofon kapalı"}
         {" · "}
         {activeSession ? "Onaylı ekran okuma etkin" : "Ekran okuma uygulama onayı gerektirir"}</small>
       <small>Ses tek başına yeni ekran yetkisi vermez. Trusted Session otomatik yenilenmez.</small>
