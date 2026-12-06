@@ -990,21 +990,24 @@ export default function App() {
   const localNavigationDraft = composerMode === "task" && Boolean(voiceHudShortcut(command));
   const micCapturing = voice.state === "recording" || voice.state === "listening";
   const canReplay = speechEnabled && !blocked && !micCapturing && !fullDuplex.active && !continuousVoice.active;
-  const replay = useSpeechReplay(canReplay);
+  const replay = useSpeechReplay(canReplay, latestReply);
   const announcements = useEventAnnouncements(taskId, events, visibleSessionState === "awaiting_approval",
     !speechEnabled || systemState !== "idle" || micCapturing || fullDuplex.active || continuousVoice.active
       || replay.active || ["processing", "responding", "speaking", "listening"].includes(visibleSessionState),
     fullDuplex.operationalNotice);
 
-  function insertVoiceReview(destination: "chat" | "task", reviewed: string) {
-    if (!voiceReview || blocked) return;
+  function insertVoiceReview(destination: "chat" | "task", reviewed: string, keepReview = false): boolean {
+    if (!voiceReview || blocked) return false;
     const next = appendReviewedText(destination === "chat" ? chatDraft : command, reviewed);
-    if (next === null) return;
+    if (next === null) return false;
     if (destination === "chat") setChatDraft(next);
     else { setCommand(next); setVoiceTaskDraft(true); }
     setComposerMode(destination);
-    setVoiceReview(null);
-    commandInputRef.current?.focus();
+    if (!keepReview) {
+      setVoiceReview(null);
+      commandInputRef.current?.focus();
+    }
+    return true;
   }
   function navigateHudShortcut(shortcut: VoiceHudShortcut) {
     // Keep this a closed, UI-only switch. Never forward a recognized shortcut to Core.
@@ -1131,6 +1134,7 @@ export default function App() {
                 || primitiveHistoryRef.current !== draft.base) return;
             setPrimitiveVoicePart(draft); setVoiceReview(null); showDrawer("image");
           }}
+          onSelection={(destination, part) => insertVoiceReview(destination, part, true)}
           onShelfPreview={edit => {
             if (!voiceReview || blocked) return;
             clearArmQuestion();
@@ -1158,9 +1162,13 @@ export default function App() {
             : <button type="button" className="astral-pill" disabled={!canReplay || announcements.playing}
                 title={!canReplay ? "Tekrar okumak için sesi aç, etkin mikrofonu durdur ve yanıtı bekle." : undefined}
                 onClick={() => replay.play(latestReply.content, replayRate)}>Son yanıtı seslendir</button>}
+          {replay.retryAvailable && !replay.active && <button type="button" className="astral-pill"
+              disabled={announcements.playing} onClick={() => replay.retry(replayRate)}>
+              {replay.retryContinues ? "Kaldığı bölümden yeniden dene" : "Seslendirmeyi yeniden dene"}
+            </button>}
           <SpeechReplaySegments key={latestReply.id} raw={latestReply.content}
             disabled={replay.active || !canReplay || announcements.playing}
-            onPlay={index => replay.play(latestReply.content, replayRate, index)} />
+            onPlay={(index, scope) => replay.play(latestReply.content, replayRate, index, scope)} />
           {replay.message && <span role={replay.state === "error" ? "alert" : "status"} className="text-xs">{replay.message}</span>}
         </div>}
         {visibleSessionState === "awaiting_approval" && <div className="astral-chips"><button type="button" className="astral-pill" onClick={() => showDrawer()}>Bağımsız Owner onayı gerekiyor · İncele</button><button type="button" className="astral-pill" onClick={() => { setSessionState("idle"); setTaskId(null); setTaskState("BEKLEMEDE"); }}>Yeni komut (onayı değiştirmez)</button></div>}

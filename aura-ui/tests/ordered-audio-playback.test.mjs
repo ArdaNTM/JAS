@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { OrderedAudioPlayback } from "../src/voice/orderedAudioPlayback.ts";
+import { readFileSync } from "node:fs";
+import { BrowserAudioInterrupted, OrderedAudioPlayback } from "../src/voice/orderedAudioPlayback.ts";
+import { ReplayAudioBufferDeadline } from "../src/voice/replayAudioPreparation.ts";
 import { playLocalReplay } from "../src/voice/replayPipeline.ts";
 import { createSceneGestureMotion } from "../src/spatial/sceneGestureMotion.ts";
 
@@ -11,10 +13,11 @@ function fakeBrowser(t) {
   globalThis.window = { dispatchEvent(event) { if (event.type === "aura:audio-energy") energies.push(event.detail); } };
   globalThis.requestAnimationFrame = callback => frames.set(++frameId, callback) && frameId;
   globalThis.cancelAnimationFrame = id => frames.delete(id);
-  globalThis.AudioContext = class {
+  globalThis.AudioContext = class extends EventTarget {
     state = "running";
     destination = {};
-    constructor() { contexts.push(this); }
+    constructor() { super(); contexts.push(this); }
+    setState(state) { this.state = state; this.dispatchEvent(new Event("statechange")); }
     decodeAudioData(data) { return decodeHook ? decodeHook(data) : Promise.resolve({ duration: .5 }); }
     async close() { this.state = "closed"; }
     createBufferSource() {
@@ -241,5 +244,121 @@ test("joint acceptance candidate keeps delayed scene movement and expired local 
   assert.equal(fake.sources[0].started, true);
   fake.sources[0].onended();
   await next;
+  await player.close();
+});
+
+test("local replay interruption cleans up without counting the pending section and retries only on explicit action", async t => {
+  const fake = fakeBrowser(t);
+  const completed = [], requests = [];
+  const play = (player, chunks) => playLocalReplay(chunks,
+    async chunk => { requests.push(chunk); return sample; },
+    (audio, scheduled) => player.enqueue(audio, scheduled, 1, { failOnInterruption: true }),
+    () => true, n => completed.push(n));
+  const player = new OrderedAudioPlayback();
+  const first = play(player, ["Bir", "İki", "Üç"]);
+  const interrupted = assert.rejects(first, BrowserAudioInterrupted);
+  await flush();
+  fake.sources[0].onended();
+  await flush();
+  assert.deepEqual(completed, [1]);
+  const lateEnded = fake.sources[1].onended;
+  fake.contexts[0].setState("interrupted");
+  await interrupted;
+  assert.equal(fake.sources[1].stops, 1);
+  assert.equal(fake.sources[1].disconnected, 1);
+  assert.equal(fake.analysers[1].disconnected, 1);
+  assert.equal(fake.energies.at(-1), 0);
+  assert.equal(fake.frames.size, 0);
+  lateEnded();
+  fake.contexts[0].setState("running");
+  await flush();
+  assert.equal(fake.sources.length, 2);
+  assert.deepEqual(completed, [1]);
+  assert.deepEqual(requests, ["Bir", "İki", "Üç"]); // Third was prefetched, but not played.
+  await player.close();
+  const replacement = new OrderedAudioPlayback();
+  const retried = play(replacement, ["İki", "Üç"]);
+  await flush();
+  fake.sources[2].onended();
+  await flush();
+  fake.sources[3].onended();
+  await retried;
+  assert.deepEqual(requests, ["Bir", "İki", "Üç", "İki", "Üç"]);
+  await replacement.close();
+});
+
+test("replay does not launch a buffer in an already interrupted context", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback();
+  await player.prepare();
+  fake.contexts[0].setState("interrupted");
+  await assert.rejects(player.enqueue(sample, () => assert.fail("unexpected start"), 1, { failOnInterruption: true }),
+    error => error instanceof BrowserAudioInterrupted && error.message === "Tarayıcıdaki ses oynatma kesildi.");
+  assert.equal(fake.sources[0].started, false);
+  assert.equal(fake.sources[0].disconnected, 1);
+  await player.close();
+});
+
+test("only explicit reply replay opts in and exposes the current section for explicit retry", () => {
+  const read = relative => readFileSync(new URL(relative, import.meta.url), "utf8");
+  const hook = read("../src/voice/useSpeechReplay.ts");
+  assert.match(hook, /rate, \{ failOnInterruption: true, replayPreparation: \{ signal: session.abort.signal \} \}/);
+  assert.match(hook, /const retry = \{ \.\.\.position, next \}/);
+  assert.match(hook, /instanceof BrowserAudioInterrupted[\s\S]*?Bölüm \$\{start \+ next \+ 1\}[\s\S]*?Bu bölümden yeniden deneyebilirsin/);
+});
+
+test("late buffer decoding cannot advance the local section or keep the pipeline busy", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback(), controller = new AbortController();
+  const completed = [], requested = [];
+  let finishDecode, count = 0;
+  fake.decode(() => ++count === 2 ? new Promise(resolve => { finishDecode = resolve; })
+    : Promise.resolve({ duration: .5 }));
+  const replay = (target, parts, deadlineMs) => playLocalReplay(parts,
+    async part => { requested.push(part); return sample; },
+    (audio, scheduled) => target.enqueue(audio, scheduled, 1, {
+      failOnInterruption: true, replayPreparation: { signal: controller.signal, deadlineMs },
+    }), () => !controller.signal.aborted, n => completed.push(n));
+  const pending = replay(player, ["Bir", "İki", "Üç"], 12);
+  const deadline = assert.rejects(pending, error => error instanceof ReplayAudioBufferDeadline &&
+    error.message === "Tarayıcı bu bölümün sesini zamanında hazırlamadı.");
+  await flush();
+  assert.equal(fake.sources.length, 1);
+  // A buffer that has already started has no decode timeout.
+  await new Promise(resolve => setTimeout(resolve, 16));
+  fake.sources[0].onended();
+  await deadline;
+  assert.deepEqual(completed, [1]);
+  assert.deepEqual(requested, ["Bir", "İki"]);
+  finishDecode({ duration: .5 });
+  await flush();
+  assert.equal(fake.sources.length, 1);
+  await player.close();
+  const replacement = new OrderedAudioPlayback();
+  const retried = replay(replacement, ["İki", "Üç"], 1000);
+  await flush();
+  fake.sources[1].onended();
+  await flush();
+  fake.sources[2].onended();
+  await retried;
+  assert.deepEqual(requested, ["Bir", "İki", "İki", "Üç"]);
+  await replacement.close();
+});
+
+test("cancel aborts a pending replay decode and late bytes cannot start sound", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback(), abort = new AbortController();
+  let resolveDecode;
+  fake.decode(() => new Promise(resolve => { resolveDecode = resolve; }));
+  const pending = player.enqueue(sample, () => assert.fail("late buffer"), 1, {
+    replayPreparation: { signal: abort.signal, deadlineMs: 1000 },
+  });
+  const result = assert.rejects(pending, { name: "AbortError" });
+  await flush();
+  abort.abort();
+  await result;
+  resolveDecode({ duration: .5 });
+  await flush();
+  assert.equal(fake.sources.length, 0);
   await player.close();
 });
