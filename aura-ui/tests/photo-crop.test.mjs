@@ -38,6 +38,9 @@ test("copy preview and synchronous PNG export share the applied crop, not draft 
   const panel = readFileSync(new URL("../src/components/OfflinePhotoStudio.tsx", import.meta.url), "utf8");
   assert.equal((panel.match(/drawPhotoCopy\(canvas, source, settings, crop, orientation, effectiveFrame, reflection\)/g) ?? []).length, 2);
   assert.match(panel, /drawPhotoCopy\(canvas, source, settings, crop, orientation, effectiveFrame, reflection\)[^\n]*\n\s*canvas.toBlob/);
-  assert.match(panel, /validCrop && setCrop\(validCrop\)/);
+  assert.match(panel, /onClick=\{\(\) => \{ if \(validCrop\) \{ [^}]*setCrop\(validCrop\); \} \}\}>Kırpmayı önizle/);
+  const review = panel.slice(panel.indexOf("<TransparentCropControl source="), panel.indexOf("{trimNotice?.source"));
+  assert.match(review, /setCropDraft\(result\.crop\)/);
+  assert.doesNotMatch(review, /\bsetCrop\(/);
   assert.match(panel, /Kırpmayı geri al/);
 });
