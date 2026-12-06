@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import { measureStillRegion, readOrthographicStill } from "../src/spatial/orthographicStill.ts";
 import { DEMO_VIEWS, estimateOrthographicEnvelope } from "../src/spatial/orthographicEnvelope.ts";
 
@@ -53,6 +54,7 @@ test("actual Vite entry renders source labeling, bounded projection overlay and 
     const { StillRegionOverlay } = await server.ssrLoadModule("/src/components/OrthographicStillRegion.tsx");
     const render = (component, props) => renderToStaticMarkup(React.createElement(component, props));
     assert.match(render(Panel), /Dosya bu cihazda kalır/);
+    assert.match(render(Panel), /farklı dosyalar da kamera açısını kanıtlamaz/);
     assert.doesNotMatch(render(Panel), /<svg|<image|<video/);
     const overlay = render(StillRegionOverlay, { url: "blob:local-test", image: dims, region });
     assert.match(overlay, /x="4" y="8" width="160" height="100"/);
@@ -60,5 +62,22 @@ test("actual Vite entry renders source labeling, bounded projection overlay and 
     const outcome = estimateOrthographicEnvelope(20, DEMO_VIEWS);
     assert.match(render(OrthographicEnvelopeResult, { outcome, sample: false, sources: { front: dims } }),
       /Ön: yerel PNG’de işaretlenen bölge \(200 × 150 piksel kaynak\)/);
+    const repeated = render(OrthographicEnvelopeResult, { outcome: { kind: "duplicate-source", first: "front", repeated: "top" }, sample: false });
+    assert.match(repeated, /Ön ve Üst görünüşte\s*aynı PNG kullanılıyor/);
+    assert.match(repeated, /çevre kutusu oluşturulmadı/);
+    assert.doesNotMatch(repeated, /<svg|Çevre kutusu sonucu/);
   } finally { await server.close(); }
+});
+
+test("production calculation keeps imported identity through numeric correction and clears committed PNG rows at panel close", () => {
+  const panel = readFileSync(new URL("../src/components/LocalOrthographicEnvelope.tsx", import.meta.url), "utf8");
+  const picker = readFileSync(new URL("../src/components/OrthographicStillRegion.tsx", import.meta.url), "utf8");
+  assert.match(picker, /setPicked\(\{ url, dimensions: result\.source \}\)/);
+  assert.match(picker, /onMeasure\(measured, picked\.dimensions\);\s*clear\(\);/);
+  assert.match(panel, /OrthographicStillRegion key=\{`\$\{stillView\}:\$\{pickerVersion\}`\}/);
+  assert.match(panel, /if \(sources\[id\]\) cleared\[id\] = stringViews\(\)\[id\];[\s\S]*?setSources\(\{\}\);\s*invalidate\(\);/);
+  assert.match(panel, /estimateSourcedOrthographicEnvelope\(parseMeasurement\(reference\), \{[^}]*\}, sources\)\)/);
+  assert.match(panel, /\[field\]: value \} \}\)\);\s*invalidate\(\);/);
+  assert.match(panel, /outcome\?\.kind === "envelope" && mockupOpen === "measured"/);
+  assert.doesNotMatch(panel + picker, /localStorage|sessionStorage|indexedDB|fetch\(/);
 });

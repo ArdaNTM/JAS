@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { measureStillRegion, readOrthographicStill, STILL_FIELDS, type StillDimensions, type StillRegion } from "../spatial/orthographicStill";
+import { measureStillRegion, readOrthographicStill, STILL_FIELDS, type StillDimensions, type StillRegion, type StillSource } from "../spatial/orthographicStill";
 import type { ViewMeasurement } from "../spatial/orthographicEnvelope";
 
 const label: Readonly<Record<typeof STILL_FIELDS[number], string>> = {
@@ -34,11 +34,11 @@ export function StillRegionOverlay({ url, image, region, onPoint }: {
   </svg>;
 }
 
-export default function OrthographicStillRegion({ onMeasure }: { onMeasure: (measurement: ViewMeasurement, source: StillDimensions) => void }) {
+export default function OrthographicStillRegion({ onMeasure }: { onMeasure: (measurement: ViewMeasurement, source: StillSource) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
   const objectUrl = useRef<string | null>(null);
-  const [picked, setPicked] = useState<{ url: string; dimensions: StillDimensions } | null>(null);
+  const [picked, setPicked] = useState<{ url: string; dimensions: StillSource } | null>(null);
   const [notice, setNotice] = useState("");
   const [values, setValues] = useState(blank);
   const [point, setPoint] = useState<string | null>(null);
@@ -72,7 +72,7 @@ export default function OrthographicStillRegion({ onMeasure }: { onMeasure: (mea
     try {
       const url = URL.createObjectURL(result.image);
       objectUrl.current = url;
-      setPicked({ url, dimensions: result.dimensions });
+      setPicked({ url, dimensions: result.source });
       setNotice("");
     } catch { setNotice("Bu cihazda PNG önizlemesi açılamadı."); }
   }
