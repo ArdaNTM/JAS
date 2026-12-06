@@ -33,7 +33,7 @@ html:has(.hud-root),body:has(.hud-root),body:has(.hud-root) #root {
 .hud-region-reticle:after{content:"";position:absolute;left:50%;top:-9px;width:1px;height:45px;background:#7ef7fc70}
 .hud-sweep{position:absolute;z-index:1;left:0;right:0;top:0;height:2px;background:#59f8ff95;box-shadow:0 0 35px 9px #02bfff4a;animation:aura-sweep 2.3s linear infinite alternate}
 .hud-hint{position:absolute;bottom:19px;left:27px;color:#4299aa;font-size:9px;letter-spacing:.13em}
-.hud-command{position:absolute;z-index:20;right:25px;bottom:32px;width:min(350px,90vw);display:flex;flex-direction:column;gap:9px;padding:17px;background:#031423f2;backdrop-filter:blur(14px);border:1px solid #41dfff;box-shadow:0 0 35px #00cbf933;border-radius:8px;pointer-events:auto}
+.hud-command{position:absolute;z-index:20;box-sizing:border-box;max-height:calc(100% - 48px);overflow:auto;right:25px;bottom:32px;width:min(350px,90vw);display:flex;flex-direction:column;gap:9px;padding:17px;background:#031423f2;backdrop-filter:blur(14px);border:1px solid #41dfff;box-shadow:0 0 35px #00cbf933;border-radius:8px;pointer-events:auto}
 .hud-command header{display:flex;align-items:center;justify-content:space-between;color:#87effb;font-size:11px;letter-spacing:.12em}
 .hud-command label{font-size:9px;color:#5bcadd;letter-spacing:.1em}
 .hud-command input{box-sizing:border-box;display:block;width:100%;margin-top:5px;padding:9px;background:#091e30;border:1px solid #2a8097;color:#e1fcff;outline:none;border-radius:4px}

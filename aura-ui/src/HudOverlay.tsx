@@ -4,6 +4,9 @@ import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
 import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
 import { classifyCreativeScene } from "./components/creativeScenes";
+import HudCommandControls from "./components/HudCommandControls";
+import { activeHudCaptureSession, describeHudBriefingRows, HudRequestFailure, hudRequestError, type HudCaptureSession } from "./components/hudCommandState";
+import { astralAttestorLabel } from "./components/AstralAttestorHealth";
 import HudGameStudio from "./components/HudGameStudio";
 import HudPanelNavigator from "./components/HudPanelNavigator";
 import { focusVisibleHudPanel, settleHudDismissal, type HudDismissal } from "./components/hudPanelFocus";
@@ -49,19 +52,12 @@ declare global {
     minimize?: () => Promise<void>; maximize?: () => Promise<void>; close?: () => Promise<void>;
   }; }
 }
-type HttpError = { detail?: string | { code?: string } };
 async function postHUD<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(path, {
     method: "POST", headers: { "Content-Type": "application/json" },
     credentials: "same-origin", body: JSON.stringify(body),
   });
-  if (!response.ok) {
-    const payload = await response.json().catch(() => ({})) as HttpError;
-    const code = typeof payload.detail === "object" ? payload.detail.code : payload.detail;
-    throw new Error((response.status === 403 ? "Yetki reddedildi" :
-      response.status === 503 ? "Core özelliği kullanılamıyor" :
-      "ScreenRead HTTP " + response.status) + (code ? " — " + code : ""));
-  }
+  if (!response.ok) throw hudRequestError(response.status);
   return response.json() as Promise<T>;
 }
 
@@ -92,7 +88,7 @@ function Schematic({ title }: { title: string }) {
       <circle cx="85" cy="102" r="20" /><circle cx="251" cy="102" r="20" />
       <path d="M145 42 L145 70 M39 77 L65 77 M270 77 L290 77" />
     </svg>
-    <span>ILLUSTRATIVE WIREFRAME · NOT AN IDENTIFIED MODEL</span>
+    <span>TEMSİLİ ÇİZİM · NESNENİN KİMLİĞİ DOĞRULANMADI</span>
   </div>;
 }
 
@@ -105,7 +101,7 @@ export default function HudOverlay() {
   const [error, setError] = useState("");
   const [continuous, setContinuous] = useState<ContinuousEvolutionStatus | null>(null);
   const [continuousBusy, setContinuousBusy] = useState(false);
-  const [trusted, setTrusted] = useState<{ token: string; until: number; remaining: number } | null>(null);
+  const [trusted, setTrusted] = useState<HudCaptureSession | null>(null);
   const panelArticles = useRef(new Map<string, HTMLElement>());
   const panelNavigator = useRef<HTMLSelectElement>(null);
   const emptyPanelStatus = useRef<HTMLParagraphElement>(null);
@@ -142,7 +138,7 @@ export default function HudOverlay() {
       setContinuous(await setContinuousEvolution(continuous.state !== "RUNNING"));
       setError("");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Kendini geliştirme durumu değiştirilemedi");
+      setError("Kendini geliştirme durumu değiştirilemedi.");
     } finally {
       setContinuousBusy(false);
     }
@@ -154,7 +150,7 @@ export default function HudOverlay() {
       await postHUD<{ status: string }>("/api/hud/panel",
         { title: name.trim().slice(0, 100), kind: "object" });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Panel gösterilemedi");
+      setError(cause instanceof HudRequestFailure ? cause.message : "Panel gösterilemedi.");
     }
   }, []);
 
@@ -166,14 +162,14 @@ export default function HudOverlay() {
     try {
       await postHUD<{ status: string }>("/api/hud/panel", { title: bounded, kind });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Görselleştirme paneli açılamadı");
+      setError(cause instanceof HudRequestFailure ? cause.message : "Görselleştirme paneli açılamadı.");
     }
   }, []);
 
-  const readScreen = useCallback(async (prompt: string, session?: { token: string; until: number; remaining: number }) => {
+  const readScreen = useCallback(async (prompt: string, session?: HudCaptureSession) => {
     setError(""); setScanning(true);
     try {
-      const usable = session && session.remaining > 0 && Date.now() < session.until ? session : null;
+      const usable = activeHudCaptureSession(session ?? null, Date.now());
       const result = await postHUD<{ description: string; regions?: Region[]; bounding_boxes_verified: false }>(
         "/api/hud/screen/read",
         { prompt: prompt.slice(0, 400), confirmed: true,
@@ -195,12 +191,12 @@ export default function HudOverlay() {
         }
       } else {
         await window.auraDesktop?.hudPublishPanel?.({
-          title: "SCREENREAD / LOCAL VLM", kind: "vision",
+          title: "YEREL EKRAN İNCELEMESİ", kind: "vision",
           copy: result.description.slice(0, 4000),
         });
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "ScreenRead başarısız");
+      setError(cause instanceof HudRequestFailure ? cause.message : "Ekran incelenemedi.");
       if (session) setTrusted(null);
     } finally { setScanning(false); }
   }, []);
@@ -213,15 +209,11 @@ export default function HudOverlay() {
       const data = await response.json() as { plan?: unknown; alerts?: unknown };
       for (const [title, rows] of [["Günün Planı", data.plan], ["Kritik Uyarılar", data.alerts]] as const) {
         if (!Array.isArray(rows)) throw new Error("Geçersiz günlük özet");
-        const copy = rows.slice(0, 12).map(row => {
-          if (!row || typeof row.goal !== "string" || typeof row.state !== "string") return "";
-          return row.goal.slice(0, 240) + " · " + row.state.slice(0, 40) +
-            (typeof row.reason === "string" ? " · " + row.reason.slice(0, 40) : "");
-        }).filter(Boolean).join("\n") || "Kayıt yok.";
+        const copy = describeHudBriefingRows(rows);
         await window.auraDesktop?.hudPublishPanel?.({ title, kind: "briefing", copy: copy.slice(0, 4000) });
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Günlük özet başarısız");
+      setError("Günlük özet alınamadı.");
     }
   };
 
@@ -244,7 +236,7 @@ export default function HudOverlay() {
       if (session && Date.now() < session.until && session.remaining > 0) {
         void readScreen(command, session);
       } else {
-        setError("Ekran okumak için kontrol panelinden Trusted Session başlatın veya tek-seferlik onay verin.");
+        setError("Ekran okumak için masaüstü denetimlerinden oturum aç veya bir defalık onay ver.");
       }
     } else {
       setQuestion(command.slice(0, 400));
@@ -291,7 +283,7 @@ export default function HudOverlay() {
       setTrusted({ token: response.token, until: Date.now() + response.expires_in * 1000,
         remaining: response.captures_remaining });
       setError("");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Oturum açılamadı"); }
+    } catch (cause) { setError(cause instanceof HudRequestFailure ? cause.message : "Ekran okuma oturumu açılamadı."); }
   };
   const revokeTrusted = async () => {
     const session = trustedRef.current;
@@ -331,7 +323,18 @@ export default function HudOverlay() {
 
 
   const isPrimary = Boolean(scene?.primary);
-  const activeSession = trusted && trusted.until > Date.now() && trusted.remaining > 0 ? trusted : null;
+  const activeSession = activeHudCaptureSession(trusted, Date.now());
+  useEffect(() => {
+    if (!trusted) return;
+    if (!activeHudCaptureSession(trusted, Date.now())) {
+      setTrusted(current => current === trusted ? null : current);
+      return;
+    }
+    const timer = window.setTimeout(
+      () => setTrusted(current => current === trusted ? null : current),
+      Math.min(90_000, Math.max(0, trusted.until - Date.now())));
+    return () => window.clearTimeout(timer);
+  }, [trusted]);
 
   return <div className={"hud-root hud-canvas" + (scanning ? " is-scanning" : "")}>
     <div className="hud-identity">
@@ -348,8 +351,8 @@ export default function HudOverlay() {
           </span>{" "}KENDİNİ GELİŞTİRME
           {continuous && <small>
             {continuous.scanned_candidates} TARANAN · {continuous.queued_packages} KUYRUKTA · {continuous.active_count} AKTİF
-            <span title={continuous.attestor_health?.last_error || "Bağımsız doğrulayıcı telemetrisi; yetkilendirme kanıtı değildir"}>
-              {" · ATTESTOR: "}{continuous.attestor_health?.state ?? "UNKNOWN"}
+            <span title="Bağımsız doğrulayıcı durumu; işlem izni göstermez.">
+              {" · Doğrulayıcı: "}{astralAttestorLabel(continuous.attestor_health?.state)}
             </span>
           </small>}
         </button>
@@ -414,36 +417,16 @@ export default function HudOverlay() {
         panel.kind === "briefing" ? "GÖREV DURUMU · SALT OKUNUR" : panel.media ? "KAYNAKLI GÖRSEL · ATIF YUKARIDA" : "TEMSİLİ GÖSTERİM"}</footer>
     </article>)}
     <div className="hud-hint">CTRL + ALT + H · {scene?.interactive ? "ETKİLEŞİM AÇIK" : "TIKLAMA MASAÜSTÜNE GEÇER"}</div>
-    {isPrimary && scene?.interactive && <section className="hud-command" aria-label="AURA HUD denetim paneli">
-      <header><strong>AURA / SPATIAL CONTROL</strong>
-        <button onClick={() => void window.auraDesktop?.hudSetInteractive?.(false)}>CLOSE</button></header>
-      <label>GÖRSEL NESNE / NESNELER <input maxLength={100} value={topic}
-        onChange={e => setTopic(e.target.value)} /></label>
-      <button onClick={() => splitShowRequest(topic).forEach(name => void publishObject(name))}>
-        GÖRSEL BUL + HOLOGRAM AÇ</button>
-      <button onClick={() => void publishVisualization(topic, "hologram")}>3D HOLOGRAM</button>
-      <button onClick={() => void publishVisualization(topic, "game")}>GAME STUDIO</button>
-      <small>Görsel araması yalnızca açık isteğinizle Wikimedia Commons'a gider.</small>
-      <button onClick={() => void showBriefing()}>GÜNÜN PLANI / KRİTİK UYARILAR</button>
-      <label>SCREENREAD QUESTION <input maxLength={400} value={question}
-        onChange={e => setQuestion(e.target.value)} /></label>
-      <button disabled={scanning} onClick={() => void readScreen(question, activeSession ?? undefined)}>
-        {scanning ? "SCANNING..." : "EKRANI ONAYLA + OKU"}</button>
-      <button onClick={() => activeSession ? void revokeTrusted() : void armTrusted()}>
-        {activeSession ? "TRUSTED SESSION İPTAL · " + activeSession.remaining + " KALDI" :
-          "TRUSTED SESSION AÇ · 90S / 3 OKUMA"}
-      </button>
-      <small>Yetenek gelişimi yalnızca Owner imzası ve bağımsız attestasyonla etkinleşir.</small>
-      <button onClick={() => voice.state === "recording" ? voice.stop() : voice.start()}>
-        {voice.state === "recording" ? "KAYDI DURDUR" : "BAS-KONUŞ"}</button>
-      <button aria-pressed={wake.active} onClick={() => wake.active ? wake.stop() : void wake.start()}>
-        {wake.active ? "MİKROFONU KAPAT" : "AURA WAKE PHRASE / OPT-IN"}
-      </button>
-      <small>{wake.active ? "MIC ON · YEREL STT" : "MIC OFF"}
-        {" · "}
-        {activeSession ? "TRUSTED CAPTURE ACTIVE" : "CAPTURE REQUIRES NATIVE APPROVAL"}</small>
-      <small>Ses tek başına yeni ekran yetkisi vermez. Trusted Session otomatik yenilenmez.</small>
-      {error && <div role="alert" className="hud-error">{error}</div>}
-    </section>}
+    {isPrimary && scene?.interactive && <HudCommandControls
+      topic={topic} question={question} scanning={scanning} sessionRemaining={activeSession?.remaining}
+      recording={voice.state === "recording"} wakeActive={wake.active} error={error}
+      onClose={() => void window.auraDesktop?.hudSetInteractive?.(false)} onTopic={setTopic} onQuestion={setQuestion}
+      onImage={() => splitShowRequest(topic).forEach(name => void publishObject(name))}
+      onHologram={() => void publishVisualization(topic, "hologram")}
+      onGame={() => void publishVisualization(topic, "game")} onBriefing={() => void showBriefing()}
+      onRead={() => void readScreen(question, activeSession ?? undefined)}
+      onSession={() => activeSession ? void revokeTrusted() : void armTrusted()}
+      onRecord={() => voice.state === "recording" ? voice.stop() : voice.start()}
+      onWake={() => wake.active ? wake.stop() : void wake.start()} />}
   </div>;
 }
