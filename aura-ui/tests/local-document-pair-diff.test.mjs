@@ -16,7 +16,7 @@ test("actual selected TXT/Markdown source lines preserve previous/new numbering"
   const [before, after] = await files("Başlık\r\nTekrar\r\nEski ölçü\r\nTekrar\r\nDipnot",
     "Başlık\nTekrar\nYeni ölçü\nTekrar\nDipnot\nSon");
   const result = compareDocumentPair(before, after);
-  assert.deepEqual(result, { before: 1, after: 2, visible: [
+  assert.deepEqual({ ...result, visible: result.visible.map(({ changed, ...line }) => line) }, { before: 1, after: 2, visible: [
     { kind: "before", line: 3, text: "Eski ölçü", shortened: false },
     { kind: "after", line: 3, text: "Yeni ölçü", shortened: false },
     { kind: "after", line: 6, text: "Son", shortened: false },
@@ -58,5 +58,48 @@ test("real Turkish Vite pair view requires explicit selection and escapes source
     assert.match(html, /Çıkarılmış · Satır 1/);
     assert.match(html, /&lt;img&gt;/);
     assert.doesNotMatch(html, /<img>/);
+  } finally { await server.close(); }
+});
+
+test("visible isolated replacement highlights whole Turkish words and complete graphemes", async () => {
+  const result = compareDocumentPair(...await files(
+    "Aynı\nÇap: kırk mm\nAyırıcı\nRenk: 👩‍🔬 örneği\nSon",
+    "Aynı\nÇap: kırk beş mm\nAyırıcı\nRenk: 👨‍🔬 örneği\nSon",
+  ));
+  const selected = result.visible.map(change => change.changed
+    ? change.text.slice(change.changed.start, change.changed.end) : null);
+  assert.deepEqual(selected, [null, "beş ", "👩‍🔬", "👨‍🔬"]);
+});
+
+test("multi-line and clipped hunk never guesses a paired substring", async () => {
+  const result = compareDocumentPair(...await files(
+    "Ayrı\nÖlçü eski\nÖlçü daha eski\n" + "Başlık " + "x".repeat(280) + "\nBitir",
+    "Ayrı\nÖlçü yeni\nÖlçü en yeni\n" + "Başlık " + "y".repeat(280) + "\nBitir",
+  ));
+  assert.equal(result.visible.length, 6);
+  assert.ok(result.visible.every(change => !change.changed));
+  const clipped = compareDocumentPair(...await files(
+    "a\n".repeat(79) + "Ölçü eski",
+    "Ölçü yeni",
+  ));
+  assert.equal(clipped.visible.length, 80);
+  assert.ok(clipped.visible.every(change => !change.changed));
+});
+
+test("Turkish inline review exposes escaped changes as accessible marks", async () => {
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createServer } = await import("vite");
+  const server = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), configFile: false,
+    server: { middlewareMode: true, ws: false }, appType: "custom", esbuild: { jsx: "automatic" } });
+  try {
+    const { PairDiffResults } = await server.ssrLoadModule("/src/components/LocalDocumentPairDiff.tsx");
+    const result = compareDocumentPair(...await files("Ölçü: <kırk> mm", "Ölçü: <elli> mm"));
+    const html = renderToStaticMarkup(createElement(PairDiffResults, { beforeName: "önce.md", afterName: "sonra.md", result }));
+    assert.match(html, /değişen metin ayrıca vurgulanır/);
+    assert.equal((html.match(/<mark /g) ?? []).length, 2);
+    assert.match(html, /Değişen bölüm: <\/span>kırk/);
+    assert.match(html, /&lt;<mark/);
+    assert.doesNotMatch(html, /<elli>/);
   } finally { await server.close(); }
 });
