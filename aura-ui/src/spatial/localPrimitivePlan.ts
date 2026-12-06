@@ -48,6 +48,17 @@ export function primitivePartId(index: number) { return `parca-${index + 1}`; }
 const revision = new RegExp(
   `^(genişlik|genişliğini|yükseklik|yüksekliğini|derinlik|derinliğini|çap|çapını|[xyz] merkezi(?:ni)?) (${number}) (?:mm|milimetre)(?: (?:yap|ayarla))?$`, "u",
 );
+const positionRevision = /^(?:merkez|merkezini) (.+?) (?:mm|milimetre)(?: (?:yap|ayarla))?$/u;
+const coordinate = new RegExp(`^${number}$`, "u");
+
+function parsePrimitiveCenter(values: readonly string[]): Triple | null {
+  if (values.length !== 3) return null;
+  const clean = values.map(value => value.trim().replace(/^−/u, "-"));
+  if (!clean.every(value => coordinate.test(value))) return null;
+  const [x, y, z] = clean.map(mm);
+  return [x, y, z].every(value => Math.abs(value) <= 250) ? [x, y, z] : null;
+}
+
 const typedFields = new Map([
   ["genişliğini", "genişlik"], ["yüksekliğini", "yükseklik"],
   ["derinliğini", "derinlik"], ["çapını", "çap"],
@@ -58,10 +69,18 @@ export function reviewPrimitivePart(base: PlanHistory, id: string, raw: string):
   const current = base.current;
   if (!current || !raw || raw.length > 64 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(raw)) return null;
   const index = current.findIndex((_, i) => primitivePartId(i) === id);
-  const [, fieldText, input] = revision.exec(raw.normalize("NFC").toLocaleLowerCase("tr-TR").trim()) ?? [];
-  if (index < 0 || !fieldText || !input) return null;
-  const field = typedFields.get(fieldText) ?? fieldText;
+  if (index < 0) return null;
   const part = current[index];
+  const clean = raw.normalize("NFC").toLocaleLowerCase("tr-TR").trim();
+  const placement = positionRevision.exec(clean);
+  if (placement) {
+    const center = parsePrimitiveCenter(placement[1].split(/[x×]/u));
+    if (!center || center.every((value, axis) => value === part.center[axis])) return null;
+    return replacePrimitivePart(base, current, index, { ...part, center });
+  }
+  const [, fieldText, input] = revision.exec(clean) ?? [];
+  if (!fieldText || !input) return null;
+  const field = typedFields.get(fieldText) ?? fieldText;
   const value = mm(input);
   const dimensions: [number, number, number] = [...part.dimensions];
   const center: [number, number, number] = [...part.center];
@@ -77,14 +96,16 @@ export function reviewPrimitivePart(base: PlanHistory, id: string, raw: string):
     dimensions[axis] = value;
     if (field === "çap") dimensions[2] = value;
   }
-  const edited = { ...part, dimensions, center };
+  return replacePrimitivePart(base, current, index, { ...part, dimensions, center });
+}
+
+function replacePrimitivePart(base: PlanHistory, current: PrimitivePlan, index: number, edited: Part): PlanReview | null {
   if (!fitsPrimitivePlan(edited, current.filter((_, i) => i !== index))) return null;
   return { base, next: current.map((item, i) => i === index ? edited : item) };
 }
 
 export type DuplicatePartReview = Readonly<{ kind: "ready"; plan: PlanReview; newId: string }>
   | Readonly<{ kind: "part" | "limit" | "position" | "overlap" }>;
-const coordinate = new RegExp(`^${number}$`, "u");
 
 /** Append a copy at an explicit model-space point. Existing slot IDs and parts are unchanged. */
 export function reviewPrimitiveDuplicate(base: PlanHistory, id: string, xyz: readonly [string, string, string]): DuplicatePartReview {
@@ -92,11 +113,9 @@ export function reviewPrimitiveDuplicate(base: PlanHistory, id: string, xyz: rea
   const source = current?.find((_, i) => primitivePartId(i) === id);
   if (!current || !source) return { kind: "part" };
   if (current.length >= 4) return { kind: "limit" };
-  const clean = xyz.map(value => value.trim().replace(/^−/u, "-"));
-  if (!clean.every(value => coordinate.test(value))) return { kind: "position" };
-  const [x, y, z] = clean.map(mm);
-  if ([x, y, z].some(value => Math.abs(value) > 250)) return { kind: "position" };
-  const copy: Part = { ...source, center: [x, y, z] };
+  const center = parsePrimitiveCenter(xyz);
+  if (!center) return { kind: "position" };
+  const copy: Part = { ...source, center };
   if (!fitsPrimitivePlan(copy, current)) return { kind: "overlap" };
   return { kind: "ready", plan: { base, next: [...current, copy] }, newId: primitivePartId(current.length) };
 }

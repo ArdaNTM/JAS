@@ -19,10 +19,10 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   const report = JSON.parse(output);
   assert.equal(report.comparedToAstra, false);
   assert.deepEqual(report.results.find(t => t.id === "ES-024").actual.profiles.map(p => p.concave), [false, true]);
-  assert.equal(report.results.length, 81);
+  assert.equal(report.results.length, 82);
   assert.equal(report.results.length, engineeringTasks.length);
   assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 42);
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 39);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 40);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");
@@ -48,6 +48,9 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.deepEqual(report.results.find(t => t.id === "ES-081").actual, {
     added: { id: "parca-3", centerMm: [-7.25, 32, 18.5], sizeMm: [10, 12, 10] },
     restoredIds: ["parca-1", "parca-2"], overlapRejected: true,
+  });
+  assert.deepEqual(report.results.find(t => t.id === "ES-082").actual, {
+    movedCenterMm: [30.25, 30, -0.5], restoredCenterMm: [-30, -30, 0], otherCentersUnchanged: true,
   });
   assert.deepEqual(report.results.find(t => t.id === "ES-075").actual.reopenedWidthsMm, [[40, 38.5, 20], [40, 30, 20]]);
   assert.deepEqual(report.results.find(t => t.id === "ES-076").actual.reopenedWidthsMm, [[40, 34.5, 20], [40, 30, 20]]);

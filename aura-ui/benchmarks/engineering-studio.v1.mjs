@@ -81,6 +81,7 @@ const rows = [
   ["ES-079", "montaj", "otomatik", "Aynı ölçüde iki ayrı kutu", "Ön görünümde bir kutunun çizgisine tıkla, sonra örtüşecek açıya çevir.", "Ayrık çizgide sabit kimlik bulunur; örtüşen çizgide seçim belirtilmez, geometri değişmez.", "Gerçek iki ağ, iki ortak izdüşüm ve ekran dönüşümü"],
   ["ES-080", "montaj", "otomatik", "Aynı renkli, ayrık iki kutu", "Görünüm çizgisinden ikinci parçayı düzenleyiciye al, genişliği 26 mm yap, onayla ve geri al.", "Seçim ve önizleme ağları değiştirmez; onay yalnız ikinci parçayı genişletir; önceki seçim geri alma sonrası geçersizdir.", "Üç ayrı yeniden açılan yerel GLB ve revizyon kimliği"],
   ["ES-081", "montaj", "otomatik", "Ayrık kutu ve silindir kompozisyonu", "Silindiri −7,25 × 32 × 18,5 mm merkezine kopyala, incele, onayla ve geri al.", "Çakışan kopya reddedilir; yeni silindir üçüncü sırada, önceki kimlikler ve kaynak ölçüleri korunur.", "Yerel proje dosyası, bağımsız GLTFLoader dünya sınırları ve geri alınan GLB"],
+  ["ES-082", "montaj", "otomatik", "Üç ayrı kutu ve tek eksenli taslakta iki engel", "İlk kutunun üç merkezini Türkçe yazıyla ve düzeltilen ses metniyle tek revizyonda taşı.", "Geçerli son yerleşim açık onayla uygulanır; diğer kimlikler, geri alma ve kayıt korunur.", "Yerel proje dosyası, bağımsız GLTFLoader dünya sınırları ve eski ses revizyonu"],
 ];
 
 export const engineeringTasks = Object.freeze(rows.map(([id, area, evidence, fixture, input, check, artifact]) =>

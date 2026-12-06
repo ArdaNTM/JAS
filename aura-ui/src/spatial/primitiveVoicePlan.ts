@@ -14,7 +14,7 @@ function unsignedWords(words: string): number | null {
 }
 
 function measure(value: string): string | null {
-  const clean = value.trim();
+  const clean = value.trim().replace(/^−/u, "-");
   if (/^-?(?:0|[1-9]\d{0,2})(?:[,.]\d{1,2})?$/u.test(clean)) return clean;
   const signed = clean.startsWith("eksi ");
   const [whole, fraction, ...extra] = (signed ? clean.slice(5) : clean).split(" virgül ");
@@ -28,6 +28,8 @@ function measure(value: string): string | null {
     : tensWords !== null && tensWords >= 10 && tensWords <= 99 ? String(tensWords) : null;
   return decimal === null ? null : (signed ? "-" : "") + size + "," + decimal;
 }
+
+const splitMeasures = (value: string) => value.split(/\s*[x×]\s*| çarpı /u).map(measure);
 
 const part = /^(mavi|sarı|yeşil|kırmızı) (kutu|silindir) (.+?) (?:mm|milimetre)[ ,;:.]+merkez (.+?) (?:mm|milimetre)$/u;
 
@@ -48,8 +50,7 @@ export function canonicalReviewedPrimitivePlan(input: string): string | null {
     const found = part.exec(row);
     if (!found) return null;
     const [, color, kind, sizes, center] = found;
-    const split = (value: string) => value.split(/\s*[x×]\s*| çarpı /u).map(measure);
-    const dimensions = split(sizes), coordinates = split(center);
+    const dimensions = splitMeasures(sizes), coordinates = splitMeasures(center);
     if (dimensions.length !== (kind === "kutu" ? 3 : 2) || coordinates.length !== 3
       || dimensions.includes(null) || coordinates.includes(null)) return null;
     normalized.push(`${color} ${kind} ${dimensions.join(" × ")} mm; merkez ${coordinates.join(" × ")} mm`);
@@ -60,7 +61,7 @@ export function canonicalReviewedPrimitivePlan(input: string): string | null {
 export type ScopedPrimitiveVoicePart = Readonly<{ base: PlanHistory; partId: string; command: string }>;
 
 const ordinals = ["birinci", "ikinci", "üçüncü", "dördüncü"] as const;
-const voicePart = /^(?:(birinci|ikinci|üçüncü|dördüncü|[1-4]\.) parçanın|parça ([1-4])[:,]?) (genişlik|genişliğini|yükseklik|yüksekliğini|derinlik|derinliğini|çap|çapını|[xyz] merkezi(?:ni)?) (.+?) (?:mm|milimetre) (?:yap|ayarla)$/u;
+const voicePart = /^(?:(birinci|ikinci|üçüncü|dördüncü|[1-4]\.) parçanın|parça ([1-4])[:,]?) (genişlik|genişliğini|yükseklik|yüksekliğini|derinlik|derinliğini|çap|çapını|merkez(?:ini)?|[xyz] merkezi(?:ni)?) (.+?) (?:mm|milimetre) (?:yap|ayarla)$/u;
 
 /** Only an explicit numbered part and one bounded millimetre revision. */
 export function scopeReviewedPrimitiveVoicePart(base: PlanHistory, raw: string): ScopedPrimitiveVoicePart | null {
@@ -72,7 +73,9 @@ export function scopeReviewedPrimitiveVoicePart(base: PlanHistory, raw: string):
   const slot = numbered ? Number(numbered) - 1 : ordinal.endsWith(".") ? Number(ordinal.slice(0, -1)) - 1
     : ordinals.findIndex(word => word === ordinal);
   if (slot < 0 || slot > 3) return null;
-  const value = measure(quantity);
+  const isPosition = field === "merkez" || field === "merkezini";
+  const values = isPosition ? splitMeasures(quantity) : null;
+  const value = values ? (values.length === 3 && !values.includes(null) ? values.join(" × ") : null) : measure(quantity);
   if (value === null) return null;
   const draft = { base, partId: primitivePartId(slot), command: `${field} ${value} mm` };
   return previewScopedPrimitiveVoicePart(base, draft) ? draft : null;
