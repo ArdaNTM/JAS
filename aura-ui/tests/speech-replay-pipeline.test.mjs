@@ -84,3 +84,32 @@ test("a prefetched failure is handled without cutting off the current buffer or 
   assert.deepEqual(played, ["ilk"]);
   assert.deepEqual(fetched, ["ilk", "ikinci"]);
 });
+
+test("explicit retry after a prefetched failure resumes at the first uncompleted section", async () => {
+  const chapters = ["Önceki bölüm", "Orta bölüm", "Son bölüm"];
+  const spoken = [];
+  let completed = 0, allowSecond = false;
+  const synth = async text => {
+    if (text === chapters[1] && !allowSecond) throw Error("Yerel sentez hatası");
+    return text;
+  };
+  const play = async (text, started) => { started(); spoken.push(text); };
+  await assert.rejects(playLocalReplay(chapters, synth, play, () => true, count => { completed = count; }), /Yerel sentez hatası/);
+  assert.equal(completed, 1);
+  assert.deepEqual(spoken, [chapters[0]]);
+  allowSecond = true;
+  await playLocalReplay(chapters.slice(completed), synth, play, () => true);
+  assert.deepEqual(spoken, chapters);
+});
+
+test("cancel while a chapter is playing does not count it as completed", async () => {
+  const finished = deferred();
+  let active = true;
+  const done = [];
+  const job = playLocalReplay(["Bölüm"], async text => text, () => finished.promise, () => active, count => done.push(count));
+  await turn();
+  active = false;
+  finished.resolve();
+  await job;
+  assert.deepEqual(done, []);
+});

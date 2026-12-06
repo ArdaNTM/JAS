@@ -49,3 +49,17 @@ test("production Turkish segment control is opt-in and hidden for a short respon
     assert.match(render(raw, true), /<select[^>]+disabled=""/);
   } finally { await server.close(); }
 });
+
+test("explicit retry remains scoped to the current reply; stopping or losing consent discards it", () => {
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const hook = readFileSync(new URL("../src/voice/useSpeechReplay.ts", import.meta.url), "utf8");
+  assert.match(app, /useSpeechReplay\(canReplay, latestReply\)/);
+  assert.match(app, /disabled=\{announcements.playing\} onClick=\{\(\) => replay.retry\(replayRate\)\}/);
+  assert.match(app, /Kaldığı bölümden yeniden dene/);
+  assert.match(hook, /failedPosition.reply === reply/);
+  assert.match(hook, /!allowed \|\| \(ref.current && ref.current.reply !== reply\)[\s\S]+?stop\(\)/);
+  assert.match(hook, /clearFailure\(\);[\s\S]+?release\(\)/);
+  assert.match(hook, /position.chunks.slice\(position.next\)/);
+  assert.match(hook, /next = position.next \+ count/);
+  assert.match(hook, /addEventListener\("aura:voice-mute", stop\)/);
+});

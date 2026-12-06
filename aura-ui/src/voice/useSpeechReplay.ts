@@ -5,13 +5,17 @@ import { OrderedAudioPlayback } from "./orderedAudioPlayback";
 import { playLocalReplay } from "./replayPipeline";
 
 type ReplayState = "idle" | "preparing" | "playing" | "error";
-type ReplaySession = { abort: AbortController; player: OrderedAudioPlayback };
+type ReplaySession = { abort: AbortController; player: OrderedAudioPlayback; reply: object };
+type ReplayPosition = { reply: object; chunks: readonly string[]; bounded: boolean; selected: boolean; next: number };
 
 /** Replay only a deliberately selected response, without model inference or microphone capture. */
-export function useSpeechReplay(allowed: boolean) {
+export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
   const [state, setState] = useState<ReplayState>("idle");
   const [message, setMessage] = useState("");
   const ref = useRef<ReplaySession | null>(null);
+  const failed = useRef<ReplayPosition | null>(null);
+  const [failedPosition, setFailedPosition] = useState<ReplayPosition | null>(null);
+  const clearFailure = useCallback(() => { failed.current = null; setFailedPosition(null); }, []);
 
   const release = useCallback(() => {
     const session = ref.current;
@@ -22,13 +26,16 @@ export function useSpeechReplay(allowed: boolean) {
   }, []);
 
   const stop = useCallback(() => {
-    if (!ref.current) return;
+    if (!ref.current && !failed.current) return;
+    clearFailure();
     release();
     setState("idle");
     setMessage("Seslendirme durduruldu.");
-  }, [release]);
+  }, [release, clearFailure]);
 
-  useEffect(() => { if (!allowed) stop(); }, [allowed, stop]);
+  useEffect(() => {
+    if (!allowed || (ref.current && ref.current.reply !== reply) || (failed.current && failed.current.reply !== reply)) stop();
+  }, [allowed, reply, stop]);
   useEffect(() => {
     window.addEventListener("aura:voice-mute", stop);
     window.addEventListener("aura:voice-barge-in", stop);
@@ -40,21 +47,31 @@ export function useSpeechReplay(allowed: boolean) {
   }, [stop, release]);
 
   function play(raw: string, rate: number, segment?: number) {
-    if (!allowed || ref.current) return;
+    if (!allowed || !reply || ref.current) return;
     const plan = speechReplayPlan(raw, segment);
     if (!plan) return;
     const { chunks, bounded } = plan;
     const selected = segment !== undefined;
     if (!chunks.length) {
+      clearFailure();
       setState("error");
       setMessage("Bu yanıtta seslendirilecek metin bulunmuyor.");
       return;
     }
-    const session: ReplaySession = { abort: new AbortController(), player: new OrderedAudioPlayback() };
+    run({ reply, chunks, bounded, selected, next: 0 }, rate);
+  }
+
+  function run(position: ReplayPosition, rate: number) {
+    if (!allowed || ref.current || position.reply !== reply) return;
+    clearFailure();
+    const { bounded, selected } = position;
+    const chunks = position.chunks.slice(position.next);
+    let next = position.next;
+    const session: ReplaySession = { abort: new AbortController(), player: new OrderedAudioPlayback(), reply: position.reply };
     ref.current = session;
     const current = () => ref.current === session && !session.abort.signal.aborted;
     setState("preparing");
-    setMessage(selected ? "Seçilen bölüm hazırlanıyor." : bounded ? "Uzun yanıtın ilk 6000 karakteri hazırlanıyor." : "Ses hazırlanıyor.");
+    setMessage(position.next ? `Bölüm ${position.next + 1} hazırlanıyor.` : selected ? "Seçilen bölüm hazırlanıyor." : bounded ? "Uzun yanıtın ilk 6000 karakteri hazırlanıyor." : "Ses hazırlanıyor.");
     // Do this synchronously in the button gesture, before network/decoding awaits.
     const ready = session.player.prepare();
     void (async () => {
@@ -68,7 +85,7 @@ export function useSpeechReplay(allowed: boolean) {
             setState("playing");
             setMessage(selected ? "Seçilen bölüm seslendiriliyor." : bounded ? "Yanıtın ilk 6000 karakteri seslendiriliyor." : "Yanıt seslendiriliyor.");
           }, rate);
-        }, current);
+        }, current, count => { next = position.next + count; });
         if (current()) {
           setState("idle");
           setMessage("Seslendirme tamamlandı.");
@@ -76,7 +93,11 @@ export function useSpeechReplay(allowed: boolean) {
       } catch {
         if (current()) {
           setState("error");
-          setMessage("Seslendirilemedi. Yerel ses sağlayıcısını kontrol edip yeniden dene.");
+          const retry = { ...position, next };
+          failed.current = retry;
+          setFailedPosition(retry);
+          setMessage(next ? `Bölüm ${next + 1} seslendirilemedi. Tamamlanan bölümler yeniden okunmayacak.`
+            : "Seslendirilemedi. Yerel ses sağlayıcısını kontrol edip yeniden dene.");
         }
       } finally {
         if (current()) ref.current = null;
@@ -86,5 +107,11 @@ export function useSpeechReplay(allowed: boolean) {
     })();
   }
 
-  return { state, message, play, stop, active: state === "preparing" || state === "playing" };
+  const retryAvailable = Boolean(allowed && failedPosition && failedPosition.reply === reply);
+  function retry(rate: number) {
+    const position = failed.current;
+    if (retryAvailable && position && position === failedPosition) run(position, rate);
+  }
+  return { state, message, play, stop, retry, retryAvailable,
+    retryContinues: Boolean(failedPosition?.next), active: state === "preparing" || state === "playing" };
 }
