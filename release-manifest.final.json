@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T02:06:49.343159+00:00",
-  "git_commit": "d047c28ae57b7ad21e90b0230e490e03c5624107",
+  "generated_at": "2026-12-06T03:35:33.218243+00:00",
+  "git_commit": "4f4947536d6c06dcafb0ebfbe484557b96de8c4a",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ff6adae57460859325c4449dcc4a71768272cf3b4068189c6162fa1fc4c1f9d3",
-  "file_count": 673,
+  "release_digest": "sha256:0b4ea6eb3fd7b157153dd3767d865f11c7854b8c6acc62f916748b7e846fd26b",
+  "file_count": 675,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "067438f5b0e86dc41cdd9f27c0d241aaff84ca84e28408db66290bf8b14ca230"
+      "sha256": "bee5cedc52e0e0a8fcf71a31e0758e7223f09f6b393866537d126489c69f6f35"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -465,6 +465,10 @@
       "sha256": "474e9d41cbccbeb2b58aa59803fc7934e02becb469079fb912670a1f776540fb"
     },
     {
+      "path": "aura-ui/src/components/SpeechReplaySegments.tsx",
+      "sha256": "7ef5726d16d14de05a94dd8ddd4a22b269fa1fda7cbd5f1648733ed2faf1d55c"
+    },
+    {
       "path": "aura-ui/src/components/StageCControlPanel.tsx",
       "sha256": "16911e3baa9b338ac21daf79ebb352e8fad157970f86ff1dae4289e6024e5105"
     },
@@ -821,6 +825,10 @@
       "sha256": "8acb84d12d767d292c04baebe2bbe75872fc5077f69c3b85ab2c4401c9ea7408"
     },
     {
+      "path": "aura-ui/src/voice/speechReplaySegments.ts",
+      "sha256": "23b642a44b42cdb0ce18837103eac7416ebca90b1b51c04ac2f0477265c35bde"
+    },
+    {
       "path": "aura-ui/src/voice/speechRequestTracker.ts",
       "sha256": "eb0b4b45fbcf686ce0f9ef2b47e285c4593433ce9068c6db93fdc86ed4049451"
     },
@@ -846,7 +854,7 @@
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
-      "sha256": "5d47c77e021ec15d9fc9fc577e408c2123c5951fc807af65d27005d495e03b48"
+      "sha256": "0c8978d552b86735622923644a4b9366bc7c3edb27a24b1cb97387df33389568"
     },
     {
       "path": "aura-ui/src/voice/voiceMessagesTr.ts",

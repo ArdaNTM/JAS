@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { speechChunks } from "./speechPresentation";
+import { speechReplayPlan } from "./speechReplaySegments";
 import { synthesizeLocalSpeech } from "../api/client";
 import { OrderedAudioPlayback } from "./orderedAudioPlayback";
 
@@ -38,9 +38,12 @@ export function useSpeechReplay(allowed: boolean) {
     };
   }, [stop, release]);
 
-  function play(raw: string, rate: number) {
+  function play(raw: string, rate: number, segment?: number) {
     if (!allowed || ref.current) return;
-    const chunks = speechChunks(raw.slice(0, 6000), 420);
+    const plan = speechReplayPlan(raw, segment);
+    if (!plan) return;
+    const { chunks, bounded } = plan;
+    const selected = segment !== undefined;
     if (!chunks.length) {
       setState("error");
       setMessage("Bu yanıtta seslendirilecek metin bulunmuyor.");
@@ -50,8 +53,7 @@ export function useSpeechReplay(allowed: boolean) {
     ref.current = session;
     const current = () => ref.current === session && !session.abort.signal.aborted;
     setState("preparing");
-    const bounded = raw.length > 6000;
-    setMessage(bounded ? "Uzun yanıtın ilk 6000 karakteri hazırlanıyor." : "Ses hazırlanıyor.");
+    setMessage(selected ? "Seçilen bölüm hazırlanıyor." : bounded ? "Uzun yanıtın ilk 6000 karakteri hazırlanıyor." : "Ses hazırlanıyor.");
     // Do this synchronously in the button gesture, before network/decoding awaits.
     const ready = session.player.prepare();
     void (async () => {
@@ -65,7 +67,7 @@ export function useSpeechReplay(allowed: boolean) {
           await session.player.enqueue(new Blob([bytes], { type: audio.mime_type }), () => {
             if (!current()) return;
             setState("playing");
-            setMessage(bounded ? "Yanıtın ilk 6000 karakteri seslendiriliyor." : "Yanıt seslendiriliyor.");
+            setMessage(selected ? "Seçilen bölüm seslendiriliyor." : bounded ? "Yanıtın ilk 6000 karakteri seslendiriliyor." : "Yanıt seslendiriliyor.");
           }, rate);
         }
         if (current()) {
