@@ -5,6 +5,8 @@ import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
 import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
 import { classifyCreativeScene } from "./components/creativeScenes";
 import HudGameStudio from "./components/HudGameStudio";
+import HudPanelNavigator from "./components/HudPanelNavigator";
+import { focusVisibleHudPanel } from "./components/hudPanelFocus";
 import HudPanelPlacement, { type PlacementAction, type PlacementResult } from "./components/HudPanelPlacement";
 import HudPanelKeyboardMove, { type PanelDirection, type PanelMoveResult } from "./components/HudPanelKeyboardMove";
 import { getContinuousEvolutionStatus, setContinuousEvolution,
@@ -101,6 +103,7 @@ export default function HudOverlay() {
   const [continuous, setContinuous] = useState<ContinuousEvolutionStatus | null>(null);
   const [continuousBusy, setContinuousBusy] = useState(false);
   const [trusted, setTrusted] = useState<{ token: string; until: number; remaining: number } | null>(null);
+  const panelArticles = useRef(new Map<string, HTMLElement>());
   const trustedRef = useRef(trusted);
   trustedRef.current = trusted;
 
@@ -328,7 +331,13 @@ export default function HudOverlay() {
       <span className="hud-region-tag">{region.label} · MODEL TAHMİNİ</span>
       <div className="hud-region-reticle" />
     </div>)}
-    {(scene?.panels ?? []).map(panel => <article className={"hud-float" + (scene?.interactive ? " is-interactive" : "")} key={panel.id}
+    {scene?.interactive && scene.panels.length > 0 && <HudPanelNavigator panels={scene.panels}
+      onJump={id => focusVisibleHudPanel(scene.panels, id, key => panelArticles.current.get(key))} />}
+    {(scene?.panels ?? []).map(panel => <article aria-label={panel.title} tabIndex={scene?.interactive ? -1 : undefined}
+      ref={node => {
+        if (node) panelArticles.current.set(panel.id, node);
+        else panelArticles.current.delete(panel.id);
+      }} className={"hud-float" + (scene?.interactive ? " is-interactive" : "")} key={panel.id}
       style={{ left: panel.x - (scene?.bounds?.x ?? 0),
         top: panel.y - (scene?.bounds?.y ?? 0),
         maxHeight: Math.max(0, (scene?.bounds?.height ?? 145) - (panel.y - (scene?.bounds?.y ?? 0)) - 8) }}>
@@ -345,7 +354,7 @@ export default function HudOverlay() {
             onClick={() => void window.auraDesktop?.hudDismissPanel?.(panel.id)}>×</button>
         </div>}
       </header>
-      <div className="hud-float-title">{panel.title}</div>
+      <h2 className="hud-float-title">{panel.title}</h2>
       {panel.kind === "game" ? <HudGameStudio interactive={Boolean(scene?.interactive)} /> :
        panel.kind === "hologram" ? <div className="hud-hologram">
          <DynamicHologram3D target={panel.title} modelId={localVisualizationModel(panel.title)} active={true} />
@@ -353,9 +362,9 @@ export default function HudOverlay() {
         <img src={panel.media.url} alt={panel.title + " — Wikimedia Commons görseli"}
           referrerPolicy="no-referrer" loading="lazy" />
         <div className="hud-media-meta">{panel.media.license} · {panel.media.artist || "Wikimedia Commons"}</div>
-        <div className="hud-media-source">WIKIMEDIA COMMONS · EXTERNAL QUERY · SOURCE AVAILABLE</div>
-      </div> : panel.copy ? <p style={panel.kind === "briefing" ? { whiteSpace: "pre-wrap" } : undefined}>{panel.copy}</p> : <Schematic title={panel.title} />}
-      {panel.copy && panel.media && <p>{panel.copy}</p>}
+        <div className="hud-media-source">WIKIMEDIA COMMONS · HARİCÎ ARAMA · KAYNAK MEVCUT</div>
+      </div> : panel.copy ? <p tabIndex={scene?.interactive ? 0 : undefined} style={panel.kind === "briefing" ? { whiteSpace: "pre-wrap" } : undefined}>{panel.copy}</p> : <Schematic title={panel.title} />}
+      {panel.copy && panel.media && <p tabIndex={scene?.interactive ? 0 : undefined}>{panel.copy}</p>}
       {scene?.interactive && window.auraDesktop?.hudPanelPlacement &&
         <HudPanelPlacement title={panel.title} canUndo={panel.canUndoPlacement === true}
           change={action => window.auraDesktop?.hudPanelPlacement?.(panel.id, action)} />}

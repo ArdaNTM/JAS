@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T04:07:46.972044+00:00",
-  "git_commit": "0b53e79b13980bf68056f5cd4c154359be205e53",
+  "generated_at": "2026-12-06T05:06:34.430321+00:00",
+  "git_commit": "789699477c7a9480933a8b8d9de1848afe9bb254",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:a3b50261f353f05537a527806f702177279f3008beaf46f68d8a383bb93be27b",
-  "file_count": 674,
+  "release_digest": "sha256:7707bd7fa3f2f8ecc89c6d119cd4fb9f51baccb5e4df809b20421cabd2db735e",
+  "file_count": 676,
   "files": [
     {
       "path": ".gitattributes",
@@ -309,8 +309,16 @@
       "sha256": "fcf0bbf8aa32cd6f8857779ad6206300c7828944b786041e7b69207f220b76fb"
     },
     {
+      "path": "aura-ui/src/components/hudPanelFocus.ts",
+      "sha256": "6e7c4782871b44c194958feccf4db29e64ccf94e410be35a8354bfeddf82cc79"
+    },
+    {
       "path": "aura-ui/src/components/HudPanelKeyboardMove.tsx",
       "sha256": "97dbeac64a3d028ffcd1809358a22cfc379e786dc30fa976ea31367169e3c465"
+    },
+    {
+      "path": "aura-ui/src/components/HudPanelNavigator.tsx",
+      "sha256": "17ffe65d77a09bf3fc7a5eb4d5f47d4572432f7473a1368d2ce5650fdaabfdf7"
     },
     {
       "path": "aura-ui/src/components/HudPanelPlacement.tsx",
@@ -586,11 +594,11 @@
     },
     {
       "path": "aura-ui/src/hud.css",
-      "sha256": "ca321ce6f5b515ff99dd95fadc4341957b75cc11214dced6f389fb936b0f4b03"
+      "sha256": "31edf38f3d663e496e79102a83f78d9d74207903ce8b0a9d723a03d97955d822"
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "ff5055d9ed6ca5d53f47e933f4f2c5159510cde8c894111a1cc3cee506e1af06"
+      "sha256": "1e9eddbdb7cd17ca66812e0637cadb29e5970c5179af3fa32e4179da776ecb42"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
