@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T17:36:58.895535+00:00",
-  "git_commit": "c5ef86323d690b5a34c625df97e927d05d59265a",
+  "generated_at": "2026-12-06T19:08:32.862304+00:00",
+  "git_commit": "07091e226030516f1042b18b4695c98fe2103ebc",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:407495c4cf9f242273ba1c3fb51042f42d7e27ec1db214686ee11046776f4af3",
+  "release_digest": "sha256:227185d98de597fff3027f3852549666727044434c06f3a38424c937d4a8baa5",
   "file_count": 682,
   "files": [
     {
@@ -46,7 +46,7 @@
     },
     {
       "path": "aura-ui/electron-main.cjs",
-      "sha256": "52af90a512b052ef7005926a940e58bdb138a1955d3c7b670be2b4a097bd7a2c"
+      "sha256": "ad5d14a288c903e2ff495655450f4f2a0ebc293cb45d67e7ab22288d6a9be1c8"
     },
     {
       "path": "aura-ui/electron-preload.cjs",
@@ -338,7 +338,7 @@
     },
     {
       "path": "aura-ui/src/components/HudPanelPlacement.tsx",
-      "sha256": "ded061fb477a28abdbfb3a3da8e8e3d63cc09451d7bf2c736c0e97b9187b887b"
+      "sha256": "3e59e0c30a974d223e3db2a7d7aa50ec3f13a6017cf37d788b65f0e795364298"
     },
     {
       "path": "aura-ui/src/components/hudSceneConnection.ts",
@@ -898,7 +898,7 @@
     },
     {
       "path": "aura-ui/tests/aura-hud-shell.test.mjs",
-      "sha256": "2491458fdb6eaad8fb7d0ecd7bb0b266ddac4abba4139b14db9ce4247a5bdf96"
+      "sha256": "aa9e564532ab5b0ce719b1dddbe7089f53d01afea8b231e481ee0ffb50c975d9"
     },
     {
       "path": "aura-ui/tests/recovery-shell.test.mjs",

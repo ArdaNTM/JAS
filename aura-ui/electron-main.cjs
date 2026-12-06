@@ -338,14 +338,19 @@ function stopHudDrag() {
 }
 function moveDraggedPanel() {
   if (!hudDrag) return;
-  const panel = hudPanels.find(p => p.id === hudDrag.id);
+  const drag = hudDrag;
+  const panel = hudPanels.find(p => p.id === drag.id);
   if (!panel) return stopHudDrag();
   const cursor = screen.getCursorScreenPoint();
   const target = screen.getDisplayNearestPoint(cursor);
-  const b = target.bounds;
-  const next = fitHudPanel(cursor.x - hudDrag.offsetX, cursor.y - hudDrag.offsetY, b);
+  if (!target) return;
+  const next = fitHudPanel(cursor.x - drag.offsetX, cursor.y - drag.offsetY, target.bounds);
   if (next.x === panel.x && next.y === panel.y && target.id === panel.displayId) return;
-  hudPanelPlacement.get(panel).previous = null;
+  // A complete drag is one move. Crossing a display is never undoable here,
+  // even when a later sample returns to the originating display.
+  if (target.id !== drag.displayId) drag.crossedDisplay = true;
+  hudPanelPlacement.get(panel).previous = drag.crossedDisplay ? null
+    : next.x === drag.start.x && next.y === drag.start.y ? drag.previous : drag.start;
   Object.assign(panel, next, { displayId: target.id });
   broadcastScene();
 }
@@ -483,7 +488,7 @@ ipcMain.handle("aura-hud-nudge-panel", (event, id, direction, fine) => {
   const step = fine ? 8 : 32;
   const next = fitHudPanel(panel.x + step * delta[0], panel.y + step * delta[1], display.bounds);
   if (next.x === panel.x && next.y === panel.y) return "edge";
-  hudPanelPlacement.get(panel).previous = null;
+  hudPanelPlacement.get(panel).previous = { x: panel.x, y: panel.y };
   Object.assign(panel, next);
   broadcastScene();
   return "moved";
@@ -516,7 +521,9 @@ ipcMain.handle("aura-hud-drag-start", (event, id) => {
   if (!panel) return false;
   const cursor = screen.getCursorScreenPoint();
   // Keep the initiating renderer as the drag owner even when the panel moves.
-  hudDrag = { id, sender: event.sender, offsetX: cursor.x - panel.x, offsetY: cursor.y - panel.y };
+  hudDrag = { id, sender: event.sender, displayId: source, crossedDisplay: false,
+    start: { x: panel.x, y: panel.y }, previous: hudPanelPlacement.get(panel).previous,
+    offsetX: cursor.x - panel.x, offsetY: cursor.y - panel.y };
   hudDragTimer = setInterval(moveDraggedPanel, 32);
   return true;
 });

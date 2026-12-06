@@ -26,7 +26,7 @@ export default function HudPanelPlacement({ title, canUndo, change }: {
   return <div className="hud-placement-actions" role="group" aria-label={`Panel konumu: ${title}`}>
     <div>
       <button ref={reset} type="button" aria-describedby={status} onClick={() => void apply("reset")}>Konumu sıfırla</button>
-      <button type="button" aria-describedby={status} aria-disabled={!canUndo}
+      <button type="button" aria-describedby={status} aria-disabled={!canUndo} title="Bu ekrandaki son taşıma veya sıfırlamayı geri al"
         onClick={() => {
           if (!canUndo || busy.current) return;
           reset.current?.focus();
