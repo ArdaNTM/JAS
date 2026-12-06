@@ -85,6 +85,7 @@ const rows = [
   ["ES-083", "biçim", "otomatik", "İçe çentikli dekoratif kontur", "Yerel projeyi kaydet ve aç, kalınlığını 4,5 mm’den 7,25 mm’ye değiştir, iki GLB’yi yeniden aç.", "Düzenlenebilir köşe sırası, özgün dosya ve gerçek ağ boyutları korunur.", "Yerel JSON baytları ve iki bağımsız GLTFLoader dünya sınırı"],
   ["ES-084", "biçim", "otomatik", "Düzenlenebilir beş köşeli yerel kontur", "Üçüncü köşeyi sınır dışına taşımayı dene; geçerli 50,25 × 34,75 mm konumunu incele, uygula ve geri al.", "Diğer dört köşe ile kalınlık değişmez; yeni revizyonda eski önizleme işlenmez. JSON ve üç GLB aynı sonucu gösterir.", "Kaynak ve güncel JSON, bağımsız GLTFLoader sınırları ve üç düzenleme basamağı"],
   ["ES-085", "biçim", "otomatik", "Seçili üçüncü köşesi olan yerel kontur projesi", "Aynı konumu Türkçe sayı sözcükleriyle ve rakamla yaz; yanlış seçimi ve eski önizlemeyi dene.", "Yalnız açık uygulamadan sonra üçüncü köşe değişir; proje yeniden açılır, diğer köşeler ve kalınlık korunur.", "Yerel JSON, ortak sayı çözümleme ve bağımsız GLTFLoader sınırları"],
+  ["ES-086", "ses", "otomatik", "Beş köşeli yerel kontur ve bekleyen yanlış tanınmış metin", "Üçüncü köşe için ses metninin yerel kopyasını düzelt, önizle, açıkça uygula ve yeniden aç.", "Seçim, ses girdisi veya revizyon değişirse önceki onay geçersizdir; yalnız hedef köşe değişir, kaynak metin ve dosya değişmez.", "Sentetik ses metni, yerel JSON ve bağımsız GLTFLoader sınırları"],
 ];
 
 export const engineeringTasks = Object.freeze(rows.map(([id, area, evidence, fixture, input, check, artifact]) =>

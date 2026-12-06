@@ -1,5 +1,9 @@
+import type { ReviewedTranscript } from "../voice/reviewTranscript";
+import { applyContourSpeech, type ContourSpeechPreview } from "../spatial/contourSpeechReview";
+import { DrawerImageVisibility } from "./drawerImageVisibility";
+import ContourSpeechReview from "./ContourSpeechReview";
 import { reviewContourVertexCommand } from "../spatial/contourVertexCommand";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { makeContourPlate, reviewContourPlate, type ContourPlate } from "../spatial/localContourPlate";
 
 import { applyContourVertex, contourDepthText, contourPointsText, reviewContourVertex, startContourRevision, stepContourRevision,
@@ -81,7 +85,10 @@ function saveLocalCopy(blob: Blob, name: string) {
   } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
 }
 
-export default function LocalContourPlate() {
+export default function LocalContourPlate({ voiceSource, blocked = false }: {
+  voiceSource?: ReviewedTranscript | null; blocked?: boolean;
+}) {
+  const studioVisible = useContext(DrawerImageVisibility);
   const [points, setPoints] = useState("");
   const [depth, setDepth] = useState("4");
   const [result, setResult] = useState<ReturnType<typeof reviewContourPlate> | null>(null);
@@ -137,6 +144,14 @@ export default function LocalContourPlate() {
     if (!current || !vertexPreview) return;
     const next = applyContourVertex(current, vertexPreview);
     if (next !== current) showRevision(next, "Köşe konumu güncellendi.");
+  }
+  function applySpeechVertex(preview: ContourSpeechPreview): boolean {
+    const current = revision.current;
+    if (!current || !voiceSource || !studioVisible || blocked) return false;
+    const next = applyContourSpeech({ base: current, index: vertex, source: voiceSource }, preview);
+    if (next === current) return false;
+    showRevision(next, "Ses metnindeki köşe değişikliği uygulandı.");
+    return true;
   }
   function stepRevision(direction: "undo" | "redo") {
     const current = revision.current;
@@ -235,6 +250,9 @@ export default function LocalContourPlate() {
         onCommand={value => { setVertexCommand(value); setCommandError(""); setVertexPreview(null); setRevisionNote(""); }}
         onCommandPreview={previewVertexCommand} onAccept={acceptVertex} onDiscard={() => setVertexPreview(null)}
         onUndo={() => stepRevision("undo")} onRedo={() => stepRevision("redo")} />
+      {studioVisible && voiceSource && revision.current && <ContourSpeechReview key={vertex}
+        scope={{ base: revision.current, index: vertex, source: voiceSource }}
+        blocked={blocked} onApply={applySpeechVertex} />}
       <button type="button" className="astral-pill" disabled={busy} onClick={() => void save()}>
         {busy ? "Plaka hazırlanıyor…" : "Plaka kopyasını GLB olarak indir"}
       </button>

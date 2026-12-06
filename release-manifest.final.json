@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T14:06:48.365135+00:00",
-  "git_commit": "df5bc57666b98f02329bbf50794d16ad904ad2fd",
+  "generated_at": "2026-12-06T14:36:47.524044+00:00",
+  "git_commit": "fa200e26f34d45e518846586f658f68677b44da6",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:dd73d59f0d284c0aa996d51b0945873f24b9309cfc0b95a616b155914c975480",
-  "file_count": 708,
+  "release_digest": "sha256:6bc411c65a387549b439d4bdea21591e955263d992e3c47175c91299b953a518",
+  "file_count": 711,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "bc6515b69742d4b95e0a7f680b28a381f5e70609b8b5fa7b962d0557879b13c7"
+      "sha256": "9a4eb62dbc6095b6a80a061a3d081485a9d67c663aff66fcbb909aefd90ea718"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -213,6 +213,10 @@
       "sha256": "8c3517746af2c487602f3b98bafd26a5070817f3e525a25f8c46a379a30d9aba"
     },
     {
+      "path": "aura-ui/src/components/ContourSpeechReview.tsx",
+      "sha256": "1e8eddab42d71fc9c362ff2a4db025d8de6bf4c246718fe4236d85790e715eaa"
+    },
+    {
       "path": "aura-ui/src/components/creativeGlb.ts",
       "sha256": "8e3e6079327668f1c781cc226b575a691f8e79eaf872b9f4052e1d4b3f71bfc7"
     },
@@ -259,6 +263,10 @@
     {
       "path": "aura-ui/src/components/DeviceInventoryPreview.tsx",
       "sha256": "10f760f000f014af8db24b0b7fa733b812fe057686b90183c1f5758ff2728109"
+    },
+    {
+      "path": "aura-ui/src/components/drawerImageVisibility.ts",
+      "sha256": "ab63b1c8cb1d6a6101e0ae379f3d282a062fc7064e32dfb0f85736656cc12e76"
     },
     {
       "path": "aura-ui/src/components/DrawerPlacementControl.tsx",
@@ -346,7 +354,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalContourPlate.tsx",
-      "sha256": "ac6c1d3305c996f59f0b2e4f3726080c22a7acbde3b9aeb828deba014d8186b3"
+      "sha256": "413e1a24899949107de521ec89ff719880d997bbe98bbb70ebf711a09fd958df"
     },
     {
       "path": "aura-ui/src/components/LocalDeskShelf.tsx",
@@ -362,7 +370,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "16b4fb25973107748360e45f48f4a771510635e3d61bb240be19ae7c772cd0a0"
+      "sha256": "31d9148037139d6a5f71c562c286fb3c608105bcaeba47bf8c3e3dad0a0f2b42"
     },
     {
       "path": "aura-ui/src/components/LocalLineRevision.tsx",
@@ -514,7 +522,7 @@
     },
     {
       "path": "aura-ui/src/components/SystemDrawer.tsx",
-      "sha256": "832d4d6c4c54e446e18757ecee04cae9efdae24b8d3712e941fef20ab0afe35e"
+      "sha256": "99f0003328d2cd0c8dde3f9e1349df2bef62557e8d96363136b9a1d08deb31e0"
     },
     {
       "path": "aura-ui/src/components/TaskConsole.tsx",
@@ -715,6 +723,10 @@
     {
       "path": "aura-ui/src/spatial/checkLocalHandRuntime.ts",
       "sha256": "e1774893a531a7b41e86792cf2808bbc52fe8981035880c24f0ddc57ae579c0f"
+    },
+    {
+      "path": "aura-ui/src/spatial/contourSpeechReview.ts",
+      "sha256": "1646f659a1344329d413e32914c4bea987feee65b97724c4c3a2bbad28d1f6c8"
     },
     {
       "path": "aura-ui/src/spatial/contourVertexCommand.ts",
