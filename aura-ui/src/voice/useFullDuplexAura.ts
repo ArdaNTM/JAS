@@ -205,13 +205,13 @@ export function useFullDuplexAura(
     const source = new EventSource(`${API_BASE}/api/events/stream`, { withCredentials: true });
     source.onopen = () => {
       setEventConnected(true);
-      setMessage((current) => current.startsWith("SSE BAĞLANTISI KURULAMADI")
-        ? "Olay akışı bağlandı — ses oturumu başlatılabilir"
+      setMessage((current) => current.startsWith("Ses için yerel olay akışına bağlanılamadı.")
+        ? "Ses bağlantısı hazır. Ses oturumunu başlatabilirsin."
         : current);
     };
     source.onerror = () => {
       setEventConnected(false);
-      setMessage("SSE BAĞLANTISI KURULAMADI — Core sunucusunun güncel feature/frontend-full-duplex-wiring koduyla yeniden başlatıldığını ve /api/events/stream rotasının mevcut olduğunu kontrol edin.");
+      setMessage("Ses için yerel olay akışına bağlanılamadı. AURA Çekirdeğinin açık ve aynı sürümde olduğunu kontrol et.");
     };
     source.onmessage = (messageEvent) => {
       let event: UIEvent;
@@ -290,7 +290,7 @@ export function useFullDuplexAura(
     if (sessionIdRef.current || startingRef.current) return;
     let createdSessionId: string | null = null;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      setMessage("FULL-DUPLEX SES İÇİN MEDİADEVICES VE MEDIARRECORDER GEREKLİ");
+      setMessage("Bu tarayıcı karşılıklı sohbet için mikrofon kaydını desteklemiyor.");
       return;
     }
     let stream: MediaStream | null = null;
@@ -349,7 +349,7 @@ export function useFullDuplexAura(
         node.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
           if (!sessionIdRef.current || !(event.data instanceof ArrayBuffer)) return;
           if (pcmPendingRef.current >= 12) {
-            setMessage("MIC STREAM BACKPRESSURE — SESSION STOP REQUIRED");
+            setMessage("Mikrofon verisi zamanında işlenemedi. Ses oturumunu kapatıp yeniden başlat.");
             void interrupt();
             return;
           }
@@ -372,8 +372,8 @@ export function useFullDuplexAura(
               setWakeDetected(true);
               setMessage("UYANDIRMA ALGILANDI — SES METNİ GÖNDERİLMEDİ");
             }
-          }).catch(error => {
-            setMessage(error instanceof Error ? error.message : "PCM STREAM ERROR");
+          }).catch(() => {
+            setMessage("Mikrofon verisi işlenemedi. Sorun sürerse ses oturumunu yeniden başlat.");
           }).finally(() => {
             pcmPendingRef.current = Math.max(0, pcmPendingRef.current - 1);
           });
@@ -531,9 +531,9 @@ export function useFullDuplexAura(
                 }
               };
               recorder.start(100);
-            } catch (error) {
+            } catch {
               speechStartedAtRef.current = null;
-              setMessage(error instanceof Error ? error.message : "SES KAYDI BAŞLATILAMADI");
+              setMessage("Ses kaydı başlatılamadı. Mikrofon iznini ve cihazı kontrol et.");
             }
             }
             if (speakingRef.current && !bargeInSentRef.current) {
@@ -640,7 +640,7 @@ export function useFullDuplexAura(
         // Local resources are already released even if shutdown notification fails.
       }
     }
-    setMessage("FULL-DUPLEX OTURUM KAPANDI — MİKROFON SERBEST BIRAKILDI");
+    setMessage("Ses oturumu kapandı. Mikrofon bırakıldı.");
     onSpeechStateRef.current?.("idle");
   }, [stopPlayer]);
 

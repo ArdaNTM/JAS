@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSceneGestureMotion } from "../src/spatial/sceneGestureMotion.ts";
+import { createAstralFrameScheduler } from "../src/components/astralFrameScheduler.ts";
+import { readFileSync } from "node:fs";
 import { createLiveSceneGrab } from "../src/spatial/liveSceneHand.ts";
 
 const move = { selection: null, yaw: .12, pitch: -.06, lost: false };
@@ -70,3 +72,58 @@ test("slow movement crosses the noise radius without losing deltas or crossing a
 function pinched(x, y = .5) {
   return { confidence: .96, thumb: { x: x - .015, y }, index: { x: x + .015, y } };
 }
+
+test("accepted samples are consumed before draw from one scene-frame queue; release stops the remaining tail", () => {
+  const frames = new Map(), drawn = [], emitted = [];
+  let serial = 0, hidden = false, rotation = 0;
+  const motion = createSceneGestureMotion(change => {
+    emitted.push(change);
+    rotation += change.yaw;
+  });
+  const scene = createAstralFrameScheduler({
+    request: draw => { frames.set(++serial, draw); return serial; },
+    cancel: token => { frames.delete(token); },
+    hidden: () => hidden, staticFrame: () => !motion.pending(),
+  }, now => { motion.advance(now); drawn.push(rotation); });
+  function tick(now) {
+    const [token, draw] = [...frames.entries()][0];
+    frames.delete(token);
+    draw(now);
+  }
+  motion.observe({ ...move, selection: { x: .5, y: .5 } }, 0);
+  assert.equal(rotation, 0, "selection may not apply a rotation before rendering");
+  assert.equal(motion.pending(), false);
+  emitted.length = 0;
+  motion.observe(move, 0);
+  scene.invalidate();
+  assert.equal(rotation, 0);
+  assert.equal(frames.size, 1);
+  tick(16);
+  assert.ok(drawn[0] > 0 && drawn[0] < move.yaw);
+  motion.observe(move, 55);
+  assert.equal(emitted.length, 1, "inference does not apply remainder between rendered frames");
+  scene.invalidate();
+  assert.equal(frames.size, 1);
+  tick(64);
+  assert.ok(drawn[1] > drawn[0]);
+  motion.reset();
+  tick(80);
+  assert.equal(drawn[2], drawn[1]);
+  assert.equal(frames.size, 0);
+  motion.observe(move, 100);
+  scene.invalidate();
+  hidden = true; motion.reset(); scene.visibilityChanged();
+  assert.equal(frames.size, 0);
+  hidden = false; scene.visibilityChanged(); tick(200);
+  assert.equal(drawn[3], drawn[2]);
+});
+
+test("production rotation uses the scene queue and invalidates on loss/visibility rather than camera rAF", () => {
+  const camera = readFileSync(new URL("../src/components/SceneCameraPreview.tsx", import.meta.url), "utf8");
+  const scene = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(camera, /requestAnimationFrame|createSceneGestureMotion/);
+  assert.match(camera, /if \(!cursor\?\.grabbed\) resetCallback\.current\?\.\(\)/);
+  assert.match(scene, /onGestureReset=\{\(\) => \{ resetLiveHand\.current\(\); \}\}/);
+  assert.match(scene, /handMotion\.advance\(performance\.now\(\)\);[\s\S]*renderer\.render\(/);
+  assert.match(scene, /if \(document\.hidden\) handMotion\.reset\(\)/);
+});

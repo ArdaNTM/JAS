@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { openLocalHandInference } from "../spatial/localHandInference";
 import { createOfflineSceneHandSession } from "../spatial/offlineSceneHandSession";
 import { createLiveSceneGrab, createLiveSceneZoom, createGestureFrameSampler, SCENE_GRAB_SENSITIVITIES, type SceneGrabSensitivity, type LiveHandProgress, type LocalRgbFrame, type SceneHandCursor } from "../spatial/liveSceneHand";
-import { createSceneGestureMotion } from "../spatial/sceneGestureMotion";
 import { createSceneHandCadence } from "../spatial/sceneHandCadence";
 import { waitForFreshSceneFrame } from "../spatial/sceneFreshVideoFrame";
 import { SCENE_HAND_STALE_MS } from "../spatial/sceneDetectorSession";
@@ -34,8 +33,9 @@ const gestureProgress = {
   },
 };
 
-export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
+export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGestureReset }: {
   onGesture?: (change: HandPreview) => void;
+  onGestureReset?: () => void;
   onCursor?: (position: SceneHandCursor | null) => void;
   onZoom?: (cameraDelta: number) => void;
 }) {
@@ -55,7 +55,8 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
   const callback = useRef(onGesture);
   const zoomCallback = useRef(onZoom);
   const cursorCallback = useRef(onCursor);
-  useEffect(() => { callback.current = onGesture; zoomCallback.current = onZoom; cursorCallback.current = onCursor; }, [onGesture, onZoom, onCursor]);
+  const resetCallback = useRef(onGestureReset);
+  useEffect(() => { callback.current = onGesture; zoomCallback.current = onZoom; cursorCallback.current = onCursor; resetCallback.current = onGestureReset; }, [onGesture, onZoom, onCursor, onGestureReset]);
   const ref = useRef<HTMLVideoElement>(null);
   const lifecycle = useRef<ReturnType<typeof createSceneCameraSession> | null>(null);
   const local = allowLocalSceneCamera(window.location.origin, window.top === window, window.isSecureContext)
@@ -123,26 +124,13 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
     if (!allowed()) { worker?.close(); return; }
     if (!worker) { stopTracking(); setGesture("unavailable"); return; }
 
-    const motion = createSceneGestureMotion(change => { if (allowed()) callback.current?.(change); });
-    let displayFrame = 0;
     let stale: ReturnType<typeof setTimeout>;
-    function resetMotion() {
-      motion.reset();
-      cancelAnimationFrame(displayFrame);
-      displayFrame = 0;
-    }
-    function draw(now: number) {
-      displayFrame = 0;
-      if (allowed() && motion.advance(now)) displayFrame = requestAnimationFrame(draw);
-    }
     const control = gestureMode === "zoom"
       ? createLiveSceneZoom(delta => { if (allowed()) zoomCallback.current?.(delta); })
       : createLiveSceneGrab(change => {
-        if (allowed() && motion.observe(change, performance.now()) && !displayFrame) {
-          displayFrame = requestAnimationFrame(draw);
-        }
+        if (allowed()) callback.current?.(change);
       }, cursor => {
-        if (!cursor?.grabbed) resetMotion();
+        if (!cursor?.grabbed) resetCallback.current?.();
         cursorCallback.current?.(cursor);
       }, mirrored, sensitivity);
     const outcomes = createSceneHandOutcomeWindow();
@@ -175,7 +163,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor }: {
     let timer: ReturnType<typeof setTimeout>;
     let cancelFrameWait: (() => void) | undefined;
     job.signal.addEventListener("abort", () => {
-      detector.stop(); clearTimeout(timer); clearTimeout(stale); resetMotion(); control.reset(); sampler.close();
+      detector.stop(); clearTimeout(timer); clearTimeout(stale); resetCallback.current?.(); control.reset(); sampler.close();
       cancelFrameWait?.();
     }, { once: true });
     if (!detector.start()) { stopTracking(); setGesture("unavailable"); return; }
