@@ -1,0 +1,40 @@
+{
+  "main": "7cede3faff6f3950ae93efed70a1b391e2f8a148",
+  "candidates": [
+    {
+      "pr": 447,
+      "branch": "friday/v2-windows-hand-speech-correlation",
+      "head": "d047c28ae57b7ad21e90b0230e490e03c5624107"
+    },
+    {
+      "pr": 449,
+      "branch": "friday/v2-turkish-piper-measurement-speech",
+      "head": "4f4947536d6c06dcafb0ebfbe484557b96de8c4a"
+    },
+    {
+      "pr": 451,
+      "branch": "friday/v2-astral-keyboard-panel-motion",
+      "head": "0b53e79b13980bf68056f5cd4c154359be205e53"
+    },
+    {
+      "pr": 452,
+      "branch": "friday/v2-local-photo-saturation",
+      "head": "37656d99c1b45b14ef4d812a10f0b2673130e167"
+    },
+    {
+      "pr": 455,
+      "branch": "friday/v2-bounded-local-evolution-review-stream",
+      "head": "03e3a5518bb9f48e1f0cd43f84ff88e83f3c66aa"
+    },
+    {
+      "pr": 456,
+      "branch": "friday/v2-turkish-pedestal-margin-command",
+      "head": "923f360fe7f8dc0473c9b3373b422144f4f8c90b"
+    },
+    {
+      "pr": 457,
+      "branch": "friday/v2-local-calendar-gap-review",
+      "head": "6701242cbc7884296b058cb0e063e0f18f673115"
+    }
+  ]
+}
