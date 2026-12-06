@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T15:08:39.559309+00:00",
-  "git_commit": "17ed1397c261a0285e70245ddb52160d9129e018",
+  "generated_at": "2026-12-06T15:37:30.450715+00:00",
+  "git_commit": "87291a27880933e8fa44db67d0599cfd3ff6c64b",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:9c6a62300ca60143ae7eafd9507209c2c9637f547940ae2687189e5fe159544c",
-  "file_count": 713,
+  "release_digest": "sha256:42df2b89d4e82ca2d6649e2b6a3efff7461dd79e5139ed0ae407721bc7454e9e",
+  "file_count": 715,
   "files": [
     {
       "path": ".gitattributes",
@@ -218,7 +218,7 @@
     },
     {
       "path": "aura-ui/src/components/creativeGlb.ts",
-      "sha256": "8e3e6079327668f1c781cc226b575a691f8e79eaf872b9f4052e1d4b3f71bfc7"
+      "sha256": "76ef3409495fabe9c779f466a04e06d206939b835997aff9a2c8e6fad065e158"
     },
     {
       "path": "aura-ui/src/components/creativeMeshReview.ts",
@@ -341,6 +341,10 @@
       "sha256": "8b0f7da2927fdf5725d4465e5404312484ccff72762318bcce7f7774663632b8"
     },
     {
+      "path": "aura-ui/src/components/LocalBoxedBookshelf.tsx",
+      "sha256": "54dc09f0a0361e11a9dd53717e8ba02391868c92aa90c65c9e22d260c120defb"
+    },
+    {
       "path": "aura-ui/src/components/LocalCalendarDraftEditor.tsx",
       "sha256": "9e77700f10d6397be4237091304e72487b0a5157de0c81626d624099faa89651"
     },
@@ -370,7 +374,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "31d9148037139d6a5f71c562c286fb3c608105bcaeba47bf8c3e3dad0a0f2b42"
+      "sha256": "65470f172f156c7d81deda8392ed18f241145601c74c7959c37f2a5433e15cdf"
     },
     {
       "path": "aura-ui/src/components/LocalLineRevision.tsx",
@@ -723,6 +727,10 @@
     {
       "path": "aura-ui/src/spatial/astralActivity.ts",
       "sha256": "d96d7c132738bc6f6dca08d736efc36be176f653e0edb48659872e1aa1e306ac"
+    },
+    {
+      "path": "aura-ui/src/spatial/boxedBookshelf.ts",
+      "sha256": "df66a9776f5b198df7ef8b62782fc5c4ff7c530017d10592524e7e531045cd69"
     },
     {
       "path": "aura-ui/src/spatial/checkLocalHandRuntime.ts",
