@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T00:36:59.860468+00:00",
-  "git_commit": "8faf74282bdc2fc414cf60979c5002e6193c7b5b",
+  "generated_at": "2026-12-06T01:07:30.363874+00:00",
+  "git_commit": "5430b6c1d9aaac24ba0c01e03222cb05c48b9cee",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:e6ecadb8406f0dda47ba0bec805cf03695e9e6721a4b7ea7f44ea895a8ecba14",
-  "file_count": 671,
+  "release_digest": "sha256:41899df35d676e70462737cecc741cbee4002f499afefffc545fa9766689cd6a",
+  "file_count": 672,
   "files": [
     {
       "path": ".gitattributes",
@@ -821,6 +821,10 @@
       "sha256": "8acb84d12d767d292c04baebe2bbe75872fc5077f69c3b85ab2c4401c9ea7408"
     },
     {
+      "path": "aura-ui/src/voice/speechRequestTracker.ts",
+      "sha256": "eb0b4b45fbcf686ce0f9ef2b47e285c4593433ce9068c6db93fdc86ed4049451"
+    },
+    {
       "path": "aura-ui/src/voice/transcriptWake.ts",
       "sha256": "27427a828c3e0cbb81fab4f78ef23103dea2e7ecd43cf95b6541938f22a7c934"
     },
@@ -838,7 +842,7 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "9e345c2ceb95e5e6b5de767113e1bf476a4acd76bb4d8c433011fbb25009615d"
+      "sha256": "4ff2758e077eaecbcb4390f6bb07f030a9fadd52608ce3148b188dbf3c2ba0e9"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
@@ -1158,7 +1162,7 @@
     },
     {
       "path": "core/src/aura_core/application/full_duplex_session.py",
-      "sha256": "d7471049250e20f39a214aa2e9e956f02e4788d646d2def28bfc366e5ee34472"
+      "sha256": "74adbd5b2104896a981e231f0a068e77f4044b4415e699c51bf993848ba7bc1d"
     },
     {
       "path": "core/src/aura_core/application/goal_planning.py",
@@ -1386,7 +1390,7 @@
     },
     {
       "path": "core/src/aura_core/application/speech_api.py",
-      "sha256": "59f67309120b4d84fcc192c32f473e8d5d9540da70c204ecae9347181e45e427"
+      "sha256": "cb251b37c0e7b18e8b893cfde35cdd1ac9280016830bcb00b8ee64701ca82418"
     },
     {
       "path": "core/src/aura_core/application/stage_c_api.py",

@@ -1,3 +1,4 @@
+import { createSpeechRequestTracker } from "./speechRequestTracker";
 import { createVoiceOutputGate } from "./voiceOutputGate";
 import { hasLocalTurnEnd, readLocalVoiceTurn } from "./localVoiceTurnAcceptance";
 import { transcriptWake } from "./transcriptWake";
@@ -73,6 +74,7 @@ export function useFullDuplexAura(
   const playbackEpoch = useRef(0);
   const manualPlaybackBlocked = useRef(false);
   const outputGate = useRef(createVoiceOutputGate());
+  const speechRequests = useRef(createSpeechRequestTracker());
   const [transcriptWakeActive, setTranscriptWakeActive] = useState(false);
   const [operationalNotice, setOperationalNotice] = useState<OperationalNotice | null>(null);
   const amplitudeRef = useRef(0);
@@ -116,6 +118,7 @@ export function useFullDuplexAura(
 
   const stopPlayer = useCallback(() => {
     playbackEpoch.current += 1;
+    speechRequests.current.clear();
     setBrowserAudioScheduling(null);
     orderedPlaybackRef.current?.cancel();
     const player = playerRef.current;
@@ -133,17 +136,37 @@ export function useFullDuplexAura(
   const speak = useCallback(async (text: string, onDispatch?: () => void, expectedSessionId?: string): Promise<boolean> => {
     const id = sessionIdRef.current;
     if (!id || !text.trim() || (expectedSessionId && id !== expectedSessionId)) return false;
+    if (!outputGate.current.enabled()) return false;
+    const requestId = globalThis.crypto?.randomUUID?.();
+    if (!requestId) {
+      setMessage("Bu tarayıcı güvenli ses isteği kimliği üretemiyor. AURA’yı yerel güvenli adresten aç.");
+      return false;
+    }
     if (!outputGate.current.dispatch()) return false;
+    if (!speechRequests.current.add(requestId, performance.now())) return false;
     manualPlaybackBlocked.current = false;
     const generation = playbackEpoch.current;
-    const dispatch = postJson("/api/speech/sessions/speak", {
+    const dispatch = postJson<{ speech_request_id?: string }>("/api/speech/sessions/speak", {
+      speech_request_id: requestId,
       session_id: id,
       text: text.trim().slice(0, 8000),
       confirmed: true,
     });
     onDispatch?.();
-    await dispatch;
-    // Playback itself begins when the allow-listed SpeechAudioReady event arrives.
+    try {
+      const result = await dispatch;
+      if (result?.speech_request_id !== requestId) {
+        speechRequests.current.revoke(requestId);
+        if (sessionIdRef.current === id && playbackEpoch.current === generation) {
+          setMessage("Yerel sunucu ses isteği kimliğini doğrulamadı. Güvenli oynatma için aynı sürümdeki AURA Çekirdeğini kullan.");
+        }
+        return false;
+      }
+    } catch (error) {
+      speechRequests.current.revoke(requestId);
+      throw error;
+    }
+    // Playback itself begins when the correlated SpeechAudioReady event arrives.
     return sessionIdRef.current === id && playbackEpoch.current === generation;
   }, []);
 
@@ -204,7 +227,7 @@ export function useFullDuplexAura(
         const epoch = playbackEpoch.current;
         const isCurrent = () => playbackEpoch.current === epoch && sessionIdRef.current === id;
         const encoded = data.audio_base64;
-        if (typeof encoded !== "string") return;
+        if (typeof encoded !== "string" || !speechRequests.current.consume(data.speech_request_id, performance.now())) return;
         const mimeType = typeof data.mime_type === "string" ? data.mime_type : "audio/wav";
         const playback = orderedPlaybackRef.current ?? new OrderedAudioPlayback();
         orderedPlaybackRef.current = playback;
