@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { adjustPhoto, DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, readPhotoHeader, type PhotoAdjustments, type PhotoMode } from "../image/offlinePhoto";
+import { drawPhotoComparison, encodeEditedPhoto, type PhotoDifferenceStats } from "../image/photoPixelComparison";
+import { DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, readPhotoHeader, type PhotoAdjustments, type PhotoMode } from "../image/offlinePhoto";
 
 const defaults: PhotoAdjustments & { softLight: typeof DEFAULT_SOFT_LIGHT } = {
   mode: "original", brightness: 0, contrast: 0, softLight: DEFAULT_SOFT_LIGHT,
@@ -8,12 +9,29 @@ const modes: Array<[PhotoMode, string]> = [
   ["original", "Doğal"], ["grayscale", "Gri ton"], ["warm", "Sıcak"], ["cool", "Soğuk"],
 ];
 
+export function PhotoDifferenceControl({ show, busy, onToggle, stats }: {
+  show: boolean; busy: boolean; onToggle: (value: boolean) => void; stats: PhotoDifferenceStats | null;
+}) {
+  return <section aria-label="Kaynakla piksel farkı" className="space-y-1">
+    <label className="block"><input type="checkbox" checked={show} disabled={busy}
+      onChange={event => { if (!busy) onToggle(event.currentTarget.checked); }} /> Sonra görünümünde piksel farkını göster</label>
+    {show && <>
+      <p>Camgöbeği maske değişen pikselleri gösterir. Renk farkı saydamlıkla azalır; tam saydam pikseller sayılmaz. PNG kopyasında maske yoktur.</p>
+      <p role="status">{stats ? `${stats.visible.toLocaleString("tr-TR")} görünür pikselden ${stats.changed.toLocaleString("tr-TR")} tanesi değişti.`
+        : "Piksel farkı hesaplanıyor…"}</p>
+    </>}
+  </section>;
+}
+
 export default function OfflinePhotoStudio() {
   const before = useRef<HTMLCanvasElement>(null);
   const after = useRef<HTMLCanvasElement>(null);
   const generation = useRef(0);
   const [source, setSource] = useState<ImageData | null>(null);
   const [settings, setSettings] = useState(defaults);
+  const [showDifference, setShowDifference] = useState(false);
+  const [comparison, setComparison] = useState<{ source: ImageData; settings: typeof defaults; stats: PhotoDifferenceStats } | null>(null);
+  const stats = comparison && comparison.source === source && comparison.settings === settings ? comparison.stats : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => () => { generation.current++; }, []);
@@ -30,20 +48,17 @@ export default function OfflinePhotoStudio() {
     const canvas = after.current;
     if (!source || !canvas) return;
     const frame = requestAnimationFrame(() => {
-      canvas.width = source.width;
-      canvas.height = source.height;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      const next = ctx.createImageData(source.width, source.height);
-      next.data.set(adjustPhoto(source.data, settings, source));
-      ctx.putImageData(next, 0, 0);
+      const current = drawPhotoComparison(canvas, source, settings, showDifference ? "difference" : "edited");
+      if (current?.stats) setComparison({ source, settings, stats: current.stats });
     });
     return () => cancelAnimationFrame(frame);
-  }, [source, settings]);
+  }, [source, settings, showDifference]);
 
   function clear() {
     generation.current++;
     setSource(null);
+    setShowDifference(false);
+    setComparison(null);
     setBusy(false);
     setError("");
     setSettings(defaults);
@@ -75,6 +90,8 @@ export default function OfflinePhotoStudio() {
         if (!ctx) throw new Error("Görsel düzenleme tuvali bu cihazda açılamadı.");
         ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
         setSource(ctx.getImageData(0, 0, canvas.width, canvas.height));
+        setShowDifference(false);
+        setComparison(null);
         setSettings(defaults);
       } finally {
         bitmap.close();
@@ -88,18 +105,9 @@ export default function OfflinePhotoStudio() {
   }
 
   function download() {
-    const canvas = after.current;
     const token = generation.current;
-    if (!canvas || !source) return;
-    // Render current controls synchronously; do not export an earlier animation frame.
-    canvas.width = source.width;
-    canvas.height = source.height;
-    const context = canvas.getContext("2d");
-    if (!context) { setError("Dışa aktarma hazırlanamadı."); return; }
-    const frame = context.createImageData(source.width, source.height);
-    frame.data.set(adjustPhoto(source.data, settings, source));
-    context.putImageData(frame, 0, 0);
-    canvas.toBlob((blob) => {
+    if (!source || busy) return;
+    if (!encodeEditedPhoto(source, settings, blob => {
       if (token !== generation.current) return;
       if (!blob) { setError("PNG oluşturulamadı."); return; }
       const url = URL.createObjectURL(blob);
@@ -108,7 +116,7 @@ export default function OfflinePhotoStudio() {
       link.href = url;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }, "image/png");
+    })) setError("Dışa aktarma hazırlanamadı.");
   }
 
   const ctl = "rounded border border-cyan-800 px-3 py-2 text-cyan-200 disabled:opacity-50";
@@ -137,10 +145,12 @@ export default function OfflinePhotoStudio() {
             <figcaption className="mt-1 text-slate-300">Önce</figcaption>
           </figure>
           <figure>
-            <canvas ref={after} aria-label="Düzenlenmiş önizleme" role="img" className="h-auto max-h-80 max-w-full rounded border border-cyan-950" />
-            <figcaption className="mt-1 text-slate-300">Sonra · {source.width} × {source.height} piksel</figcaption>
+            <canvas ref={after} aria-label={showDifference ? "Piksel farkı maskesi" : "Düzenlenmiş önizleme"} role="img"
+              className={"h-auto max-h-80 max-w-full rounded border border-cyan-950" + (showDifference ? " bg-slate-950" : "")} />
+            <figcaption className="mt-1 text-slate-300">{showDifference ? "Fark görünümü" : "Sonra"} · {source.width} × {source.height} piksel</figcaption>
           </figure>
         </div>
+        <PhotoDifferenceControl show={showDifference} busy={busy} stats={stats} onToggle={setShowDifference} />
         <fieldset className="grid gap-3 sm:grid-cols-3">
           <legend className="mb-2 text-cyan-200">Düzenleme araçları</legend>
           <label className="space-y-1">Renk tonu
