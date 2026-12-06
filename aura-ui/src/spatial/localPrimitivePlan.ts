@@ -27,13 +27,59 @@ export function reviewPrimitivePlan(base: PlanHistory, raw: string): PlanReview 
     if (!color || (kind === "kutu") !== Boolean(w)) return null;
     const dimensions: Triple = [mm(u), mm(v), w ? mm(w) : mm(u)];
     const center: Triple = [mm(x), mm(y), mm(z)];
-    if (dimensions.some(value => value < 2 || value > 200) || center.some(value => Math.abs(value) > 250)) return null;
     const part = { kind, color, dimensions, center } as Part;
-    if (next.some(other => other.dimensions.every((size, i) =>
-      Math.abs(other.center[i] - center[i]) < (size + dimensions[i]) / 2 - 1e-8))) return null;
+    if (!fitsPrimitivePlan(part, next)) return null;
     next.push(part);
   }
   return { base, next };
+}
+
+function fitsPrimitivePlan(part: Part, others: readonly Part[]) {
+  const { dimensions, center } = part;
+  return dimensions.every(value => value >= 2 && value <= 200)
+    && center.every(value => Math.abs(value) <= 250)
+    && !others.some(other => other.dimensions.every((size, i) =>
+      Math.abs(other.center[i] - center[i]) < (size + dimensions[i]) / 2 - 1e-8));
+}
+
+/** Slot identity is stable for edits, undo and ordered project round trips. */
+export function primitivePartId(index: number) { return `parca-${index + 1}`; }
+
+const revision = new RegExp(
+  `^(genişlik|genişliğini|yükseklik|yüksekliğini|derinlik|derinliğini|çap|çapını|[xyz] merkezi(?:ni)?) (${number}) (?:mm|milimetre)(?: (?:yap|ayarla))?$`, "u",
+);
+const typedFields = new Map([
+  ["genişliğini", "genişlik"], ["yüksekliğini", "yükseklik"],
+  ["derinliğini", "derinlik"], ["çapını", "çap"],
+  ["x merkezini", "x merkezi"], ["y merkezini", "y merkezi"], ["z merkezini", "z merkezi"],
+]);
+
+export function reviewPrimitivePart(base: PlanHistory, id: string, raw: string): PlanReview | null {
+  const current = base.current;
+  if (!current || !raw || raw.length > 64 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(raw)) return null;
+  const index = current.findIndex((_, i) => primitivePartId(i) === id);
+  const [, fieldText, input] = revision.exec(raw.normalize("NFC").toLocaleLowerCase("tr-TR").trim()) ?? [];
+  if (index < 0 || !fieldText || !input) return null;
+  const field = typedFields.get(fieldText) ?? fieldText;
+  const part = current[index];
+  const value = mm(input);
+  const dimensions: [number, number, number] = [...part.dimensions];
+  const center: [number, number, number] = [...part.center];
+  if (field.endsWith(" merkezi")) {
+    const axis = "xyz".indexOf(field[0]);
+    if (center[axis] === value) return null;
+    center[axis] = value;
+  } else {
+    if ((part.kind === "kutu" && field === "çap")
+      || (part.kind === "silindir" && ["genişlik", "derinlik"].includes(field))) return null;
+    const axis = field === "yükseklik" ? 1 : field === "derinlik" ? 2 : 0;
+    if (dimensions[axis] === value) return null;
+    dimensions[axis] = value;
+    if (field === "çap") dimensions[2] = value;
+  }
+  const edited = { ...part, dimensions, center };
+  if (!fitsPrimitivePlan(edited, current.filter((_, i) => i !== index))) return null;
+  return { base, next: current.map((item, i) => i === index ? edited : item) };
 }
 
 export function applyPrimitivePlan(history: PlanHistory, review: PlanReview): PlanHistory {
@@ -53,6 +99,7 @@ export function makePrimitivePlan(parts: PrimitivePlan): Group {
     const [x, y, z] = part.dimensions.map(value => value / 1000);
     const geometry = part.kind === "kutu" ? new BoxGeometry(x, y, z) : new CylinderGeometry(x / 2, x / 2, y, 32);
     const mesh = new Mesh(geometry, new MeshStandardMaterial({ color: primitiveColor(part) }));
+    mesh.userData.primitivePartId = primitivePartId(index);
     mesh.name = `Parça ${index + 1} · ${part.color} ${part.kind}`;
     mesh.position.set(...part.center.map(value => value / 1000) as [number, number, number]);
     group.add(mesh);

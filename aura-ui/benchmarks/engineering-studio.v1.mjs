@@ -74,6 +74,7 @@ const rows = [
   ["ES-072", "düzenleme", "otomatik", "Türkçe rölyef genişliği", "İçe çentikli rölyefte 2,5 model birimini önizle, uygula ve geri al.", "En büyük genişlik değişmeli, üç katman kalınlığı sabit ve geri alma özgün ölçüye dönmeli.", "İki gerçek GLB ve yerel bağımsız kapsam ölçümü"],
   ["ES-073", "ses", "otomatik", "Türkçe kutu ve silindir kompozisyonu", "Sentetik ses metninde yanlış birimi düzelt; iki parçayı ayrı onayla uygula ve geri al.", "Onaydan önce 50 mm genişlik korunmalı; uygulanan ve geri alınan GLB’lerde 40 ve 50 mm yeniden ölçülmeli.", "İki gerçek GLB ve geçersiz birim ile eski önizleme reddi"],
   ["ES-074", "biçim", "otomatik", "Üç parçalı yerel geometrik kompozisyon", "Bir AURA proje dosyasını aç ve silindirin X konumunu Türkçe ondalıkla düzenle.", "Önizlemede mevcut 60 mm model değişmez; ayrı onaydan sonra 48 mm ve X −7,25 mm ölçülür. Geri alma 60 mm ve X −5 mm getirir.", "Gerçek JSON File ve bağımsız yeniden ölçülen iki üç parçalı GLB"],
+  ["ES-075", "biçim", "otomatik", "Aynı renkli iki kutu ve bir silindir", "İkinci parçanın genişliğini 38,5 mm yap.", "Yalnız ikinci parça değişir; yerel proje yeniden açıldığında seçim sırası korunur. Geri alma 30 mm getirir.", "İki gerçek GLB ve yerel düzenlenebilir proje"],
 ];
 
 export const engineeringTasks = Object.freeze(rows.map(([id, area, evidence, fixture, input, check, artifact]) =>

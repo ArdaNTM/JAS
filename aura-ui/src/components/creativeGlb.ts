@@ -9,9 +9,13 @@ export async function exportCreativeGlb(scene: Object3D, animations: AnimationCl
   try {
     scene.traverse(object => {
       const partId = object.userData.partId;
-      // Preserve only two bounded, authored semantic IDs; never arbitrary metadata.
+      const primitivePartId = object.userData.primitivePartId;
+      const primitiveName = /^Parça ([1-4]) · (?:mavi|sarı|yeşil|kırmızı) (?:kutu|silindir)$/u.exec(object.name);
+      // Preserve bounded authored semantic IDs only, never arbitrary metadata.
       object.userData = (partId === "toy.arm.left" && object.name === "Sol kol")
-        || (partId === "toy.arm.right" && object.name === "Sağ kol") ? { partId } : {};
+        || (partId === "toy.arm.right" && object.name === "Sağ kol") ? { partId }
+        : (object as Mesh).isMesh && primitiveName && primitivePartId === "parca-" + primitiveName[1]
+          ? { primitivePartId } : {};
       const mesh = object as Mesh;
       if (!mesh.isMesh) return;
       geometries.add(mesh.geometry);
