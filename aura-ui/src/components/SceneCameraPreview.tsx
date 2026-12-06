@@ -8,6 +8,7 @@ import { createSceneHandCadence } from "../spatial/sceneHandCadence";
 import { waitForFreshSceneFrame } from "../spatial/sceneFreshVideoFrame";
 import { SCENE_HAND_STALE_MS } from "../spatial/sceneDetectorSession";
 import { createSceneHandOutcomeWindow, type SceneHandContinuityReset } from "../spatial/sceneHandOutcomeWindow";
+import { createSceneHandInputFence } from "../spatial/sceneInputOwnership";
 import { SceneHandSourceTiming } from "./SceneHandSourceTiming";
 import { createSceneHandTiming } from "../spatial/sceneHandTiming";
 import type { HandPreview } from "../spatial/sceneHandPreview";
@@ -17,6 +18,7 @@ import { allowLocalSceneCamera, createSceneCameraSession, type CameraPreviewStat
 const gestureProgress = {
   grab: {
     waiting: "Kamera karesi bekleniyor.",
+    pointer: "Fareyle sürükleme bitince el kontrolü yeni karelerle devam eder.",
     searching: "Tek bir el algılanmadı. Elin tamamen karede olsun.",
     hand: "El algılandı. Başparmağınla işaret parmağını birleştirip kısa süre sabit tut.",
     holding: "Tutma algılandı. Parmaklarını ayırmadan elini yana kaydır.",
@@ -25,6 +27,7 @@ const gestureProgress = {
   },
   zoom: {
     waiting: "Kamera karesi bekleniyor.",
+    pointer: "Fareyle sürükleme bitince el kontrolü yeni karelerle devam eder.",
     searching: "İki el uygun konumda algılanmadı. İki elin de tamamen karede olsun.",
     hand: "İki el algılandı. Başlangıç mesafesi için ellerini kısa süre sabit tut.",
     holding: "Yakınlaştırma hazır. Ellerini birbirine yaklaştır veya uzaklaştır.",
@@ -33,7 +36,8 @@ const gestureProgress = {
   },
 };
 
-export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGestureReset }: {
+export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGestureReset, handInputEpoch }: {
+  handInputEpoch: { readonly current: () => object | null };
   onGesture?: (change: HandPreview) => void;
   onGestureReset?: () => void;
   onCursor?: (position: SceneHandCursor | null) => void;
@@ -47,7 +51,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
   const pendingOcr = useRef<AbortController | null>(null);
   const tracking = useRef<AbortController | null>(null);
   const [gesture, setGesture] = useState<"off" | "starting" | "live" | "unavailable">("off");
-  const [progress, setProgress] = useState<LiveHandProgress | "waiting" | "slow">("waiting");
+  const [progress, setProgress] = useState<LiveHandProgress | "waiting" | "slow" | "pointer">("waiting");
   const [timing, setTiming] = useState<(ReturnType<ReturnType<typeof createSceneHandTiming>["snapshot"]> & { targetIntervalMs: number; activeResets: Record<SceneHandContinuityReset, number>; outcomes: ReturnType<ReturnType<typeof createSceneHandOutcomeWindow>["snapshot"]> }) | null>(null);
   const [mirrored, setMirrored] = useState(false);
   const [gestureMode, setGestureMode] = useState<"grab" | "zoom">("grab");
@@ -134,6 +138,22 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
         cursorCallback.current?.(cursor);
       }, mirrored, sensitivity);
     const outcomes = createSceneHandOutcomeWindow();
+    const inputFence = createSceneHandInputFence(() => handInputEpoch.current(), () => {
+      interruptTracking("pointer");
+      setProgress("waiting");
+    });
+    let pointerPaused = false;
+    function syncInputEpoch() {
+      const current = inputFence.sync();
+      if (!current) {
+        pointerPaused = true;
+        setProgress("pointer");
+      } else if (pointerPaused) {
+        pointerPaused = false;
+        setProgress("waiting");
+      }
+      return current;
+    }
     function interruptTracking(reason: SceneHandContinuityReset) {
       clearTimeout(stale);
       outcomes.breakContinuity(reason);
@@ -142,6 +162,8 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
     const detector = createOfflineSceneHandSession<LocalRgbFrame>({
       allowed, cadence: "adaptive-local", detect: frame => worker.detect(frame),
       publish: (hands, delivery) => {
+        syncInputEpoch();
+        if (!inputFence.mayDeliver()) return;
         if (delivery !== "sample") {
           interruptTracking(delivery);
           setProgress("waiting");
@@ -152,12 +174,12 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
         setProgress(outcome);
         clearTimeout(stale);
         if (outcome !== "searching") stale = setTimeout(() => {
-          if (!allowed()) return;
+          if (!allowed() || !inputFence.mayDeliver()) return;
           interruptTracking("timeout");
           setProgress("waiting");
         }, SCENE_HAND_STALE_MS);
       },
-      onSlowFrame: () => { setProgress("slow"); },
+      onSlowFrame: () => { if (inputFence.mayDeliver()) setProgress("slow"); },
     });
     const sampler = createGestureFrameSampler();
     let timer: ReturnType<typeof setTimeout>;
@@ -176,13 +198,18 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
     async function tick() {
       if (!allowed() || !video || !worker) return;
       const sampledAt = performance.now();
+      const captureEpoch = syncInputEpoch();
       const duplicate = video.currentTime === lastFrameTime;
       try {
-        if (!duplicate) {
+        if (!captureEpoch) {
+          // Do not sample pixels while direct input owns the scene. Require a later video frame.
+          lastFrameTime = video.currentTime;
+        } else if (!duplicate) {
           const frame = sampler.sample(video);
           if (frame) {
             lastFrameTime = video.currentTime;
             statistics.sourceSample(sampledAt, lastFrameTime);
+            inputFence.recordCapture(captureEpoch);
             const preparedAt = performance.now();
             const accepted = await detector.submit(frame, Math.round(sampledAt));
             const completedAt = performance.now();
@@ -305,7 +332,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
           <div><dt>Aktif kontrolü sıfırlayan kesintiler (oturum)</dt><dd>
             Kareler arası bekleme: {timing.activeResets.gap} · Yavaş sonuç: {timing.activeResets.slow} ·
             Kare alınamadı: {timing.activeResets.source} · Yeni sonuç zamanında gelmedi: {timing.activeResets.timeout} ·
-            Takip hatası: {timing.activeResets.failure}
+            Takip hatası: {timing.activeResets.failure} · Fareye geçiş: {timing.activeResets.pointer}
           </dd></div>
         </dl> : <p>Oturum ölçümü bekleniyor.</p>}
         <p>Yukarıdaki sonuç süreleri son 120 işlenmiş kareye, örnek aralıkları son 120 aralığa aittir. Aralıklar kameranın tamamını değil, izleme için seçilen kareleri kapsar. Uygun el bulunamayan kareye geçiş ve takip kesintileri ayrı sayılır. Aynı kontrol için yalnız ilk kesinti sayılır; parmaklarını normal ayırman kesinti değildir. Hedef aralık ölçülmüş kare aralığı değildir. Tekrar karede, destekleniyorsa, yeni kamera karesi beklenir. Oturum kapanınca silinir; görüntü veya el koordinatı kaydedilmez.</p>

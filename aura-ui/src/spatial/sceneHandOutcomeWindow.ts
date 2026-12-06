@@ -2,7 +2,7 @@ import type { LiveHandProgress } from "./liveSceneHand";
 
 const WINDOW = 120;
 
-export type SceneHandContinuityReset = "gap" | "slow" | "failure" | "source" | "timeout";
+export type SceneHandContinuityReset = "gap" | "slow" | "failure" | "source" | "timeout" | "pointer";
 
 /** Aggregates only outcomes from delivered frames, without retaining hand observations or images. */
 export function createSceneHandOutcomeWindow() {
@@ -12,7 +12,7 @@ export function createSceneHandOutcomeWindow() {
   let previousActive = false;
   let interrupted = 0;
   const activeResets: Record<SceneHandContinuityReset, number> = {
-    gap: 0, slow: 0, failure: 0, source: 0, timeout: 0,
+    gap: 0, slow: 0, failure: 0, source: 0, timeout: 0, pointer: 0,
   };
 
   return {

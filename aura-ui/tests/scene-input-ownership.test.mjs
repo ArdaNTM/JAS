@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createSceneInputOwnership } from "../src/spatial/sceneInputOwnership.ts";
+import { createSceneHandInputFence, createSceneInputOwnership } from "../src/spatial/sceneInputOwnership.ts";
+import { createLiveSceneGrab, createLiveSceneZoom } from "../src/spatial/liveSceneHand.ts";
 import { createSceneGestureMotion } from "../src/spatial/sceneGestureMotion.ts";
 
 const point = (pointerId, clientX, clientY) => ({ pointerId, clientX, clientY });
@@ -59,5 +60,62 @@ test("draw and real scene controls share direct-pointer ownership for live rotat
   assert.match(source, /window\.addEventListener\("blur", cancelPointer\)/);
   assert.match(source, /if \(document\.hidden\) \{ cancelPointer\(\); handMotion\.reset\(\); \}/);
   assert.match(source, /modes\.current\.playing, input\.dragging\(\), reduced\.matches/);
-  assert.match(source, /Fareyle sürüklerken el hareketleri modeli döndürmez veya yakınlaştırmaz\./);
+  assert.match(source, /resetLiveHand\.current\(\);\s*paintHandCursor\(null\);/);
+  assert.match(source, /handInputEpoch.current = \(\) => handMayMove\(\) \? input.handEpoch\(\) : null/);
+  assert.match(source, /<SceneCameraPreview[\s\S]*?handInputEpoch=\{handInputEpoch\}/);
+  const panel = readFileSync(new URL("../src/components/SceneCameraPreview.tsx", import.meta.url), "utf8");
+  assert.match(panel, /const captureEpoch = syncInputEpoch\(\);[\s\S]*?!captureEpoch\)[\s\S]*?else if \(!duplicate\)[\s\S]*?inputFence.recordCapture\(captureEpoch\)/);
+  assert.match(panel, /Fareyle sürükleme bitince el kontrolü yeni karelerle devam eder\./);
+});
+
+test("late camera results spanning a complete mouse drag cannot select or turn, then a fresh pinch reacquires", async () => {
+  const input = createSceneInputOwnership(), seen = [], cursor = [];
+  const grab = createLiveSceneGrab(change => seen.push(change), position => cursor.push(position));
+  const fence = createSceneHandInputFence(input.handEpoch, grab.reset);
+  const hand = (x) => [{ confidence: .98, thumb: { x, y: .50 }, index: { x: x + .02, y: .50 } }];
+  const capture = () => {
+    const epoch = fence.sync();
+    if (epoch) fence.recordCapture(epoch);
+    return epoch;
+  };
+  const emit = x => { if (fence.mayDeliver()) grab.consume(hand(x)); };
+  for (let i = 0; i < 3; i++) { capture(); emit(.30); }
+  assert.equal(seen.length, 1);
+  assert.deepEqual(seen[0].selection, { x: .31, y: .5 });
+  capture();
+  const late = Promise.resolve().then(() => emit(.55));
+  assert.equal(input.begin(down(9), () => {}), true);
+  assert.equal(input.end(point(9, 0, 0), true).pick, true);
+  await late;
+  assert.equal(seen.length, 1);
+  assert.equal(cursor.at(-1), null);
+  for (const x of [.55, .55]) { capture(); emit(x); }
+  assert.equal(seen.length, 1);
+  capture(); emit(.55);
+  assert.equal(seen.length, 2);
+  assert.equal(seen.at(-1).yaw, 0);
+  capture(); emit(.59);
+  assert.ok(seen.at(-1).yaw > 0);
+});
+
+test("capture loss resumes two-hand zoom only after three fresh calibration frames", () => {
+  const input = createSceneInputOwnership(), seen = [];
+  const zoom = createLiveSceneZoom(delta => seen.push(delta));
+  const fence = createSceneHandInputFence(input.handEpoch, zoom.reset);
+  const hand = x => ({ confidence: .99, thumb: { x, y: .5 }, index: { x: x + .02, y: .5 } });
+  function sample(left, right) {
+    const epoch = fence.sync();
+    if (epoch) fence.recordCapture(epoch);
+    if (fence.mayDeliver()) zoom.consume([hand(left), hand(right)]);
+  }
+  for (let i = 0; i < 3; i++) sample(.2, .5);
+  assert.equal(input.begin(down(7), () => {}), true);
+  sample(.2, .65);
+  assert.equal(seen.length, 0);
+  assert.deepEqual(input.end(point(7, 0, 0), false), { pick: false });
+  for (let i = 0; i < 3; i++) sample(.2, .65);
+  assert.equal(seen.length, 0);
+  sample(.2, .75);
+  assert.equal(seen.length, 1);
+  assert.ok(seen[0] < 0);
 });

@@ -102,3 +102,9 @@ Adayın iki girdisi #516 (Türkçe yerel kontur düzenleyicisi) ve #517 (seçili
 3. Sonra kamerayı kapat. Düzeltilen Türkçe metnin iki farklı bölümünü sohbet ve görev taslaklarına ayrı ekle, gönderme. Kontur komutunu ayrı yerel panelde önizle; önceki koordinatların açık uygulamaya kadar korunduğunu doğrula. Ses ve kamera performans sonuçlarını karıştırma.
 
 Otomatik birleşik senaryo, eski el hareketinin bastırıldığını ve yeni hareket için tek ölçüm oluştuğunu doğrular. Bu, fiziksel el takibi, akıcılık, kamera izni, ses tanıma veya donanım gecikmesi ölçümü değildir.
+
+### Fareden el kontrolüne geçiş
+
+1. Açık 3B sahnede tek elle tutma ile modeli çevir. Tutmayı sürdürürken sahneyi fareyle sürükle; el imleci gizlenmeli ve model yalnızca fareyi izlemeli.
+2. Fareyi bıraktıktan sonra hareketin eski konumdan sıçramadığını gözle. El tekrar yeterli sayıda yeni karede tutma algıladığında dönüş devam etmeli. İki elle yakınlaştırmada da başlangıç aralığı yeni karelerle ölçülmeli. Kamera ayrı bir eylem olmadan kapanıp açılmamalı.
+3. Oturum tanılamasında aktif el kontrolünü kesen fareye geçişler ayrı sayılır. Bu sayı süre ya da akıcılık ölçümü değildir. Yerel otomasyon geciken sonucu ve yeniden tutmayı sınar; canlı Windows kamerası ve fiziksel akıcılık ayrıca bekliyor.
