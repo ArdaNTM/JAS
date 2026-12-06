@@ -57,3 +57,20 @@ Adayın arayüzü ile AURA Çekirdeği aynı commit’ten olmalı. Çalışan s�
 2. **Yalnız kamera:** “Yerel kamerayı aç”, sonra “El kontrolünü başlat”. Aynı pencere ve modelde on saniye örnek al, tek elle tutup döndür, bırak ve yeniden tut. Model bırakınca durmalı. El dönüşünün çizim çağrısına ulaşma ölçümünü kamera örnek aralığından ayrı değerlendir. İşin sonunda önce el kontrolünü, sonra kamerayı kapat.
 3. **Yalnız mikrofon:** Karşılıklı sohbeti açık izinle başlat. İlk yanıt okunurken “Yanıtı sustur” ve metnin devam ettiğini gözle. Ardından yeni bir Türkçe cümle söyle. Yeni yanıtın sesi başlayabilir; önceki okuma geri gelmemeli. Aynı sürümde olmayan Çekirdekte kimliği doğrulanamayan ses çalınmamalı, yanıt metni kullanılabilir kalmalı. Kimlik bir izin veya kullanıcı doğrulaması değildir. Oturumu kapatınca mikrofon bırakılmalı.
 4. **Rapor:** Tam commit, tur, beklenen/görülen davranış ve varsa sayısal süre yeterli. Ses kaydı, kamera görüntüsü veya konuşma metni paylaşma. Otomatik sınama sentetik hareket ve ses olayıyla çalışır; gerçek Windows akıcılığı, GPU ve hoparlörde ilk duyulma bu sınamayla kanıtlanmaz.
+
+### Seyrek çizimden sonra el dönüşü
+
+Yeni bir kamera karesi istemeden, gecikmiş bir çizimde tek elle döndürmenin birikmiş kısmı ilk kareye yığılmaz. Görünür adım sınırlandırılır; yalnız taze kalan hareket sonraki çizimlere ayrılır. Bırakma, kayıp veya süresi dolan sonuç kalan hareketi durdurur. Ayrı, izinli kamera turunda aynı mavi ev ve pencere boyutunda bunu önceki adayla karşılaştır. Otomatik sınama sentetik çizim aralığı kullanır; gerçek Windows kamerasında akıcılık ve FPS henüz ölçülmedi.
+
+### Aynı adayda el dönüşü ve yerel ses
+
+Bu birleşik aday el dönüşü sınırını, daha yeni yerel yanıt seslendirmesini ve eski bildirimin çalmasını engelleyen düzeltmeyi içerir. Arayüz ve Çekirdek aynı aday commit'inden olmalı. Çalışan AURA sürümüne dokunmadan, yalnız ayrıca izin verilen ayrı D: kopyasında şu sırayla dene:
+
+| Tur | Yalnız açık olan | Beklenen |
+| --- | --- | --- |
+| 1 | Cihaz yok, mavi ev ve fare | Fare doğal dönmeli; el ölçümü olmamalı. |
+| 2 | Kamera ve ayrı el kontrolü | Tek elle tutup yavaşça çevir. Tutmayı bırakınca, el kadrajdan çıkınca veya görünüm kapanınca eski hareket geri gelmemeli. Aynı pencere ve modelde önceki adayla karşılaştır. |
+| 3 | Cihaz yok, yazılı sohbet ve yerel ses çıkışı | Çok bölümlü bir Türkçe yanıtı yeniden seslendir. Sıra korunmalı. Durdurup farklı bir bölümü seçtiğinde eski bölüm geri gelmemeli. |
+| 4 | Yalnız açık izinle mikrofon | Ayrı soğuk/sıcak konuşma turunda önceki sesi sustur; yeni ses/metin ayrı kalmalı. |
+
+Her tur sonunda onu kapat. Doğal bir olay bildiriminin süresi beklerken biterse başlamaması beklenir; gerçek görev ya da gereksiz bir onay isteği sırf bunu tetiklemek için oluşturulmaz. Bu durum otomatik sınamada sentetik ses zamanlayıcısıyla üretildi. Beklenen ile gözleneni, tam aday commit'ini ve isteğe bağlı sayısal süreyi yaz; kamera görüntüsünü, sesi veya metni paylaşmak gerekmez. Çizim çağrısı GPU süresini ya da gözle algılanan akıcılığı ölçmez; tarayıcı ses zamanlaması da hoparlörde ilk duyulma anını göstermez.

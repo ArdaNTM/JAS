@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { OrderedAudioPlayback } from "../src/voice/orderedAudioPlayback.ts";
 import { playLocalReplay } from "../src/voice/replayPipeline.ts";
+import { createSceneGestureMotion } from "../src/spatial/sceneGestureMotion.ts";
 
 function fakeBrowser(t) {
   const sources = [], analysers = [], frames = new Map(), energies = [], contexts = [];
@@ -206,5 +207,39 @@ test("do not decode a queued announcement after expiration; later playback still
   fake.sources[1].onended();
   await fresh;
   assert.equal(decoded, 1);
+  await player.close();
+});
+
+test("joint acceptance candidate keeps delayed scene movement and expired local notice independent", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback();
+  const turns = [];
+  const motion = createSceneGestureMotion(value => turns.push(value));
+  let finishDecode, eligible = true;
+  fake.decode(() => new Promise(resolve => { finishDecode = resolve; }));
+  const notice = player.enqueue(sample, () => assert.fail("stale notice started"), 1,
+    { shouldStart: () => eligible });
+  const sceneInput = { yaw: .26, pitch: .13, selection: null, lost: false };
+  assert.equal(motion.observe(sceneInput, 100), true);
+  await flush();
+  assert.equal(typeof finishDecode, "function");
+  eligible = false;
+  finishDecode({ duration: .5 });
+  await notice;
+  assert.equal(fake.sources.length, 0);
+  assert.equal(motion.advance(180), true);
+  assert.equal(turns.length, 1);
+  assert.ok(Math.abs(Math.hypot(turns[0].yaw, turns[0].pitch) - .06) < 1e-10);
+  motion.reset(); // Release must not retain the movement backlog or affect new audio.
+  assert.equal(motion.advance(193), false);
+  assert.equal(turns.length, 1);
+
+  fake.decode(null);
+  const next = player.enqueue(sample, undefined, 1, { shouldStart: () => true });
+  await flush();
+  assert.equal(fake.sources.length, 1);
+  assert.equal(fake.sources[0].started, true);
+  fake.sources[0].onended();
+  await next;
   await player.close();
 });
