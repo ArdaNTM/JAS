@@ -12,7 +12,7 @@ export const DEFAULT_PHOTO_MASK: Readonly<PhotoColorMask> = Object.freeze({
   color: "#ffffff", tolerance: 10, feather: 12,
 });
 export type PhotoAdjustments = {
-  mode: PhotoMode; brightness: number; contrast: number; softLight?: Readonly<SoftLight>; colorMask?: Readonly<PhotoColorMask>;
+  mode: PhotoMode; brightness: number; contrast: number; saturation?: number; softLight?: Readonly<SoftLight>; colorMask?: Readonly<PhotoColorMask>;
 };
 type PhotoDimensions = { width: number; height: number };
 
@@ -58,7 +58,7 @@ export function readPhotoHeader(bytes: Uint8Array) {
 
 export function adjustPhoto(
   source: Uint8ClampedArray,
-  { mode, brightness, contrast, softLight, colorMask }: PhotoAdjustments,
+  { mode, brightness, contrast, saturation, softLight, colorMask }: PhotoAdjustments,
   dimensions?: PhotoDimensions,
 ) {
   const output = new Uint8ClampedArray(source.length);
@@ -86,6 +86,7 @@ export function adjustPhoto(
   const radiusSquared = (span * reach) ** 2;
   const shift = clamp(brightness) * 1.275;
   const factor = 1 + clamp(contrast) / 125;
+  const colorStrength = 1 + clamp(saturation ?? 0) / 100;
   for (let i = 0; i < source.length; i += 4) {
     let r = source[i], g = source[i + 1], b = source[i + 2];
     if (mode === "grayscale") r = g = b = Math.round((299 * r + 587 * g + 114 * b) / 1000);
@@ -106,6 +107,13 @@ export function adjustPhoto(
       }
     }
     output[i + 3] = maskedAlpha;
+    if (maskedAlpha !== 0 && colorStrength !== 1) {
+      // Work on the already toned copy; classification still uses original pixels.
+      const luma = (299 * output[i] + 587 * output[i + 1] + 114 * output[i + 2]) / 1000;
+      for (let channel = i; channel < i + 3; channel++) {
+        output[channel] = luma + (output[channel] - luma) * colorStrength;
+      }
+    }
     if (hasLight && maskedAlpha !== 0) {
       const index = i / 4;
       const dx = (index % width) - centerX;
