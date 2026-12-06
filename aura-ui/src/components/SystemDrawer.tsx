@@ -1,3 +1,4 @@
+import DeferredImageStudioBoundary from "./DeferredImageStudioBoundary";
 import AstralAttestorHealth from "./AstralAttestorHealth";
 import { drawerTabIndex } from "./drawerTabKey";
 import DrawerPlacementControl, { type DrawerPlacement } from "./DrawerPlacementControl";
@@ -18,6 +19,11 @@ export default function SystemDrawer({ open, onClose, startSection, sections }: 
   const body = useRef<HTMLDivElement>(null);
   const tabButtons = useRef<Partial<Record<DrawerSection, HTMLButtonElement>>>({});
   const [section, setSection] = useState<DrawerSection>(startSection);
+  const [imageVisited, setImageVisited] = useState(false);
+  useEffect(() => {
+    if (!open) setImageVisited(false);
+    else if (section === "image") setImageVisited(true);
+  }, [open, section]);
   const [roving, setRoving] = useState<DrawerSection>(startSection);
   const [placement, setPlacement] = useState<DrawerPlacement>("right");
   useEffect(() => {
@@ -103,7 +109,9 @@ export default function SystemDrawer({ open, onClose, startSection, sections }: 
         {tabs.filter(([id]) => id !== "system").map(([id]) => (
           <section key={id} id={"aura-drawer-section-" + id} role="tabpanel"
             aria-labelledby={"aura-drawer-tab-" + id} tabIndex={0}
-            className="astral-drawer-section" hidden={section !== id}>{id !== "games" || section === id ? sections[id] : null}</section>
+            className="astral-drawer-section" hidden={section !== id}>{id === "image"
+              ? ((section === id || imageVisited) && <DeferredImageStudioBoundary>{sections.image}</DeferredImageStudioBoundary>)
+              : id !== "games" || section === id ? sections[id] : null}</section>
         ))}
       </div>
     </dialog>
