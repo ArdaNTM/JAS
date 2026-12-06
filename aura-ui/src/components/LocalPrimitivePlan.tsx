@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, primitiveColor, reviewPrimitivePlan, undoPrimitivePlan,
+  applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, primitiveColor, primitivePartId, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan,
   type PlanReview, type PrimitivePlan,
 } from "../spatial/localPrimitivePlan";
 import { encodePrimitivePlanProject, readPrimitivePlanProject } from "../spatial/primitivePlanProject";
@@ -10,8 +10,8 @@ const fmt = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 });
 
 export function PrimitivePlanPreview({ parts }: { parts: PrimitivePlan }) {
   return <>
-    <ol>{parts.map((part, i) => <li key={i}>
-      {part.color} {part.kind} · {part.dimensions.map(value => fmt.format(value)).join(" × ")} mm
+    <ol>{parts.map((part, i) => <li key={primitivePartId(i)}>
+      Parça {i + 1}: {part.color} {part.kind} · {part.dimensions.map(value => fmt.format(value)).join(" × ")} mm
       {" · Merkez: "}{part.center.map(value => fmt.format(value)).join(" × ")} mm
     </li>)}</ol>
     {([["Ön", 0], ["Yan", 2]] as const).map(([label, axis]) => {
@@ -44,7 +44,9 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
 }) {
   const [text, setText] = useState("");
   const [history, setHistory] = useState(emptyPlanHistory);
-  const [review, setReview] = useState<{ plan: PlanReview; source: "text" | "voice" } | { plan: PlanReview; source: "file"; text: string } | null>(null);
+  const [review, setReview] = useState<{ plan: PlanReview; source: "text" | "voice" | "part" } | { plan: PlanReview; source: "file"; text: string } | null>(null);
+  const [partId, setPartId] = useState("");
+  const [partCommand, setPartCommand] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const generation = useRef(0);
@@ -55,7 +57,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     if (!blocked) return;
     projectGeneration.current++;
     setReading(false);
-    setReview(current => current?.source === "file" ? null : current);
+    setReview(current => current?.source === "file" || current?.source === "part" ? null : current);
   }, [blocked]);
 
   function cancelProjectRead() {
@@ -96,8 +98,10 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
   }, [voiceInput, onVoiceInputUsed, history, blocked]);
 
   function changeText(value: string) { cancelProjectRead(); setText(value); setReview(null); setNotice(""); }
-  function commit(next: typeof history) {
+  function commit(next: typeof history, keepSelection = false) {
     cancelProjectRead();
+    if (!keepSelection) setPartId("");
+    setPartCommand("");
     generation.current++;
     setBusy(false);
     setHistory(next); setReview(null); setNotice("");
@@ -150,10 +154,11 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     {notice && <p role="status">{notice}</p>}
     {review && <section aria-label="Uygulanmamış parça önizlemesi">
       <p>{review.source === "voice" ? "İncelenen ses metninden önizleme: henüz uygulanmadı."
-        : review.source === "file" ? "Yerel proje önizlemesi: henüz uygulanmadı." : "Önizleme: henüz uygulanmadı."}</p>
+        : review.source === "file" ? "Yerel proje önizlemesi: henüz uygulanmadı."
+        : review.source === "part" ? "Seçilen parça düzenlemesi: henüz uygulanmadı." : "Önizleme: henüz uygulanmadı."}</p>
       <PrimitivePlanPreview parts={review.plan.next} />
       <button type="button" className="astral-pill" disabled={blocked || review.plan.base !== history}
-        onClick={() => { if (!blocked && review.plan.base === history) commit(applyPrimitivePlan(history, review.plan)); }}>Parça planını uygula</button>
+        onClick={() => { if (!blocked && review.plan.base === history) commit(applyPrimitivePlan(history, review.plan), review.source === "part"); }}>{review.source === "part" ? "Parça değişikliğini uygula" : "Parça planını uygula"}</button>
       {review.source === "file" && <button type="button" className="astral-pill" disabled={blocked}
         onClick={() => { if (!blocked && review.plan.base === history) changeText(review.text); }}>
         {text.trim() ? "Metin taslağını bu projeyle değiştir" : "Düzenlemek için metin taslağına al"}
@@ -162,6 +167,35 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     </section>}
     {history.current && <section aria-label="Uygulanan model">
       <PrimitivePlanPreview parts={history.current} />
+      <fieldset disabled={blocked} className="space-y-2 rounded border border-cyan-900 p-2">
+        <legend>Tek parçayı düzenle</legend>
+        <label className="block">Düzenlenecek parça
+          <select className="block" value={partId} onChange={event => {
+            cancelProjectRead(); setPartId(event.currentTarget.value); setPartCommand("");
+            setReview(null); setNotice("");
+          }}>
+            <option value="">Parça seç</option>
+            {history.current.map((part, i) => <option key={primitivePartId(i)} value={primitivePartId(i)}>
+              Parça {i + 1}: {part.color} {part.kind}
+            </option>)}
+          </select>
+        </label>
+        <label className="block">Türkçe parça düzenleme komutu
+          <input className="block w-full" type="text" maxLength={64} value={partCommand}
+            disabled={!partId} onChange={event => {
+              cancelProjectRead(); setPartCommand(event.currentTarget.value); setReview(null); setNotice("");
+            }} />
+        </label>
+        <p>Örnek: “yüksekliğini 25 mm yap” veya “x merkezini -7,25 mm yap”. Kutu için genişlik, yükseklik ve derinlik;
+          silindir için çap ve yükseklik kullanılabilir. Merkezler X, Y ve Z olarak ayrı düzenlenir.</p>
+        <button type="button" className="astral-pill" disabled={!partId || !partCommand.trim()} onClick={() => {
+          if (blocked) return;
+          cancelProjectRead();
+          const plan = reviewPrimitivePart(history, partId, partCommand);
+          setReview(plan ? { plan, source: "part" } : null);
+          setNotice(plan ? "" : "Bu değişiklik önizlenemedi. Komutu, sınırları ve diğer parçalarla çakışmayı kontrol et.");
+        }}>Parça değişikliğini önizle</button>
+      </fieldset>
       <button type="button" className="astral-pill" disabled={busy} onClick={() => void download()}>
         {busy ? "Model hazırlanıyor…" : "Uygulanan modeli GLB olarak indir"}
       </button>
