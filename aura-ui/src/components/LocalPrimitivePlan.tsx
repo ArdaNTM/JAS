@@ -2,7 +2,7 @@ import PrimitiveInteractiveView from "./PrimitiveInteractiveView";
 import { useEffect, useRef, useState } from "react";
 import PrimitivePairInspection from "./PrimitivePairInspection";
 import {
-  applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, primitiveColor, primitivePartId, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan,
+  applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, primitiveColor, primitivePartId, reviewPrimitiveDuplicate, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan,
   type PlanHistory, type PlanReview, type PrimitivePlan,
 } from "../spatial/localPrimitivePlan";
 import { previewScopedPrimitiveVoicePart, type ScopedPrimitiveVoicePart } from "../spatial/primitiveVoicePlan";
@@ -10,6 +10,7 @@ import { scopeViewportEditTarget, viewportEditPart, type PrimitiveEditTarget } f
 import { encodePrimitivePlanProject, readPrimitivePlanProject } from "../spatial/primitivePlanProject";
 
 export const SAMPLE_PRIMITIVE_PLAN = "Mavi kutu 40 × 20 × 30 mm; merkez 0 × 10 × 0 mm\nSarı silindir 20 × 25 mm; merkez 0 × 32,5 × 0 mm";
+const EMPTY_CENTER = ["", "", ""] as const;
 const fmt = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 });
 
 export function PrimitivePlanPreview({ parts }: { parts: PrimitivePlan }) {
@@ -51,9 +52,11 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
   const [text, setText] = useState("");
   const [localHistory, setLocalHistory] = useState(emptyPlanHistory);
   const history = appliedHistory ?? localHistory;
-  const [review, setReview] = useState<{ plan: PlanReview; source: "text" | "voice" | "part" } | { plan: PlanReview; source: "voice-part"; partId: string } | { plan: PlanReview; source: "file"; text: string } | null>(null);
+  const [review, setReview] = useState<{ plan: PlanReview; source: "text" | "voice" | "part" } | { plan: PlanReview; source: "voice-part"; partId: string } | { plan: PlanReview; source: "file"; text: string } | { plan: PlanReview; source: "duplicate"; partId: string; newId: string } | null>(null);
   const [editTarget, setEditTarget] = useState<PrimitiveEditTarget | null>(null);
   const partId = viewportEditPart(history, editTarget);
+  const [copyDraft, setCopyDraft] = useState<{ target: PrimitiveEditTarget; axes: readonly [string, string, string] } | null>(null);
+  const copyAxes = partId && copyDraft && copyDraft.target === editTarget ? copyDraft.axes : EMPTY_CENTER;
   const editInput = useRef<HTMLInputElement>(null);
   const [focusRequest, setFocusRequest] = useState(0);
   useEffect(() => {
@@ -70,7 +73,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     if (!blocked) return;
     projectGeneration.current++;
     setReading(false);
-    setReview(current => current?.source === "file" || current?.source === "part" || current?.source === "voice-part" ? null : current);
+    setReview(current => current?.source === "file" || current?.source === "part" || current?.source === "voice-part" || current?.source === "duplicate" ? null : current);
   }, [blocked]);
 
   function cancelProjectRead() {
@@ -123,9 +126,9 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
 
   const reviewingOnePart = review?.source === "part" || review?.source === "voice-part";
   const canApply = !blocked && review?.plan.base === history
-    && (review.source !== "voice-part" || review.partId === partId);
+    && ((review.source !== "voice-part" && review.source !== "duplicate") || review.partId === partId);
 
-  const handoffBlocked = blocked || reading || review?.plan.base === history || Boolean(partId && partCommand.trim());
+  const handoffBlocked = blocked || reading || review?.plan.base === history || Boolean(partId && (partCommand.trim() || copyAxes.some(value => value.trim())));
 
   function handoffViewportPart(target: PrimitiveEditTarget) {
     if (handoffBlocked || !viewportEditPart(history, target)) return;
@@ -136,9 +139,10 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
   }
 
   function changeText(value: string) { cancelProjectRead(); setText(value); setReview(null); setNotice(""); }
-  function commit(next: typeof history, keepSelection = false) {
+  function commit(next: typeof history, selection = "") {
     cancelProjectRead();
-    setEditTarget(keepSelection ? scopeViewportEditTarget(next, { kind: "part", id: partId }) : null);
+    setEditTarget(selection ? scopeViewportEditTarget(next, { kind: "part", id: selection }) : null);
+    setCopyDraft(null);
     setPartCommand("");
     generation.current++;
     setBusy(false);
@@ -195,10 +199,13 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
       <p>{review.source === "voice" ? "İncelenen ses metninden önizleme: henüz uygulanmadı."
         : review.source === "file" ? "Yerel proje önizlemesi: henüz uygulanmadı."
         : review.source === "voice-part" ? `İncelenen ses metninden parça ${review.partId.slice(-1)} değişikliği: henüz uygulanmadı.`
+        : review.source === "duplicate" ? `Parça ${review.newId.slice(-1)} kopya olarak eklenecek. Model henüz değişmedi.`
         : review.source === "part" ? "Seçilen parça düzenlemesi: henüz uygulanmadı." : "Önizleme: henüz uygulanmadı."}</p>
       <PrimitivePlanPreview parts={review.plan.next} />
       <button type="button" className="astral-pill" disabled={!canApply}
-        onClick={() => { if (canApply) commit(applyPrimitivePlan(history, review.plan), reviewingOnePart); }}>{reviewingOnePart ? "Parça değişikliğini uygula" : "Parça planını uygula"}</button>
+        onClick={() => { if (canApply) commit(applyPrimitivePlan(history, review.plan),
+          review.source === "duplicate" ? review.newId : reviewingOnePart ? partId : ""); }}>
+        {review.source === "duplicate" ? "Kopyayı modele ekle" : reviewingOnePart ? "Parça değişikliğini uygula" : "Parça planını uygula"}</button>
       {review.source === "file" && <button type="button" className="astral-pill" disabled={blocked}
         onClick={() => { if (!blocked && review.plan.base === history) changeText(review.text); }}>
         {text.trim() ? "Metin taslağını bu projeyle değiştir" : "Düzenlemek için metin taslağına al"}
@@ -239,6 +246,42 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
           setReview(plan ? { plan, source: "part" } : null);
           setNotice(plan ? "" : "Bu değişiklik önizlenemedi. Komutu, sınırları ve diğer parçalarla çakışmayı kontrol et.");
         }}>Parça değişikliğini önizle</button>
+        <details>
+          <summary>Seçili parçanın kopyasını ekle</summary>
+          {history.current.length >= 4 ? <p>Bu kompozisyon en fazla dört parça alır.</p> : <>
+            <p>Kopyanın rengini ve ölçülerini koru. Yeni merkezini X, Y, Z sırasıyla milimetre cinsinden gir.
+              Mevcut parçaların numaraları değişmez. Kopyanın dış sınırları diğer parçaların içine giremez.</p>
+            <div className="flex flex-wrap gap-2">
+              {(["X", "Y", "Z"] as const).map((axis, i) => <label key={axis}>Kopyanın {axis} merkezi (mm)
+                <input type="text" inputMode="decimal" maxLength={7} className="block w-24" value={copyAxes[i]} disabled={!partId}
+                  onChange={event => {
+                    if (!editTarget || !partId) return;
+                    const axes: [string, string, string] = [...copyAxes];
+                    axes[i] = event.currentTarget.value;
+                    cancelProjectRead(); setCopyDraft({ target: editTarget, axes }); setReview(null); setNotice("");
+                  }} />
+              </label>)}
+            </div>
+            <button type="button" className="astral-pill" disabled={!partId || !copyAxes.every(value => value.trim())}
+              onClick={() => {
+                if (blocked || !partId) return;
+                cancelProjectRead();
+                const result = reviewPrimitiveDuplicate(history, partId, copyAxes);
+                if (result.kind === "ready") {
+                  setReview({ plan: result.plan, source: "duplicate", partId, newId: result.newId });
+                  setNotice("");
+                } else {
+                  setReview(null);
+                  setNotice(result.kind === "overlap" ? "Kopyanın dış sınırları başka bir parçayla çakışıyor."
+                    : "Kopya önizlenemedi. X, Y, Z merkezleri −250 ile 250 mm arasında olmalı.");
+                }
+              }}>Kopyayı önizle</button>
+            {copyAxes.some(Boolean) && <button type="button" className="astral-pill" onClick={() => {
+              setCopyDraft(null); setNotice("");
+              if (review?.source === "duplicate") setReview(null);
+            }}>Kopya konumunu temizle</button>}
+          </>}
+        </details>
       </fieldset>
       <button type="button" className="astral-pill" disabled={busy} onClick={() => void download()}>
         {busy ? "Model hazırlanıyor…" : "Uygulanan modeli GLB olarak indir"}

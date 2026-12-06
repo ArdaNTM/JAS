@@ -82,6 +82,25 @@ export function reviewPrimitivePart(base: PlanHistory, id: string, raw: string):
   return { base, next: current.map((item, i) => i === index ? edited : item) };
 }
 
+export type DuplicatePartReview = Readonly<{ kind: "ready"; plan: PlanReview; newId: string }>
+  | Readonly<{ kind: "part" | "limit" | "position" | "overlap" }>;
+const coordinate = new RegExp(`^${number}$`, "u");
+
+/** Append a copy at an explicit model-space point. Existing slot IDs and parts are unchanged. */
+export function reviewPrimitiveDuplicate(base: PlanHistory, id: string, xyz: readonly [string, string, string]): DuplicatePartReview {
+  const current = base.current;
+  const source = current?.find((_, i) => primitivePartId(i) === id);
+  if (!current || !source) return { kind: "part" };
+  if (current.length >= 4) return { kind: "limit" };
+  const clean = xyz.map(value => value.trim().replace(/^−/u, "-"));
+  if (!clean.every(value => coordinate.test(value))) return { kind: "position" };
+  const [x, y, z] = clean.map(mm);
+  if ([x, y, z].some(value => Math.abs(value) > 250)) return { kind: "position" };
+  const copy: Part = { ...source, center: [x, y, z] };
+  if (!fitsPrimitivePlan(copy, current)) return { kind: "overlap" };
+  return { kind: "ready", plan: { base, next: [...current, copy] }, newId: primitivePartId(current.length) };
+}
+
 export function applyPrimitivePlan(history: PlanHistory, review: PlanReview): PlanHistory {
   return review.base === history ? { current: review.next, past: [history.current, ...history.past].slice(0, 8) } : history;
 }
