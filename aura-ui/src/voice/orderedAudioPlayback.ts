@@ -33,19 +33,21 @@ export class OrderedAudioPlayback {
 
   async prepare(): Promise<void> { await this.audioContext(); }
 
-  enqueue(blob: Blob, onScheduled?: (timing: BrowserAudioScheduling | null) => void, rate = 1): Promise<void> {
+  enqueue(blob: Blob, onScheduled?: (timing: BrowserAudioScheduling | null) => void, rate = 1,
+    options?: { shouldStart: () => boolean }): Promise<void> {
     const enqueuedAt = this.now();
     const generation = this.generation;
     const valid = () => generation === this.generation;
+    const eligible = () => valid() && (options?.shouldStart() ?? true);
     const job = async () => {
-      if (!valid()) return;
+      if (!eligible()) return;
       const beganAt = this.now();
       const context = await this.audioContext();
-      if (!valid()) return;
+      if (!eligible()) return;
       const data = await blob.arrayBuffer();
-      if (!valid()) return;
+      if (!eligible()) return;
       const decoded = await context.decodeAudioData(data);
-      if (!valid()) return;
+      if (!eligible()) return;
       const decodedAt = this.now();
       await new Promise<void>((resolve, reject) => {
         const source = context.createBufferSource();
@@ -85,6 +87,7 @@ export class OrderedAudioPlayback {
             if (!done && valid()) frame = requestAnimationFrame(level);
           };
           source.onended = () => { finish(false); resolve(); };
+          if (!eligible()) { finish(false); resolve(); return; }
           source.start();
           scheduled = true;
           // start() accepting the buffer is not evidence that a speaker emitted sound.

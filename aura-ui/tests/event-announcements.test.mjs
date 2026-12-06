@@ -50,5 +50,5 @@ test("voice notice retries within its deadline and rechecks policy at actual pla
   assert.match(source, /return \(\) => window.clearTimeout\(timer\)/);
   assert.match(source, /Date.now\(\) <= candidate.expires/);
   assert.match(source, /run.awaitingApproval\)/);
-  assert.match(source, /if \(!valid\(\)\) throw new DOMException/);
+  assert.match(source, /run\.player\.enqueue\([\s\S]+?shouldStart: valid/);
 });
