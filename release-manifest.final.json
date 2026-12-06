@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T12:06:51.468852+00:00",
-  "git_commit": "f911167f986d27c6a2372594c169f5ec95edb043",
+  "generated_at": "2026-12-06T12:35:51.224164+00:00",
+  "git_commit": "8d912b9feaeddbdd45041fb1744040da9d84c05b",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:7254e14a143f63ecf9ca1441b543630e7515c610fbf10ec768e0544f108667d9",
-  "file_count": 701,
+  "release_digest": "sha256:ab5c518d5e744c75b4735751ee7b0428fcdb347a16d18b43fb0ab7ba698f8479",
+  "file_count": 702,
   "files": [
     {
       "path": ".gitattributes",
@@ -346,7 +346,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalContourPlate.tsx",
-      "sha256": "a5f10fafe26a7d2567b42e708c35561d6926cd7228011b2f16fc777977efa52f"
+      "sha256": "6271cffcccb792695c8c7a41588179823e2af6e0e657da8c1dbfc4afa9ec5034"
     },
     {
       "path": "aura-ui/src/components/LocalDeskShelf.tsx",
@@ -767,6 +767,10 @@
     {
       "path": "aura-ui/src/spatial/localContourProject.ts",
       "sha256": "10f4b83091fabefa43776274323abf3a6ae8467a637be1d63e71cf4663783620"
+    },
+    {
+      "path": "aura-ui/src/spatial/localContourRevision.ts",
+      "sha256": "a09e8b883d4bba9e851340b79899d6ce712c384039d5f5ddff86c28c6b0b0b31"
     },
     {
       "path": "aura-ui/src/spatial/localGlbPreview.ts",

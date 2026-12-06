@@ -1,3 +1,4 @@
+import { applyContourVertex, reviewContourVertex, startContourRevision, stepContourRevision } from "../src/spatial/localContourRevision.ts";
 import { encodeContourProject, readContourProject } from "../src/spatial/localContourProject.ts";
 import { makeContourPlate, reviewContourPlate } from "../src/spatial/localContourPlate.ts";
 import { completeViewportPick, scopeViewportEditTarget, viewportEditPart } from "../src/spatial/primitiveViewportPick.ts";
@@ -1332,6 +1333,46 @@ const cases = {
       assert.deepEqual(extentsMm, [[40.25, 30, 4.5], [40.25, 30, 7.25]]);
       return { bytes: file.size, extentsMm, intactSource: true, exactPointOrder: true };
     } finally { if (previous === undefined) delete globalThis.FileReader; else globalThis.FileReader = previous; }
+  },
+
+  async "ES-084"() {
+    const source = reviewContourPlate("0; 0\n40,25; 0\n40,25; 30\n20; 12\n0; 30", "4,5");
+    assert.equal(source.kind, "ready");
+    const file = new File([encodeContourProject(source.plate)], "kontur.json");
+    const sourceBytes = await file.text();
+    const base = startContourRevision((await readContourProject(file)).plate);
+    assert.equal(reviewContourVertex(base, 2, "251", "30").kind, "invalid");
+    const preview = reviewContourVertex(base, 2, "50,25", "34,75");
+    assert.equal(preview.kind, "ready");
+    assert.deepEqual(base.current.points[2], [4025, 3000]);
+    const applied = applyContourVertex(base, preview);
+    const undone = stepContourRevision(applied, "undo");
+    assert.equal(applyContourVertex(undone, preview), undone);
+    assert.deepEqual(stepContourRevision(undone, "redo").current, applied.current);
+    const reopened = (await readContourProject(new File([encodeContourProject(applied.current)], "kontur.json"))).plate;
+    assert.deepEqual(reopened, applied.current);
+    assert.deepEqual(reopened.points.filter((_, n) => n !== 2), base.current.points.filter((_, n) => n !== 2));
+    assert.deepEqual(reopened.points[2], [5025, 3475]);
+    assert.equal(await file.text(), sourceBytes);
+    const originalReader = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const extentsMm = [];
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      for (const plate of [base.current, reopened, undone.current]) {
+        const model = makeContourPlate(plate);
+        try {
+          const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(model), "");
+          scene.updateMatrixWorld(true);
+          extentsMm.push(new Box3().setFromObject(scene).getSize(new Vector3()).toArray()
+            .map(value => Math.round(value * 1e6) / 1000));
+        } finally { model.geometry.dispose(); model.material.dispose(); }
+      }
+      assert.deepEqual(extentsMm, [[40.25, 30, 4.5], [50.25, 34.75, 4.5], [40.25, 30, 4.5]]);
+      return { extentsMm, selectedPointHundredths: reopened.points[2], intactSource: true, rejectsStalePreview: true };
+    } finally { if (originalReader === undefined) delete globalThis.FileReader; else globalThis.FileReader = originalReader; }
   },
 
 };
