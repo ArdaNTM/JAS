@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import PrimitivePairInspection from "./PrimitivePairInspection";
 import {
   applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, primitiveColor, primitivePartId, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan,
   type PlanHistory, type PlanReview, type PrimitivePlan,
@@ -188,6 +189,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     </section>}
     {history.current && <section aria-label="Uygulanan model">
       <PrimitivePlanPreview parts={history.current} />
+      <PrimitivePairInspection history={history} />
       <fieldset disabled={blocked} className="space-y-2 rounded border border-cyan-900 p-2">
         <legend>Tek parçayı düzenle</legend>
         <label className="block">Düzenlenecek parça

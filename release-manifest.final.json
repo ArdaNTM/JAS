@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T06:37:41.435301+00:00",
-  "git_commit": "c751dbaa6c0fe0c55f54becee440da8b9a0b2516",
+  "generated_at": "2026-12-06T07:05:02.182679+00:00",
+  "git_commit": "54545594ffb34bb982a08823f07f552505a599a6",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:8be8ff26606b18a131ec71989a81900102d3d368af52a6edb1f952be90337559",
-  "file_count": 669,
+  "release_digest": "sha256:7e0475a74333788f576956dd129052a17a0d56a3254def721a4915e245a2588e",
+  "file_count": 671,
   "files": [
     {
       "path": ".gitattributes",
@@ -362,7 +362,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalPrimitivePlan.tsx",
-      "sha256": "dafe73e6101ec4a4334c47d8bfb0920f1752101c82cbc835d4b121fa1e30acbd"
+      "sha256": "070a5dd7a7bb8584223d2ca22c5092a074f9e92e97da952e4f77120d9a8e5c8c"
     },
     {
       "path": "aura-ui/src/components/LocalReplyPreview.tsx",
@@ -407,6 +407,10 @@
     {
       "path": "aura-ui/src/components/OrthographicStillRegion.tsx",
       "sha256": "5f3aeeb823a3e42694b5371deb24b33d23b10e9a1cbc4938df0fc2dd6de4e514"
+    },
+    {
+      "path": "aura-ui/src/components/PrimitivePairInspection.tsx",
+      "sha256": "88e44f8b533db5fa32d374451a80ddf189262500c0e7daf9daefbc8575b3d9d9"
     },
     {
       "path": "aura-ui/src/components/quarantineEvidence.ts",
@@ -715,6 +719,10 @@
     {
       "path": "aura-ui/src/spatial/orthographicStill.ts",
       "sha256": "701d694eda7cb22cd079dd228ea8b9783515d31cfa1992f1d1a6d41402fe3106"
+    },
+    {
+      "path": "aura-ui/src/spatial/primitivePairInspection.ts",
+      "sha256": "3a2875b590b54a9c1fb06b6e761104cd1e76784693f02500db956808f5b5005d"
     },
     {
       "path": "aura-ui/src/spatial/primitivePlanProject.ts",
