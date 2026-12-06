@@ -20,6 +20,30 @@ export function archiveComparisonRecord(result: ArchiveComparison) {
   } as const;
 }
 
+const RECORD_MAX_BYTES = 1024;
+
+/** Local, unsigned notes only; untrusted fields are never returned to the review. */
+export async function readArchiveComparisonRecord(file: ArchiveInput): Promise<ArchiveComparison | null> {
+  if (!Number.isSafeInteger(file.size) || file.size < 1 || file.size > RECORD_MAX_BYTES) return null;
+  try {
+    const bytes = await file.arrayBuffer();
+    if (bytes.byteLength !== file.size) return null;
+    const source = new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/\r\n/g, "\n").trim();
+    const raw = JSON.parse(source);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    if (typeof raw.expected_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(raw.expected_sha256)
+      || typeof raw.actual_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(raw.actual_sha256)
+      || !Number.isSafeInteger(raw.byte_count) || raw.byte_count < 1 || raw.byte_count > EVOLUTION_ARCHIVE_MAX_BYTES) return null;
+    const record: ArchiveComparison = { kind: raw.expected_sha256 === raw.actual_sha256 ? "match" : "mismatch",
+      expected: raw.expected_sha256, actual: raw.actual_sha256, bytes: raw.byte_count };
+    // Only the exported shape is supported, including the no-authority fields.
+    // Canonical text also rejects duplicate keys, inconsistent flags and extra fields.
+    return source === JSON.stringify(archiveComparisonRecord(record), null, 2) ? record : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Compares the exact selected archive bytes. Does not parse, extract, or run them. */
 export async function compareEvolutionArchive(file: ArchiveInput, expectedDigest: string,
   subtle = globalThis.crypto?.subtle as DigestAPI | undefined): Promise<ArchiveMatch> {
