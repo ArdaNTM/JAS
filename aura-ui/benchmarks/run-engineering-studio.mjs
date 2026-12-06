@@ -1,3 +1,4 @@
+import { applyContourSpeech, reviewContourSpeech } from "../src/spatial/contourSpeechReview.ts";
 import { reviewContourVertexCommand } from "../src/spatial/contourVertexCommand.ts";
 import { applyContourVertex, reviewContourVertex, startContourRevision, stepContourRevision } from "../src/spatial/localContourRevision.ts";
 import { encodeContourProject, readContourProject } from "../src/spatial/localContourProject.ts";
@@ -1409,6 +1410,46 @@ const cases = {
       const measured = new Box3().setFromObject(scene).getSize(new Vector3()).toArray().map(value => Math.round(value * 1e6) / 1000);
       assert.deepEqual(measured, [54.25, 36.75, 4.5]);
       return { boundsMm: measured, selected: 3, verbalAndNumericMatch: true, rejectsWrongOrStaleTarget: true };
+    } finally {
+      model.geometry.dispose(); model.material.dispose();
+      if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old;
+    }
+  },
+
+  async "ES-086"() {
+    const source = reviewContourPlate("0; 0\n40,25; 0\n40,25; 30\n20; 12\n0; 30", "4,5");
+    assert.equal(source.kind, "ready");
+    const file = new File([encodeContourProject(source.plate)], "kontur.json");
+    const starting = startContourRevision((await readContourProject(file)).plate);
+    const voice = { source: "microphone", text: "Seçili köşeyi X elli dört Y otuz altı santimetreye taşı." };
+    const scope = { base: starting, index: 2, source: voice };
+    assert.equal(reviewContourSpeech(scope, scope, voice.text), null);
+    const corrected = voice.text.replace("santimetreye", "milimetreye");
+    const preview = reviewContourSpeech(scope, scope, corrected);
+    assert.ok(preview);
+    assert.deepEqual(starting.current.points[2], [4025, 3000]);
+    assert.equal(applyContourSpeech({ ...scope, index: 1 }, preview), starting);
+    assert.equal(applyContourSpeech({ ...scope, source: { ...voice } }, preview), starting);
+    const changed = applyContourSpeech(scope, preview);
+    const undone = stepContourRevision(changed, "undo");
+    assert.equal(applyContourSpeech({ ...scope, base: undone }, preview), undone);
+    const reopened = (await readContourProject(new File([encodeContourProject(changed.current)], "kontur.json"))).plate;
+    assert.deepEqual(reopened.points[2], [5400, 3600]);
+    assert.deepEqual(reopened.points.filter((_, n) => n !== 2), starting.current.points.filter((_, n) => n !== 2));
+    assert.deepEqual((await readContourProject(file)).plate, starting.current);
+    assert.match(voice.text, /santimetreye/);
+    const old = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    const model = makeContourPlate(reopened);
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(model), "");
+      scene.updateMatrixWorld(true);
+      const measured = new Box3().setFromObject(scene).getSize(new Vector3()).toArray().map(value => Math.round(value * 1e6) / 1000);
+      assert.deepEqual(measured, [54, 36, 4.5]);
+      return { boundsMm: measured, selected: 3, sourceUnchanged: true, rejectsStaleScope: true };
     } finally {
       model.geometry.dispose(); model.material.dispose();
       if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old;

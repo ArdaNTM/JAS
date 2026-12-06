@@ -1290,7 +1290,7 @@ export default function App() {
         </section><ChatTranscript turns={chatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active} replyTiming={visibleReplyTiming} outputEnabled={speechEnabled}
           conversationStartBlocked={blocked || micCapturing || continuousVoice.active} /></>,
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
-        image: <LocalImageStudio shelfVoiceInput={shelfVoiceInput}
+        image: <LocalImageStudio contourVoiceSource={voiceReview} shelfVoiceInput={shelfVoiceInput}
           onShelfVoiceInputUsed={input => setShelfVoiceInput(current => current === input ? null : current)}
           primitiveVoiceInput={primitiveVoiceInput} onPrimitiveVoiceInputUsed={consumePrimitiveVoiceInput}
           appliedHistory={primitiveHistory} onHistoryChange={commitPrimitiveHistory}
