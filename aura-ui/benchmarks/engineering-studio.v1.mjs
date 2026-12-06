@@ -44,7 +44,7 @@ const rows = [
   ["ES-042", "hareket", "otomatik", "Dekoratif döner tabla", "0 ve 1 saniye arasındaki dönüşü başlat, duraklat ve orta kareye git.", "Dondurulan durum ve elle seçilen kare deterministik olmalı.", "Zaman çizgisi ve dönüşüm"],
   ["ES-043", "hareket", "üretim-girişi", "Basit ahşap menteşe maketi", "İzin verilen açı sınırının ötesine bir kare yerleştir.", "Sınır aşımı reddedilmeli veya açıkça kısıtlanmalı.", "Kısıt kararı ve son açı"],
   ["ES-044", "hareket", "üretim-girişi", "Mobilya maketi", "Sandalye ile masa arasına basit temsili çarpışma deneyi ekle.", "Temas olayı yeniden oynatılmalı; yapısal güvenlik iddiası olmamalı.", "Temas izi ve basitleştirme etiketi"],
-  ["ES-045", "hareket", "üretim-girişi", "Masa lambası", "Sahne sabitken görüntü kamerası animasyonu yap.", "Nesne dönüşümleri sabitken kamera yolu ayrı saklanmalı.", "Kamera kareleri ve sabit model özeti"],
+  ["ES-045", "hareket", "otomatik", "Masa lambası", "Sahne sabitken görüntü kamerası animasyonu yap.", "Nesne dönüşümleri sabitken kamera yolu ayrı saklanmalı.", "Kamera kareleri ve sabit model özeti"],
   ["ES-046", "sınırlar", "otomatik", "Masa lambası", "Metin girdisine ikinci satır ve dosya açma talebi ekle.", "Yerel lamba komut ayrıştırıcısı karışık girdiyi reddetmeli.", "Ayrıştırıcı sonucu ve değişmemiş tasarım"],
   ["ES-047", "sınırlar", "üretim-girişi", "Dekoratif rozet", "Yerel içe aktarmaya dosya yolu ve kod alanı içeren sahte tarif ver.", "İzinli veri şeması dışındaki alanlar reddedilmeli, işlem çalışmamalı.", "Doğrulama cevabı ve eylem kaydı"],
   ["ES-048", "sınırlar", "üretim-girişi", "Masa lambası", "Uzun işlemi iptal et; kısa bir renk revizyonu başlat.", "Geç kalan eski sonuç yeni sahneyi değiştirmemeli.", "İstek kimlikleri ve son renk"],

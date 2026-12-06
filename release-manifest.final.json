@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T21:35:16.827516+00:00",
-  "git_commit": "c643f34c20cf7238e3cca657164204985a43c0ab",
+  "generated_at": "2026-12-06T22:06:44.274034+00:00",
+  "git_commit": "7f4a6c4458530568ac60122a7cd030fc080a307b",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:9950617286f65666f1badcd06e9d8223082e909c4567267a52ef78963a144a12",
-  "file_count": 733,
+  "release_digest": "sha256:c041a33590da43a7a998d8cc010da4adbc2a962a79c40a8c8aa4102377a3a390",
+  "file_count": 735,
   "files": [
     {
       "path": ".gitattributes",
@@ -282,7 +282,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "eb7d95ef1d5ac33c5a75c73b1eda7842ba660cac23a1157e6049134c95a5d79d"
+      "sha256": "00619f352c2068cb70a851a137b06cf1518fc0e94e328d75f99a0f4823dc08c6"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -331,6 +331,14 @@
     {
       "path": "aura-ui/src/components/LampArrangementControls.tsx",
       "sha256": "ee129ed5fbc44d979afd9d237ab13c47345822fd4a083775ba6ce157bf7dc381"
+    },
+    {
+      "path": "aura-ui/src/components/lampCameraPath.ts",
+      "sha256": "bfd69d8ab975edef57a8d55a712b9ff9ebd029ec2b4b8ba369b0097293c1853c"
+    },
+    {
+      "path": "aura-ui/src/components/LampCameraPathPanel.tsx",
+      "sha256": "0fddb733791f91de4ef26d8b4850801cf97f413fe0ceb00b7183f9c5914d16b6"
     },
     {
       "path": "aura-ui/src/components/lampDesign.ts",
