@@ -42,7 +42,7 @@ test("the production one-way capture defers existing local Turkish recognition u
   assert.match(hook, /const capture = localCapture.begin\(\);\s*if \(!capture\) return;/);
   assert.match(hook, /support.mediaDevices.getUserMedia\(\{ audio: true \}\).then\(\(stream\) => \{\s*if \(!capture.current\(\)\) \{\s*stream.getTracks\(\).forEach\(track => track.stop\(\)\)/);
   assert.match(hook, /activeCapture.current\?\.requestStop\(recorderRef.current\)/);
-  assert.match(hook, /const submitted = capture.takeStop\(recorder\);[\s\S]*?if \(!submitted \|\| !blob.size\) \{[\s\S]*?return;[\s\S]*?transcribeLocalAudio\(blob, attempt.signal\)/);
+  assert.match(hook, /const submitted = capture.takeStop\(recorder\);[\s\S]*?const format = localRecordingMime\(support\.mimeType, recorder\.mimeType, chunksRef\.current\);[\s\S]*?if \(!submitted \|\| !blob\?\.size\) \{[\s\S]*?return;[\s\S]*?transcribeLocalAudio\(blob, attempt.signal\)/);
   assert.match(hook, /if \(!attempt.current\(\) \|\| !capture.current\(\)\) return;\s*const transcript = readLocalVoiceTurn\(result.text\)/);
   const { createServer } = await import("vite");
   const vite = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), configFile: false,

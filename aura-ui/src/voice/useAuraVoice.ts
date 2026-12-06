@@ -1,4 +1,4 @@
-import { localOneWayRecordingSupport, LOCAL_ONE_WAY_RECORDING_UNAVAILABLE } from "./localOneWayRecordingSupport";
+import { localOneWayRecordingSupport, localRecordingMime, LOCAL_ONE_WAY_RECORDING_UNAVAILABLE } from "./localOneWayRecordingSupport";
 import { createOneWayCaptureGate } from "./oneWayCaptureGate";
 import { readLocalVoiceTurn } from "./localVoiceTurnAcceptance";
 import { microphoneErrorTr, transcriptionErrorTr } from "./voiceMessagesTr";
@@ -35,7 +35,7 @@ export function useAuraVoice(onDirective: (value: string) => void) {
     setTimingSummary(timingWindow.snapshot());
   }
   const [timing, setTiming] = useState<ReturnType<typeof measureSingleTranscript>>(null);
-  const chunksRef = useRef<BlobPart[]>([]);
+  const chunksRef = useRef<Blob[]>([]);
   const [state, setState] = useState<VoiceState>(() => localOneWayRecordingSupport() ? "idle" : "unavailable");
   const [message, setMessage] = useState("");
   const [amplitude, setAmplitude] = useState(0);
@@ -83,11 +83,7 @@ export function useAuraVoice(onDirective: (value: string) => void) {
       }
       streamRef.current = stream;
       chunksRef.current = [];
-      const preferredType = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg"]
-        .find((type) => support.Recorder.isTypeSupported(type));
-      const recorder = preferredType
-        ? new support.Recorder(stream, { mimeType: preferredType })
-        : new support.Recorder(stream);
+      const recorder = new support.Recorder(stream, { mimeType: support.mimeType });
       if (!capture.attach(recorder)) { stream.getTracks().forEach(track => track.stop()); return; }
       recorderRef.current = recorder;
       recorder.ondataavailable = (event) => {
@@ -116,16 +112,18 @@ export function useAuraVoice(onDirective: (value: string) => void) {
         const token = windowToken.current;
         stoppedAt.current = null;
         windowToken.current = null;
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        const format = localRecordingMime(support.mimeType, recorder.mimeType, chunksRef.current);
+        const blob = format ? new Blob(chunksRef.current, { type: format }) : null;
         chunksRef.current = [];
         stream.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
         recorderRef.current = null;
-        if (!submitted || !blob.size) {
+        if (!submitted || !blob?.size) {
           capture.finish();
           activeCapture.current = null;
           setState("error");
-          setMessage(submitted ? "Ses kaydedilmedi." : "Kayıt beklenmeden kapandı; ses tanımaya gönderilmedi.");
+          setMessage(!submitted ? "Kayıt beklenmeden kapandı; ses tanımaya gönderilmedi."
+            : !format ? "Kayıt biçimi AURA ile uyumlu değil; ses gönderilmedi. Metin yazabilirsin." : "Ses kaydedilmedi.");
           return;
         }
         setState("transcribing");
