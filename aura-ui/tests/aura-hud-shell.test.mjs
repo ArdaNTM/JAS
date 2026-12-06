@@ -161,8 +161,21 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.deepEqual({ x: left.last.panels[0].x, y: left.last.panels[0].y }, original);
   assert.equal(left.last.panels[0].canUndoPlacement, true);
   assert.equal(left.last.panels[0].displayId, 2);
+  const screensBefore = listed;
+  // A change elsewhere must not discard this monitor's undo.
+  listed = [screensBefore[0], { ...screensBefore[1], bounds: { ...screensBefore[1].bounds, width: 1800 } }];
+  screen.emit("display-metrics-changed");
+  assert.equal(call("get-scene", left).panels[0].canUndoPlacement, true);
+  // A monitor's DIP origin may shift even when its usable local space is unchanged.
+  listed = [{ ...screensBefore[0], bounds: { ...screensBefore[0].bounds, x: -1800, y: -230 } }, screensBefore[1]];
+  screen.emit("display-metrics-changed");
+  assert.deepEqual({ x: left.last.panels[0].x, y: left.last.panels[0].y }, { x: original.x - 200, y: original.y - 30 });
+  assert.equal(left.last.panels[0].canUndoPlacement, true);
   assert.equal(call("panel-placement", left, panelId, "reset"), "unchanged");
   assert.equal(call("panel-placement", left, panelId, "undo"), "changed");
+  assert.deepEqual({ x: left.last.panels[0].x, y: left.last.panels[0].y }, { x: displaced.x - 200, y: displaced.y - 30 });
+  listed = screensBefore;
+  screen.emit("display-metrics-changed");
   assert.deepEqual({ x: left.last.panels[0].x, y: left.last.panels[0].y }, displaced);
   assert.equal(left.last.panels[0].canUndoPlacement, false);
   assert.equal(call("panel-placement", left, panelId, "reset"), "changed");
@@ -228,6 +241,7 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   const recovered = call("get-scene", right).panels[0];
   assert.equal(recovered.id, panelId);
   assert.equal(recovered.displayId, 1);
+  assert.equal(recovered.canUndoPlacement, false);
   assert.equal(recovered.title, "Mavi ev");
   assert.ok(recovered.x >= 8 && recovered.x + 210 <= 632);
   assert.ok(recovered.y >= 8 && recovered.y + 145 <= 412);
@@ -242,10 +256,25 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   screen.emit("display-metrics-changed");
   const moved = call("get-scene", right).panels[0];
   assert.equal(moved.id, panelId);
-  assert.equal(moved.canUndoPlacement, false);
+  assert.equal(moved.canUndoPlacement, true);
   assert.ok(moved.x >= -412 && moved.x + 210 <= -8);
   assert.ok(moved.y >= 108 && moved.y + 145 <= 382);
+  assert.equal(call("panel-placement", right, panelId, "undo"), "changed");
+  const restored = call("get-scene", right).panels[0];
+  assert.ok(restored.x >= -412 && restored.x + 210 <= -8);
+  assert.ok(restored.y >= 108 && restored.y + 145 <= 382);
+  assert.equal(restored.canUndoPlacement, false);
   assert.equal(windows.at(-1).ignores, false, "new monitor retains current interaction mode");
+  assert.equal(call("panel-placement", right, panelId, "reset"), "changed");
+  assert.equal(right.last.panels[0].canUndoPlacement, true);
+  // A tiny display can collapse both placements to the same legal coordinate.
+  const large = listed;
+  listed = [{ ...large[0], bounds: { ...large[0].bounds, width: 226, height: 161 } }, large[1]];
+  screen.emit("display-metrics-changed");
+  assert.equal(right.last.panels[0].canUndoPlacement, false);
+  assert.equal(call("panel-placement", right, panelId, "undo"), "unavailable");
+  listed = large;
+  screen.emit("display-metrics-changed");
 
   // Exercise the real Electron handler with controlled displays, then feed its
   // actual pushed scene and acknowledgement through the renderer's focus gate.
