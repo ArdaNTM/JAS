@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T06:06:22.180997+00:00",
-  "git_commit": "37656d99c1b45b14ef4d812a10f0b2673130e167",
+  "generated_at": "2026-12-06T08:05:20.069405+00:00",
+  "git_commit": "4e1319ab52661f8efb187bf3003339f41d4d0d73",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:1a303704ba690fa236183328d2226d969f92dc3b422d03271f7cd305ec0c0356",
-  "file_count": 641,
+  "release_digest": "sha256:07fb438ea941b764eb434a797581a082be86d26cb7995971ca931c002cd2cd99",
+  "file_count": 643,
   "files": [
     {
       "path": ".gitattributes",
@@ -155,6 +155,10 @@
     {
       "path": "aura-ui/src/components/ActivationReadinessPanel.tsx",
       "sha256": "97d0efef1bebc5e6d3ccf47c5ae3b58c2d91e98297690ca9582026b0d0a3d706"
+    },
+    {
+      "path": "aura-ui/src/components/AppearancePresetComparison.tsx",
+      "sha256": "6c7926b34ad2124b083389fcef9be22354e11061311ce0e3a4104890a6e6842a"
     },
     {
       "path": "aura-ui/src/components/ApprovalPanel.tsx",
@@ -362,7 +366,7 @@
     },
     {
       "path": "aura-ui/src/components/OfflinePhotoStudio.tsx",
-      "sha256": "35bcfd0337771c7d7997141af0f5bfc6716bb1238b854c1fe97fc799381e91cb"
+      "sha256": "872b82ed71e22adf97d9b5e9fc21be68444f4a5c76e41063dd59f1324d0cf6f8"
     },
     {
       "path": "aura-ui/src/components/quarantineEvidence.ts",
@@ -503,6 +507,10 @@
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
       "sha256": "9c5d56821d5025bf09fc677a4cbaba7522718298a11fc491cb3e20dac4c3193d"
+    },
+    {
+      "path": "aura-ui/src/image/photoAppearanceComparison.ts",
+      "sha256": "c3eacf70d8a8cca9690c692459443b39d213a326c400e218d3586f6e48750c40"
     },
     {
       "path": "aura-ui/src/image/photoAppearancePreset.ts",
