@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { speechReplayPlan, type ReplaySectionScope } from "./speechReplaySegments";
 import { synthesizeLocalSpeech } from "../api/client";
 import { OrderedAudioPlayback } from "./orderedAudioPlayback";
+import { prepareReplayAudio, ReplayAudioPreparationDeadline } from "./replayAudioPreparation";
 import { playLocalReplay } from "./replayPipeline";
 import { boundedReplaySynthesis, ReplaySynthesisDeadline } from "./replaySynthesisDeadline";
 
@@ -74,7 +75,7 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
     const limitMessage = bounded ? " İlk 6000 karakterle sınırlı." : "";
     setMessage(`Bölüm ${start + next + 1} hazırlanıyor.${limitMessage}`);
     // Do this synchronously in the button gesture, before network/decoding awaits.
-    const ready = session.player.prepare();
+    const ready = prepareReplayAudio(() => session.player.prepare(), session.abort.signal);
     void (async () => {
       try {
         await ready;
@@ -104,7 +105,8 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
           const retry = { ...position, next };
           failed.current = retry;
           setFailedPosition(retry);
-          setMessage(reason instanceof ReplaySynthesisDeadline
+          setMessage(reason instanceof ReplayAudioPreparationDeadline ? reason.message
+            : reason instanceof ReplaySynthesisDeadline
             ? `Bölüm ${start + next + 1}: ${reason.message} Bu bölümden yeniden deneyebilirsin.`
             : next ? `Bölüm ${start + next + 1} seslendirilemedi. Tamamlanan bölümler yeniden okunmayacak.`
             : `Bölüm ${start + next + 1} seslendirilemedi. Yerel ses sağlayıcısını kontrol edip yeniden dene.`);
