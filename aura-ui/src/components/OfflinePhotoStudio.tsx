@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { createPhotoComparisonRenderer, encodeEditedPhoto, type PhotoClippingStats, type PhotoComparisonReference, type PhotoComparisonView, type PhotoDifferenceStats } from "../image/photoPixelComparison";
+import { createPhotoComparisonRenderer, encodeEditedPhoto, type PhotoClippingStats, type PhotoComparisonView, type PhotoDifferenceStats } from "../image/photoPixelComparison";
 import { DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, readPhotoHeader, type PhotoMode } from "../image/offlinePhoto";
-import { addPhotoAdjustment, beginPhotoHistory, closePhotoAdjustmentGroup, DEFAULT_PHOTO_ADJUSTMENTS,
-  stepPhotoAdjustment } from "../image/photoAdjustmentHistory";
+import { addPhotoAdjustment, applyPhotoReference, beginPhotoHistory, closePhotoAdjustmentGroup, DEFAULT_PHOTO_ADJUSTMENTS,
+  photoReferenceChanges, stepPhotoAdjustment, type PhotoReferenceScope } from "../image/photoAdjustmentHistory";
 
 const modes: Array<[PhotoMode, string]> = [
   ["original", "Doğal"], ["grayscale", "Gri ton"], ["warm", "Sıcak"], ["cool", "Soğuk"],
@@ -71,6 +71,26 @@ export function PhotoReferenceControls({ busy, pinned, same, onPin, onClear }: {
   </section>;
 }
 
+const referenceActions: Array<[PhotoReferenceScope, string]> = [
+  ["color", "Yalnız renk ayarlarını al"],
+  ["light", "Yalnız bölgesel ışığı al"],
+  ["all", "Tüm ayarları al"],
+];
+
+export function PhotoReferenceApplyControls({ changes, busy, onApply, buttonClass }: {
+  changes: Record<PhotoReferenceScope, boolean>; busy: boolean;
+  onApply: (scope: PhotoReferenceScope) => void; buttonClass: string;
+}) {
+  return <fieldset disabled={busy} className="space-y-2 rounded border border-cyan-950 p-3">
+    <legend className="px-1 text-cyan-200">Sabitlenen düzenlemeden ayar al</legend>
+    <p>Seçtiğin ayarlar sağdaki güncel düzenlemeye uygulanır. İşlemi tek adımda geri alabilirsin.</p>
+    <div className="flex flex-wrap gap-2">
+      {referenceActions.map(([scope, label]) => <button key={scope} type="button" className={buttonClass}
+        disabled={busy || !changes[scope]} onClick={() => { if (!busy && changes[scope]) onApply(scope); }}>{label}</button>)}
+    </div>
+  </fieldset>;
+}
+
 export function PhotoAdjustmentHistoryControls({ undo, redo, busy, onStep, buttonClass }: {
   undo: boolean; redo: boolean; busy: boolean; onStep: (direction: "undo" | "redo") => void; buttonClass: string;
 }) {
@@ -94,8 +114,11 @@ export default function OfflinePhotoStudio() {
   const [previewMode, setPreviewMode] = useState<PhotoComparisonView>("edited");
   const [splitPercent, setSplitPercent] = useState(50);
   const [comparisonRenderer] = useState(createPhotoComparisonRenderer);
-  const [reference, setReference] = useState<PhotoComparisonReference | null>(null);
+  const [reference, setReference] = useState<Readonly<{ source: ImageData; settings: typeof settings }> | null>(null);
   const activeReference = reference?.source === source ? reference : null;
+  const referenceChanges = activeReference ? photoReferenceChanges(settings, activeReference.settings) : null;
+  const renderedGeneration = generation.current;
+  const renderedRevision = revision.current;
   const splitPosition = previewMode === "split" ? splitPercent : 50;
   const showSplit = previewMode === "split";
   const showDifference = previewMode === "difference";
@@ -208,6 +231,13 @@ export default function OfflinePhotoStudio() {
     setHistory(current => stepPhotoAdjustment(current, direction));
   }
 
+  function takeReference(scope: PhotoReferenceScope) {
+    if (busy || !showSplit || !activeReference || !referenceChanges?.[scope]
+      || renderedGeneration !== generation.current || renderedRevision !== revision.current) return;
+    revision.current++;
+    setHistory(current => applyPhotoReference(current, activeReference.settings, scope));
+  }
+
   const endGroup = () => setHistory(closePhotoAdjustmentGroup);
   const sliderEnd = { onBlur: endGroup, onPointerUp: endGroup, onPointerCancel: endGroup, onKeyUp: endGroup };
 
@@ -244,8 +274,10 @@ export default function OfflinePhotoStudio() {
         </div>
         <PhotoSplitControl show={showSplit} busy={busy} percent={splitPercent} onMove={setSplitPercent}
           pinned={Boolean(activeReference)} onToggle={show => setPreviewMode(show ? "split" : "edited")} />
-        {showSplit && <PhotoReferenceControls busy={busy} pinned={Boolean(activeReference)} same={activeReference?.settings === settings}
+        {showSplit && <PhotoReferenceControls busy={busy} pinned={Boolean(activeReference)} same={referenceChanges?.all === false}
           onPin={() => setReference({ source, settings })} onClear={() => setReference(null)} />}
+        {showSplit && referenceChanges && <PhotoReferenceApplyControls
+          busy={busy} changes={referenceChanges} onApply={takeReference} buttonClass={ctl} />}
         <PhotoDifferenceControl show={showDifference} busy={busy} stats={matchingComparison?.stats ?? null}
           onToggle={show => setPreviewMode(show ? "difference" : "edited")} />
         <PhotoClippingControl show={showClipping} busy={busy} stats={matchingComparison?.clipping ?? null}

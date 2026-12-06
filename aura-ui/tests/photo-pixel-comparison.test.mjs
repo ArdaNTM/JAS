@@ -251,3 +251,64 @@ test("production reference controls only pin or clear on an explicit available a
     assert.match(code, /encodeEditedPhoto\(source, settings, blob =>/);
   } finally { await vite.close(); }
 });
+
+test("Turkish reference actions take only the selected group as one undoable export revision", async () => {
+  const [{ createElement }, { renderToStaticMarkup }, { createServer }] = await Promise.all([
+    import("react"), import("react-dom/server"), import("vite"),
+  ]);
+  const vite = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), configFile: false,
+    server: { middlewareMode: true, ws: false }, appType: "custom", esbuild: { jsx: "automatic" } });
+  try {
+    const { default: Studio, PhotoReferenceApplyControls } = await vite.ssrLoadModule("/src/components/OfflinePhotoStudio.tsx");
+    const { addPhotoAdjustment, applyPhotoReference, beginPhotoHistory, photoReferenceChanges, stepPhotoAdjustment } =
+      await import("../src/image/photoAdjustmentHistory.ts");
+    const sourceBytes = [80, 90, 100, 255, 80, 90, 100, 128, 80, 90, 100, 0];
+    const source = { width: 3, height: 1, data: Uint8ClampedArray.from(sourceBytes) };
+    const initial = beginPhotoHistory();
+    const reference = { ...initial.current, contrast: 0, brightness: 20 };
+    const live = { ...initial.current, brightness: 4, softLight: { strength: -35, horizontal: 0, vertical: 50, spread: 38 } };
+    let history = addPhotoAdjustment(initial, live, "brightness");
+    const calls = [];
+    const props = { changes: photoReferenceChanges(history.current, reference), busy: false, buttonClass: "",
+      onApply: scope => { calls.push(scope); history = applyPhotoReference(history, reference, scope); } };
+    const click = (p, index) => PhotoReferenceApplyControls(p).props.children.at(-1).props.children[index].props.onClick();
+    assert.doesNotMatch(renderToStaticMarkup(createElement(Studio)), /Sabitlenen düzenlemeden ayar al/);
+    const markup = renderToStaticMarkup(createElement(PhotoReferenceApplyControls, props));
+    for (const label of ["Yalnız renk ayarlarını al", "Yalnız bölgesel ışığı al", "Tüm ayarları al"]) assert.match(markup, new RegExp(label));
+    click({ ...props, busy: true }, 0);
+    click(props, 0);
+    assert.deepEqual(calls, ["color"]);
+    assert.equal(history.past.length, 2);
+    assert.equal(history.group, null);
+    assert.deepEqual(history.current, { ...live, brightness: 20 });
+    const output = async settings => {
+      let blob;
+      const out = canvasFixture();
+      assert.equal(encodeEditedPhoto(source, settings, result => { blob = result; }, () => out.canvas), true);
+      assert.equal(out.mime(), "image/png");
+      return [...new Uint8Array(await blob.arrayBuffer())];
+    };
+    const merged = await output(history.current);
+    const previous = await output(live);
+    const pinned = await output(reference);
+    assert.notDeepEqual(merged, previous);
+    assert.notDeepEqual(merged, pinned);
+    assert.deepEqual(merged.filter((_, n) => n % 4 === 3), [255, 128, 0]);
+    assert.deepEqual([...source.data], sourceBytes);
+    assert.deepEqual(await output(stepPhotoAdjustment(history, "undo").current), previous);
+    const afterColor = { ...props, changes: photoReferenceChanges(history.current, reference) };
+    click(afterColor, 0);
+    click(afterColor, 1);
+    assert.deepEqual(calls, ["color", "light"]);
+    assert.deepEqual(await output(history.current), pinned);
+    assert.strictEqual(applyPhotoReference(history, { ...reference, softLight: { ...reference.softLight } }, "all"), history);
+    const restored = applyPhotoReference(addPhotoAdjustment(initial, live), reference, "all");
+    assert.deepEqual(restored.current, reference);
+    assert.deepEqual(stepPhotoAdjustment(restored, "undo").current, live);
+    assert.deepEqual(stepPhotoAdjustment(stepPhotoAdjustment(restored, "undo"), "redo").current, reference);
+    const code = readFileSync(new URL("../src/components/OfflinePhotoStudio.tsx", import.meta.url), "utf8");
+    assert.match(code, /showSplit && referenceChanges && <PhotoReferenceApplyControls/);
+    assert.match(code, /renderedGeneration !== generation.current \|\| renderedRevision !== revision.current/);
+    assert.match(code, /setHistory\(current => applyPhotoReference\(current, activeReference.settings, scope\)\)/);
+  } finally { await vite.close(); }
+});
