@@ -1,6 +1,9 @@
 export const CONTINUOUS_CAPTURE_INTERRUPTED_TR =
   "Mikrofon bağlantısı kesildi. Sürekli dinleme durdu. Mikrofonu kontrol edip yeniden başlatabilir veya yazabilirsin.";
 
+export const CONTINUOUS_PCM_PAUSED_TR =
+  "Yerel ses akışı çalışmıyor. Mikrofon kullanılmıyor. Dinlemeyi yeniden başlatabilir veya yazabilirsin.";
+
 /** Bind only this capture's devices. Detach before any intentional teardown. */
 export function watchContinuousCapture(
   recorder: EventTarget,
