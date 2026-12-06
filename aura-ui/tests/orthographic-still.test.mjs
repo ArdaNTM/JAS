@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
-import { measureStillRegion, readOrthographicStill } from "../src/spatial/orthographicStill.ts";
+import { measureStillRegion, observeFrontOrthographicStill, readOrthographicStill } from "../src/spatial/orthographicStill.ts";
 import { DEMO_VIEWS, estimateOrthographicEnvelope } from "../src/spatial/orthographicEnvelope.ts";
 
 const dims = { width: 200, height: 150 };
@@ -50,7 +50,7 @@ test("actual Vite entry renders source labeling, bounded projection overlay and 
   const server = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), configFile: false,
     server: { middlewareMode: true, ws: false }, appType: "custom", esbuild: { jsx: "automatic" } });
   try {
-    const { default: Panel, OrthographicEnvelopeResult } = await server.ssrLoadModule("/src/components/LocalOrthographicEnvelope.tsx");
+    const { default: Panel, OrthographicEnvelopeResult, FrontOnlyObservationResult } = await server.ssrLoadModule("/src/components/LocalOrthographicEnvelope.tsx");
     const { StillRegionOverlay } = await server.ssrLoadModule("/src/components/OrthographicStillRegion.tsx");
     const render = (component, props) => renderToStaticMarkup(React.createElement(component, props));
     assert.match(render(Panel), /Dosya bu cihazda kalır/);
@@ -66,6 +66,13 @@ test("actual Vite entry renders source labeling, bounded projection overlay and 
     assert.match(repeated, /Ön ve Üst görünüşte\s*aynı PNG kullanılıyor/);
     assert.match(repeated, /çevre kutusu oluşturulmadı/);
     assert.doesNotMatch(repeated, /<svg|Çevre kutusu sonucu/);
+    const observation = observeFrontOrthographicStill(20, DEMO_VIEWS.front, { ...dims, sourceIdentity: "not-shown" });
+    const front = render(FrontOnlyObservationResult, { observation });
+    assert.match(front, /Bilinen: kullanıcı tarafından verilen/);
+    assert.match(front, /Yaklaşık: yalnızca ön düzlem[\s\S]*80 mm[\s\S]*50 mm/);
+    assert.match(front, /Bilinmeyen: arka yüz ve derinlik[\s\S]*bu görüntüden belirlenemez/);
+    assert.doesNotMatch(front, /<svg|Çevre kutusu sonucu|not-shown|<a[ >]|<button/);
+    assert.doesNotMatch(render(Panel), /Arka yüz ölçüsü bu PNG’den bilinebilir mi\?/);
   } finally { await server.close(); }
 });
 
@@ -80,4 +87,20 @@ test("production calculation keeps imported identity through numeric correction 
   assert.match(panel, /\[field\]: value \} \}\)\);\s*invalidate\(\);/);
   assert.match(panel, /outcome\?\.kind === "envelope" && mockupOpen === "measured"/);
   assert.doesNotMatch(panel + picker, /localStorage|sessionStorage|indexedDB|fetch\(/);
+});
+
+test("front-only calibration requires accepted PNG context and rejects out-of-source numeric edits", () => {
+  const source = { ...dims, sourceIdentity: "fixture" };
+  assert.deepEqual(observeFrontOrthographicStill(20, DEMO_VIEWS.front), { kind: "source" });
+  assert.deepEqual(observeFrontOrthographicStill(0, DEMO_VIEWS.front, source), { kind: "reference" });
+  for (const edit of [{ horizontalPx: 201 }, { verticalPx: 151 }, { scalePx: 201 }, { scalePx: 9 }]) {
+    assert.deepEqual(observeFrontOrthographicStill(20, { ...DEMO_VIEWS.front, ...edit }, source), { kind: "front" });
+  }
+  assert.deepEqual(observeFrontOrthographicStill(1000, { scalePx: 10, horizontalPx: 200, verticalPx: 1 }, source),
+    { kind: "range" });
+  const panel = readFileSync(new URL("../src/components/LocalOrthographicEnvelope.tsx", import.meta.url), "utf8");
+  assert.match(panel, /sources\.front && <button[\s\S]*?setFrontObservation\(observeFrontOrthographicStill[\s\S]*?Arka yüz ölçüsü bu PNG’den bilinebilir mi/);
+  assert.match(panel, /setMockupOpen\("closed"\); setOutcome\(null\); setFrontObservation\(null\)/);
+  assert.match(panel, /!frontObservation && mockupOpen === "local" && <EnvelopeMockupEditor/);
+  assert.match(panel, /outcome\?\.kind === "envelope" && mockupOpen === "measured" &&/);
 });

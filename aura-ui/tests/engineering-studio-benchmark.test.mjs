@@ -39,8 +39,12 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.deepEqual(report.results.find(t => t.id === "ES-039").actual, {
     renamedDuplicateRejected: true, exactDuplicateHasNoDimensions: true, changedBytesMayPassCalibrationOnly: true,
   });
-  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 39);
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 46);
+  assert.deepEqual(report.results.find(t => t.id === "ES-037").actual, {
+    approximateWidthHeightMm: [80, 50], backAndDepthUnknown: true, noEnvelope: true,
+    sourcePixels: [200, 150], referenceMm: 20,
+  });
+  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 38);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 47);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");
