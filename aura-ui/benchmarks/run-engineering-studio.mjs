@@ -1,3 +1,4 @@
+import { makeContourPlate, reviewContourPlate } from "../src/spatial/localContourPlate.ts";
 import { completeViewportPick, scopeViewportEditTarget, viewportEditPart } from "../src/spatial/primitiveViewportPick.ts";
 import { appliedPrimitiveWireframes } from "../src/spatial/primitiveInteractiveView.ts";
 import { projectLocalParts, projectLocalVertices } from "../src/spatial/localGlbPreview.ts";
@@ -1218,6 +1219,47 @@ const cases = {
         [[-30, -30, 0], [30, -30, 0], [-30, 30, 0]]]);
       return { movedCenterMm: centers[0][0], restoredCenterMm: centers[1][0], otherCentersUnchanged: true };
     } finally { if (originalReader === undefined) delete globalThis.FileReader; else globalThis.FileReader = originalReader; }
+  },
+
+  async "ES-025"() {
+    const invalid = reviewContourPlate("0; 0\n40; 30\n0; 30\n40; 0", "4");
+    assert.equal(invalid.kind, "outline");
+    const result = reviewContourPlate("0; 0\n40; 0\n40; 30\n20; 12\n0; 30", "4");
+    assert.equal(result.kind, "ready");
+    const model = makeContourPlate(result.plate);
+    const previous = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(model), "");
+      scene.updateMatrixWorld(true);
+      assert.equal(scene.children.length, 1);
+      const surface = reviewCreativePartMesh(scene, scene.children[0].name);
+      assert.deepEqual(surface, { status: "measured", meshes: 1, triangles: 16, invalid: 0, collapsed: 0,
+        open: 0, overShared: 0, sameWinding: 0 });
+      const sizeMm = new Box3().setFromObject(scene).getSize(new Vector3()).toArray().map(value => Math.round(value * 1e6) / 1000);
+      assert.deepEqual(sizeMm, [40, 30, 4]);
+      const mesh = scene.children[0];
+      const position = mesh.geometry.getAttribute("position"), index = mesh.geometry.index;
+      const points = Array.from({ length: index?.count ?? position.count }, (_, i) =>
+        new Vector3().fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(mesh.matrixWorld));
+      let area = 0;
+      for (let i = 0; i < points.length; i += 3) {
+        const [a, b, c] = points.slice(i, i + 3);
+        if ([a, b, c].every(point => Math.abs(point.z - .004) < 1e-8)) {
+          area += Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) * .5 * 1e6;
+        }
+      }
+      const topCapMm2 = Math.round(area * 1000) / 1000;
+      assert.equal(topCapMm2, 840);
+      assert.equal(result.plate.areaMm2, topCapMm2);
+      return { rejectedCrossing: true, topCapMm2, sizeMm, triangles: surface.triangles };
+    } finally {
+      model.geometry.dispose(); model.material.dispose();
+      if (previous === undefined) delete globalThis.FileReader; else globalThis.FileReader = previous;
+    }
   },
 
 };
