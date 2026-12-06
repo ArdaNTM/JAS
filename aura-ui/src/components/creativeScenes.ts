@@ -2,7 +2,7 @@ import { DEFAULT_SHOULDER_WIDTH, SHOULDER_FRAME_ID, SHOULDER_SOCKETS } from "./t
 import { DEFAULT_TOY_ARM_POSE, type ToyArmPose } from "./toyArmOperation.ts";
 import { makeRelief, reliefProfileFromTitle } from "./decorativeRelief.ts";
 import * as THREE from "three";
-import { lampRenderStyle, SHADE_WIDTH } from "./lampDesign.ts";
+import { LAMP_PARTS, lampRenderStyle, SHADE_WIDTH } from "./lampDesign.ts";
 
 import { toyRobotRenderStyle, type ToyRobotSceneState } from "./toyRobotDesign.ts";
 
@@ -320,7 +320,7 @@ function makeRoom(request: string) {
 }
 
 function makeLamp(request: string) {
-  const { color, scale, shadeWidth } = lampRenderStyle(request);
+  const { color, scale, shadeWidth, separated } = lampRenderStyle(request);
   const shadeRatio = shadeWidth * 100 / SHADE_WIDTH.standard;
   const model = group("Masa lambası konsepti");
   const shade = group("Abajur"), stem = group("Gövde"), base = group("Taban");
@@ -339,6 +339,11 @@ function makeLamp(request: string) {
   cylinder(stem, finish, .115, .085, .12, .48);
   cylinder(shade, finish, .24 * shadeRatio, shadeWidth / 2, .48, .79);
   cylinder(shade, warm, .53 * shadeRatio, .53 * shadeRatio, .03, .55);
+  [shade, stem, base].forEach((part, index) => {
+    const { id, separated: offset } = LAMP_PARTS[index];
+    part.userData.lampPartId = id;
+    if (separated) part.position.set(offset[0], offset[1], offset[2]);
+  });
   model.add(shade, stem, base);
   model.scale.setScalar(scale);
   return model;

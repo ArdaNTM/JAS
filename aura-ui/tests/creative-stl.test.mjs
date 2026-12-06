@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from "three";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
@@ -34,8 +35,31 @@ test("empty or non-finite meshes are rejected and generated resources disposed",
   await assert.rejects(exportCreativeStl(mesh), /Invalid STL coordinate/);
   assert.equal(disposed, 2);
 });
-test("scene offers STL only for the benign lamp and states format limits", () => {
+test("scene offers STL only for the assembled benign lamp and states format limits", async () => {
   const source = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
-  assert.match(source, /creative === "lamp-v1" && <>[\s\S]*?downloadDesign\("stl"\)/);
+  assert.match(source, /creative === "lamp-v1" && !lampIsSeparated && <>[\s\S]*?downloadDesign\("stl"\)/);
+  assert.match(source, /format === "stl" && \(creative !== "lamp-v1" \|\| lampIsSeparated\)/);
   assert.match(source, /Renk ve fiziksel birim içermez; baskıya hazır olduğu doğrulanmadı/);
+  const [{ createServer }, { createElement }, { renderToStaticMarkup }] = await Promise.all([
+    import("vite"), import("react"), import("react-dom/server"),
+  ]);
+  const vite = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), configFile: false,
+    server: { middlewareMode: true, ws: false }, appType: "custom", esbuild: { jsx: "automatic" } });
+  const priorWindow = globalThis.window;
+  try {
+    globalThis.window = { matchMedia: () => ({ matches: true }) };
+    const { default: Model } = await vite.ssrLoadModule("/src/components/DynamicHologram3D.tsx");
+    const render = (modelId, target) => renderToStaticMarkup(createElement(Model, { active: true, modelId, target }));
+    const lamp = "Masa lambası · mavi · ölçek %120";
+    assert.match(render("lamp-v1", lamp), /STL olarak indir/);
+    const separated = render("lamp-v1", lamp + " · parçalar ayrı");
+    assert.doesNotMatch(separated, /STL olarak indir|Önizlenen GLB kopyasını indir/);
+    assert.match(separated, /STL için parçaları başlangıç konumlarına getir/);
+    assert.match(separated, /GLB kopyasını önizle/);
+    assert.doesNotMatch(render("house-v1", "Mavi ev"), /STL olarak indir/);
+  } finally {
+    if (priorWindow === undefined) delete globalThis.window;
+    else globalThis.window = priorWindow;
+    await vite.close();
+  }
 });
