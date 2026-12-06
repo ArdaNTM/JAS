@@ -988,7 +988,7 @@ export default function App() {
   const taskHandoffVisible = !voiceReview && voiceTaskDraft && composerMode === "task" && Boolean(command.trim());
   const blocked = systemState !== "idle" || sessionBusy;
   const localNavigationDraft = composerMode === "task" && Boolean(voiceHudShortcut(command));
-  const micCapturing = voice.state === "recording" || voice.state === "listening";
+  const micCapturing = voice.state === "recording";
   const canReplay = speechEnabled && !blocked && !micCapturing && !fullDuplex.active && !continuousVoice.active;
   const replay = useSpeechReplay(canReplay, latestReply);
   const announcements = useEventAnnouncements(taskId, events, visibleSessionState === "awaiting_approval",
@@ -1207,7 +1207,7 @@ export default function App() {
             onClick={() => setComposerMode("task")}>Görev / 3B</button>
         </div>
         <form className="astral-command" onSubmit={handleSubmit}>
-          <button type="button" className="astral-pill" disabled={!voice.available || blocked || fullDuplex.active || continuousVoice.active || replay.active} onClick={voice.state === "recording" || voice.state === "listening" ? voice.stop : voice.start}>{voice.state === "recording" || voice.state === "listening" ? "Durdur" : "Mikrofon"}</button>
+          <button type="button" className="astral-pill" disabled={!voice.available || blocked || fullDuplex.active || continuousVoice.active || replay.active} onClick={voice.state === "recording" ? voice.stop : voice.start}>{voice.state === "recording" ? "Durdur" : "Mikrofon"}</button>
           <AuraVoiceComposer inputRef={commandInputRef} mode={composerMode} sceneOpen={Boolean(hologramTarget) && mainView === "hud"}
             value={composerMode === "chat" ? chatDraft : command} blocked={blocked} onChange={value => {
               if (composerMode === "chat") setChatDraft(value);
@@ -1252,7 +1252,7 @@ export default function App() {
           <p>Kayıt kapanışı: {voice.timing.recordingFinishMs} ms · Yerel istek: {voice.timing.requestMs} ms</p>
           <p>Bu ölçüm AURA yanıtını veya ilk sesini içermez. Yalnızca son deneme için oturumda görünür.</p>
         </details>}
-        {voice.state !== "unavailable" && voice.message && <div role={voice.state === "error" ? "alert" : "status"} className="astral-status">{voice.message}</div>}
+        {voice.message && <div role={voice.state === "error" ? "alert" : "status"} className="astral-status">{voice.message}</div>}
         <div className="astral-status">{sessionStateLabel(visibleSessionState)} · {eventsConnected ? "GÜVENLİ OLAY BAĞLANTISI" : taskState}{continuousVoice.active ? " · " + continuousVoice.message : ""}</div>
       </footer>
       <SystemDrawer open={drawer} startSection={drawerSection} onClose={closeDrawer} sections={{

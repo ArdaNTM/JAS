@@ -372,8 +372,9 @@ export default function HudOverlay() {
           "TRUSTED SESSION AÇ · 90S / 3 OKUMA"}
       </button>
       <small>Yetenek gelişimi yalnızca Owner imzası ve bağımsız attestasyonla etkinleşir.</small>
-      <button onClick={() => voice.state === "recording" ? voice.stop() : voice.start()}>
-        {voice.state === "recording" ? "KAYDI DURDUR" : "BAS-KONUŞ"}</button>
+      <button type="button" disabled={!voice.available} onClick={() => voice.state === "recording" ? voice.stop() : voice.start()}>
+        {voice.state === "recording" ? "Kaydı durdur" : "Bas konuş"}</button>
+      {!voice.available && <small role="status">{voice.message}</small>}
       <button aria-pressed={wake.active} onClick={() => wake.active ? wake.stop() : void wake.start()}>
         {wake.active ? "MİKROFONU KAPAT" : "AURA WAKE PHRASE / OPT-IN"}
       </button>
