@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T05:38:14.246541+00:00",
-  "git_commit": "6b0688fd454366ca1cb0f6716d2661bddad7a882",
+  "generated_at": "2026-12-06T09:05:56.042169+00:00",
+  "git_commit": "a2cb1eaa117397363e118e505efc1513913c6d03",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ddd4271215d54d1fa81b51e26b13e6ce7062c71a78e50f3b4f580c5213048e71",
-  "file_count": 676,
+  "release_digest": "sha256:9ce54cf6fef0f007c9558c2611c4bb52350bd651cbc0cde8176ac0b9077a13a1",
+  "file_count": 678,
   "files": [
     {
       "path": ".gitattributes",
@@ -178,7 +178,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralAttestorHealth.tsx",
-      "sha256": "8297e97fa144ad732b8465b0200df88785fe925de0b37504e4cbf5d6a80866dd"
+      "sha256": "520dfd693de2118bb89a369a8579ba540cf29c1e461cd85028d727bccdc3efe2"
     },
     {
       "path": "aura-ui/src/components/astralCalmSession.ts",
@@ -303,6 +303,14 @@
     {
       "path": "aura-ui/src/components/hologramIntent.ts",
       "sha256": "7f52831dfba4e221e99db76485ac945c7b8c653a1bc473aa2334fed635e02625"
+    },
+    {
+      "path": "aura-ui/src/components/HudCommandControls.tsx",
+      "sha256": "d3ef3f7885b7c36914d99ab9564d174270c9c1d6b3cffaaef42569d7cab269c1"
+    },
+    {
+      "path": "aura-ui/src/components/hudCommandState.ts",
+      "sha256": "a88e8cb1bb39b1778dce7412298f2f1307bf07fddfffb171c8ca77ed8886afc4"
     },
     {
       "path": "aura-ui/src/components/HudGameStudio.tsx",
@@ -594,11 +602,11 @@
     },
     {
       "path": "aura-ui/src/hud.css",
-      "sha256": "b7025d7c095148680de8ce9bad6bd53836df56d1dc6c0222642ed0a423c16b12"
+      "sha256": "7de9b048f27abee2090719db441db4a8ccca9dad2145333e39303e71e5ff72a8"
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "c9270d3b23124f1b6abefb51c6a8c33c0195aa6a7819f8588b9793b9ea4badec"
+      "sha256": "009c14591b6bbe0cb41552de1243e32f53ac8184dbacacf91eaf0729ee1fab74"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",

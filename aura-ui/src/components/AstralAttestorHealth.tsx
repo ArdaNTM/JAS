@@ -12,6 +12,10 @@ const labels = {
   DEGRADED: "Tarama beklenenden uzun sürüyor",
 } satisfies Record<AttestorHealth["state"], string>;
 
+export function astralAttestorLabel(state: unknown): string {
+  return typeof state === "string" && Object.hasOwn(labels, state) ? labels[state as keyof typeof labels] : labels.UNKNOWN;
+}
+
 function Timestamp({ label, seconds }: { label: string; seconds?: number }) {
   // Avoid formatting missing or invalid values as the Unix epoch or leaking server strings.
   const date = typeof seconds === "number" && Number.isSafeInteger(seconds) && seconds > 0
@@ -30,7 +34,7 @@ export default function AstralAttestorHealth({ status }: { status: ContinuousEvo
   return (
     <section className="astral-card" aria-label="Bağımsız doğrulayıcı">
       <h3>BAĞIMSIZ DOĞRULAYICI</h3>
-      <p className="astral-indicator" data-healthy={healthy} role="status">{labels[known]}</p>
+      <p className="astral-indicator" data-healthy={healthy} role="status">{astralAttestorLabel(known)}</p>
       {reportedError && <p>Doğrulayıcı son işlemde bir hata bildirdi. Teknik ayrıntılar bu panelde gösterilmez.</p>}
       <dl className="astral-health-timestamps" aria-label="Doğrulayıcı zaman kayıtları">
         <Timestamp label="Son yaşam sinyali" seconds={health?.heartbeat} />
