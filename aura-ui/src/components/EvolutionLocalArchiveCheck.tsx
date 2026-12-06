@@ -13,10 +13,10 @@ export default function EvolutionLocalArchiveCheck({ digest }: { digest: string 
   const [status, setStatus] = useState<ArchiveMatch | "busy" | null>(null);
   const review = useMemo(() => createEvolutionArchiveReview(digest, setStatus), [digest]);
   useEffect(() => () => review.dispose(), [review]);
-  return <div className="space-y-2 border-t border-amber-900 pt-2">
+  return <div className="evolution-archive-controls space-y-2 border-t border-amber-900 p-2">
     <label className="block">
       Aynı kaynak arşivini karşılaştır (orijinal ZIP, en fazla 16 MB)
-      <input type="file" className="mt-1 block max-w-full" accept=".zip"
+      <input type="file" className="evolution-archive-target mt-1 block max-w-full" accept=".zip"
         disabled={status === "busy"}
         onChange={event => {
           const file = event.currentTarget.files?.[0];
@@ -26,6 +26,6 @@ export default function EvolutionLocalArchiveCheck({ digest }: { digest: string 
     </label>
     <p>Dosya okunur ancak açılmaz, çalıştırılmaz, saklanmaz veya yüklenmez. Eşleşme, paketin güvenli veya onaylı olduğunu göstermez.</p>
     {status && <p role="status">{STATUS[status]}</p>}
-    {status && <button type="button" className="astral-pill" onClick={() => review.clear()}>Karşılaştırmayı temizle</button>}
+    {status && <button type="button" className="evolution-archive-target astral-pill" onClick={() => review.clear()}>Karşılaştırmayı temizle</button>}
   </div>;
 }
