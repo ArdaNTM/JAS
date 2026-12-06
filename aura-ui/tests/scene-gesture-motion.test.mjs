@@ -127,3 +127,49 @@ test("production rotation uses the scene queue and invalidates on loss/visibilit
   assert.match(scene, /handMotion\.advance\(performance\.now\(\)\);[\s\S]*renderer\.render\(/);
   assert.match(scene, /if \(document\.hidden\) handMotion\.reset\(\)/);
 });
+
+test("one delayed draw does not catch up an entire observed turn at once", () => {
+  const events = [];
+  const motion = createSceneGestureMotion(change => events.push(change));
+  motion.observe(move, 100);
+  assert.equal(motion.advance(180), true);
+  assert.equal(events.length, 1);
+  assert.ok(Math.abs(Math.hypot(events[0].yaw, events[0].pitch) - .06) < 1e-10);
+  assert.ok(Math.abs(events[0].yaw / events[0].pitch - move.yaw / move.pitch) < 1e-10);
+  motion.advance(196);
+  assert.equal(motion.advance(212), false);
+  assert.equal(events.length, 3);
+  assert.ok(events.every(e => Math.hypot(e.yaw, e.pitch) <= .06 + 1e-10));
+  assert.ok(Math.abs(events.reduce((sum, e) => sum + e.yaw, 0) - move.yaw) < 1e-10);
+  assert.ok(Math.abs(events.reduce((sum, e) => sum + e.pitch, 0) - move.pitch) < 1e-10);
+});
+
+test("one-clock draw continues a fresh bounded tail and discards it immediately after loss or stale time", () => {
+  let pending = null, serial = 0, visible = 0;
+  const motion = createSceneGestureMotion(change => { visible += Math.hypot(change.yaw, change.pitch); });
+  const scene = createAstralFrameScheduler({
+    request: draw => { pending = draw; return ++serial; },
+    cancel: () => { pending = null; },
+    hidden: () => false, staticFrame: () => !motion.pending(),
+  }, now => motion.advance(now));
+  const drawAt = now => { const callback = pending; pending = null; callback(now); };
+
+  assert.equal(motion.observe({ ...move, yaw: .26, pitch: .26 }, 0), true);
+  scene.invalidate();
+  drawAt(90);
+  assert.ok(Math.abs(visible - .06) < 1e-10);
+  assert.equal(typeof pending, "function");
+  const beforeExpiry = visible;
+  drawAt(160); // max age; never apply leftover in a late burst.
+  assert.equal(visible, beforeExpiry);
+  assert.equal(pending, null);
+
+  motion.observe(move, 180);
+  scene.invalidate();
+  drawAt(260);
+  const partlyVisible = visible;
+  motion.observe({ ...move, lost: true }, 261);
+  drawAt(270);
+  assert.equal(visible, partlyVisible);
+  assert.equal(pending, null);
+});
