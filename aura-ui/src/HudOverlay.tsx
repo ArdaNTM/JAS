@@ -4,6 +4,7 @@ import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
 import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
 import { classifyCreativeScene } from "./components/creativeScenes";
+import { releaseAcknowledgedHudDrag } from "./components/hudDragRelease";
 import { connectHudScene } from "./components/hudSceneConnection";
 import { createHudStatusRefresh } from "./components/hudStatusRefresh";
 import HudDisplayStatus, { type HudDisplayPosition } from "./components/HudDisplayStatus";
@@ -35,7 +36,7 @@ type Scene = {
   displayId: number; primary: boolean; interactive: boolean;
   displayPosition?: HudDisplayPosition | null;
   bounds: { x: number; y: number; width: number; height: number } | null;
-  panels: Panel[]; regions: Region[];
+  panels: Panel[]; regions: Region[]; screenRevision: number | null;
 };
 type HUDDesktop = {
   hudSetInteractive?: (enabled: boolean) => Promise<boolean>;
@@ -45,7 +46,7 @@ type HUDDesktop = {
   hudPublishPanel?: (panel: { title: string; kind: string; copy?: string }) => Promise<string | null>;
   hudUpdatePanel?: (id: string, media: MediaAsset) => Promise<boolean>;
   hudDismissPanel?: (id: string) => Promise<boolean>;
-  hudSetRegions?: (regions: Region[]) => Promise<boolean>;
+  hudSetRegions?: (regions: Region[], screenRevision: number) => Promise<boolean>;
   hudNudgePanel?: (id: string, direction: PanelDirection, fine: boolean) => Promise<PanelMoveResult>;
   hudPanelPlacement?: (id: string, action: PlacementAction) => Promise<PlacementResult>;
   hudDragStart?: (id: string) => Promise<boolean>;
@@ -98,6 +99,8 @@ function Schematic({ title }: { title: string }) {
 
 export default function HudOverlay() {
   const [scene, setScene] = useState<Scene | null>(null);
+  const currentScene = useRef(scene);
+  currentScene.current = scene;
   const [connected, setConnected] = useState(false);
   const [topic, setTopic] = useState("Porsche 911");
   const [question, setQuestion] = useState("Ekranda hangi nesneler var?");
@@ -175,6 +178,12 @@ export default function HudOverlay() {
   }, []);
 
   const readScreen = useCallback(async (prompt: string, session?: HudCaptureSession) => {
+    const source = currentScene.current;
+    const desktop = window.auraDesktop;
+    if (!source?.primary || source.screenRevision == null || !desktop?.hudSetRegions) return;
+    const sameScreen = () => currentScene.current?.displayId === source.displayId &&
+      currentScene.current?.screenRevision === source.screenRevision;
+    const skipped = () => setError("Ekran düzeni değişti; eski sonuç gösterilmedi.");
     setError(""); setScanning(true);
     try {
       const usable = activeHudCaptureSession(session ?? null, Date.now());
@@ -190,15 +199,19 @@ export default function HudOverlay() {
           typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1) &&
         region.x + region.width <= 1.001 && region.y + region.height <= 1.001
       ).slice(0, 8) : [];
-      await window.auraDesktop?.hudSetRegions?.(regions);
+      if (!sameScreen() || !await desktop.hudSetRegions(regions, source.screenRevision) || !sameScreen()) {
+        skipped();
+        return;
+      }
       if (regions.length) {
         for (const item of regions) {
-          await window.auraDesktop?.hudPublishPanel?.({
+          if (!sameScreen()) { skipped(); return; }
+          await desktop.hudPublishPanel?.({
             title: item.label, kind: "vision · unverified", copy: result.description.slice(0, 4000),
           });
         }
       } else {
-        await window.auraDesktop?.hudPublishPanel?.({
+        await desktop.hudPublishPanel?.({
           title: "YEREL EKRAN İNCELEMESİ", kind: "vision",
           copy: result.description.slice(0, 4000),
         });
@@ -298,12 +311,44 @@ export default function HudOverlay() {
     setTrusted(null);
     if (session) await postHUD("/api/hud/session/revoke", { token: session.token }).catch(() => undefined);
   };
+  const dragRoot = useRef<HTMLDivElement>(null);
+  const dragPointer = useRef<{ pointerId: number; host: HTMLElement; started: Promise<boolean>; finishing: boolean } | null>(null);
+  const finishDrag = useCallback((pointerId?: number, notify = true) => {
+    const current = dragPointer.current;
+    if (!current || current.finishing || (pointerId !== undefined && current.pointerId !== pointerId)) return;
+    current.finishing = true;
+    try {
+      if (current.host.hasPointerCapture(current.pointerId)) current.host.releasePointerCapture(current.pointerId);
+    } catch { /* A closed or detached renderer still requests native release. */ }
+    if (!notify) { dragPointer.current = null; return; }
+    // Drain this renderer's acknowledgement before a second gesture can start.
+    void releaseAcknowledgedHudDrag(current.started, () => window.auraDesktop?.hudDragEnd?.()).finally(() => {
+      if (dragPointer.current === current) dragPointer.current = null;
+    });
+  }, []);
   const startDrag = (e: ReactPointerEvent<HTMLElement>, id: string) => {
-    if (!scene?.interactive) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    void window.auraDesktop?.hudDragStart?.(id);
+    const host = dragRoot.current, desktop = window.auraDesktop;
+    if (!scene?.interactive || !host || !desktop?.hudDragStart || dragPointer.current || !e.isPrimary || e.button !== 0) return;
+    // Keep clicks on any nested panel control with the control, not the HUD root.
+    const control = e.target instanceof Element ? e.target.closest(
+      'button, a[href], input, select, textarea, summary, [contenteditable], [tabindex], [role="button"], [role="link"]',
+    ) : null;
+    if (control && e.currentTarget.contains(control)) return;
+    try { host.setPointerCapture(e.pointerId); } catch { return; }
+    const pending = { pointerId: e.pointerId, host,
+      started: desktop.hudDragStart(id).catch(() => false), finishing: false };
+    dragPointer.current = pending;
+    // The originating renderer remains mounted after the panel leaves its screen.
+    void pending.started.then(started => {
+      if (!started && dragPointer.current === pending) finishDrag(pending.pointerId, false);
+    });
   };
-  const stopDrag = () => { void window.auraDesktop?.hudDragEnd?.(); };
+  useEffect(() => {
+    const blur = () => finishDrag();
+    window.addEventListener("blur", blur);
+    return () => { window.removeEventListener("blur", blur); finishDrag(); };
+  }, [finishDrag]);
+  useEffect(() => { if (!scene?.interactive) finishDrag(); }, [scene?.interactive, finishDrag]);
 
   async function dismissPanel(id: string, button: HTMLButtonElement) {
     const desktop = window.auraDesktop;
@@ -344,7 +389,9 @@ export default function HudOverlay() {
     return () => window.clearTimeout(timer);
   }, [trusted]);
 
-  return <div className={"hud-root hud-canvas" + (scanning ? " is-scanning" : "")}>
+  return <div ref={dragRoot} className={"hud-root hud-canvas" + (scanning ? " is-scanning" : "")}
+    onPointerUp={event => finishDrag(event.pointerId)} onPointerCancel={event => finishDrag(event.pointerId)}
+    onLostPointerCapture={event => finishDrag(event.pointerId)}>
     <div className="hud-identity">
       <b>A.U.R.A.</b>
       <HudDisplayStatus layerAvailable={connected || Boolean(scene)} primary={scene?.primary} position={scene?.displayPosition} />
@@ -388,9 +435,7 @@ export default function HudOverlay() {
         top: panel.y - (scene?.bounds?.y ?? 0),
         maxHeight: Math.max(0, (scene?.bounds?.height ?? 145) - (panel.y - (scene?.bounds?.y ?? 0)) - 8) }}>
       <header className={scene?.interactive ? "can-drag" : ""}
-        onPointerDown={e => startDrag(e, panel.id)}
-        onPointerUp={stopDrag} onPointerCancel={stopDrag}
-        onLostPointerCapture={stopDrag}>
+        onPointerDown={e => startDrag(e, panel.id)}>
         <span>✧ {panel.kind.startsWith("vision") ? "GÖRSEL TAHMİN" : panelKindLabels.get(panel.kind) ?? "PANEL"}</span>
         {scene?.interactive && <div className="hud-float-actions">
           {window.auraDesktop?.hudNudgePanel && <HudPanelKeyboardMove title={panel.title}

@@ -25,6 +25,8 @@ let hudInteractive = false;
 let hudPanels = [];
 const hudPanelPlacement = new WeakMap();
 let hudRegions = [];
+let hudRegionScreenKey = null;
+let hudScreenRevision = 0;
 let hudDrag = null;
 let hudDragTimer = null;
 let hudSequence = 0;
@@ -168,11 +170,23 @@ function fitHudPanel(x, y, bounds) {
   };
 }
 
+function observeHudRegionScreen(primary) {
+  const b = primary?.bounds;
+  const key = b ? [primary.id, b.x, b.y, b.width, b.height, primary.scaleFactor, primary.rotation].join(":") : null;
+  if (key !== hudRegionScreenKey) {
+    hudRegionScreenKey = key;
+    hudScreenRevision++;
+    hudRegions = [];
+  }
+}
+
 function sceneFor(id) {
   const ordered = displays();
   const index = ordered.findIndex(display => display.id === id);
   const display = ordered[index];
-  const primary = Boolean(display) && screen.getPrimaryDisplay()?.id === id;
+  const systemPrimary = screen.getPrimaryDisplay();
+  observeHudRegionScreen(systemPrimary);
+  const primary = Boolean(display) && id === systemPrimary?.id;
   return {
     displayId: id,
     displayPosition: display ? { index: index + 1, total: ordered.length } : null,
@@ -182,6 +196,7 @@ function sceneFor(id) {
     panels: hudPanels.filter(panel => panel.displayId === id).map(panel => ({
       ...panel, canUndoPlacement: Boolean(hudPanelPlacement.get(panel)?.previous),
     })),
+    screenRevision: primary ? hudScreenRevision : null,
     regions: primary ? hudRegions : [],
   };
 }
@@ -244,7 +259,7 @@ function syncHudWindows() {
       }
     }
   }
-  if (!current.length) { hudWindow = null; return; }
+  if (!current.length) { hudWindow = null; observeHudRegionScreen(null); return; }
   const available = new Map(current.map(d => [d.id, d]));
   const primary = available.get(screen.getPrimaryDisplay().id) ?? current[0];
   hudWindow = hudWindows.get(primary.id) ?? null;
@@ -252,10 +267,16 @@ function syncHudWindows() {
     const before = hudDisplayBounds.get(panel.displayId);
     const target = available.get(panel.displayId) ?? primary;
     const bounds = target.bounds;
-    const localX = before ? panel.x - before.x : 8;
-    const localY = before ? panel.y - before.y : 8;
-    hudPanelPlacement.get(panel).previous = null;
-    Object.assign(panel, fitHudPanel(bounds.x + localX, bounds.y + localY, bounds), { displayId: target.id });
+    const fitOnDisplay = point => fitHudPanel(bounds.x + (before ? point.x - before.x : 8),
+      bounds.y + (before ? point.y - before.y : 8), bounds);
+    const next = fitOnDisplay(panel);
+    const placement = hudPanelPlacement.get(panel);
+    // Keep an undo only on the same display and map it to the new DIP origin
+    // and bounds just like the current position. Never undo onto another display.
+    const previous = before && panel.displayId === target.id && placement.previous
+      ? fitOnDisplay(placement.previous) : null;
+    placement.previous = previous && (previous.x !== next.x || previous.y !== next.y) ? previous : null;
+    Object.assign(panel, next, { displayId: target.id });
   }
   hudDisplayBounds = new Map(current.map(d => [d.id, { ...d.bounds }]));
   broadcastScene();
@@ -432,8 +453,12 @@ ipcMain.handle("aura-hud-dismiss-panel", (event, id) => {
   broadcastScene();
   return true;
 });
-ipcMain.handle("aura-hud-set-regions", (event, regions) => {
-  if (!HUD_MODE || owner(event) === null || !Array.isArray(regions)) return false;
+ipcMain.handle("aura-hud-set-regions", (event, regions, screenRevision) => {
+  const source = owner(event);
+  if (!HUD_MODE || source === null || !Array.isArray(regions)) return false;
+  const primary = screen.getPrimaryDisplay();
+  observeHudRegionScreen(primary);
+  if (source !== primary?.id || screenRevision !== hudScreenRevision) return false;
   hudRegions = regions.slice(0, 8).filter(r =>
     r && r.verified === false && r.source === "model_estimate" &&
     ["x","y","width","height"].every(k => typeof r[k] === "number" &&
@@ -486,17 +511,17 @@ ipcMain.handle("aura-hud-panel-placement", (event, id, action) => {
 
 ipcMain.handle("aura-hud-drag-start", (event, id) => {
   const source = owner(event);
-  if (!HUD_MODE || !hudInteractive || source === null) return false;
+  if (!HUD_MODE || !hudInteractive || source === null || hudDrag) return false;
   const panel = hudPanels.find(p => p.id === id && p.displayId === source);
   if (!panel) return false;
-  stopHudDrag();
   const cursor = screen.getCursorScreenPoint();
-  hudDrag = { id, offsetX: cursor.x - panel.x, offsetY: cursor.y - panel.y };
+  // Keep the initiating renderer as the drag owner even when the panel moves.
+  hudDrag = { id, sender: event.sender, offsetX: cursor.x - panel.x, offsetY: cursor.y - panel.y };
   hudDragTimer = setInterval(moveDraggedPanel, 32);
   return true;
 });
 ipcMain.handle("aura-hud-drag-end", event => {
-  if (owner(event) === null) return false;
+  if (owner(event) === null || !hudDrag || hudDrag.sender !== event.sender) return false;
   stopHudDrag(); return true;
 });
 

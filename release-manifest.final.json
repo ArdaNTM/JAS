@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T16:37:15.323643+00:00",
-  "git_commit": "5b29e2626ab24e8779863712057d3670fe7e9dac",
+  "generated_at": "2026-12-06T17:36:58.895535+00:00",
+  "git_commit": "c5ef86323d690b5a34c625df97e927d05d59265a",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:adf5de1b6d252ed0b199b48f58d41fc6ee326aeee84bc0e51fa6665543c8d84c",
-  "file_count": 681,
+  "release_digest": "sha256:407495c4cf9f242273ba1c3fb51042f42d7e27ec1db214686ee11046776f4af3",
+  "file_count": 682,
   "files": [
     {
       "path": ".gitattributes",
@@ -46,11 +46,11 @@
     },
     {
       "path": "aura-ui/electron-main.cjs",
-      "sha256": "b4be2cc00dcbcfe0a098c302ccf2e62b7c4d5787e90957d6f52cd2ede1cf516c"
+      "sha256": "52af90a512b052ef7005926a940e58bdb138a1955d3c7b670be2b4a097bd7a2c"
     },
     {
       "path": "aura-ui/electron-preload.cjs",
-      "sha256": "7df7d79af36f1e755ddfbf97020cf2658719ddc0cb384dd57ad216762ce90982"
+      "sha256": "b064a8429515b51f5b1145e3f044246cba8e095b68c5bebf96d21051f85cfec7"
     },
     {
       "path": "aura-ui/hand-runtime/plugin.mjs",
@@ -315,6 +315,10 @@
     {
       "path": "aura-ui/src/components/HudDisplayStatus.tsx",
       "sha256": "c77a3f1a3446002221b6f16d3d63b98369935d29c2b2d4213ea728b50833638c"
+    },
+    {
+      "path": "aura-ui/src/components/hudDragRelease.ts",
+      "sha256": "2968e2cb13ddf49cccaa407162836098039bff7627b0b2b55ed0d7ce8e09cdc0"
     },
     {
       "path": "aura-ui/src/components/HudGameStudio.tsx",
@@ -618,7 +622,7 @@
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "402a93b81b35e1411cff98006eebffccbe213f1c060082cd7d5ecccef06d4265"
+      "sha256": "ac5a0964e444a5ac80c6570eaf42444a36fff68fdfb414688378b0432de4e69d"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
@@ -894,7 +898,7 @@
     },
     {
       "path": "aura-ui/tests/aura-hud-shell.test.mjs",
-      "sha256": "f6a8a137acb33323c0cc41f14bc3fd244ce6a2eb7321293f58f920513365e9a6"
+      "sha256": "2491458fdb6eaad8fb7d0ecd7bb0b266ddac4abba4139b14db9ce4247a5bdf96"
     },
     {
       "path": "aura-ui/tests/recovery-shell.test.mjs",
