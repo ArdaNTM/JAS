@@ -16,7 +16,7 @@ import { applyShoulderWidth } from "./components/toyShoulderAssembly";
 import { changeToyRobot, parseToyRobotDesign, toyRobotTitle, type ToyRobotHistory } from "./components/toyRobotDesign";
 import LampHorizontalSection from "./components/LampHorizontalSection";
 import LampArrangementControls from "./components/LampArrangementControls";
-import { parseLampDesign, changeLamp, lampDesignTitle, formatShadeWidth, SHADE_WIDTH, type LampArrangement, type LampHistory } from "./components/lampDesign";
+import { parseLampDesign, changeLamp, lampDesignTitle, lampBodyLength, lampPartLabel, formatShadeWidth, LAMP_BODY_LENGTH, SHADE_WIDTH, type LampArrangement, type LampHistory } from "./components/lampDesign";
 import { isCreativeModel } from "./components/creativeScenes";
 import CapabilityWorkbench from "./components/CapabilityWorkbench";
 import CapabilityAndToolCenter from "./components/CapabilityAndToolCenter";
@@ -940,6 +940,19 @@ export default function App() {
       setCommand("");
       return;
     }
+    if (lampAction?.kind === "select-part") {
+      const label = lampPartLabel(lampAction.partId);
+      setLocalSceneStatus(lampOpen && lampHistory && hologramTarget && label
+        && hologramControls.current?.selectLampPart(lampAction.partId, hologramTarget)
+        ? `${label} seçildi.` : "Lamba parçası seçmek için yerel masa lambası taslağını aç.");
+      setCommand("");
+      return;
+    }
+    if (lampAction?.kind === "body-length" && (!lampOpen || !lampHistory)) {
+      setLocalSceneStatus("Gövde çubuğunun uzunluğunu değiştirmek için yerel masa lambası taslağını aç.");
+      setCommand("");
+      return;
+    }
     if (lampAction && (lampAction.kind === "new" || lampOpen)) {
       const next = changeLamp(lampOpen ? lampHistory : null, lampAction);
       if (next && next !== lampHistory) {
@@ -951,6 +964,10 @@ export default function App() {
         setLocalSceneStatus(lampAction.kind === "new" ? "Yerel 3B masa lambası taslağı hazır." : "Yerel model revizyonu uygulandı.");
       } else setLocalSceneStatus(lampAction.kind === "shade"
         ? "Değişiklik yok. Abajur genişliği 0,80 ile 1,80 model birimi arasında olmalı."
+        : lampAction.kind === "body-length"
+          ? lampAction.expected !== undefined && lampHistory && lampAction.expected !== lampBodyLength(lampHistory.current)
+            ? `Değişiklik yok. Önceki uzunluk eşleşmedi; gövde çubuğu şu anda ${formatShadeWidth(lampBodyLength(lampHistory.current))} model birimi.`
+            : `Değişiklik yok. ${formatShadeWidth(LAMP_BODY_LENGTH.min)} ile ${formatShadeWidth(LAMP_BODY_LENGTH.max)} model birimi arasında farklı bir uzunluk gir.`
         : lampAction.kind === "arrangement" ? "Lamba zaten bu yerleşimde."
         : "Uygulanabilir değişiklik yok. Ölçek %50 ile %200 arasında kalmalı.");
       setCommand("");
@@ -1246,10 +1263,11 @@ export default function App() {
         </form>
         {composerMode === "task" && <LocalNavigationHelp />}
         <p id="aura-composer-key-help" className="astral-status">Enter gönderir. Shift + Enter yeni satır açar.</p>
-        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Sol kolu 30 derece kaldır · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
+        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Gövde uzunluğunu 1,40 model birimi yap · Abajuru seç · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Sol kolu 30 derece kaldır · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
         {mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget && lampHistory && (
           <><LampArrangementControls arrangement={lampHistory.current.arrangement ?? "assembled"} blocked={blocked} onChange={setOpenLampArrangement} />
-          <LampHorizontalSection key={hologramTarget} target={hologramTarget} blocked={blocked} /></>
+          <LampHorizontalSection key={hologramTarget} target={hologramTarget} blocked={blocked} />
+          <p className="astral-status">Gövde çubuğu: {formatShadeWidth(lampBodyLength(lampHistory.current))} model birimi (sahne ölçeği öncesi).</p></>
         )}
         {mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget && lampHistory && (
           <section aria-label="Abajur genişliği ayarı" className="astral-chips">

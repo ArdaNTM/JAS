@@ -49,7 +49,7 @@ import { exportCreativeGlb } from "../src/components/creativeGlb.ts";
 import { exportCreativeStl } from "../src/components/creativeStl.ts";
 import { compareCreativePartBoxes, PART_BOX_TOLERANCE } from "../src/components/creativePartRelationship.ts";
 import { measureAssembledScene } from "../src/components/creativeSceneExtents.ts";
-import { LAMP_PARTS, lampDesignTitle, changeLamp, parseLampDesign } from "../src/components/lampDesign.ts";
+import { LAMP_PARTS, lampDesignTitle, changeLamp, parseLampDesign, resolveLampPartSelection } from "../src/components/lampDesign.ts";
 import { toyRobotTitle, changeToyRobot, parseToyRobotDesign } from "../src/components/toyRobotDesign.ts";
 import { inspectToyArmBrief, parseToyArmChoice, parseToyArmOperation, resolveToyArmChoice, TOY_ARM_IDS } from "../src/components/toyArmOperation.ts";
 import { readToyRobotProject, serializeToyRobotProject } from "../src/components/toyRobotProject.ts";
@@ -101,6 +101,63 @@ const cases = {
     assert.deepEqual(undo.current, before.current);
     assert.deepEqual(redo.current, after.current);
     return { width, undo: lampDesignTitle(undo.current), redo: lampDesignTitle(redo.current) };
+  },
+  async "ES-014"() {
+    const source = changeLamp(null, parseLampDesign("Bir mavi masa lambası tasarla"));
+    const before = changeLamp(source, parseLampDesign("Gövde çubuğunun uzunluğunu 1,20 model birimi yap"));
+    const edit = parseLampDesign("Gövde uzunluğunu 1,20 yerine 1,40 model birimi yap");
+    assert.equal(changeLamp(source, edit), source, "The expected source length must still match");
+    const after = changeLamp(before, edit);
+    const selection = parseLampDesign("Abajuru seç");
+    const target = lampDesignTitle(after.current);
+    const selected = resolveLampPartSelection(true, "lamp-v1", target, selection.partId, target);
+    assert.equal(selected, "Abajur");
+    assert.equal(changeLamp(after, selection), after, "Selection never changes geometry or history");
+    assert.equal(resolveLampPartSelection(true, "lamp-v1", target, selection.partId, lampDesignTitle(before.current)), undefined);
+    const undo = changeLamp(after, parseLampDesign("Geri al"));
+    assert.deepEqual(undo.current, before.current);
+    assert.deepEqual(changeLamp(undo, parseLampDesign("Yinele")).current, after.current);
+    const previousReader = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); });
+      }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const reopen = async state => {
+        const { scene } = await new GLTFLoader().parseAsync(
+          await exportCreativeGlb(makeCreativeScene("lamp-v1", lampDesignTitle(state.current))), "");
+        scene.updateMatrixWorld(true);
+        const groups = LAMP_PARTS.map(({ id, label }) => {
+          const group = scene.getObjectByName(label);
+          assert.equal(group.userData.lampPartId, id);
+          return group;
+        });
+        const shaft = groups[1].children.find(child => child.userData.lampElementId === "lamba-govde-cubuk");
+        assert.ok(shaft?.isMesh);
+        const fixed = groups.flatMap(group => group.children).filter(child => child !== shaft).map(child => ({
+          world: child.matrixWorld.toArray(), color: child.material.color.toArray(),
+          positions: Array.from(child.geometry.getAttribute("position").array),
+          indices: Array.from(child.geometry.index.array),
+        }));
+        return { groups, body: new Box3().setFromObject(shaft, true), fixed };
+      };
+      const [old, revised, restored] = await Promise.all([before, after, undo].map(reopen));
+      assert.deepEqual(revised.fixed, old.fixed);
+      assert.deepEqual(restored.fixed, old.fixed);
+      const lengths = [old, revised, restored].map(({ body }) => body.getSize(new Vector3()).y);
+      lengths.forEach((v, i) => near(v, [1.2, 1.4, 1.2][i]));
+      [old, revised, restored].forEach(({ body }) => near(body.max.y, .52));
+      near(old.body.min.x, revised.body.min.x);
+      near(old.body.max.z, revised.body.max.z);
+      assert.equal(revised.groups.find(group => group.name === selected)?.userData.lampPartId, selection.partId);
+      return { lengths: lengths.map(length => Number(length.toFixed(2))), fixedTop: .52,
+        ids: LAMP_PARTS.map(part => part.id), selectedId: selection.partId, unmodifiedMeshes: revised.fixed.length };
+    } finally {
+      if (previousReader === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = previousReader;
+    }
   },
   async "ES-015"() {
     const source = beginBookmarkVariants();

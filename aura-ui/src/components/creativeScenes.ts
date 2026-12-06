@@ -2,7 +2,7 @@ import { DEFAULT_SHOULDER_WIDTH, SHOULDER_FRAME_ID, SHOULDER_SOCKETS } from "./t
 import { DEFAULT_TOY_ARM_POSE, type ToyArmPose } from "./toyArmOperation.ts";
 import { makeRelief, reliefProfileFromTitle } from "./decorativeRelief.ts";
 import * as THREE from "three";
-import { LAMP_PARTS, lampRenderStyle, SHADE_WIDTH } from "./lampDesign.ts";
+import { LAMP_BODY_SHAFT, LAMP_PARTS, lampRenderStyle, SHADE_WIDTH } from "./lampDesign.ts";
 
 import { toyRobotRenderStyle, type ToyRobotSceneState } from "./toyRobotDesign.ts";
 
@@ -320,7 +320,7 @@ function makeRoom(request: string) {
 }
 
 function makeLamp(request: string) {
-  const { color, scale, shadeWidth, separated } = lampRenderStyle(request);
+  const { color, scale, shadeWidth, bodyLength, separated } = lampRenderStyle(request);
   const shadeRatio = shadeWidth * 100 / SHADE_WIDTH.standard;
   const model = group("Masa lambası konsepti");
   const shade = group("Abajur"), stem = group("Gövde"), base = group("Taban");
@@ -331,11 +331,15 @@ function makeLamp(request: string) {
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(top, bottom, height, 24), surface);
     mesh.position.y = y;
     parent.add(mesh);
+    return mesh;
   };
   const finish = mat(color), steel = mat(0x475568, .55), warm = mat(0xffe6bc);
   cylinder(base, steel, .42, .48, .13, -.83);
   cylinder(base, finish, .40, .42, .045, -.75);
-  cylinder(stem, steel, .06, .085, 1.24, -.10);
+  // The collar-side endpoint stays fixed; only this decorative shaft changes.
+  const shaft = cylinder(stem, steel, .06, .085, bodyLength, .52 - bodyLength / 2);
+  shaft.name = LAMP_BODY_SHAFT.label;
+  shaft.userData.lampElementId = LAMP_BODY_SHAFT.id;
   cylinder(stem, finish, .115, .085, .12, .48);
   cylinder(shade, finish, .24 * shadeRatio, shadeWidth / 2, .48, .79);
   cylinder(shade, warm, .53 * shadeRatio, .53 * shadeRatio, .03, .55);

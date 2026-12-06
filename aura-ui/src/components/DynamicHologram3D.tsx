@@ -1,4 +1,4 @@
-import { lampRenderStyle } from "./lampDesign";
+import { lampRenderStyle, resolveLampPartSelection, type LampPartId } from "./lampDesign";
 import { createSceneExportGate, type SceneExportTicket } from "../spatial/sceneExportGate";
 import type { reviewCreativeGlb } from "./reviewedCreativeGlb";
 import ReliefWidthEditor from "./ReliefWidthEditor";
@@ -298,7 +298,10 @@ const creativeExportNames: Record<CreativeModelId, string> = {
   "relief-v1": "aura-dekoratif-rolyef.glb",
 };
 
-export type HologramControls = { perform: (action: HologramAction) => boolean };
+export type HologramControls = {
+  perform: (action: HologramAction) => boolean;
+  selectLampPart: (partId: LampPartId, expectedTarget: string) => boolean;
+};
 
 // Tests render the initial shell with Vite SSR; browser commits must invalidate before paint.
 const useSceneExportCommit = import.meta.env.SSR ? useEffect : useLayoutEffect;
@@ -508,6 +511,12 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   modes.current = { exploded, thermal, wireframe, playing, speed, selected, flow, creativePartId: designPart?.id };
   useEffect(() => { invalidateScene.current(); }, [exploded, thermal, wireframe, playing, speed, selected, flow, designPart?.id]);
   useImperativeHandle(ref, () => ({
+    selectLampPart(partId, expectedTarget) {
+      const label = resolveLampPartSelection(active, modelId, target, partId, expectedTarget);
+      if (!label || !designParts.some(part => part.id === label)) return false;
+      setCreativeSelection(label);
+      return true;
+    },
     perform(action) {
       if (!active || unavailable || !hostRef.current?.querySelector("canvas")) return false;
       switch (action) {
