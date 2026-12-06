@@ -22,6 +22,6 @@ test("HUD density toggle resizes the existing renderer without altering camera s
   assert.match(panel, /renderer.setPixelRatio\(density\);[\s\S]+?renderer.setSize\(width, height, false\)/);
   assert.match(panel, /refreshDrawingDensity.current = resize/);
   assert.match(panel, /refreshDrawingDensity.current = \(\) => \{\};/);
-  assert.match(panel, /\}, \[modelId, active, target, creative, toySceneState, sceneKey\]\);/);
+  assert.match(panel, /\}, \[modelId, active, target, creative, toySceneState, sceneKey, reliefWidth\]\);/);
   assert.match(panel, /<SceneCameraPreview key=\{sceneKey\}/);
 });

@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T03:35:54.903785+00:00",
-  "git_commit": "923f360fe7f8dc0473c9b3373b422144f4f8c90b",
+  "generated_at": "2026-12-06T04:07:50.640143+00:00",
+  "git_commit": "a0626d6f594685d4682e7b590b4351fa73078b67",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:5dd07dcff925dcf81b8b32effca8825e25a1c32aa019c14aa7108808da47f49a",
-  "file_count": 663,
+  "release_digest": "sha256:aff5692496f443d35258a7f03dc591c6060d049afe62dcf0d93607d4f5acfebe",
+  "file_count": 665,
   "files": [
     {
       "path": ".gitattributes",
@@ -226,7 +226,7 @@
     },
     {
       "path": "aura-ui/src/components/creativeScenes.ts",
-      "sha256": "65bcdb9591c41fe0b05b04fbe62242be7c693e71edd403ac6351a0696eee6409"
+      "sha256": "ab991e4d175371dd9fde5b5611bd089865515b04fadd42a6c8e11fc4fdbb4121"
     },
     {
       "path": "aura-ui/src/components/creativeStl.ts",
@@ -234,7 +234,7 @@
     },
     {
       "path": "aura-ui/src/components/decorativeRelief.ts",
-      "sha256": "fcf23cb507bf52ac7bb5fc3c3cafb752dae98591c8aa5e7d1953715ff9a9de1b"
+      "sha256": "f0d72515dc85eaebc1c07070077126cc14a01508bf2cdb5adf39533772e7f54d"
     },
     {
       "path": "aura-ui/src/components/designRevision.ts",
@@ -254,7 +254,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "b990daa0c92bf4072c45dc71e7d2aaff34fb02048d29e272cce86d8511f97b62"
+      "sha256": "b281b13b58c009a9cf20b1cdf994adf27f2448b083f0a45c02d5736e10952e21"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -407,6 +407,14 @@
     {
       "path": "aura-ui/src/components/quarantineEvidence.ts",
       "sha256": "a496eac2048356fc4e984e1fe7e8e2736b1a017b8eb1b339f0df7946b1753aad"
+    },
+    {
+      "path": "aura-ui/src/components/reliefWidthEdit.ts",
+      "sha256": "32bf724aa6ef375d6506c07984bcae223d1182032f0b5a8456b11d848eceee25"
+    },
+    {
+      "path": "aura-ui/src/components/ReliefWidthEditor.tsx",
+      "sha256": "13e6293e56c53b4973cc0953c650010b5782da10d16190c96bb915820ac4359c"
     },
     {
       "path": "aura-ui/src/components/SceneCameraPreview.tsx",
