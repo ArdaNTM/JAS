@@ -31,12 +31,20 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
     read("../src/voice/useContinuousAuraVoice.ts").replace("import.meta.env.VITE_AURA_VAD_THRESHOLD", "undefined"),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
   );
+  const { outputText: controlCode } = ts.transpileModule(read("../src/components/ContinuousListenControl.tsx"),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } });
+  const controlModule = { exports: {} };
+  new Function("require", "module", "exports", controlCode)(name => {
+    assert.equal(name, "react/jsx-runtime");
+    return { jsx: (tag, props) => ({ tag, props }), jsxs: (tag, props) => ({ tag, props }) };
+  }, controlModule, controlModule.exports);
+  const control = (voice, blocked = false) => controlModule.exports.default({ voice, blocked, idleLabel: "Sürekli dinle" }).props;
   const globals = new Map(["AudioContext", "AudioWorkletNode", "location", "MediaRecorder", "navigator", "requestAnimationFrame", "cancelAnimationFrame", "performance", "SpeechRecognition", "webkitSpeechRecognition", "setTimeout", "clearTimeout"]
     .map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   const setGlobal = (key, value) => Object.defineProperty(globalThis, key, { configurable: true, value });
   let current = 0, requests = 0, pending, stopCalls = 0, closes = 0, disconnects = 0, releases = 0;
   let frameId = 0, now = 0, energy = 0, rejectPermission = false, initialTrackState = "live", throwOnStop = false;
-  let expectedFormat = "audio/webm";
+  let expectedFormat = "audio/webm", permissionGate;
   let supported = type => type.startsWith("audio/webm"), reportedMime = "audio/webm";
   const hooks = [], recorders = [], tracks = [], callbacks = new Map(), recognized = [], formats = [];
   for (const key of ["SpeechRecognition", "webkitSpeechRecognition"]) {
@@ -62,6 +70,7 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
   setGlobal("navigator", { mediaDevices: {
     async getUserMedia() {
       ++requests;
+      if (permissionGate) await permissionGate;
       if (rejectPermission) throw new DOMException("Private browser detail", "NotAllowedError");
       const track = new Track();
       tracks.push(track);
@@ -335,7 +344,13 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
     assert.equal(requests, requestsBeforeSetup, "pending worklet module cannot open a microphone or hold a track");
     let startSettled = false;
     void pendingStart.then(() => { startSettled = true; });
-    render().stop();
+    assert.equal(render().starting, true, "preparation is separate from active capture");
+    assert.equal(render().active, false);
+    assert.deepEqual([control(render(), true).disabled, control(render(), true).children],
+      [false, "Dinleme hazırlığını iptal et"]);
+    control(render(), true).onClick();
+    assert.equal(render().starting, false);
+    assert.deepEqual([control(render(), true).disabled, control(render(), true).children], [true, "Sürekli dinle"]);
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(startSettled, true, "explicit stop must settle even while worklet load is unresolved");
     await pendingStart;
@@ -355,8 +370,8 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
       assert.equal(requests, requestsBeforeSetup);
       expireSetup();
       await started;
-      assert.deepEqual([render().active, render().problem, requests, setupTimers.size],
-        [false, pcmClips.PCM_SETUP_TIMED_OUT_TR, requestsBeforeSetup, 0]);
+      assert.deepEqual([render().active, render().starting, render().problem, requests, setupTimers.size],
+        [false, false, pcmClips.PCM_SETUP_TIMED_OUT_TR, requestsBeforeSetup, 0]);
       const old = contexts.at(-1);
       assert.equal(old.state, "closed");
       unblock();
@@ -561,6 +576,25 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
     assert.equal(recorders.length, 7); // No old or browser recording path for worklet sessions.
     render().stop();
     assert.deepEqual([portCloses, nodeDisconnects, setupTimers.size], [3, 3, 0]);
+
+    // While the browser permission prompt is pending, the real button cancels
+    // this local session. It cannot revoke/dismiss the browser prompt itself.
+    let grant;
+    permissionGate = new Promise(resolve => { grant = resolve; });
+    const requestedBeforeGrant = requests;
+    const tracksBeforeGrant = releases;
+    const permissionStart = render().start();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual([requests, render().active, render().starting], [requestedBeforeGrant + 1, false, true]);
+    control(render()).onClick();
+    assert.deepEqual([render().active, render().starting], [false, false]);
+    grant();
+    await permissionStart;
+    permissionGate = undefined;
+    assert.equal(releases, tracksBeforeGrant + 1, "late permission stops every granted track");
+    assert.equal(nodes.length, 3, "late permission cannot wire another worklet");
+    assert.equal(callbacks.size, 0);
+    assert.equal(render().problem, null);
   } finally {
     for (const [key, descriptor] of globals) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
@@ -575,7 +609,8 @@ test("app and native HUD expose voice interruption even after active listening i
     assert.ok(source.includes(binding + ".problem && <"));
     assert.ok(source.includes('role="status">{' + binding + '.problem}'));
   }
-  assert.match(read("../src/HudOverlay.tsx"), /“Hey AURA” dinlemesini aç/);
+  assert.match(read("../src/HudOverlay.tsx"), /<ContinuousListenControl voice=\{wake\} idleLabel="“Hey AURA” dinlemesini aç"/);
+  assert.match(read("../src/App.tsx"), /continuousMicBusy = continuousVoice.active \|\| continuousVoice.starting/);
   assert.match(read("../src/App.tsx"), /useContinuousAuraVoice\(\(directive\) => stageTranscript\(directive, "continuous"\)\)/);
   assert.match(read("../src/App.tsx"), /contourVoiceSource=\{voiceReview\}/);
   assert.match(read("../src/components/LocalContourPlate.tsx"), /studioVisible && voiceSource && revision\.current && <ContourSpeechReview/);
