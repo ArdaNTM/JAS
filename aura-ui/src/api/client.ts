@@ -567,8 +567,8 @@ export interface ContinuousEvolutionStatus {
   gateway_required: true;
 }
 
-export function getContinuousEvolutionStatus(): Promise<ContinuousEvolutionStatus> {
-  return request("/api/evolution/continuous/status", { method: "GET", cache: "no-store" });
+export function getContinuousEvolutionStatus(signal?: AbortSignal): Promise<ContinuousEvolutionStatus> {
+  return request("/api/evolution/continuous/status", { method: "GET", cache: "no-store", signal });
 }
 
 export function setContinuousEvolution(enabled: boolean): Promise<ContinuousEvolutionStatus> {

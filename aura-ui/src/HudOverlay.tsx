@@ -4,6 +4,7 @@ import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
 import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
 import { classifyCreativeScene } from "./components/creativeScenes";
+import { createHudStatusRefresh } from "./components/hudStatusRefresh";
 import HudCommandControls from "./components/HudCommandControls";
 import { activeHudCaptureSession, describeHudBriefingRows, HudRequestFailure, hudRequestError, type HudCaptureSession } from "./components/hudCommandState";
 import { astralAttestorLabel } from "./components/AstralAttestorHealth";
@@ -101,6 +102,9 @@ export default function HudOverlay() {
   const [error, setError] = useState("");
   const [continuous, setContinuous] = useState<ContinuousEvolutionStatus | null>(null);
   const [continuousBusy, setContinuousBusy] = useState(false);
+  const continuousAction = useRef(false);
+  const continuousRefresh = useRef<{ pause: () => void; sync: () => void } | null>(null);
+  const monitorContinuous = Boolean(scene?.primary && scene.interactive);
   const [trusted, setTrusted] = useState<HudCaptureSession | null>(null);
   const panelArticles = useRef(new Map<string, HTMLElement>());
   const panelNavigator = useRef<HTMLSelectElement>(null);
@@ -120,27 +124,35 @@ export default function HudOverlay() {
   }, []);
 
   useEffect(() => {
-    let mounted = true;
-    const refresh = () => {
-      void getContinuousEvolutionStatus().then(status => {
-        if (mounted) setContinuous(status);
-      }).catch(() => { if (mounted) setContinuous(null); });
+    if (!monitorContinuous) return;
+    const refresh = createHudStatusRefresh(getContinuousEvolutionStatus, setContinuous,
+      (run, delay) => window.setTimeout(run, delay), timer => window.clearTimeout(timer));
+    const syncVisibility = () => refresh.setActive(document.visibilityState === "visible" && !continuousAction.current);
+    const controls = { pause: () => refresh.setActive(false), sync: syncVisibility };
+    continuousRefresh.current = controls;
+    syncVisibility();
+    document.addEventListener("visibilitychange", syncVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", syncVisibility);
+      if (continuousRefresh.current === controls) continuousRefresh.current = null;
+      controls.pause();
     };
-    refresh();
-    const interval = window.setInterval(refresh, 5000);
-    return () => { mounted = false; window.clearInterval(interval); };
-  }, []);
+  }, [monitorContinuous, scene?.displayId]);
 
   const toggleContinuous = async () => {
-    if (!continuous || continuousBusy) return;
+    if (!continuous || continuousAction.current || !monitorContinuous || document.visibilityState !== "visible") return;
+    continuousAction.current = true;
+    continuousRefresh.current?.pause();
     setContinuousBusy(true);
     try {
-      setContinuous(await setContinuousEvolution(continuous.state !== "RUNNING"));
+      await setContinuousEvolution(continuous.state !== "RUNNING");
       setError("");
-    } catch (cause) {
+    } catch {
       setError("Kendini geliştirme durumu değiştirilemedi.");
     } finally {
+      continuousAction.current = false;
       setContinuousBusy(false);
+      continuousRefresh.current?.sync();
     }
   };
 
@@ -345,10 +357,12 @@ export default function HudOverlay() {
         <button type="button" className="hud-evolution-top"
           aria-pressed={continuous?.state === "RUNNING"}
           disabled={continuousBusy || !continuous}
+          aria-busy={continuousBusy}
           onClick={() => void toggleContinuous()}>
           <span className={continuous?.state === "RUNNING" ? "hud-evolution-pulse" : ""}>
             {continuous?.state === "RUNNING" ? "●" : "○"}
           </span>{" "}KENDİNİ GELİŞTİRME
+          {!continuous && <small role="status">{continuousBusy ? "Değişiklik bekleniyor…" : "Durum bekleniyor…"}</small>}
           {continuous && <small>
             {continuous.scanned_candidates} TARANAN · {continuous.queued_packages} KUYRUKTA · {continuous.active_count} AKTİF
             <span title="Bağımsız doğrulayıcı durumu; işlem izni göstermez.">
