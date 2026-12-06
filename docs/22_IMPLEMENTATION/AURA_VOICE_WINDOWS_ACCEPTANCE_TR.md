@@ -35,3 +35,7 @@ Ses isteği kimliği: İki yönlü sesin tarayıcıdan gönderilen her seslendir
 ## Yerel Türkçe seste tutarları okuma
 
 Mevcut yerel Türkçe Piper ile “Toplam 1.250,05 TL; iade 2,50 EUR” yanıtını seslendir. Ses için “bin iki yüz elli Türk lirası beş kuruş” ve “iki avro elli sent” hazırlanır; ekrandaki metin değişmez. Yalnız açıkça belirtilen TL, TRY, EUR ve USD tutarlarında Türkçe sayı biçimi işlenir. Başka biçimlerde para birimi tahmini veya kur dönüşümü yapılmaz. Otomatik sınama yerel sağlayıcıya gönderilen metni doğrular; hoparlörde telaffuz ayrıca sınanır.
+
+## Tek seferlik yerel kayıt desteği yoksa
+
+Mikrofon düğmesi yalnız bu ortamın yerel kayıt arayüzü varsa kullanılabilir. Kayıt desteği yoksa yazılı giriş açık kalır ve AURA sesi tarayıcı tanıma hizmetine göndermez. Eski, yerel çalıştığı doğrulanmamış tarayıcı tanıma yedeği bu durumda engellenir; bu değişiklik tarayıcıda çalışan ayrı bir yerel model yüklemez. Gelecekte bir yedek ancak Türkçeyi mevcut çevrimdışı modelle ve işlem yerelliğini zorunlu kılarak çalıştırdığı doğrulanırsa değerlendirilebilir. Yerel kayıt destekleniyorsa izin ve Durdur sonrası mevcut AURA Core yolu değişmez. Canlı Windows ve cihaz kabulü ayrıca gerekir.

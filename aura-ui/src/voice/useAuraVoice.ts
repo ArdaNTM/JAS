@@ -1,3 +1,4 @@
+import { localOneWayRecordingSupport, LOCAL_ONE_WAY_RECORDING_UNAVAILABLE } from "./localOneWayRecordingSupport";
 import { createOneWayCaptureGate } from "./oneWayCaptureGate";
 import { readLocalVoiceTurn } from "./localVoiceTurnAcceptance";
 import { microphoneErrorTr, transcriptionErrorTr } from "./voiceMessagesTr";
@@ -7,30 +8,7 @@ import { createSpectrumPublisher } from "./audioSpectrum";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { transcribeLocalAudio } from "../api/client";
 
-type RecognitionResultEvent = Event & {
-  results: ArrayLike<ArrayLike<{ transcript: string }>>;
-};
-type Recognition = {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  start(): void;
-  stop(): void;
-  onstart: (() => void) | null;
-  onend: (() => void) | null;
-  onerror: ((event: { error: string }) => void) | null;
-  onresult: ((event: RecognitionResultEvent) => void) | null;
-};
-type RecognitionConstructor = new () => Recognition;
-type VoiceState = "unavailable" | "idle" | "recording" | "transcribing" | "listening" | "error";
-
-function getRecognitionConstructor(): RecognitionConstructor | null {
-  const candidate = globalThis as typeof globalThis & {
-    SpeechRecognition?: RecognitionConstructor;
-    webkitSpeechRecognition?: RecognitionConstructor;
-  };
-  return candidate.SpeechRecognition ?? candidate.webkitSpeechRecognition ?? null;
-}
+type VoiceState = "unavailable" | "idle" | "recording" | "transcribing" | "error";
 
 function normalizeDirective(transcript: string): string {
   const trimmed = transcript.trim();
@@ -41,7 +19,6 @@ function normalizeDirective(transcript: string): string {
 export function useAuraVoice(onDirective: (value: string) => void) {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const recognitionRef = useRef<Recognition | null>(null);
   const [transcriptJob] = useState(createSingleTranscriptJob);
   const [localCapture] = useState(() => createOneWayCaptureGate<MediaRecorder>());
   const activeCapture = useRef<ReturnType<typeof localCapture.begin>>(null);
@@ -59,59 +36,9 @@ export function useAuraVoice(onDirective: (value: string) => void) {
   }
   const [timing, setTiming] = useState<ReturnType<typeof measureSingleTranscript>>(null);
   const chunksRef = useRef<BlobPart[]>([]);
-  const [state, setState] = useState<VoiceState>(() =>
-    typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia
-      ? "idle"
-      : getRecognitionConstructor() ? "idle" : "unavailable",
-  );
+  const [state, setState] = useState<VoiceState>(() => localOneWayRecordingSupport() ? "idle" : "unavailable");
   const [message, setMessage] = useState("");
   const [amplitude, setAmplitude] = useState(0);
-
-  const startBrowserFallback = useCallback(() => {
-    const RecognitionApi = getRecognitionConstructor();
-    if (!RecognitionApi) {
-      setState("error");
-      setMessage("SES TANIMA KULLANILAMIYOR — MİKROFON İZİNLERİNİ KONTROL EDİN");
-      return;
-    }
-    const recognition = new RecognitionApi();
-    recognitionRef.current = recognition;
-    recognition.continuous = false;
-    recognition.interimResults = false;
-    recognition.lang = "tr-TR";
-    recognition.onstart = () => {
-      setState("listening");
-      setMessage("TARAYICI SES TANIMA YEDEĞİ — DİNLİYOR");
-    };
-    recognition.onerror = (event) => {
-      setState("error");
-      const browserErrors: Record<string, string> = {
-        "not-allowed": "Mikrofon izni verilmedi.",
-        "audio-capture": "Mikrofon bulunamadı veya kullanılamıyor.",
-        "network": "Tarayıcı ses tanıma hizmetine bağlanamadı.",
-        "no-speech": "Konuşma algılanmadı.",
-        "service-not-allowed": "Tarayıcı ses tanıma hizmetine izin vermiyor.",
-      };
-      setMessage(browserErrors[event.error] ?? "Ses tanıma sırasında hata oluştu.");
-    };
-    recognition.onend = () => {
-      recognitionRef.current = null;
-      setState((current) => current === "error" ? current : "idle");
-    };
-    recognition.onresult = (event) => {
-      const transcript = Array.from(event.results)
-        .map((result) => result[0]?.transcript ?? "")
-        .join(" ")
-        .trim();
-      if (transcript) {
-        onDirective(normalizeDirective(transcript));
-        setMessage("KONUŞMA METNİ İNCELEMEYE HAZIR");
-      } else {
-        setMessage("KONUŞMA ALGILANMADI");
-      }
-    };
-    recognition.start();
-  }, [onDirective]);
 
   const cancelTranscription = useCallback(() => {
     if (!transcriptJob.cancel()) return;
@@ -130,15 +57,15 @@ export function useAuraVoice(onDirective: (value: string) => void) {
       recorderRef.current.stop();
       return;
     }
-    recognitionRef.current?.stop();
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
   }, [timingWindow]);
 
   const start = useCallback(() => {
-    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia ||
-        typeof MediaRecorder === "undefined") {
-      startBrowserFallback();
+    const support = localOneWayRecordingSupport();
+    if (!support) {
+      setState("unavailable");
+      setMessage(LOCAL_ONE_WAY_RECORDING_UNAVAILABLE);
       return;
     }
     const capture = localCapture.begin();
@@ -149,7 +76,7 @@ export function useAuraVoice(onDirective: (value: string) => void) {
     setTiming(null);
     setMessage("Mikrofon açılıyor…");
 
-    void navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+    void support.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
       if (!capture.current()) {
         stream.getTracks().forEach(track => track.stop());
         return;
@@ -157,10 +84,10 @@ export function useAuraVoice(onDirective: (value: string) => void) {
       streamRef.current = stream;
       chunksRef.current = [];
       const preferredType = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg"]
-        .find((type) => MediaRecorder.isTypeSupported(type));
+        .find((type) => support.Recorder.isTypeSupported(type));
       const recorder = preferredType
-        ? new MediaRecorder(stream, { mimeType: preferredType })
-        : new MediaRecorder(stream);
+        ? new support.Recorder(stream, { mimeType: preferredType })
+        : new support.Recorder(stream);
       if (!capture.attach(recorder)) { stream.getTracks().forEach(track => track.stop()); return; }
       recorderRef.current = recorder;
       recorder.ondataavailable = (event) => {
@@ -248,7 +175,7 @@ export function useAuraVoice(onDirective: (value: string) => void) {
       setState("error");
       setMessage(microphoneErrorTr(cause));
     });
-  }, [localCapture, onDirective, startBrowserFallback, timingWindow, transcriptJob]);
+  }, [localCapture, onDirective, timingWindow, transcriptJob]);
 
   useEffect(() => {
     if (state !== "recording" || !streamRef.current) {
@@ -295,12 +222,10 @@ export function useAuraVoice(onDirective: (value: string) => void) {
       if (recorder.state === "recording") recorder.stop();
     }
     chunksRef.current = [];
-    recognitionRef.current?.stop();
     streamRef.current?.getTracks().forEach((track) => track.stop());
   }, [localCapture, transcriptJob]);
 
-  const available = typeof navigator !== "undefined" &&
-    (!!navigator.mediaDevices?.getUserMedia || getRecognitionConstructor() !== null);
+  const available = localOneWayRecordingSupport() !== null;
 
-  return { available, amplitude, message, start, state, stop, cancelTranscription, timing, timingSummary, enableTimingSummary, resetTimingSummary };
+  return { available, amplitude, message: available ? message : LOCAL_ONE_WAY_RECORDING_UNAVAILABLE, start, state, stop, cancelTranscription, timing, timingSummary, enableTimingSummary, resetTimingSummary };
 }
