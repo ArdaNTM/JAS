@@ -71,6 +71,7 @@ const rows = [
   ["ES-069", "montaj", "otomatik", "Temsili raf ve kutu-kaide için dar alan", "Mevcut yönelim yetmediğinde altı dik açılı eksen dizilimini karşılaştır.", "Her montajda yalnız Z, Y, X dizilimi sığmalı; bağımsız dik açıyla döndürülmüş ağ ölçüleri eşleşmeli ve kaynaklar sabit kalmalı.", "İki gerçek montajın eksen payı, tekrar ölçülen ağ ve geçersiz alan reddi"],
   ["ES-070", "biçim", "otomatik", "Tek dosyada kutu ve kaide ölçüleri", "Bir montaj dosyasını kaynak kutu olmadan aç, Türkçe virgüllü yerleşim sayısını değiştir ve iki GLB’yi karşılaştır.", "Gerçek iki parça korunmalı, boşluk 2,5 mm’den 4,75 mm’ye çıkmalı, işlem geri alınabilmeli.", "Gerçek JSON File, doğrulanmış sayı ve yeniden açılan iki GLB"],
   ["ES-071", "montaj", "otomatik", "Türkçe komutla dört kenarı eşitle", "Açık kutu ve kaidede 5,25 mm kenar payını önizle, uygula ve geri al.", "Dört kenar aynı olmalı, dikey açıklık değişmemeli, geri alma eski dört payı getirmeli.", "Yeniden açılmış iki GLB’de dört kenar ve dikey açıklık"],
+  ["ES-072", "düzenleme", "otomatik", "Türkçe rölyef genişliği", "İçe çentikli rölyefte 2,5 model birimini önizle, uygula ve geri al.", "En büyük genişlik değişmeli, üç katman kalınlığı sabit ve geri alma özgün ölçüye dönmeli.", "İki gerçek GLB ve yerel bağımsız kapsam ölçümü"],
 ];
 
 export const engineeringTasks = Object.freeze(rows.map(([id, area, evidence, fixture, input, check, artifact]) =>

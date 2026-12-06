@@ -1,6 +1,6 @@
 # Engineering Studio kıyası, sürüm 1
 
-71 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-071 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
+72 sabit görev [katalogda](../../aura-ui/benchmarks/engineering-studio.v1.mjs) ES-001–ES-072 kimlikleriyle bulunur. Kimlikler korunur; amaç, girdi, beklenen kontrol, kanıt türü ve gerekli kayıt ayrı alanlardır. Sıradan model önizlemesini profesyonel CAD, fiziksel üretim, canlı ses veya ticari ürünle eşdeğerlik olarak kabul etmiyoruz.
 
 ```sh
 cd aura-ui
@@ -56,3 +56,5 @@ ES-070 için 1024 bayta kadar yerel kutu-kaide JSON dosyası önce kaynak ölç�
 ES-071 açık kutu ve kaidede tam Türkçe kenar payı komutunu önizler; açık onaydan sonra kutuyu ortalar ve kaideyi yeniden boyutlandırır, dikey açıklığı korur. Yeniden açılan GLB’lerde dört kenarın 5,25 mm olduğu ve geri almanın özgün dört payı geri getirdiği ölçülür. Toplam 28/71 otomatik başarılı, 43 görev çalıştırılmadı. Akustik dikte, canlı Windows ve fiziksel uyum bu sınamada yer almaz.
 
 ES-024 artık daire ve içe çentikli yaprağın ağ kapaklarını ölçer; bağımsız kontur alanı hesabı ve yeniden açılan iki GLB’nin gerçek üçgen alanlarıyla karşılaştırır. 29/71 görev otomatik geçti, 42 görev çalıştırılmadı. Katman ölçüleri model birimi cinsindendir; kapalı katı veya fiziksel üretim doğrulaması değildir.
+
+ES-072, Türkçe 2,5 model birimi genişlik komutunu önizler, ayrı onayla rölyefin bütün katmanlarını aynı oranda yeniden boyutlandırır ve geri alır. Bağımsız yeniden açılan iki GLB’de X genişliği ve sabit .14/.085/.12 model birimi katman kalınlıkları ölçüldü. 30/72 otomatik geçti, 42 çalıştırılmadı. Akustik dikte, canlı Windows ve fiziksel ölçek denenmedi.

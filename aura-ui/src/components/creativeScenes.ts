@@ -337,14 +337,14 @@ function makeLamp(request: string) {
   return model;
 }
 
-export function makeCreativeScene(modelId: CreativeModelId, request: string, sceneState?: ToyRobotSceneState) {
+export function makeCreativeScene(modelId: CreativeModelId, request: string, sceneState?: ToyRobotSceneState, reliefWidth?: number) {
   if (modelId === "toy-robot-v1") {
     const style = toyRobotRenderStyle(request, sceneState);
     return makeCharacter({ ...style, modern: false, robotic: true }, true, style.arms);
   }
   if (modelId === "room-v1") return makeRoom(request);
   if (modelId === "lamp-v1") return makeLamp(request);
-  if (modelId === "relief-v1") return makeRelief(reliefProfileFromTitle(request));
+  if (modelId === "relief-v1") return makeRelief(reliefProfileFromTitle(request), reliefWidth);
   const style = creativeStyle(modelId, request);
   return modelId === "house-v1" ? makeHouse(style) : makeCharacter(style);
 }

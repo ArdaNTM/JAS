@@ -1,14 +1,16 @@
+import ReliefWidthEditor from "./ReliefWidthEditor";
+import { confirmReliefWidth, startReliefWidth, undoReliefWidth, type ReliefWidthHistory } from "./reliefWidthEdit";
 import { reviewExtrusionCaps, type ExtrusionCapReport } from "./extrusionCapReview";
 import { ExtrusionCapReview } from "./ExtrusionCapReviewView";
 import ToyArmMotionPanel from "./ToyArmMotionPanel";
 import ToyArmGlbExport from "./ToyArmGlbExport";
 import { toyRobotTitle, toyRobotSceneKey, type ToyRobotSceneState } from "./toyRobotDesign";
-import { reliefOutline, reliefInk, reliefProfileFromTitle } from "./decorativeRelief";
+import { reliefOutline, reliefInk, reliefProfileFromTitle, naturalReliefWidth } from "./decorativeRelief";
 import { reviewHandFrames, reviewTwoHandZoom, sceneHandExample, twoHandZoomExample, type HandPreview } from "../spatial/sceneHandPreview";
 import SceneCameraPreview from "./SceneCameraPreview";
 import type { SceneHandCursor } from "../spatial/liveSceneHand";
 import SceneHandModelCheck from "./SceneHandModelCheck";
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { HologramAction } from "./hologramIntent";
 import * as THREE from "three";
 import { sceneDrawingDensity } from "./sceneDrawingDensity";
@@ -252,8 +254,8 @@ function makeDefault() {
   return group;
 }
 
-function makeModel(id: VisualizationModelId, target: string, toySceneState?: ToyRobotSceneState) {
-  if (isCreativeModel(id)) return makeCreativeScene(id, target, toySceneState);
+function makeModel(id: VisualizationModelId, target: string, toySceneState?: ToyRobotSceneState, reliefWidth?: number) {
+  if (isCreativeModel(id)) return makeCreativeScene(id, target, toySceneState, reliefWidth);
   switch (id) {
     case "gear-v1": return makeGear();
     case "sphere-v1": return makeSphere();
@@ -313,6 +315,11 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const [exportError, setExportError] = useState<"glb" | "stl" | null>(null);
   const creative = isCreativeModel(modelId) ? modelId : undefined;
   const relief = creative === "relief-v1" ? reliefProfileFromTitle(target) : null;
+  const reliefBase = useMemo(() => startReliefWidth(naturalReliefWidth(reliefProfileFromTitle(target))), [target]);
+  const [reliefEdit, setReliefEdit] = useState<{ target: string; history: ReliefWidthHistory } | null>(null);
+  const reliefHistory = reliefEdit?.target === target ? reliefEdit.history : reliefBase;
+  const reliefWidth = relief && reliefHistory !== reliefBase ? reliefHistory.current : undefined;
+  useEffect(() => { setReliefEdit(null); }, [active, target, modelId]);
   const designParts = creative ? creativeParts[creative] : [];
   const designPart = designParts.find(part => part.id === creativeSelection) ?? designParts[0];
   const [flow, setFlow] = useState(false);
@@ -320,7 +327,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const [handModeFor, setHandModeFor] = useState<string | null>(null);
   const sceneKey = toySceneState && modelId === toySceneState.modelId
     ? modelId + ":design:" + toyRobotSceneKey(toySceneState)
-    : modelId + ":target:" + target;
+    : modelId + ":target:" + target + (reliefWidth === undefined ? "" : ":width:" + reliefWidth);
   const sceneHeading = toySceneState && modelId === toySceneState.modelId
     ? toyRobotTitle(toySceneState.design)
     : target;
@@ -384,10 +391,10 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       const stl = format === "stl";
       const { data, mime } = stl
         ? await import("./creativeStl").then(async ({ exportCreativeStl, STL_MEDIA_TYPE }) => ({
-          data: await exportCreativeStl(makeCreativeScene(creative, target, toySceneState)), mime: STL_MEDIA_TYPE,
+          data: await exportCreativeStl(makeCreativeScene(creative, target, toySceneState, reliefWidth)), mime: STL_MEDIA_TYPE,
         }))
         : await import("./creativeGlb").then(async ({ exportCreativeGlb, GLB_MEDIA_TYPE }) => ({
-          data: await exportCreativeGlb(makeCreativeScene(creative, target, toySceneState)), mime: GLB_MEDIA_TYPE,
+          data: await exportCreativeGlb(makeCreativeScene(creative, target, toySceneState, reliefWidth)), mime: GLB_MEDIA_TYPE,
         }));
       const url = URL.createObjectURL(new Blob([data], { type: mime }));
       const anchor = document.createElement("a");
@@ -484,7 +491,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     grid.position.y = -1.5;
     scene.add(grid);
 
-    const model = makeModel(modelId, target, toySceneState);
+    const model = makeModel(modelId, target, toySceneState, reliefWidth);
     scene.add(model);
     if (creative) {
       meshReviewModel.current = { scene: sceneKey, model };
@@ -754,7 +761,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       renderer.dispose();
       canvas.remove();
     };
-  }, [modelId, active, target, creative, toySceneState, sceneKey]);
+  }, [modelId, active, target, creative, toySceneState, sceneKey, reliefWidth]);
 
   return (
     <div className="astral-hologram" data-scene-focus={sceneFocused}>
@@ -828,6 +835,11 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
               <polygon points={reliefOutline(relief).map(([x, y]) => `${100 * x},${-100 * y}`).join(" ")}
                 fill={`#${reliefInk(relief).toString(16).padStart(6, "0")}`} />
             </svg>
+            {active && !exporting && <ReliefWidthEditor key={target} history={reliefHistory}
+              onApply={proposal => setReliefEdit(previous => ({ target, history: confirmReliefWidth(
+                previous?.target === target ? previous.history : reliefBase, proposal) }))}
+              onUndo={() => setReliefEdit(previous => previous?.target === target
+                ? { target, history: undoReliefWidth(previous.history) } : previous)} />}
             <small>Aynı yerel kontur 3B rölyef tabakalarının geometrisini oluşturur.</small>
             {active && !unavailable && sceneDimensions && <button type="button" className="astral-pill"
               onClick={runCapReview}>Seçili katmanın kapaklarını ölç</button>}

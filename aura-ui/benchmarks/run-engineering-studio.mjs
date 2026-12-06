@@ -1,4 +1,5 @@
-import { parseDecorativeReliefBrief, reliefOutline, reliefTitle } from "../src/components/decorativeRelief.ts";
+import { confirmReliefWidth, previewReliefWidth, startReliefWidth, undoReliefWidth } from "../src/components/reliefWidthEdit.ts";
+import { naturalReliefWidth, parseDecorativeReliefBrief, reliefOutline, reliefTitle } from "../src/components/decorativeRelief.ts";
 import { reviewExtrusionCaps } from "../src/components/extrusionCapReview.ts";
 import { confirmPedestalMargin, parsePedestalMarginCommand, previewPedestalMargin } from "../src/spatial/envelopePedestalCommand.ts";
 import assert from "node:assert/strict";
@@ -752,6 +753,38 @@ const cases = {
       }
       assert.deepEqual(measured, [[5.25, 5.25, 5.25, 5.25], [4.75, 15.25, 25, 9]]);
       return { appliedAndUndoneMarginsMm: measured, unchangedVerticalGapMm: 2.5 };
+    } finally {
+      if (previous === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = previous;
+    }
+  },
+
+  "ES-072": async () => {
+    const previous = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const profile = parseDecorativeReliefBrief("mavi yapraktan dekoratif rozet tasarla");
+      const baseline = startReliefWidth(naturalReliefWidth(profile));
+      const planned = previewReliefWidth(baseline, "Rölyefin genişliğini 2,5 model birimi yap.");
+      assert.equal(planned.width, 2.5);
+      assert.notEqual(baseline.current, planned.width);
+      const applied = confirmReliefWidth(baseline, planned);
+      assert.equal(confirmReliefWidth(applied, planned), applied);
+      const result = [];
+      for (const [index, edit] of [applied, undoReliefWidth(applied)].entries()) {
+        const model = makeCreativeScene("relief-v1", reliefTitle(profile), undefined, edit.current);
+        const { parts } = readLocalGlbModel(await exportCreativeGlb(model));
+        assert.equal(parts.length, 3);
+        const extent = (pts, axis) => Math.max(...pts.map(p => p[axis])) - Math.min(...pts.map(p => p[axis]));
+        const width = extent(parts.flatMap(p => p.points), 0);
+        const depths = parts.map(p => extent(p.points, 2));
+        near(width, index === 0 ? 2.5 : baseline.current);
+        depths.forEach((value, i) => near(value, [.14, .085, .12][i]));
+        result.push({ widthModelUnits: Number(width.toFixed(5)), layerDepthsModelUnits: depths.map(v => Number(v.toFixed(5))) });
+      }
+      return { appliedAndUndone: result };
     } finally {
       if (previous === undefined) delete globalThis.FileReader;
       else globalThis.FileReader = previous;

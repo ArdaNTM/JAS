@@ -1,10 +1,11 @@
 import { ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Shape } from "three";
+import { validReliefWidth } from "./reliefWidthEdit.ts";
 
 const colors = { "sarı": 0xffc948, "mavi": 0x448bdb, "kırmızı": 0xbb525b } as const;
 type Color = keyof typeof colors;
-type Profile = { outline: "daire" | "yaprak"; color: Color };
+export type ReliefProfile = { outline: "daire" | "yaprak"; color: Color };
 
-export function parseDecorativeReliefBrief(raw: string): Profile | null {
+export function parseDecorativeReliefBrief(raw: string): ReliefProfile | null {
   if (raw.length > 120 || /[\r\n]/.test(raw)) return null;
   const command = raw.normalize("NFC").toLocaleLowerCase("tr-TR").trim()
     .replace(/[.!?]+$/, "").replace(/^(?:hey )?aura[ ,]+/, "").replace(/\s+/g, " ");
@@ -12,23 +13,29 @@ export function parseDecorativeReliefBrief(raw: string): Profile | null {
   return match ? { color: match[1] as Color, outline: match[2] === "daireden" ? "daire" : "yaprak" } : null;
 }
 
-export const reliefTitle = (p: Profile) => `Dekoratif duvar rozeti · ${p.color} · ${p.outline}`;
-export function reliefProfileFromTitle(title: string): Profile {
+export const reliefTitle = (p: ReliefProfile) => `Dekoratif duvar rozeti · ${p.color} · ${p.outline}`;
+export function reliefProfileFromTitle(title: string): ReliefProfile {
   const match = /^Dekoratif duvar rozeti · (sarı|mavi|kırmızı) · (daire|yaprak)$/.exec(title);
-  return match ? { color: match[1] as Color, outline: match[2] as Profile["outline"] } : { color: "sarı", outline: "daire" };
+  return match ? { color: match[1] as Color, outline: match[2] as ReliefProfile["outline"] } : { color: "sarı", outline: "daire" };
 }
-export const reliefInk = (p: Profile) => colors[p.color];
+export const reliefInk = (p: ReliefProfile) => colors[p.color];
 
-export function reliefOutline(p: Profile, radius = 1): Array<readonly [number, number]> {
+export function reliefOutline(p: ReliefProfile, radius = 1): Array<readonly [number, number]> {
   return Array.from({ length: 64 }, (_, step) => {
     const t = step * (Math.PI * 2 / 64);
     const contour = p.outline === "daire" ? 1 : .86 + .11 * Math.cos(5 * t);
     return [radius * contour * Math.cos(t), radius * contour * Math.sin(t)] as const;
   });
 }
-export function makeRelief(p: Profile) {
+export function naturalReliefWidth(p: ReliefProfile) {
+  const x = reliefOutline(p).map(([v]) => v);
+  return Math.max(...x) - Math.min(...x);
+}
+
+export function makeRelief(p: ReliefProfile, width?: number) {
+  const xyScale = width !== undefined && validReliefWidth(width) ? width / naturalReliefWidth(p) : 1;
   function layer(label: string, radius: number, depth: number, z: number, color: number, direction: number[]) {
-    const points = reliefOutline(p, radius);
+    const points = reliefOutline(p, radius * xyScale);
     const outline = new Shape();
     outline.moveTo(...points[0]);
     points.slice(1).forEach(([x, y]) => outline.lineTo(x, y));

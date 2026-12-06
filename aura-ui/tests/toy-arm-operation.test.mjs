@@ -81,8 +81,8 @@ test("recognized operations enter the actual Görev submit path and never fall t
   assert.match(source, /<DynamicHologram3D [^>]+toySceneState=\{toySceneState\}/);
   assert.doesNotMatch(source, /setHologramTarget\(toyRobotTitle\(/);
   const renderer = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
-  assert.match(renderer, /const model = makeModel\(modelId, target, toySceneState\)/);
-  assert.match(renderer, /exportCreativeGlb\(makeCreativeScene\(creative, target, toySceneState\)\)/);
+  assert.match(renderer, /const model = makeModel\(modelId, target, toySceneState, reliefWidth\)/);
+  assert.match(renderer, /exportCreativeGlb\(makeCreativeScene\(creative, target, toySceneState, reliefWidth\)\)/);
 });
 
 test("the actual Turkish scene entry renders the revision instead of the legacy heading", async () => {
