@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { OrderedAudioPlayback } from "../src/voice/orderedAudioPlayback.ts";
+import { playLocalReplay } from "../src/voice/replayPipeline.ts";
 
 function fakeBrowser(t) {
   const sources = [], analysers = [], frames = new Map(), energies = [], contexts = [];
@@ -142,4 +143,25 @@ test("ordered browser playback separates queue time, buffer preparation and sche
   fake.sources[2].onended();
   await brokenClock;
   await player.close();
+});
+
+test("replay uses the actual scheduler to prepare one local section while the prior buffer plays", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback();
+  const synthesized = [];
+  let active = true;
+  const replay = playLocalReplay(["Birinci bölüm", "İkinci bölüm", "Üçüncü bölüm"], async text => {
+    synthesized.push([text, fake.sources.filter(source => source.started).length]);
+    return new Blob([text]);
+  }, (blob, scheduled) => player.enqueue(blob, scheduled), () => active);
+  await flush();
+  assert.deepEqual(synthesized, [["Birinci bölüm", 0], ["İkinci bölüm", 1]]);
+  assert.equal(fake.sources.length, 1);
+  // A preloaded second section must not be scheduled after Stop.
+  active = false;
+  await player.close();
+  await replay;
+  assert.equal(fake.sources.length, 1);
+  assert.equal(fake.sources[0].stops, 1);
+  assert.equal(fake.contexts[0].state, "closed");
 });
