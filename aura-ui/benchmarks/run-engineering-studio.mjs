@@ -48,7 +48,7 @@ import { exportCreativeGlb } from "../src/components/creativeGlb.ts";
 import { exportCreativeStl } from "../src/components/creativeStl.ts";
 import { compareCreativePartBoxes, PART_BOX_TOLERANCE } from "../src/components/creativePartRelationship.ts";
 import { measureAssembledScene } from "../src/components/creativeSceneExtents.ts";
-import { lampDesignTitle, changeLamp, parseLampDesign } from "../src/components/lampDesign.ts";
+import { LAMP_PARTS, lampDesignTitle, changeLamp, parseLampDesign } from "../src/components/lampDesign.ts";
 import { toyRobotTitle, changeToyRobot, parseToyRobotDesign } from "../src/components/toyRobotDesign.ts";
 import { inspectToyArmBrief, parseToyArmChoice, parseToyArmOperation, resolveToyArmChoice, TOY_ARM_IDS } from "../src/components/toyArmOperation.ts";
 import { readToyRobotProject, serializeToyRobotProject } from "../src/components/toyRobotProject.ts";
@@ -133,6 +133,55 @@ const cases = {
     } finally {
       if (saved === undefined) delete globalThis.FileReader;
       else globalThis.FileReader = saved;
+    }
+  },
+  async "ES-018"() {
+    let source = changeLamp(null, parseLampDesign("Bir mavi masa lambası tasarla"));
+    source = changeLamp(source, parseLampDesign("Modeli yüzde 20 büyüt"));
+    source = changeLamp(source, parseLampDesign("Abajur genişliğini 1,40 model birimi yap"));
+    const split = changeLamp(source, parseLampDesign("Lambanın parçalarını ayır"));
+    const joined = changeLamp(split, parseLampDesign("Lambanın parçalarını birleştir"));
+    assert.deepEqual(joined.current, source.current);
+    const undone = changeLamp(joined, parseLampDesign("Geri al"));
+    assert.deepEqual(undone.current, split.current);
+    assert.deepEqual(changeLamp(undone, parseLampDesign("Yinele")).current, source.current);
+    const previousReader = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); });
+      }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const readTransforms = async state => {
+        const { scene } = await new GLTFLoader().parseAsync(
+          await exportCreativeGlb(makeCreativeScene("lamp-v1", lampDesignTitle(state.current))), "");
+        const groups = LAMP_PARTS.map(({ id, label }) => {
+          const group = scene.getObjectByName(label);
+          assert.equal(group.userData.lampPartId, id);
+          assert.equal(group.children.length, 2);
+          assert.ok(group.children.every(child => child.isMesh));
+          return group;
+        });
+        scene.updateMatrixWorld(true);
+        return {
+          matrices: groups.map(group => Array.from(group.matrixWorld.elements)),
+          positions: groups.map(group => group.getWorldPosition(new Vector3()).toArray()
+            .map(value => Math.round(value * 10000) / 10000 || 0)),
+          bounds: groups.map(group => new Box3().setFromObject(group, true)),
+        };
+      };
+      const [before, separated, restored] = await Promise.all([source, split, joined].map(readTransforms));
+      assert.deepEqual(restored.matrices, before.matrices);
+      assert.deepEqual(restored.bounds, before.bounds);
+      assert.deepEqual(separated.positions, [[0, .648, 0], [.864, 0, 0], [0, -.384, 0]]);
+      assert.ok(separated.bounds.every((box, i) =>
+        separated.bounds.every((other, j) => i === j || !box.intersectsBox(other))));
+      return { ids: LAMP_PARTS.map(part => part.id), positions: [before.positions, separated.positions, restored.positions],
+        exactRestoration: true };
+    } finally {
+      if (previousReader === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = previousReader;
     }
   },
   "ES-019": async () => {

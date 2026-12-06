@@ -1,3 +1,4 @@
+import { lampRenderStyle } from "./lampDesign";
 import { createSceneExportGate, type SceneExportTicket } from "../spatial/sceneExportGate";
 import type { reviewCreativeGlb } from "./reviewedCreativeGlb";
 import ReliefWidthEditor from "./ReliefWidthEditor";
@@ -464,8 +465,9 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     try { saveDesignCopy(visibleGlb.data, visibleGlb.mime, visibleGlb.filename); }
     catch { setExportError("glb"); }
   }
+  const lampIsSeparated = creative === "lamp-v1" && lampRenderStyle(target).separated;
   const downloadDesign = async (format: "glb" | "stl" = "glb") => {
-    if (!creative || !exportScene || (format === "stl" && creative !== "lamp-v1")) return;
+    if (!creative || !exportScene || (format === "stl" && (creative !== "lamp-v1" || lampIsSeparated))) return;
     const ticket = exportGate.begin(exportScene);
     if (!ticket) return;
     setExporting(format); setPreparedGlb(null); setExportError(null);
@@ -1097,12 +1099,13 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
             <ToyArmGlbExport key={sceneKey} target={target} sceneState={toySceneState} />}
           {active && !unavailable && creative === "toy-robot-v1" &&
             <ToyArmMotionPanel key={sceneKey} target={target} sceneState={toySceneState} />}
-          {creative === "lamp-v1" && <>
+          {creative === "lamp-v1" && !lampIsSeparated && <>
             <button type="button" className="astral-pill" disabled={!exportScene || Boolean(exporting)}
               onClick={() => void downloadDesign("stl")}>{exporting === "stl" ? "STL hazırlanıyor…" : "STL olarak indir"}</button>
             <small>STL yalnızca yüzey geometrisi içerir. Renk ve fiziksel birim içermez; baskıya hazır olduğu doğrulanmadı.</small>
           </>}
-          <small>Birleşik geometrinin kopyası; ışıklar, inceleme görünümü ve sohbet dahil değil.</small>
+          <small>{lampIsSeparated ? "GLB, üç parçanın ayrı yerleşimini kaydeder. STL için parçaları başlangıç konumlarına getir."
+            : "Birleşik geometrinin kopyası; ışıklar, inceleme görünümü ve sohbet dahil değil."}</small>
           {exportError && <p role="alert">{exportError.toUpperCase()} hazırlanamadı. Yeniden deneyebilirsin.</p>}
         </aside>}
         {modelId === "motor-v1" && <aside className="astral-engine-inspector" aria-label="Motor inceleme paneli">

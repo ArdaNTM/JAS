@@ -1,3 +1,4 @@
+import { LAMP_PARTS } from "./lampDesign.ts";
 import { SHOULDER_FRAME_ID, SHOULDER_SOCKETS } from "./toyShoulderAssembly.ts";
 import { BOOKSHELF_PARTS } from "../spatial/boxedBookshelf.ts";
 import type { AnimationClip, BufferGeometry, Material, Mesh, Object3D } from "three";
@@ -16,6 +17,8 @@ export async function exportCreativeGlb(scene: Object3D, animations: AnimationCl
       const bookshelfPartId = object.userData.bookshelfPartId;
       const shelfPart = (object as Mesh).isMesh && object.parent === scene && scene.name === "Kutulu kitap rafı"
         && BOOKSHELF_PARTS.some(part => part.id === bookshelfPartId && part.label === object.name);
+      const lampPart = scene.name === "Masa lambası konsepti" && object.parent === scene
+        && !(object as Mesh).isMesh && LAMP_PARTS.some(part => part.id === object.userData.lampPartId && part.label === object.name);
       const frame = scene.name === "Oyuncak robot konsepti" && object.parent === scene
         && object.name === "Gövde" && !(object as Mesh).isMesh && object.userData.shoulderFrameId === SHOULDER_FRAME_ID;
       const socket = scene.name === "Oyuncak robot konsepti" && object.parent?.parent === scene
@@ -26,7 +29,7 @@ export async function exportCreativeGlb(scene: Object3D, animations: AnimationCl
       object.userData = (partId === "toy.arm.left" && object.name === "Sol kol")
         || (partId === "toy.arm.right" && object.name === "Sağ kol") ? { partId }
         : (object as Mesh).isMesh && primitiveName && primitivePartId === "parca-" + primitiveName[1]
-          ? { primitivePartId } : shelfPart ? { bookshelfPartId } : socket ? { shoulderSocketId: socket.id } : frame ? { shoulderFrameId: SHOULDER_FRAME_ID } : {};
+          ? { primitivePartId } : shelfPart ? { bookshelfPartId } : lampPart ? { lampPartId: object.userData.lampPartId } : socket ? { shoulderSocketId: socket.id } : frame ? { shoulderFrameId: SHOULDER_FRAME_ID } : {};
       const mesh = object as Mesh;
       if (!mesh.isMesh) return;
       geometries.add(mesh.geometry);
