@@ -62,7 +62,7 @@ test("production Turkish photo control is opt-in and does not turn the differenc
     assert.match(on, /PNG kopyasında maske yoktur/);
     assert.match(on, /2 görünür pikselden 1 tanesi değişti/);
     const studio = readFileSync(new URL("../src/components/OfflinePhotoStudio.tsx", import.meta.url), "utf8");
-    assert.match(studio, /comparisonRenderer\.draw\(canvas, source, settings, previewMode, splitPosition\)/);
+    assert.match(studio, /comparisonRenderer\.draw\(canvas, source, settings, previewMode, splitPosition, activeReference\)/);
     assert.match(studio, /encodeEditedPhoto\(source, settings, blob =>/);
   } finally { await vite.close(); }
 });
@@ -165,7 +165,7 @@ test("production split control exposes a Turkish native range only when selected
     const on = renderToStaticMarkup(createElement(PhotoSplitControl, onProps));
     assert.match(on, /type="range"/);
     assert.match(on, /Sol tarafta yüzde 35 önce, sağ tarafta yüzde 65 sonra/);
-    assert.match(on, /PNG kopyasının tamamı düzenlenmiş hâlidir/);
+    assert.match(on, /PNG kopyasının tamamı güncel düzenlemeyi içerir/);
     const range = p => PhotoSplitControl(p).props.children[1].props.children[0].props.children.at(-1).props;
     range(onProps).onChange({ currentTarget: { valueAsNumber: 64 } });
     range(onProps).onChange({ currentTarget: { valueAsNumber: NaN } });
@@ -201,4 +201,53 @@ test("moving the divider reuses one adjusted raster; changing image, settings, o
   renderer.clear();
   renderer.draw(preview.canvas, second, settings, "split", 0);
   assert.equal(computations, 5);
+});
+
+test("pinned revision uses its own exact left pixels; source, masks and PNG remain isolated", async () => {
+  const renderer = createPhotoComparisonRenderer(), preview = canvasFixture(), exported = canvasFixture();
+  const original = [50,60,70,128,100,110,120,255];
+  const source = { width: 2, height: 1, data: Uint8ClampedArray.from(original) };
+  const replaced = { width: 2, height: 1, data: Uint8ClampedArray.from(original) };
+  const current = { mode: "original", brightness: 20, contrast: 0 };
+  let computations = 0;
+  const settings = { mode: "original", get brightness() { computations++; return -20; }, contrast: 0 };
+  const reference = { source, settings };
+  renderer.draw(preview.canvas, source, current, "split", 50, reference);
+  assert.deepEqual(preview.pixels(), [24,34,44,128,126,136,146,255]);
+  renderer.draw(preview.canvas, source, current, "split", 100, reference);
+  assert.deepEqual(preview.pixels(), [24,34,44,128,74,84,94,255]);
+  assert.equal(computations, 1);
+  renderer.draw(preview.canvas, replaced, current, "split", 50, reference);
+  assert.deepEqual(preview.pixels(), [50,60,70,128,126,136,146,255]);
+  const difference = renderer.draw(preview.canvas, source, current, "difference", 50, reference);
+  assert.deepEqual(difference.stats, { visible: 2, changed: 2, peak: 26 });
+  let emitted;
+  assert.equal(encodeEditedPhoto(source, current, blob => { emitted = blob; }, () => exported.canvas), true);
+  assert.deepEqual([...new Uint8Array(await emitted.arrayBuffer())], [76,86,96,128,126,136,146,255]);
+  assert.deepEqual([...source.data], original);
+});
+
+test("production reference controls only pin or clear on an explicit available action", async () => {
+  const [{ createElement }, { renderToStaticMarkup }, { createServer }] = await Promise.all([
+    import("react"), import("react-dom/server"), import("vite"),
+  ]);
+  const vite = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), configFile: false,
+    server: { middlewareMode: true, ws: false }, appType: "custom", esbuild: { jsx: "automatic" } });
+  try {
+    const { PhotoReferenceControls } = await vite.ssrLoadModule("/src/components/OfflinePhotoStudio.tsx");
+    const calls = [];
+    const props = { busy: false, pinned: true, same: true, onPin: () => calls.push("pin"), onClear: () => calls.push("clear") };
+    const locked = renderToStaticMarkup(createElement(PhotoReferenceControls, props));
+    assert.match(locked, /disabled="">Güncel düzenlemeyi referans yap/);
+    assert.match(locked, /İki taraf aynı düzenlemede/);
+    PhotoReferenceControls(props).props.children[0].props.onClick();
+    PhotoReferenceControls({ ...props, same: false }).props.children[0].props.onClick();
+    PhotoReferenceControls({ ...props, busy: true }).props.children[1].props.onClick();
+    PhotoReferenceControls(props).props.children[1].props.onClick();
+    assert.deepEqual(calls, ["pin", "clear"]);
+    const code = readFileSync(new URL("../src/components/OfflinePhotoStudio.tsx", import.meta.url), "utf8");
+    assert.match(code, /activeReference = reference\?\.source === source/);
+    assert.match(code, /setReference\(null\);\s*setSource\(ctx\.getImageData/);
+    assert.match(code, /encodeEditedPhoto\(source, settings, blob =>/);
+  } finally { await vite.close(); }
 });
