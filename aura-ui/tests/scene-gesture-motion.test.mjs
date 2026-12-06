@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSceneGestureMotion } from "../src/spatial/sceneGestureMotion.ts";
+import { createAstralFrameScheduler } from "../src/components/astralFrameScheduler.ts";
+import { readFileSync } from "node:fs";
 import { createLiveSceneGrab } from "../src/spatial/liveSceneHand.ts";
 
 const move = { selection: null, yaw: .12, pitch: -.06, lost: false };
@@ -70,3 +72,104 @@ test("slow movement crosses the noise radius without losing deltas or crossing a
 function pinched(x, y = .5) {
   return { confidence: .96, thumb: { x: x - .015, y }, index: { x: x + .015, y } };
 }
+
+test("accepted samples are consumed before draw from one scene-frame queue; release stops the remaining tail", () => {
+  const frames = new Map(), drawn = [], emitted = [];
+  let serial = 0, hidden = false, rotation = 0;
+  const motion = createSceneGestureMotion(change => {
+    emitted.push(change);
+    rotation += change.yaw;
+  });
+  const scene = createAstralFrameScheduler({
+    request: draw => { frames.set(++serial, draw); return serial; },
+    cancel: token => { frames.delete(token); },
+    hidden: () => hidden, staticFrame: () => !motion.pending(),
+  }, now => { motion.advance(now); drawn.push(rotation); });
+  function tick(now) {
+    const [token, draw] = [...frames.entries()][0];
+    frames.delete(token);
+    draw(now);
+  }
+  motion.observe({ ...move, selection: { x: .5, y: .5 } }, 0);
+  assert.equal(rotation, 0, "selection may not apply a rotation before rendering");
+  assert.equal(motion.pending(), false);
+  emitted.length = 0;
+  motion.observe(move, 0);
+  scene.invalidate();
+  assert.equal(rotation, 0);
+  assert.equal(frames.size, 1);
+  tick(16);
+  assert.ok(drawn[0] > 0 && drawn[0] < move.yaw);
+  motion.observe(move, 55);
+  assert.equal(emitted.length, 1, "inference does not apply remainder between rendered frames");
+  scene.invalidate();
+  assert.equal(frames.size, 1);
+  tick(64);
+  assert.ok(drawn[1] > drawn[0]);
+  motion.reset();
+  tick(80);
+  assert.equal(drawn[2], drawn[1]);
+  assert.equal(frames.size, 0);
+  motion.observe(move, 100);
+  scene.invalidate();
+  hidden = true; motion.reset(); scene.visibilityChanged();
+  assert.equal(frames.size, 0);
+  hidden = false; scene.visibilityChanged(); tick(200);
+  assert.equal(drawn[3], drawn[2]);
+});
+
+test("production rotation uses the scene queue and invalidates on loss/visibility rather than camera rAF", () => {
+  const camera = readFileSync(new URL("../src/components/SceneCameraPreview.tsx", import.meta.url), "utf8");
+  const scene = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(camera, /requestAnimationFrame|createSceneGestureMotion/);
+  assert.match(camera, /if \(!cursor\?\.grabbed\) resetCallback\.current\?\.\(\)/);
+  assert.match(scene, /onGestureReset=\{\(\) => \{ resetLiveHand\.current\(\); \}\}/);
+  assert.match(scene, /handMotion\.advance\(performance\.now\(\)\);[\s\S]*renderer\.render\(/);
+  assert.match(scene, /if \(document\.hidden\) handMotion\.reset\(\)/);
+});
+
+test("one delayed draw does not catch up an entire observed turn at once", () => {
+  const events = [];
+  const motion = createSceneGestureMotion(change => events.push(change));
+  motion.observe(move, 100);
+  assert.equal(motion.advance(180), true);
+  assert.equal(events.length, 1);
+  assert.ok(Math.abs(Math.hypot(events[0].yaw, events[0].pitch) - .06) < 1e-10);
+  assert.ok(Math.abs(events[0].yaw / events[0].pitch - move.yaw / move.pitch) < 1e-10);
+  motion.advance(196);
+  assert.equal(motion.advance(212), false);
+  assert.equal(events.length, 3);
+  assert.ok(events.every(e => Math.hypot(e.yaw, e.pitch) <= .06 + 1e-10));
+  assert.ok(Math.abs(events.reduce((sum, e) => sum + e.yaw, 0) - move.yaw) < 1e-10);
+  assert.ok(Math.abs(events.reduce((sum, e) => sum + e.pitch, 0) - move.pitch) < 1e-10);
+});
+
+test("one-clock draw continues a fresh bounded tail and discards it immediately after loss or stale time", () => {
+  let pending = null, serial = 0, visible = 0;
+  const motion = createSceneGestureMotion(change => { visible += Math.hypot(change.yaw, change.pitch); });
+  const scene = createAstralFrameScheduler({
+    request: draw => { pending = draw; return ++serial; },
+    cancel: () => { pending = null; },
+    hidden: () => false, staticFrame: () => !motion.pending(),
+  }, now => motion.advance(now));
+  const drawAt = now => { const callback = pending; pending = null; callback(now); };
+
+  assert.equal(motion.observe({ ...move, yaw: .26, pitch: .26 }, 0), true);
+  scene.invalidate();
+  drawAt(90);
+  assert.ok(Math.abs(visible - .06) < 1e-10);
+  assert.equal(typeof pending, "function");
+  const beforeExpiry = visible;
+  drawAt(160); // max age; never apply leftover in a late burst.
+  assert.equal(visible, beforeExpiry);
+  assert.equal(pending, null);
+
+  motion.observe(move, 180);
+  scene.invalidate();
+  drawAt(260);
+  const partlyVisible = visible;
+  motion.observe({ ...move, lost: true }, 261);
+  drawAt(270);
+  assert.equal(visible, partlyVisible);
+  assert.equal(pending, null);
+});

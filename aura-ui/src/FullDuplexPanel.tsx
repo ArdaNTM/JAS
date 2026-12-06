@@ -2,11 +2,12 @@ import { useState } from "react";
 import { getVoiceReadiness, type VoiceReadiness } from "./api/client";
 import LocalTtsBenchmark from "./components/LocalTtsBenchmark";
 import type { useFullDuplexAura } from "./voice/useFullDuplexAura";
+import type { ConversationReplyTiming } from "./voice/conversationReplyTiming";
 
 type FullDuplexController = ReturnType<typeof useFullDuplexAura>;
 
-export default function FullDuplexPanel({ voice, goal, replayActive = false, conversationStartBlocked = false }: {
-  voice: FullDuplexController; goal: string; replayActive?: boolean; conversationStartBlocked?: boolean;
+export default function FullDuplexPanel({ voice, goal, replayActive = false, conversationStartBlocked = false, replyTiming = null, outputEnabled = true }: {
+  voice: FullDuplexController; goal: string; replayActive?: boolean; conversationStartBlocked?: boolean; replyTiming?: ConversationReplyTiming | null; outputEnabled?: boolean;
 }) {
   const [visionConsent, setVisionConsent] = useState(false);
   const [readiness, setReadiness] = useState<VoiceReadiness | null>(null);
@@ -46,7 +47,7 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
     <section className="mx-auto mt-6 w-full max-w-5xl rounded border border-cyan-950/80 bg-slate-950/70 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="text-[9px] font-bold tracking-[.25em] text-cyan-500">FULL-DUPLEX / ALGILAMA</div>
+          <div className="text-[9px] font-bold tracking-[.25em] text-cyan-500">KARŞILIKLI SES VE ALGILAMA</div>
           <div className="mt-1 text-xs text-cyan-100">
             {voice.active ? (voice.speaking ? (voice.conversationActive ? "AURA KONUŞUYOR — İSTERSEN SESİ KES" : "AURA KONUŞUYOR — ARAYA GİREBİLİRSİN")
               : voice.conversationActive ? "KARŞILIKLI SOHBET — MİKROFON AÇIK" : "MİKROFON DİNLİYOR") : "OTURUM KAPALI"}
@@ -76,6 +77,9 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
         </div>
       </div>
 
+      {!outputEnabled && <p role="status" className="mt-2 text-xs text-cyan-100">
+        Yanıt sesi kapalı. Metin yanıtları devam eder. Mikrofonun durumu değişmedi.
+      </p>}
       <div role="status" aria-live="polite" className="mt-3 border-l border-cyan-800 pl-3 text-[10px] leading-5 text-slate-400">
         {voice.message}
       </div>
@@ -105,6 +109,47 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
         </div>}
         {voice.active && voice.wakeDetected && <p role="status">Uyandırma kelimesi algılandı. Komut gönderilmedi.</p>}
       </section>
+      {voice.active && voice.captureTiming && (
+        <details className="mt-3 rounded border border-cyan-950 p-3 text-xs">
+          <summary className="cursor-pointer">Son başarılı ses tanıma ölçümü</summary>
+          <dl className="mt-2">
+            <dt>Konuşma sonunu algılama</dt><dd>{Math.round(voice.captureTiming.endDetectionMs)} ms</dd>
+            <dt>Kaydı kapatma ve hazırlama</dt><dd>{Math.round(voice.captureTiming.recordingFinalizeMs)} ms</dd>
+            <dt>Yerel ses tanıma isteği ve yanıtı</dt><dd>{Math.round(voice.captureTiming.localRecognitionRoundTripMs)} ms</dd>
+            <dt>Son algılanan sesten metne</dt><dd>{Math.round(voice.captureTiming.totalMs)} ms</dd>
+          </dl>
+          <p>Bu ölçüm AURA’nın yanıt süresini veya ilk sesini içermez. Süreler yalnızca bu oturumda görünür.</p>
+        </details>
+      )}
+      {voice.active && voice.conversationActive && replyTiming && (
+        <details className="mt-3 rounded border border-cyan-950 p-3 text-xs">
+          <summary className="cursor-pointer">Son sesli sohbet yanıtının süreleri</summary>
+          <dl className="mt-2">
+            <dt>Tanıma sonrası ilk yanıt metni</dt><dd>{Math.round(replyTiming.firstTextMs)} ms</dd>
+            {replyTiming.completedTextMs !== null && <>
+              <dt>İlk metinden yanıtın tamamlanmasına</dt><dd>{Math.round(replyTiming.completedTextMs - replyTiming.firstTextMs)} ms</dd>
+            </>}
+            {replyTiming.firstSpeechDispatchMs !== null && <>
+              <dt>Tanıma sonrası ilk seslendirme isteği</dt><dd>{Math.round(replyTiming.firstSpeechDispatchMs)} ms</dd>
+            </>}
+            {replyTiming.firstSpeechResponseMs !== null && replyTiming.firstSpeechDispatchMs !== null && <>
+              <dt>İlk seslendirme isteği ile yerel sunucu yanıtı arası</dt><dd>{Math.round(replyTiming.firstSpeechResponseMs - replyTiming.firstSpeechDispatchMs)} ms</dd>
+            </>}
+          </dl>
+          <p>Bu değerler yalnızca bu oturumda görünür. İlk sesin duyulduğu anı ölçmez.</p>
+        </details>
+      )}
+      {voice.active && voice.browserAudioScheduling && (
+        <details className="mt-3 rounded border border-cyan-950 p-3 text-xs">
+          <summary className="cursor-pointer">Son ses parçasının tarayıcıdaki hazırlık süreleri</summary>
+          <dl className="mt-2">
+            <dt>Oynatma kuyruğunda bekleme</dt><dd>{Math.round(voice.browserAudioScheduling.waitForPreviousMs)} ms</dd>
+            <dt>Ses tamponunu hazırlama ve çözme</dt><dd>{Math.round(voice.browserAudioScheduling.prepareBufferMs)} ms</dd>
+            <dt>Hazır sesi tarayıcıya verme</dt><dd>{Math.round(voice.browserAudioScheduling.scheduleBufferMs)} ms</dd>
+          </dl>
+          <p>Bu değerler yalnızca bu oturumun son tarayıcı tarafından oynatmaya kabul edilen ses parçasına aittir. Hoparlörden ilk duyulan sesi veya tüm yanıt süresini ölçmez.</p>
+        </details>
+      )}
       {!voice.conversationActive && voice.transcript && (
         <div className="mt-3 rounded border border-cyan-950 p-3">
           <div className="text-[8px] tracking-[.2em] text-slate-500">SON STT TRANSKRİPSİYONU</div>
@@ -144,7 +189,7 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
             <div className="mt-3 max-h-40 overflow-auto rounded bg-black/30 p-2">
               <div className="text-[8px] tracking-wider text-slate-500">GÖRSEL SAĞLAYICI ÇIKTISI · GÜVENİLMEYEN BAĞLAM</div>
               <p className="mt-1 whitespace-pre-wrap text-[10px] leading-5 text-cyan-100">{voice.vision.description}</p>
-              <button type="button" disabled={!voice.active} onClick={() => void voice.speakNotice(voice.vision!.description.slice(0, 1500))} className="mt-2 text-[9px] text-cyan-500 hover:text-cyan-200 disabled:opacity-30">
+              <button type="button" disabled={!voice.active || !outputEnabled} onClick={() => void voice.speakNotice(voice.vision!.description.slice(0, 1500))} className="mt-2 text-[9px] text-cyan-500 hover:text-cyan-200 disabled:opacity-30">
                 SONUCU SESLENDİR
               </button>
             </div>
@@ -164,7 +209,7 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
                   <p className="whitespace-pre-wrap text-xs text-cyan-100">{notice.message}</p>
                   <time className="mt-1 block text-[8px] text-slate-600" dateTime={notice.timestamp}>{new Date(notice.timestamp).toLocaleString()}</time>
                 </div>
-                <button type="button" disabled={!voice.active} onClick={() => void voice.speakNotice(notice.message)} className="text-[9px] tracking-wider text-cyan-500 hover:text-cyan-200 disabled:opacity-30">
+                <button type="button" disabled={!voice.active || !outputEnabled} onClick={() => void voice.speakNotice(notice.message)} className="text-[9px] tracking-wider text-cyan-500 hover:text-cyan-200 disabled:opacity-30">
                   SESLENDİR
                 </button>
               </li>

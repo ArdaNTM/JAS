@@ -89,3 +89,82 @@ def test_piper_requires_explicit_local_model(monkeypatch):
         assert "AURA_PIPER_MODEL_PATH" in str(exc)
     else:
         raise AssertionError("Unconfigured Piper must fail closed")
+
+
+def _capture_turkish_piper(monkeypatch, tmp_path):
+    script = load_script()
+    model = tmp_path / "voice.onnx"
+    config = tmp_path / "voice.onnx.json"
+    model.write_bytes(b"fixture")
+    config.write_text('{"language":{"code":"tr-TR"}}', encoding="utf-8")
+    monkeypatch.setenv("AURA_PIPER_MODEL_PATH", str(model))
+    monkeypatch.setenv("AURA_PIPER_CONFIG_PATH", str(config))
+    heard = []
+
+    class PiperDouble:
+        @classmethod
+        def load(cls, *_args, **_kwargs):
+            return cls()
+
+        def synthesize_wav(self, text, wav_file, **_kwargs):
+            heard.append(text)
+            wav_file.setparams((1, 2, 22050, 0, "NONE", "not compressed"))
+            wav_file.writeframes(b"\0\0" * 10)
+
+    monkeypatch.setitem(sys.modules, "piper", SimpleNamespace(
+        PiperVoice=PiperDouble, SynthesisConfig=lambda **_kwargs: None,
+    ))
+    return script, heard
+
+
+def test_real_mcp_handler_sends_only_spoken_measurement_copy_to_turkish_piper(monkeypatch, tmp_path):
+    script, heard = _capture_turkish_piper(monkeypatch, tmp_path)
+    text = "Raf için **250 mm**; boşluk 12,05 cm. Dışarısı −5 °C. Sürüm 1.4.2."
+    request = SimpleNamespace(name="synthesize", arguments={"text": text})
+    result = asyncio.run(script.handle_call_tool(None, request))
+    assert not result.is_error
+    assert result.structured_content["mime_type"] == "audio/wav"
+    assert request.arguments["text"] == text
+    assert heard == ["Raf için iki yüz elli milimetre; boşluk on iki virgül sıfır beş santimetre. "
+                     "Dışarısı eksi beş santigrat derece. Sürüm 1.4.2."]
+
+
+def test_turkish_measurement_copy_keeps_ambiguous_units_and_budget():
+    from aura_core.tts.turkish_measurements import spell_turkish_measurements
+
+    original = "0,10 kg, 1024 mL ve +2 km."
+    assert spell_turkish_measurements(original) == (
+        "sıfır virgül bir sıfır kilogram, bin yirmi dört mililitre ve artı iki kilometre."
+    )
+    unchanged = "1.5 mm; v1.2 mm; 20 kg/m; 30 cm²; 01 mm; 10000 mm; 20 mm’ye; 1/2 kg; 12 - 15 mm."
+    assert spell_turkish_measurements(unchanged) == unchanged
+    assert spell_turkish_measurements(original, max_chars=len(original)) == original
+    assert spell_turkish_measurements("2 mm; −1,000 °C.") == "iki milimetre; eksi bir virgül sıfır sıfır sıfır santigrat derece."
+
+
+
+def test_real_mcp_handler_reads_currency_and_leaves_request_copy_intact(monkeypatch, tmp_path):
+    script, heard = _capture_turkish_piper(monkeypatch, tmp_path)
+    text = "Toplam **1.250,05 TL**, iade −2,50 EUR. Sürüm 1.4.2; raf 250 mm."
+    request = SimpleNamespace(name="synthesize", arguments={"text": text})
+    result = asyncio.run(script.handle_call_tool(None, request))
+    assert not result.is_error
+    assert result.structured_content["mime_type"] == "audio/wav"
+    assert request.arguments["text"] == text
+    assert heard == [
+        "Toplam bin iki yüz elli Türk lirası beş kuruş, iade eksi iki avro elli sent. "
+        "Sürüm 1.4.2; raf iki yüz elli milimetre."
+    ]
+
+
+def test_turkish_currency_respects_minor_units_format_boundaries_and_budget():
+    from aura_core.tts.turkish_measurements import spell_turkish_currency
+
+    text = "12,5 TRY; 0,01 EUR; 0,10 USD; 12,00 TL; 120005 TL."
+    assert spell_turkish_currency(text) == (
+        "on iki Türk lirası elli kuruş; sıfır avro bir sent; "
+        "sıfır Amerikan doları on sent; on iki Türk lirası; yüz yirmi bin beş Türk lirası."
+    )
+    unchanged = "12.5 TL; 1,250.05 EUR; $12; 012 TL; 10–20 EUR; 12 - 15 TL; 20 TL/ay; 20 TL’ye; 9999999 TRY."
+    assert spell_turkish_currency(unchanged) == unchanged
+    assert spell_turkish_currency(text, max_chars=len(text)) == text

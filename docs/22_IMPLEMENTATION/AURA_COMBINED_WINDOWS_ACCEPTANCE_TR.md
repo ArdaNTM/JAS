@@ -11,3 +11,76 @@ Bu belge kurulum izni veya canlı test sonucu değildir. Öncelik, aday sürüm�
 7. **Evrim:** Araştırma ve hareket azaltma denemelerinin testte geçmesi, canlı otomatik evrim demek değildir. Mevcut uzak depolamayı veya izin kurallarını değiştirme; izinsiz zamanlayıcı, ağ erişimi veya arka plan kurulumunu açma.
 
 Kabulden sonra yalnızca doğrulanmış aday aktarılır. Her başarısız kontrolde hangi adımın durduğu ve önceki kurulumun değişip değişmediği yazılır.
+
+## Ayrı ölçüm turları: mavi ev ve Türkçe konuşma
+
+Bu izole aday yerel el kesintisi ve yanıt sürelerini aynı sürümde gösterir. Aşağıdaki turları ayrı yap; ikinci tur için kamera gerekmez. Hiçbir ölçüm tek başına gecikmenin nedenini kanıtlamaz.
+
+1. **Mavi ev:** Aynı görüntü alanında fareyle döndürmeyi, sonra el kontrolünü ayrıca açıp on saniye tutarak döndürmeyi karşılaştır. Normal bırakma, elin kadrajdan çıkması ve yeniden tutmayı ayrı dene. Kaynak örneği aralığı, algılayıcının işlediği kareler ve aktif tutuşu sıfırlayan olaylar ayrı değerlerdir. Normal bırakma bir kesinti olarak sayılmamalı; uygun el bulunmayan işlenmiş kareyi zaman aşımıyla karıştırma. El kontrolü kapanınca tanıyı, kamera kapanınca görüntüyü görmemelisin.
+2. **Tek seferlik ses:** İzin verip ses ölçümünü aç. Aynı Türkçe cümleyi önce soğuk, sonra en az üç sıcak denemede kullan. “Durdur”dan yazının gelmesine kadar geçen süreyi ayrı yaz. İptal edilen denemeyi toplama katma.
+3. **İki yönlü sohbet:** Ayrı sohbet oturumunda kabul edilen metinden ilk yanıta, ilk yanıttan metin akışının tamamlanmasına ve seslendirme isteğinden yerel sunucu yanıtına kadar olan değerleri not al. Bir yanıtta tamamlanmadan susturmayı dene; metin devam etmeli, susturulan eski ses kendiliğinden başlamamalı. Sunucu yanıtı veya tarayıcı ses zamanlaması hoparlörde duyulan an değildir. Canlı duyulan tepkiyi ayrı kaydet.
+4. **Sonuç:** Yalnız aday commit’ini, başarılı/başarısız adımı, sayısal süre veya sayaç özetini ve gözlenen davranışı paylaş. Görüntü, ses ya da konuşma metni gerekmez. Bir test başarısız olursa çalışan AURA kurulumu olduğu gibi kalır.
+
+Birleşik otomatik sınama sentetik cihaz olaylarında iki akışın sayaçlarını ve temizleme sınırlarını kontrol eder. Gerçek kamera, mikrofon, hoparlör, GPU, Windows ve daha akıcı el kontrolü henüz doğrulanmadı.
+
+## Ayrı klavye ve Türkçe gezinme turu
+
+Bu geliştirme adayı gerçek Windows kabulü yerine geçmez. Sensörleri açmadan mavi evde Tab ile 3B görünüme ulaş; yön tuşu, artı/eksi ve Home’u dene. Bir sonraki Tab sahneyi terk etmeli; Görev / 3B alanına dönünce aynı tuşlar metin düzenlemeyi veya sayfa gezinmesini engellememeli. Çok satırlı taslağı gönderme: önce paragrafların görünmesini kontrol et. Ardından ayrı bir boş taslakta “Ajandamı göster” komutunu gönder. Yalnız açık yerel ajanda paneli görünmeli; hiçbir takvim dosyası seçilmemeli veya görev oluşturulmamalı. Sesle aynı kısayolu daha sonra, yalnız açık bir mikrofon oturumunda, ses incelemesindeki ayrı düğmeyle dene.
+
+İsteğe bağlı 3B çizim ölçümü çalıştırılırsa önce boşta, sonra odaklı tuşlarla hareket ederken ayrı on saniyelik deneme yap. Ölçümde ana iş parçacığı süresini kamera FPS’i, GPU veya algılama gecikmesi diye yorumlama. Ana uygulama ve birleştirilmiş bileşenler gerçek Vite sunucu görünümünde cihaz isteği olmadan doğrulandı; gerçek odak geçişi ve Windows ayrıca bekliyor.
+
+## Ayrı Türkçe raf düzenleme turu
+
+1. Kamera ve mikrofon kapalıyken Görüntü stüdyosundaki temsili rafı aç. “Rafın derinliğini 250 mm yap” komutunu yaz. Önizlemede 210 → 250 mm görünmeli; vazgeçince değişiklik uygulanmamalı. Yeniden önizleyip “Ölçüyü uygula” de. Geri alma 210 mm’ye dönmeli.
+2. Daha sonra izinli bir mikrofon oturumunda “Rafın derinliğini iki yüz elli milimetre yap” de. Ses metnini kontrol edip gerekirse düzelt; “Düzeltme yerine git” yalnızca seçimi değiştirmeli. “Raf ölçüsü önizlemesini aç” görevi göndermez ve ölçüyü değiştirmez. “Ölçüyü uygula” ayrı kalmalı.
+3. Mikrofonu kapat. Yanlış birim ve birden fazla talebi bir arada dene: geçerli raf önizlemesi oluşmamalı. Ayrı “Ajandamı göster” kısayolu raf yerine ajandayı açmalı. Sonuçta yalnız gözlenen davranış, aday sürümü ve gerekiyorsa sayısal ölçüyü kaydet.
+
+Otomatik sınamada sentetik metin, düzeltmeye gitme, yanlış birim reddi, taslak sınırı, onay, geri alma ve farklı Türkçe yolların sunucu tarafı görünümü kullanıldı. Gerçek tarayıcı odağı, mikrofon ve Windows fiziksel testleri açık.
+
+## Ayrı masaüstü katmanı ekran turu
+
+İzinli Windows test kopyasında iki ekran aynı anda bağlıyken masaüstü katmanında yerel bir mavi ev paneli aç. Ctrl + Alt + H ile etkileşimi açıp paneli ikinci ekranın kenarına taşı. İkinci ekran çıkarılırsa sürükleme sona ermeli; aynı panel ana ekranda erişilebilir kalmalı. Kalan ekranın çözünürlüğünü veya konumunu değiştirince panel kenar dışına kaçmamalı; uzun içerik panel içinde kayabilmeli. Etkileşim kapatılınca tıklamalar masaüstüne geçmeli. Kamera, mikrofon, hesap veya yeni uygulama izni gerekmez. Otomatik test Electron ekran olaylarını taklit eder; gerçek Windows ve karma ölçekli iki ekran sonucu bekliyor.
+
+## El döndürmesinde tek çizim kuyruğu
+
+Canlı el dönüşü kabul edilmiş model sonucunu artık ayrı bir kamera animasyon karesinden geçirmez. Döndürme adımı doğrudan sahnenin çizim karesinde, görüntü çizilmeden önce uygulanır. Bırakma, kayıp, gizleme, görünümü sıfırlama ve fare ile tutma bekleyen adımları temizler. Bu düzenleme kameradan yeni kare istemez ve takip hızını artırmaz. Ayrı adayda aynı mavi ev ve aynı pencere boyutunda fare ile dönmeyi ve el tutuşunu karşılaştır; parmaklar ayrıldıktan veya el kadrajdan çıktıktan sonra sahneye eski hareket eklenmemeli. Kare kuyruğu otomatik olarak sınandı; iyileşmenin derecesi canlı Windows kamerasında henüz ölçülmedi.
+
+## El dönüşü: kabulden ilk çizim çağrısına
+
+Aynı mavi ev ve aynı çözünürlükte 3B çizim ölçümünü ayrı turlarda kullan. Fare dışındaki hareketi kapatıp fareyle çevir: el dönüşü satırı boş olmalı. Açık izinle kamerayı ve el kontrolünü ayrı başlat, bir sonraki 10 saniyede tek elle tut ve yana kaydır. “El dönüşü kabulünden ilk çizim çağrısına” değeri yalnız gerçekten yerel dönüş uygulanan grupları sayar; aynı kareden önce kabul edilen örneklerden ilkini esas alır. Seçim, bırakılan veya iptal edilen hareket olayları dahil değildir. Çizim çağrısının dönmesi GPU'nun bitirdiğini veya kullanıcının dönen modeli gördüğünü göstermez. Az sayıda örnekle sonuca varma; takılmanın gözlendiği anı ve mevcut kamera örnek aralığını ayrı değerlendir.
+
+## Birleşik aday: el döndürme ve karşılıklı konuşmada eski sesin ayrılması
+
+Adayın arayüzü ile AURA Çekirdeği aynı commit’ten olmalı. Çalışan sürümü değiştirme. Ön kontrol hiçbir cihazı açmamalı; bir cihazı kullanmak için yalnız ilgili test turunda ayrı izin ver.
+
+1. **Cihazlar kapalı:** Mavi evi fareyle döndür ve 3B çizim ölçümünü başlat. On saniye sonunda kare sayısı çıkabilir ama el ölçümü “Geçerli el çizimi yok” demeli. Kamera ile mikrofon ayrı kapalı kalmalı.
+2. **Yalnız kamera:** “Yerel kamerayı aç”, sonra “El kontrolünü başlat”. Aynı pencere ve modelde on saniye örnek al, tek elle tutup döndür, bırak ve yeniden tut. Model bırakınca durmalı. El dönüşünün çizim çağrısına ulaşma ölçümünü kamera örnek aralığından ayrı değerlendir. İşin sonunda önce el kontrolünü, sonra kamerayı kapat.
+3. **Yalnız mikrofon:** Karşılıklı sohbeti açık izinle başlat. İlk yanıt okunurken “Yanıtı sustur” ve metnin devam ettiğini gözle. Ardından yeni bir Türkçe cümle söyle. Yeni yanıtın sesi başlayabilir; önceki okuma geri gelmemeli. Aynı sürümde olmayan Çekirdekte kimliği doğrulanamayan ses çalınmamalı, yanıt metni kullanılabilir kalmalı. Kimlik bir izin veya kullanıcı doğrulaması değildir. Oturumu kapatınca mikrofon bırakılmalı.
+4. **Rapor:** Tam commit, tur, beklenen/görülen davranış ve varsa sayısal süre yeterli. Ses kaydı, kamera görüntüsü veya konuşma metni paylaşma. Otomatik sınama sentetik hareket ve ses olayıyla çalışır; gerçek Windows akıcılığı, GPU ve hoparlörde ilk duyulma bu sınamayla kanıtlanmaz.
+
+### Seyrek çizimden sonra el dönüşü
+
+Yeni bir kamera karesi istemeden, gecikmiş bir çizimde tek elle döndürmenin birikmiş kısmı ilk kareye yığılmaz. Görünür adım sınırlandırılır; yalnız taze kalan hareket sonraki çizimlere ayrılır. Bırakma, kayıp veya süresi dolan sonuç kalan hareketi durdurur. Ayrı, izinli kamera turunda aynı mavi ev ve pencere boyutunda bunu önceki adayla karşılaştır. Otomatik sınama sentetik çizim aralığı kullanır; gerçek Windows kamerasında akıcılık ve FPS henüz ölçülmedi.
+
+### Aynı adayda el dönüşü ve yerel ses
+
+Bu birleşik aday el dönüşü sınırını, daha yeni yerel yanıt seslendirmesini ve eski bildirimin çalmasını engelleyen düzeltmeyi içerir. Arayüz ve Çekirdek aynı aday commit'inden olmalı. Çalışan AURA sürümüne dokunmadan, yalnız ayrıca izin verilen ayrı D: kopyasında şu sırayla dene:
+
+| Tur | Yalnız açık olan | Beklenen |
+| --- | --- | --- |
+| 1 | Cihaz yok, mavi ev ve fare | Fare doğal dönmeli; el ölçümü olmamalı. |
+| 2 | Kamera ve ayrı el kontrolü | Tek elle tutup yavaşça çevir. Tutmayı bırakınca, el kadrajdan çıkınca veya görünüm kapanınca eski hareket geri gelmemeli. Aynı pencere ve modelde önceki adayla karşılaştır. |
+| 3 | Cihaz yok, yazılı sohbet ve yerel ses çıkışı | Çok bölümlü bir Türkçe yanıtı yeniden seslendir. Sıra korunmalı. Durdurup farklı bir bölümü seçtiğinde eski bölüm geri gelmemeli. |
+| 4 | Yalnız açık izinle mikrofon | Ayrı soğuk/sıcak konuşma turunda önceki sesi sustur; yeni ses/metin ayrı kalmalı. |
+
+Her tur sonunda onu kapat. Doğal bir olay bildiriminin süresi beklerken biterse başlamaması beklenir; gerçek görev ya da gereksiz bir onay isteği sırf bunu tetiklemek için oluşturulmaz. Bu durum otomatik sınamada sentetik ses zamanlayıcısıyla üretildi. Beklenen ile gözleneni, tam aday commit'ini ve isteğe bağlı sayısal süreyi yaz; kamera görüntüsünü, sesi veya metni paylaşmak gerekmez. Çizim çağrısı GPU süresini ya da gözle algılanan akıcılığı ölçmez; tarayıcı ses zamanlaması da hoparlörde ilk duyulma anını göstermez.
+
+## Ayrı Türkçe 3B düzenleme ve el kontrolü turu
+
+Bu iki kaynak dalın birleştirilmiş arayüzü otomatik olarak sınandı; canlı Windows sonucu değildir. Yetki verildiğinde D: üzerindeki ayrı aday kopyasında aşağıdaki turları yap. Çalışan AURA’ya ve mevcut verilere dokunma.
+
+1. Kamera ve mikrofon kapalıyken kutu ve silindirli örneği uygula. İkinci parçayı yerel tel kafesten seçip düzenleyiciye al. Kopyanın X/Y/Z merkezini ayrı gir. Önizleme modeli değiştirmemeli; açık uygulamadan sonra üçüncü parça görünmeli. GLB’yi yeniden aç ve geri almadan sonra ilk iki parçanın değişmediğini doğrula.
+2. Ayrı ve izinli bir mikrofon oturumunda “İkinci parçanın çapını on dört virgül beş milimetre yap” de. Metni gözden geçir, sonra parça değişikliğini önizle ve ayrıca uygula. Metin incelemeye geldikten sonra kompozisyon revizyonu değişirse eski komut uygulanmamalı. Mikrofonu kapat.
+3. Ayrı kamera oturumunda mavi evde fare ve el dönüşlerini karşılaştır. Eli kadrajdan çekince kalan hareket uygulanmamalı. Bu tur 3B kompozisyonu veya ses yetkisini değiştirmemeli. El kontrolünü ve kamerayı kapat.
+
+Otomatik kanıt: gerçek Türkçe bileşenler, revizyona bağlı inceleme, yerel kopya ve geri alma, sentetik el hareketi kaybı ve susturma sayacı; ayrıca ES-081 bağımsız GLB ölçüleri. Canlı kamera/mikrofon, duyulan ses, GPU ve fiziksel uyum bekliyor.

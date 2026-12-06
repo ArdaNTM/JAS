@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { hasLocalTurnEnd, readLocalVoiceTurn } from "../src/voice/localVoiceTurnAcceptance.ts";
+
+test("only the current recorder with monotonic detector timestamps can submit", () => {
+  const recorder = {}, other = {};
+  assert.equal(hasLocalTurnEnd(recorder, null), false);
+  assert.equal(hasLocalTurnEnd(recorder, { recorder: other, lastVoiceAt: 10, stoppedAt: 900 }), false);
+  assert.equal(hasLocalTurnEnd(recorder, { recorder, lastVoiceAt: 900, stoppedAt: 10 }), false);
+  assert.equal(hasLocalTurnEnd(recorder, { recorder, lastVoiceAt: 0, stoppedAt: Infinity }), false);
+  assert.equal(hasLocalTurnEnd(recorder, { recorder, lastVoiceAt: 10, stoppedAt: 900 }), true);
+});
+
+test("rejects ASR punctuation/noise and malformed payloads but retains Turkish and numeric replies", () => {
+  for (const rejected of [null, {}, 5, "  ", "…?!", "🎵", "\u200b—", "〔♪〕"])
+    assert.equal(readLocalVoiceTurn(rejected), "");
+  for (const [value, expected] of [["  Şimdi aç. ", "Şimdi aç."], [" İki yüz °  ", "İki yüz °"], ["  3  ", "3"]])
+    assert.equal(readLocalVoiceTurn(value), expected);
+});
+
+test("real full-duplex paths gate prior to recorder transfer, wake and chat; PCM late errors are fenced", () => {
+  const source = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
+  assert.match(source, /if \(!hasLocalTurnEnd\(recorder, end\)\) \{[\s\S]*?return;\s*\}[\s\S]*?blob\.arrayBuffer/);
+  assert.match(source, /if \(sessionIdRef\.current !== id\) return null;\s*if \(autoConversation.*conversationQuietUntil\.current\)\) return null;\s*const audioBase64/);
+  assert.match(source, /let value = readLocalVoiceTurn\(result\.transcript\);\s*if \(transcriptWakeEnabled && value\)/);
+  assert.match(source, /value = readLocalVoiceTurn\(decision\.draft\)/);
+  assert.match(source, /if \(endingId !== sessionIdRef\.current\) return;\s*const text = readLocalVoiceTurn\(result\.transcript\);\s*if \(text\)/);
+  assert.match(source, /if \(endingId === sessionIdRef\.current\) setMessage\("Ses tanıma tamamlanamadı/);
+});

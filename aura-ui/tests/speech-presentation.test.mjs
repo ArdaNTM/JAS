@@ -1,0 +1,41 @@
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import test from "node:test";
+import { normalizeSpeechText, speechChunks } from "../src/voice/speechPresentation.ts";
+
+test("Turkish headings and bullet lists retain pauses but prose wrapping does not", () => {
+  const source = "# Hazırlık\r\n- Önce modeli seç\r\n- Sonra **dosyayı** aç!\r\n\r\nDilersen sonraki\r\nsayfaya geç.";
+  assert.equal(normalizeSpeechText(source), "Hazırlık. Önce modeli seç. Sonra dosyayı aç! Dilersen sonraki sayfaya geç.");
+  assert.match(source, /\*\*dosyayı\*\*/);
+});
+
+test("Speech excludes links and code, including an incomplete code fence", () => {
+  assert.equal(normalizeSpeechText("Kaynak [yerel belge](https://ornek.test).\nhttps://ornek.test/\nSatır.\n```code\ngizli"),
+    "Kaynak yerel belge. Satır.");
+  assert.equal(normalizeSpeechText("Sürüm 1.4.2 ve 12,5 mm.\n\nDr. Ayşe sordu: “Hazır mı?”"),
+    "Sürüm 1.4.2 ve 12,5 mm. Dr. Ayşe sordu: “Hazır mı?”");
+});
+
+test("bounded speech preserves the tail and avoids treating Turkish abbreviations as full clauses", () => {
+  const raw = "Önce seçenekleri kontrol et. Sonra Dr. Ayşe gelince onayını alıp kapıyı kapat.";
+  const parts = speechChunks(raw, 45);
+  assert.equal(parts[0], "Önce seçenekleri kontrol et.");
+  assert.equal(parts.join(" "), raw);
+  assert.ok(parts.every(part => part.length <= 45));
+  const quoted = "Hazır mısın? Sonra \"Başladık!\" diyeceğiz ve tüm adımları kaydedeceğiz.";
+  assert.equal(speechChunks(quoted, 31)[0], 'Hazır mısın? Sonra "Başladık!"');
+  const long = "😀".repeat(215);
+  const chunks = speechChunks(long, 419);
+  assert.equal(chunks.join(""), long);
+  assert.ok(chunks.every(part => !/[\ud800-\udbff]$/.test(part) && !/^[\udc00-\udfff]/.test(part)));
+});
+
+test("actual bridge and replay share the helper only for synthesis, leaving visible deltas untouched", () => {
+  const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
+  const bridge = read("../src/AuraJarvisBridge.tsx");
+  const replay = read("../src/voice/useSpeechReplay.ts");
+  assert.match(bridge, /onDelta\?\.\(delta\)/);
+  assert.match(bridge, /speechChunks\(reply, 420\)/);
+  assert.match(replay, /speechReplayPlan\(raw, segment\)/);
+  assert.match(read("../src/voice/speechReplaySegments.ts"), /from "\.\/speechPresentation\.ts"/);
+});

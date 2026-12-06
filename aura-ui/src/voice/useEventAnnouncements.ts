@@ -143,9 +143,9 @@ export function useEventAnnouncements(taskId: string | null, events: TaskEvent[]
         const audio = await synthesizeLocalSpeech(notice.text, controller.signal);
         if (!valid()) return;
         const bytes = Uint8Array.from(atob(audio.audio_base64), character => character.charCodeAt(0));
-        await run.player.enqueue(new Blob([bytes], { type: audio.mime_type }), () => {
-          if (!valid()) throw new DOMException("Notice no longer eligible", "AbortError");
-        });
+        // The notice may expire or lose approval relevance while the browser
+        // is decoding. Fence the actual playback start, not its callback.
+        await run.player.enqueue(new Blob([bytes], { type: audio.mime_type }), undefined, 1, { shouldStart: valid });
       } catch {
         if (valid()) setFeedback("Yerel ses bildirimi çalınamadı. Görsel durum görünmeye devam eder.");
       } finally {

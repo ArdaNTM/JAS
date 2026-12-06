@@ -8,11 +8,17 @@ import { toyRobotTitle, toyRobotSceneKey, type ToyRobotSceneState } from "./toyR
 import { reliefOutline, reliefInk, reliefProfileFromTitle, naturalReliefWidth } from "./decorativeRelief";
 import { reviewHandFrames, reviewTwoHandZoom, sceneHandExample, twoHandZoomExample, type HandPreview } from "../spatial/sceneHandPreview";
 import SceneCameraPreview from "./SceneCameraPreview";
+import { createSceneGestureMotion } from "../spatial/sceneGestureMotion";
 import type { SceneHandCursor } from "../spatial/liveSceneHand";
 import SceneHandModelCheck from "./SceneHandModelCheck";
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { HologramAction } from "./hologramIntent";
 import * as THREE from "three";
+import { handleSceneViewKey } from "./sceneViewKeys";
+import { createHologramDrawSample, DRAW_SAMPLE_MS, type DrawSample } from "./hologramDrawSample";
+import HologramDrawSampleView from "./HologramDrawSampleView";
+import { hologramIsStill } from "./hologramDrawPolicy";
+import { createAstralFrameScheduler } from "./astralFrameScheduler";
 import { sceneDrawingDensity } from "./sceneDrawingDensity";
 import { CanvasHologramRenderer } from "./CanvasHologramRenderer";
 import { createMotorScenePoseCache } from "./motorScenePoseCache";
@@ -265,10 +271,10 @@ function makeModel(id: VisualizationModelId, target: string, toySceneState?: Toy
 }
 
 const labels: Record<VisualizationModelId, string> = {
-  "procedural-object-v1": "PROCEDURAL OBJECT",
-  "gear-v1": "GEAR ASSEMBLY",
-  "sphere-v1": "SPHERE MODEL",
-  "motor-v1": "MOTOR ASSEMBLY",
+  "procedural-object-v1": "YORDAMSAL NESNE",
+  "gear-v1": "DİŞLİ TAKIMI",
+  "sphere-v1": "KÜRE MODELİ",
+  "motor-v1": "MOTOR MONTAJI",
   "house-v1": "MİMARİ KONSEPT",
   "character-v1": "KARAKTER KONSEPTİ",
   "toy-robot-v1": "OYUNCAK ROBOT KONSEPTİ",
@@ -298,6 +304,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   onInspect,
 }, ref) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const keyboardHelpId = useId();
   const [exploded, setExploded] = useState(false);
   const [thermal, setThermal] = useState(false);
   const [wireframe, setWireframe] = useState(false);
@@ -305,6 +312,17 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const [canvasPreview, setCanvasPreview] = useState(false);
   const [economyDrawing, setEconomyDrawing] = useState(false);
   const economyDrawingRef = useRef(false);
+  const drawSample = useRef<{ observer: ReturnType<typeof createHologramDrawSample>; timer: number } | null>(null);
+  const [sampleState, setSampleState] = useState<{ scene: string; phase: "running" | "stopped" } |
+    { scene: string; phase: "result"; report: DrawSample; economy: boolean } | null>(null);
+  const discardDrawSample = () => {
+    const current = drawSample.current;
+    if (!current) return false;
+    window.clearTimeout(current.timer);
+    drawSample.current = null;
+    return true;
+  };
+  const invalidateScene = useRef<() => void>(() => {});
   const refreshDrawingDensity = useRef<() => void>(() => {});
   const [playing, setPlaying] = useState(() => !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [speed, setSpeed] = useState(1);
@@ -331,6 +349,32 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const sceneHeading = toySceneState && modelId === toySceneState.modelId
     ? toyRobotTitle(toySceneState.design)
     : target;
+  const visibleSample = sampleState?.scene === sceneKey ? sampleState : null;
+  useEffect(() => { setSampleState(null); }, [sceneKey, active]);
+  function startDrawSample() {
+    if (!active || unavailable || document.hidden || !hostRef.current?.querySelector("canvas") || drawSample.current) return;
+    const began = performance.now();
+    const observer = createHologramDrawSample(began, () => performance.now());
+    const economy = economyDrawingRef.current;
+    function finish() {
+      if (drawSample.current?.observer !== observer) return;
+      if (document.hidden) {
+        discardDrawSample();
+        setSampleState({ scene: sceneKey, phase: "stopped" });
+        return;
+      }
+      const now = performance.now();
+      const report = observer.finish(now);
+      if (!report) {
+        drawSample.current.timer = window.setTimeout(finish, Math.max(1, Math.ceil(began + DRAW_SAMPLE_MS - now)));
+        return;
+      }
+      drawSample.current = null;
+      setSampleState({ scene: sceneKey, phase: "result", report, economy });
+    }
+    drawSample.current = { observer, timer: window.setTimeout(finish, DRAW_SAMPLE_MS) };
+    setSampleState({ scene: sceneKey, phase: "running" });
+  }
   const [focusedScene, setFocusedScene] = useState<string | null>(null);
   const sceneFocused = active && !unavailable && focusedScene === sceneKey;
   useEffect(() => { setFocusedScene(null); }, [sceneKey]);
@@ -373,8 +417,11 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     node.dataset.grabbed = String(cursor.grabbed);
     node.hidden = false;
   }
+  const queueLiveHand = useRef<(preview: HandPreview) => void>(() => {});
+  const resetLiveHand = useRef<() => void>(() => {});
   const applyHandPreview = useRef<(preview: HandPreview) => boolean>(() => false);
   const applySceneTurn = useRef<(delta: number) => boolean>(() => false);
+  const applySceneOrbit = useRef<(yaw: number, pitch: number) => boolean>(() => false);
   const applySceneZoom = useRef<(delta: number) => boolean>(() => false);
   const cameraReset = useRef<() => void>(() => {});
   const pauseAtDisplayedPose = () => {
@@ -416,10 +463,12 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const seek = (value: number) => {
     crankRef.current = wrapEngineCycle(value);
     setAngle(Math.round(crankRef.current) % 720);
+    invalidateScene.current();
   };
   const hotspotRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const modes = useRef({ exploded, thermal, wireframe, playing, speed, selected, flow, creativePartId: designPart?.id });
   modes.current = { exploded, thermal, wireframe, playing, speed, selected, flow, creativePartId: designPart?.id };
+  useEffect(() => { invalidateScene.current(); }, [exploded, thermal, wireframe, playing, speed, selected, flow, designPart?.id]);
   useImperativeHandle(ref, () => ({
     perform(action) {
       if (!active || unavailable || !hostRef.current?.querySelector("canvas")) return false;
@@ -453,7 +502,6 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     let dragging = false;
     let lastX = 0;
     let lastY = 0;
-    let frame = 0;
     let dragDistance = 0;
 
     const scene = new THREE.Scene();
@@ -512,9 +560,11 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     cameraReset.current = () => {
+      resetLiveHand.current();
       model.rotation.set(.16,-.45,0);
       camera.position.z = initialDepth;
       camera.lookAt(0, 0, 0);
+      invalidateScene.current();
     };
     const projected = new THREE.Vector3();
     const offset = new THREE.Vector3();
@@ -546,20 +596,25 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     );
     scene.add(halo);
 
-    let appliedDensity = 0;
+    let appliedDensity = 0, lastWidth = 0, lastHeight = 0;
     const resize = () => {
       if (disposed) return;
       const density = sceneDrawingDensity(window.devicePixelRatio, economyDrawingRef.current, canvasMode);
+      const width = Math.max(host.clientWidth, 1);
+      const height = Math.max(host.clientHeight, 1);
+      if (width === lastWidth && height === lastHeight && density === appliedDensity) return;
+      if (discardDrawSample()) setSampleState({ scene: sceneKey, phase: "stopped" });
+      lastWidth = width;
+      lastHeight = height;
       if (density !== appliedDensity) {
         renderer.setPixelRatio(density);
         appliedDensity = density;
       }
-      const width = Math.max(host.clientWidth, 1);
-      const height = Math.max(host.clientHeight, 1);
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.zoom = modelId === "motor-v1" || creative ? Math.min(1, camera.aspect / .92) : 1;
       camera.updateProjectionMatrix();
+      invalidateScene.current();
     };
 
     const observer = new ResizeObserver(resize);
@@ -569,6 +624,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
 
     const canvas = renderer.domElement;
     const down = (event: PointerEvent) => {
+      resetLiveHand.current();
       dragging = true;
       dragDistance = 0;
       lastX = event.clientX;
@@ -586,9 +642,12 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       model.rotation.x = THREE.MathUtils.clamp(
         model.rotation.x, -Math.PI * 0.48, Math.PI * 0.48
       );
+      invalidateScene.current();
     };
     const pickPart = (x: number, y: number) => {
       if (!(modelId === "motor-v1" || creative)) return;
+      model.updateMatrixWorld(true);
+      camera.updateMatrixWorld(true);
       pointer.set(x * 2 - 1, 1 - y * 2);
       raycaster.setFromCamera(pointer, camera);
       for (const hit of raycaster.intersectObject(model, true)) {
@@ -603,11 +662,32 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         break;
       }
     };
-    applyHandPreview.current = preview => {
-      if (disposed || !active) return false;
+    const rotateHand = (preview: HandPreview) => {
       if (preview.selection) pickPart(preview.selection.x, preview.selection.y);
       model.rotation.y += preview.yaw;
       model.rotation.x = THREE.MathUtils.clamp(model.rotation.x + preview.pitch, -Math.PI * 0.48, Math.PI * 0.48);
+    };
+    const handMotion = createSceneGestureMotion(rotateHand, () => drawSample.current?.observer.discardHand());
+    const clearHandMotion = handMotion.reset;
+    resetLiveHand.current = clearHandMotion;
+    queueLiveHand.current = preview => {
+      if (disposed || !active || dragging || document.hidden) { clearHandMotion(); return; }
+      const acceptedAt = performance.now();
+      if (!handMotion.pending()) drawSample.current?.observer.discardHand();
+      if (handMotion.observe(preview, acceptedAt)) {
+        if (!preview.selection && !preview.lost && Number.isFinite(preview.yaw)
+            && Number.isFinite(preview.pitch) && (preview.yaw || preview.pitch)) {
+          drawSample.current?.observer.acceptHand(acceptedAt);
+        }
+        invalidateScene.current();
+      } else if (preview.selection) invalidateScene.current();
+    };
+    // Keep the synthetic example separate from the live interpolation.
+    applyHandPreview.current = preview => {
+      if (disposed || !active) return false;
+      clearHandMotion();
+      rotateHand(preview);
+      if (preview.yaw || preview.pitch) invalidateScene.current();
       return true;
     };
     const up = (event: PointerEvent) => {
@@ -617,18 +697,23 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       }
       dragging = false;
       canvas.style.cursor = "grab";
+      invalidateScene.current();
     };
-    applySceneTurn.current = delta => {
+    applySceneOrbit.current = (yaw, pitch) => {
       if (disposed || !active) return false;
-      model.rotation.y = (model.rotation.y + delta) % (2 * Math.PI);
+      model.rotation.y = (model.rotation.y + yaw) % (2 * Math.PI);
+      model.rotation.x = THREE.MathUtils.clamp(model.rotation.x + pitch, -Math.PI * 0.48, Math.PI * 0.48);
+      invalidateScene.current();
       return true;
     };
+    applySceneTurn.current = delta => applySceneOrbit.current(delta, 0);
     applySceneZoom.current = delta => {
       if (disposed || !active) return false;
       camera.position.z = THREE.MathUtils.clamp(
         camera.position.z + delta, 3, 25
       );
       camera.updateProjectionMatrix();
+      invalidateScene.current();
       return true;
     };
     const wheel = (event: WheelEvent) => {
@@ -643,18 +728,34 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     canvas.addEventListener("wheel", wheel, { passive: false });
 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let last = performance.now();
+    let last: number | null = null;
+    let lastVisual: ReturnType<typeof readAppearance> | null = null;
+    let transitionUntil = 0;
+    let transitioning = false;
+    function readAppearance() {
+      const { exploded, thermal, wireframe, selected, flow, creativePartId } = modes.current;
+      return { exploded, thermal, wireframe, selected, flow, creativePartId };
+    }
     let motion = 0;
     let lastTelemetry = 0;
     const motorPoses = modelId === "motor-v1" ? createMotorScenePoseCache() : null;
-    const animate = () => {
-      if (disposed) return;
-      frame = requestAnimationFrame(animate);
-      const now = performance.now();
-      const dt = Math.min(.05,(now-last)/1000); last=now;
-      if (document.hidden) return;
+    const animate = (now: number) => {
+      const handMeasurement = drawSample.current?.observer;
+      const yawBefore = model.rotation.y, pitchBefore = model.rotation.x;
+      handMotion.advance(performance.now());
+      const handMoved = yawBefore !== model.rotation.y || pitchBefore !== model.rotation.x;
+      if (!handMoved && !handMotion.pending()) handMeasurement?.discardHand();
+      const dt = last === null ? 0 : Math.max(0, Math.min(.05, (now - last) / 1000));
+      last = now;
       const mode = modes.current;
-      if (!reduced.matches) motion += dt;
+      const appearance = readAppearance();
+      if (lastVisual !== null && Object.keys(appearance).some(key => {
+        const name = key as keyof typeof appearance;
+        return appearance[name] !== lastVisual?.[name];
+      })) transitionUntil = now + 480;
+      lastVisual = appearance;
+      transitioning = !reduced.matches && now < transitionUntil;
+      if (!reduced.matches && (!creative || transitioning)) motion += dt;
       if (modelId === "motor-v1" && active && mode.playing) {
         crankRef.current = wrapEngineCycle(crankRef.current + dt * 85 * mode.speed);
         if (now - lastTelemetry > 90) {
@@ -667,7 +768,8 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       const degrees = crankRef.current;
       const poses = motorPoses?.(degrees);
       const showFlow = mode.flow && !mode.exploded;
-      const blend = reduced.matches ? 1 : 1-Math.exp(-dt*7);
+      // Finish the final render at exact coordinates/colors before stopping the loop.
+      const blend = transitioning ? 1 - Math.exp(-dt * 7) : 1;
       for (const {part, base, direction} of parts) {
         part.position.lerp(offset.copy(base).addScaledVector(direction, mode.exploded ? .85 : 0), blend);
       }
@@ -719,6 +821,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       });
       halo.rotation.z = motion*.06;
       renderer.render(scene, camera);
+      if (handMoved && handMeasurement) handMeasurement.drawHand(performance.now());
       for (const {id} of anchors) {
         const button=hotspotRefs.current[id]; const part=model.getObjectByName(id);
         if (!button || !part) continue;
@@ -728,18 +831,49 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         button.style.visibility = Math.abs(projected.x)<.88 && Math.abs(projected.y)<.86 && projected.z > -1 && projected.z < 1 ? "visible" : "hidden";
       }
     };
-    animate();
+    const drawKind = modelId === "motor-v1" ? "motor" : creative ? "editable" : "ambient";
+    const isStill = () => !handMotion.pending() && hologramIsStill(drawKind, transitioning, active && modes.current.playing, dragging, reduced.matches);
+    const frames = createAstralFrameScheduler({
+      request: callback => window.requestAnimationFrame(callback),
+      cancel: token => window.cancelAnimationFrame(token),
+      hidden: () => document.hidden,
+      staticFrame: isStill,
+    }, now => {
+      const measurement = drawSample.current?.observer;
+      if (measurement) measurement.draw(() => animate(now));
+      else animate(now);
+      if (isStill()) last = null;
+    });
+    const onVisibilityChange = () => {
+      if (document.hidden) handMotion.reset();
+      if (document.hidden && discardDrawSample()) setSampleState({ scene: sceneKey, phase: "stopped" });
+      last = null; // No elapsed hidden time is applied to scene rotation or the crank.
+      frames.visibilityChanged();
+    };
+    const onMotionChange = () => frames.invalidate();
+    invalidateScene.current = frames.invalidate;
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    reduced.addEventListener("change", onMotionChange);
+    frames.invalidate();
 
     return () => {
       disposed = true;
       if (meshReviewModel.current?.model === model) meshReviewModel.current = null;
-      cancelAnimationFrame(frame);
+      frames.dispose();
+      discardDrawSample();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      reduced.removeEventListener("change", onMotionChange);
+      invalidateScene.current = () => {};
       observer.disconnect();
       cameraReset.current = () => {};
       refreshDrawingDensity.current = () => {};
+      handMotion.reset();
+      queueLiveHand.current = () => {};
+      resetLiveHand.current = () => {};
       applyHandPreview.current = () => false;
       applySceneZoom.current = () => false;
       applySceneTurn.current = () => false;
+      applySceneOrbit.current = () => false;
       canvas.removeEventListener("pointerdown", down);
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up);
@@ -773,6 +907,25 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         </div>
         <span className="astral-scene-badge">{unavailable ? "Çizim kullanılamıyor" : canvasPreview ? "Tel kafes önizleme" : "Yerel sahne"}</span>
       </header>
+      {active && !unavailable && <details className="astral-card" onToggle={event => {
+        if (!event.currentTarget.open && discardDrawSample()) setSampleState({ scene: sceneKey, phase: "stopped" });
+      }}>
+        <summary>3B çizim ölçümü</summary>
+        <p>10 saniyelik yerel ölçüm. Boşta, fareyle veya el kontrolüyle ayrı deneyebilirsin.
+          Kare işi tarayıcıda ölçülür. El satırı, kabul edilen tek el dönüşünden ilk ilgili çizim çağrısının tamamlanmasına kadar olan bölümü gösterir.
+          Kamera yakalama, model çıkarımı, GPU ve ekranda görünme süreleri buna dahil değildir.</p>
+        <button type="button" className="astral-pill" disabled={visibleSample?.phase === "running"}
+          onClick={startDrawSample}>10 saniye ölç</button>
+        {visibleSample?.phase === "running" && <button type="button" className="astral-pill" onClick={() => {
+          discardDrawSample(); setSampleState({ scene: sceneKey, phase: "stopped" });
+        }}>Ölçümü durdur</button>}
+        {visibleSample?.phase === "stopped" && <p role="status">Ölçüm tamamlanmadı.</p>}
+        {visibleSample?.phase === "running" && <p role="status">Çizimler sayılıyor…</p>}
+        {visibleSample?.phase === "result" && <>
+          <p>Çizim ayarı: {visibleSample.economy ? "hafif" : "normal"}</p>
+          <HologramDrawSampleView report={visibleSample.report} />
+        </>}
+      </details>}
       <div className={showCameraControls ? "astral-scene-layout astral-scene-layout-with-camera" : "astral-scene-layout"}>
       <div className="astral-scene-primary">
       {active && !unavailable && <div className="astral-scene-toolbar" aria-label="3B görünüm kontrolleri">
@@ -781,6 +934,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         <button type="button" className="astral-pill" aria-pressed={economyDrawing}
           title="Yalnız 3B çizimin piksel yoğunluğunu sınırlar; model ve kamera değişmez."
           onClick={() => {
+            if (discardDrawSample()) setSampleState({ scene: sceneKey, phase: "stopped" });
             economyDrawingRef.current = !economyDrawingRef.current;
             setEconomyDrawing(economyDrawingRef.current);
             refreshDrawingDensity.current();
@@ -815,7 +969,23 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       </div>}
       <div className={modelId === "motor-v1" || creative ? "astral-engine-workbench" : ""}>
         <div className="astral-hologram-viewport">
-          <div ref={hostRef} className="astral-hologram-host" aria-label={`Etkileşimli 3B model: ${labels[modelId]}`} />
+          <div ref={hostRef} className="astral-hologram-host" role="region"
+            aria-label={`Etkileşimli 3B model: ${labels[modelId]}`}
+            aria-describedby={active && !unavailable ? keyboardHelpId : undefined}
+            tabIndex={active && !unavailable ? 0 : undefined}
+            onKeyDown={event => {
+              if (event.currentTarget !== event.target || !active || unavailable || document.hidden
+                  || !hostRef.current?.querySelector("canvas")) return;
+              if (handleSceneViewKey(event.nativeEvent, {
+                orbit: applySceneOrbit.current,
+                zoom: applySceneZoom.current,
+                reset: () => { cameraReset.current(); return true; },
+              })) event.preventDefault();
+            }} />
+          {active && !unavailable && <p id={keyboardHelpId} className="sr-only">
+            Model odaktayken yön tuşlarıyla döndür, artı veya eksiyle yakınlaştır ya da uzaklaştır,
+            Home tuşuyla başlangıç görünümüne dön. Tab tuşuyla modelden çık.
+          </p>}
           <span ref={handCursorRef} key={sceneKey} className="astral-hand-cursor" aria-hidden="true" hidden />
           {!unavailable && modelId === "motor-v1" && engineParts.map(part =>
             <button key={part.id} ref={node => { hotspotRefs.current[part.id] = node; }}
@@ -930,7 +1100,8 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         <p>Paneli açmak kamerayı başlatmaz. Panel kapanınca görüntü ve el takibi durur. Sahneye odaklanmak bu paneli yalnızca aşağı taşır.</p>
         <SceneCameraPreview key={sceneKey}
           onCursor={paintHandCursor}
-          onGesture={change => { applyHandPreview.current(change); }}
+          onGesture={change => { queueLiveHand.current(change); }}
+          onGestureReset={() => { resetLiveHand.current(); }}
           onZoom={delta => { applySceneZoom.current(delta); }} />
         <details className="astral-scene-diagnostics">
           <summary>El modeli tanılama</summary>

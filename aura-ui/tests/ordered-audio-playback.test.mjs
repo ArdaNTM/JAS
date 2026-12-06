@@ -1,0 +1,245 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { OrderedAudioPlayback } from "../src/voice/orderedAudioPlayback.ts";
+import { playLocalReplay } from "../src/voice/replayPipeline.ts";
+import { createSceneGestureMotion } from "../src/spatial/sceneGestureMotion.ts";
+
+function fakeBrowser(t) {
+  const sources = [], analysers = [], frames = new Map(), energies = [], contexts = [];
+  let decodeHook, failNext = false, frameId = 0;
+  const old = Object.fromEntries(["AudioContext", "window", "requestAnimationFrame", "cancelAnimationFrame"].map(k => [k, globalThis[k]]));
+  globalThis.window = { dispatchEvent(event) { if (event.type === "aura:audio-energy") energies.push(event.detail); } };
+  globalThis.requestAnimationFrame = callback => frames.set(++frameId, callback) && frameId;
+  globalThis.cancelAnimationFrame = id => frames.delete(id);
+  globalThis.AudioContext = class {
+    state = "running";
+    destination = {};
+    constructor() { contexts.push(this); }
+    decodeAudioData(data) { return decodeHook ? decodeHook(data) : Promise.resolve({ duration: .5 }); }
+    async close() { this.state = "closed"; }
+    createBufferSource() {
+      const source = {
+        stops: 0, disconnected: 0, started: false, playbackRate: {}, connect() {},
+        start() { if (failNext) { failNext = false; throw Error("blocked"); } this.started = true; },
+        stop() { this.stops++; }, // No onended delivery required for cleanup.
+        disconnect() { this.disconnected++; },
+      };
+      sources.push(source);
+      return source;
+    }
+    createAnalyser() {
+      const analyser = {
+        frequencyBinCount: 128, disconnected: 0, connect() {},
+        getFloatTimeDomainData(samples) { samples.fill(.1); }, getByteFrequencyData() {},
+        disconnect() { this.disconnected++; },
+      };
+      analysers.push(analyser);
+      return analyser;
+    }
+  };
+  t.after(() => {
+    for (const [k,v] of Object.entries(old)) {
+      if (v === undefined) delete globalThis[k];
+      else globalThis[k] = v;
+    }
+  });
+  return { sources, analysers, energies, frames, contexts,
+    failStart: () => { failNext = true; },
+    decode: hook => { decodeHook = hook; },
+  };
+}
+
+const sample = new Blob(["sample"]);
+const flush = () => new Promise(resolve => setImmediate(resolve));
+
+test("reports scheduling only after successful browser start and recovers after failure", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback();
+  let starts = 0;
+  fake.failStart();
+  await assert.rejects(player.enqueue(sample, () => { starts++; }), /blocked/);
+  assert.equal(starts, 0);
+  assert.equal(fake.sources[0].disconnected, 1);
+  assert.equal(fake.analysers[0].disconnected, 1);
+  assert.equal(fake.frames.size, 0);
+  const job = player.enqueue(sample, () => { assert.equal(fake.sources[1].started, true); starts++; });
+  await flush();
+  fake.sources[1].onended();
+  await job;
+  assert.equal(starts, 1);
+  assert.equal(fake.frames.size, 0);
+  await player.close();
+});
+
+test("cancel synchronously disconnects audio, completes jobs, and fences stale ended callbacks", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback();
+  const first = player.enqueue(sample);
+  const queued = player.enqueue(sample, () => assert.fail("stale queued audio"));
+  await flush();
+  const lateEnded = fake.sources[0].onended;
+  assert.equal(fake.frames.size, 1);
+  player.cancel();
+  assert.equal(fake.sources[0].stops, 1);
+  assert.equal(fake.sources[0].disconnected, 1);
+  assert.equal(fake.analysers[0].disconnected, 1);
+  assert.equal(fake.frames.size, 0);
+  await Promise.all([first, queued]);
+  const replacement = player.enqueue(sample);
+  await flush();
+  assert.equal(fake.sources.length, 2);
+  assert.equal(fake.frames.size, 1);
+  const last = fake.energies.at(-1);
+  assert.ok(last > 0);
+  lateEnded();
+  assert.equal(fake.energies.at(-1), last);
+  assert.equal(fake.frames.size, 1);
+  await player.close();
+  await replacement;
+});
+
+test("cancel while decoding prevents scheduling, while replacement can play", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback();
+  let complete;
+  fake.decode(() => new Promise(resolve => { complete = resolve; }));
+  const old = player.enqueue(sample, () => assert.fail("late decoded audio"));
+  await flush();
+  assert.equal(typeof complete, "function");
+  player.cancel();
+  fake.decode(null);
+  const current = player.enqueue(sample);
+  await flush();
+  complete({ duration: .5 });
+  await old;
+  assert.equal(fake.sources.length, 1);
+  await player.close();
+  await current;
+});
+
+test("ordered browser playback separates queue time, buffer preparation and scheduling", async t => {
+  const fake = fakeBrowser(t);
+  let clock = 0;
+  let second;
+  const player = new OrderedAudioPlayback(() => clock);
+  fake.decode(() => { clock += 8; return Promise.resolve({ duration: .5 }); });
+  const first = player.enqueue(sample);
+  await flush();
+  assert.equal(clock, 8);
+  clock = 10;
+  const queued = player.enqueue(sample, timing => { second = timing; });
+  await flush();
+  assert.equal(second, undefined);
+  clock = 80;
+  fake.sources[0].onended();
+  await flush();
+  assert.deepEqual(second, { waitForPreviousMs: 70, prepareBufferMs: 8, scheduleBufferMs: 0 });
+  fake.sources[1].onended();
+  await Promise.all([first, queued]);
+  fake.decode(() => { clock = 1; return Promise.resolve({ duration: .5 }); });
+  let invalid;
+  const brokenClock = player.enqueue(sample, timing => { invalid = timing; });
+  await flush();
+  assert.equal(invalid, null);
+  fake.sources[2].onended();
+  await brokenClock;
+  await player.close();
+});
+
+test("replay uses the actual scheduler to prepare one local section while the prior buffer plays", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback();
+  const synthesized = [];
+  let active = true;
+  const replay = playLocalReplay(["Birinci bölüm", "İkinci bölüm", "Üçüncü bölüm"], async text => {
+    synthesized.push([text, fake.sources.filter(source => source.started).length]);
+    return new Blob([text]);
+  }, (blob, scheduled) => player.enqueue(blob, scheduled), () => active);
+  await flush();
+  assert.deepEqual(synthesized, [["Birinci bölüm", 0], ["İkinci bölüm", 1]]);
+  assert.equal(fake.sources.length, 1);
+  // A preloaded second section must not be scheduled after Stop.
+  active = false;
+  await player.close();
+  await replay;
+  assert.equal(fake.sources.length, 1);
+  assert.equal(fake.sources[0].stops, 1);
+  assert.equal(fake.contexts[0].state, "closed");
+});
+
+test("an expired approval announcement is never started if eligibility changes during decoding", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback();
+  let complete;
+  let stillAwaiting = true;
+  fake.decode(() => new Promise(resolve => { complete = resolve; }));
+  const present = player.enqueue(sample, () => assert.fail("expired notice was scheduled"), 1,
+    { shouldStart: () => stillAwaiting });
+  await flush();
+  assert.equal(typeof complete, "function");
+  stillAwaiting = false;
+  complete({ duration: .5 });
+  await present;
+  assert.equal(fake.sources.length, 0);
+  assert.equal(fake.frames.size, 0);
+  assert.deepEqual(fake.energies, []);
+  await player.close();
+});
+
+test("do not decode a queued announcement after expiration; later playback still works", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback();
+  const first = player.enqueue(sample);
+  await flush();
+  let clock = 0, decoded = 0;
+  fake.decode(() => { decoded++; return Promise.resolve({ duration: .5 }); });
+  const queued = player.enqueue(sample, () => assert.fail("queued notice was scheduled"), 1,
+    { shouldStart: () => clock < 15_000 });
+  await flush();
+  clock = 15_000;
+  fake.sources[0].onended();
+  await Promise.all([first, queued]);
+  assert.equal(decoded, 0);
+  assert.equal(fake.sources.length, 1);
+  const fresh = player.enqueue(sample, undefined, 1, { shouldStart: () => true });
+  await flush();
+  assert.equal(fake.sources[1].started, true);
+  fake.sources[1].onended();
+  await fresh;
+  assert.equal(decoded, 1);
+  await player.close();
+});
+
+test("joint acceptance candidate keeps delayed scene movement and expired local notice independent", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback();
+  const turns = [];
+  const motion = createSceneGestureMotion(value => turns.push(value));
+  let finishDecode, eligible = true;
+  fake.decode(() => new Promise(resolve => { finishDecode = resolve; }));
+  const notice = player.enqueue(sample, () => assert.fail("stale notice started"), 1,
+    { shouldStart: () => eligible });
+  const sceneInput = { yaw: .26, pitch: .13, selection: null, lost: false };
+  assert.equal(motion.observe(sceneInput, 100), true);
+  await flush();
+  assert.equal(typeof finishDecode, "function");
+  eligible = false;
+  finishDecode({ duration: .5 });
+  await notice;
+  assert.equal(fake.sources.length, 0);
+  assert.equal(motion.advance(180), true);
+  assert.equal(turns.length, 1);
+  assert.ok(Math.abs(Math.hypot(turns[0].yaw, turns[0].pitch) - .06) < 1e-10);
+  motion.reset(); // Release must not retain the movement backlog or affect new audio.
+  assert.equal(motion.advance(193), false);
+  assert.equal(turns.length, 1);
+
+  fake.decode(null);
+  const next = player.enqueue(sample, undefined, 1, { shouldStart: () => true });
+  await flush();
+  assert.equal(fake.sources.length, 1);
+  assert.equal(fake.sources[0].started, true);
+  fake.sources[0].onended();
+  await next;
+  await player.close();
+});
