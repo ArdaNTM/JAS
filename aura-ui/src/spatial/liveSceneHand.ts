@@ -7,6 +7,7 @@ export type LiveHandProgress = "searching" | "hand" | "holding" | "action";
 export type LocalRgbFrame = { width: number; height: number; rgb: ArrayBuffer; close: () => void };
 const EDGE = 384;
 const GRAB_NOISE_RADIUS = .003;
+const GRAB_ANCHOR_EPSILON = 1e-9;
 const clamp = (n: number) => Math.min(.13, Math.max(-.13, n));
 const healthyHand = (hand: HandFrame): hand is NonNullable<HandFrame> => !!hand &&
   hand.confidence >= .8 && [hand.confidence, hand.thumb.x, hand.thumb.y, hand.index.x, hand.index.y]
@@ -90,11 +91,16 @@ export function createLiveSceneGrab(
     if (previous) {
       cursor({ ...center, grabbed: true });
       const dx = center.x - previous.x, dy = center.y - previous.y;
-      // Anchor to the last applied position so steady, small intentional steps add up.
-      // No extra frame wait or extrapolation; release/loss discards the anchor.
-      if (Math.hypot(dx, dy) < GRAB_NOISE_RADIUS) return "holding";
-      previous = center;
-      publish({ selection: null, yaw: clamp(dx * gain), pitch: clamp(dy * gain), lost: false });
+      const travel = Math.hypot(dx, dy);
+      // Ignore roundoff at the permitted edge so repeated identical samples stay idle.
+      if (travel <= GRAB_NOISE_RADIUS + GRAB_ANCHOR_EPSILON) return "holding";
+      // Move the anchor only by the distance beyond the noise radius. A near-boundary
+      // sample no longer applies the entire dead zone as a step or snaps the anchor
+      // across it. Sustained movement still accumulates, with no extra frame wait.
+      const fraction = (travel - GRAB_NOISE_RADIUS) / travel;
+      const moveX = dx * fraction, moveY = dy * fraction;
+      previous = { x: previous.x + moveX, y: previous.y + moveY };
+      publish({ selection: null, yaw: clamp(moveX * gain), pitch: clamp(moveY * gain), lost: false });
       return "action";
     } else {
       closeCount = distance <= .055 ? closeCount + 1 : 0;
