@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { fetchEvolutionSnapshot } from "../src/components/evolutionReviewSnapshot.ts";
-import { compareVisibleDraft } from "../src/components/evolutionDraftComparison.ts";
+import { compareVisibleDraft } from "../src/components/compareEvolutionDraftEvidence.ts";
 
 const id = n => n.toString(16).padStart(64, "0");
 const sha = "f".repeat(64);

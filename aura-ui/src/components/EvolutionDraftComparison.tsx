@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { compareVisibleDraft, type DraftComparison } from "./evolutionDraftComparison";
+import { compareVisibleDraft, type DraftComparison } from "./compareEvolutionDraftEvidence";
 import type { ReadyReview } from "./evolutionReviewDelta";
 
 const status = {
