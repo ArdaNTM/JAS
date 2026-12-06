@@ -19,11 +19,15 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   const report = JSON.parse(output);
   assert.equal(report.comparedToAstra, false);
   assert.deepEqual(report.results.find(t => t.id === "ES-024").actual.profiles.map(p => p.concave), [false, true]);
-  assert.equal(report.results.length, 82);
+  assert.equal(report.results.length, 83);
+  const contour = report.results.find(t => t.id === "ES-083").actual;
+  assert.ok(contour.bytes > 1 && contour.bytes <= 1024);
+  assert.deepEqual(contour.extentsMm, [[40.25, 30, 4.5], [40.25, 30, 7.25]]);
+  assert.ok(contour.intactSource && contour.exactPointOrder);
   assert.deepEqual(report.results.find(t => t.id === "ES-025").actual, { rejectedCrossing: true, topCapMm2: 840, sizeMm: [40, 30, 4], triangles: 16 });
   assert.equal(report.results.length, engineeringTasks.length);
   assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 41);
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 41);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 42);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");

@@ -1,3 +1,4 @@
+import { encodeContourProject, readContourProject } from "../src/spatial/localContourProject.ts";
 import { makeContourPlate, reviewContourPlate } from "../src/spatial/localContourPlate.ts";
 import { completeViewportPick, scopeViewportEditTarget, viewportEditPart } from "../src/spatial/primitiveViewportPick.ts";
 import { appliedPrimitiveWireframes } from "../src/spatial/primitiveInteractiveView.ts";
@@ -1260,6 +1261,40 @@ const cases = {
       model.geometry.dispose(); model.material.dispose();
       if (previous === undefined) delete globalThis.FileReader; else globalThis.FileReader = previous;
     }
+  },
+
+  async "ES-083"() {
+    const source = reviewContourPlate("0; 0\n40,25; 0\n40,25; 30\n20; 12\n0; 30", "4,5");
+    assert.equal(source.kind, "ready");
+    const saved = encodeContourProject(source.plate);
+    const file = new File([saved], "plaka.json");
+    const loaded = await readContourProject(file);
+    assert.deepEqual(loaded.plate, source.plate);
+    assert.equal(loaded.depthText, "4,5");
+    const edited = reviewContourPlate(loaded.pointsText, "7,25");
+    assert.equal(edited.kind, "ready");
+    assert.equal(await file.text(), saved);
+    assert.equal(file.size < 1024, true);
+    assert.deepEqual(edited.plate.points, loaded.plate.points);
+    const previous = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const extentsMm = [];
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      for (const plate of [loaded.plate, edited.plate]) {
+        const model = makeContourPlate(plate);
+        try {
+          const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(model), "");
+          scene.updateMatrixWorld(true);
+          extentsMm.push(new Box3().setFromObject(scene).getSize(new Vector3()).toArray()
+            .map(value => Math.round(value * 1e6) / 1000));
+        } finally { model.geometry.dispose(); model.material.dispose(); }
+      }
+      assert.deepEqual(extentsMm, [[40.25, 30, 4.5], [40.25, 30, 7.25]]);
+      return { bytes: file.size, extentsMm, intactSource: true, exactPointOrder: true };
+    } finally { if (previous === undefined) delete globalThis.FileReader; else globalThis.FileReader = previous; }
   },
 
 };

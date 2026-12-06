@@ -1,8 +1,8 @@
 import { ExtrudeGeometry, Mesh, MeshStandardMaterial, Shape } from "three";
 
 type Point = readonly [number, number]; // hundredths of a millimetre
-type Plate = Readonly<{ points: readonly Point[]; thickness: number; areaMm2: number }>;
-type PlateReview = Readonly<{ kind: "ready"; plate: Plate }> | Readonly<{ kind: "format" | "outline" | "thickness" }>;
+export type ContourPlate = Readonly<{ points: readonly Point[]; thickness: number; areaMm2: number }>;
+type PlateReview = Readonly<{ kind: "ready"; plate: ContourPlate }> | Readonly<{ kind: "format" | "outline" | "thickness" }>;
 
 const decimal = "-?(?:0|[1-9][0-9]{0,2})(?:[,.][0-9]{1,2})?";
 const pair = new RegExp(`^(${decimal}) *; *(${decimal})$`, "u");
@@ -53,7 +53,7 @@ export function reviewContourPlate(raw: string, depth: string): PlateReview {
   return { kind: "ready", plate: { points: area > 0 ? points : points.slice().reverse(), thickness, areaMm2 } };
 }
 
-export function makeContourPlate(plate: Plate) {
+export function makeContourPlate(plate: ContourPlate) {
   const outline = new Shape();
   const meters = ([x, y]: Point) => [x * .00001, y * .00001] as const;
   outline.moveTo(...meters(plate.points[0]));
