@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T13:05:40.481546+00:00",
-  "git_commit": "b36e638af0cd06fe27aae96553fd06e7227f84cc",
+  "generated_at": "2026-12-06T13:38:44.215923+00:00",
+  "git_commit": "c1a0c1e9ea2465e3e52ea41854c2d7976e1af03d",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:3d7c8758f00e2c1290d4785590c47d0fc81c6f2a845bca148a7e6c9b3c58e167",
-  "file_count": 704,
+  "release_digest": "sha256:ac07ab1fdf21d7890cc05388ca217f1f05a75d4938b36716efcd3eb1a0210f8f",
+  "file_count": 705,
   "files": [
     {
       "path": ".gitattributes",
@@ -274,7 +274,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "89c5c996dc76ba5c0f78ecf86c2124613ebc17fbfbd171949ca32a5de311e28c"
+      "sha256": "ea86ef3186da3b453df8156d60e124384ffde5ff7eea2b3c3a62f102fa4f9656"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -863,6 +863,10 @@
     {
       "path": "aura-ui/src/spatial/sceneHandTiming.ts",
       "sha256": "f2a196cc77b108c96d53acdfaa9e8a472e103a1fde67a7e8a60047b7a6eb7baa"
+    },
+    {
+      "path": "aura-ui/src/spatial/sceneInputOwnership.ts",
+      "sha256": "5e7e6997d534b3c66e7213ece3067213d64a1b34349413f7ec415a272c3e34b2"
     },
     {
       "path": "aura-ui/src/spatial/turkishMeasure.ts",
