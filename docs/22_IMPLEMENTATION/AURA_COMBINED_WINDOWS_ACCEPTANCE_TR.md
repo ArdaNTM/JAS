@@ -63,3 +63,7 @@ Adayın arayüzü ile AURA Çekirdeği aynı commit’ten olmalı. Çalışan s�
 İzinli test kopyasında açık yerel panelle Ctrl + Alt + H yap, Tab ile paneldeki “Klavye ile taşı” düğmesine gel ve Enter’a bas. Ok tuşları aynı ekranda hareket ettirmeli; Shift ile adım küçülmeli. Kenarda durmalı ve “Ekran sınırına ulaşıldı” görünmeli. Esc ile taşıma kipinden çık ve tekrar ok tuşuna bas: panel artık taşınmamalı. Yeniden girip Tab ile sonraki kontrole geçmenin de kipi kapattığını doğrula. Fareyle sürükleme mevcut davranışını korur; iki yöntem aynı anda paneli oynatmamalı. Katmanı kapatınca tıklamalar yine masaüstüne geçmeli. Bu turda kamera veya mikrofon gerekmez.
 
 Otomatik sınamada gerçek Electron IPC işleyicisi taklit ekranlarla, daraltılmış koordinatlar ve ekran kimliği kontrolüyle; gerçek Türkçe düğme ise Vite sunucu görünümüyle sınandı. Windows’ta yerel odak ve karma ekran ölçeği doğrulaması bekliyor.
+
+## Panel yerleşimini geri alma
+
+Etkileşimi açıp bir paneli kaydır. Panelde **Konumu sıfırla** seçildiğinde içerik korunmalı ve panel, bulunduğu ekrandaki başlangıç yuvasına dönmeli. **Konumu geri al** önceki konumu bir kez geri getirir. Yeniden taşıma veya ekran değişikliği eski konumu geçersiz kılar. İkinci bir ekran bağlıysa diğer panelin yerleşimi değişmemeli. Otomatik sınama Electron ekran olaylarını taklit eder; gerçek Windows odağı ve karma ölçekli ekranlar ayrıca bekliyor.
