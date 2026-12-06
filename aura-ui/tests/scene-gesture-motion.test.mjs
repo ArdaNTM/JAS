@@ -53,20 +53,22 @@ test("stationary pinch jitter cannot rotate the scene but the cursor stays live"
   assert.notDeepEqual(cursors[3], cursors[4]);
 });
 
-test("slow movement crosses the noise radius without losing deltas or crossing a lost grab", () => {
+test("slow movement tracks within one noise radius and never crosses a lost grab", () => {
   const events = [];
   const control = createLiveSceneGrab(change => events.push(change));
   for (let i = 0; i < 3; i++) control.consume([pinched(.5)]);
   for (const dx of [.001, .002, .004]) control.consume([pinched(.5 + dx)]);
   assert.equal(events.length, 2);
-  assert.ok(Math.abs(events[1].yaw - .012) < 1e-8);
+  assert.ok(Math.abs(events[1].yaw - .003) < 1e-8);
+  assert.equal(control.consume([pinched(.505)]), "action");
+  assert.ok(Math.abs(events[2].yaw - .003) < 1e-8);
   assert.equal(control.consume([pinched(.505)]), "holding");
   assert.equal(control.consume([]), "searching");
   for (let i = 0; i < 3; i++) control.consume([pinched(.7)]);
-  assert.equal(events.length, 3);
-  assert.equal(events[2].yaw, 0);
+  assert.equal(events.length, 4);
+  assert.equal(events[3].yaw, 0);
   assert.equal(control.consume([pinched(.74)]), "action");
-  assert.ok(Math.abs(events[3].yaw - .12) < 1e-8);
+  assert.ok(Math.abs(events[4].yaw - .111) < 1e-8);
 });
 
 function pinched(x, y = .5) {
@@ -172,4 +174,57 @@ test("one-clock draw continues a fresh bounded tail and discards it immediately 
   drawAt(270);
   assert.equal(visible, partlyVisible);
   assert.equal(pending, null);
+});
+
+test("held near-threshold jitter does not generate full rotation steps through detection and drawing", async () => {
+  const { createOfflineSceneHandSession } = await import("../src/spatial/offlineSceneHandSession.ts");
+  let time = 0, x = .5, opening = .03, visible = 0, selections = 0, queuedFrame = null;
+  const motion = createSceneGestureMotion(change => {
+    if (change.selection) selections++;
+    visible += Math.abs(change.yaw);
+  });
+  const scene = createAstralFrameScheduler({
+    request: draw => { queuedFrame = draw; return time; },
+    cancel: () => { queuedFrame = null; },
+    hidden: () => false, staticFrame: () => !motion.pending(),
+  }, now => motion.advance(now));
+  const grab = createLiveSceneGrab(change => {
+    if (motion.observe(change, time)) scene.invalidate();
+  }, cursor => { if (!cursor?.grabbed) motion.reset(); });
+  const detector = createOfflineSceneHandSession({
+    allowed: () => true, clock: () => time,
+    detect: async () => {
+      const points = Array.from({ length: 21 }, () => [x, .5]);
+      points[4] = [x - opening / 2, .5]; points[8] = [x + opening / 2, .5];
+      return { schema: "aura.offline-hand-observations.v1", hands: [{ confidence: .96, points }] };
+    },
+    publish: hands => grab.consume(hands),
+  });
+  const sample = async (now, center, gap = .03) => {
+    time = now; x = center; opening = gap;
+    assert.equal(await detector.submit({ close() {} }, now), true);
+  };
+  const drain = now => {
+    for (const delay of [16, 32, 48, 64, 80]) {
+      const draw = queuedFrame; queuedFrame = null;
+      draw?.(now + delay);
+    }
+  };
+  assert.equal(detector.start(), true);
+  for (const t of [0, 100, 200]) await sample(t, .5);
+  for (const [t, center] of [[300, .5032], [390, .4968], [512, .5032], [607, .4968]]) {
+    await sample(t, center);
+    drain(t);
+  }
+  assert.equal(selections, 1);
+  assert.ok(Math.abs(visible - .0042) < 1e-8, `total visible angular travel: ${visible}`);
+  const before = visible;
+  await sample(710, .53);
+  drain(710);
+  assert.ok(visible - before > .08, "deliberate continuous drag still rotates the scene");
+  await sample(820, .55);
+  const beforeRelease = visible;
+  await sample(910, .55, .12);
+  drain(910);
+  assert.equal(visible, beforeRelease, "pinch release drops the undrawn tail");
 });
