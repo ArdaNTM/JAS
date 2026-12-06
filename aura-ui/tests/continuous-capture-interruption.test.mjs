@@ -11,7 +11,7 @@ import { stageVoiceReview } from "../src/voice/reviewTranscript.ts";
 import { reviewContourPlate } from "../src/spatial/localContourPlate.ts";
 import { startContourRevision } from "../src/spatial/localContourRevision.ts";
 import { applyContourSpeech, reviewContourSpeech } from "../src/spatial/contourSpeechReview.ts";
-import { CONTINUOUS_CAPTURE_INTERRUPTED_TR, watchContinuousCapture } from "../src/voice/continuousCaptureLifetime.ts";
+import { CONTINUOUS_CAPTURE_INTERRUPTED_TR, CONTINUOUS_PCM_PAUSED_TR, watchContinuousCapture } from "../src/voice/continuousCaptureLifetime.ts";
 
 const read = file => readFileSync(new URL(file, import.meta.url), "utf8");
 
@@ -57,7 +57,7 @@ test("actual continuous voice hook releases the microphone on unexpected stop an
       return { getTracks: () => [track], getAudioTracks: () => [track] };
     },
   } });
-  setGlobal("AudioContext", class {
+  setGlobal("AudioContext", class extends EventTarget {
     createMediaStreamSource() { return { connect() {}, disconnect() { ++disconnects; } }; }
     createAnalyser() { return { fftSize: 0, getFloatTimeDomainData(samples) { samples.fill(energy); } }; }
     async close() { ++closes; }
@@ -82,7 +82,7 @@ test("actual continuous voice hook releases the microphone on unexpected stop an
   const require = name => ({
     react: fakeReact,
     "./continuousPcmClip": pcmClips,
-    "./continuousCaptureLifetime": { CONTINUOUS_CAPTURE_INTERRUPTED_TR, watchContinuousCapture },
+    "./continuousCaptureLifetime": { CONTINUOUS_CAPTURE_INTERRUPTED_TR, CONTINUOUS_PCM_PAUSED_TR, watchContinuousCapture },
     "./continuousVoiceSession": { createContinuousVoiceSessions },
     "./localOneWayRecordingSupport": { CONTINUOUS_RECORDING_MISMATCH_TR, CONTINUOUS_RECORDING_UNAVAILABLE_TR,
       localContinuousRecordingSupport, localRecordingMime },
@@ -240,11 +240,16 @@ test("actual continuous voice hook releases the microphone on unexpected stop an
     // using fake tracks, AudioContext time and transferable synthetic samples.
     setGlobal("location", { href: "http://127.0.0.1:5173/?auraHud=1" });
     const NativeMock = globalThis.AudioContext;
-    const nodes = [];
-    let moduleGate, portCloses = 0, nodeDisconnects = 0;
+    const nodes = [], contexts = [];
+    let moduleGate, resumeGate, startState = "running", portCloses = 0, nodeDisconnects = 0;
     setGlobal("AudioContext", class extends NativeMock {
+      state = startState;
       sampleRate = 16000;
       destination = {};
+      constructor() { super(); contexts.push(this); }
+      resume() { return resumeGate?.promise ?? Promise.resolve(); }
+      changeState(state) { this.state = state; this.dispatchEvent(new Event("statechange")); }
+      async close() { await super.close(); this.changeState("closed"); }
       get currentTime() { return now / 1000; }
       get audioWorklet() { return {
         addModule(path) {
@@ -309,13 +314,49 @@ test("actual continuous voice hook releases the microphone on unexpected stop an
     assert.equal(requests, requestsBeforeSetup, "late module resolution never requests permission");
 
     moduleGate = null;
+    startState = "suspended";
+    let resolveResume;
+    resumeGate = { promise: new Promise(resolve => { resolveResume = resolve; }) };
+    const waitingForResume = render().start();
+    assert.equal(requests, requestsBeforeSetup, "resume must not hold a microphone track");
+    resolveResume(); // Some hosts resolve without actually establishing a running graph.
+    await waitingForResume;
+    assert.equal(render().active, false);
+    assert.equal(render().problem, CONTINUOUS_PCM_PAUSED_TR);
+    assert.equal(requests, requestsBeforeSetup);
+
+    startState = "running";
+    resumeGate = null;
     await render().start();
     assert.equal(nodes.length, 2);
-    runFrame(9000, .1);
-    for (let at = 9100; at <= 9400; at += 100) emitBlock(nodes[1], at);
-    runFrame(9400, .1);
-    for (let at = 9500; at <= 9800; at += 100) emitBlock(nodes[1], at);
-    runFrame(10050, 0);
+    const currentContext = contexts.at(-1);
+    contexts[0].changeState("interrupted");
+    assert.equal(render().active, true, "old audio context cannot stop the replacement");
+    runFrame(8100, .1);
+    for (let at = 8200; at <= 8500; at += 100) emitBlock(nodes[1], at);
+    runFrame(8500, .1);
+    for (let at = 8600; at <= 8900; at += 100) emitBlock(nodes[1], at);
+    runFrame(9150, 0);
+    const interruptedRequest = pending;
+    const tracksBeforeSuspend = releases;
+    currentContext.changeState("suspended");
+    assert.deepEqual([render().active, render().processing, render().problem, releases, callbacks.size],
+      [false, false, CONTINUOUS_PCM_PAUSED_TR, tracksBeforeSuspend + 1, 0]);
+    assert.ok(interruptedRequest.signal.aborted);
+    interruptedRequest.resolve({ text: "Bu askıya alınan oturum öneri oluşturmamalı." });
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.deepEqual(recognized, [freshCommand]);
+    currentContext.changeState("running");
+    assert.equal(render().active, false, "an old graph resuming must not re-open audio");
+
+    await render().start();
+    assert.equal(nodes.length, 3);
+    runFrame(10000, .1);
+    for (let at = 10100; at <= 10400; at += 100) emitBlock(nodes[2], at);
+    runFrame(10400, .1);
+    for (let at = 10500; at <= 10800; at += 100) emitBlock(nodes[2], at);
+    runFrame(11050, 0);
     voiceReview = null;
     const latestCommand = "Seçili köşeyi X 55 Y 37 milimetreye taşı.";
     pending.resolve({ text: latestCommand });
@@ -325,7 +366,7 @@ test("actual continuous voice hook releases the microphone on unexpected stop an
     assert.deepEqual(voiceReview, { text: latestCommand, source: "continuous" });
     assert.equal(recorders.length, 7); // No old or browser recording path for worklet sessions.
     render().stop();
-    assert.deepEqual([portCloses, nodeDisconnects], [2, 2]);
+    assert.deepEqual([portCloses, nodeDisconnects], [3, 3]);
   } finally {
     for (const [key, descriptor] of globals) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);

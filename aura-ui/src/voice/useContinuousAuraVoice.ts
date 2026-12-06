@@ -1,5 +1,5 @@
 import { createContinuousPcmClips, localContinuousPcmSupport, PCM_CLIP_SETUP_FAILED_TR } from "./continuousPcmClip";
-import { CONTINUOUS_CAPTURE_INTERRUPTED_TR, watchContinuousCapture } from "./continuousCaptureLifetime";
+import { CONTINUOUS_CAPTURE_INTERRUPTED_TR, CONTINUOUS_PCM_PAUSED_TR, watchContinuousCapture } from "./continuousCaptureLifetime";
 import { CONTINUOUS_RECORDING_MISMATCH_TR, CONTINUOUS_RECORDING_UNAVAILABLE_TR,
   localContinuousRecordingSupport, localRecordingMime } from "./localOneWayRecordingSupport";
 import { createContinuousVoiceSessions } from "./continuousVoiceSession";
@@ -21,6 +21,7 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const releasePcmRef = useRef<(() => void) | null>(null);
   const unsubscribeCaptureRef = useRef<(() => void) | null>(null);
+  const unsubscribePcmContextRef = useRef<(() => void) | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
@@ -39,6 +40,8 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
     frameRef.current = null;
     unsubscribeCaptureRef.current?.();
     unsubscribeCaptureRef.current = null;
+    unsubscribePcmContextRef.current?.();
+    unsubscribePcmContextRef.current = null;
     releasePcmRef.current?.();
     releasePcmRef.current = null;
     const recorder = recorderRef.current;
@@ -82,16 +85,31 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
     setProblem(null);
     try {
       const pcmContext = pcm ? new pcm.Context() : null;
+      const pcmRunning = () => {
+        if (!session.current()) return false;
+        if (pcmContext && pcmContext.state !== "running") {
+          stop();
+          setProblem(CONTINUOUS_PCM_PAUSED_TR);
+          return false;
+        }
+        return true;
+      };
       if (pcm && pcmContext) {
         audioContextRef.current = pcmContext;
         try {
-          // A hanging or failed module load must not hold any microphone track.
+          // Resume from the explicit start gesture, before requesting a track.
+          // An unavailable graph or stalled setup must not hold the microphone.
+          if (pcmContext.state === "suspended") await pcmContext.resume();
+          if (!pcmRunning()) return;
+          const stateChanged = () => { pcmRunning(); };
+          pcmContext.addEventListener("statechange", stateChanged);
+          unsubscribePcmContextRef.current = () => pcmContext.removeEventListener("statechange", stateChanged);
           await pcmContext.audioWorklet.addModule(pcm.asset);
         } catch {
           if (session.current()) { stop(); setProblem(PCM_CLIP_SETUP_FAILED_TR); }
           return;
         }
-        if (!session.current()) return;
+        if (!pcmRunning()) return;
       }
       const options = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } };
       const stream = await mediaDevices.getUserMedia(options);
@@ -100,6 +118,7 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
         return;
       }
       streamRef.current = stream;
+      if (!pcmRunning()) return;
       const audioContext = pcmContext ?? new AudioContext();
       audioContextRef.current = audioContext;
       const source = audioContext.createMediaStreamSource(stream);
@@ -138,13 +157,12 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
           unsubscribeCaptureRef.current = capture.unsubscribe;
           if (!capture.verifyLive()) return;
           node.port.onmessage = event => {
-            if (session.current()) clips.add(event.data, audioContext.currentTime * audioContext.sampleRate);
+            if (pcmRunning()) clips.add(event.data, audioContext.currentTime * audioContext.sampleRate);
           };
           source.connect(node);
           // The worklet leaves all output samples at zero; never replay the mic.
           node.connect(audioContext.destination);
-          if (audioContext.state === "suspended") await audioContext.resume();
-          if (!session.current()) return;
+          if (!pcmRunning()) return;
           makeUtterance = (startAt, endAt, now) => {
             const frame = audioContext.currentTime * audioContext.sampleRate;
             const toFrame = (at: number) => frame + (at - now) * audioContext.sampleRate / 1000;
@@ -196,7 +214,7 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
       const END_SILENCE_MS = 650;
       const MAX_UTTERANCE_MS = 7500;
       const tick = () => {
-        if (!session.current() || !analyserRef.current) return;
+        if (!pcmRunning() || !analyserRef.current) return;
         analyserRef.current.getFloatTimeDomainData(samples);
         publishSpectrum();
         let energy = 0;
