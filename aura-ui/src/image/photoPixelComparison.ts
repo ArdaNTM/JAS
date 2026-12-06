@@ -50,7 +50,8 @@ export function measureNewPhotoClipping(original: Uint8ClampedArray, edited: Uin
 
 /** One color pipeline for actual preview and export; the optional mask is display-only. */
 function drawView(canvas: HTMLCanvasElement, source: ImageData, settings: PhotoAdjustments,
-  view: PhotoComparisonView, splitPercent: number, color: typeof adjustPhoto) {
+  view: PhotoComparisonView, splitPercent: number, color: typeof adjustPhoto,
+  leftColor?: (source: ImageData) => ReturnType<typeof adjustPhoto>) {
   const { width, height } = source;
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1
       || width > MAX_EDGE || height > MAX_EDGE || source.data.length !== width * height * 4
@@ -68,9 +69,12 @@ function drawView(canvas: HTMLCanvasElement, source: ImageData, settings: PhotoA
     // Both sides use the same decoded, bounded pixel grid. Replace the left
     // columns, including source alpha, rather than compositing over the edit.
     const leftBytes = Math.round(width * splitPercent / 100) * 4;
-    for (let row = 0; row < height && leftBytes > 0; row++) {
-      const start = row * width * 4;
-      output.data.set(source.data.subarray(start, start + leftBytes), start);
+    if (leftBytes > 0) {
+      const left = leftColor?.(source) ?? source.data;
+      for (let row = 0; row < height; row++) {
+        const start = row * width * 4;
+        output.data.set(left.subarray(start, start + leftBytes), start);
+      }
     }
   }
   context.putImageData(output, 0, 0);
@@ -82,23 +86,35 @@ export function drawPhotoComparison(canvas: HTMLCanvasElement, source: ImageData
   return drawView(canvas, source, settings, view, splitPercent, adjustPhoto);
 }
 
-/** One bounded, display-only raster per mounted studio, not per divider position. */
+type Raster = { source: ImageData; settings: PhotoAdjustments; pixels: ReturnType<typeof adjustPhoto> };
+export type PhotoComparisonReference = Readonly<{ source: ImageData; settings: PhotoAdjustments }>;
+
+/** At most two bounded, display-only rasters per mounted studio, neither exported. */
 export function createPhotoComparisonRenderer() {
-  let cached: { source: ImageData; settings: PhotoAdjustments; edited: ReturnType<typeof adjustPhoto> } | null = null;
+  let edited: Raster | null = null, pinned: Raster | null = null;
+  const clear = () => { edited = null; pinned = null; };
   return {
-    clear() { cached = null; },
-    draw(canvas: HTMLCanvasElement, source: ImageData, settings: PhotoAdjustments, view: PhotoComparisonView, splitPercent: number) {
+    clear,
+    draw(canvas: HTMLCanvasElement, source: ImageData, settings: PhotoAdjustments, view: PhotoComparisonView,
+      splitPercent: number, reference?: PhotoComparisonReference | null) {
       if (view !== "split") {
-        cached = null;
+        clear();
         return drawPhotoComparison(canvas, source, settings, view);
       }
-      if (!cached || cached.source !== source || cached.settings !== settings) cached = null;
+      const baseline = reference?.source === source ? reference.settings : null;
+      if (edited?.source !== source || edited?.settings !== settings) edited = null;
+      if (pinned?.source !== source || pinned?.settings !== baseline) pinned = null;
       return drawView(canvas, source, settings, view, splitPercent, (data, current, dimensions) => {
-        if (cached) return cached.edited;
-        const edited = adjustPhoto(data, current, dimensions);
-        cached = { source, settings, edited };
-        return edited;
-      });
+        if (edited) return edited.pixels;
+        const pixels = pinned?.settings === settings ? pinned.pixels : adjustPhoto(data, current, dimensions);
+        edited = { source, settings, pixels };
+        return pixels;
+      }, baseline ? image => {
+        if (pinned) return pinned.pixels;
+        const pixels = baseline === settings && edited ? edited.pixels : adjustPhoto(image.data, baseline, image);
+        pinned = { source, settings: baseline, pixels };
+        return pixels;
+      } : undefined);
     },
   };
 }

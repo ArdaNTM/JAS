@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { createPhotoComparisonRenderer, encodeEditedPhoto, type PhotoClippingStats, type PhotoComparisonView, type PhotoDifferenceStats } from "../image/photoPixelComparison";
+import { createPhotoComparisonRenderer, encodeEditedPhoto, type PhotoClippingStats, type PhotoComparisonReference, type PhotoComparisonView, type PhotoDifferenceStats } from "../image/photoPixelComparison";
 import { DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, readPhotoHeader, type PhotoMode } from "../image/offlinePhoto";
 import { addPhotoAdjustment, beginPhotoHistory, closePhotoAdjustmentGroup, DEFAULT_PHOTO_ADJUSTMENTS,
   stepPhotoAdjustment } from "../image/photoAdjustmentHistory";
@@ -38,8 +38,8 @@ export function PhotoClippingControl({ show, busy, onToggle, stats }: {
   </section>;
 }
 
-export function PhotoSplitControl({ show, busy, percent, onToggle, onMove }: {
-  show: boolean; busy: boolean; percent: number; onToggle: (value: boolean) => void; onMove: (value: number) => void;
+export function PhotoSplitControl({ show, busy, percent, pinned = false, onToggle, onMove }: {
+  show: boolean; busy: boolean; percent: number; pinned?: boolean; onToggle: (value: boolean) => void; onMove: (value: number) => void;
 }) {
   return <section aria-label="Önce ve sonra karşılaştırması" className="space-y-1">
     <label className="block"><input type="checkbox" checked={show} disabled={busy}
@@ -47,14 +47,27 @@ export function PhotoSplitControl({ show, busy, percent, onToggle, onMove }: {
     {show && <>
       <label className="block">Ayırıcı konumu: %{percent}
         <input className="block w-full" type="range" min={0} max={100} step={1} value={percent}
-          aria-valuetext={`Sol tarafta yüzde ${percent} önce, sağ tarafta yüzde ${100 - percent} sonra`}
+          aria-valuetext={`Sol tarafta yüzde ${percent} ${pinned ? "sabitlenen düzenleme" : "önce"}, sağ tarafta yüzde ${100 - percent} ${pinned ? "güncel düzenleme" : "sonra"}`}
           disabled={busy} onChange={event => {
             const next = event.currentTarget.valueAsNumber;
             if (!busy && Number.isInteger(next) && next >= 0 && next <= 100) onMove(next);
           }} />
       </label>
-      <p>Sol taraf önceki, sağ taraf düzenlenmiş hâli gösterir. İkisi aynı piksel hizasında ve aynı saydamlıktadır. PNG kopyasının tamamı düzenlenmiş hâlidir.</p>
+      <p>{pinned ? "Sol taraf sabitlenen düzenlemeyi, sağ taraf güncel düzenlemeyi gösterir." : "Sol taraf önceki, sağ taraf düzenlenmiş hâli gösterir."} İkisi aynı piksel hizasında ve aynı saydamlıktadır. PNG kopyasının tamamı güncel düzenlemeyi içerir.</p>
     </>}
+  </section>;
+}
+
+export function PhotoReferenceControls({ busy, pinned, same, onPin, onClear }: {
+  busy: boolean; pinned: boolean; same: boolean; onPin: () => void; onClear: () => void;
+}) {
+  return <section aria-label="Karşılaştırma referansı" className="space-y-1">
+    <button type="button" disabled={busy || same} onClick={() => { if (!busy && !same) onPin(); }}>
+      {pinned ? "Güncel düzenlemeyi referans yap" : "Güncel düzenlemeyi sabitle"}
+    </button>
+    {pinned && <button type="button" disabled={busy} onClick={() => { if (!busy) onClear(); }}>Sol tarafta orijinali göster</button>}
+    <p role="status">{pinned ? (same ? "İki taraf aynı düzenlemede. Farkı görmek için yeni bir ayar yap." :
+      "Sabitlenen düzenleme yalnız karşılaştırmada kullanılıyor.") : "Sol taraf orijinali gösteriyor."}</p>
   </section>;
 }
 
@@ -81,6 +94,8 @@ export default function OfflinePhotoStudio() {
   const [previewMode, setPreviewMode] = useState<PhotoComparisonView>("edited");
   const [splitPercent, setSplitPercent] = useState(50);
   const [comparisonRenderer] = useState(createPhotoComparisonRenderer);
+  const [reference, setReference] = useState<PhotoComparisonReference | null>(null);
+  const activeReference = reference?.source === source ? reference : null;
   const splitPosition = previewMode === "split" ? splitPercent : 50;
   const showSplit = previewMode === "split";
   const showDifference = previewMode === "difference";
@@ -104,16 +119,17 @@ export default function OfflinePhotoStudio() {
     const canvas = after.current;
     if (!source || !canvas) return;
     const frame = requestAnimationFrame(() => {
-      const current = comparisonRenderer.draw(canvas, source, settings, previewMode, splitPosition);
+      const current = comparisonRenderer.draw(canvas, source, settings, previewMode, splitPosition, activeReference);
       if (current) setComparison({ source, settings, mode: previewMode, ...current });
     });
     return () => cancelAnimationFrame(frame);
-  }, [source, settings, previewMode, splitPosition, comparisonRenderer]);
+  }, [source, settings, previewMode, splitPosition, comparisonRenderer, activeReference]);
 
   function clear() {
     comparisonRenderer.clear();
     generation.current++;
     setSource(null);
+    setReference(null);
     setPreviewMode("edited");
     setSplitPercent(50);
     setComparison(null);
@@ -147,6 +163,8 @@ export default function OfflinePhotoStudio() {
         const ctx = canvas.getContext("2d", { willReadFrequently: true });
         if (!ctx) throw new Error("Görsel düzenleme tuvali bu cihazda açılamadı.");
         ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        comparisonRenderer.clear();
+        setReference(null);
         setSource(ctx.getImageData(0, 0, canvas.width, canvas.height));
         setPreviewMode("edited");
         setSplitPercent(50);
@@ -219,13 +237,15 @@ export default function OfflinePhotoStudio() {
             <figcaption className="mt-1 text-slate-300">Önce</figcaption>
           </figure>
           <figure>
-            <canvas ref={after} aria-label={showClipping ? "Yeni renk kırpılması maskesi" : showDifference ? "Piksel farkı maskesi" : showSplit ? "Sol: önce, sağ: sonra" : "Düzenlenmiş önizleme"} role="img"
+            <canvas ref={after} aria-label={showClipping ? "Yeni renk kırpılması maskesi" : showDifference ? "Piksel farkı maskesi" : showSplit ? (activeReference ? "Sol: sabitlenen düzenleme, sağ: güncel düzenleme" : "Sol: önce, sağ: sonra") : "Düzenlenmiş önizleme"} role="img"
               className={"h-auto max-h-80 max-w-full rounded border border-cyan-950" + (showClipping || showDifference ? " bg-slate-950" : "")} />
             <figcaption className="mt-1 text-slate-300">{showClipping ? "Renk kırpılması" : showDifference ? "Fark görünümü" : showSplit ? "Önce ve sonra" : "Sonra"} · {source.width} × {source.height} piksel</figcaption>
           </figure>
         </div>
         <PhotoSplitControl show={showSplit} busy={busy} percent={splitPercent} onMove={setSplitPercent}
-          onToggle={show => setPreviewMode(show ? "split" : "edited")} />
+          pinned={Boolean(activeReference)} onToggle={show => setPreviewMode(show ? "split" : "edited")} />
+        {showSplit && <PhotoReferenceControls busy={busy} pinned={Boolean(activeReference)} same={activeReference?.settings === settings}
+          onPin={() => setReference({ source, settings })} onClear={() => setReference(null)} />}
         <PhotoDifferenceControl show={showDifference} busy={busy} stats={matchingComparison?.stats ?? null}
           onToggle={show => setPreviewMode(show ? "difference" : "edited")} />
         <PhotoClippingControl show={showClipping} busy={busy} stats={matchingComparison?.clipping ?? null}
