@@ -3,6 +3,7 @@ import LocalDeskShelf from "./LocalDeskShelf";
 import LocalPrimitivePlan from "./LocalPrimitivePlan";
 import LocalWindowPreview from "./LocalWindowPreview";
 import LocalGlbPreview from "./LocalGlbPreview";
+import LocalContourPlate from "./LocalContourPlate";
 import OfflinePhotoStudio from "./OfflinePhotoStudio";
 import LocalOrthographicEnvelope from "./LocalOrthographicEnvelope";
 
@@ -18,6 +19,6 @@ export default function LocalImageStudio({ shelfVoiceInput, onShelfVoiceInputUse
   return <>
     <LocalDeskShelf voiceInput={shelfVoiceInput} onVoiceInputUsed={onShelfVoiceInputUsed} />
     <LocalPrimitivePlan voiceInput={primitiveVoiceInput} onVoiceInputUsed={onPrimitiveVoiceInputUsed} {...plan} />
-    <LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /><LocalOrthographicEnvelope />
+    <LocalContourPlate /><LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /><LocalOrthographicEnvelope />
   </>;
 }

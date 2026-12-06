@@ -20,9 +20,10 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.equal(report.comparedToAstra, false);
   assert.deepEqual(report.results.find(t => t.id === "ES-024").actual.profiles.map(p => p.concave), [false, true]);
   assert.equal(report.results.length, 82);
+  assert.deepEqual(report.results.find(t => t.id === "ES-025").actual, { rejectedCrossing: true, topCapMm2: 840, sizeMm: [40, 30, 4], triangles: 16 });
   assert.equal(report.results.length, engineeringTasks.length);
-  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 42);
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 40);
+  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 41);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 41);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");
