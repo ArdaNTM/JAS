@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-05T22:36:53.087942+00:00",
-  "git_commit": "67ad5257a31f6ea392dbcbe0f4f35304cf2943d9",
+  "generated_at": "2026-12-06T00:06:24.691287+00:00",
+  "git_commit": "a21250315ab293aaeb8b5db98f668c7d49e9b5dd",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:c2dbd8730dfe62d1c5e5aa98c86943b4abf8f727bc9762685f715f0c7c676b52",
+  "release_digest": "sha256:d89dfa7a710d504f4a1ccf0737fe548128cb130c00dfb46062dcecd9302d52c5",
   "file_count": 640,
   "files": [
     {
@@ -114,7 +114,7 @@
     },
     {
       "path": "aura-ui/src/astral-hud.css",
-      "sha256": "8a7ad5d0c6d74e85382e89bc58576d21ef705fa0a7c276229b61a8b325fe690c"
+      "sha256": "4be3df9293eb8b353a9d4a9bec7a244d0d1b3b7bc81160a89f93b57911aea6ea"
     },
     {
       "path": "aura-ui/src/AuraJarvisBridge.tsx",
@@ -246,7 +246,7 @@
     },
     {
       "path": "aura-ui/src/components/EvolutionLocalArchiveCheck.tsx",
-      "sha256": "04531af7588454b68f8d2ff9f6e7ee79c485283defad5d42e3f81907e58e53d1"
+      "sha256": "ac1cfc64e8c648689cbb6163feb3d432968e48b987e2ce27584d7ecaf485b058"
     },
     {
       "path": "aura-ui/src/components/EvolutionReviewPanel.tsx",

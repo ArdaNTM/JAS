@@ -193,3 +193,19 @@
 @media (max-height:520px) {
   .astral-hologram[data-scene-focus="true"] .astral-hologram-viewport { height:clamp(245px,68vh,380px); }
 }
+
+/* Evolution's local file review uses opaque colors so the focus stroke is
+   measured against the actual surrounding surface, not a glass backdrop. */
+#root .evolution-archive-controls { --archive-surface:#102334; --archive-focus:#f3dd91; background:var(--archive-surface); }
+#root .astral-drawer .evolution-archive-target,#root .evolution-archive-controls input.evolution-archive-target {
+  background:var(--archive-surface); border:1px solid #6bacc4; border-radius:7px; color:#d5f4fb;
+}
+#root .evolution-archive-controls .evolution-archive-target:focus-visible {
+  outline:3px solid var(--archive-focus); outline-offset:2px; box-shadow:none;
+}
+#root .evolution-archive-target::file-selector-button {
+  background:#244253; color:#e7faff; border:0; border-right:1px solid #6bacc4; padding:.45rem .7rem;
+}
+@media (forced-colors: active) {
+  #root .evolution-archive-controls .evolution-archive-target:focus-visible { outline-color:Highlight; }
+}
