@@ -55,7 +55,7 @@ test("joint Windows candidate separates camera continuity from the full Turkish 
   reply.confirmSpeech();
   assert.deepEqual(timing, { firstTextMs: 220, completedTextMs: 610, firstSpeechDispatchMs: 650, firstSpeechResponseMs: 900 });
   assert.equal(gestures.snapshot().interrupted, 1);
-  assert.deepEqual(gestures.activeResetCounts(), { gap: 1, slow: 0, failure: 0, source: 0, timeout: 0 });
+  assert.deepEqual(gestures.activeResetCounts(), { gap: 1, slow: 0, failure: 0, source: 0, timeout: 0, pointer: 0 });
   reply.cancel();
   elapsed = 1000;
   reply.confirmSpeech();

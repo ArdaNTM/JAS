@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T14:06:48.365135+00:00",
-  "git_commit": "df5bc57666b98f02329bbf50794d16ad904ad2fd",
+  "generated_at": "2026-12-06T16:09:20.187335+00:00",
+  "git_commit": "fa200e26f34d45e518846586f658f68677b44da6",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:dd73d59f0d284c0aa996d51b0945873f24b9309cfc0b95a616b155914c975480",
+  "release_digest": "sha256:95199244a77e2d16b34dc4a28e6ec0db66dbc04b1dc250295c66095e2782320e",
   "file_count": 708,
   "files": [
     {
@@ -274,7 +274,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "ea86ef3186da3b453df8156d60e124384ffde5ff7eea2b3c3a62f102fa4f9656"
+      "sha256": "c09cb8bc29874cedfca20370cbd542628724056283d738b0b15d78cc21625bdd"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -478,7 +478,7 @@
     },
     {
       "path": "aura-ui/src/components/SceneCameraPreview.tsx",
-      "sha256": "a8a4bc7602f90090ea847225441455f03fd353cac59c27c46b69f5ad80f8948b"
+      "sha256": "3125f836fc0f15ed6282b74b1ae8e3f785cdfd0648432550722af8a38a96f9ce"
     },
     {
       "path": "aura-ui/src/components/sceneDrawingDensity.ts",
@@ -858,7 +858,7 @@
     },
     {
       "path": "aura-ui/src/spatial/sceneHandOutcomeWindow.ts",
-      "sha256": "8fc65bebea119e7b4831f6c56a061b65b13db87b6a34759dd2dde42f9ac00f94"
+      "sha256": "9171b9c0c2eca1b50201bff4e2eab42d78e048002d5437bcb90ab1f88ff65621"
     },
     {
       "path": "aura-ui/src/spatial/sceneHandPreview.ts",
@@ -870,7 +870,7 @@
     },
     {
       "path": "aura-ui/src/spatial/sceneInputOwnership.ts",
-      "sha256": "5e7e6997d534b3c66e7213ece3067213d64a1b34349413f7ec415a272c3e34b2"
+      "sha256": "032363ab73a4a561d461003385d71849846081bb33feb553b95b47ebd462f85c"
     },
     {
       "path": "aura-ui/src/spatial/turkishMeasure.ts",

@@ -418,6 +418,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     node.dataset.grabbed = String(cursor.grabbed);
     node.hidden = false;
   }
+  const handInputEpoch = useRef<() => object | null>(() => null);
   const queueLiveHand = useRef<(preview: HandPreview) => void>(() => {});
   const resetLiveHand = useRef<() => void>(() => {});
   const zoomLiveHand = useRef<(delta: number) => void>(() => {});
@@ -625,6 +626,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     const down = (event: PointerEvent) => {
       if (disposed || !active || document.hidden || !input.begin(event, id => canvas.setPointerCapture(id))) return;
       resetLiveHand.current();
+      paintHandCursor(null);
       canvas.style.cursor = "grabbing";
       invalidateScene.current();
     };
@@ -665,6 +667,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     const clearHandMotion = handMotion.reset;
     resetLiveHand.current = clearHandMotion;
     const handMayMove = () => !disposed && active && !document.hidden && input.acceptsHand();
+    handInputEpoch.current = () => handMayMove() ? input.handEpoch() : null;
     queueLiveHand.current = preview => {
       if (!handMayMove()) { clearHandMotion(); return; }
       const acceptedAt = performance.now();
@@ -879,6 +882,8 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       cameraReset.current = () => {};
       refreshDrawingDensity.current = () => {};
       handMotion.reset();
+      handInputEpoch.current = () => null;
+      paintHandCursor(null);
       queueLiveHand.current = () => {};
       zoomLiveHand.current = () => {};
       resetLiveHand.current = () => {};
@@ -1111,9 +1116,10 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
           <button type="button" className="astral-pill" onClick={() => setControlsScene(null)}>Paneli kapat</button>
         </div>
         <p>Paneli açmak kamerayı başlatmaz. Panel kapanınca görüntü ve el takibi durur. Sahneye odaklanmak bu paneli yalnızca aşağı taşır.</p>
-        <p>Fareyle sürüklerken el hareketleri modeli döndürmez veya yakınlaştırmaz.</p>
+        <p>Fareyle sürüklerken el hareketleri modeli döndürmez veya yakınlaştırmaz. Fareyi bıraktıktan sonra el kontrolü yeni karelerle yeniden başlar.</p>
         <SceneCameraPreview key={sceneKey}
           onCursor={paintHandCursor}
+          handInputEpoch={handInputEpoch}
           onGesture={change => { queueLiveHand.current(change); }}
           onGestureReset={() => { resetLiveHand.current(); }}
           onZoom={delta => { zoomLiveHand.current(delta); }} />
