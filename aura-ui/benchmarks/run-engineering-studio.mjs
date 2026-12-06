@@ -135,6 +135,48 @@ const cases = {
       else globalThis.FileReader = saved;
     }
   },
+  async "ES-023"() {
+    const { readLampPlanes, previewLampPlanes } = await import("../src/components/lampHorizontalSection.ts");
+    const title = "Masa lambası · mavi · ölçek %120 · abajur 1,40 model birimi";
+    const live = previewLampPlanes(title);
+    assert.ok(live);
+    assert.equal(previewLampPlanes(title + " · parçalar ayrı"), null);
+    const previousReader = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); });
+      }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const { scene } = await new GLTFLoader().parseAsync(
+        await exportCreativeGlb(makeCreativeScene("lamp-v1", title)), "");
+      const reopened = readLampPlanes(scene, 1.2);
+      assert.ok(reopened);
+      assert.deepEqual(reopened.map(row => row.id), ["lamba-taban", "lamba-govde", "lamba-abajur"]);
+      const expectedRadii = [
+        .48 + (.42 - .48) * (.055 / .13),
+        .085 + (.06 - .085) * (.72 / 1.24),
+        (.7 + .24 * 140 / 116) / 2,
+      ].map(value => value * 1.2);
+      const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} vs ${b}`);
+      for (const [i, row] of reopened.entries()) {
+        near(row.y, live[i].y);
+        near(row.profile.width, 2 * expectedRadii[i]);
+        near(row.profile.depth, 2 * expectedRadii[i]);
+        near(row.profile.area, 12 * expectedRadii[i] ** 2 * Math.sin(Math.PI / 12));
+        near(row.profile.area, live[i].profile.area);
+        near(row.profile.width, live[i].profile.width);
+      }
+      const round = value => Math.round(value * 1000) / 1000 || 0;
+      return { ids: reopened.map(row => row.id), heights: reopened.map(row => round(row.y)),
+        widths: reopened.map(row => round(row.profile.width)), areas: reopened.map(row => round(row.profile.area)),
+        reopenedGlb: true };
+    } finally {
+      if (previousReader === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = previousReader;
+    }
+  },
   async "ES-018"() {
     let source = changeLamp(null, parseLampDesign("Bir mavi masa lambası tasarla"));
     source = changeLamp(source, parseLampDesign("Modeli yüzde 20 büyüt"));
