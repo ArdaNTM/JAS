@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T23:05:07.593924+00:00",
-  "git_commit": "d05b8b8a3a702da3110018a7a947b6b409be5463",
+  "generated_at": "2026-12-06T23:38:00.296437+00:00",
+  "git_commit": "2334bbaa12cdc685da0425764cfd5efe645d2c77",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:6bd284e7a5110338e954defa3c7063e8d61b27a13d2c6fcc702c7d28ec141418",
+  "release_digest": "sha256:7b170ea293e87aa73ad78f9fcb0dcd74ce947197375230bff95aac5d0b7ae35e",
   "file_count": 741,
   "files": [
     {
@@ -442,7 +442,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalOrthographicEnvelope.tsx",
-      "sha256": "f38e7e1440a9ed03c29383d662ea46129d4b9f255d2b07d7b93f84f0d49150ad"
+      "sha256": "2bcd81df44083fa918765bb6811f3a49fd59a8089e4442d20c10a75c875cd7df"
     },
     {
       "path": "aura-ui/src/components/localPanelIntent.ts",
@@ -510,7 +510,7 @@
     },
     {
       "path": "aura-ui/src/components/OrthographicStillRegion.tsx",
-      "sha256": "5f3aeeb823a3e42694b5371deb24b33d23b10e9a1cbc4938df0fc2dd6de4e514"
+      "sha256": "41a628a5a3028eaeaf46d3fceec10f0f919815e734c8a715e1fdef5d71bfd681"
     },
     {
       "path": "aura-ui/src/components/PrimitiveInteractiveView.tsx",
@@ -898,7 +898,7 @@
     },
     {
       "path": "aura-ui/src/spatial/orthographicStill.ts",
-      "sha256": "701d694eda7cb22cd079dd228ea8b9783515d31cfa1992f1d1a6d41402fe3106"
+      "sha256": "6e1e54ea67b2ebe9b893191efe8ee2e4f9b8b02bf2951b620490b499838d4ce0"
     },
     {
       "path": "aura-ui/src/spatial/perforatedPlateProject.ts",
