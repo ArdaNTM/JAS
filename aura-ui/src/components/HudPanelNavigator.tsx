@@ -1,8 +1,9 @@
-import { useId, useState } from "react";
+import { useId, useState, type Ref } from "react";
 
-export default function HudPanelNavigator({ panels, onJump }: {
+export default function HudPanelNavigator({ panels, onJump, selectRef }: {
   panels: readonly { id: string; title: string }[];
   onJump: (id: string) => boolean;
+  selectRef?: Ref<HTMLSelectElement>;
 }) {
   const name = useId();
   const status = useId();
@@ -16,7 +17,7 @@ export default function HudPanelNavigator({ panels, onJump }: {
   }}>
     <label id={name} htmlFor={name + "-list"}>Bu ekrandaki paneller</label>
     <div>
-      <select id={name + "-list"} value={selected} aria-describedby={status}
+      <select id={name + "-list"} ref={selectRef} value={selected} aria-describedby={status}
         onChange={event => { setPicked(event.currentTarget.value); setMessage(""); }}>
         <option value="">Panel seçin</option>
         {panels.map((panel, i) => <option key={panel.id} value={panel.id}>{i + 1}. {panel.title}</option>)}

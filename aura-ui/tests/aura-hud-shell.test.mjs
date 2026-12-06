@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import { EventEmitter } from "node:events";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
+import { settleHudDismissal } from "../src/components/hudPanelFocus.ts";
 const main = readFileSync(new URL("../electron-main.cjs", import.meta.url), "utf8");
 const preload = readFileSync(new URL("../electron-preload.cjs", import.meta.url), "utf8");
 const start = readFileSync(new URL("../../scripts/start_aura.ps1", import.meta.url), "utf8");
@@ -204,6 +205,20 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.ok(moved.x >= -412 && moved.x + 210 <= -8);
   assert.ok(moved.y >= 108 && moved.y + 145 <= 382);
   assert.equal(windows.at(-1).ignores, false, "new monitor retains current interaction mode");
+
+  // Exercise the real Electron handler with controlled displays, then feed its
+  // actual pushed scene and acknowledgement through the renderer's focus gate.
+  const calls = [];
+  const attempt = { panelId, displayId: moved.displayId, phase: "pending", recoverFocus: true };
+  const focus = { stillInWindow: true, viewportHasFocus: true,
+    navigator: null, empty: { isConnected: true, focus: options => calls.push(options) } };
+  assert.equal(call("dismiss-panel", right, panelId), true);
+  assert.equal(right.last.panels.length, 0);
+  assert.equal(settleHudDismissal(attempt, right.last, focus), "waiting");
+  assert.deepEqual(calls, []);
+  assert.equal(settleHudDismissal({ ...attempt, phase: "confirmed" }, right.last, focus), "finished");
+  assert.deepEqual(calls, [{ preventScroll: true }]);
+
   shortcuts.get("Control+Alt+H")();
   assert.equal(windows.at(-1).ignores, true);
 });
@@ -220,6 +235,7 @@ test("production preload exposes only the narrow keyboard panel movement argumen
   }) });
   assert.equal(await desktop.hudNudgePanel("panel-id", "right", true), "moved");
   await desktop.hudPanelPlacement("panel-id", "reset");
+  await desktop.hudDismissPanel("panel-id");
   assert.deepEqual(calls, [["aura-hud-nudge-panel", "panel-id", "right", true],
-    ["aura-hud-panel-placement", "panel-id", "reset"]]);
+    ["aura-hud-panel-placement", "panel-id", "reset"], ["aura-hud-dismiss-panel", "panel-id"]]);
 });

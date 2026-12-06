@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T05:06:34.430321+00:00",
-  "git_commit": "789699477c7a9480933a8b8d9de1848afe9bb254",
+  "generated_at": "2026-12-06T05:38:14.246541+00:00",
+  "git_commit": "6b0688fd454366ca1cb0f6716d2661bddad7a882",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:7707bd7fa3f2f8ecc89c6d119cd4fb9f51baccb5e4df809b20421cabd2db735e",
+  "release_digest": "sha256:ddd4271215d54d1fa81b51e26b13e6ce7062c71a78e50f3b4f580c5213048e71",
   "file_count": 676,
   "files": [
     {
@@ -310,7 +310,7 @@
     },
     {
       "path": "aura-ui/src/components/hudPanelFocus.ts",
-      "sha256": "6e7c4782871b44c194958feccf4db29e64ccf94e410be35a8354bfeddf82cc79"
+      "sha256": "0fadf866fe30e6154202148a054c28d302b2488e09aa53ae57cb37fa43122cc0"
     },
     {
       "path": "aura-ui/src/components/HudPanelKeyboardMove.tsx",
@@ -318,7 +318,7 @@
     },
     {
       "path": "aura-ui/src/components/HudPanelNavigator.tsx",
-      "sha256": "17ffe65d77a09bf3fc7a5eb4d5f47d4572432f7473a1368d2ce5650fdaabfdf7"
+      "sha256": "b18a1d8cdc76fef651cecb3ad64b070d3de750d425d607f1cedd3cf51e1cde40"
     },
     {
       "path": "aura-ui/src/components/HudPanelPlacement.tsx",
@@ -594,11 +594,11 @@
     },
     {
       "path": "aura-ui/src/hud.css",
-      "sha256": "31edf38f3d663e496e79102a83f78d9d74207903ce8b0a9d723a03d97955d822"
+      "sha256": "b7025d7c095148680de8ce9bad6bd53836df56d1dc6c0222642ed0a423c16b12"
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "1e9eddbdb7cd17ca66812e0637cadb29e5970c5179af3fa32e4179da776ecb42"
+      "sha256": "c9270d3b23124f1b6abefb51c6a8c33c0195aa6a7819f8588b9793b9ea4badec"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
@@ -874,7 +874,7 @@
     },
     {
       "path": "aura-ui/tests/aura-hud-shell.test.mjs",
-      "sha256": "43d5492170a0589b2606a1fdf0821dd2fa9e1603d45d4d0f56d6a067f5236f81"
+      "sha256": "dde1d187e361e5d8aa664d4ae2fbd200df133bbf25b83fab262bfbecb4817368"
     },
     {
       "path": "aura-ui/tests/recovery-shell.test.mjs",

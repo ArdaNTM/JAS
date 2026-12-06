@@ -46,3 +46,50 @@ test("HUD panel navigation renders an inert, labeled Turkish native select and e
     assert.match(overlay, /<p tabIndex=\{scene\?\.interactive \? 0 : undefined\}/);
   } finally { await server.close(); }
 });
+
+test("keyboard dismissal waits for both confirmation and actual same-display removal", async () => {
+  const { settleHudDismissal } = await import("../src/components/hudPanelFocus.ts");
+  const calls = [];
+  const node = name => ({ isConnected: true, focus: options => calls.push([name, options]) });
+  const targets = { stillInWindow: true, viewportHasFocus: true, navigator: node("selector"), empty: node("empty") };
+  const stillOpen = { interactive: true, displayId: 31, panels: [{ id: "ev" }, { id: "lamba" }] };
+  const removed = { ...stillOpen, panels: [{ id: "lamba" }] };
+  const attempt = { panelId: "ev", displayId: 31, phase: "pending", recoverFocus: true };
+  assert.equal(settleHudDismissal(attempt, removed, targets), "waiting");
+  const accepted = { ...attempt, phase: "confirmed" };
+  assert.equal(settleHudDismissal(accepted, stillOpen, targets), "waiting");
+  assert.deepEqual(calls, []);
+  assert.equal(settleHudDismissal(accepted, removed, targets), "finished");
+  assert.deepEqual(calls, [["selector", { preventScroll: true }]]);
+  calls.length = 0;
+  assert.equal(settleHudDismissal(accepted, { ...removed, panels: [] }, targets), "finished");
+  assert.deepEqual(calls, [["empty", { preventScroll: true }]]);
+});
+
+test("dismissal never steals focus after a move, failed close, display change or click-through", async () => {
+  const { settleHudDismissal } = await import("../src/components/hudPanelFocus.ts");
+  const node = { isConnected: true, focus: () => assert.fail("Focus must remain with the user") };
+  const targets = { stillInWindow: true, viewportHasFocus: true, navigator: node, empty: node };
+  const scene = { interactive: true, displayId: 31, panels: [] };
+  const accepted = { panelId: "ev", displayId: 31, phase: "confirmed", recoverFocus: true };
+  for (const [attempt, current, focus] of [
+    [{ ...accepted, recoverFocus: false }, scene, targets],
+    [{ ...accepted, phase: "failed" }, scene, targets],
+    [accepted, { ...scene, interactive: false }, targets],
+    [accepted, { ...scene, displayId: 32 }, targets],
+    [accepted, scene, { ...targets, viewportHasFocus: false }],
+    [accepted, scene, { ...targets, stillInWindow: false }],
+    [accepted, scene, { ...targets, empty: { ...node, isConnected: false } }],
+  ]) assert.equal(settleHudDismissal(attempt, current, focus), "finished");
+});
+
+test("actual HUD wiring restores focus only after the IPC and DOM state settle", () => {
+  const overlay = readFileSync(new URL("../src/HudOverlay.tsx", import.meta.url), "utf8");
+  assert.match(overlay, /recoverFocus: document\.activeElement === button/);
+  assert.match(overlay, /await desktop\.hudDismissPanel\(id\)/);
+  assert.match(overlay, /current === attempt[\s\S]*confirmed \? "confirmed" : "failed"/);
+  assert.match(overlay, /useLayoutEffect\(\(\) => \{[\s\S]*settleHudDismissal\(dismissal, scene/);
+  assert.match(overlay, /selectRef=\{panelNavigator\}/);
+  assert.match(overlay, /scene\?\.interactive && scene\.panels\.length === 0 &&\s*<p[^>]+tabIndex=\{-1\}>Bu ekranda açık panel yok/);
+  assert.match(overlay, /role="alert">Panel kapatılamadı/);
+});

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
@@ -6,13 +6,16 @@ import DynamicHologram3D, { type VisualizationModelId } from "./components/Dynam
 import { classifyCreativeScene } from "./components/creativeScenes";
 import HudGameStudio from "./components/HudGameStudio";
 import HudPanelNavigator from "./components/HudPanelNavigator";
-import { focusVisibleHudPanel } from "./components/hudPanelFocus";
+import { focusVisibleHudPanel, settleHudDismissal, type HudDismissal } from "./components/hudPanelFocus";
 import HudPanelPlacement, { type PlacementAction, type PlacementResult } from "./components/HudPanelPlacement";
 import HudPanelKeyboardMove, { type PanelDirection, type PanelMoveResult } from "./components/HudPanelKeyboardMove";
 import { getContinuousEvolutionStatus, setContinuousEvolution,
   type ContinuousEvolutionStatus } from "./api/client";
 import "./hud.css";
 
+const panelKindLabels = new Map([
+  ["object", "NESNE"], ["game", "OYUN"], ["hologram", "HOLOGRAM"], ["briefing", "GÜNÜN PLANI"],
+]);
 type Region = {
   label: string; x: number; y: number; width: number; height: number;
   verified: false; source: "model_estimate";
@@ -104,6 +107,10 @@ export default function HudOverlay() {
   const [continuousBusy, setContinuousBusy] = useState(false);
   const [trusted, setTrusted] = useState<{ token: string; until: number; remaining: number } | null>(null);
   const panelArticles = useRef(new Map<string, HTMLElement>());
+  const panelNavigator = useRef<HTMLSelectElement>(null);
+  const emptyPanelStatus = useRef<HTMLParagraphElement>(null);
+  const [dismissal, setDismissal] = useState<HudDismissal | null>(null);
+
   const trustedRef = useRef(trusted);
   trustedRef.current = trusted;
 
@@ -298,6 +305,31 @@ export default function HudOverlay() {
   };
   const stopDrag = () => { void window.auraDesktop?.hudDragEnd?.(); };
 
+  async function dismissPanel(id: string, button: HTMLButtonElement) {
+    const desktop = window.auraDesktop;
+    if (!scene?.interactive || !desktop?.hudDismissPanel) return;
+    const attempt: HudDismissal = { panelId: id, displayId: scene.displayId, phase: "pending",
+      recoverFocus: document.activeElement === button };
+    setDismissal(attempt);
+    let confirmed = false;
+    try { confirmed = await desktop.hudDismissPanel(id); } catch { /* Shown locally below. */ }
+    setDismissal(current => current === attempt
+      ? { ...attempt, phase: confirmed ? "confirmed" : "failed" } : current);
+  }
+
+  useLayoutEffect(() => {
+    if (!dismissal) return;
+    if (dismissal.phase === "failed" && scene?.interactive && scene.displayId === dismissal.displayId
+        && scene.panels.some(panel => panel.id === dismissal.panelId)) return;
+    const result = settleHudDismissal(dismissal, scene, {
+      stillInWindow: document.hasFocus(),
+      viewportHasFocus: document.activeElement === document.body || document.activeElement === null,
+      navigator: panelNavigator.current, empty: emptyPanelStatus.current,
+    });
+    if (result === "finished") setDismissal(null);
+  }, [dismissal, scene]);
+
+
   const isPrimary = Boolean(scene?.primary);
   const activeSession = trusted && trusted.until > Date.now() && trusted.remaining > 0 ? trusted : null;
 
@@ -331,8 +363,10 @@ export default function HudOverlay() {
       <span className="hud-region-tag">{region.label} · MODEL TAHMİNİ</span>
       <div className="hud-region-reticle" />
     </div>)}
-    {scene?.interactive && scene.panels.length > 0 && <HudPanelNavigator panels={scene.panels}
+    {scene?.interactive && scene.panels.length > 0 && <HudPanelNavigator panels={scene.panels} selectRef={panelNavigator}
       onJump={id => focusVisibleHudPanel(scene.panels, id, key => panelArticles.current.get(key))} />}
+    {scene?.interactive && scene.panels.length === 0 &&
+      <p className="hud-no-panels" ref={emptyPanelStatus} tabIndex={-1}>Bu ekranda açık panel yok.</p>}
     {(scene?.panels ?? []).map(panel => <article aria-label={panel.title} tabIndex={scene?.interactive ? -1 : undefined}
       ref={node => {
         if (node) panelArticles.current.set(panel.id, node);
@@ -345,16 +379,24 @@ export default function HudOverlay() {
         onPointerDown={e => startDrag(e, panel.id)}
         onPointerUp={stopDrag} onPointerCancel={stopDrag}
         onLostPointerCapture={stopDrag}>
-        <span>✧ {panel.kind.toUpperCase()}</span>
+        <span>✧ {panel.kind.startsWith("vision") ? "GÖRSEL TAHMİN" : panelKindLabels.get(panel.kind) ?? "PANEL"}</span>
         {scene?.interactive && <div className="hud-float-actions">
           {window.auraDesktop?.hudNudgePanel && <HudPanelKeyboardMove title={panel.title}
             move={(direction, fine) => window.auraDesktop?.hudNudgePanel?.(panel.id, direction, fine)} />}
-          <button type="button" onPointerDown={e => e.stopPropagation()}
-            aria-label={"Kapat " + panel.title}
-            onClick={() => void window.auraDesktop?.hudDismissPanel?.(panel.id)}>×</button>
+          {window.auraDesktop?.hudDismissPanel && <button type="button" onPointerDown={e => e.stopPropagation()}
+            aria-label={panel.title + " panelini kapat"}
+            aria-disabled={dismissal?.panelId === panel.id && dismissal.phase === "pending"}
+            onClick={event => {
+              if (dismissal?.panelId !== panel.id || dismissal.phase !== "pending") {
+                void dismissPanel(panel.id, event.currentTarget);
+              }
+            }}>×</button>}
         </div>}
       </header>
       <h2 className="hud-float-title">{panel.title}</h2>
+      {scene?.interactive && dismissal?.displayId === scene.displayId
+        && dismissal.panelId === panel.id && dismissal.phase === "failed" &&
+        <p role="alert">Panel kapatılamadı. Yeniden deneyebilirsin.</p>}
       {panel.kind === "game" ? <HudGameStudio interactive={Boolean(scene?.interactive)} /> :
        panel.kind === "hologram" ? <div className="hud-hologram">
          <DynamicHologram3D target={panel.title} modelId={localVisualizationModel(panel.title)} active={true} />
@@ -368,11 +410,11 @@ export default function HudOverlay() {
       {scene?.interactive && window.auraDesktop?.hudPanelPlacement &&
         <HudPanelPlacement title={panel.title} canUndo={panel.canUndoPlacement === true}
           change={action => window.auraDesktop?.hudPanelPlacement?.(panel.id, action)} />}
-      <footer>{panel.kind.startsWith("vision") ? "UNTRUSTED VLM ESTIMATE · NOT VERIFIED" :
-        panel.kind === "briefing" ? "DURABLE TASK STATE · READ ONLY" : panel.media ? "SOURCED IMAGE · CREDIT ABOVE" : "ILLUSTRATIVE · ASSET NOT FOUND"}</footer>
+      <footer>{panel.kind.startsWith("vision") ? "MODEL TAHMİNİ · DOĞRULANMADI" :
+        panel.kind === "briefing" ? "GÖREV DURUMU · SALT OKUNUR" : panel.media ? "KAYNAKLI GÖRSEL · ATIF YUKARIDA" : "TEMSİLİ GÖSTERİM"}</footer>
     </article>)}
     <div className="hud-hint">CTRL + ALT + H · {scene?.interactive ? "ETKİLEŞİM AÇIK" : "TIKLAMA MASAÜSTÜNE GEÇER"}</div>
-    {isPrimary && scene?.interactive && <section className="hud-command" aria-label="AURA HUD control deck">
+    {isPrimary && scene?.interactive && <section className="hud-command" aria-label="AURA HUD denetim paneli">
       <header><strong>AURA / SPATIAL CONTROL</strong>
         <button onClick={() => void window.auraDesktop?.hudSetInteractive?.(false)}>CLOSE</button></header>
       <label>GÖRSEL NESNE / NESNELER <input maxLength={100} value={topic}
