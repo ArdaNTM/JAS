@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { speechReplayPlan, type ReplaySectionScope } from "./speechReplaySegments";
 import { synthesizeLocalSpeech } from "../api/client";
-import { OrderedAudioPlayback } from "./orderedAudioPlayback";
+import { BrowserAudioInterrupted, OrderedAudioPlayback } from "./orderedAudioPlayback";
 import { prepareReplayAudio, ReplayAudioPreparationDeadline } from "./replayAudioPreparation";
 import { playLocalReplay } from "./replayPipeline";
 import { boundedReplaySynthesis, ReplaySynthesisDeadline } from "./replaySynthesisDeadline";
@@ -87,7 +87,7 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
             scheduled();
             setState("playing");
             setMessage(`Bölüm ${start + next + 1} seslendiriliyor.${limitMessage}`);
-          }, rate);
+          }, rate, { failOnInterruption: true });
         }, current, count => {
           next = position.next + count;
           if (next < position.chunks.length) {
@@ -106,7 +106,7 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
           failed.current = retry;
           setFailedPosition(retry);
           setMessage(reason instanceof ReplayAudioPreparationDeadline ? reason.message
-            : reason instanceof ReplaySynthesisDeadline
+            : reason instanceof ReplaySynthesisDeadline || reason instanceof BrowserAudioInterrupted
             ? `Bölüm ${start + next + 1}: ${reason.message} Bu bölümden yeniden deneyebilirsin.`
             : next ? `Bölüm ${start + next + 1} seslendirilemedi. Tamamlanan bölümler yeniden okunmayacak.`
             : `Bölüm ${start + next + 1} seslendirilemedi. Yerel ses sağlayıcısını kontrol edip yeniden dene.`);
