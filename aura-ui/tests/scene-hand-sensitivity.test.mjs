@@ -16,7 +16,8 @@ test("three sensitivity levels preserve selection, smoothing input fences, curso
     assert.equal(c.consume(frame(.201,.301)), "holding");
     assert.equal(events.length,1);
     assert.equal(c.consume(frame(.225,.32)), "action");
-    near(events[1].yaw,-.025*gain); near(events[1].pitch,.02*gain);
+    const excess = 1 - .003 / Math.hypot(.025, .02);
+    near(events[1].yaw, -.025 * excess * gain); near(events[1].pitch, .02 * excess * gain);
     assert.equal(c.consume(frame(.7,.5,.12)), "hand");
     assert.equal(c.consume([]), "searching");
     assert.deepEqual([c.consume(frame(.5,.4)), c.consume(frame(.5,.4)), c.consume(frame(.5,.4))], ["hand", "hand", "holding"]);

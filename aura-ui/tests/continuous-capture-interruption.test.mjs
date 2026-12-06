@@ -11,11 +11,15 @@ import { stageVoiceReview } from "../src/voice/reviewTranscript.ts";
 import { reviewContourPlate } from "../src/spatial/localContourPlate.ts";
 import { startContourRevision } from "../src/spatial/localContourRevision.ts";
 import { applyContourSpeech, reviewContourSpeech } from "../src/spatial/contourSpeechReview.ts";
+import { createOfflineSceneHandSession } from "../src/spatial/offlineSceneHandSession.ts";
+import { createLiveSceneGrab } from "../src/spatial/liveSceneHand.ts";
+import { createSceneGestureMotion } from "../src/spatial/sceneGestureMotion.ts";
+import { createAstralFrameScheduler } from "../src/components/astralFrameScheduler.ts";
 import { CONTINUOUS_CAPTURE_INTERRUPTED_TR, CONTINUOUS_PCM_PAUSED_TR, watchContinuousCapture } from "../src/voice/continuousCaptureLifetime.ts";
 
 const read = file => readFileSync(new URL(file, import.meta.url), "utf8");
 
-test("actual continuous voice hook releases the microphone on unexpected stop and ignores old capture events", async () => {
+test("actual continuous voice and held-pinch lifetimes are independent and fence stale input", async () => {
   const { outputText: code } = ts.transpileModule(
     read("../src/voice/useContinuousAuraVoice.ts").replace("import.meta.env.VITE_AURA_VAD_THRESHOLD", "undefined"),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
@@ -332,21 +336,83 @@ test("actual continuous voice hook releases the microphone on unexpected stop an
     const currentContext = contexts.at(-1);
     contexts[0].changeState("interrupted");
     assert.equal(render().active, true, "old audio context cannot stop the replacement");
+    // Model observations feed the production parser, grab consumer and draw
+    // scheduler. This uses the same clock as the voice hook, no camera/device.
+    let queuedDraw = null, handYaw = 0, handSelections = 0, framesClosed = 0, visibleScene = true;
+    const motion = createSceneGestureMotion(change => {
+      handYaw += change.yaw;
+      if (change.selection) handSelections++;
+    });
+    const scene = createAstralFrameScheduler({
+      request: callback => { queuedDraw = callback; return now; },
+      cancel: () => { queuedDraw = null; },
+      hidden: () => !visibleScene,
+      staticFrame: () => !motion.pending(),
+    }, time => motion.advance(time));
+    const grab = createLiveSceneGrab(change => {
+      if (motion.observe(change, now)) scene.invalidate();
+    }, cursor => { if (!cursor?.grabbed) motion.reset(); });
+    const observation = center => {
+      const points = Array.from({ length: 21 }, () => [center, .5]);
+      points[4] = [center - .015, .5];
+      points[8] = [center + .015, .5];
+      return { schema: "aura.offline-hand-observations.v1", hands: [{ confidence: .96, points }] };
+    };
+    let lateHand;
+    const hand = createOfflineSceneHandSession({
+      allowed: () => visibleScene,
+      clock: () => now,
+      detect: async frame => frame.result,
+      publish: hands => grab.consume(hands),
+    });
+    assert.equal(hand.start(), true);
+    const handSample = (at, center) => {
+      now = at;
+      return hand.submit({
+        close: () => { framesClosed++; },
+        result: center === undefined ? new Promise(resolve => { lateHand = resolve; }) : observation(center),
+      }, at);
+    };
+    const drawHand = at => {
+      now = at;
+      const draw = queuedDraw;
+      queuedDraw = null;
+      assert.ok(draw);
+      draw(at);
+    };
+    for (const at of [7900, 8000, 8100]) assert.equal(await handSample(at, .5), true);
+    assert.equal(handSelections, 1);
     runFrame(8100, .1);
-    for (let at = 8200; at <= 8500; at += 100) emitBlock(nodes[1], at);
+    for (let at = 8200; at <= 8500; at += 100) {
+      emitBlock(nodes[1], at);
+      assert.equal(await handSample(at, .5), true);
+    }
     runFrame(8500, .1);
-    for (let at = 8600; at <= 8900; at += 100) emitBlock(nodes[1], at);
+    for (let at = 8600; at <= 8900; at += 100) {
+      emitBlock(nodes[1], at);
+      assert.equal(await handSample(at, .5), true);
+    }
+    assert.equal(await handSample(9100, .5032), true);
+    drawHand(9120);
     runFrame(9150, 0);
+    assert.equal(render().processing, true);
     const interruptedRequest = pending;
+    const yawBeforeSuspend = handYaw;
+    voiceReview = null;
     const tracksBeforeSuspend = releases;
     currentContext.changeState("suspended");
     assert.deepEqual([render().active, render().processing, render().problem, releases, callbacks.size],
       [false, false, CONTINUOUS_PCM_PAUSED_TR, tracksBeforeSuspend + 1, 0]);
     assert.ok(interruptedRequest.signal.aborted);
-    interruptedRequest.resolve({ text: "Bu askıya alınan oturum öneri oluşturmamalı." });
+    assert.equal(await handSample(9200, .54), true);
+    drawHand(9220);
+    assert.ok(handYaw > yawBeforeSuspend + .02, "only voice lost access; the held scene still responds");
+    assert.equal(handSelections, 1, "voice suspension must not re-arm hand selection");
+    interruptedRequest.resolve({ text: "Seçili köşeyi X 53 Y 36 milimetreye taşı." });
     await Promise.resolve();
     await Promise.resolve();
     assert.deepEqual(recognized, [freshCommand]);
+    assert.equal(voiceReview, null);
     currentContext.changeState("running");
     assert.equal(render().active, false, "an old graph resuming must not re-open audio");
 
@@ -357,13 +423,35 @@ test("actual continuous voice hook releases the microphone on unexpected stop an
     runFrame(10400, .1);
     for (let at = 10500; at <= 10800; at += 100) emitBlock(nodes[2], at);
     runFrame(11050, 0);
-    voiceReview = null;
+    const latestRequest = pending;
+    for (const at of [11100, 11200, 11300]) assert.equal(await handSample(at, .5), true);
+    assert.equal(handSelections, 2, "stale camera gap needs its own fresh pinch");
+    const oldFrame = handSample(11400, undefined);
+    const beforeClose = handYaw;
+    const closedBefore = framesClosed;
+    visibleScene = false;
+    hand.stop();
+    scene.dispose();
+    lateHand(observation(.65));
+    assert.equal(await oldFrame, false);
+    assert.equal(framesClosed, closedBefore + 1);
+    assert.equal(queuedDraw, null);
+    assert.equal(handYaw, beforeClose);
+    assert.equal(latestRequest.signal.aborted, false, "closing the old scene does not stop independent voice review");
     const latestCommand = "Seçili köşeyi X 55 Y 37 milimetreye taşı.";
-    pending.resolve({ text: latestCommand });
+    latestRequest.resolve({ text: latestCommand });
     await Promise.resolve();
     await Promise.resolve();
     assert.deepEqual(recognized, [freshCommand, latestCommand]);
     assert.deepEqual(voiceReview, { text: latestCommand, source: "continuous" });
+    const reopenedContour = { base, source: voiceReview, index: 2 };
+    const dismissedScope = { ...reopenedContour, source: null };
+    const reopenedProposal = reviewContourSpeech(reopenedContour, reopenedContour, voiceReview.text);
+    assert.ok(reopenedProposal);
+    assert.equal(applyContourSpeech(dismissedScope, reopenedProposal), base);
+    assert.deepEqual(base.current.points[2], [4000, 3000]);
+    assert.deepEqual(applyContourSpeech(reopenedContour, reopenedProposal).current.points[2], [5500, 3700]);
+    assert.deepEqual(base.current.points[2], [4000, 3000]);
     assert.equal(recorders.length, 7); // No old or browser recording path for worklet sessions.
     render().stop();
     assert.deepEqual([portCloses, nodeDisconnects], [3, 3]);
