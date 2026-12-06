@@ -1,6 +1,8 @@
 export type OrthographicViewId = "front" | "side" | "top";
 export type EnvelopeAxis = "width" | "height" | "depth";
 export type ViewMeasurement = Readonly<{ scalePx: number; horizontalPx: number; verticalPx: number }>;
+export type ReferenceCheck = Readonly<{ lengthMm: number; spanPx: number }>;
+export type ReferenceChecks = Partial<Record<OrthographicViewId, ReferenceCheck>>;
 export type ViewMeasurements = Readonly<Record<OrthographicViewId, ViewMeasurement>>;
 export type Envelope = Readonly<Record<EnvelopeAxis, number>>;
 export const ORTHOGRAPHIC_VIEWS = [
@@ -30,21 +32,35 @@ export type EnvelopeOutcome =
   | { kind: "reference"; }
   | { kind: "view"; view: OrthographicViewId }
   | { kind: "range"; axis: EnvelopeAxis }
+  | { kind: "check-input"; view: OrthographicViewId }
+  | { kind: "check-disagreement"; view: OrthographicViewId; primaryScale: number; checkScale: number; differencePercent: number }
   | { kind: "disagreement"; axis: EnvelopeAxis; estimate: AxisEstimate }
   | { kind: "envelope"; dimensions: Envelope; estimates: Readonly<Record<EnvelopeAxis, AxisEstimate>>;
-      mmPerPixel: Readonly<Record<OrthographicViewId, number>> };
+      mmPerPixel: Readonly<Record<OrthographicViewId, number>>; checkedViews?: readonly OrthographicViewId[] };
 
 /** Accepts manually measured spans and a known in-plane scale. Does not read images,
     infer shapes, rectify perspective, or certify accuracy. */
-export function estimateOrthographicEnvelope(referenceMm: number, views: ViewMeasurements): EnvelopeOutcome {
+export function estimateOrthographicEnvelope(referenceMm: number, views: ViewMeasurements,
+  referenceChecks: ReferenceChecks = {}): EnvelopeOutcome {
   if (!bounded(referenceMm, 1, 1000)) return { kind: "reference" };
   const observations: Record<EnvelopeAxis, number[]> = { width: [], height: [], depth: [] };
   const mmPerPixel = { front: 0, side: 0, top: 0 };
+  const checkedViews: OrthographicViewId[] = [];
   for (const { id, axes } of ORTHOGRAPHIC_VIEWS) {
     const view = views[id];
     if (!view || !bounded(view.scalePx, 10, 20000) || !bounded(view.horizontalPx, 1, 20000)
         || !bounded(view.verticalPx, 1, 20000)) return { kind: "view", view: id };
     const scale = referenceMm / view.scalePx;
+    const check = referenceChecks[id];
+    if (check !== undefined) {
+      if (!bounded(check.lengthMm, 1, 1000) || !bounded(check.spanPx, 10, 20000)) return { kind: "check-input", view: id };
+      const checkScale = check.lengthMm / check.spanPx;
+      // Both references are on this view. Different views may have different scales.
+      const differencePercent = 100 * Math.abs(scale - checkScale) / ((scale + checkScale) / 2);
+      if (differencePercent > 2 + 1e-10) return { kind: "check-disagreement", view: id,
+        primaryScale: scale, checkScale, differencePercent };
+      checkedViews.push(id);
+    }
     mmPerPixel[id] = scale;
     const values = [view.horizontalPx * scale, view.verticalPx * scale];
     for (const [index, axis] of axes.entries()) {
@@ -67,7 +83,7 @@ export function estimateOrthographicEnvelope(referenceMm: number, views: ViewMea
     // Keep an enclosing extent for the supplied numbers rather than shrinking to their mean.
     dimensions[axis] = Math.max(first, second);
   }
-  return { kind: "envelope", dimensions, estimates, mmPerPixel };
+  return { kind: "envelope", dimensions, estimates, mmPerPixel, ...(checkedViews.length ? { checkedViews } : {}) };
 }
 
 export function projectEnvelope(dimensions: Envelope) {

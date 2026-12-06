@@ -255,6 +255,22 @@ const cases = {
       [base, compared].forEach(part => { part.geometry.dispose(); part.material.dispose(); });
     }
   },
+  "ES-040": () => {
+    const front = { lengthMm: 15, spanPx: 30 };
+    const wrong = estimateOrthographicEnvelope(20, DEMO_VIEWS, { front, side: { lengthMm: 18, spanPx: 60 } });
+    assert.equal(wrong.kind, "check-disagreement");
+    assert.equal(wrong.view, "side");
+    assert.equal("dimensions" in wrong, false);
+    const missing = estimateOrthographicEnvelope(20, DEMO_VIEWS, { front, side: { lengthMm: NaN, spanPx: 60 } });
+    assert.deepEqual(missing, { kind: "check-input", view: "side" });
+    const good = estimateOrthographicEnvelope(20, DEMO_VIEWS, { front, side: { lengthMm: 30, spanPx: 90 } });
+    assert.equal(good.kind, "envelope");
+    assert.deepEqual(good.checkedViews, ["front", "side"]);
+    assert.deepEqual(good.mmPerPixel, { front: .5, side: 1/3, top: .25 });
+    assert.deepEqual(good.dimensions, { width: 80, height: 50, depth: 30 });
+    return { checkedViews: good.checkedViews, rejectedView: wrong.view, missingView: missing.view,
+      rejectedDifferencePercent: Math.round(wrong.differencePercent * 100) / 100, dimensionsMm: good.dimensions };
+  },
   "ES-054": () => {
     const measured = estimateOrthographicEnvelope(DEMO_REFERENCE_MM, DEMO_VIEWS);
     assert.equal(measured.kind, "envelope");

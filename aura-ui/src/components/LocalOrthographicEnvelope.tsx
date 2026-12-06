@@ -5,7 +5,7 @@ import type { StillDimensions } from "../spatial/orthographicStill";
 import {
   DEMO_REFERENCE_MM, DEMO_VIEWS, ENVELOPE_AXES, ORTHOGRAPHIC_VIEWS, estimateOrthographicEnvelope,
   parseMeasurement, projectEnvelope,
-  type EnvelopeOutcome, type OrthographicViewId, type ViewMeasurements,
+  type EnvelopeOutcome, type OrthographicViewId, type ReferenceChecks, type ViewMeasurements,
 } from "../spatial/orthographicEnvelope";
 
 const viewLabel = { front: "Ön", side: "Yan", top: "Üst" };
@@ -22,12 +22,26 @@ const parseView = (source: StringViews[OrthographicViewId]) => ({
   scalePx: parseMeasurement(source.scalePx), horizontalPx: parseMeasurement(source.horizontalPx), verticalPx: parseMeasurement(source.verticalPx),
 });
 
+type CheckDraft = Partial<Record<OrthographicViewId, { length: string; span: string }>>;
+export function readReferenceChecks(draft: CheckDraft): ReferenceChecks {
+  const checks: ReferenceChecks = {};
+  for (const { id } of ORTHOGRAPHIC_VIEWS) {
+    const check = draft[id];
+    if (check) checks[id] = { lengthMm: parseMeasurement(check.length), spanPx: parseMeasurement(check.span) };
+  }
+  return checks;
+}
+
 type StillSources = Partial<Record<OrthographicViewId, StillDimensions>>;
 export function OrthographicEnvelopeResult({ outcome, sample, sources = {} }: {
   outcome: EnvelopeOutcome; sample: boolean; sources?: StillSources;
 }) {
   if (outcome.kind === "reference") return <p role="status">Bilinen referans uzunluğunu 1 ile 1.000 mm arasında gir.</p>;
   if (outcome.kind === "view") return <p role="status">{viewLabel[outcome.view]} görünüşte tüm piksel değerlerini kontrol et. Referans 10–20.000 piksel, ölçü çizgileri 1–20.000 piksel olmalı.</p>;
+  if (outcome.kind === "check-input") return <p role="status">{viewLabel[outcome.view]} görünüşte ikinci çizginin uzunluğunu ve piksel karşılığını gir.
+    Uzunluk 1–1.000 mm, çizgi 10–20.000 piksel olmalı. Çevre kutusu oluşturulmadı.</p>;
+  if (outcome.kind === "check-disagreement") return <p role="status">{viewLabel[outcome.view]} görünüşte iki referansın ölçeği uyuşmuyor:
+    {" "}{format(outcome.primaryScale)} ve {format(outcome.checkScale)} mm/piksel. Fark %{format(outcome.differencePercent)}, sınır %2. Çevre kutusu oluşturulmadı.</p>;
   if (outcome.kind === "range") return <p role="status">{axisLabel[outcome.axis]} ölçüsü 1–10.000 mm sınırının dışında. Piksel ve referans değerlerini kontrol et.</p>;
   if (outcome.kind === "disagreement") return <p role="status">{axisLabel[outcome.axis]} ölçüleri uyuşmuyor: {format(outcome.estimate.first)} ve {format(outcome.estimate.second)} mm.
     {" "}Fark {format(outcome.estimate.delta)} mm, denetim sınırı {format(outcome.estimate.tolerance)} mm. Çevre kutusu oluşturulmadı.</p>;
@@ -44,12 +58,15 @@ export function OrthographicEnvelopeResult({ outcome, sample, sources = {} }: {
       {" · İki görünüş arasındaki fark: "}{format(outcome.estimates[axis].delta)} mm</dd></div>)}</dl>
     <p>Her eksende iki ölçüden büyük olan kullanıldı. Ölçek: {ORTHOGRAPHIC_VIEWS.map(({ id }) =>
       `${viewLabel[id]} ${format(outcome.mmPerPixel[id])} mm/piksel`).join(" · ")}.</p>
+    {outcome.checkedViews?.length && <p>İkinci referansla tutarlılığı denetlendi: {outcome.checkedViews.map(id => viewLabel[id]).join(", ")}.
+      {" "}Ölçek, ilk referanstan alındı; kesin ölçüm doğrulanmadı.</p>}
     <p>Görünmeyen yüzeyler, iç yapı, gerçek şekil ve ölçüm hatası bilinmiyor. Çizim üretim ölçüsü değildir.</p>
   </section>;
 }
 
 export default function LocalOrthographicEnvelope() {
   const [reference, setReference] = useState("");
+  const [checkDraft, setCheckDraft] = useState<CheckDraft>({});
   const [views, setViews] = useState(() => stringViews());
   const [sample, setSample] = useState(false);
   const [sources, setSources] = useState<StillSources>({});
@@ -86,6 +103,7 @@ export default function LocalOrthographicEnvelope() {
           scalePx: String(measurement.scalePx), horizontalPx: String(measurement.horizontalPx), verticalPx: String(measurement.verticalPx),
         } }));
         setSources(current => ({ ...current, [stillView]: dimensions }));
+        setCheckDraft(current => ({ ...current, [stillView]: current[stillView] ? { length: "", span: "" } : undefined }));
         invalidate();
       }} />
     </details>
@@ -94,7 +112,7 @@ export default function LocalOrthographicEnvelope() {
       setMockupOpen("closed");
       setOutcome(estimateOrthographicEnvelope(parseMeasurement(reference), {
         front: parseView(views.front), side: parseView(views.side), top: parseView(views.top),
-      }));
+      }, readReferenceChecks(checkDraft)));
     }}>
       <label>Bilinen referans uzunluğu (mm)
         <input type="text" inputMode="decimal" maxLength={9} value={reference} onChange={event => {
@@ -112,15 +130,30 @@ export default function LocalOrthographicEnvelope() {
             invalidate();
           }} />
         </label>)}
+        <label><input type="checkbox" checked={Boolean(checkDraft[id])} onChange={event => {
+          const selected = event.currentTarget.checked;
+          setCheckDraft(current => ({ ...current, [id]: selected ? { length: "", span: "" } : undefined }));
+          invalidate();
+        }} /> Aynı görünüşte ikinci bir referans çizgisiyle ölçeği denetle</label>
+        {checkDraft[id] && <div>
+          <p>İlk çizgiden farklı ve aynı ölçüm düzlemindeki, uzunluğu bilinen bir çizgiyi kullan. Fark %2’yi aşarsa sonuç üretilemez.</p>
+          {(["length", "span"] as const).map(field => <label key={field}>{field === "length" ? "İkinci çizginin uzunluğu (mm)" : "İkinci çizginin karşılığı (piksel)"}
+            <input type="text" inputMode="decimal" maxLength={9} value={checkDraft[id]?.[field] ?? ""} onChange={event => {
+              const value = event.currentTarget.value;
+              setCheckDraft(current => current[id] ? { ...current, [id]: { ...current[id], [field]: value } } : current);
+              invalidate();
+            }} />
+          </label>)}
+        </div>}
       </fieldset>)}
       <div className="astral-chips">
         <button type="submit" className="astral-pill">Kutuyu hesapla</button>
         <button type="button" className="astral-pill" onClick={() => {
-          setReference(String(DEMO_REFERENCE_MM)); setViews(stringViews(DEMO_VIEWS)); setSources({});
+          setCheckDraft({}); setReference(String(DEMO_REFERENCE_MM)); setViews(stringViews(DEMO_VIEWS)); setSources({});
           setPickerVersion(version => version + 1); setSample(true); setOutcome(null); setMockupOpen("closed");
         }}>Karton kutu örneğini doldur</button>
         <button type="button" className="astral-pill" onClick={() => {
-          setReference(""); setViews(stringViews()); setSources({}); setPickerVersion(version => version + 1); invalidate();
+          setCheckDraft({}); setReference(""); setViews(stringViews()); setSources({}); setPickerVersion(version => version + 1); invalidate();
         }}>Ölçüleri temizle</button>
       </div>
     </form>
