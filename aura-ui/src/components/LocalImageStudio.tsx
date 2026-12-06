@@ -1,13 +1,18 @@
+import type { ReviewedTranscript } from "../voice/reviewTranscript";
 import type { ComponentProps } from "react";
 import LocalDeskShelf from "./LocalDeskShelf";
+import LocalBoxedBookshelf from "./LocalBoxedBookshelf";
 import LocalPrimitivePlan from "./LocalPrimitivePlan";
 import LocalWindowPreview from "./LocalWindowPreview";
 import LocalGlbPreview from "./LocalGlbPreview";
 import LocalContourPlate from "./LocalContourPlate";
+import LocalPerforatedPlate from "./LocalPerforatedPlate";
 import OfflinePhotoStudio from "./OfflinePhotoStudio";
+import LocalDecorativeTurntable from "./LocalDecorativeTurntable";
 import LocalOrthographicEnvelope from "./LocalOrthographicEnvelope";
 
 type StudioProps = Omit<ComponentProps<typeof LocalPrimitivePlan>, "voiceInput" | "onVoiceInputUsed"> & {
+  contourVoiceSource?: ReviewedTranscript | null;
   shelfVoiceInput: ComponentProps<typeof LocalDeskShelf>["voiceInput"];
   onShelfVoiceInputUsed: ComponentProps<typeof LocalDeskShelf>["onVoiceInputUsed"];
   primitiveVoiceInput: ComponentProps<typeof LocalPrimitivePlan>["voiceInput"];
@@ -15,10 +20,17 @@ type StudioProps = Omit<ComponentProps<typeof LocalPrimitivePlan>, "voiceInput" 
 };
 
 export default function LocalImageStudio({ shelfVoiceInput, onShelfVoiceInputUsed,
-  primitiveVoiceInput, onPrimitiveVoiceInputUsed, ...plan }: StudioProps) {
+  primitiveVoiceInput, onPrimitiveVoiceInputUsed, contourVoiceSource, ...plan }: StudioProps) {
   return <>
     <LocalDeskShelf voiceInput={shelfVoiceInput} onVoiceInputUsed={onShelfVoiceInputUsed} />
+    <LocalBoxedBookshelf blocked={plan.blocked} />
     <LocalPrimitivePlan voiceInput={primitiveVoiceInput} onVoiceInputUsed={onPrimitiveVoiceInputUsed} {...plan} />
-    <LocalContourPlate /><LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /><LocalOrthographicEnvelope />
+    <LocalContourPlate voiceSource={contourVoiceSource} blocked={plan.blocked} />
+    <LocalPerforatedPlate blocked={plan.blocked} />
+    <LocalWindowPreview />
+    <LocalGlbPreview />
+    <OfflinePhotoStudio />
+    <LocalOrthographicEnvelope />
+    <LocalDecorativeTurntable blocked={plan.blocked} />
   </>;
 }

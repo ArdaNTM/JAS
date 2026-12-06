@@ -1,9 +1,10 @@
 import PrimitiveInteractiveView from "./PrimitiveInteractiveView";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { DrawerImageVisibility } from "./drawerImageVisibility";
 import PrimitivePairInspection from "./PrimitivePairInspection";
 import {
-  applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, primitiveColor, primitivePartId, reviewPrimitiveDuplicate, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan,
-  type PlanHistory, type PlanReview, type PrimitivePlan,
+  applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, primitiveColor, primitivePartId, reviewPrimitiveBaseRow, reviewPrimitiveDuplicate, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan,
+  type BaseRowReview, type PlanHistory, type PlanReview, type PrimitivePlan,
 } from "../spatial/localPrimitivePlan";
 import { previewScopedPrimitiveVoicePart, type ScopedPrimitiveVoicePart } from "../spatial/primitiveVoicePlan";
 import { scopeViewportEditTarget, viewportEditPart, type PrimitiveEditTarget } from "../spatial/primitiveViewportPick";
@@ -36,6 +37,14 @@ export function PrimitivePlanPreview({ parts }: { parts: PrimitivePlan }) {
   </>;
 }
 
+export function PrimitiveBaseRowDetails({ details }: { details: Extract<BaseRowReview, { kind: "ready" }> }) {
+  const partName = (id: string) => "Parça " + id.slice(-1);
+  return <section aria-label="Üç hizalama koşulu">
+    <p>{partName(details.baseId)} taban olarak kalır. Parçalar arası boşluk: {fmt.format(details.gapMm)} mm.</p>
+    <ul>{details.alignedIds.map(id => <li key={id}>{partName(id)} tabanın üst yüzeyine oturur ve derinlikte ortalanır.</li>)}</ul>
+  </section>;
+}
+
 function downloadLocalCopy(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   try {
@@ -49,10 +58,13 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
   appliedHistory?: PlanHistory; onHistoryChange?: (history: PlanHistory) => void;
   voicePart?: ScopedPrimitiveVoicePart | null; onVoicePartUsed?: (input: ScopedPrimitiveVoicePart) => void;
 }) {
+  const visible = useContext(DrawerImageVisibility);
+  const [alignmentBase, setAlignmentBase] = useState("");
+  const [alignmentGap, setAlignmentGap] = useState("2");
   const [text, setText] = useState("");
   const [localHistory, setLocalHistory] = useState(emptyPlanHistory);
   const history = appliedHistory ?? localHistory;
-  const [review, setReview] = useState<{ plan: PlanReview; source: "text" | "voice" | "part" } | { plan: PlanReview; source: "voice-part"; partId: string } | { plan: PlanReview; source: "file"; text: string } | { plan: PlanReview; source: "duplicate"; partId: string; newId: string } | null>(null);
+  const [review, setReview] = useState<{ plan: PlanReview; source: "text" | "voice" | "part" } | { plan: PlanReview; source: "voice-part"; partId: string } | { plan: PlanReview; source: "file"; text: string } | { plan: PlanReview; source: "duplicate"; partId: string; newId: string } | { plan: PlanReview; source: "alignment"; details: Extract<BaseRowReview, {kind: "ready"}> } | null>(null);
   const [editTarget, setEditTarget] = useState<PrimitiveEditTarget | null>(null);
   const partId = viewportEditPart(history, editTarget);
   const [copyDraft, setCopyDraft] = useState<{ target: PrimitiveEditTarget; axes: readonly [string, string, string] } | null>(null);
@@ -75,6 +87,10 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     setReading(false);
     setReview(current => current?.source === "file" || current?.source === "part" || current?.source === "voice-part" || current?.source === "duplicate" ? null : current);
   }, [blocked]);
+
+  useLayoutEffect(() => {
+    if (!visible || blocked) setReview(current => current?.source === "alignment" ? null : current);
+  }, [visible, blocked]);
 
   function cancelProjectRead() {
     projectGeneration.current++;
@@ -126,6 +142,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
 
   const reviewingOnePart = review?.source === "part" || review?.source === "voice-part";
   const canApply = !blocked && review?.plan.base === history
+    && (review.source !== "alignment" || (visible && !busy && !reading))
     && ((review.source !== "voice-part" && review.source !== "duplicate") || review.partId === partId);
 
   const handoffBlocked = blocked || reading || review?.plan.base === history || Boolean(partId && (partCommand.trim() || copyAxes.some(value => value.trim())));
@@ -201,11 +218,12 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
         : review.source === "voice-part" ? `İncelenen ses metninden parça ${review.partId.slice(-1)} değişikliği: henüz uygulanmadı.`
         : review.source === "duplicate" ? `Parça ${review.newId.slice(-1)} kopya olarak eklenecek. Model henüz değişmedi.`
         : review.source === "part" ? "Seçilen parça düzenlemesi: henüz uygulanmadı." : "Önizleme: henüz uygulanmadı."}</p>
+      {review.source === "alignment" && <PrimitiveBaseRowDetails details={review.details} />}
       <PrimitivePlanPreview parts={review.plan.next} />
       <button type="button" className="astral-pill" disabled={!canApply}
         onClick={() => { if (canApply) commit(applyPrimitivePlan(history, review.plan),
           review.source === "duplicate" ? review.newId : reviewingOnePart ? partId : ""); }}>
-        {review.source === "duplicate" ? "Kopyayı modele ekle" : reviewingOnePart ? "Parça değişikliğini uygula" : "Parça planını uygula"}</button>
+        {review.source === "duplicate" ? "Kopyayı modele ekle" : review.source === "alignment" ? "Hizalamayı uygula" : reviewingOnePart ? "Parça değişikliğini uygula" : "Parça planını uygula"}</button>
       {review.source === "file" && <button type="button" className="astral-pill" disabled={blocked}
         onClick={() => { if (!blocked && review.plan.base === history) changeText(review.text); }}>
         {text.trim() ? "Metin taslağını bu projeyle değiştir" : "Düzenlemek için metin taslağına al"}
@@ -216,6 +234,36 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
       <PrimitivePlanPreview parts={history.current} />
       <PrimitiveInteractiveView parts={history.current} history={history} editBlocked={handoffBlocked} onEdit={handoffViewportPart} />
       <PrimitivePairInspection history={history} />
+      {history.current.length === 4 && <fieldset disabled={blocked || !visible || busy || reading}
+        className="space-y-2 rounded border border-cyan-900 p-2">
+        <legend>Üç parçayı tabanın üstüne hizala</legend>
+        <p>Tabanı seç: Diğer üç parça numara sırasıyla X boyunca dizilir, derinlikte ortalanır ve tabanın üst yüzeyine oturur.
+          Yalnızca geometrik önizlemedir, kalıcı bağ veya dayanıklılık hesabı değildir.</p>
+        <label className="block">Taban olarak kalacak kutu
+          <select value={alignmentBase} onChange={event => {
+            setAlignmentBase(event.currentTarget.value); setReview(null); setNotice("");
+          }}>
+            <option value="">Taban seç</option>
+            {history.current.map((part, i) => part.kind === "kutu" && <option key={primitivePartId(i)} value={primitivePartId(i)}>
+              Parça {i + 1}: {part.color} kutu
+            </option>)}
+          </select>
+        </label>
+        <label className="block">Parçalar arası boşluk (0–50 mm)
+          <input type="text" inputMode="decimal" maxLength={5} value={alignmentGap} onChange={event => {
+            setAlignmentGap(event.currentTarget.value); setReview(null); setNotice("");
+          }} />
+        </label>
+        <button type="button" className="astral-pill" disabled={!alignmentBase || !alignmentGap.trim()} onClick={() => {
+          if (!visible || blocked || busy || reading) return;
+          const result = reviewPrimitiveBaseRow(history, alignmentBase, alignmentGap);
+          setReview(result.kind === "ready" ? { source: "alignment", plan: result.plan, details: result } : null);
+          setNotice(result.kind === "ready" ? "" : result.kind === "fit" ? "Üç parça bu boşlukla tabanın üzerine sığmıyor."
+            : result.kind === "precision" ? "Bu plan 0,01 mm çözünürlükte tam oturmuyor. Parça ölçülerini kontrol et."
+            : result.kind === "no-change" ? "Parçalar zaten bu düzende."
+            : "Hizalama önizlenemedi. Tabanı, boşluğu ve konum sınırlarını kontrol et.");
+        }}>Hizalamayı önizle</button>
+      </fieldset>}
       <fieldset disabled={blocked} className="space-y-2 rounded border border-cyan-900 p-2">
         <legend>Tek parçayı düzenle</legend>
         <label className="block">Düzenlenecek parça

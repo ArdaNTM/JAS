@@ -86,7 +86,8 @@ test("real Turkish scene shows opt-in review only for active creative models", a
       toySceneState: { modelId: "toy-robot-v1", design: opened.history.current } }));
     assert.match(readyRobot, /Oyuncak robot · mavi · ölçek %100 · sol kol 0° · sağ kol 30°/);
     assert.match(readyRobot, /Parçanın yüzey ağını incele/);
-    assert.match(readyRobot, /GLB olarak indir/);
+    assert.match(readyRobot, /GLB kopyasını önizle/);
+    assert.doesNotMatch(readyRobot, /Önizlenen GLB kopyasını indir/);
     assert.doesNotMatch(readyRobot, /Eski başlık|<video/);
 
     const report = renderToStaticMarkup(React.createElement(CreativeMeshReviewResult, { review: scan(fixture(new BoxGeometry())) }));

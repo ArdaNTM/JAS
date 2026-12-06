@@ -116,3 +116,9 @@ Otomatik birleşik senaryo, eski el hareketinin bastırıldığını ve yeni har
 1. Mikrofon kapalı kalsın. Mavi evde fareyi El Kontrolü açıkken sürükle ve bırak. Eski çıkarım sonradan ulaşırsa model sıçramamalı; yeni tek el tutuşu ve iki el yakınlaştırması önce yeniden ölçülmeli. El kontrolünü ve kamerayı kapat.
 2. Ayrı izinle tek seferlik mikrofonu dene. Ortam AURA Core ile uyumlu kayıt biçimi sunmazsa AURA mikrofon izni istememeli, anlaşılır Türkçe bilgi ile yazılı giriş açık kalmalı. Normal ortamda yalnız kendi oturumunda açık Durdur sonrasında yeni ses metni incelemeye gelmeli; kaydı kendiliğinden kapatma veya geçersiz kapsayıcı metin oluşturmamalı.
 3. Sonuçta görüntü, ses veya konuşma metni paylaşmak gerekmez. El akıcılığı, cihaz izinleri, gerçek ses kapsayıcı/kod çözücü, tanıma kalitesi, GPU, hoparlör ve donanım süreleri canlı Windows’ta ayrı ölçülür; otomatik sonuç donanım kabulü değildir.
+
+## 6 Aralık: yerel kayıt ve düzenlenebilir 3B araçlar birlikte
+
+Bu aday #539 ve #544'ü aynı Core ağacıyla bir araya getirir. Önceki fare/el ve tek seferlik yerel kayıt turlarını ayrı tut. Bunları bitirip cihazları kapattıktan sonra Görüntü stüdyosunda dört parçalı yerel örneği yazılı olarak aç. Taban kutusunu seç, 3 mm boşlukla hizalamayı önce önizle, sonra ayrı düğmeyle uygula. Geri alma eski konumları geri getirmeli. Bir konturda mevcut ses taslağını kullanırsan önce metni düzelt ve yalnız seçili köşeyi önizle; farklı kontura geçince eski öneri uygulanmamalı. Yerel kayıt biçimi desteklenmezse aynı geometri düzenlemesi yazılı yolla yapılabilmeli.
+
+Temsili bir 3B nesnede önce GLB kopyasını önizle. Sahneyi kapatır veya nesneyi değiştirirsen önceki kopyanın indirme düğmesi kalmamalı. Yeni kopya için yeniden önizleme ve ayrı indirme gerekir. Bunlar otomatik yerel testlerde sınandı; canlı Windows, gerçek kamera/mikrofon, yerel dosya kaydı, GPU ve fiziksel model doğrulaması ayrı kabul adımlarıdır.

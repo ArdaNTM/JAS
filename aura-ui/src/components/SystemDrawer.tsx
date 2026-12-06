@@ -1,3 +1,4 @@
+import { DrawerImageVisibility } from "./drawerImageVisibility";
 import DeferredImageStudioBoundary from "./DeferredImageStudioBoundary";
 import AstralAttestorHealth from "./AstralAttestorHealth";
 import { drawerTabIndex } from "./drawerTabKey";
@@ -110,7 +111,9 @@ export default function SystemDrawer({ open, onClose, startSection, sections }: 
           <section key={id} id={"aura-drawer-section-" + id} role="tabpanel"
             aria-labelledby={"aura-drawer-tab-" + id} tabIndex={0}
             className="astral-drawer-section" hidden={section !== id}>{id === "image"
-              ? ((section === id || imageVisited) && <DeferredImageStudioBoundary>{sections.image}</DeferredImageStudioBoundary>)
+              ? ((section === id || imageVisited) && <DrawerImageVisibility.Provider value={section === "image"}>
+                <DeferredImageStudioBoundary>{sections.image}</DeferredImageStudioBoundary>
+              </DrawerImageVisibility.Provider>)
               : id !== "games" || section === id ? sections[id] : null}</section>
         ))}
       </div>
