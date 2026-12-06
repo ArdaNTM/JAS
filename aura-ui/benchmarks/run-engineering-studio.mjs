@@ -1,5 +1,6 @@
 import { canonicalReviewedPrimitivePlan } from "../src/spatial/primitiveVoicePlan.ts";
 import { applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, reviewPrimitivePlan, undoPrimitivePlan } from "../src/spatial/localPrimitivePlan.ts";
+import { encodePrimitivePlanProject, readPrimitivePlanProject } from "../src/spatial/primitivePlanProject.ts";
 import { confirmReliefWidth, previewReliefWidth, startReliefWidth, undoReliefWidth } from "../src/components/reliefWidthEdit.ts";
 import { naturalReliefWidth, parseDecorativeReliefBrief, reliefOutline, reliefTitle } from "../src/components/decorativeRelief.ts";
 import { reviewExtrusionCaps } from "../src/components/extrusionCapReview.ts";
@@ -830,6 +831,46 @@ const cases = {
       if (previous === undefined) delete globalThis.FileReader;
       else globalThis.FileReader = previous;
     }
+  },
+
+  "ES-074": async () => {
+    const previous = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const blank = emptyPlanHistory();
+      const plan = "mavi kutu 48 × 20 × 30 mm; merkez 0 × 10 × 0 mm\n"
+        + "sarı silindir 20 × 25 mm; merkez -5 × 32,5 × 0 mm\n"
+        + "yeşil kutu 12 × 10 × 10 mm; merkez 0 × 5 × 25 mm";
+      const file = new File([encodePrimitivePlanProject(reviewPrimitivePlan(blank, plan).next)], "kompozisyon.json");
+      assert.ok(file.size <= 1024);
+      const firstSession = applyPrimitivePlan(blank, reviewPrimitivePlan(blank, plan.replace("48 ×", "60 ×")));
+      const preview = await readPrimitivePlanProject(file, firstSession);
+      assert.equal(firstSession.current[0].dimensions[0], 60);
+      assert.equal(preview.text, plan);
+      const edit = reviewPrimitivePlan(firstSession, preview.text.replace("-5 ×", "-7,25 ×"));
+      const updated = applyPrimitivePlan(firstSession, edit);
+      assert.equal(applyPrimitivePlan(updated, preview.review), updated);
+      const measurements = [];
+      for (const [history, width, x] of [[updated, 48, -7.25], [undoPrimitivePlan(updated), 60, -5]]) {
+        const mesh = makePrimitivePlan(history.current);
+        try {
+          const { parts, assembly } = readLocalGlbModel(await exportCreativeGlb(mesh));
+          assert.equal(parts.length, 3);
+          const xs = assembly.points.map(point => point[0]);
+          const cylinderXs = assembly.points.slice(parts[0].points.length,
+            parts[0].points.length + parts[1].points.length).map(point => point[0]);
+          const roundMm = value => Math.round(value * 1e6) / 1e3;
+          const measuredWidth = roundMm(Math.max(...xs) - Math.min(...xs));
+          const measuredX = roundMm((Math.max(...cylinderXs) + Math.min(...cylinderXs)) / 2);
+          assert.equal(measuredWidth, width);
+          assert.equal(measuredX, x);
+          measurements.push({ widthMm: measuredWidth, cylinderXMm: measuredX });
+        } finally { mesh.traverse(node => { if (node.isMesh) { node.geometry.dispose(); node.material.dispose(); } }); }
+      }
+      return { fileBytes: file.size, parts: 3, editedAndUndone: measurements };
+    } finally { if (previous === undefined) delete globalThis.FileReader; else globalThis.FileReader = previous; }
   },
 
   "ES-024": async () => {

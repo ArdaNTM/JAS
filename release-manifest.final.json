@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T05:06:55.378461+00:00",
-  "git_commit": "8143f4af69ccc12ff119b34690b38012cad3dfe5",
+  "generated_at": "2026-12-06T05:37:40.992074+00:00",
+  "git_commit": "4c4547799d3a669f138cc265b2194dda56bfdba8",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:da5b1f5ed1f22544aae0207febdff79a354090937ddb111655ca09a990793df0",
-  "file_count": 668,
+  "release_digest": "sha256:9968dd6331f8c540fb4b8bbafc9122c00dc055e317d4e8bc257c33f384d9acb5",
+  "file_count": 669,
   "files": [
     {
       "path": ".gitattributes",
@@ -362,7 +362,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalPrimitivePlan.tsx",
-      "sha256": "008bd8d56cf47ecd87e4d1a81670198fd4647560eaa6717594c5d56e77e09e54"
+      "sha256": "8ed78b28662238b34b9bc142774f2b0b971196aa32120497146c07e8dad7624e"
     },
     {
       "path": "aura-ui/src/components/LocalReplyPreview.tsx",
@@ -715,6 +715,10 @@
     {
       "path": "aura-ui/src/spatial/orthographicStill.ts",
       "sha256": "701d694eda7cb22cd079dd228ea8b9783515d31cfa1992f1d1a6d41402fe3106"
+    },
+    {
+      "path": "aura-ui/src/spatial/primitivePlanProject.ts",
+      "sha256": "811b8ee468c81c63a1f3abffc02cc5932f9d2047b93b6bfd2eef75282fa060b4"
     },
     {
       "path": "aura-ui/src/spatial/primitiveVoicePlan.ts",

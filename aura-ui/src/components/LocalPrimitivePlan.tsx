@@ -3,6 +3,7 @@ import {
   applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, primitiveColor, reviewPrimitivePlan, undoPrimitivePlan,
   type PlanReview, type PrimitivePlan,
 } from "../spatial/localPrimitivePlan";
+import { encodePrimitivePlanProject, readPrimitivePlanProject } from "../spatial/primitivePlanProject";
 
 export const SAMPLE_PRIMITIVE_PLAN = "Mavi kutu 40 × 20 × 30 mm; merkez 0 × 10 × 0 mm\nSarı silindir 20 × 25 mm; merkez 0 × 32,5 × 0 mm";
 const fmt = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 });
@@ -30,27 +31,73 @@ export function PrimitivePlanPreview({ parts }: { parts: PrimitivePlan }) {
   </>;
 }
 
+function downloadLocalCopy(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const link = document.createElement("a");
+    link.href = url; link.download = name; link.click();
+  } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
+}
+
 export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed, blocked = false }: {
   voiceInput?: string | null; onVoiceInputUsed?: (input: string) => void; blocked?: boolean;
 }) {
   const [text, setText] = useState("");
   const [history, setHistory] = useState(emptyPlanHistory);
-  const [review, setReview] = useState<{ plan: PlanReview; source: "text" | "voice" } | null>(null);
+  const [review, setReview] = useState<{ plan: PlanReview; source: "text" | "voice" } | { plan: PlanReview; source: "file"; text: string } | null>(null);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const generation = useRef(0);
-  useEffect(() => () => { generation.current++; }, []);
+  const projectGeneration = useRef(0);
+  const [reading, setReading] = useState(false);
+  useEffect(() => () => { generation.current++; projectGeneration.current++; }, []);
+  useEffect(() => {
+    if (!blocked) return;
+    projectGeneration.current++;
+    setReading(false);
+    setReview(current => current?.source === "file" ? null : current);
+  }, [blocked]);
+
+  function cancelProjectRead() {
+    projectGeneration.current++;
+    setReading(false);
+  }
+
+  async function openProject(file: File) {
+    if (blocked) return;
+    const job = ++projectGeneration.current;
+    setReading(true); setReview(null); setNotice("");
+    try {
+      const loaded = await readPrimitivePlanProject(file, history);
+      if (job === projectGeneration.current) {
+        setReview({ plan: loaded.review, source: "file", text: loaded.text });
+      }
+    } catch (reason) {
+      if (job === projectGeneration.current) setNotice(reason instanceof Error ? reason.message : "Proje açılamadı.");
+    } finally { if (job === projectGeneration.current) setReading(false); }
+  }
+
+  function downloadProject() {
+    if (!history.current || blocked) return;
+    try {
+      downloadLocalCopy(new Blob([encodePrimitivePlanProject(history.current)], { type: "application/json" }),
+        "aura-geometrik-kompozisyon.json");
+    } catch { setNotice("Proje dosyası indirilemedi."); }
+  }
 
   useEffect(() => {
     if (!voiceInput || !onVoiceInputUsed) return;
+    projectGeneration.current++;
+    setReading(false);
     const plan = blocked ? null : reviewPrimitivePlan(history, voiceInput);
     setReview(plan ? { plan, source: "voice" } : null);
     setNotice(plan ? "" : "Ses planı önizlemeye alınamadı.");
     onVoiceInputUsed(voiceInput);
   }, [voiceInput, onVoiceInputUsed, history, blocked]);
 
-  function changeText(value: string) { setText(value); setReview(null); setNotice(""); }
+  function changeText(value: string) { cancelProjectRead(); setText(value); setReview(null); setNotice(""); }
   function commit(next: typeof history) {
+    cancelProjectRead();
     generation.current++;
     setBusy(false);
     setHistory(next); setReview(null); setNotice("");
@@ -65,11 +112,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
       if (job !== generation.current) return;
       const bytes = await exportCreativeGlb(makePrimitivePlan(parts));
       if (job !== generation.current) return;
-      const url = URL.createObjectURL(new Blob([bytes], { type: GLB_MEDIA_TYPE }));
-      try {
-        const link = document.createElement("a");
-        link.href = url; link.download = "aura-geometrik-kompozisyon.glb"; link.click();
-      } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
+      downloadLocalCopy(new Blob([bytes], { type: GLB_MEDIA_TYPE }), "aura-geometrik-kompozisyon.glb");
     } catch { if (job === generation.current) setNotice("Model dosyası indirilemedi."); }
     finally { if (job === generation.current) setBusy(false); }
   }
@@ -89,22 +132,41 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
         onChange={event => changeText(event.currentTarget.value)} />
     </label>
     <button type="button" className="astral-pill" disabled={!text.trim()} onClick={() => {
+      cancelProjectRead();
       const next = reviewPrimitivePlan(history, text);
       setReview(next ? { plan: next, source: "text" } : null);
       setNotice(next ? "" : "Planı okuyamadım. Örnek biçimini, parça sayısını, ölçüleri (2–200 mm) ve merkezleri (±250 mm) kontrol et. Parçaların dış sınırları iç içe geçemez.");
     }}>Planı önizle</button>
+    <p className="text-sm">Proje kopyasında yalnızca uygulanan parçalar saklanır. Ses metni ve geri alma geçmişi dosyaya eklenmez.</p>
+    <label className="block">Yerel AURA proje dosyasını aç (JSON, en fazla 1 KiB)
+      <input type="file" accept=".json,application/json" disabled={blocked}
+        onChange={event => {
+          const selected = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (selected) void openProject(selected);
+        }} />
+    </label>
+    {reading && <p role="status">Proje dosyası inceleniyor…</p>}
     {notice && <p role="status">{notice}</p>}
     {review && <section aria-label="Uygulanmamış parça önizlemesi">
-      <p>{review.source === "voice" ? "İncelenen ses metninden önizleme: henüz uygulanmadı." : "Önizleme: henüz uygulanmadı."}</p>
+      <p>{review.source === "voice" ? "İncelenen ses metninden önizleme: henüz uygulanmadı."
+        : review.source === "file" ? "Yerel proje önizlemesi: henüz uygulanmadı." : "Önizleme: henüz uygulanmadı."}</p>
       <PrimitivePlanPreview parts={review.plan.next} />
       <button type="button" className="astral-pill" disabled={blocked || review.plan.base !== history}
         onClick={() => { if (!blocked && review.plan.base === history) commit(applyPrimitivePlan(history, review.plan)); }}>Parça planını uygula</button>
-      <button type="button" className="astral-pill" onClick={() => setReview(null)}>Önizlemeyi kapat</button>
+      {review.source === "file" && <button type="button" className="astral-pill" disabled={blocked}
+        onClick={() => { if (!blocked && review.plan.base === history) changeText(review.text); }}>
+        {text.trim() ? "Metin taslağını bu projeyle değiştir" : "Düzenlemek için metin taslağına al"}
+      </button>}
+      <button type="button" className="astral-pill" onClick={() => { cancelProjectRead(); setReview(null); }}>Önizlemeyi kapat</button>
     </section>}
     {history.current && <section aria-label="Uygulanan model">
       <PrimitivePlanPreview parts={history.current} />
       <button type="button" className="astral-pill" disabled={busy} onClick={() => void download()}>
         {busy ? "Model hazırlanıyor…" : "Uygulanan modeli GLB olarak indir"}
+      </button>
+      <button type="button" className="astral-pill" disabled={blocked} onClick={downloadProject}>
+        Uygulanan modeli düzenlenebilir proje olarak indir
       </button>
     </section>}
     {!!history.past.length && <button type="button" className="astral-pill" onClick={() => commit(undoPrimitivePlan(history))}>
