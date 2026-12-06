@@ -34,6 +34,18 @@ test("production HUD renders natural Turkish distinctions for both states, and o
   const server = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), configFile: false,
     server: { middlewareMode: true, ws: false }, appType: "custom", esbuild: { jsx: "automatic" } });
   try {
+    const { default: Status } = await server.ssrLoadModule("/src/components/HudDisplayStatus.tsx");
+    const display = (index, total, primary, layerAvailable = true) => renderToStaticMarkup(createElement(Status,
+      { layerAvailable, position: { index, total }, primary }));
+    assert.match(display(2, 2, true), /Ana ekran · 2\/2/);
+    assert.match(display(1, 2, false), /Ek ekran · 1\/2/);
+    assert.match(display(1, 2, false), /Bu sayı Windows ekran numarası değildir/);
+    assert.doesNotMatch(display(3, 2, true) + display(0, 0, false) + display(1, 2, undefined), /Ana ekran|Ek ekran/);
+    assert.match(display(1, 2, true, false), /ÇEKİRDEK BEKLENİYOR/);
+    assert.doesNotMatch(display(1, 2, true, false), /Ana ekran/);
+    const overlay = readFileSync(new URL("../src/HudOverlay.tsx", import.meta.url), "utf8");
+    assert.match(overlay, /<HudDisplayStatus[^>]+position=\{scene\?\.displayPosition\}/);
+    assert.doesNotMatch(overlay, /EKRAN " \+ scene\.displayId/);
     const { default: Controls } = await server.ssrLoadModule("/src/components/HudCommandControls.tsx");
     const { astralAttestorLabel } = await server.ssrLoadModule("/src/components/AstralAttestorHealth.tsx");
     assert.equal(astralAttestorLabel("STALE"), "Yaşam sinyali gecikti");

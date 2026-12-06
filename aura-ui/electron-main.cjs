@@ -152,7 +152,7 @@ function createWindow() {
 // window is unreliable with negative coordinates and mixed DPI scale factors.
 // Presentation state, not permissions or model outputs, is shared in main.
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const displays = () => screen.getAllDisplays().sort((a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y);
+const displays = () => screen.getAllDisplays().sort((a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y || a.id - b.id);
 const owner = (event) => [...hudWindows.entries()].find(([, w]) =>
   !w.isDestroyed() && w.webContents === event.sender)?.[0] ?? null;
 
@@ -169,16 +169,20 @@ function fitHudPanel(x, y, bounds) {
 }
 
 function sceneFor(id) {
-  const display = displays().find(d => d.id === id);
+  const ordered = displays();
+  const index = ordered.findIndex(display => display.id === id);
+  const display = ordered[index];
+  const primary = Boolean(display) && screen.getPrimaryDisplay()?.id === id;
   return {
     displayId: id,
-    primary: id === screen.getPrimaryDisplay().id,
+    displayPosition: display ? { index: index + 1, total: ordered.length } : null,
+    primary,
     bounds: display?.bounds ?? null,
     interactive: hudInteractive,
     panels: hudPanels.filter(panel => panel.displayId === id).map(panel => ({
       ...panel, canUndoPlacement: Boolean(hudPanelPlacement.get(panel)?.previous),
     })),
-    regions: id === screen.getPrimaryDisplay().id ? hudRegions : [],
+    regions: primary ? hudRegions : [],
   };
 }
 function broadcastScene() {
