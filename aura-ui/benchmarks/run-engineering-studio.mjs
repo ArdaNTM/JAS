@@ -1,3 +1,4 @@
+import { inspectPrimitivePair } from "../src/spatial/primitivePairInspection.ts";
 import { canonicalReviewedPrimitivePlan } from "../src/spatial/primitiveVoicePlan.ts";
 import { applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan } from "../src/spatial/localPrimitivePlan.ts";
 import { encodePrimitivePlanProject, readPrimitivePlanProject } from "../src/spatial/primitivePlanProject.ts";
@@ -910,6 +911,48 @@ const cases = {
       }
       return { changedPart: "parca-2", reopenedWidthsMm: widths };
     } finally { if (previous === undefined) delete globalThis.FileReader; else globalThis.FileReader = previous; }
+  },
+
+  "ES-077": async () => {
+    const previous = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    const plan = reviewPrimitivePlan(emptyPlanHistory(), [
+      "mavi kutu 20 × 12 × 10 mm; merkez 0 × 0 × 0 mm",
+      "sarı silindir 10 × 12 mm; merkez 22 × 12 × 0 mm",
+      "mavi kutu 10 × 8 × 10 mm; merkez 22 × 22 × 18 mm",
+    ].join("\n")).next;
+    const mesh = makePrimitivePlan(plan);
+    try {
+      const report = inspectPrimitivePair(plan, "parca-1", "parca-2");
+      assert.deepEqual(report.axes.map(({ kind }) => kind), ["gap", "near", "overlap"]);
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(mesh), "");
+      const parts = scene.children[0].children;
+      assert.deepEqual(parts.map(item => item.userData.primitivePartId), ["parca-1", "parca-2", "parca-3"]);
+      // Reconstruct independent signed overlap from exported world vertices.
+      scene.updateMatrixWorld(true);
+      const limits = parts.slice(0, 2).map(part => {
+        const geometry = part.geometry.getAttribute("position");
+        const points = Array.from({ length: geometry.count }, (_, i) =>
+          new Vector3().fromBufferAttribute(geometry, i).applyMatrix4(part.matrixWorld).multiplyScalar(1000).toArray());
+        return [0, 1, 2].map(axis => {
+          const values = points.map(point => point[axis]);
+          return [Math.min(...values), Math.max(...values)];
+        });
+      });
+      const projection = limits[0].map(([min, max], axis) => {
+        const [otherMin, otherMax] = limits[1][axis];
+        return Math.round((Math.min(max, otherMax) - Math.max(min, otherMin)) * 1e3) / 1e3 || 0;
+      });
+      assert.deepEqual(projection, [-7, 0, 10]);
+      assert.equal(Math.round(report.relation.boxDistance * 1e3) / 1e3, 7);
+      return { signedProjectionMm: projection, boxDistanceMm: 7, reopenedParts: parts.length };
+    } finally {
+      mesh.traverse(node => { if (node.isMesh) { node.geometry.dispose(); node.material.dispose(); } });
+      if (previous === undefined) delete globalThis.FileReader; else globalThis.FileReader = previous;
+    }
   },
 
   "ES-024": async () => {
