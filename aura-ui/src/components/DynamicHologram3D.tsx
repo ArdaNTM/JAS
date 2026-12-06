@@ -648,16 +648,25 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       model.rotation.y += preview.yaw;
       model.rotation.x = THREE.MathUtils.clamp(model.rotation.x + preview.pitch, -Math.PI * 0.48, Math.PI * 0.48);
     };
-    const handMotion = createSceneGestureMotion(rotateHand);
-    resetLiveHand.current = handMotion.reset;
+    const handMotion = createSceneGestureMotion(rotateHand, () => drawSample.current?.observer.discardHand());
+    const clearHandMotion = handMotion.reset;
+    resetLiveHand.current = clearHandMotion;
     queueLiveHand.current = preview => {
-      if (disposed || !active || dragging || document.hidden) { handMotion.reset(); return; }
-      if (handMotion.observe(preview, performance.now()) || preview.selection) invalidateScene.current();
+      if (disposed || !active || dragging || document.hidden) { clearHandMotion(); return; }
+      const acceptedAt = performance.now();
+      if (!handMotion.pending()) drawSample.current?.observer.discardHand();
+      if (handMotion.observe(preview, acceptedAt)) {
+        if (!preview.selection && !preview.lost && Number.isFinite(preview.yaw)
+            && Number.isFinite(preview.pitch) && (preview.yaw || preview.pitch)) {
+          drawSample.current?.observer.acceptHand(acceptedAt);
+        }
+        invalidateScene.current();
+      } else if (preview.selection) invalidateScene.current();
     };
     // Keep the synthetic example separate from the live interpolation.
     applyHandPreview.current = preview => {
       if (disposed || !active) return false;
-      handMotion.reset();
+      clearHandMotion();
       rotateHand(preview);
       if (preview.yaw || preview.pitch) invalidateScene.current();
       return true;
@@ -712,7 +721,11 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     let lastTelemetry = 0;
     const motorPoses = modelId === "motor-v1" ? createMotorScenePoseCache() : null;
     const animate = (now: number) => {
+      const handMeasurement = drawSample.current?.observer;
+      const yawBefore = model.rotation.y, pitchBefore = model.rotation.x;
       handMotion.advance(performance.now());
+      const handMoved = yawBefore !== model.rotation.y || pitchBefore !== model.rotation.x;
+      if (!handMoved && !handMotion.pending()) handMeasurement?.discardHand();
       const dt = last === null ? 0 : Math.max(0, Math.min(.05, (now - last) / 1000));
       last = now;
       const mode = modes.current;
@@ -789,6 +802,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       });
       halo.rotation.z = motion*.06;
       renderer.render(scene, camera);
+      if (handMoved && handMeasurement) handMeasurement.drawHand(performance.now());
       for (const {id} of anchors) {
         const button=hotspotRefs.current[id]; const part=model.getObjectByName(id);
         if (!button || !part) continue;
@@ -879,7 +893,8 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       }}>
         <summary>3B çizim ölçümü</summary>
         <p>10 saniyelik yerel ölçüm. Boşta, fareyle veya el kontrolüyle ayrı deneyebilirsin.
-          Bu süre tarayıcıdaki çizim işidir; GPU süresi, kamera FPS'i veya hareket gecikmesi değildir.</p>
+          Kare işi tarayıcıda ölçülür. El satırı, kabul edilen tek el dönüşünden ilk ilgili çizim çağrısının tamamlanmasına kadar olan bölümü gösterir.
+          Kamera yakalama, model çıkarımı, GPU ve ekranda görünme süreleri buna dahil değildir.</p>
         <button type="button" className="astral-pill" disabled={visibleSample?.phase === "running"}
           onClick={startDrawSample}>10 saniye ölç</button>
         {visibleSample?.phase === "running" && <button type="button" className="astral-pill" onClick={() => {

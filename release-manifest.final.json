@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T00:07:16.861456+00:00",
-  "git_commit": "55b40e915b4394cdb33edbc69adb1e7d73825898",
+  "generated_at": "2026-12-06T00:36:38.660254+00:00",
+  "git_commit": "1fd09e897e0c38fd7a400cb79615e925387cb2f8",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:46b2514859b1a392541ac6424c1566631f682c5a9d0854de0036b4f1186e9304",
+  "release_digest": "sha256:bab5d3bf08f9b2a14cdf670d5b536291ff9fabacbbd4f1814dee5d6b9091ded3",
   "file_count": 670,
   "files": [
     {
@@ -270,7 +270,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "4ff7e86196f9e626f0b46fd359638cf12d8de009f4c0db697c5130f69663052f"
+      "sha256": "00087bd0ad2e95230552d7a89549828084cec0833ced2a5d7ea4360242b455d5"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -294,11 +294,11 @@
     },
     {
       "path": "aura-ui/src/components/hologramDrawSample.ts",
-      "sha256": "bcd42202f1e2ee0b961ffacf817de13d09ba6201ad9e7982580f4c9d69772194"
+      "sha256": "e6cca228af649e088063b529d4a4b05ec630fec478852bb961a584434fc6064c"
     },
     {
       "path": "aura-ui/src/components/HologramDrawSampleView.tsx",
-      "sha256": "4f6ec30c3379a3a359ec6fb4a086f55542b60f4bb9e94faa14b8b8d06aac67d4"
+      "sha256": "d5847004c2e7ec4ac97d66be4d48feb9d112e8152c5cc946d83a9602021051aa"
     },
     {
       "path": "aura-ui/src/components/hologramIntent.ts",
@@ -730,7 +730,7 @@
     },
     {
       "path": "aura-ui/src/spatial/sceneGestureMotion.ts",
-      "sha256": "525befaf6508643c4e2b3379c28cc54764cd62586f302954b9088cb640ce78cc"
+      "sha256": "e3def84c14055281ba7801f8be214f4e397dc06f0efdc9023293e0c800ef2ba5"
     },
     {
       "path": "aura-ui/src/spatial/sceneHandCadence.ts",
