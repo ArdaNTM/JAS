@@ -1,3 +1,4 @@
+import RankedCitationExcerpt from "./RankedCitationExcerpt";
 import LocalCitationContext from "./LocalCitationContext";
 import LocalLineRevision from "./LocalLineRevision";
 import { supportsLocalLineRevision } from "../documents/localLineRevision";
@@ -448,7 +449,7 @@ export default function LocalDocumentPreview() {
           <ol className="space-y-2">{ranked.map(hit => <li key={hit.sourceId + ":" + hit.number}
             className="rounded border border-cyan-950 p-2">
             <span className="break-all text-xs text-cyan-300">Kaynak #{hit.sourceId}: {hit.name}, {hit.citation}</span>
-            <pre className="whitespace-pre-wrap break-words text-xs">{hit.leading ? "… " : ""}{hit.text}{hit.trailing ? " …" : ""}</pre>
+            <RankedCitationExcerpt {...hit} />
             <LocalCitationContext key={compareQuery} sources={scopedSources} sourceId={hit.sourceId} number={hit.number} />
             {pinButton(hit)}
           </li>)}</ol>
