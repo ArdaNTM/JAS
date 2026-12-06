@@ -1,3 +1,4 @@
+import { FURNITURE_IDS, makeFurnitureContact, reviewFurnitureContact } from "../src/spatial/furnitureContact.ts";
 import { previewShoulderWidth, applyShoulderWidth } from "../src/components/toyShoulderAssembly.ts";
 import { decorativeTurntableFrame } from "../src/spatial/decorativeTurntable.ts";
 import { createLocalMotionTimeline } from "../src/spatial/localMotionTimeline.ts";
@@ -99,6 +100,40 @@ const cases = {
     assert.deepEqual(undo.current, before.current);
     assert.deepEqual(redo.current, after.current);
     return { width, undo: lampDesignTitle(undo.current), redo: lampDesignTitle(redo.current) };
+  },
+  async "ES-017"() {
+    const saved = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); });
+      }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const distances = [], states = [];
+      for (const offset of [0, .1, -.1]) {
+        const report = reviewFurnitureContact(offset);
+        const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(makeFurnitureContact(offset)), "");
+        const parts = FURNITURE_IDS.map(id => scene.getObjectByName(id));
+        assert.ok(parts.every(part => part?.isMesh));
+        const [left, right] = parts.map(part => new Box3().setFromObject(part, true));
+        for (const bounds of [left, right]) {
+          const size = bounds.getSize(new Vector3());
+          near(size.x, .5); near(size.y, .75); near(size.z, .5);
+          near(bounds.min.y, 0); near(bounds.min.z, -.25);
+        }
+        const measured = right.min.x - left.max.x;
+        near(measured, offset);
+        near(measured, report.distance);
+        distances.push(Math.round(measured * 1000) / 1000);
+        states.push(report.state);
+      }
+      assert.deepEqual(states, ["contact", "gap", "overlap"]);
+      return { distances, states, tolerance: reviewFurnitureContact(0).tolerance };
+    } finally {
+      if (saved === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = saved;
+    }
   },
   "ES-019": async () => {
     let source = changeToyRobot(null, parseToyRobotDesign("Bir mavi oyuncak robot tasarla"));
