@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T19:41:06.338860+00:00",
-  "git_commit": "3ead633be1ca4590a046f5331aa130493555b046",
+  "generated_at": "2026-12-06T20:07:12.492687+00:00",
+  "git_commit": "e829eedaaf6122f9ce8a14744f92f79088d66eff",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:c27365fa05f3bc11d5283a826dc7a909836077e8aeb3dee7b6371a8cca71d607",
+  "release_digest": "sha256:0bf04fe96aeccff2364deb3362fd52db71b15b45d5321ae0c7b2b0fbcc1afe3e",
   "file_count": 727,
   "files": [
     {
@@ -1094,7 +1094,7 @@
     },
     {
       "path": "core/pyproject.toml",
-      "sha256": "a0b240a42862f79f2b804948ccdc1cade3b9c86a452768cb7868c595d1ef3b88"
+      "sha256": "129eaa323ec82a070feede824576738055a74472198b2d34f1215e8a9c56e105"
     },
     {
       "path": "core/scripts/attest_osworld_network.py",
@@ -2846,7 +2846,7 @@
     },
     {
       "path": "core/uv.lock",
-      "sha256": "fdf4f2b50a539388370ebfa27fb07aa6ed6106097074bfa1f23fc7c4f0d288ab"
+      "sha256": "ba61cc22e089592bbed50e292a9a4950b0db51a9ae9947fa3105fab9ff9d6ab6"
     },
     {
       "path": "docs/22_IMPLEMENTATION/AURA_GOVERNED_SELF_CODE_IMPROVEMENT.md",
