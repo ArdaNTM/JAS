@@ -1,8 +1,8 @@
-import { Group } from "three";
-import { reviewCreativePartMesh } from "./creativeMeshReview";
 import { useEffect, useRef, useState } from "react";
-import { makePerforatedContourPlate, reviewPerforatedContourPlate } from "../spatial/localContourPlate";
-import { inspectPlateSurface } from "../spatial/plateSurfaceReport";
+import { makePerforatedContourPlate, reviewPerforatedContourPlate, type PerforatedContourPlate } from "../spatial/localContourPlate";
+import type { inspectPlateSurface } from "../spatial/plateSurfaceReport";
+import { inspectPerforatedPlate } from "../spatial/perforatedPlateValidation";
+import { encodePerforatedPlateProject, readPerforatedPlateProject, type LocalPerforatedProject } from "../spatial/perforatedPlateProject";
 
 const labels = ["Dış sınır", "Birinci delik", "İkinci delik"] as const;
 const sample = ["0; 0\n80; 0\n80; 50\n0; 50", "10; 10\n25; 10\n25; 20\n10; 20", "45; 20\n65; 20\n65; 30\n45; 30"] as const;
@@ -24,6 +24,38 @@ export function PlateSurfaceSummary({ report }: { report: ReturnType<typeof insp
   </dl>;
 }
 
+function PlateSilhouette({ plate }: { plate: PerforatedContourPlate }) {
+  const xs = plate.points.map(p => p[0]), ys = plate.points.map(p => -p[1]), x = Math.min(...xs), y = Math.min(...ys);
+  const path = [plate.points, ...plate.holes].map(ring => "M" + ring.map(([a, b]) => `${a},${-b}`).join(" L") + "Z").join(" ");
+  return <>
+    <p>Delikler çıkarılınca ön yüz alanı: {format.format(plate.areaMm2)} mm².</p>
+    <svg role="img" aria-label="İki açık deliği gösteren üst görünüş" className="h-28 w-48"
+      viewBox={`${x} ${y} ${Math.max(...xs) - x} ${Math.max(...ys) - y}`}>
+      <path d={path} fill="#4b8af1" fillRule="evenodd" />
+    </svg>
+  </>;
+}
+
+function saveLocalCopy(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const link = document.createElement("a");
+    link.href = url; link.download = name; link.click();
+  } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
+}
+
+export function PerforatedProjectPreview({ project, onApply, onDiscard }: {
+  project: LocalPerforatedProject; onApply: () => void; onDiscard: () => void;
+}) {
+  return <section aria-label="Açılan delikli plaka projesi">
+    <p>Dosya önizlemesi: Mevcut taslak değişmedi. Kalınlık: {project.depth} mm.</p>
+    <PlateSilhouette plate={project.plate} />
+    <PlateSurfaceSummary report={project.surface.report} />
+    <button type="button" className="astral-pill" onClick={onApply}>Bu dosyayı düzenleme taslağına al</button>
+    <button type="button" className="astral-pill" onClick={onDiscard}>Dosya önizlemesini kapat</button>
+  </section>;
+}
+
 export default function LocalPerforatedPlate() {
   const [rings, setRings] = useState<readonly [string, string, string]>(() => ["", "", ""]);
   const [depth, setDepth] = useState("4");
@@ -33,10 +65,26 @@ export default function LocalPerforatedPlate() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const revision = useRef(0);
-  useEffect(() => () => { revision.current++; }, []);
+  const reading = useRef(0);
+  const [project, setProject] = useState<{ job: number; loaded: LocalPerforatedProject } | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [projectError, setProjectError] = useState("");
+  useEffect(() => () => { revision.current++; reading.current++; }, []);
+  function discardProject() { reading.current++; setProject(null); setOpening(false); setProjectError(""); }
+  async function openProject(file: File) {
+    discardProject();
+    const job = ++reading.current;
+    setOpening(true);
+    try {
+      const loaded = await readPerforatedPlateProject(file);
+      if (job === reading.current) setProject({ job, loaded });
+    } catch (reason) {
+      if (job === reading.current) setProjectError(reason instanceof Error ? reason.message : "Plaka projesi açılamadı.");
+    } finally { if (job === reading.current) setOpening(false); }
+  }
 
   function clearReview() {
-    revision.current++;
+    revision.current++; discardProject();
     setReview(null); setReport(null); setClosed(false); setError(""); setBusy(false);
   }
   function inspect() {
@@ -45,13 +93,8 @@ export default function LocalPerforatedPlate() {
     setReview(result);
     if (result.kind !== "ready") return;
     try {
-      const mesh = makePerforatedContourPlate(result.plate);
-      try {
-        setReport(inspectPlateSurface(mesh.geometry));
-        const topology = reviewCreativePartMesh(new Group().add(mesh), mesh.name);
-        setClosed(topology.status === "measured" && !topology.open && !topology.overShared &&
-          !topology.sameWinding && !topology.collapsed && !topology.invalid);
-      } finally { mesh.geometry.dispose(); mesh.material.dispose(); }
+      const validated = inspectPerforatedPlate(result.plate);
+      setReport(validated.report); setClosed(validated.closed);
     } catch { setError("Plakanın ağı oluşturulamadı."); }
   }
   const clean = review?.kind === "ready" && report && !report.zeroArea && !report.incorrectNormals && closed;
@@ -66,14 +109,18 @@ export default function LocalPerforatedPlate() {
       try {
         const bytes = await exportCreativeGlb(mesh);
         if (job !== revision.current) return;
-        const url = URL.createObjectURL(new Blob([bytes], { type: GLB_MEDIA_TYPE }));
-        try {
-          const link = document.createElement("a");
-          link.href = url; link.download = "aura-dekoratif-iki-delikli-plaka.glb"; link.click();
-        } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
+        saveLocalCopy(new Blob([bytes], { type: GLB_MEDIA_TYPE }), "aura-dekoratif-iki-delikli-plaka.glb");
       } finally { mesh.geometry.dispose(); mesh.material.dispose(); }
     } catch { if (job === revision.current) setError("Plaka kopyası indirilemedi."); }
     finally { if (job === revision.current) setBusy(false); }
+  }
+  function saveProject() {
+    if (!clean || review?.kind !== "ready") return;
+    try {
+      const json = encodePerforatedPlateProject(review.plate);
+      saveLocalCopy(new Blob([json], { type: "application/json" }), "aura-iki-delikli-plaka.json");
+      setProjectError("");
+    } catch { setProjectError("Düzenlenebilir plaka projesi indirilemedi."); }
   }
   return <details className="space-y-2 rounded border border-cyan-900 p-3" onToggle={event => {
     if (!event.currentTarget.open) clearReview();
@@ -95,25 +142,34 @@ export default function LocalPerforatedPlate() {
     <button type="button" className="astral-pill" onClick={inspect} disabled={rings.some(ring => !ring.trim())}>
       Delikleri ve yüzeyi önizle
     </button>
+    <label className="block">Yerel delikli plaka projesini aç (JSON, en fazla 2 KiB)
+      <input type="file" accept=".json,application/json" onChange={event => {
+        const picked = event.currentTarget.files?.[0];
+        event.currentTarget.value = "";
+        if (picked) void openProject(picked);
+      }} />
+    </label>
+    {opening && <p role="status">Plaka dosyası inceleniyor… <button type="button" className="astral-pill"
+      onClick={discardProject}>İptal et</button></p>}
+    {projectError && <p role="alert">{projectError}</p>}
+    {project && <PerforatedProjectPreview project={project.loaded} onDiscard={discardProject} onApply={() => {
+      if (project.job !== reading.current) return;
+      const { loaded } = project;
+      clearReview(); setRings(loaded.rings); setDepth(loaded.depth);
+      setReview({ kind: "ready", plate: loaded.plate });
+      setReport(loaded.surface.report); setClosed(loaded.surface.closed);
+    }} />}
     {review?.kind !== undefined && review.kind !== "ready" && <p role="status">{errorText[review.kind]}</p>}
-    {review?.kind === "ready" && (() => {
-      const { plate } = review;
-      const xs = plate.points.map(p => p[0]), ys = plate.points.map(p => -p[1]), x = Math.min(...xs), y = Math.min(...ys);
-      const path = [plate.points, ...plate.holes].map(ring => "M" + ring.map(([a, b]) => `${a},${-b}`).join(" L") + "Z").join(" ");
-      return <section aria-label="İncelenen iki delikli plaka">
-        <p>Delikler çıkarılınca ön yüz alanı: {format.format(plate.areaMm2)} mm².</p>
-        <svg role="img" aria-label="İki açık deliği gösteren üst görünüş" className="h-28 w-48"
-          viewBox={`${x} ${y} ${Math.max(...xs) - x} ${Math.max(...ys) - y}`}>
-          <path d={path} fill="#4b8af1" fillRule="evenodd" />
-        </svg>
+    {review?.kind === "ready" && <section aria-label="İncelenen iki delikli plaka">
+        <PlateSilhouette plate={review.plate} />
         <PlateSurfaceSummary report={report} />
         {report && <p role="status">{closed ? "Açık veya uyumsuz kenar bulunmadı."
           : "Kenar bağlantısı kapalı değil; kopya oluşturulmadı."}</p>}
         {clean && <button type="button" className="astral-pill" disabled={busy} onClick={() => void save()}>
           {busy ? "Plaka hazırlanıyor…" : "İki delikli plaka kopyasını GLB olarak indir"}
         </button>}
-      </section>;
-    })()}
+        {clean && <button type="button" className="astral-pill" onClick={saveProject}>Düzenlenebilir delikli plaka projesini indir</button>}
+      </section>}
     {error && <p role="alert">{error}</p>}
     <p>Temsili yüzey denetimi; fiziksel baskı, malzeme dayanımı veya üretim onayı değildir.</p>
   </details>;
