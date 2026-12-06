@@ -23,6 +23,7 @@ import { parseLocalPanelIntent } from "./components/localPanelIntent";
 import OfflinePhotoStudio from "./components/OfflinePhotoStudio";
 import LocalOrthographicEnvelope from "./components/LocalOrthographicEnvelope";
 import LocalDeskShelf from "./components/LocalDeskShelf";
+import LocalPrimitivePlan from "./components/LocalPrimitivePlan";
 import type { ShelfDimensionCommand } from "./spatial/deskShelfCommand";
 import LocalAsteroidPreview from "./components/LocalAsteroidPreview";
 import { isAsteroidPreviewRequest } from "./spatial/asteroidFlight";
@@ -1211,7 +1212,7 @@ export default function App() {
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
         image: <><LocalDeskShelf voiceInput={shelfVoiceInput}
           onVoiceInputUsed={input => setShelfVoiceInput(current => current === input ? null : current)} />
-          <LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /><LocalOrthographicEnvelope /></>,
+          <LocalPrimitivePlan /><LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /><LocalOrthographicEnvelope /></>,
         games: <LocalAsteroidPreview />,
         documents: <LocalDocumentPreview />,
         agenda: <LocalCalendarPreview />,
