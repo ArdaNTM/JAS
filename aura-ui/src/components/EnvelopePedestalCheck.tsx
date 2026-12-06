@@ -1,3 +1,4 @@
+import { confirmPedestalMargin, parsePedestalMarginCommand, previewPedestalMargin } from "../spatial/envelopePedestalCommand";
 import { useEffect, useRef, useState } from "react";
 import AssemblyEnvelopeFit from "./AssemblyEnvelopeFit";
 import type { EnvelopeMockup } from "../spatial/envelopeMockup";
@@ -39,6 +40,22 @@ export function EnvelopePedestalResult({ result }: { result: PedestalReport }) {
   </section>;
 }
 
+export function PedestalMarginPreview({ proposal, onApply, onDiscard }: {
+  proposal: NonNullable<ReturnType<typeof previewPedestalMargin>>; onApply: () => void; onDiscard: () => void;
+}) {
+  const prior = proposal.base.current!.placement;
+  const next = proposal.next.current!.placement;
+  return <section aria-label="Kenar payı önizlemesi">
+    <strong>Önizleme: henüz uygulanmadı</strong>
+    <p>Kaide kutuya göre ortalanacak. Her kenarda {format(proposal.command.marginMm)} mm pay kalacak.
+      Kutu ölçüleri ve dikey açıklık değişmeyecek.</p>
+    <dl>{(["width", "depth", "x", "z"] as const).map(field =>
+      <div key={field}><dt>{fields[field]}</dt><dd>{format(prior[field])} → {format(next[field])} mm</dd></div>)}</dl>
+    <button type="button" className="astral-pill" onClick={onApply}>Kenar payını uygula</button>
+    <button type="button" className="astral-pill" onClick={onDiscard}>Önizlemeden vazgeç</button>
+  </section>;
+}
+
 export default function EnvelopePedestalCheck({ draft, restored }: { draft: EnvelopeMockup; restored?: PedestalHistory }) {
   const [values, setValues] = useState(() => restored?.current ? placementInputs(restored.current.placement) : ({
     width: String(Math.round(Math.min(10000, draft.dimensionsMm.width + 10) * 1000) / 1000),
@@ -55,6 +72,30 @@ export default function EnvelopePedestalCheck({ draft, restored }: { draft: Enve
   const [opened, setOpened] = useState<PedestalHistory | null>(null);
   const [fileMessage, setFileMessage] = useState("");
   const fileEpoch = useRef(0);
+  const [command, setCommand] = useState("");
+  const [proposal, setProposal] = useState<ReturnType<typeof previewPedestalMargin>>(null);
+  const [commandMessage, setCommandMessage] = useState("");
+  function discardCommand() { setProposal(null); setCommandMessage(""); }
+  function previewCommand() {
+    discardCommand();
+    const parsed = parsePedestalMarginCommand(command);
+    if (!review || !parsed || !scope.current?.isConnected || scope.current.closest("details:not([open])")) {
+      setCommandMessage("Örnekteki gibi, 0 ile 1.000 mm arasında tek bir kenar payı yaz."); return;
+    }
+    const candidate = previewPedestalMargin(draft, history, parsed);
+    if (candidate) setProposal(candidate);
+    else setCommandMessage("Yeni geçerli bir yerleşim oluşmadı. Açık ölçüyü ve kaidenin boyut sınırını kontrol et.");
+  }
+  function applyCommand() {
+    if (!proposal || !review || !scope.current?.isConnected || scope.current.closest("details:not([open])")) return;
+    const next = confirmPedestalMargin(draft, history, proposal);
+    if (!next?.current) { discardCommand(); return; }
+    revision.current++;
+    discardFile();
+    discardCommand();
+    setValues(placementInputs(next.current.placement));
+    setHistory(next); setInvalid(false); setExportMessage("");
+  }
   function discardFile() { fileEpoch.current++; setOpened(null); setFileMessage(""); }
   async function openRevision(file: File) {
     const panel = scope.current;
@@ -89,6 +130,8 @@ export default function EnvelopePedestalCheck({ draft, restored }: { draft: Enve
       if (!details.open) {
         revision.current++;
         discardFile();
+        discardCommand();
+        setCommand("");
         setHistory(newPedestalHistory());
         setDirty(true);
         setExportMessage("");
@@ -133,6 +176,7 @@ export default function EnvelopePedestalCheck({ draft, restored }: { draft: Enve
     const { width, depth, x, z, lift } = next.current.placement;
     revision.current++;
     discardFile();
+    discardCommand();
     setValues({ width: String(width), depth: String(depth), x: String(x), z: String(z), lift: String(lift) });
     setHistory(next); setDirty(false); setInvalid(false); setExportMessage("");
   }
@@ -143,7 +187,7 @@ export default function EnvelopePedestalCheck({ draft, restored }: { draft: Enve
       {(Object.keys(fields) as (keyof typeof fields)[]).map(field => <label key={field}>{fields[field]} (mm)
         <input type="text" inputMode="decimal" maxLength={10} value={values[field]} onChange={event => {
           const value = event.currentTarget.value;
-          setValues(previous => ({ ...previous, [field]: value })); revision.current++; discardFile(); setDirty(true); setInvalid(false); setExportMessage("");
+          setValues(previous => ({ ...previous, [field]: value })); revision.current++; discardFile(); discardCommand(); setDirty(true); setInvalid(false); setExportMessage("");
         }} />
       </label>)}
       <button type="button" className="astral-pill" onClick={() => {
@@ -155,6 +199,7 @@ export default function EnvelopePedestalCheck({ draft, restored }: { draft: Enve
         const next = reviewPedestalPlacement(draft, history, placement);
         revision.current++;
         discardFile();
+        discardCommand();
         if (next) setHistory(next);
         setDirty(!next); setInvalid(!next); setExportMessage("");
       }}>Yerleşimi kontrol et</button>
@@ -182,12 +227,23 @@ export default function EnvelopePedestalCheck({ draft, restored }: { draft: Enve
         const { width, depth, x, z, lift } = opened.current.placement;
         revision.current++;
         setValues({ width: String(width), depth: String(depth), x: String(x), z: String(z), lift: String(lift) });
-        setHistory(opened); setDirty(false); setInvalid(false); setExportMessage(""); discardFile();
+        setHistory(opened); setDirty(false); setInvalid(false); setExportMessage(""); discardFile(); discardCommand();
       }}>Dosyadaki yerleşimi uygula ve geçmişi sıfırla</button>
       <button type="button" className="astral-pill" onClick={discardFile}>Dosya önizlemesini kapat</button>
     </section>}
     {invalid && <p role="status">Kaide boyutları 1–10.000 mm, yatay kaydırma ±10.000 mm ve yükseklik farkı ±5.000 mm arasında olmalı.</p>}
     {review && <>
+      <fieldset><legend>Türkçe yerleşim komutu</legend>
+        <label>Kenar payı komutu
+          <input type="text" maxLength={100} value={command} onChange={event => {
+            setCommand(event.currentTarget.value); discardCommand();
+          }} />
+        </label>
+        <p>Örnek: Kaidenin her kenarında 5,25 mm pay bırak.</p>
+        <button type="button" className="astral-pill" disabled={!command.trim()} onClick={previewCommand}>Kenar payını önizle</button>
+        {commandMessage && <p role="status">{commandMessage}</p>}
+        {proposal && <PedestalMarginPreview proposal={proposal} onApply={applyCommand} onDiscard={discardCommand} />}
+      </fieldset>
       <EnvelopePedestalResult result={review.report} />
       <AssemblyEnvelopeFit key={Object.values(review.placement).join(":")} build={() => makePedestalAssembly(draft, review.placement)?.assembly ?? null} />
       <button type="button" className="astral-pill" onClick={saveRevision}>İncelenen kutu ve kaide projesini JSON olarak indir</button>
