@@ -1,7 +1,7 @@
 import { useState } from "react";
 import EnvelopeMockupEditor from "./EnvelopeMockupEditor";
 import OrthographicStillRegion from "./OrthographicStillRegion";
-import { estimateSourcedOrthographicEnvelope, type SourcedEnvelopeOutcome, type StillDimensions, type StillSources } from "../spatial/orthographicStill";
+import { estimateSourcedOrthographicEnvelope, observeFrontOrthographicStill, type FrontOnlyObservation, type SourcedEnvelopeOutcome, type StillDimensions, type StillSources } from "../spatial/orthographicStill";
 import {
   DEMO_REFERENCE_MM, DEMO_VIEWS, ENVELOPE_AXES, ORTHOGRAPHIC_VIEWS,
   parseMeasurement, projectEnvelope,
@@ -50,6 +50,31 @@ export function OrthographicEnvelopeResult({ outcome, sample, sources = {} }: {
   </section>;
 }
 
+export function FrontOnlyObservationResult({ observation }: { observation: FrontOnlyObservation }) {
+  if (observation.kind !== "front-observation") return <p role="status">{
+    observation.kind === "source" ? "Ön görünüşe bir yerel PNG’den ölçü bölgesi aktar."
+      : observation.kind === "reference" ? "Bilinen referans uzunluğunu 1 ile 1.000 mm arasında gir."
+        : observation.kind === "front" ? "Ön ölçülerin tümü PNG sınırlarında olmalı; referans çizgisi en az 10 piksel olmalı."
+          : "Hesaplanan ön genişlik ve yükseklik 1–10.000 mm sınırında olmalı."
+  }</p>;
+  const { known, approximate } = observation;
+  return <section aria-label="Tek PNG’den ön görünüş gözlemi">
+    <strong>Tek PNG’den ön görünüş gözlemi</strong>
+    <dl>
+      <dt>Bilinen: kullanıcı tarafından verilen</dt>
+      <dd>Ön görünüş PNG’si: {known.sourcePixels.width} × {known.sourcePixels.height} piksel. İşaretlenen bölge
+        {" "}{format(known.spans.horizontalPx)} × {format(known.spans.verticalPx)} piksel; ölçek varsayımı
+        {" "}{format(known.spans.scalePx)} piksellik yatay çizgi için {format(known.referenceMm)} mm.</dd>
+      <dt>Yaklaşık: yalnızca ön düzlem</dt>
+      <dd>Genişlik {format(approximate.widthMm)} mm, yükseklik {format(approximate.heightMm)} mm
+        {" "}({format(approximate.mmPerPixel)} mm/piksel). Perspektif veya kalibrasyon doğrulanmadı.</dd>
+      <dt>Bilinmeyen: arka yüz ve derinlik</dt>
+      <dd>Arka yüz ölçüsü ve derinlik bu görüntüden belirlenemez. Kapalı model, kutu veya dışa aktarım oluşturulmadı.</dd>
+    </dl>
+    <p>Yaklaşık kutu için yan ve üst görünüş ölçülerini ayrı gir. Bu gözlem üretim ölçüsü değildir.</p>
+  </section>;
+}
+
 export default function LocalOrthographicEnvelope() {
   const [reference, setReference] = useState("");
   const [views, setViews] = useState(() => stringViews());
@@ -59,7 +84,8 @@ export default function LocalOrthographicEnvelope() {
   const [pickerVersion, setPickerVersion] = useState(0);
   const [mockupOpen, setMockupOpen] = useState<"closed" | "measured" | "local">("closed");
   const [outcome, setOutcome] = useState<SourcedEnvelopeOutcome | null>(null);
-  const invalidate = () => { setMockupOpen("closed"); setOutcome(null); setSample(false); };
+  const [frontObservation, setFrontObservation] = useState<FrontOnlyObservation | null>(null);
+  const invalidate = () => { setMockupOpen("closed"); setOutcome(null); setFrontObservation(null); setSample(false); };
   return <details className="astral-card" onToggle={event => {
     if (!event.currentTarget.open) {
       setPickerVersion(version => version + 1);
@@ -104,6 +130,7 @@ export default function LocalOrthographicEnvelope() {
     <form onSubmit={event => {
       event.preventDefault();
       setMockupOpen("closed");
+      setFrontObservation(null);
       setOutcome(estimateSourcedOrthographicEnvelope(parseMeasurement(reference), {
         front: parseView(views.front), side: parseView(views.side), top: parseView(views.top),
       }, sources));
@@ -134,26 +161,31 @@ export default function LocalOrthographicEnvelope() {
       </fieldset>)}
       <div className="astral-chips">
         <button type="submit" className="astral-pill">Kutuyu hesapla</button>
+        {sources.front && <button type="button" className="astral-pill" onClick={() => {
+          invalidate();
+          setFrontObservation(observeFrontOrthographicStill(parseMeasurement(reference), parseView(views.front), sources.front));
+        }}>Arka yüz ölçüsü bu PNG’den bilinebilir mi?</button>}
         <button type="button" className="astral-pill" onClick={() => {
           setReference(String(DEMO_REFERENCE_MM)); setViews(stringViews(DEMO_VIEWS)); setSources({});
-          setPickerVersion(version => version + 1); setSample(true); setOutcome(null); setMockupOpen("closed");
+          setPickerVersion(version => version + 1); setSample(true); setOutcome(null); setFrontObservation(null); setMockupOpen("closed");
         }}>Karton kutu örneğini doldur</button>
         <button type="button" className="astral-pill" onClick={() => {
           setReference(""); setViews(stringViews()); setSources({}); setPickerVersion(version => version + 1); invalidate();
         }}>Ölçüleri temizle</button>
       </div>
     </form>
+    {frontObservation && <FrontOnlyObservationResult observation={frontObservation} />}
     {outcome && <OrthographicEnvelopeResult outcome={outcome} sample={sample} sources={sources} />}
     {outcome?.kind === "envelope" && <button type="button" className="astral-pill"
       aria-expanded={mockupOpen === "measured"} onClick={() => setMockupOpen(open => open === "measured" ? "closed" : "measured")}>
       {mockupOpen === "measured" ? "Temsili kutu taslağını kapat" : "Düzenlenebilir temsili kutu aç"}
     </button>}
-    <button type="button" className="astral-pill" aria-expanded={mockupOpen === "local"}
+    {!frontObservation && <button type="button" className="astral-pill" aria-expanded={mockupOpen === "local"}
       onClick={() => setMockupOpen(open => open === "local" ? "closed" : "local")}>
       {mockupOpen === "local" ? "Yerel taslak düzenleyicisini kapat" : "Kaydedilmiş kutu taslağını aç"}
-    </button>
+    </button>}
     {outcome?.kind === "envelope" && mockupOpen === "measured" &&
       <EnvelopeMockupEditor key="measured" measured={outcome.dimensions} />}
-    {mockupOpen === "local" && <EnvelopeMockupEditor key="local" />}
+    {!frontObservation && mockupOpen === "local" && <EnvelopeMockupEditor key="local" />}
   </details>;
 }

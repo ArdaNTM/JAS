@@ -30,7 +30,7 @@ import { readEnvelopeMockupProject, saveEnvelopeMockupProject } from "../src/spa
 import { newPedestalHistory, reviewPedestalPlacement, stepPedestalHistory } from "../src/spatial/envelopePedestalHistory.ts";
 import { readPedestalProject, readPedestalRevision, savePedestalRevision } from "../src/spatial/envelopePedestalProject.ts";
 import { inspectEnvelopePedestal, makePedestalAssembly, parsePedestalNumber } from "../src/spatial/envelopePedestal.ts";
-import { estimateSourcedOrthographicEnvelope, measureStillRegion, readOrthographicStill } from "../src/spatial/orthographicStill.ts";
+import { estimateSourcedOrthographicEnvelope, measureStillRegion, observeFrontOrthographicStill, readOrthographicStill } from "../src/spatial/orthographicStill.ts";
 import { orthographicPngFixture } from "./fixtures/orthographic-png-fixture.mjs";
 import { engineeringTasks } from "./engineering-studio.v1.mjs";
 import { makeCreativeScene } from "../src/components/creativeScenes.ts";
@@ -264,6 +264,30 @@ const cases = {
     assert.equal("dimensions" in rejected, false);
     return { dimensionsMm: measured.dimensions, mmPerPixel: measured.mmPerPixel,
       faces: faces.length, rejectedAxis: rejected.axis, rejectedDifferenceMm: rejected.estimate.delta };
+  },
+  "ES-037": async () => {
+    const file = new File([orthographicPngFixture(72)], "tek-on-gorunus.png");
+    let closed = 0;
+    const source = await readOrthographicStill(file, new AbortController().signal, async blob => {
+      assert.equal(blob.type, "image/png");
+      assert.ok(blob.size > 24);
+      return { width: 200, height: 150, close: () => { closed++; } };
+    });
+    assert.equal(source.kind, "ready");
+    const measured = measureStillRegion(source.dimensions,
+      { x: 4, y: 8, width: 160, height: 100, refX: 10, refY: 120, refWidth: 40 });
+    const answerToBackQuestion = observeFrontOrthographicStill(20, measured, source.source);
+    assert.deepEqual(answerToBackQuestion, { kind: "front-observation",
+      known: { referenceMm: 20, sourcePixels: { width: 200, height: 150 }, spans: measured },
+      approximate: { widthMm: 80, heightMm: 50, mmPerPixel: .5 }, unknown: ["back", "depth"] });
+    assert.ok(!("dimensions" in answerToBackQuestion));
+    const blank = { scalePx: NaN, horizontalPx: NaN, verticalPx: NaN };
+    const envelope = estimateSourcedOrthographicEnvelope(20, { front: measured, side: blank, top: blank },
+      { front: source.source });
+    assert.deepEqual(envelope, { kind: "view", view: "side" });
+    assert.equal(closed, 1);
+    return { approximateWidthHeightMm: [80, 50], backAndDepthUnknown: true, noEnvelope: true,
+      sourcePixels: [200, 150], referenceMm: 20 };
   },
   "ES-039": async () => {
     const bytes = orthographicPngFixture(72);

@@ -64,3 +64,31 @@ export function estimateSourcedOrthographicEnvelope(reference: number, inputs: V
   }
   return estimateOrthographicEnvelope(reference, inputs);
 }
+
+export type FrontOnlyObservation =
+  | { kind: "source" | "reference" | "front" | "range" }
+  | {
+    kind: "front-observation";
+    known: Readonly<{ referenceMm: number; sourcePixels: StillDimensions; spans: ViewMeasurement }>;
+    approximate: Readonly<{ widthMm: number; heightMm: number; mmPerPixel: number }>;
+    unknown: readonly ["back", "depth"];
+  };
+
+/** A single accepted, manually calibrated front PNG supports only in-plane spans. */
+export function observeFrontOrthographicStill(referenceMm: number, spans: ViewMeasurement,
+  source: StillSource | undefined): FrontOnlyObservation {
+  const valid = (value: number, min: number, max: number) => Number.isFinite(value) && value >= min && value <= max;
+  if (!source) return { kind: "source" };
+  if (!valid(referenceMm, 1, 1000)) return { kind: "reference" };
+  if (!valid(spans.scalePx, 10, source.width) || !valid(spans.horizontalPx, 1, source.width) ||
+      !valid(spans.verticalPx, 1, source.height)) return { kind: "front" };
+  const mmPerPixel = referenceMm / spans.scalePx;
+  const widthMm = spans.horizontalPx * mmPerPixel, heightMm = spans.verticalPx * mmPerPixel;
+  if (!valid(widthMm, 1, 10_000) || !valid(heightMm, 1, 10_000)) return { kind: "range" };
+  return {
+    kind: "front-observation",
+    known: { referenceMm, sourcePixels: { width: source.width, height: source.height }, spans: { ...spans } },
+    approximate: { widthMm, heightMm, mmPerPixel },
+    unknown: ["back", "depth"],
+  };
+}
