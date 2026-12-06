@@ -1,6 +1,6 @@
 import { cleanLocalDisplay } from "./localTextPreview.ts";
 
-type VisibleCitation = {
+export type VisibleCitation = {
   sourceId: number;
   name: string;
   citation: string;
@@ -10,7 +10,7 @@ type VisibleCitation = {
 };
 
 export function localCitationReport(
-  mode: "phrase" | "ranked", partialSources: boolean, hits: readonly VisibleCitation[], includeExcerpts = false,
+  mode: "phrase" | "ranked" | "selection", partialSources: boolean, hits: readonly VisibleCitation[], includeExcerpts = false,
 ) {
   // Export only visible matches, never the query, input files, full index, or local paths.
   return JSON.stringify({

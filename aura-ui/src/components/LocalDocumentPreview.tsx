@@ -16,8 +16,9 @@ import {
 import { findLocalCells, localCellExcerpt, type LocalSheet } from "../documents/localXlsx";
 import { inspectLocalDocument, readLocalDocument, readLocalDocumentBatch } from "../documents/readLocalDocument";
 import { cleanLocalDisplay } from "../documents/localTextPreview";
-import { localCitationReport } from "../documents/localCitationReport";
+import { localCitationReport, type VisibleCitation } from "../documents/localCitationReport";
 import { buildRankedIndex, MAX_RANKED_HITS, searchRankedIndex } from "../documents/localRankedRetrieval";
+import { MAX_PINNED_CITATIONS, pinLocalCitation, removePinnedCitation, type PinnedCitation } from "../documents/localCitationSelection";
 const isDocx = (name: string) => /\.docx$/i.test(name);
 
 function WorkbookPreview({ sheets, query }: { sheets: LocalSheet[]; query: string }) {
@@ -98,6 +99,8 @@ export default function LocalDocumentPreview() {
   const [compareQuery, setCompareQuery] = useState("");
   const [compareSourceId, setCompareSourceId] = useState<number | null>(null);
   const [includeExcerpts, setIncludeExcerpts] = useState(false);
+  const [pinned, setPinned] = useState<readonly PinnedCitation[]>([]);
+  const [includePinnedExcerpts, setIncludePinnedExcerpts] = useState(false);
   const [compareError, setCompareError] = useState("");
   const [workbook, setWorkbook] = useState<LocalSheet[] | null>(null);
   const [table, setTable] = useState<LocalTable | null>(null);
@@ -217,20 +220,22 @@ export default function LocalDocumentPreview() {
     [scopedSources, compareMode]);
   const ranked = useMemo(() => rankedIndex ? searchRankedIndex(rankedIndex, compareQuery) : [], [rankedIndex, compareQuery]);
   const citations = compareMode === "ranked" ? ranked : comparisons.flatMap(source => source.lines.map(line => ({
-    sourceId: source.id, name: source.name, citation: line.citation, text: line.text,
+    sourceId: source.id, number: line.number, name: source.name, citation: line.citation, text: line.text,
     leading: line.startsMidLine, trailing: line.shortened,
   })));
 
-  function downloadCitations() {
-    if (!citations.length) return;
+  function downloadCitations(mode: "phrase" | "ranked" | "selection",
+    hits: readonly VisibleCitation[], excerpts: boolean) {
+    if (!hits.length) return;
     try {
-      const partial = rankedIndex?.limited ?? comparisons.some(source => source.limited);
-      const data = localCitationReport(compareMode, partial, citations, includeExcerpts);
+      const partial = mode === "selection" ? sources.some(source => hits.some(hit => hit.sourceId === source.id)
+        && source.preview.lineLimitReached) : rankedIndex?.limited ?? comparisons.some(source => source.limited);
+      const data = localCitationReport(mode, partial, hits, excerpts);
       const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
       try {
         const link = document.createElement("a");
         link.href = url;
-        link.download = "aura-belge-kaynaklari.json";
+        link.download = mode === "selection" ? "aura-secili-kaynaklar.json" : "aura-belge-kaynaklari.json";
         link.click();
       } finally {
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -239,6 +244,17 @@ export default function LocalDocumentPreview() {
     } catch {
       setCompareError("Kaynak raporu indirilemedi.");
     }
+  }
+
+  function pinButton(hit: PinnedCitation) {
+    const already = pinned.some(item => item.sourceId === hit.sourceId && item.number === hit.number);
+    return <button type="button" className="astral-pill"
+      aria-label={already ? "Kaynak listede: " + hit.citation : "Kaynağı listeye ekle: " + hit.citation}
+      disabled={already || pinned.length >= MAX_PINNED_CITATIONS}
+      onClick={() => {
+        setPinned(current => pinLocalCitation(current, hit));
+        setIncludePinnedExcerpts(false);
+      }}>{already ? "Listede" : "Kaynağı listeye ekle"}</button>;
   }
 
   const selection = picked ? inspectLocalDocument(picked) : null;
@@ -364,6 +380,8 @@ export default function LocalDocumentPreview() {
             onClick={() => {
               if (batchAbort.current) return;
               setSources(removeLocalSource(sources, source.id));
+              setPinned(current => removePinnedCitation(current, source.id));
+              setIncludePinnedExcerpts(false);
               setCompareError("");
               if (compareSourceId === source.id) setCompareSourceId(null);
               setIncludeExcerpts(false);
@@ -374,6 +392,8 @@ export default function LocalDocumentPreview() {
       <button type="button" className="astral-pill" disabled={batchWorking} onClick={() => {
         if (batchAbort.current) return;
         setSources([]);
+        setPinned([]);
+        setIncludePinnedExcerpts(false);
         setBatchResult(null);
         setCompareMode("phrase");
         setCompareSourceId(null);
@@ -417,7 +437,7 @@ export default function LocalDocumentPreview() {
             Görünen metin alıntılarını da rapora ekle
           </label>
           <p className="text-xs text-slate-400">Rapor kaynak adlarını içerir. Alıntıları eklersen belge metni de dosyaya yazılır.</p>
-          <button type="button" className="astral-pill" onClick={downloadCitations}>Görünen kaynakları JSON olarak indir</button>
+          <button type="button" className="astral-pill" onClick={() => downloadCitations(compareMode, citations, includeExcerpts)}>Görünen kaynakları JSON olarak indir</button>
         </div>}
         {rankedIndex && <>
           <p role="status" className="text-xs text-slate-400">
@@ -430,6 +450,7 @@ export default function LocalDocumentPreview() {
             <span className="break-all text-xs text-cyan-300">Kaynak #{hit.sourceId}: {hit.name}, {hit.citation}</span>
             <pre className="whitespace-pre-wrap break-words text-xs">{hit.leading ? "… " : ""}{hit.text}{hit.trailing ? " …" : ""}</pre>
             <LocalCitationContext key={compareQuery} sources={scopedSources} sourceId={hit.sourceId} number={hit.number} />
+            {pinButton(hit)}
           </li>)}</ol>
         </>}
         {comparisons.length > 0 && <p className="text-xs text-slate-400">
@@ -443,9 +464,44 @@ export default function LocalDocumentPreview() {
               <span className="text-xs text-cyan-300">{line.citation}</span>
               <pre className="whitespace-pre-wrap break-words text-xs">{line.startsMidLine ? "… " : ""}{line.text}{line.shortened ? " …" : ""}</pre>
               <LocalCitationContext key={compareQuery} sources={scopedSources} sourceId={source.id} number={line.number} />
+              {pinButton({ sourceId: source.id, number: line.number, name: source.name, citation: line.citation,
+                text: line.text, leading: line.startsMidLine, trailing: line.shortened })}
             </li>)}</ol>}
         </div>)}
       </>}
+      <PinnedCitationList pinned={pinned} includeExcerpts={includePinnedExcerpts}
+        onToggle={setIncludePinnedExcerpts} onRemove={(sourceId, number) => {
+          setPinned(current => removePinnedCitation(current, sourceId, number));
+          setIncludePinnedExcerpts(false);
+        }} onDownload={() => downloadCitations("selection", pinned, includePinnedExcerpts)} />
     </section>}
+  </section>;
+}
+
+export function PinnedCitationList({ pinned, includeExcerpts, onToggle, onRemove, onDownload }: {
+  pinned: readonly PinnedCitation[];
+  includeExcerpts: boolean;
+  onToggle: (enabled: boolean) => void;
+  onRemove: (sourceId: number, number: number) => void;
+  onDownload: () => void;
+}) {
+  return <section aria-label="Seçili kaynaklar" className="space-y-2 border-t border-cyan-950 pt-2">
+    <h5 className="text-sm text-cyan-200">Seçili kaynaklar</h5>
+    <p role="status">{pinned.length}/{MAX_PINNED_CITATIONS} kaynak seçildi. Arama değişse de liste burada kalır; belgesi çıkarılan kaynak listeden silinir.</p>
+    {pinned.length > 0 && <>
+      <ul>{pinned.map(hit => <li className="break-all" key={hit.sourceId + ":" + hit.number}>
+        Kaynak #{hit.sourceId}: {hit.name}, {hit.citation}{" "}
+        <button type="button" className="astral-pill"
+          aria-label={"Kaynak " + hit.sourceId + ", " + hit.citation + " seçimini kaldır"}
+          onClick={() => onRemove(hit.sourceId, hit.number)}>Seçimi kaldır</button>
+      </li>)}</ul>
+      <label className="block text-xs">
+        <input type="checkbox" className="mr-2" checked={includeExcerpts}
+          onChange={event => onToggle(event.currentTarget.checked)} />
+        Seçtiğim sonuçlarda görünen alıntıları rapora ekle
+      </label>
+      <p className="text-xs text-slate-400">Varsayılan rapor kaynak adı ve konumunu içerir. Alıntıları açarsan daha önce gördüğün belge metni de eklenir.</p>
+      <button type="button" className="astral-pill" onClick={onDownload}>Seçili kaynakları JSON olarak indir</button>
+    </>}
   </section>;
 }

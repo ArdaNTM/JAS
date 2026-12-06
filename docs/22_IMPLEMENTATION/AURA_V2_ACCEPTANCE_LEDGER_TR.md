@@ -224,3 +224,7 @@ Sistem durumu, yetenek merkezi, ana ekran ve ajanda için tam Türkçe ifadeler 
 ### Ses metninde tek düzeltmeyi geri alma
 
 Kullanıcı açık ses incelemesindeki “Düzeltmeleri karşılaştır” bölümünü açarsa algılanan ve düzenlenen parçalar yerelde gösterilir. İstenilen parça eski algılanan değerine dönerken diğer elle yapılan düzeltmeler korunur. Eski düzenlemeye ait düğme güncel metni değiştirmez. Türkçe harfler, noktalama ve satır sonları karşılaştırmada aynen kalır; uzun metinde parçalı inceleme yerine mevcut düzenleme ve tümünü geri alma seçenekleri korunur. Gönderim, mikrofon, ağ veya kalıcı kayıt başlatmaz. Otomatik örnekler ve gerçek Vite sunucu görünümü sınandı; canlı Windows ve ses algılama doğrulaması bekliyor.
+
+### Yerel belgelerden oturumluk kaynak listesi
+
+Karşılaştırmada yalnız açıkça seçilen en fazla sekiz sonuç, sonraki arama veya kaynak filtresi değişse bile panel kapanana kadar listede kalır. Aynı belge ve satır/paragraf/sayfa tekrar eklenmez. Belge çıkarılırsa onun seçimleri temizlenir. Ayrı yerel JSON varsayılan olarak yalnız kaynak adı ve konumu içerir; önceki görünür alıntılar ancak açık seçimle eklenir. Arama metni, dosya yolu, indeks veya ilgisiz sonuçlar dosyaya yazılmaz; kalıcı hafıza ya da sunucu kullanılmaz. Gerçek yerel dosyalar, iki arama yolu, yalnız seçili dışa aktarma ve Türkçe sunucu görünümü otomatik sınanır; canlı Windows indirmesi ayrıca bekliyor.
