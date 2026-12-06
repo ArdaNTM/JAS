@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T02:35:12.582166+00:00",
-  "git_commit": "b0f799929254f682228c9de782f82637d959d059",
+  "generated_at": "2026-12-06T03:05:10.919008+00:00",
+  "git_commit": "acd5c575e0aa51edd21de3bf8737af8f0c53a817",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:cb5de26e8c29f119ae9ed35e94cebe3155b47afd85e8b00f54042ce58c065387",
-  "file_count": 672,
+  "release_digest": "sha256:91b95e3917345f4fca56e8f14bb2b32e23c514e55a4e48c50cb1eae487277368",
+  "file_count": 674,
   "files": [
     {
       "path": ".gitattributes",
@@ -145,12 +145,16 @@
       "sha256": "5227bc26b6000ac01a9a2f1139a2383c10805120cb60f7b521dfa47f3d751f0c"
     },
     {
+      "path": "aura-ui/src/calendar/localCalendarGaps.ts",
+      "sha256": "4c7a70847ab5e828e0c1fad082d468f8ae64a40d68282698e8f2ff0bc7f40324"
+    },
+    {
       "path": "aura-ui/src/calendar/localCalendarPreview.ts",
-      "sha256": "4d53d9f675e890c847c6e1762b96b6387d00621884651bdf4a684909156fc454"
+      "sha256": "35db21859e06e58f07c16efcd94316fa39ead496245ae6dfe982a1114000293b"
     },
     {
       "path": "aura-ui/src/calendar/localDayBriefing.ts",
-      "sha256": "3ba43d9bc65c4a01122df6d7be85c38145e13c63c5bc14b4499139dbc8bd9c1e"
+      "sha256": "19049c68963bd5e0526b6228e561786da926bb4e0f88ec17b3b9ad1d929ba5d2"
     },
     {
       "path": "aura-ui/src/components/ActivationReadinessPanel.tsx",
@@ -325,8 +329,12 @@
       "sha256": "9e77700f10d6397be4237091304e72487b0a5157de0c81626d624099faa89651"
     },
     {
+      "path": "aura-ui/src/components/LocalCalendarGaps.tsx",
+      "sha256": "a81389e43c6837fc4545bbb6ba9e7b467f028027cad0dcd4d3738dcda9150648"
+    },
+    {
       "path": "aura-ui/src/components/LocalCalendarPreview.tsx",
-      "sha256": "2e6dd823459895dcfe90226ee5077e492d41dc833f3f71132a77317fb43877fd"
+      "sha256": "9ca53481aaa4948817656c42bc918b7898e5ea4e7879ac7bcdbee961c94818e2"
     },
     {
       "path": "aura-ui/src/components/LocalCitationContext.tsx",

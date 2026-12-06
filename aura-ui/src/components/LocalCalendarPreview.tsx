@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { DRAFT_TIME_ZONES } from "../automation/localScheduleDraft";
 import { localDayBriefing } from "../calendar/localDayBriefing";
 import { copyCalendarEvent, type LocalCalendarDraft } from "../calendar/localCalendarDraft";
+import LocalCalendarGaps from "./LocalCalendarGaps";
 import LocalCalendarDraftEditor from "./LocalCalendarDraftEditor";
 import { canPreviewCalendar, findLocalCalendarOverlaps, previewLocalCalendar } from "../calendar/localCalendarPreview";
 
@@ -144,6 +145,7 @@ export default function LocalCalendarPreview() {
           </details>}
         </section>}
       </div>
+      <LocalCalendarGaps preview={result} />
       <ol className="max-h-64 space-y-2 overflow-auto text-sm">
         {result.events.map(event => <li key={event.line} className="break-all">
           <div className="font-medium"><bdi>{event.title}</bdi></div>
