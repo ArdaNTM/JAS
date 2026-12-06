@@ -27,6 +27,7 @@ let hudRegions = [];
 let hudDrag = null;
 let hudDragTimer = null;
 let hudSequence = 0;
+let hudDisplayBounds = new Map();
 const RECOVERY_MODE = process.env.AURA_UI_RECOVERY === "1";
 const HUD_MODE = !RECOVERY_MODE && process.env.AURA_HUD_MODE === "1";
 
@@ -154,6 +155,18 @@ const displays = () => screen.getAllDisplays().sort((a, b) => a.bounds.x - b.bou
 const owner = (event) => [...hudWindows.entries()].find(([, w]) =>
   !w.isDestroyed() && w.webContents === event.sender)?.[0] ?? null;
 
+// Coordinates are Electron DIP, matching the overlay's CSS viewport, not physical pixels.
+function fitHudPanel(x, y, bounds) {
+  const horizontalInset = Math.min(8, Math.floor(bounds.width / 2));
+  const verticalInset = Math.min(8, Math.floor(bounds.height / 2));
+  const width = Math.min(bounds.width - 2 * horizontalInset, clamp(bounds.width * .20, 210, 328));
+  const visibleHeight = Math.min(145, bounds.height - 2 * verticalInset);
+  return {
+    x: Math.round(clamp(x, bounds.x + horizontalInset, bounds.x + bounds.width - width - horizontalInset)),
+    y: Math.round(clamp(y, bounds.y + verticalInset, bounds.y + bounds.height - visibleHeight - verticalInset)),
+  };
+}
+
 function sceneFor(id) {
   const display = displays().find(d => d.id === id);
   return {
@@ -186,7 +199,8 @@ function createHudForDisplay(display) {
     },
   });
   win.setContentProtection(true);
-  win.setIgnoreMouseEvents(true, { forward: true });
+  if (hudInteractive) win.setIgnoreMouseEvents(false);
+  else win.setIgnoreMouseEvents(true, { forward: true });
   win.setAlwaysOnTop(true, "floating");
   const url = "http://127.0.0.1:5173/?auraHud=1";
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -203,6 +217,7 @@ function createHudForDisplay(display) {
   return win;
 }
 function syncHudWindows() {
+  stopHudDrag();
   const current = displays();
   const ids = new Set(current.map(d => d.id));
   for (const [id, win] of hudWindows) {
@@ -222,10 +237,19 @@ function syncHudWindows() {
       }
     }
   }
-  const primary = screen.getPrimaryDisplay();
-  hudWindow = hudWindows.get(primary.id) ?? hudWindows.values().next().value ?? null;
-  const available = new Set(hudWindows.keys());
-  for (const p of hudPanels) if (!available.has(p.displayId)) p.displayId = primary.id;
+  if (!current.length) { hudWindow = null; return; }
+  const available = new Map(current.map(d => [d.id, d]));
+  const primary = available.get(screen.getPrimaryDisplay().id) ?? current[0];
+  hudWindow = hudWindows.get(primary.id) ?? null;
+  for (const panel of hudPanels) {
+    const before = hudDisplayBounds.get(panel.displayId);
+    const target = available.get(panel.displayId) ?? primary;
+    const bounds = target.bounds;
+    const localX = before ? panel.x - before.x : 8;
+    const localY = before ? panel.y - before.y : 8;
+    Object.assign(panel, fitHudPanel(bounds.x + localX, bounds.y + localY, bounds), { displayId: target.id });
+  }
+  hudDisplayBounds = new Map(current.map(d => [d.id, { ...d.bounds }]));
   broadcastScene();
 }
 function createHudWindow() {
@@ -258,14 +282,12 @@ function addHudPanel(body) {
   const slot = Math.floor(hudSequence / current.length) % 4;
   hudSequence++;
   const b = placement.bounds;
-  const cardW = Math.min(340, Math.max(210, b.width * 0.27));
   const xSlots = [0.04, 0.60, 0.10, 0.56];
   const ySlots = [0.18, 0.15, 0.57, 0.59];
   const panel = {
     id: randomUUID(),
     displayId: placement.id,
-    x: Math.round(b.x + clamp(b.width * xSlots[slot], 8, Math.max(8, b.width - cardW - 8))),
-    y: Math.round(b.y + clamp(b.height * ySlots[slot], 8, Math.max(8, b.height - 210))),
+    ...fitHudPanel(b.x + b.width * xSlots[slot], b.y + b.height * ySlots[slot], b),
     title: body.title.slice(0, 100),
     kind: typeof body.kind === "string" ? body.kind.slice(0, 40) : "object",
     copy: typeof body.copy === "string" ? body.copy.slice(0, 4000) : "",
@@ -288,9 +310,7 @@ function moveDraggedPanel() {
   const cursor = screen.getCursorScreenPoint();
   const target = screen.getDisplayNearestPoint(cursor);
   const b = target.bounds;
-  panel.displayId = target.id;
-  panel.x = Math.round(clamp(cursor.x - hudDrag.offsetX, b.x + 4, b.x + Math.max(4, b.width - 220)));
-  panel.y = Math.round(clamp(cursor.y - hudDrag.offsetY, b.y + 4, b.y + Math.max(4, b.height - 145)));
+  Object.assign(panel, fitHudPanel(cursor.x - hudDrag.offsetX, cursor.y - hudDrag.offsetY, b), { displayId: target.id });
   broadcastScene();
 }
 function createTray() {
@@ -305,9 +325,9 @@ function createTray() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       ...(HUD_MODE ? [
-        { label: "Show HUD", click: () => { createHudWindow(); for (const w of hudWindows.values()) w.showInactive(); } },
-        { label: "Hide HUD", click: () => { for (const w of hudWindows.values()) w.hide(); } },
-        { label: "Toggle HUD input (Ctrl+Alt+H)", click: toggleHudInteractive },
+        { label: "Katmanı göster", click: () => { createHudWindow(); for (const w of hudWindows.values()) w.showInactive(); } },
+        { label: "Katmanı gizle", click: () => { for (const w of hudWindows.values()) w.hide(); } },
+        { label: "Katman etkileşimini değiştir (Ctrl+Alt+H)", click: toggleHudInteractive },
         { type: "separator" },
       ] : []),
       {
@@ -409,8 +429,9 @@ ipcMain.handle("aura-hud-set-regions", (event, regions) => {
   return true;
 });
 ipcMain.handle("aura-hud-drag-start", (event, id) => {
-  if (!HUD_MODE || !hudInteractive || owner(event) === null) return false;
-  const panel = hudPanels.find(p => p.id === id);
+  const source = owner(event);
+  if (!HUD_MODE || !hudInteractive || source === null) return false;
+  const panel = hudPanels.find(p => p.id === id && p.displayId === source);
   if (!panel) return false;
   stopHudDrag();
   const cursor = screen.getCursorScreenPoint();

@@ -297,8 +297,8 @@ export default function HudOverlay() {
   return <div className={"hud-root hud-canvas" + (scanning ? " is-scanning" : "")}>
     <div className="hud-identity">
       <b>A.U.R.A.</b>
-      <small>{connected || scene ? "SPATIAL MESH / CORE" : "AWAITING CORE"}
-        {scene?.displayId !== undefined ? " · DISPLAY " + scene.displayId : ""}</small>
+      <small>{connected || scene ? "MASAÜSTÜ KATMANI" : "ÇEKİRDEK BEKLENİYOR"}
+        {scene?.displayId !== undefined ? " · EKRAN " + scene.displayId : ""}</small>
       {isPrimary && scene?.interactive && (
         <button type="button" className="hud-evolution-top"
           aria-pressed={continuous?.state === "RUNNING"}
@@ -324,9 +324,10 @@ export default function HudOverlay() {
       <span className="hud-region-tag">{region.label} · MODEL TAHMİNİ</span>
       <div className="hud-region-reticle" />
     </div>)}
-    {(scene?.panels ?? []).map(panel => <article className="hud-float" key={panel.id}
+    {(scene?.panels ?? []).map(panel => <article className={"hud-float" + (scene?.interactive ? " is-interactive" : "")} key={panel.id}
       style={{ left: panel.x - (scene?.bounds?.x ?? 0),
-        top: panel.y - (scene?.bounds?.y ?? 0) }}>
+        top: panel.y - (scene?.bounds?.y ?? 0),
+        maxHeight: Math.max(0, (scene?.bounds?.height ?? 145) - (panel.y - (scene?.bounds?.y ?? 0)) - 8) }}>
       <header className={scene?.interactive ? "can-drag" : ""}
         onPointerDown={e => startDrag(e, panel.id)}
         onPointerUp={stopDrag} onPointerCancel={stopDrag}
@@ -350,7 +351,7 @@ export default function HudOverlay() {
       <footer>{panel.kind.startsWith("vision") ? "UNTRUSTED VLM ESTIMATE · NOT VERIFIED" :
         panel.kind === "briefing" ? "DURABLE TASK STATE · READ ONLY" : panel.media ? "SOURCED IMAGE · CREDIT ABOVE" : "ILLUSTRATIVE · ASSET NOT FOUND"}</footer>
     </article>)}
-    <div className="hud-hint">CTRL + ALT + H · {scene?.interactive ? "INTERACTIVE" : "CLICK THROUGH"}</div>
+    <div className="hud-hint">CTRL + ALT + H · {scene?.interactive ? "ETKİLEŞİM AÇIK" : "TIKLAMA MASAÜSTÜNE GEÇER"}</div>
     {isPrimary && scene?.interactive && <section className="hud-command" aria-label="AURA HUD control deck">
       <header><strong>AURA / SPATIAL CONTROL</strong>
         <button onClick={() => void window.auraDesktop?.hudSetInteractive?.(false)}>CLOSE</button></header>

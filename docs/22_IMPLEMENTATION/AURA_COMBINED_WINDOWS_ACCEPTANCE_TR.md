@@ -36,3 +36,24 @@ Bu geliştirme adayı gerçek Windows kabulü yerine geçmez. Sensörleri açmad
 3. Mikrofonu kapat. Yanlış birim ve birden fazla talebi bir arada dene: geçerli raf önizlemesi oluşmamalı. Ayrı “Ajandamı göster” kısayolu raf yerine ajandayı açmalı. Sonuçta yalnız gözlenen davranış, aday sürümü ve gerekiyorsa sayısal ölçüyü kaydet.
 
 Otomatik sınamada sentetik metin, düzeltmeye gitme, yanlış birim reddi, taslak sınırı, onay, geri alma ve farklı Türkçe yolların sunucu tarafı görünümü kullanıldı. Gerçek tarayıcı odağı, mikrofon ve Windows fiziksel testleri açık.
+
+## Ayrı masaüstü katmanı ekran turu
+
+İzinli Windows test kopyasında iki ekran aynı anda bağlıyken masaüstü katmanında yerel bir mavi ev paneli aç. Ctrl + Alt + H ile etkileşimi açıp paneli ikinci ekranın kenarına taşı. İkinci ekran çıkarılırsa sürükleme sona ermeli; aynı panel ana ekranda erişilebilir kalmalı. Kalan ekranın çözünürlüğünü veya konumunu değiştirince panel kenar dışına kaçmamalı; uzun içerik panel içinde kayabilmeli. Etkileşim kapatılınca tıklamalar masaüstüne geçmeli. Kamera, mikrofon, hesap veya yeni uygulama izni gerekmez. Otomatik test Electron ekran olaylarını taklit eder; gerçek Windows ve karma ölçekli iki ekran sonucu bekliyor.
+
+## El döndürmesinde tek çizim kuyruğu
+
+Canlı el dönüşü kabul edilmiş model sonucunu artık ayrı bir kamera animasyon karesinden geçirmez. Döndürme adımı doğrudan sahnenin çizim karesinde, görüntü çizilmeden önce uygulanır. Bırakma, kayıp, gizleme, görünümü sıfırlama ve fare ile tutma bekleyen adımları temizler. Bu düzenleme kameradan yeni kare istemez ve takip hızını artırmaz. Ayrı adayda aynı mavi ev ve aynı pencere boyutunda fare ile dönmeyi ve el tutuşunu karşılaştır; parmaklar ayrıldıktan veya el kadrajdan çıktıktan sonra sahneye eski hareket eklenmemeli. Kare kuyruğu otomatik olarak sınandı; iyileşmenin derecesi canlı Windows kamerasında henüz ölçülmedi.
+
+## El dönüşü: kabulden ilk çizim çağrısına
+
+Aynı mavi ev ve aynı çözünürlükte 3B çizim ölçümünü ayrı turlarda kullan. Fare dışındaki hareketi kapatıp fareyle çevir: el dönüşü satırı boş olmalı. Açık izinle kamerayı ve el kontrolünü ayrı başlat, bir sonraki 10 saniyede tek elle tut ve yana kaydır. “El dönüşü kabulünden ilk çizim çağrısına” değeri yalnız gerçekten yerel dönüş uygulanan grupları sayar; aynı kareden önce kabul edilen örneklerden ilkini esas alır. Seçim, bırakılan veya iptal edilen hareket olayları dahil değildir. Çizim çağrısının dönmesi GPU'nun bitirdiğini veya kullanıcının dönen modeli gördüğünü göstermez. Az sayıda örnekle sonuca varma; takılmanın gözlendiği anı ve mevcut kamera örnek aralığını ayrı değerlendir.
+
+## Birleşik aday: el döndürme ve karşılıklı konuşmada eski sesin ayrılması
+
+Adayın arayüzü ile AURA Çekirdeği aynı commit’ten olmalı. Çalışan sürümü değiştirme. Ön kontrol hiçbir cihazı açmamalı; bir cihazı kullanmak için yalnız ilgili test turunda ayrı izin ver.
+
+1. **Cihazlar kapalı:** Mavi evi fareyle döndür ve 3B çizim ölçümünü başlat. On saniye sonunda kare sayısı çıkabilir ama el ölçümü “Geçerli el çizimi yok” demeli. Kamera ile mikrofon ayrı kapalı kalmalı.
+2. **Yalnız kamera:** “Yerel kamerayı aç”, sonra “El kontrolünü başlat”. Aynı pencere ve modelde on saniye örnek al, tek elle tutup döndür, bırak ve yeniden tut. Model bırakınca durmalı. El dönüşünün çizim çağrısına ulaşma ölçümünü kamera örnek aralığından ayrı değerlendir. İşin sonunda önce el kontrolünü, sonra kamerayı kapat.
+3. **Yalnız mikrofon:** Karşılıklı sohbeti açık izinle başlat. İlk yanıt okunurken “Yanıtı sustur” ve metnin devam ettiğini gözle. Ardından yeni bir Türkçe cümle söyle. Yeni yanıtın sesi başlayabilir; önceki okuma geri gelmemeli. Aynı sürümde olmayan Çekirdekte kimliği doğrulanamayan ses çalınmamalı, yanıt metni kullanılabilir kalmalı. Kimlik bir izin veya kullanıcı doğrulaması değildir. Oturumu kapatınca mikrofon bırakılmalı.
+4. **Rapor:** Tam commit, tur, beklenen/görülen davranış ve varsa sayısal süre yeterli. Ses kaydı, kamera görüntüsü veya konuşma metni paylaşma. Otomatik sınama sentetik hareket ve ses olayıyla çalışır; gerçek Windows akıcılığı, GPU ve hoparlörde ilk duyulma bu sınamayla kanıtlanmaz.

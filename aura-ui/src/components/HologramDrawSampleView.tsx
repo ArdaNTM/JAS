@@ -7,5 +7,8 @@ export default function HologramDrawSampleView({ report }: { report: DrawSample 
     <div><dt>Kare işi süresi (95. yüzdelik)</dt>
       <dd>{report.p95Ms === null ? "Ölçülemedi" : ms.format(report.p95Ms) + " ms"}</dd></div>
     <div><dt>Süresi ölçülen son kareler</dt><dd>{report.durationSamples}</dd></div>
+    <div><dt>El dönüşü kabulünden ilk çizim çağrısına (95. yüzdelik)</dt>
+      <dd>{report.gestureToDraw.p95Ms === null ? "Geçerli el çizimi yok" : ms.format(report.gestureToDraw.p95Ms) + " ms"}</dd></div>
+    <div><dt>Ölçülen el dönüşü grupları</dt><dd>{report.gestureToDraw.count}</dd></div>
   </dl>;
 }
