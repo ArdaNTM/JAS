@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { playLocalReplay } from "../src/voice/replayPipeline.ts";
 import { speechReplayPlan, speechReplaySegments } from "../src/voice/speechReplaySegments.ts";
 
 const first = ("İlk bölümde İzmir’deki yerel örneği inceliyoruz. ").repeat(8).trim();
@@ -24,7 +25,7 @@ test("the selected bounded speech copy dispatches one explicit section only", ()
   assert.doesNotMatch(bounded.chunks.join(" "), /alınmaz/);
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const hook = readFileSync(new URL("../src/voice/useSpeechReplay.ts", import.meta.url), "utf8");
-  assert.match(app, /key=\{latestReply\.id\}[\s\S]*?onPlay=\{index => replay\.play\(latestReply\.content, replayRate, index\)\}/);
+  assert.match(app, /key=\{latestReply\.id\}[\s\S]*?onPlay=\{\(index, scope\) => replay\.play\(latestReply\.content, replayRate, index, scope\)\}/);
   assert.match(hook, /const \{ chunks, bounded \} = plan;[\s\S]+?playLocalReplay\(chunks,[\s\S]+?synthesizeLocalSpeech\(chunk, session\.abort\.signal\)/);
 });
 
@@ -41,10 +42,11 @@ test("production Turkish segment control is opt-in and hidden for a short respon
     }));
     assert.equal(render("Kısa yanıt."), "");
     const html = render(raw);
-    assert.match(html, /Yanıtın bir bölümünü dinle/);
+    assert.match(html, /Yanıtın bölümlerini dinle/);
     assert.match(html, /Bölüm seç/);
     assert.match(html, /Bölüm 2 \/ [0-9]+/);
     assert.match(html, /disabled="">Seçilen bölümü seslendir/);
+    assert.match(html, /disabled="">Seçilen bölümden itibaren dinle/);
     assert.doesNotMatch(html, /example\.test|İlk bölümde/);
     assert.match(render(raw, true), /<select[^>]+disabled=""/);
   } finally { await server.close(); }
@@ -62,4 +64,37 @@ test("explicit retry remains scoped to the current reply; stopping or losing con
   assert.match(hook, /position.chunks.slice\(position.next\)/);
   assert.match(hook, /next = position.next \+ count/);
   assert.match(hook, /addEventListener\("aura:voice-mute", stop\)/);
+});
+
+test("listen from selected section: no preceding synthesis and retry stays within the bounded suffix", async () => {
+  const long = ["Önceki gizli not bu bölümde.", "İkinci bölümün yerel ölçüsü.", "Üçüncü bölümün küçük rafı.", "Son bölüm Türkçe."]
+    .map(sentence => (sentence + " ").repeat(12).trim()).join("\n\n");
+  const all = speechReplaySegments(long);
+  assert.equal(all.length, 4);
+  const scope = speechReplayPlan(long, 1, "remaining");
+  assert.deepEqual(scope.chunks, all.slice(1));
+  assert.deepEqual(speechReplayPlan(long, 1), { chunks: [all[1]], bounded: false });
+  assert.equal(speechReplayPlan(long, undefined, "remaining"), null);
+  const bounded = speechReplayPlan(long.repeat(12) + "\nALINMAYACAK", 1, "remaining");
+  assert.equal(bounded.bounded, true);
+  assert.doesNotMatch(bounded.chunks.join(" "), /ALINMAYACAK/);
+  assert.equal(speechReplayPlan(long, all.length, "remaining"), null);
+  let progress = 0, fail = true;
+  const requested = [], spoken = [];
+  const synth = async text => {
+    requested.push(text);
+    if (text === all[2] && fail) throw Error("Yerel ses geçici olarak hazır değil");
+    return text;
+  };
+  const play = async (text, start) => { start(); spoken.push(text); };
+  await assert.rejects(playLocalReplay(scope.chunks, synth, play, () => true, count => { progress = count; }), /geçici/);
+  assert.equal(progress, 1);
+  assert.deepEqual(spoken, [all[1]]);
+  fail = false;
+  await playLocalReplay(scope.chunks.slice(progress), synth, play, () => true);
+  assert.deepEqual(requested, [all[1], all[2], all[2], all[3]]);
+  assert.deepEqual(spoken, scope.chunks);
+  const hook = readFileSync(new URL("../src/voice/useSpeechReplay.ts", import.meta.url), "utf8");
+  assert.match(hook, /start: segment \?\? 0/);
+  assert.match(hook, /Bölüm \$\{start \+ next \+ 1\} seslendiriliyor/);
 });

@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T07:35:29.333212+00:00",
-  "git_commit": "7661e90386de25625ea7c9abd19b36101af686db",
+  "generated_at": "2026-12-06T08:35:52.936092+00:00",
+  "git_commit": "833c9adca32250b88a97ab07ad1e20aa3e2e4fc7",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:71568720136a71432cb63f3e7611234d5502332b380fad444ed7276badb42564",
+  "release_digest": "sha256:bf376b5a826147e3df6d2d9589bc3fbc8140d2386d16f632bf397e5dc6d81681",
   "file_count": 676,
   "files": [
     {
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "aca0be1a8ace4bd804b6edfdb1d2481a4e5d51ab8ed5a0f85927638909e0a254"
+      "sha256": "4ad25518e32401f73b3166565d4372577992d84e3d8e39ac0cd85385a9d847a7"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -466,7 +466,7 @@
     },
     {
       "path": "aura-ui/src/components/SpeechReplaySegments.tsx",
-      "sha256": "7ef5726d16d14de05a94dd8ddd4a22b269fa1fda7cbd5f1648733ed2faf1d55c"
+      "sha256": "c18a53849f032afc13b2c60140991b333d0d2cc10fe09687463c335953526882"
     },
     {
       "path": "aura-ui/src/components/StageCControlPanel.tsx",
@@ -830,7 +830,7 @@
     },
     {
       "path": "aura-ui/src/voice/speechReplaySegments.ts",
-      "sha256": "23b642a44b42cdb0ce18837103eac7416ebca90b1b51c04ac2f0477265c35bde"
+      "sha256": "17fde7fbaae06b035b7537aad655f8dbb096473329ea48fabb9f29459fb35882"
     },
     {
       "path": "aura-ui/src/voice/speechRequestTracker.ts",
@@ -858,7 +858,7 @@
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
-      "sha256": "31eb4b5fd50875233be00f0f0d036a4ba0e50553c69b0a5b0a8ec841229e6b40"
+      "sha256": "1b1e23f8f08cd520f3f6cc0bbb176b7397172e2243b3a4dd8c6ac28d53f80f2c"
     },
     {
       "path": "aura-ui/src/voice/voiceMessagesTr.ts",

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { speechReplayPlan } from "./speechReplaySegments";
+import { speechReplayPlan, type ReplaySectionScope } from "./speechReplaySegments";
 import { synthesizeLocalSpeech } from "../api/client";
 import { OrderedAudioPlayback } from "./orderedAudioPlayback";
 import { playLocalReplay } from "./replayPipeline";
 
 type ReplayState = "idle" | "preparing" | "playing" | "error";
 type ReplaySession = { abort: AbortController; player: OrderedAudioPlayback; reply: object };
-type ReplayPosition = { reply: object; chunks: readonly string[]; bounded: boolean; selected: boolean; next: number };
+type ReplayPosition = { reply: object; chunks: readonly string[]; bounded: boolean; start: number; next: number };
 
 /** Replay only a deliberately selected response, without model inference or microphone capture. */
 export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
@@ -46,32 +46,32 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
     };
   }, [stop, release]);
 
-  function play(raw: string, rate: number, segment?: number) {
+  function play(raw: string, rate: number, segment?: number, scope?: ReplaySectionScope) {
     if (!allowed || !reply || ref.current) return;
-    const plan = speechReplayPlan(raw, segment);
+    const plan = speechReplayPlan(raw, segment, scope);
     if (!plan) return;
     const { chunks, bounded } = plan;
-    const selected = segment !== undefined;
     if (!chunks.length) {
       clearFailure();
       setState("error");
       setMessage("Bu yanıtta seslendirilecek metin bulunmuyor.");
       return;
     }
-    run({ reply, chunks, bounded, selected, next: 0 }, rate);
+    run({ reply, chunks, bounded, start: segment ?? 0, next: 0 }, rate);
   }
 
   function run(position: ReplayPosition, rate: number) {
     if (!allowed || ref.current || position.reply !== reply) return;
     clearFailure();
-    const { bounded, selected } = position;
+    const { bounded, start } = position;
     const chunks = position.chunks.slice(position.next);
     let next = position.next;
     const session: ReplaySession = { abort: new AbortController(), player: new OrderedAudioPlayback(), reply: position.reply };
     ref.current = session;
     const current = () => ref.current === session && !session.abort.signal.aborted;
     setState("preparing");
-    setMessage(position.next ? `Bölüm ${position.next + 1} hazırlanıyor.` : selected ? "Seçilen bölüm hazırlanıyor." : bounded ? "Uzun yanıtın ilk 6000 karakteri hazırlanıyor." : "Ses hazırlanıyor.");
+    const limitMessage = bounded ? " İlk 6000 karakterle sınırlı." : "";
+    setMessage(`Bölüm ${start + next + 1} hazırlanıyor.${limitMessage}`);
     // Do this synchronously in the button gesture, before network/decoding awaits.
     const ready = session.player.prepare();
     void (async () => {
@@ -83,9 +83,15 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
             if (!current()) return;
             scheduled();
             setState("playing");
-            setMessage(selected ? "Seçilen bölüm seslendiriliyor." : bounded ? "Yanıtın ilk 6000 karakteri seslendiriliyor." : "Yanıt seslendiriliyor.");
+            setMessage(`Bölüm ${start + next + 1} seslendiriliyor.${limitMessage}`);
           }, rate);
-        }, current, count => { next = position.next + count; });
+        }, current, count => {
+          next = position.next + count;
+          if (next < position.chunks.length) {
+            setState("preparing");
+            setMessage(`Bölüm ${start + next + 1} hazırlanıyor.${limitMessage}`);
+          }
+        });
         if (current()) {
           setState("idle");
           setMessage("Seslendirme tamamlandı.");
@@ -96,8 +102,8 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
           const retry = { ...position, next };
           failed.current = retry;
           setFailedPosition(retry);
-          setMessage(next ? `Bölüm ${next + 1} seslendirilemedi. Tamamlanan bölümler yeniden okunmayacak.`
-            : "Seslendirilemedi. Yerel ses sağlayıcısını kontrol edip yeniden dene.");
+          setMessage(next ? `Bölüm ${start + next + 1} seslendirilemedi. Tamamlanan bölümler yeniden okunmayacak.`
+            : `Bölüm ${start + next + 1} seslendirilemedi. Yerel ses sağlayıcısını kontrol edip yeniden dene.`);
         }
       } finally {
         if (current()) ref.current = null;
