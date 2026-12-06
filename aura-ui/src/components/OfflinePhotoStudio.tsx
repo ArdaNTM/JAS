@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import AppearancePresetComparison from "./AppearancePresetComparison";
 import { validatePhotoCrop, type CropInput, type PhotoCrop } from "../image/photoCrop";
 import { NO_PHOTO_REFLECTION, orientedPhotoSize, turnPhoto, type PhotoOrientation, type PhotoReflection } from "../image/photoOrientation";
 import { parsePhotoOutputFrame, type PhotoOutputFrame } from "../image/photoOutputFrame";
@@ -13,8 +15,8 @@ const modes: Array<[PhotoMode, string]> = [
   ["original", "Doğal"], ["grayscale", "Gri ton"], ["warm", "Sıcak"], ["cool", "Soğuk"],
 ];
 
-export function AppearancePresetReview({ appearance, disabled, onApply, onDiscard }: {
-  appearance: PhotoAppearance; disabled: boolean; onApply: () => void; onDiscard: () => void;
+export function AppearancePresetReview({ appearance, disabled, onApply, onDiscard, comparison }: {
+  appearance: PhotoAppearance; disabled: boolean; onApply: () => void; onDiscard: () => void; comparison?: ReactNode;
 }) {
   const { mode, brightness, contrast, saturation, softLight, colorMask } = appearance;
   return <section aria-label="Uygulanmamış görünüm ayarları" className="space-y-2 rounded border border-cyan-900 p-3">
@@ -24,6 +26,7 @@ export function AppearancePresetReview({ appearance, disabled, onApply, onDiscar
     <p>{colorMask
       ? `Saydamlaştırma: ${colorMask.color} · Tolerans: %${colorMask.tolerance} · Geçiş: %${colorMask.feather}`
       : "Renge göre saydamlaştırma kapalı."}</p>
+    {comparison}
     <div className="flex flex-wrap gap-2">
       <button type="button" className="astral-pill" disabled={disabled} onClick={onApply}>Görünüm ayarlarını uygula</button>
       <button type="button" className="astral-pill" onClick={onDiscard}>Ayar önizlemesini kapat</button>
@@ -54,6 +57,9 @@ export default function OfflinePhotoStudio() {
   const [frame, setFrame] = useState<PhotoOutputFrame | null>(null);
   const validFrame = imageSize && frameDraft && parsePhotoOutputFrame(frameDraft.width, frameDraft.height, imageSize);
   const effectiveFrame = imageSize && frame && frame.width >= imageSize.width && frame.height >= imageSize.height ? frame : null;
+  const appearanceComparison = useMemo(() => source && preset?.source === source ? {
+    source, current: settings, candidate: preset.settings, crop, orientation, reflection, frame: effectiveFrame,
+  } : null, [source, preset, settings, crop, orientation, reflection, effectiveFrame]);
   const outputSize = effectiveFrame ?? imageSize;
   const frameDoesNotFit = Boolean(frame && !effectiveFrame);
   const validCrop = source && cropDraft ? validatePhotoCrop(cropDraft, source) : null;
@@ -253,6 +259,7 @@ export default function OfflinePhotoStudio() {
             </label>
           </div>
           {preset?.source === source && <AppearancePresetReview appearance={preset.settings} disabled={busy}
+            comparison={appearanceComparison ? <AppearancePresetComparison input={appearanceComparison} /> : undefined}
             onApply={() => {
               if (!busy && preset.source === source) {
                 setUndoPreset({ source, before: settings, after: preset.settings });
