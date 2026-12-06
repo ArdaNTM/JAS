@@ -22,7 +22,7 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
     outlineVertices: 6, triangles: 20, boundsModelUnits: [2.4, 2.078461, 0.14], openEdges: 0, overSharedEdges: 0,
   });
   assert.deepEqual(report.results.find(t => t.id === "ES-024").actual.profiles.map(p => p.concave), [false, true]);
-  assert.equal(report.results.length, 86);
+  assert.equal(report.results.length, 87);
   assert.deepEqual(report.results.find(t => t.id === "ES-084").actual, {
     extentsMm: [[40.25, 30, 4.5], [50.25, 34.75, 4.5], [40.25, 30, 4.5]],
     selectedPointHundredths: [5025, 3475], intactSource: true, rejectsStalePreview: true,
@@ -32,6 +32,9 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   });
   assert.deepEqual(report.results.find(t => t.id === "ES-086").actual, {
     boundsMm: [54, 36, 4.5], selected: 3, sourceUnchanged: true, rejectsStaleScope: true,
+  });
+  assert.deepEqual(report.results.find(t => t.id === "ES-087").actual, {
+    extentsMm: [[80, 50, 4.5], [80, 50, 7.25]], editedEdgeMm: 11.25, editedEdgeSampleSolid: [false, true], openHoles: 2, intactSource: true,
   });
   const contour = report.results.find(t => t.id === "ES-083").actual;
   assert.ok(contour.bytes > 1 && contour.bytes <= 1024);
@@ -43,7 +46,7 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
     capAreasMm2: [3650, 3650], triangles: 60, openEdges: 0, openHoles: 2, faultyFixture: { normals: 1, zeroArea: 1 },
   });
   assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 39);
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 47);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 48);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");

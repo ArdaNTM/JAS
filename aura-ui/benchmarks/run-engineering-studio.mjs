@@ -1,3 +1,4 @@
+import { encodePerforatedPlateProject, readPerforatedPlateProject } from "../src/spatial/perforatedPlateProject.ts";
 import { applyContourSpeech, reviewContourSpeech } from "../src/spatial/contourSpeechReview.ts";
 import { reviewContourVertexCommand } from "../src/spatial/contourVertexCommand.ts";
 import { applyContourVertex, reviewContourVertex, startContourRevision, stepContourRevision } from "../src/spatial/localContourRevision.ts";
@@ -1506,6 +1507,46 @@ const cases = {
       model.geometry.dispose(); model.material.dispose();
       if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old;
     }
+  },
+
+  async "ES-087"() {
+    const original = reviewPerforatedContourPlate("0;0\n80;0\n80;50\n0;50",
+      "10;10\n25;10\n25;20\n10;20", "45;20\n65;20\n65;30\n45;30", "4,5");
+    assert.equal(original.kind, "ready");
+    const sourceBytes = encodePerforatedPlateProject(original.plate);
+    const file = new File([sourceBytes], "aura-plaka.json");
+    const prior = await readPerforatedPlateProject(file);
+    const resized = reviewPerforatedContourPlate(prior.rings[0],
+      prior.rings[1].replace(/^10;/gmu, "11,25;"), prior.rings[2], "7,25");
+    assert.equal(resized.kind, "ready");
+    const copy = await readPerforatedPlateProject(new File([encodePerforatedPlateProject(resized.plate)], "aura-plaka-kopya.json"));
+    assert.deepEqual(copy.plate.points, prior.plate.points);
+    assert.deepEqual(copy.plate.holes[1], prior.plate.holes[1]);
+    assert.deepEqual(copy.plate.holes[0][0], [1125, 1000]);
+    assert.equal(await file.text(), sourceBytes);
+    const old = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const extents = [], sampleSolid = [];
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      for (const plate of [prior.plate, copy.plate]) {
+        const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(makePerforatedContourPlate(plate)), "");
+        scene.updateMatrixWorld(true);
+        const mesh = scene.children[0];
+        const surface = reviewCreativePartMesh(scene, mesh.name);
+        assert.equal(surface.status, "measured"); assert.equal(surface.open + surface.overShared + surface.sameWinding, 0);
+        const hit = (x, y) => new Raycaster(new Vector3(x / 1000, y / 1000, .1),
+          new Vector3(0, 0, -1)).intersectObject(mesh).length !== 0;
+        assert.deepEqual([hit(5, 5), hit(17, 15), hit(55, 25)], [true, false, false]);
+        sampleSolid.push(hit(10.5, 15));
+        extents.push(new Box3().setFromObject(scene).getSize(new Vector3()).toArray().map(value => Math.round(value * 1e6) / 1000));
+      }
+      assert.deepEqual(extents, [[80, 50, 4.5], [80, 50, 7.25]]);
+      assert.deepEqual(sampleSolid, [false, true]);
+      return { extentsMm: extents, editedEdgeMm: 11.25, editedEdgeSampleSolid: sampleSolid, openHoles: 2, intactSource: true };
+    } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
   },
 
 };
