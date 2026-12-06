@@ -1,3 +1,4 @@
+import { prepareReplayBuffer } from "./replayAudioPreparation.ts";
 import { createSpectrumPublisher } from "./audioSpectrum.ts";
 
 type Playback = { stop: () => void };
@@ -38,20 +39,26 @@ export class OrderedAudioPlayback {
   async prepare(): Promise<void> { await this.audioContext(); }
 
   enqueue(blob: Blob, onScheduled?: (timing: BrowserAudioScheduling | null) => void, rate = 1,
-    options?: { shouldStart?: () => boolean; failOnInterruption?: boolean }): Promise<void> {
+    options?: { shouldStart?: () => boolean; failOnInterruption?: boolean; replayPreparation?: { signal: AbortSignal; deadlineMs?: number } }): Promise<void> {
     const enqueuedAt = this.now();
     const generation = this.generation;
     const valid = () => generation === this.generation;
-    const eligible = () => valid() && (options?.shouldStart?.() ?? true);
+    const eligible = () => valid() && !options?.replayPreparation?.signal.aborted && (options?.shouldStart?.() ?? true);
     const job = async () => {
       if (!eligible()) return;
       const beganAt = this.now();
-      const context = await this.audioContext();
-      if (!eligible()) return;
-      const data = await blob.arrayBuffer();
-      if (!eligible()) return;
-      const decoded = await context.decodeAudioData(data);
-      if (!eligible()) return;
+      const prepare = async () => {
+        const context = await this.audioContext();
+        if (!eligible()) return null;
+        const data = await blob.arrayBuffer();
+        if (!eligible()) return null;
+        const decoded = await context.decodeAudioData(data);
+        return { context, decoded };
+      };
+      const replay = options?.replayPreparation;
+      const ready = replay ? await prepareReplayBuffer(prepare, replay.signal, replay.deadlineMs) : await prepare();
+      if (!eligible() || !ready) return;
+      const { context, decoded } = ready;
       const decodedAt = this.now();
       await new Promise<void>((resolve, reject) => {
         const source = context.createBufferSource();

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { BrowserAudioInterrupted, OrderedAudioPlayback } from "../src/voice/orderedAudioPlayback.ts";
+import { ReplayAudioBufferDeadline } from "../src/voice/replayAudioPreparation.ts";
 import { playLocalReplay } from "../src/voice/replayPipeline.ts";
 import { createSceneGestureMotion } from "../src/spatial/sceneGestureMotion.ts";
 
@@ -301,7 +302,63 @@ test("replay does not launch a buffer in an already interrupted context", async 
 test("only explicit reply replay opts in and exposes the current section for explicit retry", () => {
   const read = relative => readFileSync(new URL(relative, import.meta.url), "utf8");
   const hook = read("../src/voice/useSpeechReplay.ts");
-  assert.match(hook, /rate, \{ failOnInterruption: true \}/);
+  assert.match(hook, /rate, \{ failOnInterruption: true, replayPreparation: \{ signal: session.abort.signal \} \}/);
   assert.match(hook, /const retry = \{ \.\.\.position, next \}/);
   assert.match(hook, /instanceof BrowserAudioInterrupted[\s\S]*?Bölüm \$\{start \+ next \+ 1\}[\s\S]*?Bu bölümden yeniden deneyebilirsin/);
+});
+
+test("late buffer decoding cannot advance the local section or keep the pipeline busy", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback(), controller = new AbortController();
+  const completed = [], requested = [];
+  let finishDecode, count = 0;
+  fake.decode(() => ++count === 2 ? new Promise(resolve => { finishDecode = resolve; })
+    : Promise.resolve({ duration: .5 }));
+  const replay = (target, parts, deadlineMs) => playLocalReplay(parts,
+    async part => { requested.push(part); return sample; },
+    (audio, scheduled) => target.enqueue(audio, scheduled, 1, {
+      failOnInterruption: true, replayPreparation: { signal: controller.signal, deadlineMs },
+    }), () => !controller.signal.aborted, n => completed.push(n));
+  const pending = replay(player, ["Bir", "İki", "Üç"], 12);
+  const deadline = assert.rejects(pending, error => error instanceof ReplayAudioBufferDeadline &&
+    error.message === "Tarayıcı bu bölümün sesini zamanında hazırlamadı.");
+  await flush();
+  assert.equal(fake.sources.length, 1);
+  // A buffer that has already started has no decode timeout.
+  await new Promise(resolve => setTimeout(resolve, 16));
+  fake.sources[0].onended();
+  await deadline;
+  assert.deepEqual(completed, [1]);
+  assert.deepEqual(requested, ["Bir", "İki"]);
+  finishDecode({ duration: .5 });
+  await flush();
+  assert.equal(fake.sources.length, 1);
+  await player.close();
+  const replacement = new OrderedAudioPlayback();
+  const retried = replay(replacement, ["İki", "Üç"], 1000);
+  await flush();
+  fake.sources[1].onended();
+  await flush();
+  fake.sources[2].onended();
+  await retried;
+  assert.deepEqual(requested, ["Bir", "İki", "İki", "Üç"]);
+  await replacement.close();
+});
+
+test("cancel aborts a pending replay decode and late bytes cannot start sound", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback(), abort = new AbortController();
+  let resolveDecode;
+  fake.decode(() => new Promise(resolve => { resolveDecode = resolve; }));
+  const pending = player.enqueue(sample, () => assert.fail("late buffer"), 1, {
+    replayPreparation: { signal: abort.signal, deadlineMs: 1000 },
+  });
+  const result = assert.rejects(pending, { name: "AbortError" });
+  await flush();
+  abort.abort();
+  await result;
+  resolveDecode({ duration: .5 });
+  await flush();
+  assert.equal(fake.sources.length, 0);
+  await player.close();
 });
