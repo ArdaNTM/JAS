@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T17:05:04.834135+00:00",
-  "git_commit": "bc0370b0bdb75fb462f84b9ada9a62c26b8f1d98",
+  "generated_at": "2026-12-06T18:07:38.707577+00:00",
+  "git_commit": "1369432f8d275831cea82dd5b46c8812e6896779",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:f375567d8808d7ff409dbdc8f7140a8f2d4caeb73bad3497c50426670e63cf17",
-  "file_count": 711,
+  "release_digest": "sha256:9121fa99f9338ed35fe5148c52dc96ddf3618179c492dad5c2bfdf236b2c8046",
+  "file_count": 725,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "a50d61d387e0cef1886b68aec792ab1447b03d9b583b4c124e2911624415977d"
+      "sha256": "02ab7ab0ebd0f83122d7338dbb99d396a446855395f179d10295a2c46ec18e34"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -213,8 +213,12 @@
       "sha256": "8c3517746af2c487602f3b98bafd26a5070817f3e525a25f8c46a379a30d9aba"
     },
     {
+      "path": "aura-ui/src/components/ContourSpeechReview.tsx",
+      "sha256": "1e8eddab42d71fc9c362ff2a4db025d8de6bf4c246718fe4236d85790e715eaa"
+    },
+    {
       "path": "aura-ui/src/components/creativeGlb.ts",
-      "sha256": "8e3e6079327668f1c781cc226b575a691f8e79eaf872b9f4052e1d4b3f71bfc7"
+      "sha256": "76ef3409495fabe9c779f466a04e06d206939b835997aff9a2c8e6fad065e158"
     },
     {
       "path": "aura-ui/src/components/creativeMeshReview.ts",
@@ -261,6 +265,10 @@
       "sha256": "10f760f000f014af8db24b0b7fa733b812fe057686b90183c1f5758ff2728109"
     },
     {
+      "path": "aura-ui/src/components/drawerImageVisibility.ts",
+      "sha256": "ab63b1c8cb1d6a6101e0ae379f3d282a062fc7064e32dfb0f85736656cc12e76"
+    },
+    {
       "path": "aura-ui/src/components/DrawerPlacementControl.tsx",
       "sha256": "cff6b5c42280297bc827cacdfb0acadf476e3614e276ff37fe68c479c99e928f"
     },
@@ -274,7 +282,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "c09cb8bc29874cedfca20370cbd542628724056283d738b0b15d78cc21625bdd"
+      "sha256": "66fe14d3cddb4d5d177ffcca368cd0940cc17677537af6e3f779bdd1f5b49f19"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -333,6 +341,10 @@
       "sha256": "8b0f7da2927fdf5725d4465e5404312484ccff72762318bcce7f7774663632b8"
     },
     {
+      "path": "aura-ui/src/components/LocalBoxedBookshelf.tsx",
+      "sha256": "9769b8f4e56437e45c1bb43fa7b4e1b84c46b63fc652003f1368bfab54c3af5d"
+    },
+    {
       "path": "aura-ui/src/components/LocalCalendarDraftEditor.tsx",
       "sha256": "9e77700f10d6397be4237091304e72487b0a5157de0c81626d624099faa89651"
     },
@@ -346,7 +358,11 @@
     },
     {
       "path": "aura-ui/src/components/LocalContourPlate.tsx",
-      "sha256": "ac6c1d3305c996f59f0b2e4f3726080c22a7acbde3b9aeb828deba014d8186b3"
+      "sha256": "413e1a24899949107de521ec89ff719880d997bbe98bbb70ebf711a09fd958df"
+    },
+    {
+      "path": "aura-ui/src/components/LocalDecorativeTurntable.tsx",
+      "sha256": "9a22c7a938e4b80e535c2633557ccd703662382a1d0defbcd1717237d38e080f"
     },
     {
       "path": "aura-ui/src/components/LocalDeskShelf.tsx",
@@ -362,7 +378,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "16b4fb25973107748360e45f48f4a771510635e3d61bb240be19ae7c772cd0a0"
+      "sha256": "f250c91058ecd32ec1ce48ce5c11ae34cd43f71e1196d7cf893c76f36a8047ca"
     },
     {
       "path": "aura-ui/src/components/LocalLineRevision.tsx",
@@ -386,7 +402,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalOrthographicEnvelope.tsx",
-      "sha256": "23161f2df878db598f7d0ff8535642f6e5fca0a4be7d8cb1a51fdea73f7872f9"
+      "sha256": "f38e7e1440a9ed03c29383d662ea46129d4b9f255d2b07d7b93f84f0d49150ad"
     },
     {
       "path": "aura-ui/src/components/localPanelIntent.ts",
@@ -401,12 +417,16 @@
       "sha256": "814ed403dbd8190544584001885ba45552bee06d13f754028b5212661088c3d9"
     },
     {
+      "path": "aura-ui/src/components/LocalPerforatedPlate.tsx",
+      "sha256": "85663fcbd88c8fbec149b6d2ba861a701d278344be89807fb465c4204ee08457"
+    },
+    {
       "path": "aura-ui/src/components/LocalPluginManifest.tsx",
       "sha256": "a3996adb2eda165b2f2a1d9b1c940a14b4cd2be608f1b250c694617928569c3b"
     },
     {
       "path": "aura-ui/src/components/LocalPrimitivePlan.tsx",
-      "sha256": "efe095b64f06d0215dec02bc3656c317724f61caab204d1fff87d6787bb2107d"
+      "sha256": "6dcd42fd36d8f525752e5c2ae89970f4661226c924fe585c6a59e0f812c354d6"
     },
     {
       "path": "aura-ui/src/components/LocalReplyPreview.tsx",
@@ -473,6 +493,10 @@
       "sha256": "13e6293e56c53b4973cc0953c650010b5782da10d16190c96bb915820ac4359c"
     },
     {
+      "path": "aura-ui/src/components/reviewedCreativeGlb.ts",
+      "sha256": "18125e60a76b8f850f1d4e8159b9c0ebdc10063936a332e47cf8974e81613cee"
+    },
+    {
       "path": "aura-ui/src/components/ReviewedVoiceEdits.tsx",
       "sha256": "d4539051918f7fb02111bc858f7a41692fb1f3da59bd3bc49e39f5f7f76b5603"
     },
@@ -514,7 +538,7 @@
     },
     {
       "path": "aura-ui/src/components/SystemDrawer.tsx",
-      "sha256": "832d4d6c4c54e446e18757ecee04cae9efdae24b8d3712e941fef20ab0afe35e"
+      "sha256": "99f0003328d2cd0c8dde3f9e1349df2bef62557e8d96363136b9a1d08deb31e0"
     },
     {
       "path": "aura-ui/src/components/TaskConsole.tsx",
@@ -713,12 +737,24 @@
       "sha256": "d96d7c132738bc6f6dca08d736efc36be176f653e0edb48659872e1aa1e306ac"
     },
     {
+      "path": "aura-ui/src/spatial/boxedBookshelf.ts",
+      "sha256": "df66a9776f5b198df7ef8b62782fc5c4ff7c530017d10592524e7e531045cd69"
+    },
+    {
       "path": "aura-ui/src/spatial/checkLocalHandRuntime.ts",
       "sha256": "e1774893a531a7b41e86792cf2808bbc52fe8981035880c24f0ddc57ae579c0f"
     },
     {
+      "path": "aura-ui/src/spatial/contourSpeechReview.ts",
+      "sha256": "1646f659a1344329d413e32914c4bea987feee65b97724c4c3a2bbad28d1f6c8"
+    },
+    {
       "path": "aura-ui/src/spatial/contourVertexCommand.ts",
       "sha256": "fa24630504f5d22fa89f6a4beadb498e003260d3b6f774acc6485cbf7d8d372f"
+    },
+    {
+      "path": "aura-ui/src/spatial/decorativeTurntable.ts",
+      "sha256": "7225f9582d18649df21b38a49e09cf1bb72f94b9dccf93dca4de6ea537032a63"
     },
     {
       "path": "aura-ui/src/spatial/deskShelf.ts",
@@ -770,7 +806,7 @@
     },
     {
       "path": "aura-ui/src/spatial/localContourPlate.ts",
-      "sha256": "7b5bf7e6df38f7298028a7ddf0a7877925c961a6d49bb5268b0e130fa514a9f1"
+      "sha256": "97e3697d75cdc0cdf88734a4d7c2f970416575c01cdb2214fd51567a273126d2"
     },
     {
       "path": "aura-ui/src/spatial/localContourProject.ts",
@@ -789,8 +825,12 @@
       "sha256": "ffc7cec47c4ae66e6c713253150667ec9eef3a04f7dc8c7291fd9f2c501abe5d"
     },
     {
+      "path": "aura-ui/src/spatial/localMotionTimeline.ts",
+      "sha256": "6ad56119bec197d373673c5b8f01eab91b476d353d34ae304e204f9b41cab0ad"
+    },
+    {
       "path": "aura-ui/src/spatial/localPrimitivePlan.ts",
-      "sha256": "189180e9b59764df5f643cd7cd537237b58b103745275947a0d7dfd8139535fe"
+      "sha256": "013a9f65af7a255ba7af758632ffb21c0c6609e25c0caf43a60ddaab75e53ef2"
     },
     {
       "path": "aura-ui/src/spatial/offlineSceneHandSession.ts",
@@ -798,11 +838,23 @@
     },
     {
       "path": "aura-ui/src/spatial/orthographicEnvelope.ts",
-      "sha256": "5a1a68af1926694cf83c8a5c0076bfe1f6cd0bb3bb0e6e49c554ee8bd549b4a4"
+      "sha256": "b81f93fe0daeb924dd17770431bb74c098101e256103ef2c6183548c983181bf"
     },
     {
       "path": "aura-ui/src/spatial/orthographicStill.ts",
       "sha256": "701d694eda7cb22cd079dd228ea8b9783515d31cfa1992f1d1a6d41402fe3106"
+    },
+    {
+      "path": "aura-ui/src/spatial/perforatedPlateProject.ts",
+      "sha256": "ce42fb2b524fa4fbbf81eb2c204bc057b22c6ae11b25dd2eb9e5449fe8a881f3"
+    },
+    {
+      "path": "aura-ui/src/spatial/perforatedPlateValidation.ts",
+      "sha256": "9e40e89e9dbac29768e772efd64007f12f2a1fe41ba38f8590ff1b554f9f17f2"
+    },
+    {
+      "path": "aura-ui/src/spatial/plateSurfaceReport.ts",
+      "sha256": "51745837de01ef9ce8557c94c00abf1147fd5419f7d53e9fe8528f766b1bdc2e"
     },
     {
       "path": "aura-ui/src/spatial/primitiveInteractiveView.ts",
@@ -839,6 +891,10 @@
     {
       "path": "aura-ui/src/spatial/sceneDetectorSession.ts",
       "sha256": "e44a7817ed4382fb12f5a7b27006180965953a4462e0ae313281f3c3510de964"
+    },
+    {
+      "path": "aura-ui/src/spatial/sceneExportGate.ts",
+      "sha256": "74448e5e31dc8b3499b57b8c2886cded7a4065058d0ec817bd655b7acdf86269"
     },
     {
       "path": "aura-ui/src/spatial/sceneFreshVideoFrame.ts",

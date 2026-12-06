@@ -1,13 +1,21 @@
+import { decorativeTurntableFrame } from "../src/spatial/decorativeTurntable.ts";
+import { createLocalMotionTimeline } from "../src/spatial/localMotionTimeline.ts";
+import { applyShelfRemoval, makeBoxedBookshelf, previewShelfRemoval, startBoxedBookshelf } from "../src/spatial/boxedBookshelf.ts";
+import { createSceneExportGate } from "../src/spatial/sceneExportGate.ts";
+import { reviewCreativeGlb } from "../src/components/reviewedCreativeGlb.ts";
+import { encodePerforatedPlateProject, readPerforatedPlateProject } from "../src/spatial/perforatedPlateProject.ts";
+import { applyContourSpeech, reviewContourSpeech } from "../src/spatial/contourSpeechReview.ts";
 import { reviewContourVertexCommand } from "../src/spatial/contourVertexCommand.ts";
 import { applyContourVertex, reviewContourVertex, startContourRevision, stepContourRevision } from "../src/spatial/localContourRevision.ts";
 import { encodeContourProject, readContourProject } from "../src/spatial/localContourProject.ts";
-import { makeContourPlate, reviewContourPlate } from "../src/spatial/localContourPlate.ts";
+import { makeContourPlate, makePerforatedContourPlate, reviewContourPlate, reviewPerforatedContourPlate } from "../src/spatial/localContourPlate.ts";
+import { inspectPlateSurface } from "../src/spatial/plateSurfaceReport.ts";
 import { completeViewportPick, scopeViewportEditTarget, viewportEditPart } from "../src/spatial/primitiveViewportPick.ts";
 import { appliedPrimitiveWireframes } from "../src/spatial/primitiveInteractiveView.ts";
 import { projectLocalParts, projectLocalVertices } from "../src/spatial/localGlbPreview.ts";
 import { inspectPrimitivePair } from "../src/spatial/primitivePairInspection.ts";
 import { canonicalReviewedPrimitivePlan, scopeReviewedPrimitiveVoicePart, previewScopedPrimitiveVoicePart } from "../src/spatial/primitiveVoicePlan.ts";
-import { applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, reviewPrimitiveDuplicate, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan } from "../src/spatial/localPrimitivePlan.ts";
+import { applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, reviewPrimitiveDuplicate, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan, reviewPrimitiveBaseRow } from "../src/spatial/localPrimitivePlan.ts";
 import { encodePrimitivePlanProject, readPrimitivePlanProject } from "../src/spatial/primitivePlanProject.ts";
 import { confirmReliefWidth, previewReliefWidth, startReliefWidth, undoReliefWidth } from "../src/components/reliefWidthEdit.ts";
 import { naturalReliefWidth, parseDecorativeReliefBrief, reliefOutline, reliefTitle } from "../src/components/decorativeRelief.ts";
@@ -16,7 +24,7 @@ import { confirmPedestalMargin, parsePedestalMarginCommand, previewPedestalMargi
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
-import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, Quaternion, Vector3 } from "three";
+import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, Quaternion, Raycaster, Vector3 } from "three";
 import { designDeskShelf, makeDeskShelf, reviewDeskShelfDimensions, SAMPLE_SHELF } from "../src/spatial/deskShelf.ts";
 import { confirmShelfDimensionCommand, parseShelfDimensionCommand, previewShelfDimensionCommand } from "../src/spatial/deskShelfCommand.ts";
 import { applyDeskShelfProject, previewDeskShelfProject, saveDeskShelfProject } from "../src/spatial/deskShelfProject.ts";
@@ -248,6 +256,58 @@ const cases = {
     } finally {
       [base, compared].forEach(part => { part.geometry.dispose(); part.material.dispose(); });
     }
+  },
+  "ES-040": () => {
+    const front = { lengthMm: 15, spanPx: 30 };
+    const wrong = estimateOrthographicEnvelope(20, DEMO_VIEWS, { front, side: { lengthMm: 18, spanPx: 60 } });
+    assert.equal(wrong.kind, "check-disagreement");
+    assert.equal(wrong.view, "side");
+    assert.equal("dimensions" in wrong, false);
+    const missing = estimateOrthographicEnvelope(20, DEMO_VIEWS, { front, side: { lengthMm: NaN, spanPx: 60 } });
+    assert.deepEqual(missing, { kind: "check-input", view: "side" });
+    const good = estimateOrthographicEnvelope(20, DEMO_VIEWS, { front, side: { lengthMm: 30, spanPx: 90 } });
+    assert.equal(good.kind, "envelope");
+    assert.deepEqual(good.checkedViews, ["front", "side"]);
+    assert.deepEqual(good.mmPerPixel, { front: .5, side: 1/3, top: .25 });
+    assert.deepEqual(good.dimensions, { width: 80, height: 50, depth: 30 });
+    return { checkedViews: good.checkedViews, rejectedView: wrong.view, missingView: missing.view,
+      rejectedDifferencePercent: Math.round(wrong.differencePercent * 100) / 100, dimensionsMm: good.dimensions };
+  },
+  "ES-042": () => {
+    const queue = new Map(), frames = [];
+    let now = 100, id = 0;
+    const timeline = createLocalMotionTimeline({ now: () => now,
+      request(callback) { queue.set(++id, callback); return id; },
+      cancel(handle) { queue.delete(handle); },
+    }, 1000, state => frames.push(state));
+    const at = stamp => {
+      now = stamp;
+      const [handle, callback] = [...queue][0];
+      queue.delete(handle); callback(stamp);
+    };
+    assert.deepEqual(timeline.snapshot(), { positionMs: 0, playing: false });
+    assert.equal(queue.size, 0);
+    timeline.play(); at(350);
+    const late = [...queue.values()][0];
+    timeline.pause(); late(900);
+    assert.deepEqual(timeline.snapshot(), { positionMs: 250, playing: false });
+    const pauseMs = timeline.snapshot().positionMs;
+    const still = decorativeTurntableFrame(pauseMs);
+    assert.equal(still.yawDegrees, 45);
+    timeline.seek(500);
+    const scrubMs = timeline.snapshot().positionMs;
+    const middle = decorativeTurntableFrame(scrubMs);
+    assert.equal(middle.yawDegrees, 90);
+    assert.deepEqual(middle.parts.map(part => part.totalTriangles), [96, 6, 6]);
+    assert.deepEqual(middle.parts[1].points.find(([, y]) => y === .48).map(c => Math.round(c * 100) / 100), [0, .48, -.55]);
+    assert.notEqual(still.wireframes[1], middle.wireframes[1]);
+    assert.deepEqual(middle.wireframes, decorativeTurntableFrame(500).wireframes);
+    timeline.play(); at(850);
+    assert.deepEqual(timeline.snapshot(), { positionMs: 1000, playing: false });
+    assert.equal(queue.size, 0);
+    assert.equal(frames.length, 6);
+    return { pauseMs, scrubMs, anglesDeg: [still.yawDegrees, middle.yawDegrees],
+      markerXyz: [0, .48, -.55], deterministicWireframe: true, endMs: timeline.snapshot().positionMs };
   },
   "ES-054": () => {
     const measured = estimateOrthographicEnvelope(DEMO_REFERENCE_MM, DEMO_VIEWS);
@@ -1005,6 +1065,82 @@ const cases = {
     }
   },
 
+  async "ES-016"() {
+    const initial = emptyPlanHistory();
+    const text = ["Sarı kutu 18 × 20 × 16 mm; merkez -35 × 25 × 10 mm", "Mavi kutu 80 × 6 × 36 mm; merkez 4 × 3 × -6 mm",
+      "Yeşil silindir 16 × 18 mm; merkez 0 × 42 × 0 mm", "Kırmızı kutu 12 × 14 × 14 mm; merkez 35 × 22 × -10 mm"].join("\n");
+    const source = reviewPrimitivePlan(initial, text);
+    assert.ok(source);
+    const authored = applyPrimitivePlan(initial, source);
+    assert.equal(reviewPrimitiveBaseRow(authored, "parca-2", "50").kind, "fit");
+    const aligned = reviewPrimitiveBaseRow(authored, "parca-2", "3");
+    assert.equal(aligned.kind, "ready");
+    assert.deepEqual(aligned.alignedIds, ["parca-1", "parca-3", "parca-4"]);
+    assert.deepEqual(authored.current[0].center, [-35, 25, 10]);
+    const placed = applyPrimitivePlan(authored, aligned.plan);
+    const prior = undoPrimitivePlan(placed);
+    assert.deepEqual(prior.current, authored.current);
+    assert.equal(applyPrimitivePlan(prior, aligned.plan), prior);
+    assert.equal(placed.current[1], authored.current[1]);
+    const previousReader = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    const mesh = makePrimitivePlan(placed.current);
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(mesh), "");
+      scene.updateMatrixWorld(true);
+      const nodes = scene.children[0].children;
+      const ids = nodes.map(node => node.userData.primitivePartId);
+      assert.deepEqual(ids, ["parca-1", "parca-2", "parca-3", "parca-4"]);
+      const [a, base, b, c] = nodes.map(node => new Box3().setFromObject(node));
+      const mm = n => (Math.round(n * 1e6) / 1000) || 0;
+      const measuredGaps = [mm(b.min.x - a.max.x), mm(c.min.x - b.max.x)];
+      const padMargins = [mm(a.min.x - base.min.x), mm(base.max.x - c.max.x)];
+      const touching = [a,b,c].map(part => [mm(part.min.y - base.max.y), mm(part.getCenter(new Vector3()).z - base.getCenter(new Vector3()).z)]);
+      assert.deepEqual(touching, [[0,0],[0,0],[0,0]]);
+      assert.deepEqual(measuredGaps, [3,3]);
+      assert.deepEqual(padMargins, [14,14]);
+      return { ids, children: aligned.alignedIds, measuredGaps, padMargins, touching, staleRejected: true };
+    } finally {
+      mesh.traverse(node => { node.geometry?.dispose(); node.material?.dispose(); });
+      if (previousReader === undefined) delete globalThis.FileReader; else globalThis.FileReader = previousReader;
+    }
+  },
+  async "ES-020"() {
+    const original = startBoxedBookshelf();
+    const preview = previewShelfRemoval(original, "orta-raf");
+    assert.equal(preview.removed.label, "Orta raf");
+    const reduced = applyShelfRemoval(original, preview);
+    const restored = stepGeometryRevision(reduced, "undo");
+    assert.strictEqual(restored.current, original.current);
+    const previous = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        blob.arrayBuffer().then(value => { this.result = value; this.onloadend(); });
+      }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const snapshots = await Promise.all([original, reduced, restored].map(async state => {
+        const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(makeBoxedBookshelf(state.current)), "");
+        const parts = [];
+        scene.traverse(node => {
+          if (!node.isMesh) return;
+          const bounds = new Box3().setFromObject(node, true);
+          const mm = value => value.toArray().map(n => Math.round(n * 1000));
+          parts.push({ id: node.userData.bookshelfPartId, at: mm(node.position), size: mm(bounds.getSize(new Vector3())) });
+        });
+        return parts;
+      }));
+      assert.deepEqual(snapshots[0].map(item => item.id), ["sol-yan", "sag-yan", "ust-tabla", "alt-raf", "orta-raf", "ust-raf"]);
+      assert.deepEqual(snapshots[0][4], { id: "orta-raf", at: [0, 90, 0], size: [164, 8, 90] });
+      assert.deepEqual(snapshots[1], snapshots[0].filter(item => item.id !== "orta-raf"));
+      assert.deepEqual(snapshots[2], snapshots[0]);
+      return { partCounts: snapshots.map(items => items.length), restoredId: "orta-raf", otherPartsUnchanged: true };
+    } finally { globalThis.FileReader = previous; }
+  },
   async "ES-021"() {
     const profile = parseDecorativeReliefBrief("Sarı altıgenden dekoratif rozet oluştur");
     assert.equal(profile?.outline, "altıgen");
@@ -1042,6 +1178,57 @@ const cases = {
     }
   },
 
+  "ES-022": async () => {
+    const boundary = "0;0\n80;0\n80;50\n0;50";
+    const first = "10;10\n25;10\n25;20\n10;20";
+    const second = "45;20\n65;20\n65;30\n45;30";
+    const checked = reviewPerforatedContourPlate(boundary, first, second, "4");
+    assert.equal(checked.kind, "ready");
+    const plate = makePerforatedContourPlate(checked.plate);
+    const invalid = new BufferGeometry();
+    invalid.setAttribute("position", new Float32BufferAttribute([0,0,0, 1,0,0, 0,1,0, 0,0,0, 1,0,0, 2,0,0], 3));
+    invalid.setAttribute("normal", new Float32BufferAttribute([0,0,-1, 0,0,-1, 0,0,-1, 0,0,-1, 0,0,-1, 0,0,-1], 3));
+    const prior = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      assert.deepEqual(inspectPlateSurface(invalid), { triangles: 2, zeroArea: 1, incorrectNormals: 1 });
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(plate), "");
+      scene.updateMatrixWorld(true);
+      assert.equal(scene.children.length, 1);
+      const mesh = scene.children[0];
+      assert.deepEqual(inspectPlateSurface(mesh.geometry), { triangles: 60, zeroArea: 0, incorrectNormals: 0 });
+      const topology = reviewCreativePartMesh(scene, mesh.name);
+      assert.deepEqual(topology, { status: "measured", meshes: 1, triangles: 60, invalid: 0, collapsed: 0,
+        open: 0, overShared: 0, sameWinding: 0 });
+      const surface = mesh.geometry;
+      const pos = surface.getAttribute("position"), normals = surface.getAttribute("normal"), index = surface.getIndex();
+      let topMm2 = 0, bottomMm2 = 0;
+      for (let i = 0; i < (index?.count ?? pos.count); i += 3) {
+        const ids = [0, 1, 2].map(n => index ? index.getX(i + n) : i + n);
+        const [a, b, c] = ids.map(id => new Vector3().fromBufferAttribute(pos, id).applyMatrix4(mesh.matrixWorld));
+        const top = [a, b, c].every(v => Math.abs(v.z - .004) < 1e-8);
+        const bottom = [a, b, c].every(v => Math.abs(v.z) < 1e-8);
+        if (!top && !bottom) continue;
+        const nz = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+        assert.ok(top ? nz > 0 : nz < 0);
+        assert.ok(ids.every(id => top ? normals.getZ(id) > .999 : normals.getZ(id) < -.999));
+        if (top) topMm2 += nz * .5 * 1e6;
+        else bottomMm2 -= nz * .5 * 1e6;
+      }
+      const capAreasMm2 = [topMm2, bottomMm2].map(value => Math.round(value * 100) / 100);
+      assert.deepEqual(capAreasMm2, [3650, 3650]);
+      const intersects = (x, y) => new Raycaster(new Vector3(x / 1000, y / 1000, .1),
+        new Vector3(0, 0, -1)).intersectObject(mesh).length !== 0;
+      assert.deepEqual([intersects(5, 5), intersects(18, 14), intersects(54, 25)], [true, false, false]);
+      return { capAreasMm2, triangles: 60, openEdges: 0, openHoles: 2, faultyFixture: { normals: 1, zeroArea: 1 } };
+    } finally {
+      if (prior === undefined) delete globalThis.FileReader; else globalThis.FileReader = prior;
+      plate.geometry.dispose(); plate.material.dispose(); invalid.dispose();
+    }
+  },
   "ES-024": async () => {
     const previous = globalThis.FileReader;
     globalThis.FileReader = class {
@@ -1413,6 +1600,130 @@ const cases = {
       model.geometry.dispose(); model.material.dispose();
       if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old;
     }
+  },
+
+  async "ES-086"() {
+    const source = reviewContourPlate("0; 0\n40,25; 0\n40,25; 30\n20; 12\n0; 30", "4,5");
+    assert.equal(source.kind, "ready");
+    const file = new File([encodeContourProject(source.plate)], "kontur.json");
+    const starting = startContourRevision((await readContourProject(file)).plate);
+    const voice = { source: "microphone", text: "Seçili köşeyi X elli dört Y otuz altı santimetreye taşı." };
+    const scope = { base: starting, index: 2, source: voice };
+    assert.equal(reviewContourSpeech(scope, scope, voice.text), null);
+    const corrected = voice.text.replace("santimetreye", "milimetreye");
+    const preview = reviewContourSpeech(scope, scope, corrected);
+    assert.ok(preview);
+    assert.deepEqual(starting.current.points[2], [4025, 3000]);
+    assert.equal(applyContourSpeech({ ...scope, index: 1 }, preview), starting);
+    assert.equal(applyContourSpeech({ ...scope, source: { ...voice } }, preview), starting);
+    const changed = applyContourSpeech(scope, preview);
+    const undone = stepContourRevision(changed, "undo");
+    assert.equal(applyContourSpeech({ ...scope, base: undone }, preview), undone);
+    const reopened = (await readContourProject(new File([encodeContourProject(changed.current)], "kontur.json"))).plate;
+    assert.deepEqual(reopened.points[2], [5400, 3600]);
+    assert.deepEqual(reopened.points.filter((_, n) => n !== 2), starting.current.points.filter((_, n) => n !== 2));
+    assert.deepEqual((await readContourProject(file)).plate, starting.current);
+    assert.match(voice.text, /santimetreye/);
+    const old = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    const model = makeContourPlate(reopened);
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(model), "");
+      scene.updateMatrixWorld(true);
+      const measured = new Box3().setFromObject(scene).getSize(new Vector3()).toArray().map(value => Math.round(value * 1e6) / 1000);
+      assert.deepEqual(measured, [54, 36, 4.5]);
+      return { boundsMm: measured, selected: 3, sourceUnchanged: true, rejectsStaleScope: true };
+    } finally {
+      model.geometry.dispose(); model.material.dispose();
+      if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old;
+    }
+  },
+
+  async "ES-034"() {
+    const brief = parseDecorativeReliefBrief("Sarı altıgenden dekoratif rozet oluştur");
+    const title = reliefTitle(brief);
+    const start = startReliefWidth(naturalReliefWidth(brief));
+    const proposed = previewReliefWidth(start, "Rölyefin genişliğini 3 model birimi yap.");
+    assert.ok(proposed);
+    const updated = confirmReliefWidth(start, proposed);
+    assert.equal(updated.current, 3);
+    const old = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const gate = createSceneExportGate();
+      gate.select("first");
+      const first = gate.begin("first");
+      const firstGlb = await exportCreativeGlb(makeCreativeScene("relief-v1", title, undefined, start.current));
+      assert.ok(reviewCreativeGlb(firstGlb).path.length);
+      assert.equal(gate.ready(first), true);
+      gate.select("changed");
+      assert.equal(gate.take(first), false);
+      const late = gate.begin("changed");
+      gate.select("first");
+      gate.select("changed");
+      assert.equal(gate.ready(late), false);
+      const current = gate.begin("changed");
+      const freshGlb = await exportCreativeGlb(makeCreativeScene("relief-v1", title, undefined, updated.current));
+      const preview = reviewCreativeGlb(freshGlb);
+      assert.ok(preview.path.length && preview.triangles > 0);
+      assert.equal(gate.ready(current), true);
+      assert.equal(gate.take(current), true);
+      assert.equal(gate.take(current), false);
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const widths = [];
+      for (const bytes of [firstGlb, freshGlb]) {
+        const { scene } = await new GLTFLoader().parseAsync(bytes, "");
+        scene.updateMatrixWorld(true);
+        widths.push(Math.round(new Box3().setFromObject(scene).getSize(new Vector3()).x * 1e5) / 1e5);
+      }
+      assert.deepEqual(widths, [2, 3]);
+      return { widths, oldDownloadRejected: true, stalePrepareRejected: true, previewTriangles: preview.triangles };
+    } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+  },
+
+  async "ES-087"() {
+    const original = reviewPerforatedContourPlate("0;0\n80;0\n80;50\n0;50",
+      "10;10\n25;10\n25;20\n10;20", "45;20\n65;20\n65;30\n45;30", "4,5");
+    assert.equal(original.kind, "ready");
+    const sourceBytes = encodePerforatedPlateProject(original.plate);
+    const file = new File([sourceBytes], "aura-plaka.json");
+    const prior = await readPerforatedPlateProject(file);
+    const resized = reviewPerforatedContourPlate(prior.rings[0],
+      prior.rings[1].replace(/^10;/gmu, "11,25;"), prior.rings[2], "7,25");
+    assert.equal(resized.kind, "ready");
+    const copy = await readPerforatedPlateProject(new File([encodePerforatedPlateProject(resized.plate)], "aura-plaka-kopya.json"));
+    assert.deepEqual(copy.plate.points, prior.plate.points);
+    assert.deepEqual(copy.plate.holes[1], prior.plate.holes[1]);
+    assert.deepEqual(copy.plate.holes[0][0], [1125, 1000]);
+    assert.equal(await file.text(), sourceBytes);
+    const old = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const extents = [], sampleSolid = [];
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      for (const plate of [prior.plate, copy.plate]) {
+        const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(makePerforatedContourPlate(plate)), "");
+        scene.updateMatrixWorld(true);
+        const mesh = scene.children[0];
+        const surface = reviewCreativePartMesh(scene, mesh.name);
+        assert.equal(surface.status, "measured"); assert.equal(surface.open + surface.overShared + surface.sameWinding, 0);
+        const hit = (x, y) => new Raycaster(new Vector3(x / 1000, y / 1000, .1),
+          new Vector3(0, 0, -1)).intersectObject(mesh).length !== 0;
+        assert.deepEqual([hit(5, 5), hit(17, 15), hit(55, 25)], [true, false, false]);
+        sampleSolid.push(hit(10.5, 15));
+        extents.push(new Box3().setFromObject(scene).getSize(new Vector3()).toArray().map(value => Math.round(value * 1e6) / 1000));
+      }
+      assert.deepEqual(extents, [[80, 50, 4.5], [80, 50, 7.25]]);
+      assert.deepEqual(sampleSolid, [false, true]);
+      return { extentsMm: extents, editedEdgeMm: 11.25, editedEdgeSampleSolid: sampleSolid, openHoles: 2, intactSource: true };
+    } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
   },
 
 };
