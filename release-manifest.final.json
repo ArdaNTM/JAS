@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T17:05:04.834135+00:00",
-  "git_commit": "bc0370b0bdb75fb462f84b9ada9a62c26b8f1d98",
+  "generated_at": "2026-12-06T18:08:31.961113+00:00",
+  "git_commit": "1369432f8d275831cea82dd5b46c8812e6896779",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:f375567d8808d7ff409dbdc8f7140a8f2d4caeb73bad3497c50426670e63cf17",
-  "file_count": 711,
+  "release_digest": "sha256:0e0f371f582ab5fe39423738fc1f4084a2ac48795a4bae77db1acd27f1973c18",
+  "file_count": 712,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "a50d61d387e0cef1886b68aec792ab1447b03d9b583b4c124e2911624415977d"
+      "sha256": "33aa1f7072cbbc382cecc34f31905f78145311461fb3e6387e24ce5715d0b6eb"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -650,7 +650,7 @@
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "90f598c8ee97bb9363bb191fe1d3518df23ee85c3d6dacf4cfbe3eeaaacf3dc0"
+      "sha256": "efba9e670261128be2c6deb09569272b08fdada03da759d44e3c4cb200e23fd3"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
@@ -889,6 +889,10 @@
       "sha256": "3737de3813da418a077676f2549f5f1cd5b5f142d06932cdea3291db723f6d2b"
     },
     {
+      "path": "aura-ui/src/voice/continuousCaptureLifetime.ts",
+      "sha256": "eb6bdfdf792a055fab0ec564adb58e6e0ea0cc9a7a5e868ecb646c2202185588"
+    },
+    {
       "path": "aura-ui/src/voice/continuousVoiceSession.ts",
       "sha256": "9ec47717f03d5c43437c8503e8319044de12b475d9abe4d0fe12031373f4d615"
     },
@@ -986,7 +990,7 @@
     },
     {
       "path": "aura-ui/src/voice/useContinuousAuraVoice.ts",
-      "sha256": "ef24e56199d428bbccb4c113585a6728b5ae1dda32e882ccd54cf6f7268ec178"
+      "sha256": "9827c2bca6036bd8c9da6c4c94d45cedbe5b44c70ef920f2d546256244f8a94e"
     },
     {
       "path": "aura-ui/src/voice/useEventAnnouncements.ts",
