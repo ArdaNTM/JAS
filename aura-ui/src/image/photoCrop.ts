@@ -24,3 +24,23 @@ export function clipPhotoPixels(pixels: Uint8ClampedArray, source: Dimensions, c
   }
   return { data, width, height };
 }
+
+export function movePhotoCrop(input: CropInput, source: Dimensions, direction: "left" | "right" | "up" | "down", step: 1 | 10): CropInput {
+  const crop = validatePhotoCrop(input, source);
+  if (!crop || (step !== 1 && step !== 10)) return input;
+  const dx = direction === "left" ? -step : direction === "right" ? step : 0;
+  const dy = direction === "up" ? -step : direction === "down" ? step : 0;
+  const left = Math.max(0, Math.min(source.width - crop.width, crop.left + dx));
+  const top = Math.max(0, Math.min(source.height - crop.height, crop.top + dy));
+  if (left === crop.left && top === crop.top) return input;
+  return { ...input, left: String(left), top: String(top) };
+}
+
+export function photoCropOverlay(crop: PhotoCrop, source: Dimensions) {
+  return {
+    left: `${100 * crop.left / source.width}%`,
+    top: `${100 * crop.top / source.height}%`,
+    width: `${100 * crop.width / source.width}%`,
+    height: `${100 * crop.height / source.height}%`,
+  };
+}

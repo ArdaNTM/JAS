@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T08:05:20.069405+00:00",
-  "git_commit": "4e1319ab52661f8efb187bf3003339f41d4d0d73",
+  "generated_at": "2026-12-06T08:35:19.978063+00:00",
+  "git_commit": "b1edf2ea6a17286197d1348fdbadbccac6f38c7b",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:07fb438ea941b764eb434a797581a082be86d26cb7995971ca931c002cd2cd99",
+  "release_digest": "sha256:731a3e0930dd74328a5dc8d81226cfd8c85878243abe020f51c4b38fe41c298c",
   "file_count": 643,
   "files": [
     {
@@ -366,7 +366,7 @@
     },
     {
       "path": "aura-ui/src/components/OfflinePhotoStudio.tsx",
-      "sha256": "872b82ed71e22adf97d9b5e9fc21be68444f4a5c76e41063dd59f1324d0cf6f8"
+      "sha256": "38f46ecad10b961c6328794bbfd97e7e62470ec7b65ea211320da73a6aea81ee"
     },
     {
       "path": "aura-ui/src/components/quarantineEvidence.ts",
@@ -518,7 +518,7 @@
     },
     {
       "path": "aura-ui/src/image/photoCrop.ts",
-      "sha256": "cd1a976caf8ce76efacc95476b86cb364e93127f23c789551499629f590eb272"
+      "sha256": "8f99e53ee55fece456ff129e3b752e93f034d44ac69d26dcda3ba7d50e64aec4"
     },
     {
       "path": "aura-ui/src/image/photoOrientation.ts",

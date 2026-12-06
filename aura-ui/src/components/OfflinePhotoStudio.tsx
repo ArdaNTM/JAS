@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import AppearancePresetComparison from "./AppearancePresetComparison";
-import { validatePhotoCrop, type CropInput, type PhotoCrop } from "../image/photoCrop";
+import { movePhotoCrop, photoCropOverlay, validatePhotoCrop, type CropInput, type PhotoCrop } from "../image/photoCrop";
 import { NO_PHOTO_REFLECTION, orientedPhotoSize, turnPhoto, type PhotoOrientation, type PhotoReflection } from "../image/photoOrientation";
 import { parsePhotoOutputFrame, type PhotoOutputFrame } from "../image/photoOutputFrame";
 import { drawPhotoCopy } from "../image/renderPhotoCopy";
@@ -34,6 +34,37 @@ export function AppearancePresetReview({ appearance, disabled, onApply, onDiscar
   </section>;
 }
 
+const cropDirections = [
+  ["left", "Sola", "ArrowLeft"], ["right", "Sağa", "ArrowRight"],
+  ["up", "Yukarı", "ArrowUp"], ["down", "Aşağı", "ArrowDown"],
+] as const;
+
+export function PhotoCropMoveControls({ disabled, onMove, step, onStep }: {
+  disabled: boolean; onMove: (direction: typeof cropDirections[number][0], step: 1 | 10) => void;
+  step: 1 | 10; onStep: (step: 1 | 10) => void;
+}) {
+  return <fieldset className="my-2 rounded border border-cyan-900 p-2" disabled={disabled}
+    onKeyDown={event => {
+      if (disabled || event.altKey || event.ctrlKey || event.metaKey || (event.target as HTMLElement).tagName !== "BUTTON") return;
+      const direction = cropDirections.find(entry => entry[2] === event.key);
+      if (!direction) return;
+      event.preventDefault();
+      onMove(direction[0], step);
+    }}>
+    <legend>Kırpma seçimini taşı</legend>
+    <p>Ok tuşları taşıma düğmelerine odaklandığında da çalışır. Kırpmayı önizleyene kadar kopya değişmez.</p>
+    <div className="flex flex-wrap gap-2">
+      {cropDirections.map(([direction, label]) => <button key={direction} type="button" className="astral-pill"
+        onClick={() => onMove(direction, step)}>{label} taşı</button>)}
+      <label>Taşıma adımı
+        <select className="ml-2 bg-slate-950" value={step} onChange={event => onStep(event.currentTarget.value === "10" ? 10 : 1)}>
+          <option value="1">1 piksel</option><option value="10">10 piksel</option>
+        </select>
+      </label>
+    </div>
+  </fieldset>;
+}
+
 function fullCrop(source: ImageData): CropInput {
   return { left: "0", top: "0", width: String(source.width), height: String(source.height) };
 }
@@ -48,6 +79,8 @@ export default function OfflinePhotoStudio() {
   const [preset, setPreset] = useState<{ source: ImageData; settings: PhotoAppearance } | null>(null);
   const [undoPreset, setUndoPreset] = useState<{ source: ImageData; before: PhotoAppearance; after: PhotoAppearance } | null>(null);
   const canUndoPreset = undoPreset?.source === source && undoPreset?.after === settings;
+  const [cropStep, setCropStep] = useState<1 | 10>(1);
+  const [showCropGuide, setShowCropGuide] = useState(false);
   const [cropDraft, setCropDraft] = useState<CropInput | null>(null);
   const [orientation, setOrientation] = useState<PhotoOrientation>(0);
   const [reflection, setReflection] = useState<PhotoReflection>(NO_PHOTO_REFLECTION);
@@ -95,6 +128,8 @@ export default function OfflinePhotoStudio() {
     setOrientation(0);
     setReflection(NO_PHOTO_REFLECTION);
     setCropDraft(null);
+    setShowCropGuide(false);
+    setCropStep(1);
     setBusy(false);
     setError("");
     setSettings(defaults);
@@ -161,6 +196,8 @@ export default function OfflinePhotoStudio() {
         setOrientation(0);
         setReflection(NO_PHOTO_REFLECTION);
         setCropDraft(fullCrop(next));
+        setShowCropGuide(false);
+        setCropStep(1);
         setSettings(defaults);
       } finally {
         bitmap.close();
@@ -212,7 +249,13 @@ export default function OfflinePhotoStudio() {
       {source && <>
         <div className="grid gap-3 sm:grid-cols-2">
           <figure>
-            <canvas ref={before} aria-label="Değiştirilmemiş önizleme" role="img" className="h-auto max-h-80 max-w-full rounded border border-cyan-950" />
+            <div className="relative max-w-full overflow-hidden rounded border border-cyan-950"
+              style={{ width: Math.min(source.width, source.width * 320 / source.height) }}>
+              <canvas ref={before} aria-label="Değiştirilmemiş önizleme" role="img" className="block h-auto w-full" />
+              {showCropGuide && validCrop && !busy && <div aria-hidden="true"
+                className="pointer-events-none absolute box-border border-2 border-dashed border-yellow-300"
+                style={{ ...photoCropOverlay(validCrop, source), boxShadow: "0 0 0 1800px rgba(0,0,0,.42), inset 0 0 0 1px #111" }} />}
+            </div>
             <figcaption className="mt-1 text-slate-300">Önce</figcaption>
           </figure>
           <figure>
@@ -339,8 +382,12 @@ export default function OfflinePhotoStudio() {
                   }} />
               </label>)}
           </div>
+          <label className="block"><input type="checkbox" className="mr-2" checked={showCropGuide}
+            onChange={event => setShowCropGuide(event.currentTarget.checked)} />Seçimi önceki görünümde göster</label>
+          <PhotoCropMoveControls disabled={!validCrop || busy} step={cropStep} onStep={setCropStep}
+            onMove={(direction, step) => setCropDraft(current => current && movePhotoCrop(current, source, direction, step))} />
           <p role="status">{validCrop
-            ? `Seçim: ${validCrop.width} × ${validCrop.height} piksel`
+            ? `Seçim: soldan ${validCrop.left}, üstten ${validCrop.top} · ${validCrop.width} × ${validCrop.height} piksel`
             : "Seçim, görüntü sınırları içinde ve sıfırdan büyük olmalı."}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" className={ctl} disabled={!validCrop}
