@@ -970,7 +970,7 @@ export default function App() {
   const localNavigationDraft = composerMode === "task" && Boolean(voiceHudShortcut(command));
   const micCapturing = voice.state === "recording" || voice.state === "listening";
   const canReplay = speechEnabled && !blocked && !micCapturing && !fullDuplex.active && !continuousVoice.active;
-  const replay = useSpeechReplay(canReplay);
+  const replay = useSpeechReplay(canReplay, latestReply);
   const announcements = useEventAnnouncements(taskId, events, visibleSessionState === "awaiting_approval",
     !speechEnabled || systemState !== "idle" || micCapturing || fullDuplex.active || continuousVoice.active
       || replay.active || ["processing", "responding", "speaking", "listening"].includes(visibleSessionState),
@@ -1126,6 +1126,10 @@ export default function App() {
             : <button type="button" className="astral-pill" disabled={!canReplay || announcements.playing}
                 title={!canReplay ? "Tekrar okumak için sesi aç, etkin mikrofonu durdur ve yanıtı bekle." : undefined}
                 onClick={() => replay.play(latestReply.content, replayRate)}>Son yanıtı seslendir</button>}
+          {replay.retryAvailable && !replay.active && <button type="button" className="astral-pill"
+              disabled={announcements.playing} onClick={() => replay.retry(replayRate)}>
+              {replay.retryContinues ? "Kaldığı bölümden yeniden dene" : "Seslendirmeyi yeniden dene"}
+            </button>}
           <SpeechReplaySegments key={latestReply.id} raw={latestReply.content}
             disabled={replay.active || !canReplay || announcements.playing}
             onPlay={index => replay.play(latestReply.content, replayRate, index)} />
