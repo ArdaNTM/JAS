@@ -40,3 +40,7 @@ Otomatik sınamada sentetik metin, düzeltmeye gitme, yanlış birim reddi, tasl
 ## Ayrı masaüstü katmanı ekran turu
 
 İzinli Windows test kopyasında iki ekran aynı anda bağlıyken masaüstü katmanında yerel bir mavi ev paneli aç. Ctrl + Alt + H ile etkileşimi açıp paneli ikinci ekranın kenarına taşı. İkinci ekran çıkarılırsa sürükleme sona ermeli; aynı panel ana ekranda erişilebilir kalmalı. Kalan ekranın çözünürlüğünü veya konumunu değiştirince panel kenar dışına kaçmamalı; uzun içerik panel içinde kayabilmeli. Etkileşim kapatılınca tıklamalar masaüstüne geçmeli. Kamera, mikrofon, hesap veya yeni uygulama izni gerekmez. Otomatik test Electron ekran olaylarını taklit eder; gerçek Windows ve karma ölçekli iki ekran sonucu bekliyor.
+
+## El döndürmesinde tek çizim kuyruğu
+
+Canlı el dönüşü kabul edilmiş model sonucunu artık ayrı bir kamera animasyon karesinden geçirmez. Döndürme adımı doğrudan sahnenin çizim karesinde, görüntü çizilmeden önce uygulanır. Bırakma, kayıp, gizleme, görünümü sıfırlama ve fare ile tutma bekleyen adımları temizler. Bu düzenleme kameradan yeni kare istemez ve takip hızını artırmaz. Ayrı adayda aynı mavi ev ve aynı pencere boyutunda fare ile dönmeyi ve el tutuşunu karşılaştır; parmaklar ayrıldıktan veya el kadrajdan çıktıktan sonra sahneye eski hareket eklenmemeli. Kare kuyruğu otomatik olarak sınandı; iyileşmenin derecesi canlı Windows kamerasında henüz ölçülmedi.
