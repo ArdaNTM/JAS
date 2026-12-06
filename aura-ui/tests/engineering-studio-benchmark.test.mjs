@@ -22,7 +22,11 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
     outlineVertices: 6, triangles: 20, boundsModelUnits: [2.4, 2.078461, 0.14], openEdges: 0, overSharedEdges: 0,
   });
   assert.deepEqual(report.results.find(t => t.id === "ES-024").actual.profiles.map(p => p.concave), [false, true]);
-  assert.equal(report.results.length, 83);
+  assert.equal(report.results.length, 84);
+  assert.deepEqual(report.results.find(t => t.id === "ES-084").actual, {
+    extentsMm: [[40.25, 30, 4.5], [50.25, 34.75, 4.5], [40.25, 30, 4.5]],
+    selectedPointHundredths: [5025, 3475], intactSource: true, rejectsStalePreview: true,
+  });
   const contour = report.results.find(t => t.id === "ES-083").actual;
   assert.ok(contour.bytes > 1 && contour.bytes <= 1024);
   assert.deepEqual(contour.extentsMm, [[40.25, 30, 4.5], [40.25, 30, 7.25]]);
@@ -30,7 +34,7 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.deepEqual(report.results.find(t => t.id === "ES-025").actual, { rejectedCrossing: true, topCapMm2: 840, sizeMm: [40, 30, 4], triangles: 16 });
   assert.equal(report.results.length, engineeringTasks.length);
   assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 40);
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 43);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 44);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");
