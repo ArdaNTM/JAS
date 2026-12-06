@@ -20,18 +20,12 @@ import ChatTranscript, { type ChatTurn } from "./components/ChatTranscript";
 import EvolutionReviewPanel from "./components/EvolutionReviewPanel";
 import SemanticIntentReview from "./components/SemanticIntentReview";
 import { parseLocalPanelIntent } from "./components/localPanelIntent";
-import OfflinePhotoStudio from "./components/OfflinePhotoStudio";
-import LocalOrthographicEnvelope from "./components/LocalOrthographicEnvelope";
-import LocalDeskShelf from "./components/LocalDeskShelf";
-import LocalPrimitivePlan from "./components/LocalPrimitivePlan";
 import { canonicalReviewedPrimitivePlan, type ScopedPrimitiveVoicePart } from "./spatial/primitiveVoicePlan";
 import { emptyPlanHistory, type PlanHistory } from "./spatial/localPrimitivePlan";
 import type { ShelfDimensionCommand } from "./spatial/deskShelfCommand";
 import LocalAsteroidPreview from "./components/LocalAsteroidPreview";
 import { isAsteroidPreviewRequest } from "./spatial/asteroidFlight";
 import LocalDocumentPreview from "./components/LocalDocumentPreview";
-import LocalWindowPreview from "./components/LocalWindowPreview";
-import LocalGlbPreview from "./components/LocalGlbPreview";
 import ScheduleDraftPreview from "./components/ScheduleDraftPreview";
 import { useDiskWarning } from "./automation/useDiskWarning";
 import { useSessionReminder } from "./automation/useSessionReminder";
@@ -47,7 +41,7 @@ import DeviceInventoryPreview from "./components/DeviceInventoryPreview";
 import LocalPluginManifest from "./components/LocalPluginManifest";
 import LocalPatchReview from "./components/LocalPatchReview";
 import StageCControlPanel from "./components/StageCControlPanel";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import {
@@ -84,6 +78,8 @@ import type { ConversationReplyProbe, ConversationReplyTiming } from "./voice/co
 import AuraJarvisBridge from "./AuraJarvisBridge";
 import { useTaskEvents } from "./hooks/useTaskEvents";
 import { useEventAnnouncements } from "./voice/useEventAnnouncements";
+
+const LocalImageStudio = lazy(() => import("./components/LocalImageStudio"));
 
 const projectionMessages: Record<HologramAction, string> = {
   "zoom-in": "3B görünüm yakınlaştırıldı.",
@@ -238,7 +234,10 @@ export default function App() {
     primitiveHistoryRef.current = history;
     setPrimitiveHistory(history);
   }, []);
-  const closeDrawer = useCallback(() => { setPrimitiveVoiceInput(null); setPrimitiveVoicePart(null); setDrawer(false); }, []);
+  const [shelfVoiceInput, setShelfVoiceInput] = useState<ShelfDimensionCommand | null>(null);
+  const closeDrawer = useCallback(() => {
+    setShelfVoiceInput(null); setPrimitiveVoiceInput(null); setPrimitiveVoicePart(null); setDrawer(false);
+  }, []);
   const consumePrimitiveVoicePart = useCallback((input: ScopedPrimitiveVoicePart) => {
     setPrimitiveVoicePart(current => current === input ? null : current);
   }, []);
@@ -283,7 +282,6 @@ export default function App() {
   const conversationPending = useRef(false);
   const [command, setCommand] = useState("");
   const commandInputRef = useRef<HTMLTextAreaElement>(null);
-  const [shelfVoiceInput, setShelfVoiceInput] = useState<ShelfDimensionCommand | null>(null);
   const [voiceReview, setVoiceReview] = useState<(ReviewedTranscript & { primitiveBase: PlanHistory }) | null>(null);
   const [replayRate, setReplayRate] = useState(1);
   const stageTranscript = useCallback((value: string, source: VoiceCaptureSource) => {
@@ -1284,12 +1282,11 @@ export default function App() {
         </section><ChatTranscript turns={chatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active} replyTiming={visibleReplyTiming} outputEnabled={speechEnabled}
           conversationStartBlocked={blocked || micCapturing || continuousVoice.active} /></>,
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
-        image: <><LocalDeskShelf voiceInput={shelfVoiceInput}
-          onVoiceInputUsed={input => setShelfVoiceInput(current => current === input ? null : current)} />
-          <LocalPrimitivePlan voiceInput={primitiveVoiceInput} onVoiceInputUsed={consumePrimitiveVoiceInput}
-            appliedHistory={primitiveHistory} onHistoryChange={commitPrimitiveHistory}
-            voicePart={primitiveVoicePart} onVoicePartUsed={consumePrimitiveVoicePart} blocked={blocked} />
-          <LocalWindowPreview /><LocalGlbPreview /><OfflinePhotoStudio /><LocalOrthographicEnvelope /></>,
+        image: <LocalImageStudio shelfVoiceInput={shelfVoiceInput}
+          onShelfVoiceInputUsed={input => setShelfVoiceInput(current => current === input ? null : current)}
+          primitiveVoiceInput={primitiveVoiceInput} onPrimitiveVoiceInputUsed={consumePrimitiveVoiceInput}
+          appliedHistory={primitiveHistory} onHistoryChange={commitPrimitiveHistory}
+          voicePart={primitiveVoicePart} onVoicePartUsed={consumePrimitiveVoicePart} blocked={blocked} />,
         games: <LocalAsteroidPreview />,
         documents: <LocalDocumentPreview />,
         agenda: <LocalCalendarPreview />,
