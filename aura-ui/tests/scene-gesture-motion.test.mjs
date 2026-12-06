@@ -125,7 +125,7 @@ test("production rotation uses the scene queue and invalidates on loss/visibilit
   assert.match(camera, /if \(!cursor\?\.grabbed\) resetCallback\.current\?\.\(\)/);
   assert.match(scene, /onGestureReset=\{\(\) => \{ resetLiveHand\.current\(\); \}\}/);
   assert.match(scene, /handMotion\.advance\(performance\.now\(\)\);[\s\S]*renderer\.render\(/);
-  assert.match(scene, /if \(document\.hidden\) handMotion\.reset\(\)/);
+  assert.match(scene, /if \(document\.hidden\) \{[^}]*handMotion\.reset\(\)/);
 });
 
 test("one delayed draw does not catch up an entire observed turn at once", () => {

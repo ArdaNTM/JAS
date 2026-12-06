@@ -99,7 +99,8 @@ test("zoom stays within the scene and cannot run in parallel with single-hand co
   assert.match(panel, /gestureMode === "zoom"\s*\? createLiveSceneZoom/);
   assert.match(panel, /disabled=\{gesture === "starting" \|\| gesture === "live"\}/);
   const scene = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
-  assert.match(scene, /onZoom=\{delta => \{ applySceneZoom\.current\(delta\); \}\}/);
+  assert.match(scene, /onZoom=\{delta => \{ zoomLiveHand\.current\(delta\); \}\}/);
+  assert.match(scene, /zoomLiveHand\.current = delta => \{\s*if \(handMayMove\(\)\) applySceneZoom\.current\(delta\);/);
 });
 
 test("synthetic detector results drive scene zoom only during an active session", async () => {
