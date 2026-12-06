@@ -1003,6 +1003,43 @@ const cases = {
     }
   },
 
+  async "ES-021"() {
+    const profile = parseDecorativeReliefBrief("Sarı altıgenden dekoratif rozet oluştur");
+    assert.equal(profile?.outline, "altıgen");
+    assert.equal(reliefOutline(profile).length, 6);
+    const model = makeCreativeScene("relief-v1", reliefTitle(profile), undefined, 2.4);
+    function closed(part) {
+      const expected = { status: "measured", meshes: 1, triangles: 20,
+        invalid: 0, collapsed: 0, open: 0, overShared: 0, sameWinding: 0 };
+      assert.deepEqual(reviewCreativePartMesh(part.parent, part.name), expected);
+      const positions = part.children[0].geometry.getAttribute("position");
+      const rounded = value => Math.round(value * 1e6);
+      const points = Array.from({ length: positions.count }, (_, i) =>
+        [positions.getX(i), positions.getY(i), positions.getZ(i)].map(rounded));
+      const cap = Math.max(...points.map(([,, z]) => z));
+      assert.equal(new Set(points.filter(([,, z]) => z === cap).map(([x, y]) => `${x},${y}`)).size, 6);
+      const size = new Box3().setFromObject(part).getSize(new Vector3());
+      near(size.x, 2.4); near(size.y, 1.2 * Math.sqrt(3)); near(size.z, .14);
+      return size.toArray().map(value => Math.round(value * 1e6) / 1e6);
+    }
+    const previous = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const nativeBounds = closed(model.children[0]);
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(model), "");
+      const reopened = scene.children[0].children[0];
+      assert.deepEqual(closed(reopened), nativeBounds);
+      return { outlineVertices: 6, triangles: 20, boundsModelUnits: nativeBounds, openEdges: 0, overSharedEdges: 0 };
+    } finally {
+      if (previous === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = previous;
+      model.traverse(node => { if (node.isMesh) { node.geometry.dispose(); node.material.dispose(); } });
+    }
+  },
+
   "ES-024": async () => {
     const previous = globalThis.FileReader;
     globalThis.FileReader = class {
