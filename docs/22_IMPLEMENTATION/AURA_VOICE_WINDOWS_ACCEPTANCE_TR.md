@@ -31,3 +31,7 @@ Ses isteği kimliği: İki yönlü sesin tarayıcıdan gönderilen her seslendir
 ## Yerel Türkçe seste ölçüleri okuma
 
 İzinli Türkçe Piper oturumunda metin yanıtına “Raf 250 mm, boşluk 12,05 cm” gibi bir örnek yazıp mevcut seslendirmeyi dene. Ekrandaki sayı ve birim kısaltmaları değişmez. Ses kopyası “iki yüz elli milimetre” ve “on iki virgül sıfır beş santimetre” olarak hazırlanır. Bu kural sınırlı birim listesi içindir; sürüm numaraları, bileşik birimler ve belirsiz ifadeler dönüştürülmez. Otomatik sınama yerel sağlayıcı sınırına aktarılan metni ve WAV paketini doğrular; gerçek hoparlörde telaffuz ayrıca sınanır.
+
+## Yerel Türkçe seste tutarları okuma
+
+Mevcut yerel Türkçe Piper ile “Toplam 1.250,05 TL; iade 2,50 EUR” yanıtını seslendir. Ses için “bin iki yüz elli Türk lirası beş kuruş” ve “iki avro elli sent” hazırlanır; ekrandaki metin değişmez. Yalnız açıkça belirtilen TL, TRY, EUR ve USD tutarlarında Türkçe sayı biçimi işlenir. Başka biçimlerde para birimi tahmini veya kur dönüşümü yapılmaz. Otomatik sınama yerel sağlayıcıya gönderilen metni doğrular; hoparlörde telaffuz ayrıca sınanır.

@@ -62,3 +62,43 @@ def spell_turkish_measurements(text: str, *, max_chars: int = 4000) -> str:
 
     expanded = _MEASUREMENT.sub(spoken, text)
     return expanded if len(expanded) <= max_chars else text
+
+
+_CURRENCIES = {
+    "TL": ("Türk lirası", "kuruş"),
+    "TRY": ("Türk lirası", "kuruş"),
+    "EUR": ("avro", "sent"),
+    "USD": ("Amerikan doları", "sent"),
+}
+_CURRENCY = re.compile(
+    r"(?<![\w.,/+:−–—-])(?P<sign>[+−-]?)"
+    r"(?P<whole>[1-9][0-9]{0,2}\.[0-9]{3}|0|[1-9][0-9]{0,5})"
+    r"(?:,(?P<fraction>[0-9]{1,2}))? (?P<currency>TRY|TL|EUR|USD)"
+    r"(?![\w/\\^'’+−–—-]|\.[\w.])"
+)
+
+
+def spell_turkish_currency(text: str, *, max_chars: int = 4000) -> str:
+    """Read explicit Turkish-format amounts; never infer or convert currency."""
+
+    def spoken(match: re.Match[str]) -> str:
+        # Keep the trailing endpoint of a numeric range unchanged.
+        before = text[max(0, match.start() - 6):match.start()]
+        if re.search(r"[0-9]\s*[-−–—+/:]\s*$", before):
+            return match[0]
+        value = int(match["whole"].replace(".", ""))
+        major, minor = _CURRENCIES[match["currency"]]
+        cents = int((match["fraction"] or "").ljust(2, "0"))
+        thousands, remainder = divmod(value, 1000)
+        if value < 1000:
+            whole = _small_integer(value)
+        else:
+            whole = "bin" if thousands == 1 else _small_integer(thousands) + " bin"
+            if remainder:
+                whole += " " + _small_integer(remainder)
+        sign = {"": "", "+": "artı ", "-": "eksi ", "−": "eksi "}[match["sign"]]
+        suffix = f" {_small_integer(cents)} {minor}" if cents else ""
+        return f"{sign}{whole} {major}{suffix}"
+
+    expanded = _CURRENCY.sub(spoken, text)
+    return expanded if len(expanded) <= max_chars else text

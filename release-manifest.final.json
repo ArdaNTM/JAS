@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T03:35:33.218243+00:00",
-  "git_commit": "4f4947536d6c06dcafb0ebfbe484557b96de8c4a",
+  "generated_at": "2026-12-06T04:36:59.027291+00:00",
+  "git_commit": "3c9ffe1128d186de628abb76ea5c894bdd1dbe35",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:0b4ea6eb3fd7b157153dd3767d865f11c7854b8c6acc62f916748b7e846fd26b",
+  "release_digest": "sha256:0059c8d8b4cf64314cc85bbcf7f02867113fc76576ee246df9c4c15c41cf10b4",
   "file_count": 675,
   "files": [
     {
@@ -2510,7 +2510,7 @@
     },
     {
       "path": "core/src/aura_core/tts/turkish_measurements.py",
-      "sha256": "90525fe8a406ce7a028726427866b4dd76a2026b923b42adc3f7c485d0687c43"
+      "sha256": "0702a599be443b3d9c660d67ee8c818013943b4c71ea996e9aef2fcdca8257bb"
     },
     {
       "path": "core/src/aura_core/voice/__init__.py",
