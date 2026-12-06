@@ -90,6 +90,13 @@ test("production HUD entry offers a Turkish chooser without opening anything", a
     const withProject = renderToStaticMarkup(React.createElement(Project, {history: editable(), busy: true, onOpen: assert.fail}));
     assert.match(withProject, /disabled="">Taslak dosyasını indir/);
     assert.match(withProject, /type="file"[^>]+disabled=""/);
+    const { default: ShoulderReview } = await server.ssrLoadModule("/src/components/ToyShoulderReview.tsx");
+    const shoulder = renderToStaticMarkup(React.createElement(ShoulderReview,
+      { history: editable(), busy: true, onApply: assert.fail, onStep: assert.fail }));
+    assert.match(shoulder, /Omuz bağlantılarını düzenle/);
+    assert.match(shoulder, /Omuzlar arası uzaklık \(model birimi\)/);
+    assert.match(shoulder, /disabled="">Yerleşimi önizle/);
+    assert.doesNotMatch(shoulder, /Bu yerleşimi uygula/);
   } finally {
     if (priorWindow === undefined) delete globalThis.window;
     else globalThis.window = priorWindow;

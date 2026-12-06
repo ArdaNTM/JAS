@@ -1,3 +1,5 @@
+import LampCameraPathPanel from "./LampCameraPathPanel";
+import { lampDesignTitle, lampRenderStyle, lampSceneKey, resolveLampPartSelection, type LampPartId, type LampSceneState } from "./lampDesign";
 import { createSceneExportGate, type SceneExportTicket } from "../spatial/sceneExportGate";
 import type { reviewCreativeGlb } from "./reviewedCreativeGlb";
 import ReliefWidthEditor from "./ReliefWidthEditor";
@@ -54,6 +56,7 @@ type PartId = typeof engineParts[number]["id"];
 type Props = {
   target: string;
   toySceneState?: ToyRobotSceneState;
+  lampSceneState?: LampSceneState;
   modelId?: VisualizationModelId;
   active: boolean;
   onInspect?: (part: string) => void;
@@ -263,8 +266,8 @@ function makeDefault() {
   return group;
 }
 
-function makeModel(id: VisualizationModelId, target: string, toySceneState?: ToyRobotSceneState, reliefWidth?: number) {
-  if (isCreativeModel(id)) return makeCreativeScene(id, target, toySceneState, reliefWidth);
+function makeModel(id: VisualizationModelId, target: string, toySceneState?: ToyRobotSceneState, reliefWidth?: number, lampSceneState?: LampSceneState) {
+  if (isCreativeModel(id)) return makeCreativeScene(id, target, toySceneState, reliefWidth, lampSceneState);
   switch (id) {
     case "gear-v1": return makeGear();
     case "sphere-v1": return makeSphere();
@@ -297,7 +300,10 @@ const creativeExportNames: Record<CreativeModelId, string> = {
   "relief-v1": "aura-dekoratif-rolyef.glb",
 };
 
-export type HologramControls = { perform: (action: HologramAction) => boolean };
+export type HologramControls = {
+  perform: (action: HologramAction) => boolean;
+  selectLampPart: (partId: LampPartId, expectedTarget: string, expectedRevision?: string) => boolean;
+};
 
 // Tests render the initial shell with Vite SSR; browser commits must invalidate before paint.
 const useSceneExportCommit = import.meta.env.SSR ? useEffect : useLayoutEffect;
@@ -305,6 +311,7 @@ const useSceneExportCommit = import.meta.env.SSR ? useEffect : useLayoutEffect;
 export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   target,
   toySceneState,
+  lampSceneState,
   modelId = "procedural-object-v1",
   active,
   onInspect,
@@ -354,6 +361,8 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const [handModeFor, setHandModeFor] = useState<string | null>(null);
   const sceneKey = toySceneState && modelId === toySceneState.modelId
     ? modelId + ":design:" + toyRobotSceneKey(toySceneState)
+    : lampSceneState && modelId === lampSceneState.modelId
+    ? modelId + ":design:" + lampSceneKey(lampSceneState)
     : modelId + ":target:" + target + (reliefWidth === undefined ? "" : ":width:" + reliefWidth);
   const exportScene = active && creative ? sceneKey : null;
   useSceneExportCommit(() => {
@@ -364,7 +373,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const visibleGlb = preparedGlb?.ticket.scene === exportScene ? preparedGlb : null;
   const sceneHeading = toySceneState && modelId === toySceneState.modelId
     ? toyRobotTitle(toySceneState.design)
-    : target;
+    : lampSceneState && modelId === lampSceneState.modelId ? lampDesignTitle(lampSceneState.design) : target;
   const visibleSample = sampleState?.scene === sceneKey ? sampleState : null;
   useEffect(() => { setSampleState(null); }, [sceneKey, active]);
   function startDrawSample() {
@@ -465,8 +474,9 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     try { saveDesignCopy(visibleGlb.data, visibleGlb.mime, visibleGlb.filename); }
     catch { setExportError("glb"); }
   }
+  const lampIsSeparated = creative === "lamp-v1" && lampRenderStyle(target, lampSceneState).separated;
   const downloadDesign = async (format: "glb" | "stl" = "glb") => {
-    if (!creative || !exportScene || (format === "stl" && creative !== "lamp-v1")) return;
+    if (!creative || !exportScene || (format === "stl" && (creative !== "lamp-v1" || lampIsSeparated))) return;
     const ticket = exportGate.begin(exportScene);
     if (!ticket) return;
     setExporting(format); setPreparedGlb(null); setExportError(null);
@@ -474,10 +484,10 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       const stl = format === "stl";
       const { data, mime } = stl
         ? await import("./creativeStl").then(async ({ exportCreativeStl, STL_MEDIA_TYPE }) => ({
-          data: await exportCreativeStl(makeCreativeScene(creative, target, toySceneState, reliefWidth)), mime: STL_MEDIA_TYPE,
+          data: await exportCreativeStl(makeCreativeScene(creative, target, toySceneState, reliefWidth, lampSceneState)), mime: STL_MEDIA_TYPE,
         }))
         : await import("./creativeGlb").then(async ({ exportCreativeGlb, GLB_MEDIA_TYPE }) => ({
-          data: await exportCreativeGlb(makeCreativeScene(creative, target, toySceneState, reliefWidth)), mime: GLB_MEDIA_TYPE,
+          data: await exportCreativeGlb(makeCreativeScene(creative, target, toySceneState, reliefWidth, lampSceneState)), mime: GLB_MEDIA_TYPE,
         }));
       if (!exportGate.preparing(ticket)) return;
       if (stl) {
@@ -507,6 +517,13 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   modes.current = { exploded, thermal, wireframe, playing, speed, selected, flow, creativePartId: designPart?.id };
   useEffect(() => { invalidateScene.current(); }, [exploded, thermal, wireframe, playing, speed, selected, flow, designPart?.id]);
   useImperativeHandle(ref, () => ({
+    selectLampPart(partId, expectedTarget, expectedRevision) {
+      if (lampSceneState && lampSceneKey(lampSceneState) !== expectedRevision) return false;
+      const label = resolveLampPartSelection(active, modelId, target, partId, expectedTarget);
+      if (!label || !designParts.some(part => part.id === label)) return false;
+      setCreativeSelection(label);
+      return true;
+    },
     perform(action) {
       if (!active || unavailable || !hostRef.current?.querySelector("canvas")) return false;
       switch (action) {
@@ -573,7 +590,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     grid.position.y = -1.5;
     scene.add(grid);
 
-    const model = makeModel(modelId, target, toySceneState, reliefWidth);
+    const model = makeModel(modelId, target, toySceneState, reliefWidth, lampSceneState);
     scene.add(model);
     if (creative) {
       meshReviewModel.current = { scene: sceneKey, model };
@@ -947,7 +964,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       renderer.dispose();
       canvas.remove();
     };
-  }, [modelId, active, target, creative, toySceneState, sceneKey, reliefWidth]);
+  }, [modelId, active, target, creative, toySceneState, sceneKey, reliefWidth, lampSceneState]);
 
   return (
     <div className="astral-hologram" data-scene-focus={sceneFocused}>
@@ -1102,12 +1119,15 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
             <ToyArmGlbExport key={sceneKey} target={target} sceneState={toySceneState} />}
           {active && !unavailable && creative === "toy-robot-v1" &&
             <ToyArmMotionPanel key={sceneKey} target={target} sceneState={toySceneState} />}
-          {creative === "lamp-v1" && <>
+          {active && creative === "lamp-v1" && lampSceneState &&
+            <LampCameraPathPanel key={sceneKey} design={lampSceneState} />}
+          {creative === "lamp-v1" && !lampIsSeparated && <>
             <button type="button" className="astral-pill" disabled={!exportScene || Boolean(exporting)}
               onClick={() => void downloadDesign("stl")}>{exporting === "stl" ? "STL hazırlanıyor…" : "STL olarak indir"}</button>
             <small>STL yalnızca yüzey geometrisi içerir. Renk ve fiziksel birim içermez; baskıya hazır olduğu doğrulanmadı.</small>
           </>}
-          <small>Birleşik geometrinin kopyası; ışıklar, inceleme görünümü ve sohbet dahil değil.</small>
+          <small>{lampIsSeparated ? "GLB, üç parçanın ayrı yerleşimini kaydeder. STL için parçaları başlangıç konumlarına getir."
+            : "Birleşik geometrinin kopyası; ışıklar, inceleme görünümü ve sohbet dahil değil."}</small>
           {exportError && <p role="alert">{exportError.toUpperCase()} hazırlanamadı. Yeniden deneyebilirsin.</p>}
         </aside>}
         {modelId === "motor-v1" && <aside className="astral-engine-inspector" aria-label="Motor inceleme paneli">

@@ -7,7 +7,14 @@ import { createContinuousVoiceSessions } from "../src/voice/continuousVoiceSessi
 import { microphoneErrorTr } from "../src/voice/voiceMessagesTr.ts";
 import { CONTINUOUS_RECORDING_MISMATCH_TR, CONTINUOUS_RECORDING_UNAVAILABLE_TR,
   localContinuousRecordingSupport, localRecordingMime } from "../src/voice/localOneWayRecordingSupport.ts";
-import { stageVoiceReview } from "../src/voice/reviewTranscript.ts";
+import { appendReviewedText, stageVoiceReview } from "../src/voice/reviewTranscript.ts";
+import { changeLamp, parseLampDesign } from "../src/components/lampDesign.ts";
+import { applyLampProject, readLampProject, serializeLampProject } from "../src/components/lampProject.ts";
+import { makeCreativeScene } from "../src/components/creativeScenes.ts";
+import { exportCreativeGlb } from "../src/components/creativeGlb.ts";
+import { prepareLampCameraPath } from "../src/components/lampCameraPath.ts";
+import { Box3, Vector3 } from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { reviewContourPlate } from "../src/spatial/localContourPlate.ts";
 import { startContourRevision } from "../src/spatial/localContourRevision.ts";
 import { applyContourSpeech, reviewContourSpeech } from "../src/spatial/contourSpeechReview.ts";
@@ -493,6 +500,64 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
     assert.deepEqual(base.current.points[2], [4000, 3000]);
     assert.deepEqual(applyContourSpeech(reopenedContour, reopenedProposal).current.points[2], [5500, 3700]);
     assert.deepEqual(base.current.points[2], [4000, 3000]);
+    // Continue on the same local WAV hook with a newly opened, independent lamp.
+    // The correction is a draft handoff, not a capture-triggered scene mutation.
+    voiceReview = null;
+    const initialLamp = changeLamp(null, parseLampDesign("Bir mavi masa lambası tasarla"));
+    runFrame(12000, .1);
+    for (let at = 12100; at <= 12400; at += 100) emitBlock(nodes[2], at);
+    runFrame(12400, .1);
+    for (let at = 12500; at <= 12800; at += 100) emitBlock(nodes[2], at);
+    runFrame(13050, 0);
+    const rawLamp = "Gövde çubuğunun uzunluğunu 1,04 model birimi yap";
+    const correctedLamp = "Gövde çubuğunun uzunluğunu 1,40 model birimi yap";
+    assert.equal(pending.blob.type, "audio/wav");
+    pending.resolve({ text: rawLamp });
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.deepEqual(voiceReview, { text: rawLamp, source: "continuous" });
+    assert.equal(initialLamp.current.bodyLength, undefined);
+    const lampDraft = appendReviewedText("", { ...voiceReview, text: correctedLamp }.text);
+    assert.equal(lampDraft, correctedLamp);
+    assert.equal(initialLamp.current.bodyLength, undefined, "placing text in a draft cannot apply it");
+    assert.equal(changeLamp(initialLamp, parseLampDesign(rawLamp)), initialLamp);
+
+    const editedLamp = changeLamp(initialLamp, parseLampDesign(lampDraft));
+    assert.deepEqual(editedLamp, changeLamp(initialLamp, parseLampDesign(correctedLamp)));
+    const projectBytes = serializeLampProject(editedLamp.current);
+    const file = new File([projectBytes], "aura-masa-lambasi.json", { type: "application/json" });
+    const preview = await readLampProject(file);
+    assert.equal(preview.kind, "ready");
+    assert.equal(initialLamp.current.bodyLength, undefined, "project validation itself is only a preview");
+    const competingLamp = changeLamp(initialLamp, parseLampDesign("Rengini kırmızı yap"));
+    assert.notEqual(competingLamp, initialLamp);
+    assert.equal(applyLampProject(competingLamp, initialLamp, preview.design), competingLamp);
+    const reopenedLamp = applyLampProject(initialLamp, initialLamp, preview.design);
+    assert.deepEqual(reopenedLamp.current, editedLamp.current);
+    const undoLamp = changeLamp(reopenedLamp, parseLampDesign("Geri al"));
+    assert.deepEqual(undoLamp.current, initialLamp.current);
+
+    const typed = lamp => ({ design: lamp.current, modelId: "lamp-v1" });
+    const cameraPath = prepareLampCameraPath(typed(reopenedLamp));
+    assert.notDeepEqual(cameraPath.preview(0), cameraPath.preview(1500));
+    const priorReader = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      for (const [lamp, expected] of [[reopenedLamp, 1.4], [undoLamp, 1.24]]) {
+        const sceneBytes = await exportCreativeGlb(makeCreativeScene("lamp-v1", "Eski etiket", undefined, undefined, typed(lamp)));
+        const { scene: readScene } = await new GLTFLoader().parseAsync(sceneBytes, "");
+        const stems = [];
+        readScene.traverse(node => { if (node.userData?.lampElementId === "lamba-govde-cubuk") stems.push(node); });
+        assert.equal(stems.length, 1);
+        readScene.updateMatrixWorld(true);
+        assert.ok(Math.abs(new Box3().setFromObject(stems[0], true).getSize(new Vector3()).y - expected) < 1e-6);
+      }
+    } finally {
+      if (priorReader === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = priorReader;
+    }
     assert.equal(recorders.length, 7); // No old or browser recording path for worklet sessions.
     render().stop();
     assert.deepEqual([portCloses, nodeDisconnects, setupTimers.size], [3, 3, 0]);

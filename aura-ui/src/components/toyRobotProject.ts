@@ -1,3 +1,4 @@
+import { DEFAULT_SHOULDER_WIDTH, validShoulderWidth } from "./toyShoulderAssembly.ts";
 import { isDesignColor, MAX_PAST_REVISIONS } from "./designRevision.ts";
 import { MAX_TOY_ARM_ANGLE, TOY_ARM_IDS } from "./toyArmOperation.ts";
 import type { ToyRobot, ToyRobotHistory } from "./toyRobotDesign.ts";
@@ -13,13 +14,14 @@ const integer = (value: unknown, min: number, max: number): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 
 function decodeDesign(raw: unknown): ToyRobot | null {
-  if (!record(raw, ["color", "scale", "arms"])) return null;
-  const { color, scale, arms } = raw;
+  if (!record(raw, ["color", "scale", "arms"]) && !record(raw, ["color", "scale", "arms", "shoulderWidth"])) return null;
+  const { color, scale, arms, shoulderWidth } = raw;
+  if (Object.hasOwn(raw, "shoulderWidth") && (!validShoulderWidth(shoulderWidth) || shoulderWidth === DEFAULT_SHOULDER_WIDTH)) return null;
   if (typeof color !== "string" || !isDesignColor(color) || !integer(scale, 50, 200) || !record(arms, TOY_ARM_IDS)) return null;
   const [leftId, rightId] = TOY_ARM_IDS;
   const left = arms[leftId], right = arms[rightId];
   return integer(left, 0, MAX_TOY_ARM_ANGLE) && integer(right, 0, MAX_TOY_ARM_ANGLE)
-    ? { color, scale, arms: { [leftId]: left, [rightId]: right } } : null;
+    ? { color, scale, arms: { [leftId]: left, [rightId]: right }, ...(validShoulderWidth(shoulderWidth) ? { shoulderWidth } : {}) } : null;
 }
 
 function decodeHistory(raw: unknown): ToyRobotHistory | null {

@@ -1,3 +1,7 @@
+import { prepareLampCameraPath } from "../src/components/lampCameraPath.ts";
+import { applyBookmarkCorner, beginBookmarkVariants, makeBookmarkVariant, previewBookmarkCorner } from "../src/spatial/bookmarkVariant.ts";
+import { FURNITURE_IDS, makeFurnitureContact, reviewFurnitureContact } from "../src/spatial/furnitureContact.ts";
+import { previewShoulderWidth, applyShoulderWidth } from "../src/components/toyShoulderAssembly.ts";
 import { decorativeTurntableFrame } from "../src/spatial/decorativeTurntable.ts";
 import { createLocalMotionTimeline } from "../src/spatial/localMotionTimeline.ts";
 import { applyShelfRemoval, makeBoxedBookshelf, previewShelfRemoval, startBoxedBookshelf } from "../src/spatial/boxedBookshelf.ts";
@@ -46,7 +50,7 @@ import { exportCreativeGlb } from "../src/components/creativeGlb.ts";
 import { exportCreativeStl } from "../src/components/creativeStl.ts";
 import { compareCreativePartBoxes, PART_BOX_TOLERANCE } from "../src/components/creativePartRelationship.ts";
 import { measureAssembledScene } from "../src/components/creativeSceneExtents.ts";
-import { lampDesignTitle, changeLamp, parseLampDesign } from "../src/components/lampDesign.ts";
+import { LAMP_PARTS, lampDesignTitle, changeLamp, parseLampDesign, resolveLampPartSelection } from "../src/components/lampDesign.ts";
 import { toyRobotTitle, changeToyRobot, parseToyRobotDesign } from "../src/components/toyRobotDesign.ts";
 import { inspectToyArmBrief, parseToyArmChoice, parseToyArmOperation, resolveToyArmChoice, TOY_ARM_IDS } from "../src/components/toyArmOperation.ts";
 import { readToyRobotProject, serializeToyRobotProject } from "../src/components/toyRobotProject.ts";
@@ -60,6 +64,46 @@ const areaSet = new Set(["metin", "ses", "düzenleme", "montaj", "geometri", "g�
 const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 
 const cases = {
+  async "ES-045"() {
+    const authored = changeLamp(null, parseLampDesign("Bir mavi masa lambası tasarla"));
+    const design = { modelId: "lamp-v1", design: authored.current };
+    const previousReader = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); });
+      }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const glb = async () => {
+        const { scene } = await new GLTFLoader().parseAsync(
+          await exportCreativeGlb(makeCreativeScene("lamp-v1", "", undefined, undefined, design)), "");
+        scene.updateMatrixWorld(true);
+        const meshes = [];
+        scene.traverse(node => { if (node.isMesh) meshes.push({
+          matrix: node.matrixWorld.toArray(), points: Array.from(node.geometry.getAttribute("position").array),
+        }); });
+        return meshes;
+      };
+      const baseline = await glb();
+      const path = prepareLampCameraPath(design);
+      const frames = [0, 1500, 3000].map(time => path.preview(time));
+      assert.ok(frames.every(frame => frame?.length === 6 && frame.every(mesh => mesh.path.startsWith("M"))));
+      assert.equal(new Set(frames.map(frame => frame[0].path)).size, 3);
+      assert.deepEqual(frames[1], path.preview(1500));
+      const saved = JSON.parse(path.serialize());
+      assert.deepEqual(saved.frames, [0,1500,3000].map(time => path.frameAt(time)));
+      assert.ok(saved.frames.every(frame => frame.lookAt.every((coord, idx) => coord === saved.frames[0].lookAt[idx])));
+      assert.equal(new Set(saved.frames.map(frame => frame.position.join(","))).size, 3);
+      assert.ok(!("model" in saved) && !("meshes" in saved));
+      assert.equal(path.preview(-1), null);
+      const after = await glb();
+      assert.equal(baseline.length, 6);
+      assert.deepEqual(after, baseline);
+      return { positionsMs: saved.frames.map(frame => frame.atMs), projectedFrames: frames.length,
+        meshesUnchanged: baseline.length, pathStoredSeparately: true };
+    } finally { if (previousReader === undefined) delete globalThis.FileReader; else globalThis.FileReader = previousReader; }
+  },
   "ES-001": () => {
     const state = changeLamp(null, parseLampDesign("Bir mavi masa lambası tasarla"));
     const scene = makeCreativeScene("lamp-v1", lampDesignTitle(state.current));
@@ -98,6 +142,294 @@ const cases = {
     assert.deepEqual(undo.current, before.current);
     assert.deepEqual(redo.current, after.current);
     return { width, undo: lampDesignTitle(undo.current), redo: lampDesignTitle(redo.current) };
+  },
+  async "ES-014"() {
+    const source = changeLamp(null, parseLampDesign("Bir mavi masa lambası tasarla"));
+    const before = changeLamp(source, parseLampDesign("Gövde çubuğunun uzunluğunu 1,20 model birimi yap"));
+    const edit = parseLampDesign("Gövde uzunluğunu 1,20 yerine 1,40 model birimi yap");
+    assert.equal(changeLamp(source, edit), source, "The expected source length must still match");
+    const after = changeLamp(before, edit);
+    const selection = parseLampDesign("Abajuru seç");
+    const target = lampDesignTitle(after.current);
+    const selected = resolveLampPartSelection(true, "lamp-v1", target, selection.partId, target);
+    assert.equal(selected, "Abajur");
+    assert.equal(changeLamp(after, selection), after, "Selection never changes geometry or history");
+    assert.equal(resolveLampPartSelection(true, "lamp-v1", target, selection.partId, lampDesignTitle(before.current)), undefined);
+    const undo = changeLamp(after, parseLampDesign("Geri al"));
+    assert.deepEqual(undo.current, before.current);
+    assert.deepEqual(changeLamp(undo, parseLampDesign("Yinele")).current, after.current);
+    const previousReader = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); });
+      }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const reopen = async state => {
+        const { scene } = await new GLTFLoader().parseAsync(
+          await exportCreativeGlb(makeCreativeScene("lamp-v1", lampDesignTitle(state.current))), "");
+        scene.updateMatrixWorld(true);
+        const groups = LAMP_PARTS.map(({ id, label }) => {
+          const group = scene.getObjectByName(label);
+          assert.equal(group.userData.lampPartId, id);
+          return group;
+        });
+        const shaft = groups[1].children.find(child => child.userData.lampElementId === "lamba-govde-cubuk");
+        assert.ok(shaft?.isMesh);
+        const fixed = groups.flatMap(group => group.children).filter(child => child !== shaft).map(child => ({
+          world: child.matrixWorld.toArray(), color: child.material.color.toArray(),
+          positions: Array.from(child.geometry.getAttribute("position").array),
+          indices: Array.from(child.geometry.index.array),
+        }));
+        return { groups, body: new Box3().setFromObject(shaft, true), fixed };
+      };
+      const [old, revised, restored] = await Promise.all([before, after, undo].map(reopen));
+      assert.deepEqual(revised.fixed, old.fixed);
+      assert.deepEqual(restored.fixed, old.fixed);
+      const lengths = [old, revised, restored].map(({ body }) => body.getSize(new Vector3()).y);
+      lengths.forEach((v, i) => near(v, [1.2, 1.4, 1.2][i]));
+      [old, revised, restored].forEach(({ body }) => near(body.max.y, .52));
+      near(old.body.min.x, revised.body.min.x);
+      near(old.body.max.z, revised.body.max.z);
+      assert.equal(revised.groups.find(group => group.name === selected)?.userData.lampPartId, selection.partId);
+      return { lengths: lengths.map(length => Number(length.toFixed(2))), fixedTop: .52,
+        ids: LAMP_PARTS.map(part => part.id), selectedId: selection.partId, unmodifiedMeshes: revised.fixed.length };
+    } finally {
+      if (previousReader === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = previousReader;
+    }
+  },
+  async "ES-015"() {
+    const source = beginBookmarkVariants();
+    const reviewed = previewBookmarkCorner(source, "2,5");
+    assert.ok(reviewed);
+    assert.equal(source.variant, null);
+    const changed = applyBookmarkCorner(source, reviewed);
+    assert.equal(changed.original, source.original);
+    assert.equal(changed.variant.cornerMm, 2.5);
+    assert.equal(applyBookmarkCorner(changed, reviewed), changed);
+    const saved = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); });
+      }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      async function reopen(variant) {
+        const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(makeBookmarkVariant(variant)), "");
+        const meshes = [];
+        scene.traverse(part => { if (part.isMesh) meshes.push(part); });
+        assert.equal(meshes.length, 1);
+        const mesh = meshes[0], coordinates = mesh.geometry.getAttribute("position");
+        const index = mesh.geometry.index;
+        const spans = new Box3().setFromObject(mesh, true).getSize(new Vector3()).toArray();
+        const extents = spans.map(x => Math.round(x * 1e6) / 1000);
+        const abs = i => index?.getX(i) ?? i;
+        let area = 0;
+        for (let k = 0; k < (index?.count ?? coordinates.count); k += 3) {
+          const points = [0,1,2].map(n => abs(k + n));
+          if (!points.every(n => Math.abs(coordinates.getZ(n) - .002) < 1e-8)) continue;
+          const [a, b, c] = points.map(n => [coordinates.getX(n), coordinates.getY(n)]);
+          area += Math.abs((b[0]-a[0])*(c[1]-a[1]) - (c[0]-a[0])*(b[1]-a[1])) / 2;
+        }
+        const roundArea = Math.round(area * 1e9) / 1000;
+        const result = { extents, area: roundArea, positions: [...coordinates.array], color: mesh.material.color.getHex() };
+        mesh.geometry.dispose(); mesh.material.dispose();
+        return result;
+      }
+      const before = await reopen(source.original), first = await reopen(changed.original), second = await reopen(changed.variant);
+      assert.deepEqual(before, first);
+      assert.deepEqual([first.extents, second.extents], [[30, 130, 2], [30, 130, 2]]);
+      assert.equal(first.color, second.color);
+      assert.notDeepEqual(first.positions, second.positions);
+      assert.deepEqual([first.area, second.area], [3900, 3887.5]); // Four 2.5 × 2.5 / 2 corner triangles removed.
+      return { extentsMm: [first.extents, second.extents], topCapMm2: [first.area, second.area], originalUnchanged: true };
+    } finally {
+      if (saved === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = saved;
+    }
+  },
+  async "ES-017"() {
+    const saved = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); });
+      }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const distances = [], states = [];
+      for (const offset of [0, .1, -.1]) {
+        const report = reviewFurnitureContact(offset);
+        const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(makeFurnitureContact(offset)), "");
+        const parts = FURNITURE_IDS.map(id => scene.getObjectByName(id));
+        assert.ok(parts.every(part => part?.isMesh));
+        const [left, right] = parts.map(part => new Box3().setFromObject(part, true));
+        for (const bounds of [left, right]) {
+          const size = bounds.getSize(new Vector3());
+          near(size.x, .5); near(size.y, .75); near(size.z, .5);
+          near(bounds.min.y, 0); near(bounds.min.z, -.25);
+        }
+        const measured = right.min.x - left.max.x;
+        near(measured, offset);
+        near(measured, report.distance);
+        distances.push(Math.round(measured * 1000) / 1000);
+        states.push(report.state);
+      }
+      assert.deepEqual(states, ["contact", "gap", "overlap"]);
+      return { distances, states, tolerance: reviewFurnitureContact(0).tolerance };
+    } finally {
+      if (saved === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = saved;
+    }
+  },
+  async "ES-023"() {
+    const { readLampPlanes, previewLampPlanes } = await import("../src/components/lampSectionProfile.ts");
+    const title = "Masa lambası · mavi · ölçek %120 · abajur 1,40 model birimi";
+    const live = previewLampPlanes(title);
+    assert.ok(live);
+    assert.equal(previewLampPlanes(title + " · parçalar ayrı"), null);
+    const previousReader = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); });
+      }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const { scene } = await new GLTFLoader().parseAsync(
+        await exportCreativeGlb(makeCreativeScene("lamp-v1", title)), "");
+      const reopened = readLampPlanes(scene, 1.2);
+      assert.ok(reopened);
+      assert.deepEqual(reopened.map(row => row.id), ["lamba-taban", "lamba-govde", "lamba-abajur"]);
+      const expectedRadii = [
+        .48 + (.42 - .48) * (.055 / .13),
+        .085 + (.06 - .085) * (.72 / 1.24),
+        (.7 + .24 * 140 / 116) / 2,
+      ].map(value => value * 1.2);
+      const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} vs ${b}`);
+      for (const [i, row] of reopened.entries()) {
+        near(row.y, live[i].y);
+        near(row.profile.width, 2 * expectedRadii[i]);
+        near(row.profile.depth, 2 * expectedRadii[i]);
+        near(row.profile.area, 12 * expectedRadii[i] ** 2 * Math.sin(Math.PI / 12));
+        near(row.profile.area, live[i].profile.area);
+        near(row.profile.width, live[i].profile.width);
+      }
+      const round = value => Math.round(value * 1000) / 1000 || 0;
+      return { ids: reopened.map(row => row.id), heights: reopened.map(row => round(row.y)),
+        widths: reopened.map(row => round(row.profile.width)), areas: reopened.map(row => round(row.profile.area)),
+        reopenedGlb: true };
+    } finally {
+      if (previousReader === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = previousReader;
+    }
+  },
+  async "ES-018"() {
+    let source = changeLamp(null, parseLampDesign("Bir mavi masa lambası tasarla"));
+    source = changeLamp(source, parseLampDesign("Modeli yüzde 20 büyüt"));
+    source = changeLamp(source, parseLampDesign("Abajur genişliğini 1,40 model birimi yap"));
+    const split = changeLamp(source, parseLampDesign("Lambanın parçalarını ayır"));
+    const joined = changeLamp(split, parseLampDesign("Lambanın parçalarını birleştir"));
+    assert.deepEqual(joined.current, source.current);
+    const undone = changeLamp(joined, parseLampDesign("Geri al"));
+    assert.deepEqual(undone.current, split.current);
+    assert.deepEqual(changeLamp(undone, parseLampDesign("Yinele")).current, source.current);
+    const previousReader = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); });
+      }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const readTransforms = async state => {
+        const { scene } = await new GLTFLoader().parseAsync(
+          await exportCreativeGlb(makeCreativeScene("lamp-v1", lampDesignTitle(state.current))), "");
+        const groups = LAMP_PARTS.map(({ id, label }) => {
+          const group = scene.getObjectByName(label);
+          assert.equal(group.userData.lampPartId, id);
+          assert.equal(group.children.length, 2);
+          assert.ok(group.children.every(child => child.isMesh));
+          return group;
+        });
+        scene.updateMatrixWorld(true);
+        return {
+          matrices: groups.map(group => Array.from(group.matrixWorld.elements)),
+          positions: groups.map(group => group.getWorldPosition(new Vector3()).toArray()
+            .map(value => Math.round(value * 10000) / 10000 || 0)),
+          bounds: groups.map(group => new Box3().setFromObject(group, true)),
+        };
+      };
+      const [before, separated, restored] = await Promise.all([source, split, joined].map(readTransforms));
+      assert.deepEqual(restored.matrices, before.matrices);
+      assert.deepEqual(restored.bounds, before.bounds);
+      assert.deepEqual(separated.positions, [[0, .648, 0], [.864, 0, 0], [0, -.384, 0]]);
+      assert.ok(separated.bounds.every((box, i) =>
+        separated.bounds.every((other, j) => i === j || !box.intersectsBox(other))));
+      return { ids: LAMP_PARTS.map(part => part.id), positions: [before.positions, separated.positions, restored.positions],
+        exactRestoration: true };
+    } finally {
+      if (previousReader === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = previousReader;
+    }
+  },
+  "ES-019": async () => {
+    let source = changeToyRobot(null, parseToyRobotDesign("Bir mavi oyuncak robot tasarla"));
+    source = changeToyRobot(source, parseToyArmOperation("Sağ kolu 30 derece kaldır"));
+    const review = previewShoulderWidth(source, "bir virgül yirmi dört");
+    assert.equal(review.before, 90);
+    assert.equal(review.after, 124);
+    assert.equal(source.current.shoulderWidth, undefined);
+    const edited = applyShoulderWidth(source, review);
+    assert.equal(applyShoulderWidth(edited, review), edited);
+    const undo = changeToyRobot(edited, { kind: "undo" });
+    const redo = changeToyRobot(undo, { kind: "redo" });
+    const saved = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) {
+        void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); });
+      }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const samples = [], frameWidths = [];
+      for (const history of [source, edited, undo, redo]) {
+        const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(robot(history)), "");
+        const groups = [["toy.shoulder.left", "toy.arm.left"], ["toy.shoulder.right", "toy.arm.right"]];
+        const offsets = [];
+        const frame = scene.getObjectByName("Gövde");
+        assert.equal(frame.userData.shoulderFrameId, "toy.body");
+        const frameMesh = frame.children.find(child => child.isMesh);
+        frameWidths.push(Math.round(new Box3().setFromObject(frameMesh, true).getSize(new Vector3()).x * 100));
+        for (const [socketId, armId] of groups) {
+          let joint, arm;
+          scene.traverse(object => {
+            if (object.userData.shoulderSocketId === socketId) joint = object;
+            if (object.userData.partId === armId) arm = object;
+          });
+          assert.ok(joint && arm);
+          assert.equal(joint.parent, frame);
+          assert.equal(arm.parent, joint);
+          const world = arm.getWorldPosition(new Vector3());
+          near(world.distanceTo(joint.getWorldPosition(new Vector3())), 0);
+          near(world.y, .68);
+          near(world.z, 0);
+          near(arm.rotation.z, armId === "toy.arm.right" ? Math.PI / 6 : 0);
+          offsets.push(Math.round(world.x * 100));
+        }
+        samples.push(offsets);
+      }
+      assert.deepEqual(samples, [[-45, 45], [-62, 62], [-45, 45], [-62, 62]]);
+      assert.deepEqual(frameWidths, [73, 107, 73, 107]);
+      return { appliedAndUndonePositions: samples, frameWidths, frameId: "toy.body", connectionIds: ["toy.shoulder.left", "toy.shoulder.right"],
+        childIds: ["toy.arm.left", "toy.arm.right"], preservedPose: true, staleRejected: true };
+    } finally {
+      if (saved === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = saved;
+    }
   },
   "ES-031": async () => {
     const previous = globalThis.FileReader;

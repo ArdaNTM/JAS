@@ -1,6 +1,8 @@
 import type { ReviewedTranscript } from "../voice/reviewTranscript";
 import type { ComponentProps } from "react";
 import LocalDeskShelf from "./LocalDeskShelf";
+import LocalBookmarkVariants from "./LocalBookmarkVariants";
+import LocalFurnitureContact from "./LocalFurnitureContact";
 import LocalBoxedBookshelf from "./LocalBoxedBookshelf";
 import LocalPrimitivePlan from "./LocalPrimitivePlan";
 import LocalWindowPreview from "./LocalWindowPreview";
@@ -23,6 +25,8 @@ export default function LocalImageStudio({ shelfVoiceInput, onShelfVoiceInputUse
   primitiveVoiceInput, onPrimitiveVoiceInputUsed, contourVoiceSource, ...plan }: StudioProps) {
   return <>
     <LocalDeskShelf voiceInput={shelfVoiceInput} onVoiceInputUsed={onShelfVoiceInputUsed} />
+    <LocalBookmarkVariants blocked={plan.blocked} />
+    <LocalFurnitureContact blocked={plan.blocked} />
     <LocalBoxedBookshelf blocked={plan.blocked} />
     <LocalPrimitivePlan voiceInput={primitiveVoiceInput} onVoiceInputUsed={onPrimitiveVoiceInputUsed} {...plan} />
     <LocalContourPlate voiceSource={contourVoiceSource} blocked={plan.blocked} />
