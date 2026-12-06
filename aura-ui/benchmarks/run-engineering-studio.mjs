@@ -1,3 +1,5 @@
+import { canonicalReviewedPrimitivePlan } from "../src/spatial/primitiveVoicePlan.ts";
+import { applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, reviewPrimitivePlan, undoPrimitivePlan } from "../src/spatial/localPrimitivePlan.ts";
 import { confirmReliefWidth, previewReliefWidth, startReliefWidth, undoReliefWidth } from "../src/components/reliefWidthEdit.ts";
 import { naturalReliefWidth, parseDecorativeReliefBrief, reliefOutline, reliefTitle } from "../src/components/decorativeRelief.ts";
 import { reviewExtrusionCaps } from "../src/components/extrusionCapReview.ts";
@@ -785,6 +787,45 @@ const cases = {
         result.push({ widthModelUnits: Number(width.toFixed(5)), layerDepthsModelUnits: depths.map(v => Number(v.toFixed(5))) });
       }
       return { appliedAndUndone: result };
+    } finally {
+      if (previous === undefined) delete globalThis.FileReader;
+      else globalThis.FileReader = previous;
+    }
+  },
+
+  "ES-073": async () => {
+    const previous = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const wrong = "Parça planı: Mavi kutu kırk çarpı yirmi çarpı otuz santimetre, merkez sıfır çarpı on çarpı sıfır milimetre. Sonraki parça: sarı silindir yirmi çarpı yirmi beş milimetre, merkez eksi beş çarpı otuz iki virgül beş çarpı sıfır milimetre.";
+      assert.equal(canonicalReviewedPrimitivePlan(wrong), null);
+      const corrected = canonicalReviewedPrimitivePlan(wrong.replace("santimetre", "milimetre"));
+      assert.ok(corrected);
+      const base = emptyPlanHistory();
+      const prior = applyPrimitivePlan(base, reviewPrimitivePlan(base, corrected.replace("40 ×", "50 ×")));
+      const preview = reviewPrimitivePlan(prior, corrected);
+      assert.equal(prior.current[0].dimensions[0], 50);
+      const applied = applyPrimitivePlan(prior, preview);
+      const undone = undoPrimitivePlan(applied);
+      assert.equal(applyPrimitivePlan(undone, preview), undone);
+      const measuredWidthsMm = [];
+      for (const [history, width] of [[applied, 40], [undone, 50]]) {
+        const mesh = makePrimitivePlan(history.current);
+        try {
+          const { parts, assembly } = readLocalGlbModel(await exportCreativeGlb(mesh));
+          assert.equal(parts.length, 2);
+          const xs = assembly.points.map(point => point[0]);
+          const roundMm = value => Math.round(value * 1_000_000) / 1000;
+          const measured = roundMm(Math.max(...xs) - Math.min(...xs));
+          assert.equal(measured, width);
+          const centerXs = assembly.points.slice(parts[0].points.length).map(point => point[0]);
+          assert.equal(roundMm((Math.max(...centerXs) + Math.min(...centerXs)) / 2), -5);
+          measuredWidthsMm.push(measured);
+        } finally { mesh.traverse(node => { if (node.isMesh) { node.geometry.dispose(); node.material.dispose(); } }); }
+      }
+      return { appliedAndUndoneWidthsMm: measuredWidthsMm, cylinderCenterXmm: -5, correctedSyntheticTranscript: true };
     } finally {
       if (previous === undefined) delete globalThis.FileReader;
       else globalThis.FileReader = previous;

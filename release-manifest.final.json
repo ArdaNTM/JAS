@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T04:36:55.408103+00:00",
-  "git_commit": "6b4ce59232c4a9713777e500696ad4af5d1bb8e9",
+  "generated_at": "2026-12-06T05:06:55.378461+00:00",
+  "git_commit": "8143f4af69ccc12ff119b34690b38012cad3dfe5",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:e85c99c09f2e7240cad28aa2da012e8ee5bb8fc1fe280176c699c2a53484951e",
-  "file_count": 667,
+  "release_digest": "sha256:da5b1f5ed1f22544aae0207febdff79a354090937ddb111655ca09a990793df0",
+  "file_count": 668,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "7af2150e7e74c876c60b930dc3f659604280390555bd6755d2c646214fb5ee32"
+      "sha256": "08bec1c905996872c220d554e209f6ddd1d2163ffb110d94f7278e19d1bcf6a6"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -362,7 +362,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalPrimitivePlan.tsx",
-      "sha256": "ac9cf13f6f494081ab6e58ca36a8c0631de23fb2dbbc5e7f7b234b21803ecb64"
+      "sha256": "008bd8d56cf47ecd87e4d1a81670198fd4647560eaa6717594c5d56e77e09e54"
     },
     {
       "path": "aura-ui/src/components/LocalReplyPreview.tsx",
@@ -494,7 +494,7 @@
     },
     {
       "path": "aura-ui/src/components/VoiceTranscriptReview.tsx",
-      "sha256": "9c611e37b648478faa3cb5e387a4e88e994cab1d716fd429ca1da11386771003"
+      "sha256": "f8f67eec6313c74e0a9909492feb764c9860ebc53f94182652c969f44601055b"
     },
     {
       "path": "aura-ui/src/developer/localPatchReview.ts",
@@ -715,6 +715,10 @@
     {
       "path": "aura-ui/src/spatial/orthographicStill.ts",
       "sha256": "701d694eda7cb22cd079dd228ea8b9783515d31cfa1992f1d1a6d41402fe3106"
+    },
+    {
+      "path": "aura-ui/src/spatial/primitiveVoicePlan.ts",
+      "sha256": "38529fbdedadb21b83002b22b536c4c067482a1d069e74b71f149facd979a604"
     },
     {
       "path": "aura-ui/src/spatial/sceneCameraOcr.ts",
