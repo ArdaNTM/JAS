@@ -12,10 +12,13 @@ export default function HudPanelDisplayTransfer({ title, topology, move, announc
   announce: (message: string) => void;
 }) {
   const id = useId();
-  const [choice, setChoice] = useState("");
+  const [choice, setChoice] = useState<{ id: string; revision: number } | null>(null);
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
-  const target = topology.targets.find(item => String(item.id) === choice);
+  // Keep the select mounted when monitors change so the native keyboard focus
+  // stays on the same panel. A choice is valid only for the topology that offered it.
+  const layoutChanged = choice !== null && choice.revision !== topology.revision;
+  const target = layoutChanged ? undefined : topology.targets.find(item => String(item.id) === choice?.id);
   async function submit(destination: Target) {
     if (busy.current) return;
     busy.current = true;
@@ -23,7 +26,7 @@ export default function HudPanelDisplayTransfer({ title, topology, move, announc
     announce("");
     let result: TransferResult | undefined;
     try { result = await move(destination.id, topology.revision); } catch { /* announce unavailable */ }
-    if (result === "stale") setChoice("");
+    if (result === "stale") setChoice(null);
     announce(result === "moved" ? `${title} paneli taşındı: ${label(destination)}.`
       : result === "stale" ? "Ekran düzeni değişti. Hedef ekranı yeniden seç."
       : "Panel şu anda başka bir ekrana taşınamıyor.");
@@ -33,13 +36,21 @@ export default function HudPanelDisplayTransfer({ title, topology, move, announc
   return <form className="hud-placement-actions" aria-label={`Ekran seçimi: ${title}`}
     onSubmit={event => {
       event.preventDefault();
-      if (target) void submit(target);
+      if (target && !busy.current) void submit(target);
     }}>
     <label htmlFor={id}>Hedef ekran</label>
-    <select id={id} value={choice} disabled={pending} onChange={event => setChoice(event.currentTarget.value)}>
-      <option value="">Ekran seçin</option>
+    <select id={id} value={target?.id ?? ""} aria-disabled={pending || !topology.targets.length}
+      aria-describedby={layoutChanged || !topology.targets.length ? `${id}-layout` : undefined}
+      onChange={event => {
+        if (busy.current) return;
+        const id = event.currentTarget.value;
+        setChoice(topology.targets.some(item => String(item.id) === id) ? { id, revision: topology.revision } : null);
+      }}>
+      <option value="">{topology.targets.length ? "Ekran seçin" : "Başka ekran yok"}</option>
       {topology.targets.map(item => <option key={item.id} value={item.id}>{label(item)}</option>)}
     </select>
-    <button type="submit" disabled={!target || pending}>Seçilen ekrana taşı</button>
+    <button type="submit" aria-disabled={!target || pending}>Seçilen ekrana taşı</button>
+    <p id={`${id}-layout`} className="sr-only" role="status">{!topology.targets.length ? "Paneli taşımak için başka ekran yok."
+      : layoutChanged ? "Ekran düzeni değişti. Hedef ekranı yeniden seç." : ""}</p>
   </form>;
 }

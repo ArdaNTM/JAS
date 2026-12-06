@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T20:06:51.588082+00:00",
-  "git_commit": "ee17e7fc467b8f589fa623448c0be3da1cf3d9b0",
+  "generated_at": "2026-12-06T21:35:00.348969+00:00",
+  "git_commit": "374421232d8ed18cec08fa9bdd507c02fc6c0b0f",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:323bd966cc94a8c739c0b391b436ed8df0acf5689735d6e2b0b0b90bee9a7e66",
+  "release_digest": "sha256:b9923fecb444f6fe35c978f0699a56b870db90d6fe0acf703e206226973767d6",
   "file_count": 683,
   "files": [
     {
@@ -326,7 +326,7 @@
     },
     {
       "path": "aura-ui/src/components/HudPanelDisplayTransfer.tsx",
-      "sha256": "a218b062cd94eafe3fea3634708d3caa4279dfafcebcb9f71a2f9c9ef0299607"
+      "sha256": "fa0763c4fbafaa3a7fef65b0d80183b05fcb24975f7d22e8d30fb2d1963ad873"
     },
     {
       "path": "aura-ui/src/components/hudPanelFocus.ts",
@@ -622,11 +622,11 @@
     },
     {
       "path": "aura-ui/src/hud.css",
-      "sha256": "13e66b47759e4aaf80c58a3c25c80550c5f63fe8738df9266f7430e0e25f6d3c"
+      "sha256": "7fa4e0c2f297c2d5b2037f39db26c8902e84c436a0327b17776e0498d02adb2b"
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "95923ced0e1f53dfa8fd80106af7328ed059b614e33fb13cbcd52f2a28cdbf18"
+      "sha256": "070a00d1aa41e10e5af8cc82e339545e28b7b984395d62d7bdb78c2cdafd4373"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",

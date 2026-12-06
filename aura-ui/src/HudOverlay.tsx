@@ -471,8 +471,8 @@ export default function HudOverlay() {
       {scene?.interactive && window.auraDesktop?.hudPanelPlacement &&
         <HudPanelPlacement title={panel.title} canUndo={panel.canUndoPlacement === true}
           change={action => window.auraDesktop?.hudPanelPlacement?.(panel.id, action)} />}
-      {scene?.interactive && scene.placementTopology?.targets.length && window.auraDesktop?.hudTransferPanel
-        ? <HudPanelDisplayTransfer key={scene.placementTopology.revision} title={panel.title}
+      {scene?.interactive && scene.placementTopology && window.auraDesktop?.hudTransferPanel
+        ? <HudPanelDisplayTransfer title={panel.title}
           topology={scene.placementTopology}
           move={(target, revision) => window.auraDesktop?.hudTransferPanel?.(panel.id, target, revision)}
           announce={setTransferStatus} /> : null}
