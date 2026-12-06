@@ -7,8 +7,18 @@ export type SoftLight = { strength: number; horizontal: number; vertical: number
 export const DEFAULT_SOFT_LIGHT: Readonly<SoftLight> = Object.freeze({
   strength: 0, horizontal: 50, vertical: 50, spread: 50,
 });
+export const PHOTO_CHANNEL_LIMIT = 48;
+export const PHOTO_CHANNELS = ["red", "green", "blue"] as const;
+export type PhotoChannel = typeof PHOTO_CHANNELS[number];
+export type PhotoChannelTrim = Readonly<Record<PhotoChannel, number>>;
+export const DEFAULT_PHOTO_CHANNELS: PhotoChannelTrim = Object.freeze({ red: 0, green: 0, blue: 0 });
+export function photoChannelOffset(value: number | undefined) {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(-PHOTO_CHANNEL_LIMIT, Math.min(PHOTO_CHANNEL_LIMIT, Math.round(value))) : 0;
+}
+
 export type PhotoAdjustments = {
-  mode: PhotoMode; brightness: number; contrast: number; softLight?: Readonly<SoftLight>;
+  mode: PhotoMode; brightness: number; contrast: number; softLight?: Readonly<SoftLight>; channels?: PhotoChannelTrim;
 };
 type PhotoDimensions = { width: number; height: number };
 
@@ -48,7 +58,7 @@ export function readPhotoHeader(bytes: Uint8Array) {
 
 export function adjustPhoto(
   source: Uint8ClampedArray,
-  { mode, brightness, contrast, softLight }: PhotoAdjustments,
+  { mode, brightness, contrast, softLight, channels }: PhotoAdjustments,
   dimensions?: PhotoDimensions,
 ) {
   const output = new Uint8ClampedArray(source.length);
@@ -69,6 +79,7 @@ export function adjustPhoto(
   const radiusSquared = (span * reach) ** 2;
   const shift = clamp(brightness) * 1.275;
   const factor = 1 + clamp(contrast) / 125;
+  const [red, green, blue] = PHOTO_CHANNELS.map(channel => photoChannelOffset(channels?.[channel]));
   for (let i = 0; i < source.length; i += 4) {
     let r = source[i], g = source[i + 1], b = source[i + 2];
     if (mode === "grayscale") r = g = b = Math.round((299 * r + 587 * g + 114 * b) / 1000);
@@ -84,12 +95,19 @@ export function adjustPhoto(
       const dx = (index % width) - centerX;
       const dy = Math.floor(index / width) - centerY;
       const t = 1 - (dx * dx + dy * dy) / radiusSquared;
-      if (t <= 0) continue;
-      const influence = strength * t * t * (3 - 2 * t);
-      for (let channel = i; channel < i + 3; channel++) {
-        const value = output[channel];
-        output[channel] = value + influence * (influence > 0 ? 255 - value : value);
+      if (t > 0) {
+        const influence = strength * t * t * (3 - 2 * t);
+        for (let channel = i; channel < i + 3; channel++) {
+          const value = output[channel];
+          output[channel] = value + influence * (influence > 0 ? 255 - value : value);
+        }
       }
+    }
+    // Final channel corrections operate independently and do not touch alpha.
+    if (alpha !== 0) {
+      if (red) output[i] += red;
+      if (green) output[i + 1] += green;
+      if (blue) output[i + 2] += blue;
     }
   }
   return output;
