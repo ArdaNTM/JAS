@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T10:06:44.676605+00:00",
-  "git_commit": "05392f24914497afe6eefd1bb6b773e69f0c3c4e",
+  "generated_at": "2026-12-06T10:36:23.919210+00:00",
+  "git_commit": "770d5bc9a3247af430568f0ed40b31afc3874fce",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:1ae1eae23a5db13d17e195c85203d06655e58ddc8e8ece0570d862c7117e18b6",
-  "file_count": 696,
+  "release_digest": "sha256:af0d4e36e5358f5ec1f152c446faeaa7341d13289ef6f5eb37c14ba00410c4c7",
+  "file_count": 698,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "bb2090d3bf1999eed962a467092f81088d602ff4fc3010a505269df2b1b52ce6"
+      "sha256": "b335bd19c9e5b9a27b81f6e1915480d3772b0aab613a7be8f871809ec13956f5"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -249,6 +249,10 @@
       "sha256": "f0d72515dc85eaebc1c07070077126cc14a01508bf2cdb5adf39533772e7f54d"
     },
     {
+      "path": "aura-ui/src/components/DeferredImageStudioBoundary.tsx",
+      "sha256": "73c8ccfc314ffa28e50afd36e4d96ebc61ccdd157107a6f9156b3e4dbbd6bfc8"
+    },
+    {
       "path": "aura-ui/src/components/designRevision.ts",
       "sha256": "09a6cbbf117964cc8249af62d77aad4c289cc4de43b0ab817d44c9100300d666"
     },
@@ -351,6 +355,10 @@
     {
       "path": "aura-ui/src/components/LocalGlbPreview.tsx",
       "sha256": "5591e5d7239ea45288cdb9234eb7603cba1858acf2e5ae8ddf33bf93ad6decd3"
+    },
+    {
+      "path": "aura-ui/src/components/LocalImageStudio.tsx",
+      "sha256": "40638fb269d683bdc9b24a7c77618cbe9f898fedd1a24c28b6ecb9bea40b8039"
     },
     {
       "path": "aura-ui/src/components/LocalLineRevision.tsx",
@@ -502,7 +510,7 @@
     },
     {
       "path": "aura-ui/src/components/SystemDrawer.tsx",
-      "sha256": "0ce2ee07ded2fc213ad3bfaf31b24ae1e269e388ca148979fdde0da3f4572356"
+      "sha256": "832d4d6c4c54e446e18757ecee04cae9efdae24b8d3712e941fef20ab0afe35e"
     },
     {
       "path": "aura-ui/src/components/TaskConsole.tsx",
