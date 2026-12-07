@@ -43,8 +43,11 @@ export async function readContourProject(file: File): Promise<LocalContourProjec
   } catch { throw invalid(); }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw invalid();
   const keys = ["schema", "version", "unit", "points", "thickness"];
-  if (Object.keys(raw).length !== keys.length || keys.some(key => !Object.hasOwn(raw, key))) throw invalid();
   const { schema, version, unit, points, thickness } = raw as Record<string, unknown>;
   if (schema !== SCHEMA || version !== 1 || unit !== UNIT) throw invalid();
+  if (Object.keys(raw).some(key => !keys.includes(key))) {
+    throw new Error("Kontur dosyasında geometri dışında alanlar var. Mevcut taslak değişmedi.");
+  }
+  if (keys.some(key => !Object.hasOwn(raw, key))) throw invalid();
   return validated(points, thickness);
 }

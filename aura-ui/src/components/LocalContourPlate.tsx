@@ -3,7 +3,7 @@ import { applyContourSpeech, type ContourSpeechPreview } from "../spatial/contou
 import { DrawerImageVisibility } from "./drawerImageVisibility";
 import ContourSpeechReview from "./ContourSpeechReview";
 import { reviewContourVertexCommand } from "../spatial/contourVertexCommand";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { makeContourPlate, reviewContourPlate, type ContourPlate } from "../spatial/localContourPlate";
 
 import { applyContourVertex, contourDepthText, contourPointsText, reviewContourVertex, startContourRevision, stepContourRevision,
@@ -96,10 +96,18 @@ export default function LocalContourPlate({ voiceSource, blocked = false }: {
   const [failed, setFailed] = useState(false);
   const generation = useRef(0);
   const readGeneration = useRef(0);
-  const [project, setProject] = useState<LocalContourProject | null>(null);
+  type ProjectReview = { job: number; loaded: LocalContourProject };
+  const [project, setProject] = useState<ProjectReview | null>(null);
+  const canImport = studioVisible && !blocked;
+  const importScope = useRef(false);
   const [opening, setOpening] = useState(false);
   const [projectError, setProjectError] = useState("");
-  useEffect(() => () => { generation.current++; readGeneration.current++; }, []);
+  useLayoutEffect(() => () => { generation.current++; readGeneration.current++; }, []);
+  useLayoutEffect(() => {
+    importScope.current = canImport;
+    if (!canImport) discardProject();
+    return () => { importScope.current = false; readGeneration.current++; };
+  }, [canImport]);
   function discardProject() { readGeneration.current++; setProject(null); setOpening(false); setProjectError(""); }
   const revision = useRef<ContourRevision | null>(null);
   const [vertex, setVertex] = useState(0);
@@ -160,15 +168,22 @@ export default function LocalContourPlate({ voiceSource, blocked = false }: {
     if (next !== current) showRevision(next, direction === "undo" ? "Köşe değişikliği geri alındı." : "Köşe değişikliği yeniden uygulandı.");
   }
   async function openProject(file: File) {
+    if (!importScope.current) return;
     discardProject();
     const job = ++readGeneration.current;
     setOpening(true);
     try {
       const loaded = await readContourProject(file);
-      if (job === readGeneration.current) setProject(loaded);
+      if (job === readGeneration.current && importScope.current) setProject({ job, loaded });
     } catch (reason) {
       if (job === readGeneration.current) setProjectError(reason instanceof Error ? reason.message : "Kontur projesi açılamadı.");
     } finally { if (job === readGeneration.current) setOpening(false); }
+  }
+  function applyProject(review: ProjectReview) {
+    if (!importScope.current || review.job !== readGeneration.current) return;
+    const { loaded } = review;
+    clear(); setPoints(loaded.pointsText); setDepth(loaded.depthText);
+    setResult({ kind: "ready", plate: loaded.plate }); initializeRevision(loaded.plate);
   }
   function saveProject() {
     if (result?.kind !== "ready") return;
@@ -219,7 +234,7 @@ export default function LocalContourPlate({ voiceSource, blocked = false }: {
       : result.kind === "thickness" ? "Kalınlık 1 ile 40 mm arasında olmalı."
       : "3–16 satır kullan ve her koordinatı −250 ile 250 mm arasında iki ondalık basamakla sınırla."}</p>}
     <label className="block">Yerel kontur projesini aç (JSON, en fazla 1 KiB)
-      <input type="file" accept=".json,application/json" onChange={event => {
+      <input type="file" accept=".json,application/json" disabled={!canImport} onChange={event => {
         const selected = event.currentTarget.files?.[0];
         event.currentTarget.value = "";
         if (selected) void openProject(selected);
@@ -228,13 +243,10 @@ export default function LocalContourPlate({ voiceSource, blocked = false }: {
     {opening && <p role="status">Kontur dosyası inceleniyor… <button type="button" className="astral-pill"
       onClick={discardProject}>İptal et</button></p>}
     {projectError && <p role="alert">{projectError}</p>}
-    {project && <section aria-label="Açılan kontur projesi">
+    {project && canImport && <section aria-label="Açılan kontur projesi">
       <p>Dosya önizlemesi: Mevcut taslak değişmedi.</p>
-      <PlateOutline plate={project.plate} />
-      <button type="button" className="astral-pill" onClick={() => {
-        clear(); setPoints(project.pointsText); setDepth(project.depthText);
-        setResult({ kind: "ready", plate: project.plate }); initializeRevision(project.plate);
-      }}>{points.trim() ? "Mevcut taslağı bu dosyayla değiştir" : "Düzenlemek için taslağa al"}</button>
+      <PlateOutline plate={project.loaded.plate} />
+      <button type="button" className="astral-pill" onClick={() => applyProject(project)}>{points.trim() ? "Mevcut taslağı bu dosyayla değiştir" : "Düzenlemek için taslağa al"}</button>
       <button type="button" className="astral-pill" onClick={discardProject}>Dosya önizlemesini kapat</button>
     </section>}
     {result?.kind === "ready" && <section aria-label="İncelenen plaka">
