@@ -252,3 +252,7 @@ Ayrı taslakta iki doğrulanmış kaynak ağacı bir araya gelir: yerel parça k
 ### İki kutuda ölçülü yüzey aralığı (ES-088)
 
 Uygulanmış yerel kompozisyonda hareket edecek kutu ve sabit referans ayrı seçilir; X/Y/Z ekseni, artı/eksi yönü ve 0–50 mm aralık girilir. Diğer iki eksende yüzey alanı örtüşmüyorsa, istenen merkez 0,01 mm çözünürlüğe uymuyorsa, merkez sınırı aşılırsa veya yeni konum başka parçayla çakışırsa öneri verilmez. Önizleme modeli değiştirmez; açık uygulama tek geçmiş adımı ekler. Son konumdaki eksen hizalı yüzeyler hesaplanır; hareket yolu, bağlantı, fiziksel dayanım veya üretim uygunluğu hesaplanmaz. Üretim olay işlevleri sentetik girişle sınandı. Dört ayrı GLB bağımsız açıldığında yalnız ikinci kutunun X konumu değişti; 2,35 mm ve 0 mm aralık ölçüldü ve geri alma ilk aralığı döndürdü. Yerel Windows kabulü bekliyor.
+
+### Türkçe yüzey aralığı isteği
+
+“Seçili kutunun aralığını iki buçuk milimetre yap” gibi yazılı komut, ya da kullanıcının düzelttikten sonra açıkça 3B düzenleyiciye aldığı yerel ses metni yalnızca uzaklık önerir. Hareket edecek kutu, sabit referans, eksen ve yön ayrı seçilir; önizleme ve uygulama ayrı işlemlerdir. Başka veya eski kompozisyon metni uygulanamaz. ES-088 yazılı 2,35 mm ile düzeltilen ses metninin aynı sonucu verdiğini ve bağımsız GLB okumalarını sınar. Gerçek mikrofon ve Windows kabulü bekliyor.

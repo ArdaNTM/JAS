@@ -19,7 +19,7 @@ import { completeViewportPick, scopeViewportEditTarget, viewportEditPart } from 
 import { appliedPrimitiveWireframes } from "../src/spatial/primitiveInteractiveView.ts";
 import { projectLocalParts, projectLocalVertices } from "../src/spatial/localGlbPreview.ts";
 import { inspectPrimitivePair } from "../src/spatial/primitivePairInspection.ts";
-import { canonicalReviewedPrimitivePlan, scopeReviewedPrimitiveVoicePart, previewScopedPrimitiveVoicePart } from "../src/spatial/primitiveVoicePlan.ts";
+import { parsePrimitiveFaceGapText, canonicalReviewedPrimitivePlan, scopeReviewedPrimitiveVoicePart, previewScopedPrimitiveVoicePart } from "../src/spatial/primitiveVoicePlan.ts";
 import { applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, reviewPrimitiveDuplicate, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan, reviewPrimitiveBaseRow, reviewPrimitiveFaceGap } from "../src/spatial/localPrimitivePlan.ts";
 import { encodePrimitivePlanProject, readPrimitivePlanProject } from "../src/spatial/primitivePlanProject.ts";
 import { confirmReliefWidth, previewReliefWidth, startReliefWidth, undoReliefWidth } from "../src/components/reliefWidthEdit.ts";
@@ -74,7 +74,11 @@ const cases = {
       "Sarı kutu 10 × 12 × 10 mm; merkez 32 × 3 × -1 mm",
       "Yeşil kutu 10 × 10 × 10 mm; merkez 0 × 28 × 0 mm",
     ].join("\n")));
-    const preview = reviewPrimitiveFaceGap(base, "parca-2", "parca-1", "X", "positive", "2,35");
+    const spoken = stageVoiceReview(null, "Seçili kutunun aralığını iki virgül otuz beş milimetre yay.", "microphone");
+    assert.equal(parsePrimitiveFaceGapText(spoken.text), null);
+    const reviewed = parsePrimitiveFaceGapText(appendReviewedText("", spoken.text.replace("yay.", "yap.")));
+    assert.equal(reviewed, parsePrimitiveFaceGapText("Seçili kutunun aralığını 2,35 mm yap"));
+    const preview = reviewPrimitiveFaceGap(base, "parca-2", "parca-1", "X", "positive", reviewed);
     assert.equal(preview.kind, "ready");
     assert.deepEqual(base.current[1].center, [32, 3, -1]);
     const placed = applyPrimitivePlan(base, preview.plan);
@@ -117,7 +121,7 @@ const cases = {
       near(leftGap, 0);
       assert.deepEqual([initial, positive, negative, restored].map(item => item["parca-2"].at[0]), [32, 17.35, -15, 17.35]);
       return { movedId: "parca-2", centerXmm: [32, 17.35, -15, 17.35], faceGapsMm: [2.35, 0],
-        fixedIds: ["parca-1", "parca-3"], staleRejected: true };
+        fixedIds: ["parca-1", "parca-3"], staleRejected: true, typedAndReviewedSpeech: true };
     } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
   },
   async "ES-013"() {
