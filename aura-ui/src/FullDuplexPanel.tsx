@@ -148,6 +148,9 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
         <details className="mt-3 rounded border border-cyan-950 p-3 text-xs">
           <summary className="cursor-pointer">Son ses parçasının tarayıcıdaki hazırlık süreleri</summary>
           <dl className="mt-2">
+            {typeof voice.deliveryAudioPreparationMs === "number" && <>
+              <dt>Gelen ses verisini hazırlama</dt><dd>{Math.round(voice.deliveryAudioPreparationMs)} ms</dd>
+            </>}
             <dt>Oynatma kuyruğunda bekleme</dt><dd>{Math.round(voice.browserAudioScheduling.waitForPreviousMs)} ms</dd>
             <dt>Ses tamponunu hazırlama ve çözme</dt><dd>{Math.round(voice.browserAudioScheduling.prepareBufferMs)} ms</dd>
             <dt>Hazır sesi tarayıcıya verme</dt><dd>{Math.round(voice.browserAudioScheduling.scheduleBufferMs)} ms</dd>

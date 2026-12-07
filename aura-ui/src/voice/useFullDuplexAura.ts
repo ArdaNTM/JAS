@@ -93,6 +93,7 @@ export function useFullDuplexAura(
   const [message, setMessage] = useState("FULL-DUPLEX SES HAZIR — BAŞLATMAK İÇİN ONAY GEREKLİ");
   const [transcript, setTranscript] = useState("");
   const [browserAudioScheduling, setBrowserAudioScheduling] = useState<BrowserAudioScheduling | null>(null);
+  const [deliveryAudioPreparationMs, setDeliveryAudioPreparationMs] = useState<number | null>(null);
   const [captureTiming, setCaptureTiming] = useState<ConversationCaptureTiming | null>(null);
   const [notices, setNotices] = useState<ProactiveNotice[]>([]);
   const [vision, setVision] = useState<VisionResult | null>(null);
@@ -130,6 +131,7 @@ export function useFullDuplexAura(
     playbackEpoch.current += 1;
     speechRequests.current.clear();
     setBrowserAudioScheduling(null);
+    setDeliveryAudioPreparationMs(null);
     replyDispatch.current.abort();
     replyDispatch.current = new AbortController();
     orderedPlaybackRef.current?.cancel();
@@ -265,15 +267,19 @@ export function useFullDuplexAura(
           setMessage("Bir yanıtın ses verisi okunamadı. Yanıt metni açık kalır.");
           if (!speakingRef.current) {
             setBrowserAudioScheduling(null);
+            setDeliveryAudioPreparationMs(null);
             onSpeechStateRef.current?.("error");
           }
           return;
         }
+        const deliveryPreparation = performance.now() - receivedAt;
         const playback = orderedPlaybackRef.current ?? new OrderedAudioPlayback();
         orderedPlaybackRef.current = playback;
         void playback.enqueue(audio, timing => {
           if (!isCurrent()) return;
           setBrowserAudioScheduling(timing);
+          setDeliveryAudioPreparationMs(timing && Number.isFinite(deliveryPreparation) && deliveryPreparation >= 0
+            ? deliveryPreparation : null);
           speakingRef.current = true;
           setSpeaking(true);
           onSpeechStateRef.current?.("speaking");
@@ -289,6 +295,7 @@ export function useFullDuplexAura(
           speakingRef.current = false;
           setSpeaking(false);
           setBrowserAudioScheduling(null);
+          setDeliveryAudioPreparationMs(null);
           setMessage("Yanıt sesi tarayıcıda oynatılamadı veya kesildi. Yanıt metni açık kalır.");
           onSpeechStateRef.current?.("error");
         });
@@ -767,7 +774,7 @@ export function useFullDuplexAura(
 
   return {
     active, busy, conversationActive, starting, eventConnected, message, notices, sessionId, speaking, amplitudeRef, wakeDetected, transcriptWakeActive, operationalNotice,
-    transcript, captureTiming, browserAudioScheduling, vision, start, stop, speak, speakNotice, describeScreen, interrupt, interruptAndListen, setOutputEnabled,
+    transcript, captureTiming, browserAudioScheduling, deliveryAudioPreparationMs, vision, start, stop, speak, speakNotice, describeScreen, interrupt, interruptAndListen, setOutputEnabled,
     autonomyState, autonomyResult, runGovernedGoal,
   };
 }
