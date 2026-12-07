@@ -1,4 +1,4 @@
-import { applyDeskPlacement, reviewDeskPlacement, undoDeskPlacement, ORIGINAL_DESK, ROOM_DESK_ID } from "../src/components/officeDeskRevision.ts";
+import { applyDeskPlacement, parseDeskPlacementIntent, reviewDeskPlacement, undoDeskPlacement, ORIGINAL_DESK, ROOM_DESK_ID } from "../src/components/officeDeskRevision.ts";
 import { prepareLampCameraPath } from "../src/components/lampCameraPath.ts";
 import { applyBookmarkCorner, beginBookmarkVariants, makeBookmarkVariant, previewBookmarkCorner } from "../src/spatial/bookmarkVariant.ts";
 import { FURNITURE_IDS, makeFurnitureContact, reviewFurnitureContact } from "../src/spatial/furnitureContact.ts";
@@ -66,7 +66,13 @@ const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 
 const cases = {
   async "ES-013"() {
-    const proposal = reviewDeskPlacement(ORIGINAL_DESK, "left");
+    const typed = parseDeskPlacementIntent("Masayı pencerenin soluna al.");
+    const speech = stageVoiceReview(null, "Masayı pencerenin soluna alt.", "microphone");
+    assert.equal(parseDeskPlacementIntent(speech.text), null);
+    const reviewed = parseDeskPlacementIntent(appendReviewedText("", speech.text.replace("alt.", "al.")));
+    assert.equal(typed, "left");
+    assert.equal(reviewed, typed);
+    const proposal = reviewDeskPlacement(ORIGINAL_DESK, reviewed);
     assert.ok(proposal);
     assert.equal(ORIGINAL_DESK.side, "right");
     const moved = applyDeskPlacement(ORIGINAL_DESK, proposal);
@@ -106,7 +112,7 @@ const cases = {
         mesh.matrix[12] = reference.matrix[12];
         assert.deepEqual(mesh, reference);
       }
-      return { movedX: -1.09, fixed: before.fixed.length, deskMeshes: before.desk.length, id: before.id, undo: true };
+      return { movedX: -1.09, fixed: before.fixed.length, deskMeshes: before.desk.length, id: before.id, undo: true, typedAndReviewedSpeech: true };
     } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
   },
   async "ES-045"() {

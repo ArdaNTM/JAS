@@ -10,6 +10,7 @@ import SystemDrawer, { type DrawerSection } from "./components/SystemDrawer";
 import "./astral-hud.css";
 import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
 import type { HologramControls } from "./components/DynamicHologram3D";
+import { parseDeskPlacementIntent } from "./components/officeDeskRevision";
 import { hologramIntentStatus, parseHologramIntent, type HologramAction } from "./components/hologramIntent";
 import LocalToyRobotProject from "./components/LocalToyRobotProject";
 import LocalLampProject from "./components/LocalLampProject";
@@ -879,6 +880,17 @@ export default function App() {
       setCommand("");
       return;
     }
+    const deskSide = parseDeskPlacementIntent(text);
+    if (deskSide) {
+      clearArmQuestion();
+      const result = mainView === "hud" && hologramModelId === "room-v1" && hologramTarget
+        ? hologramControls.current?.previewDesk(deskSide, hologramTarget) : undefined;
+      setLocalSceneStatus(result === "ready" ? "Masa konumu önerisi hazır. Değişikliği uygulamadan önce planı incele."
+        : result === "unchanged" ? "Çalışma masası zaten bu konumda."
+        : "Masa konumu önerisi için önce 3B çalışma odası taslağını aç.");
+      setCommand("");
+      return;
+    }
     const armChoice = parseToyArmChoice(text);
     if (armChoice) {
       choosePendingArm(armChoice);
@@ -1023,6 +1035,7 @@ export default function App() {
   const taskHandoffVisible = !voiceReview && voiceTaskDraft && composerMode === "task" && Boolean(command.trim());
   const blocked = systemState !== "idle" || sessionBusy;
   const localNavigationDraft = composerMode === "task" && Boolean(voiceHudShortcut(command));
+  const localDeskDraft = composerMode === "task" && Boolean(parseDeskPlacementIntent(command));
   const micCapturing = voice.state === "recording";
   const continuousMicBusy = continuousVoice.active || continuousVoice.starting;
   const canReplay = speechEnabled && !blocked && !micCapturing && !fullDuplex.active && !continuousMicBusy;
@@ -1282,7 +1295,7 @@ export default function App() {
             }} />
           <ContinuousListenControl className="astral-pill" voice={continuousVoice} idleLabel="Sürekli dinle"
             blocked={blocked || fullDuplex.active || micCapturing || replay.active} />
-          <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localNavigationDraft ? "Yerel kısayolu aç" : "Görevi gönder"}</button>
+          <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localNavigationDraft ? "Yerel kısayolu aç" : localDeskDraft ? "Masa konumunu önizle" : "Görevi gönder"}</button>
         </form>
         {continuousVoice.starting && <p className="astral-status" role="status">Yerel dinleme hazırlanıyor. İstersen iptal edebilirsin.</p>}
         {continuousVoice.problem && <p className="astral-status" role="status">{continuousVoice.problem}</p>}

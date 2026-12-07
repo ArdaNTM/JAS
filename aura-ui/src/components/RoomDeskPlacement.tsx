@@ -14,15 +14,21 @@ function Plan({ side, label }: { side: DeskSide; label: string }) {
   </figure>;
 }
 
-export default function RoomDeskPlacement({ revision, onApply, onUndo }: {
-  revision: DeskRevision; onApply: (review: DeskPlacementReview) => void; onUndo: (expected: DeskRevision) => void;
+export default function RoomDeskPlacement({ revision, initialProposal, onApply, onUndo }: {
+  revision: DeskRevision; initialProposal?: DeskPlacementReview; onApply: (review: DeskPlacementReview) => void; onUndo: (expected: DeskRevision) => void;
 }) {
-  const [proposal, setProposal] = useState<DeskPlacementReview | null>(null);
+  const [proposal, setProposal] = useState<DeskPlacementReview | null>(initialProposal ?? null);
+  const [open, setOpen] = useState(Boolean(initialProposal));
   const review = proposal?.base === revision ? proposal : null;
   const other = revision.side === "left" ? "right" : "left";
-  return <details onToggle={event => { if (!event.currentTarget.open) setProposal(null); }}>
+  return <details open={open} onToggle={event => {
+    const next = event.currentTarget.open;
+    setOpen(next);
+    if (!next) setProposal(null);
+  }}>
     <summary>Çalışma masasını taşı</summary>
     <p>Geçerli konum: {labels[revision.side]}. Yalnız masa ve üzerindeki parçalar taşınır.</p>
+    <p>Görev / 3B komutu: “Masayı pencerenin soluna al.”</p>
     <button type="button" className="astral-pill" onClick={() => setProposal(reviewDeskPlacement(revision, other))}>
       {labels[other]} için planı önizle
     </button>

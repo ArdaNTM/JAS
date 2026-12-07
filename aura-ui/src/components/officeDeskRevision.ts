@@ -19,3 +19,13 @@ export function applyDeskPlacement(current: DeskRevision, review: DeskPlacementR
 export function undoDeskPlacement(current: DeskRevision): DeskRevision {
   return current.previous ? { side: current.previous, previous: null } : current;
 }
+
+/** One local office operation. Never turns arbitrary directives into geometry edits. */
+export function parseDeskPlacementIntent(raw: string): DeskSide | null {
+  if (raw.length > 160 || /[\r\n]/.test(raw)) return null;
+  const text = raw.normalize("NFC").toLocaleLowerCase("tr-TR").trim()
+    .replace(/[.!?]+$/, "").replace(/\s+/g, " ")
+    .replace(/^(?:hey )?aura[ ,]+/, "").replace(/^lütfen /, "").replace(/,? lütfen$/, "");
+  const match = /^(?:çalışma masasını|masayı) pencerenin (soluna|sağına) (?:al|taşı|koy|alır mısın|taşır mısın|koyar mısın)$/.exec(text);
+  return match ? match[1] === "soluna" ? "left" : "right" : null;
+}
