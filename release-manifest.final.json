@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T08:08:33.756283+00:00",
-  "git_commit": "5fab96653ab4d4a0d11902a4de81912d35271457",
+  "generated_at": "2026-12-07T08:36:04.024088+00:00",
+  "git_commit": "38976ad9446888088a993bce7f39ba16c06207d2",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:561aa8f19ffcd243218a23e234fd46f221a58bdf7bfe3e0559d638717ec50580",
+  "release_digest": "sha256:b76a9cf7f255a75db5af1ad82d0e56144cac1f31db310212e6cbff8bfefc4563",
   "file_count": 748,
   "files": [
     {
@@ -554,7 +554,7 @@
     },
     {
       "path": "aura-ui/src/components/ReviewedVoiceEdits.tsx",
-      "sha256": "d4539051918f7fb02111bc858f7a41692fb1f3da59bd3bc49e39f5f7f76b5603"
+      "sha256": "6d30f603cee35ddab9b9a4f6359f3ea4f37ceb969e4b8d82f67cf59769a7a478"
     },
     {
       "path": "aura-ui/src/components/RoomDeskPlacement.tsx",
