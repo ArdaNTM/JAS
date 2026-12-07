@@ -145,6 +145,8 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   const [left, right] = windows;
   assert.ok(windows.every(win => !win.focusable && !win.focused && win.ignores), "first paint is mouse and keyboard passive");
   const call = (name, w, ...args) => handles.get("aura-hud-" + name)({ sender: w.webContents }, ...args);
+  let turn = 0;
+  const newTicket = () => "12345678-1234-4abc-8abc-" + String(++turn).padStart(12, "0");
   const regions = [{ label: "Pencere", source: "model_estimate", verified: false, x: .1, y: .1, width: .3, height: .3 }];
   const revision = call("get-scene", right).displayRevision;
   assert.equal(call("set-regions", left, regions, revision), false);
@@ -164,7 +166,7 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.equal(left.focusable, true);
   assert.equal(right.isFocused(), true, "explicit shortcut can focus the primary HUD");
   assert.equal(call("dismiss-panel", right, panelId), false, "owner window cannot dismiss another display's panel");
-  assert.equal(call("drag-start", right, panelId), false);
+  assert.equal(call("drag-start", right, panelId, newTicket()), false);
   const position = () => {
     const panel = call("get-scene", left).panels[0];
     return [panel.x, panel.y, panel.displayId];
@@ -181,7 +183,8 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.equal(call("nudge-panel", left, panelId, "down"), "moved");
   assert.deepEqual(position(), initialPosition);
   cursor = { x: first.x + 5, y: first.y + 5 };
-  assert.equal(call("drag-start", left, panelId), true);
+  const oldTicket = newTicket();
+  assert.equal(call("drag-start", left, panelId, oldTicket), true);
   assert.equal(call("nudge-panel", left, panelId, "left"), "unavailable", "cannot interfere with pointer drag");
   const counts = () => windows.map(win => win.sceneSends);
   const initialCounts = counts();
@@ -193,7 +196,11 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   const third = windows.at(-1);
   first = call("get-scene", left).panels[0];
   cursor = { x: first.x + 5, y: first.y + 5 };
-  assert.equal(call("drag-start", left, panelId), true);
+  const crossTicket = newTicket();
+  assert.equal(call("drag-start", left, panelId, crossTicket), true);
+  assert.equal(call("drag-end", left, oldTicket, true), false, "an older release cannot retire a fresh drag");
+  assert.equal(call("drag-end", right, crossTicket, true), false, "another HUD window cannot retire a drag");
+  assert.equal(call("drag-start", left, panelId, "not-a-ticket"), false);
   const oneScreen = counts();
   cursor = { x: first.x + 20, y: first.y + 20 };
   dragTick();
@@ -260,12 +267,14 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.ok(taskbarScene.panels[0].x >= -372);
   assert.ok(taskbarScene.panels[0].y + 145 <= 332);
   cursor = { x: taskbarScene.panels[0].x + 5, y: taskbarScene.panels[0].y + 5 };
-  assert.equal(call("drag-start", right, panelId), true);
+  const workAreaTicket = newTicket();
+  assert.equal(call("drag-start", right, panelId, workAreaTicket), true);
   cursor = { x: -419, y: 388 };
-  dragTick();
+  assert.equal(call("drag-end", right, workAreaTicket, true), true, "final pointer-up position is committed even before the next timer tick");
+  assert.equal(dragTick, null);
   assert.equal(call("get-scene", right).panels[0].x, -372);
   assert.equal(call("get-scene", right).panels[0].y, 187);
-  call("drag-end", right);
+  assert.equal(call("drag-end", right, workAreaTicket, true), false);
   const clampedScene = right.last;
   assert.equal(call("nudge-panel", right, panelId, "left"), "edge");
   assert.equal(call("nudge-panel", right, panelId, "down"), "edge");
@@ -317,7 +326,8 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
     const destination = call("get-scene", other);
     const otherTraffic = other.sceneSends;
     cursor = { x: before.x + 5, y: before.y + 5 };
-    assert.equal(call("drag-start", current, id), true);
+    const liveTicket = newTicket();
+    assert.equal(call("drag-start", current, id, liveTicket), true);
     cursor = { x: destination.bounds.x + 60, y: destination.bounds.y + 60 };
     dragTick();
     const after = call("get-scene", current).panels.find(panel => panel.id === id);
@@ -325,7 +335,16 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
     assert.ok(after.x >= originScene.workArea.x + 8, "position clamps to current screen");
     assert.equal(call("get-scene", other).panels.some(panel => panel.id === id), false);
     assert.equal(other.sceneSends, otherTraffic, "no remount or scene update on unrelated display");
-    call("drag-end", current);
+    current.webContents.emit("render-process-gone");
+    assert.equal(dragTick, null, "loss of the source renderer stops native polling");
+    assert.equal(call("drag-end", current, liveTicket, false), false);
+    cursor = { x: after.x + 5, y: after.y + 5 };
+    const next = newTicket();
+    assert.equal(call("drag-start", current, id, next), true);
+    other.emit("blur");
+    assert.equal(typeof dragTick, "function", "blur on a different window must not stop this drag");
+    current.emit("blur");
+    assert.equal(dragTick, null, "loss of source window focus stops native polling");
   }
   assert.equal(call("nudge-panel", right, panelId, "right"), "unavailable", "removed panel cannot move");
   assert.equal(targetWindow.focusable, true, "new monitor inherits active focusability");
@@ -346,7 +365,7 @@ assert.match(css, /\.hud-float\.is-interactive\{pointer-events:auto\}/);
 
 assert.match(css, /\.hud-float\.is-interactive:focus-within\{z-index:21\}/);
 
-test("HUD preload forwards only IPC nudge direction and panel id", () => {
+test("HUD preload forwards only the required positioning and drag IPC arguments", () => {
   const calls = [];
   let bridge;
   runInNewContext(preload, { require: name => {
@@ -355,5 +374,11 @@ test("HUD preload forwards only IPC nudge direction and panel id", () => {
       ipcRenderer: { invoke: (...args) => { calls.push(args); return "moved"; } } };
   } });
   assert.equal(bridge.hudNudgePanel("fixture-id", "right"), "moved");
-  assert.deepEqual(calls, [["aura-hud-nudge-panel", "fixture-id", "right"]]);
+  assert.equal(bridge.hudDragStart("fixture-id", "fixture-ticket"), "moved");
+  assert.equal(bridge.hudDragEnd("fixture-ticket", false), "moved");
+  assert.deepEqual(calls, [
+    ["aura-hud-nudge-panel", "fixture-id", "right"],
+    ["aura-hud-drag-start", "fixture-id", "fixture-ticket"],
+    ["aura-hud-drag-end", "fixture-ticket", false],
+  ]);
 });
