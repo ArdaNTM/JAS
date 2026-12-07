@@ -376,7 +376,7 @@ function reviewedQuarterTurn(base, text, onQuarterTurnText) {
   render().action.props.onClick();
 }
 
-export async function checkPrimitiveQuarterTurnHistory({ whileTurnPreviewed, whileRestorePreviewed } = {}) {
+export async function checkPrimitiveQuarterTurnHistory({ whileTurnPreviewed, whileRestorePreviewed, inspectGlb } = {}) {
   const initial = make();
   let current = initial, writes = 0, pending = null;
   const spoken = "Seçili kutuyu Y ekseninde doksan derece döndür";
@@ -488,7 +488,9 @@ export async function checkPrimitiveQuarterTurnHistory({ whileTurnPreviewed, whi
       await new Promise(resolve => setTimeout(resolve, 10));
     }
     assert.equal(panel.downloads.length, count);
-    const { scene } = await new GLTFLoader().parseAsync(await panel.downloads[count - 1].blob.arrayBuffer(), "");
+    const blob = panel.downloads[count - 1].blob;
+    const { scene } = await new GLTFLoader().parseAsync(await blob.arrayBuffer(), "");
+    await inspectGlb?.(blob, count === 1 ? "applied" : "undone");
     const rows = new Map(), mm = n => Math.round(n * 1e5) / 100;
     scene.traverse(mesh => { if (mesh.isMesh) rows.set(mesh.userData.primitivePartId, {
       center: mesh.position.toArray().map(mm),

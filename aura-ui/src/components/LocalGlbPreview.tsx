@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MAX_LOCAL_GLB_BYTES, projectLocalPart, readLocalGlbModel, type LocalGlbModel } from "../spatial/localGlbPreview";
+import { MAX_LOCAL_GLB_BYTES, projectLocalParts, readLocalGlbModel, type LocalGlbModel } from "../spatial/localGlbPreview";
+
+const metres = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 6 });
+const coordinates = (values: readonly number[]) => values.map(value => metres.format(Object.is(value, -0) ? 0 : value)).join(" / ");
 
 export default function LocalGlbPreview() {
   const request = useRef(0);
   const [picked, setPicked] = useState<File | null>(null);
   const [model, setModel] = useState<LocalGlbModel | null>(null);
-  const [selected, setSelected] = useState(-1);
+  const [selected, setSelected] = useState("sahne");
   const [yaw, setYaw] = useState(30);
   const [pitch, setPitch] = useState(20);
   const [working, setWorking] = useState(false);
@@ -16,7 +19,7 @@ export default function LocalGlbPreview() {
     request.current++;
     setPicked(file);
     setModel(null);
-    setSelected(-1);
+    setSelected("sahne");
     setYaw(30);
     setPitch(20);
     setWorking(false);
@@ -37,7 +40,7 @@ export default function LocalGlbPreview() {
       if (token !== request.current) return;
       const parsed = readLocalGlbModel(bytes);
       setModel(parsed);
-      setSelected(parsed.assembly ? -1 : 0);
+      setSelected(parsed.assembly ? "sahne" : "parca-0");
       setPicked(null);
     } catch (reason) {
       if (token === request.current) setError(reason instanceof Error ? reason.message : "GLB okunamadı.");
@@ -46,13 +49,16 @@ export default function LocalGlbPreview() {
     }
   }
 
-  const part = selected === -1 ? model?.assembly : model?.parts[selected];
-  const path = useMemo(() => part ? projectLocalPart(part, yaw, pitch) : "", [part, yaw, pitch]);
+  const instance = model?.instances.find(value => value.id === selected);
+  const part = selected === "sahne" ? model?.assembly
+    : instance ?? model?.parts.find((_, index) => selected === `parca-${index}`);
+  const context = instance ? model?.assembly : null;
+  const [path, contextPath] = useMemo(() => part ? projectLocalParts(context ? [part, context] : [part], yaw, pitch) : [], [part, context, yaw, pitch]);
   return <section aria-label="Yerel GLB önizleme" className="space-y-3 rounded border border-cyan-900 p-4">
     <h3 className="font-semibold text-cyan-100">Yerel GLB parça önizleme</h3>
     <p className="text-sm text-slate-400">
-      Seçtiğin GLB’yi çevrimdışı, döndürülebilir tel kafes olarak incele. Birleşik sahne desteklenen parça konumlarını gösterir;
-      malzeme, doku ve animasyon gösterilmez.
+      Seçtiğin GLB’yi çevrimdışı, döndürülebilir tel kafes olarak incele. Aynı geometrinin sahnede birden fazla
+      kullanımı varsa her yerleşimi ayrı seçebilirsin. Malzeme, doku ve animasyon gösterilmez.
     </p>
     <label className="block text-sm">GLB dosyası seç
       <input type="file" accept=".glb" className="mt-2 block max-w-full" onChange={event => {
@@ -68,13 +74,19 @@ export default function LocalGlbPreview() {
     {error && <p role="alert" className="text-amber-300">{error}</p>}
     {part && <>
       <label className="block text-sm">Görünüm
-        <select className="ml-2 max-w-full" value={selected} onChange={event => setSelected(Number(event.currentTarget.value))}>
-          {model?.assembly && <option value={-1}>Birleşik sahne</option>}
-          {model?.parts.map(({ label }, i) => <option key={i} value={i}>{label}</option>)}
+        <select className="ml-2 max-w-full" value={selected} onChange={event => setSelected(event.currentTarget.value)}>
+          {model?.assembly && <option value="sahne">Birleşik sahne</option>}
+          {!!model?.instances.length && <optgroup label="Sahnedeki yerleşimler">
+            {model.instances.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+          </optgroup>}
+          <optgroup label="Yerleşim uygulanmamış parçalar">
+            {model?.parts.map(({ label }, i) => <option key={i} value={`parca-${i}`}>{label}</option>)}
+          </optgroup>
         </select>
       </label>
       <svg viewBox="0 0 320 200" role="img" aria-label="Seçilen parçanın döndürülebilir tel kafes görünümü"
         className="w-full rounded bg-slate-950 text-cyan-300">
+        {contextPath && <path d={contextPath} fill="none" stroke="currentColor" opacity={0.25} strokeWidth="0.65" />}
         <path d={path} fill="none" stroke="currentColor" strokeWidth="0.65" />
       </svg>
       <label className="block text-sm">Yatay döndürme: {yaw}°
@@ -85,6 +97,11 @@ export default function LocalGlbPreview() {
         <input type="range" min={-90} max={90} value={pitch} className="ml-2"
           onChange={event => setPitch(Number(event.currentTarget.value))} />
       </label>
+      {instance && <dl className="text-xs text-slate-400" aria-label="Sahne koordinatları">
+        <dt>Düğümün başlangıç noktası (X / Y / Z)</dt><dd>{coordinates(instance.origin)} m</dd>
+        <dt>Sahne sınır kutusunun en küçük köşesi (X / Y / Z)</dt><dd>{coordinates(instance.bounds.min)} m</dd>
+        <dt>Sahne sınır kutusunun en büyük köşesi (X / Y / Z)</dt><dd>{coordinates(instance.bounds.max)} m</dd>
+      </dl>}
       <p className="text-xs text-slate-400">
         {part.points.length / 3} / {part.totalTriangles} üçgen çiziliyor. Karmaşık parçalar örneklenir.
       </p>
