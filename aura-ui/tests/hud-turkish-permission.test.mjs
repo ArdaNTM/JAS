@@ -136,7 +136,7 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   assert.deepEqual(deckArea.props.style, { right: 8, bottom: 59, maxWidth: 740, maxHeight: 533 });
   jump.props.onClick();
   firstHeading.props.onKeyDown({ key: "Tab", preventDefault: () => assert.fail("ordinary Tab retained") });
-  firstHeading.props.onKeyDown({ key: "Escape", preventDefault() { marks.push("Esc"); } });
+  firstHeading.props.onKeyDown({ key: "Escape", stopPropagation() {}, preventDefault() { marks.push("Esc"); } });
   assert.deepEqual(marks, ["mavi ev", "Esc", "denetimler"]);
   state[0] = { ...scene, panels: [...scene.panels, { ...scene.panels[0], id: "latest", title: "Son panel" }] };
   const newer = render();
@@ -153,7 +153,7 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   assert.ok(selectedButton);
   selectedButton.props.onClick();
   assert.equal(marks.at(-1), "mavi ev");
-  firstHeading.props.onKeyDown({ key: "Escape", preventDefault() { marks.push("Esc"); } });
+  firstHeading.props.onKeyDown({ key: "Escape", stopPropagation() {}, preventDefault() { marks.push("Esc"); } });
   assert.equal(marks.at(-1), "denetimler");
   options.props.onChange({ currentTarget: { value: "foreign-panel" } });
   assert.equal(find(render(), node => node.type === "select").props.value, "vision");
@@ -290,8 +290,42 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   const secondaryHeading = find(local, node => node.type === "h2" && show(node) === secondPanel.title);
   secondaryHeading.props.ref({ focus() { secondHeadingMarks.push(secondPanel.title); } });
   secondaryJump.props.onClick();
-  secondaryHeading.props.onKeyDown({ key: "Escape", preventDefault() { secondHeadingMarks.push("Esc"); } });
+  secondaryHeading.props.onKeyDown({ key: "Escape", stopPropagation() {}, preventDefault() { secondHeadingMarks.push("Esc"); } });
   assert.deepEqual(secondHeadingMarks, [secondPanel.title, "Esc", "yerel seçim"]);
+  // Run the real disclosure/header handlers on keyboard events, without Electron or devices.
+  state[0] = { ...state[0], otherDisplays: [mainDisplay] };
+  const chrome = render();
+  const panelActions = find(chrome, node => node.type === "article" && show(node).includes(secondPanel.title));
+  const historyBefore = [calls.length, nudges.length, moves.length, dismissals.length];
+  const escaped = [];
+  const keyEvent = (currentTarget, extra) => ({ key: "Escape", currentTarget,
+    preventDefault() { escaped.push("prevent"); }, stopPropagation() { escaped.push("stop"); }, ...extra });
+  assert.match(show(chrome), /Esc, açık panel seçeneklerini önce kapatır/);
+  for (const summaryText of ["Bu ekranda konumu değiştir", "Başka ekrana taşı"]) {
+    const details = find(panelActions, node => node.type === "details" && show(node).startsWith(summaryText));
+    const disclosure = { open: true, querySelector(selector) {
+      assert.equal(selector, "summary");
+      return { focus() { escaped.push(summaryText); } };
+    } };
+    details.props.onKeyDown(keyEvent(disclosure, { key: "Tab" }));
+    details.props.onKeyDown(keyEvent(disclosure, { defaultPrevented: true }));
+    details.props.onKeyDown(keyEvent(disclosure, { repeat: true }));
+    details.props.onKeyDown(keyEvent(disclosure, { altKey: true }));
+    details.props.onKeyDown(keyEvent(disclosure, { nativeEvent: { isComposing: true } }));
+    assert.equal(disclosure.open, true);
+    assert.deepEqual(escaped, []);
+    details.props.onKeyDown(keyEvent(disclosure));
+    assert.equal(disclosure.open, false);
+    assert.deepEqual(escaped.splice(0), ["prevent", "stop", summaryText]);
+    details.props.onKeyDown(keyEvent(disclosure));
+    assert.equal(secondHeadingMarks.at(-1), "yerel seçim");
+    assert.deepEqual(escaped.splice(0), ["prevent", "stop"]);
+  }
+  find(panelActions, node => node.type === "header").props.onKeyDown(keyEvent(null));
+  assert.equal(secondHeadingMarks.at(-1), "yerel seçim");
+  assert.deepEqual(escaped, ["prevent", "stop"]);
+  assert.equal(panelActions.props.onKeyDown, undefined, "embedded panel content keeps its own Escape semantics");
+  assert.deepEqual([calls.length, nudges.length, moves.length, dismissals.length], historyBefore);
   const secondaryPicker = find(navigator, node => node.type === "select");
   secondaryPicker.props.onChange({ currentTarget: { value: "foreign" } });
   assert.equal(find(render(), node => node.type === "select").props.value, "");
