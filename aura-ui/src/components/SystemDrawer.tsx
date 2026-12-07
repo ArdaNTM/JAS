@@ -1,3 +1,4 @@
+import { DrawerVoiceVisibility } from "./drawerVoiceVisibility";
 import { DrawerImageVisibility } from "./drawerImageVisibility";
 import DeferredImageStudioBoundary from "./DeferredImageStudioBoundary";
 import AstralAttestorHealth from "./AstralAttestorHealth";
@@ -117,6 +118,7 @@ export default function SystemDrawer({ open, onClose, onLeaveVoice, startSection
               ? ((section === id || imageVisited) && <DrawerImageVisibility.Provider value={section === "image"}>
                 <DeferredImageStudioBoundary>{sections.image}</DeferredImageStudioBoundary>
               </DrawerImageVisibility.Provider>)
+              : id === "voice" ? <DrawerVoiceVisibility.Provider value={section === "voice"}>{sections.voice}</DrawerVoiceVisibility.Provider>
               : id !== "games" || section === id ? sections[id] : null}</section>
         ))}
       </div>

@@ -265,6 +265,7 @@ test("the actual drawer cancels pending voice when navigating away, but keyboard
   const stub = { default: () => null };
   const Drawer = load("../src/components/SystemDrawer.tsx", { react: ui.react, "react/jsx-runtime": jsxRuntime,
     "./drawerImageVisibility": { DrawerImageVisibility: { Provider: Symbol() } },
+    "./drawerVoiceVisibility": { DrawerVoiceVisibility: { Provider: Symbol() } },
     "./DeferredImageStudioBoundary": stub, "./AstralAttestorHealth": stub, "./DrawerPlacementControl": stub,
     "./drawerTabKey": drawerKeys,
     "../api/client": {},

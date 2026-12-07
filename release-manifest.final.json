@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T06:36:36.703899+00:00",
-  "git_commit": "14116b16526a02aac9344c868f174b973a01fc41",
+  "generated_at": "2026-12-07T07:08:31.766363+00:00",
+  "git_commit": "ccfb38859fd981d82941dc84778386591108ee07",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:9ae5d310632303a12b2f1ff5a3cdd966dad6cf2ef67d392f7e90334b8506214a",
-  "file_count": 747,
+  "release_digest": "sha256:7f5eb56fe55c8a831d00bbec1051303f96aed3503a4dfa33dfb7fb7bebced594",
+  "file_count": 748,
   "files": [
     {
       "path": ".gitattributes",
@@ -285,6 +285,10 @@
       "sha256": "0600cc4484ff45347caf97d3ac7398f6449816c5d0878d60b0590c343143fb16"
     },
     {
+      "path": "aura-ui/src/components/drawerVoiceVisibility.ts",
+      "sha256": "5805dd3081294a2c8fe839186134e9f7ac4542eff0df4e12c481e43ed4bd4d8b"
+    },
+    {
       "path": "aura-ui/src/components/DuckingPreview.tsx",
       "sha256": "cd10f858fc93a89376b1538170b94ba5e14e6003aac567f58b9b1085d7a48dc8"
     },
@@ -490,7 +494,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalTtsBenchmark.tsx",
-      "sha256": "b799521dbda3668d85f6c82332798720dc7ab273a8ae7af1e0eee39b31aa83b8"
+      "sha256": "1724a06153b85eab582710a0c784896753dbd9dea884d81cdb8fb49268d425ef"
     },
     {
       "path": "aura-ui/src/components/LocalWindowPreview.tsx",
@@ -598,7 +602,7 @@
     },
     {
       "path": "aura-ui/src/components/SystemDrawer.tsx",
-      "sha256": "8d814b24182bc3302c4c641dfa2a1123e718d11eb1c460f48076856ef6134ba3"
+      "sha256": "eb5f3c75071ff90cc6813539d0e494a039008d5644b27f4421d93c723dca50dc"
     },
     {
       "path": "aura-ui/src/components/TaskConsole.tsx",
