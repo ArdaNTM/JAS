@@ -1,0 +1,5 @@
+# 3B dışa aktarmadan vazgeçme
+
+Bir 3B tasarımın GLB kopyası veya birleşik masa lambasının STL kopyası hazırlanırken **Dışa aktarmadan vazgeç** düğmesini kullan. Klavyeyle etkinleştirildiğinde odak ilgili dışa aktarma düğmesine döner. İptal edilen iş bir dosya indirmez veya önizleme açmaz. Başka bir düzenleme yapmak ya da aynı tasarım için yeniden başlatmak mümkündür. Devam eden eşzamanlı hesaplamanın ortasında kesilmesi vaat edilmez; geç gelen kodlama sonucu veya hata yok sayılır.
+
+ES-048: “Mavi masa lambası tasarla” komutuyla oluşan modelin gerçek GLB çıktısı kontrollü olarak geciktirilir. İptalin ardından “Rengini yeşil yap” ile güncel sonuç hazırlanır. Geciken mavi dosya yeşil dosyanın incelemesi sürerken geri döner fakat incelemeye veya indirmeye geçmez. Her iki gerçek GLB ayrı ayrı GLTFLoader ile açılır: abajur rengi #327cc3 → #43866b, sınırlar her iki dosyada 1,16 × 1,925 × 1,16 model birimi. Yalnızca güncel dosya bir kez kabul edilir. Gecikme yapaydır, Windows tarayıcısındaki süre ve klavye odağı henüz doğrulanmadı.
