@@ -1,11 +1,11 @@
 import { useState } from "react";
 import EnvelopeMockupEditor from "./EnvelopeMockupEditor";
 import OrthographicStillRegion from "./OrthographicStillRegion";
-import type { StillDimensions } from "../spatial/orthographicStill";
+import { estimateOrthographicInputs, type StillSources } from "../spatial/orthographicStill";
 import {
-  DEMO_REFERENCE_MM, DEMO_VIEWS, ENVELOPE_AXES, ORTHOGRAPHIC_VIEWS, estimateOrthographicEnvelope,
+  DEMO_REFERENCE_MM, DEMO_VIEWS, ENVELOPE_AXES, ORTHOGRAPHIC_VIEWS,
   parseMeasurement, projectEnvelope,
-  type EnvelopeOutcome, type OrthographicViewId, type ReferenceChecks, type ViewMeasurements,
+  type OrthographicViewId, type ReferenceChecks, type ViewMeasurements,
 } from "../spatial/orthographicEnvelope";
 
 const viewLabel = { front: "Ön", side: "Yan", top: "Üst" };
@@ -32,10 +32,16 @@ export function readReferenceChecks(draft: CheckDraft): ReferenceChecks {
   return checks;
 }
 
-type StillSources = Partial<Record<OrthographicViewId, StillDimensions>>;
+type Outcome = ReturnType<typeof estimateOrthographicInputs>;
 export function OrthographicEnvelopeResult({ outcome, sample, sources = {} }: {
-  outcome: EnvelopeOutcome; sample: boolean; sources?: StillSources;
+  outcome: Outcome; sample: boolean; sources?: StillSources;
 }) {
+  if (outcome.kind === "duplicate-still") return <p role="status">{viewLabel[outcome.first]} ve {viewLabel[outcome.repeated]} görünüşte
+    aynı PNG kullanılmış. İki farklı açı için farklı görseller seç. Çevre kutusu oluşturulmadı.</p>;
+  if (outcome.kind === "duplicate-still-pixels") return <p role="status">{viewLabel[outcome.first]} ve {viewLabel[outcome.repeated]} görünüşte
+    farklı PNG dosyaları aynı görüntüyü içeriyor. İki farklı açı için farklı görseller seç. Çevre kutusu oluşturulmadı.</p>;
+  if (outcome.kind === "still-comparison-unavailable") return <p role="status">Bu ortam PNG kaynaklarını karşılaştıramadı.
+    Farklı açılardan elde ettiğin ölçüleri elle girebilirsin. Çevre kutusu oluşturulmadı.</p>;
   if (outcome.kind === "reference") return <p role="status">Bilinen referans uzunluğunu 1 ile 1.000 mm arasında gir.</p>;
   if (outcome.kind === "view") return <p role="status">{viewLabel[outcome.view]} görünüşte tüm piksel değerlerini kontrol et. Referans 10–20.000 piksel, ölçü çizgileri 1–20.000 piksel olmalı.</p>;
   if (outcome.kind === "check-input") return <p role="status">{viewLabel[outcome.view]} görünüşte ikinci çizginin uzunluğunu ve piksel karşılığını gir.
@@ -61,6 +67,7 @@ export function OrthographicEnvelopeResult({ outcome, sample, sources = {} }: {
     {outcome.checkedViews?.length && <p>İkinci referansla tutarlılığı denetlendi: {outcome.checkedViews.map(id => viewLabel[id]).join(", ")}.
       {" "}Ölçek, ilk referanstan alındı; kesin ölçüm doğrulanmadı.</p>}
     <p>Görünmeyen yüzeyler, iç yapı, gerçek şekil ve ölçüm hatası bilinmiyor. Çizim üretim ölçüsü değildir.</p>
+    {!sample && Object.values(sources).some(Boolean) && <p>Birebir aynı dosyalar ve aynı boyutta aynı piksel değerlerini içeren görüntüler denetlenir. Kırpma, yeniden boyutlandırma ve kamera açıları doğrulanmaz.</p>}
   </section>;
 }
 
@@ -73,7 +80,7 @@ export default function LocalOrthographicEnvelope() {
   const [stillView, setStillView] = useState<OrthographicViewId>("front");
   const [pickerVersion, setPickerVersion] = useState(0);
   const [mockupOpen, setMockupOpen] = useState<"closed" | "measured" | "local">("closed");
-  const [outcome, setOutcome] = useState<EnvelopeOutcome | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
   const invalidate = () => { setMockupOpen("closed"); setOutcome(null); setSample(false); };
   return <details className="astral-card" onToggle={event => {
     if (!event.currentTarget.open) {
@@ -110,9 +117,9 @@ export default function LocalOrthographicEnvelope() {
     <form onSubmit={event => {
       event.preventDefault();
       setMockupOpen("closed");
-      setOutcome(estimateOrthographicEnvelope(parseMeasurement(reference), {
+      setOutcome(estimateOrthographicInputs(parseMeasurement(reference), {
         front: parseView(views.front), side: parseView(views.side), top: parseView(views.top),
-      }, readReferenceChecks(checkDraft)));
+      }, readReferenceChecks(checkDraft), sources));
     }}>
       <label>Bilinen referans uzunluğu (mm)
         <input type="text" inputMode="decimal" maxLength={9} value={reference} onChange={event => {
