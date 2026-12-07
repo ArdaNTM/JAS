@@ -20,7 +20,7 @@ import { createSceneGestureMotion } from "../spatial/sceneGestureMotion";
 import type { SceneHandCursor } from "../spatial/liveSceneHand";
 import { paintSceneHandCursor } from "../spatial/sceneHandCursor";
 import SceneHandModelCheck from "./SceneHandModelCheck";
-import { forwardRef, lazy, Suspense, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, Fragment, lazy, Suspense, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { HologramAction } from "./hologramIntent";
 import * as THREE from "three";
 import { handleSceneViewKey } from "./sceneViewKeys";
@@ -1187,9 +1187,10 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
             <button type="button" className="astral-pill" onClick={savePreparedGlb}>Önizlenen GLB kopyasını indir</button>
           </section>}
           {active && !unavailable && creative === "toy-robot-v1" &&
-            <ToyArmGlbExport key={sceneKey} target={target} sceneState={toySceneState} />}
-          {active && !unavailable && creative === "toy-robot-v1" &&
-            <ToyArmMotionPanel key={sceneKey} target={target} sceneState={toySceneState} />}
+            <Fragment key={`toy-tools:${sceneKey}`}>
+              <ToyArmGlbExport target={target} sceneState={toySceneState} />
+              <ToyArmMotionPanel target={target} sceneState={toySceneState} />
+            </Fragment>}
           {active && !unavailable && creative === "room-v1" &&
             <details key={sceneKey} onToggle={event => setRoomProjectionScope(event.currentTarget.open ? sceneKey : null)}>
               <summary>Odanın dik görünüşleri</summary>
