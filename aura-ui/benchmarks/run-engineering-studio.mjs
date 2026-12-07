@@ -1,3 +1,5 @@
+import { formatStackedShelfBrief } from "../src/spatial/stackedShelfBrief.ts";
+import { readStackedShelfFile, saveStackedShelfFile } from "../src/spatial/stackedShelfFile.ts";
 import { applyStackedShelf, makeStackedShelf, parseStackedShelfBrief, previewStackedShelf, STACKED_SHELF_SAMPLE } from "../src/spatial/stackedShelfPlan.ts";
 import { applyDeskPlacement, parseDeskPlacementIntent, reviewDeskPlacement, undoDeskPlacement, ORIGINAL_DESK, ROOM_DESK_ID } from "../src/components/officeDeskRevision.ts";
 import { prepareLampCameraPath } from "../src/components/lampCameraPath.ts";
@@ -68,6 +70,55 @@ const areaSet = new Set(["metin", "ses", "düzenleme", "montaj", "geometri", "g�
 const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 
 const cases = {
+  async "ES-092"() {
+    const brief = parseStackedShelfBrief(STACKED_SHELF_SAMPLE);
+    assert.equal(brief.kind, "ready");
+    const file = saveStackedShelfFile(brief.draft);
+    assert.ok(file && file.size <= 1024);
+    const json = JSON.parse(await file.text());
+    assert.deepEqual(Object.keys(json), ["format", "version", "unit", "widths"]);
+    const revised = await readStackedShelfFile(file);
+    assert.deepEqual(revised, brief.draft);
+    for (const bad of [{ unit: "cm" }, { version: 2 }, { name: "özel dosya" }, { widths: [300, 450.25, 600] }]) {
+      assert.equal(await readStackedShelfFile(new Blob([JSON.stringify({ ...json, ...bad })])), null);
+    }
+    assert.equal(await readStackedShelfFile({ size: 1025, arrayBuffer() { assert.fail("size gate reads"); } }), null);
+    assert.equal(await readStackedShelfFile(new Blob([new Uint8Array([0xC3, 0x28])])), null);
+    const empty = startGeometryHistory();
+    const proposal = previewStackedShelf(empty, revised);
+    assert.equal(empty.current, null);
+    const restored = applyStackedShelf(empty, proposal);
+    const edit = parseStackedShelfBrief(formatStackedShelfBrief(restored.current).replace("450", "475"));
+    assert.equal(edit.kind, "ready");
+    const applied = applyStackedShelf(restored, previewStackedShelf(restored, edit.draft));
+    assert.equal(applyStackedShelf(applied, proposal), applied);
+    const old = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const snapshots = [];
+      for (const revision of [restored, applied, stepGeometryRevision(applied, "undo")]) {
+        const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(makeStackedShelf(revision.current)), "");
+        const saved = [];
+        scene.traverse(node => {
+          if (!node.isMesh) return;
+          const extent = new Box3().setFromObject(node, true).getSize(new Vector3()).toArray().map(n => Math.round(n * 1000));
+          saved.push([node.userData.stackedShelfPartId, ...extent]);
+        });
+        snapshots.push(saved);
+      }
+      const ids = snapshots[0].map(part => part[0]);
+      const widthsMm = snapshots.map(frame => frame.map(part => part[1]));
+      assert.deepEqual(ids, ["raf-kat-1", "raf-kat-2", "raf-kat-3"]);
+      assert.deepEqual(widthsMm, [[300, 450, 600], [300, 475, 600], [300, 450, 600]]);
+      assert.deepEqual(snapshots[0], snapshots[2]);
+      assert.deepEqual(snapshots[1], [snapshots[0][0], [ids[1], 475, 18, 180], snapshots[0][2]]);
+      return { ids, widthsMm, projectBytes: file.size, invalidFilesRejected: true, staleRejected: true };
+    } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+  },
+
   async "ES-003"() {
     const brief = parseStackedShelfBrief(STACKED_SHELF_SAMPLE);
     const transcript = stageVoiceReview(null,

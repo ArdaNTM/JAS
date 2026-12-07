@@ -1,3 +1,4 @@
+import * as stackedFile from "../src/spatial/stackedShelfFile.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -46,7 +47,7 @@ function mount(component = "LocalStackedShelf") {
     },
     "./VoiceSelectionHandoff": nothing, "./ReviewedVoiceEdits": nothing, "./TranscriptTaskReview": nothing,
     "../voice/reviewedWordEdits": {}, "../spatial/deskShelfCommand": {}, "../spatial/primitiveVoicePlan": {},
-    "../spatial/stackedShelfBrief": brief, "../voice/reviewTranscript": voice,
+    "../spatial/stackedShelfBrief": brief, "../spatial/stackedShelfFile": stackedFile, "../voice/reviewTranscript": voice,
     "./drawerImageVisibility": { DrawerImageVisibility: {} }, "./creativeGlb": exporter,
     "../spatial/stackedShelfPlan": plan, "../spatial/geometryRevisionHistory": history,
   }[id]), mod, mod.exports);
@@ -281,4 +282,63 @@ test("joint workflow protects the old scene while reviewed speech becomes an exp
   assert.ok(angle > stoppedPose);
   assert.equal(closed, 9);
   detector.stop();
+});
+
+test("one explicit local raf project roundtrip restores editable dimensions; late files do not change another view", async () => {
+  const panel = mount();
+  const click = title => button(panel(), title).props.onClick();
+  panel();
+  click("Örnek komutu doldur");
+  click("Raf taslağını önizle");
+  assert.equal(button(panel(), "Düzenlenebilir raf projesini kaydet"), null);
+  click("Raf taslağını uygula");
+  let link;
+  const oldDoc = globalThis.document, oldWindow = globalThis.window;
+  globalThis.document = { createElement: () => ({ click() { link = { href: this.href, name: this.download }; } }) };
+  globalThis.window = { setTimeout: () => 1 };
+  let saved;
+  try {
+    click("Düzenlenebilir raf projesini kaydet");
+    assert.equal(link.name, "aura-katli-duvar-rafi.json");
+    saved = await (await fetch(link.href)).blob();
+    assert.deepEqual(JSON.parse(await saved.text()), {
+      format: "aura-katli-duvar-rafi", version: 1, unit: "mm", widths: [300, 450, 600],
+    });
+  } finally {
+    if (link) URL.revokeObjectURL(link.href);
+    if (oldDoc === undefined) delete globalThis.document; else globalThis.document = oldDoc;
+    if (oldWindow === undefined) delete globalThis.window; else globalThis.window = oldWindow;
+  }
+  const reopen = mount();
+  const locateInput = () => find(reopen(), node => node.type === "input" && node.props.type === "file");
+  const select = file => {
+    const currentTarget = { value: "private-name.json", files: [file] };
+    locateInput().props.onChange({ currentTarget });
+    assert.equal(currentTarget.value, "");
+  };
+  const drain = () => new Promise(resolve => setImmediate(resolve));
+  let resolveFile;
+  const bytes = await saved.arrayBuffer();
+  select({ size: saved.size, arrayBuffer() { return new Promise(resolve => { resolveFile = resolve; }); } });
+  assert.ok(button(reopen(), "Hazırlığı iptal et"));
+  reopen(false);
+  resolveFile(bytes);
+  await drain();
+  assert.equal(button(reopen(), "Raf taslağını uygula"), null);
+  select(saved);
+  await drain();
+  const confirm = button(reopen(), "Raf taslağını uygula").props.onClick;
+  assert.equal(button(reopen(), "Uygulanan rafı GLB olarak indir"), null);
+  confirm(); confirm();
+  assert.ok(button(reopen(), "Uygulanan rafı GLB olarak indir"));
+  button(reopen(), "Uygulanan ölçüleri boş komut alanına al").props.onClick();
+  const textbox = () => find(reopen(), node => node.type === "input" && node.props.type === "text");
+  assert.match(textbox().props.value, /300, 450 ve 600 mm/);
+  textbox().props.onChange({ currentTarget: { value: textbox().props.value.replace("450", "475") } });
+  button(reopen(), "Raf taslağını önizle").props.onClick();
+  button(reopen(), "Raf taslağını uygula").props.onClick();
+  assert.ok(find(reopen(), node => node.type === "rect" && node.props.width === 475));
+  button(reopen(), "Raf değişikliğini geri al").props.onClick();
+  assert.ok(find(reopen(), node => node.type === "rect" && node.props.width === 450));
+  assert.equal(find(reopen(), node => node.type === "rect" && node.props.width === 475), null);
 });

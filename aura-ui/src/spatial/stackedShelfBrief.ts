@@ -25,9 +25,24 @@ export function parseStackedShelfBrief(input: string): ShelfBrief {
     if (!Number.isFinite(exact) || Math.abs(exact - millimetres) > 1e-8 || millimetres < 100 || millimetres > 1500) return { kind: "bounds" };
     widths.push(millimetres);
   }
-  return { kind: "ready", draft: Object.freeze({ depth: DEPTH, thickness: THICKNESS, pitch: PITCH,
-    levels: Object.freeze(widths.map((width, index) => Object.freeze({
+  const draft = compileStackedShelfWidths(widths);
+  return draft ? { kind: "ready", draft } : { kind: "bounds" };
+}
+
+export function compileStackedShelfWidths(widths: readonly unknown[]): StackedShelf | null {
+  if (widths.length < 2 || widths.length > 5) return null;
+  const levels: ShelfLevel[] = [];
+  for (const width of widths) {
+    if (typeof width !== "number" || !Number.isSafeInteger(width) || width < 100 || width > 1500) return null;
+    const index = levels.length;
+    levels.push(Object.freeze({
       id: "raf-kat-" + (index + 1), label: "Kat " + (index + 1), width, height: index * PITCH + THICKNESS / 2,
-    }))),
-  }) };
+    }));
+  }
+  return Object.freeze({ depth: DEPTH, thickness: THICKNESS, pitch: PITCH, levels: Object.freeze(levels) });
+}
+
+export function formatStackedShelfBrief(draft: StackedShelf): string {
+  const widths = draft.levels.map(part => part.width);
+  return `${widths.length} katlı duvar rafı oluştur; ${widths.slice(0, -1).join(", ")} ve ${widths.at(-1)} mm genişlikleri ayrı adlandır.`;
 }

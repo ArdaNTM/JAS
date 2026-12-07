@@ -1,4 +1,6 @@
 import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { formatStackedShelfBrief } from "../spatial/stackedShelfBrief";
+import { readStackedShelfFile, saveStackedShelfFile } from "../spatial/stackedShelfFile";
 import { DrawerImageVisibility } from "./drawerImageVisibility";
 import { startGeometryHistory, stepGeometryRevision } from "../spatial/geometryRevisionHistory";
 import { applyStackedShelf, makeStackedShelf, parseStackedShelfBrief, previewStackedShelf, STACKED_SHELF_SAMPLE,
@@ -26,7 +28,7 @@ export default function LocalStackedShelf({ blocked = false, voiceDraft, onVoice
   const [history, setHistory] = useState(startGeometryHistory<StackedShelf>);
   const [input, setInput] = useState("");
   const [review, setReview] = useState<StackedShelfReview | null>(null);
-  const [voiceReview, setVoiceReview] = useState(false);
+  const [reviewSource, setReviewSource] = useState<"voice" | "file" | null>(null);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const panel = useRef<HTMLDetailsElement>(null);
@@ -40,7 +42,7 @@ export default function LocalStackedShelf({ blocked = false, voiceDraft, onVoice
   }, [visible, blocked]);
   useLayoutEffect(() => {
     if (visible && !blocked) return;
-    generation.current++; pending.current = null; setBusy(false); setReview(null); setVoiceReview(false); setInput(""); setStatus("");
+    generation.current++; pending.current = null; setBusy(false); setReview(null); setReviewSource(null); setInput(""); setStatus("");
   }, [visible, blocked]);
 
   useLayoutEffect(() => {
@@ -57,7 +59,7 @@ export default function LocalStackedShelf({ blocked = false, voiceDraft, onVoice
     const proposal = previewStackedShelf(history, voiceDraft);
     pending.current = proposal;
     setReview(proposal);
-    setVoiceReview(Boolean(proposal));
+    setReviewSource(proposal ? "voice" : null);
     setStatus(proposal ? "" : "Ses taslağındaki ölçüler uygulanan taslakla aynı.");
   }, [voiceDraft, onVoiceDraftUsed, visible, blocked, busy, history, input]);
 
@@ -65,7 +67,7 @@ export default function LocalStackedShelf({ blocked = false, voiceDraft, onVoice
   function cancel() {
     generation.current++;
     pending.current = null;
-    setReview(null); setVoiceReview(false); setBusy(false); setStatus("");
+    setReview(null); setReviewSource(null); setBusy(false); setStatus("");
   }
   function change(text: string) { if (open()) { cancel(); setInput(text); } }
   function preview() {
@@ -83,6 +85,38 @@ export default function LocalStackedShelf({ blocked = false, voiceDraft, onVoice
     setReview(next);
     if (!next) setStatus("Bu ölçüler uygulanan taslakla aynı.");
   }
+  function downloadLocal(blob: Blob, name: string) {
+    const url = URL.createObjectURL(blob);
+    try {
+      const a = document.createElement("a");
+      a.href = url; a.download = name; a.click();
+    } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  }
+  async function openFile(file: File) {
+    if (!open()) return;
+    cancel();
+    const token = generation.current;
+    const valid = () => generation.current === token && open();
+    setBusy(true);
+    const geometry = await readStackedShelfFile(file);
+    if (!valid()) return;
+    setBusy(false);
+    if (!geometry) { setStatus("Raf proje dosyası okunamadı. AURA'nın 1 KiB'a kadar olan raf JSON dosyasını seç."); return; }
+    const proposal = previewStackedShelf(history, geometry);
+    pending.current = proposal;
+    setReview(proposal);
+    setReviewSource(proposal ? "file" : null);
+    if (!proposal) setStatus("Dosyadaki ölçüler uygulanan taslakla aynı.");
+  }
+  function saveFile() {
+    if (!open() || !history.current || pending.current || review || busy) return;
+    try {
+      const file = saveStackedShelfFile(history.current);
+      if (!file) throw new Error("invalid project");
+      downloadLocal(file, "aura-katli-duvar-rafi.json");
+      setStatus("Düzenlenebilir raf projesi JSON olarak hazırlandı.");
+    } catch { setStatus("Raf projesi dosyası hazırlanamadı."); }
+  }
   async function save() {
     if (!open() || !history.current || pending.current || review || busy) return;
     const token = ++generation.current;
@@ -93,11 +127,7 @@ export default function LocalStackedShelf({ blocked = false, voiceDraft, onVoice
       if (!valid()) return;
       const bytes = await exportCreativeGlb(makeStackedShelf(history.current));
       if (!valid()) return;
-      const url = URL.createObjectURL(new Blob([bytes], { type: GLB_MEDIA_TYPE }));
-      try {
-        const a = document.createElement("a");
-        a.href = url; a.download = "aura-katli-duvar-rafi.glb"; a.click();
-      } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
+      downloadLocal(new Blob([bytes], { type: GLB_MEDIA_TYPE }), "aura-katli-duvar-rafi.glb");
       setStatus("Uygulanan raf taslağı GLB olarak hazırlandı.");
     } catch { if (valid()) setStatus("Raf taslağının GLB dosyası hazırlanamadı."); }
     finally { if (valid()) setBusy(false); }
@@ -113,8 +143,15 @@ export default function LocalStackedShelf({ blocked = false, voiceDraft, onVoice
       </label>
       <button type="button" className="astral-pill" onClick={() => change(STACKED_SHELF_SAMPLE)}>Örnek komutu doldur</button>
       <button type="button" className="astral-pill" disabled={!input.trim()} onClick={preview}>Raf taslağını önizle</button>
+      <label className="block">Düzenlenebilir raf projesi aç (.json)
+        <input type="file" accept=".json,application/json" onChange={event => {
+          const selected = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (selected) void openFile(selected);
+        }} />
+      </label>
       {review && <section aria-label="Uygulanmamış raf taslağı">
-        <p>{voiceReview ? "İncelenen Türkçe ses metninden hazırlandı. " : ""}Her kat ayrı parçadır. Henüz uygulanmadı.</p>
+        <p>{reviewSource === "voice" ? "İncelenen Türkçe ses metninden hazırlandı. " : reviewSource === "file" ? "Yerel raf proje dosyasından hazırlandı. " : ""}Her kat ayrı parçadır. Henüz uygulanmadı.</p>
         <StackedShelfFront draft={review.draft} />
         <button type="button" className="astral-pill" onClick={() => {
           if (!open() || pending.current !== review || review.base !== history) return;
@@ -128,9 +165,16 @@ export default function LocalStackedShelf({ blocked = false, voiceDraft, onVoice
           if (!open() || pending.current) return;
           cancel(); setHistory(current => stepGeometryRevision(current, "undo"));
         }}>Raf değişikliğini geri al</button>
+        <button type="button" className="astral-pill" disabled={Boolean(review) || Boolean(input.trim())} onClick={() => {
+          if (!history.current || pending.current || input.trim()) return;
+          change(formatStackedShelfBrief(history.current));
+        }}>Uygulanan ölçüleri boş komut alanına al</button>
+        {input.trim() && <button type="button" className="astral-pill" onClick={() => change("")}>Yazılı komutu temizle</button>}
+        <button type="button" className="astral-pill" disabled={Boolean(review)} onClick={saveFile}>Düzenlenebilir raf projesini kaydet</button>
         <button type="button" className="astral-pill" disabled={Boolean(review)} onClick={() => void save()}>Uygulanan rafı GLB olarak indir</button>
       </section>}
     </fieldset>
+    {busy && <button type="button" className="astral-pill" onClick={cancel}>Hazırlığı iptal et</button>}
     <p role="status">{status}</p>
   </details>;
 }
