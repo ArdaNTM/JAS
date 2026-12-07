@@ -11,6 +11,7 @@ import { exportCreativeGlb } from "../src/components/creativeGlb.ts";
 
 const spoken = "AURA, parça planı: Mavi kutu kırk çarpı yirmi çarpı otuz milimetre, merkez sıfır çarpı on çarpı sıfır milimetre. Sonraki parça: sarı silindir yirmi çarpı yirmi beş milimetre, merkez eksi beş çarpı otuz iki virgül beş çarpı sıfır milimetre.";
 const canonical = "mavi kutu 40 × 20 × 30 mm; merkez 0 × 10 × 0 mm\nsarı silindir 20 × 25 mm; merkez -5 × 32,5 × 0 mm";
+const named = "AURA, parça planı: Mavi kutunun genişliği kırk, yüksekliği yirmi, derinliği otuz milimetre; merkezi X sıfır, Y on, Z sıfır milimetre. Sonraki parça: sarı silindirin çapı yirmi, yüksekliği yirmi beş milimetre; merkezi X eksi beş, Y otuz iki virgül beş, Z sıfır milimetre.";
 const misheard = spoken.replace("milimetre", "santimetre");
 
 test("reviewed plans require one bounded Turkish instruction and explicit units/centers", () => {
@@ -27,8 +28,24 @@ test("reviewed plans require one bounded Turkish instruction and explicit units/
     spoken.split(". Sonraki")[0], "a".repeat(851)]) assert.equal(canonicalReviewedPrimitivePlan(bad), null, bad);
 });
 
+test("spoken physical dimensions and labeled centers keep natural Turkish briefs bounded", () => {
+  assert.equal(canonicalReviewedPrimitivePlan(named), canonical);
+  assert.equal(canonicalReviewedPrimitivePlan(named.replaceAll(",", " ").replaceAll(";", " ")), canonical);
+  assert.equal(canonicalReviewedPrimitivePlan(named.replace("eksi beş", "eksi sıfır virgül sıfır beş")), canonical.replace("-5", "-0,05"));
+  assert.equal(canonicalReviewedPrimitivePlan(named.split(". Sonraki")[0] + ". Sonraki" + spoken.split(". Sonraki")[1]), canonical);
+  for (const bad of [named.replace("yüksekliği yirmi,", ""),
+    named.replace("Y on, Z sıfır", "Z sıfır, Y on"), named.replace("Y on, Z sıfır", "Y on, Y sıfır"),
+    named.replace("X sıfır, Y on, Z sıfır", "X sıfır, Y on"), named.replace("X sıfır", "X eksi üç yüz"),
+    named.replace("derinliği otuz milimetre", "derinliği otuz santimetre"),
+    named.replace("genişliği kırk", "genişliği eksi kırk"),
+    named.replace("derinliği otuz", "derinliği otuz, derinliği iki"),
+    named.replace("yüksekliği yirmi,", "yüksekliği yirmi milimetre,"),
+    named + " Sonra dışa aktar.", named.replace("X sıfır", "X sıfır\t"),
+    named + named]) assert.equal(canonicalReviewedPrimitivePlan(bad), null, bad);
+});
+
 test("synthetic capture correction reaches preview, explicit application, real GLB reopen and undo", async () => {
-  const review = stageVoiceReview(null, misheard, "microphone");
+  const review = stageVoiceReview(null, named.replace("milimetre", "santimetre"), "microphone");
   assert.equal(canonicalReviewedPrimitivePlan(review.text), null);
   const normalized = canonicalReviewedPrimitivePlan(review.text.replace("santimetre", "milimetre"));
   const blank = emptyPlanHistory();
@@ -70,6 +87,8 @@ test("actual Turkish transcript review button is opt-in and disabled during busy
       onDiscard() {}, onShortcut() {}, onPrimitivePreview() { assert.fail("SSR cannot hand off"); },
     }));
     assert.doesNotMatch(render(misheard, false), /3B parça planını önizle/);
+    assert.match(render(named, false), /class="astral-pill">3B parça planını önizle/);
+    assert.match(render(named, true), /disabled="">3B parça planını önizle/);
     assert.match(render(spoken, false), /class="astral-pill">3B parça planını önizle/);
     assert.match(render(spoken, true), /disabled="">3B parça planını önizle/);
     const html = renderToStaticMarkup(createElement(Plan, { voiceInput: canonical, onVoiceInputUsed() {} }));
