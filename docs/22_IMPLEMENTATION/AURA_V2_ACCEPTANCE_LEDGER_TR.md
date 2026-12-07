@@ -247,3 +247,7 @@ Ayrı taslakta iki doğrulanmış kaynak ağacı bir araya gelir: yerel parça k
 ### Tek seferlik yerel mikrofon hazırlığını iptal etme
 
 Masaüstünde veya HUD'da tek seferlik mikrofon isteği, izin beklerken ve kayıt başlama bildirimi gelene kadar “Mikrofon açılışını iptal et” olarak gösterilir. İptal tarayıcının izin penceresini yönetmez; geç izin gelirse AURA ilgili akışı kapatır ve eski kayıt metne dönüştürülmez. Uygulama içinde bekleyen tek seferlik istek, sürekli dinleme, karşılıklı sesin iki başlangıç biçimi ve tekrar oynatmayı engeller; HUD'da “Hey AURA” dinlemesiyle çakışmaz. Yeniden açılan kayıt yalnız kendi Durdur işlemiyle yerel tanımaya gider. Üretim kancası ve düğme sentetik izin, kayıt ve geç olaylarla sınandı; canlı Windows ve tarayıcı izin arayüzü kabulü bekliyor.
+
+### Astral HUD: ekran okuma izninin Türkçe anlatımı
+
+Masaüstü katmanı, tek bir ekran okumasına onay vermeyi süreli oturumdan ayırır. Oturum için 90 saniye ve üç okuma sınırı, kullanım sırasında kalan haklar ve ayrı kapatma düğmesi görünür. Ses tek başına yeni ekran okuma izni vermez. Model tahmini, kaynak görsel, temsili çizim ve salt okunur görev özeti Türkçe ayrılır; hizmetin ham hata metni ve doğrulayıcı telemetrisi gösterilmez. Üretim HUD'ının olay işlevleri, sentetik isteklerle tek onay, izin reddi, oturum sınırı ve iptal için sınandı. İzin akışı ve uç noktalar değişmedi; canlı Windows ve erişilebilirlik kabulü bekliyor.

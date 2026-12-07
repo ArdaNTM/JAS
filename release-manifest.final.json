@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T00:36:40.027458+00:00",
-  "git_commit": "8164859f40e3ca3c8cb70a75c0dde1ae17d7092d",
+  "generated_at": "2026-12-07T01:07:35.962597+00:00",
+  "git_commit": "f901aedea7b8a08b1670652e85ddf15eb27174d7",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:48134dde7f61bd9d5a0686343091b6c195da13ae01c68f3b376a57022a7b357a",
-  "file_count": 742,
+  "release_digest": "sha256:a9ecab9b6a8631b0ea88eb06d6b5291a3a63c975ef611afaacd5387599c6b347",
+  "file_count": 743,
   "files": [
     {
       "path": ".gitattributes",
@@ -178,7 +178,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralAttestorHealth.tsx",
-      "sha256": "8297e97fa144ad732b8465b0200df88785fe925de0b37504e4cbf5d6a80866dd"
+      "sha256": "8a5c06e05f2cab0e3a2463981e5d07ddfadd5cb4d4747e6d63d9d60d0f30b9ba"
     },
     {
       "path": "aura-ui/src/components/astralCalmSession.ts",
@@ -331,6 +331,10 @@
     {
       "path": "aura-ui/src/components/HudGameStudio.tsx",
       "sha256": "fcf0bbf8aa32cd6f8857779ad6206300c7828944b786041e7b69207f220b76fb"
+    },
+    {
+      "path": "aura-ui/src/components/hudTurkishCopy.ts",
+      "sha256": "90786e95157f3305255303bd4ed87362a7f1bf67fe0e44b6df2958330ec48286"
     },
     {
       "path": "aura-ui/src/components/LampArrangementControls.tsx",
@@ -726,7 +730,7 @@
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "a3c5fc83c236e63475c98dab8495e494b0c87e9d9e26e0ba1c2d12a9e9d19fd1"
+      "sha256": "89f419b0104a31e214a4c2e3d7cbd9984716db3fcf9ad8535c69c8e24bec4249"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
@@ -1134,7 +1138,7 @@
     },
     {
       "path": "aura-ui/tests/aura-hud-shell.test.mjs",
-      "sha256": "9e560434fa32510450acaa2af3d2d8b45d81a85a077197f2a7fa49aa10e0aae0"
+      "sha256": "a4a62ebe7fdd6136abb0329bae88404fd9d6e2d76a6983f0cf5e77c67ebfb79f"
     },
     {
       "path": "aura-ui/tests/recovery-shell.test.mjs",

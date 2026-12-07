@@ -1,0 +1,123 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
+import * as copy from "../src/components/hudTurkishCopy.ts";
+
+function compile(path, require, bindings = {}) {
+  const { outputText } = ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  });
+  const result = { exports: {} };
+  new Function("require", "module", "exports", ...Object.keys(bindings), outputText)
+    (require, result, result.exports, ...Object.values(bindings));
+  return result.exports;
+}
+
+const jsx = (type, props) => ({ type, props });
+const jsxRuntime = { jsx, jsxs: jsx, Fragment: Symbol("Fragment") };
+const show = node => Array.isArray(node) ? node.map(show).join("") :
+  node?.props ? show(node.props.children) : (typeof node === "string" || typeof node === "number") ? String(node) : "";
+function find(node, condition) {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const match = find(child, condition);
+      if (match) return match;
+    }
+  } else if (node?.props) {
+    if (condition(node)) return node;
+    return find(node.props.children, condition);
+  }
+  return null;
+}
+const button = (tree, title) => find(tree, node => node.type === "button" && show(node) === title);
+const flush = () => new Promise(resolve => setImmediate(resolve));
+
+test("production HUD explains scope, keeps explicit consent, and never shows raw screen faults", async () => {
+  const scene = { primary: true, interactive: true, displayId: 1, bounds: null, regions: [], panels: [
+    { id: "vision", displayId: 1, x: 10, y: 10, kind: "vision · unverified", title: "Mavi ev", copy: "Model sonucu", media: null },
+  ] };
+  const state = [scene, true, "Mavi ev", "Nesne nedir?", false, "", {
+    state: "STOPPED", scanned_candidates: 0, queued_packages: 1, active_count: 0,
+    attestor_health: { state: "ERROR", last_error: "RAW_PRIVATE_ERROR" },
+  }];
+  const refs = [], calls = [], queue = [], panels = [];
+  let i = 0, j = 0, directive;
+  const react = {
+    useCallback: fn => fn,
+    useEffect() {}, // EventSource/OS bridge intentionally not started.
+    useState(initial) {
+      const n = i++;
+      if (!(n in state)) state[n] = initial;
+      return [state[n], value => { state[n] = typeof value === "function" ? value(state[n]) : value; }];
+    },
+    useRef(initial) { return refs[j++] ??= { current: initial }; },
+  };
+  const aw = () => ({ available: true, state: "idle", message: "" });
+  const stubs = { default: () => null };
+  const attestor = compile("../src/components/AstralAttestorHealth.tsx", name => {
+    assert.equal(name, "react/jsx-runtime"); return jsxRuntime;
+  });
+  const modules = {
+    react, "react/jsx-runtime": jsxRuntime, "./hud.css": {},
+    "./components/OneWayRecordControl": stubs, "./components/ContinuousListenControl": stubs,
+    "./voice/useAuraVoice": { useAuraVoice(fn) { directive = fn; return aw(); } },
+    "./voice/useContinuousAuraVoice": { useContinuousAuraVoice: aw },
+    "./components/DynamicHologram3D": stubs, "./components/HudGameStudio": stubs,
+    "./components/creativeScenes": { classifyCreativeScene: () => null },
+    "./api/client": {}, "./components/AstralAttestorHealth": attestor, "./components/hudTurkishCopy": copy,
+  };
+  const app = compile("../src/HudOverlay.tsx", name => {
+    assert.ok(Object.hasOwn(modules, name), name); return modules[name];
+  }, {
+    window: { auraDesktop: { async hudSetRegions(regions) { assert.deepEqual(regions, []); },
+      async hudPublishPanel(panel) { panels.push(panel); } } },
+    async fetch(path, options) {
+      calls.push({ path, data: JSON.parse(options.body), credentials: options.credentials });
+      const reply = queue.shift();
+      assert.ok(reply, path);
+      return { status: reply.status ?? 200, ok: !reply.status, json: async () => {
+        assert.ok(!reply.status, "raw error body is not needed for a user-facing message");
+        return reply.data;
+      } };
+    },
+  });
+  const render = () => { i = j = 0; return app.default(); };
+  let output = render();
+  assert.match(show(output), /Model tahmini · Doğrulanmadı/);
+  assert.match(show(output), /Doğrulayıcı: Tarama hatası/);
+  assert.match(show(output), /90 saniye ve 3 ekran okumasıyla sınırlıdır/);
+  assert.doesNotMatch(JSON.stringify(output), /RAW_PRIVATE_ERROR|TRUSTED SESSION|ATTESTOR|UNTRUSTED/);
+  directive("Ekranı oku");
+  assert.equal(calls.length, 0);
+  assert.match(show(render()), /tek okumayı onayla veya süreli oturum aç/);
+
+  queue.push({ status: 403 });
+  button(render(), "Bu ekran okumasına onay ver").props.onClick();
+  await flush();
+  assert.deepEqual(calls.shift(), {
+    path: "/api/hud/screen/read", data: { prompt: "Ekranı oku", confirmed: true }, credentials: "same-origin",
+  });
+  assert.match(show(find(render(), node => node.props.role === "alert")), /Ekran okunamadı. Bu işlem için izin verilemedi/);
+
+  queue.push({ data: { token: "scoped-token", expires_in: 90, captures_remaining: 3 } });
+  button(render(), "Süreli ekran okuma oturumu aç").props.onClick();
+  await flush();
+  assert.deepEqual(calls.shift().data, { confirmed: true });
+  assert.match(show(render()), /3 okuma hakkı kaldı/);
+  queue.push({ data: { description: "Sentetik ekran sonucu", regions: [], bounding_boxes_verified: false } });
+  button(render(), "Oturum izniyle ekranı oku").props.onClick();
+  await flush();
+  assert.equal(calls.shift().data.trusted_session_token, "scoped-token");
+  assert.match(show(render()), /2 okuma hakkı kaldı/);
+  assert.equal(panels[0].title, "Yerel ekran incelemesi");
+
+  queue.push({ data: { status: "revoked" } });
+  button(render(), "Ekran okuma oturumunu kapat").props.onClick();
+  await flush();
+  assert.deepEqual(calls.shift(), {
+    path: "/api/hud/session/revoke", data: { token: "scoped-token" }, credentials: "same-origin",
+  });
+  assert.ok(button(render(), "Bu ekran okumasına onay ver"));
+  assert.equal(calls.length, 0);
+});
