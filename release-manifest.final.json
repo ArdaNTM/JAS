@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T19:07:10.492765+00:00",
-  "git_commit": "1697f995d4babe04fd18d41d5a7c9498497eea56",
+  "generated_at": "2026-12-07T19:35:00.580038+00:00",
+  "git_commit": "9c3bae44cee0bf10d5a710160990ef588e5e331b",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:4e0eab7271ae9b0ebe3e2e6acb3262e1e8258d081a98603e205bca191f23e49b",
+  "release_digest": "sha256:f88290616db8fd011457f351402b2386628f8a76b1cc7cbd4704cbce52c69ed7",
   "file_count": 775,
   "files": [
     {
@@ -446,7 +446,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalGlbPreview.tsx",
-      "sha256": "6dbd3be91a712e11dd1ad96c55cebeef5b78c8e33d4434b62ac47b09faaa10b3"
+      "sha256": "4f23cf9f6d135a547a7f7b8b85a283de3e0dc77031d97144beb2167a4fb52730"
     },
     {
       "path": "aura-ui/src/components/LocalHingedBoxMotion.tsx",
@@ -966,7 +966,7 @@
     },
     {
       "path": "aura-ui/src/spatial/localGlbPreview.ts",
-      "sha256": "ad92602046f7c45e8082e9c759f4a9a8b4a5a7efcb45e428e194b238f8416d2e"
+      "sha256": "bb1480d799304bf6f1ce0014f6e1fd3df18db309adc4871ae3ecc5e8d58047cb"
     },
     {
       "path": "aura-ui/src/spatial/localHandInference.ts",
