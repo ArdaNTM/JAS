@@ -168,7 +168,18 @@ export function generateTaskPlan(
         directive,
       }),
     },
-  );
+  ).catch((error: unknown) => {
+    // Core's protected plan route fails closed before it reaches the planner.
+    // Its separate readiness endpoint can still report a healthy model.
+    if (error instanceof AuraApiError && error.status === 503 && error.code === "http_error"
+        && (error.details === "HTTP authentication is not configured" || error.details === "HTTP principal is not configured")) {
+      throw new AuraApiError(
+        "Görev planlama kullanılamıyor: Core ile arayüz arasındaki kimlik doğrulaması ayarlanmamış. Yerel 3B örnekleri kullanabilirsin.",
+        error.status, error.code, false, error.requestId, error.details,
+      );
+    }
+    throw error;
+  });
 }
 
 export function createTask(
