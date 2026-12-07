@@ -95,6 +95,7 @@ const rows = [
   ["ES-094", "düzenleme", "otomatik", "Açılı iki kollu oyuncak robot", "Sol kolu yüzde yirmi uzat; düzenlenebilir dosyayı aç; geri al ve yinele.", "Yalnız sol kolun uzunluğu değişir; omuz ve açılar sabit, dosya ve gerçek GLB bunu korur.", "Yerel sürümlü dosya, dört bağımsız GLB, parça kimlikleri ve eksen ölçüleri"],
   ["ES-095", "montaj", "otomatik", "Ayrık kutu ve silindirli kompozisyon", "Silindiri 6,25 mm X merkezli kutuya göre aynala, onayla ve geri al.", "Yeni parça X −37,6 mm'de olmalı. Kaynak ölçüleri, renk ve kimlikler korunmalı. Gizli veya eski öneri uygulanmamalı.", "Gerçek Türkçe panel yordamları ve iki bağımsız yeniden açılan GLB"],
   ["ES-096", "biçim", "otomatik", "Simetrik kopyası olan yerel kompozisyon", "Geri alma geçmişiyle kaydet, yeni panelde incele, açıkça geri yükle ve geri al.", "Yerel sürüm 2 dosyasıyla dört parça ve iki adım korunmalı. İlk geri alma üç özgün parçayı getirmeli.", "Gerçek panelin yerel JSON kopyası ve bağımsız yeniden açılan iki GLB"],
+  ["ES-097", "ses", "otomatik", "Ayrık kutu ve silindirli kompozisyon", "Seçili parçayı X ekseninde eksi üç virgül on yedi milimetre kaydır; yazılı komutla ve incelenen ses metniyle önizle, açıkça uygula ve geri al.", "Onaydan önce geometri sabit; yalnız seçili parçanın X merkezi 46,93 mm olur, geri alma 50,1 mm'yi getirir. Geçersiz seçim ve eski onay reddedilir.", "Gerçek Türkçe arayüz yordamları ve iki bağımsız yeniden açılan GLB"],
 ];
 
 export const engineeringTasks = Object.freeze(rows.map(([id, area, evidence, fixture, input, check, artifact]) =>

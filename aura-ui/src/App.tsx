@@ -33,7 +33,7 @@ import ChatTranscript, { type ChatTurn } from "./components/ChatTranscript";
 import EvolutionReviewPanel from "./components/EvolutionReviewPanel";
 import SemanticIntentReview from "./components/SemanticIntentReview";
 import { parseLocalPanelIntent } from "./components/localPanelIntent";
-import { canonicalReviewedPrimitivePlan, parsePrimitiveFaceGapText, type ScopedFaceGapText, type ScopedPrimitiveVoicePart } from "./spatial/primitiveVoicePlan";
+import { canonicalReviewedPrimitivePlan, parsePrimitiveFaceGapText, parsePrimitiveAxisOffsetText, type ScopedAxisOffsetText, type ScopedFaceGapText, type ScopedPrimitiveVoicePart } from "./spatial/primitiveVoicePlan";
 import { emptyPlanHistory, type PlanHistory } from "./spatial/localPrimitivePlan";
 import type { ShelfDimensionCommand } from "./spatial/deskShelfCommand";
 import LocalAsteroidPreview from "./components/LocalAsteroidPreview";
@@ -249,6 +249,10 @@ export default function App() {
   const primitiveHistoryRef = useRef(primitiveHistory);
   const [primitiveVoicePart, setPrimitiveVoicePart] = useState<ScopedPrimitiveVoicePart | null>(null);
   const [faceGapText, setFaceGapText] = useState<ScopedFaceGapText | null>(null);
+  const [axisOffsetText, setAxisOffsetText] = useState<ScopedAxisOffsetText | null>(null);
+  const consumeAxisOffsetText = useCallback((draft: ScopedAxisOffsetText) => {
+    setAxisOffsetText(current => current === draft ? null : current);
+  }, []);
   const consumeFaceGapText = useCallback((draft: ScopedFaceGapText) => {
     setFaceGapText(current => current === draft ? null : current);
   }, []);
@@ -263,6 +267,7 @@ export default function App() {
     setStackedShelfVoice(current => current === draft ? null : current);
   }, []);
   const closeDrawer = useCallback(() => {
+    setAxisOffsetText(null);
     setStackedShelfVoice(null); setShelfVoiceInput(null); setPrimitiveVoiceInput(null); setPrimitiveVoicePart(null); setFaceGapText(null); setDrawer(false);
   }, []);
   const consumePrimitiveVoicePart = useCallback((input: ScopedPrimitiveVoicePart) => {
@@ -1353,6 +1358,11 @@ export default function App() {
                 || primitiveHistoryRef.current !== draft.base) return;
             setPrimitiveVoicePart(draft); setVoiceReview(null); showDrawer("image");
           }}
+          onAxisOffsetText={draft => {
+            if (!voiceReview || blocked || drawer || voiceReview.primitiveBase !== draft.base
+                || primitiveHistoryRef.current !== draft.base || !parsePrimitiveAxisOffsetText(draft.text)) return;
+            setAxisOffsetText(draft); setVoiceReview(null); showDrawer("image");
+          }}
           onFaceGapText={draft => {
             if (!voiceReview || blocked || drawer || voiceReview.primitiveBase !== draft.base
                 || primitiveHistoryRef.current !== draft.base || !parsePrimitiveFaceGapText(draft.text)) return;
@@ -1550,6 +1560,7 @@ export default function App() {
           onShelfVoiceInputUsed={input => setShelfVoiceInput(current => current === input ? null : current)}
           primitiveVoiceInput={primitiveVoiceInput} onPrimitiveVoiceInputUsed={consumePrimitiveVoiceInput}
           appliedHistory={primitiveHistory} onHistoryChange={commitPrimitiveHistory}
+          axisOffsetText={axisOffsetText} onAxisOffsetTextUsed={consumeAxisOffsetText}
           faceGapText={faceGapText} onFaceGapTextUsed={consumeFaceGapText}
           voicePart={primitiveVoicePart} onVoicePartUsed={consumePrimitiveVoicePart} blocked={blocked} />,
         games: <LocalAsteroidPreview />,

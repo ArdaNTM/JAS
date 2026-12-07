@@ -72,3 +72,19 @@ export function parsePrimitiveFaceGapText(raw: string): string | null {
     : parseTurkishMeasure(found[1]);
   return value !== null && !value.startsWith("-") && Number(value.replace(",", ".")) <= 50 ? value : null;
 }
+
+export type ScopedAxisOffsetText = Readonly<{ base: PlanHistory; text: string }>;
+
+/** The local editor supplies the selected part. The utterance never chooses a target by inference. */
+export function parsePrimitiveAxisOffsetText(raw: string): { axis: "X" | "Y" | "Z"; distance: string } | null {
+  if (!raw || raw.length > 120 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(raw)) return null;
+  const clean = raw.normalize("NFC").toLocaleLowerCase("tr-TR").trim().replace(/ +/gu, " ")
+    .replace(/^(?:hey )?aura(?: *[,.:] *| +)/u, "").replace(/^lütfen /u, "").replace(/[.!?]$/u, "");
+  const found = /^seçili parçayı ([xyz]) ekseninde (.+?) (?:mm|milimetre) (?:kaydır|taşı)$/u.exec(clean);
+  if (!found) return null;
+  const quantity = found[2].replace(/^(?:artı |\+(?=[0-9]))/u, "");
+  const distance = parseTurkishMeasure(quantity);
+  if (distance === null || (quantity !== found[2] && distance.startsWith("-")) || Number(distance.replace(",", ".")) === 0) return null;
+  const axis = found[1] === "x" ? "X" : found[1] === "y" ? "Y" : "Z";
+  return { axis, distance };
+}

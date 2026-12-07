@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import * as voice from "../src/spatial/primitiveVoicePlan.ts";
 import * as plan from "../src/spatial/localPrimitivePlan.ts";
 import * as viewport from "../src/spatial/primitiveViewportPick.ts";
 import * as project from "../src/spatial/primitivePlanProject.ts";
@@ -28,6 +29,7 @@ function productionPanel() {
   });
   const state = [], refs = [], mod = { exports: {} };
   let s, r, visible;
+  const consumed = new Set();
   const jsx = (type, props) => ({ type, props });
   const noop = () => null;
   const downloads = [], blobs = new Map();
@@ -44,7 +46,14 @@ function productionPanel() {
     const deps = {
       "react/jsx-runtime": { jsx, jsxs: jsx },
       react: {
-        useContext: () => visible, useEffect: noop, useLayoutEffect(effect) { effect(); },
+        useContext: () => visible,
+        useEffect(effect, dependencies) {
+          const draft = dependencies?.[0];
+          if (draft && typeof dependencies[1] === "function" && typeof draft.text === "string" &&
+              voice.parsePrimitiveAxisOffsetText(draft.text) && !consumed.has(draft)) {
+            consumed.add(draft); effect();
+          }
+        }, useLayoutEffect(effect) { effect(); },
         useState(initial) { const i = s++; if (!(i in state)) state[i] = typeof initial === "function" ? initial() : initial;
           return [state[i], value => { state[i] = typeof value === "function" ? value(state[i]) : value; }]; },
         useRef(initial) { const i = r++; if (!(i in refs)) refs[i] = { current: initial }; return refs[i]; },
@@ -53,7 +62,7 @@ function productionPanel() {
       "./PrimitiveInteractiveView": { default: noop },
       "./PrimitivePairInspection": { default: noop },
       "./drawerImageVisibility": { DrawerImageVisibility: {} },
-      "../spatial/localPrimitivePlan": plan, "../spatial/primitiveVoicePlan": {},
+      "../spatial/localPrimitivePlan": plan, "../spatial/primitiveVoicePlan": voice,
       "../spatial/primitiveViewportPick": viewport, "../spatial/primitivePlanProject": project,
     };
     assert.ok(id in deps, id);
@@ -222,5 +231,108 @@ export async function checkPrimitivePortableAssembly({ beforeRestore, afterResto
     assert.deepEqual(current, original);
     return { version: 2, bytes: blob.size, undoSteps: approved.past.length, hiddenApplyRejected: true,
       restoredParts: restored.size, undoneParts: previous.size, mirroredCenter: restored.get("parca-4") };
+  } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+}
+
+export async function checkPrimitiveRelativeAxis({ whilePreviewed } = {}) {
+  const original = make(brief.replace("50,1 × 13 × -4,25", "50,1 × 12 × -4,25"));
+  let current = original, writes = 0, pending = null;
+  const spoken = "Seçili parçayı X ekseninde eksi üç virgül on yedi milimetre kaydır";
+  const acceptHandoff = draft => { assert.equal(draft, pending); pending = null; };
+  const panel = productionPanel();
+  const render = (open = true, blocked = false) => panel.render({
+    blocked, axisOffsetText: pending, onAxisOffsetTextUsed: acceptHandoff, appliedHistory: current, onHistoryChange(next) { writes++; current = next; },
+  }, open);
+  const change = (label, type, value) => find(find(render(), node => node.type === "label" && content(node).startsWith(label)),
+    node => node.type === type).props.onChange({ currentTarget: { value } });
+  const click = title => button(render(), title).props.onClick();
+  const fill = value => {
+    change("Düzenlenecek parça", "select", "parca-2");
+    change("Taşıma ekseni", "select", "X");
+    change("Merkezden kaydırma", "input", value);
+  };
+  fill("-43,85");
+  click("Taşımayı önizle");
+  assert.match(content(render()), /Yeni konumda parçanın dış sınırları başka bir parçayla çakışıyor/);
+  assert.equal(button(render(), "Taşımayı uygula"), null);
+  fill("−3,17");
+  click("Taşımayı önizle");
+  assert.match(content(render()), /Parça 2 · X merkezi: 50,1 mm → 46,93 mm/);
+  const stale = button(render(), "Taşımayı uygula").props.onClick;
+  change("Merkezden kaydırma", "input", "-2");
+  stale();
+  assert.equal(writes, 0);
+  fill("−3,17");
+  click("Taşımayı önizle");
+  const hidden = button(render(), "Taşımayı uygula").props.onClick;
+  render(false);
+  hidden();
+  assert.equal(writes, 0);
+  fill("−3,17");
+  click("Taşımayı önizle");
+  const blocked = button(render(), "Taşımayı uygula").props.onClick;
+  const shifted = find(render(true, true), node => node.type === "fieldset" && content(node).startsWith("Parçayı bir eksen boyunca taşı"));
+  assert.equal(shifted.props.disabled, true);
+  blocked();
+  assert.equal(writes, 0);
+  fill("−3,17");
+  click("Taşımayı önizle");
+  change("Türkçe parça düzenleme komutu", "input", spoken);
+  click("Parça değişikliğini önizle");
+  assert.match(content(render()), /Parça 2 · X merkezi: 50,1 mm → 46,93 mm/);
+  const oldTyped = button(render(), "Taşımayı uygula").props.onClick;
+  change("Düzenlenecek parça", "select", "");
+  oldTyped();
+  assert.equal(writes, 0);
+  pending = { base: { ...original }, text: spoken };
+  render(); render();
+  assert.equal(button(render(), "Seçili parçanın sesli taşımasını önizle"), null);
+  pending = { base: original, text: spoken };
+  render(); render();
+  assert.equal(button(render(), "Seçili parçanın sesli taşımasını önizle").props.disabled, true);
+  change("Düzenlenecek parça", "select", "parca-2");
+  const retiredHandoff = button(render(), "Seçili parçanın sesli taşımasını önizle").props.onClick;
+  change("Düzenlenecek parça", "select", "parca-3");
+  retiredHandoff();
+  assert.equal(button(render(), "Taşımayı uygula"), null);
+  change("Düzenlenecek parça", "select", "parca-2");
+  click("Seçili parçanın sesli taşımasını önizle");
+  assert.match(content(render()), /Parça 2 · X merkezi: 50,1 mm → 46,93 mm/);
+  assert.equal(writes, 0);
+  await whilePreviewed?.();
+  assert.equal(current, original);
+  const confirm = button(render(), "Taşımayı uygula").props.onClick;
+  confirm(); confirm();
+  assert.equal(writes, 1);
+  const old = globalThis.FileReader;
+  globalThis.FileReader = class {
+    readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+  };
+  async function reopen(count) {
+    click("Uygulanan modeli GLB olarak indir");
+    for (let attempt = 0; attempt < 60 && panel.downloads.length < count; attempt++) await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(panel.downloads.length, count);
+    const { blob } = panel.downloads[count - 1];
+    const { scene } = await new GLTFLoader().parseAsync(await blob.arrayBuffer(), "");
+    const rows = new Map(), mm = n => Math.round(n * 1e5) / 100;
+    scene.traverse(mesh => { if (mesh.isMesh) rows.set(mesh.userData.primitivePartId, {
+      center: mesh.position.toArray().map(mm),
+      bounds: new Box3().setFromObject(mesh, true).getSize(new Vector3()).toArray().map(mm),
+      color: mesh.material.color.getHexString(),
+    }); });
+    return rows;
+  }
+  try {
+    const moved = await reopen(1);
+    assert.deepEqual([...moved.keys()], ["parca-1", "parca-2", "parca-3"]);
+    assert.deepEqual(moved.get("parca-2").center, [46.93, 12, -4.25]);
+    click("Son uygulamayı geri al");
+    const undone = await reopen(2);
+    assert.equal(writes, 2);
+    assert.deepEqual(undone.get("parca-2"), { ...moved.get("parca-2"), center: [50.1, 12, -4.25] });
+    for (const id of ["parca-1", "parca-3"]) assert.deepEqual(moved.get(id), undone.get(id));
+    return { selectedPart: "parca-2", axis: "X", offsetMm: -3.17, appliedCenter: moved.get("parca-2").center,
+      undoCenter: undone.get("parca-2").center, typedMatchesReviewedSpeech: true, explicitApply: true,
+      staleOrMissingSelectionRejected: true, neighborsUnchanged: true };
   } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
 }
