@@ -69,8 +69,13 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
           ) : (<>
             <button type="button" disabled={!voice.eventConnected || voice.starting || conversationStartBlocked || replayActive}
               onClick={startConversation} className="astral-pill">Karşılıklı sohbet başlat</button>
-            <button type="button" disabled={!voice.eventConnected || voice.starting || replayActive || (readiness?.sherpa_onnx.enabled && (!readiness.sherpa_onnx.available || !wakeConsent))}
-              onClick={() => { const approved = wakeConsent ? wakeOption : false; setWakeConsent(false); void voice.start(approved); }} className="border border-cyan-700 px-3 py-2 text-[9px] font-bold tracking-wider text-cyan-200 hover:border-cyan-300 disabled:opacity-30">
+            <button type="button" disabled={!voice.eventConnected || voice.starting || conversationStartBlocked || replayActive || (readiness?.sherpa_onnx.enabled && (!readiness.sherpa_onnx.available || !wakeConsent))}
+              onClick={() => {
+                if (voice.active || voice.starting || !voice.eventConnected || conversationStartBlocked || replayActive
+                  || (readiness?.sherpa_onnx.enabled && (!readiness.sherpa_onnx.available || !wakeConsent))) return;
+                const approved = wakeConsent ? wakeOption : false;
+                setWakeConsent(false); void voice.start(approved);
+              }} className="border border-cyan-700 px-3 py-2 text-[9px] font-bold tracking-wider text-cyan-200 hover:border-cyan-300 disabled:opacity-30">
               SES METNİNİ İNCELEME MODUNDA BAŞLAT
             </button>
           </>)}
@@ -92,7 +97,7 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
             ? "Yerel yapılandırma doğrulandı; gerçek ses çıkışı ayrıca denenmeli."
             : "Bu kurulumda doğrulanmış Türkçe Piper görünmüyor."}</p>
           {readiness.tts_readiness.provider === "piper" && readiness.tts_readiness.turkish_config_validated
-            && readiness.tts_readiness.registered && <LocalTtsBenchmark disabled={voice.active || replayActive} />}
+            && readiness.tts_readiness.registered && <LocalTtsBenchmark disabled={voice.active || voice.starting || conversationStartBlocked || replayActive} />}
           <p>Uyandırma: {readiness.sherpa_onnx.available
             ? "Ayrı Sherpa profili hazır görünüyor; gerçek mikrofon ve model ayrıca denenmeli."
             : readiness.sherpa_onnx.enabled ? "Sherpa etkin ama model, lisans veya paket eksik."

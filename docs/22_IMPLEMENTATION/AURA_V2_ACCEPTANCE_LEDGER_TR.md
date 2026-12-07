@@ -248,3 +248,12 @@ Ayrı taslakta iki doğrulanmış kaynak ağacı bir araya gelir: yerel parça k
 
 - Otomatik kabul (iki taslağın ortak adayı): Düzeltilen Türkçe ses metninden yalnız açık çalışma odasında A/B masa önerisi oluşturulur. PNG denetimi farklı kodlanmış aynı ön/yan görüntüyü reddeder; bu sonuç masayı veya GLB'yi değiştirmez. Masa ayrı onayla taşındığında PNG uyarısı korunur. Yalnız yan kaynak değiştirilip kutu yeniden hesaplanınca yaklaşık 40 × 34 × 24 mm örneği elde edilir; bu işlem masa GLB'sini değiştirmez. Geri alma ilk GLB'deki masa konumunu döndürür ve kutu sonucu kalır.
 - Üretim bileşenlerinin gerçek olay işlevleri, sentetik yerel PNG piksel okuma düzeneği ve bağımsız GLB okuyucu kullanıldı. Gerçek tarayıcı, mikrofon, kamera veya Windows oturumu kullanılmadı. 87 görevden 62 otomatik sınama geçti; 25 görev çalıştırılmadı. Bu sonuç doğruluk, üretime hazır ölçü, kamera açısı veya donanım kabulü göstermez.
+
+### Tek seferlik yerel mikrofon hazırlığını iptal etme
+
+Masaüstünde veya HUD'da tek seferlik mikrofon isteği, izin beklerken ve kayıt başlama bildirimi gelene kadar “Mikrofon açılışını iptal et” olarak gösterilir. İptal tarayıcının izin penceresini yönetmez; geç izin gelirse AURA ilgili akışı kapatır ve eski kayıt metne dönüştürülmez. Uygulama içinde bekleyen tek seferlik istek, sürekli dinleme, karşılıklı sesin iki başlangıç biçimi ve tekrar oynatmayı engeller; HUD'da “Hey AURA” dinlemesiyle çakışmaz. Yeniden açılan kayıt yalnız kendi Durdur işlemiyle yerel tanımaya gider. Üretim kancası ve düğme sentetik izin, kayıt ve geç olaylarla sınandı; canlı Windows ve tarayıcı izin arayüzü kabulü bekliyor.
+
+
+### Ortak kabul: iptal edilen mikrofon izni, el kontrolü ve masa düzenleme
+
+Eski mikrofon izni yeni el dönüşü devam ederken tamamlanırsa yalnız eski izinli akış kapanır. Kabul edilmiş 0,030 radyanlık sentetik hareket üç çizimde tamamlanır ve masa taslağı değişmez. Yeni kayıt ayrı “Durdur” işlemiyle tanınır; yanlış tanınan komut gözden geçirilmeden yerel masa işlemi oluşmaz. Düzeltilen Türkçe metin yalnız A/B önerisi hazırlar. Ayrı onayla taşınan ve geri alınan masa konumu, gerçek GLB dosyaları yeniden açılarak ölçülür. Üretim kancası ve yerel hareket kuyruğu kullanıldı; cihaz, izin penceresi, gerçek kamera gecikmesi ve Windows kabulü sınanmadı.
