@@ -12,6 +12,10 @@ export function previewStackedShelf(base: StackedShelfHistory, draft: StackedShe
   return next === base ? null : Object.freeze({ base, next, draft });
 }
 
+export function previewStackedShelfHistory(base: StackedShelfHistory, next: StackedShelfHistory): StackedShelfReview | null {
+  return next.current ? Object.freeze({ base, next, draft: next.current }) : null;
+}
+
 export function applyStackedShelf(base: StackedShelfHistory, review: StackedShelfReview): StackedShelfHistory {
   return base === review.base ? review.next : base;
 }
