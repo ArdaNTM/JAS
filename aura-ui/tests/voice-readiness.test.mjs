@@ -36,7 +36,8 @@ test("local Hey AURA matches an exact standalone phrase, then one bounded draft"
 test("continuous chat opt-in is separate from wake, local-ready, and revoked on stop", () => {
   const panel = readFileSync(new URL("../src/FullDuplexPanel.tsx", import.meta.url), "utf8");
   const controller = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
-  const optIn = panel.slice(panel.indexOf("function startConversation"), panel.indexOf("  return ("));
+  const conversation = panel.indexOf("function startConversation");
+  const optIn = panel.slice(conversation, panel.indexOf("\n  return (", conversation));
   assert.match(optIn, /window\.confirm/);
   assert.match(optIn, /voice\.start\(false, true\)/);
   assert.match(controller, /autoConversation = false/);
