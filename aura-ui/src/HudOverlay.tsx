@@ -1,3 +1,4 @@
+import OneWayRecordControl from "./components/OneWayRecordControl";
 import ContinuousListenControl from "./components/ContinuousListenControl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
@@ -373,14 +374,15 @@ export default function HudOverlay() {
           "TRUSTED SESSION AÇ · 90S / 3 OKUMA"}
       </button>
       <small>Yetenek gelişimi yalnızca Owner imzası ve bağımsız attestasyonla etkinleşir.</small>
-      <button type="button" disabled={!voice.available || (voice.state !== "recording" && (wake.starting || wake.active))}
-        onClick={() => voice.state === "recording" ? voice.stop() : voice.start()}>
-        {voice.state === "recording" ? "Kaydı durdur" : "Bas konuş"}</button>
-      {!voice.available && <small role="status">{voice.message}</small>}
-      <ContinuousListenControl voice={wake} idleLabel="“Hey AURA” dinlemesini aç" blocked={voice.state === "recording"} />
+      <OneWayRecordControl voice={voice} idleLabel="Bas konuş" stopLabel="Kaydı durdur"
+        blocked={wake.starting || wake.active} />
+      {voice.message && <small role={voice.state === "error" ? "alert" : "status"}>{voice.message}</small>}
+      <ContinuousListenControl voice={wake} idleLabel="“Hey AURA” dinlemesini aç"
+        blocked={voice.state === "starting" || voice.state === "recording" || voice.state === "transcribing"} />
       {wake.starting && <small role="status">Yerel dinleme hazırlanıyor. İstersen iptal edebilirsin.</small>}
       {wake.problem && <small role="status">{wake.problem}</small>}
-      <small>{wake.starting ? "Dinleme henüz başlamadı" : wake.active ? "Mikrofon açık · Yerel ses tanıma" : "Mikrofon kapalı"}
+      <small>{wake.starting ? "Dinleme henüz başlamadı" : wake.active ? "Mikrofon açık · Yerel ses tanıma" : voice.state === "starting" ? "Mikrofon hazırlanıyor"
+          : voice.state === "recording" ? "Mikrofon açık · Kayıt yapılıyor" : "Mikrofon kapalı"}
         {" · "}
         {activeSession ? "Onaylı ekran okuma etkin" : "Ekran okuma uygulama onayı gerektirir"}</small>
       <small>Ses tek başına yeni ekran yetkisi vermez. Trusted Session otomatik yenilenmez.</small>

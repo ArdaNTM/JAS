@@ -12,6 +12,7 @@ export type VoiceSessionState =
 export type VoiceCaptureState =
   | "unavailable"
   | "idle"
+  | "starting"
   | "recording"
   | "transcribing"
   | "listening"
@@ -29,6 +30,7 @@ export function captureToSessionState(
     case "error":
     case "unavailable":
       return "error";
+    case "starting":
     case "idle":
       return null;
   }
