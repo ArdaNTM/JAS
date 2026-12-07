@@ -249,7 +249,7 @@ export function useFullDuplexAura(
           onSpeechStateRef.current?.("speaking");
           // Historical protocol stage: event receipt to accepted Web Audio scheduling, not speaker output.
           void postJson("/api/speech/sessions/latency", { session_id: id, confirmed: true, stage: "browser_first_audio", milliseconds: performance.now() - receivedAt }).catch(() => undefined);
-        }).then(() => {
+        }, 1, { shouldStart: isCurrent, guardReplyPlayback: true }).then(() => {
           if (!isCurrent()) return;
           speakingRef.current = false;
           setSpeaking(false);
@@ -259,7 +259,7 @@ export function useFullDuplexAura(
           speakingRef.current = false;
           setSpeaking(false);
           setBrowserAudioScheduling(null);
-          setMessage("Ses tarayıcıda oynatılamadı. Yanıt metni açık kalır.");
+          setMessage("Yanıt sesi tarayıcıda oynatılamadı veya kesildi. Yanıt metni açık kalır.");
           onSpeechStateRef.current?.("error");
         });
       } else if (event.event === "SpeechAudioStop") {
