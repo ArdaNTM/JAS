@@ -84,18 +84,47 @@ function Schematic({ title }: { title: string }) {
   </div>;
 }
 
+type HudScreenLease = { token: string; until: number; remaining: number };
+function usableLease(lease: HudScreenLease | null) {
+  return lease !== null && lease.remaining > 0 && Date.now() < lease.until;
+}
+
 export default function HudOverlay() {
   const [scene, setScene] = useState<Scene | null>(null);
   const [connected, setConnected] = useState(false);
   const [topic, setTopic] = useState("Porsche 911");
   const [question, setQuestion] = useState("Ekranda hangi nesneler var?");
   const [scanning, setScanning] = useState(false);
+  const scanningRef = useRef(false);
   const [error, setError] = useState("");
   const [continuous, setContinuous] = useState<ContinuousEvolutionStatus | null>(null);
   const [continuousBusy, setContinuousBusy] = useState(false);
-  const [trusted, setTrusted] = useState<{ token: string; until: number; remaining: number } | null>(null);
-  const trustedRef = useRef(trusted);
-  trustedRef.current = trusted;
+  const [trusted, setTrusted] = useState<HudScreenLease | null>(null);
+  const trustedRef = useRef<HudScreenLease | null>(null);
+  const startingRef = useRef(false);
+  const [starting, setStarting] = useState(false);
+  const expiredRef = useRef<string | null>(null);
+  const [expired, setExpired] = useState<string | null>(null);
+  const updateLease = useCallback((lease: HudScreenLease | null) => {
+    trustedRef.current = lease;
+    setTrusted(lease);
+  }, []);
+
+  useEffect(() => {
+    if (!trusted || trusted.remaining <= 0) return;
+    let timer: number | undefined;
+    const wake = () => {
+      if (trustedRef.current?.token !== trusted.token) return;
+      const left = trusted.until - Date.now();
+      if (left > 0) timer = window.setTimeout(wake, left);
+      else {
+        expiredRef.current = trusted.token;
+        setExpired(trusted.token);
+      }
+    };
+    wake();
+    return () => { if (timer !== undefined) window.clearTimeout(timer); };
+  }, [trusted, setExpired]);
 
   useEffect(() => {
     const desktop = window.auraDesktop;
@@ -153,16 +182,27 @@ export default function HudOverlay() {
     }
   }, []);
 
-  const readScreen = useCallback(async (prompt: string, session?: { token: string; until: number; remaining: number }) => {
+  const readScreen = useCallback(async (prompt: string, session?: HudScreenLease) => {
+    if (scanningRef.current) return;
+    const current = trustedRef.current;
+    const usable = session && current?.token === session.token && expiredRef.current !== current.token && usableLease(current) ? current : null;
+    if (session && !usable) {
+      // A stale timer or rendered button must not silently become single-read consent.
+      setError("Oturum artık kullanılamıyor. Yeni okumayı ayrıca onayla veya yeni bir oturum aç.");
+      return;
+    }
+    scanningRef.current = true;
     setError(""); setScanning(true);
     try {
-      const usable = session && session.remaining > 0 && Date.now() < session.until ? session : null;
       const result = await postHUD<{ description: string; regions?: Region[]; bounding_boxes_verified: false }>(
         "/api/hud/screen/read",
         { prompt: prompt.slice(0, 400), confirmed: true,
           ...(usable ? { trusted_session_token: usable.token } : {}) });
-      if (usable) setTrusted(previous => previous && previous.token === usable.token ?
-        { ...previous, remaining: Math.max(0, previous.remaining - 1) } : previous);
+      if (usable) {
+        const latest = trustedRef.current;
+        if (latest?.token !== usable.token) return;
+        updateLease({ ...latest, remaining: Math.max(0, latest.remaining - 1) });
+      }
       const regions = Array.isArray(result.regions) ? result.regions.filter(region =>
         region && region.verified === false && region.source === "model_estimate" &&
         [region.x, region.y, region.width, region.height].every(value =>
@@ -183,10 +223,11 @@ export default function HudOverlay() {
         });
       }
     } catch (cause) {
+      if (usable && trustedRef.current?.token !== usable.token) return;
       setError(hudActionError("screen", cause));
-      if (session) setTrusted(null);
-    } finally { setScanning(false); }
-  }, []);
+      if (usable) updateLease(null);
+    } finally { scanningRef.current = false; setScanning(false); }
+  }, [updateLease]);
 
   const showBriefing = async () => {
     try {
@@ -224,7 +265,7 @@ export default function HudOverlay() {
     } else if (/ekran.*(oku|analiz|tara)|screen.*(read|analy[sz]e)/i.test(command)) {
       setQuestion(command.slice(0, 400));
       const session = trustedRef.current;
-      if (session && Date.now() < session.until && session.remaining > 0) {
+      if (session && expiredRef.current !== session.token && usableLease(session)) {
         void readScreen(command, session);
       } else {
         setError("Ekranı okumak için bu panelden tek okumayı onayla veya süreli oturum aç.");
@@ -268,18 +309,31 @@ export default function HudOverlay() {
   }, [scene?.primary]);
 
   const armTrusted = async () => {
+    const current = trustedRef.current;
+    if (startingRef.current || (current && expiredRef.current !== current.token && usableLease(current))) return;
+    const startedAt = Date.now();
+    startingRef.current = true;
+    setStarting(true);
     try {
       const response = await postHUD<{ token: string; expires_in: number; captures_remaining: number }>(
         "/api/hud/session/start", { confirmed: true });
-      setTrusted({ token: response.token, until: Date.now() + response.expires_in * 1000,
-        remaining: response.captures_remaining });
+      if (typeof response.token !== "string" || !response.token || !Number.isInteger(response.expires_in) ||
+          response.expires_in <= 0 || !Number.isInteger(response.captures_remaining) || response.captures_remaining < 0) {
+        throw new Error("Invalid screen session");
+      }
+      // Server lease started no later than its response; never grant a fresh full interval when that response was delayed.
+      expiredRef.current = null;
+      setExpired(null);
+      updateLease({ token: response.token, until: startedAt + Math.min(response.expires_in, 90) * 1000,
+        remaining: Math.min(response.captures_remaining, 3) });
       setError("");
     } catch (cause) { setError(hudActionError("session", cause)); }
+    finally { startingRef.current = false; setStarting(false); }
   };
-  const revokeTrusted = async () => {
-    const session = trustedRef.current;
-    setTrusted(null);
-    if (session) await postHUD("/api/hud/session/revoke", { token: session.token }).catch(() => undefined);
+  const revokeTrusted = async (session: HudScreenLease) => {
+    if (trustedRef.current?.token !== session.token) return;
+    updateLease(null);
+    await postHUD("/api/hud/session/revoke", { token: session.token }).catch(() => undefined);
   };
   const startDrag = (e: ReactPointerEvent<HTMLElement>, id: string) => {
     if (!scene?.interactive) return;
@@ -289,7 +343,9 @@ export default function HudOverlay() {
   const stopDrag = () => { void window.auraDesktop?.hudDragEnd?.(); };
 
   const isPrimary = Boolean(scene?.primary);
-  const activeSession = trusted && trusted.until > Date.now() && trusted.remaining > 0 ? trusted : null;
+  const inactiveReason = !trusted ? null : expired === trusted.token || trusted.until <= Date.now() ? "expired"
+    : trusted.remaining <= 0 ? "depleted" : null;
+  const activeSession = inactiveReason ? null : trusted;
 
   return <div className={"hud-root hud-canvas" + (scanning ? " is-scanning" : "")}>
     <div className="hud-identity">
@@ -365,10 +421,13 @@ export default function HudOverlay() {
         onChange={e => setQuestion(e.target.value)} /></label>
       <button type="button" disabled={scanning} onClick={() => void readScreen(question, activeSession ?? undefined)}>
         {scanning ? "Ekran inceleniyor…" : activeSession ? "Oturum izniyle ekranı oku" : "Bu ekran okumasına onay ver"}</button>
-      <button type="button" onClick={() => activeSession ? void revokeTrusted() : void armTrusted()}>
+      <button type="button" disabled={starting} onClick={() => activeSession ? void revokeTrusted(activeSession) : void armTrusted()}>
         {activeSession ? "Ekran okuma oturumunu kapat" : "Süreli ekran okuma oturumu aç"}
       </button>
       <small role="status">{activeSession ? `Oturum açık: ${activeSession.remaining} okuma hakkı kaldı.`
+        : starting ? "Oturum açılıyor…"
+        : inactiveReason === "expired" ? "Ekran okuma oturumunun süresi doldu."
+        : inactiveReason === "depleted" ? "Ekran okuma hakkı kalmadı."
         : "Oturum en fazla 90 saniye ve 3 ekran okumasıyla sınırlıdır."}</small>
       <small>Yeni yetenekleri etkinleştirmek için AURA sahibinin imzası ve bağımsız doğrulama gerekir.</small>
       <OneWayRecordControl voice={voice} idleLabel="Bas konuş" stopLabel="Kaydı durdur"

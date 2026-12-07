@@ -251,3 +251,7 @@ Masaüstünde veya HUD'da tek seferlik mikrofon isteği, izin beklerken ve kayı
 ### Astral HUD: ekran okuma izninin Türkçe anlatımı
 
 Masaüstü katmanı, tek bir ekran okumasına onay vermeyi süreli oturumdan ayırır. Oturum için 90 saniye ve üç okuma sınırı, kullanım sırasında kalan haklar ve ayrı kapatma düğmesi görünür. Ses tek başına yeni ekran okuma izni vermez. Model tahmini, kaynak görsel, temsili çizim ve salt okunur görev özeti Türkçe ayrılır; hizmetin ham hata metni ve doğrulayıcı telemetrisi gösterilmez. Üretim HUD'ının olay işlevleri, sentetik isteklerle tek onay, izin reddi, oturum sınırı ve iptal için sınandı. İzin akışı ve uç noktalar değişmedi; canlı Windows ve erişilebilirlik kabulü bekliyor.
+
+### Süreli ekran okumasında süre ve kota
+
+Süreli ekran okuması için HUD, izin isteğinin başlangıcından başlayan, sunucu sınırlarını aşmayan yerel bir sayaç kullanır. Yanıt gecikirse tam süre yeniden başlamaz. Süre dolunca veya okuma hakkı bitince ayrı Türkçe durum görünür. Eski oturum düğmesi tek okumaya dönüşmez; geç yanıt yeni oturumu değiştirmez. Tek seferlik okuma ve yeni oturum ayrı onay gerektirir. Üretim HUD olayları sentetik saat, geciken izin yanıtı ve eski istek hatasıyla sınandı; canlı Windows ve gerçek ekran erişimi kabulü bekliyor.
