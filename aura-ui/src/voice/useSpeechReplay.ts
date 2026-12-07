@@ -83,7 +83,7 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
     ref.current = session;
     const current = () => ref.current === session && !session.abort.signal.aborted && inScope(session.reply);
     setState("preparing");
-    const limitMessage = bounded ? " İlk 6000 karakterle sınırlı." : "";
+    const limitMessage = bounded ? " Bu okumaya sığmayan bölümler eklenmedi." : "";
     setMessage(`Bölüm ${start + next + 1} hazırlanıyor.${limitMessage}`);
     // Do this synchronously in the button gesture, before network/decoding awaits.
     const ready = prepareReplayAudio(() => session.player.prepare(), session.abort.signal);
@@ -116,7 +116,7 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
             failed.current = continuation;
             setFailedPosition(continuation);
             setMessage(`Bölüm ${start + next} tamamlandı. Sonraki bölümler bekliyor.`);
-          } else setMessage("Seslendirme tamamlandı.");
+          } else setMessage(bounded ? "Bu okuma tamamlandı. Dinlemek istediğin başka bir bölüm varsa listeden seç." : "Seslendirme tamamlandı.");
         }
       } catch (reason) {
         if (current()) {

@@ -98,3 +98,79 @@ test("listen from selected section: no preceding synthesis and retry stays withi
   assert.match(hook, /start: segment \?\? 0/);
   assert.match(hook, /Bölüm \$\{start \+ next \+ 1\} seslendiriliyor/);
 });
+
+test("late Turkish answer sections are available explicitly, with bounded local synthesis and a single speech copy", async () => {
+  const beginning = "İlk sesli bölümün özeti. ".repeat(230);
+  const hidden = "\n\n```text\n" + "Okunmaması gereken kod. ".repeat(250) + "\n```\n\n";
+  const middle = "İkinci kısımda yerel örneği konuşuyoruz. ".repeat(180);
+  const tail = "En sondaki özel Türkçe bölüm: Gökçe’nin ölçüsü üç yüz milimetre.";
+  const longReply = beginning + hidden + middle + "\n\n" + tail + "\nhttps://example.test/okunmasin";
+  assert.ok(longReply.indexOf(hidden) < 6000 && longReply.indexOf(middle) > 6000);
+  assert.ok(longReply.length < 24000);
+  const chapters = speechReplaySegments(longReply);
+  const index = chapters.findIndex(chunk => chunk.includes("Gökçe’nin"));
+  assert.ok(index > 14);
+  assert.doesNotMatch(chapters.join(" "), /gereken kod|example\.test|okunmasin/);
+  const initial = speechReplayPlan(longReply);
+  assert.equal(initial.bounded, true);
+  assert.ok(initial.chunks.join(" ").length <= 6000);
+  assert.deepEqual(initial.chunks, chapters.slice(0, initial.chunks.length));
+  assert.doesNotMatch(initial.chunks.join(" "), /Gökçe/);
+  const shifted = speechReplayPlan(longReply, initial.chunks.length, "remaining");
+  assert.ok(shifted.chunks.join(" ").length <= 6000);
+  assert.equal(shifted.chunks[0], chapters[initial.chunks.length]);
+  assert.ok(chapters.every(chunk => chunk.length <= 420));
+  const selected = speechReplayPlan(longReply, index);
+  const synthesized = [], scheduled = [];
+  await playLocalReplay(selected.chunks, async chunk => { synthesized.push(chunk); return chunk; },
+    async (chunk, onScheduled) => { onScheduled(); scheduled.push(chunk); }, () => true);
+  assert.deepEqual(synthesized, [chapters[index]]);
+  assert.deepEqual(scheduled, synthesized);
+  assert.match(scheduled[0], /Gökçe’nin ölçüsü üç yüz milimetre/);
+  assert.doesNotMatch(scheduled[0], /İlk sesli bölüm/);
+  assert.equal(speechReplayPlan(longReply, index, "wrong"), null);
+  const clipped = speechReplaySegments("a".repeat(23999) + "🌧️ Sınır dışında.");
+  assert.equal(clipped.join(" ").replaceAll(" ", "").length, 23999);
+  assert.doesNotMatch(clipped.join(" "), /[\ud800-\udfff]|Sınır dışında/u);
+});
+
+test("production section picker previews and plays a late selection only explicitly and forgets it on reply change", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { createRequire } = await import("node:module");
+  const { default: ts } = await import("typescript");
+  const moduleRequire = createRequire(import.meta.url);
+  const component = await readFile(new URL("../src/components/SpeechReplaySegments.tsx", import.meta.url), "utf8");
+  const output = ts.transpileModule(component, { compilerOptions: { jsx: ts.JsxEmit.ReactJSX,
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const exports = {};
+  let chosen = null;
+  const planModule = await import("../src/voice/speechReplaySegments.ts");
+  new Function("require", "exports", output)(name => {
+    if (name === "react") return { useMemo: compute => compute(), useState: () => [chosen, value => { chosen = value; }] };
+    if (name === "../voice/speechReplaySegments") return planModule;
+    return moduleRequire(name);
+  }, exports);
+  const full = "İlk bölümde bu rafın ölçüsünü kontrol ediyoruz. ".repeat(180) + "\n\nÖzel son bölüm: İstanbul.";
+  const actions = [];
+  const render = (text = full, disabled = false) => exports.default({ raw: text, disabled,
+    onPlay: (index, scope) => actions.push([index, scope]) });
+  function collect(node, type) {
+    if (!node || typeof node !== "object") return [];
+    if (Array.isArray(node)) return node.flatMap(item => collect(item, type));
+    return (node.type === type ? [node] : []).concat(collect(node.props?.children, type));
+  }
+  const options = speechReplaySegments(full);
+  const late = options.length - 1;
+  assert.ok(late > 14);
+  collect(render(), "select")[0].props.onChange({ currentTarget: { value: String(late) } });
+  assert.equal(actions.length, 0);
+  assert.ok(collect(render(), "p").some(node => node.props.children === options[late]));
+  collect(render(), "button")[0].props.onClick();
+  assert.deepEqual(actions, [[late, "one"]]);
+  for (const extra of [render(full, true), render(full + " Farklı sürüm.")]) {
+    const buttons = collect(extra, "button");
+    assert.ok(buttons.every(button => button.props.disabled));
+    buttons.forEach(button => button.props.onClick());
+  }
+  assert.equal(actions.length, 1);
+});
