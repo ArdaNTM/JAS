@@ -19,7 +19,7 @@ import { allowLocalSceneCamera, createSceneCameraSession, type CameraPreviewStat
 const gestureProgress = {
   grab: {
     waiting: "Kamera karesi bekleniyor.",
-    pointer: "Fareyle sürükleme bitince el kontrolü yeni karelerle devam eder.",
+    pointer: "Sahne yeniden el kontrolüne açık olduğunda takip yeni kamera kareleriyle devam eder.",
     searching: "Tek bir el algılanmadı. Elin tamamen karede olsun.",
     hand: "El algılandı. Başparmağınla işaret parmağını birleştirip kısa süre sabit tut.",
     holding: "Tutma algılandı. Parmaklarını ayırmadan elini yana kaydır.",
@@ -28,7 +28,7 @@ const gestureProgress = {
   },
   zoom: {
     waiting: "Kamera karesi bekleniyor.",
-    pointer: "Fareyle sürükleme bitince el kontrolü yeni karelerle devam eder.",
+    pointer: "Sahne yeniden el kontrolüne açık olduğunda takip yeni kamera kareleriyle devam eder.",
     searching: "İki el uygun konumda algılanmadı. İki elin de tamamen karede olsun.",
     hand: "İki el algılandı. Başlangıç mesafesi için ellerini kısa süre sabit tut.",
     holding: "Yakınlaştırma hazır. Ellerini birbirine yaklaştır veya uzaklaştır.",
@@ -185,9 +185,35 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
     const sampler = createGestureFrameSampler();
     let timer: ReturnType<typeof setTimeout>;
     let cancelFrameWait: (() => void) | undefined;
-    job.signal.addEventListener("abort", () => {
-      detector.stop(); clearTimeout(timer); clearTimeout(stale); resetCallback.current?.(); control.reset(); sampler.close();
+    let sampling = false;
+    let focused = document.hasFocus();
+    let focusEpoch = 0;
+    function clearWake() {
+      clearTimeout(timer);
       cancelFrameWait?.();
+      cancelFrameWait = undefined;
+    }
+    function onBlur() {
+      if (!focused) return;
+      focused = false;
+      focusEpoch++;
+      clearWake();
+      interruptTracking("pointer");
+      setProgress("pointer");
+    }
+    function onFocus() {
+      if (focused || !allowed()) return;
+      focused = true;
+      focusEpoch++;
+      // The image already on the camera element may predate the focus event.
+      lastFrameTime = video!.currentTime;
+      setProgress("waiting");
+      if (!sampling) scheduleTick(cadence.intervalMs());
+    }
+    job.signal.addEventListener("abort", () => {
+      detector.stop(); clearWake(); clearTimeout(stale); resetCallback.current?.(); control.reset(); sampler.close();
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
     }, { once: true });
     if (!detector.start()) { stopTracking(); setGesture("unavailable"); return; }
     setGesture("live");
@@ -197,8 +223,14 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
     const media = createSceneMediaContinuity();
     let lastSnapshot = performance.now();
     let lastFrameTime = -1;
+    function scheduleTick(delay: number) {
+      const scheduledFocus = focusEpoch;
+      timer = setTimeout(() => { if (scheduledFocus === focusEpoch) void tick(); }, delay);
+    }
     async function tick() {
-      if (!allowed() || !video || !worker) return;
+      if (!focused || sampling || !allowed() || !video || !worker) return;
+      sampling = true;
+      const atFocus = focusEpoch;
       const sampledAt = performance.now();
       const captureEpoch = syncInputEpoch();
       const duplicate = video.currentTime === lastFrameTime;
@@ -230,9 +262,13 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
       } catch {
         if (allowed()) { stopTracking(); setGesture("unavailable"); }
         return;
+      } finally {
+        sampling = false;
       }
       if (!allowed()) return;
       if (!worker.active()) { stopTracking(); setGesture("unavailable"); return; }
+      if (!focused) return;
+      if (atFocus !== focusEpoch) { scheduleTick(cadence.intervalMs()); return; }
       const now = performance.now();
       if (now - lastSnapshot >= 1000) {
         setTiming({ ...statistics.snapshot(), targetIntervalMs: cadence.intervalMs(), outcomes: outcomes.snapshot(), activeResets: outcomes.activeResetCounts() });
@@ -246,10 +282,13 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
           void tick();
         }, undefined, () => hasFreshSceneFrame(video, baseline));
       } else {
-        timer = setTimeout(() => { void tick(); }, remaining);
+        scheduleTick(remaining);
       }
     }
-    timer = setTimeout(() => { void tick(); }, cadence.intervalMs());
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    if (focused) scheduleTick(cadence.intervalMs());
+    else setProgress("pointer");
   }
 
   async function readFrame() {
@@ -343,7 +382,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
           <div><dt>Aktif kontrolü sıfırlayan kesintiler (oturum)</dt><dd>
             Kareler arası bekleme: {timing.activeResets.gap} · Yavaş sonuç: {timing.activeResets.slow} ·
             Kamera karesi alınamadı veya kaynak değişti: {timing.activeResets.source} · Yeni sonuç zamanında gelmedi: {timing.activeResets.timeout} ·
-            Takip hatası: {timing.activeResets.failure} · Fareye geçiş: {timing.activeResets.pointer}
+            Takip hatası: {timing.activeResets.failure} · Sahne kontrolü kesintisi: {timing.activeResets.pointer}
           </dd></div>
         </dl> : <p>Oturum ölçümü bekleniyor.</p>}
         <p>Yukarıdaki sonuç süreleri son 120 işlenmiş kareye, örnek aralıkları son 120 aralığa aittir. Aralıklar kameranın tamamını değil, izleme için seçilen kareleri kapsar. Uygun el bulunamayan kareye geçiş ve takip kesintileri ayrı sayılır. Aynı kontrol için yalnız ilk kesinti sayılır; parmaklarını normal ayırman kesinti değildir. Hedef aralık ölçülmüş kare aralığı değildir. Tekrar karede, destekleniyorsa, yeni kamera karesi beklenir. Oturum kapanınca silinir; görüntü veya el koordinatı kaydedilmez.</p>

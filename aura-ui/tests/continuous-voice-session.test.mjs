@@ -66,3 +66,73 @@ test("production hook wires the same fence to native recorder, existing Turkish 
   assert.match(api, /"\/api\/speech\/transcribe"[\s\S]*?signal,[\s\S]*?language: "tr"/);
   assert.doesNotMatch(hook, /activeRef|\$\{error.message\}/);
 });
+
+test("skip is bound to the exact pending segment; rejection after skip never settles the replacement", async () => {
+  const sessions = createContinuousVoiceSessions(), listening = sessions.start();
+  const events = [], waiting = hold(), next = hold();
+  let skip, firstSignal, nextSignal;
+  const previous = listening.recognize(signal => {
+    firstSignal = signal;
+    return waiting.promise;
+  }, { ...callbacks(events, "old"), onStart: cancel => { skip = cancel; } });
+  assert.equal(firstSignal.aborted, false);
+  assert.equal(skip(), true);
+  assert.equal(firstSignal.aborted, true);
+  assert.equal(listening.busy(), false);
+  assert.equal(listening.current(), true);
+  const following = listening.recognize(signal => {
+    nextSignal = signal;
+    return next.promise;
+  }, callbacks(events, "new"));
+  assert.equal(skip(), false);
+  assert.equal(nextSignal.aborted, false);
+  waiting.reject(Error("late previous failure"));
+  await previous;
+  assert.equal(listening.busy(), true);
+  assert.deepEqual(events, [["new", "start"]]);
+  next.resolve({ text: "  Yalnız yeni parça. " });
+  await following;
+  assert.deepEqual(events, [["new", "start"], ["new", "text", "Yalnız yeni parça."], ["new", "settled"]]);
+  assert.equal(listening.busy(), false);
+});
+
+test("continuous recognition times out, reuses the same capture, and ignores a late previous transcription", async () => {
+  let expire, cleared = 0, signal;
+  const sessions = createContinuousVoiceSessions({
+    schedule(run, ms) { assert.equal(ms, 45_000); expire = run; return 0; },
+    cancel(id) { assert.equal(id, 0); cleared++; },
+  });
+  const active = sessions.start(), pending = hold(), events = [];
+  const previous = active.recognize(s => { signal = s; return pending.promise; }, {
+    ...callbacks(events, "old"), onFailure: reason => events.push([reason]),
+  });
+  assert.equal(signal.aborted, false);
+  expire();
+  await previous;
+  assert.equal(signal.aborted, true);
+  assert.equal(active.current(), true);
+  assert.equal(active.busy(), false);
+  assert.equal(cleared, 1);
+  const next = hold();
+  const following = active.recognize(() => next.promise, callbacks(events, "new"));
+  pending.resolve({ text: "Bu eski komut iletilmemeli." });
+  next.resolve({ text: "Yalnız yeni komut." });
+  await following;
+  assert.deepEqual(events, [["old", "start"], ["timeout"], ["old", "settled"], ["new", "start"],
+    ["new", "text", "Yalnız yeni komut."], ["new", "settled"]]);
+  assert.equal(cleared, 2);
+});
+
+test("cancelled hanging recognition detaches its timer without publishing anything", async () => {
+  let cleared = 0;
+  const sessions = createContinuousVoiceSessions({
+    schedule: () => 0,
+    cancel: () => { cleared++; },
+  });
+  const active = sessions.start(), events = [];
+  const previous = active.recognize(() => new Promise(() => {}), callbacks(events, "old"));
+  sessions.stop();
+  await previous;
+  assert.equal(cleared, 1);
+  assert.deepEqual(events, [["old", "start"]]);
+});

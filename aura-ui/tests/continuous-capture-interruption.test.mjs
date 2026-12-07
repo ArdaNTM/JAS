@@ -99,11 +99,16 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
       return hooks[index] ??= { current: value };
     },
   };
+  const recognitionTimers = new Map();
+  let timerSerial = 0;
   const require = name => ({
     react: fakeReact,
     "./continuousPcmClip": pcmClips,
     "./continuousCaptureLifetime": { CONTINUOUS_CAPTURE_INTERRUPTED_TR, CONTINUOUS_PCM_PAUSED_TR, watchContinuousCapture },
-    "./continuousVoiceSession": { createContinuousVoiceSessions },
+    "./continuousVoiceSession": { createContinuousVoiceSessions: () => createContinuousVoiceSessions({
+      schedule(run, ms) { assert.equal(ms, 45_000); recognitionTimers.set(++timerSerial, run); return timerSerial; },
+      cancel: id => recognitionTimers.delete(id),
+    }) },
     "./localOneWayRecordingSupport": { CONTINUOUS_RECORDING_MISMATCH_TR, CONTINUOUS_RECORDING_UNAVAILABLE_TR,
       localContinuousRecordingSupport, localRecordingMime },
     "./voiceMessagesTr": { microphoneErrorTr },
@@ -170,8 +175,7 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
     assert.ok(pending.signal.aborted);
     const staleCommand = "Seçili köşeyi X 53 Y 35 milimetreye taşı.";
     pending.resolve({ text: staleCommand });
-    await Promise.resolve();
-    await Promise.resolve();
+    await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(recognized, []);
     assert.equal(voiceReview, null);
     assert.deepEqual(base.current.points[2], [4000, 3000]);
@@ -190,8 +194,7 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
     const freshCommand = "Seçili köşeyi X 54 Y 36 milimetreye taşı.";
     assert.equal(pending.signal.aborted, false);
     pending.resolve({ text: freshCommand });
-    await Promise.resolve();
-    await Promise.resolve();
+    await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(recognized, [freshCommand]);
     assert.deepEqual(voiceReview, { text: freshCommand, source: "continuous" });
     const contour = { base, source: voiceReview, index: 2 };
@@ -251,8 +254,7 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
     assert.equal(old.signal.aborted, true);
     assert.equal(callbacks.size, 0);
     old.resolve({ text: "Bu eski sonuç kullanılmamalı." });
-    await Promise.resolve();
-    await Promise.resolve();
+    await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(recognized, [freshCommand]);
     assert.deepEqual(formats, Array(7).fill("audio/webm;codecs=opus"));
 
@@ -316,8 +318,7 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
       [false, false, requestCount, 1, 1]);
     assert.ok(wave.signal.aborted);
     wave.resolve({ text: "Bu eski ses hiçbir öneri oluşturmamalı." });
-    await Promise.resolve();
-    await Promise.resolve();
+    await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(recognized, [freshCommand]);
     assert.equal(render().problem, CONTINUOUS_CAPTURE_INTERRUPTED_TR);
 
@@ -472,8 +473,7 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
     assert.ok(handYaw > yawBeforeSuspend + .02, "only voice lost access; the held scene still responds");
     assert.equal(handSelections, 1, "voice suspension must not re-arm hand selection");
     interruptedRequest.resolve({ text: "Seçili köşeyi X 53 Y 36 milimetreye taşı." });
-    await Promise.resolve();
-    await Promise.resolve();
+    await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(recognized, [freshCommand]);
     assert.equal(voiceReview, null);
     currentContext.changeState("running");
@@ -503,8 +503,7 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
     assert.equal(latestRequest.signal.aborted, false, "closing the old scene does not stop independent voice review");
     const latestCommand = "Seçili köşeyi X 55 Y 37 milimetreye taşı.";
     latestRequest.resolve({ text: latestCommand });
-    await Promise.resolve();
-    await Promise.resolve();
+    await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(recognized, [freshCommand, latestCommand]);
     assert.deepEqual(voiceReview, { text: latestCommand, source: "continuous" });
     const reopenedContour = { base, source: voiceReview, index: 2 };
@@ -528,8 +527,7 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
     const correctedLamp = "Gövde çubuğunun uzunluğunu 1,40 model birimi yap";
     assert.equal(pending.blob.type, "audio/wav");
     pending.resolve({ text: rawLamp });
-    await Promise.resolve();
-    await Promise.resolve();
+    await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(voiceReview, { text: rawLamp, source: "continuous" });
     assert.equal(initialLamp.current.bodyLength, undefined);
     const lampDraft = appendReviewedText("", { ...voiceReview, text: correctedLamp }.text);
@@ -573,6 +571,73 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
       if (priorReader === undefined) delete globalThis.FileReader;
       else globalThis.FileReader = priorReader;
     }
+    // An explicit skip drops only the current recognition, not this live local capture.
+    const skipControl = () => controlModule.exports.ContinuousRecognitionSkip({ voice: render() });
+    assert.equal(skipControl(), null);
+    const alreadyRecognized = [...recognized];
+    const priorCapture = [requests, releases, portCloses, nodeDisconnects];
+    runFrame(14000, .1);
+    for (let at = 14100; at <= 14400; at += 100) emitBlock(nodes[2], at);
+    runFrame(14400, .1);
+    for (let at = 14500; at <= 14800; at += 100) emitBlock(nodes[2], at);
+    runFrame(15050, 0);
+    const skipped = pending;
+    const skip = skipControl().props;
+    assert.equal(skip.children, "Bu ses parçasını atla");
+    assert.equal(skip.type, "button");
+    skip.onClick();
+    assert.equal(skipped.signal.aborted, true);
+    assert.deepEqual([render().active, render().processing], [true, false]);
+    assert.match(render().message, /Ses parçası atlandı/);
+    assert.equal(skipControl(), null);
+    assert.deepEqual([requests, releases, portCloses, nodeDisconnects], priorCapture);
+
+    // Noise or speech already in progress cannot immediately replace the skipped clip.
+    runFrame(15200, .1);
+    runFrame(15800, .1);
+    runFrame(16400, .1);
+    runFrame(16600, 0);
+    assert.equal(pending, skipped);
+    runFrame(17050, 0);
+    assert.match(render().message, /Yeni konuşma parçası bekleniyor/);
+
+    runFrame(17500, .1);
+    for (let at = 17600; at <= 17900; at += 100) emitBlock(nodes[2], at);
+    runFrame(17900, .1);
+    for (let at = 18000; at <= 18300; at += 100) emitBlock(nodes[2], at);
+    runFrame(18550, 0);
+    const following = pending;
+    assert.notEqual(following, skipped);
+    assert.notEqual(skipControl(), null);
+    skip.onClick(); // A stale event cannot cancel a different part.
+    assert.equal(following.signal.aborted, false);
+    skipped.resolve({ text: "Atlanan eski parça yazılmamalı." });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(recognized, alreadyRecognized);
+    assert.equal(render().processing, true);
+    following.resolve({ text: "Yeni Türkçe parça." });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(recognized, [...alreadyRecognized, "Yeni Türkçe parça."]);
+    assert.equal(render().processing, false);
+    assert.equal(skipControl(), null);
+    runFrame(19000, .1);
+    for (let at = 19100; at <= 19400; at += 100) emitBlock(nodes[2], at);
+    runFrame(19400, .1);
+    for (let at = 19500; at <= 19800; at += 100) emitBlock(nodes[2], at);
+    runFrame(20050, 0);
+    const expired = pending;
+    assert.notEqual(expired, following);
+    assert.equal(recognitionTimers.size, 1);
+    recognitionTimers.values().next().value();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(expired.signal.aborted, true);
+    assert.equal(recognitionTimers.size, 0);
+    assert.match(render().message, /Yerel ses tanıma zaman aşımına uğradı/);
+    assert.deepEqual([render().active, render().processing, skipControl()], [true, false, null]);
+    assert.deepEqual([requests, releases, portCloses, nodeDisconnects], priorCapture);
+    expired.resolve({ text: "Zaman aşımından sonraki eski ses." });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(recognized, [...alreadyRecognized, "Yeni Türkçe parça."]);
     assert.equal(recorders.length, 7); // No old or browser recording path for worklet sessions.
     render().stop();
     assert.deepEqual([portCloses, nodeDisconnects, setupTimers.size], [3, 3, 0]);
@@ -610,6 +675,7 @@ test("app and native HUD expose voice interruption even after active listening i
     assert.ok(source.includes('role="status">{' + binding + '.problem}'));
   }
   assert.match(read("../src/HudOverlay.tsx"), /<ContinuousListenControl voice=\{wake\} idleLabel="“Hey AURA” dinlemesini aç"/);
+  assert.match(read("../src/App.tsx"), /<ContinuousRecognitionSkip className="astral-pill" voice=\{continuousVoice\}/);
   assert.match(read("../src/App.tsx"), /continuousMicBusy = continuousVoice.active \|\| continuousVoice.starting/);
   assert.match(read("../src/App.tsx"), /useContinuousAuraVoice\(\(directive\) => stageTranscript\(directive, "continuous"\)\)/);
   assert.match(read("../src/App.tsx"), /contourVoiceSource=\{voiceReview\}/);

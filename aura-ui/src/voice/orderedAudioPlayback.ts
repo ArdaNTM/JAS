@@ -6,6 +6,18 @@ type Playback = { stop: () => void };
 export class BrowserAudioInterrupted extends Error {
   constructor() { super("Tarayıcıdaki ses oynatma kesildi."); }
 }
+export class ReplayAudioEndDeadline extends Error {
+  constructor() { super("Tarayıcı bu bölümün bittiğini bildirmedi."); }
+}
+
+function playbackEndDeadlineMs(durationSeconds: number, rate: number): number {
+  const validDuration = Number.isFinite(durationSeconds) && durationSeconds >= 0;
+  if (!validDuration) return 60_000;
+  const expectedMs = durationSeconds * 1_000 / rate;
+  // Leave browser scheduling slack; this is a lost-end guard, not a latency measurement.
+  return Math.min(300_000, Math.ceil(expectedMs + Math.max(2_000, expectedMs * .25)));
+}
+
 export type BrowserAudioScheduling = Readonly<{
   waitForPreviousMs: number;
   prepareBufferMs: number;
@@ -23,6 +35,7 @@ export class OrderedAudioPlayback {
   private context: AudioContext | null = null;
   private tail: Promise<void> = Promise.resolve();
   private generation = 0;
+  private replyGeneration = new AbortController();
   private current: Playback | null = null;
 
   private readonly now: () => number;
@@ -39,11 +52,14 @@ export class OrderedAudioPlayback {
   async prepare(): Promise<void> { await this.audioContext(); }
 
   enqueue(blob: Blob, onScheduled?: (timing: BrowserAudioScheduling | null) => void, rate = 1,
-    options?: { shouldStart?: () => boolean; failOnInterruption?: boolean; replayPreparation?: { signal: AbortSignal; deadlineMs?: number } }): Promise<void> {
+    options?: { shouldStart?: () => boolean; failOnInterruption?: boolean; guardReplyPlayback?: boolean; replayPreparation?: { signal: AbortSignal; deadlineMs?: number } }): Promise<void> {
     const enqueuedAt = this.now();
     const generation = this.generation;
     const valid = () => generation === this.generation;
-    const eligible = () => valid() && !options?.replayPreparation?.signal.aborted && (options?.shouldStart?.() ?? true);
+    const bounded = options?.replayPreparation ?? (options?.guardReplyPlayback
+      ? { signal: this.replyGeneration.signal, deadlineMs: undefined } : undefined);
+    const failOnInterruption = options?.failOnInterruption || options?.guardReplyPlayback;
+    const eligible = () => valid() && !bounded?.signal.aborted && (options?.shouldStart?.() ?? true);
     const job = async () => {
       if (!eligible()) return;
       const beganAt = this.now();
@@ -55,8 +71,7 @@ export class OrderedAudioPlayback {
         const decoded = await context.decodeAudioData(data);
         return { context, decoded };
       };
-      const replay = options?.replayPreparation;
-      const ready = replay ? await prepareReplayBuffer(prepare, replay.signal, replay.deadlineMs) : await prepare();
+      const ready = bounded ? await prepareReplayBuffer(prepare, bounded.signal, bounded.deadlineMs) : await prepare();
       if (!eligible() || !ready) return;
       const { context, decoded } = ready;
       const decodedAt = this.now();
@@ -64,6 +79,7 @@ export class OrderedAudioPlayback {
         const source = context.createBufferSource();
         const analyser = context.createAnalyser();
         let frame: number | null = null;
+        let endTimer: ReturnType<typeof setTimeout> | null = null;
         let done = false;
         let scheduled = false;
         const finish = (stop: boolean) => {
@@ -71,8 +87,9 @@ export class OrderedAudioPlayback {
           done = true;
           if (this.current === playback) this.current = null;
           if (frame !== null) cancelAnimationFrame(frame);
+          if (endTimer !== null) clearTimeout(endTimer);
           source.onended = null;
-          if (options?.failOnInterruption) context.removeEventListener("statechange", onContextState);
+          if (failOnInterruption) context.removeEventListener("statechange", onContextState);
           if (stop && scheduled) {
             try { source.stop(); } catch { /* already stopped */ }
           }
@@ -89,7 +106,8 @@ export class OrderedAudioPlayback {
         this.current = playback;
         try {
           source.buffer = decoded;
-          source.playbackRate.value = Number.isFinite(rate) ? Math.min(1.25, Math.max(0.75, rate)) : 1;
+          const playbackRate = Number.isFinite(rate) ? Math.min(1.25, Math.max(0.75, rate)) : 1;
+          source.playbackRate.value = playbackRate;
           analyser.fftSize = 256;
           source.connect(analyser);
           analyser.connect(context.destination);
@@ -105,13 +123,18 @@ export class OrderedAudioPlayback {
           };
           source.onended = () => { finish(false); resolve(); };
           if (!eligible()) { finish(false); resolve(); return; }
-          if (options?.failOnInterruption) {
+          if (failOnInterruption) {
             context.addEventListener("statechange", onContextState);
             // Audio time can stop; a source end event is not a recovery path.
             if (context.state !== "running") { onContextState(); return; }
           }
           source.start();
           scheduled = true;
+          if (bounded && !done) endTimer = setTimeout(() => {
+            if (done) return;
+            finish(true);
+            reject(new ReplayAudioEndDeadline());
+          }, playbackEndDeadlineMs(decoded.duration, playbackRate));
           // start() accepting the buffer is not evidence that a speaker emitted sound.
           onScheduled?.(measureScheduling([enqueuedAt, beganAt, decodedAt, this.now()]));
           level();
@@ -127,6 +150,8 @@ export class OrderedAudioPlayback {
 
   cancel(): void {
     this.generation += 1;
+    this.replyGeneration.abort();
+    this.replyGeneration = new AbortController();
     this.current?.stop();
     this.tail = Promise.resolve();
   }

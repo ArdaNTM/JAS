@@ -15,14 +15,21 @@ function settleMs(yaw: number, pitch: number) {
 }
 
 /** Spread observed rotation across display frames. Never predicts unobserved rotation. */
-export function createSceneGestureMotion(publish: (change: HandPreview) => void, onDiscard?: () => void) {
+export type SceneGestureDiscard = "reset" | "expired";
+
+export function createSceneGestureMotion(publish: (change: HandPreview) => void,
+    onDiscard?: (reason: SceneGestureDiscard, at?: number) => void) {
   let yaw = 0, pitch = 0, start = 0, end = 0, acceptedAt = 0;
-  function reset() { yaw = pitch = start = end = acceptedAt = 0; onDiscard?.(); }
+  function discard(reason: SceneGestureDiscard, at?: number) {
+    yaw = pitch = start = end = acceptedAt = 0;
+    onDiscard?.(reason, at);
+  }
+  const reset = () => discard("reset");
   const pending = () => Boolean(yaw || pitch);
   function advance(now: number) {
     if (!pending() || !Number.isFinite(now)) return false;
     if (now <= Math.max(start, acceptedAt)) return true;
-    if (now > end + MAX_SETTLE_MS) { reset(); return false; }
+    if (now > end + MAX_SETTLE_MS) { discard("expired", now); return false; }
     const ratio = now >= end ? 1 : (now - start) / (end - start);
     const step = Math.hypot(yaw, pitch) * ratio;
     // A delayed draw may make the whole interpolation due, but applying it in
@@ -47,7 +54,7 @@ export function createSceneGestureMotion(publish: (change: HandPreview) => void,
     }
     if (!change.yaw && !change.pitch) return pending();
     if (pending() && now < Math.max(start, acceptedAt)) return true;
-    if (pending() && now > end + MAX_SETTLE_MS) reset();
+    if (pending() && now > end + MAX_SETTLE_MS) discard("expired", now);
     // Never apply rotation from an inference callback. A new accepted delta
     // extends the remaining interpolation; only the real scene draw consumes it.
     if (!pending()) start = now;

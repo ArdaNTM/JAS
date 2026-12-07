@@ -3,12 +3,12 @@ export function normalizeSpeechText(raw: string): string {
   const clean = raw.replace(/\r\n?/g, "\n")
     // Treat an unclosed code fence as code through the end of the reply.
     .replace(/```[\s\S]*?(?:```|$)/g, " ")
-    .replace(/!?\[([^\]]+)\]\(\s*(?:https?:\/\/|www\.)[^)]*\)/gi, "$1")
+    .replace(/!?\[([^\[\]]+)\]\(\s*(?:https?:\/\/|www\.)[^)]*\)/gi, "$1")
     .replace(/(?:https?:\/\/|www\.)[^\s<>{}\[\]"']+/gi, url => url.match(/[.!?;:,]+$/)?.[0] ?? " ")
     .replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, (_match, a: string, b: string) => a || b)
     .replace(/(?<!\w)\*([^*\n]+)\*(?!\w)|(?<!\w)_([^_\n]+)_(?!\w)/g, (_match, a: string, b: string) => a || b)
     .replace(/`([^`\n]+)`/g, "$1")
-    .replace(/<[^>]*>/g, " ")
+    .replace(/<[^<>]*>/g, " ")
     .replace(/\[\^?\d+\]|\[kaynak\s*\d+\]/gi, " ");
 
   // A deliberately formatted list or heading needs a speech pause, but a

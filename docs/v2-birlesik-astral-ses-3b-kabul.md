@@ -1,0 +1,7 @@
+# Astral, Türkçe ses ve 3B için birleşik deneme
+
+Bu taslak, bağımsız üç adayın tamamını ana dala birleştirmez. Temeli #640 (f1d900fa6214172f04bc2e7ca6f2a4d026cadfc7). #638'den (9f124a972ac24a8cd91e784cda0763b8e8bd6106) yalnız mevcut Türkçe yanıtı bölüm bölüm seslendiren bileşenler, ilgili oynatma yolu, denetimler ve testler alındı. Canlı tanıma ve mikrofon izin seçenekleri o kaynaktan taşınmadı. #639'dan (d40a75a778896b95a89cb62ed1c8299a5d0284e1) Astral masaüstü panel bileşenleri, ilgili panel IPC, Türkçe durumlar ve testler alındı. Karma ekran ölçeği ve odak davranışı gerçek cihazda henüz sınanmadı.
+
+Birleşik yerel testte ilk Türkçe ses bölümü çalarken sıradaki bölümün sentezi geciktirilir. Gerçek Görev işleyicisine “Rengini yeşil yap” verildiğinde önce eski seslendirme durur, sonra yerel masa lambası revizyonu uygulanır. Gecikmiş ses üretimi ikinci bölümü başlatmaz ve artık devam seçeneği kalmaz. Yeşil lambanın incelenip yeniden açılan GLB dosyasında gölgelik rengi #43866b olarak doğrulanır. Bu test sentetik ses ile çalışır. Astral testleri gerçek üretim işleyicilerinde taklit ekran olayları kullanır; kullanıcı kamerası, mikrofonu, ekranı veya Core hizmetleri etkinleştirilmez.
+
+Canlı Windows kabulü ayrı: onaylı yalıtılmış deneme oturumunda, Türkçe ses duraklatma, ikinci ekranda klavyeyle panel seçimi ve kapalı kamerayla lamba revizyonu ayrı ayrı sınanmalı. El kontrolü akıcılığı ölçülmedi; bu taslak vardığı birleşik yazılım durumunu gösterir, kurulum veya donanım kabulü değildir.
