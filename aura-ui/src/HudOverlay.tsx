@@ -25,7 +25,7 @@ type Panel = {
 type Scene = {
   displayId: number; primary: boolean; interactive: boolean;
   bounds: { x: number; y: number; width: number; height: number } | null;
-  panels: Panel[]; regions: Region[];
+  panels: Panel[]; regions: Region[]; displayRevision: number; regionsOutdated?: boolean;
 };
 type HUDDesktop = {
   hudSetInteractive?: (enabled: boolean) => Promise<boolean>;
@@ -35,7 +35,7 @@ type HUDDesktop = {
   hudPublishPanel?: (panel: { title: string; kind: string; copy?: string }) => Promise<string | null>;
   hudUpdatePanel?: (id: string, media: MediaAsset) => Promise<boolean>;
   hudDismissPanel?: (id: string) => Promise<boolean>;
-  hudSetRegions?: (regions: Region[]) => Promise<boolean>;
+  hudSetRegions?: (regions: Region[], displayRevision: number) => Promise<boolean>;
   hudDragStart?: (id: string) => Promise<boolean>;
   hudDragEnd?: () => Promise<boolean>;
 };
@@ -184,6 +184,7 @@ export default function HudOverlay() {
     }
   }, []);
 
+  const displayRevision = scene?.displayRevision;
   const readScreen = useCallback(async (prompt: string, session?: HudScreenLease) => {
     if (scanningRef.current) return;
     const current = trustedRef.current;
@@ -213,10 +214,12 @@ export default function HudOverlay() {
         region.width > 0 && region.height > 0 &&
         region.x + region.width <= 1.001 && region.y + region.height <= 1.001
       ).slice(0, 8).map(region => ({ ...region, label: region.label.trim().slice(0, 80) })) : [];
-      await window.auraDesktop?.hudSetRegions?.(regions);
+      const marked = displayRevision === undefined ? false
+        : await window.auraDesktop?.hudSetRegions?.(regions, displayRevision) === true;
       if (usable && trustedRef.current?.token !== usable.token) return;
       const title = regions.length
-        ? `Yerel ekran incelemesi · ${regions.length} bölge tahmini`
+        ? marked ? `Yerel ekran incelemesi · ${regions.length} bölge tahmini`
+          : "Yerel ekran incelemesi · Bölgeler işaretlenmedi"
         : "Yerel ekran incelemesi";
       // One screen read consumes one panel. Overlay markers carry the individual
       // region labels, not another copy of the complete screen description.
@@ -228,7 +231,7 @@ export default function HudOverlay() {
       setError(hudActionError("screen", cause));
       if (usable) updateLease(null);
     } finally { scanningRef.current = false; setScanning(false); }
-  }, [updateLease]);
+  }, [displayRevision, updateLease]);
 
   const showBriefing = async () => {
     try {
@@ -430,6 +433,7 @@ export default function HudOverlay() {
       <button onClick={() => void publishVisualization(topic, "game")}>Oyun stüdyosu</button>
       <small>Görsel araması yalnızca açık isteğinizle Wikimedia Commons'a gider.</small>
       <button onClick={() => void showBriefing()}>GÜNÜN PLANI / KRİTİK UYARILAR</button>
+      {scene.regionsOutdated && <small role="status">Ekran düzeni değişti. Önceki bölge işaretleri kaldırıldı.</small>}
       <label>Ekran hakkında soru <input maxLength={400} value={question}
         onChange={e => setQuestion(e.target.value)} /></label>
       <button type="button" disabled={scanning} onClick={() => void readScreen(question, activeSession ?? undefined)}>
