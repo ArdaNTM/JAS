@@ -211,7 +211,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
             statistics.sourceSample(sampledAt, lastFrameTime);
             inputFence.recordCapture(captureEpoch);
             const preparedAt = performance.now();
-            const accepted = await detector.submit(frame, Math.round(sampledAt));
+            const accepted = await detector.submit(frame, Math.round(sampledAt), sampledAt);
             const completedAt = performance.now();
             statistics.observe(sampledAt, preparedAt, completedAt, accepted);
             cadence.observe(completedAt - sampledAt, accepted);

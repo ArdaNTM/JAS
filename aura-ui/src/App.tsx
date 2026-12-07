@@ -1194,7 +1194,7 @@ export default function App() {
         <main className={"astral-stage" + (hologramTarget ? " astral-stage-projection" : "")}>
           {!hologramTarget && <AstralCore state={visibleSessionState} amplitude={visibleSessionState === "speaking" ? audioEnergy : Math.max(micEnergy, voice.amplitude)} docked={false} />}
           {hologramTarget && <div className="astral-projection">
-            <DynamicHologram3D ref={hologramControls} target={hologramTarget} toySceneState={toySceneState} lampSceneState={hologramModelId === "lamp-v1" ? lampSceneState : undefined} modelId={hologramModelId} active={true} onInspect={blocked ? undefined : inspectPart} />
+            <DynamicHologram3D ref={hologramControls} target={hologramTarget} toySceneState={toySceneState} lampSceneState={hologramModelId === "lamp-v1" ? lampSceneState : undefined} modelId={hologramModelId} active={true} handInputSuspended={drawer} onInspect={blocked ? undefined : inspectPart} />
             <button type="button" className="astral-pill" onClick={() => { setLocalSceneStatus(""); setHologramTarget(""); setLampHistory(null); setToyRobotHistory(null); }}>3B çalışma alanını kapat</button>
           </div>}
         </main>}

@@ -6,6 +6,13 @@ import * as brief from "../src/spatial/stackedShelfBrief.ts";
 import * as voice from "../src/voice/reviewTranscript.ts";
 import * as plan from "../src/spatial/stackedShelfPlan.ts";
 import * as history from "../src/spatial/geometryRevisionHistory.ts";
+import * as exporter from "../src/components/creativeGlb.ts";
+import { createSceneInputOwnership, createSceneHandInputFence } from "../src/spatial/sceneInputOwnership.ts";
+import { createOfflineSceneHandSession } from "../src/spatial/offlineSceneHandSession.ts";
+import { createLiveSceneGrab } from "../src/spatial/liveSceneHand.ts";
+import { createSceneGestureMotion } from "../src/spatial/sceneGestureMotion.ts";
+import { createAstralFrameScheduler } from "../src/components/astralFrameScheduler.ts";
+import { Box3, Vector3 } from "three";
 
 test("bounded Turkish shelf compiler requires each width, handles exact cm and never assumes missing widths", () => {
   const cue = plan.STACKED_SHELF_SAMPLE;
@@ -40,7 +47,7 @@ function mount(component = "LocalStackedShelf") {
     "./VoiceSelectionHandoff": nothing, "./ReviewedVoiceEdits": nothing, "./TranscriptTaskReview": nothing,
     "../voice/reviewedWordEdits": {}, "../spatial/deskShelfCommand": {}, "../spatial/primitiveVoicePlan": {},
     "../spatial/stackedShelfBrief": brief, "../voice/reviewTranscript": voice,
-    "./drawerImageVisibility": { DrawerImageVisibility: {} },
+    "./drawerImageVisibility": { DrawerImageVisibility: {} }, "./creativeGlb": exporter,
     "../spatial/stackedShelfPlan": plan, "../spatial/geometryRevisionHistory": history,
   }[id]), mod, mod.exports);
   return (open = true, props = {}) => {
@@ -148,4 +155,130 @@ test("correcting actual voice review opens only a scoped lazy shelf preview; man
   assert.equal(consumed, 2);
   assert.equal(find(studio(), node => node.type === "input").props.value, manual);
   assert.equal(section(studio(), "Uygulanmamış raf taslağı"), null);
+});
+
+test("joint workflow protects the old scene while reviewed speech becomes an explicit shelf GLB", async () => {
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const sceneSource = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
+  assert.match(app, /active=\{true\} handInputSuspended=\{drawer\}/);
+  assert.match(sceneSource, /if \(!input.setHandSuspended\(suspended\)\) return;\s*clearHandMotion\(\);\s*paintHandCursor\(null\)/);
+  assert.match(sceneSource, /handMayMove = \(\) => !disposed && active && !document.hidden && input.acceptsHand\(\)/);
+  let t = 0, angle = 0, draws, resolveFrame, held = false, x = .5, dropped = 0, closed = 0;
+  const ownership = createSceneInputOwnership();
+  const motion = createSceneGestureMotion(change => { if (!change.selection) angle += change.yaw; });
+  const scene = createAstralFrameScheduler({
+    request: draw => { draws = draw; return 1; }, cancel: () => { draws = null; },
+    hidden: () => false, staticFrame: () => !motion.pending(),
+  }, now => motion.advance(now));
+  const grab = createLiveSceneGrab(change => {
+    if (ownership.acceptsHand() && motion.observe(change, t)) scene.invalidate();
+  }, cursor => { if (!cursor?.grabbed) motion.reset(); });
+  const fence = createSceneHandInputFence(() => ownership.handEpoch(), grab.reset);
+  const detector = createOfflineSceneHandSession({ allowed: () => true, cadence: "adaptive-local", clock: () => t,
+    async detect() {
+      const points = Array.from({ length: 21 }, () => [.5, .5]);
+      points[4] = [x - .015, .5]; points[8] = [x + .015, .5];
+      const data = { schema: "aura.offline-hand-observations.v1", hands: [{ confidence: .92, points }] };
+      if (held) return new Promise(resolve => { resolveFrame = () => resolve(data); });
+      t += 8;
+      return data;
+    },
+    publish(hands, reason) {
+      if (!fence.mayDeliver()) return;
+      if (reason === "sample") grab.consume(hands);
+      else grab.reset();
+    },
+    onSlowFrame() { dropped++; },
+  });
+  const capture = (sampled, nextX, preparation = 12) => {
+    t = sampled + preparation; x = nextX;
+    const epoch = fence.sync();
+    if (!epoch) return null;
+    fence.recordCapture(epoch);
+    return detector.submit({ close() { closed++; } }, sampled, sampled);
+  };
+  const drawAt = now => { const draw = draws; draws = null; draw?.(now); };
+  assert.equal(detector.start(), true);
+  for (const start of [0, 60, 120]) assert.equal(await capture(start, .5), true);
+  assert.equal(await capture(180, .54), true);
+  drawAt(216);
+  const stoppedPose = angle;
+  assert.ok(stoppedPose > 0);
+  held = true;
+  const pendingFrame = capture(240, .82, 126);
+  assert.equal(typeof resolveFrame, "function");
+
+  const review = mount("VoiceTranscriptReview"), studio = mount();
+  const pending = voice.stageVoiceReview(null, "Üç katlı duvar rafı oluştur; otuz, kırk beş ve altmış metre genişlikleri ayrı adlandır.", "microphone");
+  const take = "Katlı raf ses taslağını önizle";
+  let staged = null, downloaded = null;
+  const leaveScene = () => {
+    assert.equal(ownership.setHandSuspended(true), true);
+    motion.reset();
+  };
+  const expectNoSend = () => assert.fail("transcript cannot dispatch");
+  const props = { pending, blocked: false, chatDraft: "", taskDraft: "", onChat: expectNoSend, onTask: expectNoSend,
+    onDiscard: expectNoSend, onShortcut: expectNoSend, onStackedShelfPreview(source, corrected) {
+      assert.equal(source, pending);
+      const parsed = brief.parseStackedShelfBrief(corrected);
+      assert.equal(parsed.kind, "ready");
+      staged = parsed.draft;
+      leaveScene();
+    },
+  };
+  const readVoice = () => review(true, props);
+  assert.equal(button(readVoice(), take), null);
+  find(readVoice(), node => node.type === "textarea").props.onChange({
+    currentTarget: { value: pending.text.replace("altmış metre", "altmış santimetre") },
+  });
+  button(readVoice(), take).props.onClick();
+  assert.ok(staged);
+  const shelfProps = { voiceDraft: staged, onVoiceDraftUsed: draft => { assert.equal(draft, staged); } };
+  studio(); studio(true, shelfProps);
+  assert.equal(button(studio(), "Uygulanan rafı GLB olarak indir"), null);
+  t = 491; resolveFrame();
+  assert.equal(await pendingFrame, false);
+  assert.equal(dropped, 1);
+  assert.equal(capture(510, .85), null);
+  drawAt(540);
+  assert.equal(angle, stoppedPose);
+
+  const old = { window: globalThis.window, document: globalThis.document, FileReader: globalThis.FileReader };
+  globalThis.window = { setTimeout: () => 1 };
+  globalThis.document = { createElement: () => ({ click() { downloaded = this.href; } }) };
+  globalThis.FileReader = class {
+    readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+  };
+  try {
+    button(studio(), "Raf taslağını uygula").props.onClick();
+    button(studio(), "Uygulanan rafı GLB olarak indir").props.onClick();
+    for (let attempt = 0; !downloaded && attempt < 30; attempt++) await new Promise(resolve => setImmediate(resolve));
+    assert.match(downloaded, /^blob:/);
+    const saved = await (await fetch(downloaded)).arrayBuffer();
+    const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+    const { scene: readBack } = await new GLTFLoader().parseAsync(saved, "");
+    const dimensions = [];
+    readBack.traverse(node => {
+      if (!node.isMesh) return;
+      const width = new Box3().setFromObject(node, true).getSize(new Vector3()).x;
+      dimensions.push([node.userData.stackedShelfPartId, Math.round(width * 1000)]);
+    });
+    assert.deepEqual(dimensions, [["raf-kat-1", 300], ["raf-kat-2", 450], ["raf-kat-3", 600]]);
+    assert.equal(angle, stoppedPose);
+  } finally {
+    if (downloaded) URL.revokeObjectURL(downloaded);
+    for (const key of ["window", "document", "FileReader"]) {
+      if (old[key] === undefined) delete globalThis[key]; else globalThis[key] = old[key];
+    }
+  }
+  studio(false);
+  assert.equal(ownership.setHandSuspended(false), true);
+  held = false;
+  for (const start of [600, 660, 720]) assert.equal(await capture(start, .8), true);
+  assert.equal(angle, stoppedPose);
+  assert.equal(await capture(780, .84), true);
+  drawAt(816);
+  assert.ok(angle > stoppedPose);
+  assert.equal(closed, 9);
+  detector.stop();
 });
