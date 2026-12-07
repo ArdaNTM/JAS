@@ -19,7 +19,7 @@ const ones = ["", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz
 const tens = ["", "on", "yirmi", "otuz", "kırk", "elli", "altmış", "yetmiş", "seksen", "doksan"];
 const spokenNumber = new RegExp(`^(?:(bin)(?: |$))?(?:(?:(${ones.slice(2).join("|")}) )?(yüz)(?: |$))?(?:(${tens.slice(1).join("|")})(?: |$))?(${ones.slice(1).join("|")})?$`, "u");
 
-function parseShelfMeasurement(raw: string) {
+export function parseShelfMeasurement(raw: string) {
   const numeric = parseMeasurement(raw);
   if (Number.isFinite(numeric)) return numeric;
   if (raw === "sıfır") return 0;

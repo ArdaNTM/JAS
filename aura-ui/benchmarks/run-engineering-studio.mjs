@@ -1,3 +1,4 @@
+import { applyStackedShelf, makeStackedShelf, parseStackedShelfBrief, previewStackedShelf, STACKED_SHELF_SAMPLE } from "../src/spatial/stackedShelfPlan.ts";
 import { applyDeskPlacement, parseDeskPlacementIntent, reviewDeskPlacement, undoDeskPlacement, ORIGINAL_DESK, ROOM_DESK_ID } from "../src/components/officeDeskRevision.ts";
 import { prepareLampCameraPath } from "../src/components/lampCameraPath.ts";
 import { applyBookmarkCorner, beginBookmarkVariants, makeBookmarkVariant, previewBookmarkCorner } from "../src/spatial/bookmarkVariant.ts";
@@ -67,6 +68,55 @@ const areaSet = new Set(["metin", "ses", "düzenleme", "montaj", "geometri", "g�
 const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 
 const cases = {
+  async "ES-003"() {
+    const brief = parseStackedShelfBrief(STACKED_SHELF_SAMPLE);
+    const spoken = parseStackedShelfBrief("Üç katlı duvar rafı oluştur; otuz, kırk beş ve altmış santimetre genişlikleri ayrı adlandır.");
+    assert.equal(brief.kind, "ready");
+    assert.deepEqual(spoken, brief);
+    assert.equal(parseStackedShelfBrief("Üç katlı duvar rafı oluştur; 30 ve 60 cm genişlikleri ayrı adlandır.").kind, "count");
+    const start = startGeometryHistory();
+    const proposal = previewStackedShelf(start, brief.draft);
+    assert.equal(start.current, null);
+    const applied = applyStackedShelf(start, proposal);
+    const second = parseStackedShelfBrief(STACKED_SHELF_SAMPLE.replace("45", "47,5"));
+    assert.equal(second.kind, "ready");
+    const edited = applyStackedShelf(applied, previewStackedShelf(applied, second.draft));
+    const undone = stepGeometryRevision(edited, "undo");
+    assert.equal(applyStackedShelf(undone, proposal), undone);
+    const old = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const mm = n => Math.round(n * 1000);
+      async function reopened(history) {
+        const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(makeStackedShelf(history.current)), "");
+        const parts = [];
+        scene.traverse(node => {
+          if (!node.isMesh) return;
+          const name = node.name, id = node.userData.stackedShelfPartId;
+          const bounds = new Box3().setFromObject(node, true);
+          parts.push({ name, id, size: bounds.getSize(new Vector3()).toArray().map(mm), y: mm(bounds.getCenter(new Vector3()).y) });
+        });
+        return parts;
+      }
+      const baseline = await reopened(applied), alternative = await reopened(edited), restored = await reopened(undone);
+      assert.deepEqual(restored, baseline);
+      const ids = baseline.map(part => part.id);
+      const names = baseline.map(part => part.name);
+      const widthsMm = baseline.map(part => part.size[0]);
+      const heightsMm = baseline.map(part => part.y);
+      assert.deepEqual(names, ["Kat_1", "Kat_2", "Kat_3"]);
+      assert.deepEqual(ids, ["raf-kat-1", "raf-kat-2", "raf-kat-3"]);
+      assert.deepEqual(widthsMm, [300, 450, 600]);
+      assert.deepEqual(heightsMm, [9, 209, 409]);
+      baseline.forEach(part => assert.deepEqual(part.size.slice(1), [18, 180]));
+      assert.deepEqual(alternative, [baseline[0], { ...baseline[1], size: [475, 18, 180] }, baseline[2]]);
+      return { names, ids, widthsMm, heightsMm, revisedMiddleMm: 475, restoredMiddleMm: 450, rejectsIncomplete: true };
+    } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+  },
+
   async "ES-088"() {
     const original = emptyPlanHistory();
     const base = applyPrimitivePlan(original, reviewPrimitivePlan(original, [

@@ -275,3 +275,7 @@ Uygulanmış yerel kompozisyonda hareket edecek kutu ve sabit referans ayrı se�
 ### Aralığa bakan yüzü sabit tutarak boyutlandırma (ES-091)
 
 “Aralığa bakan yüzü seç” yalnız yeni uygulanmış aralık, aynı kutu ve aynı açık revizyon için boyutlandırma ekseni ile yüzünü doldurur. Uzunluk, önizleme ve uygulama ayrı adımlardır. Seçim, kalıcı montaj bağı veya fiziksel dayanım hesabı oluşturmaz. Beş ayrı GLB yeniden açıldı: 2,35 mm boşluk uzatma boyunca korundu; iki geri alma işlemi önce boyutu, sonra ilk konumu geri yükledi. Canlı Windows ve mikrofon bu kanıta dahil değildir.
+
+### Türkçe ölçülerden bağımsız raf katları (ES-003)
+
+Mühendislik Stüdyosu 2–5 katın genişliğini tek Türkçe komuttan, alttan üste ve ayrı parça kimlikleriyle alır. Eksik genişliği tahmin etmez. Uygulamadan önce derinlik, kalınlık ve kat aralığının temsili ölçülerini gösterir. Uygulama, yeniden düzenleme, geri alma ve yerel GLB alma ayrı işlemlerdir. ES-003 üç GLB'yi yeniden açtı; 300/450/600 mm genişlikler, kat isimleri ve kimlikleri ölçüldü. Ortadaki parça 475 mm'ye değiştirilip 450 mm'ye geri döndü; diğer katlar aynı kaldı. Türkçe sayı sözcükleri ayrıştırıcıda sınandı; canlı mikrofon komutu, duvar bağlantısı, yapı güvenliği ve üretim doğrulanmadı.

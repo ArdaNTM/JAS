@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T02:06:30.390039+00:00",
-  "git_commit": "f8ec1a6359cb7fe4d1fa30badce93f0bb0744cd1",
+  "generated_at": "2026-12-07T02:36:58.849958+00:00",
+  "git_commit": "cd5043a41c627737a991b8a6106e631d3385ee69",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:3df99860b875582f6bf6a5bcfa3beea91c2e9d6421b3d04753509cd0f2d9d2db",
-  "file_count": 744,
+  "release_digest": "sha256:3ede55a6af5fb16ec30d2fc5c1534c00ea5456641a04dbd69531821a32ff935f",
+  "file_count": 746,
   "files": [
     {
       "path": ".gitattributes",
@@ -222,7 +222,7 @@
     },
     {
       "path": "aura-ui/src/components/creativeGlb.ts",
-      "sha256": "8f058d55fb7b683b9f53b5158bbb182812458cc29ecbbf0b468daa20a99ee8a8"
+      "sha256": "f6e2b12b598ebccd97563046e5c329bf0131d3bdf502191d205a1d042aa8500f"
     },
     {
       "path": "aura-ui/src/components/creativeMeshReview.ts",
@@ -414,7 +414,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "03c04c60c4bfd00475bda4d0bd994e2adac6453b561576dce57cfd4f44e197de"
+      "sha256": "87b72865ecd6167e7b4bb7b8f1ae959a67ce27990de79cc1e769ad9e30c84cd9"
     },
     {
       "path": "aura-ui/src/components/LocalLampProject.tsx",
@@ -475,6 +475,10 @@
     {
       "path": "aura-ui/src/components/LocalRoutePreview.tsx",
       "sha256": "54fe0fafe357730fb00f40ba912e604cd3e7b692c5c3bd03d2745747d4c3dc8a"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStackedShelf.tsx",
+      "sha256": "a04380f876d14d3e628169ebae7793dff214f9003535c5d529c4d12c697fa025"
     },
     {
       "path": "aura-ui/src/components/LocalTaskPreview.tsx",
@@ -826,7 +830,7 @@
     },
     {
       "path": "aura-ui/src/spatial/deskShelfCommand.ts",
-      "sha256": "d873004d2798e3191d9391f6d399449fd8200d67e176429da0790ea89605e88f"
+      "sha256": "26dda9b1f26d09125e5c2fecea3577568caace74d93f77c89cf15d21ffdaf158"
     },
     {
       "path": "aura-ui/src/spatial/deskShelfProject.ts",
@@ -995,6 +999,10 @@
     {
       "path": "aura-ui/src/spatial/sceneInputOwnership.ts",
       "sha256": "032363ab73a4a561d461003385d71849846081bb33feb553b95b47ebd462f85c"
+    },
+    {
+      "path": "aura-ui/src/spatial/stackedShelfPlan.ts",
+      "sha256": "89d90208cc75ab774a611707a13b69a5c364dac237f3a27faf8f4f56f1aa5e48"
     },
     {
       "path": "aura-ui/src/spatial/turkishMeasure.ts",

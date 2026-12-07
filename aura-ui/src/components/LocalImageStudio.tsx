@@ -4,6 +4,7 @@ import LocalDeskShelf from "./LocalDeskShelf";
 import LocalBookmarkVariants from "./LocalBookmarkVariants";
 import LocalFurnitureContact from "./LocalFurnitureContact";
 import LocalBoxedBookshelf from "./LocalBoxedBookshelf";
+import LocalStackedShelf from "./LocalStackedShelf";
 import LocalPrimitivePlan from "./LocalPrimitivePlan";
 import LocalWindowPreview from "./LocalWindowPreview";
 import LocalGlbPreview from "./LocalGlbPreview";
@@ -28,6 +29,7 @@ export default function LocalImageStudio({ shelfVoiceInput, onShelfVoiceInputUse
     <LocalBookmarkVariants blocked={plan.blocked} />
     <LocalFurnitureContact blocked={plan.blocked} />
     <LocalBoxedBookshelf blocked={plan.blocked} />
+    <LocalStackedShelf blocked={plan.blocked} />
     <LocalPrimitivePlan voiceInput={primitiveVoiceInput} onVoiceInputUsed={onPrimitiveVoiceInputUsed} {...plan} />
     <LocalContourPlate voiceSource={contourVoiceSource} blocked={plan.blocked} />
     <LocalPerforatedPlate blocked={plan.blocked} />
