@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { createSpeechRequestTracker } from "../src/voice/speechRequestTracker.ts";
 import { awaitLocalReplyAcknowledgement } from "../src/voice/localReplyDispatch.ts";
+import { hasLocalTurnEnd, readLocalVoiceTurn } from "../src/voice/localVoiceTurnAcceptance.ts";
 import { createVoiceOutputGate } from "../src/voice/voiceOutputGate.ts";
+import { conversationCaptureTiming } from "../src/voice/conversationCaptureTiming.ts";
 
 const hookSource = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(hookSource.replaceAll(/import\.meta\.env\.[A-Z0-9_]+/g, "undefined"), {
@@ -18,10 +20,10 @@ const deferred = () => {
 const accepted = body => ({ ok: true, json: async () => ({ speech_request_id: body.speech_request_id }) });
 export const flush = () => new Promise(resolve => setImmediate(resolve));
 
-export function mountVoice({ clock = performance, BlobType = Blob, sherpa = false } = {}) {
-  let hookIndex = 0, stream, micStarts = 0, micStops = 0, captureCloses = 0, cancels = 0, pendingPost, pendingReadiness, pendingStartPost, pendingMedia, pendingWorklet;
+export function mountVoice({ clock = performance, BlobType = Blob, sherpa = false, onTranscript = () => assert.fail("unexpected recognition") } = {}) {
+  let hookIndex = 0, stream, micStarts = 0, micStops = 0, captureCloses = 0, cancels = 0, pendingPost, pendingReadiness, pendingStartPost, pendingMedia, pendingWorklet, pendingRecognition;
   let nextId = 0, committed = false, callback, rms = 0;
-  const capturedStreams = [], recorderStreams = [];
+  const capturedStreams = [], recorderStreams = [], recorders = [], worklets = [], gains = [];
   const values = [], effects = [], cleanups = [], requests = [], buffers = [], states = [];
   const react = {
     useCallback(fn) { return fn; },
@@ -52,7 +54,22 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
     }
     createMediaStreamSource() { return { connect() {} }; }
     createAnalyser() { return { getFloatTimeDomainData(samples) { samples.fill(rms); } }; }
+    createGain() {
+      const gain = { gain: { value: 1 }, released: false, connect() {}, disconnect() { this.released = true; } };
+      gains.push(gain);
+      return gain;
+    }
     async close() { captureCloses++; }
+  }
+  class AudioWorkletNode {
+    constructor(_context, name) {
+      assert.equal(name, "aura-pcm-processor");
+      this.port = { closed: false, close() { this.closed = true; } };
+      this.released = false;
+      worklets.push(this);
+    }
+    connect() {}
+    disconnect() { this.released = true; }
   }
   class OrderedAudioPlayback {
     enqueue(_audio, scheduled, _rate, options) {
@@ -66,7 +83,7 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
   const readiness = { sherpa_onnx: { enabled: sherpa, available: sherpa }, full_duplex_available: true };
   const modules = {
     react, "./localReplyDispatch": { awaitLocalReplyAcknowledgement }, "./speechRequestTracker": { createSpeechRequestTracker }, "./voiceOutputGate": { createVoiceOutputGate },
-    "./audioSpectrum": { createSpectrumPublisher: () => () => {} }, "./orderedAudioPlayback": { OrderedAudioPlayback },
+    "./conversationCaptureTiming": { conversationCaptureTiming }, "./localVoiceTurnAcceptance": { hasLocalTurnEnd, readLocalVoiceTurn }, "./audioSpectrum": { createSpectrumPublisher: () => () => {} }, "./orderedAudioPlayback": { OrderedAudioPlayback },
     "../api/client": { getVoiceReadiness: async () => { const wait = pendingReadiness; pendingReadiness = undefined; await wait?.promise; return readiness; } },
   };
   const require = path => modules[path] ?? {};
@@ -77,6 +94,11 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
       const wait = pendingStartPost;
       pendingStartPost = undefined;
       await wait.promise;
+    }
+    if (path.endsWith("/audio") && pendingRecognition) {
+      const wait = pendingRecognition; pendingRecognition = undefined;
+      const transcript = await wait.promise;
+      return { ok: true, json: async () => ({ transcript }) };
     }
     if (path.endsWith("/speak") && pendingPost) {
       const pending = pendingPost;
@@ -94,20 +116,20 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
     return captured;
   } } };
   class MediaRecorder {
-    constructor(stream) { recorderStreams.push(stream); this.state = "inactive"; }
+    constructor(stream) { recorderStreams.push(stream); recorders.push(this); this.state = "inactive"; }
     start() { this.state = "recording"; }
     stop() { this.state = "inactive"; this.onstop?.(); }
   }
   const crypto = { randomUUID: () => "00000000-0000-0000-0000-" + String(++nextId).padStart(12, "0") };
   const module = { exports: {} };
-  new Function("require", "module", "exports", "navigator", "EventSource", "AudioContext", "MediaRecorder", "fetch",
+  new Function("require", "module", "exports", "navigator", "EventSource", "AudioContext", "MediaRecorder", "AudioWorkletNode", "fetch",
     "crypto", "requestAnimationFrame", "cancelAnimationFrame", "performance", "Blob", outputText)(
-    require, module, module.exports, navigator, EventSource, AudioContext, MediaRecorder, request,
+    require, module, module.exports, navigator, EventSource, AudioContext, MediaRecorder, AudioWorkletNode, request,
     crypto, next => { callback = next; return 1; }, () => {}, clock, BlobType,
   );
   function render() {
     hookIndex = 0;
-    const hooks = module.exports.useFullDuplexAura(() => assert.fail("unexpected recognition"), state => states.push(state));
+    const hooks = module.exports.useFullDuplexAura(onTranscript, state => states.push(state));
     if (!committed) {
       committed = true;
       for (const effect of effects) cleanups.push(effect());
@@ -116,8 +138,9 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
   }
   render();
   return {
-    render, stream, requests, buffers, states, capturedStreams, recorderStreams,
+    render, stream, requests, buffers, states, capturedStreams, recorderStreams, recorders, worklets, gains,
     microphoneFrame(energy) { rms = energy; callback(); },
+    holdRecognition() { pendingRecognition = deferred(); return pendingRecognition; },
     holdWorklet() { pendingWorklet = deferred(); return pendingWorklet; },
     holdReadiness() { pendingReadiness = deferred(); return pendingReadiness; },
     holdStartPost() { pendingStartPost = deferred(); return pendingStartPost; },
