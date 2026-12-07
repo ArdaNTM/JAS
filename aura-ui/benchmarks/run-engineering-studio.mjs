@@ -1,3 +1,4 @@
+import { checkHingeMotion } from "./hinge-motion-evidence.mjs";
 import { checkUnsupportedSceneFile } from "./unsupported-scene-file-evidence.mjs";
 import { checkLampExportCancellation } from "./lamp-export-cancellation-evidence.mjs";
 import { makeFurnitureTravel, reviewFurnitureTravel, sampleFurnitureTravel } from "../src/spatial/furnitureTravel.ts";
@@ -82,6 +83,7 @@ const areaSet = new Set(["metin", "ses", "düzenleme", "montaj", "geometri", "g�
 const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 
 const cases = {
+  "ES-043": checkHingeMotion,
   "ES-050": checkUnsupportedSceneFile,
   "ES-048": checkLampExportCancellation,
   async "ES-044"() {

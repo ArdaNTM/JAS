@@ -54,6 +54,10 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
     previousColor: "327cc3", lastColor: "43866b", extents: [1.16, 1.925, 1.16],
     cancelledResultReviewed: false, acceptedPreviews: 1, staleSaveRejected: true,
   });
+  assert.deepEqual(report.results.find(t => t.id === "ES-043").actual, {
+    rejectedDegrees: 76, allowedMaxDegrees: 75, sampledSeconds: [0, .45, .9, 1.35, 1.8],
+    angles: [0, 22.5, 45, 22.5, 0], fixedBaseAndPivot: true,
+  });
   assert.deepEqual(report.results.find(t => t.id === "ES-044").actual, {
     interval:[.20625,.79375], states:["clear","contact","overlap","contact","clear"],
     firstPair:["Sandalye sırtı","Masa tablası"], samples:[{x:-1.6,overlap:false},{x:0,overlap:true},{x:1.6,overlap:false}],
@@ -167,8 +171,8 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.deepEqual(report.results.find(t => t.id === "ES-022").actual, {
     capAreasMm2: [3650, 3650], triangles: 60, openEdges: 0, openHoles: 2, faultyFixture: { normals: 1, zeroArea: 1 },
   });
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 77);
-  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 15);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 78);
+  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 14);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");
