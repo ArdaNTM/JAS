@@ -200,6 +200,34 @@ export function reviewPrimitiveBaseRow(base: PlanHistory, baseId: string, rawGap
 
 export const PRIMITIVE_AXES = ["X", "Y", "Z"] as const;
 export type PrimitiveAxis = typeof PRIMITIVE_AXES[number];
+export type MirrorCopyReview = Readonly<{
+  kind: "ready"; plan: PlanReview; sourceId: string; referenceId: string;
+  newId: string; axis: PrimitiveAxis; planeMm: number; oldMm: number; newMm: number;
+}> | Readonly<{ kind: "selection" | "limit" | "same-position" | "bounds" | "overlap" }>;
+
+/** Mirror the center of an axis-symmetric authored part; no linked relation or negative scale. */
+export function reviewPrimitiveMirrorCopy(base: PlanHistory, sourceId: string, referenceId: string,
+  axis: string): MirrorCopyReview {
+  const current = base.current;
+  const source = current?.find((_, i) => primitivePartId(i) === sourceId);
+  const reference = current?.find((_, i) => primitivePartId(i) === referenceId);
+  const index = PRIMITIVE_AXES.findIndex(item => item === axis);
+  if (!current || !source || !reference || sourceId === referenceId || index < 0) return { kind: "selection" };
+  if (current.length >= 4) return { kind: "limit" };
+  const oldMm = source.center[index], planeMm = reference.center[index];
+  const centi = (value: number) => Math.round(value * 100);
+  const position = 2 * centi(planeMm) - centi(oldMm);
+  if (position === centi(oldMm)) return { kind: "same-position" };
+  if (Math.abs(position) > 25000) return { kind: "bounds" };
+  const newMm = position / 100;
+  const center: [number, number, number] = [...source.center];
+  center[index] = newMm;
+  const copy = { ...source, center };
+  if (!fitsPrimitivePlan(copy, current)) return { kind: "overlap" };
+  return { kind: "ready", plan: { base, next: [...current, copy] }, sourceId, referenceId,
+    newId: primitivePartId(current.length), axis: PRIMITIVE_AXES[index], planeMm, oldMm, newMm };
+}
+
 export type FaceGapSide = "positive" | "negative";
 export type FaceGapReview = Readonly<{
   kind: "ready"; plan: PlanReview; movingId: string; referenceId: string;
