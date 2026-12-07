@@ -10,6 +10,9 @@ export default function HologramDrawSampleView({ report }: { report: DrawSample 
     <div><dt>El dönüşü kabulünden ilk çizim çağrısına (95. yüzdelik)</dt>
       <dd>{report.gestureToDraw.p95Ms === null ? "Geçerli el çizimi yok" : ms.format(report.gestureToDraw.p95Ms) + " ms"}</dd></div>
     <div><dt>Ölçülen el dönüşü grupları</dt><dd>{report.gestureToDraw.count}</dd></div>
+    <div><dt>İlk çizimden önce süresi dolan el dönüşü grupları</dt><dd>{report.undrawnHand.expired}</dd></div>
+    <div><dt>İlk çizimden önce sıfırlanan el dönüşü grupları</dt><dd>{report.undrawnHand.reset}</dd></div>
+    <div><dt>Sayım kapsamı</dt><dd>Yalnız ölçüm içinde kabul edilip sonuçlanan gruplar sayılır. Çizilmeden bırakılanlar süre hesabına girmez.</dd></div>
     <div><dt>Fare dönüşü kabulünden ilk çizim çağrısına (95. yüzdelik)</dt>
       <dd>{report.mouseToDraw.p95Ms === null ? "Geçerli fare çizimi yok" : ms.format(report.mouseToDraw.p95Ms) + " ms"}</dd></div>
     <div><dt>Ölçülen fare dönüşü grupları</dt><dd>{report.mouseToDraw.count}</dd></div>

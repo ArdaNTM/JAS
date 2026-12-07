@@ -23,19 +23,19 @@ test("actual demand callbacks, not elapsed animation ticks, are counted during a
   now = 5000; frames.invalidate(); run();
   hidden = true; frames.visibilityChanged(); frames.invalidate();
   assert.equal(pending, null);
-  assert.deepEqual(sample.finish(10100), { durationMs: 10000, frames: 2, durationSamples: 2, p95Ms: 3, gestureToDraw: { count: 0, p95Ms: null }, mouseToDraw: { count: 0, p95Ms: null } });
+  assert.deepEqual(sample.finish(10100), { durationMs: 10000, frames: 2, durationSamples: 2, p95Ms: 3, gestureToDraw: { count: 0, p95Ms: null }, undrawnHand: { expired: 0, reset: 0 }, mouseToDraw: { count: 0, p95Ms: null } });
   assert.equal(sample.finish(20000), null);
 });
 
 test("zero draws are a valid count but never zero-duration measurements; ring is bounded", () => {
   let clock = 0;
   let sample = createHologramDrawSample(clock, () => clock);
-  assert.deepEqual(sample.finish(10000), { durationMs: 10000, frames: 0, durationSamples: 0, p95Ms: null, gestureToDraw: { count: 0, p95Ms: null }, mouseToDraw: { count: 0, p95Ms: null } });
+  assert.deepEqual(sample.finish(10000), { durationMs: 10000, frames: 0, durationSamples: 0, p95Ms: null, gestureToDraw: { count: 0, p95Ms: null }, undrawnHand: { expired: 0, reset: 0 }, mouseToDraw: { count: 0, p95Ms: null } });
   sample = createHologramDrawSample(0, () => clock);
   for (let i = 0; i < 700; i++) sample.draw(() => { clock += i < 100 ? 40 : 2; });
   clock = 9999; sample.draw(() => { clock += 2; }); // Draw started in-window; duration crossed end.
   clock = 10010; sample.draw(() => { clock += 10; }); // Not counted.
-  assert.deepEqual(sample.finish(10020), { durationMs: 10000, frames: 701, durationSamples: 600, p95Ms: 2, gestureToDraw: { count: 0, p95Ms: null }, mouseToDraw: { count: 0, p95Ms: null } });
+  assert.deepEqual(sample.finish(10020), { durationMs: 10000, frames: 701, durationSamples: 600, p95Ms: 2, gestureToDraw: { count: 0, p95Ms: null }, undrawnHand: { expired: 0, reset: 0 }, mouseToDraw: { count: 0, p95Ms: null } });
 });
 
 test("production sampling is opt-in and canceled on state/lifecycle change", () => {
@@ -57,7 +57,7 @@ test("actual Turkish summary distinguishes no durations and drawing work", async
     const { default: View } = await server.ssrLoadModule("/src/components/HologramDrawSampleView.tsx");
     const render = (frames, durationSamples, p95Ms) => renderToStaticMarkup(createElement(View, {
       report: { frames, durationSamples, p95Ms, durationMs: 10000, gestureToDraw: { count: frames ? 3 : 0, p95Ms: frames ? 19 : null },
-        mouseToDraw: { count: frames ? 2 : 0, p95Ms: frames ? 8 : null } },
+        undrawnHand: { expired: frames ? 4 : 0, reset: frames ? 1 : 0 }, mouseToDraw: { count: frames ? 2 : 0, p95Ms: frames ? 8 : null } },
     }));
     assert.match(render(0, 0, null), /10 saniyede çizilen kare<\/dt><dd>0<\/dd>/);
     assert.match(render(0, 0, null), /Ölçülemedi/);
@@ -66,6 +66,8 @@ test("actual Turkish summary distinguishes no durations and drawing work", async
     assert.match(render(12, 12, 4.5), /El dönüşü kabulünden ilk çizim çağrısına[\s\S]*19 ms/);
     assert.match(render(0, 0, null), /Geçerli fare çizimi yok/);
     assert.match(render(12, 12, 4.5), /Fare dönüşü kabulünden ilk çizim çağrısına[\s\S]*8 ms/);
+    assert.match(render(12, 12, 4.5), /İlk çizimden önce süresi dolan el dönüşü grupları<\/dt><dd>4<\/dd>/);
+    assert.match(render(12, 12, 4.5), /İlk çizimden önce sıfırlanan el dönüşü grupları<\/dt><dd>1<\/dd>/);
     assert.doesNotMatch(render(12, 12, 4.5), /FPS|GPU|latency/i);
   } finally { await server.close(); }
 });
@@ -87,17 +89,19 @@ test("hand-to-draw counts one group from oldest accepted motion and ignores unpa
   const scene = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
   assert.match(scene, /handMotion\.advance\(performance\.now\(\)\);\s*const handMoved/);
   assert.match(scene, /renderer\.render\(scene, camera\);\s*if \(handMoved && handMeasurement\) handMeasurement\.drawHand/);
-  assert.match(scene, /createSceneGestureMotion\(rotateHand, \(\) => drawSample\.current\?\.observer\.discardHand\(\)\)/);
+  assert.match(scene, /createSceneGestureMotion\(rotateHand, \(reason, at\) => drawSample\.current\?\.observer\.discardHand\(reason, at\)\)/);
 });
 
 test("expired interpolation cannot lend its old input timestamp to a new gesture", () => {
   const sample = createHologramDrawSample(0, () => 0);
   const rotate = { yaw: 0.13, pitch: 0, selection: null, lost: false };
-  const motion = createSceneGestureMotion(() => {}, () => sample.discardHand());
+  const motion = createSceneGestureMotion(() => {}, (reason, at) => sample.discardHand(reason, at));
   motion.observe(rotate, 10); sample.acceptHand(10);
   motion.observe(rotate, 200); sample.acceptHand(200);
   motion.advance(216); sample.drawHand(216);
-  assert.deepEqual(sample.finish(10000).gestureToDraw, { count: 1, p95Ms: 16 });
+  const report = sample.finish(10000);
+  assert.deepEqual(report.gestureToDraw, { count: 1, p95Ms: 16 });
+  assert.deepEqual(report.undrawnHand, { expired: 1, reset: 0 });
 });
 
 test("captured mouse rotation and live hand interpolation make independent sample groups", () => {
@@ -147,4 +151,40 @@ test("captured mouse rotation and live hand interpolation make independent sampl
   const integration = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
   assert.match(integration, /input.move\(event\)[\s\S]*?applyCapturedSceneTurn\(model.rotation, delta\)[\s\S]*?event.pointerType === "mouse" && moved/);
   assert.match(integration, /renderer.render\(scene, camera\);[\s\S]*?handMeasurement\?\.drawMouse\(performance.now\(\)\)/);
+});
+
+test("late actual draw, reset and valid hand draw are measured separately with no double count", () => {
+  let now = 0, queued, angle = 0;
+  const sample = createHologramDrawSample(now, () => now);
+  const rotate = { yaw: .13, pitch: 0, selection: null, lost: false };
+  const motion = createSceneGestureMotion(change => { angle += change.yaw; },
+    (reason, at) => sample.discardHand(reason, at));
+  const scheduler = createAstralFrameScheduler({
+    request: draw => { queued = draw; return 1; }, cancel: () => { queued = null; },
+    hidden: () => false, staticFrame: () => !motion.pending(),
+  }, () => sample.draw(() => {
+    const before = angle;
+    motion.advance(now);
+    now += 1;
+    if (angle !== before) sample.drawHand(now);
+    else if (!motion.pending()) sample.discardHand();
+  }));
+  function hand(at) {
+    now = at;
+    assert.ok(motion.observe(rotate, now));
+    sample.acceptHand(now);
+    scheduler.invalidate();
+  }
+  function draw(at) { now = at; const run = queued; queued = null; run(now); }
+  hand(5); hand(10); draw(170);
+  assert.equal(angle, 0, "expired interpolation makes no visible change");
+  hand(180); now = 190; motion.reset(); motion.reset(); draw(200);
+  hand(250); draw(265);
+  assert.ok(angle > 0);
+  now = 280; motion.reset(); // this group already contributed to p95
+  hand(9998); draw(10000); // draw outside window is not a recorded failure
+  const report = sample.finish(10002);
+  assert.deepEqual(report.gestureToDraw, { count: 1, p95Ms: 16 });
+  assert.deepEqual(report.undrawnHand, { expired: 1, reset: 1 });
+  assert.deepEqual(report.mouseToDraw, { count: 0, p95Ms: null });
 });
