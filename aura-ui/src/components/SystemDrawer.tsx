@@ -12,8 +12,8 @@ const tabs: Array<[DrawerSection, string]> = [
   ["system", "Sistem"], ["voice", "Sohbet ve ses"], ["evolution", "Evrim ve hafıza"], ["image", "Görüntü"], ["documents", "Belgeler"], ["agenda", "Yerel takvim"], ["tools", "Yetenekler"], ["games", "Yerel oyun"],
 ];
 
-export default function SystemDrawer({ open, onClose, startSection, sections }: {
-  open: boolean; onClose: () => void; startSection: DrawerSection;
+export default function SystemDrawer({ open, onClose, onLeaveVoice, startSection, sections }: {
+  open: boolean; onClose: () => void; onLeaveVoice?: () => void; startSection: DrawerSection;
   sections: Record<DrawerSection, ReactNode>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -81,7 +81,10 @@ export default function SystemDrawer({ open, onClose, startSection, sections }: 
           ref={node => { if (node) tabButtons.current[id] = node; else delete tabButtons.current[id]; }}
           tabIndex={roving === id ? 0 : -1} aria-selected={section === id}
           aria-controls={"aura-drawer-section-" + id}
-          onClick={() => { setSection(id); setRoving(id); }}
+          onClick={() => {
+            if (section === "voice" && id !== "voice") onLeaveVoice?.();
+            setSection(id); setRoving(id);
+          }}
           onKeyDown={event => {
             if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
             const next = drawerTabIndex(event.key, index, tabs.length);

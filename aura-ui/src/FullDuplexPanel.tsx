@@ -86,6 +86,7 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
         </div>
       </div>
 
+      {voice.starting && <p>Sekmeyi değiştirirsen veya paneli kapatırsan hazırlık iptal edilir.</p>}
       {!outputEnabled && <p role="status" className="mt-2 text-xs text-cyan-100">
         Yanıt sesi kapalı. Metin yanıtları devam eder. Mikrofonun durumu değişmedi.
       </p>}

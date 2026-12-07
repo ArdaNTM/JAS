@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T02:37:22.601938+00:00",
-  "git_commit": "0bd8d312e10eab61dc3b252fb099d4d79a4d33fd",
+  "generated_at": "2026-12-07T03:06:43.942289+00:00",
+  "git_commit": "37b1fffe960ab87932a18e72647b2bdaba336753",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:fa3b8fb6c92b508cda81efb6443ca74aab4e5c00a8c1f8fde1005d3131129faf",
+  "release_digest": "sha256:7271ec05464912ea5151c019aa089e9c058d5a41711f232eac8a54dd399a5232",
   "file_count": 744,
   "files": [
     {
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "6f1282dc5e75ac88feaca56777fe90a1302c372a275d41845c3af02ab9a8aa75"
+      "sha256": "1adb8c307655970c4ebac34e408a0f9ab706f20044669520f49d0d0dfb15a79a"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -590,7 +590,7 @@
     },
     {
       "path": "aura-ui/src/components/SystemDrawer.tsx",
-      "sha256": "99f0003328d2cd0c8dde3f9e1349df2bef62557e8d96363136b9a1d08deb31e0"
+      "sha256": "8d814b24182bc3302c4c641dfa2a1123e718d11eb1c460f48076856ef6134ba3"
     },
     {
       "path": "aura-ui/src/components/TaskConsole.tsx",
@@ -718,7 +718,7 @@
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",
-      "sha256": "780d4b63760b10a6f5a8b3de1c7546747bce0330aaadcdccece937a2e8763b37"
+      "sha256": "ddb2a6c5b1e34a06ae5f91e6e27a70926b31f8868df9c31d288b87aa1e8b2f25"
     },
     {
       "path": "aura-ui/src/hooks/useTaskEvents.ts",

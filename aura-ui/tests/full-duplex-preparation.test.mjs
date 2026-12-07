@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as actualErrors from "../src/voice/voiceMessagesTr.ts";
+import * as drawerKeys from "../src/components/drawerTabKey.ts";
 
 const jsx = (type, props) => ({ type, props });
 const jsxRuntime = { jsx, jsxs: jsx, Fragment: Symbol("Fragment") };
@@ -203,4 +204,90 @@ test("an explicitly restarted fresh non-streaming session starts normally and ca
   assert.equal(track.stopped, 1);
   assert.deepEqual(f.deletions, ["/api/speech/sessions/speech-1"]);
   assert.equal(f.render().active, false);
+});
+
+test("the actual drawer cancels pending voice when navigating away, but keyboard focus alone or an active session stays safe", async () => {
+  const f = fixture();
+  const ui = hooks();
+  const stub = { default: () => null };
+  const Drawer = load("../src/components/SystemDrawer.tsx", { react: ui.react, "react/jsx-runtime": jsxRuntime,
+    "./drawerImageVisibility": { DrawerImageVisibility: { Provider: Symbol() } },
+    "./DeferredImageStudioBoundary": stub, "./AstralAttestorHealth": stub, "./DrawerPlacementControl": stub,
+    "./drawerTabKey": drawerKeys,
+    "../api/client": {},
+  }, { testEnv: {} }).default;
+  // Execute the production App navigation functions, binding only their local setters and real cancellation.
+  const source = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const ast = ts.createSourceFile("App.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const functions = [];
+  function visit(node) {
+    if (ts.isFunctionDeclaration(node) && node.name?.text === "showDrawer") functions.push(node.getText(ast));
+    if (ts.isVariableStatement(node) && node.declarationList.declarations.some(decl => decl.name.getText(ast) === "closeDrawer")) {
+      functions.push(node.getText(ast));
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(ast);
+  assert.equal(functions.length, 2);
+  const through = ts.transpileModule(functions.join("\n"), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  let open = true, requested = "voice";
+  const navigation = new Function("cancelDuplexPreparation", "useCallback", "setDrawerSection", "setDrawer",
+    "setShelfVoiceInput", "setPrimitiveVoiceInput", "setPrimitiveVoicePart",
+    through + "\nreturn { showDrawer, closeDrawer };")(() => f.render().cancelStart(), fn => fn,
+      value => { requested = value; }, value => { open = value; }, () => {}, () => {}, () => {});
+  const renderDrawer = () => ui.render(() => Drawer({
+    open, startSection: requested, sections: { voice: "Sohbet ve ses", documents: "Belgeler" },
+    onClose: navigation.closeDrawer, onLeaveVoice: f.render().cancelStart,
+  }));
+  const first = f.render().start();
+  const tree = renderDrawer();
+  const docs = find(tree, node => node.props.id === "aura-drawer-tab-documents");
+  const voice = find(tree, node => node.props.id === "aura-drawer-tab-voice");
+  const key = { key: "ArrowRight", preventDefault() {} };
+  voice.props.onKeyDown(key);
+  assert.equal(f.render().starting, true, "roving focus isn't tab activation");
+  voice.props.onClick();
+  assert.equal(f.render().starting, true);
+  docs.props.onClick();
+  assert.equal(f.render().starting, false);
+  f.readiness[0].resolve(health);
+  await first;
+  assert.equal(f.posts.length, 0);
+
+  const second = f.render().start();
+  let escaped = false;
+  renderDrawer().props.onCancel({ preventDefault() { escaped = true; } });
+  assert.equal(escaped, true);
+  assert.equal(open, false);
+  assert.equal(f.render().starting, false);
+  f.readiness[1].resolve(health);
+  await second;
+  assert.equal(f.posts.length, 0);
+
+  navigation.showDrawer("voice");
+  const third = f.render().start();
+  navigation.showDrawer("documents");
+  assert.equal(requested, "documents");
+  assert.equal(f.render().starting, false);
+  f.readiness[2].resolve(health);
+  await third;
+  assert.equal(f.posts.length, 0);
+
+  navigation.showDrawer("voice");
+  const active = f.render().start();
+  f.readiness[3].resolve(health);
+  await pause();
+  f.posts[0].resolve(accept);
+  await pause();
+  const track = stream();
+  f.grants[0].resolve(track);
+  await active;
+  navigation.closeDrawer();
+  assert.equal(f.render().active, true);
+  assert.equal(f.render().conversationActive, false);
+  assert.equal(track.stopped, 0);
+  assert.deepEqual(f.deletions, []);
+  assert.match(source, /fullDuplex\.active\s+\? <>[\s\S]*?Mikrofon açık · Ses metni inceleme modu[\s\S]*?fullDuplex\.stop\(\)\}>Mikrofonu kapat/);
+  await f.render().stop();
+  assert.equal(track.stopped, 1);
 });

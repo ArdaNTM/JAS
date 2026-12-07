@@ -265,3 +265,7 @@ Eski mikrofon izni yeni el dönüşü devam ederken tamamlanırsa yalnız eski i
 ### Karşılıklı ses oturumunun hazırlığını iptal etme
 
 Kullanıcı, yerel hazırlık denetimi, Core oturum isteği, tarayıcı mikrofon izni veya ses akışı modülü beklenirken hazırlığı durdurabilir. Geç gelen izin yalnız kendi aygıt izini kapatır; tamamlanmış eski Core oturumu yalnız kendi kimliğiyle kapatılır. Eski sonuç yeni denemenin durumunu değiştirmez. Tarayıcının izin penceresine müdahale edilmez ve hazırlanmakta olan oturumdan ses/metin gönderilmez. Üretim kancası ve panel sentetik gecikmelerle sınandı; canlı Windows ve mikrofon kabulü açık.
+
+### Karşılıklı ses hazırlanırken panelden ayrılma
+
+Görünen “Sohbet ve ses” sekmesinden başka bir sekmeyi etkinleştirmek veya paneli kapatmak yalnız hazırlanan karşılıklı ses oturumunu iptal eder. Klavyeyle odağı taşımak tek başına iptal sayılmaz. Zaten açık olan oturum, panel kapandığında açık kalır ve mikrofon masaüstü üst çubuğundan ayrıca kapatılabilir. İnceleme modunda mikrofonun açık olduğu üst çubukta da gösterilir. Üretim sekme ve kapatma işlevleri sentetik geciken hazırlıkla denendi; kaçırılan izin isteği oluşturulmadı. Canlı Windows ve mikrofon doğrulaması açık.
