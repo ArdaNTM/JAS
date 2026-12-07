@@ -1,3 +1,4 @@
+import OneWayRecordControl from "./components/OneWayRecordControl";
 import ContinuousListenControl from "./components/ContinuousListenControl";
 import { inspectToyArmBrief, parseToyArmChoice, resolveToyArmChoice,
   type ToyArmId, type ToyArmOperation, type ToyArmQuestion } from "./components/toyArmOperation";
@@ -1023,12 +1024,13 @@ export default function App() {
   const taskHandoffVisible = !voiceReview && voiceTaskDraft && composerMode === "task" && Boolean(command.trim());
   const blocked = systemState !== "idle" || sessionBusy;
   const localNavigationDraft = composerMode === "task" && Boolean(voiceHudShortcut(command));
-  const micCapturing = voice.state === "recording";
+  const micCapturing = voice.state === "recording" || voice.state === "starting";
+  const duplexMicBusy = fullDuplex.active || fullDuplex.starting;
   const continuousMicBusy = continuousVoice.active || continuousVoice.starting;
-  const canReplay = speechEnabled && !blocked && !micCapturing && !fullDuplex.active && !continuousMicBusy;
+  const canReplay = speechEnabled && !blocked && !micCapturing && !duplexMicBusy && !continuousMicBusy;
   const replay = useSpeechReplay(canReplay, latestReply);
   const announcements = useEventAnnouncements(taskId, events, visibleSessionState === "awaiting_approval",
-    !speechEnabled || systemState !== "idle" || micCapturing || fullDuplex.active || continuousMicBusy
+    !speechEnabled || systemState !== "idle" || micCapturing || duplexMicBusy || continuousMicBusy
       || replay.active || ["processing", "responding", "speaking", "listening"].includes(visibleSessionState),
     fullDuplex.operationalNotice);
 
@@ -1274,14 +1276,15 @@ export default function App() {
             onClick={() => setComposerMode("task")}>Görev / 3B</button>
         </div>
         <form className="astral-command" onSubmit={handleSubmit}>
-          <button type="button" className="astral-pill" disabled={!voice.available || blocked || fullDuplex.active || continuousMicBusy || replay.active} onClick={voice.state === "recording" ? voice.stop : voice.start}>{voice.state === "recording" ? "Durdur" : "Mikrofon"}</button>
+          <OneWayRecordControl className="astral-pill" voice={voice} idleLabel="Mikrofon" stopLabel="Durdur"
+            blocked={blocked || duplexMicBusy || continuousMicBusy || replay.active} />
           <AuraVoiceComposer inputRef={commandInputRef} mode={composerMode} sceneOpen={Boolean(hologramTarget) && mainView === "hud"}
             value={composerMode === "chat" ? chatDraft : command} blocked={blocked} onChange={value => {
               if (composerMode === "chat") setChatDraft(value);
               else { setCommand(value); if (!value.trim()) setVoiceTaskDraft(false); }
             }} />
           <ContinuousListenControl className="astral-pill" voice={continuousVoice} idleLabel="Sürekli dinle"
-            blocked={blocked || fullDuplex.active || micCapturing || replay.active} />
+            blocked={blocked || duplexMicBusy || micCapturing || replay.active} />
           <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localNavigationDraft ? "Yerel kısayolu aç" : "Görevi gönder"}</button>
         </form>
         {continuousVoice.starting && <p className="astral-status" role="status">Yerel dinleme hazırlanıyor. İstersen iptal edebilirsin.</p>}

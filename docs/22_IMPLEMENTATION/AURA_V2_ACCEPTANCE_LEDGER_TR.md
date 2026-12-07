@@ -243,3 +243,7 @@ Kullanıcı açık ses incelemesindeki “Düzeltmeleri karşılaştır” böl�
 ### Birleşik Türkçe 3B ve el kontrolü adayı
 
 Ayrı taslakta iki doğrulanmış kaynak ağacı bir araya gelir: yerel parça kopyalama ve Türkçe düzeltme incelemesi ile el dönüşü sınırlama, bağımsız oturum/susturma sınırı ve aynı Core olay sözleşmesi. Otomatik kaynak testi, tel kafes düzenleme yolunun sensör açmadığını, incelemenin ayrı kaldığını ve eski revizyonun reddedildiğini sınar. Sentetik el kaybından sonraki dönüş ve susturulan eski ses yeniden başlamaz. ES-081 gerçek dışa aktarılmış GLB ölçülerini ayrı sınar. Bu taslak canlı Windows, gerçek kamera/mikrofon, duyulan ses, GPU ya da fiziksel uyum kabulü değildir.
+
+### Tek seferlik yerel mikrofon hazırlığını iptal etme
+
+Masaüstünde veya HUD'da tek seferlik mikrofon isteği, izin beklerken ve kayıt başlama bildirimi gelene kadar “Mikrofon açılışını iptal et” olarak gösterilir. İptal tarayıcının izin penceresini yönetmez; geç izin gelirse AURA ilgili akışı kapatır ve eski kayıt metne dönüştürülmez. Uygulama içinde bekleyen tek seferlik istek, sürekli dinleme, karşılıklı sesin iki başlangıç biçimi ve tekrar oynatmayı engeller; HUD'da “Hey AURA” dinlemesiyle çakışmaz. Yeniden açılan kayıt yalnız kendi Durdur işlemiyle yerel tanımaya gider. Üretim kancası ve düğme sentetik izin, kayıt ve geç olaylarla sınandı; canlı Windows ve tarayıcı izin arayüzü kabulü bekliyor.
