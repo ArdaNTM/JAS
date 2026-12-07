@@ -55,7 +55,7 @@ export default function LocalLampProject({ history, busy, onApply }: {
     if (!event.currentTarget.open) { ++request.current; setState(null); }
   }}>
     <summary>Düzenlenebilir masa lambası taslağı</summary>
-    <p>Dosya yalnızca açık tasarımın ölçülerini, rengini ve parça yerleşimini içerir; sohbet ve geçmiş içermez, sunucuya gönderilmez.</p>
+    <p>Dosya yalnızca açık tasarımın ölçülerini, rengini, yüzeyini ve parça yerleşimini içerir; sohbet ve geçmiş içermez, sunucuya gönderilmez.</p>
     {history && <button className="astral-pill" type="button" disabled={busy} onClick={download}>Lamba taslağını indir</button>}
     <label>Yerel lamba taslağı dosyasını seç
       <input type="file" accept=".json,application/json" disabled={busy} onChange={event => {

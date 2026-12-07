@@ -1,3 +1,5 @@
+import { confirmLampFinish, parseLampFinishBrief, previewLampFinish } from "../src/components/lampFinishBrief.ts";
+import { readLampProject, serializeLampProject } from "../src/components/lampProject.ts";
 import { formatStackedShelfBrief } from "../src/spatial/stackedShelfBrief.ts";
 import { readStackedShelfFile, saveStackedShelfFile } from "../src/spatial/stackedShelfFile.ts";
 import { applyStackedShelf, makeStackedShelf, parseStackedShelfBrief, previewStackedShelf, STACKED_SHELF_SAMPLE } from "../src/spatial/stackedShelfPlan.ts";
@@ -70,6 +72,69 @@ const areaSet = new Set(["metin", "ses", "düzenleme", "montaj", "geometri", "g�
 const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 
 const cases = {
+  async "ES-004"() {
+    const intent = parseLampFinishBrief("Renkten söz etmeden mat gölgeli bir masa lambası tasarla.");
+    assert.deepEqual(intent, { kind: "new", finish: "matte" });
+    const empty = { kind: "empty" };
+    const plan = previewLampFinish(empty, intent);
+    assert.ok(plan);
+    assert.equal(confirmLampFinish({ kind: "empty" }, plan), null);
+    const matte = confirmLampFinish(empty, plan);
+    const original = changeLamp(matte, { kind: "undo" });
+    assert.equal(matte.current.color, "beyaz");
+    const blue = changeLamp(original, { kind: "color", color: "mavi" });
+    const open = { kind: "lamp", history: blue };
+    const edit = previewLampFinish(open, parseLampFinishBrief("Lambanın dış yüzeyini mat yap."));
+    const blueMatte = confirmLampFinish(open, edit);
+    assert.equal(blueMatte.current.color, "mavi");
+    assert.equal(previewLampFinish(open, intent), null);
+    assert.equal(previewLampFinish(empty, edit.intent), null);
+    const reopened = await readLampProject(new Blob([serializeLampProject(blueMatte.current)]));
+    assert.deepEqual(reopened, { kind: "ready", design: blueMatte.current });
+    const old = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      async function snapshot(design) {
+        const bytes = await exportCreativeGlb(makeCreativeScene("lamp-v1", "", undefined, undefined, { modelId: "lamp-v1", design }));
+        const { scene } = await new GLTFLoader().parseAsync(bytes, "");
+        const data = [];
+        scene.updateMatrixWorld(true);
+        scene.traverse(mesh => {
+          if (!mesh.isMesh) return;
+          const material = mesh.material;
+          data.push({
+            part: mesh.parent.userData.lampPartId,
+            vertices: Array.from(mesh.geometry.getAttribute("position").array),
+            indices: Array.from(mesh.geometry.index.array),
+            transform: mesh.matrixWorld.toArray(),
+            color: material.color.toArray(),
+            surface: [material.roughness, material.metalness],
+          });
+        });
+        return data;
+      }
+      const baseline = await snapshot(original.current);
+      const updated = await snapshot(matte.current);
+      const undone = await snapshot(changeLamp(matte, { kind: "undo" }).current);
+      assert.equal(baseline.length, 6);
+      assert.deepEqual(undone, baseline);
+      const withoutSurface = values => values.map(({ surface, ...data }) => data);
+      assert.deepEqual(withoutSurface(updated), withoutSurface(baseline));
+      const differences = updated.filter((mesh, i) => String(mesh.surface) !== String(baseline[i].surface));
+      assert.deepEqual(differences.map(mesh => mesh.part), ["lamba-abajur", "lamba-govde", "lamba-taban"]);
+      assert.ok(differences.every(mesh => mesh.surface[0] === .82 && mesh.surface[1] === 0));
+      const blueBaseline = await snapshot(blue.current);
+      const blueUpdated = await snapshot(reopened.design);
+      assert.deepEqual(withoutSurface(blueUpdated), withoutSurface(blueBaseline));
+      assert.deepEqual(blueUpdated.map(mesh => mesh.surface), updated.map(mesh => mesh.surface));
+      return { changedParts: differences.map(mesh => mesh.part), matte: [.82, 0],
+        original: [.48, .14], unchangedMeshes: 3, colorsKept: ["beyaz", "mavi"],
+        undoRestoresGlb: true, staleProposalRejected: true, editableFinishRestored: true };
+    } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+  },
   async "ES-092"() {
     const brief = parseStackedShelfBrief(STACKED_SHELF_SAMPLE);
     assert.equal(brief.kind, "ready");

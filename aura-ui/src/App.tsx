@@ -16,13 +16,15 @@ import { parseDeskPlacementIntent } from "./components/officeDeskRevision";
 import { hologramIntentStatus, parseHologramIntent, type HologramAction } from "./components/hologramIntent";
 import LocalToyRobotProject from "./components/LocalToyRobotProject";
 import LocalLampProject from "./components/LocalLampProject";
+import { parseLampFinishBrief, previewLampFinish, confirmLampFinish, type LampFinishPlan, type LampFinishScope } from "./components/lampFinishBrief";
 import { applyLampProject } from "./components/lampProject";
 import ToyShoulderReview from "./components/ToyShoulderReview";
 import { applyShoulderWidth } from "./components/toyShoulderAssembly";
 import { changeToyRobot, parseToyRobotDesign, toyRobotTitle, type ToyRobotHistory } from "./components/toyRobotDesign";
 import LampHorizontalSection from "./components/LampHorizontalSection";
+import LampSurfaceReview from "./components/LampSurfaceReview";
 import LampArrangementControls from "./components/LampArrangementControls";
-import { parseLampDesign, changeLamp, lampSceneKey, lampBodyLength, lampPartLabel, formatShadeWidth, LAMP_BODY_LENGTH, SHADE_WIDTH, type LampArrangement, type LampDesign, type LampHistory } from "./components/lampDesign";
+import { parseLampDesign, changeLamp, lampSceneKey, lampFinishLabel, lampBodyLength, lampPartLabel, formatShadeWidth, LAMP_BODY_LENGTH, SHADE_WIDTH, type LampArrangement, type LampDesign, type LampHistory } from "./components/lampDesign";
 import { isCreativeModel } from "./components/creativeScenes";
 import CapabilityWorkbench from "./components/CapabilityWorkbench";
 import CapabilityAndToolCenter from "./components/CapabilityAndToolCenter";
@@ -870,6 +872,24 @@ export default function App() {
     else setLocalSceneStatus("Etkin kol seçimi yok. Hedefi ve açıyı birlikte belirt.");
   }
 
+  const blocked = systemState !== "idle" || sessionBusy;
+  const lampFinishScope = useMemo<LampFinishScope | null>(() => {
+    if (blocked || drawer || composerMode !== "task" || mainView !== "hud") return null;
+    if (!hologramTarget) return { kind: "empty" };
+    return hologramModelId === "lamp-v1" && lampHistory ? { kind: "lamp", history: lampHistory } : null;
+  }, [blocked, drawer, composerMode, mainView, hologramTarget, hologramModelId, lampHistory]);
+  const activeLampFinishScope = useRef<LampFinishScope | null>(null);
+  const pendingLampFinish = useRef<LampFinishPlan | null>(null);
+  const [shownLampFinish, setShownLampFinish] = useState<LampFinishPlan | null>(null);
+  useLayoutEffect(() => {
+    activeLampFinishScope.current = lampFinishScope;
+    return () => { activeLampFinishScope.current = null; pendingLampFinish.current = null; };
+  }, [lampFinishScope]);
+  const visibleLampFinish = shownLampFinish?.scope === lampFinishScope ? shownLampFinish : null;
+  function clearLampFinish() {
+    pendingLampFinish.current = null;
+    setShownLampFinish(null);
+  }
   function handleSubmit(
     event: FormEvent<HTMLFormElement>
 ,
@@ -883,6 +903,7 @@ export default function App() {
     }
 
     replay.stop();
+    clearLampFinish();
     if (composerMode === "chat") {
       sendConversation(text);
       return;
@@ -891,6 +912,22 @@ export default function App() {
     const navigation = voiceHudShortcut(text);
     if (navigation) {
       navigateHudShortcut(navigation);
+      setCommand("");
+      return;
+    }
+    const finish = parseLampFinishBrief(text);
+    if (finish) {
+      const plan = previewLampFinish(activeLampFinishScope.current, finish);
+      if (plan) {
+        pendingLampFinish.current = plan;
+        setShownLampFinish(plan);
+        setLocalSceneStatus("");
+      } else {
+        setLocalSceneStatus(lampFinishScope?.kind === "lamp" && finish.kind === "edit"
+          ? "Lamba zaten bu yüzeye sahip."
+          : finish.kind === "new" ? "Yeni lamba için önce açık 3B çalışma alanını kapat."
+            : "Yüzeyi değiştirmek için önce yerel masa lambası taslağını aç.");
+      }
       setCommand("");
       return;
     }
@@ -1046,7 +1083,6 @@ export default function App() {
     );
 
   const latestReply = [...chatHistory].reverse().find(turn => turn.role === "assistant");
-  const blocked = systemState !== "idle" || sessionBusy;
   const stackedVoiceSource = useRef<ReviewedTranscript | null>(null);
   useLayoutEffect(() => {
     stackedVoiceSource.current = !drawer && !blocked ? voiceReview : null;
@@ -1054,6 +1090,7 @@ export default function App() {
   }, [drawer, blocked, voiceReview]);
   const taskHandoffVisible = !voiceReview && voiceTaskDraft && composerMode === "task" && Boolean(command.trim());
   const localNavigationDraft = composerMode === "task" && Boolean(voiceHudShortcut(command));
+  const localLampFinishDraft = composerMode === "task" && Boolean(parseLampFinishBrief(command));
   const localDeskDraft = composerMode === "task" && Boolean(parseDeskPlacementIntent(command));
   const micCapturing = voice.state === "recording" || voice.state === "starting";
   const duplexMicBusy = fullDuplex.active || fullDuplex.starting;
@@ -1103,6 +1140,18 @@ export default function App() {
     navigateHudShortcut(shortcut);
     setVoiceReview(null);
   }
+  function applyReviewedLampFinish(plan: LampFinishPlan) {
+    if (pendingLampFinish.current !== plan) return;
+    clearLampFinish();
+    const next = confirmLampFinish(activeLampFinishScope.current, plan);
+    if (!next) return;
+    setToyRobotHistory(null);
+    setLampHistory(next);
+    setHologramModelId("lamp-v1");
+    setHologramTarget("Masa lambası");
+    setLocalSceneStatus("Lamba yüzeyi uygulandı. Renk ve ölçüler değişmedi.");
+  }
+
   function setOpenLampArrangement(value: LampArrangement) {
     if (blocked || mainView !== "hud" || hologramModelId !== "lamp-v1" || !hologramTarget || !lampHistory) return;
     const next = changeLamp(lampHistory, { kind: "arrangement", value });
@@ -1328,16 +1377,19 @@ export default function App() {
             }} />
           <ContinuousListenControl className="astral-pill" voice={continuousVoice} idleLabel="Sürekli dinle"
             blocked={blocked || duplexMicBusy || micCapturing || replay.active} />
-          <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localNavigationDraft ? "Yerel kısayolu aç" : localDeskDraft ? "Masa konumunu önizle" : "Görevi gönder"}</button>
+          <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localNavigationDraft ? "Yerel kısayolu aç" : localDeskDraft ? "Masa konumunu önizle" : localLampFinishDraft ? "Lamba yüzeyini önizle" : "Görevi gönder"}</button>
         </form>
         {continuousVoice.starting && <p className="astral-status" role="status">Yerel dinleme hazırlanıyor. İstersen iptal edebilirsin.</p>}
         {continuousVoice.problem && <p className="astral-status" role="status">{continuousVoice.problem}</p>}
+        {visibleLampFinish && <LampSurfaceReview plan={visibleLampFinish} onApply={applyReviewedLampFinish}
+          onCancel={plan => { if (pendingLampFinish.current === plan) clearLampFinish(); }} />}
         {composerMode === "task" && <LocalNavigationHelp />}
         <p id="aura-composer-key-help" className="astral-status">Enter gönderir. Shift + Enter yeni satır açar.</p>
-        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Gövde uzunluğunu 1,40 model birimi yap · Abajuru seç · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Sol kolu 30 derece kaldır · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
+        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Gövde uzunluğunu 1,40 model birimi yap · Abajuru seç · Lambanın yüzeyini mat yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Sol kolu 30 derece kaldır · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
         {mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget && lampHistory && (
           <><LampArrangementControls arrangement={lampHistory.current.arrangement ?? "assembled"} blocked={blocked} onChange={setOpenLampArrangement} />
           <LampHorizontalSection key={lampSceneState ? lampSceneKey(lampSceneState) : hologramTarget} target={hologramTarget} blocked={blocked} lampSceneState={lampSceneState} />
+          <p className="astral-status">Dış yüzey: {lampHistory.current.finish ? lampFinishLabel(lampHistory.current.finish) : "Özgün yüzey"}.</p>
           <p className="astral-status">Gövde çubuğu: {formatShadeWidth(lampBodyLength(lampHistory.current))} model birimi (sahne ölçeği öncesi).</p></>
         )}
         {mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget && lampHistory && (
