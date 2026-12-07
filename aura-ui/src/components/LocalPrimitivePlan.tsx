@@ -8,7 +8,7 @@ import {
 } from "../spatial/localPrimitivePlan";
 import { previewScopedPrimitiveVoicePart, parsePrimitiveFaceGapText, type ScopedFaceGapText, type ScopedPrimitiveVoicePart } from "../spatial/primitiveVoicePlan";
 import { scopeViewportEditTarget, viewportEditPart, type PrimitiveEditTarget } from "../spatial/primitiveViewportPick";
-import { encodePrimitivePlanProject, readPrimitivePlanProject } from "../spatial/primitivePlanProject";
+import { encodePrimitivePlanHistory, encodePrimitivePlanProject, MAX_PORTABLE_UNDO, readPrimitivePlanProject } from "../spatial/primitivePlanProject";
 
 export const SAMPLE_PRIMITIVE_PLAN = "Mavi kutu 40 × 20 × 30 mm; merkez 0 × 10 × 0 mm\nSarı silindir 20 × 25 mm; merkez 0 × 32,5 × 0 mm";
 const EMPTY_ANCHOR = { axis: "", side: "", length: "" };
@@ -69,7 +69,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
   const [text, setText] = useState("");
   const [localHistory, setLocalHistory] = useState(emptyPlanHistory);
   const history = appliedHistory ?? localHistory;
-  const [review, setReview] = useState<{ plan: PlanReview; source: "text" | "voice" | "part" } | { plan: PlanReview; source: "voice-part"; partId: string } | { plan: PlanReview; source: "file"; text: string } | { plan: PlanReview; source: "duplicate"; partId: string; newId: string } | { plan: PlanReview; source: "alignment"; details: Extract<BaseRowReview, {kind: "ready"}> } | { plan: PlanReview; source: "anchor-resize"; details: Extract<AnchorResizeReview, {kind: "ready"}> } | { plan: PlanReview; source: "face-gap"; details: Extract<FaceGapReview, {kind: "ready"}> } | { plan: PlanReview; source: "mirror-copy"; details: Extract<MirrorCopyReview, {kind: "ready"}> } | null>(null);
+  const [review, setReview] = useState<{ plan: PlanReview; source: "text" | "voice" | "part" } | { plan: PlanReview; source: "voice-part"; partId: string } | { plan: PlanReview; source: "file"; text: string } | { plan: PlanReview; source: "file-history"; restored: PlanHistory; job: number } | { plan: PlanReview; source: "duplicate"; partId: string; newId: string } | { plan: PlanReview; source: "alignment"; details: Extract<BaseRowReview, {kind: "ready"}> } | { plan: PlanReview; source: "anchor-resize"; details: Extract<AnchorResizeReview, {kind: "ready"}> } | { plan: PlanReview; source: "face-gap"; details: Extract<FaceGapReview, {kind: "ready"}> } | { plan: PlanReview; source: "mirror-copy"; details: Extract<MirrorCopyReview, {kind: "ready"}> } | null>(null);
   const [editTarget, setEditTarget] = useState<PrimitiveEditTarget | null>(null);
   const partId = viewportEditPart(history, editTarget);
   const [mirrorDraft, setMirrorDraft] = useState<{ target: PrimitiveEditTarget; values: typeof EMPTY_MIRROR } | null>(null);
@@ -101,6 +101,8 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
   const [busy, setBusy] = useState(false);
   const generation = useRef(0);
   const projectGeneration = useRef(0);
+  const projectScope = useRef<PlanHistory | null>(null);
+  const activeHistoryReview = useRef<PlanReview | null>(null);
   const [reading, setReading] = useState(false);
   useEffect(() => () => { generation.current++; projectGeneration.current++; }, []);
   useEffect(() => {
@@ -123,6 +125,15 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     return () => { anchorScope.current = null; };
   }, [visible, blocked, busy, reading, history, partId, review?.plan, anchor]);
 
+  useLayoutEffect(() => {
+    projectScope.current = visible && !blocked ? history : null;
+    if (!projectScope.current) {
+      cancelProjectRead();
+      setReview(current => current?.source === "file-history" ? null : current);
+    }
+    return () => { projectScope.current = null; };
+  }, [visible, blocked, history]);
+
   function changeAnchor(field: keyof typeof EMPTY_ANCHOR, value: string) {
     if (!editTarget || !visible || blocked || busy || reading) return;
     anchorScope.current = null;
@@ -131,6 +142,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
   }
 
   function cancelProjectRead() {
+    activeHistoryReview.current = null;
     projectGeneration.current++;
     setReading(false);
   }
@@ -142,7 +154,9 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     try {
       const loaded = await readPrimitivePlanProject(file, history);
       if (job === projectGeneration.current) {
-        setReview({ plan: loaded.review, source: "file", text: loaded.text });
+        if (loaded.restored) {
+          if (projectScope.current === history) setReview({ plan: loaded.review, source: "file-history", restored: loaded.restored, job });
+        } else setReview({ plan: loaded.review, source: "file", text: loaded.text });
       }
     } catch (reason) {
       if (job === projectGeneration.current) setNotice(reason instanceof Error ? reason.message : "Proje açılamadı.");
@@ -155,6 +169,14 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
       downloadLocalCopy(new Blob([encodePrimitivePlanProject(history.current)], { type: "application/json" }),
         "aura-geometrik-kompozisyon.json");
     } catch { setNotice("Proje dosyası indirilemedi."); }
+  }
+
+  function downloadHistory() {
+    if (projectScope.current !== history || !history.current || !history.past.length) return;
+    try {
+      downloadLocalCopy(new Blob([encodePrimitivePlanHistory(history)], { type: "application/json" }),
+        "aura-geometrik-kompozisyon-gecmis.json");
+    } catch { setNotice("Geçmişli proje dosyası indirilemedi."); }
   }
 
   useEffect(() => {
@@ -194,6 +216,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
   const reviewingOnePart = review?.source === "part" || review?.source === "voice-part";
   const canApply = !blocked && review?.plan.base === history
     && ((review.source !== "alignment" && review.source !== "anchor-resize" && review.source !== "face-gap" && review.source !== "mirror-copy") || (visible && !busy && !reading))
+    && (review.source !== "file-history" || (visible && !busy && !reading))
     && (review.source !== "anchor-resize" || review.details.id === partId)
     && (review.source !== "face-gap" || review.details.movingId === partId)
     && (review.source !== "mirror-copy" || review.details.sourceId === partId)
@@ -201,9 +224,10 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
 
   const faceGapApply = useRef<PlanReview | null>(null);
   useLayoutEffect(() => {
+    activeHistoryReview.current = canApply && review?.source === "file-history" ? review.plan : null;
     mirrorApply.current = canApply && review?.source === "mirror-copy" ? review.plan : null;
     faceGapApply.current = canApply && review?.source === "face-gap" ? review.plan : null;
-    return () => { faceGapApply.current = null; mirrorApply.current = null; };
+    return () => { faceGapApply.current = null; mirrorApply.current = null; activeHistoryReview.current = null; };
   }, [canApply, review]);
 
   const handoffBlocked = blocked || reading || review?.plan.base === history || Boolean(partId && (partCommand.trim() || copyAxes.some(value => value.trim()) || anchor.axis || anchor.side || anchor.length || faceGap.reference || mirror.reference || mirror.axis));
@@ -280,7 +304,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
       setReview(next ? { plan: next, source: "text" } : null);
       setNotice(next ? "" : "Planı okuyamadım. Örnek biçimini, parça sayısını, ölçüleri (2–200 mm) ve merkezleri (±250 mm) kontrol et. Parçaların dış sınırları iç içe geçemez.");
     }}>Planı önizle</button>
-    <p className="text-sm">Proje kopyasında yalnızca uygulanan parçalar saklanır. Ses metni ve geri alma geçmişi dosyaya eklenmez.</p>
+    <p className="text-sm">Standart proje kopyası yalnız uygulanan parçaları saklar. Geçmişli kopya en son üç geri alma adımını da içerir. Hiçbir kopyaya ses metni eklenmez.</p>
     <label className="block">Yerel AURA proje dosyasını aç (JSON, en fazla 1 KiB)
       <input type="file" accept=".json,application/json" disabled={blocked}
         onChange={event => {
@@ -293,7 +317,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     {notice && <p role="status">{notice}</p>}
     {review && <section aria-label="Uygulanmamış parça önizlemesi">
       <p>{review.source === "voice" ? "İncelenen ses metninden önizleme: henüz uygulanmadı."
-        : review.source === "file" ? "Yerel proje önizlemesi: henüz uygulanmadı."
+        : review.source === "file" || review.source === "file-history" ? "Yerel proje önizlemesi: henüz uygulanmadı."
         : review.source === "voice-part" ? `İncelenen ses metninden parça ${review.partId.slice(-1)} değişikliği: henüz uygulanmadı.`
         : review.source === "duplicate" ? `Parça ${review.newId.slice(-1)} kopya olarak eklenecek. Model henüz değişmedi.`
         : review.source === "anchor-resize" ? "Sabit yüzle boyutlandırma önerisi: model henüz değişmedi."
@@ -315,9 +339,16 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
         Parça {review.details.referenceId.slice(-1)} sabit kalır. Simetri düzlemi: {review.details.axis} = {fmt.format(review.details.planeMm)} mm.
         {" "}Kopyanın {review.details.axis} merkezi: {fmt.format(review.details.oldMm)} mm → {fmt.format(review.details.newMm)} mm.
       </p>}
+      {review.source === "file-history" && <p>Dosyada {review.restored.past.length} geri alma adımı var. Onay, bu modelin ve mevcut geri alma geçmişinin yerini alır.</p>}
       <PrimitivePlanPreview parts={review.plan.next} />
       <button type="button" className="astral-pill" disabled={!canApply}
         onClick={() => {
+          if (review.source === "file-history") {
+            if (!canApply || projectScope.current !== history || activeHistoryReview.current !== review.plan ||
+                review.job !== projectGeneration.current) return;
+            commit(review.restored);
+            return;
+          }
           if (review.source === "mirror-copy") {
             if (!canApply || mirrorApply.current !== review.plan) return;
             mirrorApply.current = null;
@@ -342,7 +373,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
           if (canApply) commit(applyPrimitivePlan(history, review.plan),
             review.source === "duplicate" ? review.newId : reviewingOnePart || review.source === "anchor-resize" ? partId : "");
         }}>
-        {review.source === "mirror-copy" ? "Simetrik kopyayı ekle" : review.source === "duplicate" ? "Kopyayı modele ekle" : review.source === "alignment" ? "Hizalamayı uygula" : review.source === "face-gap" ? "Yüzey aralığını uygula" : review.source === "anchor-resize" ? "Boyutlandırmayı uygula" : reviewingOnePart ? "Parça değişikliğini uygula" : "Parça planını uygula"}</button>
+        {review.source === "file-history" ? "Modeli ve geçmişi geri yükle" : review.source === "mirror-copy" ? "Simetrik kopyayı ekle" : review.source === "duplicate" ? "Kopyayı modele ekle" : review.source === "alignment" ? "Hizalamayı uygula" : review.source === "face-gap" ? "Yüzey aralığını uygula" : review.source === "anchor-resize" ? "Boyutlandırmayı uygula" : reviewingOnePart ? "Parça değişikliğini uygula" : "Parça planını uygula"}</button>
       {review.source === "file" && <button type="button" className="astral-pill" disabled={blocked}
         onClick={() => { if (!blocked && review.plan.base === history) changeText(review.text); }}>
         {text.trim() ? "Metin taslağını bu projeyle değiştir" : "Düzenlemek için metin taslağına al"}
@@ -586,6 +617,9 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
       <button type="button" className="astral-pill" disabled={blocked} onClick={downloadProject}>
         Uygulanan modeli düzenlenebilir proje olarak indir
       </button>
+      {history.past.length > 0 && <button type="button" className="astral-pill" disabled={blocked || !visible} onClick={downloadHistory}>
+        Modeli geçmişiyle indir ({Math.min(history.past.length, MAX_PORTABLE_UNDO)} adım)
+      </button>}
     </section>}
     {!!history.past.length && <button type="button" className="astral-pill" onClick={() => commit(undoPrimitivePlan(history))}>
       Son uygulamayı geri al

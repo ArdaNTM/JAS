@@ -97,8 +97,9 @@ export function mountVoice() {
     capture: () => [micStarts, micStops, captureCloses],
     cancelCount: () => cancels,
     dispose: () => { for (const cleanup of cleanups) cleanup?.(); },
+    rawEvent(data) { stream.onmessage({ data }); },
     event(body, event = "SpeechAudioReady") {
-      stream.onmessage({ data: JSON.stringify({ event, data: { ...body, audio_base64: "YQ==" } }) });
+      stream.onmessage({ data: JSON.stringify({ event, data: { audio_base64: "YQ==", ...body } }) });
     },
     speaks: () => requests.filter(entry => entry.path === "/api/speech/sessions/speak"),
   };

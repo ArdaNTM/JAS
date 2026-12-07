@@ -1,3 +1,4 @@
+import { checkPrimitiveMirroredAssembly, checkPrimitivePortableAssembly } from "./primitive-assembly-evidence.mjs";
 import { checkContourProjectGuard, checkContourRetiredExport } from "./contour-project-guard-evidence.mjs";
 import { checkToyArmLength } from "./toy-arm-length-evidence.mjs";
 import { checkToyArmAmbiguity } from "./toy-arm-ambiguity-evidence.mjs";
@@ -91,6 +92,8 @@ const cases = {
     return { ...await checkContourProjectGuard(), ...await checkContourRetiredExport() };
   },
   "ES-094": checkToyArmLength,
+  "ES-095": checkPrimitiveMirroredAssembly,
+  "ES-096": () => checkPrimitivePortableAssembly(),
   "ES-005": checkToyArmAmbiguity,
   "ES-033": checkStackedShelfHistory,
   "ES-043": checkHingeMotion,
