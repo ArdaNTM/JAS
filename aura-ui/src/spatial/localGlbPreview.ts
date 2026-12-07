@@ -8,7 +8,19 @@ const DRAW_TRIANGLES = 900;
 type Point = [number, number, number];
 type RecordValue = Record<string, unknown>;
 export type LocalGlbPart = { label: string; totalTriangles: number; points: Point[] };
-export type LocalGlbModel = { parts: LocalGlbPart[]; assembly: LocalGlbPart | null };
+export type LocalGlbInstance = LocalGlbPart & {
+  id: string;
+  nodeIndex: number;
+  primitiveIndex: number;
+  origin: Point;
+  bounds: { min: Point; max: Point };
+};
+export type LocalGlbModel = { parts: LocalGlbPart[]; assembly: LocalGlbPart | null; instances: LocalGlbInstance[] };
+type PrimitiveSource = { part: LocalGlbPart; readVertex: (index: number) => Point };
+
+function safeLabel(value: unknown): string {
+  return typeof value === "string" ? value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "").trim().slice(0, 60) : "";
+}
 
 function bad(): never {
   throw new Error("GLB geçersiz veya desteklenen bağımsız üçgen geometrisi sınırlarının dışında.");
@@ -110,9 +122,9 @@ export function readLocalGlbModel(bytes: ArrayBuffer): LocalGlbModel {
   let totalPositions = 0;
   let ordinal = 0;
   const parts: LocalGlbPart[] = [];
-  const byMesh: LocalGlbPart[][] = [];
+  const byMesh: PrimitiveSource[][] = [];
   for (const item of meshes) {
-    const meshParts: LocalGlbPart[] = [];
+    const meshParts: PrimitiveSource[] = [];
     byMesh.push(meshParts);
     const mesh = record(item);
     const primitives = array(mesh.primitives, 16);
@@ -146,14 +158,14 @@ export function readLocalGlbModel(bytes: ArrayBuffer): LocalGlbModel {
       for (let k = 0; k < triangles; k += step) {
         for (let j = 0; j < 3; j++) points.push(readPoint(vertex(3 * k + j)));
       }
-      const name = typeof mesh.name === "string" ? mesh.name.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, 60) : "";
+      const name = safeLabel(mesh.name);
       const part = { label: name ? "Parça " + ordinal + ": " + name : "Parça " + ordinal, totalTriangles: triangles, points };
       parts.push(part);
-      meshParts.push(part);
+      meshParts.push({ part, readVertex(index) { return readPoint(vertex(index)); } });
     }
   }
   if (!parts.length) bad();
-  return { parts, assembly: assemble(root, byMesh) };
+  return { parts, ...assemble(root, byMesh) };
 }
 
 export function readLocalGlb(bytes: ArrayBuffer): LocalGlbPart[] {
@@ -183,14 +195,14 @@ function nodeTransform(node: RecordValue): Matrix4 {
   return new Matrix4().compose(position, q.normalize(), size);
 }
 
-function assemble(root: RecordValue, meshes: LocalGlbPart[][]): LocalGlbPart | null {
-  if (!("scenes" in root)) return null;
+function assemble(root: RecordValue, meshes: PrimitiveSource[][]): Pick<LocalGlbModel, "assembly" | "instances"> {
+  if (!("scenes" in root)) return { assembly: null, instances: [] };
   const scenes = array(root.scenes, 16);
   const scene = entry(scenes, root.scene ?? 0);
   const roots = array(scene.nodes ?? [], 128);
   const nodes = array(root.nodes ?? [], 128);
   const visited = new Set<number>();
-  const instances: Array<{ part: LocalGlbPart; transform: Matrix4 }> = [];
+  const placements: Array<{ source: PrimitiveSource; transform: Matrix4; nodeIndex: number; primitiveIndex: number; name: string }> = [];
   let totalTriangles = 0;
 
   function visit(index: unknown, parent: Matrix4, depth: number) {
@@ -201,31 +213,41 @@ function assemble(root: RecordValue, meshes: LocalGlbPart[][]): LocalGlbPart | n
     const transform = new Matrix4().multiplyMatrices(parent, nodeTransform(node));
     if (transform.elements.some(x => !Number.isFinite(x) || Math.abs(x) > 1e9)) bad();
     if ("mesh" in node) {
-      for (const part of meshes[uint(node.mesh, meshes.length - 1)]) {
-        totalTriangles += part.totalTriangles;
-        instances.push({ part, transform });
-        if (instances.length > 128 || totalTriangles > MAX_TRIANGLES) bad();
+      const primitives = meshes[uint(node.mesh, meshes.length - 1)];
+      for (const [primitiveIndex, source] of primitives.entries()) {
+        totalTriangles += source.part.totalTriangles;
+        placements.push({ source, transform, nodeIndex: id, primitiveIndex, name: safeLabel(node.name) });
+        if (placements.length > 128 || totalTriangles > MAX_TRIANGLES) bad();
       }
     }
     for (const child of array(node.children ?? [], 128)) visit(child, transform, depth + 1);
   }
   const origin = new Matrix4();
   for (const index of roots) visit(index, origin, 0);
-  if (!instances.length) return null;
+  if (!placements.length) return { assembly: null, instances: [] };
 
-  const points: Point[] = [];
-  const perPart = Math.floor(DRAW_TRIANGLES / instances.length);
+  const perPart = Math.floor(DRAW_TRIANGLES / placements.length);
   const v = new Vector3();
-  for (const { part, transform } of instances) {
-    const stride = 3 * Math.ceil(part.points.length / 3 / perPart);
-    for (let i = 0; i < part.points.length; i += stride) for (let j = 0; j < 3; j++) {
-      const [x, y, z] = part.points[i + j];
-      const result = v.set(x, y, z).applyMatrix4(transform).toArray();
-      if (result.some(x => !Number.isFinite(x) || Math.abs(x) > 1e9)) bad();
-      points.push(result);
+  const instances = placements.map(({ source, transform, nodeIndex, primitiveIndex, name }): LocalGlbInstance => {
+    const { totalTriangles } = source.part;
+    const stride = Math.ceil(totalTriangles / perPart);
+    const origin = v.set(0, 0, 0).applyMatrix4(transform).toArray();
+    const min: Point = [Infinity, Infinity, Infinity], max: Point = [-Infinity, -Infinity, -Infinity];
+    const points: Point[] = [];
+    // The global placed triangle cap bounds this full pass. Extents must not
+    // depend on which triangles the small SVG wireframe happens to sample.
+    for (let i = 0; i < totalTriangles * 3; i++) {
+      v.set(...source.readVertex(i)).applyMatrix4(transform);
+      if (![v.x, v.y, v.z].every(x => Number.isFinite(x) && Math.abs(x) <= 1e9)) bad();
+      min[0] = Math.min(min[0], v.x); max[0] = Math.max(max[0], v.x);
+      min[1] = Math.min(min[1], v.y); max[1] = Math.max(max[1], v.y);
+      min[2] = Math.min(min[2], v.z); max[2] = Math.max(max[2], v.z);
+      if (Math.floor(i / 3) % stride === 0) points.push(v.toArray());
     }
-  }
-  return { label: "Birleşik sahne", totalTriangles, points };
+    const label = `Düğüm ${nodeIndex + 1} · Geometri ${primitiveIndex + 1}` + (name ? `: ${name}` : "");
+    return { id: `${nodeIndex}:${primitiveIndex}`, nodeIndex, primitiveIndex, label, totalTriangles, points, origin, bounds: { min, max } };
+  });
+  return { instances, assembly: { label: "Birleşik sahne", totalTriangles, points: instances.flatMap(part => part.points) } };
 }
 
 export function projectLocalPart(part: LocalGlbPart, yawDegrees: number, pitchDegrees: number): string {
