@@ -34,7 +34,12 @@ function mountCamera({ onGesture, onGestureReset } = {}) {
     let clock = 0, owns = true;
     const performance = { now: () => clock };
     const mediaListeners = new Map();
-    const video = { srcObject: {}, currentTime: 0, videoWidth: 640, videoHeight: 480, readyState: 4,
+    const trackListeners = new Map();
+    const track = { readyState: "live", muted: false, enabled: true,
+      addEventListener(type, cb) { trackListeners.set(type, cb); },
+      removeEventListener(type, cb) { if (trackListeners.get(type) === cb) trackListeners.delete(type); } };
+    const stream = { getVideoTracks: () => [track] };
+    const video = { srcObject: stream, currentTime: 0, videoWidth: 640, videoHeight: 480, readyState: 4,
       addEventListener(type, cb) { mediaListeners.set(type, cb); },
       removeEventListener(type, cb) { if (mediaListeners.get(type) === cb) mediaListeners.delete(type); } };
     const ref = { current: video }, callback = { current(change) { hooks.onGesture?.(change, clock); } }, tracking = { current: null };
@@ -78,6 +83,8 @@ function mountCamera({ onGesture, onGestureReset } = {}) {
       },
       mediaState(state, event) { video.readyState = state; mediaListeners.get(event)?.(); },
       mediaListeners: () => mediaListeners.size,
+      trackMute(muted, event) { track.muted = muted; trackListeners.get(event)?.(); },
+      trackListeners: () => trackListeners.size,
       fresh() { const cb = frames.values().next().value; frames.delete(cb); cb(); },
       complete(hands = []) { pending(hands); },
       metrics: () => ({ sourceResets: [...sourceResets], results: [...results], cadenceResults: [...cadenceResults] }),
@@ -326,4 +333,62 @@ test("camera interruption clears queued grab motion during explicit Turkish turn
     assert.equal(evidence.neighborsUnchanged, true);
     assert.equal(evidence.explicitApplyAndRestore, true);
   } finally { fixture.stopTracking(); }
+});
+
+test("camera-track mute retires an in-flight result even while the video element stays ready", async () => {
+  const fixture = mountCamera();
+  await fixture.startTracking();
+  fixture.clock(100);
+  fixture.tick(1);
+  fixture.clock(120);
+  fixture.frame(1.05); // Element stays HAVE_ENOUGH_DATA; there is no waiting event.
+  fixture.trackMute(true, "mute");
+  fixture.frame(1.10);
+  fixture.trackMute(false, "unmute");
+  fixture.complete();
+  await Promise.resolve();
+  assert.equal(fixture.status().applied, 0);
+  assert.equal(fixture.timing().source.unavailable, 1);
+  fixture.clock(180);
+  fixture.tick(1.10);
+  assert.deepEqual(fixture.status().cap, [1]);
+  fixture.clock(200);
+  fixture.frame(1.16);
+  fixture.fresh();
+  fixture.clock(215);
+  fixture.complete();
+  await Promise.resolve();
+  assert.deepEqual(fixture.metrics().results, [false, true]);
+  assert.equal(fixture.status().applied, 1);
+  fixture.stopTracking();
+  assert.equal(fixture.trackListeners(), 0);
+});
+
+test("camera-track mute without an event prevents copying while the video clock advances", async () => {
+  const fixture = mountCamera();
+  await fixture.startTracking();
+  fixture.clock(100);
+  fixture.tick(1);
+  fixture.clock(120);
+  fixture.trackMute(true);
+  fixture.complete();
+  await Promise.resolve();
+  assert.equal(fixture.status().applied, 0);
+  fixture.clock(180);
+  fixture.tick(1.2);
+  assert.deepEqual(fixture.status().cap, [1]);
+  fixture.clock(250);
+  fixture.frame(1.3);
+  fixture.trackMute(false); // The next poll establishes a recovery baseline.
+  fixture.fresh();
+  assert.deepEqual(fixture.status().cap, [1]);
+  fixture.clock(280);
+  fixture.frame(1.36);
+  fixture.fresh();
+  fixture.complete();
+  await Promise.resolve();
+  assert.deepEqual(fixture.status().cap, [1, 1.36]);
+  assert.equal(fixture.status().applied, 1);
+  assert.equal(fixture.timing().source.unavailable, 1);
+  fixture.stopTracking();
 });
