@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from "three";
+import { BoxGeometry, DataTexture, Group, Mesh, MeshStandardMaterial, NearestFilter, SRGBColorSpace } from "three";
 import { recordGeometryRevision, startGeometryHistory, type GeometryRevisionHistory } from "./geometryRevisionHistory.ts";
 
 type XYZ = readonly [number, number, number];
@@ -33,13 +33,34 @@ export function applyShelfRemoval(history: History, preview: ShelfRemoval): Hist
   return checked ? recordGeometryRevision(history, checked.without, Object.is) : history;
 }
 
+export type ShelfSurface = "flat" | "grain";
+export const SHELF_GRAIN = Object.freeze([248, 239, 218, 234, 246, 228, 199, 222, 243, 250, 232, 209, 224, 245, 236, 221]);
+export const shelfPartColor = (removable: boolean) => removable ? "#4c9ebd" : "#25495e";
+
+function makeShelfGrain() {
+  const size = SHELF_GRAIN.length;
+  const pixels = new Uint8Array(size * 2 * 4);
+  for (let i = 0; i < size * 2; i++) {
+    const value = SHELF_GRAIN[i % size];
+    pixels.set([value, value, value, 255], i * 4);
+  }
+  const texture = new DataTexture(pixels, size, 2);
+  texture.name = "Yerel damar deseni";
+  texture.colorSpace = SRGBColorSpace;
+  texture.magFilter = NearestFilter;
+  texture.minFilter = NearestFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /** All panels have authored semantic IDs; list order never decides identity. */
-export function makeBoxedBookshelf(parts: Bookshelf) {
+export function makeBoxedBookshelf(parts: Bookshelf, surface: ShelfSurface = "flat") {
   const assembly = new Group();
   assembly.name = "Kutulu kitap rafı";
+  const map = surface === "grain" && parts.length > 0 ? makeShelfGrain() : null;
   for (const { id, label, center, size, removable } of parts) {
     const mesh = new Mesh(new BoxGeometry(size[0] / 1000, size[1] / 1000, size[2] / 1000),
-      new MeshStandardMaterial({ color: removable ? "#4c9ebd" : "#25495e" }));
+      new MeshStandardMaterial({ color: shelfPartColor(removable), map }));
     mesh.name = label;
     mesh.userData.bookshelfPartId = id;
     mesh.position.set(center[0] / 1000, center[1] / 1000, center[2] / 1000);

@@ -14,15 +14,22 @@ function chunk(type, data) {
   return block;
 }
 
-export function silhouetteFixturePng(width, height, body, alpha = 255) {
+export function rgbaFixturePng(width, height, rgba) {
+  assert.equal(rgba.length, width * height * 4);
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0); header.writeUInt32BE(height, 4); header.set([8, 6], 8);
   const rows = Buffer.alloc((1 + 4 * width) * height);
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    rows.set([24, 30, 60, body(x, y) ? alpha : 0], y * (1 + width * 4) + 1 + x * 4);
-  }
+  for (let y = 0; y < height; y++) rows.set(rgba.subarray(y * width * 4, (y + 1) * width * 4), y * (1 + width * 4) + 1);
   return new File([signature, chunk("IHDR", header), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))],
     "örnek.png", { type: "image/png" });
+}
+
+export function silhouetteFixturePng(width, height, body, alpha = 255) {
+  const rgba = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    rgba.set([24, 30, 60, body(x, y) ? alpha : 0], (y * width + x) * 4);
+  }
+  return rgbaFixturePng(width, height, rgba);
 }
 
 export function silhouetteFixtureSet() {

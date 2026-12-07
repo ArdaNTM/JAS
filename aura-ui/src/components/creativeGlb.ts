@@ -2,7 +2,7 @@ import { ROOM_DESK_ID, ROOM_DESK_LABEL, ROOM_FURNITURE_LABEL, ROOM_LABEL } from 
 import { LAMP_BODY_SHAFT, LAMP_PARTS } from "./lampDesign.ts";
 import { SHOULDER_FRAME_ID, SHOULDER_SOCKETS } from "./toyShoulderAssembly.ts";
 import { BOOKSHELF_PARTS } from "../spatial/boxedBookshelf.ts";
-import type { AnimationClip, BufferGeometry, Material, Mesh, Object3D } from "three";
+import type { AnimationClip, BufferGeometry, Material, Mesh, Object3D, Texture } from "three";
 
 export const GLB_MEDIA_TYPE = "model/gltf-binary";
 
@@ -10,6 +10,7 @@ export const GLB_MEDIA_TYPE = "model/gltf-binary";
 export async function exportCreativeGlb(scene: Object3D, animations: AnimationClip[] = []): Promise<ArrayBuffer> {
   const geometries = new Set<BufferGeometry>();
   const materials = new Set<Material>();
+  const textures = new Set<Texture>();
   try {
     scene.traverse(object => {
       const partId = object.userData.partId;
@@ -47,6 +48,8 @@ export async function exportCreativeGlb(scene: Object3D, animations: AnimationCl
       geometries.add(mesh.geometry);
       for (const surface of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
         materials.add(surface);
+        const map = (surface as Material & { map?: Texture | null }).map;
+        if (map?.isTexture) textures.add(map);
       }
     });
     const { GLTFExporter } = await import("three/addons/exporters/GLTFExporter.js");
@@ -58,5 +61,6 @@ export async function exportCreativeGlb(scene: Object3D, animations: AnimationCl
   } finally {
     geometries.forEach(geometry => geometry.dispose());
     materials.forEach(material => material.dispose());
+    textures.forEach(texture => texture.dispose());
   }
 }
