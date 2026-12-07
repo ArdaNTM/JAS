@@ -88,7 +88,7 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
     "./voice/useContinuousAuraVoice": { useContinuousAuraVoice: aw },
     "./components/DynamicHologram3D": stubs, "./components/HudGameStudio": stubs,
     "./components/creativeScenes": { classifyCreativeScene: () => null },
-    "./api/client": {}, "./components/AstralAttestorHealth": attestor, "./components/hudTurkishCopy": copy,
+    "./api/client": {}, "./components/AstralAttestorHealth": attestor, "./components/hudTurkishCopy": copy, "./spatial/desktopHudSceneSubscription": {},
   };
   const app = compile("../src/HudOverlay.tsx", name => {
     assert.ok(Object.hasOwn(modules, name), name); return modules[name];

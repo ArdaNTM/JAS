@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T08:08:18.840832+00:00",
-  "git_commit": "36b51e9a1112ad2dc0d9958ea5acae91bc8c3465",
+  "generated_at": "2026-12-07T08:36:55.831314+00:00",
+  "git_commit": "fe9bc1a7998acc655d5651c4665a736b14b314c5",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:7c02d0aec2eb0d057211eea3d3480dd57be7077329fda8d4d8dfea7ea3c94e37",
-  "file_count": 743,
+  "release_digest": "sha256:d60b59e994b7a6c2497e4a82676e1248122280024aec173d2f0b1c0cbb5c677b",
+  "file_count": 744,
   "files": [
     {
       "path": ".gitattributes",
@@ -730,7 +730,7 @@
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "7e906c53e031e688da80e6b72a874ec4a408bfe64baecfa6f7b0467bf543b3c1"
+      "sha256": "07b28fb4f0511d6174bbf6eb7535889c7b7094eaca1e8b3780832804a8906dd2"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
@@ -827,6 +827,10 @@
     {
       "path": "aura-ui/src/spatial/deskShelfProject.ts",
       "sha256": "4a0e72d93bf78258486ece97f476c11f84b1057803b6cec85ed1c93c61e064e2"
+    },
+    {
+      "path": "aura-ui/src/spatial/desktopHudSceneSubscription.ts",
+      "sha256": "acdbbd47743fa2701391b2a2f51e0369c047abfa0f67346617a69fdb3eeb5142"
     },
     {
       "path": "aura-ui/src/spatial/envelopeMockup.ts",

@@ -11,6 +11,7 @@ import { getContinuousEvolutionStatus, setContinuousEvolution,
   type ContinuousEvolutionStatus } from "./api/client";
 import { astralAttestorLabel } from "./components/AstralAttestorHealth";
 import { hudActionError, HudHttpError, hudPanelLabel } from "./components/hudTurkishCopy";
+import { subscribeDesktopHudScene } from "./spatial/desktopHudSceneSubscription";
 import "./hud.css";
 
 type Region = {
@@ -139,14 +140,7 @@ export default function HudOverlay() {
     return () => { if (timer !== undefined) window.clearTimeout(timer); };
   }, [trusted, setExpired]);
 
-  useEffect(() => {
-    const desktop = window.auraDesktop;
-    const detachScene = desktop?.onHudScene?.(setScene);
-    const detachInteractive = desktop?.onHudInteractive?.(interactive =>
-      setScene(previous => previous ? { ...previous, interactive } : previous));
-    void desktop?.hudGetScene?.().then(setScene);
-    return () => { detachScene?.(); detachInteractive?.(); };
-  }, []);
+  useEffect(() => subscribeDesktopHudScene<Scene>(window.auraDesktop, setScene), []);
 
   useEffect(() => {
     let mounted = true;
