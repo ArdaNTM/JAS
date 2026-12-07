@@ -74,6 +74,30 @@ function validMask(mask: Silhouette | undefined) {
     && mask.bits.every(bit => bit === 0 || bit === 1) && mask.bits.includes(0) && mask.bits.includes(1));
 }
 
+export function measureFrontSilhouette(front: Silhouette | undefined, cellMm: number | null) {
+  if (!front || !validMask(front)) return null;
+  let left = front.width, top = front.height, right = -1, bottom = -1;
+  for (const [at, bit] of front.bits.entries()) {
+    if (bit === 0) continue;
+    if (bit !== 1) return null;
+    const x = at % front.width, row = Math.floor(at / front.width);
+    left = Math.min(left, x); right = Math.max(right, x);
+    top = Math.min(top, row); bottom = Math.max(bottom, row);
+  }
+  const width = right - left + 1, height = bottom - top + 1;
+  const scale = cellMm !== null && Number.isFinite(cellMm) && cellMm >= .1 && cellMm <= 50 ? cellMm : null;
+  return {
+    source: "front-mask" as const,
+    pixels: { left, top, width, height },
+    scaleMmPerPixel: scale,
+    projectedMm: scale === null ? null : {
+      width: Math.round(width * scale * 100) / 100, height: Math.round(height * scale * 100) / 100,
+    },
+    depthMm: null,
+    backFace: null,
+  };
+}
+
 export function reconstructSilhouettes(sources: Partial<Silhouettes>, cellMm: number | null): VolumeResult {
   const { front, side, top } = sources;
   if (!front || !side || !top || SILHOUETTE_VIEWS.some(view => !validMask(sources[view]))
