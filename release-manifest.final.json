@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T01:37:01.393465+00:00",
-  "git_commit": "19221b3b89e049b1841db6cd78f74078e6937b62",
+  "generated_at": "2026-12-07T02:06:30.390039+00:00",
+  "git_commit": "f8ec1a6359cb7fe4d1fa30badce93f0bb0744cd1",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:b88fa9366b305188ac787d98cc6e80f7b8e8ed98de673270fc5ce42afce9448c",
+  "release_digest": "sha256:3df99860b875582f6bf6a5bcfa3beea91c2e9d6421b3d04753509cd0f2d9d2db",
   "file_count": 744,
   "files": [
     {
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "51a7b1c9a746c9e7ddb3dd44e017901d2a69db3a11d441cd28e3dad9cf4414c8"
+      "sha256": "be6348598e3d29f4c5b045577d0b7450522a820e5d17088aefb8b96129a860f9"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -466,7 +466,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalPrimitivePlan.tsx",
-      "sha256": "a65f3b7f6486d3a5ed61b5d7c744a36614f344bcc417536f8683dd73b71f78a6"
+      "sha256": "303cd9fb5656951b6f075a17b1752486e171b866e813cbb57fde10d2f0728fe9"
     },
     {
       "path": "aura-ui/src/components/LocalReplyPreview.tsx",
@@ -650,7 +650,7 @@
     },
     {
       "path": "aura-ui/src/components/VoiceTranscriptReview.tsx",
-      "sha256": "4f039a049cf20c46c56a4a69e120cdc32181ba3968c408212f92bb720b34821b"
+      "sha256": "ad3c24ee5c85f954a7918ede081122d13a4017e6ef993b56497d0e407eb7bf59"
     },
     {
       "path": "aura-ui/src/developer/localPatchReview.ts",
@@ -898,7 +898,7 @@
     },
     {
       "path": "aura-ui/src/spatial/localPrimitivePlan.ts",
-      "sha256": "07dad345d3eb8ea69105cd5d0f411e3de3f9483e6c2727170fdadcd7b271ea6c"
+      "sha256": "4c8cc80533dcd590fb1dfb0e589ba01fc000cab62e30763bb8a7e18374db78f7"
     },
     {
       "path": "aura-ui/src/spatial/offlineSceneHandSession.ts",
@@ -942,7 +942,7 @@
     },
     {
       "path": "aura-ui/src/spatial/primitiveVoicePlan.ts",
-      "sha256": "b1c75f6643fa0130baf5300cf17b8d96feb034d8da66997e498bf9f5206f8a03"
+      "sha256": "d5ef7f73badaba3d3b22f4e82925e7e309916b9d60ed68b36d695775d310f3de"
     },
     {
       "path": "aura-ui/src/spatial/sceneCameraOcr.ts",

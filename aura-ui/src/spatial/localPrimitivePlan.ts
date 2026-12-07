@@ -198,6 +198,55 @@ export function reviewPrimitiveBaseRow(base: PlanHistory, baseId: string, rawGap
   return { kind: "ready", plan: { base, next }, baseId, alignedIds: placed.map(({ index }) => primitivePartId(index)), gapMm: gap / 100 };
 }
 
+export const PRIMITIVE_AXES = ["X", "Y", "Z"] as const;
+export type PrimitiveAxis = typeof PRIMITIVE_AXES[number];
+export type FaceGapSide = "positive" | "negative";
+export type FaceGapReview = Readonly<{
+  kind: "ready"; plan: PlanReview; movingId: string; referenceId: string;
+  axis: PrimitiveAxis; side: FaceGapSide; gapMm: number; oldMm: number; newMm: number;
+}> | Readonly<{ kind: "selection" | "gap" | "not-facing" | "precision" | "bounds" | "overlap" | "no-change" }>;
+
+/** Stage only one translation between facing, axis-aligned box faces; no persistent mate or path solver. */
+export function reviewPrimitiveFaceGap(base: PlanHistory, movingId: string, referenceId: string, axis: string,
+  side: string, rawGap: string): FaceGapReview {
+  const current = base.current;
+  const movingIndex = current?.findIndex((_, i) => primitivePartId(i) === movingId) ?? -1;
+  const referenceIndex = current?.findIndex((_, i) => primitivePartId(i) === referenceId) ?? -1;
+  const axisIndex = PRIMITIVE_AXES.findIndex(item => item === axis);
+  const moving = current?.[movingIndex], reference = current?.[referenceIndex];
+  if (!current || moving?.kind !== "kutu" || reference?.kind !== "kutu" || movingIndex === referenceIndex
+    || axisIndex < 0 || (side !== "positive" && side !== "negative")) return { kind: "selection" };
+  const clean = rawGap.trim();
+  if (!coordinate.test(clean)) return { kind: "gap" };
+  const centi = (value: number) => Math.round(value * 100);
+  const gap = centi(mm(clean));
+  if (gap < 0 || gap > 5000) return { kind: "gap" };
+
+  if (moving.center.some((value, i) => i !== axisIndex &&
+      2 * Math.abs(centi(value) - centi(reference.center[i])) >= centi(moving.dimensions[i]) + centi(reference.dimensions[i]))) {
+    return { kind: "not-facing" };
+  }
+  const direction = side === "positive" ? 1 : -1;
+  const newCenter2 = 2 * centi(reference.center[axisIndex])
+    + direction * (centi(moving.dimensions[axisIndex]) + centi(reference.dimensions[axisIndex]) + 2 * gap);
+  if (newCenter2 % 2 !== 0) return { kind: "precision" };
+  if (Math.abs(newCenter2) > 50000) return { kind: "bounds" };
+  const newMm = newCenter2 / 200;
+  const oldMm = moving.center[axisIndex];
+  if (newMm === oldMm) return { kind: "no-change" };
+  const center: [number, number, number] = [...moving.center];
+  center[axisIndex] = newMm;
+  const plan = replacePrimitivePart(base, current, movingIndex, { ...moving, center });
+  return plan ? { kind: "ready", plan, movingId, referenceId, axis: PRIMITIVE_AXES[axisIndex],
+    side, gapMm: gap / 100, oldMm, newMm } : { kind: "overlap" };
+}
+
+/** Starting values only, valid on the exact locally applied placement. Never resize or create a constraint. */
+export function anchorFromAppliedFaceGap(history: PlanHistory, review: Extract<FaceGapReview, {kind: "ready"}>) {
+  if (history.current !== review.plan.next || history.past[0] !== review.plan.base.current) return null;
+  return { axis: review.axis, side: review.side === "positive" ? "min" : "max", length: "" };
+}
+
 export function applyPrimitivePlan(history: PlanHistory, review: PlanReview): PlanHistory {
   return review.base === history ? { current: review.next, past: [history.current, ...history.past].slice(0, 8) } : history;
 }
