@@ -3,8 +3,8 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { DrawerImageVisibility } from "./drawerImageVisibility";
 import PrimitivePairInspection from "./PrimitivePairInspection";
 import {
-  applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, primitiveColor, primitivePartId, reviewPrimitiveBaseRow, reviewPrimitiveDuplicate, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan,
-  type BaseRowReview, type PlanHistory, type PlanReview, type PrimitivePlan,
+  applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, primitiveColor, primitivePartId, PRIMITIVE_AXES, reviewPrimitiveBaseRow, reviewPrimitiveDuplicate, reviewPrimitiveFaceGap, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan,
+  type BaseRowReview, type FaceGapReview, type PlanHistory, type PlanReview, type PrimitivePlan,
 } from "../spatial/localPrimitivePlan";
 import { previewScopedPrimitiveVoicePart, type ScopedPrimitiveVoicePart } from "../spatial/primitiveVoicePlan";
 import { scopeViewportEditTarget, viewportEditPart, type PrimitiveEditTarget } from "../spatial/primitiveViewportPick";
@@ -12,6 +12,7 @@ import { encodePrimitivePlanProject, readPrimitivePlanProject } from "../spatial
 
 export const SAMPLE_PRIMITIVE_PLAN = "Mavi kutu 40 × 20 × 30 mm; merkez 0 × 10 × 0 mm\nSarı silindir 20 × 25 mm; merkez 0 × 32,5 × 0 mm";
 const EMPTY_CENTER = ["", "", ""] as const;
+const EMPTY_FACE_GAP = { reference: "", axis: "X", side: "positive", gap: "0" };
 const fmt = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 });
 
 export function PrimitivePlanPreview({ parts }: { parts: PrimitivePlan }) {
@@ -64,11 +65,18 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
   const [text, setText] = useState("");
   const [localHistory, setLocalHistory] = useState(emptyPlanHistory);
   const history = appliedHistory ?? localHistory;
-  const [review, setReview] = useState<{ plan: PlanReview; source: "text" | "voice" | "part" } | { plan: PlanReview; source: "voice-part"; partId: string } | { plan: PlanReview; source: "file"; text: string } | { plan: PlanReview; source: "duplicate"; partId: string; newId: string } | { plan: PlanReview; source: "alignment"; details: Extract<BaseRowReview, {kind: "ready"}> } | null>(null);
+  const [review, setReview] = useState<{ plan: PlanReview; source: "text" | "voice" | "part" } | { plan: PlanReview; source: "voice-part"; partId: string } | { plan: PlanReview; source: "file"; text: string } | { plan: PlanReview; source: "duplicate"; partId: string; newId: string } | { plan: PlanReview; source: "alignment"; details: Extract<BaseRowReview, {kind: "ready"}> } | { plan: PlanReview; source: "face-gap"; details: Extract<FaceGapReview, {kind: "ready"}> } | null>(null);
   const [editTarget, setEditTarget] = useState<PrimitiveEditTarget | null>(null);
   const partId = viewportEditPart(history, editTarget);
   const [copyDraft, setCopyDraft] = useState<{ target: PrimitiveEditTarget; axes: readonly [string, string, string] } | null>(null);
   const copyAxes = partId && copyDraft && copyDraft.target === editTarget ? copyDraft.axes : EMPTY_CENTER;
+  const [faceGapDraft, setFaceGapDraft] = useState<{ target: PrimitiveEditTarget; values: typeof EMPTY_FACE_GAP } | null>(null);
+  const faceGap = editTarget && faceGapDraft?.target === editTarget ? faceGapDraft.values : EMPTY_FACE_GAP;
+  const activeBox = history.current?.some((part, i) => primitivePartId(i) === partId && part.kind === "kutu");
+  const referenceBoxes = history.current?.flatMap((part, index) => {
+    const id = primitivePartId(index);
+    return part.kind === "kutu" && id !== partId ? [{ part, id, index }] : [];
+  }) ?? [];
   const editInput = useRef<HTMLInputElement>(null);
   const [focusRequest, setFocusRequest] = useState(0);
   useEffect(() => {
@@ -89,7 +97,10 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
   }, [blocked]);
 
   useLayoutEffect(() => {
-    if (!visible || blocked) setReview(current => current?.source === "alignment" ? null : current);
+    if (!visible || blocked) {
+      setFaceGapDraft(null);
+      setReview(current => current?.source === "alignment" || current?.source === "face-gap" ? null : current);
+    }
   }, [visible, blocked]);
 
   function cancelProjectRead() {
@@ -142,10 +153,11 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
 
   const reviewingOnePart = review?.source === "part" || review?.source === "voice-part";
   const canApply = !blocked && review?.plan.base === history
-    && (review.source !== "alignment" || (visible && !busy && !reading))
+    && ((review.source !== "alignment" && review.source !== "face-gap") || (visible && !busy && !reading))
+    && (review.source !== "face-gap" || review.details.movingId === partId)
     && ((review.source !== "voice-part" && review.source !== "duplicate") || review.partId === partId);
 
-  const handoffBlocked = blocked || reading || review?.plan.base === history || Boolean(partId && (partCommand.trim() || copyAxes.some(value => value.trim())));
+  const handoffBlocked = blocked || reading || review?.plan.base === history || Boolean(partId && (partCommand.trim() || copyAxes.some(value => value.trim()) || faceGap.reference));
 
   function handoffViewportPart(target: PrimitiveEditTarget) {
     if (handoffBlocked || !viewportEditPart(history, target)) return;
@@ -155,11 +167,18 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     setFocusRequest(request => request + 1);
   }
 
+  function changeFaceGap(field: keyof typeof EMPTY_FACE_GAP, value: string) {
+    if (!editTarget || blocked || !visible || busy || reading) return;
+    setFaceGapDraft({ target: editTarget, values: { ...faceGap, [field]: value } });
+    setReview(null); setNotice("");
+  }
+
   function changeText(value: string) { cancelProjectRead(); setText(value); setReview(null); setNotice(""); }
   function commit(next: typeof history, selection = "") {
     cancelProjectRead();
     setEditTarget(selection ? scopeViewportEditTarget(next, { kind: "part", id: selection }) : null);
     setCopyDraft(null);
+    setFaceGapDraft(null);
     setPartCommand("");
     generation.current++;
     setBusy(false);
@@ -217,13 +236,19 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
         : review.source === "file" ? "Yerel proje önizlemesi: henüz uygulanmadı."
         : review.source === "voice-part" ? `İncelenen ses metninden parça ${review.partId.slice(-1)} değişikliği: henüz uygulanmadı.`
         : review.source === "duplicate" ? `Parça ${review.newId.slice(-1)} kopya olarak eklenecek. Model henüz değişmedi.`
+        : review.source === "face-gap" ? "Yüzey aralığı önerisi: model henüz değişmedi."
         : review.source === "part" ? "Seçilen parça düzenlemesi: henüz uygulanmadı." : "Önizleme: henüz uygulanmadı."}</p>
       {review.source === "alignment" && <PrimitiveBaseRowDetails details={review.details} />}
+      {review.source === "face-gap" && <p>
+        Parça {review.details.referenceId.slice(-1)} sabit kalır. Parça {review.details.movingId.slice(-1)} için
+        {" "}{review.details.axis} merkezi {fmt.format(review.details.oldMm)} mm → {fmt.format(review.details.newMm)} mm.
+        {" "}Yüzeyler arası boşluk: {fmt.format(review.details.gapMm)} mm.
+      </p>}
       <PrimitivePlanPreview parts={review.plan.next} />
       <button type="button" className="astral-pill" disabled={!canApply}
         onClick={() => { if (canApply) commit(applyPrimitivePlan(history, review.plan),
-          review.source === "duplicate" ? review.newId : reviewingOnePart ? partId : ""); }}>
-        {review.source === "duplicate" ? "Kopyayı modele ekle" : review.source === "alignment" ? "Hizalamayı uygula" : reviewingOnePart ? "Parça değişikliğini uygula" : "Parça planını uygula"}</button>
+          review.source === "duplicate" ? review.newId : reviewingOnePart || review.source === "face-gap" ? partId : ""); }}>
+        {review.source === "duplicate" ? "Kopyayı modele ekle" : review.source === "alignment" ? "Hizalamayı uygula" : review.source === "face-gap" ? "Yüzey aralığını uygula" : reviewingOnePart ? "Parça değişikliğini uygula" : "Parça planını uygula"}</button>
       {review.source === "file" && <button type="button" className="astral-pill" disabled={blocked}
         onClick={() => { if (!blocked && review.plan.base === history) changeText(review.text); }}>
         {text.trim() ? "Metin taslağını bu projeyle değiştir" : "Düzenlemek için metin taslağına al"}
@@ -295,6 +320,42 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
           setReview(plan ? { plan, source: "part" } : null);
           setNotice(plan ? "" : "Bu değişiklik önizlenemedi. Komutu, sınırları ve diğer parçalarla çakışmayı kontrol et.");
         }}>Parça değişikliğini önizle</button>
+        {activeBox && referenceBoxes.length > 0 && <fieldset disabled={blocked || !visible || busy || reading}>
+          <legend>İki kutunun yüzey aralığını ayarla</legend>
+          <p>Seçili kutu yalnızca belirtilen eksende hareket eder. Karşılıklı yüzeyler diğer iki eksende örtüşmeli.
+            Son konum denetlenir; hareket yolu ve fiziksel dayanım hesaplanmaz.</p>
+          <label className="block">Sabit kalacak referans kutusu
+            <select value={faceGap.reference} onChange={event => changeFaceGap("reference", event.currentTarget.value)}>
+              <option value="">Referans seç</option>
+              {referenceBoxes.map(({ part, id, index }) => <option key={id} value={id}>Parça {index + 1}: {part.color} kutu</option>)}
+            </select>
+          </label>
+          <label className="block">Boşluğun ölçüleceği eksen
+            <select value={faceGap.axis} onChange={event => changeFaceGap("axis", event.currentTarget.value)}>
+              {PRIMITIVE_AXES.map(axis => <option key={axis} value={axis}>{axis}</option>)}
+            </select>
+          </label>
+          <label className="block">Seçili kutunun referansa göre yönü
+            <select value={faceGap.side} onChange={event => changeFaceGap("side", event.currentTarget.value)}>
+              <option value="positive">Artı yönü</option><option value="negative">Eksi yönü</option>
+            </select>
+          </label>
+          <label className="block">Yüzeyler arası boşluk (0–50 mm)
+            <input type="text" inputMode="decimal" maxLength={5} value={faceGap.gap}
+              onChange={event => changeFaceGap("gap", event.currentTarget.value)} />
+          </label>
+          <button type="button" className="astral-pill" disabled={!faceGap.reference || !faceGap.gap.trim()} onClick={() => {
+            if (!visible || blocked || busy || reading) return;
+            const result = reviewPrimitiveFaceGap(history, partId, faceGap.reference, faceGap.axis, faceGap.side, faceGap.gap);
+            setReview(result.kind === "ready" ? { source: "face-gap", plan: result.plan, details: result } : null);
+            setNotice(result.kind === "ready" ? "" : result.kind === "not-facing" ? "Yüzeyler diğer iki eksende örtüşmüyor."
+              : result.kind === "precision" ? "Bu boşluk 0,01 mm çözünürlükte tam ayarlanamıyor."
+              : result.kind === "bounds" ? "Yeni merkez ±250 mm sınırını aşıyor."
+              : result.kind === "overlap" ? "Yeni konumda kutu başka bir parçayla çakışıyor."
+              : result.kind === "no-change" ? "Kutular zaten bu konumda."
+              : "Referans kutusunu, yönü ve boşluk değerini kontrol et.");
+          }}>Yüzey aralığını önizle</button>
+        </fieldset>}
         <details>
           <summary>Seçili parçanın kopyasını ekle</summary>
           {history.current.length >= 4 ? <p>Bu kompozisyon en fazla dört parça alır.</p> : <>
