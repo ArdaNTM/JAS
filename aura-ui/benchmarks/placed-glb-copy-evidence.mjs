@@ -38,11 +38,27 @@ export function all(n, predicate) {
     ? [...(predicate(n) ? [n] : []), ...all(n.props.children, predicate)] : [];
 }
 
-export async function checkScopedGlbCopy({ beforeExplicitCopy } = {}) {
+export async function checkScopedGlbCopy(options = {}) {
+  return checkProjectCopies(options);
+}
+
+export async function checkTranslatedProjectCopy() {
+  return checkProjectCopies({ signedTranslation: "-2,35" });
+}
+
+async function checkProjectCopies({ beforeExplicitCopy, signedTranslation } = {}) {
   const downloads = [], render = mountPreview(downloads), node = type => all(render(), n => n.type === type);
   const control = n => n.type === "button" && content(n) === "Seçili yerleşimi ayrı GLB olarak indir";
   const download = () => all(render(), control)[0]?.props.onClick;
   const select = id => node("select")[0].props.onChange({ currentTarget: { value: id } });
+  const movedAction = () => node("button").find(value => content(value) === "Taşınmış kopyayı GLB olarak indir")?.props.onClick;
+  const chooseOffset = offset => node("input").find(value => value.props.inputMode === "decimal").props.onChange({ currentTarget: { value: offset } });
+  const previewOffset = () => node("button").find(value => content(value) === "Yeni konumu önizle").props.onClick();
+  const review = () => {
+    node("select")[1].props.onChange({ currentTarget: { value: "Y" } });
+    chooseOffset(signedTranslation);
+    previewOffset();
+  };
   let retired = null;
   const verified = {};
   const mm = n => Math.round(n * 1e5) / 100;
@@ -68,7 +84,29 @@ export async function checkScopedGlbCopy({ beforeExplicitCopy } = {}) {
       assert.equal(downloads.length, count, "retired selection cannot export a different placement");
       await beforeExplicitCopy?.(key);
       assert.equal(downloads.length, count, "other input never substitutes for the explicit copy click");
-      const action = download();
+      let action;
+      if (signedTranslation) {
+        assert.equal(movedAction(), undefined, "a placement selection is not a translation approval");
+        review();
+        assert.match(content(render()), /Yeni başlangıç noktası: 0,00625 \/ -0,00135 \/ 0 m/u);
+        assert.equal(downloads.length, count, "review does not write a file");
+        const outdatedValue = movedAction();
+        chooseOffset("2,35");
+        outdatedValue();
+        assert.equal(movedAction(), undefined);
+        assert.equal(downloads.length, count);
+        review();
+        const outdatedSelection = movedAction();
+        select(model.instances.find(instance => instance.id !== desired.id).id);
+        select(desired.id);
+        outdatedSelection();
+        assert.equal(movedAction(), undefined);
+        assert.equal(downloads.length, count);
+        review();
+        action = movedAction();
+      } else {
+        action = download();
+      }
       assert.ok(action);
       action();
       assert.equal(downloads.length, count + 1);
@@ -82,7 +120,13 @@ export async function checkScopedGlbCopy({ beforeExplicitCopy } = {}) {
       const bounds = new Box3().setFromObject(meshes[0], true).getSize(new Vector3()).toArray().map(mm);
       const center = meshes[0].getWorldPosition(new Vector3()).toArray().map(mm);
       const triangles = meshes[0].geometry.getIndex().count / 3;
-      assert.deepEqual(center, [6.25, 1, 0]);
+      assert.deepEqual(center, signedTranslation ? [6.25, -1.35, 0] : [6.25, 1, 0]);
+      const boundsWorld = new Box3().setFromObject(meshes[0], true);
+      const sourceBounds = [desired.bounds.min, desired.bounds.max].map(corner => corner.map(mm));
+      const movedBounds = [boundsWorld.min, boundsWorld.max].map(corner => corner.toArray().map(mm));
+      if (signedTranslation) {
+        assert.deepEqual(movedBounds, sourceBounds.map(([x, y, z]) => [x, Math.round((y - 2.35) * 100) / 100, z]));
+      }
       assert.equal(triangles, 12);
       assert.deepEqual(await file.arrayBuffer(), original, "source file bytes unchanged");
       verified[key] = { bounds, center, triangles };
@@ -91,6 +135,12 @@ export async function checkScopedGlbCopy({ beforeExplicitCopy } = {}) {
   assert.equal(evidence.neighborsUnchanged, true);
   assert.deepEqual(verified.applied.bounds, [20, 14, 30]);
   assert.deepEqual(verified.undone.bounds, [30, 14, 20]);
+  if (signedTranslation) return {
+    axis: "Y", offsetMm: -2.35, sourceCenterMm: [6.25, 1, 0], exportedCenterMm: verified.applied.center,
+    appliedBoundsMm: verified.applied.bounds, undoneBoundsMm: verified.undone.bounds,
+    trianglesEach: 12, sourcePlacementCount: 3, exportedPlacementCount: 1,
+    staleSelectionInputAndFileRejected: true, explicitDownload: true, sourceUnchanged: true,
+  };
   return {
     centerMm: verified.applied.center, appliedBoundsMm: verified.applied.bounds, undoneBoundsMm: verified.undone.bounds,
     trianglesEach: verified.applied.triangles, sourcePlacementCount: 3, exportedPlacementCount: 1,
