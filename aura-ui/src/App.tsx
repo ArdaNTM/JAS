@@ -1277,7 +1277,11 @@ export default function App() {
             </select>
           </label>
           {replay.active
-            ? <button type="button" className="astral-pill" onClick={replay.stop}>Okumayı durdur</button>
+            ? <>
+              <button type="button" className="astral-pill" onClick={replay.stop}>Okumayı durdur</button>
+              {replay.pauseAvailable && <button type="button" className="astral-pill"
+                disabled={replay.pausePending} onClick={replay.pauseAfterChapter}>Bölüm bitince duraklat</button>}
+            </>
             : <button type="button" className="astral-pill" disabled={!canReplay || announcements.playing}
                 title={!canReplay ? "Tekrar okumak için sesi aç, etkin mikrofonu durdur ve yanıtı bekle." : undefined}
                 onClick={() => replay.play(latestReply.content, replayRate)}>Son yanıtı seslendir</button>}

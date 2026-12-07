@@ -22,7 +22,7 @@ function load(path, imports, bindings = {}) {
       result, result.exports, ...Object.values(bindings));
   return result.exports;
 }
-function fixture() {
+function fixture({ holdFirst = false, holdAhead = false } = {}) {
   const values = [], requested = [], spoken = [];
   let i;
   const react = {
@@ -32,6 +32,9 @@ function fixture() {
     useRef(initial) { const j = i++; return values[j] ??= { current: initial }; },
   };
   let fail = all[2];
+  let releaseFirst, resolveAhead, aheadSignal, firstHeld = false;
+  const firstOutput = new Promise(resolve => { releaseFirst = resolve; });
+  const aheadOutput = new Promise(resolve => { resolveAhead = resolve; });
   const hook = load("../src/voice/useSpeechReplay.ts", {
     react, "./speechReplaySegments": plan, "./replayPipeline": pipeline,
     "./replayAudioPreparation": preparation, "./replaySynthesisDeadline": deadline,
@@ -39,6 +42,10 @@ function fixture() {
       signal.throwIfAborted();
       requested.push(text);
       if (text === fail) throw new Error("Synthetic provider failure");
+      if (holdAhead && text === all[1] && !aheadSignal) {
+        aheadSignal = signal;
+        await aheadOutput;
+      }
       return { mime_type: "audio/wav", audio_base64: btoa(String.fromCharCode(all.indexOf(text))) };
     } },
     "./orderedAudioPlayback": {
@@ -50,6 +57,7 @@ function fixture() {
         async enqueue(audio, scheduled) {
           scheduled();
           spoken.push(all[new Uint8Array(await audio.arrayBuffer())[0]]);
+          if (holdFirst && !firstHeld) { firstHeld = true; await firstOutput; }
         }
       },
     },
@@ -58,7 +66,8 @@ function fixture() {
   const panel = load("../src/components/SpeechReplayRetryOptions.tsx", { "react/jsx-runtime": { jsx, jsxs: jsx } }).default;
   const reply = {};
   return { render(allowed = true, source = reply) { i = 0; return hook(allowed, source); },
-    panel, requested, spoken, clearFailure() { fail = null; } };
+    panel, requested, spoken, releaseFirst, resolveAhead, aheadSignal: () => aheadSignal,
+    clearFailure() { fail = null; } };
 }
 function find(tree, text) {
   return tree.props.children.flat(Infinity).find(node => node?.props?.children === text);
@@ -124,4 +133,50 @@ test("changing the reply during browser preparation cancels the exact old start 
   assert.deepEqual(f.requested, []);
   assert.equal(f.render(true, next).state, "idle");
   assert.equal(f.render(true, next).retryPreview, null);
+});
+
+test("an explicit chapter pause preserves the next chapter without scheduling late prepared audio", async () => {
+  const f = fixture({ holdFirst: true, holdAhead: true });
+  f.clearFailure();
+  f.render().play(raw, 1, 0, "remaining");
+  await nextTurn();
+  const current = f.render();
+  assert.equal(current.pauseAvailable, true);
+  assert.deepEqual(f.spoken, [all[0]]);
+  assert.deepEqual(f.requested, all.slice(0, 2));
+  current.pauseAfterChapter();
+  assert.equal(f.render().pausePending, true);
+  assert.match(f.render().message, /Bu bölüm bitince seslendirme duraklatılacak/);
+  assert.equal(f.aheadSignal().aborted, false, "let current audio finish first");
+  f.releaseFirst();
+  await nextTurn();
+  assert.equal(f.aheadSignal().aborted, true);
+  assert.equal(f.render().pauseAvailable, false);
+  assert.deepEqual(f.render().retryPreview, { number: 2, text: all[1], paused: true, hasFollowing: true });
+  f.resolveAhead();
+  await nextTurn();
+  assert.deepEqual(f.spoken, [all[0]], "uncooperative late synthesis cannot schedule audio while parked");
+  f.render().retry(1);
+  current.pauseAfterChapter(); // The first chapter handler cannot pause a new session.
+  await nextTurn();
+  assert.deepEqual(f.requested, [all[0], all[1], ...all.slice(1)]);
+  assert.deepEqual(f.spoken, all, "completed first chapter is never replayed");
+  assert.equal(f.render().retryPreview, null);
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  assert.match(app, /disabled=\{replay.pausePending\} onClick=\{replay.pauseAfterChapter\}>Bölüm bitince duraklat/);
+});
+
+test("immediate stop still clears a pending chapter pause and its continuation", async () => {
+  const f = fixture({ holdFirst: true, holdAhead: true });
+  f.render().play(raw, 1);
+  await nextTurn();
+  f.render().pauseAfterChapter();
+  assert.equal(f.render().pausePending, true);
+  f.render().stop();
+  f.releaseFirst(); f.resolveAhead();
+  await nextTurn();
+  assert.equal(f.aheadSignal().aborted, true);
+  assert.equal(f.render().retryPreview, null);
+  assert.equal(f.render().pauseAvailable, false);
+  assert.deepEqual(f.spoken, [all[0]]);
 });

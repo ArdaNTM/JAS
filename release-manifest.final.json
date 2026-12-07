@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T09:06:05.107270+00:00",
-  "git_commit": "afe53307439c57a4daaacccd366221a02fbb97eb",
+  "generated_at": "2026-12-07T09:35:42.587030+00:00",
+  "git_commit": "9f95f0ed8a8865dfa6482dc91aa84cc2d710c0e4",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:37fcb0a08116877fd7bca4c763a134db7a906a42871549107920d56343f11537",
+  "release_digest": "sha256:d76c1fb35fe4b4bd19419dc348a5ffaee38f10832f2d881a438c840b199431ad",
   "file_count": 748,
   "files": [
     {
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "e9605fcccbae7b90d0e0fd5fb20034b010b8bdec8b16bc4017ae227f70a57dca"
+      "sha256": "6a60eab70e5ca8bed6fa6754cf9b934f0959d0e7dde1f17d77f13629919163a7"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -1086,7 +1086,7 @@
     },
     {
       "path": "aura-ui/src/voice/replayPipeline.ts",
-      "sha256": "a018adb974380983112574c4fe7798d412ab618abc98e785696e8b316a59166c"
+      "sha256": "37a02e83d38821bdd0d5b00ebf0b142b33c1f0659abf890d821bbdc4b84262e6"
     },
     {
       "path": "aura-ui/src/voice/replaySynthesisDeadline.ts",
@@ -1146,7 +1146,7 @@
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
-      "sha256": "ab688e65d303a7ed2f76adb972fae5ddff09d85e391c2280fa6887707d10ba13"
+      "sha256": "af7872ce1b96d8b37d2716fd8ae1cf79a05164591dc1b613f60e37c48119c97e"
     },
     {
       "path": "aura-ui/src/voice/voiceMessagesTr.ts",
