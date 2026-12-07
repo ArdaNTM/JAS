@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { speechReplayPlan, type ReplaySectionScope } from "./speechReplaySegments";
 import { synthesizeLocalSpeech } from "../api/client";
-import { BrowserAudioInterrupted, OrderedAudioPlayback } from "./orderedAudioPlayback";
+import { BrowserAudioInterrupted, OrderedAudioPlayback, ReplayAudioEndDeadline } from "./orderedAudioPlayback";
 import { prepareReplayAudio, ReplayAudioBufferDeadline, ReplayAudioPreparationDeadline } from "./replayAudioPreparation";
 import { playLocalReplay } from "./replayPipeline";
 import { boundedReplaySynthesis, ReplaySynthesisDeadline } from "./replaySynthesisDeadline";
@@ -101,7 +101,7 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
             scheduled();
             setState("playing");
             setMessage(`Bölüm ${start + next + 1} seslendiriliyor.${limitMessage}`);
-          }, rate, { failOnInterruption: true, replayPreparation: { signal: session.abort.signal } });
+          }, rate, { shouldStart: current, failOnInterruption: true, replayPreparation: { signal: session.abort.signal } });
         }, current, count => {
           next = position.next + count;
           if (next < position.next + chunks.length) {
@@ -125,7 +125,7 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
           failed.current = retry;
           setFailedPosition(retry);
           setMessage(reason instanceof ReplayAudioPreparationDeadline ? reason.message
-            : reason instanceof ReplaySynthesisDeadline || reason instanceof BrowserAudioInterrupted || reason instanceof ReplayAudioBufferDeadline
+            : reason instanceof ReplaySynthesisDeadline || reason instanceof BrowserAudioInterrupted || reason instanceof ReplayAudioBufferDeadline || reason instanceof ReplayAudioEndDeadline
             ? `Bölüm ${start + next + 1}: ${reason.message} Bu bölümden yeniden deneyebilirsin.`
             : next ? `Bölüm ${start + next + 1} seslendirilemedi. Tamamlanan bölümler yeniden okunmayacak.`
             : `Bölüm ${start + next + 1} seslendirilemedi. Yerel ses sağlayıcısını kontrol edip yeniden dene.`);

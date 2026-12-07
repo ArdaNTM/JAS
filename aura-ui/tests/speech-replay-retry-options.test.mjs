@@ -43,6 +43,7 @@ function fixture() {
     } },
     "./orderedAudioPlayback": {
       BrowserAudioInterrupted: class extends Error {},
+      ReplayAudioEndDeadline: class extends Error {},
       OrderedAudioPlayback: class {
         async prepare() {}
         async close() {}
