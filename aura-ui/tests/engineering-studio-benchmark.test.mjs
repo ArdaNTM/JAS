@@ -18,6 +18,11 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   const output = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "--experimental-strip-types", script], { encoding: "utf8" });
   const report = JSON.parse(output);
   assert.equal(report.comparedToAstra, false);
+  assert.deepEqual(report.results.find(t => t.id === "ES-047").actual, {
+    rejectedNonGeometry: true, keptExistingProject: true, staleApplyRejected: true,
+    hiddenApplyRejected: true, explicitApplyRequired: true, appliedVertices: 3, thicknessMm: 6,
+    staleDownloadRejected: true, savedCopies: 1, reopenedGlbMm: [45, 24, 6],
+  });
   assert.deepEqual(report.results.find(t => t.id === "ES-094").actual, {
     selectedPart: "toy.arm.left", unchangedPart: "toy.arm.right", lengthRatio: 1.2, priorAngles: [15, 0, -20],
     fixedPivot: true, undoRedo: true, editableVersion: 3, previousVersionsPreserved: true,
@@ -184,8 +189,8 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.deepEqual(report.results.find(t => t.id === "ES-022").actual, {
     capAreasMm2: [3650, 3650], triangles: 60, openEdges: 0, openHoles: 2, faultyFixture: { normals: 1, zeroArea: 1 },
   });
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 81);
-  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 12);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 82);
+  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 11);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");

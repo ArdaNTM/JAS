@@ -3,7 +3,7 @@ import { applyContourSpeech, type ContourSpeechPreview } from "../spatial/contou
 import { DrawerImageVisibility } from "./drawerImageVisibility";
 import ContourSpeechReview from "./ContourSpeechReview";
 import { reviewContourVertexCommand } from "../spatial/contourVertexCommand";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { makeContourPlate, reviewContourPlate, type ContourPlate } from "../spatial/localContourPlate";
 
 import { applyContourVertex, contourDepthText, contourPointsText, reviewContourVertex, startContourRevision, stepContourRevision,
@@ -95,11 +95,20 @@ export default function LocalContourPlate({ voiceSource, blocked = false }: {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const generation = useRef(0);
+  const exportActive = useRef(false);
   const readGeneration = useRef(0);
-  const [project, setProject] = useState<LocalContourProject | null>(null);
+  type ProjectReview = { job: number; loaded: LocalContourProject };
+  const [project, setProject] = useState<ProjectReview | null>(null);
+  const canUseProject = studioVisible && !blocked;
+  const projectScope = useRef(false);
   const [opening, setOpening] = useState(false);
   const [projectError, setProjectError] = useState("");
-  useEffect(() => () => { generation.current++; readGeneration.current++; }, []);
+  useLayoutEffect(() => () => { generation.current++; readGeneration.current++; }, []);
+  useLayoutEffect(() => {
+    projectScope.current = canUseProject;
+    if (!canUseProject) { discardProject(); resetExport(); }
+    return () => { projectScope.current = false; readGeneration.current++; generation.current++; };
+  }, [canUseProject]);
   function discardProject() { readGeneration.current++; setProject(null); setOpening(false); setProjectError(""); }
   const revision = useRef<ContourRevision | null>(null);
   const [vertex, setVertex] = useState(0);
@@ -110,7 +119,7 @@ export default function LocalContourPlate({ voiceSource, blocked = false }: {
   const [vertexCommand, setVertexCommand] = useState("");
   const [commandError, setCommandError] = useState("");
   function resetCommand() { setVertexCommand(""); setCommandError(""); }
-  function resetExport() { generation.current++; setBusy(false); setFailed(false); }
+  function resetExport() { generation.current++; exportActive.current = false; setBusy(false); setFailed(false); }
   function clear() { discardProject(); resetExport(); revision.current = null; setResult(null);
     setVertex(0); setVertexX(""); setVertexY(""); setVertexPreview(null); setRevisionNote(""); resetCommand(); }
   function selectVertex(plate: ContourPlate, index: number) {
@@ -160,18 +169,25 @@ export default function LocalContourPlate({ voiceSource, blocked = false }: {
     if (next !== current) showRevision(next, direction === "undo" ? "Köşe değişikliği geri alındı." : "Köşe değişikliği yeniden uygulandı.");
   }
   async function openProject(file: File) {
+    if (!projectScope.current) return;
     discardProject();
     const job = ++readGeneration.current;
     setOpening(true);
     try {
       const loaded = await readContourProject(file);
-      if (job === readGeneration.current) setProject(loaded);
+      if (job === readGeneration.current && projectScope.current) setProject({ job, loaded });
     } catch (reason) {
       if (job === readGeneration.current) setProjectError(reason instanceof Error ? reason.message : "Kontur projesi açılamadı.");
     } finally { if (job === readGeneration.current) setOpening(false); }
   }
+  function applyProject(review: ProjectReview) {
+    if (!projectScope.current || review.job !== readGeneration.current) return;
+    const { loaded } = review;
+    clear(); setPoints(loaded.pointsText); setDepth(loaded.depthText);
+    setResult({ kind: "ready", plate: loaded.plate }); initializeRevision(loaded.plate);
+  }
   function saveProject() {
-    if (result?.kind !== "ready") return;
+    if (!projectScope.current || result?.kind !== "ready" || revision.current?.current !== result.plate) return;
     try {
       const projectCopy = encodeContourProject(result.plate);
       saveLocalCopy(new Blob([projectCopy], { type: "application/json" }), "aura-dekoratif-kontur.json");
@@ -179,20 +195,22 @@ export default function LocalContourPlate({ voiceSource, blocked = false }: {
     } catch { setProjectError("Kontur projesi indirilemedi."); }
   }
   async function save() {
-    if (result?.kind !== "ready" || busy) return;
+    if (!projectScope.current || result?.kind !== "ready" ||
+        revision.current?.current !== result.plate || exportActive.current) return;
     const job = ++generation.current;
+    const currentJob = () => projectScope.current && job === generation.current;
+    exportActive.current = true;
     setBusy(true); setFailed(false);
     try {
       const { exportCreativeGlb, GLB_MEDIA_TYPE } = await import("./creativeGlb");
-      if (job !== generation.current) return;
-      const model = makeContourPlate(result.plate);
-      try {
-        const bytes = await exportCreativeGlb(model);
-        if (job !== generation.current) return;
-        saveLocalCopy(new Blob([bytes], { type: GLB_MEDIA_TYPE }), "aura-dekoratif-plaka.glb");
-      } finally { model.geometry.dispose(); model.material.dispose(); }
-    } catch { if (job === generation.current) setFailed(true); }
-    finally { if (job === generation.current) setBusy(false); }
+      if (!currentJob()) return;
+      const bytes = await exportCreativeGlb(makeContourPlate(result.plate));
+      if (!currentJob()) return;
+      saveLocalCopy(new Blob([bytes], { type: GLB_MEDIA_TYPE }), "aura-dekoratif-plaka.glb");
+    } catch { if (currentJob()) setFailed(true); }
+    finally {
+      if (currentJob()) { exportActive.current = false; setBusy(false); }
+    }
   }
   return <section className="space-y-2 rounded border border-cyan-900 p-3" aria-label="Yerel dekoratif kontur">
     <h3 className="font-medium">Çizgilerden dekoratif plaka</h3>
@@ -219,7 +237,7 @@ export default function LocalContourPlate({ voiceSource, blocked = false }: {
       : result.kind === "thickness" ? "Kalınlık 1 ile 40 mm arasında olmalı."
       : "3–16 satır kullan ve her koordinatı −250 ile 250 mm arasında iki ondalık basamakla sınırla."}</p>}
     <label className="block">Yerel kontur projesini aç (JSON, en fazla 1 KiB)
-      <input type="file" accept=".json,application/json" onChange={event => {
+      <input type="file" accept=".json,application/json" disabled={!canUseProject} onChange={event => {
         const selected = event.currentTarget.files?.[0];
         event.currentTarget.value = "";
         if (selected) void openProject(selected);
@@ -228,13 +246,10 @@ export default function LocalContourPlate({ voiceSource, blocked = false }: {
     {opening && <p role="status">Kontur dosyası inceleniyor… <button type="button" className="astral-pill"
       onClick={discardProject}>İptal et</button></p>}
     {projectError && <p role="alert">{projectError}</p>}
-    {project && <section aria-label="Açılan kontur projesi">
+    {project && canUseProject && <section aria-label="Açılan kontur projesi">
       <p>Dosya önizlemesi: Mevcut taslak değişmedi.</p>
-      <PlateOutline plate={project.plate} />
-      <button type="button" className="astral-pill" onClick={() => {
-        clear(); setPoints(project.pointsText); setDepth(project.depthText);
-        setResult({ kind: "ready", plate: project.plate }); initializeRevision(project.plate);
-      }}>{points.trim() ? "Mevcut taslağı bu dosyayla değiştir" : "Düzenlemek için taslağa al"}</button>
+      <PlateOutline plate={project.loaded.plate} />
+      <button type="button" className="astral-pill" onClick={() => applyProject(project)}>{points.trim() ? "Mevcut taslağı bu dosyayla değiştir" : "Düzenlemek için taslağa al"}</button>
       <button type="button" className="astral-pill" onClick={discardProject}>Dosya önizlemesini kapat</button>
     </section>}
     {result?.kind === "ready" && <section aria-label="İncelenen plaka">
@@ -253,10 +268,10 @@ export default function LocalContourPlate({ voiceSource, blocked = false }: {
       {studioVisible && voiceSource && revision.current && <ContourSpeechReview key={vertex}
         scope={{ base: revision.current, index: vertex, source: voiceSource }}
         blocked={blocked} onApply={applySpeechVertex} />}
-      <button type="button" className="astral-pill" disabled={busy} onClick={() => void save()}>
+      <button type="button" className="astral-pill" disabled={busy || !canUseProject} onClick={() => void save()}>
         {busy ? "Plaka hazırlanıyor…" : "Plaka kopyasını GLB olarak indir"}
       </button>
-      <button type="button" className="astral-pill" onClick={saveProject}>Düzenlenebilir kontur projesini indir</button>
+      <button type="button" className="astral-pill" disabled={!canUseProject} onClick={saveProject}>Düzenlenebilir kontur projesini indir</button>
     </section>}
     {failed && <p role="alert">Plaka dosyası indirilemedi.</p>}
     <p>Temsili model. Fiziksel üretim veya baskıya uygunluk doğrulanmaz.</p>
