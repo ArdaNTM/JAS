@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T17:07:24.264582+00:00",
-  "git_commit": "afe7d823d38dc616a9490da738250b8fa335cebc",
+  "generated_at": "2026-12-07T17:37:43.357278+00:00",
+  "git_commit": "d46ab4281d2757819703fb7530ced8e0cbbd1c40",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:35873b648ea508663f6a30425fbba3f285c94993558b151cf82e1bd222fb32df",
-  "file_count": 774,
+  "release_digest": "sha256:4160852f18f6a9112461caf53847a83110df76114b656437325d9c34197fd0f1",
+  "file_count": 775,
   "files": [
     {
       "path": ".gitattributes",
@@ -318,7 +318,11 @@
     },
     {
       "path": "aura-ui/src/components/EvolutionReviewPanel.tsx",
-      "sha256": "cf742b2ba73b70829a37e0f10f3dfbfb018a620a7a9956e935f4fbe9bcaf3fe2"
+      "sha256": "37482f9b26842f386afad0ac15363849541edb64975c0ff10f12da5a86b67368"
+    },
+    {
+      "path": "aura-ui/src/components/evolutionReviewSnapshot.ts",
+      "sha256": "8d114a83bd7cdbd1a48b64daa283d78c662adcd9b76211345ca9933c70476d24"
     },
     {
       "path": "aura-ui/src/components/extrusionCapReview.ts",
