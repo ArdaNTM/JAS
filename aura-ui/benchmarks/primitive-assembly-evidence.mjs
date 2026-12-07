@@ -1,0 +1,226 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
+import * as plan from "../src/spatial/localPrimitivePlan.ts";
+import * as viewport from "../src/spatial/primitiveViewportPick.ts";
+import * as project from "../src/spatial/primitivePlanProject.ts";
+
+import { Box3, Vector3 } from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { exportCreativeGlb, GLB_MEDIA_TYPE } from "../src/components/creativeGlb.ts";
+
+const brief = [
+  "Mavi kutu 30 × 14 × 20 mm; merkez 6,25 × 1 × 0 mm",
+  "Sarı silindir 12 × 10 mm; merkez 50,1 × 13 × -4,25 mm",
+  "Yeşil kutu 8 × 8 × 10 mm; merkez 0 × 73 × 30 mm",
+].join("\n");
+
+function make(text = brief) {
+  const empty = plan.emptyPlanHistory(), review = plan.reviewPrimitivePlan(empty, text);
+  assert.ok(review);
+  return plan.applyPrimitivePlan(empty, review);
+}
+
+function productionPanel() {
+  const source = readFileSync(new URL("../src/components/LocalPrimitivePlan.tsx", import.meta.url), "utf8");
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  });
+  const state = [], refs = [], mod = { exports: {} };
+  let s, r, visible;
+  const jsx = (type, props) => ({ type, props });
+  const noop = () => null;
+  const downloads = [], blobs = new Map();
+  let nextUrl = 0;
+  const urlApi = {
+    createObjectURL(blob) { const url = "blob:sentetik-" + ++nextUrl; blobs.set(url, blob); return url; },
+    revokeObjectURL(url) { blobs.delete(url); },
+  };
+  const doc = { createElement(name) {
+    assert.equal(name, "a");
+    return { click() { downloads.push({ name: this.download, blob: blobs.get(this.href) }); } };
+  } };
+  new Function("require", "module", "exports", "URL", "document", "window", outputText)(id => {
+    const deps = {
+      "react/jsx-runtime": { jsx, jsxs: jsx },
+      react: {
+        useContext: () => visible, useEffect: noop, useLayoutEffect(effect) { effect(); },
+        useState(initial) { const i = s++; if (!(i in state)) state[i] = typeof initial === "function" ? initial() : initial;
+          return [state[i], value => { state[i] = typeof value === "function" ? value(state[i]) : value; }]; },
+        useRef(initial) { const i = r++; if (!(i in refs)) refs[i] = { current: initial }; return refs[i]; },
+      },
+      "./creativeGlb": { exportCreativeGlb, GLB_MEDIA_TYPE },
+      "./PrimitiveInteractiveView": { default: noop },
+      "./PrimitivePairInspection": { default: noop },
+      "./drawerImageVisibility": { DrawerImageVisibility: {} },
+      "../spatial/localPrimitivePlan": plan, "../spatial/primitiveVoicePlan": {},
+      "../spatial/primitiveViewportPick": viewport, "../spatial/primitivePlanProject": project,
+    };
+    assert.ok(id in deps, id);
+    return deps[id];
+  }, mod, mod.exports, urlApi, doc, { setTimeout: callback => callback() });
+  return { downloads, render(props, open = true) { s = r = 0; visible = open; return mod.exports.default(props); } };
+}
+const content = node => Array.isArray(node) ? node.map(content).join("") :
+  node?.props ? content(node.props.children) : (typeof node === "string" || typeof node === "number") ? String(node) : "";
+function find(node, predicate) {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const match = find(child, predicate);
+      if (match) return match;
+    }
+  } else if (node?.props) {
+    if (predicate(node)) return node;
+    return find(node.props.children, predicate);
+  }
+  return null;
+}
+const button = (tree, title) => find(tree, node => node.type === "button" && content(node) === title);
+
+export async function checkPrimitiveMirroredAssembly() {
+  const initial = make();
+  let current = initial, writes = 0;
+  const panel = productionPanel();
+  const render = (open = true, blocked = false) => panel.render({
+    blocked, appliedHistory: current, onHistoryChange(next) { writes++; current = next; },
+  }, open);
+  const change = (label, value) => find(find(render(), node => node.type === "label" && content(node).startsWith(label)),
+    node => node.type === "select").props.onChange({ currentTarget: { value } });
+  const click = title => button(render(), title).props.onClick();
+  const select = () => {
+    change("Düzenlenecek parça", "parca-2");
+    change("Simetri referansı", "parca-1");
+    change("Simetri düzlemine dik eksen", "X");
+  };
+  const preview = "Simetrik kopyayı önizle", apply = "Simetrik kopyayı ekle";
+  select();
+  const mirrorControls = tree => find(tree, node => node.type === "fieldset" && content(node).startsWith("Simetrik kopya ekle"));
+  assert.equal(mirrorControls(render()).props.disabled, false);
+  assert.equal(mirrorControls(render(true, true)).props.disabled, true);
+  select(); click(preview);
+  assert.equal(current, initial);
+  assert.match(content(render()), /Simetri düzlemi: X = 6,25 mm/);
+  const stale = button(render(), apply).props.onClick;
+  change("Simetri düzlemine dik eksen", "Y");
+  stale();
+  assert.equal(writes, 0);
+  change("Simetri düzlemine dik eksen", "Z");
+  click(preview);
+  assert.match(content(render()), /Simetrik kopyanın dış sınırları bir parçayla çakışıyor/);
+  assert.equal(button(render(), apply), null);
+
+  select(); click(preview);
+  const hidden = button(render(), apply).props.onClick;
+  render(false);
+  hidden();
+  assert.equal(writes, 0);
+  select(); click(preview);
+  const confirm = button(render(), apply).props.onClick;
+  confirm(); confirm();
+  assert.equal(writes, 1);
+  assert.equal(current.current.length, 4);
+  const old = globalThis.FileReader;
+  globalThis.FileReader = class {
+    readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+  };
+  async function reopen(count) {
+    click("Uygulanan modeli GLB olarak indir");
+    for (let attempt = 0; attempt < 60 && panel.downloads.length < count; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.equal(panel.downloads.length, count);
+    const { name, blob } = panel.downloads[count - 1];
+    assert.equal(name, "aura-geometrik-kompozisyon.glb");
+    assert.equal(blob.type, GLB_MEDIA_TYPE);
+    const { scene } = await new GLTFLoader().parseAsync(await blob.arrayBuffer(), "");
+    const rows = new Map();
+    const mm = n => Math.round(n * 1e5) / 100;
+    scene.traverse(mesh => { if (mesh.isMesh) rows.set(mesh.userData.primitivePartId, {
+      center: mesh.position.toArray().map(mm),
+      bounds: new Box3().setFromObject(mesh, true).getSize(new Vector3()).toArray().map(mm),
+      color: mesh.material.color.getHexString(),
+    }); });
+    return rows;
+  }
+  try {
+    const after = await reopen(1);
+    assert.deepEqual([...after.keys()], ["parca-1", "parca-2", "parca-3", "parca-4"]);
+    assert.deepEqual(after.get("parca-4"), { ...after.get("parca-2"), center: [-37.6, 13, -4.25] });
+    assert.equal((after.get("parca-4").center[0] + after.get("parca-2").center[0]) / 2, 6.25);
+    click("Son uygulamayı geri al");
+    const undone = await reopen(2);
+    assert.equal(writes, 2);
+    assert.deepEqual([...undone], [...after].slice(0, 3));
+    return { referencePlaneMm: 6.25, sourceCenter: after.get("parca-2").center,
+      copiedCenter: after.get("parca-4").center, sameDimensionsAndColor: true,
+      mirroredParts: after.size, restoredParts: undone.size, hiddenAndStaleRejected: true };
+  } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+}
+
+export async function checkPrimitivePortableAssembly({ beforeRestore, afterRestore } = {}) {
+  const original = make();
+  const mirrored = plan.applyPrimitivePlan(original,
+    plan.reviewPrimitiveMirrorCopy(original, "parca-2", "parca-1", "X").plan);
+  const writer = productionPanel();
+  const writeTree = writer.render({ appliedHistory: mirrored });
+  button(writeTree, "Modeli geçmişiyle indir (2 adım)").props.onClick();
+  const [{ name, blob }] = writer.downloads;
+  assert.equal(name, "aura-geometrik-kompozisyon-gecmis.json");
+  assert.ok(blob.size <= 1024);
+  const historyFile = new File([await blob.text()], name);
+  assert.equal(JSON.parse(await blob.text()).version, 2);
+  let current = make(brief.replace("30 × 14", "26 × 14")), writes = 0;
+  const before = current, reader = productionPanel();
+  const render = (visible = true) => reader.render({ appliedHistory: current, onHistoryChange(next) { writes++; current = next; } }, visible);
+  const select = file => find(render(), x => x.type === "input" && x.props.type === "file")
+    .props.onChange({ currentTarget: { files: [file], value: "seçildi" } });
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const apply = "Modeli ve geçmişi geri yükle";
+  select(historyFile);
+  await flush();
+  assert.equal(current, before);
+  assert.match(content(render()), /Dosyada 2 geri alma adımı var.*mevcut geri alma geçmişinin yerini alır/u);
+  const stale = button(render(), apply).props.onClick;
+  render(false);
+  stale();
+  assert.equal(writes, 0);
+  assert.equal(button(render(), apply), null);
+  select(historyFile);
+  await flush();
+  await beforeRestore?.();
+  assert.equal(current, before);
+  const confirmed = button(render(), apply).props.onClick;
+  confirmed(); confirmed();
+  assert.equal(writes, 1);
+  assert.deepEqual(current, mirrored);
+  assert.notEqual(current, mirrored);
+  const approved = current;
+  await afterRestore?.();
+  assert.equal(current, approved);
+  const old = globalThis.FileReader;
+  globalThis.FileReader = class {
+    readAsArrayBuffer(value) { void value.arrayBuffer().then(data => { this.result = data; this.onloadend?.(); }); }
+  };
+  async function reopen(count) {
+    button(render(), "Uygulanan modeli GLB olarak indir").props.onClick();
+    for (let attempt = 0; attempt < 60 && reader.downloads.length < count; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.equal(reader.downloads.length, count);
+    const { scene } = await new GLTFLoader().parseAsync(await reader.downloads[count - 1].blob.arrayBuffer(), "");
+    const rows = new Map();
+    scene.traverse(mesh => { if (mesh.isMesh) rows.set(mesh.userData.primitivePartId,
+      mesh.position.toArray().map(n => Math.round(n * 1e5) / 100)); });
+    return rows;
+  }
+  try {
+    const restored = await reopen(1);
+    assert.deepEqual(restored.get("parca-4"), [-37.6, 13, -4.25]);
+    button(render(), "Son uygulamayı geri al").props.onClick();
+    const previous = await reopen(2);
+    assert.deepEqual([...previous], [...restored].slice(0, 3));
+    assert.deepEqual(current, original);
+    return { version: 2, bytes: blob.size, undoSteps: approved.past.length, hiddenApplyRejected: true,
+      restoredParts: restored.size, undoneParts: previous.size, mirroredCenter: restored.get("parca-4") };
+  } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+}
