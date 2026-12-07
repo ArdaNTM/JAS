@@ -58,7 +58,7 @@ test("draw and real scene controls share direct-pointer ownership for live rotat
   assert.match(source, /onZoom=\{delta => \{ zoomLiveHand\.current\(delta\); \}\}/);
   assert.match(source, /canvas\.addEventListener\("lostpointercapture", up\)/);
   assert.match(source, /window\.addEventListener\("blur", cancelPointer\)/);
-  assert.match(source, /if \(document\.hidden\) \{ cancelPointer\(\); handMotion\.reset\(\); \}/);
+  assert.match(source, /if \(document\.hidden\) \{ cancelPointer\(\); handMotion\.reset\(\); paintHandCursor\(null\); \}/);
   assert.match(source, /modes\.current\.playing, input\.dragging\(\), reduced\.matches/);
   assert.match(source, /resetLiveHand\.current\(\);\s*paintHandCursor\(null\);/);
   assert.match(source, /handInputEpoch.current = \(\) => handMayMove\(\) \? input.handEpoch\(\) : null/);
