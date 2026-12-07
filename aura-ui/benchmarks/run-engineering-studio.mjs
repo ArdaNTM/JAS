@@ -1,3 +1,4 @@
+import { projectRoomView, readRoomProjection, ROOM_VIEWS } from "../src/components/roomProjection.ts";
 import { exportToyArmClip } from "../src/components/toyArmAnimation.ts";
 import { planToyArmClip, previewToyArmAngle } from "../src/components/toyArmMotion.ts";
 import { readSilhouetteProject, serializeSilhouetteProject } from "../src/spatial/silhouetteVolumeProject.ts";
@@ -78,6 +79,43 @@ const areaSet = new Set(["metin", "ses", "düzenleme", "montaj", "geometri", "g�
 const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 
 const cases = {
+  async "ES-030"() {
+    const make = side => makeCreativeScene("room-v1", "Modern çalışma odası", undefined, undefined, undefined, side);
+    const assembled = make("right"), moved = make("left");
+    const snapshot = readRoomProjection(assembled), left = readRoomProjection(moved);
+    assert.ok(snapshot && left);
+    const ids = snapshot.counts.map(group => group.id), counts = snapshot.counts.map(group => group.count);
+    assert.deepEqual(ids, ["oda-zemin", "oda-duvar", "oda-mobilya", "oda-aydinlatma"]);
+    assert.deepEqual(counts, [14, 11, 18, 10]);
+    assert.deepEqual(left.counts, snapshot.counts);
+    assert.deepEqual(left.dimensions, snapshot.dimensions);
+    const round = values => values.map(n => Math.round(n * 1000) / 1000);
+    const projections = ROOM_VIEWS.map(view => projectRoomView(snapshot, view));
+    assert.deepEqual(projections.map(view => view.shapes.length), [53, 53, 53]);
+    assert.equal(new Set(projections.map(view => JSON.stringify(view.shapes))).size, 3);
+    const spans = projections.map(view => round([view.width, view.height]));
+    assert.deepEqual(spans, [[3.7, 2.04], [2.95, 2.04], [3.7, 2.95]]);
+    const leftViews = ROOM_VIEWS.map(view => projectRoomView(left, view));
+    assert.notDeepEqual(leftViews[0].shapes, projections[0].shapes);
+    assert.deepEqual(leftViews[1].shapes, projections[1].shapes);
+    assert.notDeepEqual(leftViews[2].shapes, projections[2].shapes);
+    assert.deepEqual(leftViews.map(view => round([view.width, view.height])), spans);
+    const old = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(assembled), "");
+      let meshes = 0;
+      scene.traverse(node => { if (node.isMesh) meshes++; });
+      assert.equal(meshes, snapshot.meshCount);
+      const bounds = round(new Box3().setFromObject(scene, true).getSize(new Vector3()).toArray());
+      assert.deepEqual(bounds, round(snapshot.dimensions));
+      return { ids, counts, meshes, views: spans, assembledBounds: bounds, movedDeskShiftsProjectionIn: ["front", "top"],
+        derivedFromModelVertices: true, independentlyReopenedGlb: true, estimatesVisibility: false };
+    } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+  },
   async "ES-041"() {
     const id = TOY_ARM_IDS[0], untouched = TOY_ARM_IDS[1];
     let design = changeToyRobot(null, { kind: "new", color: "mavi" });

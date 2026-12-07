@@ -41,6 +41,11 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
     movedId: "toy.arm.left", fixedId: "toy.arm.right", keyframeSeconds: [0, .5, 1], sampledSeconds: [0, .25, .5, .75, 1],
     observedDegrees: [20, 37.5, 55, 42.5, 30], localXPitchDegrees: 15, pivotFixed: true, oppositeShoulderFixed: true,
   });
+  assert.deepEqual(report.results.find(t => t.id === "ES-030").actual, {
+    ids: ["oda-zemin", "oda-duvar", "oda-mobilya", "oda-aydinlatma"], counts: [14, 11, 18, 10], meshes: 53,
+    views: [[3.7, 2.04], [2.95, 2.04], [3.7, 2.95]], assembledBounds: [3.7, 2.04, 2.95],
+    movedDeskShiftsProjectionIn: ["front", "top"], derivedFromModelVertices: true, independentlyReopenedGlb: true, estimatesVisibility: false,
+  });
   const silhouetteProject = report.results.find(t => t.id === "ES-093").actual;
   assert.equal(silhouetteProject.cellMm, 2.5);
   assert.ok(silhouetteProject.fileBytes > 0 && silhouetteProject.fileBytes <= 3072 && silhouetteProject.unchangedSourceMasks);
@@ -149,8 +154,8 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.deepEqual(report.results.find(t => t.id === "ES-022").actual, {
     capAreasMm2: [3650, 3650], triangles: 60, openEdges: 0, openHoles: 2, faultyFixture: { normals: 1, zeroArea: 1 },
   });
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 73);
-  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 19);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 74);
+  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 18);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");

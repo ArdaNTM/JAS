@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T07:38:22.264712+00:00",
-  "git_commit": "1702dcc1f7195a9d49111b2ba2966970cdbcfeb5",
+  "generated_at": "2026-12-07T08:09:36.434203+00:00",
+  "git_commit": "eb9adbb1fbe9aaf70b252b6533fa77d8972a8ced",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:df3d2f606d2e0f81a2dbc91ea16fc3477864212eac842defb08041541d1a514c",
-  "file_count": 756,
+  "release_digest": "sha256:872f30e50fa6fc12f2ecf9c6e88ef6f1848deb12496079963b415ae8809e6c5f",
+  "file_count": 758,
   "files": [
     {
       "path": ".gitattributes",
@@ -246,7 +246,7 @@
     },
     {
       "path": "aura-ui/src/components/creativeScenes.ts",
-      "sha256": "d5bfef968bec634294e1afbb70dd28a7018439dd56c8fc533c8176aa0ccde7c7"
+      "sha256": "813daa43c850c03a1a9db8bb75bf4139fe0f9274012cd91f598806c235ed61ea"
     },
     {
       "path": "aura-ui/src/components/creativeStl.ts",
@@ -286,7 +286,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "f320efc15c4620e6daa96b35de4d6f0e1bc7a54790ac508063edbf56c702b0bd"
+      "sha256": "21fa20170420cb42d9b426034c9c76f256494261961e0968c3c6ac6d0a00d1fe"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -567,6 +567,14 @@
     {
       "path": "aura-ui/src/components/RoomDeskPlacement.tsx",
       "sha256": "b6cb71917a39a79601e7b38d82a75d37e9d9c93a19d1374fb070236b726244a3"
+    },
+    {
+      "path": "aura-ui/src/components/roomProjection.ts",
+      "sha256": "caf361412e8a6c648257df539ca790f7f3697983b2078bd56421d4757492e924"
+    },
+    {
+      "path": "aura-ui/src/components/RoomProjectionReview.tsx",
+      "sha256": "56324d53df6663db2635e5efec3ca09aa1e6d5345359db2596577970ad39d0e4"
     },
     {
       "path": "aura-ui/src/components/SceneCameraPreview.tsx",
