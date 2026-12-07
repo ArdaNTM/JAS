@@ -758,7 +758,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       model.rotation.y += preview.yaw;
       model.rotation.x = THREE.MathUtils.clamp(model.rotation.x + preview.pitch, -Math.PI * 0.48, Math.PI * 0.48);
     };
-    const handMotion = createSceneGestureMotion(rotateHand, () => drawSample.current?.observer.discardHand());
+    const handMotion = createSceneGestureMotion(rotateHand, (reason, at) => drawSample.current?.observer.discardHand(reason, at));
     const clearHandMotion = handMotion.reset;
     resetLiveHand.current = clearHandMotion;
     updateHandSuspension.current = suspended => {

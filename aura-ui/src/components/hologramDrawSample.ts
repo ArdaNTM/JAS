@@ -1,3 +1,5 @@
+import type { SceneGestureDiscard } from "../spatial/sceneGestureMotion";
+
 export const DRAW_SAMPLE_MS = 10_000;
 const LIMIT = 600;
 
@@ -9,6 +11,7 @@ export type DrawSample = Readonly<{
   durationSamples: number;
   p95Ms: number | null;
   gestureToDraw: InputDrawSample;
+  undrawnHand: Readonly<{ expired: number; reset: number }>;
   mouseToDraw: InputDrawSample;
 }>;
 
@@ -29,7 +32,11 @@ export function createHologramDrawSample(start: number, clock: () => number) {
       accept(now: number) {
         if (inside(now) && oldest === null) oldest = now;
       },
-      discard() { oldest = null; },
+      discard() {
+        const accepted = oldest;
+        oldest = null;
+        return accepted;
+      },
       complete(now: number) {
         const accepted = oldest;
         oldest = null;
@@ -46,8 +53,13 @@ export function createHologramDrawSample(start: number, clock: () => number) {
   }
   const hand = inputDraw();
   const mouse = inputDraw();
+  const undrawnHand = { expired: 0, reset: 0 };
   return {
-    acceptHand: hand.accept, discardHand: hand.discard, drawHand: hand.complete,
+    acceptHand: hand.accept, drawHand: hand.complete,
+    discardHand(reason: SceneGestureDiscard = "reset", at = clock()) {
+      const accepted = hand.discard();
+      if (accepted !== null && inside(at) && at >= accepted) undrawnHand[reason]++;
+    },
     acceptMouse: mouse.accept, discardMouse: mouse.discard, drawMouse: mouse.complete,
     draw(work: () => void) {
       const before = clock();
@@ -64,7 +76,7 @@ export function createHologramDrawSample(start: number, clock: () => number) {
       closed = true;
       const sorted = [...values].sort((a, b) => a - b);
       return { durationMs: DRAW_SAMPLE_MS, frames, durationSamples: sorted.length, p95Ms: p95(sorted),
-        gestureToDraw: hand.report(), mouseToDraw: mouse.report() };
+        gestureToDraw: hand.report(), undrawnHand: { ...undrawnHand }, mouseToDraw: mouse.report() };
     },
   };
 }
