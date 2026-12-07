@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T18:07:48.415187+00:00",
-  "git_commit": "3b877d220d45689bf58bfd682949797f09b0fb77",
+  "generated_at": "2026-12-07T18:38:18.770023+00:00",
+  "git_commit": "123e052e24ec7006476beaa198358c48493ee43e",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:246b1614ab5638c4560a1778b89a7bffbb583967ccef8f54e15e2de4c913fc77",
+  "release_digest": "sha256:cd540b2de84574862fc5487565fe20f39424f7fe92f1d9334489bc40eac8f5f0",
   "file_count": 775,
   "files": [
     {
@@ -558,7 +558,7 @@
     },
     {
       "path": "aura-ui/src/components/OfflinePhotoStudio.tsx",
-      "sha256": "d8f8ef4abacfe07149db1f8b39bfe2609523d46d5eeb56c9fd61a71fb04b3ccf"
+      "sha256": "fcc225234d2915584ec5a432825307f13e8f5110bedc60f0a33f7bc12536d0f1"
     },
     {
       "path": "aura-ui/src/components/OneWayRecordControl.tsx",
@@ -798,7 +798,7 @@
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
-      "sha256": "ba406310b51be754f8bc320b4070a14b92c3328c235b6b9ba229b45eecd63799"
+      "sha256": "2f159a6c666501a68e00c223576d6c51feda7c64ffa421f135422773cafd544f"
     },
     {
       "path": "aura-ui/src/index.css",

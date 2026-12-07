@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { adjustPhoto, DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, readPhotoHeader, type PhotoAdjustments, type PhotoMode } from "../image/offlinePhoto";
+import { adjustPhoto, DEFAULT_SOFT_LIGHT, MAX_IMAGE_BYTES, readPhotoHeader, sampleNeutralBalance, type PhotoAdjustments, type PhotoMode } from "../image/offlinePhoto";
 
 const defaults: PhotoAdjustments & { softLight: typeof DEFAULT_SOFT_LIGHT } = {
   mode: "original", brightness: 0, contrast: 0, softLight: DEFAULT_SOFT_LIGHT,
@@ -14,8 +14,12 @@ export default function OfflinePhotoStudio() {
   const generation = useRef(0);
   const [source, setSource] = useState<ImageData | null>(null);
   const [settings, setSettings] = useState(defaults);
+  const [sample, setSample] = useState({ x: "", y: "" });
+  const [balanceNotice, setBalanceNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const renderedGeneration = generation.current;
+  const canEditSource = () => renderedGeneration === generation.current && !busy;
   useEffect(() => () => { generation.current++; }, []);
 
   useEffect(() => {
@@ -47,6 +51,8 @@ export default function OfflinePhotoStudio() {
     setBusy(false);
     setError("");
     setSettings(defaults);
+    setSample({ x: "", y: "" });
+    setBalanceNotice("");
   }
 
   async function load(file: File) {
@@ -76,6 +82,8 @@ export default function OfflinePhotoStudio() {
         ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
         setSource(ctx.getImageData(0, 0, canvas.width, canvas.height));
         setSettings(defaults);
+        setSample({ x: "", y: "" });
+        setBalanceNotice("");
       } finally {
         bitmap.close();
       }
@@ -87,10 +95,28 @@ export default function OfflinePhotoStudio() {
     }
   }
 
+  function applyBalance() {
+    if (!source || !canEditSource()) return;
+    const gain = sample.x !== "" && sample.y !== ""
+      ? sampleNeutralBalance(source.data, source, Number(sample.x), Number(sample.y)) : null;
+    if (!gain) {
+      setBalanceNotice("Geçerli örnek bulunamadı. Kenardan uzak, eşit ışık alan, saydam olmayan gri veya beyaz bir bölge seç.");
+      return;
+    }
+    setSettings(current => ({ ...current, neutralBalance: gain }));
+    setBalanceNotice(`Renk dengesi uygulandı: X ${sample.x}, Y ${sample.y}.`);
+  }
+
+  function resetBalance() {
+    if (!canEditSource()) return;
+    setSettings(current => ({ ...current, neutralBalance: undefined }));
+    setBalanceNotice("");
+  }
+
   function download() {
     const canvas = after.current;
-    const token = generation.current;
-    if (!canvas || !source) return;
+    const token = renderedGeneration;
+    if (!canvas || !source || !canEditSource()) return;
     // Render current controls synchronously; do not export an earlier animation frame.
     canvas.width = source.width;
     canvas.height = source.height;
@@ -133,7 +159,15 @@ export default function OfflinePhotoStudio() {
       {source && <>
         <div className="grid gap-3 sm:grid-cols-2">
           <figure>
-            <canvas ref={before} aria-label="Değiştirilmemiş önizleme" role="img" className="h-auto max-h-80 max-w-full rounded border border-cyan-950" />
+            <canvas ref={before} aria-label="Değiştirilmemiş önizleme" role="img"
+              className="h-auto max-h-80 max-w-full rounded border border-cyan-950"
+              onClick={event => {
+                if (!canEditSource()) return;
+                const rect = event.currentTarget.getBoundingClientRect();
+                const x = Math.floor((event.clientX - rect.left) * source.width / rect.width);
+                const y = Math.floor((event.clientY - rect.top) * source.height / rect.height);
+                if (Number.isFinite(x) && Number.isFinite(y)) setSample({ x: String(x), y: String(y) });
+              }} />
             <figcaption className="mt-1 text-slate-300">Önce</figcaption>
           </figure>
           <figure>
@@ -155,6 +189,24 @@ export default function OfflinePhotoStudio() {
                 onChange={(event) => setSettings({ ...settings, [field]: event.currentTarget.valueAsNumber })} />
             </label>
           ))}
+        </fieldset>
+        <fieldset className="rounded border border-cyan-950 p-3" disabled={busy || source.width < 3 || source.height < 3}>
+          <legend className="px-1 text-cyan-200">Örnekten renk dengesi</legend>
+          <p>Özgün önizlemede gri veya beyaz olması gereken bir bölgeyi işaretle ya da piksel konumunu yaz. X ve Y sıfırdan başlar; 3 × 3 piksel örneği kullanılır.</p>
+          <div className="flex flex-wrap gap-2">
+            {([["x", "Yatay örnek konumu (X)", source.width], ["y", "Dikey örnek konumu (Y)", source.height]] as const).map(([field, label, size]) =>
+              <label key={field}>{label}
+                <input className="block rounded border border-cyan-900 bg-slate-950" type="number" step={1} min={1} max={size - 2}
+                  value={sample[field]} onChange={event => {
+                    if (!canEditSource()) return;
+                    const value = event.currentTarget.value;
+                    setSample(current => ({ ...current, [field]: value }));
+                  }} />
+              </label>)}
+          </div>
+          <button type="button" className={ctl} onClick={applyBalance}>Renk dengesini uygula</button>
+          <button type="button" className={ctl} onClick={resetBalance} disabled={!settings.neutralBalance}>Renk dengesini kaldır</button>
+          {balanceNotice && <p role="status">{balanceNotice}</p>}
         </fieldset>
         <fieldset className="rounded border border-cyan-950 p-3">
           <legend className="px-1 text-cyan-200">Bölgesel yumuşak ışık · 2B</legend>
@@ -180,7 +232,7 @@ export default function OfflinePhotoStudio() {
             setSettings(current => ({ ...current, softLight: DEFAULT_SOFT_LIGHT }))}>Yalnız ışığı sıfırla</button>
         </fieldset>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={ctl} onClick={() => setSettings(defaults)}>Ayarları sıfırla</button>
+          <button type="button" className={ctl} onClick={() => { setSettings(defaults); setBalanceNotice(""); }}>Ayarları sıfırla</button>
           <button type="button" className={ctl} onClick={download} disabled={busy}>PNG kopyasını indir</button>
         </div>
       </>}
