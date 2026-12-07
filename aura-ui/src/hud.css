@@ -36,7 +36,7 @@ html:has(.hud-root),body:has(.hud-root),body:has(.hud-root) #root {
 .hud-command{position:absolute;z-index:20;right:25px;bottom:32px;width:min(350px,90vw);display:flex;flex-direction:column;gap:9px;padding:17px;background:#031423f2;backdrop-filter:blur(14px);border:1px solid #41dfff;box-shadow:0 0 35px #00cbf933;border-radius:8px;pointer-events:auto}
 .hud-command header{display:flex;align-items:center;justify-content:space-between;color:#87effb;font-size:11px;letter-spacing:.12em}
 .hud-command label{font-size:9px;color:#5bcadd;letter-spacing:.1em}
-.hud-command input{box-sizing:border-box;display:block;width:100%;margin-top:5px;padding:9px;background:#091e30;border:1px solid #2a8097;color:#e1fcff;outline:none;border-radius:4px}
+.hud-command :is(input,select){box-sizing:border-box;display:block;width:100%;margin-top:5px;padding:9px;background:#091e30;border:1px solid #2a8097;color:#e1fcff;outline:none;border-radius:4px}
 .hud-command button{cursor:pointer;border:1px solid #267c92;padding:9px;color:#dcffff;background:#0a3448;border-radius:4px;font:10px Consolas,monospace}
 .hud-command button:disabled{opacity:.45;cursor:not-allowed}
 .hud-command small{font-size:9px;line-height:1.4;color:#82adbb}
@@ -93,3 +93,6 @@ html:has(.hud-root),body:has(.hud-root),body:has(.hud-root) #root {
 .hud-panel-displays summary{cursor:pointer}
 .hud-panel-displays button{display:block;color:#dbffff;background:#0a3448;border:1px solid #267c92;border-radius:4px;padding:4px 8px;margin:4px 0}
 .hud-panel-displays :is(summary,button):focus-visible{outline:2px solid #fff;outline-offset:2px}
+
+.hud-command select:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.hud-float.is-interactive:focus-within{z-index:21}

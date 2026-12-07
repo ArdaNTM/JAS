@@ -156,3 +156,5 @@ Windows görev çubuğu ekranın altında veya kenarındaysa Astral panelleri ta
 ## Etkileşim kapandığında klavyeyi masaüstüne bırakma
 
 Windows’ta bir metin düzenleyici açıkken Astral’i Ctrl + Alt + H ile etkileşimli aç. Katmanda gezin, sonra “Masaüstü denetimlerini kapat” düğmesine bas veya kısayolu yeniden kullan. Etkileşim kapanınca katman fare tıklamalarını ve klavye odağını tutmamalı. İki ekran varsa testi ikinci ekranın katmanı odaktayken tekrarla. Başlangıçta kapalı katman odak istememeli. Taklit Electron pencereleriyle odak kapatma sırası sınandı; canlı Windows ve hangi uygulamanın odak kazandığı işletim sistemi üzerinde ayrıca doğrulanır.
+
+Birden çok panel açıksa ana ekran denetimlerindeki “Açık panel seç” listesinden istediğin paneli seçip “Seçilen panele git” düğmesine bas. Odaklanan panel üstte görünmeli; başlığında Esc ile denetimlere dönmeli. Seçilen panel kapanır veya bulunduğu ekrandan taşınırsa en son açık panel seçeneği kullanılmalı. Bu, yalnızca klavye odağını değiştirir; paneli veya ekran okuma iznini değiştirmez. Taklit odak olayları sınandı; canlı Windows ve ekran okuyucu doğrulaması bekliyor.
