@@ -33,9 +33,9 @@ test("real full-duplex panel renders only accepted current-session timing with T
   try {
     const { default: Panel } = await server.ssrLoadModule("/src/FullDuplexPanel.tsx");
     const timing = conversationCaptureTiming(0, 850, 880, 1500);
-    const render = (active, captureTiming, browserAudioScheduling) => renderToStaticMarkup(createElement(Panel, {
+    const render = (active, captureTiming, browserAudioScheduling, deliveryAudioPreparationMs) => renderToStaticMarkup(createElement(Panel, {
       goal: "",
-      voice: { active, captureTiming, browserAudioScheduling, conversationActive: true, notices: [], message: "Mikrofon dinliyor." },
+      voice: { active, captureTiming, browserAudioScheduling, deliveryAudioPreparationMs, conversationActive: true, notices: [], message: "Mikrofon dinliyor." },
     }));
     assert.match(render(true, timing), /Son başarılı ses tanıma ölçümü/);
     const markup = render(true, timing);
@@ -47,7 +47,9 @@ test("real full-duplex panel renders only accepted current-session timing with T
     assert.doesNotMatch(render(false, timing), /Son başarılı ses tanıma ölçümü/);
     assert.doesNotMatch(render(true, null), /Son başarılı ses tanıma ölçümü/);
     const playback = { waitForPreviousMs: 70, prepareBufferMs: 8, scheduleBufferMs: 0 };
-    const accepted = render(true, null, playback);
+    const accepted = render(true, null, playback, 6);
+    assert.match(accepted, /Gelen ses verisini hazırlama<\/dt><dd>6 ms/);
+    assert.doesNotMatch(render(true, null, playback), /Gelen ses verisini hazırlama/);
     assert.match(accepted, /Oynatma kuyruğunda bekleme<\/dt><dd>70 ms/);
     assert.match(accepted, /Ses tamponunu hazırlama ve çözme<\/dt><dd>8 ms/);
     assert.match(accepted, /Hazır sesi tarayıcıya verme<\/dt><dd>0 ms/);

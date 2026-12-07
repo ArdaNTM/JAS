@@ -1,0 +1,5 @@
+# Yerel yanıt sesi: oynatma sırası sınırı
+
+Açık ve onaylı ses oturumunda, çalan ve sırasını bekleyen ses bölümleri için en çok 12 bölüm ve toplam 24 milyon Base64 karakteri tutulur (çözülmüş sıkıştırılmış/PCM yük için üst sınır 18 MB; Web Audio'nun çözülmüş tampon belleği bu ölçüye dahil değildir). Bölüm başına var olan 16 milyon karakter sınırı korunur. Dolu sıraya gelen bölümün ses kopyası oluşturulmaz, istek tekrar oynatılamaz ve Türkçe uyarı görünür. Yanıt metni, devam eden oynatma ve mikrofon oturumu etkilenmez. Sıra bir bölüm bittiğinde veya hazırlanamadığında yer açar; bağlantı kopması/oturumun durdurulması yeni sıraya eski tamamlanmaları taşımaz. Base64 verisi artık tek tarayıcı Blob'una dönüşür.
+
+Aynı adayda gelen ses verisinin hazırlanması, sıra beklemesi, Web Audio çözme ve zamanlama adımları ayrı gösterilir. Bu sayı ilk duyulan sesi, çekirdek sentez süresini, tarayıcı toplam belleğini veya Windows performansını ölçmez. Sentetik yerel ses olayları üretim kancasını çalıştırır; gerçek ses aygıtı veya mikrofon kullanılmaz.

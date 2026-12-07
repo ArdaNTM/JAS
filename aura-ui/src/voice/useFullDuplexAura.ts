@@ -32,6 +32,8 @@ export type VisionResult = {
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 // Match EventBusAudioPlayer’s existing encoded delivery limit.
 const MAX_REPLY_AUDIO_BASE64_CHARS = 16_000_000;
+const MAX_QUEUED_REPLY_AUDIO_BASE64_CHARS = 24_000_000;
+const MAX_QUEUED_REPLY_AUDIO_PARTS = 12;
 const VOICE_EVENTS_UNAVAILABLE = "Ses için yerel olay akışına bağlanılamadı. AURA Çekirdeğinin açık ve aynı sürümde olduğunu kontrol et.";
 const VOICE_EVENTS_INTERRUPTED = "Ses bağlantısı kesildi. Bekleyen sesler iptal edildi; mikrofon oturumu açık.";
 
@@ -56,7 +58,7 @@ async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): P
   return response.json() as Promise<T>;
 }
 
-function decodeBase64(value: string): Blob {
+function decodeBase64(value: string, mimeType: string): Blob {
   if (!value.length || value.length > MAX_REPLY_AUDIO_BASE64_CHARS || value.length % 4 !== 0 ||
       /[^A-Za-z0-9+/=]/.test(value)) throw new Error("Geçersiz yerel ses verisi.");
   const binary = atob(value);
@@ -64,7 +66,7 @@ function decodeBase64(value: string): Blob {
   for (let index = 0; index < binary.length; index += 1) {
     bytes[index] = binary.charCodeAt(index);
   }
-  return new Blob([bytes]);
+  return new Blob([bytes], { type: mimeType });
 }
 
 export function useFullDuplexAura(
@@ -80,6 +82,7 @@ export function useFullDuplexAura(
   const conversationRef = useRef(false);
   const conversationQuietUntil = useRef(0);
   const playbackEpoch = useRef(0);
+  const replyAudioQueue = useRef({ parts: 0, chars: 0 });
   const replyDispatch = useRef(new AbortController());
   const manualPlaybackBlocked = useRef(false);
   const outputGate = useRef(createVoiceOutputGate());
@@ -93,6 +96,7 @@ export function useFullDuplexAura(
   const [message, setMessage] = useState("FULL-DUPLEX SES HAZIR — BAŞLATMAK İÇİN ONAY GEREKLİ");
   const [transcript, setTranscript] = useState("");
   const [browserAudioScheduling, setBrowserAudioScheduling] = useState<BrowserAudioScheduling | null>(null);
+  const [deliveryAudioPreparationMs, setDeliveryAudioPreparationMs] = useState<number | null>(null);
   const [captureTiming, setCaptureTiming] = useState<ConversationCaptureTiming | null>(null);
   const [notices, setNotices] = useState<ProactiveNotice[]>([]);
   const [vision, setVision] = useState<VisionResult | null>(null);
@@ -130,6 +134,8 @@ export function useFullDuplexAura(
     playbackEpoch.current += 1;
     speechRequests.current.clear();
     setBrowserAudioScheduling(null);
+    setDeliveryAudioPreparationMs(null);
+    replyAudioQueue.current = { parts: 0, chars: 0 };
     replyDispatch.current.abort();
     replyDispatch.current = new AbortController();
     orderedPlaybackRef.current?.cancel();
@@ -257,38 +263,59 @@ export function useFullDuplexAura(
         const mimeType = typeof data.mime_type === "string" ? data.mime_type : "audio/wav";
         const receivedAt = performance.now();
         let audio: Blob;
+        const queue = replyAudioQueue.current;
         try {
-          if (typeof encoded !== "string") throw new Error("Yerel ses verisi eksik.");
-          audio = new Blob([decodeBase64(encoded)], { type: mimeType });
+          if (typeof encoded !== "string" || !encoded.length || encoded.length > MAX_REPLY_AUDIO_BASE64_CHARS) {
+            throw new Error("Yerel ses verisi eksik veya çok büyük.");
+          }
+          if (queue.parts >= MAX_QUEUED_REPLY_AUDIO_PARTS || queue.chars + encoded.length > MAX_QUEUED_REPLY_AUDIO_BASE64_CHARS) {
+            setMessage("Ses sırası dolu. Bu bölümün sesi atlandı; yanıt metni açık kalır.");
+            return;
+          }
+          audio = decodeBase64(encoded, mimeType);
         } catch {
           // A malformed later reply does not invalidate the sound already playing.
           setMessage("Bir yanıtın ses verisi okunamadı. Yanıt metni açık kalır.");
           if (!speakingRef.current) {
             setBrowserAudioScheduling(null);
+            setDeliveryAudioPreparationMs(null);
             onSpeechStateRef.current?.("error");
           }
           return;
         }
+        queue.parts += 1;
+        const admittedChars = encoded.length;
+        queue.chars += admittedChars;
+        const release = () => {
+          queue.parts -= 1;
+          queue.chars -= admittedChars;
+        };
+        const deliveryPreparation = performance.now() - receivedAt;
         const playback = orderedPlaybackRef.current ?? new OrderedAudioPlayback();
         orderedPlaybackRef.current = playback;
         void playback.enqueue(audio, timing => {
           if (!isCurrent()) return;
           setBrowserAudioScheduling(timing);
+          setDeliveryAudioPreparationMs(timing && Number.isFinite(deliveryPreparation) && deliveryPreparation >= 0
+            ? deliveryPreparation : null);
           speakingRef.current = true;
           setSpeaking(true);
           onSpeechStateRef.current?.("speaking");
           // Historical protocol stage: event receipt to accepted Web Audio scheduling, not speaker output.
           void postJson("/api/speech/sessions/latency", { session_id: id, confirmed: true, stage: "browser_first_audio", milliseconds: performance.now() - receivedAt }).catch(() => undefined);
         }, 1, { shouldStart: isCurrent, guardReplyPlayback: true }).then(() => {
+          release();
           if (!isCurrent()) return;
           speakingRef.current = false;
           setSpeaking(false);
           onSpeechStateRef.current?.("listening");
-        }).catch(() => {
+        }, () => {
+          release();
           if (!isCurrent()) return;
           speakingRef.current = false;
           setSpeaking(false);
           setBrowserAudioScheduling(null);
+          setDeliveryAudioPreparationMs(null);
           setMessage("Yanıt sesi tarayıcıda oynatılamadı veya kesildi. Yanıt metni açık kalır.");
           onSpeechStateRef.current?.("error");
         });
@@ -767,7 +794,7 @@ export function useFullDuplexAura(
 
   return {
     active, busy, conversationActive, starting, eventConnected, message, notices, sessionId, speaking, amplitudeRef, wakeDetected, transcriptWakeActive, operationalNotice,
-    transcript, captureTiming, browserAudioScheduling, vision, start, stop, speak, speakNotice, describeScreen, interrupt, interruptAndListen, setOutputEnabled,
+    transcript, captureTiming, browserAudioScheduling, deliveryAudioPreparationMs, vision, start, stop, speak, speakNotice, describeScreen, interrupt, interruptAndListen, setOutputEnabled,
     autonomyState, autonomyResult, runGovernedGoal,
   };
 }

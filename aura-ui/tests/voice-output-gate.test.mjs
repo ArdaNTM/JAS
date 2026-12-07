@@ -25,7 +25,7 @@ test("HUD mute precedes UI repaint; the full-duplex gate runs before decoding an
   assert.match(app, /aria-label="Yanıt sesi"/);
   assert.match(hook, /setEnabled\(enabled\) && !enabled\) void interrupt\(false\)/);
   assert.match(hook, /outputGate\.current\.dispatch\(\)\) return false;[\s\S]*?postJson<[^>]*>\("\/api\/speech\/sessions\/speak"/);
-  assert.match(hook, /!outputGate\.current\.acceptsAudio\(\)\) return;[\s\S]*?decodeBase64\(encoded\)/);
+  assert.match(hook, /!outputGate\.current\.acceptsAudio\(\)\) return;[\s\S]*?decodeBase64\(encoded, mimeType\)/);
   assert.match(hook, /epoch !== playbackEpoch\.current \|\| !outputGate\.current\.enabled\(\)\) return;\s*if \(reply\.degraded\)/);
 });
 
