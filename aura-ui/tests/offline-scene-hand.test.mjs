@@ -108,3 +108,81 @@ test("pixel preparation and inference share a freshness budget, and a fresh pinc
   const source = readFileSync(new URL("../src/components/SceneCameraPreview.tsx", import.meta.url), "utf8");
   assert.match(source, /const sampledAt = performance.now\(\);[\s\S]*sampler.sample\(video\)[\s\S]*detector.submit\(frame, Math.round\(sampledAt\), sampledAt\)/);
 });
+
+test("camera timeline reset and resolution change fence the real grab and queued draw", async () => {
+  const { createSceneMediaContinuity } = await import("../src/spatial/sceneMediaContinuity.ts");
+  const { createLiveSceneGrab } = await import("../src/spatial/liveSceneHand.ts");
+  const { createSceneGestureMotion } = await import("../src/spatial/sceneGestureMotion.ts");
+  const { createAstralFrameScheduler } = await import("../src/components/astralFrameScheduler.ts");
+  const { readFileSync } = await import("node:fs");
+  const media = createSceneMediaContinuity();
+  let time = 0, angle = 0, queued, selections = 0, center = .5, inferred = 0;
+  const motion = createSceneGestureMotion(change => {
+    if (change.selection) selections++;
+    else angle += change.yaw;
+  });
+  const scene = createAstralFrameScheduler({
+    request: draw => { queued = draw; return 1; }, cancel: () => { queued = null; },
+    hidden: () => false, staticFrame: () => !motion.pending(),
+  }, now => motion.advance(now));
+  const grab = createLiveSceneGrab(change => {
+    if (motion.observe(change, time)) scene.invalidate();
+  }, cursor => { if (!cursor?.grabbed) motion.reset(); });
+  const session = createOfflineSceneHandSession({
+    allowed: () => true, clock: () => time, cadence: "adaptive-local",
+    detect: async () => {
+      inferred++;
+      const snapshot = hand();
+      snapshot.points[4] = [center - .015, .5];
+      snapshot.points[8] = [center + .015, .5];
+      return message(snapshot);
+    },
+    publish: hands => grab.consume(hands),
+  });
+  assert.equal(session.start(), true);
+  let lastFrameTime = -1;
+  async function sample(at, mediaTime, x, width = 640) {
+    time = at; center = x;
+    const duplicate = mediaTime === lastFrameTime;
+    const outcome = media.observe({ currentTime: mediaTime, videoWidth: width, videoHeight: 480 });
+    if (outcome !== "continuous") grab.reset();
+    if (outcome === "invalid") { lastFrameTime = -1; return; }
+    if (duplicate) return;
+    lastFrameTime = mediaTime;
+    const capture = frame();
+    assert.equal(await session.submit(capture, at, at), true);
+    assert.equal(capture.closed, 1);
+  }
+  const drawAt = now => { const fire = queued; queued = null; fire?.(now); };
+  for (const [at, mediaTime] of [[0, 1], [60, 1.06], [120, 1.12]]) await sample(at, mediaTime, .5);
+  assert.equal(selections, 1);
+  await sample(180, 1.18, .54);
+  drawAt(196);
+  const firstPose = angle;
+  assert.ok(firstPose > 0);
+  await sample(240, .02, .83);
+  drawAt(256);
+  assert.equal(angle, firstPose, "restart drops both stale tail and the cross-coordinate jump");
+  await sample(300, .08, .83);
+  await sample(360, .14, .83);
+  assert.equal(selections, 2);
+  await sample(420, .2, .79);
+  drawAt(436);
+  const secondPose = angle;
+  assert.ok(secondPose < firstPose, "fresh reacquired hand moves normally");
+  const before = inferred;
+  await sample(480, .2, .1, 960);
+  drawAt(496);
+  assert.equal(angle, secondPose, "same-time resolution renegotiation resets without repainting stale tail");
+  assert.equal(inferred, before, "duplicate and invalid frames never call inference");
+  await sample(540, NaN, .1, 0);
+  assert.equal(inferred, before);
+  for (const [at, mediaTime] of [[600, .38], [660, .44], [720, .5]]) await sample(at, mediaTime, .3, 960);
+  assert.equal(selections, 3);
+  assert.equal(angle, secondPose);
+  await sample(780, .56, .34, 960);
+  drawAt(796);
+  assert.ok(angle > secondPose);
+  const component = readFileSync(new URL("../src/components/SceneCameraPreview.tsx", import.meta.url), "utf8");
+  assert.match(component, /continuity = media.observe\(video\);[\s\S]*interruptTracking\("source"\);[\s\S]*continuity === "invalid"[\s\S]*sampler.sample\(video\)/);
+});

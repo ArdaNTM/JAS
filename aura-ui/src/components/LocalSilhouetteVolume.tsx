@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { DrawerImageVisibility } from "./drawerImageVisibility";
 import { parseSilhouetteScale, readSilhouettePng, reconstructSilhouettes, SILHOUETTE_VIEWS, silhouetteLayer,
   trimSilhouetteVolume, type Silhouettes, type SilhouetteView, type SilhouetteVolume, type VolumeResult } from "../spatial/orthographicSilhouette";
 
@@ -25,7 +26,10 @@ function download(blob: Blob, name: string) {
 }
 
 export default function LocalSilhouetteVolume() {
+  const visible = useContext(DrawerImageVisibility);
+  const active = useRef(false);
   const panel = useRef<HTMLDetailsElement>(null);
+  const mayEdit = () => active.current && panel.current?.open === true;
   const reads = useRef<Partial<Record<SilhouetteView, AbortController>>>({});
   const revision = useRef(0);
   const exportToken = useRef<object | null>(null);
@@ -51,7 +55,24 @@ export default function LocalSilhouetteVolume() {
     Object.values(reads.current).forEach(read => read?.abort());
     reads.current = {};
   }
-  useEffect(() => () => { ++revision.current; cancelReads(); projectRead.current?.abort(); }, []);
+  useLayoutEffect(() => {
+    active.current = visible;
+    if (!visible) {
+      cancelReads();
+      clearImport();
+      setLoading({});
+      setBusy(false);
+    }
+    return () => {
+      active.current = false;
+      ++revision.current;
+      cancelReads();
+      projectRead.current?.abort();
+      projectRead.current = null;
+      pendingImport.current = null;
+      exportToken.current = null;
+    };
+  }, [visible]);
 
   function clearImport() {
     projectRead.current?.abort();
@@ -78,6 +99,7 @@ export default function LocalSilhouetteVolume() {
   }
 
   async function pick(view: SilhouetteView, file: File | undefined) {
+    if (!mayEdit()) return;
     reads.current[view]?.abort();
     delete reads.current[view];
     invalidate();
@@ -87,7 +109,7 @@ export default function LocalSilhouetteVolume() {
     const token = new AbortController();
     reads.current[view] = token;
     const result = await readSilhouettePng(file, token.signal);
-    if (!panel.current?.open || reads.current[view] !== token || token.signal.aborted) return;
+    if (!mayEdit() || reads.current[view] !== token || token.signal.aborted) return;
     delete reads.current[view];
     setLoading(value => ({ ...value, [view]: false }));
     if (result.kind === "ready") setMasks(value => ({ ...value, [view]: result.mask }));
@@ -95,14 +117,15 @@ export default function LocalSilhouetteVolume() {
   }
 
   async function pickProject(file: File | undefined) {
+    if (!mayEdit()) return;
     clearImport();
     setMessage("");
-    if (!file || !panel.current?.open || Object.values(reads.current).some(Boolean)) return;
+    if (!file || Object.values(reads.current).some(Boolean)) return;
     const token = new AbortController(), baseline = revision.current;
     projectRead.current = token;
     setImporting(true);
     const result = await readSilhouetteProject(file, token.signal);
-    if (!panel.current?.open || projectRead.current !== token || baseline !== revision.current) return;
+    if (!mayEdit() || projectRead.current !== token || baseline !== revision.current) return;
     projectRead.current = null;
     setImporting(false);
     if (result.kind === "ready") {
@@ -113,7 +136,7 @@ export default function LocalSilhouetteVolume() {
   }
 
   function openProject(review: ImportReview) {
-    if (!panel.current?.open || pendingImport.current !== review || review.baseline !== revision.current) return;
+    if (!mayEdit() || pendingImport.current !== review || review.baseline !== revision.current) return;
     const { project } = review;
     beginRevision();
     const next = { kind: "ready" as const, volume: project.original };
@@ -132,7 +155,7 @@ export default function LocalSilhouetteVolume() {
   }
 
   function saveProject(model: SilhouetteVolume) {
-    if (!panel.current?.open || applied.current !== model) return;
+    if (!mayEdit() || applied.current !== model) return;
     const text = serializeSilhouetteProject(masks, model.cellMm, appliedCut.current);
     if (!text) { setMessage("Silüet projesi kaydedilemedi."); return; }
     try { download(new Blob([text], { type: "application/json" }), SILHOUETTE_PROJECT_FILENAME); }
@@ -140,12 +163,12 @@ export default function LocalSilhouetteVolume() {
   }
 
   async function save(model: SilhouetteVolume) {
-    if (!panel.current?.open || model !== applied.current || exportToken.current) return;
+    if (!mayEdit() || model !== applied.current || exportToken.current) return;
     const expected = revision.current, token = {};
     exportToken.current = token;
     setBusy(true);
     setMessage("");
-    const current = () => panel.current?.open && expected === revision.current && applied.current === model;
+    const current = () => mayEdit() && expected === revision.current && applied.current === model;
     try {
       const [{ makeSilhouetteVolumeMesh }, { exportCreativeGlb, GLB_MEDIA_TYPE }] = await Promise.all([
         import("../spatial/silhouetteVolumeMesh"), import("./creativeGlb"),
@@ -196,20 +219,22 @@ export default function LocalSilhouetteVolume() {
     {importReview && <div aria-label="Silüet projesi önizlemesi">
       <p role="status">Dosya önizlemesi: {importReview.project.applied.filled.length} dolu hücre,
         { " " }piksel başına {importReview.project.cellMm.toLocaleString("tr-TR")} mm,
-        { " " }alttan {importReview.project.cutLayers} katman. Açık model henüz değişmedi.</p>
+        { " " }alttan başlayarak {importReview.project.cutLayers} katman korunacak. Açık model henüz değişmedi.</p>
       <button type="button" className="astral-pill" onClick={() => openProject(importReview)}>Bu silüet projesini aç</button>
       <button type="button" className="astral-pill" onClick={() => { if (pendingImport.current === importReview) clearImport(); }}>Dosya önizlemesini iptal et</button>
     </div>}
     <label>Ortak piksel ölçüsü (mm)
       <input type="text" inputMode="decimal" maxLength={5} value={cell} onChange={event => {
+        if (!mayEdit()) return;
         setCell(event.currentTarget.value); invalidate();
       }} />
     </label>
     <label><input type="checkbox" checked={agreed} onChange={event => {
+      if (!mayEdit()) return;
       setAgreed(event.currentTarget.checked); invalidate();
     }} /> Görünüşleri aynı başlangıca, eksen yönlerine ve ölçeğe göre hazırladım.</label>
     <button type="button" className="astral-pill" disabled={!agreed || Object.values(loading).some(Boolean)} onClick={() => {
-      if (!agreed || Object.values(reads.current).some(Boolean)) return;
+      if (!mayEdit() || !agreed || Object.values(reads.current).some(Boolean)) return;
       invalidate();
       const next = reconstructSilhouettes(masks, parseSilhouetteScale(cell));
       reviewed.current = next;
@@ -220,7 +245,7 @@ export default function LocalSilhouetteVolume() {
       <p role="status">{outcome.volume.filled.length} dolu hücre. Ölçek: senin belirttiğin piksel başına {outcome.volume.cellMm.toLocaleString("tr-TR")} mm.
         Üç silüetle uyumlu en geniş hücre kümesi. Girintiler ve iç boşluklar kesin değildir.</p>
       {!volume && <button type="button" className="astral-pill" onClick={() => {
-        if (reviewed.current !== outcome || applied.current) return;
+        if (!mayEdit() || reviewed.current !== outcome || applied.current) return;
         beginRevision();
         appliedCut.current = outcome.volume.height;
         applied.current = outcome.volume;
@@ -230,17 +255,17 @@ export default function LocalSilhouetteVolume() {
     {volume && outcome?.kind === "ready" && <section aria-label="Yaklaşık hacim düzenleme">
       <p>Hacimde {volume.filled.length} dolu hücre var.</p>
       <label>Yükseklik katmanı: {layer + 1}
-        <input type="range" min={0} max={volume.height - 1} value={layer} onChange={event => setLayer(Number(event.currentTarget.value))} />
+        <input type="range" min={0} max={volume.height - 1} value={layer} onChange={event => { if (mayEdit()) setLayer(Number(event.currentTarget.value)); }} />
       </label>
       <svg viewBox={`0 0 ${volume.width} ${volume.depth}`} width="192" height="128" role="img" aria-label="Seçili katmanın yukarıdan görünüşü">
         <rect width={volume.width} height={volume.depth} fill="#172334" />
         {silhouetteLayer(volume, layer).map(({ x, z }) => <rect key={`${x}:${z}`} x={x} y={z} width="1" height="1" fill="#6ec2ed" />)}
       </svg>
       <label>Alttan başlayarak kalacak katman sayısı: {trim}
-        <input type="range" min={1} max={volume.height} value={trim} onChange={event => setTrim(Number(event.currentTarget.value))} />
+        <input type="range" min={1} max={volume.height} value={trim} onChange={event => { if (mayEdit()) setTrim(Number(event.currentTarget.value)); }} />
       </label>
       <button type="button" className="astral-pill" onClick={() => {
-        if (reviewed.current !== outcome || applied.current !== volume) return;
+        if (!mayEdit() || reviewed.current !== outcome || applied.current !== volume) return;
         const next = trimSilhouetteVolume(outcome.volume, trim);
         if (!next) { setMessage("Bu kesim hacmi boş bırakır."); return; }
         beginRevision();
@@ -249,7 +274,7 @@ export default function LocalSilhouetteVolume() {
         setVolume(next); setMessage("");
       }}>Üst katman kesimini uygula</button>
       <button type="button" className="astral-pill" onClick={() => {
-        if (reviewed.current !== outcome || applied.current !== volume) return;
+        if (!mayEdit() || reviewed.current !== outcome || applied.current !== volume) return;
         beginRevision();
         appliedCut.current = outcome.volume.height;
         applied.current = outcome.volume;
