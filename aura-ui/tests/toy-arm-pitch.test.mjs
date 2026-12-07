@@ -1,3 +1,4 @@
+import { parseSceneFileRequest } from "../src/spatial/sceneFileRequest.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -41,7 +42,7 @@ test("production task stages X-axis review; stale or duplicate Apply cannot touc
   assert.equal(functions.length, 3);
   assert.match(app, /onClick=\{\(\) => applyToyPitch\(toyPitchReview\)\}>X ekseni dönüşünü uygula/);
   const { outputText } = ts.transpileModule(functions.join("\n"), { compilerOptions: { target: ts.ScriptTarget.ES2022 } });
-  const bind = new Function("parseToyArmPitch", "changeToyRobot", "setOriginal", `
+  const bind = new Function("parseSceneFileRequest", "parseToyArmPitch", "changeToyRobot", "setOriginal", `
     let composerMode = "task", chatDraft = "", command = "", blocked = false;
     let mainView = "hud", hologramModelId = "toy-robot-v1", hologramTarget = "Oyuncak robot";
     let shown = null, status = "", history = setOriginal;
@@ -60,7 +61,7 @@ test("production task stages X-axis review; stale or duplicate Apply cannot touc
     };
   `);
   const baseline = initial();
-  const flow = bind(parseToyArmPitch, changeToyRobot, baseline);
+  const flow = bind(parseSceneFileRequest, parseToyArmPitch, changeToyRobot, baseline);
   flow.submit("Sol kolu X ekseninde 15 derece döndür.");
   const old = flow.snapshot().shown;
   assert.equal(flow.snapshot().history, baseline);
@@ -71,7 +72,7 @@ test("production task stages X-axis review; stale or duplicate Apply cannot touc
   flow.apply(current); flow.apply(current);
   assert.deepEqual(flow.snapshot().history.current.armPitch, { "toy.arm.left": 0, "toy.arm.right": -15 });
   assert.equal(flow.snapshot().history.past.length, 1);
-  const stale = bind(parseToyArmPitch, changeToyRobot, baseline);
+  const stale = bind(parseSceneFileRequest, parseToyArmPitch, changeToyRobot, baseline);
   stale.submit("Sol kolu X ekseninde 15 derece döndür.");
   const rejected = stale.snapshot().shown; stale.leave(); stale.apply(rejected);
   assert.equal(stale.snapshot().history, baseline);

@@ -24,8 +24,9 @@ import { changeToyRobot, parseToyRobotDesign, toyRobotTitle, type ToyRobotHistor
 import LampHorizontalSection from "./components/LampHorizontalSection";
 import LampSurfaceReview from "./components/LampSurfaceReview";
 import LampArrangementControls from "./components/LampArrangementControls";
-import { parseLampDesign, changeLamp, lampSceneKey, lampFinishLabel, lampBodyLength, lampPartLabel, formatShadeWidth, LAMP_BODY_LENGTH, SHADE_WIDTH, type LampArrangement, type LampDesign, type LampHistory } from "./components/lampDesign";
+import { parseLampDesign, changeLamp, lampSceneKey, lampRenderStyle, lampFinishLabel, lampBodyLength, lampPartLabel, formatShadeWidth, LAMP_BODY_LENGTH, SHADE_WIDTH, type LampArrangement, type LampDesign, type LampHistory } from "./components/lampDesign";
 import { isCreativeModel } from "./components/creativeScenes";
+import { describeSceneFileRequest, parseSceneFileRequest } from "./spatial/sceneFileRequest";
 import CapabilityWorkbench from "./components/CapabilityWorkbench";
 import CapabilityAndToolCenter from "./components/CapabilityAndToolCenter";
 import ChatTranscript, { type ChatTurn } from "./components/ChatTranscript";
@@ -914,6 +915,17 @@ export default function App() {
       return;
     }
 
+    const sceneFile = composerMode === "task" ? parseSceneFileRequest(text) : null;
+    if (sceneFile) {
+      const current = mainView === "hud" && !drawer && hologramTarget && isCreativeModel(hologramModelId)
+        ? hologramModelId : null;
+      const separated = current === "lamp-v1" && lampRenderStyle(hologramTarget, lampSceneState).separated;
+      setLocalSceneStatus(describeSceneFileRequest(sceneFile, current, separated));
+      setVoiceTaskDraft(false);
+      setCommand("");
+      return;
+    }
+
     replay.stop();
     clearLampFinish();
     if (composerMode === "chat") {
@@ -1118,6 +1130,7 @@ export default function App() {
   const taskHandoffVisible = !voiceReview && voiceTaskDraft && composerMode === "task" && Boolean(command.trim());
   const localNavigationDraft = composerMode === "task" && Boolean(voiceHudShortcut(command));
   const localToyPitchDraft = composerMode === "task" && Boolean(parseToyArmPitch(command));
+  const localSceneFileDraft = composerMode === "task" && Boolean(parseSceneFileRequest(command));
   const localLampFinishDraft = composerMode === "task" && Boolean(parseLampFinishBrief(command));
   const localDeskDraft = composerMode === "task" && Boolean(parseDeskPlacementIntent(command));
   const micCapturing = voice.state === "recording" || voice.state === "starting";
@@ -1418,7 +1431,7 @@ export default function App() {
             }} />
           <ContinuousListenControl className="astral-pill" voice={continuousVoice} idleLabel="Sürekli dinle"
             blocked={blocked || duplexMicBusy || micCapturing || replay.active} />
-          <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localNavigationDraft ? "Yerel kısayolu aç" : localDeskDraft ? "Masa konumunu önizle" : localLampFinishDraft ? "Lamba yüzeyini önizle" : localToyPitchDraft ? "Kol dönüşünü önizle" : "Görevi gönder"}</button>
+          <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localSceneFileDraft ? "Dosya biçimini kontrol et" : localNavigationDraft ? "Yerel kısayolu aç" : localDeskDraft ? "Masa konumunu önizle" : localLampFinishDraft ? "Lamba yüzeyini önizle" : localToyPitchDraft ? "Kol dönüşünü önizle" : "Görevi gönder"}</button>
         </form>
         {continuousVoice.starting && <p className="astral-status" role="status">Yerel dinleme hazırlanıyor. İstersen iptal edebilirsin.</p>}
         {continuousVoice.problem && <p className="astral-status" role="status">{continuousVoice.problem}</p>}

@@ -1,3 +1,4 @@
+import { parseSceneFileRequest } from "../src/spatial/sceneFileRequest.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -111,7 +112,7 @@ test("actual task form never changes the lamp until a visible review is accepted
   find(ast);
   assert.equal(functions.length, 4);
   const { outputText } = ts.transpileModule(functions.join("\n"), { compilerOptions: { target: ts.ScriptTarget.ES2022 } });
-  const bind = new Function("parseLampFinishBrief", "previewLampFinish", "confirmLampFinish", "appendReviewedText", `
+  const bind = new Function("parseSceneFileRequest", "parseLampFinishBrief", "previewLampFinish", "confirmLampFinish", "appendReviewedText", `
     let composerMode = "task", chatDraft = "", command = "", voiceReview = null, blocked = false;
     let shown = null, status = "", lamp = null, target = "", kind = "";
     const pendingLampFinish = { current: null };
@@ -132,7 +133,7 @@ test("actual task form never changes the lamp until a visible review is accepted
       snapshot: () => ({ shown, lamp, target, kind, status }),
     };
   `);
-  const flow = bind(parseLampFinishBrief, previewLampFinish, confirmLampFinish, appendReviewedText);
+  const flow = bind(parseSceneFileRequest, parseLampFinishBrief, previewLampFinish, confirmLampFinish, appendReviewedText);
   const utterance = stageVoiceReview(null, "Bir mat yüzeyli masa lambası oluştur.", "microphone");
   assert.equal(flow.review(utterance, "Bir mat yüzeyli masa lambası oluştur."), true);
   assert.equal(flow.snapshot().shown, null);
@@ -148,7 +149,7 @@ test("actual task form never changes the lamp until a visible review is accepted
   assert.equal(flow.snapshot().kind, "lamp-v1");
   assert.equal(flow.snapshot().lamp.current.finish, "metal");
   assert.equal(flow.snapshot().lamp.current.color, "beyaz");
-  const stale = bind(parseLampFinishBrief, previewLampFinish, confirmLampFinish, appendReviewedText);
+  const stale = bind(parseSceneFileRequest, parseLampFinishBrief, previewLampFinish, confirmLampFinish, appendReviewedText);
   stale.submit("Mat bir masa lambası tasarla.");
   const abandoned = stale.snapshot().shown;
   stale.block();

@@ -1,3 +1,4 @@
+import { checkUnsupportedSceneFile } from "./unsupported-scene-file-evidence.mjs";
 import { checkLampExportCancellation } from "./lamp-export-cancellation-evidence.mjs";
 import { makeFurnitureTravel, reviewFurnitureTravel, sampleFurnitureTravel } from "../src/spatial/furnitureTravel.ts";
 import { projectRoomView, readRoomProjection, ROOM_VIEWS } from "../src/components/roomProjection.ts";
@@ -81,6 +82,7 @@ const areaSet = new Set(["metin", "ses", "düzenleme", "montaj", "geometri", "g�
 const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 
 const cases = {
+  "ES-050": checkUnsupportedSceneFile,
   "ES-048": checkLampExportCancellation,
   async "ES-044"() {
     const road = { start: -1.6, end: 1.6, z: .17 };

@@ -1,4 +1,5 @@
 import { parseLampFinishBrief } from "../src/components/lampFinishBrief.ts";
+import { parseSceneFileRequest } from "../src/spatial/sceneFileRequest.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -92,7 +93,7 @@ test("production task submission and corrected-speech insertion hand the same lo
   const { outputText } = ts.transpileModule(sources.join("\n"), { compilerOptions: { target: ts.ScriptTarget.ES2022 } });
   const calls = [];
   let status = "";
-  const bind = new Function("parseLampFinishBrief", "parseDeskPlacementIntent", "appendReviewedText", "calls", "setLocalSceneStatus", `
+  const bind = new Function("parseSceneFileRequest", "parseLampFinishBrief", "parseDeskPlacementIntent", "appendReviewedText", "calls", "setLocalSceneStatus", `
     let composerMode = "task", command = "", chatDraft = "", voiceReview = null, blocked = false;
     let mainView = "hud", hologramModelId = "room-v1", hologramTarget = "Modern çalışma odası";
     const commandInputRef = { current: null };
@@ -111,7 +112,7 @@ test("production task submission and corrected-speech insertion hand the same lo
       scope: value => { ({ mainView = "hud", hologramModelId = "room-v1", hologramTarget = "Modern çalışma odası", blocked = false } = value); },
     };
   `);
-  const flow = bind(parseLampFinishBrief, placement.parseDeskPlacementIntent, appendReviewedText, calls, value => { status = value; });
+  const flow = bind(parseSceneFileRequest, parseLampFinishBrief, placement.parseDeskPlacementIntent, appendReviewedText, calls, value => { status = value; });
   flow.submit("Masayı pencerenin soluna al.");
   assert.deepEqual(calls, [{ side: "left", target: "Modern çalışma odası" }]);
   assert.match(status, /uygulamadan önce/);

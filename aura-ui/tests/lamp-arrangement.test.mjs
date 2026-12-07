@@ -43,6 +43,6 @@ test("production arrangement controls gate both non-submit Turkish operations", 
     const src = file => readFileSync(new URL("../src/" + file, import.meta.url), "utf8");
     assert.match(src("App.tsx"), /lampAction\?\.kind === "arrangement" && \(!lampOpen \|\| !lampHistory\)[\s\S]*?return;/);
     assert.match(src("App.tsx"), /<LampArrangementControls arrangement=\{lampHistory.current.arrangement/);
-    assert.match(src("components/DynamicHologram3D.tsx"), /creative === "lamp-v1" && !lampIsSeparated &&/);
+    assert.match(src("components/DynamicHologram3D.tsx"), /canExportStl &&/);
   } finally { await vite.close(); }
 });

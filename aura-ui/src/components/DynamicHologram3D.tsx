@@ -1,3 +1,4 @@
+import { sceneFileFormats } from "../spatial/sceneFileRequest";
 import RoomDeskPlacement from "./RoomDeskPlacement";
 import { applyDeskPlacement, ORIGINAL_DESK, reviewDeskPlacement, undoDeskPlacement, type DeskPlacementReview, type DeskRevision, type DeskSide } from "./officeDeskRevision";
 import LampCameraPathPanel from "./LampCameraPathPanel";
@@ -517,13 +518,14 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     catch { setExportError("glb"); }
   }
   const lampIsSeparated = creative === "lamp-v1" && lampRenderStyle(target, lampSceneState).separated;
+  const canExportStl = creative !== undefined && sceneFileFormats(creative, lampIsSeparated).includes("STL");
   function cancelDesignExport() {
     if (!exporting || !exportGate.cancel(exporting.ticket)) return;
     if (document.activeElement === cancelExportButton.current) restoreExportFocus.current = exporting.format;
     setExporting(null); setPreparedGlb(null); setExportError(null); setCancelledExport(true);
   }
   const downloadDesign = async (format: "glb" | "stl" = "glb") => {
-    if (!creative || !exportScene || (format === "stl" && (creative !== "lamp-v1" || lampIsSeparated))) return;
+    if (!creative || !exportScene || (format === "stl" && !canExportStl)) return;
     const ticket = exportGate.begin(exportScene);
     if (!ticket) return;
     setExporting({ format, ticket }); setPreparedGlb(null); setExportError(null); setCancelledExport(false);
@@ -1206,7 +1208,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
             }} />}
           {active && creative === "lamp-v1" && lampSceneState &&
             <LampCameraPathPanel key={sceneKey} design={lampSceneState} />}
-          {creative === "lamp-v1" && !lampIsSeparated && <>
+          {canExportStl && <>
             <button ref={returnToStl} type="button" className="astral-pill" disabled={!exportScene || Boolean(exporting)}
               onClick={() => void downloadDesign("stl")}>{exporting?.format === "stl" ? "STL hazırlanıyor…" : "STL olarak indir"}</button>
             <small>STL yalnızca yüzey geometrisi içerir. Renk ve fiziksel birim içermez; baskıya hazır olduğu doğrulanmadı.</small>

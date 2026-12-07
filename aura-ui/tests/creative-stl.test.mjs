@@ -37,8 +37,8 @@ test("empty or non-finite meshes are rejected and generated resources disposed",
 });
 test("scene offers STL only for the assembled benign lamp and states format limits", async () => {
   const source = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
-  assert.match(source, /creative === "lamp-v1" && !lampIsSeparated && <>[\s\S]*?downloadDesign\("stl"\)/);
-  assert.match(source, /format === "stl" && \(creative !== "lamp-v1" \|\| lampIsSeparated\)/);
+  assert.match(source, /canExportStl && <>[\s\S]*?downloadDesign\("stl"\)/);
+  assert.match(source, /format === "stl" && !canExportStl/);
   assert.match(source, /Renk ve fiziksel birim içermez; baskıya hazır olduğu doğrulanmadı/);
   const [{ createServer }, { createElement }, { renderToStaticMarkup }] = await Promise.all([
     import("vite"), import("react"), import("react-dom/server"),
