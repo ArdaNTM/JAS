@@ -9,6 +9,8 @@ import { classifyCreativeScene } from "./components/creativeScenes";
 import HudGameStudio from "./components/HudGameStudio";
 import { getContinuousEvolutionStatus, setContinuousEvolution,
   type ContinuousEvolutionStatus } from "./api/client";
+import { astralAttestorLabel } from "./components/AstralAttestorHealth";
+import { hudActionError, HudHttpError, hudPanelLabel } from "./components/hudTurkishCopy";
 import "./hud.css";
 
 type Region = {
@@ -42,19 +44,12 @@ declare global {
     minimize?: () => Promise<void>; maximize?: () => Promise<void>; close?: () => Promise<void>;
   }; }
 }
-type HttpError = { detail?: string | { code?: string } };
 async function postHUD<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(path, {
     method: "POST", headers: { "Content-Type": "application/json" },
     credentials: "same-origin", body: JSON.stringify(body),
   });
-  if (!response.ok) {
-    const payload = await response.json().catch(() => ({})) as HttpError;
-    const code = typeof payload.detail === "object" ? payload.detail.code : payload.detail;
-    throw new Error((response.status === 403 ? "Yetki reddedildi" :
-      response.status === 503 ? "Core özelliği kullanılamıyor" :
-      "ScreenRead HTTP " + response.status) + (code ? " — " + code : ""));
-  }
+  if (!response.ok) throw new HudHttpError(response.status);
   return response.json() as Promise<T>;
 }
 
@@ -85,7 +80,7 @@ function Schematic({ title }: { title: string }) {
       <circle cx="85" cy="102" r="20" /><circle cx="251" cy="102" r="20" />
       <path d="M145 42 L145 70 M39 77 L65 77 M270 77 L290 77" />
     </svg>
-    <span>ILLUSTRATIVE WIREFRAME · NOT AN IDENTIFIED MODEL</span>
+    <span>Temsili tel kafes · Nesnenin gerçek modeli değil</span>
   </div>;
 }
 
@@ -130,7 +125,7 @@ export default function HudOverlay() {
       setContinuous(await setContinuousEvolution(continuous.state !== "RUNNING"));
       setError("");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Kendini geliştirme durumu değiştirilemedi");
+      setError(hudActionError("evolution", cause));
     } finally {
       setContinuousBusy(false);
     }
@@ -142,7 +137,7 @@ export default function HudOverlay() {
       await postHUD<{ status: string }>("/api/hud/panel",
         { title: name.trim().slice(0, 100), kind: "object" });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Panel gösterilemedi");
+      setError(hudActionError("panel", cause));
     }
   }, []);
 
@@ -154,7 +149,7 @@ export default function HudOverlay() {
     try {
       await postHUD<{ status: string }>("/api/hud/panel", { title: bounded, kind });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Görselleştirme paneli açılamadı");
+      setError(hudActionError("visualization", cause));
     }
   }, []);
 
@@ -183,12 +178,12 @@ export default function HudOverlay() {
         }
       } else {
         await window.auraDesktop?.hudPublishPanel?.({
-          title: "SCREENREAD / LOCAL VLM", kind: "vision",
+          title: "Yerel ekran incelemesi", kind: "vision",
           copy: result.description.slice(0, 4000),
         });
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "ScreenRead başarısız");
+      setError(hudActionError("screen", cause));
       if (session) setTrusted(null);
     } finally { setScanning(false); }
   }, []);
@@ -197,7 +192,7 @@ export default function HudOverlay() {
     try {
       setError("");
       const response = await fetch("/api/jarvis/briefing", { credentials: "same-origin", cache: "no-store" });
-      if (response.status !== 200) throw new Error("Günlük özet kullanılamıyor (" + response.status + ")");
+      if (response.status !== 200) throw new HudHttpError(response.status);
       const data = await response.json() as { plan?: unknown; alerts?: unknown };
       for (const [title, rows] of [["Günün Planı", data.plan], ["Kritik Uyarılar", data.alerts]] as const) {
         if (!Array.isArray(rows)) throw new Error("Geçersiz günlük özet");
@@ -209,7 +204,7 @@ export default function HudOverlay() {
         await window.auraDesktop?.hudPublishPanel?.({ title, kind: "briefing", copy: copy.slice(0, 4000) });
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Günlük özet başarısız");
+      setError(hudActionError("briefing", cause));
     }
   };
 
@@ -232,7 +227,7 @@ export default function HudOverlay() {
       if (session && Date.now() < session.until && session.remaining > 0) {
         void readScreen(command, session);
       } else {
-        setError("Ekran okumak için kontrol panelinden Trusted Session başlatın veya tek-seferlik onay verin.");
+        setError("Ekranı okumak için bu panelden tek okumayı onayla veya süreli oturum aç.");
       }
     } else {
       setQuestion(command.slice(0, 400));
@@ -279,7 +274,7 @@ export default function HudOverlay() {
       setTrusted({ token: response.token, until: Date.now() + response.expires_in * 1000,
         remaining: response.captures_remaining });
       setError("");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Oturum açılamadı"); }
+    } catch (cause) { setError(hudActionError("session", cause)); }
   };
   const revokeTrusted = async () => {
     const session = trustedRef.current;
@@ -311,15 +306,16 @@ export default function HudOverlay() {
           </span>{" "}KENDİNİ GELİŞTİRME
           {continuous && <small>
             {continuous.scanned_candidates} TARANAN · {continuous.queued_packages} KUYRUKTA · {continuous.active_count} AKTİF
-            <span title={continuous.attestor_health?.last_error || "Bağımsız doğrulayıcı telemetrisi; yetkilendirme kanıtı değildir"}>
-              {" · ATTESTOR: "}{continuous.attestor_health?.state ?? "UNKNOWN"}
+            <span title="Bağımsız doğrulayıcının durumu bilgi amaçlıdır; işlem izni göstermez.">
+              {" · Doğrulayıcı: "}{astralAttestorLabel(continuous.attestor_health?.state)}
             </span>
           </small>}
         </button>
       )}
     </div>
     {isPrimary && <div className="hud-orbit" aria-hidden="true"><i /><i /><i /></div>}
-    {scanning && isPrimary && <div className="hud-sweep" aria-label="Görsel analiz sürüyor" />}
+    {scanning && isPrimary && <div className="hud-sweep" aria-hidden="true" />}
+    {isPrimary && <span className="sr-only" role="status">{scanning ? "Ekran inceleniyor…" : ""}</span>}
     {(scene?.regions ?? []).map((region, index) => <div key={index} className="hud-region"
       style={{ left: region.x * 100 + "%", top: region.y * 100 + "%",
         width: region.width * 100 + "%", height: region.height * 100 + "%" }}>
@@ -334,7 +330,7 @@ export default function HudOverlay() {
         onPointerDown={e => startDrag(e, panel.id)}
         onPointerUp={stopDrag} onPointerCancel={stopDrag}
         onLostPointerCapture={stopDrag}>
-        <span>✧ {panel.kind.toUpperCase()}</span>
+        <span>✧ {hudPanelLabel(panel.kind)}</span>
         {scene?.interactive && <button onPointerDown={e => e.stopPropagation()}
           aria-label={"Kapat " + panel.title}
           onClick={() => void window.auraDesktop?.hudDismissPanel?.(panel.id)}>×</button>}
@@ -347,33 +343,34 @@ export default function HudOverlay() {
         <img src={panel.media.url} alt={panel.title + " — Wikimedia Commons görseli"}
           referrerPolicy="no-referrer" loading="lazy" />
         <div className="hud-media-meta">{panel.media.license} · {panel.media.artist || "Wikimedia Commons"}</div>
-        <div className="hud-media-source">WIKIMEDIA COMMONS · EXTERNAL QUERY · SOURCE AVAILABLE</div>
+        <div className="hud-media-source">Wikimedia Commons · Dış kaynakta arandı</div>
       </div> : panel.copy ? <p style={panel.kind === "briefing" ? { whiteSpace: "pre-wrap" } : undefined}>{panel.copy}</p> : <Schematic title={panel.title} />}
       {panel.copy && panel.media && <p>{panel.copy}</p>}
-      <footer>{panel.kind.startsWith("vision") ? "UNTRUSTED VLM ESTIMATE · NOT VERIFIED" :
-        panel.kind === "briefing" ? "DURABLE TASK STATE · READ ONLY" : panel.media ? "SOURCED IMAGE · CREDIT ABOVE" : "ILLUSTRATIVE · ASSET NOT FOUND"}</footer>
+      <footer>{panel.kind.startsWith("vision") ? "Model tahmini · Doğrulanmadı" :
+        panel.kind === "briefing" ? "Kayıtlı görev durumu · Salt okunur" : panel.media ? "Kaynak görsel · Katkı bilgisi yukarıda" : "Temsili gösterim · Kaynak görsel bulunamadı"}</footer>
     </article>)}
     <div className="hud-hint">CTRL + ALT + H · {scene?.interactive ? "ETKİLEŞİM AÇIK" : "TIKLAMA MASAÜSTÜNE GEÇER"}</div>
-    {isPrimary && scene?.interactive && <section className="hud-command" aria-label="AURA HUD control deck">
-      <header><strong>AURA / SPATIAL CONTROL</strong>
-        <button onClick={() => void window.auraDesktop?.hudSetInteractive?.(false)}>CLOSE</button></header>
+    {isPrimary && scene?.interactive && <section className="hud-command" aria-label="AURA masaüstü denetimleri">
+      <header><strong>AURA / Masaüstü denetimleri</strong>
+        <button onClick={() => void window.auraDesktop?.hudSetInteractive?.(false)}>Kapat</button></header>
       <label>GÖRSEL NESNE / NESNELER <input maxLength={100} value={topic}
         onChange={e => setTopic(e.target.value)} /></label>
       <button onClick={() => splitShowRequest(topic).forEach(name => void publishObject(name))}>
         GÖRSEL BUL + HOLOGRAM AÇ</button>
-      <button onClick={() => void publishVisualization(topic, "hologram")}>3D HOLOGRAM</button>
-      <button onClick={() => void publishVisualization(topic, "game")}>GAME STUDIO</button>
+      <button onClick={() => void publishVisualization(topic, "hologram")}>3B hologram</button>
+      <button onClick={() => void publishVisualization(topic, "game")}>Oyun stüdyosu</button>
       <small>Görsel araması yalnızca açık isteğinizle Wikimedia Commons'a gider.</small>
       <button onClick={() => void showBriefing()}>GÜNÜN PLANI / KRİTİK UYARILAR</button>
-      <label>SCREENREAD QUESTION <input maxLength={400} value={question}
+      <label>Ekran hakkında soru <input maxLength={400} value={question}
         onChange={e => setQuestion(e.target.value)} /></label>
-      <button disabled={scanning} onClick={() => void readScreen(question, activeSession ?? undefined)}>
-        {scanning ? "SCANNING..." : "EKRANI ONAYLA + OKU"}</button>
-      <button onClick={() => activeSession ? void revokeTrusted() : void armTrusted()}>
-        {activeSession ? "TRUSTED SESSION İPTAL · " + activeSession.remaining + " KALDI" :
-          "TRUSTED SESSION AÇ · 90S / 3 OKUMA"}
+      <button type="button" disabled={scanning} onClick={() => void readScreen(question, activeSession ?? undefined)}>
+        {scanning ? "Ekran inceleniyor…" : activeSession ? "Oturum izniyle ekranı oku" : "Bu ekran okumasına onay ver"}</button>
+      <button type="button" onClick={() => activeSession ? void revokeTrusted() : void armTrusted()}>
+        {activeSession ? "Ekran okuma oturumunu kapat" : "Süreli ekran okuma oturumu aç"}
       </button>
-      <small>Yetenek gelişimi yalnızca Owner imzası ve bağımsız attestasyonla etkinleşir.</small>
+      <small role="status">{activeSession ? `Oturum açık: ${activeSession.remaining} okuma hakkı kaldı.`
+        : "Oturum en fazla 90 saniye ve 3 ekran okumasıyla sınırlıdır."}</small>
+      <small>Yeni yetenekleri etkinleştirmek için AURA sahibinin imzası ve bağımsız doğrulama gerekir.</small>
       <OneWayRecordControl voice={voice} idleLabel="Bas konuş" stopLabel="Kaydı durdur"
         blocked={wake.starting || wake.active} />
       {voice.message && <small role={voice.state === "error" ? "alert" : "status"}>{voice.message}</small>}
@@ -385,7 +382,7 @@ export default function HudOverlay() {
           : voice.state === "recording" ? "Mikrofon açık · Kayıt yapılıyor" : "Mikrofon kapalı"}
         {" · "}
         {activeSession ? "Onaylı ekran okuma etkin" : "Ekran okuma uygulama onayı gerektirir"}</small>
-      <small>Ses tek başına yeni ekran yetkisi vermez. Trusted Session otomatik yenilenmez.</small>
+      <small>Ses tek başına ekran okuma izni vermez. Süreli oturum otomatik yenilenmez.</small>
       {error && <div role="alert" className="hud-error">{error}</div>}
     </section>}
   </div>;
