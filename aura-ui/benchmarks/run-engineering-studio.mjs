@@ -70,7 +70,10 @@ const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 const cases = {
   async "ES-003"() {
     const brief = parseStackedShelfBrief(STACKED_SHELF_SAMPLE);
-    const spoken = parseStackedShelfBrief("Üç katlı duvar rafı oluştur; otuz, kırk beş ve altmış santimetre genişlikleri ayrı adlandır.");
+    const transcript = stageVoiceReview(null,
+      "Üç katlı duvar rafı oluştur; otuz, kırk beş ve altmış metre genişlikleri ayrı adlandır.", "microphone");
+    assert.equal(parseStackedShelfBrief(transcript.text).kind, "syntax");
+    const spoken = parseStackedShelfBrief(appendReviewedText("", transcript.text.replace("altmış metre", "altmış santimetre")));
     assert.equal(brief.kind, "ready");
     assert.deepEqual(spoken, brief);
     assert.equal(parseStackedShelfBrief("Üç katlı duvar rafı oluştur; 30 ve 60 cm genişlikleri ayrı adlandır.").kind, "count");

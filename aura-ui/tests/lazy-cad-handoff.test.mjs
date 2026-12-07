@@ -73,7 +73,7 @@ test("actual lazy drawer streams no private CAD draft when abandoned; an accepte
     assert.equal(previewScopedPrimitiveVoicePart(applyPrimitivePlan(scene, plan), scoped), null);
     assert.match(renderToStaticMarkup(drawer(true, "image", Studio)), /Metinle geometrik kompozisyon/);
     const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
-    assert.match(app, /closeDrawer = useCallback\(\(\) => \{\s*setShelfVoiceInput\(null\); setPrimitiveVoiceInput\(null\); setPrimitiveVoicePart\(null\); setFaceGapText\(null\); setDrawer\(false\);/);
+    assert.match(app, /closeDrawer = useCallback\(\(\) => \{\s*setStackedShelfVoice\(null\); setShelfVoiceInput\(null\); setPrimitiveVoiceInput\(null\); setPrimitiveVoicePart\(null\); setFaceGapText\(null\); setDrawer\(false\);/);
     assert.match(app, /primitiveHistoryRef\.current !== draft\.base/);
   } finally { await vite.close(); }
 });

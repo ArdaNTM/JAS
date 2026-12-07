@@ -19,16 +19,20 @@ export function StackedShelfFront({ draft }: { draft: StackedShelf }) {
   </section>;
 }
 
-export default function LocalStackedShelf({ blocked = false }: { blocked?: boolean }) {
+export default function LocalStackedShelf({ blocked = false, voiceDraft, onVoiceDraftUsed }: {
+  blocked?: boolean; voiceDraft?: StackedShelf | null; onVoiceDraftUsed?: (draft: StackedShelf) => void;
+}) {
   const visible = useContext(DrawerImageVisibility);
   const [history, setHistory] = useState(startGeometryHistory<StackedShelf>);
   const [input, setInput] = useState("");
   const [review, setReview] = useState<StackedShelfReview | null>(null);
+  const [voiceReview, setVoiceReview] = useState(false);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const panel = useRef<HTMLDetailsElement>(null);
   const generation = useRef(0);
   const allowed = useRef(false);
+  const consumed = useRef<StackedShelf | null>(null);
   const pending = useRef<StackedShelfReview | null>(null);
   useLayoutEffect(() => {
     allowed.current = visible && !blocked;
@@ -36,14 +40,32 @@ export default function LocalStackedShelf({ blocked = false }: { blocked?: boole
   }, [visible, blocked]);
   useLayoutEffect(() => {
     if (visible && !blocked) return;
-    generation.current++; pending.current = null; setBusy(false); setReview(null); setInput(""); setStatus("");
+    generation.current++; pending.current = null; setBusy(false); setReview(null); setVoiceReview(false); setInput(""); setStatus("");
   }, [visible, blocked]);
+
+  useLayoutEffect(() => {
+    if (!voiceDraft || !onVoiceDraftUsed) { consumed.current = null; return; }
+    if (!visible || !panel.current?.isConnected || consumed.current === voiceDraft) return;
+    consumed.current = voiceDraft;
+    onVoiceDraftUsed(voiceDraft);
+    if (blocked) return;
+    panel.current.open = true;
+    if (input.trim() || pending.current || busy) {
+      setStatus("Yazdığın taslak korundu. Ses önizlemesi açılmadı.");
+      return;
+    }
+    const proposal = previewStackedShelf(history, voiceDraft);
+    pending.current = proposal;
+    setReview(proposal);
+    setVoiceReview(Boolean(proposal));
+    setStatus(proposal ? "" : "Ses taslağındaki ölçüler uygulanan taslakla aynı.");
+  }, [voiceDraft, onVoiceDraftUsed, visible, blocked, busy, history, input]);
 
   const open = () => allowed.current && panel.current?.isConnected && panel.current.open;
   function cancel() {
     generation.current++;
     pending.current = null;
-    setReview(null); setBusy(false); setStatus("");
+    setReview(null); setVoiceReview(false); setBusy(false); setStatus("");
   }
   function change(text: string) { if (open()) { cancel(); setInput(text); } }
   function preview() {
@@ -92,7 +114,7 @@ export default function LocalStackedShelf({ blocked = false }: { blocked?: boole
       <button type="button" className="astral-pill" onClick={() => change(STACKED_SHELF_SAMPLE)}>Örnek komutu doldur</button>
       <button type="button" className="astral-pill" disabled={!input.trim()} onClick={preview}>Raf taslağını önizle</button>
       {review && <section aria-label="Uygulanmamış raf taslağı">
-        <p>Her kat ayrı parçadır. Henüz uygulanmadı.</p>
+        <p>{voiceReview ? "İncelenen Türkçe ses metninden hazırlandı. " : ""}Her kat ayrı parçadır. Henüz uygulanmadı.</p>
         <StackedShelfFront draft={review.draft} />
         <button type="button" className="astral-pill" onClick={() => {
           if (!open() || pending.current !== review || review.base !== history) return;

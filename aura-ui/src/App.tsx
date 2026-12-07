@@ -1,3 +1,4 @@
+import { parseStackedShelfBrief, type StackedShelf } from "./spatial/stackedShelfBrief";
 import OneWayRecordControl from "./components/OneWayRecordControl";
 import ContinuousListenControl from "./components/ContinuousListenControl";
 import { inspectToyArmBrief, parseToyArmChoice, resolveToyArmChoice,
@@ -50,7 +51,7 @@ import DeviceInventoryPreview from "./components/DeviceInventoryPreview";
 import LocalPluginManifest from "./components/LocalPluginManifest";
 import LocalPatchReview from "./components/LocalPatchReview";
 import StageCControlPanel from "./components/StageCControlPanel";
-import { lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import {
@@ -234,7 +235,10 @@ export default function App() {
   const [mainView, setMainView] = useState<"capabilities" | "hud">("hud");
   const [drawer, setDrawer] = useState(false);
   const [drawerSection, setDrawerSection] = useState<DrawerSection>("system");
-  function showDrawer(section: DrawerSection = "system") { setDrawerSection(section); setDrawer(true); }
+  function showDrawer(section: DrawerSection = "system") {
+    if (section !== "image") setStackedShelfVoice(null);
+    setDrawerSection(section); setDrawer(true);
+  }
   const [primitiveVoiceInput, setPrimitiveVoiceInput] = useState<string | null>(null);
   const [primitiveHistory, setPrimitiveHistory] = useState(emptyPlanHistory);
   const primitiveHistoryRef = useRef(primitiveHistory);
@@ -248,8 +252,13 @@ export default function App() {
     setPrimitiveHistory(history);
   }, []);
   const [shelfVoiceInput, setShelfVoiceInput] = useState<ShelfDimensionCommand | null>(null);
+  const [stackedShelfVoice, setStackedShelfVoice] = useState<StackedShelf | null>(null);
+  const dropStackedShelfVoice = useCallback(() => setStackedShelfVoice(null), []);
+  const consumeStackedShelfVoice = useCallback((draft: StackedShelf) => {
+    setStackedShelfVoice(current => current === draft ? null : current);
+  }, []);
   const closeDrawer = useCallback(() => {
-    setShelfVoiceInput(null); setPrimitiveVoiceInput(null); setPrimitiveVoicePart(null); setFaceGapText(null); setDrawer(false);
+    setStackedShelfVoice(null); setShelfVoiceInput(null); setPrimitiveVoiceInput(null); setPrimitiveVoicePart(null); setFaceGapText(null); setDrawer(false);
   }, []);
   const consumePrimitiveVoicePart = useCallback((input: ScopedPrimitiveVoicePart) => {
     setPrimitiveVoicePart(current => current === input ? null : current);
@@ -1037,8 +1046,13 @@ export default function App() {
     );
 
   const latestReply = [...chatHistory].reverse().find(turn => turn.role === "assistant");
-  const taskHandoffVisible = !voiceReview && voiceTaskDraft && composerMode === "task" && Boolean(command.trim());
   const blocked = systemState !== "idle" || sessionBusy;
+  const stackedVoiceSource = useRef<ReviewedTranscript | null>(null);
+  useLayoutEffect(() => {
+    stackedVoiceSource.current = !drawer && !blocked ? voiceReview : null;
+    return () => { stackedVoiceSource.current = null; };
+  }, [drawer, blocked, voiceReview]);
+  const taskHandoffVisible = !voiceReview && voiceTaskDraft && composerMode === "task" && Boolean(command.trim());
   const localNavigationDraft = composerMode === "task" && Boolean(voiceHudShortcut(command));
   const localDeskDraft = composerMode === "task" && Boolean(parseDeskPlacementIntent(command));
   const micCapturing = voice.state === "recording" || voice.state === "starting";
@@ -1226,6 +1240,13 @@ export default function App() {
             setFaceGapText(draft); setVoiceReview(null); showDrawer("image");
           }}
           onSelection={(destination, part) => insertVoiceReview(destination, part, true)}
+          onStackedShelfPreview={!drawer && !blocked ? (source, corrected) => {
+            if (stackedVoiceSource.current !== source) return;
+            const parsed = parseStackedShelfBrief(corrected);
+            if (parsed.kind !== "ready") return;
+            stackedVoiceSource.current = null;
+            setStackedShelfVoice(parsed.draft); setVoiceReview(null); showDrawer("image");
+          } : undefined}
           onShelfPreview={edit => {
             if (!voiceReview || blocked) return;
             clearArmQuestion();
@@ -1355,7 +1376,7 @@ export default function App() {
         {voice.message && <div role={voice.state === "error" ? "alert" : "status"} className="astral-status">{voice.message}</div>}
         <div className="astral-status">{sessionStateLabel(visibleSessionState)} · {eventsConnected ? "GÜVENLİ OLAY BAĞLANTISI" : taskState}{continuousVoice.active ? " · " + continuousVoice.message : ""}</div>
       </footer>
-      <SystemDrawer open={drawer} startSection={drawerSection} onClose={closeDrawer} sections={{
+      <SystemDrawer open={drawer} startSection={drawerSection} onClose={closeDrawer} onLeaveImage={dropStackedShelfVoice} sections={{
         system: <section className="astral-card"><h3>CANLI CORE DURUMU</h3>
           <section className="space-y-2" aria-label="Yerel disk alanı uyarısı">
             <h4>Disk alanı uyarısı</h4>
@@ -1391,6 +1412,7 @@ export default function App() {
           conversationStartBlocked={blocked || micCapturing || continuousMicBusy} /></>,
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
         image: <LocalImageStudio contourVoiceSource={voiceReview} shelfVoiceInput={shelfVoiceInput}
+          stackedShelfVoice={stackedShelfVoice} onStackedShelfVoiceUsed={consumeStackedShelfVoice}
           onShelfVoiceInputUsed={input => setShelfVoiceInput(current => current === input ? null : current)}
           primitiveVoiceInput={primitiveVoiceInput} onPrimitiveVoiceInputUsed={consumePrimitiveVoiceInput}
           appliedHistory={primitiveHistory} onHistoryChange={commitPrimitiveHistory}
