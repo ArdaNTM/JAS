@@ -40,6 +40,7 @@ html:has(.hud-root),body:has(.hud-root),body:has(.hud-root) #root {
 .hud-command button{cursor:pointer;border:1px solid #267c92;padding:9px;color:#dcffff;background:#0a3448;border-radius:4px;font:10px Consolas,monospace}
 .hud-command button:disabled{opacity:.45;cursor:not-allowed}
 .hud-command small{font-size:9px;line-height:1.4;color:#82adbb}
+.hud-panel-navigation{width:min(235px,90vw);gap:6px;padding:10px}
 .hud-error{padding:9px;color:#ffb3bd;background:#3c15264d;font-size:10px;overflow-wrap:anywhere}
 @keyframes aura-orbit{to{transform:rotate(360deg)}}
 @keyframes aura-sweep{to{top:100%}}
