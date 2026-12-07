@@ -55,7 +55,7 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className={`text-[8px] tracking-wider ${voice.eventConnected ? "text-emerald-300" : "text-amber-300"}`}>
-            SSE {voice.eventConnected ? "BAĞLI" : "BAĞLANIYOR"}
+            Ses bağlantısı: {voice.eventConnected ? "bağlı" : "bekleniyor"}
           </span>
           {voice.active ? (
             <>

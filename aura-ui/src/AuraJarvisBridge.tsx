@@ -98,7 +98,7 @@ export default function AuraJarvisBridge({
               const accepted = await speakThroughSession(segment, () => { if (!cancelled && !muted) replyTiming?.dispatch(); }, replyProbe?.sessionId);
               if (cancelled) return;
               if (muted) break;
-              if (!accepted) throw new Error("Ses oturumu kapandı.");
+              if (!accepted) throw new Error("Ses oturumu bu yanıtı oynatamadı.");
               replyTiming?.confirmSpeech();
             } else {
               const audio = await synthesizeLocalSpeech(segment, speechAbort.signal);
