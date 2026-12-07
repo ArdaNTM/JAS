@@ -148,3 +148,7 @@ Bir panelin “Kapat” düğmesini klavye veya ekran okuyucuyla etkinleştirinc
 ## Görev çubuğu çevresinde panel yerleşimi
 
 Windows görev çubuğu ekranın altında veya kenarındaysa Astral panelleri taşınırken çalışma alanı içinde durmalı. Görev çubuğunun yeri veya çalışma alanı değiştiğinde kapatma düğmesi ve panel başlığı erişilebilir kalmalı; kısa paneller ve ana denetimler kendi içinde kayabilmeli. Ekran incelemesindeki bölge işaretleri tüm ekran koordinatlarını kullandığından, yalnız çalışma alanının değişmesi işaretleri kaydırmaz veya yeniden ekran okumaz. Negatif koordinatlı taklit ekranlar ve gerçek Electron konumlandırma işleyicileri sınandı; canlı Windows ve karma ekran ölçeği doğrulaması bekliyor.
+
+## Bilgi panelini sürüklemeden başka ekrana taşıma
+
+İki ekran bağlıyken etkileşimli Astral katmanında bir bilgi panelinin “Başka ekrana taşı” bölümünü aç ve görünen hedef ekranı seç. Ekran numaraları Astral’in soldan sağa, aynı yatay konumda yukarıdan aşağıya sıralamasıdır; ana ekran ayrıca belirtilir. Klavyeyle taşırken odak kaynak ekranda denetimlere veya katman başlığına döner; hedef pencere otomatik öne alınmaz. Aynı panel hedef ekranın çalışma alanına geçmeli, kopyalanmamalı ve kaynak ekrandan kalkmalı. Tek ekranda seçenek gösterilmez. Canlı oyun veya 3B hologramda yerel çalışma durumu ekranlar arası yeniden açılmasın diye bu seçenek sunulmaz. Ekran incelemesi işaretleri görüntünün ait olduğu ana ekranda kalır; izin veya ekran okuması başlatılmaz. Gerçek Windows çoklu ekran ve klavye odağı ayrı doğrulanır.

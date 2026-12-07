@@ -43,6 +43,8 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
     attestor_health: { state: "ERROR", last_error: "RAW_PRIVATE_ERROR" },
   }];
   const refs = [], calls = [], queue = [], panels = [], markers = [], dismissals = [];
+  const moves = [];
+  let moveResult = Promise.resolve(true);
   let dismissResult = Promise.resolve(true), focused, overlayFocused = true;
   const body = {};
   const desktopDocument = { body, get activeElement() { return focused; }, hasFocus: () => overlayFocused };
@@ -98,7 +100,8 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
       clearTimeout(id) { scheduled.delete(id); },
       auraDesktop: { async hudSetRegions(regions, revision) { assert.equal(revision, 7); markers.push(regions); return markerAccepted; },
       async hudPublishPanel(panel) { panels.push(panel); },
-      hudDismissPanel(id) { dismissals.push(id); return dismissResult; } } },
+      hudDismissPanel(id) { dismissals.push(id); return dismissResult; },
+      hudMovePanel(id, target) { moves.push([id, target]); return moveResult; } } },
     async fetch(path, options) {
       calls.push({ path, data: JSON.parse(options.body), credentials: options.credentials });
       const reply = await queue.shift();
@@ -180,6 +183,42 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   await flush();
   assert.equal(focused, body);
   assert.match(show(render()), /Panel kapatılamadı/);
+  assert.equal(button(render(), "3 numaralı ekrana taşı"), null);
+  const third = { id: -200363, number: 3, primary: false };
+  const mainDisplay = { id: 880004, number: 2, primary: true };
+  state[0] = { ...scene, otherDisplays: [third], panels: [{ ...scene.panels[0], kind: "hologram" }] };
+  assert.equal(button(render(), "3 numaralı ekrana taşı"), null, "stateful Hologram is not reset by the explicit action");
+  state[0] = { ...scene, otherDisplays: [mainDisplay, third] };
+  const chooser = render();
+  assert.match(show(chooser), /Başka ekrana taşı/);
+  assert.ok(button(chooser, "2 numaralı ekrana taşı (ana ekran)"));
+  assert.doesNotMatch(show(chooser), /880004|-200363/);
+  const transfer = button(chooser, "3 numaralı ekrana taşı");
+  focused = closingButton;
+  transfer.props.onClick({ currentTarget: closingButton, detail: 0 });
+  await flush();
+  assert.deepEqual(moves, [["vision", -200363]]);
+  assert.equal(focused, deckButton);
+  assert.match(show(render()), /Mavi ev paneli 3 numaralı ekrana taşındı/);
+  moveResult = Promise.resolve(false);
+  transfer.props.onClick({ currentTarget: closingButton, detail: 1 });
+  await flush();
+  assert.match(show(render()), /Hedef ekranın bağlı olduğunu kontrol et/);
+  state[0] = { ...scene, primary: false, otherDisplays: [mainDisplay] };
+  const secondary = render();
+  const identity = find(secondary, node => node.props["aria-label"] === "AURA masaüstü katmanı");
+  const sourceHeading = { focus() { focused = this; } };
+  identity.props.ref.current = sourceHeading;
+  deck.props.ref.current = null; // No command deck on the secondary HUD.
+  focused = closingButton;
+  moveResult = Promise.resolve(true);
+  button(secondary, "2 numaralı ekrana taşı (ana ekran)").props.onClick({ currentTarget: closingButton, detail: 0 });
+  await flush();
+  assert.equal(focused, sourceHeading, "secondary returns focus locally without foregrounding target window");
+  assert.deepEqual(moves.at(-1), ["vision", 880004]);
+  state[0] = { ...scene, otherDisplays: [third], interactive: false };
+  assert.equal(button(render(), "3 numaralı ekrana taşı"), null);
+  state[0] = scene;
   assert.equal(calls.length, 0);
   directive("Ekranı oku");
   assert.equal(calls.length, 0);

@@ -88,3 +88,8 @@ html:has(.hud-root),body:has(.hud-root),body:has(.hud-root) #root {
 .hud-float-title:focus{outline:2px solid #fff;outline-offset:-3px}
 .hud-command button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .hud-command{box-sizing:border-box;max-height:calc(100vh - 40px);overflow-y:auto}
+
+.hud-panel-displays{position:relative;margin:0 12px 8px;color:#bffaff;font:11px/1.5 system-ui,sans-serif}
+.hud-panel-displays summary{cursor:pointer}
+.hud-panel-displays button{display:block;color:#dbffff;background:#0a3448;border:1px solid #267c92;border-radius:4px;padding:4px 8px;margin:4px 0}
+.hud-panel-displays :is(summary,button):focus-visible{outline:2px solid #fff;outline-offset:2px}

@@ -22,11 +22,14 @@ type Panel = {
   id: string; displayId: number; x: number; y: number;
   title: string; kind: string; copy: string; media: MediaAsset | null;
 };
+type DisplayChoice = { id: number; number: number; primary: boolean };
 type ScreenArea = { x: number; y: number; width: number; height: number };
 type Scene = {
   displayId: number; primary: boolean; interactive: boolean;
   bounds: ScreenArea | null;
   workArea?: ScreenArea | null;
+  displayNumber?: number;
+  otherDisplays?: DisplayChoice[];
   panels: Panel[]; regions: Region[]; displayRevision: number; regionsOutdated?: boolean;
 };
 type HUDDesktop = {
@@ -36,6 +39,7 @@ type HUDDesktop = {
   onHudScene?: (listener: (value: Scene) => void) => () => void;
   hudPublishPanel?: (panel: { title: string; kind: string; copy?: string }) => Promise<string | null>;
   hudUpdatePanel?: (id: string, media: MediaAsset) => Promise<boolean>;
+  hudMovePanel?: (id: string, displayId: number) => Promise<boolean>;
   hudDismissPanel?: (id: string) => Promise<boolean>;
   hudSetRegions?: (regions: Region[], displayRevision: number) => Promise<boolean>;
   hudDragStart?: (id: string) => Promise<boolean>;
@@ -95,7 +99,8 @@ export default function HudOverlay() {
   const panelHeadings = useRef(new Map<string, HTMLHeadingElement>());
   const jumpButton = useRef<HTMLButtonElement>(null);
   const closeDeck = useRef<HTMLButtonElement>(null);
-  const pendingDismissals = useRef(new Set<string>());
+  const overlayIdentity = useRef<HTMLDivElement>(null);
+  const pendingPanelActions = useRef(new Set<string>());
   const [scene, setScene] = useState<Scene | null>(null);
   const [connected, setConnected] = useState(false);
   const [topic, setTopic] = useState("Porsche 911");
@@ -380,30 +385,37 @@ export default function HudOverlay() {
     : trusted.remaining <= 0 ? "depleted" : null;
   const activeSession = inactiveReason ? null : trusted;
   const [panelNotice, setPanelNotice] = useState("");
-  async function dismissPanel(event: ReactMouseEvent<HTMLButtonElement>, panel: Panel) {
-    if (!scene?.interactive || scene.displayId !== panel.displayId || pendingDismissals.current.has(panel.id)) return;
+  async function panelAction(event: ReactMouseEvent<HTMLButtonElement>, panel: Panel, targetId?: number) {
+    const target = scene?.otherDisplays?.find(display => display.id === targetId);
+    if (!scene?.interactive || scene.displayId !== panel.displayId || pendingPanelActions.current.has(panel.id) ||
+        (targetId !== undefined && !target)) return;
     const source = event.currentTarget;
     const keyboardOrAssistive = event.detail === 0;
-    pendingDismissals.current.add(panel.id);
+    pendingPanelActions.current.add(panel.id);
     setPanelNotice("");
     try {
-      if (await window.auraDesktop?.hudDismissPanel?.(panel.id) !== true) throw new Error("Panel is no longer available");
-      setPanelNotice(`${panel.title} paneli kapatıldı.`);
+      const completed = target === undefined ? await window.auraDesktop?.hudDismissPanel?.(panel.id)
+        : await window.auraDesktop?.hudMovePanel?.(panel.id, target.id);
+      if (completed !== true) throw new Error("Panel is no longer available");
+      setPanelNotice(target === undefined ? `${panel.title} paneli kapatıldı.`
+        : `${panel.title} paneli ${target.number} numaralı ekrana taşındı.`);
       // A late reply must never pull focus from a different control or window.
       if (keyboardOrAssistive && document.hasFocus() &&
           (document.activeElement === source || (!source.isConnected && document.activeElement === document.body))) {
-        closeDeck.current?.focus();
+        (closeDeck.current ?? overlayIdentity.current)?.focus();
       }
     } catch {
-      setPanelNotice("Panel kapatılamadı. Bu ekrandaki açık panelleri kontrol et.");
-    } finally { pendingDismissals.current.delete(panel.id); }
+      setPanelNotice(target === undefined ? "Panel kapatılamadı. Bu ekrandaki açık panelleri kontrol et."
+        : "Panel taşınamadı. Hedef ekranın bağlı olduğunu kontrol et.");
+    } finally { pendingPanelActions.current.delete(panel.id); }
   }
 
   return <div className={"hud-root hud-canvas" + (scanning ? " is-scanning" : "")}>
-    <div className="hud-identity">
+    <div className="hud-identity" ref={overlayIdentity}
+      role="region" aria-label="AURA masaüstü katmanı" tabIndex={scene?.interactive ? -1 : undefined}>
       <b>A.U.R.A.</b>
       <small>{connected || scene ? "MASAÜSTÜ KATMANI" : "ÇEKİRDEK BEKLENİYOR"}
-        {scene?.displayId !== undefined ? " · EKRAN " + scene.displayId : ""}</small>
+        {scene?.displayNumber ? ` · EKRAN ${scene.displayNumber}${scene.primary ? " (ANA EKRAN)" : ""}` : ""}</small>
       {isPrimary && scene?.interactive && (
         <button type="button" className="hud-evolution-top"
           aria-pressed={continuous?.state === "RUNNING"}
@@ -443,7 +455,7 @@ export default function HudOverlay() {
         <span>✧ {hudPanelLabel(panel.kind)}</span>
         {scene?.interactive && <button type="button" onPointerDown={e => e.stopPropagation()}
           aria-label={"Kapat " + panel.title}
-          onClick={event => void dismissPanel(event, panel)}>×</button>}
+          onClick={event => void panelAction(event, panel)}>×</button>}
       </header>
       <h2 className="hud-float-title" id={`hud-panel-heading-${panel.id}`}
         tabIndex={scene?.interactive ? -1 : undefined}
@@ -456,6 +468,15 @@ export default function HudOverlay() {
           event.preventDefault();
           jumpButton.current.focus();
         }}>{panel.title}</h2>
+      {scene?.interactive && panel.kind !== "game" && panel.kind !== "hologram" &&
+        !!scene.otherDisplays?.length && window.auraDesktop?.hudMovePanel &&
+        <details className="hud-panel-displays">
+          <summary>Başka ekrana taşı</summary>
+          {scene.otherDisplays.map(display => <button key={display.id} type="button"
+            onClick={event => void panelAction(event, panel, display.id)}>
+            {display.number} numaralı ekrana taşı{display.primary ? " (ana ekran)" : ""}
+          </button>)}
+        </details>}
       {panel.kind === "game" ? <HudGameStudio interactive={Boolean(scene?.interactive)} /> :
        panel.kind === "hologram" ? <div className="hud-hologram">
          <DynamicHologram3D target={panel.title} modelId={localVisualizationModel(panel.title)} active={true} />
