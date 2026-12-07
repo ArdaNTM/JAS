@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import * as brief from "../src/spatial/stackedShelfBrief.ts";
+import * as voice from "../src/voice/reviewTranscript.ts";
 import * as plan from "../src/spatial/stackedShelfPlan.ts";
 import * as history from "../src/spatial/geometryRevisionHistory.ts";
 
@@ -17,12 +19,16 @@ test("bounded Turkish shelf compiler requires each width, handles exact cm and n
   assert.equal(plan.parseStackedShelfBrief("İki katlı duvar rafı oluştur; 300 ve 450 mm genişlikleri ayrı adlandır.").kind, "ready");
 });
 
-function mount() {
-  const src = readFileSync(new URL("../src/components/LocalStackedShelf.tsx", import.meta.url), "utf8");
+function mount(component = "LocalStackedShelf") {
+  const src = readFileSync(new URL("../src/components/" + component + ".tsx", import.meta.url), "utf8");
   const { outputText } = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } });
   const state = [], refs = [], mod = { exports: {} };
   let s, r, visible;
-  const jsx = (type, props) => typeof type === "function" ? type(props) : ({ type, props });
+  const jsx = (type, props) => {
+    if (type === "textarea" && props.ref) props.ref.current = { value: props.value, isConnected: true };
+    return typeof type === "function" ? type(props) : ({ type, props });
+  };
+  const nothing = { default: () => null };
   new Function("require", "module", "exports", outputText)(id => ({
     "react/jsx-runtime": { jsx, jsxs: jsx },
     react: {
@@ -31,12 +37,15 @@ function mount() {
       useState(initial) { const i = s++; if (!(i in state)) state[i] = typeof initial === "function" ? initial() : initial;
         return [state[i], value => { state[i] = typeof value === "function" ? value(state[i]) : value; }]; },
     },
+    "./VoiceSelectionHandoff": nothing, "./ReviewedVoiceEdits": nothing, "./TranscriptTaskReview": nothing,
+    "../voice/reviewedWordEdits": {}, "../spatial/deskShelfCommand": {}, "../spatial/primitiveVoicePlan": {},
+    "../spatial/stackedShelfBrief": brief, "../voice/reviewTranscript": voice,
     "./drawerImageVisibility": { DrawerImageVisibility: {} },
     "../spatial/stackedShelfPlan": plan, "../spatial/geometryRevisionHistory": history,
   }[id]), mod, mod.exports);
-  return (open = true) => {
+  return (open = true, props = {}) => {
     s = r = 0; visible = open;
-    const rendered = mod.exports.default({});
+    const rendered = mod.exports.default(props);
     if (!refs[0].current) refs[0].current = { open: true, isConnected: true };
     return rendered;
   };
@@ -55,7 +64,7 @@ const button = (tree, title) => find(tree, node => node.type === "button" && nod
 
 test("actual lazy Studio panel reviews before applying and invalidates stale operations on edit or close", () => {
   const studio = readFileSync(new URL("../src/components/LocalImageStudio.tsx", import.meta.url), "utf8");
-  assert.match(studio, /<LocalStackedShelf blocked=\{plan.blocked\} \/>/);
+  assert.match(studio, /<LocalStackedShelf blocked=\{plan.blocked\} voiceDraft=\{stackedShelfVoice\}/);
   const render = mount();
   const click = title => button(render(), title).props.onClick();
   const input = value => find(render(), node => node.type === "input").props.onChange({ currentTarget: { value } });
@@ -85,4 +94,58 @@ test("actual lazy Studio panel reviews before applying and invalidates stale ope
   click("Raf değişikliğini geri al");
   const rect = find(section("Uygulanan raf taslağı"), node => node.type === "rect" && node.props.width === 450);
   assert.ok(rect);
+});
+
+test("correcting actual voice review opens only a scoped lazy shelf preview; manual input and hidden lifetime win", () => {
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const drawer = readFileSync(new URL("../src/components/SystemDrawer.tsx", import.meta.url), "utf8");
+  assert.match(app, /stackedVoiceSource.current !== source/);
+  assert.match(app, /setStackedShelfVoice\(parsed.draft\); setVoiceReview\(null\); showDrawer\("image"\)/);
+  assert.match(app, /onLeaveImage=\{dropStackedShelfVoice\}/);
+  assert.match(drawer, /section === "image" && id !== "image"\) onLeaveImage/);
+  const review = mount("VoiceTranscriptReview"), studio = mount();
+  const fail = () => assert.fail("not an explicit shelf handoff");
+  const pending = voice.stageVoiceReview(null, "Üç katlı duvar rafı oluştur; otuz, kırk beş ve altmış metre genişlikleri ayrı adlandır.", "microphone");
+  let proposed = null, handoffs = 0, consumed = 0;
+  const props = { pending, blocked: false, onChat: fail, onTask: fail, onDiscard: fail, onShortcut: fail,
+    chatDraft: "", taskDraft: "", onStackedShelfPreview(source, corrected) {
+      assert.equal(source, pending);
+      handoffs++;
+      const parsed = brief.parseStackedShelfBrief(corrected);
+      assert.equal(parsed.kind, "ready");
+      proposed = parsed.draft;
+    },
+  };
+  const take = "Katlı raf ses taslağını önizle";
+  const renderReview = () => review(true, props);
+  assert.equal(button(renderReview(), take), null);
+  const change = text => find(renderReview(), node => node.type === "textarea").props.onChange({ currentTarget: { value: text } });
+  change(pending.text.replace("altmış metre", "altmış santimetre"));
+  const oldTake = button(renderReview(), take).props.onClick;
+  change(pending.text);
+  renderReview(); oldTake();
+  assert.equal(handoffs, 0);
+  change(pending.text.replace("altmış metre", "altmış santimetre"));
+  button(renderReview(), take).props.onClick();
+  assert.equal(handoffs, 1);
+  const onVoiceDraftUsed = draft => { assert.equal(draft, proposed); consumed++; };
+  const section = (tree, name) => find(tree, node => node.props["aria-label"] === name);
+  studio();
+  studio(false, { voiceDraft: proposed, onVoiceDraftUsed });
+  assert.equal(consumed, 0);
+  studio(true, { voiceDraft: proposed, onVoiceDraftUsed });
+  studio(true, { voiceDraft: proposed, onVoiceDraftUsed });
+  assert.equal(consumed, 1);
+  const staged = studio();
+  assert.ok(section(staged, "Uygulanmamış raf taslağı"));
+  assert.equal(section(staged, "Uygulanan raf taslağı"), null);
+  const confirm = button(staged, "Raf taslağını uygula").props.onClick;
+  confirm(); confirm();
+  assert.ok(section(studio(), "Uygulanan raf taslağı"));
+  const manual = brief.STACKED_SHELF_SAMPLE.replace("45", "47");
+  find(studio(), node => node.type === "input").props.onChange({ currentTarget: { value: manual } });
+  studio(true, { voiceDraft: proposed, onVoiceDraftUsed });
+  assert.equal(consumed, 2);
+  assert.equal(find(studio(), node => node.type === "input").props.value, manual);
+  assert.equal(section(studio(), "Uygulanmamış raf taslağı"), null);
 });

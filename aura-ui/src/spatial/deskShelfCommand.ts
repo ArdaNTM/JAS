@@ -1,6 +1,6 @@
 import { reviewDeskShelfDimensions, SAMPLE_SHELF, type DeskShelf, type ShelfEdit } from "./deskShelf.ts";
 import type { GeometryRevisionHistory } from "./geometryRevisionHistory.ts";
-import { parseMeasurement } from "./orthographicEnvelope.ts";
+import { parseTurkishMeasurement } from "./turkishMeasurement.ts";
 
 export const SHELF_COMMAND_FIELDS = {
   width: { phrase: "genişliğini", label: "Tabla genişliği" },
@@ -15,21 +15,6 @@ const phrases = Object.entries(SHELF_COMMAND_FIELDS) as [keyof ShelfEdit, typeof
 const commandSyntax = new RegExp(
   `^(?:temsili masa |masa )?rafın (${phrases.map(([, field]) => field.phrase).join("|")}) ([0-9.,]+|[\\p{L} ]+?) ?(?:mm|milimetre) (?:yap|olarak ayarla)$`, "u",
 );
-const ones = ["", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz"];
-const tens = ["", "on", "yirmi", "otuz", "kırk", "elli", "altmış", "yetmiş", "seksen", "doksan"];
-const spokenNumber = new RegExp(`^(?:(bin)(?: |$))?(?:(?:(${ones.slice(2).join("|")}) )?(yüz)(?: |$))?(?:(${tens.slice(1).join("|")})(?: |$))?(${ones.slice(1).join("|")})?$`, "u");
-
-export function parseShelfMeasurement(raw: string) {
-  const numeric = parseMeasurement(raw);
-  if (Number.isFinite(numeric)) return numeric;
-  if (raw === "sıfır") return 0;
-  const found = spokenNumber.exec(raw);
-  if (!found || !found.slice(1).some(Boolean)) return NaN;
-  const [, thousands, hundreds, hundred, ten, digit] = found;
-  return (thousands ? 1000 : 0) + (hundred ? (hundreds ? ones.indexOf(hundreds) : 1) * 100 : 0)
-    + (ten ? tens.indexOf(ten) * 10 : 0) + (digit ? ones.indexOf(digit) : 0);
-}
-
 /** A closed, single-sentence grammar with an explicit shelf, dimension and unit. */
 export function parseShelfDimensionCommand(input: string): ShelfDimensionCommand | null {
   if (input.length > 128 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(input)) return null;
@@ -39,7 +24,7 @@ export function parseShelfDimensionCommand(input: string): ShelfDimensionCommand
   const match = commandSyntax.exec(text);
   if (!match) return null;
   const field = phrases.find(([, value]) => value.phrase === match[1])?.[0];
-  const millimetres = parseShelfMeasurement(match[2]);
+  const millimetres = parseTurkishMeasurement(match[2]);
   return field && Number.isFinite(millimetres) ? Object.freeze({ field, millimetres }) : null;
 }
 

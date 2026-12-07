@@ -1,3 +1,4 @@
+import { parseStackedShelfBrief } from "../spatial/stackedShelfBrief";
 import { useRef, useState } from "react";
 import VoiceSelectionHandoff, { type VoiceSelectionDestination } from "./VoiceSelectionHandoff";
 import ReviewedVoiceEdits from "./ReviewedVoiceEdits";
@@ -14,7 +15,7 @@ const CAPTURE_LABELS = {
   "full-duplex": "Çift yönlü ses",
 };
 
-export default function VoiceTranscriptReview({ pending, blocked, chatDraft, taskDraft, onChat, onTask, onDiscard, onShortcut, onShelfPreview, onPrimitivePreview, primitiveRevisionBase, onPrimitivePartPreview, onFaceGapText, onSelection }: {
+export default function VoiceTranscriptReview({ pending, blocked, chatDraft, taskDraft, onChat, onTask, onDiscard, onShortcut, onShelfPreview, onStackedShelfPreview, onPrimitivePreview, primitiveRevisionBase, onPrimitivePartPreview, onFaceGapText, onSelection }: {
   pending: ReviewedTranscript;
   blocked: boolean;
   chatDraft: string;
@@ -24,6 +25,7 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
   onDiscard: () => void;
   onShortcut: (shortcut: VoiceHudShortcut) => void;
   onPrimitivePreview?: (reviewed: string) => void;
+  onStackedShelfPreview?: (source: ReviewedTranscript, corrected: string) => void;
   onShelfPreview?: (edit: ShelfDimensionCommand) => void;
   primitiveRevisionBase?: PlanHistory | null;
   onPrimitivePartPreview?: (draft: ScopedPrimitiveVoicePart) => void;
@@ -40,6 +42,7 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
   const taskFits = appendReviewedText(taskDraft, reviewed) !== null;
   // Edited text belongs only to a composer, not the capture shortcut path.
   const shortcut = reviewed === pending.text ? voiceHudShortcut(pending.text) : null;
+  const stackedReady = onStackedShelfPreview && parseStackedShelfBrief(reviewed).kind === "ready";
   const shelfEdit = onShelfPreview ? parseShelfDimensionCommand(reviewed) : null;
   const primitivePlanReady = onPrimitivePreview && canonicalReviewedPrimitivePlan(reviewed) !== null;
   const primitivePart = primitiveRevisionBase && onPrimitivePartPreview
@@ -71,6 +74,10 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
         {shortcut && <button type="button" className="astral-pill" disabled={blocked} onClick={() => onShortcut(shortcut)}>
           Yerel kısayol: {HUD_SHORTCUT_LABELS[shortcut]}
         </button>}
+        {stackedReady && onStackedShelfPreview && <button type="button" className="astral-pill" disabled={blocked}
+          onClick={() => {
+            if (!blocked && reviewEditor.current?.isConnected && reviewEditor.current.value === reviewed) onStackedShelfPreview(pending, reviewed);
+          }}>Katlı raf ses taslağını önizle</button>}
         {shelfEdit && onShelfPreview && <button type="button" className="astral-pill" disabled={blocked}
           onClick={() => onShelfPreview(shelfEdit)}>Raf ölçüsü önizlemesini aç</button>}
         {primitivePlanReady && <button type="button" className="astral-pill" disabled={blocked}

@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T02:36:58.849958+00:00",
-  "git_commit": "cd5043a41c627737a991b8a6106e631d3385ee69",
+  "generated_at": "2026-12-07T03:08:09.518684+00:00",
+  "git_commit": "e3d054828f3320aecae2a62ce4c4a76118c88fca",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:3ede55a6af5fb16ec30d2fc5c1534c00ea5456641a04dbd69531821a32ff935f",
-  "file_count": 746,
+  "release_digest": "sha256:024939821456fd53048b4bb508c22b8fc25df16e72583f0a742ba9325b6417fd",
+  "file_count": 748,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "be6348598e3d29f4c5b045577d0b7450522a820e5d17088aefb8b96129a860f9"
+      "sha256": "1287cb4cb68d6011dd7dfd0b2ccc86859d14eb7e5d7f77f6eb65efa1ed2dd3fa"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -414,7 +414,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "87b72865ecd6167e7b4bb7b8f1ae959a67ce27990de79cc1e769ad9e30c84cd9"
+      "sha256": "ec22681176cd2243c1dc97300ae91e33f7955ecd204be2d8a350848bf148319f"
     },
     {
       "path": "aura-ui/src/components/LocalLampProject.tsx",
@@ -478,7 +478,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStackedShelf.tsx",
-      "sha256": "a04380f876d14d3e628169ebae7793dff214f9003535c5d529c4d12c697fa025"
+      "sha256": "73c971afdad5e3b548dd20c88e87090ff8b6ee2f4e6c7f89901c61b094dc0a6a"
     },
     {
       "path": "aura-ui/src/components/LocalTaskPreview.tsx",
@@ -594,7 +594,7 @@
     },
     {
       "path": "aura-ui/src/components/SystemDrawer.tsx",
-      "sha256": "99f0003328d2cd0c8dde3f9e1349df2bef62557e8d96363136b9a1d08deb31e0"
+      "sha256": "1d93158a9cce25a1a0e798ba79ac89d05fde9bbb3f423a37ca5a1afa0bdfd0e6"
     },
     {
       "path": "aura-ui/src/components/TaskConsole.tsx",
@@ -654,7 +654,7 @@
     },
     {
       "path": "aura-ui/src/components/VoiceTranscriptReview.tsx",
-      "sha256": "ad3c24ee5c85f954a7918ede081122d13a4017e6ef993b56497d0e407eb7bf59"
+      "sha256": "6126f0d15e3459a059e9836d9ac48938dc6c59888ed237b4698a8b46729d4827"
     },
     {
       "path": "aura-ui/src/developer/localPatchReview.ts",
@@ -830,7 +830,7 @@
     },
     {
       "path": "aura-ui/src/spatial/deskShelfCommand.ts",
-      "sha256": "26dda9b1f26d09125e5c2fecea3577568caace74d93f77c89cf15d21ffdaf158"
+      "sha256": "2979df17b5c716c1160d9c9339a49061da8f9a7a803b4a3d5ea1bc713106078e"
     },
     {
       "path": "aura-ui/src/spatial/deskShelfProject.ts",
@@ -1001,12 +1001,20 @@
       "sha256": "032363ab73a4a561d461003385d71849846081bb33feb553b95b47ebd462f85c"
     },
     {
+      "path": "aura-ui/src/spatial/stackedShelfBrief.ts",
+      "sha256": "748cd2a2f9485734b3c825b2978c7c546af9da7003bc10875ee6c104d9efad9c"
+    },
+    {
       "path": "aura-ui/src/spatial/stackedShelfPlan.ts",
-      "sha256": "89d90208cc75ab774a611707a13b69a5c364dac237f3a27faf8f4f56f1aa5e48"
+      "sha256": "2d3d0e6ff36cff6f362348b246a2bc3ae2c130dbc12125dd45ad42f8ccbb7694"
     },
     {
       "path": "aura-ui/src/spatial/turkishMeasure.ts",
       "sha256": "1895bd97e850336f4458f2c23fd0bae6c8a2a19a08fd0bb1e643bb5c51bce9b9"
+    },
+    {
+      "path": "aura-ui/src/spatial/turkishMeasurement.ts",
+      "sha256": "7510c3e2399641c716db5c4ca05ad3aa7873899a26e34312923a3b54011e52e5"
     },
     {
       "path": "aura-ui/src/vision/encodeWindowOcr.ts",

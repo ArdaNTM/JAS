@@ -15,6 +15,8 @@ import LocalDecorativeTurntable from "./LocalDecorativeTurntable";
 import LocalOrthographicEnvelope from "./LocalOrthographicEnvelope";
 
 type StudioProps = Omit<ComponentProps<typeof LocalPrimitivePlan>, "voiceInput" | "onVoiceInputUsed"> & {
+  stackedShelfVoice?: ComponentProps<typeof LocalStackedShelf>["voiceDraft"];
+  onStackedShelfVoiceUsed?: ComponentProps<typeof LocalStackedShelf>["onVoiceDraftUsed"];
   contourVoiceSource?: ReviewedTranscript | null;
   shelfVoiceInput: ComponentProps<typeof LocalDeskShelf>["voiceInput"];
   onShelfVoiceInputUsed: ComponentProps<typeof LocalDeskShelf>["onVoiceInputUsed"];
@@ -23,13 +25,13 @@ type StudioProps = Omit<ComponentProps<typeof LocalPrimitivePlan>, "voiceInput" 
 };
 
 export default function LocalImageStudio({ shelfVoiceInput, onShelfVoiceInputUsed,
-  primitiveVoiceInput, onPrimitiveVoiceInputUsed, contourVoiceSource, ...plan }: StudioProps) {
+  primitiveVoiceInput, onPrimitiveVoiceInputUsed, contourVoiceSource, stackedShelfVoice, onStackedShelfVoiceUsed, ...plan }: StudioProps) {
   return <>
     <LocalDeskShelf voiceInput={shelfVoiceInput} onVoiceInputUsed={onShelfVoiceInputUsed} />
     <LocalBookmarkVariants blocked={plan.blocked} />
     <LocalFurnitureContact blocked={plan.blocked} />
     <LocalBoxedBookshelf blocked={plan.blocked} />
-    <LocalStackedShelf blocked={plan.blocked} />
+    <LocalStackedShelf blocked={plan.blocked} voiceDraft={stackedShelfVoice} onVoiceDraftUsed={onStackedShelfVoiceUsed} />
     <LocalPrimitivePlan voiceInput={primitiveVoiceInput} onVoiceInputUsed={onPrimitiveVoiceInputUsed} {...plan} />
     <LocalContourPlate voiceSource={contourVoiceSource} blocked={plan.blocked} />
     <LocalPerforatedPlate blocked={plan.blocked} />
