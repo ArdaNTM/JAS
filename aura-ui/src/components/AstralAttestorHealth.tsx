@@ -12,6 +12,13 @@ const labels = {
   DEGRADED: "Tarama beklenenden uzun sürüyor",
 } satisfies Record<AttestorHealth["state"], string>;
 
+function knownAttestorState(state: unknown): keyof typeof labels {
+  return typeof state === "string" && Object.hasOwn(labels, state) ? state as keyof typeof labels : "UNKNOWN";
+}
+export function astralAttestorLabel(state: unknown): string {
+  return labels[knownAttestorState(state)];
+}
+
 function Timestamp({ label, seconds }: { label: string; seconds?: number }) {
   // Avoid formatting missing or invalid values as the Unix epoch or leaking server strings.
   const date = typeof seconds === "number" && Number.isSafeInteger(seconds) && seconds > 0
@@ -24,7 +31,7 @@ function Timestamp({ label, seconds }: { label: string; seconds?: number }) {
 export default function AstralAttestorHealth({ status }: { status: ContinuousEvolutionStatus | null }) {
   const health = status?.attestor_health;
   const state = health?.state;
-  const known = typeof state === "string" && Object.hasOwn(labels, state) ? state : "UNKNOWN";
+  const known = knownAttestorState(state);
   const reportedError = typeof health?.last_error === "string" && health.last_error.length > 0;
   const healthy = (known === "IDLE" || known === "SCANNING") && !reportedError;
   return (

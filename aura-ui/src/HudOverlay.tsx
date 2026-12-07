@@ -1,7 +1,7 @@
 import OneWayRecordControl from "./components/OneWayRecordControl";
 import ContinuousListenControl from "./components/ContinuousListenControl";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
 import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
@@ -9,6 +9,9 @@ import { classifyCreativeScene } from "./components/creativeScenes";
 import HudGameStudio from "./components/HudGameStudio";
 import { getContinuousEvolutionStatus, setContinuousEvolution,
   type ContinuousEvolutionStatus } from "./api/client";
+import { astralAttestorLabel } from "./components/AstralAttestorHealth";
+import { hudActionError, HudHttpError, hudPanelLabel } from "./components/hudTurkishCopy";
+import { subscribeDesktopHudScene } from "./spatial/desktopHudSceneSubscription";
 import "./hud.css";
 
 type Region = {
@@ -20,10 +23,17 @@ type Panel = {
   id: string; displayId: number; x: number; y: number;
   title: string; kind: string; copy: string; media: MediaAsset | null;
 };
+const panelDirections = [["left", "Sola"], ["right", "Sağa"], ["up", "Yukarı"], ["down", "Aşağı"]] as const;
+type PanelDirection = typeof panelDirections[number][0];
+type DisplayChoice = { id: number; number: number; primary: boolean };
+type ScreenArea = { x: number; y: number; width: number; height: number };
 type Scene = {
   displayId: number; primary: boolean; interactive: boolean;
-  bounds: { x: number; y: number; width: number; height: number } | null;
-  panels: Panel[]; regions: Region[];
+  bounds: ScreenArea | null;
+  workArea?: ScreenArea | null;
+  displayNumber?: number;
+  otherDisplays?: DisplayChoice[];
+  panels: Panel[]; regions: Region[]; displayRevision: number; regionsOutdated?: boolean;
 };
 type HUDDesktop = {
   hudSetInteractive?: (enabled: boolean) => Promise<boolean>;
@@ -32,8 +42,10 @@ type HUDDesktop = {
   onHudScene?: (listener: (value: Scene) => void) => () => void;
   hudPublishPanel?: (panel: { title: string; kind: string; copy?: string }) => Promise<string | null>;
   hudUpdatePanel?: (id: string, media: MediaAsset) => Promise<boolean>;
+  hudMovePanel?: (id: string, displayId: number) => Promise<boolean>;
+  hudNudgePanel?: (id: string, direction: PanelDirection) => Promise<"moved" | "edge" | "unavailable">;
   hudDismissPanel?: (id: string) => Promise<boolean>;
-  hudSetRegions?: (regions: Region[]) => Promise<boolean>;
+  hudSetRegions?: (regions: Region[], displayRevision: number) => Promise<boolean>;
   hudDragStart?: (id: string) => Promise<boolean>;
   hudDragEnd?: () => Promise<boolean>;
 };
@@ -42,19 +54,12 @@ declare global {
     minimize?: () => Promise<void>; maximize?: () => Promise<void>; close?: () => Promise<void>;
   }; }
 }
-type HttpError = { detail?: string | { code?: string } };
 async function postHUD<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(path, {
     method: "POST", headers: { "Content-Type": "application/json" },
     credentials: "same-origin", body: JSON.stringify(body),
   });
-  if (!response.ok) {
-    const payload = await response.json().catch(() => ({})) as HttpError;
-    const code = typeof payload.detail === "object" ? payload.detail.code : payload.detail;
-    throw new Error((response.status === 403 ? "Yetki reddedildi" :
-      response.status === 503 ? "Core özelliği kullanılamıyor" :
-      "ScreenRead HTTP " + response.status) + (code ? " — " + code : ""));
-  }
+  if (!response.ok) throw new HudHttpError(response.status);
   return response.json() as Promise<T>;
 }
 
@@ -85,31 +90,60 @@ function Schematic({ title }: { title: string }) {
       <circle cx="85" cy="102" r="20" /><circle cx="251" cy="102" r="20" />
       <path d="M145 42 L145 70 M39 77 L65 77 M270 77 L290 77" />
     </svg>
-    <span>ILLUSTRATIVE WIREFRAME · NOT AN IDENTIFIED MODEL</span>
+    <span>Temsili tel kafes · Nesnenin gerçek modeli değil</span>
   </div>;
 }
 
+type HudScreenLease = { token: string; until: number; remaining: number };
+function usableLease(lease: HudScreenLease | null) {
+  return lease !== null && lease.remaining > 0 && Date.now() < lease.until;
+}
+
 export default function HudOverlay() {
+  const panelHeadings = useRef(new Map<string, HTMLHeadingElement>());
+  const jumpButton = useRef<HTMLButtonElement>(null);
+  const closeDeck = useRef<HTMLButtonElement>(null);
+  const overlayIdentity = useRef<HTMLDivElement>(null);
+  const pendingPanelActions = useRef(new Set<string>());
   const [scene, setScene] = useState<Scene | null>(null);
   const [connected, setConnected] = useState(false);
   const [topic, setTopic] = useState("Porsche 911");
   const [question, setQuestion] = useState("Ekranda hangi nesneler var?");
   const [scanning, setScanning] = useState(false);
+  const scanningRef = useRef(false);
   const [error, setError] = useState("");
   const [continuous, setContinuous] = useState<ContinuousEvolutionStatus | null>(null);
   const [continuousBusy, setContinuousBusy] = useState(false);
-  const [trusted, setTrusted] = useState<{ token: string; until: number; remaining: number } | null>(null);
-  const trustedRef = useRef(trusted);
-  trustedRef.current = trusted;
+  const [trusted, setTrusted] = useState<HudScreenLease | null>(null);
+  const trustedRef = useRef<HudScreenLease | null>(null);
+  const startingRef = useRef(false);
+  const [starting, setStarting] = useState(false);
+  const expiredRef = useRef<string | null>(null);
+  const [expired, setExpired] = useState<string | null>(null);
+  const revocationAttempt = useRef<object | null>(null);
+  const [revocation, setRevocation] = useState<"pending" | "confirmed" | "unknown" | null>(null);
+  const updateLease = useCallback((lease: HudScreenLease | null) => {
+    trustedRef.current = lease;
+    setTrusted(lease);
+  }, []);
 
   useEffect(() => {
-    const desktop = window.auraDesktop;
-    const detachScene = desktop?.onHudScene?.(setScene);
-    const detachInteractive = desktop?.onHudInteractive?.(interactive =>
-      setScene(previous => previous ? { ...previous, interactive } : previous));
-    void desktop?.hudGetScene?.().then(setScene);
-    return () => { detachScene?.(); detachInteractive?.(); };
-  }, []);
+    if (!trusted || trusted.remaining <= 0) return;
+    let timer: number | undefined;
+    const wake = () => {
+      if (trustedRef.current?.token !== trusted.token) return;
+      const left = trusted.until - Date.now();
+      if (left > 0) timer = window.setTimeout(wake, left);
+      else {
+        expiredRef.current = trusted.token;
+        setExpired(trusted.token);
+      }
+    };
+    wake();
+    return () => { if (timer !== undefined) window.clearTimeout(timer); };
+  }, [trusted, setExpired]);
+
+  useEffect(() => subscribeDesktopHudScene<Scene>(window.auraDesktop, setScene), []);
 
   useEffect(() => {
     let mounted = true;
@@ -130,7 +164,7 @@ export default function HudOverlay() {
       setContinuous(await setContinuousEvolution(continuous.state !== "RUNNING"));
       setError("");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Kendini geliştirme durumu değiştirilemedi");
+      setError(hudActionError("evolution", cause));
     } finally {
       setContinuousBusy(false);
     }
@@ -142,7 +176,7 @@ export default function HudOverlay() {
       await postHUD<{ status: string }>("/api/hud/panel",
         { title: name.trim().slice(0, 100), kind: "object" });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Panel gösterilemedi");
+      setError(hudActionError("panel", cause));
     }
   }, []);
 
@@ -154,50 +188,64 @@ export default function HudOverlay() {
     try {
       await postHUD<{ status: string }>("/api/hud/panel", { title: bounded, kind });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Görselleştirme paneli açılamadı");
+      setError(hudActionError("visualization", cause));
     }
   }, []);
 
-  const readScreen = useCallback(async (prompt: string, session?: { token: string; until: number; remaining: number }) => {
+  const displayRevision = scene?.displayRevision;
+  const readScreen = useCallback(async (prompt: string, session?: HudScreenLease) => {
+    if (scanningRef.current) return;
+    const current = trustedRef.current;
+    const usable = session && current?.token === session.token && expiredRef.current !== current.token && usableLease(current) ? current : null;
+    if (session && !usable) {
+      // A stale timer or rendered button must not silently become single-read consent.
+      setError("Oturum artık kullanılamıyor. Yeni okumayı ayrıca onayla veya yeni bir oturum aç.");
+      return;
+    }
+    scanningRef.current = true;
     setError(""); setScanning(true);
     try {
-      const usable = session && session.remaining > 0 && Date.now() < session.until ? session : null;
       const result = await postHUD<{ description: string; regions?: Region[]; bounding_boxes_verified: false }>(
         "/api/hud/screen/read",
         { prompt: prompt.slice(0, 400), confirmed: true,
           ...(usable ? { trusted_session_token: usable.token } : {}) });
-      if (usable) setTrusted(previous => previous && previous.token === usable.token ?
-        { ...previous, remaining: Math.max(0, previous.remaining - 1) } : previous);
+      if (usable) {
+        const latest = trustedRef.current;
+        if (latest?.token !== usable.token) return;
+        updateLease({ ...latest, remaining: Math.max(0, latest.remaining - 1) });
+      }
       const regions = Array.isArray(result.regions) ? result.regions.filter(region =>
         region && region.verified === false && region.source === "model_estimate" &&
+        typeof region.label === "string" && region.label.trim().length > 0 &&
         [region.x, region.y, region.width, region.height].every(value =>
           typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1) &&
+        region.width > 0 && region.height > 0 &&
         region.x + region.width <= 1.001 && region.y + region.height <= 1.001
-      ).slice(0, 8) : [];
-      await window.auraDesktop?.hudSetRegions?.(regions);
-      if (regions.length) {
-        for (const item of regions) {
-          await window.auraDesktop?.hudPublishPanel?.({
-            title: item.label, kind: "vision · unverified", copy: result.description.slice(0, 4000),
-          });
-        }
-      } else {
-        await window.auraDesktop?.hudPublishPanel?.({
-          title: "SCREENREAD / LOCAL VLM", kind: "vision",
-          copy: result.description.slice(0, 4000),
-        });
-      }
+      ).slice(0, 8).map(region => ({ ...region, label: region.label.trim().slice(0, 80) })) : [];
+      const marked = displayRevision === undefined ? false
+        : await window.auraDesktop?.hudSetRegions?.(regions, displayRevision) === true;
+      if (usable && trustedRef.current?.token !== usable.token) return;
+      const title = regions.length
+        ? marked ? `Yerel ekran incelemesi · ${regions.length} bölge tahmini`
+          : "Yerel ekran incelemesi · Bölgeler işaretlenmedi"
+        : "Yerel ekran incelemesi";
+      // One screen read consumes one panel. Overlay markers carry the individual
+      // region labels, not another copy of the complete screen description.
+      await window.auraDesktop?.hudPublishPanel?.({
+        title, kind: "vision", copy: result.description.slice(0, 4000),
+      });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "ScreenRead başarısız");
-      if (session) setTrusted(null);
-    } finally { setScanning(false); }
-  }, []);
+      if (usable && trustedRef.current?.token !== usable.token) return;
+      setError(hudActionError("screen", cause));
+      if (usable) updateLease(null);
+    } finally { scanningRef.current = false; setScanning(false); }
+  }, [displayRevision, updateLease]);
 
   const showBriefing = async () => {
     try {
       setError("");
       const response = await fetch("/api/jarvis/briefing", { credentials: "same-origin", cache: "no-store" });
-      if (response.status !== 200) throw new Error("Günlük özet kullanılamıyor (" + response.status + ")");
+      if (response.status !== 200) throw new HudHttpError(response.status);
       const data = await response.json() as { plan?: unknown; alerts?: unknown };
       for (const [title, rows] of [["Günün Planı", data.plan], ["Kritik Uyarılar", data.alerts]] as const) {
         if (!Array.isArray(rows)) throw new Error("Geçersiz günlük özet");
@@ -209,7 +257,7 @@ export default function HudOverlay() {
         await window.auraDesktop?.hudPublishPanel?.({ title, kind: "briefing", copy: copy.slice(0, 4000) });
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Günlük özet başarısız");
+      setError(hudActionError("briefing", cause));
     }
   };
 
@@ -229,10 +277,10 @@ export default function HudOverlay() {
     } else if (/ekran.*(oku|analiz|tara)|screen.*(read|analy[sz]e)/i.test(command)) {
       setQuestion(command.slice(0, 400));
       const session = trustedRef.current;
-      if (session && Date.now() < session.until && session.remaining > 0) {
+      if (session && expiredRef.current !== session.token && usableLease(session)) {
         void readScreen(command, session);
       } else {
-        setError("Ekran okumak için kontrol panelinden Trusted Session başlatın veya tek-seferlik onay verin.");
+        setError("Ekranı okumak için bu panelden tek okumayı onayla veya süreli oturum aç.");
       }
     } else {
       setQuestion(command.slice(0, 400));
@@ -273,18 +321,43 @@ export default function HudOverlay() {
   }, [scene?.primary]);
 
   const armTrusted = async () => {
+    const current = trustedRef.current;
+    if (startingRef.current || (current && expiredRef.current !== current.token && usableLease(current))) return;
+    const startedAt = Date.now();
+    revocationAttempt.current = null;
+    setRevocation(null);
+    startingRef.current = true;
+    setStarting(true);
     try {
       const response = await postHUD<{ token: string; expires_in: number; captures_remaining: number }>(
         "/api/hud/session/start", { confirmed: true });
-      setTrusted({ token: response.token, until: Date.now() + response.expires_in * 1000,
-        remaining: response.captures_remaining });
+      if (typeof response.token !== "string" || !response.token || !Number.isInteger(response.expires_in) ||
+          response.expires_in <= 0 || !Number.isInteger(response.captures_remaining) || response.captures_remaining < 0) {
+        throw new Error("Invalid screen session");
+      }
+      // Server lease started no later than its response; never grant a fresh full interval when that response was delayed.
+      expiredRef.current = null;
+      setExpired(null);
+      updateLease({ token: response.token, until: startedAt + Math.min(response.expires_in, 90) * 1000,
+        remaining: Math.min(response.captures_remaining, 3) });
       setError("");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Oturum açılamadı"); }
+    } catch (cause) { setError(hudActionError("session", cause)); }
+    finally { startingRef.current = false; setStarting(false); }
   };
-  const revokeTrusted = async () => {
-    const session = trustedRef.current;
-    setTrusted(null);
-    if (session) await postHUD("/api/hud/session/revoke", { token: session.token }).catch(() => undefined);
+  const revokeTrusted = async (session: HudScreenLease) => {
+    if (trustedRef.current?.token !== session.token) return;
+    const attempt = {};
+    revocationAttempt.current = attempt;
+    updateLease(null);
+    setRevocation("pending");
+    try {
+      const result = await postHUD<{ status?: string }>("/api/hud/session/revoke", { token: session.token });
+      if (revocationAttempt.current === attempt) {
+        setRevocation(result?.status === "revoked" ? "confirmed" : "unknown");
+      }
+    } catch {
+      if (revocationAttempt.current === attempt) setRevocation("unknown");
+    }
   };
   const startDrag = (e: ReactPointerEvent<HTMLElement>, id: string) => {
     if (!scene?.interactive) return;
@@ -294,13 +367,91 @@ export default function HudOverlay() {
   const stopDrag = () => { void window.auraDesktop?.hudDragEnd?.(); };
 
   const isPrimary = Boolean(scene?.primary);
-  const activeSession = trusted && trusted.until > Date.now() && trusted.remaining > 0 ? trusted : null;
+  const workArea = scene?.workArea ?? scene?.bounds;
+  const bounds = scene?.bounds;
+  const workAreaInsets = workArea && bounds ? {
+    right: bounds.x + bounds.width - workArea.x - workArea.width,
+    bottom: bounds.y + bounds.height - workArea.y - workArea.height,
+  } : null;
+  const openPanels = (scene?.panels ?? []).filter(panel => panel.displayId === scene?.displayId);
+  const recentPanel = openPanels.at(-1);
+  const [pickedPanelId, setPickedPanelId] = useState("");
+  const pickedPanel = openPanels.length > 1 ? openPanels.find(panel => panel.id === pickedPanelId) : undefined;
+  useEffect(() => {
+    if (pickedPanelId && !scene?.panels.some(panel => panel.displayId === scene?.displayId && panel.id === pickedPanelId)) setPickedPanelId("");
+  }, [scene?.panels, pickedPanelId, setPickedPanelId]);
+  function focusChosenPanel() {
+    if (!scene?.interactive) return;
+    const target = pickedPanel ?? recentPanel;
+    if (target) panelHeadings.current.get(target.id)?.focus();
+  }
+  const inactiveReason = !trusted ? null : expired === trusted.token || trusted.until <= Date.now() ? "expired"
+    : trusted.remaining <= 0 ? "depleted" : null;
+  const activeSession = inactiveReason ? null : trusted;
+  const [panelNotice, setPanelNotice] = useState("");
+  async function nudgePanel(panel: Panel, direction: PanelDirection) {
+    if (!scene?.interactive || scene.displayId !== panel.displayId ||
+        pendingPanelActions.current.has(panel.id)) return;
+    pendingPanelActions.current.add(panel.id);
+    setPanelNotice("");
+    try {
+      const result = await window.auraDesktop?.hudNudgePanel?.(panel.id, direction);
+      setPanelNotice(result === "moved" ? `${panel.title} panelinin konumu değişti.`
+        : result === "edge" ? `${panel.title} paneli bu yönde ekranın çalışma alanı sınırında.`
+        : "Panelin konumu değiştirilemedi.");
+    } catch { setPanelNotice("Panelin konumu değiştirilemedi."); }
+    finally { pendingPanelActions.current.delete(panel.id); }
+  }
+  async function panelAction(event: ReactMouseEvent<HTMLButtonElement>, panel: Panel, targetId?: number) {
+    const target = scene?.otherDisplays?.find(display => display.id === targetId);
+    if (!scene?.interactive || scene.displayId !== panel.displayId || pendingPanelActions.current.has(panel.id) ||
+        (targetId !== undefined && !target)) return;
+    const source = event.currentTarget;
+    const keyboardOrAssistive = event.detail === 0;
+    pendingPanelActions.current.add(panel.id);
+    setPanelNotice("");
+    try {
+      const completed = target === undefined ? await window.auraDesktop?.hudDismissPanel?.(panel.id)
+        : await window.auraDesktop?.hudMovePanel?.(panel.id, target.id);
+      if (completed !== true) throw new Error("Panel is no longer available");
+      setPanelNotice(target === undefined ? `${panel.title} paneli kapatıldı.`
+        : `${panel.title} paneli ${target.number} numaralı ekrana taşındı.`);
+      // A late reply must never pull focus from a different control or window.
+      if (keyboardOrAssistive && document.hasFocus() &&
+          (document.activeElement === source || (!source.isConnected && document.activeElement === document.body))) {
+        (closeDeck.current ?? overlayIdentity.current)?.focus();
+      }
+    } catch {
+      setPanelNotice(target === undefined ? "Panel kapatılamadı. Bu ekrandaki açık panelleri kontrol et."
+        : "Panel taşınamadı. Hedef ekranın bağlı olduğunu kontrol et.");
+    } finally { pendingPanelActions.current.delete(panel.id); }
+  }
+
+  const navigationStyle = workArea && workAreaInsets ? {
+    right: workAreaInsets.right + 8, bottom: workAreaInsets.bottom + 8,
+    maxWidth: Math.max(0, workArea.width - 16), maxHeight: Math.max(0, workArea.height - 16),
+  } : undefined;
+  const panelNavigation = scene?.interactive && recentPanel ? <>
+    {openPanels.length > 1 && <label>Açık panel seç
+      <select value={pickedPanel?.id ?? ""} onChange={event => {
+        const id = event.currentTarget.value;
+        if (!id || openPanels.some(panel => panel.id === id)) setPickedPanelId(id);
+      }}>
+        <option value="">En son açık panel</option>
+        {openPanels.map((panel, index) => <option key={panel.id} value={panel.id}>{index + 1}. {panel.title}</option>)}
+      </select>
+    </label>}
+    <button type="button" ref={jumpButton} onClick={focusChosenPanel}
+      aria-describedby="hud-panel-jump-help">{pickedPanel ? "Seçilen panele git" : "En son panele git"}</button>
+    <small id="hud-panel-jump-help">Bu ekrandaki açık panele gider. Panel başlığındayken Esc ile denetimlere dön.</small>
+  </> : null;
 
   return <div className={"hud-root hud-canvas" + (scanning ? " is-scanning" : "")}>
-    <div className="hud-identity">
+    <div className="hud-identity" ref={overlayIdentity}
+      role="region" aria-label="AURA masaüstü katmanı" tabIndex={scene?.interactive ? -1 : undefined}>
       <b>A.U.R.A.</b>
       <small>{connected || scene ? "MASAÜSTÜ KATMANI" : "ÇEKİRDEK BEKLENİYOR"}
-        {scene?.displayId !== undefined ? " · EKRAN " + scene.displayId : ""}</small>
+        {scene?.displayNumber ? ` · EKRAN ${scene.displayNumber}${scene.primary ? " (ANA EKRAN)" : ""}` : ""}</small>
       {isPrimary && scene?.interactive && (
         <button type="button" className="hud-evolution-top"
           aria-pressed={continuous?.state === "RUNNING"}
@@ -311,35 +462,65 @@ export default function HudOverlay() {
           </span>{" "}KENDİNİ GELİŞTİRME
           {continuous && <small>
             {continuous.scanned_candidates} TARANAN · {continuous.queued_packages} KUYRUKTA · {continuous.active_count} AKTİF
-            <span title={continuous.attestor_health?.last_error || "Bağımsız doğrulayıcı telemetrisi; yetkilendirme kanıtı değildir"}>
-              {" · ATTESTOR: "}{continuous.attestor_health?.state ?? "UNKNOWN"}
+            <span title="Bağımsız doğrulayıcının durumu bilgi amaçlıdır; işlem izni göstermez.">
+              {" · Doğrulayıcı: "}{astralAttestorLabel(continuous.attestor_health?.state)}
             </span>
           </small>}
         </button>
       )}
     </div>
     {isPrimary && <div className="hud-orbit" aria-hidden="true"><i /><i /><i /></div>}
-    {scanning && isPrimary && <div className="hud-sweep" aria-label="Görsel analiz sürüyor" />}
+    {scanning && isPrimary && <div className="hud-sweep" aria-hidden="true" />}
+    {isPrimary && <span className="sr-only" role="status">{scanning ? "Ekran inceleniyor…" : ""}</span>}
     {(scene?.regions ?? []).map((region, index) => <div key={index} className="hud-region"
       style={{ left: region.x * 100 + "%", top: region.y * 100 + "%",
         width: region.width * 100 + "%", height: region.height * 100 + "%" }}>
       <span className="hud-region-tag">{region.label} · MODEL TAHMİNİ</span>
       <div className="hud-region-reticle" />
     </div>)}
-    {(scene?.panels ?? []).map(panel => <article className={"hud-float" + (scene?.interactive ? " is-interactive" : "")} key={panel.id}
+    {openPanels.map(panel => <article className={"hud-float" + (scene?.interactive ? " is-interactive" : "")} key={panel.id}
+      aria-labelledby={`hud-panel-heading-${panel.id}`}
       style={{ left: panel.x - (scene?.bounds?.x ?? 0),
         top: panel.y - (scene?.bounds?.y ?? 0),
-        maxHeight: Math.max(0, (scene?.bounds?.height ?? 145) - (panel.y - (scene?.bounds?.y ?? 0)) - 8) }}>
+        maxWidth: workArea ? Math.max(0, workArea.width - 16) : undefined,
+        maxHeight: Math.max(0, workArea ? workArea.y + workArea.height - panel.y - 8 : 145) }}>
       <header className={scene?.interactive ? "can-drag" : ""}
         onPointerDown={e => startDrag(e, panel.id)}
         onPointerUp={stopDrag} onPointerCancel={stopDrag}
         onLostPointerCapture={stopDrag}>
-        <span>✧ {panel.kind.toUpperCase()}</span>
-        {scene?.interactive && <button onPointerDown={e => e.stopPropagation()}
+        <span>✧ {hudPanelLabel(panel.kind)}</span>
+        {scene?.interactive && <button type="button" onPointerDown={e => e.stopPropagation()}
           aria-label={"Kapat " + panel.title}
-          onClick={() => void window.auraDesktop?.hudDismissPanel?.(panel.id)}>×</button>}
+          onClick={event => void panelAction(event, panel)}>×</button>}
       </header>
-      <div className="hud-float-title">{panel.title}</div>
+      <h2 className="hud-float-title" id={`hud-panel-heading-${panel.id}`}
+        tabIndex={scene?.interactive ? -1 : undefined}
+        ref={node => {
+          if (node) panelHeadings.current.set(panel.id, node);
+          else panelHeadings.current.delete(panel.id);
+        }}
+        onKeyDown={event => {
+          if (event.key !== "Escape" || !scene?.interactive || !jumpButton.current) return;
+          event.preventDefault();
+          jumpButton.current.focus();
+        }}>{panel.title}</h2>
+      {scene?.interactive && window.auraDesktop?.hudNudgePanel &&
+        <details className="hud-panel-displays">
+          <summary>Bu ekranda konumu değiştir</summary>
+          <div className="hud-panel-directions" role="group" aria-label={panel.title + " panelinin konumu"}>
+            {panelDirections.map(([direction, label]) => <button key={direction} type="button"
+              onClick={() => void nudgePanel(panel, direction)}>{label}</button>)}
+          </div>
+        </details>}
+      {scene?.interactive && panel.kind !== "game" && panel.kind !== "hologram" &&
+        !!scene.otherDisplays?.length && window.auraDesktop?.hudMovePanel &&
+        <details className="hud-panel-displays">
+          <summary>Başka ekrana taşı</summary>
+          {scene.otherDisplays.map(display => <button key={display.id} type="button"
+            onClick={event => void panelAction(event, panel, display.id)}>
+            {display.number} numaralı ekrana taşı{display.primary ? " (ana ekran)" : ""}
+          </button>)}
+        </details>}
       {panel.kind === "game" ? <HudGameStudio interactive={Boolean(scene?.interactive)} /> :
        panel.kind === "hologram" ? <div className="hud-hologram">
          <DynamicHologram3D target={panel.title} modelId={localVisualizationModel(panel.title)} active={true} />
@@ -347,33 +528,50 @@ export default function HudOverlay() {
         <img src={panel.media.url} alt={panel.title + " — Wikimedia Commons görseli"}
           referrerPolicy="no-referrer" loading="lazy" />
         <div className="hud-media-meta">{panel.media.license} · {panel.media.artist || "Wikimedia Commons"}</div>
-        <div className="hud-media-source">WIKIMEDIA COMMONS · EXTERNAL QUERY · SOURCE AVAILABLE</div>
+        <div className="hud-media-source">Wikimedia Commons · Dış kaynakta arandı</div>
       </div> : panel.copy ? <p style={panel.kind === "briefing" ? { whiteSpace: "pre-wrap" } : undefined}>{panel.copy}</p> : <Schematic title={panel.title} />}
       {panel.copy && panel.media && <p>{panel.copy}</p>}
-      <footer>{panel.kind.startsWith("vision") ? "UNTRUSTED VLM ESTIMATE · NOT VERIFIED" :
-        panel.kind === "briefing" ? "DURABLE TASK STATE · READ ONLY" : panel.media ? "SOURCED IMAGE · CREDIT ABOVE" : "ILLUSTRATIVE · ASSET NOT FOUND"}</footer>
+      <footer>{panel.kind.startsWith("vision") ? "Model tahmini · Doğrulanmadı" :
+        panel.kind === "briefing" ? "Kayıtlı görev durumu · Salt okunur" : panel.media ? "Kaynak görsel · Katkı bilgisi yukarıda" : "Temsili gösterim · Kaynak görsel bulunamadı"}</footer>
     </article>)}
-    <div className="hud-hint">CTRL + ALT + H · {scene?.interactive ? "ETKİLEŞİM AÇIK" : "TIKLAMA MASAÜSTÜNE GEÇER"}</div>
-    {isPrimary && scene?.interactive && <section className="hud-command" aria-label="AURA HUD control deck">
-      <header><strong>AURA / SPATIAL CONTROL</strong>
-        <button onClick={() => void window.auraDesktop?.hudSetInteractive?.(false)}>CLOSE</button></header>
+    <span className="sr-only" role="status">{scene?.interactive ? panelNotice : ""}</span>
+    <div className="hud-hint">CTRL + ALT + H · {scene?.interactive ? "ETKİLEŞİM AÇIK" : "ETKİLEŞİM KAPALI"}</div>
+    {!isPrimary && panelNavigation && <section className="hud-command hud-panel-navigation"
+      aria-label="Bu ekrandaki açık paneller" style={navigationStyle}>
+      <header><strong>Bu ekrandaki açık paneller</strong></header>
+      {panelNavigation}
+    </section>}
+    {isPrimary && scene?.interactive && <section className="hud-command" aria-label="AURA masaüstü denetimleri"
+      style={navigationStyle}>
+      <header><strong>AURA / Masaüstü denetimleri</strong>
+        <button type="button" ref={closeDeck} aria-label="Masaüstü denetimlerini kapat"
+          onClick={() => void window.auraDesktop?.hudSetInteractive?.(false)}>Kapat</button></header>
+      {panelNavigation}
       <label>GÖRSEL NESNE / NESNELER <input maxLength={100} value={topic}
         onChange={e => setTopic(e.target.value)} /></label>
       <button onClick={() => splitShowRequest(topic).forEach(name => void publishObject(name))}>
         GÖRSEL BUL + HOLOGRAM AÇ</button>
-      <button onClick={() => void publishVisualization(topic, "hologram")}>3D HOLOGRAM</button>
-      <button onClick={() => void publishVisualization(topic, "game")}>GAME STUDIO</button>
+      <button onClick={() => void publishVisualization(topic, "hologram")}>3B hologram</button>
+      <button onClick={() => void publishVisualization(topic, "game")}>Oyun stüdyosu</button>
       <small>Görsel araması yalnızca açık isteğinizle Wikimedia Commons'a gider.</small>
       <button onClick={() => void showBriefing()}>GÜNÜN PLANI / KRİTİK UYARILAR</button>
-      <label>SCREENREAD QUESTION <input maxLength={400} value={question}
+      {scene.regionsOutdated && <small role="status">Ekran düzeni değişti. Önceki bölge işaretleri kaldırıldı.</small>}
+      <label>Ekran hakkında soru <input maxLength={400} value={question}
         onChange={e => setQuestion(e.target.value)} /></label>
-      <button disabled={scanning} onClick={() => void readScreen(question, activeSession ?? undefined)}>
-        {scanning ? "SCANNING..." : "EKRANI ONAYLA + OKU"}</button>
-      <button onClick={() => activeSession ? void revokeTrusted() : void armTrusted()}>
-        {activeSession ? "TRUSTED SESSION İPTAL · " + activeSession.remaining + " KALDI" :
-          "TRUSTED SESSION AÇ · 90S / 3 OKUMA"}
+      <button type="button" disabled={scanning} onClick={() => void readScreen(question, activeSession ?? undefined)}>
+        {scanning ? "Ekran inceleniyor…" : activeSession ? "Oturum izniyle ekranı oku" : "Bu ekran okumasına onay ver"}</button>
+      <button type="button" disabled={starting} onClick={() => activeSession ? void revokeTrusted(activeSession) : void armTrusted()}>
+        {activeSession ? "Ekran okuma oturumunu kapat" : "Süreli ekran okuma oturumu aç"}
       </button>
-      <small>Yetenek gelişimi yalnızca Owner imzası ve bağımsız attestasyonla etkinleşir.</small>
+      <small role="status">{activeSession ? `Oturum açık: ${activeSession.remaining} okuma hakkı kaldı.`
+        : starting ? "Oturum açılıyor…"
+        : revocation === "pending" ? "Oturum bu arayüzde kapatıldı. AURA Çekirdeğinin yanıtı bekleniyor."
+        : revocation === "confirmed" ? "AURA Çekirdeği oturumun kapatıldığını doğruladı."
+        : revocation === "unknown" ? "Oturum bu arayüzde kapatıldı. AURA Çekirdeğinde kapanıp kapanmadığı doğrulanamadı."
+        : inactiveReason === "expired" ? "Ekran okuma oturumunun süresi doldu."
+        : inactiveReason === "depleted" ? "Ekran okuma hakkı kalmadı."
+        : "Oturum en fazla 90 saniye ve 3 ekran okumasıyla sınırlıdır."}</small>
+      <small>Yeni yetenekleri etkinleştirmek için AURA sahibinin imzası ve bağımsız doğrulama gerekir.</small>
       <OneWayRecordControl voice={voice} idleLabel="Bas konuş" stopLabel="Kaydı durdur"
         blocked={wake.starting || wake.active} />
       {voice.message && <small role={voice.state === "error" ? "alert" : "status"}>{voice.message}</small>}
@@ -385,7 +583,7 @@ export default function HudOverlay() {
           : voice.state === "recording" ? "Mikrofon açık · Kayıt yapılıyor" : "Mikrofon kapalı"}
         {" · "}
         {activeSession ? "Onaylı ekran okuma etkin" : "Ekran okuma uygulama onayı gerektirir"}</small>
-      <small>Ses tek başına yeni ekran yetkisi vermez. Trusted Session otomatik yenilenmez.</small>
+      <small>Ses tek başına ekran okuma izni vermez. Süreli oturum otomatik yenilenmez.</small>
       {error && <div role="alert" className="hud-error">{error}</div>}
     </section>}
   </div>;
