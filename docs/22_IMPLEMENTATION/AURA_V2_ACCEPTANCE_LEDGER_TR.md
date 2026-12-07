@@ -257,3 +257,9 @@ Masaüstünde veya HUD'da tek seferlik mikrofon isteği, izin beklerken ve kayı
 ### Ortak kabul: iptal edilen mikrofon izni, el kontrolü ve masa düzenleme
 
 Eski mikrofon izni yeni el dönüşü devam ederken tamamlanırsa yalnız eski izinli akış kapanır. Kabul edilmiş 0,030 radyanlık sentetik hareket üç çizimde tamamlanır ve masa taslağı değişmez. Yeni kayıt ayrı “Durdur” işlemiyle tanınır; yanlış tanınan komut gözden geçirilmeden yerel masa işlemi oluşmaz. Düzeltilen Türkçe metin yalnız A/B önerisi hazırlar. Ayrı onayla taşınan ve geri alınan masa konumu, gerçek GLB dosyaları yeniden açılarak ölçülür. Üretim kancası ve yerel hareket kuyruğu kullanıldı; cihaz, izin penceresi, gerçek kamera gecikmesi ve Windows kabulü sınanmadı.
+
+### Sabit yüzle kutu boyutlandırma
+
+Seçili yerel kutuda tek eksen ve sabit yüz ayrı seçilir; “Sabit yüzle boyutlandırmayı önizle” diğer yüzün eski/yeni koordinatını ve uzunluğu gösterir. Uygulama yalnız aynı açık revizyonda, ayrı düğmeyle yapılır ve geri alınabilir. Silindir, çakışma, sınır aşımı veya 0,01 mm merkez çözünürlüğünde sabit yüzü kaydıracak ölçüler reddedilir. Yüz koordinatı yarım adıma düşerse önizleme üçüncü ondalığı gösterir.
+
+ES-090 üç bağımsız GLB'yi yeniden açtı: sabit X yüzü −0,005 mm iken karşı yüz 20,005 → 30,505 → 20,005 mm ölçüldü. İki başka parça aynı kaldı. Hareket yolu, fiziksel dayanım, üretim ve canlı Windows kabulü sınanmadı.
