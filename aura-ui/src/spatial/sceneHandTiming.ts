@@ -10,6 +10,7 @@ export function createSceneHandTiming() {
   let previous: number | null = null;
   let previousCapture: number | null = null;
   let previousVideo: number | null = null;
+  let resultBoundary = false, captureBoundary = false, videoBoundary = false;
   let sampled = 0, unavailable = 0, videoResets = 0;
   let accepted = 0, rejected = 0, duplicates = 0;
   function collect(window: number[], value: number) {
@@ -29,7 +30,8 @@ export function createSceneHandTiming() {
     collect(roundTrip, completed - captured);
     collect(preparation, prepared - captured);
     collect(processing, completed - prepared);
-    if (previous !== null) collect(gaps, completed - previous);
+    if (previous !== null && !resultBoundary) collect(gaps, completed - previous);
+    resultBoundary = false;
     previous = completed;
   }
   // Distinct frames copied locally, regardless of detector acceptance. Retain
@@ -37,7 +39,8 @@ export function createSceneHandTiming() {
   function sourceSample(captured: number, mediaSeconds: number) {
     if (!Number.isFinite(captured) || captured < 0 ||
         (previousCapture !== null && captured <= previousCapture)) return;
-    if (previousCapture !== null) collect(captureGaps, captured - previousCapture);
+    if (previousCapture !== null && !captureBoundary) collect(captureGaps, captured - previousCapture);
+    captureBoundary = false;
     previousCapture = captured;
     sampled++;
     const mediaMs = mediaSeconds * 1000;
@@ -46,12 +49,16 @@ export function createSceneHandTiming() {
       if (mediaMs < previousVideo) {
         videoResets++;
         videoGaps.length = 0;
-      } else if (mediaMs > previousVideo) collect(videoGaps, mediaMs - previousVideo);
+      } else if (mediaMs > previousVideo && !videoBoundary) collect(videoGaps, mediaMs - previousVideo);
     }
     previousVideo = mediaMs;
+    videoBoundary = false;
   }
   return {
     observe, sourceSample,
+    // Focus and input ownership pauses are not evidence of slow hand tracking.
+    // Keep timestamps for monotonic validation and video rollback detection.
+    breakInputIntervals: () => { resultBoundary = captureBoundary = videoBoundary = true; },
     sourceUnavailable: () => { unavailable++; },
     duplicate: () => { duplicates++; },
     snapshot: () => ({

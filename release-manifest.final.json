@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T15:37:11.744430+00:00",
-  "git_commit": "82774f0ef8895207e9b27e5d1af36d6db9e470fd",
+  "generated_at": "2026-12-07T16:06:28.710002+00:00",
+  "git_commit": "413db1a081131f838e0e65b466e822a986179f57",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:f7bd941ec48ef4186cb606294a1b512499569ecca6c1fb45ba8b49525e6957ed",
+  "release_digest": "sha256:53536c5c7b89ea1a0cbd0b610609972685f135acb362cf05deeb28e78aef02dc",
   "file_count": 774,
   "files": [
     {
@@ -606,7 +606,7 @@
     },
     {
       "path": "aura-ui/src/components/SceneCameraPreview.tsx",
-      "sha256": "b4c9c6a9d5a5b6b481fbea77107025caf34b1a56a6781dff574323ab796bba79"
+      "sha256": "329e16e1fb968bc4141154d1f4336fa628d05cd7988f7b96622b4b5bed0df00c"
     },
     {
       "path": "aura-ui/src/components/sceneDrawingDensity.ts",
@@ -790,7 +790,7 @@
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "f87fd122e998db36137c1cb40d7ff7efd6c5f34425222db530c170d29a86898f"
+      "sha256": "46e0f8e805b7849193ff149a59060e6c7dbd2e06e570a35ea781967ab9eefcf2"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
@@ -890,7 +890,7 @@
     },
     {
       "path": "aura-ui/src/spatial/desktopHudDrag.ts",
-      "sha256": "3c1c85a17c763f90972c5b433d954117c9ef977efb62e0b1c462626a17afe4d1"
+      "sha256": "bcc43d4087b678594b92822efd7c19e51e6e1e015bdb1e2d871012c7c25a9e98"
     },
     {
       "path": "aura-ui/src/spatial/desktopHudSceneSubscription.ts",
@@ -1078,7 +1078,7 @@
     },
     {
       "path": "aura-ui/src/spatial/sceneHandTiming.ts",
-      "sha256": "f2a196cc77b108c96d53acdfaa9e8a472e103a1fde67a7e8a60047b7a6eb7baa"
+      "sha256": "3d944fcad060906f878d9938eca8a86cd8b04894b30e65305f305df9f0efd608"
     },
     {
       "path": "aura-ui/src/spatial/sceneInputOwnership.ts",
