@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T14:36:12.800527+00:00",
-  "git_commit": "32a5e6d5d278bb4fa18508758cfefe439095c6d5",
+  "generated_at": "2026-12-07T15:06:19.361583+00:00",
+  "git_commit": "498994f51ed3283d96468a8aa97617d6e879834c",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:aeaa16d2b08527875fb4b0c999b31b912eb1731ffe2c419f6753cac05f72f8c6",
+  "release_digest": "sha256:01b9c15f74cbb520894fe7eec5e81a73ba0d23eeda97216ca39969b76996d76d",
   "file_count": 772,
   "files": [
     {
@@ -502,7 +502,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalPrimitivePlan.tsx",
-      "sha256": "ad7f2f81168364c55854675d3061cad2923f827f5ab4202af2731f055d58f208"
+      "sha256": "ebd7cfc2feb5c8a5f5ebc6c61b4a98f704c68319ce85476b1b3e466f2a76af5f"
     },
     {
       "path": "aura-ui/src/components/LocalReplyPreview.tsx",
@@ -1010,7 +1010,7 @@
     },
     {
       "path": "aura-ui/src/spatial/primitivePlanProject.ts",
-      "sha256": "811b8ee468c81c63a1f3abffc02cc5932f9d2047b93b6bfd2eef75282fa060b4"
+      "sha256": "f890b93a34603c74e34fc01c6e4736156649f349b87b8475a72240a35f01d6ba"
     },
     {
       "path": "aura-ui/src/spatial/primitiveViewportPick.ts",

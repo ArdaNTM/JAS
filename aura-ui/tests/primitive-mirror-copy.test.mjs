@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as plan from "../src/spatial/localPrimitivePlan.ts";
 import * as viewport from "../src/spatial/primitiveViewportPick.ts";
+import * as project from "../src/spatial/primitivePlanProject.ts";
 
 import { Box3, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -75,7 +76,7 @@ function productionPanel() {
       "./PrimitivePairInspection": { default: noop },
       "./drawerImageVisibility": { DrawerImageVisibility: {} },
       "../spatial/localPrimitivePlan": plan, "../spatial/primitiveVoicePlan": {},
-      "../spatial/primitiveViewportPick": viewport, "../spatial/primitivePlanProject": {},
+      "../spatial/primitiveViewportPick": viewport, "../spatial/primitivePlanProject": project,
     };
     assert.ok(id in deps, id);
     return deps[id];
@@ -173,4 +174,83 @@ test("production Turkish controls stage, retire and undo one mirrored operation;
     assert.equal(writes, 2);
     assert.deepEqual([...undone], [...after].slice(0, 3));
   } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+});
+
+test("production project controls restore a mirror and its actual undo geometry from a local history copy", async () => {
+  const original = make();
+  const mirrored = plan.applyPrimitivePlan(original,
+    plan.reviewPrimitiveMirrorCopy(original, "parca-2", "parca-1", "X").plan);
+  const writer = productionPanel();
+  const writeTree = writer.render({ appliedHistory: mirrored });
+  button(writeTree, "Modeli geçmişiyle indir (2 adım)").props.onClick();
+  const [{ name, blob }] = writer.downloads;
+  assert.equal(name, "aura-geometrik-kompozisyon-gecmis.json");
+  assert.ok(blob.size <= 1024);
+  const historyFile = new File([await blob.text()], name);
+  assert.equal(JSON.parse(await blob.text()).version, 2);
+  let current = make(brief.replace("30 × 14", "26 × 14")), writes = 0;
+  const before = current, reader = productionPanel();
+  const render = (visible = true) => reader.render({ appliedHistory: current, onHistoryChange(next) { writes++; current = next; } }, visible);
+  const select = file => find(render(), x => x.type === "input" && x.props.type === "file")
+    .props.onChange({ currentTarget: { files: [file], value: "seçildi" } });
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const apply = "Modeli ve geçmişi geri yükle";
+  select(historyFile);
+  await flush();
+  assert.equal(current, before);
+  assert.match(content(render()), /Dosyada 2 geri alma adımı var.*mevcut geri alma geçmişinin yerini alır/u);
+  const stale = button(render(), apply).props.onClick;
+  render(false);
+  stale();
+  assert.equal(writes, 0);
+  assert.equal(button(render(), apply), null);
+  select(historyFile);
+  await flush();
+  const confirmed = button(render(), apply).props.onClick;
+  confirmed(); confirmed();
+  assert.equal(writes, 1);
+  assert.deepEqual(current, mirrored);
+  assert.notEqual(current, mirrored);
+  const old = globalThis.FileReader;
+  globalThis.FileReader = class {
+    readAsArrayBuffer(value) { void value.arrayBuffer().then(data => { this.result = data; this.onloadend?.(); }); }
+  };
+  async function reopen(count) {
+    button(render(), "Uygulanan modeli GLB olarak indir").props.onClick();
+    for (let attempt = 0; attempt < 60 && reader.downloads.length < count; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.equal(reader.downloads.length, count);
+    const { scene } = await new GLTFLoader().parseAsync(await reader.downloads[count - 1].blob.arrayBuffer(), "");
+    const rows = new Map();
+    scene.traverse(mesh => { if (mesh.isMesh) rows.set(mesh.userData.primitivePartId,
+      mesh.position.toArray().map(n => Math.round(n * 1e5) / 100)); });
+    return rows;
+  }
+  try {
+    const restored = await reopen(1);
+    assert.deepEqual(restored.get("parca-4"), [-37.6, 13, -4.25]);
+    button(render(), "Son uygulamayı geri al").props.onClick();
+    const previous = await reopen(2);
+    assert.deepEqual([...previous], [...restored].slice(0, 3));
+    assert.deepEqual(current, original);
+  } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+});
+
+test("bounded portable history checks every snapshot and preserves the exact V1 format", async () => {
+  const current = make();
+  const verified = current.current;
+  const long = { current: verified, past: [verified, verified, verified, verified, null] };
+  const encoded = project.encodePrimitivePlanHistory(long);
+  const file = value => new File([typeof value === "string" ? value : JSON.stringify(value)], "gecmis.json");
+  const parsed = JSON.parse(encoded);
+  assert.equal(parsed.snapshots.length, 3);
+  assert.deepEqual((await project.readPrimitivePlanProject(file(encoded), plan.emptyPlanHistory())).restored.past.length, 3);
+  assert.equal((await project.readPrimitivePlanProject(file(project.encodePrimitivePlanProject(verified)), current)).restored, undefined);
+  for (const invalid of [{ ...parsed, snapshots: [null, parsed.parts] }, { ...parsed, snapshots: [] },
+    { ...parsed, snapshots: [parsed.parts, parsed.parts, parsed.parts, parsed.parts] },
+    { ...parsed, snapshots: [[[0, 9, 20, 20, 20, 0, 0, 0], ...parsed.parts.slice(1)]] },
+    { ...parsed, snapshots: [[parsed.parts[0], parsed.parts[0]]] }, { ...parsed, transcript: "örnek" }]) {
+    await assert.rejects(project.readPrimitivePlanProject(file(invalid), current));
+  }
 });
