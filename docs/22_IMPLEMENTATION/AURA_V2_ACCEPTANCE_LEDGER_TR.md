@@ -269,3 +269,7 @@ Kullanıcı, yerel hazırlık denetimi, Core oturum isteği, tarayıcı mikrofon
 ### Karşılıklı ses hazırlanırken panelden ayrılma
 
 Görünen “Sohbet ve ses” sekmesinden başka bir sekmeyi etkinleştirmek veya paneli kapatmak yalnız hazırlanan karşılıklı ses oturumunu iptal eder. Klavyeyle odağı taşımak tek başına iptal sayılmaz. Zaten açık olan oturum, panel kapandığında açık kalır ve mikrofon masaüstü üst çubuğundan ayrıca kapatılabilir. İnceleme modunda mikrofonun açık olduğu üst çubukta da gösterilir. Üretim sekme ve kapatma işlevleri sentetik geciken hazırlıkla denendi; kaçırılan izin isteği oluşturulmadı. Canlı Windows ve mikrofon doğrulaması açık.
+
+### Yerel PCM akışını yeniden başlatma
+
+Sherpa ses akışının sıralı PCM kareleri, bekleyen kare sayısı ve konuşma bitişi yalnız kendi oturumuna aittir. Oturum kapanırken mevcut yerel PCM isteklerine iptal sinyali verilir. Bekleyen eski bir yanıt yeni oturumun sesini engellemez veya Türkçe durumunu değiştirmez. Üretim kancasında sentetik AudioWorklet portu ve geciken yerel yanıtla sınandı: eski istek çözülmeden yeni akış iki kare ve bitişi doğru sırada gönderdi, yalnız yeni Türkçe sonuç incelemeye alındı. Bu deney donanım ya da ağ gecikmesi ölçümü değildir.
