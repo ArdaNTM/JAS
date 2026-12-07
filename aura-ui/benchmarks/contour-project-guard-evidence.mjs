@@ -135,7 +135,7 @@ function deferred() {
   return { promise, resolve };
 }
 
-export async function checkContourRetiredExport() {
+export async function checkContourRetiredExport({ whileOriginalPending, beforeNewDownload } = {}) {
   const started = deferred(), release = deferred(), firstReturned = deferred(), currentSaved = deferred();
   let calls = 0;
   const panel = fixture(async mesh => {
@@ -161,6 +161,9 @@ export async function checkContourRetiredExport() {
     saveOriginal();
     await Promise.race([started.promise, settle().then(() => assert.equal(calls, 1))]);
     await started.promise;
+    await whileOriginalPending?.();
+    assert.equal(panel.plate(), oldShape);
+    assert.equal(panel.downloads.length, 0);
     panel.scope(false);
     saveOldProject();
     assert.equal(panel.downloads.length, 0);
@@ -169,7 +172,10 @@ export async function checkContourRetiredExport() {
     panel.input("file").onChange({ currentTarget: { files: [file(valid)], value: "seçildi" } });
     await settle();
     panel.button(apply)();
-    assert.deepEqual(panel.plate().points, valid.points);
+    const currentShape = panel.plate();
+    assert.deepEqual(currentShape.points, valid.points);
+    await beforeNewDownload?.();
+    assert.equal(panel.plate(), currentShape);
     saveOldProject();
     saveOriginal();
     assert.equal(panel.downloads.length, 0);
