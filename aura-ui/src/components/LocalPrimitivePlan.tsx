@@ -3,8 +3,8 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { DrawerImageVisibility } from "./drawerImageVisibility";
 import PrimitivePairInspection from "./PrimitivePairInspection";
 import {
-  ANCHOR_RESIZE_AXES, anchorFromAppliedFaceGap, applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, primitiveColor, primitivePartId, reviewPrimitiveAnchoredResize, reviewPrimitiveBaseRow, reviewPrimitiveDuplicate, PRIMITIVE_AXES, reviewPrimitiveFaceGap, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan,
-  type AnchorResizeReview, type FaceGapReview, type BaseRowReview, type PlanHistory, type PlanReview, type PrimitivePlan,
+  ANCHOR_RESIZE_AXES, anchorFromAppliedFaceGap, applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, primitiveColor, primitivePartId, reviewPrimitiveAnchoredResize, reviewPrimitiveBaseRow, reviewPrimitiveDuplicate, PRIMITIVE_AXES, reviewPrimitiveFaceGap, reviewPrimitiveMirrorCopy, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan,
+  type MirrorCopyReview, type AnchorResizeReview, type FaceGapReview, type BaseRowReview, type PlanHistory, type PlanReview, type PrimitivePlan,
 } from "../spatial/localPrimitivePlan";
 import { previewScopedPrimitiveVoicePart, parsePrimitiveFaceGapText, type ScopedFaceGapText, type ScopedPrimitiveVoicePart } from "../spatial/primitiveVoicePlan";
 import { scopeViewportEditTarget, viewportEditPart, type PrimitiveEditTarget } from "../spatial/primitiveViewportPick";
@@ -13,6 +13,7 @@ import { encodePrimitivePlanProject, readPrimitivePlanProject } from "../spatial
 export const SAMPLE_PRIMITIVE_PLAN = "Mavi kutu 40 × 20 × 30 mm; merkez 0 × 10 × 0 mm\nSarı silindir 20 × 25 mm; merkez 0 × 32,5 × 0 mm";
 const EMPTY_ANCHOR = { axis: "", side: "", length: "" };
 const EMPTY_CENTER = ["", "", ""] as const;
+const EMPTY_MIRROR = { reference: "", axis: "" };
 const EMPTY_FACE_GAP = { reference: "", axis: "", side: "", gap: "0" };
 const fmt = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 });
 const faceFmt = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 3 });
@@ -68,9 +69,12 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
   const [text, setText] = useState("");
   const [localHistory, setLocalHistory] = useState(emptyPlanHistory);
   const history = appliedHistory ?? localHistory;
-  const [review, setReview] = useState<{ plan: PlanReview; source: "text" | "voice" | "part" } | { plan: PlanReview; source: "voice-part"; partId: string } | { plan: PlanReview; source: "file"; text: string } | { plan: PlanReview; source: "duplicate"; partId: string; newId: string } | { plan: PlanReview; source: "alignment"; details: Extract<BaseRowReview, {kind: "ready"}> } | { plan: PlanReview; source: "anchor-resize"; details: Extract<AnchorResizeReview, {kind: "ready"}> } | { plan: PlanReview; source: "face-gap"; details: Extract<FaceGapReview, {kind: "ready"}> } | null>(null);
+  const [review, setReview] = useState<{ plan: PlanReview; source: "text" | "voice" | "part" } | { plan: PlanReview; source: "voice-part"; partId: string } | { plan: PlanReview; source: "file"; text: string } | { plan: PlanReview; source: "duplicate"; partId: string; newId: string } | { plan: PlanReview; source: "alignment"; details: Extract<BaseRowReview, {kind: "ready"}> } | { plan: PlanReview; source: "anchor-resize"; details: Extract<AnchorResizeReview, {kind: "ready"}> } | { plan: PlanReview; source: "face-gap"; details: Extract<FaceGapReview, {kind: "ready"}> } | { plan: PlanReview; source: "mirror-copy"; details: Extract<MirrorCopyReview, {kind: "ready"}> } | null>(null);
   const [editTarget, setEditTarget] = useState<PrimitiveEditTarget | null>(null);
   const partId = viewportEditPart(history, editTarget);
+  const [mirrorDraft, setMirrorDraft] = useState<{ target: PrimitiveEditTarget; values: typeof EMPTY_MIRROR } | null>(null);
+  const mirror = editTarget && mirrorDraft?.target === editTarget ? mirrorDraft.values : EMPTY_MIRROR;
+  const mirrorApply = useRef<PlanReview | null>(null);
   const [copyDraft, setCopyDraft] = useState<{ target: PrimitiveEditTarget; axes: readonly [string, string, string] } | null>(null);
   const copyAxes = partId && copyDraft && copyDraft.target === editTarget ? copyDraft.axes : EMPTY_CENTER;
   const [anchorDraft, setAnchorDraft] = useState<{ target: PrimitiveEditTarget; values: typeof EMPTY_ANCHOR } | null>(null);
@@ -108,9 +112,9 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
 
   useLayoutEffect(() => {
     if (!visible || blocked) {
-      setAnchorDraft(null);
+      setAnchorDraft(null); setMirrorDraft(null);
       setFaceGapDraft(null); setLocalGapText(null); setGapAnchor(null);
-      setReview(current => current?.source === "alignment" || current?.source === "anchor-resize" || current?.source === "face-gap" ? null : current);
+      setReview(current => current?.source === "alignment" || current?.source === "anchor-resize" || current?.source === "face-gap" || current?.source === "mirror-copy" ? null : current);
     }
   }, [visible, blocked]);
 
@@ -189,18 +193,20 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
 
   const reviewingOnePart = review?.source === "part" || review?.source === "voice-part";
   const canApply = !blocked && review?.plan.base === history
-    && ((review.source !== "alignment" && review.source !== "anchor-resize" && review.source !== "face-gap") || (visible && !busy && !reading))
+    && ((review.source !== "alignment" && review.source !== "anchor-resize" && review.source !== "face-gap" && review.source !== "mirror-copy") || (visible && !busy && !reading))
     && (review.source !== "anchor-resize" || review.details.id === partId)
     && (review.source !== "face-gap" || review.details.movingId === partId)
+    && (review.source !== "mirror-copy" || review.details.sourceId === partId)
     && ((review.source !== "voice-part" && review.source !== "duplicate") || review.partId === partId);
 
   const faceGapApply = useRef<PlanReview | null>(null);
   useLayoutEffect(() => {
+    mirrorApply.current = canApply && review?.source === "mirror-copy" ? review.plan : null;
     faceGapApply.current = canApply && review?.source === "face-gap" ? review.plan : null;
-    return () => { faceGapApply.current = null; };
+    return () => { faceGapApply.current = null; mirrorApply.current = null; };
   }, [canApply, review]);
 
-  const handoffBlocked = blocked || reading || review?.plan.base === history || Boolean(partId && (partCommand.trim() || copyAxes.some(value => value.trim()) || anchor.axis || anchor.side || anchor.length || faceGap.reference));
+  const handoffBlocked = blocked || reading || review?.plan.base === history || Boolean(partId && (partCommand.trim() || copyAxes.some(value => value.trim()) || anchor.axis || anchor.side || anchor.length || faceGap.reference || mirror.reference || mirror.axis));
 
   function handoffViewportPart(target: PrimitiveEditTarget) {
     if (handoffBlocked || !viewportEditPart(history, target)) return;
@@ -208,6 +214,13 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     setPartCommand("");
     setNotice("");
     setFocusRequest(request => request + 1);
+  }
+
+  function changeMirror(field: keyof typeof EMPTY_MIRROR, value: string) {
+    if (!editTarget || blocked || !visible || busy || reading) return;
+    mirrorApply.current = null;
+    setMirrorDraft({ target: editTarget, values: { ...mirror, [field]: value } });
+    setReview(null); setNotice("");
   }
 
   function changeFaceGap(field: keyof typeof EMPTY_FACE_GAP, value: string) {
@@ -221,6 +234,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     cancelProjectRead();
     setEditTarget(selection ? scopeViewportEditTarget(next, { kind: "part", id: selection }) : null);
     setCopyDraft(null);
+    setMirrorDraft(null);
     setAnchorDraft(null);
     setGapAnchor(null);
     setFaceGapDraft(null);
@@ -283,6 +297,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
         : review.source === "voice-part" ? `İncelenen ses metninden parça ${review.partId.slice(-1)} değişikliği: henüz uygulanmadı.`
         : review.source === "duplicate" ? `Parça ${review.newId.slice(-1)} kopya olarak eklenecek. Model henüz değişmedi.`
         : review.source === "anchor-resize" ? "Sabit yüzle boyutlandırma önerisi: model henüz değişmedi."
+        : review.source === "mirror-copy" ? "Simetrik kopya önerisi: model henüz değişmedi."
         : review.source === "face-gap" ? "Yüzey aralığı önerisi: model henüz değişmedi."
         : review.source === "part" ? "Seçilen parça düzenlemesi: henüz uygulanmadı." : "Önizleme: henüz uygulanmadı."}</p>
       {review.source === "alignment" && <PrimitiveBaseRowDetails details={review.details} />}
@@ -296,9 +311,19 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
         {" "}{review.details.axis} merkezi {fmt.format(review.details.oldMm)} mm → {fmt.format(review.details.newMm)} mm.
         {" "}Yüzeyler arası boşluk: {fmt.format(review.details.gapMm)} mm.
       </p>}
+      {review.source === "mirror-copy" && <p>
+        Parça {review.details.referenceId.slice(-1)} sabit kalır. Simetri düzlemi: {review.details.axis} = {fmt.format(review.details.planeMm)} mm.
+        {" "}Kopyanın {review.details.axis} merkezi: {fmt.format(review.details.oldMm)} mm → {fmt.format(review.details.newMm)} mm.
+      </p>}
       <PrimitivePlanPreview parts={review.plan.next} />
       <button type="button" className="astral-pill" disabled={!canApply}
         onClick={() => {
+          if (review.source === "mirror-copy") {
+            if (!canApply || mirrorApply.current !== review.plan) return;
+            mirrorApply.current = null;
+            commit(applyPrimitivePlan(history, review.plan), review.details.newId);
+            return;
+          }
           if (review.source === "face-gap") {
             if (faceGapApply.current !== review.plan) return;
             faceGapApply.current = null;
@@ -317,12 +342,12 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
           if (canApply) commit(applyPrimitivePlan(history, review.plan),
             review.source === "duplicate" ? review.newId : reviewingOnePart || review.source === "anchor-resize" ? partId : "");
         }}>
-        {review.source === "duplicate" ? "Kopyayı modele ekle" : review.source === "alignment" ? "Hizalamayı uygula" : review.source === "face-gap" ? "Yüzey aralığını uygula" : review.source === "anchor-resize" ? "Boyutlandırmayı uygula" : reviewingOnePart ? "Parça değişikliğini uygula" : "Parça planını uygula"}</button>
+        {review.source === "mirror-copy" ? "Simetrik kopyayı ekle" : review.source === "duplicate" ? "Kopyayı modele ekle" : review.source === "alignment" ? "Hizalamayı uygula" : review.source === "face-gap" ? "Yüzey aralığını uygula" : review.source === "anchor-resize" ? "Boyutlandırmayı uygula" : reviewingOnePart ? "Parça değişikliğini uygula" : "Parça planını uygula"}</button>
       {review.source === "file" && <button type="button" className="astral-pill" disabled={blocked}
         onClick={() => { if (!blocked && review.plan.base === history) changeText(review.text); }}>
         {text.trim() ? "Metin taslağını bu projeyle değiştir" : "Düzenlemek için metin taslağına al"}
       </button>}
-      <button type="button" className="astral-pill" onClick={() => { cancelProjectRead(); setReview(null); }}>Önizlemeyi kapat</button>
+      <button type="button" className="astral-pill" onClick={() => { mirrorApply.current = null; cancelProjectRead(); setReview(null); }}>Önizlemeyi kapat</button>
     </section>}
     {history.current && <section aria-label="Uygulanan model">
       <PrimitivePlanPreview parts={history.current} />
@@ -362,7 +387,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
         <legend>Tek parçayı düzenle</legend>
         <label className="block">Düzenlenecek parça
           <select className="block" value={partId} onChange={event => {
-            cancelProjectRead(); setEditTarget(scopeViewportEditTarget(history, { kind: "part", id: event.currentTarget.value })); setPartCommand("");
+            mirrorApply.current = null; cancelProjectRead(); setEditTarget(scopeViewportEditTarget(history, { kind: "part", id: event.currentTarget.value })); setPartCommand("");
             setReview(null); setNotice("");
           }}>
             <option value="">Parça seç</option>
@@ -484,6 +509,38 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
               : result.kind === "no-change" ? "Kutular zaten bu konumda."
               : "Referans kutusunu, yönü ve boşluk değerini kontrol et.");
           }}>Yüzey aralığını önizle</button>
+        </fieldset>}
+        {partId && history.current.length < 4 && <fieldset className="space-y-2" disabled={blocked || !visible || busy || reading}>
+          <legend>Simetrik kopya ekle</legend>
+          <p>Referans parçanın merkezinden geçen bir düzlem seç. Kaynak ve referans yerinde kalır; kopya daha sonra bağımsız düzenlenir.</p>
+          <label className="block">Simetri referansı
+            <select value={mirror.reference} onChange={event => changeMirror("reference", event.currentTarget.value)}>
+              <option value="">Referans seç</option>
+              {history.current.map((shape, i) => primitivePartId(i) !== partId &&
+                <option key={primitivePartId(i)} value={primitivePartId(i)}>Parça {i + 1}: {shape.color} {shape.kind}</option>)}
+            </select>
+          </label>
+          <label className="block">Simetri düzlemine dik eksen
+            <select value={mirror.axis} onChange={event => changeMirror("axis", event.currentTarget.value)}>
+              <option value="">Eksen seç</option>
+              {PRIMITIVE_AXES.map(axis => <option key={axis} value={axis}>{axis}</option>)}
+            </select>
+          </label>
+          <button type="button" className="astral-pill" disabled={!mirror.axis || !mirror.reference}
+            onClick={() => {
+              if (!visible || blocked || busy || reading) return;
+              mirrorApply.current = null;
+              const result = reviewPrimitiveMirrorCopy(history, partId, mirror.reference, mirror.axis);
+              setReview(result.kind === "ready" ? { source: "mirror-copy", plan: result.plan, details: result } : null);
+              setNotice(result.kind === "ready" ? "" : result.kind === "same-position" ? "Parça merkezi zaten simetri düzleminde."
+                : result.kind === "bounds" ? "Kopyanın merkezi ±250 mm sınırını aşıyor."
+                : result.kind === "overlap" ? "Simetrik kopyanın dış sınırları bir parçayla çakışıyor."
+                : "Simetri için farklı bir referans ve bir eksen seç.");
+            }}>Simetrik kopyayı önizle</button>
+          {(mirror.axis || mirror.reference) && <button type="button" className="astral-pill" onClick={() => {
+            mirrorApply.current = null; setMirrorDraft(null); setNotice("");
+            if (review?.source === "mirror-copy") setReview(null);
+          }}>Simetri seçimini temizle</button>}
         </fieldset>}
         <details>
           <summary>Seçili parçanın kopyasını ekle</summary>
