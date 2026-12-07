@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T23:38:00.296437+00:00",
-  "git_commit": "2334bbaa12cdc685da0425764cfd5efe645d2c77",
+  "generated_at": "2026-12-07T00:06:29.056719+00:00",
+  "git_commit": "ec45a2e7160fd377d566af2b82aa2dafa3bb6638",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:7b170ea293e87aa73ad78f9fcb0dcd74ce947197375230bff95aac5d0b7ae35e",
+  "release_digest": "sha256:d58e6d972788cc9d10c7629f11e95dd6b513b864545b9feb2ed8c8c6c9d4bc00",
   "file_count": 741,
   "files": [
     {
@@ -442,7 +442,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalOrthographicEnvelope.tsx",
-      "sha256": "2bcd81df44083fa918765bb6811f3a49fd59a8089e4442d20c10a75c875cd7df"
+      "sha256": "aa84880b065524495eb22bf38f7b3b95177a9899948054f592f8c41ccbbdb1f8"
     },
     {
       "path": "aura-ui/src/components/localPanelIntent.ts",
@@ -898,7 +898,7 @@
     },
     {
       "path": "aura-ui/src/spatial/orthographicStill.ts",
-      "sha256": "6e1e54ea67b2ebe9b893191efe8ee2e4f9b8b02bf2951b620490b499838d4ce0"
+      "sha256": "a7bcf525a31e84caded28e52294da0176fe24122e59cc3e0704c34ad16e3948e"
     },
     {
       "path": "aura-ui/src/spatial/perforatedPlateProject.ts",

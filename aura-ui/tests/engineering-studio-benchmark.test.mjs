@@ -18,6 +18,9 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   const output = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "--experimental-strip-types", script], { encoding: "utf8" });
   const report = JSON.parse(output);
   assert.equal(report.comparedToAstra, false);
+  const duplicateView = report.results.find(t => t.id === "ES-039").actual;
+  assert.deepEqual(duplicateView.sameDecodedPicture, ["front", "side"]);
+  assert.equal(duplicateView.envelopeCreated, false);
   assert.deepEqual(report.results.find(t => t.id === "ES-045").actual, {
     positionsMs: [0, 1500, 3000], projectedFrames: 3, meshesUnchanged: 6, pathStoredSeparately: true,
   });

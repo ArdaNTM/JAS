@@ -38,6 +38,8 @@ export function OrthographicEnvelopeResult({ outcome, sample, sources = {} }: {
 }) {
   if (outcome.kind === "duplicate-still") return <p role="status">{viewLabel[outcome.first]} ve {viewLabel[outcome.repeated]} görünüşte
     aynı PNG kullanılmış. İki farklı açı için farklı görseller seç. Çevre kutusu oluşturulmadı.</p>;
+  if (outcome.kind === "duplicate-still-pixels") return <p role="status">{viewLabel[outcome.first]} ve {viewLabel[outcome.repeated]} görünüşte
+    farklı PNG dosyaları aynı görüntüyü içeriyor. İki farklı açı için farklı görseller seç. Çevre kutusu oluşturulmadı.</p>;
   if (outcome.kind === "still-comparison-unavailable") return <p role="status">Bu ortam PNG kaynaklarını karşılaştıramadı.
     Farklı açılardan elde ettiğin ölçüleri elle girebilirsin. Çevre kutusu oluşturulmadı.</p>;
   if (outcome.kind === "reference") return <p role="status">Bilinen referans uzunluğunu 1 ile 1.000 mm arasında gir.</p>;
@@ -65,7 +67,7 @@ export function OrthographicEnvelopeResult({ outcome, sample, sources = {} }: {
     {outcome.checkedViews?.length && <p>İkinci referansla tutarlılığı denetlendi: {outcome.checkedViews.map(id => viewLabel[id]).join(", ")}.
       {" "}Ölçek, ilk referanstan alındı; kesin ölçüm doğrulanmadı.</p>}
     <p>Görünmeyen yüzeyler, iç yapı, gerçek şekil ve ölçüm hatası bilinmiyor. Çizim üretim ölçüsü değildir.</p>
-    {!sample && Object.values(sources).some(Boolean) && <p>Yalnız birebir aynı PNG dosyaları ayırt edilir. Farklı dosyaların farklı açılardan çekildiği doğrulanmaz.</p>}
+    {!sample && Object.values(sources).some(Boolean) && <p>Birebir aynı dosyalar ve aynı boyutta aynı piksel değerlerini içeren görüntüler denetlenir. Kırpma, yeniden boyutlandırma ve kamera açıları doğrulanmaz.</p>}
   </section>;
 }
 

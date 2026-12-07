@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
+import { withOrthographicPngFixture } from "../benchmarks/ortho-png-fixture.mjs";
 import { estimateOrthographicInputs, measureStillRegion, readOrthographicStill } from "../src/spatial/orthographicStill.ts";
 import { DEMO_VIEWS, estimateOrthographicEnvelope } from "../src/spatial/orthographicEnvelope.ts";
 
@@ -63,8 +64,41 @@ test("byte-identical PNG sources cannot pretend to be three views; names and equ
   }).kind, "still-comparison-unavailable");
   assert.equal(estimateOrthographicInputs(20, DEMO_VIEWS, {}, {
     front: view.source, side: different.source,
-  }).kind, "envelope");
+  }).kind, "still-comparison-unavailable");
   assert.equal(estimateOrthographicInputs(20, DEMO_VIEWS, {}, {}).kind, "envelope");
+});
+
+test("different encodings of identical visible pixels do not become independent views", () => withOrthographicPngFixture(async fixture => {
+  const { first, sameView, differentView, decode, reads, canvases, closed } = fixture;
+  const signal = () => new AbortController().signal;
+  const sources = [];
+  for (const file of [first, sameView, differentView]) {
+    const result = await readOrthographicStill(file, signal(), decode);
+    assert.equal(result.kind, "ready");
+    sources.push(result.source);
+  }
+  const [a, b, c] = sources;
+  assert.notEqual(a.fingerprint, b.fingerprint);
+  assert.match(a.pixelFingerprint, /^[0-9a-f]{64}$/);
+  assert.equal(a.pixelFingerprint, b.pixelFingerprint);
+  assert.notEqual(a.pixelFingerprint, c.pixelFingerprint);
+  assert.deepEqual(estimateOrthographicInputs(20, DEMO_VIEWS, {}, { front: a, side: b, top: c }), {
+    kind: "duplicate-still-pixels", first: "front", repeated: "side",
+  });
+  assert.equal(estimateOrthographicInputs(20, DEMO_VIEWS, {}, { front: a, side: c }).kind, "envelope");
+  assert.deepEqual(reads, Array.from({ length: 3 }, () => [[0, 64], [64, 64], [128, 2]]).flat());
+  assert.equal(closed(), 3);
+  assert.ok(canvases.every(canvas => canvas.width === 0 && canvas.height === 0));
+}));
+test("cancelling comparison releases the bitmap and canvas without accepting a stale digest", async () => {
+  const controller = new AbortController();
+  await withOrthographicPngFixture(async ({ first, decode, reads, closed, canvases }) => {
+    const outcome = await readOrthographicStill(first, controller.signal, decode);
+    assert.equal(outcome.kind, "cancelled");
+    assert.deepEqual(reads, [[0, 64]]);
+    assert.equal(closed(), 1);
+    assert.equal(canvases[0].width, 0);
+  }, () => controller.abort());
 });
 
 test("actual Vite entry renders source labeling, bounded projection overlay and no implicit source", async () => {
@@ -81,6 +115,11 @@ test("actual Vite entry renders source labeling, bounded projection overlay and 
     assert.match(duplicate, /aynı PNG kullanılmış/);
     assert.match(duplicate, /Çevre kutusu oluşturulmadı/);
     assert.doesNotMatch(duplicate, /<svg/);
+    const samePixels = renderToStaticMarkup(React.createElement(OrthographicEnvelopeResult, {
+      outcome: { kind: "duplicate-still-pixels", first: "front", repeated: "side" }, sample: false,
+    }));
+    assert.match(samePixels, /farklı PNG dosyaları aynı görüntüyü içeriyor/);
+    assert.doesNotMatch(samePixels, /<svg/);
     const { StillRegionOverlay } = await server.ssrLoadModule("/src/components/OrthographicStillRegion.tsx");
     const render = (component, props) => renderToStaticMarkup(React.createElement(component, props));
     assert.match(render(Panel), /Dosya bu cihazda kalır/);
