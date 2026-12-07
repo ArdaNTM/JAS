@@ -1,3 +1,4 @@
+import { readSilhouetteProject, serializeSilhouetteProject } from "../src/spatial/silhouetteVolumeProject.ts";
 import { parseSilhouetteScale, readSilhouettePng, reconstructSilhouettes, trimSilhouetteVolume } from "../src/spatial/orthographicSilhouette.ts";
 import { makeSilhouetteVolumeMesh } from "../src/spatial/silhouetteVolumeMesh.ts";
 import { decodeSilhouetteFixture, silhouetteFixtureSet } from "./silhouette-png-fixture.mjs";
@@ -75,6 +76,43 @@ const areaSet = new Set(["metin", "ses", "düzenleme", "montaj", "geometri", "g�
 const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 
 const cases = {
+  async "ES-093"() {
+    const sources = {};
+    for (const [view, file] of Object.entries(silhouetteFixtureSet())) {
+      const result = await readSilhouettePng(file, new AbortController().signal, decodeSilhouetteFixture, bitmap => bitmap.rgba);
+      assert.equal(result.kind, "ready"); sources[view] = result.mask;
+    }
+    const encoded = serializeSilhouetteProject(sources, 2.5, 2);
+    assert.ok(encoded);
+    const file = new Blob([encoded]);
+    const opened = await readSilhouetteProject(file, new AbortController().signal);
+    assert.equal(opened.kind, "ready");
+    assert.deepEqual(opened.project.sources, sources);
+    assert.equal(opened.project.cutLayers, 2);
+    const revised = trimSilhouetteVolume(opened.project.original, 3);
+    const restored = opened.project.original;
+    assert.deepEqual([opened.project.applied.filled.length, revised.filled.length, restored.filled.length], [8,10,12]);
+    const old = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const models = [];
+      for (const volume of [opened.project.applied, revised, restored]) {
+        const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(makeSilhouetteVolumeMesh(volume)), "");
+        const bounds = new Box3().setFromObject(scene).getSize(new Vector3()).toArray()
+          .map(m => Math.round(m * 1e6) / 1000);
+        let mesh; scene.traverse(node => { if (node.isMesh) mesh = node; });
+        models.push({ bounds, triangles: mesh.geometry.index.count / 3 });
+      }
+      assert.deepEqual(models.map(model => model.bounds), [[10,5,7.5], [10,7.5,7.5], [10,10,7.5]]);
+      assert.deepEqual(models.map(model => model.triangles), [64,76,88]);
+      assert.equal(await file.text(), encoded);
+      return { cellMm: opened.project.cellMm, fileBytes: file.size, unchangedSourceMasks: true,
+        layers: [2,3,5], counts: [8,10,12], models };
+    } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+  },
   async "ES-036"() {
     const sources = {};
     for (const [view, file] of Object.entries(silhouetteFixtureSet())) {

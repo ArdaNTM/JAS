@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T05:38:33.682700+00:00",
-  "git_commit": "8a79a1953b0107f1baf242a9bc6d118af906fcec",
+  "generated_at": "2026-12-07T06:06:46.353817+00:00",
+  "git_commit": "13f77a306508e45fcc350c3d488eba8356070dbe",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:887c79f9e879443a3744c9b4388c27e6bb063e5824caa5deeb0306fc40984e6c",
-  "file_count": 754,
+  "release_digest": "sha256:9ed37d7de3efdac1be0faf569d50bb17fcdd876a1027a4b05b69f2ebca799d88",
+  "file_count": 755,
   "files": [
     {
       "path": ".gitattributes",
@@ -486,7 +486,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalSilhouetteVolume.tsx",
-      "sha256": "54732ced68558dc93e245d1a87f492dff93072733a48fa76fb00ce79285aaedf"
+      "sha256": "43889e19b64416a9666a0e12dd9c446ea288c8063f6a834ffaa68a4b169f4d5f"
     },
     {
       "path": "aura-ui/src/components/LocalStackedShelf.tsx",
@@ -1019,6 +1019,10 @@
     {
       "path": "aura-ui/src/spatial/silhouetteVolumeMesh.ts",
       "sha256": "2dc78d47680c3fdadd32ec2cdfc6bf0456389dbb20d2a88baaf056f893949732"
+    },
+    {
+      "path": "aura-ui/src/spatial/silhouetteVolumeProject.ts",
+      "sha256": "f05892c8259fba80f1b0fd2c5af308ec8a8dc7062858a80f0e318c53b30310f7"
     },
     {
       "path": "aura-ui/src/spatial/stackedShelfBrief.ts",
