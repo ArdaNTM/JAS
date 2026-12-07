@@ -22,9 +22,11 @@ type Panel = {
   id: string; displayId: number; x: number; y: number;
   title: string; kind: string; copy: string; media: MediaAsset | null;
 };
+type ScreenArea = { x: number; y: number; width: number; height: number };
 type Scene = {
   displayId: number; primary: boolean; interactive: boolean;
-  bounds: { x: number; y: number; width: number; height: number } | null;
+  bounds: ScreenArea | null;
+  workArea?: ScreenArea | null;
   panels: Panel[]; regions: Region[]; displayRevision: number; regionsOutdated?: boolean;
 };
 type HUDDesktop = {
@@ -363,6 +365,12 @@ export default function HudOverlay() {
   const stopDrag = () => { void window.auraDesktop?.hudDragEnd?.(); };
 
   const isPrimary = Boolean(scene?.primary);
+  const workArea = scene?.workArea ?? scene?.bounds;
+  const bounds = scene?.bounds;
+  const workAreaInsets = workArea && bounds ? {
+    right: bounds.x + bounds.width - workArea.x - workArea.width,
+    bottom: bounds.y + bounds.height - workArea.y - workArea.height,
+  } : null;
   const recentPanel = scene?.panels.at(-1);
   function focusRecentPanel() {
     if (!scene?.primary || !scene.interactive || !recentPanel) return;
@@ -426,7 +434,8 @@ export default function HudOverlay() {
       aria-labelledby={`hud-panel-heading-${panel.id}`}
       style={{ left: panel.x - (scene?.bounds?.x ?? 0),
         top: panel.y - (scene?.bounds?.y ?? 0),
-        maxHeight: Math.max(0, (scene?.bounds?.height ?? 145) - (panel.y - (scene?.bounds?.y ?? 0)) - 8) }}>
+        maxWidth: workArea ? Math.max(0, workArea.width - 16) : undefined,
+        maxHeight: Math.max(0, workArea ? workArea.y + workArea.height - panel.y - 8 : 145) }}>
       <header className={scene?.interactive ? "can-drag" : ""}
         onPointerDown={e => startDrag(e, panel.id)}
         onPointerUp={stopDrag} onPointerCancel={stopDrag}
@@ -462,7 +471,11 @@ export default function HudOverlay() {
     </article>)}
     <span className="sr-only" role="status">{scene?.interactive ? panelNotice : ""}</span>
     <div className="hud-hint">CTRL + ALT + H · {scene?.interactive ? "ETKİLEŞİM AÇIK" : "TIKLAMA MASAÜSTÜNE GEÇER"}</div>
-    {isPrimary && scene?.interactive && <section className="hud-command" aria-label="AURA masaüstü denetimleri">
+    {isPrimary && scene?.interactive && <section className="hud-command" aria-label="AURA masaüstü denetimleri"
+      style={workArea && workAreaInsets ? {
+        right: workAreaInsets.right + 8, bottom: workAreaInsets.bottom + 8,
+        maxWidth: Math.max(0, workArea.width - 16), maxHeight: Math.max(0, workArea.height - 16),
+      } : undefined}>
       <header><strong>AURA / Masaüstü denetimleri</strong>
         <button type="button" ref={closeDeck} aria-label="Masaüstü denetimlerini kapat"
           onClick={() => void window.auraDesktop?.hudSetInteractive?.(false)}>Kapat</button></header>

@@ -185,6 +185,31 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   screen.emit("display-metrics-changed");
   assert.equal(call("get-scene", right).regions.length, 0, "scale change also invalidates existing markers");
   assert.equal(call("set-regions", right, regions, changed), false);
+  const scaleRevision = call("get-scene", right).displayRevision;
+  assert.equal(call("set-regions", right, regions, scaleRevision), true);
+  // A left and bottom work-area reservation uses screen DIP, not viewport-relative pixels.
+  listed[0] = { ...listed[0], workArea: { x: -380, y: 120, width: 380, height: 220 } };
+  screen.emit("display-metrics-changed");
+  const taskbarScene = call("get-scene", right);
+  assert.equal(taskbarScene.displayRevision, scaleRevision, "work area alone does not remap screen findings");
+  assert.equal(taskbarScene.regions.length, 1);
+  assert.equal(taskbarScene.workArea.x, -380);
+  assert.equal(right.getBounds().x, -420, "overlay still covers full primary display");
+  assert.ok(taskbarScene.panels[0].x >= -372);
+  assert.ok(taskbarScene.panels[0].y + 145 <= 332);
+  cursor = { x: taskbarScene.panels[0].x + 5, y: taskbarScene.panels[0].y + 5 };
+  assert.equal(call("drag-start", right, panelId), true);
+  cursor = { x: -419, y: 388 };
+  dragTick();
+  assert.equal(call("get-scene", right).panels[0].x, -372);
+  assert.equal(call("get-scene", right).panels[0].y, 187);
+  call("drag-end", right);
+  const newPanel = call("publish-panel", right, { title: "Hazır çalışma" });
+  // New managed placements on this topology cannot enter the primary work-area gutter.
+  const newlyPlaced = windows.flatMap(win => win.isDestroyed() ? [] : [...call("get-scene", win).panels])
+    .find(panel => panel.id === newPanel);
+  assert.equal(newlyPlaced.displayId, 3);
+  assert.ok(newlyPlaced.x >= 8);
   assert.equal(windows.at(-1).ignores, false, "new monitor retains current interaction mode");
   assert.equal(call("dismiss-panel", right, panelId), true);
   assert.equal(call("get-scene", right).panels.length, 0);
