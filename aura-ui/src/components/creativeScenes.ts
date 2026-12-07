@@ -325,7 +325,8 @@ function makeRoom(request: string, deskSide: DeskSide = "right") {
 }
 
 function makeLamp(request: string, state?: LampSceneState) {
-  const { color, scale, shadeWidth, bodyLength, separated } = lampRenderStyle(request, state);
+  const style = lampRenderStyle(request, state);
+  const { color, scale, shadeWidth, bodyLength, separated } = style;
   const shadeRatio = shadeWidth * 100 / SHADE_WIDTH.standard;
   const model = group("Masa lambası konsepti");
   const shade = group("Abajur"), stem = group("Gövde"), base = group("Taban");
@@ -339,6 +340,9 @@ function makeLamp(request: string, state?: LampSceneState) {
     return mesh;
   };
   const finish = mat(color), steel = mat(0x475568, .55), warm = mat(0xffe6bc);
+  if ("finish" in style && style.finish) {
+    finish.setValues(style.finish === "matte" ? { roughness: .82, metalness: 0 } : { roughness: .26, metalness: .83 });
+  }
   cylinder(base, steel, .42, .48, .13, -.83);
   cylinder(base, finish, .40, .42, .045, -.75);
   // The collar-side endpoint stays fixed; only this decorative shaft changes.
