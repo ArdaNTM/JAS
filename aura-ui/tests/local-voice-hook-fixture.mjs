@@ -21,7 +21,7 @@ const accepted = body => ({ ok: true, json: async () => ({ speech_request_id: bo
 export const flush = () => new Promise(resolve => setImmediate(resolve));
 
 export function mountVoice({ clock = performance, BlobType = Blob, sherpa = false, onTranscript = () => assert.fail("unexpected recognition") } = {}) {
-  let hookIndex = 0, stream, micStarts = 0, micStops = 0, captureCloses = 0, cancels = 0, pendingPost, pendingReadiness, pendingStartPost, pendingMedia, pendingWorklet, pendingRecognition;
+  let hookIndex = 0, stream, micStarts = 0, micStops = 0, captureCloses = 0, cancels = 0, pendingPost, pendingReadiness, pendingStartPost, pendingMedia, pendingWorklet, pendingRecognition, pendingPcm;
   let nextId = 0, committed = false, callback, rms = 0;
   const capturedStreams = [], recorderStreams = [], recorders = [], worklets = [], gains = [];
   const values = [], effects = [], cleanups = [], requests = [], buffers = [], states = [];
@@ -95,6 +95,11 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
       pendingStartPost = undefined;
       await wait.promise;
     }
+    if (path.endsWith("/pcm") && pendingPcm) {
+      const wait = pendingPcm; pendingPcm = undefined;
+      const result = await wait.promise;
+      return { ok: true, json: async () => result };
+    }
     if (path.endsWith("/audio") && pendingRecognition) {
       const wait = pendingRecognition; pendingRecognition = undefined;
       const transcript = await wait.promise;
@@ -123,9 +128,9 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
   const crypto = { randomUUID: () => "00000000-0000-0000-0000-" + String(++nextId).padStart(12, "0") };
   const module = { exports: {} };
   new Function("require", "module", "exports", "navigator", "EventSource", "AudioContext", "MediaRecorder", "AudioWorkletNode", "fetch",
-    "crypto", "requestAnimationFrame", "cancelAnimationFrame", "performance", "Blob", outputText)(
+    "crypto", "window", "requestAnimationFrame", "cancelAnimationFrame", "performance", "Blob", outputText)(
     require, module, module.exports, navigator, EventSource, AudioContext, MediaRecorder, AudioWorkletNode, request,
-    crypto, next => { callback = next; return 1; }, () => {}, clock, BlobType,
+    crypto, globalThis.window ?? { dispatchEvent() {} }, next => { callback = next; return 1; }, () => {}, clock, BlobType,
   );
   function render() {
     hookIndex = 0;
@@ -140,6 +145,7 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
   return {
     render, stream, requests, buffers, states, capturedStreams, recorderStreams, recorders, worklets, gains,
     microphoneFrame(energy) { rms = energy; callback(); },
+    holdPcm() { pendingPcm = deferred(); return pendingPcm; },
     holdRecognition() { pendingRecognition = deferred(); return pendingRecognition; },
     holdWorklet() { pendingWorklet = deferred(); return pendingWorklet; },
     holdReadiness() { pendingReadiness = deferred(); return pendingReadiness; },
