@@ -258,12 +258,46 @@ function assemble(root: RecordValue, meshes: PrimitiveSource[][]): Pick<LocalGlb
 
 export class LocalGlbPlacementError extends Error {}
 
+type CopyDisplacement = { axis: 0 | 1 | 2; metres: number };
+export type LocalGlbCopyReview = Readonly<{
+  origin: readonly number[]; min: readonly number[]; max: readonly number[];
+}>;
+const copyReviews = new WeakMap<LocalGlbCopyReview, { placement: LocalGlbInstance; displacement: CopyDisplacement }>();
+
+export function reviewLocalGlbCopy(
+  placement: LocalGlbInstance, axis: string, distance: string,
+): LocalGlbCopyReview | null {
+  const axes = ["X", "Y", "Z"];
+  const index = axes.indexOf(axis);
+  if (index < 0 || !/^[+-]?\d{1,4}(?:[.,]\d{1,2})?$/u.test(distance) ||
+      !placementSources.has(placement) || placement.totalTriangles > MAX_PLACEMENT_EXPORT_TRIANGLES) return null;
+  const metres = Number(distance.replace(",", ".")) / 1000;
+  if (!Number.isFinite(metres) || !metres || Math.abs(metres) > 5) return null;
+  const shift = (values: Point) => values.map((value, i) => value + (i === index ? metres : 0));
+  const origin = shift(placement.origin), min = shift(placement.bounds.min), max = shift(placement.bounds.max);
+  if ([...origin, ...min, ...max].some(x => !Number.isFinite(x) || Math.abs(x) > 1e9) ||
+      origin[index] === placement.origin[index]) return null;
+  const review = Object.freeze({ origin: Object.freeze(origin), min: Object.freeze(min), max: Object.freeze(max) });
+  copyReviews.set(review, { placement, displacement: { axis: index as 0 | 1 | 2, metres } });
+  return review;
+}
+
+export function exportReviewedGlbCopy(placement: LocalGlbInstance, review: LocalGlbCopyReview): ArrayBuffer {
+  const scope = copyReviews.get(review);
+  if (!scope || scope.placement !== placement) throw new LocalGlbPlacementError("Bu önizleme artık seçili yerleşime ait değil.");
+  return encodeLocalGlbPlacement(placement, scope.displacement);
+}
+
+export function exportLocalGlbPlacement(placement: LocalGlbInstance): ArrayBuffer {
+  return encodeLocalGlbPlacement(placement);
+}
+
 /**
  * Export only the reviewed placement's referenced positions and winding.
  * Bake the composed linear transform (including shear) into local positions,
  * retaining the exact origin as a numeric node translation.
  */
-export function exportLocalGlbPlacement(placement: LocalGlbInstance): ArrayBuffer {
+function encodeLocalGlbPlacement(placement: LocalGlbInstance, displacement?: CopyDisplacement): ArrayBuffer {
   const resolved = placementSources.get(placement);
   if (!resolved || resolved.source.part.totalTriangles > MAX_PLACEMENT_EXPORT_TRIANGLES) {
     throw new LocalGlbPlacementError("Bu yerleşim ayrı GLB kopyası için desteklenen sınırın dışında.");
@@ -271,6 +305,7 @@ export function exportLocalGlbPlacement(placement: LocalGlbInstance): ArrayBuffe
   const { source, transform } = resolved;
   const e = transform.elements;
   const origin = [e[12], e[13], e[14]];
+  if (displacement) origin[displacement.axis] += displacement.metres;
   const determinant = transform.determinant();
   if (!Number.isFinite(determinant) || determinant === 0) {
     throw new LocalGlbPlacementError("Bu yerleşimin dönüşümü ayrı GLB kopyası için geçerli değil.");

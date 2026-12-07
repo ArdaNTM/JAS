@@ -335,3 +335,69 @@ test("late microphone permission cannot replace the voice or geometry being revi
 
 
 test("a separate copy from an applied 3D project keeps only its chosen current placement", checkScopedGlbCopy);
+
+test("a reviewed signed millimetre offset moves only a newly downloaded placement", async () => {
+  const local = placedFixture(), original = local.slice(0);
+  const downloads = [], render = mountPreview(downloads), nodes = type => all(render(), n => n.type === type);
+  const button = title => nodes("button").find(value => content(value) === title)?.props.onClick;
+  const select = id => nodes("select")[0].props.onChange({ currentTarget: { value: id } });
+  const input = value => nodes("input").find(n => n.props.inputMode === "decimal").props.onChange({ currentTarget: { value } });
+  const preview = "Yeni konumu önizle", download = "Taşınmış kopyayı GLB olarak indir";
+  const file = new File([local], "iki-yerlesim.glb");
+  nodes("input")[0].props.onChange({ currentTarget: { files: [file], value: "seçildi" } });
+  button("Seçtiğim GLB’yi yerelde aç")();
+  await new Promise(resolve => setImmediate(resolve));
+  select("1:0");
+  assert.equal(button(download), undefined);
+  input("0");
+  button(preview)();
+  assert.equal(button(download), undefined);
+  nodes("select")[1].props.onChange({ currentTarget: { value: "Y" } });
+  input("-125,50");
+  button(preview)();
+  assert.match(content(render()), /Yeni başlangıç noktası: 10 \/ 2,8745 \/ 0 m/u);
+  assert.equal(downloads.length, 0);
+  const stale = button(download);
+  input("-200");
+  stale();
+  assert.equal(downloads.length, 0);
+  assert.equal(button(download), undefined);
+  input("-125,50");
+  button(preview)();
+  const retired = button(download);
+  select("2:0");
+  retired();
+  assert.equal(downloads.length, 0);
+  select("1:0");
+  nodes("select")[1].props.onChange({ currentTarget: { value: "Y" } });
+  input("-125,50");
+  button(preview)();
+  const hidden = button(download);
+  render(false);
+  hidden();
+  assert.equal(downloads.length, 0);
+  button(preview)();
+  button(download)();
+  assert.equal(downloads.length, 1);
+  assert.equal(downloads[0].name, "aura-yerlesim-tasinmis-2-1.glb");
+  const { scene } = await new GLTFLoader().parseAsync(await downloads[0].blob.arrayBuffer(), "");
+  scene.updateMatrixWorld(true);
+  assert.equal(scene.children.length, 1);
+  const mesh = scene.children[0];
+  const positions = mesh.geometry.getAttribute("position"), index = mesh.geometry.getIndex();
+  near(mesh.getWorldPosition(new Vector3()).toArray(), [10, 2.8745, 0]);
+  const expected = [[10, 2.8745, 0], [10, 4.8745, 0], [9, 2.8745, 1]];
+  for (let i=0; i<index.count; i++) near(new Vector3().fromBufferAttribute(positions, index.getX(i)).applyMatrix4(mesh.matrixWorld).toArray(), expected[i]);
+  assert.deepEqual(await file.arrayBuffer(), original);
+  assert.equal(readLocalGlbModel(original).instances.length, 2);
+});
+
+test("translation refuses forged or cross-placement review and unbounded values", () => {
+  const [a,b] = readLocalGlbModel(placedFixture()).instances;
+  for (const n of ["0", "5000.01", "-5001", "1e2", "5.555", " 3", "10001"])
+    assert.equal(decoder.reviewLocalGlbCopy(a, "Y", n), null);
+  const proposal = decoder.reviewLocalGlbCopy(a, "Y", "-125,50");
+  assert.ok(proposal);
+  assert.throws(() => decoder.exportReviewedGlbCopy(a, {...proposal}), /önizleme/u);
+  assert.throws(() => decoder.exportReviewedGlbCopy(b, proposal), /önizleme/u);
+});
