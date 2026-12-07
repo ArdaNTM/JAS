@@ -60,9 +60,10 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
       timeoutUpdates++;
     }
   };
-  let i = 0, j = 0, directive;
+  let i = 0, j = 0, directive, layout;
   const react = {
     useCallback: fn => fn,
+    useLayoutEffect(effect) { layout = effect; },
     useEffect(work, dependencies) {
       // Only execute the lease clock effect; no EventSource/OS bridge starts.
       if (dependencies.length !== 2 || dependencies[0] === watched) return;
@@ -114,7 +115,7 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
       } };
     },
   });
-  const render = () => { i = j = 0; return app.default(); };
+  const render = () => { i = j = 0; const element = app.default(); layout?.(); return element; };
   let output = render();
   assert.match(show(output), /Model tahmini · Doğrulanmadı/);
   assert.match(show(output), /Doğrulayıcı: Tarama hatası/);
@@ -262,7 +263,13 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   moveResult = Promise.resolve(true);
   button(secondary, "2 numaralı ekrana taşı (ana ekran)").props.onClick({ currentTarget: closingButton, detail: 0 });
   await flush();
-  assert.equal(focused, sourceHeading, "secondary returns focus locally without foregrounding target window");
+  render();
+  assert.equal(focused, closingButton, "acknowledgment alone cannot move focus before the panel leaves");
+  closingButton.isConnected = false; focused = body;
+  state[0] = { ...state[0], panels: [] };
+  button(secondary, "En son panele git").props.ref.current = null; // No local panels remain.
+  render();
+  assert.equal(focused, sourceHeading, "last secondary panel returns to local landmark");
   assert.deepEqual(moves.at(-1), ["vision", 880004]);
   state[0] = { ...scene, otherDisplays: [third], interactive: false };
   assert.equal(button(render(), "3 numaralı ekrana taşı"), null);
@@ -299,6 +306,53 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   assert.equal(button(render(), "En son panele git"), null);
   state[0] = { ...state[0], interactive: true, panels: [foreignPanel] };
   assert.equal(find(render(), node => node.props["aria-label"] === "Bu ekrandaki açık paneller"), null);
+  // Local close or transfer returns focus to the remaining chooser only after commit.
+  const surviving = { focus() { focused = this; } };
+  const detached = { isConnected: true };
+  const reopenLocal = () => { state[0] = { ...scene, primary: false, otherDisplays: [mainDisplay], panels: [scene.panels[0], secondPanel] }; return render(); };
+  for (const action of ["close", "move"]) {
+    const localActions = reopenLocal();
+    (button(localActions, "En son panele git") ?? button(localActions, "Seçilen panele git")).props.ref.current = surviving;
+    const trigger = action === "close"
+      ? find(localActions, node => node.type === "button" && node.props["aria-label"] === "Kapat Mavi ev")
+      : button(localActions, "2 numaralı ekrana taşı (ana ekran)");
+    let finish;
+    if (action === "close") dismissResult = new Promise(resolve => { finish = resolve; });
+    else moveResult = new Promise(resolve => { finish = resolve; });
+    detached.isConnected = true; focused = detached;
+    trigger.props.onClick({ currentTarget: detached, detail: 0 });
+    if (action === "move") {
+      // Reverse event order: the removal arrives while confirmation is pending.
+      state[0] = { ...state[0], panels: [secondPanel] };
+      detached.isConnected = false; focused = body;
+      render();
+      assert.equal(focused, body);
+    }
+    finish(true);
+    await flush();
+    if (action === "close") {
+      render();
+      assert.equal(focused, detached);
+      state[0] = { ...state[0], panels: [secondPanel] };
+      detached.isConnected = false; focused = body;
+    }
+    render();
+    assert.equal(focused, surviving, "a local chooser survives close/transfer, no target window activation");
+  }
+  const localActions = reopenLocal();
+  let confirmAfterPassive;
+  dismissResult = new Promise(resolve => { confirmAfterPassive = resolve; });
+  detached.isConnected = true; focused = detached;
+  find(localActions, node => node.type === "button" && node.props["aria-label"] === "Kapat Mavi ev")
+    .props.onClick({ currentTarget: detached, detail: 0 });
+  state[0] = { ...state[0], interactive: false, panels: [secondPanel] };
+  detached.isConnected = false; focused = body;
+  render();
+  state[0] = { ...state[0], interactive: true };
+  confirmAfterPassive(true);
+  await flush();
+  render();
+  assert.equal(focused, body, "a delayed success cannot pull focus after a passive session");
   secondaryHeading.props.ref(null);
   firstOnSecond.props.ref(null);
   state[0] = scene;

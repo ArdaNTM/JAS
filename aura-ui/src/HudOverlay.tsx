@@ -1,6 +1,6 @@
 import OneWayRecordControl from "./components/OneWayRecordControl";
 import ContinuousListenControl from "./components/ContinuousListenControl";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
@@ -25,6 +25,7 @@ type Panel = {
 };
 const panelDirections = [["left", "Sola"], ["right", "Sağa"], ["up", "Yukarı"], ["down", "Aşağı"]] as const;
 type PanelDirection = typeof panelDirections[number][0];
+type SecondaryFocusRequest = { source: HTMLButtonElement; panelId: string; displayId: number; confirmed: boolean };
 type DisplayChoice = { id: number; number: number; primary: boolean };
 type ScreenArea = { x: number; y: number; width: number; height: number };
 type Scene = {
@@ -389,6 +390,24 @@ export default function HudOverlay() {
     : trusted.remaining <= 0 ? "depleted" : null;
   const activeSession = inactiveReason ? null : trusted;
   const [panelNotice, setPanelNotice] = useState("");
+  const secondaryFocusRequest = useRef<SecondaryFocusRequest | null>(null);
+  const [secondaryFocusRevision, setSecondaryFocusRevision] = useState(0);
+  useLayoutEffect(() => {
+    const request = secondaryFocusRequest.current;
+    if (!request) return;
+    if (!scene?.interactive || scene.primary || scene.displayId !== request.displayId) {
+      secondaryFocusRequest.current = null;
+      return;
+    }
+    if (!request.confirmed ||
+        scene.panels.some(panel => panel.id === request.panelId && panel.displayId === request.displayId)) return;
+    secondaryFocusRequest.current = null;
+    const { source } = request;
+    if (document.hasFocus() &&
+        (document.activeElement === source || (!source.isConnected && document.activeElement === document.body))) {
+      (jumpButton.current ?? overlayIdentity.current)?.focus();
+    }
+  }, [scene, secondaryFocusRevision]);
   async function nudgePanel(panel: Panel, direction: PanelDirection) {
     if (!scene?.interactive || scene.displayId !== panel.displayId ||
         pendingPanelActions.current.has(panel.id)) return;
@@ -408,6 +427,9 @@ export default function HudOverlay() {
         (targetId !== undefined && !target)) return;
     const source = event.currentTarget;
     const keyboardOrAssistive = event.detail === 0;
+    const returnRequest = keyboardOrAssistive && !scene.primary
+      ? { source, panelId: panel.id, displayId: scene.displayId, confirmed: false } : null;
+    secondaryFocusRequest.current = returnRequest;
     pendingPanelActions.current.add(panel.id);
     setPanelNotice("");
     try {
@@ -417,11 +439,15 @@ export default function HudOverlay() {
       setPanelNotice(target === undefined ? `${panel.title} paneli kapatıldı.`
         : `${panel.title} paneli ${target.number} numaralı ekrana taşındı.`);
       // A late reply must never pull focus from a different control or window.
-      if (keyboardOrAssistive && document.hasFocus() &&
+      if (returnRequest && secondaryFocusRequest.current === returnRequest) {
+        returnRequest.confirmed = true;
+        setSecondaryFocusRevision(revision => revision + 1);
+      } else if (!returnRequest && keyboardOrAssistive && document.hasFocus() &&
           (document.activeElement === source || (!source.isConnected && document.activeElement === document.body))) {
         (closeDeck.current ?? overlayIdentity.current)?.focus();
       }
     } catch {
+      if (returnRequest && secondaryFocusRequest.current === returnRequest) secondaryFocusRequest.current = null;
       setPanelNotice(target === undefined ? "Panel kapatılamadı. Bu ekrandaki açık panelleri kontrol et."
         : "Panel taşınamadı. Hedef ekranın bağlı olduğunu kontrol et.");
     } finally { pendingPanelActions.current.delete(panel.id); }
