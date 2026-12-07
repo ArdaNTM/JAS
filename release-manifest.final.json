@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T04:39:49.884250+00:00",
-  "git_commit": "8ea1e5a00e28b5547e4721a09206d85ae081aaef",
+  "generated_at": "2026-12-07T05:05:20.022749+00:00",
+  "git_commit": "ca58c0bcecdd394fba29a303fd539d4687dc99eb",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:3f53b315d3755adea5c3b689e56af534c5431d9f030780432820e8d919613ab4",
-  "file_count": 751,
+  "release_digest": "sha256:ce0cb251e0e448bd6f60b13aae8f65bedff71ae3d63ba2ed02a276c5f7164ed5",
+  "file_count": 752,
   "files": [
     {
       "path": ".gitattributes",
@@ -566,7 +566,7 @@
     },
     {
       "path": "aura-ui/src/components/SceneCameraPreview.tsx",
-      "sha256": "4095e3149e13b9d3dc2cf0a39f4aed7a2d8acd52c3eed7929b69cb961fd4f14c"
+      "sha256": "5bcac488d59f11fb521ea5f3a4e348ba75a79d0012f82e66dd54c46e9672f75e"
     },
     {
       "path": "aura-ui/src/components/sceneDrawingDensity.ts",
@@ -1007,6 +1007,10 @@
     {
       "path": "aura-ui/src/spatial/sceneInputOwnership.ts",
       "sha256": "ab7c87603626bdb7111ff844fcb7b9794d2aabe318f68ff4218b3e4e8b0bd6ed"
+    },
+    {
+      "path": "aura-ui/src/spatial/sceneMediaContinuity.ts",
+      "sha256": "6470028969d284d00dfd43ac7596cf9be3e9fec62c9dc55e504a7775534bb97f"
     },
     {
       "path": "aura-ui/src/spatial/stackedShelfBrief.ts",
