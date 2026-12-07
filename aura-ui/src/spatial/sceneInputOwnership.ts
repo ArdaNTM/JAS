@@ -64,14 +64,15 @@ export function createSceneInputOwnership() {
 }
 
 /** Inference can span a complete mouse drag; matching only "not dragging" is insufficient. */
-export function createSceneHandInputFence(currentEpoch: () => object | null, reset: () => void) {
+export function createSceneHandInputFence(currentEpoch: () => object | null, reset: (previous: object | null, current: object | null) => void) {
   let previous: object | null = null;
   let sampled: object | null = null;
   const sync = () => {
     const current = currentEpoch();
     if (current !== previous) {
+      const retired = previous;
       previous = current;
-      reset();
+      reset(retired, current);
     }
     return current;
   };
