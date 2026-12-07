@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import * as voice from "../src/spatial/primitiveVoicePlan.ts";
 import * as plan from "../src/spatial/localPrimitivePlan.ts";
 import * as project from "../src/spatial/primitivePlanProject.ts";
-import { checkPrimitiveMirroredAssembly, checkPrimitivePortableAssembly } from "../benchmarks/primitive-assembly-evidence.mjs";
+import { checkPrimitiveMirroredAssembly, checkPrimitivePortableAssembly, checkPrimitiveRelativeAxis } from "../benchmarks/primitive-assembly-evidence.mjs";
 
 const brief = [
   "Mavi kutu 30 × 14 × 20 mm; merkez 6,25 × 1 × 0 mm",
@@ -58,4 +59,35 @@ test("bounded portable history checks every snapshot and preserves the exact V1 
 test("production Turkish controls stage, retire and undo one mirrored operation; actual downloads reopen", checkPrimitiveMirroredAssembly);
 test("production project controls restore a mirror and its actual undo geometry from a local history copy", async () => {
   await checkPrimitivePortableAssembly();
+});
+
+test("relative translation uses hundredths and refuses zero, final overlap or out-of-range placement", () => {
+  const initial = make(brief.replace("50,1 × 13 × -4,25", "50,1 × 12 × -4,25"));
+  const move = (axis, raw, id = "parca-2") => plan.reviewPrimitiveAxisOffset(initial, id, axis, raw);
+  const review = move("X", "−3,17");
+  assert.equal(review.kind, "ready");
+  assert.deepEqual(review.plan.next[1].center, [46.93, 12, -4.25]);
+  assert.equal(review.plan.next[0], initial.current[0]);
+  assert.equal(review.plan.next[2], initial.current[2]);
+  assert.deepEqual(move("Y", "+0,01").plan.next[1].center, [50.1, 12.01, -4.25]);
+  assert.deepEqual(move("Z", "+0,01").plan.next[1].center, [50.1, 12, -4.24]);
+  assert.equal(move("X", "0").kind, "unchanged");
+  assert.equal(move("X", "0,001").kind, "offset");
+  assert.equal(move("X", "-43,85").kind, "overlap");
+  assert.equal(move("X", "200").kind, "bounds");
+  assert.equal(move("Q", "1").kind, "selection");
+});
+
+test("relative Turkish grammar requires one selected part, explicit axis and millimetres", () => {
+  const parse = voice.parsePrimitiveAxisOffsetText;
+  assert.deepEqual(parse("Hey AURA, lütfen seçili parçayı X ekseninde eksi üç virgül on yedi milimetre kaydır."), { axis: "X", distance: "-3,17" });
+  assert.deepEqual(parse("Seçili parçayı Y ekseninde artı 0,01 mm taşı"), { axis: "Y", distance: "0,01" });
+  for (const command of ["ikinci parçayı X ekseninde 2 mm kaydır", "seçili parçayı X ve Y ekseninde 2 mm kaydır",
+    "seçili parçayı X ekseninde 2 cm kaydır", "seçili parçayı X ekseninde 0 mm kaydır",
+    "seçili parçayı X ekseninde artı eksi 2 mm kaydır", "seçili parçayı X ekseninde 2 mm kaydır ve sil"])
+    assert.equal(parse(command), null);
+});
+
+test("production offset requires a scoped Turkish review; reopened GLBs show translation and undo", async () => {
+  await checkPrimitiveRelativeAxis();
 });

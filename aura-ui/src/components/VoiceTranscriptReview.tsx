@@ -4,7 +4,7 @@ import VoiceSelectionHandoff, { type VoiceSelectionDestination } from "./VoiceSe
 import ReviewedVoiceEdits from "./ReviewedVoiceEdits";
 import { focusReviewedEdit } from "../voice/reviewedWordEdits";
 import { parseShelfDimensionCommand, type ShelfDimensionCommand } from "../spatial/deskShelfCommand";
-import { canonicalReviewedPrimitivePlan, scopeReviewedPrimitiveVoicePart, parsePrimitiveFaceGapText, type ScopedFaceGapText, type ScopedPrimitiveVoicePart } from "../spatial/primitiveVoicePlan";
+import { canonicalReviewedPrimitivePlan, scopeReviewedPrimitiveVoicePart, parsePrimitiveFaceGapText, parsePrimitiveAxisOffsetText, type ScopedAxisOffsetText, type ScopedFaceGapText, type ScopedPrimitiveVoicePart } from "../spatial/primitiveVoicePlan";
 import type { PlanHistory } from "../spatial/localPrimitivePlan";
 import TranscriptTaskReview from "./TranscriptTaskReview";
 import { appendReviewedText, COMPOSER_TEXT_LIMIT, HUD_SHORTCUT_LABELS, readReviewedSelection, voiceHudShortcut, type ReviewedSelection, type ReviewedTranscript, type VoiceHudShortcut } from "../voice/reviewTranscript";
@@ -15,7 +15,7 @@ const CAPTURE_LABELS = {
   "full-duplex": "Çift yönlü ses",
 };
 
-export default function VoiceTranscriptReview({ pending, blocked, chatDraft, taskDraft, onChat, onTask, onDiscard, onShortcut, onShelfPreview, onStackedShelfPreview, onPrimitivePreview, primitiveRevisionBase, onPrimitivePartPreview, onFaceGapText, onSelection }: {
+export default function VoiceTranscriptReview({ pending, blocked, chatDraft, taskDraft, onChat, onTask, onDiscard, onShortcut, onShelfPreview, onStackedShelfPreview, onPrimitivePreview, primitiveRevisionBase, onPrimitivePartPreview, onFaceGapText, onAxisOffsetText, onSelection }: {
   pending: ReviewedTranscript;
   blocked: boolean;
   chatDraft: string;
@@ -29,6 +29,7 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
   onShelfPreview?: (edit: ShelfDimensionCommand) => void;
   primitiveRevisionBase?: PlanHistory | null;
   onPrimitivePartPreview?: (draft: ScopedPrimitiveVoicePart) => void;
+  onAxisOffsetText?: (draft: ScopedAxisOffsetText) => void;
   onFaceGapText?: (draft: ScopedFaceGapText) => void;
   onSelection?: (destination: VoiceSelectionDestination, part: string) => boolean;
 }) {
@@ -47,6 +48,7 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
   const primitivePlanReady = onPrimitivePreview && canonicalReviewedPrimitivePlan(reviewed) !== null;
   const primitivePart = primitiveRevisionBase && onPrimitivePartPreview
     ? scopeReviewedPrimitiveVoicePart(primitiveRevisionBase, reviewed) : null;
+  const axisOffset = onAxisOffsetText && parsePrimitiveAxisOffsetText(reviewed);
   const faceGap = onFaceGapText && parsePrimitiveFaceGapText(reviewed);
   const twoBoxes = (primitiveRevisionBase?.current?.filter(part => part.kind === "kutu").length ?? 0) >= 2;
   return (
@@ -87,6 +89,12 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
           <button type="button" className="astral-pill" disabled={blocked}
             onClick={() => onPrimitivePartPreview(primitivePart)}>Parça değişikliğini önizle</button>
         </>}
+        {axisOffset && primitiveRevisionBase?.current && onAxisOffsetText && <button type="button" className="astral-pill"
+          disabled={blocked} onClick={() => {
+            if (!blocked && reviewEditor.current?.isConnected && reviewEditor.current.value === reviewed)
+              onAxisOffsetText({ base: primitiveRevisionBase, text: reviewed });
+          }}>Eksen kaydırma metnini 3B düzenleyiciye al</button>}
+        {axisOffset && !primitiveRevisionBase?.current && <p role="status">Bu komut için önce güncel bir kompozisyon aç.</p>}
         {faceGap && primitiveRevisionBase && twoBoxes && onFaceGapText && <button type="button" className="astral-pill"
           disabled={blocked} onClick={() => { if (!blocked) onFaceGapText({ base: primitiveRevisionBase, text: reviewed }); }}>
           Yüzey aralığı metnini 3B düzenleyiciye al</button>}

@@ -44,7 +44,7 @@ test("studio is an actual dynamic module and remains mounted after first visit u
   const app = source("../src/App.tsx");
   assert.match(app, /lazy\(\(\) => import\("\.\/components\/LocalImageStudio"\)\)/);
   assert.doesNotMatch(app, /import (?:LocalDeskShelf|OfflinePhotoStudio|LocalPrimitivePlan) from/);
-  assert.match(app, /const closeDrawer = useCallback\(\(\) => \{\s*setStackedShelfVoice\(null\); setShelfVoiceInput\(null\); setPrimitiveVoiceInput\(null\); setPrimitiveVoicePart\(null\); setFaceGapText\(null\); setDrawer\(false\);/);
+  assert.match(app, /const closeDrawer = useCallback\(\(\) => \{\s*setAxisOffsetText\(null\);\s*setStackedShelfVoice\(null\); setShelfVoiceInput\(null\); setPrimitiveVoiceInput\(null\); setPrimitiveVoicePart\(null\); setFaceGapText\(null\); setDrawer\(false\);/);
   const drawer = source("../src/components/SystemDrawer.tsx");
   assert.match(drawer, /if \(!open\) setImageVisited\(false\);[\s\S]*?section === "image"\) setImageVisited\(true\)/);
   assert.match(drawer, /section === id \|\| imageVisited\) && <DrawerImageVisibility.Provider value=\{section === "image"\}>\s*<DeferredImageStudioBoundary>/);
