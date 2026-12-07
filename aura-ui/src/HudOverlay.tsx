@@ -1,7 +1,7 @@
 import OneWayRecordControl from "./components/OneWayRecordControl";
 import ContinuousListenControl from "./components/ContinuousListenControl";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
 import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
@@ -92,6 +92,8 @@ function usableLease(lease: HudScreenLease | null) {
 export default function HudOverlay() {
   const panelHeadings = useRef(new Map<string, HTMLHeadingElement>());
   const jumpButton = useRef<HTMLButtonElement>(null);
+  const closeDeck = useRef<HTMLButtonElement>(null);
+  const pendingDismissals = useRef(new Set<string>());
   const [scene, setScene] = useState<Scene | null>(null);
   const [connected, setConnected] = useState(false);
   const [topic, setTopic] = useState("Porsche 911");
@@ -369,6 +371,25 @@ export default function HudOverlay() {
   const inactiveReason = !trusted ? null : expired === trusted.token || trusted.until <= Date.now() ? "expired"
     : trusted.remaining <= 0 ? "depleted" : null;
   const activeSession = inactiveReason ? null : trusted;
+  const [panelNotice, setPanelNotice] = useState("");
+  async function dismissPanel(event: ReactMouseEvent<HTMLButtonElement>, panel: Panel) {
+    if (!scene?.interactive || scene.displayId !== panel.displayId || pendingDismissals.current.has(panel.id)) return;
+    const source = event.currentTarget;
+    const keyboardOrAssistive = event.detail === 0;
+    pendingDismissals.current.add(panel.id);
+    setPanelNotice("");
+    try {
+      if (await window.auraDesktop?.hudDismissPanel?.(panel.id) !== true) throw new Error("Panel is no longer available");
+      setPanelNotice(`${panel.title} paneli kapatıldı.`);
+      // A late reply must never pull focus from a different control or window.
+      if (keyboardOrAssistive && document.hasFocus() &&
+          (document.activeElement === source || (!source.isConnected && document.activeElement === document.body))) {
+        closeDeck.current?.focus();
+      }
+    } catch {
+      setPanelNotice("Panel kapatılamadı. Bu ekrandaki açık panelleri kontrol et.");
+    } finally { pendingDismissals.current.delete(panel.id); }
+  }
 
   return <div className={"hud-root hud-canvas" + (scanning ? " is-scanning" : "")}>
     <div className="hud-identity">
@@ -411,9 +432,9 @@ export default function HudOverlay() {
         onPointerUp={stopDrag} onPointerCancel={stopDrag}
         onLostPointerCapture={stopDrag}>
         <span>✧ {hudPanelLabel(panel.kind)}</span>
-        {scene?.interactive && <button onPointerDown={e => e.stopPropagation()}
+        {scene?.interactive && <button type="button" onPointerDown={e => e.stopPropagation()}
           aria-label={"Kapat " + panel.title}
-          onClick={() => void window.auraDesktop?.hudDismissPanel?.(panel.id)}>×</button>}
+          onClick={event => void dismissPanel(event, panel)}>×</button>}
       </header>
       <h2 className="hud-float-title" id={`hud-panel-heading-${panel.id}`}
         tabIndex={scene?.interactive ? -1 : undefined}
@@ -439,10 +460,12 @@ export default function HudOverlay() {
       <footer>{panel.kind.startsWith("vision") ? "Model tahmini · Doğrulanmadı" :
         panel.kind === "briefing" ? "Kayıtlı görev durumu · Salt okunur" : panel.media ? "Kaynak görsel · Katkı bilgisi yukarıda" : "Temsili gösterim · Kaynak görsel bulunamadı"}</footer>
     </article>)}
+    <span className="sr-only" role="status">{scene?.interactive ? panelNotice : ""}</span>
     <div className="hud-hint">CTRL + ALT + H · {scene?.interactive ? "ETKİLEŞİM AÇIK" : "TIKLAMA MASAÜSTÜNE GEÇER"}</div>
     {isPrimary && scene?.interactive && <section className="hud-command" aria-label="AURA masaüstü denetimleri">
       <header><strong>AURA / Masaüstü denetimleri</strong>
-        <button type="button" onClick={() => void window.auraDesktop?.hudSetInteractive?.(false)}>Kapat</button></header>
+        <button type="button" ref={closeDeck} aria-label="Masaüstü denetimlerini kapat"
+          onClick={() => void window.auraDesktop?.hudSetInteractive?.(false)}>Kapat</button></header>
       {recentPanel && <button type="button" ref={jumpButton} onClick={focusRecentPanel}
         aria-describedby="hud-panel-jump-help">En son panele git</button>}
       {recentPanel && <small id="hud-panel-jump-help">Bu ekrandaki son panele gider. Panel başlığındayken Esc ile denetimlere dön.</small>}

@@ -142,3 +142,5 @@ Yerel HTTP(S) adresinde uyumlu AudioWorklet bulunan tarayıcıda açık başlatm
 ## Açık son panele klavyeyle gitme
 
 Ana ekran katmanını etkileşimli açıp denetimlerde “En son panele git” düğmesine Tab ile ilerle ve Enter’a bas. Bu ekrandaki son açık panelin adı odaklanmalı ve ekran okuyucu başlığı okuyabilmeli. Başlıktayken Esc ile denetimdeki düğmeye dön; Tab ve Shift + Tab olağan işlevlerini korumalı. Açık panel yoksa veya etkileşim kapalıysa düğme bulunmamalı. Dar pencerede denetimler kendi içinde kayar. Bu işlem ekran okumaz ve izin istemez. Olaylar taklit odak hedefleriyle sınandı; canlı Windows odağı ve ekran okuyucu doğrulaması bekliyor.
+
+Bir panelin “Kapat” düğmesini klavye veya ekran okuyucuyla etkinleştirince ana ekranda odak denetimlere dönmeli ve panelin kapandığı duyurulmalı. Fareyle kapatma odağı zorla değiştirmemeli. Yanıt beklerken başka bir denetime veya pencereye geçersen odak geri çekilmemeli. Etkileşim kapalıyken, yanlış ekran penceresinden veya artık görünmeyen eski panel için kapatma isteği kabul edilmez. Taklit odak ve Electron ekran olayları sınandı; canlı Windows ve ekran okuyucu doğrulaması bekliyor.

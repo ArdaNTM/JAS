@@ -143,7 +143,9 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.equal(first.id, panelId);
   assert.ok(first.x < 0 && first.y >= -192);
   assert.equal(call("get-scene", right).panels.length, 0);
+  assert.equal(call("dismiss-panel", left, panelId), false, "click-through panel cannot be dismissed");
   shortcuts.get("Control+Alt+H")();
+  assert.equal(call("dismiss-panel", right, panelId), false, "owner window cannot dismiss another display's panel");
   assert.equal(call("drag-start", right, panelId), false);
   cursor = { x: first.x + 5, y: first.y + 5 };
   assert.equal(call("drag-start", left, panelId), true);
@@ -184,6 +186,9 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.equal(call("get-scene", right).regions.length, 0, "scale change also invalidates existing markers");
   assert.equal(call("set-regions", right, regions, changed), false);
   assert.equal(windows.at(-1).ignores, false, "new monitor retains current interaction mode");
+  assert.equal(call("dismiss-panel", right, panelId), true);
+  assert.equal(call("get-scene", right).panels.length, 0);
+  assert.equal(call("dismiss-panel", right, panelId), false, "an old control cannot close an absent panel");
   shortcuts.get("Control+Alt+H")();
   assert.equal(windows.at(-1).ignores, true);
 });
