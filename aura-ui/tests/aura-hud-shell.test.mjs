@@ -96,8 +96,9 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
       this.focusable = opts.focusable;
       this.focused = false;
       this.blurs = 0;
+      this.sceneSends = 0;
       this.webContents = Object.assign(new EventEmitter(), {
-        setWindowOpenHandler() {}, send: (_, data) => { this.last = data; }, isDestroyed: () => this.dead === true,
+        setWindowOpenHandler() {}, send: (channel, data) => { this.last = data; if (channel === "aura-hud-scene") this.sceneSends++; }, isDestroyed: () => this.dead === true,
       });
       windows.push(this);
     }
@@ -182,10 +183,38 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   cursor = { x: first.x + 5, y: first.y + 5 };
   assert.equal(call("drag-start", left, panelId), true);
   assert.equal(call("nudge-panel", left, panelId, "left"), "unavailable", "cannot interfere with pointer drag");
+  const counts = () => windows.map(win => win.sceneSends);
+  const initialCounts = counts();
+  for (let tick = 0; tick < 32; tick++) dragTick();
+  assert.deepEqual(counts(), initialCounts, "stationary pointer sends no scene snapshots");
+  listed.push({ id: 4, bounds: { x: 1920, y: 0, width: 800, height: 600 } });
+  // Simulate topology outside this drag; a real display change stops the old drag.
+  screen.emit("display-added");
+  const third = windows.at(-1);
+  first = call("get-scene", left).panels[0];
+  cursor = { x: first.x + 5, y: first.y + 5 };
+  assert.equal(call("drag-start", left, panelId), true);
+  const oneScreen = counts();
+  cursor = { x: first.x + 20, y: first.y + 20 };
+  dragTick();
+  assert.deepEqual(counts(), [oneScreen[0] + 1, oneScreen[1], oneScreen[2]], "same-screen move updates only that screen");
+  const crossScreen = counts();
+  cursor = { x: 200, y: 180 };
+  dragTick();
+  assert.deepEqual(counts(), [crossScreen[0] + 1, crossScreen[1] + 1, crossScreen[2]], "cross-screen move updates origin and destination only");
+  assert.equal(left.last.panels.some(panel => panel.id === panelId), false);
+  assert.equal(right.last.panels.some(panel => panel.id === panelId), true);
+  assert.equal(third.last.panels.some(panel => panel.id === panelId), false);
+  // Return to the left screen to test removal of the actively dragged display.
   cursor = { x: -12, y: 685 };
   dragTick();
   first = call("get-scene", left).panels[0];
   assert.ok(first.x + 320 <= -8 && first.y + 145 <= 692);
+
+  const clampedCounts = counts();
+  cursor = { x: -5, y: 689 };
+  for (let tick = 0; tick < 32; tick++) dragTick();
+  assert.deepEqual(counts(), clampedCounts, "movement against an already clamped edge sends no snapshots");
 
   listed = [{ id: 1, bounds: { x: 0, y: 0, width: 640, height: 420 } }];
   screen.emit("display-removed");

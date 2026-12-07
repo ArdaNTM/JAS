@@ -215,9 +215,9 @@ function sceneFor(id) {
     regionsOutdated: id === primaryId && hudRegionsOutdated,
   };
 }
-function broadcastScene() {
+function broadcastScene(displayIds) {
   for (const [id, win] of hudWindows) {
-    if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+    if ((!displayIds || displayIds.has(id)) && !win.isDestroyed() && !win.webContents.isDestroyed()) {
       win.webContents.send("aura-hud-scene", sceneFor(id));
     }
   }
@@ -355,8 +355,14 @@ function moveDraggedPanel() {
   if (!panel) return stopHudDrag();
   const cursor = screen.getCursorScreenPoint();
   const target = screen.getDisplayNearestPoint(cursor);
-  Object.assign(panel, fitHudPanel(cursor.x - hudDrag.offsetX, cursor.y - hudDrag.offsetY, target), { displayId: target.id });
-  broadcastScene();
+  if (!target) return;
+  const previousDisplay = panel.displayId;
+  const next = fitHudPanel(cursor.x - hudDrag.offsetX, cursor.y - hudDrag.offsetY, target);
+  if (previousDisplay === target.id && next.x === panel.x && next.y === panel.y) return;
+  Object.assign(panel, next, { displayId: target.id });
+  // Only these renderers have a different panel list or position. The previous
+  // screen still needs a snapshot on a cross-screen move to remove its panel.
+  broadcastScene(new Set([previousDisplay, target.id]));
 }
 function createTray() {
   tray = new Tray(
