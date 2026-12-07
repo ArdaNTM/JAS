@@ -6,13 +6,13 @@ const read = file => readFileSync(new URL(file, import.meta.url), "utf8");
 
 test("3B workspace actions stay next to the heading and keep editor drafts intact", () => {
   const app = read("../src/App.tsx");
-  const scene = read("../src/components/DynamicHologram3D.tsx");
-  const actions = app.match(/workspaceActions=\{<>([\s\S]+?)<\/>\}/)?.[1];
+  const actions = app.match(/role="group" aria-label="Çalışma alanı işlemleri">([\s\S]+?)<\/div>/)?.[1];
   assert.ok(actions);
   assert.match(actions, /disabled=\{blocked\} onClick=\{\(\) => commandInputRef\.current\?\.focus\(\)\}>\s*Yazı alanına git/);
   assert.match(actions, /setHologramTarget\(""\)[\s\S]*commandInputRef\.current\?\.focus\(\)[\s\S]*3B çalışma alanını kapat/);
   assert.doesNotMatch(actions, /setChatDraft|setCommand|requestSubmit|setComposerMode/);
-  assert.match(scene, /<header className="astral-scene-heading">[\s\S]*role="group" aria-label="Çalışma alanı işlemleri"[^>]*>\s*\{workspaceActions\}[\s\S]*<\/header>/);
+  assert.match(app, /astral-workspace-actions"[\s\S]+?3B çalışma alanını kapat<\/button>[\s\S]+?<DynamicHologram3D ref=\{hologramControls\}/);
+  assert.match(app, /<details className="astral-utilities">\s*<summary[^>]*>Diğer paneller<\/summary>[\s\S]+?Görüntü stüdyosu[\s\S]+?Belgeler[\s\S]+?Arayüz kurtarma[\s\S]+?Arka planı sabitle[\s\S]+?<\/details>/);
 });
 
 test("model precedes the camera and opt-in measurements in the visual and keyboard order", () => {

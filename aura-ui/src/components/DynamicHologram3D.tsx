@@ -20,7 +20,7 @@ import { createSceneGestureMotion } from "../spatial/sceneGestureMotion";
 import type { SceneHandCursor } from "../spatial/liveSceneHand";
 import { paintSceneHandCursor } from "../spatial/sceneHandCursor";
 import SceneHandModelCheck from "./SceneHandModelCheck";
-import { forwardRef, Fragment, lazy, Suspense, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { forwardRef, Fragment, lazy, Suspense, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { HologramAction } from "./hologramIntent";
 import * as THREE from "three";
 import { handleSceneViewKey } from "./sceneViewKeys";
@@ -66,7 +66,6 @@ type Props = {
   modelId?: VisualizationModelId;
   active: boolean;
   handInputSuspended?: boolean;
-  workspaceActions?: ReactNode;
   onInspect?: (part: string) => void;
 };
 
@@ -324,7 +323,6 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   modelId = "procedural-object-v1",
   active,
   handInputSuspended = false,
-  workspaceActions,
   onInspect,
 }, ref) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -1042,12 +1040,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
           <h2>{sceneHeading}</h2>
           <p>Fareyle sürükle, tekerlekle yakınlaştır veya aşağıdaki düğmeleri kullan.</p>
         </div>
-        <div className="astral-workspace-heading-actions">
-          <span className="astral-scene-badge">{unavailable ? "Çizim kullanılamıyor" : canvasPreview ? "Tel kafes önizleme" : "Yerel sahne"}</span>
-          {workspaceActions && <div className="astral-workspace-actions" role="group" aria-label="Çalışma alanı işlemleri">
-            {workspaceActions}
-          </div>}
-        </div>
+        <span className="astral-scene-badge">{unavailable ? "Çizim kullanılamıyor" : canvasPreview ? "Tel kafes önizleme" : "Yerel sahne"}</span>
       </header>
       <div className={showCameraControls ? "astral-scene-layout astral-scene-layout-with-camera" : "astral-scene-layout"}>
       <div className="astral-scene-primary">

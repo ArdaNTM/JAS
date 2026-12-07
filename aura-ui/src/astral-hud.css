@@ -148,15 +148,23 @@
 /* Presentation order follows focus order: controls, model, then camera on narrow screens. */
 @media (max-width:1070px) { .astral-scene-layout-with-camera { grid-template-columns:minmax(0,1fr); } }
 .astral-stage-projection .astral-hologram-viewport { height:clamp(340px,56dvh,680px); }
-.astral-workspace-heading-actions { display:grid; justify-items:end; gap:8px; max-width:100%; min-width:0; }
-.astral-workspace-actions { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; max-width:100%; }
-.astral-workspace-actions .astral-pill { min-height:36px; white-space:normal; text-align:start; }
+.astral-workspace-actions { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; max-width:100%; margin-block:0 6px; }
+#root .astral-dashboard .astral-workspace-actions .astral-pill { min-height:36px; white-space:normal; text-align:start; padding-block:6px; }
+.astral-utilities > summary { cursor:pointer; }
+.astral-utilities > summary:focus-visible { outline:2px solid #98f6ff; outline-offset:3px; }
+.astral-utility-links { display:flex; flex-wrap:wrap; gap:5px; max-width:100%; margin-top:5px; }
 .astral-workspace-actions .astral-pill:focus-visible,
 .astral-scene-performance > summary:focus-visible { outline:2px solid #98f6ff; outline-offset:3px; }
 .astral-scene-performance { margin-block:12px 0; }
 .astral-scene-performance > summary { cursor:pointer; color:#a0e9ef; padding:4px; }
 @media (max-width:650px) {
-  .astral-workspace-heading-actions { justify-items:start; }
+  .astral-dashboard[data-scene-open="true"] .astral-top { gap:8px; }
+  .astral-dashboard[data-scene-open="true"] .astral-actions,
+  .astral-dashboard[data-scene-open="true"] .astral-scene-toolbar { gap:5px; }
+  #root .astral-dashboard[data-scene-open="true"] :is(.astral-actions, .astral-scene-toolbar) .astral-pill {
+    min-height:36px; padding:6px 9px; font-size:12px;
+  }
+  .astral-dashboard[data-scene-open="true"] .astral-scene-heading { gap:6px; padding:10px 12px; }
   .astral-workspace-actions { justify-content:flex-start; }
   .astral-stage-projection .astral-hologram-viewport { height:clamp(270px,49dvh,450px); }
 }

@@ -1287,16 +1287,13 @@ export default function App() {
     operationError: Boolean(error),
   });
   return <>
-    <div className="astral-dashboard">
+    <div className="astral-dashboard" data-scene-open={mainView === "hud" && Boolean(hologramTarget)}>
       <AstralAtmosphere paused={ambientPaused} />
       <header className="astral-top">
         <div className="astral-brand" data-online={isHealthyStatus(coreStatus)}><i /><b>AURA <span style={{color:"#00e7f1"}}>//</span> CORE</b><small>Core: {durumMetni(coreStatus)} · Gateway: {durumMetni(gatewayStatus)}</small>
           <span className="astral-activity-badge" data-mode={activity.mode} role="status">{activity.label}</span>
         </div>
         <div className="astral-actions">
-          <button type="button" className="astral-pill" aria-pressed={ambientPaused}
-            title="Yalnızca arka planı etkiler; sistemin azaltılmış hareket ayarı her zaman geçerlidir."
-            onClick={() => setAmbientPaused(value => !value)}>Arka planı sabitle</button>
           {llmOffline && <span className="astral-degraded" role="status">Yerel dil modeli kullanılamıyor</span>}
           <button type="button" className="astral-pill" aria-pressed={speechEnabled} onClick={() => {
             const enabled = !speechEnabled;
@@ -1304,7 +1301,6 @@ export default function App() {
             if (!enabled) window.dispatchEvent(new Event("aura:voice-mute"));
             setSpeechEnabled(enabled);
           }} aria-label="Yanıt sesi">{speechEnabled ? "Yanıt sesi açık" : "Yanıt sesi kapalı"}</button>
-          <button type="button" className="astral-pill" onClick={() => setMainView(mainView === "hud" ? "capabilities" : "hud")}>{mainView === "hud" ? "Yetenek merkezi" : "HUD"}</button>
           {fullDuplex.conversationActive
             ? <>
               {(fullDuplex.speaking || visibleSessionState === "processing" || visibleSessionState === "responding") &&
@@ -1312,28 +1308,37 @@ export default function App() {
               <button type="button" className="astral-pill" onClick={() => void fullDuplex.stop()}>Mikrofonu kapat</button>
             </>
             : <button type="button" className="astral-pill" onClick={() => showDrawer("voice")}>Sesli sohbet</button>}
-          <button type="button" className="astral-pill" onClick={() => showDrawer("image")}>Görüntü stüdyosu</button>
-          <button type="button" className="astral-pill" onClick={() => showDrawer("documents")}>Belgeler</button>
-          <a className="astral-pill" href="./recovery.html">Arayüz kurtarma</a>
-          <button type="button" className="astral-pill" onClick={() => showDrawer()}>Sistem Çekirdeği &amp; Evrim{approvals.length ? " · " + approvals.length : ""}</button>
+          <details className="astral-utilities">
+            <summary className="astral-pill">Diğer paneller</summary>
+            <div className="astral-utility-links" role="group" aria-label="Diğer AURA panelleri">
+              <button type="button" className="astral-pill" onClick={() => setMainView(mainView === "hud" ? "capabilities" : "hud")}>{mainView === "hud" ? "Yetenek merkezi" : "HUD"}</button>
+              <button type="button" className="astral-pill" onClick={() => showDrawer("image")}>Görüntü stüdyosu</button>
+              <button type="button" className="astral-pill" onClick={() => showDrawer("documents")}>Belgeler</button>
+              <a className="astral-pill" href="./recovery.html">Arayüz kurtarma</a>
+              <button type="button" className="astral-pill" onClick={() => showDrawer()}>Sistem Çekirdeği &amp; Evrim{approvals.length ? " · " + approvals.length : ""}</button>
+              <button type="button" className="astral-pill" aria-pressed={ambientPaused}
+                title="Yalnızca arka planı etkiler; sistemin azaltılmış hareket ayarı her zaman geçerlidir."
+                onClick={() => setAmbientPaused(value => !value)}>Arka planı sabitle</button>
+            </div>
+          </details>
         </div>
       </header>
       {mainView === "capabilities" ? <CapabilityAndToolCenter onInsertDirective={value => { setCommand(value); setComposerMode("task"); setVoiceTaskDraft(false); setMainView("hud"); }} /> :
         <main className={"astral-stage" + (hologramTarget ? " astral-stage-projection" : "")}>
           {!hologramTarget && <AstralCore state={visibleSessionState} amplitude={visibleSessionState === "speaking" ? audioEnergy : Math.max(micEnergy, voice.amplitude)} docked={false} />}
           {hologramTarget && <div className="astral-projection">
+            <div className="astral-workspace-actions" role="group" aria-label="Çalışma alanı işlemleri">
+              <button type="button" className="astral-pill" disabled={blocked} onClick={() => commandInputRef.current?.focus()}>
+                Yazı alanına git
+              </button>
+              <button type="button" className="astral-pill" onClick={() => {
+                setLocalSceneStatus(""); setHologramTarget(""); setLampHistory(null); setToyRobotHistory(null);
+                commandInputRef.current?.focus();
+              }}>3B çalışma alanını kapat</button>
+            </div>
             <DynamicHologram3D ref={hologramControls} target={hologramTarget} toySceneState={toySceneState}
               lampSceneState={hologramModelId === "lamp-v1" ? lampSceneState : undefined}
-              modelId={hologramModelId} active={true} handInputSuspended={drawer} onInspect={blocked ? undefined : inspectPart}
-              workspaceActions={<>
-                <button type="button" className="astral-pill" disabled={blocked} onClick={() => commandInputRef.current?.focus()}>
-                  Yazı alanına git
-                </button>
-                <button type="button" className="astral-pill" onClick={() => {
-                  setLocalSceneStatus(""); setHologramTarget(""); setLampHistory(null); setToyRobotHistory(null);
-                  commandInputRef.current?.focus();
-                }}>3B çalışma alanını kapat</button>
-              </>} />
+              modelId={hologramModelId} active={true} handInputSuspended={drawer} onInspect={blocked ? undefined : inspectPart} />
           </div>}
         </main>}
       <footer className="astral-bottom">
