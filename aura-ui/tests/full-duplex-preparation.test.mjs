@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as turns from "../src/voice/localVoiceTurnAcceptance.ts";
+import * as timing from "../src/voice/conversationCaptureTiming.ts";
 import * as actualErrors from "../src/voice/voiceMessagesTr.ts";
 import * as drawerKeys from "../src/components/drawerTabKey.ts";
 
@@ -52,13 +53,13 @@ function find(node, condition) {
 }
 const health = { local_conversation_available: true, full_duplex_available: true,
   sherpa_onnx: { enabled: false, available: false } };
-function fixture({ allowPcm = false } = {}) {
+function fixture({ allowPcm = false, allowRecording = false } = {}) {
   const life = hooks(), ui = hooks();
   const readiness = [], posts = [], grants = [], deletions = [], openedContexts = [], worklets = [];
-  const pcmRequests = [], pcmNodes = [], seen = [];
+  const pcmRequests = [], pcmNodes = [], seen = [], audioRequests = [], recorderInstances = [], interrupts = [];
   let tick = null, now = 0, energy = 0;
   const onTranscript = (text, conversation) => {
-    assert.ok(allowPcm, "Startup cannot dispatch captured text");
+    assert.ok(allowPcm || allowRecording, "Startup cannot dispatch captured text");
     seen.push({ text, conversation });
   };
   let nextId = 0;
@@ -67,13 +68,19 @@ function fixture({ allowPcm = false } = {}) {
     react: life.react, "./voiceMessagesTr": actualErrors,
     "./speechRequestTracker": { createSpeechRequestTracker: () => ({ clear() {} }) },
     "./voiceOutputGate": { createVoiceOutputGate: () => ({ enabled: () => true }) },
-    "./localVoiceTurnAcceptance": turns, "./transcriptWake": {}, "./conversationCaptureTiming": {},
+    "./localVoiceTurnAcceptance": turns, "./transcriptWake": {}, "./conversationCaptureTiming": timing,
     "./audioSpectrum": { createSpectrumPublisher: () => () => {} }, "../api/client": { getVoiceReadiness: readHealth },
     "./speechPresentation": {}, "./orderedAudioPlayback": {}, "./eventAnnouncements": {},
   }, {
     testEnv: {},
     navigator: { mediaDevices: { getUserMedia() { const task = deferred(); grants.push(task); return task.promise; } } },
-    MediaRecorder: class Recorder {},
+    MediaRecorder: class Recorder {
+      mimeType = "audio/webm"; state = "inactive";
+      constructor() { assert.ok(allowRecording); recorderInstances.push(this); }
+      start() { this.state = "recording"; }
+      stop() { this.state = "inactive"; this.onstop?.(); }
+      data(bytes) { this.ondataavailable?.({ data: new Blob([new Uint8Array(bytes)]) }); }
+    },
     AudioContext: class Context {
       sampleRate; closed = 0;
       constructor(options = {}) { this.sampleRate = options.sampleRate ?? 48000; openedContexts.push(this); }
@@ -105,6 +112,16 @@ function fixture({ allowPcm = false } = {}) {
         pcmRequests.push({ ...task, data, signal: options.signal });
         return task.promise;
       }
+      if (url === "/api/speech/sessions/audio") {
+        assert.ok(allowRecording);
+        audioRequests.push({ ...task, data, signal: options.signal });
+        return task.promise;
+      }
+      if (url === "/api/speech/sessions/interrupt") {
+        assert.ok(allowRecording);
+        interrupts.push(data);
+        return Promise.resolve(accept);
+      }
       assert.equal(url, "/api/speech/sessions");
       assert.equal(data.confirmed, true);
       posts.push({ ...task, id: data.session_id });
@@ -116,7 +133,7 @@ function fixture({ allowPcm = false } = {}) {
   }, { testEnv: {}, window: { confirm() { assert.fail("Cancellation cannot request new permission"); } } });
   const render = () => life.render(() => actual.useFullDuplexAura(onTranscript));
   const panelTree = voice => ui.render(() => panel.default({ voice, goal: "", conversationStartBlocked: true }));
-  return { render, panelTree, readiness, posts, grants, deletions, openedContexts, worklets, life, pcmRequests, pcmNodes, seen,
+  return { render, panelTree, readiness, posts, grants, deletions, openedContexts, worklets, life, pcmRequests, pcmNodes, seen, audioRequests, recorderInstances, interrupts,
     frame(time, value) { assert.ok(tick); now = time; energy = value; tick(); },
   };
 }
@@ -373,4 +390,57 @@ test("an unresolved stopped PCM stream does not block or overwrite freshly resta
   assert.match(f.render().message, /HENÜZ GÖNDERİLMEDİ/);
   await f.render().stop();
   assert.equal(newFirst.signal.aborted, true);
+});
+
+test("Kes ve dinle cancels only the prior browser speech turn and accepts a fresh one in the same live session", async () => {
+  const f = fixture({ allowRecording: true });
+  const task = f.render().start(false, true);
+  f.readiness[0].resolve(health);
+  await pause();
+  f.posts[0].resolve(accept);
+  await pause();
+  const track = stream();
+  f.grants[0].resolve(track);
+  await task;
+  const before = f.render();
+  assert.equal(before.conversationActive, true);
+  assert.equal(before.sessionId, "speech-1");
+
+  f.frame(100, 0.1);
+  f.recorderInstances[0].data([10]);
+  f.frame(1000, 0);
+  await pause();
+  const old = f.audioRequests[0];
+  assert.deepEqual(old.data, { session_id: "speech-1", audio_base64: "Cg==", confirmed: true });
+  assert.equal(f.render().busy, true);
+  await f.render().interruptAndListen();
+  assert.equal(old.signal.aborted, true);
+  assert.deepEqual(f.interrupts, [{ session_id: "speech-1", confirmed: true }]);
+  assert.equal(f.render().sessionId, "speech-1");
+  assert.equal(f.render().conversationActive, true);
+  assert.equal(f.render().busy, false);
+  assert.equal(track.stopped, 0);
+  assert.match(f.render().message, /sıradaki cümleni söyle/);
+
+  f.frame(1250, 0.1);
+  assert.equal(f.recorderInstances.length, 1, "keep the existing echo guard");
+  f.frame(1400, 0.1);
+  f.recorderInstances[1].data([11]);
+  f.frame(2300, 0);
+  await pause();
+  assert.equal(f.audioRequests.length, 2, "fresh utterance need not wait for an old browser request");
+  const fresh = f.audioRequests[1];
+  assert.deepEqual(fresh.data, { session_id: "speech-1", audio_base64: "Cw==", confirmed: true });
+  assert.notEqual(fresh.signal, old.signal);
+  old.resolve({ ok: true, json: async () => ({ transcript: "Eski sonuç sohbete düşmemeli." }) });
+  await pause();
+  assert.deepEqual(f.seen, [], "late old transcript must not dispatch even after quiet time");
+  assert.equal(f.render().busy, true, "stale finally must not clear current request");
+  fresh.resolve({ ok: true, json: async () => ({ transcript: "Bu yeni Türkçe cümle." }) });
+  await pause();
+  assert.deepEqual(f.seen, [{ text: "Bu yeni Türkçe cümle.", conversation: true }]);
+  assert.equal(f.render().busy, false);
+  assert.ok(f.render().captureTiming);
+  await f.render().stop();
+  assert.equal(track.stopped, 1);
 });

@@ -1168,7 +1168,7 @@ export default function App() {
           {fullDuplex.active
             ? <>
               {!fullDuplex.conversationActive && <span role="status">Mikrofon açık · Ses metni inceleme modu</span>}
-              {fullDuplex.conversationActive && (fullDuplex.speaking || visibleSessionState === "processing" || visibleSessionState === "responding") &&
+              {fullDuplex.conversationActive && (fullDuplex.busy || fullDuplex.speaking || visibleSessionState === "processing" || visibleSessionState === "responding") &&
                 <button type="button" className="astral-pill" onClick={() => void fullDuplex.interruptAndListen()}>Kes ve dinle</button>}
               <button type="button" className="astral-pill" onClick={() => void fullDuplex.stop()}>Mikrofonu kapat</button>
             </>
