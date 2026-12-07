@@ -107,6 +107,7 @@ export function useFullDuplexAura(
   const lastVoiceAtRef = useRef(0);
   const bargeInSentRef = useRef(false);
   const processingRef = useRef(false);
+  const browserTurnRef = useRef<AbortController | null>(null);
   const speakingRef = useRef(false);
   const playerRef = useRef<HTMLAudioElement | null>(null);
   const orderedPlaybackRef = useRef<OrderedAudioPlayback | null>(null);
@@ -193,13 +194,32 @@ export function useFullDuplexAura(
     if (outputGate.current.setEnabled(enabled) && !enabled) void interrupt(false);
   }, [interrupt]);
 
+  const discardBrowserTurn = useCallback(() => {
+    browserTurnRef.current?.abort();
+    browserTurnRef.current = null;
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    recordingEndRef.current = null;
+    if (recorder) {
+      recorder.ondataavailable = null;
+      recorder.onstop = null;
+      try { if (recorder.state === "recording") recorder.stop(); } catch { /* microphone stream stays available */ }
+    }
+    processingRef.current = false;
+    speechStartedAtRef.current = null;
+    bargeInSentRef.current = false;
+    setBusy(false);
+    setCaptureTiming(null);
+  }, []);
+
   const interruptAndListen = useCallback(async () => {
     if (!conversationRef.current || !sessionIdRef.current) return;
     manualPlaybackBlocked.current = true;
     conversationQuietUntil.current = Math.max(conversationQuietUntil.current, performance.now() + 350);
+    discardBrowserTurn();
     setMessage("Ses kesildi. Mikrofon açık; sıradaki cümleni söyle.");
     await interrupt();
-  }, [interrupt]);
+  }, [discardBrowserTurn, interrupt]);
 
   useEffect(() => {
     const source = new EventSource(`${API_BASE}/api/events/stream`, { withCredentials: true });
@@ -517,6 +537,9 @@ export function useFullDuplexAura(
                 }
                 const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
                 if (blob.size > 0) {
+                  const turn = new AbortController();
+                  browserTurnRef.current = turn;
+                  const isCurrentTurn = () => sessionIdRef.current === id && browserTurnRef.current === turn && !turn.signal.aborted;
                   processingRef.current = true;
                   setBusy(true);
                   const capturedAt = performance.now();
@@ -529,7 +552,7 @@ export function useFullDuplexAura(
                     for (let offset = 0; offset < bytes.length; offset += step) {
                       binary += String.fromCharCode(...bytes.subarray(offset, offset + step));
                     }
-                    if (sessionIdRef.current !== id) return null;
+                    if (!isCurrentTurn()) return null;
                     if (autoConversation && (speakingRef.current || performance.now() < conversationQuietUntil.current)) return null;
                     const audioBase64 = btoa(binary);
                     submittedAt = performance.now();
@@ -537,9 +560,9 @@ export function useFullDuplexAura(
                       session_id: id,
                       audio_base64: audioBase64,
                       confirmed: true,
-                    });
+                    }, turn.signal);
                   }).then((result) => {
-                    if (sessionIdRef.current !== id || !result) return;
+                    if (!isCurrentTurn() || !result) return;
                     if (autoConversation && (speakingRef.current || performance.now() < conversationQuietUntil.current)) return;
                     let value = readLocalVoiceTurn(result.transcript);
                     if (transcriptWakeEnabled && value) {
@@ -570,10 +593,11 @@ export function useFullDuplexAura(
                       setMessage("Anlamlı bir konuşma metni bulunamadı.");
                     }
                   }).catch(() => {
-                    if (sessionIdRef.current !== id) return;
+                    if (!isCurrentTurn()) return;
                     setMessage("Ses metne dönüştürülemedi. Yerel ses hazırlığını kontrol edip yeniden dene.");
                   }).finally(() => {
-                    if (sessionIdRef.current !== id) return;
+                    if (!isCurrentTurn()) return;
+                    browserTurnRef.current = null;
                     processingRef.current = false;
                     setBusy(false);
                     speechStartedAtRef.current = null;
@@ -648,6 +672,8 @@ export function useFullDuplexAura(
   }, [interrupt]);
 
   const stop = useCallback(async () => {
+    browserTurnRef.current?.abort();
+    browserTurnRef.current = null;
     pcmAbortRef.current?.abort();
     pcmAbortRef.current = null;
     if (conversationRef.current) {
@@ -787,10 +813,18 @@ export function useFullDuplexAura(
     const attempt = startingRef.current;
     startingRef.current = null;
     attempt?.dispose();
+    browserTurnRef.current?.abort();
+    browserTurnRef.current = null;
     pcmAbortRef.current?.abort();
     pcmAbortRef.current = null;
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
-    recorderRef.current?.stop();
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    if (recorder) {
+      recorder.onstop = null;
+      recorder.ondataavailable = null;
+      if (recorder.state === "recording") recorder.stop();
+    }
     streamRef.current?.getTracks().forEach((track) => track.stop());
     void audioContextRef.current?.close().catch(() => undefined);
     stopPlayer();

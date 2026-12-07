@@ -273,3 +273,7 @@ Görünen “Sohbet ve ses” sekmesinden başka bir sekmeyi etkinleştirmek vey
 ### Yerel PCM akışını yeniden başlatma
 
 Sherpa ses akışının sıralı PCM kareleri, bekleyen kare sayısı ve konuşma bitişi yalnız kendi oturumuna aittir. Oturum kapanırken mevcut yerel PCM isteklerine iptal sinyali verilir. Bekleyen eski bir yanıt yeni oturumun sesini engellemez veya Türkçe durumunu değiştirmez. Üretim kancasında sentetik AudioWorklet portu ve geciken yerel yanıtla sınandı: eski istek çözülmeden yeni akış iki kare ve bitişi doğru sırada gönderdi, yalnız yeni Türkçe sonuç incelemeye alındı. Bu deney donanım ya da ağ gecikmesi ölçümü değildir.
+
+### Karşılıklı sohbette “Kes ve dinle”
+
+Standart karşılıklı sohbette “Kes ve dinle”, varsa tamamlanmamış tarayıcı kaydını ve bekleyen yerel ses tanıma isteğini geçersiz kılar. Mikrofon oturumu açık kalır ve mevcut yankı bekleme aralığından sonra yeni cümle alınabilir. Önceki sonuç gecikse bile sohbete, bekleme durumuna veya süre ölçümüne yazılmaz. Ses çıkışını susturmak bu iptal işlemini tetiklemez. Üretim kancası sentetik kayıt ve geciken yerel yanıtla sınandı; canlı Windows ve mikrofon doğrulaması açık.
