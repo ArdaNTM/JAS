@@ -158,11 +158,24 @@ const displays = () => screen.getAllDisplays().sort((a, b) => a.bounds.x - b.bou
 const owner = (event) => [...hudWindows.entries()].find(([, w]) =>
   !w.isDestroyed() && w.webContents === event.sender)?.[0] ?? null;
 
+// Keep presentation inside the usable work area without shrinking the full
+// display window (screen-coordinate markers still use full display bounds).
+function hudWorkArea(display) {
+  const b = display.bounds, work = display.workArea;
+  if (!work || ![work.x, work.y, work.width, work.height].every(Number.isFinite)
+      || work.width <= 0 || work.height <= 0) return b;
+  const x = Math.max(b.x, work.x), y = Math.max(b.y, work.y);
+  const width = Math.min(b.x + b.width, work.x + work.width) - x;
+  const height = Math.min(b.y + b.height, work.y + work.height) - y;
+  return width > 0 && height > 0 ? { x, y, width, height } : b;
+}
+
 // Coordinates are Electron DIP, matching the overlay's CSS viewport, not physical pixels.
-function fitHudPanel(x, y, bounds) {
+function fitHudPanel(x, y, display) {
+  const bounds = hudWorkArea(display);
   const horizontalInset = Math.min(8, Math.floor(bounds.width / 2));
   const verticalInset = Math.min(8, Math.floor(bounds.height / 2));
-  const width = Math.min(bounds.width - 2 * horizontalInset, clamp(bounds.width * .20, 210, 328));
+  const width = Math.min(bounds.width - 2 * horizontalInset, clamp(display.bounds.width * .20, 210, 328));
   const visibleHeight = Math.min(145, bounds.height - 2 * verticalInset);
   return {
     x: Math.round(clamp(x, bounds.x + horizontalInset, bounds.x + bounds.width - width - horizontalInset)),
@@ -186,6 +199,7 @@ function sceneFor(id) {
     displayId: id,
     primary: id === screen.getPrimaryDisplay().id,
     bounds: display?.bounds ?? null,
+    workArea: display ? hudWorkArea(display) : null,
     interactive: hudInteractive,
     panels: hudPanels.filter(panel => panel.displayId === id),
     regions: id === screen.getPrimaryDisplay().id ? hudRegions : [],
@@ -263,7 +277,7 @@ function syncHudWindows() {
     const bounds = target.bounds;
     const localX = before ? panel.x - before.x : 8;
     const localY = before ? panel.y - before.y : 8;
-    Object.assign(panel, fitHudPanel(bounds.x + localX, bounds.y + localY, bounds), { displayId: target.id });
+    Object.assign(panel, fitHudPanel(bounds.x + localX, bounds.y + localY, target), { displayId: target.id });
   }
   hudDisplayBounds = new Map(current.map(d => [d.id, { ...d.bounds }]));
   broadcastScene();
@@ -303,7 +317,7 @@ function addHudPanel(body) {
   const panel = {
     id: randomUUID(),
     displayId: placement.id,
-    ...fitHudPanel(b.x + b.width * xSlots[slot], b.y + b.height * ySlots[slot], b),
+    ...fitHudPanel(b.x + b.width * xSlots[slot], b.y + b.height * ySlots[slot], placement),
     title: body.title.slice(0, 100),
     kind: typeof body.kind === "string" ? body.kind.slice(0, 40) : "object",
     copy: typeof body.copy === "string" ? body.copy.slice(0, 4000) : "",
@@ -325,8 +339,7 @@ function moveDraggedPanel() {
   if (!panel) return stopHudDrag();
   const cursor = screen.getCursorScreenPoint();
   const target = screen.getDisplayNearestPoint(cursor);
-  const b = target.bounds;
-  Object.assign(panel, fitHudPanel(cursor.x - hudDrag.offsetX, cursor.y - hudDrag.offsetY, b), { displayId: target.id });
+  Object.assign(panel, fitHudPanel(cursor.x - hudDrag.offsetX, cursor.y - hudDrag.offsetY, target), { displayId: target.id });
   broadcastScene();
 }
 function createTray() {

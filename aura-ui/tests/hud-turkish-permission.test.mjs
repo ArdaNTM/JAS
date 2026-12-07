@@ -34,7 +34,8 @@ const button = (tree, title) => find(tree, node => node.type === "button" && sho
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 test("production HUD explains scope, keeps explicit consent, and never shows raw screen faults", async () => {
-  const scene = { primary: true, interactive: true, displayId: 1, bounds: null, displayRevision: 7, regions: [], panels: [
+  const scene = { primary: true, interactive: true, displayId: 1, bounds: { x: -800, y: -100, width: 800, height: 600 },
+    workArea: { x: -756, y: -100, width: 756, height: 549 }, displayRevision: 7, regions: [], panels: [
     { id: "vision", displayId: 1, x: 10, y: 10, kind: "vision · unverified", title: "Mavi ev", copy: "Model sonucu", media: null },
   ] };
   const state = [scene, true, "Mavi ev", "Nesne nedir?", false, "", {
@@ -123,6 +124,10 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   assert.equal(firstHeading.props.tabIndex, -1);
   const firstArticle = find(output, node => node.type === "article");
   assert.equal(firstArticle.props["aria-labelledby"], firstHeading.props.id);
+  assert.equal(firstArticle.props.style.maxWidth, 740);
+  assert.equal(firstArticle.props.style.maxHeight, 431);
+  const deckArea = find(output, node => node.type === "section" && node.props["aria-label"] === "AURA masaüstü denetimleri");
+  assert.deepEqual(deckArea.props.style, { right: 8, bottom: 59, maxWidth: 740, maxHeight: 533 });
   jump.props.onClick();
   firstHeading.props.onKeyDown({ key: "Tab", preventDefault: () => assert.fail("ordinary Tab retained") });
   firstHeading.props.onKeyDown({ key: "Escape", preventDefault() { marks.push("Esc"); } });
