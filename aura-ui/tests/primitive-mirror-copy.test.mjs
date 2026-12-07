@@ -389,3 +389,84 @@ test("relative Turkish grammar requires one selected part, explicit axis and mil
     "seçili parçayı X ekseninde artı eksi 2 mm kaydır", "seçili parçayı X ekseninde 2 mm kaydır ve sil"])
     assert.equal(parse(command), null);
 });
+
+test("quarter-turn swaps only two box extents and denies overlap, cylinders and no-op axes", () => {
+  const initial = make();
+  const id = "parca-1";
+  for (const [axis, expected] of [["X", [30, 20, 14]], ["Y", [20, 14, 30]], ["Z", [14, 30, 20]]]) {
+    const turn = plan.reviewPrimitiveQuarterTurn(initial, id, axis);
+    assert.equal(turn.kind, "ready");
+    assert.deepEqual(turn.after, expected);
+    assert.equal(turn.plan.next[0].center, initial.current[0].center);
+    assert.equal(turn.plan.next[1], initial.current[1]);
+  }
+  assert.equal(plan.reviewPrimitiveQuarterTurn(initial, "parca-2", "X").kind, "selection");
+  assert.equal(plan.reviewPrimitiveQuarterTurn(initial, id, "bad").kind, "selection");
+  assert.equal(plan.reviewPrimitiveQuarterTurn(make(brief.replace("30 × 14 × 20", "30 × 20 × 20")), id, "X").kind, "unchanged");
+  assert.equal(plan.reviewPrimitiveQuarterTurn(make([
+    "Mavi kutu 30 × 14 × 20 mm; merkez 6,25 × 1 × 0 mm",
+    "Yeşil kutu 8 × 8 × 10 mm; merkez 6,25 × 19 × 0 mm",
+  ].join("\n")), id, "Z").kind, "overlap");
+});
+
+test("production quarter-turn proposal is scoped; exact reopened GLBs show orientation and undo", async () => {
+  const initial = make();
+  let current = initial, writes = 0;
+  const panel = productionPanel();
+  const render = (open = true, blocked = false) => panel.render({
+    blocked, appliedHistory: current, onHistoryChange(next) { writes++; current = next; },
+  }, open);
+  const change = (label, value) => find(find(render(), node => node.type === "label" && content(node).startsWith(label)),
+    node => node.type === "select").props.onChange({ currentTarget: { value } });
+  const click = title => button(render(), title).props.onClick();
+  const apply = "Çeyrek dönüşü uygula";
+  const prepare = axis => {
+    change("Düzenlenecek parça", "parca-1");
+    change("Dönüş ekseni", axis);
+    click("Çeyrek dönüşü önizle");
+    return button(render(), apply).props.onClick;
+  };
+  change("Düzenlenecek parça", "parca-2");
+  assert.equal(button(render(), "Çeyrek dönüşü önizle"), null);
+  const stale = prepare("Y");
+  change("Dönüş ekseni", "Z"); stale();
+  assert.equal(current, initial);
+  const hidden = prepare("Y"); render(false); hidden();
+  assert.equal(current, initial);
+  const blocked = prepare("Y"); render(true, true); blocked();
+  assert.equal(current, initial);
+  const approve = prepare("Y");
+  assert.match(content(render()), /Y ekseninde 90°: 30 × 14 × 20 mm → 20 × 14 × 30 mm/u);
+  assert.equal(current, initial);
+  approve(); approve();
+  assert.equal(writes, 1);
+  const old = globalThis.FileReader;
+  globalThis.FileReader = class {
+    readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+  };
+  async function reopen(count) {
+    click("Uygulanan modeli GLB olarak indir");
+    for (let attempt = 0; attempt < 60 && panel.downloads.length < count; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.equal(panel.downloads.length, count);
+    const { scene } = await new GLTFLoader().parseAsync(await panel.downloads[count - 1].blob.arrayBuffer(), "");
+    const rows = new Map(), mm = n => Math.round(n * 1e5) / 100;
+    scene.traverse(mesh => { if (mesh.isMesh) rows.set(mesh.userData.primitivePartId, {
+      center: mesh.position.toArray().map(mm),
+      bounds: new Box3().setFromObject(mesh, true).getSize(new Vector3()).toArray().map(mm),
+      color: mesh.material.color.getHexString(),
+    }); });
+    return rows;
+  }
+  try {
+    const turned = await reopen(1);
+    assert.deepEqual([...turned.keys()], ["parca-1", "parca-2", "parca-3"]);
+    assert.deepEqual(turned.get("parca-1").bounds, [20, 14, 30]);
+    click("Son uygulamayı geri al");
+    const restored = await reopen(2);
+    assert.deepEqual(restored.get("parca-1"), { ...turned.get("parca-1"), bounds: [30, 14, 20] });
+    assert.deepEqual([...restored].slice(1), [...turned].slice(1));
+    assert.equal(current.current, initial.current);
+  } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+});
