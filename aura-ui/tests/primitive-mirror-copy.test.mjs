@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import * as voice from "../src/spatial/primitiveVoicePlan.ts";
 import * as plan from "../src/spatial/localPrimitivePlan.ts";
 import * as viewport from "../src/spatial/primitiveViewportPick.ts";
 import * as project from "../src/spatial/primitivePlanProject.ts";
@@ -50,6 +51,7 @@ function productionPanel() {
   });
   const state = [], refs = [], mod = { exports: {} };
   let s, r, visible;
+  const consumed = new Set();
   const jsx = (type, props) => ({ type, props });
   const noop = () => null;
   const downloads = [], blobs = new Map();
@@ -66,7 +68,14 @@ function productionPanel() {
     const deps = {
       "react/jsx-runtime": { jsx, jsxs: jsx },
       react: {
-        useContext: () => visible, useEffect: noop, useLayoutEffect(effect) { effect(); },
+        useContext: () => visible,
+        useEffect(effect, dependencies) {
+          const draft = dependencies?.[0];
+          if (draft && typeof dependencies[1] === "function" && typeof draft.text === "string" &&
+              voice.parsePrimitiveAxisOffsetText(draft.text) && !consumed.has(draft)) {
+            consumed.add(draft); effect();
+          }
+        }, useLayoutEffect(effect) { effect(); },
         useState(initial) { const i = s++; if (!(i in state)) state[i] = typeof initial === "function" ? initial() : initial;
           return [state[i], value => { state[i] = typeof value === "function" ? value(state[i]) : value; }]; },
         useRef(initial) { const i = r++; if (!(i in refs)) refs[i] = { current: initial }; return refs[i]; },
@@ -75,7 +84,7 @@ function productionPanel() {
       "./PrimitiveInteractiveView": { default: noop },
       "./PrimitivePairInspection": { default: noop },
       "./drawerImageVisibility": { DrawerImageVisibility: {} },
-      "../spatial/localPrimitivePlan": plan, "../spatial/primitiveVoicePlan": {},
+      "../spatial/localPrimitivePlan": plan, "../spatial/primitiveVoicePlan": voice,
       "../spatial/primitiveViewportPick": viewport, "../spatial/primitivePlanProject": project,
     };
     assert.ok(id in deps, id);
@@ -274,10 +283,12 @@ test("relative translation uses hundredths and refuses zero, final overlap or ou
 
 test("production offset requires a scoped Turkish review; reopened GLBs show translation and undo", async () => {
   const original = make(brief.replace("50,1 × 13 × -4,25", "50,1 × 12 × -4,25"));
-  let current = original, writes = 0;
+  let current = original, writes = 0, pending = null;
+  const spoken = "Seçili parçayı X ekseninde eksi üç virgül on yedi milimetre kaydır";
+  const acceptHandoff = draft => { assert.equal(draft, pending); pending = null; };
   const panel = productionPanel();
   const render = (open = true, blocked = false) => panel.render({
-    blocked, appliedHistory: current, onHistoryChange(next) { writes++; current = next; },
+    blocked, axisOffsetText: pending, onAxisOffsetTextUsed: acceptHandoff, appliedHistory: current, onHistoryChange(next) { writes++; current = next; },
   }, open);
   const change = (label, type, value) => find(find(render(), node => node.type === "label" && content(node).startsWith(label)),
     node => node.type === type).props.onChange({ currentTarget: { value } });
@@ -313,6 +324,28 @@ test("production offset requires a scoped Turkish review; reopened GLBs show tra
   assert.equal(writes, 0);
   fill("−3,17");
   click("Taşımayı önizle");
+  change("Türkçe parça düzenleme komutu", "input", spoken);
+  click("Parça değişikliğini önizle");
+  assert.match(content(render()), /Parça 2 · X merkezi: 50,1 mm → 46,93 mm/);
+  const oldTyped = button(render(), "Taşımayı uygula").props.onClick;
+  change("Düzenlenecek parça", "select", "");
+  oldTyped();
+  assert.equal(writes, 0);
+  pending = { base: { ...original }, text: spoken };
+  render(); render();
+  assert.equal(button(render(), "Seçili parçanın sesli taşımasını önizle"), null);
+  pending = { base: original, text: spoken };
+  render(); render();
+  assert.equal(button(render(), "Seçili parçanın sesli taşımasını önizle").props.disabled, true);
+  change("Düzenlenecek parça", "select", "parca-2");
+  const retiredHandoff = button(render(), "Seçili parçanın sesli taşımasını önizle").props.onClick;
+  change("Düzenlenecek parça", "select", "parca-3");
+  retiredHandoff();
+  assert.equal(button(render(), "Taşımayı uygula"), null);
+  change("Düzenlenecek parça", "select", "parca-2");
+  click("Seçili parçanın sesli taşımasını önizle");
+  assert.match(content(render()), /Parça 2 · X merkezi: 50,1 mm → 46,93 mm/);
+  assert.equal(writes, 0);
   const confirm = button(render(), "Taşımayı uygula").props.onClick;
   confirm(); confirm();
   assert.equal(writes, 1);
@@ -344,4 +377,15 @@ test("production offset requires a scoped Turkish review; reopened GLBs show tra
     assert.deepEqual(undone.get("parca-2"), { ...moved.get("parca-2"), center: [50.1, 12, -4.25] });
     for (const id of ["parca-1", "parca-3"]) assert.deepEqual(moved.get(id), undone.get(id));
   } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+});
+
+
+test("relative Turkish grammar requires one selected part, explicit axis and millimetres", () => {
+  const parse = voice.parsePrimitiveAxisOffsetText;
+  assert.deepEqual(parse("Hey AURA, lütfen seçili parçayı X ekseninde eksi üç virgül on yedi milimetre kaydır."), { axis: "X", distance: "-3,17" });
+  assert.deepEqual(parse("Seçili parçayı Y ekseninde artı 0,01 mm taşı"), { axis: "Y", distance: "0,01" });
+  for (const command of ["ikinci parçayı X ekseninde 2 mm kaydır", "seçili parçayı X ve Y ekseninde 2 mm kaydır",
+    "seçili parçayı X ekseninde 2 cm kaydır", "seçili parçayı X ekseninde 0 mm kaydır",
+    "seçili parçayı X ekseninde artı eksi 2 mm kaydır", "seçili parçayı X ekseninde 2 mm kaydır ve sil"])
+    assert.equal(parse(command), null);
 });
