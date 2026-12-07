@@ -31,6 +31,8 @@ function hooks() {
   let i = 0, e = 0;
   const react = {
     useCallback: fn => fn,
+    useContext(context) { return context; },
+    useLayoutEffect(effect) { effect(); },
     useEffect(effect) { effects[e++] = effect; },
     useState(initial) { const j = i++; if (!(j in slots)) slots[j] = initial; return [slots[j], next => {
       slots[j] = typeof next === "function" ? next(slots[j]) : next;
@@ -144,6 +146,7 @@ function fixture({ allowPcm = false, allowRecording = false, delayedClose = fals
   });
   const panel = load("../src/FullDuplexPanel.tsx", { react: ui.react, "react/jsx-runtime": jsxRuntime,
     "./api/client": { getVoiceReadiness: readHealth }, "./components/LocalTtsBenchmark": { default: () => null },
+    "./components/drawerVoiceVisibility": { DrawerVoiceVisibility: true },
   }, { testEnv: {}, window: { confirm() { assert.fail("Cancellation cannot request new permission"); } } });
   const render = () => life.render(() => actual.useFullDuplexAura(onTranscript, state => speechStates.push(state)));
   const panelTree = voice => ui.render(() => panel.default({ voice, goal: "", conversationStartBlocked: true }));

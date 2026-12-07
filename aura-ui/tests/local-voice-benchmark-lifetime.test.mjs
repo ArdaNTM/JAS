@@ -171,3 +171,55 @@ test("an uncommitted hidden render does not revoke the current visible benchmark
   f.activate("voice");
   assert.ok(status(f.render()).includes("37 / 37"));
 });
+
+test("an unused Sherpa approval expires on a committed drawer tab change, not on arrow focus", async () => {
+  const panel = hooks(), nav = hooks(), starts = [];
+  const Drawer = load("../src/components/SystemDrawer.tsx", {
+    react: nav.react, "react/jsx-runtime": jsxRuntime, "./drawerVoiceVisibility": { DrawerVoiceVisibility: seeVoice },
+    "./drawerImageVisibility": { DrawerImageVisibility: { Provider: Symbol() } }, "./DeferredImageStudioBoundary": stub,
+    "./AstralAttestorHealth": stub, "./drawerTabKey": keys, "./DrawerPlacementControl": stub, "../api/client": {},
+  });
+  const Panel = load("../src/FullDuplexPanel.tsx", {
+    react: panel.react, "react/jsx-runtime": jsxRuntime, "./components/drawerVoiceVisibility": { DrawerVoiceVisibility: seeVoice },
+    "./components/LocalTtsBenchmark": stub,
+    "./api/client": { async getVoiceReadiness() {
+      return { tts_readiness: {}, sherpa_onnx: { enabled: true, available: true } };
+    } },
+  });
+  const drawer = () => nav.render(() => Drawer({ open: true, startSection: "voice",
+    sections: { voice: "Sohbet ve ses", documents: "Belgeler" }, onClose() {} }));
+  const tab = id => find(drawer(), node => node.props.id === "aura-drawer-tab-" + id).props;
+  const render = () => {
+    panel.react.visible = find(drawer(), node => node.type === seeVoice.Provider).props.value;
+    const value = panel.render(() => Panel({ goal: "", voice: { eventConnected: true,
+      active: false, notices: [], start(...args) { starts.push(args); } } }));
+    panel.flush();
+    return value;
+  };
+  const checkbox = () => find(render(), node => node.type === "input" && node.props.checked !== undefined
+    && node.props.type === "checkbox").props;
+  const review = () => button(render(), "SES METNİNİ İNCELEME MODUNDA BAŞLAT");
+  button(render(), "Yerel ses hazırlığını kontrol et").onClick();
+  await pause();
+  assert.equal(review().disabled, true);
+  checkbox().onChange({ currentTarget: { checked: true } });
+  assert.equal(checkbox().checked, true);
+  tab("voice").onKeyDown({ key: "ArrowRight", preventDefault() {} });
+  assert.equal(checkbox().checked, true);
+  const oldStart = review().onClick;
+  tab("documents").onClick();
+  render();
+  oldStart();
+  assert.deepEqual(starts, []);
+  tab("voice").onClick();
+  assert.equal(checkbox().checked, false);
+  assert.equal(review().disabled, true);
+  oldStart();
+  assert.deepEqual(starts, [], "returning cannot recover the old Sherpa opt-in");
+  checkbox().onChange({ currentTarget: { checked: true } });
+  const start = review().onClick;
+  start();
+  start();
+  assert.deepEqual(starts, [["sherpa"]], "fresh opt-in applies once");
+  assert.equal(review().disabled, true);
+});

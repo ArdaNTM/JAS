@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T07:08:31.766363+00:00",
-  "git_commit": "ccfb38859fd981d82941dc84778386591108ee07",
+  "generated_at": "2026-12-07T07:39:18.474263+00:00",
+  "git_commit": "64db58c9f9d9e2cdb6a03d87ea697ec8fd9328de",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:7f5eb56fe55c8a831d00bbec1051303f96aed3503a4dfa33dfb7fb7bebced594",
+  "release_digest": "sha256:4ccb5993fdbba43bf27da5e3ecf1645b072c4a932df2291ecf006c620d498ec2",
   "file_count": 748,
   "files": [
     {
@@ -286,7 +286,7 @@
     },
     {
       "path": "aura-ui/src/components/drawerVoiceVisibility.ts",
-      "sha256": "5805dd3081294a2c8fe839186134e9f7ac4542eff0df4e12c481e43ed4bd4d8b"
+      "sha256": "2a65afd31d4eb8fc0cd3a5e79ffb518adf9afe176850f4ced8dbd33231cfb48c"
     },
     {
       "path": "aura-ui/src/components/DuckingPreview.tsx",
@@ -734,7 +734,7 @@
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",
-      "sha256": "ddb2a6c5b1e34a06ae5f91e6e27a70926b31f8868df9c31d288b87aa1e8b2f25"
+      "sha256": "8fc2909884c5aac490a4ce38c6fff970f1adf21ab31dfc8024058aa5639771cd"
     },
     {
       "path": "aura-ui/src/hooks/useTaskEvents.ts",
