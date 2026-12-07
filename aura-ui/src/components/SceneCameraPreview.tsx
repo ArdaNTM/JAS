@@ -160,27 +160,42 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
       outcomes.breakContinuity(reason);
       control.reset();
     }
+    const media = createSceneMediaContinuity();
+    let lastFrameTime = -1;
+    let sampledFocus = -1;
+    let consumedSample = false;
+    const mayUseResult = () => focused && sampledFocus === focusEpoch && inputFence.mayDeliver();
     const detector = createOfflineSceneHandSession<LocalRgbFrame>({
       allowed, cadence: "adaptive-local", detect: frame => worker.detect(frame),
       publish: (hands, delivery) => {
+        if (!focused || sampledFocus !== focusEpoch) return;
         syncInputEpoch();
-        if (!inputFence.mayDeliver()) return;
+        if (!mayUseResult()) return;
         if (delivery !== "sample") {
           interruptTracking(delivery);
           setProgress("waiting");
           return;
         }
+        // The stream can resize or rewind while inference is waiting on the worker.
+        // Old landmarks must not extend an existing grab into the new frame space.
+        if (media.observe(video) !== "continuous") {
+          lastFrameTime = video.currentTime;
+          interruptTracking("source");
+          setProgress("waiting");
+          return;
+        }
         const outcome = control.consume(hands);
+        consumedSample = true;
         outcomes.observe(outcome);
         setProgress(outcome);
         clearTimeout(stale);
         if (outcome !== "searching") stale = setTimeout(() => {
-          if (!allowed() || !inputFence.mayDeliver()) return;
+          if (!allowed() || !mayUseResult()) return;
           interruptTracking("timeout");
           setProgress("waiting");
         }, SCENE_HAND_STALE_MS);
       },
-      onSlowFrame: () => { if (inputFence.mayDeliver()) setProgress("slow"); },
+      onSlowFrame: () => { if (mayUseResult()) setProgress("slow"); },
     });
     const sampler = createGestureFrameSampler();
     let timer: ReturnType<typeof setTimeout>;
@@ -220,9 +235,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
 
     const statistics = createSceneHandTiming();
     const cadence = createSceneHandCadence();
-    const media = createSceneMediaContinuity();
     let lastSnapshot = performance.now();
-    let lastFrameTime = -1;
     function scheduleTick(delay: number) {
       const scheduledFocus = focusEpoch;
       timer = setTimeout(() => { if (scheduledFocus === focusEpoch) void tick(); }, delay);
@@ -253,7 +266,11 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
             statistics.sourceSample(sampledAt, lastFrameTime);
             inputFence.recordCapture(captureEpoch);
             const preparedAt = performance.now();
-            const accepted = await detector.submit(frame, Math.round(sampledAt), sampledAt);
+            sampledFocus = atFocus;
+            consumedSample = false;
+            const detected = await detector.submit(frame, Math.round(sampledAt), sampledAt);
+            // Count only frames received by the foreground scene, not detector-only results.
+            const accepted = detected && consumedSample;
             const completedAt = performance.now();
             statistics.observe(sampledAt, preparedAt, completedAt, accepted);
             cadence.observe(completedAt - sampledAt, accepted);

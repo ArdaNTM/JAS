@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { createSceneHandInputFence } from "../src/spatial/sceneInputOwnership.ts";
 
+import { createSceneMediaContinuity } from "../src/spatial/sceneMediaContinuity.ts";
+
 const app = readFileSync(new URL("../src/components/SceneCameraPreview.tsx", import.meta.url), "utf8");
 const ast = ts.createSourceFile("SceneCameraPreview.tsx", app, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let fn;
@@ -14,9 +16,9 @@ let fn;
 assert.ok(fn);
 const code = ts.transpileModule(fn.getText(ast), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 
-test("production camera loop leaves no sampling timer or frame callback while unfocused", async () => {
-  const fixture = new Function("createSceneHandInputFence", `
-    let focused = true, epoch = {}, timerId = 0, cap = [], scheduled = new Map(), frames = new Set(), listeners = new Map();
+function mountCamera() {
+  return new Function("createSceneHandInputFence", "createSceneMediaContinuity", `
+    let focused = true, epoch = {}, timerId = 0, cap = [], scheduled = new Map(), frames = new Set(), listeners = new Map(), sourceResets = [], results = [], cadenceResults = [];
     let pending, offered = 0, applied = 0, canceled = 0, phase;
     const window = {
       addEventListener(type, cb) { listeners.set(type, cb); },
@@ -36,14 +38,13 @@ test("production camera loop leaves no sampling timer or frame callback while un
     const openLocalHandInference = async () => ({ active: () => true });
     const createLiveSceneGrab = () => ({ reset() {}, consume() { applied++; return "searching"; } });
     const createGestureFrameSampler = () => ({ sample(v) { cap.push(v.currentTime); return {}; }, close() {} });
-    const createSceneHandOutcomeWindow = () => ({ breakContinuity() {}, observe() {} });
+    const createSceneHandOutcomeWindow = () => ({ breakContinuity(reason) { sourceResets.push(reason); }, observe() {} });
     const createOfflineSceneHandSession = ({publish}) => ({
       start: () => true, stop() {},
       submit() { offered++; return new Promise(resolve => { pending = () => { publish([], "sample"); resolve(true); }; }); }
     });
-    const createSceneHandTiming = () => ({ sourceSample() {}, observe() {}, duplicate() {} });
-    const createSceneHandCadence = () => ({ intervalMs: () => 60, delayAfter: () => 60, observe() {} });
-    const createSceneMediaContinuity = () => ({ observe: () => "continuous" });
+    const createSceneHandTiming = () => ({ sourceSample() {}, observe(_capture, _prepared, _completed, accepted) { results.push(accepted); }, sourceUnavailable() {}, duplicate() {} });
+    const createSceneHandCadence = () => ({ intervalMs: () => 60, delayAfter: () => 60, observe(_elapsed, accepted) { cadenceResults.push(accepted); } });
     const SCENE_HAND_STALE_MS = 250, hasFreshSceneFrame = () => false;
     const waitForFreshSceneFrame = (video, delay, cb) => {
       frames.add(cb);
@@ -53,11 +54,20 @@ test("production camera loop leaves no sampling timer or frame callback while un
     return {
       startTracking, stopTracking,
       tick(t) { video.currentTime = t; const [id, cb] = scheduled.entries().next().value; scheduled.delete(id); cb(); },
-      focus(f, t) { video.currentTime = t; focused = f; epoch = {}; listeners.get(f ? "focus" : "blur")?.(); },
+      focus(f, t, changeOwner = true) { video.currentTime = t; focused = f; if (changeOwner) epoch = {}; listeners.get(f ? "focus" : "blur")?.(); },
+      frame(time, width = video.videoWidth, height = video.videoHeight) {
+        video.currentTime = time; video.videoWidth = width; video.videoHeight = height;
+      },
+      fresh() { const cb = frames.values().next().value; frames.delete(cb); cb(); },
       complete() { pending(); },
+      metrics: () => ({ sourceResets: [...sourceResets], results: [...results], cadenceResults: [...cadenceResults] }),
       status: () => ({ delay: scheduled.size, frames: frames.size, cap: [...cap], offered, applied, canceled, phase, listeners: listeners.size }),
     };
-  `)(createSceneHandInputFence);
+  `)(createSceneHandInputFence, createSceneMediaContinuity);
+}
+
+test("production camera loop leaves no sampling timer or frame callback while unfocused", async () => {
+  const fixture = mountCamera();
   await fixture.startTracking();
   fixture.tick(1);
   assert.equal(fixture.status().offered, 1);
@@ -83,7 +93,66 @@ test("production camera loop leaves no sampling timer or frame callback while un
   await Promise.resolve();
   assert.deepEqual(fixture.status().cap, [1, 1.5]);
   assert.equal(fixture.status().applied, 1);
+  assert.deepEqual(fixture.metrics().results, [false, true]);
+  assert.deepEqual(fixture.metrics().cadenceResults, [false, true]);
   fixture.stopTracking();
   assert.equal(fixture.status().delay, 0);
   assert.equal(fixture.status().listeners, 0);
+});
+
+test("production loop retires old landmarks for resize and clock rewind during pending inference", async () => {
+  const fixture = mountCamera();
+  await fixture.startTracking();
+  fixture.tick(1);
+  fixture.frame(1.1); // Normal media-clock advance is not a reset.
+  fixture.complete();
+  await Promise.resolve();
+  assert.equal(fixture.status().applied, 1);
+  fixture.tick(1.2);
+  fixture.frame(1.3, 800, 600);
+  fixture.complete();
+  await Promise.resolve();
+  assert.equal(fixture.status().applied, 1, "old-size result cannot move the scene");
+  assert.equal(fixture.status().phase, "waiting");
+  fixture.tick(1.3);
+  assert.equal(fixture.status().offered, 2, "already displayed replacement frame may not be resampled");
+  fixture.frame(1.4);
+  fixture.fresh();
+  fixture.complete();
+  await Promise.resolve();
+  assert.equal(fixture.status().applied, 2, "fresh frame reacquires in the new frame space");
+  fixture.tick(1.5);
+  fixture.frame(0.1);
+  fixture.complete();
+  await Promise.resolve();
+  assert.equal(fixture.status().applied, 2, "old-clock result cannot move the scene");
+  assert.deepEqual(fixture.metrics().results, [true, false, true, false]);
+  assert.equal(fixture.metrics().sourceResets.filter(reason => reason === "source").length, 2);
+  fixture.stopTracking();
+});
+
+test("rapid focus recovery retires delayed old-size input even before the scene owner changes", async () => {
+  const fixture = mountCamera();
+  await fixture.startTracking();
+  fixture.tick(1);
+  // A complete blur/refocus may occur while the worker is awaiting a result.
+  // Keep the mock owner token unchanged to verify the camera loop's own guard.
+  fixture.focus(false, 1.1, false);
+  fixture.frame(1.2, 800, 600);
+  fixture.focus(true, 1.2, false);
+  fixture.complete();
+  await Promise.resolve();
+  assert.equal(fixture.status().applied, 0);
+  assert.equal(fixture.status().phase, "waiting");
+  fixture.tick(1.2);
+  assert.equal(fixture.status().offered, 1);
+  fixture.frame(1.3);
+  fixture.fresh();
+  fixture.complete();
+  await Promise.resolve();
+  assert.deepEqual(fixture.status().cap, [1, 1.3]);
+  assert.equal(fixture.status().applied, 1);
+  assert.deepEqual(fixture.metrics().results, [false, true]);
+  assert.deepEqual(fixture.metrics().cadenceResults, [false, true]);
+  fixture.stopTracking();
 });

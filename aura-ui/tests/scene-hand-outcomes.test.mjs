@@ -25,9 +25,9 @@ test("detection and movement counts roll over; interruptions remain session-wide
 
 test("camera panel reads only explicitly active detector outcomes, never rejected frames", () => {
   const panel = readFileSync(new URL("../src/components/SceneCameraPreview.tsx", import.meta.url), "utf8");
-  assert.match(panel, /const outcomes = createSceneHandOutcomeWindow\(\);[\s\S]*publish: \(hands, delivery\) => \{\s*syncInputEpoch\(\);\s*if \(!inputFence.mayDeliver\(\)\) return;\s*if \(delivery !== "sample"\) \{[\s\S]*?return;\s*\}\s*const outcome = control.consume\(hands\);\s*outcomes.observe\(outcome\);/);
+  assert.match(panel, /publish: \(hands, delivery\) => \{[\s\S]*?if \(!mayUseResult\(\)\) return;[\s\S]*?if \(delivery !== "sample"\)[\s\S]*?if \(media.observe\(video\) !== "continuous"\)[\s\S]*?const outcome = control.consume\(hands\);\s*consumedSample = true;\s*outcomes.observe\(outcome\);/);
   assert.match(panel, /if \(outcome !== "searching"\) stale = setTimeout\([\s\S]+?interruptTracking\("timeout"\);[\s\S]+?SCENE_HAND_STALE_MS/);
-  assert.match(panel, /onSlowFrame: \(\) => \{ if \(inputFence.mayDeliver\(\)\) setProgress\("slow"\); \}/);
+  assert.match(panel, /onSlowFrame: \(\) => \{ if \(mayUseResult\(\)\) setProgress\("slow"\); \}/);
   assert.match(panel, /gesture === "live" && <details>[\s\S]*timing.outcomes.interrupted/);
   assert.match(panel, /stopTracking\(\); setGesture\("off"\); setTiming\(null\)/);
 });
