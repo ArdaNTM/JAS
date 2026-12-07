@@ -1,8 +1,9 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { exportLocalGlbPlacement, exportReviewedGlbCopy, reviewLocalGlbCopy, type LocalGlbCopyReview, LocalGlbPlacementError, MAX_LOCAL_GLB_BYTES, MAX_PLACEMENT_EXPORT_TRIANGLES, projectLocalParts, readLocalGlbModel, type LocalGlbModel } from "../spatial/localGlbPreview";
+import { exportLocalGlbPlacement, exportReviewedGlbCopy, reviewLocalGlbCopy, reviewLocalGlbRotation, type LocalGlbCopyReview, LocalGlbPlacementError, MAX_LOCAL_GLB_BYTES, MAX_PLACEMENT_EXPORT_TRIANGLES, projectLocalParts, readLocalGlbModel, type LocalGlbModel } from "../spatial/localGlbPreview";
 
 import { DrawerImageVisibility } from "./drawerImageVisibility";
 
+const defaultRotation = { axis: "X", degrees: "" };
 const metres = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 6 });
 const coordinates = (values: readonly number[]) => values.map(value => metres.format(Object.is(value, -0) ? 0 : value)).join(" / ");
 
@@ -11,6 +12,14 @@ export default function LocalGlbPreview({ blocked = false }: { blocked?: boolean
   const request = useRef(0);
   const approval = useRef<{ id: string } | null>(null);
   const reviewScope = useRef<LocalGlbCopyReview | null>(null);
+  const angleScope = useRef(defaultRotation);
+  const [orientation, setOrientation] = useState(defaultRotation);
+  function changeOrientation(axis: string, degrees: string) {
+    const next = { axis, degrees };
+    angleScope.current = next;
+    retireReview();
+    setOrientation(next);
+  }
   const [displacement, setDisplacement] = useState({ axis: "X", mm: "" });
   const [review, setReview] = useState<LocalGlbCopyReview | null>(null);
   function retireReview() { reviewScope.current = null; setReview(null); }
@@ -30,6 +39,7 @@ export default function LocalGlbPreview({ blocked = false }: { blocked?: boolean
     approval.current = null;
     retireReview();
     setDisplacement({ axis: "X", mm: "" });
+    changeOrientation("X", "");
     setPicked(file);
     setModel(null);
     setSelected("sahne");
@@ -80,6 +90,18 @@ export default function LocalGlbPreview({ blocked = false }: { blocked?: boolean
     setError("");
   }
 
+  function previewOrientation() {
+    if (!instance || !ticket || approval.current !== ticket || angleScope.current !== orientation) return;
+    retireReview();
+    try {
+      const next = reviewLocalGlbRotation(instance, orientation.axis, orientation.degrees);
+      if (!next) { setError("Dönüş açı ve koordinat sınırlarına uygun değil. Sıfırdan farklı, en fazla 180° gir."); return; }
+      reviewScope.current = next;
+      setReview(next);
+      setError("");
+    } catch { setError("Döndürülmüş kopya önizlenemedi."); }
+  }
+
   function downloadPlacement(proposed?: LocalGlbCopyReview) {
     if (!instance || !ticket || approval.current !== ticket || (proposed && reviewScope.current !== proposed)) return;
     try {
@@ -88,7 +110,7 @@ export default function LocalGlbPreview({ blocked = false }: { blocked?: boolean
       try {
         const link = document.createElement("a");
         link.href = url;
-        link.download = `aura-yerlesim-${proposed ? "tasinmis-" : ""}${instance.nodeIndex + 1}-${instance.primitiveIndex + 1}.glb`;
+        link.download = `aura-yerlesim-${proposed?.kind === "rotation" ? "dondurulmus-" : proposed ? "tasinmis-" : ""}${instance.nodeIndex + 1}-${instance.primitiveIndex + 1}.glb`;
         link.click();
       } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1_000); }
       setError("");
@@ -126,6 +148,7 @@ export default function LocalGlbPreview({ blocked = false }: { blocked?: boolean
           approval.current = null;
           retireReview();
           setDisplacement({ axis: "X", mm: "" });
+          changeOrientation("X", "");
           setError("");
           setSelected(event.currentTarget.value);
         }}>
@@ -176,10 +199,29 @@ export default function LocalGlbPreview({ blocked = false }: { blocked?: boolean
             retireReview(); setDisplacement({ ...displacement, mm: event.currentTarget.value });
           }} /></label>
           <button type="button" className="astral-pill" onClick={previewDisplacement}>Yeni konumu önizle</button>
-          {review && ticket && <div>
+          {review?.kind === "translation" && ticket && <div>
             <p>Yeni başlangıç noktası: {coordinates(review.origin)} m</p>
             <p>Yeni sınır kutusu: {coordinates(review.min)} – {coordinates(review.max)} m</p>
             <button type="button" className="astral-pill" onClick={() => downloadPlacement(review)}>Taşınmış kopyayı GLB olarak indir</button>
+          </div>}
+        </fieldset>}
+        {instance.totalTriangles <= MAX_PLACEMENT_EXPORT_TRIANGLES && <fieldset className="mt-3 space-y-2" disabled={!ticket}>
+          <legend>Ayrı kopyayı başlangıç noktasında döndür</legend>
+          <p>Seçilen sahne eksenine göre döner; kaynağın ve önizlemedeki diğer parçaların konumu değişmez.</p>
+          <label>Dönüş ekseni <select value={orientation.axis} onChange={event => {
+            if (!ticket || approval.current !== ticket || angleScope.current !== orientation) return;
+            changeOrientation(event.currentTarget.value, orientation.degrees);
+          }}>{["X", "Y", "Z"].map(axis => <option key={axis}>{axis}</option>)}</select></label>
+          <label>Dönüş açısı (°) <input aria-label="Dönüş açısı (derece)" type="text" inputMode="decimal" maxLength={7}
+            value={orientation.degrees} onChange={event => {
+              if (!ticket || approval.current !== ticket || angleScope.current !== orientation) return;
+              changeOrientation(orientation.axis, event.currentTarget.value);
+            }} /></label>
+          <button type="button" className="astral-pill" onClick={previewOrientation}>Dönüşü önizle</button>
+          {review?.kind === "rotation" && ticket && <div>
+            <p>Sabit başlangıç noktası: {coordinates(review.origin)} m</p>
+            <p>Dönüş sonrası sınır kutusu: {coordinates(review.min)} – {coordinates(review.max)} m</p>
+            <button type="button" className="astral-pill" onClick={() => downloadPlacement(review)}>Döndürülmüş kopyayı GLB olarak indir</button>
           </div>}
         </fieldset>}
       </div>}

@@ -401,3 +401,92 @@ test("translation refuses forged or cross-placement review and unbounded values"
   assert.throws(() => decoder.exportReviewedGlbCopy(a, {...proposal}), /önizleme/u);
   assert.throws(() => decoder.exportReviewedGlbCopy(b, proposal), /önizleme/u);
 });
+
+test("the Turkish panel reviews a signed scene-axis rotation and explicitly saves only the current placement", async () => {
+  const local = placedFixture(), original = local.slice(0);
+  const downloads = [], render = mountPreview(downloads), nodes = type => all(render(), n => n.type === type);
+  const button = title => nodes("button").find(value => content(value) === title)?.props.onClick;
+  const select = id => nodes("select")[0].props.onChange({ currentTarget: { value: id } });
+  const input = value => nodes("input").find(n => n.props["aria-label"] === "Dönüş açısı (derece)").props.onChange({ currentTarget: { value } });
+  const preview = "Dönüşü önizle", download = "Döndürülmüş kopyayı GLB olarak indir";
+  function pick(file) { nodes("input")[0].props.onChange({ currentTarget: { files: [file], value: "seçildi" } }); }
+  const file = new File([local], "iki-yerlesim.glb");
+  async function load() { pick(file); button("Seçtiğim GLB’yi yerelde aç")(); await flush(); }
+  await load();
+  select("1:0");
+  assert.equal(button(download), undefined);
+  const sourceProjection = nodes("path").map(n => n.props.d);
+  const oldPreview = button(preview);
+  nodes("select")[2].props.onChange({ currentTarget: { value: "Z" } });
+  input("0");
+  button(preview)();
+  assert.equal(button(download), undefined);
+  input("-30,00");
+  oldPreview();
+  assert.equal(button(download), undefined);
+  button(preview)();
+  assert.match(content(render()), /Sabit başlangıç noktası: 10 \/ 3 \/ 0 m/u);
+  assert.match(content(render()), /Dönüş sonrası sınır kutusu: 9,133975 \/ 3 \/ 0 – 11 \/ 4,732051 \/ 1 m/u);
+  assert.deepEqual(nodes("path").map(n => n.props.d), sourceProjection);
+  assert.equal(downloads.length, 0);
+  const obsoleteInput = button(download);
+  input("83,4");
+  obsoleteInput();
+  assert.equal(button(download), undefined);
+  input("-30,00");
+  button(preview)();
+  const obsoleteSelection = button(download);
+  select("2:0");
+  select("1:0");
+  obsoleteSelection();
+  assert.equal(downloads.length, 0);
+  nodes("select")[2].props.onChange({ currentTarget: { value: "Z" } });
+  input("-30,00");
+  button(preview)();
+  const hidden = button(download);
+  render(false);
+  hidden();
+  assert.equal(downloads.length, 0);
+  button(preview)();
+  const obsoleteFile = button(download);
+  await load();
+  obsoleteFile();
+  assert.equal(downloads.length, 0);
+  select("1:0");
+  nodes("select")[2].props.onChange({ currentTarget: { value: "Z" } });
+  input("-30,00");
+  button(preview)();
+  button(download)();
+  assert.equal(downloads.length, 1);
+  assert.equal(downloads[0].name, "aura-yerlesim-dondurulmus-2-1.glb");
+  const { scene } = await new GLTFLoader().parseAsync(await downloads[0].blob.arrayBuffer(), "");
+  scene.updateMatrixWorld(true);
+  assert.equal(scene.children.length, 1);
+  const mesh = scene.children[0];
+  const positions = mesh.geometry.getAttribute("position"), index = mesh.geometry.getIndex();
+  near(mesh.getWorldPosition(new Vector3()).toArray(), [10, 3, 0]);
+  const expected = [[10, 3, 0], [11, 3 + Math.sqrt(3), 0], [10 - Math.sqrt(3) / 2, 3.5, 1]];
+  for (let i = 0; i < index.count; i++) {
+    near(new Vector3().fromBufferAttribute(positions, index.getX(i)).applyMatrix4(mesh.matrixWorld).toArray(), expected[i]);
+  }
+  assert.deepEqual(await file.arrayBuffer(), original);
+  assert.equal(readLocalGlbModel(original).instances.length, 2);
+});
+
+test("rotation refuses invalid angle or authority and cannot leak a mutable reviewed buffer", () => {
+  const [a, b] = readLocalGlbModel(placedFixture()).instances;
+  for (const n of ["-0", "180.01", "-180.01", "30e1", "3,333", " 30", "1.20.1", "Infinity"])
+    assert.equal(decoder.reviewLocalGlbRotation(a, "Y", n), null);
+  assert.equal(decoder.reviewLocalGlbRotation(a, "R", "30"), null);
+  const proposal = decoder.reviewLocalGlbRotation(a, "Y", "+30,15");
+  assert.ok(proposal);
+  assert.equal(proposal.kind, "rotation");
+  assert.throws(() => decoder.exportReviewedGlbCopy(a, {...proposal}), /önizleme/u);
+  assert.throws(() => decoder.exportReviewedGlbCopy(b, proposal), /önizleme/u);
+  const disposable = decoder.exportReviewedGlbCopy(a, proposal);
+  new Uint8Array(disposable).fill(0);
+  const good = decoder.exportReviewedGlbCopy(a, proposal);
+  const [reopened] = readLocalGlbModel(good).instances;
+  near(reopened.bounds.min, proposal.min);
+  near(reopened.bounds.max, proposal.max);
+});

@@ -260,9 +260,10 @@ export class LocalGlbPlacementError extends Error {}
 
 type CopyDisplacement = { axis: 0 | 1 | 2; metres: number };
 export type LocalGlbCopyReview = Readonly<{
-  origin: readonly number[]; min: readonly number[]; max: readonly number[];
+  origin: readonly number[]; min: readonly number[]; max: readonly number[]; kind: "translation" | "rotation";
 }>;
-const copyReviews = new WeakMap<LocalGlbCopyReview, { placement: LocalGlbInstance; displacement: CopyDisplacement }>();
+type CopyReviewScope = { placement: LocalGlbInstance } & ({ displacement: CopyDisplacement } | { bytes: ArrayBuffer });
+const copyReviews = new WeakMap<LocalGlbCopyReview, CopyReviewScope>();
 
 export function reviewLocalGlbCopy(
   placement: LocalGlbInstance, axis: string, distance: string,
@@ -277,19 +278,44 @@ export function reviewLocalGlbCopy(
   const origin = shift(placement.origin), min = shift(placement.bounds.min), max = shift(placement.bounds.max);
   if ([...origin, ...min, ...max].some(x => !Number.isFinite(x) || Math.abs(x) > 1e9) ||
       origin[index] === placement.origin[index]) return null;
-  const review = Object.freeze({ origin: Object.freeze(origin), min: Object.freeze(min), max: Object.freeze(max) });
+  const review = Object.freeze({ kind: "translation" as const, origin: Object.freeze(origin), min: Object.freeze(min), max: Object.freeze(max) });
   copyReviews.set(review, { placement, displacement: { axis: index as 0 | 1 | 2, metres } });
   return review;
+}
+
+/** Rotate referenced positions about the selected placement origin on a scene axis. */
+export function reviewLocalGlbRotation(
+  placement: LocalGlbInstance, axis: string, angle: string,
+): LocalGlbCopyReview | null {
+  if ((axis !== "X" && axis !== "Y" && axis !== "Z") || !/^[+-]?\d{1,3}(?:[.,]\d{1,2})?$/u.test(angle)) return null;
+  const degrees = Number(angle.replace(",", "."));
+  if (!degrees || Math.abs(degrees) > 180) return null;
+  const radians = degrees * Math.PI / 180;
+  const rotation = new Matrix4();
+  if (axis === "X") rotation.makeRotationX(radians);
+  else if (axis === "Y") rotation.makeRotationY(radians);
+  else rotation.makeRotationZ(radians);
+  try {
+    const { bytes, origin, min, max } = encodeLocalGlbPlacement(placement, undefined, rotation);
+    // Keep the exact reviewed geometry private. Each approved save gets an independent buffer.
+    const review = Object.freeze({ kind: "rotation" as const, origin: Object.freeze(origin),
+      min: Object.freeze(min.map((v, i) => v + origin[i])), max: Object.freeze(max.map((v, i) => v + origin[i])) });
+    copyReviews.set(review, { placement, bytes });
+    return review;
+  } catch (reason) {
+    if (reason instanceof LocalGlbPlacementError) return null;
+    throw reason;
+  }
 }
 
 export function exportReviewedGlbCopy(placement: LocalGlbInstance, review: LocalGlbCopyReview): ArrayBuffer {
   const scope = copyReviews.get(review);
   if (!scope || scope.placement !== placement) throw new LocalGlbPlacementError("Bu önizleme artık seçili yerleşime ait değil.");
-  return encodeLocalGlbPlacement(placement, scope.displacement);
+  return "bytes" in scope ? scope.bytes.slice(0) : encodeLocalGlbPlacement(placement, scope.displacement).bytes;
 }
 
 export function exportLocalGlbPlacement(placement: LocalGlbInstance): ArrayBuffer {
-  return encodeLocalGlbPlacement(placement);
+  return encodeLocalGlbPlacement(placement).bytes;
 }
 
 /**
@@ -297,14 +323,15 @@ export function exportLocalGlbPlacement(placement: LocalGlbInstance): ArrayBuffe
  * Bake the composed linear transform (including shear) into local positions,
  * retaining the exact origin as a numeric node translation.
  */
-function encodeLocalGlbPlacement(placement: LocalGlbInstance, displacement?: CopyDisplacement): ArrayBuffer {
+function encodeLocalGlbPlacement(placement: LocalGlbInstance, displacement?: CopyDisplacement, rotation?: Matrix4) {
   const resolved = placementSources.get(placement);
   if (!resolved || resolved.source.part.totalTriangles > MAX_PLACEMENT_EXPORT_TRIANGLES) {
     throw new LocalGlbPlacementError("Bu yerleşim ayrı GLB kopyası için desteklenen sınırın dışında.");
   }
   const { source, transform } = resolved;
-  const e = transform.elements;
-  const origin = [e[12], e[13], e[14]];
+  const e = rotation ? rotation.multiply(transform).elements : transform.elements;
+  const { elements: sourceTransform } = transform;
+  const origin = [sourceTransform[12], sourceTransform[13], sourceTransform[14]];
   if (displacement) origin[displacement.axis] += displacement.metres;
   const determinant = transform.determinant();
   if (!Number.isFinite(determinant) || determinant === 0) {
@@ -360,7 +387,7 @@ function encodeLocalGlbPlacement(placement: LocalGlbInstance, displacement?: Cop
   }));
   const jsonLength = Math.ceil(json.length / 4) * 4;
   const result = new ArrayBuffer(28 + jsonLength + binLength);
-  if (result.byteLength > MAX_LOCAL_GLB_BYTES) bad();
+  if (result.byteLength > MAX_LOCAL_GLB_BYTES) throw new LocalGlbPlacementError("Ayrı GLB kopyası 4 MB sınırını aşıyor.");
   const view = new DataView(result);
   const u32 = (offset: number, value: number) => view.setUint32(offset, value, true);
   u32(0, 0x46546c67); u32(4, 2); u32(8, result.byteLength);
@@ -374,7 +401,7 @@ function encodeLocalGlbPlacement(placement: LocalGlbInstance, displacement?: Cop
     if (componentType === 5123) view.setUint16(start + positionBytes + 2 * i, elements[i], true);
     else view.setUint32(start + positionBytes + 4 * i, elements[i], true);
   }
-  return result;
+  return { bytes: result, origin, min, max };
 }
 
 export function projectLocalPart(part: LocalGlbPart, yawDegrees: number, pitchDegrees: number): string {
