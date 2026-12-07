@@ -56,5 +56,5 @@ test("camera panel uses the policy after serial inference and aborts active trac
   assert.match(source, /cadence: "adaptive-local"/);
   assert.match(source, /await detector\.submit[\s\S]*?cadence\.observe/);
   assert.match(source, /cadence\.delayAfter\(now - sampledAt\)/);
-  assert.match(source, /detector\.stop\(\); clearTimeout\(timer\)/);
+  assert.match(source, /detector\.stop\(\); clearWake\(\)/);
 });

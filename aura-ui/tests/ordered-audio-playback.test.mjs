@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BrowserAudioInterrupted, OrderedAudioPlayback } from "../src/voice/orderedAudioPlayback.ts";
+import { BrowserAudioInterrupted, OrderedAudioPlayback, ReplayAudioEndDeadline } from "../src/voice/orderedAudioPlayback.ts";
 import { ReplayAudioBufferDeadline } from "../src/voice/replayAudioPreparation.ts";
 import { playLocalReplay } from "../src/voice/replayPipeline.ts";
 import { createSceneGestureMotion } from "../src/spatial/sceneGestureMotion.ts";
@@ -302,8 +302,8 @@ test("replay does not launch a buffer in an already interrupted context", async 
 test("only explicit reply replay opts in and exposes the current section for explicit retry", () => {
   const read = relative => readFileSync(new URL(relative, import.meta.url), "utf8");
   const hook = read("../src/voice/useSpeechReplay.ts");
-  assert.match(hook, /rate, \{ failOnInterruption: true, replayPreparation: \{ signal: session.abort.signal \} \}/);
-  assert.match(hook, /const retry = \{ \.\.\.position, next \}/);
+  assert.match(hook, /rate, \{ shouldStart: current, failOnInterruption: true, replayPreparation: \{ signal: session.abort.signal \} \}/);
+  assert.match(hook, /const retry = \{ \.\.\.position, next, paused: false \}/);
   assert.match(hook, /instanceof BrowserAudioInterrupted[\s\S]*?Bölüm \$\{start \+ next \+ 1\}[\s\S]*?Bu bölümden yeniden deneyebilirsin/);
 });
 
@@ -361,4 +361,164 @@ test("cancel aborts a pending replay decode and late bytes cannot start sound", 
   await flush();
   assert.equal(fake.sources.length, 0);
   await player.close();
+});
+
+test("lost playback-completion signal times out only the current explicit replay chapter", async t => {
+  const fake = fakeBrowser(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const completed = [], requests = [];
+  const play = (player, chunks) => {
+    const controller = new AbortController();
+    return playLocalReplay(chunks,
+      async chunk => { requests.push(chunk); return sample; },
+      (audio, scheduled) => player.enqueue(audio, scheduled, 1.25, {
+        failOnInterruption: true, replayPreparation: { signal: controller.signal },
+      }), () => true, n => completed.push(n));
+  };
+  const player = new OrderedAudioPlayback();
+  const first = play(player, ["Birinci bölüm", "İkinci bölüm", "Üçüncü bölüm"]);
+  const failed = assert.rejects(first, error => error instanceof ReplayAudioEndDeadline &&
+    error.message === "Tarayıcı bu bölümün bittiğini bildirmedi.");
+  await flush();
+  fake.sources[0].onended();
+  await flush();
+  assert.deepEqual(completed, [1]);
+  assert.equal(fake.sources.length, 2);
+  assert.equal(fake.contexts[0].state, "running");
+  const lateEnded = fake.sources[1].onended;
+  // 500 ms at 1.25x is 400 ms, with 2000 ms slack; no false timeout at 2399 ms.
+  t.mock.timers.tick(2399);
+  await flush();
+  assert.equal(fake.sources[1].stops, 0);
+  assert.deepEqual(completed, [1]);
+  t.mock.timers.tick(1);
+  await failed;
+  assert.equal(fake.sources[1].stops, 1);
+  assert.equal(fake.sources[1].disconnected, 1);
+  assert.equal(fake.analysers[1].disconnected, 1);
+  assert.equal(fake.energies.at(-1), 0);
+  assert.deepEqual(completed, [1]);
+  assert.equal(fake.frames.size, 0);
+  assert.equal(fake.sources.length, 2, "prefetched third chapter was not played");
+  lateEnded();
+  await player.close();
+  assert.deepEqual(requests, ["Birinci bölüm", "İkinci bölüm", "Üçüncü bölüm"]);
+
+  const replacement = new OrderedAudioPlayback();
+  const retried = play(replacement, ["İkinci bölüm", "Üçüncü bölüm"]);
+  await flush();
+  fake.sources[2].onended();
+  await flush();
+  fake.sources[3].onended();
+  await retried;
+  t.mock.timers.tick(5_000);
+  await flush();
+  assert.equal(fake.sources[2].stops, 0, "ended clears its lost-end guard");
+  assert.equal(fake.sources[3].stops, 0);
+  assert.deepEqual(requests, ["Birinci bölüm", "İkinci bölüm", "Üçüncü bölüm", "İkinci bölüm", "Üçüncü bölüm"]);
+  await replacement.close();
+});
+
+test("voice replay checks ownership again after decoding and never starts a stale reply buffer", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback(), controller = new AbortController();
+  let resolveDecode, active = true;
+  fake.decode(() => new Promise(resolve => { resolveDecode = resolve; }));
+  const old = player.enqueue(sample, () => assert.fail("stale reply scheduled audio"), 1, {
+    shouldStart: () => active, failOnInterruption: true, replayPreparation: { signal: controller.signal },
+  });
+  await flush();
+  assert.equal(typeof resolveDecode, "function");
+  active = false;
+  resolveDecode({ duration: .5 });
+  await old;
+  assert.equal(fake.sources.length, 0);
+  await player.close();
+});
+
+test("live reply loses a stuck browser buffer without blocking the next reply", async t => {
+  const fake = fakeBrowser(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const player = new OrderedAudioPlayback();
+  let resolveFirst, reads = 0;
+  fake.decode(() => ++reads === 1 ? new Promise(resolve => { resolveFirst = resolve; })
+    : Promise.resolve({ duration: .5 }));
+  const first = player.enqueue(sample, () => assert.fail("stalled reply must not play"), 1, { guardReplyPlayback: true });
+  const failed = assert.rejects(first, ReplayAudioBufferDeadline);
+  let starts = 0;
+  const second = player.enqueue(sample, () => { starts++; }, 1, { guardReplyPlayback: true });
+  await flush();
+  t.mock.timers.tick(4_999);
+  await flush();
+  assert.equal(starts, 0);
+  t.mock.timers.tick(1);
+  await failed;
+  await flush();
+  assert.equal(starts, 1);
+  resolveFirst({ duration: .5 });
+  await flush();
+  assert.equal(fake.sources.length, 1);
+  fake.sources[0].onended();
+  await second;
+  await player.close();
+});
+
+test("browser interruption and missing end release a live reply, without replay", async t => {
+  const fake = fakeBrowser(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const player = new OrderedAudioPlayback();
+  const options = { guardReplyPlayback: true };
+  const failed = assert.rejects(player.enqueue(sample, undefined, 1, options), BrowserAudioInterrupted);
+  await flush();
+  const ended = fake.sources[0].onended;
+  fake.contexts[0].setState("interrupted");
+  await failed;
+  assert.equal(fake.sources[0].stops, 1);
+  assert.equal(fake.frames.size, 0);
+  ended();
+  fake.contexts[0].setState("running");
+  await flush();
+  assert.equal(fake.sources.length, 1);
+  const lost = assert.rejects(player.enqueue(sample, undefined, 1, options), ReplayAudioEndDeadline);
+  await flush();
+  t.mock.timers.tick(2_500);
+  await lost;
+  assert.equal(fake.sources[1].stops, 1);
+  assert.equal(fake.frames.size, 0);
+  const next = player.enqueue(sample, undefined, 1, options);
+  await flush();
+  assert.equal(fake.sources[2].started, true);
+  fake.sources[2].onended();
+  await next;
+  await player.close();
+});
+
+test("stopping a live reply during browser preparation retires just its generation", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback();
+  let late;
+  fake.decode(() => new Promise(resolve => { late = resolve; }));
+  const old = assert.rejects(player.enqueue(sample, () => assert.fail("retired reply"), 1,
+    { guardReplyPlayback: true }), { name: "AbortError" });
+  await flush();
+  player.cancel();
+  await old;
+  fake.decode(null);
+  const next = player.enqueue(sample, undefined, 1, { guardReplyPlayback: true });
+  await flush();
+  late({ duration: .5 });
+  await flush();
+  assert.equal(fake.sources.length, 1);
+  assert.equal(fake.sources[0].started, true);
+  fake.sources[0].onended();
+  await next;
+  await player.close();
+});
+
+test("the live Core reply event opts into browser guards without changing local capture", () => {
+  const hook = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
+  const handler = hook.slice(hook.indexOf('event.event === "SpeechAudioReady"'), hook.indexOf('event.event === "SpeechAudioStop"'));
+  assert.match(handler, /shouldStart: isCurrent, guardReplyPlayback: true/);
+  assert.match(handler, /Yanıt metni açık kalır/);
+  assert.doesNotMatch(handler, /stopCapture|stopSession/);
 });

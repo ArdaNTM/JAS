@@ -1,6 +1,6 @@
 import { parseStackedShelfBrief, type StackedShelf } from "./spatial/stackedShelfBrief";
 import OneWayRecordControl from "./components/OneWayRecordControl";
-import ContinuousListenControl from "./components/ContinuousListenControl";
+import ContinuousListenControl, { ContinuousRecognitionSkip } from "./components/ContinuousListenControl";
 import { inspectToyArmBrief, parseToyArmPitch, parseToyArmChoice, resolveToyArmChoice,
   type ToyArmId, type ToyArmOperation, type ToyArmPitchOperation, type ToyArmQuestion } from "./components/toyArmOperation";
 import { ToyArmClarification } from "./components/ToyArmClarification";
@@ -82,6 +82,7 @@ import LocalNavigationHelp from "./components/LocalNavigationHelp";
 import VoiceTranscriptReview from "./components/VoiceTranscriptReview";
 import { appendReviewedText, stageVoiceReview, voiceHudShortcut, type ReviewedTranscript, type VoiceCaptureSource, type VoiceHudShortcut } from "./voice/reviewTranscript";
 import { useSpeechReplay } from "./voice/useSpeechReplay";
+import SpeechReplayRetryOptions from "./components/SpeechReplayRetryOptions";
 import SpeechReplaySegments from "./components/SpeechReplaySegments";
 import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
@@ -1387,14 +1388,18 @@ export default function App() {
             </select>
           </label>
           {replay.active
-            ? <button type="button" className="astral-pill" onClick={replay.stop}>Okumayı durdur</button>
+            ? <>
+              <button type="button" className="astral-pill" onClick={replay.stop}>Okumayı durdur</button>
+              {replay.pauseAvailable && <button type="button" className="astral-pill"
+                disabled={replay.pausePending} onClick={replay.pauseAfterChapter}>Bölüm bitince duraklat</button>}
+            </>
             : <button type="button" className="astral-pill" disabled={!canReplay || announcements.playing}
                 title={!canReplay ? "Tekrar okumak için sesi aç, etkin mikrofonu durdur ve yanıtı bekle." : undefined}
                 onClick={() => replay.play(latestReply.content, replayRate)}>Son yanıtı seslendir</button>}
-          {replay.retryAvailable && !replay.active && <button type="button" className="astral-pill"
-              disabled={announcements.playing} onClick={() => replay.retry(replayRate)}>
-              {replay.retryContinues ? "Kaldığı bölümden yeniden dene" : "Seslendirmeyi yeniden dene"}
-            </button>}
+          {replay.retryAvailable && replay.retryPreview && !replay.active && <SpeechReplayRetryOptions
+            preview={replay.retryPreview} continuing={replay.retryContinues} disabled={announcements.playing}
+            onRetry={() => replay.retry(replayRate)} onRetryOne={() => replay.retry(replayRate, true)}
+            onDiscard={replay.stop} />}
           <SpeechReplaySegments key={latestReply.id} raw={latestReply.content}
             disabled={replay.active || !canReplay || announcements.playing}
             onPlay={(index, scope) => replay.play(latestReply.content, replayRate, index, scope)} />
@@ -1450,6 +1455,7 @@ export default function App() {
             }} />
           <ContinuousListenControl className="astral-pill" voice={continuousVoice} idleLabel="Sürekli dinle"
             blocked={blocked || duplexMicBusy || micCapturing || replay.active} />
+          <ContinuousRecognitionSkip className="astral-pill" voice={continuousVoice} />
           <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localSceneFileDraft ? "Dosya biçimini kontrol et" : localNavigationDraft ? "Yerel kısayolu aç" : localDeskDraft ? "Masa konumunu önizle" : localLampFinishDraft ? "Lamba yüzeyini önizle" : localToyPitchDraft ? "Kol dönüşünü önizle" : "Görevi gönder"}</button>
         </form>
         {continuousVoice.starting && <p className="astral-status" role="status">Yerel dinleme hazırlanıyor. İstersen iptal edebilirsin.</p>}

@@ -44,7 +44,7 @@ test("cancel, fallback, and missing frame APIs never create a second wakeup", ()
 
 test("hand camera entry uses the one-shot wait only after a duplicate and cancels it on abort", () => {
   const panel = readFileSync(new URL("../src/components/SceneCameraPreview.tsx", import.meta.url), "utf8");
-  assert.match(panel, /job.signal.addEventListener\("abort",[\s\S]*?cancelFrameWait\?\.\(\)/);
+  assert.match(panel, /function clearWake\(\)[\s\S]*?cancelFrameWait\?\.\(\)[\s\S]*?job.signal.addEventListener\("abort",[\s\S]*?clearWake\(\)/);
   assert.match(panel, /const duplicate = video.currentTime === lastFrameTime;[\s\S]*?await detector.submit[\s\S]*?if \(duplicate\) \{[\s\S]*?cancelFrameWait = waitForFreshSceneFrame/);
 });
 

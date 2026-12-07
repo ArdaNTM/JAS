@@ -1,0 +1,5 @@
+# Sürekli dinlemede bir ses parçasını atlama
+
+AURA'da **Sürekli dinle** zaten açıkken yerel tanıma sürüyorsa **Bu ses parçasını atla** düğmesi görünür. Astral HUD’da aynı denetim yalnızca ana ekrandaki etkileşimli denetimler açıkken ve “Hey AURA” için bir parça beklenirken gösterilir. Düğme yalnızca bekleyen isteği iptal eder; mikrofonu kapatmaz ve yeniden izin istemez. Geç gelen metin taslağa geçmez. AURA kısa bir sessizlikten sonra yeni parçayı bekler. Mikrofonu tamamen kapatmak için **Dinlemeyi kapat** ayrı kalır. İstek iptali, Core üzerinde başlamış olabilecek eşzamanlı hesaplamanın anında durduğunu kanıtlamaz.
+
+Sınamada gerçek AURA dinleme işleyicisi ve düğme, yapay PCM akışı ve geciken AURA Core yanıtıyla çalıştırıldı. İlk isteğin sinyali iptal edildi, aynı mikrofon oturumu açık kaldı, süren ses yeni istek başlatmadı. Sessizlik ve yeni bir konuşma örneğinden sonra ikinci istek açıldı. Eski düğme ve geciken eski metin yeni isteği değiştirmedi; yalnız “Yeni Türkçe parça.” taslak yoluna ulaştı. Gerçek mikrofon ve Windows kabulü bekliyor.

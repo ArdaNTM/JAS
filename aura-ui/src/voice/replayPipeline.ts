@@ -7,7 +7,7 @@ export async function playLocalReplay<Audio>(
   synthesize: (text: string) => Promise<Audio>,
   play: (audio: Audio, onScheduled: () => void) => Promise<void>,
   active: () => boolean,
-  onCompleted?: (count: number) => void,
+  onCompleted?: (count: number) => void | false,
 ): Promise<void> {
   const request = (text: string): Promise<Synthesized<Audio>> =>
     Promise.resolve().then(async () => {
@@ -29,7 +29,7 @@ export async function playLocalReplay<Audio>(
     };
     await play(result.audio, prepareNext);
     if (!active()) return;
-    onCompleted?.(index + 1);
+    if (onCompleted?.(index + 1) === false) return;
     // A player that resolves without reporting a scheduled start can still
     // proceed safely in sequence. Production reports start once per buffer.
     const following = prepareNext();

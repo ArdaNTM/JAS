@@ -29,6 +29,8 @@ export type VisionResult = {
 };
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
+const VOICE_EVENTS_UNAVAILABLE = "Ses için yerel olay akışına bağlanılamadı. AURA Çekirdeğinin açık ve aynı sürümde olduğunu kontrol et.";
+const VOICE_EVENTS_INTERRUPTED = "Ses bağlantısı kesildi. Bekleyen sesler iptal edildi; mikrofon oturumu açık.";
 
 async function postJson<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
@@ -80,6 +82,7 @@ export function useFullDuplexAura(
   const amplitudeRef = useRef(0);
   const [speaking, setSpeaking] = useState(false);
   const [eventConnected, setEventConnected] = useState(false);
+  const voiceEventsReady = useRef(false);
   const [message, setMessage] = useState("FULL-DUPLEX SES HAZIR — BAŞLATMAK İÇİN ONAY GEREKLİ");
   const [transcript, setTranscript] = useState("");
   const [browserAudioScheduling, setBrowserAudioScheduling] = useState<BrowserAudioScheduling | null>(null);
@@ -136,7 +139,7 @@ export function useFullDuplexAura(
   const speak = useCallback(async (text: string, onDispatch?: () => void, expectedSessionId?: string): Promise<boolean> => {
     const id = sessionIdRef.current;
     if (!id || !text.trim() || (expectedSessionId && id !== expectedSessionId)) return false;
-    if (!outputGate.current.enabled()) return false;
+    if (!voiceEventsReady.current || !outputGate.current.enabled()) return false;
     const requestId = globalThis.crypto?.randomUUID?.();
     if (!requestId) {
       setMessage("Bu tarayıcı güvenli ses isteği kimliği üretemiyor. AURA’yı yerel güvenli adresten aç.");
@@ -203,17 +206,28 @@ export function useFullDuplexAura(
 
   useEffect(() => {
     const source = new EventSource(`${API_BASE}/api/events/stream`, { withCredentials: true });
+    let retired = false;
     source.onopen = () => {
+      if (retired) return;
+      voiceEventsReady.current = true;
       setEventConnected(true);
-      setMessage((current) => current.startsWith("Ses için yerel olay akışına bağlanılamadı.")
-        ? "Ses bağlantısı hazır. Ses oturumunu başlatabilirsin."
+      setMessage(current => current === VOICE_EVENTS_UNAVAILABLE || current === VOICE_EVENTS_INTERRUPTED
+        ? sessionIdRef.current ? "Ses bağlantısı yeniden kuruldu. Bekleyen sesler tekrar oynatılmaz."
+          : "Ses bağlantısı hazır. Ses oturumunu başlatabilirsin."
         : current);
     };
     source.onerror = () => {
+      if (retired) return;
+      const wasReady = voiceEventsReady.current;
+      voiceEventsReady.current = false;
       setEventConnected(false);
-      setMessage("Ses için yerel olay akışına bağlanılamadı. AURA Çekirdeğinin açık ve aynı sürümde olduğunu kontrol et.");
+      // A missed remote stop or late synthesis cannot cross a disconnected stream.
+      // Keep local capture and the explicitly authorized session running.
+      if (wasReady && sessionIdRef.current) stopPlayer();
+      setMessage(sessionIdRef.current ? VOICE_EVENTS_INTERRUPTED : VOICE_EVENTS_UNAVAILABLE);
     };
     source.onmessage = (messageEvent) => {
+      if (retired || !voiceEventsReady.current) return;
       let event: UIEvent;
       try {
         event = JSON.parse(messageEvent.data) as UIEvent;
@@ -249,7 +263,7 @@ export function useFullDuplexAura(
           onSpeechStateRef.current?.("speaking");
           // Historical protocol stage: event receipt to accepted Web Audio scheduling, not speaker output.
           void postJson("/api/speech/sessions/latency", { session_id: id, confirmed: true, stage: "browser_first_audio", milliseconds: performance.now() - receivedAt }).catch(() => undefined);
-        }).then(() => {
+        }, 1, { shouldStart: isCurrent, guardReplyPlayback: true }).then(() => {
           if (!isCurrent()) return;
           speakingRef.current = false;
           setSpeaking(false);
@@ -259,7 +273,7 @@ export function useFullDuplexAura(
           speakingRef.current = false;
           setSpeaking(false);
           setBrowserAudioScheduling(null);
-          setMessage("Ses tarayıcıda oynatılamadı. Yanıt metni açık kalır.");
+          setMessage("Yanıt sesi tarayıcıda oynatılamadı veya kesildi. Yanıt metni açık kalır.");
           onSpeechStateRef.current?.("error");
         });
       } else if (event.event === "SpeechAudioStop") {
@@ -279,6 +293,8 @@ export function useFullDuplexAura(
       }
     };
     return () => {
+      retired = true;
+      voiceEventsReady.current = false;
       source.close();
       setEventConnected(false);
       stopPlayer();
@@ -711,7 +727,7 @@ export function useFullDuplexAura(
   }, []);
 
   const speakNotice = useCallback(async (text: string) => {
-    if (!outputGate.current.enabled()) return;
+    if (!voiceEventsReady.current || !outputGate.current.enabled()) return;
     const epoch = playbackEpoch.current;
     try {
       const reply = await respondAsAssistant("Bu bildirimi Türkçe doğal bir cümleyle aktar; ham bağlantıları okuma.", text);

@@ -14,10 +14,18 @@ export function createSceneInputOwnership() {
   let drag: { id: number; x: number; y: number; distance: number } | null = null;
   let handEpoch = {};
   let handSuspended = false;
+  let windowFocused = true;
+  const acceptsHand = () => drag === null && !handSuspended && windowFocused;
   return {
     dragging: () => drag !== null,
-    acceptsHand: () => drag === null && !handSuspended,
-    handEpoch: () => drag === null && !handSuspended ? handEpoch : null,
+    acceptsHand,
+    handEpoch: () => acceptsHand() ? handEpoch : null,
+    setWindowFocused(next: boolean): boolean {
+      if (next === windowFocused) return false;
+      windowFocused = next;
+      handEpoch = {}; // Old camera results must not cross a complete blur/refocus cycle.
+      return true;
+    },
     setHandSuspended(next: boolean): boolean {
       if (next === handSuspended) return false;
       handSuspended = next;

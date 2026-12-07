@@ -57,15 +57,15 @@ test("draw and real scene controls share direct-pointer ownership for live rotat
   assert.match(source, /zoomLiveHand\.current = delta => \{\s*if \(handMayMove\(\)\) applySceneZoom\.current\(delta\)/);
   assert.match(source, /onZoom=\{delta => \{ zoomLiveHand\.current\(delta\); \}\}/);
   assert.match(source, /canvas\.addEventListener\("lostpointercapture", up\)/);
-  assert.match(source, /window\.addEventListener\("blur", cancelPointer\)/);
-  assert.match(source, /if \(document\.hidden\) \{ cancelPointer\(\); handMotion\.reset\(\); \}/);
+  assert.match(source, /window\.addEventListener\("blur", onWindowBlur\)/);
+  assert.match(source, /if \(document\.hidden\) \{ cancelPointer\(\); handMotion\.reset\(\); paintHandCursor\(null\); \}/);
   assert.match(source, /modes\.current\.playing, input\.dragging\(\), reduced\.matches/);
   assert.match(source, /resetLiveHand\.current\(\);\s*paintHandCursor\(null\);/);
   assert.match(source, /handInputEpoch.current = \(\) => handMayMove\(\) \? input.handEpoch\(\) : null/);
   assert.match(source, /<SceneCameraPreview[\s\S]*?handInputEpoch=\{handInputEpoch\}/);
   const panel = readFileSync(new URL("../src/components/SceneCameraPreview.tsx", import.meta.url), "utf8");
   assert.match(panel, /const captureEpoch = syncInputEpoch\(\);[\s\S]*?!captureEpoch\)[\s\S]*?else if \(!duplicate\)[\s\S]*?inputFence.recordCapture\(captureEpoch\)/);
-  assert.match(panel, /Fareyle sürükleme bitince el kontrolü yeni karelerle devam eder\./);
+  assert.match(panel, /Sahne yeniden el kontrolüne açık olduğunda takip yeni kamera kareleriyle devam eder\./);
 });
 
 test("late camera results spanning a complete mouse drag cannot select or turn, then a fresh pinch reacquires", async () => {
@@ -118,4 +118,53 @@ test("capture loss resumes two-hand zoom only after three fresh calibration fram
   sample(.2, .75);
   assert.equal(seen.length, 1);
   assert.ok(seen[0] < 0);
+});
+
+test("window blur discards queued hand motion and rejects an old result even after immediate refocus", () => {
+  const input = createSceneInputOwnership();
+  const updates = [], cursor = [];
+  const motion = createSceneGestureMotion(update => updates.push(update));
+  const fence = createSceneHandInputFence(input.handEpoch, motion.reset);
+  const scene = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
+  const handlers = scene.match(/const onWindowBlur = \(\) => \{[\s\S]*?const onWindowFocus = \(\) => \{[^\n]*\};/)?.[0];
+  assert.ok(handlers, "production window handlers are present");
+  const events = new Map();
+  const window = new EventTarget();
+  window.addEventListener = (name, handler) => events.set(name, handler);
+  let pointerCancels = 0;
+  new Function("input", "clearHandMotion", "paintHandCursor", "cancelPointer", "window",
+    handlers + '\nwindow.addEventListener("blur", onWindowBlur); window.addEventListener("focus", onWindowFocus);'
+  )(input, motion.reset, value => cursor.push(value), () => { pointerCancels++; input.cancel(); }, window);
+  assert.match(scene, /input\.setWindowFocused\(document\.hasFocus\(\)\)/);
+  assert.match(scene, /window\.addEventListener\("blur", onWindowBlur\);\s*window\.addEventListener\("focus", onWindowFocus\);/);
+  assert.match(scene, /window\.removeEventListener\("blur", onWindowBlur\);\s*window\.removeEventListener\("focus", onWindowFocus\);/);
+
+  const first = fence.sync();
+  fence.recordCapture(first);
+  motion.observe({ yaw: .15, pitch: 0, selection: null, lost: false }, 0);
+  assert.equal(motion.pending(), true);
+  events.get("blur")();
+  assert.equal(input.acceptsHand(), false);
+  assert.deepEqual(cursor, [null]);
+  assert.equal(pointerCancels, 1);
+  assert.equal(motion.advance(16), false);
+  assert.deepEqual(updates, []);
+
+  // No camera frame happened during blur; refocus alone must still fence it out.
+  events.get("focus")();
+  assert.equal(input.acceptsHand(), true);
+  assert.notEqual(input.handEpoch(), first);
+  assert.equal(fence.mayDeliver(), false);
+  fence.recordCapture(fence.sync());
+  assert.equal(fence.mayDeliver(), true);
+
+  // Refocusing cannot clear a separate overlay suspension.
+  input.setHandSuspended(true);
+  events.get("blur")();
+  events.get("focus")();
+  assert.equal(input.acceptsHand(), false);
+  assert.equal(fence.mayDeliver(), false);
+  input.setHandSuspended(false);
+  assert.equal(input.acceptsHand(), true);
+  assert.equal(fence.mayDeliver(), false);
 });
