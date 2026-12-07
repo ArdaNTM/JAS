@@ -245,10 +245,15 @@ function createHudForDisplay(display) {
   win.webContents.on("will-navigate", (event, target) => {
     if (target !== url) event.preventDefault();
   });
+  const dragSender = win.webContents;
+  const retireDrag = () => { if (hudDrag?.sender === dragSender) stopHudDrag(); };
+  win.on("blur", retireDrag);
+  win.webContents.on("render-process-gone", retireDrag);
   win.webContents.on("did-finish-load", () => win.webContents.send("aura-hud-scene", sceneFor(display.id)));
   win.loadURL(url);
   win.once("ready-to-show", () => win.showInactive());
   win.on("closed", () => {
+    retireDrag();
     hudWindows.delete(display.id);
     if (hudWindow === win) hudWindow = null;
   });
@@ -530,20 +535,26 @@ ipcMain.handle("aura-hud-set-regions", (event, regions, displayRevision) => {
   broadcastScene();
   return true;
 });
-ipcMain.handle("aura-hud-drag-start", (event, id) => {
+ipcMain.handle("aura-hud-drag-start", (event, id, ticket) => {
   const source = owner(event);
-  if (!HUD_MODE || !hudInteractive || source === null) return false;
+  if (!HUD_MODE || !hudInteractive || source === null || typeof ticket !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(ticket)) return false;
   const panel = hudPanels.find(p => p.id === id && p.displayId === source);
   if (!panel) return false;
   stopHudDrag();
   const cursor = screen.getCursorScreenPoint();
-  hudDrag = { id, offsetX: cursor.x - panel.x, offsetY: cursor.y - panel.y };
-  hudDragTimer = setInterval(moveDraggedPanel, 32);
+  const drag = { id, ticket, sender: event.sender, offsetX: cursor.x - panel.x, offsetY: cursor.y - panel.y };
+  hudDrag = drag;
+  hudDragTimer = setInterval(() => { if (hudDrag === drag) moveDraggedPanel(); }, 32);
   return true;
 });
-ipcMain.handle("aura-hud-drag-end", event => {
-  if (owner(event) === null) return false;
-  stopHudDrag(); return true;
+ipcMain.handle("aura-hud-drag-end", (event, ticket, commit) => {
+  // The initiating renderer owns the grab, even if a panel crossed displays.
+  if (!HUD_MODE || !hudInteractive || owner(event) === null ||
+      !hudDrag || hudDrag.sender !== event.sender || hudDrag.ticket !== ticket) return false;
+  if (commit === true) moveDraggedPanel();
+  stopHudDrag();
+  return true;
 });
 
 app.whenReady().then(() => {

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as copy from "../src/components/hudTurkishCopy.ts";
+import { createDesktopHudDrag } from "../src/spatial/desktopHudDrag.ts";
 
 function compile(path, require, bindings = {}) {
   const { outputText } = ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
@@ -90,6 +91,7 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
     "./voice/useContinuousAuraVoice": { useContinuousAuraVoice: aw },
     "./components/DynamicHologram3D": stubs, "./components/HudGameStudio": stubs,
     "./components/creativeScenes": { classifyCreativeScene: () => null },
+    "./spatial/desktopHudDrag": { createDesktopHudDrag },
     "./api/client": {}, "./components/AstralAttestorHealth": attestor, "./components/hudTurkishCopy": copy, "./spatial/desktopHudSceneSubscription": {},
   };
   const app = compile("../src/HudOverlay.tsx", name => {
