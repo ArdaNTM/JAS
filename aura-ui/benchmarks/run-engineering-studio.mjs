@@ -1,7 +1,7 @@
 import { readSilhouetteProject, serializeSilhouetteProject } from "../src/spatial/silhouetteVolumeProject.ts";
-import { parseSilhouetteScale, readSilhouettePng, reconstructSilhouettes, trimSilhouetteVolume } from "../src/spatial/orthographicSilhouette.ts";
+import { measureFrontSilhouette, parseSilhouetteScale, readSilhouettePng, reconstructSilhouettes, trimSilhouetteVolume } from "../src/spatial/orthographicSilhouette.ts";
 import { makeSilhouetteVolumeMesh } from "../src/spatial/silhouetteVolumeMesh.ts";
-import { decodeSilhouetteFixture, silhouetteFixtureSet } from "./silhouette-png-fixture.mjs";
+import { decodeSilhouetteFixture, silhouetteFixturePng, silhouetteFixtureSet } from "./silhouette-png-fixture.mjs";
 import { confirmLampFinish, parseLampFinishBrief, previewLampFinish } from "../src/components/lampFinishBrief.ts";
 import { readLampProject, serializeLampProject } from "../src/components/lampProject.ts";
 import { formatStackedShelfBrief } from "../src/spatial/stackedShelfBrief.ts";
@@ -76,6 +76,34 @@ const areaSet = new Set(["metin", "ses", "düzenleme", "montaj", "geometri", "g�
 const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 
 const cases = {
+  async "ES-037"() {
+    // Two decorative cup profiles agree in X/Y but occupy different Z ranges.
+    // Reconstruct neither: project source cells first, then feed only real PNGs to the product.
+    const drawn = (x, row) => (x >= 1 && x <= 4 && row >= 1 && row <= 5)
+      || (x === 5 && (row === 2 || row === 4)) || (x === 6 && row >= 2 && row <= 4);
+    const cases = [];
+    for (const zCells of [2, 5]) {
+      const fixture = [];
+      for (let row = 0; row < 7; row++) for (let x = 0; x < 8; x++) {
+        if (drawn(x, row)) for (let z = 0; z < zCells; z++) fixture.push({ x, row, z });
+      }
+      const maxRearPlane = (Math.max(...fixture.map(cell => cell.z)) + 1) * 2.5;
+      const photo = silhouetteFixturePng(8, 7, (x, row) => fixture.some(cell => cell.x === x && cell.row === row));
+      const decoded = await readSilhouettePng(photo, new AbortController().signal, decodeSilhouetteFixture, bitmap => bitmap.rgba);
+      assert.equal(decoded.kind, "ready");
+      const report = measureFrontSilhouette(decoded.mask, parseSilhouetteScale("2,5"));
+      assert.deepEqual(report, { source: "front-mask", pixels: { left: 1, top: 1, width: 6, height: 5 },
+        scaleMmPerPixel: 2.5, projectedMm: { width: 15, height: 12.5 }, depthMm: null, backFace: null });
+      assert.equal(measureFrontSilhouette(decoded.mask, null).projectedMm, null);
+      cases.push({ report, maxRearPlane, photoBytes: new Uint8Array(await photo.arrayBuffer()) });
+    }
+    assert.deepEqual(cases[0].photoBytes, cases[1].photoBytes);
+    assert.deepEqual(cases[0].report, cases[1].report);
+    const rearPlanes = cases.map(fixture => fixture.maxRearPlane);
+    assert.deepEqual(rearPlanes, [5, 12.5]);
+    return { source: "front-mask", projectedPixels: [6, 5], projectedMm: [15, 12.5], scaleMmPerPixel: 2.5,
+      identicalInputWithDifferentFixtureRearPlanesMm: rearPlanes, unknownBackAndDepth: true, noMmWithoutScale: true };
+  },
   async "ES-093"() {
     const sources = {};
     for (const [view, file] of Object.entries(silhouetteFixtureSet())) {

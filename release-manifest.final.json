@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T06:36:49.395334+00:00",
-  "git_commit": "ea1de219e8cec6b4a67dd0abec65de57f39a6226",
+  "generated_at": "2026-12-07T07:07:27.038602+00:00",
+  "git_commit": "40c0c0a83195da46122f08d03ce9e898634eb7f6",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:33d781812b15eec928f6df8f3ffc92eb177274065fb2382201dc8c0245935185",
+  "release_digest": "sha256:f4cfc7607ac1d7287092f91770558abe7d604a93777e92273a06dc2956b6bc38",
   "file_count": 756,
   "files": [
     {
@@ -486,7 +486,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalSilhouetteVolume.tsx",
-      "sha256": "4335bbd10efc50eda873cdbeb8b5445c54bd6c9bd6b76884f2fb2c9c9244c75c"
+      "sha256": "08f3ce1c0f190d0b363994c6070b24359a8c835a38c53ef016ee3ab92f72aa47"
     },
     {
       "path": "aura-ui/src/components/LocalStackedShelf.tsx",
@@ -926,7 +926,7 @@
     },
     {
       "path": "aura-ui/src/spatial/orthographicSilhouette.ts",
-      "sha256": "72aac0416701ef191111b59cfa7d595e4a03d9937d950100de307849dc98e51f"
+      "sha256": "31fae05869a125422fc10063313f46022dd0ef7eebde4d25838298c33619a89d"
     },
     {
       "path": "aura-ui/src/spatial/orthographicStill.ts",

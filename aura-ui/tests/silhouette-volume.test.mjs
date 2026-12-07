@@ -36,6 +36,22 @@ test("only bounded binary transparent local PNGs are read and inconsistent silho
   assert.equal(hull.reconstructSilhouettes({ ...sources, side: invalid.mask }, 2.5).kind, "inconsistent");
 });
 
+test("front extent excludes empty margins and preserves exact scale without inventing back or depth", async () => {
+  const valid = await reader(silhouetteFixturePng(8, 7, (x, row) => row >= 2 && row <= 4 && x >= 2 && x <= 6));
+  const measured = hull.measureFrontSilhouette(valid.mask, 1.37);
+  assert.deepEqual(measured, { source:"front-mask", pixels:{ left:2, top:2, width:5, height:3 },
+    scaleMmPerPixel:1.37, projectedMm:{ width:6.85, height:4.11 }, depthMm:null, backFace:null });
+  for (const scale of [null, 0, NaN, Infinity, 50.01]) {
+    const unscaled = hull.measureFrontSilhouette(valid.mask, scale);
+    assert.deepEqual(unscaled.pixels, measured.pixels);
+    assert.equal(unscaled.projectedMm, null);
+  }
+  assert.equal(hull.measureFrontSilhouette(undefined, 2), null);
+  for (const bits of [[], [0,0,0,0], [1,1,1,1], [1,0,1,2], [1, ,0,1]]) {
+    assert.equal(hull.measureFrontSilhouette({ width:2, height:2, bits }, 2), null);
+  }
+});
+
 function mountStudio() {
   const raw = readFileSync(new URL("../src/components/LocalSilhouetteVolume.tsx", import.meta.url), "utf8");
   const { outputText } = ts.transpileModule(raw, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } });
@@ -111,11 +127,34 @@ test("production Studio accepts three local masks, requires review, edits a real
   try {
     assert.equal(controls("Düzenlenen hacmi GLB olarak indir").length, 0);
     const files = Object.values(silhouetteFixtureSet());
-    files.forEach((file,i) => select(i).props.onChange({ currentTarget: { files:[file], value: "seçili" } }));
+    assert.equal(controls("Yalnız ön silüeti incele")[0].props.disabled, true);
+    select(0).props.onChange({ currentTarget: { files:[files[0]], value: "seçili" } });
+    await waitUntil(() => text(m.render()).match(/piksel yüklendi/g)?.length === 1);
+    const choose = view => nodes(m.render(), n => n.type === "select")[0].props.onChange({ currentTarget:{ value:view } });
+    const setScale = value => nodes(m.render(), n => n.type === "input" && n.props.inputMode === "decimal")[0]
+      .props.onChange({ currentTarget:{ value } });
+    choose("rear");
+    click("Yalnız ön silüeti incele");
+    assert.match(text(m.render()), /Arka yüz ölçüsünü tek ön silüetten veremem/);
+    assert.match(text(m.render()), /4 × 4 piksel\. Geçerli ölçek olmadığından milimetre ölçüsü verilmedi/);
+    const staleMeasure = controls("Yalnız ön silüeti incele")[0].props.onClick;
+    setScale("2,5");
+    staleMeasure();
+    assert.doesNotMatch(text(m.render()), /Önden görünen sınır/);
+    click("Yalnız ön silüeti incele");
+    assert.match(text(m.render()), /4 × 4 piksel; 10 × 10 mm/);
+    assert.match(text(m.render()), /Kaynak: seçtiğin Ön \(X ve Y\) silüeti/);
+    assert.doesNotMatch(text(m.render()), /dolu hücre/);
+    assert.equal(controls("Düzenlenen hacmi GLB olarak indir").length, 0);
+    m.render(false);
+    m.render(true);
+    assert.doesNotMatch(text(m.render()), /Önden görünen sınır/);
+    click("Yalnız ön silüeti incele");
+    assert.match(text(m.render()), /4 × 4 piksel; 10 × 10 mm/);
+    files.slice(1).forEach((file,i) => select(i + 1).props.onChange({ currentTarget: { files:[file], value: "seçili" } }));
     await waitUntil(() => text(m.render()).match(/piksel yüklendi/g)?.length === 3);
-    const scale = nodes(m.render(), n => n.type === "input" && n.props.inputMode === "decimal")[0];
+    assert.doesNotMatch(text(m.render()), /Önden görünen sınır/);
     const agree = nodes(m.render(), n => n.type === "input" && n.props.type === "checkbox")[0];
-    scale.props.onChange({ currentTarget: { value: "2,5" } });
     agree.props.onChange({ currentTarget: { checked:true } });
     click("Yaklaşık hacmi önizle");
     assert.match(text(m.render()), /12 dolu hücre/);

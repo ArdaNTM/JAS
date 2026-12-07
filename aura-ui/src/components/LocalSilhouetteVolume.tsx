@@ -1,6 +1,6 @@
 import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { DrawerImageVisibility } from "./drawerImageVisibility";
-import { parseSilhouetteScale, readSilhouettePng, reconstructSilhouettes, SILHOUETTE_VIEWS, silhouetteLayer,
+import { measureFrontSilhouette, parseSilhouetteScale, readSilhouettePng, reconstructSilhouettes, SILHOUETTE_VIEWS, silhouetteLayer,
   trimSilhouetteVolume, type Silhouettes, type SilhouetteView, type SilhouetteVolume, type VolumeResult } from "../spatial/orthographicSilhouette";
 
 import { readSilhouetteProject, serializeSilhouetteProject, SILHOUETTE_PROJECT_FILENAME,
@@ -50,6 +50,11 @@ export default function LocalSilhouetteVolume() {
   const [busy, setBusy] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importReview, setImportReview] = useState<ImportReview | null>(null);
+  const [frontQuestion, setFrontQuestion] = useState<"dimensions" | "rear">("dimensions");
+  const [frontReview, setFrontReview] = useState<{
+    view: typeof frontQuestion;
+    report: NonNullable<ReturnType<typeof measureFrontSilhouette>>;
+  } | null>(null);
 
   function cancelReads() {
     Object.values(reads.current).forEach(read => read?.abort());
@@ -62,6 +67,7 @@ export default function LocalSilhouetteVolume() {
       clearImport();
       setLoading({});
       setBusy(false);
+      setFrontReview(null);
     }
     return () => {
       active.current = false;
@@ -90,6 +96,7 @@ export default function LocalSilhouetteVolume() {
 
   function invalidate() {
     beginRevision();
+    setFrontReview(null);
     appliedCut.current = 0;
     reviewed.current = null;
     applied.current = null;
@@ -139,6 +146,7 @@ export default function LocalSilhouetteVolume() {
     if (!mayEdit() || pendingImport.current !== review || review.baseline !== revision.current) return;
     const { project } = review;
     beginRevision();
+    setFrontReview(null);
     const next = { kind: "ready" as const, volume: project.original };
     reviewed.current = next;
     applied.current = project.applied;
@@ -186,6 +194,8 @@ export default function LocalSilhouetteVolume() {
     }
   }
 
+  const renderRevision = revision.current;
+  const fmt = (mm: number) => mm.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
   return <details ref={panel} className="astral-card" onToggle={event => {
     if (event.currentTarget.open) return;
     cancelReads(); invalidate();
@@ -229,6 +239,34 @@ export default function LocalSilhouetteVolume() {
         setCell(event.currentTarget.value); invalidate();
       }} />
     </label>
+    <fieldset aria-label="Tek ön görünüşü incele">
+      <legend>Tek ön silüette hangi ölçüler biliniyor?</legend>
+      <label>Ölçü sorusu
+        <select value={frontQuestion} onChange={event => {
+          if (!mayEdit()) return;
+          setFrontQuestion(event.currentTarget.value === "rear" ? "rear" : "dimensions");
+          setFrontReview(null);
+        }}>
+          <option value="dimensions">Önden görünen genişlik ve yükseklik</option>
+          <option value="rear">Arka yüz ölçüsü ve derinlik</option>
+        </select>
+      </label>
+      <button type="button" className="astral-pill" disabled={!masks.front || loading.front} onClick={() => {
+        if (!mayEdit() || renderRevision !== revision.current || reads.current.front) return;
+        const report = measureFrontSilhouette(masks.front, parseSilhouetteScale(cell));
+        if (report) setFrontReview({ view: frontQuestion, report });
+      }}>Yalnız ön silüeti incele</button>
+      {visible && frontReview && <div role="status">
+        {frontReview.view === "rear" && <p>Arka yüz ölçüsünü tek ön silüetten veremem. Derinlik de bu görünüşte ölçülemez.</p>}
+        <p>Kaynak: seçtiğin Ön (X ve Y) silüeti. Saydam kenarlar ölçüye dahil değil.</p>
+        <p>Önden görünen sınır: {frontReview.report.pixels.width} × {frontReview.report.pixels.height} piksel
+          {frontReview.report.projectedMm && frontReview.report.scaleMmPerPixel !== null
+            ? <>; {fmt(frontReview.report.projectedMm.width)} × {fmt(frontReview.report.projectedMm.height)} mm
+              (belirttiğin piksel başına {fmt(frontReview.report.scaleMmPerPixel)} mm ile).</>
+            : <>. Geçerli ölçek olmadığından milimetre ölçüsü verilmedi.</>}</p>
+        <p>Bu iki boyutlu izdüşümdür. Görünmeyen arka yüz ve derinlik için ölçü ya da 3B model üretilmedi.</p>
+      </div>}
+    </fieldset>
     <label><input type="checkbox" checked={agreed} onChange={event => {
       if (!mayEdit()) return;
       setAgreed(event.currentTarget.checked); invalidate();
