@@ -1,6 +1,6 @@
 import OneWayRecordControl from "./components/OneWayRecordControl";
 import ContinuousListenControl, { ContinuousRecognitionSkip } from "./components/ContinuousListenControl";
-import { lazy, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
@@ -12,6 +12,7 @@ import { getContinuousEvolutionStatus, setContinuousEvolution,
   type ContinuousEvolutionStatus } from "./api/client";
 import { astralAttestorLabel } from "./components/AstralAttestorHealth";
 import { hudActionError, HudHttpError, hudPanelLabel } from "./components/hudTurkishCopy";
+import { createDesktopHudDrag } from "./spatial/desktopHudDrag";
 import { subscribeDesktopHudScene } from "./spatial/desktopHudSceneSubscription";
 import "./hud.css";
 
@@ -49,8 +50,8 @@ type HUDDesktop = {
   hudNudgePanel?: (id: string, direction: PanelDirection) => Promise<"moved" | "edge" | "unavailable">;
   hudDismissPanel?: (id: string) => Promise<boolean>;
   hudSetRegions?: (regions: Region[], displayRevision: number) => Promise<boolean>;
-  hudDragStart?: (id: string) => Promise<boolean>;
-  hudDragEnd?: () => Promise<boolean>;
+  hudDragStart?: (id: string, ticket: string) => Promise<boolean>;
+  hudDragEnd?: (ticket: string, commit: boolean) => Promise<boolean>;
 };
 declare global {
   interface Window { auraDesktop?: HUDDesktop & {
@@ -109,6 +110,13 @@ export default function HudOverlay() {
   const overlayIdentity = useRef<HTMLDivElement>(null);
   const pendingPanelActions = useRef(new Set<string>());
   const [scene, setScene] = useState<Scene | null>(null);
+  const panelDrag = useRef<ReturnType<typeof createDesktopHudDrag> | null>(null);
+  useEffect(() => {
+    const drag = createDesktopHudDrag(window, () => window.crypto.randomUUID());
+    panelDrag.current = drag;
+    return () => { drag.cancel(); panelDrag.current = null; };
+  }, []);
+  useLayoutEffect(() => { if (!scene?.interactive) panelDrag.current?.cancel(); }, [scene?.interactive]);
   const [connected, setConnected] = useState(false);
   const [topic, setTopic] = useState("Porsche 911");
   const [question, setQuestion] = useState("Ekranda hangi nesneler var?");
@@ -364,10 +372,8 @@ export default function HudOverlay() {
   };
   const startDrag = (e: ReactPointerEvent<HTMLElement>, id: string) => {
     if (!scene?.interactive) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    void window.auraDesktop?.hudDragStart?.(id);
+    panelDrag.current?.start(e, id, window.auraDesktop);
   };
-  const stopDrag = () => { void window.auraDesktop?.hudDragEnd?.(); };
 
   const isPrimary = Boolean(scene?.primary);
   const workArea = scene?.workArea ?? scene?.bounds;
@@ -488,9 +494,7 @@ export default function HudOverlay() {
         maxWidth: workArea ? Math.max(0, workArea.width - 16) : undefined,
         maxHeight: Math.max(0, workArea ? workArea.y + workArea.height - panel.y - 8 : 145) }}>
       <header className={scene?.interactive ? "can-drag" : ""}
-        onPointerDown={e => startDrag(e, panel.id)}
-        onPointerUp={stopDrag} onPointerCancel={stopDrag}
-        onLostPointerCapture={stopDrag}>
+        onPointerDown={e => startDrag(e, panel.id)}>
         <span>✧ {hudPanelLabel(panel.kind)}</span>
         {scene?.interactive && <button type="button" onPointerDown={e => e.stopPropagation()}
           aria-label={"Kapat " + panel.title}

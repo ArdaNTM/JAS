@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as copy from "../src/components/hudTurkishCopy.ts";
+import { createDesktopHudDrag } from "../src/spatial/desktopHudDrag.ts";
 
 function compile(path, require, bindings = {}) {
   const { outputText } = ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
@@ -64,6 +65,7 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   const react = {
     lazy: () => () => null,
     useCallback: fn => fn,
+    useLayoutEffect(work) { work(); },
     useEffect(work, dependencies) {
       // Only execute the lease clock effect; no EventSource/OS bridge starts.
       if (dependencies.length !== 2 || dependencies[0] === watched) return;
@@ -94,6 +96,7 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
     "./voice/useContinuousAuraVoice": { useContinuousAuraVoice: () => wakeState },
     "./components/DeferredHologram3D": stubs, "./components/DeferredSceneBoundary": stubs,
     "./components/creativeSceneKind": { classifyCreativeScene: () => null },
+    "./spatial/desktopHudDrag": { createDesktopHudDrag },
     "./api/client": {}, "./components/AstralAttestorHealth": attestor, "./components/hudTurkishCopy": copy, "./spatial/desktopHudSceneSubscription": {},
   };
   const app = compile("../src/HudOverlay.tsx", name => {
