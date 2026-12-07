@@ -285,3 +285,7 @@ Mikrofon durdurulduğunda aygıt izi bırakılır ve arayüz artık açık mikro
 ### Sürekli dinlemede yerel tanıma süresi
 
 “Sürekli dinleme: son başarılı ölçüm” son algılanan sesten parçanın seçilmesine, hazırlığa ve yerel tanıma isteği ile yanıtına kadar geçen süreleri ayırır. Seçim süresine önceki parçayı bekleme dahil olabilir. WAV ve önceki kayıt yolu ile duraklama ve süre sınırı ayırt edilir. Ölçüm, AURA yanıtı veya ilk duyulan ses süresi değildir; yalnız kabul edilen son örnek oturum içinde görünür, ses/metin ölçüme eklenmez. Üretim kancasında sentetik WAV ve denetimli saatle 650 + 0 + 124 = 774 ms doğrulandı; tekrarlanan ve geç kalan sonuçlar ölçümü değiştirmedi, durdurunca ölçüm silindi. Gerçek performans ve Windows/mikrofon doğrulaması açık.
+
+### Ses eklemesini taslakta geri alma
+
+Düzeltilen ses metninin tamamı veya seçili bölümü sohbet/görev taslağına eklendikten sonra “Ses eklemesini geri al” yalnız değişmemiş ve gönderilmemiş son eklemeyi kaldırır. Önceki taslak boşluk ve satırlarıyla geri gelir; diğer taslak ve açık metin incelemesi korunur. İlgili taslağı düzenlemek, göndermek veya yeni bir ses eklemesi yapmak önceki geri alma hakkını bitirir. Hiçbir metin otomatik gönderilmez ve ekleme geçmişi kaydedilmez. Üretim taslak işlevleri ve düğme sentetik Türkçe metinle sınandı; canlı Windows ve ses kabulü açık.

@@ -9,6 +9,13 @@ export function appendReviewedText(current: string, reviewed: string): string | 
   return draft.length <= COMPOSER_TEXT_LIMIT ? draft : null;
 }
 
+export type VoiceInsertionReceipt = Readonly<{
+  destination: "chat" | "task";
+  before: string;
+  after: string;
+  previousTaskFromVoice: boolean;
+}>;
+
 export type VoiceCaptureSource = "microphone" | "continuous" | "full-duplex";
 export const HUD_SHORTCUT_LABELS = {
   status: "Sistem durumunu göster",

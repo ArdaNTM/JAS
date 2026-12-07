@@ -92,7 +92,8 @@ test("production task submission and corrected-speech insertion hand the same lo
   const calls = [];
   let status = "";
   const bind = new Function("context", "parseDeskPlacementIntent", "appendReviewedText", "calls", "setLocalSceneStatus", `
-    let composerMode = "task", command = "", chatDraft = "", voiceReview = null, blocked = false;
+    let composerMode = "task", command = "", chatDraft = "", voiceReview = null, blocked = false, voiceTaskDraft = false;
+    const voiceInsertionRef = { current: null }, setVoiceInsertion = () => {};
     let mainView = "hud", hologramModelId = "room-v1", hologramTarget = "Modern çalışma odası";
     const commandInputRef = { current: null };
     const hologramControls = { current: { previewDesk(side, target) {

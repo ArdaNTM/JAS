@@ -76,8 +76,9 @@ import {
 
 import AuraVoiceComposer from "./components/AuraVoiceComposer";
 import LocalNavigationHelp from "./components/LocalNavigationHelp";
+import VoiceInsertionUndo from "./components/VoiceInsertionUndo";
 import VoiceTranscriptReview from "./components/VoiceTranscriptReview";
-import { addToVoiceReviewSlot, appendReviewedText, emptyVoiceReviewSlot, voiceHudShortcut, type ReviewedTranscript, type VoiceCaptureSource, type VoiceHudShortcut } from "./voice/reviewTranscript";
+import { addToVoiceReviewSlot, appendReviewedText, emptyVoiceReviewSlot, voiceHudShortcut, type ReviewedTranscript, type VoiceCaptureSource, type VoiceHudShortcut, type VoiceInsertionReceipt } from "./voice/reviewTranscript";
 import { useSpeechReplay } from "./voice/useSpeechReplay";
 import SpeechReplaySegments from "./components/SpeechReplaySegments";
 import { useAuraVoice } from "./voice/useAuraVoice";
@@ -282,11 +283,26 @@ export default function App() {
 
   const [ambientPaused, setAmbientPaused] = useState(false);
   const [composerMode, setComposerMode] = useState<"chat" | "task">("chat");
-  const [chatDraft, setChatDraft] = useState("");
+  const [chatDraft, setChatDraftValue] = useState("");
   const [voiceTaskDraft, setVoiceTaskDraft] = useState(false);
   const [conversationOnly, setConversationOnly] = useState(false);
   const conversationPending = useRef(false);
-  const [command, setCommand] = useState("");
+  const [command, setCommandValue] = useState("");
+  const [voiceInsertion, setVoiceInsertion] = useState<VoiceInsertionReceipt | null>(null);
+  const voiceInsertionRef = useRef<VoiceInsertionReceipt | null>(null);
+  function invalidateVoiceInsertion(destination: "chat" | "task") {
+    if (voiceInsertionRef.current?.destination !== destination) return;
+    voiceInsertionRef.current = null;
+    setVoiceInsertion(null);
+  }
+  function setChatDraft(value: string) {
+    invalidateVoiceInsertion("chat");
+    setChatDraftValue(value);
+  }
+  function setCommand(value: string) {
+    invalidateVoiceInsertion("task");
+    setCommandValue(value);
+  }
   const commandInputRef = useRef<HTMLTextAreaElement>(null);
   type ScopedVoiceReview = ReviewedTranscript & { primitiveBase: PlanHistory };
   const [{ pending: voiceReview, skippedUtterance }, setVoiceReviewSlot] =
@@ -1058,14 +1074,26 @@ export default function App() {
     if (!voiceReview || blocked) return false;
     const next = appendReviewedText(destination === "chat" ? chatDraft : command, reviewed);
     if (next === null) return false;
+    const before = destination === "chat" ? chatDraft : command;
+    const previousTaskFromVoice = voiceTaskDraft;
     if (destination === "chat") setChatDraft(next);
     else { setCommand(next); setVoiceTaskDraft(true); }
+    const receipt = { destination, before, after: next, previousTaskFromVoice };
+    voiceInsertionRef.current = receipt;
+    setVoiceInsertion(receipt);
     setComposerMode(destination);
     if (!keepReview) {
       clearVoiceReview();
       commandInputRef.current?.focus();
     }
     return true;
+  }
+  function undoVoiceInsertion(receipt: VoiceInsertionReceipt) {
+    if (blocked || receipt !== voiceInsertionRef.current || receipt.destination !== composerMode
+      || receipt.after !== (composerMode === "chat" ? chatDraft : command)) return;
+    if (receipt.destination === "chat") setChatDraft(receipt.before);
+    else { setCommand(receipt.before); setVoiceTaskDraft(receipt.previousTaskFromVoice); }
+    commandInputRef.current?.focus();
   }
   function navigateHudShortcut(shortcut: VoiceHudShortcut) {
     // Keep this a closed, UI-only switch. Never forward a recognized shortcut to Core.
@@ -1308,6 +1336,9 @@ export default function App() {
             blocked={blocked || Boolean(voiceReview) || duplexMicBusy || micCapturing || replay.active} />
           <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localNavigationDraft ? "Yerel kısayolu aç" : localDeskDraft ? "Masa konumunu önizle" : "Görevi gönder"}</button>
         </form>
+        {voiceInsertion && voiceInsertion.destination === composerMode &&
+          voiceInsertion.after === (composerMode === "chat" ? chatDraft : command) &&
+          <VoiceInsertionUndo destination={composerMode} blocked={blocked} onUndo={() => undoVoiceInsertion(voiceInsertion)} />}
         {continuousVoice.starting && <p className="astral-status" role="status">Yerel dinleme hazırlanıyor. İstersen iptal edebilirsin.</p>}
         {continuousVoice.problem && <p className="astral-status" role="status">{continuousVoice.problem}</p>}
         <ContinuousCaptureTimingPanel active={continuousVoice.active} timing={continuousVoice.captureTiming} />
