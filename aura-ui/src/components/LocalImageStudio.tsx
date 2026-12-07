@@ -41,7 +41,7 @@ export default function LocalImageStudio({ shelfVoiceInput, onShelfVoiceInputUse
     <LocalContourPlate voiceSource={contourVoiceSource} blocked={plan.blocked} />
     <LocalPerforatedPlate blocked={plan.blocked} />
     <LocalWindowPreview />
-    <LocalGlbPreview />
+    <LocalGlbPreview blocked={plan.blocked} />
     <OfflinePhotoStudio />
     <LocalOrthographicEnvelope />
     <LocalSilhouetteVolume />

@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import { Vector3 } from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as decoder from "../src/spatial/localGlbPreview.ts";
 const { readLocalGlb, readLocalGlbModel, projectLocalPart } = decoder;
 
@@ -123,7 +125,7 @@ test("binary reused mesh has separate selected scene-world IDs, origins and boun
   assert.equal(assembly.totalTriangles, 2);
 });
 
-test("instance bounds include an unsampled indexed triangle and not unused vertices", () => {
+test("instance bounds and exported binary include an unsampled indexed triangle, not unused vertices", async () => {
   const count = 902 * 3, pos = 60, rawSize = pos + count * 2;
   const bytes = fixture(root => {
     root.buffers[0].byteLength = rawSize;
@@ -140,26 +142,40 @@ test("instance bounds include an unsampled indexed triangle and not unused verti
   const [instance] = readLocalGlbModel(bytes).instances;
   assert.equal(instance.bounds.max[0],17);
   assert.ok(instance.points.every(point => point[0] <= 11));
+  const { scene } = await new GLTFLoader().parseAsync(decoder.exportLocalGlbPlacement(instance), "");
+  scene.updateMatrixWorld(true);
+  const mesh = scene.children[0];
+  const positions = mesh.geometry.getAttribute("position");
+  const index = mesh.geometry.getIndex();
+  assert.equal(positions.count, 4);
+  assert.equal(index.count, count);
+  assert.equal(new Vector3().fromBufferAttribute(positions, index.getX(count - 3)).applyMatrix4(mesh.matrixWorld).x, 17);
 });
 
-function mountPreview() {
+function mountPreview(downloads = []) {
   const source = readFileSync(new URL("../src/components/LocalGlbPreview.tsx", import.meta.url), "utf8");
   const { outputText } = ts.transpileModule(source, { compilerOptions: {
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
   } });
   const state = [], refs = [], mod = { exports: {} };
-  let s, r;
+  let s, r, visible;
+  const urls = new Map();
   const jsx = (type, props) => ({ type, props });
-  new Function("require", "module", "exports", outputText)(id => ({
+  new Function("require", "module", "exports", "URL", "document", "window", outputText)(id => ({
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: Symbol("Fragment") },
     react: {
-      useEffect() {}, useMemo: fn => fn(),
+      useContext: () => visible, useEffect() {}, useLayoutEffect: fn => { fn(); }, useMemo: fn => fn(),
       useRef(initial) { return refs[r++] ??= { current: initial }; },
       useState(initial) { const i = s++; if (!(i in state)) state[i] = initial; return [state[i], value => { state[i] = value; }]; },
     },
     "../spatial/localGlbPreview": decoder,
-  })[id], mod, mod.exports);
-  return () => { s = r = 0; return mod.exports.default(); };
+    "./drawerImageVisibility": { DrawerImageVisibility: {} },
+  })[id], mod, mod.exports, {
+    createObjectURL(blob) { const key = "blob:test-" + (urls.size + 1); urls.set(key, blob); return key; },
+    revokeObjectURL(key) { urls.delete(key); },
+  }, { createElement: () => ({ click() { downloads.push({ name: this.download, blob: urls.get(this.href) }); } }) },
+  { setTimeout: fn => fn() });
+  return (open = true, blocked = false) => { s = r = 0; visible = open; return mod.exports.default({ blocked }); };
 }
 const content = n => Array.isArray(n) ? n.map(content).join("") : n?.props
   ? content(n.props.children) : (typeof n === "number" || typeof n === "string") ? String(n) : "";
@@ -192,4 +208,93 @@ test("production preview explicitly opens a real local GLB and compares separate
   assert.equal(node("path").length, 1);
   node("button").find(value => content(value) === "Önizlemeyi temizle").props.onClick();
   assert.equal(node("select").length, 0);
+});
+
+test("production download reopens only the exact separately selected binary GLB placement", async () => {
+  const local = placedFixture(), sourceBefore = local.slice(0);
+  const downloads = [], render = mountPreview(downloads), node = type => all(render(), n => n.type === type);
+  const file = new File([local], "tasiyici.glb");
+  node("input")[0].props.onChange({ currentTarget: { files: [file], value: "seçildi" } });
+  node("button")[0].props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  const select = id => node("select")[0].props.onChange({ currentTarget: { value: id } });
+  const control = n => n.type === "button" && content(n) === "Seçili yerleşimi ayrı GLB olarak indir";
+  assert.equal(all(render(), control).length, 0);
+  select("2:0");
+  assert.equal(downloads.length, 0);
+  const retired = all(render(), control)[0].props.onClick;
+  select("1:0");
+  retired();
+  assert.equal(downloads.length, 0);
+  const hidden = all(render(), control)[0].props.onClick;
+  assert.equal(all(render(false), control)[0].props.disabled, true);
+  hidden();
+  assert.equal(downloads.length, 0);
+  assert.equal(all(render(true, true), control)[0].props.disabled, true);
+  const download = all(render(), control)[0].props.onClick;
+  download();
+  assert.equal(downloads.length, 1);
+  assert.equal(downloads[0].name, "aura-yerlesim-2-1.glb");
+  assert.equal(downloads[0].blob.type, "model/gltf-binary");
+  const contentBytes = await downloads[0].blob.arrayBuffer();
+  const actual = await new GLTFLoader().parseAsync(contentBytes, "");
+  const meshes = [];
+  actual.scene.updateMatrixWorld(true);
+  actual.scene.traverse(n => { if (n.isMesh) meshes.push(n); });
+  assert.equal(meshes.length, 1);
+  const [mesh] = meshes;
+  near(mesh.getWorldPosition(new Vector3()).toArray(), [10,3,0]);
+  const position = mesh.geometry.getAttribute("position");
+  const index = mesh.geometry.getIndex();
+  assert.equal(index.count, 3);
+  const expected = [[10,3,0],[10,5,0],[9,3,1]];
+  for (let i=0;i<index.count;i++) {
+    near(new Vector3().fromBufferAttribute(position, index.getX(i)).applyMatrix4(mesh.matrixWorld).toArray(), expected[i]);
+  }
+  assert.deepEqual(local, sourceBefore);
+  assert.deepEqual(await file.arrayBuffer(), sourceBefore);
+  node("button").find(value => content(value) === "Önizlemeyi temizle").props.onClick();
+  download();
+  assert.equal(downloads.length, 1);
+});
+
+function near(actual, expected) {
+  actual.forEach((value,i) => assert.ok(Math.abs(value-expected[i]) < 1e-6, `${actual} ≠ ${expected}`));
+}
+
+test("negative or sheared static transforms retain placed vertices and ignore metadata", async () => {
+  const model = readLocalGlbModel(fixture(root => {
+    root.nodes = [{name: "Gizli kaynak etiketi", mesh: 0, matrix: [-2,0,0,0, 0.5,2,0,0, 0,0,1,0, 4,5,6,1]}];
+    root.scenes = [{ nodes: [0] }];
+  }));
+  const placement = model.instances[0];
+  const bytes = decoder.exportLocalGlbPlacement(placement);
+  const json = new TextDecoder().decode(new Uint8Array(bytes, 20, new DataView(bytes).getUint32(12,true)));
+  assert.doesNotMatch(json, /Gizli kaynak etiketi|Deneme/);
+  const actual = await new GLTFLoader().parseAsync(bytes, "");
+  const mesh = actual.scene.children[0];
+  actual.scene.updateMatrixWorld(true);
+  const position = mesh.geometry.getAttribute("position");
+  const index = mesh.geometry.getIndex();
+  // Mirrored baked placement retains the source front face by swapping corners.
+  const expected = [[4,5,6],[4.5,7,7],[2,5,6]];
+  for (let i=0;i<index.count;i++) {
+    near(new Vector3().fromBufferAttribute(position,index.getX(i)).applyMatrix4(mesh.matrixWorld).toArray(), expected[i]);
+  }
+  assert.throws(() => decoder.exportLocalGlbPlacement({ ...placement }), /desteklenen sınır/u);
+});
+
+test("large inspected placements cannot become world-geometry downloads", () => {
+  const count = (decoder.MAX_PLACEMENT_EXPORT_TRIANGLES + 1) * 3, rawSize = 36 + count * 2;
+  const bytes = fixture(root => {
+    root.buffers[0].byteLength = rawSize;
+    root.bufferViews[1].byteLength = count * 2;
+    root.accessors[1].count = count;
+    root.scenes = [{ nodes: [0] }]; root.nodes = [{ mesh: 0 }];
+  }, (view, start) => {
+    for (let i=0;i<count;i++) view.setUint16(start+36+i*2,i%3,true);
+  }, Math.ceil(rawSize/4)*4);
+  const [big] = readLocalGlbModel(bytes).instances;
+  assert.equal(big.totalTriangles, decoder.MAX_PLACEMENT_EXPORT_TRIANGLES + 1);
+  assert.throws(() => decoder.exportLocalGlbPlacement(big), /desteklenen sınır/u);
 });
