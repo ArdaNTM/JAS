@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import { createLiveSceneGrab } from "../src/spatial/liveSceneHand.ts";
+import { createSceneGestureMotion } from "../src/spatial/sceneGestureMotion.ts";
+import { checkPrimitiveQuarterTurnHistory } from "../benchmarks/primitive-assembly-evidence.mjs";
 import { createSceneHandInputFence } from "../src/spatial/sceneInputOwnership.ts";
 
 import { createSceneHandTiming } from "../src/spatial/sceneHandTiming.ts";
@@ -17,8 +20,8 @@ let fn;
 assert.ok(fn);
 const code = ts.transpileModule(fn.getText(ast), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 
-function mountCamera() {
-  return new Function("createSceneHandInputFence", "createSceneMediaContinuity", "realTiming", `
+function mountCamera({ onGesture, onGestureReset } = {}) {
+  return new Function("createSceneHandInputFence", "createSceneMediaContinuity", "realTiming", "hooks", `
     let focused = true, epoch = {}, timerId = 0, cap = [], scheduled = new Map(), frames = new Set(), listeners = new Map(), sourceResets = [], results = [], cadenceResults = [];
     let pending, offered = 0, applied = 0, canceled = 0, phase;
     const window = {
@@ -26,24 +29,30 @@ function mountCamera() {
       removeEventListener(type, cb) { if (listeners.get(type) === cb) listeners.delete(type); }
     };
     const document = { hasFocus: () => focused, visibilityState: "visible" };
-    const setTimeout = cb => { scheduled.set(++timerId,cb); return timerId; };
+    const setTimeout = (cb, delay) => { scheduled.set(++timerId,{ cb, delay }); return timerId; };
     const clearTimeout = id => scheduled.delete(id);
     let clock = 0, owns = true;
     const performance = { now: () => clock };
-    const video = { srcObject: {}, currentTime: 0, videoWidth: 640, videoHeight: 480 };
-    const ref = { current: video }, callback = { current() {} }, tracking = { current: null };
-    const zoomCallback = {}, cursorCallback = {}, resetCallback = {};
+    const mediaListeners = new Map();
+    const video = { srcObject: {}, currentTime: 0, videoWidth: 640, videoHeight: 480, readyState: 4,
+      addEventListener(type, cb) { mediaListeners.set(type, cb); },
+      removeEventListener(type, cb) { if (mediaListeners.get(type) === cb) mediaListeners.delete(type); } };
+    const ref = { current: video }, callback = { current(change) { hooks.onGesture?.(change, clock); } }, tracking = { current: null };
+    const zoomCallback = {}, cursorCallback = {}, resetCallback = { current: hooks.onGestureReset };
     const handInputEpoch = { current: () => focused && owns ? epoch : null };
     const gestureMode = "grab", state = "live", localOcr = true, mirrored = false, sensitivity = "standard";
     const setTiming = () => {}, setGesture = () => {}, setProgress = value => { phase = value; };
     const stopTracking = () => { tracking.current?.abort(); tracking.current = null; };
     const openLocalHandInference = async () => ({ active: () => true });
-    const createLiveSceneGrab = () => ({ reset() {}, consume() { applied++; return "searching"; } });
+    const createLiveSceneGrab = (...args) => {
+      const grab = hooks.onGesture ? hooks.createLiveSceneGrab(...args) : null;
+      return { reset() { grab?.reset(); }, consume(hands) { applied++; return grab?.consume(hands) ?? "searching"; } };
+    };
     const createGestureFrameSampler = () => ({ sample(v) { cap.push(v.currentTime); return {}; }, close() {} });
     const createSceneHandOutcomeWindow = () => ({ breakContinuity(reason) { sourceResets.push(reason); }, observe() {}, snapshot() {}, activeResetCounts() {} });
     const createOfflineSceneHandSession = ({publish}) => ({
       start: () => true, stop() {},
-      submit() { offered++; return new Promise(resolve => { pending = () => { publish([], "sample"); resolve(true); }; }); }
+      submit() { offered++; return new Promise(resolve => { pending = (hands) => { publish(hands, "sample"); resolve(true); }; }); }
     });
     const timing = realTiming();
     const createSceneHandTiming = () => ({ ...timing, observe(capture, prepared, completed, accepted) {
@@ -62,17 +71,19 @@ function mountCamera() {
       clock(ms) { clock = ms; },
       owner(value) { owns = value; epoch = {}; },
       timing: () => timing.snapshot(),
-      tick(t) { video.currentTime = t; const [id, cb] = scheduled.entries().next().value; scheduled.delete(id); cb(); },
+      tick(t) { video.currentTime = t; const [id, { cb }] = [...scheduled].sort((a, b) => a[1].delay - b[1].delay)[0]; scheduled.delete(id); cb(); },
       focus(f, t, changeOwner = true) { video.currentTime = t; focused = f; if (changeOwner) epoch = {}; listeners.get(f ? "focus" : "blur")?.(); },
       frame(time, width = video.videoWidth, height = video.videoHeight) {
         video.currentTime = time; video.videoWidth = width; video.videoHeight = height;
       },
+      mediaState(state, event) { video.readyState = state; mediaListeners.get(event)?.(); },
+      mediaListeners: () => mediaListeners.size,
       fresh() { const cb = frames.values().next().value; frames.delete(cb); cb(); },
-      complete() { pending(); },
+      complete(hands = []) { pending(hands); },
       metrics: () => ({ sourceResets: [...sourceResets], results: [...results], cadenceResults: [...cadenceResults] }),
       status: () => ({ delay: scheduled.size, frames: frames.size, cap: [...cap], offered, applied, canceled, phase, listeners: listeners.size }),
     };
-  `)(createSceneHandInputFence, createSceneMediaContinuity, createSceneHandTiming);
+  `)(createSceneHandInputFence, createSceneMediaContinuity, createSceneHandTiming, { createLiveSceneGrab, onGesture, onGestureReset });
 }
 
 test("production camera loop leaves no sampling timer or frame callback while unfocused", async () => {
@@ -193,4 +204,126 @@ test("foreground cadence excludes deliberate pauses but retains real elapsed gap
   assert.deepEqual([measurement.gapP95Ms, measurement.source.captureGapP95Ms, measurement.source.videoGapP95Ms], [200, 200, 200]);
   assert.equal(measurement.p95Ms, 20);
   fixture.stopTracking();
+});
+
+test("an outage entirely inside pending inference rejects the old result and waits for a new frame", async () => {
+  const fixture = mountCamera();
+  await fixture.startTracking();
+  fixture.clock(100);
+  fixture.tick(1);
+  fixture.clock(120);
+  fixture.mediaState(1, "waiting");
+  fixture.mediaState(1, "emptied");
+  assert.equal(fixture.status().phase, "waiting");
+  fixture.mediaState(4); // Ready again before the worker replies; old result still cannot return.
+  fixture.complete();
+  await Promise.resolve();
+  assert.equal(fixture.status().applied, 0);
+  assert.equal(fixture.timing().source.unavailable, 1, "a single outage is counted once");
+  fixture.clock(185);
+  fixture.tick(1);
+  assert.equal(fixture.status().offered, 1, "the image retained through recovery is not a new inference");
+  fixture.clock(205);
+  fixture.frame(1.05);
+  fixture.fresh();
+  fixture.clock(220);
+  fixture.complete();
+  await Promise.resolve();
+  assert.deepEqual(fixture.status().cap, [1, 1.05]);
+  assert.deepEqual(fixture.metrics().results, [false, true]);
+  assert.equal(fixture.status().applied, 1);
+  assert.equal(fixture.timing().source.sampled, 2);
+  assert.equal(fixture.timing().p95Ms, 15);
+  fixture.stopTracking();
+  assert.equal(fixture.mediaListeners(), 0);
+  fixture.mediaState(1, "waiting");
+  assert.equal(fixture.timing().source.unavailable, 1, "late callback cannot affect the stopped session");
+});
+
+test("readiness loss without a media event neither copies frames nor accepts a pending result", async () => {
+  const fixture = mountCamera();
+  await fixture.startTracking();
+  fixture.clock(100);
+  fixture.tick(1);
+  fixture.clock(120);
+  fixture.mediaState(1);
+  fixture.complete();
+  await Promise.resolve();
+  assert.equal(fixture.status().applied, 0);
+  fixture.clock(200);
+  fixture.tick(1.1);
+  assert.deepEqual(fixture.status().cap, [1]);
+  fixture.mediaState(4);
+  fixture.clock(280);
+  fixture.tick(1.1);
+  assert.deepEqual(fixture.status().cap, [1], "the latest held image still cannot be used");
+  fixture.clock(300);
+  fixture.frame(1.2);
+  fixture.fresh();
+  fixture.clock(315);
+  fixture.complete();
+  await Promise.resolve();
+  assert.equal(fixture.status().applied, 1);
+  assert.equal(fixture.timing().source.unavailable, 1);
+  assert.equal(fixture.timing().p95Ms, 15);
+  fixture.stopTracking();
+});
+
+test("camera interruption clears queued grab motion during explicit Turkish turn and portable restore review", async () => {
+  const turns = [], selections = [], discards = [];
+  const motion = createSceneGestureMotion(change => {
+    if (change.selection) selections.push(change.selection);
+    else turns.push(change.yaw);
+  }, reason => discards.push(reason));
+  const fixture = mountCamera({ onGesture: motion.observe, onGestureReset: motion.reset });
+  const point = x => [{ confidence: .95, thumb: { x: x - .0175, y: .5 }, index: { x: x + .0175, y: .5 } }];
+  async function frame(ms, media, x) {
+    fixture.clock(ms); fixture.tick(media);
+    fixture.clock(ms + 5); fixture.complete(point(x));
+    await Promise.resolve();
+  }
+  await fixture.startTracking();
+  try {
+    const evidence = await checkPrimitiveQuarterTurnHistory({
+      async whileTurnPreviewed() {
+        await frame(100, 1, .5);
+        await frame(160, 1.06, .5);
+        await frame(220, 1.12, .5);
+        await frame(280, 1.18, .54);
+        assert.equal(selections.length, 1);
+        assert.equal(motion.pending(), true, "accepted rotation is queued, not drawn");
+        assert.deepEqual(turns, []);
+        fixture.clock(340); fixture.tick(1.24);
+        fixture.clock(345); fixture.mediaState(1, "waiting");
+        fixture.mediaState(4);
+        fixture.complete(point(.70));
+        await Promise.resolve();
+        assert.equal(fixture.status().applied, 4);
+        assert.equal(motion.pending(), false, "camera outage retires undrawn motion through production grab reset");
+        assert.equal(motion.advance(350), false);
+        assert.deepEqual(turns, []);
+      },
+      async whileRestorePreviewed() {
+        fixture.clock(405); fixture.tick(1.24);
+        assert.equal(fixture.status().offered, 5, "retained image was not offered as a fresh grab");
+        fixture.clock(420); fixture.frame(1.30); fixture.fresh(); fixture.complete(point(.5));
+        await Promise.resolve();
+        assert.equal(selections.length, 1);
+        await frame(480, 1.36, .5);
+        assert.equal(selections.length, 1);
+        await frame(540, 1.42, .5);
+        assert.equal(selections.length, 2, "three fresh closed fingers are required to reacquire");
+        await frame(600, 1.48, .54);
+        assert.equal(motion.pending(), true);
+        for (const t of [621, 637, 653, 669]) motion.advance(t);
+        assert.ok(turns.length > 0 && turns.every(delta => delta > 0 && delta <= .06));
+        assert.deepEqual(fixture.metrics().results, [true, true, true, true, false, true, true, true, true]);
+      },
+    });
+    assert.ok(discards.includes("reset"));
+    assert.deepEqual(evidence.restoredBoundsMm, [20, 14, 30]);
+    assert.deepEqual(evidence.undoneBoundsMm, [30, 14, 20]);
+    assert.equal(evidence.neighborsUnchanged, true);
+    assert.equal(evidence.explicitApplyAndRestore, true);
+  } finally { fixture.stopTracking(); }
 });

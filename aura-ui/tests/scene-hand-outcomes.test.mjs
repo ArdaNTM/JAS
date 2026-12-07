@@ -25,7 +25,7 @@ test("detection and movement counts roll over; interruptions remain session-wide
 
 test("camera panel reads only explicitly active detector outcomes, never rejected frames", () => {
   const panel = readFileSync(new URL("../src/components/SceneCameraPreview.tsx", import.meta.url), "utf8");
-  assert.match(panel, /publish: \(hands, delivery\) => \{[\s\S]*?if \(!mayUseResult\(\)\) return;[\s\S]*?if \(delivery !== "sample"\)[\s\S]*?if \(media.observe\(video\) !== "continuous"\)[\s\S]*?const outcome = control.consume\(hands\);\s*consumedSample = true;\s*outcomes.observe\(outcome\);/);
+  assert.match(panel, /publish: \(hands, delivery\) => \{[\s\S]*?if \(!mayUseResult\(\)\) return;[\s\S]*?if \(delivery !== "sample"\)[\s\S]*?if \(video.readyState < 2 \|\| continuity === "invalid"\)[\s\S]*?if \(continuity === "changed"\)[\s\S]*?const outcome = control.consume\(hands\);\s*consumedSample = true;\s*outcomes.observe\(outcome\);/);
   assert.match(panel, /if \(outcome !== "searching"\) stale = setTimeout\([\s\S]+?interruptTracking\("timeout"\);[\s\S]+?SCENE_HAND_STALE_MS/);
   assert.match(panel, /onSlowFrame: \(\) => \{ if \(mayUseResult\(\)\) setProgress\("slow"\); \}/);
   assert.match(panel, /gesture === "live" && <details>[\s\S]*timing.outcomes.interrupted/);
@@ -82,7 +82,7 @@ test("only the first active reset counts; normal release does not become a sourc
 
 test("camera panel connects the actual timeout, unavailable source and detector reset handlers", () => {
   const panel = readFileSync(new URL("../src/components/SceneCameraPreview.tsx", import.meta.url), "utf8");
-  assert.match(panel, /statistics.sourceUnavailable\(\); interruptTracking\("source"\);/);
+  assert.match(panel, /function pauseSource\(\) \{[\s\S]+?statistics\.sourceUnavailable\(\);\s*interruptTracking\("source"\);/);
   assert.match(panel, /delivery !== "sample"\) \{\s*interruptTracking\(delivery\);/);
   assert.match(panel, /activeResets: outcomes.activeResetCounts\(\)/);
   assert.match(panel, /Aktif kontrolü sıfırlayan kesintiler \(oturum\)/);

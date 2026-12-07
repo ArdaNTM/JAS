@@ -376,7 +376,7 @@ function reviewedQuarterTurn(base, text, onQuarterTurnText) {
   render().action.props.onClick();
 }
 
-export async function checkPrimitiveQuarterTurnHistory() {
+export async function checkPrimitiveQuarterTurnHistory({ whileTurnPreviewed, whileRestorePreviewed } = {}) {
   const initial = make();
   let current = initial, writes = 0, pending = null;
   const spoken = "Seçili kutuyu Y ekseninde doksan derece döndür";
@@ -439,6 +439,8 @@ export async function checkPrimitiveQuarterTurnHistory() {
   const approve = button(render(), apply).props.onClick;
   assert.match(content(render()), /Y ekseninde 90°: 30 × 14 × 20 mm → 20 × 14 × 30 mm/u);
   assert.equal(current, initial);
+  await whileTurnPreviewed?.();
+  assert.equal(current, initial);
   approve(); approve();
   assert.equal(writes, 1);
   const turnedHistory = current;
@@ -468,6 +470,9 @@ export async function checkPrimitiveQuarterTurnHistory() {
   await flush();
   assert.equal(current, before);
   assert.match(content(render()), /Dosyada 2 geri alma adımı var/u);
+  await whileRestorePreviewed?.();
+  assert.equal(current, before);
+  assert.equal(writes, 1);
   const restoreConfirmed = button(render(), restore).props.onClick;
   restoreConfirmed(); restoreConfirmed();
   assert.deepEqual(current, turnedHistory);

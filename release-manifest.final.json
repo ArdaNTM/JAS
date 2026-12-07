@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T17:36:33.333691+00:00",
-  "git_commit": "d46ab4281d2757819703fb7530ced8e0cbbd1c40",
+  "generated_at": "2026-12-07T18:07:48.415187+00:00",
+  "git_commit": "3b877d220d45689bf58bfd682949797f09b0fb77",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:730b6474ed50f3b41f6533807b826bdec387786835cd54fb3520d269f0f09bb6",
-  "file_count": 774,
+  "release_digest": "sha256:246b1614ab5638c4560a1778b89a7bffbb583967ccef8f54e15e2de4c913fc77",
+  "file_count": 775,
   "files": [
     {
       "path": ".gitattributes",
@@ -318,7 +318,11 @@
     },
     {
       "path": "aura-ui/src/components/EvolutionReviewPanel.tsx",
-      "sha256": "cf742b2ba73b70829a37e0f10f3dfbfb018a620a7a9956e935f4fbe9bcaf3fe2"
+      "sha256": "37482f9b26842f386afad0ac15363849541edb64975c0ff10f12da5a86b67368"
+    },
+    {
+      "path": "aura-ui/src/components/evolutionReviewSnapshot.ts",
+      "sha256": "8d114a83bd7cdbd1a48b64daa283d78c662adcd9b76211345ca9933c70476d24"
     },
     {
       "path": "aura-ui/src/components/extrusionCapReview.ts",
@@ -606,7 +610,7 @@
     },
     {
       "path": "aura-ui/src/components/SceneCameraPreview.tsx",
-      "sha256": "329e16e1fb968bc4141154d1f4336fa628d05cd7988f7b96622b4b5bed0df00c"
+      "sha256": "caacec119ab9f907262eee9ac13389506f27ad3dd77de3b013361b6b80c5ff02"
     },
     {
       "path": "aura-ui/src/components/sceneDrawingDensity.ts",
@@ -618,7 +622,7 @@
     },
     {
       "path": "aura-ui/src/components/SceneHandSourceTiming.tsx",
-      "sha256": "5dd75e18fc02942a801d4d324fd89b7f188d9d328d2be093becdede780e3a8e7"
+      "sha256": "4dd8423f2433e2a76ad13aa6b6b434c8989091057dbff7e08b9aac27e2030e2b"
     },
     {
       "path": "aura-ui/src/components/sceneViewKeys.ts",
