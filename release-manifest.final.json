@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T13:11:03.599519+00:00",
-  "git_commit": "85a9c1d18e943a5572aadc794cac47e462d3a15d",
+  "generated_at": "2026-12-07T13:36:47.199623+00:00",
+  "git_commit": "05a12d63699eab40c2c6c989fde41d77d1ff64a6",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:0a9b12a173e1a8eff68cb5949fdb5f14c298aeec8d0dccf83b0cde266d12ac4e",
+  "release_digest": "sha256:9f259cb3e9293d1469a14890e461840e5e1a1a0d6ea6ddf2d9090bfa44e39ff8",
   "file_count": 772,
   "files": [
     {
@@ -606,7 +606,7 @@
     },
     {
       "path": "aura-ui/src/components/SceneCameraPreview.tsx",
-      "sha256": "39c9da2d755e5220f9baa6b13d03d2228f0cf6ccb28efc72b2efe340726bf99b"
+      "sha256": "b4c9c6a9d5a5b6b481fbea77107025caf34b1a56a6781dff574323ab796bba79"
     },
     {
       "path": "aura-ui/src/components/sceneDrawingDensity.ts",
