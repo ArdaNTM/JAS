@@ -38,7 +38,7 @@ export function all(n, predicate) {
     ? [...(predicate(n) ? [n] : []), ...all(n.props.children, predicate)] : [];
 }
 
-export async function checkScopedGlbCopy() {
+export async function checkScopedGlbCopy({ beforeExplicitCopy } = {}) {
   const downloads = [], render = mountPreview(downloads), node = type => all(render(), n => n.type === type);
   const control = n => n.type === "button" && content(n) === "Seçili yerleşimi ayrı GLB olarak indir";
   const download = () => all(render(), control)[0]?.props.onClick;
@@ -66,6 +66,8 @@ export async function checkScopedGlbCopy() {
       select(desired.id);
       previousSelection();
       assert.equal(downloads.length, count, "retired selection cannot export a different placement");
+      await beforeExplicitCopy?.(key);
+      assert.equal(downloads.length, count, "other input never substitutes for the explicit copy click");
       const action = download();
       assert.ok(action);
       action();

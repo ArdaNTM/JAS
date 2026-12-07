@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { createLiveSceneGrab } from "../src/spatial/liveSceneHand.ts";
 import { createSceneGestureMotion } from "../src/spatial/sceneGestureMotion.ts";
+import { checkScopedGlbCopy } from "../benchmarks/placed-glb-copy-evidence.mjs";
 import { checkPrimitiveQuarterTurnHistory } from "../benchmarks/primitive-assembly-evidence.mjs";
 import { createSceneHandInputFence } from "../src/spatial/sceneInputOwnership.ts";
 
@@ -34,7 +35,12 @@ function mountCamera({ onGesture, onGestureReset } = {}) {
     let clock = 0, owns = true;
     const performance = { now: () => clock };
     const mediaListeners = new Map();
-    const video = { srcObject: {}, currentTime: 0, videoWidth: 640, videoHeight: 480, readyState: 4,
+    const trackListeners = new Map();
+    const track = { readyState: "live", muted: false, enabled: true,
+      addEventListener(type, cb) { trackListeners.set(type, cb); },
+      removeEventListener(type, cb) { if (trackListeners.get(type) === cb) trackListeners.delete(type); } };
+    const stream = { getVideoTracks: () => [track] };
+    const video = { srcObject: stream, currentTime: 0, videoWidth: 640, videoHeight: 480, readyState: 4,
       addEventListener(type, cb) { mediaListeners.set(type, cb); },
       removeEventListener(type, cb) { if (mediaListeners.get(type) === cb) mediaListeners.delete(type); } };
     const ref = { current: video }, callback = { current(change) { hooks.onGesture?.(change, clock); } }, tracking = { current: null };
@@ -78,6 +84,8 @@ function mountCamera({ onGesture, onGestureReset } = {}) {
       },
       mediaState(state, event) { video.readyState = state; mediaListeners.get(event)?.(); },
       mediaListeners: () => mediaListeners.size,
+      trackMute(muted, event) { track.muted = muted; trackListeners.get(event)?.(); },
+      trackListeners: () => trackListeners.size,
       fresh() { const cb = frames.values().next().value; frames.delete(cb); cb(); },
       complete(hands = []) { pending(hands); },
       metrics: () => ({ sourceResets: [...sourceResets], results: [...results], cadenceResults: [...cadenceResults] }),
@@ -325,5 +333,123 @@ test("camera interruption clears queued grab motion during explicit Turkish turn
     assert.deepEqual(evidence.undoneBoundsMm, [30, 14, 20]);
     assert.equal(evidence.neighborsUnchanged, true);
     assert.equal(evidence.explicitApplyAndRestore, true);
+  } finally { fixture.stopTracking(); }
+});
+
+test("camera-track mute retires an in-flight result even while the video element stays ready", async () => {
+  const fixture = mountCamera();
+  await fixture.startTracking();
+  fixture.clock(100);
+  fixture.tick(1);
+  fixture.clock(120);
+  fixture.frame(1.05); // Element stays HAVE_ENOUGH_DATA; there is no waiting event.
+  fixture.trackMute(true, "mute");
+  fixture.frame(1.10);
+  fixture.trackMute(false, "unmute");
+  fixture.complete();
+  await Promise.resolve();
+  assert.equal(fixture.status().applied, 0);
+  assert.equal(fixture.timing().source.unavailable, 1);
+  fixture.clock(180);
+  fixture.tick(1.10);
+  assert.deepEqual(fixture.status().cap, [1]);
+  fixture.clock(200);
+  fixture.frame(1.16);
+  fixture.fresh();
+  fixture.clock(215);
+  fixture.complete();
+  await Promise.resolve();
+  assert.deepEqual(fixture.metrics().results, [false, true]);
+  assert.equal(fixture.status().applied, 1);
+  fixture.stopTracking();
+  assert.equal(fixture.trackListeners(), 0);
+});
+
+test("camera-track mute without an event prevents copying while the video clock advances", async () => {
+  const fixture = mountCamera();
+  await fixture.startTracking();
+  fixture.clock(100);
+  fixture.tick(1);
+  fixture.clock(120);
+  fixture.trackMute(true);
+  fixture.complete();
+  await Promise.resolve();
+  assert.equal(fixture.status().applied, 0);
+  fixture.clock(180);
+  fixture.tick(1.2);
+  assert.deepEqual(fixture.status().cap, [1]);
+  fixture.clock(250);
+  fixture.frame(1.3);
+  fixture.trackMute(false); // The next poll establishes a recovery baseline.
+  fixture.fresh();
+  assert.deepEqual(fixture.status().cap, [1]);
+  fixture.clock(280);
+  fixture.frame(1.36);
+  fixture.fresh();
+  fixture.complete();
+  await Promise.resolve();
+  assert.deepEqual(fixture.status().cap, [1, 1.36]);
+  assert.equal(fixture.status().applied, 1);
+  assert.equal(fixture.timing().source.unavailable, 1);
+  fixture.stopTracking();
+});
+
+test("track mute at ready video does not apply queued hand motion or authorize a selected GLB copy", async () => {
+  const turns = [], selections = [];
+  const motion = createSceneGestureMotion(change => {
+    if (change.selection) selections.push(change.selection);
+    else turns.push(change.yaw);
+  });
+  const fixture = mountCamera({ onGesture: motion.observe, onGestureReset: motion.reset });
+  const point = x => [{ confidence: .95, thumb: { x: x - .0175, y: .5 }, index: { x: x + .0175, y: .5 } }];
+  async function frame(ms, media, x) {
+    fixture.clock(ms); fixture.tick(media);
+    fixture.clock(ms + 5); fixture.complete(point(x));
+    await Promise.resolve();
+  }
+  await fixture.startTracking();
+  try {
+    const evidence = await checkScopedGlbCopy({
+      async beforeExplicitCopy(key) {
+        if (key === "applied") {
+          await frame(100, 1, .5);
+          await frame(160, 1.06, .5);
+          await frame(220, 1.12, .5);
+          await frame(280, 1.18, .54);
+          assert.equal(selections.length, 1);
+          assert.equal(motion.pending(), true);
+          fixture.clock(340); fixture.tick(1.24);
+          fixture.clock(345); fixture.frame(1.25);
+          fixture.trackMute(true, "mute"); // Video element remains ready, without waiting.
+          fixture.frame(1.26);
+          fixture.trackMute(false, "unmute");
+          fixture.complete(point(.70));
+          await Promise.resolve();
+          assert.equal(fixture.status().applied, 4);
+          assert.equal(motion.pending(), false);
+          motion.advance(365);
+          assert.deepEqual(turns, []);
+        } else {
+          fixture.clock(405); fixture.tick(1.26);
+          assert.equal(fixture.status().offered, 5);
+          fixture.clock(420); fixture.frame(1.30); fixture.fresh(); fixture.complete(point(.5));
+          await Promise.resolve();
+          assert.equal(selections.length, 1);
+          await frame(480, 1.36, .5);
+          await frame(540, 1.42, .5);
+          assert.equal(selections.length, 2);
+          await frame(600, 1.48, .54);
+          for (const t of [621, 637, 653, 669]) motion.advance(t);
+          assert.ok(turns.length > 0 && turns.every(delta => delta > 0 && delta <= .06));
+          assert.deepEqual(fixture.metrics().results, [true, true, true, true, false, true, true, true, true]);
+        }
+      },
+    });
+    assert.equal(fixture.timing().source.unavailable, 1);
+    assert.deepEqual(evidence.centerMm, [6.25, 1, 0]);
+    assert.deepEqual(evidence.appliedBoundsMm, [20, 14, 30]);
+    assert.deepEqual(evidence.undoneBoundsMm, [30, 14, 20]);
+    assert.equal(evidence.exportedPlacementCount, 1);
+    assert.equal(evidence.sourceUnchanged, true);
   } finally { fixture.stopTracking(); }
 });
