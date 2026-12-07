@@ -141,13 +141,21 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
       }, mirrored, sensitivity);
     const outcomes = createSceneHandOutcomeWindow();
     const statistics = createSceneHandTiming();
-    const inputFence = createSceneHandInputFence(() => handInputEpoch.current(), () => {
+    let lastFrameTime = -1;
+    let lastInputFocus = -1;
+    const inputFence = createSceneHandInputFence(() => handInputEpoch.current(), (previous, current) => {
+      // The ownership epoch can change twice between samples. A frame already
+      // on screen when we notice that transition cannot prove post-return capture.
+      if (previous && current && lastInputFocus === focusEpoch && Number.isFinite(video.currentTime)) {
+        lastFrameTime = video.currentTime;
+      }
       interruptTracking("pointer");
       setProgress("waiting");
     });
     let pointerPaused = false;
     function syncInputEpoch() {
       const current = inputFence.sync();
+      lastInputFocus = focusEpoch;
       if (!current) {
         pointerPaused = true;
         setProgress("pointer");
@@ -164,7 +172,6 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
       control.reset();
     }
     const media = createSceneMediaContinuity();
-    let lastFrameTime = -1;
     let sampledFocus = -1;
     let sourceEpoch = 0;
     let sampledSource = -1;
