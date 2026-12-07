@@ -116,8 +116,9 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
   async function startTracking() {
     const video = ref.current;
     const stream = video?.srcObject;
+    const track = stream && "getVideoTracks" in stream ? stream.getVideoTracks()[0] : undefined;
     const actionAvailable = () => gestureMode === "zoom" ? !!zoomCallback.current : !!callback.current;
-    if (!video || !stream || !localOcr || state !== "live" || tracking.current || !actionAvailable()) return;
+    if (!video || !track || track.readyState !== "live" || !localOcr || state !== "live" || tracking.current || !actionAvailable()) return;
     const job = new AbortController();
     tracking.current = job;
     setTiming(null);
@@ -179,7 +180,28 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
       interruptTracking("source");
       setProgress("waiting");
     }
+    let trackWasPaused = false;
+    function trackHasData() {
+      if (track.readyState !== "live" || track.muted || !track.enabled) {
+        trackWasPaused = true;
+        pauseSource();
+        return false;
+      }
+      if (trackWasPaused) {
+        // The image on the video element can still belong to the outage.
+        // Set the recovery baseline even if no unmute event reached this loop.
+        trackWasPaused = false;
+        pauseSource();
+      }
+      return true;
+    }
     function onSourceWait() { if (focused && allowed()) pauseSource(); }
+    function onTrackPaused() {
+      if (!focused || !allowed()) return;
+      trackWasPaused = true;
+      pauseSource();
+    }
+    function onTrackResumed() { if (focused && allowed()) trackHasData(); }
     const detector = createOfflineSceneHandSession<LocalRgbFrame>({
       allowed, cadence: "adaptive-local", detect: frame => worker.detect(frame),
       publish: (hands, delivery) => {
@@ -194,6 +216,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
         // The stream can resize or rewind while inference is waiting on the worker.
         // Old landmarks must not extend an existing grab into the new frame space.
         const continuity = media.observe(video);
+        if (!trackHasData()) return;
         if (video.readyState < 2 || continuity === "invalid") { pauseSource(); return; }
         if (continuity === "changed") {
           lastFrameTime = video.currentTime;
@@ -248,6 +271,8 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
       window.removeEventListener("focus", onFocus);
       video.removeEventListener("waiting", onSourceWait);
       video.removeEventListener("emptied", onSourceWait);
+      track.removeEventListener("mute", onTrackPaused);
+      track.removeEventListener("unmute", onTrackResumed);
     }, { once: true });
     if (!detector.start()) { stopTracking(); setGesture("unavailable"); return; }
     setGesture("live");
@@ -264,6 +289,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
       const atFocus = focusEpoch;
       const sampledAt = performance.now();
       const captureEpoch = syncInputEpoch();
+      const sourceHasData = trackHasData();
       const duplicate = video.currentTime === lastFrameTime;
       const continuity = media.observe(video);
       try {
@@ -271,7 +297,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
           interruptTracking("source");
           setProgress("waiting");
         }
-        if (continuity === "invalid" || video.readyState < 2) {
+        if (!sourceHasData || continuity === "invalid" || video.readyState < 2) {
           pauseSource();
         } else if (!captureEpoch) {
           // Do not sample pixels while direct input owns the scene. Require a later video frame.
@@ -325,6 +351,8 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
     window.addEventListener("focus", onFocus);
     video.addEventListener("waiting", onSourceWait);
     video.addEventListener("emptied", onSourceWait);
+    track.addEventListener("mute", onTrackPaused);
+    track.addEventListener("unmute", onTrackResumed);
     if (focused) scheduleTick(cadence.intervalMs());
     else setProgress("pointer");
   }
