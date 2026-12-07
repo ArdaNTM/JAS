@@ -26,7 +26,7 @@ test("the selected bounded speech copy dispatches one explicit section only", ()
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const hook = readFileSync(new URL("../src/voice/useSpeechReplay.ts", import.meta.url), "utf8");
   assert.match(app, /key=\{latestReply\.id\}[\s\S]*?onPlay=\{\(index, scope\) => replay\.play\(latestReply\.content, replayRate, index, scope\)\}/);
-  assert.match(hook, /const \{ chunks, bounded \} = plan;[\s\S]+?playLocalReplay\(chunks,[\s\S]+?synthesizeLocalSpeech\(chunk, signal\),\s*session\.abort\.signal/);
+  assert.match(hook, /const \{ chunks, bounded \} = plan;[\s\S]+?playLocalReplay\(chunks,[\s\S]+?synthesizeLocalSpeech\(chunk, signal\);\s*\},\s*session\.abort\.signal/);
 });
 
 test("production Turkish segment control is opt-in and hidden for a short response", async () => {
@@ -56,8 +56,8 @@ test("explicit retry remains scoped to the current reply; stopping or losing con
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const hook = readFileSync(new URL("../src/voice/useSpeechReplay.ts", import.meta.url), "utf8");
   assert.match(app, /useSpeechReplay\(canReplay, latestReply\)/);
-  assert.match(app, /disabled=\{announcements.playing\} onClick=\{\(\) => replay.retry\(replayRate\)\}/);
-  assert.match(app, /Kaldığı bölümden yeniden dene/);
+  assert.match(app, /disabled=\{announcements.playing\}\s+onRetry=\{\(\) => replay.retry\(replayRate\)\}/);
+  assert.match(readFileSync(new URL("../src/components/SpeechReplayRetryOptions.tsx", import.meta.url), "utf8"), /Kaldığı bölümden yeniden dene/);
   assert.match(hook, /failedPosition.reply === reply/);
   assert.match(hook, /!allowed \|\| \(ref.current && ref.current.reply !== reply\)[\s\S]+?stop\(\)/);
   assert.match(hook, /clearFailure\(\);[\s\S]+?release\(\)/);

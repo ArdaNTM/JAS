@@ -303,7 +303,7 @@ test("only explicit reply replay opts in and exposes the current section for exp
   const read = relative => readFileSync(new URL(relative, import.meta.url), "utf8");
   const hook = read("../src/voice/useSpeechReplay.ts");
   assert.match(hook, /rate, \{ failOnInterruption: true, replayPreparation: \{ signal: session.abort.signal \} \}/);
-  assert.match(hook, /const retry = \{ \.\.\.position, next \}/);
+  assert.match(hook, /const retry = \{ \.\.\.position, next, paused: false \}/);
   assert.match(hook, /instanceof BrowserAudioInterrupted[\s\S]*?Bölüm \$\{start \+ next \+ 1\}[\s\S]*?Bu bölümden yeniden deneyebilirsin/);
 });
 
