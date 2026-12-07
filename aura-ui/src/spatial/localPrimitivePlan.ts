@@ -200,6 +200,32 @@ export function reviewPrimitiveBaseRow(base: PlanHistory, baseId: string, rawGap
 
 export const PRIMITIVE_AXES = ["X", "Y", "Z"] as const;
 export type PrimitiveAxis = typeof PRIMITIVE_AXES[number];
+export type AxisOffsetReview =
+  | { kind: "ready"; plan: PlanReview; id: string; axis: PrimitiveAxis; offsetMm: number; oldMm: number; newMm: number }
+  | { kind: "selection" | "offset" | "unchanged" | "bounds" | "overlap" };
+
+/** Translate one center on an explicit model axis, preserving its other coordinates and geometry. */
+export function reviewPrimitiveAxisOffset(base: PlanHistory, id: string, rawAxis: string,
+  rawOffset: string): AxisOffsetReview {
+  const current = base.current;
+  const index = current?.findIndex((_, i) => primitivePartId(i) === id) ?? -1;
+  const axis = PRIMITIVE_AXES.findIndex(item => item === rawAxis);
+  if (!current || index < 0 || axis < 0) return { kind: "selection" };
+  const clean = rawOffset.trim().replace(/^−/u, "-").replace(/^\+(?=[0-9])/u, "");
+  if (!coordinate.test(clean)) return { kind: "offset" };
+  const offsetMm = mm(clean);
+  if (!offsetMm) return { kind: "unchanged" };
+  const part = current[index];
+  const oldMm = part.center[axis];
+  const sum = Math.round(oldMm * 100) + Math.round(offsetMm * 100);
+  if (Math.abs(sum) > 25000) return { kind: "bounds" };
+  const newMm = sum / 100;
+  const center: [number, number, number] = [...part.center];
+  center[axis] = newMm;
+  const plan = replacePrimitivePart(base, current, index, { ...part, center });
+  return plan ? { kind: "ready", plan, id, axis: PRIMITIVE_AXES[axis], offsetMm, oldMm, newMm } : { kind: "overlap" };
+}
+
 export type MirrorCopyReview = Readonly<{
   kind: "ready"; plan: PlanReview; sourceId: string; referenceId: string;
   newId: string; axis: PrimitiveAxis; planeMm: number; oldMm: number; newMm: number;

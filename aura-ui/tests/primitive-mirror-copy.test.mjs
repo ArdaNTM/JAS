@@ -254,3 +254,94 @@ test("bounded portable history checks every snapshot and preserves the exact V1 
     await assert.rejects(project.readPrimitivePlanProject(file(invalid), current));
   }
 });
+
+test("relative translation uses hundredths and refuses zero, final overlap or out-of-range placement", () => {
+  const initial = make(brief.replace("50,1 × 13 × -4,25", "50,1 × 12 × -4,25"));
+  const move = (axis, raw, id = "parca-2") => plan.reviewPrimitiveAxisOffset(initial, id, axis, raw);
+  const review = move("X", "−3,17");
+  assert.equal(review.kind, "ready");
+  assert.deepEqual(review.plan.next[1].center, [46.93, 12, -4.25]);
+  assert.equal(review.plan.next[0], initial.current[0]);
+  assert.equal(review.plan.next[2], initial.current[2]);
+  assert.deepEqual(move("Y", "+0,01").plan.next[1].center, [50.1, 12.01, -4.25]);
+  assert.deepEqual(move("Z", "+0,01").plan.next[1].center, [50.1, 12, -4.24]);
+  assert.equal(move("X", "0").kind, "unchanged");
+  assert.equal(move("X", "0,001").kind, "offset");
+  assert.equal(move("X", "-43,85").kind, "overlap");
+  assert.equal(move("X", "200").kind, "bounds");
+  assert.equal(move("Q", "1").kind, "selection");
+});
+
+test("production offset requires a scoped Turkish review; reopened GLBs show translation and undo", async () => {
+  const original = make(brief.replace("50,1 × 13 × -4,25", "50,1 × 12 × -4,25"));
+  let current = original, writes = 0;
+  const panel = productionPanel();
+  const render = (open = true, blocked = false) => panel.render({
+    blocked, appliedHistory: current, onHistoryChange(next) { writes++; current = next; },
+  }, open);
+  const change = (label, type, value) => find(find(render(), node => node.type === "label" && content(node).startsWith(label)),
+    node => node.type === type).props.onChange({ currentTarget: { value } });
+  const click = title => button(render(), title).props.onClick();
+  const fill = value => {
+    change("Düzenlenecek parça", "select", "parca-2");
+    change("Taşıma ekseni", "select", "X");
+    change("Merkezden kaydırma", "input", value);
+  };
+  fill("-43,85");
+  click("Taşımayı önizle");
+  assert.match(content(render()), /Yeni konumda parçanın dış sınırları başka bir parçayla çakışıyor/);
+  assert.equal(button(render(), "Taşımayı uygula"), null);
+  fill("−3,17");
+  click("Taşımayı önizle");
+  assert.match(content(render()), /Parça 2 · X merkezi: 50,1 mm → 46,93 mm/);
+  const stale = button(render(), "Taşımayı uygula").props.onClick;
+  change("Merkezden kaydırma", "input", "-2");
+  stale();
+  assert.equal(writes, 0);
+  fill("−3,17");
+  click("Taşımayı önizle");
+  const hidden = button(render(), "Taşımayı uygula").props.onClick;
+  render(false);
+  hidden();
+  assert.equal(writes, 0);
+  fill("−3,17");
+  click("Taşımayı önizle");
+  const blocked = button(render(), "Taşımayı uygula").props.onClick;
+  const shifted = find(render(true, true), node => node.type === "fieldset" && content(node).startsWith("Parçayı bir eksen boyunca taşı"));
+  assert.equal(shifted.props.disabled, true);
+  blocked();
+  assert.equal(writes, 0);
+  fill("−3,17");
+  click("Taşımayı önizle");
+  const confirm = button(render(), "Taşımayı uygula").props.onClick;
+  confirm(); confirm();
+  assert.equal(writes, 1);
+  const old = globalThis.FileReader;
+  globalThis.FileReader = class {
+    readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+  };
+  async function reopen(count) {
+    click("Uygulanan modeli GLB olarak indir");
+    for (let attempt = 0; attempt < 60 && panel.downloads.length < count; attempt++) await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(panel.downloads.length, count);
+    const { blob } = panel.downloads[count - 1];
+    const { scene } = await new GLTFLoader().parseAsync(await blob.arrayBuffer(), "");
+    const rows = new Map(), mm = n => Math.round(n * 1e5) / 100;
+    scene.traverse(mesh => { if (mesh.isMesh) rows.set(mesh.userData.primitivePartId, {
+      center: mesh.position.toArray().map(mm),
+      bounds: new Box3().setFromObject(mesh, true).getSize(new Vector3()).toArray().map(mm),
+      color: mesh.material.color.getHexString(),
+    }); });
+    return rows;
+  }
+  try {
+    const moved = await reopen(1);
+    assert.deepEqual([...moved.keys()], ["parca-1", "parca-2", "parca-3"]);
+    assert.deepEqual(moved.get("parca-2").center, [46.93, 12, -4.25]);
+    click("Son uygulamayı geri al");
+    const undone = await reopen(2);
+    assert.equal(writes, 2);
+    assert.deepEqual(undone.get("parca-2"), { ...moved.get("parca-2"), center: [50.1, 12, -4.25] });
+    for (const id of ["parca-1", "parca-3"]) assert.deepEqual(moved.get(id), undone.get(id));
+  } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+});

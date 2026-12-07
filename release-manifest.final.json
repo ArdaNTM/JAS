@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T15:06:19.361583+00:00",
-  "git_commit": "498994f51ed3283d96468a8aa97617d6e879834c",
+  "generated_at": "2026-12-07T15:37:08.913919+00:00",
+  "git_commit": "4993c7bd842448c72acef2d73f8caab78119527e",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:01b9c15f74cbb520894fe7eec5e81a73ba0d23eeda97216ca39969b76996d76d",
+  "release_digest": "sha256:4e30595db2c56766f0081e549677a8d76ba65607d7eccef3232d7f6aa9fed8ba",
   "file_count": 772,
   "files": [
     {
@@ -502,7 +502,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalPrimitivePlan.tsx",
-      "sha256": "ebd7cfc2feb5c8a5f5ebc6c61b4a98f704c68319ce85476b1b3e466f2a76af5f"
+      "sha256": "ece531edac9204a22442cc1315bb4a8bd443fb341409bacf5a7a755487e2f1d9"
     },
     {
       "path": "aura-ui/src/components/LocalReplyPreview.tsx",
@@ -970,7 +970,7 @@
     },
     {
       "path": "aura-ui/src/spatial/localPrimitivePlan.ts",
-      "sha256": "cc21e47e4aec24f6cf4c43f40c530c82ee8c65a6c4a9b392641eb8fc08759a7d"
+      "sha256": "c82db56a485f6eeeeecb4af8987218d66d192eea8cd06bec39057eb4a90f383c"
     },
     {
       "path": "aura-ui/src/spatial/offlineSceneHandSession.ts",
