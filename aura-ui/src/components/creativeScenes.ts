@@ -1,6 +1,6 @@
 import { ROOM_DESK, ROOM_DESK_ID, ROOM_DESK_LABEL, ROOM_FURNITURE_LABEL, ROOM_LABEL, type DeskSide } from "./officeDeskRevision.ts";
 import { DEFAULT_SHOULDER_WIDTH, SHOULDER_FRAME_ID, SHOULDER_SOCKETS } from "./toyShoulderAssembly.ts";
-import { DEFAULT_TOY_ARM_POSE, type ToyArmPose } from "./toyArmOperation.ts";
+import { DEFAULT_TOY_ARM_LENGTH, DEFAULT_TOY_ARM_POSE, type ToyArmPose } from "./toyArmOperation.ts";
 import { makeRelief, reliefProfileFromTitle } from "./decorativeRelief.ts";
 import * as THREE from "three";
 import { LAMP_BODY_SHAFT, LAMP_PARTS, lampRenderStyle, SHADE_WIDTH, type LampSceneState } from "./lampDesign.ts";
@@ -143,7 +143,7 @@ function makeHouse(style: ReturnType<typeof creativeStyle>) {
   model.scale.setScalar(style.scale);
   return model;
 }
-function makeCharacter(style: ReturnType<typeof creativeStyle>, toy = false, arms: ToyArmPose = DEFAULT_TOY_ARM_POSE, shoulderWidth = DEFAULT_SHOULDER_WIDTH, armPitch = DEFAULT_TOY_ARM_POSE) {
+function makeCharacter(style: ReturnType<typeof creativeStyle>, toy = false, arms: ToyArmPose = DEFAULT_TOY_ARM_POSE, shoulderWidth = DEFAULT_SHOULDER_WIDTH, armPitch = DEFAULT_TOY_ARM_POSE, armLength = DEFAULT_TOY_ARM_LENGTH) {
   const model = group(toy ? "Oyuncak robot konsepti" : "Karakter modeli");
   const head = group("Baş"), torso = group("Gövde"), limbs = group("Eklem ve uzuvlar");
   head.userData.explodeDirection = [0, 1, 0];
@@ -192,6 +192,8 @@ function makeCharacter(style: ReturnType<typeof creativeStyle>, toy = false, arm
       pivot.userData.partId = partId;
       // XYZ composes shoulder-parent X pitch with the established mirrored Z side raise.
       pivot.rotation.set(THREE.MathUtils.degToRad(armPitch[partId]), 0, arms[partId] ? x * THREE.MathUtils.degToRad(arms[partId]) : 0, "XYZ");
+      // Stretch only along the authored arm axis, leaving the socket/pivot origin and quaternion intact.
+      pivot.scale.y = armLength[partId] / 100;
       box(pivot, primary,[.18,.48,.21],[x*.03,-.32,0]).rotation.z = x*.15;
       round(pivot, pale,[.115,.13,.11],[x*.08,-.62,.02]);
       socket.add(pivot);
@@ -370,7 +372,7 @@ function makeLamp(request: string, state?: LampSceneState) {
 export function makeCreativeScene(modelId: CreativeModelId, request: string, sceneState?: ToyRobotSceneState, reliefWidth?: number, lampSceneState?: LampSceneState, deskSide?: DeskSide) {
   if (modelId === "toy-robot-v1") {
     const style = toyRobotRenderStyle(request, sceneState);
-    return makeCharacter({ ...style, modern: false, robotic: true }, true, style.arms, style.shoulderWidth, "armPitch" in style ? style.armPitch : undefined);
+    return makeCharacter({ ...style, modern: false, robotic: true }, true, style.arms, style.shoulderWidth, "armPitch" in style ? style.armPitch : undefined, "armLength" in style ? style.armLength : undefined);
   }
   if (modelId === "room-v1") return makeRoom(request, deskSide);
   if (modelId === "lamp-v1") return makeLamp(request, lampSceneState);

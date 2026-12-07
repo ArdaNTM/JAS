@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { describeSceneFileRequest, parseSceneFileRequest } from "../src/spatial/sceneFileRequest.ts";
 import { inspectToyArmBrief, parseToyArmChoice, resolveToyArmChoice } from "../src/components/toyArmOperation.ts";
-import { changeToyRobot } from "../src/components/toyRobotDesign.ts";
+import { changeToyRobot, parseToyRobotDesign } from "../src/components/toyRobotDesign.ts";
 import { lampRenderStyle } from "../src/components/lampDesign.ts";
 import { isCreativeModel } from "../src/components/creativeScenes.ts";
 import { appendReviewedText, stageVoiceReview } from "../src/voice/reviewTranscript.ts";
@@ -21,14 +21,16 @@ assert.equal(functions.length, names.size);
 const { outputText } = ts.transpileModule(functions.join("\n"), { compilerOptions: { target: ts.ScriptTarget.ES2022 } });
 
 export function sceneFileSubmitFixture(toyRevision = null) {
-  const bind = new Function("parseSceneFileRequest", "describeSceneFileRequest", "isCreativeModel", "lampRenderStyle", "appendReviewedText", "inspectToyArmBrief", "parseToyArmChoice", "resolveToyArmChoice", "changeToyRobot", "toyRevision", `
+  const bind = new Function("parseSceneFileRequest", "describeSceneFileRequest", "isCreativeModel", "lampRenderStyle", "appendReviewedText", "inspectToyArmBrief", "parseToyArmChoice", "resolveToyArmChoice", "changeToyRobot", "parseToyRobotDesign", "toyRevision", `
     let composerMode = "task", chatDraft = "", command = "", voiceReview = null, blocked = false, drawer = false;
     let mainView = "hud", hologramModelId = "toy-robot-v1", hologramTarget = "Oyuncak robot", status = "", lampSceneState;
     const chat = [], forwarded = [];
     let replayStops = 0, pendingArm = { current: null }, armQuestion = null;
     let openToyRevision = toyRevision, toyRobotHistory = toyRevision;
     const setArmQuestion = value => { armQuestion = value; };
-    const setToyRobotHistory = value => { toyRobotHistory = value; };
+    const setMainView = value => { mainView = value; }, setLampHistory = () => {};
+    const setHologramModelId = value => { hologramModelId = value; }, setHologramTarget = value => { hologramTarget = value; };
+    const setToyRobotHistory = value => { toyRobotHistory = value; if (openToyRevision) openToyRevision = value; };
     const activeToyPitch = { current: null }, pendingToyPitch = { current: null };
     const setToyPitchReview = () => {};
     const commandInputRef = { current: null };
@@ -40,7 +42,7 @@ export function sceneFileSubmitFixture(toyRevision = null) {
     const voiceHudShortcut = () => null, parseLampFinishBrief = () => null, parseDeskPlacementIntent = () => null;
     const isAsteroidPreviewRequest = () => false, parseLocalPanelIntent = () => null;
     const parseDecorativeReliefBrief = () => null, parseToyArmPitch = () => null;
-    const parseToyRobotDesign = () => null, parseLampDesign = () => null, parseHologramIntent = () => null;
+    const parseLampDesign = () => null, parseHologramIntent = () => null;
     const executeDirective = value => { forwarded.push(value); };
     ${outputText}
     return {
@@ -54,7 +56,7 @@ export function sceneFileSubmitFixture(toyRevision = null) {
       robot: () => ({ history: toyRobotHistory, pending: pendingArm.current, armQuestion }),
     };
   `);
-  return bind(parseSceneFileRequest, describeSceneFileRequest, isCreativeModel, lampRenderStyle, appendReviewedText, inspectToyArmBrief, parseToyArmChoice, resolveToyArmChoice, changeToyRobot, toyRevision);
+  return bind(parseSceneFileRequest, describeSceneFileRequest, isCreativeModel, lampRenderStyle, appendReviewedText, inspectToyArmBrief, parseToyArmChoice, resolveToyArmChoice, changeToyRobot, parseToyRobotDesign, toyRevision);
 }
 
 export function checkUnsupportedSceneFile() {

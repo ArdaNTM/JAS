@@ -92,6 +92,7 @@ const rows = [
   ["ES-091", "montaj", "otomatik", "Üç parçalı yerel kutu maketi", "İkinci kutuyu birinciye göre 2,35 mm aralığa getir; aralığa bakan yüzü seç ve uzunluğu 16 mm yap; iki işlemi ayrı ayrı geri al.", "Uzatma boyunca 2,35 mm aralık korunur; iki geri alma önce boyutu sonra ilk konumu geri getirir.", "Beş bağımsız yeniden açılan GLB; yanlış revizyon önerisi taşınmaz"],
   ["ES-092", "biçim", "otomatik", "Farklı genişlikte üç duvar rafı katı", "Uygulanan ölçüleri yerel projeye kaydet, temiz editörde aç ve ikinci katı değiştir.", "Ölçü ve kat kimlikleri korunur; bağımsız GLB yalnız ikinci katın değiştiğini doğrular.", "Gerçek JSON ve üç yeniden açılan GLB; dosya boyutu, şema ve revizyon sınırları"],
   ["ES-093", "biçim", "otomatik", "Üç silüetten L yazı maketi", "Kesilmiş hacmi yerel proje olarak kaydet, yeniden aç, yeni kesim uygula ve ilk hacme dön.", "Üç kaynak maske ve ortak ölçek korunmalı; yalnız yükseklik kesimi değişmeli.", "Gerçek yerel JSON ve üç yeniden açılan GLB; etkin kesim, mm ve hacim ölçümü"],
+  ["ES-094", "düzenleme", "otomatik", "Açılı iki kollu oyuncak robot", "Sol kolu yüzde yirmi uzat; düzenlenebilir dosyayı aç; geri al ve yinele.", "Yalnız sol kolun uzunluğu değişir; omuz ve açılar sabit, dosya ve gerçek GLB bunu korur.", "Yerel sürümlü dosya, dört bağımsız GLB, parça kimlikleri ve eksen ölçüleri"],
 ];
 
 export const engineeringTasks = Object.freeze(rows.map(([id, area, evidence, fixture, input, check, artifact]) =>
