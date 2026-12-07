@@ -50,7 +50,7 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
           <div className="text-[9px] font-bold tracking-[.25em] text-cyan-500">KARŞILIKLI SES VE ALGILAMA</div>
           <div className="mt-1 text-xs text-cyan-100">
             {voice.active ? (voice.speaking ? (voice.conversationActive ? "AURA KONUŞUYOR — İSTERSEN SESİ KES" : "AURA KONUŞUYOR — ARAYA GİREBİLİRSİN")
-              : voice.conversationActive ? "KARŞILIKLI SOHBET — MİKROFON AÇIK" : "MİKROFON DİNLİYOR") : "OTURUM KAPALI"}
+              : voice.conversationActive ? "KARŞILIKLI SOHBET — MİKROFON AÇIK" : "MİKROFON DİNLİYOR") : voice.starting ? "SES OTURUMU HAZIRLANIYOR" : "OTURUM KAPALI"}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -66,6 +66,10 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
                 OTURUMU KAPAT
               </button>
             </>
+          ) : voice.starting ? (
+            <button type="button" onClick={() => { setWakeConsent(false); void voice.stop(); }} className="astral-pill">
+              Başlatmayı iptal et
+            </button>
           ) : (<>
             <button type="button" disabled={!voice.eventConnected || voice.starting || conversationStartBlocked || replayActive}
               onClick={startConversation} className="astral-pill">Karşılıklı sohbet başlat</button>
