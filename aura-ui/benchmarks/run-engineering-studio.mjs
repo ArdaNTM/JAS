@@ -1,3 +1,4 @@
+import { checkToyArmAmbiguity } from "./toy-arm-ambiguity-evidence.mjs";
 import { checkStackedShelfHistory } from "./stacked-shelf-history-evidence.mjs";
 import { checkHingeMotion } from "./hinge-motion-evidence.mjs";
 import { checkUnsupportedSceneFile } from "./unsupported-scene-file-evidence.mjs";
@@ -84,6 +85,7 @@ const areaSet = new Set(["metin", "ses", "düzenleme", "montaj", "geometri", "g�
 const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 
 const cases = {
+  "ES-005": checkToyArmAmbiguity,
   "ES-033": checkStackedShelfHistory,
   "ES-043": checkHingeMotion,
   "ES-050": checkUnsupportedSceneFile,
