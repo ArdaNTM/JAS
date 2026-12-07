@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import * as transcript from "../src/voice/reviewTranscript.ts";
 import * as voice from "../src/spatial/primitiveVoicePlan.ts";
 import * as plan from "../src/spatial/localPrimitivePlan.ts";
 import * as viewport from "../src/spatial/primitiveViewportPick.ts";
@@ -50,7 +51,7 @@ function productionPanel() {
         useEffect(effect, dependencies) {
           const draft = dependencies?.[0];
           if (draft && typeof dependencies[1] === "function" && typeof draft.text === "string" &&
-              voice.parsePrimitiveAxisOffsetText(draft.text) && !consumed.has(draft)) {
+              (voice.parsePrimitiveAxisOffsetText(draft.text) || voice.parsePrimitiveQuarterTurnText(draft.text)) && !consumed.has(draft)) {
             consumed.add(draft); effect();
           }
         }, useLayoutEffect(effect) { effect(); },
@@ -334,5 +335,178 @@ export async function checkPrimitiveRelativeAxis({ whilePreviewed } = {}) {
     return { selectedPart: "parca-2", axis: "X", offsetMm: -3.17, appliedCenter: moved.get("parca-2").center,
       undoCenter: undone.get("parca-2").center, typedMatchesReviewedSpeech: true, explicitApply: true,
       staleOrMissingSelectionRejected: true, neighborsUnchanged: true };
+  } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+}
+
+function reviewedQuarterTurn(base, text, onQuarterTurnText) {
+  const source = readFileSync(new URL("../src/components/VoiceTranscriptReview.tsx", import.meta.url), "utf8");
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  });
+  const state = [], mod = { exports: {} };
+  const editor = { current: { isConnected: true, value: "" } };
+  let s;
+  const jsx = (type, props) => ({ type, props });
+  const fail = () => assert.fail("handoff must not send chat, task or shortcut");
+  new Function("require", "module", "exports", outputText)(id => {
+    const deps = {
+      "react/jsx-runtime": { jsx, jsxs: jsx }, react: {
+        useRef: () => editor,
+        useState(initial) { const i = s++; if (!(i in state)) state[i] = initial; return [state[i], value => { state[i] = value; }]; },
+      }, "../voice/reviewTranscript": transcript, "../spatial/primitiveVoicePlan": voice,
+    };
+    return deps[id] ?? {};
+  }, mod, mod.exports);
+  const title = "Çeyrek dönüş metnini 3B düzenleyiciye al";
+  function render(blocked = false) {
+    s = 0;
+    const tree = mod.exports.default({ blocked, pending: { text: "Seçili kutuyu Y ekseninde doksan derece", source: "microphone" },
+      chatDraft: "", taskDraft: "", onChat: fail, onTask: fail, onDiscard: fail, onShortcut: fail,
+      primitiveRevisionBase: base, onQuarterTurnText });
+    const input = find(tree, node => node.type === "textarea");
+    editor.current.value = input.props.value;
+    return { input, action: button(tree, title) };
+  }
+  assert.equal(render().action, null);
+  render().input.props.onChange({ currentTarget: { value: text } });
+  assert.equal(render(true).action.props.disabled, true);
+  const handoff = render().action.props.onClick;
+  editor.current.isConnected = false; handoff();
+  editor.current.isConnected = true; editor.current.value = "Seçili kutuyu Z ekseninde doksan derece döndür"; handoff();
+  render().action.props.onClick();
+}
+
+export async function checkPrimitiveQuarterTurnHistory() {
+  const initial = make();
+  let current = initial, writes = 0, pending = null;
+  const spoken = "Seçili kutuyu Y ekseninde doksan derece döndür";
+  const acceptHandoff = draft => { assert.equal(draft, pending); pending = null; };
+  let panel = productionPanel();
+  const render = (open = true, blocked = false) => panel.render({
+    blocked, quarterTurnText: pending, onQuarterTurnTextUsed: acceptHandoff, appliedHistory: current, onHistoryChange(next) { writes++; current = next; },
+  }, open);
+  const change = (label, value, type = "select") => find(find(render(), node => node.type === "label" && content(node).startsWith(label)),
+    node => node.type === type).props.onChange({ currentTarget: { value } });
+  const click = title => button(render(), title).props.onClick();
+  const apply = "Çeyrek dönüşü uygula";
+  const prepare = axis => {
+    change("Düzenlenecek parça", "parca-1");
+    change("Dönüş ekseni", axis);
+    click("Çeyrek dönüşü önizle");
+    return button(render(), apply).props.onClick;
+  };
+  change("Düzenlenecek parça", "parca-2");
+  assert.equal(button(render(), "Çeyrek dönüşü önizle"), null);
+  const stale = prepare("Y");
+  change("Dönüş ekseni", "Z"); stale();
+  assert.equal(current, initial);
+  const hidden = prepare("Y"); render(false); hidden();
+  assert.equal(current, initial);
+  const blocked = prepare("Y"); render(true, true); blocked();
+  assert.equal(current, initial);
+  change("Düzenlenecek parça", "parca-1");
+  change("Türkçe parça düzenleme komutu", "Seçili kutuyu 90 derece döndür", "input");
+  click("Parça değişikliğini önizle");
+  assert.equal(button(render(), apply), null);
+  change("Türkçe parça düzenleme komutu", spoken, "input");
+  click("Parça değişikliğini önizle");
+  assert.match(content(render()), /Y ekseninde 90°: 30 × 14 × 20 mm → 20 × 14 × 30 mm/u);
+  const oldTypedApply = button(render(), apply).props.onClick;
+  change("Türkçe parça düzenleme komutu", "Seçili kutuyu Z ekseninde 90° döndür", "input");
+  oldTypedApply();
+  assert.equal(writes, 0);
+  change("Düzenlenecek parça", "");
+  const stage = "Seçili kutunun sesli dönüşünü önizle";
+  pending = { base: { ...initial }, text: spoken };
+  render(); render();
+  assert.equal(button(render(), stage), null);
+  reviewedQuarterTurn(initial, spoken, draft => {
+    assert.equal(pending, null);
+    pending = draft;
+  });
+  assert.deepEqual(pending, { base: initial, text: spoken });
+  render(); render();
+  assert.equal(button(render(), stage).props.disabled, true);
+  change("Düzenlenecek parça", "parca-1");
+  const retiredHandoff = button(render(), stage).props.onClick;
+  change("Düzenlenecek parça", "parca-2");
+  retiredHandoff();
+  assert.equal(button(render(), stage).props.disabled, true);
+  assert.equal(button(render(), apply), null);
+  change("Düzenlenecek parça", "parca-1");
+  click(stage);
+  assert.equal(button(render(), stage), null);
+  const approve = button(render(), apply).props.onClick;
+  assert.match(content(render()), /Y ekseninde 90°: 30 × 14 × 20 mm → 20 × 14 × 30 mm/u);
+  assert.equal(current, initial);
+  approve(); approve();
+  assert.equal(writes, 1);
+  const turnedHistory = current;
+  click("Modeli geçmişiyle indir (2 adım)");
+  const [copy] = panel.downloads;
+  assert.equal(copy.name, "aura-geometrik-kompozisyon-gecmis.json");
+  assert.ok(copy.blob.size <= 1024);
+  const bytes = await copy.blob.arrayBuffer();
+  const packed = JSON.parse(new TextDecoder().decode(bytes));
+  assert.equal(packed.version, 2);
+  assert.equal(packed.snapshots.length, 2);
+  const file = new File([bytes], copy.name);
+  panel = productionPanel();
+  const before = current = make(brief.replace("30 × 14", "26 × 14"));
+  const filePreview = () => find(render(), x => x.type === "input" && x.props.type === "file")
+    .props.onChange({ currentTarget: { files: [file], value: "seçildi" } });
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const restore = "Modeli ve geçmişi geri yükle";
+  filePreview();
+  await flush();
+  const retiredRestore = button(render(), restore).props.onClick;
+  render(false);
+  retiredRestore();
+  assert.equal(current, before);
+  assert.equal(writes, 1);
+  filePreview();
+  await flush();
+  assert.equal(current, before);
+  assert.match(content(render()), /Dosyada 2 geri alma adımı var/u);
+  const restoreConfirmed = button(render(), restore).props.onClick;
+  restoreConfirmed(); restoreConfirmed();
+  assert.deepEqual(current, turnedHistory);
+  assert.notEqual(current, turnedHistory);
+  assert.equal(writes, 2);
+  const old = globalThis.FileReader;
+  globalThis.FileReader = class {
+    readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+  };
+  async function reopen(count) {
+    click("Uygulanan modeli GLB olarak indir");
+    for (let attempt = 0; attempt < 60 && panel.downloads.length < count; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.equal(panel.downloads.length, count);
+    const { scene } = await new GLTFLoader().parseAsync(await panel.downloads[count - 1].blob.arrayBuffer(), "");
+    const rows = new Map(), mm = n => Math.round(n * 1e5) / 100;
+    scene.traverse(mesh => { if (mesh.isMesh) rows.set(mesh.userData.primitivePartId, {
+      center: mesh.position.toArray().map(mm),
+      bounds: new Box3().setFromObject(mesh, true).getSize(new Vector3()).toArray().map(mm),
+      color: mesh.material.color.getHexString(),
+    }); });
+    return rows;
+  }
+  try {
+    const turned = await reopen(1);
+    assert.deepEqual([...turned.keys()], ["parca-1", "parca-2", "parca-3"]);
+    assert.deepEqual(turned.get("parca-1").bounds, [20, 14, 30]);
+    click("Son uygulamayı geri al");
+    const restored = await reopen(2);
+    assert.deepEqual(restored.get("parca-1"), { ...turned.get("parca-1"), bounds: [30, 14, 20] });
+    assert.deepEqual([...restored].slice(1), [...turned].slice(1));
+    assert.deepEqual(current, initial);
+    assert.equal(writes, 3);
+    return {
+      selectedPart: "parca-1", axis: "Y", version: packed.version, bytes: bytes.byteLength,
+      undoSteps: packed.snapshots.length, restoredBoundsMm: turned.get("parca-1").bounds,
+      undoneBoundsMm: restored.get("parca-1").bounds, typedMatchesReviewedSpeech: true,
+      explicitApplyAndRestore: true, hiddenAndStaleRejected: true, neighborsUnchanged: true,
+    };
   } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
 }

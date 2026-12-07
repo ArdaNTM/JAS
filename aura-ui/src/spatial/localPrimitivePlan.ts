@@ -200,6 +200,26 @@ export function reviewPrimitiveBaseRow(base: PlanHistory, baseId: string, rawGap
 
 export const PRIMITIVE_AXES = ["X", "Y", "Z"] as const;
 export type PrimitiveAxis = typeof PRIMITIVE_AXES[number];
+export type QuarterTurnReview =
+  | { kind: "ready"; plan: PlanReview; id: string; axis: PrimitiveAxis; before: Triple; after: Triple }
+  | { kind: "selection" | "unchanged" | "overlap" };
+
+/** A centered quarter-turn of an unlabeled rectangular solid swaps the two orthogonal extents. */
+export function reviewPrimitiveQuarterTurn(base: PlanHistory, id: string, rawAxis: string): QuarterTurnReview {
+  const current = base.current;
+  const index = current?.findIndex((_, i) => primitivePartId(i) === id) ?? -1;
+  const fixed = PRIMITIVE_AXES.findIndex(axis => axis === rawAxis);
+  if (!current || index < 0 || current[index].kind !== "kutu" || fixed < 0) return { kind: "selection" };
+  const part = current[index];
+  const [a, b] = [0, 1, 2].filter(axis => axis !== fixed);
+  const dimensions: [number, number, number] = [...part.dimensions];
+  if (dimensions[a] === dimensions[b]) return { kind: "unchanged" };
+  [dimensions[a], dimensions[b]] = [dimensions[b], dimensions[a]];
+  const plan = replacePrimitivePart(base, current, index, { ...part, dimensions });
+  return plan ? { kind: "ready", plan, id, axis: PRIMITIVE_AXES[fixed], before: part.dimensions, after: dimensions }
+    : { kind: "overlap" };
+}
+
 export type AxisOffsetReview =
   | { kind: "ready"; plan: PlanReview; id: string; axis: PrimitiveAxis; offsetMm: number; oldMm: number; newMm: number }
   | { kind: "selection" | "offset" | "unchanged" | "bounds" | "overlap" };

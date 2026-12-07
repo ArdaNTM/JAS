@@ -52,6 +52,18 @@ test("actual Turkish review offers a separate part preview only when applied con
       />Eksen kaydırma metnini 3B düzenleyiciye al<\//);
     assert.match(renderToStaticMarkup(createElement(Review, { ...relative, primitiveRevisionBase: scene, blocked: true })),
       /disabled="">Eksen kaydırma metnini 3B düzenleyiciye al/);
+    const quarter = { ...props, pending: { text: "Seçili kutuyu Y ekseninde doksan derece döndür", source: "microphone" },
+      onQuarterTurnText: () => assert.fail("render may not apply a draft") };
+    const label = /Çeyrek dönüş metnini 3B düzenleyiciye al/;
+    assert.match(renderToStaticMarkup(createElement(Review, { ...quarter, primitiveRevisionBase: scene })), label);
+    assert.doesNotMatch(renderToStaticMarkup(createElement(Review, { ...quarter, primitiveRevisionBase: null })), label);
+    assert.match(renderToStaticMarkup(createElement(Review, { ...quarter, primitiveRevisionBase: scene, blocked: true })),
+      /disabled="">Çeyrek dönüş metnini 3B düzenleyiciye al/);
+    const cylinders = applyPrimitivePlan(blank, reviewPrimitivePlan(blank,
+      "mavi silindir 20 × 20 mm; merkez 0 × 10 × 0 mm\nsarı silindir 20 × 20 mm; merkez 65 × 10 × 0 mm"));
+    assert.doesNotMatch(renderToStaticMarkup(createElement(Review, { ...quarter, primitiveRevisionBase: cylinders })), label);
+    const ambiguous = { ...quarter, pending: { text: "Seçili kutuyu doksan derece döndür", source: "microphone" } };
+    assert.doesNotMatch(renderToStaticMarkup(createElement(Review, { ...ambiguous, primitiveRevisionBase: scene })), label);
     const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
     assert.match(app, /onAxisOffsetText=\{draft => \{\s*if \(!voiceReview \|\| blocked \|\| drawer \|\| voiceReview\.primitiveBase !== draft\.base\s*\|\| primitiveHistoryRef\.current !== draft\.base \|\| !parsePrimitiveAxisOffsetText\(draft\.text\)\) return;/);
     const plan = readFileSync(new URL("../src/components/LocalPrimitivePlan.tsx", import.meta.url), "utf8");
