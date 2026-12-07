@@ -24,7 +24,7 @@ test("HUD drawer supports manual activation and exposes its selected panel", () 
   assert.match(drawer, /aria-controls={"aura-drawer-section-" \+ id}/);
   assert.match(drawer, /role="tabpanel"\s+aria-labelledby={"aura-drawer-tab-" \+ id} tabIndex={0}/);
   assert.match(drawer, /setSection\(startSection\);\s+setRoving\(startSection\);\s+tabButtons.current\[startSection\]\?\.focus\(\)/);
-  assert.match(drawer, /onClick={\(\) => { setSection\(id\); setRoving\(id\); }}/);
+  assert.match(drawer, /onClick={\(\) => {\s*if \(section === "voice" && id !== "voice"\) onLeaveVoice\?\.\(\);\s*setSection\(id\); setRoving\(id\);/);
   const keyHandler = drawer.split("onKeyDown={event => {")[1]?.split("}}>{label}")[0];
   assert.ok(keyHandler);
   assert.match(keyHandler, /setRoving\(nextId\);\s+tabButtons.current\[nextId\]\?\.focus\(\);/);

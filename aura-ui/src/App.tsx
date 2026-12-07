@@ -234,7 +234,6 @@ export default function App() {
   const [mainView, setMainView] = useState<"capabilities" | "hud">("hud");
   const [drawer, setDrawer] = useState(false);
   const [drawerSection, setDrawerSection] = useState<DrawerSection>("system");
-  function showDrawer(section: DrawerSection = "system") { setDrawerSection(section); setDrawer(true); }
   const [primitiveVoiceInput, setPrimitiveVoiceInput] = useState<string | null>(null);
   const [primitiveHistory, setPrimitiveHistory] = useState(emptyPlanHistory);
   const primitiveHistoryRef = useRef(primitiveHistory);
@@ -244,9 +243,6 @@ export default function App() {
     setPrimitiveHistory(history);
   }, []);
   const [shelfVoiceInput, setShelfVoiceInput] = useState<ShelfDimensionCommand | null>(null);
-  const closeDrawer = useCallback(() => {
-    setShelfVoiceInput(null); setPrimitiveVoiceInput(null); setPrimitiveVoicePart(null); setDrawer(false);
-  }, []);
   const consumePrimitiveVoicePart = useCallback((input: ScopedPrimitiveVoicePart) => {
     setPrimitiveVoicePart(current => current === input ? null : current);
   }, []);
@@ -364,6 +360,17 @@ export default function App() {
       else if (status === "error") setSessionState("error");
     },
   );
+
+  const cancelDuplexPreparation = fullDuplex.cancelStart;
+  function showDrawer(section: DrawerSection = "system") {
+    if (section !== "voice") cancelDuplexPreparation();
+    setDrawerSection(section);
+    setDrawer(true);
+  }
+  const closeDrawer = useCallback(() => {
+    setShelfVoiceInput(null); setPrimitiveVoiceInput(null); setPrimitiveVoicePart(null); setDrawer(false);
+    cancelDuplexPreparation();
+  }, [cancelDuplexPreparation]);
 
   const validReplyProbe = fullDuplex.conversationActive && replyProbe?.sessionId === fullDuplex.sessionId
     && replyProbe?.replyId === activeReplyId.current ? replyProbe : undefined;
@@ -1158,9 +1165,10 @@ export default function App() {
             setSpeechEnabled(enabled);
           }} aria-label="Yanıt sesi">{speechEnabled ? "Yanıt sesi açık" : "Yanıt sesi kapalı"}</button>
           <button type="button" className="astral-pill" onClick={() => setMainView(mainView === "hud" ? "capabilities" : "hud")}>{mainView === "hud" ? "Yetenek merkezi" : "HUD"}</button>
-          {fullDuplex.conversationActive
+          {fullDuplex.active
             ? <>
-              {(fullDuplex.speaking || visibleSessionState === "processing" || visibleSessionState === "responding") &&
+              {!fullDuplex.conversationActive && <span role="status">Mikrofon açık · Ses metni inceleme modu</span>}
+              {fullDuplex.conversationActive && (fullDuplex.speaking || visibleSessionState === "processing" || visibleSessionState === "responding") &&
                 <button type="button" className="astral-pill" onClick={() => void fullDuplex.interruptAndListen()}>Kes ve dinle</button>}
               <button type="button" className="astral-pill" onClick={() => void fullDuplex.stop()}>Mikrofonu kapat</button>
             </>
@@ -1345,7 +1353,7 @@ export default function App() {
         {voice.message && <div role={voice.state === "error" ? "alert" : "status"} className="astral-status">{voice.message}</div>}
         <div className="astral-status">{sessionStateLabel(visibleSessionState)} · {eventsConnected ? "GÜVENLİ OLAY BAĞLANTISI" : taskState}{continuousVoice.active ? " · " + continuousVoice.message : ""}</div>
       </footer>
-      <SystemDrawer open={drawer} startSection={drawerSection} onClose={closeDrawer} sections={{
+      <SystemDrawer open={drawer} startSection={drawerSection} onClose={closeDrawer} onLeaveVoice={cancelDuplexPreparation} sections={{
         system: <section className="astral-card"><h3>CANLI CORE DURUMU</h3>
           <section className="space-y-2" aria-label="Yerel disk alanı uyarısı">
             <h4>Disk alanı uyarısı</h4>
