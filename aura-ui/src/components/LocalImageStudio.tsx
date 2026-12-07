@@ -12,6 +12,7 @@ import LocalContourPlate from "./LocalContourPlate";
 import LocalPerforatedPlate from "./LocalPerforatedPlate";
 import OfflinePhotoStudio from "./OfflinePhotoStudio";
 import LocalDecorativeTurntable from "./LocalDecorativeTurntable";
+import LocalSilhouetteVolume from "./LocalSilhouetteVolume";
 import LocalOrthographicEnvelope from "./LocalOrthographicEnvelope";
 
 type StudioProps = Omit<ComponentProps<typeof LocalPrimitivePlan>, "voiceInput" | "onVoiceInputUsed"> & {
@@ -39,6 +40,7 @@ export default function LocalImageStudio({ shelfVoiceInput, onShelfVoiceInputUse
     <LocalGlbPreview />
     <OfflinePhotoStudio />
     <LocalOrthographicEnvelope />
+    <LocalSilhouetteVolume />
     <LocalDecorativeTurntable blocked={plan.blocked} />
   </>;
 }

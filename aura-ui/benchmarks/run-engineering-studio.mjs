@@ -1,3 +1,6 @@
+import { parseSilhouetteScale, readSilhouettePng, reconstructSilhouettes, trimSilhouetteVolume } from "../src/spatial/orthographicSilhouette.ts";
+import { makeSilhouetteVolumeMesh } from "../src/spatial/silhouetteVolumeMesh.ts";
+import { decodeSilhouetteFixture, silhouetteFixtureSet } from "./silhouette-png-fixture.mjs";
 import { confirmLampFinish, parseLampFinishBrief, previewLampFinish } from "../src/components/lampFinishBrief.ts";
 import { readLampProject, serializeLampProject } from "../src/components/lampProject.ts";
 import { formatStackedShelfBrief } from "../src/spatial/stackedShelfBrief.ts";
@@ -72,6 +75,52 @@ const areaSet = new Set(["metin", "ses", "düzenleme", "montaj", "geometri", "g�
 const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 
 const cases = {
+  async "ES-036"() {
+    const sources = {};
+    for (const [view, file] of Object.entries(silhouetteFixtureSet())) {
+      const result = await readSilhouettePng(file, new AbortController().signal, decodeSilhouetteFixture, bitmap => bitmap.rgba);
+      assert.equal(result.kind, "ready");
+      sources[view] = result.mask;
+    }
+    const estimate = reconstructSilhouettes(sources, parseSilhouetteScale("2,5"));
+    assert.equal(estimate.kind, "ready");
+    assert.equal(estimate.volume.filled.length, 12);
+    const trimmed = trimSilhouetteVolume(estimate.volume, 2);
+    assert.equal(trimmed.filled.length, 8);
+    assert.equal(estimate.volume.filled.length, 12);
+    const old = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      async function inspect(volume) {
+        const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(makeSilhouetteVolumeMesh(volume)), "");
+        scene.updateMatrixWorld(true);
+        const dimensionsMm = new Box3().setFromObject(scene).getSize(new Vector3()).toArray()
+          .map(m => Math.round(m * 1e6) / 1000);
+        let mesh;
+        scene.traverse(node => { if (node.isMesh) mesh = node; });
+        const positions = mesh.geometry.getAttribute("position"), index = mesh.geometry.index;
+        const a = new Vector3(), b = new Vector3(), c = new Vector3(), n = new Vector3();
+        let signedVolume = 0;
+        for (let i = 0; i < index.count; i += 3) {
+          a.fromBufferAttribute(positions, index.getX(i)).applyMatrix4(mesh.matrixWorld);
+          b.fromBufferAttribute(positions, index.getX(i+1)).applyMatrix4(mesh.matrixWorld);
+          c.fromBufferAttribute(positions, index.getX(i+2)).applyMatrix4(mesh.matrixWorld);
+          signedVolume += a.dot(n.crossVectors(b, c)) / 6;
+        }
+        return { dimensionsMm, triangles: index.count / 3, volumeMm3: Math.round(signedVolume * 1e11) / 100 };
+      }
+      const baseline = await inspect(estimate.volume), edited = await inspect(trimmed), restored = await inspect(estimate.volume);
+      assert.deepEqual(restored, baseline);
+      assert.deepEqual(baseline, { dimensionsMm: [10,10,7.5], triangles: 88, volumeMm3: 187.5 });
+      assert.deepEqual(edited, { dimensionsMm: [10,5,7.5], triangles: 64, volumeMm3: 125 });
+      assert.ok(baseline.volumeMm3 < baseline.dimensionsMm.reduce((volume, mm) => volume * mm, 1));
+      return { cellMm: 2.5, scaleSource: "elle girilen ortak piksel ölçüsü", occupied: [12,8],
+        baseline, edited, unseenFacesAreEstimates: true, restoreReopened: true };
+    } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+  },
   async "ES-012"() {
     const input = "Sol kolu X ekseninde 15 derece döndür; sağ kola dokunma.";
     const command = parseToyArmPitch(input);

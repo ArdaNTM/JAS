@@ -291,3 +291,9 @@ Katlı raf, uygulanan genişlikleri sırayla saklayan en fazla 1 KiB'lık yerel 
 “Sol kolu X ekseninde 15 derece döndür; sağ kola dokunma” açık yerel oyuncak robotta yalnız bir öneri açar. Türkçe önizleme ayrı onay ister; eski öneri başka bir sahnede veya revizyonda uygulanmaz. Omuzun sabit yerel X ekseni bağımsızdır; yana kaldırma ve diğer kol yerinde kalır. Düzenlenebilir v2 taslağı X açısını ve geri alma geçmişini korur; v1 taslakları geçerlidir.
 
 Otomatik kanıt: üç ayrı GLB yeniden açılır; +15° X dönüşü, değişmeyen sağ kol, sabit omuz merkezi ve 18 diğer ağın dönüşümleri doğrulanır. Mevcut Z animasyonu X açısını korur. Gerçek mikrofon ve Windows sahnesi doğrulanmadı; bu örnek bir mekanik uygunluk testi değildir.
+
+### Üç hizalı PNG silüetinden yaklaşık hacim (ES-036)
+
+Yalnız hizalı, ortak ölçekte ön/yan/üst, saydam zeminli ve tam opak silüetleri kullanır; kullanıcı mm/piksel değerini girer. Her dolu hücre üç görünüşte de bulunur ve sonuç üç silüeti yeniden üretemiyorsa oluşturulmaz. Bu azami ortak hacim, görünmeyen boşlukları ve yüzeyleri doğrulamaz. Ayrı onayla katmanları incelenebilir, yükseklik sınırı değiştirilebilir ve GLB alınabilir. Kırpma isteğe bağlı bir tasarım değişikliğidir; üç kaynak maskeyi değiştirmez.
+
+Sentetik L yazı maketinde 2,5 mm/piksel: 12 hücre ve 187,5 mm³; üst katman kesiminden sonra 8 hücre ve 125 mm³. Model kutuyu doldurmaz. Ölçüler üç ayrı gerçek GLB yeniden açılarak doğrulandı. Canlı Windows ve gerçek fotoğraf geometrisi denenmedi; imalat/baskı doğrulaması değildir.
