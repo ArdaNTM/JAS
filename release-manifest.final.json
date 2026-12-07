@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T18:36:31.362427+00:00",
-  "git_commit": "123e052e24ec7006476beaa198358c48493ee43e",
+  "generated_at": "2026-12-07T19:07:30.749777+00:00",
+  "git_commit": "1697f995d4babe04fd18d41d5a7c9498497eea56",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:cd2de29212feaba7214902c4cc27bcbe069247aa34c5842820220b8bab789b45",
+  "release_digest": "sha256:f1f45bdaad020e9e99f7120e0f371234b6edfd00779c79dc2fd2852c052a58d0",
   "file_count": 775,
   "files": [
     {
@@ -150,7 +150,7 @@
     },
     {
       "path": "aura-ui/src/calendar/localDayBriefing.ts",
-      "sha256": "3ba43d9bc65c4a01122df6d7be85c38145e13c63c5bc14b4499139dbc8bd9c1e"
+      "sha256": "6253be18f2b3b137efda6bf0f4216127f98d9da1480c6be8a6503976c83c8dff"
     },
     {
       "path": "aura-ui/src/components/ActivationReadinessPanel.tsx",
@@ -414,7 +414,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalCalendarPreview.tsx",
-      "sha256": "2e6dd823459895dcfe90226ee5077e492d41dc833f3f71132a77317fb43877fd"
+      "sha256": "433ea120bd5c76610e0a19291c833c61c7f126ba2215b24d42642603ae8bc5ed"
     },
     {
       "path": "aura-ui/src/components/LocalCitationContext.tsx",
