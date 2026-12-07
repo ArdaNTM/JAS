@@ -42,8 +42,14 @@ export function changeToyArmPitch(current: ToyArmPose, operation: ToyArmPitchOpe
 /** Text is intent only: never evaluated as code or handed to a tool. */
 export type ToyArmQuestion = { kind: "choose-arm"; angleDegrees: number };
 
-export function inspectToyArmBrief(raw: string): ToyArmOperation | ToyArmQuestion | "invalid" | null {
+type ToyArmLengthRequest = { kind: "arm-length"; target: ToyArmId | "unspecified" };
+
+export function inspectToyArmBrief(raw: string): ToyArmOperation | ToyArmQuestion | ToyArmLengthRequest | "invalid" | null {
   const text = normalizeDesignBrief(raw);
+  if (raw.length <= 120 && !/[\r\n]/u.test(raw)) {
+    const length = /^(?:(?:onu|bunu)|(?:(?:oyuncak robotun )?(?:(sol|sağ) )?(?:kolu|kolunu))) (?:biraz )?(?:uzat|kısalt)$/u.exec(text);
+    if (length) return { kind: "arm-length", target: length[1] === "sol" ? "toy.arm.left" : length[1] === "sağ" ? "toy.arm.right" : "unspecified" };
+  }
   if (!/^(?:oyuncak robotun )?(?:(?:sol|sağ) )?(?:kolu|kolunu)\b/u.test(text)) return null;
   if (raw.length > 120 || /[\r\n]/.test(raw)) return "invalid";
   const match = /^(?:oyuncak robotun )?(?:(sol|sağ) )?(?:kolu|kolunu) (?:yukarı )?(\d{1,2}|[a-zçğıöşü]+(?: [a-zçğıöşü]+)?) derece (?:kaldır|ayarla|yap)$/u.exec(text);
@@ -56,7 +62,7 @@ export function inspectToyArmBrief(raw: string): ToyArmOperation | ToyArmQuestio
 
 export function parseToyArmOperation(raw: string): ToyArmOperation | "ambiguous" | "invalid" | null {
   const request = inspectToyArmBrief(raw);
-  if (request === null) return null;
+  if (request === null || (request !== "invalid" && request.kind === "arm-length")) return null;
   if (request === "invalid") return "invalid";
   return request.kind === "choose-arm" ? "ambiguous" : request;
 }

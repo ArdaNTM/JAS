@@ -1012,7 +1012,16 @@ export default function App() {
       return;
     }
     const armOperation = inspectToyArmBrief(text);
-    if (armOperation) {
+    if (armOperation && armOperation !== "invalid" && armOperation.kind === "arm-length") {
+      if (openToyRevision) {
+        setLocalSceneStatus(drawer ? "Kol komutunu incelemek için önce 3B sahneye dön. Model değişmedi."
+          : armOperation.target === "unspecified"
+          ? "Sol kolu mu, sağ kolu mu kastettin? Ne kadar değişmesini istiyorsun? Bu taslakta kol uzunluğu henüz düzenlenemiyor; model değişmedi."
+          : "Bu taslakta kol uzunluğu henüz düzenlenemiyor; model değişmedi.");
+        setCommand("");
+        return;
+      }
+    } else if (armOperation) {
       if (armOperation === "invalid") setLocalSceneStatus("Kol açısı için 0–60 arasında tam derece kullan. Örnek: Sol kolu 30 derece kaldır.");
       else if (!openToyRevision) setLocalSceneStatus("Kol açısını değiştirmek için önce yerel oyuncak robot taslağını aç.");
       else if (armOperation.kind === "choose-arm") {
@@ -1020,7 +1029,7 @@ export default function App() {
         pendingArm.current = pending;
         setArmQuestion(pending);
         setLocalSceneStatus("");
-      } else applyArm(armOperation);
+      } else if (armOperation.kind === "set-shoulder-angle") applyArm(armOperation);
       setCommand("");
       return;
     }
