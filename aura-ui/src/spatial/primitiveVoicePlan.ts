@@ -56,3 +56,19 @@ export function scopeReviewedPrimitiveVoicePart(base: PlanHistory, raw: string):
 export function previewScopedPrimitiveVoicePart(current: PlanHistory, draft: ScopedPrimitiveVoicePart): PlanReview | null {
   return draft.base === current ? reviewPrimitivePart(current, draft.partId, draft.command) : null;
 }
+
+export type ScopedFaceGapText = Readonly<{ base: PlanHistory; text: string }>;
+
+/** The utterance provides a distance only. The local editor must supply both parts, axis and direction. */
+export function parsePrimitiveFaceGapText(raw: string): string | null {
+  if (!raw || raw.length > 120 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(raw)) return null;
+  const clean = raw.normalize("NFC").toLocaleLowerCase("tr-TR").trim().replace(/ +/gu, " ")
+    .replace(/^(?:hey )?aura(?: *[,.:] *| +)/u, "").replace(/^lütfen /u, "").replace(/[.!?]$/u, "");
+  const found = /^seçili kutunun (?:yüzey )?(?:aralığını|boşluğunu) (.+?) (?:mm|milimetre) (?:yap|ayarla)$/u.exec(clean);
+  if (!found) return null;
+  const half = /^(.+) buçuk$/u.exec(found[1]);
+  const whole = half ? parseTurkishMeasure(half[1]) : null;
+  const value = half ? (whole !== null && /^\d{1,2}$/u.test(whole) ? whole + ",5" : null)
+    : parseTurkishMeasure(found[1]);
+  return value !== null && !value.startsWith("-") && Number(value.replace(",", ".")) <= 50 ? value : null;
+}

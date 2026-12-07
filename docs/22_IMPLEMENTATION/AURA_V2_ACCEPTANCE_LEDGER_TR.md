@@ -263,3 +263,15 @@ Eski mikrofon izni yeni el dönüşü devam ederken tamamlanırsa yalnız eski i
 Seçili yerel kutuda tek eksen ve sabit yüz ayrı seçilir; “Sabit yüzle boyutlandırmayı önizle” diğer yüzün eski/yeni koordinatını ve uzunluğu gösterir. Uygulama yalnız aynı açık revizyonda, ayrı düğmeyle yapılır ve geri alınabilir. Silindir, çakışma, sınır aşımı veya 0,01 mm merkez çözünürlüğünde sabit yüzü kaydıracak ölçüler reddedilir. Yüz koordinatı yarım adıma düşerse önizleme üçüncü ondalığı gösterir.
 
 ES-090 üç bağımsız GLB'yi yeniden açtı: sabit X yüzü −0,005 mm iken karşı yüz 20,005 → 30,505 → 20,005 mm ölçüldü. İki başka parça aynı kaldı. Hareket yolu, fiziksel dayanım, üretim ve canlı Windows kabulü sınanmadı.
+
+### İki kutuda ölçülü yüzey aralığı (ES-088)
+
+Uygulanmış yerel kompozisyonda hareket edecek kutu ve sabit referans ayrı seçilir; X/Y/Z ekseni, artı/eksi yönü ve 0–50 mm aralık girilir. Diğer iki eksende yüzey alanı örtüşmüyorsa, istenen merkez 0,01 mm çözünürlüğe uymuyorsa, merkez sınırı aşılırsa veya yeni konum başka parçayla çakışırsa öneri verilmez. Önizleme modeli değiştirmez; açık uygulama tek geçmiş adımı ekler. Son konumdaki eksen hizalı yüzeyler hesaplanır; hareket yolu, bağlantı, fiziksel dayanım veya üretim uygunluğu hesaplanmaz. Üretim olay işlevleri sentetik girişle sınandı. Dört ayrı GLB bağımsız açıldığında yalnız ikinci kutunun X konumu değişti; 2,35 mm ve 0 mm aralık ölçüldü ve geri alma ilk aralığı döndürdü. Yerel Windows kabulü bekliyor.
+
+### Türkçe yüzey aralığı isteği
+
+“Seçili kutunun aralığını iki buçuk milimetre yap” gibi yazılı komut, ya da kullanıcının düzelttikten sonra açıkça 3B düzenleyiciye aldığı yerel ses metni yalnızca uzaklık önerir. Hareket edecek kutu, sabit referans, eksen ve yön ayrı seçilir; önizleme ve uygulama ayrı işlemlerdir. Başka veya eski kompozisyon metni uygulanamaz. ES-088 yazılı 2,35 mm ile düzeltilen ses metninin aynı sonucu verdiğini ve bağımsız GLB okumalarını sınar. Gerçek mikrofon ve Windows kabulü bekliyor.
+
+### Aralığa bakan yüzü sabit tutarak boyutlandırma (ES-091)
+
+“Aralığa bakan yüzü seç” yalnız yeni uygulanmış aralık, aynı kutu ve aynı açık revizyon için boyutlandırma ekseni ile yüzünü doldurur. Uzunluk, önizleme ve uygulama ayrı adımlardır. Seçim, kalıcı montaj bağı veya fiziksel dayanım hesabı oluşturmaz. Beş ayrı GLB yeniden açıldı: 2,35 mm boşluk uzatma boyunca korundu; iki geri alma işlemi önce boyutu, sonra ilk konumu geri yükledi. Canlı Windows ve mikrofon bu kanıta dahil değildir.

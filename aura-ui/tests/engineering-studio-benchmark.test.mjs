@@ -57,7 +57,15 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
     outlineVertices: 6, triangles: 20, boundsModelUnits: [2.4, 2.078461, 0.14], openEdges: 0, overSharedEdges: 0,
   });
   assert.deepEqual(report.results.find(t => t.id === "ES-024").actual.profiles.map(p => p.concave), [false, true]);
-  assert.equal(report.results.length, 88);
+  assert.equal(report.results.length, 90);
+  assert.deepEqual(report.results.find(t => t.id === "ES-088").actual, {
+    movedId: "parca-2", centerXmm: [32, 17.35, -15, 17.35], faceGapsMm: [2.35, 0],
+    fixedIds: ["parca-1", "parca-3"], staleRejected: true, typedAndReviewedSpeech: true,
+  });
+  assert.deepEqual(report.results.find(t => t.id === "ES-091").actual, {
+    gapsMm: [17, 2.35, 2.35, 2.35, 17], outerFacesMm: [37, 22.35, 28.35, 22.35, 37],
+    unchanged: ["parca-1", "parca-3"], oldRevisionsRejected: true,
+  });
   assert.deepEqual(report.results.find(t => t.id === "ES-090").actual, {
     fixedFaceMm: [-.005, -.005, -.005], otherFaceMm: [20.005, 30.505, 20.005],
     untouched: 2, partId: "parca-1", rejectsStaleAndCollision: true,
@@ -104,7 +112,7 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.deepEqual(report.results.find(t => t.id === "ES-022").actual, {
     capAreasMm2: [3650, 3650], triangles: 60, openEdges: 0, openHoles: 2, faultyFixture: { normals: 1, zeroArea: 1 },
   });
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 63);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 65);
   assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 25);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {

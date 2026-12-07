@@ -19,8 +19,8 @@ import { completeViewportPick, scopeViewportEditTarget, viewportEditPart } from 
 import { appliedPrimitiveWireframes } from "../src/spatial/primitiveInteractiveView.ts";
 import { projectLocalParts, projectLocalVertices } from "../src/spatial/localGlbPreview.ts";
 import { inspectPrimitivePair } from "../src/spatial/primitivePairInspection.ts";
-import { canonicalReviewedPrimitivePlan, scopeReviewedPrimitiveVoicePart, previewScopedPrimitiveVoicePart } from "../src/spatial/primitiveVoicePlan.ts";
-import { reviewPrimitiveAnchoredResize, applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, reviewPrimitiveDuplicate, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan, reviewPrimitiveBaseRow } from "../src/spatial/localPrimitivePlan.ts";
+import { parsePrimitiveFaceGapText, canonicalReviewedPrimitivePlan, scopeReviewedPrimitiveVoicePart, previewScopedPrimitiveVoicePart } from "../src/spatial/primitiveVoicePlan.ts";
+import { anchorFromAppliedFaceGap, applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, reviewPrimitiveDuplicate, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan, reviewPrimitiveBaseRow, reviewPrimitiveFaceGap, reviewPrimitiveAnchoredResize } from "../src/spatial/localPrimitivePlan.ts";
 import { encodePrimitivePlanProject, readPrimitivePlanProject } from "../src/spatial/primitivePlanProject.ts";
 import { confirmReliefWidth, previewReliefWidth, startReliefWidth, undoReliefWidth } from "../src/components/reliefWidthEdit.ts";
 import { naturalReliefWidth, parseDecorativeReliefBrief, reliefOutline, reliefTitle } from "../src/components/decorativeRelief.ts";
@@ -67,6 +67,63 @@ const areaSet = new Set(["metin", "ses", "düzenleme", "montaj", "geometri", "g�
 const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 
 const cases = {
+  async "ES-088"() {
+    const original = emptyPlanHistory();
+    const base = applyPrimitivePlan(original, reviewPrimitivePlan(original, [
+      "Mavi kutu 20 × 12 × 14 mm; merkez 0 × 0 × 0 mm",
+      "Sarı kutu 10 × 12 × 10 mm; merkez 32 × 3 × -1 mm",
+      "Yeşil kutu 10 × 10 × 10 mm; merkez 0 × 28 × 0 mm",
+    ].join("\n")));
+    const spoken = stageVoiceReview(null, "Seçili kutunun aralığını iki virgül otuz beş milimetre yay.", "microphone");
+    assert.equal(parsePrimitiveFaceGapText(spoken.text), null);
+    const reviewed = parsePrimitiveFaceGapText(appendReviewedText("", spoken.text.replace("yay.", "yap.")));
+    assert.equal(reviewed, parsePrimitiveFaceGapText("Seçili kutunun aralığını 2,35 mm yap"));
+    const preview = reviewPrimitiveFaceGap(base, "parca-2", "parca-1", "X", "positive", reviewed);
+    assert.equal(preview.kind, "ready");
+    assert.deepEqual(base.current[1].center, [32, 3, -1]);
+    const placed = applyPrimitivePlan(base, preview.plan);
+    assert.equal(applyPrimitivePlan(placed, preview.plan), placed);
+    const negativeReview = reviewPrimitiveFaceGap(placed, "parca-2", "parca-1", "X", "negative", "0");
+    assert.equal(negativeReview.kind, "ready");
+    const contact = applyPrimitivePlan(placed, negativeReview.plan);
+    const old = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      async function snapshot(history) {
+        const bytes = await exportCreativeGlb(makePrimitivePlan(history.current));
+        const { scene } = await new GLTFLoader().parseAsync(bytes, "");
+        const data = {};
+        scene.traverse(node => {
+          if (!node.isMesh) return;
+          const box = new Box3().setFromObject(node, true);
+          const mm = n => Math.round(n * 100000) / 100;
+          data[node.userData.primitivePartId] = {
+            at: node.position.toArray().map(mm), lo: box.min.toArray().map(mm), hi: box.max.toArray().map(mm),
+          };
+        });
+        return data;
+      }
+      const initial = await snapshot(base), positive = await snapshot(placed), negative = await snapshot(contact);
+      const restored = await snapshot(undoPrimitivePlan(contact));
+      for (const result of [positive, negative, restored]) {
+        assert.deepEqual(Object.keys(result), ["parca-1", "parca-2", "parca-3"]);
+        assert.deepEqual(result["parca-1"], initial["parca-1"]);
+        assert.deepEqual(result["parca-3"], initial["parca-3"]);
+        assert.deepEqual(result["parca-2"].at.slice(1), [3, -1]);
+      }
+      assert.deepEqual(positive, restored);
+      const rightGap = positive["parca-2"].lo[0] - positive["parca-1"].hi[0];
+      const leftGap = negative["parca-1"].lo[0] - negative["parca-2"].hi[0];
+      near(rightGap, 2.35);
+      near(leftGap, 0);
+      assert.deepEqual([initial, positive, negative, restored].map(item => item["parca-2"].at[0]), [32, 17.35, -15, 17.35]);
+      return { movedId: "parca-2", centerXmm: [32, 17.35, -15, 17.35], faceGapsMm: [2.35, 0],
+        fixedIds: ["parca-1", "parca-3"], staleRejected: true, typedAndReviewedSpeech: true };
+    } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+  },
   async "ES-013"() {
     const typed = parseDeskPlacementIntent("Masayı pencerenin soluna al.");
     const speech = stageVoiceReview(null, "Masayı pencerenin soluna alt.", "microphone");
@@ -2190,6 +2247,67 @@ const cases = {
       return { fixedFaceMm: [before[0].min[0], after[0].min[0], restored[0].min[0]],
         otherFaceMm: [before[0].max[0], after[0].max[0], restored[0].max[0]], untouched: 2,
         partId: after[0].id, rejectsStaleAndCollision: true };
+    } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+  },
+
+  async "ES-091"() {
+    const empty = emptyPlanHistory();
+    const base = applyPrimitivePlan(empty, reviewPrimitivePlan(empty, [
+      "Mavi kutu 20 × 12 × 14 mm; merkez 0 × 0 × 0 mm",
+      "Sarı kutu 10 × 12 × 10 mm; merkez 32 × 3 × -1 mm",
+      "Yeşil silindir 10 × 10 mm; merkez 0 × 28 × 0 mm",
+    ].join("\n")));
+    const draft = stageVoiceReview(null, "Seçili kutunun aralığını iki virgül otuz beş milimetre yay.", "microphone");
+    assert.equal(parsePrimitiveFaceGapText(draft.text), null);
+    const gap = parsePrimitiveFaceGapText(appendReviewedText("", draft.text.replace("yay.", "yap.")));
+    assert.equal(gap, "2,35");
+    const placement = reviewPrimitiveFaceGap(base, "parca-2", "parca-1", "X", "positive", gap);
+    assert.equal(placement.kind, "ready");
+    assert.equal(anchorFromAppliedFaceGap(base, placement), null);
+    const placed = applyPrimitivePlan(base, placement.plan);
+    const values = anchorFromAppliedFaceGap(placed, placement);
+    assert.deepEqual(values, { axis: "X", side: "min", length: "" });
+    const resized = reviewPrimitiveAnchoredResize(placed, "parca-2", values.axis, values.side, "16");
+    assert.equal(resized.kind, "ready");
+    const applied = applyPrimitivePlan(placed, resized.plan);
+    assert.equal(anchorFromAppliedFaceGap(applied, placement), null);
+    const undoneResize = undoPrimitivePlan(applied), undonePlacement = undoPrimitivePlan(undoneResize);
+    assert.equal(applyPrimitivePlan(undoneResize, resized.plan), undoneResize);
+    assert.equal(applyPrimitivePlan(undonePlacement, placement.plan), undonePlacement);
+    const old = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const mm = n => Math.round(n * 1e5) / 100;
+      const frames = [];
+      for (const history of [base, placed, applied, undoneResize, undonePlacement]) {
+        const group = makePrimitivePlan(history.current);
+        try {
+          const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(group), "");
+          const saved = {};
+          scene.traverse(node => {
+            if (!node.isMesh) return;
+            const size = new Box3().setFromObject(node, true);
+            saved[node.userData.primitivePartId] = [size.min.toArray().map(mm), size.max.toArray().map(mm)];
+          });
+          frames.push(saved);
+        } finally {
+          group.traverse(node => { if (node.isMesh) { node.geometry.dispose(); node.material.dispose(); } });
+        }
+      }
+      const gaps = frames.map(frame => Math.round((frame["parca-2"][0][0] - frame["parca-1"][1][0]) * 100) / 100);
+      const far = frames.map(frame => frame["parca-2"][1][0]);
+      assert.deepEqual(gaps, [17, 2.35, 2.35, 2.35, 17]);
+      assert.deepEqual(far, [37, 22.35, 28.35, 22.35, 37]);
+      for (const frame of frames) {
+        assert.deepEqual(Object.keys(frame), ["parca-1", "parca-2", "parca-3"]);
+        for (const id of ["parca-1", "parca-3"]) assert.deepEqual(frame[id], frames[0][id]);
+      }
+      assert.deepEqual(frames[3], frames[1]);
+      assert.deepEqual(frames[4], frames[0]);
+      return { gapsMm: gaps, outerFacesMm: far, unchanged: ["parca-1", "parca-3"], oldRevisionsRejected: true };
     } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
   },
 
