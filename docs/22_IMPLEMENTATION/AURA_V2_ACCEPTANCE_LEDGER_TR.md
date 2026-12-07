@@ -293,3 +293,7 @@ Düzeltilen ses metninin tamamı veya seçili bölümü sohbet/görev taslağın
 ### Yanıt seslendirmesinde tek bölümü yeniden deneme
 
 Yerel seslendirme bir bölümde kesilirse, yeniden denenecek bölümün Türkçe önizlemesi görünür. “Yalnız bu bölümü yeniden dene” sonraki bölümleri hazırlamaz veya seslendirmez. Tek bölüm tamamlanınca kalan metin yalnız “Sonraki bölümden devam et” seçilirse seslendirilir; daha önce tamamlanan bölüm tekrar okunmaz. Yeni yanıt, sesi kapatma ve vazgeçme eski seçimi geçersiz kılar. Üretim kancası ve denetimleri sentetik sağlayıcı/ses çıktısıyla sınandı. Canlı Windows ve ses çıkışı doğrulaması açık.
+
+### Eksik ses bitişi sinyalinden kurtulma
+
+Kullanıcının başlattığı yanıt seslendirmesinde tarayıcı bitişi bildirmezse o bölüm tamamlandı sayılmaz. Tarayıcı tamponunun süresi ve seçilen hız dikkate alınır; bekleme sınırı aşılırsa Türkçe uyarı ve o bölümden açıkça yeniden deneme seçeneği gösterilir. Önceden tamamlanan bölüm tekrar okunmaz. Yanıt değişirse geciken ses tamponu oynatılmaz. Üretim ses planlayıcısı sentetik bir tarayıcı ve zamanlayıcıyla sınandı; bu ölçüm duyulan sesi veya cihaz performansını doğrulamaz.
