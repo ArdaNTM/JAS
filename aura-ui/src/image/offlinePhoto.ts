@@ -94,3 +94,32 @@ export function adjustPhoto(
   }
   return output;
 }
+
+export type PhotoCrop = Readonly<{ x: number; y: number; width: number; height: number }>;
+
+export function findVisiblePhotoBounds(
+  { data, width, height }: PhotoDimensions & { data: Uint8ClampedArray },
+): PhotoCrop | null {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1
+    || width > MAX_PREVIEW_EDGE || height > MAX_PREVIEW_EDGE || data.length !== width * height * 4) return null;
+  let left = width, right = -1, top = height, bottom = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4 + 3] === 0) continue;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+    }
+  }
+  return right < 0 ? null : { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
+}
+
+export function copyPhotoCrop(
+  output: Uint8ClampedArray, adjusted: Uint8ClampedArray, stride: number, crop: PhotoCrop,
+) {
+  for (let row = 0; row < crop.height; row++) {
+    const start = ((crop.y + row) * stride + crop.x) * 4;
+    output.set(adjusted.subarray(start, start + crop.width * 4), row * crop.width * 4);
+  }
+}

@@ -1,0 +1,8 @@
+# Yerel görüntü stüdyosu: saydam kenarları kırpma
+
+**Kullanım:** Görüntü sekmesindeki yerel görüntü stüdyosunda PNG veya JPEG seç. “Kırpma sınırlarını göster” düğmesi mevcut boyutu, kalan boyutu ve sol/üst payı piksel olarak gösterir. “Kırpmayı uygula” ile önizlemeyi değiştir; “Kırpmayı geri al” ile çerçeveyi eski hâline getir. Renk ve ışık ayarları korunur. “PNG kopyasını indir” ayrı bir dosya oluşturur.
+
+- Kırpma, en az bir görünür piksel içeren en küçük dikdörtgendir. Yalnız alfa değeri sıfır olan dış satır ve sütunlar kalkar; yarı saydam kenarlar ve içerideki boşluklar korunur. Tamamen saydam ya da daraltılamayan görüntü için uygulama düğmesi açılmaz. JPEG saydamlık taşımadığından normalde kırpılmaz.
+- Ölçüm, cihazda yönü düzeltilen ve gerekiyorsa 1280 piksel kenara indirilen önizlemeye aittir; özgün dosyadaki tam çözünürlüğe uygulanmaz. Aydınlatma kırpılmamış koordinatlarda düzenlenir ve daha sonra sınırlar alınır; ışık merkezi değişmez. Dosya değiştirilmez veya yüklenmez.
+- Başka bir dosya seçildiğinde eski inceleme, Görüntü sekmesinden çıkıldığında bekleyen işlem geçersiz olur. Çerçeve veya renk/ışık değişirse önceki PNG kodlama sonucu indirme başlatamaz.
+- Otomatik kanıt: üretim TSX dosya, düğme ve indirme işleyicileri test edilen 5 × 4 RGBA PNG'yi önce 2 × 2'ye kırptı, sonra 5 × 4 olarak geri aldı. Ayrı test çözücüsü PNG başlığı, satırları, RGBA ve CRC değerlerini yeniden okudu; alfa 128 korundu. Kaynak baytları değişmedi. İptal edilen inceleme, sekme kapatılıp açıldıktan sonra gelen eski PNG ve değiştirilen dosya kabul edilmedi. Test, yerel tuval arayüzünün sentetik bir uygulamasını kullanır; gerçek tarayıcı kodlayıcısı, EXIF ve Windows renk yönetimi doğrulanmış değildir.
