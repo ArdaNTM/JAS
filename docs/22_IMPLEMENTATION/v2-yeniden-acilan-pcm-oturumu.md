@@ -1,0 +1,5 @@
+# Yeniden açılan yerel PCM oturumu
+
+Yerel Sherpa uyandırması etkin bir ses oturumu kullanıcı tarafından durdurulup yeniden açıldığında, eski bir işleme isteği yanıt vermese bile yeni cihaz verisi kendi sırasına girer. Her yerel oturum 12 bekleyen PCM bloğuyla sınırlıdır. Yeni oturumun konuşma-sonu işareti kendi veri bloklarından sonra gönderilir. Önceki oturumun geç yanıtı yeni oturuma metin veya uyandırma durumu yazamaz ve yeni oturumun kapasitesini değiştiremez.
+
+Gerileme testi, üretimdeki ses denetleyicisini sahte mikrofon ve yerel yanıtlarla çalıştırır. İlk oturumda 12 blok beklerken denetleyici kapatılıp açılır; önceki sürüm ikinci oturumdan hiç PCM isteği göndermez. Bu sürüm ilk yeni bloğu eski yanıt gelmeden yollar ve geç eski yanıttan sonra da on üçüncü yeni bloğu reddeder. Ardından yeni oturumun konuşma-sonu isteği “Mavi evi sola döndür” metnini yalnızca incelemeye teslim eder. Bu test gerçek mikrofon, tarayıcı, Sherpa çıkarımı veya ölçülen cihaz gecikmesi değildir; eski sunucu isteğinin iptal edildiğini göstermez.

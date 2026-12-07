@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T20:06:01.040553+00:00",
-  "git_commit": "e389c9845275adc53bc51a3fdbdb57e66f195d58",
+  "generated_at": "2026-12-07T20:34:54.448452+00:00",
+  "git_commit": "ad9e38850876c1c9c90fd9f7da772b70b7b61022",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:fdc63c73f3af5bc671adc5afacd0b107c721a98b9640a12fb70d038ae1f6c0c5",
+  "release_digest": "sha256:b8075ffdd2de8bca8dc23cb991d2a76e6232035039e029c786107bfd87516b56",
   "file_count": 775,
   "files": [
     {
@@ -1250,7 +1250,7 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "f3bab19673509b7d5987a1bd90f8d08f0b0e3e8cf8309cac1dfa02afe3611e2c"
+      "sha256": "de2159095fba951a29b15b4a20f2d8a5656c35aff6596c8064f3127eec748e5e"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
