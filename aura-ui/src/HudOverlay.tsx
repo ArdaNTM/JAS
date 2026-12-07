@@ -436,6 +436,23 @@ export default function HudOverlay() {
     } catch { setPanelNotice("Panelin konumu değiştirilemedi."); }
     finally { pendingPanelActions.current.delete(panel.id); }
   }
+  function handlePanelHeadingKey(event: ReactKeyboardEvent<HTMLHeadingElement>, panel: Panel) {
+    if (event.key === "Escape") {
+      returnToPanelNavigation(event, panel);
+      return;
+    }
+    const direction = event.key === "ArrowLeft" ? "left" : event.key === "ArrowRight" ? "right"
+      : event.key === "ArrowUp" ? "up" : event.key === "ArrowDown" ? "down" : null;
+    if (!direction || event.defaultPrevented || event.nativeEvent?.isComposing || event.altKey || event.ctrlKey ||
+        event.metaKey || event.shiftKey || !scene?.interactive || scene.displayId !== panel.displayId ||
+        !window.auraDesktop?.hudNudgePanel || event.target !== event.currentTarget ||
+        panelHeadings.current.get(panel.id) !== event.currentTarget ||
+        document.activeElement !== event.currentTarget || !document.hasFocus()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    // A held key does not generate repeated native moves or scroll the HUD.
+    if (!event.repeat) void nudgePanel(panel, direction);
+  }
   async function panelAction(event: ReactMouseEvent<HTMLButtonElement>, panel: Panel, targetId?: number) {
     const target = scene?.otherDisplays?.find(display => display.id === targetId);
     if (!scene?.interactive || scene.displayId !== panel.displayId || pendingPanelActions.current.has(panel.id) ||
@@ -465,6 +482,7 @@ export default function HudOverlay() {
     right: workAreaInsets.right + 8, bottom: workAreaInsets.bottom + 8,
     maxWidth: Math.max(0, workArea.width - 16), maxHeight: Math.max(0, workArea.height - 16),
   } : undefined;
+  const canNudgePanel = Boolean(scene?.interactive && window.auraDesktop?.hudNudgePanel);
   const panelNavigation = scene?.interactive && recentPanel ? <>
     {openPanels.length > 1 && <label>Açık panel seç
       <select value={pickedPanel?.id ?? ""} onChange={event => {
@@ -477,7 +495,7 @@ export default function HudOverlay() {
     </label>}
     <button type="button" ref={jumpButton} onClick={focusChosenPanel}
       aria-describedby="hud-panel-jump-help">{pickedPanel ? "Seçilen panele git" : "En son panele git"}</button>
-    <small id="hud-panel-jump-help">Bu ekrandaki açık panele gider. Panel başlığındayken Esc ile denetimlere dön. Esc, açık panel seçeneklerini önce kapatır. Aktif sürüklemede son konumu koruyarak sürüklemeyi durdurur.</small>
+    <small id="hud-panel-jump-help">Bu ekrandaki açık panele gider. Panel başlığındayken Esc ile denetimlere dön.{canNudgePanel && " Yön tuşlarıyla paneli bu ekranda taşı."} Esc, açık panel seçeneklerini önce kapatır. Aktif sürüklemede son konumu koruyarak sürüklemeyi durdurur.</small>
   </> : null;
 
   return <div className={"hud-root hud-canvas" + (scanning ? " is-scanning" : "")}>
@@ -527,13 +545,15 @@ export default function HudOverlay() {
           onClick={event => void panelAction(event, panel)}>×</button>}
       </header>
       <h2 className="hud-float-title" id={`hud-panel-heading-${panel.id}`}
+        aria-keyshortcuts={canNudgePanel ? "ArrowLeft ArrowRight ArrowUp ArrowDown" : undefined}
+        aria-describedby={canNudgePanel ? `hud-panel-position-help-${panel.id}` : undefined}
         tabIndex={scene?.interactive ? -1 : undefined}
         ref={node => {
           if (node) panelHeadings.current.set(panel.id, node);
           else panelHeadings.current.delete(panel.id);
         }}
-        onKeyDown={event => returnToPanelNavigation(event, panel)}>{panel.title}</h2>
-      {scene?.interactive && window.auraDesktop?.hudNudgePanel &&
+        onKeyDown={event => handlePanelHeadingKey(event, panel)}>{panel.title}</h2>
+      {canNudgePanel &&
         <details className="hud-panel-displays"
           onKeyDown={event => returnToPanelNavigation(event, panel, event.currentTarget)}>
           <summary>Bu ekranda konumu değiştir</summary>
@@ -542,6 +562,9 @@ export default function HudOverlay() {
               onClick={() => void nudgePanel(panel, direction)}>{label}</button>)}
           </div>
         </details>}
+      {canNudgePanel && <span id={`hud-panel-position-help-${panel.id}`} className="sr-only">
+        Bu başlık odaktayken yön tuşları paneli bu ekran içinde taşır.
+      </span>}
       {scene?.interactive && panel.kind !== "game" && panel.kind !== "hologram" &&
         !!scene.otherDisplays?.length && window.auraDesktop?.hudMovePanel &&
         <details className="hud-panel-displays"
