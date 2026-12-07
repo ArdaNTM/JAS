@@ -61,7 +61,7 @@ test("production hook uses preparation before synthesis, with cleanup and Turkis
   const hook = readFileSync(new URL("../src/voice/useSpeechReplay.ts", import.meta.url), "utf8");
   assert.match(hook, /const ready = prepareReplayAudio\(\(\) => session.player.prepare\(\), session.abort.signal\);[\s\S]*await ready;[\s\S]*await playLocalReplay\(/);
   assert.match(hook, /reason instanceof ReplayAudioPreparationDeadline \? reason.message/);
-  assert.match(hook, /if \(current\(\)\) ref.current = null;\s*session.abort.abort\(\);\s*await session.player.close\(\)/);
+  assert.match(hook, /if \(ref.current === session\) \{\s*ref.current = null;[\s\S]*?\}\s*session.abort.abort\(\);\s*await session.player.close\(\)/);
 });
 
 test("production Web Audio player closes a stalled context and can prepare a fresh one", async () => {

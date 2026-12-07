@@ -61,7 +61,7 @@ test("cancel aborts a hung request immediately and a pre-canceled replay cannot 
 
 test("production hook uses the deadline only for local replay and leaves explicit retry to the user", () => {
   const hook = readFileSync(new URL("../src/voice/useSpeechReplay.ts", import.meta.url), "utf8");
-  assert.match(hook, /boundedReplaySynthesis\(signal => synthesizeLocalSpeech\(chunk, signal\),\s*session.abort.signal/);
+  assert.match(hook, /boundedReplaySynthesis\(signal => \{\s*if \(!current\(\)\)[^\n]+\n\s*return synthesizeLocalSpeech\(chunk, signal\);\s*\},\s*session.abort.signal/);
   assert.match(hook, /reason instanceof ReplaySynthesisDeadline[\s\S]+Bu bölümden yeniden deneyebilirsin/);
-  assert.match(hook, /const retry = \{ \.\.\.position, next \}/);
+  assert.match(hook, /const retry = \{ \.\.\.position, next, paused: false \}/);
 });
