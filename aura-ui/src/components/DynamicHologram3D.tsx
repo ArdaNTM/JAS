@@ -17,6 +17,7 @@ import SceneCameraPreview from "./SceneCameraPreview";
 import { applyCapturedSceneTurn, createSceneInputOwnership } from "../spatial/sceneInputOwnership";
 import { createSceneGestureMotion } from "../spatial/sceneGestureMotion";
 import type { SceneHandCursor } from "../spatial/liveSceneHand";
+import { paintSceneHandCursor } from "../spatial/sceneHandCursor";
 import SceneHandModelCheck from "./SceneHandModelCheck";
 import { forwardRef, lazy, Suspense, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { HologramAction } from "./hologramIntent";
@@ -470,13 +471,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const [handStatus, setHandStatus] = useState<{ scene: string; text: string } | null>(null);
   const handCursorRef = useRef<HTMLSpanElement>(null);
   function paintHandCursor(cursor: SceneHandCursor | null) {
-    const node = handCursorRef.current;
-    if (!node) return;
-    if (!cursor) { node.hidden = true; return; }
-    node.style.left = `${cursor.x * 100}%`;
-    node.style.top = `${cursor.y * 100}%`;
-    node.dataset.grabbed = String(cursor.grabbed);
-    node.hidden = false;
+    paintSceneHandCursor(handCursorRef.current, cursor);
   }
   const handSuspended = useRef(handInputSuspended);
   const updateHandSuspension = useRef<(suspended: boolean) => void>(() => {});
@@ -965,7 +960,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       if (isStill()) last = null;
     });
     const onVisibilityChange = () => {
-      if (document.hidden) { cancelPointer(); handMotion.reset(); }
+      if (document.hidden) { cancelPointer(); handMotion.reset(); paintHandCursor(null); }
       if (document.hidden && discardDrawSample()) setSampleState({ scene: sceneKey, phase: "stopped" });
       last = null; // No elapsed hidden time is applied to scene rotation or the crank.
       frames.visibilityChanged();
@@ -1113,7 +1108,9 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
             Model odaktayken yön tuşlarıyla döndür, artı veya eksiyle yakınlaştır ya da uzaklaştır,
             Home tuşuyla başlangıç görünümüne dön. Tab tuşuyla modelden çık.
           </p>}
-          <span ref={handCursorRef} key={sceneKey} className="astral-hand-cursor" aria-hidden="true" hidden />
+          <span ref={handCursorRef} key={sceneKey} className="astral-hand-cursor" aria-hidden="true" hidden>
+            <span className="astral-hand-cursor-dot" />
+          </span>
           {!unavailable && modelId === "motor-v1" && engineParts.map(part =>
             <button key={part.id} ref={node => { hotspotRefs.current[part.id] = node; }}
               type="button" className="astral-pill astral-hotspot"

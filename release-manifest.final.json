@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T09:37:48.093266+00:00",
-  "git_commit": "c960b9cbb01659a96e9e318d48c0f8ffd04ea816",
+  "generated_at": "2026-12-07T10:06:37.852624+00:00",
+  "git_commit": "f1d900fa6214172f04bc2e7ca6f2a4d026cadfc7",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:0d60748f7757db9737d680ceda642b1eb523fd6a9e739d57971a34dd1b94b7e8",
-  "file_count": 760,
+  "release_digest": "sha256:7b856a8948dee81c6be8f2d48bfa393bc28e277c1b20181e3bf8893e5de0187c",
+  "file_count": 761,
   "files": [
     {
       "path": ".gitattributes",
@@ -114,7 +114,7 @@
     },
     {
       "path": "aura-ui/src/astral-hud.css",
-      "sha256": "9b73b6fea7be072ee33472adcac219f136773a168906cebfe10abc2cd736c392"
+      "sha256": "33d93d8d135b12acc7966879115cbf72552207314daefa0718b01c4ce2b2a510"
     },
     {
       "path": "aura-ui/src/AuraJarvisBridge.tsx",
@@ -286,7 +286,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "b76a8e6aa231e6f14278af25185e6764129d58a5296b0c2e318c3382c0bb53c1"
+      "sha256": "8392629ec2cb66c21fd9e0c490005dbcc6a8469219bfe313de277ee26311c135"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -1011,6 +1011,10 @@
     {
       "path": "aura-ui/src/spatial/sceneHandCadence.ts",
       "sha256": "147e3cc5cf3673e5682ca989ec7b6099f559bbeebec518368f03f4d16e70447d"
+    },
+    {
+      "path": "aura-ui/src/spatial/sceneHandCursor.ts",
+      "sha256": "7cc610aa3eeaf8a5367fde93a27ab482f7757c295f6162bf876a88ec8d53e7b5"
     },
     {
       "path": "aura-ui/src/spatial/sceneHandModelAsset.ts",

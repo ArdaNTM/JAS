@@ -149,17 +149,23 @@
 
 .astral-hand-cursor {
   position: absolute;
+  inset: 0;
   z-index: 4;
+  pointer-events: none;
+  transition: transform 72ms linear;
+}
+.astral-hand-cursor-dot {
+  position: absolute;
+  left: 0;
+  top: 0;
   width: 18px;
   height: 18px;
   border: 2px solid #67e8f9;
   border-radius: 50%;
   box-shadow: 0 0 12px #22d3ee;
   transform: translate(-50%, -50%);
-  pointer-events: none;
-  transition: left 72ms linear, top 72ms linear;
 }
-.astral-hand-cursor[data-grabbed="true"] { background: #67e8f9; }
+.astral-hand-cursor[data-grabbed="true"] .astral-hand-cursor-dot { background: #67e8f9; }
 @media (prefers-reduced-motion: reduce) {
   .astral-hand-cursor { transition: none; }
 }
