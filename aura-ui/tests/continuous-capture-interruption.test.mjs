@@ -1,3 +1,4 @@
+import * as captureTimestamps from "../src/voice/conversationCaptureTiming.ts";
 import * as pcmClips from "../src/voice/continuousPcmClip.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -104,6 +105,7 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
     "./continuousPcmClip": pcmClips,
     "./continuousCaptureLifetime": { CONTINUOUS_CAPTURE_INTERRUPTED_TR, CONTINUOUS_PCM_PAUSED_TR, watchContinuousCapture },
     "./continuousVoiceSession": { createContinuousVoiceSessions },
+    "./conversationCaptureTiming": captureTimestamps,
     "./localOneWayRecordingSupport": { CONTINUOUS_RECORDING_MISMATCH_TR, CONTINUOUS_RECORDING_UNAVAILABLE_TR,
       localContinuousRecordingSupport, localRecordingMime },
     "./voiceMessagesTr": { microphoneErrorTr },
@@ -471,10 +473,12 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
     drawHand(9220);
     assert.ok(handYaw > yawBeforeSuspend + .02, "only voice lost access; the held scene still responds");
     assert.equal(handSelections, 1, "voice suspension must not re-arm hand selection");
+    assert.equal(render().captureTiming, null);
     interruptedRequest.resolve({ text: "Seçili köşeyi X 53 Y 36 milimetreye taşı." });
     await Promise.resolve();
     await Promise.resolve();
     assert.deepEqual(recognized, [freshCommand]);
+    assert.equal(render().captureTiming, null, "stale recognition cannot populate timing");
     assert.equal(voiceReview, null);
     currentContext.changeState("running");
     assert.equal(render().active, false, "an old graph resuming must not re-open audio");
@@ -502,11 +506,17 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
     assert.equal(handYaw, beforeClose);
     assert.equal(latestRequest.signal.aborted, false, "closing the old scene does not stop independent voice review");
     const latestCommand = "Seçili köşeyi X 55 Y 37 milimetreye taşı.";
+    // Monotonic browser clock advances independently of (mocked) local request delivery.
+    now = 11174;
     latestRequest.resolve({ text: latestCommand });
     await Promise.resolve();
     await Promise.resolve();
     assert.deepEqual(recognized, [freshCommand, latestCommand]);
     assert.deepEqual(voiceReview, { text: latestCommand, source: "continuous" });
+    assert.deepEqual(render().captureTiming, {
+      capture: "wav", selectedBy: "silence", endDetectionMs: 650, recordingFinalizeMs: 0,
+      localRecognitionRoundTripMs: 124, totalMs: 774,
+    });
     const reopenedContour = { base, source: voiceReview, index: 2 };
     const dismissedScope = { ...reopenedContour, source: null };
     const reopenedProposal = reviewContourSpeech(reopenedContour, reopenedContour, voiceReview.text);
@@ -573,8 +583,24 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
       if (priorReader === undefined) delete globalThis.FileReader;
       else globalThis.FileReader = priorReader;
     }
+    const previousTiming = render().captureTiming;
+    for (let at = 13100; at <= 13700; at += 100) emitBlock(nodes[2], at);
+    runFrame(13700, .1);
+    for (let at = 13800; at <= 14100; at += 100) emitBlock(nodes[2], at);
+    runFrame(14100, .1);
+    for (let at = 14200; at <= 14500; at += 100) emitBlock(nodes[2], at);
+    const previousRequest = pending;
+    runFrame(14750, 0);
+    assert.notEqual(pending, previousRequest);
+    now = 14900;
+    pending.resolve({ text: rawLamp });
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(recognized.filter(text => text === rawLamp).length, 1, "same utterance inside the dedup interval stays suppressed");
+    assert.equal(render().captureTiming, previousTiming, "suppressed recognition cannot replace accepted timing");
     assert.equal(recorders.length, 7); // No old or browser recording path for worklet sessions.
     render().stop();
+    assert.equal(render().captureTiming, null);
     assert.deepEqual([portCloses, nodeDisconnects, setupTimers.size], [3, 3, 0]);
 
     // While the browser permission prompt is pending, the real button cancels

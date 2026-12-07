@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T04:37:06.143978+00:00",
-  "git_commit": "023153db3d7430dae68b5e600823cbcb4a46d17d",
+  "generated_at": "2026-12-07T05:05:56.872635+00:00",
+  "git_commit": "d98a08b6701db6209ed3b6db239aa54748ac486a",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:645e79b95d0f26c682b481e23ccd7b6cb18db080922b873f75c03a44d5f1d851",
-  "file_count": 744,
+  "release_digest": "sha256:5a29f09205c2e407b8e56ef225b621d302c7e41a45e0061da0d41fb59aa6b239",
+  "file_count": 745,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "2cbf8bbaf7dfc664e7a8fb2722670d852181853ee9fd470a26f9ead223b7ed68"
+      "sha256": "7c6ebf0ad186dbef1d7194dd65a2d10c2f8f55e447e93af862136691465d2caa"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -211,6 +211,10 @@
     {
       "path": "aura-ui/src/components/ChatTranscript.tsx",
       "sha256": "8c3517746af2c487602f3b98bafd26a5070817f3e525a25f8c46a379a30d9aba"
+    },
+    {
+      "path": "aura-ui/src/components/ContinuousCaptureTimingPanel.tsx",
+      "sha256": "6ee5f18e60397d573fe890fe911d5096d930aec1096e0cc8b100d8cc9ed2a9cb"
     },
     {
       "path": "aura-ui/src/components/ContinuousListenControl.tsx",
@@ -1118,7 +1122,7 @@
     },
     {
       "path": "aura-ui/src/voice/useContinuousAuraVoice.ts",
-      "sha256": "15754e13dd8169898529afc4d720c3f16b83ce2b795940310e8b2c30a29c6f36"
+      "sha256": "05ab99d5fc914e6860be59e32379502fcf7f467fbbb976d1159d41eb8cca2105"
     },
     {
       "path": "aura-ui/src/voice/useEventAnnouncements.ts",
