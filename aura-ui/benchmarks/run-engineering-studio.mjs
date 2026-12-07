@@ -1,3 +1,4 @@
+import { makeFurnitureTravel, reviewFurnitureTravel, sampleFurnitureTravel } from "../src/spatial/furnitureTravel.ts";
 import { projectRoomView, readRoomProjection, ROOM_VIEWS } from "../src/components/roomProjection.ts";
 import { exportToyArmClip } from "../src/components/toyArmAnimation.ts";
 import { planToyArmClip, previewToyArmAngle } from "../src/components/toyArmMotion.ts";
@@ -79,6 +80,48 @@ const areaSet = new Set(["metin", "ses", "düzenleme", "montaj", "geometri", "g�
 const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 
 const cases = {
+  async "ES-044"() {
+    const road = { start: -1.6, end: 1.6, z: .17 };
+    const trace = reviewFurnitureTravel(road);
+    const clear = reviewFurnitureTravel({ ...road, z: .9 });
+    assert.ok(trace && clear);
+    const round = n => Math.round(n * 1e6) / 1e6;
+    assert.deepEqual(trace.merged.map(({ start, end }) => [round(start), round(end)]), [[.20625, .79375]]);
+    assert.deepEqual(clear.merged, []);
+    const states = [0, trace.impacts[0].start, .5, trace.merged[0].end, 1]
+      .map(value => sampleFurnitureTravel(trace, value).state);
+    assert.deepEqual(states, ["clear", "contact", "overlap", "contact", "clear"]);
+    const first = [trace.impacts[0].chair, trace.impacts[0].table];
+    assert.deepEqual(first, ["Sandalye sırtı", "Masa tablası"]);
+    const reverse = reviewFurnitureTravel({ ...road, start: road.end, end: road.start });
+    assert.deepEqual(reverse.merged.map(({ start, end }) => [round(start), round(end)]), [[.20625, .79375]]);
+    const old = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const samples = [];
+      for (const phase of [0, .5, 1]) {
+        const pose = sampleFurnitureTravel(trace, phase);
+        const fixture = makeFurnitureTravel(pose.x, road.z);
+        try {
+          const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(fixture.scene), "");
+          const chair = scene.getObjectByName("Sandalye"), table = scene.getObjectByName("Masa");
+          assert.equal(chair.children.length, 6);
+          assert.equal(table.children.length, 5);
+          const overlap = chair.children.some(a => table.children.some(b => {
+            const box = new Box3().setFromObject(a, true).intersect(new Box3().setFromObject(b, true));
+            const dims = box.getSize(new Vector3());
+            return dims.x > 1e-8 && dims.y > 1e-8 && dims.z > 1e-8;
+          }));
+          samples.push({ x: round(chair.position.x), overlap });
+        } finally { fixture.dispose(); }
+      }
+      assert.deepEqual(samples, [{ x:-1.6, overlap:false }, { x:0, overlap:true }, { x:1.6, overlap:false }]);
+      return { interval: [.20625,.79375], states, firstPair: first, samples, clearLaneZ: .9, reverseChecked: true, physicalSimulation: false };
+    } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+  },
   async "ES-030"() {
     const make = side => makeCreativeScene("room-v1", "Modern çalışma odası", undefined, undefined, undefined, side);
     const assembled = make("right"), moved = make("left");

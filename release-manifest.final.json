@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T08:09:36.434203+00:00",
-  "git_commit": "eb9adbb1fbe9aaf70b252b6533fa77d8972a8ced",
+  "generated_at": "2026-12-07T08:37:20.001316+00:00",
+  "git_commit": "0ce165c6e58bbb79f99982834198e35e8d2ab0d4",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:872f30e50fa6fc12f2ecf9c6e88ef6f1848deb12496079963b415ae8809e6c5f",
-  "file_count": 758,
+  "release_digest": "sha256:62a090430e1f72996361060c6bd4b3a33e0d1e64990fa6b901f4abd795464382",
+  "file_count": 760,
   "files": [
     {
       "path": ".gitattributes",
@@ -417,12 +417,16 @@
       "sha256": "26a400421878f66068e7b4e5f9310e5efc528cbbd7309b2f810c8da2900b5b42"
     },
     {
+      "path": "aura-ui/src/components/LocalFurnitureTravel.tsx",
+      "sha256": "d8eca546c2a7c35aa0b4c7daa6f862c53e24cb8bf24ebf71cba49507fca82674"
+    },
+    {
       "path": "aura-ui/src/components/LocalGlbPreview.tsx",
       "sha256": "5591e5d7239ea45288cdb9234eb7603cba1858acf2e5ae8ddf33bf93ad6decd3"
     },
     {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "f8b42324b872105d753951e564f96a0311190d1db3af57f586c945df473ecca8"
+      "sha256": "483a79f31bec90757c48c2c5d617ceef4caf6b7acddfef8ffed110fbb7033565"
     },
     {
       "path": "aura-ui/src/components/LocalLampProject.tsx",
@@ -883,6 +887,10 @@
     {
       "path": "aura-ui/src/spatial/furnitureContact.ts",
       "sha256": "787812ab3ec329f9ffc27a4636a7ae7e60ed361712b30844b1eb1ad08bdea507"
+    },
+    {
+      "path": "aura-ui/src/spatial/furnitureTravel.ts",
+      "sha256": "3d0c56da702269469b83274ef6dd4994e7e05df44afe21db0e9e65305d4730f6"
     },
     {
       "path": "aura-ui/src/spatial/geometryRevisionHistory.ts",

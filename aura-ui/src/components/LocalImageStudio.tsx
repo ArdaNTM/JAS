@@ -2,6 +2,7 @@ import type { ReviewedTranscript } from "../voice/reviewTranscript";
 import type { ComponentProps } from "react";
 import LocalDeskShelf from "./LocalDeskShelf";
 import LocalBookmarkVariants from "./LocalBookmarkVariants";
+import LocalFurnitureTravel from "./LocalFurnitureTravel";
 import LocalFurnitureContact from "./LocalFurnitureContact";
 import LocalBoxedBookshelf from "./LocalBoxedBookshelf";
 import LocalStackedShelf from "./LocalStackedShelf";
@@ -31,6 +32,7 @@ export default function LocalImageStudio({ shelfVoiceInput, onShelfVoiceInputUse
     <LocalDeskShelf voiceInput={shelfVoiceInput} onVoiceInputUsed={onShelfVoiceInputUsed} />
     <LocalBookmarkVariants blocked={plan.blocked} />
     <LocalFurnitureContact blocked={plan.blocked} />
+    <LocalFurnitureTravel blocked={plan.blocked} />
     <LocalBoxedBookshelf blocked={plan.blocked} />
     <LocalStackedShelf blocked={plan.blocked} voiceDraft={stackedShelfVoice} onVoiceDraftUsed={onStackedShelfVoiceUsed} />
     <LocalPrimitivePlan voiceInput={primitiveVoiceInput} onVoiceInputUsed={onPrimitiveVoiceInputUsed} {...plan} />
