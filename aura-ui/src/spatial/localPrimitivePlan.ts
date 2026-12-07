@@ -104,6 +104,48 @@ function replacePrimitivePart(base: PlanHistory, current: PrimitivePlan, index: 
   return { base, next: current.map((item, i) => i === index ? edited : item) };
 }
 
+export const ANCHOR_RESIZE_AXES = ["X", "Y", "Z"] as const;
+type ResizeAxis = typeof ANCHOR_RESIZE_AXES[number];
+type AnchorSide = "min" | "max";
+export type AnchorResizeReview =
+  | { kind: "ready"; plan: PlanReview; id: string; axis: ResizeAxis; side: AnchorSide;
+      fixedMm: number; oldMovingMm: number; newMovingMm: number; oldLengthMm: number; newLengthMm: number }
+  | { kind: "selection" | "length" | "unchanged" | "precision" | "bounds" | "overlap" };
+
+/** Resize one axis-aligned box from an explicitly retained face in model coordinates. */
+export function reviewPrimitiveAnchoredResize(base: PlanHistory, id: string, rawAxis: string,
+  side: string, rawLength: string): AnchorResizeReview {
+  const current = base.current;
+  const index = current?.findIndex((_, i) => primitivePartId(i) === id) ?? -1;
+  const axis = ANCHOR_RESIZE_AXES.findIndex(item => item === rawAxis);
+  const part = current?.[index];
+  if (!current || part?.kind !== "kutu" || axis < 0 || (side !== "min" && side !== "max")) return { kind: "selection" };
+  const clean = rawLength.trim();
+  if (!coordinate.test(clean)) return { kind: "length" };
+  const newLengthMm = mm(clean);
+  if (newLengthMm < 2 || newLengthMm > 200) return { kind: "length" };
+  const oldLengthMm = part.dimensions[axis];
+  if (newLengthMm === oldLengthMm) return { kind: "unchanged" };
+
+  // Double integer hundredths can represent an old face on a half step exactly.
+  // Never move the retained plane by silently rounding the new center.
+  const centi = (value: number) => Math.round(value * 100);
+  const sign = side === "min" ? -1 : 1;
+  const fixed2 = 2 * centi(part.center[axis]) + sign * centi(oldLengthMm);
+  const newCenter2 = fixed2 - sign * centi(newLengthMm);
+  if (newCenter2 % 2 !== 0) return { kind: "precision" };
+  if (Math.abs(newCenter2) > 50000) return { kind: "bounds" };
+  const dimensions: [number, number, number] = [...part.dimensions];
+  const center: [number, number, number] = [...part.center];
+  center[axis] = newCenter2 / 200;
+  dimensions[axis] = newLengthMm;
+  const plan = replacePrimitivePart(base, current, index, { ...part, dimensions, center });
+  return plan ? { kind: "ready", plan, id, axis: ANCHOR_RESIZE_AXES[axis], side,
+    fixedMm: fixed2 / 200, oldMovingMm: (fixed2 - sign * 2 * centi(oldLengthMm)) / 200,
+    newMovingMm: (fixed2 - sign * 2 * centi(newLengthMm)) / 200,
+    oldLengthMm, newLengthMm } : { kind: "overlap" };
+}
+
 export type DuplicatePartReview = Readonly<{ kind: "ready"; plan: PlanReview; newId: string }>
   | Readonly<{ kind: "part" | "limit" | "position" | "overlap" }>;
 

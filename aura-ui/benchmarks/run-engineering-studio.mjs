@@ -20,7 +20,7 @@ import { appliedPrimitiveWireframes } from "../src/spatial/primitiveInteractiveV
 import { projectLocalParts, projectLocalVertices } from "../src/spatial/localGlbPreview.ts";
 import { inspectPrimitivePair } from "../src/spatial/primitivePairInspection.ts";
 import { canonicalReviewedPrimitivePlan, scopeReviewedPrimitiveVoicePart, previewScopedPrimitiveVoicePart } from "../src/spatial/primitiveVoicePlan.ts";
-import { applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, reviewPrimitiveDuplicate, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan, reviewPrimitiveBaseRow } from "../src/spatial/localPrimitivePlan.ts";
+import { reviewPrimitiveAnchoredResize, applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, reviewPrimitiveDuplicate, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan, reviewPrimitiveBaseRow } from "../src/spatial/localPrimitivePlan.ts";
 import { encodePrimitivePlanProject, readPrimitivePlanProject } from "../src/spatial/primitivePlanProject.ts";
 import { confirmReliefWidth, previewReliefWidth, startReliefWidth, undoReliefWidth } from "../src/components/reliefWidthEdit.ts";
 import { naturalReliefWidth, parseDecorativeReliefBrief, reliefOutline, reliefTitle } from "../src/components/decorativeRelief.ts";
@@ -2143,6 +2143,53 @@ const cases = {
       assert.deepEqual(extents, [[80, 50, 4.5], [80, 50, 7.25]]);
       assert.deepEqual(sampleSolid, [false, true]);
       return { extentsMm: extents, editedEdgeMm: 11.25, editedEdgeSampleSolid: sampleSolid, openHoles: 2, intactSource: true };
+    } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+  },
+
+  async "ES-090"() {
+    const initial = emptyPlanHistory();
+    const base = applyPrimitivePlan(initial, reviewPrimitivePlan(initial, [
+      "Mavi kutu 20,01 × 12 × 18 mm; merkez 10 × 0 × 0 mm",
+      "Sarı kutu 12 × 10 × 14 mm; merkez 40 × 0 × 0 mm",
+      "Yeşil silindir 12 × 10 mm; merkez 0 × 20 × 0 mm",
+    ].join("\n")));
+    const preview = reviewPrimitiveAnchoredResize(base, "parca-1", "X", "min", "30,51");
+    assert.equal(preview.kind, "ready");
+    assert.equal(preview.fixedMm, -.005);
+    assert.deepEqual(base.current[0].center, [10, 0, 0]);
+    assert.equal(reviewPrimitiveAnchoredResize(base, "parca-1", "X", "min", "40,51").kind, "overlap");
+    assert.equal(reviewPrimitiveAnchoredResize(base, "parca-1", "X", "min", "30,50").kind, "precision");
+    const applied = applyPrimitivePlan(base, preview.plan);
+    const undone = undoPrimitivePlan(applied);
+    assert.equal(applyPrimitivePlan(undone, preview.plan), undone);
+    const old = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    const round = value => Math.round(value * 1e6) / 1000;
+    async function readWorld(history) {
+      const meshes = makePrimitivePlan(history.current);
+      try {
+        const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+        const { scene } = await new GLTFLoader().parseAsync(await exportCreativeGlb(meshes), "");
+        scene.updateMatrixWorld(true);
+        return scene.children[0].children.map(node => {
+          const box = new Box3().setFromObject(node);
+          return { id: node.userData.primitivePartId, min: box.min.toArray().map(round), max: box.max.toArray().map(round) };
+        });
+      } finally {
+        meshes.traverse(node => { if (node.isMesh) { node.geometry.dispose(); node.material.dispose(); } });
+      }
+    }
+    try {
+      const before = await readWorld(base), after = await readWorld(applied), restored = await readWorld(undone);
+      assert.deepEqual(restored, before);
+      assert.deepEqual(after.slice(1), before.slice(1));
+      assert.deepEqual(before[0], { id: "parca-1", min: [-.005, -6, -9], max: [20.005, 6, 9] });
+      assert.deepEqual(after[0], { id: "parca-1", min: [-.005, -6, -9], max: [30.505, 6, 9] });
+      return { fixedFaceMm: [before[0].min[0], after[0].min[0], restored[0].min[0]],
+        otherFaceMm: [before[0].max[0], after[0].max[0], restored[0].max[0]], untouched: 2,
+        partId: after[0].id, rejectsStaleAndCollision: true };
     } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
   },
 
