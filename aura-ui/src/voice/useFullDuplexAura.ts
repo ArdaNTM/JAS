@@ -34,6 +34,8 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 const MAX_REPLY_AUDIO_BASE64_CHARS = 16_000_000;
 const MAX_QUEUED_REPLY_AUDIO_BASE64_CHARS = 24_000_000;
 const MAX_QUEUED_REPLY_AUDIO_PARTS = 12;
+class LocalVoiceStartError extends Error {}
+
 const VOICE_EVENTS_UNAVAILABLE = "Ses için yerel olay akışına bağlanılamadı. AURA Çekirdeğinin açık ve aynı sürümde olduğunu kontrol et.";
 const VOICE_EVENTS_INTERRUPTED = "Ses bağlantısı kesildi. Bekleyen sesler iptal edildi; mikrofon oturumu açık.";
 
@@ -78,7 +80,7 @@ export function useFullDuplexAura(
   const [wakeDetected, setWakeDetected] = useState(false);
   const [conversationActive, setConversationActive] = useState(false);
   const [starting, setStarting] = useState(false);
-  const startingRef = useRef(false);
+  const startingRef = useRef<{ release: () => void } | null>(null);
   const conversationRef = useRef(false);
   const conversationQuietUntil = useRef(0);
   const playbackEpoch = useRef(0);
@@ -353,24 +355,43 @@ export function useFullDuplexAura(
       return;
     }
     let stream: MediaStream | null = null;
-    startingRef.current = true;
+    let openingContext: AudioContext | null = null;
+    let coreAcknowledged = false;
+    function closeProvisionalSession() {
+      const id = createdSessionId;
+      createdSessionId = null;
+      if (!id) return;
+      void fetch(`${API_BASE}/api/speech/sessions/${encodeURIComponent(id)}`, {
+        method: "DELETE", credentials: "same-origin",
+      }).catch(() => undefined);
+    }
+    const attempt = { release() {
+      stream?.getTracks().forEach(track => track.stop());
+      stream = null;
+      void openingContext?.close().catch(() => undefined);
+      openingContext = null;
+      if (coreAcknowledged) closeProvisionalSession();
+    } };
+    const isStarting = () => startingRef.current === attempt;
+    startingRef.current = attempt;
     setStarting(true);
     try {
       const health = await getVoiceReadiness();
+      if (!isStarting()) return;
       if (autoConversation && (wakeMode !== false || health.local_conversation_available !== true || health.sherpa_onnx.enabled)) {
-        throw new Error("Karşılıklı sohbet için yerel Ollama ve standart ses oturumu gerekir.");
+        throw new LocalVoiceStartError("Karşılıklı sohbet için yerel Ollama ve standart ses oturumu gerekir.");
       }
       if (health.sherpa_onnx.enabled && !health.sherpa_onnx.available) {
-        throw new Error("Yerel uyandırma sağlayıcısı hazır değil.");
+        throw new LocalVoiceStartError("Yerel uyandırma sağlayıcısı hazır değil.");
       }
-      if (!health.full_duplex_available) throw new Error("Core yerel ses oturumu hazır değil.");
+      if (!health.full_duplex_available) throw new LocalVoiceStartError("AURA Çekirdeği yerel ses oturumuna hazır değil.");
       if (health.sherpa_onnx.available && wakeMode !== "sherpa") {
-        throw new Error("Bu kurulum Sherpa uyandırması için ayrı mikrofon onayı istiyor.");
+        throw new LocalVoiceStartError("Bu kurulum Sherpa uyandırması için ayrı mikrofon onayı istiyor.");
       }
       if (!health.sherpa_onnx.available && wakeMode === "sherpa") {
-        throw new Error("Sherpa uyandırması değişti; ses hazırlığını yeniden kontrol et.");
+        throw new LocalVoiceStartError("Sherpa uyandırması değişti; ses hazırlığını yeniden kontrol et.");
       }
-      pcmModeRef.current = health.sherpa_onnx.available;
+      const pcmMode = health.sherpa_onnx.available;
       const transcriptWakeEnabled = wakeMode === "transcript";
       wakeUntilRef.current = 0;
       setWakeDetected(false);
@@ -380,23 +401,28 @@ export function useFullDuplexAura(
       const id = crypto.randomUUID();
       createdSessionId = id;
       await postJson("/api/speech/sessions", { session_id: id, confirmed: true });
+      coreAcknowledged = true;
+      if (!isStarting()) return;
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       });
+      if (!isStarting()) return;
       // Explicitly require 16 kHz in PCM mode; never mislabel device PCM as 16k.
-      const context = pcmModeRef.current ? new AudioContext({ sampleRate: 16000 }) : new AudioContext();
-      if (pcmModeRef.current && context.sampleRate !== 16000) {
-        throw new Error("16 kHz capture is not supported by the active audio device");
+      const context = pcmMode ? new AudioContext({ sampleRate: 16000 }) : new AudioContext();
+      openingContext = context;
+      if (pcmMode && context.sampleRate !== 16000) {
+        throw new LocalVoiceStartError("Etkin ses aygıtı 16 kHz mikrofon kaydını desteklemiyor.");
       }
       const source = context.createMediaStreamSource(stream);
       const analyser = context.createAnalyser();
       analyser.fftSize = 1024;
       source.connect(analyser);
-      if (pcmModeRef.current) {
+      if (pcmMode) {
         if (!context.audioWorklet) {
-          throw new Error("AudioWorklet is required for streaming 100ms PCM");
+          throw new LocalVoiceStartError("100 ms’lik PCM akışı için tarayıcıda AudioWorklet desteği gerekiyor.");
         }
         await context.audioWorklet.addModule("/aura-pcm-worklet.js");
+        if (!isStarting()) return;
         const node = new AudioWorkletNode(context, "aura-pcm-processor");
         const silent = context.createGain();
         silent.gain.value = 0;
@@ -440,10 +466,16 @@ export function useFullDuplexAura(
       }
 
       sessionIdRef.current = id;
+      pcmModeRef.current = pcmMode;
       setSessionId(id);
-      streamRef.current = stream;
+      const activeStream = stream;
+      streamRef.current = activeStream;
       audioContextRef.current = context;
       analyserRef.current = analyser;
+      // From this point the active session, not a pending attempt, owns these resources.
+      createdSessionId = null;
+      stream = null;
+      openingContext = null;
       conversationRef.current = autoConversation;
       manualPlaybackBlocked.current = false;
       conversationQuietUntil.current = 0;
@@ -503,7 +535,7 @@ export function useFullDuplexAura(
             } else {
             bargeInSentRef.current = false;
             try {
-              const recorder = new MediaRecorder(stream as MediaStream);
+              const recorder = new MediaRecorder(activeStream);
               const chunks: BlobPart[] = [];
               recorderRef.current = recorder;
               recordingEndRef.current = null;
@@ -636,21 +668,34 @@ export function useFullDuplexAura(
       };
       frameRef.current = requestAnimationFrame(tick);
     } catch (error) {
-      stream?.getTracks().forEach((track) => track.stop());
-      if (createdSessionId) {
-        void fetch(`${API_BASE}/api/speech/sessions/${encodeURIComponent(createdSessionId)}`, {
-          method: "DELETE", credentials: "same-origin",
-        }).catch(() => undefined);
+      if (isStarting()) {
+        const detail = error instanceof LocalVoiceStartError ? error.message
+          : error instanceof DOMException && error.name === "NotAllowedError" ? "Mikrofon izni verilmedi."
+          : "Yerel ses hazırlığını ve mikrofon izinlerini kontrol et.";
+        setMessage(`Ses oturumu başlatılamadı. ${detail}`);
+        onSpeechStateRef.current?.("error");
       }
-      setMessage(error instanceof Error ? `OTURUM BAŞLATILAMADI: ${error.message}` : "OTURUM BAŞLATILAMADI");
-      onSpeechStateRef.current?.("error");
     } finally {
-      startingRef.current = false;
-      setStarting(false);
+      attempt.release();
+      // If the request failed after reaching Core, still attempt an exact-id deletion.
+      closeProvisionalSession();
+      if (isStarting()) {
+        startingRef.current = null;
+        setStarting(false);
+      }
     }
   }, [interrupt]);
 
   const stop = useCallback(async () => {
+    const opening = startingRef.current;
+    if (opening && !sessionIdRef.current) {
+      startingRef.current = null;
+      opening.release();
+      setStarting(false);
+      setMessage("Ses oturumu başlatma iptal edildi.");
+      onSpeechStateRef.current?.("idle");
+      return;
+    }
     if (conversationRef.current) {
       conversationRef.current = false;
       setConversationActive(false);
@@ -785,6 +830,9 @@ export function useFullDuplexAura(
   }, [speak]);
 
   useEffect(() => () => {
+    const opening = startingRef.current;
+    startingRef.current = null;
+    opening?.release();
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
     recorderRef.current?.stop();
     streamRef.current?.getTracks().forEach((track) => track.stop());
