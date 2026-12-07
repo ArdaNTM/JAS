@@ -7,7 +7,8 @@ import { LAMP_BODY_SHAFT, LAMP_PARTS, lampRenderStyle, SHADE_WIDTH, type LampSce
 
 import { toyRobotRenderStyle, type ToyRobotSceneState } from "./toyRobotDesign.ts";
 
-export type CreativeModelId = "house-v1" | "character-v1" | "room-v1" | "lamp-v1" | "relief-v1" | "toy-robot-v1";
+import { foldSceneWords, type CreativeModelId } from "./creativeSceneKind.ts";
+export { classifyCreativeScene, isCreativeModel, type CreativeModelId } from "./creativeSceneKind.ts";
 export const creativeParts = {
   "toy-robot-v1": [
     { id: "Baş", details: "Yuvarlak gözlü dekoratif oyuncak yüzü." },
@@ -42,21 +43,8 @@ export const creativeParts = {
   ],
 } as const;
 
-export function isCreativeModel(id: string): id is CreativeModelId {
-  return id === "house-v1" || id === "character-v1" || id === "room-v1" || id === "lamp-v1" || id === "relief-v1" || id === "toy-robot-v1";
-}
-
-const fold = (text: string) => text.toLocaleLowerCase("tr-TR").normalize("NFKD")
-  .replace(/\p{M}/gu, "").replace(/ı/g, "i");
-export function classifyCreativeScene(text: string): CreativeModelId | undefined {
-  const request = fold(text.slice(0, 120));
-  if (/\b(karakter(?:i|ini)?|character|robot|avatar)\b/.test(request)) return "character-v1";
-  if (/\b(oda(?:yi|si|sini)?|room|interior|ofis(?:i)?|office|studyo(?:yu)?|studio)\b/.test(request)) return "room-v1";
-  if (/\b(ev|evi|evini|villa|house|cabin|kulube|konut)\b/.test(request)) return "house-v1";
-}
-
 export function creativeStyle(modelId: CreativeModelId, request: string) {
-  const text = fold(request.slice(0, 120));
+  const text = foldSceneWords(request.slice(0, 120));
   const color = /\b(mavi|blue)\b/.test(text) ? 0x327cc3 :
     /\b(kirmizi|red)\b/.test(text) ? 0xab454d :
     /\b(yesil|green)\b/.test(text) ? 0x43866b : undefined;
@@ -214,7 +202,7 @@ function makeCharacter(style: ReturnType<typeof creativeStyle>, toy = false, arm
 }
 
 export function roomStyle(request: string) {
-  const text = fold(request.slice(0, 120));
+  const text = foldSceneWords(request.slice(0, 120));
   const style = creativeStyle("house-v1", text);
   const office = /\b(ofis(?:i)?|office|workspace)\b|\bcalisma odasi\b/.test(text);
   const studio = /\b(studyo(?:yu)?|studio|yatak|bedroom)\b/.test(text);

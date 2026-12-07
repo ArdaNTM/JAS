@@ -1,18 +1,21 @@
 import OneWayRecordControl from "./components/OneWayRecordControl";
 import ContinuousListenControl, { ContinuousRecognitionSkip } from "./components/ContinuousListenControl";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
-import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
-import { classifyCreativeScene } from "./components/creativeScenes";
-import HudGameStudio from "./components/HudGameStudio";
+import DynamicHologram3D from "./components/DeferredHologram3D";
+import type { VisualizationModelId } from "./components/DynamicHologram3D";
+import { classifyCreativeScene } from "./components/creativeSceneKind";
+import DeferredSceneBoundary from "./components/DeferredSceneBoundary";
 import { getContinuousEvolutionStatus, setContinuousEvolution,
   type ContinuousEvolutionStatus } from "./api/client";
 import { astralAttestorLabel } from "./components/AstralAttestorHealth";
 import { hudActionError, HudHttpError, hudPanelLabel } from "./components/hudTurkishCopy";
 import { subscribeDesktopHudScene } from "./spatial/desktopHudSceneSubscription";
 import "./hud.css";
+
+const HudGameStudio = lazy(() => import("./components/HudGameStudio"));
 
 type Region = {
   label: string; x: number; y: number; width: number; height: number;
@@ -521,7 +524,9 @@ export default function HudOverlay() {
             {display.number} numaralı ekrana taşı{display.primary ? " (ana ekran)" : ""}
           </button>)}
         </details>}
-      {panel.kind === "game" ? <HudGameStudio interactive={Boolean(scene?.interactive)} /> :
+      {panel.kind === "game" ? <DeferredSceneBoundary surface="game">
+         <HudGameStudio interactive={Boolean(scene?.interactive)} />
+       </DeferredSceneBoundary> :
        panel.kind === "hologram" ? <div className="hud-hologram">
          <DynamicHologram3D target={panel.title} modelId={localVisualizationModel(panel.title)} active={true} />
        </div> : panel.media ? <div className="hud-media">
