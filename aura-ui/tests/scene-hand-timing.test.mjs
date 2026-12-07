@@ -93,3 +93,24 @@ test("real timing rows render Turkish source distinctions and absent measurement
     assert.match(html, /Video zamanının geri sıçraması \(oturum\)<\/dt><dd>1/);
   } finally { await server.close(); }
 });
+
+test("paused inputs preserve totals and clock checks without bridging interval windows", () => {
+  const timing = createSceneHandTiming();
+  timing.sourceSample(100, 2);
+  timing.sourceSample(190, 2.09);
+  timing.observe(100, 110, 125, true);
+  timing.observe(190, 200, 215, true);
+  timing.breakInputIntervals();
+  timing.sourceSample(120, .25);
+  timing.observe(150, 155, 175, true);
+  timing.sourceSample(6000, .3);
+  timing.observe(6000, 6010, 6025, true);
+  timing.sourceSample(6080, .38);
+  timing.observe(6080, 6090, 6105, true);
+  const measured = timing.snapshot();
+  assert.deepEqual(measured.source, {
+    sampled: 4, unavailable: 0, videoResets: 1, captureGapP95Ms: 90, videoGapP95Ms: 80,
+  });
+  assert.equal(measured.accepted, 4);
+  assert.equal(measured.gapP95Ms, 90);
+});
