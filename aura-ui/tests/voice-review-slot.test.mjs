@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as reviewed from "../src/voice/reviewTranscript.ts";
+import { reviewedWordEdits, restoreReviewedEdit } from "../src/voice/reviewedWordEdits.ts";
 
 const jsx = (type, props) => ({ type, props });
 const jsxRuntime = { jsx, jsxs: jsx, Fragment: Symbol("Fragment") };
@@ -152,4 +153,36 @@ test("the production review recovers a fitting Turkish excerpt from an overlong 
   assert.equal(editor().value, correction);
   assert.equal(partButtons("Seçili bölümü görev taslağına ekle").disabled, true);
   assert.match(JSON.stringify(render()), /Seçili bölüm görev taslağına eklendi.*Gönderilmedi/);
+});
+
+test("the actual Turkish correction list reaches and restores the thirteenth edit without disturbing the first twelve", () => {
+  const segments = Array.from({ length: 13 }, (_, index) => [`önce${index}`, `sonra${index}`, `ayraç${index}.`]);
+  const original = segments.map(([word, , separator]) => word + " " + separator).join(" ");
+  let draft = segments.map(([, word, separator]) => word + " " + separator).join(" ");
+  const allEdited = draft;
+  const focused = [];
+  const wordEdits = { reviewedWordEdits, restoreReviewedEdit };
+  const Corrections = component("ReviewedVoiceEdits", { "../voice/reviewedWordEdits": wordEdits });
+  const render = () => Corrections({ original, draft, onRestore(change) { draft = change(draft); },
+    onFocusEdit(snapshot, edit) { focused.push([snapshot, edit.edited]); } });
+  const button = name => find(render(), node => node.type === "button" &&
+    (node.props["aria-label"] === name || node.props.children === name))?.props;
+  assert.equal(button("Bu düzeltmeyi geri al (13. parça)"), undefined);
+  assert.equal(button("Önceki düzeltmeler").disabled, true);
+  button("Sonraki düzeltmeler").onClick();
+  assert.equal(find(render(), node => node.type === "ol").props.start, 13);
+  assert.equal(button("Sonraki düzeltmeler").disabled, true);
+  button("Düzeltme yerine git (13. parça)").onClick();
+  assert.deepEqual(focused, [[allEdited, "sonra12"]]);
+  assert.equal(draft, allEdited);
+  const restore = button("Bu düzeltmeyi geri al (13. parça)").onClick;
+  draft += " Yeni.";
+  restore();
+  assert.equal(draft, allEdited + " Yeni.", "old page undo must not change a newer draft");
+  draft = allEdited;
+  restore();
+  assert.equal(draft, allEdited.replace("sonra12", "önce12"));
+  assert.equal(find(render(), node => node.type === "ol").props.start, 1);
+  assert.equal(button("Sonraki düzeltmeler"), undefined);
+  assert.ok(button("Bu düzeltmeyi geri al (12. parça)"));
 });
