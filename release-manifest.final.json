@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T21:09:14.484914+00:00",
-  "git_commit": "b4ba02491e0e6c4797fcaf67bfa3fddf72857f2b",
+  "generated_at": "2026-12-07T22:23:01.203994+00:00",
+  "git_commit": "94169b4f5099495df6d2100ff407fd53b8dc663f",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:8ab6ed5a22778f5cd1ef93519bd27102f545fa856ea234aa0cec5815e2c17ca1",
+  "release_digest": "sha256:c643cd4faa974e564cbaedb8ccee34b41913a097eccf54cf8a1a47ea2ae941fc",
   "file_count": 775,
   "files": [
     {
@@ -1026,7 +1026,7 @@
     },
     {
       "path": "aura-ui/src/spatial/primitiveVoicePlan.ts",
-      "sha256": "a39f387a54eacb9df2a4bc5f318bb624c815f0830b03cbd35d94ab2072111e85"
+      "sha256": "7a3db021c87e430ba5ee9c9aed52f7e84d0a173d84dfb83f8569e933e6349629"
     },
     {
       "path": "aura-ui/src/spatial/sceneCameraOcr.ts",
