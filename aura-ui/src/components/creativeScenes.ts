@@ -143,7 +143,7 @@ function makeHouse(style: ReturnType<typeof creativeStyle>) {
   model.scale.setScalar(style.scale);
   return model;
 }
-function makeCharacter(style: ReturnType<typeof creativeStyle>, toy = false, arms: ToyArmPose = DEFAULT_TOY_ARM_POSE, shoulderWidth = DEFAULT_SHOULDER_WIDTH) {
+function makeCharacter(style: ReturnType<typeof creativeStyle>, toy = false, arms: ToyArmPose = DEFAULT_TOY_ARM_POSE, shoulderWidth = DEFAULT_SHOULDER_WIDTH, armPitch = DEFAULT_TOY_ARM_POSE) {
   const model = group(toy ? "Oyuncak robot konsepti" : "Karakter modeli");
   const head = group("Baş"), torso = group("Gövde"), limbs = group("Eklem ve uzuvlar");
   head.userData.explodeDirection = [0, 1, 0];
@@ -190,7 +190,8 @@ function makeCharacter(style: ReturnType<typeof creativeStyle>, toy = false, arm
       const partId = socketDefinition.armId;
       const pivot = group(x < 0 ? "Sol kol" : "Sağ kol");
       pivot.userData.partId = partId;
-      if (arms[partId]) pivot.rotation.z = x * THREE.MathUtils.degToRad(arms[partId]);
+      // XYZ composes shoulder-parent X pitch with the established mirrored Z side raise.
+      pivot.rotation.set(THREE.MathUtils.degToRad(armPitch[partId]), 0, arms[partId] ? x * THREE.MathUtils.degToRad(arms[partId]) : 0, "XYZ");
       box(pivot, primary,[.18,.48,.21],[x*.03,-.32,0]).rotation.z = x*.15;
       round(pivot, pale,[.115,.13,.11],[x*.08,-.62,.02]);
       socket.add(pivot);
@@ -365,7 +366,7 @@ function makeLamp(request: string, state?: LampSceneState) {
 export function makeCreativeScene(modelId: CreativeModelId, request: string, sceneState?: ToyRobotSceneState, reliefWidth?: number, lampSceneState?: LampSceneState, deskSide?: DeskSide) {
   if (modelId === "toy-robot-v1") {
     const style = toyRobotRenderStyle(request, sceneState);
-    return makeCharacter({ ...style, modern: false, robotic: true }, true, style.arms, style.shoulderWidth);
+    return makeCharacter({ ...style, modern: false, robotic: true }, true, style.arms, style.shoulderWidth, "armPitch" in style ? style.armPitch : undefined);
   }
   if (modelId === "room-v1") return makeRoom(request, deskSide);
   if (modelId === "lamp-v1") return makeLamp(request, lampSceneState);

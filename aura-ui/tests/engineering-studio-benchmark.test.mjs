@@ -23,6 +23,10 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
     original: [.48, .14], unchangedMeshes: 3, colorsKept: ["beyaz", "mavi"],
     undoRestoresGlb: true, staleProposalRejected: true, editableFinishRestored: true,
   });
+  assert.deepEqual(report.results.find(t => t.id === "ES-012").actual, {
+    movedId: "toy.arm.left", unchangedId: "toy.arm.right", worldAxis: "X", pitchDegrees: 15,
+    fixedMeshes: 18, priorSideRaise: [20, 35], sameShoulderPivot: true, undoRestoresGlb: true, editableVersion: 2,
+  });
   const stackFile = report.results.find(t => t.id === "ES-092").actual;
   assert.deepEqual(stackFile.ids, ["raf-kat-1", "raf-kat-2", "raf-kat-3"]);
   assert.deepEqual(stackFile.widthsMm, [[300, 450, 600], [300, 475, 600], [300, 450, 600]]);
@@ -126,8 +130,8 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.deepEqual(report.results.find(t => t.id === "ES-022").actual, {
     capAreasMm2: [3650, 3650], triangles: 60, openEdges: 0, openHoles: 2, faultyFixture: { normals: 1, zeroArea: 1 },
   });
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 68);
-  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 23);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 69);
+  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 22);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");

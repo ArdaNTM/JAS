@@ -285,3 +285,9 @@ Mühendislik Stüdyosu 2–5 katın genişliğini tek Türkçe komuttan, alttan 
 ### Düzenlenebilir yerel raf projesi (ES-092)
 
 Katlı raf, uygulanan genişlikleri sırayla saklayan en fazla 1 KiB'lık yerel JSON olarak kaydedilir. Ham ses, komut metni, dosya adı, sahne geçmişi ve ağ erişimi içermez. Açılan dosya ayrı önizlenir; kullanıcı onay verene kadar sahne değişmez. Uygulanan ölçüler yalnız boş komut alanına aktarılır. Düzenleme ve geri alma sonrasında gerçek GLB'ler yeniden açıldı; orta kat 450 → 475 → 450 mm iken diğer katların kimlik ve ölçüleri değişmedi. Canlı Windows ve fiziksel üretim kabulü sınanmadı.
+
+### Oyuncak robot: omuz X ekseni (ES-012)
+
+“Sol kolu X ekseninde 15 derece döndür; sağ kola dokunma” açık yerel oyuncak robotta yalnız bir öneri açar. Türkçe önizleme ayrı onay ister; eski öneri başka bir sahnede veya revizyonda uygulanmaz. Omuzun sabit yerel X ekseni bağımsızdır; yana kaldırma ve diğer kol yerinde kalır. Düzenlenebilir v2 taslağı X açısını ve geri alma geçmişini korur; v1 taslakları geçerlidir.
+
+Otomatik kanıt: üç ayrı GLB yeniden açılır; +15° X dönüşü, değişmeyen sağ kol, sabit omuz merkezi ve 18 diğer ağın dönüşümleri doğrulanır. Mevcut Z animasyonu X açısını korur. Gerçek mikrofon ve Windows sahnesi doğrulanmadı; bu örnek bir mekanik uygunluk testi değildir.
