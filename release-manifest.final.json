@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T05:05:20.022749+00:00",
-  "git_commit": "ca58c0bcecdd394fba29a303fd539d4687dc99eb",
+  "generated_at": "2026-12-07T06:07:01.338069+00:00",
+  "git_commit": "3a5aca0ffe4bab16c5ee12c922a38d8c76982db1",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ce0cb251e0e448bd6f60b13aae8f65bedff71ae3d63ba2ed02a276c5f7164ed5",
+  "release_digest": "sha256:65be3ef77e21cc7dbe8a684aeacf69693de0b99b503a4db7fef5574cf211771c",
   "file_count": 752,
   "files": [
     {
@@ -566,7 +566,7 @@
     },
     {
       "path": "aura-ui/src/components/SceneCameraPreview.tsx",
-      "sha256": "5bcac488d59f11fb521ea5f3a4e348ba75a79d0012f82e66dd54c46e9672f75e"
+      "sha256": "99e7485c7384709c622c2e6d5bef86a73dbccdeeb98ee69d3d19c90c9fae107e"
     },
     {
       "path": "aura-ui/src/components/sceneDrawingDensity.ts",
@@ -978,7 +978,7 @@
     },
     {
       "path": "aura-ui/src/spatial/sceneFreshVideoFrame.ts",
-      "sha256": "cd43e872bcd6ab24fd2ad99e9304cdf1fb7b1a1d24cc973d24109d1ee1dd2bbf"
+      "sha256": "94efc839efaf50f5ef70e6cfd4ccb76b3bf5d040ba5d3bd35c38ee9cdc44a3b3"
     },
     {
       "path": "aura-ui/src/spatial/sceneGestureMotion.ts",
