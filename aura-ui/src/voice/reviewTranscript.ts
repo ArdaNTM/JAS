@@ -88,11 +88,14 @@ type SelectionEditor = Pick<HTMLTextAreaElement, "value" | "selectionStart" | "s
 /** Read the explicit corrected selection as shown in the textarea; never split a grapheme. */
 export function readReviewedSelection(editor: SelectionEditor, snapshot: string): ReviewedSelection | null {
   const { value, selectionStart: start, selectionEnd: end } = editor;
-  if (value !== snapshot.replace(/\r\n?/gu, "\n") || value.length > COMPOSER_TEXT_LIMIT
+  if (value !== snapshot.replace(/\r\n?/gu, "\n")
     || !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start || end > value.length) return null;
+  // The reviewed recording can be longer than a destination draft. Only the chosen text
+  // has to fit; the original draft and the untouched remainder stay in the review.
+  const part = value.slice(start, end).trim();
+  if (part.length > COMPOSER_TEXT_LIMIT || !/[\p{L}\p{N}]/u.test(part)) return null;
   if (typeof Intl.Segmenter !== "function") return null;
   const segments = new Intl.Segmenter("tr", { granularity: "grapheme" }).segment(value);
   if (segments.containing(start)?.index !== start || (end < value.length && segments.containing(end)?.index !== end)) return null;
-  const part = value.slice(start, end).trim();
-  return /[\p{L}\p{N}]/u.test(part) ? { snapshot, part } : null;
+  return { snapshot, part };
 }

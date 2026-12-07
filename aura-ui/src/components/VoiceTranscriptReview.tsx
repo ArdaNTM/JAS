@@ -59,7 +59,9 @@ export default function VoiceTranscriptReview({ pending, skippedUtterance = fals
       </label>
       <p>Türkçe algılama hatalarını burada düzelt. Ekleme, mesajı veya görevi göndermez.</p>
       {hasText && (!chatFits || !taskFits) && <p role="status">
-        {(!chatFits && !taskFits) ? "İki taslakta da" : !chatFits ? "Sohbet taslağında" : "Görev taslağında"} yeterli yer yok. Bu metni kısalt veya ilgili taslağı düzenle.
+        {(!chatFits && !taskFits) ? "İki taslakta da" : !chatFits ? "Sohbet taslağında" : "Görev taslağında"} metnin tamamı için yeterli yer yok. {onSelection
+          ? "Sığan bir bölüm seçebilir, metni kısaltabilir veya ilgili taslağı düzenleyebilirsin."
+          : "Metni kısalt veya ilgili taslağı düzenle."}
       </p>}
       <div className="astral-chips">
         <button type="button" className="astral-pill" disabled={blocked || !chatFits} onClick={() => onChat(reviewed)}>

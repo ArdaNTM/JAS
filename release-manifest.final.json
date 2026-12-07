@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T07:39:18.474263+00:00",
-  "git_commit": "64db58c9f9d9e2cdb6a03d87ea697ec8fd9328de",
+  "generated_at": "2026-12-07T08:08:33.756283+00:00",
+  "git_commit": "5fab96653ab4d4a0d11902a4de81912d35271457",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:4ccb5993fdbba43bf27da5e3ecf1645b072c4a932df2291ecf006c620d498ec2",
+  "release_digest": "sha256:561aa8f19ffcd243218a23e234fd46f221a58bdf7bfe3e0559d638717ec50580",
   "file_count": 748,
   "files": [
     {
@@ -666,7 +666,7 @@
     },
     {
       "path": "aura-ui/src/components/VoiceTranscriptReview.tsx",
-      "sha256": "263849dd3348d7bed4a4927a03de591e7f953f6237a984070ed6b46d3a938f87"
+      "sha256": "d8132384ff61d9db5c87d2fdd0ad2ed8cee968fd37300fa39dae512ff100ba3d"
     },
     {
       "path": "aura-ui/src/developer/localPatchReview.ts",
@@ -1098,7 +1098,7 @@
     },
     {
       "path": "aura-ui/src/voice/reviewTranscript.ts",
-      "sha256": "7c3224486cc86266377c8d6826fdcfd3b78181e9dd7cbce86c6fcb760793d319"
+      "sha256": "f1bdf27799b44c7ad3915584ce71227e50259393464539c909b3384f18e96976"
     },
     {
       "path": "aura-ui/src/voice/sessionState.ts",
