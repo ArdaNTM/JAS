@@ -60,7 +60,7 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.equal(report.results.length, 88);
   assert.deepEqual(report.results.find(t => t.id === "ES-088").actual, {
     movedId: "parca-2", centerXmm: [32, 17.35, -15, 17.35], faceGapsMm: [2.35, 0],
-    fixedIds: ["parca-1", "parca-3"], staleRejected: true,
+    fixedIds: ["parca-1", "parca-3"], staleRejected: true, typedAndReviewedSpeech: true,
   });
   assert.deepEqual(report.results.find(t => t.id === "ES-084").actual, {
     extentsMm: [[40.25, 30, 4.5], [50.25, 34.75, 4.5], [40.25, 30, 4.5]],

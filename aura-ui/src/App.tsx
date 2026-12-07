@@ -28,7 +28,7 @@ import ChatTranscript, { type ChatTurn } from "./components/ChatTranscript";
 import EvolutionReviewPanel from "./components/EvolutionReviewPanel";
 import SemanticIntentReview from "./components/SemanticIntentReview";
 import { parseLocalPanelIntent } from "./components/localPanelIntent";
-import { canonicalReviewedPrimitivePlan, type ScopedPrimitiveVoicePart } from "./spatial/primitiveVoicePlan";
+import { canonicalReviewedPrimitivePlan, parsePrimitiveFaceGapText, type ScopedFaceGapText, type ScopedPrimitiveVoicePart } from "./spatial/primitiveVoicePlan";
 import { emptyPlanHistory, type PlanHistory } from "./spatial/localPrimitivePlan";
 import type { ShelfDimensionCommand } from "./spatial/deskShelfCommand";
 import LocalAsteroidPreview from "./components/LocalAsteroidPreview";
@@ -238,13 +238,17 @@ export default function App() {
   const [primitiveHistory, setPrimitiveHistory] = useState(emptyPlanHistory);
   const primitiveHistoryRef = useRef(primitiveHistory);
   const [primitiveVoicePart, setPrimitiveVoicePart] = useState<ScopedPrimitiveVoicePart | null>(null);
+  const [faceGapText, setFaceGapText] = useState<ScopedFaceGapText | null>(null);
+  const consumeFaceGapText = useCallback((draft: ScopedFaceGapText) => {
+    setFaceGapText(current => current === draft ? null : current);
+  }, []);
   const commitPrimitiveHistory = useCallback((history: PlanHistory) => {
     primitiveHistoryRef.current = history;
     setPrimitiveHistory(history);
   }, []);
   const [shelfVoiceInput, setShelfVoiceInput] = useState<ShelfDimensionCommand | null>(null);
   const closeDrawer = useCallback(() => {
-    setShelfVoiceInput(null); setPrimitiveVoiceInput(null); setPrimitiveVoicePart(null); setDrawer(false);
+    setShelfVoiceInput(null); setPrimitiveVoiceInput(null); setPrimitiveVoicePart(null); setFaceGapText(null); setDrawer(false);
   }, []);
   const consumePrimitiveVoicePart = useCallback((input: ScopedPrimitiveVoicePart) => {
     setPrimitiveVoicePart(current => current === input ? null : current);
@@ -1214,6 +1218,11 @@ export default function App() {
                 || primitiveHistoryRef.current !== draft.base) return;
             setPrimitiveVoicePart(draft); setVoiceReview(null); showDrawer("image");
           }}
+          onFaceGapText={draft => {
+            if (!voiceReview || blocked || drawer || voiceReview.primitiveBase !== draft.base
+                || primitiveHistoryRef.current !== draft.base || !parsePrimitiveFaceGapText(draft.text)) return;
+            setFaceGapText(draft); setVoiceReview(null); showDrawer("image");
+          }}
           onSelection={(destination, part) => insertVoiceReview(destination, part, true)}
           onShelfPreview={edit => {
             if (!voiceReview || blocked) return;
@@ -1382,6 +1391,7 @@ export default function App() {
           onShelfVoiceInputUsed={input => setShelfVoiceInput(current => current === input ? null : current)}
           primitiveVoiceInput={primitiveVoiceInput} onPrimitiveVoiceInputUsed={consumePrimitiveVoiceInput}
           appliedHistory={primitiveHistory} onHistoryChange={commitPrimitiveHistory}
+          faceGapText={faceGapText} onFaceGapTextUsed={consumeFaceGapText}
           voicePart={primitiveVoicePart} onVoicePartUsed={consumePrimitiveVoicePart} blocked={blocked} />,
         games: <LocalAsteroidPreview />,
         documents: <LocalDocumentPreview />,

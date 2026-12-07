@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T01:07:45.896874+00:00",
-  "git_commit": "7da88ec99519fde96c6d2f51a37fbd32cb404d65",
+  "generated_at": "2026-12-07T01:36:19.927558+00:00",
+  "git_commit": "6e23946cc70c0cbcb6ce69163f653ffd3d4ab99a",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:657ed33bf636169bd77a264a7b7287bde4fddc1e3614b8e7357be163fac66690",
+  "release_digest": "sha256:ec3f069d6ec3672084bf7c1506b196701ef835b4e37201b0014e991687c52686",
   "file_count": 743,
   "files": [
     {
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "211a09aa87956addf7f37707f9b424ce0118a24de03b3bc732a293cbb936c36f"
+      "sha256": "cb29326fd4abe907316708020001571d1fb41946803ab0b2381788f5c9904363"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -466,7 +466,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalPrimitivePlan.tsx",
-      "sha256": "df2e9d299cf2cf425122465f991552f19559cfacc236e022d29f242eb7b5f04b"
+      "sha256": "18665d729a296a65a65c91a544c521921b80dc393c223f7590e7765534b73eb6"
     },
     {
       "path": "aura-ui/src/components/LocalReplyPreview.tsx",
@@ -646,7 +646,7 @@
     },
     {
       "path": "aura-ui/src/components/VoiceTranscriptReview.tsx",
-      "sha256": "4f039a049cf20c46c56a4a69e120cdc32181ba3968c408212f92bb720b34821b"
+      "sha256": "ad3c24ee5c85f954a7918ede081122d13a4017e6ef993b56497d0e407eb7bf59"
     },
     {
       "path": "aura-ui/src/developer/localPatchReview.ts",
@@ -938,7 +938,7 @@
     },
     {
       "path": "aura-ui/src/spatial/primitiveVoicePlan.ts",
-      "sha256": "b1c75f6643fa0130baf5300cf17b8d96feb034d8da66997e498bf9f5206f8a03"
+      "sha256": "d5ef7f73badaba3d3b22f4e82925e7e309916b9d60ed68b36d695775d310f3de"
     },
     {
       "path": "aura-ui/src/spatial/sceneCameraOcr.ts",

@@ -3,7 +3,7 @@ import VoiceSelectionHandoff, { type VoiceSelectionDestination } from "./VoiceSe
 import ReviewedVoiceEdits from "./ReviewedVoiceEdits";
 import { focusReviewedEdit } from "../voice/reviewedWordEdits";
 import { parseShelfDimensionCommand, type ShelfDimensionCommand } from "../spatial/deskShelfCommand";
-import { canonicalReviewedPrimitivePlan, scopeReviewedPrimitiveVoicePart, type ScopedPrimitiveVoicePart } from "../spatial/primitiveVoicePlan";
+import { canonicalReviewedPrimitivePlan, scopeReviewedPrimitiveVoicePart, parsePrimitiveFaceGapText, type ScopedFaceGapText, type ScopedPrimitiveVoicePart } from "../spatial/primitiveVoicePlan";
 import type { PlanHistory } from "../spatial/localPrimitivePlan";
 import TranscriptTaskReview from "./TranscriptTaskReview";
 import { appendReviewedText, COMPOSER_TEXT_LIMIT, HUD_SHORTCUT_LABELS, readReviewedSelection, voiceHudShortcut, type ReviewedSelection, type ReviewedTranscript, type VoiceHudShortcut } from "../voice/reviewTranscript";
@@ -14,7 +14,7 @@ const CAPTURE_LABELS = {
   "full-duplex": "Çift yönlü ses",
 };
 
-export default function VoiceTranscriptReview({ pending, blocked, chatDraft, taskDraft, onChat, onTask, onDiscard, onShortcut, onShelfPreview, onPrimitivePreview, primitiveRevisionBase, onPrimitivePartPreview, onSelection }: {
+export default function VoiceTranscriptReview({ pending, blocked, chatDraft, taskDraft, onChat, onTask, onDiscard, onShortcut, onShelfPreview, onPrimitivePreview, primitiveRevisionBase, onPrimitivePartPreview, onFaceGapText, onSelection }: {
   pending: ReviewedTranscript;
   blocked: boolean;
   chatDraft: string;
@@ -27,6 +27,7 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
   onShelfPreview?: (edit: ShelfDimensionCommand) => void;
   primitiveRevisionBase?: PlanHistory | null;
   onPrimitivePartPreview?: (draft: ScopedPrimitiveVoicePart) => void;
+  onFaceGapText?: (draft: ScopedFaceGapText) => void;
   onSelection?: (destination: VoiceSelectionDestination, part: string) => boolean;
 }) {
   const [reviewed, setReviewed] = useState(pending.text);
@@ -43,6 +44,8 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
   const primitivePlanReady = onPrimitivePreview && canonicalReviewedPrimitivePlan(reviewed) !== null;
   const primitivePart = primitiveRevisionBase && onPrimitivePartPreview
     ? scopeReviewedPrimitiveVoicePart(primitiveRevisionBase, reviewed) : null;
+  const faceGap = onFaceGapText && parsePrimitiveFaceGapText(reviewed);
+  const twoBoxes = (primitiveRevisionBase?.current?.filter(part => part.kind === "kutu").length ?? 0) >= 2;
   return (
     <section className="astral-card" aria-label="Ses metnini incele">
       <h3>Ses metnini kontrol et</h3>
@@ -77,6 +80,10 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
           <button type="button" className="astral-pill" disabled={blocked}
             onClick={() => onPrimitivePartPreview(primitivePart)}>Parça değişikliğini önizle</button>
         </>}
+        {faceGap && primitiveRevisionBase && twoBoxes && onFaceGapText && <button type="button" className="astral-pill"
+          disabled={blocked} onClick={() => { if (!blocked) onFaceGapText({ base: primitiveRevisionBase, text: reviewed }); }}>
+          Yüzey aralığı metnini 3B düzenleyiciye al</button>}
+        {faceGap && !twoBoxes && <p role="status">Bu komut için önce en az iki kutu içeren güncel bir kompozisyon aç.</p>}
         {reviewed !== pending.text && <button type="button" className="astral-pill" onClick={() => { setReviewed(pending.text); setSelection(null); setSelectionNotice(""); }}>
           Algılanan metne dön
         </button>}
