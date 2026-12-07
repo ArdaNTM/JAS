@@ -1,0 +1,170 @@
+import { useEffect, useRef, useState } from "react";
+import { parseSilhouetteScale, readSilhouettePng, reconstructSilhouettes, SILHOUETTE_VIEWS, silhouetteLayer,
+  trimSilhouetteVolume, type Silhouettes, type SilhouetteView, type SilhouetteVolume, type VolumeResult } from "../spatial/orthographicSilhouette";
+
+const label = { front: "Ön (X ve Y)", side: "Yan (Z ve Y)", top: "Üst (X ve Z)" };
+const errors: Record<Exclude<VolumeResult["kind"], "ready">, string> = {
+  invalid: "Üç silüeti seç ve ortak piksel ölçüsünü kontrol et.",
+  grid: "Görünüşlerin ortak eksenlerindeki piksel sayıları uyuşmuyor.",
+  inconsistent: "Silüetler aynı hacimle yeniden oluşturulamıyor. Eksen yönünü ve hizayı kontrol et.",
+};
+type Sources = Partial<Silhouettes>;
+
+export default function LocalSilhouetteVolume() {
+  const panel = useRef<HTMLDetailsElement>(null);
+  const reads = useRef<Partial<Record<SilhouetteView, AbortController>>>({});
+  const revision = useRef(0);
+  const exportToken = useRef<object | null>(null);
+  const reviewed = useRef<VolumeResult | null>(null);
+  const applied = useRef<SilhouetteVolume | null>(null);
+  const [masks, setMasks] = useState<Sources>({});
+  const [loading, setLoading] = useState<Partial<Record<SilhouetteView, boolean>>>({});
+  const [cell, setCell] = useState("");
+  const [agreed, setAgreed] = useState(false);
+  const [outcome, setOutcome] = useState<VolumeResult | null>(null);
+  const [volume, setVolume] = useState<SilhouetteVolume | null>(null);
+  const [layer, setLayer] = useState(0);
+  const [trim, setTrim] = useState(0);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  function cancelReads() {
+    Object.values(reads.current).forEach(read => read?.abort());
+    reads.current = {};
+  }
+  useEffect(() => () => { ++revision.current; cancelReads(); }, []);
+
+  function invalidate() {
+    ++revision.current;
+    reviewed.current = null;
+    applied.current = null;
+    setOutcome(null);
+    setVolume(null);
+    setMessage("");
+  }
+
+  async function pick(view: SilhouetteView, file: File | undefined) {
+    reads.current[view]?.abort();
+    delete reads.current[view];
+    invalidate();
+    setMasks(value => ({ ...value, [view]: undefined }));
+    setLoading(value => ({ ...value, [view]: Boolean(file) }));
+    if (!file) return;
+    const token = new AbortController();
+    reads.current[view] = token;
+    const result = await readSilhouettePng(file, token.signal);
+    if (!panel.current?.open || reads.current[view] !== token || token.signal.aborted) return;
+    delete reads.current[view];
+    setLoading(value => ({ ...value, [view]: false }));
+    if (result.kind === "ready") setMasks(value => ({ ...value, [view]: result.mask }));
+    else setMessage(`${label[view]}: 2–24 piksel kenarlı, saydam zeminli ve yarı saydam piksel içermeyen PNG seç.`);
+  }
+
+  async function save(model: SilhouetteVolume) {
+    if (!panel.current?.open || model !== applied.current || exportToken.current) return;
+    const expected = revision.current, token = {};
+    exportToken.current = token;
+    setBusy(true);
+    setMessage("");
+    const current = () => panel.current?.open && expected === revision.current && applied.current === model;
+    try {
+      const [{ makeSilhouetteVolumeMesh }, { exportCreativeGlb, GLB_MEDIA_TYPE }] = await Promise.all([
+        import("../spatial/silhouetteVolumeMesh"), import("./creativeGlb"),
+      ]);
+      if (!current()) return;
+      const bytes = await exportCreativeGlb(makeSilhouetteVolumeMesh(model));
+      if (!current()) return;
+      const url = URL.createObjectURL(new Blob([bytes], { type: GLB_MEDIA_TYPE }));
+      try {
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = "aura-uc-siluet-taslagi.glb";
+        anchor.click();
+      } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
+    } catch { if (current()) setMessage("Hacim GLB olarak kaydedilemedi."); }
+    finally {
+      if (exportToken.current === token) {
+        exportToken.current = null;
+        if (panel.current) setBusy(false);
+      }
+    }
+  }
+
+  return <details ref={panel} className="astral-card" onToggle={event => {
+    if (event.currentTarget.open) return;
+    cancelReads(); invalidate();
+    setMasks({}); setLoading({}); setAgreed(false); setCell("");
+  }}>
+    <summary>Üç silüetten yaklaşık 3B hacim</summary>
+    <p>Aynı nesnenin hizalı ve perspektifsiz ön, yan ve üst görünüşlerini kullan.
+      Her PNG’de nesne tam opak, arka plan saydam olmalı; bir piksel bir küp hücreyi temsil eder.
+      Ön ve yanda yukarı yönü aynı tut; yanda soldan sağa yön, üst görünüşte yukarıdan aşağıyla eşleşir.</p>
+    <p>Her kenar 2–24 piksel olabilir. Dosyalar yerel işlenir. Kamera açısı ve ölçek otomatik bulunmaz.
+      Arkada kalan yüzeyler ve iç boşluklar bilinmez. Bu yaklaşık hacim üretim ya da baskı doğrulaması değildir.</p>
+    <div>{SILHOUETTE_VIEWS.map(view => <div key={view}>
+      <label>{label[view]} silüeti
+        <input type="file" accept=".png,image/png" onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          void pick(view, file);
+        }} />
+      </label>
+      {loading[view] ? <p role="status">Silüet okunuyor…</p> : masks[view] && <p>{masks[view]?.width} × {masks[view]?.height} piksel yüklendi.</p>}
+    </div>)}</div>
+    <label>Ortak piksel ölçüsü (mm)
+      <input type="text" inputMode="decimal" maxLength={5} value={cell} onChange={event => {
+        setCell(event.currentTarget.value); invalidate();
+      }} />
+    </label>
+    <label><input type="checkbox" checked={agreed} onChange={event => {
+      setAgreed(event.currentTarget.checked); invalidate();
+    }} /> Görünüşleri aynı başlangıca, eksen yönlerine ve ölçeğe göre hazırladım.</label>
+    <button type="button" className="astral-pill" disabled={!agreed || Object.values(loading).some(Boolean)} onClick={() => {
+      if (!agreed || Object.values(reads.current).some(Boolean)) return;
+      invalidate();
+      const next = reconstructSilhouettes(masks, parseSilhouetteScale(cell));
+      reviewed.current = next;
+      setOutcome(next);
+    }}>Yaklaşık hacmi önizle</button>
+    {outcome && outcome.kind !== "ready" && <p role="status">{errors[outcome.kind]}</p>}
+    {outcome?.kind === "ready" && <>
+      <p role="status">{outcome.volume.filled.length} dolu hücre. Ölçek: senin belirttiğin piksel başına {outcome.volume.cellMm.toLocaleString("tr-TR")} mm.
+        Üç silüetle uyumlu en geniş hücre kümesi. Girintiler ve iç boşluklar kesin değildir.</p>
+      {!volume && <button type="button" className="astral-pill" onClick={() => {
+        if (reviewed.current !== outcome || applied.current) return;
+        ++revision.current;
+        applied.current = outcome.volume;
+        setVolume(outcome.volume); setLayer(0); setTrim(outcome.volume.height);
+      }}>Hacmi düzenlemeye aç</button>}
+    </>}
+    {volume && outcome?.kind === "ready" && <section aria-label="Yaklaşık hacim düzenleme">
+      <p>Hacimde {volume.filled.length} dolu hücre var.</p>
+      <label>Yükseklik katmanı: {layer + 1}
+        <input type="range" min={0} max={volume.height - 1} value={layer} onChange={event => setLayer(Number(event.currentTarget.value))} />
+      </label>
+      <svg viewBox={`0 0 ${volume.width} ${volume.depth}`} width="192" height="128" role="img" aria-label="Seçili katmanın yukarıdan görünüşü">
+        <rect width={volume.width} height={volume.depth} fill="#172334" />
+        {silhouetteLayer(volume, layer).map(({ x, z }) => <rect key={`${x}:${z}`} x={x} y={z} width="1" height="1" fill="#6ec2ed" />)}
+      </svg>
+      <label>Alttan başlayarak kalacak katman sayısı: {trim}
+        <input type="range" min={1} max={volume.height} value={trim} onChange={event => setTrim(Number(event.currentTarget.value))} />
+      </label>
+      <button type="button" className="astral-pill" onClick={() => {
+        if (reviewed.current !== outcome || applied.current !== volume) return;
+        const next = trimSilhouetteVolume(outcome.volume, trim);
+        if (!next) { setMessage("Bu kesim hacmi boş bırakır."); return; }
+        ++revision.current;
+        applied.current = next;
+        setVolume(next); setMessage("");
+      }}>Üst katman kesimini uygula</button>
+      <button type="button" className="astral-pill" onClick={() => {
+        if (reviewed.current !== outcome || applied.current !== volume) return;
+        ++revision.current;
+        applied.current = outcome.volume;
+        setVolume(outcome.volume); setTrim(outcome.volume.height); setMessage("");
+      }}>İlk hacme dön</button>
+      <button type="button" className="astral-pill" disabled={busy} onClick={() => void save(volume)}>Düzenlenen hacmi GLB olarak indir</button>
+    </section>}
+    {message && <p role="status">{message}</p>}
+  </details>;
+}

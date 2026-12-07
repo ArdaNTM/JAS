@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T05:06:27.938787+00:00",
-  "git_commit": "ca58c0bcecdd394fba29a303fd539d4687dc99eb",
+  "generated_at": "2026-12-07T05:38:33.682700+00:00",
+  "git_commit": "8a79a1953b0107f1baf242a9bc6d118af906fcec",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:a07e41d27613c3d1d4a9b747f7073755a7b999a9cbe2cef776efe33099311245",
-  "file_count": 751,
+  "release_digest": "sha256:887c79f9e879443a3744c9b4388c27e6bb063e5824caa5deeb0306fc40984e6c",
+  "file_count": 754,
   "files": [
     {
       "path": ".gitattributes",
@@ -422,7 +422,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "ec22681176cd2243c1dc97300ae91e33f7955ecd204be2d8a350848bf148319f"
+      "sha256": "f8b42324b872105d753951e564f96a0311190d1db3af57f586c945df473ecca8"
     },
     {
       "path": "aura-ui/src/components/LocalLampProject.tsx",
@@ -483,6 +483,10 @@
     {
       "path": "aura-ui/src/components/LocalRoutePreview.tsx",
       "sha256": "54fe0fafe357730fb00f40ba912e604cd3e7b692c5c3bd03d2745747d4c3dc8a"
+    },
+    {
+      "path": "aura-ui/src/components/LocalSilhouetteVolume.tsx",
+      "sha256": "54732ced68558dc93e245d1a87f492dff93072733a48fa76fb00ce79285aaedf"
     },
     {
       "path": "aura-ui/src/components/LocalStackedShelf.tsx",
@@ -921,6 +925,10 @@
       "sha256": "b81f93fe0daeb924dd17770431bb74c098101e256103ef2c6183548c983181bf"
     },
     {
+      "path": "aura-ui/src/spatial/orthographicSilhouette.ts",
+      "sha256": "72aac0416701ef191111b59cfa7d595e4a03d9937d950100de307849dc98e51f"
+    },
+    {
       "path": "aura-ui/src/spatial/orthographicStill.ts",
       "sha256": "a7bcf525a31e84caded28e52294da0176fe24122e59cc3e0704c34ad16e3948e"
     },
@@ -1007,6 +1015,10 @@
     {
       "path": "aura-ui/src/spatial/sceneInputOwnership.ts",
       "sha256": "ab7c87603626bdb7111ff844fcb7b9794d2aabe318f68ff4218b3e4e8b0bd6ed"
+    },
+    {
+      "path": "aura-ui/src/spatial/silhouetteVolumeMesh.ts",
+      "sha256": "2dc78d47680c3fdadd32ec2cdfc6bf0456389dbb20d2a88baaf056f893949732"
     },
     {
       "path": "aura-ui/src/spatial/stackedShelfBrief.ts",
