@@ -1,5 +1,5 @@
 import RoomDeskPlacement from "./RoomDeskPlacement";
-import { applyDeskPlacement, ORIGINAL_DESK, undoDeskPlacement, type DeskRevision, type DeskSide } from "./officeDeskRevision";
+import { applyDeskPlacement, ORIGINAL_DESK, reviewDeskPlacement, undoDeskPlacement, type DeskPlacementReview, type DeskRevision, type DeskSide } from "./officeDeskRevision";
 import LampCameraPathPanel from "./LampCameraPathPanel";
 import { lampDesignTitle, lampRenderStyle, lampSceneKey, resolveLampPartSelection, type LampPartId, type LampSceneState } from "./lampDesign";
 import { createSceneExportGate, type SceneExportTicket } from "../spatial/sceneExportGate";
@@ -303,6 +303,7 @@ const creativeExportNames: Record<CreativeModelId, string> = {
 };
 
 export type HologramControls = {
+  previewDesk: (side: DeskSide, expectedTarget: string) => "ready" | "unchanged" | "wrong-scene";
   perform: (action: HologramAction) => boolean;
   selectLampPart: (partId: LampPartId, expectedTarget: string, expectedRevision?: string) => boolean;
 };
@@ -363,13 +364,18 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const [handModeFor, setHandModeFor] = useState<string | null>(null);
   const [deskEdit, setDeskEdit] = useState<{ target: string; revision: DeskRevision } | null>(null);
   const office = creative === "room-v1" && roomStyle(target).layout === "office";
-  const deskRevision = office && deskEdit?.target === target ? deskEdit.revision : ORIGINAL_DESK;
-  useSceneExportCommit(() => { setDeskEdit(null); }, [active, target, modelId]);
-  const deskScope = useRef<{ target: string; revision: DeskRevision } | null>(null);
+  // Two openings of an identically named office must never share a proposal base.
+  const deskBase = useMemo<DeskRevision>(() => ({ ...ORIGINAL_DESK }), [active, modelId, target]);
+  const deskRevision = office && deskEdit?.target === target ? deskEdit.revision : deskBase;
+  const deskRequestCounter = useRef(0);
+  const [deskRequest, setDeskRequest] = useState<{ proposal: DeskPlacementReview | null; id: number } | null>(null);
+  const currentDeskRequest = deskRequest?.proposal?.base === deskRevision ? deskRequest : null;
+  useSceneExportCommit(() => { setDeskEdit(null); setDeskRequest(null); }, [active, target, modelId]);
+  const deskScope = useRef<{ target: string; revision: DeskRevision; requestId: number | null } | null>(null);
   useSceneExportCommit(() => {
-    deskScope.current = active && office ? { target, revision: deskRevision } : null;
+    deskScope.current = active && office ? { target, revision: deskRevision, requestId: deskRequest?.id ?? null } : null;
     return () => { deskScope.current = null; };
-  }, [active, office, target, deskRevision]);
+  }, [active, office, target, deskRevision, deskRequest?.id]);
   const sceneKey = toySceneState && modelId === toySceneState.modelId
     ? modelId + ":design:" + toyRobotSceneKey(toySceneState)
     : lampSceneState && modelId === lampSceneState.modelId
@@ -528,6 +534,13 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   modes.current = { exploded, thermal, wireframe, playing, speed, selected, flow, creativePartId: designPart?.id };
   useEffect(() => { invalidateScene.current(); }, [exploded, thermal, wireframe, playing, speed, selected, flow, designPart?.id]);
   useImperativeHandle(ref, () => ({
+    previewDesk(side, expectedTarget) {
+      const scope = deskScope.current;
+      if (!scope || scope.target !== expectedTarget || scope.revision !== deskRevision) return "wrong-scene";
+      const proposal = reviewDeskPlacement(scope.revision, side);
+      setDeskRequest({ proposal, id: ++deskRequestCounter.current });
+      return proposal ? "ready" : "unchanged";
+    },
     selectLampPart(partId, expectedTarget, expectedRevision) {
       if (lampSceneState && lampSceneKey(lampSceneState) !== expectedRevision) return false;
       const label = resolveLampPartSelection(active, modelId, target, partId, expectedTarget);
@@ -1130,19 +1143,20 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
             <ToyArmGlbExport key={sceneKey} target={target} sceneState={toySceneState} />}
           {active && !unavailable && creative === "toy-robot-v1" &&
             <ToyArmMotionPanel key={sceneKey} target={target} sceneState={toySceneState} />}
-          {active && office && <RoomDeskPlacement key={target} revision={deskRevision}
+          {active && office && <RoomDeskPlacement key={target + ":" + (deskRequest?.id ?? 0)} revision={deskRevision}
+            initialProposal={currentDeskRequest?.proposal ?? undefined}
             onApply={proposal => {
               const scope = deskScope.current;
-              if (scope?.target !== target || scope.revision !== proposal.base) return;
+              if (scope?.target !== target || scope.revision !== proposal.base || scope.requestId !== (deskRequest?.id ?? null)) return;
               setDeskEdit(previous => {
-                const current = previous?.target === target ? previous.revision : ORIGINAL_DESK;
+                const current = previous?.target === target ? previous.revision : deskBase;
                 const next = applyDeskPlacement(current, proposal);
                 return next === current ? previous : { target, revision: next };
               });
             }}
             onUndo={expected => {
               const scope = deskScope.current;
-              if (scope?.target !== target || scope.revision !== expected) return;
+              if (scope?.target !== target || scope.revision !== expected || scope.requestId !== (deskRequest?.id ?? null)) return;
               setDeskEdit(previous => previous?.target === target && previous.revision === expected
                 ? { target, revision: undoDeskPlacement(previous.revision) } : previous);
             }} />}
