@@ -601,6 +601,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     let disposed = false;
     const input = createSceneInputOwnership();
     input.setHandSuspended(handSuspended.current);
+    input.setWindowFocused(document.hasFocus());
 
     const scene = new THREE.Scene();
     scene.background = null;
@@ -833,7 +834,16 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       invalidateScene.current();
     };
 
-    window.addEventListener("blur", cancelPointer);
+    const onWindowBlur = () => {
+      if (input.setWindowFocused(false)) {
+        clearHandMotion();
+        paintHandCursor(null);
+      }
+      cancelPointer();
+    };
+    const onWindowFocus = () => { input.setWindowFocused(true); };
+    window.addEventListener("blur", onWindowBlur);
+    window.addEventListener("focus", onWindowFocus);
     canvas.addEventListener("pointerdown", down);
     canvas.addEventListener("pointermove", move);
     canvas.addEventListener("pointerup", up);
@@ -976,7 +986,8 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       if (meshReviewModel.current?.model === model) meshReviewModel.current = null;
       frames.dispose();
       discardDrawSample();
-      window.removeEventListener("blur", cancelPointer);
+      window.removeEventListener("blur", onWindowBlur);
+      window.removeEventListener("focus", onWindowFocus);
       cancelPointer();
       document.removeEventListener("visibilitychange", onVisibilityChange);
       reduced.removeEventListener("change", onMotionChange);
