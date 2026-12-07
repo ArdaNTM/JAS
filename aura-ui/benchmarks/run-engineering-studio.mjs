@@ -58,7 +58,7 @@ import { compareCreativePartBoxes, PART_BOX_TOLERANCE } from "../src/components/
 import { measureAssembledScene } from "../src/components/creativeSceneExtents.ts";
 import { LAMP_PARTS, lampDesignTitle, changeLamp, parseLampDesign, resolveLampPartSelection } from "../src/components/lampDesign.ts";
 import { toyRobotTitle, changeToyRobot, parseToyRobotDesign } from "../src/components/toyRobotDesign.ts";
-import { inspectToyArmBrief, parseToyArmChoice, parseToyArmOperation, resolveToyArmChoice, TOY_ARM_IDS } from "../src/components/toyArmOperation.ts";
+import { inspectToyArmBrief, parseToyArmChoice, parseToyArmOperation, parseToyArmPitch, resolveToyArmChoice, TOY_ARM_IDS } from "../src/components/toyArmOperation.ts";
 import { readToyRobotProject, serializeToyRobotProject } from "../src/components/toyRobotProject.ts";
 import { readLocalGlbModel } from "../src/spatial/localGlbPreview.ts";
 import { appendReviewedText, stageVoiceReview } from "../src/voice/reviewTranscript.ts";
@@ -72,6 +72,61 @@ const areaSet = new Set(["metin", "ses", "düzenleme", "montaj", "geometri", "g�
 const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 
 const cases = {
+  async "ES-012"() {
+    const input = "Sol kolu X ekseninde 15 derece döndür; sağ kola dokunma.";
+    const command = parseToyArmPitch(input);
+    assert.deepEqual(command, { kind: "set-shoulder-pitch", partId: TOY_ARM_IDS[0], angleDegrees: 15 });
+    const first = changeToyRobot(null, { kind: "new", color: "mavi" });
+    const prior = changeToyRobot(changeToyRobot(first, parseToyArmOperation("Sol kolu 20 derece kaldır")),
+      parseToyArmOperation("Sağ kolu 35 derece kaldır"));
+    const next = changeToyRobot(prior, command);
+    assert.deepEqual(next.current.arms, prior.current.arms);
+    assert.deepEqual(next.current.armPitch, { [TOY_ARM_IDS[0]]: 15, [TOY_ARM_IDS[1]]: 0 });
+    const undone = changeToyRobot(next, { kind: "undo" });
+    const project = serializeToyRobotProject(next);
+    assert.equal(JSON.parse(project).version, 2);
+    const reopened = await readToyRobotProject(new Blob([project]));
+    assert.deepEqual(reopened, { kind: "ready", history: next });
+    assert.equal(JSON.parse(serializeToyRobotProject(prior)).version, 1);
+    const old = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      async function snapshot(design) {
+        const bytes = await exportCreativeGlb(makeCreativeScene("toy-robot-v1", "", { modelId: "toy-robot-v1", design }));
+        const { scene } = await new GLTFLoader().parseAsync(bytes, "");
+        const snapshot = {};
+        const fixed = [];
+        scene.updateMatrixWorld(true);
+        scene.traverse(node => {
+          const id = node.userData.partId;
+          if (TOY_ARM_IDS.includes(id)) {
+            snapshot[id] = {
+              world: node.getWorldQuaternion(new Quaternion()), local: node.quaternion.clone(),
+              pivot: node.getWorldPosition(new Vector3()).toArray(),
+            };
+          }
+          if (node.isMesh && !TOY_ARM_IDS.includes(node.parent.userData.partId)) fixed.push(node.matrixWorld.toArray());
+        });
+        return { snapshot, fixed };
+      }
+      const baseline = await snapshot(prior.current);
+      const edited = await snapshot(reopened.history.current);
+      const restored = await snapshot(undone.current);
+      assert.deepEqual(restored, baseline);
+      const [left, right] = TOY_ARM_IDS;
+      const delta = edited.snapshot[left].world.clone().multiply(baseline.snapshot[left].world.clone().invert());
+      const expected = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 12);
+      assert.ok(delta.angleTo(expected) < 1e-6);
+      assert.deepEqual(edited.snapshot[right], baseline.snapshot[right]);
+      assert.deepEqual(edited.snapshot[left].pivot, baseline.snapshot[left].pivot);
+      assert.deepEqual(edited.fixed, baseline.fixed);
+      return { movedId: left, unchangedId: right, worldAxis: "X", pitchDegrees: 15, fixedMeshes: baseline.fixed.length,
+        priorSideRaise: [20, 35], sameShoulderPivot: true, undoRestoresGlb: true, editableVersion: 2 };
+    } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+  },
   async "ES-004"() {
     const intent = parseLampFinishBrief("Renkten söz etmeden mat gölgeli bir masa lambası tasarla.");
     assert.deepEqual(intent, { kind: "new", finish: "matte" });

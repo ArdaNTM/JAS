@@ -1,8 +1,8 @@
 import { parseStackedShelfBrief, type StackedShelf } from "./spatial/stackedShelfBrief";
 import OneWayRecordControl from "./components/OneWayRecordControl";
 import ContinuousListenControl from "./components/ContinuousListenControl";
-import { inspectToyArmBrief, parseToyArmChoice, resolveToyArmChoice,
-  type ToyArmId, type ToyArmOperation, type ToyArmQuestion } from "./components/toyArmOperation";
+import { inspectToyArmBrief, parseToyArmPitch, parseToyArmChoice, resolveToyArmChoice,
+  type ToyArmId, type ToyArmOperation, type ToyArmPitchOperation, type ToyArmQuestion } from "./components/toyArmOperation";
 import { ToyArmClarification } from "./components/ToyArmClarification";
 import { parseDecorativeReliefBrief, reliefTitle } from "./components/decorativeRelief";
 import AstralCore from "./components/AstralCore";
@@ -318,6 +318,10 @@ export default function App() {
   }, []);
   const [toyRobotHistory, setToyRobotHistory] = useState<ToyRobotHistory | null>(null);
   type ArmClarification = { revision: ToyRobotHistory; question: ToyArmQuestion };
+  type ToyPitchReview = { revision: ToyRobotHistory; operation: ToyArmPitchOperation };
+  const [toyPitchReview, setToyPitchReview] = useState<ToyPitchReview | null>(null);
+  const pendingToyPitch = useRef<ToyPitchReview | null>(null);
+  const activeToyPitch = useRef<ToyRobotHistory | null>(null);
   const [armQuestion, setArmQuestion] = useState<ArmClarification | null>(null);
   const pendingArm = useRef<ArmClarification | null>(null);
 
@@ -853,6 +857,8 @@ export default function App() {
     setArmQuestion(null);
   }, [openToyRevision, composerMode]);
   function clearArmQuestion() {
+    pendingToyPitch.current = null;
+    setToyPitchReview(null);
     pendingArm.current = null;
     setArmQuestion(null);
   }
@@ -873,6 +879,12 @@ export default function App() {
   }
 
   const blocked = systemState !== "idle" || sessionBusy;
+  const toyPitchScope = !blocked && !drawer && composerMode === "task" ? openToyRevision : null;
+  useLayoutEffect(() => {
+    activeToyPitch.current = toyPitchScope;
+    setToyPitchReview(null);
+    return () => { activeToyPitch.current = null; pendingToyPitch.current = null; };
+  }, [toyPitchScope]);
   const lampFinishScope = useMemo<LampFinishScope | null>(() => {
     if (blocked || drawer || composerMode !== "task" || mainView !== "hud") return null;
     if (!hologramTarget) return { kind: "empty" };
@@ -972,6 +984,21 @@ export default function App() {
       return;
     }
     const toyOpen = mainView === "hud" && hologramModelId === "toy-robot-v1" && Boolean(hologramTarget);
+    const pitch = parseToyArmPitch(text);
+    if (pitch) {
+      const current = activeToyPitch.current;
+      if (pitch === "invalid") setLocalSceneStatus("X ekseni için kolu ve −60 ile 60 arasında tam dereceyi belirt. Örnek: Sol kolu X ekseninde 15 derece döndür.");
+      else if (!current) setLocalSceneStatus("X ekseni dönüşü için önce yerel oyuncak robot taslağını aç.");
+      else if (changeToyRobot(current, pitch) === current) setLocalSceneStatus("Seçilen kol X ekseninde zaten bu açıda.");
+      else {
+        const review = { revision: current, operation: pitch };
+        pendingToyPitch.current = review;
+        setToyPitchReview(review);
+        setLocalSceneStatus("");
+      }
+      setCommand("");
+      return;
+    }
     const armOperation = inspectToyArmBrief(text);
     if (armOperation) {
       if (armOperation === "invalid") setLocalSceneStatus("Kol açısı için 0–60 arasında tam derece kullan. Örnek: Sol kolu 30 derece kaldır.");
@@ -1090,6 +1117,7 @@ export default function App() {
   }, [drawer, blocked, voiceReview]);
   const taskHandoffVisible = !voiceReview && voiceTaskDraft && composerMode === "task" && Boolean(command.trim());
   const localNavigationDraft = composerMode === "task" && Boolean(voiceHudShortcut(command));
+  const localToyPitchDraft = composerMode === "task" && Boolean(parseToyArmPitch(command));
   const localLampFinishDraft = composerMode === "task" && Boolean(parseLampFinishBrief(command));
   const localDeskDraft = composerMode === "task" && Boolean(parseDeskPlacementIntent(command));
   const micCapturing = voice.state === "recording" || voice.state === "starting";
@@ -1152,6 +1180,14 @@ export default function App() {
     setLocalSceneStatus("Lamba yüzeyi uygulandı. Renk ve ölçüler değişmedi.");
   }
 
+  function applyToyPitch(review: ToyPitchReview) {
+    if (pendingToyPitch.current !== review || activeToyPitch.current !== review.revision) return;
+    clearArmQuestion();
+    const next = changeToyRobot(review.revision, review.operation);
+    if (!next || next === review.revision) return;
+    setToyRobotHistory(next);
+    setLocalSceneStatus("Seçilen kolun X ekseni açısı güncellendi. Diğer kol değişmedi.");
+  }
   function setOpenLampArrangement(value: LampArrangement) {
     if (blocked || mainView !== "hud" || hologramModelId !== "lamp-v1" || !hologramTarget || !lampHistory) return;
     const next = changeLamp(lampHistory, { kind: "arrangement", value });
@@ -1360,6 +1396,11 @@ export default function App() {
         {armQuestion && armQuestion.revision === openToyRevision && composerMode === "task" &&
           <ToyArmClarification angle={armQuestion.question.angleDegrees} busy={blocked}
             onChoose={choosePendingArm} onCancel={() => { clearArmQuestion(); setLocalSceneStatus("Kol seçimi iptal edildi."); }} />}
+        {toyPitchReview && toyPitchReview.revision === toyPitchScope && <section className="astral-card" aria-label="Kolun X ekseni önerisi">
+          <p role="status">{toyPitchReview.operation.partId === "toy.arm.left" ? "Sol" : "Sağ"} kol: X ekseni açısı {toyPitchReview.operation.angleDegrees}°. Diğer kol ve yana kaldırma açısı değişmez.</p>
+          <button type="button" className="astral-pill" onClick={() => applyToyPitch(toyPitchReview)}>X ekseni dönüşünü uygula</button>
+          <button type="button" className="astral-pill" onClick={() => { if (pendingToyPitch.current === toyPitchReview) clearArmQuestion(); }}>Dönüşten vazgeç</button>
+        </section>}
         {localSceneStatus && <p className="astral-status" role="status">{localSceneStatus}</p>}
         <div className="astral-chips" role="group" aria-label="AURA ile ne yapmak istiyorsun?">
           <button type="button" className="astral-pill" aria-pressed={composerMode === "chat"}
@@ -1377,7 +1418,7 @@ export default function App() {
             }} />
           <ContinuousListenControl className="astral-pill" voice={continuousVoice} idleLabel="Sürekli dinle"
             blocked={blocked || duplexMicBusy || micCapturing || replay.active} />
-          <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localNavigationDraft ? "Yerel kısayolu aç" : localDeskDraft ? "Masa konumunu önizle" : localLampFinishDraft ? "Lamba yüzeyini önizle" : "Görevi gönder"}</button>
+          <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localNavigationDraft ? "Yerel kısayolu aç" : localDeskDraft ? "Masa konumunu önizle" : localLampFinishDraft ? "Lamba yüzeyini önizle" : localToyPitchDraft ? "Kol dönüşünü önizle" : "Görevi gönder"}</button>
         </form>
         {continuousVoice.starting && <p className="astral-status" role="status">Yerel dinleme hazırlanıyor. İstersen iptal edebilirsin.</p>}
         {continuousVoice.problem && <p className="astral-status" role="status">{continuousVoice.problem}</p>}
@@ -1385,7 +1426,7 @@ export default function App() {
           onCancel={plan => { if (pendingLampFinish.current === plan) clearLampFinish(); }} />}
         {composerMode === "task" && <LocalNavigationHelp />}
         <p id="aura-composer-key-help" className="astral-status">Enter gönderir. Shift + Enter yeni satır açar.</p>
-        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Gövde uzunluğunu 1,40 model birimi yap · Abajuru seç · Lambanın yüzeyini mat yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Sol kolu 30 derece kaldır · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
+        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Gövde uzunluğunu 1,40 model birimi yap · Abajuru seç · Lambanın yüzeyini mat yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Sol kolu 30 derece kaldır · Sol kolu X ekseninde 15 derece döndür · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
         {mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget && lampHistory && (
           <><LampArrangementControls arrangement={lampHistory.current.arrangement ?? "assembled"} blocked={blocked} onChange={setOpenLampArrangement} />
           <LampHorizontalSection key={lampSceneState ? lampSceneKey(lampSceneState) : hologramTarget} target={hologramTarget} blocked={blocked} lampSceneState={lampSceneState} />

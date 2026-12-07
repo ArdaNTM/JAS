@@ -14,6 +14,31 @@ const spokenAngles = new Map(Array.from({ length: MAX_TOY_ARM_ANGLE + 1 }, (_, v
   return [name, value];
 }));
 
+export type ToyArmPitchOperation = { kind: "set-shoulder-pitch"; partId: ToyArmId; angleDegrees: number };
+
+export function parseToyArmPitch(raw: string): ToyArmPitchOperation | "invalid" | null {
+  const text = normalizeDesignBrief(raw);
+  if (!/^(?:oyuncak robotun )?(?:(?:sol|sağ) )?(?:kolu|kolunu) x ekseninde\b/u.test(text)) return null;
+  if (raw.length > 120 || /[\r\n]/u.test(raw)) return "invalid";
+  const match = /^(?:oyuncak robotun )?(sol|sağ) (?:kolu|kolunu) x ekseninde (?:(eksi) )?(-?\d{1,2}|[a-zçğıöşü]+(?: [a-zçğıöşü]+)?) derece döndür(?:; (sol|sağ) kola dokunma)?$/u.exec(text);
+  if (!match || match[4] === match[1] || (match[2] && match[3].startsWith("-"))) return "invalid";
+  const amount = /^-?\d+$/u.test(match[3]) ? Number(match[3]) : spokenAngles.get(match[3]);
+  const degrees = amount === undefined ? Number.NaN : (match[2] ? -amount : amount);
+  if (!validToyArmPitch(degrees)) return "invalid";
+  return { kind: "set-shoulder-pitch", partId: match[1] === "sol" ? "toy.arm.left" : "toy.arm.right", angleDegrees: degrees || 0 };
+}
+
+export const validToyArmPitch = (degree: unknown): degree is number =>
+  typeof degree === "number" && Number.isInteger(degree) && Math.abs(degree) <= MAX_TOY_ARM_ANGLE;
+
+/** Pitch is around the authored shoulder-parent X axis. Keep the existing side raise independent. */
+export function changeToyArmPitch(current: ToyArmPose, operation: ToyArmPitchOperation): ToyArmPose {
+  const { kind, partId, angleDegrees } = operation;
+  if (kind !== "set-shoulder-pitch" || !TOY_ARM_IDS.includes(partId) || !validToyArmPitch(angleDegrees)
+    || current[partId] === angleDegrees) return current;
+  return { ...current, [partId]: angleDegrees };
+}
+
 /** Text is intent only: never evaluated as code or handed to a tool. */
 export type ToyArmQuestion = { kind: "choose-arm"; angleDegrees: number };
 

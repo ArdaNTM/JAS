@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T04:39:49.884250+00:00",
-  "git_commit": "8ea1e5a00e28b5547e4721a09206d85ae081aaef",
+  "generated_at": "2026-12-07T05:06:27.938787+00:00",
+  "git_commit": "ca58c0bcecdd394fba29a303fd539d4687dc99eb",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:3f53b315d3755adea5c3b689e56af534c5431d9f030780432820e8d919613ab4",
+  "release_digest": "sha256:a07e41d27613c3d1d4a9b747f7073755a7b999a9cbe2cef776efe33099311245",
   "file_count": 751,
   "files": [
     {
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "ecb824f53e3e83797028af67bcda5868318223002181a991e96f4c23b3c580fb"
+      "sha256": "381c7988f373963720941e2a19fba5b3a2178e970d27c2cc9e465550e49f2f91"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -246,7 +246,7 @@
     },
     {
       "path": "aura-ui/src/components/creativeScenes.ts",
-      "sha256": "754132e556ca6ff3b4424d5cb20df34f6650785b0c722246b123f95897c5e12a"
+      "sha256": "d5bfef968bec634294e1afbb70dd28a7018439dd56c8fc533c8176aa0ccde7c7"
     },
     {
       "path": "aura-ui/src/components/creativeStl.ts",
@@ -610,7 +610,7 @@
     },
     {
       "path": "aura-ui/src/components/toyArmAnimation.ts",
-      "sha256": "e6041c8efc246133eaafb1aada852d547695ba8ac95aa1fbd3ebb822d770b404"
+      "sha256": "2cac56a2a84c4f57d3853221363ffb215581d83a3d8f893455342b7b3d2fe60f"
     },
     {
       "path": "aura-ui/src/components/ToyArmClarification.tsx",
@@ -634,15 +634,15 @@
     },
     {
       "path": "aura-ui/src/components/toyArmOperation.ts",
-      "sha256": "59835f3e7d325cdea418d73a39fda6cd474beedb683792dd3e246a3cd64032d8"
+      "sha256": "31fd979002b68b798a771f8b395af491f9cd9ce2f504d3c29ad042bcba5fcfa6"
     },
     {
       "path": "aura-ui/src/components/toyRobotDesign.ts",
-      "sha256": "fb99a99c819fc46d89c71bef7d6b248555b54ea4423f2598fb0d5d29eacea9e9"
+      "sha256": "ebef9568975dacf5f3ee4e153490dcd558ed668b3c7d8c154276757770205819"
     },
     {
       "path": "aura-ui/src/components/toyRobotProject.ts",
-      "sha256": "a343af764a30547923fb865a4b0085879dd27fe0a50dafcf2c95acb3f50fc15d"
+      "sha256": "7ab9c6af457d176b4fd739240c35cadb6c096acb83da2eeff6398eb98a679bd9"
     },
     {
       "path": "aura-ui/src/components/toyShoulderAssembly.ts",

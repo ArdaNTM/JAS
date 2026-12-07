@@ -1,12 +1,12 @@
 import { DEFAULT_SHOULDER_WIDTH } from "./toyShoulderAssembly.ts";
-import { changeToyArmPose, DEFAULT_TOY_ARM_POSE, MAX_TOY_ARM_ANGLE, type ToyArmOperation, type ToyArmPose } from "./toyArmOperation.ts";
+import { changeToyArmPitch, changeToyArmPose, DEFAULT_TOY_ARM_POSE, MAX_TOY_ARM_ANGLE, type ToyArmOperation, type ToyArmPitchOperation, type ToyArmPose } from "./toyArmOperation.ts";
 import { boundedDesignScale, DESIGN_COLORS, isDesignColor, moveRevision, normalizeDesignBrief, recordRevision,
   startDesign, type DesignColor, type DesignHistory } from "./designRevision.ts";
 
-export type ToyRobot = Readonly<{ color: DesignColor; scale: number; arms: ToyArmPose; shoulderWidth?: number }>;
+export type ToyRobot = Readonly<{ color: DesignColor; scale: number; arms: ToyArmPose; armPitch?: ToyArmPose; shoulderWidth?: number }>;
 export type ToyRobotSceneState = Readonly<{ modelId: "toy-robot-v1"; design: ToyRobot }>;
 
-type RobotCommand = ToyArmOperation | { kind: "new" | "color"; color: DesignColor } | { kind: "scale"; delta: number } | { kind: "undo" | "redo" };
+type RobotCommand = ToyArmOperation | ToyArmPitchOperation | { kind: "new" | "color"; color: DesignColor } | { kind: "scale"; delta: number } | { kind: "undo" | "redo" };
 export type ToyRobotHistory = DesignHistory<ToyRobot>;
 
 export function parseToyRobotDesign(raw: string): RobotCommand | null {
@@ -33,26 +33,34 @@ export function changeToyRobot(history: ToyRobotHistory | null, command: RobotCo
     const arms = changeToyArmPose(current.arms, command);
     return arms === current.arms ? history : recordRevision(history, { ...current, arms });
   }
+  if (command.kind === "set-shoulder-pitch") {
+    const pitch = current.armPitch ?? DEFAULT_TOY_ARM_POSE;
+    const updated = changeToyArmPitch(pitch, command);
+    if (updated === pitch) return history;
+    const { armPitch: _previous, ...rest } = current;
+    return recordRevision(history, Object.values(updated).some(Boolean) ? { ...rest, armPitch: updated } : rest);
+  }
   if (command.kind !== "scale") return history;
   const scale = boundedDesignScale(current.scale, command.delta);
   return scale === null || scale === current.scale ? history : recordRevision(history, { ...current, scale });
 }
 
-export const toyRobotTitle = ({ color, scale, arms }: ToyRobot) => {
+export const toyRobotTitle = ({ color, scale, arms, armPitch }: ToyRobot) => {
   const left = arms["toy.arm.left"], right = arms["toy.arm.right"];
-  return `Oyuncak robot · ${color} · ölçek %${scale}` + (left || right ? ` · sol kol ${left}° · sağ kol ${right}°` : "");
+  return `Oyuncak robot · ${color} · ölçek %${scale}` + (left || right ? ` · sol kol ${left}° · sağ kol ${right}°` : "")
+    + (armPitch ? ` · X ekseni: sol ${armPitch["toy.arm.left"]}° · sağ ${armPitch["toy.arm.right"]}°` : "");
 };
 
 // Renderer input for new edits comes from the same immutable revision as the
 // heading, but does not parse the heading. The key invalidates stale scene UI.
-export function toyRobotSceneKey({ design: { color, scale, arms, shoulderWidth = DEFAULT_SHOULDER_WIDTH } }: ToyRobotSceneState) {
-  return `${color}:${scale}:${arms["toy.arm.left"]}:${arms["toy.arm.right"]}:${shoulderWidth}`;
+export function toyRobotSceneKey({ design: { color, scale, arms, armPitch, shoulderWidth = DEFAULT_SHOULDER_WIDTH } }: ToyRobotSceneState) {
+  return `${color}:${scale}:${arms["toy.arm.left"]}:${arms["toy.arm.right"]}:${shoulderWidth}:${armPitch?.["toy.arm.left"] ?? 0}:${armPitch?.["toy.arm.right"] ?? 0}`;
 }
 
 export function toyRobotRenderStyle(target: string, sceneState?: ToyRobotSceneState) {
   if (sceneState) {
-    const { color, scale, arms, shoulderWidth = DEFAULT_SHOULDER_WIDTH } = sceneState.design;
-    return { color: DESIGN_COLORS[color], scale: scale / 100, arms, shoulderWidth };
+    const { color, scale, arms, armPitch, shoulderWidth = DEFAULT_SHOULDER_WIDTH } = sceneState.design;
+    return { color: DESIGN_COLORS[color], scale: scale / 100, arms, shoulderWidth, ...(armPitch ? { armPitch } : {}) };
   }
   // Existing projections and older preview targets may only carry a label.
   const match = /^Oyuncak robot · (mavi|kırmızı|yeşil|sarı|beyaz) · ölçek %(\d{2,3})(?: · sol kol (\d{1,2})° · sağ kol (\d{1,2})°)?$/.exec(target);
