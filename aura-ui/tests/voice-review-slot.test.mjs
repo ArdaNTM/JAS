@@ -106,3 +106,50 @@ test("production capture controls stop current work even when review blocks new 
   assert.match(app, /<ContinuousListenControl[^>]+blocked=\{blocked \|\| Boolean\(voiceReview\)/);
   assert.match(app, /conversationStartBlocked=\{blocked \|\| Boolean\(voiceReview\)/);
 });
+
+test("the production review recovers a fitting Turkish excerpt from an overlong voice transcript", () => {
+  const opening = "Önceki açıklama. ".repeat(310);
+  const oldPart = "Çarşamba için not bırak.";
+  const selected = "Perşembe için not bırak.\nÇağrı özeti taslakta kalsın.";
+  const pending = { source: "continuous", text: opening + oldPart };
+  const draft = { chat: "Dolu ".repeat(800), task: "Önceki görev" };
+  const insertions = [];
+  const renderReview = component("VoiceTranscriptReview", parts);
+  const handoff = component("VoiceSelectionHandoff", { "../voice/reviewTranscript": reviewed });
+  const render = () => renderReview({
+    pending, chatDraft: draft.chat, taskDraft: draft.task, blocked: false,
+    onChat() { assert.fail("overlong review must not go into chat"); },
+    onTask() { assert.fail("overlong review must not go into tasks"); },
+    onSelection(destination, text) {
+      insertions.push([destination, text]);
+      draft[destination] = reviewed.appendReviewedText(draft[destination], text);
+      return true;
+    },
+  });
+  const editor = () => find(render(), node => node.type === "textarea").props;
+  const buttons = label => find(render(), node => node.type === "button" && node.props.children === label).props;
+  const partButtons = label => {
+    const control = find(render(), node => node.type === stub.default && "selection" in node.props);
+    return find(handoff(control.props), node => node.type === "button" && node.props.children === label).props;
+  };
+  const correction = opening + selected;
+  editor().onChange({ currentTarget: { value: correction } });
+  assert.equal(buttons("Sohbete ekle").disabled, true);
+  assert.equal(buttons("Görev taslağına ekle").disabled, true);
+  assert.match(JSON.stringify(render()), /Sığan bir bölüm seçebilir/);
+  const select = (selectionStart, selectionEnd) =>
+    editor().onSelect({ currentTarget: { value: correction, selectionStart, selectionEnd } });
+  select(0, correction.length);
+  assert.equal(partButtons("Seçili bölümü görev taslağına ekle").disabled, true);
+  select(opening.length, correction.length);
+  assert.equal(partButtons("Seçili bölümü sohbete ekle").disabled, true);
+  const task = partButtons("Seçili bölümü görev taslağına ekle");
+  assert.equal(task.disabled, false);
+  assert.deepEqual(insertions, []);
+  task.onClick();
+  assert.deepEqual(insertions, [["task", selected]]);
+  assert.equal(draft.task, "Önceki görev\n" + selected);
+  assert.equal(editor().value, correction);
+  assert.equal(partButtons("Seçili bölümü görev taslağına ekle").disabled, true);
+  assert.match(JSON.stringify(render()), /Seçili bölüm görev taslağına eklendi.*Gönderilmedi/);
+});
