@@ -14,7 +14,8 @@ export type ReplayRetryPreview = Readonly<{
 }>;
 
 type ReplayState = "idle" | "preparing" | "playing" | "error";
-type ReplaySession = { abort: AbortController; player: OrderedAudioPlayback; reply: object };
+type ReplayChapter = { pauseRequested: boolean };
+type ReplaySession = { abort: AbortController; player: OrderedAudioPlayback; reply: object; chapter: ReplayChapter | null };
 type ReplayPosition = { reply: object; chunks: readonly string[]; bounded: boolean; start: number; next: number; paused?: boolean };
 
 /** Replay only a deliberately selected response, without model inference or microphone capture. */
@@ -22,6 +23,7 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
   const [state, setState] = useState<ReplayState>("idle");
   const [message, setMessage] = useState("");
   const ref = useRef<ReplaySession | null>(null);
+  const [chapterControl, setChapterControl] = useState<{ chapter: ReplayChapter; pending: boolean } | null>(null);
   const scopeRef = useRef({ allowed, reply });
   scopeRef.current = { allowed, reply };
   const inScope = (expected: object) => scopeRef.current.allowed && scopeRef.current.reply === expected;
@@ -41,6 +43,7 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
     if (!ref.current && !failed.current) return;
     clearFailure();
     release();
+    setChapterControl(null);
     setState("idle");
     setMessage("Seslendirme durduruldu.");
   }, [release, clearFailure]);
@@ -78,8 +81,8 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
     const { bounded, start } = position;
     const remaining = position.chunks.slice(position.next);
     const chunks = singleChapter ? remaining.slice(0, 1) : remaining;
-    let next = position.next;
-    const session: ReplaySession = { abort: new AbortController(), player: new OrderedAudioPlayback(), reply: position.reply };
+    let next = position.next, parked = false;
+    const session: ReplaySession = { abort: new AbortController(), player: new OrderedAudioPlayback(), reply: position.reply, chapter: null };
     ref.current = session;
     const current = () => ref.current === session && !session.abort.signal.aborted && inScope(session.reply);
     setState("preparing");
@@ -98,12 +101,21 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
           const bytes = Uint8Array.from(atob(audio.audio_base64), character => character.charCodeAt(0));
           return session.player.enqueue(new Blob([bytes], { type: audio.mime_type }), () => {
             if (!current()) return;
+            if (next + 1 < position.next + chunks.length) {
+              const chapter = { pauseRequested: false };
+              session.chapter = chapter;
+              setChapterControl({ chapter, pending: false });
+            }
             scheduled();
             setState("playing");
             setMessage(`Bölüm ${start + next + 1} seslendiriliyor.${limitMessage}`);
           }, rate, { shouldStart: current, failOnInterruption: true, replayPreparation: { signal: session.abort.signal } });
         }, current, count => {
           next = position.next + count;
+          parked = Boolean(session.chapter?.pauseRequested);
+          session.chapter = null;
+          setChapterControl(null);
+          if (parked) return false;
           if (next < position.next + chunks.length) {
             setState("preparing");
             setMessage(`Bölüm ${start + next + 1} hazırlanıyor.${limitMessage}`);
@@ -111,7 +123,7 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
         });
         if (current()) {
           setState("idle");
-          if (singleChapter && next < position.chunks.length) {
+          if ((parked || singleChapter) && next < position.chunks.length) {
             const continuation = { ...position, next, paused: true };
             failed.current = continuation;
             setFailedPosition(continuation);
@@ -133,6 +145,7 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
       } finally {
         if (ref.current === session) {
           ref.current = null;
+          setChapterControl(null);
           if (!inScope(session.reply)) { setState("idle"); setMessage(""); }
         }
         session.abort.abort();
@@ -154,6 +167,16 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
     if (retryAvailable && position && position === failedPosition &&
       (!singleChapter || (!position.paused && position.next + 1 < position.chunks.length))) run(position, rate, singleChapter);
   }
+  function pauseAfterChapter() {
+    const session = ref.current;
+    if (!session || !chapterControl || chapterControl.chapter !== session.chapter ||
+      session.chapter.pauseRequested || !inScope(session.reply)) return;
+    session.chapter.pauseRequested = true;
+    setChapterControl({ chapter: session.chapter, pending: true });
+    setMessage("Bu bölüm bitince seslendirme duraklatılacak.");
+  }
+  const pauseAvailable = Boolean(allowed && reply && ref.current?.reply === reply && chapterControl);
   return { state, message, play, stop, retry, retryAvailable, retryPreview,
+    pauseAfterChapter, pauseAvailable, pausePending: pauseAvailable && Boolean(chapterControl?.pending),
     retryContinues: Boolean(failedPosition?.next), active: state === "preparing" || state === "playing" };
 }
