@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld("auraDesktop", {
   hudPublishPanel: (panel) => ipcRenderer.invoke("aura-hud-publish-panel", panel),
   hudUpdatePanel: (id, media) => ipcRenderer.invoke("aura-hud-update-panel", id, media),
   hudMovePanel: (id, displayId) => ipcRenderer.invoke("aura-hud-move-panel", id, displayId),
+  hudNudgePanel: (id, direction) => ipcRenderer.invoke("aura-hud-nudge-panel", id, direction),
   hudDismissPanel: (id) => ipcRenderer.invoke("aura-hud-dismiss-panel", id),
   hudSetRegions: (regions, displayRevision) => ipcRenderer.invoke("aura-hud-set-regions", regions, displayRevision),
   hudDragStart: (id) => ipcRenderer.invoke("aura-hud-drag-start", id),

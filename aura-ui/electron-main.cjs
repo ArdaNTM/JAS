@@ -483,6 +483,23 @@ ipcMain.handle("aura-hud-move-panel", (event, id, targetId) => {
   broadcastScene();
   return true;
 });
+// Fixed same-display steps make positioning available without pointer capture.
+ipcMain.handle("aura-hud-nudge-panel", (event, id, direction) => {
+  const source = owner(event);
+  if (!HUD_MODE || !hudInteractive || source === null || hudDrag ||
+      typeof id !== "string") return "unavailable";
+  const delta = direction === "left" ? [-24, 0] : direction === "right" ? [24, 0]
+    : direction === "up" ? [0, -24] : direction === "down" ? [0, 24] : null;
+  if (!delta) return "unavailable";
+  const panel = hudPanels.find(p => p.id === id && p.displayId === source);
+  const display = displays().find(d => d.id === source);
+  if (!panel || !display) return "unavailable";
+  const next = fitHudPanel(panel.x + delta[0], panel.y + delta[1], display);
+  if (next.x === panel.x && next.y === panel.y) return "edge";
+  Object.assign(panel, next);
+  broadcastScene();
+  return "moved";
+});
 ipcMain.handle("aura-hud-set-regions", (event, regions, displayRevision) => {
   const source = owner(event);
   if (!HUD_MODE || source === null || !Array.isArray(regions)) return false;

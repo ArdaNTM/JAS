@@ -23,6 +23,8 @@ type Panel = {
   id: string; displayId: number; x: number; y: number;
   title: string; kind: string; copy: string; media: MediaAsset | null;
 };
+const panelDirections = [["left", "Sola"], ["right", "Sağa"], ["up", "Yukarı"], ["down", "Aşağı"]] as const;
+type PanelDirection = typeof panelDirections[number][0];
 type DisplayChoice = { id: number; number: number; primary: boolean };
 type ScreenArea = { x: number; y: number; width: number; height: number };
 type Scene = {
@@ -41,6 +43,7 @@ type HUDDesktop = {
   hudPublishPanel?: (panel: { title: string; kind: string; copy?: string }) => Promise<string | null>;
   hudUpdatePanel?: (id: string, media: MediaAsset) => Promise<boolean>;
   hudMovePanel?: (id: string, displayId: number) => Promise<boolean>;
+  hudNudgePanel?: (id: string, direction: PanelDirection) => Promise<"moved" | "edge" | "unavailable">;
   hudDismissPanel?: (id: string) => Promise<boolean>;
   hudSetRegions?: (regions: Region[], displayRevision: number) => Promise<boolean>;
   hudDragStart?: (id: string) => Promise<boolean>;
@@ -386,6 +389,19 @@ export default function HudOverlay() {
     : trusted.remaining <= 0 ? "depleted" : null;
   const activeSession = inactiveReason ? null : trusted;
   const [panelNotice, setPanelNotice] = useState("");
+  async function nudgePanel(panel: Panel, direction: PanelDirection) {
+    if (!scene?.interactive || scene.displayId !== panel.displayId ||
+        pendingPanelActions.current.has(panel.id)) return;
+    pendingPanelActions.current.add(panel.id);
+    setPanelNotice("");
+    try {
+      const result = await window.auraDesktop?.hudNudgePanel?.(panel.id, direction);
+      setPanelNotice(result === "moved" ? `${panel.title} panelinin konumu değişti.`
+        : result === "edge" ? `${panel.title} paneli bu yönde ekranın çalışma alanı sınırında.`
+        : "Panelin konumu değiştirilemedi.");
+    } catch { setPanelNotice("Panelin konumu değiştirilemedi."); }
+    finally { pendingPanelActions.current.delete(panel.id); }
+  }
   async function panelAction(event: ReactMouseEvent<HTMLButtonElement>, panel: Panel, targetId?: number) {
     const target = scene?.otherDisplays?.find(display => display.id === targetId);
     if (!scene?.interactive || scene.displayId !== panel.displayId || pendingPanelActions.current.has(panel.id) ||
@@ -469,6 +485,14 @@ export default function HudOverlay() {
           event.preventDefault();
           jumpButton.current.focus();
         }}>{panel.title}</h2>
+      {scene?.interactive && window.auraDesktop?.hudNudgePanel &&
+        <details className="hud-panel-displays">
+          <summary>Bu ekranda konumu değiştir</summary>
+          <div className="hud-panel-directions" role="group" aria-label={panel.title + " panelinin konumu"}>
+            {panelDirections.map(([direction, label]) => <button key={direction} type="button"
+              onClick={() => void nudgePanel(panel, direction)}>{label}</button>)}
+          </div>
+        </details>}
       {scene?.interactive && panel.kind !== "game" && panel.kind !== "hologram" &&
         !!scene.otherDisplays?.length && window.auraDesktop?.hudMovePanel &&
         <details className="hud-panel-displays">
