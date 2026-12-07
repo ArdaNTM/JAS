@@ -16,11 +16,11 @@ export async function exportToyArmClip(target: string, sceneState: ToyRobotScene
   const tracks = motions.map(motion => {
     const shoulder = scene.getObjectByName(motion.label);
     if (!shoulder || shoulder.userData.partId !== motion.id) throw new Error("Seçilen oyuncak omzu bulunamadı.");
-    const start = shoulder.quaternion.toArray();
-    const end = new Quaternion().setFromEuler(new Euler(shoulder.rotation.x, 0, motion.sign * motion.end * Math.PI / 180, "XYZ")).toArray();
-    return new QuaternionKeyframeTrack(shoulder.uuid + ".quaternion",
-      motion.delay ? [0, motion.delay, seconds] : [0, seconds],
-      motion.delay ? [...start, ...start, ...end] : [...start, ...end]);
+    const times = motion.keyframes.map(frame => frame.at);
+    const rotations = motion.keyframes.flatMap((frame, index) => index === 0 ? shoulder.quaternion.toArray()
+      : new Quaternion().setFromEuler(new Euler(shoulder.rotation.x, 0,
+        motion.sign * frame.angle * Math.PI / 180, "XYZ")).toArray());
+    return new QuaternionKeyframeTrack(shoulder.uuid + ".quaternion", times, rotations);
   });
   return exportCreativeGlb(scene, [new AnimationClip("Oyuncak omuz hareketi", seconds, tracks)]);
 }

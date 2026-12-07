@@ -37,6 +37,10 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
     source: "front-mask", projectedPixels: [6, 5], projectedMm: [15, 12.5], scaleMmPerPixel: 2.5,
     identicalInputWithDifferentFixtureRearPlanesMm: [5, 12.5], unknownBackAndDepth: true, noMmWithoutScale: true,
   });
+  assert.deepEqual(report.results.find(t => t.id === "ES-041").actual, {
+    movedId: "toy.arm.left", fixedId: "toy.arm.right", keyframeSeconds: [0, .5, 1], sampledSeconds: [0, .25, .5, .75, 1],
+    observedDegrees: [20, 37.5, 55, 42.5, 30], localXPitchDegrees: 15, pivotFixed: true, oppositeShoulderFixed: true,
+  });
   const silhouetteProject = report.results.find(t => t.id === "ES-093").actual;
   assert.equal(silhouetteProject.cellMm, 2.5);
   assert.ok(silhouetteProject.fileBytes > 0 && silhouetteProject.fileBytes <= 3072 && silhouetteProject.unchangedSourceMasks);
@@ -145,8 +149,8 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.deepEqual(report.results.find(t => t.id === "ES-022").actual, {
     capAreasMm2: [3650, 3650], triangles: 60, openEdges: 0, openHoles: 2, faultyFixture: { normals: 1, zeroArea: 1 },
   });
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 72);
-  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 20);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 73);
+  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 19);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");

@@ -89,3 +89,92 @@ test("two authored GLB channels preserve independent start waits and match the l
     mixer.update(1); assert.deepEqual(angles(), [-60, 45]);
   } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
 });
+
+test("production event handlers require exact interior frame review and reject closed or replaced work", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { default: ts } = await import("typescript");
+  const raw = readFileSync(new URL("../src/components/ToyArmMotionPanel.tsx", import.meta.url), "utf8");
+  const { outputText } = ts.transpileModule(raw, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } });
+  const slots = [];
+  let i = 0, rerender, layout, cleanup, planned, modelCalls = 0;
+  const react = {
+    useRef(initial) { const n = i++; return slots[n] ??= { current: initial }; },
+    useState(initial) { const n = i++; if (!(n in slots)) slots[n] = typeof initial === "function" ? initial() : initial;
+      return [slots[n], next => {
+        const value = typeof next === "function" ? next(slots[n]) : next;
+        if (!Object.is(slots[n], value)) { slots[n] = value; rerender = true; }
+      }]; },
+    useLayoutEffect(effect, [scope]) { if (planned !== scope) layout = () => { cleanup?.(); cleanup = effect(); planned = scope; }; },
+  };
+  const jsx = (type, props) => ({ type, props });
+  const deps = { react, "react/jsx-runtime": { jsx, jsxs: jsx }, "./toyArmMotion": { planToyArmClip, previewToyArmAngle },
+    "./toyArmOperation": { TOY_ARM_IDS: ["toy.arm.left", "toy.arm.right"] },
+    "./toyArmAnimation": { exportToyArmClip(_target, _state, channels, duration) {
+      modelCalls++;
+      assert.equal(channels["toy.arm.right"].interior.angle, 52);
+      assert.equal(duration, 2);
+      return new Promise(() => {}); // Selection/close must not depend on exporter completion.
+    } } };
+  const mod = { exports: {} };
+  new Function("require", "module", "exports", outputText)(path => { assert.ok(deps[path], path); return deps[path]; }, mod, mod.exports);
+  function render(target = "Oyuncak robot") {
+    let n = 0, node;
+    do {
+      assert.ok(n++ < 15);
+      i = 0; rerender = false; layout = undefined;
+      node = mod.exports.default({ target });
+      node.props.ref.current ??= { open: true };
+    } while (rerender);
+    layout?.();
+    return node;
+  }
+  const text = node => Array.isArray(node) ? node.map(text).join("") : node?.props ? text(node.props.children)
+    : (typeof node === "string" || typeof node === "number" ? String(node) : "");
+  function find(node, predicate) {
+    if (Array.isArray(node)) return node.map(child => find(child, predicate)).find(Boolean);
+    return node?.props && (predicate(node) ? node : find(node.props.children, predicate));
+  }
+  const button = (node, label) => find(node, n => n.type === "button" && text(n) === label);
+  const title = "Hareketli modeli GLB olarak indir", review = "Anahtar kareleri onayla";
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  try {
+    let view = render();
+    const checkbox = find(view, n => n.type === "label" && text(n).includes("Sağ kol için ara anahtar kare"));
+    find(checkbox, n => n.type === "input").props.onChange({ currentTarget: { checked: true } });
+    view = render();
+    assert.equal(button(view, title).props.disabled, true);
+    assert.match(text(view), /0,5 sn: 45°/);
+    button(view, title).props.onClick();
+    await tick();
+    assert.equal(modelCalls, 0);
+    button(view, review).props.onClick();
+    view = render();
+    const oldExport = button(view, title).props.onClick;
+    assert.equal(button(view, title).props.disabled, false);
+    find(view, n => n.props["aria-label"] === "Sağ kol ara kare açısı").props.onChange({ currentTarget: { valueAsNumber: 52 } });
+    view = render();
+    oldExport();
+    await tick();
+    assert.equal(button(view, title).props.disabled, true);
+    assert.equal(modelCalls, 0);
+    assert.match(text(view), /0,5 sn: 52°/);
+    button(view, review).props.onClick();
+    view = render();
+    const next = button(view, title).props.onClick;
+    view.props.ref.current.open = false;
+    view.props.onToggle({ currentTarget:{ open:false } });
+    next();
+    await tick();
+    assert.equal(modelCalls, 0);
+    view.props.ref.current.open = true;
+    view = render();
+    button(view, review).props.onClick();
+    view = render();
+    button(view, title).props.onClick();
+    await tick();
+    assert.equal(modelCalls, 1);
+    render("Başka oyuncak robot");
+    view = render("Başka oyuncak robot");
+    assert.equal(button(view, title).props.disabled, true);
+  } finally { cleanup?.(); }
+});

@@ -1,3 +1,5 @@
+import { exportToyArmClip } from "../src/components/toyArmAnimation.ts";
+import { planToyArmClip, previewToyArmAngle } from "../src/components/toyArmMotion.ts";
 import { readSilhouetteProject, serializeSilhouetteProject } from "../src/spatial/silhouetteVolumeProject.ts";
 import { measureFrontSilhouette, parseSilhouetteScale, readSilhouettePng, reconstructSilhouettes, trimSilhouetteVolume } from "../src/spatial/orthographicSilhouette.ts";
 import { makeSilhouetteVolumeMesh } from "../src/spatial/silhouetteVolumeMesh.ts";
@@ -38,7 +40,7 @@ import { confirmPedestalMargin, parsePedestalMarginCommand, previewPedestalMargi
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
-import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, Quaternion, Raycaster, Vector3 } from "three";
+import { AnimationMixer, Euler, LoopOnce, Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, Quaternion, Raycaster, Vector3 } from "three";
 import { designDeskShelf, makeDeskShelf, reviewDeskShelfDimensions, SAMPLE_SHELF } from "../src/spatial/deskShelf.ts";
 import { confirmShelfDimensionCommand, parseShelfDimensionCommand, previewShelfDimensionCommand } from "../src/spatial/deskShelfCommand.ts";
 import { applyDeskShelfProject, previewDeskShelfProject, saveDeskShelfProject } from "../src/spatial/deskShelfProject.ts";
@@ -76,6 +78,60 @@ const areaSet = new Set(["metin", "ses", "düzenleme", "montaj", "geometri", "g�
 const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 
 const cases = {
+  async "ES-041"() {
+    const id = TOY_ARM_IDS[0], untouched = TOY_ARM_IDS[1];
+    let design = changeToyRobot(null, { kind: "new", color: "mavi" });
+    for (const command of [parseToyArmOperation("Sol kolu 20 derece kaldır"),
+      parseToyArmOperation("Sağ kolu 35 derece kaldır"), parseToyArmPitch("Sol kolu X ekseninde 15 derece döndür; sağ kola dokunma.")]) {
+      assert.ok(command);
+      design = changeToyRobot(design, command);
+    }
+    const sceneState = { modelId: "toy-robot-v1", design: design.current };
+    const channel = { end: 30, delay: 0, interior: { at: .5, angle: 55 } };
+    const channels = { [id]: channel };
+    const times = [0, .25, .5, .75, 1], expected = [20, 37.5, 55, 42.5, 30];
+    assert.deepEqual(design.current.armPitch, { [id]: 15, [untouched]: 0 });
+    const plan = planToyArmClip("", sceneState, channels, 1);
+    assert.deepEqual(plan.map(t => t.id), [id]);
+    assert.deepEqual(times.map(t => previewToyArmAngle(plan[0], t)), expected);
+    for (const interior of [{ at: 0, angle: 55 }, { at: 1, angle: 55 }, { at: .5, angle: 61 }]) {
+      assert.equal(planToyArmClip("", sceneState, { [id]: { ...channel, interior } }, 1), null);
+    }
+    const old = globalThis.FileReader;
+    globalThis.FileReader = class {
+      readAsArrayBuffer(blob) { void blob.arrayBuffer().then(value => { this.result = value; this.onloadend?.(); }); }
+    };
+    try {
+      const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+      const { scene, animations } = await new GLTFLoader().parseAsync(await exportToyArmClip("", sceneState, channels, 1), "");
+      const [clip] = animations;
+      assert.equal(clip.duration, 1);
+      assert.equal(clip.tracks.length, 1);
+      assert.deepEqual([...clip.tracks[0].times], [0, .5, 1]);
+      let selected, other;
+      scene.traverse(node => { if (node.userData.partId === id) selected = node; if (node.userData.partId === untouched) other = node; });
+      assert.ok(selected && other);
+      const opposite = other.quaternion.clone();
+      const pivot = selected.getWorldPosition(new Vector3());
+      const mixer = new AnimationMixer(scene);
+      const action = mixer.clipAction(clip).setLoop(LoopOnce, 1);
+      action.clampWhenFinished = true;
+      action.play();
+      const sampled = [];
+      for (const [i, t] of times.entries()) {
+        mixer.update(i ? t - times[i-1] : 0);
+        const q = new Quaternion().setFromEuler(new Euler(Math.PI / 12, 0, -expected[i] * Math.PI / 180, "XYZ"));
+        assert.ok(selected.quaternion.angleTo(q) < .001);
+        assert.ok(other.quaternion.angleTo(opposite) < .001);
+        assert.ok(selected.getWorldPosition(new Vector3()).distanceTo(pivot) < 1e-6);
+        const angle = new Euler().setFromQuaternion(selected.quaternion).z;
+        sampled.push(Math.round(-angle * 1800 / Math.PI) / 10);
+      }
+      assert.deepEqual(sampled, expected);
+      return { movedId: id, fixedId: untouched, keyframeSeconds: [0, .5, 1], sampledSeconds: times, observedDegrees: sampled,
+        localXPitchDegrees: 15, pivotFixed: true, oppositeShoulderFixed: true };
+    } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+  },
   async "ES-037"() {
     // Two decorative cup profiles agree in X/Y but occupy different Z ranges.
     // Reconstruct neither: project source cells first, then feed only real PNGs to the product.

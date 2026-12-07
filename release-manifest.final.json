@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T07:07:27.038602+00:00",
-  "git_commit": "40c0c0a83195da46122f08d03ce9e898634eb7f6",
+  "generated_at": "2026-12-07T07:38:22.264712+00:00",
+  "git_commit": "1702dcc1f7195a9d49111b2ba2966970cdbcfeb5",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:f4cfc7607ac1d7287092f91770558abe7d604a93777e92273a06dc2956b6bc38",
+  "release_digest": "sha256:df3d2f606d2e0f81a2dbc91ea16fc3477864212eac842defb08041541d1a514c",
   "file_count": 756,
   "files": [
     {
@@ -614,7 +614,7 @@
     },
     {
       "path": "aura-ui/src/components/toyArmAnimation.ts",
-      "sha256": "2cac56a2a84c4f57d3853221363ffb215581d83a3d8f893455342b7b3d2fe60f"
+      "sha256": "1802fbe922ca1ad082ea6261c77a475dc0d388d243a0245473fa5df3c90d2398"
     },
     {
       "path": "aura-ui/src/components/ToyArmClarification.tsx",
@@ -630,11 +630,11 @@
     },
     {
       "path": "aura-ui/src/components/toyArmMotion.ts",
-      "sha256": "5badd3cabf51894d018d4fab5e67cc738bd89c002133afcd45035c7a148825a4"
+      "sha256": "296695a7167a1c35e8b9715256c5dbe22c4e578906d6af026736d06bf62865e6"
     },
     {
       "path": "aura-ui/src/components/ToyArmMotionPanel.tsx",
-      "sha256": "3f873bc16b8dd4e336dc77fac19605b822753527058c0a221097973692bffb84"
+      "sha256": "22c7c29f974b2dabef9028f21d9f20ce2a3c1382dafc2173fc95c1defcc2039c"
     },
     {
       "path": "aura-ui/src/components/toyArmOperation.ts",
