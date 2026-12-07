@@ -105,6 +105,8 @@ export default function HudOverlay() {
   const [starting, setStarting] = useState(false);
   const expiredRef = useRef<string | null>(null);
   const [expired, setExpired] = useState<string | null>(null);
+  const revocationAttempt = useRef<object | null>(null);
+  const [revocation, setRevocation] = useState<"pending" | "confirmed" | "unknown" | null>(null);
   const updateLease = useCallback((lease: HudScreenLease | null) => {
     trustedRef.current = lease;
     setTrusted(lease);
@@ -312,6 +314,8 @@ export default function HudOverlay() {
     const current = trustedRef.current;
     if (startingRef.current || (current && expiredRef.current !== current.token && usableLease(current))) return;
     const startedAt = Date.now();
+    revocationAttempt.current = null;
+    setRevocation(null);
     startingRef.current = true;
     setStarting(true);
     try {
@@ -332,8 +336,18 @@ export default function HudOverlay() {
   };
   const revokeTrusted = async (session: HudScreenLease) => {
     if (trustedRef.current?.token !== session.token) return;
+    const attempt = {};
+    revocationAttempt.current = attempt;
     updateLease(null);
-    await postHUD("/api/hud/session/revoke", { token: session.token }).catch(() => undefined);
+    setRevocation("pending");
+    try {
+      const result = await postHUD<{ status?: string }>("/api/hud/session/revoke", { token: session.token });
+      if (revocationAttempt.current === attempt) {
+        setRevocation(result?.status === "revoked" ? "confirmed" : "unknown");
+      }
+    } catch {
+      if (revocationAttempt.current === attempt) setRevocation("unknown");
+    }
   };
   const startDrag = (e: ReactPointerEvent<HTMLElement>, id: string) => {
     if (!scene?.interactive) return;
@@ -426,6 +440,9 @@ export default function HudOverlay() {
       </button>
       <small role="status">{activeSession ? `Oturum açık: ${activeSession.remaining} okuma hakkı kaldı.`
         : starting ? "Oturum açılıyor…"
+        : revocation === "pending" ? "Oturum bu arayüzde kapatıldı. AURA Çekirdeğinin yanıtı bekleniyor."
+        : revocation === "confirmed" ? "AURA Çekirdeği oturumun kapatıldığını doğruladı."
+        : revocation === "unknown" ? "Oturum bu arayüzde kapatıldı. AURA Çekirdeğinde kapanıp kapanmadığı doğrulanamadı."
         : inactiveReason === "expired" ? "Ekran okuma oturumunun süresi doldu."
         : inactiveReason === "depleted" ? "Ekran okuma hakkı kalmadı."
         : "Oturum en fazla 90 saniye ve 3 ekran okumasıyla sınırlıdır."}</small>

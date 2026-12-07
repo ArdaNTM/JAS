@@ -139,6 +139,7 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
     path: "/api/hud/session/revoke", data: { token: "scoped-token" }, credentials: "same-origin",
   });
   assert.ok(button(render(), "Bu ekran okumasına onay ver"));
+  assert.match(show(render()), /Çekirdeği oturumun kapatıldığını doğruladı/);
   assert.equal(calls.length, 0);
 
   const lease = (token, captures_remaining = 3) => ({ data: { token, expires_in: 90, captures_remaining } });
@@ -185,4 +186,38 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   assert.equal(calls.shift().data.trusted_session_token, "new-token");
   assert.match(show(render()), /Ekran okuma hakkı kalmadı/);
   assert.ok(button(render(), "Bu ekran okumasına onay ver"));
+
+  queue.push(lease("close-failure"));
+  button(render(), "Süreli ekran okuma oturumu aç").props.onClick();
+  await flush();
+  assert.equal(calls.shift().path, "/api/hud/session/start");
+  const previouslyAuthorized = button(render(), "Oturum izniyle ekranı oku").props.onClick;
+  let finishRevocation;
+  queue.push(new Promise(resolve => { finishRevocation = resolve; }));
+  button(render(), "Ekran okuma oturumunu kapat").props.onClick();
+  assert.equal(calls.shift().data.token, "close-failure");
+  assert.match(show(find(render(), node => node.props.role === "status" && /Çekirdeğinin yanıtı/.test(show(node)))), /yanıtı bekleniyor/);
+  previouslyAuthorized(); directive("Ekranı oku");
+  assert.equal(calls.length, 0, "locally closed permission cannot dispatch a capture");
+  finishRevocation({ status: 503 });
+  await flush();
+  assert.match(show(render()), /Çekirdeğinde kapanıp kapanmadığı doğrulanamadı/);
+  assert.ok(button(render(), "Bu ekran okumasına onay ver"));
+
+  queue.push(lease("close-late"));
+  button(render(), "Süreli ekran okuma oturumu aç").props.onClick();
+  await flush();
+  assert.equal(calls.shift().path, "/api/hud/session/start");
+  queue.push(new Promise(resolve => { finishRevocation = resolve; }));
+  button(render(), "Ekran okuma oturumunu kapat").props.onClick();
+  assert.equal(calls.shift().data.token, "close-late");
+  queue.push(lease("after-late-close", 1));
+  button(render(), "Süreli ekran okuma oturumu aç").props.onClick();
+  await flush();
+  assert.equal(calls.shift().path, "/api/hud/session/start");
+  finishRevocation({ data: { status: "revoked" } });
+  await flush();
+  assert.match(show(render()), /1 okuma hakkı kaldı/);
+  assert.doesNotMatch(show(render()), /kapatıldığını doğruladı/);
+  assert.equal(calls.length, 0);
 });
