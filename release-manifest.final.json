@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T12:08:31.651173+00:00",
-  "git_commit": "6b0cfcd16958c65c786d9f56ffb74276cd7160e3",
+  "generated_at": "2026-12-07T12:35:26.781895+00:00",
+  "git_commit": "ef9ccc7803089573556a38cd63312f71905eafd6",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:01982544aa59ad6599b6827514d3d14076c7a218644de7d055344d6fccc447af",
+  "release_digest": "sha256:e1b7ece0cd0e30304ede770e65ebb6b667210c97cb1286b3cbcd80ef3c7b5864",
   "file_count": 764,
   "files": [
     {
@@ -398,7 +398,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalContourPlate.tsx",
-      "sha256": "413e1a24899949107de521ec89ff719880d997bbe98bbb70ebf711a09fd958df"
+      "sha256": "4a637dd236846f5cfbb34dade8752f295eddf9fa30fed994ea60818543d259d3"
     },
     {
       "path": "aura-ui/src/components/LocalDecorativeTurntable.tsx",
@@ -922,7 +922,7 @@
     },
     {
       "path": "aura-ui/src/spatial/localContourProject.ts",
-      "sha256": "10f4b83091fabefa43776274323abf3a6ae8467a637be1d63e71cf4663783620"
+      "sha256": "14836eadb23ed4b5189f760e44ec4bd13e2de7644cbe532a0b8c95e416cb8d88"
     },
     {
       "path": "aura-ui/src/spatial/localContourRevision.ts",

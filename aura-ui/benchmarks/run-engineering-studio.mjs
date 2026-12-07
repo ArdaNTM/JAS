@@ -1,3 +1,4 @@
+import { checkContourProjectGuard } from "./contour-project-guard-evidence.mjs";
 import { checkToyArmLength } from "./toy-arm-length-evidence.mjs";
 import { checkToyArmAmbiguity } from "./toy-arm-ambiguity-evidence.mjs";
 import { checkStackedShelfHistory } from "./stacked-shelf-history-evidence.mjs";
@@ -86,6 +87,7 @@ const areaSet = new Set(["metin", "ses", "düzenleme", "montaj", "geometri", "g�
 const evidenceSet = new Set(["otomatik", "üretim-girişi", "donanım"]);
 
 const cases = {
+  "ES-047": checkContourProjectGuard,
   "ES-094": checkToyArmLength,
   "ES-005": checkToyArmAmbiguity,
   "ES-033": checkStackedShelfHistory,
