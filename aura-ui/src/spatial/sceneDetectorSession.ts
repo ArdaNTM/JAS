@@ -33,7 +33,7 @@ export function createSceneDetectorSession<Frame extends DisposableFrame>(option
     active = false;
     life.abort();
   }
-  async function submit(frame: Frame, timeMs: number): Promise<boolean> {
+  async function submit(frame: Frame, timeMs: number, sampledAt?: number): Promise<boolean> {
     if (!active || life.signal.aborted || !options.allowed() || inFlight
         || !Number.isSafeInteger(timeMs) || timeMs < 0
         || (lastTime !== null && timeMs - lastTime < minimum)) {
@@ -47,19 +47,26 @@ export function createSceneDetectorSession<Frame extends DisposableFrame>(option
     lastTime = timeMs;
     inFlight = true;
     const mayPublish = () => active && !life.signal.aborted && options.allowed();
+    const markSlow = () => {
+      options.publish([], "slow");
+      options.onSlowFrame?.();
+      return false;
+    };
+    const stale = (at: number) => !Number.isFinite(at) || at < 0 || at > SCENE_HAND_STALE_MS;
     try {
       if (gap && mayPublish()) options.publish([], "gap");
       if (!mayPublish()) return false;
       const started = clock();
+      // This timestamp is in the same monotonic clock as inference. Camera
+      // extraction and copying can exhaust the freshness budget before inference.
+      if (sampledAt !== undefined && stale(started - sampledAt)) return markSlow();
       const hands = await options.detect(frame, timeMs, life.signal);
       if (!mayPublish()) return false;
-      const elapsed = clock() - started;
-      if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed > SCENE_HAND_STALE_MS) {
-        options.publish([], "slow");
-        options.onSlowFrame?.();
-        return false;
-      }
-      lastAcceptedDuration = elapsed;
+      const completed = clock();
+      const elapsed = completed - started;
+      const sampleAge = sampledAt === undefined ? elapsed : completed - sampledAt;
+      if (stale(elapsed) || stale(sampleAge)) return markSlow();
+      lastAcceptedDuration = sampleAge;
       const [parsed] = adaptSceneDetectorFrames([{ timeMs, hands }], true);
       options.publish(parsed, "sample");
       return true;

@@ -44,3 +44,67 @@ test("slow inference is discarded and scene tracking is reset before a fresh res
   assert.equal(await session.submit(frame(),90),true);
   assert.deepEqual(output,[0,1]);
 });
+
+test("pixel preparation and inference share a freshness budget, and a fresh pinch reacquires after the dropped frame", async () => {
+  const { createLiveSceneGrab } = await import("../src/spatial/liveSceneHand.ts");
+  const { createSceneGestureMotion } = await import("../src/spatial/sceneGestureMotion.ts");
+  const { createAstralFrameScheduler } = await import("../src/components/astralFrameScheduler.ts");
+  const { readFileSync } = await import("node:fs");
+  let time = 0, delay = 8, x = .5, inferred = 0, dropped = 0, queued, angle = 0, picks = 0;
+  const motion = createSceneGestureMotion(change => {
+    if (change.selection) picks++;
+    else angle += change.yaw;
+  });
+  const scene = createAstralFrameScheduler({
+    request: draw => { queued = draw; return 1; }, cancel: () => { queued = null; },
+    hidden: () => false, staticFrame: () => !motion.pending(),
+  }, now => motion.advance(now));
+  const grab = createLiveSceneGrab(change => {
+    if (motion.observe(change, time)) scene.invalidate();
+  }, cursor => { if (!cursor?.grabbed) motion.reset(); });
+  const session = createOfflineSceneHandSession({
+    allowed: () => true, clock: () => time, cadence: "adaptive-local",
+    detect: async () => {
+      inferred++;
+      time += delay;
+      const snapshot = hand();
+      snapshot.points[4] = [x - .015, .5];
+      snapshot.points[8] = [x + .015, .5];
+      return message(snapshot);
+    },
+    onSlowFrame: () => dropped++,
+    publish: (hands, reason) => reason === "sample" ? grab.consume(hands) : grab.reset(),
+  });
+  const submit = async (sampledAt, prepare, observedX, expected = true) => {
+    const work = frame();
+    time = sampledAt + prepare; x = observedX;
+    assert.equal(await session.submit(work, Math.round(sampledAt), sampledAt), expected);
+    assert.equal(work.closed, 1);
+  };
+  const drawAt = now => { const draw = queued; queued = null; draw?.(now); };
+  assert.equal(session.start(), true);
+  for (const t of [0, 60, 120]) await submit(t, 12, .5);
+  assert.equal(picks, 1);
+  await submit(180, 12, .54);
+  drawAt(216);
+  const oldPose = angle;
+  assert.ok(oldPose > 0);
+  delay = 125;
+  await submit(240, 126, .8, false);
+  assert.equal(dropped, 1);
+  drawAt(492);
+  assert.equal(angle, oldPose, "old camera sample and undrawn remainder cannot move scene");
+  const before = inferred;
+  await submit(520, 251, .82, false);
+  assert.equal(inferred, before, "already stale pixels avoid spending worker inference");
+  assert.equal(dropped, 2);
+  delay = 8;
+  for (const t of [800, 860, 920]) await submit(t, 12, .8);
+  assert.equal(picks, 2);
+  assert.equal(angle, oldPose, "reacquired anchor never bridges the old pose gap");
+  await submit(980, 12, .83);
+  drawAt(1016);
+  assert.ok(angle > oldPose, "fresh deliberate movement still rotates");
+  const source = readFileSync(new URL("../src/components/SceneCameraPreview.tsx", import.meta.url), "utf8");
+  assert.match(source, /const sampledAt = performance.now\(\);[\s\S]*sampler.sample\(video\)[\s\S]*detector.submit\(frame, Math.round\(sampledAt\), sampledAt\)/);
+});
