@@ -194,17 +194,22 @@ function updateHudPrimaryGeometry(display) {
 }
 
 function sceneFor(id) {
-  const display = displays().find(d => d.id === id);
+  const current = displays();
+  const display = current.find(d => d.id === id);
+  const primaryId = screen.getPrimaryDisplay().id;
   return {
     displayId: id,
-    primary: id === screen.getPrimaryDisplay().id,
+    primary: id === primaryId,
+    displayNumber: current.findIndex(d => d.id === id) + 1,
     bounds: display?.bounds ?? null,
     workArea: display ? hudWorkArea(display) : null,
+    otherDisplays: current.map((d, index) => ({ id: d.id, number: index + 1, primary: d.id === primaryId }))
+      .filter(d => d.id !== id),
     interactive: hudInteractive,
     panels: hudPanels.filter(panel => panel.displayId === id),
-    regions: id === screen.getPrimaryDisplay().id ? hudRegions : [],
+    regions: id === primaryId ? hudRegions : [],
     displayRevision: hudDisplayRevision,
-    regionsOutdated: id === screen.getPrimaryDisplay().id && hudRegionsOutdated,
+    regionsOutdated: id === primaryId && hudRegionsOutdated,
   };
 }
 function broadcastScene() {
@@ -446,6 +451,24 @@ ipcMain.handle("aura-hud-dismiss-panel", (event, id) => {
       !hudPanels.some(panel => panel.id === id && panel.displayId === source)) return false;
   if (hudDrag?.id === id) stopHudDrag();
   hudPanels = hudPanels.filter(p => p.id !== id);
+  broadcastScene();
+  return true;
+});
+ipcMain.handle("aura-hud-move-panel", (event, id, targetId) => {
+  const source = owner(event);
+  if (!HUD_MODE || !hudInteractive || source === null || source === targetId ||
+      !Number.isSafeInteger(targetId) || typeof id !== "string" ||
+      (hudDrag && hudDrag.id !== id)) return false;
+  const panel = hudPanels.find(p => p.id === id && p.displayId === source);
+  const current = displays();
+  const origin = current.find(d => d.id === source), target = current.find(d => d.id === targetId);
+  const targetWindow = hudWindows.get(targetId);
+  if (!panel || panel.kind === "game" || panel.kind === "hologram" || !origin || !target || !targetWindow || targetWindow.isDestroyed()) return false;
+  const before = hudWorkArea(origin), after = hudWorkArea(target);
+  if (hudDrag?.id === id) stopHudDrag();
+  Object.assign(panel,
+    fitHudPanel(after.x + panel.x - before.x, after.y + panel.y - before.y, target),
+    { displayId: targetId });
   broadcastScene();
   return true;
 });
