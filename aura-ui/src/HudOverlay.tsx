@@ -10,7 +10,7 @@ import { createHudStatusRefresh } from "./components/hudStatusRefresh";
 import HudDisplayStatus, { type HudDisplayPosition } from "./components/HudDisplayStatus";
 import HudCommandControls from "./components/HudCommandControls";
 import { activeHudCaptureSession, describeHudBriefingRows, HudRequestFailure, hudRequestError, type HudCaptureSession } from "./components/hudCommandState";
-import { astralAttestorLabel } from "./components/AstralAttestorHealth";
+import EvolutionQuickStatus, { evolutionPermissionHint, evolutionQuickError } from "./components/EvolutionQuickStatus";
 import HudGameStudio from "./components/HudGameStudio";
 import HudPanelNavigator from "./components/HudPanelNavigator";
 import { focusVisibleHudPanel, settleHudDismissal, type HudDismissal } from "./components/hudPanelFocus";
@@ -149,8 +149,8 @@ export default function HudOverlay() {
     try {
       await setContinuousEvolution(continuous.state !== "RUNNING");
       setError("");
-    } catch {
-      setError("Kendini geliştirme durumu değiştirilemedi.");
+    } catch (cause) {
+      setError(evolutionQuickError(cause));
     } finally {
       continuousAction.current = false;
       setContinuousBusy(false);
@@ -403,22 +403,18 @@ export default function HudOverlay() {
           aria-pressed={continuous?.state === "RUNNING"}
           disabled={continuousBusy || !continuous}
           aria-busy={continuousBusy}
+          title={evolutionPermissionHint}
           onClick={() => void toggleContinuous()}>
           <span className={continuous?.state === "RUNNING" ? "hud-evolution-pulse" : ""}>
             {continuous?.state === "RUNNING" ? "●" : "○"}
           </span>{" "}KENDİNİ GELİŞTİRME
-          {!continuous && <small role="status">{continuousBusy ? "Değişiklik bekleniyor…" : "Durum bekleniyor…"}</small>}
-          {continuous && <small>
-            {continuous.scanned_candidates} TARANAN · {continuous.queued_packages} KUYRUKTA · {continuous.active_count} AKTİF
-            <span title="Bağımsız doğrulayıcı durumu; işlem izni göstermez.">
-              {" · Doğrulayıcı: "}{astralAttestorLabel(continuous.attestor_health?.state)}
-            </span>
-          </small>}
+          <small><EvolutionQuickStatus status={continuous} busy={continuousBusy} /></small>
         </button>
       )}
     </div>
     {isPrimary && <div className="hud-orbit" aria-hidden="true"><i /><i /><i /></div>}
-    {scanning && isPrimary && <div className="hud-sweep" aria-label="Görsel analiz sürüyor" />}
+    {scanning && isPrimary && <div className="hud-sweep" aria-hidden="true" />}
+    {isPrimary && <span role="status" className="sr-only">{scanning ? "Ekran inceleniyor…" : ""}</span>}
     {(scene?.regions ?? []).map((region, index) => <div key={index} className="hud-region"
       style={{ left: region.x * 100 + "%", top: region.y * 100 + "%",
         width: region.width * 100 + "%", height: region.height * 100 + "%" }}>

@@ -1,3 +1,4 @@
+import EvolutionQuickStatus, { evolutionPermissionHint, evolutionQuickError } from "./components/EvolutionQuickStatus";
 import { inspectToyArmBrief, parseToyArmChoice, resolveToyArmChoice,
   type ToyArmId, type ToyArmOperation, type ToyArmQuestion } from "./components/toyArmOperation";
 import { ToyArmClarification } from "./components/ToyArmClarification";
@@ -190,17 +191,17 @@ function ContinuousEvolutionQuickControl() {
       setStatus(await setContinuousEvolution(status.state !== "RUNNING"));
       setError("");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Sürekli mod kullanılamıyor");
+      setError(evolutionQuickError(cause));
     } finally {
       setBusy(false);
     }
   };
   return <div className="flex items-center gap-2">
     <button type="button"
-      aria-label="Kendini Geliştirme: sürekli MCP yetenek keşfini aç veya kapat"
+      aria-label="Kendini geliştirmeyi aç veya kapat"
       aria-pressed={status?.state === "RUNNING"}
       disabled={busy || !status}
-      title={error || "Sürekli MCP keşfi; yeni yetenekler Owner izni ve bağımsız attestasyon gerektirir"}
+      title={evolutionPermissionHint}
       onClick={() => void toggle()}
       className={"rounded border px-3 py-2 text-[9px] disabled:opacity-50 " +
         (status?.state === "RUNNING" ? "border-cyan-400 text-cyan-200" :
@@ -210,12 +211,10 @@ function ContinuousEvolutionQuickControl() {
       </span>
       KENDİNİ GELİŞTİRME
     </button>
-    {status && <span role="status" className="text-[9px] tracking-normal text-cyan-400">
-      {status.scanned_candidates} taranan · {status.queued_packages} kuyrukta · {status.active_count} aktif
+    {(status || busy) && <span role="status" className="text-[9px] tracking-normal text-cyan-400">
+      <EvolutionQuickStatus status={status} busy={busy} />
     </span>}
-    {error && <span role="alert" className="max-w-36 truncate text-amber-300" title={error}>
-      İŞLEM BAŞARISIZ
-    </span>}
+    {error && <span role="alert" className="max-w-36 truncate text-amber-300" title={error}>{error}</span>}
   </div>;
 }
 
