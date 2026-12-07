@@ -27,6 +27,11 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
     undoCenter: [50.1, 12, -4.25], typedMatchesReviewedSpeech: true, explicitApply: true,
     staleOrMissingSelectionRejected: true, neighborsUnchanged: true,
   });
+  assert.deepEqual(report.results.find(t => t.id === "ES-099").actual, {
+    centerMm: [6.25, 1, 0], appliedBoundsMm: [20, 14, 30], undoneBoundsMm: [30, 14, 20],
+    trianglesEach: 12, sourcePlacementCount: 3, exportedPlacementCount: 1,
+    staleSelectionAndFileRejected: true, sourceUnchanged: true,
+  });
   const quarter = report.results.find(t => t.id === "ES-098").actual;
   assert.ok(quarter.bytes > 0 && quarter.bytes <= 1024);
   const { bytes: quarterBytes, ...quarterEvidence } = quarter;
@@ -159,7 +164,7 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
     outlineVertices: 6, triangles: 20, boundsModelUnits: [2.4, 2.078461, 0.14], openEdges: 0, overSharedEdges: 0,
   });
   assert.deepEqual(report.results.find(t => t.id === "ES-024").actual.profiles.map(p => p.concave), [false, true]);
-  assert.equal(report.results.length, 97);
+  assert.equal(report.results.length, 98);
   assert.deepEqual(report.results.find(t => t.id === "ES-088").actual, {
     movedId: "parca-2", centerXmm: [32, 17.35, -15, 17.35], faceGapsMm: [2.35, 0],
     fixedIds: ["parca-1", "parca-3"], staleRejected: true, typedAndReviewedSpeech: true,
@@ -214,7 +219,7 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.deepEqual(report.results.find(t => t.id === "ES-022").actual, {
     capAreasMm2: [3650, 3650], triangles: 60, openEdges: 0, openHoles: 2, faultyFixture: { normals: 1, zeroArea: 1 },
   });
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 86);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 87);
   assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 11);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {

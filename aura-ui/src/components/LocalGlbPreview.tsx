@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { MAX_LOCAL_GLB_BYTES, projectLocalParts, readLocalGlbModel, type LocalGlbModel } from "../spatial/localGlbPreview";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { exportLocalGlbPlacement, LocalGlbPlacementError, MAX_LOCAL_GLB_BYTES, MAX_PLACEMENT_EXPORT_TRIANGLES, projectLocalParts, readLocalGlbModel, type LocalGlbModel } from "../spatial/localGlbPreview";
+
+import { DrawerImageVisibility } from "./drawerImageVisibility";
 
 const metres = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 6 });
 const coordinates = (values: readonly number[]) => values.map(value => metres.format(Object.is(value, -0) ? 0 : value)).join(" / ");
 
-export default function LocalGlbPreview() {
+export default function LocalGlbPreview({ blocked = false }: { blocked?: boolean }) {
+  const visible = useContext(DrawerImageVisibility);
   const request = useRef(0);
+  const approval = useRef<{ id: string } | null>(null);
   const [picked, setPicked] = useState<File | null>(null);
   const [model, setModel] = useState<LocalGlbModel | null>(null);
   const [selected, setSelected] = useState("sahne");
@@ -17,6 +21,7 @@ export default function LocalGlbPreview() {
 
   function reset(file: File | null) {
     request.current++;
+    approval.current = null;
     setPicked(file);
     setModel(null);
     setSelected("sahne");
@@ -50,6 +55,30 @@ export default function LocalGlbPreview() {
   }
 
   const instance = model?.instances.find(value => value.id === selected);
+  const ticket = useMemo(() => instance && visible && !blocked && instance.totalTriangles <= MAX_PLACEMENT_EXPORT_TRIANGLES
+    ? { id: instance.id } : null, [instance, visible, blocked]);
+  useLayoutEffect(() => {
+    approval.current = ticket;
+    return () => { if (approval.current === ticket) approval.current = null; };
+  }, [ticket]);
+
+  function downloadPlacement() {
+    if (!instance || !ticket || approval.current !== ticket) return;
+    try {
+      const file = new Blob([exportLocalGlbPlacement(instance)], { type: "model/gltf-binary" });
+      const url = URL.createObjectURL(file);
+      try {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `aura-yerlesim-${instance.nodeIndex + 1}-${instance.primitiveIndex + 1}.glb`;
+        link.click();
+      } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1_000); }
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof LocalGlbPlacementError ? reason.message : "Yerleşim kopyası indirilemedi.");
+    }
+  }
+
   const part = selected === "sahne" ? model?.assembly
     : instance ?? model?.parts.find((_, index) => selected === `parca-${index}`);
   const context = instance ? model?.assembly : null;
@@ -74,7 +103,12 @@ export default function LocalGlbPreview() {
     {error && <p role="alert" className="text-amber-300">{error}</p>}
     {part && <>
       <label className="block text-sm">Görünüm
-        <select className="ml-2 max-w-full" value={selected} onChange={event => setSelected(event.currentTarget.value)}>
+        <select className="ml-2 max-w-full" value={selected} onChange={event => {
+          if (selected === event.currentTarget.value) return;
+          approval.current = null;
+          setError("");
+          setSelected(event.currentTarget.value);
+        }}>
           {model?.assembly && <option value="sahne">Birleşik sahne</option>}
           {!!model?.instances.length && <optgroup label="Sahnedeki yerleşimler">
             {model.instances.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
@@ -102,6 +136,15 @@ export default function LocalGlbPreview() {
         <dt>Sahne sınır kutusunun en küçük köşesi (X / Y / Z)</dt><dd>{coordinates(instance.bounds.min)} m</dd>
         <dt>Sahne sınır kutusunun en büyük köşesi (X / Y / Z)</dt><dd>{coordinates(instance.bounds.max)} m</dd>
       </dl>}
+      {instance && <div>
+        <p className="text-xs text-slate-400">
+          Ayrı kopya yalnız seçilen yerleşimin üçgen geometrisini ve sahnedeki konumunu korur; kaynak dosya, diğer yerleşimler,
+          malzeme, doku ve animasyon kopyalanmaz.
+        </p>
+        {instance.totalTriangles <= MAX_PLACEMENT_EXPORT_TRIANGLES
+          ? <button type="button" className="astral-pill" disabled={!ticket} onClick={downloadPlacement}>Seçili yerleşimi ayrı GLB olarak indir</button>
+          : <p className="text-xs text-slate-400">Ayrı kopya en fazla 60 bin üçgeni destekler.</p>}
+      </div>}
       <p className="text-xs text-slate-400">
         {part.points.length / 3} / {part.totalTriangles} üçgen çiziliyor. Karmaşık parçalar örneklenir.
       </p>

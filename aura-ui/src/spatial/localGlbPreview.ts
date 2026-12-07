@@ -4,6 +4,7 @@ export const MAX_LOCAL_GLB_BYTES = 4 * 1024 * 1024;
 const MAX_JSON = 256 * 1024;
 const MAX_TRIANGLES = 150_000;
 const DRAW_TRIANGLES = 900;
+export const MAX_PLACEMENT_EXPORT_TRIANGLES = 60_000;
 
 type Point = [number, number, number];
 type RecordValue = Record<string, unknown>;
@@ -16,7 +17,10 @@ export type LocalGlbInstance = LocalGlbPart & {
   bounds: { min: Point; max: Point };
 };
 export type LocalGlbModel = { parts: LocalGlbPart[]; assembly: LocalGlbPart | null; instances: LocalGlbInstance[] };
-type PrimitiveSource = { part: LocalGlbPart; readVertex: (index: number) => Point };
+type PrimitiveSource = {
+  part: LocalGlbPart; vertexIndex: (corner: number) => number; readPoint: (index: number) => Point;
+};
+const placementSources = new WeakMap<LocalGlbInstance, { source: PrimitiveSource; transform: Matrix4 }>();
 
 function safeLabel(value: unknown): string {
   return typeof value === "string" ? value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "").trim().slice(0, 60) : "";
@@ -161,7 +165,7 @@ export function readLocalGlbModel(bytes: ArrayBuffer): LocalGlbModel {
       const name = safeLabel(mesh.name);
       const part = { label: name ? "Parça " + ordinal + ": " + name : "Parça " + ordinal, totalTriangles: triangles, points };
       parts.push(part);
-      meshParts.push({ part, readVertex(index) { return readPoint(vertex(index)); } });
+      meshParts.push({ part, readPoint, vertexIndex: vertex });
     }
   }
   if (!parts.length) bad();
@@ -237,7 +241,7 @@ function assemble(root: RecordValue, meshes: PrimitiveSource[][]): Pick<LocalGlb
     // The global placed triangle cap bounds this full pass. Extents must not
     // depend on which triangles the small SVG wireframe happens to sample.
     for (let i = 0; i < totalTriangles * 3; i++) {
-      v.set(...source.readVertex(i)).applyMatrix4(transform);
+      v.set(...source.readPoint(source.vertexIndex(i))).applyMatrix4(transform);
       if (![v.x, v.y, v.z].every(x => Number.isFinite(x) && Math.abs(x) <= 1e9)) bad();
       min[0] = Math.min(min[0], v.x); max[0] = Math.max(max[0], v.x);
       min[1] = Math.min(min[1], v.y); max[1] = Math.max(max[1], v.y);
@@ -245,9 +249,97 @@ function assemble(root: RecordValue, meshes: PrimitiveSource[][]): Pick<LocalGlb
       if (Math.floor(i / 3) % stride === 0) points.push(v.toArray());
     }
     const label = `Düğüm ${nodeIndex + 1} · Geometri ${primitiveIndex + 1}` + (name ? `: ${name}` : "");
-    return { id: `${nodeIndex}:${primitiveIndex}`, nodeIndex, primitiveIndex, label, totalTriangles, points, origin, bounds: { min, max } };
+    const instance = { id: `${nodeIndex}:${primitiveIndex}`, nodeIndex, primitiveIndex, label, totalTriangles, points, origin, bounds: { min, max } };
+    placementSources.set(instance, { source, transform });
+    return instance;
   });
   return { instances, assembly: { label: "Birleşik sahne", totalTriangles, points: instances.flatMap(part => part.points) } };
+}
+
+export class LocalGlbPlacementError extends Error {}
+
+/**
+ * Export only the reviewed placement's referenced positions and winding.
+ * Bake the composed linear transform (including shear) into local positions,
+ * retaining the exact origin as a numeric node translation.
+ */
+export function exportLocalGlbPlacement(placement: LocalGlbInstance): ArrayBuffer {
+  const resolved = placementSources.get(placement);
+  if (!resolved || resolved.source.part.totalTriangles > MAX_PLACEMENT_EXPORT_TRIANGLES) {
+    throw new LocalGlbPlacementError("Bu yerleşim ayrı GLB kopyası için desteklenen sınırın dışında.");
+  }
+  const { source, transform } = resolved;
+  const e = transform.elements;
+  const origin = [e[12], e[13], e[14]];
+  const determinant = transform.determinant();
+  if (!Number.isFinite(determinant) || determinant === 0) {
+    throw new LocalGlbPlacementError("Bu yerleşimin dönüşümü ayrı GLB kopyası için geçerli değil.");
+  }
+  const referenced = new Map<number, number>();
+  const count = source.part.totalTriangles * 3;
+  const positions = new Float32Array(count * 3);
+  const elements = new Uint32Array(count);
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < count; i++) {
+    // Composing a negative determinant into positions requires swapping the
+    // other two corners to retain the source placement's front face.
+    const corner = determinant < 0 && i % 3 !== 0 ? i + (i % 3 === 1 ? 1 : -1) : i;
+    const sourceIndex = source.vertexIndex(corner);
+    let next = referenced.get(sourceIndex);
+    if (next === undefined) {
+      next = referenced.size;
+      const [x, y, z] = source.readPoint(sourceIndex);
+      const point = [e[0] * x + e[4] * y + e[8] * z, e[1] * x + e[5] * y + e[9] * z, e[2] * x + e[6] * y + e[10] * z];
+      for (let axis = 0; axis < 3; axis++) {
+        const value = Math.fround(point[axis]);
+        if (!Number.isFinite(value) || Math.abs(value) > 1e9 || (point[axis] !== 0 && value === 0)
+          || Math.abs(value + origin[axis]) > 1e9) {
+          throw new LocalGlbPlacementError("Yerleşim koordinatları güvenli GLB kopyası sınırının dışında.");
+        }
+        min[axis] = Math.min(min[axis], value);
+        max[axis] = Math.max(max[axis], value);
+        positions[next * 3 + axis] = value;
+      }
+      referenced.set(sourceIndex, next);
+    }
+    elements[i] = next;
+  }
+  const positionBytes = referenced.size * 12;
+  const componentType = referenced.size <= 65_536 ? 5123 : 5125;
+  const indexBytes = count * (componentType === 5123 ? 2 : 4);
+  const bufferBytes = positionBytes + indexBytes;
+  const binLength = Math.ceil(bufferBytes / 4) * 4;
+  const json = new TextEncoder().encode(JSON.stringify({
+    asset: { version: "2.0" },
+    scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, translation: origin }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }],
+    accessors: [
+      { bufferView: 0, count: referenced.size, type: "VEC3", componentType: 5126, min, max },
+      { bufferView: 1, count, type: "SCALAR", componentType, min: [0], max: [referenced.size - 1] },
+    ],
+    bufferViews: [
+      { buffer: 0, byteLength: positionBytes, target: 34962 },
+      { buffer: 0, byteOffset: positionBytes, byteLength: indexBytes, target: 34963 },
+    ],
+    buffers: [{ byteLength: bufferBytes }],
+  }));
+  const jsonLength = Math.ceil(json.length / 4) * 4;
+  const result = new ArrayBuffer(28 + jsonLength + binLength);
+  if (result.byteLength > MAX_LOCAL_GLB_BYTES) bad();
+  const view = new DataView(result);
+  const u32 = (offset: number, value: number) => view.setUint32(offset, value, true);
+  u32(0, 0x46546c67); u32(4, 2); u32(8, result.byteLength);
+  u32(12, jsonLength); u32(16, 0x4e4f534a);
+  new Uint8Array(result, 20, jsonLength).fill(0x20);
+  new Uint8Array(result, 20, json.length).set(json);
+  u32(20 + jsonLength, binLength); u32(24 + jsonLength, 0x004e4942);
+  const start = 28 + jsonLength;
+  for (let i = 0; i < referenced.size * 3; i++) view.setFloat32(start + 4 * i, positions[i], true);
+  for (let i = 0; i < count; i++) {
+    if (componentType === 5123) view.setUint16(start + positionBytes + 2 * i, elements[i], true);
+    else view.setUint32(start + positionBytes + 4 * i, elements[i], true);
+  }
+  return result;
 }
 
 export function projectLocalPart(part: LocalGlbPart, yawDegrees: number, pitchDegrees: number): string {
