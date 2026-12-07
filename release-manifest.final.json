@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T10:07:27.606537+00:00",
-  "git_commit": "f1d900fa6214172f04bc2e7ca6f2a4d026cadfc7",
+  "generated_at": "2026-12-07T10:38:13.652760+00:00",
+  "git_commit": "7c0b0ec5fb7692934ec7c829d7d1790632aeac49",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:5a386c3a2792e1d151ad2139e2e099b9c55251de62f76ec4cee9101044f02480",
-  "file_count": 761,
+  "release_digest": "sha256:5213d30247bf3b11da38a4af65e0a68593cb2789382b50a518daa798ca1ab58a",
+  "file_count": 764,
   "files": [
     {
       "path": ".gitattributes",
@@ -425,8 +425,12 @@
       "sha256": "5591e5d7239ea45288cdb9234eb7603cba1858acf2e5ae8ddf33bf93ad6decd3"
     },
     {
+      "path": "aura-ui/src/components/LocalHingedBoxMotion.tsx",
+      "sha256": "87f9eaaa980c3087f8bc6b3999764a9505a09a64779c0a29a453ed22c61ac431"
+    },
+    {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "483a79f31bec90757c48c2c5d617ceef4caf6b7acddfef8ffed110fbb7033565"
+      "sha256": "eb8e97721b7fad69dc745eb9941f999fc3ad572afbfe27a2c79480e900c9fa27"
     },
     {
       "path": "aura-ui/src/components/LocalLampProject.tsx",
@@ -899,6 +903,14 @@
     {
       "path": "aura-ui/src/spatial/handRgbGeometry.mjs",
       "sha256": "d26174778a5c04cf5d280fbdfcb8b86b248b1ab5da43b04ffc5b3e5db66539a1"
+    },
+    {
+      "path": "aura-ui/src/spatial/hingedBoxScene.ts",
+      "sha256": "7ef5d2d6f72729c7c0ba539fc5bf253a4b0c6c6aa78a54c63da6144d103ab724"
+    },
+    {
+      "path": "aura-ui/src/spatial/hingeMotionPlan.ts",
+      "sha256": "81b202b0286e667223050848637a464df32e416c30806bdb3176aa1e796ce415"
     },
     {
       "path": "aura-ui/src/spatial/liveSceneHand.ts",
