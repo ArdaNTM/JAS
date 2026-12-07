@@ -1,5 +1,5 @@
 import OneWayRecordControl from "./components/OneWayRecordControl";
-import ContinuousListenControl from "./components/ContinuousListenControl";
+import ContinuousListenControl, { ContinuousRecognitionSkip } from "./components/ContinuousListenControl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { useAuraVoice } from "./voice/useAuraVoice";
@@ -577,6 +577,8 @@ export default function HudOverlay() {
       {voice.message && <small role={voice.state === "error" ? "alert" : "status"}>{voice.message}</small>}
       <ContinuousListenControl voice={wake} idleLabel="“Hey AURA” dinlemesini aç"
         blocked={voice.state === "starting" || voice.state === "recording" || voice.state === "transcribing"} />
+      <ContinuousRecognitionSkip voice={wake} />
+      {wake.active && wake.message && <small role="status">{wake.message}</small>}
       {wake.starting && <small role="status">Yerel dinleme hazırlanıyor. İstersen iptal edebilirsin.</small>}
       {wake.problem && <small role="status">{wake.problem}</small>}
       <small>{wake.starting ? "Dinleme henüz başlamadı" : wake.active ? "Mikrofon açık · Yerel ses tanıma" : voice.state === "starting" ? "Mikrofon hazırlanıyor"

@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T10:07:09.098883+00:00",
-  "git_commit": "f1d900fa6214172f04bc2e7ca6f2a4d026cadfc7",
+  "generated_at": "2026-12-07T10:39:02.520570+00:00",
+  "git_commit": "7d1e090ff574c04abd61129899af7bc8ffde9e4e",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:2d1f837dc1348df9a0b22be0e4548dd3f1b73b713149023b34559f71fadcb594",
+  "release_digest": "sha256:ba94cfad1e0adae9ef9995395313d96ceec10eb3959166ec9b6d8de6e5eda727",
   "file_count": 763,
   "files": [
     {
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "d74aaaed464aa6c49cbee12074969044a3b7e94d1d5dcc6c6e568a93c76c3ba2"
+      "sha256": "6cb18292b7d350d9be518dca5e2febd31143303712826427189ebc322d6d6eb7"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -214,7 +214,7 @@
     },
     {
       "path": "aura-ui/src/components/ContinuousListenControl.tsx",
-      "sha256": "d04288685acceb8be39df06cbc95d58b79ebb95a5bacdf3361ceefa2e1a60f51"
+      "sha256": "29680ff3df63815755aa08c134ff33f8eac64d7737203a43d8f50448f606d109"
     },
     {
       "path": "aura-ui/src/components/ContourSpeechReview.tsx",
@@ -770,7 +770,7 @@
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "594b5aff1f68b3f27189becd53bdf1e192ced94fdcf3d8fcb3e38d378c79201d"
+      "sha256": "5e5ef6de740cbd94a3e07a1c5557644ee419aae45af825a4d4d457bc0243beca"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
@@ -1098,7 +1098,7 @@
     },
     {
       "path": "aura-ui/src/voice/continuousVoiceSession.ts",
-      "sha256": "9ec47717f03d5c43437c8503e8319044de12b475d9abe4d0fe12031373f4d615"
+      "sha256": "474de47f983964d8084f0c075dc77af0ec59d47cdf66612e38538906574dcb3b"
     },
     {
       "path": "aura-ui/src/voice/conversationCaptureTiming.ts",
@@ -1194,7 +1194,7 @@
     },
     {
       "path": "aura-ui/src/voice/useContinuousAuraVoice.ts",
-      "sha256": "15754e13dd8169898529afc4d720c3f16b83ce2b795940310e8b2c30a29c6f36"
+      "sha256": "9f3c3e62d761c80649efb559b80f9fa0213de10867043dd8c875bc2610080a4c"
     },
     {
       "path": "aura-ui/src/voice/useEventAnnouncements.ts",

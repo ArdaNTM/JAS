@@ -1,7 +1,7 @@
 import { readLocalVoiceTurn } from "./localVoiceTurnAcceptance.ts";
 
 type RecognitionOutcome = {
-  onStart: () => void;
+  onStart: (skip: () => boolean) => void;
   onText: (text: string) => void;
   onFailure: () => void;
   onSettled: () => void;
@@ -20,24 +20,39 @@ export function createContinuousVoiceSessions() {
       if (owner) return null;
       const controller = new AbortController();
       owner = controller;
-      let inFlight = false;
+      let inFlight: AbortController | null = null;
       const current = () => owner === controller && !controller.signal.aborted;
       return {
         current,
-        busy: () => inFlight,
+        busy: () => current() && inFlight !== null,
         async recognize(request: (signal: AbortSignal) => Promise<{ text: unknown }>, callbacks: RecognitionOutcome) {
           if (!current() || inFlight) return;
-          inFlight = true;
+          const requestController = new AbortController();
+          inFlight = requestController;
+          const abortWithSession = () => requestController.abort();
+          const unlink = () => controller.signal.removeEventListener("abort", abortWithSession);
+          controller.signal.addEventListener("abort", abortWithSession, { once: true });
+          const ownsRequest = () => current() && inFlight === requestController;
+          function skip() {
+            if (!ownsRequest()) return false;
+            inFlight = null;
+            unlink();
+            requestController.abort();
+            return true;
+          }
           try {
-            callbacks.onStart();
-            if (!current()) return;
-            const result = await request(controller.signal);
-            if (current()) callbacks.onText(readLocalVoiceTurn(result.text));
+            callbacks.onStart(skip);
+            if (!ownsRequest()) return;
+            const result = await request(requestController.signal);
+            if (ownsRequest()) callbacks.onText(readLocalVoiceTurn(result.text));
           } catch {
-            if (current()) callbacks.onFailure();
+            if (ownsRequest()) callbacks.onFailure();
           } finally {
-            inFlight = false;
-            if (current()) callbacks.onSettled();
+            unlink();
+            if (ownsRequest()) {
+              inFlight = null;
+              callbacks.onSettled();
+            }
           }
         },
       };

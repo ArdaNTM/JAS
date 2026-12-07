@@ -78,15 +78,19 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
     useRef(initial) { return refs[j++] ??= { current: initial }; },
   };
   const aw = () => ({ available: true, state: "idle", message: "" });
+  let wakeState = aw();
+  const continuous = compile("../src/components/ContinuousListenControl.tsx", name => {
+    assert.equal(name, "react/jsx-runtime"); return jsxRuntime;
+  });
   const stubs = { default: () => null };
   const attestor = compile("../src/components/AstralAttestorHealth.tsx", name => {
     assert.equal(name, "react/jsx-runtime"); return jsxRuntime;
   });
   const modules = {
     react, "react/jsx-runtime": jsxRuntime, "./hud.css": {},
-    "./components/OneWayRecordControl": stubs, "./components/ContinuousListenControl": stubs,
+    "./components/OneWayRecordControl": stubs, "./components/ContinuousListenControl": continuous,
     "./voice/useAuraVoice": { useAuraVoice(fn) { directive = fn; return aw(); } },
-    "./voice/useContinuousAuraVoice": { useContinuousAuraVoice: aw },
+    "./voice/useContinuousAuraVoice": { useContinuousAuraVoice: () => wakeState },
     "./components/DynamicHologram3D": stubs, "./components/HudGameStudio": stubs,
     "./components/creativeScenes": { classifyCreativeScene: () => null },
     "./api/client": {}, "./components/AstralAttestorHealth": attestor, "./components/hudTurkishCopy": copy, "./spatial/desktopHudSceneSubscription": {},
@@ -120,6 +124,24 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   assert.match(show(output), /Doğrulayıcı: Tarama hatası/);
   assert.match(show(output), /90 saniye ve 3 ekran okumasıyla sınırlıdır/);
   assert.doesNotMatch(JSON.stringify(output), /RAW_PRIVATE_ERROR|TRUSTED SESSION|ATTESTOR|UNTRUSTED/);
+  const renderedSkip = tree => {
+    const node = find(tree, node => node.type === continuous.ContinuousRecognitionSkip);
+    return node && continuous.ContinuousRecognitionSkip(node.props);
+  };
+  assert.equal(renderedSkip(output), null);
+  let skipped = 0;
+  wakeState = { ...aw(), active: true, skipPiece: { skip() { skipped++; } } };
+  const pendingVoice = renderedSkip(render());
+  assert.equal(show(pendingVoice), "Bu ses parçasını atla");
+  pendingVoice.props.onClick();
+  assert.equal(skipped, 1);
+  assert.deepEqual(calls, [], "the control does not request permissions or screen access");
+  state[0] = { ...scene, interactive: false };
+  assert.equal(renderedSkip(render()), null);
+  state[0] = { ...scene, primary: false };
+  assert.equal(renderedSkip(render()), null);
+  state[0] = scene;
+  wakeState = aw();
   const jump = button(output, "En son panele git");
   assert.match(show(output), /Panel başlığındayken Esc ile denetimlere dön/);
   const marks = [];
