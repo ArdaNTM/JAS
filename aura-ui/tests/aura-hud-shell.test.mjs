@@ -307,6 +307,26 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.equal(call("move-panel", right, liveModel, 3), false, "a live 3D model must not be remounted by the explicit action");
   assert.equal(call("nudge-panel", right, liveModel, "left"), "moved", "same-window nudge retains the model");
   assert.equal(call("get-scene", right).panels.find(p => p.id === liveModel).kind, "hologram");
+  const game = call("publish-panel", right, { title: "Asteroit oyunu", kind: "game" });
+  for (const id of [liveModel, game]) {
+    const current = windows.find(win => !win.isDestroyed()
+      && call("get-scene", win).panels.some(panel => panel.id === id));
+    const other = current === right ? targetWindow : right;
+    const originScene = call("get-scene", current);
+    const before = originScene.panels.find(panel => panel.id === id);
+    const destination = call("get-scene", other);
+    const otherTraffic = other.sceneSends;
+    cursor = { x: before.x + 5, y: before.y + 5 };
+    assert.equal(call("drag-start", current, id), true);
+    cursor = { x: destination.bounds.x + 60, y: destination.bounds.y + 60 };
+    dragTick();
+    const after = call("get-scene", current).panels.find(panel => panel.id === id);
+    assert.equal(after?.displayId, originScene.displayId, "a live renderer survives dragging across a screen edge");
+    assert.ok(after.x >= originScene.workArea.x + 8, "position clamps to current screen");
+    assert.equal(call("get-scene", other).panels.some(panel => panel.id === id), false);
+    assert.equal(other.sceneSends, otherTraffic, "no remount or scene update on unrelated display");
+    call("drag-end", current);
+  }
   assert.equal(call("nudge-panel", right, panelId, "right"), "unavailable", "removed panel cannot move");
   assert.equal(targetWindow.focusable, true, "new monitor inherits active focusability");
   targetWindow.focus();

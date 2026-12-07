@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T13:36:33.767164+00:00",
-  "git_commit": "b3195e3c423988cdb21ff2febc48e45c6ddd2238",
+  "generated_at": "2026-12-07T14:05:59.890228+00:00",
+  "git_commit": "a5baa60c9cd322ed008656a3cd201bc8ec4ff758",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:60cd9314c294405ed9e7e32384ae05a99cdb6c5b9e03ce50989f41d811519aa8",
+  "release_digest": "sha256:95dd5cb26eb93d35059d2065908ad7c7c98a1c2583e013f696adbc786dbfdf10",
   "file_count": 763,
   "files": [
     {
@@ -46,7 +46,7 @@
     },
     {
       "path": "aura-ui/electron-main.cjs",
-      "sha256": "8647f90b0c3c79dc77a535fa8c86e0d949b24a468fc0c836f9a99dbdf6423bfc"
+      "sha256": "f3a2ca427b861dc3fad5a196023b5beacb7ab054225cb469b261afd55abf5855"
     },
     {
       "path": "aura-ui/electron-preload.cjs",
@@ -1218,7 +1218,7 @@
     },
     {
       "path": "aura-ui/tests/aura-hud-shell.test.mjs",
-      "sha256": "c9c1b5c45231666b5f5368230b632c59c12cd123685485b1f2a6b63e3ceddd57"
+      "sha256": "865c17db7cf0be424bd8d0ae76e050aa042d898e7dc11c0a55ad54786bc7dd31"
     },
     {
       "path": "aura-ui/tests/recovery-shell.test.mjs",
