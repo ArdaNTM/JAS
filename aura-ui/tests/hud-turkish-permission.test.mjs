@@ -374,6 +374,58 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   header.props.onKeyDown(keyEvent(null));
   assert.equal(secondHeadingMarks.length, jumpCount + 1);
   assert.equal(secondHeadingMarks.at(-1), "yerel seçim");
+  // The actual heading handler uses the existing display-scoped IPC, not drag or a screen-read.
+  const headingTarget = { focus() { focused = this; } };
+  const nudgeHeading = find(chrome, node => node.type === "h2" && show(node) === secondPanel.title);
+  nudgeHeading.props.ref(headingTarget);
+  headingTarget.focus();
+  assert.equal(nudgeHeading.props["aria-keyshortcuts"], "ArrowLeft ArrowRight ArrowUp ArrowDown");
+  const headingHelp = find(chrome, node => node.props.id === nudgeHeading.props["aria-describedby"]);
+  assert.match(show(headingHelp), /yön tuşları paneli bu ekran içinde taşır/u);
+  const inputHistory = [calls.length, nudges.length, dragCalls.length, moves.length, dismissals.length];
+  const headingEvent = (key, extra) => keyEvent(headingTarget, { key, target: headingTarget, ...extra });
+  escaped.length = 0;
+  nudgeHeading.props.onKeyDown(headingEvent("ArrowLeft", { target: {} }));
+  nudgeHeading.props.onKeyDown(headingEvent("ArrowLeft", { ctrlKey: true }));
+  nudgeHeading.props.onKeyDown(headingEvent("ArrowLeft", { nativeEvent: { isComposing: true } }));
+  nudgeHeading.props.onKeyDown(headingEvent("ArrowLeft", { defaultPrevented: true }));
+  overlayFocused = false;
+  nudgeHeading.props.onKeyDown(headingEvent("ArrowLeft"));
+  overlayFocused = true;
+  focused = body;
+  nudgeHeading.props.onKeyDown(headingEvent("ArrowLeft"));
+  headingTarget.focus();
+  assert.deepEqual(escaped, []);
+  assert.equal(nudges.length, inputHistory[1]);
+  nudgeResult = new Promise(resolve => { finishNudge = resolve; });
+  nudgeHeading.props.onKeyDown(headingEvent("ArrowLeft"));
+  nudgeHeading.props.onKeyDown(headingEvent("ArrowDown", { repeat: true }));
+  nudgeHeading.props.onKeyDown(headingEvent("ArrowRight"));
+  assert.deepEqual(escaped.splice(0), ["prevent", "stop", "prevent", "stop", "prevent", "stop"]);
+  assert.deepEqual(nudges.slice(inputHistory[1]), [[secondPanel.id, "left"]],
+    "one explicit step; repeats and concurrent requests cannot accumulate");
+  finishNudge("edge");
+  await flush();
+  assert.equal(focused, headingTarget);
+  assert.match(show(render()), /İkinci açık panel paneli bu yönde ekranın çalışma alanı sınırında/u);
+  nudgeResult = Promise.resolve("moved");
+  for (const [key, direction] of [["ArrowRight", "right"], ["ArrowUp", "up"], ["ArrowDown", "down"]]) {
+    nudgeHeading.props.onKeyDown(headingEvent(key));
+    await flush();
+    assert.deepEqual(nudges.at(-1), [secondPanel.id, direction]);
+    assert.equal(focused, headingTarget);
+  }
+  nudgeHeading.props.ref(null);
+  nudgeHeading.props.onKeyDown(headingEvent("ArrowLeft"));
+  assert.deepEqual([calls.length, nudges.length, dragCalls.length, moves.length, dismissals.length],
+    [inputHistory[0], inputHistory[1] + 4, ...inputHistory.slice(2)], "retired heading cannot move a panel");
+  state[0] = { ...state[0], interactive: false };
+  const passiveSecond = find(render(), node => node.type === "h2" && show(node) === secondPanel.title);
+  assert.equal(passiveSecond.props["aria-keyshortcuts"], undefined);
+  assert.equal(passiveSecond.props["aria-describedby"], undefined);
+  passiveSecond.props.onKeyDown(headingEvent("ArrowLeft"));
+  assert.equal(nudges.length, inputHistory[1] + 4);
+  state[0] = { ...state[0], interactive: true };
   const secondaryPicker = find(navigator, node => node.type === "select");
   secondaryPicker.props.onChange({ currentTarget: { value: "foreign" } });
   assert.equal(find(render(), node => node.type === "select").props.value, "");

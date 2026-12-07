@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as voice from "../src/spatial/primitiveVoicePlan.ts";
 import * as plan from "../src/spatial/localPrimitivePlan.ts";
 import * as project from "../src/spatial/primitivePlanProject.ts";
-import { checkPrimitiveMirroredAssembly, checkPrimitivePortableAssembly, checkPrimitiveRelativeAxis } from "../benchmarks/primitive-assembly-evidence.mjs";
+import { checkPrimitiveMirroredAssembly, checkPrimitivePortableAssembly, checkPrimitiveRelativeAxis, checkPrimitiveQuarterTurnHistory } from "../benchmarks/primitive-assembly-evidence.mjs";
 
 const brief = [
   "Mavi kutu 30 × 14 × 20 mm; merkez 6,25 × 1 × 0 mm",
@@ -91,3 +91,38 @@ test("relative Turkish grammar requires one selected part, explicit axis and mil
 test("production offset requires a scoped Turkish review; reopened GLBs show translation and undo", async () => {
   await checkPrimitiveRelativeAxis();
 });
+
+test("quarter-turn swaps only two box extents and denies overlap, cylinders and no-op axes", () => {
+  const initial = make();
+  const id = "parca-1";
+  for (const [axis, expected] of [["X", [30, 20, 14]], ["Y", [20, 14, 30]], ["Z", [14, 30, 20]]]) {
+    const turn = plan.reviewPrimitiveQuarterTurn(initial, id, axis);
+    assert.equal(turn.kind, "ready");
+    assert.deepEqual(turn.after, expected);
+    assert.equal(turn.plan.next[0].center, initial.current[0].center);
+    assert.equal(turn.plan.next[1], initial.current[1]);
+  }
+  assert.equal(plan.reviewPrimitiveQuarterTurn(initial, "parca-2", "X").kind, "selection");
+  assert.equal(plan.reviewPrimitiveQuarterTurn(initial, id, "bad").kind, "selection");
+  assert.equal(plan.reviewPrimitiveQuarterTurn(make(brief.replace("30 × 14 × 20", "30 × 20 × 20")), id, "X").kind, "unchanged");
+  assert.equal(plan.reviewPrimitiveQuarterTurn(make([
+    "Mavi kutu 30 × 14 × 20 mm; merkez 6,25 × 1 × 0 mm",
+    "Yeşil kutu 8 × 8 × 10 mm; merkez 6,25 × 19 × 0 mm",
+  ].join("\n")), id, "Z").kind, "overlap");
+});
+
+test("Turkish quarter-turn grammar demands a selected box, named axis and exact angle", () => {
+  const parse = voice.parsePrimitiveQuarterTurnText;
+  assert.equal(parse("Hey AURA, lütfen seçili kutuyu Y ekseninde doksan derece döndür."), "Y");
+  assert.equal(parse("Seçili kutuyu X ekseninde 90° döndür"), "X");
+  assert.equal(parse("Seçili kutuyu Z ekseninde çeyrek tur döndür"), "Z");
+  for (const command of [
+    "Kutuyu 90 derece döndür", "Seçili kutuyu 90 derece döndür",
+    "Seçili silindiri Y ekseninde 90 derece döndür", "Seçili kutuyu Y ve Z ekseninde 90 derece döndür",
+    "Seçili kutuyu X ekseninde 45 derece döndür", "Seçili kutuyu X ekseninde -90 derece döndür",
+    "Seçili kutuyu Y ekseninde 90 derece döndür ve kaydet", "Seçili kutuyu Y ekseninde 90 derece döndürme",
+    "Seçili kutuyu X ekseninde 90 derece\ndöndür", "Seçili kutuyu X ekseninde 90 derece döndü\u202Er",
+  ]) assert.equal(parse(command), null, command);
+});
+
+test("production quarter-turn and portable undo reopen exact independent GLBs", checkPrimitiveQuarterTurnHistory);
