@@ -74,7 +74,7 @@ test("cancel leaves the close control available and the late optional scene neve
     assert.equal(html.errors.length, 1);
     const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
     const hud = readFileSync(new URL("../src/HudOverlay.tsx", import.meta.url), "utf8");
-    assert.match(app, /hologramTarget && <div className="astral-projection">[\s\S]*?ref=\{hologramControls\}[\s\S]*?<button[^\n]+>3B çalışma alanını kapat/u);
+    assert.match(app, /hologramTarget && <div className="astral-projection">[\s\S]*?<button\b[\s\S]*?>3B çalışma alanını kapat<\/button>[\s\S]*?<DynamicHologram3D ref=\{hologramControls\}/u);
     assert.match(hud, /panel.kind === "hologram" \? <div className="hud-hologram">\s*<DynamicHologram3D/u);
     assert.doesNotMatch(app + hud, /import\s+\{[^}]+\}\s+from\s+"\.\/components\/creativeScenes"/u);
   } finally { await vite.close(); }

@@ -5,6 +5,25 @@ const splitMeasures = (value: string) => value.split(/\s*[x×]\s*| çarpı /u).m
 
 const part = /^(mavi|sarı|yeşil|kırmızı) (kutu|silindir) (.+?) (?:mm|milimetre)[ ,;:.]+merkez (.+?) (?:mm|milimetre)$/u;
 
+// Labels survive speech-to-text better than a long sequence of "çarpı" values.
+const spokenBox = /^(mavi|sarı|yeşil|kırmızı) kutunun genişliği (.+?)[ ,]+yüksekliği (.+?)[ ,]+derinliği (.+?) (?:mm|milimetre)[ ,;:.]+merkezi x (.+?)[ ,]+y (.+?)[ ,]+z (.+?) (?:mm|milimetre)$/u;
+const spokenCylinder = /^(mavi|sarı|yeşil|kırmızı) silindirin çapı (.+?)[ ,]+yüksekliği (.+?) (?:mm|milimetre)[ ,;:.]+merkezi x (.+?)[ ,]+y (.+?)[ ,]+z (.+?) (?:mm|milimetre)$/u;
+
+function parsePrimitiveVoiceRow(row: string): string | null {
+  const box = spokenBox.exec(row);
+  const cylinder = box ? null : spokenCylinder.exec(row);
+  const named = box ?? cylinder;
+  const match = named ?? part.exec(row);
+  if (!match) return null;
+  const color = match[1];
+  const kind = named ? (box ? "kutu" : "silindir") : match[2];
+  const count = kind === "kutu" ? 3 : 2;
+  const dimensions = named ? match.slice(2, 2 + count).map(parseTurkishMeasure) : splitMeasures(match[3]);
+  const coordinates = named ? match.slice(2 + count).map(parseTurkishMeasure) : splitMeasures(match[4]);
+  if (dimensions.length !== count || coordinates.length !== 3 || dimensions.includes(null) || coordinates.includes(null)) return null;
+  return `${color} ${kind} ${dimensions.join(" × ")} mm; merkez ${coordinates.join(" × ")} mm`;
+}
+
 /** Recognizes only one explicit, bounded local plan; never guesses coordinates or units. */
 export function canonicalReviewedPrimitivePlan(input: string): string | null {
   if (!input || input.length > 850 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(input.replace(/\r?\n/gu, ""))) return null;
@@ -17,17 +36,8 @@ export function canonicalReviewedPrimitivePlan(input: string): string | null {
   const rows = clean.replace(prefix, "").replace(/[.!?]$/u, "").replace(/(?:\r?\n| +)+/gu, " ")
     .split(/(?:[ ,;.]+)sonraki parça(?: *[:,] *| +)/u);
   if (rows.length < 2 || rows.length > 4) return null;
-  const normalized: string[] = [];
-  for (const row of rows) {
-    const found = part.exec(row);
-    if (!found) return null;
-    const [, color, kind, sizes, center] = found;
-    const dimensions = splitMeasures(sizes), coordinates = splitMeasures(center);
-    if (dimensions.length !== (kind === "kutu" ? 3 : 2) || coordinates.length !== 3
-      || dimensions.includes(null) || coordinates.includes(null)) return null;
-    normalized.push(`${color} ${kind} ${dimensions.join(" × ")} mm; merkez ${coordinates.join(" × ")} mm`);
-  }
-  return checked(normalized.join("\n"));
+  const normalized = rows.map(parsePrimitiveVoiceRow);
+  return normalized.includes(null) ? null : checked(normalized.join("\n"));
 }
 
 export type ScopedPrimitiveVoicePart = Readonly<{ base: PlanHistory; partId: string; command: string }>;

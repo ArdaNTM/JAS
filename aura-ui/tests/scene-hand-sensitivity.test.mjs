@@ -23,8 +23,9 @@ test("three sensitivity levels preserve selection, smoothing input fences, curso
     assert.deepEqual([c.consume(frame(.5,.4)), c.consume(frame(.5,.4)), c.consume(frame(.5,.4))], ["hand", "hand", "holding"]);
     near(events.at(-1).yaw,0);
     assert.equal(c.consume(frame(.8,.8)), "action");
-    // All modes preserve the same cap on a sudden jump.
-    near(events.at(-1).yaw,-.13); near(events.at(-1).pitch,.13);
+    // All modes preserve the same radial cap and keep mirrored diagonals aligned.
+    near(Math.hypot(events.at(-1).yaw, events.at(-1).pitch), .26);
+    near(events.at(-1).yaw / events.at(-1).pitch, -.3 / .4);
   }
 });
 

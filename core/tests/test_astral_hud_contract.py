@@ -74,7 +74,8 @@ def test_hud_uses_real_task_and_read_only_review_contracts():
     assert "reply += delta" in bridge
     assert "reply = result.assistant_reply" in bridge
     assert "speechChunks(reply, 420)" in bridge
-    assert "LLM OFFLINE / DEGRADED" in bridge
+    assert "Yerel dil modeli kullanılamıyor." in bridge
+    assert "LLM OFFLINE / DEGRADED" not in bridge
     assert "getSelfPatches()" in drawer and "getPendingApprovals()" in drawer
     assert "/decision" not in drawer and "/resolve" not in drawer
     assert "localhost:8766" in drawer

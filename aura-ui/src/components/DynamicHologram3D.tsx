@@ -1042,28 +1042,9 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         </div>
         <span className="astral-scene-badge">{unavailable ? "Çizim kullanılamıyor" : canvasPreview ? "Tel kafes önizleme" : "Yerel sahne"}</span>
       </header>
-      {active && !unavailable && <details className="astral-card" onToggle={event => {
-        if (!event.currentTarget.open && discardDrawSample()) setSampleState({ scene: sceneKey, phase: "stopped" });
-      }}>
-        <summary>3B çizim ölçümü</summary>
-        <p>10 saniyelik yerel ölçüm. Boşta, fareyle veya el kontrolüyle ayrı deneyebilirsin.
-          Kare işi tarayıcıda ölçülür. Fare ve el satırları, kabul edilen ilk dönüşten ilgili çizim çağrısının tamamlanmasına kadar olan bölümü ayrı gösterir.
-          Farede yalnız sürükleme, elde yalnız tek elle döndürme sayılır. Kamera yakalama, model çıkarımı, GPU ve ekranda görünme süreleri dahil değildir.</p>
-        <button type="button" className="astral-pill" disabled={visibleSample?.phase === "running"}
-          onClick={startDrawSample}>10 saniye ölç</button>
-        {visibleSample?.phase === "running" && <button type="button" className="astral-pill" onClick={() => {
-          discardDrawSample(); setSampleState({ scene: sceneKey, phase: "stopped" });
-        }}>Ölçümü durdur</button>}
-        {visibleSample?.phase === "stopped" && <p role="status">Ölçüm tamamlanmadı.</p>}
-        {visibleSample?.phase === "running" && <p role="status">Çizimler sayılıyor…</p>}
-        {visibleSample?.phase === "result" && <>
-          <p>Çizim ayarı: {visibleSample.economy ? "hafif" : "normal"}</p>
-          <HologramDrawSampleView report={visibleSample.report} />
-        </>}
-      </details>}
       <div className={showCameraControls ? "astral-scene-layout astral-scene-layout-with-camera" : "astral-scene-layout"}>
       <div className="astral-scene-primary">
-      {active && !unavailable && <div className="astral-scene-toolbar" aria-label="3B görünüm kontrolleri">
+      {active && !unavailable && <div className="astral-scene-toolbar" role="group" aria-label="3B görünüm kontrolleri">
         <button type="button" className="astral-pill" aria-pressed={sceneFocused}
           onClick={() => setFocusedScene(sceneFocused ? null : sceneKey)}>Sahneye odaklan</button>
         <button type="button" className="astral-pill" aria-pressed={economyDrawing}
@@ -1287,6 +1268,25 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
         </details>
       </aside>}
       </div>
+      {active && !unavailable && <details className="astral-card astral-scene-performance" onToggle={event => {
+        if (!event.currentTarget.open && discardDrawSample()) setSampleState({ scene: sceneKey, phase: "stopped" });
+      }}>
+        <summary>3B çizim ölçümü</summary>
+        <p>10 saniyelik yerel ölçüm. Boşta, fareyle veya el kontrolüyle ayrı deneyebilirsin.
+          Kare işi tarayıcıda ölçülür. Fare ve el satırları, kabul edilen ilk dönüşten ilgili çizim çağrısının tamamlanmasına kadar olan bölümü ayrı gösterir.
+          Farede yalnız sürükleme, elde yalnız tek elle döndürme sayılır. Kamera yakalama, model çıkarımı, GPU ve ekranda görünme süreleri dahil değildir.</p>
+        <button type="button" className="astral-pill" disabled={visibleSample?.phase === "running"}
+          onClick={startDrawSample}>10 saniye ölç</button>
+        {visibleSample?.phase === "running" && <button type="button" className="astral-pill" onClick={() => {
+          discardDrawSample(); setSampleState({ scene: sceneKey, phase: "stopped" });
+        }}>Ölçümü durdur</button>}
+        {visibleSample?.phase === "stopped" && <p role="status">Ölçüm tamamlanmadı.</p>}
+        {visibleSample?.phase === "running" && <p role="status">Çizimler sayılıyor…</p>}
+        {visibleSample?.phase === "result" && <>
+          <p>Çizim ayarı: {visibleSample.economy ? "hafif" : "normal"}</p>
+          <HologramDrawSampleView report={visibleSample.report} />
+        </>}
+      </details>}
       <div className="astral-hologram-note">
         <div className="mt-1 text-[9px] leading-4 text-slate-500">
           {creative

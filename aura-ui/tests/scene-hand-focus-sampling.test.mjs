@@ -4,9 +4,9 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { createLiveSceneGrab } from "../src/spatial/liveSceneHand.ts";
 import { createSceneGestureMotion } from "../src/spatial/sceneGestureMotion.ts";
-import { checkScopedGlbCopy } from "../benchmarks/placed-glb-copy-evidence.mjs";
+import { checkScopedGlbCopy, checkTranslatedProjectCopy } from "../benchmarks/placed-glb-copy-evidence.mjs";
 import { checkPrimitiveQuarterTurnHistory } from "../benchmarks/primitive-assembly-evidence.mjs";
-import { createSceneHandInputFence } from "../src/spatial/sceneInputOwnership.ts";
+import { createSceneHandInputFence, createSceneInputOwnership } from "../src/spatial/sceneInputOwnership.ts";
 
 import { createSceneHandTiming } from "../src/spatial/sceneHandTiming.ts";
 import { createSceneMediaContinuity } from "../src/spatial/sceneMediaContinuity.ts";
@@ -21,7 +21,7 @@ let fn;
 assert.ok(fn);
 const code = ts.transpileModule(fn.getText(ast), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 
-function mountCamera({ onGesture, onGestureReset } = {}) {
+function mountCamera({ onGesture, onGestureReset, ownership } = {}) {
   return new Function("createSceneHandInputFence", "createSceneMediaContinuity", "realTiming", "hooks", `
     let focused = true, epoch = {}, timerId = 0, cap = [], scheduled = new Map(), frames = new Set(), listeners = new Map(), sourceResets = [], results = [], cadenceResults = [];
     let pending, offered = 0, applied = 0, canceled = 0, phase;
@@ -45,7 +45,7 @@ function mountCamera({ onGesture, onGestureReset } = {}) {
       removeEventListener(type, cb) { if (mediaListeners.get(type) === cb) mediaListeners.delete(type); } };
     const ref = { current: video }, callback = { current(change) { hooks.onGesture?.(change, clock); } }, tracking = { current: null };
     const zoomCallback = {}, cursorCallback = {}, resetCallback = { current: hooks.onGestureReset };
-    const handInputEpoch = { current: () => focused && owns ? epoch : null };
+    const handInputEpoch = { current: () => hooks.ownership ? hooks.ownership.handEpoch() : focused && owns ? epoch : null };
     const gestureMode = "grab", state = "live", localOcr = true, mirrored = false, sensitivity = "standard";
     const setTiming = () => {}, setGesture = () => {}, setProgress = value => { phase = value; };
     const stopTracking = () => { tracking.current?.abort(); tracking.current = null; };
@@ -91,7 +91,7 @@ function mountCamera({ onGesture, onGestureReset } = {}) {
       metrics: () => ({ sourceResets: [...sourceResets], results: [...results], cadenceResults: [...cadenceResults] }),
       status: () => ({ delay: scheduled.size, frames: frames.size, cap: [...cap], offered, applied, canceled, phase, listeners: listeners.size }),
     };
-  `)(createSceneHandInputFence, createSceneMediaContinuity, createSceneHandTiming, { createLiveSceneGrab, onGesture, onGestureReset });
+  `)(createSceneHandInputFence, createSceneMediaContinuity, createSceneHandTiming, { createLiveSceneGrab, onGesture, onGestureReset, ownership });
 }
 
 test("production camera loop leaves no sampling timer or frame callback while unfocused", async () => {
@@ -450,6 +450,49 @@ test("track mute at ready video does not apply queued hand motion or authorize a
     assert.deepEqual(evidence.appliedBoundsMm, [20, 14, 30]);
     assert.deepEqual(evidence.undoneBoundsMm, [30, 14, 20]);
     assert.equal(evidence.exportedPlacementCount, 1);
+    assert.equal(evidence.sourceUnchanged, true);
+  } finally { fixture.stopTracking(); }
+});
+
+test("brief manual pointer ownership cannot seed a selection or approve a reviewed translated GLB", async () => {
+  const pointer = createSceneInputOwnership(), gestures = [];
+  const fixture = mountCamera({ ownership: pointer, onGesture: change => gestures.push(change) });
+  const point = { pointerId: 7, clientX: 120, clientY: 140 };
+  const hand = [{ confidence: .98, thumb: { x: .30, y: .50 }, index: { x: .32, y: .50 } }];
+  await fixture.startTracking();
+  try {
+    const evidence = await checkTranslatedProjectCopy({
+      async whileTranslationReviewed(key) {
+        if (key !== "applied") return;
+        fixture.tick(1);
+        fixture.complete(hand);
+        await Promise.resolve();
+        assert.equal(pointer.begin({ ...point, isPrimary: true, button: 0 }, () => {}), true);
+        fixture.frame(1.1); // The only new frame arrived while manual input owned the scene.
+        pointer.end(point, false);
+        fixture.tick(1.1); // No tracking tick saw the scene in its paused state.
+        assert.deepEqual(fixture.status().cap, [1]);
+        assert.equal(fixture.status().frames, 1);
+        fixture.frame(1.2);
+        fixture.fresh();
+        fixture.complete(hand);
+        await Promise.resolve();
+        fixture.tick(1.3);
+        fixture.complete(hand);
+        await Promise.resolve();
+        assert.deepEqual(gestures, [], "the carried-over frame cannot contribute toward selection");
+        fixture.tick(1.4);
+        fixture.complete(hand);
+        await Promise.resolve();
+        assert.deepEqual(fixture.status().cap, [1, 1.2, 1.3, 1.4]);
+        assert.deepEqual(gestures.map(change => change.selection), [{ x: .31, y: .50 }]);
+        assert.deepEqual(fixture.metrics().results, [true, true, true, true]);
+      },
+    });
+    assert.equal(evidence.explicitDownload, true);
+    assert.deepEqual(evidence.exportedCenterMm, [6.25, -1.35, 0]);
+    assert.deepEqual(evidence.appliedBoundsMm, [20, 14, 30]);
+    assert.deepEqual(evidence.undoneBoundsMm, [30, 14, 20]);
     assert.equal(evidence.sourceUnchanged, true);
   } finally { fixture.stopTracking(); }
 });

@@ -80,7 +80,7 @@ export default function AuraJarvisBridge({
           const result = await respondAsAssistant(directive.trim(), researchOutput, history, abort.signal);
           if (cancelled) return;
           if (result.degraded) {
-            onStatus?.("error", "LLM OFFLINE / DEGRADED", true);
+            onStatus?.("error", "Yerel dil modeli kullanılamıyor.", true);
             return;
           }
           reply = result.assistant_reply ?? "";
@@ -115,7 +115,7 @@ export default function AuraJarvisBridge({
           const degraded = !inferred && error instanceof AuraApiError && error.status === 503;
           const message = conversationOnly
             ? inferred ? "Yanıt metni hazır, ancak seslendirilemedi." : "Yerel modelden yanıt alınamadı."
-            : degraded ? "LLM OFFLINE / DEGRADED" :
+            : degraded ? "Yerel dil modeli kullanılamıyor." :
               error instanceof Error ? error.message : "Sesli yanıt başarısız oldu.";
           onStatus?.("error", message, degraded);
         } else if (!cancelled) {
