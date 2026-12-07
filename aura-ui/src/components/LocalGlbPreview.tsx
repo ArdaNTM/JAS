@@ -1,5 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { exportLocalGlbPlacement, LocalGlbPlacementError, MAX_LOCAL_GLB_BYTES, MAX_PLACEMENT_EXPORT_TRIANGLES, projectLocalParts, readLocalGlbModel, type LocalGlbModel } from "../spatial/localGlbPreview";
+import { exportLocalGlbPlacement, exportReviewedGlbCopy, reviewLocalGlbCopy, type LocalGlbCopyReview, LocalGlbPlacementError, MAX_LOCAL_GLB_BYTES, MAX_PLACEMENT_EXPORT_TRIANGLES, projectLocalParts, readLocalGlbModel, type LocalGlbModel } from "../spatial/localGlbPreview";
 
 import { DrawerImageVisibility } from "./drawerImageVisibility";
 
@@ -10,6 +10,10 @@ export default function LocalGlbPreview({ blocked = false }: { blocked?: boolean
   const visible = useContext(DrawerImageVisibility);
   const request = useRef(0);
   const approval = useRef<{ id: string } | null>(null);
+  const reviewScope = useRef<LocalGlbCopyReview | null>(null);
+  const [displacement, setDisplacement] = useState({ axis: "X", mm: "" });
+  const [review, setReview] = useState<LocalGlbCopyReview | null>(null);
+  function retireReview() { reviewScope.current = null; setReview(null); }
   const [picked, setPicked] = useState<File | null>(null);
   const [model, setModel] = useState<LocalGlbModel | null>(null);
   const [selected, setSelected] = useState("sahne");
@@ -19,9 +23,13 @@ export default function LocalGlbPreview({ blocked = false }: { blocked?: boolean
   const [error, setError] = useState("");
   useEffect(() => () => { request.current++; }, []);
 
+  useLayoutEffect(() => { if (!visible || blocked) retireReview(); }, [visible, blocked]);
+
   function reset(file: File | null) {
     request.current++;
     approval.current = null;
+    retireReview();
+    setDisplacement({ axis: "X", mm: "" });
     setPicked(file);
     setModel(null);
     setSelected("sahne");
@@ -62,15 +70,25 @@ export default function LocalGlbPreview({ blocked = false }: { blocked?: boolean
     return () => { if (approval.current === ticket) approval.current = null; };
   }, [ticket]);
 
-  function downloadPlacement() {
+  function previewDisplacement() {
     if (!instance || !ticket || approval.current !== ticket) return;
+    retireReview();
+    const next = reviewLocalGlbCopy(instance, displacement.axis, displacement.mm);
+    if (!next) { setError("Bir eksen ve sıfırdan farklı, en fazla 5000 mm yer değiştirme gir."); return; }
+    reviewScope.current = next;
+    setReview(next);
+    setError("");
+  }
+
+  function downloadPlacement(proposed?: LocalGlbCopyReview) {
+    if (!instance || !ticket || approval.current !== ticket || (proposed && reviewScope.current !== proposed)) return;
     try {
-      const file = new Blob([exportLocalGlbPlacement(instance)], { type: "model/gltf-binary" });
+      const file = new Blob([proposed ? exportReviewedGlbCopy(instance, proposed) : exportLocalGlbPlacement(instance)], { type: "model/gltf-binary" });
       const url = URL.createObjectURL(file);
       try {
         const link = document.createElement("a");
         link.href = url;
-        link.download = `aura-yerlesim-${instance.nodeIndex + 1}-${instance.primitiveIndex + 1}.glb`;
+        link.download = `aura-yerlesim-${proposed ? "tasinmis-" : ""}${instance.nodeIndex + 1}-${instance.primitiveIndex + 1}.glb`;
         link.click();
       } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1_000); }
       setError("");
@@ -106,6 +124,8 @@ export default function LocalGlbPreview({ blocked = false }: { blocked?: boolean
         <select className="ml-2 max-w-full" value={selected} onChange={event => {
           if (selected === event.currentTarget.value) return;
           approval.current = null;
+          retireReview();
+          setDisplacement({ axis: "X", mm: "" });
           setError("");
           setSelected(event.currentTarget.value);
         }}>
@@ -142,8 +162,26 @@ export default function LocalGlbPreview({ blocked = false }: { blocked?: boolean
           malzeme, doku ve animasyon kopyalanmaz.
         </p>
         {instance.totalTriangles <= MAX_PLACEMENT_EXPORT_TRIANGLES
-          ? <button type="button" className="astral-pill" disabled={!ticket} onClick={downloadPlacement}>Seçili yerleşimi ayrı GLB olarak indir</button>
+          ? <button type="button" className="astral-pill" disabled={!ticket} onClick={() => downloadPlacement()}>Seçili yerleşimi ayrı GLB olarak indir</button>
           : <p className="text-xs text-slate-400">Ayrı kopya en fazla 60 bin üçgeni destekler.</p>}
+        {instance.totalTriangles <= MAX_PLACEMENT_EXPORT_TRIANGLES && <fieldset className="space-y-2" disabled={!ticket}>
+          <legend>Ayrı kopyanın konumunu değiştir</legend>
+          <p>Yalnız yeni kopya taşınır. Kaynak, önizlemedeki sahne ve diğer parçalar değişmez.</p>
+          <label>Eksen <select value={displacement.axis} onChange={event => {
+            if (!ticket || approval.current !== ticket) return;
+            retireReview(); setDisplacement({ ...displacement, axis: event.currentTarget.value });
+          }}>{["X", "Y", "Z"].map(axis => <option key={axis}>{axis}</option>)}</select></label>
+          <label>Yer değiştirme (mm) <input type="text" inputMode="decimal" maxLength={8} value={displacement.mm} onChange={event => {
+            if (!ticket || approval.current !== ticket) return;
+            retireReview(); setDisplacement({ ...displacement, mm: event.currentTarget.value });
+          }} /></label>
+          <button type="button" className="astral-pill" onClick={previewDisplacement}>Yeni konumu önizle</button>
+          {review && ticket && <div>
+            <p>Yeni başlangıç noktası: {coordinates(review.origin)} m</p>
+            <p>Yeni sınır kutusu: {coordinates(review.min)} – {coordinates(review.max)} m</p>
+            <button type="button" className="astral-pill" onClick={() => downloadPlacement(review)}>Taşınmış kopyayı GLB olarak indir</button>
+          </div>}
+        </fieldset>}
       </div>}
       <p className="text-xs text-slate-400">
         {part.points.length / 3} / {part.totalTriangles} üçgen çiziliyor. Karmaşık parçalar örneklenir.

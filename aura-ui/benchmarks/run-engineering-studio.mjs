@@ -1,4 +1,4 @@
-import { checkScopedGlbCopy } from "./placed-glb-copy-evidence.mjs";
+import { checkScopedGlbCopy, checkTranslatedProjectCopy } from "./placed-glb-copy-evidence.mjs";
 import { checkPrimitiveMirroredAssembly, checkPrimitivePortableAssembly, checkPrimitiveRelativeAxis, checkPrimitiveQuarterTurnHistory } from "./primitive-assembly-evidence.mjs";
 import { checkContourProjectGuard, checkContourRetiredExport } from "./contour-project-guard-evidence.mjs";
 import { checkToyArmLength } from "./toy-arm-length-evidence.mjs";
@@ -98,6 +98,7 @@ const cases = {
   "ES-097": () => checkPrimitiveRelativeAxis(),
   "ES-098": checkPrimitiveQuarterTurnHistory,
   "ES-099": checkScopedGlbCopy,
+  "ES-100": checkTranslatedProjectCopy,
   "ES-005": checkToyArmAmbiguity,
   "ES-033": checkStackedShelfHistory,
   "ES-043": checkHingeMotion,
