@@ -8,7 +8,9 @@ export type LocalRgbFrame = { width: number; height: number; rgb: ArrayBuffer; c
 const EDGE = 384;
 const GRAB_NOISE_RADIUS = .003;
 const GRAB_ANCHOR_EPSILON = 1e-9;
-const clamp = (n: number) => Math.min(.13, Math.max(-.13, n));
+// This is an observation bound, not a draw step. Slow camera samples
+// legitimately span more travel than one draw; the scene queue draws it gradually.
+const MAX_GRAB_OBSERVATION = .26;
 const healthyHand = (hand: HandFrame): hand is NonNullable<HandFrame> => !!hand &&
   hand.confidence >= .8 && [hand.confidence, hand.thumb.x, hand.thumb.y, hand.index.x, hand.index.y]
     .every(n => Number.isFinite(n) && n >= 0 && n <= 1);
@@ -100,7 +102,9 @@ export function createLiveSceneGrab(
       const fraction = (travel - GRAB_NOISE_RADIUS) / travel;
       const moveX = dx * fraction, moveY = dy * fraction;
       previous = { x: previous.x + moveX, y: previous.y + moveY };
-      publish({ selection: null, yaw: clamp(moveX * gain), pitch: clamp(moveY * gain), lost: false });
+      const angle = (travel - GRAB_NOISE_RADIUS) * gain;
+      const scale = angle > MAX_GRAB_OBSERVATION ? MAX_GRAB_OBSERVATION / angle : 1;
+      publish({ selection: null, yaw: moveX * gain * scale, pitch: moveY * gain * scale, lost: false });
       return "action";
     } else {
       closeCount = distance <= .055 ? closeCount + 1 : 0;

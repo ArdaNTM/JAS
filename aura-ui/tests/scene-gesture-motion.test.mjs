@@ -365,3 +365,75 @@ test("a draw that resumes after the independent deadline applies no stale blende
   assert.equal(motion.advance(181), true);
   assert.ok(visible[0].yaw > 0 && visible[0].yaw <= .06);
 });
+
+test("same camera sweep keeps its range at 10 and 18 Hz while drawing bounded continuous steps", async () => {
+  const { createOfflineSceneHandSession } = await import("../src/spatial/offlineSceneHandSession.ts");
+  async function replay(interval, sensitivity, mirror = false) {
+    let time = 0, x = .22, isVisible = true, queued = null, serial = 0, applied = 0;
+    const steps = [];
+    const motion = createSceneGestureMotion(action => {
+      if (action.selection) return;
+      applied += action.yaw;
+      steps.push({ at: time, angle: Math.hypot(action.yaw, action.pitch) });
+    });
+    const scene = createAstralFrameScheduler({
+      request: draw => { queued = draw; return ++serial; },
+      cancel: () => { queued = null; },
+      hidden: () => false, staticFrame: () => !motion.pending(),
+    }, now => motion.advance(now));
+    const grab = createLiveSceneGrab(action => {
+      if (motion.observe(action, time)) scene.invalidate();
+    }, cursor => { if (!cursor?.grabbed) motion.reset(); }, mirror, sensitivity);
+    const detector = createOfflineSceneHandSession({
+      allowed: () => true, cadence: "adaptive-local", clock: () => time,
+      detect: async () => {
+        const points = Array.from({ length: 21 }, () => [x, .5]);
+        points[4] = [x - .015, .5]; points[8] = [x + .015, .5];
+        return { schema: "aura.offline-hand-observations.v1", hands: isVisible ? [{ confidence: .96, points }] : [] };
+      },
+      publish: hands => grab.consume(hands),
+    });
+    let nextDraw = 16;
+    const drawThrough = limit => {
+      for (; nextDraw < limit; nextDraw += 16) {
+        time = nextDraw;
+        const callback = queued;
+        queued = null;
+        callback?.(time);
+      }
+    };
+    const sample = async (now, center) => {
+      drawThrough(now);
+      time = now; x = center;
+      assert.equal(await detector.submit({ close() {} }, now), true);
+    };
+    assert.equal(detector.start(), true);
+    for (const t of [0, 55, 110]) await sample(t, .22);
+    // Same 56%-of-camera-width swipe over 1.1 seconds, different accepted cadence.
+    for (let t = interval; t <= 1100; t += interval) await sample(110 + t, .22 + .56 * t / 1100);
+    drawThrough(1360);
+    const sweep = applied;
+    assert.ok(steps.every(({ angle }) => angle > 0 && angle <= .06 + 1e-10));
+    assert.ok(steps.every(({ at }, i) => i === 0 || at - steps[i - 1].at <= interval + 16));
+    await sample(1375, .92);
+    drawThrough(1430);
+    assert.equal(motion.pending(), true, "there is real, undrawn movement to discard");
+    isVisible = false;
+    await sample(1430, .92);
+    const afterLoss = applied;
+    drawThrough(1650);
+    assert.equal(applied, afterLoss);
+    assert.equal(motion.pending(), false);
+    return sweep;
+  }
+
+  const standard10 = await replay(100, "standard");
+  const standard18 = await replay(55, "standard");
+  const wide10 = await replay(100, "wide");
+  const wide18 = await replay(55, "wide");
+  assert.ok(Math.abs(standard10 - (.56 - .003) * 3) < 1e-8, `10 Hz standard: ${standard10}`);
+  assert.ok(Math.abs(standard10 - standard18) < 1e-8);
+  assert.ok(Math.abs(wide10 - (.56 - .003) * 4.5) < 1e-8, `10 Hz wide: ${wide10}`);
+  assert.ok(Math.abs(wide10 - wide18) < 1e-8);
+  assert.ok(Math.abs((await replay(100, "wide", true)) + wide10) < 1e-8);
+});
