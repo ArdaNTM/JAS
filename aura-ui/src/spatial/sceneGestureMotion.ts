@@ -2,6 +2,7 @@ import type { HandPreview } from "./sceneHandPreview";
 
 const MIN_SETTLE_MS = 40;
 const MAX_SETTLE_MS = 72;
+const MAX_DRAW_GAP_MS = 2 * MAX_SETTLE_MS;
 const FULL_BLEND_DELTA = .13;
 const MAX_DELTA = .26;
 const MAX_GESTURE_DRAW_STEP = .06;
@@ -26,10 +27,13 @@ export function createSceneGestureMotion(publish: (change: HandPreview) => void,
   }
   const reset = () => discard("reset");
   const pending = () => Boolean(yaw || pitch);
+  // A fast detector can keep extending the interpolation while the renderer
+  // is stalled. Inference must not renew this independent draw deadline.
+  const expired = (now: number) => now - start > MAX_DRAW_GAP_MS || now - end > MAX_SETTLE_MS;
   function advance(now: number) {
     if (!pending() || !Number.isFinite(now)) return false;
     if (now <= Math.max(start, acceptedAt)) return true;
-    if (now > end + MAX_SETTLE_MS) { discard("expired", now); return false; }
+    if (expired(now)) { discard("expired", now); return false; }
     const ratio = now >= end ? 1 : (now - start) / (end - start);
     const step = Math.hypot(yaw, pitch) * ratio;
     // A delayed draw may make the whole interpolation due, but applying it in
@@ -54,7 +58,7 @@ export function createSceneGestureMotion(publish: (change: HandPreview) => void,
     }
     if (!change.yaw && !change.pitch) return pending();
     if (pending() && now < Math.max(start, acceptedAt)) return true;
-    if (pending() && now > end + MAX_SETTLE_MS) discard("expired", now);
+    if (pending() && expired(now)) discard("expired", now);
     // Never apply rotation from an inference callback. A new accepted delta
     // extends the remaining interpolation; only the real scene draw consumes it.
     if (!pending()) start = now;

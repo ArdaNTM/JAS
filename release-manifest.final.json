@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T15:37:13.963561+00:00",
-  "git_commit": "82774f0ef8895207e9b27e5d1af36d6db9e470fd",
+  "generated_at": "2026-12-07T16:06:25.064292+00:00",
+  "git_commit": "ca6fd799f4be6a09ee72e58fd75cb8dd246e7ce3",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ff6ae564b62fc239fdac436dd42100e48d1589819eea603826a2c1224255df4e",
+  "release_digest": "sha256:c18147f02a092c0cc5c1d788124bd658dd3a90eee4a899548cb1fdf1acdc1d4e",
   "file_count": 774,
   "files": [
     {
@@ -1054,7 +1054,7 @@
     },
     {
       "path": "aura-ui/src/spatial/sceneGestureMotion.ts",
-      "sha256": "d797fd217b83125d71f0724dbe062f91ffde2c6c9f2405f23733cda236f6ea79"
+      "sha256": "d0b64cf4dc75c69d12b6da0e5920cea603e7d6a7c7342ebe71f32bb9b51f222a"
     },
     {
       "path": "aura-ui/src/spatial/sceneHandCadence.ts",
