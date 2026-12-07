@@ -6,7 +6,7 @@ import {
   ANCHOR_RESIZE_AXES, anchorFromAppliedFaceGap, applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, primitiveColor, primitivePartId, reviewPrimitiveAnchoredResize, reviewPrimitiveAxisOffset, reviewPrimitiveBaseRow, reviewPrimitiveDuplicate, PRIMITIVE_AXES, reviewPrimitiveFaceGap, reviewPrimitiveMirrorCopy, reviewPrimitiveQuarterTurn, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan,
   type QuarterTurnReview, type MirrorCopyReview, type AxisOffsetReview, type AnchorResizeReview, type FaceGapReview, type BaseRowReview, type PlanHistory, type PlanReview, type PrimitivePlan,
 } from "../spatial/localPrimitivePlan";
-import { previewScopedPrimitiveVoicePart, parsePrimitiveFaceGapText, parsePrimitiveAxisOffsetText, type ScopedAxisOffsetText, type ScopedFaceGapText, type ScopedPrimitiveVoicePart } from "../spatial/primitiveVoicePlan";
+import { previewScopedPrimitiveVoicePart, parsePrimitiveFaceGapText, parsePrimitiveAxisOffsetText, parsePrimitiveQuarterTurnText, type ScopedAxisOffsetText, type ScopedQuarterTurnText, type ScopedFaceGapText, type ScopedPrimitiveVoicePart } from "../spatial/primitiveVoicePlan";
 import { scopeViewportEditTarget, viewportEditPart, type PrimitiveEditTarget } from "../spatial/primitiveViewportPick";
 import { encodePrimitivePlanHistory, encodePrimitivePlanProject, MAX_PORTABLE_UNDO, readPrimitivePlanProject } from "../spatial/primitivePlanProject";
 
@@ -58,9 +58,10 @@ function downloadLocalCopy(blob: Blob, name: string) {
   } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
 }
 
-export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed, blocked = false, appliedHistory, onHistoryChange, voicePart, onVoicePartUsed, faceGapText, onFaceGapTextUsed, axisOffsetText, onAxisOffsetTextUsed }: {
+export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed, blocked = false, appliedHistory, onHistoryChange, voicePart, onVoicePartUsed, faceGapText, onFaceGapTextUsed, axisOffsetText, onAxisOffsetTextUsed, quarterTurnText, onQuarterTurnTextUsed }: {
   voiceInput?: string | null; onVoiceInputUsed?: (input: string) => void; blocked?: boolean;
   appliedHistory?: PlanHistory; onHistoryChange?: (history: PlanHistory) => void;
+  quarterTurnText?: ScopedQuarterTurnText | null; onQuarterTurnTextUsed?: (draft: ScopedQuarterTurnText) => void;
   axisOffsetText?: ScopedAxisOffsetText | null; onAxisOffsetTextUsed?: (draft: ScopedAxisOffsetText) => void;
   faceGapText?: ScopedFaceGapText | null; onFaceGapTextUsed?: (draft: ScopedFaceGapText) => void;
   voicePart?: ScopedPrimitiveVoicePart | null; onVoicePartUsed?: (input: ScopedPrimitiveVoicePart) => void;
@@ -80,6 +81,8 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
   const [turnDraft, setTurnDraft] = useState<{ target: PrimitiveEditTarget; axis: string } | null>(null);
   const turnAxis = editTarget && turnDraft?.target === editTarget ? turnDraft.axis : "";
   const turnApply = useRef<PlanReview | null>(null);
+  const [localTurnText, setLocalTurnText] = useState<ScopedQuarterTurnText | null>(null);
+  const turnTextScope = useRef<{ draft: ScopedQuarterTurnText; target: PrimitiveEditTarget } | null>(null);
   const [localAxisText, setLocalAxisText] = useState<ScopedAxisOffsetText | null>(null);
   const axisTextScope = useRef<{ draft: ScopedAxisOffsetText; target: PrimitiveEditTarget } | null>(null);
   const [mirrorDraft, setMirrorDraft] = useState<{ target: PrimitiveEditTarget; values: typeof EMPTY_MIRROR } | null>(null);
@@ -124,7 +127,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
 
   useLayoutEffect(() => {
     if (!visible || blocked) {
-      setAnchorDraft(null); setMirrorDraft(null); setTurnDraft(null); setOffsetDraft(null); setLocalAxisText(null);
+      setAnchorDraft(null); setMirrorDraft(null); setTurnDraft(null); setLocalTurnText(null); setOffsetDraft(null); setLocalAxisText(null);
       setFaceGapDraft(null); setLocalGapText(null); setGapAnchor(null);
       setReview(current => current?.source === "alignment" || current?.source === "anchor-resize" || current?.source === "face-gap" || current?.source === "mirror-copy" || current?.source === "axis-offset" || current?.source === "quarter-turn" ? null : current);
     }
@@ -237,6 +240,31 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     return () => { axisTextScope.current = null; };
   }, [visible, blocked, busy, reading, history, partId, editTarget, localAxisText]);
 
+  useEffect(() => {
+    if (!quarterTurnText || !onQuarterTurnTextUsed || !visible) return;
+    if (!blocked && quarterTurnText.base === history && parsePrimitiveQuarterTurnText(quarterTurnText.text)) {
+      turnApply.current = null; turnTextScope.current = null;
+      cancelProjectRead(); setReview(null); setLocalTurnText(quarterTurnText); setNotice("");
+    } else setNotice("Ses metni artık bu kompozisyona ait değil; dönüş önerisi oluşturulmadı.");
+    onQuarterTurnTextUsed(quarterTurnText);
+  }, [quarterTurnText, onQuarterTurnTextUsed, visible, blocked, history]);
+
+  useLayoutEffect(() => {
+    turnTextScope.current = visible && !blocked && !busy && !reading && hasSelectedBox && editTarget
+      && localTurnText?.base === history ? { draft: localTurnText, target: editTarget } : null;
+    return () => { turnTextScope.current = null; };
+  }, [visible, blocked, busy, reading, history, hasSelectedBox, editTarget, localTurnText]);
+
+  function previewTurn(axis: string) {
+    if (blocked || !visible || busy || reading) return;
+    turnApply.current = null;
+    const result = reviewPrimitiveQuarterTurn(history, partId, axis);
+    setReview(result.kind === "ready" ? { source: "quarter-turn", plan: result.plan, details: result } : null);
+    setNotice(result.kind === "ready" ? "" : result.kind === "overlap" ? "Dönüş sonrası kutu başka bir parçayla çakışıyor."
+      : result.kind === "unchanged" ? "Bu eksende dönüş kutunun ölçülerini değiştirmez."
+      : "Bir kutu ve dönüş ekseni seç.");
+  }
+
   function previewOffset(axis: string, amount: string) {
     if (!visible || blocked || busy || reading || !partId) return;
     offsetApply.current = null;
@@ -273,6 +301,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
 
   function handoffViewportPart(target: PrimitiveEditTarget) {
     if (handoffBlocked || !viewportEditPart(history, target)) return;
+    turnTextScope.current = null;
     setEditTarget(target);
     setPartCommand("");
     setNotice("");
@@ -302,7 +331,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
   function changeText(value: string) { cancelProjectRead(); setText(value); setReview(null); setNotice(""); }
   function commit(next: typeof history, selection = "") {
     cancelProjectRead();
-    turnApply.current = null; setTurnDraft(null);
+    turnApply.current = null; setTurnDraft(null); turnTextScope.current = null; setLocalTurnText(null);
     setEditTarget(selection ? scopeViewportEditTarget(next, { kind: "part", id: selection }) : null);
     setCopyDraft(null);
     setMirrorDraft(null);
@@ -489,7 +518,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
         <legend>Tek parçayı düzenle</legend>
         <label className="block">Düzenlenecek parça
           <select className="block" value={partId} onChange={event => {
-            turnApply.current = null; offsetApply.current = null; axisTextScope.current = null; mirrorApply.current = null; cancelProjectRead(); setEditTarget(scopeViewportEditTarget(history, { kind: "part", id: event.currentTarget.value })); setPartCommand("");
+            turnApply.current = null; turnTextScope.current = null; offsetApply.current = null; axisTextScope.current = null; mirrorApply.current = null; cancelProjectRead(); setEditTarget(scopeViewportEditTarget(history, { kind: "part", id: event.currentTarget.value })); setPartCommand("");
             setReview(null); setNotice("");
           }}>
             <option value="">Parça seç</option>
@@ -501,23 +530,35 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
         <label className="block">Türkçe parça düzenleme komutu
           <input className="block w-full" type="text" maxLength={120} ref={editInput} value={partId ? partCommand : ""}
             disabled={!partId} onChange={event => {
-              offsetApply.current = null; cancelProjectRead(); setPartCommand(event.currentTarget.value); setReview(null); setNotice("");
+              turnApply.current = null; offsetApply.current = null; cancelProjectRead(); setPartCommand(event.currentTarget.value); setReview(null); setNotice("");
             }} />
         </label>
         <p>Örnek: “yüksekliğini 25 mm yap” veya “x merkezini -7,25 mm yap”. Kutu için genişlik, yükseklik ve derinlik;
           silindir için çap ve yükseklik kullanılabilir. Konumu tek adımda değiştirmek için “merkezini 30,25 × 30 × -0,5 mm yap” yaz.
-          Bağıl taşıma için “seçili parçayı X ekseninde eksi üç virgül on yedi milimetre kaydır” yaz. X, Y, Z sırası kullanılır; yalnız son konumun dış sınırları denetlenir, hareket yolu hesaplanmaz.</p>
+          Dönüş için “seçili kutuyu Y ekseninde doksan derece döndür” yaz. Bağıl taşıma için “seçili parçayı X ekseninde eksi üç virgül on yedi milimetre kaydır” yaz. X, Y, Z sırası kullanılır; yalnız son konumun dış sınırları denetlenir, hareket yolu hesaplanmaz.</p>
         <p>Sesle düzenlemek için paneli kapat, örneğin “İkinci parçanın genişliğini otuz sekiz virgül beş milimetre yap” ya da “Birinci parçanın merkezini otuz virgül yirmi beş çarpı otuz çarpı eksi sıfır virgül beş milimetre yap” de.
           Ses metnini kontrol edip değişikliği önizle. Bu oturumda uygulanan kompozisyon panel kapanınca korunur.</p>
         <button type="button" className="astral-pill" disabled={!partId || !partCommand.trim()} onClick={() => {
           if (blocked) return;
           cancelProjectRead();
+          const turn = parsePrimitiveQuarterTurnText(partCommand);
+          if (turn) { previewTurn(turn); return; }
           const relative = parsePrimitiveAxisOffsetText(partCommand);
           if (relative) { previewOffset(relative.axis, relative.distance); return; }
           const plan = reviewPrimitivePart(history, partId, partCommand);
           setReview(plan ? { plan, source: "part" } : null);
           setNotice(plan ? "" : "Bu değişiklik önizlenemedi. Komutu, sınırları ve diğer parçalarla çakışmayı kontrol et.");
         }}>Parça değişikliğini önizle</button>
+        {localTurnText?.base === history && <div>
+          <p>İncelenen ses metni: {localTurnText.text} Bu metin henüz uygulanmadı. Döndürülecek kutuyu seç ve önizle.</p>
+          <button type="button" className="astral-pill" disabled={!hasSelectedBox || !visible || blocked || busy || reading} onClick={() => {
+            if (turnTextScope.current?.draft !== localTurnText || turnTextScope.current.target !== editTarget) return;
+            const axis = parsePrimitiveQuarterTurnText(localTurnText.text);
+            if (!axis) return;
+            turnTextScope.current = null; setLocalTurnText(null);
+            previewTurn(axis);
+          }}>Seçili kutunun sesli dönüşünü önizle</button>
+        </div>}
         {localAxisText?.base === history && <div>
           <p>İncelenen ses metni: {localAxisText.text} Bu metin henüz uygulanmadı. Taşınacak parçayı seç ve önizle.</p>
           <button type="button" className="astral-pill" disabled={!partId || !visible || blocked || busy || reading} onClick={() => {
@@ -661,15 +702,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
               {PRIMITIVE_AXES.map(axis => <option key={axis} value={axis}>{axis}</option>)}
             </select>
           </label>
-          <button type="button" className="astral-pill" disabled={!turnAxis} onClick={() => {
-            if (blocked || !visible || busy || reading) return;
-            turnApply.current = null;
-            const result = reviewPrimitiveQuarterTurn(history, partId, turnAxis);
-            setReview(result.kind === "ready" ? { source: "quarter-turn", plan: result.plan, details: result } : null);
-            setNotice(result.kind === "ready" ? "" : result.kind === "overlap" ? "Dönüş sonrası kutu başka bir parçayla çakışıyor."
-              : result.kind === "unchanged" ? "Bu eksende dönüş kutunun ölçülerini değiştirmez."
-              : "Bir kutu ve dönüş ekseni seç.");
-          }}>Çeyrek dönüşü önizle</button>
+          <button type="button" className="astral-pill" disabled={!turnAxis} onClick={() => previewTurn(turnAxis)}>Çeyrek dönüşü önizle</button>
         </fieldset>}
         {partId && history.current.length < 4 && <fieldset className="space-y-2" disabled={blocked || !visible || busy || reading}>
           <legend>Simetrik kopya ekle</legend>

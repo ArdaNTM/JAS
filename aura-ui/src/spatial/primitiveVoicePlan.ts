@@ -88,3 +88,14 @@ export function parsePrimitiveAxisOffsetText(raw: string): { axis: "X" | "Y" | "
   const axis = found[1] === "x" ? "X" : found[1] === "y" ? "Y" : "Z";
   return { axis, distance };
 }
+
+export type ScopedQuarterTurnText = Readonly<{ base: PlanHistory; text: string }>;
+
+/** The user supplies an exact quarter-turn and axis; the editor supplies a selected box. */
+export function parsePrimitiveQuarterTurnText(raw: string): "X" | "Y" | "Z" | null {
+  if (!raw || raw.length > 120 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(raw)) return null;
+  const clean = raw.normalize("NFC").toLocaleLowerCase("tr-TR").trim().replace(/ +/gu, " ")
+    .replace(/^(?:hey )?aura(?: *[,.:] *| +)/u, "").replace(/^lütfen /u, "").replace(/[.!?]$/u, "");
+  const found = /^seçili kutuyu ([xyz]) ekseninde (?:90 ?°|90 derece|doksan derece|çeyrek tur) döndür$/u.exec(clean);
+  return found?.[1] === "x" ? "X" : found?.[1] === "y" ? "Y" : found?.[1] === "z" ? "Z" : null;
+}

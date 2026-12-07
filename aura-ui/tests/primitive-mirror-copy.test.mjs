@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as voice from "../src/spatial/primitiveVoicePlan.ts";
+import * as transcript from "../src/voice/reviewTranscript.ts";
 import * as plan from "../src/spatial/localPrimitivePlan.ts";
 import * as viewport from "../src/spatial/primitiveViewportPick.ts";
 import * as project from "../src/spatial/primitivePlanProject.ts";
@@ -72,7 +73,7 @@ function productionPanel() {
         useEffect(effect, dependencies) {
           const draft = dependencies?.[0];
           if (draft && typeof dependencies[1] === "function" && typeof draft.text === "string" &&
-              voice.parsePrimitiveAxisOffsetText(draft.text) && !consumed.has(draft)) {
+              (voice.parsePrimitiveAxisOffsetText(draft.text) || voice.parsePrimitiveQuarterTurnText(draft.text)) && !consumed.has(draft)) {
             consumed.add(draft); effect();
           }
         }, useLayoutEffect(effect) { effect(); },
@@ -409,15 +410,69 @@ test("quarter-turn swaps only two box extents and denies overlap, cylinders and 
   ].join("\n")), id, "Z").kind, "overlap");
 });
 
+test("Turkish quarter-turn grammar demands a selected box, named axis and exact angle", () => {
+  const parse = voice.parsePrimitiveQuarterTurnText;
+  assert.equal(parse("Hey AURA, lütfen seçili kutuyu Y ekseninde doksan derece döndür."), "Y");
+  assert.equal(parse("Seçili kutuyu X ekseninde 90° döndür"), "X");
+  assert.equal(parse("Seçili kutuyu Z ekseninde çeyrek tur döndür"), "Z");
+  for (const command of [
+    "Kutuyu 90 derece döndür", "Seçili kutuyu 90 derece döndür",
+    "Seçili silindiri Y ekseninde 90 derece döndür", "Seçili kutuyu Y ve Z ekseninde 90 derece döndür",
+    "Seçili kutuyu X ekseninde 45 derece döndür", "Seçili kutuyu X ekseninde -90 derece döndür",
+    "Seçili kutuyu Y ekseninde 90 derece döndür ve kaydet", "Seçili kutuyu Y ekseninde 90 derece döndürme",
+    "Seçili kutuyu X ekseninde 90 derece\ndöndür", "Seçili kutuyu X ekseninde 90 derece döndü\u202Er",
+  ]) assert.equal(parse(command), null, command);
+});
+
+function reviewedQuarterTurn(base, text, onQuarterTurnText) {
+  const source = readFileSync(new URL("../src/components/VoiceTranscriptReview.tsx", import.meta.url), "utf8");
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  });
+  const state = [], mod = { exports: {} };
+  const editor = { current: { isConnected: true, value: "" } };
+  let s;
+  const jsx = (type, props) => ({ type, props });
+  const fail = () => assert.fail("handoff must not send chat, task or shortcut");
+  new Function("require", "module", "exports", outputText)(id => {
+    const deps = {
+      "react/jsx-runtime": { jsx, jsxs: jsx }, react: {
+        useRef: () => editor,
+        useState(initial) { const i = s++; if (!(i in state)) state[i] = initial; return [state[i], value => { state[i] = value; }]; },
+      }, "../voice/reviewTranscript": transcript, "../spatial/primitiveVoicePlan": voice,
+    };
+    return deps[id] ?? {};
+  }, mod, mod.exports);
+  const title = "Çeyrek dönüş metnini 3B düzenleyiciye al";
+  function render(blocked = false) {
+    s = 0;
+    const tree = mod.exports.default({ blocked, pending: { text: "Seçili kutuyu Y ekseninde doksan derece", source: "microphone" },
+      chatDraft: "", taskDraft: "", onChat: fail, onTask: fail, onDiscard: fail, onShortcut: fail,
+      primitiveRevisionBase: base, onQuarterTurnText });
+    const input = find(tree, node => node.type === "textarea");
+    editor.current.value = input.props.value;
+    return { input, action: button(tree, title) };
+  }
+  assert.equal(render().action, null);
+  render().input.props.onChange({ currentTarget: { value: text } });
+  assert.equal(render(true).action.props.disabled, true);
+  const handoff = render().action.props.onClick;
+  editor.current.isConnected = false; handoff();
+  editor.current.isConnected = true; editor.current.value = "Seçili kutuyu Z ekseninde doksan derece döndür"; handoff();
+  render().action.props.onClick();
+}
+
 test("production quarter-turn proposal is scoped; exact reopened GLBs show orientation and undo", async () => {
   const initial = make();
-  let current = initial, writes = 0;
+  let current = initial, writes = 0, pending = null;
+  const spoken = "Seçili kutuyu Y ekseninde doksan derece döndür";
+  const acceptHandoff = draft => { assert.equal(draft, pending); pending = null; };
   const panel = productionPanel();
   const render = (open = true, blocked = false) => panel.render({
-    blocked, appliedHistory: current, onHistoryChange(next) { writes++; current = next; },
+    blocked, quarterTurnText: pending, onQuarterTurnTextUsed: acceptHandoff, appliedHistory: current, onHistoryChange(next) { writes++; current = next; },
   }, open);
-  const change = (label, value) => find(find(render(), node => node.type === "label" && content(node).startsWith(label)),
-    node => node.type === "select").props.onChange({ currentTarget: { value } });
+  const change = (label, value, type = "select") => find(find(render(), node => node.type === "label" && content(node).startsWith(label)),
+    node => node.type === type).props.onChange({ currentTarget: { value } });
   const click = title => button(render(), title).props.onClick();
   const apply = "Çeyrek dönüşü uygula";
   const prepare = axis => {
@@ -435,7 +490,39 @@ test("production quarter-turn proposal is scoped; exact reopened GLBs show orien
   assert.equal(current, initial);
   const blocked = prepare("Y"); render(true, true); blocked();
   assert.equal(current, initial);
-  const approve = prepare("Y");
+  change("Düzenlenecek parça", "parca-1");
+  change("Türkçe parça düzenleme komutu", "Seçili kutuyu 90 derece döndür", "input");
+  click("Parça değişikliğini önizle");
+  assert.equal(button(render(), apply), null);
+  change("Türkçe parça düzenleme komutu", spoken, "input");
+  click("Parça değişikliğini önizle");
+  assert.match(content(render()), /Y ekseninde 90°: 30 × 14 × 20 mm → 20 × 14 × 30 mm/u);
+  const oldTypedApply = button(render(), apply).props.onClick;
+  change("Türkçe parça düzenleme komutu", "Seçili kutuyu Z ekseninde 90° döndür", "input");
+  oldTypedApply();
+  assert.equal(writes, 0);
+  change("Düzenlenecek parça", "");
+  const stage = "Seçili kutunun sesli dönüşünü önizle";
+  pending = { base: { ...initial }, text: spoken };
+  render(); render();
+  assert.equal(button(render(), stage), null);
+  reviewedQuarterTurn(initial, spoken, draft => {
+    assert.equal(pending, null);
+    pending = draft;
+  });
+  assert.deepEqual(pending, { base: initial, text: spoken });
+  render(); render();
+  assert.equal(button(render(), stage).props.disabled, true);
+  change("Düzenlenecek parça", "parca-1");
+  const retiredHandoff = button(render(), stage).props.onClick;
+  change("Düzenlenecek parça", "parca-2");
+  retiredHandoff();
+  assert.equal(button(render(), stage).props.disabled, true);
+  assert.equal(button(render(), apply), null);
+  change("Düzenlenecek parça", "parca-1");
+  click(stage);
+  assert.equal(button(render(), stage), null);
+  const approve = button(render(), apply).props.onClick;
   assert.match(content(render()), /Y ekseninde 90°: 30 × 14 × 20 mm → 20 × 14 × 30 mm/u);
   assert.equal(current, initial);
   approve(); approve();
