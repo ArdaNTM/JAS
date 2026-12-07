@@ -289,3 +289,7 @@ Mikrofon durdurulduğunda aygıt izi bırakılır ve arayüz artık açık mikro
 ### Ses eklemesini taslakta geri alma
 
 Düzeltilen ses metninin tamamı veya seçili bölümü sohbet/görev taslağına eklendikten sonra “Ses eklemesini geri al” yalnız değişmemiş ve gönderilmemiş son eklemeyi kaldırır. Önceki taslak boşluk ve satırlarıyla geri gelir; diğer taslak ve açık metin incelemesi korunur. İlgili taslağı düzenlemek, göndermek veya yeni bir ses eklemesi yapmak önceki geri alma hakkını bitirir. Hiçbir metin otomatik gönderilmez ve ekleme geçmişi kaydedilmez. Üretim taslak işlevleri ve düğme sentetik Türkçe metinle sınandı; canlı Windows ve ses kabulü açık.
+
+### Yanıt seslendirmesinde tek bölümü yeniden deneme
+
+Yerel seslendirme bir bölümde kesilirse, yeniden denenecek bölümün Türkçe önizlemesi görünür. “Yalnız bu bölümü yeniden dene” sonraki bölümleri hazırlamaz veya seslendirmez. Tek bölüm tamamlanınca kalan metin yalnız “Sonraki bölümden devam et” seçilirse seslendirilir; daha önce tamamlanan bölüm tekrar okunmaz. Yeni yanıt, sesi kapatma ve vazgeçme eski seçimi geçersiz kılar. Üretim kancası ve denetimleri sentetik sağlayıcı/ses çıktısıyla sınandı. Canlı Windows ve ses çıkışı doğrulaması açık.

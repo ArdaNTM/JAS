@@ -80,6 +80,7 @@ import VoiceInsertionUndo from "./components/VoiceInsertionUndo";
 import VoiceTranscriptReview from "./components/VoiceTranscriptReview";
 import { addToVoiceReviewSlot, appendReviewedText, emptyVoiceReviewSlot, voiceHudShortcut, type ReviewedTranscript, type VoiceCaptureSource, type VoiceHudShortcut, type VoiceInsertionReceipt } from "./voice/reviewTranscript";
 import { useSpeechReplay } from "./voice/useSpeechReplay";
+import SpeechReplayRetryOptions from "./components/SpeechReplayRetryOptions";
 import SpeechReplaySegments from "./components/SpeechReplaySegments";
 import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
@@ -1280,10 +1281,10 @@ export default function App() {
             : <button type="button" className="astral-pill" disabled={!canReplay || announcements.playing}
                 title={!canReplay ? "Tekrar okumak için sesi aç, etkin mikrofonu durdur ve yanıtı bekle." : undefined}
                 onClick={() => replay.play(latestReply.content, replayRate)}>Son yanıtı seslendir</button>}
-          {replay.retryAvailable && !replay.active && <button type="button" className="astral-pill"
-              disabled={announcements.playing} onClick={() => replay.retry(replayRate)}>
-              {replay.retryContinues ? "Kaldığı bölümden yeniden dene" : "Seslendirmeyi yeniden dene"}
-            </button>}
+          {replay.retryAvailable && replay.retryPreview && !replay.active && <SpeechReplayRetryOptions
+            preview={replay.retryPreview} continuing={replay.retryContinues} disabled={announcements.playing}
+            onRetry={() => replay.retry(replayRate)} onRetryOne={() => replay.retry(replayRate, true)}
+            onDiscard={replay.stop} />}
           <SpeechReplaySegments key={latestReply.id} raw={latestReply.content}
             disabled={replay.active || !canReplay || announcements.playing}
             onPlay={(index, scope) => replay.play(latestReply.content, replayRate, index, scope)} />

@@ -6,15 +6,25 @@ import { prepareReplayAudio, ReplayAudioBufferDeadline, ReplayAudioPreparationDe
 import { playLocalReplay } from "./replayPipeline";
 import { boundedReplaySynthesis, ReplaySynthesisDeadline } from "./replaySynthesisDeadline";
 
+export type ReplayRetryPreview = Readonly<{
+  number: number;
+  text: string;
+  paused: boolean;
+  hasFollowing: boolean;
+}>;
+
 type ReplayState = "idle" | "preparing" | "playing" | "error";
 type ReplaySession = { abort: AbortController; player: OrderedAudioPlayback; reply: object };
-type ReplayPosition = { reply: object; chunks: readonly string[]; bounded: boolean; start: number; next: number };
+type ReplayPosition = { reply: object; chunks: readonly string[]; bounded: boolean; start: number; next: number; paused?: boolean };
 
 /** Replay only a deliberately selected response, without model inference or microphone capture. */
 export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
   const [state, setState] = useState<ReplayState>("idle");
   const [message, setMessage] = useState("");
   const ref = useRef<ReplaySession | null>(null);
+  const scopeRef = useRef({ allowed, reply });
+  scopeRef.current = { allowed, reply };
+  const inScope = (expected: object) => scopeRef.current.allowed && scopeRef.current.reply === expected;
   const failed = useRef<ReplayPosition | null>(null);
   const [failedPosition, setFailedPosition] = useState<ReplayPosition | null>(null);
   const clearFailure = useCallback(() => { failed.current = null; setFailedPosition(null); }, []);
@@ -49,7 +59,7 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
   }, [stop, release]);
 
   function play(raw: string, rate: number, segment?: number, scope?: ReplaySectionScope) {
-    if (!allowed || !reply || ref.current) return;
+    if (!allowed || !reply || !inScope(reply) || ref.current) return;
     const plan = speechReplayPlan(raw, segment, scope);
     if (!plan) return;
     const { chunks, bounded } = plan;
@@ -62,15 +72,16 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
     run({ reply, chunks, bounded, start: segment ?? 0, next: 0 }, rate);
   }
 
-  function run(position: ReplayPosition, rate: number) {
-    if (!allowed || ref.current || position.reply !== reply) return;
+  function run(position: ReplayPosition, rate: number, singleChapter = false) {
+    if (!allowed || ref.current || position.reply !== reply || !inScope(position.reply)) return;
     clearFailure();
     const { bounded, start } = position;
-    const chunks = position.chunks.slice(position.next);
+    const remaining = position.chunks.slice(position.next);
+    const chunks = singleChapter ? remaining.slice(0, 1) : remaining;
     let next = position.next;
     const session: ReplaySession = { abort: new AbortController(), player: new OrderedAudioPlayback(), reply: position.reply };
     ref.current = session;
-    const current = () => ref.current === session && !session.abort.signal.aborted;
+    const current = () => ref.current === session && !session.abort.signal.aborted && inScope(session.reply);
     setState("preparing");
     const limitMessage = bounded ? " İlk 6000 karakterle sınırlı." : "";
     setMessage(`Bölüm ${start + next + 1} hazırlanıyor.${limitMessage}`);
@@ -79,7 +90,10 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
     void (async () => {
       try {
         await ready;
-        await playLocalReplay(chunks, chunk => boundedReplaySynthesis(signal => synthesizeLocalSpeech(chunk, signal),
+        await playLocalReplay(chunks, chunk => boundedReplaySynthesis(signal => {
+          if (!current()) throw new DOMException("Replay scope changed", "AbortError");
+          return synthesizeLocalSpeech(chunk, signal);
+        },
           session.abort.signal), (audio, scheduled) => {
           const bytes = Uint8Array.from(atob(audio.audio_base64), character => character.charCodeAt(0));
           return session.player.enqueue(new Blob([bytes], { type: audio.mime_type }), () => {
@@ -90,19 +104,24 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
           }, rate, { failOnInterruption: true, replayPreparation: { signal: session.abort.signal } });
         }, current, count => {
           next = position.next + count;
-          if (next < position.chunks.length) {
+          if (next < position.next + chunks.length) {
             setState("preparing");
             setMessage(`Bölüm ${start + next + 1} hazırlanıyor.${limitMessage}`);
           }
         });
         if (current()) {
           setState("idle");
-          setMessage("Seslendirme tamamlandı.");
+          if (singleChapter && next < position.chunks.length) {
+            const continuation = { ...position, next, paused: true };
+            failed.current = continuation;
+            setFailedPosition(continuation);
+            setMessage(`Bölüm ${start + next} tamamlandı. Sonraki bölümler bekliyor.`);
+          } else setMessage("Seslendirme tamamlandı.");
         }
       } catch (reason) {
         if (current()) {
           setState("error");
-          const retry = { ...position, next };
+          const retry = { ...position, next, paused: false };
           failed.current = retry;
           setFailedPosition(retry);
           setMessage(reason instanceof ReplayAudioPreparationDeadline ? reason.message
@@ -112,18 +131,29 @@ export function useSpeechReplay(allowed: boolean, reply: object | undefined) {
             : `Bölüm ${start + next + 1} seslendirilemedi. Yerel ses sağlayıcısını kontrol edip yeniden dene.`);
         }
       } finally {
-        if (current()) ref.current = null;
+        if (ref.current === session) {
+          ref.current = null;
+          if (!inScope(session.reply)) { setState("idle"); setMessage(""); }
+        }
         session.abort.abort();
         await session.player.close().catch(() => undefined);
       }
     })();
   }
 
-  const retryAvailable = Boolean(allowed && failedPosition && failedPosition.reply === reply);
-  function retry(rate: number) {
+  const retryPosition = allowed && failedPosition && failedPosition.reply === reply ? failedPosition : null;
+  const retryAvailable = Boolean(retryPosition);
+  const retryPreview: ReplayRetryPreview | null = retryPosition ? {
+    number: retryPosition.start + retryPosition.next + 1,
+    text: retryPosition.chunks[retryPosition.next],
+    paused: Boolean(retryPosition.paused),
+    hasFollowing: retryPosition.next + 1 < retryPosition.chunks.length,
+  } : null;
+  function retry(rate: number, singleChapter = false) {
     const position = failed.current;
-    if (retryAvailable && position && position === failedPosition) run(position, rate);
+    if (retryAvailable && position && position === failedPosition &&
+      (!singleChapter || (!position.paused && position.next + 1 < position.chunks.length))) run(position, rate, singleChapter);
   }
-  return { state, message, play, stop, retry, retryAvailable,
+  return { state, message, play, stop, retry, retryAvailable, retryPreview,
     retryContinues: Boolean(failedPosition?.next), active: state === "preparing" || state === "playing" };
 }
