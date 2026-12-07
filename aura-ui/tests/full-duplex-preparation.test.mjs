@@ -53,10 +53,11 @@ function find(node, condition) {
 }
 const health = { local_conversation_available: true, full_duplex_available: true,
   sherpa_onnx: { enabled: false, available: false } };
-function fixture({ allowPcm = false, allowRecording = false } = {}) {
+function fixture({ allowPcm = false, allowRecording = false, delayedClose = false } = {}) {
   const life = hooks(), ui = hooks();
   const readiness = [], posts = [], grants = [], deletions = [], openedContexts = [], worklets = [];
   const pcmRequests = [], pcmNodes = [], seen = [], audioRequests = [], recorderInstances = [], interrupts = [];
+  const contextCloses = [], pendingDeletes = [], speechStates = [];
   let tick = null, now = 0, energy = 0;
   const onTranscript = (text, conversation) => {
     assert.ok(allowPcm || allowRecording, "Startup cannot dispatch captured text");
@@ -88,7 +89,14 @@ function fixture({ allowPcm = false, allowRecording = false } = {}) {
       createAnalyser() { return { fftSize: 0, getFloatTimeDomainData(samples) { samples.fill(energy); } }; }
       createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} }; }
       audioWorklet = { addModule() { const task = deferred(); worklets.push(task); return task.promise; } };
-      async close() { this.closed++; }
+      async close() {
+        this.closed++;
+        if (delayedClose) {
+          const task = deferred();
+          contextCloses.push({ ...task, context: this });
+          return task.promise;
+        }
+      }
     },
     AudioWorkletNode: class {
       constructor() {
@@ -105,7 +113,13 @@ function fixture({ allowPcm = false, allowRecording = false } = {}) {
     cancelAnimationFrame: () => { tick = null; },
     fetch(url, options) {
       assert.equal(options.credentials, "same-origin");
-      if (options.method === "DELETE") { deletions.push(url); return Promise.resolve({ ok: true }); }
+      if (options.method === "DELETE") {
+        deletions.push(url);
+        if (!delayedClose) return Promise.resolve({ ok: true });
+        const task = deferred();
+        pendingDeletes.push({ ...task, url });
+        return task.promise;
+      }
       const data = JSON.parse(options.body), task = deferred();
       if (url === "/api/speech/sessions/pcm") {
         assert.ok(allowPcm);
@@ -131,9 +145,9 @@ function fixture({ allowPcm = false, allowRecording = false } = {}) {
   const panel = load("../src/FullDuplexPanel.tsx", { react: ui.react, "react/jsx-runtime": jsxRuntime,
     "./api/client": { getVoiceReadiness: readHealth }, "./components/LocalTtsBenchmark": { default: () => null },
   }, { testEnv: {}, window: { confirm() { assert.fail("Cancellation cannot request new permission"); } } });
-  const render = () => life.render(() => actual.useFullDuplexAura(onTranscript));
+  const render = () => life.render(() => actual.useFullDuplexAura(onTranscript, state => speechStates.push(state)));
   const panelTree = voice => ui.render(() => panel.default({ voice, goal: "", conversationStartBlocked: true }));
-  return { render, panelTree, readiness, posts, grants, deletions, openedContexts, worklets, life, pcmRequests, pcmNodes, seen, audioRequests, recorderInstances, interrupts,
+  return { render, panelTree, readiness, posts, grants, deletions, openedContexts, worklets, life, pcmRequests, pcmNodes, seen, audioRequests, recorderInstances, interrupts, contextCloses, pendingDeletes, speechStates,
     frame(time, value) { assert.ok(tick); now = time; energy = value; tick(); },
   };
 }
@@ -443,4 +457,54 @@ test("Kes ve dinle cancels only the prior browser speech turn and accepts a fres
   assert.ok(f.render().captureTiming);
   await f.render().stop();
   assert.equal(track.stopped, 1);
+});
+
+test("closing the active mic releases immediately; an old context or Core close cannot change a newly started voice session", async () => {
+  const f = fixture({ delayedClose: true });
+  const enable = async index => {
+    const task = f.render().start(false, true);
+    f.readiness[index].resolve(health);
+    await pause();
+    f.posts[index].resolve(accept);
+    await pause();
+    const track = stream();
+    f.grants[index].resolve(track);
+    await task;
+    return track;
+  };
+
+  const oldTrack = await enable(0);
+  const oldStop = f.render().stop();
+  const closed = f.render();
+  assert.equal(closed.active, false);
+  assert.equal(closed.sessionId, null);
+  assert.equal(oldTrack.stopped, 1);
+  assert.deepEqual(f.speechStates, ["listening", "idle"]);
+  assert.match(closed.message, /Mikrofon bu cihazda kapatıldı. Yerel oturum kapanıyor/);
+  assert.equal(f.contextCloses[0].context, f.openedContexts[0]);
+  assert.equal(f.pendingDeletes[0].url, "/api/speech/sessions/speech-1");
+  await f.render().stop();
+  assert.equal(f.pendingDeletes.length, 1, "an already detached session cannot be closed again");
+
+  const newTrack = await enable(1);
+  const listening = f.render().message;
+  f.contextCloses[0].resolve();
+  f.pendingDeletes[0].resolve({ ok: true });
+  await oldStop;
+  assert.equal(f.render().message, listening);
+  assert.equal(f.render().active, true);
+  assert.equal(f.render().sessionId, "speech-2");
+  assert.deepEqual(f.speechStates, ["listening", "idle", "listening"]);
+  assert.equal(newTrack.stopped, 0);
+  assert.equal(f.openedContexts[1].closed, 0);
+
+  const freshStop = f.render().stop();
+  assert.equal(newTrack.stopped, 1);
+  assert.equal(f.contextCloses[1].context, f.openedContexts[1]);
+  assert.equal(f.pendingDeletes[1].url, "/api/speech/sessions/speech-2");
+  f.pendingDeletes[1].resolve({ ok: false, status: 503 });
+  await freshStop; // Core settlement is not held behind the audio context.
+  assert.match(f.render().message, /Mikrofon bu cihazda kapatıldı. Yerel oturumun kapandığı doğrulanamadı/);
+  f.contextCloses[1].resolve();
+  assert.equal(f.render().active, false);
 });

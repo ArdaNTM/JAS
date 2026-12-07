@@ -277,3 +277,7 @@ Sherpa ses akışının sıralı PCM kareleri, bekleyen kare sayısı ve konuşm
 ### Karşılıklı sohbette “Kes ve dinle”
 
 Standart karşılıklı sohbette “Kes ve dinle”, varsa tamamlanmamış tarayıcı kaydını ve bekleyen yerel ses tanıma isteğini geçersiz kılar. Mikrofon oturumu açık kalır ve mevcut yankı bekleme aralığından sonra yeni cümle alınabilir. Önceki sonuç gecikse bile sohbete, bekleme durumuna veya süre ölçümüne yazılmaz. Ses çıkışını susturmak bu iptal işlemini tetiklemez. Üretim kancası sentetik kayıt ve geciken yerel yanıtla sınandı; canlı Windows ve mikrofon doğrulaması açık.
+
+### Açık ses oturumunu kapatma ve yeniden başlatma
+
+Mikrofon durdurulduğunda aygıt izi bırakılır ve arayüz artık açık mikrofon göstermez. AURA Core oturumunun kapanması ayrı doğrulanır: yerel yanıt beklenirken ve kapanış doğrulanamadığında Türkçe durumlar farklıdır. Eski tarayıcı sesi veya Core kapanış yanıtı yeni oturuma dokunmaz; yeni oturumun mikrofonu ve durumu korunur. İki geciken kapanış işlemi ve yeni oturum üretim kancasında sentetik olarak sınandı. Canlı Windows ve mikrofon doğrulaması açık.
