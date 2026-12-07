@@ -47,6 +47,6 @@ test("production Turkish review keeps shelf preview and HUD shortcuts disjoint w
     assert.match(agenda, /Yerel kısayol: Ajandamı göster/);
     assert.doesNotMatch(agenda, /Raf ölçüsü önizlemesini aç/);
     const source = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
-    assert.match(source, /onShelfPreview=\{edit => \{\s*if \(!voiceReview \|\| blocked\) return;\s*clearArmQuestion\(\);\s*setShelfVoiceInput\(edit\); setVoiceReview\(null\); showDrawer\("image"\);\s*\}\}/);
+    assert.match(source, /onShelfPreview=\{edit => \{\s*if \(!voiceReview \|\| blocked\) return;\s*clearArmQuestion\(\);\s*setShelfVoiceInput\(edit\); clearVoiceReview\(\); showDrawer\("image"\);\s*\}\}/);
   } finally { await server.close(); }
 });

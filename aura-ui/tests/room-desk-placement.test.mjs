@@ -101,7 +101,7 @@ test("production task submission and corrected-speech insertion hand the same lo
     } } };
     const replay = { stop() {} }, setVoiceTaskDraft = () => {}, voiceHudShortcut = () => null;
     const setCommand = value => { command = value; }, setComposerMode = value => { composerMode = value; };
-    const setVoiceReview = value => { voiceReview = value; }, clearArmQuestion = () => {};
+    const clearVoiceReview = () => { voiceReview = null; }, clearArmQuestion = () => {};
     ${outputText}
     return {
       submit: input => { if (input !== undefined) command = input; handleSubmit({ preventDefault() {} }); },

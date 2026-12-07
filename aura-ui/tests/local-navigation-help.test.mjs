@@ -38,6 +38,6 @@ test("typed task submits the local route before the general pipeline, and voice 
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   assert.match(app, /sendConversation\(text\);\s*return;\s*}\s*setVoiceTaskDraft\(false\);\s*const navigation = voiceHudShortcut\(text\);\s*if \(navigation\) \{\s*navigateHudShortcut\(navigation\);\s*setCommand\(""\);\s*return;/);
   assert.match(app, /case "agenda":\s*showDrawer\("agenda"\)/);
-  assert.match(app, /if \(!voiceReview \|\| blocked\) return;\s*navigateHudShortcut\(shortcut\);\s*setVoiceReview\(null\)/);
+  assert.match(app, /if \(!voiceReview \|\| blocked\) return;\s*navigateHudShortcut\(shortcut\);\s*clearVoiceReview\(\)/);
   assert.match(app, /localNavigationDraft \? "Yerel kısayolu aç"/);
 });

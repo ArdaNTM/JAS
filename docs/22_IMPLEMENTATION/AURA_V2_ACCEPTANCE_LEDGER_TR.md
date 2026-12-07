@@ -257,3 +257,7 @@ Masaüstünde veya HUD'da tek seferlik mikrofon isteği, izin beklerken ve kayı
 ### Ortak kabul: iptal edilen mikrofon izni, el kontrolü ve masa düzenleme
 
 Eski mikrofon izni yeni el dönüşü devam ederken tamamlanırsa yalnız eski izinli akış kapanır. Kabul edilmiş 0,030 radyanlık sentetik hareket üç çizimde tamamlanır ve masa taslağı değişmez. Yeni kayıt ayrı “Durdur” işlemiyle tanınır; yanlış tanınan komut gözden geçirilmeden yerel masa işlemi oluşmaz. Düzeltilen Türkçe metin yalnız A/B önerisi hazırlar. Ayrı onayla taşınan ve geri alınan masa konumu, gerçek GLB dosyaları yeniden açılarak ölçülür. Üretim kancası ve yerel hareket kuyruğu kullanıldı; cihaz, izin penceresi, gerçek kamera gecikmesi ve Windows kabulü sınanmadı.
+
+### Ses incelemesinde yeni kayıt ve taslak koruması
+
+İncelenen metin, kullanıcı ekleyene veya bırakana dek aynı taslak ve sahne ilişkisini korur. İnceleme açıkken yeni ses yakalama başlatılmaz; zaten açık kayıt/dinleme durdurulabilir. Önceden başlamış dinlemeden yeni bir metin gelirse Türkçe bildirim görünür, fakat sonradan gelen metin saklanmaz, önceki düzenleme değişmez ve hiçbir komut gönderilmez. İnceleme kapandığında bildirim sıfırlanır. Üretim inceleme ve kayıt düğmeleri sentetik olaylarla sınandı; canlı Windows ve mikrofon kabulü bekliyor.

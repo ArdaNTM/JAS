@@ -223,5 +223,5 @@ test("production full-duplex review and chat buttons both respect one-way audio 
   assert.match(app, /micCapturing = voice.state === "recording" \|\| voice.state === "starting"/);
   assert.match(app, /duplexMicBusy = fullDuplex.active \|\| fullDuplex.starting/);
   assert.match(app, /canReplay = speechEnabled && !blocked && !micCapturing && !duplexMicBusy && !continuousMicBusy/);
-  assert.match(app, /conversationStartBlocked=\{blocked \|\| micCapturing \|\| continuousMicBusy\}/);
+  assert.match(app, /conversationStartBlocked=\{blocked \|\| Boolean\(voiceReview\) \|\| micCapturing \|\| continuousMicBusy\}/);
 });
