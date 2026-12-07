@@ -228,3 +228,83 @@ test("held near-threshold jitter does not generate full rotation steps through d
   drain(910);
   assert.equal(visible, beforeRelease, "pinch release drops the undrawn tail");
 });
+
+test("fine held motion visibly settles within three normal draws without predicting camera movement", async () => {
+  const { createOfflineSceneHandSession } = await import("../src/spatial/offlineSceneHandSession.ts");
+  let time = 0, x = .5, y = .5, open = .03, yaw = 0, pitch = 0, selections = 0;
+  let queued = null, serial = 0;
+  const steps = [];
+  const motion = createSceneGestureMotion(change => {
+    if (change.selection) { selections++; return; }
+    steps.push(Math.hypot(change.yaw, change.pitch));
+    yaw += change.yaw;
+    pitch += change.pitch;
+  });
+  const scene = createAstralFrameScheduler({
+    request: draw => { queued = draw; return ++serial; },
+    cancel: () => { queued = null; }, hidden: () => false,
+    staticFrame: () => !motion.pending(),
+  }, now => motion.advance(now));
+  const grab = createLiveSceneGrab(change => {
+    if (motion.observe(change, time)) scene.invalidate();
+  }, cursor => { if (!cursor?.grabbed) motion.reset(); });
+  const detector = createOfflineSceneHandSession({
+    allowed: () => true, clock: () => time, cadence: "adaptive-local",
+    detect: async () => {
+      const points = Array.from({ length: 21 }, () => [x, y]);
+      points[4] = [x - open / 2, y]; points[8] = [x + open / 2, y];
+      return { schema: "aura.offline-hand-observations.v1", hands: [{ confidence: .96, points }] };
+    },
+    publish: hands => grab.consume(hands),
+  });
+  let closed = 0;
+  const sample = async (now, centerX, centerY, opening = .03) => {
+    time = now; x = centerX; y = centerY; open = opening;
+    assert.equal(await detector.submit({ close() { closed++; } }, now), true);
+  };
+  const tick = time => { const draw = queued; queued = null; draw?.(time); };
+  assert.equal(detector.start(), true);
+  for (const t of [0, 55, 110]) await sample(t, .5, .5);
+  assert.equal(selections, 1);
+  await sample(165, .512, .505);
+  const target = (.013 - .003) * 3; // same .003 radial grab radius as production
+  assert.equal(Math.hypot(yaw, pitch), 0, "inference alone cannot move rendered pose");
+  tick(181);
+  const first = Math.hypot(yaw, pitch);
+  assert.ok(Math.abs(first - .012) < 1e-10, `fine first frame settled ${first} rad`);
+  tick(197);
+  const second = Math.hypot(yaw, pitch);
+  assert.ok(Math.abs(second - .024) < 1e-10, `fine second frame settled ${second} rad`);
+  tick(213);
+  assert.ok(Math.abs(Math.hypot(yaw, pitch) - target) < 1e-10);
+  assert.equal(queued, null, "three normal draws exhausted the bounds, not a lingering queue");
+  assert.ok(steps.every(step => step > 0 && step <= .06));
+  assert.ok(Math.abs(yaw / pitch - .012 / .005) < 1e-10, "the angular vector retains its observed direction");
+
+  await sample(220, .524, .51);
+  tick(236);
+  const beforeRelease = [yaw, pitch];
+  await sample(275, .524, .51, .12);
+  tick(276);
+  assert.deepEqual([yaw, pitch], beforeRelease, "pinch release cancels the undrawn tail");
+  assert.equal(queued, null);
+  assert.equal(closed, 6);
+});
+
+test("zero and out-of-order deltas cannot retime the already accepted display motion", () => {
+  function frames(extra) {
+    const seen = [];
+    const motion = createSceneGestureMotion(change => seen.push([change.yaw, change.pitch]));
+    motion.observe(move, 100);
+    motion.observe(move, 110);
+    extra(motion);
+    for (const now of [116, 132, 148, 164, 180, 196, 212, 228]) motion.advance(now);
+    return seen;
+  }
+  const reference = frames(() => {});
+  assert.deepEqual(frames(motion => {
+    motion.observe({ ...move, yaw: 0, pitch: 0 }, 170);
+    motion.observe(move, 105);
+    motion.advance(108);
+  }), reference);
+});

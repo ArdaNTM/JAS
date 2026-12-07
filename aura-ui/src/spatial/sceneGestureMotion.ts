@@ -1,19 +1,28 @@
 import type { HandPreview } from "./sceneHandPreview";
 
-const SETTLE_MS = 72;
+const MIN_SETTLE_MS = 40;
+const MAX_SETTLE_MS = 72;
+const FULL_BLEND_DELTA = .13;
 const MAX_DELTA = .26;
 const MAX_GESTURE_DRAW_STEP = .06;
 const bounded = (value: number) => Math.max(-MAX_DELTA, Math.min(MAX_DELTA, value));
+function settleMs(yaw: number, pitch: number) {
+  // Sub-step changes need less interpolation than a large turn. Keep a gradual
+  // transition so tiny movements have less lag without snapping faster drags.
+  const blend = Math.max(0, Math.min(1,
+    (Math.hypot(yaw, pitch) - MAX_GESTURE_DRAW_STEP) / (FULL_BLEND_DELTA - MAX_GESTURE_DRAW_STEP)));
+  return MIN_SETTLE_MS + (MAX_SETTLE_MS - MIN_SETTLE_MS) * blend;
+}
 
 /** Spread observed rotation across display frames. Never predicts unobserved rotation. */
 export function createSceneGestureMotion(publish: (change: HandPreview) => void, onDiscard?: () => void) {
-  let yaw = 0, pitch = 0, start = 0, end = 0;
-  function reset() { yaw = pitch = start = end = 0; onDiscard?.(); }
+  let yaw = 0, pitch = 0, start = 0, end = 0, acceptedAt = 0;
+  function reset() { yaw = pitch = start = end = acceptedAt = 0; onDiscard?.(); }
   const pending = () => Boolean(yaw || pitch);
   function advance(now: number) {
     if (!pending() || !Number.isFinite(now)) return false;
-    if (now <= start) return true;
-    if (now > end + SETTLE_MS) { reset(); return false; }
+    if (now <= Math.max(start, acceptedAt)) return true;
+    if (now > end + MAX_SETTLE_MS) { reset(); return false; }
     const ratio = now >= end ? 1 : (now - start) / (end - start);
     const step = Math.hypot(yaw, pitch) * ratio;
     // A delayed draw may make the whole interpolation due, but applying it in
@@ -36,14 +45,16 @@ export function createSceneGestureMotion(publish: (change: HandPreview) => void,
       publish({ selection: change.selection, yaw: 0, pitch: 0, lost: false });
       return false;
     }
-    if (pending() && now < start) return true;
-    if (pending() && now > end + SETTLE_MS) reset();
+    if (!change.yaw && !change.pitch) return pending();
+    if (pending() && now < Math.max(start, acceptedAt)) return true;
+    if (pending() && now > end + MAX_SETTLE_MS) reset();
     // Never apply rotation from an inference callback. A new accepted delta
     // extends the remaining interpolation; only the real scene draw consumes it.
     if (!pending()) start = now;
     yaw = bounded(yaw + change.yaw);
     pitch = bounded(pitch + change.pitch);
-    end = now + SETTLE_MS;
+    acceptedAt = now;
+    end = now + settleMs(yaw, pitch);
     return !!(yaw || pitch);
   }
   return { observe, advance, reset, pending };

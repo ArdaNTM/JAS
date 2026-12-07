@@ -43,6 +43,7 @@ Bu kayıt 117 V1 yeteneğini değiştirmez. “Plan”, “otomatik kanıt” ve
 - El yakalama aralığı: seri çalışan yerel takip hızlı sonuçlarla kademeli olarak daha sık örnek alır; yavaş veya reddedilen sonuçlarda geri çekilir. Tek seferde bir çıkarım ve eski sonuçların reddi korunur. Sentetik seri ve sahne giriş bağlantısı otomatik doğrulanır; Windows mavi ev karşılaştırmasının aralık p95, yanlış tutma ve algı kayıpları bekliyor.
 - Kamera teşhisinde kare hazırlama p95, yerel takip/sonuç işleme p95, ölçülen sonuç aralığı ve hedef örnekleme aralığı ayrıdır. Bu değerler FPS, GPU gecikmesi veya elden ekrana gecikme değildir. Oturum kapandığında silinir. Mavi evde Windows canlı karşılaştırması bekler.
 - Sabit tutuşta küçük takip sıçramaları sahneyi döndürmez. Yavaş fakat aynı yöne ilerleyen hareket kaybolmaz; imleç güncellenir, el kaybolduğunda önceki yön başlangıcı sıfırlanır. Sentetik seri doğrulandı; gerçek mavi ev sabit tutuşu ve ağır/yavaş sürükleme kabulü bekler.
+- İnce fakat kabul edilen tek el dönüşleri, kuyruktaki hareketin büyüklüğüne göre 40–72 ms aralığında çizime yayılır. Büyük dönüşlerde çizim başına 0,06 radyan sınırı ve bekleyen dönüşün bırakınca silinmesi korunur. Sentetik yerel algılayıcıdan çizim kuyruğuna giden 0,030 radyanlık hareketin %80’i ikinci çizimde (32 ms), tamamı üçüncü çizimde (48 ms) ulaştı; eski eş süreli çizimde aynı üçüncü çizim %67 idi. Bu değerler örnek uygulanmasından itibaren sahne çizim saatidir; kamera, gerçek ekran veya Windows gecikmesi ölçümü değildir.
 
 ## Güncel birleşik aday: ayrı kurulumda canlı doğrulama
 
