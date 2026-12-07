@@ -428,7 +428,10 @@ ipcMain.handle("aura-hud-update-panel", (event, id, media) => {
   } catch { return false; }
 });
 ipcMain.handle("aura-hud-dismiss-panel", (event, id) => {
-  if (!HUD_MODE || owner(event) === null) return false;
+  const source = owner(event);
+  if (!HUD_MODE || !hudInteractive || source === null ||
+      !hudPanels.some(panel => panel.id === id && panel.displayId === source)) return false;
+  if (hudDrag?.id === id) stopHudDrag();
   hudPanels = hudPanels.filter(p => p.id !== id);
   broadcastScene();
   return true;

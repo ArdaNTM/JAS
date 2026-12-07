@@ -41,7 +41,10 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
     state: "STOPPED", scanned_candidates: 0, queued_packages: 1, active_count: 0,
     attestor_health: { state: "ERROR", last_error: "RAW_PRIVATE_ERROR" },
   }];
-  const refs = [], calls = [], queue = [], panels = [], markers = [];
+  const refs = [], calls = [], queue = [], panels = [], markers = [], dismissals = [];
+  let dismissResult = Promise.resolve(true), focused, overlayFocused = true;
+  const body = {};
+  const desktopDocument = { body, get activeElement() { return focused; }, hasFocus: () => overlayFocused };
   let markerAccepted = true;
   let now = 100, nextTimer = 0, scheduled = new Map(), watched, cleanup, timeoutUpdates = 0;
   const tick = time => {
@@ -88,11 +91,13 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
     assert.ok(Object.hasOwn(modules, name), name); return modules[name];
   }, {
     Date: { now: () => now },
+    document: desktopDocument,
     window: {
       setTimeout(fn, delay) { scheduled.set(++nextTimer, { fn, at: now + delay }); return nextTimer; },
       clearTimeout(id) { scheduled.delete(id); },
       auraDesktop: { async hudSetRegions(regions, revision) { assert.equal(revision, 7); markers.push(regions); return markerAccepted; },
-      async hudPublishPanel(panel) { panels.push(panel); } } },
+      async hudPublishPanel(panel) { panels.push(panel); },
+      hudDismissPanel(id) { dismissals.push(id); return dismissResult; } } },
     async fetch(path, options) {
       calls.push({ path, data: JSON.parse(options.body), credentials: options.credentials });
       const reply = await queue.shift();
@@ -139,6 +144,38 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   assert.equal(button(render(), "En son panele git"), null);
   state[0] = scene;
   assert.equal(calls.length, 0, "focus controls cannot perform a device call");
+  const controls = render();
+  const close = find(controls, node => node.type === "button" && node.props["aria-label"] === "Kapat Mavi ev");
+  const deck = find(controls, node => node.type === "button" && node.props["aria-label"] === "Masaüstü denetimlerini kapat");
+  const closingButton = { isConnected: true };
+  const deckButton = { focus() { focused = this; } };
+  deck.props.ref.current = deckButton;
+  focused = closingButton;
+  let finishDismissal;
+  dismissResult = new Promise(resolve => { finishDismissal = resolve; });
+  close.props.onClick({ currentTarget: closingButton, detail: 0 });
+  close.props.onClick({ currentTarget: closingButton, detail: 0 });
+  assert.deepEqual(dismissals, ["vision"], "double activation does not close twice");
+  closingButton.isConnected = false; focused = body;
+  finishDismissal(true);
+  await flush();
+  assert.equal(focused, deckButton);
+  assert.match(show(render()), /Mavi ev paneli kapatıldı/);
+  focused = body;
+  overlayFocused = false;
+  close.props.onClick({ currentTarget: closingButton, detail: 0 });
+  await flush();
+  assert.equal(focused, body, "a different window keeps focus");
+  overlayFocused = true;
+  close.props.onClick({ currentTarget: closingButton, detail: 1 });
+  await flush();
+  assert.equal(focused, body, "mouse dismissal does not pull focus to deck");
+  dismissResult = Promise.resolve(false);
+  close.props.onClick({ currentTarget: closingButton, detail: 0 });
+  await flush();
+  assert.equal(focused, body);
+  assert.match(show(render()), /Panel kapatılamadı/);
+  assert.equal(calls.length, 0);
   directive("Ekranı oku");
   assert.equal(calls.length, 0);
   assert.match(show(render()), /tek okumayı onayla veya süreli oturum aç/);
