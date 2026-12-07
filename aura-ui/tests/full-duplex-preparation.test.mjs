@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import * as turns from "../src/voice/localVoiceTurnAcceptance.ts";
 import * as actualErrors from "../src/voice/voiceMessagesTr.ts";
 import * as drawerKeys from "../src/components/drawerTabKey.ts";
 
@@ -51,17 +52,22 @@ function find(node, condition) {
 }
 const health = { local_conversation_available: true, full_duplex_available: true,
   sherpa_onnx: { enabled: false, available: false } };
-function fixture() {
+function fixture({ allowPcm = false } = {}) {
   const life = hooks(), ui = hooks();
   const readiness = [], posts = [], grants = [], deletions = [], openedContexts = [], worklets = [];
-  const onTranscript = () => assert.fail("Startup cannot dispatch captured text");
+  const pcmRequests = [], pcmNodes = [], seen = [];
+  let tick = null, now = 0, energy = 0;
+  const onTranscript = (text, conversation) => {
+    assert.ok(allowPcm, "Startup cannot dispatch captured text");
+    seen.push({ text, conversation });
+  };
   let nextId = 0;
   const readHealth = () => { const task = deferred(); readiness.push(task); return task.promise; };
   const actual = load("../src/voice/useFullDuplexAura.ts", {
     react: life.react, "./voiceMessagesTr": actualErrors,
     "./speechRequestTracker": { createSpeechRequestTracker: () => ({ clear() {} }) },
     "./voiceOutputGate": { createVoiceOutputGate: () => ({ enabled: () => true }) },
-    "./localVoiceTurnAcceptance": {}, "./transcriptWake": {}, "./conversationCaptureTiming": {},
+    "./localVoiceTurnAcceptance": turns, "./transcriptWake": {}, "./conversationCaptureTiming": {},
     "./audioSpectrum": { createSpectrumPublisher: () => () => {} }, "../api/client": { getVoiceReadiness: readHealth },
     "./speechPresentation": {}, "./orderedAudioPlayback": {}, "./eventAnnouncements": {},
   }, {
@@ -72,20 +78,34 @@ function fixture() {
       sampleRate; closed = 0;
       constructor(options = {}) { this.sampleRate = options.sampleRate ?? 48000; openedContexts.push(this); }
       createMediaStreamSource() { return { connect() {} }; }
-      createAnalyser() { return { fftSize: 0 }; }
+      createAnalyser() { return { fftSize: 0, getFloatTimeDomainData(samples) { samples.fill(energy); } }; }
+      createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} }; }
       audioWorklet = { addModule() { const task = deferred(); worklets.push(task); return task.promise; } };
       async close() { this.closed++; }
     },
-    AudioWorkletNode: class { constructor() { assert.fail("Invalidated startup cannot install worklet"); } },
+    AudioWorkletNode: class {
+      constructor() {
+        assert.ok(allowPcm, "Invalidated startup cannot install worklet");
+        this.port = { close() {} };
+        pcmNodes.push(this);
+      }
+      connect() {} disconnect() {}
+    },
     window: { dispatchEvent() {} },
     crypto: { randomUUID: () => "speech-" + ++nextId },
-    requestAnimationFrame: () => 1,
-    cancelAnimationFrame: () => {},
+    performance: { now() { return now; } },
+    requestAnimationFrame: callback => { tick = callback; return 1; },
+    cancelAnimationFrame: () => { tick = null; },
     fetch(url, options) {
       assert.equal(options.credentials, "same-origin");
       if (options.method === "DELETE") { deletions.push(url); return Promise.resolve({ ok: true }); }
-      assert.equal(url, "/api/speech/sessions");
       const data = JSON.parse(options.body), task = deferred();
+      if (url === "/api/speech/sessions/pcm") {
+        assert.ok(allowPcm);
+        pcmRequests.push({ ...task, data, signal: options.signal });
+        return task.promise;
+      }
+      assert.equal(url, "/api/speech/sessions");
       assert.equal(data.confirmed, true);
       posts.push({ ...task, id: data.session_id });
       return task.promise;
@@ -96,7 +116,9 @@ function fixture() {
   }, { testEnv: {}, window: { confirm() { assert.fail("Cancellation cannot request new permission"); } } });
   const render = () => life.render(() => actual.useFullDuplexAura(onTranscript));
   const panelTree = voice => ui.render(() => panel.default({ voice, goal: "", conversationStartBlocked: true }));
-  return { render, panelTree, readiness, posts, grants, deletions, openedContexts, worklets, life };
+  return { render, panelTree, readiness, posts, grants, deletions, openedContexts, worklets, life, pcmRequests, pcmNodes, seen,
+    frame(time, value) { assert.ok(tick); now = time; energy = value; tick(); },
+  };
 }
 const accept = { ok: true, json: async () => ({}) };
 const stream = () => { const result = { stopped: 0 }; return Object.assign(result,
@@ -290,4 +312,65 @@ test("the actual drawer cancels pending voice when navigating away, but keyboard
   assert.match(source, /fullDuplex\.active\s+\? <>[\s\S]*?Mikrofon açık · Ses metni inceleme modu[\s\S]*?fullDuplex\.stop\(\)\}>Mikrofonu kapat/);
   await f.render().stop();
   assert.equal(track.stopped, 1);
+});
+
+test("an unresolved stopped PCM stream does not block or overwrite freshly restarted Turkish listening", async () => {
+  const f = fixture({ allowPcm: true });
+  const enable = async index => {
+    const turn = f.render().start("sherpa");
+    f.readiness[index].resolve({ ...health, sherpa_onnx: { enabled: true, available: true } });
+    await pause();
+    f.posts[index].resolve(accept);
+    await pause();
+    f.grants[index].resolve(stream());
+    await pause();
+    f.worklets[index].resolve();
+    await turn;
+    assert.equal(f.render().active, true);
+    return f.pcmNodes[index].port.onmessage;
+  };
+  const emit = (callback, n) => callback({ data: new Uint8Array([n]).buffer });
+
+  const previous = await enable(0);
+  // Fill the old bound and queue a local end marker behind the deliberately stalled first frame.
+  f.frame(100, 0.1);
+  for (let i = 0; i < 12; i++) emit(previous, i);
+  f.frame(1000, 0);
+  await pause();
+  const old = f.pcmRequests[0];
+  assert.deepEqual(old.data, { session_id: "speech-1", pcm_base64: "AA==", end: false });
+  assert.equal(f.pcmRequests.length, 1);
+  await f.render().stop();
+  assert.equal(old.signal.aborted, true);
+  assert.deepEqual(f.deletions, ["/api/speech/sessions/speech-1"]);
+
+  const fresh = await enable(1);
+  f.frame(1100, 0.1);
+  emit(previous, 99); // Queued event from a detached worklet cannot reserve capacity.
+  emit(fresh, 42);
+  emit(fresh, 43);
+  f.frame(2000, 0);
+  await pause();
+  assert.equal(f.pcmRequests.length, 2, "fresh frame must dispatch without awaiting the old promise");
+  const newFirst = f.pcmRequests[1];
+  assert.deepEqual(newFirst.data, { session_id: "speech-2", pcm_base64: "Kg==", end: false });
+  assert.notEqual(newFirst.signal, old.signal);
+  const recentStatus = f.render().message;
+  old.reject(new Error("deliberately late old transport failure"));
+  await pause();
+  assert.equal(f.render().message, recentStatus);
+  assert.equal(f.pcmRequests.length, 2, "old queued frames and end never enter the new session");
+  newFirst.resolve({ ok: true, json: async () => ({ wake_detected: false }) });
+  await pause();
+  assert.deepEqual(f.pcmRequests[2].data, { session_id: "speech-2", pcm_base64: "Kw==", end: false });
+  f.pcmRequests[2].resolve({ ok: true, json: async () => ({ wake_detected: false }) });
+  await pause();
+  assert.deepEqual(f.pcmRequests[3].data, { session_id: "speech-2", pcm_base64: "", end: true });
+  assert.equal(f.pcmRequests[3].signal, newFirst.signal);
+  f.pcmRequests[3].resolve({ ok: true, json: async () => ({ transcript: "Bugün ajandayı aç." }) });
+  await pause();
+  assert.deepEqual(f.seen, [{ text: "Bugün ajandayı aç.", conversation: false }]);
+  assert.match(f.render().message, /HENÜZ GÖNDERİLMEDİ/);
+  await f.render().stop();
+  assert.equal(newFirst.signal.aborted, true);
 });

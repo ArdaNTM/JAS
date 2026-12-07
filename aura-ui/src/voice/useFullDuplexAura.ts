@@ -31,12 +31,12 @@ export type VisionResult = {
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 
-async function postJson<T>(path: string, body: unknown): Promise<T> {
+async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin",
-    body: JSON.stringify(body),
+    body: JSON.stringify(body), signal,
   });
   if (!response.ok) {
     let detail = `HTTP ${response.status}`;
@@ -98,8 +98,7 @@ export function useFullDuplexAura(
   const wakeUntilRef = useRef(0);
   const pcmNodeRef = useRef<AudioWorkletNode | null>(null);
   const pcmGainRef = useRef<GainNode | null>(null);
-  const pcmQueueRef = useRef<Promise<void>>(Promise.resolve());
-  const pcmPendingRef = useRef(0);
+  const pcmAbortRef = useRef<AbortController | null>(null);
   const recordingEndRef = useRef<{ recorder: MediaRecorder; lastVoiceAt: number; stoppedAt: number } | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -349,6 +348,12 @@ export function useFullDuplexAura(
         unavailable("Sherpa uyandırması değişti. Ses hazırlığını yeniden kontrol et.");
       }
       const pcmMode = health.sherpa_onnx.available;
+      // The serialized frames and pressure belong to this session only. A
+      // previous fetch may never settle, even after its controller is aborted.
+      let pcmQueue = Promise.resolve();
+      let pcmPending = 0;
+      const pcmAbort = pcmMode ? new AbortController() : null;
+      const isCurrentPcm = () => sessionIdRef.current === id && pcmModeRef.current && pcmAbort?.signal.aborted === false;
       const transcriptWakeEnabled = wakeMode === "transcript";
       wakeUntilRef.current = 0;
       setWakeDetected(false);
@@ -392,8 +397,8 @@ export function useFullDuplexAura(
         pcmNodeRef.current = node;
         pcmGainRef.current = silent;
         node.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
-          if (!sessionIdRef.current || !(event.data instanceof ArrayBuffer)) return;
-          if (pcmPendingRef.current >= 12) {
+          if (!isCurrentPcm() || !(event.data instanceof ArrayBuffer)) return;
+          if (pcmPending >= 12) {
             setMessage("Mikrofon verisi zamanında işlenemedi. Ses oturumunu kapatıp yeniden başlat.");
             void interrupt();
             return;
@@ -404,27 +409,29 @@ export function useFullDuplexAura(
             binary += String.fromCharCode(...bytes.subarray(offset, offset + 4096));
           }
           const encoded = btoa(binary);
-          pcmPendingRef.current++;
-          pcmQueueRef.current = pcmQueueRef.current.then(async () => {
-            if (sessionIdRef.current !== id || !pcmModeRef.current) return;
+          pcmPending++;
+          pcmQueue = pcmQueue.then(async () => {
+            if (!isCurrentPcm()) return;
             const result = await postJson<{
               wake_detected: boolean; transcript: string; listening: boolean;
             }>("/api/speech/sessions/pcm", {
               session_id: id, pcm_base64: encoded, end: false,
-            });
-            if (sessionIdRef.current !== id) return;
+            }, pcmAbort?.signal);
+            if (!isCurrentPcm()) return;
             if (result.wake_detected) {
               setWakeDetected(true);
               setMessage("UYANDIRMA ALGILANDI — SES METNİ GÖNDERİLMEDİ");
             }
           }).catch(() => {
+            if (!isCurrentPcm()) return;
             setMessage("Mikrofon verisi işlenemedi. Sorun sürerse ses oturumunu yeniden başlat.");
           }).finally(() => {
-            pcmPendingRef.current = Math.max(0, pcmPendingRef.current - 1);
+            pcmPending = Math.max(0, pcmPending - 1);
           });
         };
       }
 
+      pcmAbortRef.current = pcmAbort;
       pcmModeRef.current = pcmMode;
       sessionIdRef.current = id;
       setSessionId(id);
@@ -595,12 +602,12 @@ export function useFullDuplexAura(
         ) {
           if (pcmModeRef.current) {
             const endingId = sessionIdRef.current;
-            pcmQueueRef.current = pcmQueueRef.current.then(async () => {
-              if (!endingId || endingId !== sessionIdRef.current) return;
+            pcmQueue = pcmQueue.then(async () => {
+              if (!endingId || !isCurrentPcm()) return;
               const result = await postJson<{ transcript: string }>("/api/speech/sessions/pcm", {
                 session_id: endingId, pcm_base64: "", end: true,
-              });
-              if (endingId !== sessionIdRef.current) return;
+              }, pcmAbort?.signal);
+              if (!isCurrentPcm()) return;
               const text = readLocalVoiceTurn(result.transcript);
               if (text) {
                 setWakeDetected(false);
@@ -609,7 +616,7 @@ export function useFullDuplexAura(
                 setMessage("METİN İNCELEMEYE HAZIR — HENÜZ GÖNDERİLMEDİ");
               }
             }).catch(() => {
-              if (endingId === sessionIdRef.current) setMessage("Ses tanıma tamamlanamadı. Yeniden dene.");
+              if (isCurrentPcm()) setMessage("Ses tanıma tamamlanamadı. Yeniden dene.");
             });
             speechStartedAtRef.current = null;
             bargeInSentRef.current = false;
@@ -641,6 +648,8 @@ export function useFullDuplexAura(
   }, [interrupt]);
 
   const stop = useCallback(async () => {
+    pcmAbortRef.current?.abort();
+    pcmAbortRef.current = null;
     if (conversationRef.current) {
       conversationRef.current = false;
       setConversationActive(false);
@@ -778,6 +787,8 @@ export function useFullDuplexAura(
     const attempt = startingRef.current;
     startingRef.current = null;
     attempt?.dispose();
+    pcmAbortRef.current?.abort();
+    pcmAbortRef.current = null;
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
     recorderRef.current?.stop();
     streamRef.current?.getTracks().forEach((track) => track.stop());

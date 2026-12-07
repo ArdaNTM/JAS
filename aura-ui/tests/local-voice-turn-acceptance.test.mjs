@@ -25,6 +25,6 @@ test("real full-duplex paths gate prior to recorder transfer, wake and chat; PCM
   assert.match(source, /if \(sessionIdRef\.current !== id\) return null;\s*if \(autoConversation.*conversationQuietUntil\.current\)\) return null;\s*const audioBase64/);
   assert.match(source, /let value = readLocalVoiceTurn\(result\.transcript\);\s*if \(transcriptWakeEnabled && value\)/);
   assert.match(source, /value = readLocalVoiceTurn\(decision\.draft\)/);
-  assert.match(source, /if \(endingId !== sessionIdRef\.current\) return;\s*const text = readLocalVoiceTurn\(result\.transcript\);\s*if \(text\)/);
-  assert.match(source, /if \(endingId === sessionIdRef\.current\) setMessage\("Ses tanıma tamamlanamadı/);
+  assert.match(source, /if \(!isCurrentPcm\(\)\) return;\s*const text = readLocalVoiceTurn\(result\.transcript\);\s*if \(text\)/);
+  assert.match(source, /if \(isCurrentPcm\(\)\) setMessage\("Ses tanıma tamamlanamadı/);
 });
