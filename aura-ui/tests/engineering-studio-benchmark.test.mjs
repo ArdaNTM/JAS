@@ -46,6 +46,10 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
     views: [[3.7, 2.04], [2.95, 2.04], [3.7, 2.95]], assembledBounds: [3.7, 2.04, 2.95],
     movedDeskShiftsProjectionIn: ["front", "top"], derivedFromModelVertices: true, independentlyReopenedGlb: true, estimatesVisibility: false,
   });
+  assert.deepEqual(report.results.find(t => t.id === "ES-050").actual, {
+    requested: "FBX", offered: ["GLB"], status: "FBX bu modelde desteklenmiyor. Kullanılabilir biçim: GLB. Dosya hazırlanmadı.",
+    typedAndReviewedMatch: true, doesNotPrepareFile: true, forwardedToCore: 0,
+  });
   assert.deepEqual(report.results.find(t => t.id === "ES-048").actual, {
     previousColor: "327cc3", lastColor: "43866b", extents: [1.16, 1.925, 1.16],
     cancelledResultReviewed: false, acceptedPreviews: 1, staleSaveRejected: true,
@@ -163,8 +167,8 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.deepEqual(report.results.find(t => t.id === "ES-022").actual, {
     capAreasMm2: [3650, 3650], triangles: 60, openEdges: 0, openHoles: 2, faultyFixture: { normals: 1, zeroArea: 1 },
   });
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 76);
-  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 16);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 77);
+  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 15);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");
