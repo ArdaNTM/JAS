@@ -1,6 +1,6 @@
 import { parseStackedShelfBrief, type StackedShelf } from "./spatial/stackedShelfBrief";
 import OneWayRecordControl from "./components/OneWayRecordControl";
-import ContinuousListenControl from "./components/ContinuousListenControl";
+import ContinuousListenControl, { ContinuousRecognitionSkip } from "./components/ContinuousListenControl";
 import { inspectToyArmBrief, parseToyArmPitch, parseToyArmChoice, resolveToyArmChoice,
   type ToyArmId, type ToyArmOperation, type ToyArmPitchOperation, type ToyArmQuestion } from "./components/toyArmOperation";
 import { ToyArmClarification } from "./components/ToyArmClarification";
@@ -1423,6 +1423,7 @@ export default function App() {
             }} />
           <ContinuousListenControl className="astral-pill" voice={continuousVoice} idleLabel="Sürekli dinle"
             blocked={blocked || duplexMicBusy || micCapturing || replay.active} />
+          <ContinuousRecognitionSkip className="astral-pill" voice={continuousVoice} />
           <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localNavigationDraft ? "Yerel kısayolu aç" : localDeskDraft ? "Masa konumunu önizle" : localLampFinishDraft ? "Lamba yüzeyini önizle" : localToyPitchDraft ? "Kol dönüşünü önizle" : "Görevi gönder"}</button>
         </form>
         {continuousVoice.starting && <p className="astral-status" role="status">Yerel dinleme hazırlanıyor. İstersen iptal edebilirsin.</p>}

@@ -573,6 +573,57 @@ test("actual continuous voice and held-pinch lifetimes are independent and fence
       if (priorReader === undefined) delete globalThis.FileReader;
       else globalThis.FileReader = priorReader;
     }
+    // An explicit skip drops only the current recognition, not this live local capture.
+    const skipControl = () => controlModule.exports.ContinuousRecognitionSkip({ voice: render() });
+    assert.equal(skipControl(), null);
+    const alreadyRecognized = [...recognized];
+    const priorCapture = [requests, releases, portCloses, nodeDisconnects];
+    runFrame(14000, .1);
+    for (let at = 14100; at <= 14400; at += 100) emitBlock(nodes[2], at);
+    runFrame(14400, .1);
+    for (let at = 14500; at <= 14800; at += 100) emitBlock(nodes[2], at);
+    runFrame(15050, 0);
+    const skipped = pending;
+    const skip = skipControl().props;
+    assert.equal(skip.children, "Bu ses parçasını atla");
+    assert.equal(skip.type, "button");
+    skip.onClick();
+    assert.equal(skipped.signal.aborted, true);
+    assert.deepEqual([render().active, render().processing], [true, false]);
+    assert.match(render().message, /Ses parçası atlandı/);
+    assert.equal(skipControl(), null);
+    assert.deepEqual([requests, releases, portCloses, nodeDisconnects], priorCapture);
+
+    // Noise or speech already in progress cannot immediately replace the skipped clip.
+    runFrame(15200, .1);
+    runFrame(15800, .1);
+    runFrame(16400, .1);
+    runFrame(16600, 0);
+    assert.equal(pending, skipped);
+    runFrame(17050, 0);
+    assert.match(render().message, /Yeni konuşma parçası bekleniyor/);
+
+    runFrame(17500, .1);
+    for (let at = 17600; at <= 17900; at += 100) emitBlock(nodes[2], at);
+    runFrame(17900, .1);
+    for (let at = 18000; at <= 18300; at += 100) emitBlock(nodes[2], at);
+    runFrame(18550, 0);
+    const following = pending;
+    assert.notEqual(following, skipped);
+    assert.notEqual(skipControl(), null);
+    skip.onClick(); // A stale event cannot cancel a different part.
+    assert.equal(following.signal.aborted, false);
+    skipped.resolve({ text: "Atlanan eski parça yazılmamalı." });
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.deepEqual(recognized, alreadyRecognized);
+    assert.equal(render().processing, true);
+    following.resolve({ text: "Yeni Türkçe parça." });
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.deepEqual(recognized, [...alreadyRecognized, "Yeni Türkçe parça."]);
+    assert.equal(render().processing, false);
+    assert.equal(skipControl(), null);
     assert.equal(recorders.length, 7); // No old or browser recording path for worklet sessions.
     render().stop();
     assert.deepEqual([portCloses, nodeDisconnects, setupTimers.size], [3, 3, 0]);
@@ -610,6 +661,7 @@ test("app and native HUD expose voice interruption even after active listening i
     assert.ok(source.includes('role="status">{' + binding + '.problem}'));
   }
   assert.match(read("../src/HudOverlay.tsx"), /<ContinuousListenControl voice=\{wake\} idleLabel="“Hey AURA” dinlemesini aç"/);
+  assert.match(read("../src/App.tsx"), /<ContinuousRecognitionSkip className="astral-pill" voice=\{continuousVoice\}/);
   assert.match(read("../src/App.tsx"), /continuousMicBusy = continuousVoice.active \|\| continuousVoice.starting/);
   assert.match(read("../src/App.tsx"), /useContinuousAuraVoice\(\(directive\) => stageTranscript\(directive, "continuous"\)\)/);
   assert.match(read("../src/App.tsx"), /contourVoiceSource=\{voiceReview\}/);

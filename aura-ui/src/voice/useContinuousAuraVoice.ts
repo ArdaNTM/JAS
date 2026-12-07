@@ -16,6 +16,7 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
   const amplitudeRef = useRef(0);
   const [message, setMessage] = useState("SÜREKLİ DİNLEME KAPALI");
   const [processing, setProcessing] = useState(false);
+  const [skipPiece, setSkipPiece] = useState<Readonly<{ skip: () => void }> | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const onDirectiveRef = useRef(onDirective);
   const streamRef = useRef<MediaStream | null>(null);
@@ -31,6 +32,7 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
   const frameRef = useRef<number | null>(null);
   const speechStartRef = useRef<number | null>(null);
   const lastSpeechRef = useRef<number>(0);
+  const waitForQuietRef = useRef<number | null>(null);
   const [sessions] = useState(createContinuousVoiceSessions);
   const noiseFloorRef = useRef(0.006);
   const lastTranscriptRef = useRef({ text: "", at: 0 });
@@ -64,6 +66,7 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
     analyserRef.current = null;
     chunksRef.current = [];
     speechStartRef.current = null;
+    waitForQuietRef.current = null;
   }, []);
 
   const stop = useCallback(() => {
@@ -73,6 +76,7 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
     setActive(false);
     setStarting(false);
     setProcessing(false);
+    setSkipPiece(null);
     setProblem(null);
     setMessage("SÜREKLİ DİNLEME KAPALI — MİKROFON SERBEST BIRAKILDI");
   }, [sessions, releaseCapture]);
@@ -155,6 +159,7 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
       chunksRef.current = [];
       speechStartRef.current = null;
       lastSpeechRef.current = 0;
+      waitForQuietRef.current = null;
       noiseFloorRef.current = 0.006;
       lastTranscriptRef.current = { text: "", at: 0 };
       if (pcm) {
@@ -248,6 +253,15 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
         const threshold = Number.isFinite(configured) && configured > 0
           ? Math.max(0.008, Math.min(0.12, configured))
           : Math.max(0.012, Math.min(0.08, noiseFloorRef.current * 3.2));
+        if (waitForQuietRef.current !== null) {
+          if (rms >= threshold) waitForQuietRef.current = now;
+          if (now - waitForQuietRef.current < END_SILENCE_MS) {
+            frameRef.current = requestAnimationFrame(tick);
+            return;
+          }
+          waitForQuietRef.current = null;
+          setMessage("Yeni konuşma parçası bekleniyor.");
+        }
         if (rms >= threshold) {
           if (speechStartRef.current === null) speechStartRef.current = now;
           lastSpeechRef.current = now;
@@ -266,7 +280,17 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
           if (!session.current()) return;
           if (blob?.size) {
             void session.recognize(signal => transcribeLocalAudio(blob, signal), {
-              onStart: () => {
+              onStart: skip => {
+                setSkipPiece({ skip: () => {
+                  if (!skip()) return;
+                  // Do not turn speech already in progress into a replacement request.
+                  speechStartRef.current = null;
+                  lastSpeechRef.current = 0;
+                  waitForQuietRef.current = performance.now();
+                  setSkipPiece(null);
+                  setProcessing(false);
+                  setMessage("Ses parçası atlandı. Kısa bir sessizlikten sonra dinleme sürecek.");
+                } });
                 setProcessing(true);
                 setMessage("Konuşma algılandı. Yerel ses tanıma çalışıyor.");
               },
@@ -285,7 +309,7 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
                 }
               },
               onFailure: () => setMessage("Ses çözümlenemedi. Dinleme sürüyor."),
-              onSettled: () => setProcessing(false),
+              onSettled: () => { setProcessing(false); setSkipPiece(null); },
             });
           } else if (pcm) {
             setMessage("Ses parçası eksik kaldı. Yeniden söyleyebilir veya yazabilirsin.");
@@ -307,5 +331,5 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
     releaseCapture();
   }, [sessions, releaseCapture]);
 
-  return { active, starting, processing, message, problem, start, stop, amplitudeRef };
+  return { active, starting, processing, message, problem, start, stop, skipPiece, amplitudeRef };
 }
