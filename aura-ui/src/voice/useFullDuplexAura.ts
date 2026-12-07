@@ -790,7 +790,7 @@ export function useFullDuplexAura(
       setAutonomyResult(boundedSummary);
       setMessage(`GOVERNOR SONUCU: ${finalRecord.state}`);
       if (sessionIdRef.current && boundedSummary) {
-        await respondAsAssistant("Görev sonucunu Türkçe, kısa ve doğal biçimde özetle; ham bağlantıları okuma.", boundedSummary).then(reply => { if (reply.degraded) throw new Error("LLM OFFLINE / DEGRADED"); return speak(normalizeSpeechText(reply.assistant_reply)); }).catch((error: unknown) => {
+        await respondAsAssistant("Görev sonucunu Türkçe, kısa ve doğal biçimde özetle; ham bağlantıları okuma.", boundedSummary).then(reply => { if (reply.degraded) throw new Error("Yerel dil modeli kullanılamıyor."); return speak(normalizeSpeechText(reply.assistant_reply)); }).catch((error: unknown) => {
           setMessage(error instanceof Error ? `SONUÇ SESLENDİRİLEMEDİ: ${error.message}` : "SONUÇ SESLENDİRİLEMEDİ");
         });
       }
@@ -822,7 +822,7 @@ export function useFullDuplexAura(
     try {
       const reply = await respondAsAssistant("Bu bildirimi Türkçe doğal bir cümleyle aktar; ham bağlantıları okuma.", text);
       if (epoch !== playbackEpoch.current || !outputGate.current.enabled()) return;
-      if (reply.degraded) throw new Error("LLM OFFLINE / DEGRADED");
+      if (reply.degraded) throw new Error("Yerel dil modeli kullanılamıyor.");
       const ok = await speak(normalizeSpeechText(reply.assistant_reply));
       if (!ok && epoch === playbackEpoch.current && outputGate.current.enabled()) setMessage("BİLDİRİMİ SESLENDİRMEK İÇİN ÖNCE FULL-DUPLEX OTURUMUNU BAŞLATIN");
     } catch (error) {
