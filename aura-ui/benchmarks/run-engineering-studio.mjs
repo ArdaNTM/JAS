@@ -43,7 +43,7 @@ import { readEnvelopeMockupProject, saveEnvelopeMockupProject } from "../src/spa
 import { newPedestalHistory, reviewPedestalPlacement, stepPedestalHistory } from "../src/spatial/envelopePedestalHistory.ts";
 import { readPedestalProject, readPedestalRevision, savePedestalRevision } from "../src/spatial/envelopePedestalProject.ts";
 import { inspectEnvelopePedestal, makePedestalAssembly, parsePedestalNumber } from "../src/spatial/envelopePedestal.ts";
-import { measureStillRegion } from "../src/spatial/orthographicStill.ts";
+import { estimateOrthographicInputs, measureStillRegion, readOrthographicStill } from "../src/spatial/orthographicStill.ts";
 import { engineeringTasks } from "./engineering-studio.v1.mjs";
 import { makeCreativeScene } from "../src/components/creativeScenes.ts";
 import { exportToyArmGlb } from "../src/components/toyArmGlb.ts";
@@ -57,6 +57,8 @@ import { inspectToyArmBrief, parseToyArmChoice, parseToyArmOperation, resolveToy
 import { readToyRobotProject, serializeToyRobotProject } from "../src/components/toyRobotProject.ts";
 import { readLocalGlbModel } from "../src/spatial/localGlbPreview.ts";
 import { appendReviewedText, stageVoiceReview } from "../src/voice/reviewTranscript.ts";
+
+import { withOrthographicPngFixture } from "./ortho-png-fixture.mjs";
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6);
 const lamp = () => makeCreativeScene("lamp-v1", "Masa lambası · mavi · ölçek %100");
@@ -114,6 +116,41 @@ const cases = {
       }
       return { movedX: -1.09, fixed: before.fixed.length, deskMeshes: before.desk.length, id: before.id, undo: true, typedAndReviewedSpeech: true };
     } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
+  },
+  async "ES-039"() {
+    // Real small PNG of a synthetic front silhouette; decoder boundary is instrumented.
+    const picture = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAMgAAACWCAAAAAC+t5jFAAAAx0lEQVR4nO3PQRHAIADAMOTMvx7EoGC/3RFYo6AdzyXG7oCvNKJpRNOIphFNI5pGNI1oGtE0omlE04imEU0jmkY07yOT1IimEU0jmkY0jWga0TSiaUTTiKYRTSOaRjSNaBrRNKJpRNOIphFNI5pGNI1oGtE0omlE04imEU0jmkY0jWga0TSiaUTTiKYRTSOaRjSNaBrRNKJpRNOIphFNI5pGNH8eOUwjmkY0jWga0TSiaUTTiKYRTSOaRjSNaBrRNKJpRHPNyALjhGbqjNGmpgAAAABJRU5ErkJggg==", "base64");
+    const controller = new AbortController();
+    const sources = {};
+    let decoded = 0;
+    for (const id of ["front", "side", "top"]) {
+      const file = new File([picture], id + ".png", { type: "image/png" });
+      const result = await readOrthographicStill(file, controller.signal, async () => ({
+        width: 200, height: 150, close: () => { decoded++; },
+      }));
+      assert.equal(result.kind, "ready");
+      sources[id] = result.source;
+    }
+    assert.equal(decoded, 3);
+    assert.ok(sources.front.fingerprint);
+    assert.equal(sources.front.fingerprint, sources.top.fingerprint);
+    const rejected = estimateOrthographicInputs(DEMO_REFERENCE_MM, DEMO_VIEWS, {}, sources);
+    assert.deepEqual(rejected, { kind: "duplicate-still", first: "front", repeated: "side" });
+    assert.equal(estimateOrthographicInputs(DEMO_REFERENCE_MM, DEMO_VIEWS, {}, {}).kind, "envelope");
+    const recoded = await withOrthographicPngFixture(async ({ first, sameView, differentView, decode }) => {
+      const differentFiles = {};
+      for (const [id, file] of [["front", first], ["side", sameView], ["top", differentView]]) {
+        const result = await readOrthographicStill(file, controller.signal, decode);
+        assert.equal(result.kind, "ready");
+        differentFiles[id] = result.source;
+      }
+      assert.equal(new Set(Object.values(differentFiles).map(source => source.fingerprint)).size, 3);
+      const verdict = estimateOrthographicInputs(DEMO_REFERENCE_MM, DEMO_VIEWS, {}, differentFiles);
+      assert.deepEqual(verdict, { kind: "duplicate-still-pixels", first: "front", repeated: "side" });
+      return [verdict.first, verdict.repeated];
+    });
+    return { selectedFiles: 3, uniqueFiles: 1, sameDecodedPicture: recoded, duplicate: [rejected.first, rejected.repeated], envelopeCreated: false,
+      scope: "Birebir aynı dosya veya aynı görünür pikseller; açı tanıma değil." };
   },
   async "ES-045"() {
     const authored = changeLamp(null, parseLampDesign("Bir mavi masa lambası tasarla"));

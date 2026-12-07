@@ -123,7 +123,9 @@ Bu taslak #363 ve #349'un doğrulanmış uçlarını birleştirir. Tek mavi ev o
 
 ### Üç görünüş için yerel PNG dayanağı
 
-Kullanıcı, ön/yan/üst görünüşü kendisi seçer. Tek seferde bir yerel PNG önizlemesi açık kalır. İsteğe bağlı tıklamayla özgün piksel konumu okunabilir; nesneyi çevreleyen dikdörtgeni ve aynı düzlemdeki yatay referansı kullanıcı elle belirler. Geçerli ölçüler açık düğmeyle seçili görünüşe aktarılır ve görsel kapatılır. Yalnız piksel değerleri ve kaynak boyutları oturumda kalır; elle düzenleme ilgili kaynak etiketini kaldırır. Dosya adı, pikseller veya yollar saklanmaz/gönderilmez. Perspektif, ölçek ve nesne kimliği çıkarılmaz; görüşlerin hizası ve aynı nesneyi göstermesi kullanıcı varsayımıdır. PNG başlığı, sahte tarayıcı kod çözücüsü, sınır ölçüleri ve gerçek Vite sunucu görünümü sınandı; canlı Windows ve kod çözme/piksel etkileşimi ayrıca doğrulanacak.
+Kullanıcı, ön/yan/üst görünüşü kendisi seçer. Tek seferde bir yerel PNG önizlemesi açık kalır. İsteğe bağlı tıklamayla özgün piksel konumu okunabilir; nesneyi çevreleyen dikdörtgeni ve aynı düzlemdeki yatay referansı kullanıcı elle belirler. Geçerli ölçüler açık düğmeyle seçili görünüşe aktarılır ve görsel kapatılır. Yalnız ölçüler, kaynak boyutları ve oturum içi karşılaştırma özetleri kalır; elle düzenleme ilgili kaynak etiketini kaldırır. Dosya adı, pikseller veya yollar saklanmaz/gönderilmez. Perspektif, ölçek ve nesne kimliği çıkarılmaz; görüşlerin hizası ve aynı nesneyi göstermesi kullanıcı varsayımıdır. PNG başlığı, sentetik kod çözücü, sınır ölçüleri ve gerçek Vite sunucu görünümü sınandı; canlı Windows ve kod çözme/piksel etkileşimi ayrıca doğrulanacak.
+
+ES-039: İki seçili PNG'nin dosya baytları ya da aynı özgün boyuttaki görünür sRGB piksel değerleri birebir eşleşirse sonuç verilmez. PNG meta verisi ve sıkıştırma biçimi farklı olabilir; tamamen saydam piksellerdeki görünmeyen renk dikkate alınmaz. Piksel erişimi mümkün değilse birden çok PNG ile karşılaştırma doğrulanmış sayılmaz, elle ölçü girişi açıktır. Farklı piksel değerleri farklı kamera açısını kanıtlamaz; kırpma, yeniden boyutlandırma, açı ve ölçek doğrulanmaz. Sentetik özgün PNG'lerin gerçek IDAT içeriğini açan test, tarayıcı piksel sınırını taklit eder; yerel Windows kabulü açık.
 
 ### Düzenlenebilir temsili kutu ve yerel GLB
 
@@ -241,3 +243,8 @@ Kullanıcı açık ses incelemesindeki “Düzeltmeleri karşılaştır” böl�
 ### Birleşik Türkçe 3B ve el kontrolü adayı
 
 Ayrı taslakta iki doğrulanmış kaynak ağacı bir araya gelir: yerel parça kopyalama ve Türkçe düzeltme incelemesi ile el dönüşü sınırlama, bağımsız oturum/susturma sınırı ve aynı Core olay sözleşmesi. Otomatik kaynak testi, tel kafes düzenleme yolunun sensör açmadığını, incelemenin ayrı kaldığını ve eski revizyonun reddedildiğini sınar. Sentetik el kaybından sonraki dönüş ve susturulan eski ses yeniden başlamaz. ES-081 gerçek dışa aktarılmış GLB ölçülerini ayrı sınar. Bu taslak canlı Windows, gerçek kamera/mikrofon, duyulan ses, GPU ya da fiziksel uyum kabulü değildir.
+
+### Birleşik çalışma alanı: sesle masa önerisi ve yerel görünüş denetimi
+
+- Otomatik kabul (iki taslağın ortak adayı): Düzeltilen Türkçe ses metninden yalnız açık çalışma odasında A/B masa önerisi oluşturulur. PNG denetimi farklı kodlanmış aynı ön/yan görüntüyü reddeder; bu sonuç masayı veya GLB'yi değiştirmez. Masa ayrı onayla taşındığında PNG uyarısı korunur. Yalnız yan kaynak değiştirilip kutu yeniden hesaplanınca yaklaşık 40 × 34 × 24 mm örneği elde edilir; bu işlem masa GLB'sini değiştirmez. Geri alma ilk GLB'deki masa konumunu döndürür ve kutu sonucu kalır.
+- Üretim bileşenlerinin gerçek olay işlevleri, sentetik yerel PNG piksel okuma düzeneği ve bağımsız GLB okuyucu kullanıldı. Gerçek tarayıcı, mikrofon, kamera veya Windows oturumu kullanılmadı. 87 görevden 62 otomatik sınama geçti; 25 görev çalıştırılmadı. Bu sonuç doğruluk, üretime hazır ölçü, kamera açısı veya donanım kabulü göstermez.
