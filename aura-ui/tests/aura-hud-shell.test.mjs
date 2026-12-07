@@ -267,3 +267,5 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
 
 assert.match(hud, /scene\?\.interactive \? " is-interactive" : ""/);
 assert.match(css, /\.hud-float\.is-interactive\{pointer-events:auto\}/);
+
+assert.match(css, /\.hud-float\.is-interactive:focus-within\{z-index:21\}/);

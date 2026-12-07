@@ -376,10 +376,17 @@ export default function HudOverlay() {
     right: bounds.x + bounds.width - workArea.x - workArea.width,
     bottom: bounds.y + bounds.height - workArea.y - workArea.height,
   } : null;
-  const recentPanel = scene?.panels.at(-1);
-  function focusRecentPanel() {
-    if (!scene?.primary || !scene.interactive || !recentPanel) return;
-    panelHeadings.current.get(recentPanel.id)?.focus();
+  const openPanels = scene?.panels ?? [];
+  const recentPanel = openPanels.at(-1);
+  const [pickedPanelId, setPickedPanelId] = useState("");
+  const pickedPanel = openPanels.length > 1 ? openPanels.find(panel => panel.id === pickedPanelId) : undefined;
+  useEffect(() => {
+    if (pickedPanelId && !scene?.panels.some(panel => panel.id === pickedPanelId)) setPickedPanelId("");
+  }, [scene?.panels, pickedPanelId, setPickedPanelId]);
+  function focusChosenPanel() {
+    if (!scene?.primary || !scene.interactive) return;
+    const target = pickedPanel ?? recentPanel;
+    if (target) panelHeadings.current.get(target.id)?.focus();
   }
   const inactiveReason = !trusted ? null : expired === trusted.token || trusted.until <= Date.now() ? "expired"
     : trusted.remaining <= 0 ? "depleted" : null;
@@ -500,9 +507,18 @@ export default function HudOverlay() {
       <header><strong>AURA / Masaüstü denetimleri</strong>
         <button type="button" ref={closeDeck} aria-label="Masaüstü denetimlerini kapat"
           onClick={() => void window.auraDesktop?.hudSetInteractive?.(false)}>Kapat</button></header>
-      {recentPanel && <button type="button" ref={jumpButton} onClick={focusRecentPanel}
-        aria-describedby="hud-panel-jump-help">En son panele git</button>}
-      {recentPanel && <small id="hud-panel-jump-help">Bu ekrandaki son panele gider. Panel başlığındayken Esc ile denetimlere dön.</small>}
+      {openPanels.length > 1 && <label>Açık panel seç
+        <select value={pickedPanel?.id ?? ""} onChange={event => {
+          const id = event.currentTarget.value;
+          if (!id || openPanels.some(panel => panel.id === id)) setPickedPanelId(id);
+        }}>
+          <option value="">En son açık panel</option>
+          {openPanels.map((panel, index) => <option key={panel.id} value={panel.id}>{index + 1}. {panel.title}</option>)}
+        </select>
+      </label>}
+      {recentPanel && <button type="button" ref={jumpButton} onClick={focusChosenPanel}
+        aria-describedby="hud-panel-jump-help">{pickedPanel ? "Seçilen panele git" : "En son panele git"}</button>}
+      {recentPanel && <small id="hud-panel-jump-help">Bu ekrandaki açık panele gider. Panel başlığındayken Esc ile denetimlere dön.</small>}
       <label>GÖRSEL NESNE / NESNELER <input maxLength={100} value={topic}
         onChange={e => setTopic(e.target.value)} /></label>
       <button onClick={() => splitShowRequest(topic).forEach(name => void publishObject(name))}>
