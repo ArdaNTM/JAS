@@ -42,11 +42,11 @@ export async function checkScopedGlbCopy(options = {}) {
   return checkProjectCopies(options);
 }
 
-export async function checkTranslatedProjectCopy() {
-  return checkProjectCopies({ signedTranslation: "-2,35" });
+export async function checkTranslatedProjectCopy({ whileTranslationReviewed } = {}) {
+  return checkProjectCopies({ signedTranslation: "-2,35", whileTranslationReviewed });
 }
 
-async function checkProjectCopies({ beforeExplicitCopy, signedTranslation } = {}) {
+async function checkProjectCopies({ beforeExplicitCopy, signedTranslation, whileTranslationReviewed } = {}) {
   const downloads = [], render = mountPreview(downloads), node = type => all(render(), n => n.type === type);
   const control = n => n.type === "button" && content(n) === "Seçili yerleşimi ayrı GLB olarak indir";
   const download = () => all(render(), control)[0]?.props.onClick;
@@ -103,7 +103,10 @@ async function checkProjectCopies({ beforeExplicitCopy, signedTranslation } = {}
         assert.equal(movedAction(), undefined);
         assert.equal(downloads.length, count);
         review();
-        action = movedAction();
+        const currentAction = movedAction();
+        await whileTranslationReviewed?.(key);
+        assert.equal(downloads.length, count, "speech review cannot authorize file output");
+        action = currentAction;
       } else {
         action = download();
       }

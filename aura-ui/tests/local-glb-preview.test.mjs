@@ -4,7 +4,7 @@ import { Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { checkPrimitiveQuarterTurnHistory } from "../benchmarks/primitive-assembly-evidence.mjs";
 import { mountVoice, flush } from "./local-voice-hook-fixture.mjs";
-import { mountPreview, content, all, checkScopedGlbCopy } from "../benchmarks/placed-glb-copy-evidence.mjs";
+import { mountPreview, content, all, checkScopedGlbCopy, checkTranslatedProjectCopy } from "../benchmarks/placed-glb-copy-evidence.mjs";
 import * as decoder from "../src/spatial/localGlbPreview.ts";
 const { readLocalGlb, readLocalGlbModel, projectLocalPart } = decoder;
 
@@ -400,4 +400,67 @@ test("translation refuses forged or cross-placement review and unbounded values"
   assert.ok(proposal);
   assert.throws(() => decoder.exportReviewedGlbCopy(a, {...proposal}), /önizleme/u);
   assert.throws(() => decoder.exportReviewedGlbCopy(b, proposal), /önizleme/u);
+});
+
+test("restarted local speech and a pending translated GLB review retain separate scopes", async () => {
+  let now = 100;
+  const transcripts = [];
+  const voice = mountVoice({ sherpa: true, clock: { now: () => now },
+    onTranscript: (...args) => transcripts.push(args) });
+  const pcm = id => voice.requests.filter(req =>
+    req.path === "/api/speech/sessions/pcm" && req.body.session_id === id).map(req => req.body);
+  const old = voice.holdPcm();
+  try {
+    voice.stream.onopen();
+    await voice.render().start("sherpa");
+    const previous = voice.render().sessionId;
+    const frame = data => ({ data: new Uint8Array([data, 0]).buffer });
+    const firstCapture = voice.worklets[0].port.onmessage;
+    for (let i = 0; i < 12; i++) firstCapture(frame(0x61));
+    await flush();
+    assert.equal(pcm(previous).length, 1);
+    let reopened;
+    const evidence = await checkTranslatedProjectCopy({
+      async whileTranslationReviewed(key) {
+        if (key !== "applied") {
+          assert.equal(voice.render().sessionId, reopened);
+          return;
+        }
+        await voice.render().stop();
+        await voice.render().start("sherpa");
+        reopened = voice.render().sessionId;
+        assert.notEqual(reopened, previous);
+        voice.worklets[1].port.onmessage(frame(0x62));
+        await flush();
+        assert.equal(pcm(reopened).at(-1)?.pcm_base64, "YgA=", "old unfinished PCM cannot block a fresh approved capture");
+
+        old.resolve({ wake_detected: true, transcript: "Önceki oturum", listening: true });
+        firstCapture(frame(0x64));
+        await flush();
+        assert.equal(pcm(previous).length, 1);
+        assert.equal(voice.render().sessionId, reopened);
+        assert.equal(voice.render().wakeDetected, false);
+        assert.deepEqual(transcripts, []);
+
+        voice.microphoneFrame(.1);
+        now = 1000;
+        const end = voice.holdPcm();
+        voice.microphoneFrame(0);
+        await flush();
+        assert.equal(pcm(reopened).at(-1)?.end, true);
+        end.resolve({ transcript: "Seçili parçayı Y ekseninde dört milimetre taşı" });
+        await flush();
+        assert.deepEqual(transcripts, [["Seçili parçayı Y ekseninde dört milimetre taşı", false]]);
+      },
+    });
+    assert.equal(evidence.offsetMm, -2.35);
+    assert.deepEqual(evidence.exportedCenterMm, [6.25, -1.35, 0]);
+    assert.deepEqual(evidence.appliedBoundsMm, [20, 14, 30]);
+    assert.deepEqual(evidence.undoneBoundsMm, [30, 14, 20]);
+    assert.equal(evidence.sourceUnchanged, true);
+  } finally {
+    old.resolve({});
+    await voice.render().stop();
+    voice.dispose();
+  }
 });

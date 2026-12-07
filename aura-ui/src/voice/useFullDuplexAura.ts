@@ -113,8 +113,6 @@ export function useFullDuplexAura(
   const wakeUntilRef = useRef(0);
   const pcmNodeRef = useRef<AudioWorkletNode | null>(null);
   const pcmGainRef = useRef<GainNode | null>(null);
-  const pcmQueueRef = useRef<Promise<void>>(Promise.resolve());
-  const pcmPendingRef = useRef(0);
   const recordingEndRef = useRef<{ recorder: MediaRecorder; lastVoiceAt: number; stoppedAt: number } | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -392,6 +390,10 @@ export function useFullDuplexAura(
         throw new LocalVoiceStartError("Sherpa uyandırması değişti; ses hazırlığını yeniden kontrol et.");
       }
       const pcmMode = health.sherpa_onnx.available;
+      // Both data frames and the end marker are serialized within this session only.
+      // A stalled older request must not block or free capacity in a new session.
+      let pcmQueue: Promise<void> = Promise.resolve();
+      let pcmPending = 0;
       const transcriptWakeEnabled = wakeMode === "transcript";
       wakeUntilRef.current = 0;
       setWakeDetected(false);
@@ -432,8 +434,8 @@ export function useFullDuplexAura(
         pcmNodeRef.current = node;
         pcmGainRef.current = silent;
         node.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
-          if (!sessionIdRef.current || !(event.data instanceof ArrayBuffer)) return;
-          if (pcmPendingRef.current >= 12) {
+          if (sessionIdRef.current !== id || !(event.data instanceof ArrayBuffer)) return;
+          if (pcmPending >= 12) {
             setMessage("Mikrofon verisi zamanında işlenemedi. Ses oturumunu kapatıp yeniden başlat.");
             void interrupt();
             return;
@@ -444,8 +446,8 @@ export function useFullDuplexAura(
             binary += String.fromCharCode(...bytes.subarray(offset, offset + 4096));
           }
           const encoded = btoa(binary);
-          pcmPendingRef.current++;
-          pcmQueueRef.current = pcmQueueRef.current.then(async () => {
+          pcmPending++;
+          pcmQueue = pcmQueue.then(async () => {
             if (sessionIdRef.current !== id || !pcmModeRef.current) return;
             const result = await postJson<{
               wake_detected: boolean; transcript: string; listening: boolean;
@@ -458,9 +460,9 @@ export function useFullDuplexAura(
               setMessage("UYANDIRMA ALGILANDI — SES METNİ GÖNDERİLMEDİ");
             }
           }).catch(() => {
-            setMessage("Mikrofon verisi işlenemedi. Sorun sürerse ses oturumunu yeniden başlat.");
+            if (sessionIdRef.current === id) setMessage("Mikrofon verisi işlenemedi. Sorun sürerse ses oturumunu yeniden başlat.");
           }).finally(() => {
-            pcmPendingRef.current = Math.max(0, pcmPendingRef.current - 1);
+            pcmPending = Math.max(0, pcmPending - 1);
           });
         };
       }
@@ -640,7 +642,7 @@ export function useFullDuplexAura(
         ) {
           if (pcmModeRef.current) {
             const endingId = sessionIdRef.current;
-            pcmQueueRef.current = pcmQueueRef.current.then(async () => {
+            pcmQueue = pcmQueue.then(async () => {
               if (!endingId || endingId !== sessionIdRef.current) return;
               const result = await postJson<{ transcript: string }>("/api/speech/sessions/pcm", {
                 session_id: endingId, pcm_base64: "", end: true,
@@ -833,11 +835,45 @@ export function useFullDuplexAura(
     const opening = startingRef.current;
     startingRef.current = null;
     opening?.release();
+    // Invalidate all in-flight recognition and recorder events before closing
+    // resources, including a synchronous final MediaRecorder event.
+    const id = sessionIdRef.current;
+    sessionIdRef.current = null;
+    conversationRef.current = false;
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
-    recorderRef.current?.stop();
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    void audioContextRef.current?.close().catch(() => undefined);
+    frameRef.current = null;
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    recordingEndRef.current = null;
+    if (recorder) {
+      recorder.ondataavailable = null;
+      recorder.onstop = null;
+      if (recorder.state !== "inactive") recorder.stop();
+    }
+    const node = pcmNodeRef.current;
+    const gain = pcmGainRef.current;
+    pcmNodeRef.current = null;
+    pcmGainRef.current = null;
+    pcmModeRef.current = false;
+    if (node) {
+      node.port.onmessage = null;
+      node.port.close();
+      node.disconnect();
+    }
+    gain?.disconnect();
+    const stream = streamRef.current;
+    const context = audioContextRef.current;
+    streamRef.current = null;
+    audioContextRef.current = null;
+    analyserRef.current = null;
+    stream?.getTracks().forEach((track) => track.stop());
+    void context?.close().catch(() => undefined);
     stopPlayer();
+    if (id) {
+      void fetch(`${API_BASE}/api/speech/sessions/${encodeURIComponent(id)}`, {
+        method: "DELETE", credentials: "same-origin",
+      }).catch(() => undefined);
+    }
   }, [stopPlayer]);
 
   return {
