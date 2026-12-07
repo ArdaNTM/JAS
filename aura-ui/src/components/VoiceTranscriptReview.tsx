@@ -14,8 +14,9 @@ const CAPTURE_LABELS = {
   "full-duplex": "Çift yönlü ses",
 };
 
-export default function VoiceTranscriptReview({ pending, blocked, chatDraft, taskDraft, onChat, onTask, onDiscard, onShortcut, onShelfPreview, onPrimitivePreview, primitiveRevisionBase, onPrimitivePartPreview, onSelection }: {
+export default function VoiceTranscriptReview({ pending, skippedUtterance = false, blocked, chatDraft, taskDraft, onChat, onTask, onDiscard, onShortcut, onShelfPreview, onPrimitivePreview, primitiveRevisionBase, onPrimitivePartPreview, onSelection }: {
   pending: ReviewedTranscript;
+  skippedUtterance?: boolean;
   blocked: boolean;
   chatDraft: string;
   taskDraft: string;
@@ -47,6 +48,8 @@ export default function VoiceTranscriptReview({ pending, blocked, chatDraft, tas
     <section className="astral-card" aria-label="Ses metnini incele">
       <h3>Ses metnini kontrol et</h3>
       <div role="status">{CAPTURE_LABELS[pending.source]} · Henüz gönderilmedi</div>
+      <p>Yeni kayıt başlatmak için bu metni taslağa ekle veya bırak. Açık kaydı ya da dinlemeyi durdurabilirsin.</p>
+      <p role="status">{skippedUtterance ? "Bu metin incelemedeyken yeni bir ses metni geldi. İncelediğin metin değişmedi; yeni metin taslağa alınmadı." : ""}</p>
       <label className="block">
         Algılanan metin
         <textarea ref={reviewEditor} className="block w-full rounded border border-cyan-900 bg-slate-950 p-2"

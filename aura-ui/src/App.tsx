@@ -76,7 +76,7 @@ import {
 import AuraVoiceComposer from "./components/AuraVoiceComposer";
 import LocalNavigationHelp from "./components/LocalNavigationHelp";
 import VoiceTranscriptReview from "./components/VoiceTranscriptReview";
-import { appendReviewedText, stageVoiceReview, voiceHudShortcut, type ReviewedTranscript, type VoiceCaptureSource, type VoiceHudShortcut } from "./voice/reviewTranscript";
+import { addToVoiceReviewSlot, appendReviewedText, emptyVoiceReviewSlot, voiceHudShortcut, type ReviewedTranscript, type VoiceCaptureSource, type VoiceHudShortcut } from "./voice/reviewTranscript";
 import { useSpeechReplay } from "./voice/useSpeechReplay";
 import SpeechReplaySegments from "./components/SpeechReplaySegments";
 import { useAuraVoice } from "./voice/useAuraVoice";
@@ -291,15 +291,14 @@ export default function App() {
   const conversationPending = useRef(false);
   const [command, setCommand] = useState("");
   const commandInputRef = useRef<HTMLTextAreaElement>(null);
-  const [voiceReview, setVoiceReview] = useState<(ReviewedTranscript & { primitiveBase: PlanHistory }) | null>(null);
+  type ScopedVoiceReview = ReviewedTranscript & { primitiveBase: PlanHistory };
+  const [{ pending: voiceReview, skippedUtterance }, setVoiceReviewSlot] =
+    useState(() => emptyVoiceReviewSlot<ScopedVoiceReview>());
+  function clearVoiceReview() { setVoiceReviewSlot(emptyVoiceReviewSlot<ScopedVoiceReview>()); }
   const [replayRate, setReplayRate] = useState(1);
   const stageTranscript = useCallback((value: string, source: VoiceCaptureSource) => {
     const primitiveBase = primitiveHistoryRef.current;
-    setVoiceReview(pending => {
-      if (pending) return pending;
-      const next = stageVoiceReview(null, value, source);
-      return next ? { ...next, primitiveBase } : null;
-    });
+    setVoiceReviewSlot(slot => addToVoiceReviewSlot(slot, value, source, draft => ({ ...draft, primitiveBase })));
   }, []);
   const [toyRobotHistory, setToyRobotHistory] = useState<ToyRobotHistory | null>(null);
   type ArmClarification = { revision: ToyRobotHistory; question: ToyArmQuestion };
@@ -1055,7 +1054,7 @@ export default function App() {
     else { setCommand(next); setVoiceTaskDraft(true); }
     setComposerMode(destination);
     if (!keepReview) {
-      setVoiceReview(null);
+      clearVoiceReview();
       commandInputRef.current?.focus();
     }
     return true;
@@ -1083,7 +1082,7 @@ export default function App() {
   function applyVoiceHudShortcut(shortcut: VoiceHudShortcut) {
     if (!voiceReview || blocked) return;
     navigateHudShortcut(shortcut);
-    setVoiceReview(null);
+    clearVoiceReview();
   }
   function setOpenLampArrangement(value: LampArrangement) {
     if (blocked || mainView !== "hud" || hologramModelId !== "lamp-v1" || !hologramTarget || !lampHistory) return;
@@ -1200,27 +1199,27 @@ export default function App() {
           }} />}
 
         {error && <div role="alert" className="astral-degraded">{error}</div>}
-        {voiceReview && <VoiceTranscriptReview pending={voiceReview} blocked={blocked}
+        {voiceReview && <VoiceTranscriptReview pending={voiceReview} skippedUtterance={skippedUtterance} blocked={blocked}
           chatDraft={chatDraft} taskDraft={command}
           onChat={reviewed => insertVoiceReview("chat", reviewed)} onTask={reviewed => insertVoiceReview("task", reviewed)}
-          onDiscard={() => setVoiceReview(null)} onShortcut={applyVoiceHudShortcut}
+          onDiscard={() => { clearVoiceReview(); commandInputRef.current?.focus(); }} onShortcut={applyVoiceHudShortcut}
           onPrimitivePreview={reviewed => {
             if (!voiceReview || blocked || drawer) return;
             const plan = canonicalReviewedPrimitivePlan(reviewed);
             if (!plan) return;
-            setPrimitiveVoiceInput(plan); setVoiceReview(null); showDrawer("image");
+            setPrimitiveVoiceInput(plan); clearVoiceReview(); showDrawer("image");
           }}
           primitiveRevisionBase={voiceReview.primitiveBase === primitiveHistory ? primitiveHistory : null}
           onPrimitivePartPreview={draft => {
             if (!voiceReview || blocked || drawer || voiceReview.primitiveBase !== draft.base
                 || primitiveHistoryRef.current !== draft.base) return;
-            setPrimitiveVoicePart(draft); setVoiceReview(null); showDrawer("image");
+            setPrimitiveVoicePart(draft); clearVoiceReview(); showDrawer("image");
           }}
           onSelection={(destination, part) => insertVoiceReview(destination, part, true)}
           onShelfPreview={edit => {
             if (!voiceReview || blocked) return;
             clearArmQuestion();
-            setShelfVoiceInput(edit); setVoiceReview(null); showDrawer("image");
+            setShelfVoiceInput(edit); clearVoiceReview(); showDrawer("image");
           }} />}
         {taskHandoffVisible && <section className="astral-card" aria-label="Sesli görev taslağı">
           <h3>Sesli görev taslağı</h3>
@@ -1290,14 +1289,14 @@ export default function App() {
         </div>
         <form className="astral-command" onSubmit={handleSubmit}>
           <OneWayRecordControl className="astral-pill" voice={voice} idleLabel="Mikrofon" stopLabel="Durdur"
-            blocked={blocked || duplexMicBusy || continuousMicBusy || replay.active} />
+            blocked={blocked || Boolean(voiceReview) || duplexMicBusy || continuousMicBusy || replay.active} />
           <AuraVoiceComposer inputRef={commandInputRef} mode={composerMode} sceneOpen={Boolean(hologramTarget) && mainView === "hud"}
             value={composerMode === "chat" ? chatDraft : command} blocked={blocked} onChange={value => {
               if (composerMode === "chat") setChatDraft(value);
               else { setCommand(value); if (!value.trim()) setVoiceTaskDraft(false); }
             }} />
           <ContinuousListenControl className="astral-pill" voice={continuousVoice} idleLabel="Sürekli dinle"
-            blocked={blocked || duplexMicBusy || micCapturing || replay.active} />
+            blocked={blocked || Boolean(voiceReview) || duplexMicBusy || micCapturing || replay.active} />
           <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localNavigationDraft ? "Yerel kısayolu aç" : localDeskDraft ? "Masa konumunu önizle" : "Görevi gönder"}</button>
         </form>
         {continuousVoice.starting && <p className="astral-status" role="status">Yerel dinleme hazırlanıyor. İstersen iptal edebilirsin.</p>}
@@ -1379,7 +1378,7 @@ export default function App() {
             disabled={!speechEnabled} onClick={announcements.toggle}>{announcements.enabled ? "Bildirimleri sustur" : "Sesli bildirimleri aç"}</button>
           {announcements.feedback && <p role="status">{announcements.feedback}</p>}
         </section><ChatTranscript turns={chatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active} replyTiming={visibleReplyTiming} outputEnabled={speechEnabled}
-          conversationStartBlocked={blocked || micCapturing || continuousMicBusy} /></>,
+          conversationStartBlocked={blocked || Boolean(voiceReview) || micCapturing || continuousMicBusy} /></>,
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
         image: <LocalImageStudio contourVoiceSource={voiceReview} shelfVoiceInput={shelfVoiceInput}
           onShelfVoiceInputUsed={input => setShelfVoiceInput(current => current === input ? null : current)}

@@ -68,7 +68,7 @@ test("production selected handoff dispatches only an explicit slice, fails close
     const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
     assert.match(app, /onSelection=\{\(destination, part\) => insertVoiceReview\(destination, part, true\)\}/);
     const insert = app.slice(app.indexOf("  function insertVoiceReview"), app.indexOf("  function navigateHudShortcut"));
-    assert.match(insert, /if \(!keepReview\) \{\s*setVoiceReview\(null\)/);
+    assert.match(insert, /if \(!keepReview\) \{\s*clearVoiceReview\(\)/);
     assert.doesNotMatch(insert, /execute|fetch|submit|sendConversation/);
   } finally { await vite.close(); }
 });

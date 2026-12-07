@@ -47,6 +47,25 @@ export function stageVoiceReview(
   return pending ?? (text ? { text, source } : null);
 }
 
+export type VoiceReviewSlot<T extends ReviewedTranscript> = Readonly<{
+  pending: T | null;
+  skippedUtterance: boolean;
+}>;
+
+export function emptyVoiceReviewSlot<T extends ReviewedTranscript>(): VoiceReviewSlot<T> {
+  return { pending: null, skippedUtterance: false };
+}
+
+/** A collision keeps the exact pending object; only a session-local bit records the skipped input. */
+export function addToVoiceReviewSlot<T extends ReviewedTranscript>(
+  slot: VoiceReviewSlot<T>, transcript: string, source: VoiceCaptureSource, scope: (draft: ReviewedTranscript) => T,
+): VoiceReviewSlot<T> {
+  if (!transcript.trim()) return slot;
+  if (slot.pending) return slot.skippedUtterance ? slot : { ...slot, skippedUtterance: true };
+  const draft = stageVoiceReview(null, transcript, source);
+  return draft ? { pending: scope(draft), skippedUtterance: false } : slot;
+}
+
 /** Match the old Enter-to-submit behavior without treating IME confirmation as submit. */
 export function composerSubmitKey(event: Readonly<{
   key: string; keyCode: number; isComposing: boolean; shiftKey: boolean;
