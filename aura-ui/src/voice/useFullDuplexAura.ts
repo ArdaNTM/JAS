@@ -1,3 +1,4 @@
+import { awaitLocalReplyAcknowledgement } from "./localReplyDispatch";
 import { createSpeechRequestTracker } from "./speechRequestTracker";
 import { createVoiceOutputGate } from "./voiceOutputGate";
 import { hasLocalTurnEnd, readLocalVoiceTurn } from "./localVoiceTurnAcceptance";
@@ -32,12 +33,13 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 const VOICE_EVENTS_UNAVAILABLE = "Ses için yerel olay akışına bağlanılamadı. AURA Çekirdeğinin açık ve aynı sürümde olduğunu kontrol et.";
 const VOICE_EVENTS_INTERRUPTED = "Ses bağlantısı kesildi. Bekleyen sesler iptal edildi; mikrofon oturumu açık.";
 
-async function postJson<T>(path: string, body: unknown): Promise<T> {
+async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin",
     body: JSON.stringify(body),
+    signal,
   });
   if (!response.ok) {
     let detail = `HTTP ${response.status}`;
@@ -74,6 +76,7 @@ export function useFullDuplexAura(
   const conversationRef = useRef(false);
   const conversationQuietUntil = useRef(0);
   const playbackEpoch = useRef(0);
+  const replyDispatch = useRef(new AbortController());
   const manualPlaybackBlocked = useRef(false);
   const outputGate = useRef(createVoiceOutputGate());
   const speechRequests = useRef(createSpeechRequestTracker());
@@ -123,6 +126,8 @@ export function useFullDuplexAura(
     playbackEpoch.current += 1;
     speechRequests.current.clear();
     setBrowserAudioScheduling(null);
+    replyDispatch.current.abort();
+    replyDispatch.current = new AbortController();
     orderedPlaybackRef.current?.cancel();
     const player = playerRef.current;
     if (player) {
@@ -149,24 +154,28 @@ export function useFullDuplexAura(
     if (!speechRequests.current.add(requestId, performance.now())) return false;
     manualPlaybackBlocked.current = false;
     const generation = playbackEpoch.current;
-    const dispatch = postJson<{ speech_request_id?: string }>("/api/speech/sessions/speak", {
-      speech_request_id: requestId,
-      session_id: id,
-      text: text.trim().slice(0, 8000),
-      confirmed: true,
-    });
-    onDispatch?.();
+    const isCurrent = () => sessionIdRef.current === id && playbackEpoch.current === generation;
     try {
-      const result = await dispatch;
+      const result = await awaitLocalReplyAcknowledgement(replyDispatch.current.signal, async signal => {
+        const dispatch = postJson<{ speech_request_id?: string }>("/api/speech/sessions/speak", {
+          speech_request_id: requestId,
+          session_id: id,
+          text: text.trim().slice(0, 8000),
+          confirmed: true,
+        }, signal);
+        onDispatch?.();
+        return dispatch;
+      }, () => speechRequests.current.revoke(requestId));
       if (result?.speech_request_id !== requestId) {
         speechRequests.current.revoke(requestId);
-        if (sessionIdRef.current === id && playbackEpoch.current === generation) {
+        if (isCurrent()) {
           setMessage("Yerel sunucu ses isteği kimliğini doğrulamadı. Güvenli oynatma için aynı sürümdeki AURA Çekirdeğini kullan.");
         }
         return false;
       }
     } catch (error) {
       speechRequests.current.revoke(requestId);
+      if (!isCurrent()) return false;
       throw error;
     }
     // Playback itself begins when the correlated SpeechAudioReady event arrives.

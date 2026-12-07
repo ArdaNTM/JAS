@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { createSpeechRequestTracker } from "../src/voice/speechRequestTracker.ts";
+import { awaitLocalReplyAcknowledgement, LOCAL_REPLY_ACK_DEADLINE_MS } from "../src/voice/localReplyDispatch.ts";
 import { createVoiceOutputGate } from "../src/voice/voiceOutputGate.ts";
 
 const hookSource = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
@@ -55,14 +56,14 @@ function mountVoice() {
     async close() {}
   }
   const modules = {
-    react, "./speechRequestTracker": { createSpeechRequestTracker }, "./voiceOutputGate": { createVoiceOutputGate },
+    react, "./localReplyDispatch": { awaitLocalReplyAcknowledgement }, "./speechRequestTracker": { createSpeechRequestTracker }, "./voiceOutputGate": { createVoiceOutputGate },
     "./audioSpectrum": { createSpectrumPublisher: () => () => {} }, "./orderedAudioPlayback": { OrderedAudioPlayback },
     "../api/client": { getVoiceReadiness: async () => ({ sherpa_onnx: { enabled: false, available: false }, full_duplex_available: true }) },
   };
   const require = path => modules[path] ?? {};
   const request = async (path, init) => {
     const body = init.body && JSON.parse(init.body);
-    requests.push({ path, method: init.method, body });
+    requests.push({ path, method: init.method, body, signal: init.signal });
     if (path.endsWith("/speak") && pendingPost) {
       const pending = pendingPost;
       pendingPost = undefined;
@@ -145,8 +146,9 @@ test("actual local voice hook discards queued and waiting audio on transport los
   ui.stream.onopen();
   assert.equal(ui.render().eventConnected, true);
   assert.match(ui.render().message, /yeniden kuruldu.*tekrar oynatılmaz/u);
+  assert.equal(ui.speaks()[1].signal.aborted, true);
+  assert.equal(await old, false, "disconnect settles even if fetch never responds");
   delayed.resolve();
-  assert.equal(await old, false);
   ui.event(waiting);
   ui.buffers[0].resolve();
   await flush();
@@ -165,4 +167,42 @@ test("actual local voice hook discards queued and waiting audio on transport los
   ui.stream.onerror();
   assert.equal(ui.stream.closed, true);
   assert.equal(ui.render().eventConnected, false);
+});
+
+test("local conversational synthesis retires one late reply without restarting the microphone", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const ui = mountVoice();
+  ui.stream.onopen();
+  await ui.render().start();
+  const sessionId = ui.render().sessionId;
+  const delayed = ui.holdNextPost();
+  let requestsAtDispatch = 0;
+  const speaking = ui.render().speak("Geciken Türkçe yanıt", () => { requestsAtDispatch = ui.speaks().length; });
+  assert.equal(requestsAtDispatch, 1, "timing starts only after actual fetch dispatch");
+  const retired = ui.speaks()[0];
+  const outcome = assert.rejects(speaking, /Yerel ses isteğine zamanında yanıt alınamadı.*Yanıt metni açık kalır/u);
+  t.mock.timers.tick(LOCAL_REPLY_ACK_DEADLINE_MS - 1);
+  assert.equal(retired.signal.aborted, false);
+  t.mock.timers.tick(1);
+  assert.equal(retired.signal.aborted, true);
+  ui.event(retired.body);
+  assert.equal(ui.buffers.length, 0, "delayed audio event is fenced before the awaiting catch resumes");
+  await outcome;
+  assert.equal(ui.render().sessionId, sessionId);
+  assert.deepEqual(ui.capture(), [1, 0, 0]);
+
+  assert.equal(await ui.render().speak("Sıradaki Türkçe yanıt"), true);
+  const next = ui.speaks()[1];
+  assert.equal(next.body.session_id, sessionId);
+  assert.notEqual(next.body.speech_request_id, retired.body.speech_request_id);
+  ui.event(next.body);
+  assert.equal(ui.buffers.length, 1);
+  assert.equal(ui.buffers[0].eligible(), true);
+  delayed.resolve();
+  ui.event(retired.body);
+  ui.buffers[0].resolve();
+  await flush();
+  assert.equal(ui.buffers.length, 1);
+  assert.equal(ui.speaks().length, 2, "there is no automatic resubmission");
+  ui.dispose();
 });
