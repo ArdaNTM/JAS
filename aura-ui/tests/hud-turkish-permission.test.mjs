@@ -61,13 +61,15 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
       timeoutUpdates++;
     }
   };
-  let i = 0, j = 0, directive;
+  const dragWindow = new EventTarget(), dragCalls = [];
+  let i = 0, j = 0, directive, dragMounted = false;
   const react = {
     lazy: () => () => null,
     useCallback: fn => fn,
     useLayoutEffect(work) { work(); },
     useEffect(work, dependencies) {
-      // Only execute the lease clock effect; no EventSource/OS bridge starts.
+      // Mount the production drag helper once; don't open EventSource or the desktop bridge.
+      if (dependencies.length === 0 && !dragMounted) { dragMounted = true; work(); return; }
       if (dependencies.length !== 2 || dependencies[0] === watched) return;
       cleanup?.();
       watched = dependencies[0];
@@ -105,9 +107,15 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
     Date: { now: () => now },
     document: desktopDocument,
     window: {
+      addEventListener: dragWindow.addEventListener.bind(dragWindow),
+      removeEventListener: dragWindow.removeEventListener.bind(dragWindow),
+      crypto: { randomUUID: () => "00000000-0000-4000-8000-000000000001" },
       setTimeout(fn, delay) { scheduled.set(++nextTimer, { fn, at: now + delay }); return nextTimer; },
       clearTimeout(id) { scheduled.delete(id); },
-      auraDesktop: { async hudSetRegions(regions, revision) { assert.equal(revision, 7); markers.push(regions); return markerAccepted; },
+      auraDesktop: {
+      async hudDragStart(id, ticket) { dragCalls.push(["start", id, ticket]); return true; },
+      async hudDragEnd(ticket, commit) { dragCalls.push(["end", ticket, commit]); return true; },
+      async hudSetRegions(regions, revision) { assert.equal(revision, 7); markers.push(regions); return markerAccepted; },
       async hudPublishPanel(panel) { panels.push(panel); },
       hudDismissPanel(id) { dismissals.push(id); return dismissResult; },
       hudNudgePanel(id, direction) { nudges.push([id, direction]); return nudgeResult; },
@@ -161,7 +169,7 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   assert.deepEqual(deckArea.props.style, { right: 8, bottom: 59, maxWidth: 740, maxHeight: 533 });
   jump.props.onClick();
   firstHeading.props.onKeyDown({ key: "Tab", preventDefault: () => assert.fail("ordinary Tab retained") });
-  firstHeading.props.onKeyDown({ key: "Escape", preventDefault() { marks.push("Esc"); } });
+  firstHeading.props.onKeyDown({ key: "Escape", stopPropagation() {}, preventDefault() { marks.push("Esc"); } });
   assert.deepEqual(marks, ["mavi ev", "Esc", "denetimler"]);
   state[0] = { ...scene, panels: [...scene.panels, { ...scene.panels[0], id: "latest", title: "Son panel" }] };
   const newer = render();
@@ -178,7 +186,7 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   assert.ok(selectedButton);
   selectedButton.props.onClick();
   assert.equal(marks.at(-1), "mavi ev");
-  firstHeading.props.onKeyDown({ key: "Escape", preventDefault() { marks.push("Esc"); } });
+  firstHeading.props.onKeyDown({ key: "Escape", stopPropagation() {}, preventDefault() { marks.push("Esc"); } });
   assert.equal(marks.at(-1), "denetimler");
   options.props.onChange({ currentTarget: { value: "foreign-panel" } });
   assert.equal(find(render(), node => node.type === "select").props.value, "vision");
@@ -309,8 +317,63 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   const secondaryHeading = find(local, node => node.type === "h2" && show(node) === secondPanel.title);
   secondaryHeading.props.ref({ focus() { secondHeadingMarks.push(secondPanel.title); } });
   secondaryJump.props.onClick();
-  secondaryHeading.props.onKeyDown({ key: "Escape", preventDefault() { secondHeadingMarks.push("Esc"); } });
+  secondaryHeading.props.onKeyDown({ key: "Escape", stopPropagation() {}, preventDefault() { secondHeadingMarks.push("Esc"); } });
   assert.deepEqual(secondHeadingMarks, [secondPanel.title, "Esc", "yerel seçim"]);
+  // Run the real disclosure/header handlers on keyboard events, without Electron or devices.
+  state[0] = { ...state[0], otherDisplays: [mainDisplay] };
+  const chrome = render();
+  const panelActions = find(chrome, node => node.type === "article" && show(node).includes(secondPanel.title));
+  const historyBefore = [calls.length, nudges.length, moves.length, dismissals.length];
+  const escaped = [];
+  const keyEvent = (currentTarget, extra) => ({ key: "Escape", currentTarget,
+    preventDefault() { escaped.push("prevent"); }, stopPropagation() { escaped.push("stop"); }, ...extra });
+  assert.match(show(chrome), /Esc, açık panel seçeneklerini önce kapatır/);
+  for (const summaryText of ["Bu ekranda konumu değiştir", "Başka ekrana taşı"]) {
+    const details = find(panelActions, node => node.type === "details" && show(node).startsWith(summaryText));
+    const disclosure = { open: true, querySelector(selector) {
+      assert.equal(selector, "summary");
+      return { focus() { escaped.push(summaryText); } };
+    } };
+    details.props.onKeyDown(keyEvent(disclosure, { key: "Tab" }));
+    details.props.onKeyDown(keyEvent(disclosure, { defaultPrevented: true }));
+    details.props.onKeyDown(keyEvent(disclosure, { repeat: true }));
+    details.props.onKeyDown(keyEvent(disclosure, { altKey: true }));
+    details.props.onKeyDown(keyEvent(disclosure, { nativeEvent: { isComposing: true } }));
+    assert.equal(disclosure.open, true);
+    assert.deepEqual(escaped, []);
+    details.props.onKeyDown(keyEvent(disclosure));
+    assert.equal(disclosure.open, false);
+    assert.deepEqual(escaped.splice(0), ["prevent", "stop", summaryText]);
+    details.props.onKeyDown(keyEvent(disclosure));
+    assert.equal(secondHeadingMarks.at(-1), "yerel seçim");
+    assert.deepEqual(escaped.splice(0), ["prevent", "stop"]);
+  }
+  find(panelActions, node => node.type === "header").props.onKeyDown(keyEvent(null));
+  assert.equal(secondHeadingMarks.at(-1), "yerel seçim");
+  assert.deepEqual(escaped, ["prevent", "stop"]);
+  assert.equal(panelActions.props.onKeyDown, undefined, "embedded panel content keeps its own Escape semantics");
+  assert.deepEqual([calls.length, nudges.length, moves.length, dismissals.length], historyBefore);
+  escaped.length = 0;
+  let capture = null;
+  const header = find(panelActions, node => node.type === "header");
+  header.props.onPointerDown({ button: 0, isPrimary: true, pointerId: 7, currentTarget: {
+    setPointerCapture(id) { capture = id; }, hasPointerCapture(id) { return capture === id; },
+    releasePointerCapture() { capture = null; },
+  } });
+  assert.equal(capture, 7);
+  const ticket = dragCalls[0][2], jumpCount = secondHeadingMarks.length;
+  header.props.onKeyDown(keyEvent(null, { repeat: true }));
+  assert.equal(capture, 7);
+  header.props.onKeyDown(keyEvent(null));
+  assert.equal(capture, null);
+  assert.deepEqual(dragCalls, [["start", secondPanel.id, ticket], ["end", ticket, false]]);
+  assert.equal(secondHeadingMarks.length, jumpCount, "first Escape only cancels the scoped drag");
+  assert.match(show(render()), /Panel sürüklemesi durduruldu\. Son konum korundu\./u);
+  dragWindow.dispatchEvent(Object.assign(new Event("pointerup"), { pointerId: 7 }));
+  assert.equal(dragCalls.length, 2, "late release cannot commit the cancelled ticket");
+  header.props.onKeyDown(keyEvent(null));
+  assert.equal(secondHeadingMarks.length, jumpCount + 1);
+  assert.equal(secondHeadingMarks.at(-1), "yerel seçim");
   const secondaryPicker = find(navigator, node => node.type === "select");
   secondaryPicker.props.onChange({ currentTarget: { value: "foreign" } });
   assert.equal(find(render(), node => node.type === "select").props.value, "");

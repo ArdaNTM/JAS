@@ -139,6 +139,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
         cursorCallback.current?.(cursor);
       }, mirrored, sensitivity);
     const outcomes = createSceneHandOutcomeWindow();
+    const statistics = createSceneHandTiming();
     const inputFence = createSceneHandInputFence(() => handInputEpoch.current(), () => {
       interruptTracking("pointer");
       setProgress("waiting");
@@ -158,6 +159,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
     function interruptTracking(reason: SceneHandContinuityReset) {
       clearTimeout(stale);
       outcomes.breakContinuity(reason);
+      if (reason === "pointer") statistics.breakInputIntervals();
       control.reset();
     }
     const media = createSceneMediaContinuity();
@@ -233,7 +235,6 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
     if (!detector.start()) { stopTracking(); setGesture("unavailable"); return; }
     setGesture("live");
 
-    const statistics = createSceneHandTiming();
     const cadence = createSceneHandCadence();
     let lastSnapshot = performance.now();
     function scheduleTick(delay: number) {
@@ -402,7 +403,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
             Takip hatası: {timing.activeResets.failure} · Sahne kontrolü kesintisi: {timing.activeResets.pointer}
           </dd></div>
         </dl> : <p>Oturum ölçümü bekleniyor.</p>}
-        <p>Yukarıdaki sonuç süreleri son 120 işlenmiş kareye, örnek aralıkları son 120 aralığa aittir. Aralıklar kameranın tamamını değil, izleme için seçilen kareleri kapsar. Uygun el bulunamayan kareye geçiş ve takip kesintileri ayrı sayılır. Aynı kontrol için yalnız ilk kesinti sayılır; parmaklarını normal ayırman kesinti değildir. Hedef aralık ölçülmüş kare aralığı değildir. Tekrar karede, destekleniyorsa, yeni kamera karesi beklenir. Oturum kapanınca silinir; görüntü veya el koordinatı kaydedilmez.</p>
+        <p>Yukarıdaki sonuç süreleri son 120 işlenmiş kareye, örnek aralıkları son 120 aralığa aittir. Aralıklar kameranın tamamını değil, izleme için seçilen kareleri kapsar. Uygun el bulunamayan kareye geçiş ve takip kesintileri ayrı sayılır. Aynı kontrol için yalnız ilk kesinti sayılır; parmaklarını normal ayırman kesinti değildir. Hedef aralık ölçülmüş kare aralığı değildir. Odak kaybı ve fareye verilen kontrol, el takibi aralıklarına katılmaz. Tekrar karede, destekleniyorsa, yeni kamera karesi beklenir. Oturum kapanınca silinir; görüntü veya el koordinatı kaydedilmez.</p>
       </details>}
 
     </>}

@@ -10,18 +10,22 @@ type DragPointer = {
 /** One local pointer capture, tied to the native gesture that it started. */
 export function createDesktopHudDrag(target: Pick<Window, "addEventListener" | "removeEventListener">,
   newTicket: () => string) {
-  let cancelActive: (() => void) | null = null;
+  let active: { panelId: string; cancel: () => void } | null = null;
   return {
-    cancel() { cancelActive?.(); },
+    cancel(panelId?: string): boolean {
+      if (!active || (panelId !== undefined && active.panelId !== panelId)) return false;
+      active.cancel();
+      return true;
+    },
     start(pointer: DragPointer, id: string, bridge?: DragBridge) {
-      if (cancelActive || !pointer.isPrimary || pointer.button !== 0 ||
+      if (active || !pointer.isPrimary || pointer.button !== 0 ||
           !bridge?.hudDragStart || !bridge.hudDragEnd) return;
       const { pointerId, currentTarget } = pointer;
       const ticket = newTicket();
       try { currentTarget.setPointerCapture(pointerId); } catch { return; }
       const finish = (commit: boolean, notify = true) => {
-        if (cancelActive !== cancel) return;
-        cancelActive = null;
+        if (active?.cancel !== cancel) return;
+        active = null;
         for (const type of pointerEvents) target.removeEventListener(type, onPointer, true);
         target.removeEventListener("blur", cancel);
         target.removeEventListener("pagehide", cancel);
@@ -35,7 +39,7 @@ export function createDesktopHudDrag(target: Pick<Window, "addEventListener" | "
       const onPointer = (event: PointerEvent) => {
         if (event.pointerId === pointerId) finish(event.type === "pointerup");
       };
-      cancelActive = cancel;
+      active = { panelId: id, cancel };
       for (const type of pointerEvents) target.addEventListener(type, onPointer, true);
       target.addEventListener("blur", cancel);
       target.addEventListener("pagehide", cancel);

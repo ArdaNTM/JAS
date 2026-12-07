@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { createSceneHandInputFence } from "../src/spatial/sceneInputOwnership.ts";
 
+import { createSceneHandTiming } from "../src/spatial/sceneHandTiming.ts";
 import { createSceneMediaContinuity } from "../src/spatial/sceneMediaContinuity.ts";
 
 const app = readFileSync(new URL("../src/components/SceneCameraPreview.tsx", import.meta.url), "utf8");
@@ -17,7 +18,7 @@ assert.ok(fn);
 const code = ts.transpileModule(fn.getText(ast), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 
 function mountCamera() {
-  return new Function("createSceneHandInputFence", "createSceneMediaContinuity", `
+  return new Function("createSceneHandInputFence", "createSceneMediaContinuity", "realTiming", `
     let focused = true, epoch = {}, timerId = 0, cap = [], scheduled = new Map(), frames = new Set(), listeners = new Map(), sourceResets = [], results = [], cadenceResults = [];
     let pending, offered = 0, applied = 0, canceled = 0, phase;
     const window = {
@@ -27,23 +28,28 @@ function mountCamera() {
     const document = { hasFocus: () => focused, visibilityState: "visible" };
     const setTimeout = cb => { scheduled.set(++timerId,cb); return timerId; };
     const clearTimeout = id => scheduled.delete(id);
-    const performance = { now: () => 0 };
+    let clock = 0, owns = true;
+    const performance = { now: () => clock };
     const video = { srcObject: {}, currentTime: 0, videoWidth: 640, videoHeight: 480 };
     const ref = { current: video }, callback = { current() {} }, tracking = { current: null };
     const zoomCallback = {}, cursorCallback = {}, resetCallback = {};
-    const handInputEpoch = { current: () => focused ? epoch : null };
+    const handInputEpoch = { current: () => focused && owns ? epoch : null };
     const gestureMode = "grab", state = "live", localOcr = true, mirrored = false, sensitivity = "standard";
     const setTiming = () => {}, setGesture = () => {}, setProgress = value => { phase = value; };
     const stopTracking = () => { tracking.current?.abort(); tracking.current = null; };
     const openLocalHandInference = async () => ({ active: () => true });
     const createLiveSceneGrab = () => ({ reset() {}, consume() { applied++; return "searching"; } });
     const createGestureFrameSampler = () => ({ sample(v) { cap.push(v.currentTime); return {}; }, close() {} });
-    const createSceneHandOutcomeWindow = () => ({ breakContinuity(reason) { sourceResets.push(reason); }, observe() {} });
+    const createSceneHandOutcomeWindow = () => ({ breakContinuity(reason) { sourceResets.push(reason); }, observe() {}, snapshot() {}, activeResetCounts() {} });
     const createOfflineSceneHandSession = ({publish}) => ({
       start: () => true, stop() {},
       submit() { offered++; return new Promise(resolve => { pending = () => { publish([], "sample"); resolve(true); }; }); }
     });
-    const createSceneHandTiming = () => ({ sourceSample() {}, observe(_capture, _prepared, _completed, accepted) { results.push(accepted); }, sourceUnavailable() {}, duplicate() {} });
+    const timing = realTiming();
+    const createSceneHandTiming = () => ({ ...timing, observe(capture, prepared, completed, accepted) {
+      results.push(accepted);
+      timing.observe(capture, prepared, completed, accepted);
+    } });
     const createSceneHandCadence = () => ({ intervalMs: () => 60, delayAfter: () => 60, observe(_elapsed, accepted) { cadenceResults.push(accepted); } });
     const SCENE_HAND_STALE_MS = 250, hasFreshSceneFrame = () => false;
     const waitForFreshSceneFrame = (video, delay, cb) => {
@@ -53,6 +59,9 @@ function mountCamera() {
     ${code}
     return {
       startTracking, stopTracking,
+      clock(ms) { clock = ms; },
+      owner(value) { owns = value; epoch = {}; },
+      timing: () => timing.snapshot(),
       tick(t) { video.currentTime = t; const [id, cb] = scheduled.entries().next().value; scheduled.delete(id); cb(); },
       focus(f, t, changeOwner = true) { video.currentTime = t; focused = f; if (changeOwner) epoch = {}; listeners.get(f ? "focus" : "blur")?.(); },
       frame(time, width = video.videoWidth, height = video.videoHeight) {
@@ -63,7 +72,7 @@ function mountCamera() {
       metrics: () => ({ sourceResets: [...sourceResets], results: [...results], cadenceResults: [...cadenceResults] }),
       status: () => ({ delay: scheduled.size, frames: frames.size, cap: [...cap], offered, applied, canceled, phase, listeners: listeners.size }),
     };
-  `)(createSceneHandInputFence, createSceneMediaContinuity);
+  `)(createSceneHandInputFence, createSceneMediaContinuity, createSceneHandTiming);
 }
 
 test("production camera loop leaves no sampling timer or frame callback while unfocused", async () => {
@@ -154,5 +163,34 @@ test("rapid focus recovery retires delayed old-size input even before the scene 
   assert.equal(fixture.status().applied, 1);
   assert.deepEqual(fixture.metrics().results, [false, true]);
   assert.deepEqual(fixture.metrics().cadenceResults, [false, true]);
+  fixture.stopTracking();
+});
+
+test("foreground cadence excludes deliberate pauses but retains real elapsed gaps", async () => {
+  const fixture = mountCamera();
+  await fixture.startTracking();
+  async function frame(ms, media) {
+    fixture.clock(ms);
+    fixture.tick(media);
+    fixture.clock(ms + 20);
+    fixture.complete();
+    await Promise.resolve();
+  }
+  await frame(100, 1);
+  await frame(190, 1.09);
+  fixture.focus(false, 1.09);
+  fixture.focus(true, 5);
+  await frame(4200, 5.03);
+  fixture.owner(false);
+  fixture.clock(4300);
+  fixture.tick(5.13);
+  fixture.owner(true);
+  await frame(7000, 7.83);
+  await frame(7200, 8.03); // Genuine active-phase delay must still be measurable.
+  const measurement = fixture.timing();
+  assert.equal(measurement.accepted, 5);
+  assert.equal(measurement.source.sampled, 5);
+  assert.deepEqual([measurement.gapP95Ms, measurement.source.captureGapP95Ms, measurement.source.videoGapP95Ms], [200, 200, 200]);
+  assert.equal(measurement.p95Ms, 20);
   fixture.stopTracking();
 });

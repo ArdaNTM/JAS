@@ -66,3 +66,15 @@ test("capture loss, focus loss and rejected IPC retire only their own active HUD
   assert.match(readFileSync(new URL("../src/HudOverlay.tsx", import.meta.url), "utf8"),
     /panelDrag\.current\?\.start\(e, id, window\.auraDesktop\)/);
 });
+
+test("scoped keyboard cancellation cannot end another panel's pointer ownership", () => {
+  const f = fixture();
+  f.start();
+  assert.equal(f.drag.cancel("başka-panel"), false);
+  assert.equal(f.capture(), 7);
+  assert.equal(f.drag.cancel("mavi-ev"), true);
+  assert.equal(f.capture(), null);
+  assert.equal(f.drag.cancel("mavi-ev"), false);
+  f.emit("pointerup");
+  assert.deepEqual(f.calls, [["start", "mavi-ev", "işaret-1"], ["end", "işaret-1", false]]);
+});
