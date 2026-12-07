@@ -14,7 +14,7 @@ export function checkToyArmAmbiguity() {
   plain.submit("Onu uzat.");
   const answer = plain.read();
   assert.match(answer.status, /Sol kolu mu, sağ kolu mu kastettin\? Ne kadar değişmesini istiyorsun\?/u);
-  assert.match(answer.status, /henüz düzenlenemiyor; model değişmedi\./u);
+  assert.match(answer.status, /Model değişmedi\./u);
   assert.equal(answer.command, "");
   assert.equal(plain.robot().history, history);
   assert.deepEqual(answer.forwarded, []);
@@ -37,10 +37,11 @@ export function checkToyArmAmbiguity() {
   assert.equal(JSON.stringify(history), original);
   assert.deepEqual(plain.read().forwarded, []);
   plain.submit("Sağ kolu uzat.");
-  assert.equal(plain.read().status, "Bu taslakta kol uzunluğu henüz düzenlenemiyor; model değişmedi.");
+  assert.match(plain.read().status, /Kolu ve tam bir yüzde belirt/u);
+  assert.equal(plain.robot().history, history);
   plain.scope({ drawer: true });
   plain.submit("Onu uzat.");
-  assert.match(plain.read().status, /önce 3B sahneye dön/u);
+  assert.match(plain.read().status, /önce yerel oyuncak robotun 3B sahnesine dön/u);
   assert.deepEqual(plain.read().forwarded, []);
 
   // The pronoun alone must not hijack a different workspace or the chat channel.
@@ -53,7 +54,7 @@ export function checkToyArmAmbiguity() {
   assert.deepEqual(chat.read().chat, ["Onu uzat."]);
   assert.deepEqual(chat.read().forwarded, []);
   return {
-    askedForPartAndAmount: true, armLengthSupported: false, armAngles: [20, 0],
+    askedForPartAndAmount: true, armAngles: [20, 0],
     historyUnchanged: true, staleArmChoiceRejected: true, correctedReviewMatches: true,
     scopedToToyTask: true, forwardedToCore: answer.forwarded.length,
   };

@@ -1013,11 +1013,21 @@ export default function App() {
     }
     const armOperation = inspectToyArmBrief(text);
     if (armOperation && armOperation !== "invalid" && armOperation.kind === "arm-length") {
-      if (openToyRevision) {
-        setLocalSceneStatus(drawer ? "Kol komutunu incelemek için önce 3B sahneye dön. Model değişmedi."
-          : armOperation.target === "unspecified"
-          ? "Sol kolu mu, sağ kolu mu kastettin? Ne kadar değişmesini istiyorsun? Bu taslakta kol uzunluğu henüz düzenlenemiyor; model değişmedi."
-          : "Bu taslakta kol uzunluğu henüz düzenlenemiyor; model değişmedi.");
+      if (openToyRevision || armOperation.target !== "unspecified") {
+        const { target, amount } = armOperation;
+        if (!openToyRevision || drawer) setLocalSceneStatus("Kol uzunluğunu değiştirmek için önce yerel oyuncak robotun 3B sahnesine dön.");
+        else if (target === "unspecified") setLocalSceneStatus("Sol kolu mu, sağ kolu mu kastettin? Ne kadar değişmesini istiyorsun? Model değişmedi.");
+        else if (!amount || amount === "invalid") setLocalSceneStatus("Kolu ve tam bir yüzde belirt. Örnek: Sağ kolu yüzde yirmi uzat. Uzunluk, başlangıç boyunun %80–%140 aralığında kalmalı.");
+        else {
+          const next = changeToyRobot(openToyRevision, { kind: "set-arm-length", partId: target, amount });
+          if (!next) setLocalSceneStatus("Model değişmedi. Kol uzunluğu başlangıç boyunun %80–%140 aralığında kalmalı.");
+          else if (next === openToyRevision) setLocalSceneStatus("Kol zaten bu uzunlukta.");
+          else {
+            setToyRobotHistory(next);
+            const label = target === "toy.arm.left" ? "Sol kol" : "Sağ kol";
+            setLocalSceneStatus(`${label} uzunluğu güncellendi: başlangıç boyunun %${next.current.armLength?.[target] ?? 100} kadarı.`);
+          }
+        }
         setCommand("");
         return;
       }

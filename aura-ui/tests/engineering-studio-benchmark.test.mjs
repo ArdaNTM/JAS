@@ -18,8 +18,13 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   const output = execFileSync(process.execPath, ["--disable-warning=ExperimentalWarning", "--experimental-strip-types", script], { encoding: "utf8" });
   const report = JSON.parse(output);
   assert.equal(report.comparedToAstra, false);
+  assert.deepEqual(report.results.find(t => t.id === "ES-094").actual, {
+    selectedPart: "toy.arm.left", unchangedPart: "toy.arm.right", lengthRatio: 1.2, priorAngles: [15, 0, -20],
+    fixedPivot: true, undoRedo: true, editableVersion: 3, previousVersionsPreserved: true,
+    isolatedArmAndAnimationPreserved: true, correctedReviewMatches: true, forwardedToCore: 0,
+  });
   assert.deepEqual(report.results.find(t => t.id === "ES-005").actual, {
-    askedForPartAndAmount: true, armLengthSupported: false, armAngles: [20, 0], historyUnchanged: true,
+    askedForPartAndAmount: true, armAngles: [20, 0], historyUnchanged: true,
     staleArmChoiceRejected: true, correctedReviewMatches: true, scopedToToyTask: true, forwardedToCore: 0,
   });
   assert.deepEqual(report.results.find(t => t.id === "ES-004").actual, {
@@ -124,7 +129,7 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
     outlineVertices: 6, triangles: 20, boundsModelUnits: [2.4, 2.078461, 0.14], openEdges: 0, overSharedEdges: 0,
   });
   assert.deepEqual(report.results.find(t => t.id === "ES-024").actual.profiles.map(p => p.concave), [false, true]);
-  assert.equal(report.results.length, 92);
+  assert.equal(report.results.length, 93);
   assert.deepEqual(report.results.find(t => t.id === "ES-088").actual, {
     movedId: "parca-2", centerXmm: [32, 17.35, -15, 17.35], faceGapsMm: [2.35, 0],
     fixedIds: ["parca-1", "parca-3"], staleRejected: true, typedAndReviewedSpeech: true,
@@ -179,7 +184,7 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.deepEqual(report.results.find(t => t.id === "ES-022").actual, {
     capAreasMm2: [3650, 3650], triangles: 60, openEdges: 0, openHoles: 2, faultyFixture: { normals: 1, zeroArea: 1 },
   });
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 80);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 81);
   assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 12);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {

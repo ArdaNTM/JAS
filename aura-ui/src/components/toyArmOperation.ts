@@ -1,4 +1,5 @@
 import { normalizeDesignBrief } from "./designRevision.ts";
+import { parseTurkishMeasure } from "../spatial/turkishMeasure.ts";
 
 export const TOY_ARM_IDS = ["toy.arm.left", "toy.arm.right"] as const;
 export type ToyArmId = (typeof TOY_ARM_IDS)[number];
@@ -42,13 +43,47 @@ export function changeToyArmPitch(current: ToyArmPose, operation: ToyArmPitchOpe
 /** Text is intent only: never evaluated as code or handed to a tool. */
 export type ToyArmQuestion = { kind: "choose-arm"; angleDegrees: number };
 
-type ToyArmLengthRequest = { kind: "arm-length"; target: ToyArmId | "unspecified" };
+export const DEFAULT_TOY_ARM_LENGTH: ToyArmPose = { "toy.arm.left": 100, "toy.arm.right": 100 };
+export const validToyArmLength = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 80 && value <= 140;
+type ArmLengthAmount = { mode: "absolute" | "relative"; percent: number };
+export type ToyArmLengthOperation = { kind: "set-arm-length"; partId: ToyArmId; amount: ArmLengthAmount };
+type ToyArmLengthRequest = { kind: "arm-length"; target: ToyArmId | "unspecified"; amount?: ArmLengthAmount | "invalid" };
+
+const armSide = (side: string | undefined) => side === "sol" ? "toy.arm.left" : side === "sağ" ? "toy.arm.right" : "unspecified";
+
+function inspectArmLength(text: string): ToyArmLengthRequest | null {
+  const relative = /^(?:(?:onu|bunu)|(?:oyuncak robotun )?(?:(sol|sağ) )?(?:kolu|kolunu)) (?:(biraz)|(?:yüzde |% *)(.+))? *(uzat|kısalt)$/u.exec(text);
+  const absolute = /^(?:oyuncak robotun )?(?:(sol|sağ) )?kolun uzunluğunu (?:yüzde |% *)(.+) (?:yap|olarak ayarla)$/u.exec(text);
+  const matched = relative ?? absolute;
+  if (!matched) return null;
+  const target = armSide(matched[1]);
+  const rawAmount = relative ? relative[3] : absolute?.[2];
+  if (!rawAmount) return { kind: "arm-length", target };
+  const measure = parseTurkishMeasure(rawAmount);
+  const percent = measure === null ? Number.NaN : Number(measure);
+  const amount: ToyArmLengthRequest["amount"] = relative
+    ? Number.isInteger(percent) && percent >= 1 && percent <= 40
+      ? { mode: "relative", percent: relative[4] === "uzat" ? percent : -percent } : "invalid"
+    : validToyArmLength(percent) ? { mode: "absolute", percent } : "invalid";
+  return { kind: "arm-length", target, amount };
+}
+
+export function changeToyArmLength(current: ToyArmPose, operation: ToyArmLengthOperation): ToyArmPose | null {
+  const { partId, amount } = operation;
+  if (!TOY_ARM_IDS.includes(partId) || !validToyArmLength(current[partId])) return null;
+  const next = amount.mode === "absolute" ? amount.percent
+    : amount.mode === "relative" && Number.isInteger(amount.percent) && Math.abs(amount.percent) >= 1 && Math.abs(amount.percent) <= 40
+      ? Math.round(current[partId] * (100 + amount.percent) / 100) : Number.NaN;
+  if (!validToyArmLength(next)) return null;
+  return next === current[partId] ? current : { ...current, [partId]: next };
+}
 
 export function inspectToyArmBrief(raw: string): ToyArmOperation | ToyArmQuestion | ToyArmLengthRequest | "invalid" | null {
   const text = normalizeDesignBrief(raw);
   if (raw.length <= 120 && !/[\r\n]/u.test(raw)) {
-    const length = /^(?:(?:onu|bunu)|(?:(?:oyuncak robotun )?(?:(sol|sağ) )?(?:kolu|kolunu))) (?:biraz )?(?:uzat|kısalt)$/u.exec(text);
-    if (length) return { kind: "arm-length", target: length[1] === "sol" ? "toy.arm.left" : length[1] === "sağ" ? "toy.arm.right" : "unspecified" };
+    const length = inspectArmLength(text);
+    if (length) return length;
   }
   if (!/^(?:oyuncak robotun )?(?:(?:sol|sağ) )?(?:kolu|kolunu)\b/u.test(text)) return null;
   if (raw.length > 120 || /[\r\n]/.test(raw)) return "invalid";

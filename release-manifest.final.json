@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T11:39:03.679143+00:00",
-  "git_commit": "f0c6501599963cd513bebb3ec4014d15745f9cff",
+  "generated_at": "2026-12-07T12:08:31.651173+00:00",
+  "git_commit": "6b0cfcd16958c65c786d9f56ffb74276cd7160e3",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ca7108420ae6c7413b8bc3d06f1beb2713f99bfb551badeb6f2eda4ae21c8c17",
+  "release_digest": "sha256:01982544aa59ad6599b6827514d3d14076c7a218644de7d055344d6fccc447af",
   "file_count": 764,
   "files": [
     {
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "0f673b06b55cc4acb588945c65747a6ef79facc6c86045e23961dfc7f1b9ad93"
+      "sha256": "919fd82d526c87ed84734ddcdaa7322d552d2eb0d3c75afe6b88d36a27f56945"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -246,7 +246,7 @@
     },
     {
       "path": "aura-ui/src/components/creativeScenes.ts",
-      "sha256": "813daa43c850c03a1a9db8bb75bf4139fe0f9274012cd91f598806c235ed61ea"
+      "sha256": "e0d8bf6628c59409bbe8bf68c4cd147edcd3ad25289e6795b8d61cb515bd3a39"
     },
     {
       "path": "aura-ui/src/components/creativeStl.ts",
@@ -654,15 +654,15 @@
     },
     {
       "path": "aura-ui/src/components/toyArmOperation.ts",
-      "sha256": "61fbd301b712df9989ee409a43ecd57e5c9cf0f21ca3c326b78942a9f47f44e4"
+      "sha256": "21c7fbeded13161d5963d558aa48cabbeb8220b3c070428dd8e332cc6b2e6260"
     },
     {
       "path": "aura-ui/src/components/toyRobotDesign.ts",
-      "sha256": "ebef9568975dacf5f3ee4e153490dcd558ed668b3c7d8c154276757770205819"
+      "sha256": "e649336c2ee1b1b7a2c4ea59973944636309287c2717e59f667e5e329ea26a13"
     },
     {
       "path": "aura-ui/src/components/toyRobotProject.ts",
-      "sha256": "7ab9c6af457d176b4fd739240c35cadb6c096acb83da2eeff6398eb98a679bd9"
+      "sha256": "bfe7457fdac62631a6f3266dc7456864316aecfc6f698cf17282b89de9c22fd5"
     },
     {
       "path": "aura-ui/src/components/toyShoulderAssembly.ts",
