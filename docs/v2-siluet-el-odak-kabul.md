@@ -1,0 +1,6 @@
+# Yerel silüet projesi ve el kontrolü: ortak kabul
+
+- Görüntü sekmesinden çıkıldığında okunmakta olan PNG ve proje dosyaları, bekleyen proje önizlemesi ve henüz tamamlanmamış GLB dışa aktarımı iptal edilir. Sekmeye dönüşte yalnızca uygulanan hacim kalır; eski önizleme yeniden uygulanamaz. Yönetim panelinin tamamı kapanınca bu yerel çalışma oturumu da kapanır.
+- Yönetim paneli açıkken, başka bir sekmeye geçilse bile el kareleri arkadaki sahneyi döndürmez. Panel kapağından önce alınan kare, panel kapandığında bile yeni tutuşa aktarılamaz.
+- Otomatik ortak test: uygulanan 12 hücreli taslakta kayıtlı 8 hücreli proje gösterilir; sekme değişiminden sonra ne eski proje onayı ne de GLB indirmesi gerçekleşir. Sonradan biten dosya okuması geri dönüldüğünde de görünmez. Bir önceki gerçek GLB yeniden açılıp 10 × 5 × 7,5 mm ölçülür. Yinelenen kamera bildirimi alımı tetiklemez; kamera saati başa döndüğünde yalnızca yeni kareyle başlayıp üç karede temiz bir tutuş kurulur, sonraki hareket sahneyi döndürür.
+- Üretim bileşeni olayları, kare bekleyici ve el hareketi modülleri sentetik veriyle sınanmıştır. Windows, fiziksel kamera, akıcılık ve baskı/üretim doğrulaması yapılmadı. En güncel deneme için ayrı D: kopyasını yalnızca açık kullanıcı onayıyla kullan.

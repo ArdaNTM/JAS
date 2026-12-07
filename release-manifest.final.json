@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T06:06:46.353817+00:00",
-  "git_commit": "13f77a306508e45fcc350c3d488eba8356070dbe",
+  "generated_at": "2026-12-07T06:36:49.395334+00:00",
+  "git_commit": "ea1de219e8cec6b4a67dd0abec65de57f39a6226",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:9ed37d7de3efdac1be0faf569d50bb17fcdd876a1027a4b05b69f2ebca799d88",
-  "file_count": 755,
+  "release_digest": "sha256:33d781812b15eec928f6df8f3ffc92eb177274065fb2382201dc8c0245935185",
+  "file_count": 756,
   "files": [
     {
       "path": ".gitattributes",
@@ -486,7 +486,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalSilhouetteVolume.tsx",
-      "sha256": "43889e19b64416a9666a0e12dd9c446ea288c8063f6a834ffaa68a4b169f4d5f"
+      "sha256": "4335bbd10efc50eda873cdbeb8b5445c54bd6c9bd6b76884f2fb2c9c9244c75c"
     },
     {
       "path": "aura-ui/src/components/LocalStackedShelf.tsx",
@@ -570,7 +570,7 @@
     },
     {
       "path": "aura-ui/src/components/SceneCameraPreview.tsx",
-      "sha256": "4095e3149e13b9d3dc2cf0a39f4aed7a2d8acd52c3eed7929b69cb961fd4f14c"
+      "sha256": "99e7485c7384709c622c2e6d5bef86a73dbccdeeb98ee69d3d19c90c9fae107e"
     },
     {
       "path": "aura-ui/src/components/sceneDrawingDensity.ts",
@@ -986,7 +986,7 @@
     },
     {
       "path": "aura-ui/src/spatial/sceneFreshVideoFrame.ts",
-      "sha256": "cd43e872bcd6ab24fd2ad99e9304cdf1fb7b1a1d24cc973d24109d1ee1dd2bbf"
+      "sha256": "94efc839efaf50f5ef70e6cfd4ccb76b3bf5d040ba5d3bd35c38ee9cdc44a3b3"
     },
     {
       "path": "aura-ui/src/spatial/sceneGestureMotion.ts",
@@ -1015,6 +1015,10 @@
     {
       "path": "aura-ui/src/spatial/sceneInputOwnership.ts",
       "sha256": "ab7c87603626bdb7111ff844fcb7b9794d2aabe318f68ff4218b3e4e8b0bd6ed"
+    },
+    {
+      "path": "aura-ui/src/spatial/sceneMediaContinuity.ts",
+      "sha256": "6470028969d284d00dfd43ac7596cf9be3e9fec62c9dc55e504a7775534bb97f"
     },
     {
       "path": "aura-ui/src/spatial/silhouetteVolumeMesh.ts",

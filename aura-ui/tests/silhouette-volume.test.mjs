@@ -4,6 +4,9 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { Box3, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { createSceneHandInputFence, createSceneInputOwnership } from "../src/spatial/sceneInputOwnership.ts";
+import { createLiveSceneGrab } from "../src/spatial/liveSceneHand.ts";
+import { hasFreshSceneFrame, waitForFreshSceneFrame } from "../src/spatial/sceneFreshVideoFrame.ts";
 import * as hull from "../src/spatial/orthographicSilhouette.ts";
 import * as mesh from "../src/spatial/silhouetteVolumeMesh.ts";
 import * as project from "../src/spatial/silhouetteVolumeProject.ts";
@@ -38,20 +41,38 @@ function mountStudio() {
   const { outputText } = ts.transpileModule(raw, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } });
   const slots = [];
   let i = 0;
-  let cleanup;
+  let cleanup, previousVisible, layout;
+  let visible = true;
   const react = {
+    useContext() { return visible; },
     useRef(initial) { const n = i++; return slots[n] ??= { current: initial }; },
     useState(initial) { const n = i++; if (!(n in slots)) slots[n] = initial; return [slots[n], next => {
       slots[n] = typeof next === "function" ? next(slots[n]) : next;
     }]; },
-    useEffect(effect) { if (!cleanup) cleanup = effect(); },
+    useLayoutEffect(effect, [nextVisible]) {
+      if (previousVisible !== nextVisible) {
+        layout = () => { cleanup?.(); cleanup = effect(); previousVisible = nextVisible; };
+      }
+    },
   };
   const jsx = (type, props) => ({ type, props });
-  const deps = { react, "react/jsx-runtime": { jsx, jsxs: jsx }, "../spatial/orthographicSilhouette": hull,
+  const deps = { react, "./drawerImageVisibility": { DrawerImageVisibility: {} }, "react/jsx-runtime": { jsx, jsxs: jsx }, "../spatial/orthographicSilhouette": hull,
     "../spatial/silhouetteVolumeMesh": mesh, "../spatial/silhouetteVolumeProject": project, "./creativeGlb": glb };
   const mod = { exports: {} };
   new Function("require", "module", "exports", outputText)(path => { assert.ok(deps[path], path); return deps[path]; }, mod, mod.exports);
-  return { render() { i = 0; const result = mod.exports.default(); result.props.ref.current ??= { open: true }; return result; }, dispose() { cleanup(); } };
+  return {
+    render(nextVisible = visible) {
+      visible = nextVisible;
+      i = 0;
+      const result = mod.exports.default();
+      result.props.ref.current ??= { open: true };
+      const commit = layout;
+      layout = undefined;
+      commit?.();
+      return result;
+    },
+    dispose() { cleanup?.(); },
+  };
 }
 
 function nodes(tree, pred) {
@@ -139,6 +160,56 @@ test("production Studio accepts three local masks, requires review, edits a real
     assert.match(text(m.render()), /Hacimde 8 dolu hücre/);
     assert.equal(nodes(m.render(), n => n.type === "input" && n.props.inputMode === "decimal")[0].props.value, "2,5");
 
+    // The drawer keeps the image Studio mounted on a tab switch. Both pending
+    // file work and gesture epochs must fail closed even when the file completes.
+    const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+    const drawer = readFileSync(new URL("../src/components/SystemDrawer.tsx", import.meta.url), "utf8");
+    assert.match(app, /handInputSuspended=\{drawer\}/);
+    assert.match(drawer, /DrawerImageVisibility.Provider value=\{section === "image"\}/);
+    const input = createSceneInputOwnership();
+    const turns = [];
+    const grab = createLiveSceneGrab(change => turns.push(change));
+    const fence = createSceneHandInputFence(input.handEpoch, grab.reset);
+    const capture = () => {
+      const current = fence.sync();
+      if (current) fence.recordCapture(current);
+      return current;
+    };
+    const emit = x => {
+      if (fence.mayDeliver()) grab.consume([{ confidence: .98, thumb: { x, y: .5 }, index: { x: x + .02, y: .5 } }]);
+    };
+    for (let i = 0; i < 3; i++) { assert.ok(capture()); emit(.3); }
+    assert.equal(turns.length, 1);
+    const oldEpoch = capture();
+    assert.equal(input.setHandSuspended(true), true);
+    assert.equal(capture(), null);
+    emit(.7);
+    assert.equal(turns.length, 1);
+
+    click("İlk hacme dön");
+    importFile(saved);
+    await waitUntil(() => controls("Bu silüet projesini aç").length === 1);
+    const oldApply = controls("Bu silüet projesini aç")[0].props.onClick;
+    const oldExport = controls("Düzenlenen hacmi GLB olarak indir")[0].props.onClick;
+    const staleExport = oldExport();
+    m.render(false);
+    oldApply();
+    await staleExport;
+    assert.equal(input.handEpoch(), null, "tab change does not close the drawer");
+    assert.equal(controls("Bu silüet projesini aç").length, 0);
+    assert.equal(captures.length, 2, "export cannot finish in another tab");
+    m.render(true);
+    oldApply();
+    assert.match(text(m.render()), /Hacimde 12 dolu hücre/);
+    let resolveHidden;
+    importFile({ size: saved.size, arrayBuffer: () => new Promise(resolve => { resolveHidden = resolve; }) });
+    m.render(false);
+    m.render(true);
+    resolveHidden(await saved.arrayBuffer());
+    await flush();
+    assert.equal(controls("Bu silüet projesini aç").length, 0);
+    assert.match(text(m.render()), /Hacimde 12 dolu hücre/);
+
     const stale = controls("Düzenlenen hacmi GLB olarak indir")[0].props.onClick;
     let finish;
     const delayed = new Promise(resolve => { finish = resolve; });
@@ -149,6 +220,31 @@ test("production Studio accepts three local masks, requires review, edits a real
     assert.equal(captures.length, 2);
     assert.equal(controls("Bu silüet projesini aç").length, 0);
     assert.doesNotMatch(text(m.render()), /piksel yüklendi/);
+
+    assert.equal(input.setHandSuspended(false), true);
+    assert.notEqual(input.handEpoch(), oldEpoch);
+    emit(.72);
+    assert.equal(turns.length, 1, "late result captured before the drawer is ignored");
+    const baseFrame = { currentTime: 3.2, videoWidth: 640, videoHeight: 480 };
+    const callbacks = [];
+    const video = { ...baseFrame, requestVideoFrameCallback(fn) { callbacks.push(fn); return callbacks.length; },
+      cancelVideoFrameCallback() {} };
+    let watchdog, wakes = 0;
+    waitForFreshSceneFrame(video, 55, () => { wakes++; capture(); emit(.65); }, {
+      set(fn) { watchdog = fn; return 1; }, clear() {},
+    }, () => hasFreshSceneFrame(video, baseFrame));
+    callbacks.shift()();
+    assert.equal(wakes, 0);
+    video.currentTime = .02;
+    callbacks.shift()();
+    watchdog();
+    assert.equal(wakes, 1);
+    assert.equal(turns.length, 1);
+    for (let i = 0; i < 2; i++) { capture(); emit(.65); }
+    assert.equal(turns.length, 2);
+    assert.equal(turns.at(-1).yaw, 0, "fresh pinch only anchors the new scene control");
+    capture(); emit(.71);
+    assert.ok(turns.at(-1).yaw > 0);
   } finally {
     m.dispose();
     timed.forEach(cancel => cancel());
