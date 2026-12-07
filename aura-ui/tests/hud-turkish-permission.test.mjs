@@ -42,10 +42,26 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
     attestor_health: { state: "ERROR", last_error: "RAW_PRIVATE_ERROR" },
   }];
   const refs = [], calls = [], queue = [], panels = [];
+  let now = 100, nextTimer = 0, scheduled = new Map(), watched, cleanup, timeoutUpdates = 0;
+  const tick = time => {
+    now = time;
+    for (const [id, timer] of scheduled) {
+      if (timer.at > now) continue;
+      scheduled.delete(id);
+      timer.fn();
+      timeoutUpdates++;
+    }
+  };
   let i = 0, j = 0, directive;
   const react = {
     useCallback: fn => fn,
-    useEffect() {}, // EventSource/OS bridge intentionally not started.
+    useEffect(work, dependencies) {
+      // Only execute the lease clock effect; no EventSource/OS bridge starts.
+      if (dependencies.length !== 2 || dependencies[0] === watched) return;
+      cleanup?.();
+      watched = dependencies[0];
+      cleanup = work();
+    },
     useState(initial) {
       const n = i++;
       if (!(n in state)) state[n] = initial;
@@ -70,11 +86,15 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   const app = compile("../src/HudOverlay.tsx", name => {
     assert.ok(Object.hasOwn(modules, name), name); return modules[name];
   }, {
-    window: { auraDesktop: { async hudSetRegions(regions) { assert.deepEqual(regions, []); },
+    Date: { now: () => now },
+    window: {
+      setTimeout(fn, delay) { scheduled.set(++nextTimer, { fn, at: now + delay }); return nextTimer; },
+      clearTimeout(id) { scheduled.delete(id); },
+      auraDesktop: { async hudSetRegions(regions) { assert.deepEqual(regions, []); },
       async hudPublishPanel(panel) { panels.push(panel); } } },
     async fetch(path, options) {
       calls.push({ path, data: JSON.parse(options.body), credentials: options.credentials });
-      const reply = queue.shift();
+      const reply = await queue.shift();
       assert.ok(reply, path);
       return { status: reply.status ?? 200, ok: !reply.status, json: async () => {
         assert.ok(!reply.status, "raw error body is not needed for a user-facing message");
@@ -120,4 +140,49 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   });
   assert.ok(button(render(), "Bu ekran okumasına onay ver"));
   assert.equal(calls.length, 0);
+
+  const lease = (token, captures_remaining = 3) => ({ data: { token, expires_in: 90, captures_remaining } });
+  let delayed;
+  queue.push(new Promise(resolve => { delayed = resolve; }));
+  const start = button(render(), "Süreli ekran okuma oturumu aç").props.onClick;
+  start(); start();
+  assert.equal(calls.length, 1, "an older start response cannot race another request");
+  assert.match(show(render()), /Oturum açılıyor/);
+  tick(90_200);
+  delayed(lease("late-token"));
+  await flush();
+  assert.match(show(render()), /oturumunun süresi doldu/);
+  assert.ok(button(render(), "Bu ekran okumasına onay ver"));
+  assert.equal(calls.shift().path, "/api/hud/session/start");
+
+  queue.push(lease("first-clock-token"));
+  button(render(), "Süreli ekran okuma oturumu aç").props.onClick();
+  await flush();
+  assert.equal(calls.shift().path, "/api/hud/session/start");
+  const staleRead = button(render(), "Oturum izniyle ekranı oku").props.onClick;
+  const staleClose = button(render(), "Ekran okuma oturumunu kapat").props.onClick;
+  let oldFailure;
+  queue.push(new Promise(resolve => { oldFailure = resolve; }));
+  staleRead();
+  assert.equal(calls.shift().data.trusted_session_token, "first-clock-token");
+  const count = timeoutUpdates;
+  tick(180_200);
+  assert.equal(timeoutUpdates, count + 1, "lease expiry schedules a state refresh without external events");
+  assert.match(show(render()), /oturumunun süresi doldu/);
+  queue.push(lease("new-token", 1));
+  button(render(), "Süreli ekran okuma oturumu aç").props.onClick();
+  await flush();
+  assert.equal(calls.shift().path, "/api/hud/session/start");
+  oldFailure({ status: 403 });
+  await flush();
+  assert.match(show(render()), /1 okuma hakkı kaldı/);
+  staleRead(); staleClose();
+  await flush();
+  assert.equal(calls.length, 0, "an old control must not read once or close the newer lease");
+  queue.push({ data: { description: "Son okuma", regions: [], bounding_boxes_verified: false } });
+  button(render(), "Oturum izniyle ekranı oku").props.onClick();
+  await flush();
+  assert.equal(calls.shift().data.trusted_session_token, "new-token");
+  assert.match(show(render()), /Ekran okuma hakkı kalmadı/);
+  assert.ok(button(render(), "Bu ekran okumasına onay ver"));
 });
