@@ -11,14 +11,14 @@ const { outputText } = ts.transpileModule(hookSource.replaceAll(/import\.meta\.e
 });
 
 const deferred = () => {
-  let resolve;
-  const promise = new Promise(done => { resolve = done; });
-  return { promise, resolve };
+  let resolve, reject;
+  const promise = new Promise((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
 };
 const accepted = body => ({ ok: true, json: async () => ({ speech_request_id: body.speech_request_id }) });
 export const flush = () => new Promise(resolve => setImmediate(resolve));
 
-export function mountVoice() {
+export function mountVoice({ clock = performance, BlobType = Blob } = {}) {
   let hookIndex = 0, stream, micStarts = 0, micStops = 0, captureCloses = 0, cancels = 0, pendingPost;
   let nextId = 0, committed = false;
   const values = [], effects = [], cleanups = [], requests = [], buffers = [], states = [];
@@ -48,7 +48,7 @@ export function mountVoice() {
   class OrderedAudioPlayback {
     enqueue(_audio, scheduled, _rate, options) {
       const completion = deferred();
-      buffers.push({ scheduled, eligible: options.shouldStart, resolve: completion.resolve });
+      buffers.push({ scheduled, eligible: options.shouldStart, resolve: completion.resolve, reject: completion.reject });
       return completion.promise;
     }
     cancel() { cancels++; }
@@ -77,9 +77,9 @@ export function mountVoice() {
   const crypto = { randomUUID: () => "00000000-0000-0000-0000-" + String(++nextId).padStart(12, "0") };
   const module = { exports: {} };
   new Function("require", "module", "exports", "navigator", "EventSource", "AudioContext", "MediaRecorder", "fetch",
-    "crypto", "requestAnimationFrame", "cancelAnimationFrame", outputText)(
+    "crypto", "requestAnimationFrame", "cancelAnimationFrame", "performance", "Blob", outputText)(
     require, module, module.exports, navigator, EventSource, AudioContext, class MediaRecorder {}, request,
-    crypto, () => 1, () => {},
+    crypto, () => 1, () => {}, clock, BlobType,
   );
   function render() {
     hookIndex = 0;

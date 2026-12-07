@@ -29,6 +29,6 @@ test("production browser includes the request ID before POST and checks it befor
   const source = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
   assert.match(source, /speechRequests\.current\.add\(requestId, performance\.now\(\)\)[\s\S]*?\/api\/speech\/sessions\/speak"[\s\S]*?speech_request_id: requestId/);
   assert.match(source, /if \(result\?\.speech_request_id !== requestId\) \{\s*speechRequests\.current\.revoke\(requestId\)/);
-  assert.match(source, /speechRequests\.current\.consume\(data\.speech_request_id, performance\.now\(\)\)\) return;[\s\S]*?decodeBase64\(encoded\)/);
+  assert.match(source, /speechRequests\.current\.consume\(data\.speech_request_id, performance\.now\(\)\)\) return;[\s\S]*?decodeBase64\(encoded, mimeType\)/);
   assert.match(source, /playbackEpoch\.current \+= 1;\s*speechRequests\.current\.clear\(\)/);
 });
