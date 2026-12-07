@@ -7,8 +7,9 @@ export type SoftLight = { strength: number; horizontal: number; vertical: number
 export const DEFAULT_SOFT_LIGHT: Readonly<SoftLight> = Object.freeze({
   strength: 0, horizontal: 50, vertical: 50, spread: 50,
 });
+export type NeutralBalance = readonly [number, number, number];
 export type PhotoAdjustments = {
-  mode: PhotoMode; brightness: number; contrast: number; softLight?: Readonly<SoftLight>;
+  mode: PhotoMode; brightness: number; contrast: number; softLight?: Readonly<SoftLight>; neutralBalance?: NeutralBalance;
 };
 type PhotoDimensions = { width: number; height: number };
 
@@ -46,9 +47,39 @@ export function readPhotoHeader(bytes: Uint8Array) {
   throw new Error("Geçerli bir PNG veya JPEG dosyası seç.");
 }
 
+const MIN_GAIN = .65;
+const MAX_GAIN = 1.6;
+const validGain = (n: number) => Number.isFinite(n) && n >= MIN_GAIN && n <= MAX_GAIN;
+
+export function sampleNeutralBalance(source: Uint8ClampedArray, { width, height }: PhotoDimensions,
+  x: number, y: number): NeutralBalance | null {
+  if (![width, height, x, y].every(Number.isInteger) || width < 3 || height < 3 ||
+      width > MAX_PREVIEW_EDGE || height > MAX_PREVIEW_EDGE || source.length !== width * height * 4 ||
+      x < 1 || x >= width - 1 || y < 1 || y >= height - 1) return null;
+  let r = 0, g = 0, b = 0, count = 0;
+  const min = [255, 255, 255], max = [0, 0, 0];
+  for (let py = y - 1; py <= y + 1; py++) {
+    for (let px = x - 1; px <= x + 1; px++) {
+      const i = (py * width + px) * 4;
+      const low = Math.min(source[i], source[i + 1], source[i + 2]);
+      const high = Math.max(source[i], source[i + 1], source[i + 2]);
+      if (source[i + 3] < 230 || low < 16 || high > 239) continue;
+      for (let c = 0; c < 3; c++) {
+        min[c] = Math.min(min[c], source[i + c]);
+        max[c] = Math.max(max[c], source[i + c]);
+      }
+      r += source[i]; g += source[i + 1]; b += source[i + 2]; count++;
+    }
+  }
+  if (count < 7 || max.some((value, i) => value - min[i] > 32)) return null;
+  const target = (r + g + b) / 3;
+  const gains = [target / r, target / g, target / b] as const;
+  return gains.every(validGain) ? gains : null;
+}
+
 export function adjustPhoto(
   source: Uint8ClampedArray,
-  { mode, brightness, contrast, softLight }: PhotoAdjustments,
+  { mode, brightness, contrast, softLight, neutralBalance }: PhotoAdjustments,
   dimensions?: PhotoDimensions,
 ) {
   const output = new Uint8ClampedArray(source.length);
@@ -69,8 +100,12 @@ export function adjustPhoto(
   const radiusSquared = (span * reach) ** 2;
   const shift = clamp(brightness) * 1.275;
   const factor = 1 + clamp(contrast) / 125;
+  const balance = neutralBalance?.length === 3 && neutralBalance.every(validGain) ? neutralBalance : null;
   for (let i = 0; i < source.length; i += 4) {
     let r = source[i], g = source[i + 1], b = source[i + 2];
+    if (balance && source[i + 3] !== 0) {
+      r = Math.min(255, r * balance[0]); g = Math.min(255, g * balance[1]); b = Math.min(255, b * balance[2]);
+    }
     if (mode === "grayscale") r = g = b = Math.round((299 * r + 587 * g + 114 * b) / 1000);
     if (mode === "warm") { r += 18; g += 4; b -= 14; }
     if (mode === "cool") { r -= 12; g += 3; b += 18; }
