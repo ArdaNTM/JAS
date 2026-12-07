@@ -297,3 +297,7 @@ Yerel seslendirme bir bölümde kesilirse, yeniden denenecek bölümün Türkçe
 ### Eksik ses bitişi sinyalinden kurtulma
 
 Kullanıcının başlattığı yanıt seslendirmesinde tarayıcı bitişi bildirmezse o bölüm tamamlandı sayılmaz. Tarayıcı tamponunun süresi ve seçilen hız dikkate alınır; bekleme sınırı aşılırsa Türkçe uyarı ve o bölümden açıkça yeniden deneme seçeneği gösterilir. Önceden tamamlanan bölüm tekrar okunmaz. Yanıt değişirse geciken ses tamponu oynatılmaz. Üretim ses planlayıcısı sentetik bir tarayıcı ve zamanlayıcıyla sınandı; bu ölçüm duyulan sesi veya cihaz performansını doğrulamaz.
+
+### Sessiz yerel ses ölçümünün görünür kapsamı
+
+Sabit örneklerle ses üretimi veya tanıma ölçümü yalnız görünür “Sohbet ve ses” sekmesinde ve açık düğmeyle başlar. Sekmeden ayrılma, AURA'yı gizleme veya başka bir ses işleminin başlaması ölçümü durdurur. Bir yerel yanıt gecikse bile iptal ya da zaman aşımı arayüzü hemen açar; eski yanıt yeni ölçümün süresini ve durumunu değiştirmez. Üretim sekme ve ölçüm denetimleri sentetik geciken yerel yanıtla sınandı. Mikrofon, hoparlör ve Windows doğrulaması açık.
