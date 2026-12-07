@@ -373,15 +373,15 @@ export default function HudOverlay() {
     right: bounds.x + bounds.width - workArea.x - workArea.width,
     bottom: bounds.y + bounds.height - workArea.y - workArea.height,
   } : null;
-  const openPanels = scene?.panels ?? [];
+  const openPanels = (scene?.panels ?? []).filter(panel => panel.displayId === scene?.displayId);
   const recentPanel = openPanels.at(-1);
   const [pickedPanelId, setPickedPanelId] = useState("");
   const pickedPanel = openPanels.length > 1 ? openPanels.find(panel => panel.id === pickedPanelId) : undefined;
   useEffect(() => {
-    if (pickedPanelId && !scene?.panels.some(panel => panel.id === pickedPanelId)) setPickedPanelId("");
+    if (pickedPanelId && !scene?.panels.some(panel => panel.displayId === scene?.displayId && panel.id === pickedPanelId)) setPickedPanelId("");
   }, [scene?.panels, pickedPanelId, setPickedPanelId]);
   function focusChosenPanel() {
-    if (!scene?.primary || !scene.interactive) return;
+    if (!scene?.interactive) return;
     const target = pickedPanel ?? recentPanel;
     if (target) panelHeadings.current.get(target.id)?.focus();
   }
@@ -427,6 +427,25 @@ export default function HudOverlay() {
     } finally { pendingPanelActions.current.delete(panel.id); }
   }
 
+  const navigationStyle = workArea && workAreaInsets ? {
+    right: workAreaInsets.right + 8, bottom: workAreaInsets.bottom + 8,
+    maxWidth: Math.max(0, workArea.width - 16), maxHeight: Math.max(0, workArea.height - 16),
+  } : undefined;
+  const panelNavigation = scene?.interactive && recentPanel ? <>
+    {openPanels.length > 1 && <label>Açık panel seç
+      <select value={pickedPanel?.id ?? ""} onChange={event => {
+        const id = event.currentTarget.value;
+        if (!id || openPanels.some(panel => panel.id === id)) setPickedPanelId(id);
+      }}>
+        <option value="">En son açık panel</option>
+        {openPanels.map((panel, index) => <option key={panel.id} value={panel.id}>{index + 1}. {panel.title}</option>)}
+      </select>
+    </label>}
+    <button type="button" ref={jumpButton} onClick={focusChosenPanel}
+      aria-describedby="hud-panel-jump-help">{pickedPanel ? "Seçilen panele git" : "En son panele git"}</button>
+    <small id="hud-panel-jump-help">Bu ekrandaki açık panele gider. Panel başlığındayken Esc ile denetimlere dön.</small>
+  </> : null;
+
   return <div className={"hud-root hud-canvas" + (scanning ? " is-scanning" : "")}>
     <div className="hud-identity" ref={overlayIdentity}
       role="region" aria-label="AURA masaüstü katmanı" tabIndex={scene?.interactive ? -1 : undefined}>
@@ -459,7 +478,7 @@ export default function HudOverlay() {
       <span className="hud-region-tag">{region.label} · MODEL TAHMİNİ</span>
       <div className="hud-region-reticle" />
     </div>)}
-    {(scene?.panels ?? []).map(panel => <article className={"hud-float" + (scene?.interactive ? " is-interactive" : "")} key={panel.id}
+    {openPanels.map(panel => <article className={"hud-float" + (scene?.interactive ? " is-interactive" : "")} key={panel.id}
       aria-labelledby={`hud-panel-heading-${panel.id}`}
       style={{ left: panel.x - (scene?.bounds?.x ?? 0),
         top: panel.y - (scene?.bounds?.y ?? 0),
@@ -481,7 +500,7 @@ export default function HudOverlay() {
           else panelHeadings.current.delete(panel.id);
         }}
         onKeyDown={event => {
-          if (event.key !== "Escape" || !scene?.interactive || !scene.primary || !jumpButton.current) return;
+          if (event.key !== "Escape" || !scene?.interactive || !jumpButton.current) return;
           event.preventDefault();
           jumpButton.current.focus();
         }}>{panel.title}</h2>
@@ -517,26 +536,17 @@ export default function HudOverlay() {
     </article>)}
     <span className="sr-only" role="status">{scene?.interactive ? panelNotice : ""}</span>
     <div className="hud-hint">CTRL + ALT + H · {scene?.interactive ? "ETKİLEŞİM AÇIK" : "ETKİLEŞİM KAPALI"}</div>
+    {!isPrimary && panelNavigation && <section className="hud-command hud-panel-navigation"
+      aria-label="Bu ekrandaki açık paneller" style={navigationStyle}>
+      <header><strong>Bu ekrandaki açık paneller</strong></header>
+      {panelNavigation}
+    </section>}
     {isPrimary && scene?.interactive && <section className="hud-command" aria-label="AURA masaüstü denetimleri"
-      style={workArea && workAreaInsets ? {
-        right: workAreaInsets.right + 8, bottom: workAreaInsets.bottom + 8,
-        maxWidth: Math.max(0, workArea.width - 16), maxHeight: Math.max(0, workArea.height - 16),
-      } : undefined}>
+      style={navigationStyle}>
       <header><strong>AURA / Masaüstü denetimleri</strong>
         <button type="button" ref={closeDeck} aria-label="Masaüstü denetimlerini kapat"
           onClick={() => void window.auraDesktop?.hudSetInteractive?.(false)}>Kapat</button></header>
-      {openPanels.length > 1 && <label>Açık panel seç
-        <select value={pickedPanel?.id ?? ""} onChange={event => {
-          const id = event.currentTarget.value;
-          if (!id || openPanels.some(panel => panel.id === id)) setPickedPanelId(id);
-        }}>
-          <option value="">En son açık panel</option>
-          {openPanels.map((panel, index) => <option key={panel.id} value={panel.id}>{index + 1}. {panel.title}</option>)}
-        </select>
-      </label>}
-      {recentPanel && <button type="button" ref={jumpButton} onClick={focusChosenPanel}
-        aria-describedby="hud-panel-jump-help">{pickedPanel ? "Seçilen panele git" : "En son panele git"}</button>}
-      {recentPanel && <small id="hud-panel-jump-help">Bu ekrandaki açık panele gider. Panel başlığındayken Esc ile denetimlere dön.</small>}
+      {panelNavigation}
       <label>GÖRSEL NESNE / NESNELER <input maxLength={100} value={topic}
         onChange={e => setTopic(e.target.value)} /></label>
       <button onClick={() => splitShowRequest(topic).forEach(name => void publishObject(name))}>
