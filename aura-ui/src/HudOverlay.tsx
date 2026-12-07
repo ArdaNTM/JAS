@@ -90,6 +90,8 @@ function usableLease(lease: HudScreenLease | null) {
 }
 
 export default function HudOverlay() {
+  const panelHeadings = useRef(new Map<string, HTMLHeadingElement>());
+  const jumpButton = useRef<HTMLButtonElement>(null);
   const [scene, setScene] = useState<Scene | null>(null);
   const [connected, setConnected] = useState(false);
   const [topic, setTopic] = useState("Porsche 911");
@@ -359,6 +361,11 @@ export default function HudOverlay() {
   const stopDrag = () => { void window.auraDesktop?.hudDragEnd?.(); };
 
   const isPrimary = Boolean(scene?.primary);
+  const recentPanel = scene?.panels.at(-1);
+  function focusRecentPanel() {
+    if (!scene?.primary || !scene.interactive || !recentPanel) return;
+    panelHeadings.current.get(recentPanel.id)?.focus();
+  }
   const inactiveReason = !trusted ? null : expired === trusted.token || trusted.until <= Date.now() ? "expired"
     : trusted.remaining <= 0 ? "depleted" : null;
   const activeSession = inactiveReason ? null : trusted;
@@ -395,6 +402,7 @@ export default function HudOverlay() {
       <div className="hud-region-reticle" />
     </div>)}
     {(scene?.panels ?? []).map(panel => <article className={"hud-float" + (scene?.interactive ? " is-interactive" : "")} key={panel.id}
+      aria-labelledby={`hud-panel-heading-${panel.id}`}
       style={{ left: panel.x - (scene?.bounds?.x ?? 0),
         top: panel.y - (scene?.bounds?.y ?? 0),
         maxHeight: Math.max(0, (scene?.bounds?.height ?? 145) - (panel.y - (scene?.bounds?.y ?? 0)) - 8) }}>
@@ -407,7 +415,17 @@ export default function HudOverlay() {
           aria-label={"Kapat " + panel.title}
           onClick={() => void window.auraDesktop?.hudDismissPanel?.(panel.id)}>×</button>}
       </header>
-      <div className="hud-float-title">{panel.title}</div>
+      <h2 className="hud-float-title" id={`hud-panel-heading-${panel.id}`}
+        tabIndex={scene?.interactive ? -1 : undefined}
+        ref={node => {
+          if (node) panelHeadings.current.set(panel.id, node);
+          else panelHeadings.current.delete(panel.id);
+        }}
+        onKeyDown={event => {
+          if (event.key !== "Escape" || !scene?.interactive || !scene.primary || !jumpButton.current) return;
+          event.preventDefault();
+          jumpButton.current.focus();
+        }}>{panel.title}</h2>
       {panel.kind === "game" ? <HudGameStudio interactive={Boolean(scene?.interactive)} /> :
        panel.kind === "hologram" ? <div className="hud-hologram">
          <DynamicHologram3D target={panel.title} modelId={localVisualizationModel(panel.title)} active={true} />
@@ -424,7 +442,10 @@ export default function HudOverlay() {
     <div className="hud-hint">CTRL + ALT + H · {scene?.interactive ? "ETKİLEŞİM AÇIK" : "TIKLAMA MASAÜSTÜNE GEÇER"}</div>
     {isPrimary && scene?.interactive && <section className="hud-command" aria-label="AURA masaüstü denetimleri">
       <header><strong>AURA / Masaüstü denetimleri</strong>
-        <button onClick={() => void window.auraDesktop?.hudSetInteractive?.(false)}>Kapat</button></header>
+        <button type="button" onClick={() => void window.auraDesktop?.hudSetInteractive?.(false)}>Kapat</button></header>
+      {recentPanel && <button type="button" ref={jumpButton} onClick={focusRecentPanel}
+        aria-describedby="hud-panel-jump-help">En son panele git</button>}
+      {recentPanel && <small id="hud-panel-jump-help">Bu ekrandaki son panele gider. Panel başlığındayken Esc ile denetimlere dön.</small>}
       <label>GÖRSEL NESNE / NESNELER <input maxLength={100} value={topic}
         onChange={e => setTopic(e.target.value)} /></label>
       <button onClick={() => splitShowRequest(topic).forEach(name => void publishObject(name))}>

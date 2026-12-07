@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T04:06:00.014942+00:00",
-  "git_commit": "8a6550f91aacea5dd82d60af04259598beec221b",
+  "generated_at": "2026-12-07T04:36:36.661595+00:00",
+  "git_commit": "c05c4599180b9ff23e9718dba94b063eb36944eb",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:1d156d7e9b23a1c8b930a4d186c8bb91fc816d7c246389afc464dc1cc758eb5a",
+  "release_digest": "sha256:f1122d7286f24344a5647893298fdb783c405a7286fa05a998d5f36de67197cf",
   "file_count": 743,
   "files": [
     {
@@ -726,11 +726,11 @@
     },
     {
       "path": "aura-ui/src/hud.css",
-      "sha256": "4b16e5e17cb384e8b5ce6ecf785bfb45ed93de05af68fc234ca43943488ba7c0"
+      "sha256": "6ae8bd10db5d7f6cde5564e9cb1a5e58c63e8784577dd0f825fa86384fbf5a46"
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "c1d333672ce1ca7c0d70e0d8de76f5c572d31334a3c2e864bf2512ceef4a1fc2"
+      "sha256": "71aaedfdcda1e3b988c048e8fa0dc5c3e2d42358cddab84868e63e3ead034d89"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",

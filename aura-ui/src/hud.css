@@ -18,7 +18,7 @@ html:has(.hud-root),body:has(.hud-root),body:has(.hud-root) #root {
 .hud-float header{position:sticky;top:0;z-index:1;background:#061724;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #248fa96b;padding:9px 12px;font-size:9px;letter-spacing:.15em;color:#4acee4;touch-action:none}
 .hud-float header.can-drag{cursor:grab;pointer-events:auto}
 .hud-float header button{pointer-events:auto;color:#bffaff;background:transparent;border:0;font-size:18px;cursor:pointer}
-.hud-float-title{position:relative;font-size:14px;font-weight:700;color:#dbffff;padding:13px 14px 7px;overflow-wrap:anywhere}
+.hud-float-title{position:relative;margin:0;font-size:14px;font-weight:700;color:#dbffff;padding:13px 14px 7px;overflow-wrap:anywhere}
 .hud-float p{position:relative;max-height:116px;overflow:auto;white-space:pre-wrap;padding:2px 14px 10px;margin:0;font:10px/1.55 Consolas,monospace;color:#a3d5dc;pointer-events:auto}
 .hud-float footer{position:relative;border-top:1px solid #248fa947;padding:8px 12px;color:#68a9b6;font-size:8px;letter-spacing:.11em}
 .hud-bars{height:35px;display:flex;gap:5px;align-items:center;padding-left:14px}
@@ -84,3 +84,7 @@ html:has(.hud-root),body:has(.hud-root),body:has(.hud-root) #root {
 .hud-evolution-top:disabled{opacity:.5;cursor:not-allowed}
 .hud-evolution-pulse{animation:aura-breathe 1.2s ease-in-out infinite alternate}
 @media(prefers-reduced-motion:reduce){.hud-evolution-pulse{animation:none}}
+
+.hud-float-title:focus{outline:2px solid #fff;outline-offset:-3px}
+.hud-command button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.hud-command{box-sizing:border-box;max-height:calc(100vh - 40px);overflow-y:auto}

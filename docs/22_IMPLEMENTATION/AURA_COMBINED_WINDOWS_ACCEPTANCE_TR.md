@@ -138,3 +138,7 @@ Yerel HTTP(S) adresinde uyumlu AudioWorklet bulunan tarayıcıda açık başlatm
 ## Ekran düzeni değişince eski işaretleri kaldırma
 
 İzinli ekran incelemesindeki bölge işaretleri yalnız inceleme başlatıldığında görülen ana ekran düzenine aittir. Ana ekran, çözünürlük, konum, ölçek veya yön değişirse eski işaretler kaldırılır; geç gelen bir sonuç onları geri getirmez. İnceleme metni yine bir önceki görüntüyü açıklayan tahmin olarak kalabilir. Yeni işaretler için yeni bir incelemeyi ayrıca onayla. Otomatik yeniden okuma yoktur. Bu davranış taklit Electron ekran olaylarıyla sınandı; canlı Windows ve karma ekran ölçeği doğrulaması bekliyor.
+
+## Açık son panele klavyeyle gitme
+
+Ana ekran katmanını etkileşimli açıp denetimlerde “En son panele git” düğmesine Tab ile ilerle ve Enter’a bas. Bu ekrandaki son açık panelin adı odaklanmalı ve ekran okuyucu başlığı okuyabilmeli. Başlıktayken Esc ile denetimdeki düğmeye dön; Tab ve Shift + Tab olağan işlevlerini korumalı. Açık panel yoksa veya etkileşim kapalıysa düğme bulunmamalı. Dar pencerede denetimler kendi içinde kayar. Bu işlem ekran okumaz ve izin istemez. Olaylar taklit odak hedefleriyle sınandı; canlı Windows odağı ve ekran okuyucu doğrulaması bekliyor.
