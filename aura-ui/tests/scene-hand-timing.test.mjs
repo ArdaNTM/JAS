@@ -33,7 +33,7 @@ test("timing windows expire old outliers and keep session totals", () => {
 
 test("camera panel measures each side of the detector and never calls target cadence observed fps", () => {
   const panel = readFileSync(new URL("../src/components/SceneCameraPreview.tsx", import.meta.url), "utf8");
-  assert.match(panel, /const frame = sampler.sample\(video\);[\s\S]*?const preparedAt = performance.now\(\);\s+const accepted = await detector.submit[\s\S]*?statistics.observe\(sampledAt, preparedAt, completedAt, accepted\)/);
+  assert.match(panel, /const frame = sampler.sample\(video\);[\s\S]*?const preparedAt = performance.now\(\);\s+rejectedMediaResult = false;\s+const detected = await detector.submit[\s\S]*?const accepted = detected && !rejectedMediaResult;[\s\S]*?statistics.observe\(sampledAt, preparedAt, completedAt, accepted\)/);
   assert.match(panel, /statistics.sourceSample\(sampledAt, lastFrameTime\);[\s\S]*?detector.submit/);
   assert.match(panel, /targetIntervalMs: cadence.intervalMs\(\)/);
   assert.match(panel, /Hedef aralık ölçülmüş kare aralığı değildir/);
