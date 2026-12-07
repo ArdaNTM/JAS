@@ -1,7 +1,7 @@
 import OneWayRecordControl from "./components/OneWayRecordControl";
 import ContinuousListenControl from "./components/ContinuousListenControl";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
 import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
@@ -386,6 +386,25 @@ export default function HudOverlay() {
     const target = pickedPanel ?? recentPanel;
     if (target) panelHeadings.current.get(target.id)?.focus();
   }
+  function returnToPanelNavigation(event: ReactKeyboardEvent<HTMLElement>, panel: Panel, disclosure?: HTMLDetailsElement) {
+    if (event.key !== "Escape" || event.defaultPrevented || event.repeat || event.nativeEvent?.isComposing ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        !scene?.interactive || scene.displayId !== panel.displayId) return;
+    if (disclosure?.open) {
+      const summary = disclosure.querySelector("summary");
+      if (!summary) return;
+      event.preventDefault();
+      event.stopPropagation();
+      disclosure.open = false;
+      summary.focus();
+      return;
+    }
+    const target = jumpButton.current;
+    if (!target) return;
+    event.preventDefault();
+    event.stopPropagation();
+    target.focus();
+  }
   const inactiveReason = !trusted ? null : expired === trusted.token || trusted.until <= Date.now() ? "expired"
     : trusted.remaining <= 0 ? "depleted" : null;
   const activeSession = inactiveReason ? null : trusted;
@@ -469,7 +488,7 @@ export default function HudOverlay() {
     </label>}
     <button type="button" ref={jumpButton} onClick={focusChosenPanel}
       aria-describedby="hud-panel-jump-help">{pickedPanel ? "Seçilen panele git" : "En son panele git"}</button>
-    <small id="hud-panel-jump-help">Bu ekrandaki açık panele gider. Panel başlığındayken Esc ile denetimlere dön.</small>
+    <small id="hud-panel-jump-help">Bu ekrandaki açık panele gider. Panel başlığındayken Esc ile denetimlere dön. Esc, açık panel seçeneklerini önce kapatır.</small>
   </> : null;
 
   return <div className={"hud-root hud-canvas" + (scanning ? " is-scanning" : "")}>
@@ -513,7 +532,7 @@ export default function HudOverlay() {
       <header className={scene?.interactive ? "can-drag" : ""}
         onPointerDown={e => startDrag(e, panel.id)}
         onPointerUp={stopDrag} onPointerCancel={stopDrag}
-        onLostPointerCapture={stopDrag}>
+        onLostPointerCapture={stopDrag} onKeyDown={event => returnToPanelNavigation(event, panel)}>
         <span>✧ {hudPanelLabel(panel.kind)}</span>
         {scene?.interactive && <button type="button" onPointerDown={e => e.stopPropagation()}
           aria-label={"Kapat " + panel.title}
@@ -525,13 +544,10 @@ export default function HudOverlay() {
           if (node) panelHeadings.current.set(panel.id, node);
           else panelHeadings.current.delete(panel.id);
         }}
-        onKeyDown={event => {
-          if (event.key !== "Escape" || !scene?.interactive || !jumpButton.current) return;
-          event.preventDefault();
-          jumpButton.current.focus();
-        }}>{panel.title}</h2>
+        onKeyDown={event => returnToPanelNavigation(event, panel)}>{panel.title}</h2>
       {scene?.interactive && window.auraDesktop?.hudNudgePanel &&
-        <details className="hud-panel-displays">
+        <details className="hud-panel-displays"
+          onKeyDown={event => returnToPanelNavigation(event, panel, event.currentTarget)}>
           <summary>Bu ekranda konumu değiştir</summary>
           <div className="hud-panel-directions" role="group" aria-label={panel.title + " panelinin konumu"}>
             {panelDirections.map(([direction, label]) => <button key={direction} type="button"
@@ -540,7 +556,8 @@ export default function HudOverlay() {
         </details>}
       {scene?.interactive && panel.kind !== "game" && panel.kind !== "hologram" &&
         !!scene.otherDisplays?.length && window.auraDesktop?.hudMovePanel &&
-        <details className="hud-panel-displays">
+        <details className="hud-panel-displays"
+          onKeyDown={event => returnToPanelNavigation(event, panel, event.currentTarget)}>
           <summary>Başka ekrana taşı</summary>
           {scene.otherDisplays.map(display => <button key={display.id} type="button"
             onClick={event => void panelAction(event, panel, display.id)}>
