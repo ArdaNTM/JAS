@@ -342,3 +342,59 @@ test("one explicit local raf project roundtrip restores editable dimensions; lat
   assert.ok(find(reopen(), node => node.type === "rect" && node.props.width === 450));
   assert.equal(find(reopen(), node => node.type === "rect" && node.props.width === 475), null);
 });
+
+test("production shelf saves only selected numeric history and explicitly restores undo and redo in a fresh scope", async () => {
+  const original = mount();
+  const restored = mount();
+  const width = (view, n) => Boolean(find(view, node => node.type === "rect" && node.props.width === n));
+  const section = (view, name) => find(view, node => node.props["aria-label"] === name);
+  const baseline = "İki katlı duvar rafı oluştur; 300 ve 450 mm genişlikleri ayrı adlandır.";
+  function apply(text) {
+    find(original(), node => node.type === "input" && node.props.type === "text").props.onChange({ currentTarget: { value: text } });
+    button(original(), "Raf taslağını önizle").props.onClick();
+    button(original(), "Raf taslağını uygula").props.onClick();
+  }
+  apply(baseline);
+  apply(baseline.replace("450","475"));
+  apply(baseline.replace("450","500"));
+  button(original(), "Raf değişikliğini geri al").props.onClick();
+  const downloads = [];
+  const doc = globalThis.document, win = globalThis.window, create = URL.createObjectURL, revoke = URL.revokeObjectURL;
+  let latest;
+  globalThis.document = { createElement: () => ({ click() { downloads.push({ file: latest, filename: this.download }); } }) };
+  globalThis.window = { setTimeout(call) { call(); } };
+  URL.createObjectURL = blob => { latest = blob; return "blob:stacked"; };
+  URL.revokeObjectURL = () => {};
+  const wait = () => new Promise(resolve => setImmediate(resolve));
+  try {
+    button(original(), "Düzenlenebilir raf projesini kaydet").props.onClick();
+    button(original(), "Raf projesini düzenleme geçmişiyle kaydet").props.onClick();
+    assert.equal(JSON.parse(await downloads[0].file.text()).version, 1);
+    assert.deepEqual(JSON.parse(await downloads[1].file.text()), {
+      format: "aura-katli-duvar-rafi", version: 2, unit: "mm", revisions: [[300,450],[300,475],[300,500]], cursor: 1,
+    });
+    original().props.onToggle({ currentTarget: { open: false } });
+    const file = new File([downloads[1].file], downloads[1].filename, { type:"application/json" });
+    const open = view => find(view(), node => node.type === "input" && node.props.type === "file")
+      .props.onChange({ currentTarget: { files: [file], value: file.name } });
+    open(restored); await wait();
+    assert.ok(section(restored(), "Uygulanmamış raf taslağı"));
+    assert.equal(section(restored(), "Uygulanan raf taslağı"), null);
+    const stale = button(restored(), "Dosyadaki rafı ve geçmişi uygula").props.onClick;
+    restored().props.onToggle({ currentTarget: { open: false } });
+    stale();
+    assert.equal(section(restored(), "Uygulanan raf taslağı"), null);
+    open(restored); await wait();
+    button(restored(), "Dosyadaki rafı ve geçmişi uygula").props.onClick();
+    assert.equal(width(section(restored(), "Uygulanan raf taslağı"), 475), true);
+    button(restored(), "Raf değişikliğini geri al").props.onClick();
+    assert.equal(width(section(restored(), "Uygulanan raf taslağı"), 450), true);
+    button(restored(), "Raf değişikliğini yinele").props.onClick();
+    button(restored(), "Raf değişikliğini yinele").props.onClick();
+    assert.equal(width(section(restored(), "Uygulanan raf taslağı"), 500), true);
+  } finally {
+    URL.createObjectURL = create; URL.revokeObjectURL = revoke;
+    if (doc === undefined) delete globalThis.document; else globalThis.document = doc;
+    if (win === undefined) delete globalThis.window; else globalThis.window = win;
+  }
+});

@@ -1,9 +1,9 @@
 import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { formatStackedShelfBrief } from "../spatial/stackedShelfBrief";
-import { readStackedShelfFile, saveStackedShelfFile } from "../spatial/stackedShelfFile";
+import { readStackedShelfProjectFile, saveStackedShelfFile, saveStackedShelfHistoryFile } from "../spatial/stackedShelfFile";
 import { DrawerImageVisibility } from "./drawerImageVisibility";
 import { startGeometryHistory, stepGeometryRevision } from "../spatial/geometryRevisionHistory";
-import { applyStackedShelf, makeStackedShelf, parseStackedShelfBrief, previewStackedShelf, STACKED_SHELF_SAMPLE,
+import { applyStackedShelf, makeStackedShelf, parseStackedShelfBrief, previewStackedShelf, previewStackedShelfHistory, STACKED_SHELF_SAMPLE,
   type StackedShelf, type StackedShelfReview } from "../spatial/stackedShelfPlan";
 
 export function StackedShelfFront({ draft }: { draft: StackedShelf }) {
@@ -28,7 +28,7 @@ export default function LocalStackedShelf({ blocked = false, voiceDraft, onVoice
   const [history, setHistory] = useState(startGeometryHistory<StackedShelf>);
   const [input, setInput] = useState("");
   const [review, setReview] = useState<StackedShelfReview | null>(null);
-  const [reviewSource, setReviewSource] = useState<"voice" | "file" | null>(null);
+  const [reviewSource, setReviewSource] = useState<"voice" | "file" | "fileHistory" | null>(null);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const panel = useRef<HTMLDetailsElement>(null);
@@ -98,23 +98,24 @@ export default function LocalStackedShelf({ blocked = false, voiceDraft, onVoice
     const token = generation.current;
     const valid = () => generation.current === token && open();
     setBusy(true);
-    const geometry = await readStackedShelfFile(file);
+    const geometry = await readStackedShelfProjectFile(file);
     if (!valid()) return;
     setBusy(false);
     if (!geometry) { setStatus("Raf proje dosyası okunamadı. AURA'nın 1 KiB'a kadar olan raf JSON dosyasını seç."); return; }
-    const proposal = previewStackedShelf(history, geometry);
+    const proposal = geometry.version === 1 ? previewStackedShelf(history, geometry.draft)
+      : previewStackedShelfHistory(history, geometry.history);
     pending.current = proposal;
     setReview(proposal);
-    setReviewSource(proposal ? "file" : null);
+    setReviewSource(proposal ? (geometry.version === 1 ? "file" : "fileHistory") : null);
     if (!proposal) setStatus("Dosyadaki ölçüler uygulanan taslakla aynı.");
   }
-  function saveFile() {
+  function saveFile(withHistory = false) {
     if (!open() || !history.current || pending.current || review || busy) return;
     try {
-      const file = saveStackedShelfFile(history.current);
+      const file = withHistory ? saveStackedShelfHistoryFile(history) : saveStackedShelfFile(history.current);
       if (!file) throw new Error("invalid project");
-      downloadLocal(file, "aura-katli-duvar-rafi.json");
-      setStatus("Düzenlenebilir raf projesi JSON olarak hazırlandı.");
+      downloadLocal(file, withHistory ? "aura-katli-duvar-rafi-gecmisli.json" : "aura-katli-duvar-rafi.json");
+      setStatus(withHistory ? "Raf projesi düzenleme geçmişiyle hazırlandı." : "Düzenlenebilir raf projesi JSON olarak hazırlandı.");
     } catch { setStatus("Raf projesi dosyası hazırlanamadı."); }
   }
   async function save() {
@@ -153,10 +154,11 @@ export default function LocalStackedShelf({ blocked = false, voiceDraft, onVoice
       {review && <section aria-label="Uygulanmamış raf taslağı">
         <p>{reviewSource === "voice" ? "İncelenen Türkçe ses metninden hazırlandı. " : reviewSource === "file" ? "Yerel raf proje dosyasından hazırlandı. " : ""}Her kat ayrı parçadır. Henüz uygulanmadı.</p>
         <StackedShelfFront draft={review.draft} />
+        {reviewSource === "fileHistory" && <p>Dosyada geri alınabilecek {review.next.past.length} ve yinelenebilecek {review.next.future.length} düzenleme var. Uygularsan bu çalışma alanındaki mevcut geçmiş bu dosyadakiyle değişir.</p>}
         <button type="button" className="astral-pill" onClick={() => {
           if (!open() || pending.current !== review || review.base !== history) return;
           cancel(); setHistory(current => applyStackedShelf(current, review));
-        }}>Raf taslağını uygula</button>
+        }}>{reviewSource === "fileHistory" ? "Dosyadaki rafı ve geçmişi uygula" : "Raf taslağını uygula"}</button>
         <button type="button" className="astral-pill" onClick={cancel}>Raf önizlemesini kapat</button>
       </section>}
       {history.current && <section aria-label="Uygulanan raf taslağı">
@@ -165,12 +167,18 @@ export default function LocalStackedShelf({ blocked = false, voiceDraft, onVoice
           if (!open() || pending.current) return;
           cancel(); setHistory(current => stepGeometryRevision(current, "undo"));
         }}>Raf değişikliğini geri al</button>
+        <button type="button" className="astral-pill" disabled={Boolean(review) || !history.future.length} onClick={() => {
+          if (!open() || pending.current) return;
+          cancel(); setHistory(current => stepGeometryRevision(current, "redo"));
+        }}>Raf değişikliğini yinele</button>
         <button type="button" className="astral-pill" disabled={Boolean(review) || Boolean(input.trim())} onClick={() => {
           if (!history.current || pending.current || input.trim()) return;
           change(formatStackedShelfBrief(history.current));
         }}>Uygulanan ölçüleri boş komut alanına al</button>
         {input.trim() && <button type="button" className="astral-pill" onClick={() => change("")}>Yazılı komutu temizle</button>}
-        <button type="button" className="astral-pill" disabled={Boolean(review)} onClick={saveFile}>Düzenlenebilir raf projesini kaydet</button>
+        <button type="button" className="astral-pill" disabled={Boolean(review)} onClick={() => saveFile()}>Düzenlenebilir raf projesini kaydet</button>
+        <button type="button" className="astral-pill" disabled={Boolean(review) || !(history.past.length || history.future.length)}
+          onClick={() => saveFile(true)}>Raf projesini düzenleme geçmişiyle kaydet</button>
         <button type="button" className="astral-pill" disabled={Boolean(review)} onClick={() => void save()}>Uygulanan rafı GLB olarak indir</button>
       </section>}
     </fieldset>

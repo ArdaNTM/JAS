@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T10:38:13.652760+00:00",
-  "git_commit": "7c0b0ec5fb7692934ec7c829d7d1790632aeac49",
+  "generated_at": "2026-12-07T11:07:08.824419+00:00",
+  "git_commit": "9e343136395d8813d590ae3fe75ba69a6dd1708f",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:5213d30247bf3b11da38a4af65e0a68593cb2789382b50a518daa798ca1ab58a",
+  "release_digest": "sha256:4457e8a4989c552b9f08bde059d6724f7db7e1432341eaced92447ba51180ec5",
   "file_count": 764,
   "files": [
     {
@@ -498,7 +498,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStackedShelf.tsx",
-      "sha256": "7870b37396a6ee49330ea528d34f74865fc5e87eb0a1a92c0e51054fefef4638"
+      "sha256": "ed816ae5ccec49db3dc1e8db5a796d2aaeb75e181ad50dbb178480f74bf74a9a"
     },
     {
       "path": "aura-ui/src/components/LocalTaskPreview.tsx",
@@ -1066,11 +1066,11 @@
     },
     {
       "path": "aura-ui/src/spatial/stackedShelfFile.ts",
-      "sha256": "b89864d7da8baa0055ef60010a786b1caef50f4b601e017f6a803544da3c41da"
+      "sha256": "d74dda3920d0eafdd72b8dc44b5829ea8874560b7d3c95bb5693d94a5948e5d5"
     },
     {
       "path": "aura-ui/src/spatial/stackedShelfPlan.ts",
-      "sha256": "2d3d0e6ff36cff6f362348b246a2bc3ae2c130dbc12125dd45ad42f8ccbb7694"
+      "sha256": "ac571621547c6147d55193a96f3fd366e80eeba61067a02de76455ee8f4fbe80"
     },
     {
       "path": "aura-ui/src/spatial/turkishMeasure.ts",
