@@ -70,6 +70,7 @@ export function useFullDuplexAura(
   const [conversationActive, setConversationActive] = useState(false);
   const [starting, setStarting] = useState(false);
   const startingRef = useRef<{ dispose(): void } | null>(null);
+  const closeNoticeRef = useRef<object | null>(null);
   const conversationRef = useRef(false);
   const conversationQuietUntil = useRef(0);
   const playbackEpoch = useRef(0);
@@ -117,7 +118,7 @@ export function useFullDuplexAura(
   onTranscriptRef.current = onTranscript;
   onSpeechStateRef.current = onSpeechState;
 
-  const stopPlayer = useCallback(() => {
+  const stopPlayer = useCallback((notifyListening = true) => {
     playbackEpoch.current += 1;
     speechRequests.current.clear();
     setBrowserAudioScheduling(null);
@@ -131,7 +132,7 @@ export function useFullDuplexAura(
     }
     speakingRef.current = false;
     setSpeaking(false);
-    onSpeechStateRef.current?.("listening");
+    if (notifyListening) onSpeechStateRef.current?.("listening");
   }, []);
 
   const speak = useCallback(async (text: string, onDispatch?: () => void, expectedSessionId?: string): Promise<boolean> => {
@@ -348,6 +349,7 @@ export function useFullDuplexAura(
       }).catch(() => undefined);
     } };
     const current = () => startingRef.current === attempt;
+    closeNoticeRef.current = null;
     startingRef.current = attempt;
     setStarting(true);
     setMessage("Ses oturumu hazırlanıyor. İstersen iptal edebilirsin.");
@@ -672,6 +674,14 @@ export function useFullDuplexAura(
   }, [interrupt]);
 
   const stop = useCallback(async () => {
+    const id = sessionIdRef.current;
+    if (!id) return;
+    const completion = {};
+    closeNoticeRef.current = completion;
+    // Detach only this session before any asynchronous close can cross a restart.
+    sessionIdRef.current = null;
+    const context = audioContextRef.current;
+    audioContextRef.current = null;
     browserTurnRef.current?.abort();
     browserTurnRef.current = null;
     pcmAbortRef.current?.abort();
@@ -695,7 +705,8 @@ export function useFullDuplexAura(
     if (recorderRef.current?.state === "recording") {
       const recorder = recorderRef.current;
       recorder.onstop = null;
-      recorder.stop();
+      recorder.ondataavailable = null;
+      try { recorder.stop(); } catch { /* release the microphone even if recording already ended */ }
     }
     recorderRef.current = null;
     recordingEndRef.current = null;
@@ -704,28 +715,30 @@ export function useFullDuplexAura(
     streamRef.current = null;
     analyserRef.current = null;
     amplitudeRef.current = 0;
-    const id = sessionIdRef.current;
-    sessionIdRef.current = null;
-    stopPlayer(); // Invalidate queued audio before awaiting microphone-context cleanup.
-    await audioContextRef.current?.close().catch(() => undefined);
-    audioContextRef.current = null;
+    stopPlayer(false);
     setSessionId(null);
     setActive(false);
     setBusy(false);
+    setTranscript("");
     processingRef.current = false;
     speechStartedAtRef.current = null;
-    if (id) {
-      try {
-        await fetch(`${API_BASE}/api/speech/sessions/${encodeURIComponent(id)}`, {
-          method: "DELETE",
-          credentials: "same-origin",
-        });
-      } catch {
-        // Local resources are already released even if shutdown notification fails.
-      }
-    }
-    setMessage("Ses oturumu kapandı. Mikrofon bırakıldı.");
+    setMessage("Mikrofon bu cihazda kapatıldı. Yerel oturum kapanıyor…");
     onSpeechStateRef.current?.("idle");
+
+    // Context close and Core close are independent. Neither can mutate a new session.
+    void context?.close().catch(() => undefined);
+    let confirmed = false;
+    try {
+      const response = await fetch(`${API_BASE}/api/speech/sessions/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        credentials: "same-origin",
+      });
+      confirmed = response.ok;
+    } catch { /* local microphone is already off */ }
+    if (closeNoticeRef.current !== completion) return;
+    closeNoticeRef.current = null;
+    setMessage(confirmed ? "Ses oturumu kapandı. Mikrofon bırakıldı."
+      : "Mikrofon bu cihazda kapatıldı. Yerel oturumun kapandığı doğrulanamadı.");
   }, [stopPlayer]);
 
   const runGovernedGoal = useCallback(async (goal: string) => {
@@ -810,6 +823,7 @@ export function useFullDuplexAura(
   }, [speak]);
 
   useEffect(() => () => {
+    closeNoticeRef.current = null;
     const attempt = startingRef.current;
     startingRef.current = null;
     attempt?.dispose();
