@@ -24,6 +24,9 @@ const hudWindows = new Map();
 let hudInteractive = false;
 let hudPanels = [];
 let hudRegions = [];
+let hudRegionsOutdated = false;
+let hudDisplayRevision = 0;
+let hudPrimaryGeometry = null;
 let hudDrag = null;
 let hudDragTimer = null;
 let hudSequence = 0;
@@ -167,6 +170,16 @@ function fitHudPanel(x, y, bounds) {
   };
 }
 
+function updateHudPrimaryGeometry(display) {
+  const b = display?.bounds;
+  const geometry = b ? [display.id, b.x, b.y, b.width, b.height, display.scaleFactor, display.rotation].join(":") : null;
+  if (geometry === hudPrimaryGeometry) return;
+  hudPrimaryGeometry = geometry;
+  hudDisplayRevision++;
+  if (hudRegions.length) hudRegionsOutdated = true;
+  hudRegions = [];
+}
+
 function sceneFor(id) {
   const display = displays().find(d => d.id === id);
   return {
@@ -176,6 +189,8 @@ function sceneFor(id) {
     interactive: hudInteractive,
     panels: hudPanels.filter(panel => panel.displayId === id),
     regions: id === screen.getPrimaryDisplay().id ? hudRegions : [],
+    displayRevision: hudDisplayRevision,
+    regionsOutdated: id === screen.getPrimaryDisplay().id && hudRegionsOutdated,
   };
 }
 function broadcastScene() {
@@ -237,9 +252,10 @@ function syncHudWindows() {
       }
     }
   }
-  if (!current.length) { hudWindow = null; return; }
+  if (!current.length) { updateHudPrimaryGeometry(null); hudWindow = null; return; }
   const available = new Map(current.map(d => [d.id, d]));
   const primary = available.get(screen.getPrimaryDisplay().id) ?? current[0];
+  updateHudPrimaryGeometry(primary);
   hudWindow = hudWindows.get(primary.id) ?? null;
   for (const panel of hudPanels) {
     const before = hudDisplayBounds.get(panel.displayId);
@@ -417,8 +433,17 @@ ipcMain.handle("aura-hud-dismiss-panel", (event, id) => {
   broadcastScene();
   return true;
 });
-ipcMain.handle("aura-hud-set-regions", (event, regions) => {
-  if (!HUD_MODE || owner(event) === null || !Array.isArray(regions)) return false;
+ipcMain.handle("aura-hud-set-regions", (event, regions, displayRevision) => {
+  const source = owner(event);
+  if (!HUD_MODE || source === null || !Array.isArray(regions)) return false;
+  const primary = screen.getPrimaryDisplay();
+  if (source !== primary.id) return false;
+  updateHudPrimaryGeometry(primary);
+  if (displayRevision !== hudDisplayRevision) {
+    broadcastScene();
+    return false;
+  }
+  hudRegionsOutdated = false;
   hudRegions = regions.slice(0, 8).filter(r =>
     r && r.verified === false && r.source === "model_estimate" &&
     ["x","y","width","height"].every(k => typeof r[k] === "number" &&

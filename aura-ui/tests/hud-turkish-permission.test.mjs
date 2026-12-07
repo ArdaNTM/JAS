@@ -34,7 +34,7 @@ const button = (tree, title) => find(tree, node => node.type === "button" && sho
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 test("production HUD explains scope, keeps explicit consent, and never shows raw screen faults", async () => {
-  const scene = { primary: true, interactive: true, displayId: 1, bounds: null, regions: [], panels: [
+  const scene = { primary: true, interactive: true, displayId: 1, bounds: null, displayRevision: 7, regions: [], panels: [
     { id: "vision", displayId: 1, x: 10, y: 10, kind: "vision · unverified", title: "Mavi ev", copy: "Model sonucu", media: null },
   ] };
   const state = [scene, true, "Mavi ev", "Nesne nedir?", false, "", {
@@ -42,6 +42,7 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
     attestor_health: { state: "ERROR", last_error: "RAW_PRIVATE_ERROR" },
   }];
   const refs = [], calls = [], queue = [], panels = [], markers = [];
+  let markerAccepted = true;
   let now = 100, nextTimer = 0, scheduled = new Map(), watched, cleanup, timeoutUpdates = 0;
   const tick = time => {
     now = time;
@@ -90,7 +91,7 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
     window: {
       setTimeout(fn, delay) { scheduled.set(++nextTimer, { fn, at: now + delay }); return nextTimer; },
       clearTimeout(id) { scheduled.delete(id); },
-      auraDesktop: { async hudSetRegions(regions) { markers.push(regions); },
+      auraDesktop: { async hudSetRegions(regions, revision) { assert.equal(revision, 7); markers.push(regions); return markerAccepted; },
       async hudPublishPanel(panel) { panels.push(panel); } } },
     async fetch(path, options) {
       calls.push({ path, data: JSON.parse(options.body), credentials: options.credentials });
@@ -239,4 +240,12 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   assert.match(show(render()), /Ekran okuma hakkı kalmadı/);
   assert.equal(calls.length, 0);
 
+  markerAccepted = false;
+  state[0] = { ...scene, regionsOutdated: true };
+  queue.push({ data: { description: result, bounding_boxes_verified: false, regions: [region(1)] } });
+  button(render(), "Bu ekran okumasına onay ver").props.onClick();
+  await flush();
+  assert.equal(calls.shift().path, "/api/hud/screen/read");
+  assert.match(show(render()), /Ekran düzeni değişti. Önceki bölge işaretleri kaldırıldı/);
+  assert.equal(panels.at(-1).title, "Yerel ekran incelemesi · Bölgeler işaretlenmedi");
 });

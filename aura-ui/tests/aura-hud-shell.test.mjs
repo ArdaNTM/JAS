@@ -131,6 +131,13 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   ready();
   const [left, right] = windows;
   const call = (name, w, ...args) => handles.get("aura-hud-" + name)({ sender: w.webContents }, ...args);
+  const regions = [{ label: "Pencere", source: "model_estimate", verified: false, x: .1, y: .1, width: .3, height: .3 }];
+  const revision = call("get-scene", right).displayRevision;
+  assert.equal(call("set-regions", left, regions, revision), false);
+  assert.equal(call("set-regions", right, regions, revision), true);
+  assert.equal(call("get-scene", right).regions[0].label, "Pencere");
+  screen.emit("display-metrics-changed");
+  assert.equal(call("get-scene", right).regions.length, 1, "an unchanged primary keeps the marker");
   const panelId = call("publish-panel", right, { title: "Mavi ev" });
   let first = call("get-scene", left).panels[0];
   assert.equal(first.id, panelId);
@@ -147,6 +154,11 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
 
   listed = [{ id: 1, bounds: { x: 0, y: 0, width: 640, height: 420 } }];
   screen.emit("display-removed");
+  assert.equal(call("get-scene", right).regions.length, 0);
+  assert.equal(call("get-scene", right).regionsOutdated, true);
+  assert.equal(call("set-regions", right, regions, revision), false, "late result cannot redraw old positions");
+  assert.equal(call("set-regions", right, regions, call("get-scene", right).displayRevision), true);
+  assert.equal(call("get-scene", right).regionsOutdated, false);
   assert.equal(left.isDestroyed(), true);
   assert.equal(dragTick, null);
   const recovered = call("get-scene", right).panels[0];
@@ -163,6 +175,14 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.equal(moved.id, panelId);
   assert.ok(moved.x >= -412 && moved.x + 210 <= -8);
   assert.ok(moved.y >= 108 && moved.y + 145 <= 382);
+  assert.equal(call("get-scene", right).regions.length, 0);
+  assert.equal(call("get-scene", right).regionsOutdated, true);
+  const changed = call("get-scene", right).displayRevision;
+  assert.equal(call("set-regions", right, regions, changed), true);
+  listed[0] = { ...listed[0], scaleFactor: 1.25 };
+  screen.emit("display-metrics-changed");
+  assert.equal(call("get-scene", right).regions.length, 0, "scale change also invalidates existing markers");
+  assert.equal(call("set-regions", right, regions, changed), false);
   assert.equal(windows.at(-1).ignores, false, "new monitor retains current interaction mode");
   shortcuts.get("Control+Alt+H")();
   assert.equal(windows.at(-1).ignores, true);

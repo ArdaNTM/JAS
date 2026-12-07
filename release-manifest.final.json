@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T03:35:46.345910+00:00",
-  "git_commit": "efdee78078f7b8f43634eb4f1e683bdb13164b9e",
+  "generated_at": "2026-12-07T04:06:00.014942+00:00",
+  "git_commit": "8a6550f91aacea5dd82d60af04259598beec221b",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:e81015589ddcedec0092548884d1f0c3503eb8c5aa663736dd382a11c14cb9f9",
+  "release_digest": "sha256:1d156d7e9b23a1c8b930a4d186c8bb91fc816d7c246389afc464dc1cc758eb5a",
   "file_count": 743,
   "files": [
     {
@@ -46,11 +46,11 @@
     },
     {
       "path": "aura-ui/electron-main.cjs",
-      "sha256": "0da893d652aed00a934f2dccd4e3eb5f486ca802e975fd7e9e9273ec2267db41"
+      "sha256": "524834f7bd9ae368d60fa789be74ec9e4ae52dab15198fed4a78d9b247ed64f8"
     },
     {
       "path": "aura-ui/electron-preload.cjs",
-      "sha256": "0398f039bd5ee9efc10070afc914e456711a734ac149a3dbc124046e71884be5"
+      "sha256": "165ab0f506a419b1a1331e82b5088e2b0bc0352cd65f5cfadeffdd6764f5dfc3"
     },
     {
       "path": "aura-ui/hand-runtime/plugin.mjs",
@@ -730,7 +730,7 @@
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "bd58c2ef62950e01ab62c720b488d8b233fa8a8d54308631bd8d3442099d9cfe"
+      "sha256": "c1d333672ce1ca7c0d70e0d8de76f5c572d31334a3c2e864bf2512ceef4a1fc2"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
@@ -1138,7 +1138,7 @@
     },
     {
       "path": "aura-ui/tests/aura-hud-shell.test.mjs",
-      "sha256": "a4a62ebe7fdd6136abb0329bae88404fd9d6e2d76a6983f0cf5e77c67ebfb79f"
+      "sha256": "ddf1bf259e47cddaf2d0d246cd6e2732cfc4933bfc547b7d5659dbf23e660f66"
     },
     {
       "path": "aura-ui/tests/recovery-shell.test.mjs",
