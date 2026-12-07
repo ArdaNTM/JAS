@@ -46,6 +46,11 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
     views: [[3.7, 2.04], [2.95, 2.04], [3.7, 2.95]], assembledBounds: [3.7, 2.04, 2.95],
     movedDeskShiftsProjectionIn: ["front", "top"], derivedFromModelVertices: true, independentlyReopenedGlb: true, estimatesVisibility: false,
   });
+  assert.deepEqual(report.results.find(t => t.id === "ES-044").actual, {
+    interval:[.20625,.79375], states:["clear","contact","overlap","contact","clear"],
+    firstPair:["Sandalye sırtı","Masa tablası"], samples:[{x:-1.6,overlap:false},{x:0,overlap:true},{x:1.6,overlap:false}],
+    clearLaneZ:.9, reverseChecked:true, physicalSimulation:false,
+  });
   const silhouetteProject = report.results.find(t => t.id === "ES-093").actual;
   assert.equal(silhouetteProject.cellMm, 2.5);
   assert.ok(silhouetteProject.fileBytes > 0 && silhouetteProject.fileBytes <= 3072 && silhouetteProject.unchangedSourceMasks);
@@ -154,8 +159,8 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.deepEqual(report.results.find(t => t.id === "ES-022").actual, {
     capAreasMm2: [3650, 3650], triangles: 60, openEdges: 0, openHoles: 2, faultyFixture: { normals: 1, zeroArea: 1 },
   });
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 74);
-  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 18);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 75);
+  assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 17);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
       assert.equal(task.result, "çalıştırılmadı");
