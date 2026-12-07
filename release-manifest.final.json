@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T09:07:42.244433+00:00",
-  "git_commit": "81c8c707cccac4174e0228d1ac7e4883d309d0cf",
+  "generated_at": "2026-12-07T09:37:48.093266+00:00",
+  "git_commit": "c960b9cbb01659a96e9e318d48c0f8ffd04ea816",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:b162ff30f57b7fd366c9e50f15dbafd802eec99c71c8f4d3e9a667f61666e8a2",
+  "release_digest": "sha256:0d60748f7757db9737d680ceda642b1eb523fd6a9e739d57971a34dd1b94b7e8",
   "file_count": 760,
   "files": [
     {
@@ -286,7 +286,7 @@
     },
     {
       "path": "aura-ui/src/components/DynamicHologram3D.tsx",
-      "sha256": "21fa20170420cb42d9b426034c9c76f256494261961e0968c3c6ac6d0a00d1fe"
+      "sha256": "b76a8e6aa231e6f14278af25185e6764129d58a5296b0c2e318c3382c0bb53c1"
     },
     {
       "path": "aura-ui/src/components/engineCycle.ts",
@@ -998,7 +998,7 @@
     },
     {
       "path": "aura-ui/src/spatial/sceneExportGate.ts",
-      "sha256": "74448e5e31dc8b3499b57b8c2886cded7a4065058d0ec817bd655b7acdf86269"
+      "sha256": "0964c038663e3b69153c1e379b7676fded71138a76fb03001a71453a4c43204b"
     },
     {
       "path": "aura-ui/src/spatial/sceneFreshVideoFrame.ts",

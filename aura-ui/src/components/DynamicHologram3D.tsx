@@ -2,7 +2,7 @@ import RoomDeskPlacement from "./RoomDeskPlacement";
 import { applyDeskPlacement, ORIGINAL_DESK, reviewDeskPlacement, undoDeskPlacement, type DeskPlacementReview, type DeskRevision, type DeskSide } from "./officeDeskRevision";
 import LampCameraPathPanel from "./LampCameraPathPanel";
 import { lampDesignTitle, lampRenderStyle, lampSceneKey, resolveLampPartSelection, type LampPartId, type LampSceneState } from "./lampDesign";
-import { createSceneExportGate, type SceneExportTicket } from "../spatial/sceneExportGate";
+import { createSceneExportGate, prepareSceneExport, type SceneExportTicket } from "../spatial/sceneExportGate";
 import type { reviewCreativeGlb } from "./reviewedCreativeGlb";
 import ReliefWidthEditor from "./ReliefWidthEditor";
 import { confirmReliefWidth, startReliefWidth, undoReliefWidth, type ReliefWidthHistory } from "./reliefWidthEdit";
@@ -349,7 +349,12 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const [angle, setAngle] = useState(0);
   const [selected, setSelected] = useState<PartId>("Krank mili");
   const [creativeSelection, setCreativeSelection] = useState("");
-  const [exporting, setExporting] = useState<"glb" | "stl" | null>(null);
+  const [exporting, setExporting] = useState<{ format: "glb" | "stl"; ticket: SceneExportTicket } | null>(null);
+  const [cancelledExport, setCancelledExport] = useState(false);
+  const cancelExportButton = useRef<HTMLButtonElement>(null);
+  const returnToGlb = useRef<HTMLButtonElement>(null);
+  const returnToStl = useRef<HTMLButtonElement>(null);
+  const restoreExportFocus = useRef<"glb" | "stl" | null>(null);
   const [exportGate] = useState(createSceneExportGate);
   const [preparedGlb, setPreparedGlb] = useState<{ ticket: SceneExportTicket; data: ArrayBuffer; mime: string;
     filename: string; review: ReturnType<typeof reviewCreativeGlb> } | null>(null);
@@ -388,9 +393,17 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   const exportScene = active && creative ? sceneKey : null;
   useSceneExportCommit(() => {
     exportGate.select(exportScene);
-    setExporting(null); setPreparedGlb(null); setExportError(null);
+    setExporting(null); setPreparedGlb(null); setExportError(null); setCancelledExport(false);
+    restoreExportFocus.current = null;
     return () => exportGate.select(null);
   }, [exportGate, exportScene]);
+  useSceneExportCommit(() => {
+    const format = restoreExportFocus.current;
+    if (format && !exporting && cancelledExport) {
+      restoreExportFocus.current = null;
+      (format === "stl" ? returnToStl : returnToGlb).current?.focus();
+    }
+  }, [exporting, cancelledExport, exportScene]);
   const visibleGlb = preparedGlb?.ticket.scene === exportScene ? preparedGlb : null;
   const sceneHeading = toySceneState && modelId === toySceneState.modelId
     ? toyRobotTitle(toySceneState.design)
@@ -504,37 +517,39 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     catch { setExportError("glb"); }
   }
   const lampIsSeparated = creative === "lamp-v1" && lampRenderStyle(target, lampSceneState).separated;
+  function cancelDesignExport() {
+    if (!exporting || !exportGate.cancel(exporting.ticket)) return;
+    if (document.activeElement === cancelExportButton.current) restoreExportFocus.current = exporting.format;
+    setExporting(null); setPreparedGlb(null); setExportError(null); setCancelledExport(true);
+  }
   const downloadDesign = async (format: "glb" | "stl" = "glb") => {
     if (!creative || !exportScene || (format === "stl" && (creative !== "lamp-v1" || lampIsSeparated))) return;
     const ticket = exportGate.begin(exportScene);
     if (!ticket) return;
-    setExporting(format); setPreparedGlb(null); setExportError(null);
-    try {
-      const stl = format === "stl";
-      const { data, mime } = stl
-        ? await import("./creativeStl").then(async ({ exportCreativeStl, STL_MEDIA_TYPE }) => ({
-          data: await exportCreativeStl(makeCreativeScene(creative, target, toySceneState, reliefWidth, lampSceneState, deskRevision.side)), mime: STL_MEDIA_TYPE,
-        }))
-        : await import("./creativeGlb").then(async ({ exportCreativeGlb, GLB_MEDIA_TYPE }) => ({
-          data: await exportCreativeGlb(makeCreativeScene(creative, target, toySceneState, reliefWidth, lampSceneState, deskRevision.side)), mime: GLB_MEDIA_TYPE,
-        }));
-      if (!exportGate.preparing(ticket)) return;
+    setExporting({ format, ticket }); setPreparedGlb(null); setExportError(null); setCancelledExport(false);
+    const stl = format === "stl";
+    const loadEncoder = async () => {
+      const makeScene = () => makeCreativeScene(creative, target, toySceneState, reliefWidth, lampSceneState, deskRevision.side);
       if (stl) {
-        if (!exportGate.ready(ticket) || !exportGate.take(ticket)) return;
-        setExporting(null);
-        try { saveDesignCopy(data, mime, "aura-masa-lambasi-model-birimi.stl"); }
-        catch { setExportError("stl"); }
-        return;
+        const { exportCreativeStl, STL_MEDIA_TYPE } = await import("./creativeStl");
+        return async () => ({ data: await exportCreativeStl(makeScene()), mime: STL_MEDIA_TYPE });
       }
-      const { reviewCreativeGlb } = await import("./reviewedCreativeGlb");
-      if (!exportGate.preparing(ticket)) return;
-      const review = reviewCreativeGlb(data);
-      if (!exportGate.ready(ticket)) return;
-      setPreparedGlb({ ticket, data, mime, filename: creativeExportNames[creative], review });
-      setExporting(null);
-    } catch {
-      if (exportGate.fail(ticket)) { setExportError(format); setExporting(null); }
-    }
+      const { exportCreativeGlb, GLB_MEDIA_TYPE } = await import("./creativeGlb");
+      return async () => ({ data: await exportCreativeGlb(makeScene()), mime: GLB_MEDIA_TYPE });
+    };
+    await prepareSceneExport(exportGate, ticket, loadEncoder,
+      stl ? undefined : async () => (await import("./reviewedCreativeGlb")).reviewCreativeGlb,
+      ({ data, mime }, review) => {
+        if (stl) {
+          if (!exportGate.take(ticket)) return;
+          try { saveDesignCopy(data, mime, "aura-masa-lambasi-model-birimi.stl"); }
+          catch { setExportError("stl"); }
+        } else if (review) {
+          setPreparedGlb({ ticket, data, mime, filename: creativeExportNames[creative], review });
+        }
+        setExporting(null);
+      },
+      () => { setExportError(format); setExporting(null); });
   };
   const seek = (value: number) => {
     crankRef.current = wrapEngineCycle(value);
@@ -1148,8 +1163,11 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
               <CreativeMeshReviewResult review={meshReview.review} />}
           </details>}
           <p>Modeli döndür, yakınlaştır veya parçalarını ayır. Renk ve stil kısa isteğe göre değişir.</p>
-          <button type="button" className="astral-pill" disabled={!exportScene || Boolean(exporting)}
-            onClick={() => void downloadDesign()}>{exporting === "glb" ? "GLB hazırlanıyor…" : "GLB kopyasını önizle"}</button>
+          <button ref={returnToGlb} type="button" className="astral-pill" disabled={!exportScene || Boolean(exporting)}
+            onClick={() => void downloadDesign()}>{exporting?.format === "glb" ? "GLB hazırlanıyor…" : "GLB kopyasını önizle"}</button>
+          {exporting && <button ref={cancelExportButton} type="button" className="astral-pill"
+            onClick={cancelDesignExport}>Dışa aktarmadan vazgeç</button>}
+          {cancelledExport && <p role="status">Dışa aktarma iptal edildi. Bu işlem için dosya indirilmeyecek.</p>}
           {visibleGlb && <section aria-label="Geçerli sahnenin GLB önizlemesi">
             <p>{visibleGlb.review.assembly ? "Birleşik tel kafes" : "İlk parçanın tel kafesi"}:
               {" "}{visibleGlb.review.visible} / {visibleGlb.review.triangles} üçgen. Malzeme ve ışık gösterilmez.</p>
@@ -1189,8 +1207,8 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
           {active && creative === "lamp-v1" && lampSceneState &&
             <LampCameraPathPanel key={sceneKey} design={lampSceneState} />}
           {creative === "lamp-v1" && !lampIsSeparated && <>
-            <button type="button" className="astral-pill" disabled={!exportScene || Boolean(exporting)}
-              onClick={() => void downloadDesign("stl")}>{exporting === "stl" ? "STL hazırlanıyor…" : "STL olarak indir"}</button>
+            <button ref={returnToStl} type="button" className="astral-pill" disabled={!exportScene || Boolean(exporting)}
+              onClick={() => void downloadDesign("stl")}>{exporting?.format === "stl" ? "STL hazırlanıyor…" : "STL olarak indir"}</button>
             <small>STL yalnızca yüzey geometrisi içerir. Renk ve fiziksel birim içermez; baskıya hazır olduğu doğrulanmadı.</small>
           </>}
           <small>{lampIsSeparated ? "GLB, üç parçanın ayrı yerleşimini kaydeder. STL için parçaları başlangıç konumlarına getir."

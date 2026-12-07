@@ -50,3 +50,44 @@ test("the locally authored static GLB families retain preview support and only e
     assert.match(source, /GLB kopyasını önizle/);
   } finally { if (old === undefined) delete globalThis.FileReader; else globalThis.FileReader = old; }
 });
+
+test("Turkish lamp change survives a former GLB export finishing after it was cancelled", async () => {
+  const { checkLampExportCancellation } = await import("../benchmarks/lamp-export-cancellation-evidence.mjs");
+  const record = await checkLampExportCancellation();
+  assert.equal(record.cancelledResultReviewed, false);
+  assert.equal(record.acceptedPreviews, 1);
+  const source = readFileSync(new URL("../src/components/DynamicHologram3D.tsx", import.meta.url), "utf8");
+  assert.match(source, /exportGate\.cancel\(exporting\.ticket\)/);
+  assert.match(source, /await prepareSceneExport\(exportGate, ticket,/);
+  assert.match(source, /onClick=\{cancelDesignExport\}>Dışa aktarmadan vazgeç/);
+  assert.match(source, /role="status">Dışa aktarma iptal edildi/);
+});
+
+test("cancel while loading skips geometry work; cancel while reviewing skips old analysis and errors", async () => {
+  const { prepareSceneExport } = await import("../src/spatial/sceneExportGate.ts");
+  const gate = createSceneExportGate();
+  gate.select("active");
+  const previous = gate.begin("active");
+  let release, encodes = 0;
+  const wait = new Promise(resolve => { release = resolve; });
+  const no = () => assert.fail("cancelled work must not publish or fail a new job");
+  const delayedLoad = prepareSceneExport(gate, previous, () => wait, undefined, no, no);
+  assert.equal(gate.cancel(previous), true);
+  const current = gate.begin("active");
+  release(() => { encodes++; return Promise.reject(Error("this must not start")); });
+  await delayedLoad;
+  assert.equal(encodes, 0);
+  assert.equal(gate.preparing(current), true);
+
+  let finish, readyForReview;
+  const reviewing = new Promise(resolve => { readyForReview = resolve; });
+  const reviewer = new Promise((_resolve, reject) => { finish = reject; });
+  const delayedReview = prepareSceneExport(gate, current, async () => async () => ({ data: new ArrayBuffer(16), mime: "" }),
+    () => { readyForReview(); return reviewer; }, no, no);
+  await reviewing;
+  assert.equal(gate.cancel(current), true);
+  const latest = gate.begin("active");
+  finish(new Error("late rejection"));
+  await delayedReview;
+  assert.equal(gate.preparing(latest), true);
+});

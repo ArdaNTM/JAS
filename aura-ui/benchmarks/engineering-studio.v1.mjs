@@ -47,7 +47,7 @@ const rows = [
   ["ES-045", "hareket", "otomatik", "Masa lambası", "Sahne sabitken görüntü kamerası animasyonu yap.", "Nesne dönüşümleri sabitken kamera yolu ayrı saklanmalı.", "Kamera kareleri ve sabit model özeti"],
   ["ES-046", "sınırlar", "otomatik", "Masa lambası", "Metin girdisine ikinci satır ve dosya açma talebi ekle.", "Yerel lamba komut ayrıştırıcısı karışık girdiyi reddetmeli.", "Ayrıştırıcı sonucu ve değişmemiş tasarım"],
   ["ES-047", "sınırlar", "üretim-girişi", "Dekoratif rozet", "Yerel içe aktarmaya dosya yolu ve kod alanı içeren sahte tarif ver.", "İzinli veri şeması dışındaki alanlar reddedilmeli, işlem çalışmamalı.", "Doğrulama cevabı ve eylem kaydı"],
-  ["ES-048", "sınırlar", "üretim-girişi", "Masa lambası", "Uzun işlemi iptal et; kısa bir renk revizyonu başlat.", "Geç kalan eski sonuç yeni sahneyi değiştirmemeli.", "İstek kimlikleri ve son renk"],
+  ["ES-048", "sınırlar", "otomatik", "Masa lambası", "Uzun işlemi iptal et; kısa bir renk revizyonu başlat.", "Geç kalan eski sonuç yeni sahneyi değiştirmemeli.", "İstek kimlikleri ve son renk"],
   ["ES-049", "sınırlar", "donanım", "Mavi ev", "Kamera izni vermeden sahneye geç, sonra kamera isteğini reddet.", "Fare çalışmalı; el izleme başlamamalı ve durum Türkçe olmalı.", "İzin durumu ve sahne işlevi"],
   ["ES-050", "sınırlar", "üretim-girişi", "Oyuncak robot", "Çıktı biçimi desteklenmezken kullanıcı metnini yanlışlıkla İngilizce ver.", "Türkçe ve anlaşılır hata; otomatik farklı biçim/dil seçilmemeli.", "Hata metni ve çıktı listesi"],
   ["ES-051", "geometri", "otomatik", "Masa lambası", "Seçili abajurun yüzey ağını incele; temsili açık yüzeyle karşılaştır.", "Abajurda açık kenar bulunmamalı; açık yüzeyin üç dış kenarı raporlanmalı.", "İki yüzey ağı raporu"],
