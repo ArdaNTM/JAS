@@ -43,7 +43,8 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
     attestor_health: { state: "ERROR", last_error: "RAW_PRIVATE_ERROR" },
   }];
   const refs = [], calls = [], queue = [], panels = [], markers = [], dismissals = [];
-  const moves = [];
+  const moves = [], nudges = [];
+  let nudgeResult = Promise.resolve("moved");
   let moveResult = Promise.resolve(true);
   let dismissResult = Promise.resolve(true), focused, overlayFocused = true;
   const body = {};
@@ -101,6 +102,7 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
       auraDesktop: { async hudSetRegions(regions, revision) { assert.equal(revision, 7); markers.push(regions); return markerAccepted; },
       async hudPublishPanel(panel) { panels.push(panel); },
       hudDismissPanel(id) { dismissals.push(id); return dismissResult; },
+      hudNudgePanel(id, direction) { nudges.push([id, direction]); return nudgeResult; },
       hudMovePanel(id, target) { moves.push([id, target]); return moveResult; } } },
     async fetch(path, options) {
       calls.push({ path, data: JSON.parse(options.body), credentials: options.credentials });
@@ -169,6 +171,35 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   assert.equal(button(render(), "En son panele git"), null);
   state[0] = scene;
   assert.equal(calls.length, 0, "focus controls cannot perform a device call");
+  const nudgeControls = render();
+  assert.match(show(nudgeControls), /Bu ekranda konumu değiştir/);
+  const positionGroup = find(nudgeControls, node => node.props["aria-label"] === "Mavi ev panelinin konumu");
+  assert.equal(positionGroup.props.role, "group");
+  const down = button(positionGroup, "Aşağı");
+  const retainedFocus = {};
+  focused = retainedFocus;
+  let finishNudge;
+  nudgeResult = new Promise(resolve => { finishNudge = resolve; });
+  down.props.onClick();
+  button(positionGroup, "Yukarı").props.onClick();
+  assert.deepEqual(nudges, [["vision", "down"]], "same panel cannot queue overlapping moves");
+  finishNudge("moved");
+  await flush();
+  assert.equal(focused, retainedFocus, "same-screen positioning does not pull keyboard focus");
+  assert.match(show(render()), /Mavi ev panelinin konumu değişti/);
+  nudgeResult = Promise.resolve("edge");
+  button(positionGroup, "Sola").props.onClick();
+  await flush();
+  assert.match(show(render()), /Mavi ev paneli bu yönde ekranın çalışma alanı sınırında/);
+  assert.deepEqual(nudges.at(-1), ["vision", "left"]);
+  nudgeResult = Promise.resolve("unavailable");
+  button(positionGroup, "Sağa").props.onClick();
+  await flush();
+  assert.match(show(render()), /Panelin konumu değiştirilemedi/);
+  state[0] = { ...scene, interactive: false };
+  assert.equal(button(render(), "Aşağı"), null);
+  state[0] = scene;
+  assert.equal(calls.length, 0, "positioning does not use Core or device services");
   const controls = render();
   const close = find(controls, node => node.type === "button" && node.props["aria-label"] === "Kapat Mavi ev");
   const deck = find(controls, node => node.type === "button" && node.props["aria-label"] === "Masaüstü denetimlerini kapat");

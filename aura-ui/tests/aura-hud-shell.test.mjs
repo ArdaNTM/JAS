@@ -158,13 +158,30 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.equal(call("get-scene", right).panels.length, 0);
   assert.equal(call("dismiss-panel", left, panelId), false, "click-through panel cannot be dismissed");
   assert.equal(call("move-panel", left, panelId, 1), false, "passive scene cannot transfer panels");
+  assert.equal(call("nudge-panel", left, panelId, "right"), "unavailable", "passive scene cannot reposition panels");
   shortcuts.get("Control+Alt+H")();
   assert.equal(left.focusable, true);
   assert.equal(right.isFocused(), true, "explicit shortcut can focus the primary HUD");
   assert.equal(call("dismiss-panel", right, panelId), false, "owner window cannot dismiss another display's panel");
   assert.equal(call("drag-start", right, panelId), false);
+  const position = () => {
+    const panel = call("get-scene", left).panels[0];
+    return [panel.x, panel.y, panel.displayId];
+  };
+  const initialPosition = position();
+  assert.equal(call("nudge-panel", right, panelId, "right"), "unavailable", "cannot reposition a foreign panel");
+  assert.equal(call("nudge-panel", left, panelId, ["right"]), "unavailable", "cannot coerce a forged direction");
+  assert.equal(call("nudge-panel", left, panelId, "__proto__"), "unavailable");
+  assert.deepEqual(position(), initialPosition);
+  assert.equal(call("nudge-panel", left, panelId, "right"), "moved");
+  assert.equal(call("nudge-panel", left, panelId, "up"), "moved");
+  assert.deepEqual(position(), [initialPosition[0] + 24, initialPosition[1] - 24, 2]);
+  assert.equal(call("nudge-panel", left, panelId, "left"), "moved");
+  assert.equal(call("nudge-panel", left, panelId, "down"), "moved");
+  assert.deepEqual(position(), initialPosition);
   cursor = { x: first.x + 5, y: first.y + 5 };
   assert.equal(call("drag-start", left, panelId), true);
+  assert.equal(call("nudge-panel", left, panelId, "left"), "unavailable", "cannot interfere with pointer drag");
   cursor = { x: -12, y: 685 };
   dragTick();
   first = call("get-scene", left).panels[0];
@@ -220,6 +237,13 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.equal(call("get-scene", right).panels[0].x, -372);
   assert.equal(call("get-scene", right).panels[0].y, 187);
   call("drag-end", right);
+  const clampedScene = right.last;
+  assert.equal(call("nudge-panel", right, panelId, "left"), "edge");
+  assert.equal(call("nudge-panel", right, panelId, "down"), "edge");
+  assert.equal(right.last, clampedScene, "no broadcast for clamped no-op");
+  assert.equal(call("nudge-panel", right, panelId, "up"), "moved");
+  assert.equal(right.last.panels[0].y, 163, "uses current work-area in screen coordinates");
+  assert.equal(call("nudge-panel", right, panelId, "down"), "moved");
   const newPanel = call("publish-panel", right, { title: "Hazır çalışma" });
   // New managed placements on this topology cannot enter the primary work-area gutter.
   const newlyPlaced = windows.flatMap(win => win.isDestroyed() ? [] : [...call("get-scene", win).panels])
@@ -252,6 +276,9 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.equal(call("dismiss-panel", right, panelId), false, "an old control cannot close an absent panel");
   const liveModel = call("publish-panel", right, { title: "Mavi ev sahnesi", kind: "hologram" });
   assert.equal(call("move-panel", right, liveModel, 3), false, "a live 3D model must not be remounted by the explicit action");
+  assert.equal(call("nudge-panel", right, liveModel, "left"), "moved", "same-window nudge retains the model");
+  assert.equal(call("get-scene", right).panels.find(p => p.id === liveModel).kind, "hologram");
+  assert.equal(call("nudge-panel", right, panelId, "right"), "unavailable", "removed panel cannot move");
   assert.equal(targetWindow.focusable, true, "new monitor inherits active focusability");
   targetWindow.focus();
   assert.equal(targetWindow.isFocused(), true);
@@ -269,3 +296,15 @@ assert.match(hud, /scene\?\.interactive \? " is-interactive" : ""/);
 assert.match(css, /\.hud-float\.is-interactive\{pointer-events:auto\}/);
 
 assert.match(css, /\.hud-float\.is-interactive:focus-within\{z-index:21\}/);
+
+test("HUD preload forwards only IPC nudge direction and panel id", () => {
+  const calls = [];
+  let bridge;
+  runInNewContext(preload, { require: name => {
+    assert.equal(name, "electron");
+    return { contextBridge: { exposeInMainWorld(key, api) { assert.equal(key, "auraDesktop"); bridge = api; } },
+      ipcRenderer: { invoke: (...args) => { calls.push(args); return "moved"; } } };
+  } });
+  assert.equal(bridge.hudNudgePanel("fixture-id", "right"), "moved");
+  assert.deepEqual(calls, [["aura-hud-nudge-panel", "fixture-id", "right"]]);
+});
