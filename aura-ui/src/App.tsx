@@ -822,7 +822,7 @@ export default function App() {
       setSessionState("error");
 
       const message = cause instanceof AuraApiError
-        ? `[${cause.code}] ${cause.message}${cause.requestId ? ` (request: ${cause.requestId})` : ""}`
+        ? `${cause.message}${cause.requestId ? ` (istek kimliği: ${cause.requestId})` : ""}`
         : cause instanceof Error
           ? cause.message
           : "AURA yürütmesi başarısız oldu.";
