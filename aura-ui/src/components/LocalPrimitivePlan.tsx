@@ -3,8 +3,8 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { DrawerImageVisibility } from "./drawerImageVisibility";
 import PrimitivePairInspection from "./PrimitivePairInspection";
 import {
-  ANCHOR_RESIZE_AXES, anchorFromAppliedFaceGap, applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, primitiveColor, primitivePartId, reviewPrimitiveAnchoredResize, reviewPrimitiveBaseRow, reviewPrimitiveDuplicate, PRIMITIVE_AXES, reviewPrimitiveFaceGap, reviewPrimitiveMirrorCopy, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan,
-  type MirrorCopyReview, type AnchorResizeReview, type FaceGapReview, type BaseRowReview, type PlanHistory, type PlanReview, type PrimitivePlan,
+  ANCHOR_RESIZE_AXES, anchorFromAppliedFaceGap, applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, primitiveColor, primitivePartId, reviewPrimitiveAnchoredResize, reviewPrimitiveAxisOffset, reviewPrimitiveBaseRow, reviewPrimitiveDuplicate, PRIMITIVE_AXES, reviewPrimitiveFaceGap, reviewPrimitiveMirrorCopy, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan,
+  type MirrorCopyReview, type AxisOffsetReview, type AnchorResizeReview, type FaceGapReview, type BaseRowReview, type PlanHistory, type PlanReview, type PrimitivePlan,
 } from "../spatial/localPrimitivePlan";
 import { previewScopedPrimitiveVoicePart, parsePrimitiveFaceGapText, type ScopedFaceGapText, type ScopedPrimitiveVoicePart } from "../spatial/primitiveVoicePlan";
 import { scopeViewportEditTarget, viewportEditPart, type PrimitiveEditTarget } from "../spatial/primitiveViewportPick";
@@ -12,6 +12,7 @@ import { encodePrimitivePlanHistory, encodePrimitivePlanProject, MAX_PORTABLE_UN
 
 export const SAMPLE_PRIMITIVE_PLAN = "Mavi kutu 40 × 20 × 30 mm; merkez 0 × 10 × 0 mm\nSarı silindir 20 × 25 mm; merkez 0 × 32,5 × 0 mm";
 const EMPTY_ANCHOR = { axis: "", side: "", length: "" };
+const EMPTY_OFFSET = { axis: "", distance: "" };
 const EMPTY_CENTER = ["", "", ""] as const;
 const EMPTY_MIRROR = { reference: "", axis: "" };
 const EMPTY_FACE_GAP = { reference: "", axis: "", side: "", gap: "0" };
@@ -69,9 +70,12 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
   const [text, setText] = useState("");
   const [localHistory, setLocalHistory] = useState(emptyPlanHistory);
   const history = appliedHistory ?? localHistory;
-  const [review, setReview] = useState<{ plan: PlanReview; source: "text" | "voice" | "part" } | { plan: PlanReview; source: "voice-part"; partId: string } | { plan: PlanReview; source: "file"; text: string } | { plan: PlanReview; source: "file-history"; restored: PlanHistory; job: number } | { plan: PlanReview; source: "duplicate"; partId: string; newId: string } | { plan: PlanReview; source: "alignment"; details: Extract<BaseRowReview, {kind: "ready"}> } | { plan: PlanReview; source: "anchor-resize"; details: Extract<AnchorResizeReview, {kind: "ready"}> } | { plan: PlanReview; source: "face-gap"; details: Extract<FaceGapReview, {kind: "ready"}> } | { plan: PlanReview; source: "mirror-copy"; details: Extract<MirrorCopyReview, {kind: "ready"}> } | null>(null);
+  const [review, setReview] = useState<{ plan: PlanReview; source: "text" | "voice" | "part" } | { plan: PlanReview; source: "voice-part"; partId: string } | { plan: PlanReview; source: "file"; text: string } | { plan: PlanReview; source: "file-history"; restored: PlanHistory; job: number } | { plan: PlanReview; source: "duplicate"; partId: string; newId: string } | { plan: PlanReview; source: "alignment"; details: Extract<BaseRowReview, {kind: "ready"}> } | { plan: PlanReview; source: "anchor-resize"; details: Extract<AnchorResizeReview, {kind: "ready"}> } | { plan: PlanReview; source: "face-gap"; details: Extract<FaceGapReview, {kind: "ready"}> } | { plan: PlanReview; source: "mirror-copy"; details: Extract<MirrorCopyReview, {kind: "ready"}> } | { plan: PlanReview; source: "axis-offset"; details: Extract<AxisOffsetReview, {kind: "ready"}> } | null>(null);
   const [editTarget, setEditTarget] = useState<PrimitiveEditTarget | null>(null);
   const partId = viewportEditPart(history, editTarget);
+  const [offsetDraft, setOffsetDraft] = useState<{ target: PrimitiveEditTarget; values: typeof EMPTY_OFFSET } | null>(null);
+  const offset = editTarget && offsetDraft?.target === editTarget ? offsetDraft.values : EMPTY_OFFSET;
+  const offsetApply = useRef<PlanReview | null>(null);
   const [mirrorDraft, setMirrorDraft] = useState<{ target: PrimitiveEditTarget; values: typeof EMPTY_MIRROR } | null>(null);
   const mirror = editTarget && mirrorDraft?.target === editTarget ? mirrorDraft.values : EMPTY_MIRROR;
   const mirrorApply = useRef<PlanReview | null>(null);
@@ -114,9 +118,9 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
 
   useLayoutEffect(() => {
     if (!visible || blocked) {
-      setAnchorDraft(null); setMirrorDraft(null);
+      setAnchorDraft(null); setMirrorDraft(null); setOffsetDraft(null);
       setFaceGapDraft(null); setLocalGapText(null); setGapAnchor(null);
-      setReview(current => current?.source === "alignment" || current?.source === "anchor-resize" || current?.source === "face-gap" || current?.source === "mirror-copy" ? null : current);
+      setReview(current => current?.source === "alignment" || current?.source === "anchor-resize" || current?.source === "face-gap" || current?.source === "mirror-copy" || current?.source === "axis-offset" ? null : current);
     }
   }, [visible, blocked]);
 
@@ -215,22 +219,24 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
 
   const reviewingOnePart = review?.source === "part" || review?.source === "voice-part";
   const canApply = !blocked && review?.plan.base === history
-    && ((review.source !== "alignment" && review.source !== "anchor-resize" && review.source !== "face-gap" && review.source !== "mirror-copy") || (visible && !busy && !reading))
+    && ((review.source !== "alignment" && review.source !== "anchor-resize" && review.source !== "face-gap" && review.source !== "mirror-copy" && review.source !== "axis-offset") || (visible && !busy && !reading))
     && (review.source !== "file-history" || (visible && !busy && !reading))
     && (review.source !== "anchor-resize" || review.details.id === partId)
     && (review.source !== "face-gap" || review.details.movingId === partId)
     && (review.source !== "mirror-copy" || review.details.sourceId === partId)
+    && (review.source !== "axis-offset" || review.details.id === partId)
     && ((review.source !== "voice-part" && review.source !== "duplicate") || review.partId === partId);
 
   const faceGapApply = useRef<PlanReview | null>(null);
   useLayoutEffect(() => {
     activeHistoryReview.current = canApply && review?.source === "file-history" ? review.plan : null;
+    offsetApply.current = canApply && review?.source === "axis-offset" ? review.plan : null;
     mirrorApply.current = canApply && review?.source === "mirror-copy" ? review.plan : null;
     faceGapApply.current = canApply && review?.source === "face-gap" ? review.plan : null;
-    return () => { faceGapApply.current = null; mirrorApply.current = null; activeHistoryReview.current = null; };
+    return () => { offsetApply.current = null; faceGapApply.current = null; mirrorApply.current = null; activeHistoryReview.current = null; };
   }, [canApply, review]);
 
-  const handoffBlocked = blocked || reading || review?.plan.base === history || Boolean(partId && (partCommand.trim() || copyAxes.some(value => value.trim()) || anchor.axis || anchor.side || anchor.length || faceGap.reference || mirror.reference || mirror.axis));
+  const handoffBlocked = blocked || reading || review?.plan.base === history || Boolean(partId && (partCommand.trim() || copyAxes.some(value => value.trim()) || anchor.axis || anchor.side || anchor.length || faceGap.reference || mirror.reference || mirror.axis || offset.axis || offset.distance));
 
   function handoffViewportPart(target: PrimitiveEditTarget) {
     if (handoffBlocked || !viewportEditPart(history, target)) return;
@@ -238,6 +244,13 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     setPartCommand("");
     setNotice("");
     setFocusRequest(request => request + 1);
+  }
+
+  function changeOffset(field: keyof typeof EMPTY_OFFSET, value: string) {
+    if (!editTarget || blocked || !visible || busy || reading) return;
+    offsetApply.current = null;
+    setOffsetDraft({ target: editTarget, values: { ...offset, [field]: value } });
+    setReview(null); setNotice("");
   }
 
   function changeMirror(field: keyof typeof EMPTY_MIRROR, value: string) {
@@ -259,6 +272,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     setEditTarget(selection ? scopeViewportEditTarget(next, { kind: "part", id: selection }) : null);
     setCopyDraft(null);
     setMirrorDraft(null);
+    setOffsetDraft(null);
     setAnchorDraft(null);
     setGapAnchor(null);
     setFaceGapDraft(null);
@@ -321,6 +335,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
         : review.source === "voice-part" ? `İncelenen ses metninden parça ${review.partId.slice(-1)} değişikliği: henüz uygulanmadı.`
         : review.source === "duplicate" ? `Parça ${review.newId.slice(-1)} kopya olarak eklenecek. Model henüz değişmedi.`
         : review.source === "anchor-resize" ? "Sabit yüzle boyutlandırma önerisi: model henüz değişmedi."
+        : review.source === "axis-offset" ? "Eksen boyunca taşıma önerisi: model henüz değişmedi."
         : review.source === "mirror-copy" ? "Simetrik kopya önerisi: model henüz değişmedi."
         : review.source === "face-gap" ? "Yüzey aralığı önerisi: model henüz değişmedi."
         : review.source === "part" ? "Seçilen parça düzenlemesi: henüz uygulanmadı." : "Önizleme: henüz uygulanmadı."}</p>
@@ -335,6 +350,10 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
         {" "}{review.details.axis} merkezi {fmt.format(review.details.oldMm)} mm → {fmt.format(review.details.newMm)} mm.
         {" "}Yüzeyler arası boşluk: {fmt.format(review.details.gapMm)} mm.
       </p>}
+      {review.source === "axis-offset" && <p>
+        Parça {review.details.id.slice(-1)} · {review.details.axis} merkezi: {fmt.format(review.details.oldMm)} mm → {fmt.format(review.details.newMm)} mm.
+        {" "}Diğer iki koordinat ve parçanın ölçüleri değişmez.
+      </p>}
       {review.source === "mirror-copy" && <p>
         Parça {review.details.referenceId.slice(-1)} sabit kalır. Simetri düzlemi: {review.details.axis} = {fmt.format(review.details.planeMm)} mm.
         {" "}Kopyanın {review.details.axis} merkezi: {fmt.format(review.details.oldMm)} mm → {fmt.format(review.details.newMm)} mm.
@@ -347,6 +366,12 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
             if (!canApply || projectScope.current !== history || activeHistoryReview.current !== review.plan ||
                 review.job !== projectGeneration.current) return;
             commit(review.restored);
+            return;
+          }
+          if (review.source === "axis-offset") {
+            if (!canApply || offsetApply.current !== review.plan) return;
+            offsetApply.current = null;
+            commit(applyPrimitivePlan(history, review.plan), review.details.id);
             return;
           }
           if (review.source === "mirror-copy") {
@@ -373,12 +398,12 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
           if (canApply) commit(applyPrimitivePlan(history, review.plan),
             review.source === "duplicate" ? review.newId : reviewingOnePart || review.source === "anchor-resize" ? partId : "");
         }}>
-        {review.source === "file-history" ? "Modeli ve geçmişi geri yükle" : review.source === "mirror-copy" ? "Simetrik kopyayı ekle" : review.source === "duplicate" ? "Kopyayı modele ekle" : review.source === "alignment" ? "Hizalamayı uygula" : review.source === "face-gap" ? "Yüzey aralığını uygula" : review.source === "anchor-resize" ? "Boyutlandırmayı uygula" : reviewingOnePart ? "Parça değişikliğini uygula" : "Parça planını uygula"}</button>
+        {review.source === "file-history" ? "Modeli ve geçmişi geri yükle" : review.source === "axis-offset" ? "Taşımayı uygula" : review.source === "mirror-copy" ? "Simetrik kopyayı ekle" : review.source === "duplicate" ? "Kopyayı modele ekle" : review.source === "alignment" ? "Hizalamayı uygula" : review.source === "face-gap" ? "Yüzey aralığını uygula" : review.source === "anchor-resize" ? "Boyutlandırmayı uygula" : reviewingOnePart ? "Parça değişikliğini uygula" : "Parça planını uygula"}</button>
       {review.source === "file" && <button type="button" className="astral-pill" disabled={blocked}
         onClick={() => { if (!blocked && review.plan.base === history) changeText(review.text); }}>
         {text.trim() ? "Metin taslağını bu projeyle değiştir" : "Düzenlemek için metin taslağına al"}
       </button>}
-      <button type="button" className="astral-pill" onClick={() => { mirrorApply.current = null; cancelProjectRead(); setReview(null); }}>Önizlemeyi kapat</button>
+      <button type="button" className="astral-pill" onClick={() => { offsetApply.current = null; mirrorApply.current = null; cancelProjectRead(); setReview(null); }}>Önizlemeyi kapat</button>
     </section>}
     {history.current && <section aria-label="Uygulanan model">
       <PrimitivePlanPreview parts={history.current} />
@@ -418,7 +443,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
         <legend>Tek parçayı düzenle</legend>
         <label className="block">Düzenlenecek parça
           <select className="block" value={partId} onChange={event => {
-            mirrorApply.current = null; cancelProjectRead(); setEditTarget(scopeViewportEditTarget(history, { kind: "part", id: event.currentTarget.value })); setPartCommand("");
+            offsetApply.current = null; mirrorApply.current = null; cancelProjectRead(); setEditTarget(scopeViewportEditTarget(history, { kind: "part", id: event.currentTarget.value })); setPartCommand("");
             setReview(null); setNotice("");
           }}>
             <option value="">Parça seç</option>
@@ -445,6 +470,36 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
           setReview(plan ? { plan, source: "part" } : null);
           setNotice(plan ? "" : "Bu değişiklik önizlenemedi. Komutu, sınırları ve diğer parçalarla çakışmayı kontrol et.");
         }}>Parça değişikliğini önizle</button>
+        {partId && <fieldset disabled={blocked || !visible || busy || reading}>
+          <legend>Parçayı bir eksen boyunca taşı</legend>
+          <p>Mevcut merkezden itibaren kaydırma gir. Örneğin −12,35 mm seçilen eksenin eksi yönüne taşır.
+            Yalnız son konumun dış sınırları denetlenir, hareket yolu hesaplanmaz.</p>
+          <label className="block">Taşıma ekseni
+            <select value={offset.axis} onChange={event => changeOffset("axis", event.currentTarget.value)}>
+              <option value="">Eksen seç</option>
+              {PRIMITIVE_AXES.map(axis => <option key={axis} value={axis}>{axis}</option>)}
+            </select>
+          </label>
+          <label className="block">Merkezden kaydırma (mm)
+            <input type="text" inputMode="text" maxLength={7} value={offset.distance}
+              onChange={event => changeOffset("distance", event.currentTarget.value)} />
+          </label>
+          <button type="button" className="astral-pill" disabled={!offset.axis || !offset.distance.trim()}
+            onClick={() => {
+              if (!visible || blocked || busy || reading) return;
+              offsetApply.current = null;
+              const result = reviewPrimitiveAxisOffset(history, partId, offset.axis, offset.distance);
+              setReview(result.kind === "ready" ? { source: "axis-offset", plan: result.plan, details: result } : null);
+              setNotice(result.kind === "ready" ? "" : result.kind === "unchanged" ? "Sıfır kaydırma parçayı taşımaz."
+                : result.kind === "bounds" ? "Yeni merkez ±250 mm sınırını aşıyor."
+                : result.kind === "overlap" ? "Yeni konumda parçanın dış sınırları başka bir parçayla çakışıyor."
+                : "Eksen seç ve en fazla iki ondalık basamakla bir kaydırma gir.");
+            }}>Taşımayı önizle</button>
+          {(offset.axis || offset.distance) && <button type="button" className="astral-pill" onClick={() => {
+            offsetApply.current = null; setOffsetDraft(null); setNotice("");
+            if (review?.source === "axis-offset") setReview(null);
+          }}>Taşıma seçimini temizle</button>}
+        </fieldset>}
         {hasSelectedBox && <fieldset disabled={!visible || blocked || busy || reading}>
           <legend>Kutuyu bir yüzü sabit tutarak boyutlandır</legend>
           <p>Tek eksen ve sabit yüz seç. Yalnız karşı yüz taşınır; diğer parçalar değişmez.
