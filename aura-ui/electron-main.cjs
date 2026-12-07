@@ -33,6 +33,9 @@ let hudSequence = 0;
 let hudDisplayBounds = new Map();
 const RECOVERY_MODE = process.env.AURA_UI_RECOVERY === "1";
 const HUD_MODE = !RECOVERY_MODE && process.env.AURA_HUD_MODE === "1";
+// Electron can change native focusability on Windows and macOS. Leave Linux
+// window-manager integration unchanged (focusable:false has a different effect).
+const HUD_NATIVE_FOCUS = process.platform === "win32" || process.platform === "darwin";
 
 function startBackend() {
   if (backend && !backend.killed) {
@@ -226,6 +229,7 @@ function createHudForDisplay(display) {
     frame: false, transparent: true, backgroundColor: "#00000000",
     alwaysOnTop: true, skipTaskbar: true, hasShadow: false,
     resizable: false, show: false,
+    ...(HUD_NATIVE_FOCUS ? { focusable: hudInteractive } : {}),
     webPreferences: {
       preload: path.join(__dirname, "electron-preload.cjs"),
       contextIsolation: true, nodeIntegration: false, sandbox: true,
@@ -295,11 +299,18 @@ function setHudInteractive(enabled) {
   if (!hudWindows.size) return false;
   hudInteractive = Boolean(enabled);
   if (!hudInteractive) stopHudDrag();
-  for (const win of hudWindows.values()) {
-    if (!win.isDestroyed()) {
-      win.setIgnoreMouseEvents(!hudInteractive, { forward: true });
-      win.webContents.send("aura-hud-interactive", hudInteractive);
-    }
+  const windows = [...hudWindows.values()].filter(win => !win.isDestroyed());
+  for (const win of windows) {
+    win.setIgnoreMouseEvents(!hudInteractive, { forward: true });
+    if (HUD_NATIVE_FOCUS) win.setFocusable(hudInteractive);
+  }
+  // Apply the keyboard fence to all HUD windows before yielding focus, so
+  // another overlay cannot become the fallback focus target.
+  if (!hudInteractive && HUD_NATIVE_FOCUS) {
+    for (const win of windows) if (!win.isDestroyed() && win.isFocused()) win.blur();
+  }
+  for (const win of windows) {
+    if (!win.isDestroyed()) win.webContents.send("aura-hud-interactive", hudInteractive);
   }
   if (hudInteractive) hudWindow?.focus();
   broadcastScene();

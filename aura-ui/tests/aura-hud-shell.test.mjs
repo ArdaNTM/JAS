@@ -93,6 +93,9 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
     constructor(opts) {
       super();
       this.bounds = { x: opts.x, y: opts.y, width: opts.width, height: opts.height };
+      this.focusable = opts.focusable;
+      this.focused = false;
+      this.blurs = 0;
       this.webContents = Object.assign(new EventEmitter(), {
         setWindowOpenHandler() {}, send: (_, data) => { this.last = data; }, isDestroyed: () => this.dead === true,
       });
@@ -106,7 +109,16 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
     setAlwaysOnTop() {}
     loadURL() {}
     showInactive() {}
-    focus() {}
+    isFocused() { return this.focused; }
+    focus() {
+      assert.equal(this.focusable, true, "overlay becomes focusable before requesting focus");
+      for (const w of windows) w.focused = w === this;
+    }
+    blur() {
+      assert.ok(windows.every(win => win.isDestroyed() || !win.focusable), "all overlays reject focus before blur");
+      this.focused = false; this.blurs++;
+    }
+    setFocusable(value) { this.focusable = value; }
     close() { this.dead = true; this.emit("closed"); }
   }
   const screen = Object.assign(new EventEmitter(), {
@@ -125,11 +137,12 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   runInNewContext(main, {
     require: name => name === "electron" ? electron : name === "child_process"
       ? { spawn: () => assert.fail("HUD started a backend") } : require(name),
-    process: { env: { AURA_HUD_MODE: "1" } }, __dirname: ".",
+    process: { platform: "win32", env: { AURA_HUD_MODE: "1" } }, __dirname: ".",
     setInterval: fn => { dragTick = fn; return 1; }, clearInterval: () => { dragTick = null; },
   });
   ready();
   const [left, right] = windows;
+  assert.ok(windows.every(win => !win.focusable && !win.focused && win.ignores), "first paint is mouse and keyboard passive");
   const call = (name, w, ...args) => handles.get("aura-hud-" + name)({ sender: w.webContents }, ...args);
   const regions = [{ label: "Pencere", source: "model_estimate", verified: false, x: .1, y: .1, width: .3, height: .3 }];
   const revision = call("get-scene", right).displayRevision;
@@ -146,6 +159,8 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.equal(call("dismiss-panel", left, panelId), false, "click-through panel cannot be dismissed");
   assert.equal(call("move-panel", left, panelId, 1), false, "passive scene cannot transfer panels");
   shortcuts.get("Control+Alt+H")();
+  assert.equal(left.focusable, true);
+  assert.equal(right.isFocused(), true, "explicit shortcut can focus the primary HUD");
   assert.equal(call("dismiss-panel", right, panelId), false, "owner window cannot dismiss another display's panel");
   assert.equal(call("drag-start", right, panelId), false);
   cursor = { x: first.x + 5, y: first.y + 5 };
@@ -237,7 +252,16 @@ test("the Electron HUD relocates an existing panel after unplug and clamps it af
   assert.equal(call("dismiss-panel", right, panelId), false, "an old control cannot close an absent panel");
   const liveModel = call("publish-panel", right, { title: "Mavi ev sahnesi", kind: "hologram" });
   assert.equal(call("move-panel", right, liveModel, 3), false, "a live 3D model must not be remounted by the explicit action");
+  assert.equal(targetWindow.focusable, true, "new monitor inherits active focusability");
+  targetWindow.focus();
+  assert.equal(targetWindow.isFocused(), true);
+  assert.equal(call("set-interactive", right, false), false, "existing UI close action enters passive mode");
+  assert.equal(targetWindow.blurs, 1, "the focused secondary yields keyboard focus");
+  assert.ok([right, targetWindow].every(win => !win.focusable && !win.focused && win.ignores));
   shortcuts.get("Control+Alt+H")();
+  assert.equal(right.isFocused(), true);
+  shortcuts.get("Control+Alt+H")();
+  assert.equal(right.blurs, 1, "shortcut also releases current focus");
   assert.equal(windows.at(-1).ignores, true);
 });
 

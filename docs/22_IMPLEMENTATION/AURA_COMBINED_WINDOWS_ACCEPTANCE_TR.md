@@ -152,3 +152,7 @@ Windows görev çubuğu ekranın altında veya kenarındaysa Astral panelleri ta
 ## Bilgi panelini sürüklemeden başka ekrana taşıma
 
 İki ekran bağlıyken etkileşimli Astral katmanında bir bilgi panelinin “Başka ekrana taşı” bölümünü aç ve görünen hedef ekranı seç. Ekran numaraları Astral’in soldan sağa, aynı yatay konumda yukarıdan aşağıya sıralamasıdır; ana ekran ayrıca belirtilir. Klavyeyle taşırken odak kaynak ekranda denetimlere veya katman başlığına döner; hedef pencere otomatik öne alınmaz. Aynı panel hedef ekranın çalışma alanına geçmeli, kopyalanmamalı ve kaynak ekrandan kalkmalı. Tek ekranda seçenek gösterilmez. Canlı oyun veya 3B hologramda yerel çalışma durumu ekranlar arası yeniden açılmasın diye bu seçenek sunulmaz. Ekran incelemesi işaretleri görüntünün ait olduğu ana ekranda kalır; izin veya ekran okuması başlatılmaz. Gerçek Windows çoklu ekran ve klavye odağı ayrı doğrulanır.
+
+## Etkileşim kapandığında klavyeyi masaüstüne bırakma
+
+Windows’ta bir metin düzenleyici açıkken Astral’i Ctrl + Alt + H ile etkileşimli aç. Katmanda gezin, sonra “Masaüstü denetimlerini kapat” düğmesine bas veya kısayolu yeniden kullan. Etkileşim kapanınca katman fare tıklamalarını ve klavye odağını tutmamalı. İki ekran varsa testi ikinci ekranın katmanı odaktayken tekrarla. Başlangıçta kapalı katman odak istememeli. Taklit Electron pencereleriyle odak kapatma sırası sınandı; canlı Windows ve hangi uygulamanın odak kazandığı işletim sistemi üzerinde ayrıca doğrulanır.

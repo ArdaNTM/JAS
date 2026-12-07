@@ -491,7 +491,7 @@ export default function HudOverlay() {
         panel.kind === "briefing" ? "Kayıtlı görev durumu · Salt okunur" : panel.media ? "Kaynak görsel · Katkı bilgisi yukarıda" : "Temsili gösterim · Kaynak görsel bulunamadı"}</footer>
     </article>)}
     <span className="sr-only" role="status">{scene?.interactive ? panelNotice : ""}</span>
-    <div className="hud-hint">CTRL + ALT + H · {scene?.interactive ? "ETKİLEŞİM AÇIK" : "TIKLAMA MASAÜSTÜNE GEÇER"}</div>
+    <div className="hud-hint">CTRL + ALT + H · {scene?.interactive ? "ETKİLEŞİM AÇIK" : "ETKİLEŞİM KAPALI"}</div>
     {isPrimary && scene?.interactive && <section className="hud-command" aria-label="AURA masaüstü denetimleri"
       style={workArea && workAreaInsets ? {
         right: workAreaInsets.right + 8, bottom: workAreaInsets.bottom + 8,
