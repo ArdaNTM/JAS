@@ -2,7 +2,7 @@
 const rows = [
   ["ES-001", "metin", "otomatik", "Masa lambası", "Bir mavi masa lambası tasarla", "Üç ayrı üst grup ve mavi malzeme oluşmalı.", "Sahne ağacı ve malzeme değeri"],
   ["ES-002", "metin", "otomatik", "Oyuncak robot", "Bir sarı oyuncak robot tasarla; robotu yüzde 20 büyüt", "Yükseklik oranı 1,20 olmalı.", "Önce ve sonra model sınırları"],
-  ["ES-003", "metin", "üretim-girişi", "Ahşap raf", "Üç katlı duvar rafı oluştur; 30, 45 ve 60 cm genişlikleri ayrı adlandır.", "Üç kat ve üç ayrı ölçü, kullanıcı onayı olmadan örnek şablon varsayılmamalı.", "Tipli tasarım planı ve sahne ağacı"],
+  ["ES-003", "metin", "otomatik", "Ahşap raf", "Üç katlı duvar rafı oluştur; 30, 45 ve 60 cm genişlikleri ayrı adlandır.", "Üç kat ve üç ayrı ölçü, kullanıcı onayı olmadan örnek şablon varsayılmamalı.", "Tipli tasarım planı ve sahne ağacı"],
   ["ES-004", "metin", "üretim-girişi", "Masa lambası", "Renkten söz etmeden mat gölgeli bir masa lambası tasarla.", "Malzeme ile renk ayrı özellikler olarak planlanmalı.", "Plan ve malzeme özeti"],
   ["ES-005", "metin", "üretim-girişi", "Oyuncak robot", "İki kolu olan oyuncak robotta onu uzat de; açıkça bir kol seçme.", "Belirsizlik sorulmalı, parça değişmemeli.", "Soru ve değişmeyen durum özeti"],
   ["ES-006", "ses", "otomatik", "Oyuncak robot", "Sentetik ses metni: Bir mavi oyuncak robut tasarla; robut kelimesini robot olarak düzelt.", "Onaylanan metin ile elle yazılan aynı komut aynı tasarım durumuna gitmeli.", "Düzeltilmiş taslak ve iki sahne durum özeti"],
