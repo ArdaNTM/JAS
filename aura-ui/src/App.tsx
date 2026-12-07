@@ -1297,7 +1297,7 @@ export default function App() {
           <button type="button" className="astral-pill" aria-pressed={ambientPaused}
             title="Yalnızca arka planı etkiler; sistemin azaltılmış hareket ayarı her zaman geçerlidir."
             onClick={() => setAmbientPaused(value => !value)}>Arka planı sabitle</button>
-          {llmOffline && <span className="astral-degraded" role="status">LLM OFFLINE / DEGRADED</span>}
+          {llmOffline && <span className="astral-degraded" role="status">Yerel dil modeli kullanılamıyor</span>}
           <button type="button" className="astral-pill" aria-pressed={speechEnabled} onClick={() => {
             const enabled = !speechEnabled;
             fullDuplex.setOutputEnabled(enabled);
@@ -1322,8 +1322,18 @@ export default function App() {
         <main className={"astral-stage" + (hologramTarget ? " astral-stage-projection" : "")}>
           {!hologramTarget && <AstralCore state={visibleSessionState} amplitude={visibleSessionState === "speaking" ? audioEnergy : Math.max(micEnergy, voice.amplitude)} docked={false} />}
           {hologramTarget && <div className="astral-projection">
-            <DynamicHologram3D ref={hologramControls} target={hologramTarget} toySceneState={toySceneState} lampSceneState={hologramModelId === "lamp-v1" ? lampSceneState : undefined} modelId={hologramModelId} active={true} handInputSuspended={drawer} onInspect={blocked ? undefined : inspectPart} />
-            <button type="button" className="astral-pill" onClick={() => { setLocalSceneStatus(""); setHologramTarget(""); setLampHistory(null); setToyRobotHistory(null); }}>3B çalışma alanını kapat</button>
+            <DynamicHologram3D ref={hologramControls} target={hologramTarget} toySceneState={toySceneState}
+              lampSceneState={hologramModelId === "lamp-v1" ? lampSceneState : undefined}
+              modelId={hologramModelId} active={true} handInputSuspended={drawer} onInspect={blocked ? undefined : inspectPart}
+              workspaceActions={<>
+                <button type="button" className="astral-pill" disabled={blocked} onClick={() => commandInputRef.current?.focus()}>
+                  Yazı alanına git
+                </button>
+                <button type="button" className="astral-pill" onClick={() => {
+                  setLocalSceneStatus(""); setHologramTarget(""); setLampHistory(null); setToyRobotHistory(null);
+                  commandInputRef.current?.focus();
+                }}>3B çalışma alanını kapat</button>
+              </>} />
           </div>}
         </main>}
       <footer className="astral-bottom">

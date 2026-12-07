@@ -128,7 +128,7 @@
 
 /* Contextual workspace: the model stays primary; sensor controls are opt-in. */
 #root .astral-dashboard .astral-stage-projection { min-height:0; padding-block:14px; }
-.astral-stage-projection .astral-projection { width:min(100%,1320px); padding:0; }
+.astral-stage-projection .astral-projection { width:min(100%,1560px); padding:0; }
 .astral-stage-projection .astral-hologram { width:100%; min-width:0; }
 .astral-scene-heading { display:flex; justify-content:space-between; align-items:start; gap:14px; flex-wrap:wrap; padding:16px 18px; border-block-end:1px solid #315263; background:#0b1c29; border-radius:14px 14px 0 0; }
 .astral-scene-kicker,.astral-scene-badge { font:600 11px/1.5 Consolas,monospace; letter-spacing:.09em; color:#9fdae4; }
@@ -145,7 +145,24 @@
 .astral-scene-diagnostics { margin-top:8px; border-top:1px solid #315263; padding-top:8px; }
 .astral-scene-diagnostics summary { cursor:pointer; padding:7px 4px; color:#a0e9ef; }
 .astral-scene-diagnostics summary:focus-visible { outline:2px solid #98f6ff; outline-offset:3px; }
-@media (max-width:1070px) { .astral-scene-layout-with-camera { grid-template-columns:minmax(0,1fr); } .astral-scene-camera { grid-row:1; } }
+/* Presentation order follows focus order: controls, model, then camera on narrow screens. */
+@media (max-width:1070px) { .astral-scene-layout-with-camera { grid-template-columns:minmax(0,1fr); } }
+.astral-stage-projection .astral-hologram-viewport { height:clamp(340px,56dvh,680px); }
+.astral-workspace-heading-actions { display:grid; justify-items:end; gap:8px; max-width:100%; min-width:0; }
+.astral-workspace-actions { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; max-width:100%; }
+.astral-workspace-actions .astral-pill { min-height:36px; white-space:normal; text-align:start; }
+.astral-workspace-actions .astral-pill:focus-visible,
+.astral-scene-performance > summary:focus-visible { outline:2px solid #98f6ff; outline-offset:3px; }
+.astral-scene-performance { margin-block:12px 0; }
+.astral-scene-performance > summary { cursor:pointer; color:#a0e9ef; padding:4px; }
+@media (max-width:650px) {
+  .astral-workspace-heading-actions { justify-items:start; }
+  .astral-workspace-actions { justify-content:flex-start; }
+  .astral-stage-projection .astral-hologram-viewport { height:clamp(270px,49dvh,450px); }
+}
+@media (max-height:520px) {
+  .astral-stage-projection .astral-hologram-viewport { height:clamp(220px,58dvh,340px); }
+}
 
 .astral-hand-cursor {
   position: absolute;
