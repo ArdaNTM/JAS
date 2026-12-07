@@ -17,7 +17,10 @@ test("three close frames select once; rotation is bounded and lost hands need re
   ctrl.consume([hand(.5)]);
   assert.deepEqual(events[0], { selection: { x: .5, y: .5 }, yaw: 0, pitch: 0, lost: false });
   ctrl.consume([hand(.8)]);
-  assert.deepEqual(events[1], { selection: null, yaw: .13, pitch: 0, lost: false });
+  assert.equal(events[1].selection, null);
+  assert.ok(Math.abs(events[1].yaw - .26) < 1e-10);
+  assert.equal(events[1].pitch, 0);
+  assert.equal(events[1].lost, false);
   ctrl.consume([]);
   ctrl.consume([hand(.8)]);
   ctrl.consume([hand(.8)]);
@@ -166,7 +169,7 @@ test("valid slow inference can arm and rotate; a truly stale result or pause dro
   x = .6;
   await sample();
   assert.deepEqual(statuses, ["searching", "hand", "hand", "hand", "holding", "action"]);
-  assert.deepEqual(commands.map(change => change.yaw), [0, .13]);
+  assert.deepEqual(commands.map(change => +change.yaw.toFixed(5)), [0, .26]);
 
   inferenceMs = 251;
   x = .7;
@@ -178,5 +181,5 @@ test("valid slow inference can arm and rotate; a truly stale result or pause dro
   x = .8;
   await sample();
   assert.deepEqual(statuses.slice(-2), ["searching", "hand"]);
-  assert.deepEqual(commands.map(change => change.yaw), [0, .13, 0]);
+  assert.deepEqual(commands.map(change => +change.yaw.toFixed(5)), [0, .26, 0]);
 });
