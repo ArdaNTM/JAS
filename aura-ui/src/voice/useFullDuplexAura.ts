@@ -30,6 +30,8 @@ export type VisionResult = {
 };
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
+// Match EventBusAudioPlayer’s existing encoded delivery limit.
+const MAX_REPLY_AUDIO_BASE64_CHARS = 16_000_000;
 const VOICE_EVENTS_UNAVAILABLE = "Ses için yerel olay akışına bağlanılamadı. AURA Çekirdeğinin açık ve aynı sürümde olduğunu kontrol et.";
 const VOICE_EVENTS_INTERRUPTED = "Ses bağlantısı kesildi. Bekleyen sesler iptal edildi; mikrofon oturumu açık.";
 
@@ -55,6 +57,8 @@ async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): P
 }
 
 function decodeBase64(value: string): Blob {
+  if (!value.length || value.length > MAX_REPLY_AUDIO_BASE64_CHARS || value.length % 4 !== 0 ||
+      /[^A-Za-z0-9+/=]/.test(value)) throw new Error("Geçersiz yerel ses verisi.");
   const binary = atob(value);
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index += 1) {
@@ -237,12 +241,11 @@ export function useFullDuplexAura(
     };
     source.onmessage = (messageEvent) => {
       if (retired || !voiceEventsReady.current) return;
-      let event: UIEvent;
-      try {
-        event = JSON.parse(messageEvent.data) as UIEvent;
-      } catch {
-        return;
-      }
+      let parsed: unknown;
+      try { parsed = JSON.parse(messageEvent.data); } catch { return; }
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
+      const event = parsed as UIEvent;
+      if (event.data != null && (typeof event.data !== "object" || Array.isArray(event.data))) return;
       const data = event.data ?? {};
       if (event.event === "SpeechAudioReady") {
         const id = sessionIdRef.current;
@@ -250,20 +253,24 @@ export function useFullDuplexAura(
         const epoch = playbackEpoch.current;
         const isCurrent = () => playbackEpoch.current === epoch && sessionIdRef.current === id;
         const encoded = data.audio_base64;
-        if (typeof encoded !== "string" || !speechRequests.current.consume(data.speech_request_id, performance.now())) return;
+        if (!speechRequests.current.consume(data.speech_request_id, performance.now())) return;
         const mimeType = typeof data.mime_type === "string" ? data.mime_type : "audio/wav";
-        const playback = orderedPlaybackRef.current ?? new OrderedAudioPlayback();
-        orderedPlaybackRef.current = playback;
         const receivedAt = performance.now();
         let audio: Blob;
         try {
+          if (typeof encoded !== "string") throw new Error("Yerel ses verisi eksik.");
           audio = new Blob([decodeBase64(encoded)], { type: mimeType });
         } catch {
-          setBrowserAudioScheduling(null);
-          setMessage("Ses verisi okunamadı. Yanıt metni açık kalır.");
-          onSpeechStateRef.current?.("error");
+          // A malformed later reply does not invalidate the sound already playing.
+          setMessage("Bir yanıtın ses verisi okunamadı. Yanıt metni açık kalır.");
+          if (!speakingRef.current) {
+            setBrowserAudioScheduling(null);
+            onSpeechStateRef.current?.("error");
+          }
           return;
         }
+        const playback = orderedPlaybackRef.current ?? new OrderedAudioPlayback();
+        orderedPlaybackRef.current = playback;
         void playback.enqueue(audio, timing => {
           if (!isCurrent()) return;
           setBrowserAudioScheduling(timing);
