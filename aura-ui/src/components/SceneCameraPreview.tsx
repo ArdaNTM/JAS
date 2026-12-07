@@ -5,6 +5,7 @@ import { openLocalHandInference } from "../spatial/localHandInference";
 import { createOfflineSceneHandSession } from "../spatial/offlineSceneHandSession";
 import { createLiveSceneGrab, createLiveSceneZoom, createGestureFrameSampler, SCENE_GRAB_SENSITIVITIES, type SceneGrabSensitivity, type LiveHandProgress, type LocalRgbFrame, type SceneHandCursor } from "../spatial/liveSceneHand";
 import { createSceneHandCadence } from "../spatial/sceneHandCadence";
+import { createSceneMediaContinuity } from "../spatial/sceneMediaContinuity";
 import { waitForFreshSceneFrame } from "../spatial/sceneFreshVideoFrame";
 import { SCENE_HAND_STALE_MS } from "../spatial/sceneDetectorSession";
 import { createSceneHandOutcomeWindow, type SceneHandContinuityReset } from "../spatial/sceneHandOutcomeWindow";
@@ -193,6 +194,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
 
     const statistics = createSceneHandTiming();
     const cadence = createSceneHandCadence();
+    const media = createSceneMediaContinuity();
     let lastSnapshot = performance.now();
     let lastFrameTime = -1;
     async function tick() {
@@ -200,8 +202,16 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
       const sampledAt = performance.now();
       const captureEpoch = syncInputEpoch();
       const duplicate = video.currentTime === lastFrameTime;
+      const continuity = media.observe(video);
       try {
-        if (!captureEpoch) {
+        if (continuity !== "continuous") {
+          interruptTracking("source");
+          setProgress("waiting");
+        }
+        if (continuity === "invalid") {
+          lastFrameTime = -1;
+          statistics.sourceUnavailable();
+        } else if (!captureEpoch) {
           // Do not sample pixels while direct input owns the scene. Require a later video frame.
           lastFrameTime = video.currentTime;
         } else if (!duplicate) {
@@ -331,7 +341,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
           <div><dt>Aktif kontrolden uygun el bulunamadığı kareye geçiş</dt><dd>{timing.outcomes.interrupted}</dd></div>
           <div><dt>Aktif kontrolü sıfırlayan kesintiler (oturum)</dt><dd>
             Kareler arası bekleme: {timing.activeResets.gap} · Yavaş sonuç: {timing.activeResets.slow} ·
-            Kare alınamadı: {timing.activeResets.source} · Yeni sonuç zamanında gelmedi: {timing.activeResets.timeout} ·
+            Kamera karesi alınamadı veya kaynak değişti: {timing.activeResets.source} · Yeni sonuç zamanında gelmedi: {timing.activeResets.timeout} ·
             Takip hatası: {timing.activeResets.failure} · Fareye geçiş: {timing.activeResets.pointer}
           </dd></div>
         </dl> : <p>Oturum ölçümü bekleniyor.</p>}
