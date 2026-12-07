@@ -1,0 +1,5 @@
+# Ayrı test kopyasında Türkçe yanıt sesi
+
+Yerel ses profilinde (`AURA_VOICE_MODE=offline`, `AURA_TTS_PROVIDER=piper`) ve diğer sağlayıcılar kapalıyken (`AURA_DISABLE_EXTERNAL_PROVIDERS=1`) `AURA_ISOLATED_PIPER_REPLY_ENABLED=1` açıkça seçildiğinde AURA yalnız kendi Piper sağlayıcısını başlatır. Türkçe ONNX ses dosyası, ses yapılandırması ve yerel tanıma modeli sırasıyla `AURA_PIPER_MODEL_PATH`, `AURA_PIPER_CONFIG_PATH` ve `AURA_STT_MODEL_PATH` ile gösterilir; ses dosyası kendiliğinden indirilmez. `TEMP`, `TMP`, `HF_HOME` ve `XDG_CACHE_HOME` ayrı kopyanın başlatıcısında ayarlanır; Piper bunları ana kurulumun dizinleriyle değiştirmez. Bu profil araştırma, dosya okuma ya da sürekli ses oturumu sağlayıcılarını açmaz.
+
+Doğrulama: Ayrı yerel Core ve arayüz hazır olduğunda, sohbet alanında mikrofonu açmadan “Bana Türkçe kısa bir selam ver” yazıp gönder. “Yanıt sesi” açıkken metin görünmeli ve aynı yanıt Türkçe olarak okunmalı. Ses kapatıldığında yeni yanıt yalnız metin olarak gelmeli. Mevcut yerel HTTP kimlik doğrulaması ve sahip yetkisi kaldırılmamalı; geçerli anahtarı olmayan çağrı ses üretemez.

@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T21:09:11.857338+00:00",
-  "git_commit": "b4ba02491e0e6c4797fcaf67bfa3fddf72857f2b",
+  "generated_at": "2026-12-07T22:25:23.498018+00:00",
+  "git_commit": "d32706a9e79048c6249f905198508ac97a4e0725",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:b6bae4a4b2e81238cf747d9c4a5d8c61e8882accbe85e645482381fc6f96e67d",
+  "release_digest": "sha256:120c817123aff83f816b6af626772a8ebb13337b1cc53e1344c494c0f9471136",
   "file_count": 775,
   "files": [
     {
@@ -2350,7 +2350,7 @@
     },
     {
       "path": "core/src/aura_core/main.py",
-      "sha256": "d6dc21a1df95af35cb8439ab2beb3a29ff35f09cc0093e1f4046b86cd15a6376"
+      "sha256": "d69508702cef55b3b5cb99a6a846c4822c03ec6070e22fdf108764751ba522ff"
     },
     {
       "path": "core/src/aura_core/mcp/__init__.py",
@@ -2886,7 +2886,7 @@
     },
     {
       "path": "core/src/aura_core/tts/config.py",
-      "sha256": "b651fc07f34d2572c12b349014ce0bbbdc08ca69981a51052c6fd2ab0896a657"
+      "sha256": "e56a4b1da9d3dc6e5c4143f88b4e7f19ddef72117a74945d0cce241f83d10759"
     },
     {
       "path": "core/src/aura_core/tts/kokoro_guard.py",
@@ -2902,7 +2902,7 @@
     },
     {
       "path": "core/src/aura_core/tts/provider_bootstrap.py",
-      "sha256": "90b8f8dc15b8750c917ef712a53a667630a1db34182e2db55de2fbc2d95b0fea"
+      "sha256": "807c4ced023c758b47cfb66e05169699a8346af21f04cd200e1996e40eb0a34a"
     },
     {
       "path": "core/src/aura_core/tts/text.py",
