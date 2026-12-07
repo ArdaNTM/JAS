@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T08:37:20.001316+00:00",
-  "git_commit": "0ce165c6e58bbb79f99982834198e35e8d2ab0d4",
+  "generated_at": "2026-12-07T09:07:42.244433+00:00",
+  "git_commit": "81c8c707cccac4174e0228d1ac7e4883d309d0cf",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:62a090430e1f72996361060c6bd4b3a33e0d1e64990fa6b901f4abd795464382",
+  "release_digest": "sha256:b162ff30f57b7fd366c9e50f15dbafd802eec99c71c8f4d3e9a667f61666e8a2",
   "file_count": 760,
   "files": [
     {
@@ -222,7 +222,7 @@
     },
     {
       "path": "aura-ui/src/components/creativeGlb.ts",
-      "sha256": "f6e2b12b598ebccd97563046e5c329bf0131d3bdf502191d205a1d042aa8500f"
+      "sha256": "46aa7d2a06869a647c6308fe3e2556c91f4e7e7e515139f323ff8323e7f5d206"
     },
     {
       "path": "aura-ui/src/components/creativeMeshReview.ts",
@@ -382,7 +382,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalBoxedBookshelf.tsx",
-      "sha256": "9769b8f4e56437e45c1bb43fa7b4e1b84c46b63fc652003f1368bfab54c3af5d"
+      "sha256": "9c74acb549987a13e5b60b9cb43d348ffdc20094f937bb8b40bb6a22077e9b5a"
     },
     {
       "path": "aura-ui/src/components/LocalCalendarDraftEditor.tsx",
@@ -830,7 +830,7 @@
     },
     {
       "path": "aura-ui/src/spatial/boxedBookshelf.ts",
-      "sha256": "df66a9776f5b198df7ef8b62782fc5c4ff7c530017d10592524e7e531045cd69"
+      "sha256": "f868a5a3359fa3ab79c9441eed3e47122e63008f367d8835444bf6f262186f9a"
     },
     {
       "path": "aura-ui/src/spatial/checkLocalHandRuntime.ts",
