@@ -261,3 +261,7 @@ Eski mikrofon izni yeni el dönüşü devam ederken tamamlanırsa yalnız eski i
 ### Ses incelemesinde yeni kayıt ve taslak koruması
 
 İncelenen metin, kullanıcı ekleyene veya bırakana dek aynı taslak ve sahne ilişkisini korur. İnceleme açıkken yeni ses yakalama başlatılmaz; zaten açık kayıt/dinleme durdurulabilir. Önceden başlamış dinlemeden yeni bir metin gelirse Türkçe bildirim görünür, fakat sonradan gelen metin saklanmaz, önceki düzenleme değişmez ve hiçbir komut gönderilmez. İnceleme kapandığında bildirim sıfırlanır. Üretim inceleme ve kayıt düğmeleri sentetik olaylarla sınandı; canlı Windows ve mikrofon kabulü bekliyor.
+
+### Karşılıklı ses oturumunun hazırlığını iptal etme
+
+Kullanıcı, yerel hazırlık denetimi, Core oturum isteği, tarayıcı mikrofon izni veya ses akışı modülü beklenirken hazırlığı durdurabilir. Geç gelen izin yalnız kendi aygıt izini kapatır; tamamlanmış eski Core oturumu yalnız kendi kimliğiyle kapatılır. Eski sonuç yeni denemenin durumunu değiştirmez. Tarayıcının izin penceresine müdahale edilmez ve hazırlanmakta olan oturumdan ses/metin gönderilmez. Üretim kancası ve panel sentetik gecikmelerle sınandı; canlı Windows ve mikrofon kabulü açık.
