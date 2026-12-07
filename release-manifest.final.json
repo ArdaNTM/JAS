@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T02:36:32.312542+00:00",
-  "git_commit": "cd5043a41c627737a991b8a6106e631d3385ee69",
+  "generated_at": "2026-12-07T03:06:27.309467+00:00",
+  "git_commit": "26bf11103d2b759c935ad82408af85771fa25634",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:66165b506a362950ecbcfb86f710700cfd2ee015bdccbe97163dc905327b553b",
+  "release_digest": "sha256:5f7fa99fdfda0e81a18c5b446cae94045bfc78788f9e5c0cccc05420e8087b13",
   "file_count": 744,
   "files": [
     {
@@ -554,7 +554,7 @@
     },
     {
       "path": "aura-ui/src/components/SceneCameraPreview.tsx",
-      "sha256": "3125f836fc0f15ed6282b74b1ae8e3f785cdfd0648432550722af8a38a96f9ce"
+      "sha256": "4095e3149e13b9d3dc2cf0a39f4aed7a2d8acd52c3eed7929b69cb961fd4f14c"
     },
     {
       "path": "aura-ui/src/components/sceneDrawingDensity.ts",
@@ -958,7 +958,7 @@
     },
     {
       "path": "aura-ui/src/spatial/sceneDetectorSession.ts",
-      "sha256": "e44a7817ed4382fb12f5a7b27006180965953a4462e0ae313281f3c3510de964"
+      "sha256": "d52bcd1516b14e8b167cecbf029d8da305b937b63aaaaefd01594fe9b5dac417"
     },
     {
       "path": "aura-ui/src/spatial/sceneExportGate.ts",
