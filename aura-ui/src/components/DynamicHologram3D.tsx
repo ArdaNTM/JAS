@@ -18,7 +18,7 @@ import { applyCapturedSceneTurn, createSceneInputOwnership } from "../spatial/sc
 import { createSceneGestureMotion } from "../spatial/sceneGestureMotion";
 import type { SceneHandCursor } from "../spatial/liveSceneHand";
 import SceneHandModelCheck from "./SceneHandModelCheck";
-import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, lazy, Suspense, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { HologramAction } from "./hologramIntent";
 import * as THREE from "three";
 import { handleSceneViewKey } from "./sceneViewKeys";
@@ -35,6 +35,8 @@ import { CreativeMeshReviewResult } from "./CreativeMeshReviewResult";
 import CreativePartRelationshipReview from "./CreativePartRelationshipReview";
 import { creativeParts, isCreativeModel, makeCreativeScene, roomStyle, type CreativeModelId } from "./creativeScenes";
 import { measureAssembledScene, type SceneExtents } from "./creativeSceneExtents";
+
+const RoomProjectionReview = lazy(() => import("./RoomProjectionReview"));
 
 export type VisualizationModelId = CreativeModelId
   | "procedural-object-v1"
@@ -419,6 +421,8 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     drawSample.current = { observer, timer: window.setTimeout(finish, DRAW_SAMPLE_MS) };
     setSampleState({ scene: sceneKey, phase: "running" });
   }
+  const [roomProjectionScope, setRoomProjectionScope] = useState<string | null>(null);
+  useEffect(() => { setRoomProjectionScope(null); }, [sceneKey, active]);
   const [focusedScene, setFocusedScene] = useState<string | null>(null);
   const sceneFocused = active && !unavailable && focusedScene === sceneKey;
   useEffect(() => { setFocusedScene(null); }, [sceneKey]);
@@ -1158,6 +1162,13 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
             <ToyArmGlbExport key={sceneKey} target={target} sceneState={toySceneState} />}
           {active && !unavailable && creative === "toy-robot-v1" &&
             <ToyArmMotionPanel key={sceneKey} target={target} sceneState={toySceneState} />}
+          {active && !unavailable && creative === "room-v1" &&
+            <details key={sceneKey} onToggle={event => setRoomProjectionScope(event.currentTarget.open ? sceneKey : null)}>
+              <summary>Odanın dik görünüşleri</summary>
+              {roomProjectionScope === sceneKey && <Suspense fallback={<p role="status">Dik görünüşler hazırlanıyor…</p>}>
+                <RoomProjectionReview target={target} deskSide={deskRevision.side} />
+              </Suspense>}
+            </details>}
           {active && office && <RoomDeskPlacement key={target + ":" + (deskRequest?.id ?? 0)} revision={deskRevision}
             initialProposal={currentDeskRequest?.proposal ?? undefined}
             onApply={proposal => {

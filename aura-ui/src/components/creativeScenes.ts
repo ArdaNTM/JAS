@@ -320,6 +320,10 @@ function makeRoom(request: string, deskSide: DeskSide = "right") {
   box(details, accent, [.009,.39,.49], [-1.672,.433,-.05]);
   box(details, trim, [.009,.12,.19], [-1.663,.45,-.03]);
 
+  floor.userData.roomProjectionGroup = "oda-zemin";
+  shell.userData.roomProjectionGroup = "oda-duvar";
+  furniture.userData.roomProjectionGroup = "oda-mobilya";
+  details.userData.roomProjectionGroup = "oda-aydinlatma";
   model.add(floor, shell, furniture, details);
   model.scale.setScalar(style.scale);
   return model;
