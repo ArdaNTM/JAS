@@ -160,6 +160,9 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
       outcomes.breakContinuity(reason);
       control.reset();
     }
+    const media = createSceneMediaContinuity();
+    let lastFrameTime = -1;
+    let rejectedMediaResult = false;
     const detector = createOfflineSceneHandSession<LocalRgbFrame>({
       allowed, cadence: "adaptive-local", detect: frame => worker.detect(frame),
       publish: (hands, delivery) => {
@@ -167,6 +170,15 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
         if (!inputFence.mayDeliver()) return;
         if (delivery !== "sample") {
           interruptTracking(delivery);
+          setProgress("waiting");
+          return;
+        }
+        // The stream can resize or rewind while inference is waiting on the worker.
+        // Old landmarks must not extend an existing grab into the new frame space.
+        if (media.observe(video) !== "continuous") {
+          rejectedMediaResult = true;
+          lastFrameTime = video.currentTime;
+          interruptTracking("source");
           setProgress("waiting");
           return;
         }
@@ -220,9 +232,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
 
     const statistics = createSceneHandTiming();
     const cadence = createSceneHandCadence();
-    const media = createSceneMediaContinuity();
     let lastSnapshot = performance.now();
-    let lastFrameTime = -1;
     function scheduleTick(delay: number) {
       const scheduledFocus = focusEpoch;
       timer = setTimeout(() => { if (scheduledFocus === focusEpoch) void tick(); }, delay);
@@ -253,7 +263,9 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
             statistics.sourceSample(sampledAt, lastFrameTime);
             inputFence.recordCapture(captureEpoch);
             const preparedAt = performance.now();
-            const accepted = await detector.submit(frame, Math.round(sampledAt), sampledAt);
+            rejectedMediaResult = false;
+            const detected = await detector.submit(frame, Math.round(sampledAt), sampledAt);
+            const accepted = detected && !rejectedMediaResult;
             const completedAt = performance.now();
             statistics.observe(sampledAt, preparedAt, completedAt, accepted);
             cadence.observe(completedAt - sampledAt, accepted);
