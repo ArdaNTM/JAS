@@ -65,8 +65,8 @@ test("production Turkish UI blocks unsupported microphone with typed input left 
     assert.match(html, /AURA sohbet mesajı/);
     assert.ok(renderToStaticMarkup(createElement(AttemptStart)).includes(LOCAL_ONE_WAY_RECORDING_UNAVAILABLE));
     const nativeHud = readFileSync(new URL("../src/HudOverlay.tsx", import.meta.url), "utf8");
-    assert.match(nativeHud, /disabled=\{!voice.available \|\| \(voice.state !== "recording" && \(wake.starting \|\| wake.active\)\)\}\s+onClick=\{\(\) => voice.state === "recording" \? voice\.stop\(\) : voice\.start\(\)\}/);
-    assert.match(nativeHud, /!voice.available && <small role="status">\{voice.message\}/);
+    assert.match(nativeHud, /<OneWayRecordControl voice=\{voice\} idleLabel="Bas konuş" stopLabel="Kaydı durdur"/);
+    assert.match(nativeHud, /voice.message && <small role=\{voice.state === "error" \? "alert" : "status"\}>\{voice.message\}/);
     const hook = readFileSync(new URL("../src/voice/useAuraVoice.ts", import.meta.url), "utf8");
     assert.doesNotMatch(hook, /SpeechRecognition|startBrowserFallback|new support\.Recorder\(stream\)/);
     assert.match(hook, /new support\.Recorder\(stream, \{ mimeType: support\.mimeType \}\)/);

@@ -8,7 +8,7 @@ import { createSpectrumPublisher } from "./audioSpectrum";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { transcribeLocalAudio } from "../api/client";
 
-type VoiceState = "unavailable" | "idle" | "recording" | "transcribing" | "error";
+type VoiceState = "unavailable" | "idle" | "starting" | "recording" | "transcribing" | "error";
 
 function normalizeDirective(transcript: string): string {
   const trimmed = transcript.trim();
@@ -22,6 +22,7 @@ export function useAuraVoice(onDirective: (value: string) => void) {
   const [transcriptJob] = useState(createSingleTranscriptJob);
   const [localCapture] = useState(() => createOneWayCaptureGate<MediaRecorder>());
   const activeCapture = useRef<ReturnType<typeof localCapture.begin>>(null);
+  const preparingCapture = useRef<ReturnType<typeof localCapture.begin>>(null);
   const stoppedAt = useRef<number | null>(null);
   const windowToken = useRef<number | null>(null);
   const [timingWindow] = useState(createSingleTranscriptWindow);
@@ -49,6 +50,29 @@ export function useAuraVoice(onDirective: (value: string) => void) {
     setMessage("Ses metni bekleme iptal edildi; yeni taslak oluşmadı.");
   }, [localCapture, transcriptJob]);
 
+  const cancelStarting = useCallback(() => {
+    const capture = preparingCapture.current;
+    if (!capture?.current()) return;
+    capture.finish();
+    preparingCapture.current = null;
+    activeCapture.current = null;
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    if (recorder) {
+      recorder.ondataavailable = null;
+      recorder.onstart = null;
+      recorder.onstop = null;
+      recorder.onerror = null;
+      try { if (recorder.state === "recording") recorder.stop(); } catch { /* release tracks below */ }
+    }
+    const stream = streamRef.current;
+    streamRef.current = null;
+    stream?.getTracks().forEach(track => track.stop());
+    chunksRef.current = [];
+    setState("idle");
+    setMessage("Mikrofon açılışı iptal edildi. Kayıt gönderilmedi.");
+  }, []);
+
   const stop = useCallback(() => {
     if (recorderRef.current?.state === "recording") {
       if (!activeCapture.current?.requestStop(recorderRef.current)) return;
@@ -71,10 +95,12 @@ export function useAuraVoice(onDirective: (value: string) => void) {
     const capture = localCapture.begin();
     if (!capture) return;
     activeCapture.current = capture;
+    preparingCapture.current = capture;
     stoppedAt.current = null;
     windowToken.current = null;
     setTiming(null);
-    setMessage("Mikrofon açılıyor…");
+    setState("starting");
+    setMessage("Mikrofon hazırlanıyor. İstersen iptal edebilirsin.");
 
     void support.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
       if (!capture.current()) {
@@ -91,12 +117,14 @@ export function useAuraVoice(onDirective: (value: string) => void) {
       };
       recorder.onstart = () => {
         if (!capture.current() || recorderRef.current !== recorder) return;
+        preparingCapture.current = null;
         setState("recording");
         setMessage("YEREL KAYIT YAPILIYOR — BİTİNCE DURDUR'A BASIN");
       };
       recorder.onerror = () => {
         if (!capture.current() || recorderRef.current !== recorder) return;
         capture.finish();
+        preparingCapture.current = null;
         activeCapture.current = null;
         recorderRef.current = null;
         streamRef.current = null;
@@ -107,6 +135,7 @@ export function useAuraVoice(onDirective: (value: string) => void) {
       };
       recorder.onstop = () => {
         if (!capture.current() || recorderRef.current !== recorder) return;
+        preparingCapture.current = null;
         const submitted = capture.takeStop(recorder);
         const stopped = stoppedAt.current;
         const token = windowToken.current;
@@ -165,6 +194,7 @@ export function useAuraVoice(onDirective: (value: string) => void) {
     }).catch((cause: unknown) => {
       if (!capture.current()) return;
       capture.finish();
+      preparingCapture.current = null;
       activeCapture.current = null;
       streamRef.current?.getTracks().forEach(track => track.stop());
       streamRef.current = null;
@@ -211,6 +241,7 @@ export function useAuraVoice(onDirective: (value: string) => void) {
 
   useEffect(() => () => {
     localCapture.invalidate();
+    preparingCapture.current = null;
     activeCapture.current = null;
     transcriptJob.cancel();
     const recorder = recorderRef.current;
@@ -225,5 +256,5 @@ export function useAuraVoice(onDirective: (value: string) => void) {
 
   const available = localOneWayRecordingSupport() !== null;
 
-  return { available, amplitude, message: available ? message : LOCAL_ONE_WAY_RECORDING_UNAVAILABLE, start, state, stop, cancelTranscription, timing, timingSummary, enableTimingSummary, resetTimingSummary };
+  return { available, amplitude, message: available ? message : LOCAL_ONE_WAY_RECORDING_UNAVAILABLE, start, state, stop, cancelStarting, cancelTranscription, timing, timingSummary, enableTimingSummary, resetTimingSummary };
 }
