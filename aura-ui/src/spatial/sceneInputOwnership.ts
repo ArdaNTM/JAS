@@ -1,3 +1,11 @@
+/** Direct pointer deltas already accepted by the captured scene owner. */
+export function applyCapturedSceneTurn(rotation: { x: number; y: number }, delta: { dx: number; dy: number }) {
+  const x = rotation.x, y = rotation.y;
+  rotation.y += delta.dx * 0.008;
+  rotation.x = Math.max(-Math.PI * 0.48, Math.min(Math.PI * 0.48, x + delta.dy * 0.008));
+  return rotation.x !== x || rotation.y !== y;
+}
+
 type ScenePoint = { pointerId: number; clientX: number; clientY: number };
 type SceneDown = ScenePoint & { isPrimary: boolean; button: number };
 
