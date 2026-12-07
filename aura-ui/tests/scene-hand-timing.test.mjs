@@ -87,7 +87,9 @@ test("real timing rows render Turkish source distinctions and absent measurement
     const timing = createSceneHandTiming();
     timing.sourceSample(0, .03);
     timing.sourceSample(63, 0);
+    timing.sourceUnavailable();
     const html = renderToStaticMarkup(React.createElement(SceneHandSourceTiming, { source: timing.snapshot().source }));
+    assert.match(html, /Alınan kare \/ kamera kesintisi \(oturum\)<\/dt><dd>2 \/ 1/);
     assert.match(html, /Örnekler arası uygulama süresi \(p95\)<\/dt><dd>63 ms/);
     assert.match(html, /Seçilen karelerin video zamanı farkı \(p95\)<\/dt><dd>— ms/);
     assert.match(html, /Video zamanının geri sıçraması \(oturum\)<\/dt><dd>1/);

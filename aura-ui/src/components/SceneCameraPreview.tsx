@@ -165,8 +165,21 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
     const media = createSceneMediaContinuity();
     let lastFrameTime = -1;
     let sampledFocus = -1;
+    let sourceEpoch = 0;
+    let sampledSource = -1;
+    let sourcePaused = false;
     let consumedSample = false;
-    const mayUseResult = () => focused && sampledFocus === focusEpoch && inputFence.mayDeliver();
+    const mayUseResult = () => focused && sampledFocus === focusEpoch && sampledSource === sourceEpoch && inputFence.mayDeliver();
+    function pauseSource() {
+      if (video && Number.isFinite(video.currentTime) && video.currentTime >= 0) lastFrameTime = video.currentTime;
+      if (sourcePaused) return;
+      sourcePaused = true;
+      sourceEpoch++;
+      statistics.sourceUnavailable();
+      interruptTracking("source");
+      setProgress("waiting");
+    }
+    function onSourceWait() { if (focused && allowed()) pauseSource(); }
     const detector = createOfflineSceneHandSession<LocalRgbFrame>({
       allowed, cadence: "adaptive-local", detect: frame => worker.detect(frame),
       publish: (hands, delivery) => {
@@ -180,7 +193,9 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
         }
         // The stream can resize or rewind while inference is waiting on the worker.
         // Old landmarks must not extend an existing grab into the new frame space.
-        if (media.observe(video) !== "continuous") {
+        const continuity = media.observe(video);
+        if (video.readyState < 2 || continuity === "invalid") { pauseSource(); return; }
+        if (continuity === "changed") {
           lastFrameTime = video.currentTime;
           interruptTracking("source");
           setProgress("waiting");
@@ -231,6 +246,8 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
       detector.stop(); clearWake(); clearTimeout(stale); resetCallback.current?.(); control.reset(); sampler.close();
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("focus", onFocus);
+      video.removeEventListener("waiting", onSourceWait);
+      video.removeEventListener("emptied", onSourceWait);
     }, { once: true });
     if (!detector.start()) { stopTracking(); setGesture("unavailable"); return; }
     setGesture("live");
@@ -250,13 +267,12 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
       const duplicate = video.currentTime === lastFrameTime;
       const continuity = media.observe(video);
       try {
-        if (continuity !== "continuous") {
+        if (continuity === "changed") {
           interruptTracking("source");
           setProgress("waiting");
         }
-        if (continuity === "invalid") {
-          lastFrameTime = -1;
-          statistics.sourceUnavailable();
+        if (continuity === "invalid" || video.readyState < 2) {
+          pauseSource();
         } else if (!captureEpoch) {
           // Do not sample pixels while direct input owns the scene. Require a later video frame.
           lastFrameTime = video.currentTime;
@@ -264,6 +280,8 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
           const frame = sampler.sample(video);
           if (frame) {
             lastFrameTime = video.currentTime;
+            sourcePaused = false;
+            sampledSource = sourceEpoch;
             statistics.sourceSample(sampledAt, lastFrameTime);
             inputFence.recordCapture(captureEpoch);
             const preparedAt = performance.now();
@@ -275,7 +293,7 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
             const completedAt = performance.now();
             statistics.observe(sampledAt, preparedAt, completedAt, accepted);
             cadence.observe(completedAt - sampledAt, accepted);
-          } else { statistics.sourceUnavailable(); interruptTracking("source"); setProgress("waiting"); }
+          } else { pauseSource(); }
         } else { statistics.duplicate(); }
       } catch {
         if (allowed()) { stopTracking(); setGesture("unavailable"); }
@@ -305,6 +323,8 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
     }
     window.addEventListener("blur", onBlur);
     window.addEventListener("focus", onFocus);
+    video.addEventListener("waiting", onSourceWait);
+    video.addEventListener("emptied", onSourceWait);
     if (focused) scheduleTick(cadence.intervalMs());
     else setProgress("pointer");
   }

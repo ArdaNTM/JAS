@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import OfflineImageExamplePanel from "./OfflineImageExamplePanel";
 import MemoryReflectionPanel from "./MemoryReflectionPanel";
 import ActivationReadinessPanel from "./ActivationReadinessPanel";
 import { quarantineEvidence } from "./quarantineEvidence";
+import { evolutionReviewSnapshot, type EvolutionReviewSnapshot } from "./evolutionReviewSnapshot";
 import {
   getDiscoveryProposals, getVerifiedEvolutionPackages,
   getContinuousEvolutionStatus, setContinuousEvolution,
@@ -10,28 +11,9 @@ import {
   type DiscoveryProposal, type StaticEvolutionPackage,
 } from "../api/client";
 
-interface GoalGroup {
-  goal_id: string;
-  category: string;
-  evidence_count: number;
-  proposal_ids: string[];
-  requires_owner_review: boolean;
-}
-interface ReviewDraft {
-  draft_id: string;
-  source_sha256: string;
-  tool_name: string;
-  test_count: number;
-  status: string;
-  independent_attestation: false;
-  approval_granted: false;
-}
-interface GoalTree {
-  root_goal?: string;
-  groups?: GoalGroup[];
-  proposal_count?: number;
-  mode: string;
-  authorization_granted: boolean;
+interface ReviewRead {
+  controller: AbortController;
+  snapshot: EvolutionReviewSnapshot | null;
 }
 
 /**
@@ -41,9 +23,9 @@ interface GoalTree {
 export default function EvolutionReviewPanel() {
   const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [tree, setTree] = useState<GoalTree | null>(null);
-  const [drafts, setDrafts] = useState<ReviewDraft[]>([]);
-  const [message, setMessage] = useState("Evolution incelemesi yalnızca görüntüleme modundadır.");
+  const reviewRead = useRef<ReviewRead | null>(null);
+  const [snapshot, setSnapshot] = useState<EvolutionReviewSnapshot | null>(null);
+  const [message, setMessage] = useState("Gelişim incelemesi yalnızca görüntüleme modundadır.");
   const [exportNotice, setExportNotice] = useState("");
   const [discovered, setDiscovered] = useState<DiscoveryProposal[]>([]);
   const [continuous, setContinuous] = useState<ContinuousEvolutionStatus | null>(null);
@@ -97,47 +79,54 @@ export default function EvolutionReviewPanel() {
     };
   }, [refreshDiscovered, refreshContinuous]);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setExportNotice("");
-    void refreshDiscovered();
-    try {
-      const response = await fetch("/api/evolution/goals", {
-        method: "GET",
-        headers: { Accept: "application/json" },
-        cache: "no-store",
-      });
-      if (!response.ok) throw new Error("Evolution Core etkin değil / yetki gerekiyor (" + response.status + ")");
-      const result: GoalTree = await response.json();
-      if (result.authorization_granted) {
-        throw new Error("Beklenmeyen yetki bildirimi; güvenlik için inceleme kapatıldı.");
-      }
-      setTree(result);
-      // Read-only metadata: the HUD NEVER receives source, attestation keys,
-      // WebAuthn assertions, or an activation endpoint.
-      const pending = await fetch("/api/evolution/drafts", {
-        method: "GET", headers: { Accept: "application/json" }, cache: "no-store",
-      });
-      if (pending.ok) {
-        const payload: { items?: ReviewDraft[]; approval_granted?: boolean } = await pending.json();
-        if (payload.approval_granted) throw new Error("Unexpected authorization from review API");
-        setDrafts((payload.items ?? []).filter(d => !d.approval_granted).slice(0, 20));
-      } else {
-        setDrafts([]);
-      }
-      setMessage("Kaynak kanıtlı hedefler; yetkilendirme verilmedi.");
-    } catch (error) {
-      setTree(null);
-      setDrafts([]);
-      setMessage(error instanceof Error ? error.message : "Evolution durumuna erişilemedi");
-    } finally {
-      setLoading(false);
-    }
-  }, [refreshDiscovered]);
+  const retireReview = useCallback(() => {
+    const previous = reviewRead.current;
+    reviewRead.current = null;
+    previous?.controller.abort();
+  }, []);
+  useEffect(() => retireReview, [retireReview]);
 
+  const refresh = useCallback(async () => {
+    retireReview();
+    const read: ReviewRead = { controller: new AbortController(), snapshot: null };
+    reviewRead.current = read;
+    setLoading(true);
+    setSnapshot(null);
+    setExportNotice("");
+    try {
+      const options: RequestInit = { method: "GET", headers: { Accept: "application/json" },
+        cache: "no-store", signal: read.controller.signal };
+      const [goals, drafts] = await Promise.all([
+        fetch("/api/evolution/goals", options),
+        fetch("/api/evolution/drafts", options),
+      ]);
+      if (reviewRead.current !== read) return;
+      if (!goals.ok || !drafts.ok) {
+        setMessage("Hedef veya karantina verisi alınamadı. Yeniden denemek için incelemeyi kapatıp aç.");
+        return;
+      }
+      const payload = await Promise.all([goals.json(), drafts.json()]);
+      if (reviewRead.current !== read) return;
+      const verified = evolutionReviewSnapshot(...payload);
+      read.snapshot = verified;
+      setSnapshot(verified);
+      setMessage(verified.tree.mode === "disabled" && verified.draftsDisabled
+        ? "Hedef ve karantina incelemesi devre dışı."
+        : "Yalnızca inceleme verisi gösteriliyor. Bu kayıtlar yetki, test sonucu veya çalıştırma kanıtı değildir.");
+    } catch {
+      if (reviewRead.current !== read) return;
+      setSnapshot(null);
+      setMessage("Hedef ve karantina verisi doğrulanamadı. İnceleme özeti gösterilmedi.");
+    } finally {
+      if (reviewRead.current === read) setLoading(false);
+    }
+  }, [retireReview]);
+
+  const tree = snapshot?.tree;
+  const drafts = snapshot?.drafts ?? [];
   const evidence = quarantineEvidence(drafts);
   function downloadEvidence() {
-    if (loading || !evidence.drafts.length) return;
+    if (!snapshot || reviewRead.current?.snapshot !== snapshot || loading || !evidence.drafts.length) return;
     try {
       const file = new Blob([JSON.stringify(evidence, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(file);
@@ -193,7 +182,12 @@ export default function EvolutionReviewPanel() {
           aria-expanded={expanded}
           onClick={() => {
             setExpanded(!expanded);
-            if (!expanded) void refresh();
+            if (expanded) {
+              retireReview();
+              setLoading(false);
+              setSnapshot(null);
+              setExportNotice("");
+            } else void refresh();
           }}
           className="rounded border border-cyan-800 px-3 py-2 text-cyan-300 hover:border-cyan-400"
         >
@@ -209,7 +203,7 @@ export default function EvolutionReviewPanel() {
           {tree && (
             <>
               <div className="flex flex-wrap gap-4 text-cyan-300">
-                <span>Mod: {tree.mode}</span>
+                <span>Hedef incelemesi: {tree.mode === "disabled" ? "devre dışı" : "salt okunur"}</span>
                 <span>Öneri: {tree.proposal_count ?? 0}</span>
                 <span>Yetki: YOK</span>
               </div>
@@ -217,10 +211,10 @@ export default function EvolutionReviewPanel() {
                 <div key={group.goal_id} className="rounded border border-cyan-950 p-3">
                   <h3 className="text-cyan-200">{group.category} · {group.evidence_count} bulgu</h3>
                   <p className="mt-1 break-all text-[10px] text-slate-500">
-                    Proposal IDs: {group.proposal_ids.join(", ")}
+                    Öneri kimlikleri: {group.proposal_ids.join(", ")}
                   </p>
                   <p className="mt-2 text-amber-300">
-                    {group.requires_owner_review ? "Local Owner incelemesi gerekli" : "İnceleme bekleniyor"}
+                    Yerel sahip incelemesi gerekli
                   </p>
                 </div>
               ))}
@@ -267,6 +261,7 @@ export default function EvolutionReviewPanel() {
               ))}
             </div>
           )}
+          {snapshot?.draftsDisabled && <p>Karantina incelemesi devre dışı.</p>}
           {drafts.length > 0 && (
             <div className="space-y-3 border-t border-cyan-950 pt-4">
               <h3 className="text-amber-300">KARANTİNA / OWNER REVIEW BEKLİYOR</h3>
@@ -281,7 +276,7 @@ export default function EvolutionReviewPanel() {
                     SHA-256: {draft.source_sha256}
                   </p>
                   <p className="text-amber-300">
-                    Onay: YOK · Bağımsız attestation: YOK · Durum: {draft.status}
+                    Onay: yok · Bağımsız doğrulama: yok · Durum: yerel sahip incelemesi bekleniyor
                   </p>
                 </div>
               ))}
