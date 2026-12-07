@@ -207,23 +207,22 @@ export default function HudOverlay() {
       }
       const regions = Array.isArray(result.regions) ? result.regions.filter(region =>
         region && region.verified === false && region.source === "model_estimate" &&
+        typeof region.label === "string" && region.label.trim().length > 0 &&
         [region.x, region.y, region.width, region.height].every(value =>
           typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1) &&
+        region.width > 0 && region.height > 0 &&
         region.x + region.width <= 1.001 && region.y + region.height <= 1.001
-      ).slice(0, 8) : [];
+      ).slice(0, 8).map(region => ({ ...region, label: region.label.trim().slice(0, 80) })) : [];
       await window.auraDesktop?.hudSetRegions?.(regions);
-      if (regions.length) {
-        for (const item of regions) {
-          await window.auraDesktop?.hudPublishPanel?.({
-            title: item.label, kind: "vision · unverified", copy: result.description.slice(0, 4000),
-          });
-        }
-      } else {
-        await window.auraDesktop?.hudPublishPanel?.({
-          title: "Yerel ekran incelemesi", kind: "vision",
-          copy: result.description.slice(0, 4000),
-        });
-      }
+      if (usable && trustedRef.current?.token !== usable.token) return;
+      const title = regions.length
+        ? `Yerel ekran incelemesi · ${regions.length} bölge tahmini`
+        : "Yerel ekran incelemesi";
+      // One screen read consumes one panel. Overlay markers carry the individual
+      // region labels, not another copy of the complete screen description.
+      await window.auraDesktop?.hudPublishPanel?.({
+        title, kind: "vision", copy: result.description.slice(0, 4000),
+      });
     } catch (cause) {
       if (usable && trustedRef.current?.token !== usable.token) return;
       setError(hudActionError("screen", cause));

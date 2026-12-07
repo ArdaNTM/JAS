@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T02:05:57.195576+00:00",
-  "git_commit": "fb922651cb262977ff7da0812b4935c5aaa4a16b",
+  "generated_at": "2026-12-07T03:35:46.345910+00:00",
+  "git_commit": "efdee78078f7b8f43634eb4f1e683bdb13164b9e",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:5b328fb31c1fb5e011e504e9fd2625ca0dee67e0cb3fc4a7a221fedf2d51f667",
+  "release_digest": "sha256:e81015589ddcedec0092548884d1f0c3503eb8c5aa663736dd382a11c14cb9f9",
   "file_count": 743,
   "files": [
     {
@@ -730,7 +730,7 @@
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "db9ef39e7e2fbe2c82107c19797a44bf5f1de04f1dabba44ba675fc095481760"
+      "sha256": "bd58c2ef62950e01ab62c720b488d8b233fa8a8d54308631bd8d3442099d9cfe"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
