@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Mapping
 
 from mcp.client.stdio import StdioServerParameters
 from aura_core.kernel.capabilities import CapabilityCategory, CapabilityDefinition, LatencyClass, ProviderType, QualityClass
@@ -15,7 +16,10 @@ from aura_core.tts.config import KokoroMCPConfig
 logger = logging.getLogger(__name__)
 
 
-async def register_kokoro_mcp(*, config: KokoroMCPConfig, services, providers, capabilities, tools: MCPToolRegistry):
+async def register_kokoro_mcp(
+    *, config: KokoroMCPConfig, services, providers, capabilities,
+    tools: MCPToolRegistry, environment: Mapping[str, str] | None = None,
+):
     # The SDK timeout is numeric seconds. Discover the tool before publishing
     # any registry entry, so a failed handshake cannot advertise speech.
     connection = MCPConnection(read_timeout_seconds=15.0)
@@ -25,13 +29,9 @@ async def register_kokoro_mcp(*, config: KokoroMCPConfig, services, providers, c
         await connection.connect_stdio(StdioServerParameters(
             command=config.command,
             args=list(config.args),
-            env={
-                **os.environ,
-                "TEMP": r"D:\AURA\JAS\.tmp",
-                "TMP": r"D:\AURA\JAS\.tmp",
-                "HF_HOME": r"D:\AURA\JAS\.cache\huggingface",
-                "XDG_CACHE_HOME": r"D:\AURA\JAS\.cache\xdg",
-            },
+            # The launcher owns temp/cache placement. Never substitute paths
+            # from a different AURA installation on the provider's behalf.
+            env=dict(os.environ if environment is None else environment),
         ))
         provider = MCPProvider(connection)
         discovered = await provider.list_tools()

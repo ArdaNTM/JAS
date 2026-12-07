@@ -18,6 +18,12 @@ class KokoroMCPConfig:
     args: tuple[str, ...] = ()
 
     @classmethod
+    def bundled_piper(cls) -> "KokoroMCPConfig":
+        """The isolated voice profile never launches a configured command override."""
+        script = Path(__file__).resolve().parents[3] / "scripts" / "piper_tts_mcp.py"
+        return cls(provider_id="tts.piper", service_name="piper-local-tts", args=(str(script),))
+
+    @classmethod
     def from_env(cls) -> "KokoroMCPConfig":
         provider = os.getenv("AURA_TTS_PROVIDER", "kokoro").strip().lower()
         if provider not in {"kokoro", "piper"}:

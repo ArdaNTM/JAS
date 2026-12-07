@@ -1035,12 +1035,71 @@ def build_app() -> FastAPI:
             None,
         )
 
+        def install_local_speech_policy():
+            kernel.permission_engine.add_policy(
+                PermissionPolicy(
+                    policy_id="local-user:speech.synthesize:local_default",
+                    policy_version="1.0.0",
+                    principal_id="local_owner",
+                    capability_id="speech.synthesize",
+                    operation_id="speech.synthesize",
+                    resource_scope="local_default",
+                    authorization_level=AuthorizationLevel.EXECUTE,
+                    decision=AuthorizationDecision.ALLOW,
+                )
+            )
+
+        async def start_speech_provider(config, **kwargs):
+            # A broken optional local voice must not take down tasks or STT.
+            app.state.tts_startup_available = False
+            try:
+                provider = await register_kokoro_mcp(
+                    config=config,
+                    services=kernel.service_registry,
+                    providers=kernel.provider_registry,
+                    capabilities=kernel.capability_registry,
+                    tools=tts_tools,
+                    **kwargs,
+                )
+            except Exception:
+                logger.exception("Local TTS startup failed; continuing with TTS degraded")
+                return None
+            report_mcp_healthy(config)
+            app.state.tts_startup_available = True
+            return provider
+
         # Diagnostic/API tests exercise the composed Kernel without spawning
         # external stdio processes. Production keeps providers enabled unless
         # this explicit test/deployment switch is set.
         if os.getenv("AURA_DISABLE_EXTERNAL_PROVIDERS", "0") == "1":
             local_evolution = getattr(_app.state, "evolution_review", None)
             try:
+                # Only this explicit, validated local voice profile permits a
+                # stdio child here. Keep research, filesystem and the ongoing
+                # microphone/session pipeline disabled in this deployment.
+                if (
+                    offline_voice_config is not None
+                    and os.getenv("AURA_ISOLATED_PIPER_REPLY_ENABLED", "0") == "1"
+                ):
+                    # Preserve launcher isolation, not Core auth credentials
+                    # or unrelated provider configuration, in the Piper child.
+                    voice_keys = (
+                        "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+                        "TEMP", "TMP", "TMPDIR", "HF_HOME", "XDG_CACHE_HOME", "PYTHONPATH",
+                        "AURA_PIPER_LENGTH_SCALE", "AURA_PIPER_NOISE_SCALE", "AURA_PIPER_NOISE_W_SCALE",
+                    )
+                    voice_environment = {
+                        **{key: os.environ[key] for key in voice_keys if key in os.environ},
+                        "AURA_PIPER_MODEL_PATH": offline_voice_config.piper_model_path,
+                        "AURA_PIPER_CONFIG_PATH": offline_voice_config.piper_config_path,
+                        "PYTHONDONTWRITEBYTECODE": "1",
+                        "HF_HUB_OFFLINE": "1",
+                    }
+                    kokoro_provider = await start_speech_provider(
+                        KokoroMCPConfig.bundled_piper(), environment=voice_environment,
+                    )
+                    if kokoro_provider is not None:
+                        install_local_speech_policy()
                 # Review is independently opted-in and does not start MCP.
                 if local_evolution is not None:
                     local_evolution.start()
@@ -1051,6 +1110,11 @@ def build_app() -> FastAPI:
                         await local_evolution.stop()
                     except Exception:
                         logger.exception("Local evolution review shutdown failed")
+                if kokoro_provider is not None:
+                    try:
+                        await kokoro_provider.close()
+                    except Exception:
+                        logger.exception("Local Piper provider shutdown failed")
                 reflection_service.close()
                 app.state.reflection_plan_unsubscribe()
                 for store in reversed(startup_stores):
@@ -1081,22 +1145,7 @@ def build_app() -> FastAPI:
             )
             report_mcp_healthy(research_config)
 
-            # Speech is optional; a broken local model/SDK handshake must
-            # not take down tasks, STT, research or the HTTP control plane.
-            app.state.tts_startup_available = False
-            try:
-                kokoro_provider = await register_kokoro_mcp(
-                    config=kokoro_config,
-                    services=kernel.service_registry,
-                    providers=kernel.provider_registry,
-                    capabilities=kernel.capability_registry,
-                    tools=tts_tools,
-                )
-            except Exception:
-                logger.exception("Local TTS startup failed; continuing with TTS degraded")
-            else:
-                report_mcp_healthy(kokoro_config)
-                app.state.tts_startup_available = True
+            kokoro_provider = await start_speech_provider(kokoro_config)
 
             filesystem_provider = await register_local_filesystem_mcp(
                 config=filesystem_config,
@@ -1176,18 +1225,7 @@ def build_app() -> FastAPI:
                 kernel.permission_engine,
                 research_config,
             )
-            kernel.permission_engine.add_policy(
-                PermissionPolicy(
-                    policy_id="local-user:speech.synthesize:local_default",
-                    policy_version="1.0.0",
-                    principal_id="local_owner",
-                    capability_id="speech.synthesize",
-                    operation_id="speech.synthesize",
-                    resource_scope="local_default",
-                    authorization_level=AuthorizationLevel.EXECUTE,
-                    decision=AuthorizationDecision.ALLOW,
-                )
-            )
+            install_local_speech_policy()
 
             # Local filesystem reads are limited to the registered test-data capability.
             # MCPGateway still enforces this policy before any provider tool invocation.
