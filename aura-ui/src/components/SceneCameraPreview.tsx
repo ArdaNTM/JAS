@@ -6,7 +6,7 @@ import { createOfflineSceneHandSession } from "../spatial/offlineSceneHandSessio
 import { createLiveSceneGrab, createLiveSceneZoom, createGestureFrameSampler, SCENE_GRAB_SENSITIVITIES, type SceneGrabSensitivity, type LiveHandProgress, type LocalRgbFrame, type SceneHandCursor } from "../spatial/liveSceneHand";
 import { createSceneHandCadence } from "../spatial/sceneHandCadence";
 import { createSceneMediaContinuity } from "../spatial/sceneMediaContinuity";
-import { waitForFreshSceneFrame } from "../spatial/sceneFreshVideoFrame";
+import { hasFreshSceneFrame, waitForFreshSceneFrame } from "../spatial/sceneFreshVideoFrame";
 import { SCENE_HAND_STALE_MS } from "../spatial/sceneDetectorSession";
 import { createSceneHandOutcomeWindow, type SceneHandContinuityReset } from "../spatial/sceneHandOutcomeWindow";
 import { createSceneHandInputFence } from "../spatial/sceneInputOwnership";
@@ -240,10 +240,11 @@ export default function SceneCameraPreview({ onGesture, onZoom, onCursor, onGest
       }
       const remaining = cadence.delayAfter(now - sampledAt);
       if (duplicate) {
+        const baseline = { currentTime: lastFrameTime, videoWidth: video.videoWidth, videoHeight: video.videoHeight };
         cancelFrameWait = waitForFreshSceneFrame(video, remaining, () => {
           cancelFrameWait = undefined;
           void tick();
-        });
+        }, undefined, () => hasFreshSceneFrame(video, baseline));
       } else {
         timer = setTimeout(() => { void tick(); }, remaining);
       }
