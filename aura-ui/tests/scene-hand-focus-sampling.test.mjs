@@ -30,7 +30,10 @@ function mountCamera() {
     const clearTimeout = id => scheduled.delete(id);
     let clock = 0, owns = true;
     const performance = { now: () => clock };
-    const video = { srcObject: {}, currentTime: 0, videoWidth: 640, videoHeight: 480 };
+    const mediaListeners = new Map();
+    const video = { srcObject: {}, currentTime: 0, videoWidth: 640, videoHeight: 480, readyState: 4,
+      addEventListener(type, cb) { mediaListeners.set(type, cb); },
+      removeEventListener(type, cb) { if (mediaListeners.get(type) === cb) mediaListeners.delete(type); } };
     const ref = { current: video }, callback = { current() {} }, tracking = { current: null };
     const zoomCallback = {}, cursorCallback = {}, resetCallback = {};
     const handInputEpoch = { current: () => focused && owns ? epoch : null };
@@ -67,6 +70,8 @@ function mountCamera() {
       frame(time, width = video.videoWidth, height = video.videoHeight) {
         video.currentTime = time; video.videoWidth = width; video.videoHeight = height;
       },
+      mediaState(state, event) { video.readyState = state; mediaListeners.get(event)?.(); },
+      mediaListeners: () => mediaListeners.size,
       fresh() { const cb = frames.values().next().value; frames.delete(cb); cb(); },
       complete() { pending(); },
       metrics: () => ({ sourceResets: [...sourceResets], results: [...results], cadenceResults: [...cadenceResults] }),
@@ -192,5 +197,68 @@ test("foreground cadence excludes deliberate pauses but retains real elapsed gap
   assert.equal(measurement.source.sampled, 5);
   assert.deepEqual([measurement.gapP95Ms, measurement.source.captureGapP95Ms, measurement.source.videoGapP95Ms], [200, 200, 200]);
   assert.equal(measurement.p95Ms, 20);
+  fixture.stopTracking();
+});
+
+test("an outage entirely inside pending inference rejects the old result and waits for a new frame", async () => {
+  const fixture = mountCamera();
+  await fixture.startTracking();
+  fixture.clock(100);
+  fixture.tick(1);
+  fixture.clock(120);
+  fixture.mediaState(1, "waiting");
+  fixture.mediaState(1, "emptied");
+  assert.equal(fixture.status().phase, "waiting");
+  fixture.mediaState(4); // Ready again before the worker replies; old result still cannot return.
+  fixture.complete();
+  await Promise.resolve();
+  assert.equal(fixture.status().applied, 0);
+  assert.equal(fixture.timing().source.unavailable, 1, "a single outage is counted once");
+  fixture.clock(185);
+  fixture.tick(1);
+  assert.equal(fixture.status().offered, 1, "the image retained through recovery is not a new inference");
+  fixture.clock(205);
+  fixture.frame(1.05);
+  fixture.fresh();
+  fixture.clock(220);
+  fixture.complete();
+  await Promise.resolve();
+  assert.deepEqual(fixture.status().cap, [1, 1.05]);
+  assert.deepEqual(fixture.metrics().results, [false, true]);
+  assert.equal(fixture.status().applied, 1);
+  assert.equal(fixture.timing().source.sampled, 2);
+  assert.equal(fixture.timing().p95Ms, 15);
+  fixture.stopTracking();
+  assert.equal(fixture.mediaListeners(), 0);
+  fixture.mediaState(1, "waiting");
+  assert.equal(fixture.timing().source.unavailable, 1, "late callback cannot affect the stopped session");
+});
+
+test("readiness loss without a media event neither copies frames nor accepts a pending result", async () => {
+  const fixture = mountCamera();
+  await fixture.startTracking();
+  fixture.clock(100);
+  fixture.tick(1);
+  fixture.clock(120);
+  fixture.mediaState(1);
+  fixture.complete();
+  await Promise.resolve();
+  assert.equal(fixture.status().applied, 0);
+  fixture.clock(200);
+  fixture.tick(1.1);
+  assert.deepEqual(fixture.status().cap, [1]);
+  fixture.mediaState(4);
+  fixture.clock(280);
+  fixture.tick(1.1);
+  assert.deepEqual(fixture.status().cap, [1], "the latest held image still cannot be used");
+  fixture.clock(300);
+  fixture.frame(1.2);
+  fixture.fresh();
+  fixture.clock(315);
+  fixture.complete();
+  await Promise.resolve();
+  assert.equal(fixture.status().applied, 1);
+  assert.equal(fixture.timing().source.unavailable, 1);
+  assert.equal(fixture.timing().p95Ms, 15);
   fixture.stopTracking();
 });

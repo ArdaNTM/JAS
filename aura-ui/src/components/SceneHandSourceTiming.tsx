@@ -4,7 +4,7 @@ export function SceneHandSourceTiming({ source }: {
   source: ReturnType<ReturnType<typeof createSceneHandTiming>["snapshot"]>["source"];
 }) {
   return <>
-    <div><dt>Alınan / alınamayan örnek (oturum)</dt><dd>{source.sampled} / {source.unavailable}</dd></div>
+    <div><dt>Alınan kare / kamera kesintisi (oturum)</dt><dd>{source.sampled} / {source.unavailable}</dd></div>
     <div><dt>Örnekler arası uygulama süresi (p95)</dt><dd>{source.captureGapP95Ms ?? "—"} ms</dd></div>
     <div><dt>Seçilen karelerin video zamanı farkı (p95)</dt><dd>{source.videoGapP95Ms ?? "—"} ms</dd></div>
     {source.videoResets > 0 && <div>
