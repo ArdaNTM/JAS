@@ -6,7 +6,7 @@ import {
   ANCHOR_RESIZE_AXES, anchorFromAppliedFaceGap, applyPrimitivePlan, emptyPlanHistory, makePrimitivePlan, primitiveColor, primitivePartId, reviewPrimitiveAnchoredResize, reviewPrimitiveAxisOffset, reviewPrimitiveBaseRow, reviewPrimitiveDuplicate, PRIMITIVE_AXES, reviewPrimitiveFaceGap, reviewPrimitiveMirrorCopy, reviewPrimitivePart, reviewPrimitivePlan, undoPrimitivePlan,
   type MirrorCopyReview, type AxisOffsetReview, type AnchorResizeReview, type FaceGapReview, type BaseRowReview, type PlanHistory, type PlanReview, type PrimitivePlan,
 } from "../spatial/localPrimitivePlan";
-import { previewScopedPrimitiveVoicePart, parsePrimitiveFaceGapText, type ScopedFaceGapText, type ScopedPrimitiveVoicePart } from "../spatial/primitiveVoicePlan";
+import { previewScopedPrimitiveVoicePart, parsePrimitiveFaceGapText, parsePrimitiveAxisOffsetText, type ScopedAxisOffsetText, type ScopedFaceGapText, type ScopedPrimitiveVoicePart } from "../spatial/primitiveVoicePlan";
 import { scopeViewportEditTarget, viewportEditPart, type PrimitiveEditTarget } from "../spatial/primitiveViewportPick";
 import { encodePrimitivePlanHistory, encodePrimitivePlanProject, MAX_PORTABLE_UNDO, readPrimitivePlanProject } from "../spatial/primitivePlanProject";
 
@@ -58,9 +58,10 @@ function downloadLocalCopy(blob: Blob, name: string) {
   } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
 }
 
-export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed, blocked = false, appliedHistory, onHistoryChange, voicePart, onVoicePartUsed, faceGapText, onFaceGapTextUsed }: {
+export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed, blocked = false, appliedHistory, onHistoryChange, voicePart, onVoicePartUsed, faceGapText, onFaceGapTextUsed, axisOffsetText, onAxisOffsetTextUsed }: {
   voiceInput?: string | null; onVoiceInputUsed?: (input: string) => void; blocked?: boolean;
   appliedHistory?: PlanHistory; onHistoryChange?: (history: PlanHistory) => void;
+  axisOffsetText?: ScopedAxisOffsetText | null; onAxisOffsetTextUsed?: (draft: ScopedAxisOffsetText) => void;
   faceGapText?: ScopedFaceGapText | null; onFaceGapTextUsed?: (draft: ScopedFaceGapText) => void;
   voicePart?: ScopedPrimitiveVoicePart | null; onVoicePartUsed?: (input: ScopedPrimitiveVoicePart) => void;
 }) {
@@ -76,6 +77,8 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
   const [offsetDraft, setOffsetDraft] = useState<{ target: PrimitiveEditTarget; values: typeof EMPTY_OFFSET } | null>(null);
   const offset = editTarget && offsetDraft?.target === editTarget ? offsetDraft.values : EMPTY_OFFSET;
   const offsetApply = useRef<PlanReview | null>(null);
+  const [localAxisText, setLocalAxisText] = useState<ScopedAxisOffsetText | null>(null);
+  const axisTextScope = useRef<{ draft: ScopedAxisOffsetText; target: PrimitiveEditTarget } | null>(null);
   const [mirrorDraft, setMirrorDraft] = useState<{ target: PrimitiveEditTarget; values: typeof EMPTY_MIRROR } | null>(null);
   const mirror = editTarget && mirrorDraft?.target === editTarget ? mirrorDraft.values : EMPTY_MIRROR;
   const mirrorApply = useRef<PlanReview | null>(null);
@@ -118,7 +121,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
 
   useLayoutEffect(() => {
     if (!visible || blocked) {
-      setAnchorDraft(null); setMirrorDraft(null); setOffsetDraft(null);
+      setAnchorDraft(null); setMirrorDraft(null); setOffsetDraft(null); setLocalAxisText(null);
       setFaceGapDraft(null); setLocalGapText(null); setGapAnchor(null);
       setReview(current => current?.source === "alignment" || current?.source === "anchor-resize" || current?.source === "face-gap" || current?.source === "mirror-copy" || current?.source === "axis-offset" ? null : current);
     }
@@ -217,6 +220,31 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     onFaceGapTextUsed(faceGapText);
   }, [faceGapText, onFaceGapTextUsed, visible, blocked, history]);
 
+  useEffect(() => {
+    if (!axisOffsetText || !onAxisOffsetTextUsed || !visible) return;
+    if (!blocked && axisOffsetText.base === history && parsePrimitiveAxisOffsetText(axisOffsetText.text)) {
+      cancelProjectRead(); setReview(null); setLocalAxisText(axisOffsetText); setNotice("");
+    } else setNotice("Ses metni artık bu kompozisyona ait değil; taşıma önerisi oluşturulmadı.");
+    onAxisOffsetTextUsed(axisOffsetText);
+  }, [axisOffsetText, onAxisOffsetTextUsed, visible, blocked, history]);
+
+  useLayoutEffect(() => {
+    axisTextScope.current = visible && !blocked && !busy && !reading && partId && editTarget
+      && localAxisText?.base === history ? { draft: localAxisText, target: editTarget } : null;
+    return () => { axisTextScope.current = null; };
+  }, [visible, blocked, busy, reading, history, partId, editTarget, localAxisText]);
+
+  function previewOffset(axis: string, amount: string) {
+    if (!visible || blocked || busy || reading || !partId) return;
+    offsetApply.current = null;
+    const result = reviewPrimitiveAxisOffset(history, partId, axis, amount);
+    setReview(result.kind === "ready" ? { source: "axis-offset", plan: result.plan, details: result } : null);
+    setNotice(result.kind === "ready" ? "" : result.kind === "unchanged" ? "Sıfır kaydırma parçayı taşımaz."
+      : result.kind === "bounds" ? "Yeni merkez ±250 mm sınırını aşıyor."
+      : result.kind === "overlap" ? "Yeni konumda parçanın dış sınırları başka bir parçayla çakışıyor."
+      : "Eksen seç ve en fazla iki ondalık basamakla bir kaydırma gir.");
+  }
+
   const reviewingOnePart = review?.source === "part" || review?.source === "voice-part";
   const canApply = !blocked && review?.plan.base === history
     && ((review.source !== "alignment" && review.source !== "anchor-resize" && review.source !== "face-gap" && review.source !== "mirror-copy" && review.source !== "axis-offset") || (visible && !busy && !reading))
@@ -272,7 +300,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
     setEditTarget(selection ? scopeViewportEditTarget(next, { kind: "part", id: selection }) : null);
     setCopyDraft(null);
     setMirrorDraft(null);
-    setOffsetDraft(null);
+    setOffsetDraft(null); axisTextScope.current = null; setLocalAxisText(null);
     setAnchorDraft(null);
     setGapAnchor(null);
     setFaceGapDraft(null);
@@ -443,7 +471,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
         <legend>Tek parçayı düzenle</legend>
         <label className="block">Düzenlenecek parça
           <select className="block" value={partId} onChange={event => {
-            offsetApply.current = null; mirrorApply.current = null; cancelProjectRead(); setEditTarget(scopeViewportEditTarget(history, { kind: "part", id: event.currentTarget.value })); setPartCommand("");
+            offsetApply.current = null; axisTextScope.current = null; mirrorApply.current = null; cancelProjectRead(); setEditTarget(scopeViewportEditTarget(history, { kind: "part", id: event.currentTarget.value })); setPartCommand("");
             setReview(null); setNotice("");
           }}>
             <option value="">Parça seç</option>
@@ -453,23 +481,35 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
           </select>
         </label>
         <label className="block">Türkçe parça düzenleme komutu
-          <input className="block w-full" type="text" maxLength={64} ref={editInput} value={partId ? partCommand : ""}
+          <input className="block w-full" type="text" maxLength={120} ref={editInput} value={partId ? partCommand : ""}
             disabled={!partId} onChange={event => {
-              cancelProjectRead(); setPartCommand(event.currentTarget.value); setReview(null); setNotice("");
+              offsetApply.current = null; cancelProjectRead(); setPartCommand(event.currentTarget.value); setReview(null); setNotice("");
             }} />
         </label>
         <p>Örnek: “yüksekliğini 25 mm yap” veya “x merkezini -7,25 mm yap”. Kutu için genişlik, yükseklik ve derinlik;
           silindir için çap ve yükseklik kullanılabilir. Konumu tek adımda değiştirmek için “merkezini 30,25 × 30 × -0,5 mm yap” yaz.
-          X, Y, Z sırası kullanılır; yalnız son konumun dış sınırları denetlenir, hareket yolu hesaplanmaz.</p>
+          Bağıl taşıma için “seçili parçayı X ekseninde eksi üç virgül on yedi milimetre kaydır” yaz. X, Y, Z sırası kullanılır; yalnız son konumun dış sınırları denetlenir, hareket yolu hesaplanmaz.</p>
         <p>Sesle düzenlemek için paneli kapat, örneğin “İkinci parçanın genişliğini otuz sekiz virgül beş milimetre yap” ya da “Birinci parçanın merkezini otuz virgül yirmi beş çarpı otuz çarpı eksi sıfır virgül beş milimetre yap” de.
           Ses metnini kontrol edip değişikliği önizle. Bu oturumda uygulanan kompozisyon panel kapanınca korunur.</p>
         <button type="button" className="astral-pill" disabled={!partId || !partCommand.trim()} onClick={() => {
           if (blocked) return;
           cancelProjectRead();
+          const relative = parsePrimitiveAxisOffsetText(partCommand);
+          if (relative) { previewOffset(relative.axis, relative.distance); return; }
           const plan = reviewPrimitivePart(history, partId, partCommand);
           setReview(plan ? { plan, source: "part" } : null);
           setNotice(plan ? "" : "Bu değişiklik önizlenemedi. Komutu, sınırları ve diğer parçalarla çakışmayı kontrol et.");
         }}>Parça değişikliğini önizle</button>
+        {localAxisText?.base === history && <div>
+          <p>İncelenen ses metni: {localAxisText.text} Bu metin henüz uygulanmadı. Taşınacak parçayı seç ve önizle.</p>
+          <button type="button" className="astral-pill" disabled={!partId || !visible || blocked || busy || reading} onClick={() => {
+            if (axisTextScope.current?.draft !== localAxisText || axisTextScope.current.target !== editTarget) return;
+            const relative = parsePrimitiveAxisOffsetText(localAxisText.text);
+            if (!relative) return;
+            axisTextScope.current = null; setLocalAxisText(null);
+            previewOffset(relative.axis, relative.distance);
+          }}>Seçili parçanın sesli taşımasını önizle</button>
+        </div>}
         {partId && <fieldset disabled={blocked || !visible || busy || reading}>
           <legend>Parçayı bir eksen boyunca taşı</legend>
           <p>Mevcut merkezden itibaren kaydırma gir. Örneğin −12,35 mm seçilen eksenin eksi yönüne taşır.
@@ -486,14 +526,7 @@ export default function LocalPrimitivePlan({ voiceInput = null, onVoiceInputUsed
           </label>
           <button type="button" className="astral-pill" disabled={!offset.axis || !offset.distance.trim()}
             onClick={() => {
-              if (!visible || blocked || busy || reading) return;
-              offsetApply.current = null;
-              const result = reviewPrimitiveAxisOffset(history, partId, offset.axis, offset.distance);
-              setReview(result.kind === "ready" ? { source: "axis-offset", plan: result.plan, details: result } : null);
-              setNotice(result.kind === "ready" ? "" : result.kind === "unchanged" ? "Sıfır kaydırma parçayı taşımaz."
-                : result.kind === "bounds" ? "Yeni merkez ±250 mm sınırını aşıyor."
-                : result.kind === "overlap" ? "Yeni konumda parçanın dış sınırları başka bir parçayla çakışıyor."
-                : "Eksen seç ve en fazla iki ondalık basamakla bir kaydırma gir.");
+              previewOffset(offset.axis, offset.distance);
             }}>Taşımayı önizle</button>
           {(offset.axis || offset.distance) && <button type="button" className="astral-pill" onClick={() => {
             offsetApply.current = null; setOffsetDraft(null); setNotice("");

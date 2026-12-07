@@ -44,10 +44,19 @@ test("actual Turkish review offers a separate part preview only when applied con
     assert.doesNotMatch(renderToStaticMarkup(createElement(Review, { ...props, primitiveRevisionBase: null })), />Parça değişikliğini önizle</);
     assert.match(renderToStaticMarkup(createElement(Review, { ...props, primitiveRevisionBase: scene, blocked: true })),
       /disabled="">Parça değişikliğini önizle/);
+    const relative = { ...props, pending: { text: "Seçili parçayı X ekseninde eksi üç virgül on yedi milimetre kaydır", source: "microphone" },
+      onAxisOffsetText: () => assert.fail("render may not apply a draft") };
+    assert.match(renderToStaticMarkup(createElement(Review, { ...relative, primitiveRevisionBase: scene })),
+      />Eksen kaydırma metnini 3B düzenleyiciye al<\//);
+    assert.doesNotMatch(renderToStaticMarkup(createElement(Review, { ...relative, primitiveRevisionBase: null })),
+      />Eksen kaydırma metnini 3B düzenleyiciye al<\//);
+    assert.match(renderToStaticMarkup(createElement(Review, { ...relative, primitiveRevisionBase: scene, blocked: true })),
+      /disabled="">Eksen kaydırma metnini 3B düzenleyiciye al/);
+    const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+    assert.match(app, /onAxisOffsetText=\{draft => \{\s*if \(!voiceReview \|\| blocked \|\| drawer \|\| voiceReview\.primitiveBase !== draft\.base\s*\|\| primitiveHistoryRef\.current !== draft\.base \|\| !parsePrimitiveAxisOffsetText\(draft\.text\)\) return;/);
     const plan = readFileSync(new URL("../src/components/LocalPrimitivePlan.tsx", import.meta.url), "utf8");
     assert.match(plan, /review.partId === partId/);
     assert.match(plan, /if \(canApply\) commit\(applyPrimitivePlan/);
-    const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
     assert.match(app, /primitiveHistoryRef.current !== draft.base/);
   } finally { await server.close(); }
 });
