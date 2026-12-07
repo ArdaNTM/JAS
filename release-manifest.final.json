@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-06T23:04:53.724858+00:00",
-  "git_commit": "25ba35610e2d1d903d49eaf8134a5654a50193dd",
+  "generated_at": "2026-12-07T00:05:47.019418+00:00",
+  "git_commit": "50db22fdf312f9ecde08eab74762e53ab92f6567",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:546f9742988cbe21ff9c8a1857037a7e26e97402b176047bb3b810b663574d3a",
-  "file_count": 683,
+  "release_digest": "sha256:106b0edcf68f4ca0f22c929fd19f546c19614864a4581b4f7f8758befe813eea",
+  "file_count": 684,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "067438f5b0e86dc41cdd9f27c0d241aaff84ca84e28408db66290bf8b14ca230"
+      "sha256": "b58ed0647e79f02603b287a090a0bf2689cd2b6ae220b7fa16b398043b9cff32"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -283,6 +283,10 @@
     {
       "path": "aura-ui/src/components/EnvelopePedestalCheck.tsx",
       "sha256": "6ff81167b3562400c9c0c3e615043ffabd0335057412fce30b39b57a69876358"
+    },
+    {
+      "path": "aura-ui/src/components/EvolutionQuickStatus.tsx",
+      "sha256": "55348275d54b42d15cbc8daaf14ce6810e05d6b40190bddde4181e610bc0bbae"
     },
     {
       "path": "aura-ui/src/components/EvolutionReviewPanel.tsx",
@@ -622,11 +626,11 @@
     },
     {
       "path": "aura-ui/src/hud.css",
-      "sha256": "7fa4e0c2f297c2d5b2037f39db26c8902e84c436a0327b17776e0498d02adb2b"
+      "sha256": "5e654aa1c2a34d34d5706ca0d88d9882a49ecac95f79e779b7e385faeac68342"
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "fddbc4e69ced988b797d1a6b27fd85c51b7de2a148145be47cc08c5d1c91872d"
+      "sha256": "81d57c41152ca76848b8636cc67a7a76303651b234c52aef204f2ef2c82959fe"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",

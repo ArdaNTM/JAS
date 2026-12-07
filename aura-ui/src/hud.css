@@ -67,7 +67,7 @@ html:has(.hud-root),body:has(.hud-root),body:has(.hud-root) #root {
 /* Pack 4: real local 3D modes stay inside the click-through HUD viewport. */
 .hud-hologram { position:relative; height:100%; overflow:hidden; }
 .hud-hologram > div { width:100%; max-width:none; }
-.hud-hologram [aria-label^="Interactive 3D visualization"] {
+.hud-hologram .astral-hologram-viewport {
   height:164px !important;
   width:100%;
   border-radius:0;
