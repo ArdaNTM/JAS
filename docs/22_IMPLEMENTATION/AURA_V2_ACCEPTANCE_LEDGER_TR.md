@@ -297,3 +297,9 @@ Otomatik kanıt: üç ayrı GLB yeniden açılır; +15° X dönüşü, değişme
 Yalnız hizalı, ortak ölçekte ön/yan/üst, saydam zeminli ve tam opak silüetleri kullanır; kullanıcı mm/piksel değerini girer. Her dolu hücre üç görünüşte de bulunur ve sonuç üç silüeti yeniden üretemiyorsa oluşturulmaz. Bu azami ortak hacim, görünmeyen boşlukları ve yüzeyleri doğrulamaz. Ayrı onayla katmanları incelenebilir, yükseklik sınırı değiştirilebilir ve GLB alınabilir. Kırpma isteğe bağlı bir tasarım değişikliğidir; üç kaynak maskeyi değiştirmez.
 
 Sentetik L yazı maketinde 2,5 mm/piksel: 12 hücre ve 187,5 mm³; üst katman kesiminden sonra 8 hücre ve 125 mm³. Model kutuyu doldurmaz. Ölçüler üç ayrı gerçek GLB yeniden açılarak doğrulandı. Canlı Windows ve gerçek fotoğraf geometrisi denenmedi; imalat/baskı doğrulaması değildir.
+
+### Düzenlenebilir silüet projesi (ES-093)
+
+Açık hacmin üç ikili kaynak silüeti, ortak piksel ölçüsü ve son uygulanmış kesimi ayrı yerel projeye alınabilir. PNG piksellerinin renkleri, özgün dosyalar, adlar veya geçmiş dosyaya eklenmez. Yalnız açık dosya önizlemesi onaylandıktan sonra mevcut hacim değişir; iptal ve kapatma eski isteği geçersiz kılar.
+
+Otomatik kanıt: 2,5 mm/piksel proje yeniden açılır; gerçek GLB’lerde kayıtlı 5 mm yükseklik, sonraki 7,5 mm kesim ve geri dönülen 10 mm yükseklik bağımsız ölçülür. Kaynak silüetler ve genişlik/derinlik aynı kalır. Canlı Windows ve üretim ölçüsü doğrulaması yok.

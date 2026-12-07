@@ -6,6 +6,7 @@ import { Box3, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as hull from "../src/spatial/orthographicSilhouette.ts";
 import * as mesh from "../src/spatial/silhouetteVolumeMesh.ts";
+import * as project from "../src/spatial/silhouetteVolumeProject.ts";
 import * as glb from "../src/components/creativeGlb.ts";
 import { decodeSilhouetteFixture, silhouetteFixturePng, silhouetteFixtureSet } from "../benchmarks/silhouette-png-fixture.mjs";
 
@@ -47,7 +48,7 @@ function mountStudio() {
   };
   const jsx = (type, props) => ({ type, props });
   const deps = { react, "react/jsx-runtime": { jsx, jsxs: jsx }, "../spatial/orthographicSilhouette": hull,
-    "../spatial/silhouetteVolumeMesh": mesh, "./creativeGlb": glb };
+    "../spatial/silhouetteVolumeMesh": mesh, "../spatial/silhouetteVolumeProject": project, "./creativeGlb": glb };
   const mod = { exports: {} };
   new Function("require", "module", "exports", outputText)(path => { assert.ok(deps[path], path); return deps[path]; }, mod, mod.exports);
   return { render() { i = 0; const result = mod.exports.default(); result.props.ref.current ??= { open: true }; return result; }, dispose() { cleanup(); } };
@@ -111,14 +112,42 @@ test("production Studio accepts three local masks, requires review, edits a real
     const { scene } = await new GLTFLoader().parseAsync(await (await fetch(download.url)).arrayBuffer(), "");
     assert.deepEqual(new Box3().setFromObject(scene).getSize(new Vector3()).toArray().map(n => Math.round(n * 1e4) / 10),
       [10,5,7.5]);
+    click("Düzenlenebilir silüet projesini indir");
+    assert.equal(captures.length, 2);
+    const saved = await (await fetch(captures[1].url)).blob();
+    const savedJson = JSON.parse(await saved.text());
+    assert.match(captures[1].name, /\.json$/);
+    assert.equal(savedJson.cutLayers, 2);
+    assert.equal(savedJson.cellHundredthsMm, 250);
+    assert.deepEqual(Object.keys(savedJson), ["format", "version", "axes", "cellHundredthsMm", "cutLayers", "views"]);
+    assert.doesNotMatch(await saved.text(), /örnek\.png|fileName|data:image/);
+
+    click("İlk hacme dön");
+    assert.match(text(m.render()), /Hacimde 12 dolu hücre/);
+    const importFile = file => select(3).props.onChange({ currentTarget: { files:[file], value: "seçili" } });
+    importFile(saved);
+    await waitUntil(() => controls("Bu silüet projesini aç").length === 1);
+    assert.match(text(m.render()), /Dosya önizlemesi: 8 dolu hücre/);
+    assert.match(text(m.render()), /Hacimde 12 dolu hücre/);
+    const staleImport = controls("Bu silüet projesini aç")[0].props.onClick;
+    click("Dosya önizlemesini iptal et");
+    staleImport();
+    assert.match(text(m.render()), /Hacimde 12 dolu hücre/);
+    importFile(saved);
+    await waitUntil(() => controls("Bu silüet projesini aç").length === 1);
+    click("Bu silüet projesini aç");
+    assert.match(text(m.render()), /Hacimde 8 dolu hücre/);
+    assert.equal(nodes(m.render(), n => n.type === "input" && n.props.inputMode === "decimal")[0].props.value, "2,5");
+
     const stale = controls("Düzenlenen hacmi GLB olarak indir")[0].props.onClick;
     let finish;
     const delayed = new Promise(resolve => { finish = resolve; });
-    select(0).props.onChange({ currentTarget: { files:[{ size:files[0].size, arrayBuffer: () => delayed }] } });
+    importFile({ size:saved.size, arrayBuffer: () => delayed });
     m.render().props.ref.current.open = false;
     m.render().props.onToggle({ currentTarget: { open:false } });
-    finish(await files[0].arrayBuffer()); await flush(); await stale();
-    assert.equal(captures.length, 1);
+    finish(await saved.arrayBuffer()); await flush(); await stale();
+    assert.equal(captures.length, 2);
+    assert.equal(controls("Bu silüet projesini aç").length, 0);
     assert.doesNotMatch(text(m.render()), /piksel yüklendi/);
   } finally {
     m.dispose();
@@ -127,4 +156,30 @@ test("production Studio accepts three local masks, requires review, edits a real
       if (value) Object.defineProperty(globalThis,key,value); else delete globalThis[key];
     }
   }
+});
+
+
+test("portable project accepts only fixed keys and compatible calibrated masks, not images or unknown versions", async () => {
+  const sources = {};
+  for (const [key,file] of Object.entries(silhouetteFixtureSet())) sources[key] = (await reader(file)).mask;
+  const encoded = project.serializeSilhouetteProject(sources, 2.5, 2);
+  assert.ok(encoded);
+  const reopened = await project.readSilhouetteProject(new Blob([encoded]), signal());
+  assert.equal(reopened.kind, "ready");
+  assert.deepEqual(reopened.project.sources, sources);
+  assert.equal(reopened.project.applied.filled.length, 8);
+  assert.equal(project.serializeSilhouetteProject(sources, 2.501, 2), null);
+  const invalidCases = [
+    p => { p.version = 2; }, p => { p.cutLayers = 6; }, p => { p.cellHundredthsMm = 1; },
+    p => { p.axes = "camera"; }, p => { p.path = "not allowed"; },
+    p => { p.views.front.mask = p.views.front.mask.slice(1); },
+    p => { p.views.top.mask = p.views.top.mask.replace(/1/, "a"); },
+    p => { p.views.front.name = "source.png"; },
+  ];
+  for (const corrupt of invalidCases) {
+    const invalid = JSON.parse(encoded); corrupt(invalid);
+    assert.equal((await project.readSilhouetteProject(new Blob([JSON.stringify(invalid)]), signal())).kind, "invalid");
+  }
+  assert.equal((await project.readSilhouetteProject(new Blob([Uint8Array.of(255)]), signal())).kind, "invalid");
+  assert.equal((await project.readSilhouetteProject({ size:3073, arrayBuffer() { assert.fail("3 KB sınırı"); } }, signal())).kind, "invalid");
 });

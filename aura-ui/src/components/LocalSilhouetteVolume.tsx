@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { parseSilhouetteScale, readSilhouettePng, reconstructSilhouettes, SILHOUETTE_VIEWS, silhouetteLayer,
   trimSilhouetteVolume, type Silhouettes, type SilhouetteView, type SilhouetteVolume, type VolumeResult } from "../spatial/orthographicSilhouette";
 
+import { readSilhouetteProject, serializeSilhouetteProject, SILHOUETTE_PROJECT_FILENAME,
+  type SilhouetteProject } from "../spatial/silhouetteVolumeProject";
+
 const label = { front: "Ön (X ve Y)", side: "Yan (Z ve Y)", top: "Üst (X ve Z)" };
 const errors: Record<Exclude<VolumeResult["kind"], "ready">, string> = {
   invalid: "Üç silüeti seç ve ortak piksel ölçüsünü kontrol et.",
@@ -9,6 +12,17 @@ const errors: Record<Exclude<VolumeResult["kind"], "ready">, string> = {
   inconsistent: "Silüetler aynı hacimle yeniden oluşturulamıyor. Eksen yönünü ve hizayı kontrol et.",
 };
 type Sources = Partial<Silhouettes>;
+type ImportReview = { project: SilhouetteProject; baseline: number };
+
+function download(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = name;
+    anchor.click();
+  } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
+}
 
 export default function LocalSilhouetteVolume() {
   const panel = useRef<HTMLDetailsElement>(null);
@@ -17,6 +31,9 @@ export default function LocalSilhouetteVolume() {
   const exportToken = useRef<object | null>(null);
   const reviewed = useRef<VolumeResult | null>(null);
   const applied = useRef<SilhouetteVolume | null>(null);
+  const appliedCut = useRef(0);
+  const projectRead = useRef<AbortController | null>(null);
+  const pendingImport = useRef<ImportReview | null>(null);
   const [masks, setMasks] = useState<Sources>({});
   const [loading, setLoading] = useState<Partial<Record<SilhouetteView, boolean>>>({});
   const [cell, setCell] = useState("");
@@ -27,15 +44,32 @@ export default function LocalSilhouetteVolume() {
   const [trim, setTrim] = useState(0);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importReview, setImportReview] = useState<ImportReview | null>(null);
 
   function cancelReads() {
     Object.values(reads.current).forEach(read => read?.abort());
     reads.current = {};
   }
-  useEffect(() => () => { ++revision.current; cancelReads(); }, []);
+  useEffect(() => () => { ++revision.current; cancelReads(); projectRead.current?.abort(); }, []);
+
+  function clearImport() {
+    projectRead.current?.abort();
+    projectRead.current = null;
+    pendingImport.current = null;
+    setImporting(false);
+    setImportReview(null);
+  }
+
+  function beginRevision() {
+    ++revision.current;
+    clearImport();
+  }
+
 
   function invalidate() {
-    ++revision.current;
+    beginRevision();
+    appliedCut.current = 0;
     reviewed.current = null;
     applied.current = null;
     setOutcome(null);
@@ -60,6 +94,51 @@ export default function LocalSilhouetteVolume() {
     else setMessage(`${label[view]}: 2–24 piksel kenarlı, saydam zeminli ve yarı saydam piksel içermeyen PNG seç.`);
   }
 
+  async function pickProject(file: File | undefined) {
+    clearImport();
+    setMessage("");
+    if (!file || !panel.current?.open || Object.values(reads.current).some(Boolean)) return;
+    const token = new AbortController(), baseline = revision.current;
+    projectRead.current = token;
+    setImporting(true);
+    const result = await readSilhouetteProject(file, token.signal);
+    if (!panel.current?.open || projectRead.current !== token || baseline !== revision.current) return;
+    projectRead.current = null;
+    setImporting(false);
+    if (result.kind === "ready") {
+      const shown = { project: result.project, baseline };
+      pendingImport.current = shown;
+      setImportReview(shown);
+    } else setMessage("Bu dosya geçerli bir üç silüet projesi değil veya 3 KB sınırını aşıyor.");
+  }
+
+  function openProject(review: ImportReview) {
+    if (!panel.current?.open || pendingImport.current !== review || review.baseline !== revision.current) return;
+    const { project } = review;
+    beginRevision();
+    const next = { kind: "ready" as const, volume: project.original };
+    reviewed.current = next;
+    applied.current = project.applied;
+    appliedCut.current = project.cutLayers;
+    setMasks(project.sources);
+    setLoading({});
+    setCell(String(project.cellMm).replace(".", ","));
+    setAgreed(true);
+    setOutcome(next);
+    setVolume(project.applied);
+    setLayer(0);
+    setTrim(project.cutLayers);
+    setMessage("Yerel proje açıldı. Uygulanan kesim ve üç kaynak silüet geri yüklendi.");
+  }
+
+  function saveProject(model: SilhouetteVolume) {
+    if (!panel.current?.open || applied.current !== model) return;
+    const text = serializeSilhouetteProject(masks, model.cellMm, appliedCut.current);
+    if (!text) { setMessage("Silüet projesi kaydedilemedi."); return; }
+    try { download(new Blob([text], { type: "application/json" }), SILHOUETTE_PROJECT_FILENAME); }
+    catch { setMessage("Silüet projesi kaydedilemedi."); }
+  }
+
   async function save(model: SilhouetteVolume) {
     if (!panel.current?.open || model !== applied.current || exportToken.current) return;
     const expected = revision.current, token = {};
@@ -74,13 +153,7 @@ export default function LocalSilhouetteVolume() {
       if (!current()) return;
       const bytes = await exportCreativeGlb(makeSilhouetteVolumeMesh(model));
       if (!current()) return;
-      const url = URL.createObjectURL(new Blob([bytes], { type: GLB_MEDIA_TYPE }));
-      try {
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.download = "aura-uc-siluet-taslagi.glb";
-        anchor.click();
-      } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
+      download(new Blob([bytes], { type: GLB_MEDIA_TYPE }), "aura-uc-siluet-taslagi.glb");
     } catch { if (current()) setMessage("Hacim GLB olarak kaydedilemedi."); }
     finally {
       if (exportToken.current === token) {
@@ -111,6 +184,22 @@ export default function LocalSilhouetteVolume() {
       </label>
       {loading[view] ? <p role="status">Silüet okunuyor…</p> : masks[view] && <p>{masks[view]?.width} × {masks[view]?.height} piksel yüklendi.</p>}
     </div>)}</div>
+    <label>Yerel silüet projesini seç
+      <input type="file" accept=".json,application/json" disabled={Object.values(loading).some(Boolean)}
+        onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          void pickProject(file);
+        }} />
+    </label>
+    {importing && <p role="status">Silüet projesi okunuyor…</p>}
+    {importReview && <div aria-label="Silüet projesi önizlemesi">
+      <p role="status">Dosya önizlemesi: {importReview.project.applied.filled.length} dolu hücre,
+        { " " }piksel başına {importReview.project.cellMm.toLocaleString("tr-TR")} mm,
+        { " " }alttan {importReview.project.cutLayers} katman. Açık model henüz değişmedi.</p>
+      <button type="button" className="astral-pill" onClick={() => openProject(importReview)}>Bu silüet projesini aç</button>
+      <button type="button" className="astral-pill" onClick={() => { if (pendingImport.current === importReview) clearImport(); }}>Dosya önizlemesini iptal et</button>
+    </div>}
     <label>Ortak piksel ölçüsü (mm)
       <input type="text" inputMode="decimal" maxLength={5} value={cell} onChange={event => {
         setCell(event.currentTarget.value); invalidate();
@@ -132,7 +221,8 @@ export default function LocalSilhouetteVolume() {
         Üç silüetle uyumlu en geniş hücre kümesi. Girintiler ve iç boşluklar kesin değildir.</p>
       {!volume && <button type="button" className="astral-pill" onClick={() => {
         if (reviewed.current !== outcome || applied.current) return;
-        ++revision.current;
+        beginRevision();
+        appliedCut.current = outcome.volume.height;
         applied.current = outcome.volume;
         setVolume(outcome.volume); setLayer(0); setTrim(outcome.volume.height);
       }}>Hacmi düzenlemeye aç</button>}
@@ -153,16 +243,20 @@ export default function LocalSilhouetteVolume() {
         if (reviewed.current !== outcome || applied.current !== volume) return;
         const next = trimSilhouetteVolume(outcome.volume, trim);
         if (!next) { setMessage("Bu kesim hacmi boş bırakır."); return; }
-        ++revision.current;
+        beginRevision();
+        appliedCut.current = trim;
         applied.current = next;
         setVolume(next); setMessage("");
       }}>Üst katman kesimini uygula</button>
       <button type="button" className="astral-pill" onClick={() => {
         if (reviewed.current !== outcome || applied.current !== volume) return;
-        ++revision.current;
+        beginRevision();
+        appliedCut.current = outcome.volume.height;
         applied.current = outcome.volume;
         setVolume(outcome.volume); setTrim(outcome.volume.height); setMessage("");
       }}>İlk hacme dön</button>
+      <button type="button" className="astral-pill" onClick={() => saveProject(volume)}>Düzenlenebilir silüet projesini indir</button>
+      <p>Proje dosyası üç ikili silüeti, ortak piksel ölçüsünü ve uygulanan kesimi içerir. Kaynak PNG, dosya adı ve işlem geçmişi içermez.</p>
       <button type="button" className="astral-pill" disabled={busy} onClick={() => void save(volume)}>Düzenlenen hacmi GLB olarak indir</button>
     </section>}
     {message && <p role="status">{message}</p>}

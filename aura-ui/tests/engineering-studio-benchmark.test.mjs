@@ -33,6 +33,11 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.deepEqual(hull.baseline, { dimensionsMm: [10,10,7.5], triangles: 88, volumeMm3: 187.5 });
   assert.deepEqual(hull.edited, { dimensionsMm: [10,5,7.5], triangles: 64, volumeMm3: 125 });
   assert.equal(hull.unseenFacesAreEstimates, true);
+  const silhouetteProject = report.results.find(t => t.id === "ES-093").actual;
+  assert.equal(silhouetteProject.cellMm, 2.5);
+  assert.ok(silhouetteProject.fileBytes > 0 && silhouetteProject.fileBytes <= 3072 && silhouetteProject.unchangedSourceMasks);
+  assert.deepEqual(silhouetteProject.counts, [8, 10, 12]);
+  assert.deepEqual(silhouetteProject.models.map(model => model.bounds), [[10,5,7.5], [10,7.5,7.5], [10,10,7.5]]);
   const stackFile = report.results.find(t => t.id === "ES-092").actual;
   assert.deepEqual(stackFile.ids, ["raf-kat-1", "raf-kat-2", "raf-kat-3"]);
   assert.deepEqual(stackFile.widthsMm, [[300, 450, 600], [300, 475, 600], [300, 450, 600]]);
@@ -81,7 +86,7 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
     outlineVertices: 6, triangles: 20, boundsModelUnits: [2.4, 2.078461, 0.14], openEdges: 0, overSharedEdges: 0,
   });
   assert.deepEqual(report.results.find(t => t.id === "ES-024").actual.profiles.map(p => p.concave), [false, true]);
-  assert.equal(report.results.length, 91);
+  assert.equal(report.results.length, 92);
   assert.deepEqual(report.results.find(t => t.id === "ES-088").actual, {
     movedId: "parca-2", centerXmm: [32, 17.35, -15, 17.35], faceGapsMm: [2.35, 0],
     fixedIds: ["parca-1", "parca-3"], staleRejected: true, typedAndReviewedSpeech: true,
@@ -136,7 +141,7 @@ test("engineering CLI evaluates only fixed adapters and marks remaining cases no
   assert.deepEqual(report.results.find(t => t.id === "ES-022").actual, {
     capAreasMm2: [3650, 3650], triangles: 60, openEdges: 0, openHoles: 2, faultyFixture: { normals: 1, zeroArea: 1 },
   });
-  assert.equal(report.results.filter(t => t.result === "geçti").length, 70);
+  assert.equal(report.results.filter(t => t.result === "geçti").length, 71);
   assert.equal(report.results.filter(t => t.result === "çalıştırılmadı").length, 21);
   for (const task of report.results) {
     if (task.evidence !== "otomatik") {
