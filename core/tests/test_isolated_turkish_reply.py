@@ -5,11 +5,33 @@ import base64
 import io
 import os
 import wave
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from test_offline_voice_config import env, prepare
+
+
+def test_standard_windows_voice_keeps_installation_paths_and_isolated_voice_keeps_its_own(
+    tmp_path, monkeypatch,
+):
+    from aura_core.tts import provider_bootstrap
+
+    root = tmp_path / "installed"
+    monkeypatch.setattr(provider_bootstrap, "__file__", str(root / "core/src/aura_core/tts/provider_bootstrap.py"))
+    monkeypatch.setattr(
+        provider_bootstrap, "os", SimpleNamespace(name="nt", environ={"TEMP": "ambient", "PATH": "standard-path"}),
+    )
+    assert provider_bootstrap._speech_child_environment(None) == {
+        "PATH": "standard-path",
+        "TEMP": str(root / ".tmp"),
+        "TMP": str(root / ".tmp"),
+        "HF_HOME": str(root / ".cache" / "huggingface"),
+        "XDG_CACHE_HOME": str(root / ".cache" / "xdg"),
+    }
+    explicitly_isolated = {key: str(tmp_path / "test-state") for key in ("TEMP", "TMP", "HF_HOME", "XDG_CACHE_HOME")}
+    assert provider_bootstrap._speech_child_environment(explicitly_isolated) == explicitly_isolated
 
 
 @pytest.mark.parametrize(

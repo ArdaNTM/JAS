@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Mapping
+from pathlib import Path
 
 from mcp.client.stdio import StdioServerParameters
 from aura_core.kernel.capabilities import CapabilityCategory, CapabilityDefinition, LatencyClass, ProviderType, QualityClass
@@ -14,6 +15,24 @@ from aura_core.mcp.tool_registry import MCPToolRegistry
 from aura_core.tts.config import KokoroMCPConfig
 
 logger = logging.getLogger(__name__)
+
+
+def _speech_child_environment(environment: Mapping[str, str] | None) -> dict[str, str]:
+    if environment is not None:
+        # An explicitly isolated launch owns its temp/cache paths.
+        return dict(environment)
+    inherited = dict(os.environ)
+    if os.name == "nt":
+        # Keep the existing standard Windows layout under this installation
+        # even when invoked directly rather than by the desktop launcher.
+        root = Path(__file__).resolve().parents[4]
+        inherited.update({
+            "TEMP": str(root / ".tmp"),
+            "TMP": str(root / ".tmp"),
+            "HF_HOME": str(root / ".cache" / "huggingface"),
+            "XDG_CACHE_HOME": str(root / ".cache" / "xdg"),
+        })
+    return inherited
 
 
 async def register_kokoro_mcp(
@@ -29,9 +48,7 @@ async def register_kokoro_mcp(
         await connection.connect_stdio(StdioServerParameters(
             command=config.command,
             args=list(config.args),
-            # The launcher owns temp/cache placement. Never substitute paths
-            # from a different AURA installation on the provider's behalf.
-            env=dict(os.environ if environment is None else environment),
+            env=_speech_child_environment(environment),
         ))
         provider = MCPProvider(connection)
         discovered = await provider.list_tools()
