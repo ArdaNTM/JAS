@@ -308,3 +308,60 @@ test("zero and out-of-order deltas cannot retime the already accepted display mo
     motion.advance(108);
   }), reference);
 });
+
+test("continuous real detector samples cannot keep undrawn rotation alive through a display stall", async () => {
+  const { createOfflineSceneHandSession } = await import("../src/spatial/offlineSceneHandSession.ts");
+  let time = 0, center = .5, nextDraw = null, serial = 0, selected = 0;
+  const visible = [], discarded = [];
+  const motion = createSceneGestureMotion(action => {
+    if (action.selection) selected++;
+    else visible.push(action.yaw);
+  }, (reason, at) => discarded.push([reason, at]));
+  const scene = createAstralFrameScheduler({
+    request: draw => { nextDraw = draw; return ++serial; },
+    cancel: () => { nextDraw = null; },
+    hidden: () => false, staticFrame: () => !motion.pending(),
+  }, now => motion.advance(now));
+  const grab = createLiveSceneGrab(action => {
+    if (motion.observe(action, time)) scene.invalidate();
+  }, cursor => { if (!cursor?.grabbed) motion.reset(); });
+  const detector = createOfflineSceneHandSession({
+    allowed: () => true, cadence: "adaptive-local", clock: () => time,
+    detect: async () => {
+      const points = Array.from({ length: 21 }, () => [center, .5]);
+      points[4] = [center - .015, .5]; points[8] = [center + .015, .5];
+      return { schema: "aura.offline-hand-observations.v1", hands: [{ confidence: .96, points }] };
+    },
+    publish: hands => grab.consume(hands),
+  });
+  assert.equal(detector.start(), true);
+  let framesClosed = 0;
+  for (const [at, x] of [[0, .5], [55, .5], [110, .5], [165, .53], [220, .56], [275, .59], [330, .62]]) {
+    time = at; center = x;
+    assert.equal(await detector.submit({ close() { framesClosed++; } }, at), true);
+  }
+  assert.equal(selected, 1);
+  assert.equal(framesClosed, 7);
+  assert.equal(serial, 1, "inference never starts a second pending display callback");
+  assert.deepEqual(visible, []);
+  assert.deepEqual(discarded.filter(([reason]) => reason === "expired"), [["expired", 330]]);
+  for (const now of [346, 362, 378, 394, 410]) {
+    const draw = nextDraw; nextDraw = null; draw?.(now);
+  }
+  assert.ok(visible.every(yaw => yaw > 0 && yaw <= .06));
+  assert.ok(Math.abs(visible.reduce((sum, yaw) => sum + yaw, 0) - .09) < 1e-10);
+  assert.equal(nextDraw, null);
+});
+
+test("a draw that resumes after the independent deadline applies no stale blended turn", () => {
+  const visible = [];
+  const motion = createSceneGestureMotion(change => visible.push(change));
+  motion.observe(move, 0);
+  motion.observe(move, 55);
+  motion.observe(move, 110);
+  assert.equal(motion.advance(145), false); // Latest observation alone would still look fresh.
+  assert.deepEqual(visible, []);
+  assert.equal(motion.observe(move, 165), true);
+  assert.equal(motion.advance(181), true);
+  assert.ok(visible[0].yaw > 0 && visible[0].yaw <= .06);
+});
