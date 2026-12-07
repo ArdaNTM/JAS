@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T18:07:48.415187+00:00",
-  "git_commit": "3b877d220d45689bf58bfd682949797f09b0fb77",
+  "generated_at": "2026-12-07T18:36:31.362427+00:00",
+  "git_commit": "123e052e24ec7006476beaa198358c48493ee43e",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:246b1614ab5638c4560a1778b89a7bffbb583967ccef8f54e15e2de4c913fc77",
+  "release_digest": "sha256:cd2de29212feaba7214902c4cc27bcbe069247aa34c5842820220b8bab789b45",
   "file_count": 775,
   "files": [
     {
@@ -446,7 +446,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalGlbPreview.tsx",
-      "sha256": "5591e5d7239ea45288cdb9234eb7603cba1858acf2e5ae8ddf33bf93ad6decd3"
+      "sha256": "7a80b2906a6d55b3b240e998cb3fede6dba978ae1e889faa33d2e06a72288ce2"
     },
     {
       "path": "aura-ui/src/components/LocalHingedBoxMotion.tsx",
@@ -778,7 +778,7 @@
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",
-      "sha256": "ecd62c5db5876d270b6a34a2139820feb4b8b7e82a50dcfc753e9906d8d813dd"
+      "sha256": "a033aaeef9082c6f9373e94672aaee5ea0c5bcdc305b3486dd1896eaf247cc66"
     },
     {
       "path": "aura-ui/src/hooks/useTaskEvents.ts",
@@ -966,7 +966,7 @@
     },
     {
       "path": "aura-ui/src/spatial/localGlbPreview.ts",
-      "sha256": "00ed1cd160e7ac061db96549faf294df40ac7c80ff9fa7661a99c03a40553cf5"
+      "sha256": "7bbfe1fac920c68b0b7e4c5fbb2c3731abe89494ceaf841367e0592f20da12fa"
     },
     {
       "path": "aura-ui/src/spatial/localHandInference.ts",
@@ -1250,7 +1250,7 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "323c37d5de84f90527849280f6faa15a48852f4d35c6206a75094d111112c05f"
+      "sha256": "f3bab19673509b7d5987a1bd90f8d08f0b0e3e8cf8309cac1dfa02afe3611e2c"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",

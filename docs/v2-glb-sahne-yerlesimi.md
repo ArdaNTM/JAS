@@ -1,0 +1,5 @@
+# Yerel GLB sahne yerleşimlerini inceleme
+
+Görsel stüdyoda kullanıcı tarafından seçilip açılan yerel GLB'nin etkin sahnesindeki bir ağ birden fazla düğümde kullanılıyorsa her düğümün yerleşimi ayrı seçilebilir. Seçilen tel kafes, birleşik sahneyle aynı izdüşümde vurgulanır. Düğümün başlangıç noktası ile sahne koordinatlarında eksenlere hizalı sınır kutusunun alt ve üst köşeleri metre olarak gösterilir. Sınırlar çizim örneklemesinden değil, üçgenlerin başvurduğu tüm köşelerden hesaplanır; kullanılmayan köşeler dahil edilmez. Ham geometri de ayrı incelenebilir.
+
+Doğrulama, bir ağın üst düğüm dönüşü ve tekil ölçek ile taşındığı bir örnek ve aynı ağın ikinci bir afin matrisle kullanıldığı gerçek GLB ikili verisiyle üretim önizleme işleyicisini çalıştırır. Ayrı bir dosyada örnekleme dışında kalan üçgenin sınırları değiştirdiği fakat kullanılmayan köşenin değiştirmediği de doğrulanır. Geometri yalnızca okunur; kaynak dosya, malzeme, doku veya animasyon değiştirilmez. Düzenlenebilir CAD içe aktarımı, çakışma/üretim uygunluğu veya gerçek aygıt performansı doğrulanmaz.

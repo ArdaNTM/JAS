@@ -18,9 +18,10 @@ const deferred = () => {
 const accepted = body => ({ ok: true, json: async () => ({ speech_request_id: body.speech_request_id }) });
 export const flush = () => new Promise(resolve => setImmediate(resolve));
 
-export function mountVoice({ clock = performance, BlobType = Blob } = {}) {
-  let hookIndex = 0, stream, micStarts = 0, micStops = 0, captureCloses = 0, cancels = 0, pendingPost;
-  let nextId = 0, committed = false;
+export function mountVoice({ clock = performance, BlobType = Blob, sherpa = false } = {}) {
+  let hookIndex = 0, stream, micStarts = 0, micStops = 0, captureCloses = 0, cancels = 0, pendingPost, pendingReadiness, pendingStartPost, pendingMedia, pendingWorklet;
+  let nextId = 0, committed = false, callback, rms = 0;
+  const capturedStreams = [], recorderStreams = [];
   const values = [], effects = [], cleanups = [], requests = [], buffers = [], states = [];
   const react = {
     useCallback(fn) { return fn; },
@@ -41,8 +42,16 @@ export function mountVoice({ clock = performance, BlobType = Blob } = {}) {
     close() { this.closed = true; }
   }
   class AudioContext {
+    constructor(options) {
+      this.sampleRate = options?.sampleRate;
+      this.audioWorklet = { async addModule(url) {
+        assert.equal(url, "/aura-pcm-worklet.js");
+        const wait = pendingWorklet; pendingWorklet = undefined;
+        await wait?.promise;
+      } };
+    }
     createMediaStreamSource() { return { connect() {} }; }
-    createAnalyser() { return {}; }
+    createAnalyser() { return { getFloatTimeDomainData(samples) { samples.fill(rms); } }; }
     async close() { captureCloses++; }
   }
   class OrderedAudioPlayback {
@@ -54,15 +63,21 @@ export function mountVoice({ clock = performance, BlobType = Blob } = {}) {
     cancel() { cancels++; }
     async close() {}
   }
+  const readiness = { sherpa_onnx: { enabled: sherpa, available: sherpa }, full_duplex_available: true };
   const modules = {
     react, "./localReplyDispatch": { awaitLocalReplyAcknowledgement }, "./speechRequestTracker": { createSpeechRequestTracker }, "./voiceOutputGate": { createVoiceOutputGate },
     "./audioSpectrum": { createSpectrumPublisher: () => () => {} }, "./orderedAudioPlayback": { OrderedAudioPlayback },
-    "../api/client": { getVoiceReadiness: async () => ({ sherpa_onnx: { enabled: false, available: false }, full_duplex_available: true }) },
+    "../api/client": { getVoiceReadiness: async () => { const wait = pendingReadiness; pendingReadiness = undefined; await wait?.promise; return readiness; } },
   };
   const require = path => modules[path] ?? {};
   const request = async (path, init) => {
     const body = init.body && JSON.parse(init.body);
     requests.push({ path, method: init.method, body, signal: init.signal });
+    if (path === "/api/speech/sessions" && pendingStartPost) {
+      const wait = pendingStartPost;
+      pendingStartPost = undefined;
+      await wait.promise;
+    }
     if (path.endsWith("/speak") && pendingPost) {
       const pending = pendingPost;
       pendingPost = undefined;
@@ -72,14 +87,23 @@ export function mountVoice({ clock = performance, BlobType = Blob } = {}) {
   };
   const navigator = { mediaDevices: { async getUserMedia() {
     micStarts++;
-    return { getTracks: () => [{ stop() { micStops++; } }] };
+    const wait = pendingMedia; pendingMedia = undefined;
+    await wait?.promise;
+    const captured = { getTracks: () => [{ stop() { micStops++; } }] };
+    capturedStreams.push(captured);
+    return captured;
   } } };
+  class MediaRecorder {
+    constructor(stream) { recorderStreams.push(stream); this.state = "inactive"; }
+    start() { this.state = "recording"; }
+    stop() { this.state = "inactive"; this.onstop?.(); }
+  }
   const crypto = { randomUUID: () => "00000000-0000-0000-0000-" + String(++nextId).padStart(12, "0") };
   const module = { exports: {} };
   new Function("require", "module", "exports", "navigator", "EventSource", "AudioContext", "MediaRecorder", "fetch",
     "crypto", "requestAnimationFrame", "cancelAnimationFrame", "performance", "Blob", outputText)(
-    require, module, module.exports, navigator, EventSource, AudioContext, class MediaRecorder {}, request,
-    crypto, () => 1, () => {}, clock, BlobType,
+    require, module, module.exports, navigator, EventSource, AudioContext, MediaRecorder, request,
+    crypto, next => { callback = next; return 1; }, () => {}, clock, BlobType,
   );
   function render() {
     hookIndex = 0;
@@ -92,7 +116,12 @@ export function mountVoice({ clock = performance, BlobType = Blob } = {}) {
   }
   render();
   return {
-    render, stream, requests, buffers, states,
+    render, stream, requests, buffers, states, capturedStreams, recorderStreams,
+    microphoneFrame(energy) { rms = energy; callback(); },
+    holdWorklet() { pendingWorklet = deferred(); return pendingWorklet; },
+    holdReadiness() { pendingReadiness = deferred(); return pendingReadiness; },
+    holdStartPost() { pendingStartPost = deferred(); return pendingStartPost; },
+    holdMedia() { pendingMedia = deferred(); return pendingMedia; },
     holdNextPost() { pendingPost = deferred(); return pendingPost; },
     capture: () => [micStarts, micStops, captureCloses],
     cancelCount: () => cancels,
