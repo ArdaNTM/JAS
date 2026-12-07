@@ -1,3 +1,11 @@
+/** Direct pointer deltas already accepted by the captured scene owner. */
+export function applyCapturedSceneTurn(rotation: { x: number; y: number }, delta: { dx: number; dy: number }) {
+  const x = rotation.x, y = rotation.y;
+  rotation.y += delta.dx * 0.008;
+  rotation.x = Math.max(-Math.PI * 0.48, Math.min(Math.PI * 0.48, x + delta.dy * 0.008));
+  return rotation.x !== x || rotation.y !== y;
+}
+
 type ScenePoint = { pointerId: number; clientX: number; clientY: number };
 type SceneDown = ScenePoint & { isPrimary: boolean; button: number };
 
@@ -5,10 +13,17 @@ type SceneDown = ScenePoint & { isPrimary: boolean; button: number };
 export function createSceneInputOwnership() {
   let drag: { id: number; x: number; y: number; distance: number } | null = null;
   let handEpoch = {};
+  let handSuspended = false;
   return {
     dragging: () => drag !== null,
-    acceptsHand: () => drag === null,
-    handEpoch: () => drag === null ? handEpoch : null,
+    acceptsHand: () => drag === null && !handSuspended,
+    handEpoch: () => drag === null && !handSuspended ? handEpoch : null,
+    setHandSuspended(next: boolean): boolean {
+      if (next === handSuspended) return false;
+      handSuspended = next;
+      handEpoch = {}; // No frame from before the overlay may survive its close.
+      return true;
+    },
     begin(point: SceneDown, capture: (id: number) => void): boolean {
       if (drag || !point.isPrimary || point.button !== 0 ||
           !Number.isFinite(point.clientX) || !Number.isFinite(point.clientY)) return false;

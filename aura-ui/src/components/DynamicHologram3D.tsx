@@ -14,7 +14,7 @@ import { toyRobotTitle, toyRobotSceneKey, type ToyRobotSceneState } from "./toyR
 import { reliefOutline, reliefInk, reliefProfileFromTitle, naturalReliefWidth } from "./decorativeRelief";
 import { reviewHandFrames, reviewTwoHandZoom, sceneHandExample, twoHandZoomExample, type HandPreview } from "../spatial/sceneHandPreview";
 import SceneCameraPreview from "./SceneCameraPreview";
-import { createSceneInputOwnership } from "../spatial/sceneInputOwnership";
+import { applyCapturedSceneTurn, createSceneInputOwnership } from "../spatial/sceneInputOwnership";
 import { createSceneGestureMotion } from "../spatial/sceneGestureMotion";
 import type { SceneHandCursor } from "../spatial/liveSceneHand";
 import SceneHandModelCheck from "./SceneHandModelCheck";
@@ -61,6 +61,7 @@ type Props = {
   lampSceneState?: LampSceneState;
   modelId?: VisualizationModelId;
   active: boolean;
+  handInputSuspended?: boolean;
   onInspect?: (part: string) => void;
 };
 
@@ -317,6 +318,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
   lampSceneState,
   modelId = "procedural-object-v1",
   active,
+  handInputSuspended = false,
   onInspect,
 }, ref) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -459,6 +461,12 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     node.dataset.grabbed = String(cursor.grabbed);
     node.hidden = false;
   }
+  const handSuspended = useRef(handInputSuspended);
+  const updateHandSuspension = useRef<(suspended: boolean) => void>(() => {});
+  useSceneExportCommit(() => {
+    handSuspended.current = handInputSuspended;
+    updateHandSuspension.current(handInputSuspended);
+  }, [handInputSuspended]);
   const handInputEpoch = useRef<() => object | null>(() => null);
   const queueLiveHand = useRef<(preview: HandPreview) => void>(() => {});
   const resetLiveHand = useRef<() => void>(() => {});
@@ -578,6 +586,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
 
     let disposed = false;
     const input = createSceneInputOwnership();
+    input.setHandSuspended(handSuspended.current);
 
     const scene = new THREE.Scene();
     scene.background = null;
@@ -708,11 +717,8 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     const move = (event: PointerEvent) => {
       const delta = input.move(event);
       if (!delta) return;
-      model.rotation.y += delta.dx * 0.008;
-      model.rotation.x += delta.dy * 0.008;
-      model.rotation.x = THREE.MathUtils.clamp(
-        model.rotation.x, -Math.PI * 0.48, Math.PI * 0.48
-      );
+      const moved = applyCapturedSceneTurn(model.rotation, delta);
+      if (event.pointerType === "mouse" && moved) drawSample.current?.observer.acceptMouse(performance.now());
       invalidateScene.current();
     };
     const pickPart = (x: number, y: number) => {
@@ -741,6 +747,11 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     const handMotion = createSceneGestureMotion(rotateHand, () => drawSample.current?.observer.discardHand());
     const clearHandMotion = handMotion.reset;
     resetLiveHand.current = clearHandMotion;
+    updateHandSuspension.current = suspended => {
+      if (!input.setHandSuspended(suspended)) return;
+      clearHandMotion();
+      paintHandCursor(null);
+    };
     const handMayMove = () => !disposed && active && !document.hidden && input.acceptsHand();
     handInputEpoch.current = () => handMayMove() ? input.handEpoch() : null;
     queueLiveHand.current = preview => {
@@ -769,6 +780,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     const up = (event: PointerEvent) => {
       const end = input.end(event, event.type === "pointerup");
       if (!end) return;
+      if (event.type !== "pointerup") drawSample.current?.observer.discardMouse();
       if (end.pick) {
         const rect = canvas.getBoundingClientRect();
         if (rect.width && rect.height) pickPart((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height);
@@ -799,6 +811,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
     };
 
     const cancelPointer = () => {
+      drawSample.current?.observer.discardMouse();
       const id = input.cancel();
       if (id === null) return;
       try { if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id); } catch { /* The canvas may be gone. */ }
@@ -909,6 +922,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       halo.rotation.z = motion*.06;
       renderer.render(scene, camera);
       if (handMoved && handMeasurement) handMeasurement.drawHand(performance.now());
+      handMeasurement?.drawMouse(performance.now());
       for (const {id} of anchors) {
         const button=hotspotRefs.current[id]; const part=model.getObjectByName(id);
         if (!button || !part) continue;
@@ -958,6 +972,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       refreshDrawingDensity.current = () => {};
       handMotion.reset();
       handInputEpoch.current = () => null;
+      updateHandSuspension.current = () => {};
       paintHandCursor(null);
       queueLiveHand.current = () => {};
       zoomLiveHand.current = () => {};
@@ -1005,8 +1020,8 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
       }}>
         <summary>3B çizim ölçümü</summary>
         <p>10 saniyelik yerel ölçüm. Boşta, fareyle veya el kontrolüyle ayrı deneyebilirsin.
-          Kare işi tarayıcıda ölçülür. El satırı, kabul edilen tek el dönüşünden ilk ilgili çizim çağrısının tamamlanmasına kadar olan bölümü gösterir.
-          Kamera yakalama, model çıkarımı, GPU ve ekranda görünme süreleri buna dahil değildir.</p>
+          Kare işi tarayıcıda ölçülür. Fare ve el satırları, kabul edilen ilk dönüşten ilgili çizim çağrısının tamamlanmasına kadar olan bölümü ayrı gösterir.
+          Farede yalnız sürükleme, elde yalnız tek elle döndürme sayılır. Kamera yakalama, model çıkarımı, GPU ve ekranda görünme süreleri dahil değildir.</p>
         <button type="button" className="astral-pill" disabled={visibleSample?.phase === "running"}
           onClick={startDrawSample}>10 saniye ölç</button>
         {visibleSample?.phase === "running" && <button type="button" className="astral-pill" onClick={() => {
@@ -1219,7 +1234,7 @@ export default forwardRef<HologramControls, Props>(function DynamicHologram3D({
           <button type="button" className="astral-pill" onClick={() => setControlsScene(null)}>Paneli kapat</button>
         </div>
         <p>Paneli açmak kamerayı başlatmaz. Panel kapanınca görüntü ve el takibi durur. Sahneye odaklanmak bu paneli yalnızca aşağı taşır.</p>
-        <p>Fareyle sürüklerken el hareketleri modeli döndürmez veya yakınlaştırmaz. Fareyi bıraktıktan sonra el kontrolü yeni karelerle yeniden başlar.</p>
+        <p>Fareyle sürüklerken el hareketleri modeli döndürmez veya yakınlaştırmaz. Fareyi bıraktıktan sonra el kontrolü yeni karelerle yeniden başlar. Yönetim paneli açıkken el hareketleri arka plandaki modeli değiştirmez.</p>
         <SceneCameraPreview key={sceneKey}
           onCursor={paintHandCursor}
           handInputEpoch={handInputEpoch}
