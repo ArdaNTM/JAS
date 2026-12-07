@@ -62,6 +62,7 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   };
   let i = 0, j = 0, directive;
   const react = {
+    lazy: () => () => null,
     useCallback: fn => fn,
     useEffect(work, dependencies) {
       // Only execute the lease clock effect; no EventSource/OS bridge starts.
@@ -91,8 +92,8 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
     "./components/OneWayRecordControl": stubs, "./components/ContinuousListenControl": continuous,
     "./voice/useAuraVoice": { useAuraVoice(fn) { directive = fn; return aw(); } },
     "./voice/useContinuousAuraVoice": { useContinuousAuraVoice: () => wakeState },
-    "./components/DynamicHologram3D": stubs, "./components/HudGameStudio": stubs,
-    "./components/creativeScenes": { classifyCreativeScene: () => null },
+    "./components/DeferredHologram3D": stubs, "./components/DeferredSceneBoundary": stubs,
+    "./components/creativeSceneKind": { classifyCreativeScene: () => null },
     "./api/client": {}, "./components/AstralAttestorHealth": attestor, "./components/hudTurkishCopy": copy, "./spatial/desktopHudSceneSubscription": {},
   };
   const app = compile("../src/HudOverlay.tsx", name => {

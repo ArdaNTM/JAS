@@ -4,14 +4,14 @@ import ContinuousListenControl, { ContinuousRecognitionSkip } from "./components
 import { inspectToyArmBrief, parseToyArmPitch, parseToyArmChoice, resolveToyArmChoice,
   type ToyArmId, type ToyArmOperation, type ToyArmPitchOperation, type ToyArmQuestion } from "./components/toyArmOperation";
 import { ToyArmClarification } from "./components/ToyArmClarification";
-import { parseDecorativeReliefBrief, reliefTitle } from "./components/decorativeRelief";
+import { parseDecorativeReliefBrief, reliefTitle } from "./components/decorativeReliefBrief";
 import AstralCore from "./components/AstralCore";
 import AstralAtmosphere from "./components/AstralAtmosphere";
 import { astralActivity } from "./spatial/astralActivity";
 import SystemDrawer, { type DrawerSection } from "./components/SystemDrawer";
 import "./astral-hud.css";
-import DynamicHologram3D, { type VisualizationModelId } from "./components/DynamicHologram3D";
-import type { HologramControls } from "./components/DynamicHologram3D";
+import DynamicHologram3D from "./components/DeferredHologram3D";
+import type { HologramControls, VisualizationModelId } from "./components/DynamicHologram3D";
 import { parseDeskPlacementIntent } from "./components/officeDeskRevision";
 import { hologramIntentStatus, parseHologramIntent, type HologramAction } from "./components/hologramIntent";
 import LocalToyRobotProject from "./components/LocalToyRobotProject";
@@ -21,11 +21,11 @@ import { applyLampProject } from "./components/lampProject";
 import ToyShoulderReview from "./components/ToyShoulderReview";
 import { applyShoulderWidth } from "./components/toyShoulderAssembly";
 import { changeToyRobot, parseToyRobotDesign, toyRobotTitle, type ToyRobotHistory } from "./components/toyRobotDesign";
-import LampHorizontalSection from "./components/LampHorizontalSection";
+import DeferredSceneBoundary from "./components/DeferredSceneBoundary";
 import LampSurfaceReview from "./components/LampSurfaceReview";
 import LampArrangementControls from "./components/LampArrangementControls";
 import { parseLampDesign, changeLamp, lampSceneKey, lampRenderStyle, lampFinishLabel, lampBodyLength, lampPartLabel, formatShadeWidth, LAMP_BODY_LENGTH, SHADE_WIDTH, type LampArrangement, type LampDesign, type LampHistory } from "./components/lampDesign";
-import { isCreativeModel } from "./components/creativeScenes";
+import { isCreativeModel } from "./components/creativeSceneKind";
 import { describeSceneFileRequest, parseSceneFileRequest } from "./spatial/sceneFileRequest";
 import CapabilityWorkbench from "./components/CapabilityWorkbench";
 import CapabilityAndToolCenter from "./components/CapabilityAndToolCenter";
@@ -94,6 +94,7 @@ import { useTaskEvents } from "./hooks/useTaskEvents";
 import { useEventAnnouncements } from "./voice/useEventAnnouncements";
 
 const LocalImageStudio = lazy(() => import("./components/LocalImageStudio"));
+const LampHorizontalSection = lazy(() => import("./components/LampHorizontalSection"));
 
 const projectionMessages: Record<HologramAction, string> = {
   "zoom-in": "3B görünüm yakınlaştırıldı.",
@@ -1467,7 +1468,9 @@ export default function App() {
         {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Gövde uzunluğunu 1,40 model birimi yap · Abajuru seç · Lambanın yüzeyini mat yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Sol kolu 30 derece kaldır · Sol kolu X ekseninde 15 derece döndür · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
         {mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget && lampHistory && (
           <><LampArrangementControls arrangement={lampHistory.current.arrangement ?? "assembled"} blocked={blocked} onChange={setOpenLampArrangement} />
-          <LampHorizontalSection key={lampSceneState ? lampSceneKey(lampSceneState) : hologramTarget} target={hologramTarget} blocked={blocked} lampSceneState={lampSceneState} />
+          <DeferredSceneBoundary surface="section">
+            <LampHorizontalSection key={lampSceneState ? lampSceneKey(lampSceneState) : hologramTarget} target={hologramTarget} blocked={blocked} lampSceneState={lampSceneState} />
+          </DeferredSceneBoundary>
           <p className="astral-status">Dış yüzey: {lampHistory.current.finish ? lampFinishLabel(lampHistory.current.finish) : "Özgün yüzey"}.</p>
           <p className="astral-status">Gövde çubuğu: {formatShadeWidth(lampBodyLength(lampHistory.current))} model birimi (sahne ölçeği öncesi).</p></>
         )}

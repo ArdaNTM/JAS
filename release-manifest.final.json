@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T12:35:38.830092+00:00",
-  "git_commit": "ef9ccc7803089573556a38cd63312f71905eafd6",
+  "generated_at": "2026-12-07T13:11:03.599519+00:00",
+  "git_commit": "85a9c1d18e943a5572aadc794cac47e462d3a15d",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:393b78d5017568647b4892af3c46bf1e72ba4400be9dc080302910e04e57e752",
-  "file_count": 768,
+  "release_digest": "sha256:0a9b12a173e1a8eff68cb5949fdb5f14c298aeec8d0dccf83b0cde266d12ac4e",
+  "file_count": 772,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "641606b08dc0c910fdc4574c20a5cace88c07cd1eb57a5ef61f91b3fbd19d7aa"
+      "sha256": "61c296e79053edd7074e04c799575a32faebdc9bc8382593eab6fd60487a6a97"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -245,8 +245,12 @@
       "sha256": "81a5d442bb4fcd0074d218b100cc3a671c83456874bf65a01cb59bff2997a467"
     },
     {
+      "path": "aura-ui/src/components/creativeSceneKind.ts",
+      "sha256": "63053e6fc23b45614f0077d2bcdadd369341ee4b081b0c3ad9331c39c78dc141"
+    },
+    {
       "path": "aura-ui/src/components/creativeScenes.ts",
-      "sha256": "e0d8bf6628c59409bbe8bf68c4cd147edcd3ad25289e6795b8d61cb515bd3a39"
+      "sha256": "c912490efe701a38e44157b5ea0e81708bcd03b32939d55b34b6e3819d073676"
     },
     {
       "path": "aura-ui/src/components/creativeStl.ts",
@@ -254,11 +258,23 @@
     },
     {
       "path": "aura-ui/src/components/decorativeRelief.ts",
-      "sha256": "c644ed5598a662100829da245d458f2d58bab4e24b9776a00269d982f102a10f"
+      "sha256": "eb4289c320923bfb2f950b647c62592444619c841dc0ce0e17d75e80adc33bfa"
+    },
+    {
+      "path": "aura-ui/src/components/decorativeReliefBrief.ts",
+      "sha256": "3f5ddaafc3a36bb4b6b0d8300a13f96469506ea35054f4989215546d1bfbdaa7"
+    },
+    {
+      "path": "aura-ui/src/components/DeferredHologram3D.tsx",
+      "sha256": "334c44019394f8d32895c05c19efc82634c85f9cf756e5fa5704415345dbe48e"
     },
     {
       "path": "aura-ui/src/components/DeferredImageStudioBoundary.tsx",
       "sha256": "73c8ccfc314ffa28e50afd36e4d96ebc61ccdd157107a6f9156b3e4dbbd6bfc8"
+    },
+    {
+      "path": "aura-ui/src/components/DeferredSceneBoundary.tsx",
+      "sha256": "dd67999eb499adfa418631c2951c2a00aaa13a70fd9a040247d322a0480f11ab"
     },
     {
       "path": "aura-ui/src/components/designRevision.ts",
@@ -774,7 +790,7 @@
     },
     {
       "path": "aura-ui/src/HudOverlay.tsx",
-      "sha256": "5e5ef6de740cbd94a3e07a1c5557644ee419aae45af825a4d4d457bc0243beca"
+      "sha256": "f21cc221cf5ffaacce2718aca78b171afdec59a4a9c16f22e606b489ac64938f"
     },
     {
       "path": "aura-ui/src/image/offlinePhoto.ts",
