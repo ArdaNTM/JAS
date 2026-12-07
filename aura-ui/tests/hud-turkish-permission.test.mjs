@@ -41,7 +41,7 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
     state: "STOPPED", scanned_candidates: 0, queued_packages: 1, active_count: 0,
     attestor_health: { state: "ERROR", last_error: "RAW_PRIVATE_ERROR" },
   }];
-  const refs = [], calls = [], queue = [], panels = [];
+  const refs = [], calls = [], queue = [], panels = [], markers = [];
   let now = 100, nextTimer = 0, scheduled = new Map(), watched, cleanup, timeoutUpdates = 0;
   const tick = time => {
     now = time;
@@ -90,7 +90,7 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
     window: {
       setTimeout(fn, delay) { scheduled.set(++nextTimer, { fn, at: now + delay }); return nextTimer; },
       clearTimeout(id) { scheduled.delete(id); },
-      auraDesktop: { async hudSetRegions(regions) { assert.deepEqual(regions, []); },
+      auraDesktop: { async hudSetRegions(regions) { markers.push(regions); },
       async hudPublishPanel(panel) { panels.push(panel); } } },
     async fetch(path, options) {
       calls.push({ path, data: JSON.parse(options.body), credentials: options.credentials });
@@ -131,6 +131,7 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   assert.equal(calls.shift().data.trusted_session_token, "scoped-token");
   assert.match(show(render()), /2 okuma hakkı kaldı/);
   assert.equal(panels[0].title, "Yerel ekran incelemesi");
+  assert.deepEqual(markers[0], []);
 
   queue.push({ data: { status: "revoked" } });
   button(render(), "Ekran okuma oturumunu kapat").props.onClick();
@@ -220,4 +221,22 @@ test("production HUD explains scope, keeps explicit consent, and never shows raw
   assert.match(show(render()), /1 okuma hakkı kaldı/);
   assert.doesNotMatch(show(render()), /kapatıldığını doğruladı/);
   assert.equal(calls.length, 0);
+
+  const region = index => ({ label: `  Nesne ${index} `, verified: false, source: "model_estimate",
+    x: .1, y: .1, width: .2, height: .2 });
+  const result = "Bütün ekranın ortak ve doğrulanmamış açıklaması.";
+  const priorPanels = panels.length;
+  queue.push({ data: { description: result, bounding_boxes_verified: false,
+    regions: [{ ...region(0), label: 17 }, { ...region(0), verified: true },
+      { ...region(0), width: 0 }, { ...region(0), x: .95 },
+      ...Array.from({ length: 10 }, (_, index) => region(index + 1))] } });
+  button(render(), "Oturum izniyle ekranı oku").props.onClick();
+  await flush();
+  assert.equal(calls.shift().data.trusted_session_token, "after-late-close");
+  assert.deepEqual(markers.at(-1).map(marker => marker.label), Array.from({ length: 8 }, (_, index) => `Nesne ${index + 1}`));
+  assert.equal(panels.length, priorPanels + 1, "one review does not spawn a panel per region");
+  assert.deepEqual(panels.at(-1), { title: "Yerel ekran incelemesi · 8 bölge tahmini", copy: result, kind: "vision" });
+  assert.match(show(render()), /Ekran okuma hakkı kalmadı/);
+  assert.equal(calls.length, 0);
+
 });
