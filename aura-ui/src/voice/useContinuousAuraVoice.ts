@@ -4,9 +4,15 @@ import { CONTINUOUS_RECORDING_MISMATCH_TR, CONTINUOUS_RECORDING_UNAVAILABLE_TR,
   localContinuousRecordingSupport, localRecordingMime } from "./localOneWayRecordingSupport";
 import { createContinuousVoiceSessions } from "./continuousVoiceSession";
 import { microphoneErrorTr } from "./voiceMessagesTr";
+import { conversationCaptureTiming, type ConversationCaptureTiming } from "./conversationCaptureTiming";
 import { createSpectrumPublisher } from "./audioSpectrum";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { transcribeLocalAudio } from "../api/client";
+
+export type ContinuousCaptureTiming = ConversationCaptureTiming & Readonly<{
+  capture: "wav" | "legacy";
+  selectedBy: "silence" | "limit";
+}>;
 
 type TimedChunk = { at: number; blob: Blob };
 
@@ -17,6 +23,7 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
   const [message, setMessage] = useState("SÜREKLİ DİNLEME KAPALI");
   const [processing, setProcessing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [captureTiming, setCaptureTiming] = useState<ContinuousCaptureTiming | null>(null);
   const onDirectiveRef = useRef(onDirective);
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -73,6 +80,7 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
     setActive(false);
     setStarting(false);
     setProcessing(false);
+    setCaptureTiming(null);
     setProblem(null);
     setMessage("SÜREKLİ DİNLEME KAPALI — MİKROFON SERBEST BIRAKILDI");
   }, [sessions, releaseCapture]);
@@ -88,6 +96,7 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
     const session = sessions.start();
     if (!session) return;
     setStarting(true);
+    setCaptureTiming(null);
     setProblem(null);
     try {
       const pcmContext = pcm ? new pcm.Context() : null;
@@ -252,19 +261,22 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
           if (speechStartRef.current === null) speechStartRef.current = now;
           lastSpeechRef.current = now;
         }
+        const endedBySilence = now - lastSpeechRef.current >= END_SILENCE_MS;
         if (
           speechStartRef.current !== null &&
           now - speechStartRef.current >= MIN_UTTERANCE_MS &&
-          (now - lastSpeechRef.current >= END_SILENCE_MS ||
+          (endedBySilence ||
             now - speechStartRef.current >= MAX_UTTERANCE_MS) &&
           !session.busy()
         ) {
           const startAt = speechStartRef.current;
-          const endAt = Math.min(now, lastSpeechRef.current + 450);
+          const lastVoiceAt = lastSpeechRef.current;
+          const endAt = Math.min(now, lastVoiceAt + 450);
           speechStartRef.current = null;
           const blob = makeUtterance(startAt, endAt, now);
           if (!session.current()) return;
           if (blob?.size) {
+            const submittedAt = performance.now();
             void session.recognize(signal => transcribeLocalAudio(blob, signal), {
               onStart: () => {
                 setProcessing(true);
@@ -274,8 +286,12 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
                 if (transcript) {
                   const previous = lastTranscriptRef.current;
                   const normalized = transcript.toLocaleLowerCase("tr-TR");
-                  if (previous.text !== normalized || performance.now() - previous.at > 2500) {
-                    lastTranscriptRef.current = { text: normalized, at: performance.now() };
+                  const acceptedAt = performance.now();
+                  if (previous.text !== normalized || acceptedAt - previous.at > 2500) {
+                    lastTranscriptRef.current = { text: normalized, at: acceptedAt };
+                    const timing = conversationCaptureTiming(lastVoiceAt, now, submittedAt, acceptedAt);
+                    setCaptureTiming(timing ? { ...timing, capture: pcm ? "wav" : "legacy",
+                      selectedBy: endedBySilence ? "silence" : "limit" } : null);
                     // Preserve the wake phrase: HUD alone decides if "AURA" exists.
                     onDirectiveRef.current(transcript);
                   }
@@ -307,5 +323,5 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
     releaseCapture();
   }, [sessions, releaseCapture]);
 
-  return { active, starting, processing, message, problem, start, stop, amplitudeRef };
+  return { active, starting, processing, message, problem, captureTiming, start, stop, amplitudeRef };
 }

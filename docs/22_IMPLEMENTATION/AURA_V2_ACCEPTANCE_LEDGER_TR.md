@@ -281,3 +281,7 @@ Standart karşılıklı sohbette “Kes ve dinle”, varsa tamamlanmamış taray
 ### Açık ses oturumunu kapatma ve yeniden başlatma
 
 Mikrofon durdurulduğunda aygıt izi bırakılır ve arayüz artık açık mikrofon göstermez. AURA Core oturumunun kapanması ayrı doğrulanır: yerel yanıt beklenirken ve kapanış doğrulanamadığında Türkçe durumlar farklıdır. Eski tarayıcı sesi veya Core kapanış yanıtı yeni oturuma dokunmaz; yeni oturumun mikrofonu ve durumu korunur. İki geciken kapanış işlemi ve yeni oturum üretim kancasında sentetik olarak sınandı. Canlı Windows ve mikrofon doğrulaması açık.
+
+### Sürekli dinlemede yerel tanıma süresi
+
+“Sürekli dinleme: son başarılı ölçüm” son algılanan sesten parçanın seçilmesine, hazırlığa ve yerel tanıma isteği ile yanıtına kadar geçen süreleri ayırır. Seçim süresine önceki parçayı bekleme dahil olabilir. WAV ve önceki kayıt yolu ile duraklama ve süre sınırı ayırt edilir. Ölçüm, AURA yanıtı veya ilk duyulan ses süresi değildir; yalnız kabul edilen son örnek oturum içinde görünür, ses/metin ölçüme eklenmez. Üretim kancasında sentetik WAV ve denetimli saatle 650 + 0 + 124 = 774 ms doğrulandı; tekrarlanan ve geç kalan sonuçlar ölçümü değiştirmedi, durdurunca ölçüm silindi. Gerçek performans ve Windows/mikrofon doğrulaması açık.
