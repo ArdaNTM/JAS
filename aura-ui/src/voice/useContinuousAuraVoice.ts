@@ -308,7 +308,16 @@ export function useContinuousAuraVoice(onDirective: (value: string) => void) {
                   setMessage("Konuşma algılandı ama metin oluşmadı. Dinleme sürüyor.");
                 }
               },
-              onFailure: () => setMessage("Ses çözümlenemedi. Dinleme sürüyor."),
+              onFailure: reason => {
+                if (reason === "timeout") {
+                  speechStartRef.current = null;
+                  lastSpeechRef.current = 0;
+                  waitForQuietRef.current = performance.now();
+                  setMessage("Yerel ses tanıma zaman aşımına uğradı. Kısa bir sessizlikten sonra dinleme sürecek.");
+                } else {
+                  setMessage("Ses çözümlenemedi. Dinleme sürüyor.");
+                }
+              },
               onSettled: () => { setProcessing(false); setSkipPiece(null); },
             });
           } else if (pcm) {
