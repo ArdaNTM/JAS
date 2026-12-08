@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T15:21:01.323412+00:00",
-  "git_commit": "31e8e0755c8465b0074da8f79472b67e66ae16d6",
+  "generated_at": "2026-12-08T15:23:20.542849+00:00",
+  "git_commit": "db87c98dd2a1f99f2fb56aeeb4b389f05123b18f",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:d1d65b5c4932e62b93cd5c316aa6505f218b613f73cf7d9ae6907cc471d16c9d",
+  "release_digest": "sha256:0e646fc3ce47b36836148ca2b063ca83e931142f030d53e1a5178f33ef43a2da",
   "file_count": 890,
   "files": [
     {
@@ -690,7 +690,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryLevelDressing.tsx",
-      "sha256": "fc1960d512c63bf928cd3e5df78880f260a95f2aabcf25108c9cf85285b799b2"
+      "sha256": "c0982842388235c35fc4723cbd432cf17686b65f656e054819d061131af804f6"
     },
     {
       "path": "aura-ui/src/components/LocalStoryMotionAuthoring.tsx",

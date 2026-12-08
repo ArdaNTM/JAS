@@ -40,3 +40,25 @@ kapsülünü geçirir, kapalı ortak duvarda durur ve hedefe yürür.
     python -B -m unittest discover -s core/tests -p "test_story_level_plan.py" -v
     blender -b -t 2 --factory-startup --disable-autoexec --python-exit-code 1 --python core/tests/verify_story_level_blender.py -- kendi-mekanim inceleme.png
     godot --headless --path kendi-mekanim/godot --script res://verify_level.gd
+
+### Oda döşemesi ve tavan ışıkları
+
+Mekân planını inceledikten sonra **Döşeme atölyesini aç**. Oda ve köşe seçerek
+bank, raf, çalışma masası ya da dolap ekleyebilir; yönünü, rengini ve yüzeyini
+ayarlayabilirsin. Her odada bir sıcak, doğal veya serin tavan ışığı olabilir.
+Mekânı düzenlediğinde döşemenin önceki incelemesi kapanır; kaydedilen döşeme
+başka bir mekân JSON dosyasında, odalar aynı kalsa bile geçerli değildir.
+
+İncelenen mekân ve döşeme dosyalarını ayrı ayrı indir. Önce mevcut `goster`
+komutuna `--doseme-plani oyku-dosemesi.json` ekle. Listelenen eşyaları, ışıkları
+ve onay izlerini kontrol ettikten sonra `uret` komutuna aynı dosyayı ve
+`--doseme-onayi` ile gösterilen döşeme izini ver. Tarayıcı yalnız yerel JSON
+hazırlar; dosya aktarma veya uygulama başlatma yapmaz.
+
+Blender dosyasında ayrı düzenlenebilir mobilya parçaları, malzemeler ve
+noktasal ışıklar bulunur. GLB gömülü geometri, malzeme ve ışık konumu/renk/güç
+bilgilerini taşır; Godot üretimi bu bilgilerle gerçek ışık ve mobilya
+çarpışmalarını oluşturur. Rota gerçek avatar hareketiyle yeniden kontrol
+edilir. Bu çalışma, tek katlı 4 × 4 m oda planı ve özgün dört eşya biçimiyle
+sınırlıdır; serbest yerleşim, haricî model ve doku, ya da fotogerçekçiliği
+kapsamaz.
