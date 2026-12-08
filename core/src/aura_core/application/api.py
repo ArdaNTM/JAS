@@ -51,6 +51,7 @@ from aura_core.application.semantic_intent_review import advisory_intent, numeri
 from aura_core.application.research_notices import ResearchCompletionNotices
 from aura_core.application.self_tool_synthesis import ToolCandidate
 from aura_core.application.persona_policy import PersonaPolicy
+from aura_core.application.live_voice_warmup import LiveVoiceWarmup, warm_local_ollama
 from aura_core.application.live_voice_prompt import (
     VOICE_REPLY_MAX_TOKENS, live_voice_system_prompt, recent_complete_voice_history,
 )
@@ -86,6 +87,7 @@ from aura_core.mcp.gateway import MCPGatewayRequest
 from aura_core.kernel.capabilities import ProviderType
 from aura_core.security.http_auth import authenticated_principal
 from aura_core.observability.metrics import RequestMetrics
+from aura_core.runtime.adapter import normalize_ollama_model
 from aura_core.runtime.errors import (
     BackendInvalidResponseError,
     BackendUnavailableError,
@@ -1921,6 +1923,17 @@ def create_api(
           and not ("cloud" in conversation_model.replace(":", "-").split("-"))) else None
 
     app.state.local_conversation_available = local_conversation is not None
+    if (local_conversation is not None and transport is None
+            and os.getenv("AURA_LIVE_VOICE_PREWARM", "0") == "1"):
+        try:
+            configured_voice_model = normalize_ollama_model(config.model)
+        except ValueError:
+            pass  # Misconfigured model cannot warm; ordinary error path remains.
+        else:
+            app.state.live_voice_warmup = LiveVoiceWarmup(
+                lambda: warm_local_ollama(intent_base, configured_voice_model),
+            )
+
 
     intent_lock = asyncio.Lock()
 
@@ -2032,6 +2045,11 @@ def create_api(
             # Ollama's socket even while no model token is arriving. Injected
             # transports and ordinary chat keep their existing contract.
             async_live = request.live_voice and transport is None
+            warmup = getattr(app.state, "live_voice_warmup", None)
+            if async_live and warmup is not None:
+                # The first live turn takes precedence. Closing its warm
+                # connection avoids leaving an old request ahead of speech.
+                await warmup.cancel()
             total = 0
             completed = False
             acquired = False

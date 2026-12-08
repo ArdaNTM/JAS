@@ -153,6 +153,9 @@ class AdapterBackend(InferenceBackend):
         """Cancellable native HTTP path for the configured local voice provider."""
         payload = self._build_payload(request)
         payload["stream"] = True
+        # This native streaming path is reserved for local real-time voice
+        # chat. Do not force thought generation before speech.
+        payload["think"] = False
         stream = self._transport.post_stream_json_async(
             endpoint=f"{self._config.endpoint}/api/chat",
             payload=payload,
