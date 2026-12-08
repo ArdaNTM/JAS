@@ -119,3 +119,12 @@ Bu yalnız gizli yazı panelini açar; modele metin göndermesi veya bir
 görev başlatması gerekmez. Olumsuz, alıntılanmış, birleşik ya da AURA'nın
 yanıt sesiyle çakışan sözler paneli açmaz. Gerçek mikrofonda uyandırma ile
 cümlenin tek nefeste tanınması henüz ölçülmedi.
+
+`--live-reply` ölçümü, tarayıcıyla **aynı** cümle seçme ve tam yanıtı
+ses parçalarına bölme kodunu kullanır. Yerel Node.js yoksa ya da depo
+kaynaklarına erişilemiyorsa ölçüm başlamaz; eski yaklaşık seçime sessizce
+dönmez. Standart cihazsız tanıma testi için Node gerekmez. Ayrı WAV
+ölçümünde aynı seçimi `benchmark_turkish_voice.py --browser-exact-segments`
+ile kullanabilirsin. Örneğin “Evet.”, “Misket.” ve “1.” yanıtları model
+akışı tamamlandığında seslendirilebilir. Ölçüm, yerel seçiciyle gidiş
+geliş süresini de içerir; hoparlör süresi veya dil kalitesi değildir.

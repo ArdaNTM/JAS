@@ -6,6 +6,7 @@ from contextlib import contextmanager
 import io
 import json
 from pathlib import Path
+import shutil
 import socket
 import struct
 import subprocess
@@ -102,6 +103,8 @@ def _server(monkeypatch, *, available=True, false_wake=False, bad_phrase=False, 
                 observations.append(("model",))
                 if live == "fallback":
                     yield {"message": {"content": "Yağmur seste yavaşça uzar"}}
+                elif live in ("Evet.", "Misket.", "1."):
+                    yield {"message": {"content": live}}
                 else:
                     yield {"message": {"content": "Akşam güneşi yavaşça iner. "}}
                     assert first_sentence_spoken.wait(1), "First sentence did not reach actual session speech while NDJSON open"
@@ -239,13 +242,17 @@ def test_cli_without_separate_review_never_calls_endpoint():
     assert "hiçbir istek yapılmadı" in out.stderr
 
 
-@pytest.mark.parametrize("mode", ["early", "fallback"])
+@pytest.mark.skipif(shutil.which("node") is None, reason="Exact browser speech selector requires local Node")
+@pytest.mark.parametrize("mode", ["early", "fallback", "Evet.", "Misket.", "1."])
 def test_acoustic_live_benchmark_routes_valid_turkish_turn_through_speech_event_stream(monkeypatch, mode):
     with _server(monkeypatch, live=mode) as (client, observed, app):
         report = bench.run(client, repeats=1, pace=False, live_reply=True)
         assert app.state.speech_session_manager.snapshot().state == "idle"
     assert report["failed_trials"] == 0
-    assert report["schema_version"] == 2 and report["llm_called"] and report["llm_request_attempted"]
+    assert report["schema_version"] == 3 and report["llm_called"] and report["llm_request_attempted"]
+    assert report["speech_segment_policy"] == "production_browser_selector_v1"
+    if mode in ("Evet.", "Misket.", "1."):
+        assert [o[1] for o in observed if o[0] == "reply_synth"] == [mode, mode]
     assert report["microphone_opened"] is report["speaker_first_audible_measured"] is False
     assert report["model_residency_verified"] is False
     assert sum(o[0] == "model" for o in observed) == sum(o[0] == "reply_synth" for o in observed) == 2
@@ -258,13 +265,36 @@ def test_acoustic_live_benchmark_routes_valid_turkish_turn_through_speech_event_
     printable = json.dumps(report, ensure_ascii=False)
     assert not any(secret in printable for secret in (
         *bench._LIVE_POSITIVE, _TOKEN, "unrelated", "not-ours",
-        *(o[1] for o in observed if o[0] == "reply_synth"), *(o[1] for o in observed if o[0] == "closed"),
+        *(json.dumps(o[1], ensure_ascii=False) for o in observed if o[0] == "reply_synth"),
+        *(o[1] for o in observed if o[0] == "closed"),
     ))
 
 
 def test_acoustic_live_requires_its_specific_profile_before_any_pcm_or_model(monkeypatch):
     with _server(monkeypatch) as (client, observed, app):
         with pytest.raises(bench.BenchmarkError, match="sohbet açık değil"):
-            bench.run(client, repeats=1, pace=False, live_reply=True)
+            bench.run(client, repeats=1, pace=False, live_reply=True, select=lambda *_: "")
         assert not observed
         assert app.state.speech_session_manager.snapshot().state == "idle"
+
+
+def test_exact_mode_missing_node_does_not_attempt_a_provider_call(monkeypatch):
+    from benchmark_browser_selection import BrowserSelectionError
+    monkeypatch.setattr(shutil, "which", lambda *_: None)
+    with pytest.raises(BrowserSelectionError, match="Node.js"):
+        bench.run(object(), repeats=1, pace=False, live_reply=True)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Exact browser speech selector requires local Node")
+def test_exact_selector_preserves_short_final_and_defers_ambiguous_open_stream_prefix():
+    from benchmark_browser_selection import exact_browser_selector
+    with exact_browser_selector() as select:
+        for answer in ("Evet.", "Misket.", "1."):
+            assert select(answer) == ""
+            assert select(answer, done=True) == answer
+        assert select("Uzman Dr. ") == ""
+        assert select("Rakam 1. ") == ""
+        assert select("**Başlık. ") == ""
+        assert select("Yanıt hazır. Sonraki satır") == "Yanıt hazır."
+        assert select("✅ Evet. 😊", done=True) == "Evet."
+        assert select("```gizli\nEvet.", done=True) == ""

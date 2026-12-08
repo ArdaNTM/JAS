@@ -17,7 +17,8 @@ import time
 from uuid import uuid4
 import wave
 
-from benchmark_turkish_voice import BenchmarkError, LoopbackClient, edit_count, first_speakable, metadata, wav_metrics
+from benchmark_browser_selection import BrowserSelectionError, exact_browser_selector
+from benchmark_turkish_voice import BenchmarkError, LoopbackClient, edit_count, metadata, wav_metrics
 
 _RATE = 16_000
 _BLOCK = 1600
@@ -188,7 +189,7 @@ def _read_correlated_audio(source, session_id: str, speech_id: str, *, deadline:
     raise BenchmarkError("Bu ölçümün doğrulanmış yerel ses olayı bulunamadı.")
 
 
-def _live_reply(client, source, session_id: str, text: str, final_at: float) -> dict:
+def _live_reply(client, source, session_id: str, text: str, final_at: float, select) -> dict:
     begin = time.monotonic()
     first_text_at = None
     content = ""
@@ -228,10 +229,10 @@ def _live_reply(client, source, session_id: str, text: str, final_at: float) -> 
             content += delta
             if len(content) > 24_000:
                 raise BenchmarkError("Canlı yanıt metni boyut sınırını aştı.")
-            if audio is None and (candidate := first_speakable(content)):
+            if audio is None and (candidate := select(content)):
                 audio = speak(candidate, before_done=True)
     ndjson_done_at = time.monotonic()
-    if audio is None and (candidate := first_speakable(content, done=True)):
+    if audio is None and (candidate := select(content, done=True)):
         audio = speak(candidate, before_done=False)
     if audio is None:
         raise BenchmarkError("Yeterli söylenebilir yanıt oluşmadı.")
@@ -239,7 +240,7 @@ def _live_reply(client, source, session_id: str, text: str, final_at: float) -> 
     return audio
 
 
-def _row(client, fixture, expected, wake, *, pace, live_reply=False):
+def _row(client, fixture, expected, wake, *, pace, live_reply=False, select=None):
     with _opened_session(client, live_reply=live_reply and expected is not None) as (session, open_ms):
         first = _segment(client, session, wake if expected else fixture, pace=pace)
         first_final = first.pop("final")
@@ -275,7 +276,7 @@ def _row(client, fixture, expected, wake, *, pace, live_reply=False):
                         if "text/event-stream" not in source.getheader("Content-Type", ""):
                             raise BenchmarkError("Yerel ses olay akışı hazır değil.")
                         row["live_request_attempted"] = True
-                        timing = _live_reply(client, source, session, text, final_at)
+                        timing = _live_reply(client, source, session, text, final_at, select)
                 except (BenchmarkError, OSError, ValueError, wave.Error, http.client.HTTPException):
                     # Never display a model reply, audio, transcript or stale event.
                     failures.append("live_reply_or_correlated_wav_failed")
@@ -287,7 +288,10 @@ def _row(client, fixture, expected, wake, *, pace, live_reply=False):
         return row
 
 
-def run(client, repeats: int, *, pace: bool = True, live_reply: bool = False) -> dict:
+def run(client, repeats: int, *, pace: bool = True, live_reply: bool = False, select=None) -> dict:
+    if live_reply and select is None:
+        with exact_browser_selector() as shared_select:
+            return run(client, repeats, pace=pace, live_reply=True, select=shared_select)
     _require_profile(client, live_reply=live_reply)
     positives = _LIVE_POSITIVE if live_reply else _POSITIVE
     phrases = (_WAKE, *_NEGATIVE, *positives)
@@ -300,7 +304,7 @@ def run(client, repeats: int, *, pace: bool = True, live_reply: bool = False) ->
     for pass_number in range(1, repeats + 1):
         for i, phrase in enumerate((*_NEGATIVE, *positives), start=1):
             row = _row(client, encoded[phrase], phrase if phrase in positives else None, encoded[_WAKE],
-                       pace=pace, live_reply=live_reply)
+                       pace=pace, live_reply=live_reply, select=select)
             rows.append({"fixture_id": i, **({"pass": pass_number} if live_reply else {}), **row})
     good_positives = [row for row in rows if row["expected_wake"] and not row["failures"]]
 
@@ -310,13 +314,15 @@ def run(client, repeats: int, *, pace: bool = True, live_reply: bool = False) ->
         return {"p50": median(values), "p95_nearest_rank": sorted(values)[math.ceil(len(values) * .95) - 1]}
 
     return {
-        "schema_version": 2 if live_reply else 1, "machine": metadata(), "paced_by_100ms_input_clock": pace,
+        "schema_version": 3 if live_reply else 1, "machine": metadata(), "paced_by_100ms_input_clock": pace,
         "profile": "nemotron-tr", "fixture_type": "fixed_synthetic_antalia_only",
         "fixture_preparation_session_ms": fixture_preparation_session_ms,
         "speaker_first_audible_measured": False, "microphone_opened": False,
         "llm_called": any("reply_stage" in row for row in rows),
         **({
             "model_residency_verified": False,
+            "speech_segment_policy": "production_browser_selector_v1",
+            "local_selector_roundtrip_included": True,
             "llm_request_attempted": any(row.get("live_request_attempted", False) for row in rows),
             "first_trial_tail_to_wav_received_ms": next((
                 row["reply_stage"]["command_tail_to_wav_received_ms"] for row in rows
@@ -352,9 +358,9 @@ def main() -> int:
     try:
         http = LoopbackClient(args.base, os.environ.get("AURA_API_BEARER_TOKEN", ""), timeout=20)
         report = run(http, args.repeats, live_reply=args.live_reply)
-    except (BenchmarkError, OSError, ValueError, wave.Error, http.client.HTTPException) as exc:
+    except (BenchmarkError, BrowserSelectionError, OSError, ValueError, wave.Error, http.client.HTTPException) as exc:
         # Never echo third-party exceptions or audio/text content.
-        print(str(exc) if isinstance(exc, BenchmarkError) else "Yerel akustik ölçüm tamamlanamadı.", file=sys.stderr)
+        print(str(exc) if isinstance(exc, (BenchmarkError, BrowserSelectionError)) else "Yerel akustik ölçüm tamamlanamadı.", file=sys.stderr)
         return 2
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 1 if report["failed_trials"] else 0
