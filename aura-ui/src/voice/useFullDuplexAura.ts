@@ -114,6 +114,7 @@ export function useFullDuplexAura(
   const recorderRef = useRef<MediaRecorder | null>(null);
   const pcmModeRef = useRef(false);
   const wakeUntilRef = useRef(0);
+  const pcmAbortRef = useRef<AbortController | null>(null);
   const pcmNodeRef = useRef<AudioWorkletNode | null>(null);
   const pcmGainRef = useRef<GainNode | null>(null);
   const recordingEndRef = useRef<{ recorder: MediaRecorder; lastVoiceAt: number; stoppedAt: number } | null>(null);
@@ -351,6 +352,7 @@ export function useFullDuplexAura(
     };
   }, [stopPlayer]);
 
+  const stopCurrentRef = useRef<() => Promise<void>>(async () => {});
   const start = useCallback(async (wakeMode: false | "sherpa" | "transcript" = false, autoConversation = false, confirmedHeadset = false) => {
     if (sessionIdRef.current || startingRef.current) return;
     let createdSessionId: string | null = null;
@@ -399,6 +401,12 @@ export function useFullDuplexAura(
         throw new LocalVoiceStartError("Sherpa uyandırması değişti; ses hazırlığını yeniden kontrol et.");
       }
       const pcmMode = health.sherpa_onnx.available;
+      if (pcmMode && !isHeadsetLoopback(window.location.href, API_BASE)) {
+        throw new LocalVoiceStartError("Mikrofon akışı yalnızca AURA’nın bu cihazdaki adresinde açılabilir.");
+      }
+      const thresholdValue = Number(import.meta.env.VITE_AURA_VAD_THRESHOLD);
+      const threshold = Number.isFinite(thresholdValue)
+        ? Math.max(0.008, Math.min(0.12, thresholdValue)) : 0.018;
       // Both data frames and the end marker are serialized within this session only.
       // A stalled older request must not block or free capacity in a new session.
       let pcmQueue: Promise<void> = Promise.resolve();
@@ -437,7 +445,7 @@ export function useFullDuplexAura(
         }
         await context.audioWorklet.addModule("/aura-pcm-worklet.js");
         if (!isStarting()) return;
-        const node = new AudioWorkletNode(context, "aura-pcm-processor");
+        const node = new AudioWorkletNode(context, "aura-pcm-processor", { processorOptions: { threshold } });
         const silent = context.createGain();
         silent.gain.value = 0;
         source.connect(node);
@@ -445,14 +453,33 @@ export function useFullDuplexAura(
         silent.connect(context.destination);
         pcmNodeRef.current = node;
         pcmGainRef.current = silent;
-        node.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
-          if (sessionIdRef.current !== id || !(event.data instanceof ArrayBuffer)) return;
-          if (pcmPending >= 12) {
-            setMessage("Mikrofon verisi zamanında işlenemedi. Ses oturumunu kapatıp yeniden başlat.");
-            void interrupt();
+        const controller = new AbortController();
+        pcmAbortRef.current = controller;
+        const echoCancellation = stream.getAudioTracks?.()[0]?.getSettings?.().echoCancellation === true;
+        let pcmRetired = false;
+        let wakeAccepted = false;
+        let lastFrameAt: number | null = null;
+        const currentCapture = () => !pcmRetired && sessionIdRef.current === id && pcmModeRef.current;
+        const retire = () => {
+          if (!currentCapture()) return;
+          pcmRetired = true;
+          // stop() retires the identity and releases tracks before any await.
+          void stopCurrentRef.current();
+          setMessage("Mikrofon akışı kesildi. Eksik ses gönderilmedi; yeniden başlatabilirsin.");
+        };
+        node.onprocessorerror = retire;
+        node.port.onmessage = (event: MessageEvent<{ frames?: ArrayBuffer; end?: boolean; captureFault?: boolean }>) => {
+          if (!currentCapture()) return;
+          const frame = event.data;
+          const now = performance.now();
+          if (!frame || frame.captureFault || !(frame.frames instanceof ArrayBuffer)
+            || frame.frames.byteLength !== 6400 || typeof frame.end !== "boolean"
+            || pcmPending >= 12 || (lastFrameAt !== null && now - lastFrameAt > 1300)) {
+            retire();
             return;
           }
-          const bytes = new Uint8Array(event.data);
+          lastFrameAt = now;
+          const bytes = new Uint8Array(frame.frames);
           let binary = "";
           for (let offset = 0; offset < bytes.length; offset += 4096) {
             binary += String.fromCharCode(...bytes.subarray(offset, offset + 4096));
@@ -460,20 +487,38 @@ export function useFullDuplexAura(
           const encoded = btoa(binary);
           pcmPending++;
           pcmQueue = pcmQueue.then(async () => {
-            if (sessionIdRef.current !== id || !pcmModeRef.current) return;
+            if (!currentCapture()) return;
             const result = await postJson<{
-              wake_detected: boolean; transcript: string; listening: boolean;
+              wake_detected: boolean; transcript: string; listening: boolean; complete: boolean;
             }>("/api/speech/sessions/pcm", {
-              session_id: id, pcm_base64: encoded, end: false,
-            });
-            if (sessionIdRef.current !== id) return;
-            if (result.wake_detected) {
-              setWakeDetected(true);
-              setMessage("UYANDIRMA ALGILANDI — SES METNİ GÖNDERİLMEDİ");
+              session_id: id, pcm_base64: encoded, end: frame.end,
+            }, controller.signal);
+            if (!currentCapture()) return;
+            if (result.complete !== frame.end) {
+              retire();
+              return;
             }
-          }).catch(() => {
-            if (sessionIdRef.current === id) setMessage("Mikrofon verisi işlenemedi. Sorun sürerse ses oturumunu yeniden başlat.");
-          }).finally(() => {
+            if (result.wake_detected === true) {
+              wakeAccepted = true;
+              setWakeDetected(true);
+              if (echoCancellation && speakingRef.current) void interrupt(true, id);
+              setMessage("Uyandırma algılandı. Henüz komut gönderilmedi.");
+            }
+            if (frame.end) {
+              const reviewed = wakeAccepted ? readLocalVoiceTurn(result.transcript) : "";
+              wakeAccepted = !reviewed && result.listening === true && wakeAccepted;
+              setWakeDetected(wakeAccepted);
+              if (reviewed) {
+                setTranscript(reviewed);
+                onTranscriptRef.current(reviewed, false);
+                setMessage("Ses metni incelemeye hazır. Henüz gönderilmedi.");
+              }
+            } else if (result.listening !== true && wakeAccepted) {
+              // Expiry returned by the local acoustic provider invalidates our mirror.
+              wakeAccepted = false;
+              setWakeDetected(false);
+            }
+          }).catch(retire).finally(() => {
             pcmPending = Math.max(0, pcmPending - 1);
           });
         };
@@ -507,10 +552,6 @@ export function useFullDuplexAura(
       const publishSpectrum = createSpectrumPublisher(analyser, "microphone");
       const headsetInterlock = confirmedHeadset ? createHeadsetConversationInterlock() : null;
       let previousCaptureFrameAt: number | null = null;
-      const thresholdValue = Number(import.meta.env.VITE_AURA_VAD_THRESHOLD);
-      const threshold = Number.isFinite(thresholdValue)
-        ? Math.max(0.008, Math.min(0.12, thresholdValue))
-        : 0.018;
       const tick = () => {
         if (!analyserRef.current || sessionIdRef.current !== id) return;
         analyserRef.current.getFloatTimeDomainData(samples);
@@ -519,6 +560,10 @@ export function useFullDuplexAura(
         for (const sample of samples) energy += sample * sample;
         const rms = Math.sqrt(energy / samples.length);
         amplitudeRef.current = Math.min(1, rms * 5);
+        if (pcmMode) {
+          frameRef.current = requestAnimationFrame(tick);
+          return; // sample-clock worklet owns PCM segmentation and wake-only interruption
+        }
         const now = performance.now();
         const frameGap = previousCaptureFrameAt !== null && now - previousCaptureFrameAt > 1_000;
         previousCaptureFrameAt = now;
@@ -551,12 +596,6 @@ export function useFullDuplexAura(
         if (rms >= threshold) {
           if (speechStartedAtRef.current === null && !processingRef.current) {
             speechStartedAtRef.current = now;
-            if (pcmModeRef.current) {
-              if (speakingRef.current && !bargeInSentRef.current) {
-                bargeInSentRef.current = true;
-                void interrupt();
-              }
-            } else {
             bargeInSentRef.current = false;
             try {
               const recorder = new MediaRecorder(activeStream);
@@ -668,7 +707,6 @@ export function useFullDuplexAura(
               speechStartedAtRef.current = null;
               setMessage("Ses kaydı başlatılamadı. Mikrofon iznini ve cihazı kontrol et.");
             }
-            }
             if (speakingRef.current && !bargeInSentRef.current) {
               bargeInSentRef.current = true;
               void interrupt();
@@ -681,27 +719,7 @@ export function useFullDuplexAura(
             ? headsetEndSilenceMs(lastVoiceAtRef.current - speechStartedAtRef.current) : 850) &&
           now - speechStartedAtRef.current >= 250
         ) {
-          if (pcmModeRef.current) {
-            const endingId = sessionIdRef.current;
-            pcmQueue = pcmQueue.then(async () => {
-              if (!endingId || endingId !== sessionIdRef.current) return;
-              const result = await postJson<{ transcript: string }>("/api/speech/sessions/pcm", {
-                session_id: endingId, pcm_base64: "", end: true,
-              });
-              if (endingId !== sessionIdRef.current) return;
-              const text = readLocalVoiceTurn(result.transcript);
-              if (text) {
-                setWakeDetected(false);
-                setTranscript(text);
-                onTranscriptRef.current(text, false);
-                setMessage("METİN İNCELEMEYE HAZIR — HENÜZ GÖNDERİLMEDİ");
-              }
-            }).catch(() => {
-              if (endingId === sessionIdRef.current) setMessage("Ses tanıma tamamlanamadı. Yeniden dene.");
-            });
-            speechStartedAtRef.current = null;
-            bargeInSentRef.current = false;
-          } else if (recorderRef.current?.state === "recording") {
+          if (recorderRef.current?.state === "recording") {
             const recorder = recorderRef.current;
             recordingEndRef.current = { recorder, lastVoiceAt: lastVoiceAtRef.current, stoppedAt: now };
             recorder.stop();
@@ -744,7 +762,13 @@ export function useFullDuplexAura(
       setConversationActive(false);
       window.dispatchEvent(new Event("aura:voice-barge-in"));
     }
-    pcmNodeRef.current?.port.close();
+    pcmAbortRef.current?.abort();
+    pcmAbortRef.current = null;
+    if (pcmNodeRef.current) {
+      pcmNodeRef.current.port.onmessage = null;
+      pcmNodeRef.current.onprocessorerror = null;
+      pcmNodeRef.current.port.close();
+    }
     pcmNodeRef.current?.disconnect();
     pcmGainRef.current?.disconnect();
     pcmNodeRef.current = null;
@@ -770,13 +794,16 @@ export function useFullDuplexAura(
     const id = sessionIdRef.current;
     sessionIdRef.current = null;
     stopPlayer(); // Invalidate queued audio before awaiting microphone-context cleanup.
-    await audioContextRef.current?.close().catch(() => undefined);
+    const retiredContext = audioContextRef.current;
     audioContextRef.current = null;
     setSessionId(null);
     setActive(false);
     setBusy(false);
     processingRef.current = false;
     speechStartedAtRef.current = null;
+    setMessage("Ses oturumu kapandı. Mikrofon bırakıldı.");
+    onSpeechStateRef.current?.("idle");
+    await retiredContext?.close().catch(() => undefined);
     if (id) {
       try {
         await fetch(`${API_BASE}/api/speech/sessions/${encodeURIComponent(id)}`, {
@@ -787,9 +814,8 @@ export function useFullDuplexAura(
         // Local resources are already released even if shutdown notification fails.
       }
     }
-    setMessage("Ses oturumu kapandı. Mikrofon bırakıldı.");
-    onSpeechStateRef.current?.("idle");
   }, [stopPlayer]);
+  stopCurrentRef.current = stop;
 
   const runGovernedGoal = useCallback(async (goal: string) => {
     if (!goal.trim()) return;
@@ -891,6 +917,8 @@ export function useFullDuplexAura(
       recorder.onstop = null;
       if (recorder.state !== "inactive") recorder.stop();
     }
+    pcmAbortRef.current?.abort();
+    pcmAbortRef.current = null;
     const node = pcmNodeRef.current;
     const gain = pcmGainRef.current;
     pcmNodeRef.current = null;
@@ -898,6 +926,7 @@ export function useFullDuplexAura(
     pcmModeRef.current = false;
     if (node) {
       node.port.onmessage = null;
+      node.onprocessorerror = null;
       node.port.close();
       node.disconnect();
     }

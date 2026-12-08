@@ -98,10 +98,10 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
       pendingStartPost = undefined;
       await wait.promise;
     }
-    if (path.endsWith("/pcm") && pendingPcm) {
+    if (path.endsWith("/pcm")) {
       const wait = pendingPcm; pendingPcm = undefined;
-      const result = await wait.promise;
-      return { ok: true, json: async () => result };
+      const result = await wait?.promise;
+      return { ok: true, json: async () => ({ complete: body.end, listening: false, ...result }) };
     }
     if (path.endsWith("/audio") && pendingRecognition) {
       const wait = pendingRecognition; pendingRecognition = undefined;
