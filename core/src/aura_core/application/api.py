@@ -12,6 +12,7 @@ from uuid import uuid4
 from typing import Literal
 from urllib.parse import urlsplit
 
+from anyio import move_on_after
 from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -2025,41 +2026,55 @@ def create_api(
 
         async def response_stream():
             iterator = None
+            async_iterator = None
+            pending = None
+            # The trusted numeric-loopback HTTP transport can actually release
+            # Ollama's socket even while no model token is arriving. Injected
+            # transports and ordinary chat keep their existing contract.
+            async_live = request.live_voice and transport is None
             total = 0
             completed = False
+            acquired = False
             try:
-                async with gate:
-                    responder = local_conversation if request.conversation_only else application
+                await gate.acquire()
+                acquired = True
+                responder = local_conversation if request.conversation_only else application
+                if async_live:
+                    async_iterator = responder.infer_stream_async(prepared)
+                else:
                     iterator = responder.infer_stream(prepared)
+                while True:
+                    # Keep the SSE/NDJSON socket alive during cold model
+                    # loading and thinking-only Ollama chunks. Never
+                    # launch a second iterator read while one is pending.
+                    pending = asyncio.create_task(
+                        anext(async_iterator, None) if async_iterator is not None
+                        else asyncio.to_thread(next_event, iterator)
+                    )
                     while True:
-                        # Keep the SSE/NDJSON socket alive during cold model
-                        # loading and thinking-only Ollama chunks. Never
-                        # launch a second iterator read while one is pending.
-                        pending = asyncio.create_task(asyncio.to_thread(next_event, iterator))
-                        while True:
-                            try:
-                                item = await asyncio.wait_for(asyncio.shield(pending), timeout=12.0)
-                                break
-                            except asyncio.TimeoutError:
-                                yield '{"status":"waiting"}\n'
-                        if item is None:
+                        try:
+                            item = await asyncio.wait_for(asyncio.shield(pending), timeout=12.0)
                             break
-                        fragment = item.get("delta", "")
-                        if isinstance(fragment, str) and fragment:
-                            total += len(fragment)
-                            if total > 24000:
-                                raise ValueError("Inference response exceeded stream budget")
-                            yield json.dumps({"delta": fragment}, ensure_ascii=False) + "\n"
-                        if item.get("done") is True:
-                            completed = True
-                            yield json.dumps({
-                                "done": True,
-                                "finish_reason": item.get("finish_reason", "stop"),
-                                "model": prepared.model,
-                            }) + "\n"
-                            break
-                    if not completed:
-                        raise ValueError("Inference stream did not complete")
+                        except asyncio.TimeoutError:
+                            yield '{"status":"waiting"}\n'
+                    if item is None:
+                        break
+                    fragment = item.get("delta", "")
+                    if isinstance(fragment, str) and fragment:
+                        total += len(fragment)
+                        if total > 24000:
+                            raise ValueError("Inference response exceeded stream budget")
+                        yield json.dumps({"delta": fragment}, ensure_ascii=False) + "\n"
+                    if item.get("done") is True:
+                        completed = True
+                        yield json.dumps({
+                            "done": True,
+                            "finish_reason": item.get("finish_reason", "stop"),
+                            "model": prepared.model,
+                        }) + "\n"
+                        break
+                if not completed:
+                    raise ValueError("Inference stream did not complete")
             except (asyncio.CancelledError, GeneratorExit):
                 raise
             except BackendUnavailableError as exc:
@@ -2088,8 +2103,23 @@ def create_api(
                     "request_id": request_id,
                 }, ensure_ascii=False) + "\n"
             finally:
-                if iterator is not None:
-                    await asyncio.to_thread(iterator.close)
+                try:
+                    if async_iterator is not None:
+                        # Keep the gate until socket cleanup finishes. Never
+                        # call aclose() concurrently with a live anext().
+                        with move_on_after(1.0, shield=True):
+                            if pending is not None:
+                                pending.cancel()
+                                await asyncio.gather(pending, return_exceptions=True)
+                            await async_iterator.aclose()
+                    elif iterator is not None:
+                        # Preserve the old sync route's gate lifetime.
+                        gate.release()
+                        acquired = False
+                        await asyncio.to_thread(iterator.close)
+                finally:
+                    if acquired:
+                        gate.release()
 
         return StreamingResponse(
             response_stream(),

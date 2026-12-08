@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T08:40:37.233002+00:00",
-  "git_commit": "4f89bd88d41e01a109d1d7ce9829daa7eff27901",
+  "generated_at": "2026-12-08T09:07:52.597782+00:00",
+  "git_commit": "e4e8614e9f319916e1fee8c8f5e6347b3f3c09bc",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:5ce3626afa821873d7b91836d0b81b708f7d73f256de25899eda95ad7f6ed524",
+  "release_digest": "sha256:4d97764eca0c28b158222d0b17d5da608155b5e1dad2c5a05de5656502e2f011",
   "file_count": 789,
   "files": [
     {
@@ -1506,7 +1506,7 @@
     },
     {
       "path": "core/src/aura_core/application/api.py",
-      "sha256": "d0a991bff94cd4c7043259b5b2078b850eed52b2fb1354713d251a1bb9ff186b"
+      "sha256": "90b2a6fad63b478b0e25130b5ae7be398ecd216702c90e0011d7b8f63394454e"
     },
     {
       "path": "core/src/aura_core/application/approval_api.py",
@@ -1838,7 +1838,7 @@
     },
     {
       "path": "core/src/aura_core/application/service.py",
-      "sha256": "ad5f2173820f2b4fc14e92acea7f0a4eb1ae8253398f4bfb22f3760f60f4d2fc"
+      "sha256": "c3580e4a287c696444adac1f26d95add09fcc4e37b348b8c18277682f086c706"
     },
     {
       "path": "core/src/aura_core/application/speaker_recognition.py",
@@ -2842,7 +2842,7 @@
     },
     {
       "path": "core/src/aura_core/runtime/adapter.py",
-      "sha256": "a0ce9f43ed51ab884b30dbf25bd03c03ee88400542e6ccaface74a89ca3eaf0d"
+      "sha256": "c862dd0e6695efd29679e41e2ee7242df702f1c5c125581f70a858fc1439e534"
     },
     {
       "path": "core/src/aura_core/runtime/backend.py",
@@ -2866,7 +2866,7 @@
     },
     {
       "path": "core/src/aura_core/runtime/ollama.py",
-      "sha256": "7c13c6bceb7b941094861157d7633cdf5d7a3fb80231dc38c4cbbd82424eca99"
+      "sha256": "fc12df5e2d9dfdca152e38da89a17e686b152e56a652a8c05673dd9893c6714e"
     },
     {
       "path": "core/src/aura_core/runtime/protocol.py",
@@ -2874,7 +2874,7 @@
     },
     {
       "path": "core/src/aura_core/runtime/transport.py",
-      "sha256": "c2116c2d70192aacee9597e66564c8bcb037a92ace44ebe8f90e3f130c97f800"
+      "sha256": "166d033431fe6008d050d42e6f74ca26509e28ed777f1f0219d931e168490869"
     },
     {
       "path": "core/src/aura_core/science/analysis.py",

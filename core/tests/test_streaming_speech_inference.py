@@ -312,3 +312,143 @@ def test_compact_live_voice_keeps_recent_complete_history_or_nothing():
     assert recent_complete_voice_history(latest + turn("Yeni", "x" * 1200)) == []
     assert recent_complete_voice_history([SimpleNamespace(role="assistant", content="Eşleşmeyen")]) == []
     assert "Varsayılan dil İngilizce" in live_voice_system_prompt(PersonaPolicy(language="en"))
+
+
+def test_real_live_http_disconnect_releases_ollama_slot_before_next_turkish_turn(monkeypatch):
+    """Run actual ASGI routes and sockets; the stand-in model can emit only one turn at once."""
+    import socket
+    from contextlib import AsyncExitStack, asynccontextmanager
+
+    import uvicorn
+    from fastapi import FastAPI, Request
+    from fastapi.responses import StreamingResponse
+
+    # App startup is off: no speech providers, devices, model pulls, or external traffic.
+    monkeypatch.setenv("AURA_CHAT_MEMORY_ENABLED", "0")
+
+    @asynccontextmanager
+    async def serve(app):
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            server = uvicorn.Server(uvicorn.Config(
+                app, lifespan="off", log_level="error", timeout_graceful_shutdown=1,
+            ))
+            task = asyncio.create_task(server.serve(sockets=[sock]))
+            try:
+                async with asyncio.timeout(4):
+                    while not server.started and not task.done():
+                        await asyncio.sleep(.01)
+                    assert server.started
+                yield f"http://127.0.0.1:{sock.getsockname()[1]}"
+            finally:
+                server.should_exit = True
+                await asyncio.wait_for(task, 4)
+
+    async def verify():
+        provider = FastAPI()
+        single_model_slot = asyncio.Lock()
+        first_released = asyncio.Event()
+        never_resolve = asyncio.Event()
+        seen = []
+
+        async def ollama(request):
+            payload = await request.json()
+            assert payload["model"] == "local-tested"
+            assert payload["stream"] is True
+            assert payload["options"]["num_predict"] == 160
+            message = payload["messages"][-1]["content"]
+            seen.append(message)
+
+            async def output():
+                async with single_model_slot:
+                    if message == "İlk tur":
+                        try:
+                            yield '{"message":{"content":"İlk cümle. ","thinking":"private sentinel"}}\n'
+                            await never_resolve.wait()
+                        finally:
+                            first_released.set()
+                    else:
+                        assert first_released.is_set()
+                        yield '{"message":{"content":"Yeni yanıt."}}\n'
+                        yield '{"done":true}\n'
+
+            return StreamingResponse(output(), media_type="application/x-ndjson")
+
+        # Request is imported locally; attach the runtime annotation before registration.
+        ollama.__annotations__["request"] = Request
+        provider.post("/api/chat")(ollama)
+        async with AsyncExitStack() as stack:
+            provider_url = await stack.enter_async_context(serve(provider))
+            app = create_api(RuntimeConfig(runtime="ollama", model="local-tested"),
+                             backend_config=BackendConfig(endpoint=provider_url, timeout=30))
+            app.state.http_bearer_token = "t" * 40
+            app.state.http_principal_id = "local_owner"
+            base = await stack.enter_async_context(serve(app))
+            async with httpx.AsyncClient(base_url=base, trust_env=False, timeout=3) as client:
+                common = {"conversation_only": True, "live_voice": True}
+                headers = {"Authorization": "Bearer " + "t" * 40}
+                path = "/api/assistant/respond/stream"
+                async with client.stream("POST", path, headers=headers,
+                                         json={**common, "message": "İlk tur"}) as response:
+                    response.raise_for_status()
+                    assert json.loads(await anext(response.aiter_lines())) == {"delta": "İlk cümle. "}
+                    assert not first_released.is_set()
+                # Close immediately like the actual browser barge-in. Do not send
+                # any more fake model tokens until a genuinely fresh request.
+                async with asyncio.timeout(2):
+                    await first_released.wait()
+                    assert not never_resolve.is_set()
+                    response = await client.post(path, headers=headers,
+                                                 json={**common, "message": "Yeni tur"})
+                assert response.status_code == 200
+                assert [json.loads(line) for line in response.text.splitlines()] == [
+                    {"delta": "Yeni yanıt."}, {"done": True, "finish_reason": "stop", "model": "local-tested"},
+                ]
+        assert seen == ["İlk tur", "Yeni tur"]
+
+    asyncio.run(verify())
+
+
+def test_async_ollama_stream_bounds_newline_less_payload_and_keeps_split_utf8():
+    from contextlib import aclosing
+    import pytest
+
+    class RawBody(httpx.AsyncByteStream):
+        def __init__(self, chunks):
+            self.chunks = chunks
+            self.closed = False
+
+        async def __aiter__(self):
+            for chunk in self.chunks:
+                yield chunk
+            if len(self.chunks) == 2:
+                raise AssertionError("Over-budget newline-less stream was not rejected immediately")
+
+        async def aclose(self):
+            self.closed = True
+
+    async def verify(chunks, oversized):
+        body = RawBody(chunks)
+        real_client = httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda _request: httpx.Response(200, stream=body),
+        ))
+        with patch("aura_core.runtime.transport.httpx.AsyncClient", return_value=real_client) as factory:
+            stream = HttpJsonTransport(stream_trust_env=False).post_stream_json_async(
+                "http://127.0.0.1:11434/api/chat", {"stream": True}, 30,
+            )
+            async with aclosing(stream):
+                if oversized:
+                    with pytest.raises(ValueError, match="response budget"):
+                        await anext(stream)
+                else:
+                    assert [row async for row in stream] == [
+                        {"message": {"content": "Türkçe"}}, {"done": True},
+                    ]
+            assert factory.call_args.kwargs["trust_env"] is False
+            assert factory.call_args.kwargs["follow_redirects"] is False
+            assert body.closed and real_client.is_closed
+
+    asyncio.run(verify([b"x" * 32768, b"x" * 32769], oversized=True))
+    asyncio.run(verify([
+        b'{"message":{"content":"T\xc3', b'\xbcrk\xc3\xa7e"}}\r\n', b'{"done":true}',
+    ], oversized=False))
