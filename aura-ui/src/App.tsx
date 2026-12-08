@@ -1325,7 +1325,11 @@ export default function App() {
       </header>
       {mainView === "capabilities" ? <CapabilityAndToolCenter onInsertDirective={value => { setCommand(value); setComposerMode("task"); setVoiceTaskDraft(false); setMainView("hud"); }} /> :
         <main className={"astral-stage" + (hologramTarget ? " astral-stage-projection" : "")}>
-          {!hologramTarget && <AstralCore state={visibleSessionState} amplitude={visibleSessionState === "speaking" ? audioEnergy : Math.max(micEnergy, voice.amplitude)} docked={false} />}
+          {!hologramTarget && <AstralCore state={visibleSessionState} amplitude={visibleSessionState === "speaking" ? audioEnergy : Math.max(micEnergy, voice.amplitude)} docked={false}
+            coreOnline={isHealthyStatus(coreStatus)}
+            waitingForWake={fullDuplex.transcriptWakeActive && !fullDuplex.wakeDetected}
+            onFocusComposer={() => commandInputRef.current?.focus()}
+            onOpenVoice={() => showDrawer("voice")} />}
           {hologramTarget && <div className="astral-projection">
             <div className="astral-workspace-actions" role="group" aria-label="Çalışma alanı işlemleri">
               <button type="button" className="astral-pill" disabled={blocked} onClick={() => commandInputRef.current?.focus()}>
