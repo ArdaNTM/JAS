@@ -105,3 +105,10 @@ kurulumda modelin bellekteki durumunu bağımsız doğrula. AURA ortak bir
 modeli ölçüm için bellekten çıkarmaz. Geçen yazılım testleri yerel
 sağlayıcıları taklit eder; gerçek Türkçe kalite veya bir saniye hedefini
 kanıtlamaz.
+
+Canlı yerel sohbette sıraya ulaşmışsa bir sonraki cümle, önceki
+cümle çalarken tarayıcıda çözülebilir. Çalma sırası değişmez ve sesler
+üst üste başlamaz. Durdurma, sessize alma veya eski oturumun kapanması,
+önceden hazırlanmış sesi de geçersiz kılar. Kuyruk ölçümünde tampon
+hazırlığı, yalnızca çalmayı bekleten bölümü gösterir; hoparlördeki
+gerçek aralık bu sayaçla ölçülmez.

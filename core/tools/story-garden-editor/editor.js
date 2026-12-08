@@ -11,7 +11,7 @@
   let state=initial(), rooms=[], selected=-1, history=[], future=[], drag=null;
   let storyRevision=0,gardenRevision=0;
   let storySha="", approved=null, returned=null, resultEpoch=0, glbRevision=0, shotRevision=0, reviewBusy=false;
-  let statuses={},shotUrl="";
+  let statuses={},shotUrl="",geometryBytes=null,closeGeometry=null;
   const ids = () => rooms.map(r=>r.id);
   const chosen = () => state.bitkiler[selected];
   const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
@@ -32,6 +32,7 @@
     $("pick-result").disabled=!approved;
     $("pick-glb").disabled=!returned;
     $("pick-shot").disabled=!returned||!Object.keys(returned.shots).length;
+    $("open-garden-geometry").disabled=!geometryBytes||Boolean(closeGeometry);
   }
   function removePreview(){
     $("result-preview").hidden=true;
@@ -39,7 +40,17 @@
     if(shotUrl)URL.revokeObjectURL(shotUrl);
     shotUrl="";
   }
+  function hideGeometry(){
+    closeGeometry?.();
+    closeGeometry=null;
+    $("garden-view-error").textContent="";
+  }
+  function forgetGeometry(){
+    hideGeometry();
+    geometryBytes=null;
+  }
   function clearReturned(){
+    forgetGeometry();
     resultEpoch++;
     returned=null;statuses={};
     removePreview();
@@ -317,11 +328,14 @@
     const current=returned, reviewed=approved;
     if(!current||!reviewed||!file)return;
     const revision=++glbRevision;
+    forgetGeometry();
     delete statuses.glb;builtStatus();
     try{
       if(file.name!==current.glb.file)throw new Error("Beklenen GLB: "+current.glb.file);
-      const measured=await handoff.glb(await localBytes(file,handoff.LIMITS.glb),current.glb,reviewed);
+      const bytes=await localBytes(file,handoff.LIMITS.glb);
+      const measured=await handoff.glb(bytes,current.glb,reviewed);
       if(returned!==current||approved!==reviewed||revision!==glbRevision)return;
+      geometryBytes=bytes;
       statuses.glb=`GLB doğrulandı: ${measured.plants} bitki, ${measured.parts} ayrı parça.`;
     }catch(error){if(returned===current&&approved===reviewed&&revision===glbRevision)statuses.glb=cleanMessage(error);}
     builtStatus();
@@ -346,6 +360,28 @@
       statuses.shot="PNG karesinin dosya izi doğrulandı.";
     }catch(error){if(returned===current&&approved===reviewed&&revision===shotRevision)statuses.shot=cleanMessage(error);}
     builtStatus();
+  });
+
+  $("open-garden-geometry").addEventListener("click",()=>{
+    if(!geometryBytes||closeGeometry)return;
+    try{
+      closeGeometry=globalThis.GardenViewer.open($("garden-view"),geometryBytes,message=>{
+        closeGeometry=null;
+        $("garden-view-error").textContent=message;
+        builtStatus();
+      });
+      $("garden-view-error").textContent="";
+    }catch(error){$("garden-view-error").textContent=cleanMessage(error);}
+    builtStatus();
+  });
+  $("close-garden-geometry").addEventListener("click",()=>{
+    hideGeometry();
+    builtStatus();
+    $("open-garden-geometry").focus();
+  });
+  window.addEventListener("pagehide",()=>{
+    forgetGeometry();
+    removePreview();
   });
 
   $("download").addEventListener("click",()=>{

@@ -1,6 +1,8 @@
 import marked from "../../../core/tools/story-garden-editor/index.html?raw";
 import plan from "../../../core/tools/story-garden-editor/plan.js?raw";
 import handoff from "../../../core/tools/story-garden-editor/handoff.js?raw";
+import geometry from "../../../core/tools/story-garden-editor/geometry.js?raw";
+import viewer from "../../../core/tools/story-garden-editor/viewer.js?raw";
 import editor from "../../../core/tools/story-garden-editor/editor.js?raw";
 import styles from "../../../core/tools/story-garden-editor/garden.css?raw";
 
@@ -24,7 +26,7 @@ export async function makeLocalGardenEditorDocument() {
   if (!globalThis.crypto?.subtle) {
     throw new Error("Yerel düzenleyiciyi güvenli bir AURA oturumunda aç.");
   }
-  const sources = [["plan.js", plan], ["handoff.js", handoff], ["editor.js", editor]]
+  const sources = [["plan.js", plan], ["handoff.js", handoff], ["geometry.js", geometry], ["viewer.js", viewer], ["editor.js", editor]]
     .map(([name, value]) => [name, normalize(value)] as const);
   const css = normalize(styles);
   if (sources.some(([, source]) => /<\/script\b/i.test(source)) || /<\/style\b/i.test(css)) {

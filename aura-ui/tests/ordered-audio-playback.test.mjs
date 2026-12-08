@@ -522,3 +522,90 @@ test("the live Core reply event opts into browser guards without changing local 
   assert.match(handler, /Yanıt metni açık kalır/);
   assert.doesNotMatch(handler, /stopCapture|stopSession/);
 });
+
+
+test("live reply decodes exactly one delivered successor before the current sentence ends", async t => {
+  const fake = fakeBrowser(t);
+  let clock = 0;
+  let secondTiming;
+  const decoded = [];
+  const opted = { guardReplyPlayback: true, prefetchNextReply: true };
+  const player = new OrderedAudioPlayback(() => clock);
+  fake.decode(data => {
+    const name = new TextDecoder().decode(data);
+    decoded.push(name);
+    clock += 8;
+    return Promise.resolve({ duration: .5 });
+  });
+
+  // All three pieces arrive before the first source even starts.
+  const first = player.enqueue(new Blob(["first"]), undefined, 1, opted);
+  const second = player.enqueue(new Blob(["second"]), timing => { secondTiming = timing; }, 1, opted);
+  const third = player.enqueue(new Blob(["third"]), undefined, 1, opted);
+  await flush();
+  assert.deepEqual(decoded, ["first", "second"]);
+  assert.equal(fake.sources.length, 1, "lookahead must not schedule overlapping playback");
+  assert.equal(clock, 16);
+  clock = 80;
+  fake.sources[0].onended();
+  await flush();
+  assert.equal(fake.sources.length, 2);
+  assert.deepEqual(secondTiming, { waitForPreviousMs: 80, prepareBufferMs: 0, scheduleBufferMs: 0 });
+  assert.deepEqual(decoded, ["first", "second", "third"]);
+  fake.sources[1].onended();
+  await flush();
+  assert.equal(fake.sources.length, 3);
+  fake.sources[2].onended();
+  await Promise.all([first, second, third]);
+  await player.close();
+});
+
+test("cancel fences both the warm decode and every later delivered live segment", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback();
+  const opted = { guardReplyPlayback: true, prefetchNextReply: true };
+  const first = player.enqueue(sample, undefined, 1, opted);
+  await flush();
+  let resolveWarm;
+  let decoded = 0;
+  fake.decode(() => { decoded++; return new Promise(resolve => { resolveWarm = resolve; }); });
+  const queued = player.enqueue(sample, () => assert.fail("stale warm audio"), 1, opted);
+  const later = player.enqueue(sample, () => assert.fail("stale later audio"), 1, opted);
+  await flush();
+  assert.equal(decoded, 1);
+  player.cancel();
+  await Promise.all([first, queued, later]);
+  fake.decode(null);
+  const replacement = player.enqueue(sample, undefined, 1, opted);
+  await flush();
+  resolveWarm({ duration: .5 });
+  await flush();
+  assert.equal(fake.sources.length, 2);
+  assert.equal(fake.sources[0].stops, 1);
+  fake.sources[1].onended();
+  await replacement;
+  await player.close();
+});
+
+test("bad lookahead WAV cannot interrupt the current reply or unorder its successor", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback();
+  const opted = { guardReplyPlayback: true, prefetchNextReply: true };
+  const first = player.enqueue(sample, undefined, 1, opted);
+  await flush();
+  const bad = new Blob(["bad"]);
+  fake.decode(data => new TextDecoder().decode(data) === "bad"
+    ? Promise.reject(new Error("invalid WAV")) : Promise.resolve({ duration: .5 }));
+  const invalid = assert.rejects(player.enqueue(bad, () => assert.fail("bad waveform accepted"), 1, opted), /invalid WAV/);
+  const later = player.enqueue(sample, undefined, 1, opted);
+  await flush();
+  assert.equal(fake.sources.length, 1);
+  assert.equal(fake.sources[0].stops, 0);
+  fake.sources[0].onended();
+  await invalid;
+  await flush();
+  assert.equal(fake.sources.length, 2);
+  fake.sources[1].onended();
+  await Promise.all([first, later]);
+  await player.close();
+});
