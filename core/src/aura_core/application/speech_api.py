@@ -15,12 +15,16 @@ from anyio import move_on_after
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
+from starlette.requests import ClientDisconnect
 
 from aura_core.security.http_auth import authenticated_principal
 from aura_core.tts.offline_voice import OfflineVoiceConfig
 
 
 router = APIRouter(prefix="/api/speech", tags=["full-duplex-speech"])
+# Three local 100 ms frames. This is a fixed receipt deadline, not
+# per-packet inactivity and not a provider/recognition deadline.
+_PCM_BATCH_RECEIPT_SECONDS = 3.0
 
 
 def _require_local(request: Request) -> None:
@@ -168,10 +172,16 @@ async def ingest_pcm_batch(
 ) -> dict[str, object]:
     _require_local(request)
     raw = bytearray()
-    async for piece in request.stream():
-        if len(raw) + len(piece) > 27_000:
-            raise HTTPException(status_code=413, detail="Akustik ses paketi boyut sınırını aştı.")
-        raw.extend(piece)
+    try:
+        async with asyncio.timeout(_PCM_BATCH_RECEIPT_SECONDS):
+            async for piece in request.stream():
+                if len(raw) + len(piece) > 27_000:
+                    raise HTTPException(status_code=413, detail="Akustik ses paketi boyut sınırını aştı.")
+                raw.extend(piece)
+    except TimeoutError:
+        raise HTTPException(status_code=408, detail="Akustik ses paketi zamanında ulaşmadı.") from None
+    except ClientDisconnect:
+        raise HTTPException(status_code=400, detail="Akustik ses paketi tamamlanmadı.") from None
     try:
         body = AcousticPCMBatch.model_validate_json(raw)
     except ValidationError as exc:

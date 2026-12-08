@@ -5,6 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
+import { installSyntheticAcousticCapture } from "./acoustic-capture-fixture.mjs";
 
 const { AURA_TEST_PLAYWRIGHT, AURA_TEST_CHROMIUM, AURA_TEST_BROWSER_URL } = process.env;
 assert.ok(AURA_TEST_PLAYWRIGHT && AURA_TEST_CHROMIUM && AURA_TEST_BROWSER_URL);
@@ -34,55 +35,7 @@ let context;
 
 try {
   context = await browser.newContext({ viewport: { width: 1400, height: 900 }, serviceWorkers: "block" });
-  await context.addInitScript(() => {
-    window.__voice = { captures: 0, closed: 0, aborts: [], events: [], frames: [], sources: 0 };
-    const stats = window.__voice;
-    class FixtureEventSource {
-      constructor() {
-        stats.events.push(this);
-        setTimeout(() => this.onopen?.(), 0);
-      }
-      close() { this.closed = true; }
-    }
-    class FixtureContext {
-      constructor(options) {
-        this.sampleRate = options?.sampleRate ?? 16000;
-        this.state = "running";
-        this.currentTime = 0;
-        this.destination = {};
-        this.audioWorklet = { addModule: async () => {} };
-      }
-      createMediaStreamSource() { return { connect() {} }; }
-      createAnalyser() { return { connect() {}, frequencyBinCount: 512,
-        getFloatTimeDomainData(out) { out.fill(0); }, getByteFrequencyData(out) { out.fill(0); } }; }
-      createGain() { return { connect() {}, disconnect() {}, gain: { value: 1 } }; }
-      async close() {}
-    }
-    class FixtureNode {
-      constructor() {
-        this.port = { close() { stats.closed++; } };
-        stats.frames.push(frame => this.port.onmessage?.({ data: frame }));
-      }
-      connect() {}
-      disconnect() {}
-    }
-    Object.defineProperty(window, "AudioContext", { value: FixtureContext });
-    Object.defineProperty(window, "AudioWorkletNode", { value: FixtureNode });
-    Object.defineProperty(window, "EventSource", { value: FixtureEventSource });
-    Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => {
-      stats.captures++;
-      const track = { getSettings: () => ({ echoCancellation: true }), stop() {} };
-      return { getTracks: () => [track], getAudioTracks: () => [track] };
-    } });
-    const nativeFetch = window.fetch.bind(window);
-    window.fetch = (input, init) => {
-      if (String(input).endsWith("/api/assistant/respond/stream")) {
-        const { message } = JSON.parse(init.body);
-        init.signal?.addEventListener("abort", () => stats.aborts.push(message), { once: true });
-      }
-      return nativeFetch(input, init);
-    };
-  });
+  await installSyntheticAcousticCapture(context);
 
   const page = await context.newPage();
   page.setDefaultTimeout(5000);

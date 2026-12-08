@@ -143,3 +143,126 @@ def test_overlapping_pcm_rejected_and_closing_exact_capture_fences_old_result(mo
                 await asyncio.gather(old, return_exceptions=True)
 
     asyncio.run(verify())
+
+
+def test_chunked_http_body_is_rejected_before_decoder_and_legacy_can_still_send_one_frame(monkeypatch):
+    async def verify():
+        provider = Recognizer()
+
+        async def oversized_stream():
+            for _ in range(7):
+                yield b" " * 4096
+
+        async with _serve(make_app(monkeypatch, provider)) as base, httpx.AsyncClient(
+                base_url=base, trust_env=False, timeout=3) as client:
+            assert (await open_session(client)).status_code == 200
+            too_big = await client.post(URL + "/pcm-batch", headers={**HEADERS, "Content-Type": "application/json"},
+                                        content=oversized_stream())
+            assert too_big.status_code == 413
+            assert not provider.seen
+            first = await client.post(URL + "/pcm", headers=HEADERS,
+                                      json={"session_id": "test", **frame(.5)})
+            assert first.status_code == 200 and first.json()["wake_detected"] is True
+            assert first.json()["transcript"] == ""  # partial stays process-local.
+            second = await client.post(URL + "/pcm-batch", headers=HEADERS,
+                                       json=packet(frame(.125), frame(.25, end=True)))
+            assert second.json()["frames"][-1]["transcript"] == "Yeni komut."
+            assert provider.seen == [("test", .5, False), ("test", .125, False), ("test", .25, True)]
+
+    asyncio.run(verify())
+
+
+def test_nonlocal_caller_cannot_pass_negotiated_pcm_check(monkeypatch):
+    async def verify():
+        provider = Recognizer()
+        app = make_app(monkeypatch, provider)
+        async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app, client=("127.0.0.1", 54321)),
+                base_url="http://127.0.0.1") as local:
+            assert (await open_session(local)).json()["pcm_batch_max"] == 3
+        async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app, client=("192.0.2.5", 54321)),
+                base_url="http://127.0.0.1") as remote:
+            response = await remote.post(URL + "/pcm-batch", headers=HEADERS,
+                                         json=packet(frame(.5), frame(.25, end=True)))
+            assert response.status_code == 403
+        assert provider.seen == []
+
+    asyncio.run(verify())
+
+
+def test_stalled_local_body_expires_without_partial_decoding_or_disturbing_session(monkeypatch, caplog):
+    """Use a real socket that deliberately does not finish sending the request."""
+    from urllib.parse import urlsplit
+
+    monkeypatch.setattr(speech_api, "_PCM_BATCH_RECEIPT_SECONDS", .15)
+    sentinel = b'{"sentinel":"synthetic-private-audio-fixture","frames":['
+
+    async def verify():
+        provider = Recognizer()
+        async with _serve(make_app(monkeypatch, provider)) as base, httpx.AsyncClient(
+                base_url=base, trust_env=False, timeout=3) as client:
+            assert (await open_session(client)).json()["pcm_batch_max"] == 3
+            local = urlsplit(base)
+            reader, writer = await asyncio.open_connection(local.hostname, local.port)
+            try:
+                writer.write((
+                    f"POST {URL}/pcm-batch HTTP/1.1\r\nHost: {local.netloc}\r\n"
+                    f"Authorization: {HEADERS['Authorization']}\r\n"
+                    "Content-Type: application/json\r\nContent-Length: 13000\r\nConnection: close\r\n\r\n"
+                ).encode() + sentinel)
+                await writer.drain()
+                # Nothing else is uploaded. The server must answer on its own
+                # deadline, rather than only when the test client gives up.
+                async with asyncio.timeout(2):
+                    status = await reader.readline()
+                    response = await reader.read()
+                assert b" 408 " in status
+                assert "Akustik ses paketi zamanında ulaşmadı.".encode() in response
+                assert sentinel not in response
+                assert provider.seen == []
+            finally:
+                writer.close()
+                await writer.wait_closed()
+            following = await client.post(URL + "/pcm-batch", headers=HEADERS,
+                                          json=packet(frame(.5), frame(.25, end=True)))
+            assert following.status_code == 200
+            assert following.json()["frames"][-1]["transcript"] == "Yeni komut."
+            assert provider.seen == [("test", .5, False), ("test", .25, True)]
+
+    # Include requests and error logs in the non-reflection check.
+    with caplog.at_level("INFO"):
+        asyncio.run(verify())
+    assert "synthetic-private-audio-fixture" not in caplog.text
+
+
+def test_disconnect_during_pcm_receipt_does_not_decode_or_publish(monkeypatch):
+    async def verify():
+        provider = Recognizer()
+        app = make_app(monkeypatch, provider)
+        async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app, client=("127.0.0.1", 54321)),
+                base_url="http://127.0.0.1") as client:
+            assert (await open_session(client)).json()["pcm_batch_max"] == 3
+
+        request = httpx.Request("POST", f"http://127.0.0.1{URL}/pcm-batch", headers=HEADERS)
+        scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
+                 "http_version": "1.1", "method": "POST", "scheme": "http",
+                 "path": request.url.path, "raw_path": request.url.raw_path,
+                 "query_string": b"", "root_path": "", "headers": request.headers.raw,
+                 "client": ("127.0.0.1", 54321), "server": ("127.0.0.1", 80)}
+        inbound = iter([{"type": "http.request", "body": b'{"frames":[', "more_body": True},
+                        {"type": "http.disconnect"}])
+        sent = []
+
+        async def receive():
+            return next(inbound, {"type": "http.disconnect"})
+
+        async def send(message):
+            sent.append(message)
+
+        await asyncio.wait_for(app(scope, receive, send), 1)
+        assert provider.seen == []
+        assert any(row.get("status") == 400 for row in sent)
+
+    asyncio.run(verify())
