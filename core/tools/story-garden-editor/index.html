@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="garden.css">
   <script src="plan.js" defer></script>
   <script src="handoff.js" defer></script>
+  <script src="geometry.js" defer></script>
+  <script src="viewer.js" defer></script>
   <script src="editor.js" defer></script>
 </head>
 <body>
@@ -90,6 +92,21 @@
           <button type="button" id="pick-shot" disabled>PNG karesi seç</button><input id="shot-file" type="file" accept=".png,image/png" hidden>
         </div>
         <ul id="artifact-results" aria-live="polite"></ul>
+        <button type="button" id="open-garden-geometry" disabled>Doğrulanan çatıyı 3B aç</button>
+        <p id="garden-view-error" class="subtle" role="status"></p>
+        <section id="garden-view" aria-label="Yerel 3B çatı incelemesi" hidden>
+          <canvas aria-label="Doğrulanmış çatı geometrisi" role="img"></canvas>
+          <div class="garden-orbit">
+            <label>Döndür <input id="garden-yaw" type="range" min="0" max="359" value="32"></label>
+            <label>Eğ <input id="garden-pitch" type="range" min="-75" max="75" value="29"></label>
+            <label>Yakınlaştır <input id="garden-zoom" type="range" min="45" max="200" value="100"></label>
+          </div>
+          <label>Parça <select id="garden-mesh"></select></label>
+          <label class="inline"><input id="garden-isolate" type="checkbox" disabled> Yalnız seçilen parçayı göster</label>
+          <p id="garden-material" class="subtle"></p><p id="garden-mesh-status" class="subtle" aria-live="polite"></p>
+          <p class="subtle">Döndürmek için sahneyi sürükle veya sürgüleri kullan. Geometri dosyadan gelir; doku resimleri yerine önizleme renkleri kullanılır.</p>
+          <button type="button" id="close-garden-geometry">3B görünümü kapat</button>
+        </section>
         <figure id="result-preview" hidden>
           <img id="result-image" width="720" height="480" alt="Blender'da üretilen doğrulanmış çatı karesi">
           <figcaption class="subtle" id="result-caption"></figcaption>
