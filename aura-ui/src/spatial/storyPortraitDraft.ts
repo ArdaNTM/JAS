@@ -81,7 +81,7 @@ export function eligibleDetailedIrisActors(plan:PortraitPlan, chosen:readonly st
   return plan.surum===2 ? eligiblePortraitActors(plan,chosen) : [];
 }
 
-function checkedNativeArgs(option:"--ayrintili-iris"|"--bakis"|"--kas-mimigi",valid:readonly string[],chosen:readonly string[],failure:string) {
+function checkedNativeArgs(option:"--ayrintili-iris"|"--bakis"|"--kas-mimigi"|"--goz-ifadesi",valid:readonly string[],chosen:readonly string[],failure:string) {
   if(valid.length!==chosen.length||new Set(chosen).size!==chosen.length)throw Error(failure);
   return valid.map(id=>`${option} ${id}`).join(" ");
 }
@@ -101,28 +101,35 @@ export function browNativeOptions(plan:PortraitPlan, chosen:readonly string[]):s
     "Kaş mimiği için bu öyküde düzenlenmiş farklı portreler seç.");
 }
 
+export function lidNativeOptions(plan:PortraitPlan, chosen:readonly string[]):string {
+  return checkedNativeArgs("--goz-ifadesi",eligiblePortraitActors(plan,chosen),chosen,
+    "Göz açıklığı için bu öyküde düzenlenmiş farklı portreler seç.");
+}
+
 /** Rendering options travel separately from the unchanged, approved portrait JSON. */
 export async function makePortraitReceipt(draft:PortraitPlan,story:CostumeStory,origin:ArrayBuffer,
-  irisActors:readonly string[]=[],gazeActors:readonly string[]=[],browActors:readonly string[]=[]){
+  irisActors:readonly string[]=[],gazeActors:readonly string[]=[],browActors:readonly string[]=[],lidActors:readonly string[]=[]){
   if(!globalThis.crypto?.subtle)throw Error("Portre izini güvenli bir AURA oturumunda hesapla.");
   const validated=validatePortraitPlan(draft,story);
   const irisOptions=detailedIrisNativeOptions(validated,irisActors);
   const gazeOptions=gazeNativeOptions(validated,gazeActors);
   const browOptions=browNativeOptions(validated,browActors);
+  const lidOptions=lidNativeOptions(validated,lidActors);
   const bytes=new TextEncoder().encode(JSON.stringify(validated,null,2)+"\n");
   if(bytes.length>PORTRAIT_LIMIT)throw incompatible();
   const sha=async(raw:BufferSource)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",raw)),
     n=>n.toString(16).padStart(2,"0")).join("");
   const [storySha,planSha]=await Promise.all([sha(origin),sha(bytes)]);
-  const options = irisOptions||gazeOptions||browOptions ? {
-    surum:1, oyku_sha256:storySha, portre_sha256:planSha,
+  const options = irisOptions||gazeOptions||browOptions||lidOptions ? {
+    surum:lidOptions?2:1, oyku_sha256:storySha, portre_sha256:planSha,
     ayrintili_iris:eligibleDetailedIrisActors(validated,irisActors),
     yatay_bakis:eligiblePortraitActors(validated,gazeActors),
     kas_mimigi:eligiblePortraitActors(validated,browActors),
+    ...(lidOptions?{goz_ifadesi:eligiblePortraitActors(validated,lidActors)}:{}),
   } : null;
   const optionsBytes = options ? new TextEncoder().encode(JSON.stringify(options,null,2)+"\n") : null;
   const optionsSha = optionsBytes ? await sha(optionsBytes) : null;
-  return {bytes,storySha,planSha,irisOptions,gazeOptions,browOptions,optionsBytes,optionsSha};
+  return {bytes,storySha,planSha,irisOptions,gazeOptions,browOptions,lidOptions,optionsBytes,optionsSha};
 }
 
 export const START_HAIR:Haircraft={sac_dokusu:"duz",sac_ayrimi:"orta",sac_hacmi:105};

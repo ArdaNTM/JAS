@@ -149,13 +149,14 @@ def linked_neck(height, skin, create):
 
 
 class Details:
-    def __init__(self, build, sphere, unit, front, material, skin, hair, tone, traits, recipe=None, dialogue=False, iris_craft_id=None, eye_gaze=False, brow_expression=False):
+    def __init__(self, build, sphere, unit, front, material, skin, hair, tone, traits, recipe=None, dialogue=False, iris_craft_id=None, eye_gaze=False, brow_expression=False, lid_expression=False):
         self.build,self.sphere,self.unit,self.front=build,sphere,unit,front
         self.skin,self.tone,self.traits,self.recipe=skin,tone,traits,recipe
         self.dialogue=dialogue
         self.iris_craft_id=iris_craft_id
         self.eye_gaze=eye_gaze
         self.brow_expression=brow_expression
+        self.lid_expression=lid_expression
         clay=tuple(skin.diffuse_color);strand=tuple(hair.diffuse_color)
         def shade(label,color,rough):
             item=material(label,color)
@@ -215,8 +216,23 @@ class Details:
             x,y,z=p
             u=max(-1.,min(1.,sign*(x-center)/width))
             return x,y,lerp(z,z0+tilt*u-.0007*max(0.,1-u*u),.88)
+        def expression(obj,geometry,part):
+            if not self.lid_expression:return
+            from story_character_lids import LID_PROFILE, LID_TARGETS, aperture_motion
+            obj["aura_lid_expression"]=LID_PROFILE
+            obj["aura_lid_role"]=part
+            for title in LID_TARGETS:
+                shape=obj.shape_key_add(name=title)
+                for i,(x,y,z) in enumerate(geometry[0]):
+                    u=max(-1.,min(1.,sign*(x-center)/width))
+                    low=aperture(u,0.)[2]
+                    high=aperture(u,1.)[2]
+                    dy,dz=aperture_motion(u,z,low,high,part,title)
+                    shape.data[i].co=self.unit(x,y+dy,z+dz)
         face=[[aperture(u,v) for u in us] for v in (1.,.75,.50,.25,0.)]
-        self.mesh("Göz akı."+side,grid_shell(face,.0011),self.eye,"eye",side,("Göz kapama",blink))
+        surface=grid_shell(face,.0011)
+        sclera=self.mesh("Göz akı."+side,surface,self.eye,"eye",side,("Göz kapama",blink))
+        expression(sclera,surface,"sclera")
         for upper in (True,False):
             direction=1 if upper else -1
             near=1. if upper else 0.
@@ -237,12 +253,16 @@ class Details:
                 thickness=(.006 if upper else .0045)*(.16+.84*lens)
                 influence=max(0.,min(1.,1.-abs(z-edge)/(thickness+1e-8)))
                 return x,y,z+(z0+tilt*u-.0007*lens-edge)*.89*influence
-            self.mesh(("Üst" if upper else "Alt")+" göz kapağı."+side,grid_shell(rows,.0012),
-                      self.lid,"lid",side,("Göz kapama",fold))
+            shell=grid_shell(rows,.0012)
+            lid=self.mesh(("Üst" if upper else "Alt")+" göz kapağı."+side,shell,
+                          self.lid,"lid",side,("Göz kapama",fold))
+            expression(lid,shell,"upper" if upper else "lower")
             if upper:
                 fine=[[(x,y-.00075,z+delta) for x,y,z in (aperture(u,1.) for u in us[2:-2])]
                       for delta in (.00005,.00056)]
-                self.mesh("Üst kirpik çizgisi."+side,grid_shell(fine,.00052),self.lash,"lash",side,("Göz kapama",blink))
+                lash_shell=grid_shell(fine,.00052)
+                lashes=self.mesh("Üst kirpik çizgisi."+side,lash_shell,self.lash,"lash",side,("Göz kapama",blink))
+                expression(lashes,lash_shell,"lash")
         x,y,z=aperture(.06*self.traits[4],.49)
         r=.00435*(1.+.10*self.traits[2])
         for kind,name,relative,surface,dy in (("iris-edge","İris çevresi",1.,self.edge,-.00126),

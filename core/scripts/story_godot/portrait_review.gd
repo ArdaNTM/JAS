@@ -21,6 +21,9 @@ var gaze_bindings: Array[MeshInstance3D] = []
 var brow_row := VBoxContainer.new()
 var brow_sliders: Dictionary = {}
 var brow_bindings: Dictionary = {}
+var lid_row := VBoxContainer.new()
+var lid_sliders: Dictionary = {}
+var lid_bindings: Dictionary = {}
 var brow_readouts: Dictionary = {}
 var brow_compare := Button.new()
 var brow_reset := Button.new()
@@ -124,6 +127,24 @@ func _ready() -> void:
     brow_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     brow_row.add_child(brow_note)
     update_brow_review()
+    detail.add_child(lid_row)
+    lid_row.visible=false
+    for side in ["L","R"]:
+        var row := HBoxContainer.new()
+        lid_row.add_child(row)
+        var label := Label.new()
+        label.text = "Sol göz açıklığı" if side=="L" else "Sağ göz açıklığı"
+        label.custom_minimum_size.x = 105.
+        row.add_child(label)
+        var slider := HSlider.new()
+        slider.min_value = -1.
+        slider.max_value = 1.
+        slider.step = .01
+        slider.tooltip_text = label.text + " · kıs, nötr, geniş aç"
+        slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        slider.value_changed.connect(apply_lid.bind(side))
+        row.add_child(slider)
+        lid_sliders[side]=slider
     var actions := HBoxContainer.new()
     detail.add_child(actions)
     preset(actions,"Hafif gülümseme",{"smile":.42})
@@ -161,6 +182,12 @@ func bind_actor(candidate: Node3D) -> void:
             and mesh.mesh.get_blend_shape_name(0)=="Kaş kaldır"
             and mesh.mesh.get_blend_shape_name(1)=="Kaş çatma" and mesh.mesh.get_blend_shape_name(2)=="Kaş kavisleme"):
             brow_bindings[side]=mesh
+        if (extras.get("aura_lid_expression")=="goz-acikligi-1" and side in ["L","R"]
+            and mesh.get_blend_shape_count()==3 and mesh.mesh.get_blend_shape_name(0)=="Göz kapama"
+            and mesh.mesh.get_blend_shape_name(1)=="Göz kısma" and mesh.mesh.get_blend_shape_name(2)=="Gözü geniş açma"):
+            if not lid_bindings.has(side):
+                lid_bindings[side]=[]
+            lid_bindings[side].append(mesh)
         for channel in CHANNELS:
             if channel[3]!="" and channel[3]!=side:
                 continue
@@ -182,6 +209,9 @@ func bind_actor(candidate: Node3D) -> void:
     if not brow_row.visible:
         brow_bindings.clear()
     update_brow_review()
+    lid_row.visible=lid_bindings.get("L",[]).size()==4 and lid_bindings.get("R",[]).size()==4
+    if not lid_row.visible:
+        lid_bindings.clear()
     trigger.disabled=false
     caption.text="Geçici önizleme; karakter dosyaları değişmez."
 
@@ -192,6 +222,8 @@ func release() -> void:
     gaze_row.visible=false
     brow_bindings.clear()
     brow_row.visible=false
+    lid_bindings.clear()
+    lid_row.visible=false
     bindings.clear()
     face=null
     trigger.disabled=true
@@ -220,6 +252,9 @@ func apply(value: float, id: String) -> void:
     for record in bindings[id]:
         if is_instance_valid(record[0]):
             record[0].set_blend_shape_value(record[1],lerpf(record[2],1.,safe))
+    if id=="left_eye" or id=="right_eye":
+        var side := "L" if id=="left_eye" else "R"
+        apply_lid(lid_sliders[side].value,side)
 
 func apply_gaze(value: float) -> void:
     if not is_finite(value):
@@ -305,7 +340,22 @@ func reset_brows()->void:
     apply(0.,"brows")
     update_brow_review()
 
+func apply_lid(value: float, side: String) -> void:
+    if not lid_bindings.has(side) or not is_finite(value):
+        return
+    var safe := clampf(value,-1.,1.) if close_up else 0.
+    var blink := float(sliders["left_eye" if side=="L" else "right_eye"].value)
+    # A closed eyelid masks expression; restoration is local to this side.
+    var available := 1.-blink
+    for mesh in lid_bindings[side]:
+        if is_instance_valid(mesh):
+            mesh.set_blend_shape_value(1,maxf(0.,-safe)*available)
+            mesh.set_blend_shape_value(2,maxf(0.,safe)*available)
+
 func set_mix(channels: Dictionary) -> void:
+    for side in lid_sliders:
+        lid_sliders[side].set_value_no_signal(0.)
+        apply_lid(0.,side)
     brow_compare.set_pressed_no_signal(false)
     for side in brow_sliders:
         brow_sliders[side].set_value_no_signal(0.)
