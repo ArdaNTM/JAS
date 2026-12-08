@@ -8,12 +8,16 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
+from importlib.metadata import PackageNotFoundError, version
 import io
 import os
+import re
+import threading
 import time
 import numpy as np
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable, TypeVar
 
 
 def _path(key: str) -> Path | None:
@@ -34,6 +38,9 @@ class SherpaOnnxConfig:
     asr_encoder_path: Path | None
     asr_decoder_path: Path | None
     asr_joiner_path: Path | None
+    asr_profile: str = "legacy-en"
+    runtime_privacy_accepted: bool = False
+    runtime_privacy_version: str = ""
 
     @classmethod
     def from_env(cls) -> "SherpaOnnxConfig":
@@ -49,34 +56,90 @@ class SherpaOnnxConfig:
             asr_encoder_path=_path("AURA_SHERPA_ASR_ENCODER_PATH"),
             asr_decoder_path=_path("AURA_SHERPA_ASR_DECODER_PATH"),
             asr_joiner_path=_path("AURA_SHERPA_ASR_JOINER_PATH"),
+            asr_profile=os.getenv("AURA_SHERPA_ASR_PROFILE", "legacy-en").strip().casefold(),
+            runtime_privacy_accepted=os.getenv("AURA_SHERPA_RUNTIME_PRIVACY_ACCEPTED", "0") == "1",
+            runtime_privacy_version=os.getenv("AURA_SHERPA_RUNTIME_PRIVACY_VERSION", "").strip(),
         )
+
+    @property
+    def turkish(self) -> bool:
+        return self.asr_profile == "nemotron-tr"
+
+    def _turkish_wake_configured(self) -> bool:
+        path = self.kws_keywords_path
+        if path is None:
+            return False
+        try:
+            with path.open(encoding="utf-8-sig") as file:
+                text = file.read(32769)
+            return len(text) <= 32768 and re.search(r"(?:^|\s)@HEY_AURA(?:\s|$)", text, re.I) is not None
+        except (OSError, UnicodeError):
+            return False
+
+    @staticmethod
+    def _supported_turkish_version() -> str | None:
+        # 1.13.5 includes the documented multilingual re-export and greedy
+        # streaming transducer fix. Version is necessary, not privacy evidence.
+        try:
+            installed = version("sherpa-onnx")
+            match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:\+[-.a-zA-Z0-9]+)?", installed)
+        except PackageNotFoundError:
+            return None
+        return installed if match and tuple(map(int, match.groups())) >= (1, 13, 5) else None
+
+    @staticmethod
+    def _configured_local_path(path: Path | None) -> bool:
+        # Never probe a relative location or Windows UNC/device path.
+        return path is not None and path.is_absolute() and not str(path).startswith(("//", "\\"))
 
     def health(self) -> dict[str, object]:
         keys = ("kws_tokens", "kws_encoder", "kws_decoder", "kws_joiner",
                 "kws_keywords", "asr_tokens", "asr_encoder", "asr_decoder", "asr_joiner")
-        missing = [key for key in keys
-                   if (path := getattr(self, key + "_path")) is None or not path.is_file()]
-        package = importlib.util.find_spec("sherpa_onnx") is not None
+        privacy_recorded = self.runtime_privacy_accepted and bool(self.runtime_privacy_version)
+        can_inspect = self.enabled and self.license_accepted and (not self.turkish or privacy_recorded)
+        installed = self._supported_turkish_version() if self.turkish and can_inspect else None
+        paths = {key: getattr(self, key + "_path") for key in keys} if can_inspect else {}
+        invalid = self.turkish and any(not self._configured_local_path(path) for path in paths.values())
+        missing = [key for key, path in paths.items() if path is None or not path.is_file()] if not invalid else []
+        package = can_inspect and importlib.util.find_spec("sherpa_onnx") is not None
         # A KWS model is NOT interchangeable with an ASR model.
         same = (self.kws_encoder_path is not None and
                 self.kws_encoder_path == self.asr_encoder_path)
-        ready = self.enabled and self.license_accepted and package and not missing and not same
+        if self.turkish and paths and not missing and not invalid:
+            try:
+                same = same or any(paths["kws_" + k].samefile(paths["asr_" + k])
+                                   for k in ("encoder", "decoder", "joiner", "tokens"))
+            except OSError:
+                same = True
         if not self.enabled:
             reason = "disabled_by_feature_flag"
         elif not self.license_accepted:
             reason = "model_license_not_acknowledged"
+        elif self.asr_profile not in {"legacy-en", "nemotron-tr"}:
+            reason = "unknown_asr_profile"
+        elif self.turkish and not privacy_recorded:
+            reason = "runtime_privacy_review_required"
         elif not package:
             reason = "python_package_unavailable"
+        elif self.turkish and installed is None:
+            reason = "turkish_runtime_version_unavailable"
+        elif self.turkish and installed != self.runtime_privacy_version:
+            reason = "runtime_privacy_review_required"
+        elif invalid:
+            reason = "absolute_local_model_paths_required"
         elif missing:
             reason = "model_files_unavailable"
         elif same:
             reason = "kws_and_asr_models_must_be_separate"
+        elif self.turkish and not self._turkish_wake_configured():
+            reason = "hey_aura_keyword_not_configured"
         else:
             reason = "ready"
-        return {"provider": "sherpa-onnx", "enabled": self.enabled, "available": ready,
+        return {"provider": "sherpa-onnx", "enabled": self.enabled, "available": reason == "ready",
                 "reason": reason, "missing": missing, "license_acknowledged": self.license_accepted,
-                "kws_language": "en", "asr_language": "en", "sample_rate": 16000,
-                "pcm_chunk_ms": 100, "wake_phrase": "AURA"}
+                "kws_language": "en", "asr_language": "tr-TR" if self.turkish else "en",
+                "asr_profile": self.asr_profile if self.turkish else "legacy-en", "sample_rate": 16000,
+                "pcm_chunk_ms": 100, "wake_phrase": "Hey AURA" if self.turkish else "AURA"}
 
 
 class SherpaOnnxRecognizer:
@@ -85,7 +148,7 @@ class SherpaOnnxRecognizer:
         if not health["available"]:
             raise RuntimeError("sherpa-onnx unavailable: " + str(health["reason"]))
         self._config = config
-        self._lock = asyncio.Lock()
+        self._native_lock = threading.Lock()
         self._kws = None
         self._asr = None
         self._sessions: dict[str, dict] = {}
@@ -93,18 +156,55 @@ class SherpaOnnxRecognizer:
     def _load(self) -> None:
         import sherpa_onnx
         c = self._config
-        self._kws = sherpa_onnx.KeywordSpotter(
+        kws = sherpa_onnx.KeywordSpotter(
             tokens=str(c.kws_tokens_path), encoder=str(c.kws_encoder_path),
             decoder=str(c.kws_decoder_path), joiner=str(c.kws_joiner_path),
             keywords_file=str(c.kws_keywords_path), num_threads=1,
             sample_rate=16000, feature_dim=80, provider="cpu",
         )
-        self._asr = sherpa_onnx.OnlineRecognizer.from_transducer(
+        asr = sherpa_onnx.OnlineRecognizer.from_transducer(
             tokens=str(c.asr_tokens_path), encoder=str(c.asr_encoder_path),
             decoder=str(c.asr_decoder_path), joiner=str(c.asr_joiner_path),
             num_threads=1, sample_rate=16000, feature_dim=80,
             decoding_method="greedy_search", provider="cpu",
         )
+
+        # Commit both handles only after model and per-stream option checks pass.
+        if self._config.turkish:
+            self._select_language(asr.create_stream())
+        self._kws, self._asr = kws, asr
+
+    def _select_language(self, stream):
+        if self._config.turkish:
+            setter = getattr(stream, "set_option", None)
+            if not callable(setter):
+                raise RuntimeError("Turkish streaming ASR requires a locale-aware Sherpa runtime")
+            setter("language", "tr-TR")
+        return stream
+
+    def _new_asr_stream(self):
+        return self._select_language(self._asr.create_stream())
+
+    def _serialize(self, operation, *args):
+        # Cancelling an asyncio waiter cannot stop an in-progress native call.
+        # Hold the lock in the worker itself so another caller never overlaps.
+        with self._native_lock:
+            return operation(*args)
+
+    def _prepare(self) -> None:
+        if self._kws is None:
+            self._load()
+
+    async def prepare(self) -> None:
+        if self._config.turkish:
+            await asyncio.to_thread(self._serialize, self._prepare)
+
+    @staticmethod
+    def _result_text(result, attribute: str) -> str:
+        # The public Python wrappers return strings; retain compatibility with
+        # low-level result objects rather than stringifying unknown objects.
+        value = result if isinstance(result, str) else getattr(result, attribute, "")
+        return value.strip() if isinstance(value, str) else ""
 
     def _feed(self, session_id: str, samples: np.ndarray, end: bool) -> dict[str, object]:
         if self._kws is None:
@@ -126,10 +226,11 @@ class SherpaOnnxRecognizer:
                 kws_stream.accept_waveform(16000, samples)
             while self._kws.is_ready(kws_stream):
                 self._kws.decode_stream(kws_stream)
-            keyword = str(self._kws.get_result(kws_stream).keyword).strip()
-            if keyword:
+            keyword = self._result_text(self._kws.get_result(kws_stream), "keyword")
+            exact_wake = " ".join(keyword.replace("_", " ").casefold().split()) == "hey aura"
+            if keyword and (not self._config.turkish or exact_wake):
                 state["wake"] = True
-                state["asr_stream"] = self._asr.create_stream()
+                state["asr_stream"] = self._new_asr_stream()
                 wake_detected = True
                 # Never replay wake-word samples as a command: avoids ASR echo.
         else:
@@ -140,14 +241,14 @@ class SherpaOnnxRecognizer:
                 asr_stream.input_finished()
             while self._asr.is_ready(asr_stream):
                 self._asr.decode_stream(asr_stream)
-            transcript = str(self._asr.get_result(asr_stream).text).strip()[:8000]
+            transcript = self._result_text(self._asr.get_result(asr_stream), "text")[:8000]
         if wake_detected:
             state["armed_until"] = time.monotonic() + 10
         if end:
             if state["wake"] and not transcript and time.monotonic() < state.get("armed_until", 0):
                 # Wake-only utterance: retain authorization-free listening for a
                 # bounded time, but use a fresh ASR stream for the next phrase.
-                state["asr_stream"] = self._asr.create_stream()
+                state["asr_stream"] = self._new_asr_stream()
             else:
                 self._sessions.pop(session_id, None)
         return {"wake_detected": wake_detected, "transcript": transcript,
@@ -161,12 +262,10 @@ class SherpaOnnxRecognizer:
         samples = np.frombuffer(payload, dtype="<f4")
         if not np.all(np.isfinite(samples)) or np.any(np.abs(samples) > 1.25):
             raise ValueError("PCM samples out of range")
-        async with self._lock:
-            return await asyncio.to_thread(self._feed, session_id, samples.copy(), end)
+        return await asyncio.to_thread(self._serialize, self._feed, session_id, samples.copy(), end)
 
     async def close_session(self, session_id: str) -> None:
-        async with self._lock:
-            self._sessions.pop(session_id, None)
+        await asyncio.to_thread(self._serialize, self._sessions.pop, session_id, None)
 
     async def transcribe(self, audio: bytes, *, session_id: str) -> str:
         """Legacy completed WebM path, retained for compatibility only."""
@@ -190,3 +289,16 @@ class SherpaOnnxRecognizer:
                                             session_id=session_id, end=False)
         last = await self.consume_pcm(b"", session_id=session_id, end=True)
         return str(last["transcript"])
+
+
+_Fallback = TypeVar("_Fallback")
+
+
+def configured_stream_recognizer(
+    config: SherpaOnnxConfig, legacy_fallback: Callable[[], _Fallback],
+) -> SherpaOnnxRecognizer | _Fallback | None:
+    if config.health()["available"]:
+        return SherpaOnnxRecognizer(config)
+    if config.enabled and config.asr_profile != "legacy-en":
+        return None  # never silently switch a selected Turkish profile
+    return legacy_fallback()

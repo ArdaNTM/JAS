@@ -58,13 +58,16 @@ class ASR:
         return SimpleNamespace(text="open calendar" if stream.parts else "")
 
 
-def test_wake_audio_is_not_replayed_to_asr_and_pcm_is_validated():
+def test_wake_audio_is_not_replayed_to_asr_and_pcm_is_validated(monkeypatch):
+    # Exercise the initialized legacy recognizer with fake native handles;
+    # no dependency load and no bypass of the PCM/recognition behavior.
+    monkeypatch.setenv("AURA_SHERPA_ASR_PROFILE", "legacy-en")
+    monkeypatch.setattr(SherpaOnnxConfig, "health", lambda self: {"available": True})
+
     async def run():
-        r = object.__new__(SherpaOnnxRecognizer)
-        r._lock = asyncio.Lock()
+        r = SherpaOnnxRecognizer(SherpaOnnxConfig.from_env())
         r._kws = KWS()
         r._asr = ASR()
-        r._sessions = {}
         data = np.zeros(1600, dtype="<f4").tobytes()
         first = await r.consume_pcm(data, session_id="test")
         assert first["wake_detected"]

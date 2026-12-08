@@ -109,15 +109,21 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
           {readiness.tts_readiness.provider === "piper" && readiness.tts_readiness.turkish_config_validated
             && readiness.tts_readiness.registered && <LocalTtsBenchmark disabled={voice.active || voice.starting || conversationStartBlocked || replayActive} />}
           <p>Uyandırma: {readiness.sherpa_onnx.available
-            ? "Ayrı Sherpa profili hazır görünüyor; gerçek mikrofon ve model ayrıca denenmeli."
-            : readiness.sherpa_onnx.enabled ? "Sherpa etkin ama model, lisans veya paket eksik."
+            ? readiness.sherpa_onnx.asr_language === "tr-TR"
+              ? "Yerel Türkçe akış profili yapılandırılmış. Uyandırma sözü: Hey AURA. Gerçek ses testi yapılmadı."
+              : "Ayrı Sherpa profili yapılandırılmış; Türkçe akış profili değil."
+            : readiness.sherpa_onnx.reason === "runtime_privacy_review_required"
+              ? "Türkçe akış kapalı: çalışma zamanının gizlilik incelemesi tamamlanmadı."
+              : readiness.sherpa_onnx.enabled ? "Sherpa etkin ama model, lisans veya uyumlu paket eksik."
             : readiness.full_duplex_available ? "Sherpa kapalı; yerel Hey AURA (metin tabanlı) seçilebilir."
             : "Core ses oturumu hazır değil."}</p>
           {wakeOption !== false && !voice.active && <label className="mt-2 flex gap-2">
             <input type="checkbox" checked={wakeConsent} onChange={event => setWakeConsent(event.currentTarget.checked)} />
             {wakeOption === "transcript"
               ? "Bu oturumda Hey AURA için mikrofonu ve yerel ses tanımayı kullan. Hey AURA de, algılandıktan sonra komutu söyle."
-              : "Bu oturumda Sherpa uyandırması için mikrofonu kullanmayı onaylıyorum."}
+              : readiness.sherpa_onnx.asr_language === "tr-TR"
+                ? "Bu oturumda Hey AURA ile yerel Türkçe ses tanımayı onaylıyorum. Metin yalnız incelemeye açılır."
+                : "Bu oturumda Sherpa uyandırması için mikrofonu kullanmayı onaylıyorum."}
           </label>}
           {wakeOption === "transcript" && !voice.active && <p>Konuşma, yerel Core’da metne çevrildikten sonra eşleşir; ayrı akustik model değildir.</p>}
           {voice.transcriptWakeActive && <p>Hey AURA · Yerel metin eşleşmesi etkin (bu oturum için).</p>}
