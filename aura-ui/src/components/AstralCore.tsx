@@ -148,7 +148,10 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     // The pinned control can move or disappear without its parent scrolling again.
     const privacyObserver = header && typeof MutationObserver !== "undefined" ? new MutationObserver(schedule) : null;
     if (header) privacyObserver?.observe(header, { subtree: true, childList: true, attributeFilter: ["data-floating", "style"] });
-    const measured = [workspaceHead, workspaceFoot, workspaceHead?.parentElement, guideHead, guideReader].filter(
+    // A Core connection change can add a second, truthful status line without
+    // changing the viewport. Keep the existing disclosure clear of that
+    // changing anchor as well as of the real touch/keyboard trigger.
+    const measured = [label.current, trigger, workspaceHead, workspaceFoot, workspaceHead?.parentElement, guideHead, guideReader].filter(
       (element): element is Element => !!element,
     );
     const metricsObserver = measured.length && typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;

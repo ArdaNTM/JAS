@@ -28,7 +28,7 @@ test("request identities validate, expire, revoke, and fail closed at the pendin
 test("production browser includes the request ID before POST and checks it before decoding legacy/foreign results", () => {
   const source = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
   assert.match(source, /speechRequests\.current\.add\(requestId, performance\.now\(\)\)[\s\S]*?\/api\/speech\/sessions\/speak"[\s\S]*?speech_request_id: requestId/);
-  assert.match(source, /if \(result\?\.speech_request_id !== requestId\) \{\s*revoke\(\)/);
+  assert.match(source, /if \(result\?\.speech_request_id !== requestId \|\| \(earlyAdvance && result\.session_id !== id\)\) \{\s*revoke\(\)/);
   assert.match(source, /function revoke\(\) \{\s*speechRequests\.current\.revoke\(requestId\);\s*speechSchedules\.current\.delete\(requestId\)/);
   assert.match(source, /const requestId = data\.speech_request_id;\s*if \(typeof requestId !== "string" \|\| !speechRequests\.current\.consume\(requestId, performance\.now\(\)\)\) return;[\s\S]*?decodeBase64\(encoded, mimeType\)/);
   assert.match(source, /playbackEpoch\.current \+= 1;\s*replyContextClaims\.current\.clear\(reason\);\s*speechRequests\.current\.clear\(\)/);

@@ -18,6 +18,32 @@ test("playback claims survive scheduling, close naturally and retire only once",
   assert.deepEqual(outcome,[["finished","ended"],["cut","cut"],["missing","unavailable"]]);
 });
 
+test("early progress needs both the exact HTTP acknowledgement and a natural end for context", () => {
+  const claims = createReplyContextClaims();
+  const outcome = [];
+  for (const id of ["ended-first", "ack-first", "no-ack", "cut-while-waiting"]) {
+    assert.equal(claims.add(id, result => outcome.push([id, result]), true), true);
+  }
+  claims.playbackEnded("ended-first");
+  claims.playbackEnded("ended-first");
+  claims.acknowledge("ack-first");
+  claims.playbackEnded("no-ack");
+  claims.playbackEnded("cut-while-waiting");
+  claims.acknowledge("wrong-ticket");
+  assert.deepEqual(outcome, []);
+  claims.acknowledge("ended-first");
+  claims.playbackEnded("ack-first");
+  claims.retire("no-ack", "unavailable");
+  claims.retire("cut-while-waiting", "cut");
+  claims.acknowledge("no-ack");
+  claims.acknowledge("cut-while-waiting");
+  assert.deepEqual(outcome, [
+    ["ended-first", "ended"], ["ack-first", "ended"],
+    ["no-ack", "unavailable"], ["cut-while-waiting", "cut"],
+  ]);
+});
+
+
 test("bounded tickets refuse a new claim rather than untracking in-flight speech", () => {
   const claims = createReplyContextClaims();
   let called = 0;

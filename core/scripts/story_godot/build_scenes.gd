@@ -2,6 +2,7 @@ extends SceneTree
 
 const Staging = preload("res://staging.gd")
 const Lights = preload("res://practical_lights.gd")
+const Bench = preload("res://workbench.gd")
 
 var failure := ""
 var characters: Dictionary = {}
@@ -229,6 +230,9 @@ func pack_location(row: Dictionary) -> bool:
         node.free()
         return error("Düzenlenebilir yerel lamba montajı doğrulanamadı: " + row["id"])
     Lights.mount(node,practical)
+    if Bench.inspect(node,row).is_empty():
+        node.free()
+        return error("Düzenlenebilir tezgâh ve çekmeceler doğrulanamadı: " + row["id"])
     var markers: Dictionary = {}
     var meshes := 0
     var textures := 0

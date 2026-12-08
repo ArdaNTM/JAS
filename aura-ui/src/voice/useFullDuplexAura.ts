@@ -210,7 +210,7 @@ export function useFullDuplexAura(
 
   const speak = useCallback(async (
     text: string, onDispatch?: () => void, expectedSessionId?: string, onScheduled?: () => void,
-    onDelivery?: ReplyAudioListener, onPlaybackOutcome?: ReplyPlaybackCallback,
+    onDelivery?: ReplyAudioListener, onPlaybackOutcome?: ReplyPlaybackCallback, onAcknowledged?: () => void,
   ): Promise<boolean> => {
     const id = sessionIdRef.current;
     if (!id || !text.trim() || (expectedSessionId && id !== expectedSessionId)) return false;
@@ -226,23 +226,35 @@ export function useFullDuplexAura(
       speechRequests.current.revoke(requestId);
       return false;
     }
-    if (onPlaybackOutcome && !replyContextClaims.current.add(requestId, onPlaybackOutcome)) {
+    const earlyAdvance = acousticCapture.current && scopedCutSession.current === id && Boolean(onPlaybackOutcome);
+    if (onPlaybackOutcome && !replyContextClaims.current.add(requestId, onPlaybackOutcome, earlyAdvance)) {
       speechRequests.current.revoke(requestId);
       delivery.current.settle(requestId, "unavailable");
       return false;
     }
-    if (onScheduled) {
+    let signalScheduled: (() => void) | undefined;
+    let advanced = false;
+    const scheduling = earlyAdvance ? new Promise<boolean>(resolve => {
+      signalScheduled = () => { advanced = true; resolve(true); };
+    }) : undefined;
+    if (onScheduled || signalScheduled) {
       // Keep exactly the playback eligibility scope and bounded ticket budget.
       const callbacks = speechSchedules.current;
       if (callbacks.size >= 32) {
         const oldest = callbacks.keys().next().value;
         if (oldest) callbacks.delete(oldest);
       }
-      callbacks.set(requestId, onScheduled);
+      callbacks.set(requestId, () => {
+        onScheduled?.();
+        signalScheduled?.();
+      });
     }
     function revoke() {
       speechRequests.current.revoke(requestId);
       speechSchedules.current.delete(requestId);
+      // A rejected HTTP result may beat this clip's queued decode. Once
+      // actually scheduled, an old ACK cannot act as a playback stop.
+      if (earlyAdvance && !advanced) keyedReplyPlayback.current.get(requestId)?.abort();
       if (latestSpeechRequest.current === requestId && !keyedReplyPlayback.current.has(requestId)) {
         latestSpeechRequest.current = null;
       }
@@ -251,35 +263,46 @@ export function useFullDuplexAura(
     manualPlaybackBlocked.current = false;
     const generation = playbackEpoch.current;
     const isCurrent = () => sessionIdRef.current === id && playbackEpoch.current === generation;
-    try {
-      const result = await awaitLocalReplyAcknowledgement(replyDispatch.current.signal, async signal => {
-        latestSpeechRequest.current = requestId;
-        const dispatch = postJson<{ speech_request_id?: string }>("/api/speech/sessions/speak", {
-          speech_request_id: requestId,
-          session_id: id,
-          text: text.trim().slice(0, 8000),
-          confirmed: true,
-        }, signal);
-        onDispatch?.();
-        return dispatch;
-      }, revoke);
-      if (result?.speech_request_id !== requestId) {
+    const acknowledgement = (async () => {
+      try {
+        const result = await awaitLocalReplyAcknowledgement(replyDispatch.current.signal, async signal => {
+          latestSpeechRequest.current = requestId;
+          const dispatch = postJson<{ speech_request_id?: string; session_id?: string }>("/api/speech/sessions/speak", {
+            speech_request_id: requestId,
+            session_id: id,
+            text: text.trim().slice(0, 8000),
+            confirmed: true,
+          }, signal);
+          onDispatch?.();
+          return dispatch;
+        }, revoke);
+        if (result?.speech_request_id !== requestId || (earlyAdvance && result.session_id !== id)) {
+          revoke();
+          delivery.current.settle(requestId, isCurrent() ? "unavailable" : "interrupted");
+          if (isCurrent() && !advanced) {
+            setMessage("Yerel sunucu ses isteği kimliğini doğrulamadı. Güvenli oynatma için aynı sürümdeki AURA Çekirdeğini kullan.");
+          }
+          return false;
+        }
+      } catch (error) {
         revoke();
         delivery.current.settle(requestId, isCurrent() ? "unavailable" : "interrupted");
-        if (isCurrent()) {
-          setMessage("Yerel sunucu ses isteği kimliğini doğrulamadı. Güvenli oynatma için aynı sürümdeki AURA Çekirdeğini kullan.");
-        }
-        return false;
+        if (!isCurrent() || advanced) return false;
+        throw error;
       }
-    } catch (error) {
-      revoke();
-      delivery.current.settle(requestId, isCurrent() ? "unavailable" : "interrupted");
       if (!isCurrent()) return false;
-      throw error;
-    }
-    delivery.current.acknowledge(requestId, revoke);
-    // This is the Core's ACK only. Playback has a separate local outcome.
-    return sessionIdRef.current === id && playbackEpoch.current === generation;
+      delivery.current.acknowledge(requestId, revoke);
+      replyContextClaims.current.acknowledge(requestId);
+      onAcknowledged?.();
+      return true;
+    })();
+    // In a negotiated acoustic session, a scoped AudioBufferSource.start
+    // can release the synthesis chain. Core emitted that exact event only
+    // after completing synthesis. The HTTP ACK remains mandatory for
+    // conversational context and is measured separately; it never grants
+    // authority to an already cut or obsolete clip.
+    return (await (scheduling ? Promise.race([acknowledgement, scheduling]) : acknowledgement))
+      && isCurrent();
   }, []);
 
   const interrupt = useCallback(async (cancelInference = true, expectedSessionId?: string) => {
@@ -377,6 +400,7 @@ export function useFullDuplexAura(
         const isCurrent = () => playbackEpoch.current === epoch && sessionIdRef.current === id && !cut.signal.aborted;
         const measurement = speechSchedules.current.get(requestId);
         speechSchedules.current.delete(requestId);
+        let naturallyEnded = false;
         const mimeType = typeof data.mime_type === "string" ? data.mime_type : "audio/wav";
         const receivedAt = performance.now();
         let audio: Blob;
@@ -431,14 +455,18 @@ export function useFullDuplexAura(
           // Historical protocol stage: event receipt to accepted Web Audio scheduling, not speaker output.
           void postJson("/api/speech/sessions/latency", { session_id: id, confirmed: true, stage: "browser_first_audio", milliseconds: performance.now() - receivedAt }).catch(() => undefined);
         }, 1, { shouldStart: isCurrent, guardReplyPlayback: true, replySignal: cut.signal,
-          onNaturalEnd: () => { if (isCurrent()) replyContextClaims.current.playbackEnded(requestId); },
+          onNaturalEnd: () => {
+            if (!isCurrent()) return;
+            naturallyEnded = true;
+            replyContextClaims.current.playbackEnded(requestId);
+          },
           inspectLocalPcm: acousticCapture.current,
           prefetchNextReply: acousticCapture.current || conversationRef.current }).then(() => {
           release();
           if (!isCurrent()) return;
           // A skipped clip can resolve without a natural end. Its claim
           // remains only in that case, and must not qualify this voice turn.
-          replyContextClaims.current.retire(requestId, "unavailable");
+          if (!naturallyEnded) replyContextClaims.current.retire(requestId, "unavailable");
           if (playingSpeechRequest.current === requestId) playingSpeechRequest.current = null;
           acousticEchoUntil.current = performance.now() + 450;
           speakingRef.current = false;

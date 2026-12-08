@@ -2,6 +2,7 @@ extends SceneTree
 
 const Staging = preload("res://staging.gd")
 const Lights = preload("res://practical_lights.gd")
+const Bench = preload("res://workbench.gd")
 
 func _initialize() -> void:
     verify.call_deferred()
@@ -109,7 +110,8 @@ func verify_location(row: Dictionary) -> bool:
                 if mat is StandardMaterial3D and mat.albedo_texture != null:
                     textured = true
     var staged_view:=Staging.inspect(room,row)
-    valid = valid and not staged_view.is_empty() and not Lights.inspect(room,row,true).is_empty()
+    valid = (valid and not staged_view.is_empty() and not Lights.inspect(room,row,true).is_empty()
+             and not Bench.inspect(room,row).is_empty())
     for shot in staged_view.get("shots",[]):
         valid = valid and Staging.packed_camera(shot)!=null
     room.free()

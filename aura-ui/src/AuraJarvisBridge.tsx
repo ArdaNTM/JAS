@@ -21,7 +21,7 @@ type AuraJarvisBridgeProps = {
   requestId?: number;
   replyIdentity?: string | null;
   onStatus?: (status: ReplyStatus, errorMessage?: string, degraded?: boolean, owner?: string | null) => void;
-  speakThroughSession?: (text: string, onDispatch?: () => void, expectedSessionId?: string, onScheduled?: () => void, onDelivery?: ReplyAudioListener, onPlaybackOutcome?: ReplyPlaybackCallback) => Promise<boolean>;
+  speakThroughSession?: (text: string, onDispatch?: () => void, expectedSessionId?: string, onScheduled?: () => void, onDelivery?: ReplyAudioListener, onPlaybackOutcome?: ReplyPlaybackCallback, onAcknowledged?: () => void) => Promise<boolean>;
   stopSessionSpeech?: (expectedSessionId?: string) => Promise<void>;
   replyProbe?: ConversationReplyProbe;
   onReplyTiming?: (probe: ConversationReplyProbe, timing: ConversationReplyTiming | null) => void;
@@ -117,6 +117,7 @@ export default function AuraJarvisBridge({
     const speechEnabled = () => enableSpeech && !cancelled && !muted && !invalidatedSpeech && latest.current.enableSpeech;
     async function speakSegment(segment: string): Promise<void> {
       if (!speechEnabled()) return;
+      const firstSegment = !speechDispatched;
       speechDispatched = true;
       const playbackOutcome = voiceContext?.reserve(segment);
       if (sessionActive && speakThroughSession) {
@@ -125,10 +126,10 @@ export default function AuraJarvisBridge({
           const accepted = await speakThroughSession(segment, () => {
             if (speechEnabled()) replyTiming?.dispatch();
           }, replyProbe?.sessionId ?? speechSessionId ?? undefined, replyProbe?.acousticCapture
-            ? () => { if (speechEnabled()) replyTiming?.browserScheduled(); } : undefined, mark, playbackOutcome);
+            ? () => { if (speechEnabled()) replyTiming?.browserScheduled(); } : undefined, mark, playbackOutcome,
+          firstSegment ? () => { if (speechEnabled()) replyTiming?.confirmSpeech(); } : undefined);
           if (!speechEnabled()) { mark("interrupted"); playbackOutcome?.("cut"); return; }
           if (!accepted) throw new Error("Ses oturumu bu yanıtı oynatamadı.");
-          replyTiming?.confirmSpeech();
         } catch (error) {
           mark("unavailable");
           playbackOutcome?.("unavailable");

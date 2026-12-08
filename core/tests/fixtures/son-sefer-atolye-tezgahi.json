@@ -1,0 +1,13 @@
+{
+  "surum": 1,
+  "mekan": "atolye",
+  "tezgah": {
+    "id": "onarim",
+    "x_cm": 110,
+    "y_cm": 35,
+    "genislik_cm": 124,
+    "cekmece_sayisi": 3,
+    "acilim_cm": 26,
+    "renk": "petrol"
+  }
+}
