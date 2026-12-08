@@ -3,6 +3,7 @@ export type AcousticPcmFrame = {
   frames: ArrayBuffer;
   end: boolean;
   quietTailMs?: number;
+  endpointPolicy?: unknown;
   receivedAt: number;
   epoch: number;
   possiblePlaybackEcho: boolean;

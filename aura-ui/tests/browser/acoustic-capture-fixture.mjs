@@ -3,6 +3,7 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
   await context.addInitScript(({ simulateLateBatch = false }) => {
     window.__voice = { captures: 0, closed: 0, aborts: [], events: [], frames: [], sources: 0 };
     const stats = window.__voice;
+    window.__endpoint = { options: [], arms: [] };
     class FixtureEventSource {
       constructor() {
         stats.events.push(this);
@@ -25,8 +26,9 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
       async close() {}
     }
     class FixtureNode {
-      constructor() {
-        this.port = { close() { stats.closed++; } };
+      constructor(_context, _name, options) {
+        window.__endpoint.options.push(options?.processorOptions);
+        this.port = { close() { stats.closed++; }, postMessage: value => window.__endpoint.arms.push(value) };
         stats.frames.push(frame => this.port.onmessage?.({ data: frame }));
       }
       connect() {}

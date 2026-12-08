@@ -1,4 +1,4 @@
-import type { AcousticReplyCapture } from "./conversationReplyTiming";
+import { acousticEndpointTiming, type AcousticReplyCapture } from "./conversationReplyTiming";
 import { createHeadsetConversationInterlock, headsetEndSilenceMs, isHeadsetLoopback, readHeadsetAddressedTurn } from "./headsetConversation";
 import { awaitLocalReplyAcknowledgement } from "./localReplyDispatch";
 import { createSpeechRequestTracker } from "./speechRequestTracker";
@@ -410,7 +410,7 @@ export function useFullDuplexAura(
   }, [stopPlayer]);
 
   const stopCurrentRef = useRef<() => Promise<void>>(async () => {});
-  const start = useCallback(async (wakeMode: false | "sherpa" | "transcript" = false, autoConversation = false, confirmedHeadset = false, acousticConversation = false) => {
+  const start = useCallback(async (wakeMode: false | "sherpa" | "transcript" = false, autoConversation = false, confirmedHeadset = false, acousticConversation = false, compactEndpoint = false) => {
     if (sessionIdRef.current || startingRef.current) return;
     let createdSessionId: string | null = null;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
@@ -514,7 +514,10 @@ export function useFullDuplexAura(
         }
         await context.audioWorklet.addModule("/aura-pcm-worklet.js");
         if (!isStarting()) return;
-        const node = new AudioWorkletNode(context, "aura-pcm-processor", { processorOptions: { threshold } });
+        const fastEndpoint = acousticConversation && compactEndpoint === true;
+        const node = new AudioWorkletNode(context, "aura-pcm-processor", {
+          processorOptions: { threshold, ...(fastEndpoint ? { acousticEndpoint: "compact" } : {}) },
+        });
         const silent = context.createGain();
         silent.gain.value = 0;
         source.connect(node);
@@ -538,7 +541,14 @@ export function useFullDuplexAura(
           void stopCurrentRef.current();
           setMessage("Mikrofon akışı kesildi. Eksik ses gönderilmedi; yeniden başlatabilirsin.");
         };
+        let endpointArmed = false;
+        const armEndpoint = (armed: boolean) => {
+          if (!fastEndpoint) return;
+          endpointArmed = armed;
+          node.port.postMessage({ type: "acoustic-endpoint-arm", armed });
+        };
         const discardTurn = async () => {
+          armEndpoint(false);
           wakeAccepted = false;
           unsafeWake = false;
           setWakeDetected(false);
@@ -570,6 +580,11 @@ export function useFullDuplexAura(
             }
             wakeAccepted = !reviewed && result.listening === true && wakeAccepted;
             setWakeDetected(wakeAccepted);
+            // Standard timing confirms the wake-only utterance first. The
+            // optional endpoint is only armed for its following command.
+            const wasEndpointArmed = endpointArmed;
+            armEndpoint(wakeAccepted);
+            if (fastEndpoint && wakeAccepted) setMessage("Uyandırma tamamlandı. Şimdi kısa cümleni söyleyebilirsin.");
             if (reviewed && acousticConversation) {
               setTranscript("");
               if (typeof result.transcript === "string" && voiceComposerShortcut(result.transcript, true)) {
@@ -582,9 +597,9 @@ export function useFullDuplexAura(
               if (reviewed.length > 4000) {
                 setMessage("Sesli mesaj çok uzun. Kısaltıp Hey AURA diye yeniden başla.");
               } else {
-                const tail = frame.quietTailMs;
-                const capture = tail === 500 || tail === 700
-                  ? { quietTailMs: tail, endFrameReceivedAt: frame.receivedAt, finalPcmReceivedAt: performance.now() } as AcousticReplyCapture
+                const endpoint = acousticEndpointTiming(frame.quietTailMs, frame.endpointPolicy, wasEndpointArmed);
+                const capture: AcousticReplyCapture | undefined = endpoint
+                  ? { ...endpoint, endFrameReceivedAt: frame.receivedAt, finalPcmReceivedAt: performance.now() }
                   : undefined;
                 const accepted = capture ? onTranscriptRef.current(reviewed, true, "acoustic", capture)
                   : onTranscriptRef.current(reviewed, true, "acoustic");
@@ -599,6 +614,7 @@ export function useFullDuplexAura(
             }
           } else if (result.listening !== true && wakeAccepted) {
             // Expiry returned by the local acoustic provider invalidates our mirror.
+            armEndpoint(false);
             wakeAccepted = false;
             unsafeWake = false;
             setWakeDetected(false);
@@ -633,7 +649,7 @@ export function useFullDuplexAura(
         });
         controller.signal.addEventListener("abort", transport.cancel, { once: true });
         node.onprocessorerror = retire;
-        node.port.onmessage = (event: MessageEvent<{ frames?: ArrayBuffer; end?: boolean; captureFault?: boolean; quietTailMs?: number }>) => {
+        node.port.onmessage = (event: MessageEvent<{ frames?: ArrayBuffer; end?: boolean; captureFault?: boolean; quietTailMs?: number; endpointPolicy?: unknown }>) => {
           if (!currentCapture()) return;
           const frame = event.data;
           const now = performance.now();
@@ -645,7 +661,7 @@ export function useFullDuplexAura(
           }
           lastFrameAt = now;
           transport.push({
-            frames: frame.frames, end: frame.end, quietTailMs: frame.quietTailMs,
+            frames: frame.frames, end: frame.end, quietTailMs: frame.quietTailMs, endpointPolicy: frame.endpointPolicy,
             receivedAt: now, epoch: acousticCutEpoch.current,
             possiblePlaybackEcho: acousticConversation && (speakingRef.current || now < acousticEchoUntil.current),
           });
@@ -1087,7 +1103,7 @@ export function useFullDuplexAura(
     active, busy, conversationActive, starting, eventConnected, message, notices, sessionId, speaking, amplitudeRef, wakeDetected, transcriptWakeActive, operationalNotice,
     // Both consented wake providers share the same visible standby state.
     waitingForWake: active && !wakeDetected && (transcriptWakeActive || pcmModeRef.current),
-    transcript, captureTiming, browserAudioScheduling, deliveryAudioPreparationMs, vision, start, startAcousticConversation: () => start("sherpa", false, false, true), stop, speak, speakNotice, describeScreen, interrupt, interruptAndListen, setOutputEnabled,
+    transcript, captureTiming, browserAudioScheduling, deliveryAudioPreparationMs, vision, start, startAcousticConversation: (compactEndpoint = false) => start("sherpa", false, false, true, compactEndpoint), stop, speak, speakNotice, describeScreen, interrupt, interruptAndListen, setOutputEnabled,
     autonomyState, autonomyResult, runGovernedGoal,
   };
 }

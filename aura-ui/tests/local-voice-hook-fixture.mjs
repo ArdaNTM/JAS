@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as acousticPcmTransport from "../src/voice/acousticPcmTransport.ts";
+import { acousticEndpointTiming } from "../src/voice/conversationReplyTiming.ts";
 import { voiceComposerShortcut } from "../src/voice/voiceComposerShortcut.ts";
 import { transcriptWake } from "../src/voice/transcriptWake.ts";
 import * as headsetConversation from "../src/voice/headsetConversation.ts";
@@ -66,9 +67,11 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
     async close() { captureCloses++; }
   }
   class AudioWorkletNode {
-    constructor(_context, name) {
+    constructor(_context, name, options) {
       assert.equal(name, "aura-pcm-processor");
-      this.port = { closed: false, close() { this.closed = true; } };
+      this.options = options;
+      this.messages = [];
+      this.port = { closed: false, postMessage: value => this.messages.push(value), close() { this.closed = true; } };
       this.released = false;
       worklets.push(this);
     }
@@ -88,6 +91,7 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
   const readiness = { sherpa_onnx: { enabled: sherpa, available: sherpa, ...(acousticConversation ? { asr_language: "tr-TR", wake_phrase: "Hey AURA" } : {}) }, full_duplex_available: true, local_conversation_available: localConversation, local_acoustic_conversation_available: acousticConversation };
   const modules = {
     "./acousticPcmTransport": acousticPcmTransport,
+    "./conversationReplyTiming": { acousticEndpointTiming },
     "./headsetConversation": headsetConversation, "./transcriptWake": { transcriptWake }, "./voiceComposerShortcut": { voiceComposerShortcut }, react, "./localReplyDispatch": { awaitLocalReplyAcknowledgement }, "./speechRequestTracker": { createSpeechRequestTracker }, "./voiceOutputGate": { createVoiceOutputGate },
     "./conversationCaptureTiming": { conversationCaptureTiming }, "./localVoiceTurnAcceptance": { hasLocalTurnEnd, readLocalVoiceTurn }, "./audioSpectrum": { createSpectrumPublisher: () => () => {} }, "./orderedAudioPlayback": { OrderedAudioPlayback },
     "../api/client": { getVoiceReadiness: async () => { const wait = pendingReadiness; pendingReadiness = undefined; await wait?.promise; return readiness; } },

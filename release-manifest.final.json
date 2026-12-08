@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T14:42:03.370929+00:00",
-  "git_commit": "4078f465c7ae3acc65faba5a94f3c161715bb1de",
+  "generated_at": "2026-12-08T14:53:47.613677+00:00",
+  "git_commit": "6de994f3e6cdd6ea1b8eb7aeba4c437bbcb99389",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:06f10def46a327f27f7c07b5a53a029723ee6e287aa26adfdb4001964cca0529",
+  "release_digest": "sha256:5dfabfcc3dbc6da3eefd20dd201b38b3b2775a706184980b7038fa88c85cb004",
   "file_count": 851,
   "files": [
     {
@@ -74,7 +74,7 @@
     },
     {
       "path": "aura-ui/public/aura-pcm-worklet.js",
-      "sha256": "292b2155cc474cc5925f7464c9db0ddb84773ca723c222477a21258a61cb79fa"
+      "sha256": "c8ae1e7eaeb2a0aab02be59d9f57314ac246b086ec60bd1fc4a58ed030f1eb20"
     },
     {
       "path": "aura-ui/public/aura-recovery.css",
@@ -938,7 +938,7 @@
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",
-      "sha256": "fe179ad973f57f8d19a191fcc95bd49745ac666eab4c5415266a55498f96139f"
+      "sha256": "e12dc05c0dd634e59a185a16e09fbca8e51e60836be8bd9475ebaf9cf1639397"
     },
     {
       "path": "aura-ui/src/hooks/useTaskEvents.ts",
@@ -1310,7 +1310,7 @@
     },
     {
       "path": "aura-ui/src/voice/acousticPcmTransport.ts",
-      "sha256": "618a6b6c3f2b5613d453b96399cccbf29cba4e6dd3510ca99c0784f0ee6ae886"
+      "sha256": "05594a0d3c2b78d50fa0a077c117c667b15b74f49b1615474ecd4f770a4525b2"
     },
     {
       "path": "aura-ui/src/voice/audioSpectrum.ts",
@@ -1334,7 +1334,7 @@
     },
     {
       "path": "aura-ui/src/voice/conversationReplyTiming.ts",
-      "sha256": "4fdc215a42d7ecfc86743499c1874673dccda2421f57275925ba250e45bc0b47"
+      "sha256": "3e97aa0b97cd290d9d8a90f0e1b94b91e3a75e4597be69ec88ab948ad5f8b866"
     },
     {
       "path": "aura-ui/src/voice/duckingPreview.ts",
@@ -1458,7 +1458,7 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "51ea76af706bf295f370c30b21144e8b6f515ff71929c17a0df7db5f4df65b58"
+      "sha256": "264220a21795878ec078ff818c7d0d4f3aac0c3b8a4aa06d6590c43418c68363"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",

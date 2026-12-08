@@ -1,11 +1,13 @@
 export type AcousticReplyCapture = {
-  quietTailMs: 500 | 700;
+  quietTailMs: number;
+  endpointPolicy?: "compact";
   endFrameReceivedAt: number;
   finalPcmReceivedAt: number;
 };
 
 export type AcousticReplyTiming = {
-  quietTailMs: 500 | 700;
+  quietTailMs: number;
+  endpointPolicy?: "compact";
   finalFrameToTranscriptMs: number;
   transcriptToBrowserScheduleMs: number | null;
   estimatedTailToScheduleMs: number | null;
@@ -26,6 +28,18 @@ export type ConversationReplyProbe = {
   acousticCapture?: AcousticReplyCapture;
 };
 
+export function acousticEndpointTiming(
+  quietTailMs: unknown, endpointPolicy: unknown, compactSelected: boolean,
+): Pick<AcousticReplyCapture, "quietTailMs" | "endpointPolicy"> | null {
+  if (endpointPolicy === "compact") {
+    return compactSelected && typeof quietTailMs === "number" && Number.isInteger(quietTailMs)
+      && quietTailMs >= 320 && quietTailMs <= 800 && quietTailMs % 20 === 0
+      ? { quietTailMs, endpointPolicy } : null;
+  }
+  return endpointPolicy === undefined && (quietTailMs === 500 || quietTailMs === 700)
+    ? { quietTailMs } : null;
+}
+
 export function observeConversationReply(
   acceptedAt: number,
   now: () => number,
@@ -33,7 +47,7 @@ export function observeConversationReply(
   capture?: AcousticReplyCapture,
 ) {
   const validCapture = capture
-    && (capture.quietTailMs === 500 || capture.quietTailMs === 700)
+    && acousticEndpointTiming(capture.quietTailMs, capture.endpointPolicy, true)
     && Number.isFinite(capture.endFrameReceivedAt) && capture.endFrameReceivedAt >= 0
     && Number.isFinite(capture.finalPcmReceivedAt) && capture.finalPcmReceivedAt >= capture.endFrameReceivedAt
     && Number.isFinite(acceptedAt) && acceptedAt >= capture.finalPcmReceivedAt ? { ...capture } : undefined;
@@ -59,6 +73,7 @@ export function observeConversationReply(
       timing = { firstTextMs: duration, completedTextMs: null, firstSpeechDispatchMs: null, firstSpeechResponseMs: null,
         ...(validCapture ? { acoustic: {
           quietTailMs: validCapture.quietTailMs,
+          ...(validCapture.endpointPolicy ? { endpointPolicy: validCapture.endpointPolicy } : {}),
           finalFrameToTranscriptMs: validCapture.finalPcmReceivedAt - validCapture.endFrameReceivedAt,
           transcriptToBrowserScheduleMs: null,
           estimatedTailToScheduleMs: null,
