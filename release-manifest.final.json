@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T22:31:24.489223+00:00",
-  "git_commit": "ce29d709f4d07b47df1720bd02a763a2eb358a9a",
+  "generated_at": "2026-12-08T04:14:04.881930+00:00",
+  "git_commit": "17276dbe3513a1fd66db69ecb62220515b0167c7",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:fd3f1d659742bba6953299c9304671679cac871bea811b414a4b56ff66be6573",
-  "file_count": 775,
+  "release_digest": "sha256:18c39c8dc6e497ca4deb533e418af870856f981561ee3af57f3ab6e20217c118",
+  "file_count": 777,
   "files": [
     {
       "path": ".gitattributes",
@@ -99,6 +99,10 @@
     {
       "path": "aura-ui/src/App.tsx",
       "sha256": "81aa0c91eb7937c0d8d354e83a06392b82f14dd33def1d28079bfc354143b1c7"
+    },
+    {
+      "path": "aura-ui/src/assets/aura-skinned-character.glb",
+      "sha256": "94f3238f818b977e58a713b400890193553d2f03c9e81bfa0ece8e6851508f6e"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -454,7 +458,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "8b5178754747cf2a1c3593450c46f1ec575992776e5eb4542f638ac17dbc38e0"
+      "sha256": "0857f57db428ee78fbb1be35594aa4983c2107521cc7e37901e6608995c3b5d7"
     },
     {
       "path": "aura-ui/src/components/LocalLampProject.tsx",
@@ -519,6 +523,10 @@
     {
       "path": "aura-ui/src/components/LocalSilhouetteVolume.tsx",
       "sha256": "08f3ce1c0f190d0b363994c6070b24359a8c835a38c53ef016ee3ab92f72aa47"
+    },
+    {
+      "path": "aura-ui/src/components/LocalSkinnedCharacterPreview.tsx",
+      "sha256": "26e224f15b2c8a237299641ff10a7fd693951fe78146952bd7e1179ef77d10d4"
     },
     {
       "path": "aura-ui/src/components/LocalStackedShelf.tsx",
