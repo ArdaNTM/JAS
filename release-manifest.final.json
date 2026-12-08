@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T13:43:46.144179+00:00",
-  "git_commit": "90735446f81e604623fbc735d6170d2d43dce29a",
+  "generated_at": "2026-12-08T14:16:30.442019+00:00",
+  "git_commit": "1ae21d2845bcc243662ac13e8c754c9f71005cf2",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:1d7ea6b2db5780d1afb651b2069662546f9cc26fde11d1e63a1ebdecbdf48b23",
-  "file_count": 832,
+  "release_digest": "sha256:a5478bff70a5de8999882c96cae102071434f41573c56c89594b76f36d8ff471",
+  "file_count": 837,
   "files": [
     {
       "path": ".gitattributes",
@@ -213,8 +213,20 @@
       "sha256": "93e2d2090df37be7d741a549396958eb2d4082dab5dc0eed907afd6248feb060"
     },
     {
+      "path": "aura-ui/src/components/astral-appearance.css",
+      "sha256": "bce6e4029c2f5f3355d447f5ef0e1b55e4cda758a2a834db79c142f2c4d36342"
+    },
+    {
       "path": "aura-ui/src/components/astral-calm-session.css",
       "sha256": "a31098d4587efce1f464228b717e88ae2f6077e5f363f4cb52c6390bc75312ba"
+    },
+    {
+      "path": "aura-ui/src/components/astralAppearance.ts",
+      "sha256": "d344a044f0080f61add57ef5d8f0e21516abfd2b8fac379965d0a624abe42de2"
+    },
+    {
+      "path": "aura-ui/src/components/AstralAppearancePanel.tsx",
+      "sha256": "331cbab28da6c8bc71e53e539d27e7947511143858645f245725ab259c485d07"
     },
     {
       "path": "aura-ui/src/components/AstralAtmosphere.tsx",
@@ -238,7 +250,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralCore.tsx",
-      "sha256": "bc137841299f54cbd46b8d1fa261668c11e0bd707e577e11af801a7d0dbede4c"
+      "sha256": "1aff068442fd3e6fce4cd65c7f6014148c89f517eff143216ba75cf0199a2448"
     },
     {
       "path": "aura-ui/src/components/astralDialCanvas.ts",
@@ -255,6 +267,14 @@
     {
       "path": "aura-ui/src/components/astralLiveBands.ts",
       "sha256": "94eda10e8f83cf50d3c3c5dcd6dc7b640b4cbbc7def98d1db203fbc26137b1da"
+    },
+    {
+      "path": "aura-ui/src/components/astralMotion.ts",
+      "sha256": "d90271a47a87f875b8ec10b8d825fe3f7cd6a84a977bdf7de80bfb0ee6a92b19"
+    },
+    {
+      "path": "aura-ui/src/components/AstralMotionDemo.tsx",
+      "sha256": "31d49291eead3daed22b2bb37ea8da550c2c541b21a33cf42cc49832031fe648"
     },
     {
       "path": "aura-ui/src/components/astralPresence.ts",
@@ -738,11 +758,11 @@
     },
     {
       "path": "aura-ui/src/components/sovereign-emblem.css",
-      "sha256": "ae606a69ee792f78f403fccc8cf2b676567ca2686ef4c49e076567f03d0700aa"
+      "sha256": "77594195f7bc00e5c6fdd7ca6db6735ee7ee1d3a86bf42f106d2d096712eeb75"
     },
     {
       "path": "aura-ui/src/components/SovereignEmblem.tsx",
-      "sha256": "285a199cf64b9e932dbeb96b79aedc381f026ce8d3268370a2b541f52290ffd6"
+      "sha256": "415ee7bfa7073b004b70637c7eed017d7d86c83e5036894c2ac0cf71db836ef0"
     },
     {
       "path": "aura-ui/src/components/SpeechReplayRetryOptions.tsx",

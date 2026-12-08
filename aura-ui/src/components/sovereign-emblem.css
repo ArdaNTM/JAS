@@ -150,3 +150,11 @@
   left:var(--crest-panel-left, auto);
   max-width:var(--crest-panel-inline-max, calc(100vw - 32px));
 }
+
+/* Odak uses one finite transition, then the live status remains and the dial rests. */
+@keyframes crest-focus-settle { from { stroke-dashoffset:0; } to { stroke-dashoffset:-18; } }
+.astral-core[data-crest-rest=false][data-crest-motion=focus]:is([data-presence=processing],[data-presence=responding])
+  > .astral-nucleus > :is(.crest-toggle,.sovereign-emblem) .crest-track {
+  animation:crest-focus-settle .64s cubic-bezier(.14,.62,.27,1) 1 forwards;
+}
+.astral-core[data-crest-motion=focus][data-presence=listening] .crest-crystal { animation:none; }
