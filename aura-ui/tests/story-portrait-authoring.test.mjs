@@ -31,6 +31,28 @@ test("portrait v1 review and explicit v2 migration match the strict Blender inpu
   assert.equal(receipt.storySha,sha(storyBytes));
   assert.equal(receipt.planSha,sha(receipt.bytes.buffer));
   assert.deepEqual(api.decodePortraitPlan(receipt.bytes.buffer,story),draft);
+  assert.equal(receipt.irisOptions,"");
+  const detailed=await api.makePortraitReceipt(draft,story,storyBytes,["jale","ipek"]);
+  assert.equal(detailed.irisOptions,"--ayrintili-iris ipek --ayrintili-iris jale");
+  assert.equal(detailed.storySha,receipt.storySha);
+  assert.equal(detailed.planSha,receipt.planSha);
+  assert.deepEqual(detailed.bytes,receipt.bytes);
+  assert.deepEqual(api.eligibleDetailedIrisActors(old,["ipek"]),[]);
+  assert.equal(receipt.gazeOptions,"");
+  const legacyGaze=await api.makePortraitReceipt(old,story,storyBytes,[],["jale"]);
+  assert.equal(legacyGaze.irisOptions,"");
+  assert.equal(legacyGaze.gazeOptions,"--bakis jale");
+  assert.equal(JSON.parse(new TextDecoder().decode(legacyGaze.bytes)).surum,1);
+  const production=await api.makePortraitReceipt(draft,story,storyBytes,["ipek"],["jale","ipek"]);
+  assert.equal(production.irisOptions,"--ayrintili-iris ipek");
+  assert.equal(production.gazeOptions,"--bakis ipek --bakis jale");
+  assert.equal(production.storySha,receipt.storySha);
+  assert.equal(production.planSha,receipt.planSha);
+  assert.deepEqual(production.bytes,receipt.bytes);
+  for (const bad of [["ipek","ipek"],["bilinmeyen"],["--ayar"],["ipek\n"],["ipek; echo x"]]) {
+    await assert.rejects(api.makePortraitReceipt(draft,story,storyBytes,bad),/düzenlenmiş, farklı Sürüm 2 portreleri/);
+    await assert.rejects(api.makePortraitReceipt(draft,story,storyBytes,[],bad),/öyküde düzenlenmiş farklı portreler/);
+  }
 
   const corrupt=[
     [x=>x.surum=1,/sürümündeki/],

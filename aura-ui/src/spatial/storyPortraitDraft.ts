@@ -70,15 +70,45 @@ export function decodePortraitPlan(bytes:ArrayBuffer,story:CostumeStory){
   return validatePortraitPlan(decodeBoundedLocalStoryObject(bytes,PORTRAIT_LIMIT),story);
 }
 
-export async function makePortraitReceipt(draft:PortraitPlan,story:CostumeStory,origin:ArrayBuffer){
+const NATIVE_ACTOR_ID=/^[a-z][a-z0-9-]{0,31}(?![\s\S])/;
+
+export function eligiblePortraitActors(plan:PortraitPlan, chosen:readonly string[]):string[] {
+  const selected=new Set(chosen);
+  return plan.portreler.map(row=>row.karakter).filter(id=>selected.has(id)&&NATIVE_ACTOR_ID.test(id));
+}
+
+export function eligibleDetailedIrisActors(plan:PortraitPlan, chosen:readonly string[]):string[] {
+  return plan.surum===2 ? eligiblePortraitActors(plan,chosen) : [];
+}
+
+function checkedNativeArgs(option:"--ayrintili-iris"|"--bakis",valid:readonly string[],chosen:readonly string[],failure:string) {
+  if(valid.length!==chosen.length||new Set(chosen).size!==chosen.length)throw Error(failure);
+  return valid.map(id=>`${option} ${id}`).join(" ");
+}
+
+export function detailedIrisNativeOptions(plan:PortraitPlan, chosen:readonly string[]):string {
+  return checkedNativeArgs("--ayrintili-iris",eligibleDetailedIrisActors(plan,chosen),chosen,
+    "Ayrıntılı iris için düzenlenmiş, farklı Sürüm 2 portreleri seç.");
+}
+
+export function gazeNativeOptions(plan:PortraitPlan, chosen:readonly string[]):string {
+  return checkedNativeArgs("--bakis",eligiblePortraitActors(plan,chosen),chosen,
+    "Yatay bakış için bu öyküde düzenlenmiş farklı portreler seç.");
+}
+
+/** Rendering options travel separately from the unchanged, approved portrait JSON. */
+export async function makePortraitReceipt(draft:PortraitPlan,story:CostumeStory,origin:ArrayBuffer,
+  irisActors:readonly string[]=[],gazeActors:readonly string[]=[]){
   if(!globalThis.crypto?.subtle)throw Error("Portre izini güvenli bir AURA oturumunda hesapla.");
   const validated=validatePortraitPlan(draft,story);
+  const irisOptions=detailedIrisNativeOptions(validated,irisActors);
+  const gazeOptions=gazeNativeOptions(validated,gazeActors);
   const bytes=new TextEncoder().encode(JSON.stringify(validated,null,2)+"\n");
   if(bytes.length>PORTRAIT_LIMIT)throw incompatible();
   const sha=async(raw:BufferSource)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",raw)),
     n=>n.toString(16).padStart(2,"0")).join("");
   const [storySha,planSha]=await Promise.all([sha(origin),sha(bytes)]);
-  return {bytes,storySha,planSha};
+  return {bytes,storySha,planSha,irisOptions,gazeOptions};
 }
 
 export const START_HAIR:Haircraft={sac_dokusu:"duz",sac_ayrimi:"orta",sac_hacmi:105};

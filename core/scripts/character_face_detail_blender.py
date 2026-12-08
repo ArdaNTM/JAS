@@ -149,10 +149,12 @@ def linked_neck(height, skin, create):
 
 
 class Details:
-    def __init__(self, build, sphere, unit, front, material, skin, hair, tone, traits, recipe=None, dialogue=False):
+    def __init__(self, build, sphere, unit, front, material, skin, hair, tone, traits, recipe=None, dialogue=False, iris_craft_id=None, eye_gaze=False):
         self.build,self.sphere,self.unit,self.front=build,sphere,unit,front
         self.skin,self.tone,self.traits,self.recipe=skin,tone,traits,recipe
         self.dialogue=dialogue
+        self.iris_craft_id=iris_craft_id
+        self.eye_gaze=eye_gaze
         clay=tuple(skin.diffuse_color);strand=tuple(hair.diffuse_color)
         def shade(label,color,rough):
             item=material(label,color)
@@ -168,6 +170,7 @@ class Details:
         if recipe:
             from story_costume_plan import linear
             pigment=linear(recipe["iris_rengi"])
+        self.iris_pigment=pigment
         self.iris=shade("İris · pigment",pigment,.42)
         self.edge=shade("İris · halka",mix(pigment,(.013,.012,.012,1.),.57),.47)
         self.pupil=shade("Göz bebeği",(.008,.010,.011,1.),.24)
@@ -186,6 +189,13 @@ class Details:
             item.shape_key_add(name="Temel")
             layer=item.shape_key_add(name=title)
             for i,p in enumerate(points):layer.data[i].co=self.unit(*change(p))
+        if self.eye_gaze and part in ("iris-edge","iris","pupil","eye-glint"):
+            from story_character_gaze import GAZE_PROFILE, GAZE_TARGETS
+            item["aura_eye_gaze"]=GAZE_PROFILE
+            for title, direction in GAZE_TARGETS:
+                layer=item.shape_key_add(name=title)
+                for i,(x,y,z) in enumerate(points):
+                    layer.data[i].co=self.unit(x+.0032*direction,y,z)
         return item
 
     def eyes(self, side, sign, center, width):
@@ -236,8 +246,16 @@ class Details:
         r=.00435*(1.+.10*self.traits[2])
         for kind,name,relative,surface,dy in (("iris-edge","İris çevresi",1.,self.edge,-.00126),
             ("iris","İris",.82,self.iris,-.00146),("pupil","Göz bebeği",.46,self.pupil,-.00165)):
-            self.mesh(name+"."+side,iris_disc(x,y+dy,z,r*.94*relative,r*relative),surface,kind,side,("Göz kapama",blink))
-        self.mesh("Göz ışığı."+side,iris_disc(x-.00115,y-.00199,z+.0012,.00078,.00071,.00028),
+            if kind=="iris" and self.iris_craft_id:
+                from character_iris_detail_blender import iris_mesh,paint_iris
+                verts,faces,colors=iris_mesh((x,y+dy,z),r*.94*relative,r*relative,.0010,
+                                            self.iris_craft_id,side,self.iris_pigment)
+                disc=self.mesh(name+"."+side,(verts,faces),surface,kind,side,("Göz kapama",blink))
+                paint_iris(disc,colors)
+            else:
+                self.mesh(name+"."+side,iris_disc(x,y+dy,z,r*.94*relative,r*relative),surface,kind,side,("Göz kapama",blink))
+        reflection=(.00049,.00043,.00018) if self.iris_craft_id else (.00078,.00071,.00028)
+        self.mesh("Göz ışığı."+side,iris_disc(x-.00115,y-.00199,z+.0012,*reflection),
                   self.glint,"eye-glint",side,("Göz kapama",blink))
 
     def eyebrows(self,side,sign,x0,width):

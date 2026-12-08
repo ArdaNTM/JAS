@@ -1,7 +1,7 @@
 /** Browser acceptance for the real AURA studio on a loopback production preview. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -54,6 +54,11 @@ try {
     await custom.setInputFiles(plan);
     await card.getByText(/Sürüm 1, temel portre/).waitFor();
     assert.equal(await card.getByLabel("Saç dokusu",{exact:true}).count(),0);
+    assert.equal(await card.getByRole("checkbox",{name:"Ayrıntılı iris üretim seçeneği"}).count(),0);
+    const gaze=card.getByRole("checkbox",{name:"Düzenlenebilir yatay bakış"});
+    const gazeOptions=card.getByLabel("Yerel üretim için bakış seçenekleri");
+    assert.equal(await gaze.count(),1);
+    assert.equal(await gaze.isChecked(),false);
     const migration=card.getByRole("button",{name:"Ayrıntılı saç planına geçir"});
     await migration.click();
     const prompt=card.getByRole("group",{name:"Sürüm geçişi onayı"});
@@ -99,6 +104,49 @@ try {
     await card.getByLabel("İris rengi",{exact:true}).fill("#557168");
     await review.click();
     await report.waitFor();
+    const originalHash=await report.textContent();
+    const irisChoice=card.getByRole("checkbox",{name:"Ayrıntılı iris üretim seçeneği"});
+    const options=card.getByLabel("Yerel üretim için iris seçenekleri");
+    assert.equal(await irisChoice.isChecked(),false);
+    assert.equal(await options.count(),0);
+    await irisChoice.check();
+    assert.equal(await save.isDisabled(),true);
+    await card.getByRole("button",{name:"Geri al",exact:true}).click();
+    assert.equal(await irisChoice.isChecked(),false);
+    await card.getByRole("button",{name:"Yinele",exact:true}).click();
+    assert.equal(await irisChoice.isChecked(),true);
+    await card.getByLabel("Öykü karakteri",{exact:true}).selectOption("ipek");
+    assert.equal(await irisChoice.isChecked(),false);
+    await irisChoice.check();
+    await card.getByLabel("Öykü karakteri",{exact:true}).selectOption("jale");
+    assert.equal(await irisChoice.isChecked(),true);
+    await review.click();
+    await options.waitFor();
+    assert.equal(await options.inputValue(),"--ayrintili-iris ipek --ayrintili-iris jale");
+    assert.equal(await options.getAttribute("readonly"),"");
+    assert.equal(await report.textContent(),originalHash);
+    // Reapprove actual optional gaze independently; Jale will exercise
+    // mode with ordinary iris and Ipek both native features.
+    await irisChoice.uncheck();
+    await gaze.check();
+    assert.equal(await save.isDisabled(),true);
+    await card.getByRole("button",{name:"Geri al",exact:true}).click();
+    assert.equal(await gaze.isChecked(),false);
+    assert.equal(await irisChoice.isChecked(),false);
+    await card.getByRole("button",{name:"Yinele",exact:true}).click();
+    assert.equal(await gaze.isChecked(),true);
+    await card.getByLabel("Öykü karakteri",{exact:true}).selectOption("ipek");
+    assert.equal(await gaze.isChecked(),false);
+    assert.equal(await irisChoice.isChecked(),true);
+    await gaze.check();
+    await card.getByLabel("Öykü karakteri",{exact:true}).selectOption("jale");
+    assert.equal(await gaze.isChecked(),true);
+    await review.click();
+    await gazeOptions.waitFor();
+    assert.equal(await options.inputValue(),"--ayrintili-iris ipek");
+    assert.equal(await gazeOptions.inputValue(),"--bakis ipek --bakis jale");
+    assert.equal(await gazeOptions.getAttribute("readonly"),"");
+    assert.equal(await report.textContent(),originalHash);
     assert.equal(await card.locator('[data-portrait="story"]').textContent(),sha(await readFile(story)));
     const grab=page.waitForEvent("download");
     await save.click();
@@ -115,11 +163,45 @@ try {
     assert.equal(await card.locator(".aura-portrait").evaluate(el=>el.clientWidth+1>=el.scrollWidth),true);
     if(evidence){
       await dl.saveAs(join(evidence,"portre-tarayici-"+width+".json"));
+      await writeFile(join(evidence,"iris-secenekleri-"+width+".json"),JSON.stringify((await options.inputValue()).split(" "))+"\n");
+      await writeFile(join(evidence,"bakis-secenekleri-"+width+".json"),JSON.stringify((await gazeOptions.inputValue()).split(" "))+"\n");
       await card.getByRole("region",{name:"Seçilen karakterin portresi"}).screenshot({path:join(evidence,"portre-duzenleyici-"+width+".png")});
     }
+    await card.getByRole("button",{name:"Bu portreyi taslaktan kaldır",exact:true}).click();
+    await review.click();
+    await options.waitFor();
+    assert.equal(await options.inputValue(),"--ayrintili-iris ipek");
+    assert.equal(await gazeOptions.inputValue(),"--bakis ipek");
+    await card.getByRole("button",{name:"Geri al",exact:true}).click();
+    assert.equal(await gaze.isChecked(),true);
+    assert.equal(await irisChoice.isChecked(),false);
     await shape.selectOption("duz");
     assert.equal(await save.isDisabled(),true);
+    assert.equal(await options.count(),0);
+    assert.equal(await gazeOptions.count(),0);
     assert.equal(await report.count(),0);
+
+    // Reopening exported JSON must not silently restore separately reviewed
+    // renderer flags. The previous draft can be restored by explicit undo.
+    await custom.setInputFiles({name:"yeniden-acilan-portre.json",mimeType:"application/json",buffer:bytes});
+    await card.getByText("Portre taslağı açıldı. İndirmeden önce tekrar incele.").waitFor();
+    await card.getByLabel("Öykü karakteri",{exact:true}).selectOption("ipek");
+    assert.equal(await gaze.isChecked(),false);
+    assert.equal(await irisChoice.isChecked(),false);
+    await card.getByLabel("Öykü karakteri",{exact:true}).selectOption("jale");
+    assert.equal(await gaze.isChecked(),false);
+    await review.click();
+    await report.waitFor();
+    assert.equal(await report.textContent(),originalHash);
+    assert.equal(await options.count(),0);
+    assert.equal(await gazeOptions.count(),0);
+    await card.getByRole("button",{name:"Geri al",exact:true}).click();
+    assert.equal(await gaze.isChecked(),true);
+    assert.equal(await save.isDisabled(),true,"an undone flag choice still requires fresh review");
+    await review.click();
+    await gazeOptions.waitFor();
+    assert.equal(await gazeOptions.inputValue(),"--bakis ipek --bakis jale");
+
     await card.getByRole("button",{name:"Portre atölyesini kapat"}).click();
     await open.click();
     assert.equal(await card.getByText("Henüz öykü seçilmedi.").isVisible(),true);
