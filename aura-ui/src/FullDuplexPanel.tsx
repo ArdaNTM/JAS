@@ -171,6 +171,11 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
                 <dt>Son ses paketinin tarayıcıya ulaşması (yaklaşık)</dt><dd>{Math.round(replyTiming.acoustic.workletDeliveryMs)} ms</dd>
               </>}
               <dt>Son PCM paketinin alınmasından tanınan metne</dt><dd>{Math.round(replyTiming.acoustic.finalFrameToTranscriptMs)} ms</dd>
+              {replyTiming.acoustic.finalFrameQueueMs !== undefined
+                && replyTiming.acoustic.finalPcmSentToTranscriptMs !== undefined && <>
+                <dt>Son PCM paketinin gönderim sırasındaki beklemesi</dt><dd>{Math.round(replyTiming.acoustic.finalFrameQueueMs)} ms</dd>
+                <dt>Son PCM isteği ve ses tanıma yanıtı</dt><dd>{Math.round(replyTiming.acoustic.finalPcmSentToTranscriptMs)} ms</dd>
+              </>}
               {replyTiming.acoustic.transcriptToBrowserScheduleMs !== null && <>
                 <dt>Tanınan metinden ilk sesin tarayıcıya verilmesine</dt><dd>{Math.round(replyTiming.acoustic.transcriptToBrowserScheduleMs)} ms</dd>
               </>}

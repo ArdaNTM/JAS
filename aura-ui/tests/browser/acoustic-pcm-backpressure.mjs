@@ -21,7 +21,9 @@ async function run(mode) {
   page.setDefaultTimeout(7500);
   page.on("dialog", dialog => { assert.match(dialog.message(), /Kulaklıkla kullan/); void dialog.accept(); });
   const errors = [], sent = [], turns = [], sizes = [];
-  let stop=0, forwarded=0, session, heard=false, oldFulfilled=false;
+  let stop=0, forwarded=0, session, heard=false, oldFulfilled=false, heldSession;
+  const deletions = [];
+  const singleCase = ["single-timeout","single-foreign"].includes(mode);
   const oldBatch = Promise.withResolvers();
   const releaseOld = Promise.withResolvers();
   page.on("pageerror", error => errors.push(error.message));
@@ -47,6 +49,7 @@ async function run(mode) {
     }
     if (path.startsWith("/api/speech/sessions/") && req.method()==="DELETE") {
       stop++;
+      deletions.push(decodeURIComponent(path.split("/").at(-1)));
       return r.fulfill({json:{session_id:decodeURIComponent(path.split("/").at(-1)),state:"idle"}});
     }
     if (["/api/speech/sessions/pcm","/api/speech/sessions/pcm-batch"].includes(path)) {
@@ -55,6 +58,19 @@ async function run(mode) {
       assert.equal(offeredSession,session);
       const batch=path.endsWith("batch"), rows=batch?data.frames:[data];
       sizes.push(rows.length);
+      assert.equal(data.confirmed,true,"continuous local acoustic capture renews the lease even for single frames");
+      if (singleCase && offeredSession === heldSession && !batch && rows[0].end) {
+        oldBatch.resolve();
+        if (mode==="single-timeout") await releaseOld.promise;
+        try {
+          await r.fulfill({json:{session_id:mode==="single-foreign"?"different-session":offeredSession,
+            complete:true, listening:false, wake_detected:false, transcript:"Sohbeti aç"}});
+        } catch (error) {
+          if (mode!=="single-timeout" || !deletions.includes(offeredSession)) throw error;
+          // The production transport aborts its pending Chromium request.
+        } finally { oldFulfilled=true; }
+        return;
+      }
       if (batch) {
         assert.equal(data.confirmed,true);
         assert.ok(rows.length>=2 && rows.length<=3 && !rows.slice(0,-1).some(x=>x.end));
@@ -106,6 +122,82 @@ async function run(mode) {
     await page.waitForFunction(count=>window.__voice.frames.length===count, number);
   }
   await begin(1);
+  if (["missing-input","missing-after-wake","device-ended"].includes(mode)) {
+    const retired= session;
+    if (mode==="missing-after-wake") {
+      const wake=page.waitForResponse(r=>r.url().endsWith("/api/speech/sessions/pcm"));
+      await page.evaluate(()=>window.__voice.frames.at(-1)({
+        frames:new Float32Array(1600).fill(.03).buffer,end:false,
+      }));
+      assert.equal((await wake).status(),200);
+      await page.getByText("Uyandırma kelimesi algılandı. Komut gönderilmedi.",{exact:true}).waitFor();
+    }
+    const began=performance.now();
+    if (mode==="device-ended") await page.evaluate(()=>window.__voice.tracks.at(-1).deliverDeviceEnd());
+    const until=began+5000;
+    while(!deletions.includes(retired)&&performance.now()<until) await sleep(12);
+    const elapsed=performance.now()-began;
+    assert.deepEqual(deletions,[retired]);
+    assert.deepEqual(sizes,mode==="missing-after-wake"?[1]:[],
+      "no missing/late PCM was emitted by this simulated input");
+    assert.deepEqual(turns,[]);
+    const stats=await page.evaluate(()=>[window.__voice.closed,window.__voice.tracks[0].stops]);
+    assert.deepEqual(stats,[1,1]);
+    if (mode !== "device-ended") {
+      if (mode === "missing-input") assert.ok(elapsed>=2100 && elapsed<4000, "opening grace expires");
+      else assert.ok(elapsed>=900 && elapsed<2500, "after wake the tighter input heartbeat governs");
+      assert.equal(await page.getByText("Uyandırma kelimesi algılandı. Komut gönderilmedi.",{exact:true}).count(),0);
+      assert.equal(await page.getByText("Mikrofondan veri gelmedi. Ses oturumu kapandı; yeniden başlatabilirsin.").count(),1);
+    } else {
+      assert.ok(elapsed<1200, "ended event should not wait for watchdog");
+      assert.equal(await page.getByText("Mikrofon bağlantısı kesildi. AURA artık dinlemiyor.").count(),1);
+    }
+    await begin(2);
+    assert.notEqual(session,retired);
+    await page.evaluate(()=>window.__voice.tracks[0].deliverDeviceEnd());
+    await sleep(100);
+    assert.deepEqual(deletions,[retired]);
+    assert.equal(await page.evaluate(()=>window.__voice.tracks[1].readyState),"live");
+    assert.deepEqual(errors,[]);
+    return {mode,oldCaptureReleased:true,oldTrackCannotRetireReplacement:true};
+  }
+  if (singleCase) {
+    heldSession=session;
+    const sendFrame=(id,end) => page.evaluate(({id,end}) => window.__voice.frames.at(-1)({
+      frames:new Float32Array(1600).fill(id/100).buffer,end,quietTailMs:end?500:0,
+    }),{id,end});
+    const wake=page.waitForResponse(r=>r.url().endsWith("/api/speech/sessions/pcm"));
+    await sendFrame(3,false);
+    await wake;
+    const started=performance.now();
+    await sendFrame(4,true);
+    try {
+      await Promise.race([oldBatch.promise,sleep(4000).then(()=>{throw Error("Held final not sent");})]);
+      const until=performance.now()+3500;
+      while(!deletions.includes(heldSession) && performance.now()<until) await sleep(12);
+      assert.deepEqual(deletions,[heldSession]);
+      assert.equal(turns.length,0);
+      assert.equal(await page.evaluate(()=>window.__voice.closed),1);
+      assert.equal(await page.getByRole("button",{name:"Sohbeti kapat",exact:true}).count(),0);
+      if (mode==="single-timeout") assert.ok(performance.now()-started>=1150);
+      await begin(2);
+      assert.notEqual(session,heldSession);
+      releaseOld.resolve();
+      const answeredBy=performance.now()+2000;
+      while(!oldFulfilled && performance.now()<answeredBy) await sleep(12);
+      assert.ok(oldFulfilled,"expired HTTP route settled");
+      const freshWake = page.waitForResponse(r=>r.url().endsWith("/api/speech/sessions/pcm"));
+      await sendFrame(3,false);
+      await freshWake;
+      await sendFrame(4,true);
+      while(!turns.length && performance.now()<answeredBy) await sleep(12);
+      assert.equal(turns.length,1);
+      assert.equal(turns[0].message,"Hazır mısın?");
+      assert.deepEqual(deletions,[heldSession]);
+      assert.deepEqual(errors,[]);
+      return {mode, expiredOrForeignFinalIgnored:true, microphoneClosed:true, freshSessionAccepted:true};
+    } finally { releaseOld.resolve(); }
+  }
   if (mode === "late") {
     await page.evaluate(() => {
       const feed=window.__voice.frames.at(-1);
@@ -163,6 +255,10 @@ async function run(mode) {
 }
 try {
   const outcomes = [];
-  for(const mode of ["current","legacy","malformed","redirect","late"]) outcomes.push(await run(mode));
+  const single = ["single-timeout","single-foreign"];
+  const device = ["missing-input","missing-after-wake","device-ended"];
+  const modes = process.argv.includes("--input-only") ? device
+    : process.argv.includes("--single-only") ? single : ["current","legacy","malformed","redirect","late",...single,...device];
+  for(const mode of modes) outcomes.push(await run(mode));
   console.log(JSON.stringify(outcomes));
 } finally { await browser.close(); }

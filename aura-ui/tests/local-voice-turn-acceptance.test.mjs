@@ -29,9 +29,9 @@ test("real full-duplex paths gate prior to recorder transfer, wake and chat; PCM
   assert.match(review, /setTranscript\(""\);\s*setMessage\(openAddressed\(\).*\);\s*return;/);
   assert.match(source, /value = readLocalVoiceTurn\(decision\.draft\)/);
   assert.match(source, /if \(frame\.end\) \{\s*const reviewed = wakeAccepted \? readLocalVoiceTurn\(result\.transcript\) : "";[\s\S]*?onTranscriptRef\.current\(reviewed, false\)/);
-  assert.match(source, /const retire = \(\) => \{\s*if \(!currentCapture\(\)\) return;\s*pcmRetired = true;/);
+  assert.match(source, /const retire = \(message = "[^"]+"\) => \{\s*if \(!currentCapture\(\)\) return;\s*pcmRetired = true;/);
   assert.match(source, /const belongsToCapture = \(\) => currentCapture\(\)[\s\S]*?checkedPcmBatch\([\s\S]*?if \(!belongsToCapture\(\)\) return;[\s\S]*?await deliverFrame/);
   assert.match(source, /controller\.signal\.addEventListener\("abort", transport\.cancel, \{ once: true \}\)/);
   const transport = readFileSync(new URL("../src/voice/acousticPcmTransport.ts", import.meta.url), "utf8");
-  assert.match(transport, /await options\.send\(batch\);\s*\} catch \{\s*if \(options\.isCurrent\(\)\) fault\(\);/);
+  assert.match(transport, /await options\.send\(batch, isFresh\);\s*\} catch \{\s*if \(options\.isCurrent\(\)\) fault\(\);/);
 });

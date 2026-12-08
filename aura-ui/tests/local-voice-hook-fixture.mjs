@@ -15,7 +15,7 @@ import { hasLocalTurnEnd, readLocalVoiceTurn } from "../src/voice/localVoiceTurn
 import { createVoiceOutputGate } from "../src/voice/voiceOutputGate.ts";
 import { conversationCaptureTiming } from "../src/voice/conversationCaptureTiming.ts";
 
-import { approximateWorkletDeliveryMs } from "../src/voice/conversationReplyTiming.ts";
+import { measuredWorkletMessageAge } from "../src/voice/conversationReplyTiming.ts";
 
 const hookSource = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(hookSource.replaceAll(/import\.meta\.env\.[A-Z0-9_]+/g, "undefined"), {
@@ -31,7 +31,7 @@ const accepted = body => ({ ok: true, json: async () => ({ speech_request_id: bo
 export const flush = () => new Promise(resolve => setImmediate(resolve));
 
 export function mountVoice({ clock = performance, captureClock, BlobType = Blob, sherpa = false, localConversation = false, acousticConversation = false, acousticAcknowledged = true, echoCancellation = false, location = "http://127.0.0.1:5195", onTranscript = () => assert.fail("unexpected recognition"), openAddressedComposer } = {}) {
-  let hookIndex = 0, stream, micStarts = 0, micStops = 0, captureCloses = 0, cancels = 0, pendingPost, pendingReadiness, pendingStartPost, pendingMedia, pendingWorklet, pendingRecognition, pendingPcm, pendingOutput;
+  let hookIndex = 0, stream, micStarts = 0, micStops = 0, captureCloses = 0, cancels = 0, pendingPost, pendingReadiness, pendingStartPost, pendingMedia, pendingWorklet, pendingRecognition, pendingPcm, pendingOutput, pendingCaptureClose;
   let nextId = 0, committed = false, callback, rms = 0;
   const capturedStreams = [], recorderStreams = [], recorders = [], worklets = [], gains = [];
   const players = [];
@@ -72,7 +72,12 @@ export function mountVoice({ clock = performance, captureClock, BlobType = Blob,
       gains.push(gain);
       return gain;
     }
-    async close() { captureCloses++; }
+    async close() {
+      captureCloses++;
+      const hold = pendingCaptureClose;
+      pendingCaptureClose = undefined;
+      await hold?.promise;
+    }
   }
   class AudioWorkletNode {
     constructor(_context, name) {
@@ -107,7 +112,7 @@ export function mountVoice({ clock = performance, captureClock, BlobType = Blob,
     "./replyAudioDelivery": { createReplyAudioDelivery },
     "./replyContextClaims": { createReplyContextClaims },
     "./headsetConversation": headsetConversation, "./transcriptWake": { transcriptWake }, "./voiceComposerShortcut": { voiceComposerShortcut }, react, "./localReplyDispatch": { awaitLocalReplyAcknowledgement }, "./speechRequestTracker": { createSpeechRequestTracker }, "./voiceOutputGate": { createVoiceOutputGate },
-    "./conversationCaptureTiming": { conversationCaptureTiming }, "./conversationReplyTiming": { approximateWorkletDeliveryMs }, "./localVoiceTurnAcceptance": { hasLocalTurnEnd, readLocalVoiceTurn }, "./audioSpectrum": { createSpectrumPublisher: () => () => {} }, "./orderedAudioPlayback": { OrderedAudioPlayback },
+    "./conversationCaptureTiming": { conversationCaptureTiming }, "./conversationReplyTiming": { measuredWorkletMessageAge }, "./localVoiceTurnAcceptance": { hasLocalTurnEnd, readLocalVoiceTurn }, "./audioSpectrum": { createSpectrumPublisher: () => () => {} }, "./orderedAudioPlayback": { OrderedAudioPlayback },
     "../api/client": { getVoiceReadiness: async () => { const wait = pendingReadiness; pendingReadiness = undefined; await wait?.promise; return readiness; } },
   };
   const require = path => modules[path] ?? {};
@@ -128,7 +133,10 @@ export function mountVoice({ clock = performance, captureClock, BlobType = Blob,
     if (path.endsWith("/pcm")) {
       const wait = pendingPcm; pendingPcm = undefined;
       const result = await wait?.promise;
-      return { ok: true, json: async () => ({ complete: body.end, listening: false, ...result }) };
+      return { ok: true, json: async () => ({
+        session_id: body.session_id, complete: body.end, wake_detected: false, listening: false, transcript: "",
+        ...result, transcript: body.end ? result?.transcript ?? "" : "",
+      }) };
     }
     if (path.endsWith("/audio") && pendingRecognition) {
       const wait = pendingRecognition; pendingRecognition = undefined;
@@ -175,6 +183,7 @@ export function mountVoice({ clock = performance, captureClock, BlobType = Blob,
   return {
     render, stream, requests, buffers, states, capturedStreams, recorderStreams, recorders, worklets, gains,
     microphoneFrame(energy) { rms = energy; callback(); },
+    holdCaptureClose() { pendingCaptureClose = deferred(); return pendingCaptureClose; },
     holdPcm() { pendingPcm = deferred(); return pendingPcm; },
     holdRecognition() { pendingRecognition = deferred(); return pendingRecognition; },
     holdWorklet() { pendingWorklet = deferred(); return pendingWorklet; },

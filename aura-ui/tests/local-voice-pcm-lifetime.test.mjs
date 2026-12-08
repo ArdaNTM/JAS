@@ -37,7 +37,8 @@ test("production audio worklet emits a single in-order 500/700 ms sample-clock b
   assert.equal(messages.at(-1)[0].end, true);
   assert.deepEqual(messages.filter(([row]) => row.end).map(([row]) => row.quietTailMs), [500, 700]);
   assert.deepEqual(messages.filter(([row]) => row.end).map(([row]) => row.endFrame), [12800, 56000]);
-  assert.ok(messages.filter(([row]) => !row.end).every(([row]) => !("quietTailMs" in row) && !("endFrame" in row)));
+  assert.ok(messages.filter(([row]) => !row.end).every(([row]) => !("quietTailMs" in row)));
+  assert.deepEqual(messages.map(([row])=>row.endFrame),messages.map((_,i)=>(i+1)*1600));
   assert.ok(output.every(x => x === 0));
   scope.currentFrame += 128;
   assert.equal(processor.process([[new Float32Array(128)]], [[output]]), false);

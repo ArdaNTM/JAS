@@ -2,7 +2,7 @@
 export async function installSyntheticAcousticCapture(context, { simulateLateBatch = false, holdOutputResume = false } = {}) {
   await context.addInitScript(({ simulateLateBatch = false, holdOutputResume = false }) => {
     window.__voice = {
-      captures: 0, closed: 0, outputContexts: 0, outputResumes: 0, outputCloses: 0, outputDecodes: 0, aborts: [], events: [], frames: [], sources: 0, stoppedSources: 0, outputs: [],
+      captures: 0, closed: 0, outputContexts: 0, outputResumes: 0, outputCloses: 0, outputDecodes: 0, aborts: [], events: [], frames: [], tracks: [], sources: 0, stoppedSources: 0, outputs: [],
     };
     const stats = window.__voice;
     class FixtureEventSource {
@@ -62,7 +62,16 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
     Object.defineProperty(window, "EventSource", { value: FixtureEventSource });
     Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => {
       stats.captures++;
-      const track = { getSettings: () => ({ echoCancellation: true }), stop() {} };
+      class FixtureTrack extends EventTarget {
+        readyState = "live";
+        stops = 0;
+        getSettings() { return { echoCancellation: true }; }
+        stop() { this.readyState = "ended"; this.stops++; }
+        // Test simulation of adapter removal, not a physical media action.
+        deliverDeviceEnd() { this.readyState = "ended"; this.dispatchEvent(new Event("ended")); }
+      }
+      const track = new FixtureTrack();
+      stats.tracks.push(track);
       return { getTracks: () => [track], getAudioTracks: () => [track] };
     } });
     const nativeFetch = window.fetch.bind(window);

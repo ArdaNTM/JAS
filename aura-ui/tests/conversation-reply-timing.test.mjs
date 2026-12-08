@@ -97,13 +97,15 @@ test("production NDJSON receives heartbeat and partial text; production panel la
     for (const workletDeliveryMs of [330, undefined]) {
       now = 1200;
       const acoustic = observeConversationReply(1005, () => now, sample => { record = sample; },
-        { quietTailMs: 500, endFrameReceivedAt: 900, finalPcmReceivedAt: 1000, workletDeliveryMs });
+        { quietTailMs: 500, endFrameReceivedAt: 900, finalPcmDispatchedAt: 960, finalPcmReceivedAt: 1000, workletDeliveryMs });
       acoustic.delta("Evet.");
       acoustic.dispatch();
       now = 1230;
       acoustic.browserScheduled();
       const view = render(true, true);
       assert.match(view, /Son PCM paketinin alınmasından tanınan metne<\/dt><dd>100 ms/);
+      assert.match(view, /Son PCM paketinin gönderim sırasındaki beklemesi<\/dt><dd>60 ms/);
+      assert.match(view, /Son PCM isteği ve ses tanıma yanıtı<\/dt><dd>40 ms/);
       if (workletDeliveryMs === undefined) {
         assert.match(view, /ses paketi aktarımı hariç\)<\/dt><dd>830 ms/);
         assert.doesNotMatch(view, /Son ses paketinin tarayıcıya ulaşması/);
@@ -191,5 +193,30 @@ test("capture worklet delivery stays separate and uses the running 16 kHz sample
   for (const lag of [NaN, -1, Infinity, 5200, undefined]) {
     assert.equal("workletDeliveryMs" in completed(lag), false);
     assert.equal(completed(lag).estimatedTailToScheduleMs, 830);
+  }
+});
+
+test("acoustic breakout is an exact partition, invariant across later text/audio and absent for bad clocks", () => {
+  for (const dispatched of [900, 925, 999, 1000, 899, 1001, NaN, Infinity, undefined, "990"]) {
+    let now = 1100, reported;
+    const track = observeConversationReply(1000, () => now, sample => { reported=sample; }, {
+      quietTailMs:500, endFrameReceivedAt:900, finalPcmDispatchedAt:dispatched, finalPcmReceivedAt:1000,
+    });
+    track.delta("Bir yanıt.");
+    track.dispatch();
+    now = 1275;
+    track.browserScheduled();
+    assert.equal(reported.acoustic.finalFrameToTranscriptMs,100);
+    assert.equal(reported.acoustic.estimatedTailToScheduleMs,875);
+    if (typeof dispatched === "number" && dispatched >= 900 && dispatched <= 1000) {
+      assert.equal(reported.acoustic.finalFrameQueueMs,dispatched-900);
+      assert.equal(reported.acoustic.finalPcmSentToTranscriptMs,1000-dispatched);
+      assert.equal(reported.acoustic.finalFrameQueueMs+reported.acoustic.finalPcmSentToTranscriptMs,100);
+    } else {
+      assert.equal("finalFrameQueueMs" in reported.acoustic,false);
+      assert.equal("finalPcmSentToTranscriptMs" in reported.acoustic,false);
+    }
+    track.cancel();
+    assert.equal(reported,null);
   }
 });

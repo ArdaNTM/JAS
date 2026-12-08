@@ -266,3 +266,61 @@ def test_disconnect_during_pcm_receipt_does_not_decode_or_publish(monkeypatch):
         assert any(row.get("status") == 400 for row in sent)
 
     asyncio.run(verify())
+
+
+def test_confirmed_single_pcm_matches_batch_validation_and_refreshes_exact_acoustic_slot(monkeypatch):
+    from aura_core.application.assistant_stream_capacity import AssistantStreamCapacity
+
+    async def verify():
+        provider = Recognizer()
+        app = make_app(monkeypatch, provider)
+        gate = AssistantStreamCapacity(lease_seconds=.35)
+        app.state.assistant_stream_gate = gate
+        async with _serve(app) as base, httpx.AsyncClient(
+                base_url=base, trust_env=False, timeout=3) as client:
+            assert (await open_session(client)).json()["pcm_batch_max"] == 3
+            first_writer = await gate.acquire(voice=False)
+            second_writer = asyncio.create_task(gate.acquire(voice=False))
+            try:
+                # Continuously valid 100 ms single frame requests do not need
+                # enough backlog to form a batch to renew the existing slot.
+                for _ in range(6):
+                    answer = await client.post(URL + "/pcm", headers=HEADERS, json={
+                        "session_id": "test", "confirmed": True, **frame(.125),
+                    })
+                    assert answer.json() == {"session_id": "test", "complete": False,
+                                             "wake_detected": False, "listening": False, "transcript": ""}
+                    await asyncio.sleep(.075)
+                assert not second_writer.done()
+                voice = await asyncio.wait_for(gate.acquire(voice=True), .2)
+                voice.release()
+                assert len(provider.seen) == 6
+
+                # Bad, foreign and unconfirmed packets never sustain the
+                # owner's reservation. Unconfirmed valid single frames
+                # remain interoperable with earlier local clients.
+                bad_frames = [frame(float("nan")), frame(float("inf")), frame(1.251),
+                              {"pcm_base64": "AA==", "end": False}]
+                for offer in bad_frames:
+                    assert (await client.post(URL + "/pcm", headers=HEADERS, json={
+                        "session_id": "test", "confirmed": True, **offer,
+                    })).status_code == 422
+                assert (await client.post(URL + "/pcm", headers=HEADERS, json={
+                    "session_id": "old", "confirmed": True, **frame(.125),
+                })).status_code == 404
+                assert len(provider.seen) == 6
+                for _ in range(6):
+                    assert (await client.post(URL + "/pcm", headers=HEADERS, json={
+                        "session_id": "test", **frame(.125),
+                    })).status_code == 200
+                    await asyncio.sleep(.065)
+                released = await asyncio.wait_for(second_writer, .2)
+                released.release()
+                assert (await client.delete(URL + "/test", headers=HEADERS)).status_code == 200
+            finally:
+                first_writer.release()
+                if not second_writer.done():
+                    second_writer.cancel()
+                    await asyncio.gather(second_writer, return_exceptions=True)
+
+    asyncio.run(verify())

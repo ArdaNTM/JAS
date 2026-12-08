@@ -23,6 +23,10 @@ async function verify(negotiated, mode="interrupt") {
   const testVoiceLimit = mode === "limit";
   const testContext = mode === "context";
   const testWarmOutput = mode === "warm";
+  const testPlaybackWake = mode === "playback-wake";
+  const playbackWakeReceived = Promise.withResolvers();
+  const releasePlaybackWake = Promise.withResolvers();
+  let holdNextWake = false, discardedEchoes = 0;
   const browser = await chromium.launch({ executablePath: AURA_TEST_CHROMIUM, headless: true,
     args: ["--no-sandbox", "--disable-background-networking", "--mute-audio"] });
   let context;
@@ -104,9 +108,17 @@ async function verify(negotiated, mode="interrupt") {
       if (url.pathname === "/api/speech/sessions/pcm") {
         const body = req.postDataJSON();
         assert.equal(body.session_id, session);
-        if (body.discard) return route.fulfill({ json: { session_id:session, discarded:true } });
+        if (body.discard) {
+          discardedEchoes++;
+          return route.fulfill({ json: { session_id:session, discarded:true } });
+        }
         const frame = pcm.shift();
         assert.ok(frame);
+        if (testPlaybackWake && holdNextWake && frame.wake_detected) {
+          holdNextWake = false;
+          playbackWakeReceived.resolve();
+          await releasePlaybackWake.promise;
+        }
         return route.fulfill({ json: { session_id:session, ...frame } });
       }
       if (url.pathname === "/api/assistant/respond/stream") {
@@ -191,6 +203,48 @@ async function verify(negotiated, mode="interrupt") {
     await page.getByRole("button", { name:"Hey AURA ile Türkçe sohbet başlat", exact:true }).click();
     await page.waitForFunction(() => window.__voice.frames.length === 1);
     const cutButton = page.getByRole("button", { name:"Kes ve dinle", exact:true }).last();
+    if (testPlaybackWake) {
+      await turn("İlk yanıtı hazırla.");
+      await wait(()=>speeches.length===1,"first response has a speech ticket, but playback has not started yet");
+      assert.equal(await starts(),0);
+      holdNextWake=true;
+      const prePlaybackWake=send({complete:false,wake_detected:true,listening:true,transcript:""});
+      await playbackWakeReceived.promise;
+      await ready(speeches[0],"YQ==");
+      await page.waitForFunction(()=>window.__voice.sources===1);
+      const oldPlayback=await starts();
+      releasePlaybackWake.resolve();
+      await prePlaybackWake;
+      await send({complete:true,wake_detected:false,listening:false,transcript:"Sohbeti aç"});
+      await wait(()=>discardedEchoes===1,"overlap is discarded");
+      assert.equal(cuts.length,0,"older PCM wake cannot stop a later playback identity");
+      assert.equal(await stops(),0);
+      assert.equal(await starts(),oldPlayback);
+      assert.deepEqual(responseTurns,["İlk yanıtı hazırla."]);
+      assert.equal(await page.getByRole("button",{name:"Sohbeti kapat",exact:true}).count(),0);
+      await page.evaluate(()=>window.__voice.outputs.at(-1).onended());
+      await delay(500);
+
+      await turn("Araya girme denemesi.");
+      await wait(()=>speeches.length===2,"second speech acknowledged");
+      await ready(speeches[1],"Yg==");
+      await page.waitForFunction(()=>window.__voice.sources===2);
+      await send({complete:false,wake_detected:true,listening:true,transcript:""});
+      await wait(()=>cuts.length===1,"wake from the same currently playing clip still supports araya girme");
+      assert.equal(cuts[0].target_speech_request_id,speeches[1].speech_request_id);
+      assert.equal(await stops(),1);
+      releaseCut.resolve();
+      await send({complete:true,wake_detected:false,listening:false,transcript:"Yanıtla çakışan sözler"});
+      await wait(()=>discardedEchoes===2,"same-source overlap still does not become a command");
+      await delay(500);
+      await turn("Şimdi sıradaki sorum.");
+      await wait(()=>speeches.length===3,"post-cut clean addressed turn works");
+      assert.deepEqual(responseTurns,["İlk yanıtı hazırla.","Araya girme denemesi.","Şimdi sıradaki sorum."]);
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(external,[]);
+      console.log("PASS acoustic wake authority: older PCM cannot stop new playback, current wake can cut, overlap never enters chat.");
+      return;
+    }
     if (testWarmOutput) {
       assert.equal(newSessionObservedWarm,true,"output preparation starts from confirmed gesture before Core admission");
       assert.equal(await page.evaluate(() => window.__voice.captures),1,"capture does not await suspended output");
@@ -472,6 +526,7 @@ async function verify(negotiated, mode="interrupt") {
   } finally {
     releaseCut.resolve();
     releaseWaitingReply.resolve();
+    releasePlaybackWake.resolve();
     await context?.close();
     await browser.close();
     if (proxy) {
@@ -483,6 +538,9 @@ async function verify(negotiated, mode="interrupt") {
 
 if (process.argv.includes("--context-only")) {
   await verify(true, "context");
+  await verify(true, "playback-wake");
+} else if (process.argv.includes("--wake-only")) {
+  await verify(true, "playback-wake");
 } else if (process.argv.includes("--warm-only")) {
   await verify(true, "warm");
 } else if (process.argv.includes("--brief-only")) {
@@ -498,4 +556,5 @@ if (process.argv.includes("--context-only")) {
   await verify(true, "brief");
   await verify(true, "warm");
   await verify(true, "context");
+  await verify(true, "playback-wake");
 }
