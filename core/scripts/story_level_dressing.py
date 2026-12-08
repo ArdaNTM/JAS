@@ -164,12 +164,12 @@ def dressing_geometry(level,dressing):
                  abs(dx*1.215+u)+abs(footprint[0])/2<=1.860 and
                  abs(dy*1.215+v)+abs(footprint[1])/2<=1.860,
                  "Eşya güvenli yürüme alanına taştı.")
-            yield DressPiece(f"esya-{room.id}-{prop.corner}-{tag}","esya",(x+u,y+v,z),size,
+            yield DressPiece(f"esya-{room.id}-{prop.corner}-{tag}","esya",(x+u,y+v,z+room.elevation/100.),size,
                 prop.finish,alternate if secondary else pigment,rough,metal,bevel,prop.rotation,solid)
     for lamp in dressing.lights:
         room=by_id[lamp.room]
         x,y=room.x*ROOM_SIZE,room.y*ROOM_SIZE
-        yield DressPiece("isik-"+lamp.room,"armatur",(x,y,2.52),(.54,.44,.10),"armatür",
+        yield DressPiece("isik-"+lamp.room,"armatur",(x,y,2.52+room.elevation/100.),(.54,.44,.10),"armatür",
                          linear(LIGHTS[lamp.tone]),.51,.03,.027,0,False,lamp)
 
 

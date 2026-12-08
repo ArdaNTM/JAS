@@ -33,7 +33,7 @@ func settle(play, at: Vector3) -> bool:
     play.nudge=Vector3.ZERO
     for _i in 20:
         await physics_frame
-    return play.walker.is_on_floor() and absf(play.walker.position.y-.84)<.045
+    return play.walker.is_on_floor() and absf(play.walker.position.y-at.y-.84)<.045
 
 func ray(play, from: Vector3, to: Vector3) -> Dictionary:
     var query := PhysicsRayQueryParameters3D.create(from,to)
@@ -52,6 +52,8 @@ func verify() -> void:
     var data:Dictionary=play.index
     var floors:Dictionary=data.get("kaplamalar",{})
     var applied:= {}
+    var panes:Dictionary={}
+    var seen_frames:Dictionary={}
     var mesh_count:=0
     var solids:=0
     for child in play.find_children("*","MeshInstance3D",true,false):
@@ -79,6 +81,17 @@ func verify() -> void:
             if crop!=wanted:
                 fail("Kaplama elemanı sayısı paketlenirken değişti.");return
             applied[key]=true
+        if info["aura_level_kind"]=="pencere-cam":
+            var key:String=info["aura_level_part"]
+            var glass:=mesh.mesh.surface_get_material(0) as StandardMaterial3D
+            if panes.has(key) or not glass or glass.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED or absf(glass.albedo_color.a-.23)>.002:
+                fail("Yeniden açılan cam malzemesi saydam değil.");return
+            panes[key]=mesh
+        if info["aura_level_kind"]=="pencere-cerceve":
+            var key:String=info["aura_level_part"]
+            if seen_frames.has(key):
+                fail("Pencere çerçevesi yineleniyor.");return
+            seen_frames[key]=mesh
         var collision:=mesh.find_children("*","CollisionShape3D",true,false)
         if not info.get("aura_level_collision",false):
             if not collision.is_empty():
@@ -124,13 +137,14 @@ func verify() -> void:
     # Check every doorway from actual collision faces, not a second hand-made
     # list of walkable rectangles. Probe center, near jambs and the lintel.
     var route_edges:=0
+    var climbed:=0
     var linked:= {}
     for door in data["gecitler"]:
         var p:Vector3=play.room_point(door["a"])
         var q:Vector3=play.room_point(door["b"])
-        var tangent:Vector3=(q-p).normalized()
+        var tangent:Vector3=horizontal(q-p).normalized()
         var flank:=Vector3(-tangent.z,0,tangent.x)
-        var center:Vector3=(p+q)*.5
+        var center:Vector3=Vector3((p.x+q.x)/2.,maxf(p.y,q.y),(p.z+q.z)/2.)
         var half_width:=float(door["genislik_cm"])/200.
         var up:=Vector3.UP*1.25
         for direction in [-1,1]:
@@ -143,6 +157,33 @@ func verify() -> void:
             fail("Kapı lentosu gerçek geometride yok.");return
         if not await settle(play,p) or not await slide_towards(play,q,102):
             fail("Karakter kapsülü onaylı geçitten geçemedi.");return
+        if absf(p.y-q.y)>.001:
+            var low:Vector3=p if p.y<q.y else q
+            var high:Vector3=q if p.y<q.y else p
+            var axis:Vector3=horizontal(high-low).normalized()
+            var flank_ramp:=Vector3(-axis.z,0,axis.x)
+            for forward in [0.65,1.25,1.82]:
+                var probe:Vector3=low+axis*forward
+                var sample:Dictionary=ray(play,probe+Vector3.UP*.50,probe-Vector3.UP*.10)
+                var expected:float=low.y+(float(forward)-.50)*.24/1.50
+                if sample.is_empty() or absf(sample.position.y-expected)>.002 or not str(sample.collider.get_meta("aura_level_solid","")).begins_with("rampa-"):
+                    fail("Rampa ölçülen yüksekliği onaylı eğime uymuyor.");return
+                var outside:Vector3=probe+flank_ramp*(half_width+.06)
+                var side_probe:=ray(play,outside+Vector3.UP*.50,outside-Vector3.UP*.1)
+                if side_probe.is_empty() or absf(side_probe.position.y-low.y)>.001:
+                    fail("Rampanın dışındaki yapısal zeminin kotu değişti.");return
+            # Existing above check walks either orientation, but prove both with
+            # exact heights and natural settling of the same player capsule.
+            for direction in [1,-1]:
+                var first:Vector3=low if direction==1 else high
+                var last:Vector3=high if direction==1 else low
+                if not await settle(play,first) or not await slide_towards(play,last,128):
+                    fail("Karakter rampayı iki yönde yürüyemedi.");return
+                for _i in 8:
+                    await physics_frame
+                if absf(play.walker.position.y-last.y-.84)>.04 or not play.walker.is_on_floor():
+                    fail("Karakter rampadan sonra gerçek varış zeminine ulaşmadı.");return
+            climbed+=1
         route_edges+=1
         linked[str(order([door["a"],door["b"]]))]=true
 
@@ -153,7 +194,7 @@ func verify() -> void:
             var id_b:String=data["odalar"][b]["id"]
             var p:Vector3=play.room_point(id_a)
             var q:Vector3=play.room_point(id_b)
-            if absf(p.distance_to(q)-4.)>.001 or linked.has(str(order([id_a,id_b]))):
+            if absf(horizontal(p-q).length()-4.)>.001 or linked.has(str(order([id_a,id_b]))):
                 continue
             if not await settle(play,p):
                 fail("Kapalı duvar testi zemini bulamadı.");return
@@ -165,6 +206,116 @@ func verify() -> void:
             if stop.length()<1.56 or stop.length()>1.76:
                 fail("Kapalı duvarda beklenen fiziksel duruş uzaklığı ölçülmedi.");return
             closed+=1
+
+    var ceilings:=0
+    var ceiling_nodes:Dictionary={}
+    for candidate in play.find_children("*","MeshInstance3D",true,false):
+        var panel:=candidate as MeshInstance3D
+        var tags=panel.get_meta("extras",{})
+        if tags is Dictionary and tags.get("aura_level_kind")=="tavan":
+            var key:String=tags["aura_level_part"]
+            if ceiling_nodes.has(key) or not panel.visible:
+                fail("Tavan levhası yineleniyor veya varsayılan durumda görünmüyor.");return
+            ceiling_nodes[key]=panel
+    var measured:=0
+    for roof in data.get("tavanlar",[]):
+        var room:Vector3=play.room_point(roof["oda"])
+        var soffit:=room+Vector3.UP*float(data["duvar_yuksekligi"])
+        var half:=float(roof["aciklik_cm"])/200.
+        var thickness:=float(data["tavan_kalinligi"])
+        var cap:="tavan-"+str(roof["oda"])
+        var panels:=[""] if half==0. else ["-bati","-dogu","-guney","-kuzey"]
+        var probes:Array[Vector3]=[soffit]
+        if half>0.:
+            for direction in [Vector3.RIGHT,Vector3.LEFT,Vector3.FORWARD,Vector3.BACK]:
+                probes.append(soffit+direction*(half-.009))
+                probes.append(soffit+direction*(half+.009))
+                probes.append(soffit+direction*1.72)
+        for suffix in panels:
+            if not ceiling_nodes.has(cap+suffix):
+                fail("Onaylı tavanın düzenlenebilir levhası yok.");return
+            var part:MeshInstance3D=ceiling_nodes[cap+suffix]
+            var bound:=part.get_aabb()
+            if absf(part.global_position.y+bound.position.y-soffit.y)>.001 or absf(bound.size.y-thickness)>.001:
+                fail("Tavan kotu veya kalınlığı paketlenirken değişti.");return
+            measured+=1
+        for probe in probes:
+            var sample:=ray(play,probe+Vector3.UP*(thickness+.12),probe-Vector3.UP*.075)
+            var relative:Vector3=probe-soffit
+            var open:bool=half>0. and maxf(absf(relative.x),absf(relative.z))<half
+            if sample.is_empty()!=open or (not open and not str(sample.collider.get_meta("aura_level_solid","")).begins_with(cap)):
+                fail("Gerçek tepe açıklığı veya kapalı tavan onaylı ölçüye uymuyor.");return
+        ceilings+=1
+    if ceiling_nodes.size()!=measured:
+        fail("Yerleşim dışında ek tavan levhası bulundu.");return
+    if ceilings>0:
+        # Only hit the actual local keyboard action. Visibility changes must
+        # not remove the same concave physics surfaces or other objects.
+        play.player_input=true
+        Input.action_press("aura_walk_tavan")
+        for _i in 2:
+            await physics_frame
+        Input.action_release("aura_walk_tavan")
+        await physics_frame
+        if not play.roof_cutaway:
+            fail("Yerel tavan kesit eylemi uygulanmadı.");return
+        for panel in ceiling_nodes.values():
+            if panel.visible or panel.find_children("*","CollisionShape3D",true,false).size()!=1:
+                fail("Tavan kesiti çarpışma sınırını değiştirdi.");return
+            var center:Vector3=panel.global_position
+            var hidden_hit:=ray(play,center+Vector3.UP*.18,center-Vector3.UP*.18)
+            if hidden_hit.is_empty() or hidden_hit.collider.get_parent()!=panel:
+                fail("Gizlenen tavanın gerçek fizik yüzeyi korunmadı.");return
+        Input.action_press("aura_walk_tavan")
+        for _i in 2:
+            await physics_frame
+        Input.action_release("aura_walk_tavan")
+        play.player_input=false
+        if play.roof_cutaway:
+            fail("Tavan görseli yerel tuşla geri gelmedi.");return
+
+    var windows:=0
+    var expected_panes:=0
+    var normals:={"dogu":Vector3.RIGHT,"bati":Vector3.LEFT,"kuzey":Vector3.FORWARD,"guney":Vector3.BACK}
+    for window in data.get("pencereler",[]):
+        var room:Vector3=play.room_point(window["oda"])
+        var axis:Vector3=normals[window["cephe"]]
+        var flank:=Vector3(-axis.z,0,axis.x)
+        var wall:=room+axis*2.
+        var sill:=float(window["denizlik_cm"])/100.
+        var head:=sill+float(window["yukseklik_cm"])/100.
+        var half:=float(window["genislik_cm"])/200.
+        var middle:=wall+Vector3.UP*(sill+head)*.5
+        var token:=str(window["oda"])+"-"+str(window["cephe"])
+        for suffix in ["-alt","-ust","-sol","-sag"]:
+            if not seen_frames.has("pencere-cerceve-"+token+suffix):
+                fail("Onaylanan pencerenin dört çerçeve parçası bulunamadı.");return
+        if window["cam"]=="saydam":
+            var key:="pencere-cam-"+token
+            if not panes.has(key):
+                fail("Onaylanan saydam pencere eksik.");return
+            var glass:MeshInstance3D=panes[key]
+            if glass.global_position.distance_to(middle)>.001:
+                fail("Saydam cam onaylı açıklığın ortasına gelmedi.");return
+            expected_panes+=1
+        for direction in [-1,1]:
+            var through:=middle+flank*float(direction)*(half-.009)
+            var solid:=middle+flank*float(direction)*(half+.018)
+            if not ray(play,through+axis*.11,through-axis*.10).is_empty() or ray(play,solid+axis*.11,solid-axis*.10).is_empty():
+                fail("Gerçek pencere genişliği onaylı açıklıktan farklı.");return
+        for height:float in [sill+.008,head-.008,sill-.018,head+.018]:
+            var hit_at:=wall+Vector3.UP*height
+            var empty:=ray(play,hit_at+axis*.11,hit_at-axis*.10).is_empty()
+            if empty!=(height>sill and height<head):
+                fail("Gerçek pencere yüksekliği veya denizlik uyuşmadı.");return
+        if not await settle(play,room) or await slide_towards(play,room+axis*3.,76):
+            fail("Karakter dış pencereyi yürüyüş geçidi olarak kullanabildi.");return
+        var movement:=horizontal(play.walker.position-room).length()
+        if movement<1.53 or movement>1.78:
+            fail("Pencere altındaki katı dış duvar karakteri beklenen yerde durdurmadı.");return
+        windows+=1
+    if panes.size()!=expected_panes or seen_frames.size()!=4*windows:
+        fail("Saydam cam veya çerçeve sayısı onaylı dış duvarlarla eşleşmiyor.");return
 
     var furniture:=0
     var corners:={"kuzeybati":Vector3(-1.215,0,-1.215),"kuzeydogu":Vector3(1.215,0,-1.215),
@@ -202,9 +353,14 @@ func verify() -> void:
     for room_id in data["ornek_rota"].slice(1):
         if not await slide_towards(play,play.room_point(room_id),102):
             fail("Onaylı rota gerçek projede yürünemedi: "+str(room_id));return
+    if climbed!=data.get("rampalar",{}).size():
+        fail("Bütün yükselen geçitler test edilmedi.");return
     if not play.arrived:
         fail("Varış denetimi gerçek yürüyüşte tetiklenmedi.");return
     play.free()
     print("AURA_GODOT_OK · ",supports," zemin desteği, ",route_edges," fiziksel geçit, ",closed," kapalı ortak duvar; onaylı rota yüründü (",solids," katı yüzey).")
+    print("AURA kot · ",climbed," geçitte iki yönlü fiziksel rampa yürüyüşü.")
+    print("AURA tavan · ",ceilings," tavan, ",measured," düzenlenebilir levha; tepe açıklıkları ve görsel kesit doğrulandı.")
+    print("AURA pencere · ",windows," ölçülen açıklık, ",expected_panes," saydam cam, bütün dış pencere duvarları yürüyüşe kapalı.")
     print("AURA döşeme · ",furniture," özgün eşya; ",verified_lights," gerçek düzenlenebilir oda ışığı.")
     quit()

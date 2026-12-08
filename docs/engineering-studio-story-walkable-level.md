@@ -76,3 +76,50 @@ var. Düzenleme kipinde bir tahtaya veya karoya bağlı geometriyi seçip
 değiştirebilirsin. GLB ve Godot paketinde gerçek ağ ve PBR yüzeyleri korunur.
 Kaplama en fazla 8 mm yükselir, eşiğe değmez ve çarpışma katmanı değildir;
 oyuncu daha önce onaylanan düz yapısal zemine basar.
+
+### Farklı kotlarda bağlanan odalar
+
+**Oda kotu** alanında 0, 24, 48, 72 veya 96 cm seç. Farklı kotlardaki bitişik
+odalar için fark 24 cm, geçit genişliği 95–120 cm olmalı. Alt odadan en fazla
+bir rampa yükselebilir. Örnek rotada oda kotları da gösterilir. Art arda
+rampalarla daha yükseğe çıkabilirsin; aynı hücrede üst üste kat veya
+asansör oluşturulmaz. Eski, düz yerleşimler aynı dosya biçimiyle açılır.
+
+Rampanın gerçek katı ağı alt odada 1,50 m boyunca yükselir ve üst zemine
+bağlanır. Oda mobilyaları, ışıkları, zemin kaplaması ve kapı lentosu oda
+kotuna göre yerleşir. Üretim kontrolü hem çıkış hem iniş için aynı Godot
+oyuncu kapsülünü kullanır; geçit açılmamış ortak duvarları geçit saymaz.
+Bu bir oyun sahnesi prototipidir, bina veya erişilebilirlik standardı
+uygunluğu iddiası taşımaz.
+
+### Dış duvar pencereleri
+
+Bir oda seçip **Pencere tasarımını aç**. Yalnız dışarıya bakan boş duvarlar
+seçilebilir. Net açıklığı 70–160 cm genişlikte ve 60 ya da 90 cm yükseklikte
+ayarla. Denizlik oda zemininden 90, 110 veya 130 cm yukarıdadır. Çerçeve
+dört ayrı düzenlenebilir parçadan oluşur; açıklığı boş bırakabilir veya
+saydam bir cam takabilirsin. Pencere bir oda geçidi değildir: Altındaki
+katı duvar karakterin dışarı yürümesini engeller. Yükseltilmiş odalarda
+ölçüler oda kotuna göre üretilir. Pencerenin baktığı hücreye yeni oda
+eklemek için önce o pencereyi kaldır.
+
+Düzenleme mevcut oda planının bir parçasıdır. Planı yeniden incele ve
+normal yerel üretim adımlarını kullan. Önceki pencere içermeyen sürümler
+açılmaya devam eder. Dış pencere ışık ve görüş açıklığı sağlar; bu sürümde
+açılır kanat, kırılma simülasyonu, bina statik hesabı ve kaçış rotası
+hesabı yoktur.
+
+### Oda tavanları ve tepe açıklıkları
+
+Odayı seç, **Tavan tasarımını aç** ve tavan ekle. Tam kapalı levhayı ya da
+merkezde 60–160 cm (10 cm adımlı) kare tepe açıklığını seç. Ahşap ve sıva
+yüzeyleri ayrı düzenlenebilir. Tavan altı, her odanın kendi zemininden
+2,75 m yukarıda; levha kalınlığı 18 cm. Açıklık seçildiğinde dört ayrı
+levha gerçek bir boşluk bırakır; cam, doku veya dış kaynak eklenmez.
+Önceki pencereler, rampalar ve oda geçitleri korunur.
+
+Blender'da **Düzenlenebilir tavan ve tepe açıklıkları** koleksiyonunu ayrı
+incele. Godot projesinde **T** tuşu yalnız tavan görselini gizler veya geri
+getirir; tavanın katı fizik yüzeyi, oda bağlantıları ve zemin değişmez.
+Bu görsel kesit, malzeme ve ışık tasarımı içindir; statik hesap veya
+aydınlatma standardı uygunluğu iddiası taşımaz.
