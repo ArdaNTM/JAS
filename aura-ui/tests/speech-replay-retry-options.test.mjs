@@ -1,3 +1,4 @@
+import { astralDraftCanSubmit } from "../src/components/astralDraftLimits.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -212,7 +213,7 @@ test("the 3B task submit stops a previous reply before applying a Turkish lamp e
     walk(ast);
     assert.ok(submit);
     const { outputText } = ts.transpileModule(submit, { compilerOptions: { target: ts.ScriptTarget.ES2022 } });
-    const create = new Function("replay", "parseLampDesign", "changeLamp", "parseLampFinishBrief", "deny", `
+    const create = new Function("astralDraftCanSubmit", "replay", "parseLampDesign", "changeLamp", "parseLampFinishBrief", "deny", `
       const command = "Rengini yeşil yap", composerMode = "task", mainView = "hud",
         hologramModelId = "lamp-v1", hologramTarget = "Masa lambası", blocked = false;
       const parseSceneFileRequest = () => null;
@@ -228,7 +229,7 @@ test("the 3B task submit stops a previous reply before applying a Turkish lamp e
       handleSubmit({ preventDefault() {} });
       return lampHistory.current;
     `);
-    const changed = create(activeReplay, parseLampDesign, changeLamp, parseLampFinishBrief, denied);
+    const changed = create(astralDraftCanSubmit, activeReplay, parseLampDesign, changeLamp, parseLampFinishBrief, denied);
     assert.equal(changed.color, "yeşil");
     assert.equal(f.aheadSignal().aborted, true);
     f.releaseFirst(); f.resolveAhead();

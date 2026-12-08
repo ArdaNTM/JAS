@@ -34,3 +34,21 @@ test("focus does not pan a visible origin and does not manipulate hidden or inac
   restoreAstralDisclosureFocus({...source,focus(options){ operations.push(["focus",options]); }});
   assert.deepEqual(operations,[["focus",{preventScroll:true}]],"a held modal refusing focus must not trigger scroll");
 });
+
+test("writer can center only clipped axes after collapse without panning a visible trigger", () => {
+  const visualViewport = { offsetLeft: 208, offsetTop: 168, width: 241.7, height: 136.17 };
+  const doc = { defaultView: { visualViewport }, activeElement: null };
+  const operations = [];
+  const arrow = {
+    isConnected: true, ownerDocument: doc, matches: () => false, closest: () => null, getClientRects: () => [1],
+    getBoundingClientRect: () => ({ left: 208.17, right: 359.81, top: 262, bottom: 306, width: 151.64, height: 44 }),
+    focus() { doc.activeElement = this; },
+    scrollIntoView(options) { operations.push(options); },
+  };
+  restoreAstralDisclosureFocus(arrow, "center-clipped");
+  assert.deepEqual(operations, [{ block: "center", inline: "nearest", behavior: "instant" }]);
+  operations.length = 0;
+  visualViewport.offsetTop = 184;
+  restoreAstralDisclosureFocus(arrow, "center-clipped");
+  assert.deepEqual(operations, []);
+});
