@@ -9,6 +9,7 @@ from aura_core.contracts.messages import (
 )
 from aura_core.runtime.backend import InferenceBackend
 from aura_core.runtime.errors import BackendInvalidResponseError
+from aura_core.runtime.ollama_stage_timing import OllamaStageTiming
 from aura_core.runtime.transport import JsonTransport
 
 
@@ -164,6 +165,10 @@ class AdapterBackend(InferenceBackend):
         async with aclosing(stream):
             async for event in stream:
                 for visible in self._visible_stream_events(event):
+                    if visible.get("done") is True:
+                        timing = OllamaStageTiming.from_terminal(event)
+                        if timing != OllamaStageTiming(None, None, None):
+                            visible["_ollama_stage_timing"] = timing
                     yield visible
                 if event.get("done") is True:
                     return

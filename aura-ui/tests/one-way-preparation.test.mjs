@@ -197,6 +197,7 @@ test("production full-duplex review and chat buttons both respect one-way audio 
   const FullDuplex = load("../src/FullDuplexPanel.tsx", {
     "react/jsx-runtime": { jsx, jsxs: jsx }, react: { useState: initial => [initial, () => {}] },
     "./api/client": {}, "./components/LocalTtsBenchmark": { default() {} },
+    "./components/LiveVoiceDiagnostics": { default() {} },
   }).default;
   const starts = [];
   const voice = { eventConnected: true, active: false, starting: false, notices: [], start(...args) { starts.push(args); } };

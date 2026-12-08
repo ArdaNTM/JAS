@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 
 import { AuraApiError, respondAsAssistant, streamAssistantResponse, synthesizeLocalSpeech } from "./api/client";
+import { isLiveVoiceFailure } from "./voice/liveVoiceStatus";
+import { acceptsReplacementVoiceTurn, REPLACE_WAITING_VOICE_TURN } from "./voice/replacementVoiceTurn";
 import { OrderedAudioPlayback } from "./voice/orderedAudioPlayback";
 import { observeConversationReply, type ConversationReplyProbe, type ConversationReplyTiming } from "./voice/conversationReplyTiming";
 
@@ -57,22 +59,39 @@ export default function AuraJarvisBridge({
     const replyTiming = conversationOnly && replyProbe && onReplyTiming
       ? observeConversationReply(replyProbe.acceptedAt, () => performance.now(), timing => onReplyTiming(replyProbe, timing), replyProbe.acousticCapture)
       : null;
-    const bargeIn = () => {
+    let speechDispatched = false;
+    let finished = false;
+    const cancelTurn = () => {
       cancelled = true;
       replyTiming?.cancel();
       abort.abort();
       speechAbort.abort();
       playback.cancel();
+    };
+    const bargeIn = () => {
+      cancelTurn();
       onStatus?.("ready");
+    };
+    const replaceWhileWaiting = (event: Event) => {
+      // Only a real acoustic reply carrying both the capture context and
+      // exact session/reply credentials is replaceable here. Once synthesis
+      // starts, the existing explicit interruption and echo guards own it.
+      if (!acceptsReplacementVoiceTurn(event,
+        sessionActive && conversationOnly && replyProbe?.acousticCapture ? replyProbe : undefined,
+        { cancelled, speechDispatched, finished })) return;
+      event.preventDefault();
+      cancelTurn();
     };
     let muted = false;
     const mute = () => { muted = true; speechAbort.abort(); playback.cancel(); };
     window.addEventListener("aura:voice-barge-in", bargeIn);
+    window.addEventListener(REPLACE_WAITING_VOICE_TURN, replaceWhileWaiting);
     window.addEventListener("aura:voice-mute", mute);
     let invalidatedSpeech = false;
     const speechEnabled = () => enableSpeech && !cancelled && !muted && !invalidatedSpeech && latest.current.enableSpeech;
     async function speakSegment(segment: string): Promise<void> {
       if (!speechEnabled()) return;
+      speechDispatched = true;
       if (sessionActive && speakThroughSession) {
         const accepted = await speakThroughSession(segment, () => {
           if (speechEnabled()) replyTiming?.dispatch();
@@ -162,8 +181,10 @@ export default function AuraJarvisBridge({
         }
         if (!cancelled && !(inferred && muted)) {
           const degraded = !inferred && error instanceof AuraApiError && error.status === 503;
+          const specificFailure = !inferred && error instanceof AuraApiError && isLiveVoiceFailure(error.code);
           const message = conversationOnly
-            ? inferred ? "Yanıt metni hazır, ancak seslendirilemedi." : "Yerel modelden yanıt alınamadı."
+            ? inferred ? "Yanıt metni hazır, ancak seslendirilemedi."
+              : specificFailure ? error.message : "Yerel modelden yanıt alınamadı."
             : degraded ? "Yerel dil modeli kullanılamıyor." :
               error instanceof Error ? error.message : "Sesli yanıt başarısız oldu.";
           onStatus?.("error", message, degraded);
@@ -171,12 +192,14 @@ export default function AuraJarvisBridge({
           onStatus?.("ready");
         }
       } finally {
+        finished = true;
         await playback.close().catch(() => undefined);
       }
     };
     void run();
     return () => {
       window.removeEventListener("aura:voice-barge-in", bargeIn);
+      window.removeEventListener(REPLACE_WAITING_VOICE_TURN, replaceWhileWaiting);
       window.removeEventListener("aura:voice-mute", mute);
       cancelled = true;
       abort.abort();

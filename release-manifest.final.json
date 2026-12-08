@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T13:43:46.144179+00:00",
-  "git_commit": "90735446f81e604623fbc735d6170d2d43dce29a",
+  "generated_at": "2026-12-08T14:05:49.908487+00:00",
+  "git_commit": "3842c9163225a559519b115af7512505fd08c7b9",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:1d7ea6b2db5780d1afb651b2069662546f9cc26fde11d1e63a1ebdecbdf48b23",
-  "file_count": 832,
+  "release_digest": "sha256:f1f730048de2c1a524d0fa018a5eaa7ed5a7a94e76b4d0e5f6d46fd32e697ddc",
+  "file_count": 837,
   "files": [
     {
       "path": ".gitattributes",
@@ -102,7 +102,7 @@
     },
     {
       "path": "aura-ui/src/api/client.ts",
-      "sha256": "111019b8f3910769d33a5ae60d4772c712567d5fe3145e0ccd4813e1a9cc4994"
+      "sha256": "8d336d17aa946f158196607578c6585c3b6ad98ea7a6e31e3de0cbcf340958b7"
     },
     {
       "path": "aura-ui/src/api/contracts.ts",
@@ -114,7 +114,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "9b25c24b37f2f95f05fa02de345a8b1b71d204e79d0f5e05e05a2fe5a9fb17db"
+      "sha256": "190d29f2f34fe024e0509373de64d515146dd259449c674fffa920335376ab0a"
     },
     {
       "path": "aura-ui/src/assets/aura-skinned-character.glb",
@@ -162,7 +162,7 @@
     },
     {
       "path": "aura-ui/src/AuraJarvisBridge.tsx",
-      "sha256": "9f10b4da832cf88648ae946c502391b17780226c757f2fc2899db817e8780f8f"
+      "sha256": "5e77568190efc2784b5122d02091965e1fb664a8e9fbcfec7df3b2595d814550"
     },
     {
       "path": "aura-ui/src/automation/diskWarning.ts",
@@ -471,6 +471,10 @@
     {
       "path": "aura-ui/src/components/LampSurfaceReview.tsx",
       "sha256": "70cbec0e46eb7b83b54ef3f4584d20e2f190c21d5028415c677d21ed09496bcd"
+    },
+    {
+      "path": "aura-ui/src/components/LiveVoiceDiagnostics.tsx",
+      "sha256": "66b2568acc762197e0f0488fe908ed977482d8f2c68004b56ee8c795bd8e8153"
     },
     {
       "path": "aura-ui/src/components/local-motion-pilot.css",
@@ -886,7 +890,7 @@
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",
-      "sha256": "696cbf3fbbdff372ae7f6c579a4ae5f34f28d7ad3dc31ab23feb2dc1562b0297"
+      "sha256": "fe179ad973f57f8d19a191fcc95bd49745ac666eab4c5415266a55498f96139f"
     },
     {
       "path": "aura-ui/src/hooks/useTaskEvents.ts",
@@ -1293,6 +1297,10 @@
       "sha256": "129477ff3915fa9d8453c1d05398e66b1760c61db0f8f85783ff74d70dd21e77"
     },
     {
+      "path": "aura-ui/src/voice/liveVoiceStatus.ts",
+      "sha256": "652df0e036a9a3b1f1bd1bfba90c40069f32402b615f3bb543ca5ae0fee9b877"
+    },
+    {
       "path": "aura-ui/src/voice/localOneWayRecordingSupport.ts",
       "sha256": "c06bb5cbfac55aa6310cb3e38184c87148aa5fa111dee06fc9578e05e43b985c"
     },
@@ -1319,6 +1327,10 @@
     {
       "path": "aura-ui/src/voice/orderedAudioPlayback.ts",
       "sha256": "14b6e5b191c6feeb3e6443ddc7912cf602ac4c7dfc41bc1b5b9e1132d0255b8e"
+    },
+    {
+      "path": "aura-ui/src/voice/replacementVoiceTurn.ts",
+      "sha256": "3d292addce824873320f547142d37eb92c1f0aea81260902aa5463ad7bd1b359"
     },
     {
       "path": "aura-ui/src/voice/replayAudioPreparation.ts",
@@ -1390,7 +1402,7 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "05d202432ac6029640c031d8ceb6d52882f4a0bb4319501ee7c0b1d9418ff5cb"
+      "sha256": "d1fb08fdc1ca74d059516b903a35ec3b1d18663af7f8482f342c334223829570"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
@@ -1626,7 +1638,7 @@
     },
     {
       "path": "core/src/aura_core/application/api.py",
-      "sha256": "8d7d95d31d89dc32c73f60e5410619772d417c8b333bea61271909292c4ba040"
+      "sha256": "47d236998d902340745223a677ccdb43320826a4881c490efcfd272084b97224"
     },
     {
       "path": "core/src/aura_core/application/approval_api.py",
@@ -1829,8 +1841,12 @@
       "sha256": "7fad208772865fa2c42df3e472280d6582b1f9fa2eb289c1d141187f4f3c32c2"
     },
     {
+      "path": "core/src/aura_core/application/live_voice_turn.py",
+      "sha256": "d3659dd4a40af866dc09846ded467af4e712e7d10333967694792494114961ba"
+    },
+    {
       "path": "core/src/aura_core/application/live_voice_warmup.py",
-      "sha256": "6ccf906e4179e41d965f021be7eac87a7f079bc70a647b7961bc22168e94eb9c"
+      "sha256": "07da957ba32b3a70a46e9265e61eb8b68682d3e1a6feeac98623636eb03c1329"
     },
     {
       "path": "core/src/aura_core/application/local_model_readiness_api.py",
@@ -1978,7 +1994,7 @@
     },
     {
       "path": "core/src/aura_core/application/speech_api.py",
-      "sha256": "f9837a77ee54594b140c35cad8f9b2c9e710d61ceec8d93b61cb0b9e0e7ef255"
+      "sha256": "872b532ee4088cc7024fb9641efd9bbe7fd5c6a672529d72db5c627a556768ce"
     },
     {
       "path": "core/src/aura_core/application/stage_c_api.py",
@@ -2966,7 +2982,7 @@
     },
     {
       "path": "core/src/aura_core/runtime/adapter.py",
-      "sha256": "084e1af3934bd5a9c39f47563cfa1916228cc74eb0f036d5c38f5a159d138c8d"
+      "sha256": "ad0a57885b18c6ca49c64e35fd602a7951c2878ac73499a0e23669049d328abf"
     },
     {
       "path": "core/src/aura_core/runtime/backend.py",
@@ -2991,6 +3007,10 @@
     {
       "path": "core/src/aura_core/runtime/ollama.py",
       "sha256": "fc12df5e2d9dfdca152e38da89a17e686b152e56a652a8c05673dd9893c6714e"
+    },
+    {
+      "path": "core/src/aura_core/runtime/ollama_stage_timing.py",
+      "sha256": "8e04bb849d18d4ec59b6e8947ce5bb1761c9dd73fa60f377476fa91c97416c4d"
     },
     {
       "path": "core/src/aura_core/runtime/protocol.py",

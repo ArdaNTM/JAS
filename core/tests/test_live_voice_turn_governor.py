@@ -1,0 +1,323 @@
+"""Actual Core NDJSON + numeric-loopback HTTP with project-owned text substitutes."""
+from __future__ import annotations
+
+import asyncio
+import json
+from contextlib import AsyncExitStack
+from dataclasses import replace
+
+import httpx
+import pytest
+from fastapi import FastAPI, Request
+from fastapi.responses import Response, StreamingResponse
+
+from aura_core.application import speech_api
+from aura_core.application.api import create_api
+from aura_core.application.live_voice_turn import LiveVoiceLimits, LiveVoiceTurnGovernor, TurnOutcome
+from aura_core.application.live_voice_warmup import LiveVoiceWarmup, warm_local_ollama
+from aura_core.config.backend import BackendConfig
+from aura_core.config.runtime import RuntimeConfig
+from test_live_voice_warmup import _serve
+
+
+HEADERS = {"Authorization": "Bearer " + "t" * 40}
+STREAM = "/api/assistant/respond/stream"
+DIAGNOSTICS = "/api/speech/live-diagnostics"
+DEFAULT = LiveVoiceLimits(admission_seconds=.3, first_text_seconds=.6, text_idle_seconds=.25, total_seconds=2)
+
+
+class StubProvider:
+    """Receives real HTTP and observes the source generator being canceled."""
+
+    def __init__(self) -> None:
+        self.api = FastAPI()
+        self.api.post("/api/chat")(self.chat)
+        self.started: asyncio.Queue[str] = asyncio.Queue()
+        self.closed: asyncio.Queue[str] = asyncio.Queue()
+        self.release = asyncio.Event()
+        self.request_modes = []
+
+    async def chat(self, request: Request):
+        data = await request.json()
+        mode = data["messages"][-1]["content"].removeprefix("User message:\n")
+        self.request_modes.append((mode, data.get("think")))
+        return StreamingResponse(self.stream(mode), media_type="application/x-ndjson")
+
+    @staticmethod
+    def line(content: str = "", *, done=False, thinking=None) -> bytes:
+        return (json.dumps({"message": {"content": content, "thinking": thinking}, "done": done}) + "\n").encode()
+
+    async def stream(self, mode: str):
+        self.started.put_nowait(mode)
+        try:
+            if mode.startswith("Yazılı") or mode == "Tut":
+                await self.release.wait()
+            elif mode == "Düşünce":
+                while True:
+                    yield self.line(thinking="not visible")
+                    await asyncio.sleep(.035)
+            elif mode == "Boşluk":
+                while True:
+                    yield self.line(" ")
+                    await asyncio.sleep(.035)
+            elif mode == "Durdu":
+                yield self.line("İlk cümle.")
+                await asyncio.Event().wait()
+            elif mode == "Uzadı":
+                while True:
+                    yield self.line("e")
+                    await asyncio.sleep(.035)
+            elif mode in {"Model süreleri", "Geçersiz süreler", "Sınırda kesildi"}:
+                yield self.line("Evet.")
+                if mode == "Model süreleri":
+                    terminal = b'{"done":true,"load_duration":172000000,"prompt_eval_duration":46000000,"eval_duration":79000000,"raw":"private metadata"}'
+                elif mode == "Geçersiz süreler":
+                    terminal = b'{"done":true,"load_duration":true,"prompt_eval_duration":"46000000","eval_duration":9999999999999999}'
+                else:
+                    terminal = b'{"done":true,"done_reason":"length","load_duration":77000000}'
+                yield terminal + b"\n"
+                return
+            elif mode == "Boş bitti":
+                yield self.line(" ")
+                yield self.line(done=True)
+                return
+            yield self.line("Evet.")
+            yield self.line(done=True)
+        finally:
+            self.closed.put_nowait(mode)
+
+
+def request_body(text, *, live=True):
+    return {"message": text, "conversation_only": True, **({"live_voice": True} if live else {})}
+
+
+async def fixture(stack, provider, *, limits=DEFAULT):
+    local = await stack.enter_async_context(_serve(provider.api))
+    app = create_api(RuntimeConfig(runtime="ollama", model="fixture"), backend_config=BackendConfig(endpoint=local))
+    app.state.live_voice_turns = LiveVoiceTurnGovernor(limits)
+    app.state.http_bearer_token = "t" * 40
+    app.state.http_principal_id = "local_owner"
+    app.include_router(speech_api.router)
+    base = await stack.enter_async_context(_serve(app))
+    client = await stack.enter_async_context(httpx.AsyncClient(base_url=base, trust_env=False, timeout=4))
+    return client
+
+
+async def turn(client, text, *, live=True):
+    response = await client.post(STREAM, headers=HEADERS, json=request_body(text, live=live))
+    assert response.status_code == 200
+    return [json.loads(line) for line in response.text.splitlines()]
+
+
+async def stats(client):
+    response = await client.get(DIAGNOSTICS, headers=HEADERS)
+    assert response.status_code == 200 and response.headers["Cache-Control"] == "no-store"
+    return response.json()
+
+
+async def wait_stats(client, check):
+    async with asyncio.timeout(3):
+        while True:
+            sample = (await stats(client))["turns"]
+            if check(sample):
+                return sample
+            await asyncio.sleep(.01)
+
+
+def test_one_live_provider_slot_and_bounded_waiting_never_infer_rejected_turn(monkeypatch):
+    monkeypatch.setenv("AURA_CHAT_MEMORY_ENABLED", "0")
+
+    async def verify():
+        provider = StubProvider()
+        async with AsyncExitStack() as stack:
+            client = await fixture(stack, provider, limits=replace(DEFAULT, admission_seconds=1))
+            assert (await client.get(DIAGNOSTICS)).status_code == 401
+            first = asyncio.create_task(turn(client, "Tut"))
+            assert await asyncio.wait_for(provider.started.get(), 1) == "Tut"
+            second = asyncio.create_task(turn(client, "Sıradaki"))
+            await wait_stats(client, lambda s: s["waiting"])
+            assert await turn(client, "Reddedilen özel cümle") == [{"error": "live_voice_busy"}]
+            assert provider.request_modes == [("Tut", False)]
+            provider.release.set()
+            assert (await first)[-1]["done"] is True
+            assert (await second)[0]["delta"] == "Evet."
+            result = await wait_stats(client, lambda s: not s["active"])
+            assert result["outcomes"]["busy"] == 1
+            assert result["outcomes"]["complete"] == 2
+            assert result["provider_to_visible_text"]["samples"] == 2
+            assert result["admission"]["samples"] == 2
+            assert set(provider.request_modes) == {("Tut", False), ("Sıradaki", False)}
+            assert "Reddedilen" not in json.dumps(await stats(client))
+
+    asyncio.run(verify())
+
+
+@pytest.mark.parametrize(("mode", "error", "accept_visible"), [
+    ("Düşünce", "first_text_timeout", False),
+    ("Boşluk", "first_text_timeout", False),
+    ("Durdu", "stalled", True),
+    ("Uzadı", "total_timeout", True),
+    ("Boş bitti", "invalid_model_stream", False),
+])
+def test_no_thoughts_or_whitespace_can_extend_turn_deadlines_and_provider_socket_is_released(
+    monkeypatch, mode, error, accept_visible,
+):
+    monkeypatch.setenv("AURA_CHAT_MEMORY_ENABLED", "0")
+
+    async def verify():
+        provider = StubProvider()
+        limits = replace(DEFAULT, total_seconds=.85)
+        async with AsyncExitStack() as stack:
+            client = await fixture(stack, provider, limits=limits)
+            failed = await turn(client, mode)
+            last_error = "invalid_model_stream" if error == "invalid_model_stream" else f"live_voice_{error}"
+            assert failed[-1]["error"] == last_error
+            assert all("thinking" not in event and not event.get("done") for event in failed)
+            assert any(event.get("delta", "").strip() for event in failed) == accept_visible
+            assert await asyncio.wait_for(provider.closed.get(), 1) == mode
+            result = await wait_stats(client, lambda s: not s["active"])
+            outcome = "provider_error" if error == "invalid_model_stream" else error
+            assert result["outcomes"][outcome] == 1
+            assert result["completed_provider_to_cleanup"]["samples"] == 0
+            assert result["provider_to_visible_text"]["samples"] == int(accept_visible)
+            assert (await turn(client, "Sonraki"))[0]["delta"] == "Evet."
+            assert provider.request_modes == [(mode, False), ("Sonraki", False)]
+
+    asyncio.run(verify())
+
+
+def test_busy_shared_written_slots_do_not_call_provider_or_change_written_inference(monkeypatch):
+    monkeypatch.setenv("AURA_CHAT_MEMORY_ENABLED", "0")
+    monkeypatch.setenv("AURA_OLLAMA_FAST_RESPONSE", "0")
+
+    async def verify():
+        provider = StubProvider()
+        async with AsyncExitStack() as stack:
+            client = await fixture(stack, provider)
+            writes = [asyncio.create_task(turn(client, f"Yazılı {i}", live=False)) for i in range(2)]
+            first = await asyncio.wait_for(provider.started.get(), 1)
+            second = await asyncio.wait_for(provider.started.get(), 1)
+            assert {first, second} == {"Yazılı 0", "Yazılı 1"}
+            assert await turn(client, "Sohbet") == [{"error": "live_voice_busy"}]
+            sample = await wait_stats(client, lambda s: not s["active"])
+            assert sample["outcomes"]["busy"] == 1 and sample["admission"]["samples"] == 0
+            provider.release.set()
+            assert all(item[-1]["done"] for item in await asyncio.gather(*writes))
+            assert set(provider.request_modes) == {("Yazılı 0", None), ("Yazılı 1", None)}
+            assert (await turn(client, "Yeniden"))[0]["delta"] == "Evet."
+
+    asyncio.run(verify())
+
+
+def test_client_disconnect_releases_waiting_or_active_without_history_or_audio(monkeypatch):
+    monkeypatch.setenv("AURA_CHAT_MEMORY_ENABLED", "0")
+
+    async def verify():
+        provider = StubProvider()
+        async with AsyncExitStack() as stack:
+            client = await fixture(stack, provider, limits=replace(DEFAULT, admission_seconds=1))
+            async with client.stream("POST", STREAM, headers=HEADERS, json=request_body("Tut")):
+                assert await asyncio.wait_for(provider.started.get(), 1) == "Tut"
+                async with client.stream("POST", STREAM, headers=HEADERS, json=request_body("Bekleyen")):
+                    await wait_stats(client, lambda s: s["waiting"])
+                sample = await wait_stats(client, lambda s: not s["waiting"])
+                assert sample["active"] and sample["outcomes"]["disconnected"] == 1
+            assert await asyncio.wait_for(provider.closed.get(), 1) == "Tut"
+            sample = await wait_stats(client, lambda s: not s["active"])
+            assert sample["outcomes"]["disconnected"] == 2
+            assert sample["provider_to_visible_text"]["samples"] == 0
+            assert provider.request_modes == [("Tut", False)]
+
+    asyncio.run(verify())
+
+
+def test_health_requires_local_owner_and_read_does_not_initialize_runtime(monkeypatch):
+    monkeypatch.setenv("AURA_LIVE_VOICE_PREWARM", "0")
+    app = create_api(RuntimeConfig(runtime="ollama", model="fixture"), backend_config=BackendConfig(endpoint="https://invalid.example"))
+    app.state.http_bearer_token = "t" * 40
+    app.state.http_principal_id = "local_owner"
+    app.include_router(speech_api.router)
+
+    async def verify():
+        for host, principal, status in (("127.0.0.1", "viewer", 403), ("203.0.113.1", "local_owner", 403),
+                                        ("127.0.0.1", "local_owner", 200)):
+            app.state.http_principal_id = principal
+            transport = httpx.ASGITransport(app=app, client=(host, 54321))
+            async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
+                response = await client.get(DIAGNOSTICS, headers=HEADERS)
+                assert response.status_code == status
+                if status == 200:
+                    assert response.json() == {"prewarm": "disabled", "turns": None}
+
+    asyncio.run(verify())
+
+
+@pytest.mark.parametrize(("body", "state"), [
+    (b'{"done":true,"done_reason":"load"}', "acknowledged"),
+    (b'{"done":true,"done_reason":"stop"}', "unavailable"),
+    (b'{"done":false,"done_reason":"load"}', "unavailable"),
+    (b'{"done":true,"done_reason":"load"}' + b" " * 9000, "unavailable"),
+])
+def test_prewarm_acknowledgment_is_exact_bounded_and_not_claimed_resident(body, state):
+    async def verify():
+        service = FastAPI()
+
+        @service.post("/api/chat")
+        async def warming(request: Request):
+            assert (await request.json())["messages"] == []
+            return Response(body, media_type="application/json")
+
+        async with _serve(service) as base:
+            warm = LiveVoiceWarmup(lambda: warm_local_ollama(base, "fixture"))
+            assert warm.public_snapshot() == "not_requested"
+            warm.start("private-session")
+            assert warm.public_snapshot() == "pending"
+            async with asyncio.timeout(2):
+                while warm.public_snapshot() == "pending":
+                    await asyncio.sleep(.01)
+            assert warm.public_snapshot() == state
+            assert "private" not in warm.public_snapshot()
+
+    asyncio.run(verify())
+
+
+def test_recent_aggregate_sample_window_stays_bounded_without_content():
+    async def verify():
+        governor = LiveVoiceTurnGovernor()
+        for _ in range(48):
+            turn = await governor.offer()
+            turn.provider_started()
+            turn.visible_text("private visible content")
+            turn.outcome = TurnOutcome.COMPLETE
+            governor.retire(turn)
+        result = governor.public_snapshot()
+        assert result["outcomes"]["complete"] == 48
+        assert result["admission"]["samples"] == 32
+        assert result["provider_to_visible_text"]["samples"] == 32
+        assert result["completed_provider_to_cleanup"]["samples"] == 32
+        assert "private" not in json.dumps(result)
+
+    asyncio.run(verify())
+
+
+def test_local_runtime_reported_load_prompt_and_generation_are_optional_aggregate_only(monkeypatch):
+    monkeypatch.setenv("AURA_CHAT_MEMORY_ENABLED", "0")
+
+    async def verify():
+        provider = StubProvider()
+        async with AsyncExitStack() as stack:
+            client = await fixture(stack, provider)
+            reply = await turn(client, "Model süreleri")
+            assert reply == [{"delta": "Evet."}, {"done": True, "finish_reason": "stop", "model": "fixture"}]
+            data = await wait_stats(client, lambda s: not s["active"])
+            expected = {key: {"samples": 1, "median_ms": value, "p95_ms": value}
+                        for key, value in (("load", 172), ("prompt", 46), ("generation", 79))}
+            assert data["ollama_reported"] == expected
+            await turn(client, "Geçersiz süreler")
+            assert (await turn(client, "Sınırda kesildi"))[-1]["finish_reason"] == "length"
+            final = await wait_stats(client, lambda s: not s["active"])
+            assert final["ollama_reported"] == expected
+            assert final["outcomes"]["complete"] == 2 and final["outcomes"]["provider_error"] == 1
+            assert "private metadata" not in json.dumps(final)
+
+    asyncio.run(verify())
