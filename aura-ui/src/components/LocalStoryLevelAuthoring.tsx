@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, useState } from "react";
+import LocalStoryLevelGate from "./LocalStoryLevelGate";
 import LocalStoryLevelCeiling from "./LocalStoryLevelCeiling";
 import LocalStoryLevelWindows from "./LocalStoryLevelWindows";
 import LocalStoryLevelDressing from "./LocalStoryLevelDressing";
@@ -6,7 +7,7 @@ import { DrawerImageVisibility } from "./drawerImageVisibility";
 import {
   ELEVATIONS, FLOORS, LEVEL_MAX, RAMP_MAX_WIDTH, STORY_MAX, WALLS, at, blankLevel, doorKey, elevationOf, levelReceipt, nextTo,
   readLevelDraft, readLevelStory, riseBetween, routes,
-  type Elevation, type Floor, type LevelStory, type Level, type Room, type WindowDraft, type CeilingDraft,
+  type Elevation, type Floor, type LevelStory, type Level, type Room, type WindowDraft, type CeilingDraft, type SwingDraft,
 } from "../spatial/storyLevelDraft";
 import "./localStoryLevelAuthoring.css";
 
@@ -118,18 +119,23 @@ function Planner(){
     commit({...draft,surum:draft.surum>=3?draft.surum:2,odalar:draft.odalar.map(r=>({...r,kot_cm:r.id===picked.id?value:elevationOf(r)}))});
   }
   function updateWindows(windows:readonly WindowDraft[]){
-    commit({...draft,surum:draft.surum===4?4:3,odalar:draft.odalar.map(r=>({...r,kot_cm:elevationOf(r)})),pencereler:windows});
+    commit({...draft,surum:draft.surum>=4?draft.surum:3,odalar:draft.odalar.map(r=>({...r,kot_cm:elevationOf(r)})),pencereler:windows});
   }
   function updateCeilings(ceilings:readonly CeilingDraft[]){
-    commit({...draft,surum:4,odalar:draft.odalar.map(r=>({...r,kot_cm:elevationOf(r)})),
+    commit({...draft,surum:draft.surum===5?5:4,odalar:draft.odalar.map(r=>({...r,kot_cm:elevationOf(r)})),
       pencereler:draft.pencereler??[],tavanlar:ceilings});
+  }
+  function updateGates(gates:readonly SwingDraft[]){
+    commit({...draft,surum:5,odalar:draft.odalar.map(r=>({...r,kot_cm:elevationOf(r)})),
+      pencereler:draft.pencereler??[],tavanlar:draft.tavanlar??[],kanatlar:gates});
   }
   function remove(){
     if(!picked)return;
     commit({...draft,odalar:draft.odalar.filter(r=>r.id!==picked.id),
       gecitler:draft.gecitler.filter(d=>d.a!==picked.id&&d.b!==picked.id),
       ...(draft.surum>=3?{pencereler:draft.pencereler?.filter(w=>w.oda!==picked.id)??[]}:{}),
-      ...(draft.surum===4?{tavanlar:draft.tavanlar?.filter(t=>t.oda!==picked.id)??[]}:{}),
+      ...(draft.surum>=4?{tavanlar:draft.tavanlar?.filter(t=>t.oda!==picked.id)??[]}:{}),
+      ...(draft.surum===5?{kanatlar:draft.kanatlar?.filter(k=>k.a!==picked.id&&k.b!==picked.id)??[]}:{}),
       baslangic:draft.baslangic===picked.id?"":draft.baslangic,varis:draft.varis===picked.id?"":draft.varis});
     setCell([picked.x,picked.y]);setSelection("");
   }
@@ -137,7 +143,10 @@ function Planner(){
     if(!picked||!nextTo(picked,other))return;
     const target=doorKey(picked.id,other.id);
     const keep=draft.gecitler.filter(d=>doorKey(d.a,d.b)!==target);
-    if(width===null){commit({...draft,gecitler:keep});return;}
+    if(width===null){
+      commit({...draft,gecitler:keep,...(draft.surum===5?{kanatlar:draft.kanatlar?.filter(k=>doorKey(k.a,k.b)!==target)??[]}: {})});
+      return;
+    }
     const limit=riseBetween(picked,other)?RAMP_MAX_WIDTH:180;
     if(!Number.isInteger(width)||width<95||width>limit||keep.length>=24)return;
     commit({...draft,gecitler:[...keep,{a:picked.id,b:other.id,genislik_cm:width}]});
@@ -235,7 +244,8 @@ function Planner(){
                     if(!Number.isInteger(next)||next<95||next>maxWidth){event.currentTarget.value=String(d.genislik_cm);setStatus("Genişliği 95–"+maxWidth+" cm arasında yaz.");return;}
                     door(other,next);
                   }}/></label>
-                  <button type="button" className="astral-pill" aria-label={other.id+" geçidini kapat"} onClick={()=>door(other,null)}>Kapat</button></>:
+                  <button type="button" className="astral-pill" aria-label={other.id+" geçidini kapat"} onClick={()=>door(other,null)}>Kapat</button>
+                  <LocalStoryLevelGate level={draft} door={d} a={picked} b={other} update={updateGates}/></>:
                   <button type="button" className="astral-pill" disabled={draft.gecitler.length>=24} aria-label={other.id+" geçidini aç"} onClick={()=>door(other,115)}>Geçit aç</button>}
               </div>;
             })}

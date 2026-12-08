@@ -12,6 +12,10 @@ MAX_BYTES=16_384
 ROOM_SIZE=4.
 WALL_WIDTH=.18
 WALL_HEIGHT=2.75
+SWING_DEPTH=.050
+SWING_HEIGHT=2.04
+SWING_JAMB_GAP=.02
+SWING_MAX_WIDTH_CM=130
 CEILING_DEPTH=.18
 CEILING_FINISH={"siva":"tavan-siva","ahsap":"tavan-ahsap"}
 WINDOW_REVEAL=.045
@@ -65,6 +69,14 @@ class Ceiling:
 
 
 @dataclass(frozen=True)
+class Swing:
+    a:str
+    b:str
+    toward:str
+    finish:str
+
+
+@dataclass(frozen=True)
 class Level:
     rooms:tuple[Room,...]
     doors:tuple[Door,...]
@@ -73,6 +85,7 @@ class Level:
     route:tuple[str,...]
     windows:tuple[Window,...]=()
     ceilings:tuple[Ceiling,...]=()
+    swings:tuple[Swing,...]=()
 
 
 @dataclass(frozen=True)
@@ -132,11 +145,12 @@ def parse_level(raw, locations):
         job=decode(raw)
     except ValueError as exc:
         raise ValueError(str(exc).replace("Kıyafet","Mekân")) from None
-    need(type(job) is dict and type(job.get("surum")) is int and job["surum"] in {1,2,3,4},
-         "Mekân planı 1–4 arası desteklenen bir sürümde olmalı.")
+    need(type(job) is dict and type(job.get("surum")) is int and job["surum"] in {1,2,3,4,5},
+         "Mekân planı 1–5 arası desteklenen bir sürümde olmalı.")
     openings=job["surum"]>=3
-    roofs=job["surum"]==4
-    allowed=FIELDS|({"pencereler"} if openings else set())|({"tavanlar"} if roofs else set())
+    roofs=job["surum"]>=4
+    gates=job["surum"]==5
+    allowed=FIELDS|({"pencereler"} if openings else set())|({"tavanlar"} if roofs else set())|({"kanatlar"} if gates else set())
     need(set(job)==allowed,"Mekân planında bilinmeyen alan var.")
     raised=job["surum"]>=2
     rows=job["odalar"]
@@ -221,8 +235,30 @@ def parse_level(raw, locations):
             need(type(width) is int and (width==0 or 60<=width<=160 and width%10==0) and
                  type(finish) is str and finish in CEILING_FINISH,"Tepe açıklığı kapalı veya 60–160 cm (10 cm adımlı); yüzey sıva ya da ahşap olmalı.")
             ceilings[room]=Ceiling(room,width,finish)
+    swings={}
+    targets=set()
+    if gates:
+        choices=job["kanatlar"]
+        need(type(choices) is list and len(choices)<=12,"En fazla 12 hareketli kapı kanadı seç.")
+        for choice in choices:
+            fields={"a","b","acilis","yuzey"}
+            need(type(choice) is dict and set(choice)==fields,"Kapı kanadı iki oda, açılış yönü ve yüzey alır.")
+            a,b,target,finish=(choice[k] for k in ("a","b","acilis","yuzey"))
+            need(all(type(v) is str for v in (a,b,target,finish)) and finish in {"ahsap","boyalimetal"},
+                 "Kapı odaları, açılış yönü ve yüzeyi geçersiz.")
+            pair=tuple(sorted((a,b)))
+            door=links.get(pair)
+            need(door is not None and target in pair and pair not in swings,
+                 "Kanat yalnız mevcut, yinelenmemiş geçide eklenir.")
+            need(found[a].elevation==found[b].elevation and door.width_cm<=SWING_MAX_WIDTH_CM,
+                 "Hareketli kapı yalnız aynı kottaki 95–130 cm geçide sığar.")
+            need(target not in uphill and target not in targets,
+                 "Kanadın açıldığı odada yükselen rampa veya ikinci hareketli kanat olamaz.")
+            targets.add(target)
+            swings[pair]=Swing(*pair,target,finish)
     return Level(tuple(found[k] for k in sorted(found)),tuple(links[k] for k in sorted(links)),start,goal,
-                 tuple(reversed(route)),tuple(windows[k] for k in sorted(windows)),tuple(ceilings[k] for k in sorted(ceilings)))
+                 tuple(reversed(route)),tuple(windows[k] for k in sorted(windows)),tuple(ceilings[k] for k in sorted(ceilings)),
+                 tuple(swings[k] for k in sorted(swings)))
 
 
 def read_level(path:Path, locations, *, approved_sha=None):
@@ -251,6 +287,39 @@ def edges(level):
             if adjacent is not None and adjacent.id<room.id:continue
             door=doors.get(tuple(sorted((room.id,adjacent.id)))) if adjacent is not None else None
             yield room,adjacent,dx,dy,tag,door
+
+
+@dataclass(frozen=True)
+class Leaf:
+    id:str
+    hinge:tuple[float,float,float]
+    extent:tuple[float,float,float]
+    offset:tuple[float,float,float]
+    center:tuple[float,float,float]
+    toward:tuple[int,int]
+    rotation:int
+    tone:str
+    width:float
+    spec:Swing
+    kind:str="kapi-kanat"
+
+
+def leaf_geometry(level):
+    gates={(s.a,s.b):s for s in level.swings}
+    for room,other,dx,dy,_,door in edges(level):
+        if not door or (door.a,door.b) not in gates:continue
+        gate=gates[door.a,door.b]
+        half=door.width_cm/200.
+        span=2*(half-SWING_JAMB_GAP)
+        x,y,z=point(room)
+        wall=(x+dx*2.,y+dy*2.,z)
+        flank=(-dy,dx)
+        direction=1 if gate.toward==other.id else -1
+        hinge=(wall[0]-flank[0]*span/2,wall[1]-flank[1]*span/2,wall[2])
+        local=(flank[0]*span/2,flank[1]*span/2,SWING_HEIGHT/2)
+        yield Leaf("kapi-kanat-"+gate.a+"-"+gate.b,hinge,
+                   (SWING_DEPTH if dx else span,span if dx else SWING_DEPTH,SWING_HEIGHT),
+                   local,wall,(direction*dx,direction*dy),-90*direction,"kanat-"+gate.finish,span,gate)
 
 
 def ceiling_geometry(room, ceiling):
@@ -288,6 +357,7 @@ def geometry(level):
         yield Block(f"kose-{x+9}-{y+9}","duvar",(x*ROOM_SIZE/2,y*ROOM_SIZE/2,(low+top)/2),
                     (WALL_WIDTH,WALL_WIDTH,top-low),"kose")
     yield from ramps(level)
+    yield from leaf_geometry(level)
     ceilings={c.room:c for c in level.ceilings}
     for room in level.rooms:
         if room.id in ceilings:yield from ceiling_geometry(room,ceilings[room.id])
@@ -358,6 +428,10 @@ def model_index(level, locations):
         "baslangic":level.start,"varis":level.goal,"ornek_rota":list(level.route),
         "duvar_yuksekligi":WALL_HEIGHT,"gecit_yuksekligi":DOOR_HEIGHT,"oda_genisligi":ROOM_SIZE,
         "parca_sayisi":sum(1 for _ in geometry(level)),
+        "kanatlar":{leaf.id:{"a":leaf.spec.a,"b":leaf.spec.b,"acilis":leaf.spec.toward,"yon":leaf.rotation,
+            "mentese":[leaf.hinge[0],leaf.hinge[2],-leaf.hinge[1]],"esik":[leaf.center[0],leaf.center[2],-leaf.center[1]],
+            "yon_vektor":[leaf.toward[0],0,-leaf.toward[1]],"genislik":leaf.width,
+            "boyut":[leaf.extent[0],leaf.extent[2],leaf.extent[1]]} for leaf in leaf_geometry(level)},
         "tavanlar":[{"oda":c.room,"aciklik_cm":c.aperture_cm,"yuzey":c.finish} for c in level.ceilings],
         "tavan_kalinligi":CEILING_DEPTH,
         "pencereler":[{"oda":w.room,"cephe":w.side,"genislik_cm":w.width_cm,"denizlik_cm":w.sill_cm,

@@ -19,6 +19,13 @@ var room_id := ""
 var player_input := true
 var nudge := Vector3.ZERO
 var roof_cutaway := false
+var gates := {}
+var moving_gate: AnimatableBody3D
+var swing_time := 0.
+var swing_start := 0.
+var swing_end := 0.
+const SWING_DURATION:=.38
+const GATE_REACH:=1.85
 
 func _ready() -> void:
     index=JSON.parse_string(FileAccess.get_file_as_string("res://mekan.json"))
@@ -27,6 +34,10 @@ func _ready() -> void:
         push_error("Onaylı mekân bulunamadı.")
         return
     add_child(level.instantiate())
+    for candidate in find_children("*","AnimatableBody3D",true,false):
+        var gate:=candidate as AnimatableBody3D
+        if gate.has_meta("aura_gate"):
+            gates[str(gate.get_meta("aura_gate"))]=gate
     setup_input()
     setup_lighting()
     setup_walker()
@@ -54,6 +65,7 @@ func setup_input() -> void:
     add_action("aura_walk_don_sag",[KEY_E])
     add_action("aura_walk_basa",[KEY_R])
     add_action("aura_walk_tavan",[KEY_T])
+    add_action("aura_walk_kapi",[KEY_F])
 
 func setup_lighting() -> void:
     var world := WorldEnvironment.new()
@@ -122,6 +134,42 @@ func set_roof_cutaway(enabled: bool) -> void:
         if info is Dictionary and info.get("aura_level_kind")=="tavan":
             mesh.visible=not enabled
 
+func gate_in_reach() -> AnimatableBody3D:
+    var closest:AnimatableBody3D
+    var best:=GATE_REACH
+    for gate:AnimatableBody3D in gates.values():
+        var center:Vector3=gate.get_meta("aura_gate_center")
+        var difference:=walker.position-center
+        var distance:=Vector2(difference.x,difference.z).length()
+        if distance<best and absf(difference.y-BODY_HEIGHT/2.)<.6:
+            best=distance
+            closest=gate
+    return closest
+
+func gate_arc_clear(gate: AnimatableBody3D) -> bool:
+    var center:Vector3=gate.get_meta("aura_gate_center")
+    var direction:Vector3=gate.get_meta("aura_gate_direction")
+    var toward:=Vector2(walker.position.x-center.x,walker.position.z-center.z).dot(Vector2(direction.x,direction.z))
+    var sweep:float=gate.get_meta("aura_gate_span")
+    var hinge:=Vector2(gate.global_position.x,gate.global_position.z)
+    var player:=Vector2(walker.position.x,walker.position.z)
+    return toward<-.34 or (toward>.34 and player.distance_to(hinge)>sweep+BODY_RADIUS+.09)
+
+func begin_gate(gate: AnimatableBody3D) -> void:
+    if is_instance_valid(moving_gate) or not is_instance_valid(gate) or not gate_arc_clear(gate):
+        return
+    moving_gate=gate
+    swing_time=0.
+    swing_start=gate.rotation_degrees.y
+    swing_end=float(gate.get_meta("aura_gate_angle")) if absf(swing_start)<1. else 0.
+
+func animate_gate(delta: float) -> void:
+    if not is_instance_valid(moving_gate):return
+    swing_time+=delta
+    var t:=clampf(swing_time/SWING_DURATION,0.,1.)
+    moving_gate.rotation_degrees.y=lerpf(swing_start,swing_end,t*t*(3.-2.*t))
+    if t>=1.:moving_gate=null
+
 func interface() -> void:
     var ui := CanvasLayer.new()
     add_child(ui)
@@ -151,6 +199,8 @@ func interface() -> void:
     instructions.text="WASD / oklar: yürü   Q / E: dön   R: başlangıca dön"
     if not index.get("tavanlar",[]).is_empty():
         instructions.text+="   T: tavanı görsel olarak gizle / göster"
+    if not gates.is_empty():
+        instructions.text+="   F: yakındaki kapıyı aç / kapat"
     instructions.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     layout.add_child(instructions)
     layout.add_child(mode)
@@ -173,6 +223,12 @@ func refresh() -> void:
     mode.text="Varışa ulaştın." if arrived else "Geçitleri kullan; kapalı duvarlar yolu keser."
     if roof_cutaway:
         mode.text+=" Tavan görseli gizli; çarpışma yerinde."
+    if is_instance_valid(moving_gate):
+        mode.text+=" Kapı hareket ediyor."
+    else:
+        var nearby:=gate_in_reach()
+        if is_instance_valid(nearby):
+            mode.text+=" F: kapıyı aç / kapat." if gate_arc_clear(nearby) else " Kapı kanadı için biraz geri çekil."
 
 func _physics_process(delta:float) -> void:
     if index.is_empty() or not is_instance_valid(walker) or not walker.is_inside_tree():
@@ -181,12 +237,17 @@ func _physics_process(delta:float) -> void:
     if player_input:
         if Input.is_action_just_pressed("aura_walk_tavan") and not index.get("tavanlar",[]).is_empty():
             set_roof_cutaway(not roof_cutaway)
+        if Input.is_action_just_pressed("aura_walk_kapi"):
+            begin_gate(gate_in_reach())
         if Input.is_action_just_pressed("aura_walk_basa"):
             respawn()
         yaw-=Input.get_axis("aura_walk_don_sol","aura_walk_don_sag")*delta*1.76
         camera.rotation.y=yaw
         var input:=Input.get_vector("aura_walk_sol","aura_walk_sag","aura_walk_ileri","aura_walk_geri")
         heading=Vector3(input.x,0,input.y).rotated(Vector3.UP,yaw)
+    if is_instance_valid(moving_gate):
+        heading=Vector3.ZERO
+    animate_gate(delta)
     walker.velocity.x=heading.x*SPEED
     walker.velocity.z=heading.z*SPEED
     walker.velocity.y-=FALL*delta

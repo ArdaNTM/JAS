@@ -40,6 +40,17 @@ func ray(play, from: Vector3, to: Vector3) -> Dictionary:
     query.exclude=[play.walker.get_rid()]
     return play.get_world_3d().direct_space_state.intersect_ray(query)
 
+func operate(play,body: AnimatableBody3D,target: float) -> bool:
+    play.player_input=true
+    Input.action_press("aura_walk_kapi")
+    for _i in 5:await physics_frame
+    Input.action_release("aura_walk_kapi")
+    play.player_input=false
+    if not is_instance_valid(play.moving_gate) or absf(body.rotation_degrees.y-target)<1.:
+        return false
+    for _i in 26:await physics_frame
+    return absf(body.rotation_degrees.y-target)<.001 and not is_instance_valid(play.moving_gate)
+
 func verify() -> void:
     if FileAccess.file_exists("res://oyku-mekani.glb") or FileAccess.file_exists("res://build_level.gd"):
         fail("Doğrulama bağımsız paket kopyasında yapılmalı.");return
@@ -93,7 +104,12 @@ func verify() -> void:
                 fail("Pencere çerçevesi yineleniyor.");return
             seen_frames[key]=mesh
         var collision:=mesh.find_children("*","CollisionShape3D",true,false)
-        if not info.get("aura_level_collision",false):
+        if info["aura_level_kind"]=="kapi-kanat":
+            var pivot:=mesh.get_parent() as AnimatableBody3D
+            if not pivot or not pivot.has_meta("aura_gate") or not pivot.get_child(1) is CollisionShape3D or not pivot.get_child(1).shape is BoxShape3D:
+                fail("Paket kapısı gerçek menteşe ve hareketli çarpışma gövdesini kaybetti.");return
+            solids+=1
+        elif not info.get("aura_level_collision",false):
             if not collision.is_empty():
                 fail("Yalnız görsel parça çarpışma engeli olmuş.");return
         else:
@@ -137,6 +153,7 @@ func verify() -> void:
     # Check every doorway from actual collision faces, not a second hand-made
     # list of walkable rectangles. Probe center, near jambs and the lintel.
     var route_edges:=0
+    var swung:=0
     var climbed:=0
     var linked:= {}
     for door in data["gecitler"]:
@@ -146,10 +163,37 @@ func verify() -> void:
         var flank:=Vector3(-tangent.z,0,tangent.x)
         var center:Vector3=Vector3((p.x+q.x)/2.,maxf(p.y,q.y),(p.z+q.z)/2.)
         var half_width:=float(door["genislik_cm"])/200.
+        var gate_id:="kapi-kanat-"+str(door["a"])+"-"+str(door["b"])
+        if play.gates.has(gate_id):
+            var gate:AnimatableBody3D=play.gates[gate_id]
+            var closed_at:=center+Vector3.UP*1.12
+            var shut:=ray(play,closed_at-tangent*.34,closed_at+tangent*.34)
+            if shut.is_empty() or shut.collider!=gate:
+                fail("Kapalı kanat gerçek geçit yolunu kesmedi.");return
+            if not await settle(play,p) or await slide_towards(play,q,53):
+                fail("Kapalı hareketli kanat karakteri durdurmadı.");return
+            var swing_dir:Vector3=gate.get_meta("aura_gate_direction")
+            if not await settle(play,center-swing_dir*.82):
+                fail("Kapıya güvenli yaklaşma zemini bulunmadı.");return
+            var angle:float=gate.get_meta("aura_gate_angle")
+            if not await operate(play,gate,angle):
+                fail("Kapı yerel F eylemiyle 90 derece açılmadı.");return
+            if not ray(play,closed_at-tangent*.34,closed_at+tangent*.34).is_empty():
+                fail("Açılan kanat gerçek geçit ekseninden çekilmedi.");return
+            var collision_before_close:=ray(play,closed_at-tangent*.34,closed_at+tangent*.34)
+            if not collision_before_close.is_empty() or not await operate(play,gate,0.):
+                fail("Açılan kapı aynı güvenli konumdan geri kapanmadı.");return
+            shut=ray(play,closed_at-tangent*.34,closed_at+tangent*.34)
+            if shut.is_empty() or shut.collider!=gate or not await operate(play,gate,angle):
+                fail("Tekrar kapanan kanat çarpışmayı geri getirmedi.");return
+            swung+=1
         var up:=Vector3.UP*1.25
         for direction in [-1,1]:
             var opening:=center+flank*float(direction)*(half_width-.033)+up
             var jamb:=center+flank*float(direction)*(half_width+.033)+up
+            # A parked leaf occupies up to 5 cm at its hinge-side jamb.
+            # Keep the original precise jamb check for ordinary wall geometry.
+            if play.gates.has(gate_id):opening-=flank*float(direction)*.075
             if not ray(play,opening-tangent*.34,opening+tangent*.34).is_empty() or ray(play,jamb-tangent*.34,jamb+tangent*.34).is_empty():
                 fail("Onaylı geçit genişliği gerçek yüzeyle uyuşmadı.");return
         var above:=center+Vector3.UP*(float(data["gecit_yuksekligi"])+.07)
@@ -353,6 +397,8 @@ func verify() -> void:
     for room_id in data["ornek_rota"].slice(1):
         if not await slide_towards(play,play.room_point(room_id),102):
             fail("Onaylı rota gerçek projede yürünemedi: "+str(room_id));return
+    if swung!=data.get("kanatlar",{}).size():
+        fail("Onaylı hareketli kapıların tümü gerçek hareketle sınanmadı.");return
     if climbed!=data.get("rampalar",{}).size():
         fail("Bütün yükselen geçitler test edilmedi.");return
     if not play.arrived:
@@ -360,6 +406,7 @@ func verify() -> void:
     play.free()
     print("AURA_GODOT_OK · ",supports," zemin desteği, ",route_edges," fiziksel geçit, ",closed," kapalı ortak duvar; onaylı rota yüründü (",solids," katı yüzey).")
     print("AURA kot · ",climbed," geçitte iki yönlü fiziksel rampa yürüyüşü.")
+    print("AURA kapı · ",swung," gerçek menteşe, iki kapalı temas ve açık geçiş, yerel tuşla.")
     print("AURA tavan · ",ceilings," tavan, ",measured," düzenlenebilir levha; tepe açıklıkları ve görsel kesit doğrulandı.")
     print("AURA pencere · ",windows," ölçülen açıklık, ",expected_panes," saydam cam, bütün dış pencere duvarları yürüyüşe kapalı.")
     print("AURA döşeme · ",furniture," özgün eşya; ",verified_lights," gerçek düzenlenebilir oda ışığı.")
