@@ -124,7 +124,7 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
          garden_file=None, garden_sha=None, motion_file=None, motion_sha=None,
          costume_file=None,costume_sha=None,portrait_file=None,portrait_sha=None,
          dialogue_file=None,dialogue_sha=None,iris_actors=(),gaze_actors=(),brow_actors=(),lid_actors=(),
-         portrait_options_file=None,portrait_options_sha=None,staging_file=None,staging_sha=None,practical_file=None,practical_sha=None):
+         portrait_options_file=None,portrait_options_sha=None,staging_file=None,staging_sha=None,practical_file=None,practical_sha=None,bench_file=None,bench_sha=None):
     raw = read_bounded(plan_file)
     review = parse_story(raw)
     if not re.fullmatch(r"[0-9a-f]{64}", expected) or digest(raw) != expected:
@@ -197,6 +197,13 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
         cast=[a for a in review["characters"] if a["location"]==practical["mekan"]]
         local_stage=next((room for room in staged_rooms(staging) if room["mekan"]==practical["mekan"]),None)
         placement(practical,cast,local_stage)
+    bench=bench_raw=None
+    if bench_file or bench_sha is not None:
+        if not (bench_file and bench_sha):
+            raise ValueError("--tezgah-plani ve --tezgah-onayi birlikte gerekli.")
+        from story_bench_plan import read_bench,accept_lamp_clearance
+        bench,bench_raw,_=read_bench(bench_file,review["locations"],approved_sha=bench_sha)
+        accept_lamp_clearance(bench,practical)
     blender = shutil.which(executable)
     if not blender:
         raise ValueError("Yerel Blender bulunamadı. Blender 4.x kurulumu gerekiyor.")
@@ -250,6 +257,10 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
             lamp_snapshot=Path(work)/"isik-onayli.json"
             lamp_snapshot.write_bytes(practical_raw)
             command.extend(["--isik-plani",str(lamp_snapshot),"--isik-onayi",practical_sha])
+        if bench_raw is not None:
+            bench_snapshot=Path(work)/"tezgah-onayli.json"
+            bench_snapshot.write_bytes(bench_raw)
+            command.extend(["--tezgah-plani",str(bench_snapshot),"--tezgah-onayi",bench_sha])
         subprocess.run(command, check=True, timeout=420 if environment_lighting else 220)
     manifest = json.loads((target / "manifest.json").read_bytes())
     if manifest["brief_sha256"] != expected:
@@ -291,6 +302,10 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
     expected_lamps={practical["mekan"]:{"sha256":practical_sha,"plan":practical}} if practical else {}
     if found_lamps!=expected_lamps:
         raise ValueError("Üretilen lambalar onaylı oda ve kaynak iziyle eşleşmiyor.")
+    found_bench={row["id"]:row["local_bench_plan"] for row in manifest.get("locations",[]) if "local_bench_plan" in row}
+    expected_bench={bench["mekan"]:{"sha256":bench_sha,"plan":bench}} if bench else {}
+    if found_bench!=expected_bench:
+        raise ValueError("Üretilen tezgâh onaylı oda ve kaynak iziyle eşleşmiyor.")
     if portrait is not None:
         approved={item["karakter"]:{"sha256":portrait_sha,"plan":item} for item in portrait["portreler"]}
         actual={row["id"]:row["local_portrait_plan"] for row in manifest["characters"] if "local_portrait_plan" in row}
@@ -314,6 +329,7 @@ def main():
     review.add_argument("--diyalog-plani",type=Path)
     review.add_argument("--mizansen-plani",type=Path)
     review.add_argument("--isik-plani",type=Path)
+    review.add_argument("--tezgah-plani",type=Path)
     build = commands.add_parser("uret", help="Sadece belirtilen onay izine sahip planı Blender'da üret.")
     build.add_argument("--plan", type=Path, required=True)
     build.add_argument("--onay", required=True)
@@ -339,6 +355,8 @@ def main():
     build.add_argument("--mizansen-onayi",help="Mizansen planının SHA-256 onay izi.")
     build.add_argument("--isik-plani",type=Path,help="İncelenen yerel lamba yerleşimi.")
     build.add_argument("--isik-onayi",help="Işık planının SHA-256 onay izi.")
+    build.add_argument("--tezgah-plani",type=Path,help="İncelenen yerel atölye tezgâhı.")
+    build.add_argument("--tezgah-onayi",help="Tezgâh planının SHA-256 onay izi.")
     build.add_argument("--ayrintili-mekan", action="store_true", help="Yerel dokular ve ayrıntı geometrisi ekle.")
     from story_environment_lighting import PROFILES
     build.add_argument("--sahne-isigi", choices=PROFILES, help="İki yerel inceleme karesi için ışık düzeni.")
@@ -391,7 +409,15 @@ def main():
                 cast=[a for a in checked["characters"] if a["location"]==lamp_summary["mekan"]]
                 local_stage=next((room for room in staged_rooms(staging_summary) if room["mekan"]==lamp_summary["mekan"]),None)
                 placement(lamp_summary,cast,local_stage)
+            bench_summary=None
+            if args.tezgah_plani:
+                from story_bench_plan import read_bench,accept_lamp_clearance
+                bench_summary,_,bench_sha=read_bench(args.tezgah_plani,checked["locations"])
+                accept_lamp_clearance(bench_summary,lamp_summary)
             print(json.dumps(checked, ensure_ascii=False, indent=2))
+            if bench_summary:
+                print(json.dumps(bench_summary,ensure_ascii=False,indent=2))
+                print(f"Tezgâh onay izi: {bench_sha}")
             if lamp_summary:
                 print(json.dumps(lamp_summary,ensure_ascii=False,indent=2))
                 print(f"Işık onay izi: {lamp_sha}")
@@ -427,7 +453,7 @@ def main():
                  gaze_actors=args.bakis,brow_actors=args.kas_mimigi,lid_actors=args.goz_ifadesi,
                  portrait_options_file=args.portre_secenekleri,portrait_options_sha=args.portre_secenek_onayi,
                  staging_file=args.mizansen_plani,staging_sha=args.mizansen_onayi,
-                 practical_file=args.isik_plani,practical_sha=args.isik_onayi)
+                 practical_file=args.isik_plani,practical_sha=args.isik_onayi,bench_file=args.tezgah_plani,bench_sha=args.tezgah_onayi)
             print("Onaylı 3B öykü paketi hazır.")
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Öykü işlemi tamamlanamadı: {error}\n")

@@ -4,12 +4,16 @@ extends Node3D
 const PortraitReview = preload("res://portrait_review.gd")
 const Staging = preload("res://staging.gd")
 const Lights = preload("res://practical_lights.gd")
+const Bench = preload("res://workbench.gd")
 var portrait := PortraitReview.new()
 
 var room_anchor := Node3D.new()
 var camera := Camera3D.new()
 var staging_button: Button
 var light_button: Button
+var bench_row := HBoxContainer.new()
+var bench_mount: Dictionary={}
+var bench_sliders: Dictionary={}
 var room_lamps: Dictionary={}
 var room_diffusers: Dictionary={}
 var montage_button: Button
@@ -122,6 +126,24 @@ func controls():
     cut_slider.value_changed.connect(scrub_cuts)
     cut_row.add_child(cut_slider)
     cut_row.add_child(cut_label)
+    layout.add_child(bench_row)
+    bench_row.visible=false
+    make_button(bench_row,"Tezgâhı incele",frame_bench)
+    for slot in [1,2,3]:
+        var label:=Label.new()
+        label.text="Çekmece %d" % slot
+        bench_row.add_child(label)
+        var slider:=HSlider.new()
+        slider.min_value=0.
+        slider.max_value=1.
+        slider.step=.01
+        slider.custom_minimum_size.x=29.
+        slider.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+        slider.tooltip_text="Çekmece %d · aç/kapat" % slot
+        slider.value_changed.connect(move_drawer.bind(slot))
+        bench_row.add_child(slider)
+        bench_sliders[slot]=[label,slider]
+    make_button(bench_row,"Kapat",close_drawers)
     var acting := HBoxContainer.new()
     layout.add_child(acting)
     cast_picker.tooltip_text = "İncelenecek öykü karakteri"
@@ -188,6 +210,13 @@ func show_location(index: int):
     active_room = packed.instantiate() as Node3D
     current_location=index
     room_anchor.add_child(active_room)
+    bench_mount=Bench.inspect(active_room,info)
+    bench_row.visible=bench_mount.has("bench")
+    var known_drawers:Dictionary=bench_mount.get("drawers",{})
+    for k in bench_sliders:
+        bench_sliders[k][0].visible=known_drawers.has(k)
+        bench_sliders[k][1].visible=known_drawers.has(k)
+        bench_sliders[k][1].set_value_no_signal(0.)
     var approved_lights:=Lights.inspect(active_room,info,true)
     room_lamps=approved_lights.get("lamps",{})
     room_diffusers=approved_lights.get("diffusers",{})
@@ -229,6 +258,25 @@ func toggle_practical_lights() -> void:
             shaded.emission_enabled=false
             diffuser.set_surface_override_material(0,shaded)
     light_button.text="Lambaları kapat" if enabled else "Lambaları aç"
+
+func move_drawer(value: float, slot: int) -> void:
+    var known:Dictionary=bench_mount.get("drawers",{})
+    if bench_row.visible and known.has(slot):
+        Bench.move(known[slot],value)
+
+func close_drawers() -> void:
+    for slot in bench_sliders:
+        bench_sliders[slot][1].set_value_no_signal(0.)
+        move_drawer(0.,slot)
+
+func frame_bench() -> void:
+    if not bench_mount.has("bench"):return
+    close_cuts()
+    var stand:Node3D=bench_mount["bench"]
+    focus=stand.global_position+Vector3(0.,.49,.03)
+    radius=2.1
+    yaw=.30
+    aim_camera()
 
 func bounds_of(hierarchy: Node3D) -> AABB:
     var valid := false

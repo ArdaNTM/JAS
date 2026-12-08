@@ -1,0 +1,21 @@
+.aura-bench-card { border-block-start: 1px solid currentColor; padding-block-start: .75rem; min-inline-size: 0; }
+.aura-bench-card h5 { margin-block: 0 .4rem; }
+.aura-bench-studio { display: grid; gap: .45rem; }
+.aura-bench-studio fieldset { min-inline-size: 0; }
+.aura-bench-studio input[type="file"] { max-inline-size: 100%; }
+.aura-bench-map { margin: 0; max-inline-size: 30rem; }
+.aura-bench-map svg { display: block; inline-size: min(100%, 24rem); block-size: auto; }
+.aura-bench-paper { fill: #102335; stroke: #8db4c4; stroke-width: 2; }
+.aura-bench-axis { stroke: #8db4c4; stroke-width: 1; stroke-dasharray: 4 6; }
+.aura-bench-body { stroke: #e4ecff; stroke-width: 2; }
+.aura-bench-drawer { fill: none; stroke: #a8e8ec; stroke-width: 1.5; }
+.aura-bench-radius { stroke: #ffc078; stroke-width: 2; stroke-dasharray: 4 3; }
+.aura-bench-lamp { stroke: #f1f3ff; }
+.aura-bench-lamp[data-conflict="true"] { stroke: #ff6c78; stroke-width: 4; }
+@media (forced-colors: active) {
+  .aura-bench-lamp { fill: Highlight; stroke: CanvasText; }
+  .aura-bench-paper { fill: Canvas; stroke: CanvasText; }
+  .aura-bench-axis { stroke: GrayText; }
+  .aura-bench-body { fill: SelectedItem; stroke: CanvasText; }
+  .aura-bench-drawer, .aura-bench-radius { stroke: CanvasText; }
+}

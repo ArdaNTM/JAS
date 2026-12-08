@@ -370,6 +370,21 @@ def read_package(folder):
                     checked["practical_lights"]={"sha256":lamps["sha256"],"fixtures":portable}
                 else:
                     require(not carries_lights(doc),"Onaysız lamba işareti taşınamaz.")
+                from story_bench_plan import carries_bench,check_bench,accept_lamp_clearance,verify_bench
+                if "local_bench_plan" in row:
+                    bench=row["local_bench_plan"]
+                    require(type(bench) is dict and set(bench)=={"sha256","plan"} and
+                            type(bench["sha256"]) is str and DIGEST.fullmatch(bench["sha256"]),
+                            "Tezgâh kaynak izi geçersiz.")
+                    try:
+                        plan=check_bench(bench["plan"],[row])
+                        accept_lamp_clearance(plan,row.get("local_practical_light_plan",{}).get("plan"))
+                        portable=verify_bench(doc,row,plan,bench["sha256"])
+                    except (ValueError,TypeError,KeyError,IndexError) as error:
+                        fail("Tezgâh doğrulanamadı: "+str(error))
+                    checked["workbench"]={"sha256":bench["sha256"],**portable}
+                else:
+                    require(not carries_bench(doc),"Onaysız tezgâh işareti taşınamaz.")
                 checked.update(name=display(row.get("label")), cast=cast, textured=bool(doc.get("images")))
                 result["locations"].append(checked)
     for record in result["locations"]:
@@ -417,7 +432,7 @@ def export(package, output, engine):
         (project / "incoming").mkdir()
         for name, raw in binary.items():
             (project / "incoming" / name).write_bytes(raw)
-        for file in ("project.godot", "build_scenes.gd", "verify_scenes.gd", "review.gd", "review.tscn", "portrait_review.gd", "staging.gd", "practical_lights.gd"):
+        for file in ("project.godot", "build_scenes.gd", "verify_scenes.gd", "review.gd", "review.tscn", "portrait_review.gd", "staging.gd", "practical_lights.gd", "workbench.gd"):
             shutil.copyfile(SUPPORT / file, project / file)
         write_json(project / "aura-story.json", result)
         run_godot(engine, ["res://build_scenes.gd"], project, temp_dir / "profile")

@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T22:39:45.410542+00:00",
-  "git_commit": "5eb07dab847d715b468f3c6026c50a734f47cd48",
+  "generated_at": "2026-12-08T23:09:34.325096+00:00",
+  "git_commit": "3bb3f79ea7b749eb9d1919981d1553c959a8cd32",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:c832e9f05c9eb363ef7676e081b6eb6ee4c1b1bb724aff0404baf4a0b5c25e02",
-  "file_count": 949,
+  "release_digest": "sha256:352c20e3ed989b0bfa30d2caa128446c238f44413f41021fd324bce58a786cae",
+  "file_count": 955,
   "files": [
     {
       "path": ".gitattributes",
@@ -713,6 +713,14 @@
       "sha256": "ed816ae5ccec49db3dc1e8db5a796d2aaeb75e181ad50dbb178480f74bf74a9a"
     },
     {
+      "path": "aura-ui/src/components/localStoryBench.css",
+      "sha256": "12e6dbc934fc9c88e35128d9fde25a15153cc21db70aff6bcaab0488e0cb3981"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryBenchAuthoring.tsx",
+      "sha256": "2e2fb33fd364f47cac57a71f6e079f8bbaeaa8f55fed8d83d0dd4d09dc4ff6cc"
+    },
+    {
       "path": "aura-ui/src/components/localStoryCostumeAuthoring.css",
       "sha256": "ed401c2381eec6256e20dec078cf9544dd8857a2e6796c2d57c88db36b6f4be2"
     },
@@ -798,7 +806,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryStaging.tsx",
-      "sha256": "eaff5a514364797b2abfdf311687e6d8c028485b9a6cc749d1d887b6ad5c13e9"
+      "sha256": "71d3249c8dce11e5bbd7b8c021d85ebbfd1351c4b3b5545d94e7598812755f85"
     },
     {
       "path": "aura-ui/src/components/LocalTaskPreview.tsx",
@@ -1433,6 +1441,10 @@
       "sha256": "ac571621547c6147d55193a96f3fd366e80eeba61067a02de76455ee8f4fbe80"
     },
     {
+      "path": "aura-ui/src/spatial/storyBenchDraft.ts",
+      "sha256": "5e0c35ed8c3b9181d4b1c4ddc6bbbb8f0449f73789f785058fbd7c5d2bb8fed3"
+    },
+    {
       "path": "aura-ui/src/spatial/storyCostumeDraft.ts",
       "sha256": "1b61b708c24bd2c0f65259cb4dde8474e7b5f90b2a50d9e542227d46bc93c895"
     },
@@ -1706,7 +1718,7 @@
     },
     {
       "path": "core/scripts/build_story_game_assets_blender.py",
-      "sha256": "96f4facd8e86be572ee76d5bcf3f1f76f2ffd0a722622dd68f8ef8415c841546"
+      "sha256": "f0f690372d8662dc805c19e64cf3bd4b67d6c1943872b2490296f03b5c282098"
     },
     {
       "path": "core/scripts/character_costume_blender.py",
@@ -1762,7 +1774,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "1e1a365e26bc4a4d0739d11331e97aebeb29d54f661b46d3b51d9930b7bd2dd2"
+      "sha256": "ec05ff86ecb232256d3440a20401320bb520146023ad89a8750fe950099592b8"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -1833,6 +1845,14 @@
       "sha256": "833c303dc5a037c3058ea3873a3016d048583c34ad702627b5b66a7fefb2e13b"
     },
     {
+      "path": "core/scripts/story_bench_blender.py",
+      "sha256": "93fe786cf61f9622d714910e4366498548c2f5b432287a4b3091602a2980ee45"
+    },
+    {
+      "path": "core/scripts/story_bench_plan.py",
+      "sha256": "3652baa15d3e1bb50fa563985c77e47e1e1dca36c41ea1bfc33fdc29ebfaad36"
+    },
+    {
       "path": "core/scripts/story_character_brows.py",
       "sha256": "8689b767459c3f177d3db9d949ecbc5c3eaa6ca614c750bf9685f8d3fa776ba0"
     },
@@ -1878,7 +1898,7 @@
     },
     {
       "path": "core/scripts/story_godot/build_scenes.gd",
-      "sha256": "cab22d81a115a14185c7af6e9ea058acabd953291bbbb6950975757b96e853b8"
+      "sha256": "4fa27d145427297a43ae0e6adb9b7b6adf9f9744801d37aac646fe91195dffab"
     },
     {
       "path": "core/scripts/story_godot/portrait_review.gd",
@@ -1894,7 +1914,7 @@
     },
     {
       "path": "core/scripts/story_godot/review.gd",
-      "sha256": "e725358431a1cb4349d07753f31977b04f45736f898116d65e68cc8fbf543855"
+      "sha256": "435aa667b25773574d848b3d213de9f1fcafee18f5afa9a0c4753935d45df069"
     },
     {
       "path": "core/scripts/story_godot/review.tscn",
@@ -1906,11 +1926,15 @@
     },
     {
       "path": "core/scripts/story_godot/verify_scenes.gd",
-      "sha256": "56f68fb3f399a7d1e4d1c469b6d8c812e00b16f289dc9af3032d2ea3db5d23db"
+      "sha256": "d090c1e8c6a6ac9a09d3c069a97f64f054381e253966e23007237f552a151d0a"
+    },
+    {
+      "path": "core/scripts/story_godot/workbench.gd",
+      "sha256": "4d72730ec7aef3b3eef12c9d6f1efe3f8a1fdcc3e7fee51656472dc49b073ac1"
     },
     {
       "path": "core/scripts/story_godot_export.py",
-      "sha256": "ce21296fcb42ed3cedb6914f9f2558a60be29af10d0c69944b0fa4ec3785b31e"
+      "sha256": "c1ce16f0ccda6dbfbe167d96ad1f7ded65c7fe71a69d30266c4d0a3509f67b08"
     },
     {
       "path": "core/scripts/story_level_blender.py",
@@ -1966,7 +1990,7 @@
     },
     {
       "path": "core/scripts/story_narrative_review.py",
-      "sha256": "15ce941418e96491405fbf32d8b52caabf4cb77507755800b934505a85e26fac"
+      "sha256": "60139f60091e8352008b40754d082e3fc6cdddeee2aa83472aaf6b8581e9c16d"
     },
     {
       "path": "core/scripts/story_portrait_options.py",
