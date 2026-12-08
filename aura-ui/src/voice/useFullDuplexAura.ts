@@ -948,6 +948,8 @@ export function useFullDuplexAura(
 
   return {
     active, busy, conversationActive, starting, eventConnected, message, notices, sessionId, speaking, amplitudeRef, wakeDetected, transcriptWakeActive, operationalNotice,
+    // Both consented wake providers share the same visible standby state.
+    waitingForWake: active && !wakeDetected && (transcriptWakeActive || pcmModeRef.current),
     transcript, captureTiming, browserAudioScheduling, deliveryAudioPreparationMs, vision, start, stop, speak, speakNotice, describeScreen, interrupt, interruptAndListen, setOutputEnabled,
     autonomyState, autonomyResult, runGovernedGoal,
   };
