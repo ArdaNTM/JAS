@@ -14,6 +14,7 @@ import LocalSkinnedCharacterPreview from "./LocalSkinnedCharacterPreview";
 import LocalStoryPackageReview from "./LocalStoryPackageReview";
 import LocalGardenAuthoring from "./LocalGardenAuthoring";
 import LocalStoryMotionAuthoring from "./LocalStoryMotionAuthoring";
+import LocalStoryDialogueAuthoring from "./LocalStoryDialogueAuthoring";
 import LocalStoryMotionDeck from "./LocalStoryMotionDeck";
 import LocalStoryCostumeAuthoring from "./LocalStoryCostumeAuthoring";
 import LocalStoryLevelAuthoring from "./LocalStoryLevelAuthoring";
@@ -53,6 +54,7 @@ export default function LocalImageStudio({ shelfVoiceInput, onShelfVoiceInputUse
     <LocalStoryPackageReview blocked={plan.blocked} />
     <LocalGardenAuthoring blocked={plan.blocked} />
     <LocalStoryMotionAuthoring blocked={plan.blocked} />
+    <LocalStoryDialogueAuthoring blocked={plan.blocked} />
     <LocalStoryMotionDeck blocked={plan.blocked} />
     <LocalStoryCostumeAuthoring blocked={plan.blocked} />
     <LocalStoryLevelAuthoring blocked={plan.blocked} />
