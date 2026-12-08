@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T14:55:01.167119+00:00",
-  "git_commit": "70120681a783ddde2f233c4b688fba7efa4adb35",
+  "generated_at": "2026-12-08T15:06:48.192868+00:00",
+  "git_commit": "68f5de689c69805cdf66944af1bf533ea7b0ca84",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:04b847b1dc5339363605e8285076fa09d0eb8573d68763b5a52c84e4982c9949",
+  "release_digest": "sha256:6654cae3a9f56b7971ec9e01987513bcedc179d6b985a0d2387d1dbf0a9d7547",
   "file_count": 855,
   "files": [
     {
@@ -3174,7 +3174,7 @@
     },
     {
       "path": "core/src/aura_core/tts/piper_worker.py",
-      "sha256": "756bd86a4d19dd76df10aa09afa94d5316c379d5faef768897afbc838f22088e"
+      "sha256": "71c08a303bd30e8f09820c5d47d95ce3dee890600d7e37f10f11246479053000"
     },
     {
       "path": "core/src/aura_core/tts/provider_bootstrap.py",

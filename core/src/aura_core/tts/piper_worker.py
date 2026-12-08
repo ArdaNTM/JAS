@@ -8,12 +8,22 @@ from collections.abc import Sequence
 from anyio import move_on_after
 
 
+_RECOVERY_TIMEOUT_SECONDS = 4.0
+_RECOVERY_COOLDOWN_SECONDS = 3.0
+
+
 class PiperWorker:
-    def __init__(self, argv: Sequence[str], *, max_reply: int = 16_002_000):
+    def __init__(
+        self, argv: Sequence[str], *, max_reply: int = 16_002_000, recover_warm_after_cut: bool = False,
+    ):
         self._argv = tuple(argv)
         self._maximum_reply = max_reply
         self._lock = asyncio.Lock()
         self._process: asyncio.subprocess.Process | None = None
+        self._recover_warm_after_cut = recover_warm_after_cut
+        self._recovery: asyncio.Task[None] | None = None
+        self._next_recovery_at = 0.0
+        self._closed = False
 
     async def _read(self, process: asyncio.subprocess.Process) -> dict:
         assert process.stdout is not None
@@ -26,7 +36,7 @@ class PiperWorker:
         return reply
 
     @staticmethod
-    async def _dispose(process: asyncio.subprocess.Process) -> None:
+    async def _dispose(process: asyncio.subprocess.Process) -> bool:
         if process.returncode is None:
             try:
                 process.kill()
@@ -38,11 +48,11 @@ class PiperWorker:
         # Drain buffered stdout (a cancelled reader may have paused the pipe).
         with move_on_after(0.75, shield=True):
             await process.communicate()
+        return process.returncode is not None
 
-    async def _stop(self) -> None:
+    async def _stop(self) -> bool:
         process, self._process = self._process, None
-        if process is not None:
-            await self._dispose(process)
+        return process is None or await self._dispose(process)
 
     def _retire_late_spawn(self, spawn: asyncio.Task) -> None:
         # A caller may leave before the process object becomes available. The
@@ -51,6 +61,8 @@ class PiperWorker:
             asyncio.create_task(self._dispose(spawn.result()))
 
     async def _ready(self) -> asyncio.subprocess.Process:
+        if self._closed:
+            raise RuntimeError("Local voice worker is closed")
         process = self._process
         if process is not None and process.returncode is None:
             return process
@@ -70,6 +82,41 @@ class PiperWorker:
             raise RuntimeError("Local voice worker failed readiness")
         return process
 
+    def _schedule_recovery(self) -> None:
+        if not self._recover_warm_after_cut or self._closed or self._recovery is not None:
+            return
+        if asyncio.get_running_loop().time() < self._next_recovery_at:
+            return
+        task = asyncio.create_task(self._recover_once())
+        self._recovery = task
+        task.add_done_callback(self._observed_recovery)
+
+    def _observed_recovery(self, task: asyncio.Task[None]) -> None:
+        if self._recovery is task:
+            self._recovery = None
+        if not task.cancelled():
+            task.exception()  # Optional background failure must not escape.
+
+    async def _recover_once(self) -> None:
+        # A previously queued real request is not displaced. If it already
+        # restored the worker, the background job does nothing.
+        async with self._lock:
+            if self._closed or (self._process is not None and self._process.returncode is None):
+                return
+            self._next_recovery_at = asyncio.get_running_loop().time() + _RECOVERY_COOLDOWN_SECONDS
+            try:
+                async with asyncio.timeout(_RECOVERY_TIMEOUT_SECONDS):
+                    # Only the existing local readiness handshake; no text,
+                    # generated audio, playback or test phrase.
+                    await self._ready()
+            except asyncio.CancelledError:
+                await self._stop()
+                raise
+            except Exception:
+                # A warm-up failure cannot retry on its own or leave a
+                # partially initialized child for a real turn to inherit.
+                await self._stop()
+
     async def warm(self) -> None:
         async with self._lock:
             try:
@@ -82,15 +129,22 @@ class PiperWorker:
         if not text.strip() or len(text) > 4000:
             raise ValueError("Speech text must have 1..4000 characters")
         async with self._lock:
+            sent = False
             try:
                 process = await self._ready()
                 assert process.stdin is not None
                 process.stdin.write(json.dumps({"text": text}, ensure_ascii=False).encode("utf-8") + b"\n")
+                sent = True
                 await process.stdin.drain()
                 reply = await self._read(process)
+            except asyncio.CancelledError:
+                retired = await self._stop()
+                # A queued or not-yet-dispatched turn cannot restart Piper.
+                # No eager replacement if the OS did not confirm reaping.
+                if sent and retired:
+                    self._schedule_recovery()
+                raise
             except BaseException:
-                # The lock associates this child only with the cancelled current
-                # turn. A cancelled queued waiter cannot hit this block.
                 await self._stop()
                 raise
             if reply.get("error"):
@@ -98,5 +152,9 @@ class PiperWorker:
             return reply
 
     async def close(self) -> None:
+        self._closed = True
+        if (recovery := self._recovery) is not None:
+            recovery.cancel()
+            await asyncio.gather(recovery, return_exceptions=True)
         async with self._lock:
             await self._stop()

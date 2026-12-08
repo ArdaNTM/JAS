@@ -202,7 +202,13 @@ def _synthesis_worker_main() -> None:
 
 
 async def main() -> None:
-    worker = PiperWorker((sys.executable, "-u", str(Path(__file__).resolve()), "--synthesis-worker"))
+    worker = PiperWorker(
+        (sys.executable, "-u", str(Path(__file__).resolve()), "--synthesis-worker"),
+        # Explicit runtime-operator choice, scoped to the existing pinned
+        # Turkish female voice. Remains off for other providers/profiles.
+        recover_warm_after_cut=(os.getenv("AURA_PIPER_WARM_RECOVERY", "0") == "1"
+                                and _voice_profile() == "antalia"),
+    )
 
     async def call(ctx: ServerRequestContext, params: types.CallToolRequestParams):
         return await handle_call_tool(ctx, params, worker=worker)
