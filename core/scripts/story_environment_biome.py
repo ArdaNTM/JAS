@@ -1,6 +1,7 @@
 """Original contained rooftop planting: heightfield soil and closed organic organs."""
 from __future__ import annotations
 
+import hashlib
 import math
 import random
 
@@ -124,9 +125,11 @@ def soil(cx,phase):
     return points,faces
 
 
-def plant(detail,cx,x,y,salt,big,bed,phase):
+def plant(detail,cx,x,y,salt,big,bed,phase,*,custom=None):
     rng=random.Random(salt)
     h=rng.uniform(.27,.38) if big else rng.uniform(.28,.44)
+    if custom:
+        h=custom["boy_cm"]/100
     z=terrain(x,y,phase)-.004
     core=(cx+x,y,z)
     drift=rng.uniform(-.041,.041)
@@ -152,14 +155,18 @@ def plant(detail,cx,x,y,salt,big,bed,phase):
         r=.046 if big else .035
         blade(buds,top,a,r,.020 if big else .012,.013,-.27,serration=.015)
     label="Al yaprak" if big else "Koku otu"
-    rs=frame.mesh(detail,f"{label} · dallar {salt%100}", "root", "branch", bed)
-    ls=leaves.mesh(detail,f"Bahçe yaprağı · {label} {salt%100}", "foliage" if big else "herb", "leaf",bed)
-    bs=buds.mesh(detail,f"{label} · tomurcuk {salt%100}", "copper-petal" if big else "violet-petal","petal",bed)
+    suffix=custom["id"] if custom else str(salt%100)
+    rs=frame.mesh(detail,f"{label} · dallar {suffix}", "root", "branch", bed)
+    ls=leaves.mesh(detail,f"Bahçe yaprağı · {label} {suffix}", "foliage" if big else "herb", "leaf",bed)
+    bs=buds.mesh(detail,f"{label} · tomurcuk {suffix}", "copper-petal" if big else "violet-petal","petal",bed)
     for o in (rs,ls,bs):
-        o["aura_plant_id"]=f"{bed}-{salt%100}"
+        o["aura_plant_id"]=custom["id"] if custom else f"{bed}-{salt%100}"
+        if custom:
+            o["aura_garden_species"]=custom["tur"]
+            o["aura_garden_bed"]=custom["yatak"]
 
 
-def plant_roof(detail):
+def plant_roof(detail,custom=None):
     for i,cx in enumerate((-2.1,2.1)):
         bed=BIOMES[i]
         phase=1.27+i*1.98
@@ -168,9 +175,19 @@ def plant_roof(detail):
         ground.mesh(detail,f"Bahçe toprağı · {bed}","earth","soil",bed,tile=.53)
         plan=((-.65,.15),(-.08,.16),(.51,.17),(-.47,.66),(.09,.64),(.65,.66))
         rng=random.Random(BED_SEED+i)
-        for j,(x,y) in enumerate(plan):
-            plant(detail,cx,x+rng.uniform(-.047,.047),y+rng.uniform(-.025,.025),BED_SEED+i*10+j,
-                  i==1,bed,phase)
+        if custom:
+            from story_garden_plan import BEDS
+            for row in custom["bitkiler"]:
+                if row["yatak"]!=BEDS[i]:
+                    continue
+                salt=int.from_bytes(hashlib.sha256(row["id"].encode("ascii")).digest()[:8],"big")
+                plant(detail,cx,row["x_cm"]/100,row["y_cm"]/100,salt,row["tur"]=="al-yaprak",bed,phase,custom=row)
+        else:
+            for j,(x,y) in enumerate(plan):
+                plant(detail,cx,x+rng.uniform(-.047,.047),y+rng.uniform(-.025,.025),BED_SEED+i*10+j,
+                      i==1,bed,phase)
+        if custom and not custom["sulama_yolu"]:
+            continue
         for j in range(12):
             xx=-.89+.16*j
             yz=.4+.015*math.sin(1.7*j)

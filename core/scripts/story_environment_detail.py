@@ -264,13 +264,13 @@ def detail_workshop(detail: Detail):
         detail.box(_mesh_label("Tesisat kelepçesi",i,None), (x,2.23,2.54), (.11,.075,.11), "steel")
 
 
-def detail_roof(detail: Detail):
+def detail_roof(detail: Detail, garden=None):
     from story_environment_biome import plant_roof
 
     for i, x in enumerate((-2.1,2.1)):
         for j, y in enumerate((-.164,.964)):
             detail.box(_mesh_label("Sera ahşap bordürü",i,j), (x,y,.806), (2.13,.14,.12), "timber")
-    plant_roof(detail)
+    plant_roof(detail,garden)
     for i, x in enumerate((-3.48,-2.32,-1.16,0.,1.16,2.32,3.48)):
         detail.box(_mesh_label("Çatı korkuluğu dikmesi",i,None), (x,3.32,1.46), (.055,.055,.49),"steel")
     detail.box("Çatı korkuluğu tutacağı", (0,3.32,1.70), (7.60,.075,.066),"steel")
@@ -280,7 +280,7 @@ def detail_roof(detail: Detail):
     detail.box("Gözlem kutusu işareti", (-1.3,1.284,.746), (.24,.021,.12),"signal")
 
 
-def art_direct_layout(scene, collection, parent, kind, base_objects, box_recipe):
+def art_direct_layout(scene, collection, parent, kind, base_objects, box_recipe, *, garden=None):
     """Add hand-authored procedural detail. Spawn transforms are untouched."""
     import bpy
     from mathutils import Vector
@@ -298,7 +298,10 @@ def art_direct_layout(scene, collection, parent, kind, base_objects, box_recipe)
             "signal" if shade == 1 else ("timber" if "Bank" in obj.name else "steel")
         )
         detail.assign(obj,key,1.24 if i == 0 else .86)
-    apply_recipe[kind](detail)
+    if kind == "roof":
+        detail_roof(detail,garden)
+    else:
+        apply_recipe[kind](detail)
     add_architecture(detail,kind)
 
     preview = bpy.data.collections.new("Yerel önizleme (GLB dışında)")

@@ -209,7 +209,7 @@ ENVIRONMENT = {
 }
 
 
-def save_layout(location, cast, target, detail=False, lighting=None):
+def save_layout(location, cast, target, detail=False, lighting=None, garden=None):
     import bpy
     from create_deformable_character_blender import material
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -230,7 +230,7 @@ def save_layout(location, cast, target, detail=False, lighting=None):
         base_objects.append((mesh, shade))
     if detail:
         from story_environment_detail import art_direct_layout
-        art_direct_layout(scene, col, GROUP, location["kind"], base_objects, box)
+        art_direct_layout(scene, col, GROUP, location["kind"], base_objects, box, garden=garden)
     if lighting:
         from story_environment_lighting import set_art_direction
         collection = bpy.data.collections["Yerel önizleme (GLB dışında)"]
@@ -278,12 +278,21 @@ def main(argv):
     parser.add_argument("--ayrintili-mekan", action="store_true", help="Yerel dokular ve ayrıntı geometrisi ekle.")
     from story_environment_lighting import PROFILES
     parser.add_argument("--sahne-isigi", choices=PROFILES, help="Ayrıntılı mekânda ışık varyantı ve iki inceleme karesi üret.")
+    parser.add_argument("--bahce-plani", type=Path, help="İncelenen Türkçe çatı bahçesi planı.")
+    parser.add_argument("--bahce-onayi", help="Bahçe planının SHA-256 onay izi.")
     cfg = parser.parse_args(argv)
     if cfg.sahne_isigi and not cfg.ayrintili_mekan:
         parser.error("--sahne-isigi için --ayrintili-mekan da gerekli.")
     with cfg.brief.open("rb") as source:
         raw = source.read(32_769)
     plan = parse_story(raw)
+    garden = None
+    garden_sha = None
+    if cfg.bahce_plani or cfg.bahce_onayi is not None:
+        if not (cfg.bahce_plani and cfg.bahce_onayi and cfg.ayrintili_mekan):
+            parser.error("Bahçe için --ayrintili-mekan, --bahce-plani ve --bahce-onayi birlikte gerekli.")
+        from story_garden_plan import read_garden
+        garden,_,garden_sha=read_garden(cfg.bahce_plani,plan["locations"],approved_sha=cfg.bahce_onayi)
     root = cfg.output.resolve()
     root.mkdir(exist_ok=False)
     manifest = {
@@ -303,8 +312,12 @@ def main(argv):
     for location in plan["locations"]:
         stem = "mekan-" + location["id"]
         cast = [c for c in plan["characters"] if c["location"] == location["id"]]
-        shots = save_layout(location, cast, root / stem, detail=cfg.ayrintili_mekan, lighting=cfg.sahne_isigi)
+        custom = garden if garden and garden["mekan"] == location["id"] else None
+        shots = save_layout(location, cast, root / stem, detail=cfg.ayrintili_mekan,
+                            lighting=cfg.sahne_isigi, garden=custom)
         row = {**location, "cast_ids": [x["id"] for x in cast], "files": record(root, stem)}
+        if custom:
+            row["local_garden_plan"] = {"sha256": garden_sha, "plan": custom}
         if shots:
             row["local_scene_review"] = {"lighting": cfg.sahne_isigi, "shots": shots}
         manifest["locations"].append(row)
