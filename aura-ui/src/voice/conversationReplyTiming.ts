@@ -42,7 +42,7 @@ export function observeConversationReply(
       milestone("completedTextMs", timing?.firstTextMs ?? null);
     },
     dispatch() {
-      milestone("firstSpeechDispatchMs", timing?.completedTextMs ?? null);
+      milestone("firstSpeechDispatchMs", timing?.firstTextMs ?? null);
     },
     confirmSpeech() {
       milestone("firstSpeechResponseMs", timing?.firstSpeechDispatchMs ?? null);

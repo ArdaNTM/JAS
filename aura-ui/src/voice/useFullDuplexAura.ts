@@ -197,7 +197,8 @@ export function useFullDuplexAura(
     return sessionIdRef.current === id && playbackEpoch.current === generation;
   }, []);
 
-  const interrupt = useCallback(async (cancelInference = true) => {
+  const interrupt = useCallback(async (cancelInference = true, expectedSessionId?: string) => {
+    if (expectedSessionId && sessionIdRef.current !== expectedSessionId) return;
     // Abort the ongoing Ollama response *and* its queued TTS sentences.
     // This is synchronous and precedes the async server-side cancellation.
     if (cancelInference) window.dispatchEvent(new Event("aura:voice-barge-in"));

@@ -1,6 +1,7 @@
 /** Prepare an independent speech copy; never rewrite transcript/history. */
 export function normalizeSpeechText(raw: string): string {
   const clean = raw.replace(/\r\n?/g, "\n")
+    .replace(/[0-9#*]\uFE0F?\u20E3|[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\uFE0F\u200D]+/gu, " ")
     // Treat an unclosed code fence as code through the end of the reply.
     .replace(/```[\s\S]*?(?:```|$)/g, " ")
     .replace(/!?\[([^\[\]]+)\]\(\s*(?:https?:\/\/|www\.)[^)]*\)/gi, "$1")

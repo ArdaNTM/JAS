@@ -4,6 +4,7 @@ import { AuraApiError, respondAsAssistant, streamAssistantResponse, synthesizeLo
 import { OrderedAudioPlayback } from "./voice/orderedAudioPlayback";
 import { observeConversationReply, type ConversationReplyProbe, type ConversationReplyTiming } from "./voice/conversationReplyTiming";
 
+import { firstStreamSpeech } from "./voice/earlyReplySpeech";
 import { speechChunks } from "./voice/speechPresentation";
 
 type AuraJarvisBridgeProps = {
@@ -17,9 +18,11 @@ type AuraJarvisBridgeProps = {
     degraded?: boolean,
   ) => void;
   speakThroughSession?: (text: string, onDispatch?: () => void, expectedSessionId?: string) => Promise<boolean>;
+  stopSessionSpeech?: (expectedSessionId?: string) => Promise<void>;
   replyProbe?: ConversationReplyProbe;
   onReplyTiming?: (probe: ConversationReplyProbe, timing: ConversationReplyTiming | null) => void;
   sessionActive?: boolean;
+  speechSessionId?: string | null;
   enableSpeech?: boolean;
   history?: Array<{ role: "user" | "assistant"; content: string }>;
   onDelta?: (delta: string) => void;
@@ -32,17 +35,19 @@ export default function AuraJarvisBridge({
   requestId = 0,
   onStatus,
   speakThroughSession,
+  stopSessionSpeech,
   sessionActive = false,
+  speechSessionId,
   enableSpeech = false,
   history = [],
   onDelta,
   replyProbe,
   onReplyTiming,
 }: AuraJarvisBridgeProps) {
-  const latest = useRef({ directive, researchOutput, conversationOnly, onStatus, speakThroughSession, sessionActive, enableSpeech, history, onDelta, replyProbe, onReplyTiming });
-  latest.current = { directive, researchOutput, conversationOnly, onStatus, speakThroughSession, sessionActive, enableSpeech, history, onDelta, replyProbe, onReplyTiming };
+  const latest = useRef({ directive, researchOutput, conversationOnly, onStatus, speakThroughSession, stopSessionSpeech, sessionActive, speechSessionId, enableSpeech, history, onDelta, replyProbe, onReplyTiming });
+  latest.current = { directive, researchOutput, conversationOnly, onStatus, speakThroughSession, stopSessionSpeech, sessionActive, speechSessionId, enableSpeech, history, onDelta, replyProbe, onReplyTiming };
   useEffect(() => {
-    const { directive, researchOutput, conversationOnly, onStatus, speakThroughSession, sessionActive, enableSpeech, history, onDelta, replyProbe, onReplyTiming } = latest.current;
+    const { directive, researchOutput, conversationOnly, onStatus, speakThroughSession, stopSessionSpeech, sessionActive, speechSessionId, enableSpeech, history, onDelta, replyProbe, onReplyTiming } = latest.current;
     if (requestId <= 0 || !directive?.trim()) return;
 
     const abort = new AbortController();
@@ -64,9 +69,31 @@ export default function AuraJarvisBridge({
     const mute = () => { muted = true; speechAbort.abort(); playback.cancel(); };
     window.addEventListener("aura:voice-barge-in", bargeIn);
     window.addEventListener("aura:voice-mute", mute);
+    let invalidatedSpeech = false;
+    const speechEnabled = () => enableSpeech && !cancelled && !muted && !invalidatedSpeech && latest.current.enableSpeech;
+    async function speakSegment(segment: string): Promise<void> {
+      if (!speechEnabled()) return;
+      if (sessionActive && speakThroughSession) {
+        const accepted = await speakThroughSession(segment, () => {
+          if (speechEnabled()) replyTiming?.dispatch();
+        }, replyProbe?.sessionId ?? speechSessionId ?? undefined);
+        if (!speechEnabled()) return;
+        if (!accepted) throw new Error("Ses oturumu bu yanıtı oynatamadı.");
+        replyTiming?.confirmSpeech();
+      } else {
+        const audio = await synthesizeLocalSpeech(segment, speechAbort.signal);
+        if (!speechEnabled()) return;
+        const bytes = Uint8Array.from(atob(audio.audio_base64), ch => ch.charCodeAt(0));
+        await playback.enqueue(new Blob([bytes], { type: audio.mime_type }), () => {
+          if (speechEnabled()) onStatus?.("speaking");
+        }, 1, { shouldStart: speechEnabled, guardReplyPlayback: true });
+      }
+    }
     const run = async () => {
       onStatus?.("processing");
       let inferred = false;
+      let consumed = 0;
+      let earlySpeech: Promise<boolean> | null = null;
       try {
         let reply = "";
         if (conversationOnly) {
@@ -75,6 +102,15 @@ export default function AuraJarvisBridge({
             reply += delta;
             replyTiming?.delta(delta);
             onDelta?.(delta);
+            if (!consumed && speechEnabled()) {
+              const initial = firstStreamSpeech(reply);
+              if (initial) {
+                consumed = initial.consumed;
+                // Only one speculative segment. An immediate rejection is
+                // observed while NDJSON is still running, never unhandled.
+                earlySpeech = speakSegment(initial.text).then(() => true, () => false);
+              }
+            }
           }, abort.signal, history, true);
         } else {
           const result = await respondAsAssistant(directive.trim(), researchOutput, history, abort.signal);
@@ -90,27 +126,25 @@ export default function AuraJarvisBridge({
         if (!reply.trim()) throw new Error("Yerel model boş yanıt üretti.");
         replyTiming?.completeText();
         inferred = true;
-        if (enableSpeech && !muted && latest.current.enableSpeech) {
-          for (const segment of speechChunks(reply, 420)) {
-            if (cancelled) return;
-            if (muted || !latest.current.enableSpeech) break;
-            if (sessionActive && speakThroughSession) {
-              const accepted = await speakThroughSession(segment, () => { if (!cancelled && !muted) replyTiming?.dispatch(); }, replyProbe?.sessionId);
-              if (cancelled) return;
-              if (muted) break;
-              if (!accepted) throw new Error("Ses oturumu bu yanıtı oynatamadı.");
-              replyTiming?.confirmSpeech();
-            } else {
-              const audio = await synthesizeLocalSpeech(segment, speechAbort.signal);
-              if (cancelled) return;
-              if (muted || !latest.current.enableSpeech) break;
-              const bytes = Uint8Array.from(atob(audio.audio_base64), ch => ch.charCodeAt(0));
-              await playback.enqueue(new Blob([bytes], { type: audio.mime_type }), () => onStatus?.("speaking"));
-            }
+        if (earlySpeech && !await earlySpeech && speechEnabled()) {
+          throw new Error("İlk cümle seslendirilemedi.");
+        }
+        if (speechEnabled()) {
+          for (const segment of speechChunks(reply.slice(consumed), 420)) {
+            if (!speechEnabled()) break;
+            await speakSegment(segment);
           }
         }
         if (!cancelled) onStatus?.("ready");
       } catch (error) {
+        if (!cancelled && !inferred && earlySpeech) {
+          // A failed text stream cannot leave a speculative sentence queued.
+          invalidatedSpeech = true;
+          speechAbort.abort();
+          playback.cancel();
+          const session = replyProbe?.sessionId ?? speechSessionId;
+          if (sessionActive && session) void stopSessionSpeech?.(session);
+        }
         if (!cancelled && !(inferred && muted)) {
           const degraded = !inferred && error instanceof AuraApiError && error.status === 503;
           const message = conversationOnly
