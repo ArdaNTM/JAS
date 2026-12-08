@@ -298,3 +298,25 @@ def test_exact_selector_preserves_short_final_and_defers_ambiguous_open_stream_p
         assert select("Yanıt hazır. Sonraki satır") == "Yanıt hazır."
         assert select("✅ Evet. 😊", done=True) == "Evet."
         assert select("```gizli\nEvet.", done=True) == ""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Exact browser speech selector requires local Node")
+def test_cold_selector_readiness_has_separate_deadline_from_speech_selection(monkeypatch, tmp_path):
+    import benchmark_browser_selection as selector
+
+    # Execute a real stdio child with a controlled handshake; import/bootstrap
+    # is intentionally slower than the per-selection budget.
+    path = tmp_path / "cold-selector.mjs"
+    path.write_text(
+        'setTimeout(() => {\n'
+        '  console.log(JSON.stringify({protocol:1}));\n'
+        '  process.stdin.on("data", () => {});\n'
+        '}, 2300);\n',
+        encoding="utf-8",
+    )
+    spawn = selector.subprocess.Popen
+    monkeypatch.setattr(selector.subprocess, "Popen", lambda command, **kwargs: spawn([command[0], str(path)], **kwargs))
+    monkeypatch.setattr(selector, "_SELECTION_SECONDS", .05)
+    with selector.exact_browser_selector() as select:
+        with pytest.raises(selector.BrowserSelectionError, match="zamanında yanıt vermedi"):
+            select("Evet.", done=True)
