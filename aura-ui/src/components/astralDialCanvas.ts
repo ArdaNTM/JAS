@@ -1,0 +1,114 @@
+import type { AstralSignalMode } from "./astralSignals";
+
+const TAU = Math.PI * 2;
+const NORTH = -Math.PI / 2;
+const STEEL = "#6b9ba8";
+const BRASS = "#ce9e66";
+const ACCENT = {
+  idle: "#94dbe6", wake: "#a1aec4", listening: "#94f4f2", speaking: "#b9ffcf",
+  processing: "#ffd29b", responding: "#ffd29b", awaiting_approval: "#ffcc7c",
+  offline: "#8290a1", error: "#ffaaa4",
+} satisfies Record<AstralSignalMode, string>;
+
+type DialFrame = {
+  width: number;
+  mode: AstralSignalMode;
+  elapsed: number;
+  stationary: boolean;
+  energy: number;
+  spectrum: Float32Array | null;
+};
+
+/** A dial is decorative. Motion and spectrum only communicate states established elsewhere. */
+export function drawAstralDial(ctx: CanvasRenderingContext2D, frame: DialFrame) {
+  const { width, mode, elapsed, stationary, energy, spectrum } = frame;
+  const r = width * .41;
+  const tone = ACCENT[mode];
+  const clock = stationary ? 0 : elapsed;
+  const arcs = (radius: number, marks: ReadonlyArray<readonly [number, number]>, stroke: string, thickness = 1) => {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = thickness;
+    ctx.beginPath();
+    for (const [center, extent] of marks) {
+      const start = center - extent;
+      ctx.moveTo(Math.cos(start) * radius, Math.sin(start) * radius);
+      ctx.arc(0, 0, radius, start, center + extent);
+    }
+    ctx.stroke();
+  };
+  const bearings = (inner: number, outer: number, count: number, phase: number) => {
+    ctx.beginPath();
+    for (let i = 0; i < count; i++) {
+      const angle = phase + i * TAU / count;
+      const x = Math.cos(angle), y = Math.sin(angle);
+      ctx.moveTo(x * r * inner, y * r * inner);
+      ctx.lineTo(x * r * outer, y * r * outer);
+    }
+    ctx.stroke();
+  };
+
+  ctx.clearRect(0, 0, width, width);
+  ctx.save();
+  ctx.translate(width / 2, width / 2);
+  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.16);
+  glow.addColorStop(0, "#102e40eb");
+  glow.addColorStop(.55, "#0b283c80");
+  glow.addColorStop(1, "#06162200");
+  ctx.fillStyle = glow;
+  ctx.fillRect(-r * 1.16, -r * 1.16, r * 2.32, r * 2.32);
+
+  // The perimeter reads as an instrument frame, never a second emblem.
+  ctx.lineCap = "round";
+  arcs(r, [[0, Math.PI]], "#54788c57", .65);
+  arcs(r * .865, [[0, Math.PI]], "#779aa763", .8);
+  ctx.strokeStyle = BRASS;
+  ctx.globalAlpha = mode === "offline" ? .26 : .69;
+  ctx.lineWidth = 1.25;
+  bearings(.91, 1.025, 4, NORTH);
+  ctx.strokeStyle = STEEL;
+  ctx.globalAlpha = .52;
+  ctx.lineWidth = .8;
+  bearings(.955, .997, 8, NORTH + TAU / 16);
+  ctx.globalAlpha = 1;
+
+  // Interior clearance keeps the metal monogram legible on a compact screen.
+  const scale = 1 + (!stationary && spectrum ? energy * .035 : 0);
+  arcs(r * .57 * scale, [[0, Math.PI]], "#74a7b151", 1.05);
+  arcs(r * .615 * scale, [[NORTH, .47], [NORTH + Math.PI, .47]], "#83aeb755", .78);
+  const opposed = (angle: number, extent: number) => [[angle, extent], [angle + Math.PI, extent]] as const;
+  if (mode === "idle") {
+    arcs(r * .865, opposed(NORTH, .16), "#9dc6ce8a", 1.65);
+  } else if (mode === "wake") {
+    arcs(r * .865, opposed(0, .22), tone + "ab", 1.55);
+  } else if (mode === "processing" || mode === "responding") {
+    // Abstract sweep, not a determinate progress display.
+    const phase = NORTH + clock * (mode === "processing" ? .7 : -.9);
+    arcs(r * .865, opposed(phase, mode === "processing" ? .37 : .19), tone, 2.1);
+    arcs(r * .815, [[phase - .23, .125]], tone + "89", 1);
+  } else if (mode === "listening" || mode === "speaking") {
+    const axis = mode === "speaking" ? NORTH : 0;
+    arcs(r * .865, opposed(axis, .32), tone, 1.9);
+    if (!stationary && spectrum) {
+      ctx.strokeStyle = tone;
+      ctx.globalAlpha = .75;
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      for (let i = 0; i < 32; i++) {
+        const sample = Math.max(0, Math.min(1, spectrum[i * 2] || 0));
+        if (sample < .035) continue;
+        const angle = axis + (i >= 16 ? Math.PI : 0) + ((i % 16) / 15 - .5) * 1.05;
+        const x = Math.cos(angle), y = Math.sin(angle);
+        const outer = r * (.71 + .115 * sample);
+        ctx.moveTo(x * r * .71, y * r * .71);
+        ctx.lineTo(x * outer, y * outer);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  } else if (mode === "awaiting_approval") {
+    arcs(r * .865, [[NORTH + .52,.14], [NORTH - .52,.14], [-NORTH + .52,.14], [-NORTH - .52,.14]], tone, 2.2);
+  } else {
+    arcs(r * .865, opposed(NORTH, mode === "offline" ? .08 : .23), tone, mode === "offline" ? 1 : 1.8);
+  }
+  ctx.restore();
+}

@@ -1,0 +1,11 @@
+{
+  "karakter": "ipek",
+  "klip": "Selamlama",
+  "kareler": [
+    {"kare": 1, "kemikler": {"ustKol.L": [0, 0, 0], "onKol.L": [0, 0, 0], "bas": [0, 0, 0]}},
+    {"kare": 10, "kemikler": {"ustKol.L": [6, -5, 95], "onKol.L": [0, 0, 43], "bas": [-6, 0, 9]}},
+    {"kare": 18, "kemikler": {"ustKol.L": [8, -8, 118], "onKol.L": [0, 0, 30], "bas": [-9, 0, 14]}},
+    {"kare": 27, "kemikler": {"ustKol.L": [8, -8, 118], "onKol.L": [0, 0, -21], "bas": [-9, 0, 14]}},
+    {"kare": 43, "kemikler": {"ustKol.L": [0, 0, 0], "onKol.L": [0, 0, 0], "bas": [0, 0, 0]}}
+  ]
+}

@@ -255,7 +255,16 @@ def generate(cfg):
     scene.render.fps = 24
     rig.animation_data_create()
 
+    motion = getattr(cfg, "motion", None)
+    if motion:
+        rig["aura_authored_motion_clip"] = motion["klip"]
+        rig["aura_authored_motion_sha256"] = cfg.motion_sha
+
     def action(label, frames, curves):
+        authored = motion is not None and motion["klip"] == label
+        if authored:
+            from story_motion_plan import action_data
+            frames, curves = action_data(motion)
         timeline = bpy.data.actions.new(label)
         rig.animation_data.action = timeline
         timeline.use_fake_user = True
@@ -266,6 +275,23 @@ def generate(cfg):
                 bone.rotation_euler = tuple(math.radians(angle) for angle in euler)
                 bone.keyframe_insert(data_path="rotation_euler", frame=frame, group=joint)
             bone.rotation_euler = (0., 0., 0.)
+        if authored:
+            # Blender 4.3 exposes legacy F-curves. Later layered actions expose
+            # the same curves through the slot's keyframe channelbag.
+            if hasattr(timeline, "fcurves"):
+                fcurves = list(timeline.fcurves)
+            else:
+                fcurves = []
+                for layer in timeline.layers:
+                    for strip in layer.strips:
+                        bag = strip.channelbag(rig.animation_data.action_slot)
+                        if bag is not None:
+                            fcurves.extend(bag.fcurves)
+            if not fcurves:
+                raise ValueError("Hareketin düzenlenebilir eğrileri oluşturulamadı.")
+            for curve in fcurves:
+                for key in curve.keyframe_points:
+                    key.interpolation = "LINEAR"
         return timeline
 
     still = (0., 0., 0.)
@@ -284,7 +310,7 @@ def generate(cfg):
     if articulated_hands:
         action("Kavrama", (1, 13, 26, 43), grip_curves())
     rig.animation_data.action = wave
-    scene.frame_start, scene.frame_end = 1, 49
+    scene.frame_start, scene.frame_end = 1, max(49, motion["kareler"][-1]["kare"]) if motion else 49
 
     def track(obj, target):
         obj.rotation_euler = (Vector(target) - obj.location).to_track_quat("-Z", "Y").to_euler()

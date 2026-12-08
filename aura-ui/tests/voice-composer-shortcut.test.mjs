@@ -13,6 +13,13 @@ test("only addressed complete Turkish commands match without opening from quotat
   }
   assert.equal(voiceComposerShortcut("Sohbeti aç", true), true);
   assert.equal(voiceComposerShortcut("Sohbeti aç dedim", true), false);
+  assert.equal(voiceComposerShortcut("Hey AURA, sohbeti açar mısın?", false), true);
+  assert.equal(voiceComposerShortcut("Lütfen yazı panelini aç.", true), true);
+  assert.equal(voiceComposerShortcut("Sohbet panelini açabilir misin?", true), true);
+  for (const phrase of [
+    "Sohbeti açma", "‘Sohbeti açar mısın’ dedim", "Sohbeti açar mısın ve linki gönder",
+    "Sohbeti açabilir misin diye sordum", "Yazı panelini açmadan cevap ver",
+  ]) assert.equal(voiceComposerShortcut(phrase, true), false, phrase);
 });
 
 async function captures(mode, phrases, openAddressedComposer, onTranscript) {

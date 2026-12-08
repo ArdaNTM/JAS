@@ -112,3 +112,10 @@ cümle çalarken tarayıcıda çözülebilir. Çalma sırası değişmez ve sesl
 önceden hazırlanmış sesi de geçersiz kılar. Kuyruk ölçümünde tampon
 hazırlığı, yalnızca çalmayı bekleten bölümü gösterir; hoparlördeki
 gerçek aralık bu sayaçla ölçülmez.
+
+Akustik sohbet onaylı ve açıkken **Hey AURA** uyandırmasından sonra
+“Sohbeti açar mısın?” veya “Lütfen yazı panelini aç” diyebilirsin.
+Bu yalnız gizli yazı panelini açar; modele metin göndermesi veya bir
+görev başlatması gerekmez. Olumsuz, alıntılanmış, birleşik ya da AURA'nın
+yanıt sesiyle çakışan sözler paneli açmaz. Gerçek mikrofonda uyandırma ile
+cümlenin tek nefeste tanınması henüz ölçülmedi.
