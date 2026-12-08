@@ -38,7 +38,7 @@ test("mounted widget stops reactive audio rendering, not audio itself", () => {
   const css = readFileSync(new URL("../src/components/astral-calm-session.css", import.meta.url), "utf8");
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   assert.match(app, /<AstralCore /);
-  assert.match(source, /if \(staticAudio\) \{\s+energy = 0;\s+spectrum\.fill\(0\)/);
+  assert.match(source, /if \(staticAudio\) retireBands\(\)/);
   assert.match(source, /addEventListener\("change", sync\)/);
   assert.match(source, /removeEventListener\("change", sync\)/);
   assert.match(source, /className="crest-label" role="status"/);

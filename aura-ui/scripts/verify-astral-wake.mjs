@@ -31,7 +31,8 @@ try {
       assert.equal(Buffer.from(frame.pcm_base64, "base64").length, 6400);
       assert.equal(Buffer.from(frame.pcm_base64, "base64").some(byte => byte !== 0), false);
       const accepted = pcmFrames.length === 2;
-      return route.fulfill({ json: { wake_detected: accepted, transcript: "", complete: frame.end, listening: accepted } });
+      return route.fulfill({ json: { wake_detected: accepted, transcript: "", complete: frame.end,
+        listening: accepted || pcmFrames.length === 3 } });
     }
     if (path === "/api/speech/sessions" && req.method() === "POST") {
       if (startReply === "fail") return route.fulfill({ status: 503, json: {} });
@@ -49,6 +50,23 @@ try {
     }
     window.EventSource = SyntheticEvents;
     window.syntheticCaptureCount = 0;
+    window.crestPaints = 0;
+    window.crestSegments = 0;
+    const clear = CanvasRenderingContext2D.prototype.clearRect;
+    const line = CanvasRenderingContext2D.prototype.lineTo;
+    CanvasRenderingContext2D.prototype.clearRect = function (...args) {
+      if (this.canvas.matches(".astral-core canvas")) { window.crestPaints++; window.crestSegments = 0; }
+      return clear.apply(this, args);
+    };
+    CanvasRenderingContext2D.prototype.lineTo = function (...args) {
+      if (this.canvas.matches(".astral-core canvas")) window.crestSegments++;
+      return line.apply(this, args);
+    };
+    window.emitCrestBand = source => {
+      const bands = Array(64).fill(0);
+      bands[13] = .8; // Exercise an odd FFT bin, not only the first of each pair.
+      window.dispatchEvent(new CustomEvent("aura:audio-spectrum", { detail: { source, bands } }));
+    };
     window.syntheticReleaseCount = 0;
     navigator.mediaDevices.getUserMedia = async () => {
       // No hardware capture: create a silent in-memory MediaStreamTrack.
@@ -163,6 +181,27 @@ try {
   assert.equal(await header.getAttribute("data-mode"), "listening");
   assert.match(await footer.innerText(), /DİNLİYOR/);
   assert.equal(await label.locator("svg").getAttribute("data-signal-mark"), "listen");
+  await page.waitForTimeout(90);
+  const silenceStart = await page.evaluate(() => window.crestPaints);
+  await page.waitForTimeout(240);
+  const silentPaints = await page.evaluate(() => window.crestPaints) - silenceStart;
+  assert.equal(silentPaints, 0, "consented silent listening should not keep painting the dial; actual " + silentPaints);
+  await page.evaluate(() => window.emitCrestBand("playback"));
+  await page.waitForTimeout(45);
+  assert.equal(await page.evaluate(() => window.crestPaints), silenceStart, "unrelated playback cannot animate capture");
+  const steadySegments = await page.evaluate(() => window.crestSegments);
+  await page.evaluate(() => window.emitCrestBand("microphone"));
+  await page.waitForFunction(count => window.crestSegments > count, steadySegments);
+  await Promise.all([page.waitForResponse(response => response.url().endsWith("/pcm")),
+    page.evaluate(() => window.emitSyntheticFrame(false))]);
+  const activePaints = await page.evaluate(() => window.crestPaints);
+  await page.waitForFunction(({ frames, segments }) => window.crestPaints > frames && window.crestSegments === segments,
+    { frames:activePaints, segments:steadySegments });
+  assert.equal(await page.evaluate(() => window.crestSegments), steadySegments);
+  const retiredPaints = await page.evaluate(() => window.crestPaints);
+  await page.waitForTimeout(100);
+  assert.equal(await page.evaluate(() => window.crestPaints), retiredPaints, "expired waveform must not keep canvas active");
+  console.log("Silent listening: " + silentPaints + " crest repaints in 240 ms; one microphone band drawn and retired");
   await page.evaluate(() => window.emitSyntheticFrame(true));
   await page.locator('[data-presence="wake"]').waitFor();
   assert.equal(await page.locator("#aura-text-panel").isVisible(), false);
@@ -194,7 +233,7 @@ try {
   assert.equal(await stopFromHome.count(), 0);
   assert.equal(await page.evaluate(() => window.syntheticReleaseCount), 1);
   assert.equal(await taskDraft.inputValue(), "Yerel 3B deneme taslağı");
-  assert.equal(pcmFrames.length, 3);
+  assert.equal(pcmFrames.length, 4);
   assert.ok(requests.some(req => req.startsWith("DELETE /api/speech/sessions/")));
   const openReviewSettings = async () => {
     await page.getByRole("button", { name: "Sesli sohbet", exact: true }).tap();
