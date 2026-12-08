@@ -23,7 +23,10 @@ test("real full-duplex paths gate prior to recorder transfer, wake and chat; PCM
   const source = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
   assert.match(source, /if \(!hasLocalTurnEnd\(recorder, end\)\) \{[\s\S]*?return;\s*\}[\s\S]*?blob\.arrayBuffer/);
   assert.match(source, /if \(sessionIdRef\.current !== id\) return null;\s*if \(autoConversation.*conversationQuietUntil\.current\)\) return null;\s*const audioBase64/);
-  assert.match(source, /let value = readLocalVoiceTurn\(result\.transcript\);\s*if \(transcriptWakeEnabled && value\)/);
+  const review = source.slice(source.indexOf("let value = readLocalVoiceTurn(result.transcript);"),
+    source.indexOf("onTranscriptRef.current(value, conversationRef.current);"));
+  assert.match(review, /^let value = readLocalVoiceTurn\(result\.transcript\);[\s\S]*voiceComposerShortcut\([\s\S]*if \(transcriptWakeEnabled && value\)/);
+  assert.match(review, /setTranscript\(""\);\s*setMessage\(openAddressed\(\).*\);\s*return;/);
   assert.match(source, /value = readLocalVoiceTurn\(decision\.draft\)/);
   assert.match(source, /if \(endingId !== sessionIdRef\.current\) return;\s*const text = readLocalVoiceTurn\(result\.transcript\);\s*if \(text\)/);
   assert.match(source, /if \(endingId === sessionIdRef\.current\) setMessage\("Ses tanıma tamamlanamadı/);

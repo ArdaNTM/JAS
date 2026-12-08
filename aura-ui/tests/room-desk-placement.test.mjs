@@ -96,7 +96,7 @@ test("production task submission and corrected-speech insertion hand the same lo
   const bind = new Function("parseSceneFileRequest", "parseLampFinishBrief", "parseDeskPlacementIntent", "appendReviewedText", "calls", "setLocalSceneStatus", `
     let composerMode = "task", command = "", chatDraft = "", voiceReview = null, blocked = false;
     let mainView = "hud", hologramModelId = "room-v1", hologramTarget = "Modern çalışma odası";
-    const commandInputRef = { current: null };
+    const openComposer = () => {};
     const hologramControls = { current: { previewDesk(side, target) {
       calls.push({ side, target });
       return target === "Modern çalışma odası" ? "ready" : "wrong-scene";

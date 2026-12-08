@@ -4,6 +4,7 @@ import { createSpeechRequestTracker } from "./speechRequestTracker";
 import { createVoiceOutputGate } from "./voiceOutputGate";
 import { hasLocalTurnEnd, readLocalVoiceTurn } from "./localVoiceTurnAcceptance";
 import { transcriptWake } from "./transcriptWake";
+import { voiceComposerShortcut } from "./voiceComposerShortcut";
 import { conversationCaptureTiming, type ConversationCaptureTiming } from "./conversationCaptureTiming";
 import { createSpectrumPublisher } from "./audioSpectrum";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -75,6 +76,7 @@ function decodeBase64(value: string, mimeType: string): Blob {
 export function useFullDuplexAura(
   onTranscript: (text: string, conversation: boolean) => void,
   onSpeechState?: (state: "listening" | "speaking" | "idle" | "error") => void,
+  onOpenAddressedComposer?: () => boolean,
 ) {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [active, setActive] = useState(false);
@@ -126,9 +128,11 @@ export function useFullDuplexAura(
   const playerRef = useRef<HTMLAudioElement | null>(null);
   const orderedPlaybackRef = useRef<OrderedAudioPlayback | null>(null);
   const onTranscriptRef = useRef(onTranscript);
+  const openAddressedComposerRef = useRef(onOpenAddressedComposer);
   const onSpeechStateRef = useRef(onSpeechState);
 
   onTranscriptRef.current = onTranscript;
+  openAddressedComposerRef.current = onOpenAddressedComposer;
   onSpeechStateRef.current = onSpeechState;
 
   const stopPlayer = useCallback(() => {
@@ -599,6 +603,16 @@ export function useFullDuplexAura(
                     if (sessionIdRef.current !== id || !result) return;
                     if (autoConversation && (speakingRef.current || performance.now() < conversationQuietUntil.current)) return;
                     let value = readLocalVoiceTurn(result.transcript);
+                    const openAddressed = openAddressedComposerRef.current;
+                    if (openAddressed && (confirmedHeadset || transcriptWakeEnabled) && voiceComposerShortcut(
+                      value, transcriptWakeEnabled && wakeUntilRef.current > capturedAt,
+                    )) {
+                      wakeUntilRef.current = 0;
+                      setWakeDetected(false);
+                      setTranscript("");
+                      setMessage(openAddressed() ? "Yazı paneli açıldı." : "Yazı paneli şimdi açılamıyor.");
+                      return; // Local UI only: never a chat turn, review draft, or task.
+                    }
                     if (transcriptWakeEnabled && value) {
                       const decision = transcriptWake(value, wakeUntilRef.current, capturedAt);
                       // Start the response window after the wake transcript is ready.

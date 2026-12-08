@@ -318,6 +318,34 @@ export default function App() {
   const conversationPending = useRef(false);
   const [command, setCommand] = useState("");
   const commandInputRef = useRef<HTMLTextAreaElement>(null);
+  const [composerOpen, setComposerOpen] = useState(false);
+  const composerToggleRef = useRef<HTMLButtonElement>(null);
+  const composerCloseRef = useRef<HTMLButtonElement>(null);
+  const composerOpenerRef = useRef<HTMLElement | null>(null);
+  const composerFocusRequested = useRef(false);
+  function openComposer() {
+    if (!composerOpen) {
+      composerOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      composerFocusRequested.current = true;
+      setComposerOpen(true);
+    } else {
+      (commandInputRef.current?.disabled ? composerCloseRef.current : commandInputRef.current)?.focus();
+    }
+  }
+  function closeComposer() {
+    setComposerOpen(false);
+    const opener = composerOpenerRef.current;
+    const fallback = composerToggleRef.current;
+    // The crest's shortcut hides after activation, so prefer the persistent bottom control.
+    if (opener?.isConnected && opener.getClientRects().length > 0) opener.focus();
+    if (!opener || document.activeElement !== opener) fallback?.focus();
+    composerOpenerRef.current = null;
+  }
+  useLayoutEffect(() => {
+    if (!composerOpen || !composerFocusRequested.current) return;
+    composerFocusRequested.current = false;
+    (commandInputRef.current?.disabled ? composerCloseRef.current : commandInputRef.current)?.focus();
+  }, [composerOpen]);
   const [voiceReview, setVoiceReview] = useState<(ReviewedTranscript & { primitiveBase: PlanHistory }) | null>(null);
   const [replayRate, setReplayRate] = useState(1);
   const stageTranscript = useCallback((value: string, source: VoiceCaptureSource) => {
@@ -394,6 +422,12 @@ export default function App() {
       else if (status === "listening") setSessionState(current => current === "processing" || current === "responding" || current === "awaiting_approval" ? current : "listening");
       else if (status === "idle") setSessionState("idle");
       else if (status === "error") setSessionState("error");
+    },
+    () => {
+      if (drawer || blocked || mainView !== "hud" || voiceReview) return false;
+      setComposerMode("chat");
+      openComposer();
+      return true;
     },
   );
 
@@ -1182,7 +1216,7 @@ export default function App() {
     setComposerMode(destination);
     if (!keepReview) {
       setVoiceReview(null);
-      commandInputRef.current?.focus();
+      openComposer();
     }
     return true;
   }
@@ -1323,21 +1357,21 @@ export default function App() {
           </details>
         </div>
       </header>
-      {mainView === "capabilities" ? <CapabilityAndToolCenter onInsertDirective={value => { setCommand(value); setComposerMode("task"); setVoiceTaskDraft(false); setMainView("hud"); }} /> :
+      {mainView === "capabilities" ? <CapabilityAndToolCenter onInsertDirective={value => { setCommand(value); setComposerMode("task"); setVoiceTaskDraft(false); setMainView("hud"); openComposer(); }} /> :
         <main className={"astral-stage" + (hologramTarget ? " astral-stage-projection" : "")}>
           {!hologramTarget && <AstralCore state={visibleSessionState} amplitude={visibleSessionState === "speaking" ? audioEnergy : Math.max(micEnergy, voice.amplitude)} docked={false}
             coreOnline={isHealthyStatus(coreStatus)}
             waitingForWake={fullDuplex.transcriptWakeActive && !fullDuplex.wakeDetected}
-            onFocusComposer={() => commandInputRef.current?.focus()}
+            onFocusComposer={openComposer}
             onOpenVoice={() => showDrawer("voice")} />}
           {hologramTarget && <div className="astral-projection">
             <div className="astral-workspace-actions" role="group" aria-label="Çalışma alanı işlemleri">
-              <button type="button" className="astral-pill" disabled={blocked} onClick={() => commandInputRef.current?.focus()}>
+              <button type="button" className="astral-pill" disabled={blocked} onClick={openComposer}>
                 Yazı alanına git
               </button>
               <button type="button" className="astral-pill" onClick={() => {
                 setLocalSceneStatus(""); setHologramTarget(""); setLampHistory(null); setToyRobotHistory(null);
-                commandInputRef.current?.focus();
+                openComposer();
               }}>3B çalışma alanını kapat</button>
             </div>
             <DynamicHologram3D ref={hologramControls} target={hologramTarget} toySceneState={toySceneState}
@@ -1413,12 +1447,12 @@ export default function App() {
           <h3>Sesli görev taslağı</h3>
           <p>Gönderilmedi. Gerekli izinler ayrıca istenir.</p>
         </section>}
-        {!voiceReview && !taskHandoffVisible && (latestReply || blocked) &&
+        {!voiceReview && !taskHandoffVisible && ((latestReply && (!latestReply.conversation || composerOpen)) || (!latestReply && blocked)) &&
           <section className="astral-subtitle" aria-label={latestReply?.conversation ? "Sohbet yanıtı" : "Son AURA sonucu"}>
             <small>{latestReply?.conversation ? "YEREL SOHBET" : "SON AURA SONUCU"}</small>
             <div className="whitespace-pre-wrap">{latestReply?.content || sessionStateLabel(visibleSessionState)}</div>
           </section>}
-        {latestReply?.content && (replay.active || (!voiceReview && !taskHandoffVisible)) && <div className="astral-chips">
+        {latestReply?.content && (replay.active || ((!latestReply.conversation || composerOpen) && !voiceReview && !taskHandoffVisible)) && <div className="astral-chips">
           <label className="flex items-center gap-2 text-xs">
             Okuma hızı
             <select className="astral-pill" value={replayRate} disabled={replay.active}
@@ -1445,10 +1479,10 @@ export default function App() {
           {replay.message && <span role={replay.state === "error" ? "alert" : "status"} className="text-xs">{replay.message}</span>}
         </div>}
         {visibleSessionState === "awaiting_approval" && <div className="astral-chips"><button type="button" className="astral-pill" onClick={() => showDrawer()}>Bağımsız Owner onayı gerekiyor · İncele</button><button type="button" className="astral-pill" onClick={() => { setSessionState("idle"); setTaskId(null); setTaskState("BEKLEMEDE"); }}>Yeni komut (onayı değiştirmez)</button></div>}
-        {composerMode === "task" && <details>
+        {composerOpen && composerMode === "task" && <details>
           <summary className="astral-status cursor-pointer">Görev ve 3B örnekleri</summary>
           <div className="astral-chips">{quick.map(value => <button type="button" className="astral-pill" key={value} disabled={blocked}
-            onClick={() => { setCommand(value); setVoiceTaskDraft(false); commandInputRef.current?.focus(); }}>{value}</button>)}
+            onClick={() => { setCommand(value); setVoiceTaskDraft(false); openComposer(); }}>{value}</button>)}
             <button type="button" className="astral-pill" onClick={() => showDrawer()}>Sistem durumu</button>
             <button type="button" className="astral-pill" onClick={() => showDrawer("evolution")}>Evrim önerileri</button></div>
         </details>}
@@ -1478,6 +1512,25 @@ export default function App() {
           <button type="button" className="astral-pill" onClick={() => { if (pendingToyPitch.current === toyPitchReview) clearArmQuestion(); }}>Dönüşten vazgeç</button>
         </section>}
         {localSceneStatus && <p className="astral-status" role="status">{localSceneStatus}</p>}
+        <div className="astral-composer-toggle-row">
+          <button ref={composerToggleRef} type="button" className="astral-pill astral-composer-toggle"
+            aria-expanded={composerOpen} aria-controls="aura-text-panel"
+            onClick={composerOpen ? closeComposer : openComposer}>
+            <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m3 10 5-5 5 5" /></svg>
+            {composerOpen ? "Yazı panelini gizle" : "Yazı panelini aç"}
+          </button>
+        </div>
+        <section id="aura-text-panel" className="astral-text-panel" aria-label="AURA yazı paneli" hidden={!composerOpen}
+          onKeyDown={event => {
+            if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            event.stopPropagation();
+            closeComposer();
+          }}>
+          <div className="astral-text-panel-heading">
+            <h2>Yazı paneli</h2>
+            <button type="button" ref={composerCloseRef} className="astral-pill" onClick={closeComposer}>Yazıyı gizle</button>
+          </div>
         <div className="astral-chips" role="group" aria-label="AURA ile ne yapmak istiyorsun?">
           <button type="button" className="astral-pill" aria-pressed={composerMode === "chat"}
             onClick={() => setComposerMode("chat")}>Sohbet</button>
@@ -1485,25 +1538,29 @@ export default function App() {
             onClick={() => setComposerMode("task")}>Görev / 3B</button>
         </div>
         <form className="astral-command" onSubmit={handleSubmit}>
-          <OneWayRecordControl className="astral-pill" voice={voice} idleLabel="Mikrofon" stopLabel="Durdur"
-            blocked={blocked || duplexMicBusy || continuousMicBusy || replay.active} />
           <AuraVoiceComposer inputRef={commandInputRef} mode={composerMode} sceneOpen={Boolean(hologramTarget) && mainView === "hud"}
             value={composerMode === "chat" ? chatDraft : command} blocked={blocked} onChange={value => {
               if (composerMode === "chat") setChatDraft(value);
               else { setCommand(value); if (!value.trim()) setVoiceTaskDraft(false); }
             }} />
+          <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localSceneFileDraft ? "Dosya biçimini kontrol et" : localNavigationDraft ? "Yerel kısayolu aç" : localDeskDraft ? "Masa konumunu önizle" : localLampFinishDraft ? "Lamba yüzeyini önizle" : localToyPitchDraft ? "Kol dönüşünü önizle" : "Görevi gönder"}</button>
+        </form>
+        {composerMode === "task" && <LocalNavigationHelp />}
+        <p id="aura-composer-key-help" className="astral-status">Enter gönderir. Shift + Enter yeni satır açar.</p>
+        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Gövde uzunluğunu 1,40 model birimi yap · Abajuru seç · Lambanın yüzeyini mat yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Sol kolu 30 derece kaldır · Sol kolu X ekseninde 15 derece döndür · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
+        </section>
+        <div className="astral-chips" role="group" aria-label="Yerel mikrofon denetimleri"
+          hidden={!composerOpen && !micCapturing && !continuousMicBusy}>
+          <OneWayRecordControl className="astral-pill" voice={voice} idleLabel="Mikrofon" stopLabel="Durdur"
+            blocked={blocked || duplexMicBusy || continuousMicBusy || replay.active} />
           <ContinuousListenControl className="astral-pill" voice={continuousVoice} idleLabel="Sürekli dinle"
             blocked={blocked || duplexMicBusy || micCapturing || replay.active} />
           <ContinuousRecognitionSkip className="astral-pill" voice={continuousVoice} />
-          <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localSceneFileDraft ? "Dosya biçimini kontrol et" : localNavigationDraft ? "Yerel kısayolu aç" : localDeskDraft ? "Masa konumunu önizle" : localLampFinishDraft ? "Lamba yüzeyini önizle" : localToyPitchDraft ? "Kol dönüşünü önizle" : "Görevi gönder"}</button>
-        </form>
+        </div>
         {continuousVoice.starting && <p className="astral-status" role="status">Yerel dinleme hazırlanıyor. İstersen iptal edebilirsin.</p>}
         {continuousVoice.problem && <p className="astral-status" role="status">{continuousVoice.problem}</p>}
         {visibleLampFinish && <LampSurfaceReview plan={visibleLampFinish} onApply={applyReviewedLampFinish}
           onCancel={plan => { if (pendingLampFinish.current === plan) clearLampFinish(); }} />}
-        {composerMode === "task" && <LocalNavigationHelp />}
-        <p id="aura-composer-key-help" className="astral-status">Enter gönderir. Shift + Enter yeni satır açar.</p>
-        {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Gövde uzunluğunu 1,40 model birimi yap · Abajuru seç · Lambanın yüzeyini mat yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Sol kolu 30 derece kaldır · Sol kolu X ekseninde 15 derece döndür · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
         {mainView === "hud" && hologramModelId === "lamp-v1" && hologramTarget && lampHistory && (
           <><LampArrangementControls arrangement={lampHistory.current.arrangement ?? "assembled"} blocked={blocked} onChange={setOpenLampArrangement} />
           <DeferredSceneBoundary surface="section">

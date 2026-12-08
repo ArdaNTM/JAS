@@ -33,7 +33,7 @@ export function sceneFileSubmitFixture(toyRevision = null, onReplayStop = () => 
     const setToyRobotHistory = value => { toyRobotHistory = value; if (openToyRevision) openToyRevision = value; };
     const activeToyPitch = { current: null }, pendingToyPitch = { current: null };
     const setToyPitchReview = () => {};
-    const commandInputRef = { current: null };
+    const openComposer = () => {}; // Focus and disclosure are tested in the actual browser.
     const setLocalSceneStatus = value => { status = value; }, setVoiceTaskDraft = () => {};
     const setCommand = value => { command = value; }, setChatDraft = value => { chatDraft = value; };
     const setComposerMode = value => { composerMode = value; }, setVoiceReview = value => { voiceReview = value; };
