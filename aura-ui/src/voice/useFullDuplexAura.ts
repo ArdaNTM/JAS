@@ -1,4 +1,4 @@
-import type { AcousticReplyCapture } from "./conversationReplyTiming";
+import { approximateWorkletDeliveryMs, type AcousticReplyCapture } from "./conversationReplyTiming";
 import { createHeadsetConversationInterlock, headsetEndSilenceMs, isHeadsetLoopback, readHeadsetAddressedTurn } from "./headsetConversation";
 import { awaitLocalReplyAcknowledgement } from "./localReplyDispatch";
 import { createReplyAudioDelivery, type ReplyAudioListener } from "./replyAudioDelivery";
@@ -656,7 +656,9 @@ export function useFullDuplexAura(
               } else {
                 const tail = frame.quietTailMs;
                 const capture = tail === 500 || tail === 700
-                  ? { quietTailMs: tail, endFrameReceivedAt: frame.receivedAt, finalPcmReceivedAt: performance.now() } as AcousticReplyCapture
+                  ? { quietTailMs: tail, endFrameReceivedAt: frame.receivedAt, finalPcmReceivedAt: performance.now(),
+                      ...(frame.workletDeliveryMs === undefined ? {} : { workletDeliveryMs: frame.workletDeliveryMs }),
+                    } as AcousticReplyCapture
                   : undefined;
                 const accepted = capture ? onTranscriptRef.current(reviewed, true, "acoustic", capture)
                   : onTranscriptRef.current(reviewed, true, "acoustic");
@@ -705,7 +707,7 @@ export function useFullDuplexAura(
         });
         controller.signal.addEventListener("abort", transport.cancel, { once: true });
         node.onprocessorerror = retire;
-        node.port.onmessage = (event: MessageEvent<{ frames?: ArrayBuffer; end?: boolean; captureFault?: boolean; quietTailMs?: number }>) => {
+        node.port.onmessage = (event: MessageEvent<{ frames?: ArrayBuffer; end?: boolean; captureFault?: boolean; quietTailMs?: number; endFrame?: unknown }>) => {
           if (!currentCapture()) return;
           const frame = event.data;
           const now = performance.now();
@@ -718,6 +720,9 @@ export function useFullDuplexAura(
           lastFrameAt = now;
           transport.push({
             frames: frame.frames, end: frame.end, quietTailMs: frame.quietTailMs,
+            workletDeliveryMs: acousticConversation && frame.end
+              ? approximateWorkletDeliveryMs(context.state, context.sampleRate, context.currentTime, frame.endFrame)
+              : undefined,
             receivedAt: now, epoch: acousticCutEpoch.current,
             possiblePlaybackEcho: acousticConversation && (speakingRef.current || now < acousticEchoUntil.current),
           });

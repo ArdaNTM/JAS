@@ -15,6 +15,8 @@ import { hasLocalTurnEnd, readLocalVoiceTurn } from "../src/voice/localVoiceTurn
 import { createVoiceOutputGate } from "../src/voice/voiceOutputGate.ts";
 import { conversationCaptureTiming } from "../src/voice/conversationCaptureTiming.ts";
 
+import { approximateWorkletDeliveryMs } from "../src/voice/conversationReplyTiming.ts";
+
 const hookSource = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(hookSource.replaceAll(/import\.meta\.env\.[A-Z0-9_]+/g, "undefined"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -28,7 +30,7 @@ const deferred = () => {
 const accepted = body => ({ ok: true, json: async () => ({ speech_request_id: body.speech_request_id }) });
 export const flush = () => new Promise(resolve => setImmediate(resolve));
 
-export function mountVoice({ clock = performance, BlobType = Blob, sherpa = false, localConversation = false, acousticConversation = false, acousticAcknowledged = true, echoCancellation = false, location = "http://127.0.0.1:5195", onTranscript = () => assert.fail("unexpected recognition"), openAddressedComposer } = {}) {
+export function mountVoice({ clock = performance, captureClock, BlobType = Blob, sherpa = false, localConversation = false, acousticConversation = false, acousticAcknowledged = true, echoCancellation = false, location = "http://127.0.0.1:5195", onTranscript = () => assert.fail("unexpected recognition"), openAddressedComposer } = {}) {
   let hookIndex = 0, stream, micStarts = 0, micStops = 0, captureCloses = 0, cancels = 0, pendingPost, pendingReadiness, pendingStartPost, pendingMedia, pendingWorklet, pendingRecognition, pendingPcm;
   let nextId = 0, committed = false, callback, rms = 0;
   const capturedStreams = [], recorderStreams = [], recorders = [], worklets = [], gains = [];
@@ -60,6 +62,8 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
         await wait?.promise;
       } };
     }
+    get currentTime() { return captureClock?.currentTime; }
+    get state() { return captureClock?.state; }
     createMediaStreamSource() { return { connect() {} }; }
     createAnalyser() { return { getFloatTimeDomainData(samples) { samples.fill(rms); } }; }
     createGain() {
@@ -95,7 +99,7 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
     "./replyAudioDelivery": { createReplyAudioDelivery },
     "./replyContextClaims": { createReplyContextClaims },
     "./headsetConversation": headsetConversation, "./transcriptWake": { transcriptWake }, "./voiceComposerShortcut": { voiceComposerShortcut }, react, "./localReplyDispatch": { awaitLocalReplyAcknowledgement }, "./speechRequestTracker": { createSpeechRequestTracker }, "./voiceOutputGate": { createVoiceOutputGate },
-    "./conversationCaptureTiming": { conversationCaptureTiming }, "./localVoiceTurnAcceptance": { hasLocalTurnEnd, readLocalVoiceTurn }, "./audioSpectrum": { createSpectrumPublisher: () => () => {} }, "./orderedAudioPlayback": { OrderedAudioPlayback },
+    "./conversationCaptureTiming": { conversationCaptureTiming }, "./conversationReplyTiming": { approximateWorkletDeliveryMs }, "./localVoiceTurnAcceptance": { hasLocalTurnEnd, readLocalVoiceTurn }, "./audioSpectrum": { createSpectrumPublisher: () => () => {} }, "./orderedAudioPlayback": { OrderedAudioPlayback },
     "../api/client": { getVoiceReadiness: async () => { const wait = pendingReadiness; pendingReadiness = undefined; await wait?.promise; return readiness; } },
   };
   const require = path => modules[path] ?? {};
