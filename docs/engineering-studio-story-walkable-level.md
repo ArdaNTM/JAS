@@ -91,3 +91,20 @@ kotuna göre yerleşir. Üretim kontrolü hem çıkış hem iniş için aynı Go
 oyuncu kapsülünü kullanır; geçit açılmamış ortak duvarları geçit saymaz.
 Bu bir oyun sahnesi prototipidir, bina veya erişilebilirlik standardı
 uygunluğu iddiası taşımaz.
+
+### Dış duvar pencereleri
+
+Bir oda seçip **Pencere tasarımını aç**. Yalnız dışarıya bakan boş duvarlar
+seçilebilir. Net açıklığı 70–160 cm genişlikte ve 60 ya da 90 cm yükseklikte
+ayarla. Denizlik oda zemininden 90, 110 veya 130 cm yukarıdadır. Çerçeve
+dört ayrı düzenlenebilir parçadan oluşur; açıklığı boş bırakabilir veya
+saydam bir cam takabilirsin. Pencere bir oda geçidi değildir: Altındaki
+katı duvar karakterin dışarı yürümesini engeller. Yükseltilmiş odalarda
+ölçüler oda kotuna göre üretilir. Pencerenin baktığı hücreye yeni oda
+eklemek için önce o pencereyi kaldır.
+
+Düzenleme mevcut oda planının bir parçasıdır. Planı yeniden incele ve
+normal yerel üretim adımlarını kullan. Önceki pencere içermeyen sürümler
+açılmaya devam eder. Dış pencere ışık ve görüş açıklığı sağlar; bu sürümde
+açılır kanat, kırılma simülasyonu, bina statik hesabı ve kaçış rotası
+hesabı yoktur.

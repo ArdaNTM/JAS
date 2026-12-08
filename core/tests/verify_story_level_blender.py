@@ -120,6 +120,32 @@ def check(index, source):
             seen,wall=ray(scene,point-axis*.35,axis,.70)
             assert seen is not None and wall["aura_level_collision"] and wall["aura_level_kind"]=="duvar"
             sealed+=1
+    axes={"dogu":Vector((1,0,0)),"bati":Vector((-1,0,0)),
+          "kuzey":Vector((0,1,0)),"guney":Vector((0,-1,0))}
+    for window in index.get("pencereler",[]):
+        room=pos(by_id[window["oda"]]); axis=axes[window["cephe"]];flank=Vector((-axis.y,axis.x,0))
+        mid=room+axis*2
+        sill=window["denizlik_cm"]/100.;head=sill+window["yukseklik_cm"]/100.
+        half=window["genislik_cm"]/200.
+        token=window["oda"]+"-"+window["cephe"]
+        assert all(geom["pencere-cerceve-"+token+suffix].get("aura_level_collision")
+                   for suffix in ("-alt","-ust","-sol","-sag"))
+        probes=[(sign*(half-.009),(sill+head)/2,"aciklik") for sign in (-1,1)]
+        probes.extend((sign*(half+.016),(sill+head)/2,"pencere-cerceve") for sign in (-1,1))
+        probes.extend(((0,sill+.008,"aciklik"),(0,head-.008,"aciklik"),
+                       (0,sill-.016,"pencere-cerceve"),(0,head+.016,"pencere-cerceve"),
+                       (0,sill-.105,"duvar"),(0,head+.105,"duvar")))
+        for offset,z,kind in probes:
+            probe=mid+flank*offset+Vector((0,0,z))
+            hit,obj=ray(scene,probe+axis*.11,-axis,.21)
+            if kind=="aciklik" and window["cam"]=="acik":
+                assert hit is None
+            else:
+                expected="pencere-cam" if kind=="aciklik" else kind
+                assert obj and obj.get("aura_level_kind")==expected,(window,offset,z,expected,obj)
+                if expected=="pencere-cam":
+                    assert abs((hit-mid).dot(axis)-.0045)<.00015
+                    assert not obj.get("aura_level_collision")
     assert all(math.isfinite(x) for x in apertures)
     return rooms,sealed,apertures
 
@@ -144,5 +170,5 @@ if __name__=="__main__":
     portable=check(index,source=False)
     assert native==portable
     rooms,sealed,apertures=portable
-    print(f"PASS Blender/GLB: {rooms} walking floors, {sealed} closed common walls, exact clear door widths {apertures} cm, {len(index.get('rampalar',{}))} physical ramp slopes.")
+    print(f"PASS Blender/GLB: {rooms} walking floors, {sealed} closed common walls, exact clear door widths {apertures} cm, {len(index.get('rampalar',{}))} physical ramp slopes, {len(index.get('pencereler',[]))} physical window openings.")
     if options:render(root,options[0])

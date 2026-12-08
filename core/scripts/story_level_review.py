@@ -132,7 +132,9 @@ def compile_level(story,story_sha,source,source_sha,out,blender,godot, *, dress_
         run_godot(godot_path,["res://build_level.gd"],godot_project,temp/"build-profile")
         (godot_project/"build_level.gd").unlink()
         (godot_project/"oyku-mekani.glb").unlink()
-        run_godot(godot_path,["res://verify_level.gd"],godot_project,temp/"verify-profile")
+        # Fixed 60 Hz simulation, without wall-clock sync, allows checking
+        # every opening and full real-body movement within the process budget.
+        run_godot(godot_path,["res://verify_level.gd","--fixed-fps","60"],godot_project,temp/"verify-profile")
         write_json(stage/"mekan.json",index)
         note=("Düzenlenebilir Blender: oyku-mekani.blend\n"
               "Taşınabilir geometri: oyku-mekani.glb\n"
