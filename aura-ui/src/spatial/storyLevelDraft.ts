@@ -19,7 +19,7 @@ function row(data:unknown):Row {
   return data as Row;
 }
 
-function read(bytes:ArrayBuffer,max:number) {
+export function readExactLevelJson(bytes:ArrayBuffer,max:number) {
   if(!bytes.byteLength||bytes.byteLength>max)throw Error("Dosya boş veya boyut sınırını aşıyor.");
   let data:unknown, source:string;
   try {source=new TextDecoder("utf-8",{fatal:true}).decode(bytes);data=JSON.parse(source);} catch {throw Error("Dosya geçerli UTF-8 JSON biçiminde olmalı.");}
@@ -38,7 +38,7 @@ function read(bytes:ArrayBuffer,max:number) {
   return row(data);
 }
 export function readLevelStory(bytes:ArrayBuffer):LevelStory{
-  const story=read(bytes,STORY_MAX);
+  const story=readExactLevelJson(bytes,STORY_MAX);
   if(!text(story.title,100)||!Array.isArray(story.locations)||!story.locations.length||story.locations.length>3)throw invalid();
   const ids=new Set<string>();
   const sites=story.locations.map(value=>{
@@ -111,7 +111,7 @@ export function validateLevel(data:unknown,story:LevelStory):Level{
   if(routes(result).reachable!==result.odalar.length)throw Error("Başlangıçtan bütün odalara yürünebilir bir geçit zinciri olmalı.");
   return result;
 }
-export function readLevelDraft(bytes:ArrayBuffer,story:LevelStory){return validateLevel(read(bytes,LEVEL_MAX),story);}
+export function readLevelDraft(bytes:ArrayBuffer,story:LevelStory){return validateLevel(readExactLevelJson(bytes,LEVEL_MAX),story);}
 
 export async function levelReceipt(draft:Level,story:LevelStory,origin:ArrayBuffer){
   if(!globalThis.crypto?.subtle)throw Error("Mekân izini güvenli bir AURA oturumunda hesapla.");

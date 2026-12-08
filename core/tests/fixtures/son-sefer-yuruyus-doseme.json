@@ -1,5 +1,6 @@
 {
   "surum": 1,
+  "mekan_sha256": "a04f1eabb530416258279aab3ec150bab4d5b9839708c85fa76a2d37c0f9de5e",
   "esya": [
     {"oda":"giris","kose":"guneybati","tur":"bank","yon":0,"renk":"#8A4F32","yuzey":"ahsap"},
     {"oda":"giris","kose":"kuzeydogu","tur":"raf","yon":180,"renk":"#44646B","yuzey":"boyalimetal"},

@@ -87,14 +87,16 @@ RECIPES={
 }
 
 
-def parse_dressing(raw, level):
+def parse_dressing(raw, level, *, level_sha):
     need(1<=len(raw)<=MAX_BYTES,"Döşeme planı boş veya 16 KiB sınırını aşıyor.")
     try:
         job=decode(raw)
     except ValueError as exc:
         raise ValueError(str(exc).replace("Kıyafet","Döşeme")) from None
-    need(type(job) is dict and set(job)=={"surum","esya","islar"} and type(job["surum"]) is int and job["surum"]==1,
+    need(type(job) is dict and set(job)=={"surum","mekan_sha256","esya","islar"} and type(job["surum"]) is int and job["surum"]==1,
          "Yalnız sürüm 1 döşeme planı desteklenir.")
+    need(type(level_sha) is str and SHA.fullmatch(level_sha) and job["mekan_sha256"]==level_sha,
+         "Döşeme başka bir mekân dosyasına bağlı. Önce eşleşen mekânı aç.")
     props,lights=job["esya"],job["islar"]
     need(type(props) is list and type(lights) is list and len(props)<=32 and len(lights)<=16 and props+lights,
          "En az bir öğe, en fazla 32 eşya ve 16 ışık seç.")
@@ -124,12 +126,12 @@ def parse_dressing(raw, level):
     return Dressing(tuple(sorted(furnishing,key=lambda a:(a.room,a.corner))),tuple(sorted(fixtures,key=lambda a:a.room)))
 
 
-def read_dressing(path, level, *, approved_sha=None):
+def read_dressing(path, level, *, level_sha, approved_sha=None):
     if approved_sha is not None:
         need(type(approved_sha) is str and SHA.fullmatch(approved_sha),"Döşeme onay izi geçersiz.")
     with path.open("rb") as reader:
         raw=reader.read(MAX_BYTES+1)
-    result=parse_dressing(raw,level)
+    result=parse_dressing(raw,level,level_sha=level_sha)
     sha=hashlib.sha256(raw).hexdigest()
     if approved_sha is not None:
         need(approved_sha==sha,"Döşeme planı onay izi dosyayla eşleşmiyor.")

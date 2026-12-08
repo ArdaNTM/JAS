@@ -142,5 +142,5 @@ if __name__=="__main__":
     with Path(story).open("rb") as source:
         plan=parse_story(source.read(32_769))
     level,_,_=read_level(Path(path),plan["locations"],approved_sha=expected)
-    dressing=read_dressing(Path(extra[0]),level,approved_sha=extra[1])[0] if extra else None
+    dressing=read_dressing(Path(extra[0]),level,level_sha=expected,approved_sha=extra[1])[0] if extra else None
     create(level,Path(out),dressing)

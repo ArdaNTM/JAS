@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, useState } from "react";
+import LocalStoryLevelDressing from "./LocalStoryLevelDressing";
 import { DrawerImageVisibility } from "./drawerImageVisibility";
 import {
   FLOORS, LEVEL_MAX, STORY_MAX, at, blankLevel, doorKey, levelReceipt, nextTo, readLevelDraft, readLevelStory, routes,
@@ -217,6 +218,7 @@ function Planner(){
       <p role="status">{busy?"Yerel dosya inceleniyor…":status}</p>
       {receipt&&<dl className="aura-level-digests"><dt>Öykü izi (SHA-256)</dt><dd data-level="story">{receipt.storySha}</dd>
         <dt>Mekân izi (SHA-256)</dt><dd data-level="plan">{receipt.levelSha}</dd></dl>}
+      {receipt&&<LocalStoryLevelDressing key={receipt.levelSha} level={draft} levelSha={receipt.levelSha}/> }
       <p>Bu bir yerleşim çizimi. 3B model, çarpışma ve yürüyüş ayrı yerel üretim adımında doğrulanır.</p>
     </>}
   </div>;

@@ -37,7 +37,7 @@ def compile_level(story,story_sha,source,source_sha,out,blender,godot, *, dress_
     verified_dress_sha=None
     if dress_file or dress_sha is not None:
         need(dress_file and dress_sha,"--doseme-plani ve --doseme-onayi birlikte gerekli.")
-        dressing,dress_bytes,verified_dress_sha=read_dressing(dress_file,level,approved_sha=dress_sha)
+        dressing,dress_bytes,verified_dress_sha=read_dressing(dress_file,level,level_sha=level_sha,approved_sha=dress_sha)
     need(not out.exists() and not out.is_symlink() and out.parent.is_dir(),"Yeni ve yazılabilir bir çıktı klasörü seç.")
     blender_path=shutil.which(blender)
     godot_path=shutil.which(godot)
@@ -139,7 +139,7 @@ def main():
             print("Öykü onay izi: "+digest(raw))
             print("Mekân onay izi: "+fingerprint)
             if args.doseme_plani:
-                dressing,_,shade_stamp=read_dressing(args.doseme_plani,rooms)
+                dressing,_,shade_stamp=read_dressing(args.doseme_plani,rooms,level_sha=fingerprint)
                 for prop in dressing.props:print(f"{prop.room} · {prop.corner}: {prop.kind}, {prop.color}, {prop.finish}, {prop.rotation}°")
                 for lamp in dressing.lights:print(f"{lamp.room} · {lamp.tone} ışık, güç {lamp.power}")
                 print("Döşeme onay izi: "+shade_stamp)
