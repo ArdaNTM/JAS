@@ -575,6 +575,13 @@ export function useFullDuplexAura(
               setWakeDetected(wakeAccepted);
               if (reviewed && acousticConversation) {
                 setTranscript("");
+                if (typeof result.transcript === "string" && voiceComposerShortcut(result.transcript, true)) {
+                  // Only the confirmed acoustic final above can open this local
+                  // panel. Never ask the model to claim a UI action or queue a task.
+                  setMessage(openAddressedComposerRef.current?.()
+                    ? "Yazı paneli açıldı." : "Yazı paneli şimdi açılamıyor.");
+                  return;
+                }
                 if (reviewed.length > 4000) {
                   setMessage("Sesli mesaj çok uzun. Kısaltıp Hey AURA diye yeniden başla.");
                 } else {
