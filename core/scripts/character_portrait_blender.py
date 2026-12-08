@@ -143,6 +143,9 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
             smile.data[idx].co.y -= .004 * height * influence
 
     # Hair starts with a swept forehead/back hairline, then closed upper loft rings.
+    craft=recipe if recipe and "sac_dokusu" in recipe else None
+    if craft:
+        from character_haircraft_blender import MATERIAL_PROFILES, haircraft, sculpt_scalp
     hair_rows = []
     for row in range(10):
         f = row/9
@@ -165,11 +168,31 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
             latitude = f * 1.43
             r = math.cos(latitude) * (1. + .085 * math.sin(math.pi*f))
             swept = side * math.sin(math.pi*f/2)
-            ring.append(metre(swept+.064*breadth*r*math.cos(t), .058*depth*r*math.sin(t),
-                              edge+(crown-edge)*math.sin(latitude)))
+            p=(swept+.064*breadth*r*math.cos(t),.058*depth*r*math.sin(t),edge+(crown-edge)*math.sin(latitude))
+            if craft:p=sculpt_scalp(f,t,edge,crown,side,r,breadth,depth,craft)
+            ring.append(metre(*p))
         hair_rows.append(ring)
     hair_obj = make_mesh("Saç · şekillendirilmiş katman", *hair_shell(hair_rows,height), collection, rig, hair, part="hair")
     hair_obj["aura_hair_style"] = cut
+    if craft:
+        root=tuple(hair.diffuse_color)
+        tones=[]
+        for tag,rough,mult in MATERIAL_PROFILES:
+            pigment=tuple(min(1.,c*mult) for c in root[:3])+(1.,)
+            sample=material("Saç tutamı · "+tag,pigment)
+            shader=sample.node_tree.nodes["Principled BSDF"]
+            shader.inputs["Metallic"].default_value=0.
+            shader.inputs["Roughness"].default_value=rough
+            tones.append(sample)
+        for zone,tone,points,faces,count in haircraft(hair_rows,height,craft):
+            tuft=make_mesh(f"Saç tutamları · {zone} · {tone+1}",points,faces,collection,rig,tones[tone],part="hair-lock")
+            tuft["aura_haircraft_zone"]=zone
+            tuft["aura_haircraft_tone"]=tone
+            tuft["aura_haircraft_count"]=count
+        rig["aura_haircraft_texture"]=craft["sac_dokusu"]
+        rig["aura_haircraft_part"]=craft["sac_ayrimi"]
+        rig["aura_haircraft_volume"]=craft["sac_hacmi"]
+
 
     def part_mesh(label, points, faces, mat, kind):
         return make_mesh(label,points,faces,collection,rig,mat,part=kind)

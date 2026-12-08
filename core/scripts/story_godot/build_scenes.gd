@@ -88,6 +88,35 @@ func inspect_dialogue(node: Node3D, player: AnimationPlayer, data: Dictionary) -
     player.stop()
     return true
 
+func inspect_haircraft(node: Node3D, data: Dictionary) -> bool:
+    var count:=0
+    var clusters:=0
+    var zones:Dictionary={}
+    var tones:Dictionary={}
+    for child in all_nodes(node):
+        if not child is MeshInstance3D:continue
+        var item:=child as MeshInstance3D
+        var info:Dictionary=item.get_meta("extras",{})
+        if info.get("aura_portrait_part")!="hair-lock":continue
+        if data.is_empty() or not item.skin or not item.mesh or item.mesh.get_surface_count()!=1:
+            return false
+        var zone:=str(info.get("aura_haircraft_zone",""))
+        var tone:=int(info.get("aura_haircraft_tone",-1))
+        var amount:=int(info.get("aura_haircraft_count",0))
+        var arrays:=item.mesh.surface_get_arrays(0)
+        if (not zone in ["tepe","sol","sag","ense"] or tone<0 or tone>2 or amount<=0 or
+            arrays[Mesh.ARRAY_INDEX].size()!=amount*3*int(data["yuzler"])):
+            return false
+        var paint:=item.mesh.surface_get_material(0) as StandardMaterial3D
+        if not paint or absf(paint.roughness-[.77,.66,.59][tone])>.005:
+            return false
+        zones[zone]=true
+        tones[tone]=true
+        clusters+=1
+        count+=amount
+    if data.is_empty():return clusters==0
+    return count==int(data["adet"]) and clusters==int(data["aglar"]) and zones.size()==4 and tones.size()==3
+
 func inspect_character(node: Node3D, row: Dictionary) -> Dictionary:
     var skeleton: Skeleton3D = null
     var player: AnimationPlayer = null
@@ -124,7 +153,7 @@ func inspect_character(node: Node3D, row: Dictionary) -> Dictionary:
         if animation.length <= 0.1 or animation.get_track_count() == 0:
             return {}
         clips.append(clip)
-    if not inspect_dialogue(node,player,row.get("dialogue",{})):
+    if not inspect_haircraft(node,row.get("haircraft",{})) or not inspect_dialogue(node,player,row.get("dialogue",{})):
         return {}
     return {
         "id": row["id"], "source_sha256": row["sha256"], "bones": skeleton.get_bone_count(),
