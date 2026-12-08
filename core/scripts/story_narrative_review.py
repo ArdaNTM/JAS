@@ -120,7 +120,7 @@ def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def bake(plan_file, expected, output, executable, *, detailed_environments=False):
+def bake(plan_file, expected, output, executable, *, detailed_environments=False, environment_lighting=None):
     raw = read_bounded(plan_file)
     parse_story(raw)
     if not re.fullmatch(r"[0-9a-f]{64}", expected) or digest(raw) != expected:
@@ -140,9 +140,13 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
         command = [blender, "-b", "-t", "2", "--factory-startup", "--disable-autoexec",
                    "--python-exit-code", "1", "--python", str(script), "--",
                    "--brief", str(snapshot), "--output", str(target)]
+        if environment_lighting and not detailed_environments:
+            raise ValueError("Sahne ışığı için --ayrintili-mekan seçilmeli.")
         if detailed_environments:
             command.append("--ayrintili-mekan")
-        subprocess.run(command, check=True, timeout=220)
+        if environment_lighting:
+            command.extend(["--sahne-isigi", environment_lighting])
+        subprocess.run(command, check=True, timeout=420 if environment_lighting else 220)
     manifest = json.loads((target / "manifest.json").read_bytes())
     if manifest["brief_sha256"] != expected:
         raise ValueError("Çıktının kaynak izi onaylanan planla eşleşmiyor.")
@@ -162,6 +166,8 @@ def main():
     build.add_argument("--cikti", type=Path, required=True)
     build.add_argument("--blender", default="blender")
     build.add_argument("--ayrintili-mekan", action="store_true", help="Yerel dokular ve ayrıntı geometrisi ekle.")
+    from story_environment_lighting import PROFILES
+    build.add_argument("--sahne-isigi", choices=PROFILES, help="İki yerel inceleme karesi için ışık düzeni.")
     args = parser.parse_args()
     try:
         if args.action == "taslak":
@@ -174,7 +180,8 @@ def main():
             print(json.dumps(parse_story(raw), ensure_ascii=False, indent=2))
             print(f"Onay izi: {digest(raw)}")
         else:
-            bake(args.plan, args.onay, args.cikti, args.blender, detailed_environments=args.ayrintili_mekan)
+            bake(args.plan, args.onay, args.cikti, args.blender, detailed_environments=args.ayrintili_mekan,
+                 environment_lighting=args.sahne_isigi)
             print("Onaylı 3B öykü paketi hazır.")
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Öykü işlemi tamamlanamadı: {error}\n")
