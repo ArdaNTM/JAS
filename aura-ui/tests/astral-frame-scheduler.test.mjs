@@ -60,7 +60,7 @@ test("production Astral Core displays a Turkish state and accessible name withou
     for (const [state, label] of [["idle", "Hazır"], ["error", "Hata"], ["awaiting_approval", "Onay bekliyor"]]) {
       const html = render(state);
       assert.match(html, /aria-label="AURA kısayolları"[^>]* aria-expanded="false"/);
-      assert.match(html, new RegExp(`role="status">${label}</div>`));
+      assert.match(html, new RegExp(`role="status">.*?<span>${label}</span>`));
       assert.doesNotMatch(html, /STANDBY|DEGRADED|<video/);
     }
   } finally {

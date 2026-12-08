@@ -5,6 +5,7 @@ import type { VoiceSessionState } from "../voice/sessionState";
 import "./astral-calm-session.css";
 import SovereignEmblem from "./SovereignEmblem";
 import AstralSignalGuide from "./AstralSignalGuide";
+import AstralSignalMark from "./AstralSignalMark";
 import { astralPresence } from "./astralPresence";
 import "./sovereign-emblem.css";
 
@@ -284,7 +285,10 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
           <SovereignEmblem />
           <span id={linksID + "-hint"} className="crest-activation-hint">Yazı, ses ayarları ve amblem durumları</span>
         </button>}
-        <div className="crest-label" role="status">{presence.label}{presence.detail ? " · " + presence.detail : ""}</div>
+        <div className="crest-label" role="status">
+          <AstralSignalMark mode={presence.mode} />
+          <span>{presence.label}{presence.detail ? " · " + presence.detail : ""}</span>
+        </div>
         {!docked && <div className="crest-links" id={linksID} hidden={!linksOpen} role="group" aria-label={surface === "guide" ? "Amblem rehberi" : "AURA kısayolları"}>
           {surface === "guide" ? <AstralSignalGuide current={presence.mode} detail={presence.detail} onBack={returnToLinks} backRef={focusBackButton} /> : linksOpen && <>
           <button type="button" className="astral-pill" onClick={() => { setSurface("closed"); onFocusComposer(); }}>Yazı alanına git</button>

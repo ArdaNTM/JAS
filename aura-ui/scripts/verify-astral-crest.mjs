@@ -51,12 +51,28 @@ try {
   const currentGuideEntry = guide.locator('[data-current=true]');
   const back = guide.getByRole('button',{name:'Kısayollara dön'});
   const track = page.locator('.crest-track');
+  const sheen = page.locator('.crest-sheen');
+  const statusLabel = page.locator('.crest-label');
+  const statusMark = statusLabel.locator('.astral-signal-mark');
+  const labelContrast = () => statusLabel.evaluate(element => {
+    const css = getComputedStyle(element);
+    const relativeLuminance = rgb => rgb.map(value => {
+      const v = value / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    }).reduce((sum, value, index) => sum + [0.2126, 0.7152, 0.0722][index] * value, 0);
+    const colors = [css.color, css.backgroundColor].map(color => relativeLuminance(color.match(/[0-9.]+/g).slice(0,3).map(Number))).sort((a,b)=>a-b);
+    return (colors[1] + .05) / (colors[0] + .05);
+  });
   for (const [width,height] of [process.argv[2] === '390' ? [390,760] : [1280,800]]) {
     await page.setViewportSize({width,height});
     await page.emulateMedia({reducedMotion:'no-preference'});
     online = false;
     await page.goto(origin.href, { waitUntil: 'domcontentloaded' });
     await page.locator('[data-presence=offline] .crest-seal-offline').waitFor();
+    assert.equal(await statusMark.getAttribute('data-signal-mark'),'offline');
+    assert.equal(await statusMark.getAttribute('aria-hidden'),'true');
+    assert.ok(await labelContrast() >= 4.5);
+    assert.equal(await sheen.evaluate(el=>getComputedStyle(el).animationName),'none');
     assert.equal(await track.evaluate(el=>getComputedStyle(el).animationName),'none');
     await crest.tap();
     await guideButton.tap();
@@ -66,6 +82,14 @@ try {
     online = true;
     await page.waitForFunction(() => { const glyph = document.querySelector('[data-presence=idle] .crest-seal-rest'); return glyph && getComputedStyle(glyph).display === 'inline'; });
     assert.match(await currentGuideEntry.innerText(), /Hazır/);
+    assert.equal(await statusMark.getAttribute('data-signal-mark'),'rest');
+    assert.equal(await currentGuideEntry.locator('svg').getAttribute('data-signal-mark'),'rest');
+    assert.equal(await sheen.evaluate(el=>getComputedStyle(el).animationName),'none');
+    assert.ok((await statusLabel.boundingBox()).x >= 0);
+    assert.ok(await labelContrast() >= 4.5);
+    await page.emulateMedia({forcedColors:'active'});
+    assert.ok(await labelContrast() >= 4.5);
+    await page.emulateMedia({forcedColors:'none'});
     await page.keyboard.press('Escape');
     assert.equal(await guideButton.evaluate(el => document.activeElement===el), true);
     await page.keyboard.press('Escape');
@@ -92,15 +116,22 @@ try {
     await composer.getByRole('button',{name:'Sohbeti gönder'}).tap();
     await page.waitForFunction(() => getComputedStyle(document.querySelector('.crest-seal-work')).display === 'inline');
     assert.equal(await track.evaluate(el=>getComputedStyle(el).animationName),'crest-travel');
+    assert.equal(await statusMark.getAttribute('data-signal-mark'),'work');
+    assert.ok(await labelContrast() >= 4.5);
+    assert.equal(await sheen.evaluate(el=>getComputedStyle(el).animationName),'crest-material-entry');
+    assert.equal(await sheen.evaluate(el=>getComputedStyle(el).animationIterationCount),'1');
+    assert.ok(await sheen.evaluate(el=>el.parentElement.getAttribute('clip-path').includes('-face-clip')));
     await crest.tap();
     const calm = page.getByRole('button',{name:'Amblemi ve halkaları sabitle'});
     await calm.tap();
     assert.equal(await calm.getAttribute('aria-pressed'),'true');
+    assert.equal(await sheen.evaluate(el=>getComputedStyle(el).animationName),'none');
     assert.equal(await track.evaluate(el=>getComputedStyle(el).animationName),'none');
     await calm.tap();
     assert.equal(await calm.getAttribute('aria-pressed'),'false');
     assert.equal(await track.evaluate(el=>getComputedStyle(el).animationName),'crest-travel');
     await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await sheen.evaluate(el=>getComputedStyle(el).animationName),'none');
     assert.equal(await track.evaluate(el=>getComputedStyle(el).animationName),'none');
     await page.waitForFunction(() => getComputedStyle(document.querySelector('.crest-seal-work')).display === 'inline');
     await guideButton.tap();
