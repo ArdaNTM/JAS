@@ -12,12 +12,14 @@ import hmac
 import io
 import json
 import os
+import sys
 import threading
 import wave
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from aura_core.tts.piper_worker import PiperWorker
 from aura_core.tts.text import clean_for_speech
 from aura_core.tts.turkish_measurements import spell_turkish_currency, spell_turkish_measurements
 
@@ -139,11 +141,12 @@ async def handle_list_tools(ctx: ServerRequestContext, params: Any) -> types.Lis
     )])
 
 
-async def handle_call_tool(ctx: ServerRequestContext, params: types.CallToolRequestParams) -> types.CallToolResult:
+async def handle_call_tool(ctx: ServerRequestContext, params: types.CallToolRequestParams,
+                           *, worker: PiperWorker) -> types.CallToolResult:
     if params.name != "synthesize":
         return types.CallToolResult(content=[types.TextContent(type="text", text="Unknown tool")], isError=True)
     try:
-        result = await asyncio.to_thread(synthesize, str((params.arguments or {}).get("text", "")))
+        result = await worker.synthesize(str((params.arguments or {}).get("text", "")))
         # FullDuplexSessionManager's EventBusAudioPlayer consumes the structured
         # result, not a JSON string in the MCP text content.
         return types.CallToolResult(
@@ -175,16 +178,51 @@ def validate_configuration() -> None:
             _cached_identity = identity
 
 
+def _synthesis_worker_main() -> None:
+    """Private stdio child: same validation/cache, no request metadata or paths."""
+    def send(row):
+        sys.stdout.buffer.write(json.dumps(row, ensure_ascii=False).encode("utf-8") + b"\n")
+        sys.stdout.buffer.flush()
+
+    validate_configuration()
+    send({"ready": True})
+    while raw := sys.stdin.buffer.readline(64_001):
+        if len(raw) > 64_000 or not raw.endswith(b"\n"):
+            return
+        try:
+            body = json.loads(raw)
+            text = body.get("text")
+            if not isinstance(text, str):
+                raise ValueError("Invalid voice request")
+            result = synthesize(text)
+        except Exception as exc:
+            send({"error": type(exc).__name__})
+        else:
+            send(result)
+
+
 async def main() -> None:
-    await asyncio.to_thread(validate_configuration)
-    server = Server(
-        "aura-piper-tts",
-        on_list_tools=handle_list_tools,
-        on_call_tool=handle_call_tool,
-    )
-    async with mcp.server.stdio.stdio_server() as (read_stream, write_stream):
-        await server.run(read_stream, write_stream, server.create_initialization_options())
+    worker = PiperWorker((sys.executable, "-u", str(Path(__file__).resolve()), "--synthesis-worker"))
+
+    async def call(ctx: ServerRequestContext, params: types.CallToolRequestParams):
+        return await handle_call_tool(ctx, params, worker=worker)
+
+    try:
+        # Keep the existing readiness gate: validate and warm before advertising.
+        await worker.warm()
+        server = Server(
+            "aura-piper-tts",
+            on_list_tools=handle_list_tools,
+            on_call_tool=call,
+        )
+        async with mcp.server.stdio.stdio_server() as (read_stream, write_stream):
+            await server.run(read_stream, write_stream, server.create_initialization_options())
+    finally:
+        await worker.close()
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    if sys.argv[1:] == ["--synthesis-worker"]:
+        _synthesis_worker_main()
+    else:
+        asyncio.run(main())

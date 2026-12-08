@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T09:43:23.164009+00:00",
-  "git_commit": "86ad62e3fb362e2bffbef20e0af3ccea6dd08106",
+  "generated_at": "2026-12-08T10:08:50.050025+00:00",
+  "git_commit": "321cfd0b1d66bc147b114e07e7565b16ca44fa35",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:3bc1eabdc837493005d6223a453e3a1337b7c9fc3add304e8d7be1cbe164dbf7",
-  "file_count": 789,
+  "release_digest": "sha256:3055b02849969764d793767aa5b09d98185f2fa97b43f0745c66c7a3a42ed23b",
+  "file_count": 790,
   "files": [
     {
       "path": ".gitattributes",
@@ -2418,7 +2418,7 @@
     },
     {
       "path": "core/src/aura_core/mcp/connection.py",
-      "sha256": "d83c270d58c932c43d6852f75435f50130d1f40a81185bd1d2a39085c531ea3b"
+      "sha256": "e39b6aeb4b74da908fd7e8b91ab8283cf965fc224e08fecfed639e9540c09126"
     },
     {
       "path": "core/src/aura_core/mcp/dispatch_context.py",
@@ -2957,8 +2957,12 @@
       "sha256": "f2ee08554f0eccacc79f3a9dc9ebf0d59a14380b108dab1661b8bb1ee3e0729f"
     },
     {
+      "path": "core/src/aura_core/tts/piper_worker.py",
+      "sha256": "756bd86a4d19dd76df10aa09afa94d5316c379d5faef768897afbc838f22088e"
+    },
+    {
       "path": "core/src/aura_core/tts/provider_bootstrap.py",
-      "sha256": "807c4ced023c758b47cfb66e05169699a8346af21f04cd200e1996e40eb0a34a"
+      "sha256": "35014bc48f9ea9427aa313a18f636ee27944db2110c9f4b67daf593a7ed98ff3"
     },
     {
       "path": "core/src/aura_core/tts/text.py",

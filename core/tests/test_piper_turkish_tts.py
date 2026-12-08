@@ -18,6 +18,14 @@ def load_script():
     return module
 
 
+def _handle(script, request):
+    async def synthesize(text):
+        # Tests already substitute the native module; exercise the original
+        # validation/render function without launching any speech runtime.
+        return script.synthesize(text)
+    return asyncio.run(script.handle_call_tool(None, request, worker=SimpleNamespace(synthesize=synthesize)))
+
+
 def test_turkish_voice_is_cached_and_audio_is_structured(monkeypatch, tmp_path):
     script = load_script()
     model = tmp_path / "tr_TR-dfki-medium.onnx"
@@ -54,8 +62,8 @@ def test_turkish_voice_is_cached_and_audio_is_structured(monkeypatch, tmp_path):
         PiperVoice=FakePiperVoice, SynthesisConfig=FakeSynthesisConfig,
     ))
     request = SimpleNamespace(name="synthesize", arguments={"text": "Merhaba AURA"})
-    one = asyncio.run(script.handle_call_tool(None, request))
-    two = asyncio.run(script.handle_call_tool(None, request))
+    one = _handle(script, request)
+    two = _handle(script, request)
     assert not one.is_error
     assert one.structured_content["mime_type"] == "audio/wav"
     assert one.structured_content["provider"] == "piper"
@@ -72,9 +80,7 @@ def test_english_voice_is_rejected_even_with_valid_files(monkeypatch, tmp_path):
     )
     monkeypatch.setenv("AURA_PIPER_MODEL_PATH", str(model))
     monkeypatch.delenv("AURA_PIPER_CONFIG_PATH", raising=False)
-    reply = asyncio.run(script.handle_call_tool(
-        None, SimpleNamespace(name="synthesize", arguments={"text": "Merhaba"})
-    ))
+    reply = _handle(script, SimpleNamespace(name="synthesize", arguments={"text": "Merhaba"}))
     assert reply.is_error
     assert reply.structured_content is None
     assert "english.onnx" not in reply.content[0].text
@@ -121,7 +127,7 @@ def test_real_mcp_handler_sends_only_spoken_measurement_copy_to_turkish_piper(mo
     script, heard = _capture_turkish_piper(monkeypatch, tmp_path)
     text = "Raf için **250 mm**; boşluk 12,05 cm. Dışarısı −5 °C. Sürüm 1.4.2."
     request = SimpleNamespace(name="synthesize", arguments={"text": text})
-    result = asyncio.run(script.handle_call_tool(None, request))
+    result = _handle(script, request)
     assert not result.is_error
     assert result.structured_content["mime_type"] == "audio/wav"
     assert request.arguments["text"] == text
@@ -147,7 +153,7 @@ def test_real_mcp_handler_reads_currency_and_leaves_request_copy_intact(monkeypa
     script, heard = _capture_turkish_piper(monkeypatch, tmp_path)
     text = "Toplam **1.250,05 TL**, iade −2,50 EUR. Sürüm 1.4.2; raf 250 mm."
     request = SimpleNamespace(name="synthesize", arguments={"text": text})
-    result = asyncio.run(script.handle_call_tool(None, request))
+    result = _handle(script, request)
     assert not result.is_error
     assert result.structured_content["mime_type"] == "audio/wav"
     assert request.arguments["text"] == text
@@ -177,18 +183,18 @@ def test_antalia_rejects_other_voice_or_changed_bytes_after_cache(monkeypatch, t
     files = (tmp_path / "voice.onnx", tmp_path / "voice.onnx.json")
     monkeypatch.setenv("AURA_PIPER_VOICE_PROFILE", "antalia")
     request = SimpleNamespace(name="synthesize", arguments={"text": "Merhaba"})
-    assert asyncio.run(script.handle_call_tool(None, request)).is_error
+    assert _handle(script, request).is_error
     monkeypatch.setattr(script, "_ANTALIA_HASHES", tuple(
         hashlib.sha256(path.read_bytes()).hexdigest() for path in files
     ))
-    first = asyncio.run(script.handle_call_tool(None, request))
+    first = _handle(script, request)
     assert first.structured_content["synthetic_voice"] is True
     assert first.structured_content["voice_profile"] == "antalia"
     files[1].write_text('{"language":{"code":"tr-TR"},"speaker":"different"}', encoding="utf-8")
-    assert asyncio.run(script.handle_call_tool(None, request)).is_error
+    assert _handle(script, request).is_error
     files[1].write_text('{"language":{"code":"tr-TR"}}', encoding="utf-8")
     files[0].write_bytes(b"not permitted")
-    assert asyncio.run(script.handle_call_tool(None, request)).is_error
+    assert _handle(script, request).is_error
     assert heard == ["Merhaba"]
 
 
