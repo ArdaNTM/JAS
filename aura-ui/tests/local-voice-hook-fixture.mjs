@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import * as headsetConversation from "../src/voice/headsetConversation.ts";
 import { createSpeechRequestTracker } from "../src/voice/speechRequestTracker.ts";
 import { awaitLocalReplyAcknowledgement } from "../src/voice/localReplyDispatch.ts";
 import { hasLocalTurnEnd, readLocalVoiceTurn } from "../src/voice/localVoiceTurnAcceptance.ts";
@@ -20,7 +21,7 @@ const deferred = () => {
 const accepted = body => ({ ok: true, json: async () => ({ speech_request_id: body.speech_request_id }) });
 export const flush = () => new Promise(resolve => setImmediate(resolve));
 
-export function mountVoice({ clock = performance, BlobType = Blob, sherpa = false, onTranscript = () => assert.fail("unexpected recognition") } = {}) {
+export function mountVoice({ clock = performance, BlobType = Blob, sherpa = false, localConversation = false, echoCancellation = false, location = "http://127.0.0.1:5195", onTranscript = () => assert.fail("unexpected recognition") } = {}) {
   let hookIndex = 0, stream, micStarts = 0, micStops = 0, captureCloses = 0, cancels = 0, pendingPost, pendingReadiness, pendingStartPost, pendingMedia, pendingWorklet, pendingRecognition, pendingPcm;
   let nextId = 0, committed = false, callback, rms = 0;
   const capturedStreams = [], recorderStreams = [], recorders = [], worklets = [], gains = [];
@@ -80,9 +81,9 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
     cancel() { cancels++; }
     async close() {}
   }
-  const readiness = { sherpa_onnx: { enabled: sherpa, available: sherpa }, full_duplex_available: true };
+  const readiness = { sherpa_onnx: { enabled: sherpa, available: sherpa }, full_duplex_available: true, local_conversation_available: localConversation };
   const modules = {
-    react, "./localReplyDispatch": { awaitLocalReplyAcknowledgement }, "./speechRequestTracker": { createSpeechRequestTracker }, "./voiceOutputGate": { createVoiceOutputGate },
+    "./headsetConversation": headsetConversation, react, "./localReplyDispatch": { awaitLocalReplyAcknowledgement }, "./speechRequestTracker": { createSpeechRequestTracker }, "./voiceOutputGate": { createVoiceOutputGate },
     "./conversationCaptureTiming": { conversationCaptureTiming }, "./localVoiceTurnAcceptance": { hasLocalTurnEnd, readLocalVoiceTurn }, "./audioSpectrum": { createSpectrumPublisher: () => () => {} }, "./orderedAudioPlayback": { OrderedAudioPlayback },
     "../api/client": { getVoiceReadiness: async () => { const wait = pendingReadiness; pendingReadiness = undefined; await wait?.promise; return readiness; } },
   };
@@ -116,7 +117,7 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
     micStarts++;
     const wait = pendingMedia; pendingMedia = undefined;
     await wait?.promise;
-    const captured = { getTracks: () => [{ stop() { micStops++; } }] };
+    const captured = { getTracks: () => [{ stop() { micStops++; } }], getAudioTracks: () => [{ getSettings: () => ({ echoCancellation }) }] };
     capturedStreams.push(captured);
     return captured;
   } } };
@@ -130,7 +131,7 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
   new Function("require", "module", "exports", "navigator", "EventSource", "AudioContext", "MediaRecorder", "AudioWorkletNode", "fetch",
     "crypto", "window", "requestAnimationFrame", "cancelAnimationFrame", "performance", "Blob", outputText)(
     require, module, module.exports, navigator, EventSource, AudioContext, MediaRecorder, AudioWorkletNode, request,
-    crypto, globalThis.window ?? { dispatchEvent() {} }, next => { callback = next; return 1; }, () => {}, clock, BlobType,
+    crypto, globalThis.window ?? { dispatchEvent() {}, location: { href: location } }, next => { callback = next; return 1; }, () => {}, clock, BlobType,
   );
   function render() {
     hookIndex = 0;

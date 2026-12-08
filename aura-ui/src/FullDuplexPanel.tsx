@@ -36,11 +36,14 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
     await voice.describeScreen();
   }
 
-  function startConversation() {
+  function startConversation(confirmedHeadset = false) {
     if (voice.active || voice.starting || !voice.eventConnected || conversationStartBlocked || replayActive) return;
-    if (!window.confirm("Mikrofon bu oturumda açık kalır. Konuşman yalnız yerel sohbete gider; görev çalışmaz. Başlatılsın mı?")) return;
+    const message = confirmedHeadset
+      ? "Yalnız kulaklıkla kullan. Konuşma benzeri bir ses AURA’nın yanıtını kesebilir. Keserken duyulan sözler kullanılmaz. Yeni bir soru için Hey AURA diye başla. Mikrofon açık kalır ve ses bu cihazda işlenir. Başlatılsın mı?"
+      : "Mikrofon bu oturumda açık kalır. Konuşman yalnız yerel sohbete gider; görev çalışmaz. Başlatılsın mı?";
+    if (!window.confirm(message)) return;
     setWakeConsent(false);
-    void voice.start(false, true);
+    void voice.start(false, true, confirmedHeadset);
   }
 
   return (
@@ -72,7 +75,9 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
             </button>
           ) : (<>
             <button type="button" disabled={!voice.eventConnected || voice.starting || conversationStartBlocked || replayActive}
-              onClick={startConversation} className="astral-pill">Karşılıklı sohbet başlat</button>
+              onClick={() => startConversation()} className="astral-pill">Karşılıklı sohbet başlat</button>
+            <button type="button" disabled={!voice.eventConnected || voice.starting || conversationStartBlocked || replayActive}
+              onClick={() => startConversation(true)} className="astral-pill">Kulaklıkla araya girme (deneme)</button>
             <button type="button" disabled={!voice.eventConnected || voice.starting || conversationStartBlocked || replayActive || (readiness?.sherpa_onnx.enabled && (!readiness.sherpa_onnx.available || !wakeConsent))}
               onClick={() => {
                 if (voice.active || voice.starting || !voice.eventConnected || conversationStartBlocked || replayActive

@@ -28,6 +28,13 @@ class KokoroMCPConfig:
         provider = os.getenv("AURA_TTS_PROVIDER", "kokoro").strip().lower()
         if provider not in {"kokoro", "piper"}:
             raise ValueError("AURA_TTS_PROVIDER must be 'kokoro' or 'piper'")
+        profile = os.getenv("AURA_PIPER_VOICE_PROFILE", "").strip().casefold()
+        if profile:
+            if profile != "antalia" or provider != "piper":
+                raise ValueError("Antalia kadın sesi için yerel Piper seçilmelidir.")
+            if any(os.getenv(key, "").strip() for key in ("AURA_TTS_MCP_ARGS", "AURA_TTS_MCP_COMMAND")):
+                raise ValueError("Antalia kadın sesi yalnızca AURA'nın yerel Piper sağlayıcısıyla çalışır.")
+            return cls.bundled_piper()
         script_name = "piper_tts_mcp.py" if provider == "piper" else "kokoro_tts_mcp.py"
         script = Path(__file__).resolve().parents[3] / "scripts" / script_name
         raw_args = os.getenv("AURA_TTS_MCP_ARGS", "").strip()
