@@ -1,11 +1,15 @@
 """Local-only HTTP controls for the full-duplex speech session."""
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import os
 import time
+from collections.abc import Coroutine
+from typing import Any
 
+from anyio import move_on_after
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, StrictBool
 
@@ -128,6 +132,39 @@ async def ingest_pcm_chunk(
     return {"session_id": body.session_id, **result}
 
 
+async def _await_correlated_playback(
+    request: Request, playback: Coroutine[Any, Any, None],
+) -> None:
+    """Cancel only this request's synthesis waiter if its client departs.
+
+    The body was already parsed by FastAPI. The receive loop owns only the
+    remaining disconnect event and never touches another session or playback.
+    """
+    async def disconnected():
+        while (await request.receive())["type"] != "http.disconnect":
+            pass
+
+    player = asyncio.create_task(playback)
+    watcher = asyncio.create_task(disconnected())
+    try:
+        completed, _ = await asyncio.wait(
+            {player, watcher}, return_when=asyncio.FIRST_COMPLETED,
+        )
+        if player in completed:
+            if player.cancelled():
+                raise HTTPException(status_code=409, detail="Ses isteği kesildi.")
+            player.result()
+            return
+        watcher.result()
+        raise HTTPException(status_code=499, detail="Ses isteği bağlantısı kapandı.")
+    finally:
+        for task in (watcher, player):
+            if not task.done():
+                task.cancel()
+        with move_on_after(0.5, shield=True):
+            await asyncio.gather(watcher, player, return_exceptions=True)
+
+
 @router.post("/sessions/speak")
 async def speak(
     body: SpeakRequest,
@@ -144,7 +181,9 @@ async def speak(
         if body.speech_request_id is None:
             await manager.speak(body.text)
         else:
-            await manager.speak(body.text, speech_request_id=body.speech_request_id)
+            await _await_correlated_playback(
+                request, manager.speak(body.text, speech_request_id=body.speech_request_id),
+            )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail="TTS execution was not authorized") from exc
     except TimeoutError as exc:

@@ -160,3 +160,68 @@ def test_existing_barge_in_behavior_still_cancels_playback():
         assert player.stop_calls == ["session"]
         await mgr.close()
     asyncio.run(scenario())
+
+
+def test_cancel_replacement_before_install_restores_only_its_generation():
+    import asyncio
+    from contextlib import suppress
+
+    from aura_core.application.full_duplex_session import FullDuplexSessionManager
+
+    async def verify():
+        provider_entered = asyncio.Event()
+        provider_cleanup_started = asyncio.Event()
+        allow_cleanup = asyncio.Event()
+        fresh_entered = asyncio.Event()
+        allow_fresh = asyncio.Event()
+        events, played = [], []
+
+        class Synth:
+            async def synthesize(self, text, *, session_id):
+                if text == "eski":
+                    provider_entered.set()
+                    try:
+                        await asyncio.Future()
+                    finally:
+                        provider_cleanup_started.set()
+                        await allow_cleanup.wait()
+                elif text == "yeni":
+                    fresh_entered.set()
+                    await allow_fresh.wait()
+                    return text
+                else:
+                    raise AssertionError("Retired replacement entered the provider")
+
+        class Player:
+            async def play(self, audio, *, session_id):
+                played.append(audio)
+
+        manager = FullDuplexSessionManager(recognizer=object(), synthesizer=Synth(), player=Player())
+        manager._emit = lambda name, data: events.append((name, data))
+        await manager.start("local")
+        async with asyncio.timeout(3):
+            old = asyncio.create_task(manager.speak("eski"))
+            await provider_entered.wait()
+            replacement = asyncio.create_task(manager.speak("iptal"))
+            await provider_cleanup_started.wait()
+            generation = manager.snapshot().generation
+            replacement.cancel()
+            with suppress(asyncio.CancelledError):
+                await replacement
+            assert manager.snapshot().state == "listening"
+            assert ("SpeechPlaybackInterrupted", {"generation": generation}) in events
+            assert ("SpeechPlaybackCompleted", {"generation": generation}) not in events
+            assert not old.done(), "old cleanup wasn't cancelled a second time"
+
+            fresh = asyncio.create_task(manager.speak("yeni"))
+            await fresh_entered.wait()
+            allow_cleanup.set()
+            with suppress(asyncio.CancelledError):
+                await old
+            assert manager.snapshot().state == "speaking", "late old cleanup changed fresh state"
+            allow_fresh.set()
+            await fresh
+        assert manager.snapshot().state == "listening"
+        assert played == ["yeni"]
+
+    asyncio.run(verify())
