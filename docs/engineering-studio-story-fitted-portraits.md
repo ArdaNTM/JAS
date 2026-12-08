@@ -80,3 +80,19 @@ mat yüzey tonu kullanılır. Blender'da **Saç tutamları** ağlarını bölge 
 tona göre düzenleyebilirsin; bir tutamı seçmek için bağlı ağı seç.
 Baş kemiğine bağlı gerçek ağlar ve yüzeyler GLB/Godot'ta korunur.
 Rüzgâr simülasyonu, tel tel saç veya fotogerçekçilik yoktur.
+
+## Ayrıntılı, renkli iris ağı
+
+Yerel öykü üretiminde `--ayrintili-iris ipek` eklenirse yalnız seçilen
+oyuncunun irisi ayrıntılandırılır. Birden çok oyuncu için seçenek farklı
+öykü kimlikleriyle tekrarlanabilir. İris rengi varsa onaylı portre
+planından, yoksa özgün temel portre profilinden alınır. Seçilmeyen
+portreler, onaylı saç ve diyalog planları olduğu gibi korunur.
+
+İris, 96 radyal örnek ve 15 üst yüzey halkasıyla düzenlenebilir.
+Göz bebeği çevresi, iris lifleri ve koyu dış halka gerçek gömülü renk
+verisidir; haricî fotoğraf veya doku indirimi kullanılmaz. Blender'da
+**İris lifleri** renk katmanını düzenle. GLB aynı veriyi `COLOR_0` ile
+taşır; yerel Godot paketi bu renk yüzeyini etkinleştirir. Her göz önceki
+bağımsız kapama biçimini kullanır. Bu, özgün stilize oyun varlığıdır;
+fotogerçekçi kornea veya göz takip sistemi değildir.

@@ -15,6 +15,9 @@ var caption := Label.new()
 var sliders: Dictionary = {}
 var bindings: Dictionary = {}
 var close_up := false
+var gaze_row := HBoxContainer.new()
+var gaze_slider := HSlider.new()
+var gaze_bindings: Array[MeshInstance3D] = []
 
 func _ready() -> void:
     name = "PortreInceleme"
@@ -50,6 +53,18 @@ func _ready() -> void:
             slider.value_changed.connect(apply.bind(channel[0]))
             row.add_child(slider)
             sliders[channel[0]] = slider
+    detail.add_child(gaze_row)
+    var gaze_label := Label.new()
+    gaze_label.text = "Bakış · sağ / sol"
+    gaze_row.add_child(gaze_label)
+    gaze_row.add_child(gaze_slider)
+    gaze_row.visible = false
+    gaze_slider.min_value = -1.
+    gaze_slider.max_value = 1.
+    gaze_slider.step = .01
+    gaze_slider.tooltip_text = "Karakterin sağı, orta, karakterin solu · ok tuşlarıyla ayarla"
+    gaze_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    gaze_slider.value_changed.connect(apply_gaze)
     var actions := HBoxContainer.new()
     detail.add_child(actions)
     preset(actions,"Hafif gülümseme",{"smile":.42})
@@ -78,6 +93,9 @@ func bind_actor(candidate: Node3D) -> void:
             continue
         if extras.get("aura_portrait_part")=="face" and mesh.get_blend_shape_count()>0:
             face=mesh
+        if (extras.get("aura_eye_gaze") == "yatay-bakis-1" and mesh.get_blend_shape_count() == 3
+            and mesh.mesh.get_blend_shape_name(1) == "Bakış sol" and mesh.mesh.get_blend_shape_name(2) == "Bakış sağ"):
+            gaze_bindings.append(mesh)
         var side := str(extras.get("aura_face_side",""))
         for channel in CHANNELS:
             if channel[3]!="" and channel[3]!=side:
@@ -93,12 +111,17 @@ func bind_actor(candidate: Node3D) -> void:
         face=null
         caption.text="Bu karakterde dört ayrı mimik denetimi yok."
         return
+    gaze_row.visible = gaze_bindings.size() == 8
+    if not gaze_row.visible:
+        gaze_bindings.clear()
     trigger.disabled=false
     caption.text="Geçici önizleme; karakter dosyaları değişmez."
 
 func release() -> void:
     if close_up:
         toggle_close_up(false)
+    gaze_bindings.clear()
+    gaze_row.visible=false
     bindings.clear()
     face=null
     trigger.disabled=true
@@ -122,7 +145,18 @@ func apply(value: float, id: String) -> void:
         if is_instance_valid(record[0]):
             record[0].set_blend_shape_value(record[1],lerpf(record[2],1.,safe))
 
+func apply_gaze(value: float) -> void:
+    if not is_finite(value):
+        return
+    var safe := clampf(value,-1.,1.) if close_up else 0.
+    for mesh in gaze_bindings:
+        if is_instance_valid(mesh):
+            mesh.set_blend_shape_value(1,maxf(0.,safe))
+            mesh.set_blend_shape_value(2,maxf(0.,-safe))
+
 func set_mix(channels: Dictionary) -> void:
+    gaze_slider.set_value_no_signal(0.)
+    apply_gaze(0.)
     for id in sliders:
         var value:float=float(channels.get(id,0.))
         sliders[id].set_value_no_signal(value)
