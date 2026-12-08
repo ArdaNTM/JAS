@@ -82,3 +82,32 @@
 @media (hover:hover) {
   .astral-nucleus .crest-toggle[aria-expanded=false]:hover .crest-activation-hint { opacity:1; }
 }
+
+/* Broad machined facet plus one reflection at entry: no filters or idle motion. */
+.sovereign-emblem { width:clamp(82px,24vw,128px); }
+.crest-rim-light { fill:#d1ede9; opacity:.17; }
+.crest-inlay-cut { fill:#07131c; opacity:.38; }
+.crest-sheen { opacity:0; }
+@keyframes crest-material-entry {
+  0% { opacity:0; transform:translateX(15px); }
+  20%, 72% { opacity:.64; }
+  100% { opacity:0; transform:translateX(138px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .astral-core[data-crest-rest=false]:is([data-presence=processing],[data-presence=responding]) .crest-sheen {
+    animation:crest-material-entry .9s ease-out 1;
+  }
+}
+.astral-nucleus .crest-label {
+  display:inline-flex; align-items:center; gap:5px; font-size:12px; line-height:1.35;
+  padding:4px 8px; border:1px solid #536a7b;
+}
+.astral-signal-mark {
+  flex:none; width:17px; height:17px; stroke:currentColor; fill:none;
+  stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round;
+}
+.crest-guide-entry .astral-signal-mark { color:#9ad5e2; stroke:currentColor; }
+@media (forced-colors: active) {
+  .astral-nucleus .crest-label { color:CanvasText; background:Canvas; border-color:CanvasText; }
+  .crest-guide-entry[data-current=true] { border-color:Highlight; }
+}

@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T06:41:14.409867+00:00",
-  "git_commit": "83993b35f88c7d86bca04c47743688f80e64a5f2",
+  "generated_at": "2026-12-08T07:10:30.345739+00:00",
+  "git_commit": "99dc27bd954558419334877f88fa27a394e4c722",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:58fc367af9dfbc1512a1a6890d3ac045088096aa8c83132dc7916265e6c0e376",
-  "file_count": 788,
+  "release_digest": "sha256:4cd74efd57f5a9af93b2870c42927716972a25399df5e12d75747a93d7c1d0d7",
+  "file_count": 789,
   "files": [
     {
       "path": ".gitattributes",
@@ -86,7 +86,7 @@
     },
     {
       "path": "aura-ui/src/api/client.ts",
-      "sha256": "b711a5fb91f0c686fe7eeddc0d0b785cc7d53cd76ffb328f0fec2fac7b1422cc"
+      "sha256": "bb7c354777598fb95c3a5f88bbea8e8752d30315cc8ad498fef95f072e395d71"
     },
     {
       "path": "aura-ui/src/api/contracts.ts",
@@ -190,7 +190,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralCore.tsx",
-      "sha256": "3f95a87d4e8f499311d67115ce7308314e224b8a096ef124011be2103941218c"
+      "sha256": "cf1c609a4efdc084ae84a80cfcb9678ec8e9d4a67e3b844468948a2c6235960c"
     },
     {
       "path": "aura-ui/src/components/astralFrameScheduler.ts",
@@ -202,7 +202,11 @@
     },
     {
       "path": "aura-ui/src/components/AstralSignalGuide.tsx",
-      "sha256": "934640157678ab3cfed5dc78701baa9aabf3aceb61c35a551da346267a9fa7c1"
+      "sha256": "dfcc4420dee7746ca60aa2009e9393ab5709ce6e44c18cbba35bbf9b3ee70326"
+    },
+    {
+      "path": "aura-ui/src/components/AstralSignalMark.tsx",
+      "sha256": "f80e6170f695eb2c329466d40cb6920db490b6ffe99720bd8ba392a71cfabe22"
     },
     {
       "path": "aura-ui/src/components/astralSignals.ts",
@@ -662,11 +666,11 @@
     },
     {
       "path": "aura-ui/src/components/sovereign-emblem.css",
-      "sha256": "55c79ad993d31b397d2ab52b30c407f3a32338242436c451d5b82b4b63b8e560"
+      "sha256": "ce875dc457e5e6237adeb7da3b3d6b2453a60c383adbfa7a1437e1312f5ab0e8"
     },
     {
       "path": "aura-ui/src/components/SovereignEmblem.tsx",
-      "sha256": "37caf8fc2a6206a5125e3481ffa964743e1619c179536c7caf18204168db4dc2"
+      "sha256": "285a199cf64b9e932dbeb96b79aedc381f026ce8d3268370a2b541f52290ffd6"
     },
     {
       "path": "aura-ui/src/components/SpeechReplayRetryOptions.tsx",
@@ -810,7 +814,7 @@
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",
-      "sha256": "9cc9b5440e5de3057e3126ce09ef38dd7fd9a35b8adeb198526a285ff736b3cc"
+      "sha256": "cadacfdd2f8b080f3aab45ba9b87ddfcbcfe099fd5416f4e170f2bb6137652f3"
     },
     {
       "path": "aura-ui/src/hooks/useTaskEvents.ts",
@@ -1618,7 +1622,7 @@
     },
     {
       "path": "core/src/aura_core/application/full_duplex_session.py",
-      "sha256": "74adbd5b2104896a981e231f0a068e77f4044b4415e699c51bf993848ba7bc1d"
+      "sha256": "93972c89280d4b040cac7d616a11c5c3aa6efdf6c4ce9272ac7a1a305492043e"
     },
     {
       "path": "core/src/aura_core/application/goal_planning.py",
@@ -2402,7 +2406,7 @@
     },
     {
       "path": "core/src/aura_core/main.py",
-      "sha256": "59f2e09def76490671ae2bfe9dc675c9882f598fa791eb85ddd8d6203050a966"
+      "sha256": "9bec15a91624b1ba26df8fbaefa144012043b405a83e5e397af1e243d541cc33"
     },
     {
       "path": "core/src/aura_core/mcp/__init__.py",
@@ -2974,7 +2978,7 @@
     },
     {
       "path": "core/src/aura_core/voice/sherpa_onnx.py",
-      "sha256": "f31a33e4f9923ff6e4e5c4d1565cf550efec3e5142401fe30135f305a1c7742c"
+      "sha256": "54bacf71af2c01ba93b5ae503f838559c044fc5c406cc397b4881b3cb9aba78a"
     },
     {
       "path": "core/tests/test_astral_hud_contract.py",

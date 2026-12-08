@@ -49,7 +49,7 @@ from aura_core.application.full_duplex_session import (
     EventBusAudioPlayer, shared_whisper_recognizer, FullDuplexSessionManager,
     GatewaySpeechSynthesizer, ProactiveNotifier, ControlledVisionService,
 )
-from aura_core.voice.sherpa_onnx import SherpaOnnxRecognizer
+from aura_core.voice.sherpa_onnx import configured_stream_recognizer
 from aura_core.application.vision_adapters import DesktopScreenCapture, OllamaVisionProvider
 from aura_core.application.live_svg_chart import (
     GovernedLiveSVGChart, live_svg_chart_router, register_live_svg_chart,
@@ -1168,17 +1168,13 @@ def build_app() -> FastAPI:
                 tool_name=kokoro_config.tool_name,
                 resource_scope=os.getenv("AURA_SPEECH_RESOURCE_SCOPE", "local_default"),
             )
-            sherpa_health = app.state.sherpa_onnx_config.health()
-            recognizer = (
-                SherpaOnnxRecognizer(app.state.sherpa_onnx_config)
-                if sherpa_health["available"] else shared_whisper_recognizer()
-            )
+            recognizer = configured_stream_recognizer(app.state.sherpa_onnx_config, shared_whisper_recognizer)
             app.state.speech_session_manager = FullDuplexSessionManager(
                 recognizer=recognizer,
                 synthesizer=app.state.speech_synthesizer,
                 player=EventBusAudioPlayer(kernel.event_bus),
                 event_bus=kernel.event_bus,
-            )
+            ) if recognizer is not None else None
 
             # Discover metadata from providers only after their live MCP
             # connections and registries are established. Discovery creates

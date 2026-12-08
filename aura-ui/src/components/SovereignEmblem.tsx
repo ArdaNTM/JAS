@@ -21,19 +21,33 @@ export default function SovereignEmblem() {
         <stop offset=".57" stopColor="#668e9b"/><stop offset=".75" stopColor="#9cc5cb"/>
         <stop offset="1" stopColor="#263c4a"/>
       </linearGradient>
+      <linearGradient id={id + "-glint"} x1="0%" y1="0%" x2="100%" y2="35%">
+        <stop stopColor="#f6fbf3" stopOpacity="0" />
+        <stop offset=".48" stopColor="#fff5da" stopOpacity=".78" />
+        <stop offset="1" stopColor="#f6fbf3" stopOpacity="0" />
+      </linearGradient>
+      <clipPath id={id + "-face-clip"}><path d={letter} /></clipPath>
     </defs>
     <path d={frame} transform="translate(0 3)" fill="#02070e" opacity=".8"/>
     <path d={frame} fill={`url(#${id}-rim)`} stroke="#101c27" strokeWidth="1.5"/>
     <path d="M22 73 46 30 89 17 125 29 143 59 143 104 119 134 80 146 45 134 22 107Z" fill={`url(#${id}-well)`} stroke="#102735"/>
     <path d="M29 73 51 35 89 23M140 103 117 131 80 142" stroke="#7198a1" opacity=".43" fill="none"/>
     <path d="M52 30 63 26M116 135 126 123" stroke="#dbaf6d" strokeWidth="2" fill="none"/>
+    <path d="M22 73 46 30 89 17 76 27 48 38 29 75 29 106 23 107Z" className="crest-rim-light" />
+    <path d="M143 59 143 104 119 134 80 146 45 134 30 116 48 128 81 140 116 128 137 102Z" fill="#02070e" opacity=".54" />
     <path className="crest-track" pathLength="100" d={frame} fill="none"/>
     <path d={letter} transform="translate(0 4)" fill="#010810"/>
     <path d={letter} fill={`url(#${id}-metal)`} stroke="#e1fbff" strokeOpacity=".62" strokeWidth=".75"/>
     <path d="M73 43 80 55 54 115 49 109ZM88 39 124 115 116 110 83 48Z" fill="#192d3a" opacity=".8"/>
+    <g clipPath={"url(#" + id + "-face-clip)"}>
+      <path d="M9 96 138 43M14 101 144 47M10 108 148 53M18 113 152 58" fill="none" stroke="#e2f5ee" opacity=".14" strokeWidth=".55" />
+      <path className="crest-sheen" d="M-25 127 14 29H43L4 127Z" fill={"url(#" + id + "-glint)"} />
+    </g>
     <path d="M64 106 80 94 95 106 89 112H70Z" fill={`url(#${id}-metal)`} opacity=".9"/>
     <path d="m75 77 5-7 6 7-6 10Z" fill="#02090e" stroke="#628795" strokeWidth=".8"/>
-    <path className="crest-crystal" d="m77 77 3-4 4 4-4 7Z"/>
+    <path className="crest-crystal" d="m76 77 4-5 5 5-5 8Z"/>
+    <path className="crest-inlay-cut" d="m76 77 4-5 1 5-1 8Z" />
+    <path d="M71 123h18l3 5-3 8H71l-3-7Z" fill="#030b13" stroke="#456675" strokeOpacity=".64" strokeWidth=".6" />
     <g className="crest-seal" fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       {Object.entries(astralSignalPaths).map(([mark, d]) => <path key={mark} className={"crest-seal-" + mark} d={d} />)}
     </g>
