@@ -52,10 +52,49 @@ def check(index, source):
                     assert len(b.verts)==profile["adet"]*12 and len(b.faces)==profile["adet"]*10
                     assert all(e.is_manifold for e in b.edges) and b.calc_volume(signed=True)>0
                 finally:b.free()
+        elif obj["aura_level_kind"]=="kapi-kanat":
+            assert obj.get("aura_level_collision") and len(obj.data.materials)==1
+            if source:
+                editable=bmesh.new()
+                try:
+                    editable.from_mesh(obj.data)
+                    assert len(editable.faces)>6 and all(e.is_manifold for e in editable.edges)
+                finally:editable.free()
         elif obj["aura_level_kind"] not in {"esya","armatur"}:
             assert len(obj.data.materials)==1
             if source:topology(obj)
     by_id={r["id"]:r for r in index["odalar"]}
+    for key,lock in index.get("kilitler",{}).items():
+        plate=geom[key]; signal=geom[lock["isaret"]]
+        px,pz,py=lock["konum"]
+        assert plate.get("aura_level_kind")=="kilit-panel" and not plate.get("aura_level_collision")
+        assert signal.get("aura_level_kind")=="kilit-sinyal" and not signal.get("aura_level_collision")
+        assert (plate.location-Vector((px,-py,pz))).length<.00015
+        assert .05<(plate.location-signal.location).length<.08
+        assert signal.data.materials[0].diffuse_color[0]>signal.data.materials[0].diffuse_color[1]
+    leaves=[]
+    for key,gate in index.get("kanatlar",{}).items():
+        obj=geom[key];leaves.append(obj)
+        assert obj.get("aura_gate_toward")==gate["acilis"]
+        hx,hz,hy=gate["mentese"]
+        assert (obj.location-Vector((hx,-hy,hz))).length<.00015
+        px,pz,py=gate["esik"];dx,dz,dy=gate["yon_vektor"]
+        midpoint=Vector((px,-py,pz+1.12));axis=Vector((dx,-dy,dz))
+        closed,seen=ray(scene,midpoint-axis*.31,axis,.62)
+        assert closed is not None and seen==obj
+        if source:
+            assert obj.animation_data is not None
+            scene.frame_set(9)
+            assert .12<abs(obj.rotation_euler.z)<1.49
+            scene.frame_set(16)
+            assert abs(obj.rotation_euler.z-math.radians(gate["yon"]))<.00015
+            clear,_=ray(scene,midpoint-axis*.31,axis,.62)
+            assert clear is None
+            scene.frame_set(1)
+    # Openings below are structural jamb tests, separate from the independent
+    # closed/open measurements of real gate meshes immediately above.
+    for obj in leaves:obj.location.z-=50
+    bpy.context.view_layer.update()
     rooms=0
     for room in by_id.values():
         pads=[(0,0)] if index.get("rampalar") else [(0,0),(.0,-.9),(-.8,.0),(1.6,.0)]
@@ -200,5 +239,5 @@ if __name__=="__main__":
     portable=check(index,source=False)
     assert native==portable
     rooms,sealed,apertures=portable
-    print(f"PASS Blender/GLB: {rooms} walking floors, {sealed} closed common walls, exact clear door widths {apertures} cm, {len(index.get('rampalar',{}))} physical ramp slopes, {len(index.get('pencereler',[]))} physical window openings, {len(index.get('tavanlar',[]))} physical ceilings.")
+    print(f"PASS Blender/GLB: {rooms} walking floors, {sealed} closed common walls, exact clear door widths {apertures} cm, {len(index.get('rampalar',{}))} physical ramp slopes, {len(index.get('pencereler',[]))} physical window openings, {len(index.get('tavanlar',[]))} physical ceilings, {len(index.get('kanatlar',{}))} physical hinged leaves, {len(index.get('kilitler',{}))} linked switches.")
     if options:render(root,options[0])

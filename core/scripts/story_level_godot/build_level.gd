@@ -13,6 +13,39 @@ func own(node: Node, owner_node: Node) -> void:
     for child in node.get_children():
         own(child,owner_node)
 
+func triple(values: Array) -> Vector3:
+    return Vector3(values[0],values[1],values[2])
+
+func attach_gate(stage: Node3D, obj: MeshInstance3D, id: String, data: Dictionary) -> bool:
+    var hinge:=triple(data["mentese"])
+    var extent:=triple(data["boyut"])
+    var bound:=obj.get_aabb()
+    var rest:=triple(data["esik"])+Vector3.UP*extent.y/2.
+    if obj.global_position.distance_to(hinge)>.001 or extent.distance_to(bound.size)>.001 or obj.to_global(bound.get_center()).distance_to(rest)>.001:
+        return false
+    var pivot:=AnimatableBody3D.new()
+    pivot.name=id
+    pivot.sync_to_physics=false
+    stage.add_child(pivot)
+    pivot.owner=stage
+    pivot.global_position=hinge
+    pivot.set_meta("aura_gate",id)
+    pivot.set_meta("aura_level_solid",id)
+    pivot.set_meta("aura_gate_center",triple(data["esik"]))
+    pivot.set_meta("aura_gate_direction",triple(data["yon_vektor"]))
+    pivot.set_meta("aura_gate_angle",float(data["yon"]))
+    pivot.set_meta("aura_gate_span",float(data["genislik"]))
+    obj.reparent(pivot,true)
+    own(obj,stage)
+    var c:=CollisionShape3D.new()
+    var shape:=BoxShape3D.new()
+    shape.size=bound.size
+    c.shape=shape
+    pivot.add_child(c)
+    c.owner=stage
+    c.position=bound.get_center()
+    return true
+
 func build() -> void:
     var input := GLTFDocument.new()
     var state := GLTFState.new()
@@ -30,7 +63,7 @@ func build() -> void:
     stage.add_child(source)
     source.name="Düzenlenebilir geometri"
     own(source,stage)
-    var counts := {"duvar":0,"zemin":0,"esik":0,"esya":0,"armatur":0,"kaplama":0,"rampa":0,"pencere-cerceve":0,"pencere-cam":0,"tavan":0}
+    var counts := {"duvar":0,"zemin":0,"esik":0,"esya":0,"armatur":0,"kaplama":0,"rampa":0,"pencere-cerceve":0,"pencere-cam":0,"tavan":0,"kapi-kanat":0,"kilit-panel":0,"kilit-sinyal":0}
     var unique := {}
     for child in source.find_children("*","MeshInstance3D",true,false):
         var obj := child as MeshInstance3D
@@ -40,10 +73,15 @@ func build() -> void:
         var kind: String=info["aura_level_kind"]
         var stable: String=info["aura_level_part"]
         var collides=info.get("aura_level_collision")
-        if unique.has(stable) or not collides is bool or (kind!="esya" and collides!=(kind in ["duvar","zemin","rampa","pencere-cerceve","tavan"])):
+        if unique.has(stable) or not collides is bool or (kind!="esya" and collides!=(kind in ["duvar","zemin","rampa","pencere-cerceve","tavan","kapi-kanat"])):
             fail("Duvar, eşik veya zemin kimliği geçersiz."); return
         unique[stable]=true
         counts[kind]+=1
+        if kind=="kapi-kanat":
+            var gates:Dictionary=index.get("kanatlar",{})
+            if not gates.has(stable) or not attach_gate(stage,obj,stable,gates[stable]):
+                fail("Kapı kanadı gerçek menteşe, boyut veya yerleşimle uyuşmadı.");return
+            continue
         if kind=="armatur":
             var power:=float(info.get("aura_level_light_power",0.))
             var color:=str(info.get("aura_level_light_color",""))
@@ -75,6 +113,14 @@ func build() -> void:
         collision.shape=shape
         solid.add_child(collision)
         collision.owner=stage
+    var interlocks:Dictionary=index.get("kilitler",{})
+    if counts["kilit-panel"]!=interlocks.size() or counts["kilit-sinyal"]!=interlocks.size():
+        fail("Onaylı kilit kumandaları veya durum ışıkları eksik.");return
+    for id in interlocks:
+        if not unique.has(id) or not unique.has(interlocks[id]["isaret"]) or not unique.has(interlocks[id]["kapi"]):
+            fail("Kumanda, ışık ve bağlı hareketli kapı aynı pakette bulunmalı.");return
+    if counts["kapi-kanat"]!=index.get("kanatlar",{}).size():
+        fail("Onaylı hareketli kapı kanadı eksik.");return
     var roof_panels:=0
     for roof in index.get("tavanlar",[]):
         roof_panels+=1 if int(roof["aciklik_cm"])==0 else 4

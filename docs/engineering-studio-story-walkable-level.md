@@ -123,3 +123,34 @@ incele. Godot projesinde **T** tuşu yalnız tavan görselini gizler veya geri
 getirir; tavanın katı fizik yüzeyi, oda bağlantıları ve zemin değişmez.
 Bu görsel kesit, malzeme ve ışık tasarımı içindir; statik hesap veya
 aydınlatma standardı uygunluğu iddiası taşımaz.
+
+### Hareketli kapı kanatları
+
+Bir geçitte **Kapı kanadı tasarımını aç**. İki oda aynı kotta, net geçit
+95–130 cm aralığında olmalı. Açılış odası ve yüzey seç; o odada yükselen
+rampa, ikinci açılan kanat veya geçide yakın köşe eşyası olamaz. Oda
+kaldırılır veya geçit kapatılırsa ilgili kanat da taslaktan kaldırılır.
+Planı yeniden inceleyip önceki gibi onay izleriyle üret.
+
+Blender dosyasında kanadın gerçek menteşe ekseni ve **1–16. karelerde**
+açılma hareketi düzenlenebilir. Taşınabilir GLB kanadı kapalı başlangıç
+konumunda taşır. Godot sahnesi bu ağdan hareketli çarpışma gövdesini
+oluşturur. **F** ile yakındaki kanadı aç veya kapat. Karakter eşikte ya da
+açılış alanındaysa önce biraz geri çekil; kanat hareket ederken yürüme kısa
+süre durur. Kilit, kapı kırılması veya haricî giriş sistemi yoktur.
+
+### Birbirine bağlı kapı kilitleri ve duvar kumandaları
+
+Hareketli kapıda **Kilit kumandasını düzenle**. Kumandaya bir oda ve
+geçitsiz, penceresiz bir duvar seç. Önceden kilitli kapıyı geçmeden
+kumandaya erişmek gerekir. Birden çok kilitte yerel inceleme, gerçekten
+çözülebilen kumanda sırasını gösterir; kendi arkasında kalan veya kapalı
+döngü yapan kumandalar üretilemez. Oda başına uygun boş duvarlar seçilebilir,
+bir duvara bir kumanda ve sahne başına en fazla sekiz kilit eklenir.
+
+Godot sahnesinde yakındaki duvar kumandası için **G**, kapı için **F**.
+Kumandaya basmadan kapı açılamaz; basınca turuncu gösterge yeşile döner.
+**R** ile başladığın yere döndüğünde kumandalar açık kalır. Bu ilerleme
+yalnız o yerel oyun oturumuna aittir ve başka dosyaya, AURA belleğine ya da
+ağa yazılmaz. Blender/GLB kapı ve duvar parçalarını içerir; etkileşim
+Godot paketinde çalışır.
