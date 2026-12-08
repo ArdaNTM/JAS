@@ -253,8 +253,8 @@ func pack_location(row: Dictionary) -> bool:
         person.set_meta("aura_spawned_character", key)
         marker.add_child(person)
         person.owner = node
-    if staged_view.has("eye"):
-        Staging.stage_camera(node,staged_view)
+    for shot in staged_view.get("shots",[]):
+        Staging.stage_camera(node,shot)
     var path: String = "res://mekanlar/" + row["id"] + ".tscn"
     var saved := save_scene(node, path)
     node.free()
