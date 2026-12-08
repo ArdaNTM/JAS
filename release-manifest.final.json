@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T22:11:37.225755+00:00",
-  "git_commit": "74e8bf33401c21793625bd01f25cd72c63270212",
+  "generated_at": "2026-12-08T22:39:45.410542+00:00",
+  "git_commit": "5eb07dab847d715b468f3c6026c50a734f47cd48",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:617fd4284555c451dc1e5abde62c109edb34e0d5854c6432c4064248e99295c8",
-  "file_count": 941,
+  "release_digest": "sha256:c832e9f05c9eb363ef7676e081b6eb6ee4c1b1bb724aff0404baf4a0b5c25e02",
+  "file_count": 949,
   "files": [
     {
       "path": ".gitattributes",
@@ -238,7 +238,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralAppearancePanel.tsx",
-      "sha256": "3bcf3591919c48aa8fa34fa8c068c5096b0953e7613a124dc6dd4132654d27a5"
+      "sha256": "a782d8a6d7e715871730ce16ecf8a3922efef5dbc0f0fa201a3a8269e2b90fea"
     },
     {
       "path": "aura-ui/src/components/AstralAtmosphere.tsx",
@@ -298,7 +298,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralCrestReview.tsx",
-      "sha256": "465b6ca248272e1b8caab056619b7ac0f28049509fc1f908bf1f1214fd1cd6ab"
+      "sha256": "794d629b715e50f1faacb302be531ab2a04e44bb468dea93993bab41c54e7af8"
     },
     {
       "path": "aura-ui/src/components/astralDialCanvas.ts",
@@ -729,6 +729,14 @@
       "sha256": "4b809ecad13d7c8b39bd0d06d32b154dc1b006f40dff87c22f032d61c21784d0"
     },
     {
+      "path": "aura-ui/src/components/LocalStoryLampAuthoring.tsx",
+      "sha256": "9bd4a62b3b319dbeefa09988e072f9d2d65d958341cda9769164f090f29c0d1d"
+    },
+    {
+      "path": "aura-ui/src/components/localStoryLamps.css",
+      "sha256": "9e4ccfa36b31f9befe3384fda1e90cab5d79058e1bea3bd7dee64dba56fce9ed"
+    },
+    {
       "path": "aura-ui/src/components/localStoryLevelAuthoring.css",
       "sha256": "83fff49e934265807a37530f4e67f5ed6784ba179474f30c7d7229d351113863"
     },
@@ -790,7 +798,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryStaging.tsx",
-      "sha256": "8930cc2321e5a930454bc1db484d44c34ef49e9b0d6310600b26cc2f422ef1ec"
+      "sha256": "eaff5a514364797b2abfdf311687e6d8c028485b9a6cc749d1d887b6ad5c13e9"
     },
     {
       "path": "aura-ui/src/components/LocalTaskPreview.tsx",
@@ -1433,6 +1441,10 @@
       "sha256": "d70f08ae5ef4dea22cb5777742af7065a2d38710af6c86a035e0d260546bbb72"
     },
     {
+      "path": "aura-ui/src/spatial/storyLampDraft.ts",
+      "sha256": "77a8f2827ba6a0a7e3d5deb961fb8eae5456701fbb7cb9300d32d68490ccfd76"
+    },
+    {
       "path": "aura-ui/src/spatial/storyLevelDraft.ts",
       "sha256": "e6b63c7cf086f3b2d33593cbf441edefaf2cfb5d677a465fdce3c43c3ea608fd"
     },
@@ -1689,8 +1701,12 @@
       "sha256": "f14f093031a4797b043f84efbac09b58f8595eb282b851ecaa71502aabb25e61"
     },
     {
+      "path": "core/scripts/benchmark_turkish_acoustic.py",
+      "sha256": "3caae3db56521ed69193ed17aedeea968e663a0723fe0d3f19a7f65f8dc69a6f"
+    },
+    {
       "path": "core/scripts/build_story_game_assets_blender.py",
-      "sha256": "3148c6a20deec074a9dc5789faec8668a7903569d59ed4be8af12c7ae3bf8ac0"
+      "sha256": "96f4facd8e86be572ee76d5bcf3f1f76f2ffd0a722622dd68f8ef8415c841546"
     },
     {
       "path": "core/scripts/character_costume_blender.py",
@@ -1746,7 +1762,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "c1054e816bfa307f0021d056d894b3be365a0a4f9d7431dc564f328bce45e885"
+      "sha256": "1e1a365e26bc4a4d0739d11331e97aebeb29d54f661b46d3b51d9930b7bd2dd2"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -1862,11 +1878,15 @@
     },
     {
       "path": "core/scripts/story_godot/build_scenes.gd",
-      "sha256": "93087f8cde667fd55adacf93b2a91fcc57ea1b30e3d8b8458ce940135ae75ce4"
+      "sha256": "cab22d81a115a14185c7af6e9ea058acabd953291bbbb6950975757b96e853b8"
     },
     {
       "path": "core/scripts/story_godot/portrait_review.gd",
       "sha256": "4009a4efa660d4f35562324228330b2fd3f127a9f3cda0ea3c911155196d9921"
+    },
+    {
+      "path": "core/scripts/story_godot/practical_lights.gd",
+      "sha256": "64fb19313c7c08fb69db6045961875d5a2edf28ea09248ba3a1da5e8a89797ec"
     },
     {
       "path": "core/scripts/story_godot/project.godot",
@@ -1874,7 +1894,7 @@
     },
     {
       "path": "core/scripts/story_godot/review.gd",
-      "sha256": "413a799f012a5ec7f0d16831e919117731d3b2dedb42e7becfbc254e9ac0144f"
+      "sha256": "e725358431a1cb4349d07753f31977b04f45736f898116d65e68cc8fbf543855"
     },
     {
       "path": "core/scripts/story_godot/review.tscn",
@@ -1886,11 +1906,11 @@
     },
     {
       "path": "core/scripts/story_godot/verify_scenes.gd",
-      "sha256": "1899eef26181f77b62c84cf8feb6d964d5fb7537b4b2bfc2fe8a8613954be772"
+      "sha256": "56f68fb3f399a7d1e4d1c469b6d8c812e00b16f289dc9af3032d2ea3db5d23db"
     },
     {
       "path": "core/scripts/story_godot_export.py",
-      "sha256": "71212ff1a8a93f4e8c00010df06bc41add9093e8caaeb7ac7210fa349d30840d"
+      "sha256": "ce21296fcb42ed3cedb6914f9f2558a60be29af10d0c69944b0fa4ec3785b31e"
     },
     {
       "path": "core/scripts/story_level_blender.py",
@@ -1946,7 +1966,7 @@
     },
     {
       "path": "core/scripts/story_narrative_review.py",
-      "sha256": "13f6c00aec2c0f6d4fe83875dcf607cc3e090144a075e24d439309301f5ca75c"
+      "sha256": "15ce941418e96491405fbf32d8b52caabf4cb77507755800b934505a85e26fac"
     },
     {
       "path": "core/scripts/story_portrait_options.py",
@@ -1955,6 +1975,14 @@
     {
       "path": "core/scripts/story_portrait_plan.py",
       "sha256": "21dfd7a32c4041b9968973cbbe41b5c17164ccc57f265763e13b56fad0046843"
+    },
+    {
+      "path": "core/scripts/story_practical_light_blender.py",
+      "sha256": "01eb01c68f747abc167428f72da7992da837a8304323134500921849acee5139"
+    },
+    {
+      "path": "core/scripts/story_practical_light_plan.py",
+      "sha256": "68ae747c3abb6c96d1ebe3e4b7ae45fd453c60ada93f4eaf88f43fb9e23191df"
     },
     {
       "path": "core/scripts/story_staging_blender.py",
@@ -3647,6 +3675,10 @@
     {
       "path": "core/tests/test_startup_responsiveness.py",
       "sha256": "bfbcec9fb5fb836ace66d6f8f91e89df4fd4612dc3d5f06db24752fa6334ca62"
+    },
+    {
+      "path": "core/tests/test_turkish_acoustic_benchmark.py",
+      "sha256": "392f64f9a4f96428feed1899ef058a372d2bef32a12d0794b7721751e4064342"
     },
     {
       "path": "core/tests/test_voice_event_wake.py",

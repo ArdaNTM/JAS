@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Staging = preload("res://staging.gd")
+const Lights = preload("res://practical_lights.gd")
 
 var failure := ""
 var characters: Dictionary = {}
@@ -223,6 +224,11 @@ func pack_location(row: Dictionary) -> bool:
     if staged_view.is_empty():
         node.free()
         return error("Mizansen yerleşimi veya kamera Godot içinde değişti: " + row["id"])
+    var practical:=Lights.inspect(node,row,false)
+    if practical.is_empty():
+        node.free()
+        return error("Düzenlenebilir yerel lamba montajı doğrulanamadı: " + row["id"])
+    Lights.mount(node,practical)
     var markers: Dictionary = {}
     var meshes := 0
     var textures := 0

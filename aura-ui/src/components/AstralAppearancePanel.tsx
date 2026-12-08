@@ -2,7 +2,7 @@ import { useId, useState, useSyncExternalStore, type Ref } from "react";
 import AstralMotionDemo from "./AstralMotionDemo";
 import { astralCalmSession } from "./astralCalmSession";
 import AstralCalmControl from "./AstralCalmControl";
-import AstralCrestReview from "./AstralCrestReview";
+import AstralCrestReview, { INITIAL_CREST_COMPARISON, type CrestComparison } from "./AstralCrestReview";
 import { DEFAULT_CREST_SHAPE, type CrestShape } from "./astralCrestDesign";
 import { astralMotionOptions, DEFAULT_ASTRAL_MOTION, resolveAstralMotion, type AstralMotionId } from "./astralMotion";
 import SovereignEmblem from "./SovereignEmblem";
@@ -30,6 +30,9 @@ export default function AstralAppearancePanel({ selected, shape, motion, systemR
   const [preview, setPreview] = useState(selected);
   const [motionPreview, setMotionPreview] = useState(motion);
   const [shapePreview, setShapePreview] = useState(shape);
+  // Comparison belongs to this open workshop, not to the current subsection
+  // or to applied appearance. Closing the workshop discards the sample.
+  const [comparison, setComparison] = useState<CrestComparison>(INITIAL_CREST_COMPARISON);
   const [section, setSection] = useState<"surface" | "motion" | "shape">("surface");
   const effective = resolveAstralMotion(motionPreview, systemReduced, sessionFixed);
   const changed = selected !== preview || motion !== motionPreview || shape !== shapePreview;
@@ -77,7 +80,7 @@ export default function AstralAppearancePanel({ selected, shape, motion, systemR
         </ul>
       </figcaption>
     </figure>
-    </> : section === "shape" ? <AstralCrestReview applied={{shape,appearance:selected}} draft={{shape:shapePreview,appearance:preview}} onShape={setShapePreview}/> : <>
+    </> : section === "shape" ? <AstralCrestReview applied={{shape,appearance:selected}} draft={{shape:shapePreview,appearance:preview}} onShape={setShapePreview} comparison={comparison} onComparison={setComparison} /> : <>
       <fieldset className="crest-profile-list">
         <legend>Hareket biçimi</legend>
         {astralMotionOptions.map(option => (

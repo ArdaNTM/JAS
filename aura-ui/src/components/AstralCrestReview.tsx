@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId } from "react";
 import SovereignEmblem from "./SovereignEmblem";
 import AstralSignalMark from "./AstralSignalMark";
 import { astralSignals, type AstralSignalMode } from "./astralSignals";
@@ -7,15 +7,18 @@ import { astralAppearanceName, type AstralAppearanceId } from "./astralAppearanc
 import "./astral-crest-review.css";
 
 type View={shape:CrestShape;appearance:AstralAppearanceId};
-export default function AstralCrestReview({applied,draft,onShape}:{
+export type CrestComparison = { sample:AstralSignalMode; compact:boolean };
+export const INITIAL_CREST_COMPARISON: CrestComparison = { sample:"idle", compact:false };
+
+export default function AstralCrestReview({applied,draft,onShape,comparison,onComparison}:{
   applied:View; draft:View; onShape:(shape:CrestShape)=>void;
+  comparison:CrestComparison; onComparison:(comparison:CrestComparison)=>void;
 }) {
   const id=useId();
-  const [sample,setSample]=useState<AstralSignalMode>("idle");
-  const [compact,setCompact]=useState(false);
+  const { sample, compact }=comparison;
   return <section className="crest-design-review" aria-labelledby={id+"-heading"}>
     <h3 id={id+"-heading"}>Biçimleri karşılaştır</h3>
-    <p>Solda kullanılan amblem, sağda seçimin. Örnek durum, mikrofonu veya AURA’yı değiştirmez.</p>
+    <p>Kullanılan amblemi seçiminle karşılaştır. Örnek durum, mikrofonu veya AURA’yı değiştirmez.</p>
     <fieldset className="crest-profile-list">
       <legend>Amblem biçimi</legend>
       {crestShapes.map(option=><label key={option.id} className="crest-profile-option" data-chosen={draft.shape===option.id}>
@@ -29,10 +32,10 @@ export default function AstralCrestReview({applied,draft,onShape}:{
       <label>Örnek durum
         <select value={sample} onChange={event=>{
           const mode=Object.keys(astralSignals).find(key=>key===event.currentTarget.value) as AstralSignalMode|undefined;
-          if (mode) setSample(mode);
+          if (mode) onComparison({ ...comparison, sample:mode });
         }}>{Object.entries(astralSignals).map(([key,signal])=><option key={key} value={key}>{signal.label}</option>)}</select>
       </label>
-      <button type="button" className="astral-pill" aria-pressed={compact} onClick={()=>setCompact(!compact)}>Küçük önizleme</button>
+      <button type="button" className="astral-pill" aria-pressed={compact} onClick={()=>onComparison({ ...comparison, compact:!compact })}>Küçük önizleme</button>
     </div>
     <div className="crest-review-pair" data-compact={compact}>
       {([{view:applied,kind:"applied",label:"Kullanılan"},{view:draft,kind:"draft",label:"Önizleme"}] as const).map(({view,kind,label})=>
