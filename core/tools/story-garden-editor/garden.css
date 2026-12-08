@@ -14,3 +14,5 @@ label{display:block;color:var(--muted);font-size:.83rem;margin-bottom:5px}input,
 
 .handoff{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:14px}.handoff button{margin:8px 0}.handoff-actions{display:flex;flex-wrap:wrap;gap:7px}.handoff textarea{font:inherit;font-family:monospace;font-size:.81rem;resize:vertical;width:100%;margin-bottom:6px;border:1px solid var(--line);border-radius:8px;padding:8px;color:var(--light);background:#101b16}.handoff p{overflow-wrap:anywhere}#artifact-results{font-size:.82rem;padding-left:17px;color:var(--green)}#result-preview{margin:9px 0 0}#result-image{width:100%;height:auto;border-radius:8px}#result-caption{margin-top:5px}
 @media(max-width:680px){.handoff{grid-template-columns:1fr}}
+
+#garden-view canvas{display:block;width:100%;height:clamp(225px,39vh,380px);border:1px solid var(--line);border-radius:8px;touch-action:none;cursor:grab}#garden-view canvas:active{cursor:grabbing}.garden-orbit{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:8px}.garden-orbit input{padding:0;min-height:20px;accent-color:var(--green)}#garden-material,#garden-mesh-status{margin:5px 0}

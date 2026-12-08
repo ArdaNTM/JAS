@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T11:11:56.625010+00:00",
-  "git_commit": "5a9ce4d7fa6dbb5772655b31513837fa1cbfb503",
+  "generated_at": "2026-12-08T11:40:01.264708+00:00",
+  "git_commit": "b09472cf159ac065500c2834723d12f6328021b0",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:d39168fb2d8a8773b357f60ffd0fe90c14adf401034117198402fb0363bd1279",
-  "file_count": 800,
+  "release_digest": "sha256:c1859c426adb37a781e5e9adb3c90d606616f2405ec52f61ac9afd8fa579f0f5",
+  "file_count": 802,
   "files": [
     {
       "path": ".gitattributes",
@@ -1014,7 +1014,7 @@
     },
     {
       "path": "aura-ui/src/spatial/localGardenEditorDocument.ts",
-      "sha256": "24f20dcd1fb57a83d4bf9730b75ce2572616c4249134d5ccc595c4111a852037"
+      "sha256": "dd75f9039bef081bec15404fb809cfb6ae1eb5716755ec3241a9b0a5ccb7d5a5"
     },
     {
       "path": "aura-ui/src/spatial/localGlbPreview.ts",
@@ -3118,11 +3118,15 @@
     },
     {
       "path": "core/tools/story-garden-editor/editor.js",
-      "sha256": "eb680aed94083e09b9d3f7ea4d612f9137b25aaeac34dbe3fa7b2357e32e4248"
+      "sha256": "d0a34fdf203e2f87e72eb4918ab69804c3e960cd74d4fbc1e6eb7dd55137a8f3"
     },
     {
       "path": "core/tools/story-garden-editor/garden.css",
-      "sha256": "d7777938d4be12542629a89719ad43b5bac96d869183a3a3006d62801fb0ed13"
+      "sha256": "a5ffe241e2411ad85cb21ed70abb1022c5aa03c3e497062833bc452973a5a9b3"
+    },
+    {
+      "path": "core/tools/story-garden-editor/geometry.js",
+      "sha256": "73ec2b1133d353f75c00f9a620abb65e57f6342d2da2f9f9054355e1f33a9dd5"
     },
     {
       "path": "core/tools/story-garden-editor/handoff.js",
@@ -3130,11 +3134,15 @@
     },
     {
       "path": "core/tools/story-garden-editor/index.html",
-      "sha256": "943806e5f90ba55a2eea18a55ef20a3537f02c02ce95ac072d39f429d5097401"
+      "sha256": "2e7ec276432621e7475452ff8f7962ababc2353367bd079f6b35a361ac046d3d"
     },
     {
       "path": "core/tools/story-garden-editor/plan.js",
       "sha256": "9f6516841e61a54ccc87b5aeafef3202488313b04ed9e70b08b9c1168727df48"
+    },
+    {
+      "path": "core/tools/story-garden-editor/viewer.js",
+      "sha256": "a2342082c2e619f551e7429a132abb61f6036f890dc3dd5d5cdfc9213a610ced"
     },
     {
       "path": "core/uv.lock",

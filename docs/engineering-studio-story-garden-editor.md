@@ -79,3 +79,30 @@ Paketlenmiş AURA arayüzünü bir yerel test portunda açarak:
 
 Test aynı AURA menüsünden editöre girer; klavye geçişini, dar ekranı, yalnız
 yerel dosya akışını ve taslağın panel kapatıldığında temizlendiğini doğrular.
+
+## Gerçek GLB geometrisini inceleme
+
+Manifest ve GLB dosyası eşleştikten sonra **Doğrulanan çatıyı 3B aç** düğmesi
+aktif olur. Modeli sürükleyerek ya da sürgülerle döndür, yakınlaştır, bir
+parçayı vurgula ya da tek başına göster. Parça listesi gerçek GLB adlarını,
+üçgen sayılarını ve malzemenin pürüzlülük/metalik değerlerini gösterir.
+Önizleme, gerçek geometriyi basit ışık ve yüzey renkleriyle çizer; gömülü
+doku resimlerini çözmez. Materyal adı ve sayıları okunur ama Blender/Godot
+ile aynı görüntü garanti edilmez.
+
+3B görüntüleme yalnız boyutu ve üretim izi doğrulanan yerel, sabit çatı
+geometrisi içindir. Dış kaynak, sıkıştırma uzantısı, animasyon, iskelet
+veya şekil hedefi çalıştırılmaz. Planı değiştirirsen ya da başka bir dosya
+seçersen önceki 3B önizleme kaldırılır. Bu inceleme dosyayı değiştirmez,
+yeni GLB yazmaz ve üretim onayının yerini almaz. WebGL açılamazsa
+doğrulanmış PNG önizlemesi kullanılabilir.
+
+Gerçek üretim klasöründe:
+
+    node core/tests/verify_story_garden_geometry.mjs kendi-bahcem/mekan-cati.glb
+    python aura-ui/tests/embedded-garden-geometry-browser.py --package kendi-bahcem --chromium /yerel/chromium
+
+İkinci komut, yerel AURA arayüzüyle örnek öykünün düzenlenmemiş
+cati-bahce-onayi.json planından üretilen paketi kullanır. Test, doğrulanmamış
+GLB'nin görüntülenmediğini ve döndürme/ayırma sonucunda çizilen piksellerin
+değiştiğini kontrol eder.
