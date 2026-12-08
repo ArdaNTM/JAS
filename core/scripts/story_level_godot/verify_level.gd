@@ -172,6 +172,13 @@ func verify() -> void:
                 fail("Kapalı kanat gerçek geçit yolunu kesmedi.");return
             if not await settle(play,p) or await slide_towards(play,q,53):
                 fail("Kapalı hareketli kanat karakteri durdurmadı.");return
+            play.player_input=true
+            Input.action_press("aura_walk_kapi")
+            for _i in 4:await physics_frame
+            Input.action_release("aura_walk_kapi")
+            play.player_input=false
+            if is_instance_valid(play.moving_gate) or absf(gate.rotation_degrees.y)>.001:
+                fail("Karakter eşikteyken kapı hareket etmemeli.");return
             var swing_dir:Vector3=gate.get_meta("aura_gate_direction")
             if not await settle(play,center-swing_dir*.82):
                 fail("Kapıya güvenli yaklaşma zemini bulunmadı.");return
@@ -228,6 +235,8 @@ func verify() -> void:
                 if absf(play.walker.position.y-last.y-.84)>.04 or not play.walker.is_on_floor():
                     fail("Karakter rampadan sonra gerçek varış zeminine ulaşmadı.");return
             climbed+=1
+        if play.gates.has(gate_id) and (not await settle(play,q) or not await slide_towards(play,p,102)):
+            fail("Açılan hareketli kapıdan ters yönde yürünemedi.");return
         route_edges+=1
         linked[str(order([door["a"],door["b"]]))]=true
 

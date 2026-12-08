@@ -123,3 +123,18 @@ incele. Godot projesinde **T** tuşu yalnız tavan görselini gizler veya geri
 getirir; tavanın katı fizik yüzeyi, oda bağlantıları ve zemin değişmez.
 Bu görsel kesit, malzeme ve ışık tasarımı içindir; statik hesap veya
 aydınlatma standardı uygunluğu iddiası taşımaz.
+
+### Hareketli kapı kanatları
+
+Bir geçitte **Kapı kanadı tasarımını aç**. İki oda aynı kotta, net geçit
+95–130 cm aralığında olmalı. Açılış odası ve yüzey seç; o odada yükselen
+rampa, ikinci açılan kanat veya geçide yakın köşe eşyası olamaz. Oda
+kaldırılır veya geçit kapatılırsa ilgili kanat da taslaktan kaldırılır.
+Planı yeniden inceleyip önceki gibi onay izleriyle üret.
+
+Blender dosyasında kanadın gerçek menteşe ekseni ve **1–16. karelerde**
+açılma hareketi düzenlenebilir. Taşınabilir GLB kanadı kapalı başlangıç
+konumunda taşır. Godot sahnesi bu ağdan hareketli çarpışma gövdesini
+oluşturur. **F** ile yakındaki kanadı aç veya kapat. Karakter eşikte ya da
+açılış alanındaysa önce biraz geri çekil; kanat hareket ederken yürüme kısa
+süre durur. Kilit, kapı kırılması veya haricî giriş sistemi yoktur.

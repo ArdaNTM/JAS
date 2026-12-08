@@ -184,6 +184,8 @@ def main():
             print("Onaylı üretimden önce geçit ağını ve rotayı incele.")
             for room in rooms.rooms:print(f"{room.id}: {room.location} ({room.x}, {room.y}), {room.floor}, kot {room.elevation} cm")
             for door in rooms.doors:print(f"{door.a} ↔ {door.b}: {door.width_cm} cm")
+            for gate in rooms.swings:
+                print(f"Hareketli kapı: {gate.a} ↔ {gate.b}, {gate.toward} odasına açılır, {gate.finish}; başlangıçta kapalı.")
             print("Örnek rota: "+" → ".join(rooms.route))
             print("Öykü onay izi: "+digest(raw))
             print("Mekân onay izi: "+fingerprint)
