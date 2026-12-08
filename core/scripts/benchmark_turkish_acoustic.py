@@ -290,7 +290,7 @@ def _row(client, fixture, expected, wake, *, pace, live_reply=False, select=None
 
 def run(client, repeats: int, *, pace: bool = True, live_reply: bool = False, select=None) -> dict:
     if live_reply and select is None:
-        with exact_browser_selector() as shared_select:
+        with exact_browser_selector(native_live_brief=True) as shared_select:
             return run(client, repeats, pace=pace, live_reply=True, select=shared_select)
     _require_profile(client, live_reply=live_reply)
     positives = _LIVE_POSITIVE if live_reply else _POSITIVE
@@ -321,7 +321,7 @@ def run(client, repeats: int, *, pace: bool = True, live_reply: bool = False, se
         "llm_called": any("reply_stage" in row for row in rows),
         **({
             "model_residency_verified": False,
-            "speech_segment_policy": "production_browser_selector_v1",
+            "speech_segment_policy": "production_browser_selector_v2",
             "local_selector_roundtrip_included": True,
             "llm_request_attempted": any(row.get("live_request_attempted", False) for row in rows),
             "first_trial_tail_to_wav_received_ms": next((

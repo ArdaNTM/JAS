@@ -59,6 +59,12 @@ test("actual bridge streams bounded ordered live speech and never leaks queued a
   assert.equal(early.firstStreamSpeech("**Bu bir başlık. "), null);
   assert.equal(early.firstStreamSpeech("Burada bir http://ornek.test. "), null);
   assert.equal(early.firstStreamSpeech("Merhaba!"), null);
+  assert.equal(early.firstStreamSpeech("Evet. "), null);
+  assert.deepEqual(early.firstStreamSpeech("Evet. ", true), { text: "Evet.", consumed: 6 });
+  assert.deepEqual(early.firstStreamSpeech("HAYIR.  ", true), { text: "HAYIR.", consumed: 8 });
+  for (const ambiguous of ["Evet.", "Hayır...", "Hayır... ", "S. ", "No. ", "Bu sayı: 3. ", "Evet.4", "**Evet. "]) {
+    assert.equal(early.firstStreamSpeech(ambiguous, true), null, ambiguous);
+  }
   assert.equal(presentation.normalizeSpeechText("Harika 👍🏻! 🇹🇷"), "Harika!");
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });

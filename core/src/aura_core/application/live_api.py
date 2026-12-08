@@ -67,7 +67,7 @@ async def task_events(
         await websocket.close(code=1011, reason="Task events unavailable")
         return
     await websocket.accept()
-    stream = broker.stream()
+    stream = broker.stream(include_voice=False)
     pending = asyncio.create_task(anext(stream))
     receive = asyncio.create_task(websocket.receive())
     try:

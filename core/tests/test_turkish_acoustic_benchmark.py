@@ -105,6 +105,10 @@ def _server(monkeypatch, *, available=True, false_wake=False, bad_phrase=False, 
                     yield {"message": {"content": "Yağmur seste yavaşça uzar"}}
                 elif live in ("Evet.", "Misket.", "1."):
                     yield {"message": {"content": live}}
+                elif live == "brief":
+                    yield {"message": {"content": "Hayır. "}}
+                    assert first_sentence_spoken.wait(1), "Short answer did not reach session speech before its explanation"
+                    yield {"message": {"content": "O koşulda farklı çalışır."}}
                 else:
                     yield {"message": {"content": "Akşam güneşi yavaşça iner. "}}
                     assert first_sentence_spoken.wait(1), "First sentence did not reach actual session speech while NDJSON open"
@@ -243,23 +247,25 @@ def test_cli_without_separate_review_never_calls_endpoint():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Exact browser speech selector requires local Node")
-@pytest.mark.parametrize("mode", ["early", "fallback", "Evet.", "Misket.", "1."])
+@pytest.mark.parametrize("mode", ["early", "brief", "fallback", "Evet.", "Misket.", "1."])
 def test_acoustic_live_benchmark_routes_valid_turkish_turn_through_speech_event_stream(monkeypatch, mode):
     with _server(monkeypatch, live=mode) as (client, observed, app):
         report = bench.run(client, repeats=1, pace=False, live_reply=True)
         assert app.state.speech_session_manager.snapshot().state == "idle"
     assert report["failed_trials"] == 0
     assert report["schema_version"] == 3 and report["llm_called"] and report["llm_request_attempted"]
-    assert report["speech_segment_policy"] == "production_browser_selector_v1"
+    assert report["speech_segment_policy"] == "production_browser_selector_v2"
     if mode in ("Evet.", "Misket.", "1."):
         assert [o[1] for o in observed if o[0] == "reply_synth"] == [mode, mode]
+    if mode == "brief":
+        assert [o[1] for o in observed if o[0] == "reply_synth"] == ["Hayır.", "Hayır."]
     assert report["microphone_opened"] is report["speaker_first_audible_measured"] is False
     assert report["model_residency_verified"] is False
     assert sum(o[0] == "model" for o in observed) == sum(o[0] == "reply_synth" for o in observed) == 2
     assert report["first_trial_tail_to_wav_received_ms"] >= 0
     assert report["later_trials_tail_to_wav_received_ms"]["p50"] >= 0
     for row in report["trials"][-2:]:
-        assert row["reply_stage"]["speech_dispatched_before_ndjson_done"] is (mode == "early")
+        assert row["reply_stage"]["speech_dispatched_before_ndjson_done"] is (mode in ("early", "brief"))
         assert row["reply_stage"]["wav_signal_onset_ms"] == pytest.approx(20, abs=1)
         assert row["reply_stage"]["command_tail_to_wav_received_ms"] >= row["reply_stage"]["final_pcm_to_wav_received_ms"]
     printable = json.dumps(report, ensure_ascii=False)
@@ -288,10 +294,16 @@ def test_exact_mode_missing_node_does_not_attempt_a_provider_call(monkeypatch):
 @pytest.mark.skipif(shutil.which("node") is None, reason="Exact browser speech selector requires local Node")
 def test_exact_selector_preserves_short_final_and_defers_ambiguous_open_stream_prefix():
     from benchmark_browser_selection import exact_browser_selector
-    with exact_browser_selector() as select:
+    with exact_browser_selector() as legacy:
+        assert legacy("Evet. ") == ""
+        assert legacy("Evet. ", done=True) == "Evet."
+    with exact_browser_selector(native_live_brief=True) as select:
         for answer in ("Evet.", "Misket.", "1."):
             assert select(answer) == ""
             assert select(answer, done=True) == answer
+        assert select("Evet. ") == "Evet."
+        assert select("HAYIR. Devamı") == "HAYIR."
+        assert select("Hayır... ") == ""
         assert select("Uzman Dr. ") == ""
         assert select("Rakam 1. ") == ""
         assert select("**Başlık. ") == ""

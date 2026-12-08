@@ -6,18 +6,23 @@ import { ReplayAudioBufferDeadline } from "../src/voice/replayAudioPreparation.t
 import { playLocalReplay } from "../src/voice/replayPipeline.ts";
 import { createSceneGestureMotion } from "../src/spatial/sceneGestureMotion.ts";
 
-function fakeBrowser(t) {
+function fakeBrowser(t, initialState = "running") {
   const sources = [], analysers = [], frames = new Map(), energies = [], contexts = [];
-  let decodeHook, failNext = false, frameId = 0;
+  let decodeHook, resumeHook, failNext = false, frameId = 0;
+  let resumeCount = 0;
   const old = Object.fromEntries(["AudioContext", "window", "requestAnimationFrame", "cancelAnimationFrame"].map(k => [k, globalThis[k]]));
   globalThis.window = { dispatchEvent(event) { if (event.type === "aura:audio-energy") energies.push(event.detail); } };
   globalThis.requestAnimationFrame = callback => frames.set(++frameId, callback) && frameId;
   globalThis.cancelAnimationFrame = id => frames.delete(id);
   globalThis.AudioContext = class extends EventTarget {
-    state = "running";
+    state = initialState;
     destination = {};
     constructor() { super(); contexts.push(this); }
     setState(state) { this.state = state; this.dispatchEvent(new Event("statechange")); }
+    resume() {
+      resumeCount++;
+      return resumeHook ? resumeHook(this) : Promise.resolve().then(() => this.setState("running"));
+    }
     decodeAudioData(data) { return decodeHook ? decodeHook(data) : Promise.resolve({ duration: .5 }); }
     async close() { this.state = "closed"; }
     createBufferSource() {
@@ -49,6 +54,8 @@ function fakeBrowser(t) {
   return { sources, analysers, energies, frames, contexts,
     failStart: () => { failNext = true; },
     decode: hook => { decodeHook = hook; },
+    holdResume: hook => { resumeHook = hook; },
+    resumes: () => resumeCount,
   };
 }
 
@@ -294,8 +301,7 @@ test("replay does not launch a buffer in an already interrupted context", async 
   fake.contexts[0].setState("interrupted");
   await assert.rejects(player.enqueue(sample, () => assert.fail("unexpected start"), 1, { failOnInterruption: true }),
     error => error instanceof BrowserAudioInterrupted && error.message === "Tarayıcıdaki ses oynatma kesildi.");
-  assert.equal(fake.sources[0].started, false);
-  assert.equal(fake.sources[0].disconnected, 1);
+  assert.equal(fake.sources.length, 0, "interrupted context never allocates a source");
   await player.close();
 });
 
@@ -672,5 +678,66 @@ test("cut during decode discards the eventual old buffer but leaves the next req
   assert.equal(fake.sources[0].started, true);
   fake.sources[0].onended();
   await fresh;
+  await player.close();
+});
+
+test("gesture prepare and first buffer reuse one resume; the already-warm buffer starts without another resume", async t => {
+  const fake = fakeBrowser(t,"suspended");
+  let unlock, decodeCalls = 0;
+  fake.holdResume(context => new Promise(resolve => {
+    unlock = () => { context.setState("running"); resolve(); };
+  }));
+  fake.decode(() => { decodeCalls++; return Promise.resolve({ duration:.5 }); });
+  const player = new OrderedAudioPlayback();
+  const ready = player.prepare();
+  assert.equal(fake.resumes(),1,"resume is immediate in the gesture");
+  assert.equal(fake.sources.length,0,"preparation is silent");
+  const pending = player.enqueue(sample);
+  await flush();
+  assert.equal(fake.contexts.length,1);
+  assert.equal(fake.resumes(),1,"first clip joins pending preparation");
+  assert.equal(decodeCalls,0);
+  unlock();
+  await ready;
+  await flush();
+  assert.equal(decodeCalls,1);
+  fake.sources[0].onended();
+  await pending;
+  const next = player.enqueue(sample);
+  await flush();
+  assert.equal(fake.resumes(),1);
+  assert.equal(decodeCalls,2);
+  fake.sources[1].onended();
+  await next;
+  await player.close();
+});
+
+test("closed prewarm has no late sound or authority over another context; rejected resume is retryable", async t => {
+  const fake = fakeBrowser(t,"suspended");
+  const pending = [];
+  fake.holdResume(context => new Promise((resolve,reject) => pending.push({
+    allow() { if(context.state!=="closed")context.setState("running"); resolve(); }, fail:reject,
+  })));
+  const player = new OrderedAudioPlayback();
+  const old = player.prepare();
+  const oldRejection = assert.rejects(old,BrowserAudioInterrupted);
+  await player.close();
+  const next = player.prepare();
+  const nextRejection = assert.rejects(next,/output blocked/);
+  pending[0].allow();
+  await oldRejection;
+  assert.equal(fake.contexts.length,2);
+  assert.equal(fake.sources.length,0);
+  pending[1].fail(Error("output blocked"));
+  await nextRejection;
+  const retry = player.enqueue(sample);
+  await flush();
+  assert.equal(fake.contexts.length,2,"retry uses the current suspended context");
+  assert.equal(fake.resumes(),3);
+  pending[2].allow();
+  await flush();
+  assert.equal(fake.sources.length,1);
+  fake.sources[0].onended();
+  await retry;
   await player.close();
 });

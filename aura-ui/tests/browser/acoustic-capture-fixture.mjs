@@ -1,8 +1,8 @@
 /** Synthetic PCM and mute-only playback fixtures. Never request native devices. */
-export async function installSyntheticAcousticCapture(context, { simulateLateBatch = false } = {}) {
-  await context.addInitScript(({ simulateLateBatch = false }) => {
+export async function installSyntheticAcousticCapture(context, { simulateLateBatch = false, holdOutputResume = false } = {}) {
+  await context.addInitScript(({ simulateLateBatch = false, holdOutputResume = false }) => {
     window.__voice = {
-      captures: 0, closed: 0, aborts: [], events: [], frames: [], sources: 0, stoppedSources: 0, outputs: [],
+      captures: 0, closed: 0, outputContexts: 0, outputResumes: 0, outputCloses: 0, outputDecodes: 0, aborts: [], events: [], frames: [], sources: 0, stoppedSources: 0, outputs: [],
     };
     const stats = window.__voice;
     class FixtureEventSource {
@@ -15,7 +15,9 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
     class FixtureContext {
       constructor(options) {
         this.sampleRate = options?.sampleRate ?? 16000;
-        this.state = "running";
+        this.fixtureOutput = options?.sampleRate === undefined;
+        if (this.fixtureOutput) stats.outputContexts++;
+        this.state = this.fixtureOutput && holdOutputResume ? "suspended" : "running";
         this.currentTime = 0;
         this.destination = {};
         this.audioWorklet = { addModule: async () => {} };
@@ -24,7 +26,20 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
       createAnalyser() { return { connect() {}, disconnect() {}, frequencyBinCount: 512,
         getFloatTimeDomainData(out) { out.fill(0); }, getByteFrequencyData(out) { out.fill(0); } }; }
       createGain() { return { connect() {}, disconnect() {}, gain: { value: 1 } }; }
-      async decodeAudioData(data) { return { duration: 20, fixture: new Uint8Array(data)[0] }; }
+      resume() {
+        if (this.fixtureOutput) stats.outputResumes++;
+        if (!holdOutputResume || !this.fixtureOutput) { this.state = "running"; return Promise.resolve(); }
+        return new Promise(resolve => {
+          stats.releaseOutputResume = () => {
+            if (this.state !== "closed") this.state = "running";
+            resolve();
+          };
+        });
+      }
+      async decodeAudioData(data) {
+        if (this.fixtureOutput) stats.outputDecodes++;
+        return { duration: 20, fixture: new Uint8Array(data)[0] };
+      }
       createBufferSource() {
         return { connect() {}, disconnect() {}, playbackRate: { value: 1 },
           start() { stats.sources++; stats.outputs.push(this); stats.lastSyntheticSource = this.buffer.fixture; },
@@ -32,7 +47,7 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
       }
       addEventListener() {}
       removeEventListener() {}
-      async close() {}
+      async close() { this.state = "closed"; if (this.fixtureOutput) stats.outputCloses++; }
     }
     class FixtureNode {
       constructor() {
@@ -62,5 +77,5 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
       }
       return nativeFetch(input, init);
     };
-  }, { simulateLateBatch });
+  }, { simulateLateBatch, holdOutputResume });
 }

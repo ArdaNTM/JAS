@@ -274,7 +274,7 @@ async def iot_events(websocket: WebSocket, ticket: str = ""):
         await websocket.close(code=1008)
         return
     await websocket.accept()
-    stream = broker.stream()
+    stream = broker.stream(include_voice=False)
     pending = asyncio.create_task(anext(stream))
     receive = asyncio.create_task(websocket.receive())
     try:
