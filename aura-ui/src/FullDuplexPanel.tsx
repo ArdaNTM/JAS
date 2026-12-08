@@ -47,6 +47,14 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
     else void voice.start(false, true);
   }
 
+  function startAcousticConversation() {
+    if (voice.active || voice.starting || !voice.eventConnected || conversationStartBlocked || replayActive
+      || !outputEnabled || readiness?.local_acoustic_conversation_available !== true) return;
+    if (!window.confirm("Kulaklıkla kullan. Mikrofon bu oturumda yerelde açık kalır. Yalnız Hey AURA’dan sonra tamamlanan cümle sohbet olarak gönderilir; görev çalışmaz. Başlatılsın mı?")) return;
+    setWakeConsent(false);
+    void voice.startAcousticConversation();
+  }
+
   return (
     <section className="mx-auto mt-6 w-full max-w-5xl rounded border border-cyan-950/80 bg-slate-950/70 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -77,6 +85,10 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
           ) : (<>
             <button type="button" disabled={!voice.eventConnected || voice.starting || conversationStartBlocked || replayActive}
               onClick={() => startConversation()} className="astral-pill">Karşılıklı sohbet başlat</button>
+            {readiness?.local_acoustic_conversation_available === true && (
+              <button type="button" disabled={!voice.eventConnected || voice.starting || conversationStartBlocked || replayActive || !outputEnabled}
+                onClick={startAcousticConversation} className="astral-pill">Hey AURA ile Türkçe sohbet başlat</button>
+            )}
             <button type="button" disabled={!voice.eventConnected || voice.starting || conversationStartBlocked || replayActive}
               onClick={() => startConversation(true)} className="astral-pill">Kulaklıkla araya girme (deneme)</button>
             <button type="button" disabled={!voice.eventConnected || voice.starting || conversationStartBlocked || replayActive || (readiness?.sherpa_onnx.enabled && (!readiness.sherpa_onnx.available || !wakeConsent))}
@@ -93,7 +105,9 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
       </div>
 
       {!outputEnabled && <p role="status" className="mt-2 text-xs text-cyan-100">
-        Yanıt sesi kapalı. Metin yanıtları devam eder. Mikrofonun durumu değişmedi.
+        {voice.active
+          ? "Yanıt sesi kapalı. Metin yanıtları devam eder. Mikrofonun durumu değişmedi."
+          : "Yanıt sesi kapalı. Mikrofon kapalı."}
       </p>}
       <div role="status" aria-live="polite" className="mt-3 border-l border-cyan-800 pl-3 text-[10px] leading-5 text-slate-400">
         {voice.message}

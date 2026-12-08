@@ -6,6 +6,7 @@ export type ChatTurn = {
   content: string;
   source?: string;
   conversation?: boolean;
+  acousticSessionId?: string;
   approvalId?: string | null;
   reviewAvailable?: boolean;
 };
@@ -23,6 +24,8 @@ function MarkdownContent({ text }: { text: string }): ReactNode {
 }
 
 export default function ChatTranscript({ turns }: { turns: ChatTurn[] }) {
+  // Defense in depth: no caller can accidentally render private acoustic text.
+  turns = turns.filter(turn => !turn.acousticSessionId);
   return (
     <section aria-label="Asistan sohbet geçmişi" className="mt-8 w-full max-w-3xl rounded-xl border border-cyan-950/80 bg-slate-950/70 p-4">
       <h2 className="mb-3 text-[10px] font-bold tracking-widest text-cyan-400">AURA · SOHBET</h2>

@@ -74,7 +74,7 @@ function decodeBase64(value: string, mimeType: string): Blob {
 }
 
 export function useFullDuplexAura(
-  onTranscript: (text: string, conversation: boolean) => void,
+  onTranscript: (text: string, conversation: boolean, source?: "acoustic") => boolean | void,
   onSpeechState?: (state: "listening" | "speaking" | "idle" | "error") => void,
   onOpenAddressedComposer?: () => boolean,
 ) {
@@ -126,6 +126,10 @@ export function useFullDuplexAura(
   const bargeInSentRef = useRef(false);
   const processingRef = useRef(false);
   const speakingRef = useRef(false);
+  const acousticEchoUntil = useRef(0);
+  const acousticCapture = useRef(false);
+  const acousticOpening = useRef(false);
+  const acousticCutEpoch = useRef(0);
   const playerRef = useRef<HTMLAudioElement | null>(null);
   const orderedPlaybackRef = useRef<OrderedAudioPlayback | null>(null);
   const onTranscriptRef = useRef(onTranscript);
@@ -152,6 +156,7 @@ export function useFullDuplexAura(
       player.src = "";
       playerRef.current = null;
     }
+    if (speakingRef.current) acousticEchoUntil.current = performance.now() + 450;
     speakingRef.current = false;
     setSpeaking(false);
     onSpeechStateRef.current?.("listening");
@@ -219,14 +224,24 @@ export function useFullDuplexAura(
   }, [stopPlayer]);
 
   const setOutputEnabled = useCallback((enabled: boolean) => {
-    if (outputGate.current.setEnabled(enabled) && !enabled) void interrupt(false);
+    if (outputGate.current.setEnabled(enabled) && !enabled) {
+      if (acousticCapture.current || acousticOpening.current) {
+        void stopCurrentRef.current();
+        setMessage("Yanıt sesi kapandı; akustik sohbet durduruldu.");
+      } else void interrupt(false);
+    }
   }, [interrupt]);
 
   const interruptAndListen = useCallback(async () => {
     if (!conversationRef.current || !sessionIdRef.current) return;
     manualPlaybackBlocked.current = true;
     conversationQuietUntil.current = Math.max(conversationQuietUntil.current, performance.now() + 350);
-    setMessage("Ses kesildi. Mikrofon açık; sıradaki cümleni söyle.");
+    if (acousticCapture.current) {
+      acousticCutEpoch.current += 1;
+      acousticEchoUntil.current = Math.max(acousticEchoUntil.current, performance.now() + 450);
+      setWakeDetected(false);
+      setMessage("Ses kesildi. Bir an duraklayıp Hey AURA de.");
+    } else setMessage("Ses kesildi. Mikrofon açık; sıradaki cümleni söyle.");
     await interrupt();
   }, [interrupt]);
 
@@ -247,6 +262,11 @@ export function useFullDuplexAura(
       const wasReady = voiceEventsReady.current;
       voiceEventsReady.current = false;
       setEventConnected(false);
+      if (acousticCapture.current || acousticOpening.current) {
+        void stopCurrentRef.current();
+        setMessage("Ses bağlantısı kesildi; akustik sohbet durduruldu.");
+        return;
+      }
       // A missed remote stop or late synthesis cannot cross a disconnected stream.
       // Keep local capture and the explicitly authorized session running.
       if (wasReady && sessionIdRef.current) stopPlayer();
@@ -313,12 +333,14 @@ export function useFullDuplexAura(
         }, 1, { shouldStart: isCurrent, guardReplyPlayback: true }).then(() => {
           release();
           if (!isCurrent()) return;
+          acousticEchoUntil.current = performance.now() + 450;
           speakingRef.current = false;
           setSpeaking(false);
           onSpeechStateRef.current?.("listening");
         }, () => {
           release();
           if (!isCurrent()) return;
+          acousticEchoUntil.current = performance.now() + 450;
           speakingRef.current = false;
           setSpeaking(false);
           setBrowserAudioScheduling(null);
@@ -353,7 +375,7 @@ export function useFullDuplexAura(
   }, [stopPlayer]);
 
   const stopCurrentRef = useRef<() => Promise<void>>(async () => {});
-  const start = useCallback(async (wakeMode: false | "sherpa" | "transcript" = false, autoConversation = false, confirmedHeadset = false) => {
+  const start = useCallback(async (wakeMode: false | "sherpa" | "transcript" = false, autoConversation = false, confirmedHeadset = false, acousticConversation = false) => {
     if (sessionIdRef.current || startingRef.current) return;
     let createdSessionId: string | null = null;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
@@ -380,13 +402,22 @@ export function useFullDuplexAura(
     } };
     const isStarting = () => startingRef.current === attempt;
     startingRef.current = attempt;
+    acousticOpening.current = acousticConversation;
     setStarting(true);
     try {
+      if (acousticConversation && (!voiceEventsReady.current || !outputGate.current.enabled())) {
+        throw new LocalVoiceStartError("Akustik sohbet için yerel ses bağlantısı ve yanıt sesi açık olmalı.");
+      }
       if (confirmedHeadset && (!autoConversation || wakeMode !== false || !isHeadsetLoopback(window.location.href, API_BASE))) {
         throw new LocalVoiceStartError("Kulaklıkla araya girme yalnızca karşılıklı yerel sohbette kullanılabilir.");
       }
       const health = await getVoiceReadiness();
       if (!isStarting()) return;
+      if (acousticConversation && (wakeMode !== "sherpa" || autoConversation || confirmedHeadset
+        || health.local_acoustic_conversation_available !== true || health.sherpa_onnx.asr_language !== "tr-TR"
+        || health.sherpa_onnx.wake_phrase !== "Hey AURA")) {
+        throw new LocalVoiceStartError("Yerel Türkçe akustik sohbet bu kurulumda hazır değil.");
+      }
       if (autoConversation && (wakeMode !== false || health.local_conversation_available !== true || health.sherpa_onnx.enabled)) {
         throw new LocalVoiceStartError("Karşılıklı sohbet için yerel Ollama ve standart ses oturumu gerekir.");
       }
@@ -419,14 +450,19 @@ export function useFullDuplexAura(
       setTranscriptWakeActive(false);
       const id = crypto.randomUUID();
       createdSessionId = id;
-      await postJson("/api/speech/sessions", { session_id: id, confirmed: true });
+      const acknowledged = await postJson<{ session_id?: string; acoustic_chat?: boolean }>(
+        "/api/speech/sessions", { session_id: id, confirmed: true, ...(acousticConversation ? { acoustic_chat: true } : {}) },
+      );
       coreAcknowledged = true;
+      if (acousticConversation && (acknowledged.session_id !== id || acknowledged.acoustic_chat !== true)) {
+        throw new LocalVoiceStartError("Yerel çekirdek Türkçe akustik sohbeti doğrulamadı.");
+      }
       if (!isStarting()) return;
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       });
       if (!isStarting()) return;
-      if (confirmedHeadset && stream.getAudioTracks?.()[0]?.getSettings?.().echoCancellation !== true) {
+      if ((confirmedHeadset || acousticConversation) && stream.getAudioTracks?.()[0]?.getSettings?.().echoCancellation !== true) {
         throw new LocalVoiceStartError("Kulaklık modu için tarayıcının yankı engellemeyi doğrulaması gerekir.");
       }
       // Explicitly require 16 kHz in PCM mode; never mislabel device PCM as 16k.
@@ -458,6 +494,8 @@ export function useFullDuplexAura(
         const echoCancellation = stream.getAudioTracks?.()[0]?.getSettings?.().echoCancellation === true;
         let pcmRetired = false;
         let wakeAccepted = false;
+        let unsafeWake = false;
+        let resetEpoch = acousticCutEpoch.current;
         let lastFrameAt: number | null = null;
         const currentCapture = () => !pcmRetired && sessionIdRef.current === id && pcmModeRef.current;
         const retire = () => {
@@ -466,6 +504,18 @@ export function useFullDuplexAura(
           // stop() retires the identity and releases tracks before any await.
           void stopCurrentRef.current();
           setMessage("Mikrofon akışı kesildi. Eksik ses gönderilmedi; yeniden başlatabilirsin.");
+        };
+        const discardTurn = async () => {
+          wakeAccepted = false;
+          unsafeWake = false;
+          setWakeDetected(false);
+          setTranscript("");
+          const reply = await postJson<{ session_id: string; discarded: boolean }>(
+            "/api/speech/sessions/pcm", { session_id: id, confirmed: true, discard: true }, controller.signal,
+          );
+          if (!currentCapture()) return false;
+          if (reply.session_id !== id || reply.discarded !== true) { retire(); return false; }
+          return true;
         };
         node.onprocessorerror = retire;
         node.port.onmessage = (event: MessageEvent<{ frames?: ArrayBuffer; end?: boolean; captureFault?: boolean }>) => {
@@ -479,6 +529,9 @@ export function useFullDuplexAura(
             return;
           }
           lastFrameAt = now;
+          const frameCutEpoch = acousticCutEpoch.current;
+          const possiblePlaybackEcho = acousticConversation
+            && (speakingRef.current || now < acousticEchoUntil.current);
           const bytes = new Uint8Array(frame.frames);
           let binary = "";
           for (let offset = 0; offset < bytes.length; offset += 4096) {
@@ -488,27 +541,48 @@ export function useFullDuplexAura(
           pcmPending++;
           pcmQueue = pcmQueue.then(async () => {
             if (!currentCapture()) return;
+            if (acousticConversation && resetEpoch !== acousticCutEpoch.current) {
+              resetEpoch = acousticCutEpoch.current;
+              if (!await discardTurn()) return;
+            }
+            if (acousticConversation && frameCutEpoch !== acousticCutEpoch.current) return;
             const result = await postJson<{
               wake_detected: boolean; transcript: string; listening: boolean; complete: boolean;
             }>("/api/speech/sessions/pcm", {
               session_id: id, pcm_base64: encoded, end: frame.end,
             }, controller.signal);
-            if (!currentCapture()) return;
+            if (!currentCapture() || (acousticConversation && frameCutEpoch !== acousticCutEpoch.current)) return;
             if (result.complete !== frame.end) {
               retire();
               return;
             }
+            if (acousticConversation && wakeAccepted && possiblePlaybackEcho) unsafeWake = true;
             if (result.wake_detected === true) {
               wakeAccepted = true;
               setWakeDetected(true);
+              if (acousticConversation) unsafeWake = unsafeWake || possiblePlaybackEcho || speakingRef.current;
               if (echoCancellation && speakingRef.current) void interrupt(true, id);
               setMessage("Uyandırma algılandı. Henüz komut gönderilmedi.");
             }
             if (frame.end) {
               const reviewed = wakeAccepted ? readLocalVoiceTurn(result.transcript) : "";
+              if (acousticConversation && unsafeWake) {
+                if (await discardTurn()) setMessage("Yanıt sesiyle çakışan sözler gönderilmedi. Bir an duraklayıp Hey AURA de.");
+                return;
+              }
               wakeAccepted = !reviewed && result.listening === true && wakeAccepted;
               setWakeDetected(wakeAccepted);
-              if (reviewed) {
+              if (reviewed && acousticConversation) {
+                setTranscript("");
+                if (reviewed.length > 4000) {
+                  setMessage("Sesli mesaj çok uzun. Kısaltıp Hey AURA diye yeniden başla.");
+                } else {
+                  const accepted = onTranscriptRef.current(reviewed, true, "acoustic");
+                  setMessage(accepted === false
+                    ? "Önceki yanıt tamamlanmadı; bu sözler gönderilmedi."
+                    : "Türkçe sohbet yanıtı hazırlanıyor.");
+                }
+              } else if (reviewed) {
                 setTranscript(reviewed);
                 onTranscriptRef.current(reviewed, false);
                 setMessage("Ses metni incelemeye hazır. Henüz gönderilmedi.");
@@ -516,6 +590,7 @@ export function useFullDuplexAura(
             } else if (result.listening !== true && wakeAccepted) {
               // Expiry returned by the local acoustic provider invalidates our mirror.
               wakeAccepted = false;
+              unsafeWake = false;
               setWakeDetected(false);
             }
           }).catch(retire).finally(() => {
@@ -535,13 +610,16 @@ export function useFullDuplexAura(
       createdSessionId = null;
       stream = null;
       openingContext = null;
-      conversationRef.current = autoConversation;
+      acousticCapture.current = acousticConversation;
+      conversationRef.current = autoConversation || acousticConversation;
       manualPlaybackBlocked.current = false;
       conversationQuietUntil.current = 0;
-      setConversationActive(autoConversation);
+      setConversationActive(autoConversation || acousticConversation);
       setActive(true);
       setTranscriptWakeActive(transcriptWakeEnabled);
-      setMessage(transcriptWakeEnabled
+      setMessage(acousticConversation
+        ? "Akustik Türkçe sohbet açık. Hey AURA de, sonra konuş."
+        : transcriptWakeEnabled
         ? "YEREL METİN TABANLI UYANDIRMA: HEY AURA DE, SONRA DURAKLA."
         : confirmedHeadset ? "Kulaklık sohbeti açık. Yanıtı konuşarak kesebilir, ardından Hey AURA diyebilirsin."
         : autoConversation ? "Karşılıklı sohbet açık. Mikrofon dinliyor."
@@ -742,6 +820,7 @@ export function useFullDuplexAura(
       closeProvisionalSession();
       if (isStarting()) {
         startingRef.current = null;
+        acousticOpening.current = false;
         setStarting(false);
       }
     }
@@ -749,6 +828,8 @@ export function useFullDuplexAura(
 
   const stop = useCallback(async () => {
     const opening = startingRef.current;
+    acousticOpening.current = false;
+    acousticCapture.current = false;
     if (opening && !sessionIdRef.current) {
       startingRef.current = null;
       opening.release();
@@ -906,6 +987,8 @@ export function useFullDuplexAura(
     // resources, including a synchronous final MediaRecorder event.
     const id = sessionIdRef.current;
     sessionIdRef.current = null;
+    acousticOpening.current = false;
+    acousticCapture.current = false;
     conversationRef.current = false;
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
     frameRef.current = null;
@@ -950,7 +1033,7 @@ export function useFullDuplexAura(
     active, busy, conversationActive, starting, eventConnected, message, notices, sessionId, speaking, amplitudeRef, wakeDetected, transcriptWakeActive, operationalNotice,
     // Both consented wake providers share the same visible standby state.
     waitingForWake: active && !wakeDetected && (transcriptWakeActive || pcmModeRef.current),
-    transcript, captureTiming, browserAudioScheduling, deliveryAudioPreparationMs, vision, start, stop, speak, speakNotice, describeScreen, interrupt, interruptAndListen, setOutputEnabled,
+    transcript, captureTiming, browserAudioScheduling, deliveryAudioPreparationMs, vision, start, startAcousticConversation: () => start("sherpa", false, false, true), stop, speak, speakNotice, describeScreen, interrupt, interruptAndListen, setOutputEnabled,
     autonomyState, autonomyResult, runGovernedGoal,
   };
 }

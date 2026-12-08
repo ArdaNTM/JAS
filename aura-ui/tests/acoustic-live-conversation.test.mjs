@@ -1,0 +1,182 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { mountVoice, flush } from "./local-voice-hook-fixture.mjs";
+
+const frame = (end = false) => ({ data: { frames: new Float32Array(1600).fill(.1).buffer, end } });
+async function caseFrame(ui, result, end = false) {
+  const local = ui.holdPcm();
+  ui.worklets.at(-1).port.onmessage(frame(end));
+  await flush();
+  local.resolve(result);
+  await flush();
+}
+
+test("actual hook requires independent acoustic readiness and Core acknowledgement before microphone", async () => {
+  for (const [options, expectedCapture] of [
+    [{ sherpa: true }, [0, 0, 0]],
+    [{ sherpa: true, acousticConversation: true, acousticAcknowledged: false }, [0, 0, 0]],
+    [{ sherpa: true, acousticConversation: true, echoCancellation: false }, [1, 1, 0]],
+  ]) {
+    const ui = mountVoice(options);
+    try {
+      ui.stream.onopen();
+      await ui.render().startAcousticConversation();
+      assert.equal(ui.render().active, false);
+      assert.deepEqual(ui.capture(), expectedCapture);
+    } finally { ui.dispose(); }
+  }
+});
+
+test("woken final text only reaches the live conversation callback; unarmed, partial and stopped speech do not", async () => {
+  const turns = [];
+  const ui = mountVoice({ sherpa: true, acousticConversation: true, echoCancellation: true,
+    onTranscript: (...args) => { turns.push(args); return true; } });
+  try {
+    ui.stream.onopen();
+    await ui.render().startAcousticConversation();
+    assert.equal(ui.render().conversationActive, true);
+    assert.deepEqual(ui.capture(), [1, 0, 0]);
+    const start = ui.requests.find(r => r.path.endsWith("/sessions"));
+    assert.deepEqual(start.body, { session_id: ui.render().sessionId, acoustic_chat: true, confirmed: true });
+    await caseFrame(ui, { transcript: "Ortamda söyledim" }, true);
+    await caseFrame(ui, { wake_detected: true, listening: true, transcript: "yarım metin" });
+    await caseFrame(ui, { listening: true, transcript: "" }, true); // wake phrase alone
+    assert.deepEqual(turns, []);
+    await caseFrame(ui, { transcript: "Merhaba, nasılsın?" }, true);
+    assert.deepEqual(turns, [["Merhaba, nasılsın?", true, "acoustic"]]);
+    assert.equal(ui.render().transcript, "");
+    assert.equal(ui.render().waitingForWake, true);
+    await caseFrame(ui, { transcript: "İkinci, izinsiz tur" }, true);
+    const late = ui.holdPcm();
+    ui.worklets[0].port.onmessage(frame(true));
+    await flush();
+    await ui.render().stop();
+    late.resolve({ wake_detected: true, transcript: "Eski oturum" });
+    await flush();
+    assert.equal(turns.length, 1);
+    assert.deepEqual(ui.capture(), [1, 1, 1]);
+  } finally { ui.dispose(); }
+});
+
+test("a delayed acoustic wake can cut feedback but echoed text is discarded before a new wake", async () => {
+  let now = 100;
+  const turns = [];
+  const ui = mountVoice({
+    sherpa: true, acousticConversation: true, echoCancellation: true, clock: { now: () => now },
+    onTranscript: (...args) => { turns.push(args); },
+  });
+  try {
+    ui.stream.onopen();
+    await ui.render().startAcousticConversation();
+    assert.equal(await ui.render().speak("AURA konuşuyor"), true);
+    ui.event(ui.speaks()[0].body);
+    ui.buffers[0].scheduled(null);
+    await caseFrame(ui, { wake_detected: true, listening: true });
+    assert.equal(ui.requests.filter(r => r.path.endsWith("/interrupt")).length, 1);
+    now += 500;
+    await caseFrame(ui, { transcript: "AURA'nın yankısı" }, true);
+    assert.deepEqual(turns, []);
+    assert.equal(ui.requests.filter(r => r.body?.discard === true).length, 1);
+    assert.equal(ui.render().waitingForWake, true);
+    await caseFrame(ui, { transcript: "Yeniden uyanmadan olmaz" }, true);
+    assert.deepEqual(turns, []);
+    await caseFrame(ui, { wake_detected: true, listening: true });
+    await caseFrame(ui, { transcript: "Bu kez gerçekten sana söyledim." }, true);
+    assert.deepEqual(turns, [["Bu kez gerçekten sana söyledim.", true, "acoustic"]]);
+    assert.equal(ui.render().transcript, "");
+    assert.deepEqual(ui.capture(), [1, 0, 0]);
+  } finally { ui.dispose(); }
+});
+
+test("app binds acoustic conversation only to the local chat path and never stages a busy acoustic draft", () => {
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const panel = readFileSync(new URL("../src/FullDuplexPanel.tsx", import.meta.url), "utf8");
+  assert.match(app, /if \(source === "acoustic"\) return sendConversation\(directive, "live", true\);[\s\S]*?stageTranscript\(directive, "full-duplex"\)/);
+  assert.match(panel, /function startAcousticConversation\(\)[\s\S]*?window\.confirm\([\s\S]*?voice\.startAcousticConversation\(\)/);
+});
+
+test("acoustic session will not start muted, and mute/reconnect/provider failure all retire pending speech", async () => {
+  for (const fail of ["mute", "event-link", "provider", "manual"]) {
+    const turns = [];
+    const ui = mountVoice({ sherpa: true, acousticConversation: true, echoCancellation: true,
+      onTranscript: (...args) => { turns.push(args); } });
+    try {
+      await ui.render().startAcousticConversation(); // no event connection
+      assert.equal(ui.capture()[0], 0);
+      ui.stream.onopen();
+      ui.render().setOutputEnabled(false);
+      await ui.render().startAcousticConversation();
+      assert.equal(ui.capture()[0], 0);
+      ui.render().setOutputEnabled(true);
+      await ui.render().startAcousticConversation();
+      await caseFrame(ui, { wake_detected: true, listening: true });
+      const late = ui.holdPcm();
+      ui.worklets[0].port.onmessage(frame(true));
+      await flush();
+      if (fail === "mute") ui.render().setOutputEnabled(false);
+      if (fail === "event-link") ui.stream.onerror();
+      if (fail === "manual") await ui.render().interruptAndListen();
+      if (fail === "provider") late.reject(new Error("provider down"));
+      else late.resolve({ transcript: "Geciken akustik metin" });
+      await flush();
+      assert.deepEqual(turns, []);
+      assert.equal(ui.render().active, fail === "manual");
+      if (fail === "manual") {
+        await caseFrame(ui, { transcript: "Uyanmadan söylenen metin" }, true);
+        assert.equal(ui.requests.filter(r => r.body?.discard === true).length, 1);
+        assert.deepEqual(turns, []);
+      }
+      if (fail === "event-link") {
+        ui.stream.onopen();
+        assert.equal(ui.render().active, false);
+        assert.deepEqual(ui.capture(), [1, 1, 1]);
+      }
+    } finally { ui.dispose(); }
+  }
+});
+
+test("acoustic context close during pending acknowledgement cannot acquire mic; a busy accepted turn makes no draft", async () => {
+  const ui = mountVoice({ sherpa: true, acousticConversation: true, echoCancellation: true,
+    onTranscript: () => false });
+  try {
+    ui.stream.onopen();
+    const pending = ui.holdStartPost();
+    const start = ui.render().startAcousticConversation();
+    await flush();
+    ui.stream.onerror();
+    pending.resolve();
+    await start;
+    assert.deepEqual(ui.capture(), [0, 0, 0]);
+    assert.equal(ui.requests.filter(r => r.method === "DELETE").length, 1);
+    ui.stream.onopen();
+    await ui.render().startAcousticConversation();
+    await caseFrame(ui, { wake_detected: true, listening: true });
+    await caseFrame(ui, { transcript: "Yanıt meşgul" }, true);
+    assert.equal(ui.render().transcript, "");
+    assert.match(ui.render().message, /bu sözler gönderilmedi/);
+  } finally { ui.dispose(); }
+});
+
+test("acoustic text stays out of rendered history, subtitles and unrelated turn context", async () => {
+  const { createServer } = await import("vite");
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: "custom" });
+  try {
+    const { default: ChatTranscript } = await server.ssrLoadModule("/src/components/ChatTranscript.tsx");
+    const html = renderToStaticMarkup(createElement(ChatTranscript, { turns: [
+      { id: "p1", role: "user", content: "Gizli akustik söz", acousticSessionId: "s1" },
+      { id: "p2", role: "assistant", content: "Gizli akustik yanıt", acousticSessionId: "s1" },
+      { id: "written", role: "user", content: "Yazılı ve görünür" },
+    ] }));
+    assert.match(html, /Yazılı ve görünür/);
+    assert.doesNotMatch(html, /Gizli akustik/);
+    const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+    assert.match(app, /<ChatTranscript turns=\{visibleChatHistory\}/);
+    assert.match(app, /latestReply = \[\.\.\.visibleChatHistory\]/);
+    assert.match(app, /chatHistory\.filter\(turn => turn\.acousticSessionId === acousticSessionId\)\s*:\s*visibleChatHistory/);
+    assert.match(app, /!turn\.acousticSessionId \|\| turn\.acousticSessionId === id/);
+    assert.doesNotMatch(app, /setAssistantHistory\(chatHistory\.filter/);
+  } finally { await server.close(); }
+});

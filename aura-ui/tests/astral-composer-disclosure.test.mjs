@@ -17,3 +17,17 @@ test("capture controls stay outside the disclosure and jobs still use explicit s
   const functions = app.slice(app.indexOf("  function openComposer()"), app.indexOf("  }, [composerOpen]);"));
   assert.doesNotMatch(functions, /setChatDraft|setCommand|handleSubmit|getUserMedia|\.start\(/);
 });
+
+test("home puts local draft imports behind task mode; active scene controls stay outside", () => {
+  const panelStart = app.indexOf('id="aura-text-panel"');
+  const panelEnd = app.indexOf('aria-label="Yerel mikrofon denetimleri"', panelStart);
+  const panel = app.slice(panelStart, panelEnd);
+  assert.match(panel, /!hologramTarget && <section className="astral-local-projects"/);
+  assert.match(panel, /aria-label="Yerel 3B taslakları" hidden=\{composerMode !== "task"\}/);
+  assert.match(panel, /<LocalToyRobotProject history=\{null\}.*onOpen=\{openToyRobotProject\}/);
+  assert.match(panel, /<LocalLampProject history=\{null\}.*onApply=\{openLampProject\}/);
+  const footer = app.slice(app.indexOf('<footer className="astral-bottom">'), panelStart);
+  assert.match(footer, /hologramTarget && hologramModelId === "toy-robot-v1" && toyRobotHistory/);
+  assert.match(footer, /hologramTarget && hologramModelId === "lamp-v1" && lampHistory/);
+  assert.doesNotMatch(footer, /<Local(?:ToyRobot|Lamp)Project history=\{null\}/);
+});

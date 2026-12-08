@@ -286,6 +286,8 @@ export default function App() {
   const [micEnergy, setMicEnergy] = useState(0);
   const executionRef = useRef(false);
   const [chatHistory, setChatHistory] = useState<ChatTurn[]>([]);
+  const visibleChatHistory = useMemo(() => chatHistory.filter(turn => !turn.acousticSessionId), [chatHistory]);
+  const privateReplySessionRef = useRef<string | null>(null);
   const [assistantHistory, setAssistantHistory] = useState<Array<{role: "user" | "assistant"; content: string}>>([]);
   const activeReplyId = useRef<string | null>(null);
   const visibleReplyProbeRef = useRef<ConversationReplyProbe | undefined>(undefined);
@@ -412,7 +414,8 @@ export default function App() {
   const continuousVoice = useContinuousAuraVoice((directive) => stageTranscript(directive, "continuous"));
 
   const fullDuplex = useFullDuplexAura(
-    (directive, liveConversation) => {
+    (directive, liveConversation, source) => {
+      if (source === "acoustic") return sendConversation(directive, "live", true);
       if ((!liveConversation || !sendConversation(directive, "live"))) {
         stageTranscript(directive, "full-duplex");
       }
@@ -430,6 +433,20 @@ export default function App() {
       return true;
     },
   );
+
+  useEffect(() => {
+    const id = fullDuplex.sessionId;
+    setChatHistory(turns => {
+      const current = turns.filter(turn => !turn.acousticSessionId || turn.acousticSessionId === id);
+      return current.length === turns.length ? turns : current;
+    });
+    if (privateReplySessionRef.current && privateReplySessionRef.current !== id) {
+      privateReplySessionRef.current = null;
+      activeReplyId.current = null;
+      setAssistantHistory([]);
+      setAssistantDirective("");
+    }
+  }, [fullDuplex.sessionId]);
 
   const validReplyProbe = fullDuplex.conversationActive && replyProbe?.sessionId === fullDuplex.sessionId
     && replyProbe?.replyId === activeReplyId.current ? replyProbe : undefined;
@@ -561,12 +578,13 @@ export default function App() {
 
     if (!text || executionRef.current || sessionBusy || systemState !== "idle") return;
     executionRef.current = true;
+    privateReplySessionRef.current = null;
     setConversationOnly(false);
     setLocalSceneStatus("");
     setHologramTarget("");
     setLampHistory(null);
     setToyRobotHistory(null);
-    setAssistantHistory(chatHistory.filter((turn) =>
+    setAssistantHistory(visibleChatHistory.filter((turn) =>
       (turn.role === "user" || turn.role === "assistant") && turn.content.trim()
     ).slice(-8).map((turn) => ({ role: turn.role as "user" | "assistant", content: turn.content.slice(0, 4000) })));
     setChatHistory((current) => [...current, { id: makeId(), role: "user" as const, content: text }].slice(-40));
@@ -869,11 +887,16 @@ export default function App() {
     } finally { executionRef.current = false; }
   }
 
-  function sendConversation(text: string, origin: "typed" | "live" = "typed"): boolean {
+  function sendConversation(text: string, origin: "typed" | "live" = "typed", acoustic = false): boolean {
+    const acousticSessionId = acoustic ? fullDuplex.sessionId : undefined;
+    if (acoustic && !acousticSessionId) return false;
     if (blocked || conversationPending.current || !text.trim() || text.length > 4000) return false;
     const acceptedAt = performance.now();
     conversationPending.current = true;
-    const history = chatHistory.filter(turn => turn.conversation && turn.role !== "tool" && turn.content.trim())
+    privateReplySessionRef.current = acousticSessionId ?? null;
+    const history = (acousticSessionId
+      ? chatHistory.filter(turn => turn.acousticSessionId === acousticSessionId)
+      : visibleChatHistory).filter(turn => turn.conversation && turn.role !== "tool" && turn.content.trim())
       .slice(-8).map(turn => ({ role: turn.role as "user" | "assistant", content: turn.content.slice(0, 4000) }));
     const replyId = makeId();
     activeReplyId.current = replyId;
@@ -881,10 +904,18 @@ export default function App() {
     setReplyProbe(origin === "live" && fullDuplex.sessionId
       ? { replyId, sessionId: fullDuplex.sessionId, acceptedAt } : undefined);
     setAssistantHistory(history);
-    setChatHistory(current => [...current,
-      { id: makeId(), role: "user" as const, content: text, conversation: true },
-      { id: replyId, role: "assistant" as const, content: "", source: "Ollama · yerel sohbet", conversation: true },
-    ].slice(-40));
+    setChatHistory(current => {
+      const turns: ChatTurn[] = [...current,
+        { id: makeId(), role: "user", content: text, conversation: true, ...(acousticSessionId ? { acousticSessionId } : {}) },
+        { id: replyId, role: "assistant", content: "", source: "Ollama · yerel sohbet", conversation: true, ...(acousticSessionId ? { acousticSessionId } : {}) },
+      ];
+      if (!acousticSessionId) return turns.slice(-40);
+      // Private conversation must not evict ordinary written chat.
+      return [
+        ...turns.filter(turn => !turn.acousticSessionId).slice(-40),
+        ...turns.filter(turn => turn.acousticSessionId === acousticSessionId).slice(-4),
+      ];
+    });
     // No planner or task submission; preserve any active 3B scene.
     setResearchOutput(null);
     setError(null);
@@ -1185,7 +1216,7 @@ export default function App() {
       (status ?? "").toLowerCase()
     );
 
-  const latestReply = [...chatHistory].reverse().find(turn => turn.role === "assistant");
+  const latestReply = [...visibleChatHistory].reverse().find(turn => turn.role === "assistant");
   const stackedVoiceSource = useRef<ReviewedTranscript | null>(null);
   useLayoutEffect(() => {
     stackedVoiceSource.current = !drawer && !blocked ? voiceReview : null;
@@ -1302,9 +1333,10 @@ export default function App() {
   }
   function inspectPart(part: string) {
     if (blocked || !hologramTarget) return;
+    privateReplySessionRef.current = null;
     const title = hologramModelId === "toy-robot-v1" && toyDesign ? toyRobotTitle(toyDesign) : hologramTarget;
     const text = title + " — " + part + " bölümünü açıkla; araştırma kanıtı ile temsili geometrinin farkını belirt.";
-    setAssistantHistory(chatHistory.filter(turn => (turn.role === "user" || turn.role === "assistant") && turn.content.trim()).slice(-8).map(turn => ({role: turn.role as "user" | "assistant", content: turn.content.slice(0, 4000)})));
+    setAssistantHistory(visibleChatHistory.filter(turn => (turn.role === "user" || turn.role === "assistant") && turn.content.trim()).slice(-8).map(turn => ({role: turn.role as "user" | "assistant", content: turn.content.slice(0, 4000)})));
     const replyId = makeId();
     activeReplyId.current = replyId;
     setChatHistory(current => [...current, {id: makeId(), role: "user" as const, content: part + " bölümünü incele"}, {id: replyId, role: "assistant" as const, content: "", source: "Ollama · araştırma bağlamı"}].slice(-40));
@@ -1380,13 +1412,11 @@ export default function App() {
           </div>}
         </main>}
       <footer className="astral-bottom">
-        {mainView === "hud" && (!hologramTarget || hologramModelId === "toy-robot-v1" && toyRobotHistory) &&
-          <LocalToyRobotProject key={hologramTarget ? "robot" : "boş"} history={hologramTarget ? toyRobotHistory : null}
-            busy={blocked} onOpen={openToyRobotProject} />}
+        {mainView === "hud" && hologramTarget && hologramModelId === "toy-robot-v1" && toyRobotHistory &&
+          <LocalToyRobotProject history={toyRobotHistory} busy={blocked} onOpen={openToyRobotProject} />}
 
-        {mainView === "hud" && (!hologramTarget || hologramModelId === "lamp-v1" && lampHistory) &&
-          <LocalLampProject key={hologramTarget ? "lamba" : "boş-lamba"} history={hologramTarget ? lampHistory : null}
-            busy={blocked} onApply={openLampProject} />}
+        {mainView === "hud" && hologramTarget && hologramModelId === "lamp-v1" && lampHistory &&
+          <LocalLampProject history={lampHistory} busy={blocked} onApply={openLampProject} />}
 
         {openToyRevision && <ToyShoulderReview history={openToyRevision} busy={blocked}
           onApply={review => {
@@ -1545,6 +1575,13 @@ export default function App() {
             }} />
           <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localSceneFileDraft ? "Dosya biçimini kontrol et" : localNavigationDraft ? "Yerel kısayolu aç" : localDeskDraft ? "Masa konumunu önizle" : localLampFinishDraft ? "Lamba yüzeyini önizle" : localToyPitchDraft ? "Kol dönüşünü önizle" : "Görevi gönder"}</button>
         </form>
+        {mainView === "hud" && !hologramTarget && <section className="astral-local-projects"
+          aria-label="Yerel 3B taslakları" hidden={composerMode !== "task"}>
+          <h3>Yerel 3B taslakları</h3>
+          <p>Bu cihazdaki robot ve lamba dosyalarını önce inceleyip istersen açabilirsin.</p>
+          <LocalToyRobotProject history={null} busy={blocked} onOpen={openToyRobotProject} />
+          <LocalLampProject history={null} busy={blocked} onApply={openLampProject} />
+        </section>}
         {composerMode === "task" && <LocalNavigationHelp />}
         <p id="aura-composer-key-help" className="astral-status">Enter gönderir. Shift + Enter yeni satır açar.</p>
         {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Gövde uzunluğunu 1,40 model birimi yap · Abajuru seç · Lambanın yüzeyini mat yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Sol kolu 30 derece kaldır · Sol kolu X ekseninde 15 derece döndür · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
@@ -1637,7 +1674,7 @@ export default function App() {
           <button type="button" className="astral-pill" aria-pressed={announcements.enabled}
             disabled={!speechEnabled} onClick={announcements.toggle}>{announcements.enabled ? "Bildirimleri sustur" : "Sesli bildirimleri aç"}</button>
           {announcements.feedback && <p role="status">{announcements.feedback}</p>}
-        </section><ChatTranscript turns={chatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active} replyTiming={visibleReplyTiming} outputEnabled={speechEnabled}
+        </section><ChatTranscript turns={visibleChatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active} replyTiming={visibleReplyTiming} outputEnabled={speechEnabled}
           conversationStartBlocked={blocked || micCapturing || continuousMicBusy} /></>,
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
         image: <LocalImageStudio contourVoiceSource={voiceReview} shelfVoiceInput={shelfVoiceInput}

@@ -265,3 +265,12 @@
 .astral-text-panel[hidden], .astral-bottom .astral-chips[hidden] { display:none; }
 .astral-text-panel-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .astral-text-panel-heading h2 { font-size:1rem; font-weight:600; }
+
+.astral-local-projects { display:grid; gap:7px; min-width:0; }
+.astral-local-projects[hidden] { display:none; }
+.astral-local-projects h3 { font:600 14px/1.35 "Segoe UI",sans-serif; color:#e7f8ff; }
+.astral-local-projects > p { color:#bcd3de; font-size:12px; line-height:1.4; }
+@media (max-width:600px) and (max-height:680px) {
+  /* Keep the main disclosure reachable without hiding any controls or shrinking touch targets. */
+  .astral-dashboard[data-scene-open="false"] .astral-stage { min-height:clamp(238px, 42svh, 300px); }
+}
