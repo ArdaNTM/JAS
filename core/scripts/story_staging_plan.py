@@ -11,6 +11,8 @@ import stat
 MAX_BYTES=8192
 SHA=re.compile(r"[a-f0-9]{64}\Z")
 FLOOR_CM=10
+CUT_FPS=24
+FINAL_SHOT_FRAMES=48
 POSITION_FIELDS=("x_cm","y_cm","z_cm")
 TARGET_FIELDS=("hedef_x_cm","hedef_y_cm","hedef_z_cm")
 ACTOR_LIMITS={"x_cm":(-210,210),"y_cm":(-210,-105),"yon":(-180,180)}
@@ -92,9 +94,24 @@ def parse_staging(raw,locations,characters):
     return check_staging(job,locations,characters)
 
 
+def shots(plan):
+    return plan["kesmeler"] if plan["surum"]==2 else [{"kare":1,"kamera":plan["kamera"]}]
+
+
+def shot_role(index,role):
+    return role if index==0 else f"{index}:{role}"
+
+
+def final_frame(plan):
+    return shots(plan)[-1]["kare"]+FINAL_SHOT_FRAMES-1
+
+
 def check_staging(job,locations,characters):
-    object_keys(job,{"surum","mekan","oyuncular","kamera"},"Mizansen")
-    need(type(job["surum"]) is int and job["surum"]==1,"Mizansen sürümü 1 olmalı.")
+    need(type(job) is dict and type(job.get("surum")) is int and job["surum"] in (1,2),
+         "Mizansen sürümü 1 veya 2 olmalı.")
+    keys={"surum","mekan","oyuncular","kamera"}
+    if job["surum"]==2:keys.add("kesmeler")
+    object_keys(job,keys,"Mizansen")
     room=job["mekan"]
     need(type(room) is str and any(loc["id"]==room for loc in locations),"Öyküde var olan bir mizansen mekânı seç.")
     expected={actor["id"]:actor for actor in characters if actor["location"]==room}
@@ -104,6 +121,21 @@ def check_staging(job,locations,characters):
     camera=job["kamera"]
     object_keys(camera,CAMERA_LIMITS,"Kamera")
     numeric(camera,CAMERA_LIMITS)
+    if job["surum"]==2:
+        cuts=job["kesmeler"]
+        need(type(cuts) is list and 2<=len(cuts)<=4,"Mizansende 2–4 kamera kesmesi gerekli.")
+        previous=-23
+        for index,cut in enumerate(cuts):
+            object_keys(cut,{"kare","kamera"},"Kamera kesmesi")
+            time=cut["kare"]
+            need(type(time) is int and (time==1 if index==0 else previous+24<=time<=241),
+                 "İlk kesme kare 1 olmalı; sonraki kesmeler en az 24 kare arayla ve en çok kare 241.")
+            previous=time
+            object_keys(cut["kamera"],CAMERA_LIMITS,"Kesme kamerası")
+            numeric(cut["kamera"],CAMERA_LIMITS)
+        need(cuts[0]["kamera"]==camera,"İlk kesme varsayılan mizansen kamerasıyla aynı olmalı.")
+        need(all(cuts[i]["kamera"]!=cuts[i-1]["kamera"] for i in range(1,len(cuts))),
+             "Ardışık kesmeler aynı kareyi gösteremez.")
     placed=[];seen=set()
     for actor in actors:
         object_keys(actor,{"karakter",*ACTOR_LIMITS},"Oyuncu sahne konumu")
@@ -119,8 +151,9 @@ def check_staging(job,locations,characters):
             need(type(value) in (float,int) and math.isfinite(value) and low<=value<=high,
                  "Mizansen oyuncu beden ölçüsü geçersiz.")
         radius=max(.32,body["shoulders"]+.09)
-        need(footprint(camera,(x/100.,y/100.),radius,body["height"]),
-             f"{key} kamera çerçevesine sığmıyor; kamerayı geri al veya açıyı büyüt.")
+        for cut in shots(job):
+            need(footprint(cut["kamera"],(x/100.,y/100.),radius,body["height"]),
+                 f"{key} kamera çerçevesine sığmıyor (kare {cut['kare']}); kamerayı geri al veya açıyı büyüt.")
         placed.append((x,y));seen.add(key)
     return job
 
@@ -177,18 +210,24 @@ def inspect_stage(doc,location,stage,sha):
              coordinate_match(node.get("translation"),portable_xyz((actor["x_cm"]/100.,actor["y_cm"]/100.,FLOOR_CM/100.))) and
              (coordinate_match(actual,rotation) or coordinate_match(actual,[-v for v in rotation])),
              "GLB oyuncu konumu veya yönü onaylanan mizansenden farklı.")
-    shots=[n for n in nodes if "aura_stage_shot" in n.get("extras",{})]
-    need(len(shots)==2 and {n["extras"]["aura_stage_shot"] for n in shots}==set(SHOT_ROLES),
-         "Onaylı kare için iki benzersiz kamera işareti gerekli.")
-    for node in shots:
+    planned_cuts=shots(stage)
+    expected={shot_role(i,role):(cut,fields) for i,cut in enumerate(planned_cuts) for role,fields in SHOT_ROLES.items()}
+    camera_nodes=[n for n in nodes if "aura_stage_shot" in n.get("extras",{})]
+    need(len(camera_nodes)==len(expected) and {n["extras"]["aura_stage_shot"] for n in camera_nodes}==set(expected),
+         "Her onaylı kare için iki benzersiz kamera işareti gerekli.")
+    for node in camera_nodes:
         extra=node["extras"]
-        role=extra["aura_stage_shot"]
+        cut,fields=expected[extra["aura_stage_shot"]]
         need(id(node) in child_ids and not set(node).intersection({"matrix","mesh","skin","scale","rotation","children","camera"}) and
-             coordinate_match(node.get("translation"),portable_xyz(camera_point(stage["kamera"],SHOT_ROLES[role]))) and
-             extra.get("aura_stage_fov")==stage["kamera"]["aci"],
+             coordinate_match(node.get("translation"),portable_xyz(camera_point(cut["kamera"],fields))) and
+             extra.get("aura_stage_fov")==cut["kamera"]["aci"],
              "GLB kare kaynağı incelenen kamera işaretinden farklı.")
-
+        if stage["surum"]==2:
+            need(type(extra.get("aura_stage_frame")) is int and extra["aura_stage_frame"]==cut["kare"],
+                 "GLB kamera kesmesi onaylı kareyle eşleşmiyor.")
+        else:
+            need("aura_stage_frame" not in extra,"Sabit kamera izinsiz zaman çizgisi taşıyamaz.")
 
 def carries_stage(nodes):
-    return any({"aura_staging_sha256","aura_actor_facing","aura_stage_shot"}.intersection(n.get("extras",{}))
+    return any({"aura_staging_sha256","aura_actor_facing","aura_stage_shot","aura_stage_frame"}.intersection(n.get("extras",{}))
                for n in nodes)
