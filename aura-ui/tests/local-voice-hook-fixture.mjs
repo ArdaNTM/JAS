@@ -77,7 +77,8 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
   class OrderedAudioPlayback {
     enqueue(_audio, scheduled, _rate, options) {
       const completion = deferred();
-      buffers.push({ scheduled, eligible: options.shouldStart, resolve: completion.resolve, reject: completion.reject });
+      buffers.push({ scheduled, eligible: options.shouldStart, prefetchNextReply: options.prefetchNextReply,
+        resolve: completion.resolve, reject: completion.reject });
       return completion.promise;
     }
     cancel() { cancels++; }
