@@ -226,7 +226,7 @@ ENVIRONMENT = {
 }
 
 
-def save_layout(location, cast, target, detail=False, lighting=None, garden=None):
+def save_layout(location, cast, target, detail=False, lighting=None, garden=None, staging=None, staging_sha=None):
     import bpy
     from create_deformable_character_blender import material
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -252,10 +252,23 @@ def save_layout(location, cast, target, detail=False, lighting=None, garden=None
         from story_environment_lighting import set_art_direction
         collection = bpy.data.collections["Yerel önizleme (GLB dışında)"]
         cameras = set_art_direction(scene, collection, location["kind"], lighting)
+    positions={}
+    if staging:
+        from story_staging_blender import authored_shot
+        authored_shot(scene,col,GROUP,staging,staging_sha)
+        positions={actor["karakter"]:actor for actor in staging["oyuncular"]}
     for index, person in enumerate(cast):
         x = bpy.data.objects.new(f'{person["name"]} başlangıcı', None)
         x.empty_display_type = "ARROWS"
-        x.location = (index * .9 - 1.35, -1.3, .12)
+        if staging:
+            import math
+            from story_staging_plan import FLOOR_CM
+            spot=positions[person["id"]]
+            x.location=(spot["x_cm"]/100.,spot["y_cm"]/100.,FLOOR_CM/100.)
+            x.rotation_euler.z=math.radians(spot["yon"])
+            x["aura_actor_facing"]=spot["yon"]
+        else:
+            x.location = (index * .9 - 1.35, -1.3, .12)
         x["aura_character_id"] = person["id"]
         x.parent = GROUP
         col.objects.link(x)
@@ -309,6 +322,8 @@ def main(argv):
     parser.add_argument("--bakis",action="append",default=[],help="Düzenlenebilir bakış hedefleri eklenecek özgün karakter kimliği.")
     parser.add_argument("--kas-mimigi",action="append",default=[],help="Bağımsız kaş mimikleri eklenecek özgün karakter kimliği.")
     parser.add_argument("--goz-ifadesi",action="append",default=[],help="Bağımsız göz açıklığı eklenecek özgün karakter kimliği.")
+    parser.add_argument("--mizansen-plani",type=Path,help="İncelenen yerel oyuncu yerleşimi ve kamera planı.")
+    parser.add_argument("--mizansen-onayi",help="Mizansen planının SHA-256 onay izi.")
     cfg = parser.parse_args(argv)
     if cfg.sahne_isigi and not cfg.ayrintili_mekan:
         parser.error("--sahne-isigi için --ayrintili-mekan da gerekli.")
@@ -359,6 +374,13 @@ def main(argv):
     brow_actors=select_brow_cast(cfg.kas_mimigi,plan["characters"])
     from story_character_lids import LID_PROFILE, select_lid_cast
     lid_actors=select_lid_cast(cfg.goz_ifadesi,plan["characters"])
+    staging=staging_sha=None
+    if cfg.mizansen_plani or cfg.mizansen_onayi is not None:
+        if not (cfg.mizansen_plani and cfg.mizansen_onayi):
+            parser.error("--mizansen-plani ve --mizansen-onayi birlikte gerekli.")
+        from story_staging_plan import read_staging
+        staging,_,staging_sha=read_staging(cfg.mizansen_plani,plan["locations"],plan["characters"],
+                                           approved_sha=cfg.mizansen_onayi)
     root = cfg.output.resolve()
     root.mkdir(exist_ok=False)
     manifest = {
@@ -403,9 +425,11 @@ def main(argv):
         stem = "mekan-" + location["id"]
         cast = [c for c in plan["characters"] if c["location"] == location["id"]]
         custom = garden if garden and garden["mekan"] == location["id"] else None
+        authored_staging=staging if staging and staging["mekan"]==location["id"] else None
         shots = save_layout(location, cast, root / stem, detail=cfg.ayrintili_mekan,
-                            lighting=cfg.sahne_isigi, garden=custom)
+                            lighting=cfg.sahne_isigi, garden=custom,staging=authored_staging,staging_sha=staging_sha)
         row = {**location, "cast_ids": [x["id"] for x in cast], "files": record(root, stem)}
+        if authored_staging:row["local_staging_plan"]={"sha256":staging_sha,"plan":authored_staging}
         if custom:
             row["local_garden_plan"] = {"sha256": garden_sha, "plan": custom}
         if shots:

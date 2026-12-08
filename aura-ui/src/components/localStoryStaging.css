@@ -1,0 +1,31 @@
+.aura-stage { display: grid; gap: .75rem; min-width: 0; }
+.aura-stage h4, .aura-stage p { margin: 0; }
+.aura-stage-field { display: grid; min-width: 0; gap: .25rem; }
+.aura-stage-field > :is(input, select) { max-width: 100%; min-width: 0; accent-color: #76ddce; }
+.aura-stage-controls, .aura-stage-maps {
+  display: grid; gap: .75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+}
+.aura-stage-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.aura-stage fieldset { display: grid; gap: .625rem; min-width: 0; padding: .75rem; border: 1px solid #33585a; }
+.aura-stage figure { margin: 0; min-width: 0; }
+.aura-stage figure svg {
+  background: #101b20; color: #b7ece2; border: 1px solid #4d7777;
+  display: block; width: 100%; height: auto; overflow: hidden;
+}
+.aura-stage figure text { fill: currentColor; font: bold 7px system-ui, sans-serif; }
+.aura-stage figcaption { margin-top: .25rem; }
+.stage-zone { stroke: #77a6a4; fill: #15292e; stroke-dasharray: 4 3; }
+.stage-aim { stroke: #9dc5c1; fill: none; }
+.stage-camera { fill: #f0c797; stroke: #101b20; }
+.stage-marker { fill: #224d4e; stroke: #87c6c0; }
+.stage-selected { fill: #325958; stroke: #f1d0a6; stroke-width: 2; }
+.stage-out { fill: #614348; stroke: #f5b0aa; stroke-dasharray: 3 2; }
+.aura-stage-legend { margin: .25rem 0 0; padding-inline-start: 1.5rem; }
+.aura-stage-receipt dd { margin: 0 0 .25rem; overflow-wrap: anywhere; }
+@media (forced-colors: active) {
+  .aura-stage figure svg { forced-color-adjust: none; color: CanvasText; background: Canvas; border-color: CanvasText; }
+  .stage-zone, .stage-marker, .stage-out { fill: Canvas; stroke: CanvasText; }
+  .stage-aim { stroke: CanvasText; }
+  .stage-camera, .stage-selected { fill: Canvas; stroke: Highlight; }
+}
