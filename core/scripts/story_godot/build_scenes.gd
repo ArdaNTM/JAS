@@ -1,0 +1,171 @@
+extends SceneTree
+
+var failure := ""
+var characters: Dictionary = {}
+var character_reports: Array = []
+var location_reports: Array = []
+
+func _initialize() -> void:
+    var input = JSON.parse_string(FileAccess.get_file_as_string("res://aura-story.json"))
+    if not input is Dictionary or not build(input):
+        printerr("AURA Godot: ", failure)
+        quit(2)
+        return
+    var report := FileAccess.open("res://godot-aktarim.json", FileAccess.WRITE)
+    if report == null:
+        printerr("AURA Godot: aktarım raporu yazılamadı.")
+        quit(2)
+        return
+    report.store_string(JSON.stringify({
+        "engine": Engine.get_version_info()["string"],
+        "manifest_sha256": input["manifest_sha256"],
+        "characters": character_reports, "locations": location_reports,
+    }, "  ", false) + "\n")
+    report.close()
+    print("AURA_GODOT_OK: PackedScene dosyaları yazıldı.")
+    quit()
+
+func error(message: String) -> bool:
+    failure = message
+    return false
+
+func load_glb(row: Dictionary) -> Node3D:
+    var state := GLTFState.new()
+    var importer := GLTFDocument.new()
+    if importer.append_from_file("res://incoming/" + row["file"], state) != OK:
+        error("GLB içe aktarılamadı: " + row["id"])
+        return null
+    var imported := importer.generate_scene(state) as Node3D
+    if imported == null:
+        error("3B sahne oluşturulamadı: " + row["id"])
+    return imported
+
+func all_nodes(root_node: Node) -> Array[Node]:
+    var queued: Array[Node] = [root_node]
+    var nodes: Array[Node] = []
+    while not queued.is_empty():
+        var node: Node = queued.pop_back()
+        nodes.append(node)
+        queued.append_array(node.get_children())
+    return nodes
+
+func inspect_character(node: Node3D, row: Dictionary) -> Dictionary:
+    var skeleton: Skeleton3D = null
+    var player: AnimationPlayer = null
+    var rig_count := 0
+    var objects := 0
+    var accessories := 0
+    var blend_shapes := 0
+    for child in all_nodes(node):
+        var extras: Dictionary = child.get_meta("extras", {})
+        if extras.get("aura_story_id") == row["id"] and extras.get("aura_location_id") == row["location"]:
+            rig_count += 1
+        if extras.get("aura_accessory_id") == row["accessory"] and child is MeshInstance3D and child.skin != null:
+            accessories += 1
+        if child is Skeleton3D:
+            if skeleton != null:
+                return {}
+            skeleton = child
+        if child is AnimationPlayer:
+            if player != null:
+                return {}
+            player = child
+        if child is MeshInstance3D and child.mesh != null:
+            objects += 1
+            if extras.get("aura_portrait_part") == "face":
+                blend_shapes += child.get_blend_shape_count()
+    if (skeleton == null or skeleton.get_bone_count() != 16 or player == null
+        or rig_count != 1 or accessories < 1 or objects < 8 or blend_shapes < 1):
+        return {}
+    var clips: Array = []
+    for clip in ["Adım", "Bekleme", "Selamlama"]:
+        if not player.has_animation(clip):
+            return {}
+        var animation: Animation = player.get_animation(clip)
+        if animation.length <= 0.1 or animation.get_track_count() == 0:
+            return {}
+        clips.append(clip)
+    return {
+        "id": row["id"], "source_sha256": row["sha256"], "bones": skeleton.get_bone_count(),
+        "clips": clips, "meshes": objects, "skinned_accessories": accessories, "face_morphs": blend_shapes,
+    }
+
+func save_scene(node: Node, path: String) -> PackedScene:
+    var packed := PackedScene.new()
+    if packed.pack(node) != OK:
+        error("Düzenlenebilir sahne hazırlanamadı: " + path)
+        return null
+    if ResourceSaver.save(packed, path) != OK:
+        error("Sahne kaydedilemedi: " + path)
+        return null
+    # ResourceSaver may not set the path on the resource passed to it.
+    return ResourceLoader.load(path, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+
+func pack_location(row: Dictionary) -> bool:
+    var node := load_glb(row)
+    if node == null:
+        return false
+    var markers: Dictionary = {}
+    var meshes := 0
+    var textures := 0
+    for child in all_nodes(node):
+        var extra: Dictionary = child.get_meta("extras", {})
+        if extra.has("aura_character_id"):
+            var key: String = extra["aura_character_id"]
+            if markers.has(key) or not child is Node3D:
+                node.free()
+                return error("Başlangıç işareti yineleniyor: " + key)
+            markers[key] = child
+        if child is MeshInstance3D and child.mesh != null:
+            meshes += 1
+            for i in child.mesh.get_surface_count():
+                var mat: Material = child.mesh.surface_get_material(i)
+                if mat is StandardMaterial3D and mat.albedo_texture != null:
+                    textures += 1
+    if meshes < 6 or markers.size() != row["cast"].size() or (row["textured"] and textures == 0):
+        node.free()
+        return error("Mekân geometri, doku veya başlangıç sayısı değişti: " + row["id"])
+    for key in row["cast"]:
+        if not markers.has(key) or not characters.has(key):
+            node.free()
+            return error("Mekânda karakter bağlantısı eksik: " + key)
+        var marker: Node3D = markers[key]
+        var person := (characters[key] as PackedScene).instantiate() as Node3D
+        person.name = "Karakter_" + key
+        person.set_meta("aura_spawned_character", key)
+        marker.add_child(person)
+        person.owner = node
+    var path: String = "res://mekanlar/" + row["id"] + ".tscn"
+    var saved := save_scene(node, path)
+    node.free()
+    if saved == null:
+        return error("Mekân sahnesi yeniden yüklenemedi: " + path)
+    location_reports.append({
+        "id": row["id"], "source_sha256": row["sha256"], "cast_count": markers.size(),
+        "mesh_count": meshes, "textured_surfaces": textures,
+    })
+    return true
+
+func build(input: Dictionary) -> bool:
+    for folder in ["karakterler", "mekanlar"]:
+        if DirAccess.make_dir_absolute("res://" + folder) != OK:
+            return error("Proje klasörü oluşturulamadı: " + folder)
+    for row in input["characters"]:
+        var node := load_glb(row)
+        if node == null:
+            return false
+        var check := inspect_character(node, row)
+        if check.is_empty():
+            node.free()
+            return error("İskelet, klipler, yüz şekli veya aksesuar korunmadı: " + row["id"])
+        var path: String = "res://karakterler/" + row["id"] + ".tscn"
+        var saved := save_scene(node, path)
+        node.free()
+        if saved == null:
+            return error("Karakter sahnesi yeniden yüklenemedi: " + path)
+        characters[row["id"]] = saved
+        character_reports.append(check)
+    for row in input["locations"]:
+        if not pack_location(row):
+            return false
+    return true
