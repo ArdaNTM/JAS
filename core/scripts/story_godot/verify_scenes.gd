@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Staging = preload("res://staging.gd")
+
 func _initialize() -> void:
     verify.call_deferred()
 
@@ -105,6 +107,10 @@ func verify_location(row: Dictionary) -> bool:
                 var mat: Material = node.mesh.surface_get_material(i)
                 if mat is StandardMaterial3D and mat.albedo_texture != null:
                     textured = true
+    var staged_view:=Staging.inspect(room,row)
+    valid = valid and not staged_view.is_empty()
+    if staged_view.has("eye"):
+        valid = valid and Staging.packed_camera(staged_view)!=null
     room.free()
     return valid and seen.size() == row["cast"].size() and mesh_count >= 6 and (not row["textured"] or textured)
 

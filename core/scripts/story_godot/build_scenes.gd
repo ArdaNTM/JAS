@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Staging = preload("res://staging.gd")
+
 var failure := ""
 var characters: Dictionary = {}
 var character_reports: Array = []
@@ -217,6 +219,10 @@ func pack_location(row: Dictionary) -> bool:
     var node := load_glb(row)
     if node == null:
         return false
+    var staged_view:=Staging.inspect(node,row)
+    if staged_view.is_empty():
+        node.free()
+        return error("Mizansen yerleşimi veya kamera Godot içinde değişti: " + row["id"])
     var markers: Dictionary = {}
     var meshes := 0
     var textures := 0
@@ -247,6 +253,8 @@ func pack_location(row: Dictionary) -> bool:
         person.set_meta("aura_spawned_character", key)
         marker.add_child(person)
         person.owner = node
+    if staged_view.has("eye"):
+        Staging.stage_camera(node,staged_view)
     var path: String = "res://mekanlar/" + row["id"] + ".tscn"
     var saved := save_scene(node, path)
     node.free()
