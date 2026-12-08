@@ -124,7 +124,7 @@ try {
   assert.match(await accepted.evaluate(node => node.nextElementSibling.textContent), /3 ölçüm/);
   assert.match(await denied.evaluate(node => node.nextElementSibling.textContent), /1 ölçüm/);
   await disclosures.click();
-  assert.equal(await accepted.count(), 0, "observed diagnostics are not retained after close");
+  await accepted.waitFor({ state: "detached" }); // Native details toggle is delivered asynchronously.
   assert.deepEqual(errors, []);
   console.log("PASS Chromium → Vite → Core → local model: per-turn catalog/socket, old stream retired, changed model refused, recovered local SSE playback.");
 } finally {
