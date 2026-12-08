@@ -59,12 +59,14 @@ export class OrderedAudioPlayback {
   async prepare(): Promise<void> { await this.audioContext(); }
 
   enqueue(blob: Blob, onScheduled?: (timing: BrowserAudioScheduling | null) => void, rate = 1,
-    options?: { shouldStart?: () => boolean; failOnInterruption?: boolean; guardReplyPlayback?: boolean; prefetchNextReply?: boolean; replayPreparation?: { signal: AbortSignal; deadlineMs?: number } }): Promise<void> {
+    options?: { shouldStart?: () => boolean; failOnInterruption?: boolean; guardReplyPlayback?: boolean; replySignal?: AbortSignal; prefetchNextReply?: boolean; replayPreparation?: { signal: AbortSignal; deadlineMs?: number } }): Promise<void> {
     const enqueuedAt = this.now();
     const generation = this.generation;
     const valid = () => generation === this.generation;
+    const replySignal = options?.replySignal;
     const bounded = options?.replayPreparation ?? (options?.guardReplyPlayback
-      ? { signal: this.replyGeneration.signal, deadlineMs: undefined } : undefined);
+      ? { signal: replySignal ? AbortSignal.any([this.replyGeneration.signal, replySignal]) : this.replyGeneration.signal,
+        deadlineMs: undefined } : undefined);
     const failOnInterruption = options?.failOnInterruption || options?.guardReplyPlayback;
     const eligible = () => valid() && !bounded?.signal.aborted && (options?.shouldStart?.() ?? true);
     const prefetchAllowed = options?.prefetchNextReply === true && options?.guardReplyPlayback === true
@@ -127,6 +129,7 @@ export class OrderedAudioPlayback {
           if (endTimer !== null) clearTimeout(endTimer);
           source.onended = null;
           if (failOnInterruption) context.removeEventListener("statechange", onContextState);
+          replySignal?.removeEventListener("abort", onReplyCut);
           if (stop && scheduled) {
             try { source.stop(); } catch { /* already stopped */ }
           }
@@ -135,6 +138,7 @@ export class OrderedAudioPlayback {
           if (scheduled) window.dispatchEvent(new CustomEvent("aura:audio-energy", { detail: 0 }));
         };
         const playback: Playback = { stop: () => { finish(true); resolve(); } };
+        function onReplyCut() { playback.stop(); }
         function onContextState() {
           if (done || context.state === "running") return;
           finish(true);
@@ -160,6 +164,7 @@ export class OrderedAudioPlayback {
           };
           source.onended = () => { finish(false); resolve(); };
           if (!eligible()) { finish(false); resolve(); return; }
+          replySignal?.addEventListener("abort", onReplyCut, { once: true });
           if (failOnInterruption) {
             context.addEventListener("statechange", onContextState);
             // Audio time can stop; a source end event is not a recovery path.

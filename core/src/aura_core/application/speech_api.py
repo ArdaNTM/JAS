@@ -17,6 +17,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 from starlette.requests import ClientDisconnect
 
+from aura_core.application.full_duplex_session import ScopedCutCapacity, SpeechRequestAlreadyCut
 from aura_core.security.http_auth import authenticated_principal
 from aura_core.tts.offline_voice import OfflineVoiceConfig
 from aura_core.tts.provider_bootstrap import BundledAntaliaProvider
@@ -50,6 +51,10 @@ class SessionRequest(BaseModel):
 
 class InterruptSessionRequest(SessionRequest):
     interrupt_request_id: str | None = Field(
+        default=None, pattern=r"^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$",
+        min_length=36, max_length=36,
+    )
+    target_speech_request_id: str | None = Field(
         default=None, pattern=r"^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$",
         min_length=36, max_length=36,
     )
@@ -113,9 +118,12 @@ async def start_session(
     turns = getattr(request.app.state, "live_voice_turns", None)
     if body.acoustic_chat and warmup is not None and (turns is None or not turns.occupied):
         warmup.start(snapshot.session_id)
+    supports_cut = getattr(manager, "supports_scoped_cut", None)
     return {"session_id": snapshot.session_id, "state": snapshot.state,
             **({"acoustic_chat": True} if body.acoustic_chat else {}),
-            **({"pcm_batch_max": 3} if body.acoustic_chat and manager.permits_pcm_batch(body.session_id) else {})}
+            **({"pcm_batch_max": 3} if body.acoustic_chat and manager.permits_pcm_batch(body.session_id) else {}),
+            **({"targeted_interrupt": True} if body.acoustic_chat and callable(supports_cut)
+               and supports_cut(snapshot.session_id) else {})}
 
 
 @router.post("/sessions/audio")
@@ -260,9 +268,15 @@ async def speak(
         if body.speech_request_id is None:
             await manager.speak(body.text)
         else:
-            await _await_correlated_playback(
-                request, manager.speak(body.text, speech_request_id=body.speech_request_id),
+            supports_cut = getattr(manager, "supports_scoped_cut", None)
+            operation = (
+                manager.speak(body.text, speech_request_id=body.speech_request_id, expected_session_id=body.session_id)
+                if callable(supports_cut) and supports_cut(body.session_id)
+                else manager.speak(body.text, speech_request_id=body.speech_request_id)
             )
+            await _await_correlated_playback(request, operation)
+    except SpeechRequestAlreadyCut as exc:
+        raise HTTPException(status_code=409, detail="Bu ses isteği daha önce kesildi.") from exc
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail="TTS execution was not authorized") from exc
     except TimeoutError as exc:
@@ -285,6 +299,22 @@ async def interrupt(
     manager = _manager(request)
     if manager.snapshot().session_id != body.session_id:
         raise HTTPException(status_code=404, detail="Speech session not found")
+    if body.target_speech_request_id is not None:
+        supports_cut = getattr(manager, "supports_scoped_cut", None)
+        if not body.confirmed or not callable(supports_cut) or not supports_cut(body.session_id):
+            raise HTTPException(status_code=403, detail="Hedefli kesme bu oturumda kullanılamıyor.")
+        try:
+            applied = await manager.interrupt(
+                reason="api_interrupt", keep_listening=True, expected_session_id=body.session_id,
+                interrupt_request_id=body.interrupt_request_id,
+                target_speech_request_id=body.target_speech_request_id,
+            )
+        except ScopedCutCapacity as exc:
+            raise HTTPException(status_code=409, detail="Çok fazla kesme isteği bekliyor.") from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail="Hedefli kesme bu oturumda kullanılamıyor.") from exc
+        return {"session_id": body.session_id, "state": manager.snapshot().state,
+                "target_speech_request_id": body.target_speech_request_id, "applied": applied}
     if body.interrupt_request_id is None:
         await manager.interrupt(reason="api_interrupt", keep_listening=True)
     else:

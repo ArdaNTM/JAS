@@ -326,6 +326,16 @@ class EventBusAudioPlayer:
         ))
 
 
+    async def stop_request(
+        self, *, session_id: str, speech_request_id: str, interrupt_request_id: str | None = None,
+    ) -> None:
+        self._events.publish(KernelEvent(
+            event_type="SpeechAudioStop", source_component="aura.audio_player",
+            correlation_id=session_id,
+            payload={"session_id": session_id, "target_speech_request_id": speech_request_id,
+                     **({"interrupt_request_id": interrupt_request_id} if interrupt_request_id is not None else {})},
+        ))
+
 class ScreenCapture(Protocol):
     async def capture(self) -> bytes: ...
 
@@ -373,6 +383,42 @@ class GatewaySpeechSynthesizer:
         return response.result
 
 
+class SpeechRequestAlreadyCut(RuntimeError):
+    """The browser explicitly retired this exact correlated synthesis request."""
+
+
+class ScopedCutCapacity(RuntimeError):
+    """Refuse additional early cuts rather than allow retired IDs to reappear."""
+
+
+class ScopedSpeechCutLedger:
+    """Per-session, bounded replay protection for an interrupt arriving before its speak."""
+
+    def __init__(self, *, lifetime: float = 30.0, capacity: int = 32) -> None:
+        self._lifetime = lifetime
+        self._capacity = capacity
+        self._expires: dict[str, float] = {}
+
+    def _expire(self, now: float) -> None:
+        for request_id, expires in tuple(self._expires.items()):
+            if expires <= now:
+                del self._expires[request_id]
+
+    def contains(self, request_id: str, now: float) -> bool:
+        self._expire(now)
+        return request_id in self._expires
+
+    def remember(self, request_id: str, now: float) -> None:
+        if self.contains(request_id, now):
+            return
+        if len(self._expires) >= self._capacity:
+            raise ScopedCutCapacity("Çok fazla kesme isteği bekliyor.")
+        self._expires[request_id] = now + self._lifetime
+
+    def clear(self) -> None:
+        self._expires.clear()
+
+
 class FullDuplexSessionManager:
     """Single-session speech state machine with interruptible TTS playback."""
 
@@ -398,6 +444,11 @@ class FullDuplexSessionManager:
         self._pcm_lock = asyncio.Lock()
         self._pcm_epoch = 0
         self._acoustic_pcm_batch = False
+        self._speech_request_id: str | None = None
+        self._scoped_cuts = ScopedSpeechCutLedger()
+
+    def supports_scoped_cut(self, session_id: str) -> bool:
+        return self.permits_pcm_batch(session_id) and callable(getattr(self._player, "stop_request", None))
 
     def permits_pcm_batch(self, session_id: str) -> bool:
         return bool(self._acoustic_pcm_batch and not self._closing
@@ -422,6 +473,8 @@ class FullDuplexSessionManager:
                     raise RuntimeError("Yerel akışlı ses tanıma hazırlanamadı; mikrofon açılmadı.") from exc
             if self._state == "idle":
                 self._pcm_epoch += 1
+                self._speech_request_id = None
+                self._scoped_cuts.clear()
                 self._acoustic_pcm_batch = acoustic_pcm_batch and callable(
                     getattr(self._recognizer, "consume_pcm", None),
                 )
@@ -552,11 +605,21 @@ class FullDuplexSessionManager:
             await retire(session_id)
             self._transcript = ""
 
-    async def speak(self, text: str, *, speech_request_id: str | None = None) -> None:
-        session_id = self._require_session()
+    async def speak(
+        self, text: str, *, speech_request_id: str | None = None, expected_session_id: str | None = None,
+    ) -> None:
         async with self._lock:
+            session_id = self._require_session()
+            if self._closing or (expected_session_id is not None and session_id != expected_session_id):
+                raise RuntimeError("Speech playback is outside the active session")
+            if speech_request_id is not None and self.supports_scoped_cut(session_id):
+                if self._scoped_cuts.contains(speech_request_id, clock.monotonic()):
+                    raise SpeechRequestAlreadyCut("Bu ses isteği daha önce kesildi.")
             self._generation += 1
             generation = self._generation
+            # Reserve the correlated ID before reaping an older provider call.
+            # A matching cut during that wait must invalidate this generation.
+            self._speech_request_id = speech_request_id
             previous = self._playback
             if previous is not None and not previous.done():
                 previous.cancel()
@@ -602,13 +665,23 @@ class FullDuplexSessionManager:
                     self._state = "listening"
                     self._emit(outcome, {"generation": generation})
 
-    async def interrupt(self, *, reason: str = "interrupted", keep_listening: bool = True,
-                        interrupt_request_id: str | None = None) -> None:
+    async def interrupt(
+        self, *, reason: str = "interrupted", keep_listening: bool = True,
+        interrupt_request_id: str | None = None, expected_session_id: str | None = None,
+        target_speech_request_id: str | None = None,
+    ) -> bool:
         session_id = self._session_id
         async with self._lock:
-            if self._session_id != session_id:
-                return
+            if self._session_id != session_id or (expected_session_id is not None and session_id != expected_session_id):
+                return False
+            if target_speech_request_id is not None:
+                if session_id is None or not self.supports_scoped_cut(session_id):
+                    raise PermissionError("Hedefli kesme bu oturumda kullanılamıyor.")
+                self._scoped_cuts.remember(target_speech_request_id, clock.monotonic())
+                if self._speech_request_id != target_speech_request_id:
+                    return False
             self._generation += 1
+            self._speech_request_id = None
             task = self._playback
             self._playback = None
             if self._state != "idle":
@@ -621,7 +694,12 @@ class FullDuplexSessionManager:
                 # The production EventBus player publishes without suspension.
                 # Place Stop on its wire before OLD provider cleanup can await
                 # and a fresh same-session reply can emit AudioReady.
-                if interrupt_request_id is None:
+                if target_speech_request_id is not None:
+                    await self._player.stop_request(
+                        session_id=session_id, speech_request_id=target_speech_request_id,
+                        interrupt_request_id=interrupt_request_id,
+                    )
+                elif interrupt_request_id is None:
                     await self._player.stop(session_id=session_id)
                 else:
                     await self._player.stop(session_id=session_id, interrupt_request_id=interrupt_request_id)
@@ -631,6 +709,7 @@ class FullDuplexSessionManager:
         finally:
             if task is not None and not task.done():
                 await asyncio.gather(task, return_exceptions=True)
+        return True
 
     async def close(self) -> None:
         async with self._lock:
@@ -655,6 +734,8 @@ class FullDuplexSessionManager:
             async with self._lock:
                 self._state = "idle"
                 self._session_id = None
+                self._speech_request_id = None
+                self._scoped_cuts.clear()
                 self._transcript = ""
                 self._closing = False
 
