@@ -67,7 +67,7 @@ def compile_level(story,story_sha,source,source_sha,out,blender,godot, *, dress_
         added=list(dressing_geometry(level,dressing))
         floors=floor_index(level)
         expected={**{piece.id:piece.kind for piece in [*regular,*added]},**dict.fromkeys(floors,"kaplama")}
-        collider={piece.id:piece.kind in {"duvar","zemin","rampa","pencere-cerceve"} for piece in regular}
+        collider={piece.id:piece.kind in {"duvar","zemin","rampa","pencere-cerceve","tavan"} for piece in regular}
         collider.update({piece.id:piece.collider for piece in added})
         collider.update(dict.fromkeys(floors,False))
         by_lamp={piece.id:piece.light for piece in added if piece.light}

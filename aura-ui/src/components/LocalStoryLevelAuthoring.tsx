@@ -1,11 +1,12 @@
 import { useContext, useEffect, useRef, useState } from "react";
+import LocalStoryLevelCeiling from "./LocalStoryLevelCeiling";
 import LocalStoryLevelWindows from "./LocalStoryLevelWindows";
 import LocalStoryLevelDressing from "./LocalStoryLevelDressing";
 import { DrawerImageVisibility } from "./drawerImageVisibility";
 import {
   ELEVATIONS, FLOORS, LEVEL_MAX, RAMP_MAX_WIDTH, STORY_MAX, WALLS, at, blankLevel, doorKey, elevationOf, levelReceipt, nextTo,
   readLevelDraft, readLevelStory, riseBetween, routes,
-  type Elevation, type Floor, type LevelStory, type Level, type Room, type WindowDraft,
+  type Elevation, type Floor, type LevelStory, type Level, type Room, type WindowDraft, type CeilingDraft,
 } from "../spatial/storyLevelDraft";
 import "./localStoryLevelAuthoring.css";
 
@@ -104,7 +105,7 @@ function Planner(){
     const room:Room={id:"oda-"+n,mekan:site,x:cell[0],y:cell[1],zemin:floor};
     const raised=draft.surum>=2||newElevation!==0;
     const all=[...draft.odalar,room];
-    commit({...draft,surum:draft.surum===3?3:raised?2:1,odalar:raised?all.map(r=>({...r,kot_cm:r===room?newElevation:elevationOf(r)})):all,
+    commit({...draft,surum:draft.surum>=3?draft.surum:raised?2:1,odalar:raised?all.map(r=>({...r,kot_cm:r===room?newElevation:elevationOf(r)})):all,
       baslangic:draft.baslangic||room.id});
     setSelection(room.id);
   }
@@ -114,16 +115,21 @@ function Planner(){
   function setElevation(value:Elevation){
     if(!picked){setNewElevation(value);return;}
     if(elevationOf(picked)===value)return;
-    commit({...draft,surum:draft.surum===3?3:2,odalar:draft.odalar.map(r=>({...r,kot_cm:r.id===picked.id?value:elevationOf(r)}))});
+    commit({...draft,surum:draft.surum>=3?draft.surum:2,odalar:draft.odalar.map(r=>({...r,kot_cm:r.id===picked.id?value:elevationOf(r)}))});
   }
   function updateWindows(windows:readonly WindowDraft[]){
-    commit({...draft,surum:3,odalar:draft.odalar.map(r=>({...r,kot_cm:elevationOf(r)})),pencereler:windows});
+    commit({...draft,surum:draft.surum===4?4:3,odalar:draft.odalar.map(r=>({...r,kot_cm:elevationOf(r)})),pencereler:windows});
+  }
+  function updateCeilings(ceilings:readonly CeilingDraft[]){
+    commit({...draft,surum:4,odalar:draft.odalar.map(r=>({...r,kot_cm:elevationOf(r)})),
+      pencereler:draft.pencereler??[],tavanlar:ceilings});
   }
   function remove(){
     if(!picked)return;
     commit({...draft,odalar:draft.odalar.filter(r=>r.id!==picked.id),
       gecitler:draft.gecitler.filter(d=>d.a!==picked.id&&d.b!==picked.id),
-      ...(draft.surum===3?{pencereler:draft.pencereler?.filter(w=>w.oda!==picked.id)??[]}:{}),
+      ...(draft.surum>=3?{pencereler:draft.pencereler?.filter(w=>w.oda!==picked.id)??[]}:{}),
+      ...(draft.surum===4?{tavanlar:draft.tavanlar?.filter(t=>t.oda!==picked.id)??[]}:{}),
       baslangic:draft.baslangic===picked.id?"":draft.baslangic,varis:draft.varis===picked.id?"":draft.varis});
     setCell([picked.x,picked.y]);setSelection("");
   }
@@ -212,6 +218,7 @@ function Planner(){
               <button type="button" className="astral-pill" onClick={remove}>Odayı kaldır</button>
             </div>
             <LocalStoryLevelWindows key={picked.id} room={picked} level={draft} update={updateWindows} status={setStatus} invalidate={invalidate}/>
+            <LocalStoryLevelCeiling key={"tavan:"+picked.id} room={picked} level={draft} update={updateCeilings}/>
             <h5>Ortak duvarlar</h5>
             {draft.odalar.filter(r=>nextTo(picked,r)).map(other=>{
               const d=draft.gecitler.find(link=>doorKey(link.a,link.b)===doorKey(picked.id,other.id));

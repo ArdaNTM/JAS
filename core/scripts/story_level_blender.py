@@ -17,6 +17,8 @@ from story_level_floorcraft import FINISH, mesh_data
 from story_level_dressing import DressPiece, LIGHTS, dressing_geometry, read_dressing
 
 TINTS={
+    "tavan-siva":((.54,.56,.52,1.),.92),
+    "tavan-ahsap":((.28,.157,.081,1.),.72),
     "pencere-cerceve":((.076,.125,.139,1.),.43),
     "pencere-cam":((.48,.78,.85,.23),.18),
     "rampa":((.20,.31,.35,1.),.78),
@@ -78,7 +80,7 @@ def block_object(piece,tone):
             obj["aura_level_light_color"]=LIGHTS[piece.light.tone]
             obj["aura_level_light_room"]=piece.light.room
     else:
-        obj["aura_level_collision"]=piece.kind in {"zemin","duvar","rampa","pencere-cerceve"}
+        obj["aura_level_collision"]=piece.kind in {"zemin","duvar","rampa","pencere-cerceve","tavan"}
     return obj
 
 
@@ -122,10 +124,12 @@ def create(level,output,dressing=None):
     scene.unit_settings.system="METRIC"
     editable=bpy.data.collections.new("Düzenlenebilir oda zemini ve ortak duvarlar")
     scene.collection.children.link(editable)
+    roofs=bpy.data.collections.new("Düzenlenebilir tavan ve tepe açıklıkları")
+    scene.collection.children.link(roofs)
     surfaces={key:paint(key) for key in TINTS}
     for piece in geometry(level):
         obj=block_object(piece,surfaces[piece.tone])
-        editable.objects.link(obj)
+        (roofs if piece.kind=="tavan" else editable).objects.link(obj)
     for piece in dressing_geometry(level,dressing):
         key="Döşeme · "+piece.tone+" · "+"-".join(f"{c:.5f}" for c in piece.color)
         if piece.light:key+=" · "+str(piece.light.power)
@@ -178,7 +182,7 @@ def create(level,output,dressing=None):
     scene.render.resolution_x=720;scene.render.resolution_y=630;scene.render.resolution_percentage=100
     bpy.ops.wm.save_as_mainfile(filepath=str(output/"oyku-mekani.blend"))
     bpy.ops.object.select_all(action="DESELECT")
-    for obj in (*editable.objects,*floors.objects):obj.select_set(True)
+    for obj in (*editable.objects,*floors.objects,*roofs.objects):obj.select_set(True)
     bpy.ops.export_scene.gltf(filepath=str(output/"oyku-mekani.glb"),export_format="GLB",
                               use_selection=True,export_extras=True,export_animations=False)
 
