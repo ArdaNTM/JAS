@@ -71,6 +71,10 @@ export default function LiveVoiceDiagnostics() {
           {turns.waiting ? " Bir istek sırada." : ""}</p>
         <dl>
           <Timings label="Sıraya girişten model işleminin başlamasına" summary={turns.admission} />
+          {snapshot.local_model_profile === "verify_each_turn" && turns.model_catalog_check && <>
+            <Timings label="Onaylı model kimliğini yerelde doğrulama" summary={turns.model_catalog_check.accepted} />
+            <Timings label="Model kimliği doğrulanamadığında geçen süre" summary={turns.model_catalog_check.refused} />
+          </>}
           <Timings label="Model işleminden ilk boş olmayan metne" summary={turns.provider_to_visible_text} />
           <Timings label="Model işleminden tamamlanan bağlantının kapanmasına" summary={turns.completed_provider_to_cleanup} />
           <Timings label="Ollama bildirimi: model yükleme" summary={turns.ollama_reported.load} />

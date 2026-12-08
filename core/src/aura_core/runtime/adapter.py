@@ -2,6 +2,8 @@
 from typing import Any
 import os
 
+from httpx import AsyncClient
+
 from aura_core.config.backend import BackendConfig
 from aura_core.contracts.messages import (
     InferenceRequest,
@@ -156,7 +158,9 @@ class AdapterBackend(InferenceBackend):
                 return
         raise BackendInvalidResponseError("Inference stream ended before completion")
 
-    async def infer_stream_async(self, request: InferenceRequest, *, reviewed_voice_profile: bool = False):
+    async def infer_stream_async(
+        self, request: InferenceRequest, *, reviewed_voice_profile: bool = False, client: AsyncClient | None = None,
+    ):
         """Cancellable native HTTP path for the configured local voice provider."""
         payload = self._build_payload(request)
         payload["stream"] = True
@@ -170,6 +174,7 @@ class AdapterBackend(InferenceBackend):
             endpoint=f"{self._config.endpoint}/api/chat",
             payload=payload,
             timeout=self._config.timeout,
+            **({"client": client} if client is not None else {}),
         )
         async with aclosing(stream):
             async for event in stream:

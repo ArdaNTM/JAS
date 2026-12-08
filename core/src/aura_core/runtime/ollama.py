@@ -1,3 +1,5 @@
+from httpx import AsyncClient
+
 from aura_core.config.backend import BackendConfig
 from aura_core.contracts.messages import (
     InferenceRequest,
@@ -33,7 +35,9 @@ class OllamaInferenceRuntime:
         yield from self._backend.infer_stream(request)
 
 
-    def infer_stream_async(self, request: InferenceRequest, *, reviewed_voice_profile: bool = False):
+    def infer_stream_async(
+        self, request: InferenceRequest, *, reviewed_voice_profile: bool = False, client: AsyncClient | None = None,
+    ):
         if reviewed_voice_profile:
-            return self._backend.infer_stream_async(request, reviewed_voice_profile=True)
+            return self._backend.infer_stream_async(request, reviewed_voice_profile=True, client=client)
         return self._backend.infer_stream_async(request)

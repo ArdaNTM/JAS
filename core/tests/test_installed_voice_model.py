@@ -88,16 +88,23 @@ class LocalStockProtocol:
         self.hit = []
         self.prewarmed = asyncio.Event()
         self.allocations = []
+        self.connections = []
         self.slow_check = False
         self.reply_reached = asyncio.Event()
         self.finish_reply = None
+        self.held_closed = asyncio.Event()
 
     async def catalog(self, request: Request):
         assert request.headers.get("authorization") is None
+        assert request.headers.get("cookie") is None
+        self.connections.append(("catalog", request.client.port))
         self.hit.append(("catalog",))
         if self.slow_check:
             await asyncio.sleep(.8)
-        return self.force_response or {"models": self.rows}
+        return self.force_response or Response(
+            json.dumps({"models": self.rows}), media_type="application/json",
+            headers={"Set-Cookie": "provider=must-not-be-sent-back; Path=/"},
+        )
 
     async def redirect_destination(self):
         self.hit.append(("redirect-target",))
@@ -105,6 +112,8 @@ class LocalStockProtocol:
 
     async def chat(self, request: Request):
         assert request.headers.get("authorization") is None
+        assert request.headers.get("cookie") is None
+        self.connections.append(("chat", request.client.port))
         payload = await request.json()
         self.hit.append(("chat", payload["model"], payload["messages"], payload.get("think")))
         self.allocations.append((payload.get("options", {}).get("num_ctx"), payload.get("keep_alive")))
@@ -113,12 +122,18 @@ class LocalStockProtocol:
             self.prewarmed.set()
             return {"done": True, "done_reason": "load"}
 
+        hold = self.finish_reply
+
         async def chunks():
-            yield b'{"message":{"content":"Hazirim."}}\n'
-            self.reply_reached.set()
-            if self.finish_reply is not None:
-                await self.finish_reply.wait()
-            yield b'{"done":true}\n'
+            try:
+                yield b'{"message":{"content":"Hazirim."}}\n'
+                self.reply_reached.set()
+                if hold is not None:
+                    await hold.wait()
+                yield b'{"done":true}\n'
+            finally:
+                if hold is not None:
+                    self.held_closed.set()
 
         return StreamingResponse(chunks(), media_type="application/x-ndjson")
 
@@ -177,11 +192,15 @@ def test_verified_voice_uses_a_dedicated_model_and_never_switches_a_written_turn
             assert created.status_code == 200 and created.json()["acoustic_chat"] is True
             await asyncio.wait_for(service.prewarmed.wait(), 1)
             assert service.hit == [("catalog",), ("catalog",), ("chat", _ALTERNATE, [], None)]
+            assert service.connections[0][1] != service.connections[1][1] == service.connections[2][1]
             assert (await request_turn(client, live_voice=True))[-1]["model"] == _ALTERNATE
             assert service.hit[-2] == ("catalog",)
             assert service.hit[-1][1] == _ALTERNATE
             assert service.hit[-1][2][-1] == {"role": "user", "content": _CHAT}
             assert service.hit[-1][3] is False
+            assert service.connections[-2][0] == "catalog"
+            assert service.connections[-1][0] == "chat"
+            assert service.connections[-2][1] == service.connections[-1][1]
             assert service.allocations == [(4096, "5m"), (4096, "5m")]
 
             # Never reuse a previous manifest result after the local model tag changes.
@@ -194,6 +213,9 @@ def test_verified_voice_uses_a_dedicated_model_and_never_switches_a_written_turn
             diag = (await client.get("/api/speech/live-diagnostics")).json()["turns"]
             assert diag["outcomes"]["model_unverified"] == 1
             assert diag["provider_to_visible_text"]["samples"] == 1
+            checks = diag["model_catalog_check"]
+            assert checks["accepted"]["samples"] == checks["refused"]["samples"] == 1
+            assert all(0 <= bucket["median_ms"] <= 550 for bucket in checks.values())
             assert not any(private in json.dumps(diag) for private in (_ALTERNATE, _DIGEST, _CHAT))
             assert (await client.delete(f"{_SESSIONS}/owner-acoustic")).status_code == 200
 
@@ -291,5 +313,59 @@ def test_waiting_turn_checks_the_catalog_after_its_own_admission_not_before(monk
                 release.set()
                 await asyncio.gather(*(task for task in (active, queued) if task is not None),
                                      return_exceptions=True)
+
+    asyncio.run(scenario())
+
+
+def test_closed_catalog_connection_does_not_repeat_verification_or_generation(monkeypatch):
+    env_profile(monkeypatch)
+
+    async def scenario():
+        service = LocalStockProtocol()
+        service.force_response = Response(
+            json.dumps({"models": service.rows}), media_type="application/json",
+            headers={"Connection": "close", "Set-Cookie": "rehearsal=unused; Path=/"},
+        )
+        async with AsyncExitStack() as stack:
+            client = await core_client(stack, service)
+            for _ in range(2):
+                result = await request_turn(client, live_voice=True)
+                assert [item.get("delta") for item in result[:-1]] == ["Hazirim."]
+                assert result[-1]["model"] == _ALTERNATE
+                # Server-directed keep-alive refusal opens another socket, but
+                # the body is not sent twice and authorization is still read.
+                (_, catalog_port), (_, generate_port) = service.connections[-2:]
+                assert catalog_port != generate_port
+            assert [name for name, *_ in service.hit] == ["catalog", "chat", "catalog", "chat"]
+            measured = (await client.get("/api/speech/live-diagnostics")).json()["turns"]
+            assert measured["model_catalog_check"]["accepted"]["samples"] == 2
+
+    asyncio.run(scenario())
+
+
+def test_client_disconnect_retires_held_reviewed_stream_before_next_turn(monkeypatch):
+    env_profile(monkeypatch)
+
+    async def scenario():
+        service = LocalStockProtocol()
+        service.finish_reply = asyncio.Event()
+        async with AsyncExitStack() as stack:
+            client = await core_client(stack, service)
+            async with client.stream("POST", _STREAM, json={
+                "message": _CHAT, "conversation_only": True, "live_voice": True,
+            }) as stream:
+                assert stream.status_code == 200
+                line = await anext(stream.aiter_lines())
+                assert json.loads(line) == {"delta": "Hazirim."}
+                assert service.connections[-1][1] == service.connections[-2][1]
+                retired_port = service.connections[-1][1]
+            # The first fake daemon response will never voluntarily finish.
+            # Only the replacement client's different request may finish.
+            service.finish_reply = None
+            result = await request_turn(client, live_voice=True)
+            await asyncio.wait_for(service.held_closed.wait(), .7)
+            assert result[-1]["model"] == _ALTERNATE
+            assert service.connections[-1][1] == service.connections[-2][1] != retired_port
+            assert [name for name, *_ in service.hit] == ["catalog", "chat", "catalog", "chat"]
 
     asyncio.run(scenario())

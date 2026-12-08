@@ -131,7 +131,7 @@ export function useFullDuplexAura(
   const [speaking, setSpeaking] = useState(false);
   const [eventConnected, setEventConnected] = useState(false);
   const voiceEventsReady = useRef(false);
-  const [message, setMessage] = useState("FULL-DUPLEX SES HAZIR — BAŞLATMAK İÇİN ONAY GEREKLİ");
+  const [message, setMessage] = useState("Karşılıklı sesli sohbet hazır. Başlatmak için onay ver.");
   const [transcript, setTranscript] = useState("");
   const [browserAudioScheduling, setBrowserAudioScheduling] = useState<BrowserAudioScheduling | null>(null);
   const [deliveryAudioPreparationMs, setDeliveryAudioPreparationMs] = useState<number | null>(null);
@@ -1195,7 +1195,7 @@ export function useFullDuplexAura(
       if (epoch !== playbackEpoch.current || !outputGate.current.enabled()) return;
       if (reply.degraded) throw new Error("Yerel dil modeli kullanılamıyor.");
       const ok = await speak(normalizeSpeechText(reply.assistant_reply));
-      if (!ok && epoch === playbackEpoch.current && outputGate.current.enabled()) setMessage("BİLDİRİMİ SESLENDİRMEK İÇİN ÖNCE FULL-DUPLEX OTURUMUNU BAŞLATIN");
+      if (!ok && epoch === playbackEpoch.current && outputGate.current.enabled()) setMessage("Bildirimi duymak için önce sesli sohbeti başlat.");
     } catch (error) {
       if (epoch !== playbackEpoch.current || !outputGate.current.enabled()) return;
       setMessage(error instanceof Error ? error.message : "BİLDİRİM SESLENDİRİLEMEDİ");

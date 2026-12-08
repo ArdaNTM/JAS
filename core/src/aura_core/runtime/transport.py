@@ -145,18 +145,22 @@ class HttpJsonTransport:
 
     async def post_stream_json_async(
         self, endpoint: str, payload: dict[str, Any], timeout: float,
+        *, client: httpx.AsyncClient | None = None,
     ):
         """Read a single bounded Ollama request without a blocked sync worker."""
-        client = httpx.AsyncClient(
-            timeout=httpx.Timeout(timeout, connect=min(timeout, 10.0)),
-            trust_env=self._stream_trust_env, follow_redirects=False,
-        )
+        request_timeout = httpx.Timeout(timeout, connect=min(timeout, 10.0))
+        owns_client = client is None
+        if client is None:
+            client = httpx.AsyncClient(
+                timeout=request_timeout, trust_env=self._stream_trust_env, follow_redirects=False,
+            )
         response = None
         try:
-            request = client.build_request(
+            request = httpx.Request(
                 "POST", endpoint, json=payload, headers={"Accept-Encoding": "identity"},
+                extensions={"timeout": request_timeout.as_dict()},
             )
-            response = await client.send(request, stream=True)
+            response = await client.send(request, stream=True, follow_redirects=False)
             response.raise_for_status()
             if response.headers.get("content-encoding", "identity").lower() != "identity":
                 raise ValueError("Unexpected Ollama content encoding")
@@ -215,4 +219,5 @@ class HttpJsonTransport:
                     if response is not None:
                         await response.aclose()
                 finally:
-                    await client.aclose()
+                    if owns_client:
+                        await client.aclose()

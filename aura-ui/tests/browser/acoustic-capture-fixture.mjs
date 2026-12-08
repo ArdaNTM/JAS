@@ -1,6 +1,6 @@
 /** Synthetic PCM and mute-only playback fixtures. Never request native devices. */
-export async function installSyntheticAcousticCapture(context, { simulateLateBatch = false, holdOutputResume = false } = {}) {
-  await context.addInitScript(({ simulateLateBatch = false, holdOutputResume = false }) => {
+export async function installSyntheticAcousticCapture(context, { simulateLateBatch = false, holdOutputResume = false, realEventStream = false } = {}) {
+  await context.addInitScript(({ simulateLateBatch = false, holdOutputResume = false, realEventStream = false }) => {
     window.__voice = {
       captures: 0, closed: 0, outputContexts: 0, outputResumes: 0, outputCloses: 0, outputDecodes: 0, aborts: [], events: [], frames: [], tracks: [], sources: 0, stoppedSources: 0, outputs: [],
     };
@@ -59,7 +59,7 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
     }
     Object.defineProperty(window, "AudioContext", { value: FixtureContext });
     Object.defineProperty(window, "AudioWorkletNode", { value: FixtureNode });
-    Object.defineProperty(window, "EventSource", { value: FixtureEventSource });
+    if (!realEventStream) Object.defineProperty(window, "EventSource", { value: FixtureEventSource });
     Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => {
       stats.captures++;
       class FixtureTrack extends EventTarget {
@@ -86,5 +86,5 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
       }
       return nativeFetch(input, init);
     };
-  }, { simulateLateBatch, holdOutputResume });
+  }, { simulateLateBatch, holdOutputResume, realEventStream });
 }
