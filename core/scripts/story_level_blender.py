@@ -12,11 +12,12 @@ from mathutils import Vector
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from build_story_game_assets_blender import parse_story
-from story_level_plan import geometry, point, read_level
+from story_level_plan import Ramp, geometry, point, ramp_mesh, read_level
 from story_level_floorcraft import FINISH, mesh_data
 from story_level_dressing import DressPiece, LIGHTS, dressing_geometry, read_dressing
 
 TINTS={
+    "rampa":((.20,.31,.35,1.),.78),
     "tas":((.22,.25,.23,1.),.86), "ahsap":((.31,.15,.073,1.),.77),
     "seramik":((.098,.23,.26,1.),.54), "beton":((.27,.28,.30,1.),.92),
     "dis":((.205,.245,.30,1.),.86), "ic":((.34,.36,.33,1.),.85),
@@ -43,18 +44,22 @@ def paint(key,dress=None):
 
 def block_object(piece,tone):
     mesh=bpy.data.meshes.new(piece.id)
-    data=bmesh.new()
-    try:
-        bmesh.ops.create_cube(data,size=1.)
-        for vertex in data.verts:
-            vertex.co=Vector(tuple(c*size for c,size in zip(vertex.co,piece.extent,strict=True)))
-        if isinstance(piece,DressPiece):
-            bmesh.ops.bevel(data,geom=list(data.edges),offset=min(piece.bevel,min(piece.extent)*.38),
-                           offset_type="OFFSET",segments=2,profile=.66,affect="EDGES")
-            bmesh.ops.recalc_face_normals(data,faces=list(data.faces))
-        data.to_mesh(mesh)
-    finally:
-        data.free()
+    if isinstance(piece,Ramp):
+        vertices,faces=ramp_mesh(piece)
+        mesh.from_pydata(vertices,[],faces);mesh.update()
+    else:
+        data=bmesh.new()
+        try:
+            bmesh.ops.create_cube(data,size=1.)
+            for vertex in data.verts:
+                vertex.co=Vector(tuple(c*size for c,size in zip(vertex.co,piece.extent,strict=True)))
+            if isinstance(piece,DressPiece):
+                bmesh.ops.bevel(data,geom=list(data.edges),offset=min(piece.bevel,min(piece.extent)*.38),
+                               offset_type="OFFSET",segments=2,profile=.66,affect="EDGES")
+                bmesh.ops.recalc_face_normals(data,faces=list(data.faces))
+            data.to_mesh(mesh)
+        finally:
+            data.free()
     mesh.materials.append(tone)
     obj=bpy.data.objects.new(piece.id,mesh)
     obj.location=piece.center
@@ -68,7 +73,7 @@ def block_object(piece,tone):
             obj["aura_level_light_color"]=LIGHTS[piece.light.tone]
             obj["aura_level_light_room"]=piece.light.room
     else:
-        obj["aura_level_collision"]=piece.kind in {"zemin","duvar"}
+        obj["aura_level_collision"]=piece.kind in {"zemin","duvar","rampa"}
     return obj
 
 
