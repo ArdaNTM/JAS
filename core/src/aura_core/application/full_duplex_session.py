@@ -388,11 +388,11 @@ class SpeechRequestAlreadyCut(RuntimeError):
 
 
 class ScopedCutCapacity(RuntimeError):
-    """Refuse additional early cuts rather than allow retired IDs to reappear."""
+    """The bounded local replay guard cannot accept this speculative operation."""
 
 
 class ScopedSpeechCutLedger:
-    """Per-session, bounded replay protection for an interrupt arriving before its speak."""
+    """Bounded replay guard with room reserved for accepted cuts, not speculative ones."""
 
     # Outlive the browser's 45-second reply ACK deadline and align with its
     # 120-second ticket lifetime. This bounded guard is not a permanent history.
@@ -400,6 +400,7 @@ class ScopedSpeechCutLedger:
         self._lifetime = lifetime
         self._capacity = capacity
         self._expires: dict[str, float] = {}
+        self._admission_paused_until = 0.0
 
     def _expire(self, now: float) -> None:
         for request_id, expires in tuple(self._expires.items()):
@@ -417,8 +418,26 @@ class ScopedSpeechCutLedger:
             raise ScopedCutCapacity("Çok fazla kesme isteği bekliyor.")
         self._expires[request_id] = now + self._lifetime
 
+    def remember_accepted(self, request_id: str, now: float) -> None:
+        if self.contains(request_id, now):
+            return
+        if len(self._expires) < 2 * self._capacity:
+            self._expires[request_id] = now + self._lifetime
+        else:
+            # Even exceptional pressure cannot keep the current audio running.
+            # If no exact slot remains, fence new correlated speaks until this
+            # unrecorded ID's bounded replay window has elapsed.
+            self._admission_paused_until = now + self._lifetime
+
+    def check_admission(self, request_id: str, now: float) -> None:
+        if self.contains(request_id, now):
+            raise SpeechRequestAlreadyCut("Bu ses isteği daha önce kesildi.")
+        if now < self._admission_paused_until:
+            raise ScopedCutCapacity("Yeni ses isteği geçici olarak bekletiliyor.")
+
     def clear(self) -> None:
         self._expires.clear()
+        self._admission_paused_until = 0.0
 
 
 class FullDuplexSessionManager:
@@ -615,8 +634,7 @@ class FullDuplexSessionManager:
             if self._closing or (expected_session_id is not None and session_id != expected_session_id):
                 raise RuntimeError("Speech playback is outside the active session")
             if speech_request_id is not None and self.supports_scoped_cut(session_id):
-                if self._scoped_cuts.contains(speech_request_id, clock.monotonic()):
-                    raise SpeechRequestAlreadyCut("Bu ses isteği daha önce kesildi.")
+                self._scoped_cuts.check_admission(speech_request_id, clock.monotonic())
             self._generation += 1
             generation = self._generation
             # Reserve the correlated ID before reaping an older provider call.
@@ -679,9 +697,11 @@ class FullDuplexSessionManager:
             if target_speech_request_id is not None:
                 if session_id is None or not self.supports_scoped_cut(session_id):
                     raise PermissionError("Hedefli kesme bu oturumda kullanılamıyor.")
-                self._scoped_cuts.remember(target_speech_request_id, clock.monotonic())
+                now = clock.monotonic()
                 if self._speech_request_id != target_speech_request_id:
+                    self._scoped_cuts.remember(target_speech_request_id, now)
                     return False
+                self._scoped_cuts.remember_accepted(target_speech_request_id, now)
             self._generation += 1
             self._speech_request_id = None
             task = self._playback

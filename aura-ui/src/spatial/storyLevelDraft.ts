@@ -1,8 +1,12 @@
 export const FLOORS = {tas:"Taş",ahsap:"Ahşap",seramik:"Seramik",beton:"Beton"} as const;
 export type Floor = keyof typeof FLOORS;
-export type Room = Readonly<{id:string;mekan:string;x:number;y:number;zemin:Floor}>;
+export const ELEVATIONS=[0,24,48,72,96] as const;
+export type Elevation=typeof ELEVATIONS[number];
+export const RAMP_MAX_WIDTH=120;
+export const ELEVATION_CONSTRAINT="Kot geçidi için fark 24 cm, genişlik 95–120 cm olmalı; alt odada tek yükselen geçit olabilir.";
+export type Room = Readonly<{id:string;mekan:string;x:number;y:number;zemin:Floor;kot_cm?:Elevation}>;
 export type Door = Readonly<{a:string;b:string;genislik_cm:number}>;
-export type Level = Readonly<{surum:1;odalar:readonly Room[];gecitler:readonly Door[];baslangic:string;varis:string}>;
+export type Level = Readonly<{surum:1|2;odalar:readonly Room[];gecitler:readonly Door[];baslangic:string;varis:string}>;
 export type LevelStory = Readonly<{title:string;sites: readonly {id:string;label:string}[]}>;
 type Row=Record<string,unknown>;
 
@@ -51,6 +55,8 @@ export function readLevelStory(bytes:ArrayBuffer):LevelStory{
 }
 export function blankLevel():Level{return {surum:1,odalar:[],gecitler:[],baslangic:"",varis:""};}
 export const doorKey=(a:string,b:string)=>a<b?a+":"+b:b+":"+a;
+export const elevationOf=(room:Room)=>room.kot_cm??0;
+export const riseBetween=(a:Room,b:Room)=>Math.abs(elevationOf(a)-elevationOf(b));
 export const nextTo=(a:Room,b:Room)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y)===1;
 export const at=(rooms:readonly Room[],x:number,y:number)=>rooms.find(r=>r.x===x&&r.y===y);
 
@@ -77,36 +83,45 @@ export function routes(level:Level) {
 }
 export function validateLevel(data:unknown,story:LevelStory):Level{
   const plan=row(data);
-  if(plan.surum!==1||!same(plan,["surum","odalar","gecitler","baslangic","varis"]))throw invalid();
+  if((plan.surum!==1&&plan.surum!==2)||!same(plan,["surum","odalar","gecitler","baslangic","varis"]))throw invalid();
   if(!Array.isArray(plan.odalar)||plan.odalar.length<2||plan.odalar.length>16)throw Error("2–16 özgün oda tanımla.");
+  const raised=plan.surum===2;
+  const roomFields=["id","mekan","x","y","zemin",...(raised?["kot_cm"]:[])];
   const byId=new Map<string,Room>(), coordinates=new Set<string>();
   for(const value of plan.odalar){
     const r=row(value);
-    if(!same(r,["id","mekan","x","y","zemin"])||!validId(r.id)||byId.has(r.id))throw Error("Oda kimliği geçersiz veya yineleniyor.");
+    if(!same(r,roomFields)||!validId(r.id)||byId.has(r.id))throw Error("Oda kimliği geçersiz veya yineleniyor.");
     if(!validId(r.mekan)||!story.sites.some(site=>site.id===r.mekan))throw Error("Oda mevcut bir öykü mekânına bağlı olmalı.");
     if(!number(r.x,-4,4)||!number(r.y,-4,4)||coordinates.has(r.x+":"+r.y))
       throw Error("Oda konumu ayrılmış ve −4 ile 4 arasında tam sayı hücresi olmalı.");
     if(typeof r.zemin!=="string"||!Object.hasOwn(FLOORS,r.zemin))throw Error("Zemin malzemesi desteklenmiyor.");
+    if(raised&&!ELEVATIONS.includes(r.kot_cm as Elevation))throw Error("Oda kotu 0, 24, 48, 72 veya 96 cm olmalı.");
     coordinates.add(r.x+":"+r.y);
-    byId.set(r.id,{id:r.id,mekan:r.mekan,x:r.x,y:r.y,zemin:r.zemin as Floor});
+    byId.set(r.id,{id:r.id,mekan:r.mekan,x:r.x,y:r.y,zemin:r.zemin as Floor,...(raised?{kot_cm:r.kot_cm as Elevation}:{})});
   }
   const beginning=plan.baslangic, finish=plan.varis;
   if(!validId(beginning)||!validId(finish)||!byId.has(beginning)||!byId.has(finish)||beginning===finish)
     throw Error("Başlangıç ve varış farklı, tanımlı odalar olmalı.");
   if(!Array.isArray(plan.gecitler)||!plan.gecitler.length||plan.gecitler.length>24)throw Error("1–24 oda geçidi tanımla.");
-  const keys=new Set<string>();
+  const keys=new Set<string>(), uphill=new Set<string>();
   const doors=plan.gecitler.map((value:unknown):Door=>{
     const d=row(value);
     if(!same(d,["a","b","genislik_cm"])||!validId(d.a)||!validId(d.b)||d.a===d.b)throw Error("Geçit iki farklı oda arasında olmalı.");
     const a=byId.get(d.a), b=byId.get(d.b);
     if(!a||!b||!nextTo(a,b))throw Error("Sadece aynı duvarı paylaşan odalar arasında geçit açılır.");
     if(!number(d.genislik_cm,95,180))throw Error("Geçit genişliği 95–180 cm arasında tam sayı olmalı.");
+    const rise=riseBetween(a,b);
+    if(rise){
+      const low=elevationOf(a)<elevationOf(b)?a.id:b.id;
+      if(rise!==24||d.genislik_cm>RAMP_MAX_WIDTH||uphill.has(low))throw Error(ELEVATION_CONSTRAINT);
+      uphill.add(low);
+    }
     const key=doorKey(d.a,d.b);
     if(keys.has(key))throw Error("Aynı ortak duvarda yinelenen geçit var.");
     keys.add(key);
     return {a:d.a<d.b?d.a:d.b,b:d.a<d.b?d.b:d.a,genislik_cm:d.genislik_cm};
   });
-  const result:Level={surum:1,odalar:[...byId.values()].sort((a,b)=>a.id<b.id?-1:1),
+  const result:Level={surum:plan.surum,odalar:[...byId.values()].sort((a,b)=>a.id<b.id?-1:1),
     gecitler:doors.sort((a,b)=>doorKey(a.a,a.b)<doorKey(b.a,b.b)?-1:1),baslangic:beginning,varis:finish};
   if(routes(result).reachable!==result.odalar.length)throw Error("Başlangıçtan bütün odalara yürünebilir bir geçit zinciri olmalı.");
   return result;

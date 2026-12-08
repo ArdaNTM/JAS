@@ -67,7 +67,7 @@ def compile_level(story,story_sha,source,source_sha,out,blender,godot, *, dress_
         added=list(dressing_geometry(level,dressing))
         floors=floor_index(level)
         expected={**{piece.id:piece.kind for piece in [*regular,*added]},**dict.fromkeys(floors,"kaplama")}
-        collider={piece.id:piece.kind in {"duvar","zemin"} for piece in regular}
+        collider={piece.id:piece.kind in {"duvar","zemin","rampa"} for piece in regular}
         collider.update({piece.id:piece.collider for piece in added})
         collider.update(dict.fromkeys(floors,False))
         by_lamp={piece.id:piece.light for piece in added if piece.light}
@@ -160,7 +160,7 @@ def main():
             plan,raw=story_raw(args.oyku_plani)
             rooms,_,fingerprint=read_level(args.mekan_plani,plan["locations"])
             print("Onaylı üretimden önce geçit ağını ve rotayı incele.")
-            for room in rooms.rooms:print(f"{room.id}: {room.location} ({room.x}, {room.y}), {room.floor}")
+            for room in rooms.rooms:print(f"{room.id}: {room.location} ({room.x}, {room.y}), {room.floor}, kot {room.elevation} cm")
             for door in rooms.doors:print(f"{door.a} ↔ {door.b}: {door.width_cm} cm")
             print("Örnek rota: "+" → ".join(rooms.route))
             print("Öykü onay izi: "+digest(raw))

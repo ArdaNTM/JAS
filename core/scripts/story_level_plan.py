@@ -14,6 +14,10 @@ WALL_WIDTH=.18
 WALL_HEIGHT=2.75
 DOOR_HEIGHT=2.18
 FLOOR_DEPTH=.22
+RISER_CM=24
+MAX_HEIGHT_CM=96
+RAMP_MAX_WIDTH_CM=120
+RAMP_INSET=.50
 FLOORS=("tas","ahsap","seramik","beton")
 ROOM_FIELDS={"id","mekan","x","y","zemin"}
 DOOR_FIELDS={"a","b","genislik_cm"}
@@ -27,6 +31,7 @@ class Room:
     x:int
     y:int
     floor:str
+    elevation:int=0
 
 
 @dataclass(frozen=True)
@@ -54,6 +59,44 @@ class Block:
     tone:str
 
 
+@dataclass(frozen=True)
+class Ramp:
+    id:str
+    low:Room
+    high:Room
+    door:Door
+    kind:str="rampa"
+    tone:str="rampa"
+
+    @property
+    def center(self):
+        return point(self.low)
+
+
+def ramps(level):
+    rooms={r.id:r for r in level.rooms}
+    for door in level.doors:
+        a,b=rooms[door.a],rooms[door.b]
+        if a.elevation==b.elevation:continue
+        low,high=sorted((a,b),key=lambda room:room.elevation)
+        yield Ramp("rampa-"+low.id+"-"+high.id,low,high,door)
+
+
+def ramp_mesh(ramp):
+    """Actual closed wedge: surface begins in the low room and joins upper slab."""
+    dx=ramp.high.x-ramp.low.x;dy=ramp.high.y-ramp.low.y
+    width=ramp.door.width_cm/200.
+    rise=(ramp.high.elevation-ramp.low.elevation)/100.
+    # +/- flank in a consistent right-handed frame. The construction base
+    # sits below the lower slab top; top rises in the approved direction.
+    vertices=[(forward*dx-side*dy,forward*dy+side*dx,height)
+              for height_left,height_right in ((-.045,-.045),(0.,rise))
+              for forward,side,height in ((RAMP_INSET,-width,height_left),(2.,-width,height_right),
+                                          (2.,width,height_right),(RAMP_INSET,width,height_left))]
+    faces=((3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7))
+    return vertices,faces
+
+
 def need(ok,message):
     if not ok: raise ValueError(message)
 
@@ -64,26 +107,31 @@ def parse_level(raw, locations):
         job=decode(raw)
     except ValueError as exc:
         raise ValueError(str(exc).replace("Kıyafet","Mekân")) from None
-    need(type(job) is dict and set(job)==FIELDS and type(job["surum"]) is int and job["surum"]==1,
-         "Mekân planı sürüm 1 olmalı ve desteklenen alanları içermeli.")
+    need(type(job) is dict and set(job)==FIELDS and type(job["surum"]) is int and job["surum"] in {1,2},
+         "Mekân planı sürüm 1 veya 2 olmalı ve desteklenen alanları içermeli.")
+    raised=job["surum"]==2
     rows=job["odalar"]
     need(type(rows) is list and 2<=len(rows)<=16,"2–16 özgün oda tanımla.")
     ids={row["id"] for row in locations}
     found={}; occupied=set()
     for row in rows:
-        need(type(row) is dict and set(row)==ROOM_FIELDS,"Oda yalnız desteklenen beş alanı içermeli.")
+        need(type(row) is dict and set(row)==(ROOM_FIELDS|{"kot_cm"} if raised else ROOM_FIELDS),"Oda beklenen alanları içermeli.")
         name,place,x,y,floor=(row[k] for k in ("id","mekan","x","y","zemin"))
         need(type(name) is str and ID.fullmatch(name) and name not in found,"Oda kimliği geçersiz veya yineleniyor.")
         need(type(place) is str and place in ids,"Oda mevcut bir öykü mekânına bağlı olmalı.")
         need(type(x) is int and type(y) is int and -4<=x<=4 and -4<=y<=4 and (x,y) not in occupied,
              "Oda konumu ayrılmış ve −4 ile 4 arasında tam sayı hücresi olmalı.")
         need(type(floor) is str and floor in FLOORS,"Zemin taş, ahşap, seramik veya beton olmalı.")
-        found[name]=Room(name,place,x,y,floor);occupied.add((x,y))
+        elevation=row.get("kot_cm",0)
+        need(type(elevation) is int and 0<=elevation<=MAX_HEIGHT_CM and elevation%RISER_CM==0,
+             "Oda kotu 0, 24, 48, 72 veya 96 cm olmalı.")
+        found[name]=Room(name,place,x,y,floor,elevation);occupied.add((x,y))
     start,goal=job["baslangic"],job["varis"]
     need(type(start) is str and type(goal) is str and start in found and goal in found and start!=goal,
          "Başlangıç ve varış farklı, tanımlı odalar olmalı.")
     rows=job["gecitler"]
     need(type(rows) is list and 1<=len(rows)<=24,"1–24 oda geçidi tanımla.")
+    uphill=set()
     links={}; walk={key:set() for key in found}
     for row in rows:
         need(type(row) is dict and set(row)==DOOR_FIELDS,"Geçit yalnız iki oda ve bir genişlik alır.")
@@ -92,6 +140,12 @@ def parse_level(raw, locations):
         u,v=found[a],found[b]
         need(abs(u.x-v.x)+abs(u.y-v.y)==1,"Sadece aynı duvarı paylaşan odalar arasında geçit açılır.")
         need(type(w) is int and 95<=w<=180,"Geçit genişliği 95–180 cm arasında tam sayı olmalı.")
+        rise=abs(u.elevation-v.elevation)
+        if rise:
+            low=min((u,v),key=lambda room:room.elevation).id
+            need(rise==RISER_CM and w<=RAMP_MAX_WIDTH_CM and low not in uphill,
+                 "Kot geçidi için fark 24 cm, genişlik 95–120 cm olmalı; alt odada tek yükselen geçit olabilir.")
+            uphill.add(low)
         pair=tuple(sorted((a,b)))
         need(pair not in links,"Aynı ortak duvarda yinelenen geçit var.")
         links[pair]=Door(*pair,w);walk[a].add(b);walk[b].add(a)
@@ -123,7 +177,7 @@ def read_level(path:Path, locations, *, approved_sha=None):
 
 
 def point(room:Room):
-    return room.x*ROOM_SIZE,room.y*ROOM_SIZE,0.
+    return room.x*ROOM_SIZE,room.y*ROOM_SIZE,room.elevation/100.
 
 
 def edges(level):
@@ -141,14 +195,24 @@ def edges(level):
 def geometry(level):
     """Canonical mesh recipes. Solid walls and openings use the same rendered geometry."""
     for room in level.rooms:
-        x,y,_=point(room)
-        yield Block("zemin-"+room.id,"zemin",(x,y,-FLOOR_DEPTH/2),(ROOM_SIZE,ROOM_SIZE,FLOOR_DEPTH),room.floor)
-    corners={(room.x*2+dx,room.y*2+dy) for room in level.rooms for dx in (-1,1) for dy in (-1,1)}
-    for x,y in sorted(corners):
-        yield Block(f"kose-{x+9}-{y+9}","duvar",(x*ROOM_SIZE/2,y*ROOM_SIZE/2,WALL_HEIGHT/2),
-                    (WALL_WIDTH,WALL_WIDTH,WALL_HEIGHT),"kose")
+        x,y,z=point(room)
+        yield Block("zemin-"+room.id,"zemin",(x,y,z-FLOOR_DEPTH/2),(ROOM_SIZE,ROOM_SIZE,FLOOR_DEPTH),room.floor)
+    corners={}
+    for room in level.rooms:
+        for dx in (-1,1):
+            for dy in (-1,1):
+                key=room.x*2+dx,room.y*2+dy
+                corners.setdefault(key,[]).append(room.elevation/100.)
+    for (x,y),heights in sorted(corners.items()):
+        low,top=min(heights),max(heights)+WALL_HEIGHT
+        yield Block(f"kose-{x+9}-{y+9}","duvar",(x*ROOM_SIZE/2,y*ROOM_SIZE/2,(low+top)/2),
+                    (WALL_WIDTH,WALL_WIDTH,top-low),"kose")
+    yield from ramps(level)
     for room,other,dx,dy,tag,door in edges(level):
-        x,y,_=point(room)
+        x,y,z=point(room)
+        mate=other.elevation/100. if other is not None else z
+        low,high=sorted((z,mate))
+        top=high+WALL_HEIGHT
         x+=dx*ROOM_SIZE/2;y+=dy*ROOM_SIZE/2
         tag_base=room.id+"-"+tag
         # A separate masonry corner fills the joint exactly. A second wall
@@ -158,16 +222,21 @@ def geometry(level):
             return Block(kind+"-"+tag_base+suffix,kind,(x+dy*offset,y+dx*offset,z),(WALL_WIDTH if dx else width,
                          width if dx else WALL_WIDTH,tall),shade)
         if door is None:
-            yield wall("",0,WALL_HEIGHT/2,2*half,WALL_HEIGHT,"dis" if other is None else "ic")
+            yield wall("",0,(low+top)/2,2*half,top-low,"dis" if other is None else "ic")
             continue
         half_open=door.width_cm/200
         span=half-half_open
         for direction,name in ((-1,"-sol"),(1,"-sag")):
-            yield wall(name,direction*(half_open+span/2),WALL_HEIGHT/2,span,WALL_HEIGHT,"pervaz")
-        yield wall("-ust",0,(WALL_HEIGHT+DOOR_HEIGHT)/2,2*half_open,WALL_HEIGHT-DOOR_HEIGHT,"lento")
+            yield wall(name,direction*(half_open+span/2),(low+top)/2,span,top-low,"pervaz")
+        yield wall("-ust",0,high+(WALL_HEIGHT+DOOR_HEIGHT)/2,2*half_open,WALL_HEIGHT-DOOR_HEIGHT,"lento")
+        if high>low:
+            side=1 if mate>z else -1
+            base=wall("-alt",0,(low+high)/2,2*half_open,high-low,"pervaz")
+            yield Block(base.id,base.kind,(x+dx*side*WALL_WIDTH/4,y+dy*side*WALL_WIDTH/4,base.center[2]),
+                        (WALL_WIDTH/2 if dx else 2*half_open,2*half_open if dx else WALL_WIDTH/2,base.extent[2]),base.tone)
         # A visible transition strip beside the slab surface. It is not a collider
         # and stays below the allowed knee/foot envelope.
-        yield Block("esik-"+tag_base,"esik",(x,y,.005),(WALL_WIDTH*1.55 if dx else 2*half_open,
+        yield Block("esik-"+tag_base,"esik",(x,y,high+.005),(WALL_WIDTH*1.55 if dx else 2*half_open,
                     2*half_open if dx else WALL_WIDTH*1.55,.010),"esik")
 
 
@@ -175,10 +244,12 @@ def model_index(level, locations):
     labels={row["id"]:row["label"] for row in locations}
     return {
         "surum":1,
-        "odalar":[{"id":r.id,"mekan":r.location,"etiket":labels[r.location],"konum":[r.x*ROOM_SIZE,0.,-r.y*ROOM_SIZE],
+        "odalar":[{"id":r.id,"mekan":r.location,"etiket":labels[r.location],"konum":[r.x*ROOM_SIZE,r.elevation/100.,-r.y*ROOM_SIZE],
                   "zemin":r.floor} for r in level.rooms],
         "gecitler":[{"a":d.a,"b":d.b,"genislik_cm":d.width_cm} for d in level.doors],
         "baslangic":level.start,"varis":level.goal,"ornek_rota":list(level.route),
         "duvar_yuksekligi":WALL_HEIGHT,"gecit_yuksekligi":DOOR_HEIGHT,"oda_genisligi":ROOM_SIZE,
         "parca_sayisi":sum(1 for _ in geometry(level)),
+        "rampalar":{r.id:{"alt":r.low.id,"ust":r.high.id,"genislik_cm":r.door.width_cm,
+                          "kot_farki_cm":r.high.elevation-r.low.elevation} for r in ramps(level)},
     }

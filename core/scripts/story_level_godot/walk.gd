@@ -156,7 +156,7 @@ func refresh() -> void:
     if found!=room_id or status.text.is_empty():
         room_id=found
         status.text="Şu an: "+room_label(room_id)+"    Varış: "+room_label(index["varis"])
-    if walker.position.distance_to(finish+Vector3.UP*walker.position.y)<.85:
+    if walker.position.distance_to(finish+Vector3.UP*(BODY_HEIGHT/2.))<.85:
         arrived=true
     mode.text="Varışa ulaştın." if arrived else "Geçitleri kullan; kapalı duvarlar yolu keser."
 

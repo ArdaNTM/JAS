@@ -76,3 +76,18 @@ var. Düzenleme kipinde bir tahtaya veya karoya bağlı geometriyi seçip
 değiştirebilirsin. GLB ve Godot paketinde gerçek ağ ve PBR yüzeyleri korunur.
 Kaplama en fazla 8 mm yükselir, eşiğe değmez ve çarpışma katmanı değildir;
 oyuncu daha önce onaylanan düz yapısal zemine basar.
+
+### Farklı kotlarda bağlanan odalar
+
+**Oda kotu** alanında 0, 24, 48, 72 veya 96 cm seç. Farklı kotlardaki bitişik
+odalar için fark 24 cm, geçit genişliği 95–120 cm olmalı. Alt odadan en fazla
+bir rampa yükselebilir. Örnek rotada oda kotları da gösterilir. Art arda
+rampalarla daha yükseğe çıkabilirsin; aynı hücrede üst üste kat veya
+asansör oluşturulmaz. Eski, düz yerleşimler aynı dosya biçimiyle açılır.
+
+Rampanın gerçek katı ağı alt odada 1,50 m boyunca yükselir ve üst zemine
+bağlanır. Oda mobilyaları, ışıkları, zemin kaplaması ve kapı lentosu oda
+kotuna göre yerleşir. Üretim kontrolü hem çıkış hem iniş için aynı Godot
+oyuncu kapsülünü kullanır; geçit açılmamış ortak duvarları geçit saymaz.
+Bu bir oyun sahnesi prototipidir, bina veya erişilebilirlik standardı
+uygunluğu iddiası taşımaz.
