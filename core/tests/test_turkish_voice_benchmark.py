@@ -155,5 +155,70 @@ class TurkishVoiceBenchmarkTests(unittest.TestCase):
             bench.wav_metrics(reply_wav(active=False))
 
 
+@contextmanager
+def local_terminal(*, terminal, tail=b"", hold=False):
+    request_headers = []
+    committed = threading.Event()
+    release = threading.Event()
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def do_POST(self):
+            assert self.path == "/api/assistant/respond/stream"
+            request_headers.append(self.headers.get("X-AURA-Voice-Terminal"))
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.end_headers()
+            self.wfile.write(b'{"delta":"Evet."}\n')
+            committed.set()
+            self.wfile.write(json.dumps(terminal).encode() + b"\n" + tail)
+            self.wfile.flush()
+            if hold:
+                release.wait(5)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    worker = threading.Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    try:
+        base = f"http://127.0.0.1:{server.server_port}"
+        yield bench.LoopbackClient(base, _TOKEN, 2), request_headers, committed, release
+    finally:
+        release.set()
+        server.shutdown()
+        server.server_close()
+        worker.join(timeout=3)
+
+
+class TurkishBenchmarkTerminalTests(unittest.TestCase):
+    def test_native_committed_short_answer_is_measurable_before_eof(self):
+        terminal = {"done": True, "finish_reason": "stop", "model": "fixture", "voice_terminal": 1}
+        with local_terminal(terminal=terminal, hold=True) as (client, headers, committed, release):
+            self.assertEqual(list(client.deltas("Soru", live_voice=True)), ["Evet."])
+            self.assertTrue(committed.is_set())
+            self.assertFalse(release.is_set())
+            self.assertEqual(headers, ["1"])
+
+    def test_validated_limit_does_not_count_as_complete_and_forged_marker_fails(self):
+        terminal = {"done": True, "finish_reason": "stop", "model": "fixture", "voice_terminal": 1}
+        for change, message in (({"finish_reason": "length"}, "tam yanıt"),
+                                ({"voice_terminal": True}, "geçersiz"),
+                                ({"finish_reason": "load"}, "geçersiz")):
+            with self.subTest(change=change), local_terminal(terminal={**terminal, **change}) as (client, *_):
+                with self.assertRaisesRegex(bench.BenchmarkError, message):
+                    list(client.deltas("Soru", live_voice=True))
+
+    def test_legacy_and_written_controls_do_not_commit_just_on_done(self):
+        for live in (True, False):
+            with self.subTest(live=live), local_terminal(
+                terminal={"done": True}, tail=b'{"delta":"Beklenmeyen."}\n',
+            ) as (client, headers, *_):
+                with self.assertRaisesRegex(bench.BenchmarkError, "akışı başarısız"):
+                    list(client.deltas("Soru", live_voice=live))
+                self.assertEqual(headers, ["1" if live else None])
+
+
 if __name__ == "__main__":
     unittest.main()

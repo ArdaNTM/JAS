@@ -50,12 +50,15 @@ class LoopbackClient:
         self.headers = {"Authorization": f"Bearer {bearer}", "Content-Type": "application/json"}
 
     @contextmanager
-    def open(self, path: str, payload: dict | None = None, *, method: str | None = None):
+    def open(self, path: str, payload: dict | None = None, *, method: str | None = None,
+             committed_voice: bool = False):
+        headers = ({**self.headers, "X-AURA-Voice-Terminal": "1"}
+                   if committed_voice and path == "/api/assistant/respond/stream" else self.headers)
         connection = http.client.HTTPConnection(self.host, self.port, timeout=self.timeout)
         try:
             connection.request(method or ("GET" if payload is None else "POST"), path,
                                None if payload is None else json.dumps(payload).encode(),
-                               headers=self.headers)
+                               headers=headers)
             with connection.getresponse() as resp:
                 if resp.status != 200:  # no redirection or remote proxy fallback
                     raise BenchmarkError(f"{path}: HTTP {resp.status}")
@@ -80,26 +83,55 @@ class LoopbackClient:
         with self.open("/api/assistant/respond/stream", {
             "message": text, "history": [], "conversation_only": True,
             **({"live_voice": True} if live_voice else {}),
-        }) as resp:
+        }, committed_voice=live_voice) as resp:
             if "application/x-ndjson" not in resp.getheader("Content-Type", ""):
                 raise BenchmarkError("Yerel sohbet NDJSON dönmedi.")
             deadline = time.monotonic() + self.timeout
+            terminal = None
+            eof = False
+            total = 0
             for _ in range(10_000):
                 if time.monotonic() >= deadline:
                     raise BenchmarkError("Yerel sohbet akış süresi aşıldı.")
                 line = resp.readline(65_537)
                 if not line:
+                    eof = True
                     break
                 if len(line) > 65_536:
                     raise BenchmarkError("Yerel akış satırı boyut sınırını aştı.")
+                if not line.strip():
+                    continue
                 entry = json.loads(line)
-                if not isinstance(entry, dict) or entry.get("error"):
+                if not isinstance(entry, dict) or entry.get("error") or terminal is not None:
                     raise BenchmarkError("Yerel sohbet akışı başarısız.")
-                if isinstance(entry.get("delta"), str) and entry["delta"]:
-                    yield entry["delta"]
-                if entry.get("done") is True:
+                done = entry.get("done", False)
+                delta = entry.get("delta", "")
+                reason = entry.get("finish_reason", "stop")
+                if type(done) is not bool or not isinstance(delta, str) or (
+                    "finish_reason" in entry and (not done or not isinstance(reason, str))
+                ):
+                    raise BenchmarkError("Yerel sohbet akışı geçersiz.")
+                if live_voice and "voice_terminal" in entry:
+                    if (type(entry["voice_terminal"]) is not int or entry["voice_terminal"] != 1
+                            or set(entry) != {"done", "finish_reason", "model", "voice_terminal"}
+                            or not done or reason not in ("stop", "length") or not total
+                            or not isinstance(entry["model"], str) or not entry["model"].strip()
+                            or not line.endswith(b"\n")):
+                        raise BenchmarkError("Yerel sesli model akışı geçersiz.")
+                    if reason == "length":
+                        raise BenchmarkError("Token sınırında kalan tur tam yanıt ölçümü sayılmaz.")
                     return
-            raise BenchmarkError("Yerel sohbet akışı tamamlanmadı.")
+                if delta:
+                    total += len(delta)
+                    if total > 24_000:
+                        raise BenchmarkError("Yerel sohbet yanıtı boyut sınırını aştı.")
+                    yield delta
+                if done:
+                    terminal = reason
+            if not eof or terminal is None or total == 0:
+                raise BenchmarkError("Yerel sohbet akışı tamamlanmadı.")
+            if terminal == "length":
+                raise BenchmarkError("Token sınırında kalan tur tam yanıt ölçümü sayılmaz.")
 
 
 def wav_metrics(payload: dict) -> tuple[str, float, float]:
