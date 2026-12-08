@@ -1,4 +1,5 @@
-﻿from typing import Any
+﻿from contextlib import aclosing
+from typing import Any
 import os
 
 from aura_core.config.backend import BackendConfig
@@ -138,29 +139,43 @@ class AdapterBackend(InferenceBackend):
 
         payload = self._build_payload(request)
         payload["stream"] = True
-        finished = False
         for event in stream_method(
             endpoint=f"{self._config.endpoint}/api/chat",
             payload=payload,
             timeout=self._config.timeout,
         ):
-            if event.get("error"):
-                # The transport already classifies HTTP statuses. Reject malformed
-                # streaming payloads without echoing untrusted backend text.
-                raise BackendInvalidResponseError("Ollama stream returned an error")
-            message = event.get("message")
-            if isinstance(message, dict):
-                fragment = message.get("content", "")
-                if not isinstance(fragment, str):
-                    raise BackendInvalidResponseError("Inference stream contains invalid content")
-                if fragment:
-                    yield {"delta": fragment}
+            yield from self._visible_stream_events(event)
             if event.get("done") is True:
-                finished = True
-                yield {
-                    "done": True,
-                    "finish_reason": event.get("done_reason", "stop"),
-                }
-                break
-        if not finished:
-            raise BackendInvalidResponseError("Inference stream ended before completion")
+                return
+        raise BackendInvalidResponseError("Inference stream ended before completion")
+
+    async def infer_stream_async(self, request: InferenceRequest):
+        """Cancellable native HTTP path for the configured local voice provider."""
+        payload = self._build_payload(request)
+        payload["stream"] = True
+        stream = self._transport.post_stream_json_async(
+            endpoint=f"{self._config.endpoint}/api/chat",
+            payload=payload,
+            timeout=self._config.timeout,
+        )
+        async with aclosing(stream):
+            async for event in stream:
+                for visible in self._visible_stream_events(event):
+                    yield visible
+                if event.get("done") is True:
+                    return
+        raise BackendInvalidResponseError("Inference stream ended before completion")
+
+    @staticmethod
+    def _visible_stream_events(event: dict[str, Any]):
+        if event.get("error"):
+            raise BackendInvalidResponseError("Ollama stream returned an error")
+        message = event.get("message")
+        if isinstance(message, dict):
+            fragment = message.get("content", "")
+            if not isinstance(fragment, str):
+                raise BackendInvalidResponseError("Inference stream contains invalid content")
+            if fragment:
+                yield {"delta": fragment}
+        if event.get("done") is True:
+            yield {"done": True, "finish_reason": event.get("done_reason", "stop")}

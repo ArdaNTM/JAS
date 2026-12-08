@@ -240,10 +240,19 @@ export default function App() {
   const [mainView, setMainView] = useState<"capabilities" | "hud">("hud");
   const [drawer, setDrawer] = useState(false);
   const [drawerSection, setDrawerSection] = useState<DrawerSection>("system");
-  function showDrawer(section: DrawerSection = "system") {
+  const drawerReturnFocus = useRef<HTMLElement | null>(null);
+  function showDrawer(section: DrawerSection = "system", restoreFocusTo?: HTMLElement | null) {
     if (section !== "image") setStackedShelfVoice(null);
+    if (!drawer) drawerReturnFocus.current = restoreFocusTo ?? null;
     setDrawerSection(section); setDrawer(true);
   }
+  useEffect(() => {
+    if (drawer) return;
+    const opener = drawerReturnFocus.current;
+    drawerReturnFocus.current = null;
+    // The disappearing crest shortcut is not a valid native return target.
+    if (opener?.isConnected && opener.getClientRects().length > 0) opener.focus({ preventScroll: true });
+  }, [drawer]);
   const [primitiveVoiceInput, setPrimitiveVoiceInput] = useState<string | null>(null);
   const [primitiveHistory, setPrimitiveHistory] = useState(emptyPlanHistory);
   const primitiveHistoryRef = useRef(primitiveHistory);
@@ -1420,7 +1429,7 @@ export default function App() {
             coreOnline={isHealthyStatus(coreStatus)}
             waitingForWake={fullDuplex.waitingForWake}
             onFocusComposer={openComposer}
-            onOpenVoice={() => showDrawer("voice")} />}
+            onOpenVoice={opener => showDrawer("voice", opener)} />}
           {hologramTarget && <div className="astral-projection">
             <div className="astral-workspace-actions" ref={workspaceActionsRef} tabIndex={-1}
               role="group" aria-label="Çalışma alanı işlemleri">

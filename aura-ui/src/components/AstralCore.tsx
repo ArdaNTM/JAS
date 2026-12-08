@@ -12,7 +12,7 @@ import "./sovereign-emblem.css";
 type Props = {
   state: VoiceSessionState; amplitude: number; docked: boolean;
   coreOnline: boolean; waitingForWake: boolean;
-  onFocusComposer: () => void; onOpenVoice: () => void;
+  onFocusComposer: () => void; onOpenVoice: (opener: HTMLButtonElement | null) => void;
 };
 const subscribeVisibility = (listener: () => void) => {
   document.addEventListener("visibilitychange", listener);
@@ -292,7 +292,10 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
         {!docked && <div className="crest-links" id={linksID} hidden={!linksOpen} role="group" aria-label={surface === "guide" ? "Amblem rehberi" : "AURA kısayolları"}>
           {surface === "guide" ? <AstralSignalGuide current={presence.mode} detail={presence.detail} onBack={returnToLinks} backRef={focusBackButton} /> : linksOpen && <>
           <button type="button" className="astral-pill" onClick={() => { setSurface("closed"); onFocusComposer(); }}>Yazı alanına git</button>
-          <button type="button" className="astral-pill" onClick={() => { setSurface("closed"); onOpenVoice(); }}>Ses ayarlarını aç</button>
+          <button type="button" className="astral-pill" onClick={() => {
+            setSurface("closed");
+            onOpenVoice(toggle.current);
+          }}>Ses ayarlarını aç</button>
           <button type="button" className="astral-pill" aria-pressed={calmSetting === "always"}
             onClick={() => astralCalmSession.update(calmSetting === "always" ? "reset" : "always")}>
             Amblemi ve halkaları sabitle

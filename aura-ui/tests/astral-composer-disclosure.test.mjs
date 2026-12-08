@@ -31,3 +31,13 @@ test("home puts local draft imports behind task mode; active scene controls stay
   assert.match(footer, /hologramTarget && hologramModelId === "lamp-v1" && lampHistory/);
   assert.doesNotMatch(footer, /<Local(?:ToyRobot|Lamp)Project history=\{null\}/);
 });
+
+test("the disappearing crest action passes its persistent return-focus target for voice settings", () => {
+  const crest = readFileSync(new URL("../src/components/AstralCore.tsx", import.meta.url), "utf8");
+  assert.match(crest, /setSurface\("closed"\);\s+onOpenVoice\(toggle.current\)/);
+  assert.match(app, /onOpenVoice=\{opener => showDrawer\("voice", opener\)\}/);
+  const restore = app.match(/if \(drawer\) return;\n    const opener = drawerReturnFocus.current;([\s\S]*?)\}, \[drawer\]/)?.[1];
+  assert.ok(restore);
+  assert.match(restore, /opener\?\.isConnected.*opener\.focus/);
+  assert.doesNotMatch(restore, /openComposer|setComposerMode|\.start\(/);
+});

@@ -23,3 +23,7 @@ class InferenceService:
             result = self._runtime.infer(request)
             yield {"delta": result.content}
             yield {"done": True, "finish_reason": result.finish_reason}
+
+
+    def infer_stream_async(self, request: InferenceRequest):
+        return self._runtime.infer_stream_async(request)
