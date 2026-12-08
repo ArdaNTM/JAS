@@ -18,6 +18,7 @@ var arrived := false
 var room_id := ""
 var player_input := true
 var nudge := Vector3.ZERO
+var roof_cutaway := false
 
 func _ready() -> void:
     index=JSON.parse_string(FileAccess.get_file_as_string("res://mekan.json"))
@@ -52,6 +53,7 @@ func setup_input() -> void:
     add_action("aura_walk_don_sol",[KEY_Q])
     add_action("aura_walk_don_sag",[KEY_E])
     add_action("aura_walk_basa",[KEY_R])
+    add_action("aura_walk_tavan",[KEY_T])
 
 func setup_lighting() -> void:
     var world := WorldEnvironment.new()
@@ -112,6 +114,14 @@ func respawn() -> void:
     room_id=""
     refresh()
 
+func set_roof_cutaway(enabled: bool) -> void:
+    roof_cutaway=enabled
+    for child in find_children("*","MeshInstance3D",true,false):
+        var mesh:=child as MeshInstance3D
+        var info=mesh.get_meta("extras",{})
+        if info is Dictionary and info.get("aura_level_kind")=="tavan":
+            mesh.visible=not enabled
+
 func interface() -> void:
     var ui := CanvasLayer.new()
     add_child(ui)
@@ -139,6 +149,8 @@ func interface() -> void:
     layout.add_child(status)
     var instructions := Label.new()
     instructions.text="WASD / oklar: yürü   Q / E: dön   R: başlangıca dön"
+    if not index.get("tavanlar",[]).is_empty():
+        instructions.text+="   T: tavanı görsel olarak gizle / göster"
     instructions.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     layout.add_child(instructions)
     layout.add_child(mode)
@@ -156,15 +168,19 @@ func refresh() -> void:
     if found!=room_id or status.text.is_empty():
         room_id=found
         status.text="Şu an: "+room_label(room_id)+"    Varış: "+room_label(index["varis"])
-    if walker.position.distance_to(finish+Vector3.UP*walker.position.y)<.85:
+    if walker.position.distance_to(finish+Vector3.UP*(BODY_HEIGHT/2.))<.85:
         arrived=true
     mode.text="Varışa ulaştın." if arrived else "Geçitleri kullan; kapalı duvarlar yolu keser."
+    if roof_cutaway:
+        mode.text+=" Tavan görseli gizli; çarpışma yerinde."
 
 func _physics_process(delta:float) -> void:
     if index.is_empty() or not is_instance_valid(walker) or not walker.is_inside_tree():
         return
     var heading:=nudge.limit_length()
     if player_input:
+        if Input.is_action_just_pressed("aura_walk_tavan") and not index.get("tavanlar",[]).is_empty():
+            set_roof_cutaway(not roof_cutaway)
         if Input.is_action_just_pressed("aura_walk_basa"):
             respawn()
         yaw-=Input.get_axis("aura_walk_don_sol","aura_walk_don_sag")*delta*1.76

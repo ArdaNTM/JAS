@@ -12,11 +12,16 @@ from mathutils import Vector
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from build_story_game_assets_blender import parse_story
-from story_level_plan import geometry, point, read_level
+from story_level_plan import Ramp, geometry, point, ramp_mesh, read_level
 from story_level_floorcraft import FINISH, mesh_data
 from story_level_dressing import DressPiece, LIGHTS, dressing_geometry, read_dressing
 
 TINTS={
+    "tavan-siva":((.54,.56,.52,1.),.92),
+    "tavan-ahsap":((.28,.157,.081,1.),.72),
+    "pencere-cerceve":((.076,.125,.139,1.),.43),
+    "pencere-cam":((.48,.78,.85,.23),.18),
+    "rampa":((.20,.31,.35,1.),.78),
     "tas":((.22,.25,.23,1.),.86), "ahsap":((.31,.15,.073,1.),.77),
     "seramik":((.098,.23,.26,1.),.54), "beton":((.27,.28,.30,1.),.92),
     "dis":((.205,.245,.30,1.),.86), "ic":((.34,.36,.33,1.),.85),
@@ -33,7 +38,10 @@ def paint(key,dress=None):
     shader=item.node_tree.nodes["Principled BSDF"]
     shader.inputs["Base Color"].default_value=color
     shader.inputs["Roughness"].default_value=rough
-    shader.inputs["Metallic"].default_value=0. if dress is None else dress.metallic
+    shader.inputs["Metallic"].default_value=.48 if key=="pencere-cerceve" else 0. if dress is None else dress.metallic
+    if key=="pencere-cam":
+        item.surface_render_method="BLENDED"
+        shader.inputs["Alpha"].default_value=color[3]
     if dress and dress.light:
         shader.inputs["Emission Color"].default_value=dress.color
         shader.inputs["Emission Strength"].default_value=.55+dress.light.power/150.
@@ -43,18 +51,22 @@ def paint(key,dress=None):
 
 def block_object(piece,tone):
     mesh=bpy.data.meshes.new(piece.id)
-    data=bmesh.new()
-    try:
-        bmesh.ops.create_cube(data,size=1.)
-        for vertex in data.verts:
-            vertex.co=Vector(tuple(c*size for c,size in zip(vertex.co,piece.extent,strict=True)))
-        if isinstance(piece,DressPiece):
-            bmesh.ops.bevel(data,geom=list(data.edges),offset=min(piece.bevel,min(piece.extent)*.38),
-                           offset_type="OFFSET",segments=2,profile=.66,affect="EDGES")
-            bmesh.ops.recalc_face_normals(data,faces=list(data.faces))
-        data.to_mesh(mesh)
-    finally:
-        data.free()
+    if isinstance(piece,Ramp):
+        vertices,faces=ramp_mesh(piece)
+        mesh.from_pydata(vertices,[],faces);mesh.update()
+    else:
+        data=bmesh.new()
+        try:
+            bmesh.ops.create_cube(data,size=1.)
+            for vertex in data.verts:
+                vertex.co=Vector(tuple(c*size for c,size in zip(vertex.co,piece.extent,strict=True)))
+            if isinstance(piece,DressPiece):
+                bmesh.ops.bevel(data,geom=list(data.edges),offset=min(piece.bevel,min(piece.extent)*.38),
+                               offset_type="OFFSET",segments=2,profile=.66,affect="EDGES")
+                bmesh.ops.recalc_face_normals(data,faces=list(data.faces))
+            data.to_mesh(mesh)
+        finally:
+            data.free()
     mesh.materials.append(tone)
     obj=bpy.data.objects.new(piece.id,mesh)
     obj.location=piece.center
@@ -68,7 +80,7 @@ def block_object(piece,tone):
             obj["aura_level_light_color"]=LIGHTS[piece.light.tone]
             obj["aura_level_light_room"]=piece.light.room
     else:
-        obj["aura_level_collision"]=piece.kind in {"zemin","duvar"}
+        obj["aura_level_collision"]=piece.kind in {"zemin","duvar","rampa","pencere-cerceve","tavan"}
     return obj
 
 
@@ -112,10 +124,12 @@ def create(level,output,dressing=None):
     scene.unit_settings.system="METRIC"
     editable=bpy.data.collections.new("Düzenlenebilir oda zemini ve ortak duvarlar")
     scene.collection.children.link(editable)
+    roofs=bpy.data.collections.new("Düzenlenebilir tavan ve tepe açıklıkları")
+    scene.collection.children.link(roofs)
     surfaces={key:paint(key) for key in TINTS}
     for piece in geometry(level):
         obj=block_object(piece,surfaces[piece.tone])
-        editable.objects.link(obj)
+        (roofs if piece.kind=="tavan" else editable).objects.link(obj)
     for piece in dressing_geometry(level,dressing):
         key="Döşeme · "+piece.tone+" · "+"-".join(f"{c:.5f}" for c in piece.color)
         if piece.light:key+=" · "+str(piece.light.power)
@@ -168,7 +182,7 @@ def create(level,output,dressing=None):
     scene.render.resolution_x=720;scene.render.resolution_y=630;scene.render.resolution_percentage=100
     bpy.ops.wm.save_as_mainfile(filepath=str(output/"oyku-mekani.blend"))
     bpy.ops.object.select_all(action="DESELECT")
-    for obj in (*editable.objects,*floors.objects):obj.select_set(True)
+    for obj in (*editable.objects,*floors.objects,*roofs.objects):obj.select_set(True)
     bpy.ops.export_scene.gltf(filepath=str(output/"oyku-mekani.glb"),export_format="GLB",
                               use_selection=True,export_extras=True,export_animations=False)
 
