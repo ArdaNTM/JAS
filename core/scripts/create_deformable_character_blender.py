@@ -45,6 +45,8 @@ def arguments(argv):
     parser.add_argument("--palette", choices=tuple(PALETTES), default="turkuaz")
     parser.add_argument("--portrait", choices=("oval", "köşeli", "ince"),
                         help="İsteğe bağlı, ayrı düzenlenebilir yüz ve saç profili")
+    from character_wardrobe_blender import STYLES
+    parser.add_argument("--wardrobe", choices=STYLES, help="İsteğe bağlı düzenlenebilir kıyafet")
     parser.add_argument("--render", action="store_true", help="Ayrıca düşük çözünürlüklü CPU Cycles önizlemesi al")
     return parser.parse_args(argv)
 
@@ -283,6 +285,10 @@ def generate(cfg):
         from character_portrait_blender import add_portrait
         add_portrait(character, rig, h, portrait, asset_id=getattr(cfg, "id", None))
 
+    if wardrobe := getattr(cfg, "wardrobe", None):
+        from character_wardrobe_blender import add_wardrobe
+        add_wardrobe(character, rig, h, cfg.shoulders, wardrobe)
+
     return scene, character, rig
 
 
@@ -311,6 +317,8 @@ def main(argv):
     }
     if cfg.portrait:
         manifest["portre_profili"] = cfg.portrait
+    if cfg.wardrobe:
+        manifest["kiyafet"] = cfg.wardrobe
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 

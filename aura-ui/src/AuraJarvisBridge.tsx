@@ -130,7 +130,10 @@ export default function AuraJarvisBridge({
           throw new Error("İlk cümle seslendirilemedi.");
         }
         if (speechEnabled()) {
-          for (const segment of speechChunks(reply.slice(consumed), 420)) {
+          const segments = consumed > 0
+            ? speechChunks(reply.slice(consumed), 420)
+            : speechChunks(reply, 420);
+          for (const segment of segments) {
             if (!speechEnabled()) break;
             await speakSegment(segment);
           }
