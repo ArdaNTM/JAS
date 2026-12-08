@@ -242,7 +242,7 @@ def detail_entry(detail: Detail):
         detail.box(_mesh_label("Hissedilebilir peron plakası",i,None), (x,-2.55,.147), (.71,.29,.035), "signal")
 
 
-def detail_workshop(detail: Detail):
+def detail_workshop(detail: Detail, wall_rack=False):
     detail.box("Sinyal tezgâhı ahşap üstü", (-1.4,.50,1.12), (2.03,1.02,.08), "timber")
     for i, x in enumerate((-2.29,-.51)):
         detail.box(_mesh_label("Atölye tezgâh ayağı",i,None), (x,.52,.46), (.085,.85,.85), "steel")
@@ -252,10 +252,11 @@ def detail_workshop(detail: Detail):
             depth = .32 + .035*((i+j)%3)
             detail.box(_mesh_label("Malzeme kutusu",i,j), (x,1.37,z+.122), (.37,depth,.181), ("enamel","steel","paper")[(i+j)%3])
             detail.box(_mesh_label("Kutunun etiketi",i,j), (x,1.37-depth*.5-.006,z+.133), (.16,.012,.054), "paper")
-    for i, x in enumerate((-2.42,-1.96,-1.50,-1.04,-.58)):
-        detail.box(_mesh_label("Alet paneli dikmesi",i,None), (x,2.278,1.72), (.045,.034,.87), "steel")
-        for j in range(2):
-            detail.box(_mesh_label("Takım yuvası",i,j), (x,2.22,1.51+j*.39), (.24,.09,.07), "enamel")
+    if not wall_rack:
+        for i, x in enumerate((-2.42,-1.96,-1.50,-1.04,-.58)):
+            detail.box(_mesh_label("Alet paneli dikmesi",i,None), (x,2.278,1.72), (.045,.034,.87), "steel")
+            for j in range(2):
+                detail.box(_mesh_label("Takım yuvası",i,j), (x,2.22,1.51+j*.39), (.24,.09,.07), "enamel")
     for i, x in enumerate((-1.61,-1.4,-1.19)):
         detail.box(_mesh_label("Test göstergesi ışığı", i,None), (x,.55,1.55), (.105,.04,.055), "signal")
     detail.box("Atölye tesisat hattı sol", (-1.47,2.26,2.54), (4.15,.064,.067), "enamel")
@@ -280,7 +281,7 @@ def detail_roof(detail: Detail, garden=None):
     detail.box("Gözlem kutusu işareti", (-1.3,1.284,.746), (.24,.021,.12),"signal")
 
 
-def art_direct_layout(scene, collection, parent, kind, base_objects, box_recipe, *, garden=None):
+def art_direct_layout(scene, collection, parent, kind, base_objects, box_recipe, *, garden=None, wall_rack=False):
     """Add hand-authored procedural detail. Spawn transforms are untouched."""
     import bpy
     from mathutils import Vector
@@ -300,6 +301,8 @@ def art_direct_layout(scene, collection, parent, kind, base_objects, box_recipe,
         detail.assign(obj,key,1.24 if i == 0 else .86)
     if kind == "roof":
         detail_roof(detail,garden)
+    elif kind=="workshop":
+        detail_workshop(detail,wall_rack)
     else:
         apply_recipe[kind](detail)
     add_architecture(detail,kind)

@@ -226,7 +226,7 @@ ENVIRONMENT = {
 }
 
 
-def save_layout(location, cast, target, detail=False, lighting=None, garden=None, staging=None, staging_sha=None, staging_ordinal=None, practical=None, practical_sha=None, bench=None, bench_sha=None):
+def save_layout(location, cast, target, detail=False, lighting=None, garden=None, staging=None, staging_sha=None, staging_ordinal=None, practical=None, practical_sha=None, bench=None, bench_sha=None, wall_rack=None, wall_rack_sha=None):
     import bpy
     from create_deformable_character_blender import material
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -247,7 +247,7 @@ def save_layout(location, cast, target, detail=False, lighting=None, garden=None
         base_objects.append((mesh, shade))
     if detail:
         from story_environment_detail import art_direct_layout
-        art_direct_layout(scene, col, GROUP, location["kind"], base_objects, box, garden=garden)
+        art_direct_layout(scene, col, GROUP, location["kind"], base_objects, box, garden=garden,wall_rack=wall_rack is not None)
     if lighting:
         from story_environment_lighting import set_art_direction
         collection = bpy.data.collections["Yerel önizleme (GLB dışında)"]
@@ -258,6 +258,9 @@ def save_layout(location, cast, target, detail=False, lighting=None, garden=None
     if bench:
         from story_bench_blender import build_bench
         build_bench(scene,col,GROUP,bench,bench_sha,box)
+    if wall_rack:
+        from story_wall_rack_blender import build_rack
+        build_rack(scene,col,GROUP,wall_rack,wall_rack_sha,box)
     positions={}
     if staging:
         from story_staging_blender import authored_shot
@@ -334,6 +337,8 @@ def main(argv):
     parser.add_argument("--isik-onayi",help="Işık planının SHA-256 onay izi.")
     parser.add_argument("--tezgah-plani",type=Path,help="İncelenen yerel atölye tezgâhı.")
     parser.add_argument("--tezgah-onayi",help="Tezgâh planının SHA-256 onay izi.")
+    parser.add_argument("--duvar-rafi-plani",type=Path,help="İncelenen yerel modüler duvar rafı.")
+    parser.add_argument("--duvar-rafi-onayi",help="Duvar rafı planının SHA-256 onay izi.")
     cfg = parser.parse_args(argv)
     if cfg.sahne_isigi and not cfg.ayrintili_mekan:
         parser.error("--sahne-isigi için --ayrintili-mekan da gerekli.")
@@ -408,6 +413,12 @@ def main(argv):
         from story_bench_plan import read_bench,accept_lamp_clearance
         bench,_,bench_sha=read_bench(cfg.tezgah_plani,plan["locations"],approved_sha=cfg.tezgah_onayi)
         accept_lamp_clearance(bench,practical)
+    wall_rack=wall_rack_sha=None
+    if cfg.duvar_rafi_plani or cfg.duvar_rafi_onayi is not None:
+        if not (cfg.duvar_rafi_plani and cfg.duvar_rafi_onayi):
+            parser.error("--duvar-rafi-plani ve --duvar-rafi-onayi birlikte gerekli.")
+        from story_wall_rack_plan import read_rack
+        wall_rack,_,wall_rack_sha=read_rack(cfg.duvar_rafi_plani,plan["locations"],approved_sha=cfg.duvar_rafi_onayi)
     root = cfg.output.resolve()
     root.mkdir(exist_ok=False)
     manifest = {
@@ -458,10 +469,12 @@ def main(argv):
         order,authored_staging=staged_by_room.get(location["id"],(None,None))
         authored_lamps=practical if practical and practical["mekan"]==location["id"] else None
         authored_bench=bench if bench and bench["mekan"]==location["id"] else None
+        authored_rack=wall_rack if wall_rack and wall_rack["mekan"]==location["id"] else None
         shots = save_layout(location, cast, root / stem, detail=cfg.ayrintili_mekan,
                             lighting=cfg.sahne_isigi, garden=custom,staging=authored_staging,staging_sha=staging_sha,
-                            staging_ordinal=order if montage else None,practical=authored_lamps,practical_sha=practical_sha,bench=authored_bench,bench_sha=bench_sha)
+                            staging_ordinal=order if montage else None,practical=authored_lamps,practical_sha=practical_sha,bench=authored_bench,bench_sha=bench_sha,wall_rack=authored_rack,wall_rack_sha=wall_rack_sha)
         row = {**location, "cast_ids": [x["id"] for x in cast], "files": record(root, stem)}
+        if authored_rack:row["local_wall_rack_plan"]={"sha256":wall_rack_sha,"plan":authored_rack}
         if authored_bench:row["local_bench_plan"]={"sha256":bench_sha,"plan":authored_bench}
         if authored_lamps:row["local_practical_light_plan"]={"sha256":practical_sha,"plan":authored_lamps}
         if authored_staging:row["local_staging_plan"]={"sha256":staging_sha,"plan":authored_staging}

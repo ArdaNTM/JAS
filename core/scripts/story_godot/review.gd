@@ -5,6 +5,7 @@ const PortraitReview = preload("res://portrait_review.gd")
 const Staging = preload("res://staging.gd")
 const Lights = preload("res://practical_lights.gd")
 const Bench = preload("res://workbench.gd")
+const Rack = preload("res://wall_rack.gd")
 var portrait := PortraitReview.new()
 
 var room_anchor := Node3D.new()
@@ -12,6 +13,9 @@ var camera := Camera3D.new()
 var staging_button: Button
 var light_button: Button
 var bench_row := HBoxContainer.new()
+var rack_row := HBoxContainer.new()
+var rack_mount: Dictionary={}
+var rack_sliders: Dictionary={}
 var bench_mount: Dictionary={}
 var bench_sliders: Dictionary={}
 var room_lamps: Dictionary={}
@@ -144,6 +148,24 @@ func controls():
         bench_row.add_child(slider)
         bench_sliders[slot]=[label,slider]
     make_button(bench_row,"Kapat",close_drawers)
+    layout.add_child(rack_row)
+    rack_row.visible=false
+    make_button(rack_row,"Duvar rafını incele",frame_rack)
+    for slot in [1,2,3]:
+        var label:=Label.new()
+        label.text="Raf kutusu %d" % slot
+        rack_row.add_child(label)
+        var slider:=HSlider.new()
+        slider.min_value=0.
+        slider.max_value=1.
+        slider.step=.01
+        slider.custom_minimum_size.x=29.
+        slider.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+        slider.tooltip_text="Raf kutusu %d · çıkar/yerleştir" % slot
+        slider.value_changed.connect(move_rack_bin.bind(slot))
+        rack_row.add_child(slider)
+        rack_sliders[slot]=[label,slider]
+    make_button(rack_row,"Kutuları yerleştir",reset_rack_bins)
     var acting := HBoxContainer.new()
     layout.add_child(acting)
     cast_picker.tooltip_text = "İncelenecek öykü karakteri"
@@ -210,6 +232,13 @@ func show_location(index: int):
     active_room = packed.instantiate() as Node3D
     current_location=index
     room_anchor.add_child(active_room)
+    rack_mount=Rack.inspect(active_room,info)
+    rack_row.visible=rack_mount.has("rack")
+    var rack_moves:Dictionary=rack_mount.get("moves",{})
+    for k in rack_sliders:
+        rack_sliders[k][0].visible=rack_moves.has(k)
+        rack_sliders[k][1].visible=rack_moves.has(k)
+        rack_sliders[k][1].set_value_no_signal(0.)
     bench_mount=Bench.inspect(active_room,info)
     bench_row.visible=bench_mount.has("bench")
     var known_drawers:Dictionary=bench_mount.get("drawers",{})
@@ -276,6 +305,25 @@ func frame_bench() -> void:
     focus=stand.global_position+Vector3(0.,.49,.03)
     radius=2.1
     yaw=.30
+    aim_camera()
+
+func move_rack_bin(value: float, slot: int) -> void:
+    var moves:Dictionary=rack_mount.get("moves",{})
+    if rack_row.visible and moves.has(slot):
+        Rack.move(moves[slot],value)
+
+func reset_rack_bins() -> void:
+    for slot in rack_sliders:
+        rack_sliders[slot][1].set_value_no_signal(0.)
+        move_rack_bin(0.,slot)
+
+func frame_rack() -> void:
+    if not rack_mount.has("rack"):return
+    close_cuts()
+    var stand:Node3D=rack_mount["rack"]
+    focus=stand.global_position+Vector3(0.,.40,.11)
+    radius=2.3
+    yaw=-.28
     aim_camera()
 
 func bounds_of(hierarchy: Node3D) -> AABB:

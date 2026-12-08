@@ -3,6 +3,7 @@ extends SceneTree
 const Staging = preload("res://staging.gd")
 const Lights = preload("res://practical_lights.gd")
 const Bench = preload("res://workbench.gd")
+const Rack = preload("res://wall_rack.gd")
 
 var failure := ""
 var characters: Dictionary = {}
@@ -233,6 +234,9 @@ func pack_location(row: Dictionary) -> bool:
     if Bench.inspect(node,row).is_empty():
         node.free()
         return error("Düzenlenebilir tezgâh ve çekmeceler doğrulanamadı: " + row["id"])
+    if Rack.inspect(node,row).is_empty():
+        node.free()
+        return error("Düzenlenebilir duvar rafı doğrulanamadı: " + row["id"])
     var markers: Dictionary = {}
     var meshes := 0
     var textures := 0

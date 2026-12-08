@@ -1,0 +1,112 @@
+.story-rack-card {
+  min-inline-size: 0;
+  padding: clamp(.65rem, 3vw, 1.15rem);
+  border: 1px solid var(--astral-border, #4a6374);
+  border-radius: 1rem;
+}
+
+.story-rack-card > h5,
+.story-rack-card > p,
+.story-rack-studio fieldset > p {
+  margin: 0 0 .65rem;
+}
+
+.story-rack-studio {
+  display: grid;
+  gap: .75rem;
+  margin-block-start: .8rem;
+  min-inline-size: 0;
+}
+
+.story-rack-studio > fieldset,
+.story-rack-studio > label {
+  min-inline-size: 0;
+}
+
+.story-rack-order {
+  display: grid;
+  gap: .6rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  padding: 0;
+  margin: .45rem 0;
+  list-style: none;
+}
+
+.story-rack-order > li {
+  display: grid;
+  gap: .35rem;
+  padding: .5rem;
+  border: 1px solid var(--astral-border, #4a6374);
+  border-radius: .55rem;
+  min-inline-size: 0;
+}
+
+.story-rack-order select {
+  inline-size: 100%;
+}
+
+.story-rack-reorder {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+}
+
+.story-rack-plans {
+  display: grid;
+  gap: .8rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-items: start;
+}
+
+.story-rack-plans figure {
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.story-rack-plans svg {
+  display: block;
+  width: 100%;
+  max-inline-size: 28rem;
+  overflow: hidden;
+  margin: 0 auto;
+}
+
+.story-rack-plans figcaption {
+  margin-block-start: .3rem;
+}
+
+.story-rack-paper { fill: #101927; stroke: #577086; }
+.story-rack-axis { fill: none; stroke: #b6d2e4; stroke-width: 1.1; }
+.story-rack-outline { stroke: #b6d2e4; stroke-width: 1.3; }
+.story-rack-cell { stroke: #101927; stroke-width: 1.3; }
+.story-rack-inset { fill: #101927; fill-opacity: .55; }
+.story-rack-detail { fill: none; stroke: #e4ecf2; stroke-width: 2; stroke-linecap: round; }
+.story-rack-bin { fill: #d3b88a; stroke: #211a10; stroke-width: 1; }
+
+.story-rack-plans svg text {
+  fill: #e9f2f8;
+  font: 10px system-ui, sans-serif;
+  paint-order: stroke fill;
+  stroke: #111a28;
+  stroke-width: 2.8px;
+  stroke-linejoin: round;
+}
+
+@media (forced-colors: active) {
+  .story-rack-plans .story-rack-paper,
+  .story-rack-plans .story-rack-outline,
+  .story-rack-plans .story-rack-cell,
+  .story-rack-plans .story-rack-inset {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+  .story-rack-plans .story-rack-axis,
+  .story-rack-plans .story-rack-detail {
+    stroke: CanvasText;
+  }
+  .story-rack-plans .story-rack-bin {
+    fill: Highlight;
+    stroke: CanvasText;
+  }
+  .story-rack-plans svg text { fill: CanvasText; stroke: Canvas; }
+}
