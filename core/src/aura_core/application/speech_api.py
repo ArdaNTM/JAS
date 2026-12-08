@@ -80,6 +80,9 @@ async def start_session(
         snapshot = await manager.start(body.session_id, fresh_only=True) if body.acoustic_chat else await manager.start(body.session_id)
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    warmup = getattr(request.app.state, "live_voice_warmup", None)
+    if body.acoustic_chat and warmup is not None:
+        warmup.start(snapshot.session_id)
     return {"session_id": snapshot.session_id, "state": snapshot.state,
             **({"acoustic_chat": True} if body.acoustic_chat else {})}
 
@@ -275,5 +278,8 @@ async def close_session(
     manager = _manager(request)
     if manager.snapshot().session_id != session_id:
         raise HTTPException(status_code=404, detail="Speech session not found")
+    warmup = getattr(request.app.state, "live_voice_warmup", None)
+    if warmup is not None:
+        await warmup.cancel(session_id)
     await manager.close()
     return {"session_id": session_id, "state": "idle"}
