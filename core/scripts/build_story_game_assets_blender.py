@@ -167,11 +167,11 @@ def export_gltf(filepath):
                               export_animations=True, export_animation_mode="ACTIONS", export_extras=True)
 
 
-def save_character(asset, target):
+def save_character(asset, target, *, wardrobe):
     import bpy
     from create_deformable_character_blender import generate
     from character_portrait_blender import PALETTE_PROFILE
-    scene, content, rig = generate(SimpleNamespace(**asset, portrait=PALETTE_PROFILE[asset["palette"]]))
+    scene, content, rig = generate(SimpleNamespace(**asset, portrait=PALETTE_PROFILE[asset["palette"]], wardrobe=wardrobe))
     rig["aura_story_id"] = asset["id"]
     rig["aura_location_id"] = asset["location"]
     rig["aura_character_name"] = asset["name"]
@@ -270,10 +270,13 @@ def main(argv):
         "mode": "parametric-game-blockout", "organic_generation": False, "external_upload": False,
         "characters": [], "locations": [],
     }
+    from character_wardrobe_blender import LAYOUT_WARDROBE
+    layout_by_id = {location["id"]: location["kind"] for location in plan["locations"]}
     for asset in plan["characters"]:
         stem = "karakter-" + asset["id"]
-        save_character(asset, root / stem)
-        manifest["characters"].append({**asset, "files": record(root, stem)})
+        wardrobe = LAYOUT_WARDROBE[layout_by_id[asset["location"]]]
+        save_character(asset, root / stem, wardrobe=wardrobe)
+        manifest["characters"].append({**asset, "wardrobe": wardrobe, "files": record(root, stem)})
     for location in plan["locations"]:
         stem = "mekan-" + location["id"]
         cast = [c for c in plan["characters"] if c["location"] == location["id"]]

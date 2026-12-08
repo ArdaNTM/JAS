@@ -258,12 +258,13 @@ export async function streamAssistantResponse(
   signal?: AbortSignal,
   history: Array<{ role: "user" | "assistant"; content: string }> = [],
   conversationOnly = false,
+  liveVoice = false,
 ): Promise<{ model: string; finish_reason: string }> {
   const response = await fetch(`${API_BASE}/api/assistant/respond/stream`, {
     method: "POST",
     credentials: "same-origin",
     headers: { Accept: "application/x-ndjson", "Content-Type": "application/json" },
-    body: JSON.stringify({ message, research_output: researchOutput ?? null, history, ...(conversationOnly ? { conversation_only: true } : {}) }),
+    body: JSON.stringify({ message, research_output: researchOutput ?? null, history, ...(conversationOnly ? { conversation_only: true, ...(liveVoice ? { live_voice: true } : {}) } : {}) }),
     signal,
   });
   if (!response.ok || !response.body) {

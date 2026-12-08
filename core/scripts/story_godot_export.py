@@ -1,0 +1,265 @@
+"""Offline editable Godot project export for locally baked AURA story bundles."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import struct
+import subprocess
+import tempfile
+
+from build_story_game_assets_blender import PROPS
+
+SUPPORT = Path(__file__).with_name("story_godot")
+ID = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
+DIGEST = re.compile(r"[a-f0-9]{64}")
+MAX_GLB = 16_000_000
+MAX_BUNDLE = 65_000_000
+MAX_MANIFEST = 64_000
+# Supported geometry/material extensions of the owned Blender export path.
+EXTENSIONS = {"KHR_materials_ior", "KHR_materials_specular", "KHR_materials_emissive_strength",
+              "KHR_materials_clearcoat", "KHR_materials_transmission", "KHR_texture_transform", "KHR_lights_punctual"}
+
+
+class StoryExportError(ValueError):
+    """Invalid source package or failed isolated engine verification."""
+
+
+def fail(message):
+    raise StoryExportError(message)
+
+
+def require(condition, message):
+    if not condition:
+        fail(message)
+
+
+def unique_pairs(items):
+    result = {}
+    for key, value in items:
+        require(key not in result, "JSON alanı yineleniyor.")
+        result[key] = value
+    return result
+
+
+def decode(raw):
+    try:
+        return json.loads(raw.decode("utf-8"), object_pairs_hook=unique_pairs,
+                          parse_constant=lambda _: fail("JSON sayı değeri geçersiz."))
+    except (ValueError, RecursionError, UnicodeError) as error:
+        raise StoryExportError("Paket JSON verisi geçersiz.") from error
+
+
+def read_bounded(path, limit):
+    # Reject symlinks and non-regular objects (including FIFOs); never read arbitrary sidecars.
+    try:
+        require(stat.S_ISREG(path.lstat().st_mode), "Paket dosyası normal dosya değil.")
+        with path.open("rb") as stream:
+            raw = stream.read(limit + 1)
+    except OSError as error:
+        raise StoryExportError("Paket dosyası okunamadı.") from error
+    require(0 < len(raw) <= limit, "Paket dosyası boyut sınırını aştı veya boş.")
+    return raw
+
+
+def glb_contents(raw):
+    require(len(raw) >= 28 and struct.unpack_from("<4sII", raw) == (b"glTF", 2, len(raw)),
+            "Dosya geçerli bir GLB 2.0 değil.")
+    length, kind = struct.unpack_from("<I4s", raw, 12)
+    start_bin = length + 20
+    require(kind == b"JSON" and 0 < length <= 2_500_000 and length % 4 == 0
+            and start_bin + 8 < len(raw), "GLB JSON bölümü geçersiz.")
+    bin_length, bin_type = struct.unpack_from("<I4s", raw, start_bin)
+    require(bin_type == b"BIN\0" and bin_length % 4 == 0 and start_bin + 8 + bin_length == len(raw),
+            "GLB ikili veri bölümü geçersiz.")
+    data = decode(raw[20:start_bin])
+    require(type(data) is dict and type(data.get("asset")) is dict
+            and data["asset"].get("version") == "2.0", "GLB sürümü geçersiz.")
+    buffers = data.get("buffers")
+    require(type(buffers) is list and len(buffers) == 1 and type(buffers[0]) is dict
+            and set(buffers[0]) <= {"byteLength", "name"} and type(buffers[0].get("byteLength")) is int
+            and 0 <= bin_length - buffers[0]["byteLength"] <= 3,
+            "GLB yalnız kendi içindeki ikili veriyi kullanabilir.")
+    images = data.get("images", [])
+    require(type(images) is list and len(images) <= 64
+            and all(type(i) is dict and set(i) <= {"bufferView", "mimeType", "name", "extras"}
+                    and type(i.get("bufferView")) is int and i.get("mimeType") in {"image/png", "image/jpeg"}
+                    for i in images), "GLB yalnız gömülü PNG/JPEG dokuları kullanabilir.")
+    for name in ("extensionsUsed", "extensionsRequired"):
+        used = data.get(name, [])
+        require(type(used) is list and all(type(x) is str and x in EXTENSIONS for x in used),
+                "GLB desteklenmeyen bir uzantı istiyor.")
+    # Imported metadata is plain data; reject unexpected URL-like resource fields at any level.
+    todo = [data]
+    while todo:
+        current = todo.pop()
+        if type(current) is dict:
+            require(not ({"uri", "url", "script", "scripts"} & set(current)),
+                    "Paket harici kaynak veya betik içeremez.")
+            if "extensions" in current:
+                require(type(current["extensions"]) is dict and set(current["extensions"]) <= EXTENSIONS,
+                        "GLB desteklenmeyen bir uzantı içeriyor.")
+            todo.extend(current.values())
+        elif type(current) is list:
+            todo.extend(current)
+    return data
+
+
+def string_id(value):
+    require(type(value) is str and ID.fullmatch(value), "Öykü öğesi kimliği geçersiz.")
+    return value
+
+
+def display(value):
+    require(type(value) is str and 0 < len(value) <= 150 and value.isprintable(),
+            "Öykü başlığı veya öğe adı geçersiz.")
+    return value
+
+
+def read_package(folder):
+    require(folder.is_dir() and not folder.is_symlink(), "Paket klasörü bulunamadı.")
+    source = read_bounded(folder / "manifest.json", MAX_MANIFEST)
+    meta = decode(source)
+    require(type(meta) is dict and meta.get("mode") == "parametric-game-blockout"
+            and meta.get("external_upload") is False,
+            "Bu araç yalnız AURA'nın yerel öykü paketini açar.")
+    groups = {"character": meta.get("characters"), "location": meta.get("locations")}
+    require(type(groups["character"]) is list and len(groups["character"]) == 10
+            and type(groups["location"]) is list and 1 <= len(groups["location"]) <= 4,
+            "Öykü paketi on karakter ve bir ile dört mekân içermeli.")
+    result = {"title": display(meta.get("title")), "manifest_sha256": hashlib.sha256(source).hexdigest(),
+              "characters": [], "locations": []}
+    bytes_read = 0
+    payloads = {}
+    for kind, entries in groups.items():
+        seen = set()
+        for row in entries:
+            require(type(row) is dict, "Öykü öğesi geçersiz.")
+            asset_id = string_id(row.get("id"))
+            require(asset_id not in seen, "Öykü öğesi kimliği yineleniyor.")
+            seen.add(asset_id)
+            source_name = ("karakter-" if kind == "character" else "mekan-") + asset_id + ".glb"
+            files = row.get("files")
+            entry = files.get("glb") if type(files) is dict else None
+            require(type(entry) is dict and entry.get("file") == source_name
+                    and type(entry.get("bytes")) is int and 0 < entry["bytes"] <= MAX_GLB
+                    and type(entry.get("sha256")) is str and DIGEST.fullmatch(entry["sha256"]),
+                    "GLB dosya adı, boyutu veya özeti geçersiz.")
+            raw = read_bounded(folder / source_name, MAX_GLB)
+            bytes_read += len(raw)
+            require(bytes_read <= MAX_BUNDLE, "Toplam GLB boyut sınırı aşıldı.")
+            require(len(raw) == entry["bytes"] and hashlib.sha256(raw).hexdigest() == entry["sha256"],
+                    "GLB dosyası paket özetiyle eşleşmiyor.")
+            doc = glb_contents(raw)
+            nodes = doc.get("nodes", [])
+            require(type(nodes) is list and 1 <= len(nodes) <= 1024
+                    and all(type(n) is dict and type(n.get("extras", {})) is dict for n in nodes),
+                    "GLB düğüm kayıtları geçersiz.")
+            extras = [n.get("extras", {}) for n in nodes]
+            payloads[source_name] = raw
+            checked = {"id": asset_id, "file": source_name, "sha256": entry["sha256"]}
+            if kind == "character":
+                prop = row.get("prop")
+                require(type(prop) is str and prop in PROPS, "Karakter aksesuarı geçersiz.")
+                checked.update(name=display(row.get("name")), location=string_id(row.get("location")),
+                               accessory=prop)
+                rigs = [x for x in extras if x.get("aura_role") == "character-rig"]
+                require(len(rigs) == 1 and rigs[0].get("aura_story_id") == asset_id
+                        and rigs[0].get("aura_location_id") == checked["location"]
+                        and any(x.get("aura_accessory_id") == checked["accessory"] for x in extras),
+                        "Karakter iskeleti, aksesuarı veya mekân bağı GLB'de eksik.")
+                result["characters"].append(checked)
+            else:
+                ids = row.get("cast_ids")
+                require(type(ids) is list and len(ids) <= 10, "Mekân oyuncu listesi geçersiz.")
+                cast = [string_id(cid) for cid in ids]
+                markers = [x["aura_character_id"] for x in extras if "aura_character_id" in x]
+                require(len(set(cast)) == len(cast) and all(type(m) is str for m in markers)
+                        and sorted(cast) == sorted(markers)
+                        and sum(x.get("aura_location_id") == asset_id for x in extras) == 1,
+                        "Mekân ve başlangıç işaretleri GLB ile eşleşmiyor.")
+                checked.update(name=display(row.get("label")), cast=cast, textured=bool(doc.get("images")))
+                result["locations"].append(checked)
+    for record in result["locations"]:
+        require(set(record["cast"]) == {item["id"] for item in result["characters"]
+                                       if item["location"] == record["id"]},
+                "Karakterlerin mekân bağları tutarsız.")
+    require(all(any(c["location"] == room["id"] for room in result["locations"])
+                for c in result["characters"]), "Bir karakterin mekânı bulunamadı.")
+    return result, payloads
+
+
+def run_godot(engine, args, folder, isolated):
+    env = os.environ.copy()
+    for name in ("HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "APPDATA", "LOCALAPPDATA"):
+        sub = isolated / name.lower()
+        sub.mkdir(parents=True, exist_ok=True)
+        env[name] = str(sub)
+    try:
+        completed = subprocess.run(
+            [engine, "--headless", "--path", str(folder), "--script", *args],
+            env=env, cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            timeout=90, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise StoryExportError("Godot çalıştırılamadı veya zamanında tamamlanmadı.") from error
+    output = completed.stdout.decode("utf-8", errors="replace")
+    if completed.returncode != 0 or "AURA_GODOT_OK" not in output or "SCRIPT ERROR:" in output:
+        fail("Godot doğrulaması başarısız:\n" + output[-5000:])
+
+
+def write_json(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def export(package, output, engine):
+    require(not output.exists() and not output.is_symlink() and output.parent.is_dir(),
+            "Çıktı yeni bir klasör olmalı; mevcut projeye yazılmaz.")
+    result, binary = read_package(package)
+    output_path = output.absolute()
+    # Temporary project and engine profile are both isolated; only the checked project is delivered.
+    with tempfile.TemporaryDirectory(prefix=".aura-godot-", dir=output_path.parent) as temp:
+        temp_dir = Path(temp)
+        project = temp_dir / "project"
+        project.mkdir()
+        (project / "incoming").mkdir()
+        for name, raw in binary.items():
+            (project / "incoming" / name).write_bytes(raw)
+        for file in ("project.godot", "build_scenes.gd", "verify_scenes.gd", "review.gd", "review.tscn"):
+            shutil.copyfile(SUPPORT / file, project / file)
+        write_json(project / "aura-story.json", result)
+        run_godot(engine, ["res://build_scenes.gd"], project, temp_dir / "profile")
+        # A fresh process must load the packed scenes without the source GLBs or builder code.
+        shutil.rmtree(project / "incoming")
+        (project / "build_scenes.gd").unlink()
+        run_godot(engine, ["res://verify_scenes.gd"], project, temp_dir / "verify-profile")
+        (project / "verify_scenes.gd").unlink()
+        # A second existence check avoids replacement on normal caller races.
+        require(not output_path.exists() and not output_path.is_symlink(), "Godot çıktı yolu artık dolu.")
+        project.rename(output_path)
+    return output_path
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Yerel AURA öykü paketinden düzenlenebilir Godot projesi üretir.")
+    parser.add_argument("--paket", required=True, type=Path)
+    parser.add_argument("--cikti", required=True, type=Path)
+    parser.add_argument("--godot", default="godot", help="Yerel Godot 4 çalıştırıcısının yolu.")
+    args = parser.parse_args()
+    engine = shutil.which(args.godot)
+    if not engine:
+        parser.exit(2, "Godot 4 bulunamadı. Yerel çalıştırıcıyı --godot ile seç.\n")
+    try:
+        final = export(args.paket, args.cikti, engine)
+    except StoryExportError as error:
+        parser.exit(2, str(error) + "\n")
+    print(f"Düzenlenebilir Godot projesi doğrulandı: {final / 'project.godot'}")
+
+
+if __name__ == "__main__":
+    main()

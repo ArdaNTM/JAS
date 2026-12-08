@@ -101,6 +101,7 @@ class TurkishVoiceBenchmarkTests(unittest.TestCase):
         self.assertFalse(output["speaker_first_audible_measured"])
         self.assertFalse(output["cold_boot_measured"])
         self.assertEqual(output["warm_successes"], 2)
+        self.assertEqual(output["conversation_prompt_profile"], "compact_live_voice")
         self.assertTrue(all(row["early_tts"] for row in output["trials"]))
         self.assertTrue(all(row["modeled_first_signal_ms"] > 500 for row in output["trials"]))
         self.assertTrue(all(a == f"Bearer {_TOKEN}" for a in auth))
@@ -115,6 +116,15 @@ class TurkishVoiceBenchmarkTests(unittest.TestCase):
             if path.endswith("/stream"):
                 self.assertEqual(data["history"], [])
                 self.assertIs(data["conversation_only"], True)
+                self.assertIs(data["live_voice"], True)
+
+    def test_control_uses_standard_conversation_without_live_flag(self):
+        with local_api() as (base, stages, _):
+            output = bench.run(bench.LoopbackClient(base, _TOKEN, 3), 3, 500, "cpu", live_voice=False)
+        self.assertEqual(output["conversation_prompt_profile"], "standard")
+        streams = [data for path, data in stages if path.endswith("/stream")]
+        self.assertEqual(len(streams), 3)
+        self.assertTrue(all("live_voice" not in data for data in streams))
 
     def test_wrong_profile_fails_before_synth_and_recognition(self):
         with local_api(profile=None) as (base, stages, _):

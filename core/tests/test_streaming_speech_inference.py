@@ -224,3 +224,91 @@ def test_continuous_chat_readiness_is_local_and_exclusive_of_sherpa():
     assert client.get("/api/speech/health").json()["local_conversation_available"]
     app.state.sherpa_onnx_config = Sherpa()
     assert not client.get("/api/speech/health").json()["local_conversation_available"]
+
+
+def test_live_voice_http_compacts_history_without_changing_configured_local_model(monkeypatch):
+    from aura_core.application.persona_policy import PersonaPolicy
+
+    seen = []
+
+    class Transport:
+        def post_stream_json(self, endpoint, payload, timeout):
+            assert endpoint == "http://127.0.0.1:11434/api/chat"
+            seen.append(payload)
+            yield {"message": {"content": "Üstte açık mavi kullan."}, "done": False}
+            yield {"done": True, "done_reason": "stop"}
+
+    monkeypatch.setenv("AURA_CHAT_MEMORY_ENABLED", "1")
+    app = create_api(
+        RuntimeConfig(runtime="ollama", model="kept-model:approved", max_tokens=330),
+        backend_config=BackendConfig(endpoint="http://127.0.0.1:11434"), transport=Transport(),
+    )
+    app.state.http_bearer_token = "t" * 40
+    app.state.http_principal_id = "local_owner"
+    app.state.persona_policy = PersonaPolicy(tone="warm")
+    headers = {"Authorization": "Bearer " + "t" * 40}
+    client = TestClient(app, client=("127.0.0.1", 50000))
+    earlier = [
+        {"role": "user", "content": "Tarihi tasarım: " + "a" * 2800},
+        {"role": "assistant", "content": "Arşiv: " + "b" * 2800},
+    ]
+    relevant = [
+        {"role": "user", "content": "Kapı koyu mavi olsun."},
+        {"role": "assistant", "content": "Koyu maviyi kapı için düşündük."},
+        {"role": "user", "content": "Üst panel hangi renk?"},
+        {"role": "assistant", "content": "Kapıyla uyumlu açık ton iyi olur."},
+    ]
+    data = {"message": "Peki orası için hangisi?", "history": earlier + relevant,
+            "research_output": "private research sentinel", "conversation_only": True}
+    ordinary = client.post("/api/assistant/respond/stream", json=data, headers=headers)
+    voice = client.post("/api/assistant/respond/stream", json={**data, "live_voice": True}, headers=headers)
+    assert ordinary.status_code == voice.status_code == 200
+    assert voice.text == ordinary.text
+    full, compact = seen
+    assert full["messages"][1:-1] == (earlier + relevant)
+    assert compact["messages"][1:-1] == relevant
+    assert compact["messages"][-1] == {"role": "user", "content": data["message"]}
+    assert "private research sentinel" not in str(compact)
+    assert compact["model"] == full["model"] == "kept-model:approved"
+    assert compact["options"]["num_predict"] == 160
+    assert full["options"]["num_predict"] == 330
+    assert "Varsayılan dil doğal Türkçe" in compact["messages"][0]["content"]
+    assert "Sıcak ve açık konuş" in compact["messages"][0]["content"]
+    assert len(json.dumps(compact, ensure_ascii=False)) * 3 < len(json.dumps(full, ensure_ascii=False))
+
+
+def test_live_voice_route_rejects_flags_or_remote_before_inference():
+    class UnreachableTransport:
+        def post_stream_json(self, endpoint, payload, timeout):
+            raise AssertionError("Rejected request reached the provider")
+
+    app = create_api(RuntimeConfig(runtime="ollama", model="test"),
+                     backend_config=BackendConfig(endpoint="http://127.0.0.1:11434"), transport=UnreachableTransport())
+    app.state.http_bearer_token = "t" * 40
+    app.state.http_principal_id = "local_owner"
+    token = {"Authorization": "Bearer " + "t" * 40}
+    body = {"message": "Merhaba", "live_voice": True, "conversation_only": True}
+    path = "/api/assistant/respond/stream"
+    local = TestClient(app, client=("127.0.0.1", 50000))
+    assert local.post(path, json=body).status_code == 401
+    assert local.post(path, headers=token, json={**body, "conversation_only": False}).status_code == 422
+    assert local.post(path, headers=token, json={**body, "live_voice": "true"}).status_code == 422
+    remote = TestClient(app, client=("192.0.2.33", 50000))
+    assert remote.post(path, headers=token, json=body).status_code == 403
+
+
+def test_compact_live_voice_keeps_recent_complete_history_or_nothing():
+    from types import SimpleNamespace
+    from aura_core.application.live_voice_prompt import recent_complete_voice_history, live_voice_system_prompt
+    from aura_core.application.persona_policy import PersonaPolicy
+
+    def turn(user, assistant):
+        return [SimpleNamespace(role="user", content=user), SimpleNamespace(role="assistant", content=assistant)]
+
+    latest = turn("Renk?", "Koyu mavi.")
+    assert recent_complete_voice_history(turn("Önceki", "y" * 1193) + latest) == [
+        {"role": "user", "content": "Renk?"}, {"role": "assistant", "content": "Koyu mavi."},
+    ]
+    assert recent_complete_voice_history(latest + turn("Yeni", "x" * 1200)) == []
+    assert recent_complete_voice_history([SimpleNamespace(role="assistant", content="Eşleşmeyen")]) == []
+    assert "Varsayılan dil İngilizce" in live_voice_system_prompt(PersonaPolicy(language="en"))

@@ -1,9 +1,10 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { astralCalmSession, wantsStaticAstralCore } from "./astralCalmSession";
 import { createAstralFrameScheduler } from "./astralFrameScheduler";
 import type { VoiceSessionState } from "../voice/sessionState";
 import "./astral-calm-session.css";
 import SovereignEmblem from "./SovereignEmblem";
+import AstralSignalGuide from "./AstralSignalGuide";
 import { astralPresence } from "./astralPresence";
 import "./sovereign-emblem.css";
 
@@ -25,7 +26,28 @@ const clamp = (n: number) => Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 
 export default function AstralCore({ state, amplitude, docked, coreOnline, waitingForWake, onFocusComposer, onOpenVoice }: Props) {
   const presence = astralPresence(state, coreOnline, waitingForWake);
   const hidden = useSyncExternalStore(subscribeVisibility, isHidden, () => false);
-  const [linksOpen, setLinksOpen] = useState(false);
+  const [surface, setSurface] = useState<"closed" | "links" | "guide">("closed");
+  const linksOpen = surface !== "closed";
+  const coreRoot = useRef<HTMLDivElement>(null);
+  const returnToGuideButton = useRef(false);
+  const attachGuideButton = useCallback((button: HTMLButtonElement | null) => {
+    if (!button || !returnToGuideButton.current) return;
+    returnToGuideButton.current = false;
+    button.focus();
+  }, []);
+  const focusBackButton = useCallback((button: HTMLButtonElement | null) => { button?.focus(); }, []);
+  useEffect(() => {
+    if (!linksOpen) return;
+    const dismissOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !coreRoot.current?.contains(event.target)) setSurface("closed");
+    };
+    document.addEventListener("pointerdown", dismissOutside);
+    return () => document.removeEventListener("pointerdown", dismissOutside);
+  }, [linksOpen]);
+  function returnToLinks() {
+    returnToGuideButton.current = true;
+    setSurface("links");
+  }
   const toggle = useRef<HTMLButtonElement>(null);
   const linksID = useId();
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -62,10 +84,13 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
       sampleTime = performance.now();
     };
     window.addEventListener("aura:audio-spectrum", receive);
-    let energy = 0, width = 480, previous = 0, elapsed = 0;
+    let energy = 0, width = 480, paintedScale = 0, previous = 0, elapsed = 0;
     const resize = () => {
-      width = element.clientWidth || 480;
+      const nextWidth = element.clientWidth || 480;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (width === nextWidth && paintedScale === dpr) return;
+      width = nextWidth;
+      paintedScale = dpr;
       element.width = Math.round(width * dpr);
       element.height = Math.round(width * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -226,33 +251,38 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     };
   }, []);
   return <>
-    <div className={"astral-core" + (docked ? " astral-docked" : "")} data-state={state}
+    <div ref={coreRoot} className={"astral-core" + (docked ? " astral-docked" : "")} data-state={state}
       data-presence={presence.mode} data-crest-open={linksOpen} data-crest-rest={hidden || osReducesMotion || calm}
       onKeyDown={event => {
-        if (event.key !== "Escape" || !linksOpen) return;
+        if (event.key !== "Escape" || event.nativeEvent.isComposing || !linksOpen) return;
         event.preventDefault();
         event.stopPropagation();
-        setLinksOpen(false);
-        toggle.current?.focus();
+        if (surface === "guide") returnToLinks();
+        else { setSurface("closed"); toggle.current?.focus(); }
       }}
       onBlur={event => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setLinksOpen(false);
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setSurface("closed");
       }}>
       <canvas ref={canvas} aria-hidden="true" />
       <div className="astral-nucleus">
         {docked ? <SovereignEmblem /> : <button ref={toggle} type="button" className="crest-toggle"
           aria-label="AURA kısayolları" aria-expanded={linksOpen} aria-controls={linksID}
-          onClick={() => setLinksOpen(open => !open)}><SovereignEmblem /></button>}
+          onClick={() => setSurface(current => current === "closed" ? "links" : "closed")}><SovereignEmblem /></button>}
         <div className="crest-label" role="status">{presence.label}{presence.detail ? " · " + presence.detail : ""}</div>
-        {!docked && <div className="crest-links" id={linksID} hidden={!linksOpen} role="group" aria-label="AURA kısayolları">
-          <button type="button" className="astral-pill" onClick={() => { setLinksOpen(false); onFocusComposer(); }}>Yazı alanına git</button>
-          <button type="button" className="astral-pill" onClick={() => { setLinksOpen(false); onOpenVoice(); }}>Ses ayarlarını aç</button>
+        {!docked && <div className="crest-links" id={linksID} hidden={!linksOpen} role="group" aria-label={surface === "guide" ? "Amblem rehberi" : "AURA kısayolları"}>
+          {surface === "guide" ? <AstralSignalGuide current={presence.mode} detail={presence.detail} onBack={returnToLinks} backRef={focusBackButton} /> : linksOpen && <>
+          <button type="button" className="astral-pill" onClick={() => { setSurface("closed"); onFocusComposer(); }}>Yazı alanına git</button>
+          <button type="button" className="astral-pill" onClick={() => { setSurface("closed"); onOpenVoice(); }}>Ses ayarlarını aç</button>
           <button type="button" className="astral-pill" aria-pressed={calmSetting === "always"}
             onClick={() => astralCalmSession.update(calmSetting === "always" ? "reset" : "always")}>
             Amblemi ve halkaları sabitle
           </button>
           <p className="crest-motion-hint">{osReducesMotion ? "Sistem ayarı hareketi azaltıyor."
             : calmSetting === "always" ? "Bu sekmede hareket kapalı." : "Yalnızca görünümü değiştirir."}</p>
+          <button ref={attachGuideButton} type="button" className="astral-pill" onClick={() => setSurface("guide")}>
+            Amblem durumlarını göster
+          </button>
+          </>}
         </div>}
       </div>
     </div>

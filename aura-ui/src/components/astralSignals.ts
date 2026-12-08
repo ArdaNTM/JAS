@@ -1,0 +1,24 @@
+import type { VoiceSessionState } from "../voice/sessionState";
+
+export type AstralSignalMode = VoiceSessionState | "offline" | "wake";
+export const astralSignals = {
+  idle: { label: "Hazır", mark: "rest", description: "AURA yeni bir istek bekliyor." },
+  wake: { label: "“Hey AURA” bekleniyor", mark: "wake", description: "Sesli oturum uyandırma ifadesini bekliyor." },
+  listening: { label: "Dinliyor", mark: "listen", description: "Etkin sesli oturum komutunu alıyor." },
+  processing: { label: "İşliyor", mark: "work", description: "AURA isteğin üzerinde çalışıyor." },
+  responding: { label: "Yanıt hazırlıyor", mark: "work", description: "AURA yanıtı hazırlıyor; henüz konuşmuyor." },
+  speaking: { label: "Konuşuyor", mark: "speak", description: "AURA yanıtı seslendiriyor." },
+  awaiting_approval: { label: "Onay bekliyor", mark: "review", description: "Devam etmek için ayrı bir onay gerekiyor." },
+  offline: { label: "Çekirdek çevrimdışı", mark: "offline", description: "Çekirdek bağlantısı yok. Bu, mikrofonun kapalı olduğunu göstermez." },
+  error: { label: "Hata", mark: "offline", description: "Bir işlem tamamlanamadı. Görünen uyarıyı kontrol et." },
+} as const satisfies Record<AstralSignalMode, {label: string; mark: string; description: string}>;
+
+export const astralSignalPaths = {
+  rest: "M76 128h8",
+  wake: "m76 130 4-4 4 4",
+  listen: "M75 132v-3m5 3v-8m5 8v-5",
+  work: "M75 130h2m2 0h2m2 0h2",
+  speak: "M76 131v-4h2l3-3v10l-3-3Zm8-4q3 2 0 4",
+  review: "M76 129v-2a4 4 0 0 1 8 0v2m-9 0h10v5H75Z",
+  offline: "m77 126 6 6m0-6-6 6",
+} as const;

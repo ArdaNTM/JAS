@@ -31,3 +31,11 @@ Aynı makinede ve aynı modellerle 850/700/500 ms bütçeleri ayrı etiketle. Be
 Rapor yanıt metnini, tanınan metni, sesi veya kimlik bilgilerini yazmaz. İlk tur p50/p95 özetinden ayrı kalır; örnekleri üretmek TTS'yi zaten ısıtır, bu yüzden ilk tur soğuk Core/Piper açılışı sayılmaz. Başarısız turlar gizlenmez ve yüzdeliklerden çıkarılır; az sayıda başarılı turla p95 genellenmemelidir. Canlı mikrofonda Türkçe doğruluk, yankı, araya girme, tarayıcı tamponlaması ve ilk **anlamlı işitilen** sese kadar süre doğrulanmaz. Yaklaşık bir saniye hedefini yalnız gerçek cihazda, açık kullanıcı onayıyla, kulaklık/hoparlör ve çalışma yükü koşulları belirtilerek yapılan ölçümle karşılanmış say.
 
 Şimdiki otomatik doğrulama: gerçek loopback TCP'de komut satırı → HTTP akış sözleşmesi ve erken TTS örtüşmesi test sağlayıcılarıyla geçti; bu testlerden model performansı çıkarılmaz. Daha önceki gerçek CPU Antalia WAV ölçümü ayrı belgede; 12 GB sunucuda tam zincir henüz çalıştırılmadı.
+
+## Normal sohbetle kontrollü karşılaştırma
+
+Ölçüm varsayılan olarak canlı sesin kısa istemini kullanır. Aynı komutu `--standard-conversation` ekleyerek tekrarla; rapordaki `conversation_prompt_profile` iki koşulu ayırır. Tarayıcıda bu kısa yol yalnızca etkin bir ses oturumundan gelen canlı yanıtta kullanılır. Yazılı sohbet, görevler ve eski istemciler aynı kalır. İki koşulda aynı modeli, seçenekleri, sunucuyu ve sentetik girdileri kullan; model yükleme etkisini dengelemek için sıralamayı dönüşümlü değiştir.
+
+Canlı istem ilk cümlede doğrudan yanıt istemek için kısaltıldı. En fazla son iki tamamlanmış konuşma turu ve toplam 1.200 geçmiş karakteri yerel modele gider; önceki mesajlar kesilip yarım gönderilmez. Yeni soru aynen korunur. Yanıt üst sınırı 160 tokendir, daha küçük mevcut kurulum sınırı korunur. Harici araştırma, kişisel hafıza ve araç bağlamı canlı ses yoluna eklenmez. Model ve Antalia profili değişmez.
+
+Bu değişikliğin otomatik HTTP testi gerçek Core'da, yalnızca yerel test metni sağlayıcısıyla yapıldı. Test verisinde daha küçük istek gövdesi ve daha kısa yanıt sınırı doğrulandı; gerçek modelde hız veya doğallık kazanımı ölçülmedi.
