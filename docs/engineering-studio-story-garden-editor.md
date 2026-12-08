@@ -55,3 +55,27 @@ Bu testin indirdiği bahçeyi gösterilen iki izle ürettikten sonra aynı
 teste --package KLASOR ekle. Test eski izlerin kaldırılmasını, yanlış
 manifest/değiştirilmiş GLB reddini ve doğrulanmış gerçek PNG'nin açılmasını
 doğrular.
+
+## AURA'nın içinden açma
+
+Ana ekranda **Diğer paneller → Görüntü stüdyosu → Çatı bahçesi düzenleyicisini
+aç** yolunu izle. Bu, mevcut salt okunur öykü paketi incelemesinden ayrı bir
+düzenleme alanıdır. Aç düğmesine Enter ile basabilir, kapatma düğmesinden Tab
+ile dosya seçimine geçebilir ve Shift+Tab ile geri çıkabilirsin. Paneli
+kapatmadan önce taslağı indir; açık yerel dosyalar ve indirilmemiş taslak
+sekmeden ayrılınca temizlenir. Dar pencerede düzenleme alanı kendi içinde
+kaydırılır.
+
+Düzenleyici, AURA'nın derlemesine alınan aynı yerel HTML, JS ve CSS'i kullanır;
+ayrı bir sunucudan yüklenmez. Yalıtılmış pencere ana AURA sayfasına erişmez,
+ağ isteği yapmaz, kamera veya mikrofon kullanmaz ve yeni sekme açmaz. Yerel
+dosya seçme ve indirme vardır; mevcut taslak varken başka öykü seçimi bir
+onay iletişim kutusu gösterebilir. Bu düzenleyici üretim komutunu çalıştırmaz
+ve Owner onayının yerini almaz.
+
+Paketlenmiş AURA arayüzünü bir yerel test portunda açarak:
+
+    python aura-ui/tests/embedded-garden-editor-browser.py --url http://127.0.0.1:5289/ --chromium /yerel/chromium --output /tmp/aura-bahce.json
+
+Test aynı AURA menüsünden editöre girer; klavye geçişini, dar ekranı, yalnız
+yerel dosya akışını ve taslağın panel kapatıldığında temizlendiğini doğrular.
