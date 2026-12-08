@@ -525,9 +525,6 @@ class FullDuplexSessionManager:
                 self._playback = None
             self._state = "speaking"
             self._emit("SpeechPlaybackStarted", {"generation": generation})
-        if previous is not None and not previous.done():
-            await asyncio.gather(previous, return_exceptions=True)
-
         async def playback() -> None:
             started = clock.perf_counter()
             audio = await self._synthesizer.synthesize(text, session_id=session_id)
@@ -540,27 +537,32 @@ class FullDuplexSessionManager:
             else:
                 await self._player.play(audio, session_id=session_id, speech_request_id=speech_request_id)
 
-        async with self._lock:
-            # Install the task under the same lock used by interrupt()/close().
-            # Otherwise a close between task creation and assignment misses
-            # cancellation and may leave an orphaned synthesize operation.
-            if (generation != self._generation
-                    or self._session_id != session_id
-                    or self._state != "speaking"):
-                raise RuntimeError("Speech playback was superseded")
-            task = asyncio.create_task(playback())
-            self._playback = task
+        task: asyncio.Task | None = None
+        outcome = "SpeechPlaybackFailed"
         try:
+            if previous is not None and not previous.done():
+                # Superseding already requested cancellation. A disconnected
+                # replacement must not cancel the old provider cleanup again.
+                await asyncio.shield(asyncio.gather(previous, return_exceptions=True))
+            async with self._lock:
+                if (generation != self._generation
+                        or self._session_id != session_id
+                        or self._state != "speaking"):
+                    raise RuntimeError("Speech playback was superseded")
+                task = asyncio.create_task(playback())
+                self._playback = task
             await task
+            outcome = "SpeechPlaybackCompleted"
         except asyncio.CancelledError:
+            outcome = "SpeechPlaybackInterrupted"
             raise
         finally:
             async with self._lock:
-                if self._playback is task:
+                if (generation == self._generation and self._session_id == session_id
+                        and self._state == "speaking" and self._playback is task):
                     self._playback = None
-                    if self._state == "speaking":
-                        self._state = "listening"
-                        self._emit("SpeechPlaybackCompleted", {"generation": generation})
+                    self._state = "listening"
+                    self._emit(outcome, {"generation": generation})
 
     async def interrupt(self, *, reason: str = "interrupted", keep_listening: bool = True) -> None:
         session_id = self._session_id
