@@ -40,6 +40,13 @@ class SessionRequest(BaseModel):
     confirmed: bool = False
 
 
+class InterruptSessionRequest(SessionRequest):
+    interrupt_request_id: str | None = Field(
+        default=None, pattern=r"^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$",
+        min_length=36, max_length=36,
+    )
+
+
 class StartSessionRequest(SessionRequest):
     acoustic_chat: StrictBool = False
 
@@ -201,7 +208,7 @@ async def speak(
 
 @router.post("/sessions/interrupt")
 async def interrupt(
-    body: SessionRequest,
+    body: InterruptSessionRequest,
     request: Request,
     principal_id: str = Depends(authenticated_principal),
 ) -> dict[str, object]:
@@ -209,7 +216,12 @@ async def interrupt(
     manager = _manager(request)
     if manager.snapshot().session_id != body.session_id:
         raise HTTPException(status_code=404, detail="Speech session not found")
-    await manager.interrupt(reason="api_interrupt", keep_listening=True)
+    if body.interrupt_request_id is None:
+        await manager.interrupt(reason="api_interrupt", keep_listening=True)
+    else:
+        await manager.interrupt(
+            reason="api_interrupt", keep_listening=True, interrupt_request_id=body.interrupt_request_id,
+        )
     return {"session_id": body.session_id, "state": manager.snapshot().state}
 
 
