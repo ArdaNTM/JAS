@@ -111,7 +111,7 @@ export default function AuraJarvisBridge({
                 earlySpeech = speakSegment(initial.text).then(() => true, () => false);
               }
             }
-          }, abort.signal, history, true);
+          }, abort.signal, history, true, Boolean(sessionActive && replyProbe));
         } else {
           const result = await respondAsAssistant(directive.trim(), researchOutput, history, abort.signal);
           if (cancelled) return;
@@ -130,7 +130,10 @@ export default function AuraJarvisBridge({
           throw new Error("İlk cümle seslendirilemedi.");
         }
         if (speechEnabled()) {
-          for (const segment of speechChunks(reply.slice(consumed), 420)) {
+          const segments = consumed > 0
+            ? speechChunks(reply.slice(consumed), 420)
+            : speechChunks(reply, 420);
+          for (const segment of segments) {
             if (!speechEnabled()) break;
             await speakSegment(segment);
           }
