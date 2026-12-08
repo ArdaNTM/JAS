@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T13:13:57.288354+00:00",
-  "git_commit": "a8350fd971a184be8e0099f83d55f9c66162c192",
+  "generated_at": "2026-12-08T13:39:11.163897+00:00",
+  "git_commit": "90735446f81e604623fbc735d6170d2d43dce29a",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:f59dbc99517fdcb8070941494d8e782f94554d933397270b06b49e380959c28e",
+  "release_digest": "sha256:7dd2b0f3cb15d0056534b6b5c688dfc654901133e293d7f101d87eb603548d6f",
   "file_count": 832,
   "files": [
     {
@@ -238,7 +238,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralCore.tsx",
-      "sha256": "eb8e1da58f15fcfc80d98ebf37301a29ac9382dd1cdc259fd147945099aabfa2"
+      "sha256": "bc137841299f54cbd46b8d1fa261668c11e0bd707e577e11af801a7d0dbede4c"
     },
     {
       "path": "aura-ui/src/components/astralDialCanvas.ts",
@@ -738,7 +738,7 @@
     },
     {
       "path": "aura-ui/src/components/sovereign-emblem.css",
-      "sha256": "885702280517949a682131aa840e69745a71ed60e2c6801d42ac861475fb9095"
+      "sha256": "ae606a69ee792f78f403fccc8cf2b676567ca2686ef4c49e076567f03d0700aa"
     },
     {
       "path": "aura-ui/src/components/SovereignEmblem.tsx",
