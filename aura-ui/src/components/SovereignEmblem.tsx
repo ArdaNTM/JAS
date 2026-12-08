@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { astralSignalPaths } from "./astralSignals";
 
 const frame = "M18 72 43 26 89 12 128 25 148 58 148 105 122 138 80 151 42 139 18 109Z";
 const letter = "M39 115 73 43 88 39 124 115 108 115 80 55 54 115Z";
@@ -34,13 +35,7 @@ export default function SovereignEmblem() {
     <path d="m75 77 5-7 6 7-6 10Z" fill="#02090e" stroke="#628795" strokeWidth=".8"/>
     <path className="crest-crystal" d="m77 77 3-4 4 4-4 7Z"/>
     <g className="crest-seal" fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path className="crest-seal-rest" d="M76 128h8"/>
-      <path className="crest-seal-wake" d="m76 130 4-4 4 4"/>
-      <path className="crest-seal-listen" d="M75 132v-3m5 3v-8m5 8v-5"/>
-      <path className="crest-seal-work" d="M75 130h2m2 0h2m2 0h2"/>
-      <path className="crest-seal-speak" d="M76 131v-4h2l3-3v10l-3-3Zm8-4q3 2 0 4"/>
-      <path className="crest-seal-review" d="M76 129v-2a4 4 0 0 1 8 0v2m-9 0h10v5H75Z"/>
-      <path className="crest-seal-offline" d="m77 126 6 6m0-6-6 6"/>
+      {Object.entries(astralSignalPaths).map(([mark, d]) => <path key={mark} className={"crest-seal-" + mark} d={d} />)}
     </g>
   </svg>;
 }

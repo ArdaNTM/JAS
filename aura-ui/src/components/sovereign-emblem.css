@@ -49,3 +49,22 @@
 .astral-nucleus .crest-motion-hint { margin:2px 6px; color:#bcd3de; font:11px/1.35 "Segoe UI",sans-serif; }
 /* Only the open disclosure rises above the bottom cards; the system drawer stays above it. */
 .astral-dashboard .astral-core[data-crest-open=true] { z-index:5; }
+
+.astral-core .crest-links:has(.crest-guide) {
+  top:calc(50% + 40px); width:min(340px, calc(100vw - 32px));
+  padding:0; text-align:left; overflow:auto; max-height:min(50vh, 360px);
+  overscroll-behavior:contain;
+}
+.crest-guide { padding:8px; }
+.crest-guide-heading {
+  position:sticky; top:-8px; z-index:1; display:flex; align-items:center;
+  justify-content:space-between; flex-wrap:wrap; gap:8px; padding:6px; background:#061523;
+}
+.crest-guide-heading h2 { font:600 14px/1.3 "Segoe UI",sans-serif; color:#e7f8ff; }
+.crest-guide dl { display:grid; gap:4px; padding:3px; }
+.crest-guide-entry { padding:5px 8px; border:1px solid transparent; border-radius:8px; }
+.crest-guide-entry[data-current=true] { border-color:#6eaab4; background:#0b2836; }
+.crest-guide-entry dt { display:flex; align-items:center; flex-wrap:wrap; gap:7px; color:#e7f8ff; font:600 12px/1.4 "Segoe UI",sans-serif; }
+.crest-guide-entry dd,.crest-guide-note { color:#bcd3de; margin:3px 0 0 23px; font:12px/1.45 "Segoe UI",sans-serif; }
+.crest-guide-entry svg { width:16px; height:16px; stroke:#9ad5e2; fill:none; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round; }
+.crest-guide-entry .crest-current-tag { color:#a0f4e3; font:600 11px/1.2 "Segoe UI",sans-serif; }

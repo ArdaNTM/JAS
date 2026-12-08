@@ -28,3 +28,16 @@ test("a disconnect does not misrepresent capture, safety gating or errors", () =
     assert.equal(view.staticOrbit, state === "awaiting_approval" || state === "error");
   }
 });
+
+test("every localized guide signal uses the same label and glyph as the actual crest", async () => {
+  const { astralSignals, astralSignalPaths } = await import("../src/components/astralSignals.ts");
+  assert.equal(Object.keys(astralSignals).length, 9);
+  for (const [mode, signal] of Object.entries(astralSignals)) {
+    const actual = astralPresence(mode === "offline" ? "idle" : mode === "wake" ? "listening" : mode,
+      mode !== "offline", mode === "wake");
+    assert.equal(actual.label, signal.label);
+    assert.ok(astralSignalPaths[signal.mark]);
+    assert.ok(signal.description.length > 10);
+  }
+  assert.match(astralSignals.offline.description, /mikrofonun kapalı olduğunu göstermez/i);
+});
