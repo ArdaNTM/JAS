@@ -2,8 +2,9 @@ import { useContext, useEffect, useRef, useState } from "react";
 import LocalStoryLevelDressing from "./LocalStoryLevelDressing";
 import { DrawerImageVisibility } from "./drawerImageVisibility";
 import {
-  FLOORS, LEVEL_MAX, STORY_MAX, at, blankLevel, doorKey, levelReceipt, nextTo, readLevelDraft, readLevelStory, routes,
-  type Floor, type LevelStory, type Level, type Room,
+  ELEVATIONS, FLOORS, LEVEL_MAX, RAMP_MAX_WIDTH, STORY_MAX, at, blankLevel, doorKey, elevationOf, levelReceipt, nextTo,
+  readLevelDraft, readLevelStory, riseBetween, routes,
+  type Elevation, type Floor, type LevelStory, type Level, type Room,
 } from "../spatial/storyLevelDraft";
 import "./localStoryLevelAuthoring.css";
 
@@ -34,6 +35,7 @@ function Planner(){
   const board=useRef<HTMLDivElement>(null);
   const [site,setSite]=useState("");
   const [floor,setFloor]=useState<Floor>("tas");
+  const [newElevation,setNewElevation]=useState<Elevation>(0);
   const [status,setStatus]=useState("");
   const [busy,setBusy]=useState(false);
   const [receipt,setReceipt]=useState<Receipt|null>(null);
@@ -44,7 +46,7 @@ function Planner(){
   function cleanup(){if(url.current)URL.revokeObjectURL(url.current);url.current=null;}
   function invalidate(){epoch.current++;cleanup();setReceipt(null);setBusy(false);setStatus("");}
   useEffect(()=>()=>{epoch.current++;cleanup();},[]);
-  const describe=(r:Room)=>`${r.id} · ${story?.sites.find(site=>site.id===r.mekan)?.label||r.mekan}`;
+  const describe=(r:Room)=>`${r.id} · ${story?.sites.find(site=>site.id===r.mekan)?.label||r.mekan}${draft.surum===2?" · "+elevationOf(r)+" cm kot":""}`;
 
   function commit(value:Level){
     invalidate();
@@ -66,7 +68,7 @@ function Planner(){
   }
   async function loadStory(file:File){
     invalidate();const started=epoch.current;
-    raw.current=null;setStory(null);setHistory(initial());setSelection("");setCell([0,0]);setKeyboardCell([0,0]);setBusy(true);
+    raw.current=null;setStory(null);setHistory(initial());setSelection("");setCell([0,0]);setKeyboardCell([0,0]);setNewElevation(0);setBusy(true);
     try{
       const data=await localFile(file,STORY_MAX), parsed=readLevelStory(data);
       if(started!==epoch.current)return;
@@ -94,11 +96,19 @@ function Planner(){
     let n=1;
     while(draft.odalar.some(r=>r.id==="oda-"+n))n++;
     const room:Room={id:"oda-"+n,mekan:site,x:cell[0],y:cell[1],zemin:floor};
-    commit({...draft,odalar:[...draft.odalar,room],baslangic:draft.baslangic||room.id});
+    const raised=draft.surum===2||newElevation!==0;
+    const all=[...draft.odalar,room];
+    commit({...draft,surum:raised?2:1,odalar:raised?all.map(r=>({...r,kot_cm:r===room?newElevation:elevationOf(r)})):all,
+      baslangic:draft.baslangic||room.id});
     setSelection(room.id);
   }
   function roomEdit(value:Partial<Pick<Room,"mekan"|"zemin">>){
     if(picked)commit({...draft,odalar:draft.odalar.map(r=>r.id===picked.id?{...r,...value}:r)});
+  }
+  function setElevation(value:Elevation){
+    if(!picked){setNewElevation(value);return;}
+    if(elevationOf(picked)===value)return;
+    commit({...draft,surum:2,odalar:draft.odalar.map(r=>({...r,kot_cm:r.id===picked.id?value:elevationOf(r)}))});
   }
   function remove(){
     if(!picked)return;
@@ -112,7 +122,8 @@ function Planner(){
     const target=doorKey(picked.id,other.id);
     const keep=draft.gecitler.filter(d=>doorKey(d.a,d.b)!==target);
     if(width===null){commit({...draft,gecitler:keep});return;}
-    if(!Number.isInteger(width)||width<95||width>180||keep.length>=24)return;
+    const limit=riseBetween(picked,other)?RAMP_MAX_WIDTH:180;
+    if(!Number.isInteger(width)||width<95||width>limit||keep.length>=24)return;
     commit({...draft,gecitler:[...keep,{a:picked.id,b:other.id,genislik_cm:width}]});
   }
   async function inspect(){
@@ -179,6 +190,10 @@ function Planner(){
             onChange={event=>picked?roomEdit({zemin:event.target.value as Floor}):setFloor(event.target.value as Floor)}>
             {Object.entries(FLOORS).map(([id,label])=><option key={id} value={id}>{label}</option>)}
           </select></label>
+          <label>Oda kotu <select aria-label="Oda kotu" value={picked?elevationOf(picked):newElevation}
+            onChange={event=>setElevation(Number(event.target.value) as Elevation)}>
+            {ELEVATIONS.map(elevation=><option key={elevation} value={elevation}>{elevation} cm</option>)}
+          </select></label>
           {!picked?<button type="button" className="astral-pill" onClick={add} disabled={draft.odalar.length>=16||!!at(draft.odalar,...cell)}>Bu hücreye oda ekle</button>:
           <>
             <div className="aura-level-actions">
@@ -189,26 +204,32 @@ function Planner(){
             <h5>Ortak duvarlar</h5>
             {draft.odalar.filter(r=>nextTo(picked,r)).map(other=>{
               const d=draft.gecitler.find(link=>doorKey(link.a,link.b)===doorKey(picked.id,other.id));
-              const label=describe(other);
+              const rise=riseBetween(picked,other);
+              const maxWidth=rise?RAMP_MAX_WIDTH:180;
+              const label=describe(other)+(rise===24?" · Rampa":rise?" · Geçersiz kot farkı":"");
               return <div key={other.id} className="aura-level-edge"><span>{label}</span>
                 {d?<><label>Genişlik (cm)<input type="number" key={other.id+":"+d.genislik_cm} defaultValue={d.genislik_cm}
-                  aria-label={other.id+" geçit genişliği"} min={95} max={180}
+                  aria-label={other.id+" geçit genişliği"} min={95} max={maxWidth}
                   onInput={invalidate}
                   onBlur={event=>{
                     const next=event.currentTarget.valueAsNumber;
                     if(next===d.genislik_cm)return;
-                    if(!Number.isInteger(next)||next<95||next>180){event.currentTarget.value=String(d.genislik_cm);setStatus("Genişliği 95–180 cm arasında yaz.");return;}
+                    if(!Number.isInteger(next)||next<95||next>maxWidth){event.currentTarget.value=String(d.genislik_cm);setStatus("Genişliği 95–"+maxWidth+" cm arasında yaz.");return;}
                     door(other,next);
                   }}/></label>
                   <button type="button" className="astral-pill" aria-label={other.id+" geçidini kapat"} onClick={()=>door(other,null)}>Kapat</button></>:
                   <button type="button" className="astral-pill" disabled={draft.gecitler.length>=24} aria-label={other.id+" geçidini aç"} onClick={()=>door(other,115)}>Geçit aç</button>}
               </div>;
             })}
+            {draft.surum===2&&<p>Komşu odalar arasındaki 24 cm fark için 95–120 cm geçit aç. Alt odadan tek rampa yükselebilir.</p>}
             {!draft.odalar.some(r=>nextTo(picked,r))&&<p>Geçit açmak için bitişik hücrede bir oda olmalı.</p>}
           </>}
         </section>
       </div>
-      <p>Örnek rota: {route.length>1?route.join(" → "):"Bağlı rota henüz yok."}</p>
+      <p>Örnek rota: {route.length>1?route.map(id=>{
+        const room=draft.odalar.find(r=>r.id===id);
+        return room&&draft.surum===2?id+" ("+elevationOf(room)+" cm)":id;
+      }).join(" → "):"Bağlı rota henüz yok."}</p>
       <div className="aura-level-actions">
         <button type="button" className="astral-pill" disabled={!history.undo.length} onClick={()=>recall(true)}>Geri al</button>
         <button type="button" className="astral-pill" disabled={!history.redo.length} onClick={()=>recall(false)}>Yinele</button>
