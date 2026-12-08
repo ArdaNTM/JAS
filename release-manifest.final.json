@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T18:15:19.338392+00:00",
-  "git_commit": "37afe8c755a1516386c505c93f4e12ebaed2dee9",
+  "generated_at": "2026-12-08T18:46:22.913737+00:00",
+  "git_commit": "1dca40928438336b0f5bdd9b6f95d02868ff4929",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:4148fabc9b62d7a1cd67fcd74926d5d64947d7efea9119c9b53c9a232366ad0d",
-  "file_count": 906,
+  "release_digest": "sha256:4862f3ba3cabed5686969d17437ae130f644c03d4e4505e7acc602754a84a966",
+  "file_count": 910,
   "files": [
     {
       "path": ".gitattributes",
@@ -610,7 +610,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "7cf6ba8c6db69965aff14c2fa1787da3105e518b93e950b9ce359264b42b5101"
+      "sha256": "5f1c16925baf9e2735dfb1233a8050b4f47f56b4125810129b96ca8f1485d6e5"
     },
     {
       "path": "aura-ui/src/components/LocalLampProject.tsx",
@@ -739,6 +739,14 @@
     {
       "path": "aura-ui/src/components/LocalStoryPackageReview.tsx",
       "sha256": "8d594185ac3e430736f19e35e4a72e7d52ec67a43b19fcf7452ca3eab1f282af"
+    },
+    {
+      "path": "aura-ui/src/components/localStoryPortraitAuthoring.css",
+      "sha256": "afe3f3efe8928c61b91059a154db51f305aa562dcaebc707a02a5dd556699e9b"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryPortraitAuthoring.tsx",
+      "sha256": "5bccc7a9567af1854c7b20f5b2ea578d442d70326335ec6818d6be2d09a9b09f"
     },
     {
       "path": "aura-ui/src/components/LocalTaskPreview.tsx",
@@ -1365,6 +1373,10 @@
       "sha256": "e6b63c7cf086f3b2d33593cbf441edefaf2cfb5d677a465fdce3c43c3ea608fd"
     },
     {
+      "path": "aura-ui/src/spatial/storyPortraitDraft.ts",
+      "sha256": "e04b4cec02aeeca1d0385ef31c4776808717448ecf10f185e547addd0881e48b"
+    },
+    {
       "path": "aura-ui/src/spatial/turkishMeasure.ts",
       "sha256": "1895bd97e850336f4458f2c23fd0bae6c8a2a19a08fd0bb1e643bb5c51bce9b9"
     },
@@ -1617,12 +1629,16 @@
       "sha256": "38162d321afd6ff7903c054e351c93e8609e9c8a8ddcd396c33f3de7174dc57d"
     },
     {
+      "path": "core/scripts/character_haircraft_blender.py",
+      "sha256": "f9a765f60e10d0c175fa1b0910b8733a73bd1a8af9708807def9202b0eb8d9e1"
+    },
+    {
       "path": "core/scripts/character_hands_blender.py",
       "sha256": "1e90f1cadf90b8a0736189c0b79e53157b3e1640d4ccc4bc9e71076ea5fa865c"
     },
     {
       "path": "core/scripts/character_portrait_blender.py",
-      "sha256": "44941662421fc2c9a895573acae3e5936f12fad3c90c0f3e7a1354450cc1dc7b"
+      "sha256": "212e820ece6451cb896b1dd8848c3373893ee1678675105d493aeb8281f1e2be"
     },
     {
       "path": "core/scripts/character_trouser_blender.py",
@@ -1646,7 +1662,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "f9090d022e83b3bdfc0cea20dd42625c2ff9f94b4683f4e571a7f9acb590898a"
+      "sha256": "8928d5aeddc4053fe7dc6879f617901fd10a2c9011c6215e60fd53666fffdd60"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -1750,7 +1766,7 @@
     },
     {
       "path": "core/scripts/story_godot/build_scenes.gd",
-      "sha256": "7ce09be8f4e32d25c9c7260b97b54cd0a4b146f73eb0e25d7769da72589aa1b9"
+      "sha256": "f9545720638adddf9248d6c477f2b676881dd133c88a472d1cef82957ef1b094"
     },
     {
       "path": "core/scripts/story_godot/portrait_review.gd",
@@ -1774,7 +1790,7 @@
     },
     {
       "path": "core/scripts/story_godot_export.py",
-      "sha256": "737bdbbe4601391ce36fbbdecb3f03b46d6aaa65238adcfaa19df45911f48789"
+      "sha256": "eecd375d48f9fa184263ab4d9522b91224cec5b3b0fe419c37090c538cce5c89"
     },
     {
       "path": "core/scripts/story_level_blender.py",
@@ -1834,7 +1850,7 @@
     },
     {
       "path": "core/scripts/story_portrait_plan.py",
-      "sha256": "7b94d72f7dce34f358072451c6940057dc99f02fbd49dfa9c1dec04e5264f3b4"
+      "sha256": "21dfd7a32c4041b9968973cbbe41b5c17164ccc57f265763e13b56fad0046843"
     },
     {
       "path": "core/scripts/verify_final_lock.py",
