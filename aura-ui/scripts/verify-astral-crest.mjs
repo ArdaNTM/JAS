@@ -186,5 +186,65 @@ try {
     console.log(`Observed ${offscreenDraws} offscreen ring paints in 240 ms while a reply was pending`);
     console.log(`PASS ${width}×${height}`);
   }
+  // Separate contexts make the first impression test meaningful: hasTouch
+  // alone on a desktop-sized context does not represent every input mode.
+  for (const profile of [
+    {width:390,height:760,hasTouch:true},
+    {width:320,height:480,hasTouch:true},
+    {width:1280,height:800,hasTouch:false},
+  ]) {
+    const device = await browser.newPage({viewport:{width:profile.width,height:profile.height},hasTouch:profile.hasTouch});
+    await device.addInitScript(() => {
+      window.mediaRequests = 0;
+      navigator.mediaDevices.getUserMedia = () => { window.mediaRequests++; throw Error('unexpected capture'); };
+    });
+    await device.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== origin.origin) return route.abort();
+      if (url.pathname.endsWith('/health')) return route.fulfill({ json:{status:'healthy',components:{}} });
+      if (url.pathname.endsWith('/contract')) return route.fulfill({ json:{contract_version:1} });
+      if (url.pathname.startsWith('/api/')) return route.fulfill({status:503,json:{}});
+      return route.continue();
+    });
+    await device.goto(origin.href, {waitUntil:'domcontentloaded'});
+    const crestButton = device.getByRole('button',{name:'AURA kısayolları',exact:true});
+    const cue = crestButton.locator('.crest-touch-caption');
+    const art = crestButton.locator('.sovereign-emblem');
+    const status = device.locator('.crest-label');
+    const writing = device.locator('#aura-text-panel');
+    await crestButton.waitFor();
+    assert.equal(await device.evaluate(() => matchMedia('(hover:none)').matches),profile.hasTouch);
+    assert.equal(await crestButton.count(),1);
+    assert.equal(await cue.isVisible(),profile.hasTouch);
+    assert.equal(await writing.isVisible(),false);
+    if (profile.hasTouch) {
+      const cueBox = await cue.boundingBox();
+      const artBox = await art.boundingBox();
+      const statusBox = await status.boundingBox();
+      assert.ok(cueBox.x >= 0 && cueBox.x + cueBox.width <= profile.width);
+      assert.ok(cueBox.y >= artBox.y + artBox.height - 1);
+      assert.ok(cueBox.y + cueBox.height <= statusBox.y + 1);
+      assert.equal(await cue.getAttribute('aria-hidden'),'true');
+      await cue.tap();
+      assert.equal(await crestButton.getAttribute('aria-expanded'),'true');
+      assert.equal(await cue.locator('svg').evaluate(el=>getComputedStyle(el).transform),'matrix(-1, 0, 0, -1, 0, 0)');
+      await device.getByRole('button',{name:'Kısayolları kapat',exact:true}).tap();
+      if (process.env.AURA_CREST_SCREENSHOT_DIR) await device.screenshot({
+        path:`${process.env.AURA_CREST_SCREENSHOT_DIR}/crest-touch-${profile.width}.png`,animations:'disabled'
+      });
+    } else {
+      await device.keyboard.press('Tab');
+      await crestButton.focus();
+      const hint = crestButton.locator('.crest-activation-hint');
+      await device.waitForFunction(el=>getComputedStyle(el).opacity==='1',await hint.elementHandle());
+      await device.keyboard.press('Enter');
+      assert.equal(await crestButton.getAttribute('aria-expanded'),'true');
+      await device.keyboard.press('Escape');
+    }
+    assert.equal(await crestButton.getAttribute('aria-expanded'),'false');
+    assert.equal(await writing.isVisible(),false);
+    assert.equal(await device.evaluate(()=>window.mediaRequests),0);
+    console.log(`PASS crest affordance ${profile.width}×${profile.height} ${profile.hasTouch ? 'touch' : 'keyboard'}`);
+  }
   assert.deepEqual(errors,[]);
 } finally { await browser.close(); }
