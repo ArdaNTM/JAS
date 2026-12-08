@@ -40,6 +40,10 @@ try {
   const composer = page.locator('#aura-text-panel');
   const chat = composer.getByRole('textbox',{name:'AURA sohbet mesajı'});
   const crest = page.getByRole('button',{name:'AURA kısayolları'});
+  const guideButton = page.getByRole('button',{name:'Amblem durumlarını göster'});
+  const guide = page.getByRole('region',{name:'Amblem durumları'});
+  const currentGuideEntry = guide.locator('[data-current=true]');
+  const back = guide.getByRole('button',{name:'Kısayollara dön'});
   const track = page.locator('.crest-track');
   for (const [width,height] of [process.argv[2] === '390' ? [390,760] : [1280,800]]) {
     await page.setViewportSize({width,height});
@@ -48,8 +52,23 @@ try {
     await page.goto(origin.href, { waitUntil: 'domcontentloaded' });
     await page.locator('[data-presence=offline] .crest-seal-offline').waitFor();
     assert.equal(await track.evaluate(el=>getComputedStyle(el).animationName),'none');
+    await crest.tap();
+    await guideButton.tap();
+    assert.match(await currentGuideEntry.innerText(), /Çekirdek çevrimdışı/);
+    assert.ok((await guide.boundingBox()).width <= width - 25);
+    assert.equal(await back.evaluate(el => document.activeElement===el), true);
     online = true;
     await page.waitForFunction(() => { const glyph = document.querySelector('[data-presence=idle] .crest-seal-rest'); return glyph && getComputedStyle(glyph).display === 'inline'; });
+    assert.match(await currentGuideEntry.innerText(), /Hazır/);
+    await page.keyboard.press('Escape');
+    assert.equal(await guideButton.evaluate(el => document.activeElement===el), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await crest.evaluate(el => document.activeElement===el), true);
+    assert.equal(await crest.getAttribute('aria-expanded'), 'false');
+    await crest.tap();
+    await guideButton.tap();
+    await page.locator('.astral-brand').tap();
+    assert.equal(await guide.isVisible(),false);
     assert.equal(await composer.isVisible(),false);
     await crest.focus();
     await page.keyboard.press('Enter');
@@ -74,6 +93,10 @@ try {
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await track.evaluate(el=>getComputedStyle(el).animationName),'none');
     await page.waitForFunction(() => getComputedStyle(document.querySelector('.crest-seal-work')).display === 'inline');
+    await guideButton.tap();
+    assert.match(await currentGuideEntry.innerText(), /İşliyor|Yanıt hazırlıyor/);
+    await back.tap();
+    assert.equal(await guideButton.evaluate(el => document.activeElement===el), true);
     assert.equal(await page.evaluate(()=>window.mediaRequests),0);
     console.log(`PASS ${width}×${height}`);
   }

@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T05:41:27.115115+00:00",
-  "git_commit": "1f84c7146934379376c011db3d367f3cbd3a4d16",
+  "generated_at": "2026-12-08T06:08:32.164878+00:00",
+  "git_commit": "e8e65557a447d1531369362cd639c842d72e1840",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:c9682c2cb172a7da0d8a3ffeb492296300a1e04a624cd437d89f18bdd0096834",
-  "file_count": 785,
+  "release_digest": "sha256:99191bb5ac85954f03c0f58bd8ecfe023f33a4d6eae08d88b563af57fce85077",
+  "file_count": 787,
   "files": [
     {
       "path": ".gitattributes",
@@ -190,7 +190,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralCore.tsx",
-      "sha256": "4e9183206466c5c6123077dc1db794bbe34d9e37306b4be29f9a0a38c4a41693"
+      "sha256": "3c1d930d152b25d58c92e54c46b64dacc7eff6d141afcea631ddc2d3ade1f503"
     },
     {
       "path": "aura-ui/src/components/astralFrameScheduler.ts",
@@ -198,7 +198,15 @@
     },
     {
       "path": "aura-ui/src/components/astralPresence.ts",
-      "sha256": "7f3f72956235ae2d503017fc3d289bec92630034870b31c27f91c22a35207d74"
+      "sha256": "c7acb33bf7a5279d1dac5a1e1e919f7c2a59d3135d91801b4467690eaf745ff4"
+    },
+    {
+      "path": "aura-ui/src/components/AstralSignalGuide.tsx",
+      "sha256": "934640157678ab3cfed5dc78701baa9aabf3aceb61c35a551da346267a9fa7c1"
+    },
+    {
+      "path": "aura-ui/src/components/astralSignals.ts",
+      "sha256": "e436d82a86647d9236ebb3713b1ec7e711824d6df27f384340b21cf23ec20cfb"
     },
     {
       "path": "aura-ui/src/components/AuraVoiceComposer.tsx",
@@ -654,11 +662,11 @@
     },
     {
       "path": "aura-ui/src/components/sovereign-emblem.css",
-      "sha256": "38d9a5198da952207319ed2c973343e8c1944ff3fd451cd46d6574d9122c2758"
+      "sha256": "cb88e15c139683c435db09f8a36e7a131fe4fb1c493ee0d590dce06e2ccb2c42"
     },
     {
       "path": "aura-ui/src/components/SovereignEmblem.tsx",
-      "sha256": "56968531ad38ee7c4202980408c19d0ca84c600e8346a5417d74aa29f42a810b"
+      "sha256": "37caf8fc2a6206a5125e3481ffa964743e1619c179536c7caf18204168db4dc2"
     },
     {
       "path": "aura-ui/src/components/SpeechReplayRetryOptions.tsx",
