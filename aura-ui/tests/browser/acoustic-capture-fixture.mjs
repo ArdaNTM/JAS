@@ -1,6 +1,6 @@
 /** Synthetic PCM and mute-only playback fixtures. Never request native devices. */
-export async function installSyntheticAcousticCapture(context, { simulateLateBatch = false, holdOutputResume = false, realEventStream = false } = {}) {
-  await context.addInitScript(({ simulateLateBatch = false, holdOutputResume = false, realEventStream = false }) => {
+export async function installSyntheticAcousticCapture(context, { simulateLateBatch = false, holdOutputResume = false, realEventStream = false, realWavDecode = false } = {}) {
+  await context.addInitScript(({ simulateLateBatch = false, holdOutputResume = false, realEventStream = false, realWavDecode = false }) => {
     window.__voice = {
       captures: 0, closed: 0, outputContexts: 0, outputResumes: 0, outputCloses: 0, outputDecodes: 0, aborts: [], events: [], frames: [], tracks: [], sources: 0, stoppedSources: 0, outputs: [],
     };
@@ -38,6 +38,12 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
       }
       async decodeAudioData(data) {
         if (this.fixtureOutput) stats.outputDecodes++;
+        if (realWavDecode && this.fixtureOutput) {
+          // Browser WAV decoding only. The offline graph is never rendered or
+          // connected to a physical destination, even by the fixture.
+          const decode = new OfflineAudioContext(1, 16_000, 16_000);
+          return await decode.decodeAudioData(data);
+        }
         return { duration: 20, fixture: new Uint8Array(data)[0] };
       }
       createBufferSource() {
@@ -86,5 +92,5 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
       }
       return nativeFetch(input, init);
     };
-  }, { simulateLateBatch, holdOutputResume, realEventStream });
+  }, { simulateLateBatch, holdOutputResume, realEventStream, realWavDecode });
 }

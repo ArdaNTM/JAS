@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { createServer, request as upstreamRequest } from "node:http";
 import { pathToFileURL } from "node:url";
+import { makeCanonicalPcmWav } from "../fixtures/canonical-pcm-wav.mjs";
 import { installSyntheticAcousticCapture } from "./acoustic-capture-fixture.mjs";
 
 const { AURA_TEST_PLAYWRIGHT, AURA_TEST_CHROMIUM, AURA_TEST_BROWSER_URL } = process.env;
@@ -20,6 +21,7 @@ const wait = async (probe, label) => {
 
 async function verify(negotiated, mode="interrupt") {
   const testAudioDelivery = mode === "delivery";
+  const testSignal = mode === "pcm-signal";
   const testVoiceLimit = mode === "limit";
   const testContext = mode === "context";
   const testWarmOutput = mode === "warm";
@@ -66,7 +68,7 @@ async function verify(negotiated, mode="interrupt") {
       base = new URL(`http://127.0.0.1:${proxy.address().port}/`);
     }
     context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
-    await installSyntheticAcousticCapture(context,{holdOutputResume:testWarmOutput});
+    await installSyntheticAcousticCapture(context,{holdOutputResume:testWarmOutput, realWavDecode:testSignal});
     const page = await context.newPage();
     page.setDefaultTimeout(6000);
     const errors = [], pcm = [], speeches = [], cuts = [], responseTurns = [], contexts = [], external = [];
@@ -243,6 +245,44 @@ async function verify(negotiated, mode="interrupt") {
       assert.deepEqual(errors,[]);
       assert.deepEqual(external,[]);
       console.log("PASS acoustic wake authority: older PCM cannot stop new playback, current wake can cut, overlap never enters chat.");
+      return;
+    }
+    if (testSignal) {
+      const encoded = (ms, signal) => Buffer.from(makeCanonicalPcmWav(ms, signal)).toString("base64");
+      const sourceStats = () => page.evaluate(() => [window.__voice.sources, window.__voice.outputDecodes]);
+      await turn("Sessiz yanıtı sına.");
+      await wait(() => speeches.length === 1, "silence dispatch");
+      await ready(speeches[0], encoded(400, () => 0));
+      await page.getByText("Gelen ses parçası tamamen sessizdi ve oynatılmadı.", { exact:true }).waitFor();
+      assert.deepEqual(await sourceStats(), [0, 0]);
+      assert.equal(await page.getByText("Ses dosyasında ilk belirgin sinyal (yaklaşık)", { exact:true }).count(), 0);
+
+      await delay(500);
+      await turn("Gecikmeli sinyali sına.");
+      await wait(() => speeches.length === 2, "subsequent signal dispatch");
+      assert.deepEqual(contexts.at(-1), [], "silent acknowledgement does not qualify as heard history");
+      await ready(speeches[1], encoded(650, frame => frame < 4_000 ? 0 : (frame % 2 ? 300 : -300)));
+      await page.waitForFunction(() => window.__voice.sources === 1);
+      const diagnostics = page.locator("details").filter({hasText:"Son ses parçasının tarayıcıdaki hazırlık süreleri"});
+      await diagnostics.locator("summary").click();
+      await diagnostics.getByText("Ses dosyasında ilk belirgin sinyal (yaklaşık)", { exact:true }).waitFor();
+      assert.equal(await diagnostics.getByText("250 ms", { exact:true }).count(), 1);
+      assert.deepEqual(await sourceStats(), [1, 1]);
+      await targetEvent(speeches[1]);
+      await page.waitForFunction(() => window.__voice.stoppedSources === 1);
+
+      await delay(500);
+      await turn("Çok sessiz ama sıfır olmayan sesi sına.");
+      await wait(() => speeches.length === 3, "quiet audio dispatch");
+      assert.deepEqual(contexts.at(-1), [], "cut sample does not qualify as heard history");
+      await ready(speeches[2], encoded(400, () => 1));
+      await page.waitForFunction(() => window.__voice.sources === 2);
+      if (!await diagnostics.evaluate(details => details.open)) await diagnostics.locator("summary").click();
+      await diagnostics.getByText("Belirlenemedi", { exact:true }).waitFor();
+      assert.deepEqual(await sourceStats(), [2, 2]);
+      assert.deepEqual(errors, []);
+      assert.deepEqual(external, []);
+      console.log("PASS isolated acoustic browser: exact silence not decoded/scheduled, 250 ms lead-in measured separately, very quiet valid WAV decoded, interrupted turns excluded. Real Chromium offline decoding; no output/input.");
       return;
     }
     if (testWarmOutput) {
@@ -536,7 +576,9 @@ async function verify(negotiated, mode="interrupt") {
   }
 }
 
-if (process.argv.includes("--context-only")) {
+if (process.argv.includes("--pcm-signal-only")) {
+  await verify(true, "pcm-signal");
+} else if (process.argv.includes("--context-only")) {
   await verify(true, "context");
   await verify(true, "playback-wake");
 } else if (process.argv.includes("--wake-only")) {
@@ -557,4 +599,5 @@ if (process.argv.includes("--context-only")) {
   await verify(true, "warm");
   await verify(true, "context");
   await verify(true, "playback-wake");
+  await verify(true, "pcm-signal");
 }

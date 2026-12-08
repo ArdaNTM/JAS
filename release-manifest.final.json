@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T21:24:38.603405+00:00",
-  "git_commit": "c956abe3629d325b8cd297433247e69cf12643df",
+  "generated_at": "2026-12-08T22:39:38.486769+00:00",
+  "git_commit": "ef535f0de4412e1ae72e6cf9f213f22205c0630e",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:8bdbea379b6be7047c289bc535249e75ba20661ad74264268794afdb52bd9e24",
-  "file_count": 934,
+  "release_digest": "sha256:9d1a493e8a4927a046e621095867babe7c5594635e54eda64fbc2895d05a0db8",
+  "file_count": 939,
   "files": [
     {
       "path": ".gitattributes",
@@ -1062,7 +1062,7 @@
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",
-      "sha256": "cd8980d3ce9ca8bca4a8b13e9d68dbe02ce006d6e4b1b67f7f20cc7555363537"
+      "sha256": "7bfe70412063611eb80ce40f4510ad664fa30d770f7cb5156e913b37eca1fadf"
     },
     {
       "path": "aura-ui/src/hooks/useTaskEvents.ts",
@@ -1501,6 +1501,10 @@
       "sha256": "c06bb5cbfac55aa6310cb3e38184c87148aa5fa111dee06fc9578e05e43b985c"
     },
     {
+      "path": "aura-ui/src/voice/localPcmSignal.ts",
+      "sha256": "0ac7a92fb43c643c3d7f36843e59bbad31ba8483739c0b5241fb7d027ef66fc9"
+    },
+    {
       "path": "aura-ui/src/voice/localReplyDispatch.ts",
       "sha256": "596835b60a29a0f4893fba088c44847e8ef1f21a2c6fc1288af14771d9c41f76"
     },
@@ -1522,7 +1526,7 @@
     },
     {
       "path": "aura-ui/src/voice/orderedAudioPlayback.ts",
-      "sha256": "8860f7bf4a46c0983576b2cf9235bd4ee2675b2568844da37b0ceaed236fc837"
+      "sha256": "d4f4996282c5f9017a925d2c47d30d2ac0e90f6c23d1afe301427aa04c937900"
     },
     {
       "path": "aura-ui/src/voice/replacementVoiceTurn.ts",
@@ -1606,7 +1610,7 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "fc94093c0680b3cea48cc9f6c1e14e787ec1769bdf0d14749ffba9c0624c4bf0"
+      "sha256": "0f4df2a6218bfe462ddba420938c3de2793b149f80b9e47c534ebf09c6284fa3"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
@@ -1669,6 +1673,10 @@
       "sha256": "f14f093031a4797b043f84efbac09b58f8595eb282b851ecaa71502aabb25e61"
     },
     {
+      "path": "core/scripts/benchmark_turkish_acoustic.py",
+      "sha256": "3caae3db56521ed69193ed17aedeea968e663a0723fe0d3f19a7f65f8dc69a6f"
+    },
+    {
       "path": "core/scripts/build_story_game_assets_blender.py",
       "sha256": "29ec87c1d9305a8e76faf1eb378cf400767d87782fb091a4b1c9d8b8d66f7de0"
     },
@@ -1726,7 +1734,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "11fcca4b43cd13b970143976b4617a33b9efd4e8c172333b8584454a80bc08c4"
+      "sha256": "01e10fd9ef05c15c52d242280b01d8694cf50bb4c1e53ba882c4cdd49fdd92c9"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2110,7 +2118,7 @@
     },
     {
       "path": "core/src/aura_core/application/event_bridge.py",
-      "sha256": "805ef32fbea9038fe60f944016adf2a85a9ffa69aadd9d3c550d0596f189c431"
+      "sha256": "1fa2d0ed082af3ac90c8497391e2f061c8f6aafa91a949a5430df5ef6df49110"
     },
     {
       "path": "core/src/aura_core/application/event_bus_runtime.py",
@@ -2134,7 +2142,7 @@
     },
     {
       "path": "core/src/aura_core/application/full_duplex_session.py",
-      "sha256": "b36b61b5539be6e96b3751c524f0576b0eaabe9da8dcc6a2181f259b3b157668"
+      "sha256": "d27e4dfd8c8daf19e82f3ab14a3d3b4b06855e06cedaf2da80ae9e16389fa51b"
     },
     {
       "path": "core/src/aura_core/application/goal_planning.py",
@@ -2447,6 +2455,10 @@
     {
       "path": "core/src/aura_core/application/visual_task_verification.py",
       "sha256": "2a0aee503743c4917db55cd7f70cb9edc7c4bd81d8e84aa54b6c7a4836de497e"
+    },
+    {
+      "path": "core/src/aura_core/application/voice_event_wake.py",
+      "sha256": "ec1b99b07db85a90442b4475d0a82777356f5103fef92d1231d36c63d3da443b"
     },
     {
       "path": "core/src/aura_core/application/voice_prosody.py",
@@ -3623,6 +3635,14 @@
     {
       "path": "core/tests/test_startup_responsiveness.py",
       "sha256": "bfbcec9fb5fb836ace66d6f8f91e89df4fd4612dc3d5f06db24752fa6334ca62"
+    },
+    {
+      "path": "core/tests/test_turkish_acoustic_benchmark.py",
+      "sha256": "392f64f9a4f96428feed1899ef058a372d2bef32a12d0794b7721751e4064342"
+    },
+    {
+      "path": "core/tests/test_voice_event_wake.py",
+      "sha256": "9ff8cae6505f82151bf8677e5ef62b48fbca32222099bafd2912b982f45bfa5d"
     },
     {
       "path": "core/tests/test_voice_transcription_api.py",

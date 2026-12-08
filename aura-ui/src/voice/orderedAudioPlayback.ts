@@ -1,6 +1,12 @@
 import { prepareReplayBuffer } from "./replayAudioPreparation.ts";
 import { createSpectrumPublisher } from "./audioSpectrum.ts";
 
+import { inspectLocalPcmSignal } from "./localPcmSignal.ts";
+
+export class DigitalSilenceReply extends Error {
+  constructor() { super("Gelen ses parçası tamamen sessiz."); }
+}
+
 type Playback = { stop: () => void };
 
 export class BrowserAudioInterrupted extends Error {
@@ -22,6 +28,7 @@ export type BrowserAudioScheduling = Readonly<{
   waitForPreviousMs: number;
   prepareBufferMs: number;
   scheduleBufferMs: number;
+  estimatedSignalOffsetMs?: number | null;
 }>;
 
 function measureScheduling(times: readonly [number, number, number, number]): BrowserAudioScheduling | null {
@@ -94,7 +101,7 @@ export class OrderedAudioPlayback {
   async prepare(): Promise<void> { await this.audioContext(); }
 
   enqueue(blob: Blob, onScheduled?: (timing: BrowserAudioScheduling | null) => void, rate = 1,
-    options?: { onNaturalEnd?: () => void; shouldStart?: () => boolean; failOnInterruption?: boolean; guardReplyPlayback?: boolean; replySignal?: AbortSignal; prefetchNextReply?: boolean; replayPreparation?: { signal: AbortSignal; deadlineMs?: number } }): Promise<void> {
+    options?: { onNaturalEnd?: () => void; shouldStart?: () => boolean; failOnInterruption?: boolean; guardReplyPlayback?: boolean; replySignal?: AbortSignal; prefetchNextReply?: boolean; inspectLocalPcm?: boolean; replayPreparation?: { signal: AbortSignal; deadlineMs?: number } }): Promise<void> {
     const enqueuedAt = this.now();
     const generation = this.generation;
     const valid = () => generation === this.generation;
@@ -113,8 +120,10 @@ export class OrderedAudioPlayback {
       if (!eligible()) return null;
       const data = await blob.arrayBuffer();
       if (!eligible()) return null;
+      const signal = options?.inspectLocalPcm ? inspectLocalPcmSignal(data, blob.type) : null;
+      if (signal?.kind === "digital-zero") throw new DigitalSilenceReply();
       const decoded = await context.decodeAudioData(data);
-      return { context, decoded };
+      return { context, decoded, signal };
     };
     const prepareBounded = () => bounded
       ? prepareReplayBuffer(prepare, bounded.signal, bounded.deadlineMs) : prepare();
@@ -143,7 +152,7 @@ export class OrderedAudioPlayback {
         ready = await prepareBounded();
       }
       if (!eligible() || !ready) return;
-      const { context, decoded } = ready;
+      const { context, decoded, signal } = ready;
       // This remains the preparation that blocked playback. Work completed
       // while the preceding sentence played is not counted twice.
       const decodedAt = this.now();
@@ -221,7 +230,10 @@ export class OrderedAudioPlayback {
             reject(new ReplayAudioEndDeadline());
           }, playbackEndDeadlineMs(decoded.duration, playbackRate));
           // start() accepting the buffer is not evidence that a speaker emitted sound.
-          onScheduled?.(measureScheduling([enqueuedAt, beganAt, decodedAt, this.now()]));
+          const timing = measureScheduling([enqueuedAt, beganAt, decodedAt, this.now()]);
+          onScheduled?.(timing && signal
+            ? { ...timing, estimatedSignalOffsetMs: signal.kind === "signal" ? signal.onsetMs : null }
+            : timing);
           this.prefetchWhilePlaying = prefetchAllowed;
           this.prepareNext();
           level();
