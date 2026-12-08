@@ -45,7 +45,8 @@ class AuraPCMProcessor extends AudioWorkletProcessor {
         const quietTailMs = end ? this.quietBlocks * 100 : null;
         if (end) this.speechBlocks = this.quietBlocks = 0;
         const frames = this.samples.buffer;
-        this.port.postMessage(end ? { frames, end, quietTailMs, endFrame: currentFrame + i + 1 } : { frames, end }, [frames]);
+        const endFrame = currentFrame + i + 1;
+        this.port.postMessage(end ? { frames, end, endFrame, quietTailMs } : { frames, end, endFrame }, [frames]);
         this.samples = new Float32Array(1600);
         this.position = 0;
         this.sumSquares = 0;

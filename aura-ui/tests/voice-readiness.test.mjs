@@ -19,7 +19,8 @@ test("wake feedback comes from the current session's PCM reply, not the general 
   assert.doesNotMatch(controller, /event\.event === "SpeechWakeDetected"/);
   assert.match(controller, /const currentCapture = \(\) => !pcmRetired && sessionIdRef\.current === id && pcmModeRef\.current/);
   assert.match(controller, /const belongsToCapture = \(\) => currentCapture\(\)\s*&& \(!acousticConversation \|\| epoch === acousticCutEpoch\.current\)/);
-  assert.match(controller, /checkedPcmBatch\([\s\S]*?if \(!belongsToCapture\(\)\) return;[\s\S]*?if \(!belongsToCapture\(\)\) return;\s*await deliverFrame/);
+  assert.match(controller, /await postJson<AcousticPcmResult>\("\/api\/speech\/sessions\/pcm"[\s\S]*?if \(!belongsToCapture\(\)\) return;\s*const checked = acousticConversation \? checkedSinglePcm/);
+  assert.match(controller, /await postJson<unknown>\("\/api\/speech\/sessions\/pcm-batch"[\s\S]*?if \(!belongsToCapture\(\)\) return;\s*const checked = checkedPcmBatch[\s\S]*?if \(!belongsToCapture\(\)\) return;\s*await deliverFrame/);
   const delivery = controller.slice(controller.indexOf("async function deliverFrame"), controller.indexOf("const transport ="));
   assert.match(delivery, /if \(result\.wake_detected === true\) \{\s*wakeAccepted = true;\s*setWakeDetected\(true\);/);
   assert.match(controller, /if \(frame\.end\) \{\s+const reviewed = wakeAccepted \? readLocalVoiceTurn\(result\.transcript\) : "";/);

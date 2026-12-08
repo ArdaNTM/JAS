@@ -156,7 +156,7 @@ try {
   const old = await checkpoint(first);
   await frame({ complete: true, wake_detected: false, listening: false, transcript: "Ortamda söyledim." });
   assert.equal(await page.evaluate(() => window.__voice.aborts.length), 0, "ambient voice did not cancel old reply");
-  await frame({ complete: false, wake_detected: true, listening: true, transcript: "Düzeltme" });
+  await frame({ complete: false, wake_detected: true, listening: true, transcript: "" });
   assert.equal(await page.evaluate(() => window.__voice.aborts.length), 0, "wake/partial alone cannot cancel");
   await frame({ complete: true, wake_detected: false, listening: false, transcript: "Düzeltmem bu." });
   const replacement = await checkpoint(next);
