@@ -237,3 +237,52 @@ def test_legacy_profile_keeps_aura_wake_and_low_level_result_shape(tmp_path, mon
     assert fake.OnlineRecognizer.streams[-1].locale is None
     finished = client.post(sessions + "/pcm", json={**body, "pcm_base64": frame(0.5), "end": True}, headers=token)
     assert finished.json()["transcript"] == "legacy accepted"
+
+
+def test_acoustic_chat_requires_separate_flag_and_ready_antalia_before_ack(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from aura_core.tts.offline_voice import OfflineVoiceConfig
+
+    cfg, fake, _ = _configured_turkish(tmp_path, monkeypatch)
+    app, client = _local_http(cfg)
+    app.state.local_conversation_available = True
+    app.state.tts_startup_available = True
+    monkeypatch.setenv("AURA_TTS_PROVIDER", "piper")
+    monkeypatch.setenv("AURA_PIPER_VOICE_PROFILE", "antalia")
+    monkeypatch.setattr(OfflineVoiceConfig, "from_environment", lambda *_: SimpleNamespace())
+    token = {"Authorization": "Bearer " + "t" * 40}
+    path = "/api/speech/sessions"
+    body = {"session_id": "acoustic", "acoustic_chat": True, "confirmed": True}
+    monkeypatch.delenv("AURA_TURKISH_ACOUSTIC_CHAT_ENABLED", raising=False)
+    assert client.get("/api/speech/health").json()["local_acoustic_conversation_available"] is False
+    assert client.post(path, headers=token, json=body).status_code == 409
+    assert fake.OnlineRecognizer.created == 0
+    monkeypatch.setenv("AURA_TURKISH_ACOUSTIC_CHAT_ENABLED", "1")
+    app.state.tts_startup_available = False
+    assert client.post(path, headers=token, json=body).status_code == 409
+    app.state.tts_startup_available = True
+    assert client.post(path, json=body).status_code == 401
+    assert client.post(path, headers=token, json={**body, "confirmed": False}).status_code == 409
+    assert fake.OnlineRecognizer.created == 0
+    assert client.get("/api/speech/health").json()["local_acoustic_conversation_available"] is True
+    assert client.post(path, headers=token, json=body).json()["acoustic_chat"] is True
+    assert client.post(path, headers=token, json=body).status_code == 409
+    assert fake.OnlineRecognizer.created == 1
+
+
+def test_acoustic_discard_resets_wake_only_for_its_current_session(tmp_path, monkeypatch):
+    config, fake, frame = _configured_turkish(tmp_path, monkeypatch)
+    app, client = _local_http(config)
+    token = {"Authorization": "Bearer " + "t" * 40}
+    path = "/api/speech/sessions"
+    body = {"session_id": "s"}
+    assert client.post(path, headers=token, json={**body, "confirmed": True}).status_code == 200
+    fake.KeywordSpotter.result = "HEY_AURA"
+    assert client.post(path + "/pcm", headers=token, json={**body, "pcm_base64": frame(.5)}).json()["wake_detected"]
+    assert client.post(path + "/pcm", headers=token, json={**body, "discard": True}).status_code == 422
+    assert client.post(path + "/pcm", headers=token, json={"session_id": "other", "discard": True, "confirmed": True}).status_code == 404
+    assert client.post(path + "/pcm", headers=token, json={**body, "discard": True, "confirmed": True}).json()["discarded"] is True
+    fake.KeywordSpotter.result = ""
+    unchanged = client.post(path + "/pcm", headers=token, json={**body, "pcm_base64": frame(.25), "end": True}).json()
+    assert unchanged["listening"] is False and unchanged["transcript"] == ""
+    assert app.state.speech_session_manager.snapshot().session_id == "s"

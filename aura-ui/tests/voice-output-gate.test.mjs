@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { mountVoice, flush } from "./local-voice-hook-fixture.mjs";
 import { createVoiceOutputGate } from "../src/voice/voiceOutputGate.ts";
 
 test("muted audio cannot arrive or dispatch, and re-enabling waits for a new speech dispatch", () => {
@@ -23,7 +24,7 @@ test("HUD mute precedes UI repaint; the full-duplex gate runs before decoding an
   const app = read("../src/App.tsx");
   assert.match(app, /fullDuplex\.setOutputEnabled\(enabled\);\s*if \(!enabled\) window\.dispatchEvent\(new Event\("aura:voice-mute"\)\);\s*setSpeechEnabled\(enabled\)/);
   assert.match(app, /aria-label="Yanıt sesi"/);
-  assert.match(hook, /setEnabled\(enabled\) && !enabled\) void interrupt\(false\)/);
+  assert.match(hook, /setEnabled\(enabled\) && !enabled\) \{\s*if \(acousticCapture\.current \|\| acousticOpening\.current\) \{[\s\S]*?stopCurrentRef\.current\(\)[\s\S]*?else void interrupt\(false\)/);
   assert.match(hook, /outputGate\.current\.dispatch\(\)\) return false;[\s\S]*?postJson<[^>]*>\("\/api\/speech\/sessions\/speak"/);
   assert.match(hook, /!outputGate\.current\.acceptsAudio\(\)\) return;[\s\S]*?decodeBase64\(encoded, mimeType\)/);
   assert.match(hook, /epoch !== playbackEpoch\.current \|\| !outputGate\.current\.enabled\(\)\) return;\s*if \(reply\.degraded\)/);
@@ -48,4 +49,27 @@ test("actual Turkish voice panel distinguishes muted response from an open micro
     assert.doesNotMatch(enabled, /Yanıt sesi kapalı/);
     assert.doesNotMatch(enabled, /<button type="button" disabled=""[^>]*>\s*SESLENDİR/);
   } finally { await server.close(); }
+});
+
+
+test("muting traditional conversation stops playback but keeps the approved microphone and rejects late audio", async () => {
+  const ui = mountVoice({ localConversation: true });
+  try {
+    ui.stream.onopen();
+    await ui.render().start(false, true);
+    assert.equal(await ui.render().speak("Yerel ses"), true);
+    const original = ui.speaks()[0].body;
+    ui.event(original);
+    ui.buffers[0].scheduled(null);
+    ui.render().setOutputEnabled(false);
+    await flush();
+    assert.equal(ui.render().active, true);
+    assert.equal(ui.render().speaking, false);
+    assert.deepEqual(ui.capture(), [1, 0, 0]);
+    assert.equal(ui.requests.filter(r => r.path.endsWith("/interrupt")).length, 1);
+    assert.equal(ui.buffers[0].eligible(), false);
+    ui.event(original);
+    assert.equal(ui.buffers.length, 1);
+    assert.equal(await ui.render().speak("Ses kapalı"), false);
+  } finally { ui.dispose(); }
 });

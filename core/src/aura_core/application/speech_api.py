@@ -7,7 +7,7 @@ import os
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 from aura_core.security.http_auth import authenticated_principal
 from aura_core.tts.offline_voice import OfflineVoiceConfig
@@ -36,6 +36,10 @@ class SessionRequest(BaseModel):
     confirmed: bool = False
 
 
+class StartSessionRequest(SessionRequest):
+    acoustic_chat: StrictBool = False
+
+
 class AudioRequest(SessionRequest):
     audio_base64: str = Field(min_length=1, max_length=28_000_000)
 
@@ -43,6 +47,7 @@ class AudioRequest(SessionRequest):
 class PCMChunkRequest(SessionRequest):
     pcm_base64: str = Field(default="", max_length=9000)
     end: bool = False
+    discard: StrictBool = False
 
 
 class SpeakRequest(SessionRequest):
@@ -57,18 +62,22 @@ class LatencySampleRequest(SessionRequest):
 
 @router.post("/sessions")
 async def start_session(
-    body: SessionRequest,
+    body: StartSessionRequest,
     request: Request,
     principal_id: str = Depends(authenticated_principal),
 ) -> dict[str, object]:
     _require_local(request)
     if not body.confirmed:
         raise HTTPException(status_code=409, detail="Explicit confirmation is required to activate microphone processing")
+    if body.acoustic_chat and not _voice_readiness(request)["local_acoustic_conversation_available"]:
+        raise HTTPException(status_code=409, detail="Yerel Türkçe akustik sohbet hazır değil; mikrofon açılmadı.")
     try:
-        snapshot = await _manager(request).start(body.session_id)
+        manager = _manager(request)
+        snapshot = await manager.start(body.session_id, fresh_only=True) if body.acoustic_chat else await manager.start(body.session_id)
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return {"session_id": snapshot.session_id, "state": snapshot.state}
+    return {"session_id": snapshot.session_id, "state": snapshot.state,
+            **({"acoustic_chat": True} if body.acoustic_chat else {})}
 
 
 @router.post("/sessions/audio")
@@ -101,6 +110,14 @@ async def ingest_pcm_chunk(
     manager = _manager(request)
     if manager.snapshot().session_id != body.session_id:
         raise HTTPException(status_code=404, detail="Speech session not found")
+    if body.discard:
+        if not body.confirmed or body.pcm_base64 or body.end:
+            raise HTTPException(status_code=422, detail="Ses bırakma isteği onaylı ve boş olmalı.")
+        try:
+            await manager.discard_pcm(body.session_id)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail="Akustik tur artık etkin değil.") from exc
+        return {"session_id": body.session_id, "discarded": True}
     try:
         payload = base64.b64decode(body.pcm_base64, validate=True)
         result = await manager.ingest_pcm(payload, end=body.end)
@@ -154,9 +171,7 @@ async def interrupt(
     return {"session_id": body.session_id, "state": manager.snapshot().state}
 
 
-@router.get("/health")
-async def voice_health(request: Request) -> dict[str, object]:
-    _require_local(request)
+def _voice_readiness(request: Request) -> dict[str, object]:
     config = getattr(request.app.state, "sherpa_onnx_config", None)
     sherpa = config.health() if config is not None else {"enabled": False, "available": False, "reason": "not_composed"}
     manager = getattr(request.app.state, "speech_session_manager", None)
@@ -170,21 +185,32 @@ async def voice_health(request: Request) -> dict[str, object]:
         turkish_config_validated = provider == "piper" and OfflineVoiceConfig.from_environment() is not None
     except (OSError, ValueError, RuntimeError):
         turkish_config_validated = False
+    antalia = (provider == "piper" and tts_available is True and turkish_config_validated
+               and os.getenv("AURA_PIPER_VOICE_PROFILE", "").strip().casefold() == "antalia")
+    local_chat = getattr(request.app.state, "local_conversation_available", False) is True
+    acoustic_chat = (os.getenv("AURA_TURKISH_ACOUSTIC_CHAT_ENABLED", "0") == "1"
+                     and manager is not None and local_chat and antalia
+                     and sherpa.get("available") is True
+                     and sherpa.get("asr_profile") == "nemotron-tr"
+                     and sherpa.get("asr_language") == "tr-TR"
+                     and sherpa.get("wake_phrase") == "Hey AURA")
     return {"full_duplex_available": manager is not None, "sherpa_onnx": sherpa,
-            "local_conversation_available": (manager is not None
-                and getattr(request.app.state, "local_conversation_available", False) is True
-                and sherpa["enabled"] is False),
-            "local_assistant_stream_configured": getattr(request.app.state, "local_conversation_available", False) is True,
-            # A ready pinned Antalia process cannot have started with a substitute voice.
-            "local_turkish_voice_profile": ("antalia" if provider == "piper"
-                and tts_available is True and turkish_config_validated
-                and os.getenv("AURA_PIPER_VOICE_PROFILE", "").strip().casefold() == "antalia" else None),
+            "local_conversation_available": (manager is not None and local_chat and sherpa["enabled"] is False),
+            "local_assistant_stream_configured": local_chat,
+            "local_acoustic_conversation_available": acoustic_chat,
+            "local_turkish_voice_profile": ("antalia" if antalia else None),
             "tts_available": tts_available,
             "tts_readiness": {"provider": provider, "registered": tts_available is True,
                               "turkish_config_validated": turkish_config_validated},
             "kokoro_language": "en-us", "kokoro_runtime": "kokoro-onnx" if
             __import__("os").getenv("AURA_KOKORO_ONNX_ENABLED", "0") == "1" else "kokoro-python",
             "latency": manager.latency_snapshot() if manager is not None else {}}
+
+
+@router.get("/health")
+async def voice_health(request: Request) -> dict[str, object]:
+    _require_local(request)
+    return _voice_readiness(request)
 
 
 @router.post("/sessions/latency")
