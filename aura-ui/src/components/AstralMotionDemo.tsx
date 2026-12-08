@@ -7,7 +7,7 @@ import { observeAstralCanvas } from "./astralCanvasSurface";
 import { drawAstralDial } from "./astralDialCanvas.ts";
 import { astralSignals } from "./astralSignals";
 import {
-  ASTRAL_DEMO_DURATION, astralDemoFrame, astralMotionDemoSteps, astralWorkMotion, type AstralMotionId,
+  heldAstralDemoFrame, astralMotionDemoSteps, astralWorkMotion, type AstralMotionId,
 } from "./astralMotion";
 import type { CrestShape } from "./astralCrestDesign";
 import type { AstralAppearanceId } from "./astralAppearance";
@@ -139,8 +139,9 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
     if (blockAutoplay || document.hidden || previewing) return;
     cancel();
     const generation = playGeneration.current;
-    const started = performance.now();
-    let currentIndex = -1;
+    let stepStarted = performance.now();
+    let currentIndex = 0;
+    let drawnIndex = -1;
     let lastClock = -1;
     setComplete(false);
     setIndex(0);
@@ -149,14 +150,18 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
       frame.current = null;
       timer.current = null;
       if (generation !== playGeneration.current || document.hidden) return;
-      const next = astralDemoFrame(Math.min(ASTRAL_DEMO_DURATION, now - started));
+      const next = heldAstralDemoFrame(currentIndex, now - stepStarted);
+      if (next.index !== currentIndex) {
+        currentIndex = next.index;
+        stepStarted = now;
+        setIndex(currentIndex);
+      }
       const mode = astralMotionDemoSteps[next.index].mode;
       const { clock, continues } = astralWorkMotion(profile, mode, next.elapsed);
       // Static parts of the example do not issue fabricating audio or repetitive canvas drawing.
-      if (next.index !== currentIndex || clock !== lastClock) {
-        if (next.index !== currentIndex) setIndex(next.index);
+      if (next.index !== drawnIndex || clock !== lastClock) {
         paint(next.index, next.elapsed, false);
-        currentIndex = next.index;
+        drawnIndex = next.index;
         lastClock = clock;
       }
       if (next.complete) {

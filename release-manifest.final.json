@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T21:20:51.570875+00:00",
-  "git_commit": "332fbe4d148e55fb7f7a1d5c4590dfa044d78b5f",
+  "generated_at": "2026-12-08T21:24:23.763682+00:00",
+  "git_commit": "d9d35eaaea36b14e2dc06d4e6111496056dd4ac8",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:692fa3f8667c7a934ed6d5504d6fb296c30a1e4b65d11ed00b3d16c93db2f054",
+  "release_digest": "sha256:b7d29f08b678e78e1b8310503cd76b7b5608a15414941934c8eb97eadb0ae008",
   "file_count": 928,
   "files": [
     {
@@ -338,11 +338,11 @@
     },
     {
       "path": "aura-ui/src/components/astralMotion.ts",
-      "sha256": "d90271a47a87f875b8ec10b8d825fe3f7cd6a84a977bdf7de80bfb0ee6a92b19"
+      "sha256": "02b8686302e55bd21f7635cc65ec0dacf850726813ce26168d73dd9489f067d9"
     },
     {
       "path": "aura-ui/src/components/AstralMotionDemo.tsx",
-      "sha256": "2edc97ec24d92a35f089b1558bafc468b645fb5fdf4aa5baa2fa28e002dd53c2"
+      "sha256": "1112dc7b8ec5560d967a6c713bbc0e9bccb97d73a77815d1f27b05a3211bfba5"
     },
     {
       "path": "aura-ui/src/components/astralPresence.ts",

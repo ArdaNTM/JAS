@@ -77,9 +77,18 @@ for (const [width, height, absence, touch] of [[1280, 800, "throw", false], [390
     const before = await fixture();
     await frame.evaluate(node => {
       window.demoRaster.states = [node.dataset.presence];
+      window.demoRaster.delayOnce = window.innerWidth > 900;
       new MutationObserver(() => {
         const fixture = window.demoRaster;
         fixture.states.push(node.dataset.presence);
+        if (fixture.delayOnce && node.dataset.presence === "wake") {
+          fixture.delayOnce = false;
+          // Real event-loop stall crossing both the wake and listening
+          // intervals of the old absolute preview clock. No native device.
+          const until = performance.now() + 1_740;
+          while (performance.now() < until) { /* deliberate test-only long task */ }
+          fixture.stalled = true;
+        }
         if (!fixture.pauseOnWake || node.dataset.presence !== "wake") return;
         fixture.pauseOnWake = false;
         fixture.frozenMode = node.dataset.presence;
@@ -90,8 +99,9 @@ for (const [width, height, absence, touch] of [[1280, 800, "throw", false], [390
     });
     await click(play);
     await playing.waitFor();
-    await preview.getByText("Örnek bitti.", { exact:true }).waitFor({ timeout: 8000 });
+    await preview.getByText("Örnek bitti.", { exact:true }).waitFor({ timeout: 9000 });
     const after = await fixture();
+    if (width > 900) assert.equal(after.stalled, true);
     assert.deepEqual([...new Set(after.states)], ["wake", "idle", "listening", "processing", "speaking"]);
     assert.equal(after.acquisition, before.acquisition, "finite vector sequence does not retry each frame");
     assert.equal(after.paints, 0);
