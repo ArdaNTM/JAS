@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T23:11:23.413828+00:00",
-  "git_commit": "96817233a37c8eda95624f9055914d4b30de3114",
+  "generated_at": "2026-12-08T23:45:24.277458+00:00",
+  "git_commit": "4aaf41510d9f5af0963a2424c936c02c79ea72ee",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:248a6f9636929c274d964827f580cd7b916d3bc1d94b447f4aeb87683d14aa6e",
-  "file_count": 955,
+  "release_digest": "sha256:f778c40f91c204f30d2849f26b7c7c74df2078295cc0475f33291cf804b493eb",
+  "file_count": 959,
   "files": [
     {
       "path": ".gitattributes",
@@ -638,7 +638,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "df642c0d549930073b22f6fb180dde7b7035a072442dae4dda73979561cb6d1d"
+      "sha256": "b1358986a1ce7791d2615131256e4bc2fc4e451c666a12a7305d5259a4e19922"
     },
     {
       "path": "aura-ui/src/components/LocalLampProject.tsx",
@@ -719,6 +719,14 @@
     {
       "path": "aura-ui/src/components/LocalStoryBenchAuthoring.tsx",
       "sha256": "2e2fb33fd364f47cac57a71f6e079f8bbaeaa8f55fed8d83d0dd4d09dc4ff6cc"
+    },
+    {
+      "path": "aura-ui/src/components/localStoryCastReview.css",
+      "sha256": "609bbbad70d609df93a5c9ee9f91138cf358fa2d244dd912349a9c379b1a5840"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryCastReview.tsx",
+      "sha256": "9eebbdc14bc30b4f233ff72289461fe19130d3968ac1087d520ed4a913fb69d9"
     },
     {
       "path": "aura-ui/src/components/localStoryCostumeAuthoring.css",
@@ -1445,6 +1453,10 @@
       "sha256": "5e0c35ed8c3b9181d4b1c4ddc6bbbb8f0449f73789f785058fbd7c5d2bb8fed3"
     },
     {
+      "path": "aura-ui/src/spatial/storyCastDraft.ts",
+      "sha256": "925de85baaad0c89c9b076b7152ba39dd6b574c265accfce44cf9edfadbdbe9f"
+    },
+    {
       "path": "aura-ui/src/spatial/storyCostumeDraft.ts",
       "sha256": "1b61b708c24bd2c0f65259cb4dde8474e7b5f90b2a50d9e542227d46bc93c895"
     },
@@ -1774,7 +1786,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "ec05ff86ecb232256d3440a20401320bb520146023ad89a8750fe950099592b8"
+      "sha256": "470b943f236578411b53bcff711d519457ccbf51775062e6fe8cec44229eaf85"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -1987,6 +1999,10 @@
     {
       "path": "core/scripts/story_motion_plan.py",
       "sha256": "ad997781d8579416708b4aaa72cf1a5014d1cc45b6c2687dcb384e64fdd811a7"
+    },
+    {
+      "path": "core/scripts/story_narrative_ollama.py",
+      "sha256": "9bd29ee4cfceb2eda77ad17a10fa0017e51b3e177a9b9022481b887f72fdcec2"
     },
     {
       "path": "core/scripts/story_narrative_review.py",
