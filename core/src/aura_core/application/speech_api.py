@@ -11,6 +11,7 @@ from typing import Any
 
 from anyio import move_on_after
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StrictBool
 
 from aura_core.security.http_auth import authenticated_principal
@@ -88,7 +89,8 @@ async def start_session(
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     warmup = getattr(request.app.state, "live_voice_warmup", None)
-    if body.acoustic_chat and warmup is not None:
+    turns = getattr(request.app.state, "live_voice_turns", None)
+    if body.acoustic_chat and warmup is not None and (turns is None or not turns.occupied):
         warmup.start(snapshot.session_id)
     return {"session_id": snapshot.session_id, "state": snapshot.state,
             **({"acoustic_chat": True} if body.acoustic_chat else {})}
@@ -265,6 +267,23 @@ def _voice_readiness(request: Request) -> dict[str, object]:
 async def voice_health(request: Request) -> dict[str, object]:
     _require_local(request)
     return _voice_readiness(request)
+
+
+@router.get("/live-diagnostics")
+async def live_diagnostics(
+    request: Request,
+    principal_id: str = Depends(authenticated_principal),
+) -> JSONResponse:
+    """Explicit, local Owner read; never starts a provider or microphone."""
+    _require_local(request)
+    if principal_id != "local_owner":
+        raise HTTPException(status_code=403, detail="Yalnız yerel sahip ses ölçümünü okuyabilir.")
+    turns = getattr(request.app.state, "live_voice_turns", None)
+    warmup = getattr(request.app.state, "live_voice_warmup", None)
+    return JSONResponse({
+        "prewarm": warmup.public_snapshot() if warmup is not None else "disabled",
+        "turns": turns.public_snapshot() if turns is not None else None,
+    }, headers={"Cache-Control": "no-store"})
 
 
 @router.post("/sessions/latency")

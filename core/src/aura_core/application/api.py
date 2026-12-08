@@ -51,7 +51,9 @@ from aura_core.application.semantic_intent_review import advisory_intent, numeri
 from aura_core.application.research_notices import ResearchCompletionNotices
 from aura_core.application.self_tool_synthesis import ToolCandidate
 from aura_core.application.persona_policy import PersonaPolicy
+from aura_core.application.live_voice_turn import LiveVoiceTurnError, LiveVoiceTurnGovernor, TurnOutcome
 from aura_core.application.live_voice_warmup import LiveVoiceWarmup, warm_local_ollama
+from aura_core.runtime.ollama_stage_timing import OllamaStageTiming
 from aura_core.application.live_voice_prompt import (
     VOICE_REPLY_MAX_TOKENS, live_voice_system_prompt, recent_complete_voice_history,
 )
@@ -500,6 +502,8 @@ def create_api(
         try:
             yield
         finally:
+            if (warmup := getattr(application.state, "live_voice_warmup", None)) is not None:
+                await warmup.cancel()
             if unsubscribe_prefetch is not None:
                 unsubscribe_prefetch()
             if reflection is not None:
@@ -1923,6 +1927,8 @@ def create_api(
           and not ("cloud" in conversation_model.replace(":", "-").split("-"))) else None
 
     app.state.local_conversation_available = local_conversation is not None
+    if local_conversation is not None and transport is None:
+        app.state.live_voice_turns = LiveVoiceTurnGovernor()
     if (local_conversation is not None and transport is None
             and os.getenv("AURA_LIVE_VOICE_PREWARM", "0") == "1"):
         try:
@@ -2044,37 +2050,50 @@ def create_api(
             # The trusted numeric-loopback HTTP transport can actually release
             # Ollama's socket even while no model token is arriving. Injected
             # transports and ordinary chat keep their existing contract.
-            async_live = request.live_voice and transport is None
-            warmup = getattr(app.state, "live_voice_warmup", None)
-            if async_live and warmup is not None:
-                # The first live turn takes precedence. Closing its warm
-                # connection avoids leaving an old request ahead of speech.
-                await warmup.cancel()
+            governor = getattr(app.state, "live_voice_turns", None) if request.live_voice else None
+            turn = None
             total = 0
             completed = False
             acquired = False
             try:
-                await gate.acquire()
-                acquired = True
+                if governor is not None:
+                    turn = await governor.offer()
+                    # Warming cannot outrun real conversation. Any other
+                    # assistant use of the shared gate remains capped.
+                    try:
+                        async with asyncio.timeout_at(turn.admission_deadline):
+                            warmup = getattr(app.state, "live_voice_warmup", None)
+                            if warmup is not None:
+                                await warmup.cancel()
+                            await gate.acquire()
+                            acquired = True
+                    except TimeoutError:
+                        raise LiveVoiceTurnError(TurnOutcome.BUSY) from None
+                    turn.provider_started()
+                else:
+                    await gate.acquire()
+                    acquired = True
                 responder = local_conversation if request.conversation_only else application
-                if async_live:
+                if turn is not None:
                     async_iterator = responder.infer_stream_async(prepared)
                 else:
                     iterator = responder.infer_stream(prepared)
                 while True:
-                    # Keep the SSE/NDJSON socket alive during cold model
-                    # loading and thinking-only Ollama chunks. Never
-                    # launch a second iterator read while one is pending.
+                    # Only one provider read is in flight. Standard chat
+                    # keeps its old heartbeat; live voice has hard deadlines.
                     pending = asyncio.create_task(
                         anext(async_iterator, None) if async_iterator is not None
                         else asyncio.to_thread(next_event, iterator)
                     )
-                    while True:
-                        try:
-                            item = await asyncio.wait_for(asyncio.shield(pending), timeout=12.0)
-                            break
-                        except asyncio.TimeoutError:
-                            yield '{"status":"waiting"}\n'
+                    if turn is not None:
+                        item = await turn.await_item(pending)
+                    else:
+                        while True:
+                            try:
+                                item = await asyncio.wait_for(asyncio.shield(pending), timeout=12.0)
+                                break
+                            except asyncio.TimeoutError:
+                                yield '{"status":"waiting"}\n'
                     if item is None:
                         break
                     fragment = item.get("delta", "")
@@ -2082,19 +2101,35 @@ def create_api(
                         total += len(fragment)
                         if total > 24000:
                             raise ValueError("Inference response exceeded stream budget")
+                        if turn is not None:
+                            turn.visible_text(fragment)
                         yield json.dumps({"delta": fragment}, ensure_ascii=False) + "\n"
                     if item.get("done") is True:
                         completed = True
+                        if turn is not None and turn.first_text_at is None:
+                            raise BackendInvalidResponseError("Live voice provider returned no visible text")
+                        finish_reason = item.get("finish_reason", "stop")
+                        if turn is not None and finish_reason != "length":
+                            turn.outcome = TurnOutcome.COMPLETE
+                            timing = item.get("_ollama_stage_timing")
+                            if isinstance(timing, OllamaStageTiming):
+                                turn.ollama_timing = timing
                         yield json.dumps({
                             "done": True,
-                            "finish_reason": item.get("finish_reason", "stop"),
+                            "finish_reason": finish_reason,
                             "model": prepared.model,
                         }) + "\n"
                         break
                 if not completed:
                     raise ValueError("Inference stream did not complete")
             except (asyncio.CancelledError, GeneratorExit):
+                if turn is not None and turn.outcome is not TurnOutcome.COMPLETE:
+                    turn.outcome = TurnOutcome.DISCONNECTED
                 raise
+            except LiveVoiceTurnError as exc:
+                if turn is not None:
+                    turn.outcome = exc.outcome
+                yield json.dumps({"error": f"live_voice_{exc.outcome.value}"}) + "\n"
             except BackendUnavailableError as exc:
                 logger.warning("Assistant inference backend unavailable: %s", exc,
                                extra={"request_id": request_id})
@@ -2138,6 +2173,8 @@ def create_api(
                 finally:
                     if acquired:
                         gate.release()
+                    if turn is not None:
+                        governor.retire(turn)
 
         return StreamingResponse(
             response_stream(),

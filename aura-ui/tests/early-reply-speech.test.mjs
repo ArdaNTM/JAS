@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { createServer } from "vite";
+import * as statuses from "../src/voice/liveVoiceStatus.ts";
+import * as replacement from "../src/voice/replacementVoiceTurn.ts";
 import { observeConversationReply } from "../src/voice/conversationReplyTiming.ts";
 
 const source = readFileSync(new URL("../src/AuraJarvisBridge.tsx", import.meta.url), "utf8");
@@ -17,6 +19,8 @@ function mount(api, streamSpeech, presentation, win, props, recorder) {
   const modules = {
     react: { useRef: current => ({ current }), useEffect: fn => { cleanup = fn(); } },
     "./api/client": api,
+    "./voice/liveVoiceStatus": statuses,
+    "./voice/replacementVoiceTurn": replacement,
     "./voice/earlyReplySpeech": streamSpeech,
     "./voice/speechPresentation": presentation,
     "./voice/conversationReplyTiming": { observeConversationReply },
