@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T06:08:31.709187+00:00",
-  "git_commit": "4130b10b7958b5aa5f54611b82d7c035986af703",
+  "generated_at": "2026-12-08T06:37:13.452145+00:00",
+  "git_commit": "f75a781fa407540d5a1ac93638517a5567117aa2",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:b07b2361945a053c0e4d05cc503895fc42255116623ab9b718be81f4b502f011",
+  "release_digest": "sha256:efdc93d96a009e3cb360957498f1850551f2d12cf9b12802d9704a1714c70155",
   "file_count": 786,
   "files": [
     {
@@ -122,7 +122,7 @@
     },
     {
       "path": "aura-ui/src/AuraJarvisBridge.tsx",
-      "sha256": "f5f9bfc98631b93156a83c62b67aa7b577f3aa59a721a61d72f8a31017bebea9"
+      "sha256": "4a4696c956b32fb244a7c034edc2944eb8d46006ec763634cfb722a4c2bbd1d4"
     },
     {
       "path": "aura-ui/src/automation/diskWarning.ts",
