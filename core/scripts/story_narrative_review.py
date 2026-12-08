@@ -120,11 +120,18 @@ def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def bake(plan_file, expected, output, executable, *, detailed_environments=False, environment_lighting=None):
+def bake(plan_file, expected, output, executable, *, detailed_environments=False, environment_lighting=None,
+         garden_file=None, garden_sha=None):
     raw = read_bounded(plan_file)
-    parse_story(raw)
+    review = parse_story(raw)
     if not re.fullmatch(r"[0-9a-f]{64}", expected) or digest(raw) != expected:
         raise ValueError("Onay izi dosyayla eşleşmiyor. Son değişiklikleri gösterip tekrar onayla.")
+    garden_raw = None
+    if garden_file or garden_sha is not None:
+        if not (garden_file and garden_sha and detailed_environments):
+            raise ValueError("Bahçe için --ayrintili-mekan, --bahce-plani ve --bahce-onayi birlikte gerekli.")
+        from story_garden_plan import read_garden
+        _,garden_raw,_ = read_garden(garden_file,review["locations"],approved_sha=garden_sha)
     blender = shutil.which(executable)
     if not blender:
         raise ValueError("Yerel Blender bulunamadı. Blender 4.x kurulumu gerekiyor.")
@@ -146,10 +153,17 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
             command.append("--ayrintili-mekan")
         if environment_lighting:
             command.extend(["--sahne-isigi", environment_lighting])
+        if garden_raw is not None:
+            garden_snapshot=Path(work)/"bahce-onayli.json"
+            garden_snapshot.write_bytes(garden_raw)
+            command.extend(["--bahce-plani",str(garden_snapshot),"--bahce-onayi",garden_sha])
         subprocess.run(command, check=True, timeout=420 if environment_lighting else 220)
     manifest = json.loads((target / "manifest.json").read_bytes())
     if manifest["brief_sha256"] != expected:
         raise ValueError("Çıktının kaynak izi onaylanan planla eşleşmiyor.")
+    if garden_raw is not None and [row.get("local_garden_plan",{}).get("sha256") for row in manifest["locations"]
+                                  if "local_garden_plan" in row] != [garden_sha]:
+        raise ValueError("Üretilen bahçenin kaynak izi onaylanan planla eşleşmiyor.")
 
 
 def main():
@@ -160,11 +174,14 @@ def main():
     draft.add_argument("--plan", type=Path, required=True)
     review = commands.add_parser("goster", help="Doğrulanmış planı ve onay izini göster.")
     review.add_argument("--plan", type=Path, required=True)
+    review.add_argument("--bahce-plani", type=Path)
     build = commands.add_parser("uret", help="Sadece belirtilen onay izine sahip planı Blender'da üret.")
     build.add_argument("--plan", type=Path, required=True)
     build.add_argument("--onay", required=True)
     build.add_argument("--cikti", type=Path, required=True)
     build.add_argument("--blender", default="blender")
+    build.add_argument("--bahce-plani", type=Path)
+    build.add_argument("--bahce-onayi")
     build.add_argument("--ayrintili-mekan", action="store_true", help="Yerel dokular ve ayrıntı geometrisi ekle.")
     from story_environment_lighting import PROFILES
     build.add_argument("--sahne-isigi", choices=PROFILES, help="İki yerel inceleme karesi için ışık düzeni.")
@@ -177,11 +194,19 @@ def main():
             print("Taslak oluşturuldu. Üretim yapılmadı; önce planı incele.")
         elif args.action == "goster":
             raw = read_bounded(args.plan)
-            print(json.dumps(parse_story(raw), ensure_ascii=False, indent=2))
+            checked = parse_story(raw)
+            garden_summary = None
+            if args.bahce_plani:
+                from story_garden_plan import read_garden
+                garden_summary,_,sha=read_garden(args.bahce_plani,checked["locations"])
+            print(json.dumps(checked, ensure_ascii=False, indent=2))
             print(f"Onay izi: {digest(raw)}")
+            if garden_summary:
+                print(json.dumps(garden_summary,ensure_ascii=False,indent=2))
+                print(f"Bahçe onay izi: {sha}")
         else:
             bake(args.plan, args.onay, args.cikti, args.blender, detailed_environments=args.ayrintili_mekan,
-                 environment_lighting=args.sahne_isigi)
+                 environment_lighting=args.sahne_isigi, garden_file=args.bahce_plani, garden_sha=args.bahce_onayi)
             print("Onaylı 3B öykü paketi hazır.")
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Öykü işlemi tamamlanamadı: {error}\n")
