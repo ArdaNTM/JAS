@@ -1,0 +1,29 @@
+.aura-costume{margin-top:12px;min-width:0}
+.aura-costume button:focus-visible,.aura-costume input:focus-visible,.aura-costume select:focus-visible{outline:2px solid #8febd7;outline-offset:3px}
+.aura-costume-actions{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.aura-costume-actions small{overflow-wrap:anywhere}
+.aura-costume-workarea{display:grid;grid-template-columns:minmax(0,.90fr) minmax(0,1.10fr);gap:10px}
+.aura-costume-cast{display:flex;flex-direction:column;gap:5px}
+.aura-costume-person{display:flex;text-align:left;align-items:center;gap:8px;min-height:44px;background:rgba(30,57,65,.35);border:1px solid #3b5860;color:#e8f5f4;border-radius:8px;padding:6px;min-width:0;cursor:pointer;font:inherit;line-height:1.15;overflow-wrap:anywhere}
+.aura-costume-person[aria-pressed=true]{border-color:#80e1d3;background:#163b45}
+.aura-costume-person small,.aura-costume-detail small{display:block;color:#abc9cc;margin-top:3px}
+.aura-costume-chip{display:block;width:12px;height:12px;border:1px solid #b2c4c6;border-radius:50%;flex:none}
+.aura-costume-detail,.aura-costume-review{padding:10px;border:1px solid #38565f;border-radius:9px;min-width:0}
+.aura-costume-detail h5,.aura-costume-review h5{margin:0 0 4px;color:#dcf4f2;font-size:1em}
+.aura-costume-visual figure{margin:4px 0 9px;text-align:center;background:#101e27;border-radius:8px;padding:6px}
+.aura-costume-visual svg{display:block;width:100%;height:auto;max-height:180px;margin:auto}
+.aura-costume-visual figcaption{font-size:.84em;color:#c5d9d9}
+.aura-costume-fields{display:grid;gap:7px;margin:6px 0 10px}
+.aura-costume-fields label{display:grid;gap:3px;min-width:0;font-size:.92em}
+.aura-costume-fields select{box-sizing:border-box;width:100%;max-width:100%;color:#e1f4ef;background:#122831;border:1px solid #4d6972;border-radius:6px;padding:5px;font:inherit}
+.aura-costume-colors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.aura-costume-colors input{display:block;width:100%;padding:0;height:35px;cursor:pointer}
+.aura-costume-colors code,.aura-costume-review li{overflow-wrap:anywhere}
+.aura-costume-review{margin-top:10px}
+.aura-costume-review ul{padding-left:22px}
+.aura-costume-review li+li{margin-top:4px}
+.aura-costume-digests dd{margin:3px 0 7px;font:inherit;font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+@media(max-width:500px){
+  .aura-costume-workarea{grid-template-columns:minmax(0,1fr)}
+  .aura-costume-cast{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+}

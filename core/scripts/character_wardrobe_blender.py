@@ -42,12 +42,16 @@ def fabric_material(name, color, roughness, *, metal=0.):
 
 
 class Wardrobe:
-    def __init__(self, collection, rig, height, shoulders, style):
+    def __init__(self, collection, rig, height, shoulders, style, costume=None):
         self.collection, self.rig, self.h, self.style = collection, rig, height, style
         self.width = shoulders / 2
         primary, edge = COLORS[style]
-        self.primary = fabric_material(f"Kumaş · {style}", primary, .85)
-        self.edge = fabric_material(f"Dikiş ve astar · {style}", edge, .69)
+        if costume is None:
+            self.primary = fabric_material(f"Kumaş · {style}", primary, .85)
+            self.edge = fabric_material(f"Dikiş ve astar · {style}", edge, .69)
+        else:
+            from character_costume_blender import fabrics
+            self.primary,self.edge=fabrics(fabric_material,costume)
         self.metal = fabric_material("Bağlantı · mat pirinç", (.38,.26,.10,1.), .34, metal=.62)
 
     def shell(self, label, rows, *, mat=None, thickness=.004, shoulder=False, direction="radial"):
@@ -164,7 +168,10 @@ class Wardrobe:
         self.front_rectangle("Pelerin · toka", .765, .739, .023, -.081, mat=self.metal)
 
 
-def add_wardrobe(collection, rig, height, shoulders, style):
-    wardrobe = Wardrobe(collection, rig, height, shoulders, style)
+def add_wardrobe(collection, rig, height, shoulders, style, *, costume=None, costume_sha=None):
+    wardrobe = Wardrobe(collection, rig, height, shoulders, style, costume)
     dict(zip(STYLES, (wardrobe.coat, wardrobe.apron, wardrobe.cape), strict=True))[style]()
     rig["aura_wardrobe"] = style
+    if costume is not None:
+        from character_costume_blender import tagged
+        tagged(wardrobe,costume,costume_sha)

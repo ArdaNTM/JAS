@@ -1,0 +1,15 @@
+{
+  "surum": 1,
+  "kiyafetler": [
+    {"karakter":"duru","kiyafet":"gozlem-pelerini","kumas":"mumlu-kumas","ana_renk":"#2A5675","ayrinti_rengi":"#F9CC68","desen":"cift-dikis"},
+    {"karakter":"koral","kiyafet":"atolye-onlugu","kumas":"kanvas","ana_renk":"#6D3140","ayrinti_rengi":"#F4D6A8","desen":"baklava"},
+    {"karakter":"ipek","kiyafet":"saha-ceketi","kumas":"kece","ana_renk":"#3B7259","ayrinti_rengi":"#F5BB69","desen":"baklava"},
+    {"karakter":"arda","kiyafet":"gozlem-pelerini","kumas":"kece","ana_renk":"#4D4968","ayrinti_rengi":"#B4DCD6","desen":"yalin"},
+    {"karakter":"su","kiyafet":"atolye-onlugu","kumas":"mumlu-kumas","ana_renk":"#31646B","ayrinti_rengi":"#D7E783","desen":"cift-dikis"},
+    {"karakter":"berk","kiyafet":"saha-ceketi","kumas":"kanvas","ana_renk":"#654234","ayrinti_rengi":"#EDC558","desen":"yalin"},
+    {"karakter":"jale","kiyafet":"gozlem-pelerini","kumas":"kanvas","ana_renk":"#57478A","ayrinti_rengi":"#FFE2AA","desen":"baklava"},
+    {"karakter":"mete","kiyafet":"saha-ceketi","kumas":"mumlu-kumas","ana_renk":"#304348","ayrinti_rengi":"#8DD1E4","desen":"cift-dikis"},
+    {"karakter":"nil","kiyafet":"atolye-onlugu","kumas":"kece","ana_renk":"#985743","ayrinti_rengi":"#EECEAA","desen":"cift-dikis"},
+    {"karakter":"ekin","kiyafet":"gozlem-pelerini","kumas":"mumlu-kumas","ana_renk":"#725231","ayrinti_rengi":"#BDEBE0","desen":"yalin"}
+  ]
+}
