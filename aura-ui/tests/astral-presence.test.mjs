@@ -13,6 +13,8 @@ test("wake mode describes the cue without displaying activity from background sp
   const wait = astralPresence("listening", true, true);
   assert.equal(wait.label, "“Hey AURA” bekleniyor");
   assert.equal(wait.liveOrbit, false);
+  assert.equal(wait.staticOrbit, true);
+  assert.equal(astralPresence("idle", true, false).staticOrbit, true);
   assert.equal(astralPresence("listening", true, false).liveOrbit, true);
   assert.equal(astralPresence("idle", true, true).mode, "idle");
   assert.equal(astralPresence("speaking", true, true).mode, "speaking");

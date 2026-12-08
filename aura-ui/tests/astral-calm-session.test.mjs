@@ -45,3 +45,17 @@ test("mounted widget stops reactive audio rendering, not audio itself", () => {
   assert.doesNotMatch(source + helper, /(?:localStorage|sessionStorage|fetch\(|AudioContext|getUserMedia|dispatchEvent)/);
   assert.doesNotMatch(css, /:root|\bbody\b/);
 });
+
+
+test("the crest can hold still for this tab without overriding OS reduced motion", () => {
+  const local = createAstralCalmSession();
+  local.update("always");
+  assert.equal(wantsStaticAstralCore(local.snapshot(), false), true);
+  assert.equal(wantsStaticAstralCore(local.snapshot(), true), true);
+  assert.equal(createAstralCalmSession().snapshot(), "system");
+  local.update("reset");
+  assert.equal(wantsStaticAstralCore(local.snapshot(), false), false);
+  const component = readFileSync(new URL("../src/components/AstralCore.tsx", import.meta.url), "utf8");
+  assert.match(component, /aria-pressed=\{calmSetting === "always"\}/);
+  assert.match(component, /reduced\.matches \|\| input\.current\.presence\.staticOrbit/);
+});

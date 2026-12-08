@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T05:12:26.393296+00:00",
-  "git_commit": "74a11f013d17c2eb47fb2d2a51be9863c68adee2",
+  "generated_at": "2026-12-08T05:41:53.114866+00:00",
+  "git_commit": "ef752f875a1fa8d9b8294b9c4dca8ba8f48e5a36",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:16746739f6e64565dc394fec9122b7a050f4ba05f52dd6b9c27d23cc89f1eb8a",
+  "release_digest": "sha256:6220c1b8cbc4a16a7d56d4bb0d7a17f16bccab50d62c24cbf216a2498bd2edca",
   "file_count": 784,
   "files": [
     {
@@ -186,11 +186,11 @@
     },
     {
       "path": "aura-ui/src/components/astralCalmSession.ts",
-      "sha256": "e972324819bc5de164cbb96836ba639849348c45a98b17ef060b2c8eba05f8d1"
+      "sha256": "9485a2f53e49a8a1f8262cfaf1fe5c47fcb7d8262ef73f4870e8ea71420b27d8"
     },
     {
       "path": "aura-ui/src/components/AstralCore.tsx",
-      "sha256": "5f1c534421cae3bcfde38d22370baaa49c285f734a3c5521b1d2b157533c3b7b"
+      "sha256": "4e9183206466c5c6123077dc1db794bbe34d9e37306b4be29f9a0a38c4a41693"
     },
     {
       "path": "aura-ui/src/components/astralFrameScheduler.ts",
@@ -198,7 +198,7 @@
     },
     {
       "path": "aura-ui/src/components/astralPresence.ts",
-      "sha256": "ca2aeaf61515da26cf06df3a4f877fbc42465fb51dabea6d20365a6d701f79a2"
+      "sha256": "7f3f72956235ae2d503017fc3d289bec92630034870b31c27f91c22a35207d74"
     },
     {
       "path": "aura-ui/src/components/AuraVoiceComposer.tsx",
@@ -654,11 +654,11 @@
     },
     {
       "path": "aura-ui/src/components/sovereign-emblem.css",
-      "sha256": "b4d1ae67b915cf418905873084f58ccf264111d2e2d536f88597a62ca30a19eb"
+      "sha256": "38d9a5198da952207319ed2c973343e8c1944ff3fd451cd46d6574d9122c2758"
     },
     {
       "path": "aura-ui/src/components/SovereignEmblem.tsx",
-      "sha256": "36584ee20e5f5ddba4173a1b538049f9569a10deb06cfc58b430b698eafde786"
+      "sha256": "56968531ad38ee7c4202980408c19d0ca84c600e8346a5417d74aa29f42a810b"
     },
     {
       "path": "aura-ui/src/components/SpeechReplayRetryOptions.tsx",

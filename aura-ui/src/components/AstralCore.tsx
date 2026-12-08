@@ -92,7 +92,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
       const dt = Math.min(.05, Math.max(0, (now - (previous || now)) / 1000));
       previous = now;
       const staticAudio = reduced.matches || input.current.presence.staticOrbit || wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches);
-      if (!reduced.matches && !input.current.presence.staticOrbit) elapsed += dt;
+      if (!staticAudio) elapsed += dt;
       const t = elapsed;
       const { state, amplitude, presence } = input.current;
       const speaking = state === "speaking";
@@ -108,7 +108,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
         energy += (target - energy) * (1 - Math.exp(-dt * (target > energy ? 20 : 6)));
       }
       const r = width * .39;
-      const pulse = reduced.matches || presence.staticOrbit ? 0 : Math.sin(t * 1.7) * .022;
+      const pulse = staticAudio ? 0 : Math.sin(t * 1.7) * .022;
       const scale = 1 + pulse + energy * .065;
       const cyan = working || state === "awaiting_approval" ? "#f8c46b" : presence.staticOrbit || presence.mode === "wake" ? "#8495aa" : "#62f4ff";
       ctx.clearRect(0, 0, width, width);
@@ -227,7 +227,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
   }, []);
   return <>
     <div className={"astral-core" + (docked ? " astral-docked" : "")} data-state={state}
-      data-presence={presence.mode} data-crest-rest={hidden || osReducesMotion || calm}
+      data-presence={presence.mode} data-crest-open={linksOpen} data-crest-rest={hidden || osReducesMotion || calm}
       onKeyDown={event => {
         if (event.key !== "Escape" || !linksOpen) return;
         event.preventDefault();
@@ -247,20 +247,26 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
         {!docked && <div className="crest-links" id={linksID} hidden={!linksOpen} role="group" aria-label="AURA kısayolları">
           <button type="button" className="astral-pill" onClick={() => { setLinksOpen(false); onFocusComposer(); }}>Yazı alanına git</button>
           <button type="button" className="astral-pill" onClick={() => { setLinksOpen(false); onOpenVoice(); }}>Ses ayarlarını aç</button>
+          <button type="button" className="astral-pill" aria-pressed={calmSetting === "always"}
+            onClick={() => astralCalmSession.update(calmSetting === "always" ? "reset" : "always")}>
+            Amblemi ve halkaları sabitle
+          </button>
+          <p className="crest-motion-hint">{osReducesMotion ? "Sistem ayarı hareketi azaltıyor."
+            : calmSetting === "always" ? "Bu sekmede hareket kapalı." : "Yalnızca görünümü değiştirir."}</p>
         </div>}
       </div>
     </div>
     {!docked && <details className="aura-astral-calm">
       <summary>Hareket ayarı</summary>
-      <p>Sistemde azaltılmış hareket açıksa amblem ve halkalar sabit kalır. Bu ayar mikrofonu, sesi veya 3B kontrolleri değiştirmez. Oturum tercihi sekme kapanınca sıfırlanır.</p>
+      <p>Sistemde azaltılmış hareket açıksa amblem ve halkalar sabit kalır. Amblem kısayollarından bu sekme için hareketi her zaman kapatabilirsin. Bu ayar mikrofonu, sesi veya 3B kontrolleri değiştirmez.</p>
       <p role="status">{calm ? "Sabit halkalar etkin"
         : calmSetting === "enabled" ? "Açık · Sistem önerisi bekleniyor"
         : calmSetting === "paused" ? "Duraklatıldı · Sistem görünümü"
         : "Kapalı · Sistem görünümü"}</p>
       <div className="aura-astral-calm-actions">
         <button type="button" className="astral-pill"
-          onClick={() => astralCalmSession.update(calmSetting === "enabled" ? "pause" : "enable")}>
-          {calmSetting === "enabled" ? "Duraklat" : "Sistem önerisini izle"}
+          onClick={() => astralCalmSession.update(calmSetting === "always" ? "reset" : calmSetting === "enabled" ? "pause" : "enable")}>
+          {calmSetting === "always" ? "Oturum sabitlemesini kaldır" : calmSetting === "enabled" ? "Duraklat" : "Sistem önerisini izle"}
         </button>
         {calmSetting !== "system" && <button type="button" className="astral-pill"
           onClick={() => astralCalmSession.update("reset")}>Sıfırla</button>}

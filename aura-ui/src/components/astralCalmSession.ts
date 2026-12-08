@@ -1,5 +1,5 @@
-export type CalmOptIn = "system" | "enabled" | "paused";
-export type CalmAction = "enable" | "pause" | "reset";
+export type CalmOptIn = "system" | "enabled" | "paused" | "always";
+export type CalmAction = "enable" | "pause" | "reset" | "always";
 
 export function createAstralCalmSession() {
   let setting: CalmOptIn = "system";
@@ -11,7 +11,7 @@ export function createAstralCalmSession() {
       return () => { listeners.delete(listener); };
     },
     update(action: CalmAction) {
-      const next = action === "enable" ? "enabled"
+      const next = action === "always" ? "always" : action === "enable" ? "enabled"
         : action === "pause" && setting === "enabled" ? "paused"
         : action === "reset" ? "system" : setting;
       if (next === setting) return;
@@ -22,7 +22,7 @@ export function createAstralCalmSession() {
 }
 
 export function wantsStaticAstralCore(setting: CalmOptIn, osPrefersReducedMotion: boolean): boolean {
-  return setting === "enabled" && osPrefersReducedMotion;
+  return setting === "always" || (setting === "enabled" && osPrefersReducedMotion);
 }
 
 // Module lifetime is the current browser document; no storage or network.

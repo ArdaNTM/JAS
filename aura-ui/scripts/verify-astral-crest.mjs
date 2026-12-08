@@ -1,0 +1,81 @@
+// Run against npm run preview. Browser tooling is deliberately not an app dependency.
+// AURA_BROWSER_MODULE=/abs/node_modules/playwright-core/index.mjs lets a test workspace supply it.
+// Optional AURA_BROWSER_EXECUTABLE selects a local Chromium binary.
+const { chromium } = await import(process.env.AURA_BROWSER_MODULE || "playwright-core");
+const origin = new URL(process.env.AURA_PREVIEW_URL || "http://127.0.0.1:4173");
+if (origin.protocol !== "http:" || origin.hostname !== "127.0.0.1") {
+  throw new Error("Verification must use a loopback production preview on 127.0.0.1.");
+}
+import assert from 'node:assert/strict';
+const customRuntime = process.env.AURA_TEST_CHROMIUM_MODULE
+  ? (await import(process.env.AURA_TEST_CHROMIUM_MODULE)).default : null;
+const browser = await chromium.launch({
+  executablePath: process.env.AURA_BROWSER_EXECUTABLE || await customRuntime?.executablePath(),
+  args: customRuntime?.args,
+  headless: true,
+});
+try {
+  const page = await browser.newPage({viewport:{width:1280,height:800},hasTouch:true});
+  page.setDefaultTimeout(12000);
+  const errors = [];
+  let online = false;
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin.origin ? route.continue() : route.abort());
+  await page.route('**/api/**', route => {
+    const url = route.request().url();
+    if (url.includes('/api/assistant/respond')) {
+      // Keep the synthetic reply pending until the browser closes; no real Core is contacted.
+      return new Promise(resolve => page.once('close', resolve));
+    }
+    return route.fulfill({
+      json: url.endsWith('/health') ? {status:'healthy', components:{}} : {contract_version:1},
+      status: url.endsWith('/contract') || (online && url.endsWith('/health')) ? 200 : 503
+    });
+  });
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(() => {
+    window.mediaRequests = 0;
+    navigator.mediaDevices.getUserMedia = () => { window.mediaRequests++; throw Error('unexpected capture'); };
+  });
+  const button = page.locator('.astral-composer-toggle');
+  const composer = page.locator('#aura-text-panel');
+  const chat = composer.getByRole('textbox',{name:'AURA sohbet mesajı'});
+  const crest = page.getByRole('button',{name:'AURA kısayolları'});
+  const track = page.locator('.crest-track');
+  for (const [width,height] of [process.argv[2] === '390' ? [390,760] : [1280,800]]) {
+    await page.setViewportSize({width,height});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    online = false;
+    await page.goto(origin.href, { waitUntil: 'domcontentloaded' });
+    await page.locator('[data-presence=offline] .crest-seal-offline').waitFor();
+    assert.equal(await track.evaluate(el=>getComputedStyle(el).animationName),'none');
+    online = true;
+    await page.waitForFunction(() => { const glyph = document.querySelector('[data-presence=idle] .crest-seal-rest'); return glyph && getComputedStyle(glyph).display === 'inline'; });
+    assert.equal(await composer.isVisible(),false);
+    await crest.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await chat.fill('Günaydın AURA');
+    await page.keyboard.press('Escape');
+    assert.equal(await composer.isVisible(),false);
+    await button.tap();
+    assert.equal(await chat.inputValue(),'Günaydın AURA');
+    await composer.getByRole('button',{name:'Sohbeti gönder'}).tap();
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.crest-seal-work')).display === 'inline');
+    assert.equal(await track.evaluate(el=>getComputedStyle(el).animationName),'crest-travel');
+    await crest.tap();
+    const calm = page.getByRole('button',{name:'Amblemi ve halkaları sabitle'});
+    await calm.tap();
+    assert.equal(await calm.getAttribute('aria-pressed'),'true');
+    assert.equal(await track.evaluate(el=>getComputedStyle(el).animationName),'none');
+    await calm.tap();
+    assert.equal(await calm.getAttribute('aria-pressed'),'false');
+    assert.equal(await track.evaluate(el=>getComputedStyle(el).animationName),'crest-travel');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await track.evaluate(el=>getComputedStyle(el).animationName),'none');
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.crest-seal-work')).display === 'inline');
+    assert.equal(await page.evaluate(()=>window.mediaRequests),0);
+    console.log(`PASS ${width}×${height}`);
+  }
+  assert.deepEqual(errors,[]);
+} finally { await browser.close(); }
