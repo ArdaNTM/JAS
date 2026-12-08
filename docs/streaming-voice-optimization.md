@@ -78,6 +78,25 @@ Bunlar bekleyişi azaltmak için kullanılabilecek mekanizmalardır. Yerel
 yükleme süresi, Türkçe yanıt kalitesi ve hoparlörde duyulan uçtan uca
 gecikme bu testle ölçülmedi.
 
+### Sesli sohbet için doğrulanmış, ayrı yerel model
+
+Test çekirdeğinde isteğe bağlı olarak `AURA_LIVE_VOICE_LOCAL_MODEL` ve
+`AURA_LIVE_VOICE_LOCAL_MODEL_SHA256` birlikte ayarlanabilir. Değerler,
+çevrimdışı çalışan güvenilir Ollama'ya **zaten kurulmuş**, sahibi tarafından
+incelenmiş bir GGUF modelinin tam adı ve 64 haneli manifest izidir.
+AURA model indirmez veya internetten bir model seçmez. Ollama sunucusunu
+bulut erişimi kapalı çalıştır; AURA veri göndermeden önce kendi yerel
+Ollama kataloğundaki izi denetler, fakat Ollama'nın ağ ayarını değiştirmez
+veya denetlemez. [Ollama liste yanıtının resmî biçimi](https://github.com/ollama/ollama/blob/main/docs/openapi.yaml)
+
+İzi veya dosya türü eşleşmeyen, uzak sunucu işareti taşıyan ya da katalogda
+birden çok kez görünen seçim kullanılamaz. İlk izin sırasında doğrulama
+başarısızsa mikrofon açılmaz. Sonradan model değişirse yalnız sesli istek
+reddedilir; başka modele geçilmez. İki değişken de yoksa eski yapı korunur.
+Yazılı ve görev istekleri etkilenmez. Ön yükleme ve bu özel sesli sohbet
+aynı bağlam sınırını (4.096 belirteç) ve 5 dakikalık bellek süresi isteğini
+kullanır. Bu değerler RAM tüketiminin veya yanıt süresinin ölçümü değildir.
+
 ### Akustik girişten ilk WAV teslimine kadar cihazsız kabul
 
 Sadece bağımsız çalışma zamanı ve ağ incelemesi tamamlandıktan sonra,
@@ -96,6 +115,17 @@ ait WAV olayının istemciye ulaşmasını doğrular. Sesin başlangıcı
 WAV içinde ayrı ölçülür; tarayıcı oynatma veya hoparlör ölçülmez.
 Rapor ses, döküm, yanıt metni veya oturum kimliği içermez.
 `--live-reply` verilmezse önceki tanıma testi çalışır, model çağrılmaz.
+
+Sabit yapay sesi kullanmak yerine altı izinli yerel kaydı da açıkça
+seçebilirsin. `--ornek-cumleleri-goster --live-reply` örneklerin kimliğini
+ve Türkçe metnini hiçbir bağlantı kurmadan listeler. Her kimlik için
+`--onayli-ses KIMLIK=DOSYA` ekle; bu altı kaydın kullanımına ayrı olarak
+`--seslerin-kullanimini-onayliyorum` ile izin ver. Kayıtlar en fazla beş
+saniyelik, 16–48 kHz, tek kanallı PCM16 WAV olmalı. Yalnız kullanım izni
+olan kayıtları seç. AURA mikrofonu açmaz ve rapora dosya adını, kaydı
+veya dökümü yazmaz. Ölçüm, klibin sonrasındaki ilk sessiz örnek bloğunu
+referans alır. Konuşmacının tam ne zaman sustuğunu veya hoparlörde ne
+zaman yanıt duyulduğunu ölçmez.
 
 İlk ve sonraki kabul turları ayrı gösterilir, fakat bunlar otomatik
 “soğuk/sıcak model” etiketleri değildir. Konuşma olmadan önce örnek

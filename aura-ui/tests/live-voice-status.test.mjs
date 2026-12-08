@@ -51,7 +51,7 @@ test("stock live browser consumes bounded Turkish error categories and cancels a
     };
     await assert.rejects(api.streamAssistantResponse("Merhaba", null, assert.fail, undefined, [], true, true),
       error => error instanceof api.AuraApiError && error.code === code && error.message === label
-        && error.status === (code === "live_voice_busy" ? 429 : 504));
+        && error.status === ({ live_voice_busy: 429, live_voice_model_unverified: 409 }[code] ?? 504));
     assert.equal(canceled, 1, "an error before EOF cancels the real ReadableStream");
   }
   assert.equal(isLiveVoiceFailure("__proto__"), false);
