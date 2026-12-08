@@ -41,7 +41,11 @@ async def register_kokoro_mcp(
 ):
     # The SDK timeout is numeric seconds. Discover the tool before publishing
     # any registry entry, so a failed handshake cannot advertise speech.
-    connection = MCPConnection(read_timeout_seconds=15.0)
+    bundled_piper = KokoroMCPConfig.bundled_piper()
+    cancellable = config.command == bundled_piper.command and config.args == bundled_piper.args
+    connection = MCPConnection(read_timeout_seconds=15.0, cancel_active_calls=True) if cancellable else (
+        MCPConnection(read_timeout_seconds=15.0)
+    )
     service = None
     provider_registered = tools_registered = capability_registered = False
     try:

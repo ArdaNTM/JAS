@@ -30,7 +30,8 @@ class MCPToolResult:
 class MCPConnection:
     """Managed MCP stdio / Streamable HTTP connection owned by one task."""
 
-    def __init__(self, *, read_timeout_seconds: float | int | timedelta | None = None) -> None:
+    def __init__(self, *, read_timeout_seconds: float | int | timedelta | None = None,
+                 cancel_active_calls: bool = False) -> None:
         # MCP 2.0.0 forwards this value unchanged into anyio.fail_after().
         # Normalize at our SDK boundary, not inside a caller or the SDK.
         if isinstance(read_timeout_seconds, timedelta):
@@ -43,6 +44,7 @@ class MCPConnection:
                 raise ValueError("Invalid MCP read timeout")
             read_timeout_seconds = float(read_timeout_seconds)
         self._read_timeout: float | None = read_timeout_seconds
+        self._cancel_active_calls = cancel_active_calls
         self._stack: AsyncExitStack | None = None
         self._session: ClientSession | None = None
         self._owner: asyncio.Task | None = None
@@ -109,7 +111,11 @@ class MCPConnection:
                 if answer.cancelled():
                     continue
                 try:
-                    result = await getattr(self.session, operation)(*arguments, **kwargs)
+                    invoke = getattr(self.session, operation)
+                    if self._cancel_active_calls and operation == "call_tool":
+                        result = await self._await_cancellable_call(invoke(*arguments, **kwargs), answer)
+                    else:
+                        result = await invoke(*arguments, **kwargs)
                 except Exception as exc:
                     if not answer.done():
                         answer.set_exception(exc)
@@ -152,6 +158,21 @@ class MCPConnection:
                         self._close_result.set_result(None)
                     else:
                         self._close_result.set_exception(failure)
+
+    @staticmethod
+    async def _await_cancellable_call(call, answer):
+        # The SDK sees cancellation of its actual call task and forwards a
+        # cancellation notification for exactly that request over MCP stdio.
+        task = asyncio.create_task(call)
+        try:
+            done, _ = await asyncio.wait({task, answer}, return_when=asyncio.FIRST_COMPLETED)
+            if task in done:
+                return task.result()
+            return None
+        finally:
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
     async def _request(self, operation: str, *arguments: Any, **kwargs: Any) -> Any:
         if (self._session is None or self._owner is None
