@@ -19,6 +19,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from aura_core.tts.piper_continuity import PIPER_CONTINUITY_URI, serve_piper_resource
 from aura_core.tts.piper_worker import PiperWorker
 from aura_core.tts.text import clean_for_speech
 from aura_core.tts.turkish_measurements import spell_turkish_currency, spell_turkish_measurements
@@ -202,16 +203,26 @@ def _synthesis_worker_main() -> None:
 
 
 async def main() -> None:
+    antalia = _voice_profile() == "antalia"
     worker = PiperWorker(
         (sys.executable, "-u", str(Path(__file__).resolve()), "--synthesis-worker"),
         # Explicit runtime-operator choice, scoped to the existing pinned
         # Turkish female voice. Remains off for other providers/profiles.
         recover_warm_after_cut=(os.getenv("AURA_PIPER_WARM_RECOVERY", "0") == "1"
-                                and _voice_profile() == "antalia"),
+                                and antalia),
     )
 
     async def call(ctx: ServerRequestContext, params: types.CallToolRequestParams):
         return await handle_call_tool(ctx, params, worker=worker)
+
+    async def resources(_ctx, _params):
+        return types.ListResourcesResult(resources=[
+            types.Resource(uri=PIPER_CONTINUITY_URI, name="piper-continuity", mime_type="application/json"),
+        ])
+
+    async def read_resource(_ctx, params: types.ReadResourceRequestParams):
+        state, recovery = worker.continuity_snapshot()
+        return serve_piper_resource(params.uri, state=state, recovery_enabled=recovery)
 
     try:
         # Keep the existing readiness gate: validate and warm before advertising.
@@ -220,6 +231,7 @@ async def main() -> None:
             "aura-piper-tts",
             on_list_tools=handle_list_tools,
             on_call_tool=call,
+            **({"on_list_resources": resources, "on_read_resource": read_resource} if antalia else {}),
         )
         async with mcp.server.stdio.stdio_server() as (read_stream, write_stream):
             await server.run(read_stream, write_stream, server.create_initialization_options())

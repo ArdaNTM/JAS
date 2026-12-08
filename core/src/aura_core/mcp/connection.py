@@ -51,6 +51,8 @@ class MCPConnection:
         self._requests: asyncio.Queue | None = None
         self._ready: asyncio.Future | None = None
         self._close_result: asyncio.Future | None = None
+        self._active_rpc = False
+        self._idle_resource: asyncio.Future | None = None
 
     @property
     def session(self) -> ClientSession:
@@ -110,9 +112,10 @@ class MCPConnection:
                 # start it after the client has already given up.
                 if answer.cancelled():
                     continue
+                self._active_rpc = True
                 try:
                     invoke = getattr(self.session, operation)
-                    if self._cancel_active_calls and operation == "call_tool":
+                    if self._cancel_active_calls and operation in {"call_tool", "read_resource"}:
                         result = await self._await_cancellable_call(invoke(*arguments, **kwargs), answer)
                     else:
                         result = await invoke(*arguments, **kwargs)
@@ -122,6 +125,8 @@ class MCPConnection:
                 else:
                     if not answer.done():
                         answer.set_result(result)
+                finally:
+                    self._active_rpc = False
         except BaseException as exc:
             failure = exc
         finally:
@@ -178,10 +183,33 @@ class MCPConnection:
         if (self._session is None or self._owner is None
                 or self._owner.done() or self._close_result is not None):
             raise RuntimeError("MCP connection is not initialized")
+        if operation == "call_tool" and self._idle_resource is not None:
+            self._idle_resource.cancel()  # A real call always takes precedence.
         answer = asyncio.get_running_loop().create_future()
         assert self._requests is not None
         self._requests.put_nowait((operation, arguments, kwargs, answer))
         return await answer
+
+    async def read_resource_if_idle(self, uri: str) -> Any | None:
+        """Best-effort observation on an already-open cancellable transport."""
+        if (not self._cancel_active_calls or not self.is_connected or self._owner is None
+                or self._owner.done() or self._close_result is not None or self._requests is None
+                or self._active_rpc or not self._requests.empty() or self._idle_resource is not None):
+            return None
+        answer = asyncio.get_running_loop().create_future()
+        self._idle_resource = answer
+        self._requests.put_nowait(("read_resource", (uri,), {}, answer))
+        try:
+            return await asyncio.shield(answer)
+        except asyncio.CancelledError:
+            caller = asyncio.current_task()
+            if caller is not None and caller.cancelling():
+                answer.cancel()
+                raise
+            return None
+        finally:
+            if self._idle_resource is answer:
+                self._idle_resource = None
 
     async def list_tools(self) -> Any:
         return await self._request("list_tools")

@@ -36,8 +36,38 @@ export type VoiceDurationSummary = {
   p95_ms: number | null;
 };
 
+const piperWorkerLabels = {
+  cold: "Türkçe ses işlemi henüz hazır değil.",
+  ready: "Türkçe ses işlemi yerelde hazır. Oynatma doğrulanmadı.",
+  restarting: "Kesilen yanıttan sonra Türkçe ses yeniden hazırlanıyor.",
+  timeout: "Türkçe sesin yeniden hazırlanması zaman aşımına uğradı.",
+  unconfirmed: "Türkçe ses işleminin durumu doğrulanamadı.",
+} as const;
+
+const piperReadLabels = {
+  provider_busy: "Ses işlemi meşgul olduğu için bu kontrolde durum okunmadı.",
+  read_timeout: "Ses işleminin durum bilgisi zamanında alınamadı.",
+  verification_failed: "Türkçe sesin durum bilgisi doğrulanamadı.",
+} as const;
+
+export type LocalPiperContinuity = {
+  state: keyof typeof piperWorkerLabels;
+  recovery_enabled: boolean | null;
+  read: "observed" | keyof typeof piperReadLabels;
+};
+
+export function describeLocalPiperContinuity(sample: LocalPiperContinuity): string {
+  if (sample?.read === "observed" && typeof sample.recovery_enabled === "boolean"
+      && Object.hasOwn(piperWorkerLabels, sample.state)) return piperWorkerLabels[sample.state];
+  if (sample && Object.hasOwn(piperReadLabels, sample.read)) {
+    return piperReadLabels[sample.read as keyof typeof piperReadLabels];
+  }
+  return piperWorkerLabels.unconfirmed;
+}
+
 export type LiveVoiceDiagnostics = {
   prewarm: keyof typeof liveVoicePrewarmLabels;
+  piper_continuity?: LocalPiperContinuity;
   turns: {
     active: boolean;
     waiting: boolean;
