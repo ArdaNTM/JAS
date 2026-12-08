@@ -10,6 +10,10 @@ FACES={"oval":"oval","koseli":"köşeli","ince":"ince"}
 HAIR={"yana-taranmis":"yan","duz-kisa":"kısa","katli":"katlı"}
 BROWS=("dogal","duz","kemerli")
 FIELDS={"karakter","yuz","sac","kas","sac_rengi","iris_rengi"}
+CRAFT_FIELDS={"sac_dokusu","sac_ayrimi","sac_hacmi"}
+HAIR_TEXTURES={"duz","dalgali","kivircik"}
+HAIR_PARTS={"orta","sol","sag"}
+HAIR_VOLUMES={85,95,105,115,125}
 
 
 def parse_portraits(raw, characters):
@@ -19,16 +23,21 @@ def parse_portraits(raw, characters):
         job=decode(raw)
     except ValueError as exc:
         raise ValueError(str(exc).replace("Kıyafet","Portre")) from None
-    if type(job) is not dict or set(job)!={"surum","portreler"} or type(job["surum"]) is not int or job["surum"]!=1:
-        raise ValueError("Yalnız sürüm 1 portre planı desteklenir.")
+    if type(job) is not dict or set(job)!={"surum","portreler"} or type(job["surum"]) is not int or job["surum"] not in (1,2):
+        raise ValueError("Portre planı sürüm 1 veya 2 olmalı.")
     rows=job["portreler"]
     if type(rows) is not list or not 1<=len(rows)<=10:
         raise ValueError("1–10 özgün karakter portresi düzenlenebilir.")
     cast={r["id"] for r in characters}
     seen=set()
     for part in rows:
-        if type(part) is not dict or set(part)!=FIELDS or any(type(value) is not str for value in part.values()):
-            raise ValueError("Her portrede yalnız desteklenen altı metin alanı olabilir.")
+        authored=job["surum"]==2
+        if type(part) is not dict or set(part)!=(FIELDS|CRAFT_FIELDS if authored else FIELDS) or any(type(part[field]) is not str for field in FIELDS):
+            raise ValueError("Her portre yalnız sürümündeki desteklenen alanları içerir.")
+        if authored and (type(part["sac_dokusu"]) is not str or part["sac_dokusu"] not in HAIR_TEXTURES
+                         or type(part["sac_ayrimi"]) is not str or part["sac_ayrimi"] not in HAIR_PARTS
+                         or type(part["sac_hacmi"]) is not int or part["sac_hacmi"] not in HAIR_VOLUMES):
+            raise ValueError("Saç dokusu düz/dalgalı/kıvırcık, ayrım orta/sol/sağ, hacim 85–125 (10 adımlı) olmalı.")
         who=part["karakter"]
         if not ID.fullmatch(who) or who not in cast or who in seen:
             raise ValueError("Her portre öyküde bulunan farklı bir karaktere ait olmalı.")

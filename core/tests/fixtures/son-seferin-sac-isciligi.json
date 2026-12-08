@@ -1,0 +1,38 @@
+{
+  "surum": 2,
+  "portreler": [
+    {
+      "karakter": "ipek",
+      "yuz": "ince",
+      "sac": "katli",
+      "kas": "dogal",
+      "sac_rengi": "#554036",
+      "iris_rengi": "#79503C",
+      "sac_dokusu": "kivircik",
+      "sac_ayrimi": "sol",
+      "sac_hacmi": 115
+    },
+    {
+      "karakter": "su",
+      "yuz": "oval",
+      "sac": "duz-kisa",
+      "kas": "duz",
+      "sac_rengi": "#56423A",
+      "iris_rengi": "#576B4D",
+      "sac_dokusu": "duz",
+      "sac_ayrimi": "orta",
+      "sac_hacmi": 105
+    },
+    {
+      "karakter": "jale",
+      "yuz": "ince",
+      "sac": "yana-taranmis",
+      "kas": "kemerli",
+      "sac_rengi": "#613C3B",
+      "iris_rengi": "#516576",
+      "sac_dokusu": "dalgali",
+      "sac_ayrimi": "sag",
+      "sac_hacmi": 95
+    }
+  ]
+}
