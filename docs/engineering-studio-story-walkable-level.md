@@ -108,3 +108,18 @@ normal yerel üretim adımlarını kullan. Önceki pencere içermeyen sürümler
 açılmaya devam eder. Dış pencere ışık ve görüş açıklığı sağlar; bu sürümde
 açılır kanat, kırılma simülasyonu, bina statik hesabı ve kaçış rotası
 hesabı yoktur.
+
+### Oda tavanları ve tepe açıklıkları
+
+Odayı seç, **Tavan tasarımını aç** ve tavan ekle. Tam kapalı levhayı ya da
+merkezde 60–160 cm (10 cm adımlı) kare tepe açıklığını seç. Ahşap ve sıva
+yüzeyleri ayrı düzenlenebilir. Tavan altı, her odanın kendi zemininden
+2,75 m yukarıda; levha kalınlığı 18 cm. Açıklık seçildiğinde dört ayrı
+levha gerçek bir boşluk bırakır; cam, doku veya dış kaynak eklenmez.
+Önceki pencereler, rampalar ve oda geçitleri korunur.
+
+Blender'da **Düzenlenebilir tavan ve tepe açıklıkları** koleksiyonunu ayrı
+incele. Godot projesinde **T** tuşu yalnız tavan görselini gizler veya geri
+getirir; tavanın katı fizik yüzeyi, oda bağlantıları ve zemin değişmez.
+Bu görsel kesit, malzeme ve ışık tasarımı içindir; statik hesap veya
+aydınlatma standardı uygunluğu iddiası taşımaz.

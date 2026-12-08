@@ -146,6 +146,36 @@ def check(index, source):
                 if expected=="pencere-cam":
                     assert abs((hit-mid).dot(axis)-.0045)<.00015
                     assert not obj.get("aura_level_collision")
+    for roof in index.get("tavanlar",[]):
+        room=pos(by_id[roof["oda"]]);nominal=room+Vector((0,0,index["duvar_yuksekligi"]))
+        thick=index["tavan_kalinligi"]
+        half=roof["aciklik_cm"]/200
+        root="tavan-"+roof["oda"]
+        if half:
+            panel_keys=[root+"-"+side for side in ("bati","dogu","guney","kuzey")]
+        else:
+            panel_keys=[root]
+        for name in panel_keys:
+            roof_member=geom[name]
+            assert roof_member.get("aura_level_kind")=="tavan" and roof_member.get("aura_level_collision")
+            assert abs(roof_member.location.z-thick/2-nominal.z)<.00015
+        offsets={(0.,0.)}
+        if half:
+            for offset in (half-.009,half+.009,1.72):
+                offsets.update({(offset,0.),(-offset,0.),(0.,offset),(0.,-offset)})
+        for dx,dy in offsets:
+            is_open=half>0 and max(abs(dx),abs(dy))<half
+            probe=nominal+Vector((dx,dy,0))
+            over=probe+Vector((0,0,thick+.12))
+            under=probe-Vector((0,0,.075))
+            top,top_hit=ray(scene,over,Vector((0,0,-1)),thick+.195)
+            underside,under_hit=ray(scene,under,Vector((0,0,1)),thick+.195)
+            if is_open:
+                assert top is None and underside is None
+            else:
+                assert top is not None and underside is not None and top_hit==under_hit
+                assert top_hit.get("aura_level_part") in panel_keys
+                assert abs(top.z-nominal.z-thick)<.00015 and abs(underside.z-nominal.z)<.00015
     assert all(math.isfinite(x) for x in apertures)
     return rooms,sealed,apertures
 
@@ -170,5 +200,5 @@ if __name__=="__main__":
     portable=check(index,source=False)
     assert native==portable
     rooms,sealed,apertures=portable
-    print(f"PASS Blender/GLB: {rooms} walking floors, {sealed} closed common walls, exact clear door widths {apertures} cm, {len(index.get('rampalar',{}))} physical ramp slopes, {len(index.get('pencereler',[]))} physical window openings.")
+    print(f"PASS Blender/GLB: {rooms} walking floors, {sealed} closed common walls, exact clear door widths {apertures} cm, {len(index.get('rampalar',{}))} physical ramp slopes, {len(index.get('pencereler',[]))} physical window openings, {len(index.get('tavanlar',[]))} physical ceilings.")
     if options:render(root,options[0])

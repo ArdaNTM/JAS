@@ -262,6 +262,10 @@ func verify() -> void:
         for panel in ceiling_nodes.values():
             if panel.visible or panel.find_children("*","CollisionShape3D",true,false).size()!=1:
                 fail("Tavan kesiti çarpışma sınırını değiştirdi.");return
+            var center:Vector3=panel.global_position
+            var hidden_hit:=ray(play,center+Vector3.UP*.18,center-Vector3.UP*.18)
+            if hidden_hit.is_empty() or hidden_hit.collider.get_parent()!=panel:
+                fail("Gizlenen tavanın gerçek fizik yüzeyi korunmadı.");return
         Input.action_press("aura_walk_tavan")
         for _i in 2:
             await physics_frame
