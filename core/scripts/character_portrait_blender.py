@@ -80,11 +80,17 @@ def portrait_traits(asset_id):
     return tuple((byte / 127.5) - 1. for byte in digest[:7])
 
 
-def add_portrait(collection, rig, height, profile, *, asset_id=None):
+def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None, recipe_sha=None):
     from create_deformable_character_blender import material
 
+    from character_face_detail_blender import Details, fitted_front, hair_shell, linked_neck
+    if recipe:
+        from story_portrait_plan import FACES, HAIR, linear
+        profile=FACES[recipe["yuz"]]
     jaw, breadth, depth, cut = PROFILES[profile]
-    jaw_trait, skull_trait, bridge_trait, cheek_trait, eye_trait, ear_trait, crown_trait = portrait_traits(asset_id)
+    if recipe:cut=HAIR[recipe["sac"]]
+    traits=portrait_traits(asset_id)
+    jaw_trait, skull_trait, bridge_trait, cheek_trait, eye_trait, ear_trait, crown_trait = traits
     jaw *= 1. + .11 * jaw_trait
     breadth *= 1. + .055 * skull_trait
     depth *= 1. + .055 * bridge_trait
@@ -94,20 +100,17 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None):
     face_old = next(obj for obj in collection.objects if obj.name == "Yüz")
     skin = face_old.data.materials[0]
     for obj in list(collection.objects):
-        if obj.name in {"Yüz", "Göz.L", "Göz.R"}:
+        if obj.name in {"Yüz", "Göz.L", "Göz.R", "Boyun"}:
             mesh = obj.data
             bpy.data.objects.remove(obj, do_unlink=True)
             if mesh.users == 0:
                 bpy.data.meshes.remove(mesh)
     hair_color = {"yan": (.080, .036, .020, 1), "kısa": (.035, .031, .028, 1),
                   "katlı": (.14, .061, .030, 1)}[cut]
-    hair = material("Saç · mat lif", hair_color)
+    hair = material("Saç · mat lif",linear(recipe["sac_rengi"]) if recipe else hair_color)
     shader = hair.node_tree.nodes["Principled BSDF"]
     shader.inputs["Metallic"].default_value = 0.
     shader.inputs["Roughness"].default_value = .73
-    pupil = material("Göz · koyu iris", (.030, .041, .050, 1))
-    white = material("Göz · fildişi", (.66, .64, .56, 1))
-    lip = material("Dudak çizgisi", (.089, .027, .023, 1))
     z0 = .922
     angles = [i * math.tau / SIDES for i in range(SIDES)]
 
@@ -147,7 +150,7 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None):
         for t in angles:
             front = max(0., -math.sin(t))
             mx = math.sin(2*t)
-            edge = -.030 + .077 * front**1.8
+            edge = -.029 + .087 * front**1.8
             if cut == "yan":
                 edge += .012 * math.cos(t) * front
                 crown, side = .087, .016
@@ -165,19 +168,24 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None):
             ring.append(metre(swept+.064*breadth*r*math.cos(t), .058*depth*r*math.sin(t),
                               edge+(crown-edge)*math.sin(latitude)))
         hair_rows.append(ring)
-    hair_obj = make_mesh("Saç · şekillendirilmiş katman", *loft(hair_rows), collection, rig, hair, part="hair")
+    hair_obj = make_mesh("Saç · şekillendirilmiş katman", *hair_shell(hair_rows,height), collection, rig, hair, part="hair")
     hair_obj["aura_hair_style"] = cut
 
-    for side, sign in (("L", -1), ("R", 1)):
-        sphere(f"Kulak.{side}", metre(sign*.059*breadth, .002, -.013),
-               (.012*height*ears, .013*height, .020*height*ears), collection, rig, skin, part="ear")
-        eye_x, eye_y = sign*eye_spacing, -.050*depth
-        sphere(f"Göz akı.{side}", metre(eye_x, eye_y, .009), (.014*height, .009*height, .007*height),
-               collection, rig, white, part="eye")
-        sphere(f"İris.{side}", metre(eye_x, eye_y-.008, .009), (.005*height, .003*height, .005*height),
-               collection, rig, pupil, part="iris")
-    sphere("Dudak çizgisi", metre(0, -.052*depth, -.031),
-           (.022*height, .004*height, .0021*height), collection, rig, lip, part="lip")
+    def part_mesh(label, points, faces, mat, kind):
+        return make_mesh(label,points,faces,collection,rig,mat,part=kind)
+    def anatomy_sphere(label, center, radii, mat, kind, side):
+        obj=sphere(label,metre(*center),tuple(r*height for r in radii),collection,rig,mat,part=kind)
+        obj["aura_face_side"]=side
+        return obj
+    details=Details(part_mesh,anatomy_sphere,metre,fitted_front(rows,height,z0),material,skin,hair,profile,traits,recipe)
+    details.add(breadth,eye_spacing,ears)
+    linked_neck(height,skin,part_mesh)
+    rig["aura_portrait_topology"]="fitted-face-2"
+    if recipe:
+        rig["aura_authored_portrait_sha256"]=recipe_sha
+        rig["aura_authored_portrait_face"]=recipe["yuz"]
+        rig["aura_authored_portrait_hair"]=recipe["sac"]
+        rig["aura_authored_portrait_brow"]=recipe["kas"]
     rig["aura_portrait_profile"] = profile
     # Actual geometry carries the variation; these are the editable provenance values.
     if asset_id is not None:
