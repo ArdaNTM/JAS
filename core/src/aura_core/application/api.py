@@ -1936,9 +1936,18 @@ def create_api(
         except ValueError:
             pass  # Misconfigured model cannot warm; ordinary error path remains.
         else:
-            app.state.live_voice_warmup = LiveVoiceWarmup(
-                lambda: warm_local_ollama(intent_base, configured_voice_model),
-            )
+            # Load-only is unchanged by default, including installations that
+            # already enabled warm-up. Never do the synthetic probe outside the
+            # explicit local acoustic session's existing cancellation lifecycle.
+            prefill_prefix = os.getenv("AURA_LIVE_VOICE_PREFIX_EXPERIMENT", "0") == "1"
+            async def _warm_selected_voice_model():
+                await warm_local_ollama(
+                    intent_base, configured_voice_model,
+                    system_prefix=live_voice_system_prompt(_active_persona_policy()) if prefill_prefix else None,
+                    temperature=config.temperature,
+                )
+
+            app.state.live_voice_warmup = LiveVoiceWarmup(_warm_selected_voice_model)
 
 
     intent_lock = asyncio.Lock()

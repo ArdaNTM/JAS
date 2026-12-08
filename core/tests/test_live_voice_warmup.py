@@ -7,6 +7,7 @@ import socket
 from contextlib import AsyncExitStack, asynccontextmanager
 
 import httpx
+import pytest
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import StreamingResponse
@@ -14,6 +15,7 @@ from fastapi.responses import StreamingResponse
 from aura_core.application import speech_api
 from aura_core.application.api import create_api
 from aura_core.application.full_duplex_session import FullDuplexSessionManager
+from aura_core.application.live_voice_warmup import warm_local_ollama
 from aura_core.config.backend import BackendConfig
 from aura_core.config.runtime import RuntimeConfig
 
@@ -128,3 +130,98 @@ def test_disabled_and_nonlocal_routes_do_not_install_prewarmer(monkeypatch):
     monkeypatch.setenv("AURA_LIVE_VOICE_PREWARM", "1")
     app = create_api(config, backend_config=BackendConfig(endpoint="https://example.invalid"))
     assert not hasattr(app.state, "live_voice_warmup")
+
+
+def test_explicit_prefix_probe_and_real_turn_share_only_the_authored_system_text(monkeypatch):
+    monkeypatch.setenv("AURA_LIVE_VOICE_PREWARM", "1")
+    monkeypatch.setenv("AURA_LIVE_VOICE_PREFIX_EXPERIMENT", "1")
+    monkeypatch.setenv("AURA_OLLAMA_FAST_RESPONSE", "0")
+
+    async def verify():
+        provider = FastAPI()
+        received = []
+        probe_ready, probe_aborted = asyncio.Event(), asyncio.Event()
+
+        @provider.post("/api/chat")
+        async def ollama(request: Request):
+            data = await request.json()
+            received.append(data)
+            if data.get("stream") is False:
+                probe_ready.set()
+                while (await request.receive())["type"] != "http.disconnect":
+                    pass
+                probe_aborted.set()
+                return {"done": True, "done_reason": "length",
+                        "message": {"content": "Bu içerik kullanıcıya ulaşmamalı."}}
+
+            async def output():
+                yield '{"message":{"content":"Hazırım."}}\n'
+                yield '{"done":true}\n'
+
+            return StreamingResponse(output())
+
+        async with AsyncExitStack() as stack:
+            address = await stack.enter_async_context(_serve(provider))
+            config = RuntimeConfig(runtime="ollama", model="ollama/validated-tr", temperature=.2)
+            app = create_api(config, backend_config=BackendConfig(endpoint=address))
+            app.include_router(speech_api.router)
+            app.state.speech_session_manager = FullDuplexSessionManager(
+                recognizer=object(), synthesizer=object(), player=object(),
+            )
+            app.state.http_bearer_token = "t" * 40
+            app.state.http_principal_id = "local_owner"
+            monkeypatch.setattr(speech_api, "_voice_readiness",
+                                lambda request: {"local_acoustic_conversation_available": True})
+            base = await stack.enter_async_context(_serve(app))
+            async with httpx.AsyncClient(base_url=base, trust_env=False, timeout=3) as client:
+                headers = {"Authorization": "Bearer " + "t" * 40}
+                path = "/api/speech/sessions"
+                selected = {"session_id": "explicit-prefix", "acoustic_chat": True, "confirmed": True}
+                assert (await client.post(path, headers=headers, json={**selected, "confirmed": False})).status_code != 200
+                assert not received
+                assert (await client.post(path, headers=headers, json=selected)).status_code == 200
+                await asyncio.wait_for(probe_ready.wait(), 1)
+                response = await client.post("/api/assistant/respond/stream", headers=headers, json={
+                    "conversation_only": True, "live_voice": True, "message": "Gerçek soru",
+                    "history": [{"role": "user", "content": "Önceki soru"},
+                                {"role": "assistant", "content": "Önceki yanıt"}],
+                })
+                await asyncio.wait_for(probe_aborted.wait(), 1)
+                assert response.status_code == 200 and "Hazırım." in response.text
+                assert "ulaşmamalı" not in response.text
+                warm, spoken = received
+                assert warm["model"] == spoken["model"] == "validated-tr"
+                assert warm["think"] is spoken["think"] is False
+                assert warm["options"] == {"temperature": .2, "num_predict": 1}
+                assert spoken["options"]["temperature"] == .2
+                assert warm["messages"] == [spoken["messages"][0], {"role": "user", "content": "Merhaba."}]
+                assert spoken["messages"][-1] == {"role": "user", "content": "Gerçek soru"}
+                assert app.state.live_voice_warmup.public_snapshot() == "preempted"
+
+    asyncio.run(verify())
+
+
+@pytest.mark.parametrize(("payload", "valid"), [
+    ({"done": True, "done_reason": "length", "message": {"content": "M"}}, True),
+    ({"done": True, "done_reason": "stop"}, True),
+    ({"done": True, "done_reason": "load"}, False),
+    ({"done": False, "done_reason": "length"}, False),
+    ({"done": True, "done_reason": "length", "error": "Provider error."}, False),
+])
+def test_probe_completion_is_not_a_load_ack_or_provider_error(payload, valid):
+    async def verify():
+        provider = FastAPI()
+
+        @provider.post("/api/chat")
+        async def ollama():
+            return payload
+
+        async with _serve(provider) as address:
+            coroutine = warm_local_ollama(address, "aura-local", system_prefix="Sabit Türkçe sistem metni.")
+            if valid:
+                assert await coroutine is None  # no returned text or cache claim
+            else:
+                with pytest.raises(ValueError, match="Invalid local warm-up acknowledgment"):
+                    await coroutine
+
+    asyncio.run(verify())

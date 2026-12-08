@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T15:51:23.176299+00:00",
-  "git_commit": "232165fa966ecd2f96ad0073a100d1bc09ae4e09",
+  "generated_at": "2026-12-08T16:08:15.683142+00:00",
+  "git_commit": "35f93607db3503b8556c1ce76cd78c06891749b0",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:e73b3123bea3fb841d0003cc82fe76e0661acd181dd00a5a8d3a22b335c239f0",
+  "release_digest": "sha256:83d40ca54abd22c59c58446215b4ac2e948ef4c19d6043eb79e168f7b39d8e66",
   "file_count": 891,
   "files": [
     {
@@ -1850,7 +1850,7 @@
     },
     {
       "path": "core/src/aura_core/application/api.py",
-      "sha256": "47d236998d902340745223a677ccdb43320826a4881c490efcfd272084b97224"
+      "sha256": "a4e75e8c78dca1c980e45ffc88f1dd8007fd957f14811b643feab4d03b7545be"
     },
     {
       "path": "core/src/aura_core/application/approval_api.py",
@@ -2058,7 +2058,7 @@
     },
     {
       "path": "core/src/aura_core/application/live_voice_warmup.py",
-      "sha256": "07da957ba32b3a70a46e9265e61eb8b68682d3e1a6feeac98623636eb03c1329"
+      "sha256": "68fe725232f594560a38f5a4ab8b1cff260622d3be064390c67be390f45e450d"
     },
     {
       "path": "core/src/aura_core/application/local_model_readiness_api.py",

@@ -71,15 +71,36 @@ class LiveVoiceWarmup:
             await asyncio.gather(task, return_exceptions=True)
 
 
-async def warm_local_ollama(base: str, model: str) -> None:
+async def warm_local_ollama(
+    base: str, model: str, *, system_prefix: str | None = None,
+    temperature: float | None = None,
+) -> None:
     # The caller binds 'base' to the same numeric loopback validated for the
     # actual voice turn. No arbitrary URL, authentication, proxy or redirect.
+    prepared: dict[str, object] = {
+        "model": model, "messages": [], "stream": False, "keep_alive": "5m",
+    }
+    expected_reasons = {"load"}
+    if system_prefix is not None:
+        # Fixed authored probe, no user's captured audio/transcript/history.
+        # Same mode and stable prompt as the real local path. Provider reuse
+        # is deliberately NOT inferred from this completion.
+        prepared["messages"] = [
+            {"role": "system", "content": system_prefix},
+            {"role": "user", "content": "Merhaba."},
+        ]
+        prepared["think"] = False
+        options: dict[str, float | int] = {"num_predict": 1}
+        if temperature is not None:
+            options["temperature"] = temperature
+        prepared["options"] = options
+        expected_reasons = {"stop", "length"}
+
     async with httpx.AsyncClient(
         timeout=8, trust_env=False, follow_redirects=False,
     ) as client:
-        async with client.stream("POST", f"{base}/api/chat", json={
-            "model": model, "messages": [], "stream": False, "keep_alive": "5m",
-        }, headers={"Accept-Encoding": "identity"}) as result:
+        async with client.stream("POST", f"{base}/api/chat", json=prepared,
+                                 headers={"Accept-Encoding": "identity"}) as result:
             result.raise_for_status()
             if result.headers.get("content-encoding", "identity") != "identity":
                 raise ValueError("Invalid local warm-up acknowledgment")
@@ -90,5 +111,7 @@ async def warm_local_ollama(base: str, model: str) -> None:
                     raise ValueError("Invalid local warm-up acknowledgment size")
             body = json.loads(payload)
             if (not isinstance(body, dict) or body.get("done") is not True
-                    or body.get("done_reason") != "load"):
+                    or not isinstance(body.get("done_reason"), str)
+                    or body["done_reason"] not in expected_reasons
+                    or "error" in body):
                 raise ValueError("Invalid local warm-up acknowledgment")
