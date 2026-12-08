@@ -11,6 +11,7 @@ const width = process.argv[2] === "390" ? 390 : 1280;
 try {
   const page = await browser.newPage({ viewport: { width, height: width === 390 ? 760 : 800 }, hasTouch: true });
   const errors = [], requests = [], pcmFrames = [];
+  let startReply = "ready", finishPendingStart;
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/*", route => new URL(route.request().url()).origin === origin.origin ? route.continue() : route.abort());
   await page.route("**/api/**", route => {
@@ -30,6 +31,12 @@ try {
       assert.equal(Buffer.from(frame.pcm_base64, "base64").some(byte => byte !== 0), false);
       const accepted = pcmFrames.length === 2;
       return route.fulfill({ json: { wake_detected: accepted, transcript: "", complete: frame.end, listening: accepted } });
+    }
+    if (path === "/api/speech/sessions" && req.method() === "POST") {
+      if (startReply === "fail") return route.fulfill({ status: 503, json: {} });
+      if (startReply === "hold") return new Promise(resolve => {
+        finishPendingStart = () => resolve(route.fulfill({ json: {} }));
+      });
     }
     if (path.startsWith("/api/speech/sessions")) return route.fulfill({ json: {} });
     return route.fulfill({ status: 503, json: {} });
@@ -106,15 +113,59 @@ try {
   assert.equal(await page.locator("#aura-text-panel").isVisible(), false);
 
   assert.equal(await voice.isVisible(), false);
+  await page.getByRole("button", { name: "Yazı panelini aç", exact: true }).tap();
+  const writer = page.locator("#aura-text-panel");
+  await writer.getByRole("button", { name: "Görev / 3B", exact: true }).tap();
+  const taskDraft = writer.getByRole("textbox", { name: "AURA görev taslağı" });
+  await taskDraft.fill("Yerel 3B deneme taslağı");
+  await stopFromHome.evaluate(el => { el.focus({ preventScroll: true }); window.originalStop = el; });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForFunction(() => window.scrollY > 100);
+  await page.locator('.astral-capture-anchor[data-floating="true"]').waitFor();
+  assert.equal(await stopFromHome.count(), 1);
+  assert.equal(await stopFromHome.evaluate(el => window.originalStop === el && document.activeElement === el), true);
+  const control = await stopFromHome.boundingBox();
+  const submit = await writer.getByRole("button", { name: "Görevi gönder", exact: true }).boundingBox();
+  assert.ok(submit && (control.y + control.height <= submit.y || submit.y + submit.height <= control.y
+    || control.x + control.width <= submit.x || submit.x + submit.width <= control.x),
+    "live stop should not cover the main task submission control");
+  assert.ok(control && control.y >= 0 && control.y + control.height <= (width === 390 ? 760 : 800),
+    "live stop remains visible when the page is scrolled past the header (actual y=" + control?.y + ")");
   await Promise.all([
     page.waitForRequest(req => req.method() === "DELETE" && req.url().includes("/api/speech/sessions/")),
-    stopFromHome.tap(),
+    page.keyboard.press("Enter"),
   ]);
   await page.locator('[data-presence="idle"]').waitFor();
   assert.equal(await stopFromHome.count(), 0);
   assert.equal(await page.evaluate(() => window.syntheticReleaseCount), 1);
+  assert.equal(await taskDraft.inputValue(), "Yerel 3B deneme taslağı");
   assert.equal(pcmFrames.length, 3);
   assert.ok(requests.some(req => req.startsWith("DELETE /api/speech/sessions/")));
+  const openReviewSettings = async () => {
+    await page.getByRole("button", { name: "Sesli sohbet", exact: true }).tap();
+    await voice.getByRole("button", { name: "Yerel ses hazırlığını kontrol et" }).tap();
+    await consent.check();
+  };
+  await openReviewSettings();
+  startReply = "hold";
+  await start.tap();
+  await voice.getByRole("button", { name: "Başlatmayı iptal et", exact: true }).waitFor();
+  await voice.getByRole("button", { name: "Kapat", exact: true }).tap();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const pendingDock = page.locator('.astral-capture-anchor[data-floating="true"]');
+  await pendingDock.getByRole("button", { name: "Başlatmayı iptal et", exact: true }).tap();
+  await pendingDock.waitFor({ state: "detached" });
+  assert.equal(typeof finishPendingStart, "function");
+  await finishPendingStart();
+  assert.equal(await page.evaluate(() => window.syntheticCaptureCount), 1);
+
+  await openReviewSettings();
+  startReply = "fail";
+  await Promise.all([page.waitForResponse(response => response.status() === 503 && response.url().endsWith("/api/speech/sessions")), start.tap()]);
+  await start.waitFor();
+  await voice.getByRole("button", { name: "Kapat", exact: true }).tap();
+  assert.equal(await page.locator(".astral-capture-stop").count(), 0);
+  assert.equal(await page.evaluate(() => window.syntheticCaptureCount), 1);
   assert.ok(!requests.some(req => req.includes("/assistant/respond") || req.includes("/tasks/plan")));
   assert.deepEqual(errors, []);
   console.log(`PASS acoustic wake boundary at ${width}px`);
