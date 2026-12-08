@@ -24,6 +24,53 @@ EXCLUDED_PARTS = {
 }
 
 
+# Pin the closed, owner-reviewed local story bake/review graph. Do not glob
+# Godot folders: local imports, generated projects and user art are not release
+# sources, even when someone accidentally stages them next to the templates.
+REQUIRED_LOCAL_STORY_SOURCES = tuple(
+    "core/scripts/" + name for name in (
+        "build_story_game_assets_blender.py", "create_deformable_character_blender.py",
+        "character_costume_blender.py", "character_face_detail_blender.py",
+        "character_footwear_blender.py", "character_hands_blender.py",
+        "character_portrait_blender.py", "character_trouser_blender.py",
+        "character_wardrobe_blender.py", "story_costume_plan.py",
+        "story_environment_architecture.py", "story_environment_biome.py",
+        "story_environment_detail.py", "story_environment_lighting.py",
+        "story_garden_plan.py", "story_motion_plan.py", "story_motion_deck.py",
+        "story_motion_deck_blender.py", "story_narrative_review.py",
+        "story_portrait_plan.py", "story_godot_export.py",
+        "story_godot/build_scenes.gd", "story_godot/portrait_review.gd",
+        "story_godot/project.godot", "story_godot/review.gd",
+        "story_godot/review.tscn", "story_godot/verify_scenes.gd",
+        "story_level_blender.py", "story_level_plan.py", "story_level_review.py",
+        "story_level_godot/build_level.gd", "story_level_godot/project.godot",
+        "story_level_godot/verify_level.gd", "story_level_godot/walk.gd",
+        "story_level_godot/yuru.tscn",
+    )
+)
+
+
+REQUIRED_LOCAL_VOICE_SOURCES = ("core/scripts/piper_tts_mcp.py",)
+
+
+def required_entry_points(
+    tracked: set[Path], relatives: tuple[str, ...], group: str,
+) -> tuple[Path, ...]:
+    paths = tuple(ROOT / relative for relative in relatives)
+    for path in paths:
+        # A normal checkout must own both the file and every ancestor under the
+        # repository root. Reject symlinks before opening or hashing bytes.
+        relative = path.relative_to(ROOT)
+        cursor = ROOT
+        for part in relative.parts:
+            cursor /= part
+            if cursor.is_symlink():
+                raise ValueError(f"Symlink in local {group} release source: {relative.as_posix()}")
+        if not path.is_file() or path.resolve() not in tracked:
+            raise ValueError(f"Missing tracked local {group} release source: {relative.as_posix()}")
+    return paths
+
+
 def git_commit() -> str:
     try:
         return subprocess.check_output(
@@ -151,15 +198,6 @@ def files_to_hash() -> list[Path]:
         # These locally authored HTML, CSS and scripts are embedded by Vite.
         ROOT / "core" / "tools" / "story-garden-editor",
         ROOT / "core" / "tools" / "story-motion-editor",
-        # Exact owner-reviewed character motion and the Blender export path it controls.
-        ROOT / "core" / "scripts" / "story_motion_plan.py",
-        # Exact local inspection renderer and its GLB validation dependency.
-        ROOT / "core" / "scripts" / "story_motion_deck.py",
-        ROOT / "core" / "scripts" / "story_motion_deck_blender.py",
-        ROOT / "core" / "scripts" / "story_godot_export.py",
-        ROOT / "core" / "scripts" / "story_narrative_review.py",
-        ROOT / "core" / "scripts" / "build_story_game_assets_blender.py",
-        ROOT / "core" / "scripts" / "create_deformable_character_blender.py",
         ROOT / "aura-ui" / "tests" / "aura-hud-shell.test.mjs",
         ROOT / "aura-ui" / "package.json",
         ROOT / "aura-ui" / "package-lock.json",
@@ -199,6 +237,9 @@ def files_to_hash() -> list[Path]:
         }
     except (OSError, UnicodeError, subprocess.CalledProcessError) as exc:
         raise RuntimeError("Cannot establish tracked release source inventory") from exc
+
+    result.extend(required_entry_points(tracked, REQUIRED_LOCAL_STORY_SOURCES, "story"))
+    result.extend(required_entry_points(tracked, REQUIRED_LOCAL_VOICE_SOURCES, "voice"))
 
     # Block unexpected executable content that could be importable/served even
     # if it was not committed. Benign generated non-code metadata is ignored.

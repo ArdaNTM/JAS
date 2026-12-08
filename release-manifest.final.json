@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T15:06:48.192868+00:00",
-  "git_commit": "68f5de689c69805cdf66944af1bf533ea7b0ca84",
+  "generated_at": "2026-12-08T15:10:23.529826+00:00",
+  "git_commit": "e020a9d7db24ea04cc32c628428534a76a41c3c2",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:6654cae3a9f56b7971ec9e01987513bcedc179d6b985a0d2387d1dbf0a9d7547",
-  "file_count": 855,
+  "release_digest": "sha256:9255a23e9ed8fb823f28752bbfb9edc0d9dc93a062b25d45689f8236de52230c",
+  "file_count": 884,
   "files": [
     {
       "path": ".gitattributes",
@@ -1541,6 +1541,34 @@
       "sha256": "7bc916bd55e0771328cf801407a210ba7fec3fb3be9e8f582e79fdef71c3e418"
     },
     {
+      "path": "core/scripts/character_costume_blender.py",
+      "sha256": "adc9bb7d87382f404f155a93e2b5eb9a10af37f2d94c5a3b1662b22f0359bc2b"
+    },
+    {
+      "path": "core/scripts/character_face_detail_blender.py",
+      "sha256": "b7c1826614a23e7a5fc80a3737deb06d280f8a803977867d3486f18b27d2e958"
+    },
+    {
+      "path": "core/scripts/character_footwear_blender.py",
+      "sha256": "38162d321afd6ff7903c054e351c93e8609e9c8a8ddcd396c33f3de7174dc57d"
+    },
+    {
+      "path": "core/scripts/character_hands_blender.py",
+      "sha256": "1e90f1cadf90b8a0736189c0b79e53157b3e1640d4ccc4bc9e71076ea5fa865c"
+    },
+    {
+      "path": "core/scripts/character_portrait_blender.py",
+      "sha256": "08bfb36ac67eff9c17682831f1f282180cc69531af89703182eda6abd70834d7"
+    },
+    {
+      "path": "core/scripts/character_trouser_blender.py",
+      "sha256": "7a6a91ffb3323c29b4606e440f850f45a900423d65bd89450fbc28b7aed821c2"
+    },
+    {
+      "path": "core/scripts/character_wardrobe_blender.py",
+      "sha256": "30b88518baa454af066ae44ee241d4132ef97314f6d397aaec09254b904138a4"
+    },
+    {
       "path": "core/scripts/create_deformable_character_blender.py",
       "sha256": "9585b6add0416e757a6922cbe8f42268f9e39116ab915c9641c1f25d64f4f336"
     },
@@ -1554,7 +1582,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "503d5773df6685624c78ffeafc2f530c05250f2c060f3b58410b1cff9067ed42"
+      "sha256": "cfbe826688235121f86d7c09f0832d89dd0b2cb71ed75c5a775a48cafa4176ef"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -1593,6 +1621,10 @@
       "sha256": "874d8471c56a6bb446343c71b865b5e6593ae4684f3906fce99b793ceb2dd448"
     },
     {
+      "path": "core/scripts/piper_tts_mcp.py",
+      "sha256": "2642e59fc65b779d255c7a489e441bfd9e3ed6f3d70cdcabae63ebf885321c9b"
+    },
+    {
       "path": "core/scripts/preflight_osworld_f26.py",
       "sha256": "f74a760e193a0f0681ce44504d298ba797d95c9c8a08fd5c1c5d7d46524d66ae"
     },
@@ -1621,8 +1653,88 @@
       "sha256": "833c303dc5a037c3058ea3873a3016d048583c34ad702627b5b66a7fefb2e13b"
     },
     {
+      "path": "core/scripts/story_costume_plan.py",
+      "sha256": "7b9c6c6c3cdd5beccf65b263c80c56f39a330ede26b8860085787686a4b39ce4"
+    },
+    {
+      "path": "core/scripts/story_environment_architecture.py",
+      "sha256": "95223b0985d7a2d2ff98b7a5dbbaed26c6e6803da16fd0929d03f872cea06719"
+    },
+    {
+      "path": "core/scripts/story_environment_biome.py",
+      "sha256": "6596c3b1ad71a1f6df01bb143e7c1f14311dca1bfa3aa2b084dde3da127217bf"
+    },
+    {
+      "path": "core/scripts/story_environment_detail.py",
+      "sha256": "7d14caabb53cd9aabaf434797805cf8bad4d92db401a38a018746f9ceef80516"
+    },
+    {
+      "path": "core/scripts/story_environment_lighting.py",
+      "sha256": "3e8229595e9ae12def32a9fb545169a48dea070546fffd11269c24821254f3e9"
+    },
+    {
+      "path": "core/scripts/story_garden_plan.py",
+      "sha256": "bd37bd74d5f813383d14cfbd2318021166d6317a0d5912f1a2eab1cd0fde0c54"
+    },
+    {
+      "path": "core/scripts/story_godot/build_scenes.gd",
+      "sha256": "0446bb94ecae57fe2df80293ca96a1fad265068260473a3b27d5dfa97e7a4204"
+    },
+    {
+      "path": "core/scripts/story_godot/portrait_review.gd",
+      "sha256": "93cacfefcc0f29c455695066c3b60cf514ae21042e17c2333d4555affb0e3bc3"
+    },
+    {
+      "path": "core/scripts/story_godot/project.godot",
+      "sha256": "6f973536767868e8c62caea3c02333d558f28b216634bc5ec6fded87f0670235"
+    },
+    {
+      "path": "core/scripts/story_godot/review.gd",
+      "sha256": "8c6ef953e671453baa0d8fd8f8ca0e475004fcf14b885bf324b81a79721a7080"
+    },
+    {
+      "path": "core/scripts/story_godot/review.tscn",
+      "sha256": "b0e1a5a4543ffb232fb34074738f44f27249deada1992fb8721dd18933b9a6d4"
+    },
+    {
+      "path": "core/scripts/story_godot/verify_scenes.gd",
+      "sha256": "c4a440e5f439715461bcc48f3045081b13b656bc33507505acae2ec2865cd24b"
+    },
+    {
       "path": "core/scripts/story_godot_export.py",
       "sha256": "4245fcc4950a557af435da7004ce69ba52ef96489f474466e05777f0a11e8177"
+    },
+    {
+      "path": "core/scripts/story_level_blender.py",
+      "sha256": "33a8526cd4fb9f72cbf8fa50edfc64e99dc4bfcc21e779a87b1e0629bb3f2b0a"
+    },
+    {
+      "path": "core/scripts/story_level_godot/build_level.gd",
+      "sha256": "1bd851c26dbbb7524abf4a3243fb8b46c4a26bd70e8b99159f8a3a06b10d062a"
+    },
+    {
+      "path": "core/scripts/story_level_godot/project.godot",
+      "sha256": "a5bf9d86b613840e8f5f6f64da0c8d25d0ce9953ca61e4d406b490fe9a4becfd"
+    },
+    {
+      "path": "core/scripts/story_level_godot/verify_level.gd",
+      "sha256": "77681c595bccd2ae7bae16fd8c6b80f748011f1335b2b44dfa918e034c1ecd76"
+    },
+    {
+      "path": "core/scripts/story_level_godot/walk.gd",
+      "sha256": "1721f428e060c5ab350b75f20174d3bcd98cc24517129fc7f7c5e219122333ec"
+    },
+    {
+      "path": "core/scripts/story_level_godot/yuru.tscn",
+      "sha256": "7ba4e407df50815eee31fb9fae067c3968832d45c57c9fb02d1a05c9822c9344"
+    },
+    {
+      "path": "core/scripts/story_level_plan.py",
+      "sha256": "8aa5c20b5b5de7445bcf635ef11763eae3b913c9fac1b1ebd23605744618f65a"
+    },
+    {
+      "path": "core/scripts/story_level_review.py",
+      "sha256": "0e4aa283ceeb51d1e065249352b9473a1da8f709665912bc337ea5052e864d27"
     },
     {
       "path": "core/scripts/story_motion_deck.py",
@@ -1639,6 +1751,10 @@
     {
       "path": "core/scripts/story_narrative_review.py",
       "sha256": "d60cfa104fe5d40c1e451267529faed6eee3d5e35401e6c121b52b9c9e6cb9d0"
+    },
+    {
+      "path": "core/scripts/story_portrait_plan.py",
+      "sha256": "7b94d72f7dce34f358072451c6940057dc99f02fbd49dfa9c1dec04e5264f3b4"
     },
     {
       "path": "core/scripts/verify_final_lock.py",
