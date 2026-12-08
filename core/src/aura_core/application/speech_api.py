@@ -277,6 +277,8 @@ async def speak(
             await _await_correlated_playback(request, operation)
     except SpeechRequestAlreadyCut as exc:
         raise HTTPException(status_code=409, detail="Bu ses isteği daha önce kesildi.") from exc
+    except ScopedCutCapacity as exc:
+        raise HTTPException(status_code=409, detail="Yeni ses isteği geçici olarak bekletiliyor.") from exc
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail="TTS execution was not authorized") from exc
     except TimeoutError as exc:

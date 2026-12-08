@@ -62,7 +62,7 @@ class WirePlayer(EventBusAudioPlayer):
 
 
 @asynccontextmanager
-async def composed(monkeypatch, acoustic=True):
+async def composed(monkeypatch, acoustic=True, ledger_capacity=None):
     monkeypatch.setattr(speech_api, "_voice_readiness", lambda _: {
         "local_acoustic_conversation_available": True,
     })
@@ -73,6 +73,8 @@ async def composed(monkeypatch, acoustic=True):
     manager = FullDuplexSessionManager(
         recognizer=LocalRecognition(), synthesizer=voice, player=WirePlayer(bus, events),
     )
+    if ledger_capacity is not None:
+        manager._scoped_cuts = ScopedSpeechCutLedger(capacity=ledger_capacity)
     app = FastAPI()
     app.include_router(speech_api.router)
     app.state.speech_session_manager = manager
@@ -226,3 +228,85 @@ def test_default_cut_fence_outlives_browser_reply_wait_without_retaining_history
     assert ledger.contains("local-request", 45)
     assert ledger.contains("local-request", 119.9)
     assert not ledger.contains("local-request", 120)
+
+
+def test_full_speculative_ledger_cannot_keep_an_active_reply_running(monkeypatch):
+    async def scenario():
+        async with composed(monkeypatch) as (client, manager, voice, events, session):
+            speculative = [str(uuid4()) for _ in range(64)]
+            current, unknown = str(uuid4()), str(uuid4())
+            voice.blocked["Şu anki konuşma"] = asyncio.Event()
+            pending = asyncio.create_task(speak(client, session, current, "Şu anki konuşma"))
+            assert await asyncio.wait_for(voice.started.get(), 2) == "Şu anki konuşma"
+
+            before = manager.snapshot()
+            for request_id in speculative:
+                response = await cut(client, session, request_id)
+                assert response.status_code == 200 and response.json()["applied"] is False
+            assert (await cut(client, session, unknown)).status_code == 409
+            assert manager.snapshot() == before and not events and voice.retired.empty()
+
+            matching = await cut(client, session, current)
+            assert matching.status_code == 200 and matching.json()["applied"] is True
+            assert (await pending).status_code == 409
+            assert await voice.retired.get() == "Şu anki konuşma"
+            for already_cut in (current, speculative[0], speculative[-1]):
+                assert (await speak(client, session, already_cut, "Yeniden oynatma")).status_code == 409
+            assert voice.started.empty()
+            assert [event.event_type for event in events] == ["SpeechAudioStop"]
+            assert events[0].payload["target_speech_request_id"] == current
+
+            fresh = str(uuid4())
+            assert (await speak(client, session, fresh, "Yeni yanıt")).status_code == 200
+            assert events[-1].payload["speech_request_id"] == fresh
+
+    asyncio.run(scenario())
+
+
+def test_overflow_fences_admission_until_last_unrecorded_accepted_cut_expires():
+    ledger = ScopedSpeechCutLedger(lifetime=3, capacity=2)
+    ledger.remember("A", 0)
+    ledger.remember("B", 0)
+    ledger.remember_accepted("C", .25)
+    ledger.remember_accepted("D", .5)
+    ledger.check_admission("E", 1)
+    ledger.remember_accepted("E", 1)
+    assert ledger.contains("A", 2) and ledger.contains("D", 2)
+    assert not ledger.contains("E", 2)
+    with pytest.raises(ScopedCutCapacity, match="Yeni ses isteği"):
+        ledger.check_admission("E", 3.99)
+    with pytest.raises(ScopedCutCapacity):
+        ledger.check_admission("fresh", 3.99)
+    ledger.check_admission("fresh", 4)
+    ledger.clear()
+    ledger.check_admission("fresh", 2)
+
+
+def test_exhausted_acceptance_reserve_still_stops_audio_and_closes_replay_http(monkeypatch):
+    async def scenario():
+        async with composed(monkeypatch, ledger_capacity=1) as (client, manager, voice, events, session):
+            early, accepted, overflow, fresh = (str(uuid4()) for _ in range(4))
+            assert (await cut(client, session, early)).status_code == 200
+            assert (await speak(client, session, accepted, "İlk yanıt")).status_code == 200
+            assert await voice.started.get() == "İlk yanıt"
+            assert (await cut(client, session, accepted)).json()["applied"] is True
+
+            voice.blocked["İkinci yanıt"] = asyncio.Event()
+            pending = asyncio.create_task(speak(client, session, overflow, "İkinci yanıt"))
+            assert await asyncio.wait_for(voice.started.get(), 2) == "İkinci yanıt"
+            assert (await cut(client, session, overflow)).json()["applied"] is True
+            assert (await pending).status_code == 409
+            assert await voice.retired.get() == "İkinci yanıt"
+            assert manager.snapshot().state == "listening"
+            assert events[-1].payload["target_speech_request_id"] == overflow
+
+            for blocked in (overflow, fresh):
+                response = await speak(client, session, blocked, "Çalışmamalı")
+                assert response.status_code == 409
+                assert response.json()["detail"] == "Yeni ses isteği geçici olarak bekletiliyor."
+            assert voice.started.empty()
+            assert [event.event_type for event in events] == [
+                "SpeechAudioReady", "SpeechAudioStop", "SpeechAudioStop",
+            ]
+
+    asyncio.run(scenario())

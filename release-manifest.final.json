@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T15:51:23.176299+00:00",
-  "git_commit": "232165fa966ecd2f96ad0073a100d1bc09ae4e09",
+  "generated_at": "2026-12-08T15:57:23.503545+00:00",
+  "git_commit": "35f93607db3503b8556c1ce76cd78c06891749b0",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:e73b3123bea3fb841d0003cc82fe76e0661acd181dd00a5a8d3a22b335c239f0",
+  "release_digest": "sha256:9390b9320a91f23d610d7dcb8c05a8069d0b16e7296557e99dd2a4dd654c4be9",
   "file_count": 891,
   "files": [
     {
@@ -1966,7 +1966,7 @@
     },
     {
       "path": "core/src/aura_core/application/full_duplex_session.py",
-      "sha256": "9521d3200f8b0445c161e3cd2d17a002772a45d69b9b2b42d39c41dced6592ae"
+      "sha256": "62600c42b2047331a1fe672ddecb21851bebd324d1768fb5c1115418ec03034e"
     },
     {
       "path": "core/src/aura_core/application/goal_planning.py",
@@ -2206,7 +2206,7 @@
     },
     {
       "path": "core/src/aura_core/application/speech_api.py",
-      "sha256": "1fe45ff00b5d98faac867c817d29892e7db3283769ea7c36ae0967e782292273"
+      "sha256": "96e90caa9aedbd6b791c881e9e088ac4bc9117951014ac3c137fade2ed165c71"
     },
     {
       "path": "core/src/aura_core/application/stage_c_api.py",
