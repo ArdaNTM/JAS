@@ -175,6 +175,8 @@ def generate(cfg):
     if footwear_style:
         from character_footwear_blender import CUFF, footwear, material_set, pitch_tracks
         shoe_materials = material_set(material, footwear_style)
+        import character_trouser_blender as trousers
+        trouser_materials = trousers.materials(material, outer, footwear_style)
     for side, direction in (("R", 1), ("L", -1)):
         wrist_z = arm_z - .89 * arm
         if articulated_hands:
@@ -205,32 +207,40 @@ def generate(cfg):
             cuff_top, cuff_bottom, inner_x, inner_y = CUFF[footwear_style]
             hem_z = (cuff_bottom + .28*(cuff_top-cuff_bottom))*h
             taper_z = (cuff_top+.058)*h
-            body_rings = [z for z in rings if z > taper_z]
             # Each shin ring and its cap ends inside the actual boot opening.
-            rings = tuple(body_rings+[taper_z,(cuff_top+.048)*h,(cuff_top+.036)*h,
-                                      (cuff_top+.024)*h,(cuff_top+.012)*h,(cuff_top+.002)*h,cuff_top*h,
-                                      (cuff_top*h+hem_z)/2,hem_z])
+            rings = trousers.stations(start_z, mid_z, taper_z,
+                (taper_z,(cuff_top+.048)*h,(cuff_top+.036)*h,(cuff_top+.024)*h,
+                 (cuff_top+.012)*h,(cuff_top+.002)*h,cuff_top*h,(cuff_top*h+hem_z)/2,hem_z))
             slim = .82*h*min(inner_x,inner_y/.91)
-        radial = 20
-        vertices, faces, weights = [], [], []
+        angles = trousers.ring_angles() if tailored else tuple(2*math.pi*i/20 for i in range(20))
+        radial = len(angles)
+        vertices, faces, weights, materials = [], [], [], []
         for index, z in enumerate(rings):
             r = radius * (.70 if index == len(rings) - 1 else .84 if index in {0, len(rings) - 2} else 1.)
             if tailored and z <= taper_z:
                 fade = min(1.,max(0.,(z-(cuff_top+.002)*h)/(.056*h)))
                 fade = fade*fade*(3.-2.*fade)
-                r = slim+(radius-slim)*fade
+                r = slim+(radius*trousers.taper_scale(footwear_style)-slim)*fade
             w = min(1., max(0., .5 + (mid_z - z) / (2 * zone)))
             chest = (1., .82, .56, .22)[index] if anchored and index < 4 else 0.
             cx = start[0] * (1.-.30*chest)
-            for i in range(radial):
-                angle = 2 * math.pi * i / radial
-                vertices.append((cx + r * math.cos(angle), start[1] + .91 * r * math.sin(angle), z))
+            for angle in angles:
+                if tailored and z>taper_z:
+                    dx,dy = trousers.shape_ring(footwear_style, radius=radius, angle=angle, z=z,
+                                                  top=start_z, knee=mid_z, taper=taper_z, h=h)
+                else:
+                    dx,dy = r*math.cos(angle), .91*r*math.sin(angle)
+                vertices.append((cx+dx, start[1]+dy, z))
                 weights.append({top: (1. - w)*(1.-chest), bottom: w*(1.-chest), "govde": chest})
         for ring in range(len(rings) - 1):
             for i in range(radial):
                 a = ring * radial + i
                 b = ring * radial + (i + 1) % radial
                 faces.append((a, a + radial, b + radial, b))
+                if tailored:
+                    middle = (angles[i]+(angles[i+1] if i+1<radial else math.tau))*.5
+                    materials.append(trousers.region(footwear_style, middle,
+                                                     (rings[ring]+rings[ring+1])*.5,start_z,mid_z,taper_z))
         top_cap = len(vertices)
         vertices.append((start[0] * (.70 if anchored else 1.), start[1], rings[0]))
         weights.append({"govde": 1.} if anchored else {top: 1.})
@@ -244,10 +254,15 @@ def generate(cfg):
         mesh = bpy.data.meshes.new(label)
         mesh.from_pydata(vertices, [], faces)
         mesh.update()
-        obj = bind(bpy.data.objects.new(label, mesh), weights, outfit)
+        obj = bind(bpy.data.objects.new(label, mesh), weights, trouser_materials[0] if tailored else outfit)
         obj["aura_deform_region"] = True
         if tailored:
             obj["aura_tailored_cuff"] = label[-1]
+            obj["aura_trouser_profile"] = footwear_style
+            for mat in trouser_materials[1:]:
+                mesh.materials.append(mat)
+            for polygon, slot in zip(mesh.polygons, materials):
+                polygon.material_index = slot
 
     for values in segment_geometry:
         continuous_sleeve(*values)

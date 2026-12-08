@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T13:13:57.288354+00:00",
-  "git_commit": "a8350fd971a184be8e0099f83d55f9c66162c192",
+  "generated_at": "2026-12-08T13:41:34.260709+00:00",
+  "git_commit": "90735446f81e604623fbc735d6170d2d43dce29a",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:f59dbc99517fdcb8070941494d8e782f94554d933397270b06b49e380959c28e",
+  "release_digest": "sha256:a75e217aad4cd5b1746e80bfa95f51ca400fddd361217b8381a556a89c02023a",
   "file_count": 832,
   "files": [
     {
@@ -1458,7 +1458,7 @@
     },
     {
       "path": "core/scripts/create_deformable_character_blender.py",
-      "sha256": "4b34f7a86d46a94bd978dabd7ce81e579b6d5ea2d22181b001cc972cbafbda77"
+      "sha256": "df6fa81a06d0f1cb8ac3b1f839251c05254c9a8ca4fcef3740c1e9f3f76a0b22"
     },
     {
       "path": "core/scripts/enroll_local_owner.py",
