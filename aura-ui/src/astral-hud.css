@@ -274,3 +274,9 @@
   /* Keep the main disclosure reachable without hiding any controls or shrinking touch targets. */
   .astral-dashboard[data-scene-open="false"] .astral-stage { min-height:clamp(238px, 42svh, 300px); }
 }
+
+.astral-workspace-actions[tabindex="-1"]:focus-visible {
+  outline:2px solid #98f6ff;
+  outline-offset:3px;
+  border-radius:10px;
+}

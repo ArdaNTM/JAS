@@ -89,11 +89,30 @@ export default function AuraJarvisBridge({
         }, 1, { shouldStart: speechEnabled, guardReplyPlayback: true });
       }
     }
+    const liveSessionReply = Boolean(sessionActive && replyProbe && speakThroughSession);
     const run = async () => {
       onStatus?.("processing");
       let inferred = false;
       let consumed = 0;
       let earlySpeech: Promise<boolean> | null = null;
+      let earlySegments = 0;
+      // Do not backlog the entire response: allow at most three complete
+      // speculative sentences only for a measured live voice turn.
+      const earlyLimit = liveSessionReply ? 3 : 1;
+      function reserveEarlySpeech(reply: string) {
+        while (earlySegments < earlyLimit && speechEnabled()) {
+          const initial = firstStreamSpeech(reply.slice(consumed));
+          if (!initial) break;
+          consumed += initial.consumed;
+          earlySegments++;
+          // There must never be overlapping Piper calls. Re-check the cut/
+          // mute gate after each await, before a queued sentence can dispatch.
+          const speakNext = () => speakSegment(initial.text).then(() => true, () => false);
+          earlySpeech = earlySpeech
+            ? earlySpeech.then(previousOk => previousOk && speechEnabled() ? speakNext() : previousOk)
+            : speakNext();
+        }
+      }
       try {
         let reply = "";
         if (conversationOnly) {
@@ -102,15 +121,7 @@ export default function AuraJarvisBridge({
             reply += delta;
             replyTiming?.delta(delta);
             onDelta?.(delta);
-            if (!consumed && speechEnabled()) {
-              const initial = firstStreamSpeech(reply);
-              if (initial) {
-                consumed = initial.consumed;
-                // Only one speculative segment. An immediate rejection is
-                // observed while NDJSON is still running, never unhandled.
-                earlySpeech = speakSegment(initial.text).then(() => true, () => false);
-              }
-            }
+            reserveEarlySpeech(reply);
           }, abort.signal, history, true, Boolean(sessionActive && replyProbe));
         } else {
           const result = await respondAsAssistant(directive.trim(), researchOutput, history, abort.signal);

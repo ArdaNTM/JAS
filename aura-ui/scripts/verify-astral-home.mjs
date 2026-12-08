@@ -50,9 +50,11 @@ try {
   assert.equal(await imports.getByText(robotTitle, { exact: true }).isVisible(), true);
   await imports.getByText(lampTitle, { exact: true }).tap();
   const lamp = changeLamp(null, parseLampDesign("Bir kırmızı masa lambası tasarla"));
-  await imports.getByLabel("Yerel lamba taslağı dosyasını seç").setInputFiles({
+  const syntheticLamp = {
     name: "sentetik-lamba.json", mimeType: "application/json", buffer: Buffer.from(serializeLampProject(lamp.current)),
-  });
+  };
+  const lampInput = imports.getByLabel("Yerel lamba taslağı dosyasını seç");
+  await lampInput.setInputFiles(syntheticLamp);
   const apply = imports.getByRole("button", { name: "Bu lamba taslağını uygula" });
   await apply.waitFor();
   assert.equal(await page.locator(".astral-stage-projection").isVisible(), false);
@@ -60,13 +62,40 @@ try {
   assert.equal(await imports.isVisible(), false);
   await toggle.tap();
   await apply.waitFor(); // A pending local import survives merely hiding/reopening the text panel.
-  await apply.tap();
+  await apply.focus();
+  await page.keyboard.press("Enter");
   await page.locator(".astral-stage-projection").waitFor();
+  const workspace = page.getByRole("group", { name: "Çalışma alanı işlemleri" });
+  assert.equal(await workspace.evaluate(el => document.activeElement === el), true, "local import restores focus to the opened workspace");
+  await page.keyboard.press("Tab");
+  assert.equal(await workspace.getByRole("button", { name: "Yazı alanına git" }).evaluate(el => document.activeElement === el), true);
   const activeLamp = page.locator(".astral-bottom > details").getByText(lampTitle, { exact: true });
   await activeLamp.waitFor();
   await panel.getByRole("button", { name: "Sohbet", exact: true }).tap();
   assert.equal(await chat.inputValue(), "https://example.invalid/aura");
   assert.equal(await activeLamp.isVisible(), true);
+  await panel.getByRole("button", { name: "Yazıyı gizle" }).tap();
+  const closeScene = workspace.getByRole("button", { name: "3B çalışma alanını kapat" });
+  await closeScene.focus();
+  await page.keyboard.press("Enter");
+  await page.locator('[data-presence="idle"]').waitFor();
+  assert.equal(await panel.isVisible(), false, "closing the scene must not open a hidden composer");
+  assert.equal(await toggle.evaluate(el => document.activeElement === el), true);
+  await page.keyboard.press("Enter");
+  assert.equal(await chat.inputValue(), "https://example.invalid/aura");
+  // If the writer was already open, closing the scene should return to that same draft.
+  await panel.getByRole("button", { name: "Görev / 3B", exact: true }).tap();
+  await imports.getByText(lampTitle, { exact: true }).tap();
+  await lampInput.setInputFiles(syntheticLamp);
+  await apply.tap();
+  await workspace.waitFor();
+  await panel.getByRole("button", { name: "Sohbet", exact: true }).tap();
+  await closeScene.focus();
+  await page.keyboard.press("Enter");
+  await page.locator('[data-presence="idle"]').waitFor();
+  assert.equal(await panel.isVisible(), true);
+  assert.equal(await chat.evaluate(el => document.activeElement === el), true);
+  assert.equal(await chat.inputValue(), "https://example.invalid/aura");
   assert.ok(!writes.some(req => /assistant\/respond|tasks\/plan|speech\/sessions/.test(req)));
   assert.equal(await page.evaluate(() => window.mediaRequests), 0);
   assert.deepEqual(errors, []);
