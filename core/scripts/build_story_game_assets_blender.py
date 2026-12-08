@@ -209,7 +209,7 @@ ENVIRONMENT = {
 }
 
 
-def save_layout(location, cast, target, detail=False):
+def save_layout(location, cast, target, detail=False, lighting=None):
     import bpy
     from create_deformable_character_blender import material
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -231,6 +231,10 @@ def save_layout(location, cast, target, detail=False):
     if detail:
         from story_environment_detail import art_direct_layout
         art_direct_layout(scene, col, GROUP, location["kind"], base_objects, box)
+    if lighting:
+        from story_environment_lighting import set_art_direction
+        collection = bpy.data.collections["Yerel önizleme (GLB dışında)"]
+        cameras = set_art_direction(scene, collection, location["kind"], lighting)
     for index, person in enumerate(cast):
         x = bpy.data.objects.new(f'{person["name"]} başlangıcı', None)
         x.empty_display_type = "ARROWS"
@@ -242,7 +246,18 @@ def save_layout(location, cast, target, detail=False):
         obj.select_set(True)
     bpy.context.view_layer.objects.active = GROUP
     bpy.ops.wm.save_as_mainfile(filepath=str(target.with_suffix(".blend")))
-    export_gltf(target.with_suffix(".glb"))
+    if lighting:
+        # Keep editor-only scene metadata out of export_extras as well as objects.
+        del scene["aura_lighting_profile"]
+    try:
+        export_gltf(target.with_suffix(".glb"))
+    finally:
+        if lighting:
+            scene["aura_lighting_profile"] = lighting
+    if lighting:
+        from story_environment_lighting import render_views
+        return render_views(scene, cameras, target)
+    return None
 
 
 def record(out, stem):
@@ -261,7 +276,11 @@ def main(argv):
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--articulated-hands", "--eklemli-eller", action="store_true", help="Karakterlere parmak iskeleti ve kavrama klibi ekle")
     parser.add_argument("--ayrintili-mekan", action="store_true", help="Yerel dokular ve ayrıntı geometrisi ekle.")
+    from story_environment_lighting import PROFILES
+    parser.add_argument("--sahne-isigi", choices=PROFILES, help="Ayrıntılı mekânda ışık varyantı ve iki inceleme karesi üret.")
     cfg = parser.parse_args(argv)
+    if cfg.sahne_isigi and not cfg.ayrintili_mekan:
+        parser.error("--sahne-isigi için --ayrintili-mekan da gerekli.")
     with cfg.brief.open("rb") as source:
         raw = source.read(32_769)
     plan = parse_story(raw)
@@ -284,8 +303,11 @@ def main(argv):
     for location in plan["locations"]:
         stem = "mekan-" + location["id"]
         cast = [c for c in plan["characters"] if c["location"] == location["id"]]
-        save_layout(location, cast, root / stem, detail=cfg.ayrintili_mekan)
-        manifest["locations"].append({**location, "cast_ids": [x["id"] for x in cast], "files": record(root, stem)})
+        shots = save_layout(location, cast, root / stem, detail=cfg.ayrintili_mekan, lighting=cfg.sahne_isigi)
+        row = {**location, "cast_ids": [x["id"] for x in cast], "files": record(root, stem)}
+        if shots:
+            row["local_scene_review"] = {"lighting": cfg.sahne_isigi, "shots": shots}
+        manifest["locations"].append(row)
     if cfg.articulated_hands:
         manifest["articulated_hands"] = True
     (root / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
