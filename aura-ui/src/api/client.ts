@@ -692,7 +692,7 @@ export type VoiceReadiness = {
   tts_readiness: { provider: "piper" | "kokoro" | null; registered: boolean; turkish_config_validated: boolean };
 };
 export function getLiveVoiceDiagnostics(signal?: AbortSignal): Promise<LiveVoiceDiagnostics> {
-  return request("/api/speech/live-diagnostics", { cache: "no-store", signal });
+  return request("/api/speech/live-diagnostics", { cache: "no-store", redirect: "error", signal });
 }
 
 export function getVoiceReadiness(signal?: AbortSignal): Promise<VoiceReadiness> {

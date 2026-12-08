@@ -53,7 +53,10 @@ try {
       diagnosis.push(req.method());
       const measured = { samples: 1, median_ms: 172, p95_ms: 172 };
       const missing = { samples: 0, median_ms: null, p95_ms: null };
-      return route.fulfill({ json: { prewarm: "acknowledged", turns: {
+      return route.fulfill({ json: { prewarm: "acknowledged",
+        piper_continuity: { state: diagnosis.length === 1 ? "restarting" : "ready",
+          read: "observed", recovery_enabled: true },
+        turns: {
         active: false, waiting: false, outcomes: { complete: 1 }, sample_limit: 32,
         admission: missing, provider_to_visible_text: missing, completed_provider_to_cleanup: missing,
         ollama_reported: { load: measured, prompt: missing, generation: missing },
@@ -134,7 +137,15 @@ try {
   await page.getByText(/hâlâ bellekte olduğu doğrulanmadı/).waitFor();
   await page.getByText("Ollama bildirimi: model yükleme", { exact: true }).waitFor();
   await page.getByText(/ortanca 172 ms/).waitFor();
+  await page.getByText("Türkçe yanıt sesi: Kesilen yanıttan sonra Türkçe ses yeniden hazırlanıyor.", { exact: true }).waitFor();
   assert.deepEqual(diagnosis, ["GET"]);
+  await page.getByText("Yerel sohbet modeli ölçümleri", { exact: true }).click();
+  await page.getByText("Yerel sohbet modeli ölçümleri", { exact: true }).click();
+  assert.equal(await page.getByText(/Türkçe ses yeniden hazırlanıyor/).count(), 0);
+  assert.deepEqual(diagnosis, ["GET"]);
+  await page.getByRole("button", { name: "Ölçümleri oku", exact: true }).click();
+  await page.getByText(/Türkçe ses işlemi yerelde hazır. Oynatma doğrulanmadı/).waitFor();
+  assert.deepEqual(diagnosis, ["GET", "GET"]);
   assert.equal(await page.evaluate(() => window.__voice.captures), 0);
   await page.getByRole("button", { name: "Yerel ses hazırlığını kontrol et", exact: true }).click();
   await page.getByRole("button", { name: "Hey AURA ile Türkçe sohbet başlat", exact: true }).click();

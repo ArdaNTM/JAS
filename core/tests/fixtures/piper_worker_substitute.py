@@ -38,7 +38,12 @@ async def serve():
     from mcp.server import Server
     from mcp.server.stdio import stdio_server
     from mcp.types import CallToolResult, ListToolsResult, Tool
+    from aura_core.tts import piper_worker
+    from aura_core.tts.piper_continuity import serve_piper_resource
     from aura_core.tts.piper_worker import PiperWorker
+
+    if limit := os.getenv("PIPER_STANDIN_READY_TIMEOUT"):
+        piper_worker._RECOVERY_TIMEOUT_SECONDS = float(limit)
 
     worker = PiperWorker((sys.executable, "-u", __file__, "worker", sys.argv[2]),
                          recover_warm_after_cut=os.getenv("PIPER_STANDIN_RECOVER_WARM") == "1")
@@ -50,9 +55,19 @@ async def serve():
     async def tools(ctx, params):
         return ListToolsResult(tools=[Tool(name="synthesize", inputSchema={"type": "object"})])
 
+    async def resource(_ctx, params):
+        if marker := os.getenv("PIPER_STANDIN_RESOURCE_READ_MARKER"):
+            with Path(marker).open("a", encoding="utf-8") as file:
+                file.write("read"+chr(10))
+        if delay := os.getenv("PIPER_STANDIN_RESOURCE_READ_DELAY"):
+            await asyncio.sleep(float(delay))
+        state, recovery = worker.continuity_snapshot()
+        return serve_piper_resource(params.uri, state=state, recovery_enabled=recovery)
+
+    opts = {"on_read_resource": resource} if os.getenv("PIPER_STANDIN_CONTINUITY") == "1" else {}
     try:
         await worker.warm()
-        service = Server("piper-worker-substitute", on_call_tool=call, on_list_tools=tools)
+        service = Server("piper-worker-substitute", on_call_tool=call, on_list_tools=tools, **opts)
         async with stdio_server() as (reader, writer):
             await service.run(reader, writer, service.create_initialization_options())
     finally:

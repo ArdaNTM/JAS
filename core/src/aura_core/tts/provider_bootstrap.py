@@ -13,6 +13,7 @@ from aura_core.mcp.mcp_provider import MCPProvider
 from aura_core.mcp.provider import ProviderDefinition
 from aura_core.mcp.tool_registry import MCPToolRegistry
 from aura_core.tts.config import KokoroMCPConfig
+from aura_core.tts.piper_continuity import PiperContinuityReader
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +36,12 @@ def _speech_child_environment(environment: Mapping[str, str] | None) -> dict[str
     return inherited
 
 
+class BundledAntaliaProvider(MCPProvider):
+    def __init__(self, connection: MCPConnection) -> None:
+        super().__init__(connection)
+        self.continuity = PiperContinuityReader(connection)
+
+
 async def register_kokoro_mcp(
     *, config: KokoroMCPConfig, services, providers, capabilities,
     tools: MCPToolRegistry, environment: Mapping[str, str] | None = None,
@@ -43,6 +50,9 @@ async def register_kokoro_mcp(
     # any registry entry, so a failed handshake cannot advertise speech.
     bundled_piper = KokoroMCPConfig.bundled_piper()
     cancellable = config.command == bundled_piper.command and config.args == bundled_piper.args
+    child_env = _speech_child_environment(environment)
+    is_pinned_antalia = (cancellable and config.provider_id == bundled_piper.provider_id
+                         and child_env.get("AURA_PIPER_VOICE_PROFILE", "").strip().casefold() == "antalia")
     connection = MCPConnection(read_timeout_seconds=15.0, cancel_active_calls=True) if cancellable else (
         MCPConnection(read_timeout_seconds=15.0)
     )
@@ -52,9 +62,9 @@ async def register_kokoro_mcp(
         await connection.connect_stdio(StdioServerParameters(
             command=config.command,
             args=list(config.args),
-            env=_speech_child_environment(environment),
+            env=child_env,
         ))
-        provider = MCPProvider(connection)
+        provider = BundledAntaliaProvider(connection) if is_pinned_antalia else MCPProvider(connection)
         discovered = await provider.list_tools()
         if config.tool_name not in {tool.name for tool in discovered}:
             raise RuntimeError("Local TTS MCP server does not expose synthesize")

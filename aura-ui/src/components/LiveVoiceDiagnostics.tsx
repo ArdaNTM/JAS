@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getLiveVoiceDiagnostics } from "../api/client";
 import {
-  liveVoiceOutcomeLabels, liveVoicePrewarmLabels, type LiveVoiceDiagnostics as Snapshot,
+  describeLocalPiperContinuity, liveVoiceOutcomeLabels, liveVoicePrewarmLabels, type LiveVoiceDiagnostics as Snapshot,
   type VoiceDurationSummary,
 } from "../voice/liveVoiceStatus";
 
@@ -48,6 +48,7 @@ export default function LiveVoiceDiagnostics() {
   }
 
   const turns = snapshot?.turns;
+  const piper = snapshot?.piper_continuity;
   return <details className="mt-3 rounded border border-cyan-950 p-3 text-xs"
     onToggle={event => { if (!event.currentTarget.open) dismiss(); }}>
     <summary className="cursor-pointer">Yerel sohbet modeli ölçümleri</summary>
@@ -57,6 +58,12 @@ export default function LiveVoiceDiagnostics() {
     {status === "failed" && <p role="status">Yerel sohbet ölçümleri okunamadı.</p>}
     {snapshot && <div role="status" aria-live="polite">
       <p>Ön yükleme: {liveVoicePrewarmLabels[snapshot.prewarm] ?? "Durum bilinmiyor."}</p>
+      {piper && <>
+        <p>Türkçe yanıt sesi: {describeLocalPiperContinuity(piper)}</p>
+        {piper.read === "observed" && typeof piper.recovery_enabled === "boolean" &&
+          <p>Kesinti sonrası yeniden hazırlama: {piper.recovery_enabled ? "açık" : "kapalı"}.</p>}
+        <p>Bu yalnız okuma anındaki durumdur; hoparlörü veya ilk duyulan sesi ölçmez.</p>
+      </>}
       {turns ? <>
         <p>Ölçüm anında: {turns.active ? "Bir konuşma isteği işleniyor." : "İşlenen konuşma isteği yok."}
           {turns.waiting ? " Bir istek sırada." : ""}</p>

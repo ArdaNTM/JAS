@@ -19,6 +19,7 @@ from starlette.requests import ClientDisconnect
 
 from aura_core.security.http_auth import authenticated_principal
 from aura_core.tts.offline_voice import OfflineVoiceConfig
+from aura_core.tts.provider_bootstrap import BundledAntaliaProvider
 
 
 router = APIRouter(prefix="/api/speech", tags=["full-duplex-speech"])
@@ -346,9 +347,18 @@ async def live_diagnostics(
         raise HTTPException(status_code=403, detail="Yalnız yerel sahip ses ölçümünü okuyabilir.")
     turns = getattr(request.app.state, "live_voice_turns", None)
     warmup = getattr(request.app.state, "live_voice_warmup", None)
+    provider = None
+    registry = getattr(getattr(request.app.state, "kernel", None), "provider_registry", None)
+    if registry is not None:
+        try:
+            provider = registry.resolve("tts.piper")
+        except LookupError:
+            pass
+    piper = await provider.continuity.read() if isinstance(provider, BundledAntaliaProvider) else None
     return JSONResponse({
         "prewarm": warmup.public_snapshot() if warmup is not None else "disabled",
         "turns": turns.public_snapshot() if turns is not None else None,
+        **({"piper_continuity": piper} if piper is not None else {}),
     }, headers={"Cache-Control": "no-store"})
 
 

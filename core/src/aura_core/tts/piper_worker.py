@@ -7,6 +7,8 @@ from collections.abc import Sequence
 
 from anyio import move_on_after
 
+from aura_core.tts.piper_continuity import PiperContinuityState
+
 
 _RECOVERY_TIMEOUT_SECONDS = 4.0
 _RECOVERY_COOLDOWN_SECONDS = 3.0
@@ -24,6 +26,18 @@ class PiperWorker:
         self._recovery: asyncio.Task[None] | None = None
         self._next_recovery_at = 0.0
         self._closed = False
+        self._confirmed: asyncio.subprocess.Process | None = None
+        self._continuity = PiperContinuityState.COLD
+
+    def continuity_snapshot(self) -> tuple[PiperContinuityState, bool]:
+        # A read never acquires the speech lock or starts a process.
+        state = self._continuity
+        if state is PiperContinuityState.READY and (
+            self._closed or self._confirmed is None or self._confirmed is not self._process
+            or self._confirmed.returncode is not None
+        ):
+            state = PiperContinuityState.UNCONFIRMED
+        return state, self._recover_warm_after_cut
 
     async def _read(self, process: asyncio.subprocess.Process) -> dict:
         assert process.stdout is not None
@@ -52,7 +66,13 @@ class PiperWorker:
 
     async def _stop(self) -> bool:
         process, self._process = self._process, None
-        return process is None or await self._dispose(process)
+        self._confirmed = None
+        if process is not None:
+            self._continuity = PiperContinuityState.UNCONFIRMED
+            if not await self._dispose(process):
+                return False
+        self._continuity = PiperContinuityState.COLD
+        return True
 
     def _retire_late_spawn(self, spawn: asyncio.Task) -> None:
         # A caller may leave before the process object becomes available. The
@@ -64,10 +84,12 @@ class PiperWorker:
         if self._closed:
             raise RuntimeError("Local voice worker is closed")
         process = self._process
-        if process is not None and process.returncode is None:
+        if process is not None and process.returncode is None and process is self._confirmed:
             return process
         if process is not None:
             await self._stop()
+        if self._continuity is not PiperContinuityState.RESTARTING:
+            self._continuity = PiperContinuityState.COLD
         spawn = asyncio.create_task(asyncio.create_subprocess_exec(
             *self._argv, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL, limit=self._maximum_reply,
@@ -78,8 +100,10 @@ class PiperWorker:
             spawn.add_done_callback(self._retire_late_spawn)
             raise
         self._process = process
-        if await self._read(process) != {"ready": True}:
+        if await self._read(process) != {"ready": True} or process.returncode is not None:
             raise RuntimeError("Local voice worker failed readiness")
+        self._confirmed = process
+        self._continuity = PiperContinuityState.READY
         return process
 
     def _schedule_recovery(self) -> None:
@@ -87,6 +111,7 @@ class PiperWorker:
             return
         if asyncio.get_running_loop().time() < self._next_recovery_at:
             return
+        self._continuity = PiperContinuityState.RESTARTING
         task = asyncio.create_task(self._recover_once())
         self._recovery = task
         task.add_done_callback(self._observed_recovery)
@@ -112,10 +137,14 @@ class PiperWorker:
             except asyncio.CancelledError:
                 await self._stop()
                 raise
+            except TimeoutError:
+                retired = await self._stop()
+                self._continuity = PiperContinuityState.TIMEOUT if retired else PiperContinuityState.UNCONFIRMED
             except Exception:
                 # A warm-up failure cannot retry on its own or leave a
                 # partially initialized child for a real turn to inherit.
                 await self._stop()
+                self._continuity = PiperContinuityState.UNCONFIRMED
 
     async def warm(self) -> None:
         async with self._lock:
@@ -123,6 +152,7 @@ class PiperWorker:
                 await self._ready()
             except BaseException:
                 await self._stop()
+                self._continuity = PiperContinuityState.UNCONFIRMED
                 raise
 
     async def synthesize(self, text: str) -> dict:
@@ -146,6 +176,7 @@ class PiperWorker:
                 raise
             except BaseException:
                 await self._stop()
+                self._continuity = PiperContinuityState.UNCONFIRMED
                 raise
             if reply.get("error"):
                 raise RuntimeError("Local voice synthesis failed")
