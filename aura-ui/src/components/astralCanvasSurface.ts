@@ -71,33 +71,53 @@ function monitor() {
   });
 }
 
-export function observeAstralCanvas(element:HTMLCanvasElement, changed:()=>void) {
+type CanvasSurfaceChange = "geometry" | "backing";
+
+export function observeAstralCanvas(element:HTMLCanvasElement, changed:(reason:CanvasSurfaceChange)=>void) {
   let width=element.getBoundingClientRect().width;
   let dpr=window.devicePixelRatio || 1;
   let desired=astralCanvasMetrics(width,dpr);
   let applied:typeof desired=null;
+  let appliedContext:CanvasRenderingContext2D | null=null;
+  let resetContextState=false;
   function refresh() {
     const next=astralCanvasMetrics(width,dpr);
     if (desired?.width===next?.width && desired?.pixels===next?.pixels) return;
     desired=next;
-    if (next) changed();
+    changed("geometry");
   }
   const observer=new ResizeObserver(([entry])=>{
     if (entry) { width=entry.contentRect.width; refresh(); }
   });
   observer.observe(element);
+  const invalidateBacking=()=>{ applied=null; appliedContext=null; resetContextState=true; };
+  const backingObserver = typeof MutationObserver === "undefined" ? null : new MutationObserver(() => {
+    // Own successful prepares write the expected square. A bitmap that
+    // becomes zero or mismatched independently of CSS size needs a repaint.
+    if (!desired || (element.width === desired.pixels && element.height === desired.pixels)) return;
+    invalidateBacking();
+    changed("backing");
+  });
+  backingObserver?.observe(element,{attributes:true,attributeFilter:["width","height"]});
   const removeScale=monitor().subscribe(next=>{ dpr=next; refresh(); });
   return {
+    hasDrawableSize:()=>desired!==null,
+    invalidateBacking,
     prepare(context:CanvasRenderingContext2D) {
       if (!desired) return null;
-      if (applied?.width!==desired.width || applied.pixels!==desired.pixels) {
-        if (element.width!==desired.pixels) element.width=desired.pixels;
+      const mismatched=element.width!==desired.pixels || element.height!==desired.pixels;
+      if (mismatched || resetContextState || appliedContext!==context || applied?.width!==desired.width || applied.pixels!==desired.pixels) {
+        // Reassigning even an unchanged width clears a partially failed
+        // draw's transform, alpha and save/restore stack before recovery.
+        if (resetContextState || element.width!==desired.pixels) element.width=desired.pixels;
         if (element.height!==desired.pixels) element.height=desired.pixels;
         context.setTransform(desired.scale,0,0,desired.scale,0,0);
         applied=desired;
+        appliedContext=context;
+        resetContextState=false;
       }
       return desired.width;
     },
-    disconnect() { observer.disconnect(); removeScale(); },
+    disconnect() { observer.disconnect(); backingObserver?.disconnect(); removeScale(); },
   };
 }

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import SovereignEmblem from "./SovereignEmblem";
 import AstralSignalMark from "./AstralSignalMark";
+import AstralContrastDial from "./AstralContrastDial";
+import { createAstralCanvasRenderer } from "./astralCanvasRenderer";
 import { observeAstralCanvas } from "./astralCanvasSurface";
 import { drawAstralDial } from "./astralDialCanvas.ts";
 import { astralSignals } from "./astralSignals";
@@ -9,6 +11,12 @@ import {
 } from "./astralMotion";
 import type { CrestShape } from "./astralCrestDesign";
 import type { AstralAppearanceId } from "./astralAppearance";
+
+type DemoLayer = {
+  surface: ReturnType<typeof observeAstralCanvas>;
+  renderer: ReturnType<typeof createAstralCanvasRenderer<CanvasRenderingContext2D>>;
+  canPaint(): boolean;
+};
 
 const limitStep = (value: number) => Math.min(astralMotionDemoSteps.length - 1, Math.max(0, value));
 
@@ -19,7 +27,8 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
   blockAutoplay: boolean;
 }) {
   const drawing = useRef<HTMLCanvasElement>(null);
-  const surface = useRef<ReturnType<typeof observeAstralCanvas> | null>(null);
+  const layer = useRef<DemoLayer | null>(null);
+  const [canvasReady, setCanvasReady] = useState(false);
   const lastPaint = useRef<[number,number,boolean]>([0,0,true]);
   const frame = useRef<number | null>(null);
   const timer = useRef<number | null>(null);
@@ -43,13 +52,16 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
   }, [cancel]);
   const paint = useCallback((stepIndex: number, elapsed: number, still: boolean) => {
     lastPaint.current = [stepIndex,elapsed,still];
-    const context = drawing.current?.getContext("2d");
-    if (!context || document.hidden) return;
-    const width = surface.current?.prepare(context);
-    if (!width) return;
-    const { mode } = astralMotionDemoSteps[stepIndex];
-    const clock = astralWorkMotion(profile, mode, elapsed).clock;
-    drawAstralDial(context, { width, mode, elapsed:clock, stationary:still, energy:0, spectrum:null, shape });
+    const current = layer.current;
+    if (!current?.canPaint()) return;
+    current.renderer.paint(context => {
+      const width = current.surface.prepare(context);
+      if (!width) return false;
+      const { mode } = astralMotionDemoSteps[stepIndex];
+      const clock = astralWorkMotion(profile, mode, elapsed).clock;
+      drawAstralDial(context, { width, mode, elapsed:clock, stationary:still, energy:0, spectrum:null, shape });
+      return true;
+    });
   }, [profile,shape]);
 
   const repaint = useRef(paint);
@@ -57,31 +69,62 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
   useEffect(() => {
     const node = drawing.current;
     if (!node) return;
-    const observed = observeAstralCanvas(node,() => repaint.current(...lastPaint.current));
-    surface.current = observed;
-    return () => { surface.current = null; observed.disconnect(); };
-  }, []);
+    const forcedColors = window.matchMedia("(forced-colors: active)");
+    let inViewport = true;
+    let refresh = () => {};
+    const renderer = createAstralCanvasRenderer({
+      acquire: () => node.getContext("2d"),
+      isLost: context => context.isContextLost?.() ?? false,
+      invalidateBacking: () => observed.invalidateBacking(),
+      onReadyChange: setCanvasReady,
+    });
+    const observed = observeAstralCanvas(node, reason => {
+      if (reason === "backing") renderer.backingChanged();
+      refresh();
+    });
+    const canPaint = () => inViewport && !document.hidden && !forcedColors.matches && observed.hasDrawableSize();
+    layer.current = { surface: observed, renderer, canPaint };
+    refresh = () => {
+      if (!canPaint() || !renderer.acquire()) return;
+      repaint.current(...lastPaint.current);
+    };
+    const visibilityChanged = () => {
+      if (document.hidden) stop();
+      else refresh();
+    };
+    const lostContext = () => renderer.contextLost();
+    const restoredContext = () => { renderer.contextRestored(); refresh(); };
+    const observer = typeof IntersectionObserver !== "undefined" ? new IntersectionObserver(([entry]) => {
+      if (!entry || inViewport === entry.isIntersecting) return;
+      inViewport = entry.isIntersecting;
+      if (!inViewport) stop();
+      else refresh();
+    }) : null;
+    observer?.observe(node);
+    if (canPaint()) renderer.acquire();
+    node.addEventListener("contextlost", lostContext);
+    node.addEventListener("contextrestored", restoredContext);
+    document.addEventListener("visibilitychange", visibilityChanged);
+    forcedColors.addEventListener("change", refresh);
+    window.addEventListener("resize", refresh, { passive:true });
+    return () => {
+      layer.current = null;
+      observed.disconnect();
+      observer?.disconnect();
+      node.removeEventListener("contextlost", lostContext);
+      node.removeEventListener("contextrestored", restoredContext);
+      document.removeEventListener("visibilitychange", visibilityChanged);
+      forcedColors.removeEventListener("change", refresh);
+      window.removeEventListener("resize", refresh);
+      cancel();
+    };
+  }, [cancel, stop]);
   useEffect(() => {
     if (!previewing) paint(index, 0, true);
   }, [index, paint, previewing]);
 
   useEffect(() => {
-    const current = drawing.current;
-    const visibilityChanged = () => { if (document.hidden) stop(); };
-    const observer = current && typeof IntersectionObserver !== "undefined" ? new IntersectionObserver(([entry]) => {
-      if (!entry?.isIntersecting) stop();
-    }) : null;
-    if (current) observer?.observe(current);
-    document.addEventListener("visibilitychange", visibilityChanged);
-    return () => {
-      observer?.disconnect();
-      document.removeEventListener("visibilitychange", visibilityChanged);
-      cancel();
-    };
-  }, [cancel, stop]);
-
-  useEffect(() => {
-    // All acquisition remains out of this component; a changed preference simply cancels the demo.
+    // The preview never captures audio; a changed preference cancels playback.
     stop();
     return cancel;
   }, [profile, blockAutoplay, cancel, stop]);
@@ -120,15 +163,17 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
         frame.current = null;
         setPreviewing(false);
         setComplete(true);
-      } else if (continues) frame.current = requestAnimationFrame(redraw);
-      else timer.current = window.setTimeout(() => redraw(performance.now()), Math.ceil(next.untilNext));
+      } else if (continues && layer.current?.canPaint() && layer.current.renderer.hasContext()) {
+        frame.current = requestAnimationFrame(redraw);
+      } else timer.current = window.setTimeout(() => redraw(performance.now()), Math.ceil(next.untilNext));
     }
     frame.current = requestAnimationFrame(redraw);
   }
 
   return <section className="crest-motion-demo" aria-label="Örnek amblem hareketi">
-    <div className="crest-motion-demo-frame" data-appearance={appearance} data-presence={step.mode}>
+    <div className="crest-motion-demo-frame" data-appearance={appearance} data-presence={step.mode} data-demo-canvas-ready={canvasReady}>
       <canvas ref={drawing} width={1} height={1} aria-hidden="true" />
+      <AstralContrastDial shape={shape} mode={step.mode} />
       <SovereignEmblem shape={shape} />
       <AstralSignalMark mode={step.mode} />
     </div>

@@ -7,10 +7,12 @@ import SovereignEmblem from "./SovereignEmblem";
 import AstralContrastDial from "./AstralContrastDial";
 import { useAstralCrestHint } from "./useAstralCrestHint";
 import { observeAstralCanvas } from "./astralCanvasSurface";
+import { createAstralCanvasRenderer } from "./astralCanvasRenderer";
 import { drawAstralDial } from "./astralDialCanvas.ts";
 import { createAstralLiveBands } from "./astralLiveBands.ts";
 import { positionAstralDisclosure, positionAstralInline, reserveAstralPrivacyClearance } from "./astralDisclosurePosition.ts";
 import AstralSignalGuide from "./AstralSignalGuide";
+import { astralGuideReadingInsets } from "./astralGuideReading";
 import AstralAppearancePanel from "./AstralAppearancePanel";
 import { restoreAstralDisclosureFocus } from "./astralDisclosureFocus";
 import { crestShapeLabel, DEFAULT_CREST_SHAPE, type CrestShape } from "./astralCrestDesign";
@@ -85,7 +87,10 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     const header = container.closest(".astral-dashboard")?.querySelector(".astral-top");
     const workspaceHead = surface === "appearance" ? panel.querySelector(".crest-appearance-heading") : null;
     const workspaceFoot = surface === "appearance" ? panel.querySelector(".crest-profile-actions") : null;
+    const guideHead = surface === "guide" ? panel.querySelector(".crest-guide-heading") : null;
+    const guideReader = surface === "guide" ? panel.querySelector(".crest-guide-reader") : null;
     let lastWorkspaceGeometry = "";
+    let lastGuideGeometry = "";
     const position = () => {
       const triggerBounds = trigger.getBoundingClientRect();
       const frame = container.getBoundingClientRect();
@@ -122,6 +127,16 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
           keepAstralWorkspaceFocus(panel);
         }
       }
+      if (guideHead && guideReader) {
+        const fontLine = Number.parseFloat(getComputedStyle(guideReader).lineHeight);
+        const insets = astralGuideReadingInsets(panel.clientHeight, guideHead.getBoundingClientRect().height, fontLine);
+        const geometry = [insets.sticky, insets.inset].join(":");
+        if (geometry !== lastGuideGeometry) {
+          lastGuideGeometry = geometry;
+          panel.dataset.guideSticky = String(insets.sticky);
+          panel.style.setProperty("--crest-guide-inset", insets.inset + "px");
+        }
+      }
     };
     let frame = 0;
     const schedule = () => {
@@ -132,12 +147,11 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     // The pinned control can move or disappear without its parent scrolling again.
     const privacyObserver = header && typeof MutationObserver !== "undefined" ? new MutationObserver(schedule) : null;
     if (header) privacyObserver?.observe(header, { subtree: true, childList: true, attributeFilter: ["data-floating", "style"] });
-    const workspaceObserver = workspaceHead && workspaceFoot && typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
-    if (workspaceHead && workspaceFoot) {
-      workspaceObserver?.observe(workspaceHead);
-      workspaceObserver?.observe(workspaceFoot);
-      workspaceObserver?.observe(workspaceHead.parentElement!);
-    }
+    const measured = [workspaceHead, workspaceFoot, workspaceHead?.parentElement, guideHead, guideReader].filter(
+      (element): element is Element => !!element,
+    );
+    const metricsObserver = measured.length && typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
+    for (const element of measured) metricsObserver?.observe(element);
     const focus = () => { if (workspaceHead) keepAstralWorkspaceFocus(panel); };
     panel.addEventListener("focusin",focus);
     window.addEventListener("scroll", schedule, { passive: true });
@@ -147,9 +161,11 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     return () => {
       if (frame) cancelAnimationFrame(frame);
       privacyObserver?.disconnect();
-      workspaceObserver?.disconnect();
+      metricsObserver?.disconnect();
       panel.removeEventListener("focusin",focus);
       delete panel.dataset.workspaceSticky;
+      delete panel.dataset.guideSticky;
+      panel.style.removeProperty("--crest-guide-inset");
       panel.style.removeProperty("--crest-scroll-head");
       panel.style.removeProperty("--crest-scroll-foot");
       window.removeEventListener("scroll", schedule);
@@ -173,6 +189,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
   const linksID = useId();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [orbitInViewport, setOrbitInViewport] = useState(true);
+  const [canvasReady, setCanvasReady] = useState(false);
   const invalidateFrame = useRef<() => void>(() => {});
   const repaintForState = useRef<() => void>(() => {});
   const calmSetting = useSyncExternalStore(astralCalmSession.subscribe, astralCalmSession.snapshot, () => "system" as const);
@@ -192,14 +209,25 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
   }, []);
   useEffect(() => {
     const element = canvas.current;
-    const ctx = element?.getContext("2d");
-    if (!element || !ctx) return;
+    if (!element) return;
     const reduced = window.matchMedia(REDUCED_MOTION);
     const forcedColors = window.matchMedia("(forced-colors: active)");
     const liveBands = createAstralLiveBands();
     let bandExpiry: number | undefined;
     let orbitVisible = true;
-    const paintSuspended = () => document.hidden || !orbitVisible || forcedColors.matches;
+    let retryFrame = () => {};
+    const renderer = createAstralCanvasRenderer({
+      acquire: () => element.getContext("2d"),
+      isLost: context => context.isContextLost?.() ?? false,
+      onReadyChange: setCanvasReady,
+      invalidateBacking: () => surface.invalidateBacking(),
+    });
+    const surface = observeAstralCanvas(element, reason => {
+      if (reason === "backing") renderer.backingChanged();
+      retryFrame();
+    });
+    const outsidePaint = () => document.hidden || !orbitVisible || forcedColors.matches;
+    const paintSuspended = () => outsidePaint() || !renderer.hasContext() || !surface.hasDrawableSize();
     const retireBands = () => {
       if (bandExpiry !== undefined) window.clearTimeout(bandExpiry);
       bandExpiry = undefined;
@@ -223,30 +251,33 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     let transitionStart: number | null = null;
     let transitionElapsed = 0;
     const motionElapsed = () => input.current.motion === "focus" ? transitionElapsed : elapsed;
-    const surface = observeAstralCanvas(element, () => invalidateFrame.current());
     const draw = (now: number) => {
-      const width = surface.prepare(ctx);
-      if (width === null) return;
-      const dt = Math.min(.05, Math.max(0, (now - (previous || now)) / 1000));
-      previous = now;
-      const staticAudio = reduced.matches || input.current.presence.staticOrbit || input.current.motion === "still" || wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches);
-      if (!staticAudio) {
-        elapsed += dt;
-        // A bounded transition follows wall time, even at low frame rates.
-        // Energy smoothing still uses the capped frame delta.
-        transitionStart ??= now;
-        transitionElapsed = Math.max(0, (now - transitionStart) / 1000);
-      }
-      const { amplitude, presence } = input.current;
-      if (staticAudio) retireBands();
-      const spectrum = !staticAudio && presence.liveOrbit ? liveBands.read(presence.mode, now) : null;
-      if (!spectrum) energy = 0;
-      else {
-        const target = clamp(amplitude);
-        energy += (target - energy) * (1 - Math.exp(-dt * (target > energy ? 20 : 6)));
-      }
-      const clock = astralWorkMotion(input.current.motion, presence.mode, motionElapsed()).clock;
-      drawAstralDial(ctx, { width, mode:presence.mode, elapsed:clock, stationary:staticAudio, energy, spectrum, shape:input.current.shape });
+      const painted = renderer.paint(ctx => {
+        const width = surface.prepare(ctx);
+        if (width === null) return false;
+        const dt = Math.min(.05, Math.max(0, (now - (previous || now)) / 1000));
+        previous = now;
+        const staticAudio = reduced.matches || input.current.presence.staticOrbit || input.current.motion === "still" || wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches);
+        if (!staticAudio) {
+          elapsed += dt;
+          // A bounded transition follows wall time, even at low frame rates.
+          // Energy smoothing still uses the capped frame delta.
+          transitionStart ??= now;
+          transitionElapsed = Math.max(0, (now - transitionStart) / 1000);
+        }
+        const { amplitude, presence } = input.current;
+        if (staticAudio) retireBands();
+        const spectrum = !staticAudio && presence.liveOrbit ? liveBands.read(presence.mode, now) : null;
+        if (!spectrum) energy = 0;
+        else {
+          const target = clamp(amplitude);
+          energy += (target - energy) * (1 - Math.exp(-dt * (target > energy ? 20 : 6)));
+        }
+        const clock = astralWorkMotion(input.current.motion, presence.mode, motionElapsed()).clock;
+        drawAstralDial(ctx, { width, mode:presence.mode, elapsed:clock, stationary:staticAudio, energy, spectrum, shape:input.current.shape });
+        return true;
+      });
+      if (!painted) { previous = 0; energy = 0; retireBands(); }
     };
     const frames = createAstralFrameScheduler({
       request: callback => requestAnimationFrame(callback),
@@ -256,13 +287,25 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
       staticFrame: () => reduced.matches || wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches)
         || !astralWorkMotion(input.current.motion, input.current.presence.mode, motionElapsed()).continues,
     }, draw);
+    retryFrame = () => {
+      if (!outsidePaint() && surface.hasDrawableSize()) renderer.acquire();
+      frames.visibilityChanged();
+    };
     const visibilityChanged = () => {
       previous = 0;
+      retryFrame();
       if (paintSuspended()) {
         energy = 0;
         retireBands();
       }
-      frames.visibilityChanged();
+    };
+    const lostContext = () => {
+      renderer.contextLost();
+      visibilityChanged();
+    };
+    const restoredContext = () => {
+      renderer.contextRestored();
+      visibilityChanged();
     };
     // Observe the canvas, not the controls: an open guide may extend beyond the artwork.
     const viewportObserver = typeof IntersectionObserver === "undefined" ? undefined
@@ -279,11 +322,15 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
       transitionStart = null; transitionElapsed = 0;
       frames.invalidate();
     };
+    // Canvas2D's contextlost default is to attempt restoration; do not cancel it.
+    element.addEventListener("contextlost", lostContext);
+    element.addEventListener("contextrestored", restoredContext);
     document.addEventListener("visibilitychange", visibilityChanged);
+    window.addEventListener("resize", retryFrame, { passive: true });
     reduced.addEventListener("change", frames.invalidate);
     forcedColors.addEventListener("change", visibilityChanged);
     const unsubscribe = astralCalmSession.subscribe(frames.invalidate);
-    frames.invalidate();
+    retryFrame();
     return () => {
       invalidateFrame.current = () => {};
       repaintForState.current = () => {};
@@ -292,14 +339,18 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
       surface.disconnect();
       viewportObserver?.disconnect();
       unsubscribe();
+      element.removeEventListener("contextlost", lostContext);
+      element.removeEventListener("contextrestored", restoredContext);
+      window.removeEventListener("resize", retryFrame);
       reduced.removeEventListener("change", frames.invalidate);
+      forcedColors.removeEventListener("change", visibilityChanged);
       document.removeEventListener("visibilitychange", visibilityChanged);
       window.removeEventListener("aura:audio-spectrum", receive);
     };
   }, []);
   return <>
     <div ref={coreRoot} className={"astral-core" + (docked ? " astral-docked" : "")} data-state={state}
-      data-presence={presence.mode} data-appearance={appearance} data-crest-motion={effectiveMotion} data-crest-open={linksOpen} data-crest-visible={orbitInViewport} data-crest-rest={hidden || !orbitInViewport || effectiveMotion === "still"}
+      data-presence={presence.mode} data-appearance={appearance} data-crest-motion={effectiveMotion} data-crest-open={linksOpen} data-crest-visible={orbitInViewport} data-crest-canvas-ready={canvasReady} data-crest-rest={hidden || !orbitInViewport || !canvasReady || effectiveMotion === "still"}
       onKeyDown={event => {
         if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
         if (!linksOpen && !hint.dismiss()) return;
