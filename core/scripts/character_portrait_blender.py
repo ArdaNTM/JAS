@@ -80,7 +80,7 @@ def portrait_traits(asset_id):
     return tuple((byte / 127.5) - 1. for byte in digest[:7])
 
 
-def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None, recipe_sha=None, dialogue=False, iris_craft=False, eye_gaze=False):
+def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None, recipe_sha=None, dialogue=False, iris_craft=False, eye_gaze=False, brow_expression=False):
     from create_deformable_character_blender import material
 
     from character_face_detail_blender import Details, fitted_front, hair_shell, linked_neck
@@ -200,7 +200,7 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
         obj=sphere(label,metre(*center),tuple(r*height for r in radii),collection,rig,mat,part=kind)
         obj["aura_face_side"]=side
         return obj
-    details=Details(part_mesh,anatomy_sphere,metre,fitted_front(rows,height,z0),material,skin,hair,profile,traits,recipe,dialogue,asset_id if iris_craft else None,eye_gaze)
+    details=Details(part_mesh,anatomy_sphere,metre,fitted_front(rows,height,z0),material,skin,hair,profile,traits,recipe,dialogue,asset_id if iris_craft else None,eye_gaze,brow_expression)
     details.add(breadth,eye_spacing,ears)
     linked_neck(height,skin,part_mesh)
     rig["aura_portrait_topology"]="fitted-face-2"
@@ -208,6 +208,9 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
     if eye_gaze:
         from story_character_gaze import GAZE_PROFILE
         rig["aura_eye_gaze"]=GAZE_PROFILE
+    if brow_expression:
+        from story_character_brows import BROW_PROFILE
+        rig["aura_brow_expression"]=BROW_PROFILE
     if recipe:
         rig["aura_authored_portrait_sha256"]=recipe_sha
         rig["aura_authored_portrait_face"]=recipe["yuz"]

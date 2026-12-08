@@ -169,7 +169,7 @@ def export_gltf(filepath, *, zero_origin=False):
 
 
 def save_character(asset, target, *, wardrobe, footwear, articulated_hands=False, motion=None, motion_sha=None,
-                   costume=None,costume_sha=None,identity=None,identity_sha=None,dialogue=None,dialogue_sha=None,iris_craft=False,eye_gaze=False):
+                   costume=None,costume_sha=None,identity=None,identity_sha=None,dialogue=None,dialogue_sha=None,iris_craft=False,eye_gaze=False,brow_expression=False):
     import bpy
     from create_deformable_character_blender import generate
     from character_portrait_blender import PALETTE_PROFILE
@@ -177,7 +177,7 @@ def save_character(asset, target, *, wardrobe, footwear, articulated_hands=False
                                                        wardrobe=wardrobe, footwear=footwear, articulated_hands=articulated_hands,
                                                        motion=motion, motion_sha=motion_sha,
                                                        costume=costume,costume_sha=costume_sha,
-                                                       identity=identity,identity_sha=identity_sha,dialogue=dialogue,iris_craft=iris_craft,eye_gaze=eye_gaze))
+                                                       identity=identity,identity_sha=identity_sha,dialogue=dialogue,iris_craft=iris_craft,eye_gaze=eye_gaze,brow_expression=brow_expression))
     rig["aura_story_id"] = asset["id"]
     rig["aura_location_id"] = asset["location"]
     rig["aura_character_name"] = asset["name"]
@@ -307,6 +307,7 @@ def main(argv):
     parser.add_argument("--diyalog-onayi",help="Diyalog planının SHA-256 onay izi.")
     parser.add_argument("--ayrintili-iris",action="append",default=[],help="Ayrıntılı iris üretilecek özgün karakter kimliği.")
     parser.add_argument("--bakis",action="append",default=[],help="Düzenlenebilir bakış hedefleri eklenecek özgün karakter kimliği.")
+    parser.add_argument("--kas-mimigi",action="append",default=[],help="Bağımsız kaş mimikleri eklenecek özgün karakter kimliği.")
     cfg = parser.parse_args(argv)
     if cfg.sahne_isigi and not cfg.ayrintili_mekan:
         parser.error("--sahne-isigi için --ayrintili-mekan da gerekli.")
@@ -353,6 +354,8 @@ def main(argv):
         parser.error("Ayrıntılı iris için öyküdeki farklı karakter kimliklerini seç.")
     from story_character_gaze import GAZE_PROFILE, selected_actors
     gaze_actors=selected_actors(cfg.bakis,plan["characters"])
+    from story_character_brows import BROW_PROFILE, select_brow_cast
+    brow_actors=select_brow_cast(cfg.kas_mimigi,plan["characters"])
     root = cfg.output.resolve()
     root.mkdir(exist_ok=False)
     manifest = {
@@ -376,7 +379,8 @@ def main(argv):
                        costume=costume,costume_sha=costume_sha if costume else None,
                        identity=identity,identity_sha=identity_sha if identity else None,
                        dialogue=local_dialogue,dialogue_sha=dialogue_sha if local_dialogue else None,iris_craft=asset["id"] in iris_actors,
-                       eye_gaze=asset["id"] in gaze_actors)
+                       eye_gaze=asset["id"] in gaze_actors,
+                       brow_expression=asset["id"] in brow_actors)
         row = {**asset, "wardrobe": wardrobe, "footwear": footwear, "files": record(root, stem)}
         if custom_motion:
             row["local_motion_plan"] = {"sha256": motion_sha, "plan": custom_motion}
@@ -388,6 +392,7 @@ def main(argv):
             row["local_dialogue_plan"]={"sha256":dialogue_sha,"plan":local_dialogue}
         if asset["id"] in iris_actors:row["local_iris_detail"]="radial-pigment-1"
         if asset["id"] in gaze_actors:row["local_eye_gaze"]=GAZE_PROFILE
+        if asset["id"] in brow_actors:row["local_brow_expression"]=BROW_PROFILE
         manifest["characters"].append(row)
     for location in plan["locations"]:
         stem = "mekan-" + location["id"]

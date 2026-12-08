@@ -149,12 +149,13 @@ def linked_neck(height, skin, create):
 
 
 class Details:
-    def __init__(self, build, sphere, unit, front, material, skin, hair, tone, traits, recipe=None, dialogue=False, iris_craft_id=None, eye_gaze=False):
+    def __init__(self, build, sphere, unit, front, material, skin, hair, tone, traits, recipe=None, dialogue=False, iris_craft_id=None, eye_gaze=False, brow_expression=False):
         self.build,self.sphere,self.unit,self.front=build,sphere,unit,front
         self.skin,self.tone,self.traits,self.recipe=skin,tone,traits,recipe
         self.dialogue=dialogue
         self.iris_craft_id=iris_craft_id
         self.eye_gaze=eye_gaze
+        self.brow_expression=brow_expression
         clay=tuple(skin.diffuse_color);strand=tuple(hair.diffuse_color)
         def shade(label,color,rough):
             item=material(label,color)
@@ -272,7 +273,15 @@ class Details:
                 z=.0245+level*apex*math.sin(math.pi*t*.95)+slope*u+thick*(fraction-.5)
                 row.append((x,self.front(x,z)-.00080-.00066*math.sin(math.pi*fraction),z))
             rows.append(row)
-        self.mesh("Kaş."+side,grid_shell(rows,.0009),self.brow,"brow",side,("Kaş kaldır",lambda p:(p[0],p[1]-.0008,p[2]+.0048)))
+        points,faces=grid_shell(rows,.0009)
+        brow=self.mesh("Kaş."+side,(points,faces),self.brow,"brow",side,("Kaş kaldır",lambda p:(p[0],p[1]-.0008,p[2]+.0048)))
+        if self.brow_expression:
+            from story_character_brows import BROW_PROFILE, BROW_TARGETS, brow_point
+            brow["aura_brow_expression"]=BROW_PROFILE
+            for title in BROW_TARGETS:
+                shape=brow.shape_key_add(name=title)
+                for i,point in enumerate(points):
+                    shape.data[i].co=self.unit(*brow_point(point,x0,width*1.14,sign,title,self.front))
 
     def lips(self):
         half=.0185*(1.+.10*self.traits[3])
