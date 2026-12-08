@@ -1,8 +1,10 @@
 import type { VoiceSessionState } from "../voice/sessionState";
+import { astralSignals } from "../components/astralSignals.ts";
 
 const presentation = {
   standby: "Beklemede",
   listening: "Dinliyor",
+  wake: astralSignals.wake.label,
   answering: "Yanıt hazırlanıyor",
   speaking: "Konuşuyor",
   planning: "Görev planlanıyor",
@@ -15,12 +17,13 @@ const presentation = {
 
 export function astralActivity(input: {
   session: VoiceSessionState;
+  waitingForWake?: boolean;
   task: "idle" | "thinking" | "executing";
   discoveryRunning: boolean;
   sceneVisible: boolean;
   operationError: boolean;
 }) {
-  const { session, task, discoveryRunning, sceneVisible, operationError } = input;
+  const { session, task, discoveryRunning, sceneVisible, operationError, waitingForWake } = input;
   const mode = session === "awaiting_approval" ? "review"
     : session === "error" || operationError ? "error"
     : session === "speaking" ? "speaking"
@@ -28,7 +31,7 @@ export function astralActivity(input: {
     : task === "thinking" ? "planning"
     : task === "executing" ? "task"
     : session === "processing" || session === "responding" ? "answering"
-    : session === "listening" ? "listening"
+    : session === "listening" ? waitingForWake ? "wake" : "listening"
     : sceneVisible ? "engineering"
     : "standby";
   return { mode, label: presentation[mode] };

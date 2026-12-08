@@ -1,0 +1,10 @@
+{
+  "mekan": "cati",
+  "sulama_yolu": false,
+  "bitkiler": [
+    {"id": "mor-sol", "yatak": "sol", "tur": "koku-otu", "x_cm": -55, "y_cm": 22, "boy_cm": 35},
+    {"id": "al-sol", "yatak": "sol", "tur": "al-yaprak", "x_cm": -12, "y_cm": 52, "boy_cm": 50},
+    {"id": "al-sag", "yatak": "sag", "tur": "al-yaprak", "x_cm": 5, "y_cm": 40, "boy_cm": 42},
+    {"id": "mor-sag", "yatak": "sag", "tur": "koku-otu", "x_cm": 58, "y_cm": 44, "boy_cm": 26}
+  ]
+}
