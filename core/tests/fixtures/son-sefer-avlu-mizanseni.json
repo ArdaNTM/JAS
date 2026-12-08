@@ -1,0 +1,11 @@
+{
+  "surum": 1,
+  "mekan": "avlu",
+  "oyuncular": [
+    {"karakter": "duru", "x_cm": -145, "y_cm": -150, "yon": 22},
+    {"karakter": "jale", "x_cm": -45, "y_cm": -180, "yon": -15},
+    {"karakter": "mete", "x_cm": 60, "y_cm": -135, "yon": 13},
+    {"karakter": "nil", "x_cm": 155, "y_cm": -160, "yon": -22}
+  ],
+  "kamera": {"x_cm": 0, "y_cm": -650, "z_cm": 210, "hedef_x_cm": 0, "hedef_y_cm": -156, "hedef_z_cm": 100, "aci": 46}
+}

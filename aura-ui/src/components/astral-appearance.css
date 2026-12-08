@@ -123,6 +123,9 @@
   border:1px solid var(--crest-label-edge,#536a7b); border-radius:7px;
 }
 .crest-motion-demo-frame canvas { position:absolute; inset:0; z-index:-1; width:100%; height:100%; }
+.crest-motion-demo-frame > .astral-contrast-dial { z-index:-1; }
+.crest-motion-demo-frame[data-demo-canvas-ready=false] > .astral-contrast-dial { display:block; }
+.crest-motion-demo-frame[data-demo-canvas-ready=false] > canvas { visibility:hidden; }
 .crest-motion-demo-frame .sovereign-emblem { width:56%; height:auto; }
 .crest-motion-demo-frame > .astral-signal-mark { position:absolute; bottom:4%; right:4%; color:var(--crest-accent); }
 .crest-motion-demo-frame[data-presence="idle"] { --crest-accent:#94dbe6; }
@@ -146,6 +149,7 @@
 .crest-motion-demo-announcement { grid-column:1/-1; }
 @media (forced-colors:active) {
   .crest-motion-demo,.crest-motion-demo-frame { color:CanvasText; background:Canvas; border-color:CanvasText; }
+  .crest-motion-demo-frame > canvas { visibility:hidden; }
   .astral-nucleus .crest-motion-demo-details span,.crest-motion-demo-details p,
   .crest-motion-demo-announcement,.crest-motion-demo-frame > .astral-signal-mark { color:CanvasText; }
 }

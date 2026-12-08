@@ -311,6 +311,20 @@ def read_package(folder):
                         and sorted(cast) == sorted(markers)
                         and sum(x.get("aura_location_id") == asset_id for x in extras) == 1,
                         "Mekân ve başlangıç işaretleri GLB ile eşleşmiyor.")
+                from story_staging_plan import carries_stage,check_staging,inspect_stage
+                stage_meta=row.get("local_staging_plan")
+                if "local_staging_plan" in row:
+                    require(type(stage_meta) is dict and set(stage_meta)=={"sha256","plan"} and
+                            type(stage_meta["sha256"]) is str and DIGEST.fullmatch(stage_meta["sha256"]),
+                            "Mizansen kaynak izi geçersiz.")
+                    try:
+                        authored=check_staging(stage_meta["plan"],[row],meta["characters"])
+                        inspect_stage(doc,row,authored,stage_meta["sha256"])
+                    except (ValueError,TypeError,KeyError,IndexError) as error:
+                        fail("Mizansen doğrulanamadı: "+str(error))
+                    checked["stage"]={"sha256":stage_meta["sha256"],"plan":authored}
+                else:
+                    require(not carries_stage(nodes),"Onaysız mizansen işareti taşınamaz.")
                 checked.update(name=display(row.get("label")), cast=cast, textured=bool(doc.get("images")))
                 result["locations"].append(checked)
     for record in result["locations"]:
@@ -358,7 +372,7 @@ def export(package, output, engine):
         (project / "incoming").mkdir()
         for name, raw in binary.items():
             (project / "incoming" / name).write_bytes(raw)
-        for file in ("project.godot", "build_scenes.gd", "verify_scenes.gd", "review.gd", "review.tscn", "portrait_review.gd"):
+        for file in ("project.godot", "build_scenes.gd", "verify_scenes.gd", "review.gd", "review.tscn", "portrait_review.gd", "staging.gd"):
             shutil.copyfile(SUPPORT / file, project / file)
         write_json(project / "aura-story.json", result)
         run_godot(engine, ["res://build_scenes.gd"], project, temp_dir / "profile")

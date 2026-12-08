@@ -1,6 +1,7 @@
 """Device-free acceptance harness with the production HTTP PCM/session router."""
 from __future__ import annotations
 
+import asyncio
 import base64
 from contextlib import contextmanager
 import io
@@ -117,6 +118,10 @@ def _server(monkeypatch, *, available=True, false_wake=False, bad_phrase=False, 
             async def synthesize(self, text, *, session_id):
                 observations.append(("reply_synth", text, session_id))
                 first_sentence_spoken.set()
+                if live == "late-audio":
+                    # The local model can finish while TTS is still preparing
+                    # the first sentence. The reader must not hold its clock.
+                    await asyncio.sleep(.2)
                 return _wave(12000)
 
         class PlayerWithEvents(EventBusAudioPlayer):
@@ -247,7 +252,7 @@ def test_cli_without_separate_review_never_calls_endpoint():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Exact browser speech selector requires local Node")
-@pytest.mark.parametrize("mode", ["early", "brief", "fallback", "Evet.", "Misket.", "1."])
+@pytest.mark.parametrize("mode", ["early", "brief", "late-audio", "fallback", "Evet.", "Misket.", "1."])
 def test_acoustic_live_benchmark_routes_valid_turkish_turn_through_speech_event_stream(monkeypatch, mode):
     with _server(monkeypatch, live=mode) as (client, observed, app):
         report = bench.run(client, repeats=1, pace=False, live_reply=True)
@@ -255,6 +260,7 @@ def test_acoustic_live_benchmark_routes_valid_turkish_turn_through_speech_event_
     assert report["failed_trials"] == 0
     assert report["schema_version"] == 3 and report["llm_called"] and report["llm_request_attempted"]
     assert report["speech_segment_policy"] == "production_browser_selector_v2"
+    assert report["reply_and_audio_receive_concurrent"] is True
     if mode in ("Evet.", "Misket.", "1."):
         assert [o[1] for o in observed if o[0] == "reply_synth"] == [mode, mode]
     if mode == "brief":
@@ -265,8 +271,12 @@ def test_acoustic_live_benchmark_routes_valid_turkish_turn_through_speech_event_
     assert report["first_trial_tail_to_wav_received_ms"] >= 0
     assert report["later_trials_tail_to_wav_received_ms"]["p50"] >= 0
     for row in report["trials"][-2:]:
-        assert row["reply_stage"]["speech_dispatched_before_ndjson_done"] is (mode in ("early", "brief"))
-        assert row["reply_stage"]["wav_signal_onset_ms"] == pytest.approx(20, abs=1)
+        reply = row["reply_stage"]
+        assert reply["speech_dispatched_before_ndjson_done"] is (mode in ("early", "brief", "late-audio"))
+        if mode == "late-audio":
+            assert reply["wav_received_before_ndjson_done"] is False
+            assert reply["ndjson_completion_observed_ms"] < reply["first_speech_submit_ms"] + reply["speech_submit_to_wav_received_ms"]
+        assert reply["wav_signal_onset_ms"] == pytest.approx(20, abs=1)
         assert row["reply_stage"]["command_tail_to_wav_received_ms"] >= row["reply_stage"]["final_pcm_to_wav_received_ms"]
     printable = json.dumps(report, ensure_ascii=False)
     assert not any(secret in printable for secret in (

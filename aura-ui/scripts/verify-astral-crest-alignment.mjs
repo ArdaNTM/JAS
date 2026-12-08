@@ -111,6 +111,7 @@ for (const [width, height, touch] of [[1280, 800, false], [320, 460, true], [390
       return colors.ink;
     }
     await page.locator('.astral-core[data-presence="idle"]').waitFor();
+    await page.locator('.astral-core[data-crest-canvas-ready="true"]').waitFor();
     assert.equal(await panel.isVisible(), false);
     assert.equal(await contrastDial.isVisible(), false, "normal rendering stays on the original artwork");
     checkGeometry(await bounds());

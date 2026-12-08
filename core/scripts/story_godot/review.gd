@@ -2,10 +2,13 @@ extends Node3D
 ## Local viewer for the editable exported Godot scenes; no device or network work.
 
 const PortraitReview = preload("res://portrait_review.gd")
+const Staging = preload("res://staging.gd")
 var portrait := PortraitReview.new()
 
 var room_anchor := Node3D.new()
 var camera := Camera3D.new()
+var staging_button: Button
+var staged_view: Dictionary={}
 var focus := Vector3.ZERO
 var radius := 8.0
 var yaw := -0.5
@@ -86,6 +89,8 @@ func controls():
     make_button(navigation, "Sağa dön", func(): yaw += 0.3; aim_camera())
     make_button(navigation, "Yaklaş", func(): radius *= 0.82; aim_camera())
     make_button(navigation, "Uzaklaş", func(): radius *= 1.22; aim_camera())
+    staging_button = make_button(navigation,"Mizanseni göster",show_staged_view)
+    staging_button.visible=false
     var acting := HBoxContainer.new()
     layout.add_child(acting)
     cast_picker.tooltip_text = "İncelenecek öykü karakteri"
@@ -151,6 +156,8 @@ func show_location(index: int):
         active_room.free()
     active_room = packed.instantiate() as Node3D
     room_anchor.add_child(active_room)
+    staged_view=Staging.inspect(active_room,info)
+    staging_button.visible=Staging.packed_camera(staged_view)!=null
     cast_nodes.clear()
     cast_picker.clear()
     cast_picker.add_item("Mekânın tamamı")
@@ -223,7 +230,20 @@ func frame_portrait(enabled: bool) -> void:
         yaw=-.48
     aim_camera()
 
+func show_staged_view() -> void:
+    if not staged_view.has("eye"):
+        return
+    var authored:=Staging.packed_camera(staged_view)
+    if not is_instance_valid(authored):
+        return
+    cast_picker.select(0)
+    select_cast(0)
+    camera.fov=authored.fov
+    camera.global_transform=authored.global_transform
+    status.text="Onaylı mizansen · %d oyuncu" % cast_nodes.size()
+
 func aim_camera():
+    camera.fov=43.0
     radius = clampf(radius, .26 if portrait.close_up else 1.4, 125.0)
     var rise:=.11 if portrait.close_up else .54
     var offset := Vector3(sin(yaw) * radius, radius * rise, cos(yaw) * radius)

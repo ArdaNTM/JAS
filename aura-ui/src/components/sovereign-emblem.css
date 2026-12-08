@@ -81,19 +81,37 @@
   overscroll-behavior:contain;
 }
 .crest-guide { padding:8px; }
+.crest-links[data-guide-sticky] { scroll-padding-block-start:var(--crest-guide-inset, 0px); }
 .crest-guide-heading {
-  position:sticky; top:-8px; z-index:1; display:flex; align-items:center;
-  justify-content:space-between; flex-wrap:wrap; gap:8px; padding:6px; background:#061523;
+  z-index:1; display:flex; align-items:center;
+  justify-content:space-between; flex-wrap:wrap; gap:5px; padding:4px; background:#061523;
 }
-.crest-guide-heading h2 { font:600 14px/1.3 "Segoe UI",sans-serif; color:#e7f8ff; }
-.crest-guide dl { display:grid; gap:4px; padding:3px; }
+.crest-links[data-guide-sticky=true] .crest-guide-heading { position:sticky; top:0; }
+.crest-guide-heading h2 {
+  margin:0; font:600 .875rem/1.3 "Segoe UI",sans-serif; color:#e7f8ff;
+}
+.crest-guide-back { display:inline-flex; align-items:center; gap:7px; }
+.crest-guide-back svg {
+  inline-size:16px; block-size:16px; flex:none; fill:none; stroke:currentColor;
+  stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round;
+}
+.astral-nucleus .crest-guide-back-label { color:inherit; font:inherit; white-space:nowrap; letter-spacing:normal; }
+.crest-guide-reader {
+  padding:2px; min-inline-size:0; border-radius:8px; overflow-wrap:anywhere;
+  container:crest-guide-copy / inline-size;
+  font:500 .75rem/1.45 "Segoe UI",sans-serif;
+}
+.crest-guide-reader:focus-visible { outline:2px solid #e5fcff; outline-offset:-2px; }
+.crest-guide dl { display:grid; gap:4px; padding:3px; margin:0; }
 .crest-guide-entry { padding:5px 8px; border:1px solid transparent; border-radius:8px; }
 .crest-guide-entry[data-current=true] { border-color:#6eaab4; background:#0b2836; }
-.crest-guide-entry dt { display:flex; align-items:center; flex-wrap:wrap; gap:7px; color:#e7f8ff; font:600 12px/1.4 "Segoe UI",sans-serif; }
-.crest-guide-entry dd,.crest-guide-note { color:#bcd3de; margin:3px 0 0 23px; font:12px/1.45 "Segoe UI",sans-serif; }
+.crest-guide-entry dt { display:flex; align-items:center; flex-wrap:wrap; gap:7px; color:#e7f8ff; font-weight:600; }
+.crest-guide-entry dd,.crest-guide-note { color:#bcd3de; margin:3px 0 0 23px; }
+@container crest-guide-copy (max-width:10em) {
+  .crest-guide-entry dd,.crest-guide-note { margin-inline-start:0; }
+}
 .crest-guide-entry svg { width:16px; height:16px; stroke:#9ad5e2; fill:none; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round; }
-.crest-guide-entry .crest-current-tag { color:#a0f4e3; font:600 11px/1.2 "Segoe UI",sans-serif; }
-
+.astral-nucleus .crest-guide-entry .crest-current-tag { color:#a0f4e3; font:600 .6875rem/1.2 "Segoe UI",sans-serif; letter-spacing:0; }
 
 /* A readable keyboard/hover hint even when visual and layout viewports differ. */
 .crest-activation-description {
@@ -200,6 +218,8 @@
   .astral-nucleus .crest-status-detail { color:CanvasText; }
   #root .astral-nucleus .crest-toggle:focus-visible { outline-color:Highlight; }
   .crest-guide-entry[data-current=true] { border-color:Highlight; }
+  .crest-guide-reader:focus-visible { outline-color:Highlight; }
+  .astral-nucleus .crest-guide-entry .crest-current-tag { color:CanvasText; }
 }
 
 /* Only the opened disclosure may overlap its emblem on short screens. */
@@ -230,17 +250,23 @@
 .astral-core[data-crest-motion=focus][data-presence=listening] .crest-crystal { animation:none; }
 
 .astral-contrast-dial, .crest-contrast-face { display:none; }
+.astral-contrast-dial {
+  position:absolute; inset:0; inline-size:100%; block-size:100%;
+  fill:none; stroke:var(--crest-rim-four,#76929b); stroke-linecap:round;
+  stroke-linejoin:round; pointer-events:none;
+}
+.astral-contrast-rail > * { stroke-width:1px; vector-effect:non-scaling-stroke; }
+.astral-contrast-signal { stroke:var(--crest-accent); stroke-width:2px; vector-effect:non-scaling-stroke; }
+.astral-core[data-crest-canvas-ready=false] > .astral-contrast-dial { display:block; }
+.astral-core[data-crest-canvas-ready=false] > canvas { visibility:hidden; }
 @media (forced-colors:active) {
   /* Do not paint the RGB canvas's shadow/animation over user system colors.
      The static rails and glyphs are from the same shapes, not a second status. */
   .astral-core > canvas { visibility:hidden; }
   .astral-contrast-dial {
-    display:block; position:absolute; inset:0; inline-size:100%; block-size:100%;
-    fill:none; stroke:CanvasText; stroke-linecap:round; stroke-linejoin:round;
-    pointer-events:none; forced-color-adjust:none;
+    display:block; stroke:CanvasText; forced-color-adjust:none;
   }
-  .astral-contrast-rail > * { stroke-width:1px; vector-effect:non-scaling-stroke; }
-  .astral-contrast-signal { stroke-width:2px; vector-effect:non-scaling-stroke; }
+  .astral-contrast-signal { stroke:CanvasText; }
   .sovereign-emblem .crest-metallurgy { display:none; }
   .sovereign-emblem .crest-contrast-face { display:inline; forced-color-adjust:none; }
   .crest-contrast-well, .crest-contrast-horizon { stroke:CanvasText; stroke-width:2.6px; }

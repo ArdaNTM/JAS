@@ -1,4 +1,4 @@
-﻿import { isLiveVoiceFailure, liveVoiceFailureMessages, type LiveVoiceDiagnostics } from "../voice/liveVoiceStatus";
+﻿import { isLiveVoiceFailure, liveVoiceFailureMessages, readLiveVoiceDiagnostics, type LiveVoiceDiagnostics } from "../voice/liveVoiceStatus";
 import type { UIContractResponse, UIErrorEnvelope } from "./contracts";
 
 export interface TaskStep {
@@ -718,7 +718,7 @@ export type VoiceReadiness = {
   tts_readiness: { provider: "piper" | "kokoro" | null; registered: boolean; turkish_config_validated: boolean };
 };
 export function getLiveVoiceDiagnostics(signal?: AbortSignal): Promise<LiveVoiceDiagnostics> {
-  return request("/api/speech/live-diagnostics", { cache: "no-store", redirect: "error", signal });
+  return request<unknown>("/api/speech/live-diagnostics", { cache: "no-store", redirect: "error", signal }).then(readLiveVoiceDiagnostics);
 }
 
 export function getVoiceReadiness(signal?: AbortSignal): Promise<VoiceReadiness> {

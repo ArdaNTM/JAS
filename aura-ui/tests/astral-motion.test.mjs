@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  ASTRAL_DEMO_DURATION, ASTRAL_FOCUS_SWEEP_MS, astralDemoFrame, astralMotionDemoSteps,
+  ASTRAL_DEMO_DURATION, ASTRAL_FOCUS_SWEEP_MS, astralDemoFrame, heldAstralDemoFrame, astralMotionDemoSteps,
   astralMotionOptions, astralWorkMotion, resolveAstralMotion,
 } from "../src/components/astralMotion.ts";
 import { createAstralAppearanceSession } from "../src/components/astralAppearance.ts";
@@ -58,4 +58,15 @@ test("appearance and movement apply as one coherent update; invalid partial data
   assert.equal(session.apply("clear"),true);
   assert.deepEqual(events,[["oled","focus"],["clear","focus"]]);
   assert.equal(createAstralAppearanceSession().motionSnapshot(),"flow");
+});
+
+test("an interrupted preview clock never skips a named state after a delayed render", () => {
+  for (const [index, current] of astralMotionDemoSteps.entries()) {
+    const atEnd = heldAstralDemoFrame(index, current.duration + 8_000);
+    const next = astralMotionDemoSteps[index + 1];
+    if (next) {
+      assert.deepEqual(atEnd, { index: index + 1, elapsed: 0, complete: false, untilNext: next.duration });
+      assert.equal(heldAstralDemoFrame(index + 1, -6).elapsed, 0);
+    } else assert.deepEqual(atEnd, { index, elapsed: 0, complete: true, untilNext: 0 });
+  }
 });

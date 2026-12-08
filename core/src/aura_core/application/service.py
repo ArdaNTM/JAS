@@ -1,3 +1,5 @@
+from httpx import AsyncClient
+
 from aura_core.contracts.messages import (
     InferenceRequest,
     InferenceResponse,
@@ -25,7 +27,9 @@ class InferenceService:
             yield {"done": True, "finish_reason": result.finish_reason}
 
 
-    def infer_stream_async(self, request: InferenceRequest, *, reviewed_voice_profile: bool = False):
+    def infer_stream_async(
+        self, request: InferenceRequest, *, reviewed_voice_profile: bool = False, client: AsyncClient | None = None,
+    ):
         if reviewed_voice_profile:
-            return self._runtime.infer_stream_async(request, reviewed_voice_profile=True)
+            return self._runtime.infer_stream_async(request, reviewed_voice_profile=True, client=client)
         return self._runtime.infer_stream_async(request)

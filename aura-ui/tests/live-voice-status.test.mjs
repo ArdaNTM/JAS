@@ -4,7 +4,7 @@ import { createServer } from "vite";
 import {
   acceptsReplacementVoiceTurn, replaceWaitingVoiceTurn, REPLACE_WAITING_VOICE_TURN,
 } from "../src/voice/replacementVoiceTurn.ts";
-import { describeLocalPiperContinuity, isLiveVoiceFailure, liveVoiceFailureMessages } from "../src/voice/liveVoiceStatus.ts";
+import { describeLocalPiperContinuity, isLiveVoiceFailure, liveVoiceFailureMessages, readLiveVoiceDiagnostics } from "../src/voice/liveVoiceStatus.ts";
 
 test("only exactly the same unfinished/unspoken voice reply can acknowledge replacement", () => {
   const active = { sessionId: "acoustic-a", replyId: "reply-1", userId: "user-1" };
@@ -150,4 +150,56 @@ test("only a scoped, exact committed voice terminal can finish ahead of EOF", as
     assert.equal((await pending).model, "legacy");
   }
   assert.ok(readCount > 0);
+});
+
+test("local diagnostic parsing exposes only bounded measurements and known categories", () => {
+  const unknown = { samples: 0, median_ms: null, p95_ms: null };
+  const observed = { samples: 2, median_ms: 5, p95_ms: 18 };
+  const turns = {
+    active: false, waiting: false, sample_limit: 32, outcomes: { complete: 2, token_limit: 1 },
+    admission: observed, provider_to_visible_text: observed, completed_provider_to_cleanup: observed,
+    ollama_reported: { load: unknown, prompt: observed, generation: observed },
+    model_catalog_check: { accepted: observed, refused: unknown }, private: "inceleme dışında",
+  };
+  const current = { prewarm: "acknowledged", local_model_profile: "verify_each_turn", turns };
+  const parsed = readLiveVoiceDiagnostics(current);
+  assert.deepEqual(parsed.turns.model_catalog_check, { accepted: observed, refused: unknown });
+  assert.equal(parsed.turns.outcomes.token_limit, 1);
+  assert.equal(parsed.turns.outcomes.model_unverified, 0);
+  assert.ok(!JSON.stringify(parsed).includes("inceleme dışında"));
+  assert.deepEqual(readLiveVoiceDiagnostics({ prewarm: "disabled", turns: null }), { prewarm: "disabled", turns: null });
+
+  for (const invalid of [
+    { ...turns, active: 0 },
+    { ...turns, waiting: "hayır" },
+    { ...turns, sample_limit: 200_000 },
+    { ...turns, outcomes: { complete: -1 } },
+    { ...turns, admission: { ...observed, samples: 33 } },
+    { ...turns, admission: { ...observed, p95_ms: 1 } },
+    { ...turns, completed_provider_to_cleanup: { ...unknown, median_ms: 0 } },
+    { ...turns, ollama_reported: { ...turns.ollama_reported, prompt: { ...observed, p95_ms: Infinity } } },
+  ]) assert.throws(() => readLiveVoiceDiagnostics({ ...current, turns: invalid }), /ölçümü geçersiz/);
+  assert.throws(() => readLiveVoiceDiagnostics({ ...current, prewarm: "constructor" }), /ölçümü geçersiz/);
+
+  const old = { ...turns };
+  delete old.model_catalog_check;
+  assert.ok(!Object.hasOwn(readLiveVoiceDiagnostics({ ...current, turns: old }).turns, "model_catalog_check"));
+  const brokenOptional = { ...turns, model_catalog_check: { accepted: observed, refused: { ...unknown, samples: -1 } } };
+  assert.ok(!Object.hasOwn(readLiveVoiceDiagnostics({ ...current, turns: brokenOptional }).turns, "model_catalog_check"));
+});
+
+test("voice diagnostics request is read-only and refuses redirects or malformed measurements", async t => {
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: "custom" });
+  t.after(() => server.close());
+  const api = await server.ssrLoadModule("/src/api/client.ts");
+  const fetchBefore = globalThis.fetch;
+  t.after(() => { globalThis.fetch = fetchBefore; });
+  globalThis.fetch = async (target, options) => {
+    assert.equal(target, "/api/speech/live-diagnostics");
+    assert.equal(options.method, undefined);
+    assert.equal(options.redirect, "error");
+    assert.equal(options.body, undefined);
+    return Response.json({ prewarm: "disabled", turns: [] });
+  };
+  await assert.rejects(api.getLiveVoiceDiagnostics(), /Yerel ses ölçümü geçersiz/);
 });

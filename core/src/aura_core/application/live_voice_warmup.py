@@ -73,25 +73,34 @@ class LiveVoiceWarmup:
             await asyncio.gather(task, return_exceptions=True)
 
 
-async def warm_local_ollama(base: str, model: str, *, reviewed_voice_profile: bool = False) -> None:
+async def warm_local_ollama(
+    base: str, model: str, *, reviewed_voice_profile: bool = False,
+    client: httpx.AsyncClient | None = None,
+) -> None:
     # The caller binds 'base' to the same numeric loopback validated for the
     # actual voice turn. No arbitrary URL, authentication, proxy or redirect.
-    async with httpx.AsyncClient(
-        timeout=8, trust_env=False, follow_redirects=False,
-    ) as client:
-        async with client.stream("POST", f"{base}/api/chat", json={
-            "model": model, "messages": [], "stream": False, "keep_alive": REVIEWED_VOICE_KEEP_ALIVE,
-            **({"options": {"num_ctx": REVIEWED_VOICE_CONTEXT_TOKENS}} if reviewed_voice_profile else {}),
-        }, headers={"Accept-Encoding": "identity"}) as result:
-            result.raise_for_status()
-            if result.headers.get("content-encoding", "identity") != "identity":
-                raise ValueError("Invalid local warm-up acknowledgment")
-            payload = bytearray()
-            async for segment in result.aiter_raw(chunk_size=4096):
-                payload.extend(segment)
-                if len(payload) > 8192:
-                    raise ValueError("Invalid local warm-up acknowledgment size")
-            body = json.loads(payload)
-            if (not isinstance(body, dict) or body.get("done") is not True
-                    or body.get("done_reason") != "load"):
-                raise ValueError("Invalid local warm-up acknowledgment")
+    if client is None:
+        async with httpx.AsyncClient(timeout=8, trust_env=False, follow_redirects=False) as owned:
+            await warm_local_ollama(base, model, reviewed_voice_profile=reviewed_voice_profile, client=owned)
+        return
+    request = httpx.Request("POST", f"{base}/api/chat", json={
+        "model": model, "messages": [], "stream": False, "keep_alive": REVIEWED_VOICE_KEEP_ALIVE,
+        **({"options": {"num_ctx": REVIEWED_VOICE_CONTEXT_TOKENS}} if reviewed_voice_profile else {}),
+    }, headers={"Accept-Encoding": "identity"}, extensions={"timeout": httpx.Timeout(8).as_dict()})
+    result = await client.send(request, stream=True, follow_redirects=False)
+    try:
+        result.raise_for_status()
+        if result.headers.get("content-encoding", "identity").lower() != "identity":
+            raise ValueError("Invalid local warm-up acknowledgment")
+        payload = bytearray()
+        async for segment in result.aiter_raw():
+            if len(payload) + len(segment) > 8192:
+                raise ValueError("Invalid local warm-up acknowledgment size")
+            payload.extend(segment)
+        body = json.loads(payload)
+        if (not isinstance(body, dict) or body.get("done") is not True
+                or body.get("done_reason") != "load"):
+            raise ValueError("Invalid local warm-up acknowledgment")
+    finally:
+        with move_on_after(.1, shield=True):
+            await result.aclose()
