@@ -83,7 +83,7 @@ try {
   await crest.tap();
   await page.getByRole("button",{name:"Amblem durumlarını göster",exact:true}).tap();
   await zoom(2.35);
-  await page.getByRole("button",{name:"Kısayollara dön",exact:true}).focus();
+  await page.getByRole("button",{name:"Geri: Kısayollara dön",exact:true}).focus();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await focusedInViewport(crest);

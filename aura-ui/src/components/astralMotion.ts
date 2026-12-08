@@ -50,3 +50,14 @@ export function astralDemoFrame(elapsedMilliseconds: number) {
   }
   return { index: astralMotionDemoSteps.length - 1, elapsed: 0, complete: true, untilNext: 0 };
 }
+
+/** A delayed browser callback may advance one named example, not skip others. */
+export function heldAstralDemoFrame(index: number, elapsedMilliseconds: number) {
+  const step = astralMotionDemoSteps[index];
+  if (!step) return { index: 0, elapsed: 0, complete: false, untilNext: astralMotionDemoSteps[0].duration };
+  const time = Number.isFinite(elapsedMilliseconds) ? Math.max(0, elapsedMilliseconds) : 0;
+  if (time < step.duration) return { index, elapsed: time / 1000, complete: false, untilNext: step.duration - time };
+  const next = astralMotionDemoSteps[index + 1];
+  return next ? { index: index + 1, elapsed: 0, complete: false, untilNext: next.duration }
+    : { index, elapsed: 0, complete: true, untilNext: 0 };
+}
