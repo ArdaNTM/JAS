@@ -48,10 +48,10 @@ class LoopbackClient:
         self.headers = {"Authorization": f"Bearer {bearer}", "Content-Type": "application/json"}
 
     @contextmanager
-    def open(self, path: str, payload: dict | None = None):
+    def open(self, path: str, payload: dict | None = None, *, method: str | None = None):
         connection = http.client.HTTPConnection(self.host, self.port, timeout=self.timeout)
         try:
-            connection.request("GET" if payload is None else "POST", path,
+            connection.request(method or ("GET" if payload is None else "POST"), path,
                                None if payload is None else json.dumps(payload).encode(),
                                headers=self.headers)
             with connection.getresponse() as resp:
@@ -61,8 +61,8 @@ class LoopbackClient:
         finally:
             connection.close()
 
-    def reply(self, path: str, payload: dict | None = None) -> dict:
-        with self.open(path, payload) as resp:
+    def reply(self, path: str, payload: dict | None = None, *, method: str | None = None) -> dict:
+        with self.open(path, payload, method=method) as resp:
             body = resp.read(_MAX_JSON + 1)
         if len(body) > _MAX_JSON:
             raise BenchmarkError("Yerel JSON yanıtı boyut sınırını aştı.")

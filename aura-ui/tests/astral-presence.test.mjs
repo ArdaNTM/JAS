@@ -11,7 +11,7 @@ test("idle makes no readiness claim when the Core is offline", () => {
 
 test("wake mode describes the cue without displaying activity from background speech", () => {
   const wait = astralPresence("listening", true, true);
-  assert.equal(wait.label, "“Hey AURA” bekleniyor");
+  assert.equal(wait.label, "Uyandırma sözü bekleniyor");
   assert.equal(wait.liveOrbit, false);
   assert.equal(wait.staticOrbit, true);
   assert.equal(astralPresence("idle", true, false).staticOrbit, true);

@@ -13,6 +13,13 @@ DESIGN = {
     "atolye-ayakkabisi": (.069, .017, 1.16, 1.00, (.068, .083, .098, 1.)),
     "yagmur-cizmesi": (.132, .022, 1.00, .82, (.065, .109, .129, 1.)),
 }
+# Cuff opening (normalized character height): top, bottom, inside X/Y radii.
+# These are shared by the separate trouser silhouette and shoe opening.
+CUFF = {
+    "yuruyus-botu": (.111, .049, .029, .028),
+    "atolye-ayakkabisi": (.080, .047, .027, .027),
+    "yagmur-cizmesi": (.154, .055, .030, .032),
+}
 STATIONS = ((.042,.016),(.035,.027),(.018,.032),(-.009,.030),(-.037,.032),
             (-.065,.038),(-.087,.039),(-.107,.031),(-.117,.017))
 SIDES = 24
@@ -57,7 +64,7 @@ def footwear(bpy, bind, height, center, side, style, materials):
     upper,rubber,trim,toe = materials
     foot,shin = f"ayak.{side}", f"altBacak.{side}"
 
-    def add(label, shape, mat, part, *, blended=False):
+    def add(label, shape, mat, part, *, blended=False, fixed_to_shin=False):
         points,faces = shape
         vertices = [(center + direction*x*height, y*height, z*height) for x,y,z in points]
         mesh = bpy.data.meshes.new(label)
@@ -74,7 +81,7 @@ def footwear(bpy, bind, height, center, side, style, materials):
         weights=[]
         for _,y,z in points:
             amount = min(.91,max(0.,(z-.047)/max(.020,collar-.047)))*(.96 if y > -.034 else .27) if blended else 0.
-            weights.append({foot:1.-amount,shin:amount})
+            weights.append({shin:1.} if fixed_to_shin else {foot:1.-amount,shin:amount})
         obj=bind(bpy.data.objects.new(label,mesh),weights,mat)
         obj["aura_footwear"] = style
         obj["aura_boot_side"] = side
@@ -107,6 +114,27 @@ def footwear(bpy, bind, height, center, side, style, materials):
                             base+(z-base)*((1.+math.sin(a))/2)**.80) for a in angles])
     add(f"Bileğe yumuşak geçişli saya.{side}",loft(upper_rows),upper,"upper",blended=True)
 
+    # A true hollow collar, rather than a solid shoe cap cutting through the trousers.
+    # It rides the trouser/shin frame and leaves the lower shoe free to pitch.
+    top,bottom,rx,ry = CUFF[style]
+    wall = .0045 if style == "yagmur-cizmesi" else .0035
+    def tube(rings, label, mat, part):
+        pts = [(r_x*math.cos(t), r_y*math.sin(t), z) for z,r_x,r_y in rings for t in angles]
+        faces = [(a*SIDES+i,a*SIDES+(i+1)%SIDES,b*SIDES+(i+1)%SIDES,b*SIDES+i)
+                 for a in range(len(rings)) for b in ((a+1)%len(rings),) for i in range(SIDES)]
+        return add(f"{label}.{side}",(pts,faces),mat,part,fixed_to_shin=True)
+    shaft = tube([(bottom,rx+wall*.7,ry+wall*.7),((bottom+top)/2,rx+wall,ry+wall),
+                  (top,rx+wall,ry+wall),(top,rx,ry),(bottom,rx,ry)],
+                 "Açık bilek koncu",upper,"shaft")
+    shaft["aura_fit_top_m"] = top*height
+    shaft["aura_fit_bottom_m"] = bottom*height
+    shaft["aura_fit_rx_m"] = rx*height
+    shaft["aura_fit_ry_m"] = ry*height
+    shaft["aura_fit_center_m"] = center
+    tube([(top-.006,rx+wall*1.14,ry+wall*1.14),(top+.002,rx+wall*1.24,ry+wall*1.24),
+          (top+.002,rx+.001,ry+.001),(top-.006,rx+.001,ry+.001)],
+         "Fitilli bilek ağzı",trim,"welt")
+
     def bar(x0,x1,y0,y1,z0,z1,skew=0.):
         return loft([[(x0,y0,z0),(x1,y0+skew,z0),(x1,y0+skew,z1),(x0,y0,z1)],
                      [(x0,y1,z0),(x1,y1+skew,z0),(x1,y1+skew,z1),(x0,y1,z1)]])
@@ -121,14 +149,7 @@ def footwear(bpy, bind, height, center, side, style, materials):
             pads.append(bar(x-.010*width,x+.010*width,y-length/2,y+length/2,z0,.009+z0,sign*.005*tread))
     add(f"Yivli dış taban.{side}",combine(pads),rubber,"tread")
 
-    if style=="yagmur-cizmesi":
-        # Separate trims are closed shells and follow the same collar motion.
-        rows=[]
-        for y,w in ((-.019,.028),(-.009,.032),(.014,.033),(.027,.027),(.038,.021)):
-            z_high=collar*(.92 if -.010 < y < .02 else .73)
-            rows.append([(w*math.cos(a),y,z_high-.008+.007*math.sin(a)) for a in angles])
-        add(f"Çizme bilek şeridi.{side}",loft(rows),trim,"collar",blended=True)
-    else:
+    if style!="yagmur-cizmesi":
         def lace(y,z,index):
             rows=[]
             for i in range(13):
