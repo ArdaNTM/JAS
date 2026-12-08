@@ -1,5 +1,6 @@
 import type { Ref } from "react";
-import { astralSignalPaths, astralSignals, type AstralSignalMode } from "./astralSignals";
+import { astralSignals, type AstralSignalMode } from "./astralSignals";
+import AstralSignalMark from "./AstralSignalMark";
 
 export default function AstralSignalGuide({ current, detail, onBack, backRef }: {
   current: AstralSignalMode;
@@ -17,7 +18,7 @@ export default function AstralSignalGuide({ current, detail, onBack, backRef }: 
       {Object.entries(astralSignals).map(([mode, signal]) => (
         <div key={mode} className="crest-guide-entry" data-current={current === mode}>
           <dt>
-            <svg viewBox="72 122 16 16" aria-hidden="true" focusable="false"><path d={astralSignalPaths[signal.mark]} /></svg>
+            <AstralSignalMark mode={mode as AstralSignalMode} />
             {signal.label}
             {current === mode && <span className="crest-current-tag">Şu an</span>}
           </dt>

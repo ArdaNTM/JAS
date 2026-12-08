@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T06:41:14.409867+00:00",
-  "git_commit": "83993b35f88c7d86bca04c47743688f80e64a5f2",
+  "generated_at": "2026-12-08T07:07:24.671077+00:00",
+  "git_commit": "99dc27bd954558419334877f88fa27a394e4c722",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:58fc367af9dfbc1512a1a6890d3ac045088096aa8c83132dc7916265e6c0e376",
-  "file_count": 788,
+  "release_digest": "sha256:7950f0212974c8605792cd3894b314b41202e3aef0c9cd8b8a17bfab19498ee8",
+  "file_count": 789,
   "files": [
     {
       "path": ".gitattributes",
@@ -190,7 +190,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralCore.tsx",
-      "sha256": "3f95a87d4e8f499311d67115ce7308314e224b8a096ef124011be2103941218c"
+      "sha256": "cf1c609a4efdc084ae84a80cfcb9678ec8e9d4a67e3b844468948a2c6235960c"
     },
     {
       "path": "aura-ui/src/components/astralFrameScheduler.ts",
@@ -202,7 +202,11 @@
     },
     {
       "path": "aura-ui/src/components/AstralSignalGuide.tsx",
-      "sha256": "934640157678ab3cfed5dc78701baa9aabf3aceb61c35a551da346267a9fa7c1"
+      "sha256": "dfcc4420dee7746ca60aa2009e9393ab5709ce6e44c18cbba35bbf9b3ee70326"
+    },
+    {
+      "path": "aura-ui/src/components/AstralSignalMark.tsx",
+      "sha256": "f80e6170f695eb2c329466d40cb6920db490b6ffe99720bd8ba392a71cfabe22"
     },
     {
       "path": "aura-ui/src/components/astralSignals.ts",
@@ -662,11 +666,11 @@
     },
     {
       "path": "aura-ui/src/components/sovereign-emblem.css",
-      "sha256": "55c79ad993d31b397d2ab52b30c407f3a32338242436c451d5b82b4b63b8e560"
+      "sha256": "ce875dc457e5e6237adeb7da3b3d6b2453a60c383adbfa7a1437e1312f5ab0e8"
     },
     {
       "path": "aura-ui/src/components/SovereignEmblem.tsx",
-      "sha256": "37caf8fc2a6206a5125e3481ffa964743e1619c179536c7caf18204168db4dc2"
+      "sha256": "285a199cf64b9e932dbeb96b79aedc381f026ce8d3268370a2b541f52290ffd6"
     },
     {
       "path": "aura-ui/src/components/SpeechReplayRetryOptions.tsx",
