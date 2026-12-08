@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T13:13:57.288354+00:00",
-  "git_commit": "a8350fd971a184be8e0099f83d55f9c66162c192",
+  "generated_at": "2026-12-08T13:41:59.124753+00:00",
+  "git_commit": "90735446f81e604623fbc735d6170d2d43dce29a",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:f59dbc99517fdcb8070941494d8e782f94554d933397270b06b49e380959c28e",
+  "release_digest": "sha256:dd160cd7380477246aee198bc8655b410bf858104a6b4ed3131efe5a2dab681a",
   "file_count": 832,
   "files": [
     {
@@ -1370,7 +1370,7 @@
     },
     {
       "path": "aura-ui/src/voice/speechRequestTracker.ts",
-      "sha256": "eb0b4b45fbcf686ce0f9ef2b47e285c4593433ce9068c6db93fdc86ed4049451"
+      "sha256": "7376ed6a40d86fc6a1e99497ec6149d57bacc976bde1e749d0b3e536ecb555ce"
     },
     {
       "path": "aura-ui/src/voice/transcriptWake.ts",
@@ -1390,7 +1390,7 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "5061c54c8062e8e407d76ada9166f9425fa107dfd74c7c7fea834d376d3f3fd6"
+      "sha256": "05d202432ac6029640c031d8ceb6d52882f4a0bb4319501ee7c0b1d9418ff5cb"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
@@ -1742,7 +1742,7 @@
     },
     {
       "path": "core/src/aura_core/application/full_duplex_session.py",
-      "sha256": "f7d82f4c3d5b1246672baef3f1c8a71b2cf70a5c531026e5fec92984903d164c"
+      "sha256": "50121ce98ad812a1f838b3a6f09cb44fd4c4c675221875496e688351bc0a35e0"
     },
     {
       "path": "core/src/aura_core/application/goal_planning.py",
@@ -1978,7 +1978,7 @@
     },
     {
       "path": "core/src/aura_core/application/speech_api.py",
-      "sha256": "c98bae18500af1a50944684d557d6ceae469191d3727b6703f2c86a0800e2370"
+      "sha256": "f9837a77ee54594b140c35cad8f9b2c9e710d61ceec8d93b61cb0b9e0e7ef255"
     },
     {
       "path": "core/src/aura_core/application/stage_c_api.py",

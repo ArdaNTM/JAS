@@ -62,3 +62,40 @@ test("actual event handler requests one decode lookahead only in a live conversa
     } finally { ui.dispose(); }
   }
 });
+
+
+test("delayed own interrupt echoes cannot erase a fresh local speech ticket", async () => {
+  const ui = mountVoice();
+  const deliverStop = data => ui.rawEvent(JSON.stringify({ event: "SpeechAudioStop", data }));
+  try {
+    ui.stream.onopen();
+    await ui.render().start();
+    const session_id = ui.render().sessionId;
+    assert.equal(await ui.render().speak("Eski ses"), true);
+    const old = ui.speaks().at(-1).body;
+    await ui.render().interrupt();
+    const control = ui.requests.find(request => request.path.endsWith("/interrupt")).body;
+    assert.match(control.interrupt_request_id, /^[0-9a-f-]{36}$/u);
+    assert.equal(control.session_id, session_id);
+    ui.event(old);
+    assert.equal(ui.buffers.length, 0, "old speech ticket was synchronously retired");
+
+    assert.equal(await ui.render().speak("Yeni ses"), true);
+    const fresh = ui.speaks().at(-1).body;
+    const cancellations = ui.cancelCount();
+    deliverStop(control); // Our own echo arrives after the new speech ticket exists.
+    ui.event(fresh);
+    assert.equal(ui.buffers.length, 1);
+    assert.equal(ui.buffers[0].eligible(), true);
+    deliverStop(control); // A reconnect/repeat must not revoke the already queued new buffer.
+    assert.equal(ui.cancelCount(), cancellations);
+    assert.equal(ui.buffers[0].eligible(), true);
+    deliverStop({ session_id: "another-session", interrupt_request_id: "elsewhere" });
+    assert.equal(ui.buffers[0].eligible(), true);
+    deliverStop({ session_id, interrupt_request_id: "other-client" });
+    assert.equal(ui.buffers[0].eligible(), false);
+    assert.equal(ui.cancelCount(), cancellations + 1);
+    ui.buffers[0].resolve();
+    await flush();
+  } finally { ui.dispose(); }
+});

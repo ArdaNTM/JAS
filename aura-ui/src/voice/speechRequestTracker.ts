@@ -2,7 +2,7 @@ const MAX_PENDING = 32;
 const MAX_WAIT_MS = 120_000;
 const REQUEST_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
-/** Accepted once, locally scoped to the current playback epoch. Not authorization. */
+/** Bounded local correlation, not authority. Audio consumes; an already applied control may test repeat echoes. */
 export function createSpeechRequestTracker() {
   const pending = new Map<string, number>();
   function prune(now: number) {
@@ -22,6 +22,11 @@ export function createSpeechRequestTracker() {
       if (typeof id !== "string" || !Number.isFinite(now)) return false;
       prune(now);
       return pending.delete(id);
+    },
+    has(id: unknown, now: number) {
+      if (typeof id !== "string" || !Number.isFinite(now)) return false;
+      prune(now);
+      return pending.has(id);
     },
     revoke(id: string) { pending.delete(id); },
     clear() { pending.clear(); },
