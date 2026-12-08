@@ -96,21 +96,21 @@ export default function LocalStoryLevelDressing({level,levelSha}:{level:Level;le
     </button>
     {open&&<>
       <p>Eşyalar odanın köşelerine yerleşir; ortadaki yürüyüş hattı açık kalır. Bu plan, yukarıda incelenen mekân dosyasına bağlıdır.</p>
-      <label>Oda <select value={room} onChange={event=>setRoom(event.target.value)}>{level.odalar.map(row=><option key={row.id}>{row.id}</option>)}</select></label>
-      <label>Köşe <select value={corner} onChange={event=>setCorner(event.target.value as Prop["kose"])}>{options(corners)}</select></label>
+      <label>Oda <select aria-label="Oda" value={room} onChange={event=>setRoom(event.target.value)}>{level.odalar.map(row=><option key={row.id}>{row.id}</option>)}</select></label>
+      <label>Köşe <select aria-label="Köşe" value={corner} onChange={event=>setCorner(event.target.value as Prop["kose"])}>{options(corners)}</select></label>
       <fieldset><legend>Eşya</legend>
         {!prop?<button className="astral-pill" type="button" disabled={plan.esya.length>=32} onClick={()=>editProp({})}>Köşeye eşya ekle</button>:<>
-          <label>Biçim <select value={prop.tur} onChange={event=>editProp({tur:event.target.value as Prop["tur"]})}>{options(props)}</select></label>
-          <label>Yön <select value={prop.yon} onChange={event=>editProp({yon:Number(event.target.value)})}>{options(turns)}</select></label>
-          <label>Yüzey <select value={prop.yuzey} onChange={event=>editProp({yuzey:event.target.value as Prop["yuzey"]})}>{options(finishes)}</select></label>
-          <label>Eşya rengi <input type="color" value={prop.renk} onChange={event=>editProp({renk:event.target.value.toUpperCase()})}/></label>
+          <label>Biçim <select aria-label="Biçim" value={prop.tur} onChange={event=>editProp({tur:event.target.value as Prop["tur"]})}>{options(props)}</select></label>
+          <label>Yön <select aria-label="Yön" value={prop.yon} onChange={event=>editProp({yon:Number(event.target.value)})}>{options(turns)}</select></label>
+          <label>Yüzey <select aria-label="Yüzey" value={prop.yuzey} onChange={event=>editProp({yuzey:event.target.value as Prop["yuzey"]})}>{options(finishes)}</select></label>
+          <label>Eşya rengi <input aria-label="Eşya rengi" type="color" value={prop.renk} onChange={event=>editProp({renk:event.target.value.toUpperCase()})}/></label>
           <button type="button" className="astral-pill" onClick={()=>editProp(null)}>Eşyayı kaldır</button>
         </>}
       </fieldset>
       <fieldset><legend>Tavan ışığı</legend>
         {!lamp?<button type="button" className="astral-pill" onClick={()=>editLamp({})}>Odaya ışık ekle</button>:<>
-          <label>Ton <select value={lamp.ton} onChange={event=>editLamp({ton:event.target.value as Lamp["ton"]})}>{options(tones)}</select></label>
-          <label>Güç <input type="range" min={40} max={180} value={lamp.guc} onChange={event=>editLamp({guc:Number(event.target.value)})}/> {lamp.guc}</label>
+          <label>Ton <select aria-label="Ton" value={lamp.ton} onChange={event=>editLamp({ton:event.target.value as Lamp["ton"]})}>{options(tones)}</select></label>
+          <label>Güç <input aria-label="Güç" type="range" min={40} max={180} value={lamp.guc} onChange={event=>editLamp({guc:Number(event.target.value)})}/> {lamp.guc}</label>
           <button type="button" className="astral-pill" onClick={()=>editLamp(null)}>Işığı kaldır</button>
         </>}
       </fieldset>
