@@ -8,6 +8,8 @@ import { drawAstralDial } from "./astralDialCanvas.ts";
 import { createAstralLiveBands } from "./astralLiveBands.ts";
 import { positionAstralDisclosure, positionAstralInline, reserveAstralPrivacyClearance } from "./astralDisclosurePosition.ts";
 import AstralSignalGuide from "./AstralSignalGuide";
+import AstralAppearancePanel from "./AstralAppearancePanel";
+import { astralAppearanceName, astralAppearanceSession, DEFAULT_ASTRAL_APPEARANCE, type AstralAppearanceId } from "./astralAppearance";
 import AstralSignalMark from "./AstralSignalMark";
 import { astralPresence } from "./astralPresence";
 import "./sovereign-emblem.css";
@@ -29,15 +31,14 @@ const clamp = (n: number) => Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 
 export default function AstralCore({ state, amplitude, docked, coreOnline, waitingForWake, onFocusComposer, onOpenVoice }: Props) {
   const presence = astralPresence(state, coreOnline, waitingForWake);
   const hidden = useSyncExternalStore(subscribeVisibility, isHidden, () => false);
-  const [surface, setSurface] = useState<"closed" | "links" | "guide">("closed");
+  const [surface, setSurface] = useState<"closed" | "links" | "guide" | "appearance">("closed");
   const linksOpen = surface !== "closed";
   const coreRoot = useRef<HTMLDivElement>(null);
-  const returnToGuideButton = useRef(false);
-  const attachGuideButton = useCallback((button: HTMLButtonElement | null) => {
-    if (!button || !returnToGuideButton.current) return;
-    returnToGuideButton.current = false;
-    button.focus({ preventScroll: true });
-  }, []);
+  const appearance = useSyncExternalStore(astralAppearanceSession.subscribe, astralAppearanceSession.snapshot, () => DEFAULT_ASTRAL_APPEARANCE);
+  const [appearanceNotice, setAppearanceNotice] = useState("");
+  const returnTo = useRef<"guide" | "appearance" | null>(null);
+  const guideButton = useRef<HTMLButtonElement>(null);
+  const appearanceButton = useRef<HTMLButtonElement>(null);
   const focusBackButton = useCallback((button: HTMLButtonElement | null) => { button?.focus({ preventScroll: true }); }, []);
   useEffect(() => {
     if (!linksOpen) return;
@@ -47,9 +48,13 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     document.addEventListener("pointerdown", dismissOutside);
     return () => document.removeEventListener("pointerdown", dismissOutside);
   }, [linksOpen]);
-  function returnToLinks() {
-    returnToGuideButton.current = true;
+  function returnToLinks(from: "guide" | "appearance") {
+    returnTo.current = from;
     setSurface("links");
+  }
+  function applyAppearance(next: AstralAppearanceId) {
+    if (astralAppearanceSession.apply(next)) setAppearanceNotice("Amblem görünümü uygulandı: " + astralAppearanceName(next));
+    returnToLinks("appearance");
   }
   const toggle = useRef<HTMLButtonElement>(null);
   const disclosure = useRef<HTMLDivElement>(null);
@@ -84,7 +89,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
         viewportTop: available.top,
         viewportHeight: available.height,
         naturalHeight: panel.scrollHeight + 2,
-        maxHeight: surface === "guide" ? 360 : 320,
+        maxHeight: surface === "appearance" ? 510 : surface === "guide" ? 360 : 320,
       });
       panel.style.setProperty("--crest-panel-top", bounds.top + "px");
       panel.style.setProperty("--crest-panel-max", bounds.maxHeight + "px");
@@ -110,6 +115,18 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
       viewport?.removeEventListener("scroll", schedule);
       viewport?.removeEventListener("resize", schedule);
     };
+  }, [surface]);
+  useClientLayoutEffect(() => {
+    if (surface !== "links" || !returnTo.current) return;
+    const button = returnTo.current === "guide" ? guideButton.current : appearanceButton.current;
+    const panel = disclosure.current;
+    returnTo.current = null;
+    if (!button || !panel) return;
+    button.focus({ preventScroll: true });
+    const pane = panel.getBoundingClientRect();
+    const item = button.getBoundingClientRect();
+    if (item.bottom > pane.bottom - 4) panel.scrollTop += item.bottom - pane.bottom + 5;
+    else if (item.top < pane.top + 4) panel.scrollTop += item.top - pane.top - 5;
   }, [surface]);
   const linksID = useId();
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -233,12 +250,12 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
   }, []);
   return <>
     <div ref={coreRoot} className={"astral-core" + (docked ? " astral-docked" : "")} data-state={state}
-      data-presence={presence.mode} data-crest-open={linksOpen} data-crest-visible={orbitInViewport} data-crest-rest={hidden || !orbitInViewport || osReducesMotion || calm}
+      data-presence={presence.mode} data-appearance={appearance} data-crest-open={linksOpen} data-crest-visible={orbitInViewport} data-crest-rest={hidden || !orbitInViewport || osReducesMotion || calm}
       onKeyDown={event => {
         if (event.key !== "Escape" || event.nativeEvent.isComposing || !linksOpen) return;
         event.preventDefault();
         event.stopPropagation();
-        if (surface === "guide") returnToLinks();
+        if (surface === "guide" || surface === "appearance") returnToLinks(surface);
         else closeLinks();
       }}
       onBlur={event => {
@@ -254,14 +271,17 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
             Kısayollar
             <svg viewBox="0 0 12 12" focusable="false"><path d="m3 4.5 3 3 3-3" /></svg>
           </span>
-          <span id={linksID + "-hint"} className="crest-activation-hint">Yazı, ses ayarları ve amblem durumları</span>
+          <span id={linksID + "-hint"} className="crest-activation-hint">Yazı, ses ayarları, amblem durumları ve görünüm</span>
         </button>}
         <div ref={label} className="crest-label" role="status">
           <AstralSignalMark mode={presence.mode} />
           <span>{presence.label}{presence.detail ? " · " + presence.detail : ""}</span>
         </div>
-        {!docked && <div className="crest-links" ref={disclosure} id={linksID} hidden={!linksOpen} role="group" aria-label={surface === "guide" ? "Amblem rehberi" : "AURA kısayolları"}>
-          {surface === "guide" ? <AstralSignalGuide current={presence.mode} detail={presence.detail} onBack={returnToLinks} backRef={focusBackButton} /> : linksOpen && <>
+        {!docked && <p className="crest-appearance-notice" role="status">{appearanceNotice}</p>}
+        {!docked && <div className="crest-links" ref={disclosure} id={linksID} hidden={!linksOpen} role="group" aria-label={surface === "guide" ? "Amblem rehberi" : surface === "appearance" ? "Amblem görünümü ayarları" : "AURA kısayolları"}>
+          {surface === "guide" ? <AstralSignalGuide current={presence.mode} detail={presence.detail} onBack={() => returnToLinks("guide")} backRef={focusBackButton} />
+          : surface === "appearance" ? <AstralAppearancePanel selected={appearance} onApply={applyAppearance} onBack={() => returnToLinks("appearance")} backRef={focusBackButton} />
+          : linksOpen && <>
           <div className="crest-shortcut-first">
             <button type="button" className="astral-pill" onClick={() => { setSurface("closed"); onFocusComposer(); }}>Yazı alanına git</button>
             <button type="button" className="astral-pill crest-close" aria-label="Kısayolları kapat" onClick={closeLinks}>×</button>
@@ -276,8 +296,11 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
           </button>
           <p className="crest-motion-hint">{osReducesMotion ? "Sistem ayarı hareketi azaltıyor."
             : calmSetting === "always" ? "Bu sekmede hareket kapalı." : "Yalnızca görünümü değiştirir."}</p>
-          <button ref={attachGuideButton} type="button" className="astral-pill" onClick={() => setSurface("guide")}>
+          <button ref={guideButton} type="button" className="astral-pill" onClick={() => setSurface("guide")}>
             Amblem durumlarını göster
+          </button>
+          <button ref={appearanceButton} type="button" className="astral-pill" onClick={() => setSurface("appearance")}>
+            Amblem görünümünü değiştir
           </button>
           </>}
         </div>}

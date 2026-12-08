@@ -1,4 +1,5 @@
-﻿import type { UIContractResponse, UIErrorEnvelope } from "./contracts";
+﻿import { isLiveVoiceFailure, liveVoiceFailureMessages, type LiveVoiceDiagnostics } from "../voice/liveVoiceStatus";
+import type { UIContractResponse, UIErrorEnvelope } from "./contracts";
 
 export interface TaskStep {
   step_id: string;
@@ -281,6 +282,9 @@ export async function streamAssistantResponse(
       delta?: string; done?: boolean; finish_reason?: string; model?: string; error?: string; message?: string; request_id?: string; status?: string;
     };
     if (event.error) {
+      if (liveVoice && isLiveVoiceFailure(event.error)) {
+        throw new AuraApiError(liveVoiceFailureMessages[event.error], event.error === "live_voice_busy" ? 429 : 504, event.error);
+      }
       const hint = typeof event.message === "string" && event.message.length <= 500
         ? event.message : "Yerel model akışı başarısız oldu.";
       const requestId = event.request_id ? " (istek: " + event.request_id + ")" : "";
@@ -321,6 +325,9 @@ export async function streamAssistantResponse(
     }
     return finalEvent;
   } finally {
+    // A validated error can arrive before EOF. Releasing the lock alone
+    // leaves Core and its local provider running behind the abandoned stream.
+    void reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
 }
@@ -684,6 +691,10 @@ export type VoiceReadiness = {
   sherpa_onnx: { enabled: boolean; available: boolean; reason: string; asr_language?: string; wake_phrase?: string };
   tts_readiness: { provider: "piper" | "kokoro" | null; registered: boolean; turkish_config_validated: boolean };
 };
+export function getLiveVoiceDiagnostics(signal?: AbortSignal): Promise<LiveVoiceDiagnostics> {
+  return request("/api/speech/live-diagnostics", { cache: "no-store", signal });
+}
+
 export function getVoiceReadiness(signal?: AbortSignal): Promise<VoiceReadiness> {
   return request("/api/speech/health", { cache: "no-store", signal });
 }

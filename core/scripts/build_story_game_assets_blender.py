@@ -168,13 +168,15 @@ def export_gltf(filepath, *, zero_origin=False):
                               export_anim_slide_to_zero=zero_origin)
 
 
-def save_character(asset, target, *, wardrobe, footwear, articulated_hands=False, motion=None, motion_sha=None):
+def save_character(asset, target, *, wardrobe, footwear, articulated_hands=False, motion=None, motion_sha=None,
+                   costume=None, costume_sha=None):
     import bpy
     from create_deformable_character_blender import generate
     from character_portrait_blender import PALETTE_PROFILE
     scene, content, rig = generate(SimpleNamespace(**asset, portrait=PALETTE_PROFILE[asset["palette"]],
                                                        wardrobe=wardrobe, footwear=footwear, articulated_hands=articulated_hands,
-                                                       motion=motion, motion_sha=motion_sha))
+                                                       motion=motion, motion_sha=motion_sha,
+                                                       costume=costume,costume_sha=costume_sha))
     rig["aura_story_id"] = asset["id"]
     rig["aura_location_id"] = asset["location"]
     rig["aura_character_name"] = asset["name"]
@@ -285,6 +287,8 @@ def main(argv):
     parser.add_argument("--bahce-onayi", help="Bahçe planının SHA-256 onay izi.")
     parser.add_argument("--hareket-plani", type=Path, help="İncelenen karakter hareket planı.")
     parser.add_argument("--hareket-onayi", help="Hareket planının SHA-256 onay izi.")
+    parser.add_argument("--kiyafet-plani",type=Path,help="İncelenen karakter kıyafetleri.")
+    parser.add_argument("--kiyafet-onayi",help="Kıyafet planının SHA-256 onay izi.")
     cfg = parser.parse_args(argv)
     if cfg.sahne_isigi and not cfg.ayrintili_mekan:
         parser.error("--sahne-isigi için --ayrintili-mekan da gerekli.")
@@ -304,6 +308,14 @@ def main(argv):
             parser.error("--hareket-plani ve --hareket-onayi birlikte gerekli.")
         from story_motion_plan import read_motion
         motion,_,motion_sha = read_motion(cfg.hareket_plani,plan["characters"],approved_sha=cfg.hareket_onayi)
+    costumes = {}
+    costume_sha = None
+    if cfg.kiyafet_plani or cfg.kiyafet_onayi is not None:
+        if not (cfg.kiyafet_plani and cfg.kiyafet_onayi):
+            parser.error("--kiyafet-plani ve --kiyafet-onayi birlikte gerekli.")
+        from story_costume_plan import read_costume
+        job,_,costume_sha=read_costume(cfg.kiyafet_plani,plan["characters"],approved_sha=cfg.kiyafet_onayi)
+        costumes={item["karakter"]:item for item in job["kiyafetler"]}
     root = cfg.output.resolve()
     root.mkdir(exist_ok=False)
     manifest = {
@@ -316,14 +328,18 @@ def main(argv):
     layout_by_id = {location["id"]: location["kind"] for location in plan["locations"]}
     for asset in plan["characters"]:
         stem = "karakter-" + asset["id"]
-        wardrobe = LAYOUT_WARDROBE[layout_by_id[asset["location"]]]
+        costume=costumes.get(asset["id"])
+        wardrobe=costume["kiyafet"] if costume else LAYOUT_WARDROBE[layout_by_id[asset["location"]]]
         footwear = BY_WARDROBE[wardrobe]
         custom_motion = motion if motion and motion["karakter"]==asset["id"] else None
         save_character(asset, root / stem, wardrobe=wardrobe, footwear=footwear, articulated_hands=cfg.articulated_hands,
-                       motion=custom_motion, motion_sha=motion_sha if custom_motion else None)
+                       motion=custom_motion, motion_sha=motion_sha if custom_motion else None,
+                       costume=costume,costume_sha=costume_sha if costume else None)
         row = {**asset, "wardrobe": wardrobe, "footwear": footwear, "files": record(root, stem)}
         if custom_motion:
             row["local_motion_plan"] = {"sha256": motion_sha, "plan": custom_motion}
+        if costume:
+            row["local_costume_plan"]={"sha256":costume_sha,"plan":costume}
         manifest["characters"].append(row)
     for location in plan["locations"]:
         stem = "mekan-" + location["id"]

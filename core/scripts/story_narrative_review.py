@@ -121,7 +121,8 @@ def digest(raw):
 
 
 def bake(plan_file, expected, output, executable, *, detailed_environments=False, environment_lighting=None,
-         garden_file=None, garden_sha=None, motion_file=None, motion_sha=None):
+         garden_file=None, garden_sha=None, motion_file=None, motion_sha=None,
+         costume_file=None,costume_sha=None):
     raw = read_bounded(plan_file)
     review = parse_story(raw)
     if not re.fullmatch(r"[0-9a-f]{64}", expected) or digest(raw) != expected:
@@ -138,6 +139,13 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
             raise ValueError("--hareket-plani ve --hareket-onayi birlikte gerekli.")
         from story_motion_plan import read_motion
         _,motion_raw,_ = read_motion(motion_file,review["characters"],approved_sha=motion_sha)
+    costume=None
+    costume_raw=None
+    if costume_file or costume_sha is not None:
+        if not (costume_file and costume_sha):
+            raise ValueError("--kiyafet-plani ve --kiyafet-onayi birlikte gerekli.")
+        from story_costume_plan import read_costume
+        costume,costume_raw,_=read_costume(costume_file,review["characters"],approved_sha=costume_sha)
     blender = shutil.which(executable)
     if not blender:
         raise ValueError("Yerel Blender bulunamadı. Blender 4.x kurulumu gerekiyor.")
@@ -167,6 +175,10 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
             motion_snapshot = Path(work) / "hareket-onayli.json"
             motion_snapshot.write_bytes(motion_raw)
             command.extend(["--hareket-plani",str(motion_snapshot),"--hareket-onayi",motion_sha])
+        if costume_raw is not None:
+            costume_snapshot=Path(work)/"kiyafet-onayli.json"
+            costume_snapshot.write_bytes(costume_raw)
+            command.extend(["--kiyafet-plani",str(costume_snapshot),"--kiyafet-onayi",costume_sha])
         subprocess.run(command, check=True, timeout=420 if environment_lighting else 220)
     manifest = json.loads((target / "manifest.json").read_bytes())
     if manifest["brief_sha256"] != expected:
@@ -177,6 +189,12 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
     if motion_raw is not None and [row.get("local_motion_plan",{}).get("sha256") for row in manifest["characters"]
                                    if "local_motion_plan" in row] != [motion_sha]:
         raise ValueError("Üretilen hareketin kaynak izi onaylanan planla eşleşmiyor.")
+
+    if costume is not None:
+        expected_costumes={item["karakter"]:{"sha256":costume_sha,"plan":item} for item in costume["kiyafetler"]}
+        actual_costumes={row["id"]:row["local_costume_plan"] for row in manifest["characters"] if "local_costume_plan" in row}
+        if actual_costumes!=expected_costumes:
+            raise ValueError("Üretilen kıyafetlerin kimliği veya kaynak izi onaylı planla eşleşmiyor.")
 
 
 def main():
@@ -189,6 +207,7 @@ def main():
     review.add_argument("--plan", type=Path, required=True)
     review.add_argument("--bahce-plani", type=Path)
     review.add_argument("--hareket-plani", type=Path)
+    review.add_argument("--kiyafet-plani",type=Path)
     build = commands.add_parser("uret", help="Sadece belirtilen onay izine sahip planı Blender'da üret.")
     build.add_argument("--plan", type=Path, required=True)
     build.add_argument("--onay", required=True)
@@ -198,6 +217,8 @@ def main():
     build.add_argument("--bahce-onayi")
     build.add_argument("--hareket-plani", type=Path)
     build.add_argument("--hareket-onayi")
+    build.add_argument("--kiyafet-plani",type=Path)
+    build.add_argument("--kiyafet-onayi")
     build.add_argument("--ayrintili-mekan", action="store_true", help="Yerel dokular ve ayrıntı geometrisi ekle.")
     from story_environment_lighting import PROFILES
     build.add_argument("--sahne-isigi", choices=PROFILES, help="İki yerel inceleme karesi için ışık düzeni.")
@@ -219,6 +240,10 @@ def main():
             if args.hareket_plani:
                 from story_motion_plan import read_motion
                 motion_summary,_,motion_sha = read_motion(args.hareket_plani,checked["characters"])
+            costume_summary=None
+            if args.kiyafet_plani:
+                from story_costume_plan import read_costume
+                costume_summary,_,costume_sha=read_costume(args.kiyafet_plani,checked["characters"])
             print(json.dumps(checked, ensure_ascii=False, indent=2))
             print(f"Onay izi: {digest(raw)}")
             if garden_summary:
@@ -227,10 +252,14 @@ def main():
             if motion_summary:
                 print(json.dumps(motion_summary,ensure_ascii=False,indent=2))
                 print(f"Hareket onay izi: {motion_sha}")
+            if costume_summary:
+                print(json.dumps(costume_summary,ensure_ascii=False,indent=2))
+                print(f"Kıyafet onay izi: {costume_sha}")
         else:
             bake(args.plan, args.onay, args.cikti, args.blender, detailed_environments=args.ayrintili_mekan,
                  environment_lighting=args.sahne_isigi, garden_file=args.bahce_plani, garden_sha=args.bahce_onayi,
-                 motion_file=args.hareket_plani, motion_sha=args.hareket_onayi)
+                 motion_file=args.hareket_plani,motion_sha=args.hareket_onayi,
+                 costume_file=args.kiyafet_plani,costume_sha=args.kiyafet_onayi)
             print("Onaylı 3B öykü paketi hazır.")
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Öykü işlemi tamamlanamadı: {error}\n")

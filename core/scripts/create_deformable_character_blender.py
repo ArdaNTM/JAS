@@ -366,7 +366,8 @@ def generate(cfg):
 
     if wardrobe := getattr(cfg, "wardrobe", None):
         from character_wardrobe_blender import add_wardrobe
-        add_wardrobe(character, rig, h, cfg.shoulders, wardrobe)
+        add_wardrobe(character,rig,h,cfg.shoulders,wardrobe,
+                     costume=getattr(cfg,"costume",None),costume_sha=getattr(cfg,"costume_sha",None))
 
     return scene, character, rig
 

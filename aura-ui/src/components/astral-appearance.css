@@ -1,0 +1,108 @@
+/*
+ * AURA’s two alternatives keep the same monogram and state shapes. Only local
+ * paint tokens vary: the input/session state, dial motion and captions don't.
+ */
+[data-appearance="oled"] {
+  --crest-rim-one:#a48c64; --crest-rim-two:#382e24; --crest-rim-three:#130f0a;
+  --crest-rim-four:#7f6d54; --crest-rim-five:#241d16;
+  --crest-well-one:#201a15; --crest-well-two:#0a0807; --crest-well-three:#010101;
+  --crest-metal-one:#fff2ce; --crest-metal-two:#d5bb87; --crest-metal-three:#867556;
+  --crest-metal-four:#b49c6f; --crest-metal-five:#483a28;
+  --crest-metal-edge:#ffe7b0; --crest-crease:#241b13;
+  --crest-fastener:#cba15a; --crest-texture:#fff2ce; --crest-label-back:#110e0a;
+  --crest-label-edge:#8a795f;
+}
+[data-appearance="clear"] {
+  --crest-rim-one:#d9faff; --crest-rim-two:#d9faff; --crest-rim-three:#d9faff;
+  --crest-rim-four:#d9faff; --crest-rim-five:#d9faff;
+  --crest-well-one:#06101a; --crest-well-two:#06101a; --crest-well-three:#06101a;
+  --crest-metal-one:#effcff; --crest-metal-two:#effcff; --crest-metal-three:#effcff;
+  --crest-metal-four:#effcff; --crest-metal-five:#effcff;
+  --crest-metal-edge:#fff; --crest-crease:#06101a;
+  --crest-fastener:#06101a; --crest-label-back:#030b13; --crest-label-edge:#d9faff;
+}
+[data-appearance="clear"] .crest-material-detail { display:none; }
+[data-appearance="clear"] .crest-crystal { stroke:#030b13; stroke-width:.9; }
+[data-appearance="clear"] .crest-seal { stroke-width:2; }
+
+.astral-core .crest-label {
+  background:var(--crest-label-back,#05121c);
+  border-color:var(--crest-label-edge,#536a7b);
+}
+.astral-core .crest-links:has(.crest-appearance) {
+  width:min(440px,calc(100vw - 32px)); padding:0; text-align:left;
+}
+.crest-appearance {
+  display:grid; gap:9px; padding:8px;
+  color:#e7f8ff; font:13px/1.45 "Segoe UI",sans-serif;
+}
+.crest-appearance-heading,.crest-profile-actions {
+  position:sticky; z-index:1; background:#061523; display:flex; flex-wrap:wrap;
+  align-items:center; justify-content:space-between; gap:6px; padding:4px;
+}
+.crest-appearance-heading { top:-1px; border-bottom:1px solid #456677; }
+.crest-appearance-heading h2 { margin:0; font-size:15px; }
+.crest-profile-actions { bottom:-1px; border-top:1px solid #456677; justify-content:flex-end; }
+.crest-profile-actions [aria-disabled=true] { color:#bcd3de; cursor:default; }
+#root .astral-dashboard .crest-profile-apply:not([aria-disabled=true]) {
+  color:#04111b; background:#a1e5ef; border-color:#c8f4fc;
+}
+.crest-appearance-help { margin:0 4px; color:#bcd3de; }
+.crest-profile-list { display:grid; gap:5px; border:0; min-width:0; margin:0; padding:0; }
+.crest-profile-list legend { font-weight:600; margin-bottom:5px; padding:0 4px; }
+.crest-profile-option {
+  display:grid; grid-template-columns:18px minmax(0,1fr) max-content; gap:7px; align-items:center;
+  padding:6px; min-height:44px; cursor:pointer; border:1px solid #456677; border-radius:8px;
+}
+.crest-profile-option[data-chosen=true] { border-color:#a1e5ef; background:#0b2836; }
+.crest-profile-option:focus-within { outline:2px solid #dffbff; outline-offset:-2px; }
+.crest-profile-option input { margin:0; width:15px; height:15px; accent-color:#a1e5ef; }
+/* Keep HUD lettering on the live shell; a reading surface needs compact text. */
+.astral-nucleus .crest-appearance strong {
+  color:inherit; font:600 13px/1.35 "Segoe UI",sans-serif;
+  letter-spacing:normal; padding:0; text-shadow:none;
+}
+.astral-nucleus .crest-profile-option small {
+  display:block; margin-top:1px; color:#bcd3de; font-size:11px; letter-spacing:normal;
+}
+
+.crest-profile-applied { color:#a0f4e3; font-weight:600; font-size:11px; }
+.crest-preview {
+  display:grid; grid-template-columns:minmax(56px,108px) minmax(0,1fr); align-items:center; gap:10px;
+  background:var(--crest-label-back,#05121c); border:1px solid var(--crest-label-edge,#536a7b);
+  border-radius:10px; padding:8px; margin:0;
+}
+.crest-preview-plate { display:grid; place-items:center; }
+.crest-preview .sovereign-emblem { width:min(100%,108px); max-height:105px; }
+.crest-preview .crest-seal-rest { display:inline; }
+.crest-preview .crest-track { display:none; }
+.crest-preview-description { display:grid; min-width:0; gap:4px; }
+.crest-preview-description > span { color:#bcd3de; font-size:11px; }
+.crest-preview-signals {
+  list-style:none; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(88px,100%),1fr));
+  gap:3px 6px; margin:0; padding:0;
+}
+.crest-preview-signal {
+  display:flex; align-items:center; gap:3px; color:var(--crest-accent,#94dbe6); font-size:11px;
+}
+.crest-preview-signal[data-presence="wake"] { --crest-accent:#a1aec4; }
+.crest-preview-signal[data-presence="speaking"] { --crest-accent:#b9ffcf; }
+.crest-preview-signal[data-presence="offline"] { --crest-accent:#bdadad; }
+.crest-preview-signal .astral-signal-mark { width:13px; height:13px; }
+@media (forced-colors:active) {
+  .crest-appearance,.crest-preview,.crest-profile-option { color:CanvasText; background:Canvas; border-color:CanvasText; }
+  .crest-appearance-heading,.crest-profile-actions { background:Canvas; }
+  .crest-profile-option[data-chosen=true] { border-color:Highlight; }
+  .crest-profile-option:focus-within { outline-color:Highlight; }
+  .crest-appearance-help,.astral-nucleus .crest-profile-option small,.crest-profile-applied,
+  .crest-preview-description > span,.crest-preview-signal { color:CanvasText; }
+  .astral-core .crest-label { color:CanvasText; background:Canvas; border-color:CanvasText; }
+}
+/* A single assistive confirmation without adding permanent home-screen text. */
+.crest-appearance-notice {
+  position:absolute; width:1px; height:1px; padding:0; margin:-1px;
+  overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0;
+}
+@media (max-height:540px) {
+  .crest-appearance-heading,.crest-profile-actions { position:static; }
+}

@@ -598,7 +598,8 @@ export function useFullDuplexAura(
             }
             if (frame.end) {
               const reviewed = wakeAccepted ? readLocalVoiceTurn(result.transcript) : "";
-              if (acousticConversation && unsafeWake) {
+              if (acousticConversation && wakeAccepted && (unsafeWake || speakingRef.current
+                || performance.now() < acousticEchoUntil.current)) {
                 if (await discardTurn()) setMessage("Yanıt sesiyle çakışan sözler gönderilmedi. Bir an duraklayıp Hey AURA de.");
                 return;
               }
