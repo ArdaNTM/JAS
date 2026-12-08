@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { astralCalmSession, wantsStaticAstralCore } from "./astralCalmSession";
 import { createAstralFrameScheduler } from "./astralFrameScheduler";
 import type { VoiceSessionState } from "../voice/sessionState";
 import "./astral-calm-session.css";
 import SovereignEmblem from "./SovereignEmblem";
+import { positionAstralDisclosure } from "./astralDisclosurePosition.ts";
 import AstralSignalGuide from "./AstralSignalGuide";
 import AstralSignalMark from "./AstralSignalMark";
 import { astralPresence } from "./astralPresence";
@@ -22,6 +23,7 @@ const isHidden = () => document.hidden;
 const TAU = Math.PI * 2;
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 const RUNES = ["◇","⟐","✧","△","⊙","⌁","✦","○","⟡","▽","⋈","⊕"];
+const useClientLayoutEffect = typeof document === "undefined" ? useEffect : useLayoutEffect;
 const clamp = (n: number) => Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
 
 export default function AstralCore({ state, amplitude, docked, coreOnline, waitingForWake, onFocusComposer, onOpenVoice }: Props) {
@@ -34,9 +36,9 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
   const attachGuideButton = useCallback((button: HTMLButtonElement | null) => {
     if (!button || !returnToGuideButton.current) return;
     returnToGuideButton.current = false;
-    button.focus();
+    button.focus({ preventScroll: true });
   }, []);
-  const focusBackButton = useCallback((button: HTMLButtonElement | null) => { button?.focus(); }, []);
+  const focusBackButton = useCallback((button: HTMLButtonElement | null) => { button?.focus({ preventScroll: true }); }, []);
   useEffect(() => {
     if (!linksOpen) return;
     const dismissOutside = (event: PointerEvent) => {
@@ -50,6 +52,50 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     setSurface("links");
   }
   const toggle = useRef<HTMLButtonElement>(null);
+  const disclosure = useRef<HTMLDivElement>(null);
+  const label = useRef<HTMLDivElement>(null);
+  function closeLinks() {
+    setSurface("closed");
+    toggle.current?.focus({ preventScroll: true });
+  }
+  useClientLayoutEffect(() => {
+    const panel = disclosure.current;
+    const trigger = toggle.current;
+    const container = panel?.parentElement;
+    if (surface === "closed" || !panel || !trigger || !container) return;
+    const viewport = window.visualViewport;
+    const position = () => {
+      const triggerBounds = trigger.getBoundingClientRect();
+      const bounds = positionAstralDisclosure({
+        containerTop: container.getBoundingClientRect().top,
+        aboveAnchor: triggerBounds.top,
+        belowAnchor: label.current?.getBoundingClientRect().bottom ?? triggerBounds.bottom,
+        viewportTop: viewport?.offsetTop ?? 0,
+        viewportHeight: viewport?.height ?? window.innerHeight,
+        naturalHeight: panel.scrollHeight + 2,
+        maxHeight: surface === "guide" ? 360 : 320,
+      });
+      panel.style.setProperty("--crest-panel-top", bounds.top + "px");
+      panel.style.setProperty("--crest-panel-max", bounds.maxHeight + "px");
+    };
+    let frame = 0;
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; position(); });
+    };
+    panel.scrollTop = 0;
+    position();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    viewport?.addEventListener("scroll", schedule);
+    viewport?.addEventListener("resize", schedule);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      viewport?.removeEventListener("scroll", schedule);
+      viewport?.removeEventListener("resize", schedule);
+    };
+  }, [surface]);
   const linksID = useId();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [orbitInViewport, setOrbitInViewport] = useState(true);
@@ -272,7 +318,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
         event.preventDefault();
         event.stopPropagation();
         if (surface === "guide") returnToLinks();
-        else { setSurface("closed"); toggle.current?.focus(); }
+        else closeLinks();
       }}
       onBlur={event => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setSurface("closed");
@@ -285,13 +331,16 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
           <SovereignEmblem />
           <span id={linksID + "-hint"} className="crest-activation-hint">Yazı, ses ayarları ve amblem durumları</span>
         </button>}
-        <div className="crest-label" role="status">
+        <div ref={label} className="crest-label" role="status">
           <AstralSignalMark mode={presence.mode} />
           <span>{presence.label}{presence.detail ? " · " + presence.detail : ""}</span>
         </div>
-        {!docked && <div className="crest-links" id={linksID} hidden={!linksOpen} role="group" aria-label={surface === "guide" ? "Amblem rehberi" : "AURA kısayolları"}>
+        {!docked && <div className="crest-links" ref={disclosure} id={linksID} hidden={!linksOpen} role="group" aria-label={surface === "guide" ? "Amblem rehberi" : "AURA kısayolları"}>
           {surface === "guide" ? <AstralSignalGuide current={presence.mode} detail={presence.detail} onBack={returnToLinks} backRef={focusBackButton} /> : linksOpen && <>
-          <button type="button" className="astral-pill" onClick={() => { setSurface("closed"); onFocusComposer(); }}>Yazı alanına git</button>
+          <div className="crest-shortcut-first">
+            <button type="button" className="astral-pill" onClick={() => { setSurface("closed"); onFocusComposer(); }}>Yazı alanına git</button>
+            <button type="button" className="astral-pill crest-close" aria-label="Kısayolları kapat" onClick={closeLinks}>×</button>
+          </div>
           <button type="button" className="astral-pill" onClick={() => {
             setSurface("closed");
             onOpenVoice(toggle.current);

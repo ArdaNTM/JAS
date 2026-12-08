@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T10:10:09.145663+00:00",
-  "git_commit": "321cfd0b1d66bc147b114e07e7565b16ca44fa35",
+  "generated_at": "2026-12-08T10:38:57.487092+00:00",
+  "git_commit": "149ca6357d2128ce541ed9a337a894e49771bcc0",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:d82b900524407e2335406ee08342b91f5b34741513a27033f5a30f0ea4c32d48",
-  "file_count": 791,
+  "release_digest": "sha256:647d83fb8459bd20508ef9aa7b389355a2570d43209bf5791ccf1d65c3e20c79",
+  "file_count": 792,
   "files": [
     {
       "path": ".gitattributes",
@@ -194,7 +194,11 @@
     },
     {
       "path": "aura-ui/src/components/AstralCore.tsx",
-      "sha256": "f754b598af116e9884ae5a2c38feca6af834e96e728a321b5137a96394553031"
+      "sha256": "a1958222c245819da62cbc7b693680a3d7188082d4310e562a505f623e4f95d1"
+    },
+    {
+      "path": "aura-ui/src/components/astralDisclosurePosition.ts",
+      "sha256": "58f3cb98e609e3f62dbe1c2a6a6d99adf79d5def4023ee0063697c85d845174c"
     },
     {
       "path": "aura-ui/src/components/astralFrameScheduler.ts",
@@ -670,7 +674,7 @@
     },
     {
       "path": "aura-ui/src/components/sovereign-emblem.css",
-      "sha256": "ce875dc457e5e6237adeb7da3b3d6b2453a60c383adbfa7a1437e1312f5ab0e8"
+      "sha256": "342d1db3e8f66843382987c3054eca463f5620bf0b0248589233411de8f3b509"
     },
     {
       "path": "aura-ui/src/components/SovereignEmblem.tsx",
