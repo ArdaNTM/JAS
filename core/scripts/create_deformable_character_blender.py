@@ -365,7 +365,8 @@ def generate(cfg):
         add_portrait(character,rig,h,portrait,asset_id=getattr(cfg,"id",None),
                      recipe=getattr(cfg,"identity",None),recipe_sha=getattr(cfg,"identity_sha",None),
                      dialogue=getattr(cfg,"dialogue",None) is not None,iris_craft=getattr(cfg,"iris_craft",False),
-                     eye_gaze=getattr(cfg,"eye_gaze",False))
+                     eye_gaze=getattr(cfg,"eye_gaze",False),
+                     brow_expression=getattr(cfg,"brow_expression",False))
 
     if wardrobe := getattr(cfg, "wardrobe", None):
         from character_wardrobe_blender import add_wardrobe

@@ -5,12 +5,13 @@ import {
   BROW_NAMES,FACE_NAMES,HAIR_NAMES,LOCK_COUNTS,PART_NAMES,PORTRAIT_LIMIT,TEXTURE_NAMES,VOLUMES,
   decodePortraitPlan,eligibleDetailedIrisActors,eligiblePortraitActors,irisTooLight,makePortraitReceipt,migratePortraits,seedPortrait,type PortraitPlan,type PortraitRow,
 } from "../spatial/storyPortraitDraft";
+import { PortraitBrowSketch } from "./PortraitBrowSketch";
 import "./localStoryPortraitAuthoring.css";
 
 const empty=():PortraitPlan=>({surum:2,portreler:[]});
-type StudioDraft=Readonly<{plan:PortraitPlan;irisActors:readonly string[];gazeActors:readonly string[]}>;
+type StudioDraft=Readonly<{plan:PortraitPlan;irisActors:readonly string[];gazeActors:readonly string[];browActors:readonly string[]}>;
 type History={current:StudioDraft;undo:StudioDraft[];redo:StudioDraft[]};
-const fresh=():History=>({current:{plan:empty(),irisActors:[],gazeActors:[]},undo:[],redo:[]});
+const fresh=():History=>({current:{plan:empty(),irisActors:[],gazeActors:[],browActors:[]},undo:[],redo:[]});
 type Receipt=Awaited<ReturnType<typeof makePortraitReceipt>>;
 const message=(error:unknown)=>error instanceof Error?error.message:"Yerel portre dosyası açılamadı.";
 
@@ -37,23 +38,24 @@ function PortraitStudio(){
   const [upgrade,setUpgrade]=useState(false);
   const [receipt,setReceipt]=useState<Receipt|null>(null);
   const source=useRef<ArrayBuffer|null>(null), request=useRef(0), objectURL=useRef("");
-  const {plan:current,irisActors,gazeActors}=state.current;
+  const {plan:current,irisActors,gazeActors,browActors}=state.current;
   const map=new Map(current.portreler.map(row=>[row.karakter,row]));
   const person=story?.cast.find(row=>row.id===actor);
   const selected=map.get(actor);
   function clean(){if(objectURL.current)URL.revokeObjectURL(objectURL.current);objectURL.current="";}
   function invalidate(){clean();setReceipt(null);setBusy(false);setStatus("");setUpgrade(false);return ++request.current;}
   useEffect(()=>()=>{request.current++;clean();},[]);
-  function commit(value:PortraitPlan,choices={irisActors,gazeActors}){
+  function commit(value:PortraitPlan,choices={irisActors,gazeActors,browActors}){
     invalidate();
     setState(old=>({current:{plan:value,irisActors:eligibleDetailedIrisActors(value,choices.irisActors),
-      gazeActors:eligiblePortraitActors(value,choices.gazeActors)},undo:[...old.undo.slice(-19),old.current],redo:[]}));
+      gazeActors:eligiblePortraitActors(value,choices.gazeActors),
+      browActors:eligiblePortraitActors(value,choices.browActors)},undo:[...old.undo.slice(-19),old.current],redo:[]}));
   }
-  function toggleNativeFeature(kind:"gazeActors"|"irisActors",checked:boolean){
+  function toggleNativeFeature(kind:"gazeActors"|"irisActors"|"browActors",checked:boolean){
     if(!selected||(kind==="irisActors"&&current.surum!==2))return;
     const id=selected.karakter,previous=state.current[kind];
     const chosen=checked?[...new Set([...previous,id])]:previous.filter(value=>value!==id);
-    commit(current,{irisActors,gazeActors,[kind]:chosen});
+    commit(current,{irisActors,gazeActors,browActors,[kind]:chosen});
   }
   function change(patch:Partial<PortraitRow>){
     if(selected)commit({...current,portreler:current.portreler.map(row=>row===selected?{...row,...patch}:row)});
@@ -89,7 +91,7 @@ function PortraitStudio(){
     try{
       const draft=decodePortraitPlan(await fileBytes(file,PORTRAIT_LIMIT),story);
       if(ticket!==request.current)return;
-      commit(draft,{irisActors:[],gazeActors:[]});setActor(draft.portreler[0].karakter);setStatus("Portre taslağı açıldı. İndirmeden önce tekrar incele.");
+      commit(draft,{irisActors:[],gazeActors:[],browActors:[]});setActor(draft.portreler[0].karakter);setStatus("Portre taslağı açıldı. İndirmeden önce tekrar incele.");
     }catch(error){if(ticket===request.current)setStatus(message(error));}
     finally{if(ticket===request.current)setBusy(false);}
   }
@@ -97,17 +99,22 @@ function PortraitStudio(){
     if(!story||!source.current)return;
     const ticket=invalidate();setBusy(true);
     try{
-      const next=await makePortraitReceipt(current,story,source.current,irisActors,gazeActors);
+      const next=await makePortraitReceipt(current,story,source.current,irisActors,gazeActors,browActors);
       if(ticket!==request.current)return;
-      setReceipt(next);setStatus("İki dosya izi hazır. İndirme, Blender üretimi için onay değildir.");
+      setReceipt(next);setStatus(next.optionsSha
+        ? "Plan ve ayrı üretim seçenekleri hazır. İndirme, Blender üretimi için onay değildir."
+        : "İki dosya izi hazır. İndirme, Blender üretimi için onay değildir.");
     }catch(error){if(ticket===request.current)setStatus(message(error));}
     finally{if(ticket===request.current)setBusy(false);}
   }
-  function save(){
-    if(!receipt)return;
+  function save(which:"plan"|"options"){
+    const bytes=which==="plan"?receipt?.bytes:receipt?.optionsBytes;
+    if(!bytes)return;
     clean();
-    objectURL.current=URL.createObjectURL(new Blob([receipt.bytes],{type:"application/json"}));
-    const a=document.createElement("a");a.href=objectURL.current;a.download="oyku-portreleri.json";a.click();
+    objectURL.current=URL.createObjectURL(new Blob([bytes],{type:"application/json"}));
+    const a=document.createElement("a");a.href=objectURL.current;
+    a.download=which==="plan"?"oyku-portreleri.json":"portre-uretim-secenekleri.json";
+    a.click();
   }
   return <div className="aura-portrait">
     <div className="aura-portrait-actions">
@@ -138,6 +145,11 @@ function PortraitStudio(){
                   aria-describedby="aura-gaze-help"/> Düzenlenebilir yatay bakış
               </label>
               <p id="aura-gaze-help">Yerel modelde sağa ve sola bakış denetimi ekler. Göz kapama ayrı kalır; buradaki çizim hareket etmez.</p>
+              <label className="aura-portrait-iris-choice">
+                <input type="checkbox" checked={browActors.includes(actor)} onChange={event=>toggleNativeFeature("browActors",event.target.checked)}
+                  aria-describedby="aura-brows-help"/> Düzenlenebilir kaş mimikleri
+              </label>
+              <p id="aura-brows-help">Yerel modelde her kaşa ayrı çatma ve kavis denetimi ekler. Model nötr açılır.</p>
               {current.surum===2&&<>
                 <label className="aura-portrait-iris-choice">
                   <input type="checkbox" checked={irisActors.includes(actor)} onChange={event=>toggleNativeFeature("irisActors",event.target.checked)}
@@ -152,6 +164,8 @@ function PortraitStudio(){
                 </select></label>
               </>}
             </fieldset>
+            {browActors.includes(actor)&&<PortraitBrowSketch key={actor} style={selected.kas}
+              hair={selected.sac_rengi} iris={selected.iris_rengi}/>}
             <button type="button" className="astral-pill" disabled={busy} onClick={()=>commit({...current,
               portreler:current.portreler.filter(row=>row.karakter!==actor)})}>Bu portreyi taslaktan kaldır</button>
           </>}
@@ -170,25 +184,34 @@ function PortraitStudio(){
           const row=map.get(item.id);
           return row?[<li key={item.id}>{item.name} · {HAIR_NAMES[row.sac]}{
             row.sac_dokusu&&row.sac_ayrimi?` · ${TEXTURE_NAMES[row.sac_dokusu]}, ${PART_NAMES[row.sac_ayrimi].toLowerCase()} ayrım, ${row.sac_hacmi} hacim, ${LOCK_COUNTS[row.sac_dokusu]} tutam`:""
-          }{irisActors.includes(item.id)?" · Ayrıntılı iris":""}{gazeActors.includes(item.id)?" · Düzenlenebilir yatay bakış":""}</li>]:[];
+          }{irisActors.includes(item.id)?" · Ayrıntılı iris":""}{gazeActors.includes(item.id)?" · Düzenlenebilir yatay bakış":""}{
+            browActors.includes(item.id)?" · Düzenlenebilir kaş mimikleri":""}</li>]:[];
         })}</ul>}
         <div className="aura-portrait-actions">
           <button className="astral-pill" type="button" disabled={!state.undo.length||busy} onClick={()=>recall(true)}>Geri al</button>
           <button className="astral-pill" type="button" disabled={!state.redo.length||busy} onClick={()=>recall(false)}>Yinele</button>
           <button className="astral-pill" type="button" disabled={!current.portreler.length||busy} onClick={()=>void review()}>Portre planını incele</button>
-          <button className="astral-pill" type="button" disabled={!receipt} onClick={save}>İncelenen portre planını indir</button>
+          <button className="astral-pill" type="button" disabled={!receipt} onClick={()=>save("plan")}>İncelenen portre planını indir</button>
         </div>
         <p role="status">{busy?"Yerel portre inceleniyor…":status}</p>
         {receipt&&<dl className="aura-portrait-digests"><dt>Öykü izi (SHA-256)</dt><dd data-portrait="story">{receipt.storySha}</dd>
           <dt>Portre izi (SHA-256)</dt><dd data-portrait="plan">{receipt.planSha}</dd></dl>}
-        {receipt&&(receipt.irisOptions||receipt.gazeOptions)&&<div className="aura-portrait-native-options">
+        {receipt&&(receipt.irisOptions||receipt.gazeOptions||receipt.browOptions)&&<div className="aura-portrait-native-options">
           {receipt.irisOptions&&<label>Yerel üretim için iris seçenekleri
             <textarea readOnly value={receipt.irisOptions} rows={2}/>
           </label>}
           {receipt.gazeOptions&&<label>Yerel üretim için bakış seçenekleri
             <textarea readOnly value={receipt.gazeOptions} rows={2}/>
           </label>}
-          <p>Bu seçenekler portre JSON’una yazılmaz. Yerel üretimde bu iki dosya izini ve seçenekleri birlikte kullan. Buradan üretim başlamaz.</p>
+          {receipt.browOptions&&<label>Yerel üretim için kaş seçenekleri
+            <textarea readOnly value={receipt.browOptions} rows={2}/>
+          </label>}
+          {receipt.optionsSha&&<>
+            <dl className="aura-portrait-digests"><dt>Üretim seçenekleri izi (SHA-256)</dt>
+              <dd data-portrait="options">{receipt.optionsSha}</dd></dl>
+            <button type="button" className="astral-pill" onClick={()=>save("options")}>Üretim seçeneklerini ayrı indir</button>
+          </>}
+          <p>Bu seçimler portre JSON’una yazılmaz. Yerel üretimde seçenek dosyasını ve ayrı onay izini ya da yukarıdaki tek tek seçenekleri kullan. Buradan üretim başlamaz.</p>
         </div>}
       </div>
     </>}

@@ -280,6 +280,16 @@ def read_package(folder):
                         fail("Bakış hedefleri doğrulanamadı: "+str(error))
                 else:
                     require(not has_gaze(doc), "Seçilmemiş karaktere bakış denetimi eklenmiş.")
+                from story_character_brows import has_brow_expression, inspect_brows
+                if "local_brow_expression" in row:
+                    from story_dialogue_glb import chunks
+                    try:
+                        _, brow_binary = chunks(raw)
+                        checked["brow_expression"] = inspect_brows(doc, brow_binary, nodes, rigs[0], row["local_brow_expression"])
+                    except (ValueError,TypeError,KeyError,IndexError) as error:
+                        fail("Kaş mimikleri doğrulanamadı: "+str(error))
+                else:
+                    require(not has_brow_expression(doc), "Seçilmemiş karaktere kaş mimiği eklenmiş.")
                 checked.update(bones=bones, clips=clips)
                 result["characters"].append(checked)
             else:
