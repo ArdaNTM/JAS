@@ -15,12 +15,14 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
   const [readinessBusy, setReadinessBusy] = useState(false);
   const [readinessError, setReadinessError] = useState(false);
   const [wakeConsent, setWakeConsent] = useState(false);
+  const [compactEndpoint, setCompactEndpoint] = useState(false);
   const wakeOption: false | "sherpa" | "transcript" = readiness?.sherpa_onnx.available ? "sherpa"
     : readiness?.full_duplex_available && !readiness.sherpa_onnx.enabled ? "transcript" : false;
   async function checkReadiness() {
     setReadinessBusy(true);
     setReadinessError(false);
     setWakeConsent(false);
+    setCompactEndpoint(false);
     try { setReadiness(await getVoiceReadiness()); }
     catch { setReadiness(null); setReadinessError(true); }
     finally { setReadinessBusy(false); }
@@ -51,9 +53,14 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
   function startAcousticConversation() {
     if (voice.active || voice.starting || !voice.eventConnected || conversationStartBlocked || replayActive
       || !outputEnabled || readiness?.local_acoustic_conversation_available !== true) return;
-    if (!window.confirm("Kulaklıkla kullan. Mikrofon bu oturumda yerelde açık kalır. Yalnız Hey AURA’dan sonra tamamlanan cümle sohbet olarak gönderilir; görev çalışmaz. Başlatılsın mı?")) return;
+    const explanation = compactEndpoint
+      ? " Hey AURA’dan sonra uyandırmanın tamamlanmasını bekle. Kısa, net cümlelerde AURA daha erken yanıt vermeye başlayabilir. Uzun duraklamalar konuşmayı bölebilir."
+      : "";
+    if (!window.confirm("Kulaklıkla kullan. Mikrofon bu oturumda yerelde açık kalır. Yalnız Hey AURA’dan sonra tamamlanan cümle sohbet olarak gönderilir; görev çalışmaz." + explanation + " Başlatılsın mı?")) return;
     setWakeConsent(false);
-    void voice.startAcousticConversation();
+    setCompactEndpoint(false);
+    if (compactEndpoint) void voice.startAcousticConversation(true);
+    else void voice.startAcousticConversation();
   }
 
   return (
@@ -132,6 +139,12 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
               : readiness.sherpa_onnx.enabled ? "Sherpa etkin ama model, lisans veya uyumlu paket eksik."
             : readiness.full_duplex_available ? "Sherpa kapalı; yerel Hey AURA (metin tabanlı) seçilebilir."
             : "Core ses oturumu hazır değil."}</p>
+          {readiness.local_acoustic_conversation_available === true && !voice.active && !voice.starting && outputEnabled &&
+            <label className="mt-2 flex gap-2">
+              <input type="checkbox" checked={compactEndpoint} onChange={event => setCompactEndpoint(event.currentTarget.checked)} />
+              <span>Konuşma sonunu daha erken algıla (bu oturumda dene).
+                Hey AURA’dan sonra ayrı söylediğin kısa, net cümleler için.</span>
+            </label>}
           {wakeOption !== false && !voice.active && <label className="mt-2 flex gap-2">
             <input type="checkbox" checked={wakeConsent} onChange={event => setWakeConsent(event.currentTarget.checked)} />
             {wakeOption === "transcript"
@@ -163,7 +176,7 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
           <summary className="cursor-pointer">Son sesli sohbet yanıtının süreleri</summary>
           <dl className="mt-2">
             {replyTiming.acoustic && <>
-              <dt>PCM'de konuşma sonunu ayıran sessizlik</dt><dd>{replyTiming.acoustic.quietTailMs} ms</dd>
+              <dt>PCM'de konuşma sonunu ayıran sessizlik</dt><dd>{replyTiming.acoustic.quietTailMs} ms{replyTiming.acoustic.endpointPolicy === "compact" ? " · deneysel algılama" : ""}</dd>
               <dt>Son PCM paketinden tanınan metne</dt><dd>{Math.round(replyTiming.acoustic.finalFrameToTranscriptMs)} ms</dd>
               {replyTiming.acoustic.transcriptToBrowserScheduleMs !== null && <>
                 <dt>Tanınan metinden ilk sesin tarayıcıya verilmesine</dt><dd>{Math.round(replyTiming.acoustic.transcriptToBrowserScheduleMs)} ms</dd>
