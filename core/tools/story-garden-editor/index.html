@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <title>AURA · Çatı Bahçesi</title>
+  <link rel="stylesheet" href="garden.css">
+  <script src="plan.js" defer></script>
+  <script src="editor.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="masthead">
+      <div><p class="eyebrow">AURA / ÖYKÜ STÜDYOSU</p><h1>Çatı bahçesi</h1>
+      <p class="subtle">Öykündeki çatıya bitkileri yerleştir, ölçülerini incele ve üretim planını indir.</p></div>
+      <p class="local">Yalnız bu cihazda</p>
+    </header>
+
+    <section class="files card" aria-label="Yerel kaynak dosyaları">
+      <div><h2>1. Öyküyü aç</h2><button id="pick-story-file" type="button" aria-describedby="story-name">Öykü dosyası seç</button><input id="story" type="file" accept=".json,application/json" hidden>
+      <p id="story-name" class="subtle">Henüz öykü açılmadı.</p></div>
+      <div><h2>2. Çatıyı seç</h2><label for="roof">Mekân</label><select id="roof" disabled><option value="">Önce öyküyü aç</option></select>
+      <p class="subtle">Yalnız öyküdeki çatılar listelenir.</p></div>
+      <div><h2>3. İsteğe bağlı</h2><button id="pick-garden-file" type="button" aria-describedby="garden-file-hint" disabled>Bahçe dosyası seç</button><input id="open-garden" type="file" accept=".json,application/json" hidden disabled>
+      <p id="garden-file-hint" class="subtle">Yeni bir bahçe de çizebilirsin.</p></div>
+    </section>
+
+    <div class="workspace">
+      <section class="card plan-view" aria-labelledby="plan-title">
+        <header class="plan-header">
+          <div><p class="eyebrow">ÜSTTEN GÖRÜNÜM · CM</p><h2 id="plan-title">Yerleşim</h2></div>
+          <div class="history"><button id="undo" type="button" disabled>Geri al</button><button id="redo" type="button" disabled>Yinele</button></div>
+        </header>
+        <p id="plan-hint" class="subtle">Bir yatağa tıklayarak bitki ekle. Bitkiyi sürükle veya seçip ok tuşlarıyla taşı. Shift + ok: 5 cm.</p>
+        <svg id="map" viewBox="0 0 760 304" role="group" aria-labelledby="plan-title" aria-describedby="plan-hint">
+          <defs><pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M 20 0 L 0 0 0 20" fill="none" stroke="#718974" stroke-opacity=".22"/></pattern></defs>
+          <g id="beds"></g><g id="plants"></g>
+        </svg>
+        <div class="map-actions">
+          <button type="button" id="add-left">Sol yatağa ekle</button>
+          <button type="button" id="add-right">Sağ yatağa ekle</button>
+          <label class="inline"><input id="irrigation" type="checkbox" checked> Sulama hattını göster</label>
+        </div>
+      </section>
+
+      <section class="card inspector" aria-labelledby="edit-title">
+        <p class="eyebrow" id="plant-count">0 / 12 BİTKİ</p><h2 id="edit-title">Bitki bilgileri</h2>
+        <label for="pick">Düzenlenecek bitki</label><select id="pick" disabled><option>Bitki seçilmedi</option></select>
+        <fieldset id="fields" disabled>
+          <legend class="sr">Seçili bitkiyi düzenle</legend>
+          <label for="pid">Kimlik</label><input id="pid" maxlength="32" autocomplete="off">
+          <div class="field-pair"><label>Yatak<select id="bed"><option value="sol">Sol yatak</option><option value="sag">Sağ yatak</option></select></label>
+          <label>Tür<select id="species"><option value="koku-otu">Koku otu</option><option value="al-yaprak">Al yaprak</option></select></label></div>
+          <div class="field-pair"><label>X (cm)<input id="px" type="number" step="any" min="-64" max="64"></label>
+          <label>Y (cm)<input id="py" type="number" step="any" min="20" max="60"></label></div>
+          <label>Boy (cm)<input id="height" type="number" step="any" min="16" max="54"></label>
+          <button id="remove" class="danger" type="button">Bitkiyi kaldır</button>
+        </fieldset>
+      </section>
+    </div>
+
+    <section class="card export" aria-label="Bahçe planını denetle ve indir">
+      <div><p class="eyebrow">ÜRETİM DOSYASI</p><h2>Planı denetle</h2>
+        <p class="subtle">İndirilen dosya Blender üretimi için taslaktır. Öykü ve bahçe onay izlerini üretim komutunda ayrıca kullan.</p>
+        <p id="message" aria-live="polite"></p><ul id="errors" aria-live="polite"></ul>
+      </div>
+      <div><button id="download" type="button" class="primary" disabled>Bahçe planını indir</button>
+      <details><summary>JSON önizlemesi</summary><pre id="preview"></pre></details></div>
+    </section>
+  </main>
+</body>
+</html>
