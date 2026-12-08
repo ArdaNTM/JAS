@@ -1,0 +1,295 @@
+"""Use real local TCP for the reviewed-model catalog, the Core route, and the warm request."""
+from __future__ import annotations
+
+import asyncio
+from contextlib import AsyncExitStack
+import json
+
+import httpx
+import pytest
+from fastapi import FastAPI, Request
+from fastapi.responses import Response, StreamingResponse
+
+from aura_core.application import speech_api
+from aura_core.application.api import create_api
+from aura_core.application.full_duplex_session import FullDuplexSessionManager
+from aura_core.application.installed_voice_model import InstalledVoiceModel
+from aura_core.config.backend import BackendConfig
+from aura_core.config.runtime import RuntimeConfig
+from test_live_voice_warmup import _serve
+
+_ALTERNATE = "deneme-turkce:0.6b"
+_DEFAULT = "varsayilan-yazili:latest"
+_DIGEST = "ef" * 32
+_KEYS = ("AURA_LIVE_VOICE_LOCAL_MODEL", "AURA_LIVE_VOICE_LOCAL_MODEL_SHA256")
+_HEADER = {"Authorization": "Bearer " + "t" * 40}
+_SESSIONS = "/api/speech/sessions"
+_STREAM = "/api/assistant/respond/stream"
+_CHAT = "Gizli yerel deneme metni"
+
+
+def model_row(**changed):
+    return {"name": _ALTERNATE, "model": _ALTERNATE, "size": 62_000, "digest": _DIGEST,
+            "details": {"format": "gguf"}, **changed}
+
+
+def configured(endpoint):
+    return InstalledVoiceModel.from_environment(dict(zip(_KEYS, (_ALTERNATE, _DIGEST))), endpoint)
+
+
+@pytest.mark.parametrize("endpoint", ["https://127.0.0.1:42", "http://example.invalid:42",
+    "http://x@127.0.0.1:42", "http://127.0.0.1:42/path", None])
+def test_model_requires_exact_local_stock_endpoint(endpoint):
+    assert not configured(endpoint).configured
+
+
+@pytest.mark.parametrize("name,sha", [
+    ("deneme-turkce", _DIGEST), ("deneme:cloud", _DIGEST), ("deneme:cloud-8b", _DIGEST),
+    ("registry.example/deneme:0.6b", _DIGEST), ("local:latest\n", _DIGEST),
+    ("türkçe:latest", _DIGEST), ("deneme:latest", "a" * 63),
+    ("deneme:latest", "u" * 64), ("deneme:latest", None), (None, _DIGEST),
+])
+def test_invalid_explicit_model_selection_stays_invalid(name, sha):
+    assert InstalledVoiceModel.from_environment({}, "http://localhost:42") is None
+    explicit = {key: value for key, value in zip(_KEYS, (name, sha)) if value is not None}
+    result = InstalledVoiceModel.from_environment(explicit, "http://localhost:42")
+    assert result is not None and not result.configured and result.model is None
+
+
+@pytest.mark.parametrize("catalog", [
+    {},
+    {"models": []},
+    {"models": [model_row(digest="aa"*32)]},
+    {"models": [model_row(model="diger:latest")]},
+    {"models": [model_row(name="baska:latest")]},
+    {"models": [model_row(), model_row()]},
+    {"models": [model_row(remote_model="ollama/model")]},
+    {"models": [model_row(remote_host="https://invalid.example")]},
+    {"models": [model_row(remote_host=None)]},
+    {"models": [model_row(details={"format": ""})]},
+    {"models": [model_row(size=True)]},
+    {"models": [model_row()] + [{}] * 256},
+])
+def test_catalog_never_accepts_an_alias_remote_duplicate_or_wrong_artifact(catalog):
+    model = configured("http://localhost:42")
+    assert model.base == "http://127.0.0.1:42"
+    assert model._matches({"models": [model_row(digest="sha256:" + _DIGEST)]})
+    assert not model._matches(catalog)
+
+
+class LocalStockProtocol:
+    def __init__(self):
+        self.api = FastAPI()
+        self.api.get("/api/tags")(self.catalog)
+        self.api.post("/api/chat")(self.chat)
+        self.api.get("/unexpected")(self.redirect_destination)
+        self.rows = [model_row()]
+        self.force_response = None
+        self.hit = []
+        self.prewarmed = asyncio.Event()
+        self.allocations = []
+        self.slow_check = False
+        self.reply_reached = asyncio.Event()
+        self.finish_reply = None
+
+    async def catalog(self, request: Request):
+        assert request.headers.get("authorization") is None
+        self.hit.append(("catalog",))
+        if self.slow_check:
+            await asyncio.sleep(.8)
+        return self.force_response or {"models": self.rows}
+
+    async def redirect_destination(self):
+        self.hit.append(("redirect-target",))
+        return {"models": [model_row()]}
+
+    async def chat(self, request: Request):
+        assert request.headers.get("authorization") is None
+        payload = await request.json()
+        self.hit.append(("chat", payload["model"], payload["messages"], payload.get("think")))
+        self.allocations.append((payload.get("options", {}).get("num_ctx"), payload.get("keep_alive")))
+
+        if not payload["messages"]:
+            self.prewarmed.set()
+            return {"done": True, "done_reason": "load"}
+
+        async def chunks():
+            yield b'{"message":{"content":"Hazirim."}}\n'
+            self.reply_reached.set()
+            if self.finish_reply is not None:
+                await self.finish_reply.wait()
+            yield b'{"done":true}\n'
+
+        return StreamingResponse(chunks(), media_type="application/x-ndjson")
+
+
+class IdleRecognizer:
+    async def consume_pcm(self, *args, **kwargs):
+        raise AssertionError("This test does not use a microphone")
+
+
+async def core_client(stack, service, *, transport=None):
+    provider = await stack.enter_async_context(_serve(service.api))
+    app = create_api(RuntimeConfig(runtime="ollama", model=_DEFAULT),
+                     backend_config=BackendConfig(endpoint=provider), transport=transport)
+    app.state.http_bearer_token = _HEADER["Authorization"].split()[-1]
+    app.state.http_principal_id = "local_owner"
+    app.state.speech_session_manager = FullDuplexSessionManager(
+        recognizer=IdleRecognizer(), synthesizer=object(), player=object(),
+    )
+    app.include_router(speech_api.router)
+    endpoint = await stack.enter_async_context(_serve(app))
+    return await stack.enter_async_context(httpx.AsyncClient(
+        base_url=endpoint, headers=_HEADER, trust_env=False, timeout=3,
+    ))
+
+
+async def request_turn(client, **flags):
+    response = await client.post(_STREAM, json={"message": _CHAT, "conversation_only": True, **flags})
+    assert response.status_code == 200
+    return [json.loads(row) for row in response.text.splitlines()]
+
+
+def env_profile(monkeypatch, *, warm=False):
+    monkeypatch.setenv(_KEYS[0], _ALTERNATE)
+    monkeypatch.setenv(_KEYS[1], _DIGEST)
+    monkeypatch.setenv("AURA_LIVE_VOICE_PREWARM", "1" if warm else "0")
+    monkeypatch.setenv("AURA_OLLAMA_FAST_RESPONSE", "0")
+    monkeypatch.setenv("AURA_CHAT_MEMORY_ENABLED", "0")
+    monkeypatch.setattr(speech_api, "_voice_readiness", lambda _: {"local_acoustic_conversation_available": True})
+
+
+def test_verified_voice_uses_a_dedicated_model_and_never_switches_a_written_turn(monkeypatch):
+    env_profile(monkeypatch, warm=True)
+
+    async def scenario():
+        service = LocalStockProtocol()
+        async with AsyncExitStack() as stack:
+            client = await core_client(stack, service)
+            diagnostics = await client.get("/api/speech/live-diagnostics")
+            assert diagnostics.status_code == 200 and service.hit == []
+            assert diagnostics.json()["local_model_profile"] == "verify_each_turn"
+            assert _ALTERNATE not in diagnostics.text and _DIGEST not in diagnostics.text
+            selection = {"session_id": "owner-acoustic", "acoustic_chat": True}
+            assert (await client.post(_SESSIONS, json=selection)).status_code == 409
+            assert not service.hit
+            created = await client.post(_SESSIONS, json={**selection, "confirmed": True})
+            assert created.status_code == 200 and created.json()["acoustic_chat"] is True
+            await asyncio.wait_for(service.prewarmed.wait(), 1)
+            assert service.hit == [("catalog",), ("catalog",), ("chat", _ALTERNATE, [], None)]
+            assert (await request_turn(client, live_voice=True))[-1]["model"] == _ALTERNATE
+            assert service.hit[-2] == ("catalog",)
+            assert service.hit[-1][1] == _ALTERNATE
+            assert service.hit[-1][2][-1] == {"role": "user", "content": _CHAT}
+            assert service.hit[-1][3] is False
+            assert service.allocations == [(4096, "5m"), (4096, "5m")]
+
+            # Never reuse a previous manifest result after the local model tag changes.
+            service.rows[0] = model_row(digest="aa"*32)
+            assert await request_turn(client, live_voice=True) == [{"error": "live_voice_model_unverified"}]
+            assert service.hit[-1] == ("catalog",)
+            assert (await request_turn(client))[-1]["model"] == _DEFAULT
+            assert service.hit[-1][1] == _DEFAULT and service.hit[-1][3] is None
+            assert service.allocations[-1] == (None, None)
+            diag = (await client.get("/api/speech/live-diagnostics")).json()["turns"]
+            assert diag["outcomes"]["model_unverified"] == 1
+            assert diag["provider_to_visible_text"]["samples"] == 1
+            assert not any(private in json.dumps(diag) for private in (_ALTERNATE, _DIGEST, _CHAT))
+            assert (await client.delete(f"{_SESSIONS}/owner-acoustic")).status_code == 200
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("fault", ["redirect", "gzip", "large", "duplicate_fields", "slow", "missing", "remote"])
+def test_failed_catalog_cannot_start_microphone_prewarm_or_call_any_chat_model(monkeypatch, fault):
+    env_profile(monkeypatch, warm=True)
+
+    async def scenario():
+        service = LocalStockProtocol()
+        if fault == "redirect":
+            service.force_response = Response(status_code=307, headers={"Location": "/unexpected"})
+        elif fault == "gzip":
+            service.force_response = Response(b"compressed", headers={"Content-Encoding": "gzip"})
+        elif fault == "large":
+            service.force_response = Response(b"A" * (256*1024+1))
+        elif fault == "duplicate_fields":
+            service.force_response = Response('{"models": [], "models": [' + json.dumps(model_row()) + ']}')
+        elif fault == "slow":
+            service.slow_check = True
+        elif fault == "missing":
+            service.rows = []
+        elif fault == "remote":
+            service.rows = [model_row(remote_host="https://invalid.example")]
+
+        async with AsyncExitStack() as stack:
+            client = await core_client(stack, service)
+            session = {"session_id": "explicit-user", "confirmed": True, "acoustic_chat": True}
+            result = await client.post(_SESSIONS, json=session)
+            assert result.status_code == 409
+            assert result.json()["detail"]["code"] == "live_voice_model_unverified"
+            assert "mikrofon açılmadı" in result.json()["detail"]["message"]
+            assert await request_turn(client, live_voice=True) == [{"error": "live_voice_model_unverified"}]
+            assert service.hit == [("catalog",), ("catalog",)]
+            assert not service.prewarmed.is_set() and not service.allocations
+
+    asyncio.run(scenario())
+
+
+def test_unpaired_env_or_injected_transport_cannot_fall_back_to_default(monkeypatch):
+    class Injected:
+        def post_stream_json(self, *_args, **_kwargs):
+            raise AssertionError("Unverified alternate profile must not call injected inference")
+
+    async def scenario():
+        service = LocalStockProtocol()
+        for broken_pair, injected in ((True, False), (False, True)):
+            env_profile(monkeypatch)
+            if broken_pair:
+                monkeypatch.delenv(_KEYS[1])
+            async with AsyncExitStack() as stack:
+                client = await core_client(stack, service, transport=Injected() if injected else None)
+                assert await request_turn(client, live_voice=True) == [{"error": "live_voice_model_unverified"}]
+                assert not service.hit
+
+    asyncio.run(scenario())
+
+
+def test_waiting_turn_checks_the_catalog_after_its_own_admission_not_before(monkeypatch):
+    env_profile(monkeypatch)
+
+    async def scenario():
+        service = LocalStockProtocol()
+        release = service.finish_reply = asyncio.Event()
+        async with AsyncExitStack() as stack:
+            client = await core_client(stack, service)
+            active = queued = None
+            try:
+                active = asyncio.create_task(request_turn(client, live_voice=True))
+                await asyncio.wait_for(service.reply_reached.wait(), 1)
+                queued = asyncio.create_task(request_turn(client, live_voice=True))
+                async with asyncio.timeout(.7):
+                    while True:
+                        observed = (await client.get("/api/speech/live-diagnostics")).json()["turns"]
+                        if observed["waiting"]:
+                            break
+                        await asyncio.sleep(.005)
+                # A queued utterance cannot pre-validate the soon-to-be old
+                # model or force a separate provider call while another turn runs.
+                assert [hit[0] for hit in service.hit] == ["catalog", "chat"]
+                service.rows = [model_row(remote_model="old-tag-is-now-remote")]
+                release.set()
+                assert (await active)[-1]["model"] == _ALTERNATE
+                assert await queued == [{"error": "live_voice_model_unverified"}]
+                assert [hit[0] for hit in service.hit] == ["catalog", "chat", "catalog"]
+
+                # Restoring the same approved manifest permits a fresh turn
+                # without changing UI history or the written model.
+                service.rows = [model_row()]
+                assert (await request_turn(client, live_voice=True))[-1]["model"] == _ALTERNATE
+                assert [hit[0] for hit in service.hit] == ["catalog", "chat", "catalog", "catalog", "chat"]
+            finally:
+                release.set()
+                await asyncio.gather(*(task for task in (active, queued) if task is not None),
+                                     return_exceptions=True)
+
+    asyncio.run(scenario())

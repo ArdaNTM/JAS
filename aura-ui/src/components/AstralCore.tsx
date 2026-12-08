@@ -317,7 +317,8 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
         {docked ? <SovereignEmblem shape={shape} /> : <button ref={toggle} type="button" className="crest-toggle"
           aria-label="AURA kısayolları" aria-describedby={linksID + "-hint"} aria-expanded={linksOpen} aria-controls={linksID}
           onFocus={event => hint.focus(event.currentTarget)} onBlur={hint.blur}
-          onPointerEnter={event => hint.hover(event.pointerType)} onPointerLeave={hint.unhover}
+          onPointerEnter={event => hint.hover(event.pointerType, event.clientX, event.clientY)}
+          onPointerLeave={event => hint.unhover(event.pointerType, event.clientX, event.clientY)}
           onClick={() => setSurface(current => current === "closed" ? "links" : "closed")}>
           <SovereignEmblem shape={shape} />
           <span className="crest-touch-caption" aria-hidden="true">
@@ -325,11 +326,14 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
             <svg viewBox="0 0 12 12" focusable="false"><path d="m3 4.5 3 3 3-3" /></svg>
           </span>
           <span id={linksID + "-hint"} className="crest-activation-description">Yazı, ses ayarları, amblem durumları ve görünüm</span>
-          <span ref={hint.ref} className="crest-activation-hint" aria-hidden="true">
-            <span className="crest-hint-full">Yazı, ses ayarları, amblem durumları ve görünüm</span>
-            <span className="crest-hint-compact">Kısayolları aç</span>
-          </span>
         </button>}
+        {!docked && <span ref={hint.ref} className="crest-activation-hint" aria-hidden="true"
+          onPointerEnter={event => hint.hold(event.pointerType, event.clientX, event.clientY)}
+          onPointerLeave={event => hint.unhover(event.pointerType, event.clientX, event.clientY)}
+          onPointerDown={event => event.preventDefault()}>
+          <span className="crest-hint-full">Yazı, ses ayarları, amblem durumları ve görünüm</span>
+          <span className="crest-hint-compact">Kısayolları aç</span>
+        </span>}
         <div ref={label} className="crest-label" role="status" aria-atomic="true">
           <AstralSignalMark mode={presence.mode} />
           <span className="crest-status-copy">

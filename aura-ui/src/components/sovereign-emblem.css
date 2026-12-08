@@ -109,6 +109,9 @@
 }
 .astral-nucleus .crest-activation-hint > span { color:inherit; font:inherit; letter-spacing:inherit; }
 .astral-nucleus .crest-activation-hint[data-hint-ready=true] { visibility:visible; }
+.astral-nucleus .crest-activation-hint[data-hint-ready=true][data-hint-interactive=true] {
+  pointer-events:auto; cursor:default;
+}
 .crest-hint-compact, [data-hint-compact=true] .crest-hint-full { display:none; }
 [data-hint-compact=true] .crest-hint-compact { display:inline; }
 @media (forced-colors:active) {

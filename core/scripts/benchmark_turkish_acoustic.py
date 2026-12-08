@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 from array import array
 import base64
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 import http.client
@@ -11,6 +12,8 @@ from io import BytesIO
 import json
 import math
 import os
+from pathlib import Path
+import stat
 from statistics import median
 import sys
 import time
@@ -40,6 +43,10 @@ _LIVE_POSITIVE = (
     "Mavi rengi bir cümleyle tarif eder misin?",
 )
 _EVENT_LINE_MAX = 16_002_000
+_OWNER_CLIP_IDS = ("uyandir", "yalniz-ad", "ad-gecen-sohbet", "ortam", "istek-bir", "istek-iki")
+_MAX_CLIP_DURATION_SECONDS = 5
+_MAX_CLIP_BYTES = 48_000 * 2 * _MAX_CLIP_DURATION_SECONDS + 4_096
+
 
 
 def _require_profile(client, *, live_reply: bool = False) -> None:
@@ -92,7 +99,68 @@ def _resampled_fixture(payload: dict) -> tuple[list[str], int]:
     ], content_blocks
 
 
-def _segment(client, session: str, fixture: tuple[list[str], int], *, pace: bool) -> dict:
+def _read_owner_clip(path: Path) -> bytes:
+    # Selected files are static local inputs, never directories, devices or
+    # streams. Bound reads even if a file changes after the initial check.
+    before = path.lstat()
+    if not stat.S_ISREG(before.st_mode) or not 1 <= before.st_size <= _MAX_CLIP_BYTES:
+        raise BenchmarkError("Ölçüm için normal ve en fazla beş saniyelik bir WAV dosyası seç.")
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) |
+                        getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
+    with os.fdopen(fd, "rb") as source:
+        after = os.fstat(source.fileno())
+        if not stat.S_ISREG(after.st_mode) or not os.path.samestat(before, after):
+            raise BenchmarkError("Seçilen WAV dosyası açılırken değişti.")
+        data = source.read(_MAX_CLIP_BYTES + 1)
+    if len(data) != after.st_size or data[:4] != b"RIFF" or len(data) < 44 or data[8:12] != b"WAVE":
+        raise BenchmarkError("Seçilen dosya geçerli bir WAV değil.")
+    if len(data) > _MAX_CLIP_BYTES or int.from_bytes(data[4:8], "little") + 8 != len(data):
+        raise BenchmarkError("Seçilen WAV boyutu bildirilen uzunluktan farklı.")
+    return data
+
+
+def prepare_owner_clips(choices: list[str], *, live_reply: bool) -> dict[str, tuple[list[str], int]]:
+    """Read each specifically approved WAV once; keep content off stdout/disk.
+
+    The caller attests that the source is permitted. This checks format and
+    distinct audio, not who spoke, the license, speech endings, or consent.
+    """
+    sources: dict[str, Path] = {}
+    for value in choices:
+        id_, separator, path = value.partition("=")
+        if not separator or id_ not in _OWNER_CLIP_IDS or id_ in sources or not path.strip() or "\0" in path:
+            raise BenchmarkError("Altı ölçüm kaydını, her örnek kimliği için bir dosya olacak şekilde seç.")
+        sources[id_] = Path(path)
+    if tuple(sorted(sources)) != tuple(sorted(_OWNER_CLIP_IDS)):
+        raise BenchmarkError("Altı sabit örneğin WAV dosyalarının hepsi seçilmeli.")
+    result = {}
+    fingerprints = set()
+    captions = (_WAKE, *_NEGATIVE, *(_LIVE_POSITIVE if live_reply else _POSITIVE))
+    for id_, caption in zip(_OWNER_CLIP_IDS, captions, strict=True):
+        try:
+            raw = _read_owner_clip(sources[id_])
+            with wave.open(BytesIO(raw), "rb") as wav:
+                if (wav.getnchannels() != 1 or wav.getsampwidth() != 2
+                        or not 16_000 <= wav.getframerate() <= 48_000
+                        or not 0 < wav.getnframes() <= wav.getframerate() * _MAX_CLIP_DURATION_SECONDS):
+                    raise BenchmarkError("16-bit, 16–48 kHz, tek kanallı PCM WAV gerekir.")
+                payload = wav.readframes(wav.getnframes())
+                if len(payload) != wav.getnframes() * 2:
+                    raise BenchmarkError("WAV örnek sayısı bildirilen uzunluktan farklı.")
+                digest = hashlib.sha256(wav.getframerate().to_bytes(4, "little") + payload).digest()
+            if digest in fingerprints:
+                raise BenchmarkError("Her örnek için ayrı bir ses kaydı seç.")
+            fingerprints.add(digest)
+            result[caption] = _resampled_fixture({"mime_type": "audio/wav",
+                "audio_base64": base64.b64encode(raw).decode("ascii")})
+        except (OSError, EOFError, ValueError, wave.Error):
+            # Do not echo approved paths/audio or operating-system diagnostics.
+            raise BenchmarkError("Seçilen WAV dosyası okunamadı veya ölçüme uygun değil.") from None
+    return result
+
+
+def _segment(client, session: str, fixture: tuple[list[str], int], *, pace: bool,
+             confirmed_acoustic: bool = False) -> dict:
     blocks, content_blocks = fixture
     started = time.monotonic()
     tail_started = None
@@ -117,6 +185,7 @@ def _segment(client, session: str, fixture: tuple[list[str], int], *, pace: bool
         end = i == len(blocks) - 1
         result = client.reply(f"{_SPEECH}/sessions/pcm", {
             "session_id": session, "pcm_base64": block, "end": end,
+            **({"confirmed": True} if confirmed_acoustic else {}),
         })
         received = time.monotonic()
         if result.get("session_id") != session or result.get("complete") is not end:
@@ -242,7 +311,9 @@ def _live_reply(client, source, session_id: str, text: str, final_at: float, sel
 
 def _row(client, fixture, expected, wake, *, pace, live_reply=False, select=None):
     with _opened_session(client, live_reply=live_reply and expected is not None) as (session, open_ms):
-        first = _segment(client, session, wake if expected else fixture, pace=pace)
+        authorized_acoustic = live_reply and expected is not None
+        first = _segment(client, session, wake if expected else fixture, pace=pace,
+                         confirmed_acoustic=authorized_acoustic)
         first_final = first.pop("final")
         expected_wake = expected is not None
         wake_observed = first["wake_ack_ms_from_segment_send"] is not None
@@ -258,7 +329,7 @@ def _row(client, fixture, expected, wake, *, pace, live_reply=False, select=None
         elif not expected_wake and (wake_observed or first["armed_at_end"]):
             failures.append("false_wake")
         if expected is not None and not failures:
-            command = _segment(client, session, fixture, pace=pace)
+            command = _segment(client, session, fixture, pace=pace, confirmed_acoustic=authorized_acoustic)
             final_at = time.monotonic()
             text = command.pop("final")
             words = edit_count(expected, text)
@@ -288,18 +359,24 @@ def _row(client, fixture, expected, wake, *, pace, live_reply=False, select=None
         return row
 
 
-def run(client, repeats: int, *, pace: bool = True, live_reply: bool = False, select=None) -> dict:
+def run(client, repeats: int, *, pace: bool = True, live_reply: bool = False, select=None,
+        owner_clip_paths: list[str] | None = None) -> dict:
     if live_reply and select is None:
         with exact_browser_selector(native_live_brief=True) as shared_select:
-            return run(client, repeats, pace=pace, live_reply=True, select=shared_select)
+            return run(client, repeats, pace=pace, live_reply=True, select=shared_select,
+                       owner_clip_paths=owner_clip_paths)
     _require_profile(client, live_reply=live_reply)
     positives = _LIVE_POSITIVE if live_reply else _POSITIVE
     phrases = (_WAKE, *_NEGATIVE, *positives)
     # Obtain an isolated session *before* fixture synthesis. If another
     # capture is active, never use its provider queue and never close it.
-    with _opened_session(client) as (_, fixture_preparation_session_ms):
-        encoded = {phrase: _resampled_fixture(client.reply(f"{_SPEECH}/synthesize", {"text": phrase}))
-                   for phrase in phrases}
+    fixture_preparation_session_ms = None
+    if owner_clip_paths is None:
+        with _opened_session(client) as (_, fixture_preparation_session_ms):
+            encoded = {phrase: _resampled_fixture(client.reply(f"{_SPEECH}/synthesize", {"text": phrase}))
+                       for phrase in phrases}
+    else:
+        encoded = prepare_owner_clips(owner_clip_paths, live_reply=live_reply)
     rows = []
     for pass_number in range(1, repeats + 1):
         for i, phrase in enumerate((*_NEGATIVE, *positives), start=1):
@@ -314,8 +391,14 @@ def run(client, repeats: int, *, pace: bool = True, live_reply: bool = False, se
         return {"p50": median(values), "p95_nearest_rank": sorted(values)[math.ceil(len(values) * .95) - 1]}
 
     return {
-        "schema_version": 3 if live_reply else 1, "machine": metadata(), "paced_by_100ms_input_clock": pace,
-        "profile": "nemotron-tr", "fixture_type": "fixed_synthetic_antalia_only",
+        "schema_version": 4 if owner_clip_paths is not None else (3 if live_reply else 1),
+        "machine": metadata(), "paced_by_100ms_input_clock": pace, "profile": "nemotron-tr",
+        "fixture_type": ("explicit_owner_selected_wav_files"
+                         if owner_clip_paths is not None else "fixed_synthetic_antalia_only"),
+        **({"speaker_identity_verified": False, "actual_utterance_offset_measured": False,
+            "timing_reference": "first_padded_tail_block_after_complete_file_input",
+            "source_clips_reported_or_persisted_by_harness": False,
+            "local_core_replay_not_live_microphone": True} if owner_clip_paths is not None else {}),
         "fixture_preparation_session_ms": fixture_preparation_session_ms,
         "speaker_first_audible_measured": False, "microphone_opened": False,
         "llm_called": any("reply_stage" in row for row in rows),
@@ -346,18 +429,34 @@ def run(client, repeats: int, *, pace: bool = True, live_reply: bool = False, se
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base", required=True, help="Ör. http://127.0.0.1:18132")
+    parser.add_argument("--base", help="Ör. http://127.0.0.1:18132")
     parser.add_argument("--repeats", type=int, default=3, choices=range(1, 6), metavar="1..5")
     parser.add_argument("--after-approved-runtime-review", action="store_true",
                         help="Yalnız bağımsız çalışma zamanı ve ağ incelemesi tamamlandıktan sonra.")
     parser.add_argument("--live-reply", action="store_true",
                         help="Uyandırma ve tanımadan ilk doğrulanmış WAV teslimine kadar ölç.")
+    parser.add_argument("--onayli-ses", action="append", metavar="KIMLIK=DOSYA",
+                        help="İsteğe bağlı: yalnız dinletme izni olan yerel dosyalar. Altısının da yolunu ayrı ayrı ver: "
+                             + ", ".join(_OWNER_CLIP_IDS))
+    parser.add_argument("--seslerin-kullanimini-onayliyorum", action="store_true",
+                        help="Yalnız bu altı kayıt için: sesleri yerel AURA'ya tanıma amacıyla dinlet.")
+    parser.add_argument("--ornek-cumleleri-goster", action="store_true",
+                        help="Kayıt kimliklerini ve sabit Türkçe örnek cümleleri göster; AURA'ya bağlanmaz.")
     args = parser.parse_args()
+    if args.ornek_cumleleri_goster:
+        print(json.dumps(dict(zip(_OWNER_CLIP_IDS,
+            (_WAKE, *_NEGATIVE, *(_LIVE_POSITIVE if args.live_reply else _POSITIVE)), strict=True)),
+            ensure_ascii=False, indent=2))
+        return 0
+    if bool(args.onayli_ses) != args.seslerin_kullanimini_onayliyorum:
+        parser.error("Seçilen WAV kayıtları için ayrı kullanım onayı gerekir; hiçbir kayıt açılmadı.")
+    if not args.base:
+        parser.error("Yerel AURA adresini --base ile ver.")
     if not args.after_approved_runtime_review:
         parser.error("Önce bağımsız çalışma zamanı ve ağ güvenliği incelemesi gerekli; hiçbir istek yapılmadı.")
     try:
         http = LoopbackClient(args.base, os.environ.get("AURA_API_BEARER_TOKEN", ""), timeout=20)
-        report = run(http, args.repeats, live_reply=args.live_reply)
+        report = run(http, args.repeats, live_reply=args.live_reply, owner_clip_paths=args.onayli_ses)
     except (BenchmarkError, BrowserSelectionError, OSError, ValueError, wave.Error, http.client.HTTPException) as exc:
         # Never echo third-party exceptions or audio/text content.
         print(str(exc) if isinstance(exc, (BenchmarkError, BrowserSelectionError)) else "Yerel akustik ölçüm tamamlanamadı.", file=sys.stderr)

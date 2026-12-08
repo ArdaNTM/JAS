@@ -290,6 +290,16 @@ def read_package(folder):
                         fail("Kaş mimikleri doğrulanamadı: "+str(error))
                 else:
                     require(not has_brow_expression(doc), "Seçilmemiş karaktere kaş mimiği eklenmiş.")
+                from story_character_lids import has_lid_expression, inspect_lids
+                if "local_lid_expression" in row:
+                    from story_dialogue_glb import chunks
+                    try:
+                        _, lid_binary = chunks(raw)
+                        checked["lid_expression"] = inspect_lids(doc, lid_binary, nodes, rigs[0], row["local_lid_expression"])
+                    except (ValueError,TypeError,KeyError,IndexError) as error:
+                        fail("Göz açıklığı doğrulanamadı: "+str(error))
+                else:
+                    require(not has_lid_expression(doc), "Seçilmemiş karaktere göz açıklığı eklenmiş.")
                 checked.update(bones=bones, clips=clips)
                 result["characters"].append(checked)
             else:

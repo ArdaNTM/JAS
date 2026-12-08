@@ -29,7 +29,7 @@ for (const [width, height, touch] of [[390, 760, true], [568, 320, false]]) {
     const cdp = await page.context().newCDPSession(page);
     const crest = page.getByRole("button", { name: "AURA kısayolları", exact: true });
     const caption = crest.locator(".crest-touch-caption");
-    const help = crest.locator(".crest-activation-hint");
+    const help = page.locator(".crest-activation-hint");
     const description = crest.locator(".crest-activation-description");
     const status = page.locator(".crest-label");
     const primary = status.locator(".crest-status-primary");
@@ -81,7 +81,12 @@ for (const [width, height, touch] of [[390, 760, true], [568, 320, false]]) {
     assert.equal(await crest.getAttribute("aria-describedby"), await description.getAttribute("id"));
     assert.match(await description.innerText(), /Yazı, ses ayarları, amblem durumları ve görünüm/);
     assert.equal(await help.getAttribute("aria-hidden"), "true");
-    if (width === 568) assert.equal(await help.getAttribute("data-hint-compact"), "true");
+    if (width === 568) {
+      assert.equal(await help.getAttribute("data-hint-compact"), "true");
+      assert.equal(await help.getAttribute("data-hint-interactive"), "false");
+      assert.equal(await help.evaluate(el => getComputedStyle(el).pointerEvents), "none",
+        "the overlap-safe keyboard hint cannot take the crest's hit area");
+    }
     await page.keyboard.press("Escape");
     assert.equal(await help.isVisible(), false);
     assert.equal(await crest.evaluate(el => document.activeElement === el), true);

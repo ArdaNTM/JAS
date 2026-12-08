@@ -235,7 +235,7 @@ try {
     } else {
       await device.keyboard.press('Tab');
       await crestButton.focus();
-      const hint = crestButton.locator('.crest-activation-hint');
+      const hint = device.locator('.crest-activation-hint');
       await device.waitForFunction(el=>getComputedStyle(el).visibility==='visible',await hint.elementHandle());
       await device.keyboard.press('Enter');
       assert.equal(await crestButton.getAttribute('aria-expanded'),'true');

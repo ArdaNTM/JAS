@@ -332,3 +332,103 @@ def test_cold_selector_readiness_has_separate_deadline_from_speech_selection(mon
     with selector.exact_browser_selector() as select:
         with pytest.raises(selector.BrowserSelectionError, match="zamanında yanıt vermedi"):
             select("Evet.", done=True)
+
+
+def _selected_wavs(tmp_path, *, live_reply):
+    # Constant sample amplitudes identify synthetic fixture roles. This test
+    # never claims a recorded Turkish speaker or actual acoustic accuracy.
+    assert live_reply in (True, False)
+    amplitudes = [22000, 3800, 4000, 4200, 11000, 15500]
+    choices = []
+    for key, level in zip(bench._OWNER_CLIP_IDS, amplitudes, strict=True):
+        path = tmp_path / f"private-file-name-{key}.wav"
+        path.write_bytes(base64.b64decode(_wave(level)["audio_base64"]))
+        choices.append(f"{key}={path}")
+    return choices
+
+
+def test_selected_wavs_use_real_loopback_session_and_never_request_fixture_synthesis(monkeypatch, tmp_path):
+    choices = _selected_wavs(tmp_path, live_reply=True)
+    with _server(monkeypatch, live="brief") as (client, observed, app):
+        requested = []
+        reply = client.reply
+
+        def record(path, *args, **kwargs):
+            requested.append((path, args[0] if args else None))
+            return reply(path, *args, **kwargs)
+
+        client.reply = record
+        report = bench.run(client, 1, pace=False, live_reply=True, owner_clip_paths=list(reversed(choices)))
+        assert not any(path == "/api/speech/synthesize" for path, _ in requested)
+        pcm = [body for path, body in requested if path == "/api/speech/sessions/pcm"]
+        assert pcm and {body.get("confirmed") for body in pcm} == {None, True}
+        assert sum(item[0] == "closed" for item in observed) == 5
+        assert app.state.speech_session_manager.snapshot().state == "idle"
+    assert report["schema_version"] == 4 and report["failed_trials"] == 0
+    assert report["fixture_preparation_session_ms"] is None
+    assert report["llm_called"] and report["local_core_replay_not_live_microphone"]
+    assert report["timing_reference"] == "first_padded_tail_block_after_complete_file_input"
+    assert all(report[key] is False for key in ("speaker_first_audible_measured", "microphone_opened",
+        "speaker_identity_verified", "actual_utterance_offset_measured", "source_clips_reported_or_persisted_by_harness"))
+    serialized = json.dumps(report, ensure_ascii=False)
+    assert not any(private in serialized for private in (
+        str(tmp_path), "private-file-name-", "audio_base64", *bench._LIVE_POSITIVE, *bench._NEGATIVE, bench._WAKE,
+    ))
+
+
+@pytest.mark.parametrize("kind", ["missing_id", "duplicate_id", "same_clip", "bad_riff", "invalid_channel",
+    "too_long", "extra_after_riff", "directory", "silent"])
+def test_selected_wav_validation_rejects_bad_inputs_without_leaking_paths(tmp_path, kind):
+    choices = _selected_wavs(tmp_path, live_reply=False)
+    path = Path(choices[-1].split("=", 1)[1])
+    if kind == "missing_id":
+        choices.pop()
+    elif kind == "duplicate_id":
+        choices[-1] = choices[0]
+    elif kind == "same_clip":
+        path.write_bytes(Path(choices[0].split("=", 1)[1]).read_bytes())
+    elif kind == "bad_riff":
+        path.write_bytes(b"not-a-wav")
+    elif kind == "invalid_channel":
+        with wave.open(str(path), "wb") as target:
+            target.setparams((2, 2, 16000, 0, "NONE", "not compressed"))
+            target.writeframes(b"\x00\x40" * 800)
+    elif kind == "too_long":
+        path.write_bytes(b"0" * (bench._MAX_CLIP_BYTES + 1))
+    elif kind == "extra_after_riff":
+        path.write_bytes(path.read_bytes() + b"hidden payload")
+    elif kind == "directory":
+        path.unlink()
+        path.mkdir()
+    elif kind == "silent":
+        path.write_bytes(base64.b64decode(_wave(0)["audio_base64"]))
+    with pytest.raises(bench.BenchmarkError) as caught:
+        bench.prepare_owner_clips(choices, live_reply=False)
+    assert "private-file-name" not in str(caught.value)
+    assert str(tmp_path) not in str(caught.value)
+
+
+def test_clip_symlink_is_not_followed(tmp_path):
+    choices = _selected_wavs(tmp_path, live_reply=False)
+    path = Path(choices[0].split("=", 1)[1])
+    target = tmp_path / "not-approved.wav"
+    path.rename(target)
+    try:
+        path.symlink_to(target)
+    except OSError:
+        pytest.skip("symlink creation unavailable")
+    with pytest.raises(bench.BenchmarkError, match="normal"):
+        bench.prepare_owner_clips(choices, live_reply=False)
+
+
+def test_cli_reference_labels_need_no_core_and_replay_needs_separate_recording_approval():
+    prefix = [sys.executable, str(Path(bench.__file__))]
+    labels = subprocess.run([*prefix, "--ornek-cumleleri-goster", "--live-reply"], capture_output=True,
+        encoding="utf-8", timeout=5, check=True)
+    shown = json.loads(labels.stdout)
+    assert list(shown) == list(bench._OWNER_CLIP_IDS)
+    assert shown["istek-bir"] == bench._LIVE_POSITIVE[0]
+    denied = subprocess.run([*prefix, "--base", "http://127.0.0.1:1", "--after-approved-runtime-review",
+        "--onayli-ses", "uyandir=private-file-name.wav"], capture_output=True, encoding="utf-8", timeout=5)
+    assert denied.returncode == 2 and "ayrı kullanım onayı gerekir" in denied.stderr
+    assert not denied.stdout and "private-file-name" not in denied.stderr

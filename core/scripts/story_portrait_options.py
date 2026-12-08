@@ -7,8 +7,10 @@ from pathlib import Path
 from story_costume_plan import ID, SHA, decode
 
 MAX_BYTES = 4096
-KEYS = ("ayrintili_iris", "yatay_bakis", "kas_mimigi")
-FIELDS = {"surum", "oyku_sha256", "portre_sha256", *KEYS}
+SELECTIONS_V1 = ("ayrintili_iris", "yatay_bakis", "kas_mimigi")
+SELECTIONS_V2 = (*SELECTIONS_V1, "goz_ifadesi")
+RECEIPT_VERSIONS = {1: SELECTIONS_V1, 2: SELECTIONS_V2}
+BINDINGS = {"surum", "oyku_sha256", "portre_sha256"}
 
 
 def read_portrait_options(path: Path, portrait: dict, *, story_sha: str,
@@ -24,14 +26,18 @@ def read_portrait_options(path: Path, portrait: dict, *, story_sha: str,
         job = decode(raw)
     except ValueError as exc:
         raise ValueError(str(exc).replace("Kıyafet", "Portre seçenekleri")) from None
-    if type(job) is not dict or set(job) != FIELDS or type(job["surum"]) is not int or job["surum"] != 1:
-        raise ValueError("Portre seçenekleri yalnız desteklenen Sürüm 1 alanlarını içermeli.")
+    version = job.get("surum") if type(job) is dict else None
+    if type(version) is not int or version not in RECEIPT_VERSIONS:
+        raise ValueError("Portre seçeneklerinde Sürüm 1 veya Sürüm 2 kullan.")
+    groups = RECEIPT_VERSIONS[version]
+    if set(job) != BINDINGS.union(groups):
+        raise ValueError("Portre seçenekleri yalnız desteklenen Sürüm 1 veya Sürüm 2 alanlarını içermeli.")
     for key, expected in (("oyku_sha256", story_sha), ("portre_sha256", portrait_sha)):
         if type(job[key]) is not str or not SHA.fullmatch(job[key]) or job[key] != expected:
             raise ValueError("Portre seçenekleri başka bir öyküye veya portre planına ait.")
     authored = {row["karakter"] for row in portrait["portreler"]}
     ordered = {}
-    for key in KEYS:
+    for key in groups:
         ids = job[key]
         if (type(ids) is not list or len(ids) > 10
                 or any(type(actor) is not str or not ID.fullmatch(actor) or actor not in authored for actor in ids)
@@ -40,6 +46,8 @@ def read_portrait_options(path: Path, portrait: dict, *, story_sha: str,
         ordered[key] = tuple(row["karakter"] for row in portrait["portreler"] if row["karakter"] in ids)
     if not any(ordered.values()):
         raise ValueError("Portre seçeneklerinde en az bir karakter seç.")
+    if version == 2 and not ordered["goz_ifadesi"]:
+        raise ValueError("Sürüm 2 seçeneklerinde göz açıklığı için en az bir karakter seç.")
     if ordered["ayrintili_iris"] and portrait["surum"] != 2:
         raise ValueError("Ayrıntılı iris seçimleri Sürüm 2 portre planı gerektirir.")
-    return {"surum": 1, "oyku_sha256": story_sha, "portre_sha256": portrait_sha, **ordered}, actual
+    return {"surum": version, "oyku_sha256": story_sha, "portre_sha256": portrait_sha, **ordered}, actual
