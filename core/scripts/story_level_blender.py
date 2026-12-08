@@ -4,6 +4,8 @@ from __future__ import annotations
 from pathlib import Path
 import sys
 
+import math
+
 import bmesh
 import bpy
 from mathutils import Vector
@@ -11,6 +13,7 @@ from mathutils import Vector
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from build_story_game_assets_blender import parse_story
 from story_level_plan import geometry, point, read_level
+from story_level_dressing import DressPiece, LIGHTS, dressing_geometry, read_dressing
 
 TINTS={
     "tas":((.22,.25,.23,1.),.86), "ahsap":((.31,.15,.073,1.),.77),
@@ -21,15 +24,19 @@ TINTS={
 }
 
 
-def paint(key):
-    color,rough=TINTS[key]
+def paint(key,dress=None):
+    color,rough=TINTS[key] if dress is None else (dress.color,dress.rough)
     item=bpy.data.materials.new("Mimari yüzey · "+key)
     item.diffuse_color=color
     item.use_nodes=True
     shader=item.node_tree.nodes["Principled BSDF"]
     shader.inputs["Base Color"].default_value=color
     shader.inputs["Roughness"].default_value=rough
-    shader.inputs["Metallic"].default_value=0.
+    shader.inputs["Metallic"].default_value=0. if dress is None else dress.metallic
+    if dress and dress.light:
+        shader.inputs["Emission Color"].default_value=dress.color
+        shader.inputs["Emission Strength"].default_value=.55+dress.light.power/150.
+
     return item
 
 
@@ -40,6 +47,10 @@ def block_object(piece,tone):
         bmesh.ops.create_cube(data,size=1.)
         for vertex in data.verts:
             vertex.co=Vector(tuple(c*size for c,size in zip(vertex.co,piece.extent,strict=True)))
+        if isinstance(piece,DressPiece):
+            bmesh.ops.bevel(data,geom=list(data.edges),offset=min(piece.bevel,min(piece.extent)*.38),
+                           offset_type="OFFSET",segments=2,profile=.66,affect="EDGES")
+            bmesh.ops.recalc_face_normals(data,faces=list(data.faces))
         data.to_mesh(mesh)
     finally:
         data.free()
@@ -48,11 +59,19 @@ def block_object(piece,tone):
     obj.location=piece.center
     obj["aura_level_part"]=piece.id
     obj["aura_level_kind"]=piece.kind
-    obj["aura_level_collision"]=piece.kind in {"zemin","duvar"}
+    if isinstance(piece,DressPiece):
+        obj.rotation_euler.z=math.radians(piece.rotation)
+        obj["aura_level_collision"]=piece.collider
+        if piece.light:
+            obj["aura_level_light_power"]=piece.light.power
+            obj["aura_level_light_color"]=LIGHTS[piece.light.tone]
+            obj["aura_level_light_room"]=piece.light.room
+    else:
+        obj["aura_level_collision"]=piece.kind in {"zemin","duvar"}
     return obj
 
 
-def create(level,output):
+def create(level,output,dressing=None):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene=bpy.context.scene
     scene.unit_settings.system="METRIC"
@@ -62,6 +81,22 @@ def create(level,output):
     for piece in geometry(level):
         obj=block_object(piece,surfaces[piece.tone])
         editable.objects.link(obj)
+    for piece in dressing_geometry(level,dressing):
+        key="Döşeme · "+piece.tone+" · "+"-".join(f"{c:.5f}" for c in piece.color)
+        if piece.light:key+=" · "+str(piece.light.power)
+        if key not in surfaces:
+            surfaces[key]=paint(key,piece)
+        obj=block_object(piece,surfaces[key])
+        editable.objects.link(obj)
+        if piece.light:
+            light=bpy.data.lights.new("Pratik ışık · "+piece.light.room,"POINT")
+            light.color=piece.color[:3]
+            light.energy=piece.light.power
+            light.shadow_soft_size=.23
+            lamp=bpy.data.objects.new(light.name,light)
+            scene.collection.objects.link(lamp)
+            lamp.location=Vector(piece.center)+Vector((0,0,-.17))
+            lamp["aura_level_light_room"]=piece.light.room
     markers=bpy.data.collections.new("İnceleme başlangıcı ve varışı")
     scene.collection.children.link(markers)
     for room in level.rooms:
@@ -103,8 +138,9 @@ def create(level,output):
 
 
 if __name__=="__main__":
-    story,path,expected,out=sys.argv[sys.argv.index("--")+1:]
+    story,path,expected,out,*extra=sys.argv[sys.argv.index("--")+1:]
     with Path(story).open("rb") as source:
         plan=parse_story(source.read(32_769))
     level,_,_=read_level(Path(path),plan["locations"],approved_sha=expected)
-    create(level,Path(out))
+    dressing=read_dressing(Path(extra[0]),level,approved_sha=extra[1])[0] if extra else None
+    create(level,Path(out),dressing)
