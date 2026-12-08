@@ -1,7 +1,9 @@
 /** Synthetic PCM and mute-only playback fixtures. Never request native devices. */
 export async function installSyntheticAcousticCapture(context, { simulateLateBatch = false } = {}) {
   await context.addInitScript(({ simulateLateBatch = false }) => {
-    window.__voice = { captures: 0, closed: 0, aborts: [], events: [], frames: [], sources: 0 };
+    window.__voice = {
+      captures: 0, closed: 0, aborts: [], events: [], frames: [], sources: 0, stoppedSources: 0,
+    };
     const stats = window.__voice;
     class FixtureEventSource {
       constructor() {
@@ -19,9 +21,17 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
         this.audioWorklet = { addModule: async () => {} };
       }
       createMediaStreamSource() { return { connect() {} }; }
-      createAnalyser() { return { connect() {}, frequencyBinCount: 512,
+      createAnalyser() { return { connect() {}, disconnect() {}, frequencyBinCount: 512,
         getFloatTimeDomainData(out) { out.fill(0); }, getByteFrequencyData(out) { out.fill(0); } }; }
       createGain() { return { connect() {}, disconnect() {}, gain: { value: 1 } }; }
+      async decodeAudioData(data) { return { duration: 20, fixture: new Uint8Array(data)[0] }; }
+      createBufferSource() {
+        return { connect() {}, disconnect() {}, playbackRate: { value: 1 },
+          start() { stats.sources++; stats.lastSyntheticSource = this.buffer.fixture; },
+          stop() { stats.stoppedSources++; } };
+      }
+      addEventListener() {}
+      removeEventListener() {}
       async close() {}
     }
     class FixtureNode {

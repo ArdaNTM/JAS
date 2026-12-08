@@ -30,6 +30,6 @@ test("production browser includes the request ID before POST and checks it befor
   assert.match(source, /speechRequests\.current\.add\(requestId, performance\.now\(\)\)[\s\S]*?\/api\/speech\/sessions\/speak"[\s\S]*?speech_request_id: requestId/);
   assert.match(source, /if \(result\?\.speech_request_id !== requestId\) \{\s*revoke\(\)/);
   assert.match(source, /function revoke\(\) \{\s*speechRequests\.current\.revoke\(requestId\);\s*speechSchedules\.current\.delete\(requestId\)/);
-  assert.match(source, /speechRequests\.current\.consume\(data\.speech_request_id, performance\.now\(\)\)\) return;[\s\S]*?decodeBase64\(encoded, mimeType\)/);
+  assert.match(source, /const requestId = data\.speech_request_id;\s*if \(typeof requestId !== "string" \|\| !speechRequests\.current\.consume\(requestId, performance\.now\(\)\)\) return;[\s\S]*?decodeBase64\(encoded, mimeType\)/);
   assert.match(source, /playbackEpoch\.current \+= 1;\s*speechRequests\.current\.clear\(\)/);
 });

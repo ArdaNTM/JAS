@@ -44,6 +44,7 @@ REQUIRED_LOCAL_STORY_SOURCES = tuple(
         "story_godot/review.tscn", "story_godot/verify_scenes.gd",
         "story_level_blender.py", "story_level_plan.py", "story_level_review.py",
         "story_level_dressing.py",
+        "story_level_floorcraft.py",
         "story_level_godot/build_level.gd", "story_level_godot/project.godot",
         "story_level_godot/verify_level.gd", "story_level_godot/walk.gd",
         "story_level_godot/yuru.tscn",

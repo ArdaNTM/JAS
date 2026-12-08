@@ -1,0 +1,195 @@
+/** Built AURA, controlled PCM + fake audio scheduling. No microphone or speaker. */
+import assert from "node:assert/strict";
+import { pathToFileURL } from "node:url";
+import { installSyntheticAcousticCapture } from "./acoustic-capture-fixture.mjs";
+
+const { AURA_TEST_PLAYWRIGHT, AURA_TEST_CHROMIUM, AURA_TEST_BROWSER_URL } = process.env;
+const base = new URL(AURA_TEST_BROWSER_URL);
+assert.equal(base.protocol, "http:");
+assert.equal(base.hostname, "127.0.0.1");
+const { chromium } = await import(pathToFileURL(AURA_TEST_PLAYWRIGHT).href);
+const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+const wait = async (probe, label) => {
+  for (let i = 0; i < 250; i++) {
+    if (probe()) return;
+    await delay(15);
+  }
+  assert.fail(label);
+};
+
+async function verify(negotiated) {
+  const browser = await chromium.launch({ executablePath: AURA_TEST_CHROMIUM, headless: true,
+    args: ["--no-sandbox", "--disable-background-networking", "--mute-audio"] });
+  let context;
+  const releaseCut = Promise.withResolvers();
+  try {
+    context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
+    await installSyntheticAcousticCapture(context);
+    const page = await context.newPage();
+    page.setDefaultTimeout(6000);
+    const errors = [], pcm = [], speeches = [], cuts = [], responseTurns = [], external = [];
+    let session;
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("dialog", dialog => { assert.match(dialog.message(), /Kulaklıkla kullan/); void dialog.accept(); });
+    await page.route("**/*", async route => {
+      const req = route.request(), url = new URL(req.url());
+      if (url.origin !== base.origin) { external.push(url.origin); return route.abort("blockedbyclient"); }
+      if (url.pathname === "/health") {
+        return route.fulfill({ json: { status:"healthy", core:"healthy", gateway:"healthy" } });
+      }
+      if (url.pathname === "/api/contract") {
+        return route.fulfill({ json: { contract_version:1 } });
+      }
+      if (!url.pathname.startsWith("/api/")) return route.continue();
+      if (url.pathname === "/api/speech/health") return route.fulfill({ json: {
+        sherpa_onnx: { enabled:true, available:true, asr_language:"tr-TR", wake_phrase:"Hey AURA" },
+        tts_readiness: { provider:"piper", registered:true, turkish_config_validated:true },
+        local_acoustic_conversation_available:true, full_duplex_available:true,
+      } });
+      if (url.pathname === "/api/speech/sessions") {
+        const request = req.postDataJSON();
+        assert.equal(request.confirmed, true);
+        assert.equal(request.acoustic_chat, true);
+        session = request.session_id;
+        return route.fulfill({ json: { session_id:session, state:"listening", acoustic_chat:true,
+          ...(negotiated ? { targeted_interrupt:true } : {}) } });
+      }
+      if (url.pathname === "/api/speech/sessions/pcm") {
+        const body = req.postDataJSON();
+        assert.equal(body.session_id, session);
+        if (body.discard) return route.fulfill({ json: { session_id:session, discarded:true } });
+        const frame = pcm.shift();
+        assert.ok(frame);
+        return route.fulfill({ json: { session_id:session, ...frame } });
+      }
+      if (url.pathname === "/api/assistant/respond/stream") {
+        const body = req.postDataJSON();
+        assert.ok(body.live_voice && body.conversation_only);
+        responseTurns.push(body.message);
+        return route.fulfill({ status:200, contentType:"application/x-ndjson",
+          body:'{"delta":"Peki."}\n{"done":true,"finish_reason":"stop"}\n' });
+      }
+      if (url.pathname === "/api/speech/sessions/speak") {
+        const request = req.postDataJSON();
+        assert.equal(request.session_id, session);
+        assert.equal(request.confirmed, true);
+        speeches.push(request);
+        return route.fulfill({ json: { session_id:session, speech_request_id:request.speech_request_id } });
+      }
+      if (url.pathname === "/api/speech/sessions/interrupt") {
+        const request = req.postDataJSON();
+        assert.equal(request.session_id, session);
+        cuts.push(request);
+        await releaseCut.promise;
+        return route.fulfill({ json: { session_id:session, state:"listening",
+          ...(negotiated ? { target_speech_request_id: request.target_speech_request_id, applied:false } : {}) } });
+      }
+      if (url.pathname === "/api/speech/sessions/latency") {
+        return route.fulfill({ json: { ok:true } });
+      }
+      return route.fulfill({ status:404, json:{} });
+    });
+
+    async function send(frame) {
+      pcm.push(frame);
+      const ack = page.waitForResponse(r => r.url().endsWith("/api/speech/sessions/pcm")
+        && r.request().postDataJSON()?.discard !== true);
+      await page.evaluate(end => window.__voice.frames.at(-1)({
+        frames:new Float32Array(1600).fill(.025).buffer, end, quietTailMs:end ? 500 : 0,
+      }), frame.complete);
+      assert.equal((await ack).status(), 200);
+    }
+    const turn = async text => {
+      await send({ complete:false, wake_detected:true, listening:true, transcript:"" });
+      await send({ complete:true, wake_detected:false, listening:false, transcript:text });
+    };
+    const emit = (event, data) => page.evaluate(({event,data}) => {
+      window.__voice.events.at(-1).onmessage({data:JSON.stringify({event,data})});
+    }, {event,data});
+    const ready = (request, encoded) => emit("SpeechAudioReady", {
+      session_id:session, speech_request_id:request.speech_request_id, audio_base64:encoded, mime_type:"audio/wav",
+    });
+    const targetEvent = (request, other = false) => emit("SpeechAudioStop", {
+      session_id:other ? "unrelated" : session,
+      target_speech_request_id:request.speech_request_id,
+    });
+    const starts = () => page.evaluate(() => window.__voice.sources);
+    const stops = () => page.evaluate(() => window.__voice.stoppedSources);
+    await page.goto(base.href, { waitUntil:"domcontentloaded" });
+    await page.getByRole("button", { name:"Ayarlar ve araçlar", exact:true }).click();
+    await page.getByRole("button", { name:"Sesli sohbet", exact:true }).click();
+    assert.equal(await page.evaluate(() => window.__voice.captures), 0);
+    await page.getByRole("button", { name:"Yerel ses hazırlığını kontrol et", exact:true }).click();
+    await page.getByRole("button", { name:"Hey AURA ile Türkçe sohbet başlat", exact:true }).click();
+    await page.waitForFunction(() => window.__voice.frames.length === 1);
+    const cutButton = page.getByRole("button", { name:"Kes ve dinle", exact:true }).last();
+    if (negotiated) {
+      // Before a TTS request exists this still cuts local/inference, but must
+      // not invent an unscoped HTTP request that could arrive behind speech.
+      await cutButton.click();
+      await delay(520);
+      assert.deepEqual(cuts, []);
+    }
+
+    await turn("İlk yerel deneme.");
+    await wait(() => speeches.length === 1, "first TTS dispatch");
+    await ready(speeches[0], "YQ==");
+    await page.waitForFunction(() => window.__voice.sources === 1);
+    await cutButton.click();
+    await wait(() => cuts.length === 1, "first cut POST");
+    await page.waitForFunction(() => window.__voice.stoppedSources === 1);
+    assert.ok(cuts[0].interrupt_request_id);
+    assert.equal(cuts[0].target_speech_request_id, negotiated ? speeches[0].speech_request_id : undefined);
+
+    await delay(540); // preserve the production echo guard; never fake a device clock
+    await turn("İkinci yerel deneme.");
+    await wait(() => speeches.length === 2, "fresh TTS dispatch while old cut is held");
+    await ready(speeches[1], "Yg==");
+    await page.waitForFunction(() => window.__voice.sources === 2);
+    // Before releasing the first HTTP handler, its late echo and an unrelated
+    // old targeted stop are delivered as separate events.
+    await emit("SpeechAudioStop", { session_id:session, interrupt_request_id:cuts[0].interrupt_request_id,
+      ...(negotiated ? { target_speech_request_id:speeches[0].speech_request_id } : {}) });
+    await targetEvent(speeches[0]);
+    await targetEvent(speeches[1], true);
+    assert.equal(await stops(), 1);
+    assert.equal(await page.evaluate(() => window.__voice.lastSyntheticSource), 98);
+    releaseCut.resolve();
+
+    if (negotiated) {
+      await targetEvent(speeches[1]);
+      await page.waitForFunction(() => window.__voice.stoppedSources === 2);
+      await delay(540);
+      await turn("Üçüncü yerel deneme.");
+      await wait(() => speeches.length === 3, "new TTS dispatch");
+      // The exact cut can arrive before its AudioReady. It revokes that
+      // ticket without granting a cancellation for any later segment.
+      await targetEvent(speeches[2]);
+      await ready(speeches[2], "Yw==");
+      await delay(120);
+      assert.equal(await starts(), 2);
+      await turn("Dördüncü yerel deneme.");
+      await wait(() => speeches.length === 4, "fresh TTS after early cut");
+      await ready(speeches[3], "ZA==");
+      await page.waitForFunction(() => window.__voice.sources === 3);
+      assert.equal(await page.evaluate(() => window.__voice.lastSyntheticSource), 100);
+    } else {
+      await emit("SpeechAudioStop", { session_id:session });
+      await page.waitForFunction(() => window.__voice.stoppedSources === 2);
+    }
+    assert.equal(await page.evaluate(() => window.__voice.captures), 1);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+    assert.equal(responseTurns.length, negotiated ? 4 : 2);
+    console.log(negotiated
+      ? "PASS targeted acoustic interrupt: local cutoff, late old HTTP/echo safe, own scope revoked, fresh voice survives."
+      : "PASS legacy acoustic ACK: old unscoped cut and independent stop remain supported.");
+  } finally {
+    releaseCut.resolve();
+    await context?.close();
+    await browser.close();
+  }
+}
+
+await verify(true);
+await verify(false);

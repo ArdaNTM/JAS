@@ -62,3 +62,17 @@ bilgilerini taşır; Godot üretimi bu bilgilerle gerçek ışık ve mobilya
 edilir. Bu çalışma, tek katlı 4 × 4 m oda planı ve özgün dört eşya biçimiyle
 sınırlıdır; serbest yerleşim, haricî model ve doku, ya da fotogerçekçiliği
 kapsamaz.
+
+### Düzenlenebilir zemin kaplamaları
+
+Oda planındaki **Zemin** seçimi yalnız renk değiştirmez. Ahşapta şaşırtmalı
+ve bitişik hücrelerde farklı yönlenen tahtalar, taşta şaşırtmalı derzler,
+seramikte desenli kareler, betonda geniş döküm panelleri üretilir. Desenler
+yerel ve tekrar üretilebilir; doku dosyası veya dış kaynak gerekmez.
+
+Blender'da **Düzenlenebilir döşeme kaplamaları** koleksiyonunu aç. Her odanın
+kaplamasında ayrı, kapalı, kenarı kırılmış ağ adaları ve dört yüzey tonu
+var. Düzenleme kipinde bir tahtaya veya karoya bağlı geometriyi seçip
+değiştirebilirsin. GLB ve Godot paketinde gerçek ağ ve PBR yüzeyleri korunur.
+Kaplama en fazla 8 mm yükselir, eşiğe değmez ve çarpışma katmanı değildir;
+oyuncu daha önce onaylanan düz yapısal zemine basar.

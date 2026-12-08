@@ -10,6 +10,7 @@ import tempfile
 
 from build_story_game_assets_blender import parse_story
 from story_godot_export import glb_contents, read_bounded, run_godot, write_json
+from story_level_floorcraft import FINISH, floor_index
 from story_level_dressing import LIGHTS, dressing_geometry, dressing_index, read_dressing
 from story_level_plan import geometry, model_index, need, read_level
 from story_costume_plan import SHA
@@ -64,9 +65,11 @@ def compile_level(story,story_sha,source,source_sha,out,blender,godot, *, dress_
              "Mekân yalnız gömülü statik geometri ve malzeme içerebilir.")
         regular=list(geometry(level))
         added=list(dressing_geometry(level,dressing))
-        expected={piece.id:piece.kind for piece in [*regular,*added]}
+        floors=floor_index(level)
+        expected={**{piece.id:piece.kind for piece in [*regular,*added]},**dict.fromkeys(floors,"kaplama")}
         collider={piece.id:piece.kind in {"duvar","zemin"} for piece in regular}
         collider.update({piece.id:piece.collider for piece in added})
+        collider.update(dict.fromkeys(floors,False))
         by_lamp={piece.id:piece.light for piece in added if piece.light}
         found={}
         for node in glb.get("nodes",[]):
@@ -76,6 +79,28 @@ def compile_level(story,story_sha,source,source_sha,out,blender,godot, *, dress_
                 raise ValueError("GLB'de tanımlanmamış veya yinelenen mekân parçası var.")
             if extra.get("aura_level_collision") is not collider.get(key):
                 raise ValueError("GLB çarpışma sınırları onaylanan parçalarla eşleşmiyor.")
+            if key in floors:
+                profile=floors[key]
+                need(extra.get("aura_floor_room")==profile["oda"] and extra.get("aura_floor_style")==profile["zemin"],
+                     "GLB döşeme dokusu yanlış odaya veya yüzeye ait.")
+                primitives=glb["meshes"][node["mesh"]]["primitives"]
+                palette,rough,metal=FINISH[profile["zemin"]]
+                counts={}
+                for primitive in primitives:
+                    positions=glb["accessors"][primitive["attributes"]["POSITION"]]
+                    indices=glb["accessors"][primitive["indices"]]
+                    material=glb["materials"][primitive["material"]]["pbrMetallicRoughness"]
+                    color=material.get("baseColorFactor",[])
+                    shade=next((i for i,rgb in enumerate(palette)
+                                if len(color)==4 and all(abs(a-b)<.00001 for a,b in zip(color,(*rgb,1.)))),None)
+                    need(shade is not None and shade not in counts and primitive.get("mode",4)==4
+                         and indices["count"]==profile["tonlar"][shade]*60
+                         and abs(positions["min"][1]-profile["taban"])<.00001 and abs(positions["max"][1]-profile["tepe"])<.00001
+                         and abs(material.get("roughnessFactor",1.)-rough)<.00001
+                         and abs(material.get("metallicFactor",1.)-metal)<.00001,
+                         "GLB düzenlenebilir döşeme modüllerini veya PBR yüzeylerini korumadı.")
+                    counts[shade]=indices["count"]//60
+                need([counts.get(i,0) for i in range(4)]==profile["tonlar"],"GLB döşeme modülleri eksik.")
             lamp=by_lamp.get(key)
             if lamp:
                 need(extra.get("aura_level_light_power")==lamp.power and extra.get("aura_level_light_color")==LIGHTS[lamp.tone]
@@ -86,6 +111,8 @@ def compile_level(story,story_sha,source,source_sha,out,blender,godot, *, dress_
         index["oyku_sha256"]=story_sha
         index["mekan_sha256"]=level_sha
         index["glb_sha256"]=digest(snap)
+        index["kaplamalar"]=floors
+        index["parca_sayisi"]+=len(floors)
         if dressing is not None:
             index["doseme"]=dressing_index(dressing,verified_dress_sha)
             index["parca_sayisi"]+=len(added)

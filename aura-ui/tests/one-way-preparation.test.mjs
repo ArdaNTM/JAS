@@ -195,7 +195,7 @@ test("cancelled microphone grant cannot disturb live scene input or the reviewed
 test("production full-duplex review and chat buttons both respect one-way audio reservation", () => {
   const jsx = (type, props) => ({ type, props });
   const FullDuplex = load("../src/FullDuplexPanel.tsx", {
-    "react/jsx-runtime": { jsx, jsxs: jsx }, react: { useState: initial => [initial, () => {}] },
+    "react/jsx-runtime": { jsx, jsxs: jsx }, react: { useState: initial => [initial, () => {}], useEffect: effect => effect() },
     "./api/client": {}, "./components/LocalTtsBenchmark": { default() {} },
     "./components/LiveVoiceDiagnostics": { default() {} },
   }).default;

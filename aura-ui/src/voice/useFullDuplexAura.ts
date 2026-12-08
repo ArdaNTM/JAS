@@ -98,6 +98,10 @@ export function useFullDuplexAura(
   const speechRequests = useRef(createSpeechRequestTracker());
   const locallyAppliedInterrupts = useRef(createSpeechRequestTracker());
   const speechSchedules = useRef(new Map<string, () => void>());
+  const scopedCutSession = useRef<string | null>(null);
+  const latestSpeechRequest = useRef<string | null>(null);
+  const playingSpeechRequest = useRef<string | null>(null);
+  const keyedReplyPlayback = useRef(new Map<string, AbortController>());
   const [transcriptWakeActive, setTranscriptWakeActive] = useState(false);
   const [operationalNotice, setOperationalNotice] = useState<OperationalNotice | null>(null);
   const amplitudeRef = useRef(0);
@@ -149,6 +153,10 @@ export function useFullDuplexAura(
   const stopPlayer = useCallback(() => {
     playbackEpoch.current += 1;
     speechRequests.current.clear();
+    latestSpeechRequest.current = null;
+    playingSpeechRequest.current = null;
+    for (const playback of keyedReplyPlayback.current.values()) playback.abort();
+    keyedReplyPlayback.current.clear();
     setBrowserAudioScheduling(null);
     speechSchedules.current.clear();
     setDeliveryAudioPreparationMs(null);
@@ -194,12 +202,16 @@ export function useFullDuplexAura(
     function revoke() {
       speechRequests.current.revoke(requestId);
       speechSchedules.current.delete(requestId);
+      if (latestSpeechRequest.current === requestId && !keyedReplyPlayback.current.has(requestId)) {
+        latestSpeechRequest.current = null;
+      }
     }
     manualPlaybackBlocked.current = false;
     const generation = playbackEpoch.current;
     const isCurrent = () => sessionIdRef.current === id && playbackEpoch.current === generation;
     try {
       const result = await awaitLocalReplyAcknowledgement(replyDispatch.current.signal, async signal => {
+        latestSpeechRequest.current = requestId;
         const dispatch = postJson<{ speech_request_id?: string }>("/api/speech/sessions/speak", {
           speech_request_id: requestId,
           session_id: id,
@@ -229,10 +241,13 @@ export function useFullDuplexAura(
     if (expectedSessionId && sessionIdRef.current !== expectedSessionId) return;
     // Abort the ongoing Ollama response *and* its queued TTS sentences.
     // This is synchronous and precedes the async server-side cancellation.
-    if (cancelInference) window.dispatchEvent(new Event("aura:voice-barge-in"));
     const id = sessionIdRef.current;
+    const scoped = Boolean(id && scopedCutSession.current === id);
+    const target = scoped ? latestSpeechRequest.current : null;
+    if (cancelInference) window.dispatchEvent(new Event("aura:voice-barge-in"));
     stopPlayer(); // Stop the browser audio synchronously, before awaiting the API.
-    if (!id) return;
+    // Once negotiated, a missing target is local-only, never an old session-wide cut.
+    if (!id || (scoped && !target)) return;
     const token = globalThis.crypto?.randomUUID?.();
     const locallyApplied = token && locallyAppliedInterrupts.current.add(token, performance.now());
     try {
@@ -240,6 +255,7 @@ export function useFullDuplexAura(
         session_id: id,
         confirmed: true,
         ...(locallyApplied ? { interrupt_request_id: token } : {}),
+        ...(target ? { target_speech_request_id: target } : {}),
       });
     } catch {
       if (cancelInference && sessionIdRef.current === id) {
@@ -309,12 +325,13 @@ export function useFullDuplexAura(
         const id = sessionIdRef.current;
         if (!id || data.session_id !== id || manualPlaybackBlocked.current || !outputGate.current.acceptsAudio()) return;
         const epoch = playbackEpoch.current;
-        const isCurrent = () => playbackEpoch.current === epoch && sessionIdRef.current === id;
         const encoded = data.audio_base64;
-        if (!speechRequests.current.consume(data.speech_request_id, performance.now())) return;
-        const measurement = typeof data.speech_request_id === "string"
-          ? speechSchedules.current.get(data.speech_request_id) : undefined;
-        if (typeof data.speech_request_id === "string") speechSchedules.current.delete(data.speech_request_id);
+        const requestId = data.speech_request_id;
+        if (typeof requestId !== "string" || !speechRequests.current.consume(requestId, performance.now())) return;
+        const cut = new AbortController();
+        const isCurrent = () => playbackEpoch.current === epoch && sessionIdRef.current === id && !cut.signal.aborted;
+        const measurement = speechSchedules.current.get(requestId);
+        speechSchedules.current.delete(requestId);
         const mimeType = typeof data.mime_type === "string" ? data.mime_type : "audio/wav";
         const receivedAt = performance.now();
         let audio: Blob;
@@ -338,10 +355,12 @@ export function useFullDuplexAura(
           }
           return;
         }
+        keyedReplyPlayback.current.set(requestId, cut);
         queue.parts += 1;
         const admittedChars = encoded.length;
         queue.chars += admittedChars;
         const release = () => {
+          if (keyedReplyPlayback.current.get(requestId) === cut) keyedReplyPlayback.current.delete(requestId);
           queue.parts -= 1;
           queue.chars -= admittedChars;
         };
@@ -354,15 +373,17 @@ export function useFullDuplexAura(
           measurement?.();
           setDeliveryAudioPreparationMs(timing && Number.isFinite(deliveryPreparation) && deliveryPreparation >= 0
             ? deliveryPreparation : null);
+          playingSpeechRequest.current = requestId;
           speakingRef.current = true;
           setSpeaking(true);
           onSpeechStateRef.current?.("speaking");
           // Historical protocol stage: event receipt to accepted Web Audio scheduling, not speaker output.
           void postJson("/api/speech/sessions/latency", { session_id: id, confirmed: true, stage: "browser_first_audio", milliseconds: performance.now() - receivedAt }).catch(() => undefined);
-        }, 1, { shouldStart: isCurrent, guardReplyPlayback: true,
+        }, 1, { shouldStart: isCurrent, guardReplyPlayback: true, replySignal: cut.signal,
           prefetchNextReply: acousticCapture.current || conversationRef.current }).then(() => {
           release();
           if (!isCurrent()) return;
+          if (playingSpeechRequest.current === requestId) playingSpeechRequest.current = null;
           acousticEchoUntil.current = performance.now() + 450;
           speakingRef.current = false;
           setSpeaking(false);
@@ -370,6 +391,7 @@ export function useFullDuplexAura(
         }, () => {
           release();
           if (!isCurrent()) return;
+          if (playingSpeechRequest.current === requestId) playingSpeechRequest.current = null;
           acousticEchoUntil.current = performance.now() + 450;
           speakingRef.current = false;
           setSpeaking(false);
@@ -384,6 +406,22 @@ export function useFullDuplexAura(
         // synchronously. A delayed or duplicate echo must not erase a fresh
         // reply's request ticket. Remote/unidentified stops still apply.
         if (locallyAppliedInterrupts.current.has(data.interrupt_request_id, performance.now())) return;
+        if ("target_speech_request_id" in data) {
+          const target = data.target_speech_request_id;
+          if (typeof target !== "string" || scopedCutSession.current !== sessionIdRef.current) return;
+          speechRequests.current.revoke(target);
+          speechSchedules.current.delete(target);
+          if (latestSpeechRequest.current === target) latestSpeechRequest.current = null;
+          keyedReplyPlayback.current.get(target)?.abort();
+          if (playingSpeechRequest.current === target) {
+            playingSpeechRequest.current = null;
+            acousticEchoUntil.current = performance.now() + 450;
+            speakingRef.current = false;
+            setSpeaking(false);
+            onSpeechStateRef.current?.("listening");
+          }
+          return;
+        }
         stopPlayer();
       } else if (event.event === "AURAOperationalWarning") {
         const warning = parseOperationalNotice(data.code, event.timestamp);
@@ -483,7 +521,7 @@ export function useFullDuplexAura(
       setTranscriptWakeActive(false);
       const id = crypto.randomUUID();
       createdSessionId = id;
-      const acknowledged = await postJson<{ session_id?: string; acoustic_chat?: boolean; pcm_batch_max?: number }>(
+      const acknowledged = await postJson<{ session_id?: string; acoustic_chat?: boolean; pcm_batch_max?: number; targeted_interrupt?: boolean }>(
         "/api/speech/sessions", { session_id: id, confirmed: true, ...(acousticConversation ? { acoustic_chat: true } : {}) },
       );
       coreAcknowledged = true;
@@ -653,6 +691,7 @@ export function useFullDuplexAura(
       }
 
       sessionIdRef.current = id;
+      scopedCutSession.current = acousticConversation && acknowledged.targeted_interrupt === true ? id : null;
       pcmModeRef.current = pcmMode;
       setSessionId(id);
       const activeStream = stream;
@@ -927,6 +966,7 @@ export function useFullDuplexAura(
     amplitudeRef.current = 0;
     const id = sessionIdRef.current;
     sessionIdRef.current = null;
+    scopedCutSession.current = null;
     locallyAppliedInterrupts.current.clear();
     stopPlayer(); // Invalidate queued audio before awaiting microphone-context cleanup.
     const retiredContext = audioContextRef.current;
@@ -1041,6 +1081,7 @@ export function useFullDuplexAura(
     // resources, including a synchronous final MediaRecorder event.
     const id = sessionIdRef.current;
     sessionIdRef.current = null;
+    scopedCutSession.current = null;
     acousticOpening.current = false;
     acousticCapture.current = false;
     conversationRef.current = false;

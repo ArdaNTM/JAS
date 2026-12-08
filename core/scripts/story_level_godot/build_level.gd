@@ -30,7 +30,7 @@ func build() -> void:
     stage.add_child(source)
     source.name="Düzenlenebilir geometri"
     own(source,stage)
-    var counts := {"duvar":0,"zemin":0,"esik":0,"esya":0,"armatur":0}
+    var counts := {"duvar":0,"zemin":0,"esik":0,"esya":0,"armatur":0,"kaplama":0}
     var unique := {}
     for child in source.find_children("*","MeshInstance3D",true,false):
         var obj := child as MeshInstance3D
@@ -75,6 +75,8 @@ func build() -> void:
         collision.shape=shape
         solid.add_child(collision)
         collision.owner=stage
+    if counts["kaplama"]!=index.get("kaplamalar",{}).size():
+        fail("Oda kaplama ağları eksik."); return
     if unique.size()!=int(index["parca_sayisi"]) or counts["zemin"]!=index["odalar"].size() or counts["esik"]!=index["gecitler"].size():
         fail("Üretilen seviye onaylı oda, geçit veya parça sayısıyla eşleşmedi."); return
     var dress: Dictionary=index.get("doseme",{})

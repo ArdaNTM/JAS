@@ -609,3 +609,68 @@ test("bad lookahead WAV cannot interrupt the current reply or unorder its succes
   await Promise.all([first, later]);
   await player.close();
 });
+
+test("an exact queued cut does not silence the currently playing or later neighboring message", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback();
+  const first = new AbortController(), middle = new AbortController(), last = new AbortController();
+  const options = signal => ({ guardReplyPlayback:true, replySignal:signal, prefetchNextReply:true });
+  const starts = [];
+  const firstJob = player.enqueue(sample, () => starts.push("first"), 1, options(first.signal));
+  await flush();
+  const skipped = player.enqueue(sample, () => starts.push("wrong"), 1, options(middle.signal));
+  const later = player.enqueue(sample, () => starts.push("later"), 1, options(last.signal));
+  middle.abort();
+  assert.equal(fake.sources[0].stops, 0);
+  assert.deepEqual(starts, ["first"]);
+  fake.sources[0].onended();
+  await Promise.all([firstJob, skipped]);
+  await flush();
+  assert.deepEqual(starts, ["first", "later"]);
+  assert.equal(fake.sources.length, 2);
+  fake.sources[1].onended();
+  await later;
+  await player.close();
+});
+
+test("exact active cut stops synchronously and next clip reuses the established playback queue", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback();
+  const active = new AbortController(), replacement = new AbortController();
+  const previous = player.enqueue(sample, undefined, 1, { guardReplyPlayback:true, replySignal:active.signal });
+  await flush();
+  const next = player.enqueue(sample, undefined, 1, { guardReplyPlayback:true, replySignal:replacement.signal });
+  active.abort();
+  assert.equal(fake.sources[0].stops, 1);
+  assert.equal(fake.frames.size, 0);
+  await previous;
+  await flush();
+  assert.equal(fake.sources[1].started, true);
+  assert.equal(fake.contexts.length, 1, "targeted cut must not reset the audio context");
+  fake.sources[1].onended();
+  await next;
+  await player.close();
+});
+
+test("cut during decode discards the eventual old buffer but leaves the next request usable", async t => {
+  const fake = fakeBrowser(t);
+  const player = new OrderedAudioPlayback();
+  const retired = new AbortController(), replacement = new AbortController();
+  const late = Promise.withResolvers();
+  fake.decode(() => late.promise);
+  const interrupted = player.enqueue(sample, () => assert.fail("retired decoded audio was scheduled"), 1,
+    { guardReplyPlayback:true, replySignal:retired.signal });
+  const retiredResult = assert.rejects(interrupted, error => error.name === "AbortError");
+  await flush();
+  retired.abort();
+  await retiredResult;
+  fake.decode(null);
+  const fresh = player.enqueue(sample, undefined, 1, { guardReplyPlayback:true, replySignal:replacement.signal });
+  late.resolve({ duration:.5 });
+  await flush();
+  assert.equal(fake.sources.length, 1);
+  assert.equal(fake.sources[0].started, true);
+  fake.sources[0].onended();
+  await fresh;
+  await player.close();
+});

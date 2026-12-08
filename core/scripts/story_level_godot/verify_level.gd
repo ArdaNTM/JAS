@@ -50,6 +50,8 @@ func verify() -> void:
     root.add_child(play)
     play.player_input=false
     var data:Dictionary=play.index
+    var floors:Dictionary=data.get("kaplamalar",{})
+    var applied:= {}
     var mesh_count:=0
     var solids:=0
     for child in play.find_children("*","MeshInstance3D",true,false):
@@ -57,6 +59,26 @@ func verify() -> void:
         var info = mesh.get_meta("extras",{})
         if not info is Dictionary or not info.has("aura_level_kind"):
             fail("Düzenlenebilir sahnede tanımsız ağ var.");return
+        if info["aura_level_kind"]=="kaplama":
+            var key:String=info["aura_level_part"]
+            if not floors.has(key) or applied.has(key):
+                fail("Düzenlenebilir oda kaplaması bilinmiyor veya yineleniyor.");return
+            var profile:Dictionary=floors[key]
+            var bound:=mesh.get_aabb()
+            if mesh.global_position.distance_to(play.room_point(profile["oda"]))>.001 or absf(bound.position.y-float(profile["taban"]))>.0001 or absf(bound.end.y-float(profile["tepe"]))>.0001:
+                fail("Oda kaplamasının içeri alınan yüksekliği veya oda konumu değişti.");return
+            var crop:Array=[]
+            for surface in mesh.mesh.get_surface_count():
+                var array:Array=mesh.mesh.surface_get_arrays(surface)
+                if not mesh.mesh.surface_get_material(surface) is StandardMaterial3D or array[Mesh.ARRAY_INDEX].size()%60!=0:
+                    fail("Kaplamanın düzenlenebilir üçgenleri veya PBR malzemesi eksik.");return
+                crop.append(array[Mesh.ARRAY_INDEX].size()/60)
+            var wanted:Array=profile["tonlar"].filter(func(n): return n>0).map(func(n): return int(n))
+            crop.sort()
+            wanted.sort()
+            if crop!=wanted:
+                fail("Kaplama elemanı sayısı paketlenirken değişti.");return
+            applied[key]=true
         var collision:=mesh.find_children("*","CollisionShape3D",true,false)
         if not info.get("aura_level_collision",false):
             if not collision.is_empty():
@@ -69,6 +91,8 @@ func verify() -> void:
                 fail("GLB üçgen sayısı gerçek katı yüzeyle uyuşmuyor.");return
             solids+=1
         mesh_count+=1
+    if applied.size()!=floors.size():
+        fail("Oda kaplamalarının hepsi yeniden açılmadı.");return
     if mesh_count!=int(data["parca_sayisi"]):
         fail("Tam geometrinin tümü düzenlenebilir sahnede bulunmalı.");return
     var verified_lights:=0

@@ -17,7 +17,7 @@ test("drawer arrows wrap and Home/End reach the first/last tab", () => {
 test("HUD drawer supports manual activation and exposes its selected panel", () => {
   const read = path => readFileSync(new URL("../src/" + path, import.meta.url), "utf8");
   const drawer = read("components/SystemDrawer.tsx");
-  assert.match(read("App.tsx"), /<SystemDrawer open={drawer} startSection={drawerSection} onClose={closeDrawer}/);
+  assert.match(read("App.tsx"), /<SystemDrawer open={drawer} captureStop={drawer \? captureStop : null} startSection={drawerSection} onClose={closeDrawer}/);
   assert.match(drawer, /role="tablist"/);
   assert.match(drawer, /role="tab".*id={"aura-drawer-tab-" \+ id}/);
   assert.match(drawer, /tabIndex={roving === id \? 0 : -1} aria-selected={section === id}/);
