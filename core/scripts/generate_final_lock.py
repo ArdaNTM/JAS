@@ -40,6 +40,7 @@ REQUIRED_LOCAL_STORY_SOURCES = tuple(
         "story_environment_detail.py", "story_environment_lighting.py",
         "story_garden_plan.py", "story_motion_plan.py", "story_motion_deck.py",
         "story_motion_deck_blender.py", "story_narrative_review.py",
+        "story_narrative_ollama.py",
         "story_portrait_plan.py", "story_portrait_options.py", "story_character_gaze.py", "story_character_brows.py", "story_character_lids.py", "story_godot_export.py",
         "story_godot/build_scenes.gd", "story_godot/portrait_review.gd",
         "story_godot/project.godot", "story_godot/review.gd",
