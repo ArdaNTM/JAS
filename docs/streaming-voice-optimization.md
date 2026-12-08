@@ -56,3 +56,24 @@ RTX GPU or the real Turkish ONNX voice. The actual end-to-end latency,
 naturalness, acoustics and full-duplex interruption remain local acceptance
 tests. No specific ChatGPT/Claude/Gemini speed or quality parity is claimed.
 The legacy non-streaming endpoint remains available for other API clients.
+
+### Modeli konuşma başlamadan hazırlama (isteğe bağlı)
+
+AURA'nın yerel canlı sesli sohbet akışı, Ollama'ya `think: false` gönderir.
+Yazılı sohbette ve diğer işlemlerde modelin mevcut ayarı korunur. Bazı
+modeller düşünmeyi kapatamaz; Ollama bu durumda desteklenen en düşük
+seviyeyi kullanabilir. [Ollama düşünme seçenekleri](https://docs.ollama.com/capabilities/thinking)
+
+`AURA_LIVE_VOICE_PREWARM=1`, hazır ve açıkça onaylanmış bir **akustik
+sohbet** oturumu açıldığında, seçili yerel model için en çok sekiz saniyelik
+boş bir hazırlık isteğine izin verir. Mikrofon sesi, metin, sohbet geçmişi,
+kimlik veya oturum kimliği gönderilmez. İstek sayfayı bekletmez. İlk canlı
+yanıt başlarsa ya da oturum kapanırsa bekleyen hazırlık bağlantısı kapanır.
+Ollama hazırlığı tamamlamışsa model beş dakikaya kadar bellekte kalabilir;
+AURA ortak bir modeli oturum çıkışında zorla kaldırmaz. Bu seçenek varsayılan
+olarak kapalıdır. [Ollama ön yükleme ve bellek süresi](https://docs.ollama.com/faq#how-can-i-preload-a-model-into-ollama-to-get-faster-response-times)
+
+Bunlar bekleyişi azaltmak için kullanılabilecek mekanizmalardır. Yerel
+örnek sağlayıcıyla bağlantı ve iptal davranışı test edildi; gerçek model
+yükleme süresi, Türkçe yanıt kalitesi ve hoparlörde duyulan uçtan uca
+gecikme bu testle ölçülmedi.
