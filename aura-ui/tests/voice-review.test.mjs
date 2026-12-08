@@ -40,7 +40,8 @@ test("voice handoff stages separate drafts; only the selected form submit can di
   assert.match(section, /setCommand\(next\)/);
   assert.doesNotMatch(section, /executeDirective|sendConversation|setAssistantDirective/);
   const localChat = app.slice(app.indexOf("function sendConversation"), app.indexOf("function handleSubmit"));
-  assert.match(localChat, /turn\.conversation/);
+  assert.match(localChat, /pairedConversationHistory\(chatHistory, acousticSessionId,/);
+  assert.match(localChat, /voiceContextFence\.current\.accepts\(turn\)/);
   assert.match(localChat, /setConversationOnly\(true\)/);
   assert.doesNotMatch(localChat, /executeDirective|generateTaskPlan|submitTask|setHologramTarget/);
 });

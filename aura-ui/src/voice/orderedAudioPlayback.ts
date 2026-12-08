@@ -79,7 +79,7 @@ export class OrderedAudioPlayback {
   async prepare(): Promise<void> { await this.audioContext(); }
 
   enqueue(blob: Blob, onScheduled?: (timing: BrowserAudioScheduling | null) => void, rate = 1,
-    options?: { shouldStart?: () => boolean; failOnInterruption?: boolean; guardReplyPlayback?: boolean; replySignal?: AbortSignal; prefetchNextReply?: boolean; replayPreparation?: { signal: AbortSignal; deadlineMs?: number } }): Promise<void> {
+    options?: { onNaturalEnd?: () => void; shouldStart?: () => boolean; failOnInterruption?: boolean; guardReplyPlayback?: boolean; replySignal?: AbortSignal; prefetchNextReply?: boolean; replayPreparation?: { signal: AbortSignal; deadlineMs?: number } }): Promise<void> {
     const enqueuedAt = this.now();
     const generation = this.generation;
     const valid = () => generation === this.generation;
@@ -183,7 +183,14 @@ export class OrderedAudioPlayback {
             window.dispatchEvent(new CustomEvent("aura:audio-energy", { detail: Math.min(1, rms * 5) }));
             if (!done && valid()) frame = requestAnimationFrame(level);
           };
-          source.onended = () => { finish(false); resolve(); };
+          source.onended = () => {
+            if (done) return;
+            finish(false);
+            try {
+              if (eligible()) options?.onNaturalEnd?.();
+              resolve();
+            } catch (error) { reject(error); }
+          };
           if (!eligible()) { finish(false); resolve(); return; }
           replySignal?.addEventListener("abort", onReplyCut, { once: true });
           if (failOnInterruption) {

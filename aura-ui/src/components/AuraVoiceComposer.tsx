@@ -8,9 +8,10 @@ import "./astral-command-editor.css";
 const format = new Intl.NumberFormat("tr-TR");
 
 /** Both the editor and form submission see the same reviewed multiline draft. */
-export default function AuraVoiceComposer({ value, mode, sceneOpen, blocked, onChange, inputRef }: {
+export default function AuraVoiceComposer({ value, mode, active, sceneOpen, blocked, onChange, inputRef }: {
   value: string;
   mode: "chat" | "task";
+  active: boolean;
   sceneOpen: boolean;
   blocked: boolean;
   onChange: (value: string) => void;
@@ -25,7 +26,7 @@ export default function AuraVoiceComposer({ value, mode, sceneOpen, blocked, onC
     ? "Bu metin taslağa sığmadığı için eklenmedi. Önceki taslak değişmedi."
     : overflow ? `Gönderme sınırı ${format.format(COMPOSER_TEXT_LIMIT)} karakter. Metnin tamamı taslakta; göndermek için kısalt.` : "";
   const describedBy = "aura-composer-key-help" + (hasSceneHelp ? " aura-scene-command-help" : "") + (warning ? " " + notice : "");
-  return <div className="astral-command-editor">
+  return <div className="astral-command-editor" hidden={!active}>
     <textarea rows={2} ref={inputRef} aria-label={mode === "chat" ? "AURA sohbet mesajı" : "AURA görev taslağı"}
       aria-describedby={describedBy} aria-invalid={overflow ? true : undefined}
       value={value}
@@ -50,7 +51,7 @@ export default function AuraVoiceComposer({ value, mode, sceneOpen, blocked, onC
       onKeyDown={event => {
         if (!composerSubmitKey(event.nativeEvent)) return;
         event.preventDefault();
-        if (!blocked && astralDraftCanSubmit(event.currentTarget.value)) event.currentTarget.form?.requestSubmit();
+        if (active && !blocked && astralDraftCanSubmit(event.currentTarget.value)) event.currentTarget.form?.requestSubmit();
       }}
       onChange={event => { setRejected(null); onChange(event.currentTarget.value); }}
       placeholder={mode === "chat" ? "AURA’ya bir şey söyle…" : hasSceneHelp ? "Örnek: Parçaları ayır" : "AURA ne yapsın?"}

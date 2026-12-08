@@ -121,6 +121,47 @@ def display(value):
     return value
 
 
+def inspect_haircraft(row,doc,nodes,rig,id):
+    identity=row.get("local_portrait_plan",{})
+    portrait=identity.get("plan",{}) if type(identity) is dict else {}
+    locks=[node for node in nodes if node.get("extras",{}).get("aura_portrait_part")=="hair-lock"]
+    if type(portrait) is not dict or "sac_dokusu" not in portrait:
+        require(not locks and "aura_haircraft_texture" not in rig,"Onaysız ayrıntılı saç parçası pakete alınmadı.")
+        return None
+    from story_portrait_plan import parse_portraits
+    from character_haircraft_blender import LOD_COUNTS, ZONES
+    try:
+        approved=parse_portraits(json.dumps({"surum":2,"portreler":[portrait]},ensure_ascii=False).encode(),[{"id":id}])
+    except ValueError as exc:
+        fail("Onaylı ayrıntılı saç profili geçersiz: "+str(exc))
+    spec=approved["portreler"][0]
+    sha=identity.get("sha256")
+    texture=spec["sac_dokusu"]
+    require(type(sha) is str and DIGEST.fullmatch(sha) and rig.get("aura_authored_portrait_sha256")==sha and
+            rig.get("aura_haircraft_texture")==texture and rig.get("aura_haircraft_part")==spec["sac_ayrimi"] and
+            rig.get("aura_haircraft_volume")==spec["sac_hacmi"],"Ayrıntılı saç profili onaylı oyuncuyla eşleşmiyor.")
+    seen=set()
+    count=0
+    facets=300 if texture=="kivircik" else 236
+    for node in locks:
+        tags=node["extras"]
+        zone,tone,amount=(tags.get(field) for field in ("aura_haircraft_zone","aura_haircraft_tone","aura_haircraft_count"))
+        require(zone in ZONES and type(tone) is int and tone in (0,1,2) and type(amount) is int and
+                0<amount<=48 and (zone,tone) not in seen and node.get("skin")==0,
+                "Saç tutamı bölgesi, malzemesi, sayısı veya baş iskeleti geçersiz.")
+        index=node.get("mesh")
+        require(type(index) is int and 0<=index<len(doc.get("meshes",[])),"Saç tutamı ağı bulunamadı.")
+        primitives=doc["meshes"][index].get("primitives",[])
+        require(len(primitives)==1 and primitives[0].get("mode",4)==4,"Saç tutamı tek malzemeli kapalı parça olmalı.")
+        accessor=primitives[0].get("indices")
+        require(type(accessor) is int and 0<=accessor<len(doc.get("accessors",[])) and
+                doc["accessors"][accessor].get("count")==3*amount*facets,"Saç tutamlarının gerçek üçgenleri korunmadı.")
+        seen.add((zone,tone));count+=amount
+    require(count==LOD_COUNTS[texture] and {zone for zone,_ in seen}==set(ZONES)
+            and {tone for _,tone in seen}=={0,1,2},"Dört saç bölgesi ve üç yüzey tonu eksik.")
+    return {"adet":count,"aglar":len(locks),"yuzler":facets,"doku":texture}
+
+
 def read_package(folder):
     require(folder.is_dir() and not folder.is_symlink(), "Paket klasörü bulunamadı.")
     source = read_bounded(folder / "manifest.json", MAX_MANIFEST)
@@ -210,6 +251,8 @@ def read_package(folder):
                             "Eklemli iki elin doğrulanmış GLB ağı eksik.")
                 elif meta.get("articulated_hands") is True:
                     fail("Eklemli el paketinde eski iskelet bulundu.")
+                if haircraft:=inspect_haircraft(row,doc,nodes,rigs[0],asset_id):
+                    checked["haircraft"]=haircraft
                 checked.update(bones=bones, clips=clips)
                 result["characters"].append(checked)
             else:

@@ -1,0 +1,11 @@
+.aura-portrait{display:grid;gap:.55rem;min-width:0}
+.aura-portrait-actions{display:flex;flex-wrap:wrap;gap:.4rem;align-items:flex-start}
+.aura-portrait-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:.5rem;min-width:0;border:1px solid #47757980;border-radius:.55rem;padding:.65rem}
+.aura-portrait label{display:grid;gap:.23rem;min-width:0;font-size:.86rem}
+.aura-portrait select,.aura-portrait input[type=color]{max-width:100%;min-width:0;background:#18272e;color:#eef8f7;border:1px solid #527b82;border-radius:.35rem;padding:.26rem}
+.aura-portrait-visual{margin:.5rem 0;display:grid;justify-items:center;gap:.25rem;padding:.5rem;background:#112128;border-radius:.55rem}
+.aura-portrait-visual svg{width:min(42vw,9.5rem)}
+.aura-portrait-visual figcaption{font-size:.77rem;color:#c3d6d7}
+.aura-portrait-review{border-top:1px solid #3d686f;padding-top:.45rem}
+.aura-portrait-review ul{padding-inline-start:1.2rem}
+.aura-portrait-digests dd{margin:0 0 .45rem;font-family:monospace;overflow-wrap:anywhere;user-select:all}

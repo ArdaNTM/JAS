@@ -2,7 +2,7 @@
 export async function installSyntheticAcousticCapture(context, { simulateLateBatch = false } = {}) {
   await context.addInitScript(({ simulateLateBatch = false }) => {
     window.__voice = {
-      captures: 0, closed: 0, aborts: [], events: [], frames: [], sources: 0, stoppedSources: 0,
+      captures: 0, closed: 0, aborts: [], events: [], frames: [], sources: 0, stoppedSources: 0, outputs: [],
     };
     const stats = window.__voice;
     class FixtureEventSource {
@@ -27,7 +27,7 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
       async decodeAudioData(data) { return { duration: 20, fixture: new Uint8Array(data)[0] }; }
       createBufferSource() {
         return { connect() {}, disconnect() {}, playbackRate: { value: 1 },
-          start() { stats.sources++; stats.lastSyntheticSource = this.buffer.fixture; },
+          start() { stats.sources++; stats.outputs.push(this); stats.lastSyntheticSource = this.buffer.fixture; },
           stop() { stats.stoppedSources++; } };
       }
       addEventListener() {}

@@ -7,7 +7,7 @@ const runtime=process.env.AURA_TEST_CHROMIUM_MODULE?(await import(process.env.AU
 for (const [width,height,touch] of [[568,320,false],[390,760,true]]) {
   const browser=await chromium.launch({executablePath:process.env.AURA_BROWSER_EXECUTABLE||await runtime?.executablePath(),args:runtime?.args,headless:true});
   try {
-    const page=await browser.newPage({viewport:{width,height},hasTouch:touch});
+    const page=await browser.newPage({viewport:{width,height},hasTouch:touch,permissions:["clipboard-read","clipboard-write"]});
     await page.emulateMedia({reducedMotion:"reduce"});
     const external=[],writes=[],errors=[];
     await page.route("**/*",route=>{
@@ -33,9 +33,26 @@ for (const [width,height,touch] of [[568,320,false],[390,760,true]]) {
     const opener=page.getByRole("button",{name:"Yazı panelini aç",exact:true});
     const panel=page.locator("#aura-text-panel");
     const chat=panel.getByRole("textbox",{name:"AURA sohbet mesajı",exact:true});
-    const status=panel.locator(".astral-draft-notice");
+    const status=panel.locator(".astral-command-editor:not([hidden]) .astral-draft-notice");
     const send=panel.getByRole("button",{name:"Sohbeti gönder",exact:true});
     await act(opener);
+    const switchTo=name=>act(panel.getByRole("button",{name,exact:true}));
+    const pasted=" https://example.invalid/mobil?son=KORUNMALI";
+    const intro="Şu bağlantıya bak:";
+    await chat.focus();
+    await page.keyboard.insertText(intro);
+    await page.evaluate(value=>navigator.clipboard.writeText(value),pasted);
+    await page.keyboard.press("Control+v");
+    assert.equal(await chat.inputValue(),intro+pasted,"real Chromium clipboard insertion");
+    await switchTo("Görev / 3B");
+    assert.equal(await panel.getByRole("textbox").count(),1,"only the active editor is exposed");
+    await switchTo("Sohbet");
+    await chat.focus();
+    await page.keyboard.press("Control+z");
+    assert.equal(await chat.inputValue(),intro,"visiting the other mode must not lose native paste undo");
+    await page.keyboard.press("Control+Shift+z");
+    assert.equal(await chat.inputValue(),intro+pasted,"native redo must restore the exact link");
+    await chat.fill("");
     const long="https://example.invalid/tetkik?imza="+"a".repeat(4100)+"&son=KORUNMALI";
     await chat.focus();
     await page.keyboard.insertText(long);

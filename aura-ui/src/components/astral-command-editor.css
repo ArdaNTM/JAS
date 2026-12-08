@@ -17,3 +17,7 @@
   #root .astral-dashboard .astral-command-editor textarea[aria-invalid=true] { outline-color:Highlight; }
   .astral-draft-notice,.astral-draft-overflow { color:CanvasText; }
 }
+
+.astral-command-editor[hidden] {
+  display: none;
+}

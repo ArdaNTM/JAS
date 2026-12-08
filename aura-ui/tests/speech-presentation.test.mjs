@@ -35,7 +35,7 @@ test("actual bridge and replay share the helper only for synthesis, leaving visi
   const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
   const bridge = read("../src/AuraJarvisBridge.tsx");
   const replay = read("../src/voice/useSpeechReplay.ts");
-  assert.match(bridge, /onDelta\?\.\(delta\)/);
+  assert.match(bridge, /onDelta\?\.\(delta, replyIdentity\)/);
   assert.match(bridge, /speechChunks\(reply\.slice\(consumed\), 420\)/);
   assert.match(replay, /speechReplayPlan\(raw, segment, scope\)/);
   assert.match(read("../src/voice/speechReplaySegments.ts"), /from "\.\/speechPresentation\.ts"/);

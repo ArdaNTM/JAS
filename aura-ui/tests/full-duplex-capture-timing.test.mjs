@@ -57,7 +57,7 @@ test("real full-duplex panel renders only accepted current-session timing with T
     assert.doesNotMatch(render(false, null, playback), /Son ses parçasının tarayıcıdaki hazırlık süreleri/);
     assert.doesNotMatch(render(true, null), /Son ses parçasının tarayıcıdaki hazırlık süreleri/);
     const hook = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
-    assert.match(hook, /playbackEpoch\.current \+= 1;\s*speechRequests\.current\.clear\(\);[\s\S]*?keyedReplyPlayback\.current\.clear\(\);\s*setBrowserAudioScheduling\(null\)/);
+    assert.match(hook, /playbackEpoch\.current \+= 1;\s*replyContextClaims\.current\.clear\(reason\);\s*speechRequests\.current\.clear\(\);[\s\S]*?keyedReplyPlayback\.current\.clear\(\);\s*setBrowserAudioScheduling\(null\)/);
     assert.match(hook, /playback\.enqueue\(audio, timing => \{\s*if \(!isCurrent\(\)\) return;\s*setBrowserAudioScheduling\(timing\)/);
   } finally { await server.close(); }
 });
