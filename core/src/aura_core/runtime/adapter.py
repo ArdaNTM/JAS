@@ -13,6 +13,12 @@ from aura_core.runtime.ollama_stage_timing import OllamaStageTiming
 from aura_core.runtime.transport import JsonTransport
 
 
+# The reviewed voice-only route uses the same allocation for warm and live.
+# Different Ollama runner settings can otherwise discard the warmed context.
+REVIEWED_VOICE_CONTEXT_TOKENS = 4096
+REVIEWED_VOICE_KEEP_ALIVE = "5m"
+
+
 def normalize_ollama_model(model: str) -> str:
     """Normalize Ollama provider-prefix syntax without changing other model tags."""
     if not isinstance(model, str):
@@ -150,13 +156,16 @@ class AdapterBackend(InferenceBackend):
                 return
         raise BackendInvalidResponseError("Inference stream ended before completion")
 
-    async def infer_stream_async(self, request: InferenceRequest):
+    async def infer_stream_async(self, request: InferenceRequest, *, reviewed_voice_profile: bool = False):
         """Cancellable native HTTP path for the configured local voice provider."""
         payload = self._build_payload(request)
         payload["stream"] = True
         # This native streaming path is reserved for local real-time voice
         # chat. Do not force thought generation before speech.
         payload["think"] = False
+        if reviewed_voice_profile:
+            payload["options"]["num_ctx"] = REVIEWED_VOICE_CONTEXT_TOKENS
+            payload["keep_alive"] = REVIEWED_VOICE_KEEP_ALIVE
         stream = self._transport.post_stream_json_async(
             endpoint=f"{self._config.endpoint}/api/chat",
             payload=payload,

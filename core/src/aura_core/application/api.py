@@ -53,6 +53,7 @@ from aura_core.application.self_tool_synthesis import ToolCandidate
 from aura_core.application.persona_policy import PersonaPolicy
 from aura_core.application.assistant_stream_capacity import AssistantStreamCapacity
 from aura_core.application.live_voice_turn import LiveVoiceTurnError, LiveVoiceTurnGovernor, TurnOutcome
+from aura_core.application.installed_voice_model import InstalledVoiceModel
 from aura_core.application.live_voice_warmup import LiveVoiceWarmup, warm_local_ollama
 from aura_core.runtime.ollama_stage_timing import OllamaStageTiming
 from aura_core.application.live_voice_prompt import (
@@ -1262,7 +1263,7 @@ def create_api(
 
         request_id = getattr(http_request.state, "request_id", "local-request")
         if live_voice and conversation_only:
-            # Voice reuses the configured local model; it does not fetch memory,
+            # Voice can select an explicitly approved local artifact; it does not fetch memory,
             # research, capability data, or invoke the ordinary prompt synthesizer.
             return InferenceRequest(
                 messages=[
@@ -1270,7 +1271,8 @@ def create_api(
                     *recent_complete_voice_history(request.history),
                     {"role": "user", "content": request.message},
                 ],
-                model=config.model,
+                model=(voice_model_profile.model if voice_model_profile is not None
+                       and voice_model_profile.model is not None else config.model),
                 temperature=config.temperature,
                 max_tokens=min(config.max_tokens or VOICE_REPLY_MAX_TOKENS, VOICE_REPLY_MAX_TOKENS),
             ), False, request_id
@@ -1928,6 +1930,10 @@ def create_api(
           and not ("cloud" in conversation_model.replace(":", "-").split("-"))) else None
 
     app.state.local_conversation_available = local_conversation is not None
+    voice_model_profile = InstalledVoiceModel.from_environment(
+        os.environ, intent_base if local_conversation is not None and transport is None else None,
+    )
+    app.state.live_voice_model_profile = voice_model_profile
     if local_conversation is not None and transport is None:
         app.state.live_voice_turns = LiveVoiceTurnGovernor()
         if os.getenv("AURA_LIVE_VOICE_RESERVE_STREAM_SLOT", "0") == "1":
@@ -1935,13 +1941,18 @@ def create_api(
     if (local_conversation is not None and transport is None
             and os.getenv("AURA_LIVE_VOICE_PREWARM", "0") == "1"):
         try:
-            configured_voice_model = normalize_ollama_model(config.model)
+            configured_voice_model = normalize_ollama_model(voice_model_profile.model
+                if voice_model_profile is not None and voice_model_profile.model is not None else config.model)
         except ValueError:
             pass  # Misconfigured model cannot warm; ordinary error path remains.
         else:
-            app.state.live_voice_warmup = LiveVoiceWarmup(
-                lambda: warm_local_ollama(intent_base, configured_voice_model),
-            )
+            async def warm_voice_model() -> None:
+                if voice_model_profile is not None and not await voice_model_profile.verify_installed():
+                    raise ValueError("Reviewed local voice model does not match the installed catalog")
+                await warm_local_ollama(intent_base, configured_voice_model,
+                                        reviewed_voice_profile=voice_model_profile is not None)
+
+            app.state.live_voice_warmup = LiveVoiceWarmup(warm_voice_model)
 
 
     intent_lock = asyncio.Lock()
@@ -2081,14 +2092,23 @@ def create_api(
                             if warmup is not None:
                                 await warmup.cancel()
                             release_slot = await take_slot(voice=True)
+                            if (voice_model_profile is not None
+                                    and not await voice_model_profile.verify_installed()):
+                                raise LiveVoiceTurnError(TurnOutcome.MODEL_UNVERIFIED)
                     except TimeoutError:
                         raise LiveVoiceTurnError(TurnOutcome.BUSY) from None
                     turn.provider_started()
                 else:
+                    if request.live_voice and voice_model_profile is not None:
+                        # Injected/non-stock transports may not fall through
+                        # to a different model when local profile was chosen.
+                        raise LiveVoiceTurnError(TurnOutcome.MODEL_UNVERIFIED)
                     release_slot = await take_slot(voice=False)
                 responder = local_conversation if request.conversation_only else application
                 if turn is not None:
-                    async_iterator = responder.infer_stream_async(prepared)
+                    async_iterator = responder.infer_stream_async(
+                        prepared, reviewed_voice_profile=True,
+                    ) if voice_model_profile is not None else responder.infer_stream_async(prepared)
                 else:
                     iterator = responder.infer_stream(prepared)
                 while True:

@@ -22,6 +22,7 @@ async function run(mode) {
   page.on("dialog", dialog => { assert.match(dialog.message(), /Kulaklıkla kullan/); void dialog.accept(); });
   const errors = [], sent = [], turns = [], sizes = [];
   let stop=0, forwarded=0, session, heard=false, oldFulfilled=false, heldSession;
+  let catalogCheckAttempts=0, rejectedSession;
   const deletions = [];
   const singleCase = ["single-timeout","single-foreign"].includes(mode);
   const oldBatch = Promise.withResolvers();
@@ -42,6 +43,13 @@ async function run(mode) {
       const o=req.postDataJSON();
       assert.equal(o.confirmed,true);
       assert.equal(o.acoustic_chat,true);
+      if (mode==="model-admission" && ++catalogCheckAttempts<=2) {
+        rejectedSession=o.session_id;
+        const known=catalogCheckAttempts===1;
+        return r.fulfill({status:known?409:502, json:{detail:{
+          code:"live_voice_model_unverified", message:"Yerel sağlayıcıdan gelen ham mesaj gösterilmez.",
+        }}});
+      }
       session=o.session_id;
       heard=false;
       return r.fulfill({json:{session_id:session,state:"listening",acoustic_chat:true,
@@ -119,7 +127,37 @@ async function run(mode) {
       await readiness.click();
     }
     await start.click();
-    await page.waitForFunction(count=>window.__voice.frames.length===count, number);
+    if (number>0) await page.waitForFunction(count=>window.__voice.frames.length===count, number);
+  }
+  if(mode==="model-admission"){
+    const noDevice=async ()=>{
+      assert.deepEqual(await page.evaluate(()=>[window.__voice.tracks.length, window.__voice.frames.length]),[0,0]);
+      assert.deepEqual(sizes,[]);
+      assert.deepEqual(turns,[]);
+    };
+    await begin(0);
+    await page.getByText("Ses oturumu başlatılamadı. Onaylı yerel sohbet modeli bulunamadı veya değişti. Mikrofon açılmadı.",
+      {exact:true}).waitFor();
+    await noDevice();
+    const firstRefused=rejectedSession;
+    await begin(0);
+    await page.getByText("Ses oturumu başlatılamadı. Yerel ses hazırlığını ve mikrofon izinlerini kontrol et.",
+      {exact:true}).waitFor();
+    await noDevice();
+    assert.equal(await page.getByText("Yerel sağlayıcıdan gelen ham mesaj gösterilmez.").count(),0);
+    assert.notEqual(rejectedSession,firstRefused);
+
+    // In the same production app the owner can explicitly retry after the
+    // approved artifact is restored; neither rejected consent opened capture.
+    await begin(1);
+    assert.notEqual(session,rejectedSession);
+    assert.notEqual(session,firstRefused);
+    assert.deepEqual(await page.evaluate(()=>[window.__voice.tracks.length, window.__voice.frames.length]),[1,1]);
+    await page.waitForTimeout(120);
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(sizes,[]);
+    assert.equal(catalogCheckAttempts,3);
+    return {mode,attempts:catalogCheckAttempts,openTracks:1,forwardedSpeech:0};
   }
   await begin(1);
   if (["missing-input","missing-after-wake","device-ended"].includes(mode)) {
@@ -257,7 +295,8 @@ try {
   const outcomes = [];
   const single = ["single-timeout","single-foreign"];
   const device = ["missing-input","missing-after-wake","device-ended"];
-  const modes = process.argv.includes("--input-only") ? device
+  const modes = process.argv.includes("--model-only") ? ["model-admission"]
+    : process.argv.includes("--input-only") ? device
     : process.argv.includes("--single-only") ? single : ["current","legacy","malformed","redirect","late",...single,...device];
   for(const mode of modes) outcomes.push(await run(mode));
   console.log(JSON.stringify(outcomes));

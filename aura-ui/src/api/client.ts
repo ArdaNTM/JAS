@@ -300,7 +300,9 @@ export async function streamAssistantResponse(
     }
     if (event.error) {
       if (liveVoice && isLiveVoiceFailure(event.error)) {
-        throw new AuraApiError(liveVoiceFailureMessages[event.error], event.error === "live_voice_busy" ? 429 : 504, event.error);
+        const status = event.error === "live_voice_busy" ? 429
+          : event.error === "live_voice_model_unverified" ? 409 : 504;
+        throw new AuraApiError(liveVoiceFailureMessages[event.error], status, event.error);
       }
       const hint = typeof event.message === "string" && event.message.length <= 500
         ? event.message : "Yerel model akışı başarısız oldu.";

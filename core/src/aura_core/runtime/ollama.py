@@ -33,5 +33,7 @@ class OllamaInferenceRuntime:
         yield from self._backend.infer_stream(request)
 
 
-    def infer_stream_async(self, request: InferenceRequest):
+    def infer_stream_async(self, request: InferenceRequest, *, reviewed_voice_profile: bool = False):
+        if reviewed_voice_profile:
+            return self._backend.infer_stream_async(request, reviewed_voice_profile=True)
         return self._backend.infer_stream_async(request)

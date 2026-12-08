@@ -310,3 +310,109 @@ def test_exhausted_acceptance_reserve_still_stops_audio_and_closes_replay_http(m
             ]
 
     asyncio.run(scenario())
+
+
+async def wait_for_generation(manager, generation):
+    async with asyncio.timeout(1):
+        while manager.snapshot().generation != generation:
+            await asyncio.sleep(.001)
+
+
+def test_tcp_three_replacements_share_one_provider_retirement(monkeypatch):
+    async def scenario():
+        async with composed(monkeypatch) as (client, manager, voice, events, session):
+            old, middle, newest = (str(uuid4()) for _ in range(3))
+            voice.blocked["İlk yanıt"] = asyncio.Event()
+            reap = voice.release_reap["İlk yanıt"] = asyncio.Event()
+            first = asyncio.create_task(speak(client, session, old, "İlk yanıt"))
+            assert await asyncio.wait_for(voice.started.get(), 1) == "İlk yanıt"
+            generation = manager.snapshot().generation
+            second = asyncio.create_task(speak(client, session, middle, "Atlanan yanıt"))
+            assert await asyncio.wait_for(voice.retired.get(), 1) == "İlk yanıt"
+            third = asyncio.create_task(speak(client, session, newest, "Son yanıt"))
+            await wait_for_generation(manager, generation + 2)
+            assert (await asyncio.wait_for(second, .5)).status_code == 409
+            assert voice.started.empty(), "latest generation must not enter an occupied provider"
+            assert not first.done() and not third.done()
+            assert not events
+
+            reap.set()
+            assert (await first).status_code == 409
+            assert await asyncio.wait_for(voice.started.get(), 1) == "Son yanıt"
+            assert (await third).status_code == 200
+            assert [(e.event_type, e.payload.get("speech_request_id")) for e in events] == [
+                ("SpeechAudioReady", newest),
+            ]
+
+    asyncio.run(scenario())
+
+
+def test_tcp_targeted_stop_is_published_before_cleanup_and_only_fresh_answer_plays(monkeypatch):
+    async def scenario():
+        async with composed(monkeypatch) as (client, manager, voice, events, session):
+            old, fresh, marker = (str(uuid4()) for _ in range(3))
+            voice.blocked["Kesilecek yanıt"] = asyncio.Event()
+            reap = voice.release_reap["Kesilecek yanıt"] = asyncio.Event()
+            first = asyncio.create_task(speak(client, session, old, "Kesilecek yanıt"))
+            await asyncio.wait_for(voice.started.get(), 1)
+            interrupted = asyncio.create_task(cut(client, session, old, marker))
+            assert await asyncio.wait_for(voice.retired.get(), 1) == "Kesilecek yanıt"
+            async with asyncio.timeout(.5):
+                while not events:
+                    await asyncio.sleep(.001)
+            assert events[0].event_type == "SpeechAudioStop"
+            assert events[0].payload == {"session_id": session["session_id"],
+                "target_speech_request_id": old, "interrupt_request_id": marker}
+            assert not first.done(), "publishing stop must not depend on reaping"
+            generation = manager.snapshot().generation
+            latest = asyncio.create_task(speak(client, session, fresh, "Yeni yanıt"))
+            await wait_for_generation(manager, generation + 1)
+            assert voice.started.empty() and not latest.done()
+            assert (await asyncio.wait_for(interrupted, .8)).json()["applied"] is True
+            assert not first.done(), "cut's bounded wait cannot cancel cleanup"
+            assert not latest.done()
+            reap.set()
+            assert (await first).status_code == 409
+            assert await asyncio.wait_for(voice.started.get(), 1) == "Yeni yanıt"
+            assert (await latest).status_code == 200
+            assert [(event.event_type, event.payload.get("speech_request_id")) for event in events] == [
+                ("SpeechAudioStop", None), ("SpeechAudioReady", fresh),
+            ]
+
+    asyncio.run(scenario())
+
+
+def test_tcp_retirement_timeout_and_session_restart_keep_the_same_fence(monkeypatch):
+    monkeypatch.setattr(FullDuplexSessionManager, "_RETIREMENT_ADMISSION_SECONDS", .12)
+    monkeypatch.setattr(FullDuplexSessionManager, "_STOP_REAP_SECONDS", .025)
+
+    async def scenario():
+        async with composed(monkeypatch) as (client, manager, voice, events, session):
+            old, stalled, denied, fresh = (str(uuid4()) for _ in range(4))
+            voice.blocked["Kapanan yanıt"] = asyncio.Event()
+            reap = voice.release_reap["Kapanan yanıt"] = asyncio.Event()
+            first = asyncio.create_task(speak(client, session, old, "Kapanan yanıt"))
+            assert await asyncio.wait_for(voice.started.get(), 1) == "Kapanan yanıt"
+            refused = await speak(client, session, stalled, "Bekleyen yanıt")
+            assert refused.status_code == 504
+            assert await asyncio.wait_for(voice.retired.get(), .5) == "Kapanan yanıt"
+            assert voice.started.empty()
+            assert manager.snapshot().state == "listening"
+
+            result = await client.delete(f"/api/speech/sessions/{session['session_id']}")
+            assert result.status_code == 200
+            new_session = {**session, "session_id": "new-local-acoustic-turn"}
+            result = await client.post("/api/speech/sessions", json={**new_session, "acoustic_chat": True})
+            assert result.status_code == 200
+            assert (await speak(client, new_session, denied, "Daha erken yanıt")).status_code == 504
+            assert voice.started.empty() and not first.done()
+            assert not any(e.event_type == "SpeechAudioReady" for e in events)
+
+            reap.set()
+            assert (await first).status_code == 409
+            assert (await speak(client, new_session, fresh, "Dönen yanıt")).status_code == 200
+            assert await asyncio.wait_for(voice.started.get(), 1) == "Dönen yanıt"
+            assert events[-1].payload["session_id"] == new_session["session_id"]
+            assert events[-1].payload["speech_request_id"] == fresh
+
+    asyncio.run(scenario())

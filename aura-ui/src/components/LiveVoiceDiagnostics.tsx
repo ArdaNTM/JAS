@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getLiveVoiceDiagnostics } from "../api/client";
 import {
-  describeLocalPiperContinuity, liveVoiceOutcomeLabels, liveVoicePrewarmLabels, type LiveVoiceDiagnostics as Snapshot,
+  describeLocalPiperContinuity, liveVoiceModelProfileLabels, liveVoiceOutcomeLabels, liveVoicePrewarmLabels, type LiveVoiceDiagnostics as Snapshot,
   type VoiceDurationSummary,
 } from "../voice/liveVoiceStatus";
 
@@ -57,6 +57,8 @@ export default function LiveVoiceDiagnostics() {
       onClick={() => void read()}>{status === "loading" ? "Okunuyor…" : "Ölçümleri oku"}</button>
     {status === "failed" && <p role="status">Yerel sohbet ölçümleri okunamadı.</p>}
     {snapshot && <div role="status" aria-live="polite">
+      {snapshot.local_model_profile && Object.hasOwn(liveVoiceModelProfileLabels, snapshot.local_model_profile)
+        && <p>{liveVoiceModelProfileLabels[snapshot.local_model_profile]}</p>}
       <p>Ön yükleme: {liveVoicePrewarmLabels[snapshot.prewarm] ?? "Durum bilinmiyor."}</p>
       {piper && <>
         <p>Türkçe yanıt sesi: {describeLocalPiperContinuity(piper)}</p>

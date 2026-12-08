@@ -25,5 +25,7 @@ class InferenceService:
             yield {"done": True, "finish_reason": result.finish_reason}
 
 
-    def infer_stream_async(self, request: InferenceRequest):
+    def infer_stream_async(self, request: InferenceRequest, *, reviewed_voice_profile: bool = False):
+        if reviewed_voice_profile:
+            return self._runtime.infer_stream_async(request, reviewed_voice_profile=True)
         return self._runtime.infer_stream_async(request)

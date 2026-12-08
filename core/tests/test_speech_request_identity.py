@@ -234,22 +234,36 @@ def test_slow_interrupted_provider_cannot_publish_stop_after_fresh_audio_on_real
                         await asyncio.wait_for(retiring_old.wait(), 1)
 
                         new_id = str(uuid4())
-                        fresh = await client.post(f"{path}/speak", json={
+                        before = manager.snapshot().generation
+                        fresh = asyncio.create_task(client.post(f"{path}/speak", json={
                             **base, "speech_request_id": new_id, "text": "Yeni yanıt",
-                        })
-                        assert fresh.status_code == 200
-                        assert fresh.json()["speech_request_id"] == new_id
-                        assert not release_old.is_set(), "the new response completes before old provider cleanup"
+                        }))
+                        pending.append(fresh)
+                        rows = []
+
+                        async def receive_row():
+                            async with asyncio.timeout(1):
+                                while True:
+                                    line = await anext(lines)
+                                    if line.startswith("data: "):
+                                        return json.loads(line[6:])
+
+                        # Genuine TCP/SSE delivery: Stop is already on the
+                        # reader while the old provider still owns cleanup.
+                        rows.append(await receive_row())
+                        assert rows[0]["event"] == "SpeechAudioStop"
+                        async with asyncio.timeout(.5):
+                            while manager.snapshot().generation == before:
+                                await asyncio.sleep(.001)
+                        assert not fresh.done()
+                        assert not release_old.is_set()
                         release_old.set()
                         assert (await old).status_code == 409
                         assert (await cutting).status_code == 200
-
-                        rows = []
-                        async with asyncio.timeout(2):
-                            while len(rows) < 2:
-                                line = await anext(lines)
-                                if line.startswith("data: "):
-                                    rows.append(json.loads(line[6:]))
+                        fresh_result = await fresh
+                        assert fresh_result.status_code == 200
+                        assert fresh_result.json()["speech_request_id"] == new_id
+                        rows.append(await receive_row())
                         assert [row["event"] for row in rows] == ["SpeechAudioStop", "SpeechAudioReady"]
                         assert all(row["data"]["session_id"] == base["session_id"] for row in rows)
                         assert rows[0]["data"]["interrupt_request_id"] == cut_id

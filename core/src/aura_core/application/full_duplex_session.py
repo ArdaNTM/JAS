@@ -440,8 +440,17 @@ class ScopedSpeechCutLedger:
         self._admission_paused_until = 0.0
 
 
+class SpeechPlaybackSuperseded(RuntimeError):
+    """Another accepted turn took ownership before this turn reached TTS."""
+
+
 class FullDuplexSessionManager:
     """Single-session speech state machine with interruptible TTS playback."""
+
+    # Admission and provider execution are distinct. A sick provider must
+    # not block the caller indefinitely or permit parallel local synthesis.
+    _RETIREMENT_ADMISSION_SECONDS = 1.0
+    _STOP_REAP_SECONDS = 0.35
 
     def __init__(
         self, *, recognizer: SpeechRecognizer, synthesizer: SpeechSynthesizer,
@@ -461,6 +470,8 @@ class FullDuplexSessionManager:
         self._transcript = ""
         self._generation = 0
         self._playback: asyncio.Task | None = None
+        self._retiring_playback: asyncio.Task | None = None
+        self._reservation_revoked: asyncio.Future[None] | None = None
         self._lock = asyncio.Lock()
         self._pcm_lock = asyncio.Lock()
         self._pcm_epoch = 0
@@ -626,6 +637,45 @@ class FullDuplexSessionManager:
             await retire(session_id)
             self._transcript = ""
 
+    def _revoke_reservation(self) -> None:
+        # Called only under _lock; queued waiters wake promptly without
+        # owning or cancelling the provider being retired.
+        if (revoked := self._reservation_revoked) is not None and not revoked.done():
+            revoked.set_result(None)
+        self._reservation_revoked = None
+
+    def _retire_playback(self) -> asyncio.Task | None:
+        """Detach live playback while retaining the provider cleanup fence."""
+        task, self._playback = self._playback, None
+        if task is None or task.done():
+            return None
+        # No new task is installed until the existing retiree is done. A
+        # second cancellation can abort the provider's shielded shutdown.
+        self._retiring_playback = task
+        task.add_done_callback(self._finish_retirement)
+        task.cancel()
+        return task
+
+    def _finish_retirement(self, task: asyncio.Task) -> None:
+        # Event-loop owned, no awaits; an old callback cannot clear a newer
+        # fence. Observe late failures even if its HTTP client departed.
+        if self._retiring_playback is task:
+            self._retiring_playback = None
+        if not task.cancelled():
+            task.exception()
+
+    async def _wait_for_playback_capacity(
+        self, retiring: asyncio.Task, revoked: asyncio.Future[None],
+    ) -> None:
+        completed, _ = await asyncio.wait(
+            {retiring, revoked}, timeout=self._RETIREMENT_ADMISSION_SECONDS,
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        if revoked.done():
+            raise SpeechPlaybackSuperseded("Speech playback was superseded")
+        if retiring not in completed:
+            raise TimeoutError("Önceki ses işlemi henüz kapanmadı.")
+
     async def speak(
         self, text: str, *, speech_request_id: str | None = None, expected_session_id: str | None = None,
     ) -> None:
@@ -640,10 +690,11 @@ class FullDuplexSessionManager:
             # Reserve the correlated ID before reaping an older provider call.
             # A matching cut during that wait must invalidate this generation.
             self._speech_request_id = speech_request_id
-            previous = self._playback
-            if previous is not None and not previous.done():
-                previous.cancel()
-                self._playback = None
+            self._revoke_reservation()
+            revoked = asyncio.get_running_loop().create_future()
+            self._reservation_revoked = revoked
+            self._retire_playback()
+            retiring = self._retiring_playback
             self._state = "speaking"
             self._emit("SpeechPlaybackStarted", {"generation": generation})
         async def playback() -> None:
@@ -661,18 +712,18 @@ class FullDuplexSessionManager:
         task: asyncio.Task | None = None
         outcome = "SpeechPlaybackFailed"
         try:
-            if previous is not None and not previous.done():
-                # Superseding already requested cancellation. A disconnected
-                # replacement must not cancel the old provider cleanup again.
-                await asyncio.shield(asyncio.gather(previous, return_exceptions=True))
+            if retiring is not None and not retiring.done():
+                await self._wait_for_playback_capacity(retiring, revoked)
             async with self._lock:
                 if (generation != self._generation
                         or self._session_id != session_id
                         or self._state != "speaking"):
-                    raise RuntimeError("Speech playback was superseded")
+                    raise SpeechPlaybackSuperseded("Speech playback was superseded")
                 task = asyncio.create_task(playback())
                 self._playback = task
-            await task
+            # The request waiter (including HTTP disconnect) must not send a
+            # second cancel to a provider already reaping from an interrupt.
+            await asyncio.shield(task)
             outcome = "SpeechPlaybackCompleted"
         except asyncio.CancelledError:
             outcome = "SpeechPlaybackInterrupted"
@@ -681,7 +732,8 @@ class FullDuplexSessionManager:
             async with self._lock:
                 if (generation == self._generation and self._session_id == session_id
                         and self._state == "speaking" and self._playback is task):
-                    self._playback = None
+                    self._retire_playback()
+                    self._revoke_reservation()
                     self._state = "listening"
                     self._emit(outcome, {"generation": generation})
 
@@ -704,13 +756,11 @@ class FullDuplexSessionManager:
                 self._scoped_cuts.remember_accepted(target_speech_request_id, now)
             self._generation += 1
             self._speech_request_id = None
-            task = self._playback
-            self._playback = None
+            self._revoke_reservation()
+            task = self._retire_playback()
             if self._state != "idle":
                 self._state = "listening" if keep_listening else "idle"
             self._emit("SpeechPlaybackInterrupted", {"reason": reason})
-        if task is not None and not task.done():
-            task.cancel()
         try:
             if session_id is not None:
                 # The production EventBus player publishes without suspension.
@@ -730,7 +780,10 @@ class FullDuplexSessionManager:
             self._emit("SpeechPlayerStopFailed", {})
         finally:
             if task is not None and not task.done():
-                await asyncio.gather(task, return_exceptions=True)
+                # A cut puts the stop event on the wire first. If the driver
+                # takes longer, the fence survives this caller and even a
+                # later session, without propagating cancellation into it.
+                await asyncio.wait({task}, timeout=self._STOP_REAP_SECONDS)
         return True
 
     async def close(self) -> None:

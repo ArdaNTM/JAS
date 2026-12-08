@@ -214,8 +214,10 @@ def test_cancel_replacement_before_install_restores_only_its_generation():
             assert not old.done(), "old cleanup wasn't cancelled a second time"
 
             fresh = asyncio.create_task(manager.speak("yeni"))
-            await fresh_entered.wait()
+            await asyncio.sleep(0)
+            assert not fresh_entered.is_set(), "new provider call must wait for actual cleanup"
             allow_cleanup.set()
+            await fresh_entered.wait()
             with suppress(asyncio.CancelledError):
                 await old
             assert manager.snapshot().state == "speaking", "late old cleanup changed fresh state"

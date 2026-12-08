@@ -18,7 +18,9 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 from starlette.requests import ClientDisconnect
 
 from aura_core.application.assistant_stream_capacity import AssistantStreamCapacity
-from aura_core.application.full_duplex_session import ScopedCutCapacity, SpeechRequestAlreadyCut
+from aura_core.application.full_duplex_session import (
+    ScopedCutCapacity, SpeechPlaybackSuperseded, SpeechRequestAlreadyCut,
+)
 from aura_core.security.http_auth import authenticated_principal
 from aura_core.tts.offline_voice import OfflineVoiceConfig
 from aura_core.tts.provider_bootstrap import BundledAntaliaProvider
@@ -108,6 +110,12 @@ async def start_session(
         raise HTTPException(status_code=409, detail="Explicit confirmation is required to activate microphone processing")
     if body.acoustic_chat and not _voice_readiness(request)["local_acoustic_conversation_available"]:
         raise HTTPException(status_code=409, detail="Yerel Türkçe akustik sohbet hazır değil; mikrofon açılmadı.")
+    profile = getattr(request.app.state, "live_voice_model_profile", None)
+    if body.acoustic_chat and profile is not None and not await profile.verify_installed():
+        raise HTTPException(status_code=409, detail={
+            "code": "live_voice_model_unverified",
+            "message": "Onaylı yerel sohbet modeli doğrulanamadı; mikrofon açılmadı.",
+        })
     try:
         manager = _manager(request)
         snapshot = await manager.start(
@@ -295,6 +303,8 @@ async def speak(
                 else manager.speak(body.text, speech_request_id=body.speech_request_id)
             )
             await _await_correlated_playback(request, operation)
+    except SpeechPlaybackSuperseded as exc:
+        raise HTTPException(status_code=409, detail="Ses isteğinin yerini daha yeni bir istek aldı.") from exc
     except SpeechRequestAlreadyCut as exc:
         raise HTTPException(status_code=409, detail="Bu ses isteği daha önce kesildi.") from exc
     except ScopedCutCapacity as exc:
@@ -407,7 +417,10 @@ async def live_diagnostics(
         except LookupError:
             pass
     piper = await provider.continuity.read() if isinstance(provider, BundledAntaliaProvider) else None
+    profile = getattr(request.app.state, "live_voice_model_profile", None)
     return JSONResponse({
+        **({"local_model_profile": "verify_each_turn" if profile.configured else "invalid_selection"}
+           if profile is not None else {}),
         "prewarm": warmup.public_snapshot() if warmup is not None else "disabled",
         "turns": turns.public_snapshot() if turns is not None else None,
         **({"piper_continuity": piper} if piper is not None else {}),

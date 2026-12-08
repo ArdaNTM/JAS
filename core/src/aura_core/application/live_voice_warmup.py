@@ -9,6 +9,8 @@ from enum import StrEnum
 import httpx
 from anyio import move_on_after
 
+from aura_core.runtime.adapter import REVIEWED_VOICE_CONTEXT_TOKENS, REVIEWED_VOICE_KEEP_ALIVE
+
 
 class WarmupState(StrEnum):
     NOT_REQUESTED = "not_requested"
@@ -71,14 +73,15 @@ class LiveVoiceWarmup:
             await asyncio.gather(task, return_exceptions=True)
 
 
-async def warm_local_ollama(base: str, model: str) -> None:
+async def warm_local_ollama(base: str, model: str, *, reviewed_voice_profile: bool = False) -> None:
     # The caller binds 'base' to the same numeric loopback validated for the
     # actual voice turn. No arbitrary URL, authentication, proxy or redirect.
     async with httpx.AsyncClient(
         timeout=8, trust_env=False, follow_redirects=False,
     ) as client:
         async with client.stream("POST", f"{base}/api/chat", json={
-            "model": model, "messages": [], "stream": False, "keep_alive": "5m",
+            "model": model, "messages": [], "stream": False, "keep_alive": REVIEWED_VOICE_KEEP_ALIVE,
+            **({"options": {"num_ctx": REVIEWED_VOICE_CONTEXT_TOKENS}} if reviewed_voice_profile else {}),
         }, headers={"Accept-Encoding": "identity"}) as result:
             result.raise_for_status()
             if result.headers.get("content-encoding", "identity") != "identity":

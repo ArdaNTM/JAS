@@ -71,9 +71,16 @@ async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): P
   if (!response.ok) {
     let detail = `HTTP ${response.status}`;
     try {
-      const payload = await response.json() as { detail?: string };
-      if (payload.detail) detail = payload.detail;
-    } catch {
+      const payload = await response.json() as { detail?: unknown } | null;
+      const bodyDetail = payload?.detail;
+      if (path === "/api/speech/sessions" && response.status === 409
+        && bodyDetail && typeof bodyDetail === "object" && "code" in bodyDetail
+        && bodyDetail.code === "live_voice_model_unverified") {
+        throw new LocalVoiceStartError("Onaylı yerel sohbet modeli bulunamadı veya değişti. Mikrofon açılmadı.");
+      }
+      if (typeof bodyDetail === "string" && bodyDetail) detail = bodyDetail;
+    } catch (error) {
+      if (error instanceof LocalVoiceStartError) throw error;
       // Keep the bounded status message if the response isn't JSON.
     }
     throw new Error(detail);

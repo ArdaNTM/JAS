@@ -18,6 +18,7 @@ class TurnOutcome(StrEnum):
     COMPLETE = "complete"
     TOKEN_LIMIT = "token_limit"
     BUSY = "busy"
+    MODEL_UNVERIFIED = "model_unverified"
     FIRST_TEXT_TIMEOUT = "first_text_timeout"
     STALLED = "stalled"
     TOTAL_TIMEOUT = "total_timeout"
