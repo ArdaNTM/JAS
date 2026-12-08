@@ -180,3 +180,78 @@ test("acoustic text stays out of rendered history, subtitles and unrelated turn 
     assert.doesNotMatch(app, /setAssistantHistory\(chatHistory\.filter/);
   } finally { await server.close(); }
 });
+
+
+test("acoustic final opens the local write panel for direct Turkish addresses only, no model fallback", async () => {
+  let opened = 0;
+  let panelEligible = true;
+  const turns = [];
+  const ui = mountVoice({
+    sherpa: true, acousticConversation: true, echoCancellation: true,
+    onTranscript: (...args) => { turns.push(args); },
+    openAddressedComposer: () => { opened++; return panelEligible; },
+  });
+  const cleanWake = () => caseFrame(ui, { wake_detected: true, listening: true });
+  const final = transcript => caseFrame(ui, { transcript }, true);
+  try {
+    ui.stream.onopen();
+    await ui.render().startAcousticConversation();
+    await final("Sohbeti aç");
+    await cleanWake();
+    await caseFrame(ui, { transcript: "Sohbeti aç", listening: true }); // Not final.
+    assert.equal(opened, 0);
+    await final("Sohbeti açar mısın?");
+    assert.equal(opened, 1);
+    assert.deepEqual(turns, []);
+    assert.equal(ui.render().message, "Yazı paneli açıldı.");
+    assert.equal(ui.render().transcript, "");
+    assert.equal(ui.render().waitingForWake, true);
+    await final("Sohbeti aç"); // The same old wake cannot open twice.
+    assert.equal(opened, 1);
+    assert.deepEqual(turns, []);
+
+    // A genuine addressed question can still be discussed, but not executed
+    // when it is a negation, a quoted line, or a request combined with another task.
+    for (const text of [
+      "Sohbeti açma.", "«Sohbeti açar mısın?» diye sordum.",
+      "Sohbeti aç ve linki gönder.", "Sohbeti açabilir misin diye konuştuk.",
+    ]) {
+      await cleanWake();
+      await final(text);
+      assert.deepEqual(turns.at(-1), [text, true, "acoustic"]);
+    }
+    assert.equal(opened, 1);
+    assert.equal(turns.length, 4);
+
+    panelEligible = false;
+    await cleanWake();
+    await final("Lütfen yazı panelini aç.");
+    assert.equal(opened, 2);
+    assert.equal(ui.render().message, "Yazı paneli şimdi açılamıyor.");
+    assert.equal(turns.length, 4, "unavailable UI must never turn into a model or task request");
+    assert.equal(ui.render().transcript, "");
+  } finally { ui.dispose(); }
+});
+
+
+test("an acoustic shortcut that overlaps AURA's playback cannot open the write panel", async () => {
+  let now = 100;
+  const ui = mountVoice({
+    clock: { now: () => now }, sherpa: true, acousticConversation: true, echoCancellation: true,
+    onTranscript: () => assert.fail("echo must not reach model"),
+    openAddressedComposer: () => assert.fail("echo must not open paper"),
+  });
+  try {
+    ui.stream.onopen();
+    await ui.render().startAcousticConversation();
+    assert.equal(await ui.render().speak("Yazı panelinden bahsediyorum."), true);
+    ui.event(ui.speaks().at(-1).body);
+    ui.buffers[0].scheduled(null);
+    await caseFrame(ui, { wake_detected: true, listening: true });
+    now += 500;
+    await caseFrame(ui, { transcript: "Yazı panelini aç." }, true);
+    assert.equal(ui.requests.filter(r => r.body?.discard === true).length, 1);
+    assert.match(ui.render().message, /çakışan sözler gönderilmedi/);
+    assert.equal(ui.render().transcript, "");
+  } finally { ui.dispose(); }
+});
