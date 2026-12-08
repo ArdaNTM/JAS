@@ -62,7 +62,7 @@ test("manual continuous interruption keeps the microphone session and drops stal
   assert.doesNotMatch(interrupt, /stop\(|getUserMedia|executeDirective/);
   assert.match(controller, /data\.session_id !== id \|\| manualPlaybackBlocked\.current/);
   assert.match(controller, /playbackEpoch\.current === epoch && sessionIdRef\.current === id/);
-  assert.match(controller, /if \(sessionIdRef\.current && data\.session_id === sessionIdRef\.current\) stopPlayer\(\)/);
+  assert.match(controller, /event\.event === "SpeechAudioStop"[\s\S]*?if \(!sessionIdRef\.current \|\| data\.session_id !== sessionIdRef\.current\) return;[\s\S]*?if \(locallyAppliedInterrupts\.current\.has\(data\.interrupt_request_id, performance\.now\(\)\)\) return;\s*stopPlayer\(\)/);
   assert.match(app, /onClick=\{\(\) => void fullDuplex\.interruptAndListen\(\)\}>Kes ve dinle/);
 });
 

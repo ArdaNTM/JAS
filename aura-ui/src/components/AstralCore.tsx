@@ -250,6 +250,10 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
           aria-label="AURA kısayolları" aria-describedby={linksID + "-hint"} aria-expanded={linksOpen} aria-controls={linksID}
           onClick={() => setSurface(current => current === "closed" ? "links" : "closed")}>
           <SovereignEmblem />
+          <span className="crest-touch-caption" aria-hidden="true">
+            Kısayollar
+            <svg viewBox="0 0 12 12" focusable="false"><path d="m3 4.5 3 3 3-3" /></svg>
+          </span>
           <span id={linksID + "-hint"} className="crest-activation-hint">Yazı, ses ayarları ve amblem durumları</span>
         </button>}
         <div ref={label} className="crest-label" role="status">

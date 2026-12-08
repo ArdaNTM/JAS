@@ -93,6 +93,7 @@ export function useFullDuplexAura(
   const manualPlaybackBlocked = useRef(false);
   const outputGate = useRef(createVoiceOutputGate());
   const speechRequests = useRef(createSpeechRequestTracker());
+  const locallyAppliedInterrupts = useRef(createSpeechRequestTracker());
   const speechSchedules = useRef(new Map<string, () => void>());
   const [transcriptWakeActive, setTranscriptWakeActive] = useState(false);
   const [operationalNotice, setOperationalNotice] = useState<OperationalNotice | null>(null);
@@ -229,10 +230,13 @@ export function useFullDuplexAura(
     const id = sessionIdRef.current;
     stopPlayer(); // Stop the browser audio synchronously, before awaiting the API.
     if (!id) return;
+    const token = globalThis.crypto?.randomUUID?.();
+    const locallyApplied = token && locallyAppliedInterrupts.current.add(token, performance.now());
     try {
       await postJson("/api/speech/sessions/interrupt", {
         session_id: id,
         confirmed: true,
+        ...(locallyApplied ? { interrupt_request_id: token } : {}),
       });
     } catch {
       if (cancelInference && sessionIdRef.current === id) {
@@ -372,7 +376,12 @@ export function useFullDuplexAura(
           onSpeechStateRef.current?.("error");
         });
       } else if (event.event === "SpeechAudioStop") {
-        if (sessionIdRef.current && data.session_id === sessionIdRef.current) stopPlayer();
+        if (!sessionIdRef.current || data.session_id !== sessionIdRef.current) return;
+        // An echo of our own cut adds no authority: it was already applied
+        // synchronously. A delayed or duplicate echo must not erase a fresh
+        // reply's request ticket. Remote/unidentified stops still apply.
+        if (locallyAppliedInterrupts.current.has(data.interrupt_request_id, performance.now())) return;
+        stopPlayer();
       } else if (event.event === "AURAOperationalWarning") {
         const warning = parseOperationalNotice(data.code, event.timestamp);
         if (warning) setOperationalNotice(warning);
@@ -909,6 +918,7 @@ export function useFullDuplexAura(
     amplitudeRef.current = 0;
     const id = sessionIdRef.current;
     sessionIdRef.current = null;
+    locallyAppliedInterrupts.current.clear();
     stopPlayer(); // Invalidate queued audio before awaiting microphone-context cleanup.
     const retiredContext = audioContextRef.current;
     audioContextRef.current = null;

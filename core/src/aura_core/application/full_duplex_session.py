@@ -34,7 +34,7 @@ class SpeechSynthesizer(Protocol):
 class AudioPlayer(Protocol):
     async def play(self, audio: Any, *, session_id: str, speech_request_id: str | None = None) -> None: ...
 
-    async def stop(self, *, session_id: str) -> None: ...
+    async def stop(self, *, session_id: str, interrupt_request_id: str | None = None) -> None: ...
 
 
 logger = logging.getLogger(__name__)
@@ -318,10 +318,11 @@ class EventBusAudioPlayer:
                      "audio_base64": encoded, **({"speech_request_id": speech_request_id} if speech_request_id is not None else {})},
         ))
 
-    async def stop(self, *, session_id: str) -> None:
+    async def stop(self, *, session_id: str, interrupt_request_id: str | None = None) -> None:
         self._events.publish(KernelEvent(
             event_type="SpeechAudioStop", source_component="aura.audio_player",
-            correlation_id=session_id, payload={"session_id": session_id},
+            correlation_id=session_id, payload={"session_id": session_id,
+                **({"interrupt_request_id": interrupt_request_id} if interrupt_request_id is not None else {})},
         ))
 
 
@@ -564,9 +565,12 @@ class FullDuplexSessionManager:
                     self._state = "listening"
                     self._emit(outcome, {"generation": generation})
 
-    async def interrupt(self, *, reason: str = "interrupted", keep_listening: bool = True) -> None:
+    async def interrupt(self, *, reason: str = "interrupted", keep_listening: bool = True,
+                        interrupt_request_id: str | None = None) -> None:
         session_id = self._session_id
         async with self._lock:
+            if self._session_id != session_id:
+                return
             self._generation += 1
             task = self._playback
             self._playback = None
@@ -575,13 +579,21 @@ class FullDuplexSessionManager:
             self._emit("SpeechPlaybackInterrupted", {"reason": reason})
         if task is not None and not task.done():
             task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
-        if session_id is not None:
-            try:
-                await self._player.stop(session_id=session_id)
-            except Exception:
-                # Player failure cannot restore stale playback or grant authority.
-                self._emit("SpeechPlayerStopFailed", {})
+        try:
+            if session_id is not None:
+                # The production EventBus player publishes without suspension.
+                # Place Stop on its wire before OLD provider cleanup can await
+                # and a fresh same-session reply can emit AudioReady.
+                if interrupt_request_id is None:
+                    await self._player.stop(session_id=session_id)
+                else:
+                    await self._player.stop(session_id=session_id, interrupt_request_id=interrupt_request_id)
+        except Exception:
+            # Player failure cannot restore stale playback or grant authority.
+            self._emit("SpeechPlayerStopFailed", {})
+        finally:
+            if task is not None and not task.done():
+                await asyncio.gather(task, return_exceptions=True)
 
     async def close(self) -> None:
         async with self._lock:

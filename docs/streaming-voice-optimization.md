@@ -140,3 +140,11 @@ gösterilen toplam yaklaşık değerdir: worklet'ten ana pencereye geçişi ve
 fiziksel hoparlörü ölçmez. Yazı panelini açan yerel komut model yanıtı
 olmadığından bu ölçümü oluşturmaz. Değerler yalnızca açık sesli oturumda
 görünür; PCM zaman işaretleri sunucuya gönderilmez.
+
+AURA'nın konuşmasını kestiğinde, çekirdek eski ses üreticisinin
+kapanmasını beklemeden durdurma olayını yayımlar. Böylece eski durdurma
+olayı yeni sesin ardından gelmez. Tarayıcı zaten uyguladığı aynı
+durdurmanın gecikmiş veya tekrarlanan olayını yeniden uygulamaz;
+başka veya kimliksiz çekirdek durdurmaları geçerli kalır. Bu davranış
+yerel HTTP ve olay akışı üzerinden yavaş kapanan yapay bir sağlayıcıyla
+denendi; gerçek Piper çalışma süresi ya da fiziksel ses ölçülmedi.

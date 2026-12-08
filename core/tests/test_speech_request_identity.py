@@ -141,3 +141,124 @@ def test_correlated_disconnect_abandons_only_its_synthesis_on_actual_local_http(
                 await asyncio.wait_for(task, 4)
 
     asyncio.run(verify())
+
+
+def test_slow_interrupted_provider_cannot_publish_stop_after_fresh_audio_on_real_sse(monkeypatch):
+    """The browser treats a same-session Stop as authoritative; verify causal wire order."""
+    import json
+    import socket
+    from uuid import uuid4
+
+    import httpx
+    import uvicorn
+
+    from aura_core.application.live_events import LiveEventBroker
+    from aura_core.application.ui_event_stream_api import router as events_router
+
+    async def verify():
+        entered_old = asyncio.Event()
+        retiring_old = asyncio.Event()
+        release_old = asyncio.Event()
+        broker = LiveEventBroker()
+        bus = EventBus()
+        bus.subscribe("*", broker.publish)
+
+        class Voice:
+            async def synthesize(self, text, *, session_id):
+                if text == "Eski yanıt":
+                    entered_old.set()
+                    try:
+                        await asyncio.Future()
+                    finally:
+                        retiring_old.set()
+                        await release_old.wait()
+                return {"audio_base64": "YQ==", "mime_type": "audio/wav"}
+
+        class WirePlayer(EventBusAudioPlayer):
+            async def play(self, audio, *, session_id, speech_request_id=None):
+                await super().play(audio, session_id=session_id, speech_request_id=speech_request_id)
+                assert await bus.dispatch_once()
+
+            async def stop(self, *, session_id, interrupt_request_id=None):
+                await super().stop(session_id=session_id, interrupt_request_id=interrupt_request_id)
+                assert await bus.dispatch_once()
+
+        manager = FullDuplexSessionManager(
+            recognizer=object(), synthesizer=Voice(), player=WirePlayer(bus),
+        )
+        app = FastAPI()
+        app.include_router(router)
+        app.include_router(events_router)
+        app.state.live_events = broker
+        app.state.speech_session_manager = manager
+        token = app.state.http_bearer_token = "t" * 40
+        app.state.http_principal_id = "local_owner"
+        server = uvicorn.Server(uvicorn.Config(
+            app, lifespan="off", log_level="error", timeout_graceful_shutdown=1,
+        ))
+        pending = []
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+            monkeypatch.setenv("AURA_CORE_PORT", str(port))
+            task = asyncio.create_task(server.serve(sockets=[sock]))
+            try:
+                async with asyncio.timeout(4):
+                    while not server.started and not task.done():
+                        await asyncio.sleep(.01)
+                    assert server.started
+                async with httpx.AsyncClient(
+                    base_url=f"http://127.0.0.1:{port}", trust_env=False, timeout=3,
+                    headers={"Authorization": f"Bearer {token}"},
+                ) as client:
+                    base = {"session_id": "test-browser-session", "confirmed": True}
+                    path = "/api/speech/sessions"
+                    assert (await client.post(path, json=base)).status_code == 200
+                    async with client.stream("GET", "/api/events/stream") as stream:
+                        assert stream.status_code == 200
+                        lines = stream.aiter_lines()
+                        assert await anext(lines) == ": connected"
+                        old = asyncio.create_task(client.post(f"{path}/speak", json={
+                            **base, "speech_request_id": str(uuid4()), "text": "Eski yanıt",
+                        }))
+                        pending.append(old)
+                        await asyncio.wait_for(entered_old.wait(), 1)
+                        invalid = await client.post(f"{path}/interrupt", json={**base, "interrupt_request_id": "unbounded"})
+                        assert invalid.status_code == 422
+                        assert not retiring_old.is_set()
+                        cut_id = str(uuid4())
+                        cutting = asyncio.create_task(client.post(f"{path}/interrupt", json={
+                            **base, "interrupt_request_id": cut_id,
+                        }))
+                        pending.append(cutting)
+                        await asyncio.wait_for(retiring_old.wait(), 1)
+
+                        new_id = str(uuid4())
+                        fresh = await client.post(f"{path}/speak", json={
+                            **base, "speech_request_id": new_id, "text": "Yeni yanıt",
+                        })
+                        assert fresh.status_code == 200
+                        assert fresh.json()["speech_request_id"] == new_id
+                        assert not release_old.is_set(), "the new response completes before old provider cleanup"
+                        release_old.set()
+                        assert (await old).status_code == 409
+                        assert (await cutting).status_code == 200
+
+                        rows = []
+                        async with asyncio.timeout(2):
+                            while len(rows) < 2:
+                                line = await anext(lines)
+                                if line.startswith("data: "):
+                                    rows.append(json.loads(line[6:]))
+                        assert [row["event"] for row in rows] == ["SpeechAudioStop", "SpeechAudioReady"]
+                        assert all(row["data"]["session_id"] == base["session_id"] for row in rows)
+                        assert rows[0]["data"]["interrupt_request_id"] == cut_id
+                        assert rows[1]["data"]["speech_request_id"] == new_id
+            finally:
+                release_old.set()
+                if pending:
+                    await asyncio.gather(*pending, return_exceptions=True)
+                server.should_exit = True
+                await asyncio.wait_for(task, 4)
+
+    asyncio.run(verify())
