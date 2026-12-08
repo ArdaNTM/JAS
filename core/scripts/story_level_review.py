@@ -12,7 +12,7 @@ from build_story_game_assets_blender import parse_story
 from story_godot_export import glb_contents, read_bounded, run_godot, write_json
 from story_level_floorcraft import FINISH, floor_index
 from story_level_dressing import LIGHTS, dressing_geometry, dressing_index, read_dressing
-from story_level_plan import geometry, model_index, need, read_level
+from story_level_plan import geometry, interaction_route, leaf_geometry, model_index, need, read_level
 from story_costume_plan import SHA
 
 SUPPORT=Path(__file__).with_name("story_level_godot")
@@ -39,6 +39,18 @@ def compile_level(story,story_sha,source,source_sha,out,blender,godot, *, dress_
     if dress_file or dress_sha is not None:
         need(dress_file and dress_sha,"--doseme-plani ve --doseme-onayi birlikte gerekli.")
         dressing,dress_bytes,verified_dress_sha=read_dressing(dress_file,level,level_sha=level_sha,approved_sha=dress_sha)
+    if dressing is not None:
+        rooms={r.id:r for r in level.rooms}
+        for leaf in leaf_geometry(level):
+            for prop in dressing.props:
+                # The landing's corners closest to the moving gate are
+                # reserved; it is better to refuse than bake a clipping leaf.
+                if prop.room!=leaf.spec.toward:continue
+                dx,dy=leaf.toward
+                corner_side=(-1 if "bati" in prop.corner else 1,
+                             -1 if "guney" in prop.corner else 1)
+                need(dx*corner_side[0]+dy*corner_side[1]>0,
+                     f"Kapı kanadının açılışındaki köşeyi boş bırak: {rooms[prop.room].id} · {prop.corner}.")
     need(not out.exists() and not out.is_symlink() and out.parent.is_dir(),"Yeni ve yazılabilir bir çıktı klasörü seç.")
     blender_path=shutil.which(blender)
     godot_path=shutil.which(godot)
@@ -67,7 +79,7 @@ def compile_level(story,story_sha,source,source_sha,out,blender,godot, *, dress_
         added=list(dressing_geometry(level,dressing))
         floors=floor_index(level)
         expected={**{piece.id:piece.kind for piece in [*regular,*added]},**dict.fromkeys(floors,"kaplama")}
-        collider={piece.id:piece.kind in {"duvar","zemin","rampa","pencere-cerceve","tavan"} for piece in regular}
+        collider={piece.id:piece.kind in {"duvar","zemin","rampa","pencere-cerceve","tavan","kapi-kanat"} for piece in regular}
         collider.update({piece.id:piece.collider for piece in added})
         collider.update(dict.fromkeys(floors,False))
         by_lamp={piece.id:piece.light for piece in added if piece.light}
@@ -172,6 +184,10 @@ def main():
             print("Onaylı üretimden önce geçit ağını ve rotayı incele.")
             for room in rooms.rooms:print(f"{room.id}: {room.location} ({room.x}, {room.y}), {room.floor}, kot {room.elevation} cm")
             for door in rooms.doors:print(f"{door.a} ↔ {door.b}: {door.width_cm} cm")
+            for gate in rooms.swings:
+                print(f"Hareketli kapı: {gate.a} ↔ {gate.b}, {gate.toward} odasına açılır, {gate.finish}; başlangıçta kapalı.")
+            for step in (interaction_route(rooms)["adimlar"] if rooms.interlocks else []):
+                print("Kilit kumandası: "+" → ".join(step["canlandir"])+" · "+step["kapi"])
             print("Örnek rota: "+" → ".join(rooms.route))
             print("Öykü onay izi: "+digest(raw))
             print("Mekân onay izi: "+fingerprint)

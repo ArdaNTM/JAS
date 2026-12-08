@@ -12,11 +12,15 @@ from mathutils import Vector
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from build_story_game_assets_blender import parse_story
-from story_level_plan import Ramp, geometry, point, ramp_mesh, read_level
+from story_level_plan import Leaf, Ramp, geometry, point, ramp_mesh, read_level
 from story_level_floorcraft import FINISH, mesh_data
 from story_level_dressing import DressPiece, LIGHTS, dressing_geometry, read_dressing
 
 TINTS={
+    "kilit-panel":((.075,.118,.137,1.),.52),
+    "kilit-sinyal":((.91,.236,.041,1.),.35),
+    "kanat-ahsap":((.352,.158,.061,1.),.66),
+    "kanat-boyalimetal":((.124,.233,.280,1.),.51),
     "tavan-siva":((.54,.56,.52,1.),.92),
     "tavan-ahsap":((.28,.157,.081,1.),.72),
     "pencere-cerceve":((.076,.125,.139,1.),.43),
@@ -39,6 +43,9 @@ def paint(key,dress=None):
     shader.inputs["Base Color"].default_value=color
     shader.inputs["Roughness"].default_value=rough
     shader.inputs["Metallic"].default_value=.48 if key=="pencere-cerceve" else 0. if dress is None else dress.metallic
+    if key=="kilit-sinyal":
+        shader.inputs["Emission Color"].default_value=color
+        shader.inputs["Emission Strength"].default_value=.55
     if key=="pencere-cam":
         item.surface_render_method="BLENDED"
         shader.inputs["Alpha"].default_value=color[3]
@@ -60,8 +67,10 @@ def block_object(piece,tone):
             bmesh.ops.create_cube(data,size=1.)
             for vertex in data.verts:
                 vertex.co=Vector(tuple(c*size for c,size in zip(vertex.co,piece.extent,strict=True)))
-            if isinstance(piece,DressPiece):
-                bmesh.ops.bevel(data,geom=list(data.edges),offset=min(piece.bevel,min(piece.extent)*.38),
+            if isinstance(piece,Leaf):
+                for vertex in data.verts:vertex.co+=Vector(piece.offset)
+            if isinstance(piece,(DressPiece,Leaf)):
+                bmesh.ops.bevel(data,geom=list(data.edges),offset=min(piece.bevel if isinstance(piece,DressPiece) else .009,min(piece.extent)*.38),
                                offset_type="OFFSET",segments=2,profile=.66,affect="EDGES")
                 bmesh.ops.recalc_face_normals(data,faces=list(data.faces))
             data.to_mesh(mesh)
@@ -69,7 +78,7 @@ def block_object(piece,tone):
             data.free()
     mesh.materials.append(tone)
     obj=bpy.data.objects.new(piece.id,mesh)
-    obj.location=piece.center
+    obj.location=piece.hinge if isinstance(piece,Leaf) else piece.center
     obj["aura_level_part"]=piece.id
     obj["aura_level_kind"]=piece.kind
     if isinstance(piece,DressPiece):
@@ -80,7 +89,15 @@ def block_object(piece,tone):
             obj["aura_level_light_color"]=LIGHTS[piece.light.tone]
             obj["aura_level_light_room"]=piece.light.room
     else:
-        obj["aura_level_collision"]=piece.kind in {"zemin","duvar","rampa","pencere-cerceve","tavan"}
+        obj["aura_level_collision"]=piece.kind in {"zemin","duvar","rampa","pencere-cerceve","tavan","kapi-kanat"}
+        if isinstance(piece,Leaf):
+            obj["aura_gate_toward"]=piece.spec.toward
+            obj.rotation_euler.z=0.
+            obj.keyframe_insert(data_path="rotation_euler",frame=1)
+            obj.rotation_euler.z=math.radians(piece.rotation)
+            obj.keyframe_insert(data_path="rotation_euler",frame=16)
+            obj.rotation_euler.z=0.
+
     return obj
 
 
@@ -180,6 +197,7 @@ def create(level,output,dressing=None):
     scene.render.engine="CYCLES"
     scene.cycles.device="CPU";scene.cycles.samples=24;scene.cycles.use_denoising=False
     scene.render.resolution_x=720;scene.render.resolution_y=630;scene.render.resolution_percentage=100
+    scene.frame_set(1)
     bpy.ops.wm.save_as_mainfile(filepath=str(output/"oyku-mekani.blend"))
     bpy.ops.object.select_all(action="DESELECT")
     for obj in (*editable.objects,*floors.objects,*roofs.objects):obj.select_set(True)
