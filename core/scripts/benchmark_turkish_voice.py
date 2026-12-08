@@ -74,9 +74,10 @@ class LoopbackClient:
             raise BenchmarkError(f"{path}: geçersiz JSON nesnesi.")
         return result
 
-    def deltas(self, text: str):
+    def deltas(self, text: str, *, live_voice: bool):
         with self.open("/api/assistant/respond/stream", {
             "message": text, "history": [], "conversation_only": True,
+            **({"live_voice": True} if live_voice else {}),
         }) as resp:
             if "application/x-ndjson" not in resp.getheader("Content-Type", ""):
                 raise BenchmarkError("Yerel sohbet NDJSON dönmedi.")
@@ -173,7 +174,7 @@ def metadata() -> dict:
     }
 
 
-def run(client: LoopbackClient, count: int, endpoint_budget_ms: int, runtime_label: str) -> dict:
+def run(client: LoopbackClient, count: int, endpoint_budget_ms: int, runtime_label: str, *, live_voice: bool = True) -> dict:
     health = client.reply("/api/speech/health")
     if (health.get("local_turkish_voice_profile") != "antalia"
             or health.get("local_assistant_stream_configured") is not True):
@@ -218,7 +219,7 @@ def run(client: LoopbackClient, count: int, endpoint_budget_ms: int, runtime_lab
                 async_audio = None
                 text = ""
                 try:
-                    for part in client.deltas(transcript):
+                    for part in client.deltas(transcript, live_voice=live_voice):
                         if not text:
                             row["llm_first_text_ms"] = round((now() - after_stt) * 1000, 1)
                         text += part
@@ -267,6 +268,7 @@ def run(client: LoopbackClient, count: int, endpoint_budget_ms: int, runtime_lab
             metrics[key] = {"p50": median(values), "p95_nearest_rank": values[math.ceil(0.95 * len(values)) - 1]}
     return {
         "schema_version": 1, "runtime_label_user_declared": runtime_label, "machine": metadata(),
+        "conversation_prompt_profile": "compact_live_voice" if live_voice else "standard",
         "profile": "antalia", "fixture_type": "synthetic_fixed_antalia",
         "capture_end_budget_modeled_ms": endpoint_budget_ms,
         "speaker_first_audible_measured": False, "cold_boot_measured": False,
@@ -281,10 +283,11 @@ def main() -> int:
     parser.add_argument("--timeout", type=int, default=30, choices=range(3, 61), metavar="3..60")
     parser.add_argument("--modeled-end-ms", type=int, choices=(500, 700, 850), default=500)
     parser.add_argument("--runtime-label", choices=("cpu", "gpu", "unknown"), default="unknown")
+    parser.add_argument("--standard-conversation", action="store_true", help="Karşılaştırma için normal sohbet istemini kullan.")
     args = parser.parse_args()
     try:
         client = LoopbackClient(args.base, os.environ.get("AURA_API_BEARER_TOKEN", ""), args.timeout)
-        report = run(client, args.trials, args.modeled_end_ms, args.runtime_label)
+        report = run(client, args.trials, args.modeled_end_ms, args.runtime_label, live_voice=not args.standard_conversation)
     except (BenchmarkError, OSError, ValueError, wave.Error, http.client.HTTPException) as exc:
         # External error text can carry paths, config, or secrets. Only local curated errors leave here.
         print(str(exc) if isinstance(exc, BenchmarkError) else "Yerel ölçüm hazırlanamadı.", file=sys.stderr)

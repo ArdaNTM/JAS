@@ -50,6 +50,9 @@ from aura_core.application.semantic_intent_review import advisory_intent, numeri
 from aura_core.application.research_notices import ResearchCompletionNotices
 from aura_core.application.self_tool_synthesis import ToolCandidate
 from aura_core.application.persona_policy import PersonaPolicy
+from aura_core.application.live_voice_prompt import (
+    VOICE_REPLY_MAX_TOKENS, live_voice_system_prompt, recent_complete_voice_history,
+)
 from aura_core.application.reflexion import ExperimentBudget, ProceduralSkillLibrary, ReflexionExperimentLoop
 from aura_core.application.reflexion_inference import ModelBackedDraftRevision, ModelRevisionConfig
 from aura_core.application.sandbox_runner import DockerPythonRunner
@@ -332,6 +335,7 @@ class AssistantRespondRequest(BaseModel):
 
 class AssistantStreamRequest(AssistantRespondRequest):
     conversation_only: bool = False
+    live_voice: StrictBool = False
 
 
 class CapabilityEvidencePayload(BaseModel):
@@ -1223,13 +1227,45 @@ def create_api(
             "simulation": app.state.predictive_simulator.simulate(plan.steps),
         }
 
+    def _active_persona_policy() -> PersonaPolicy:
+        # Persona is an explicit presentation preference, not an authority source.
+        # The local settings route may override this in-process; no initiative is
+        # executed from a persona prompt.
+        persona_policy = getattr(app.state, "persona_policy", None)
+        if persona_policy is None:
+            try:
+                persona_policy = PersonaPolicy(
+                    tone=os.getenv("AURA_PERSONA_TONE", "witty"),
+                    humor_intensity=max(0, min(3, int(os.getenv("AURA_PERSONA_HUMOR", "2")))),
+                    initiative_enabled=os.getenv("AURA_PERSONA_INITIATIVE_ENABLED", "0").strip().lower() in {"1", "true", "yes"},
+                )
+            except (ValueError, TypeError):
+                logger.warning("Invalid persona environment settings; using safe defaults")
+                persona_policy = PersonaPolicy()
+        return persona_policy
+
     async def _prepare_assistant_inference(
         request: AssistantRespondRequest,
         http_request: Request,
         principal_id: str,
-        *, conversation_only: bool = False,
+        *, conversation_only: bool = False, live_voice: bool = False,
     ) -> tuple[InferenceRequest, bool, str]:
         app.state.last_user_activity = time.monotonic()
+
+        request_id = getattr(http_request.state, "request_id", "local-request")
+        if live_voice and conversation_only:
+            # Voice reuses the configured local model; it does not fetch memory,
+            # research, capability data, or invoke the ordinary prompt synthesizer.
+            return InferenceRequest(
+                messages=[
+                    {"role": "system", "content": live_voice_system_prompt(_active_persona_policy())},
+                    *recent_complete_voice_history(request.history),
+                    {"role": "user", "content": request.message},
+                ],
+                model=config.model,
+                temperature=config.temperature,
+                max_tokens=min(config.max_tokens or VOICE_REPLY_MAX_TOKENS, VOICE_REPLY_MAX_TOKENS),
+            ), False, request_id
 
         import json
 
@@ -1250,12 +1286,6 @@ def create_api(
             research_context = (
                 research_context[:12000]
             )
-
-        request_id = getattr(
-            http_request.state,
-            "request_id",
-            "local-request",
-        )
 
         memory_context = ""
         memory_enabled = (
@@ -1304,21 +1334,7 @@ def create_api(
             tone=tone,
         )
         system_prompt = synthesized.system_prompt
-        # Persona is an explicit presentation preference, not an authority source.
-        # The local settings route may override this in-process; no initiative is
-        # executed from a persona prompt.
-        persona_policy = getattr(app.state, "persona_policy", None)
-        if persona_policy is None:
-            try:
-                persona_policy = PersonaPolicy(
-                    tone=os.getenv("AURA_PERSONA_TONE", "witty"),
-                    humor_intensity=max(0, min(3, int(os.getenv("AURA_PERSONA_HUMOR", "2")))),
-                    initiative_enabled=os.getenv("AURA_PERSONA_INITIATIVE_ENABLED", "0").strip().lower() in {"1", "true", "yes"},
-                )
-            except (ValueError, TypeError):
-                logger.warning("Invalid persona environment settings; using safe defaults")
-                persona_policy = PersonaPolicy()
-        system_prompt = system_prompt + "\n\n" + persona_policy.system_style_prompt()
+        system_prompt = system_prompt + "\n\n" + _active_persona_policy().system_style_prompt()
         # Reflect live registries, never the 117 informational feature index
         # as if it were a callable provider. Metadata never grants authority.
         active_tools: list[dict[str, str]] = []
@@ -1976,6 +1992,8 @@ def create_api(
         principal_id: str = Depends(authenticated_principal),
     ) -> StreamingResponse:
         """Authenticated incremental NDJSON; never exposes thought traces or tools."""
+        if request.live_voice and not request.conversation_only:
+            raise HTTPException(status_code=422, detail="Canlı ses yalnızca yerel sohbet kipinde kullanılabilir.")
         if request.conversation_only:
             require_local_client(http_request)
             if local_conversation is None:
@@ -1995,6 +2013,7 @@ def create_api(
             )
         prepared, _, request_id = await _prepare_assistant_inference(
             request, http_request, principal_id, conversation_only=request.conversation_only,
+            live_voice=request.live_voice,
         )
         gate = getattr(app.state, "assistant_stream_gate", None)
         if gate is None:

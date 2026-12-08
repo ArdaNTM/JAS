@@ -56,6 +56,7 @@ test("actual bridge dispatches one speech prefix before the real NDJSON reader i
   const encode = fragment => new TextEncoder().encode(JSON.stringify(fragment) + "\n");
   globalThis.fetch = async (url, opts) => {
     assert.match(url, /\/api\/assistant\/respond\/stream$/);
+    assert.equal(JSON.parse(opts.body).live_voice, true);
     chatSignal = opts.signal;
     return new Response(new ReadableStream({ start(controller) { ctrl = controller; } }));
   };

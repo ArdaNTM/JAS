@@ -59,6 +59,7 @@ test("production NDJSON receives heartbeat and partial text; production panel la
       requests++;
       assert.match(url, /\/api\/assistant\/respond\/stream$/);
       assert.equal(JSON.parse(options.body).conversation_only, true);
+      assert.equal("live_voice" in JSON.parse(options.body), false);
       return new Response('{"status":"waiting"}\n{"delta":"   "}\n{"delta":"Merhaba"}\n{"delta":" Abdullah"}\n{"done":true}\n');
     };
     let now = 500;

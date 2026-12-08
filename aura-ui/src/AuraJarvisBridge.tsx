@@ -111,7 +111,7 @@ export default function AuraJarvisBridge({
                 earlySpeech = speakSegment(initial.text).then(() => true, () => false);
               }
             }
-          }, abort.signal, history, true);
+          }, abort.signal, history, true, Boolean(sessionActive && replyProbe));
         } else {
           const result = await respondAsAssistant(directive.trim(), researchOutput, history, abort.signal);
           if (cancelled) return;
