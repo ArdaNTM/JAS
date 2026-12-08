@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T12:43:21.129353+00:00",
-  "git_commit": "b09008bcb82b0430eac55379043c74297298c62a",
+  "generated_at": "2026-12-08T13:09:29.857132+00:00",
+  "git_commit": "a8350fd971a184be8e0099f83d55f9c66162c192",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:3bce473b742fe451acd18e7857f1dd833c64ca629fe391cc4d788e4d7ea074cd",
-  "file_count": 826,
+  "release_digest": "sha256:7992fd26b57eb7f782902e5b6f4b7e216cbed39693752afb7547e1735f40c197",
+  "file_count": 827,
   "files": [
     {
       "path": ".gitattributes",
@@ -229,8 +229,12 @@
       "sha256": "9485a2f53e49a8a1f8262cfaf1fe5c47fcb7d8262ef73f4870e8ea71420b27d8"
     },
     {
+      "path": "aura-ui/src/components/astralCaptureReturnFocus.ts",
+      "sha256": "3b31ad635857062320f72570ee186a68a93d4058346ab526aa0010145dd5cca4"
+    },
+    {
       "path": "aura-ui/src/components/AstralCaptureStop.tsx",
-      "sha256": "07e011ef24fe86dec0b0038e90399b4cce74e2e443bdfcbe992a812e7be541e6"
+      "sha256": "b170340dbfc6e0449294b229523b682737aef66dcd46752b3b3d39f37dd6458b"
     },
     {
       "path": "aura-ui/src/components/AstralCore.tsx",
