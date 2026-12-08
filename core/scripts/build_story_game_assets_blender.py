@@ -226,7 +226,7 @@ ENVIRONMENT = {
 }
 
 
-def save_layout(location, cast, target, detail=False, lighting=None, garden=None, staging=None, staging_sha=None, staging_ordinal=None, practical=None, practical_sha=None):
+def save_layout(location, cast, target, detail=False, lighting=None, garden=None, staging=None, staging_sha=None, staging_ordinal=None, practical=None, practical_sha=None, bench=None, bench_sha=None):
     import bpy
     from create_deformable_character_blender import material
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -255,6 +255,9 @@ def save_layout(location, cast, target, detail=False, lighting=None, garden=None
     if practical:
         from story_practical_light_blender import lamps
         lamps(scene,col,GROUP,practical,practical_sha,box)
+    if bench:
+        from story_bench_blender import build_bench
+        build_bench(scene,col,GROUP,bench,bench_sha,box)
     positions={}
     if staging:
         from story_staging_blender import authored_shot
@@ -329,6 +332,8 @@ def main(argv):
     parser.add_argument("--mizansen-onayi",help="Mizansen planının SHA-256 onay izi.")
     parser.add_argument("--isik-plani",type=Path,help="İncelenen yerel lamba yerleşimi.")
     parser.add_argument("--isik-onayi",help="Işık planının SHA-256 onay izi.")
+    parser.add_argument("--tezgah-plani",type=Path,help="İncelenen yerel atölye tezgâhı.")
+    parser.add_argument("--tezgah-onayi",help="Tezgâh planının SHA-256 onay izi.")
     cfg = parser.parse_args(argv)
     if cfg.sahne_isigi and not cfg.ayrintili_mekan:
         parser.error("--sahne-isigi için --ayrintili-mekan da gerekli.")
@@ -396,6 +401,13 @@ def main(argv):
         cast=[a for a in plan["characters"] if a["location"]==practical["mekan"]]
         local_stage=next((room for room in staged_rooms(staging) if room["mekan"]==practical["mekan"]),None)
         placement(practical,cast,local_stage)
+    bench=bench_sha=None
+    if cfg.tezgah_plani or cfg.tezgah_onayi is not None:
+        if not (cfg.tezgah_plani and cfg.tezgah_onayi):
+            parser.error("--tezgah-plani ve --tezgah-onayi birlikte gerekli.")
+        from story_bench_plan import read_bench,accept_lamp_clearance
+        bench,_,bench_sha=read_bench(cfg.tezgah_plani,plan["locations"],approved_sha=cfg.tezgah_onayi)
+        accept_lamp_clearance(bench,practical)
     root = cfg.output.resolve()
     root.mkdir(exist_ok=False)
     manifest = {
@@ -445,10 +457,12 @@ def main(argv):
         custom = garden if garden and garden["mekan"] == location["id"] else None
         order,authored_staging=staged_by_room.get(location["id"],(None,None))
         authored_lamps=practical if practical and practical["mekan"]==location["id"] else None
+        authored_bench=bench if bench and bench["mekan"]==location["id"] else None
         shots = save_layout(location, cast, root / stem, detail=cfg.ayrintili_mekan,
                             lighting=cfg.sahne_isigi, garden=custom,staging=authored_staging,staging_sha=staging_sha,
-                            staging_ordinal=order if montage else None,practical=authored_lamps,practical_sha=practical_sha)
+                            staging_ordinal=order if montage else None,practical=authored_lamps,practical_sha=practical_sha,bench=authored_bench,bench_sha=bench_sha)
         row = {**location, "cast_ids": [x["id"] for x in cast], "files": record(root, stem)}
+        if authored_bench:row["local_bench_plan"]={"sha256":bench_sha,"plan":authored_bench}
         if authored_lamps:row["local_practical_light_plan"]={"sha256":practical_sha,"plan":authored_lamps}
         if authored_staging:row["local_staging_plan"]={"sha256":staging_sha,"plan":authored_staging}
         if custom:
