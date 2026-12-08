@@ -207,6 +207,73 @@ func verify() -> void:
                 fail("Kapalı duvarda beklenen fiziksel duruş uzaklığı ölçülmedi.");return
             closed+=1
 
+    var ceilings:=0
+    var ceiling_nodes:Dictionary={}
+    for candidate in play.find_children("*","MeshInstance3D",true,false):
+        var panel:=candidate as MeshInstance3D
+        var tags=panel.get_meta("extras",{})
+        if tags is Dictionary and tags.get("aura_level_kind")=="tavan":
+            var key:String=tags["aura_level_part"]
+            if ceiling_nodes.has(key) or not panel.visible:
+                fail("Tavan levhası yineleniyor veya varsayılan durumda görünmüyor.");return
+            ceiling_nodes[key]=panel
+    var measured:=0
+    for roof in data.get("tavanlar",[]):
+        var room:Vector3=play.room_point(roof["oda"])
+        var soffit:=room+Vector3.UP*float(data["duvar_yuksekligi"])
+        var half:=float(roof["aciklik_cm"])/200.
+        var thickness:=float(data["tavan_kalinligi"])
+        var cap:="tavan-"+str(roof["oda"])
+        var panels:=[""] if half==0. else ["-bati","-dogu","-guney","-kuzey"]
+        var probes:Array[Vector3]=[soffit]
+        if half>0.:
+            for direction in [Vector3.RIGHT,Vector3.LEFT,Vector3.FORWARD,Vector3.BACK]:
+                probes.append(soffit+direction*(half-.009))
+                probes.append(soffit+direction*(half+.009))
+                probes.append(soffit+direction*1.72)
+        for suffix in panels:
+            if not ceiling_nodes.has(cap+suffix):
+                fail("Onaylı tavanın düzenlenebilir levhası yok.");return
+            var part:MeshInstance3D=ceiling_nodes[cap+suffix]
+            var bound:=part.get_aabb()
+            if absf(part.global_position.y+bound.position.y-soffit.y)>.001 or absf(bound.size.y-thickness)>.001:
+                fail("Tavan kotu veya kalınlığı paketlenirken değişti.");return
+            measured+=1
+        for probe in probes:
+            var sample:=ray(play,probe+Vector3.UP*(thickness+.12),probe-Vector3.UP*.075)
+            var relative:Vector3=probe-soffit
+            var open:bool=half>0. and maxf(absf(relative.x),absf(relative.z))<half
+            if sample.is_empty()!=open or (not open and not str(sample.collider.get_meta("aura_level_solid","")).begins_with(cap)):
+                fail("Gerçek tepe açıklığı veya kapalı tavan onaylı ölçüye uymuyor.");return
+        ceilings+=1
+    if ceiling_nodes.size()!=measured:
+        fail("Yerleşim dışında ek tavan levhası bulundu.");return
+    if ceilings>0:
+        # Only hit the actual local keyboard action. Visibility changes must
+        # not remove the same concave physics surfaces or other objects.
+        play.player_input=true
+        Input.action_press("aura_walk_tavan")
+        for _i in 2:
+            await physics_frame
+        Input.action_release("aura_walk_tavan")
+        await physics_frame
+        if not play.roof_cutaway:
+            fail("Yerel tavan kesit eylemi uygulanmadı.");return
+        for panel in ceiling_nodes.values():
+            if panel.visible or panel.find_children("*","CollisionShape3D",true,false).size()!=1:
+                fail("Tavan kesiti çarpışma sınırını değiştirdi.");return
+            var center:Vector3=panel.global_position
+            var hidden_hit:=ray(play,center+Vector3.UP*.18,center-Vector3.UP*.18)
+            if hidden_hit.is_empty() or hidden_hit.collider.get_parent()!=panel:
+                fail("Gizlenen tavanın gerçek fizik yüzeyi korunmadı.");return
+        Input.action_press("aura_walk_tavan")
+        for _i in 2:
+            await physics_frame
+        Input.action_release("aura_walk_tavan")
+        play.player_input=false
+        if play.roof_cutaway:
+            fail("Tavan görseli yerel tuşla geri gelmedi.");return
+
     var windows:=0
     var expected_panes:=0
     var normals:={"dogu":Vector3.RIGHT,"bati":Vector3.LEFT,"kuzey":Vector3.FORWARD,"guney":Vector3.BACK}
@@ -293,6 +360,7 @@ func verify() -> void:
     play.free()
     print("AURA_GODOT_OK · ",supports," zemin desteği, ",route_edges," fiziksel geçit, ",closed," kapalı ortak duvar; onaylı rota yüründü (",solids," katı yüzey).")
     print("AURA kot · ",climbed," geçitte iki yönlü fiziksel rampa yürüyüşü.")
+    print("AURA tavan · ",ceilings," tavan, ",measured," düzenlenebilir levha; tepe açıklıkları ve görsel kesit doğrulandı.")
     print("AURA pencere · ",windows," ölçülen açıklık, ",expected_panes," saydam cam, bütün dış pencere duvarları yürüyüşe kapalı.")
     print("AURA döşeme · ",furniture," özgün eşya; ",verified_lights," gerçek düzenlenebilir oda ışığı.")
     quit()

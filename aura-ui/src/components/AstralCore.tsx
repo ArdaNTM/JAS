@@ -10,6 +10,7 @@ import { createAstralLiveBands } from "./astralLiveBands.ts";
 import { positionAstralDisclosure, positionAstralInline, reserveAstralPrivacyClearance } from "./astralDisclosurePosition.ts";
 import AstralSignalGuide from "./AstralSignalGuide";
 import AstralAppearancePanel from "./AstralAppearancePanel";
+import { restoreAstralDisclosureFocus } from "./astralDisclosureFocus";
 import { crestShapeLabel, DEFAULT_CREST_SHAPE, type CrestShape } from "./astralCrestDesign";
 import { astralWorkspaceInsets, keepAstralWorkspaceFocus } from "./astralWorkspaceVisibility";
 import { astralAppearanceName, astralAppearanceSession, DEFAULT_ASTRAL_APPEARANCE, type AstralAppearanceId } from "./astralAppearance";
@@ -70,7 +71,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
   const label = useRef<HTMLDivElement>(null);
   function closeLinks() {
     setSurface("closed");
-    toggle.current?.focus({ preventScroll: true });
+    restoreAstralDisclosureFocus(toggle.current);
   }
   useClientLayoutEffect(() => {
     const panel = disclosure.current;

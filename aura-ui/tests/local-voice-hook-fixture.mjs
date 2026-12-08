@@ -5,6 +5,7 @@ import * as acousticPcmTransport from "../src/voice/acousticPcmTransport.ts";
 import { voiceComposerShortcut } from "../src/voice/voiceComposerShortcut.ts";
 import { transcriptWake } from "../src/voice/transcriptWake.ts";
 import * as headsetConversation from "../src/voice/headsetConversation.ts";
+import { createReplyAudioDelivery } from "../src/voice/replyAudioDelivery.ts";
 import { createSpeechRequestTracker } from "../src/voice/speechRequestTracker.ts";
 import { awaitLocalReplyAcknowledgement } from "../src/voice/localReplyDispatch.ts";
 import { hasLocalTurnEnd, readLocalVoiceTurn } from "../src/voice/localVoiceTurnAcceptance.ts";
@@ -88,6 +89,7 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
   const readiness = { sherpa_onnx: { enabled: sherpa, available: sherpa, ...(acousticConversation ? { asr_language: "tr-TR", wake_phrase: "Hey AURA" } : {}) }, full_duplex_available: true, local_conversation_available: localConversation, local_acoustic_conversation_available: acousticConversation };
   const modules = {
     "./acousticPcmTransport": acousticPcmTransport,
+    "./replyAudioDelivery": { createReplyAudioDelivery },
     "./headsetConversation": headsetConversation, "./transcriptWake": { transcriptWake }, "./voiceComposerShortcut": { voiceComposerShortcut }, react, "./localReplyDispatch": { awaitLocalReplyAcknowledgement }, "./speechRequestTracker": { createSpeechRequestTracker }, "./voiceOutputGate": { createVoiceOutputGate },
     "./conversationCaptureTiming": { conversationCaptureTiming }, "./localVoiceTurnAcceptance": { hasLocalTurnEnd, readLocalVoiceTurn }, "./audioSpectrum": { createSpectrumPublisher: () => () => {} }, "./orderedAudioPlayback": { OrderedAudioPlayback },
     "../api/client": { getVoiceReadiness: async () => { const wait = pendingReadiness; pendingReadiness = undefined; await wait?.promise; return readiness; } },

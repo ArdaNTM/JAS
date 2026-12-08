@@ -1,0 +1,125 @@
+{
+  "surum": 4,
+  "odalar": [
+    {
+      "id": "giris",
+      "mekan": "avlu",
+      "x": 0,
+      "y": 0,
+      "zemin": "tas",
+      "kot_cm": 0
+    },
+    {
+      "id": "maket",
+      "mekan": "atolye",
+      "x": 1,
+      "y": 0,
+      "zemin": "ahsap",
+      "kot_cm": 24
+    },
+    {
+      "id": "okuma",
+      "mekan": "cati",
+      "x": 2,
+      "y": 0,
+      "zemin": "seramik",
+      "kot_cm": 24
+    },
+    {
+      "id": "arsiv",
+      "mekan": "atolye",
+      "x": 1,
+      "y": 1,
+      "zemin": "beton",
+      "kot_cm": 48
+    },
+    {
+      "id": "tohumluk",
+      "mekan": "cati",
+      "x": 2,
+      "y": 1,
+      "zemin": "ahsap",
+      "kot_cm": 72
+    }
+  ],
+  "gecitler": [
+    {
+      "a": "giris",
+      "b": "maket",
+      "genislik_cm": 95
+    },
+    {
+      "a": "maket",
+      "b": "okuma",
+      "genislik_cm": 115
+    },
+    {
+      "a": "maket",
+      "b": "arsiv",
+      "genislik_cm": 115
+    },
+    {
+      "a": "arsiv",
+      "b": "tohumluk",
+      "genislik_cm": 115
+    }
+  ],
+  "baslangic": "giris",
+  "varis": "tohumluk",
+  "pencereler": [
+    {
+      "oda": "giris",
+      "cephe": "bati",
+      "genislik_cm": 132,
+      "denizlik_cm": 90,
+      "yukseklik_cm": 90,
+      "cam": "saydam"
+    },
+    {
+      "oda": "maket",
+      "cephe": "guney",
+      "genislik_cm": 110,
+      "denizlik_cm": 110,
+      "yukseklik_cm": 90,
+      "cam": "acik"
+    },
+    {
+      "oda": "arsiv",
+      "cephe": "bati",
+      "genislik_cm": 96,
+      "denizlik_cm": 130,
+      "yukseklik_cm": 60,
+      "cam": "saydam"
+    },
+    {
+      "oda": "tohumluk",
+      "cephe": "kuzey",
+      "genislik_cm": 160,
+      "denizlik_cm": 110,
+      "yukseklik_cm": 90,
+      "cam": "saydam"
+    }
+  ],
+  "tavanlar": [
+    {
+      "oda": "giris",
+      "aciklik_cm": 0,
+      "yuzey": "siva"
+    },
+    {
+      "oda": "maket",
+      "aciklik_cm": 120,
+      "yuzey": "ahsap"
+    },
+    {
+      "oda": "arsiv",
+      "aciklik_cm": 0,
+      "yuzey": "ahsap"
+    },
+    {
+      "oda": "tohumluk",
+      "aciklik_cm": 80,
+      "yuzey": "siva"
+    }
+  ]
+}

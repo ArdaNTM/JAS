@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import "./astral-home-shell.css";
+import { restoreAstralDisclosureFocus } from "./astralDisclosureFocus";
 
 type Action=(opener:HTMLButtonElement)=>void;
 
@@ -68,7 +69,7 @@ export default function AstralHomeUtility({children}:{children:(choose:(action:A
   }} onKeyDown={event=>{
     if (!open||event.key!=="Escape"||event.nativeEvent.isComposing) return;
     event.preventDefault(); event.stopPropagation();
-    setOpen(false); button.current?.focus({preventScroll:true});
+    setOpen(false); restoreAstralDisclosureFocus(button.current);
   }}>
     <button ref={button} className="astral-pill astral-home-utility-toggle" type="button" aria-expanded={open} aria-controls={identity}
       onClick={()=>setOpen(current=>!current)}>

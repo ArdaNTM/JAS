@@ -12,6 +12,8 @@ MAX_BYTES=16_384
 ROOM_SIZE=4.
 WALL_WIDTH=.18
 WALL_HEIGHT=2.75
+CEILING_DEPTH=.18
+CEILING_FINISH={"siva":"tavan-siva","ahsap":"tavan-ahsap"}
 WINDOW_REVEAL=.045
 WALL_DIRECTIONS={"dogu":(1,0),"bati":(-1,0),"kuzey":(0,1),"guney":(0,-1)}
 WINDOW_FRAME="pencere-cerceve"
@@ -56,6 +58,13 @@ class Window:
 
 
 @dataclass(frozen=True)
+class Ceiling:
+    room:str
+    aperture_cm:int
+    finish:str
+
+
+@dataclass(frozen=True)
 class Level:
     rooms:tuple[Room,...]
     doors:tuple[Door,...]
@@ -63,6 +72,7 @@ class Level:
     goal:str
     route:tuple[str,...]
     windows:tuple[Window,...]=()
+    ceilings:tuple[Ceiling,...]=()
 
 
 @dataclass(frozen=True)
@@ -122,10 +132,12 @@ def parse_level(raw, locations):
         job=decode(raw)
     except ValueError as exc:
         raise ValueError(str(exc).replace("Kıyafet","Mekân")) from None
-    need(type(job) is dict and type(job.get("surum")) is int and job["surum"] in {1,2,3},
-         "Mekân planı sürüm 1, 2 veya 3 olmalı.")
-    openings=job["surum"]==3
-    need(set(job)==(FIELDS|{"pencereler"} if openings else FIELDS),"Mekân planında bilinmeyen alan var.")
+    need(type(job) is dict and type(job.get("surum")) is int and job["surum"] in {1,2,3,4},
+         "Mekân planı 1–4 arası desteklenen bir sürümde olmalı.")
+    openings=job["surum"]>=3
+    roofs=job["surum"]==4
+    allowed=FIELDS|({"pencereler"} if openings else set())|({"tavanlar"} if roofs else set())
+    need(set(job)==allowed,"Mekân planında bilinmeyen alan var.")
     raised=job["surum"]>=2
     rows=job["odalar"]
     need(type(rows) is list and 2<=len(rows)<=16,"2–16 özgün oda tanımla.")
@@ -197,8 +209,20 @@ def parse_level(raw, locations):
             need((target.x+dx,target.y+dy) not in occupied and (room,side) not in windows,
                  "Pencere yalnız boş dış duvara açılır; duvar başına tek pencere.")
             windows[room,side]=Window(room,side,width,sill,height,glass)
+    ceilings={}
+    if roofs:
+        choices=job["tavanlar"]
+        need(type(choices) is list and len(choices)<=16,"En fazla 16 oda tavanı tanımla.")
+        for choice in choices:
+            fields={"oda","aciklik_cm","yuzey"}
+            need(type(choice) is dict and set(choice)==fields,"Tavan yalnız oda, tepe açıklığı ve yüzey alır.")
+            room,width,finish=(choice[k] for k in ("oda","aciklik_cm","yuzey"))
+            need(type(room) is str and room in found and room not in ceilings,"Her bilinen odanın en fazla bir tavanı olabilir.")
+            need(type(width) is int and (width==0 or 60<=width<=160 and width%10==0) and
+                 type(finish) is str and finish in CEILING_FINISH,"Tepe açıklığı kapalı veya 60–160 cm (10 cm adımlı); yüzey sıva ya da ahşap olmalı.")
+            ceilings[room]=Ceiling(room,width,finish)
     return Level(tuple(found[k] for k in sorted(found)),tuple(links[k] for k in sorted(links)),start,goal,
-                 tuple(reversed(route)),tuple(windows[k] for k in sorted(windows)))
+                 tuple(reversed(route)),tuple(windows[k] for k in sorted(windows)),tuple(ceilings[k] for k in sorted(ceilings)))
 
 
 def read_level(path:Path, locations, *, approved_sha=None):
@@ -229,6 +253,25 @@ def edges(level):
             yield room,adjacent,dx,dy,tag,door
 
 
+def ceiling_geometry(room, ceiling):
+    """Emit a solid slab or four fitted, non-overlapping cutout panels."""
+    x,y,z=point(room)
+    mid=z+WALL_HEIGHT+CEILING_DEPTH/2
+    key="tavan-"+room.id
+    tone=CEILING_FINISH[ceiling.finish]
+    half=ROOM_SIZE/2
+    span=ceiling.aperture_cm/200.
+    if not span:
+        yield Block(key,"tavan",(x,y,mid),(ROOM_SIZE,ROOM_SIZE,CEILING_DEPTH),tone)
+        return
+    reach=(half+span)/2
+    apron=half-span
+    for side,sign in (("bati",-1),("dogu",1)):
+        yield Block(key+"-"+side,"tavan",(x+sign*reach,y,mid),(apron,ROOM_SIZE,CEILING_DEPTH),tone)
+    for side,sign in (("guney",-1),("kuzey",1)):
+        yield Block(key+"-"+side,"tavan",(x,y+sign*reach,mid),(2*span,apron,CEILING_DEPTH),tone)
+
+
 def geometry(level):
     """Canonical mesh recipes. Solid walls and openings use the same rendered geometry."""
     for room in level.rooms:
@@ -245,6 +288,9 @@ def geometry(level):
         yield Block(f"kose-{x+9}-{y+9}","duvar",(x*ROOM_SIZE/2,y*ROOM_SIZE/2,(low+top)/2),
                     (WALL_WIDTH,WALL_WIDTH,top-low),"kose")
     yield from ramps(level)
+    ceilings={c.room:c for c in level.ceilings}
+    for room in level.rooms:
+        if room.id in ceilings:yield from ceiling_geometry(room,ceilings[room.id])
     windows={(w.room,w.side):w for w in level.windows}
     for room,other,dx,dy,tag,door in edges(level):
         x,y,z=point(room)
@@ -312,6 +358,8 @@ def model_index(level, locations):
         "baslangic":level.start,"varis":level.goal,"ornek_rota":list(level.route),
         "duvar_yuksekligi":WALL_HEIGHT,"gecit_yuksekligi":DOOR_HEIGHT,"oda_genisligi":ROOM_SIZE,
         "parca_sayisi":sum(1 for _ in geometry(level)),
+        "tavanlar":[{"oda":c.room,"aciklik_cm":c.aperture_cm,"yuzey":c.finish} for c in level.ceilings],
+        "tavan_kalinligi":CEILING_DEPTH,
         "pencereler":[{"oda":w.room,"cephe":w.side,"genislik_cm":w.width_cm,"denizlik_cm":w.sill_cm,
                          "yukseklik_cm":w.height_cm,"cam":w.glazing} for w in level.windows],
         "rampalar":{r.id:{"alt":r.low.id,"ust":r.high.id,"genislik_cm":r.door.width_cm,

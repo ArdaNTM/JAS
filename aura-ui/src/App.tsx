@@ -9,6 +9,7 @@ import AstralCore from "./components/AstralCore";
 import AstralCaptureStop from "./components/AstralCaptureStop";
 import AstralAtmosphere from "./components/AstralAtmosphere";
 import AstralHomeUtility from "./components/AstralHomeUtility";
+import { restoreAstralDisclosureFocus } from "./components/astralDisclosureFocus";
 import { astralCapturePresentation } from "./components/astralCapturePresentation";
 import { astralActivity } from "./spatial/astralActivity";
 import { astralSignals } from "./components/astralSignals";
@@ -264,7 +265,7 @@ export default function App() {
     const opener = drawerReturnFocus.current;
     drawerReturnFocus.current = null;
     // The disappearing crest shortcut is not a valid native return target.
-    if (opener?.isConnected && opener.getClientRects().length > 0) opener.focus({ preventScroll: true });
+    restoreAstralDisclosureFocus(opener);
   }, [drawer]);
   const [primitiveVoiceInput, setPrimitiveVoiceInput] = useState<string | null>(null);
   const [primitiveHistory, setPrimitiveHistory] = useState(emptyPlanHistory);

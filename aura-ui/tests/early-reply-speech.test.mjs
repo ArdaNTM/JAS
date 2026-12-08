@@ -5,6 +5,7 @@ import ts from "typescript";
 import { createServer } from "vite";
 import * as statuses from "../src/voice/liveVoiceStatus.ts";
 import * as replacement from "../src/voice/replacementVoiceTurn.ts";
+import { observeReplyAudioBatch } from "../src/voice/replyAudioDelivery.ts";
 import { observeConversationReply } from "../src/voice/conversationReplyTiming.ts";
 
 const source = readFileSync(new URL("../src/AuraJarvisBridge.tsx", import.meta.url), "utf8");
@@ -24,6 +25,7 @@ function mount(api, streamSpeech, presentation, win, props, recorder) {
     "./voice/earlyReplySpeech": streamSpeech,
     "./voice/speechPresentation": presentation,
     "./voice/conversationReplyTiming": { observeConversationReply },
+    "./voice/replyAudioDelivery": { observeReplyAudioBatch },
     "./voice/orderedAudioPlayback": {
       OrderedAudioPlayback: class {
         async enqueue(_audio, scheduled, _rate, options) {
@@ -77,15 +79,19 @@ test("actual bridge streams bounded ordered live speech and never leaks queued a
       onReplyTiming: (_, row) => timing.push(row),
       stopSessionSpeech: async id => { stopped.push(id); },
       onStatus: state => statuses.push(state),
-      speakThroughSession: (speech, dispatch, id) => {
+      speakThroughSession: (speech, dispatch, id, _schedule, delivered) => {
         assert.equal(id, "session-tested");
         spoken.push(speech);
         dispatch();
+        const acknowledge = resolve => {
+          if (mode !== "provider failure") delivered("scheduled");
+          resolve(mode !== "provider failure");
+        };
         if (spoken.length === 2 && mode === "success") {
-          return new Promise(resolve => { releaseSecond = () => resolve(true); });
+          return new Promise(resolve => { releaseSecond = () => acknowledge(resolve); });
         }
-        if (spoken.length > 1) return Promise.resolve(true);
-        return new Promise(resolve => { releaseFirst = () => resolve(mode !== "provider failure"); });
+        if (spoken.length > 1) return new Promise(acknowledge);
+        return new Promise(resolve => { releaseFirst = () => acknowledge(resolve); });
       },
     }, recorder);
     await flush();

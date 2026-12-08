@@ -11,7 +11,9 @@ export type Wall=keyof typeof WALLS;
 export type Glazing="acik"|"saydam";
 export type WindowDraft=Readonly<{oda:string;cephe:Wall;genislik_cm:number;denizlik_cm:90|110|130;yukseklik_cm:60|90;cam:Glazing}>;
 export const EXTERIOR_CONSTRAINT="Pencere yalnız boş dış duvara açılır; duvar başına tek pencere.";
-export type Level = Readonly<{surum:1|2|3;pencereler?:readonly WindowDraft[];odalar:readonly Room[];gecitler:readonly Door[];baslangic:string;varis:string}>;
+export type CeilingDraft=Readonly<{oda:string;aciklik_cm:number;yuzey:"siva"|"ahsap"}>;
+export const CEILING_OPENINGS=[0,60,70,80,90,100,110,120,130,140,150,160] as const;
+export type Level = Readonly<{surum:1|2|3|4;pencereler?:readonly WindowDraft[];tavanlar?:readonly CeilingDraft[];odalar:readonly Room[];gecitler:readonly Door[];baslangic:string;varis:string}>;
 export type LevelStory = Readonly<{title:string;sites: readonly {id:string;label:string}[]}>;
 type Row=Record<string,unknown>;
 
@@ -93,9 +95,9 @@ export function routes(level:Level) {
 }
 export function validateLevel(data:unknown,story:LevelStory):Level{
   const plan=row(data);
-  if(plan.surum!==1&&plan.surum!==2&&plan.surum!==3)throw invalid();
+  if(plan.surum!==1&&plan.surum!==2&&plan.surum!==3&&plan.surum!==4)throw invalid();
   const version=plan.surum;
-  const fields=["surum","odalar","gecitler","baslangic","varis",...(version===3?["pencereler"]:[])];
+  const fields=["surum","odalar","gecitler","baslangic","varis",...(version>=3?["pencereler"]:[]),...(version===4?["tavanlar"]:[])];
   if(!same(plan,fields))throw invalid();
   if(!Array.isArray(plan.odalar)||plan.odalar.length<2||plan.odalar.length>16)throw Error("2–16 özgün oda tanımla.");
   const raised=version>=2;
@@ -137,7 +139,7 @@ export function validateLevel(data:unknown,story:LevelStory):Level{
   const result:Level={surum:version,odalar:[...byId.values()].sort((a,b)=>a.id<b.id?-1:1),
     gecitler:doors.sort((a,b)=>doorKey(a.a,a.b)<doorKey(b.a,b.b)?-1:1),baslangic:beginning,varis:finish};
   if(routes(result).reachable!==result.odalar.length)throw Error("Başlangıçtan bütün odalara yürünebilir bir geçit zinciri olmalı.");
-  if(version!==3)return result;
+  if(version<3)return result;
   if(!Array.isArray(plan.pencereler)||plan.pencereler.length>32)throw Error("En fazla 32 dış duvar penceresi seç.");
   const walls=new Set<string>();
   const windows=plan.pencereler.map((value:unknown):WindowDraft=>{
@@ -155,7 +157,21 @@ export function validateLevel(data:unknown,story:LevelStory):Level{
     walls.add(key);
     return {oda,cephe:wall,genislik_cm,denizlik_cm,yukseklik_cm,cam};
   });
-  return {...result,pencereler:windows.sort((a,b)=>(a.oda+":"+a.cephe)<(b.oda+":"+b.cephe)?-1:1)};
+  const withWindows={...result,pencereler:windows.sort((a,b)=>(a.oda+":"+a.cephe)<(b.oda+":"+b.cephe)?-1:1)};
+  if(version!==4)return withWindows;
+  if(!Array.isArray(plan.tavanlar)||plan.tavanlar.length>16)throw Error("En fazla 16 oda tavanı tanımla.");
+  const roofRooms=new Set<string>();
+  const ceilings=plan.tavanlar.map((value:unknown):CeilingDraft=>{
+    const roof=row(value);
+    if(!same(roof,["oda","aciklik_cm","yuzey"]))throw Error("Tavan yalnız oda, tepe açıklığı ve yüzey alır.");
+    const {oda,aciklik_cm,yuzey}=roof;
+    if(!validId(oda)||!byId.has(oda)||roofRooms.has(oda))throw Error("Her bilinen odanın en fazla bir tavanı olabilir.");
+    if(!CEILING_OPENINGS.includes(aciklik_cm as typeof CEILING_OPENINGS[number])||(yuzey!=="siva"&&yuzey!=="ahsap"))
+      throw Error("Tepe açıklığı kapalı veya 60–160 cm (10 cm adımlı); yüzey sıva ya da ahşap olmalı.");
+    roofRooms.add(oda);
+    return {oda,aciklik_cm:aciklik_cm as number,yuzey};
+  });
+  return {...withWindows,tavanlar:ceilings.sort((a,b)=>a.oda<b.oda?-1:1)};
 }
 export function readLevelDraft(bytes:ArrayBuffer,story:LevelStory){return validateLevel(readExactLevelJson(bytes,LEVEL_MAX),story);}
 

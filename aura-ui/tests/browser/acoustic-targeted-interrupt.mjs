@@ -17,7 +17,7 @@ const wait = async (probe, label) => {
   assert.fail(label);
 };
 
-async function verify(negotiated) {
+async function verify(negotiated, testAudioDelivery=false) {
   const browser = await chromium.launch({ executablePath: AURA_TEST_CHROMIUM, headless: true,
     args: ["--no-sandbox", "--disable-background-networking", "--mute-audio"] });
   let context;
@@ -66,8 +66,10 @@ async function verify(negotiated) {
         const body = req.postDataJSON();
         assert.ok(body.live_voice && body.conversation_only);
         responseTurns.push(body.message);
+        const spoken = testAudioDelivery && body.message === "İki bölümlü yanıt."
+          ? "İlk bölüm hazır. İkinci bölüm de hazır." : "Peki.";
         return route.fulfill({ status:200, contentType:"application/x-ndjson",
-          body:'{"delta":"Peki."}\n{"done":true,"finish_reason":"stop"}\n' });
+          body:JSON.stringify({delta:spoken})+'\n{"done":true,"finish_reason":"stop"}\n' });
       }
       if (url.pathname === "/api/speech/sessions/speak") {
         const request = req.postDataJSON();
@@ -123,6 +125,53 @@ async function verify(negotiated) {
     await page.getByRole("button", { name:"Hey AURA ile Türkçe sohbet başlat", exact:true }).click();
     await page.waitForFunction(() => window.__voice.frames.length === 1);
     const cutButton = page.getByRole("button", { name:"Kes ve dinle", exact:true }).last();
+    if (testAudioDelivery) {
+      const deliveryError = page.getByRole("alert").filter({hasText:/Yanıt sesi(?:nin bir bölümü)? oynatılamadı/});
+      const partialError = deliveryError.filter({hasText:"bir bölümü"});
+      const missingError = deliveryError.filter({hasText:"Yanıt sesi oynatılamadı."});
+      const crest = page.locator(".astral-core[data-presence]");
+      await turn("İki bölümlü yanıt.");
+      // Both requests must reach the provider without any browser audio. The
+      // receipt barrier must never serialise inference/decoding/playback.
+      await wait(() => speeches.length === 2, "both Core ACKs before any AudioReady");
+      await delay(120);
+      assert.notEqual(await crest.getAttribute("data-presence"),"wake");
+      assert.equal(await starts(),0);
+      assert.equal(await deliveryError.count(),0);
+      await ready(speeches[0],"!!!!");
+      await ready(speeches[1],"Yg==");
+      await page.waitForFunction(() => window.__voice.sources === 1);
+      await partialError.waitFor({state:"visible"});
+      assert.equal(await page.evaluate(() => window.__voice.lastSyntheticSource),98);
+      await cutButton.click();
+      releaseCut.resolve();
+      await delay(540);
+
+      await turn("Gerçek teslim yok.");
+      await wait(() => speeches.length === 3, "new Core ACK when the event is omitted");
+      await deliveryError.waitFor({state:"hidden"});
+      // The real worklet sends continuously. Keep the synthetic capture alive
+      // during the deliberately omitted SSE without inventing new wake/finals.
+      for (let i=0;i<8;i++) {
+        await delay(500);
+        await send({ complete:false, wake_detected:false, listening:false, transcript:"" });
+      }
+      await missingError.waitFor({state:"visible",timeout:6000});
+      await ready(speeches[2],"Yw=="); // bounded missing event cannot revive audio later
+      await delay(120);
+      assert.equal(await starts(),1);
+
+      await turn("Sağlıklı yeni yanıt.");
+      await wait(() => speeches.length === 4, "fresh Core request after failure");
+      await ready(speeches[3],"ZA==");
+      await page.waitForFunction(() => window.__voice.sources === 2);
+      await deliveryError.waitFor({state:"hidden"});
+      assert.equal(await page.evaluate(() => window.__voice.captures),1);
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(external,[]);
+      console.log("PASS browser delivery: provider ACK never substitutes for scheduled audio; malformed/missing shown, no stale replay or blocking.");
+      return;
+    }
     if (negotiated) {
       // Before a TTS request exists this still cuts local/inference, but must
       // not invent an unscoped HTTP request that could arrive behind speech.
@@ -193,3 +242,4 @@ async function verify(negotiated) {
 
 await verify(true);
 await verify(false);
+await verify(true,true);

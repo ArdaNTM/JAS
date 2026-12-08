@@ -38,6 +38,6 @@ test("the disappearing crest action passes its persistent return-focus target fo
   assert.match(app, /onOpenVoice=\{opener => showDrawer\("voice", opener\)\}/);
   const restore = app.match(/if \(drawer\) return;\n    const opener = drawerReturnFocus.current;([\s\S]*?)\}, \[drawer\]/)?.[1];
   assert.ok(restore);
-  assert.match(restore, /opener\?\.isConnected.*opener\.focus/);
+  assert.match(restore, /restoreAstralDisclosureFocus\(opener\)/);
   assert.doesNotMatch(restore, /openComposer|setComposerMode|\.start\(/);
 });
