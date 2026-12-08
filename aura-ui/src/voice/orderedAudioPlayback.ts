@@ -37,6 +37,13 @@ export class OrderedAudioPlayback {
   private generation = 0;
   private replyGeneration = new AbortController();
   private current: Playback | null = null;
+  private prefetchWhilePlaying = false;
+  private pending = new Map<object, (() => void) | null>();
+
+  private prepareNext() {
+    // At most the next segment, even if several arrive in one server burst.
+    if (this.current && this.prefetchWhilePlaying) this.pending.values().next().value?.();
+  }
 
   private readonly now: () => number;
 
@@ -52,7 +59,7 @@ export class OrderedAudioPlayback {
   async prepare(): Promise<void> { await this.audioContext(); }
 
   enqueue(blob: Blob, onScheduled?: (timing: BrowserAudioScheduling | null) => void, rate = 1,
-    options?: { shouldStart?: () => boolean; failOnInterruption?: boolean; guardReplyPlayback?: boolean; replayPreparation?: { signal: AbortSignal; deadlineMs?: number } }): Promise<void> {
+    options?: { shouldStart?: () => boolean; failOnInterruption?: boolean; guardReplyPlayback?: boolean; prefetchNextReply?: boolean; replayPreparation?: { signal: AbortSignal; deadlineMs?: number } }): Promise<void> {
     const enqueuedAt = this.now();
     const generation = this.generation;
     const valid = () => generation === this.generation;
@@ -60,20 +67,47 @@ export class OrderedAudioPlayback {
       ? { signal: this.replyGeneration.signal, deadlineMs: undefined } : undefined);
     const failOnInterruption = options?.failOnInterruption || options?.guardReplyPlayback;
     const eligible = () => valid() && !bounded?.signal.aborted && (options?.shouldStart?.() ?? true);
+    const prefetchAllowed = options?.prefetchNextReply === true && options?.guardReplyPlayback === true
+      && options?.replayPreparation === undefined;
+    const queueKey = {};
+    const prepare = async () => {
+      const context = await this.audioContext();
+      if (!eligible()) return null;
+      const data = await blob.arrayBuffer();
+      if (!eligible()) return null;
+      const decoded = await context.decodeAudioData(data);
+      return { context, decoded };
+    };
+    const prepareBounded = () => bounded
+      ? prepareReplayBuffer(prepare, bounded.signal, bounded.deadlineMs) : prepare();
+    type Prepared = Awaited<ReturnType<typeof prepareBounded>>;
+    let lookahead: Promise<{ ready: Prepared } | { error: unknown }> | null = null;
+    this.pending.set(queueKey, prefetchAllowed ? () => {
+      if (eligible() && !lookahead) {
+        // Errors belong to this next segment. Do not cut off the current
+        // segment or reject outside of the ordered queue.
+        lookahead = prepareBounded().then(ready => ({ ready }), error => ({ error }));
+      }
+    } : null);
+    this.prepareNext();
     const job = async () => {
+      this.pending.delete(queueKey);
       if (!eligible()) return;
       const beganAt = this.now();
-      const prepare = async () => {
-        const context = await this.audioContext();
-        if (!eligible()) return null;
-        const data = await blob.arrayBuffer();
-        if (!eligible()) return null;
-        const decoded = await context.decodeAudioData(data);
-        return { context, decoded };
-      };
-      const ready = bounded ? await prepareReplayBuffer(prepare, bounded.signal, bounded.deadlineMs) : await prepare();
+      let ready: Prepared;
+      if (lookahead) {
+        const prepared = await lookahead;
+        lookahead = null;
+        if (!eligible()) return;
+        if ("error" in prepared) throw prepared.error;
+        ready = prepared.ready;
+      } else {
+        ready = await prepareBounded();
+      }
       if (!eligible() || !ready) return;
       const { context, decoded } = ready;
+      // This remains the preparation that blocked playback. Work completed
+      // while the preceding sentence played is not counted twice.
       const decodedAt = this.now();
       await new Promise<void>((resolve, reject) => {
         const source = context.createBufferSource();
@@ -85,7 +119,10 @@ export class OrderedAudioPlayback {
         const finish = (stop: boolean) => {
           if (done) return;
           done = true;
-          if (this.current === playback) this.current = null;
+          if (this.current === playback) {
+            this.current = null;
+            this.prefetchWhilePlaying = false;
+          }
           if (frame !== null) cancelAnimationFrame(frame);
           if (endTimer !== null) clearTimeout(endTimer);
           source.onended = null;
@@ -137,6 +174,8 @@ export class OrderedAudioPlayback {
           }, playbackEndDeadlineMs(decoded.duration, playbackRate));
           // start() accepting the buffer is not evidence that a speaker emitted sound.
           onScheduled?.(measureScheduling([enqueuedAt, beganAt, decodedAt, this.now()]));
+          this.prefetchWhilePlaying = prefetchAllowed;
+          this.prepareNext();
           level();
         } catch (error) {
           finish(true);
@@ -153,6 +192,7 @@ export class OrderedAudioPlayback {
     this.replyGeneration.abort();
     this.replyGeneration = new AbortController();
     this.current?.stop();
+    this.pending.clear();
     this.tail = Promise.resolve();
   }
 

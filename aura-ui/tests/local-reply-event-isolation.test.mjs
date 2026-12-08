@@ -44,3 +44,21 @@ test("actual local voice event path rejects bad replies without disturbing the a
     await flush();
   } finally { ui.dispose(); }
 });
+
+
+test("actual event handler requests one decode lookahead only in a live conversation", async () => {
+  for (const acoustic of [false, true]) {
+    const ui = mountVoice({ sherpa: acoustic, acousticConversation: acoustic, echoCancellation: acoustic });
+    try {
+      ui.stream.onopen();
+      if (acoustic) await ui.render().startAcousticConversation();
+      else await ui.render().start();
+      assert.equal(await ui.render().speak("Yerel Türkçe test yanıtı"), true);
+      ui.event(ui.speaks().at(-1).body);
+      assert.equal(ui.buffers.length, 1);
+      assert.equal(ui.buffers[0].prefetchNextReply, acoustic);
+      ui.buffers[0].resolve();
+      await flush();
+    } finally { ui.dispose(); }
+  }
+});
