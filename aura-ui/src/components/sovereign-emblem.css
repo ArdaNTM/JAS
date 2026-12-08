@@ -111,3 +111,16 @@
   .astral-nucleus .crest-label { color:CanvasText; background:Canvas; border-color:CanvasText; }
   .crest-guide-entry[data-current=true] { border-color:Highlight; }
 }
+
+/* Only the opened disclosure may overlap its emblem on short screens. */
+.astral-core .crest-links {
+  top:var(--crest-panel-top, calc(50% + 74px));
+  max-height:var(--crest-panel-max, 320px);
+  overflow:auto; overscroll-behavior:contain;
+}
+.astral-core .crest-links:has(.crest-guide) {
+  top:var(--crest-panel-top, calc(50% + 40px));
+  max-height:var(--crest-panel-max, min(50vh, 360px));
+}
+.crest-shortcut-first { display:grid; grid-template-columns:minmax(0,1fr) 44px; gap:5px; }
+#root .astral-dashboard .crest-links .crest-close { font-size:20px; padding:0; }
