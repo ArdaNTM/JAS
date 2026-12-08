@@ -1,0 +1,19 @@
+.aura-level{margin-top:10px;min-width:0}
+.aura-level button:focus-visible,.aura-level input:focus-visible,.aura-level select:focus-visible{outline:2px solid #9deedf;outline-offset:3px}
+.aura-level-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.aura-level-work{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:9px 0}
+.aura-level-board,.aura-level-controls{min-width:0;padding:8px;border:1px solid #37555c;border-radius:9px}
+.aura-level-board p,.aura-level-controls p{margin:6px 0;font-size:.81em}
+.aura-level-cells{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:2px}
+.aura-level-cells button{padding:0;min-width:0;aspect-ratio:1;min-height:20px;line-height:1;border:1px solid #3c5962;border-radius:3px;background:#142831;color:#acc3c6;cursor:pointer;font:inherit}
+.aura-level-cells button[data-floor="tas"]{background:#415f58;color:#fff}
+.aura-level-cells button[data-floor="ahsap"]{background:#815a2f;color:#fff}
+.aura-level-cells button[data-floor="seramik"]{background:#226975;color:#fff}
+.aura-level-cells button[data-floor="beton"]{background:#4f5466;color:#fff}
+.aura-level-cells button[aria-pressed=true]{border:2px solid #96ecd6;color:#fff}
+.aura-level-controls label,.aura-level-edge{display:grid;gap:4px;margin:5px 0}
+.aura-level-controls h5{margin:6px 0;font-size:1em;overflow-wrap:anywhere}
+.aura-level-controls select,.aura-level-controls input{color:#e4f6f1;background:#122831;border:1px solid #59727c;border-radius:6px;padding:4px;font:inherit;max-width:100%;min-width:0}
+.aura-level-edge{border-top:1px solid #3c5962;padding-top:7px;overflow-wrap:anywhere}
+.aura-level-digests dd{margin:4px 0 7px;font: .88em ui-monospace,monospace;overflow-wrap:anywhere}
+@media(max-width:600px){.aura-level-work{grid-template-columns:minmax(0,1fr)}.aura-level-cells button{min-height:25px}}

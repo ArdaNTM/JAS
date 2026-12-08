@@ -1,0 +1,123 @@
+"""Review and compile an exact original walkable floor plan into Blender and Godot."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+from build_story_game_assets_blender import parse_story
+from story_godot_export import glb_contents, read_bounded, run_godot, write_json
+from story_level_plan import geometry, model_index, need, read_level
+from story_costume_plan import SHA
+
+SUPPORT=Path(__file__).with_name("story_level_godot")
+PROFILE=("project.godot","build_level.gd","walk.gd","verify_level.gd","yuru.tscn")
+
+
+def digest(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def story_raw(path):
+    raw=read_bounded(path,32_768)
+    return parse_story(raw),raw
+
+
+def compile_level(story,story_sha,source,source_sha,out,blender,godot):
+    location_plan,raw=story_raw(story)
+    need(type(story_sha) is str and SHA.fullmatch(story_sha) and digest(raw)==story_sha,
+         "Öykü dosyası onay iziyle eşleşmiyor.")
+    level,plan_bytes,level_sha=read_level(source,location_plan["locations"],approved_sha=source_sha)
+    need(not out.exists() and not out.is_symlink() and out.parent.is_dir(),"Yeni ve yazılabilir bir çıktı klasörü seç.")
+    blender_path=shutil.which(blender)
+    godot_path=shutil.which(godot)
+    need(blender_path is not None and godot_path is not None,"Yüklü yerel Blender ve Godot gerekli.")
+    worker=Path(__file__).with_name("story_level_blender.py").resolve(strict=True)
+    with tempfile.TemporaryDirectory(prefix="aura-mekan-",dir=out.parent) as tmp:
+        temp=Path(tmp)
+        stage=temp/"seviye";stage.mkdir()
+        story_snapshot=temp/"oyku.json";story_snapshot.write_bytes(raw)
+        level_snapshot=temp/"onayli-mekan.json";level_snapshot.write_bytes(plan_bytes)
+        try:
+            subprocess.run([blender_path,"-b","-t","2","--factory-startup","--disable-autoexec","--python-exit-code","1",
+                            "--python",str(worker),"--",str(story_snapshot),str(level_snapshot),level_sha,str(stage)],
+                           cwd=temp,check=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=140)
+        except subprocess.CalledProcessError as exc:
+            raise ValueError("Blender onaylı mekânı üretemedi:\n"+exc.stdout.decode("utf-8",errors="replace")[-3500:]) from exc
+        snap=read_bounded(stage/"oyku-mekani.glb",4_000_000)
+        glb=glb_contents(snap)
+        need(not any(glb.get(key) for key in ("animations","skins","images","cameras")),
+             "Mekân yalnız gömülü statik geometri ve malzeme içerebilir.")
+        expected={piece.id:piece.kind for piece in geometry(level)}
+        found={}
+        for node in glb.get("nodes",[]):
+            extra=node.get("extras",{})
+            key=extra.get("aura_level_part") if type(extra) is dict else None
+            if type(key) is not str or key in found or "mesh" not in node:
+                raise ValueError("GLB'de tanımlanmamış veya yinelenen mekân parçası var.")
+            found[key]=extra.get("aura_level_kind")
+        need(found==expected,"GLB onaylanan statik oda parçalarıyla eşleşmedi.")
+        index=model_index(level,location_plan["locations"])
+        index["oyku_sha256"]=story_sha
+        index["mekan_sha256"]=level_sha
+        index["glb_sha256"]=digest(snap)
+        godot_project=stage/"godot";godot_project.mkdir()
+        for name in PROFILE:
+            shutil.copyfile(SUPPORT/name,godot_project/name)
+        (godot_project/"oyku-mekani.glb").write_bytes(snap)
+        write_json(godot_project/"mekan.json",index)
+        run_godot(godot_path,["res://build_level.gd"],godot_project,temp/"build-profile")
+        (godot_project/"build_level.gd").unlink()
+        (godot_project/"oyku-mekani.glb").unlink()
+        run_godot(godot_path,["res://verify_level.gd"],godot_project,temp/"verify-profile")
+        write_json(stage/"mekan.json",index)
+        note=("Düzenlenebilir Blender: oyku-mekani.blend\n"
+              "Taşınabilir geometri: oyku-mekani.glb\n"
+              "Godot: godot/project.godot\n"
+              "WASD / oklar: yürü; Q / E: dön; R: başlangıca dön.\n"
+              "Bu yerel deney proje dosyalarını düzenlemez.\n")
+        (stage/"BASLA.txt").write_text(note,encoding="utf-8")
+        # No files produced by the renderer leave the staging folder until the
+        # exact re-opened game project has passed its genuine collision check.
+        out.mkdir(exist_ok=False)
+        shutil.copytree(stage,out,dirs_exist_ok=True)
+    return index
+
+
+def main():
+    parser=argparse.ArgumentParser(description="Öyküye bağlı özgün oda planını incele ve yerel yürünebilir mekân üret.")
+    actions=parser.add_subparsers(dest="action",required=True)
+    for name in ("goster","uret"):
+        command=actions.add_parser(name)
+        command.add_argument("--oyku-plani",type=Path,required=True)
+        command.add_argument("--mekan-plani",type=Path,required=True)
+        if name=="uret":
+            command.add_argument("--oyku-onayi",required=True)
+            command.add_argument("--mekan-onayi",required=True)
+            command.add_argument("--cikti",type=Path,required=True)
+            command.add_argument("--blender",default="blender")
+            command.add_argument("--godot",default="godot")
+    args=parser.parse_args()
+    try:
+        if args.action=="goster":
+            plan,raw=story_raw(args.oyku_plani)
+            rooms,_,fingerprint=read_level(args.mekan_plani,plan["locations"])
+            print("Onaylı üretimden önce geçit ağını ve rotayı incele.")
+            for room in rooms.rooms:print(f"{room.id}: {room.location} ({room.x}, {room.y}), {room.floor}")
+            for door in rooms.doors:print(f"{door.a} ↔ {door.b}: {door.width_cm} cm")
+            print("Örnek rota: "+" → ".join(rooms.route))
+            print("Öykü onay izi: "+digest(raw))
+            print("Mekân onay izi: "+fingerprint)
+        else:
+            index=compile_level(args.oyku_plani,args.oyku_onayi,args.mekan_plani,args.mekan_onayi,
+                                args.cikti.absolute(),args.blender,args.godot)
+            print(f'Yürünebilir yerel mekân hazır: {len(index["odalar"])} oda · {args.cikti}')
+    except (ValueError,OSError,subprocess.TimeoutExpired) as exc:
+        parser.exit(1,f"Mekân işlemi tamamlanamadı: {exc}\n")
+
+
+if __name__=="__main__":
+    main()

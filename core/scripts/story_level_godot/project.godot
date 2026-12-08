@@ -1,0 +1,19 @@
+; AURA local, editable original story level. No remote resources.
+config_version=5
+
+[application]
+config/name="AURA · Öykü mekânı"
+run/main_scene="res://yuru.tscn"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+
+[display]
+window/size/viewport_width=1050
+window/size/viewport_height=680
+
+[physics]
+common/physics_ticks_per_second=60
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.055, 0.083, 0.103, 1)
