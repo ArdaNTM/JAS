@@ -49,17 +49,25 @@ export default function AstralCaptureStop({ active, onStop, label, status }: { a
   }, []);
   function stop(event: MouseEvent<HTMLButtonElement>) {
     const where = event.currentTarget.ownerDocument;
+    const modal = where.querySelector("dialog[open]");
+    const host = event.currentTarget.closest("dialog[open]");
     const source = previous.current;
-    const restore = event.isTrusted && where.activeElement === event.currentTarget && !where.querySelector("dialog[open]");
+    const restore = event.isTrusted && where.activeElement === event.currentTarget && host === modal;
     onStop();
-    if (!restore || where.querySelector("dialog[open]")
+    if (!restore || where.querySelector("dialog[open]") !== modal
       || (where.activeElement !== event.currentTarget && where.activeElement !== where.body)) return;
     const viewport = where.defaultView?.visualViewport;
-    if (canRestoreCaptureFocus(source, {
+    const bounds = {
       left: viewport?.offsetLeft ?? 0, top: viewport?.offsetTop ?? 0,
       width: viewport?.width ?? where.documentElement.clientWidth,
       height: viewport?.height ?? where.documentElement.clientHeight,
-    })) source?.focus({ preventScroll: true });
+    };
+    if (canRestoreCaptureFocus(source, bounds, host)) source?.focus({ preventScroll: true });
+    else if (host) {
+      // The former source may be in a different tab or above a pinched screen.
+      const fallback = host.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      if (canRestoreCaptureFocus(fallback, bounds, host)) fallback?.focus({ preventScroll: true });
+    }
   }
   return <span ref={anchor} className="astral-capture-anchor" data-floating={floating} data-capture-active={active}>
     <span className="astral-pill astral-capture-reservation" aria-hidden="true">
