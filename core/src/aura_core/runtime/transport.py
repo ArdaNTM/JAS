@@ -3,6 +3,7 @@ import json
 from typing import Any, Protocol, runtime_checkable
 
 import httpx
+from anyio import move_on_after
 
 from aura_core.runtime.errors import BackendUnavailableError
 
@@ -140,3 +141,78 @@ class HttpJsonTransport:
             ) from exc
         except httpx.RequestError as exc:
             raise BackendUnavailableError("Ollama akisi sirasinda baglanti kesildi.") from exc
+
+
+    async def post_stream_json_async(
+        self, endpoint: str, payload: dict[str, Any], timeout: float,
+    ):
+        """Read a single bounded Ollama request without a blocked sync worker."""
+        client = httpx.AsyncClient(
+            timeout=httpx.Timeout(timeout, connect=min(timeout, 10.0)),
+            trust_env=self._stream_trust_env, follow_redirects=False,
+        )
+        response = None
+        try:
+            request = client.build_request(
+                "POST", endpoint, json=payload, headers={"Accept-Encoding": "identity"},
+            )
+            response = await client.send(request, stream=True)
+            response.raise_for_status()
+            if response.headers.get("content-encoding", "identity").lower() != "identity":
+                raise ValueError("Unexpected Ollama content encoding")
+
+            def parse(raw: bytes):
+                line = raw.decode("utf-8").strip()
+                if not line:
+                    return None
+                event = json.loads(line)
+                if not isinstance(event, dict):
+                    raise ValueError("Inference stream emitted a non-object event")
+                return event
+
+            total_bytes = 0
+            pending = b""
+            # aiter_lines() would accumulate a hostile newline-less body.
+            # Natural network chunks don't delay a small first token awaiting
+            # an artificial fixed-size buffering threshold.
+            async for chunk in response.aiter_raw():
+                total_bytes += len(chunk)
+                if total_bytes > 1048576:
+                    raise ValueError("Inference stream exceeded response budget")
+                lines = chunk.split(b"\n")
+                lines[0] = pending + lines[0]
+                pending = lines.pop()
+                if len(pending) > 65536 or any(len(line) > 65536 for line in lines):
+                    raise ValueError("Inference stream exceeded response budget")
+                for raw in lines:
+                    event = parse(raw)
+                    if event is not None:
+                        yield event
+                        if event.get("done") is True:
+                            return
+            event = parse(pending)
+            if event is not None:
+                yield event
+                if event.get("done") is True:
+                    return
+            raise ValueError("Inference stream closed without terminal completion")
+        except httpx.HTTPStatusError as exc:
+            raise _ollama_http_error(exc) from exc
+        except httpx.ReadTimeout as exc:
+            raise BackendUnavailableError(
+                "Ollama model yaniti zaman asimina ugradi; AURA_BACKEND_TIMEOUT ve model kaynaklarini kontrol edin."
+            ) from exc
+        except httpx.ConnectError as exc:
+            raise BackendUnavailableError(
+                "Ollama baglantisi kurulamadi; yerel Ollama servisini kontrol edin."
+            ) from exc
+        except httpx.RequestError as exc:
+            raise BackendUnavailableError("Ollama akisi sirasinda baglanti kesildi.") from exc
+        finally:
+            # Starlette's disconnect scope stays cancelled during cleanup.
+            with move_on_after(0.5, shield=True):
+                try:
+                    if response is not None:
+                        await response.aclose()
+                finally:
+                    await client.aclose()
