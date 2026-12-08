@@ -1,22 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import SovereignEmblem from "./SovereignEmblem";
 import AstralSignalMark from "./AstralSignalMark";
+import { observeAstralCanvas } from "./astralCanvasSurface";
 import { drawAstralDial } from "./astralDialCanvas.ts";
 import { astralSignals } from "./astralSignals";
 import {
   ASTRAL_DEMO_DURATION, astralDemoFrame, astralMotionDemoSteps, astralWorkMotion, type AstralMotionId,
 } from "./astralMotion";
+import type { CrestShape } from "./astralCrestDesign";
 import type { AstralAppearanceId } from "./astralAppearance";
 
-const DRAWING_WIDTH = 156;
 const limitStep = (value: number) => Math.min(astralMotionDemoSteps.length - 1, Math.max(0, value));
 
-export default function AstralMotionDemo({ profile, appearance, blockAutoplay }: {
+export default function AstralMotionDemo({ profile, appearance, shape, blockAutoplay }: {
   profile: AstralMotionId;
   appearance: AstralAppearanceId;
+  shape: CrestShape;
   blockAutoplay: boolean;
 }) {
   const drawing = useRef<HTMLCanvasElement>(null);
+  const surface = useRef<ReturnType<typeof observeAstralCanvas> | null>(null);
+  const lastPaint = useRef<[number,number,boolean]>([0,0,true]);
   const frame = useRef<number | null>(null);
   const timer = useRef<number | null>(null);
   const playGeneration = useRef(0);
@@ -38,14 +42,25 @@ export default function AstralMotionDemo({ profile, appearance, blockAutoplay }:
     setPreviewing(false);
   }, [cancel]);
   const paint = useCallback((stepIndex: number, elapsed: number, still: boolean) => {
-    const node = drawing.current;
-    const context = node?.getContext("2d");
-    if (!node || !context) return;
+    lastPaint.current = [stepIndex,elapsed,still];
+    const context = drawing.current?.getContext("2d");
+    if (!context || document.hidden) return;
+    const width = surface.current?.prepare(context);
+    if (!width) return;
     const { mode } = astralMotionDemoSteps[stepIndex];
     const clock = astralWorkMotion(profile, mode, elapsed).clock;
-    drawAstralDial(context, { width:DRAWING_WIDTH, mode, elapsed:clock, stationary:still, energy:0, spectrum:null });
-  }, [profile]);
+    drawAstralDial(context, { width, mode, elapsed:clock, stationary:still, energy:0, spectrum:null, shape });
+  }, [profile,shape]);
 
+  const repaint = useRef(paint);
+  repaint.current = paint;
+  useEffect(() => {
+    const node = drawing.current;
+    if (!node) return;
+    const observed = observeAstralCanvas(node,() => repaint.current(...lastPaint.current));
+    surface.current = observed;
+    return () => { surface.current = null; observed.disconnect(); };
+  }, []);
   useEffect(() => {
     if (!previewing) paint(index, 0, true);
   }, [index, paint, previewing]);
@@ -113,8 +128,8 @@ export default function AstralMotionDemo({ profile, appearance, blockAutoplay }:
 
   return <section className="crest-motion-demo" aria-label="Örnek amblem hareketi">
     <div className="crest-motion-demo-frame" data-appearance={appearance} data-presence={step.mode}>
-      <canvas ref={drawing} width={DRAWING_WIDTH} height={DRAWING_WIDTH} aria-hidden="true" />
-      <SovereignEmblem />
+      <canvas ref={drawing} width={1} height={1} aria-hidden="true" />
+      <SovereignEmblem shape={shape} />
       <AstralSignalMark mode={step.mode} />
     </div>
     <div className="crest-motion-demo-details">

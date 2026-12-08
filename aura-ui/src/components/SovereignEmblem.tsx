@@ -1,12 +1,14 @@
 import { useId } from "react";
-import { astralSignalPaths } from "./astralSignals";
+import { astralSignalPaths, astralSignals, type AstralSignalMode } from "./astralSignals";
+import AstralHorizonFace from "./AstralHorizonFace";
+import { DEFAULT_CREST_SHAPE, type CrestShape } from "./astralCrestDesign";
 
 const frame = "M18 72 43 26 89 12 128 25 148 58 148 105 122 138 80 151 42 139 18 109Z";
 const letter = "M39 115 73 43 88 39 124 115 108 115 80 55 54 115Z";
 
-export default function SovereignEmblem() {
+export default function SovereignEmblem({shape=DEFAULT_CREST_SHAPE,sample}:{shape?:CrestShape;sample?:AstralSignalMode}) {
   const id = useId();
-  return <svg className="sovereign-emblem" aria-hidden="true" focusable="false" viewBox="0 0 160 160">
+  return <svg className="sovereign-emblem" data-crest-shape={shape} data-crest-sample={sample ? astralSignals[sample].mark : undefined} aria-hidden="true" focusable="false" viewBox="0 0 160 160">
     <defs>
       <linearGradient id={id + "-rim"} x1="20%" y1="0%" x2="90%" y2="100%">
         <stop stopColor="var(--crest-rim-one,#e0fcff)"/><stop offset=".29" stopColor="var(--crest-rim-two,#395767)"/>
@@ -26,8 +28,9 @@ export default function SovereignEmblem() {
         <stop offset=".48" stopColor="#fff5da" stopOpacity=".78" />
         <stop offset="1" stopColor="#f6fbf3" stopOpacity="0" />
       </linearGradient>
-      <clipPath id={id + "-face-clip"}><path d={letter} /></clipPath>
+      {shape === "armor" && <clipPath id={id + "-face-clip"}><path d={letter} /></clipPath>}
     </defs>
+    {shape === "horizon" ? <AstralHorizonFace identity={id} /> : <>
     <path d={frame} transform="translate(0 3)" fill="#02070e" opacity=".8"/>
     <path d={frame} fill={`url(#${id}-rim)`} stroke="#101c27" strokeWidth="1.5"/>
     <path d="M22 73 46 30 89 17 125 29 143 59 143 104 119 134 80 146 45 134 22 107Z" fill={`url(#${id}-well)`} stroke="#102735"/>
@@ -48,6 +51,7 @@ export default function SovereignEmblem() {
     <path className="crest-crystal" d="m76 77 4-5 5 5-5 8Z"/>
     <path className="crest-inlay-cut crest-material-detail" d="m76 77 4-5 1 5-1 8Z" />
     <path d="M71 123h18l3 5-3 8H71l-3-7Z" fill="#030b13" stroke="#456675" strokeOpacity=".64" strokeWidth=".6" />
+    </>}
     <g className="crest-seal" fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       {Object.entries(astralSignalPaths).map(([mark, d]) => <path key={mark} className={"crest-seal-" + mark} d={d} />)}
     </g>

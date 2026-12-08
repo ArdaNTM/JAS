@@ -1,3 +1,4 @@
+import { crestShapes, DEFAULT_CREST_SHAPE, type CrestShape } from "./astralCrestDesign.ts";
 import { astralMotionOptions, DEFAULT_ASTRAL_MOTION, type AstralMotionId } from "./astralMotion.ts";
 
 export type AstralAppearanceId = "astral" | "oled" | "clear";
@@ -16,18 +17,21 @@ export function astralAppearanceName(id: AstralAppearanceId) {
 export function createAstralAppearanceSession() {
   let selected: AstralAppearanceId = DEFAULT_ASTRAL_APPEARANCE;
   let motion: AstralMotionId = DEFAULT_ASTRAL_MOTION;
+  let shape: CrestShape = DEFAULT_CREST_SHAPE;
   const subscribers = new Set<() => void>();
-  const applyPreferences = (appearance: AstralAppearanceId, movement: AstralMotionId) => {
-    if ((appearance === selected && movement === motion) || !astralAppearances.some(item => item.id === appearance)
-      || !astralMotionOptions.some(item => item.id === movement)) return false;
+  const applyPreferences = (appearance: AstralAppearanceId, movement: AstralMotionId, silhouette = shape) => {
+    if ((appearance === selected && movement === motion && silhouette === shape) || !astralAppearances.some(item => item.id === appearance)
+      || !astralMotionOptions.some(item => item.id === movement) || !crestShapes.some(item => item.id === silhouette)) return false;
     selected = appearance;
     motion = movement;
+    shape = silhouette;
     for (const listener of subscribers) listener();
     return true;
   };
   return {
     snapshot: () => selected,
     motionSnapshot: () => motion,
+    shapeSnapshot: () => shape,
     subscribe(listener: () => void) {
       subscribers.add(listener);
       return () => { subscribers.delete(listener); };

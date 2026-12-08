@@ -1,4 +1,5 @@
 import type { AstralSignalMode } from "./astralSignals";
+import { horizonDial, type CrestShape } from "./astralCrestDesign.ts";
 import { ASTRAL_BAND_FLOOR } from "./astralLiveBands.ts";
 
 const TAU = Math.PI * 2;
@@ -18,11 +19,13 @@ type DialFrame = {
   stationary: boolean;
   energy: number;
   spectrum: Float32Array | null;
+  shape?: CrestShape;
 };
 
 /** A dial is decorative. Motion and spectrum only communicate states established elsewhere. */
 export function drawAstralDial(ctx: CanvasRenderingContext2D, frame: DialFrame) {
-  const { width, mode, elapsed, stationary, energy, spectrum } = frame;
+  const { width, mode, elapsed, stationary, energy, spectrum, shape } = frame;
+  const horizon = shape === "horizon";
   const r = width * .41;
   const tone = ACCENT[mode];
   const clock = stationary ? 0 : elapsed;
@@ -60,8 +63,8 @@ export function drawAstralDial(ctx: CanvasRenderingContext2D, frame: DialFrame) 
 
   // The perimeter reads as an instrument frame, never a second emblem.
   ctx.lineCap = "round";
-  arcs(r, [[0, Math.PI]], "#54788c57", .65);
-  arcs(r * .865, [[0, Math.PI]], "#779aa763", .8);
+  arcs(r, horizon ? horizonDial.rim : [[0, Math.PI]], "#54788c57", .65);
+  arcs(r * .865, horizon ? horizonDial.rail : [[0, Math.PI]], "#779aa763", .8);
   ctx.strokeStyle = BRASS;
   ctx.globalAlpha = mode === "offline" ? .26 : .69;
   ctx.lineWidth = 1.25;
@@ -69,13 +72,13 @@ export function drawAstralDial(ctx: CanvasRenderingContext2D, frame: DialFrame) 
   ctx.strokeStyle = STEEL;
   ctx.globalAlpha = .52;
   ctx.lineWidth = .8;
-  bearings(.955, .997, 8, NORTH + TAU / 16);
+  if (!horizon) bearings(.955, .997, 8, NORTH + TAU / 16);
   ctx.globalAlpha = 1;
 
   // Interior clearance keeps the metal monogram legible on a compact screen.
   const scale = 1 + (!stationary && spectrum ? energy * .035 : 0);
-  arcs(r * .57 * scale, [[0, Math.PI]], "#74a7b151", 1.05);
-  arcs(r * .615 * scale, [[NORTH, .47], [NORTH + Math.PI, .47]], "#83aeb755", .78);
+  arcs(r * .57 * scale, horizon ? horizonDial.interior : [[0, Math.PI]], "#74a7b151", 1.05);
+  arcs(r * .615 * scale, horizon ? horizonDial.shoulders : [[NORTH, .47], [NORTH + Math.PI, .47]], "#83aeb755", .78);
   const opposed = (angle: number, extent: number) => [[angle, extent], [angle + Math.PI, extent]] as const;
   if (mode === "idle") {
     arcs(r * .865, opposed(NORTH, .16), "#9dc6ce8a", 1.65);

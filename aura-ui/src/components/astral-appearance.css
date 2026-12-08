@@ -108,7 +108,7 @@
 }
 
 .crest-appearance-sections {
-  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px;
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px;
 }
 #root .astral-dashboard .crest-appearance-sections [aria-pressed=true] {
   border-color:#a1e5ef; background:#0b2836;

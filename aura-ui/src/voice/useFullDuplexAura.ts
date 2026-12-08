@@ -10,6 +10,7 @@ import { conversationCaptureTiming, type ConversationCaptureTiming } from "./con
 import { createSpectrumPublisher } from "./audioSpectrum";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getVoiceReadiness, respondAsAssistant } from "../api/client";
+import { checkedPcmBatch, orderedAcousticPcmTransport, pcmWireFrame, type AcousticPcmFrame, type AcousticPcmResult } from "./acousticPcmTransport";
 import { normalizeSpeechText } from "./speechPresentation";
 import { OrderedAudioPlayback, type BrowserAudioScheduling } from "./orderedAudioPlayback";
 import { parseOperationalNotice, type OperationalNotice } from "./eventAnnouncements";
@@ -43,10 +44,12 @@ const VOICE_EVENTS_UNAVAILABLE = "Ses için yerel olay akışına bağlanılamad
 const VOICE_EVENTS_INTERRUPTED = "Ses bağlantısı kesildi. Bekleyen sesler iptal edildi; mikrofon oturumu açık.";
 
 async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  const localPcm = path === "/api/speech/sessions/pcm" || path === "/api/speech/sessions/pcm-batch";
   const response = await fetch(`${API_BASE}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin",
+    ...(localPcm ? { mode: "same-origin", redirect: "error" } as const : {}),
     body: JSON.stringify(body),
     signal,
   });
@@ -472,8 +475,6 @@ export function useFullDuplexAura(
         ? Math.max(0.008, Math.min(0.12, thresholdValue)) : 0.018;
       // Both data frames and the end marker are serialized within this session only.
       // A stalled older request must not block or free capacity in a new session.
-      let pcmQueue: Promise<void> = Promise.resolve();
-      let pcmPending = 0;
       const transcriptWakeEnabled = wakeMode === "transcript";
       wakeUntilRef.current = 0;
       setWakeDetected(false);
@@ -482,7 +483,7 @@ export function useFullDuplexAura(
       setTranscriptWakeActive(false);
       const id = crypto.randomUUID();
       createdSessionId = id;
-      const acknowledged = await postJson<{ session_id?: string; acoustic_chat?: boolean }>(
+      const acknowledged = await postJson<{ session_id?: string; acoustic_chat?: boolean; pcm_batch_max?: number }>(
         "/api/speech/sessions", { session_id: id, confirmed: true, ...(acousticConversation ? { acoustic_chat: true } : {}) },
       );
       coreAcknowledged = true;
@@ -549,6 +550,88 @@ export function useFullDuplexAura(
           if (reply.session_id !== id || reply.discarded !== true) { retire(); return false; }
           return true;
         };
+        async function deliverFrame(frame: AcousticPcmFrame, result: AcousticPcmResult) {
+          const { possiblePlaybackEcho } = frame;
+          if (result.complete !== frame.end) throw new LocalVoiceStartError("Yerel ses paketi eşleşmedi.");
+          if (acousticConversation && wakeAccepted && possiblePlaybackEcho) unsafeWake = true;
+          if (result.wake_detected === true) {
+            wakeAccepted = true;
+            setWakeDetected(true);
+            if (acousticConversation) unsafeWake = unsafeWake || possiblePlaybackEcho || speakingRef.current;
+            if (echoCancellation && speakingRef.current) void interrupt(true, id);
+            setMessage("Uyandırma algılandı. Henüz komut gönderilmedi.");
+          }
+          if (frame.end) {
+            const reviewed = wakeAccepted ? readLocalVoiceTurn(result.transcript) : "";
+            if (acousticConversation && wakeAccepted && (unsafeWake || speakingRef.current
+              || performance.now() < acousticEchoUntil.current)) {
+              if (await discardTurn()) setMessage("Yanıt sesiyle çakışan sözler gönderilmedi. Bir an duraklayıp Hey AURA de.");
+              return;
+            }
+            wakeAccepted = !reviewed && result.listening === true && wakeAccepted;
+            setWakeDetected(wakeAccepted);
+            if (reviewed && acousticConversation) {
+              setTranscript("");
+              if (typeof result.transcript === "string" && voiceComposerShortcut(result.transcript, true)) {
+                // Only the confirmed acoustic final above can open this local
+                // panel. Never ask the model to claim a UI action or queue a task.
+                setMessage(openAddressedComposerRef.current?.()
+                  ? "Yazı paneli açıldı." : "Yazı paneli şimdi açılamıyor.");
+                return;
+              }
+              if (reviewed.length > 4000) {
+                setMessage("Sesli mesaj çok uzun. Kısaltıp Hey AURA diye yeniden başla.");
+              } else {
+                const tail = frame.quietTailMs;
+                const capture = tail === 500 || tail === 700
+                  ? { quietTailMs: tail, endFrameReceivedAt: frame.receivedAt, finalPcmReceivedAt: performance.now() } as AcousticReplyCapture
+                  : undefined;
+                const accepted = capture ? onTranscriptRef.current(reviewed, true, "acoustic", capture)
+                  : onTranscriptRef.current(reviewed, true, "acoustic");
+                setMessage(accepted === false
+                  ? "Önceki yanıt tamamlanmadı; bu sözler gönderilmedi."
+                  : "Türkçe sohbet yanıtı hazırlanıyor.");
+              }
+            } else if (reviewed) {
+              setTranscript(reviewed);
+              onTranscriptRef.current(reviewed, false);
+              setMessage("Ses metni incelemeye hazır. Henüz gönderilmedi.");
+            }
+          } else if (result.listening !== true && wakeAccepted) {
+            // Expiry returned by the local acoustic provider invalidates our mirror.
+            wakeAccepted = false;
+            unsafeWake = false;
+            setWakeDetected(false);
+          }
+        }
+
+        const transport = orderedAcousticPcmTransport({
+          maxBatch: acousticConversation && acknowledged.pcm_batch_max === 3 ? 3 : 1,
+          now: () => performance.now(), isCurrent: currentCapture, onFault: retire,
+          send: async frames => {
+            if (acousticConversation && resetEpoch !== acousticCutEpoch.current) {
+              resetEpoch = acousticCutEpoch.current;
+              if (!await discardTurn()) return;
+            }
+            const epoch = frames[0].epoch;
+            const belongsToCapture = () => currentCapture()
+              && (!acousticConversation || epoch === acousticCutEpoch.current);
+            if (!belongsToCapture()) return;
+            const results = frames.length === 1
+              ? [await postJson<AcousticPcmResult>("/api/speech/sessions/pcm",
+                { session_id: id, ...pcmWireFrame(frames[0]) }, controller.signal)]
+              : checkedPcmBatch(await postJson<unknown>("/api/speech/sessions/pcm-batch", {
+                session_id: id, confirmed: true, frames: frames.map(pcmWireFrame),
+              }, controller.signal), id, frames);
+            if (!belongsToCapture()) return;
+            if (!results) throw new LocalVoiceStartError("Yerel akustik paket yanıtı doğrulanamadı.");
+            for (let i = 0; i < results.length; i++) {
+              if (!belongsToCapture()) return;
+              await deliverFrame(frames[i], results[i]);
+            }
+          },
+        });
+        controller.signal.addEventListener("abort", transport.cancel, { once: true });
         node.onprocessorerror = retire;
         node.port.onmessage = (event: MessageEvent<{ frames?: ArrayBuffer; end?: boolean; captureFault?: boolean; quietTailMs?: number }>) => {
           if (!currentCapture()) return;
@@ -556,90 +639,15 @@ export function useFullDuplexAura(
           const now = performance.now();
           if (!frame || frame.captureFault || !(frame.frames instanceof ArrayBuffer)
             || frame.frames.byteLength !== 6400 || typeof frame.end !== "boolean"
-            || pcmPending >= 12 || (lastFrameAt !== null && now - lastFrameAt > 1300)) {
+            || (lastFrameAt !== null && now - lastFrameAt > 1300)) {
             retire();
             return;
           }
           lastFrameAt = now;
-          const frameCutEpoch = acousticCutEpoch.current;
-          const possiblePlaybackEcho = acousticConversation
-            && (speakingRef.current || now < acousticEchoUntil.current);
-          const bytes = new Uint8Array(frame.frames);
-          let binary = "";
-          for (let offset = 0; offset < bytes.length; offset += 4096) {
-            binary += String.fromCharCode(...bytes.subarray(offset, offset + 4096));
-          }
-          const encoded = btoa(binary);
-          pcmPending++;
-          pcmQueue = pcmQueue.then(async () => {
-            if (!currentCapture()) return;
-            if (acousticConversation && resetEpoch !== acousticCutEpoch.current) {
-              resetEpoch = acousticCutEpoch.current;
-              if (!await discardTurn()) return;
-            }
-            if (acousticConversation && frameCutEpoch !== acousticCutEpoch.current) return;
-            const result = await postJson<{
-              wake_detected: boolean; transcript: string; listening: boolean; complete: boolean;
-            }>("/api/speech/sessions/pcm", {
-              session_id: id, pcm_base64: encoded, end: frame.end,
-            }, controller.signal);
-            if (!currentCapture() || (acousticConversation && frameCutEpoch !== acousticCutEpoch.current)) return;
-            if (result.complete !== frame.end) {
-              retire();
-              return;
-            }
-            if (acousticConversation && wakeAccepted && possiblePlaybackEcho) unsafeWake = true;
-            if (result.wake_detected === true) {
-              wakeAccepted = true;
-              setWakeDetected(true);
-              if (acousticConversation) unsafeWake = unsafeWake || possiblePlaybackEcho || speakingRef.current;
-              if (echoCancellation && speakingRef.current) void interrupt(true, id);
-              setMessage("Uyandırma algılandı. Henüz komut gönderilmedi.");
-            }
-            if (frame.end) {
-              const reviewed = wakeAccepted ? readLocalVoiceTurn(result.transcript) : "";
-              if (acousticConversation && wakeAccepted && (unsafeWake || speakingRef.current
-                || performance.now() < acousticEchoUntil.current)) {
-                if (await discardTurn()) setMessage("Yanıt sesiyle çakışan sözler gönderilmedi. Bir an duraklayıp Hey AURA de.");
-                return;
-              }
-              wakeAccepted = !reviewed && result.listening === true && wakeAccepted;
-              setWakeDetected(wakeAccepted);
-              if (reviewed && acousticConversation) {
-                setTranscript("");
-                if (typeof result.transcript === "string" && voiceComposerShortcut(result.transcript, true)) {
-                  // Only the confirmed acoustic final above can open this local
-                  // panel. Never ask the model to claim a UI action or queue a task.
-                  setMessage(openAddressedComposerRef.current?.()
-                    ? "Yazı paneli açıldı." : "Yazı paneli şimdi açılamıyor.");
-                  return;
-                }
-                if (reviewed.length > 4000) {
-                  setMessage("Sesli mesaj çok uzun. Kısaltıp Hey AURA diye yeniden başla.");
-                } else {
-                  const tail = frame.quietTailMs;
-                  const capture = tail === 500 || tail === 700
-                    ? { quietTailMs: tail, endFrameReceivedAt: now, finalPcmReceivedAt: performance.now() } as AcousticReplyCapture
-                    : undefined;
-                  const accepted = capture ? onTranscriptRef.current(reviewed, true, "acoustic", capture)
-                    : onTranscriptRef.current(reviewed, true, "acoustic");
-                  setMessage(accepted === false
-                    ? "Önceki yanıt tamamlanmadı; bu sözler gönderilmedi."
-                    : "Türkçe sohbet yanıtı hazırlanıyor.");
-                }
-              } else if (reviewed) {
-                setTranscript(reviewed);
-                onTranscriptRef.current(reviewed, false);
-                setMessage("Ses metni incelemeye hazır. Henüz gönderilmedi.");
-              }
-            } else if (result.listening !== true && wakeAccepted) {
-              // Expiry returned by the local acoustic provider invalidates our mirror.
-              wakeAccepted = false;
-              unsafeWake = false;
-              setWakeDetected(false);
-            }
-          }).catch(retire).finally(() => {
-            pcmPending = Math.max(0, pcmPending - 1);
+          transport.push({
+            frames: frame.frames, end: frame.end, quietTailMs: frame.quietTailMs,
+            receivedAt: now, epoch: acousticCutEpoch.current,
+            possiblePlaybackEcho: acousticConversation && (speakingRef.current || now < acousticEchoUntil.current),
           });
         };
       }

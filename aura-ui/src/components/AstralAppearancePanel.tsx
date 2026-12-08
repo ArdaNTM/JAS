@@ -1,5 +1,7 @@
 import { useId, useState, type Ref } from "react";
 import AstralMotionDemo from "./AstralMotionDemo";
+import AstralCrestReview from "./AstralCrestReview";
+import { DEFAULT_CREST_SHAPE, type CrestShape } from "./astralCrestDesign";
 import { astralMotionOptions, DEFAULT_ASTRAL_MOTION, resolveAstralMotion, type AstralMotionId } from "./astralMotion";
 import SovereignEmblem from "./SovereignEmblem";
 import AstralSignalMark from "./AstralSignalMark";
@@ -11,22 +13,24 @@ import "./astral-appearance.css";
 
 const demoModes = ["wake", "listening", "speaking", "offline"] as const;
 
-export default function AstralAppearancePanel({ selected, motion, systemReduced, sessionFixed, onApply, onBack, backRef }: {
+export default function AstralAppearancePanel({ selected, shape, motion, systemReduced, sessionFixed, onApply, onBack, backRef }: {
   selected: AstralAppearanceId;
   motion: AstralMotionId;
+  shape: CrestShape;
   systemReduced: boolean;
   sessionFixed: boolean;
-  onApply: (appearance: AstralAppearanceId, motion: AstralMotionId) => void;
+  onApply: (appearance: AstralAppearanceId, motion: AstralMotionId, shape: CrestShape) => void;
   onBack: () => void;
   backRef: Ref<HTMLButtonElement>;
 }) {
   const identity = useId();
   const [preview, setPreview] = useState(selected);
   const [motionPreview, setMotionPreview] = useState(motion);
-  const [section, setSection] = useState<"surface" | "motion">("surface");
+  const [shapePreview, setShapePreview] = useState(shape);
+  const [section, setSection] = useState<"surface" | "motion" | "shape">("surface");
   const effective = resolveAstralMotion(motionPreview, systemReduced, sessionFixed);
-  const changed = selected !== preview || motion !== motionPreview;
-  const isDefault = preview === DEFAULT_ASTRAL_APPEARANCE && motionPreview === DEFAULT_ASTRAL_MOTION;
+  const changed = selected !== preview || motion !== motionPreview || shape !== shapePreview;
+  const isDefault = preview === DEFAULT_ASTRAL_APPEARANCE && motionPreview === DEFAULT_ASTRAL_MOTION && shapePreview === DEFAULT_CREST_SHAPE;
   return <section className="crest-appearance" aria-labelledby={identity + "-heading"}>
     <header className="crest-appearance-heading">
       <h2 id={identity + "-heading"}>Amblem görünümü</h2>
@@ -35,6 +39,7 @@ export default function AstralAppearancePanel({ selected, motion, systemReduced,
     <p className="crest-appearance-help">Seçimini burada önizle. Uyguladığında yalnız bu sekmedeki amblem ve halkalar değişir.</p>
     <div className="crest-appearance-sections" role="group" aria-label="Önizleme seçimi">
       <button type="button" className="astral-pill" aria-pressed={section === "surface"} onClick={() => setSection("surface")}>Yüzey</button>
+      <button type="button" className="astral-pill" aria-pressed={section === "shape"} onClick={() => setSection("shape")}>Biçim</button>
       <button type="button" className="astral-pill" aria-pressed={section === "motion"} onClick={() => setSection("motion")}>Hareket</button>
     </div>
     {section === "surface" ? <>
@@ -56,7 +61,7 @@ export default function AstralAppearancePanel({ selected, motion, systemReduced,
     </fieldset>
     <figure data-appearance={preview} className="crest-preview">
       <div className="crest-preview-plate" data-presence="idle">
-        <SovereignEmblem />
+        <SovereignEmblem shape={shapePreview} sample="idle" />
       </div>
       <figcaption className="crest-preview-description">
         <strong>Önizleme: {astralAppearanceName(preview)}</strong>
@@ -69,7 +74,7 @@ export default function AstralAppearancePanel({ selected, motion, systemReduced,
         </ul>
       </figcaption>
     </figure>
-    </> : <>
+    </> : section === "shape" ? <AstralCrestReview applied={{shape,appearance:selected}} draft={{shape:shapePreview,appearance:preview}} onShape={setShapePreview}/> : <>
       <fieldset className="crest-profile-list">
         <legend>Hareket biçimi</legend>
         {astralMotionOptions.map(option => (
@@ -89,13 +94,13 @@ export default function AstralAppearancePanel({ selected, motion, systemReduced,
       {(systemReduced || sessionFixed) && <p className="crest-appearance-help">
         {systemReduced ? "Sistem hareketi azaltıyor." : "Bu sekmede hareket sabitlendi."} Örneği adım adım inceleyebilirsin.
       </p>}
-      <AstralMotionDemo profile={effective} appearance={preview} blockAutoplay={systemReduced || sessionFixed} />
+      <AstralMotionDemo profile={effective} appearance={preview} shape={shapePreview} blockAutoplay={systemReduced || sessionFixed} />
     </>}
     <div className="crest-profile-actions">
       <button type="button" className="astral-pill" aria-disabled={isDefault}
-        onClick={() => { setPreview(DEFAULT_ASTRAL_APPEARANCE); setMotionPreview(DEFAULT_ASTRAL_MOTION); }}>Varsayılanı seç</button>
+        onClick={() => { setPreview(DEFAULT_ASTRAL_APPEARANCE); setMotionPreview(DEFAULT_ASTRAL_MOTION); setShapePreview(DEFAULT_CREST_SHAPE); }}>Varsayılanı seç</button>
       <button type="button" className="astral-pill crest-profile-apply" aria-disabled={!changed}
-        onClick={() => { if (changed) onApply(preview, motionPreview); }}>Görünümü uygula</button>
+        onClick={() => { if (changed) onApply(preview, motionPreview, shapePreview); }}>Görünümü uygula</button>
     </div>
   </section>;
 }
