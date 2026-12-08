@@ -48,6 +48,8 @@ def arguments(argv):
     from character_wardrobe_blender import STYLES
     parser.add_argument("--wardrobe", choices=STYLES, help="İsteğe bağlı düzenlenebilir kıyafet")
     parser.add_argument("--articulated-hands", action="store_true", help="Beş parmaklı eller ve kavrama klibi ekle")
+    from character_footwear_blender import STYLES as FOOTWEAR_STYLES
+    parser.add_argument("--footwear", choices=FOOTWEAR_STYLES, help="İsteğe bağlı eklemli ayakkabı")
     parser.add_argument("--render", action="store_true", help="Ayrıca düşük çözünürlüklü CPU Cycles önizlemesi al")
     return parser.parse_args(argv)
 
@@ -169,6 +171,10 @@ def generate(cfg):
         ("Yüz", .922, (.061, .053, .078), "bas", skin),
     ]:
         ellipsoid(label, (0, 0, z * h), tuple(s * h for s in scale), joint, mat)
+    footwear_style = getattr(cfg, "footwear", None)
+    if footwear_style:
+        from character_footwear_blender import footwear, material_set, pitch_tracks
+        shoe_materials = material_set(material, footwear_style)
     for side, direction in (("R", 1), ("L", -1)):
         wrist_z = arm_z - .89 * arm
         if articulated_hands:
@@ -176,8 +182,11 @@ def generate(cfg):
         else:
             ellipsoid(f"El.{side}", (direction * sh, 0., wrist_z - .035 * arm),
                       (.025 * h, .021 * h, .10 * arm), f"el.{side}", skin)
-        ellipsoid(f"Ayak.{side}", (direction * hip_x, -.027 * h, .033 * h),
-                  (.044 * h, .082 * h, .033 * h), f"ayak.{side}", trim)
+        if footwear_style:
+            footwear(bpy, bind, h, direction * hip_x, side, footwear_style, shoe_materials)
+        else:
+            ellipsoid(f"Ayak.{side}", (direction * hip_x, -.027 * h, .033 * h),
+                      (.044 * h, .082 * h, .033 * h), f"ayak.{side}", trim)
         ellipsoid(f"Göz.{side}", (.024 * h * direction, -.046 * h, .935 * h),
                   (.010 * h, .008 * h, .009 * h), "bas", trim)
 
@@ -253,6 +262,7 @@ def generate(cfg):
         "altBacak.R": (still, (-44, 0, 0), still, (-8, 0, 0), still),
         "ustBacak.L": (still, (-20, 0, 0), still, (22, 0, 0), still),
         "altBacak.L": (still, (-8, 0, 0), still, (-44, 0, 0), still),
+        **(pitch_tracks() if footwear_style else {}),
     })
     if articulated_hands:
         action("Kavrama", (1, 13, 26, 43), grip_curves())
@@ -331,6 +341,8 @@ def main(argv):
     if cfg.articulated_hands:
         manifest["animasyonlar"].append("Kavrama")
         manifest["eklemli_el"] = True
+    if cfg.footwear:
+        manifest["ayakkabi"] = cfg.footwear
     if cfg.wardrobe:
         manifest["kiyafet"] = cfg.wardrobe
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
