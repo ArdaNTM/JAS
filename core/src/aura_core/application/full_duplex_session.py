@@ -395,8 +395,18 @@ class FullDuplexSessionManager:
         self._generation = 0
         self._playback: asyncio.Task | None = None
         self._lock = asyncio.Lock()
+        self._pcm_lock = asyncio.Lock()
+        self._pcm_epoch = 0
+        self._acoustic_pcm_batch = False
 
-    async def start(self, session_id: str, *, fresh_only: bool = False) -> SpeechSnapshot:
+    def permits_pcm_batch(self, session_id: str) -> bool:
+        return bool(self._acoustic_pcm_batch and not self._closing
+                    and self._session_id == session_id and self._state != "idle")
+
+    async def start(self, session_id: str, *, fresh_only: bool = False,
+                    acoustic_pcm_batch: bool = False) -> SpeechSnapshot:
+        if acoustic_pcm_batch and not fresh_only:
+            raise ValueError("Akustik paket aktarımı yeni ve onaylı oturum gerektirir.")
         if not session_id.strip():
             raise ValueError("session_id is required")
         async with self._lock:
@@ -410,6 +420,11 @@ class FullDuplexSessionManager:
                     await asyncio.wait_for(prepare(), timeout=20)
                 except (TimeoutError, RuntimeError, OSError, ValueError, ImportError) as exc:
                     raise RuntimeError("Yerel akışlı ses tanıma hazırlanamadı; mikrofon açılmadı.") from exc
+            if self._state == "idle":
+                self._pcm_epoch += 1
+                self._acoustic_pcm_batch = acoustic_pcm_batch and callable(
+                    getattr(self._recognizer, "consume_pcm", None),
+                )
             self._session_id = session_id
             self._state = "listening"
             self._emit("SpeechSessionStarted", {})
@@ -481,18 +496,38 @@ class FullDuplexSessionManager:
         return self._transcript
 
     async def ingest_pcm(self, payload: bytes, *, end: bool = False) -> dict[str, object]:
-        """Decode independent 100ms PCM frames in the configured sherpa provider.
+        sid, epoch = self._require_session(), self._pcm_epoch
+        if not self._acoustic_pcm_batch:
+            return await self._decode_pcm(payload, end=end, sid=sid, epoch=epoch)
+        if self._pcm_lock.locked():
+            raise RuntimeError("Önceki akustik ses isteği hâlâ işleniyor.")
+        async with self._pcm_lock:
+            return await self._decode_pcm(payload, end=end, sid=sid, epoch=epoch)
 
-        This path does not promote the microphone to tool authority or replay
-        wake-word audio into ASR. Interrupted TTS is managed separately.
-        """
-        sid = self._require_session()
+    async def ingest_pcm_batch(
+        self, session_id: str, frames: tuple[tuple[bytes, bool], ...],
+    ) -> list[dict[str, object]]:
+        if (not 2 <= len(frames) <= 3 or any(len(payload) != 6400 for payload, _ in frames)
+                or any(end for _, end in frames[:-1])):
+            raise ValueError("Geçersiz akustik ses paketi.")
+        if not self.permits_pcm_batch(session_id):
+            raise PermissionError("Akustik paket aktarımı açılmadı.")
+        epoch = self._pcm_epoch
+        if self._pcm_lock.locked():
+            raise RuntimeError("Önceki akustik ses isteği hâlâ işleniyor.")
+        async with self._pcm_lock:
+            return [await self._decode_pcm(payload, end=end, sid=session_id, epoch=epoch)
+                    for payload, end in frames]
+
+    async def _decode_pcm(self, payload: bytes, *, end: bool, sid: str, epoch: int) -> dict[str, object]:
+        if (self._closing or self._session_id != sid or self._state == "idle" or self._pcm_epoch != epoch):
+            raise RuntimeError("PCM speech session ended during recognition")
         if not hasattr(self._recognizer, "consume_pcm"):
             raise RuntimeError("Streaming PCM provider is unavailable")
         started = clock.perf_counter()
         result = await self._recognizer.consume_pcm(payload, session_id=sid, end=end)
         async with self._lock:
-            if self._closing or self._session_id != sid or self._state == "idle":
+            if (self._closing or self._session_id != sid or self._state == "idle" or self._pcm_epoch != epoch):
                 raise RuntimeError("PCM speech session ended during recognition")
             if end:
                 self._latency_metrics.record("stt_complete", (clock.perf_counter() - started) * 1000)
@@ -509,8 +544,10 @@ class FullDuplexSessionManager:
     async def discard_pcm(self, session_id: str) -> None:
         """Drop a possibly echoed acoustic turn without ending microphone consent."""
         retire = getattr(self._recognizer, "close_session", None)
-        async with self._lock:
-            if self._closing or self._session_id != session_id or self._state == "idle" or not callable(retire):
+        epoch = self._pcm_epoch
+        async with self._pcm_lock, self._lock:
+            if (self._closing or self._session_id != session_id or self._state == "idle"
+                    or self._pcm_epoch != epoch or not callable(retire)):
                 raise RuntimeError("Acoustic turn is no longer active")
             await retire(session_id)
             self._transcript = ""
@@ -600,11 +637,20 @@ class FullDuplexSessionManager:
             if self._closing:
                 return
             self._closing = True
+            self._pcm_epoch += 1
+            ordered_pcm_close = self._acoustic_pcm_batch
+            self._acoustic_pcm_batch = False
             sid = self._session_id
         try:
             await self.interrupt(reason="session_closed", keep_listening=False)
             if sid is not None and hasattr(self._recognizer, "close_session"):
-                await self._recognizer.close_session(sid)
+                # One retired acoustic frame may finish, but cannot recreate
+                # recognition state after this ordered close.
+                if ordered_pcm_close:
+                    async with self._pcm_lock:
+                        await self._recognizer.close_session(sid)
+                else:
+                    await self._recognizer.close_session(sid)
         finally:
             async with self._lock:
                 self._state = "idle"

@@ -4,6 +4,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import math
+import struct
 import os
 import time
 from collections.abc import Coroutine
@@ -12,13 +14,17 @@ from typing import Any
 from anyio import move_on_after
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
+from starlette.requests import ClientDisconnect
 
 from aura_core.security.http_auth import authenticated_principal
 from aura_core.tts.offline_voice import OfflineVoiceConfig
 
 
 router = APIRouter(prefix="/api/speech", tags=["full-duplex-speech"])
+# Three local 100 ms frames. This is a fixed receipt deadline, not
+# per-packet inactivity and not a provider/recognition deadline.
+_PCM_BATCH_RECEIPT_SECONDS = 3.0
 
 
 def _require_local(request: Request) -> None:
@@ -62,6 +68,18 @@ class PCMChunkRequest(SessionRequest):
     discard: StrictBool = False
 
 
+class AcousticPCMFrame(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    pcm_base64: str = Field(min_length=8536, max_length=8536)
+    end: StrictBool
+
+
+class AcousticPCMBatch(SessionRequest):
+    model_config = ConfigDict(extra="forbid")
+    confirmed: StrictBool
+    frames: list[AcousticPCMFrame] = Field(min_length=2, max_length=3)
+
+
 class SpeakRequest(SessionRequest):
     text: str = Field(min_length=1, max_length=8000)
     speech_request_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$", min_length=36, max_length=36)
@@ -85,7 +103,9 @@ async def start_session(
         raise HTTPException(status_code=409, detail="Yerel Türkçe akustik sohbet hazır değil; mikrofon açılmadı.")
     try:
         manager = _manager(request)
-        snapshot = await manager.start(body.session_id, fresh_only=True) if body.acoustic_chat else await manager.start(body.session_id)
+        snapshot = await manager.start(
+            body.session_id, fresh_only=True, acoustic_pcm_batch=True,
+        ) if body.acoustic_chat else await manager.start(body.session_id)
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     warmup = getattr(request.app.state, "live_voice_warmup", None)
@@ -93,7 +113,8 @@ async def start_session(
     if body.acoustic_chat and warmup is not None and (turns is None or not turns.occupied):
         warmup.start(snapshot.session_id)
     return {"session_id": snapshot.session_id, "state": snapshot.state,
-            **({"acoustic_chat": True} if body.acoustic_chat else {})}
+            **({"acoustic_chat": True} if body.acoustic_chat else {}),
+            **({"pcm_batch_max": 3} if body.acoustic_chat and manager.permits_pcm_batch(body.session_id) else {})}
 
 
 @router.post("/sessions/audio")
@@ -142,6 +163,51 @@ async def ingest_pcm_chunk(
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"session_id": body.session_id, **result}
+
+
+@router.post("/sessions/pcm-batch")
+async def ingest_pcm_batch(
+    request: Request,
+    principal_id: str = Depends(authenticated_principal),
+) -> dict[str, object]:
+    _require_local(request)
+    raw = bytearray()
+    try:
+        async with asyncio.timeout(_PCM_BATCH_RECEIPT_SECONDS):
+            async for piece in request.stream():
+                if len(raw) + len(piece) > 27_000:
+                    raise HTTPException(status_code=413, detail="Akustik ses paketi boyut sınırını aştı.")
+                raw.extend(piece)
+    except TimeoutError:
+        raise HTTPException(status_code=408, detail="Akustik ses paketi zamanında ulaşmadı.") from None
+    except ClientDisconnect:
+        raise HTTPException(status_code=400, detail="Akustik ses paketi tamamlanmadı.") from None
+    try:
+        body = AcousticPCMBatch.model_validate_json(raw)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail="Akustik ses paketi geçersiz.") from exc
+    manager = _manager(request)
+    if manager.snapshot().session_id != body.session_id:
+        raise HTTPException(status_code=404, detail="Akustik ses oturumu bulunamadı.")
+    if not body.confirmed or not manager.permits_pcm_batch(body.session_id):
+        raise HTTPException(status_code=403, detail="Akustik paket aktarımı bu oturumda onaylanmadı.")
+    try:
+        if any(frame.end for frame in body.frames[:-1]):
+            raise ValueError("Akustik paket bir konuşma sınırını aşamaz.")
+        frames = tuple((base64.b64decode(frame.pcm_base64, validate=True), frame.end) for frame in body.frames)
+        for payload, _ in frames:
+            if (len(payload) != 6400
+                    or any(not math.isfinite(sample) or abs(sample) > 1.25
+                           for (sample,) in struct.iter_unpack("<f", payload))):
+                raise ValueError("Geçersiz Float32 PCM.")
+        results = await manager.ingest_pcm_batch(body.session_id, frames)
+    except (ValueError, binascii.Error) as exc:
+        raise HTTPException(status_code=422, detail="Akustik ses paketi geçersiz.") from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail="Akustik paket aktarımı artık onaylı değil.") from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail="Akustik ses oturumu meşgul ya da kapalı.") from exc
+    return {"session_id": body.session_id, "frames": results}
 
 
 async def _await_correlated_playback(

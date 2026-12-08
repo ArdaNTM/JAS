@@ -1,0 +1,165 @@
+/** Production Chromium A/B, synthetic 100 ms PCM + fixed 170 ms local fixture response.
+ * Run against a numeric-loopback production preview with AURA_TEST_BROWSER_URL,
+ * AURA_TEST_PLAYWRIGHT (absolute index.mjs), and AURA_TEST_CHROMIUM (absolute executable).
+ * No real audio, runtimes, credentials, or remote browser requests.
+ */
+import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
+import { installSyntheticAcousticCapture } from "./acoustic-capture-fixture.mjs";
+const base = new URL(process.env.AURA_TEST_BROWSER_URL);
+assert.equal(base.protocol, "http:");
+assert.equal(base.hostname, "127.0.0.1");
+const { chromium } = await import(pathToFileURL(process.env.AURA_TEST_PLAYWRIGHT).href);
+const browser = await chromium.launch({executablePath: process.env.AURA_TEST_CHROMIUM, headless: true,
+  args:["--no-sandbox","--disable-background-networking","--mute-audio"]});
+async function run(mode) {
+  const context = await browser.newContext({viewport:{width:1400,height:900},serviceWorkers:"block"});
+  try {
+  await installSyntheticAcousticCapture(context, { simulateLateBatch: mode === "late" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(7500);
+  page.on("dialog", dialog => { assert.match(dialog.message(), /Kulaklıkla kullan/); void dialog.accept(); });
+  const errors = [], sent = [], turns = [], sizes = [];
+  let stop=0, forwarded=0, session, heard=false, oldFulfilled=false;
+  const oldBatch = Promise.withResolvers();
+  const releaseOld = Promise.withResolvers();
+  page.on("pageerror", error => errors.push(error.message));
+  await page.route("**/*", async r => {
+    const req=r.request(), url=new URL(req.url()), path=url.pathname;
+    if (url.origin!==base.origin) return r.abort("blockedbyclient");
+    if (path==="/health") return r.fulfill({json:{status:"healthy",gateway:"healthy",core:"healthy"}});
+    if (!path.startsWith("/api/")) return r.continue();
+    if (path==="/api/fixture-pcm-redirect-target") { forwarded++; return r.fulfill({status:401, json:{}}); }
+    if (path==="/api/speech/health") return r.fulfill({json:{
+      sherpa_onnx:{enabled:true,available:true,asr_language:"tr-TR",wake_phrase:"Hey AURA"},
+      tts_readiness:{provider:"piper",registered:true,turkish_config_validated:true},
+      local_acoustic_conversation_available:true,full_duplex_available:true
+    }});
+    if (path==="/api/speech/sessions") {
+      const o=req.postDataJSON();
+      assert.equal(o.confirmed,true);
+      assert.equal(o.acoustic_chat,true);
+      session=o.session_id;
+      heard=false;
+      return r.fulfill({json:{session_id:session,state:"listening",acoustic_chat:true,
+        ...(mode==="legacy"?{}:{pcm_batch_max:3})}});
+    }
+    if (path.startsWith("/api/speech/sessions/") && req.method()==="DELETE") {
+      stop++;
+      return r.fulfill({json:{session_id:decodeURIComponent(path.split("/").at(-1)),state:"idle"}});
+    }
+    if (["/api/speech/sessions/pcm","/api/speech/sessions/pcm-batch"].includes(path)) {
+      const data=req.postDataJSON();
+      const offeredSession = data.session_id;
+      assert.equal(offeredSession,session);
+      const batch=path.endsWith("batch"), rows=batch?data.frames:[data];
+      sizes.push(rows.length);
+      if (batch) {
+        assert.equal(data.confirmed,true);
+        assert.ok(rows.length>=2 && rows.length<=3 && !rows.slice(0,-1).some(x=>x.end));
+        if (mode==="redirect") return r.fulfill({status:307,headers:{Location:"/api/fixture-pcm-redirect-target"}});
+        if (mode==="late" && !oldFulfilled) {
+          oldBatch.resolve();
+          await releaseOld.promise;
+          const frames = rows.map((row,i)=>({ complete:row.end, listening:true,
+            wake_detected:i===0, transcript:row.end?"Eski ses.":"" }));
+          await r.fulfill({json:{session_id:offeredSession,frames}});
+          oldFulfilled=true;
+          return;
+        }
+      }
+      await sleep(170);
+      const frames=rows.map(({pcm_base64,end})=>{
+        const id=Math.round(Buffer.from(pcm_base64,"base64").readFloatLE()*100);
+        sent.push(id);
+        const wake=id===3;
+        if(wake) heard=true;
+        return {wake_detected:wake,listening:heard,complete:end,transcript:end && heard?"Hazır mısın?":""};
+      });
+      return r.fulfill({json:batch?{session_id:mode==="malformed"?"stale-session":offeredSession,frames}
+        :{session_id:offeredSession,...frames[0]}}).catch(error=>{
+        if (!stop && !page.isClosed()) throw error;
+      });
+    }
+    if (path==="/api/assistant/respond/stream") {
+      turns.push(req.postDataJSON());
+      return r.fulfill({contentType:"application/x-ndjson",body:'{"delta":"Evet."}\n{"done":true}\n'});
+    }
+    if (path==="/api/speech/sessions/speak")
+      return r.fulfill({json:{session_id:session,speech_request_id:req.postDataJSON().speech_request_id}});
+    return r.fulfill({status:404,json:{}});
+  });
+  await page.goto(base.href,{waitUntil:"domcontentloaded"});
+  async function begin(number) {
+    const start = page.getByRole("button",{name:"Hey AURA ile Türkçe sohbet başlat",exact:true});
+    if (!await start.isVisible()) {
+      const open = page.getByRole("button",{name:"Sesli sohbet",exact:true});
+      const readiness = page.getByRole("button",{name:"Yerel ses hazırlığını kontrol et",exact:true});
+      if (!await readiness.isVisible()) await open.click();
+      await readiness.click();
+    }
+    await start.click();
+    await page.waitForFunction(count=>window.__voice.frames.length===count, number);
+  }
+  await begin(1);
+  if (mode === "late") {
+    await page.evaluate(() => {
+      const feed=window.__voice.frames.at(-1);
+      for (let i=0;i<3;i++) feed({frames:new Float32Array(1600).fill(i/100).buffer,end:i===2,quietTailMs:500});
+    });
+    try {
+      await Promise.race([oldBatch.promise,sleep(4000).then(()=>{throw Error("Delayed batch not sent");})]);
+      const panelStop=page.getByRole("button",{name:"OTURUMU KAPAT",exact:true});
+      const globalStop=page.getByRole("button",{name:"Mikrofonu kapat",exact:true});
+      if(await panelStop.isVisible()) await panelStop.click(); else await globalStop.click();
+      await page.waitForFunction(()=>window.__voice.closed===1);
+      await begin(2);
+      releaseOld.resolve();
+      const until=performance.now()+2000;
+      while(!oldFulfilled && performance.now()<until) await sleep(15);
+      assert.equal(oldFulfilled,true);
+      assert.equal(turns.length,0);
+      assert.equal(stop,1,"late response cannot retire the new capture");
+      assert.deepEqual(errors,[]);
+      await page.evaluate(() => {
+        const feed=window.__voice.frames.at(-1);
+        feed({frames:new Float32Array(1600).fill(.03).buffer,end:false,quietTailMs:0});
+        feed({frames:new Float32Array(1600).fill(.04).buffer,end:true,quietTailMs:500});
+      });
+      const freshUntil=performance.now()+3000;
+      while (!turns.length && performance.now()<freshUntil) await sleep(15);
+      assert.equal(turns.length,1);
+      assert.equal(turns[0].message,"Hazır mısın?");
+      return {mode,oldIgnored:true,newTurn:turns.length};
+    } finally { releaseOld.resolve(); }
+  }
+  await page.evaluate(async ()=>{
+    const start=performance.now();
+    for(let i=0;i<36;i++){
+      const delta=start+i*100-performance.now();
+      if(delta>0) await new Promise(resolve=>setTimeout(resolve,delta));
+      window.__voice.frames.at(-1)({frames:new Float32Array(1600).fill(i/100).buffer,end:i===35,quietTailMs:i===35?500:0});
+    }
+  });
+  const until=performance.now()+4000;
+  while ((mode==="current"?!turns.length:!stop)&&performance.now()<until) await sleep(15);
+  assert.deepEqual(errors,[]);
+  assert.equal(forwarded,0);
+  if(mode==="current"){
+    assert.deepEqual(sent,Array.from({length:36},(_,i)=>i));
+    assert.ok(sizes.length<25 && sizes.some(x=>x>1));
+    assert.equal(stop,0); assert.equal(turns.length,1); assert.equal(turns[0].live_voice,true);
+    assert.equal(turns[0].message,"Hazır mısın?");
+  } else {
+    assert.equal(stop,1); assert.equal(turns.length,0);
+    if(mode==="legacy") assert.ok(sizes.every(x=>x===1) && sent.length<36);
+  }
+  return {mode,posts:sizes.length,frames:sent.length,liveTurns:turns.length,stop,forwarded};
+  } finally { await context.close(); }
+}
+try {
+  const outcomes = [];
+  for(const mode of ["current","legacy","malformed","redirect","late"]) outcomes.push(await run(mode));
+  console.log(JSON.stringify(outcomes));
+} finally { await browser.close(); }
