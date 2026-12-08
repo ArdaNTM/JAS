@@ -17,6 +17,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 from starlette.requests import ClientDisconnect
 
+from aura_core.application.assistant_stream_capacity import AssistantStreamCapacity
 from aura_core.application.full_duplex_session import ScopedCutCapacity, SpeechRequestAlreadyCut
 from aura_core.security.http_auth import authenticated_principal
 from aura_core.tts.offline_voice import OfflineVoiceConfig
@@ -118,6 +119,9 @@ async def start_session(
     turns = getattr(request.app.state, "live_voice_turns", None)
     if body.acoustic_chat and warmup is not None and (turns is None or not turns.occupied):
         warmup.start(snapshot.session_id)
+    gate = getattr(request.app.state, "assistant_stream_gate", None)
+    if body.acoustic_chat and isinstance(gate, AssistantStreamCapacity) and manager.permits_pcm_batch(snapshot.session_id):
+        gate.reserve_for_acoustic(snapshot.session_id)
     supports_cut = getattr(manager, "supports_scoped_cut", None)
     return {"session_id": snapshot.session_id, "state": snapshot.state,
             **({"acoustic_chat": True} if body.acoustic_chat else {}),
@@ -171,7 +175,15 @@ async def ingest_pcm_chunk(
         raise HTTPException(status_code=422, detail="Invalid PCM payload") from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if body.confirmed:
+        _renew_acoustic_slot(request, manager, body.session_id)
     return {"session_id": body.session_id, **result}
+
+
+def _renew_acoustic_slot(request: Request, manager, session_id: str) -> None:
+    gate = getattr(request.app.state, "assistant_stream_gate", None)
+    if isinstance(gate, AssistantStreamCapacity) and manager.permits_pcm_batch(session_id):
+        gate.refresh_acoustic(session_id)
 
 
 @router.post("/sessions/pcm-batch")
@@ -216,6 +228,7 @@ async def ingest_pcm_batch(
         raise HTTPException(status_code=403, detail="Akustik paket aktarımı artık onaylı değil.") from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail="Akustik ses oturumu meşgul ya da kapalı.") from exc
+    _renew_acoustic_slot(request, manager, body.session_id)
     return {"session_id": body.session_id, "frames": results}
 
 
@@ -417,8 +430,13 @@ async def close_session(
     manager = _manager(request)
     if manager.snapshot().session_id != session_id:
         raise HTTPException(status_code=404, detail="Speech session not found")
-    warmup = getattr(request.app.state, "live_voice_warmup", None)
-    if warmup is not None:
-        await warmup.cancel(session_id)
-    await manager.close()
+    gate = getattr(request.app.state, "assistant_stream_gate", None)
+    try:
+        warmup = getattr(request.app.state, "live_voice_warmup", None)
+        if warmup is not None:
+            await warmup.cancel(session_id)
+        await manager.close()
+    finally:
+        if isinstance(gate, AssistantStreamCapacity) and not manager.permits_pcm_batch(session_id):
+            gate.clear_acoustic(session_id)
     return {"session_id": session_id, "state": "idle"}
