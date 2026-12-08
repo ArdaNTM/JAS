@@ -120,7 +120,7 @@ def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def bake(plan_file, expected, output, executable):
+def bake(plan_file, expected, output, executable, *, detailed_environments=False):
     raw = read_bounded(plan_file)
     parse_story(raw)
     if not re.fullmatch(r"[0-9a-f]{64}", expected) or digest(raw) != expected:
@@ -137,10 +137,12 @@ def bake(plan_file, expected, output, executable):
     with tempfile.TemporaryDirectory(prefix="aura-oyku-") as work:
         snapshot = Path(work) / "onayli.json"
         snapshot.write_bytes(raw)
-        subprocess.run([blender, "-b", "-t", "2", "--factory-startup", "--disable-autoexec",
-                        "--python-exit-code", "1", "--python", str(script), "--",
-                        "--brief", str(snapshot), "--output", str(target)],
-                       check=True, timeout=220)
+        command = [blender, "-b", "-t", "2", "--factory-startup", "--disable-autoexec",
+                   "--python-exit-code", "1", "--python", str(script), "--",
+                   "--brief", str(snapshot), "--output", str(target)]
+        if detailed_environments:
+            command.append("--ayrintili-mekan")
+        subprocess.run(command, check=True, timeout=220)
     manifest = json.loads((target / "manifest.json").read_bytes())
     if manifest["brief_sha256"] != expected:
         raise ValueError("Çıktının kaynak izi onaylanan planla eşleşmiyor.")
@@ -159,6 +161,7 @@ def main():
     build.add_argument("--onay", required=True)
     build.add_argument("--cikti", type=Path, required=True)
     build.add_argument("--blender", default="blender")
+    build.add_argument("--ayrintili-mekan", action="store_true", help="Yerel dokular ve ayrıntı geometrisi ekle.")
     args = parser.parse_args()
     try:
         if args.action == "taslak":
@@ -171,7 +174,7 @@ def main():
             print(json.dumps(parse_story(raw), ensure_ascii=False, indent=2))
             print(f"Onay izi: {digest(raw)}")
         else:
-            bake(args.plan, args.onay, args.cikti, args.blender)
+            bake(args.plan, args.onay, args.cikti, args.blender, detailed_environments=args.ayrintili_mekan)
             print("Onaylı 3B öykü paketi hazır.")
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Öykü işlemi tamamlanamadı: {error}\n")

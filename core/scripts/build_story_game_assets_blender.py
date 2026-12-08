@@ -207,7 +207,7 @@ ENVIRONMENT = {
 }
 
 
-def save_layout(location, cast, target):
+def save_layout(location, cast, target, detail=False):
     import bpy
     from create_deformable_character_blender import material
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -221,9 +221,14 @@ def save_layout(location, cast, target):
     GROUP = bpy.data.objects.new(location["label"], None)
     GROUP["aura_location_id"] = location["id"]
     col.objects.link(GROUP)
+    base_objects = []
     for label, xyz, size, shade in ENVIRONMENT[location["kind"]]:
         mesh = box(col, label, xyz, size, surfaces[shade])
         mesh.parent = GROUP
+        base_objects.append((mesh, shade))
+    if detail:
+        from story_environment_detail import art_direct_layout
+        art_direct_layout(scene, col, GROUP, location["kind"], base_objects, box)
     for index, person in enumerate(cast):
         x = bpy.data.objects.new(f'{person["name"]} başlangıcı', None)
         x.empty_display_type = "ARROWS"
@@ -252,6 +257,7 @@ def main(argv):
     parser = argparse.ArgumentParser(description="Onaya alınmış yerel öykü planından düzenlenebilir GLB/.blend paketi çıkar.")
     parser.add_argument("--brief", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--ayrintili-mekan", action="store_true", help="Yerel dokular ve ayrıntı geometrisi ekle.")
     cfg = parser.parse_args(argv)
     with cfg.brief.open("rb") as source:
         raw = source.read(32_769)
@@ -270,7 +276,7 @@ def main(argv):
     for location in plan["locations"]:
         stem = "mekan-" + location["id"]
         cast = [c for c in plan["characters"] if c["location"] == location["id"]]
-        save_layout(location, cast, root / stem)
+        save_layout(location, cast, root / stem, detail=cfg.ayrintili_mekan)
         manifest["locations"].append({**location, "cast_ids": [x["id"] for x in cast], "files": record(root, stem)})
     (root / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
