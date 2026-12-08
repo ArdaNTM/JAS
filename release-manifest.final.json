@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T17:42:24.749716+00:00",
-  "git_commit": "57dea384c7b198ac3f12ad7eb0f5b4e70ddeec2d",
+  "generated_at": "2026-12-08T19:48:55.989634+00:00",
+  "git_commit": "6c9d72569824beca76e9b93bccc22e5dbaec36da",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:f84048a7cf3f37f696ef9d55ea6772df73e1bed9ee99408d3e1ca54f1da5d737",
-  "file_count": 898,
+  "release_digest": "sha256:957e3e759a43fd31a3b912e9ca7734546dbb0586534b3d2d02c86371489d97ab",
+  "file_count": 902,
   "files": [
     {
       "path": ".gitattributes",
@@ -114,7 +114,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "7457e0eb01b11d833327e2db488ac9fe476cf885917c360a25fb3e6c2c43c382"
+      "sha256": "05d395d63ea810a25fee82ce5a7bcbb006f4fb4fae293572c78b0067abae8b3e"
     },
     {
       "path": "aura-ui/src/assets/aura-skinned-character.glb",
@@ -221,6 +221,10 @@
       "sha256": "a31098d4587efce1f464228b717e88ae2f6077e5f363f4cb52c6390bc75312ba"
     },
     {
+      "path": "aura-ui/src/components/astral-command-editor.css",
+      "sha256": "98a4b2bb937c4cbdbea7d64b47f187facda2bd64d12fbea52f962218bbe27125"
+    },
+    {
       "path": "aura-ui/src/components/astral-crest-review.css",
       "sha256": "59d7389cf216df08bb33892d160b2cf3acb74368da2d681b18350f65b9a49f7c"
     },
@@ -282,11 +286,19 @@
     },
     {
       "path": "aura-ui/src/components/astralDisclosureFocus.ts",
-      "sha256": "f2b025fd0532e53e9e0d3b038563d430ffb84b6a61e8424e24a7b0c0a15641a0"
+      "sha256": "deabbae514f9939e2340da269fdfa64a7c337046ff7a0014d38b4c501ad871fd"
     },
     {
       "path": "aura-ui/src/components/astralDisclosurePosition.ts",
       "sha256": "eae42184da7da5749d2a390e098b902ad67e1e865b327e268b77c6dca114ce5c"
+    },
+    {
+      "path": "aura-ui/src/components/astralDraftHistory.ts",
+      "sha256": "bb41987b228815210d4beb611d6670a430d70e97a32f0f5e4652cb5a1005c78d"
+    },
+    {
+      "path": "aura-ui/src/components/astralDraftLimits.ts",
+      "sha256": "bf8f695c4a773effda66154be117ceb018a2b9fbb4b9833d851600f71d6439e4"
     },
     {
       "path": "aura-ui/src/components/astralFrameScheduler.ts",
@@ -334,7 +346,7 @@
     },
     {
       "path": "aura-ui/src/components/AuraVoiceComposer.tsx",
-      "sha256": "dbe21f8a5a369688b67e5b35e8d5c203b68dd1b06cfba56b75def44ea6a1a7d9"
+      "sha256": "5fd3854c81115609793dc6ae2901c87dfc76eb681ac7b02f132f23d070699c42"
     },
     {
       "path": "aura-ui/src/components/CanvasHologramRenderer.ts",
@@ -911,6 +923,10 @@
     {
       "path": "aura-ui/src/components/TranscriptTaskReview.tsx",
       "sha256": "6e393832f2111a8dfbcc43dd2fcf6e1108817777ecc087cde530319157867205"
+    },
+    {
+      "path": "aura-ui/src/components/useAstralDraftHistory.ts",
+      "sha256": "fcd91a87674dc2a1c9a946cd7e998d2247602b6f615291a7890dd4752f4b5e35"
     },
     {
       "path": "aura-ui/src/components/VoiceSelectionHandoff.tsx",

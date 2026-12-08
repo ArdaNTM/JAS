@@ -175,6 +175,54 @@ for (const [width,height,touch] of [[1280,800,false],[390,760,true],[320,460,tru
       assert.equal(await page.evaluate(()=>window.mock.tracks.every(track=>track.readyState==="ended")),true);
       assert.ok(posts.length<=1,"continuous silence and cancelled permission do not submit audio");
     }
+    if (width === 390 || width === 568) {
+      // The visible writer already owns the opposite mode when the reviewed
+      // transcript is accepted. Focus must follow the selected destination.
+      const viewportSession = await page.context().newCDPSession(page);
+      await viewportSession.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
+      await page.waitForFunction(() => window.visualViewport.scale === 1);
+      await viewportSession.detach();
+      const destinations = ["Görev / 3B", "Sohbet"];
+      const textbox = title => text.getByRole("textbox", { name: title, exact: true });
+      const taskBox = textbox("AURA görev taslağı");
+      const chatBox = textbox("AURA sohbet mesajı");
+      const previousChat = "https://example.invalid/sakla";
+      const previousTask = "Raf genişliğini 40 santimetre yap";
+      const review = page.getByRole("region", { name: "Ses metnini incele", exact: true });
+      const discardPrevious = review.getByRole("button", { name: "Ses metnini bırak", exact: true });
+      if (await discardPrevious.isVisible()) {
+        await discardPrevious.focus();
+        await page.keyboard.press("Enter");
+        await review.waitFor({ state: "hidden" });
+      }
+      await open.focus();
+      await page.keyboard.press("Enter");
+      await chatBox.fill(previousChat);
+      await act(text.getByRole("button", { name: destinations[0], exact: true }));
+      await taskBox.fill(previousTask);
+      async function reviewInto(button, destination) {
+        const before = await checks();
+        const previousPosts = posts.length;
+        await act(starts.getByRole("button", { name: "Mikrofon", exact: true }));
+        await page.waitForFunction(() => document.querySelector(".astral-capture-anchor")?.dataset.captureActive === "true");
+        await act(stop);
+        const into = review.getByRole("button", { name: button, exact: true });
+        await into.focus();
+        await page.keyboard.press("Enter");
+        await review.waitFor({ state: "hidden" });
+        assert.equal(await destination.evaluate(el => document.activeElement === el), true,
+          "focus must be committed to the visible destination rather than the old editor");
+        assert.deepEqual(await checks(), [before[0]+1, before[1]+1]);
+        assert.deepEqual(posts.slice(previousPosts), ["/api/speech/transcribe"]);
+      }
+      await reviewInto("Sohbete ekle", chatBox);
+      assert.equal(await chatBox.inputValue(), previousChat + " Yerel test kaydı");
+      await reviewInto("Görev taslağına ekle", taskBox);
+      assert.equal(await taskBox.inputValue(), previousTask + " Yerel test kaydı");
+      await act(text.getByRole("button", { name: destinations[1], exact: true }));
+      assert.equal(await chatBox.inputValue(), previousChat + " Yerel test kaydı");
+      await act(close);
+    }
     assert.equal(await text.isVisible(),false);
     assert.deepEqual(external,[]);
     assert.deepEqual(errors,[]);

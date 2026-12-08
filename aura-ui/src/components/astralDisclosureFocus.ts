@@ -10,7 +10,7 @@ export function astralFocusOutsideAxis(start:number,end:number,viewport:ViewAxis
 }
 
 /** Deliberate dismissals return focus without panning unless the trigger is clipped. */
-export function restoreAstralDisclosureFocus(element: HTMLElement | null) {
+export function restoreAstralDisclosureFocus(element: HTMLElement | null, alignment: "nearest" | "center-clipped" = "nearest") {
   if (!element?.isConnected || !element.getClientRects().length
       || element.matches(":disabled,[aria-disabled='true']")
       || element.closest("[hidden],[inert],[aria-hidden='true']")) return;
@@ -20,13 +20,13 @@ export function restoreAstralDisclosureFocus(element: HTMLElement | null) {
   const width=viewport?.width??document.documentElement.clientWidth;
   const height=viewport?.height??document.documentElement.clientHeight;
   const box=element.getBoundingClientRect();
-  const clipped=astralFocusOutsideAxis(box.left,box.right,{start:left,length:width})
-    || astralFocusOutsideAxis(box.top,box.bottom,{start:top,length:height});
+  const clippedX=astralFocusOutsideAxis(box.left,box.right,{start:left,length:width});
+  const clippedY=astralFocusOutsideAxis(box.top,box.bottom,{start:top,length:height});
   element.focus({preventScroll:true});
-  if (clipped && document.activeElement===element) {
+  if ((clippedX || clippedY) && document.activeElement===element) {
     element.scrollIntoView({
-      block:box.height>height?"center":"nearest",
-      inline:box.width>width?"center":"nearest",
+      block:box.height>height || (alignment==="center-clipped" && clippedY)?"center":"nearest",
+      inline:box.width>width || (alignment==="center-clipped" && clippedX)?"center":"nearest",
       behavior:"instant",
     });
   }

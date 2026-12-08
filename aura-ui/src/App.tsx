@@ -85,6 +85,7 @@ import {
 } from "./voice/sessionState";
 
 import AuraVoiceComposer from "./components/AuraVoiceComposer";
+import { astralDraftCanSubmit } from "./components/astralDraftLimits";
 import LocalNavigationHelp from "./components/LocalNavigationHelp";
 import VoiceTranscriptReview from "./components/VoiceTranscriptReview";
 import { appendReviewedText, stageVoiceReview, voiceHudShortcut, type ReviewedTranscript, type VoiceCaptureSource, type VoiceHudShortcut } from "./voice/reviewTranscript";
@@ -354,39 +355,86 @@ export default function App() {
   const [conversationOnly, setConversationOnly] = useState(false);
   const conversationPending = useRef(false);
   const [command, setCommand] = useState("");
+  const [taskDraftOffer, setTaskDraftOffer] = useState<{ candidate: string; previous: string } | null>(null);
+  const visibleTaskDraftOffer = composerMode === "task" && taskDraftOffer?.previous === command ? taskDraftOffer : null;
   const commandInputRef = useRef<HTMLTextAreaElement>(null);
   const [composerOpen, setComposerOpen] = useState(false);
   const composerToggleRef = useRef<HTMLButtonElement>(null);
   const composerCloseRef = useRef<HTMLButtonElement>(null);
   const composerOpenerRef = useRef<HTMLElement | null>(null);
   const composerFocusRequested = useRef(false);
+  const composerReturnFocusRequested = useRef(false);
   function openComposer() {
+    revealComposer(false);
+  }
+  function revealComposer(afterModeOrViewChange: boolean) {
     if (!composerOpen) {
       composerOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       composerFocusRequested.current = true;
       setComposerOpen(true);
+    } else if (afterModeOrViewChange) {
+      composerFocusRequested.current = true;
     } else {
       (commandInputRef.current?.disabled ? composerCloseRef.current : commandInputRef.current)?.focus();
     }
+  }
+  function openComposerAtMode(mode: "chat" | "task") {
+    revealComposer(composerMode !== mode || mainView !== "hud");
+    setComposerMode(mode);
   }
   function openComposerFrom(opener: HTMLElement | null) {
     openComposer();
     if (!composerOpen && opener) composerOpenerRef.current = opener;
   }
   function closeComposer() {
+    composerFocusRequested.current = false;
+    composerReturnFocusRequested.current = true;
     setComposerOpen(false);
-    const opener = composerOpenerRef.current;
-    const fallback = composerToggleRef.current;
-    // A vanished or obscured origin falls back to the persistent writing arrow.
-    if (opener?.isConnected && opener.getClientRects().length > 0) opener.focus();
-    if (!opener || document.activeElement !== opener) fallback?.focus();
-    composerOpenerRef.current = null;
   }
+  useLayoutEffect(() => {
+    if (composerOpen || !composerReturnFocusRequested.current) return;
+    composerReturnFocusRequested.current = false;
+    const opener = composerOpenerRef.current;
+    composerOpenerRef.current = null;
+    // The collapse changes both layout and scroll bounds. Re-evaluate only
+    // afterwards, and reveal the new focus if the magnified viewport clips it.
+    restoreAstralDisclosureFocus(opener, "center-clipped");
+    if (!opener || document.activeElement !== opener) {
+      restoreAstralDisclosureFocus(composerToggleRef.current, "center-clipped");
+    }
+  }, [composerOpen]);
   useLayoutEffect(() => {
     if (!composerOpen || !composerFocusRequested.current) return;
     composerFocusRequested.current = false;
     (commandInputRef.current?.disabled ? composerCloseRef.current : commandInputRef.current)?.focus();
-  }, [composerOpen]);
+  }, [composerOpen, composerMode, mainView]);
+
+  function prepareTaskDraft(candidate: string) {
+    if (blocked || !astralDraftCanSubmit(candidate)) return;
+    if (candidate === command) {
+      setTaskDraftOffer(null);
+    } else if (command.trim()) {
+      // Preserve the draft (including its undo/selection) until asked to replace it.
+      setTaskDraftOffer({ candidate, previous: command });
+    } else {
+      setTaskDraftOffer(null);
+      setCommand(candidate);
+      setVoiceTaskDraft(false);
+    }
+    openComposerAtMode("task");
+    setMainView("hud");
+  }
+
+  function resolveTaskDraftOffer(replace: boolean) {
+    if (!visibleTaskDraftOffer || blocked) return;
+    if (replace) {
+      setCommand(visibleTaskDraftOffer.candidate);
+      setVoiceTaskDraft(false);
+    }
+    setTaskDraftOffer(null);
+    commandInputRef.current?.focus();
+  }
+
   const [voiceReview, setVoiceReview] = useState<(ReviewedTranscript & { primitiveBase: PlanHistory }) | null>(null);
   const [replayRate, setReplayRate] = useState(1);
   const stageTranscript = useCallback((value: string, source: VoiceCaptureSource) => {
@@ -480,8 +528,7 @@ export default function App() {
     },
     () => {
       if (drawer || blocked || mainView !== "hud" || voiceReview) return false;
-      setComposerMode("chat");
-      openComposer();
+      openComposerAtMode("chat");
       return true;
     },
   );
@@ -1072,7 +1119,7 @@ export default function App() {
 
     const text = (composerMode === "chat" ? chatDraft : command).trim();
 
-    if (!text || blocked) {
+    if (blocked || !astralDraftCanSubmit(text)) {
       return;
     }
 
@@ -1329,10 +1376,11 @@ export default function App() {
     if (next === null) return false;
     if (destination === "chat") setChatDraft(next);
     else { setCommand(next); setVoiceTaskDraft(true); }
-    setComposerMode(destination);
     if (!keepReview) {
       setVoiceReview(null);
-      openComposer();
+      openComposerAtMode(destination);
+    } else {
+      setComposerMode(destination);
     }
     return true;
   }
@@ -1508,7 +1556,7 @@ export default function App() {
           </>}</AstralHomeUtility>
         </div>
       </header>
-      {mainView === "capabilities" ? <CapabilityAndToolCenter headingRef={capabilityHeading} onInsertDirective={value => { setCommand(value); setComposerMode("task"); setVoiceTaskDraft(false); setMainView("hud"); openComposer(); }} /> :
+      {mainView === "capabilities" ? <CapabilityAndToolCenter headingRef={capabilityHeading} onInsertDirective={prepareTaskDraft} /> :
         <main className={"astral-stage" + (hologramTarget ? " astral-stage-projection" : "")}>
           {!hologramTarget && <AstralCore state={visibleSessionState} amplitude={visibleSessionState === "speaking" ? audioEnergy : Math.max(micEnergy, voice.amplitude)} docked={false}
             coreOnline={isHealthyStatus(coreStatus)}
@@ -1630,7 +1678,7 @@ export default function App() {
         {composerOpen && composerMode === "task" && <details>
           <summary className="astral-status cursor-pointer">Görev ve 3B örnekleri</summary>
           <div className="astral-chips">{quick.map(value => <button type="button" className="astral-pill" key={value} disabled={blocked}
-            onClick={() => { setCommand(value); setVoiceTaskDraft(false); openComposer(); }}>{value}</button>)}
+            onClick={() => prepareTaskDraft(value)}>{value}</button>)}
             <button type="button" className="astral-pill" onClick={() => showDrawer()}>Sistem durumu</button>
             <button type="button" className="astral-pill" onClick={() => showDrawer("evolution")}>Evrim önerileri</button></div>
         </details>}
@@ -1686,13 +1734,28 @@ export default function App() {
             onClick={() => setComposerMode("task")}>Görev / 3B</button>
         </div>
         <form className="astral-command" onSubmit={handleSubmit}>
-          <AuraVoiceComposer inputRef={commandInputRef} mode={composerMode} sceneOpen={Boolean(hologramTarget) && mainView === "hud"}
-            value={composerMode === "chat" ? chatDraft : command} blocked={blocked} onChange={value => {
-              if (composerMode === "chat") setChatDraft(value);
-              else { setCommand(value); if (!value.trim()) setVoiceTaskDraft(false); }
+          {/* Keep both editors mounted: replacing one textarea's controlled
+              value on mode changes clears the browser's undo transaction. */}
+          <AuraVoiceComposer inputRef={composerMode === "chat" ? commandInputRef : null}
+            mode="chat" active={composerMode === "chat"} sceneOpen={false}
+            value={chatDraft} blocked={blocked} onChange={setChatDraft} />
+          <AuraVoiceComposer inputRef={composerMode === "task" ? commandInputRef : null}
+            mode="task" active={composerMode === "task"} sceneOpen={Boolean(hologramTarget) && mainView === "hud"}
+            value={command} blocked={blocked} extraHelp={visibleTaskDraftOffer ? "aura-task-draft-offer" : undefined} onChange={value => {
+              setTaskDraftOffer(null);
+              setCommand(value);
+              if (!value.trim()) setVoiceTaskDraft(false);
             }} />
-          <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localSceneFileDraft ? "Dosya biçimini kontrol et" : localNavigationDraft ? "Yerel kısayolu aç" : localDeskDraft ? "Masa konumunu önizle" : localLampFinishDraft ? "Lamba yüzeyini önizle" : localToyPitchDraft ? "Kol dönüşünü önizle" : "Görevi gönder"}</button>
+          <button type="submit" className="astral-pill astral-send" disabled={blocked || !astralDraftCanSubmit(composerMode === "chat" ? chatDraft : command)}>{composerMode === "chat" ? "Sohbeti gönder" : localSceneFileDraft ? "Dosya biçimini kontrol et" : localNavigationDraft ? "Yerel kısayolu aç" : localDeskDraft ? "Masa konumunu önizle" : localLampFinishDraft ? "Lamba yüzeyini önizle" : localToyPitchDraft ? "Kol dönüşünü önizle" : "Görevi gönder"}</button>
         </form>
+        {visibleTaskDraftOffer && <section className="astral-task-draft-offer" aria-label="Görev taslağı önerisi">
+          <p id="aura-task-draft-offer" role="status">Mevcut 3B taslağın değişmedi. İstersen aşağıdaki öneriyle değiştir.</p>
+          <p className="astral-task-draft-candidate">{visibleTaskDraftOffer.candidate}</p>
+          <div className="astral-chips">
+            <button type="button" className="astral-pill" disabled={blocked} onClick={() => resolveTaskDraftOffer(false)}>Mevcut taslağı koru</button>
+            <button type="button" className="astral-pill" disabled={blocked} onClick={() => resolveTaskDraftOffer(true)}>Taslağı öneriyle değiştir</button>
+          </div>
+        </section>}
         {mainView === "hud" && !hologramTarget && <section className="astral-local-projects"
           aria-label="Yerel 3B taslakları" hidden={composerMode !== "task"}>
           <h3>Yerel 3B taslakları</h3>
