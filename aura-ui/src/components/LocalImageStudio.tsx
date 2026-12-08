@@ -17,6 +17,7 @@ import LocalStoryMotionAuthoring from "./LocalStoryMotionAuthoring";
 import LocalStoryDialogueAuthoring from "./LocalStoryDialogueAuthoring";
 import LocalStoryMotionDeck from "./LocalStoryMotionDeck";
 import LocalStoryCostumeAuthoring from "./LocalStoryCostumeAuthoring";
+import LocalStoryPortraitAuthoring from "./LocalStoryPortraitAuthoring";
 import LocalStoryLevelAuthoring from "./LocalStoryLevelAuthoring";
 import LocalContourPlate from "./LocalContourPlate";
 import LocalPerforatedPlate from "./LocalPerforatedPlate";
@@ -57,6 +58,7 @@ export default function LocalImageStudio({ shelfVoiceInput, onShelfVoiceInputUse
     <LocalStoryDialogueAuthoring blocked={plan.blocked} />
     <LocalStoryMotionDeck blocked={plan.blocked} />
     <LocalStoryCostumeAuthoring blocked={plan.blocked} />
+    <LocalStoryPortraitAuthoring blocked={plan.blocked} />
     <LocalStoryLevelAuthoring blocked={plan.blocked} />
     <OfflinePhotoStudio />
     <LocalOrthographicEnvelope />
