@@ -56,11 +56,11 @@ test("production Astral Core displays a Turkish state and accessible name withou
   try {
     globalThis.window = { matchMedia: () => ({ matches: true }) };
     const { default: AstralCore } = await server.ssrLoadModule("/src/components/AstralCore.tsx");
-    const render = state => renderToStaticMarkup(React.createElement(AstralCore, { state, amplitude: 0, docked: false }));
+    const render = state => renderToStaticMarkup(React.createElement(AstralCore, { state, amplitude: 0, docked: false, coreOnline: true, waitingForWake: false, onFocusComposer() {}, onOpenVoice() {} }));
     for (const [state, label] of [["idle", "Hazır"], ["error", "Hata"], ["awaiting_approval", "Onay bekliyor"]]) {
       const html = render(state);
-      assert.match(html, new RegExp(`aria-label="AURA çekirdek durumu: ${label}"`));
-      assert.match(html, new RegExp(`<small>${label}</small>`));
+      assert.match(html, /aria-label="AURA kısayolları" aria-expanded="false"/);
+      assert.match(html, new RegExp(`role="status">${label}</div>`));
       assert.doesNotMatch(html, /STANDBY|DEGRADED|<video/);
     }
   } finally {
