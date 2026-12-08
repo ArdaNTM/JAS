@@ -31,3 +31,27 @@ hatalarını, imleç ve klavye düzenlemelerini, çok yakın bitkilerin engellen
 ve başarılı dosya indirmeyi sınar. Üretilen örnek tarayıcı dosyası, yukarıdaki
 üretim komutuyla Blender ve Godot'a da aktarılmıştır. Bu görsel, iki boyutlu
 bir yerleşim editörüdür; gerçek zamanlı 3B önizleme veya genel modelleyici değildir.
+
+
+## Üretim izleri ve dönen dosyalar
+
+Onay izlerini hesapla düğmesi yalnız bu ekrandaki öykü ve indirilecek
+bahçe dosyasının SHA-256 izlerini gösterir. Komut örneği sabit dosya adları
+kullanır; yüklenen dosya adlarını veya içeriğindeki komutları çalıştırmaz.
+Planı değiştirirsen önceki izler ve sonuç kontrolleri kaldırılır. Düğme
+Blender'ı başlatmaz ve onay vermez.
+
+Yerel üretimden dönen manifest.json dosyasını aç. Sayfa, öykü ve bahçenin
+iki izini ve çatıdaki düzeni karşılaştırır. Sonra aynı paketteki mekan-cati.glb
+ve varsa genel/ayrıntı PNG karesini seçebilirsin. GLB dosyasının boyutu,
+izi ve planlanan ayrı bitki parçaları denetlenir. PNG karesi, iz ve boyut
+kontrolünden sonra ekranda gösterilir. GLB sayfada çalıştırılmaz veya 3B
+olarak çizilmez. Eşleşme, dosyaların seçilen manifestle aynı olduğunu gösterir;
+manifesti kimin oluşturduğunu veya modelin kalitesini doğrulamaz.
+
+    python core/tests/verify_story_garden_handoff_browser.py --chromium /yerel/chromium --output /tmp/bahcem.json
+
+Bu testin indirdiği bahçeyi gösterilen iki izle ürettikten sonra aynı
+teste --package KLASOR ekle. Test eski izlerin kaldırılmasını, yanlış
+manifest/değiştirilmiş GLB reddini ve doğrulanmış gerçek PNG'nin açılmasını
+doğrular.

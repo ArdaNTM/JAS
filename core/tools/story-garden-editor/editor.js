@@ -2,6 +2,7 @@
 (() => {
   "use strict";
   const model=globalThis.GardenPlan;
+  const handoff=globalThis.GardenHandoff;
   const $ = id => document.getElementById(id);
   const namespace="http://www.w3.org/2000/svg";
   const positions={sol:[60,69],sag:[410,69]};
@@ -9,17 +10,55 @@
   const initial=roof=>({mekan:roof||"",sulama_yolu:true,bitkiler:[]});
   let state=initial(), rooms=[], selected=-1, history=[], future=[], drag=null;
   let storyRevision=0,gardenRevision=0;
+  let storySha="", approved=null, returned=null, resultEpoch=0, glbRevision=0, shotRevision=0, reviewBusy=false;
+  let statuses={},shotUrl="";
   const ids = () => rooms.map(r=>r.id);
   const chosen = () => state.bitkiler[selected];
   const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
   const say = text => { $("message").textContent=text; };
   const cleanMessage = err => err instanceof SyntaxError ? "Dosya geçerli JSON değil." : err.message;
-  const bounded=async (file,max) => {
+  async function localBytes(file,max) {
     if(!file || !file.size || file.size>max) throw new Error("Dosya boş veya boyut sınırını aşıyor.");
-    const buffer=await file.arrayBuffer();
+    return file.arrayBuffer();
+  }
+  function text(buffer){
     try { return new TextDecoder("utf-8",{fatal:true}).decode(buffer); }
     catch { throw new Error("Dosya UTF-8 biçiminde olmalı."); }
-  };
+  }
+  function builtStatus() {
+    $("artifact-results").replaceChildren(...Object.values(statuses).map(line=>{
+      const li=document.createElement("li");li.textContent=line;return li;
+    }));
+    $("pick-result").disabled=!approved;
+    $("pick-glb").disabled=!returned;
+    $("pick-shot").disabled=!returned||!Object.keys(returned.shots).length;
+  }
+  function removePreview(){
+    $("result-preview").hidden=true;
+    $("result-image").removeAttribute("src");
+    if(shotUrl)URL.revokeObjectURL(shotUrl);
+    shotUrl="";
+  }
+  function clearReturned(){
+    resultEpoch++;
+    returned=null;statuses={};
+    removePreview();
+    builtStatus();
+  }
+  function expireApproval(){
+    approved=null;
+    clearReturned();
+    $("handoff-command").hidden=true;
+    $("review-command").value="";
+    $("review-message").textContent="Plan değişti. Üretim için izleri yeniden hesapla.";
+    builtStatus();
+  }
+  function syncApproval(errors) {
+    if(approved&&(errors.length||storySha!==approved.storySha||JSON.stringify(state,null,2)+"\n"!==approved.text))
+      expireApproval();
+    $("review-prepare").disabled=!storySha||Boolean(errors.length||drag||reviewBusy);
+    builtStatus();
+  }
   function svg(name,attrs,text){
     const elem=document.createElementNS(namespace,name);
     Object.entries(attrs).forEach(([key,value])=>elem.setAttribute(key,value));
@@ -105,6 +144,7 @@
     $("pick-garden-file").disabled=!rooms.length;
     $("roof").disabled=!rooms.length;
     $("roof").value=state.mekan;
+    syncApproval(errors);
   }
   function render(){drawBeds();drawPlants();inspect();controls();}
   function snapshot(){return {state:model.copy(state),selected};}
@@ -157,10 +197,15 @@
     const file=$("story").files[0];
     const rev=++storyRevision;
     try{
-      const data=model.roofs(await bounded(file,32768));
+      const bytes=await localBytes(file,32768);
+      const data=model.roofs(text(bytes));
+      let exactStory="", digestError="";
+      try{exactStory=await handoff.digest(bytes);}
+      catch(error){digestError=cleanMessage(error);}
       if(rev!==storyRevision)return;
       if(state.bitkiler.length&&!window.confirm("Yeni öyküyü açmak, indirilmemiş bahçe taslağını temizler. Devam edilsin mi?"))return;
-      rooms=data; gardenRevision++; state=initial(rooms[0].id);selected=-1;history=[];future=[];
+      rooms=data; gardenRevision++; storySha=exactStory; state=initial(rooms[0].id);selected=-1;history=[];future=[];
+      expireApproval(); $("review-message").textContent=digestError;
       $("roof").replaceChildren(...rooms.map(room=>option(room.label,room.id)));
       $("story-name").textContent=file.name;
       say("Öykü açıldı. Şimdi bitkileri yerleştirebilirsin.");render();
@@ -171,7 +216,7 @@
     const rev=++gardenRevision;
     const story=storyRevision;
     try{
-      const data=model.readGarden(await bounded(file,8192),ids());
+      const data=model.readGarden(text(await localBytes(file,8192)),ids());
       if(rev!==gardenRevision||story!==storyRevision)return;
       change(()=>{state=data; selected=0;});
       say("Bahçe açıldı. Düzenlemeler henüz yalnız bu sayfada.");
@@ -226,6 +271,81 @@
     else render();
     $("plants").querySelector(`[data-index="${selected}"]`)?.focus();
     evt.preventDefault();
+  });
+
+  const reviewText=message=>{$("review-message").textContent=message;};
+  $("review-prepare").addEventListener("click",async()=>{
+    if(!storySha||drag||reviewBusy)return;
+    const capturedStory=storySha;
+    const captured=model.copy(state);
+    reviewBusy=true;controls();
+    try{
+      const data=await handoff.snapshot(capturedStory,captured,ids());
+      if(data.storySha!==storySha||data.text!==model.validateExport(state,ids()))
+        throw new Error("Plan hesaplama sırasında değişti. İzleri yeniden hesapla.");
+      approved=data;
+      clearReturned();
+      $("review-command").value=handoff.command(data);
+      $("handoff-command").hidden=false;
+      reviewText("İki iz hazır. Bahçe dosyasını indir; komutu incelemeden çalıştırma.");
+    }catch(error){expireApproval();reviewText(cleanMessage(error));}
+    finally{reviewBusy=false;controls();}
+  });
+
+  for(const [button,input] of [["pick-result","result-file"],["pick-glb","glb-file"],["pick-shot","shot-file"]])
+    $(button).addEventListener("click",()=>$(input).click());
+  $("result-file").addEventListener("change",async()=>{
+    const file=$("result-file").files[0];
+    $("result-file").value="";
+    const reviewed=approved;
+    if(!reviewed||!file)return;
+    clearReturned();
+    const epoch=resultEpoch;
+    try{
+      const next=handoff.manifest(text(await localBytes(file,handoff.LIMITS.manifest)),reviewed);
+      if(approved!==reviewed||resultEpoch!==epoch)return;
+      returned=next;
+      statuses.manifest="Manifest, öykü ve bahçe izleriyle eşleşiyor.";
+    }catch(error){
+      if(approved===reviewed&&resultEpoch===epoch) statuses.manifest=cleanMessage(error);
+    }
+    builtStatus();
+  });
+  $("glb-file").addEventListener("change",async()=>{
+    const file=$("glb-file").files[0];
+    $("glb-file").value="";
+    const current=returned, reviewed=approved;
+    if(!current||!reviewed||!file)return;
+    const revision=++glbRevision;
+    delete statuses.glb;builtStatus();
+    try{
+      if(file.name!==current.glb.file)throw new Error("Beklenen GLB: "+current.glb.file);
+      const measured=await handoff.glb(await localBytes(file,handoff.LIMITS.glb),current.glb,reviewed);
+      if(returned!==current||approved!==reviewed||revision!==glbRevision)return;
+      statuses.glb=`GLB doğrulandı: ${measured.plants} bitki, ${measured.parts} ayrı parça.`;
+    }catch(error){if(returned===current&&approved===reviewed&&revision===glbRevision)statuses.glb=cleanMessage(error);}
+    builtStatus();
+  });
+  $("shot-file").addEventListener("change",async()=>{
+    const file=$("shot-file").files[0];
+    $("shot-file").value="";
+    const current=returned, reviewed=approved;
+    if(!current||!reviewed||!file)return;
+    const revision=++shotRevision;
+    delete statuses.shot;removePreview();builtStatus();
+    try{
+      const match=Object.entries(current.shots).find(([,shot])=>shot.file===file.name);
+      if(!match)throw new Error("Manifestte kayıtlı genel veya ayrıntı PNG karesini seç.");
+      const bytes=await localBytes(file,handoff.LIMITS.png);
+      await handoff.png(bytes,match[1]);
+      if(returned!==current||approved!==reviewed||revision!==shotRevision)return;
+      shotUrl=URL.createObjectURL(new Blob([bytes],{type:"image/png"}));
+      $("result-image").src=shotUrl;
+      $("result-caption").textContent=match[0]==="genel"?"Genel bakış · 720 × 480":"Ayrıntı karesi · 720 × 480";
+      $("result-preview").hidden=false;
+      statuses.shot="PNG karesinin dosya izi doğrulandı.";
+    }catch(error){if(returned===current&&approved===reviewed&&revision===shotRevision)statuses.shot=cleanMessage(error);}
+    builtStatus();
   });
 
   $("download").addEventListener("click",()=>{
