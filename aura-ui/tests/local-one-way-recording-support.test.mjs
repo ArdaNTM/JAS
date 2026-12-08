@@ -54,13 +54,21 @@ test("production Turkish UI blocks unsupported microphone with typed input left 
     globalThis.fetch = forbidden;
     const { default: App } = await vite.ssrLoadModule("/src/App.tsx");
     const { useAuraVoice } = await vite.ssrLoadModule("/src/voice/useAuraVoice.ts");
+    const { default: RecordControl } = await vite.ssrLoadModule("/src/components/OneWayRecordControl.tsx");
+    function UnsupportedComposerControl() {
+      const voice = useAuraVoice(forbidden);
+      return createElement(RecordControl, {
+        voice, blocked: false, idleLabel: "Mikrofon", stopLabel: "Durdur",
+      });
+    }
     function AttemptStart() {
       const once = useRef(false), voice = useAuraVoice(forbidden);
       if (!once.current) { once.current = true; voice.start(); }
       return createElement("p", null, voice.message);
     }
     const html = renderToStaticMarkup(createElement(App));
-    assert.match(html, /disabled="">Mikrofon<\/button>/);
+    assert.doesNotMatch(html, />Mikrofon<\/button>/, "Closed composer must not surface a recording button");
+    assert.match(renderToStaticMarkup(createElement(UnsupportedComposerControl)), /disabled="">Mikrofon<\/button>/);
     assert.ok(html.includes(LOCAL_ONE_WAY_RECORDING_UNAVAILABLE));
     assert.match(html, /AURA sohbet mesajı/);
     assert.ok(renderToStaticMarkup(createElement(AttemptStart)).includes(LOCAL_ONE_WAY_RECORDING_UNAVAILABLE));

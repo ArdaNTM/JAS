@@ -130,6 +130,7 @@ try {
   }
 
   await page.goto(base.href, { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Ayarlar ve araçlar", exact: true }).click();
   await page.getByRole("button", { name: "Sesli sohbet", exact: true }).click();
   await page.getByText("Yerel sohbet modeli ölçümleri", { exact: true }).click();
   assert.deepEqual(diagnosis, []);

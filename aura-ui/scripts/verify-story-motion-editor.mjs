@@ -30,7 +30,7 @@ try {
     });
     await page.goto(origin.href);
     const buttonOpen=page.getByRole("button",{name:"Görüntü stüdyosu",exact:true});
-    if(!await buttonOpen.isVisible()) await page.getByText("Diğer paneller",{exact:true}).click();
+    if(!await buttonOpen.isVisible()) await page.getByRole("button",{name:"Ayarlar ve araçlar",exact:true}).click();
     await buttonOpen.click();
     const launch=page.getByRole("button",{name:"Hareket masasını aç",exact:true});
     await launch.focus(); await page.keyboard.press("Enter");

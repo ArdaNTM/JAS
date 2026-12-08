@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { canRestoreCaptureFocus } from "./astralCaptureReturnFocus.ts";
 
 /** One persistent button for keyboard and touch, mounted only during a live/starting session. */
-export default function AstralCaptureStop({ active, onStop }: { active: boolean; onStop: () => void }) {
+export default function AstralCaptureStop({ active, onStop, label, status }: { active: boolean; onStop: () => void; label: string; status: string }) {
+  const identity = useId();
   const anchor = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const previous = useRef<HTMLElement | null>(null);
@@ -23,6 +24,7 @@ export default function AstralCaptureStop({ active, onStop }: { active: boolean;
       const right = Math.max(0, document.documentElement.clientWidth - left - width);
       control.style.setProperty("--astral-stop-visual-top", top + "px");
       control.style.setProperty("--astral-stop-visual-right", right + "px");
+      control.style.setProperty("--astral-stop-visual-width", width + "px");
       setFloating(!layoutVisible || !visualVisible);
     };
     const visibleThreshold = .98;
@@ -59,13 +61,14 @@ export default function AstralCaptureStop({ active, onStop }: { active: boolean;
       height: viewport?.height ?? where.documentElement.clientHeight,
     })) source?.focus({ preventScroll: true });
   }
-  const label = active ? "Mikrofonu kapat" : "Başlatmayı iptal et";
-  return <span ref={anchor} className="astral-capture-anchor" data-floating={floating}>
-    <span className="astral-pill astral-capture-reservation" aria-hidden="true">{label}</span>
-    <button ref={button} type="button" className="astral-pill astral-capture-stop"
-      onFocus={event => {
-        previous.current = event.relatedTarget instanceof HTMLElement ? event.relatedTarget : null;
-      }}
-      onClick={stop}>{label}</button>
+  return <span ref={anchor} className="astral-capture-anchor" data-floating={floating} data-capture-active={active}>
+    <span className="astral-pill astral-capture-reservation" aria-hidden="true">
+      <span className="astral-capture-indicator">{status}</span><span>{label}</span>
+    </span>
+    <button ref={button} type="button" className="astral-pill astral-capture-stop" aria-label={label} aria-describedby={identity}
+      onFocus={event => { previous.current = event.relatedTarget instanceof HTMLElement ? event.relatedTarget : null; }}
+      onClick={stop}>
+      <span id={identity} className="astral-capture-indicator" role="status">{status}</span><span>{label}</span>
+    </button>
   </span>;
 }

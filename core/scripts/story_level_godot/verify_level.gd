@@ -58,16 +58,39 @@ func verify() -> void:
         if not info is Dictionary or not info.has("aura_level_kind"):
             fail("Düzenlenebilir sahnede tanımsız ağ var.");return
         var collision:=mesh.find_children("*","CollisionShape3D",true,false)
-        if info["aura_level_kind"]=="esik":
+        if not info.get("aura_level_collision",false):
             if not collision.is_empty():
-                fail("Yalnız görsel eşik ayrı bir çarpışma engeli olmuş.");return
+                fail("Yalnız görsel parça çarpışma engeli olmuş.");return
         else:
-            if collision.size()!=1 or not collision[0].shape is ConcavePolygonShape3D or collision[0].shape.get_faces().size()!=36:
+            if collision.size()!=1 or not collision[0].shape is ConcavePolygonShape3D:
                 fail("GLB'nin gerçek katı yüzeyi yeniden açılmadı.");return
+            var faces:PackedVector3Array=collision[0].shape.get_faces()
+            if faces.size()<36 or faces.size()>900 or (info["aura_level_kind"]!="esya" and faces.size()!=36):
+                fail("GLB üçgen sayısı gerçek katı yüzeyle uyuşmuyor.");return
             solids+=1
         mesh_count+=1
     if mesh_count!=int(data["parca_sayisi"]):
         fail("Tam geometrinin tümü düzenlenebilir sahnede bulunmalı.");return
+    var verified_lights:=0
+    var lamps:Dictionary={}
+    for node in play.find_children("*","OmniLight3D",true,false):
+        var lamp:=node as OmniLight3D
+        var id:=str(lamp.get_meta("aura_level_light_room",""))
+        if id=="" or lamps.has(id):
+            fail("Yinelenen veya tanımsız oda ışığı.");return
+        lamps[id]=lamp
+    var adornment:Dictionary=data.get("doseme",{})
+    for lamp in adornment.get("islar",[]):
+        var id:String=lamp["oda"]
+        if not lamps.has(id):
+            fail("Onaylı gerçek oda ışığı bulunamadı.");return
+        var actual:=lamps[id] as OmniLight3D
+        var expected:Vector3=play.room_point(id)+Vector3.UP*2.35
+        if actual.global_position.distance_to(expected)>.001 or not actual.light_color.is_equal_approx(Color.html(str(lamp["renk"]))) or absf(actual.light_energy-float(lamp["guc"])/72.)>.002:
+            fail("Işık konumu, rengi veya gücü korunmadı.");return
+        verified_lights+=1
+    if lamps.size()!=verified_lights:
+        fail("Tanımsız oda ışığı aktarıldı.");return
     var supports:=0
     for room in data["odalar"]:
         if not await settle(play,play.room_point(room["id"])):
@@ -119,6 +142,24 @@ func verify() -> void:
                 fail("Kapalı duvarda beklenen fiziksel duruş uzaklığı ölçülmedi.");return
             closed+=1
 
+    var furniture:=0
+    var corners:={"kuzeybati":Vector3(-1.215,0,-1.215),"kuzeydogu":Vector3(1.215,0,-1.215),
+                  "guneybati":Vector3(-1.215,0,1.215),"guneydogu":Vector3(1.215,0,1.215)}
+    for entry in adornment.get("esya",[]):
+        var center:Vector3=play.room_point(entry["oda"])
+        var target:Vector3=center+corners[entry["kose"]]
+        var mesh:Dictionary=ray(play,target+Vector3.UP*2.30,target+Vector3.UP*.15)
+        if mesh.is_empty() or not str(mesh["collider"].get_meta("aura_level_solid","")).begins_with("esya-"+str(entry["oda"])+"-"+str(entry["kose"])):
+            fail("Döşeme köşesinde gerçek eşya yüzeyi bulunamadı.");return
+        if furniture<4:
+            if not await settle(play,center):
+                fail("Döşeli oda yürüyüşe uygun değil.");return
+            if await slide_towards(play,target,52):
+                fail("Karakter fiziksel eşyanın içinden geçti.");return
+            var walk:=horizontal(play.walker.position-center).length()
+            if walk<.55 or walk>1.63:
+                fail("Eşyanın duruş sınırı korunmadı.");return
+        furniture+=1
     play.respawn()
     if not await settle(play,play.room_point(data["baslangic"])):
         fail("Onaylı rotanın ilk zemini eksik.");return
@@ -141,4 +182,5 @@ func verify() -> void:
         fail("Varış denetimi gerçek yürüyüşte tetiklenmedi.");return
     play.free()
     print("AURA_GODOT_OK · ",supports," zemin desteği, ",route_edges," fiziksel geçit, ",closed," kapalı ortak duvar; onaylı rota yüründü (",solids," katı yüzey).")
+    print("AURA döşeme · ",furniture," özgün eşya; ",verified_lights," gerçek düzenlenebilir oda ışığı.")
     quit()

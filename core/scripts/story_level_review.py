@@ -10,6 +10,7 @@ import tempfile
 
 from build_story_game_assets_blender import parse_story
 from story_godot_export import glb_contents, read_bounded, run_godot, write_json
+from story_level_dressing import LIGHTS, dressing_geometry, dressing_index, read_dressing
 from story_level_plan import geometry, model_index, need, read_level
 from story_costume_plan import SHA
 
@@ -26,11 +27,17 @@ def story_raw(path):
     return parse_story(raw),raw
 
 
-def compile_level(story,story_sha,source,source_sha,out,blender,godot):
+def compile_level(story,story_sha,source,source_sha,out,blender,godot, *, dress_file=None,dress_sha=None):
     location_plan,raw=story_raw(story)
     need(type(story_sha) is str and SHA.fullmatch(story_sha) and digest(raw)==story_sha,
          "Öykü dosyası onay iziyle eşleşmiyor.")
     level,plan_bytes,level_sha=read_level(source,location_plan["locations"],approved_sha=source_sha)
+    dressing=None
+    dress_bytes=None
+    verified_dress_sha=None
+    if dress_file or dress_sha is not None:
+        need(dress_file and dress_sha,"--doseme-plani ve --doseme-onayi birlikte gerekli.")
+        dressing,dress_bytes,verified_dress_sha=read_dressing(dress_file,level,level_sha=level_sha,approved_sha=dress_sha)
     need(not out.exists() and not out.is_symlink() and out.parent.is_dir(),"Yeni ve yazılabilir bir çıktı klasörü seç.")
     blender_path=shutil.which(blender)
     godot_path=shutil.which(godot)
@@ -41,29 +48,47 @@ def compile_level(story,story_sha,source,source_sha,out,blender,godot):
         stage=temp/"seviye";stage.mkdir()
         story_snapshot=temp/"oyku.json";story_snapshot.write_bytes(raw)
         level_snapshot=temp/"onayli-mekan.json";level_snapshot.write_bytes(plan_bytes)
+        command=[blender_path,"-b","-t","2","--factory-startup","--disable-autoexec","--python-exit-code","1",
+                 "--python",str(worker),"--",str(story_snapshot),str(level_snapshot),level_sha,str(stage)]
+        if dress_bytes is not None:
+            dress_snapshot=temp/"onayli-doseme.json"
+            dress_snapshot.write_bytes(dress_bytes)
+            command.extend([str(dress_snapshot),verified_dress_sha])
         try:
-            subprocess.run([blender_path,"-b","-t","2","--factory-startup","--disable-autoexec","--python-exit-code","1",
-                            "--python",str(worker),"--",str(story_snapshot),str(level_snapshot),level_sha,str(stage)],
-                           cwd=temp,check=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=140)
+            subprocess.run(command,cwd=temp,check=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=140)
         except subprocess.CalledProcessError as exc:
             raise ValueError("Blender onaylı mekânı üretemedi:\n"+exc.stdout.decode("utf-8",errors="replace")[-3500:]) from exc
         snap=read_bounded(stage/"oyku-mekani.glb",4_000_000)
         glb=glb_contents(snap)
         need(not any(glb.get(key) for key in ("animations","skins","images","cameras")),
              "Mekân yalnız gömülü statik geometri ve malzeme içerebilir.")
-        expected={piece.id:piece.kind for piece in geometry(level)}
+        regular=list(geometry(level))
+        added=list(dressing_geometry(level,dressing))
+        expected={piece.id:piece.kind for piece in [*regular,*added]}
+        collider={piece.id:piece.kind in {"duvar","zemin"} for piece in regular}
+        collider.update({piece.id:piece.collider for piece in added})
+        by_lamp={piece.id:piece.light for piece in added if piece.light}
         found={}
         for node in glb.get("nodes",[]):
             extra=node.get("extras",{})
             key=extra.get("aura_level_part") if type(extra) is dict else None
             if type(key) is not str or key in found or "mesh" not in node:
                 raise ValueError("GLB'de tanımlanmamış veya yinelenen mekân parçası var.")
+            if extra.get("aura_level_collision") is not collider.get(key):
+                raise ValueError("GLB çarpışma sınırları onaylanan parçalarla eşleşmiyor.")
+            lamp=by_lamp.get(key)
+            if lamp:
+                need(extra.get("aura_level_light_power")==lamp.power and extra.get("aura_level_light_color")==LIGHTS[lamp.tone]
+                     and extra.get("aura_level_light_room")==lamp.room,"GLB armatürü onaylanan ışık planıyla eşleşmedi.")
             found[key]=extra.get("aura_level_kind")
         need(found==expected,"GLB onaylanan statik oda parçalarıyla eşleşmedi.")
         index=model_index(level,location_plan["locations"])
         index["oyku_sha256"]=story_sha
         index["mekan_sha256"]=level_sha
         index["glb_sha256"]=digest(snap)
+        if dressing is not None:
+            index["doseme"]=dressing_index(dressing,verified_dress_sha)
+            index["parca_sayisi"]+=len(added)
         godot_project=stage/"godot";godot_project.mkdir()
         for name in PROFILE:
             shutil.copyfile(SUPPORT/name,godot_project/name)
@@ -94,9 +119,11 @@ def main():
         command=actions.add_parser(name)
         command.add_argument("--oyku-plani",type=Path,required=True)
         command.add_argument("--mekan-plani",type=Path,required=True)
+        command.add_argument("--doseme-plani",type=Path)
         if name=="uret":
             command.add_argument("--oyku-onayi",required=True)
             command.add_argument("--mekan-onayi",required=True)
+            command.add_argument("--doseme-onayi")
             command.add_argument("--cikti",type=Path,required=True)
             command.add_argument("--blender",default="blender")
             command.add_argument("--godot",default="godot")
@@ -111,9 +138,14 @@ def main():
             print("Örnek rota: "+" → ".join(rooms.route))
             print("Öykü onay izi: "+digest(raw))
             print("Mekân onay izi: "+fingerprint)
+            if args.doseme_plani:
+                dressing,_,shade_stamp=read_dressing(args.doseme_plani,rooms,level_sha=fingerprint)
+                for prop in dressing.props:print(f"{prop.room} · {prop.corner}: {prop.kind}, {prop.color}, {prop.finish}, {prop.rotation}°")
+                for lamp in dressing.lights:print(f"{lamp.room} · {lamp.tone} ışık, güç {lamp.power}")
+                print("Döşeme onay izi: "+shade_stamp)
         else:
             index=compile_level(args.oyku_plani,args.oyku_onayi,args.mekan_plani,args.mekan_onayi,
-                                args.cikti.absolute(),args.blender,args.godot)
+                                args.cikti.absolute(),args.blender,args.godot,dress_file=args.doseme_plani,dress_sha=args.doseme_onayi)
             print(f'Yürünebilir yerel mekân hazır: {len(index["odalar"])} oda · {args.cikti}')
     except (ValueError,OSError,subprocess.TimeoutExpired) as exc:
         parser.exit(1,f"Mekân işlemi tamamlanamadı: {exc}\n")

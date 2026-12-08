@@ -1,0 +1,48 @@
+.astral-dashboard[data-quiet-home=true] .astral-brand {
+  background:none; border-color:transparent; box-shadow:none; backdrop-filter:none;
+  padding:0; gap:7px; min-height:44px;
+}
+.astral-dashboard[data-quiet-home=true] .astral-brand b { font-size:clamp(15px,1.8vw,18px); }
+.astral-dashboard[data-quiet-home=true] .astral-brand i { width:7px; height:7px; animation:none; }
+.astral-dashboard[data-quiet-home=true] .astral-brand small { border:0; padding:0; font-size:11px; color:#bcd3de; }
+.astral-dashboard[data-quiet-home=true] .astral-top { gap:8px; }
+.astral-dashboard[data-quiet-home=true] .astral-actions { gap:6px; justify-content:flex-end; }
+.astral-top .astral-actions { margin-inline-start:auto; }
+.astral-utilities { position:relative; }
+.astral-home-utility-toggle { display:inline-flex; align-items:center; gap:7px; }
+.astral-home-utility-toggle svg { width:16px; height:16px; flex:none; stroke:currentColor; stroke-width:1.45; fill:none; }
+#root .astral-dashboard .astral-home-utility-toggle { min-height:44px; }
+.astral-utility-links.astral-home-utility {
+  position:absolute; inset-inline-start:var(--tool-left,0px); inset-block-start:calc(100% + 6px); z-index:4;
+  display:grid; gap:6px; width:var(--tool-width,min(270px,calc(100vw - 28px))); max-width:none;
+  max-height:var(--tool-height,calc(60dvh - 45px)); overflow:auto; overscroll-behavior:contain;
+  margin:0; padding:8px; border:1px solid #456677; border-radius:11px; background:#061523; box-shadow:0 12px 30px #01060eaa;
+}
+.astral-utility-links.astral-home-utility[hidden] { display:none; }
+.astral-home-utility section { display:grid; gap:4px; min-width:0; }
+.astral-home-utility section+section { border-top:1px solid #456677; padding-top:6px; }
+.astral-home-utility h2 { font:600 12px/1.35 "Segoe UI",sans-serif; color:#d5e6ee; margin:0 5px 1px; }
+.astral-home-utility p { margin:0 5px 4px; color:#bcd3de; font:11px/1.4 "Segoe UI",sans-serif; }
+#root .astral-dashboard .astral-home-utility .astral-pill { min-height:44px; text-align:start; text-decoration:none; white-space:normal; }
+.astral-home-utility .astral-pill:focus-visible { outline-offset:-3px!important; }
+.astral-home-utility .astral-pill[href] { display:flex; align-items:center; }
+.crest-session-motion { padding:5px 6px; border:1px solid #536a7b; border-radius:8px; }
+.crest-session-motion summary { min-height:44px; padding-block:12px; cursor:pointer; }
+.crest-session-motion p { color:#bcd3de; margin:4px 0; font-size:11px; }
+.astral-capture-anchor > .astral-pill { display:inline-flex; align-items:center; gap:7px; }
+.astral-capture-indicator { display:inline-flex; align-items:center; gap:4px; font-size:11px; color:#ffe7d6; }
+.astral-capture-indicator:before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; flex:none; }
+.astral-capture-anchor[data-capture-active=false] .astral-capture-indicator:before { background:transparent; border:1px solid currentColor; }
+#root .astral-dashboard .astral-capture-anchor[data-floating="true"] .astral-capture-stop {
+  z-index:8; max-inline-size:calc(var(--astral-stop-visual-width,100vw) - 16px);
+  flex-wrap:wrap; min-inline-size:0; white-space:normal; overflow-wrap:anywhere; text-align:start;
+}
+@media (max-width:470px) {
+  .astral-dashboard[data-quiet-home=true] .astral-actions:has(.astral-capture-anchor) { flex:1 1 100%; }
+}
+@media (forced-colors:active) {
+  .astral-utility-links.astral-home-utility { color:CanvasText; background:Canvas; border-color:CanvasText; }
+  .astral-home-utility section+section { border-color:CanvasText; }
+  .astral-home-utility h2,.astral-home-utility p { color:CanvasText; }
+  .astral-capture-indicator { color:ButtonText; }
+}

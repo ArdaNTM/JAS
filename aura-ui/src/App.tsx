@@ -8,6 +8,8 @@ import { parseDecorativeReliefBrief, reliefTitle } from "./components/decorative
 import AstralCore from "./components/AstralCore";
 import AstralCaptureStop from "./components/AstralCaptureStop";
 import AstralAtmosphere from "./components/AstralAtmosphere";
+import AstralHomeUtility from "./components/AstralHomeUtility";
+import { astralCapturePresentation } from "./components/astralCapturePresentation";
 import { astralActivity } from "./spatial/astralActivity";
 import { astralSignals } from "./components/astralSignals";
 import SystemDrawer, { type DrawerSection } from "./components/SystemDrawer";
@@ -1417,40 +1419,51 @@ export default function App() {
     sceneVisible: mainView === "hud" && Boolean(hologramTarget),
     operationError: Boolean(error),
   });
+  const quietHome = mainView === "hud" && !hologramTarget && !composerOpen;
+  const coreHealthy = isHealthyStatus(coreStatus);
+  const capture = astralCapturePresentation({duplex:fullDuplex,dictation:voice.state,continuous:continuousVoice});
   return <>
-    <div className="astral-dashboard" data-scene-open={mainView === "hud" && Boolean(hologramTarget)}>
+    <div className="astral-dashboard" data-quiet-home={quietHome} data-scene-open={mainView === "hud" && Boolean(hologramTarget)}>
       <AstralAtmosphere paused={ambientPaused} />
       <header className="astral-top">
-        <div className="astral-brand" data-online={isHealthyStatus(coreStatus)}><i /><b>AURA <span style={{color:"#00e7f1"}}>//</span> CORE</b><small>Core: {durumMetni(coreStatus)} · Gateway: {durumMetni(gatewayStatus)}</small>
-          <span className="astral-activity-badge" data-mode={activity.mode} role="status">{activity.label}</span>
+        <div className="astral-brand" data-online={coreHealthy}>
+          <i aria-hidden="true" /><b>AURA</b><small>{coreHealthy ? "Bağlı" : "Çekirdek çevrimdışı"}</small>
+          {(!quietHome || activity.mode !== "standby") &&
+            <span className="astral-activity-badge" data-mode={activity.mode} role="status">{activity.label}</span>}
         </div>
         <div className="astral-actions">
           {llmOffline && <span className="astral-degraded" role="status">Yerel dil modeli kullanılamıyor</span>}
-          <button type="button" className="astral-pill" aria-pressed={speechEnabled} onClick={() => {
-            const enabled = !speechEnabled;
-            fullDuplex.setOutputEnabled(enabled);
-            if (!enabled) window.dispatchEvent(new Event("aura:voice-mute"));
-            setSpeechEnabled(enabled);
-          }} aria-label="Yanıt sesi">{speechEnabled ? "Yanıt sesi açık" : "Yanıt sesi kapalı"}</button>
-          {!fullDuplex.conversationActive &&
-            <button type="button" className="astral-pill" onClick={() => showDrawer("voice")}>Sesli sohbet</button>}
           {fullDuplex.conversationActive && (fullDuplex.speaking || visibleSessionState === "processing" || visibleSessionState === "responding") &&
             <button type="button" className="astral-pill" onClick={() => void fullDuplex.interruptAndListen()}>Kes ve dinle</button>}
-          {(fullDuplex.active || fullDuplex.starting) &&
-            <AstralCaptureStop active={fullDuplex.active} onStop={() => void fullDuplex.stop()} />}
-          <details className="astral-utilities">
-            <summary className="astral-pill">Diğer paneller</summary>
-            <div className="astral-utility-links" role="group" aria-label="Diğer AURA panelleri">
-              <button type="button" className="astral-pill" onClick={() => setMainView(mainView === "hud" ? "capabilities" : "hud")}>{mainView === "hud" ? "Yetenek merkezi" : "HUD"}</button>
-              <button type="button" className="astral-pill" onClick={() => showDrawer("image")}>Görüntü stüdyosu</button>
-              <button type="button" className="astral-pill" onClick={() => showDrawer("documents")}>Belgeler</button>
-              <a className="astral-pill" href="./recovery.html">Arayüz kurtarma</a>
-              <button type="button" className="astral-pill" onClick={() => showDrawer()}>Sistem Çekirdeği &amp; Evrim{approvals.length ? " · " + approvals.length : ""}</button>
+          {capture && <AstralCaptureStop active={capture.active} status={capture.status} label={capture.label} onStop={() => {
+            for (const source of capture.ready) {
+              if (source.id === "duplex") void fullDuplex.stop();
+              else if (source.id === "continuous") continuousVoice.stop();
+              else if (source.active) voice.stop();
+              else voice.cancelStarting();
+            }
+          }}/>}
+          <AstralHomeUtility>{choose=><>
+            <section aria-label="Ses ayarları">
+              <h2>Ses ve izin</h2><p>Ses ayarlarını açmak mikrofonu başlatmaz.</p>
+              <button type="button" className="astral-pill" onClick={() => choose(opener => showDrawer("voice", opener))}>Sesli sohbet</button>
+            </section>
+            <section aria-label="Diğer paneller">
+              <h2>Diğer paneller</h2>
+              <button type="button" className="astral-pill" onClick={() => choose(opener => {
+                setMainView(mainView === "hud" ? "capabilities" : "hud"); opener.focus({preventScroll:true});
+              })}>{mainView === "hud" ? "Yetenek merkezi" : "Ana ekran"}</button>
+              <button type="button" className="astral-pill" onClick={() => choose(opener => showDrawer("image", opener))}>Görüntü stüdyosu</button>
+              <button type="button" className="astral-pill" onClick={() => choose(opener => showDrawer("documents", opener))}>Belgeler</button>
+              <button type="button" className="astral-pill" onClick={() => choose(opener => showDrawer("system", opener))}>
+                Sistem Çekirdeği ve Evrim{approvals.length ? " · " + approvals.length : ""}
+              </button>
               <button type="button" className="astral-pill" aria-pressed={ambientPaused}
                 title="Yalnızca arka planı etkiler; sistemin azaltılmış hareket ayarı her zaman geçerlidir."
                 onClick={() => setAmbientPaused(value => !value)}>Arka planı sabitle</button>
-            </div>
-          </details>
+              <a className="astral-pill" href="./recovery.html">Arayüz kurtarma</a>
+            </section>
+          </>}</AstralHomeUtility>
         </div>
       </header>
       {mainView === "capabilities" ? <CapabilityAndToolCenter onInsertDirective={value => { setCommand(value); setComposerMode("task"); setVoiceTaskDraft(false); setMainView("hud"); openComposer(); }} /> :
@@ -1648,14 +1661,15 @@ export default function App() {
         <p id="aura-composer-key-help" className="astral-status">Enter gönderir. Shift + Enter yeni satır açar.</p>
         {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Gövde uzunluğunu 1,40 model birimi yap · Abajuru seç · Lambanın yüzeyini mat yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Sol kolu 30 derece kaldır · Sol kolu X ekseninde 15 derece döndür · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
         </section>
-        <div className="astral-chips" role="group" aria-label="Yerel mikrofon denetimleri"
-          hidden={!composerOpen && !micCapturing && !continuousMicBusy}>
+        {composerOpen && !capture && <div className="astral-chips" role="group" aria-label="Yerel mikrofon başlatma seçenekleri">
           <OneWayRecordControl className="astral-pill" voice={voice} idleLabel="Mikrofon" stopLabel="Durdur"
             blocked={blocked || duplexMicBusy || continuousMicBusy || replay.active} />
           <ContinuousListenControl className="astral-pill" voice={continuousVoice} idleLabel="Sürekli dinle"
             blocked={blocked || duplexMicBusy || micCapturing || replay.active} />
+        </div>}
+        {continuousVoice.active && continuousVoice.skipPiece && <div className="astral-chips">
           <ContinuousRecognitionSkip className="astral-pill" voice={continuousVoice} />
-        </div>
+        </div>}
         {continuousVoice.starting && <p className="astral-status" role="status">Yerel dinleme hazırlanıyor. İstersen iptal edebilirsin.</p>}
         {continuousVoice.problem && <p className="astral-status" role="status">{continuousVoice.problem}</p>}
         {visibleLampFinish && <LampSurfaceReview plan={visibleLampFinish} onApply={applyReviewedLampFinish}
@@ -1679,30 +1693,9 @@ export default function App() {
         )}
         {voice.state === "transcribing" && <button type="button" className="astral-pill"
           onClick={voice.cancelTranscription}>Ses metni beklemeyi iptal et</button>}
-        {voice.available && <details className="astral-status">
-          <summary>Yerel ses süresi karşılaştırması</summary>
-          <label><input type="checkbox" checked={voice.timingSummary.enabled}
-            onChange={event => voice.enableTimingSummary(event.currentTarget.checked)} /> Oturumda süreleri karşılaştır</label>
-          <p>Yalnızca Durdur sonrası başarılı son 12 yerel metin dönüşümünün süreleri. Ses ve metin bu ölçüme kaydedilmez.</p>
-          {voice.timingSummary.enabled && <>
-            <button type="button" className="astral-pill" onClick={voice.resetTimingSummary}>Ölçümleri temizle</button>
-            {voice.timingSummary.metrics ? <dl>
-              <dt>Başarılı örnek</dt><dd>{voice.timingSummary.metrics.count}</dd>
-              <dt>Durdur → metin sonucu ortancası</dt><dd>{voice.timingSummary.metrics.totalMedianMs} ms</dd>
-              <dt>En kısa / en uzun</dt><dd>{voice.timingSummary.metrics.totalMinMs} / {voice.timingSummary.metrics.totalMaxMs} ms</dd>
-              <dt>Kayıt kapanışı / yerel istek ortancası</dt>
-              <dd>{voice.timingSummary.metrics.recordingFinishMedianMs} / {voice.timingSummary.metrics.requestMedianMs} ms</dd>
-            </dl> : <p>Henüz başarılı bir ölçüm yok.</p>}
-          </>}
-        </details>}
-        {voice.timing && <details className="astral-status">
-          <summary>Son yerel ses metni süresi</summary>
-          <p>Durdur → metin sonucu: {voice.timing.totalMs} ms</p>
-          <p>Kayıt kapanışı: {voice.timing.recordingFinishMs} ms · Yerel istek: {voice.timing.requestMs} ms</p>
-          <p>Bu ölçüm AURA yanıtını veya ilk sesini içermez. Yalnızca son deneme için oturumda görünür.</p>
-        </details>}
         {voice.message && <div role={voice.state === "error" ? "alert" : "status"} className="astral-status">{voice.message}</div>}
-        <div className="astral-status" data-voice-session-status>
+        <div className="astral-status" data-voice-session-status
+          hidden={quietHome && activity.mode === "standby" && !continuousVoice.active && !micCapturing}>
           {visibleSessionState === "listening" && fullDuplex.waitingForWake
             ? astralSignals.wake.label : sessionStateLabel(visibleSessionState)} · {eventsConnected ? "GÜVENLİ OLAY BAĞLANTISI" : taskState}{continuousVoice.active ? " · " + continuousVoice.message : ""}</div>
       </footer>
@@ -1727,7 +1720,37 @@ export default function App() {
           <a href="http://localhost:8766/" target="_blank" rel="noopener noreferrer">Bağımsız Owner incelemesini aç</a>
           <details><summary>Olay günlüğü</summary>{telemetry.map((line, index) => <p key={index}>{line}</p>)}</details>
         </section>,
-        voice: <><SemanticIntentReview draft={command} blocked={blocked} sceneOpen={Boolean(hologramTarget)}
+        voice: <><section className="astral-card" aria-label="Yanıt sesi ve yerel süreler">
+          <h3>Yanıt sesi</h3>
+          <button type="button" className="astral-pill" aria-pressed={speechEnabled} onClick={() => {
+            const enabled = !speechEnabled;
+            fullDuplex.setOutputEnabled(enabled);
+            if (!enabled) window.dispatchEvent(new Event("aura:voice-mute"));
+            setSpeechEnabled(enabled);
+          }} aria-label="Yanıt sesi">{speechEnabled ? "Yanıt sesi açık" : "Yanıt sesi kapalı"}</button>
+        {voice.available && <details className="astral-status">
+          <summary>Yerel ses süresi karşılaştırması</summary>
+          <label><input type="checkbox" checked={voice.timingSummary.enabled}
+            onChange={event => voice.enableTimingSummary(event.currentTarget.checked)} /> Oturumda süreleri karşılaştır</label>
+          <p>Yalnızca Durdur sonrası başarılı son 12 yerel metin dönüşümünün süreleri. Ses ve metin bu ölçüme kaydedilmez.</p>
+          {voice.timingSummary.enabled && <>
+            <button type="button" className="astral-pill" onClick={voice.resetTimingSummary}>Ölçümleri temizle</button>
+            {voice.timingSummary.metrics ? <dl>
+              <dt>Başarılı örnek</dt><dd>{voice.timingSummary.metrics.count}</dd>
+              <dt>Durdur → metin sonucu ortancası</dt><dd>{voice.timingSummary.metrics.totalMedianMs} ms</dd>
+              <dt>En kısa / en uzun</dt><dd>{voice.timingSummary.metrics.totalMinMs} / {voice.timingSummary.metrics.totalMaxMs} ms</dd>
+              <dt>Kayıt kapanışı / yerel istek ortancası</dt>
+              <dd>{voice.timingSummary.metrics.recordingFinishMedianMs} / {voice.timingSummary.metrics.requestMedianMs} ms</dd>
+            </dl> : <p>Henüz başarılı bir ölçüm yok.</p>}
+          </>}
+        </details>}
+        {voice.timing && <details className="astral-status">
+          <summary>Son yerel ses metni süresi</summary>
+          <p>Durdur → metin sonucu: {voice.timing.totalMs} ms</p>
+          <p>Kayıt kapanışı: {voice.timing.recordingFinishMs} ms · Yerel istek: {voice.timing.requestMs} ms</p>
+          <p>Bu ölçüm AURA yanıtını veya ilk sesini içermez. Yalnızca son deneme için oturumda görünür.</p>
+        </details>}
+        </section><SemanticIntentReview draft={command} blocked={blocked} sceneOpen={Boolean(hologramTarget)}
           onNavigate={(target) => {
             if (target === "system_status") showDrawer();
             if (target === "agenda") showDrawer("agenda");

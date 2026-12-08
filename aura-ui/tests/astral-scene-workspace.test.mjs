@@ -18,7 +18,7 @@ test("3B workspace actions stay next to the heading and keep editor drafts intac
   assert.match(app, /ref=\{workspaceActionsRef\} tabIndex=\{-1\}/);
   assert.doesNotMatch(actions, /setChatDraft|setCommand|requestSubmit|setComposerMode/);
   assert.match(app, /astral-workspace-actions"[\s\S]+?3B çalışma alanını kapat<\/button>[\s\S]+?<DynamicHologram3D ref=\{hologramControls\}/);
-  assert.match(app, /<details className="astral-utilities">\s*<summary[^>]*>Diğer paneller<\/summary>[\s\S]+?Görüntü stüdyosu[\s\S]+?Belgeler[\s\S]+?Arayüz kurtarma[\s\S]+?Arka planı sabitle[\s\S]+?<\/details>/);
+  assert.match(app, /<AstralHomeUtility>[\s\S]+?Görüntü stüdyosu[\s\S]+?Belgeler[\s\S]+?Arka planı sabitle[\s\S]+?Arayüz kurtarma[\s\S]+?<\/AstralHomeUtility>/);
 });
 
 test("model precedes the camera and opt-in measurements in the visual and keyboard order", () => {

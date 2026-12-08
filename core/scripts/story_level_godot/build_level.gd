@@ -30,7 +30,7 @@ func build() -> void:
     stage.add_child(source)
     source.name="Düzenlenebilir geometri"
     own(source,stage)
-    var counts := {"duvar":0,"zemin":0,"esik":0}
+    var counts := {"duvar":0,"zemin":0,"esik":0,"esya":0,"armatur":0}
     var unique := {}
     for child in source.find_children("*","MeshInstance3D",true,false):
         var obj := child as MeshInstance3D
@@ -39,14 +39,31 @@ func build() -> void:
             fail("GLB'de tanımlanmamış mimari parça var."); return
         var kind: String=info["aura_level_kind"]
         var stable: String=info["aura_level_part"]
-        if unique.has(stable) or info.get("aura_level_collision")!=(kind!="esik"):
+        var collides=info.get("aura_level_collision")
+        if unique.has(stable) or not collides is bool or (kind!="esya" and collides!=(kind in ["duvar","zemin"])):
             fail("Duvar, eşik veya zemin kimliği geçersiz."); return
         unique[stable]=true
         counts[kind]+=1
-        if kind=="esik":
+        if kind=="armatur":
+            var power:=float(info.get("aura_level_light_power",0.))
+            var color:=str(info.get("aura_level_light_color",""))
+            if power<40. or power>180. or not Color.html_is_valid(color) or not info.has("aura_level_light_room"):
+                fail("Armatür ışığı geçersiz.");return
+            var lamp:=OmniLight3D.new()
+            lamp.name="Pratik ışık"
+            lamp.position=Vector3(0,-.17,0)
+            lamp.light_color=Color.html(color)
+            lamp.light_energy=power/72.
+            lamp.omni_range=3.8
+            lamp.omni_attenuation=1.2
+            lamp.set_meta("aura_level_light_room",info["aura_level_light_room"])
+            obj.add_child(lamp)
+            lamp.owner=stage
+        if not collides:
             continue
         var shape := obj.mesh.create_trimesh_shape()
-        if not shape or shape.get_faces().size()!=36:
+        var triangles:=shape.get_faces().size() if shape else 0
+        if not shape or (triangles!=36 if kind!="esya" else (triangles<36 or triangles>900)):
             fail("Mimari yüzeyin gerçek üçgenleri bulunamadı."); return
         var solid := StaticBody3D.new()
         solid.name="Katı yüzey"
@@ -60,6 +77,10 @@ func build() -> void:
         collision.owner=stage
     if unique.size()!=int(index["parca_sayisi"]) or counts["zemin"]!=index["odalar"].size() or counts["esik"]!=index["gecitler"].size():
         fail("Üretilen seviye onaylı oda, geçit veya parça sayısıyla eşleşmedi."); return
+    var dress: Dictionary=index.get("doseme",{})
+    var furniture_count:int=dress.get("esya",[]).size()
+    if counts["armatur"]!=dress.get("islar",[]).size() or (counts["esya"]>0)!=(furniture_count>0):
+        fail("Işık veya eşya öğeleri onaylı yerleşimle uyuşmadı.");return
     var packed := PackedScene.new()
     if packed.pack(stage)!=OK or ResourceSaver.save(packed,"res://duzenlenebilir-mekan.tscn")!=OK:
         fail("Düzenlenebilir mekân sahnesi kaydedilemedi.");return

@@ -13,14 +13,14 @@ test("the HUD and the crest share a closed-by-default text panel", () => {
 });
 
 test("capture controls stay outside the disclosure and jobs still use explicit submit", () => {
-  assert.match(app, /<\/section>\s+<div className="astral-chips" role="group" aria-label="Yerel mikrofon denetimleri"\s+hidden=\{!composerOpen && !micCapturing && !continuousMicBusy\}>[\s\S]*?<OneWayRecordControl/);
+  assert.match(app, /<\/section>\s+\{composerOpen && !capture && <div className="astral-chips" role="group" aria-label="Yerel mikrofon başlatma seçenekleri">[\s\S]*?<OneWayRecordControl/);
   const functions = app.slice(app.indexOf("  function openComposer()"), app.indexOf("  }, [composerOpen]);"));
   assert.doesNotMatch(functions, /setChatDraft|setCommand|handleSubmit|getUserMedia|\.start\(/);
 });
 
 test("home puts local draft imports behind task mode; active scene controls stay outside", () => {
   const panelStart = app.indexOf('id="aura-text-panel"');
-  const panelEnd = app.indexOf('aria-label="Yerel mikrofon denetimleri"', panelStart);
+  const panelEnd = app.indexOf('aria-label="Yerel mikrofon başlatma seçenekleri"', panelStart);
   const panel = app.slice(panelStart, panelEnd);
   assert.match(panel, /!hologramTarget && <section className="astral-local-projects"/);
   assert.match(panel, /aria-label="Yerel 3B taslakları" hidden=\{composerMode !== "task"\}/);

@@ -349,21 +349,5 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
         </div>}
       </div>
     </div>
-    {!docked && <details className="aura-astral-calm">
-      <summary>Hareket ayarı</summary>
-      <p>Sistemde azaltılmış hareket açıksa amblem ve halkalar sabit kalır. Amblem kısayollarından bu sekme için hareketi her zaman kapatabilirsin. Bu ayar mikrofonu, sesi veya 3B kontrolleri değiştirmez.</p>
-      <p role="status">{calm ? "Sabit halkalar etkin"
-        : calmSetting === "enabled" ? "Açık · Sistem önerisi bekleniyor"
-        : calmSetting === "paused" ? "Duraklatıldı · Sistem görünümü"
-        : "Kapalı · Sistem görünümü"}</p>
-      <div className="aura-astral-calm-actions">
-        <button type="button" className="astral-pill"
-          onClick={() => astralCalmSession.update(calmSetting === "always" ? "reset" : calmSetting === "enabled" ? "pause" : "enable")}>
-          {calmSetting === "always" ? "Oturum sabitlemesini kaldır" : calmSetting === "enabled" ? "Duraklat" : "Sistem önerisini izle"}
-        </button>
-        {calmSetting !== "system" && <button type="button" className="astral-pill"
-          onClick={() => astralCalmSession.update("reset")}>Sıfırla</button>}
-      </div>
-    </details>}
   </>;
 }

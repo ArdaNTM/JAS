@@ -1,0 +1,18 @@
+{
+  "surum": 1,
+  "mekan_sha256": "a04f1eabb530416258279aab3ec150bab4d5b9839708c85fa76a2d37c0f9de5e",
+  "esya": [
+    {"oda":"giris","kose":"guneybati","tur":"bank","yon":0,"renk":"#8A4F32","yuzey":"ahsap"},
+    {"oda":"giris","kose":"kuzeydogu","tur":"raf","yon":180,"renk":"#44646B","yuzey":"boyalimetal"},
+    {"oda":"maket","kose":"kuzeybati","tur":"calisma-masasi","yon":90,"renk":"#B47A40","yuzey":"ahsap"},
+    {"oda":"arsiv","kose":"guneybati","tur":"saklama-dolabi","yon":270,"renk":"#526E74","yuzey":"boyalimetal"},
+    {"oda":"okuma","kose":"guneydogu","tur":"bank","yon":180,"renk":"#367C81","yuzey":"seramik"},
+    {"oda":"tohumluk","kose":"kuzeydogu","tur":"raf","yon":270,"renk":"#697A48","yuzey":"ahsap"}
+  ],
+  "islar": [
+    {"oda":"giris","ton":"sicak","guc":115},
+    {"oda":"maket","ton":"dogal","guc":140},
+    {"oda":"arsiv","ton":"serin","guc":85},
+    {"oda":"tohumluk","ton":"sicak","guc":145}
+  ]
+}

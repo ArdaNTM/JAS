@@ -103,7 +103,7 @@ test("production local camera and 3D views offer explicit device controls withou
       createElement(App)));
     assert.match(main, /10 saniye ölç/);
     assert.match(main, /Kamera kapalı/);
-    assert.match(main, /disabled="">Mikrofon<\/button>/);
+    assert.doesNotMatch(main, />Mikrofon<\/button>/, "Closed composer must not surface a recording button");
     assert.match(main, /Ses tarayıcı hizmetine gönderilmez; metin yazabilirsin/);
     assert.match(main, /AURA sohbet mesajı/);
     assert.match(main, /Yerel kamerayı aç/);

@@ -1,0 +1,160 @@
+import assert from "node:assert/strict";
+const origin=new URL(process.env.AURA_PREVIEW_URL||"http://127.0.0.1:4173");
+if (origin.protocol!=="http:"||origin.hostname!=="127.0.0.1") throw Error("Run only against loopback production preview.");
+const { chromium }=await import(process.env.AURA_BROWSER_MODULE||"playwright-core");
+const runtime=process.env.AURA_TEST_CHROMIUM_MODULE?(await import(process.env.AURA_TEST_CHROMIUM_MODULE)).default:null;
+
+for (const [width,height,touch] of [[1280,800,false],[390,760,true],[320,460,true],[568,320,false]].filter(([value])=>!process.argv[2]||value===Number(process.argv[2]))) {
+  const browser=await chromium.launch({executablePath:process.env.AURA_BROWSER_EXECUTABLE||await runtime?.executablePath(),args:runtime?.args,headless:true});
+  try {
+    const page=await browser.newPage({viewport:{width,height},hasTouch:touch});
+    await page.emulateMedia({reducedMotion:"reduce"});
+    const external=[],errors=[],posts=[];
+    await page.route("**/*",route=>{
+      const url=new URL(route.request().url());
+      if (url.origin!==origin.origin) { external.push(url.origin); return route.abort(); }
+      if (!url.pathname.startsWith("/api/")) return route.continue();
+      if (url.pathname.endsWith("/health")) return route.fulfill({json:{status:"healthy",components:{}}});
+      if (url.pathname.endsWith("/contract")) return route.fulfill({json:{contract_version:1}});
+      if (route.request().method()!=="GET") posts.push(url.pathname);
+      if (url.pathname.endsWith("/transcribe")) return route.fulfill({json:{text:"Yerel test kaydı"}});
+      return route.fulfill({status:503,json:{}});
+    });
+    page.on("pageerror",error=>errors.push(error.message));
+    await page.addInitScript(()=>{
+      window.mock={hold:false,requests:0,releases:0,deliver:null,tracks:[]};
+      Object.defineProperty(window,"AudioWorkletNode",{value:undefined,configurable:true});
+      const source=new AudioContext();
+      navigator.mediaDevices.getUserMedia=()=>{
+        window.mock.requests++;
+        return new Promise(resolve=>{
+          const deliver=()=>{
+            const created=source.createMediaStreamDestination().stream;
+            const track=created.getAudioTracks()[0], stop=track.stop.bind(track);
+            track.stop=()=>{ if (track.readyState==="live") window.mock.releases++; stop(); };
+            window.mock.tracks.push(track); resolve(created);
+          };
+          if (window.mock.hold) window.mock.deliver=deliver; else deliver();
+        });
+      };
+      class FakeRecorder extends EventTarget {
+        static isTypeSupported(type) { return type.startsWith("audio/webm"); }
+        constructor(_stream,options) { super(); this.mimeType=options.mimeType; this.state="inactive"; }
+        start() { this.state="recording"; queueMicrotask(()=>this.onstart?.()); }
+        stop() {
+          if (this.state==="inactive") return;
+          this.state="inactive";
+          queueMicrotask(()=>{
+            this.ondataavailable?.({data:new Blob(["synthetic local clip"],{type:"audio/webm"})});
+            this.onstop?.();
+          });
+        }
+      }
+      Object.defineProperty(window,"MediaRecorder",{value:FakeRecorder,configurable:true});
+    });
+    await page.goto(origin.href,{waitUntil:"domcontentloaded"});
+    await page.locator('.astral-core[data-presence="idle"]').waitFor();
+    const act=locator=>touch?locator.tap():locator.click();
+    const utility=page.getByRole("button",{name:"Ayarlar ve araçlar",exact:true});
+    const group=page.getByRole("group",{name:"AURA ayarları ve araçları",exact:true});
+    const crest=page.getByRole("button",{name:"AURA kısayolları",exact:true});
+    const text=page.locator("#aura-text-panel");
+    const open=page.getByRole("button",{name:"Yazı panelini aç",exact:true});
+    const close=page.getByRole("button",{name:"Yazı panelini gizle",exact:true});
+    const voice=page.getByRole("dialog");
+    const mic=page.locator(".astral-capture-anchor");
+    const stop=mic.getByRole("button");
+    const starts=page.getByRole("group",{name:"Yerel mikrofon başlatma seçenekleri",exact:true});
+    const checks=()=>page.evaluate(()=>[window.mock.requests,window.mock.releases]);
+    assert.deepEqual((await page.locator(".astral-top").getByRole("button").allTextContents()).map(s=>s.trim()),["Ayarlar ve araçlar"]);
+    assert.equal(await page.locator("[data-voice-session-status]").isVisible(),false);
+    assert.equal(await text.isVisible(),false);
+    assert.equal(await mic.count(),0);
+    const originalCrest=await crest.boundingBox();
+    if (touch) await utility.tap(); else { await utility.focus(); await page.keyboard.press("Enter"); }
+    const bounds=await group.boundingBox();
+    assert.ok(bounds.x>=0&&bounds.x+bounds.width<=width+1&&bounds.y+bounds.height<=height+1);
+    assert.deepEqual(await crest.boundingBox(),originalCrest);
+    if (!touch) {
+      await page.keyboard.press("Tab");
+      assert.equal(await group.getByRole("button",{name:"Sesli sohbet",exact:true}).evaluate(node=>document.activeElement===node),true);
+      await page.keyboard.press("Escape");
+      assert.equal(await utility.evaluate(node=>document.activeElement===node),true);
+      await page.keyboard.press("Enter");
+    }
+    await act(group.getByRole("button",{name:"Sesli sohbet",exact:true}));
+    await voice.waitFor();
+    assert.equal(await voice.getByRole("tab",{name:"Sohbet ve ses",exact:true}).getAttribute("aria-selected"),"true");
+    const mute=voice.getByRole("button",{name:"Yanıt sesi",exact:true});
+    await act(mute);
+    assert.equal(await mute.getAttribute("aria-pressed"),"false");
+    assert.deepEqual(await checks(),[0,0],"opening settings and muting output never request media");
+    await act(voice.getByRole("button",{name:"Kapat",exact:true}));
+    await page.waitForFunction(()=>document.activeElement?.classList.contains("astral-home-utility-toggle"));
+    assert.equal(await group.isVisible(),false);
+    if (width>=390) {
+      await act(utility); await act(crest);
+      assert.equal(await group.isVisible(),false,"utility must not cover the separately operable crest");
+      await page.keyboard.press("Escape");
+    }
+    await act(open);
+    const draft=text.getByRole("textbox",{name:"AURA sohbet mesajı",exact:true});
+    await draft.fill("Yerel taslak");
+    await page.keyboard.press("Escape");
+    await act(open);
+    assert.equal(await draft.inputValue(),"Yerel taslak");
+    await act(close);
+    assert.equal(await text.isVisible(),false);
+    assert.deepEqual(await checks(),[0,0]);
+
+    if (width===390) {
+      const session=await page.context().newCDPSession(page);
+      const zoom=scale=>session.send("Emulation.setPageScaleFactor",{pageScaleFactor:scale});
+      const start=async(label)=>{ await act(open); await act(starts.getByRole("button",{name:label,exact:true})); };
+      const ready=async(active)=>{
+        await page.waitForFunction(value=>document.querySelector(".astral-capture-anchor")?.dataset.captureActive===value,String(active));
+        assert.equal(await mic.getByRole("status").innerText(),active?"Mikrofon açık":"Mikrofon hazırlanıyor");
+        await act(close);
+        assert.equal(await text.isVisible(),false);
+        assert.equal(await stop.count(),1);
+      };
+      const dock=async(label)=>{
+        await zoom(2.35);
+        await page.waitForFunction(()=>window.visualViewport.scale>2&&document.querySelector(".astral-capture-anchor")?.dataset.floating==="true");
+        const button=await stop.elementHandle();
+        await page.waitForFunction(node=>{
+          const r=node.getBoundingClientRect(),v=window.visualViewport,hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+          return r.left>=v.offsetLeft-1&&r.right<=v.offsetLeft+v.width+1&&r.top>=v.offsetTop-1&&r.bottom<=v.offsetTop+v.height+1&&(node===hit||node.contains(hit));
+        },button);
+        assert.equal(await stop.getAttribute("aria-label"),label);
+      };
+      const resetZoom=async()=>{ await zoom(1); await page.waitForFunction(()=>window.visualViewport.scale===1); };
+      await page.evaluate(()=>window.mock.hold=true);
+      await start("Mikrofon"); await ready(false);
+      assert.deepEqual(await checks(),[1,0]);
+      await dock("Mikrofon açılışını iptal et"); await act(stop);
+      await mic.waitFor({state:"detached"});
+      await page.evaluate(()=>{window.mock.hold=false;window.mock.deliver();});
+      await page.waitForFunction(()=>window.mock.releases===1);
+      assert.deepEqual(posts,[]);
+      await resetZoom();
+
+      await start("Mikrofon"); await ready(true);
+      await dock("Durdur"); await stop.focus(); await page.keyboard.press("Enter");
+      await page.waitForFunction(()=>window.mock.releases===2);
+      await mic.waitFor({state:"detached"});
+      await resetZoom();
+      await start("Sürekli dinle"); await ready(true);
+      await dock("Dinlemeyi kapat"); await act(stop);
+      await page.waitForFunction(()=>window.mock.releases===3);
+      await mic.waitFor({state:"detached"});
+      assert.deepEqual(await checks(),[3,3]);
+      assert.equal(await page.evaluate(()=>window.mock.tracks.every(track=>track.readyState==="ended")),true);
+      assert.ok(posts.length<=1,"continuous silence and cancelled permission do not submit audio");
+    }
+    assert.equal(await text.isVisible(),false);
+    assert.deepEqual(external,[]);
+    assert.deepEqual(errors,[]);
+    console.log(`PASS quiet home ${width}×${height}${width===390?" and all three synthetic legacy release paths at 2.35×":""}`);
+  } finally { await browser.close(); }
+}
