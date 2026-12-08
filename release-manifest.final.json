@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T07:39:51.376192+00:00",
-  "git_commit": "6bb6c006c2c32fe03376bb81ddc840dfa6a3ba8a",
+  "generated_at": "2026-12-08T08:08:14.319809+00:00",
+  "git_commit": "8e9ab582f41feed7d66e7d9276a305c1e8d7663f",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:5546b848a7e3d2b3dd31af65ad3c826121e49fe8761e0f2506937020ef4eeebc",
+  "release_digest": "sha256:49d62f04e9e42b45c2fa124f61dc77abc33250e076bbd1b76eff1300fe37198f",
   "file_count": 789,
   "files": [
     {
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "d9c40e771d274ffffc95f619824a6a4227e2b9d1b7098d658aaa6b1f74e7c657"
+      "sha256": "693e4b6f08e32050db5041a761dce0084e4a4776313e8f771b00f344ffff7222"
     },
     {
       "path": "aura-ui/src/assets/aura-skinned-character.glb",
@@ -118,7 +118,7 @@
     },
     {
       "path": "aura-ui/src/astral-hud.css",
-      "sha256": "5570f57b4c7457517e83722982ad4acf73102b6254e4e6c6f950cdc563cced0a"
+      "sha256": "69a15924c30a72bed82e9749565fc6f2006375fafe74ab72d99de6f6d77a82fb"
     },
     {
       "path": "aura-ui/src/AuraJarvisBridge.tsx",
