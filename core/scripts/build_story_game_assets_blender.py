@@ -167,12 +167,12 @@ def export_gltf(filepath):
                               export_animations=True, export_animation_mode="ACTIONS", export_extras=True)
 
 
-def save_character(asset, target, *, wardrobe, articulated_hands=False):
+def save_character(asset, target, *, wardrobe, footwear, articulated_hands=False):
     import bpy
     from create_deformable_character_blender import generate
     from character_portrait_blender import PALETTE_PROFILE
     scene, content, rig = generate(SimpleNamespace(**asset, portrait=PALETTE_PROFILE[asset["palette"]],
-                                                       wardrobe=wardrobe, articulated_hands=articulated_hands))
+                                                       wardrobe=wardrobe, footwear=footwear, articulated_hands=articulated_hands))
     rig["aura_story_id"] = asset["id"]
     rig["aura_location_id"] = asset["location"]
     rig["aura_character_name"] = asset["name"]
@@ -273,12 +273,14 @@ def main(argv):
         "characters": [], "locations": [],
     }
     from character_wardrobe_blender import LAYOUT_WARDROBE
+    from character_footwear_blender import BY_WARDROBE
     layout_by_id = {location["id"]: location["kind"] for location in plan["locations"]}
     for asset in plan["characters"]:
         stem = "karakter-" + asset["id"]
         wardrobe = LAYOUT_WARDROBE[layout_by_id[asset["location"]]]
-        save_character(asset, root / stem, wardrobe=wardrobe, articulated_hands=cfg.articulated_hands)
-        manifest["characters"].append({**asset, "wardrobe": wardrobe, "files": record(root, stem)})
+        footwear = BY_WARDROBE[wardrobe]
+        save_character(asset, root / stem, wardrobe=wardrobe, footwear=footwear, articulated_hands=cfg.articulated_hands)
+        manifest["characters"].append({**asset, "wardrobe": wardrobe, "footwear": footwear, "files": record(root, stem)})
     for location in plan["locations"]:
         stem = "mekan-" + location["id"]
         cast = [c for c in plan["characters"] if c["location"] == location["id"]]
