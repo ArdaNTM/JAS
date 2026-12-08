@@ -4,7 +4,8 @@ from __future__ import annotations
 import argparse
 from array import array
 import base64
-from contextlib import contextmanager
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, contextmanager
 import http.client
 from io import BytesIO
 import json
@@ -16,7 +17,7 @@ import time
 from uuid import uuid4
 import wave
 
-from benchmark_turkish_voice import BenchmarkError, LoopbackClient, edit_count, metadata, wav_metrics
+from benchmark_turkish_voice import BenchmarkError, LoopbackClient, edit_count, first_speakable, metadata, wav_metrics
 
 _RATE = 16_000
 _BLOCK = 1600
@@ -33,8 +34,14 @@ _POSITIVE = (
     "Sohbeti açar mısın?",
 )
 
+_LIVE_POSITIVE = (
+    "Bir yaz akşamını tek cümleyle anlat.",
+    "Mavi rengi bir cümleyle tarif eder misin?",
+)
+_EVENT_LINE_MAX = 16_002_000
 
-def _require_profile(client) -> None:
+
+def _require_profile(client, *, live_reply: bool = False) -> None:
     health = client.reply(f"{_SPEECH}/health")
     asr = health.get("sherpa_onnx", {})
     if not isinstance(asr, dict) or not (
@@ -52,6 +59,9 @@ def _require_profile(client) -> None:
             "İncelenip onaylanmış yerel Türkçe akış ve doğrulanmış Antalia gerekir. "
             "Hazır değilse hiçbir ses isteği veya oturum gönderilmez."
         )
+
+    if live_reply and health.get("local_acoustic_conversation_available") is not True:
+        raise BenchmarkError("Yerel akustik sohbet açık değil; canlı yanıt ölçülmedi.")
 
 
 def _resampled_fixture(payload: dict) -> tuple[list[str], int]:
@@ -135,24 +145,102 @@ def _segment(client, session: str, fixture: tuple[list[str], int], *, pace: bool
 
 
 @contextmanager
-def _opened_session(client):
+def _opened_session(client, *, live_reply: bool = False):
     session = str(uuid4())
     path = f"{_SPEECH}/sessions"
     began = time.monotonic()
-    start = client.reply(path, {"session_id": session, "confirmed": True})
+    start = client.reply(path, {"session_id": session, "confirmed": True,
+                                **({"acoustic_chat": True} if live_reply else {})})
     try:
-        if start.get("session_id") != session or start.get("state") != "listening":
+        if (start.get("session_id") != session or start.get("state") != "listening"
+            or (live_reply and start.get("acoustic_chat") is not True)):
             raise BenchmarkError("Yerel test oturumu doğrulanamadı.")
         open_ms = round((time.monotonic() - began) * 1000, 1)
         yield session, open_ms
     finally:
-        closed = client.reply(f"{path}/{session}", method="DELETE")
+        try:
+            closed = client.reply(f"{path}/{session}", method="DELETE")
+        except BenchmarkError:
+            raise BenchmarkError("Yerel test oturumu kapatılamadı.") from None
         if closed.get("session_id") != session or closed.get("state") != "idle":
             raise BenchmarkError("Yerel test oturumunun kapandığı doğrulanamadı.")
 
 
-def _row(client, fixture, expected, wake, *, pace):
-    with _opened_session(client) as (session, open_ms):
+def _read_correlated_audio(source, session_id: str, speech_id: str, *, deadline: float) -> tuple[dict, float]:
+    total = 0
+    for _ in range(256):
+        if time.monotonic() >= deadline:
+            break
+        line = source.readline(_EVENT_LINE_MAX + 1)
+        if not line:
+            break
+        total += len(line)
+        if len(line) > _EVENT_LINE_MAX or total > 2 * _EVENT_LINE_MAX:
+            raise BenchmarkError("Yerel ses olay akışı boyut sınırını aştı.")
+        if not line.startswith(b"data: "):
+            continue
+        entry = json.loads(line[6:])
+        if not isinstance(entry, dict) or entry.get("event") != "SpeechAudioReady":
+            continue
+        data = entry.get("data")
+        if isinstance(data, dict) and data.get("session_id") == session_id and data.get("speech_request_id") == speech_id:
+            return data, time.monotonic()
+    raise BenchmarkError("Bu ölçümün doğrulanmış yerel ses olayı bulunamadı.")
+
+
+def _live_reply(client, source, session_id: str, text: str, final_at: float) -> dict:
+    begin = time.monotonic()
+    first_text_at = None
+    content = ""
+    audio = None
+
+    def speak(candidate: str, *, before_done: bool):
+        speech_id = str(uuid4())
+        submitted = time.monotonic()
+        # Read SSE concurrently with the /speak acknowledgement. Report client
+        # payload arrival, not validation overhead or an invented speaker time.
+        with ThreadPoolExecutor(1) as pool:
+            result = pool.submit(client.reply, f"{_SPEECH}/sessions/speak", {
+                "session_id": session_id, "speech_request_id": speech_id,
+                "text": candidate, "confirmed": True,
+            })
+            event, received_at = _read_correlated_audio(
+                source, session_id, speech_id, deadline=submitted + client.timeout,
+            )
+            ack = result.result()
+        if ack.get("session_id") != session_id or ack.get("speech_request_id") != speech_id:
+            raise BenchmarkError("Yerel ses yanıt kimliği doğrulanamadı.")
+        _, wav_onset, duration = wav_metrics(event)
+        return {
+            "first_text_ms": round((first_text_at - begin) * 1000, 1),
+            "first_speech_submit_ms": round((submitted - begin) * 1000, 1),
+            "speech_submit_to_wav_received_ms": round((received_at - submitted) * 1000, 1),
+            "final_pcm_to_wav_received_ms": round((received_at - final_at) * 1000, 1),
+            "wav_signal_onset_ms": round(wav_onset, 1),
+            "wav_duration_ms": round(duration, 1),
+            "speech_dispatched_before_ndjson_done": before_done,
+        }
+
+    with closing(client.deltas(text, live_voice=True)) as stream:
+        for delta in stream:
+            if first_text_at is None:
+                first_text_at = time.monotonic()
+            content += delta
+            if len(content) > 24_000:
+                raise BenchmarkError("Canlı yanıt metni boyut sınırını aştı.")
+            if audio is None and (candidate := first_speakable(content)):
+                audio = speak(candidate, before_done=True)
+    ndjson_done_at = time.monotonic()
+    if audio is None and (candidate := first_speakable(content, done=True)):
+        audio = speak(candidate, before_done=False)
+    if audio is None:
+        raise BenchmarkError("Yeterli söylenebilir yanıt oluşmadı.")
+    audio["ndjson_completion_observed_ms"] = round((ndjson_done_at - begin) * 1000, 1)
+    return audio
+
+
+def _row(client, fixture, expected, wake, *, pace, live_reply=False):
+    with _opened_session(client, live_reply=live_reply and expected is not None) as (session, open_ms):
         first = _segment(client, session, wake if expected else fixture, pace=pace)
         first_final = first.pop("final")
         expected_wake = expected is not None
@@ -170,6 +258,7 @@ def _row(client, fixture, expected, wake, *, pace):
             failures.append("false_wake")
         if expected is not None and not failures:
             command = _segment(client, session, fixture, pace=pace)
+            final_at = time.monotonic()
             text = command.pop("final")
             words = edit_count(expected, text)
             row["command_stage"] = command
@@ -180,22 +269,39 @@ def _row(client, fixture, expected, wake, *, pace):
                 failures.append("missing_final_command")
             elif words[0] / words[1] > .25:
                 failures.append("command_word_error_above_25_percent")
+            if live_reply and not failures:
+                try:
+                    with client.open("/api/events/stream") as source:
+                        if "text/event-stream" not in source.getheader("Content-Type", ""):
+                            raise BenchmarkError("Yerel ses olay akışı hazır değil.")
+                        row["live_request_attempted"] = True
+                        timing = _live_reply(client, source, session, text, final_at)
+                except (BenchmarkError, OSError, ValueError, wave.Error, http.client.HTTPException):
+                    # Never display a model reply, audio, transcript or stale event.
+                    failures.append("live_reply_or_correlated_wav_failed")
+                else:
+                    timing["command_tail_to_wav_received_ms"] = round(
+                        command["first_tail_block_to_final_ms"] + timing["final_pcm_to_wav_received_ms"], 1,
+                    )
+                    row["reply_stage"] = timing
         return row
 
 
-def run(client, repeats: int, *, pace: bool = True) -> dict:
-    _require_profile(client)
-    phrases = (_WAKE, *_NEGATIVE, *_POSITIVE)
+def run(client, repeats: int, *, pace: bool = True, live_reply: bool = False) -> dict:
+    _require_profile(client, live_reply=live_reply)
+    positives = _LIVE_POSITIVE if live_reply else _POSITIVE
+    phrases = (_WAKE, *_NEGATIVE, *positives)
     # Obtain an isolated session *before* fixture synthesis. If another
     # capture is active, never use its provider queue and never close it.
     with _opened_session(client) as (_, fixture_preparation_session_ms):
         encoded = {phrase: _resampled_fixture(client.reply(f"{_SPEECH}/synthesize", {"text": phrase}))
                    for phrase in phrases}
     rows = []
-    for _ in range(repeats):
-        for i, phrase in enumerate((*_NEGATIVE, *_POSITIVE), start=1):
-            row = _row(client, encoded[phrase], phrase if phrase in _POSITIVE else None, encoded[_WAKE], pace=pace)
-            rows.append({"fixture_id": i, **row})
+    for pass_number in range(1, repeats + 1):
+        for i, phrase in enumerate((*_NEGATIVE, *positives), start=1):
+            row = _row(client, encoded[phrase], phrase if phrase in positives else None, encoded[_WAKE],
+                       pace=pace, live_reply=live_reply)
+            rows.append({"fixture_id": i, **({"pass": pass_number} if live_reply else {}), **row})
     good_positives = [row for row in rows if row["expected_wake"] and not row["failures"]]
 
     def metrics(values: list[float]):
@@ -204,10 +310,23 @@ def run(client, repeats: int, *, pace: bool = True) -> dict:
         return {"p50": median(values), "p95_nearest_rank": sorted(values)[math.ceil(len(values) * .95) - 1]}
 
     return {
-        "schema_version": 1, "machine": metadata(), "paced_by_100ms_input_clock": pace,
+        "schema_version": 2 if live_reply else 1, "machine": metadata(), "paced_by_100ms_input_clock": pace,
         "profile": "nemotron-tr", "fixture_type": "fixed_synthetic_antalia_only",
         "fixture_preparation_session_ms": fixture_preparation_session_ms,
-        "speaker_first_audible_measured": False, "microphone_opened": False, "llm_called": False,
+        "speaker_first_audible_measured": False, "microphone_opened": False,
+        "llm_called": any("reply_stage" in row for row in rows),
+        **({
+            "model_residency_verified": False,
+            "llm_request_attempted": any(row.get("live_request_attempted", False) for row in rows),
+            "first_trial_tail_to_wav_received_ms": next((
+                row["reply_stage"]["command_tail_to_wav_received_ms"] for row in rows
+                if row["pass"] == 1 and row["fixture_id"] == 4 and "reply_stage" in row
+            ), None),
+            "later_trials_tail_to_wav_received_ms": metrics([
+                row["reply_stage"]["command_tail_to_wav_received_ms"] for row in rows
+                if (row["pass"], row["fixture_id"]) != (1, 4) and "reply_stage" in row
+            ]),
+        } if live_reply else {}),
         "false_wake_count": sum("false_wake" in row["failures"] for row in rows),
         "wake_miss_count": sum("wake_missing_or_not_armed" in row["failures"] for row in rows),
         "failed_trials": sum(bool(row["failures"]) for row in rows),
@@ -225,12 +344,14 @@ def main() -> int:
     parser.add_argument("--repeats", type=int, default=3, choices=range(1, 6), metavar="1..5")
     parser.add_argument("--after-approved-runtime-review", action="store_true",
                         help="Yalnız bağımsız çalışma zamanı ve ağ incelemesi tamamlandıktan sonra.")
+    parser.add_argument("--live-reply", action="store_true",
+                        help="Uyandırma ve tanımadan ilk doğrulanmış WAV teslimine kadar ölç.")
     args = parser.parse_args()
     if not args.after_approved_runtime_review:
         parser.error("Önce bağımsız çalışma zamanı ve ağ güvenliği incelemesi gerekli; hiçbir istek yapılmadı.")
     try:
         http = LoopbackClient(args.base, os.environ.get("AURA_API_BEARER_TOKEN", ""), timeout=20)
-        report = run(http, args.repeats)
+        report = run(http, args.repeats, live_reply=args.live_reply)
     except (BenchmarkError, OSError, ValueError, wave.Error, http.client.HTTPException) as exc:
         # Never echo third-party exceptions or audio/text content.
         print(str(exc) if isinstance(exc, BenchmarkError) else "Yerel akustik ölçüm tamamlanamadı.", file=sys.stderr)
