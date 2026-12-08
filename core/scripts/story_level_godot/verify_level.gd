@@ -51,6 +51,90 @@ func operate(play,body: AnimatableBody3D,target: float) -> bool:
     for _i in 26:await physics_frame
     return absf(body.rotation_degrees.y-target)<.001 and not is_instance_valid(play.moving_gate)
 
+func traverse(play, path: Array) -> bool:
+    if path.is_empty():return false
+    for i in range(1,path.size()):
+        var from:Vector3=play.room_point(path[i-1])
+        var to:Vector3=play.room_point(path[i])
+        var labels:=order([path[i-1],path[i]])
+        var id:="kapi-kanat-"+str(labels[0])+"-"+str(labels[1])
+        if play.gates.has(id):
+            var gate:AnimatableBody3D=play.gates[id]
+            if play.gate_is_locked(gate):return false
+            if absf(gate.rotation_degrees.y)<1.:
+                var axis:Vector3=gate.get_meta("aura_gate_direction")
+                var fixed:Vector3=gate.get_meta("aura_gate_center")
+                # If on the opening side, pause outside the actual sweep.
+                # Otherwise walk to the safe near face of the gate.
+                var approach:=fixed-axis*.84
+                if (from-fixed).dot(axis)>0.:approach=fixed+axis*1.58
+                if not await slide_towards(play,approach,99):
+                    return false
+                var angle:float=gate.get_meta("aura_gate_angle")
+                if not await operate(play,gate,angle):return false
+        if not await slide_towards(play,to,124):return false
+    return true
+
+func check_progression(play) -> bool:
+    var locks:Dictionary=play.index.get("kilitler",{})
+    if locks.is_empty():return true
+    if play.local_switches.size()!=locks.size() or play.signals.size()!=locks.size():return false
+    for id in locks:
+        var spec:Dictionary=locks[id]
+        var plate:MeshInstance3D=play.local_switches.get(id)
+        var gate:AnimatableBody3D=play.gates.get(spec["kapi"])
+        var raw:Array=spec["konum"]
+        var location:=Vector3(raw[0],raw[1],raw[2])
+        if not plate or plate.global_position.distance_to(location)>.001 or not gate or not play.gate_is_locked(gate):
+            return false
+        var fixed:Vector3=gate.get_meta("aura_gate_center")
+        var axis:Vector3=gate.get_meta("aura_gate_direction")
+        if not await settle(play,fixed-axis*.84):
+            return false
+        play.player_input=true
+        Input.action_press("aura_walk_kapi")
+        for _i in 5:await physics_frame
+        Input.action_release("aura_walk_kapi")
+        play.player_input=false
+        if is_instance_valid(play.moving_gate) or absf(gate.rotation_degrees.y)>.001:return false
+
+    # Start over from the true story start, then follow the verified witness
+    # without teleports. The plan's lock graph is not a physics shortcut.
+    play.respawn()
+    if not await settle(play,play.room_point(play.index["baslangic"])):return false
+    var witness:Dictionary=play.index["etkilesim_rotasi"]
+    for step in witness["adimlar"]:
+        if not await traverse(play,step["canlandir"]):return false
+        var spec:Dictionary=locks[step["kumanda"]]
+        var plate:MeshInstance3D=play.local_switches[step["kumanda"]]
+        var room:Vector3=play.room_point(spec["oda"])
+        var normal:=horizontal(plate.global_position-room).normalized()
+        if not await slide_towards(play,room+normal*1.20,75):return false
+        if play.switch_in_reach()!=step["kumanda"]:return false
+        play.player_input=true
+        Input.action_press("aura_walk_kumanda")
+        for _i in 4:await physics_frame
+        Input.action_release("aura_walk_kumanda")
+        play.player_input=false
+        var gate:AnimatableBody3D=play.gates[step["kapi"]]
+        var indicator:MeshInstance3D=play.signals[spec["isaret"]]
+        var lit:=indicator.get_surface_override_material(0) as StandardMaterial3D
+        if play.gate_is_locked(gate) or not lit or not lit.albedo_color.is_equal_approx(Color("#4DD39B")):
+            return false
+        if not await slide_towards(play,room,65):return false
+    if not await traverse(play,witness["varis"]) or not play.arrived:return false
+    play.respawn()
+    if play.activated_switches.size()!=locks.size():return false
+    # Restore the closed pose for subsequent independent open/close tests;
+    # normal R respawn preserves session-local unlocked switch state.
+    for gate:AnimatableBody3D in play.gates.values():
+        if absf(gate.rotation_degrees.y)<1.:continue
+        var fixed:Vector3=gate.get_meta("aura_gate_center")
+        var axis:Vector3=gate.get_meta("aura_gate_direction")
+        if not await settle(play,fixed-axis*.84) or not await operate(play,gate,0.):
+            return false
+    return true
+
 func verify() -> void:
     if FileAccess.file_exists("res://oyku-mekani.glb") or FileAccess.file_exists("res://build_level.gd"):
         fail("Doğrulama bağımsız paket kopyasında yapılmalı.");return
@@ -152,6 +236,8 @@ func verify() -> void:
 
     # Check every doorway from actual collision faces, not a second hand-made
     # list of walkable rectangles. Probe center, near jambs and the lintel.
+    if not await check_progression(play):
+        fail("Kilit kumandaları gerçek yürüyüşle açılıp varışa ulaşılmadı.");return
     var route_edges:=0
     var swung:=0
     var climbed:=0
@@ -412,9 +498,11 @@ func verify() -> void:
         fail("Bütün yükselen geçitler test edilmedi.");return
     if not play.arrived:
         fail("Varış denetimi gerçek yürüyüşte tetiklenmedi.");return
+    var lock_count:int=play.index.get("kilitler",{}).size()
     play.free()
     print("AURA_GODOT_OK · ",supports," zemin desteği, ",route_edges," fiziksel geçit, ",closed," kapalı ortak duvar; onaylı rota yüründü (",solids," katı yüzey).")
     print("AURA kot · ",climbed," geçitte iki yönlü fiziksel rampa yürüyüşü.")
+    print("AURA kilit · ",lock_count," fiziksel duvar kumandası, gerçek kilitli rota ve oturum içi durum.")
     print("AURA kapı · ",swung," gerçek menteşe, iki kapalı temas ve açık geçiş, yerel tuşla.")
     print("AURA tavan · ",ceilings," tavan, ",measured," düzenlenebilir levha; tepe açıklıkları ve görsel kesit doğrulandı.")
     print("AURA pencere · ",windows," ölçülen açıklık, ",expected_panes," saydam cam, bütün dış pencere duvarları yürüyüşe kapalı.")

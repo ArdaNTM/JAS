@@ -12,7 +12,7 @@ from build_story_game_assets_blender import parse_story
 from story_godot_export import glb_contents, read_bounded, run_godot, write_json
 from story_level_floorcraft import FINISH, floor_index
 from story_level_dressing import LIGHTS, dressing_geometry, dressing_index, read_dressing
-from story_level_plan import geometry, leaf_geometry, model_index, need, read_level
+from story_level_plan import geometry, interaction_route, leaf_geometry, model_index, need, read_level
 from story_costume_plan import SHA
 
 SUPPORT=Path(__file__).with_name("story_level_godot")
@@ -186,6 +186,8 @@ def main():
             for door in rooms.doors:print(f"{door.a} ↔ {door.b}: {door.width_cm} cm")
             for gate in rooms.swings:
                 print(f"Hareketli kapı: {gate.a} ↔ {gate.b}, {gate.toward} odasına açılır, {gate.finish}; başlangıçta kapalı.")
+            for step in (interaction_route(rooms)["adimlar"] if rooms.interlocks else []):
+                print("Kilit kumandası: "+" → ".join(step["canlandir"])+" · "+step["kapi"])
             print("Örnek rota: "+" → ".join(rooms.route))
             print("Öykü onay izi: "+digest(raw))
             print("Mekân onay izi: "+fingerprint)

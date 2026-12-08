@@ -1,8 +1,9 @@
+import LocalStoryLevelInterlock from "./LocalStoryLevelInterlock";
 import {useState} from "react";
-import {SWING_WIDTH_MAX,doorKey,elevationOf,riseBetween,type Door,type Level,type Room,type SwingDraft} from "../spatial/storyLevelDraft";
+import {SWING_WIDTH_MAX,doorKey,elevationOf,riseBetween,type Door,type InterlockDraft,type Level,type Room,type SwingDraft} from "../spatial/storyLevelDraft";
 
-export default function LocalStoryLevelGate({level,door,a,b,update}:{
-  level:Level;door:Door;a:Room;b:Room;update:(gates:readonly SwingDraft[])=>void;
+export default function LocalStoryLevelGate({level,door,a,b,update,updateLocks}:{
+  level:Level;door:Door;a:Room;b:Room;update:(gates:readonly SwingDraft[])=>void;updateLocks:(locks:readonly InterlockDraft[])=>void;
 }){
   const [open,setOpen]=useState(false);
   const gates=level.kanatlar??[];
@@ -43,6 +44,7 @@ export default function LocalStoryLevelGate({level,door,a,b,update}:{
             <option value="ahsap">Ahşap</option><option value="boyalimetal">Boyalı metal</option>
           </select></label>
           <button type="button" className="astral-pill" onClick={()=>put(null)}>Kapı kanadını kaldır</button>
+          <LocalStoryLevelInterlock level={level} gate={existing} update={updateLocks}/>
         </>}
     </>}
   </section>;

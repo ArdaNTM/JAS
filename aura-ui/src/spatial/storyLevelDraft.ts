@@ -15,7 +15,8 @@ export type CeilingDraft=Readonly<{oda:string;aciklik_cm:number;yuzey:"siva"|"ah
 export const CEILING_OPENINGS=[0,60,70,80,90,100,110,120,130,140,150,160] as const;
 export type SwingDraft=Readonly<{a:string;b:string;acilis:string;yuzey:"ahsap"|"boyalimetal"}>;
 export const SWING_WIDTH_MAX=130;
-export type Level = Readonly<{surum:1|2|3|4|5;kanatlar?:readonly SwingDraft[];pencereler?:readonly WindowDraft[];tavanlar?:readonly CeilingDraft[];odalar:readonly Room[];gecitler:readonly Door[];baslangic:string;varis:string}>;
+export type InterlockDraft=Readonly<{a:string;b:string;kumanda_oda:string;cephe:Wall}>;
+export type Level = Readonly<{surum:1|2|3|4|5|6;kilitler?:readonly InterlockDraft[];kanatlar?:readonly SwingDraft[];pencereler?:readonly WindowDraft[];tavanlar?:readonly CeilingDraft[];odalar:readonly Room[];gecitler:readonly Door[];baslangic:string;varis:string}>;
 export type LevelStory = Readonly<{title:string;sites: readonly {id:string;label:string}[]}>;
 type Row=Record<string,unknown>;
 
@@ -97,9 +98,9 @@ export function routes(level:Level) {
 }
 export function validateLevel(data:unknown,story:LevelStory):Level{
   const plan=row(data);
-  if(plan.surum!==1&&plan.surum!==2&&plan.surum!==3&&plan.surum!==4&&plan.surum!==5)throw invalid();
+  if(plan.surum!==1&&plan.surum!==2&&plan.surum!==3&&plan.surum!==4&&plan.surum!==5&&plan.surum!==6)throw invalid();
   const version=plan.surum;
-  const fields=["surum","odalar","gecitler","baslangic","varis",...(version>=3?["pencereler"]:[]),...(version>=4?["tavanlar"]:[]),...(version===5?["kanatlar"]:[])];
+  const fields=["surum","odalar","gecitler","baslangic","varis",...(version>=3?["pencereler"]:[]),...(version>=4?["tavanlar"]:[]),...(version>=5?["kanatlar"]:[]),...(version===6?["kilitler"]:[])];
   if(!same(plan,fields))throw invalid();
   if(!Array.isArray(plan.odalar)||plan.odalar.length<2||plan.odalar.length>16)throw Error("2–16 özgün oda tanımla.");
   const raised=version>=2;
@@ -174,10 +175,10 @@ export function validateLevel(data:unknown,story:LevelStory):Level{
     return {oda,aciklik_cm:aciklik_cm as number,yuzey};
   });
   const withRoofs={...withWindows,tavanlar:ceilings.sort((a,b)=>a.oda<b.oda?-1:1)};
-  if(version!==5)return withRoofs;
+  if(version<5)return withRoofs;
   if(!Array.isArray(plan.kanatlar)||plan.kanatlar.length>12)throw Error("En fazla 12 hareketli kapı kanadı seç.");
   const linked=new Map(doors.map(d=>[doorKey(d.a,d.b),d]));
-  const usedDoors=new Set<string>(), landing=new Set<string>();
+  const usedDoors=new Set<string>(), landing=new Set<string>(), gateNames=new Set<string>();
   const gates=plan.kanatlar.map((value:unknown):SwingDraft=>{
     const gate=row(value);
     if(!same(gate,["a","b","acilis","yuzey"]))throw Error("Kapı kanadı iki oda, açılış yönü ve yüzey alır.");
@@ -189,10 +190,57 @@ export function validateLevel(data:unknown,story:LevelStory):Level{
     if((byId.get(a)?.kot_cm!==byId.get(b)?.kot_cm)||door.genislik_cm>SWING_WIDTH_MAX)
       throw Error("Hareketli kapı yalnız aynı kottaki 95–130 cm geçide sığar.");
     if(uphill.has(acilis)||landing.has(acilis))throw Error("Kanadın açıldığı odada yükselen rampa veya ikinci hareketli kanat olamaz.");
+    const stable=door.a+"-"+door.b;
+    if(gateNames.has(stable))throw Error("Kapı kimlikleri birleşince çakışıyor; oda kimliğini değiştir.");
+    gateNames.add(stable);
     usedDoors.add(key);landing.add(acilis);
     return {a:door.a,b:door.b,acilis,yuzey};
   });
-  return {...withRoofs,kanatlar:gates.sort((a,b)=>doorKey(a.a,a.b)<doorKey(b.a,b.b)?-1:1)};
+  const withGates={...withRoofs,kanatlar:gates.sort((a,b)=>doorKey(a.a,a.b)<doorKey(b.a,b.b)?-1:1)};
+  if(version!==6)return withGates;
+  if(!Array.isArray(plan.kilitler)||plan.kilitler.length>8)throw Error("En fazla sekiz kapı kilidi ve kumanda seç.");
+  const locked=new Set<string>(), panels=new Set<string>();
+  const locks=plan.kilitler.map((value:unknown):InterlockDraft=>{
+    const lock=row(value);
+    if(!same(lock,["a","b","kumanda_oda","cephe"]))throw Error("Kilit iki kapı odası, kumanda odası ve duvar alır.");
+    const {a,b,kumanda_oda,cephe}=lock;
+    if(!validId(a)||!validId(b)||!validId(kumanda_oda)||typeof cephe!=="string"||!Object.hasOwn(WALLS,cephe))
+      throw Error("Kilit kumandası için bilinen oda ve duvarı seç.");
+    const key=doorKey(a,b), side=cephe as Wall, station=byId.get(kumanda_oda);
+    if(!usedDoors.has(key)||locked.has(key))throw Error("Kilit yalnız mevcut, yinelenmemiş hareketli kapıya bağlanır.");
+    const panelKey=kumanda_oda+":"+side;
+    if(!station||!panelWallFree(withGates,station,side)||panels.has(panelKey))
+      throw Error("Kumanda yalnız geçitsiz, penceresiz boş duvara yerleşir.");
+    locked.add(key);panels.add(panelKey);
+    return {a:a<b?a:b,b:a<b?b:a,kumanda_oda,cephe:side};
+  }).sort((a,b)=>doorKey(a.a,a.b)<doorKey(b.a,b.b)?-1:1);
+  const completed={...withGates,kilitler:locks};
+  if(interactionOrder(completed)===null)throw Error("Kumandaların hepsine sırayla ulaşılamıyor; kapalı kilit zincirini değiştir.");
+  return completed;
+}
+export function panelWallFree(level:Level,room:Room,wall:Wall) {
+  const [dx,dy]=WALLS[wall];
+  const mate=at(level.odalar,room.x+dx,room.y+dy);
+  return !level.pencereler?.some(window=>window.oda===room.id&&window.cephe===wall)&&
+    (!mate||!level.gecitler.some(door=>doorKey(door.a,door.b)===doorKey(room.id,mate.id)));
+}
+export function interactionOrder(level:Level):InterlockDraft[]|null {
+  const blocked=new Map((level.kilitler??[]).map(row=>[doorKey(row.a,row.b),row]));
+  const steps:InterlockDraft[]=[];
+  let current=level.baslangic;
+  while(blocked.size){
+    const reached=new Set([current]),queue=[current];
+    for(let i=0;i<queue.length;i++)for(const passage of level.gecitler){
+      if(blocked.has(doorKey(passage.a,passage.b)))continue;
+      const next=passage.a===queue[i]?passage.b:passage.b===queue[i]?passage.a:"";
+      if(next&&!reached.has(next)){reached.add(next);queue.push(next);}
+    }
+    const match=[...blocked.entries()].sort(([a],[b])=>a<b?-1:1).find(([,row])=>reached.has(row.kumanda_oda));
+    if(!match)return null;
+    const [key,step]=match;
+    steps.push(step);blocked.delete(key);current=step.kumanda_oda;
+  }
+  return steps;
 }
 export function readLevelDraft(bytes:ArrayBuffer,story:LevelStory){return validateLevel(readExactLevelJson(bytes,LEVEL_MAX),story);}
 

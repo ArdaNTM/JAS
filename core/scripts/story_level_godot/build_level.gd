@@ -63,7 +63,7 @@ func build() -> void:
     stage.add_child(source)
     source.name="Düzenlenebilir geometri"
     own(source,stage)
-    var counts := {"duvar":0,"zemin":0,"esik":0,"esya":0,"armatur":0,"kaplama":0,"rampa":0,"pencere-cerceve":0,"pencere-cam":0,"tavan":0,"kapi-kanat":0}
+    var counts := {"duvar":0,"zemin":0,"esik":0,"esya":0,"armatur":0,"kaplama":0,"rampa":0,"pencere-cerceve":0,"pencere-cam":0,"tavan":0,"kapi-kanat":0,"kilit-panel":0,"kilit-sinyal":0}
     var unique := {}
     for child in source.find_children("*","MeshInstance3D",true,false):
         var obj := child as MeshInstance3D
@@ -113,6 +113,12 @@ func build() -> void:
         collision.shape=shape
         solid.add_child(collision)
         collision.owner=stage
+    var interlocks:Dictionary=index.get("kilitler",{})
+    if counts["kilit-panel"]!=interlocks.size() or counts["kilit-sinyal"]!=interlocks.size():
+        fail("Onaylı kilit kumandaları veya durum ışıkları eksik.");return
+    for id in interlocks:
+        if not unique.has(id) or not unique.has(interlocks[id]["isaret"]) or not unique.has(interlocks[id]["kapi"]):
+            fail("Kumanda, ışık ve bağlı hareketli kapı aynı pakette bulunmalı.");return
     if counts["kapi-kanat"]!=index.get("kanatlar",{}).size():
         fail("Onaylı hareketli kapı kanadı eksik.");return
     var roof_panels:=0

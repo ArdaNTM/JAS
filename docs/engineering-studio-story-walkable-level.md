@@ -138,3 +138,19 @@ konumunda taşır. Godot sahnesi bu ağdan hareketli çarpışma gövdesini
 oluşturur. **F** ile yakındaki kanadı aç veya kapat. Karakter eşikte ya da
 açılış alanındaysa önce biraz geri çekil; kanat hareket ederken yürüme kısa
 süre durur. Kilit, kapı kırılması veya haricî giriş sistemi yoktur.
+
+### Birbirine bağlı kapı kilitleri ve duvar kumandaları
+
+Hareketli kapıda **Kilit kumandasını düzenle**. Kumandaya bir oda ve
+geçitsiz, penceresiz bir duvar seç. Önceden kilitli kapıyı geçmeden
+kumandaya erişmek gerekir. Birden çok kilitte yerel inceleme, gerçekten
+çözülebilen kumanda sırasını gösterir; kendi arkasında kalan veya kapalı
+döngü yapan kumandalar üretilemez. Oda başına uygun boş duvarlar seçilebilir,
+bir duvara bir kumanda ve sahne başına en fazla sekiz kilit eklenir.
+
+Godot sahnesinde yakındaki duvar kumandası için **G**, kapı için **F**.
+Kumandaya basmadan kapı açılamaz; basınca turuncu gösterge yeşile döner.
+**R** ile başladığın yere döndüğünde kumandalar açık kalır. Bu ilerleme
+yalnız o yerel oyun oturumuna aittir ve başka dosyaya, AURA belleğine ya da
+ağa yazılmaz. Blender/GLB kapı ve duvar parçalarını içerir; etkileşim
+Godot paketinde çalışır.

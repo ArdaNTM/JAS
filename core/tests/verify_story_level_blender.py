@@ -64,6 +64,14 @@ def check(index, source):
             assert len(obj.data.materials)==1
             if source:topology(obj)
     by_id={r["id"]:r for r in index["odalar"]}
+    for key,lock in index.get("kilitler",{}).items():
+        plate=geom[key]; signal=geom[lock["isaret"]]
+        px,pz,py=lock["konum"]
+        assert plate.get("aura_level_kind")=="kilit-panel" and not plate.get("aura_level_collision")
+        assert signal.get("aura_level_kind")=="kilit-sinyal" and not signal.get("aura_level_collision")
+        assert (plate.location-Vector((px,-py,pz))).length<.00015
+        assert .05<(plate.location-signal.location).length<.08
+        assert signal.data.materials[0].diffuse_color[0]>signal.data.materials[0].diffuse_color[1]
     leaves=[]
     for key,gate in index.get("kanatlar",{}).items():
         obj=geom[key];leaves.append(obj)
@@ -231,5 +239,5 @@ if __name__=="__main__":
     portable=check(index,source=False)
     assert native==portable
     rooms,sealed,apertures=portable
-    print(f"PASS Blender/GLB: {rooms} walking floors, {sealed} closed common walls, exact clear door widths {apertures} cm, {len(index.get('rampalar',{}))} physical ramp slopes, {len(index.get('pencereler',[]))} physical window openings, {len(index.get('tavanlar',[]))} physical ceilings, {len(index.get('kanatlar',{}))} physical hinged leaves.")
+    print(f"PASS Blender/GLB: {rooms} walking floors, {sealed} closed common walls, exact clear door widths {apertures} cm, {len(index.get('rampalar',{}))} physical ramp slopes, {len(index.get('pencereler',[]))} physical window openings, {len(index.get('tavanlar',[]))} physical ceilings, {len(index.get('kanatlar',{}))} physical hinged leaves, {len(index.get('kilitler',{}))} linked switches.")
     if options:render(root,options[0])

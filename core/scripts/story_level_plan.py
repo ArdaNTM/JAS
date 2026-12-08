@@ -77,6 +77,23 @@ class Swing:
 
 
 @dataclass(frozen=True)
+class Interlock:
+    a:str
+    b:str
+    room:str
+    side:str
+
+    @property
+    def gate(self):return "kapi-kanat-"+self.a+"-"+self.b
+
+    @property
+    def panel(self):return "kilit-panel-"+self.a+"-"+self.b
+
+    @property
+    def indicator(self):return "kilit-sinyal-"+self.a+"-"+self.b
+
+
+@dataclass(frozen=True)
 class Level:
     rooms:tuple[Room,...]
     doors:tuple[Door,...]
@@ -86,6 +103,7 @@ class Level:
     windows:tuple[Window,...]=()
     ceilings:tuple[Ceiling,...]=()
     swings:tuple[Swing,...]=()
+    interlocks:tuple[Interlock,...]=()
 
 
 @dataclass(frozen=True)
@@ -145,12 +163,13 @@ def parse_level(raw, locations):
         job=decode(raw)
     except ValueError as exc:
         raise ValueError(str(exc).replace("Kıyafet","Mekân")) from None
-    need(type(job) is dict and type(job.get("surum")) is int and job["surum"] in {1,2,3,4,5},
-         "Mekân planı 1–5 arası desteklenen bir sürümde olmalı.")
+    need(type(job) is dict and type(job.get("surum")) is int and job["surum"] in {1,2,3,4,5,6},
+         "Mekân planı 1–6 arası desteklenen bir sürümde olmalı.")
     openings=job["surum"]>=3
     roofs=job["surum"]>=4
-    gates=job["surum"]==5
-    allowed=FIELDS|({"pencereler"} if openings else set())|({"tavanlar"} if roofs else set())|({"kanatlar"} if gates else set())
+    gates=job["surum"]>=5
+    puzzles=job["surum"]==6
+    allowed=FIELDS|({"pencereler"} if openings else set())|({"tavanlar"} if roofs else set())|({"kanatlar"} if gates else set())|({"kilitler"} if puzzles else set())
     need(set(job)==allowed,"Mekân planında bilinmeyen alan var.")
     raised=job["surum"]>=2
     rows=job["odalar"]
@@ -237,6 +256,7 @@ def parse_level(raw, locations):
             ceilings[room]=Ceiling(room,width,finish)
     swings={}
     targets=set()
+    gate_names=set()
     if gates:
         choices=job["kanatlar"]
         need(type(choices) is list and len(choices)<=12,"En fazla 12 hareketli kapı kanadı seç.")
@@ -254,11 +274,39 @@ def parse_level(raw, locations):
                  "Hareketli kapı yalnız aynı kottaki 95–130 cm geçide sığar.")
             need(target not in uphill and target not in targets,
                  "Kanadın açıldığı odada yükselen rampa veya ikinci hareketli kanat olamaz.")
+            stable="-".join(pair)
+            need(stable not in gate_names,"Kapı kimlikleri birleşince çakışıyor; oda kimliğini değiştir.")
+            gate_names.add(stable)
             targets.add(target)
             swings[pair]=Swing(*pair,target,finish)
-    return Level(tuple(found[k] for k in sorted(found)),tuple(links[k] for k in sorted(links)),start,goal,
+    interlocks={}
+    if puzzles:
+        choices=job["kilitler"]
+        need(type(choices) is list and len(choices)<=8,"En fazla sekiz kapı kilidi ve kumanda seç.")
+        panels=set()
+        window_walls={(w.room,w.side) for w in windows.values()}
+        by_cell={(r.x,r.y):r.id for r in found.values()}
+        for choice in choices:
+            fields={"a","b","kumanda_oda","cephe"}
+            need(type(choice) is dict and set(choice)==fields,"Kilit iki kapı odası, kumanda odası ve duvar alır.")
+            a,b,room,side=(choice[k] for k in ("a","b","kumanda_oda","cephe"))
+            need(all(type(v) is str for v in (a,b,room,side)) and room in found and side in WALL_DIRECTIONS,
+                 "Kilit kumandası için bilinen oda ve duvarı seç.")
+            pair=tuple(sorted((a,b)))
+            need(pair in swings and pair not in interlocks,"Kilit yalnız mevcut, yinelenmemiş hareketli kapıya bağlanır.")
+            dx,dy=WALL_DIRECTIONS[side]
+            station=found[room]
+            other=by_cell.get((station.x+dx,station.y+dy))
+            need((room,side) not in panels and (room,side) not in window_walls and
+                 (other is None or tuple(sorted((room,other))) not in links),
+                 "Kumanda yalnız geçitsiz, penceresiz boş duvara yerleşir.")
+            panels.add((room,side))
+            interlocks[pair]=Interlock(*pair,room,side)
+    model=Level(tuple(found[k] for k in sorted(found)),tuple(links[k] for k in sorted(links)),start,goal,
                  tuple(reversed(route)),tuple(windows[k] for k in sorted(windows)),tuple(ceilings[k] for k in sorted(ceilings)),
-                 tuple(swings[k] for k in sorted(swings)))
+                 tuple(swings[k] for k in sorted(swings)),tuple(interlocks[k] for k in sorted(interlocks)))
+    if model.interlocks:interaction_route(model)
+    return model
 
 
 def read_level(path:Path, locations, *, approved_sha=None):
@@ -322,6 +370,60 @@ def leaf_geometry(level):
                    local,wall,(direction*dx,direction*dy),-90*direction,"kanat-"+gate.finish,span,gate)
 
 
+def interaction_route(level):
+    """Plan a deterministic witness without walking through any locked edge."""
+    unresolved={(lock.a,lock.b):lock for lock in level.interlocks}
+    current=level.start
+    march=[]
+
+    def reachable(origin):
+        graph={r.id:set() for r in level.rooms}
+        for door in level.doors:
+            if (door.a,door.b) not in unresolved:
+                graph[door.a].add(door.b)
+                graph[door.b].add(door.a)
+        queue=deque([origin])
+        parents={origin:None}
+        while queue:
+            node=queue.popleft()
+            for other in sorted(graph[node]):
+                if other not in parents:
+                    parents[other]=node
+                    queue.append(other)
+        return parents
+
+    def path(parents,goal):
+        traced=[]
+        while goal is not None:
+            traced.append(goal)
+            goal=parents[goal]
+        return list(reversed(traced))
+
+    while unresolved:
+        parents=reachable(current)
+        found=next(((key,lock) for key,lock in sorted(unresolved.items()) if lock.room in parents),None)
+        need(found is not None,"Kumandaların hepsine sırayla ulaşılamıyor; kapalı kilit zincirini değiştir.")
+        key,lock=found
+        march.append({"kumanda":lock.panel,"canlandir":path(parents,lock.room),"kapi":lock.gate})
+        current=lock.room
+        del unresolved[key]
+    return {"adimlar":march,"varis":path(reachable(current),level.goal)}
+
+
+def panel_geometry(level):
+    by_id={r.id:r for r in level.rooms}
+    for lock in level.interlocks:
+        room=by_id[lock.room]
+        dx,dy=WALL_DIRECTIONS[lock.side]
+        x,y,z=point(room)
+        # Mounted on the inner face of a solid wall; the face projects
+        # only 7 cm into the room and doesn't change its collision hull.
+        x+=dx*1.865;y+=dy*1.865
+        yield lock,Block(lock.panel,"kilit-panel",(x,y,z+1.32),(.09,.27,.34) if dx else (.27,.09,.34),"kilit-panel")
+        x-=dx*.050;y-=dy*.050
+        yield lock,Block(lock.indicator,"kilit-sinyal",(x,y,z+1.36),(.02,.104,.085) if dx else (.104,.02,.085),"kilit-sinyal")
+
+
 def ceiling_geometry(room, ceiling):
     """Emit a solid slab or four fitted, non-overlapping cutout panels."""
     x,y,z=point(room)
@@ -358,6 +460,7 @@ def geometry(level):
                     (WALL_WIDTH,WALL_WIDTH,top-low),"kose")
     yield from ramps(level)
     yield from leaf_geometry(level)
+    for _, piece in panel_geometry(level):yield piece
     ceilings={c.room:c for c in level.ceilings}
     for room in level.rooms:
         if room.id in ceilings:yield from ceiling_geometry(room,ceilings[room.id])
@@ -428,6 +531,10 @@ def model_index(level, locations):
         "baslangic":level.start,"varis":level.goal,"ornek_rota":list(level.route),
         "duvar_yuksekligi":WALL_HEIGHT,"gecit_yuksekligi":DOOR_HEIGHT,"oda_genisligi":ROOM_SIZE,
         "parca_sayisi":sum(1 for _ in geometry(level)),
+        "kilitler":{lock.panel:{"kapi":lock.gate,"oda":lock.room,"isaret":lock.indicator,
+                         "konum":[piece.center[0],piece.center[2],-piece.center[1]]}
+                    for lock,piece in panel_geometry(level) if piece.id==lock.panel},
+        "etkilesim_rotasi":interaction_route(level) if level.interlocks else {},
         "kanatlar":{leaf.id:{"a":leaf.spec.a,"b":leaf.spec.b,"acilis":leaf.spec.toward,"yon":leaf.rotation,
             "mentese":[leaf.hinge[0],leaf.hinge[2],-leaf.hinge[1]],"esik":[leaf.center[0],leaf.center[2],-leaf.center[1]],
             "yon_vektor":[leaf.toward[0],0,-leaf.toward[1]],"genislik":leaf.width,
