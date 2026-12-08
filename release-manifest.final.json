@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T12:13:46.392377+00:00",
-  "git_commit": "2b8f9dcc75cc13343d47dda5c753056921cf9040",
+  "generated_at": "2026-12-08T12:43:04.945789+00:00",
+  "git_commit": "b09008bcb82b0430eac55379043c74297298c62a",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:8d1f9a5d099d002b136d505529dbd89a020de0e2ce25054dd2784db115f848e1",
-  "file_count": 817,
+  "release_digest": "sha256:13efab0fd3e36bf4e2c98c28449e29700d2a9c17138acc57d9c3df873e728a66",
+  "file_count": 823,
   "files": [
     {
       "path": ".gitattributes",
@@ -530,7 +530,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "642f9a938cd8fff4da115b16cb75b6f13d54669f8080b7b15914b88556323a4f"
+      "sha256": "573890c06f75678402466d19baf83304e385c5efa108ba39c76bfab10acadf76"
     },
     {
       "path": "aura-ui/src/components/LocalLampProject.tsx",
@@ -603,6 +603,10 @@
     {
       "path": "aura-ui/src/components/LocalStackedShelf.tsx",
       "sha256": "ed816ae5ccec49db3dc1e8db5a796d2aaeb75e181ad50dbb178480f74bf74a9a"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryMotionAuthoring.tsx",
+      "sha256": "cef24f46e4b9661dcbc0e4117d277727ea855bf6dedc5ad4b847092ded2a8131"
     },
     {
       "path": "aura-ui/src/components/LocalStoryPackageReview.tsx",
@@ -1077,6 +1081,10 @@
       "sha256": "dac42da8ef755b22719ced126bdc73c4370c666c190a901f585c1e085f372551"
     },
     {
+      "path": "aura-ui/src/spatial/localStoryMotionEditorDocument.ts",
+      "sha256": "d019671b0023f16c608af2d5d181aa96d668e68c9c7431466ad33cda7f7918b8"
+    },
+    {
       "path": "aura-ui/src/spatial/localStoryPackage.ts",
       "sha256": "50976d6f1d4b4e8f0ea0a325d53754dabe8cfa076dfd9c4d40d9154972b47db5"
     },
@@ -1438,7 +1446,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "874f6742c079fe8b6f550429add20af8e71321a14cf99b0e7af13dcee688a645"
+      "sha256": "eb8e7a13115ef82d8cd28e9ef05d0ab350fb20e31e5b6521a7158a50b6953d09"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -3203,6 +3211,22 @@
     {
       "path": "core/tools/story-garden-editor/viewer.js",
       "sha256": "a2342082c2e619f551e7429a132abb61f6036f890dc3dd5d5cdfc9213a610ced"
+    },
+    {
+      "path": "core/tools/story-motion-editor/index.html",
+      "sha256": "098473d93c9988710a04707d1d9c61261bf34a2a8d2e40fd157c380d7081c2dd"
+    },
+    {
+      "path": "core/tools/story-motion-editor/motion.css",
+      "sha256": "c5c181d9dd87c27b07c504edc408d7a9aa2183330e4c6ef64b9732011ddc172f"
+    },
+    {
+      "path": "core/tools/story-motion-editor/motion.js",
+      "sha256": "dc71fe2775ecf3b029ab28eb59a6e402aacfe026b36e7647a40d3281ee535d40"
+    },
+    {
+      "path": "core/tools/story-motion-editor/test-motion.cjs",
+      "sha256": "540263541db374a9cc9fda8ed3e6f6a28b8c1f013d193c36541e71e1425076d2"
     },
     {
       "path": "core/uv.lock",
