@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { canRestoreCaptureFocus } from "./astralCaptureReturnFocus.ts";
 
 /** One persistent button for keyboard and touch, mounted only during a live/starting session. */
 export default function AstralCaptureStop({ active, onStop }: { active: boolean; onStop: () => void }) {
   const anchor = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const previous = useRef<HTMLElement | null>(null);
   const [floating, setFloating] = useState(false);
   useEffect(() => {
     const element = anchor.current;
@@ -43,9 +45,27 @@ export default function AstralCaptureStop({ active, onStop }: { active: boolean;
       viewport?.removeEventListener("scroll", update);
     };
   }, []);
+  function stop(event: MouseEvent<HTMLButtonElement>) {
+    const where = event.currentTarget.ownerDocument;
+    const source = previous.current;
+    const restore = event.isTrusted && where.activeElement === event.currentTarget && !where.querySelector("dialog[open]");
+    onStop();
+    if (!restore || where.querySelector("dialog[open]")
+      || (where.activeElement !== event.currentTarget && where.activeElement !== where.body)) return;
+    const viewport = where.defaultView?.visualViewport;
+    if (canRestoreCaptureFocus(source, {
+      left: viewport?.offsetLeft ?? 0, top: viewport?.offsetTop ?? 0,
+      width: viewport?.width ?? where.documentElement.clientWidth,
+      height: viewport?.height ?? where.documentElement.clientHeight,
+    })) source?.focus({ preventScroll: true });
+  }
   const label = active ? "Mikrofonu kapat" : "Başlatmayı iptal et";
   return <span ref={anchor} className="astral-capture-anchor" data-floating={floating}>
     <span className="astral-pill astral-capture-reservation" aria-hidden="true">{label}</span>
-    <button ref={button} type="button" className="astral-pill astral-capture-stop" onClick={onStop}>{label}</button>
+    <button ref={button} type="button" className="astral-pill astral-capture-stop"
+      onFocus={event => {
+        previous.current = event.relatedTarget instanceof HTMLElement ? event.relatedTarget : null;
+      }}
+      onClick={stop}>{label}</button>
   </span>;
 }

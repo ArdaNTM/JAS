@@ -212,8 +212,12 @@ try {
   await writer.getByRole("button", { name: "Görev / 3B", exact: true }).tap();
   const taskDraft = writer.getByRole("textbox", { name: "AURA görev taslağı" });
   await taskDraft.fill("Yerel 3B deneme taslağı");
+  await taskDraft.evaluate(el => el.setSelectionRange(5, 11));
   await stopFromHome.evaluate(el => { el.focus({ preventScroll: true }); window.originalStop = el; });
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  // Keep the draft in view so it remains a valid focus target even in short landscape.
+  await taskDraft.evaluate(el => {
+    window.scrollBy(0, el.getBoundingClientRect().top - window.innerHeight * .42);
+  });
   await page.waitForFunction(() => window.scrollY > 100);
   await page.locator('.astral-capture-anchor[data-floating="true"]').waitFor();
   assert.equal(await stopFromHome.count(), 1);
@@ -233,6 +237,10 @@ try {
   assert.equal(await stopFromHome.count(), 0);
   assert.equal(await page.evaluate(() => window.syntheticReleaseCount), 1);
   assert.equal(await taskDraft.inputValue(), "Yerel 3B deneme taslağı");
+  const restored = await taskDraft.evaluate(el => ({ focused:document.activeElement === el,
+    selection:[el.selectionStart,el.selectionEnd], active:document.activeElement?.tagName }));
+  assert.equal(restored.focused, true, "stopping from the open draft dropped focus to " + restored.active);
+  assert.deepEqual(restored.selection, [5,11]);
   assert.equal(pcmFrames.length, 4);
   assert.ok(requests.some(req => req.startsWith("DELETE /api/speech/sessions/")));
   const openReviewSettings = async () => {
@@ -260,6 +268,16 @@ try {
   await voice.getByRole("button", { name: "Kapat", exact: true }).tap();
   assert.equal(await page.locator(".astral-capture-stop").count(), 0);
   assert.equal(await page.evaluate(() => window.syntheticCaptureCount), 1);
+  startReply = "ready";
+  await openReviewSettings();
+  await start.tap();
+  await voice.getByRole("button", { name: "OTURUMU KAPAT" }).waitFor();
+  await voice.getByRole("button", { name: "Kapat", exact: true }).tap();
+  await taskDraft.focus();
+  await stopFromHome.evaluate(el => el.click()); // Untrusted stop must not claim ownership of focus.
+  await stopFromHome.waitFor({ state:"detached" });
+  assert.equal(await taskDraft.evaluate(el => document.activeElement === el), true);
+  assert.equal(await page.evaluate(() => window.syntheticReleaseCount), 2);
   assert.ok(!requests.some(req => req.includes("/assistant/respond") || req.includes("/tasks/plan")));
   assert.deepEqual(errors, []);
   console.log(`PASS acoustic wake boundary at ${width}px`);

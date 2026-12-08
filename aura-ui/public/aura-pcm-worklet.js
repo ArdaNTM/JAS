@@ -42,9 +42,10 @@ class AuraPCMProcessor extends AudioWorkletProcessor {
         // Use the audio sample clock, not renderer animation ticks. Quiet
         // samples ride on the same final block, so nothing can overtake it.
         const end = this.speechBlocks > 0 && this.quietBlocks >= (this.speechBlocks > 18 ? 7 : 5);
+        const quietTailMs = end ? this.quietBlocks * 100 : null;
         if (end) this.speechBlocks = this.quietBlocks = 0;
         const frames = this.samples.buffer;
-        this.port.postMessage({ frames, end }, [frames]);
+        this.port.postMessage(end ? { frames, end, quietTailMs } : { frames, end }, [frames]);
         this.samples = new Float32Array(1600);
         this.position = 0;
         this.sumSquares = 0;

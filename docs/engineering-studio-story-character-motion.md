@@ -62,3 +62,27 @@ izleri geçersiz kılar. İndirme ve iz almak üretim onayı değildir; yukarıd
 yerel komut satırı iki izi de ayrıca kontrol eder. Dosya seçimi ve
 inceleme tarayıcıda kalır. Panel kapandığında taslak saklanmaz. Eğriler
 bir 3B model ya da fizik simülasyonu değildir.
+
+## Gerçek 3B pozları karşılaştır
+
+Hareket planını ürettikten sonra, aynı öykü klasörünün **manifest.json** dosya
+izini al. Onayladığın hareket dosyasıyla ve bu iki izle Blender'da gerçek
+GLB ana karelerinden ayrı, salt görsel bir inceleme paketi üret:
+
+    python core/scripts/story_motion_deck.py --paket kendi-sahnem --paket-izi PAKET_MANIFEST_SHA256 --hareket-plani hareket.json --hareket-onayi HAREKET_IZI --cikti kendi-hareket-karelerim
+
+Bu komut seçili karakterin iskelet klibini GLB'den içe aktarır. Klip
+süresini ve her ana karedeki onaylı eklem açılarını kontrol eder; ışığı ve
+kamerayı sabit tutarak 400 × 460 PNG kareleri yazar. Ölçülen çerçeve bütün
+pozları kapsar. Onaylı GLB'nin baytları Blender'a verilmeden önce dondurulur;
+kaynak paket, .blend ve GLB değişmez. Harici kaynak veya gömülü görsel
+isteyen GLB kabul edilmez. Kullanmaya hazır genel GLB oynatıcı değildir.
+
+AURA'da **Görüntü stüdyosu → Kare incelemesini aç**. Kaynak öykü bildirimi
+`manifest.json`, üretilen `hareket-kareleri.json` ve PNG karelerini seç.
+Eşleşen dosya izleri dışında hiçbir kare gösterilmez. Kaydırıcıyla ana
+karelere geçebilir, seçilen pozu ilk pozla yan yana karşılaştırabilirsin.
+Kare incelemesi yereldir; Blender çalıştırmaz veya dosya kaydetmez. Buradaki
+izler tutarlılık kontrolüdür, bir imza veya yeni üretim onayı değildir.
+Aradaki kareleri oynatmak veya animasyonu düzenlemek için Godot/Blender
+çıktısını aç.

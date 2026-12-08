@@ -17,7 +17,7 @@ type AuraJarvisBridgeProps = {
     errorMessage?: string,
     degraded?: boolean,
   ) => void;
-  speakThroughSession?: (text: string, onDispatch?: () => void, expectedSessionId?: string) => Promise<boolean>;
+  speakThroughSession?: (text: string, onDispatch?: () => void, expectedSessionId?: string, onScheduled?: () => void) => Promise<boolean>;
   stopSessionSpeech?: (expectedSessionId?: string) => Promise<void>;
   replyProbe?: ConversationReplyProbe;
   onReplyTiming?: (probe: ConversationReplyProbe, timing: ConversationReplyTiming | null) => void;
@@ -55,7 +55,7 @@ export default function AuraJarvisBridge({
     let cancelled = false;
     const playback = new OrderedAudioPlayback();
     const replyTiming = conversationOnly && replyProbe && onReplyTiming
-      ? observeConversationReply(replyProbe.acceptedAt, () => performance.now(), timing => onReplyTiming(replyProbe, timing))
+      ? observeConversationReply(replyProbe.acceptedAt, () => performance.now(), timing => onReplyTiming(replyProbe, timing), replyProbe.acousticCapture)
       : null;
     const bargeIn = () => {
       cancelled = true;
@@ -76,7 +76,8 @@ export default function AuraJarvisBridge({
       if (sessionActive && speakThroughSession) {
         const accepted = await speakThroughSession(segment, () => {
           if (speechEnabled()) replyTiming?.dispatch();
-        }, replyProbe?.sessionId ?? speechSessionId ?? undefined);
+        }, replyProbe?.sessionId ?? speechSessionId ?? undefined, replyProbe?.acousticCapture
+          ? () => { if (speechEnabled()) replyTiming?.browserScheduled(); } : undefined);
         if (!speechEnabled()) return;
         if (!accepted) throw new Error("Ses oturumu bu yanıtı oynatamadı.");
         replyTiming?.confirmSpeech();

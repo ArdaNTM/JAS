@@ -90,7 +90,7 @@ import { useAuraVoice } from "./voice/useAuraVoice";
 import { useContinuousAuraVoice } from "./voice/useContinuousAuraVoice";
 import { useFullDuplexAura } from "./voice/useFullDuplexAura";
 import FullDuplexPanel from "./FullDuplexPanel";
-import type { ConversationReplyProbe, ConversationReplyTiming } from "./voice/conversationReplyTiming";
+import type { AcousticReplyCapture, ConversationReplyProbe, ConversationReplyTiming } from "./voice/conversationReplyTiming";
 import AuraJarvisBridge from "./AuraJarvisBridge";
 import { useTaskEvents } from "./hooks/useTaskEvents";
 import { useEventAnnouncements } from "./voice/useEventAnnouncements";
@@ -437,8 +437,9 @@ export default function App() {
   const continuousVoice = useContinuousAuraVoice((directive) => stageTranscript(directive, "continuous"));
 
   const fullDuplex = useFullDuplexAura(
-    (directive, liveConversation, source) => {
-      if (source === "acoustic") return sendConversation(directive, "live", true);
+    (directive, liveConversation, source, capture) => {
+      if (source === "acoustic") return capture ? sendConversation(directive, "live", true, capture)
+        : sendConversation(directive, "live", true);
       if ((!liveConversation || !sendConversation(directive, "live"))) {
         stageTranscript(directive, "full-duplex");
       }
@@ -910,7 +911,8 @@ export default function App() {
     } finally { executionRef.current = false; }
   }
 
-  function sendConversation(text: string, origin: "typed" | "live" = "typed", acoustic = false): boolean {
+  function sendConversation(text: string, origin: "typed" | "live" = "typed", acoustic = false,
+    acousticCapture?: AcousticReplyCapture): boolean {
     const acousticSessionId = acoustic ? fullDuplex.sessionId : undefined;
     if (acoustic && !acousticSessionId) return false;
     if (blocked || conversationPending.current || !text.trim() || text.length > 4000) return false;
@@ -925,7 +927,8 @@ export default function App() {
     activeReplyId.current = replyId;
     setReplyMeasurement(null);
     setReplyProbe(origin === "live" && fullDuplex.sessionId
-      ? { replyId, sessionId: fullDuplex.sessionId, acceptedAt } : undefined);
+      ? { replyId, sessionId: fullDuplex.sessionId, acceptedAt, ...(acousticCapture ? { acousticCapture } : {}) }
+      : undefined);
     setAssistantHistory(history);
     setChatHistory(current => {
       const turns: ChatTurn[] = [...current,
