@@ -15,12 +15,14 @@ const browser = await chromium.launch({ executablePath: process.env.AURA_BROWSER
 const story = fileURLToPath(new URL("../../core/tests/fixtures/son-seferin-isigi.json", import.meta.url));
 const sha = data => createHash("sha256").update(data).digest("hex");
 const evidence = process.env.AURA_EVIDENCE_DIR;
+const verifyCuts = process.argv.includes("--kamera-kurgusu");
 if (evidence) await mkdir(evidence, { recursive: true });
 
 try {
   const proofs = [];
   for (const width of [390, 1280]) {
     const page = await browser.newPage({ viewport: { width, height: 900 }, acceptDownloads: true });
+    page.setDefaultTimeout(8_000);
     const unexpected = [];
     let watch = false;
     page.on("pageerror", error => unexpected.push(error.message));
@@ -66,6 +68,8 @@ try {
     await card.getByRole("button", { name: "Mizanseni geri al" }).click();
     assert.equal(await review.isEnabled(), true);
 
+    assert.equal(await actor.inputValue(), positions[1], "same-room undo retains selected actor");
+    await actor.selectOption(positions[0]);
     const angle = card.getByRole("slider", { name: "Bakış yönü (°)", exact: true });
     await angle.press("ArrowRight");
     assert.equal(await angle.inputValue(), "1");
@@ -95,6 +99,79 @@ try {
     await review.click();
     await shownPlan.waitFor();
     assert.equal(await shownPlan.textContent(), planHash);
+    let outputBytes = bytes;
+    let outputHash = planHash;
+    if (verifyCuts) {
+      const field = card.getByRole("group", { name: "Kamera kurgusu", exact: true });
+      const add = field.getByRole("button", { name: "Yeni kamera kesmesi ekle" });
+      await add.click();
+      const cut = field.getByRole("slider", { name: "Seçili kesmenin başlangıç karesi" });
+      await cut.fill("73");
+      const second = field.getByRole("button", { name: "2. çekim · kare 73" });
+      assert.equal(await second.getAttribute("aria-pressed"), "true");
+      const camX = card.getByRole("slider", { name: "Kamera sağ / sol (cm)", exact: true });
+      await camX.fill("55");
+      const scrub = field.getByRole("slider", { name: "Önizleme karesi" });
+      assert.equal(await scrub.getAttribute("max"), "120");
+      await scrub.fill("72");
+      assert.equal(await camX.inputValue(), "0");
+      await scrub.press("ArrowRight");
+      assert.equal(await camX.inputValue(), "55");
+      const depth = card.getByRole("slider", { name: "Kamera derinliği (cm)", exact: true });
+      await depth.fill("-355");
+      const lens = card.getByRole("slider", { name: "Dikey görüş açısı (°)", exact: true });
+      await lens.fill("34");
+      await field.getByRole("button", { name: "1. çekim · kare 1" }).click();
+      assert.equal(await review.isDisabled(), true, "an offscreen invalid cut blocks receipt");
+      await card.getByRole("list", { name: "Yerleşim ve kadraj sorunları" }).getByText(/2. çekim/).first().waitFor();
+      await card.getByRole("button", { name: "Mizanseni geri al" }).click();
+      await second.click();
+      await depth.fill("-700");
+      assert.equal(await review.isEnabled(), true);
+      const insert = field.getByRole("button", { name: "Önizleme karesine kesme ekle" });
+      await scrub.fill("24");
+      assert.equal(await insert.isDisabled(), true);
+      await scrub.fill("36");
+      await insert.click();
+      const middle = field.getByRole("button", { name: "2. çekim · kare 36" });
+      const third = field.getByRole("button", { name: "3. çekim · kare 73" });
+      assert.equal(await middle.getAttribute("aria-pressed"), "true");
+      assert.equal(await camX.inputValue(), "0");
+      assert.equal(await field.locator(".aura-stage-shot-list svg").count(), 3);
+      await field.getByRole("button", { name: "Kamerayı sonraki çekimle değiştir" }).click();
+      assert.equal(await camX.inputValue(), "55");
+      await card.getByRole("button", { name: "Mizanseni geri al" }).click();
+      assert.equal(await scrub.inputValue(), "36");
+      assert.equal(await camX.inputValue(), "0");
+      await card.getByRole("button", { name: "Mizanseni yinele" }).click();
+      assert.equal(await camX.inputValue(), "55");
+      await third.click();
+      assert.equal(await camX.inputValue(), "0");
+      await camX.fill("-35");
+      await review.click();
+      await shownPlan.waitFor();
+      outputHash = await shownPlan.textContent();
+      const [edited] = await Promise.all([page.waitForEvent("download"), save.click()]);
+      outputBytes = await readFile(await edited.path());
+      assert.equal(sha(outputBytes), outputHash);
+      const exported = JSON.parse(outputBytes);
+      assert.equal(exported.surum, 2);
+      assert.deepEqual(exported.kesmeler.map(row => row.kare), [1, 36, 73]);
+      assert.deepEqual(exported.kamera, exported.kesmeler[0].kamera);
+      assert.equal(exported.kesmeler[1].kamera.x_cm, 55);
+      assert.equal(exported.kesmeler[2].kamera.x_cm, -35);
+      await field.getByRole("button", { name: "Seçili kesmeyi kaldır" }).click();
+      await field.getByRole("button", { name: "Seçili kesmeyi kaldır" }).click();
+      assert.equal(await scrub.count(), 0);
+      assert.equal(await save.isDisabled(), true);
+      await reopen.setInputFiles({ name: "oyku-mizanseni.json", mimeType: "application/json", buffer: outputBytes });
+      await third.waitFor();
+      assert.equal(await scrub.inputValue(), "1");
+      assert.equal(await save.isDisabled(), true);
+      await review.click();
+      await shownPlan.waitFor();
+      assert.equal(await shownPlan.textContent(), outputHash);
+    }
     const dimensions = await card.evaluate(element => ({
       scroll: element.scrollWidth, visible: element.clientWidth, document: document.documentElement.scrollWidth,
     }));
@@ -102,8 +179,8 @@ try {
     await card.getByRole("button", { name: "Mizansen atölyesini kapat" }).click();
     assert.equal(await card.getByRole("img").count(), 0);
     assert.deepEqual(unexpected, []);
-    if (evidence) await writeFile(join(evidence, "oyku-mizanseni-" + width + ".json"), bytes);
-    proofs.push({ width, planHash, actors: plan.oyuncular.length, unexpected });
+    if (evidence) await writeFile(join(evidence, (verifyCuts ? "oyku-kamera-kurgusu-" : "oyku-mizanseni-") + width + ".json"), outputBytes);
+    proofs.push({ width, planHash: outputHash, actors: plan.oyuncular.length, unexpected });
     await page.close();
   }
   assert.equal(proofs[0].planHash, proofs[1].planHash);

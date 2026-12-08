@@ -132,12 +132,33 @@ for (const [width, height, absence, touch] of [[1280, 800, "throw", false], [390
     assert.equal(await frame.getAttribute("data-presence"), hidden.frozenMode);
     assert.equal(await playing.isVisible(), false);
 
+    // A held preview must also recover a batch of backing writes whose
+    // final dimensions match (still not a restart or an extra timer).
+    const beforeReset = await fixture();
+    assert.equal(await canvas.evaluate(node => {
+      const expected = node.height;
+      node.height = 0;
+      node.height = expected;
+      return node.getContext("2d").getImageData(node.width >> 1, node.height >> 1, 1, 1).data[3];
+    }), 0);
+    await page.waitForFunction(prior => window.demoRaster.paints > prior, beforeReset.paints, { timeout: 1500 });
+    await page.locator('.crest-motion-demo-frame[data-demo-canvas-ready="true"]').waitFor();
+    // A held preview repaints synchronously in the observer callback;
+    // a completed paint may therefore avoid publishing a transient SVG state.
+    assert.equal((await fixture()).paints, beforeReset.paints + 1);
+    assert.ok(await canvas.evaluate(node => node.getContext("2d").getImageData(node.width >> 1, node.height >> 1, 1, 1).data[3]) > 0);
+    assert.equal(await frame.getAttribute("data-presence"), hidden.frozenMode);
+    assert.equal(await playing.isVisible(), false);
+    const settledReset = await fixture();
+    await page.waitForTimeout(140);
+    assert.deepEqual(await fixture(), settledReset, "own recovery writes neither loop nor advance held samples");
+
     await page.emulateMedia({ forcedColors:"active", colorScheme:"light", reducedMotion:"reduce" });
     await vector.waitFor();
     assert.equal(await canvas.evaluate(node => getComputedStyle(node).visibility), "hidden");
     assert.equal(await play.getAttribute("aria-disabled"), "true");
     assert.equal(await page.locator("#aura-text-panel").isVisible(), false);
     assert.deepEqual(violations, []);
-    console.log(`PASS ${width}×${height}: live page survives ${absence} preview, finite SVG steps, hidden restore waits for actual pixels`);
+    console.log(`PASS ${width}×${height}: live page survives ${absence} preview, finite SVG steps, hidden restore and same-size batch recover actual pixels`);
   } finally { await browser.close(); }
 }

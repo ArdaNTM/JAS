@@ -109,8 +109,8 @@ func verify_location(row: Dictionary) -> bool:
                     textured = true
     var staged_view:=Staging.inspect(room,row)
     valid = valid and not staged_view.is_empty()
-    if staged_view.has("eye"):
-        valid = valid and Staging.packed_camera(staged_view)!=null
+    for shot in staged_view.get("shots",[]):
+        valid = valid and Staging.packed_camera(shot)!=null
     room.free()
     return valid and seen.size() == row["cast"].size() and mesh_count >= 6 and (not row["textured"] or textured)
 

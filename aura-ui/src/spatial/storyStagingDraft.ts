@@ -10,7 +10,14 @@ type Axis = keyof typeof ACTOR_FIELDS;
 type CameraField = keyof typeof CAMERA_FIELDS;
 export type Camera = Readonly<Record<CameraField, number>>;
 export type ActorMark = Readonly<Record<Axis, number> & { karakter: string }>;
-export type StageDraft = Readonly<{ surum: 1; mekan: string; oyuncular: readonly ActorMark[]; kamera: Camera }>;
+export type StageShot = Readonly<{ kare: number; kamera: Camera }>;
+type StageLayout = Readonly<{ mekan: string; oyuncular: readonly ActorMark[]; kamera: Camera }>;
+export type StageDraft = StageLayout & (Readonly<{ surum: 1 }> | Readonly<{ surum: 2; kesmeler: readonly StageShot[] }>);
+export const STAGE_FPS = 24;
+export const STAGE_LAST_CUT = 241;
+export const STAGE_MIN_GAP = 24;
+export const STAGE_MAX_SHOTS = 4;
+export const STAGE_FINAL_SHOT_FRAMES = 48;
 type Vec = readonly [number, number, number];
 type Point = Readonly<{ x: number; y: number; depth: number }>;
 type StageActor = Readonly<{ id: string; name: string; location: string; height: number; shoulders: number }>;
@@ -81,7 +88,7 @@ function lens(camera: Camera): (point: Vec) => Point {
   };
 }
 
-export function inspectStage(story: StagingStory, stage: StageDraft): StageReport {
+export function inspectStage(story: StagingStory, stage: StageLayout): StageReport {
   const actors = new Map(story.cast.map(actor => [actor.id, actor] as const));
   const project = lens(stage.kamera);
   const errors: string[] = [];
@@ -109,10 +116,10 @@ export function inspectStage(story: StagingStory, stage: StageDraft): StageRepor
 
 export function validateStageShape(value: unknown, story: StagingStory): StageDraft {
   const row = object(value);
-  matchFields(row, ["surum", "mekan", "oyuncular", "kamera"], "Mizansen");
-  const { mekan } = row;
-  if (row.surum !== 1 || typeof mekan !== "string" || !story.rooms.some(room => room.id === mekan)) {
-    throw Error("Öyküde yer alan bir mekân ve sürüm 1 gerekli.");
+  const { mekan, surum } = row;
+  matchFields(row, ["surum", "mekan", "oyuncular", "kamera", ...(surum === 2 ? ["kesmeler"] : [])], "Mizansen");
+  if ((surum !== 1 && surum !== 2) || typeof mekan !== "string" || !story.rooms.some(room => room.id === mekan)) {
+    throw Error("Öyküde yer alan bir mekân ve desteklenen mizansen sürümü gerekli.");
   }
   const expected = new Set(story.cast.filter(actor => actor.location === mekan).map(actor => actor.id));
   if (!Array.isArray(row.oyuncular) || row.oyuncular.length !== expected.size || !expected.size) {
@@ -128,11 +135,121 @@ export function validateStageShape(value: unknown, story: StagingStory): StageDr
     return { karakter, x_cm: numberIn(at, "x_cm", ACTOR_FIELDS), y_cm: numberIn(at, "y_cm", ACTOR_FIELDS),
       yon: numberIn(at, "yon", ACTOR_FIELDS) };
   });
-  const cam = object(row.kamera);
+  const settings = validateCamera(row.kamera);
+  const base = { mekan, oyuncular: cast, kamera: settings };
+  if (surum === 1) return { surum, ...base };
+  if (!Array.isArray(row.kesmeler) || row.kesmeler.length < 2 || row.kesmeler.length > STAGE_MAX_SHOTS) {
+    throw Error("Kamera kurgusu iki ile dört çekim içermeli.");
+  }
+  let previous = 1 - STAGE_MIN_GAP;
+  const kesmeler = (row.kesmeler as unknown[]).map((value, index): StageShot => {
+    const cut = object(value);
+    matchFields(cut, ["kare", "kamera"], "Kamera kesmesi");
+    const { kare } = cut;
+    if (typeof kare !== "number" || !Number.isInteger(kare) || kare > STAGE_LAST_CUT ||
+        (index === 0 ? kare !== 1 : kare - previous < STAGE_MIN_GAP)) {
+      throw Error("İlk çekim kare 1’de başlar; kesmeler en az bir saniye arayla ve en geç kare 241’de olmalı.");
+    }
+    const kamera = validateCamera(cut.kamera);
+    if (index === 0 && !sameCamera(settings, kamera)) {
+      throw Error("İlk çekimin kamerası açılış kamerasıyla aynı olmalı.");
+    }
+    previous = kare;
+    return { kare, kamera };
+  });
+  return { surum, ...base, kesmeler };
+}
+
+function validateCamera(value: unknown): Camera {
+  const cam = object(value);
   matchFields(cam, Object.keys(CAMERA_FIELDS), "Kamera");
-  const settings = Object.fromEntries((Object.keys(CAMERA_FIELDS) as CameraField[])
+  return Object.fromEntries((Object.keys(CAMERA_FIELDS) as CameraField[])
     .map(key => [key, numberIn(cam, key, CAMERA_FIELDS)])) as Camera;
-  return { surum: 1, mekan, oyuncular: cast, kamera: settings };
+}
+
+function sameCamera(a: Camera, b: Camera) {
+  return (Object.keys(CAMERA_FIELDS) as CameraField[]).every(key => a[key] === b[key]);
+}
+
+export function stageShots(stage: StageDraft): readonly StageShot[] {
+  return stage.surum === 2 ? stage.kesmeler : [{ kare: 1, kamera: stage.kamera }];
+}
+
+export function stageLastFrame(shots: readonly StageShot[]) {
+  return (shots.at(-1)?.kare ?? 1) + STAGE_FINAL_SHOT_FRAMES - 1;
+}
+
+export function shotAtFrame(shots: readonly StageShot[], frame: number): number {
+  const cut = Math.max(1, Math.min(stageLastFrame(shots), Number.isFinite(frame) ? Math.floor(frame) : 1));
+  for (let index = shots.length - 1; index > 0; index--) {
+    if (shots[index].kare <= cut) return index;
+  }
+  return 0;
+}
+
+export function editShot(stage: StageDraft, index: number, patch: Partial<Camera>): StageDraft {
+  const shot = stageShots(stage)[index];
+  if (!shot) return stage;
+  const kamera = { ...shot.kamera, ...patch };
+  if (sameCamera(shot.kamera, kamera)) return stage;
+  if (stage.surum === 1) return { ...stage, kamera };
+  return { ...stage, kamera: index === 0 ? kamera : stage.kamera,
+    kesmeler: stage.kesmeler.map((cut, i) => i === index ? { ...cut, kamera } : cut) };
+}
+
+export function cutBounds(shots: readonly StageShot[], index: number): readonly [number, number] {
+  if (index === 0) return [1, 1];
+  return [shots[index - 1].kare + STAGE_MIN_GAP,
+    shots[index + 1] ? shots[index + 1].kare - STAGE_MIN_GAP : STAGE_LAST_CUT];
+}
+
+export function retimeStageShot(stage: StageDraft, index: number, frame: number): StageDraft {
+  if (stage.surum !== 2 || index < 1 || !stage.kesmeler[index] || !Number.isInteger(frame)) return stage;
+  const [low, high] = cutBounds(stage.kesmeler, index);
+  if (frame < low || frame > high || stage.kesmeler[index].kare === frame) return stage;
+  return { ...stage, kesmeler: stage.kesmeler.map((cut, i) => i === index ? { ...cut, kare: frame } : cut) };
+}
+
+export function appendStageShot(stage: StageDraft, camera: Camera): StageDraft {
+  const shots = stageShots(stage);
+  const low = shots[shots.length - 1].kare + STAGE_MIN_GAP;
+  if (shots.length >= STAGE_MAX_SHOTS || low > STAGE_LAST_CUT) return stage;
+  const kare = Math.min(STAGE_LAST_CUT, Math.max(low, shots[shots.length - 1].kare + 48));
+  return { ...stage, surum: 2, kesmeler: [...shots, { kare, kamera: camera }] };
+}
+
+export function insertStageShot(stage: StageDraft, frame: number, camera: Camera): StageDraft {
+  if (stage.surum !== 2 || !Number.isInteger(frame) || frame > STAGE_LAST_CUT || frame < 1 ||
+      stage.kesmeler.length >= STAGE_MAX_SHOTS) return stage;
+  const before = shotAtFrame(stage.kesmeler, frame);
+  const next = stage.kesmeler[before + 1];
+  if (frame - stage.kesmeler[before].kare < STAGE_MIN_GAP ||
+      (next && next.kare - frame < STAGE_MIN_GAP)) return stage;
+  return { ...stage, kesmeler: [
+    ...stage.kesmeler.slice(0, before + 1), { kare: frame, kamera: camera }, ...stage.kesmeler.slice(before + 1),
+  ] };
+}
+
+export function swapStageShotCameras(stage: StageDraft, first: number, second: number): StageDraft {
+  if (stage.surum !== 2 || first === second) return stage;
+  const a = stage.kesmeler[first];
+  const b = stage.kesmeler[second];
+  if (!a || !b || sameCamera(a.kamera, b.kamera)) return stage;
+  const kesmeler = stage.kesmeler.map((cut, index) => {
+    const kamera = index === first ? b.kamera : index === second ? a.kamera : cut.kamera;
+    return kamera === cut.kamera ? cut : { ...cut, kamera };
+  });
+  return { ...stage, kamera: kesmeler[0].kamera, kesmeler };
+}
+
+export function removeStageShot(stage: StageDraft, index: number): StageDraft {
+  if (stage.surum !== 2 || index < 1 || !stage.kesmeler[index]) return stage;
+  if (stage.kesmeler.length > 2) return { ...stage, kesmeler: stage.kesmeler.filter((_, i) => i !== index) };
+  return { surum: 1, mekan: stage.mekan, oyuncular: stage.oyuncular, kamera: stage.kamera };
+}
+
+export function inspectStageSequence(story: StagingStory, stage: StageDraft): readonly StageReport[] {
+  return stageShots(stage).map(shot => inspectStage(story, { ...stage, kamera: shot.kamera }));
 }
 
 export function seedStage(story: StagingStory, room: string): StageDraft {
@@ -155,8 +272,9 @@ export function readStageDraft(bytes: ArrayBuffer, story: StagingStory): StageDr
 export async function makeStageReceipt(plan: StageDraft, source: ArrayBuffer): Promise<StageReceipt> {
   const story = readStagingStory(source);
   const stage = validateStageShape(plan, story);
-  const report = inspectStage(story, stage);
-  if (report.errors.length) throw Error(report.errors[0]);
+  for (const [index, report] of inspectStageSequence(story, stage).entries()) {
+    if (report.errors.length) throw Error(stage.surum === 2 ? (index + 1) + ". çekim: " + report.errors[0] : report.errors[0]);
+  }
   const bytes = new TextEncoder().encode(JSON.stringify(stage, null, 2) + "\n");
   if (bytes.length > STAGING_LIMIT || !globalThis.crypto?.subtle) {
     throw Error("Mizansen izini güvenli bir AURA oturumunda hesapla.");

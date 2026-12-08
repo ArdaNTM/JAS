@@ -160,7 +160,26 @@ for (const [width, height, absence] of [[390, 760, "null"], [568, 320, "throw"]]
     assert.equal(await writer.isVisible(), false);
     assert.deepEqual(writes, ["/api/assistant/respond/stream"]);
     await finishReply();
+    await page.locator('.astral-core[data-presence="idle"]').waitFor();
+    await page.waitForFunction(() => {
+      const node = document.querySelector(".astral-core > canvas");
+      return node.getContext("2d").getImageData(node.width >> 1, node.height >> 1, 1, 1).data[3] > 0;
+    });
+    const dimensions = await canvas.evaluate(node => ({ width: node.width, height: node.height }));
+    const clears = await counters();
+    // Width assignment even to its current value resets a real Canvas2D backing.
+    assert.equal(await canvas.evaluate(node => {
+      node.width = node.width;
+      return node.getContext("2d").getImageData(node.width >> 1, node.height >> 1, 1, 1).data[3];
+    }), 0);
+    await page.waitForFunction(prior => window.crestRaster.paints > prior, clears.paints, { timeout: 1200 });
+    await ready(clears.paints);
+    assert.deepEqual(await canvas.evaluate(node => ({ width: node.width, height: node.height })), dimensions);
+    assert.equal(await mark.innerText(), "Hazır");
+    const repaired = await counters();
+    await page.waitForTimeout(140);
+    assert.deepEqual(await counters(), repaired, "internal recovery writes do not retrigger drawing while idle");
     assert.deepEqual(errors, []);
-    console.log(`PASS ${width}×${height}: ${absence} context, failed paint, real bitmap loss, guarded restore, forced palette`);
+    console.log(`PASS ${width}×${height}: ${absence} context, failed paint, real bitmap loss, same-size reset, guarded restore, forced palette`);
   } finally { await browser.close(); }
 }

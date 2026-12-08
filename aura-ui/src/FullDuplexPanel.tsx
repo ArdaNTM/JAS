@@ -209,6 +209,11 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
             <dt>Oynatma kuyruğunda bekleme</dt><dd>{Math.round(voice.browserAudioScheduling.waitForPreviousMs)} ms</dd>
             <dt>Ses tamponunu hazırlama ve çözme</dt><dd>{Math.round(voice.browserAudioScheduling.prepareBufferMs)} ms</dd>
             <dt>Hazır sesi tarayıcıya verme</dt><dd>{Math.round(voice.browserAudioScheduling.scheduleBufferMs)} ms</dd>
+            {voice.browserAudioScheduling.estimatedSignalOffsetMs !== undefined && <>
+              <dt>Ses dosyasında ilk belirgin sinyal (yaklaşık)</dt>
+              <dd>{voice.browserAudioScheduling.estimatedSignalOffsetMs === null ? "Belirlenemedi"
+                : `${Math.round(voice.browserAudioScheduling.estimatedSignalOffsetMs)} ms`}</dd>
+            </>}
           </dl>
           <p>Bu değerler yalnızca bu oturumun son tarayıcı tarafından oynatmaya kabul edilen ses parçasına aittir. Hoparlörden ilk duyulan sesi veya tüm yanıt süresini ölçmez.</p>
         </details>

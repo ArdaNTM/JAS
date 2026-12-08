@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T21:24:38.603405+00:00",
-  "git_commit": "c956abe3629d325b8cd297433247e69cf12643df",
+  "generated_at": "2026-12-08T21:39:54.945669+00:00",
+  "git_commit": "ef535f0de4412e1ae72e6cf9f213f22205c0630e",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:8bdbea379b6be7047c289bc535249e75ba20661ad74264268794afdb52bd9e24",
-  "file_count": 934,
+  "release_digest": "sha256:6f332138eb6d6f727e299cbc08e4e0d623e62385dcac3afeca95683f5f1957cb",
+  "file_count": 935,
   "files": [
     {
       "path": ".gitattributes",
@@ -258,7 +258,7 @@
     },
     {
       "path": "aura-ui/src/components/astralCanvasSurface.ts",
-      "sha256": "823c495ef31743b4ddf20331554d6d9c6d51958b6dbc91f01765398d79d2aeac"
+      "sha256": "0568156de2b65d4a92210dee0e24de477d25447ac73ddb95ee2df9292b917439"
     },
     {
       "path": "aura-ui/src/components/astralCapturePresentation.ts",
@@ -774,11 +774,11 @@
     },
     {
       "path": "aura-ui/src/components/localStoryStaging.css",
-      "sha256": "2b6a43371c79380b1831cf183c4dcf047b37767ea4a30c9b8e9e00fb456f88df"
+      "sha256": "092c0bb58330cbeaa8e53aa5119dc593a4528a25a70dd67a95c2beaf13264693"
     },
     {
       "path": "aura-ui/src/components/LocalStoryStaging.tsx",
-      "sha256": "2fefc5fd5995d9c6dffa86986fcba85690d8f0571b573fb60ae6d51550aad5b4"
+      "sha256": "8930cc2321e5a930454bc1db484d44c34ef49e9b0d6310600b26cc2f422ef1ec"
     },
     {
       "path": "aura-ui/src/components/LocalTaskPreview.tsx",
@@ -1062,7 +1062,7 @@
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",
-      "sha256": "cd8980d3ce9ca8bca4a8b13e9d68dbe02ce006d6e4b1b67f7f20cc7555363537"
+      "sha256": "7bfe70412063611eb80ce40f4510ad664fa30d770f7cb5156e913b37eca1fadf"
     },
     {
       "path": "aura-ui/src/hooks/useTaskEvents.ts",
@@ -1430,7 +1430,7 @@
     },
     {
       "path": "aura-ui/src/spatial/storyStagingDraft.ts",
-      "sha256": "97b6ae33fdfba985c3cb7464b34b84be0a337adf8513410a9932d356766b190f"
+      "sha256": "ea5e1bb3971cfc7a27674de29a9ca331a530fe0352edb5729ba9d78f36626781"
     },
     {
       "path": "aura-ui/src/spatial/turkishMeasure.ts",
@@ -1501,6 +1501,10 @@
       "sha256": "c06bb5cbfac55aa6310cb3e38184c87148aa5fa111dee06fc9578e05e43b985c"
     },
     {
+      "path": "aura-ui/src/voice/localPcmSignal.ts",
+      "sha256": "0ac7a92fb43c643c3d7f36843e59bbad31ba8483739c0b5241fb7d027ef66fc9"
+    },
+    {
       "path": "aura-ui/src/voice/localReplyDispatch.ts",
       "sha256": "596835b60a29a0f4893fba088c44847e8ef1f21a2c6fc1288af14771d9c41f76"
     },
@@ -1522,7 +1526,7 @@
     },
     {
       "path": "aura-ui/src/voice/orderedAudioPlayback.ts",
-      "sha256": "8860f7bf4a46c0983576b2cf9235bd4ee2675b2568844da37b0ceaed236fc837"
+      "sha256": "d4f4996282c5f9017a925d2c47d30d2ac0e90f6c23d1afe301427aa04c937900"
     },
     {
       "path": "aura-ui/src/voice/replacementVoiceTurn.ts",
@@ -1606,7 +1610,7 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "fc94093c0680b3cea48cc9f6c1e14e787ec1769bdf0d14749ffba9c0624c4bf0"
+      "sha256": "0f4df2a6218bfe462ddba420938c3de2793b149f80b9e47c534ebf09c6284fa3"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
@@ -1842,7 +1846,7 @@
     },
     {
       "path": "core/scripts/story_godot/build_scenes.gd",
-      "sha256": "f34c8a1f407a6b76e9cb6c373b980d9d2d01b35c3e8eab0387cd0a69074b812f"
+      "sha256": "93087f8cde667fd55adacf93b2a91fcc57ea1b30e3d8b8458ce940135ae75ce4"
     },
     {
       "path": "core/scripts/story_godot/portrait_review.gd",
@@ -1854,7 +1858,7 @@
     },
     {
       "path": "core/scripts/story_godot/review.gd",
-      "sha256": "27cd6a900f90680fc76246d1f609fdc74c06ab1649e29d71580bce3d8f8a9f2c"
+      "sha256": "7a2895a9531b794e2e0c4a652df88936852680b7ac5a05eb6c9f49c5eec0f1dd"
     },
     {
       "path": "core/scripts/story_godot/review.tscn",
@@ -1862,11 +1866,11 @@
     },
     {
       "path": "core/scripts/story_godot/staging.gd",
-      "sha256": "98e57eec06372c6cc5321776f56e0ee4e338ac71a527ab8bab3babf368cf1903"
+      "sha256": "84f6a998f7fd1533ae962fdd126e150acb239f075ba0fc0c5db7df2afe184c54"
     },
     {
       "path": "core/scripts/story_godot/verify_scenes.gd",
-      "sha256": "f7ed4a867511c52e10286bf312f6854d3529877d4638d57a3cde7ffba85be2e6"
+      "sha256": "1899eef26181f77b62c84cf8feb6d964d5fb7537b4b2bfc2fe8a8613954be772"
     },
     {
       "path": "core/scripts/story_godot_export.py",
@@ -1938,11 +1942,11 @@
     },
     {
       "path": "core/scripts/story_staging_blender.py",
-      "sha256": "6eed7c3bf5603a3bfa8286be34a9d0632ab80819116b976abaf7dd12e65d97ae"
+      "sha256": "b51d8ec1731a1627b101967265f0fae71410b8264f1a089d6092505750a929f4"
     },
     {
       "path": "core/scripts/story_staging_plan.py",
-      "sha256": "b240b291100b007b546514956639e1146abf49f150b30c46f221d82459ba8dd4"
+      "sha256": "ae830bfa8bbf415bdcee7e2890b033b4b85f9dcdc4d12c73e4676da0924f80ea"
     },
     {
       "path": "core/scripts/verify_final_lock.py",

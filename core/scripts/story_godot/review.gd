@@ -9,6 +9,13 @@ var room_anchor := Node3D.new()
 var camera := Camera3D.new()
 var staging_button: Button
 var staged_view: Dictionary={}
+var cut_row := HBoxContainer.new()
+var cut_play := Button.new()
+var cut_slider := HSlider.new()
+var cut_label := Label.new()
+var cut_running := false
+var cut_clock := 0.
+var current_cut := ""
 var focus := Vector3.ZERO
 var radius := 8.0
 var yaw := -0.5
@@ -91,6 +98,18 @@ func controls():
     make_button(navigation, "Uzaklaş", func(): radius *= 1.22; aim_camera())
     staging_button = make_button(navigation,"Mizanseni göster",show_staged_view)
     staging_button.visible=false
+    layout.add_child(cut_row)
+    cut_row.visible=false
+    cut_play.text="Kesmeleri oynat"
+    cut_play.pressed.connect(toggle_cuts)
+    cut_row.add_child(cut_play)
+    cut_slider.min_value=1.
+    cut_slider.step=1.
+    cut_slider.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+    cut_slider.tooltip_text="Mizansen kesmeleri · ok tuşlarıyla kare seç"
+    cut_slider.value_changed.connect(scrub_cuts)
+    cut_row.add_child(cut_slider)
+    cut_row.add_child(cut_label)
     var acting := HBoxContainer.new()
     layout.add_child(acting)
     cast_picker.tooltip_text = "İncelenecek öykü karakteri"
@@ -157,7 +176,8 @@ func show_location(index: int):
     active_room = packed.instantiate() as Node3D
     room_anchor.add_child(active_room)
     staged_view=Staging.inspect(active_room,info)
-    staging_button.visible=Staging.packed_camera(staged_view)!=null
+    var cut_sequence: Array=staged_view.get("shots",[])
+    staging_button.visible=not cut_sequence.is_empty() and Staging.packed_camera(cut_sequence[0])!=null
     cast_nodes.clear()
     cast_picker.clear()
     cast_picker.add_item("Mekânın tamamı")
@@ -231,18 +251,60 @@ func frame_portrait(enabled: bool) -> void:
     aim_camera()
 
 func show_staged_view() -> void:
-    if not staged_view.has("eye"):
-        return
-    var authored:=Staging.packed_camera(staged_view)
-    if not is_instance_valid(authored):
+    var sequence: Array=staged_view.get("shots",[])
+    if sequence.is_empty() or not Staging.packed_camera(sequence[0]):
         return
     cast_picker.select(0)
     select_cast(0)
-    camera.fov=authored.fov
-    camera.global_transform=authored.global_transform
+    cut_row.visible=sequence.size()>1
+    cut_slider.max_value=staged_view["last_frame"]
+    cut_slider.set_value_no_signal(1.)
+    cut_clock=0.
+    use_cut(1)
     status.text="Onaylı mizansen · %d oyuncu" % cast_nodes.size()
 
+func use_cut(frame: int) -> void:
+    var shot:=Staging.shot_at(staged_view.get("shots",[]),frame)
+    var authored:=Staging.packed_camera(shot)
+    if not is_instance_valid(authored):
+        return
+    if current_cut!=shot["id"]:
+        camera.fov=authored.fov
+        camera.global_transform=authored.global_transform
+        current_cut=shot["id"]
+    cut_label.text="Kare %d / %d · kesme %d" % [frame,staged_view["last_frame"],shot["frame"]]
+
+func scrub_cuts(value: float) -> void:
+    if not cut_row.visible or not is_finite(value):return
+    cut_clock=(value-1.)/24.
+    use_cut(int(value))
+
+func toggle_cuts() -> void:
+    if not cut_row.visible:return
+    if not cut_running and cut_slider.value>=cut_slider.max_value:
+        cut_slider.set_value_no_signal(1.)
+        scrub_cuts(1.)
+    cut_running=not cut_running
+    cut_play.text="Kesmeleri duraklat" if cut_running else "Kesmeleri oynat"
+
+func advance_cuts(delta: float) -> void:
+    if not cut_running or not cut_row.visible:return
+    cut_clock+=maxf(0.,delta)
+    var frame:=mini(int(cut_slider.max_value),1+int(floor(cut_clock*24.)))
+    cut_slider.set_value_no_signal(frame)
+    use_cut(frame)
+    if frame>=int(cut_slider.max_value):
+        cut_running=false
+        cut_play.text="Kesmeleri oynat"
+
+func close_cuts() -> void:
+    cut_running=false
+    cut_row.visible=false
+    current_cut=""
+    cut_play.text="Kesmeleri oynat"
+
 func aim_camera():
+    close_cuts()
     camera.fov=43.0
     radius = clampf(radius, .26 if portrait.close_up else 1.4, 125.0)
     var rise:=.11 if portrait.close_up else .54
@@ -316,6 +378,7 @@ func toggle_playback():
     playback_button.text = "Sürdür" if paused else "Duraklat"
 
 func _process(_delta: float):
+    advance_cuts(_delta)
     if active_players.is_empty() or paused:
         return
     var first := active_players[0]
