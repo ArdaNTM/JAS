@@ -182,6 +182,24 @@ def read_package(folder):
                 clips = sorted(a["name"] for a in animations)
                 expected = sorted(("Adım", "Bekleme", "Selamlama", "Kavrama") if bones == 36 else
                                   ("Adım", "Bekleme", "Selamlama"))
+                if "local_dialogue_plan" in row:
+                    from story_dialogue_plan import CLIP_NAME, parse_dialogue
+                    from story_dialogue_glb import chunks, validate_dialogue
+                    dialogue=row["local_dialogue_plan"]
+                    require(type(dialogue) is dict and set(dialogue)=={"sha256","plan"} and
+                            type(dialogue["sha256"]) is str and DIGEST.fullmatch(dialogue["sha256"]) and
+                            rigs[0].get("aura_authored_dialogue_sha256")==dialogue["sha256"],
+                            "Diyalog onay izi karakter iskeletiyle eşleşmiyor.")
+                    authored=parse_dialogue(json.dumps(dialogue["plan"],ensure_ascii=False).encode(),[{"id":asset_id}])
+                    try:
+                        _, binary=chunks(raw)
+                        validate_dialogue(doc,binary,authored)
+                    except (ValueError,TypeError,KeyError,IndexError) as error:
+                        fail("Diyalog kanalları doğrulanamadı: "+str(error))
+                    expected=sorted([*expected,CLIP_NAME])
+                    checked["dialogue"]={"onay":dialogue["sha256"],"kareler":authored["kareler"]}
+                elif "aura_authored_dialogue_sha256" in rigs[0]:
+                    fail("Onaysız diyalog pakete alınmadı.")
                 require(bones in (16, 36) and clips == expected,
                         "Karakter iskeleti veya klipleri desteklenen biçimde değil.")
                 if bones == 36:

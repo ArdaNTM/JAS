@@ -122,7 +122,8 @@ def digest(raw):
 
 def bake(plan_file, expected, output, executable, *, detailed_environments=False, environment_lighting=None,
          garden_file=None, garden_sha=None, motion_file=None, motion_sha=None,
-         costume_file=None,costume_sha=None,portrait_file=None,portrait_sha=None):
+         costume_file=None,costume_sha=None,portrait_file=None,portrait_sha=None,
+         dialogue_file=None,dialogue_sha=None):
     raw = read_bounded(plan_file)
     review = parse_story(raw)
     if not re.fullmatch(r"[0-9a-f]{64}", expected) or digest(raw) != expected:
@@ -153,6 +154,12 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
             raise ValueError("--portre-plani ve --portre-onayi birlikte gerekli.")
         from story_portrait_plan import read_portraits
         portrait,portrait_raw,_=read_portraits(portrait_file,review["characters"],approved_sha=portrait_sha)
+    dialogue=dialogue_raw=None
+    if dialogue_file or dialogue_sha is not None:
+        if not (dialogue_file and dialogue_sha):
+            raise ValueError("--diyalog-plani ve --diyalog-onayi birlikte gerekli.")
+        from story_dialogue_plan import read_dialogue
+        dialogue,dialogue_raw,_=read_dialogue(dialogue_file,review["characters"],approved_sha=dialogue_sha)
     blender = shutil.which(executable)
     if not blender:
         raise ValueError("Yerel Blender bulunamadı. Blender 4.x kurulumu gerekiyor.")
@@ -190,6 +197,10 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
             portrait_snapshot=Path(work)/"portre-onayli.json"
             portrait_snapshot.write_bytes(portrait_raw)
             command.extend(["--portre-plani",str(portrait_snapshot),"--portre-onayi",portrait_sha])
+        if dialogue_raw is not None:
+            dialogue_snapshot=Path(work)/"diyalog-onayli.json"
+            dialogue_snapshot.write_bytes(dialogue_raw)
+            command.extend(["--diyalog-plani",str(dialogue_snapshot),"--diyalog-onayi",dialogue_sha])
         subprocess.run(command, check=True, timeout=420 if environment_lighting else 220)
     manifest = json.loads((target / "manifest.json").read_bytes())
     if manifest["brief_sha256"] != expected:
@@ -206,6 +217,11 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
         actual_costumes={row["id"]:row["local_costume_plan"] for row in manifest["characters"] if "local_costume_plan" in row}
         if actual_costumes!=expected_costumes:
             raise ValueError("Üretilen kıyafetlerin kimliği veya kaynak izi onaylı planla eşleşmiyor.")
+
+    if dialogue is not None:
+        actual={row["id"]:row["local_dialogue_plan"] for row in manifest["characters"] if "local_dialogue_plan" in row}
+        if actual!={dialogue["karakter"]:{"sha256":dialogue_sha,"plan":dialogue}}:
+            raise ValueError("Üretilen diyalog onaylı karakter veya kaynak iziyle eşleşmiyor.")
 
     if portrait is not None:
         approved={item["karakter"]:{"sha256":portrait_sha,"plan":item} for item in portrait["portreler"]}
@@ -226,6 +242,7 @@ def main():
     review.add_argument("--hareket-plani", type=Path)
     review.add_argument("--kiyafet-plani",type=Path)
     review.add_argument("--portre-plani",type=Path)
+    review.add_argument("--diyalog-plani",type=Path)
     build = commands.add_parser("uret", help="Sadece belirtilen onay izine sahip planı Blender'da üret.")
     build.add_argument("--plan", type=Path, required=True)
     build.add_argument("--onay", required=True)
@@ -239,6 +256,8 @@ def main():
     build.add_argument("--kiyafet-onayi")
     build.add_argument("--portre-plani",type=Path)
     build.add_argument("--portre-onayi")
+    build.add_argument("--diyalog-plani",type=Path)
+    build.add_argument("--diyalog-onayi")
     build.add_argument("--ayrintili-mekan", action="store_true", help="Yerel dokular ve ayrıntı geometrisi ekle.")
     from story_environment_lighting import PROFILES
     build.add_argument("--sahne-isigi", choices=PROFILES, help="İki yerel inceleme karesi için ışık düzeni.")
@@ -268,6 +287,10 @@ def main():
             if args.portre_plani:
                 from story_portrait_plan import read_portraits
                 portrait_summary,_,portrait_sha=read_portraits(args.portre_plani,checked["characters"])
+            dialogue_summary=None
+            if args.diyalog_plani:
+                from story_dialogue_plan import read_dialogue
+                dialogue_summary,_,dialogue_sha=read_dialogue(args.diyalog_plani,checked["characters"])
             print(json.dumps(checked, ensure_ascii=False, indent=2))
             print(f"Onay izi: {digest(raw)}")
             if garden_summary:
@@ -282,12 +305,16 @@ def main():
             if portrait_summary:
                 print(json.dumps(portrait_summary,ensure_ascii=False,indent=2))
                 print(f"Portre onay izi: {portrait_sha}")
+            if dialogue_summary:
+                print(json.dumps(dialogue_summary,ensure_ascii=False,indent=2))
+                print(f"Diyalog onay izi: {dialogue_sha}")
         else:
             bake(args.plan, args.onay, args.cikti, args.blender, detailed_environments=args.ayrintili_mekan,
                  environment_lighting=args.sahne_isigi, garden_file=args.bahce_plani, garden_sha=args.bahce_onayi,
                  motion_file=args.hareket_plani,motion_sha=args.hareket_onayi,
                  costume_file=args.kiyafet_plani,costume_sha=args.kiyafet_onayi,
-                 portrait_file=args.portre_plani,portrait_sha=args.portre_onayi)
+                 portrait_file=args.portre_plani,portrait_sha=args.portre_onayi,
+                 dialogue_file=args.diyalog_plani,dialogue_sha=args.diyalog_onayi)
             print("Onaylı 3B öykü paketi hazır.")
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Öykü işlemi tamamlanamadı: {error}\n")

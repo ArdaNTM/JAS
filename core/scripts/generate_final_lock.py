@@ -33,6 +33,7 @@ REQUIRED_LOCAL_STORY_SOURCES = tuple(
         "character_costume_blender.py", "character_face_detail_blender.py",
         "character_footwear_blender.py", "character_hands_blender.py",
         "character_portrait_blender.py", "character_trouser_blender.py",
+        "character_dialogue_blender.py", "story_dialogue_glb.py", "story_dialogue_plan.py",
         "character_wardrobe_blender.py", "story_costume_plan.py",
         "story_environment_architecture.py", "story_environment_biome.py",
         "story_environment_detail.py", "story_environment_lighting.py",

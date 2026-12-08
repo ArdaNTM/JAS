@@ -17,6 +17,7 @@ var timeline := HSlider.new()
 var time_label := Label.new()
 var playback_button := Button.new()
 var grip_button: Button
+var dialogue_button: Button
 var cast_nodes: Dictionary = {}
 var focused_character := ""
 var current_clip := ""
@@ -95,6 +96,11 @@ func controls():
     make_button(acting, "Selamlama", func(): play_clip("Selamlama"))
     make_button(acting, "Bekleme", func(): play_clip("Bekleme"))
     grip_button = make_button(acting, "Kavrama", func(): play_clip("Kavrama"))
+    dialogue_button=make_button(acting,"Diyalog",func():
+        portrait.set_mix({})
+        portrait.toggle_close_up(true)
+        play_clip("Diyalog"))
+    dialogue_button.visible=false
     playback_button.text = "Duraklat"
     playback_button.custom_minimum_size = Vector2(102, 40)
     playback_button.pressed.connect(toggle_playback)
@@ -186,10 +192,12 @@ func select_cast(index: int):
     yaw = -0.48
     aim_camera()
     grip_button.visible = false
+    dialogue_button.visible = false
     for node in walk(target):
         if node is AnimationPlayer and node.has_animation("Kavrama"):
             grip_button.visible = true
-            break
+        if not all and node is AnimationPlayer and node.has_animation("Diyalog"):
+            dialogue_button.visible=true
     if not all:
         portrait.bind_actor(target)
     if all:
@@ -224,6 +232,7 @@ func aim_camera():
 func reset_transport():
     for player in active_players:
         if is_instance_valid(player):
+            if current_clip=="Diyalog":player.seek(0.,true)
             player.stop()
     active_players.clear()
     paused = false

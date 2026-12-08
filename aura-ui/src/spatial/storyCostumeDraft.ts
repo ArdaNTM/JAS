@@ -49,6 +49,8 @@ function decode(bytes:ArrayBuffer,limit:number):Obj {
   return obj(parsed);
 }
 
+export { decode as decodeBoundedLocalStoryObject };
+
 const defaultCuts:Readonly<Record<string,Costume["kiyafet"]>>={
   entry:"saha-ceketi", workshop:"atolye-onlugu", roof:"gozlem-pelerini",
 };
