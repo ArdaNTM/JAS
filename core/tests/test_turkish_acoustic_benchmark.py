@@ -19,7 +19,13 @@ import pytest
 import uvicorn
 from fastapi import Depends, FastAPI
 
-from aura_core.application.full_duplex_session import FullDuplexSessionManager
+from aura_core.application.api import create_api
+from aura_core.application.full_duplex_session import EventBusAudioPlayer, FullDuplexSessionManager
+from aura_core.application.live_events import LiveEventBroker
+from aura_core.application.ui_event_stream_api import router as sse_router
+from aura_core.config.backend import BackendConfig
+from aura_core.config.runtime import RuntimeConfig
+from aura_core.kernel.events import EventBus, KernelEvent
 from aura_core.application.speech_api import router
 from aura_core.security.http_auth import authenticated_principal
 from aura_core.tts.offline_voice import OfflineVoiceConfig
@@ -40,13 +46,15 @@ def _wave(value):
 
 
 @contextmanager
-def _server(monkeypatch, *, available=True, false_wake=False, bad_phrase=False):
+def _server(monkeypatch, *, available=True, false_wake=False, bad_phrase=False, live=None):
     monkeypatch.setenv("AURA_TTS_PROVIDER", "piper")
     monkeypatch.setenv("AURA_PIPER_VOICE_PROFILE", "antalia")
     monkeypatch.setattr(OfflineVoiceConfig, "from_environment", lambda *_: object())
+    positives = bench._LIVE_POSITIVE if live else bench._POSITIVE
     amplitudes = {bench._WAKE: 22000, **dict.fromkeys(bench._NEGATIVE, 4000),
-                  bench._POSITIVE[0]: 11000, bench._POSITIVE[1]: 15500}
+                  positives[0]: 11000, positives[1]: 15500}
     observations = []
+    first_sentence_spoken = threading.Event()
     sessions = {}
 
     class Recognizer:
@@ -70,7 +78,7 @@ def _server(monkeypatch, *, available=True, false_wake=False, bad_phrase=False):
                     state["armed"] = True
             elif .23 < max_sample < .55 and state["armed"]:
                 state["text"] = ("Bu ilgisiz bir cevap" if bad_phrase else
-                                 bench._POSITIVE[0] if max_sample < .4 else bench._POSITIVE[1])
+                                 positives[0] if max_sample < .4 else positives[1])
             if end and state["text"]:
                 text = state["text"]
                 state["text"] = ""
@@ -82,7 +90,53 @@ def _server(monkeypatch, *, available=True, false_wake=False, bad_phrase=False):
         async def stop(self, *, session_id):
             pass
 
-    app = FastAPI()
+    synth = None
+    player = Player()
+    if live:
+        class Model:
+            def post_stream_json(self, endpoint, payload, timeout):
+                assert endpoint == "http://127.0.0.1:11434/api/chat"
+                assert payload["messages"][-1]["content"] in positives
+                assert payload["options"]["num_predict"] == 160
+                first_sentence_spoken.clear()
+                observations.append(("model",))
+                if live == "fallback":
+                    yield {"message": {"content": "Yağmur seste yavaşça uzar"}}
+                else:
+                    yield {"message": {"content": "Akşam güneşi yavaşça iner. "}}
+                    assert first_sentence_spoken.wait(1), "First sentence did not reach actual session speech while NDJSON open"
+                yield {"done": True}
+        class Voice:
+            async def synthesize(self, text, *, session_id):
+                observations.append(("reply_synth", text, session_id))
+                first_sentence_spoken.set()
+                return _wave(12000)
+
+        class PlayerWithEvents(EventBusAudioPlayer):
+            async def play(self, audio, *, session_id, speech_request_id=None):
+                broker.publish(KernelEvent(
+                    event_type="SpeechAudioReady", source_component="fake_stale_row",
+                    payload={"session_id": session_id, "speech_request_id": "unrelated",
+                             "mime_type": "audio/wav", "audio_base64": "not-ours"},
+                ))
+                await super().play(audio, session_id=session_id, speech_request_id=speech_request_id)
+                assert await bus.dispatch_once()
+
+            async def stop(self, *, session_id):
+                await super().stop(session_id=session_id)
+                assert await bus.dispatch_once()
+
+        app = create_api(RuntimeConfig(runtime="ollama", model="synthetic-turkish-fixture"),
+                         backend_config=BackendConfig(endpoint="http://127.0.0.1:11434"), transport=Model())
+        app.include_router(sse_router)
+        broker = app.state.live_events = LiveEventBroker()
+        bus = EventBus()
+        bus.subscribe("*", broker.publish)
+        player = PlayerWithEvents(bus)
+        synth = Voice()
+        monkeypatch.setenv("AURA_TURKISH_ACOUSTIC_CHAT_ENABLED", "1")
+    else:
+        app = FastAPI()
     app.include_router(router)
     app.state.http_bearer_token = _TOKEN
     app.state.http_principal_id = "local_owner"
@@ -92,19 +146,34 @@ def _server(monkeypatch, *, available=True, false_wake=False, bad_phrase=False):
         "wake_phrase": "Hey AURA", "sample_rate": 16000, "pcm_chunk_ms": 100,
     })
     app.state.speech_session_manager = FullDuplexSessionManager(
-        recognizer=Recognizer(), synthesizer=None, player=Player(),
+        recognizer=Recognizer(), synthesizer=synth, player=player,
     )
 
-    @app.post("/api/speech/synthesize")
-    def synthesize(body: dict, principal=Depends(authenticated_principal)):
-        assert principal == "local_owner"
-        observations.append(("synthesize",))
-        return _wave(amplitudes[body["text"]])
+    if live:
+        from aura_core.kernel.permissions import AuthorizationDecision
+
+        class FixtureVoiceGateway:
+            async def invoke(self, request):
+                assert request.principal_id == "local_owner" and request.tool_name == "synthesize"
+                observations.append(("synthesize",))
+                return SimpleNamespace(
+                    decision=AuthorizationDecision.ALLOW, reason="fixture",
+                    result=_wave(amplitudes[request.arguments["text"]]),
+                )
+
+        app.state.mcp_gateway = FixtureVoiceGateway()
+    else:
+        @app.post("/api/speech/synthesize")
+        def synthesize(body: dict, principal=Depends(authenticated_principal)):
+            assert principal == "local_owner"
+            observations.append(("synthesize",))
+            return _wave(amplitudes[body["text"]])
 
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(app, log_level="error", lifespan="off"))
+    monkeypatch.setenv("AURA_CORE_PORT", str(port))
+    server = uvicorn.Server(uvicorn.Config(app, log_level="error", lifespan="off", timeout_graceful_shutdown=1))
     thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
     thread.start()
     try:
@@ -168,3 +237,34 @@ def test_cli_without_separate_review_never_calls_endpoint():
                          check=False, capture_output=True, text=True, timeout=5)
     assert out.returncode == 2
     assert "hiçbir istek yapılmadı" in out.stderr
+
+
+@pytest.mark.parametrize("mode", ["early", "fallback"])
+def test_acoustic_live_benchmark_routes_valid_turkish_turn_through_speech_event_stream(monkeypatch, mode):
+    with _server(monkeypatch, live=mode) as (client, observed, app):
+        report = bench.run(client, repeats=1, pace=False, live_reply=True)
+        assert app.state.speech_session_manager.snapshot().state == "idle"
+    assert report["failed_trials"] == 0
+    assert report["schema_version"] == 2 and report["llm_called"] and report["llm_request_attempted"]
+    assert report["microphone_opened"] is report["speaker_first_audible_measured"] is False
+    assert report["model_residency_verified"] is False
+    assert sum(o[0] == "model" for o in observed) == sum(o[0] == "reply_synth" for o in observed) == 2
+    assert report["first_trial_tail_to_wav_received_ms"] >= 0
+    assert report["later_trials_tail_to_wav_received_ms"]["p50"] >= 0
+    for row in report["trials"][-2:]:
+        assert row["reply_stage"]["speech_dispatched_before_ndjson_done"] is (mode == "early")
+        assert row["reply_stage"]["wav_signal_onset_ms"] == pytest.approx(20, abs=1)
+        assert row["reply_stage"]["command_tail_to_wav_received_ms"] >= row["reply_stage"]["final_pcm_to_wav_received_ms"]
+    printable = json.dumps(report, ensure_ascii=False)
+    assert not any(secret in printable for secret in (
+        *bench._LIVE_POSITIVE, _TOKEN, "unrelated", "not-ours",
+        *(o[1] for o in observed if o[0] == "reply_synth"), *(o[1] for o in observed if o[0] == "closed"),
+    ))
+
+
+def test_acoustic_live_requires_its_specific_profile_before_any_pcm_or_model(monkeypatch):
+    with _server(monkeypatch) as (client, observed, app):
+        with pytest.raises(bench.BenchmarkError, match="sohbet açık değil"):
+            bench.run(client, repeats=1, pace=False, live_reply=True)
+        assert not observed
+        assert app.state.speech_session_manager.snapshot().state == "idle"
