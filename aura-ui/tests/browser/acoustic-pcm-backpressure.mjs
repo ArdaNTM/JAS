@@ -96,7 +96,10 @@ async function run(mode) {
     if (!await start.isVisible()) {
       const open = page.getByRole("button",{name:"Sesli sohbet",exact:true});
       const readiness = page.getByRole("button",{name:"Yerel ses hazırlığını kontrol et",exact:true});
-      if (!await readiness.isVisible()) await open.click();
+      if (!await readiness.isVisible()) {
+        await page.getByRole("button",{name:"Ayarlar ve araçlar",exact:true}).click();
+        await open.click();
+      }
       await readiness.click();
     }
     await start.click();

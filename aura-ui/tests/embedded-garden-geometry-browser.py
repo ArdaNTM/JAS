@@ -35,7 +35,7 @@ if __name__=="__main__":
         page.on("request", lambda r: child_network.append(r.url)
                 if r.frame != page.main_frame and r.url.startswith(("http:","https:")) else None)
         page.goto(args.url)
-        page.get_by_text("Diğer paneller",exact=True).click()
+        page.get_by_role("button",name="Ayarlar ve araçlar",exact=True).click()
         page.get_by_role("button",name="Görüntü stüdyosu",exact=True).click()
         page.get_by_role("button",name="Çatı bahçesi düzenleyicisini aç").click()
         frame=page.frame_locator('iframe[title="Çatı bahçesi çalışma alanı"]')

@@ -94,6 +94,7 @@ try {
   const stopFromHome = page.getByRole("button", { name: "Mikrofonu kapat", exact: true });
   await page.locator('[data-presence="idle"]').waitFor();
   assert.equal(await stopFromHome.count(), 0);
+  await page.getByRole("button", { name: "Ayarlar ve araçlar", exact: true }).tap();
   await page.getByRole("button", { name: "Sesli sohbet", exact: true }).tap();
   const voice = page.getByRole("dialog");
   await voice.getByRole("button", { name: "Yerel ses hazırlığını kontrol et" }).tap();
@@ -244,6 +245,7 @@ try {
   assert.equal(pcmFrames.length, 4);
   assert.ok(requests.some(req => req.startsWith("DELETE /api/speech/sessions/")));
   const openReviewSettings = async () => {
+    await page.getByRole("button", { name: "Ayarlar ve araçlar", exact: true }).tap();
     await page.getByRole("button", { name: "Sesli sohbet", exact: true }).tap();
     await voice.getByRole("button", { name: "Yerel ses hazırlığını kontrol et" }).tap();
     await consent.check();

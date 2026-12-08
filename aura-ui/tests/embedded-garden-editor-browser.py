@@ -47,7 +47,7 @@ if __name__=="__main__":
                 if r.frame != page.main_frame and r.url.startswith(("http:","https:")) else None)
         page.goto(args.url)
         def drawer():
-            page.get_by_text("Diğer paneller",exact=True).click()
+            page.get_by_role("button",name="Ayarlar ve araçlar",exact=True).click()
             page.get_by_role("button",name="Görüntü stüdyosu",exact=True).click()
         drawer()
         expect(page.locator(selection)).to_have_count(0)
@@ -106,7 +106,7 @@ if __name__=="__main__":
         page.get_by_role("button",name="Kapat",exact=True).first.click()
         expect(page.locator(selection)).to_have_count(0)
         op=page.get_by_role("button",name="Görüntü stüdyosu",exact=True)
-        if not op.is_visible():page.get_by_text("Diğer paneller",exact=True).click()
+        if not op.is_visible():page.get_by_role("button",name="Ayarlar ve araçlar",exact=True).click()
         op.click()
         page.get_by_role("button",name="Çatı bahçesi düzenleyicisini aç").click()
         expect(page.frame_locator(selection).locator("#story-name")).to_have_text("Henüz öykü açılmadı.")

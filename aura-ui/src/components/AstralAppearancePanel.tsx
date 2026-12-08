@@ -1,5 +1,6 @@
-import { useId, useState, type Ref } from "react";
+import { useId, useState, useSyncExternalStore, type Ref } from "react";
 import AstralMotionDemo from "./AstralMotionDemo";
+import { astralCalmSession } from "./astralCalmSession";
 import AstralCrestReview from "./AstralCrestReview";
 import { DEFAULT_CREST_SHAPE, type CrestShape } from "./astralCrestDesign";
 import { astralMotionOptions, DEFAULT_ASTRAL_MOTION, resolveAstralMotion, type AstralMotionId } from "./astralMotion";
@@ -24,6 +25,7 @@ export default function AstralAppearancePanel({ selected, shape, motion, systemR
   backRef: Ref<HTMLButtonElement>;
 }) {
   const identity = useId();
+  const calmSetting = useSyncExternalStore(astralCalmSession.subscribe, astralCalmSession.snapshot, () => "system" as const);
   const [preview, setPreview] = useState(selected);
   const [motionPreview, setMotionPreview] = useState(motion);
   const [shapePreview, setShapePreview] = useState(shape);
@@ -95,6 +97,22 @@ export default function AstralAppearancePanel({ selected, shape, motion, systemR
         {systemReduced ? "Sistem hareketi azaltıyor." : "Bu sekmede hareket sabitlendi."} Örneği adım adım inceleyebilirsin.
       </p>}
       <AstralMotionDemo profile={effective} appearance={preview} shape={shapePreview} blockAutoplay={systemReduced || sessionFixed} />
+      <details className="crest-session-motion">
+      <summary>Bu sekmenin hareket ayarı</summary>
+      <p>Sistemde azaltılmış hareket açıksa amblem ve halkalar sabit kalır. Amblem kısayollarından bu sekme için hareketi her zaman kapatabilirsin. Bu ayar mikrofonu, sesi veya 3B kontrolleri değiştirmez.</p>
+      <p role="status">{sessionFixed || systemReduced ? "Sabit halkalar etkin"
+        : calmSetting === "enabled" ? "Açık · Sistem önerisi bekleniyor"
+        : calmSetting === "paused" ? "Duraklatıldı · Sistem görünümü"
+        : "Kapalı · Sistem görünümü"}</p>
+      <div className="aura-astral-calm-actions">
+        <button type="button" className="astral-pill"
+          onClick={() => astralCalmSession.update(calmSetting === "always" ? "reset" : calmSetting === "enabled" ? "pause" : "enable")}>
+          {calmSetting === "always" ? "Oturum sabitlemesini kaldır" : calmSetting === "enabled" ? "Duraklat" : "Sistem önerisini izle"}
+        </button>
+        {calmSetting !== "system" && <button type="button" className="astral-pill"
+          onClick={() => astralCalmSession.update("reset")}>Sıfırla</button>}
+      </div>
+      </details>
     </>}
     <div className="crest-profile-actions">
       <button type="button" className="astral-pill" aria-disabled={isDefault}

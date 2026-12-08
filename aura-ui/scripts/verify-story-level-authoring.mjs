@@ -34,7 +34,7 @@ try{
     });
     await page.goto(origin.href);
     const studio=page.getByRole("button",{name:"Görüntü stüdyosu",exact:true});
-    if(!await studio.isVisible())await page.getByText("Diğer paneller",{exact:true}).click();
+    if(!await studio.isVisible())await page.getByRole("button",{name:"Ayarlar ve araçlar",exact:true}).click();
     await studio.click();
     const card=page.getByRole("region",{name:"Yürünebilir öykü mekânı",exact:true});
     const launch=card.getByRole("button",{name:"Mekân atölyesini aç",exact:true});
