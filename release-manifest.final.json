@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T12:43:21.129353+00:00",
-  "git_commit": "b09008bcb82b0430eac55379043c74297298c62a",
+  "generated_at": "2026-12-08T13:13:34.933390+00:00",
+  "git_commit": "a8350fd971a184be8e0099f83d55f9c66162c192",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:3bce473b742fe451acd18e7857f1dd833c64ca629fe391cc4d788e4d7ea074cd",
-  "file_count": 826,
+  "release_digest": "sha256:b2f9d0422f5225dce652df93c78930d41140e4c65da5168a851ff0fc871a508f",
+  "file_count": 831,
   "files": [
     {
       "path": ".gitattributes",
@@ -534,7 +534,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "573890c06f75678402466d19baf83304e385c5efa108ba39c76bfab10acadf76"
+      "sha256": "fd67b90827cc4f1e2e5e56a83eaaff82cd85507d22f0906c98baa50f2fffd891"
     },
     {
       "path": "aura-ui/src/components/LocalLampProject.tsx",
@@ -611,6 +611,10 @@
     {
       "path": "aura-ui/src/components/LocalStoryMotionAuthoring.tsx",
       "sha256": "cef24f46e4b9661dcbc0e4117d277727ea855bf6dedc5ad4b847092ded2a8131"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryMotionDeck.tsx",
+      "sha256": "c365c0668b80a426a81b74ff8aafc934e2095afc5850e5854fdc0d1a32f96af6"
     },
     {
       "path": "aura-ui/src/components/LocalStoryPackageReview.tsx",
@@ -1085,6 +1089,10 @@
       "sha256": "dac42da8ef755b22719ced126bdc73c4370c666c190a901f585c1e085f372551"
     },
     {
+      "path": "aura-ui/src/spatial/localStoryMotionDeck.ts",
+      "sha256": "4b750371fc3d0441d82e6b1c05aa999ed536929f76f33a0606fb1b9c6981376d"
+    },
+    {
       "path": "aura-ui/src/spatial/localStoryMotionEditorDocument.ts",
       "sha256": "d019671b0023f16c608af2d5d181aa96d668e68c9c7431466ad33cda7f7918b8"
     },
@@ -1458,7 +1466,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "eb8e7a13115ef82d8cd28e9ef05d0ab350fb20e31e5b6521a7158a50b6953d09"
+      "sha256": "503d5773df6685624c78ffeafc2f530c05250f2c060f3b58410b1cff9067ed42"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -1523,6 +1531,18 @@
     {
       "path": "core/scripts/start_pinned_egress_proxy.py",
       "sha256": "833c303dc5a037c3058ea3873a3016d048583c34ad702627b5b66a7fefb2e13b"
+    },
+    {
+      "path": "core/scripts/story_godot_export.py",
+      "sha256": "7ba582f24b3ca584bceb201226ab728b21b9929daddf6ff2bed1187d33073e9e"
+    },
+    {
+      "path": "core/scripts/story_motion_deck.py",
+      "sha256": "ca25b29bcbe853b432b85bcb9685e8b91d3cbcd00b53f22947018e9b099d6f4a"
+    },
+    {
+      "path": "core/scripts/story_motion_deck_blender.py",
+      "sha256": "357e10bd40d2244b970f30ef4f30e7bc6d832b14d4e761b653aac333a76c574c"
     },
     {
       "path": "core/scripts/story_motion_plan.py",

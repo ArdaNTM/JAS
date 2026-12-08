@@ -153,6 +153,10 @@ def files_to_hash() -> list[Path]:
         ROOT / "core" / "tools" / "story-motion-editor",
         # Exact owner-reviewed character motion and the Blender export path it controls.
         ROOT / "core" / "scripts" / "story_motion_plan.py",
+        # Exact local inspection renderer and its GLB validation dependency.
+        ROOT / "core" / "scripts" / "story_motion_deck.py",
+        ROOT / "core" / "scripts" / "story_motion_deck_blender.py",
+        ROOT / "core" / "scripts" / "story_godot_export.py",
         ROOT / "core" / "scripts" / "story_narrative_review.py",
         ROOT / "core" / "scripts" / "build_story_game_assets_blender.py",
         ROOT / "core" / "scripts" / "create_deformable_character_blender.py",
