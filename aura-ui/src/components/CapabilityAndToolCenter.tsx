@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type Ref } from "react";
 import {
   AuraApiError, getCapabilityCenter, invokeCapabilityTool,
   type CapabilityCenterResponse, type CenterTool,
@@ -19,8 +19,8 @@ function errorText(cause: unknown): string {
 }
 
 export default function CapabilityAndToolCenter({
-  onInsertDirective,
-}: { onInsertDirective: (text: string) => void }) {
+  onInsertDirective, headingRef,
+}: { onInsertDirective: (text: string) => void; headingRef?: Ref<HTMLHeadingElement> }) {
   const [data, setData] = useState<CapabilityCenterResponse | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -119,7 +119,7 @@ export default function CapabilityAndToolCenter({
       className="flex-1 min-h-0 overflow-y-auto py-5">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-4 border-b border-cyan-900/50 pb-5">
         <div>
-          <h2 className="text-xl font-bold tracking-[.15em] text-cyan-100">YETENEK VE ARAÇ MERKEZİ</h2>
+          <h2 ref={headingRef} tabIndex={-1} className="astral-capability-heading text-xl font-bold tracking-[.15em] text-cyan-100">YETENEK VE ARAÇ MERKEZİ</h2>
           <p className="mt-2 max-w-3xl text-xs leading-5 text-slate-400">
             117 bounded-v1 kaynak özelliği. Gerçek MCP araçları ayrı bir listede görünür.
             Kayıtlı araç, PermissionEngine yetkisi değildir.

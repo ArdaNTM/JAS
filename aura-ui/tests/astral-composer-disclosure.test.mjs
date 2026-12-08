@@ -8,7 +8,7 @@ test("the HUD and the crest share a closed-by-default text panel", () => {
   assert.match(app, /\[composerOpen, setComposerOpen\] = useState\(false\)/);
   assert.match(app, /aria-expanded=\{composerOpen\} aria-controls="aura-text-panel"/);
   assert.match(app, /id="aura-text-panel"[^\n]*hidden=\{!composerOpen\}/);
-  assert.match(app, /onFocusComposer=\{openComposer\}/);
+  assert.match(app, /onFocusComposer=\{openComposerFrom\}/);
   assert.match(app, /event\.key !== "Escape" \|\| event\.nativeEvent\.isComposing/);
 });
 

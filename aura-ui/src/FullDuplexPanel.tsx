@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { getVoiceReadiness, type VoiceReadiness } from "./api/client";
 import LiveVoiceDiagnostics from "./components/LiveVoiceDiagnostics";
 import LocalTtsBenchmark from "./components/LocalTtsBenchmark";
@@ -7,14 +7,17 @@ import type { ConversationReplyTiming } from "./voice/conversationReplyTiming";
 
 type FullDuplexController = ReturnType<typeof useFullDuplexAura>;
 
-export default function FullDuplexPanel({ voice, goal, replayActive = false, conversationStartBlocked = false, replyTiming = null, outputEnabled = true }: {
-  voice: FullDuplexController; goal: string; replayActive?: boolean; conversationStartBlocked?: boolean; replyTiming?: ConversationReplyTiming | null; outputEnabled?: boolean;
+export default function FullDuplexPanel({ voice, goal, replayActive = false, conversationStartBlocked = false, replyTiming = null, outputEnabled = true, persistentCaptureStop = false }: {
+  voice: FullDuplexController; goal: string; replayActive?: boolean; conversationStartBlocked?: boolean; replyTiming?: ConversationReplyTiming | null; outputEnabled?: boolean; persistentCaptureStop?: boolean;
 }) {
   const [visionConsent, setVisionConsent] = useState(false);
   const [readiness, setReadiness] = useState<VoiceReadiness | null>(null);
   const [readinessBusy, setReadinessBusy] = useState(false);
   const [readinessError, setReadinessError] = useState(false);
   const [wakeConsent, setWakeConsent] = useState(false);
+  useEffect(() => {
+    if (!voice.active && !voice.starting) setWakeConsent(false);
+  }, [persistentCaptureStop, voice.active, voice.starting]);
   const wakeOption: false | "sherpa" | "transcript" = readiness?.sherpa_onnx.available ? "sherpa"
     : readiness?.full_duplex_available && !readiness.sherpa_onnx.enabled ? "transcript" : false;
   async function checkReadiness() {
@@ -75,12 +78,12 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
               <button type="button" onClick={() => void (voice.conversationActive ? voice.interruptAndListen() : voice.interrupt())} className="border border-amber-700 px-3 py-2 text-[9px] tracking-wider text-amber-200 hover:border-amber-300">
                 {voice.conversationActive ? "Kes ve dinle" : "Sesi kes"}
               </button>
-              <button type="button" onClick={() => { setWakeConsent(false); void voice.stop(); }} className="border border-red-900 px-3 py-2 text-[9px] tracking-wider text-red-300 hover:border-red-500">
+              {!persistentCaptureStop && <button type="button" onClick={() => { setWakeConsent(false); void voice.stop(); }} className="border border-red-900 px-3 py-2 text-[9px] tracking-wider text-red-300 hover:border-red-500">
                 OTURUMU KAPAT
-              </button>
+              </button>}
             </>
           ) : voice.starting ? (
-            <button type="button" onClick={() => { setWakeConsent(false); void voice.stop(); }} className="astral-pill">
+            !persistentCaptureStop && <button type="button" onClick={() => { setWakeConsent(false); void voice.stop(); }} className="astral-pill">
               Başlatmayı iptal et
             </button>
           ) : (<>

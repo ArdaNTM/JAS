@@ -22,11 +22,20 @@ test("capture stop returns only to a still-visible enabled element outside modal
   assert.equal(canRestoreCaptureFocus(element(), { ...bounds, top:200 }), false);
 });
 
+test("capture focus may return inside its own active modal, never behind it", () => {
+  const host={};
+  const owned=element({closest:selector=>selector==="dialog"?host:null});
+  const elsewhere=element({closest:selector=>selector==="dialog"?{}:null});
+  assert.equal(canRestoreCaptureFocus(owned,bounds,host),true);
+  assert.equal(canRestoreCaptureFocus(owned,bounds),false);
+  assert.equal(canRestoreCaptureFocus(elsewhere,bounds,host),false);
+  assert.equal(canRestoreCaptureFocus(element(),bounds,host),false);
+});
+
 test("only deliberate stop may return focus; device stop remains first and does not open a surface", () => {
   const source = readFileSync(new URL("../src/components/AstralCaptureStop.tsx", import.meta.url), "utf8");
-  const handler = source.slice(source.indexOf("  function stop("), source.indexOf("  const label ="));
-  assert.match(handler, /event\.isTrusted && where\.activeElement === event\.currentTarget/);
-  assert.match(handler, /!where\.querySelector\("dialog\[open\]"\)/);
-  assert.match(handler, /onStop\(\);[\s\S]*source\?\.focus\(\{ preventScroll: true \}\)/);
+  const handler = source.slice(source.indexOf("  function stop("), source.indexOf("  return <span"));
+  assert.match(handler, /event\.isTrusted && where\.activeElement === event\.currentTarget && host === modal/);
+  assert.match(handler, /onStop\(\);[\s\S]*canRestoreCaptureFocus\(source, bounds, host\)/);
   assert.doesNotMatch(handler, /openComposer|requestSubmit|showModal|\.click\(/);
 });

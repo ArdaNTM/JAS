@@ -106,7 +106,7 @@ try {
   await consent.check();
   assert.equal(await page.evaluate(() => window.syntheticCaptureCount), 0);
   await start.tap();
-  await voice.getByRole("button", { name: "OTURUMU KAPAT" }).waitFor();
+  await voice.getByRole("button", { name: "Mikrofonu kapat", exact: true }).waitFor();
   await voice.getByRole("button", { name: "Kapat", exact: true }).tap();
   await crest.scrollIntoViewIfNeeded();
   assert.equal(await page.evaluate(() => window.syntheticCaptureCount), 1);
@@ -264,6 +264,22 @@ try {
   assert.equal(await page.evaluate(() => window.syntheticCaptureCount), 1);
 
   await openReviewSettings();
+  startReply = "hold";
+  await start.tap();
+  const documents = voice.getByRole("tab",{name:"Belgeler",exact:true});
+  await documents.tap();
+  const pendingInDrawer = voice.getByRole("button",{name:"Başlatmayı iptal et",exact:true});
+  await pendingInDrawer.waitFor();
+  assert.equal(await page.locator(".astral-capture-stop").count(),1);
+  await pendingInDrawer.focus();
+  await page.keyboard.press("Enter");
+  await pendingInDrawer.waitFor({state:"detached"});
+  await finishPendingStart();
+  assert.equal(await documents.evaluate(node=>document.activeElement===node),true);
+  assert.equal(await page.evaluate(()=>window.syntheticCaptureCount),1);
+  await voice.getByRole("button",{name:"Kapat",exact:true}).tap();
+
+  await openReviewSettings();
   startReply = "fail";
   await Promise.all([page.waitForResponse(response => response.status() === 503 && response.url().endsWith("/api/speech/sessions")), start.tap()]);
   await start.waitFor();
@@ -273,13 +289,24 @@ try {
   startReply = "ready";
   await openReviewSettings();
   await start.tap();
-  await voice.getByRole("button", { name: "OTURUMU KAPAT" }).waitFor();
+  await voice.getByRole("button", { name: "Mikrofonu kapat", exact: true }).waitFor();
   await voice.getByRole("button", { name: "Kapat", exact: true }).tap();
   await taskDraft.focus();
   await stopFromHome.evaluate(el => el.click()); // Untrusted stop must not claim ownership of focus.
   await stopFromHome.waitFor({ state:"detached" });
   assert.equal(await taskDraft.evaluate(el => document.activeElement === el), true);
   assert.equal(await page.evaluate(() => window.syntheticReleaseCount), 2);
+  await openReviewSettings();
+  await start.tap();
+  await voice.getByRole("button",{name:"Mikrofonu kapat",exact:true}).waitFor();
+  await documents.tap();
+  const activeInDrawer = voice.getByRole("button",{name:"Mikrofonu kapat",exact:true});
+  assert.equal(await page.locator(".astral-capture-stop").count(),1);
+  await activeInDrawer.focus();
+  await page.keyboard.press("Enter");
+  await activeInDrawer.waitFor({state:"detached"});
+  assert.equal(await documents.evaluate(node=>document.activeElement===node),true);
+  assert.equal(await page.evaluate(()=>window.syntheticReleaseCount),3);
   assert.ok(!requests.some(req => req.includes("/assistant/respond") || req.includes("/tasks/plan")));
   assert.deepEqual(errors, []);
   console.log(`PASS acoustic wake boundary at ${width}px`);

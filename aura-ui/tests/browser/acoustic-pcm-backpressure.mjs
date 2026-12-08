@@ -113,7 +113,7 @@ async function run(mode) {
     });
     try {
       await Promise.race([oldBatch.promise,sleep(4000).then(()=>{throw Error("Delayed batch not sent");})]);
-      const panelStop=page.getByRole("button",{name:"OTURUMU KAPAT",exact:true});
+      const panelStop=page.getByRole("button",{name:"Mikrofonu kapat",exact:true});
       const globalStop=page.getByRole("button",{name:"Mikrofonu kapat",exact:true});
       if(await panelStop.isVisible()) await panelStop.click(); else await globalStop.click();
       await page.waitForFunction(()=>window.__voice.closed===1);

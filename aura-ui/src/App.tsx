@@ -243,6 +243,13 @@ export default function App() {
   const localReminder = useSessionReminder();
   const diskWarning = useDiskWarning();
   const [mainView, setMainView] = useState<"capabilities" | "hud">("hud");
+  const capabilityHeading = useRef<HTMLHeadingElement>(null);
+  const focusCapabilityView = useRef(false);
+  useLayoutEffect(() => {
+    if (mainView !== "capabilities" || !focusCapabilityView.current) return;
+    focusCapabilityView.current = false;
+    capabilityHeading.current?.focus();
+  }, [mainView]);
   const [drawer, setDrawer] = useState(false);
   const [drawerSection, setDrawerSection] = useState<DrawerSection>("system");
   const drawerReturnFocus = useRef<HTMLElement | null>(null);
@@ -350,11 +357,15 @@ export default function App() {
       (commandInputRef.current?.disabled ? composerCloseRef.current : commandInputRef.current)?.focus();
     }
   }
+  function openComposerFrom(opener: HTMLElement | null) {
+    openComposer();
+    if (!composerOpen && opener) composerOpenerRef.current = opener;
+  }
   function closeComposer() {
     setComposerOpen(false);
     const opener = composerOpenerRef.current;
     const fallback = composerToggleRef.current;
-    // The crest's shortcut hides after activation, so prefer the persistent bottom control.
+    // A vanished or obscured origin falls back to the persistent writing arrow.
     if (opener?.isConnected && opener.getClientRects().length > 0) opener.focus();
     if (!opener || document.activeElement !== opener) fallback?.focus();
     composerOpenerRef.current = null;
@@ -1422,6 +1433,15 @@ export default function App() {
   const quietHome = mainView === "hud" && !hologramTarget && !composerOpen;
   const coreHealthy = isHealthyStatus(coreStatus);
   const capture = astralCapturePresentation({duplex:fullDuplex,dictation:voice.state,continuous:continuousVoice});
+  const captureStop = capture && <AstralCaptureStop active={capture.active} status={capture.status} label={capture.label} onStop={() => {
+    for (const source of capture.ready) {
+      if (source.id === "duplex") void fullDuplex.stop();
+      else if (source.id === "continuous") continuousVoice.stop();
+      else if (source.active) voice.stop();
+      else voice.cancelStarting();
+    }
+  }}/>;
+
   return <>
     <div className="astral-dashboard" data-quiet-home={quietHome} data-scene-open={mainView === "hud" && Boolean(hologramTarget)}>
       <AstralAtmosphere paused={ambientPaused} />
@@ -1435,14 +1455,7 @@ export default function App() {
           {llmOffline && <span className="astral-degraded" role="status">Yerel dil modeli kullanılamıyor</span>}
           {fullDuplex.conversationActive && (fullDuplex.speaking || visibleSessionState === "processing" || visibleSessionState === "responding") &&
             <button type="button" className="astral-pill" onClick={() => void fullDuplex.interruptAndListen()}>Kes ve dinle</button>}
-          {capture && <AstralCaptureStop active={capture.active} status={capture.status} label={capture.label} onStop={() => {
-            for (const source of capture.ready) {
-              if (source.id === "duplex") void fullDuplex.stop();
-              else if (source.id === "continuous") continuousVoice.stop();
-              else if (source.active) voice.stop();
-              else voice.cancelStarting();
-            }
-          }}/>}
+          {!drawer && captureStop}
           <AstralHomeUtility>{choose=><>
             <section aria-label="Ses ayarları">
               <h2>Ses ve izin</h2><p>Ses ayarlarını açmak mikrofonu başlatmaz.</p>
@@ -1451,7 +1464,13 @@ export default function App() {
             <section aria-label="Diğer paneller">
               <h2>Diğer paneller</h2>
               <button type="button" className="astral-pill" onClick={() => choose(opener => {
-                setMainView(mainView === "hud" ? "capabilities" : "hud"); opener.focus({preventScroll:true});
+                if (mainView === "hud") {
+                  focusCapabilityView.current = true;
+                  setMainView("capabilities");
+                } else {
+                  setMainView("hud");
+                  opener.focus({preventScroll:true});
+                }
               })}>{mainView === "hud" ? "Yetenek merkezi" : "Ana ekran"}</button>
               <button type="button" className="astral-pill" onClick={() => choose(opener => showDrawer("image", opener))}>Görüntü stüdyosu</button>
               <button type="button" className="astral-pill" onClick={() => choose(opener => showDrawer("documents", opener))}>Belgeler</button>
@@ -1466,12 +1485,12 @@ export default function App() {
           </>}</AstralHomeUtility>
         </div>
       </header>
-      {mainView === "capabilities" ? <CapabilityAndToolCenter onInsertDirective={value => { setCommand(value); setComposerMode("task"); setVoiceTaskDraft(false); setMainView("hud"); openComposer(); }} /> :
+      {mainView === "capabilities" ? <CapabilityAndToolCenter headingRef={capabilityHeading} onInsertDirective={value => { setCommand(value); setComposerMode("task"); setVoiceTaskDraft(false); setMainView("hud"); openComposer(); }} /> :
         <main className={"astral-stage" + (hologramTarget ? " astral-stage-projection" : "")}>
           {!hologramTarget && <AstralCore state={visibleSessionState} amplitude={visibleSessionState === "speaking" ? audioEnergy : Math.max(micEnergy, voice.amplitude)} docked={false}
             coreOnline={isHealthyStatus(coreStatus)}
             waitingForWake={fullDuplex.waitingForWake}
-            onFocusComposer={openComposer}
+            onFocusComposer={openComposerFrom}
             onOpenVoice={opener => showDrawer("voice", opener)} />}
           {hologramTarget && <div className="astral-projection">
             <div className="astral-workspace-actions" ref={workspaceActionsRef} tabIndex={-1}
@@ -1699,7 +1718,7 @@ export default function App() {
           {visibleSessionState === "listening" && fullDuplex.waitingForWake
             ? astralSignals.wake.label : sessionStateLabel(visibleSessionState)} · {eventsConnected ? "GÜVENLİ OLAY BAĞLANTISI" : taskState}{continuousVoice.active ? " · " + continuousVoice.message : ""}</div>
       </footer>
-      <SystemDrawer open={drawer} startSection={drawerSection} onClose={closeDrawer} onLeaveImage={dropStackedShelfVoice} sections={{
+      <SystemDrawer open={drawer} captureStop={drawer ? captureStop : null} startSection={drawerSection} onClose={closeDrawer} onLeaveImage={dropStackedShelfVoice} sections={{
         system: <section className="astral-card"><h3>CANLI CORE DURUMU</h3>
           <section className="space-y-2" aria-label="Yerel disk alanı uyarısı">
             <h4>Disk alanı uyarısı</h4>
@@ -1762,7 +1781,8 @@ export default function App() {
             disabled={!speechEnabled} onClick={announcements.toggle}>{announcements.enabled ? "Bildirimleri sustur" : "Sesli bildirimleri aç"}</button>
           {announcements.feedback && <p role="status">{announcements.feedback}</p>}
         </section><ChatTranscript turns={visibleChatHistory} /><FullDuplexPanel voice={fullDuplex} goal={command} replayActive={replay.active} replyTiming={visibleReplyTiming} outputEnabled={speechEnabled}
-          conversationStartBlocked={blocked || micCapturing || continuousMicBusy} /></>,
+          conversationStartBlocked={blocked || micCapturing || continuousMicBusy}
+          persistentCaptureStop={Boolean(capture)} /></>,
         evolution: <><ContinuousEvolutionQuickControl /><EvolutionReviewPanel /></>,
         image: <LocalImageStudio contourVoiceSource={voiceReview} shelfVoiceInput={shelfVoiceInput}
           stackedShelfVoice={stackedShelfVoice} onStackedShelfVoiceUsed={consumeStackedShelfVoice}

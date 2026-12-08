@@ -21,7 +21,7 @@ import "./sovereign-emblem.css";
 type Props = {
   state: VoiceSessionState; amplitude: number; docked: boolean;
   coreOnline: boolean; waitingForWake: boolean;
-  onFocusComposer: () => void; onOpenVoice: (opener: HTMLButtonElement | null) => void;
+  onFocusComposer: (opener: HTMLButtonElement | null) => void; onOpenVoice: (opener: HTMLButtonElement | null) => void;
 };
 const subscribeVisibility = (listener: () => void) => {
   document.addEventListener("visibilitychange", listener);
@@ -326,7 +326,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
           : surface === "appearance" ? <AstralAppearancePanel selected={appearance} shape={shape} motion={motion} systemReduced={osReducesMotion} sessionFixed={calm} onApply={applyAppearance} onBack={() => returnToLinks("appearance")} backRef={focusBackButton} />
           : linksOpen && <>
           <div className="crest-shortcut-first">
-            <button type="button" className="astral-pill" onClick={() => { setSurface("closed"); onFocusComposer(); }}>Yazı alanına git</button>
+            <button type="button" className="astral-pill" onClick={() => { setSurface("closed"); onFocusComposer(toggle.current); }}>Yazı alanına git</button>
             <button type="button" className="astral-pill crest-close" aria-label="Kısayolları kapat" onClick={closeLinks}>×</button>
           </div>
           <button type="button" className="astral-pill" onClick={() => {

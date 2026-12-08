@@ -95,7 +95,16 @@ for (const [width,height,touch] of [[1280,800,false],[390,760,true],[320,460,tru
     if (width>=390) {
       await act(utility); await act(crest);
       assert.equal(await group.isVisible(),false,"utility must not cover the separately operable crest");
+      await act(page.getByRole("button",{name:"Yazı alanına git",exact:true}));
+      await text.getByRole("textbox",{name:"AURA sohbet mesajı",exact:true}).focus();
       await page.keyboard.press("Escape");
+      assert.equal(await crest.evaluate(node=>document.activeElement===node),true,"return to the actual persistent crest opener");
+      await act(utility);
+      await act(group.getByRole("button",{name:"Yetenek merkezi",exact:true}));
+      assert.equal(await page.getByRole("heading",{name:"YETENEK VE ARAÇ MERKEZİ"}).evaluate(node=>document.activeElement===node),true);
+      await act(utility);
+      await act(group.getByRole("button",{name:"Ana ekran",exact:true}));
+      assert.equal(await utility.evaluate(node=>document.activeElement===node),true);
     }
     await act(open);
     const draft=text.getByRole("textbox",{name:"AURA sohbet mesajı",exact:true});
@@ -129,21 +138,35 @@ for (const [width,height,touch] of [[1280,800,false],[390,760,true],[320,460,tru
         assert.equal(await stop.getAttribute("aria-label"),label);
       };
       const resetZoom=async()=>{ await zoom(1); await page.waitForFunction(()=>window.visualViewport.scale===1); };
+      const openDocuments=async()=>{
+        await act(utility);
+        await act(group.getByRole("button",{name:"Belgeler",exact:true}));
+        await voice.waitFor();
+        assert.equal(await mic.count(),1);
+        assert.equal(await voice.locator(".astral-capture-stop").count(),1,"the only persistent stop must be inside the modal");
+      };
+      const closeDocuments=async()=>{
+        await page.keyboard.press("Escape");
+        await voice.waitFor({state:"detached"});
+        await resetZoom();
+      };
       await page.evaluate(()=>window.mock.hold=true);
       await start("Mikrofon"); await ready(false);
       assert.deepEqual(await checks(),[1,0]);
+      await openDocuments();
       await dock("Mikrofon açılışını iptal et"); await act(stop);
       await mic.waitFor({state:"detached"});
       await page.evaluate(()=>{window.mock.hold=false;window.mock.deliver();});
       await page.waitForFunction(()=>window.mock.releases===1);
       assert.deepEqual(posts,[]);
-      await resetZoom();
+      await closeDocuments();
 
       await start("Mikrofon"); await ready(true);
+      await openDocuments();
       await dock("Durdur"); await stop.focus(); await page.keyboard.press("Enter");
       await page.waitForFunction(()=>window.mock.releases===2);
       await mic.waitFor({state:"detached"});
-      await resetZoom();
+      await closeDocuments();
       await start("Sürekli dinle"); await ready(true);
       await dock("Dinlemeyi kapat"); await act(stop);
       await page.waitForFunction(()=>window.mock.releases===3);

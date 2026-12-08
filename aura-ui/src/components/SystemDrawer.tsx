@@ -12,9 +12,9 @@ const tabs: Array<[DrawerSection, string]> = [
   ["system", "Sistem"], ["voice", "Sohbet ve ses"], ["evolution", "Evrim ve hafıza"], ["image", "Görüntü"], ["documents", "Belgeler"], ["agenda", "Yerel takvim"], ["tools", "Yetenekler"], ["games", "Yerel oyun"],
 ];
 
-export default function SystemDrawer({ open, onClose, onLeaveImage, startSection, sections }: {
+export default function SystemDrawer({ open, onClose, onLeaveImage, startSection, sections, captureStop }: {
   open: boolean; onClose: () => void; onLeaveImage?: () => void; startSection: DrawerSection;
-  sections: Record<DrawerSection, ReactNode>;
+  sections: Record<DrawerSection, ReactNode>; captureStop?: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -72,6 +72,7 @@ export default function SystemDrawer({ open, onClose, onLeaveImage, startSection
           || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
       } }}>
       <div className="astral-drawer-heading"><div><small>AURA // YÖNETİM PANELİ</small><h2 id="aura-drawer-heading">Sistem Çekirdeği &amp; Evrim</h2></div><button autoFocus onClick={onClose} type="button" aria-label="Kapat">×</button></div>
+      {captureStop && <div className="astral-drawer-capture" aria-label="Mikrofon denetimi">{captureStop}</div>}
       <DrawerPlacementControl placement={placement} onChoose={setPlacement} />
       <div role="tablist" className="astral-drawer-nav" aria-label="Panel bölümleri"
         onBlur={event => {
