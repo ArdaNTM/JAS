@@ -11,6 +11,7 @@ import { positionAstralDisclosure, positionAstralInline, reserveAstralPrivacyCle
 import AstralSignalGuide from "./AstralSignalGuide";
 import AstralAppearancePanel from "./AstralAppearancePanel";
 import { crestShapeLabel, DEFAULT_CREST_SHAPE, type CrestShape } from "./astralCrestDesign";
+import { astralWorkspaceInsets, keepAstralWorkspaceFocus } from "./astralWorkspaceVisibility";
 import { astralAppearanceName, astralAppearanceSession, DEFAULT_ASTRAL_APPEARANCE, type AstralAppearanceId } from "./astralAppearance";
 import AstralSignalMark from "./AstralSignalMark";
 import { astralMotionName, astralWorkMotion, DEFAULT_ASTRAL_MOTION, resolveAstralMotion, type AstralMotionId } from "./astralMotion";
@@ -78,6 +79,9 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     if (surface === "closed" || !panel || !trigger || !container) return;
     const viewport = window.visualViewport;
     const header = container.closest(".astral-dashboard")?.querySelector(".astral-top");
+    const workspaceHead = surface === "appearance" ? panel.querySelector(".crest-appearance-heading") : null;
+    const workspaceFoot = surface === "appearance" ? panel.querySelector(".crest-profile-actions") : null;
+    let lastWorkspaceGeometry = "";
     const position = () => {
       const triggerBounds = trigger.getBoundingClientRect();
       const frame = container.getBoundingClientRect();
@@ -101,6 +105,19 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
       });
       panel.style.setProperty("--crest-panel-top", bounds.top + "px");
       panel.style.setProperty("--crest-panel-max", bounds.maxHeight + "px");
+      if (workspaceHead && workspaceFoot) {
+        const panelWidth = panel.getBoundingClientRect().width;
+        const height = Math.min(bounds.maxHeight,panel.getBoundingClientRect().height);
+        const insets = astralWorkspaceInsets(height,workspaceHead.getBoundingClientRect().height,workspaceFoot.getBoundingClientRect().height);
+        const geometry = [panelWidth,height,insets.top,insets.bottom].join(":");
+        if (geometry !== lastWorkspaceGeometry) {
+          lastWorkspaceGeometry = geometry;
+          panel.dataset.workspaceSticky = String(insets.sticky);
+          panel.style.setProperty("--crest-scroll-head", insets.top + "px");
+          panel.style.setProperty("--crest-scroll-foot", insets.bottom + "px");
+          keepAstralWorkspaceFocus(panel);
+        }
+      }
     };
     let frame = 0;
     const schedule = () => {
@@ -111,6 +128,14 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     // The pinned control can move or disappear without its parent scrolling again.
     const privacyObserver = header && typeof MutationObserver !== "undefined" ? new MutationObserver(schedule) : null;
     if (header) privacyObserver?.observe(header, { subtree: true, childList: true, attributeFilter: ["data-floating", "style"] });
+    const workspaceObserver = workspaceHead && workspaceFoot && typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
+    if (workspaceHead && workspaceFoot) {
+      workspaceObserver?.observe(workspaceHead);
+      workspaceObserver?.observe(workspaceFoot);
+      workspaceObserver?.observe(workspaceHead.parentElement!);
+    }
+    const focus = () => { if (workspaceHead) keepAstralWorkspaceFocus(panel); };
+    panel.addEventListener("focusin",focus);
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
     viewport?.addEventListener("scroll", schedule);
@@ -118,6 +143,11 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     return () => {
       if (frame) cancelAnimationFrame(frame);
       privacyObserver?.disconnect();
+      workspaceObserver?.disconnect();
+      panel.removeEventListener("focusin",focus);
+      delete panel.dataset.workspaceSticky;
+      panel.style.removeProperty("--crest-scroll-head");
+      panel.style.removeProperty("--crest-scroll-foot");
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
       viewport?.removeEventListener("scroll", schedule);

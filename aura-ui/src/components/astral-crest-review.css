@@ -47,3 +47,55 @@
   .crest-horizon-monogram { fill:CanvasText; stroke:Canvas; stroke-width:1; }
   .crest-horizon-apex { fill:Highlight; }
 }
+
+/* Based on the actual disclosure, including a magnified visual viewport. Keep
+   the same controls and figures mounted as the layout changes. */
+.crest-design-review { container:crest-review / inline-size; }
+@container crest-review (max-width: 290px) {
+  .crest-review-pair { grid-template-columns:minmax(0,1fr); }
+  .crest-review-pair figure {
+    grid-template-columns:minmax(52px,34%) minmax(0,1fr); align-content:center; align-items:center;
+    column-gap:7px; padding:5px;
+  }
+  .crest-review-plate { min-height:69px; }
+  .crest-review-plate .sovereign-emblem { width:min(100%,74px); }
+  .crest-review-pair[data-compact=true] .crest-review-plate { min-height:56px; }
+  .crest-review-pair figcaption { border-top:0; border-inline-start:1px solid #456677; padding:0 0 0 6px; min-width:0; }
+}
+@container crest-review (max-width: 210px) {
+  .crest-review-controls { grid-template-columns:minmax(0,1fr); }
+  .crest-review-pair figure { grid-template-columns:minmax(52px,36%) minmax(0,1fr); }
+  .crest-review-pair .crest-review-status { overflow-wrap:anywhere; }
+}
+
+.astral-core .crest-links[data-workspace-sticky] {
+  scroll-padding-block:var(--crest-scroll-head,0px) var(--crest-scroll-foot,0px);
+}
+.astral-core .crest-links[data-workspace-sticky=false] :is(.crest-appearance-heading,.crest-profile-actions) { position:static; }
+.astral-core .crest-links[data-workspace-sticky=true] :is(.crest-appearance-heading,.crest-profile-actions) { position:sticky; }
+.crest-review-pair .crest-review-status svg { flex:none; }
+#root .astral-dashboard .crest-review-controls [aria-pressed=true] {
+  border-style:solid; outline:1px solid currentColor; outline-offset:-4px;
+}
+@media (forced-colors:active) {
+  .crest-review-pair .crest-review-status svg { stroke:currentColor; }
+  .crest-review-pair figcaption { border-color:CanvasText; }
+  #root .astral-dashboard .crest-review-controls [aria-pressed=true] { outline:2px solid Highlight; }
+  #root .astral-dashboard .crest-review-controls [aria-pressed=true]:focus-visible { outline:2px solid CanvasText; outline-offset:2px; }
+}
+/* Native selects size to their longest option unless their grid track and
+   box both explicitly allow shrink. This matters at 3× magnification. */
+.crest-review-controls label { grid-template-columns:minmax(0,1fr); }
+.crest-review-controls select { box-sizing:border-box; inline-size:100%; max-inline-size:100%; min-inline-size:0; }
+@container crest-review (max-width: 210px) {
+  #root .astral-dashboard .crest-review-controls .astral-pill { min-width:0; white-space:normal; overflow-wrap:anywhere; }
+}
+/* All inner tracks inherit the actual disclosure width, including the header
+   and footer at magnification; a long Turkish label cannot inflate the grid. */
+.crest-appearance { container:crest-workspace / inline-size; grid-template-columns:minmax(0,1fr); min-inline-size:0; }
+@container crest-workspace (max-width: 215px) {
+  .crest-appearance-sections { grid-template-columns:repeat(auto-fit,minmax(min(62px,100%),1fr)); }
+  #root .astral-dashboard .crest-appearance :is(.crest-appearance-heading,.crest-profile-actions,.crest-appearance-sections) .astral-pill {
+    max-inline-size:100%; min-inline-size:0; white-space:normal; overflow-wrap:anywhere;
+  }
+}

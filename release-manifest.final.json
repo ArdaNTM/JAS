@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T14:42:03.370929+00:00",
-  "git_commit": "4078f465c7ae3acc65faba5a94f3c161715bb1de",
+  "generated_at": "2026-12-08T14:48:04.840999+00:00",
+  "git_commit": "6de994f3e6cdd6ea1b8eb7aeba4c437bbcb99389",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:06f10def46a327f27f7c07b5a53a029723ee6e287aa26adfdb4001964cca0529",
-  "file_count": 851,
+  "release_digest": "sha256:56e526c1719c4a364e919eef0ece9ba031d25f5c1821ace703d8b9e60a9d8d30",
+  "file_count": 852,
   "files": [
     {
       "path": ".gitattributes",
@@ -222,7 +222,7 @@
     },
     {
       "path": "aura-ui/src/components/astral-crest-review.css",
-      "sha256": "006765931ad4b62ef760619f86d33969f4b88a8a25b207e9535aaf365731b167"
+      "sha256": "59d7389cf216df08bb33892d160b2cf3acb74368da2d681b18350f65b9a49f7c"
     },
     {
       "path": "aura-ui/src/components/astralAppearance.ts",
@@ -258,7 +258,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralCore.tsx",
-      "sha256": "3c5c314f84b08d84180bca4ad188c5fa6d38a0225d83f579983622e2f7c497d0"
+      "sha256": "9ca9d9b965625b38e874e69ea5f8af9b840b96ea78c770b0760a747b0e22c092"
     },
     {
       "path": "aura-ui/src/components/astralCrestDesign.ts",
@@ -311,6 +311,10 @@
     {
       "path": "aura-ui/src/components/astralSignals.ts",
       "sha256": "df5b3e63797fc8d79be577dbb187b607a340ea5e02177ff24155af1e374421e3"
+    },
+    {
+      "path": "aura-ui/src/components/astralWorkspaceVisibility.ts",
+      "sha256": "9de4852c53c40793b20d3f21438781d9d6b61f8abc96a898ccc643f39d33b274"
     },
     {
       "path": "aura-ui/src/components/AuraVoiceComposer.tsx",
