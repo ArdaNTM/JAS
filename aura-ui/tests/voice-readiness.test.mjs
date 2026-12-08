@@ -75,3 +75,11 @@ test("unavailable local model is reported in Turkish without changing degraded c
   assert.match(bridge, /onStatus\?\.\("error", message, degraded\)/);
   assert.equal((controller.match(/if \(reply\.degraded\) throw new Error\("Yerel dil modeli kullanılamıyor\."\)/g) ?? []).length, 2);
 });
+
+test("Turkish acoustic presenter names Hey AURA and shows the separate runtime privacy hold", () => {
+  const panel = readFileSync(new URL("../src/FullDuplexPanel.tsx", import.meta.url), "utf8");
+  assert.match(panel, /asr_language === "tr-TR"[\s\S]*?Uyandırma sözü: Hey AURA/);
+  assert.match(panel, /reason === "runtime_privacy_review_required"[\s\S]*?gizlilik incelemesi tamamlanmadı/);
+  assert.match(panel, /Hey AURA ile yerel Türkçe ses tanımayı onaylıyorum\. Metin yalnız incelemeye açılır/);
+  assert.match(panel, /Ayrı Sherpa profili yapılandırılmış; Türkçe akış profili değil/);
+});

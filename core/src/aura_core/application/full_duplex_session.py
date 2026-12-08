@@ -400,6 +400,14 @@ class FullDuplexSessionManager:
         async with self._lock:
             if self._state != "idle" and self._session_id != session_id:
                 raise RuntimeError("A different speech session is already active")
+            prepare = getattr(self._recognizer, "prepare", None)
+            if self._state == "idle" and callable(prepare):
+                # Before Browser getUserMedia: do not take/stream audio if the
+                # explicitly selected local recognition runtime cannot load.
+                try:
+                    await asyncio.wait_for(prepare(), timeout=20)
+                except (TimeoutError, RuntimeError, OSError, ValueError, ImportError) as exc:
+                    raise RuntimeError("Yerel akışlı ses tanıma hazırlanamadı; mikrofon açılmadı.") from exc
             self._session_id = session_id
             self._state = "listening"
             self._emit("SpeechSessionStarted", {})

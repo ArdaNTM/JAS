@@ -7,7 +7,7 @@
   "files": [
     {
       "path": "core/src/aura_core/main.py",
-      "unified_blob_sha": "6400b3144be7d43e66c707bc5af5e9c70cfefb0c",
+      "unified_blob_sha": "7ac4836e99e035ced5988646ac671798b43c2d7d",
       "canonical": "PR #172 local Owner external staging: narrow resource path PermissionEngine policy, Gateway-only static staging, no Owner passkey or sandbox boundary changes. CI and independent Owner live acceptance pending.",
       "variants": [
         {
@@ -160,6 +160,12 @@
           "blob": "6400b3144be7d43e66c707bc5af5e9c70cfefb0c",
           "ancestry": "proposed_feature_branch",
           "assessment": "ONLY_ADDS_NAMED_PIPER_PROFILE_TO_EXISTING_CHILD_ENVIRONMENT_ALLOWLIST; PENDING_EXACT_CI_AND_OWNER_REVIEW; NOT_PRODUCTION_APPROVAL"
+        },
+        {
+          "ref": "friday/aura-opt-in-nemotron-turkish-review",
+          "blob": "7ac4836e99e035ced5988646ac671798b43c2d7d",
+          "ancestry": "proposed_feature_branch",
+          "assessment": "ONLY_SELECTS_LOCAL_SPEECH_RECOGNIZER; TURKISH DEFAULT OFF; AUDITED EXACT RUNTIME AND OWNER REVIEW REQUIRED; NO PRODUCTION APPROVAL"
         }
       ]
     },
