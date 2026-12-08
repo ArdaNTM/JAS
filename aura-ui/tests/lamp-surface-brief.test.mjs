@@ -125,6 +125,9 @@ test("actual task form never changes the lamp until a visible review is accepted
     const replay = { stop() {} }, setVoiceTaskDraft = () => {}, voiceHudShortcut = () => null;
     const setCommand = value => { command = value; }, setComposerMode = value => { composerMode = value; };
     const setVoiceReview = value => { voiceReview = value; }, openComposer = () => {};
+    // App's destination-aware writer opening is exercised with a real DOM
+    // elsewhere; this harness retains the exact mode before submitting.
+    const openComposerAtMode = mode => { setComposerMode(mode); openComposer(); };
     ${outputText}
     return {
       submit: (value = command) => { command = value; handleSubmit({ preventDefault() {} }); },

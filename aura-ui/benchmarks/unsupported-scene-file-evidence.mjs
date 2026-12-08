@@ -45,6 +45,9 @@ export function sceneFileSubmitFixture(toyRevision = null, onReplayStop = () => 
     const parseDecorativeReliefBrief = () => null, parseToyArmPitch = () => null;
     const parseLampDesign = () => null, parseHologramIntent = () => null;
     const executeDirective = value => { forwarded.push(value); };
+    // App's destination-aware writer opening is exercised with a real DOM
+    // elsewhere; this harness retains the exact mode before submitting.
+    const openComposerAtMode = mode => { setComposerMode(mode); openComposer(); };
     ${outputText}
     return {
       submit: (value = command) => { command = value; handleSubmit({ preventDefault() {} }); },

@@ -106,6 +106,9 @@ test("production task submission and corrected-speech insertion hand the same lo
     const replay = { stop() {} }, setVoiceTaskDraft = () => {}, voiceHudShortcut = () => null;
     const setCommand = value => { command = value; }, setComposerMode = value => { composerMode = value; };
     const setVoiceReview = value => { voiceReview = value; }, clearArmQuestion = () => {};
+    // App's destination-aware writer opening is exercised with a real DOM
+    // elsewhere; this harness retains the exact mode before submitting.
+    const openComposerAtMode = mode => { setComposerMode(mode); openComposer(); };
     ${outputText}
     return {
       submit: input => { if (input !== undefined) command = input; handleSubmit({ preventDefault() {} }); },
