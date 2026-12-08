@@ -39,7 +39,7 @@ test("live waveform uses supplied nonzero samples only, and is suppressed under 
   const empty = lineCount(paint(live));
   assert.equal(lineCount(paint({ ...live, spectrum:new Float32Array(64) })), empty);
   const recorded = new Float32Array(64);
-  recorded[4] = .7; recorded[32] = .4; recorded[42] = .9;
+  recorded[5] = .7; recorded[32] = .4; recorded[42] = .9;
   assert.equal(lineCount(paint({ ...live, spectrum:recorded })), empty + 3);
   assert.equal(lineCount(paint({ ...live, spectrum:recorded, stationary:true })), empty);
 });

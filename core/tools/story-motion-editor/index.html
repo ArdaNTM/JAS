@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Karakter hareket masası</title>
+<link rel="stylesheet" href="motion.css">
+<script src="motion.js" defer></script>
+</head>
+<body><main>
+<header><p>ÖYKÜ STÜDYOSU / ANİMASYON</p><h1>Karakter hareket masası</h1>
+<p>Öykünden bir karakter seç, ana kareleri düzenle ve onaya götüreceğin hareket planını indir. Önizleme eklem eğrilerini gösterir; 3B modeli oynatmaz.</p></header>
+<section aria-label="Kaynak dosyaları" class="row">
+<label class="file"><input id="story" type="file" accept=".json,application/json"><span>Öykü dosyası seç</span></label>
+<span id="story-state">Henüz öykü seçilmedi.</span>
+<label class="file"><input id="motion" type="file" accept=".json,application/json" disabled><span>Hareket taslağı aç</span></label>
+</section>
+<p id="status" role="status"></p>
+<section id="studio" hidden>
+<div class="row"><label>Karakter <select id="character"></select></label><label>Klip <select id="clip"></select></label>
+<label>Yeni eklem <select id="new-joint"></select></label><button id="add-joint" type="button">Ekle</button></div>
+<div class="workspace">
+<section class="card" aria-label="Hareket eğrileri">
+<div class="row"><label>İncelenen eklem <select id="joint"></select></label><button type="button" id="remove-joint">Eklemi çıkar</button></div>
+<svg id="chart" viewBox="0 0 640 230" role="img" aria-label="Kareye göre X, Y ve Z eklem açıları"></svg>
+<div class="row transport"><button type="button" id="play">Oynat</button><input id="cursor" type="range" min="1" value="1" aria-label="Önizleme karesi"><output id="pose"></output></div>
+</section>
+<section class="card" aria-label="Ana kareler"><div class="row"><strong>Ana kareler</strong><button type="button" id="add-frame">Araya kare ekle</button></div>
+<table><thead><tr><th scope="col">Kare</th><th scope="col">X °</th><th scope="col">Y °</th><th scope="col">Z °</th><th scope="col">Sil</th></tr></thead><tbody id="keys"></tbody></table>
+<p id="limits"></p></section>
+</div>
+<section class="card"><div class="row"><button type="button" id="undo">Geri al</button><button type="button" id="redo">Yinele</button>
+<button type="button" id="review">Planı incele</button><button type="button" id="save" disabled>İncelenen planı indir</button></div>
+<p id="review-hint">İki uç nötr kalır. Ara karelere hareket ekle. Önizleme veya indirme üretim onayı değildir.</p>
+<dl id="hashes" hidden><dt>Öykü izi (SHA-256)</dt><dd id="story-hash"></dd><dt>Hareket izi (SHA-256)</dt><dd id="motion-hash"></dd></dl>
+</section></section>
+</main></body></html>

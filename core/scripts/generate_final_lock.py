@@ -150,6 +150,7 @@ def files_to_hash() -> list[Path]:
         ROOT / "aura-ui" / "src",
         # These locally authored HTML, CSS and scripts are embedded by Vite.
         ROOT / "core" / "tools" / "story-garden-editor",
+        ROOT / "core" / "tools" / "story-motion-editor",
         # Exact owner-reviewed character motion and the Blender export path it controls.
         ROOT / "core" / "scripts" / "story_motion_plan.py",
         ROOT / "core" / "scripts" / "story_narrative_review.py",

@@ -45,3 +45,20 @@ planı vermeden aynı öyküyü ayrı bir klasöre üretirsen, şu komut iki ç�
 da karşılaştırır:
 
     python core/tests/verify_story_motion_scope.py temel-paket kendi-sahnem
+
+## Karakter hareket masası
+
+AURA'da **Diğer paneller → Görüntü stüdyosu → Hareket masasını aç** yolunu izle.
+İstersen `core/tools/story-motion-editor/index.html` dosyasını destekleyen
+bir tarayıcıda yerel olarak aç. Önce öykü JSON'unu seç. Karakteri ve klibi
+seçerek sıfırdan başlayabilir veya mevcut hareket dosyasını açabilirsin.
+Kare oynatıcısı saniyede 24 kareye göre eklem açılarını gösterir; araya
+eklenen kare o andaki çizgisel ara değerleri alır. Uç karelerin açıları
+kilitlidir. En son karenin sırasını değiştirerek süreyi ayarlayabilirsin.
+
+**Planı incele** ve **İncelenen planı indir**, o anki öykünün ve indirilen
+tam JSON baytlarının ayrı SHA-256 izlerini verir. Bir plan düzenlemesi
+izleri geçersiz kılar. İndirme ve iz almak üretim onayı değildir; yukarıdaki
+yerel komut satırı iki izi de ayrıca kontrol eder. Dosya seçimi ve
+inceleme tarayıcıda kalır. Panel kapandığında taslak saklanmaz. Eğriler
+bir 3B model ya da fizik simülasyonu değildir.
