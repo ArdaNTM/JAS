@@ -161,18 +161,20 @@ def add_accessory(asset, collection, rig):
         obj["aura_accessory_id"] = asset["prop"]
 
 
-def export_gltf(filepath):
+def export_gltf(filepath, *, zero_origin=False):
     import bpy
     bpy.ops.export_scene.gltf(filepath=str(filepath), export_format="GLB", use_selection=True,
-                              export_animations=True, export_animation_mode="ACTIONS", export_extras=True)
+                              export_animations=True, export_animation_mode="ACTIONS", export_extras=True,
+                              export_anim_slide_to_zero=zero_origin)
 
 
-def save_character(asset, target, *, wardrobe, footwear, articulated_hands=False):
+def save_character(asset, target, *, wardrobe, footwear, articulated_hands=False, motion=None, motion_sha=None):
     import bpy
     from create_deformable_character_blender import generate
     from character_portrait_blender import PALETTE_PROFILE
     scene, content, rig = generate(SimpleNamespace(**asset, portrait=PALETTE_PROFILE[asset["palette"]],
-                                                       wardrobe=wardrobe, footwear=footwear, articulated_hands=articulated_hands))
+                                                       wardrobe=wardrobe, footwear=footwear, articulated_hands=articulated_hands,
+                                                       motion=motion, motion_sha=motion_sha))
     rig["aura_story_id"] = asset["id"]
     rig["aura_location_id"] = asset["location"]
     rig["aura_character_name"] = asset["name"]
@@ -183,7 +185,8 @@ def save_character(asset, target, *, wardrobe, footwear, articulated_hands=False
     for item in content.objects:
         item.select_set(True)
     bpy.context.view_layer.objects.active = rig
-    export_gltf(target.with_suffix(".glb"))
+    # Keep authored frame numbers in Blender; Godot time zero must be frame 1.
+    export_gltf(target.with_suffix(".glb"), zero_origin=motion is not None)
 
 
 # Each reviewed layout is a distinct editable graybox (not a finished level).
@@ -280,6 +283,8 @@ def main(argv):
     parser.add_argument("--sahne-isigi", choices=PROFILES, help="Ayrıntılı mekânda ışık varyantı ve iki inceleme karesi üret.")
     parser.add_argument("--bahce-plani", type=Path, help="İncelenen Türkçe çatı bahçesi planı.")
     parser.add_argument("--bahce-onayi", help="Bahçe planının SHA-256 onay izi.")
+    parser.add_argument("--hareket-plani", type=Path, help="İncelenen karakter hareket planı.")
+    parser.add_argument("--hareket-onayi", help="Hareket planının SHA-256 onay izi.")
     cfg = parser.parse_args(argv)
     if cfg.sahne_isigi and not cfg.ayrintili_mekan:
         parser.error("--sahne-isigi için --ayrintili-mekan da gerekli.")
@@ -293,6 +298,12 @@ def main(argv):
             parser.error("Bahçe için --ayrintili-mekan, --bahce-plani ve --bahce-onayi birlikte gerekli.")
         from story_garden_plan import read_garden
         garden,_,garden_sha=read_garden(cfg.bahce_plani,plan["locations"],approved_sha=cfg.bahce_onayi)
+    motion = motion_sha = None
+    if cfg.hareket_plani or cfg.hareket_onayi is not None:
+        if not (cfg.hareket_plani and cfg.hareket_onayi):
+            parser.error("--hareket-plani ve --hareket-onayi birlikte gerekli.")
+        from story_motion_plan import read_motion
+        motion,_,motion_sha = read_motion(cfg.hareket_plani,plan["characters"],approved_sha=cfg.hareket_onayi)
     root = cfg.output.resolve()
     root.mkdir(exist_ok=False)
     manifest = {
@@ -307,8 +318,13 @@ def main(argv):
         stem = "karakter-" + asset["id"]
         wardrobe = LAYOUT_WARDROBE[layout_by_id[asset["location"]]]
         footwear = BY_WARDROBE[wardrobe]
-        save_character(asset, root / stem, wardrobe=wardrobe, footwear=footwear, articulated_hands=cfg.articulated_hands)
-        manifest["characters"].append({**asset, "wardrobe": wardrobe, "footwear": footwear, "files": record(root, stem)})
+        custom_motion = motion if motion and motion["karakter"]==asset["id"] else None
+        save_character(asset, root / stem, wardrobe=wardrobe, footwear=footwear, articulated_hands=cfg.articulated_hands,
+                       motion=custom_motion, motion_sha=motion_sha if custom_motion else None)
+        row = {**asset, "wardrobe": wardrobe, "footwear": footwear, "files": record(root, stem)}
+        if custom_motion:
+            row["local_motion_plan"] = {"sha256": motion_sha, "plan": custom_motion}
+        manifest["characters"].append(row)
     for location in plan["locations"]:
         stem = "mekan-" + location["id"]
         cast = [c for c in plan["characters"] if c["location"] == location["id"]]

@@ -121,7 +121,7 @@ def digest(raw):
 
 
 def bake(plan_file, expected, output, executable, *, detailed_environments=False, environment_lighting=None,
-         garden_file=None, garden_sha=None):
+         garden_file=None, garden_sha=None, motion_file=None, motion_sha=None):
     raw = read_bounded(plan_file)
     review = parse_story(raw)
     if not re.fullmatch(r"[0-9a-f]{64}", expected) or digest(raw) != expected:
@@ -132,6 +132,12 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
             raise ValueError("Bahçe için --ayrintili-mekan, --bahce-plani ve --bahce-onayi birlikte gerekli.")
         from story_garden_plan import read_garden
         _,garden_raw,_ = read_garden(garden_file,review["locations"],approved_sha=garden_sha)
+    motion_raw = None
+    if motion_file or motion_sha is not None:
+        if not (motion_file and motion_sha):
+            raise ValueError("--hareket-plani ve --hareket-onayi birlikte gerekli.")
+        from story_motion_plan import read_motion
+        _,motion_raw,_ = read_motion(motion_file,review["characters"],approved_sha=motion_sha)
     blender = shutil.which(executable)
     if not blender:
         raise ValueError("Yerel Blender bulunamadı. Blender 4.x kurulumu gerekiyor.")
@@ -157,6 +163,10 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
             garden_snapshot=Path(work)/"bahce-onayli.json"
             garden_snapshot.write_bytes(garden_raw)
             command.extend(["--bahce-plani",str(garden_snapshot),"--bahce-onayi",garden_sha])
+        if motion_raw is not None:
+            motion_snapshot = Path(work) / "hareket-onayli.json"
+            motion_snapshot.write_bytes(motion_raw)
+            command.extend(["--hareket-plani",str(motion_snapshot),"--hareket-onayi",motion_sha])
         subprocess.run(command, check=True, timeout=420 if environment_lighting else 220)
     manifest = json.loads((target / "manifest.json").read_bytes())
     if manifest["brief_sha256"] != expected:
@@ -164,6 +174,9 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
     if garden_raw is not None and [row.get("local_garden_plan",{}).get("sha256") for row in manifest["locations"]
                                   if "local_garden_plan" in row] != [garden_sha]:
         raise ValueError("Üretilen bahçenin kaynak izi onaylanan planla eşleşmiyor.")
+    if motion_raw is not None and [row.get("local_motion_plan",{}).get("sha256") for row in manifest["characters"]
+                                   if "local_motion_plan" in row] != [motion_sha]:
+        raise ValueError("Üretilen hareketin kaynak izi onaylanan planla eşleşmiyor.")
 
 
 def main():
@@ -175,6 +188,7 @@ def main():
     review = commands.add_parser("goster", help="Doğrulanmış planı ve onay izini göster.")
     review.add_argument("--plan", type=Path, required=True)
     review.add_argument("--bahce-plani", type=Path)
+    review.add_argument("--hareket-plani", type=Path)
     build = commands.add_parser("uret", help="Sadece belirtilen onay izine sahip planı Blender'da üret.")
     build.add_argument("--plan", type=Path, required=True)
     build.add_argument("--onay", required=True)
@@ -182,6 +196,8 @@ def main():
     build.add_argument("--blender", default="blender")
     build.add_argument("--bahce-plani", type=Path)
     build.add_argument("--bahce-onayi")
+    build.add_argument("--hareket-plani", type=Path)
+    build.add_argument("--hareket-onayi")
     build.add_argument("--ayrintili-mekan", action="store_true", help="Yerel dokular ve ayrıntı geometrisi ekle.")
     from story_environment_lighting import PROFILES
     build.add_argument("--sahne-isigi", choices=PROFILES, help="İki yerel inceleme karesi için ışık düzeni.")
@@ -199,14 +215,22 @@ def main():
             if args.bahce_plani:
                 from story_garden_plan import read_garden
                 garden_summary,_,sha=read_garden(args.bahce_plani,checked["locations"])
+            motion_summary = None
+            if args.hareket_plani:
+                from story_motion_plan import read_motion
+                motion_summary,_,motion_sha = read_motion(args.hareket_plani,checked["characters"])
             print(json.dumps(checked, ensure_ascii=False, indent=2))
             print(f"Onay izi: {digest(raw)}")
             if garden_summary:
                 print(json.dumps(garden_summary,ensure_ascii=False,indent=2))
                 print(f"Bahçe onay izi: {sha}")
+            if motion_summary:
+                print(json.dumps(motion_summary,ensure_ascii=False,indent=2))
+                print(f"Hareket onay izi: {motion_sha}")
         else:
             bake(args.plan, args.onay, args.cikti, args.blender, detailed_environments=args.ayrintili_mekan,
-                 environment_lighting=args.sahne_isigi, garden_file=args.bahce_plani, garden_sha=args.bahce_onayi)
+                 environment_lighting=args.sahne_isigi, garden_file=args.bahce_plani, garden_sha=args.bahce_onayi,
+                 motion_file=args.hareket_plani, motion_sha=args.hareket_onayi)
             print("Onaylı 3B öykü paketi hazır.")
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Öykü işlemi tamamlanamadı: {error}\n")
