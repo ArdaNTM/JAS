@@ -38,7 +38,7 @@ function mount(api, streamSpeech, presentation, win, props, recorder) {
   return cleanup;
 }
 
-test("actual bridge dispatches one speech prefix before the real NDJSON reader is allowed to finish", async (t) => {
+test("actual bridge streams bounded ordered live speech and never leaks queued audio after interruption", async (t) => {
   const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: "custom" });
   t.after(() => server.close());
   const api = await server.ssrLoadModule("/src/api/client.ts");
@@ -52,22 +52,24 @@ test("actual bridge dispatches one speech prefix before the real NDJSON reader i
   assert.equal(presentation.normalizeSpeechText("Harika 👍🏻! 🇹🇷"), "Harika!");
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
-  let ctrl, chatSignal, wrapped = false;
+  let ctrl, chatSignal, live = false;
   const encode = fragment => new TextEncoder().encode(JSON.stringify(fragment) + "\n");
   globalThis.fetch = async (url, opts) => {
     assert.match(url, /\/api\/assistant\/respond\/stream$/);
-    assert.equal(JSON.parse(opts.body).live_voice, true);
+    assert.equal(JSON.parse(opts.body).live_voice ?? false, live);
     chatSignal = opts.signal;
     return new Response(new ReadableStream({ start(controller) { ctrl = controller; } }));
   };
-  for (const mode of ["success", "barge", "truncated"]) {
+  for (const mode of ["success", "legacy", "barge", "mute", "truncated", "provider failure"]) {
+    live = mode !== "legacy";
     const win = mockWindow();
     const spoken = [], stopped = [], statuses = [], timing = [], recorder = [];
     let releaseFirst;
+    let releaseSecond;
     const cleanup = mount(api, early, presentation, win, {
       directive: "Türkçe anlat", requestId: 1, conversationOnly: true, sessionActive: true,
       speechSessionId: "session-tested", enableSpeech: true,
-      replyProbe: { acceptedAt: 0, replyId: "reply-tested", sessionId: "session-tested" },
+      replyProbe: live ? { acceptedAt: 0, replyId: "reply-tested", sessionId: "session-tested" } : undefined,
       onReplyTiming: (_, row) => timing.push(row),
       stopSessionSpeech: async id => { stopped.push(id); },
       onStatus: state => statuses.push(state),
@@ -75,45 +77,62 @@ test("actual bridge dispatches one speech prefix before the real NDJSON reader i
         assert.equal(id, "session-tested");
         spoken.push(speech);
         dispatch();
+        if (spoken.length === 2 && mode === "success") {
+          return new Promise(resolve => { releaseSecond = () => resolve(true); });
+        }
         if (spoken.length > 1) return Promise.resolve(true);
-        return new Promise(resolve => { releaseFirst = () => resolve(true); });
+        return new Promise(resolve => { releaseFirst = () => resolve(mode !== "provider failure"); });
       },
     }, recorder);
     await flush();
     ctrl.enqueue(encode({ delta: "Merhaba!" }));
     await flush();
     assert.deepEqual(spoken, []);
-    ctrl.enqueue(encode({ delta: " AURA burada. " }));
+    ctrl.enqueue(encode({ delta: " AURA burada. Bugün birlikte çalışabiliriz. Dördüncü cümle de hazır. " }));
     await flush();
-    assert.deepEqual(spoken, ["Merhaba!"]);
-    assert.equal(timing.at(-1).completedTextMs, null);
-    assert.ok(timing.at(-1).firstSpeechDispatchMs !== null);
+    assert.deepEqual(spoken, ["Merhaba!"], "Piper has only one active request");
+    if (live) {
+      assert.equal(timing.at(-1).completedTextMs, null);
+      assert.ok(timing.at(-1).firstSpeechDispatchMs !== null);
+    }
     if (mode === "barge") {
       win.dispatchEvent(new Event("aura:voice-barge-in"));
       assert.equal(chatSignal.aborted, true);
       assert.equal(timing.at(-1), null);
     }
-    if (mode !== "truncated") {
-      try {
-        ctrl.enqueue(encode({ delta: "Nasıl yardımcı olayım? 😊" }));
-        ctrl.enqueue(encode({ done: true }));
-      } catch { wrapped = true; }
-    }
-    if (!wrapped) ctrl.close();
-    wrapped = false;
-    await flush();
-    if (mode === "success") {
-      assert.deepEqual(spoken, ["Merhaba!"], "never overlap pending Piper requests");
-      assert.ok(timing.at(-1).completedTextMs >= timing.at(-1).firstSpeechDispatchMs);
-    }
-    releaseFirst();
-    await flush();
-    if (mode === "success") assert.deepEqual(spoken, ["Merhaba!", "AURA burada. Nasıl yardımcı olayım?"]);
+    if (mode === "mute") win.dispatchEvent(new Event("aura:voice-mute"));
     if (mode === "truncated") {
+      ctrl.close();
+      await flush();
       assert.deepEqual(stopped, ["session-tested"]);
       assert.equal(statuses.at(-1), "error");
     }
-    if (mode !== "success") assert.deepEqual(spoken, ["Merhaba!"]);
+    releaseFirst();
+    await flush();
+    if (mode === "success") {
+      assert.deepEqual(spoken, ["Merhaba!", "AURA burada."]);
+      assert.equal(timing.at(-1).completedTextMs, null, "second sentence dispatches before NDJSON completion");
+      releaseSecond();
+      await flush();
+      assert.deepEqual(spoken, ["Merhaba!", "AURA burada.", "Bugün birlikte çalışabiliriz."], "speculation budget holds");
+      assert.equal(timing.at(-1).completedTextMs, null);
+    } else {
+      assert.deepEqual(spoken, ["Merhaba!"], "legacy or retired pipeline cannot dispatch speculative followups");
+    }
+    if (!["barge", "truncated"].includes(mode)) {
+      ctrl.enqueue(encode({ delta: "Nasıl yardımcı olayım? 😊" }));
+      ctrl.enqueue(encode({ done: true }));
+      ctrl.close();
+      await flush();
+    }
+    if (mode === "success") {
+      assert.deepEqual(spoken, ["Merhaba!", "AURA burada.", "Bugün birlikte çalışabiliriz.", "Dördüncü cümle de hazır. Nasıl yardımcı olayım?"]);
+      assert.ok(timing.at(-1).completedTextMs >= timing.at(-1).firstSpeechDispatchMs);
+    }
+    if (mode === "legacy") {
+      assert.deepEqual(spoken, ["Merhaba!", "AURA burada. Bugün birlikte çalışabiliriz. Dördüncü cümle de hazır. Nasıl yardımcı olayım?"]);
+    }
+    if (mode === "provider failure") assert.equal(statuses.at(-1), "error");
     cleanup();
   }
 });
