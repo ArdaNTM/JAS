@@ -89,6 +89,7 @@ export function mountVoice({ clock = performance, captureClock, BlobType = Blob,
     connect() {}
     disconnect() { this.released = true; }
   }
+  class DigitalSilenceReply extends Error {}
   class OrderedAudioPlayback {
     constructor() { players.push(this); this.prepares = 0; this.closes = 0; }
     async prepare() {
@@ -112,7 +113,7 @@ export function mountVoice({ clock = performance, captureClock, BlobType = Blob,
     "./replyAudioDelivery": { createReplyAudioDelivery },
     "./replyContextClaims": { createReplyContextClaims },
     "./headsetConversation": headsetConversation, "./transcriptWake": { transcriptWake }, "./voiceComposerShortcut": { voiceComposerShortcut }, react, "./localReplyDispatch": { awaitLocalReplyAcknowledgement }, "./speechRequestTracker": { createSpeechRequestTracker }, "./voiceOutputGate": { createVoiceOutputGate },
-    "./conversationCaptureTiming": { conversationCaptureTiming }, "./conversationReplyTiming": { measuredWorkletMessageAge }, "./localVoiceTurnAcceptance": { hasLocalTurnEnd, readLocalVoiceTurn }, "./audioSpectrum": { createSpectrumPublisher: () => () => {} }, "./orderedAudioPlayback": { OrderedAudioPlayback },
+    "./conversationCaptureTiming": { conversationCaptureTiming }, "./conversationReplyTiming": { measuredWorkletMessageAge }, "./localVoiceTurnAcceptance": { hasLocalTurnEnd, readLocalVoiceTurn }, "./audioSpectrum": { createSpectrumPublisher: () => () => {} }, "./orderedAudioPlayback": { DigitalSilenceReply, OrderedAudioPlayback },
     "../api/client": { getVoiceReadiness: async () => { const wait = pendingReadiness; pendingReadiness = undefined; await wait?.promise; return readiness; } },
   };
   const require = path => modules[path] ?? {};

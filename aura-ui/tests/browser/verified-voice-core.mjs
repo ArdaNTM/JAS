@@ -126,7 +126,7 @@ try {
   await disclosures.click();
   await accepted.waitFor({ state: "detached" }); // Native details toggle is delivered asynchronously.
   assert.deepEqual(errors, []);
-  console.log("PASS Chromium → Vite → Core → local model: per-turn catalog/socket, old stream retired, changed model refused, recovered local SSE playback.");
+  console.log("PASS Chromium → Vite → Core → local model: per-turn catalog/socket, old stream retired, changed model refused, local SSE recovered through the real idle Kernel bridge.");
 } finally {
   await browser.close();
 }

@@ -14,7 +14,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getVoiceReadiness, respondAsAssistant } from "../api/client";
 import { ACOUSTIC_CAPTURE_DEADLINE_MS, checkedPcmBatch, checkedSinglePcm, orderedAcousticPcmTransport, pcmWireFrame, watchAcousticInput, type AcousticPcmFrame, type AcousticPcmResult } from "./acousticPcmTransport";
 import { normalizeSpeechText } from "./speechPresentation";
-import { OrderedAudioPlayback, type BrowserAudioScheduling } from "./orderedAudioPlayback";
+import { DigitalSilenceReply, OrderedAudioPlayback, type BrowserAudioScheduling } from "./orderedAudioPlayback";
 import { parseOperationalNotice, type OperationalNotice } from "./eventAnnouncements";
 
 type UIEvent = {
@@ -432,6 +432,7 @@ export function useFullDuplexAura(
           void postJson("/api/speech/sessions/latency", { session_id: id, confirmed: true, stage: "browser_first_audio", milliseconds: performance.now() - receivedAt }).catch(() => undefined);
         }, 1, { shouldStart: isCurrent, guardReplyPlayback: true, replySignal: cut.signal,
           onNaturalEnd: () => { if (isCurrent()) replyContextClaims.current.playbackEnded(requestId); },
+          inspectLocalPcm: acousticCapture.current,
           prefetchNextReply: acousticCapture.current || conversationRef.current }).then(() => {
           release();
           if (!isCurrent()) return;
@@ -443,7 +444,7 @@ export function useFullDuplexAura(
           speakingRef.current = false;
           setSpeaking(false);
           onSpeechStateRef.current?.("listening");
-        }, () => {
+        }, (error: unknown) => {
           release();
           if (!isCurrent()) return;
           delivery.current.settle(requestId, "unavailable");
@@ -454,7 +455,9 @@ export function useFullDuplexAura(
           setSpeaking(false);
           setBrowserAudioScheduling(null);
           setDeliveryAudioPreparationMs(null);
-          setMessage("Yanıt sesi tarayıcıda oynatılamadı veya kesildi. Yanıt metni açık kalır.");
+          setMessage(error instanceof DigitalSilenceReply
+            ? "Gelen ses parçası tamamen sessizdi ve oynatılmadı."
+            : "Yanıt sesi tarayıcıda oynatılamadı veya kesildi. Yanıt metni açık kalır.");
           onSpeechStateRef.current?.("error");
         });
       } else if (event.event === "SpeechAudioStop") {

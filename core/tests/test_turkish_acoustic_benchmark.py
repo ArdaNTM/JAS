@@ -48,7 +48,8 @@ def _wave(value):
 
 
 @contextmanager
-def _server(monkeypatch, *, available=True, false_wake=False, bad_phrase=False, live=None):
+def _server(monkeypatch, *, available=True, false_wake=False, bad_phrase=False, live=None,
+            bad_handshake=False, controlled_stage_delays=False):
     monkeypatch.setenv("AURA_TTS_PROVIDER", "piper")
     monkeypatch.setenv("AURA_PIPER_VOICE_PROFILE", "antalia")
     monkeypatch.setattr(OfflineVoiceConfig, "from_environment", lambda *_: object())
@@ -102,7 +103,13 @@ def _server(monkeypatch, *, available=True, false_wake=False, bad_phrase=False, 
                 assert payload["options"]["num_predict"] == 160
                 first_sentence_spoken.clear()
                 observations.append(("model",))
-                if live == "fallback":
+                if live == "no-speakable":
+                    yield {"message": {"content": "```javascript\nUnclosed private fixture"}}
+                elif live == "no-complete":
+                    yield {"message": {"content": "Başı açık kalan yerel öneri"}}
+                    yield {"error": "private transport failure fixture"}
+                    return
+                elif live == "fallback":
                     yield {"message": {"content": "Yağmur seste yavaşça uzar"}}
                 elif live in ("Evet.", "Misket.", "1."):
                     yield {"message": {"content": live}}
@@ -113,6 +120,9 @@ def _server(monkeypatch, *, available=True, false_wake=False, bad_phrase=False, 
                 else:
                     yield {"message": {"content": "Akşam güneşi yavaşça iner. "}}
                     assert first_sentence_spoken.wait(1), "First sentence did not reach actual session speech while NDJSON open"
+                    if live == "wav-then-model-error":
+                        yield {"error": "private terminal failure fixture"}
+                        return
                 yield {"done": True}
         class Voice:
             async def synthesize(self, text, *, session_id):
@@ -122,6 +132,8 @@ def _server(monkeypatch, *, available=True, false_wake=False, bad_phrase=False, 
                     # The local model can finish while TTS is still preparing
                     # the first sentence. The reader must not hold its clock.
                     await asyncio.sleep(.2)
+                if live == "invalid-wav":
+                    return {"mime_type": "audio/wav", "audio_base64": "YQ=="}
                 return _wave(12000)
 
         class PlayerWithEvents(EventBusAudioPlayer):
@@ -131,6 +143,8 @@ def _server(monkeypatch, *, available=True, false_wake=False, bad_phrase=False, 
                     payload={"session_id": session_id, "speech_request_id": "unrelated",
                              "mime_type": "audio/wav", "audio_base64": "not-ours"},
                 ))
+                if live == "missing-event":
+                    return  # a real socket timeout after an unrelated packet
                 await super().play(audio, session_id=session_id, speech_request_id=speech_request_id)
                 assert await bus.dispatch_once()
 
@@ -140,8 +154,35 @@ def _server(monkeypatch, *, available=True, false_wake=False, bad_phrase=False, 
 
         app = create_api(RuntimeConfig(runtime="ollama", model="synthetic-turkish-fixture"),
                          backend_config=BackendConfig(endpoint="http://127.0.0.1:11434"), transport=Model())
-        app.include_router(sse_router)
-        broker = app.state.live_events = LiveEventBroker()
+        if bad_handshake:
+            from starlette.responses import StreamingResponse
+
+            @app.get("/api/events/stream")
+            def missing_handshake():
+                observations.append(("sse_wrong_control",))
+                return StreamingResponse(iter((": not-ready\n\n",)), media_type="text/event-stream")
+        else:
+            app.include_router(sse_router)
+
+        class ObservedBroker(LiveEventBroker):
+            def subscribe_live(self, *args, **kwargs):
+                observations.append(("sse_subscribed",))
+                return super().subscribe_live(*args, **kwargs)
+
+        broker = app.state.live_events = ObservedBroker()
+        if controlled_stage_delays or live == "wrong-ack":
+            @app.middleware("http")
+            async def delay_non_audio_measurement_stages(request, call_next):
+                if controlled_stage_delays and request.url.path == "/api/events/stream":
+                    await asyncio.sleep(.15)  # subscribe setup, before any input
+                response = await call_next(request)
+                if request.url.path == "/api/speech/sessions/speak":
+                    if controlled_stage_delays:
+                        await asyncio.sleep(.12)  # ACK later than actual published WAV
+                    if live == "wrong-ack":
+                        from starlette.responses import JSONResponse
+                        return JSONResponse({"session_id": "wrong-session", "speech_request_id": "wrong-ack"})
+                return response
         bus = EventBus()
         bus.subscribe("*", broker.publish)
         player = PlayerWithEvents(bus)
@@ -284,6 +325,146 @@ def test_acoustic_live_benchmark_routes_valid_turkish_turn_through_speech_event_
         *(json.dumps(o[1], ensure_ascii=False) for o in observed if o[0] == "reply_synth"),
         *(o[1] for o in observed if o[0] == "closed"),
     ))
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Exact browser speech selector requires local Node")
+def test_stage_profile_preregisters_live_events_and_separates_real_http_stages(monkeypatch):
+    with _server(monkeypatch, live="late-audio", controlled_stage_delays=True) as (client, observed, app):
+        client_report = bench.run(client, repeats=2, pace=False, live_reply=True, stage_profile=True)
+        assert app.state.speech_session_manager.snapshot().state == "idle"
+        until = time.monotonic() + 1
+        while app.state.live_events._subscribers and time.monotonic() < until:
+            time.sleep(.005)
+        assert not app.state.live_events._subscribers
+
+    assert client_report["schema_version"] == 5
+    assert client_report["failed_trials"] == 0
+    profile = client_report["stage_profile"]
+    assert profile["mode"] == "local_preregistered_sse_through_correlated_wav"
+    assert profile["successful_positive_trials"] == profile["attempted_positive_trials"] == 4
+    assert profile["speaker_first_audible_measured"] is False
+    assert profile["model_residency_verified"] is False
+    assert profile["sse_missing_before_capture_trials"] == 0
+    assert profile["wav_received_before_http_ack_trials"] == 4
+    assert profile["first_positive_trial"] is not None
+    # Matched SSE subscription precedes this session's first audio frame;
+    # neither preflight nor WAV fixtures count as a successful user turn.
+    replies = [(i, o[2]) for i, o in enumerate(observed) if o[0] == "reply_synth"]
+    subscriptions = [i for i, o in enumerate(observed) if o[0] == "sse_subscribed"]
+    assert len(subscriptions) == len(replies) == 4
+    for subscription, (delivered, sid) in zip(subscriptions, replies, strict=True):
+        first_pcm = next(i for i, o in enumerate(observed) if o[:2] == ("frame", sid))
+        assert subscription < first_pcm < delivered
+    positive_rows = [row for row in client_report["trials"] if row["expected_wake"]]
+    for stage in bench._PROFILE_STAGES:
+        values = sorted(row["reply_stage"]["stage_profile"][stage] for row in positive_rows)
+        complete = profile["complete_trial_percentiles_ms"][stage]
+        later = profile["later_complete_trial_percentiles_ms"][stage]
+        assert complete["samples"] == 4 and later["samples"] == 3
+        assert complete["p50"] == (values[1] + values[2]) / 2
+        assert complete["p95_nearest_rank"] == values[-1]
+    for row in positive_rows:
+        stages = row["reply_stage"]["stage_profile"]
+        assert stages["file_to_first_detected_signal_ms"] == pytest.approx(20, abs=1)
+        assert stages["tts_http_start_to_correlated_wav_ms"] >= 190
+        assert stages["sse_ready_before_capture_ms"] >= 145
+        assert stages["tts_http_start_to_ack_ms"] - stages["tts_http_start_to_correlated_wav_ms"] >= 90
+        assert stages["final_pcm_receipt_to_correlated_wav_ms"] >= stages["tts_http_start_to_correlated_wav_ms"]
+        assert stages["first_padded_tail_block_to_correlated_wav_ms"] >= stages["final_pcm_receipt_to_correlated_wav_ms"]
+    public = json.dumps(client_report, ensure_ascii=False)
+    assert _TOKEN not in public and "not-ours" not in public
+    assert not any(o[1] in public for o in observed if o[0] == "closed")
+    assert not any(phrase in public for phrase in bench._LIVE_POSITIVE)
+
+
+def test_stage_profile_missing_live_marker_sends_no_positive_pcm_or_inference(monkeypatch):
+    with _server(monkeypatch, live="early", bad_handshake=True) as (client, observed, app):
+        report = bench.run(client, repeats=1, pace=False, live_reply=True, stage_profile=True,
+                           select=lambda *_args, **_kw: "fixture")
+        assert app.state.speech_session_manager.snapshot().state == "idle"
+    outcomes = report["stage_profile"]
+    assert outcomes["sse_missing_before_capture_trials"] == outcomes["attempted_positive_trials"] == 2
+    assert outcomes["successful_positive_trials"] == 0
+    assert outcomes["first_positive_trial"] is None
+    assert all(value == {"samples": 0, "p50": None, "p95_nearest_rank": None}
+               for value in outcomes["complete_trial_percentiles_ms"].values())
+    assert not any(o[0] in {"reply_synth", "model"} for o in observed)
+    for i, entry in enumerate(observed):
+        if entry[0] == "sse_wrong_control":
+            assert observed[i + 1][0] == "closed", "approved session closes after bad handshake without PCM"
+
+
+def test_stage_profile_failed_first_trial_is_not_relabelled_warm_or_success():
+    valid = dict.fromkeys(bench._PROFILE_STAGES, 20.0)
+    valid["correlated_wav_before_tts_http_ack"] = True
+    negatives = [{"expected_wake": False, "failures": []}]
+    profiled = bench._profile_percentiles([
+        *negatives,
+        {"expected_wake": True, "failures": ["wake_missing_or_not_armed"]},
+        {"expected_wake": True, "failures": [], "reply_stage": {"stage_profile": valid}},
+    ])
+    assert profiled["first_positive_trial"] is None
+    assert profiled["successful_positive_trials"] == profiled["wav_received_before_http_ack_trials"] == 1
+    assert profiled["attempted_positive_trials"] == 2
+    assert profiled["later_complete_trial_percentiles_ms"]["file_to_first_detected_signal_ms"]["samples"] == 1
+    assert not profiled["model_residency_verified"]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Exact browser speech selector requires local Node")
+@pytest.mark.parametrize(("mode", "tts_expected", "ack_expected", "wav_expected"), [
+    ("no-speakable", False, False, False),
+    ("no-complete", False, False, False),
+    ("invalid-wav", True, True, False),
+    ("missing-event", True, True, False),
+    ("wrong-ack", True, False, True),
+    ("wav-then-model-error", True, True, True),
+])
+def test_stage_profile_preserves_only_independently_validated_evidence_when_turn_fails(
+    monkeypatch, mode, tts_expected, ack_expected, wav_expected,
+):
+    with _server(monkeypatch, live=mode) as (client, observed, app):
+        if mode == "missing-event":
+            client.timeout = .5
+        report = bench.run(client, repeats=1, pace=False, live_reply=True, stage_profile=True)
+        assert app.state.speech_session_manager.snapshot().state == "idle"
+    outcomes = report["stage_profile"]
+    assert report["failed_trials"] == outcomes["attempted_positive_trials"] == 2
+    assert outcomes["successful_positive_trials"] == 0
+    assert outcomes["first_positive_trial"] is None
+    assert outcomes["first_positive_trial_observations"] is not None
+    assert outcomes["observed_stage_percentiles_include_partial_trials"]
+    assert outcomes["positive_trials_with_observed_stages"] == 2
+    assert all(value["samples"] == 0 for value in outcomes["complete_trial_percentiles_ms"].values())
+    stages = outcomes["observed_stage_percentiles_ms"]
+    for field in ("sse_ready_before_capture_ms", "final_pcm_http_to_response_receipt_ms",
+                  "final_pcm_receipt_to_model_request_ms", "model_request_to_first_visible_delta_ms"):
+        assert stages[field]["samples"] == 2
+        assert stages[field]["p95_nearest_rank"] >= stages[field]["p50"] >= 0
+    assert stages["first_visible_delta_to_speakable_submit_ms"]["samples"] == 2 * tts_expected
+    assert stages["tts_http_start_to_ack_ms"]["samples"] == 2 * ack_expected
+    assert stages["tts_http_start_to_correlated_wav_ms"]["samples"] == 2 * wav_expected
+    assert stages["file_to_first_detected_signal_ms"]["samples"] == 2 * wav_expected
+    assert sum(o[0] == "reply_synth" for o in observed) == 2 * tts_expected
+    for row in report["trials"][-2:]:
+        assert "reply_stage" not in row  # a measured earlier stage cannot qualify a full turn
+        assert row["observed_stage_profile"]["model_request_to_first_visible_delta_ms"] >= 0
+        if wav_expected:
+            assert row["observed_stage_profile"]["file_to_first_detected_signal_ms"] == pytest.approx(20, abs=1)
+    projection = json.dumps(report, ensure_ascii=False)
+    assert not any(private in projection for private in (
+        _TOKEN, "Unclosed private fixture", "private transport failure fixture",
+        "private terminal failure fixture", "YQ==", "not-ours", "wrong-session", "wrong-ack",
+        *(o[1] for o in observed if o[0] == "closed"),
+    ))
+
+
+def test_stage_profile_cli_requires_live_opt_in_even_after_review():
+    script = Path(bench.__file__).resolve()
+    run = subprocess.run([sys.executable, str(script), "--base", "http://127.0.0.1:1",
+                          "--after-approved-runtime-review", "--asama-dagilimi"], check=False,
+                         capture_output=True, text=True, timeout=5)
+    assert run.returncode == 2
+    assert "hiçbir istek yapılmadı" in run.stderr
 
 
 def test_acoustic_live_requires_its_specific_profile_before_any_pcm_or_model(monkeypatch):

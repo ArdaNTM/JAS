@@ -4,6 +4,7 @@ import asyncio
 from typing import Callable
 
 from aura_core.application.live_events import LiveEventBroker
+from aura_core.application.voice_event_wake import track_idle_bridge
 from aura_core.kernel.events import EventBus, KernelEvent
 from aura_core.application.proactive_store import ProactiveSuggestionStore
 from aura_core.application.jarvis_intelligence import InitiativeEngine, SelfAdaptationEngine
@@ -36,6 +37,7 @@ class EventBusLiveBridge:
         self._adaptation_engine = adaptation_engine
         self._unsubscribe: Callable[[], None] | None = None
         self._task: asyncio.Task[None] | None = None
+        self._untrack_idle: Callable[[], None] | None = None
         self._running = False
 
     async def start(self) -> None:
@@ -47,8 +49,10 @@ class EventBusLiveBridge:
             "*",
             self._handle,
         )
+        activity = asyncio.Event()
+        self._untrack_idle = track_idle_bridge(self._event_bus, activity)
         self._task = asyncio.create_task(
-            self._dispatch_loop(),
+            self._dispatch_loop(activity),
             name="aura-eventbus-live-bridge",
         )
 
@@ -59,22 +63,31 @@ class EventBusLiveBridge:
             self._unsubscribe()
             self._unsubscribe = None
 
-        if self._task is not None:
-            self._task.cancel()
+        if self._untrack_idle is not None:
+            self._untrack_idle()
+            self._untrack_idle = None
 
+        task, self._task = self._task, None
+        if task is not None:
+            task.cancel()
             try:
-                await self._task
+                await task
             except asyncio.CancelledError:
                 pass
 
-            self._task = None
-
-    async def _dispatch_loop(self) -> None:
+    async def _dispatch_loop(self, activity: asyncio.Event) -> None:
         while self._running:
+            # Clear before draining: publication between the drain and wait
+            # is therefore never lost. Unhinted events retain the old cadence
+            # and prioritization, including dispatch retries.
+            activity.clear()
             dispatched = await self._event_bus.dispatch_once()
-
             if not dispatched:
-                await asyncio.sleep(self._interval)
+                try:
+                    async with asyncio.timeout(self._interval):
+                        await activity.wait()
+                except TimeoutError:
+                    pass
 
     async def _handle(self, event: KernelEvent) -> None:
         self._broker.publish(event)
