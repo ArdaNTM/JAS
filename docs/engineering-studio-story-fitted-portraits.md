@@ -46,3 +46,23 @@ yer değiştirmelerini ve yüze oturan parçaları; Godot'ta dört denetimi
 ve bir oyuncudan diğerine geçildiğinde değişikliklerin silinmesini
 ölçer. Sabit kamerada nötr ve mimikli orijinal portre görselleri
 GLB'den render edilir. Varlıklar stilize oyun karakterleridir.
+
+## Zamanlanmış stilize ağız biçimleri
+
+Bir karaktere yalnız yerel ve elle düzenlenebilir bir **Diyalog** klibi
+eklenebilir. `core/tests/fixtures/son-seferin-diyalogu.json` örneği seçili
+oyuncuyu ve 24 kare/saniyelik ağız anahtarlarını gösterir. Dinlenme ve
+`a`, `e`, `i`, `o`, `u`, `m` biçimleri seçilebilir. Bunlar örnek
+konuşma şekilleridir; bütün Türkçe sesler için bire bir fonem eşlemesi,
+otomatik dudak senkronu, diş/dil simülasyonu, ses kaydı veya sentez yoktur.
+
+    python core/scripts/story_narrative_review.py goster --plan plan.json --diyalog-plani diyalog.json
+    python core/scripts/story_narrative_review.py uret --plan plan.json --onay OYKU_IZI --diyalog-plani diyalog.json --diyalog-onayi DIYALOG_IZI --cikti kendi-sahnem
+    python core/scripts/story_godot_export.py --paket kendi-sahnem --cikti kendi-godot
+
+Blender'da üst dudak, alt dudak ve iç ağız için zaman eğrileri ve biçim
+anahtarları ayrı düzenlenebilir. GLB, bu üç gerçek ağırlık yolunu tek
+`Diyalog` animasyonunda taşır. Godot incelemesinde karakteri seç,
+**Diyalog** tuşuna bas, ardından zaman kaydırıcısıyla kare seç. Başka
+karaktere geçmek önceki ağız biçimini sıfırlar. Yerel inceleme düzenlenebilir
+sahneyi kaydetmez veya kaynak karakterleri değiştirmez.

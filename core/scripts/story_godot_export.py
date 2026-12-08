@@ -191,8 +191,11 @@ def read_package(folder):
                             rigs[0].get("aura_authored_dialogue_sha256")==dialogue["sha256"],
                             "Diyalog onay izi karakter iskeletiyle eşleşmiyor.")
                     authored=parse_dialogue(json.dumps(dialogue["plan"],ensure_ascii=False).encode(),[{"id":asset_id}])
-                    _, binary=chunks(raw)
-                    validate_dialogue(doc,binary,authored)
+                    try:
+                        _, binary=chunks(raw)
+                        validate_dialogue(doc,binary,authored)
+                    except (ValueError,TypeError,KeyError,IndexError) as error:
+                        fail("Diyalog kanalları doğrulanamadı: "+str(error))
                     expected=sorted([*expected,CLIP_NAME])
                     checked["dialogue"]={"onay":dialogue["sha256"],"kareler":authored["kareler"]}
                 elif "aura_authored_dialogue_sha256" in rigs[0]:

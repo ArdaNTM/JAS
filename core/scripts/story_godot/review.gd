@@ -232,6 +232,7 @@ func aim_camera():
 func reset_transport():
     for player in active_players:
         if is_instance_valid(player):
+            if current_clip=="Diyalog":player.seek(0.,true)
             player.stop()
     active_players.clear()
     paused = false
