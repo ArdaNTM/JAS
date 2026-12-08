@@ -77,3 +77,31 @@ Bunlar bekleyişi azaltmak için kullanılabilecek mekanizmalardır. Yerel
 örnek sağlayıcıyla bağlantı ve iptal davranışı test edildi; gerçek model
 yükleme süresi, Türkçe yanıt kalitesi ve hoparlörde duyulan uçtan uca
 gecikme bu testle ölçülmedi.
+
+### Akustik girişten ilk WAV teslimine kadar cihazsız kabul
+
+Sadece bağımsız çalışma zamanı ve ağ incelemesi tamamlandıktan sonra,
+onaylı Nemotron Türkçe akustik akışı ve sabit Antalia profiliyle **ayrı
+yerel test çekirdeğinde** çalıştır:
+
+```text
+python core/scripts/benchmark_turkish_acoustic.py --base http://127.0.0.1:18132 --after-approved-runtime-review --live-reply --repeats 3
+```
+
+Adres, test çekirdeğinin gerçek yerel portu olmalı. Test çekirdeğinin
+API anahtarı `AURA_API_BEARER_TOKEN` ortam değişkeninden okunur. Ölçüm
+sabit sentetik örneklerle PCM, uyandırma ve tanıma sınırlarını, yerel
+sohbetin ilk metnini, ses isteğini ve yalnızca aynı istek ile oturuma
+ait WAV olayının istemciye ulaşmasını doğrular. Sesin başlangıcı
+WAV içinde ayrı ölçülür; tarayıcı oynatma veya hoparlör ölçülmez.
+Rapor ses, döküm, yanıt metni veya oturum kimliği içermez.
+`--live-reply` verilmezse önceki tanıma testi çalışır, model çağrılmaz.
+
+İlk ve sonraki kabul turları ayrı gösterilir, fakat bunlar otomatik
+“soğuk/sıcak model” etiketleri değildir. Konuşma olmadan önce örnek
+WAV'lar üretildiği için ses üreticisi zaten ısınmış olabilir. Soğuk ve
+sıcak model karşılaştırmasında yalnızca bu iş için ayrılmış örnek
+kurulumda modelin bellekteki durumunu bağımsız doğrula. AURA ortak bir
+modeli ölçüm için bellekten çıkarmaz. Geçen yazılım testleri yerel
+sağlayıcıları taklit eder; gerçek Türkçe kalite veya bir saniye hedefini
+kanıtlamaz.

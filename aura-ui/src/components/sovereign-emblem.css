@@ -124,3 +124,9 @@
 }
 .crest-shortcut-first { display:grid; grid-template-columns:minmax(0,1fr) 44px; gap:5px; }
 #root .astral-dashboard .crest-links .crest-close { font-size:20px; padding:0; }
+
+
+.astral-core .crest-links {
+  left:var(--crest-panel-left, auto);
+  max-width:var(--crest-panel-inline-max, calc(100vw - 32px));
+}

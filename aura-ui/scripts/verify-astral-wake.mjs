@@ -7,9 +7,10 @@ const runtime = process.env.AURA_TEST_CHROMIUM_MODULE ? (await import(process.en
 const browser = await chromium.launch({
   executablePath: process.env.AURA_BROWSER_EXECUTABLE || await runtime?.executablePath(), args: runtime?.args, headless: true,
 });
-const width = process.argv[2] === "390" ? 390 : 1280;
+const width = process.argv[2] === "568" ? 568 : process.argv[2] === "390" ? 390 : 1280;
+const height = width === 568 ? 320 : width === 390 ? 760 : 800;
 try {
-  const page = await browser.newPage({ viewport: { width, height: width === 390 ? 760 : 800 }, hasTouch: true });
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: true });
   const errors = [], requests = [], pcmFrames = [];
   let startReply = "ready", finishPendingStart;
   page.on("pageerror", error => errors.push(error.message));
@@ -99,6 +100,60 @@ try {
   assert.equal(await label.locator("svg").getAttribute("data-signal-mark"), "wake");
   assert.equal(await page.locator("#aura-text-panel").isVisible(), false);
   assert.equal(await crest.locator(".crest-crystal").evaluate(el => getComputedStyle(el).animationName), "none");
+  if (width === 568) {
+    const cdp = await page.context().newCDPSession(page);
+    const stopFits = () => page.evaluate(() => {
+      const viewport = window.visualViewport;
+      const rect = document.querySelector(".astral-capture-stop")?.getBoundingClientRect();
+      return rect && rect.left >= viewport.offsetLeft && rect.right <= viewport.offsetLeft + viewport.width
+        && rect.top >= viewport.offsetTop && rect.bottom <= viewport.offsetTop + viewport.height;
+    });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.locator('.astral-capture-anchor[data-floating="false"]').waitFor();
+    await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1.5 });
+    await page.locator('.astral-capture-anchor[data-floating="true"]').waitFor();
+    assert.equal(await stopFits(), true, "pinch alone must also dock a newly clipped header stop");
+    await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
+    await page.locator('.astral-capture-anchor[data-floating="false"]').waitFor();
+    // Scroll enough that the privacy button is pinned but the crest can still be touched.
+    const trigger = page.getByRole("button", { name: "AURA kısayolları" });
+    await trigger.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - 55));
+    await page.locator('.astral-capture-anchor[data-floating="true"]').waitFor();
+    await trigger.tap();
+    await page.getByRole("button", { name: "Amblem durumlarını göster" }).tap();
+    const back = page.getByRole("button", { name: "Kısayollara dön" });
+    const [dismissal, privacy] = await Promise.all([back.boundingBox(), stopFromHome.boundingBox()]);
+    assert.ok(dismissal.y >= privacy.y + privacy.height || dismissal.x + dismissal.width <= privacy.x,
+      "microphone stop obstructs the guide dismissal: " + JSON.stringify({ dismissal, privacy }));
+    for (const control of [back, stopFromHome]) assert.equal(await control.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }), true);
+    console.log("Guide and privacy control remain reachable at 568×320; Back y=" + Math.round(dismissal.y));
+    await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1.5 });
+    await page.waitForFunction(() => {
+      const viewport = window.visualViewport;
+      const menu = document.querySelector(".crest-links").getBoundingClientRect();
+      return viewport.scale > 1 && menu.left >= viewport.offsetLeft
+        && menu.right <= viewport.offsetLeft + viewport.width;
+    });
+    const zoomLayout = await page.evaluate(() => {
+      const viewport = window.visualViewport;
+      const menu = document.querySelector(".crest-links").getBoundingClientRect();
+      const privacy = document.querySelector(".astral-capture-stop").getBoundingClientRect();
+      return { viewport: { left: viewport.offsetLeft, width: viewport.width },
+        menu: { left: menu.left, right: menu.right }, privacy: { left: privacy.left, right: privacy.right } };
+    });
+    assert.equal(await stopFits(), true);
+    const [zoomBack, zoomPrivacy] = await Promise.all([back.boundingBox(), stopFromHome.boundingBox()]);
+    assert.ok(zoomBack.y >= zoomPrivacy.y + zoomPrivacy.height, "zoomed guide continues to clear privacy control");
+    const edge = zoomLayout.viewport.left + zoomLayout.viewport.width;
+    assert.ok(zoomLayout.menu.right <= edge && zoomLayout.privacy.right <= edge,
+      "pinch zoom clips guide or safety stop: " + JSON.stringify(zoomLayout));
+    await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
+    await back.tap();
+    await page.getByRole("button", { name: "Kısayolları kapat" }).tap();
+  }
 
   await Promise.all([page.waitForResponse(response => response.url().endsWith("/pcm")),
     page.evaluate(() => window.emitSyntheticFrame(false))]);
@@ -129,7 +184,7 @@ try {
   assert.ok(submit && (control.y + control.height <= submit.y || submit.y + submit.height <= control.y
     || control.x + control.width <= submit.x || submit.x + submit.width <= control.x),
     "live stop should not cover the main task submission control");
-  assert.ok(control && control.y >= 0 && control.y + control.height <= (width === 390 ? 760 : 800),
+  assert.ok(control && control.y >= 0 && control.y + control.height <= height,
     "live stop remains visible when the page is scrolled past the header (actual y=" + control?.y + ")");
   await Promise.all([
     page.waitForRequest(req => req.method() === "DELETE" && req.url().includes("/api/speech/sessions/")),

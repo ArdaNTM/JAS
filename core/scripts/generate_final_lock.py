@@ -146,6 +146,8 @@ def files_to_hash() -> list[Path]:
         ROOT / "core" / "pyproject.toml",
         ROOT / "core" / "uv.lock",
         ROOT / "aura-ui" / "src",
+        # These locally authored HTML, CSS and scripts are embedded by Vite.
+        ROOT / "core" / "tools" / "story-garden-editor",
         ROOT / "aura-ui" / "tests" / "aura-hud-shell.test.mjs",
         ROOT / "aura-ui" / "package.json",
         ROOT / "aura-ui" / "package-lock.json",

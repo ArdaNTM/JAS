@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T10:39:27.743336+00:00",
-  "git_commit": "149ca6357d2128ce541ed9a337a894e49771bcc0",
+  "generated_at": "2026-12-08T11:11:56.625010+00:00",
+  "git_commit": "5a9ce4d7fa6dbb5772655b31513837fa1cbfb503",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:70b2d6c3b37deb96bfb40bfb754cc6f4fdf42bd0959440b275f490b81fdb143f",
-  "file_count": 793,
+  "release_digest": "sha256:d39168fb2d8a8773b357f60ffd0fe90c14adf401034117198402fb0363bd1279",
+  "file_count": 800,
   "files": [
     {
       "path": ".gitattributes",
@@ -118,7 +118,7 @@
     },
     {
       "path": "aura-ui/src/astral-hud.css",
-      "sha256": "6ce4d552d3793dff89cb641b1c3dad2e37d682ea0a11c2d6d82848421258f00c"
+      "sha256": "73ae7c6b059f0be0b937139315e285205bbfc8a6b4d3eacd886013326e0bd70c"
     },
     {
       "path": "aura-ui/src/AuraJarvisBridge.tsx",
@@ -190,15 +190,15 @@
     },
     {
       "path": "aura-ui/src/components/AstralCaptureStop.tsx",
-      "sha256": "e49ceb38b0ecf7137ef205438d197a3527487ed7ea3adac75b1bc81cc88bcbff"
+      "sha256": "07e011ef24fe86dec0b0038e90399b4cce74e2e443bdfcbe992a812e7be541e6"
     },
     {
       "path": "aura-ui/src/components/AstralCore.tsx",
-      "sha256": "a1958222c245819da62cbc7b693680a3d7188082d4310e562a505f623e4f95d1"
+      "sha256": "b0b71b4c9a98765dec79e942f86883fd2a1f01e12afc51016533b69cc6d58116"
     },
     {
       "path": "aura-ui/src/components/astralDisclosurePosition.ts",
-      "sha256": "58f3cb98e609e3f62dbe1c2a6a6d99adf79d5def4023ee0063697c85d845174c"
+      "sha256": "eae42184da7da5749d2a390e098b902ad67e1e865b327e268b77c6dca114ce5c"
     },
     {
       "path": "aura-ui/src/components/astralFrameScheduler.ts",
@@ -473,6 +473,10 @@
       "sha256": "d8eca546c2a7c35aa0b4c7daa6f862c53e24cb8bf24ebf71cba49507fca82674"
     },
     {
+      "path": "aura-ui/src/components/LocalGardenAuthoring.tsx",
+      "sha256": "b30053d57de7b510cf63bb84753a5259e0ff638beb7adb24ea5bf96e75ba4865"
+    },
+    {
       "path": "aura-ui/src/components/LocalGlbPreview.tsx",
       "sha256": "4f23cf9f6d135a547a7f7b8b85a283de3e0dc77031d97144beb2167a4fb52730"
     },
@@ -482,7 +486,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "c0335a3d6396bb5c382dda517df4830d96f90c4206ceeff2494261cb72c1deb8"
+      "sha256": "642f9a938cd8fff4da115b16cb75b6f13d54669f8080b7b15914b88556323a4f"
     },
     {
       "path": "aura-ui/src/components/LocalLampProject.tsx",
@@ -674,7 +678,7 @@
     },
     {
       "path": "aura-ui/src/components/sovereign-emblem.css",
-      "sha256": "342d1db3e8f66843382987c3054eca463f5620bf0b0248589233411de8f3b509"
+      "sha256": "4d023a5cc32cc00101014b51fa1ee019ab2cbf75fe5836999259e105cf080107"
     },
     {
       "path": "aura-ui/src/components/SovereignEmblem.tsx",
@@ -1007,6 +1011,10 @@
     {
       "path": "aura-ui/src/spatial/localContourRevision.ts",
       "sha256": "a09e8b883d4bba9e851340b79899d6ce712c384039d5f5ddff86c28c6b0b0b31"
+    },
+    {
+      "path": "aura-ui/src/spatial/localGardenEditorDocument.ts",
+      "sha256": "24f20dcd1fb57a83d4bf9730b75ce2572616c4249134d5ccc595c4111a852037"
     },
     {
       "path": "aura-ui/src/spatial/localGlbPreview.ts",
@@ -1378,7 +1386,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "537b5b370576aa10287959dbedfa0c2e0df1615ea410a6ea21d17f5b5296d33c"
+      "sha256": "ceb6d313bfc9bbbd477e406a4f8d7342aebdb34b3d9a054a4504ff7a7c0c68a5"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -3107,6 +3115,26 @@
     {
       "path": "core/tests/test_voice_transcription_api.py",
       "sha256": "606f157eaf95bf71b9fe5a13c664790fd1b34173223a198fc4b4e24a14fccf38"
+    },
+    {
+      "path": "core/tools/story-garden-editor/editor.js",
+      "sha256": "eb680aed94083e09b9d3f7ea4d612f9137b25aaeac34dbe3fa7b2357e32e4248"
+    },
+    {
+      "path": "core/tools/story-garden-editor/garden.css",
+      "sha256": "d7777938d4be12542629a89719ad43b5bac96d869183a3a3006d62801fb0ed13"
+    },
+    {
+      "path": "core/tools/story-garden-editor/handoff.js",
+      "sha256": "358bd1275bd5e0cd4a546c4fbf14ef7b66e0ec7274adc9e1d6d948e0464afb8a"
+    },
+    {
+      "path": "core/tools/story-garden-editor/index.html",
+      "sha256": "943806e5f90ba55a2eea18a55ef20a3537f02c02ce95ac072d39f429d5097401"
+    },
+    {
+      "path": "core/tools/story-garden-editor/plan.js",
+      "sha256": "9f6516841e61a54ccc87b5aeafef3202488313b04ed9e70b08b9c1168727df48"
     },
     {
       "path": "core/uv.lock",
