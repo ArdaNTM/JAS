@@ -38,7 +38,7 @@ def approved_bytes(path: Path, expected: str) -> bytes:
     return data
 
 
-def run(argv: list[str], cwd: Path, env: dict[str, str], marker: str | None = None) -> str:
+def run(argv: list[str], cwd: Path, env: dict[str, str], marker: str | None = None, marker_count: int = 1) -> str:
     completed = subprocess.run(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                timeout=120, check=False, encoding="utf-8", errors="replace")
@@ -49,9 +49,9 @@ def run(argv: list[str], cwd: Path, env: dict[str, str], marker: str | None = No
         raise RuntimeError(status + ":\n" + details[-1800:])
     if marker is not None:
         proof = [line for line in completed.stdout.splitlines() if line.startswith(marker)]
-        if len(proof) != 1:
+        if len(proof) != marker_count:
             raise RuntimeError("Beklenen bağımsız doğrulama sonucu alınamadı: " + marker)
-        return proof[0]
+        return "\n".join(proof)
     return completed.stdout
 
 
@@ -59,11 +59,24 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mizansen", type=Path, required=True, help="Yerel test için açıkça seçilen kamera kurgusu.")
     parser.add_argument("--onay", required=True, help="Tarayıcının gösterdiği tam mizansen SHA-256 izi.")
+    parser.add_argument("--mekan-kurgusu", action="store_true", help="Sürüm 3 yerel mekân geçişlerini doğrula.")
     args = parser.parse_args()
     try:
         # Snapshot the exact approved bytes once. Neither native program opens
         # the caller's file or any source path referenced by the document.
         raw = approved_bytes(args.mizansen, args.onay)
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError("Mizansen bir JSON nesnesi olmalı.")
+        if args.mekan_kurgusu:
+            rooms = data.get("sahneler")
+            if data.get("surum") != 3 or not isinstance(rooms, list) or not 2 <= len(rooms) <= 3:
+                raise ValueError("Mekân doğrulaması için sürüm 3 ve iki veya üç sahne gerekli.")
+            probe, marker, marks = "montage", "AURA_MONTAGE_OK", len(rooms)
+        else:
+            if data.get("surum") != 2:
+                raise ValueError("Kamera kesmesi doğrulaması için sürüm 2 gerekli.")
+            probe, marker, marks = "cuts", "AURA_CUTS_OK:", 1
         blender, godot = (shutil.which(name) for name in ("blender", "godot"))
         if not blender or not godot:
             raise RuntimeError("Kurulu Blender ve Godot komutları gerekli; hiçbir şey yüklenmedi.")
@@ -80,11 +93,11 @@ def main() -> int:
             run([*cli, "uret", *options, "--onay", expected_story, "--mizansen-onayi", args.onay,
                  "--ayrintili-mekan", "--cikti", str(package), "--blender", blender], scratch, env)
             mesh = run([blender, "-b", "-t", "2", "--factory-startup", "--disable-autoexec",
-                        "--python-exit-code", "1", "--python", str(TESTS / "verify_story_cuts_blender.py"), "--", str(package)],
-                       scratch, env, "AURA_CUTS_OK:")
+                        "--python-exit-code", "1", "--python", str(TESTS / f"verify_story_{probe}_blender.py"), "--", str(package)],
+                       scratch, env, marker, marks)
             run([sys.executable, "-B", str(SCRIPTS / "story_godot_export.py"),
                  "--paket", str(package), "--cikti", str(game), "--godot", godot], scratch, env)
-            engine = run([godot, "--headless", "--path", str(game), "--script", str(TESTS / "verify_story_cuts_godot.gd")],
+            engine = run([godot, "--headless", "--path", str(game), "--script", str(TESTS / f"verify_story_{probe}_godot.gd")],
                          scratch, env, "AURA_GODOT_OK:")
             summary = {"mizansen_sha256": args.onay, "oyku_sha256": expected_story,
                        "blender_ve_glb": mesh, "godot": engine}

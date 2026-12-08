@@ -267,7 +267,10 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
     if {r["id"]:r["local_lid_expression"] for r in manifest["characters"] if "local_lid_expression" in r}!={actor:LID_PROFILE for actor in chosen_lids}:
         raise ValueError("Üretilen göz açıklıkları seçili karakterlerle eşleşmiyor.")
     found_staging={row["id"]:row["local_staging_plan"] for row in manifest.get("locations",[]) if "local_staging_plan" in row}
-    expected_staging={staging["mekan"]:{"sha256":staging_sha,"plan":staging}} if staging else {}
+    from story_staging_plan import montage_record,staged_rooms
+    expected_staging={plan["mekan"]:{"sha256":staging_sha,"plan":plan} for plan in staged_rooms(staging)}
+    if manifest.get("local_staging_montage")!=montage_record(staging,staging_sha):
+        raise ValueError("Üretilen öykü kurgusu, onaylı oda sırasıyla eşleşmiyor.")
     if found_staging!=expected_staging:
         raise ValueError("Üretilen mizansen, onaylanan oda ve kaynak iziyle eşleşmiyor.")
     if portrait is not None:

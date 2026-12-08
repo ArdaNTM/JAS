@@ -1,0 +1,148 @@
+{
+  "surum": 3,
+  "sahneler": [
+    {
+      "surum": 1,
+      "mekan": "atolye",
+      "oyuncular": [
+        {
+          "karakter": "koral",
+          "x_cm": -120,
+          "y_cm": -160,
+          "yon": -12
+        },
+        {
+          "karakter": "arda",
+          "x_cm": 0,
+          "y_cm": -155,
+          "yon": 19
+        },
+        {
+          "karakter": "ekin",
+          "x_cm": 125,
+          "y_cm": -152,
+          "yon": -22
+        }
+      ],
+      "kamera": {
+        "x_cm": 66,
+        "y_cm": -647,
+        "z_cm": 203,
+        "hedef_x_cm": 0,
+        "hedef_y_cm": -156,
+        "hedef_z_cm": 100,
+        "aci": 46
+      }
+    },
+    {
+      "surum": 2,
+      "mekan": "avlu",
+      "oyuncular": [
+        {
+          "karakter": "duru",
+          "x_cm": -145,
+          "y_cm": -150,
+          "yon": 22
+        },
+        {
+          "karakter": "jale",
+          "x_cm": -45,
+          "y_cm": -180,
+          "yon": -15
+        },
+        {
+          "karakter": "mete",
+          "x_cm": 60,
+          "y_cm": -135,
+          "yon": 13
+        },
+        {
+          "karakter": "nil",
+          "x_cm": 155,
+          "y_cm": -160,
+          "yon": -22
+        }
+      ],
+      "kamera": {
+        "x_cm": 0,
+        "y_cm": -650,
+        "z_cm": 210,
+        "hedef_x_cm": 0,
+        "hedef_y_cm": -156,
+        "hedef_z_cm": 100,
+        "aci": 46
+      },
+      "kesmeler": [
+        {
+          "kare": 1,
+          "kamera": {
+            "x_cm": 0,
+            "y_cm": -650,
+            "z_cm": 210,
+            "hedef_x_cm": 0,
+            "hedef_y_cm": -156,
+            "hedef_z_cm": 100,
+            "aci": 46
+          }
+        },
+        {
+          "kare": 43,
+          "kamera": {
+            "x_cm": -105,
+            "y_cm": -620,
+            "z_cm": 192,
+            "hedef_x_cm": 0,
+            "hedef_y_cm": -156,
+            "hedef_z_cm": 100,
+            "aci": 48
+          }
+        },
+        {
+          "kare": 91,
+          "kamera": {
+            "x_cm": 112,
+            "y_cm": -615,
+            "z_cm": 247,
+            "hedef_x_cm": 0,
+            "hedef_y_cm": -156,
+            "hedef_z_cm": 100,
+            "aci": 49
+          }
+        }
+      ]
+    },
+    {
+      "surum": 1,
+      "mekan": "cati",
+      "oyuncular": [
+        {
+          "karakter": "ipek",
+          "x_cm": -112,
+          "y_cm": -125,
+          "yon": 16
+        },
+        {
+          "karakter": "su",
+          "x_cm": -4,
+          "y_cm": -172,
+          "yon": -28
+        },
+        {
+          "karakter": "berk",
+          "x_cm": 112,
+          "y_cm": -173,
+          "yon": 11
+        }
+      ],
+      "kamera": {
+        "x_cm": -72,
+        "y_cm": -674,
+        "z_cm": 232,
+        "hedef_x_cm": 0,
+        "hedef_y_cm": -156,
+        "hedef_z_cm": 100,
+        "aci": 46
+      }
+    }
+  ]
+}

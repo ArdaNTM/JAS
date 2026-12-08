@@ -13,6 +13,8 @@ SHA=re.compile(r"[a-f0-9]{64}\Z")
 FLOOR_CM=10
 CUT_FPS=24
 FINAL_SHOT_FRAMES=48
+MAX_MONTAGE_FRAMES=720
+MAX_MONTAGE_SHOTS=8
 POSITION_FIELDS=("x_cm","y_cm","z_cm")
 TARGET_FIELDS=("hedef_x_cm","hedef_y_cm","hedef_z_cm")
 ACTOR_LIMITS={"x_cm":(-210,210),"y_cm":(-210,-105),"yon":(-180,180)}
@@ -91,7 +93,41 @@ def parse_staging(raw,locations,characters):
         job=json.loads(raw.decode("utf-8-sig"),object_pairs_hook=unique_pairs)
     except (UnicodeError,RecursionError):
         raise ValueError("Mizansen planı UTF-8 JSON biçiminde olmalı.") from None
-    return check_staging(job,locations,characters)
+    return check_montage(job,locations,characters) if type(job) is dict and job.get("surum")==3 else check_staging(job,locations,characters)
+
+
+def staged_rooms(plan):
+    if not plan:return []
+    return plan["sahneler"] if plan["surum"]==3 else [plan]
+
+
+def room_windows(plans):
+    """Absolute inclusive frame windows for already validated room programs."""
+    first=1
+    windows=[]
+    for plan in plans:
+        last=first+final_frame(plan)-1
+        windows.append({"id":plan["mekan"],"first":first,"last":last})
+        first=last+1
+    return windows
+
+
+def check_montage(job,locations,characters):
+    object_keys(job,{"surum","sahneler"},"Öykü kurgusu")
+    need(type(job["surum"]) is int and job["surum"]==3,"Öykü kurgusu sürümü 3 olmalı.")
+    rooms=job["sahneler"]
+    need(type(rooms) is list and 2<=len(rooms)<=3,"Kurgu iki veya üç farklı mekân içermeli.")
+    for plan in rooms:check_staging(plan,locations,characters)
+    need(len({p["mekan"] for p in rooms})==len(rooms),"Aynı mekân kurguda ikinci kez kullanılamaz.")
+    need(sum(len(shots(p)) for p in rooms)<=MAX_MONTAGE_SHOTS,"Kurgu en çok sekiz sabit kamera planı içerebilir.")
+    need(room_windows(rooms)[-1]["last"]<=MAX_MONTAGE_FRAMES,"Kurgu toplam 720 kareyi aşamaz.")
+    return job
+
+
+def montage_record(plan,sha):
+    if not plan or plan["surum"]!=3:return None
+    return {"sha256":sha,"rooms":room_windows(staged_rooms(plan))}
+
 
 
 def shots(plan):
@@ -176,13 +212,19 @@ def coordinate_match(value,expected):
         for a,b in zip(value,expected,strict=True))
 
 
-def inspect_stage(doc,location,stage,sha):
+def inspect_stage(doc,location,stage,sha,ordinal=None):
     """Match the reviewed marker transforms, not only stage extras."""
     nodes=doc["nodes"]
     roots=[(i,n) for i,n in enumerate(nodes) if n.get("extras",{}).get("aura_location_id")==location["id"]]
     need(len(roots)==1 and roots[0][1].get("extras",{}).get("aura_staging_sha256")==sha,
          "Sahne kökü ile mizansen onay izi eşleşmiyor.")
     group_index,group=roots[0]
+    extra=group.get("extras",{})
+    if ordinal is None:
+        need("aura_staging_sequence" not in extra,"Yerel mizansen izinsiz kurgu sırası taşıyamaz.")
+    else:
+        need(type(extra.get("aura_staging_sequence")) is int and extra["aura_staging_sequence"]==ordinal,
+             "GLB, onaylanan kurgu sırasıyla eşleşmiyor.")
     scenes=doc["scenes"]
     index=doc.get("scene",0)
     need(type(index) is int and 0<=index<len(scenes) and scenes[index].get("nodes")==[group_index],
@@ -229,5 +271,5 @@ def inspect_stage(doc,location,stage,sha):
             need("aura_stage_frame" not in extra,"Sabit kamera izinsiz zaman çizgisi taşıyamaz.")
 
 def carries_stage(nodes):
-    return any({"aura_staging_sha256","aura_actor_facing","aura_stage_shot","aura_stage_frame"}.intersection(n.get("extras",{}))
+    return any({"aura_staging_sha256","aura_staging_sequence","aura_actor_facing","aura_stage_shot","aura_stage_frame"}.intersection(n.get("extras",{}))
                for n in nodes)

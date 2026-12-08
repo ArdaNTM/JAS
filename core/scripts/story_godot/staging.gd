@@ -34,6 +34,11 @@ static func inspect(root: Node3D, row: Dictionary) -> Dictionary:
         return {"plain":true} if group==null and spots.is_empty() and shots.is_empty() else {}
     if group==null or group.get_meta("extras",{}).get("aura_location_id")!=row["id"]:
         return {}
+    var ordinal=group.get_meta("extras",{}).get("aura_staging_sequence")
+    if info.has("ordinal"):
+        if ordinal==null or int(ordinal)!=int(info["ordinal"]):return {}
+    elif ordinal!=null:
+        return {}
     var plan: Dictionary=info["plan"]
     var cinematic:=int(plan["surum"])==2
     var cuts: Array=plan.get("kesmeler",[{"kare":1,"kamera":plan["kamera"]}])
