@@ -1,0 +1,42 @@
+# Yürünebilir özgün öykü mekânı
+
+AURA'da **Diğer paneller → Görüntü stüdyosu → Mekân atölyesini aç**.
+Öykü JSON'unu seç. Bir hücreye özgün oda ekle, mevcut öykü mekânına bağla
+ve zemin malzemesini seç. Haritadaki hücrelere ok tuşlarıyla geç,
+Enter ile seç. İki oda aynı duvarı paylaşıyorsa geçit açabilir,
+genişliğini 95–180 cm arasında değiştirebilirsin. Geçit eklemezsen duvar
+kapalı kalır. Başlangıç ve varış odalarını ayrı seç. Her hücre 4 × 4 m,
+zeminler aynı kattadır.
+
+**Mekân planını incele** ve **İncelenen mekânı indir** ayrı öykü ve mekân
+izlerini verir. Bir düzenlemeden sonra eski iz silinir. Tarayıcı yalnız
+geçici yerleşim çizimi ve rota gösterir; 3B üretim yapmaz, dosya yüklemez.
+İndirdiğin tam JSON ile ayrı yerel üretim adımını kullan:
+
+    python core/scripts/story_level_review.py goster --oyku-plani plan.json --mekan-plani oyku-mekani.json
+    python core/scripts/story_level_review.py uret --oyku-plani plan.json --oyku-onayi OYKU_IZI --mekan-plani oyku-mekani.json --mekan-onayi MEKAN_IZI --cikti kendi-mekanim
+
+Üretici, onaylanan JSON baytlarını dondurur. Öyküde olmayan kimlikler,
+çakışan veya birbirinden kopuk odalar, köşeden geçit ve dış çözüm
+girdileri reddedilir. Bu akış mevcut dekorlu öykü sahnelerini kopyalamaz;
+onların mekân kimliklerine bağlanan yeni ve sade bir kat planı üretir.
+
+## Çıktıyla ne yapılabilir?
+
+- **oyku-mekani.blend**: zeminler, ortak duvarlar, kapı yanları, üst
+  lentolar ve görsel eşikler ayrı düzenlenebilir parçalardır.
+- **oyku-mekani.glb**: aynı ölçüler ve yerel malzemeler; harici doku yok.
+- **godot/project.godot**: aç ve çalıştır. **WASD / oklar** ile yürü,
+  **Q / E** ile dön, **R** ile başlangıca dön. Oyun kapsülü, görünen
+  GLB'nin gerçek duvar/zemin üçgenlerinden oluşturulan katı yüzeyleri
+  kullanır. Kaynak GLB proje içinde gerekmiyor; düzenlenebilir sahne
+  kaydedilir. Bu tek katlı bir yürüyüş prototipidir, hazır oyun değildir.
+
+Özgün örnek: `core/tests/fixtures/son-sefer-yuruyus-mekani.json`.
+Denetim, Blender'da gerçek açıklık sınırlarına ışın gönderir. Godot
+projeyi bağımsız yeniden açar: zemine basar, onaylı geçitlerden karakter
+kapsülünü geçirir, kapalı ortak duvarda durur ve hedefe yürür.
+
+    python -B -m unittest discover -s core/tests -p "test_story_level_plan.py" -v
+    blender -b -t 2 --factory-startup --disable-autoexec --python-exit-code 1 --python core/tests/verify_story_level_blender.py -- kendi-mekanim inceleme.png
+    godot --headless --path kendi-mekanim/godot --script res://verify_level.gd

@@ -1,0 +1,18 @@
+{
+  "surum": 1,
+  "odalar": [
+    {"id":"giris","mekan":"avlu","x":0,"y":0,"zemin":"tas"},
+    {"id":"maket","mekan":"atolye","x":1,"y":0,"zemin":"ahsap"},
+    {"id":"okuma","mekan":"cati","x":2,"y":0,"zemin":"seramik"},
+    {"id":"arsiv","mekan":"atolye","x":1,"y":1,"zemin":"beton"},
+    {"id":"tohumluk","mekan":"cati","x":2,"y":1,"zemin":"ahsap"}
+  ],
+  "gecitler": [
+    {"a":"giris","b":"maket","genislik_cm":95},
+    {"a":"maket","b":"okuma","genislik_cm":118},
+    {"a":"maket","b":"arsiv","genislik_cm":140},
+    {"a":"arsiv","b":"tohumluk","genislik_cm":175}
+  ],
+  "baslangic": "giris",
+  "varis": "tohumluk"
+}

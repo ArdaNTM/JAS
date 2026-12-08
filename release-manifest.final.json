@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T14:48:04.840999+00:00",
-  "git_commit": "6de994f3e6cdd6ea1b8eb7aeba4c437bbcb99389",
+  "generated_at": "2026-12-08T14:55:01.167119+00:00",
+  "git_commit": "70120681a783ddde2f233c4b688fba7efa4adb35",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:56e526c1719c4a364e919eef0ece9ba031d25f5c1821ace703d8b9e60a9d8d30",
-  "file_count": 852,
+  "release_digest": "sha256:04b847b1dc5339363605e8285076fa09d0eb8573d68763b5a52c84e4982c9949",
+  "file_count": 855,
   "files": [
     {
       "path": ".gitattributes",
@@ -586,7 +586,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "39c31c0ff85fbdac85ffe344f49b5448beaec04f2a1814d0b28d700eabedc682"
+      "sha256": "991dbb5da37bcdb7ce654c91ab1d4c09f1b4d097c509dbf14bc4fcd113e45ed6"
     },
     {
       "path": "aura-ui/src/components/LocalLampProject.tsx",
@@ -667,6 +667,14 @@
     {
       "path": "aura-ui/src/components/LocalStoryCostumeAuthoring.tsx",
       "sha256": "33b1af637a859175f53f132567a4647d0f36862bc14ea4d9ea4b2fbee949933b"
+    },
+    {
+      "path": "aura-ui/src/components/localStoryLevelAuthoring.css",
+      "sha256": "83fff49e934265807a37530f4e67f5ed6784ba179474f30c7d7229d351113863"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryLevelAuthoring.tsx",
+      "sha256": "f20b486a84cbd0f80f301f7b9215dc780114fa6c3d20990d2f6da4140fe694ad"
     },
     {
       "path": "aura-ui/src/components/LocalStoryMotionAuthoring.tsx",
@@ -1295,6 +1303,10 @@
     {
       "path": "aura-ui/src/spatial/storyCostumeDraft.ts",
       "sha256": "07bbb4de7a20777ba8413035b218d68e124219af61f0e44867c53108bc121b74"
+    },
+    {
+      "path": "aura-ui/src/spatial/storyLevelDraft.ts",
+      "sha256": "7ac6a9d7ea709112054bc72538ac5e0f5fe9dd38abe435ac7f470cb09cbb5e15"
     },
     {
       "path": "aura-ui/src/spatial/turkishMeasure.ts",

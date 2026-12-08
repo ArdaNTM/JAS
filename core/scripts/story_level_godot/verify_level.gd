@@ -1,0 +1,144 @@
+extends SceneTree
+## Probe a reopened packed project; no source GLB or exporter code may be present.
+
+func _initialize() -> void:
+    verify.call_deferred()
+
+func fail(reason: String) -> void:
+    printerr("AURA mekân testi: ",reason)
+    quit(3)
+
+func order(pair: Array) -> Array:
+    var values=pair.duplicate()
+    values.sort()
+    return values
+
+func horizontal(n: Vector3) -> Vector3:
+    return Vector3(n.x,0,n.z)
+
+func slide_towards(play, target: Vector3, limit: int) -> bool:
+    for frame in limit:
+        var remaining := horizontal(target-play.walker.position)
+        if remaining.length()<.10:
+            play.nudge=Vector3.ZERO
+            return true
+        play.nudge=remaining.normalized()
+        await physics_frame
+    play.nudge=Vector3.ZERO
+    return false
+
+func settle(play, at: Vector3) -> bool:
+    play.walker.position=at+Vector3.UP*.94
+    play.walker.velocity=Vector3.ZERO
+    play.nudge=Vector3.ZERO
+    for _i in 20:
+        await physics_frame
+    return play.walker.is_on_floor() and absf(play.walker.position.y-.84)<.045
+
+func ray(play, from: Vector3, to: Vector3) -> Dictionary:
+    var query := PhysicsRayQueryParameters3D.create(from,to)
+    query.exclude=[play.walker.get_rid()]
+    return play.get_world_3d().direct_space_state.intersect_ray(query)
+
+func verify() -> void:
+    if FileAccess.file_exists("res://oyku-mekani.glb") or FileAccess.file_exists("res://build_level.gd"):
+        fail("Doğrulama bağımsız paket kopyasında yapılmalı.");return
+    var packed := load("res://yuru.tscn") as PackedScene
+    if not packed:
+        fail("Yürüyüş sahnesi eksik.");return
+    var play=packed.instantiate()
+    root.add_child(play)
+    play.player_input=false
+    var data:Dictionary=play.index
+    var mesh_count:=0
+    var solids:=0
+    for child in play.find_children("*","MeshInstance3D",true,false):
+        var mesh := child as MeshInstance3D
+        var info = mesh.get_meta("extras",{})
+        if not info is Dictionary or not info.has("aura_level_kind"):
+            fail("Düzenlenebilir sahnede tanımsız ağ var.");return
+        var collision:=mesh.find_children("*","CollisionShape3D",true,false)
+        if info["aura_level_kind"]=="esik":
+            if not collision.is_empty():
+                fail("Yalnız görsel eşik ayrı bir çarpışma engeli olmuş.");return
+        else:
+            if collision.size()!=1 or not collision[0].shape is ConcavePolygonShape3D or collision[0].shape.get_faces().size()!=36:
+                fail("GLB'nin gerçek katı yüzeyi yeniden açılmadı.");return
+            solids+=1
+        mesh_count+=1
+    if mesh_count!=int(data["parca_sayisi"]):
+        fail("Tam geometrinin tümü düzenlenebilir sahnede bulunmalı.");return
+    var supports:=0
+    for room in data["odalar"]:
+        if not await settle(play,play.room_point(room["id"])):
+            fail("Karakter gerçek zeminde duramadı: "+str(room["id"]));return
+        supports+=1
+
+    # Check every doorway from actual collision faces, not a second hand-made
+    # list of walkable rectangles. Probe center, near jambs and the lintel.
+    var route_edges:=0
+    var linked:= {}
+    for door in data["gecitler"]:
+        var p:Vector3=play.room_point(door["a"])
+        var q:Vector3=play.room_point(door["b"])
+        var tangent:Vector3=(q-p).normalized()
+        var flank:=Vector3(-tangent.z,0,tangent.x)
+        var center:Vector3=(p+q)*.5
+        var half_width:=float(door["genislik_cm"])/200.
+        var up:=Vector3.UP*1.25
+        for direction in [-1,1]:
+            var opening:=center+flank*float(direction)*(half_width-.033)+up
+            var jamb:=center+flank*float(direction)*(half_width+.033)+up
+            if not ray(play,opening-tangent*.34,opening+tangent*.34).is_empty() or ray(play,jamb-tangent*.34,jamb+tangent*.34).is_empty():
+                fail("Onaylı geçit genişliği gerçek yüzeyle uyuşmadı.");return
+        var above:=center+Vector3.UP*(float(data["gecit_yuksekligi"])+.07)
+        if ray(play,above-tangent*.34,above+tangent*.34).is_empty():
+            fail("Kapı lentosu gerçek geometride yok.");return
+        if not await settle(play,p) or not await slide_towards(play,q,102):
+            fail("Karakter kapsülü onaylı geçitten geçemedi.");return
+        route_edges+=1
+        linked[str(order([door["a"],door["b"]]))]=true
+
+    var closed:=0
+    for a in data["odalar"].size():
+        for b in range(a+1,data["odalar"].size()):
+            var id_a:String=data["odalar"][a]["id"]
+            var id_b:String=data["odalar"][b]["id"]
+            var p:Vector3=play.room_point(id_a)
+            var q:Vector3=play.room_point(id_b)
+            if absf(p.distance_to(q)-4.)>.001 or linked.has(str(order([id_a,id_b]))):
+                continue
+            if not await settle(play,p):
+                fail("Kapalı duvar testi zemini bulamadı.");return
+            if await slide_towards(play,q,76):
+                fail("Bağlantısız bitişik odanın kapalı duvarı geçildi.");return
+            var stop:Vector3=horizontal(play.walker.position-p)
+            # Wall boundary at 2 m; a .265 m capsule and .09 m half-wall
+            # depth stop it near 1.64 m instead of entering the next space.
+            if stop.length()<1.56 or stop.length()>1.76:
+                fail("Kapalı duvarda beklenen fiziksel duruş uzaklığı ölçülmedi.");return
+            closed+=1
+
+    play.respawn()
+    if not await settle(play,play.room_point(data["baslangic"])):
+        fail("Onaylı rotanın ilk zemini eksik.");return
+    # Exercise the real key-bound action path before the deterministic route
+    # walk. This touches only the local, focused Godot simulation.
+    play.player_input=true
+    var before:Vector3=play.walker.position
+    var direction:Vector3=(play.room_point(data["ornek_rota"][1])-play.room_point(data["baslangic"])).normalized()
+    Input.action_press("aura_walk_ileri")
+    for _step in 16:
+        await physics_frame
+    Input.action_release("aura_walk_ileri")
+    play.player_input=false
+    if horizontal(play.walker.position-before).dot(direction)<.65:
+        fail("Yerel klavye yürüyüş eylemi doğru yöne ilerlemedi.");return
+    for room_id in data["ornek_rota"].slice(1):
+        if not await slide_towards(play,play.room_point(room_id),102):
+            fail("Onaylı rota gerçek projede yürünemedi: "+str(room_id));return
+    if not play.arrived:
+        fail("Varış denetimi gerçek yürüyüşte tetiklenmedi.");return
+    play.free()
+    print("AURA_GODOT_OK · ",supports," zemin desteği, ",route_edges," fiziksel geçit, ",closed," kapalı ortak duvar; onaylı rota yüründü (",solids," katı yüzey).")
+    quit()
