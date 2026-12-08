@@ -3,11 +3,15 @@ extends Node3D
 
 const PortraitReview = preload("res://portrait_review.gd")
 const Staging = preload("res://staging.gd")
+const Lights = preload("res://practical_lights.gd")
 var portrait := PortraitReview.new()
 
 var room_anchor := Node3D.new()
 var camera := Camera3D.new()
 var staging_button: Button
+var light_button: Button
+var room_lamps: Dictionary={}
+var room_diffusers: Dictionary={}
 var montage_button: Button
 var montage_active := false
 var montage_switch := false
@@ -102,6 +106,8 @@ func controls():
     make_button(navigation, "Uzaklaş", func(): radius *= 1.22; aim_camera())
     staging_button = make_button(navigation,"Mizanseni göster",show_staged_view)
     staging_button.visible=false
+    light_button=make_button(navigation,"Lambaları kapat",toggle_practical_lights)
+    light_button.visible=false
     montage_button=make_button(navigation,"Öykü kurgusunu göster",show_montage)
     montage_button.visible=data.has("montage")
     layout.add_child(cut_row)
@@ -182,6 +188,11 @@ func show_location(index: int):
     active_room = packed.instantiate() as Node3D
     current_location=index
     room_anchor.add_child(active_room)
+    var approved_lights:=Lights.inspect(active_room,info,true)
+    room_lamps=approved_lights.get("lamps",{})
+    room_diffusers=approved_lights.get("diffusers",{})
+    light_button.visible=not room_lamps.is_empty()
+    light_button.text="Lambaları kapat"
     staged_view=Staging.inspect(active_room,info)
     var cut_sequence: Array=staged_view.get("shots",[])
     staging_button.visible=not cut_sequence.is_empty() and Staging.packed_camera(cut_sequence[0])!=null
@@ -201,6 +212,23 @@ func show_location(index: int):
             cast_picker.set_item_metadata(cast_picker.item_count - 1, character_id)
     cast_picker.select(0)
     select_cast(0)
+
+func toggle_practical_lights() -> void:
+    if room_lamps.is_empty():return
+    var first: OmniLight3D=room_lamps.values()[0]
+    var enabled:=not first.visible
+    for id in room_lamps:
+        var bulb: OmniLight3D=room_lamps[id]
+        bulb.visible=enabled
+        var diffuser: MeshInstance3D=room_diffusers[id]
+        if enabled:
+            diffuser.set_surface_override_material(0,null)
+        else:
+            # Preview only: do not mutate the mesh's shared authored material.
+            var shaded:=diffuser.mesh.surface_get_material(0).duplicate() as BaseMaterial3D
+            shaded.emission_enabled=false
+            diffuser.set_surface_override_material(0,shaded)
+    light_button.text="Lambaları kapat" if enabled else "Lambaları aç"
 
 func bounds_of(hierarchy: Node3D) -> AABB:
     var valid := false

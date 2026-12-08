@@ -1,0 +1,8 @@
+{
+  "surum": 1,
+  "mekan": "atolye",
+  "lambalar": [
+    {"id": "tezgah", "x_cm": -193, "y_cm": -63, "yukseklik_cm": 190, "renk": "kehribar", "guc": 170, "menzil_cm": 380},
+    {"id": "bakim", "x_cm": 153, "y_cm": -38, "yukseklik_cm": 215, "renk": "ayisigi", "guc": 115, "menzil_cm": 310}
+  ]
+}

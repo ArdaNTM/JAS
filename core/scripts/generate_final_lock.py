@@ -45,6 +45,7 @@ REQUIRED_LOCAL_STORY_SOURCES = tuple(
         "story_godot/project.godot", "story_godot/review.gd",
         "story_godot/review.tscn", "story_godot/verify_scenes.gd",
         "story_staging_plan.py", "story_staging_blender.py", "story_godot/staging.gd",
+        "story_practical_light_plan.py", "story_practical_light_blender.py", "story_godot/practical_lights.gd",
         "story_level_blender.py", "story_level_plan.py", "story_level_review.py",
         "story_level_dressing.py",
         "story_level_floorcraft.py",
