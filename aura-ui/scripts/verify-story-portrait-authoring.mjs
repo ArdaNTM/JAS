@@ -15,6 +15,7 @@ const browser=await chromium.launch({executablePath:process.env.AURA_BROWSER_EXE
 const fixtures=fileURLToPath(new URL("../../core/tests/fixtures/",import.meta.url));
 const story=join(fixtures,"son-seferin-isigi.json"), plan=join(fixtures,"son-seferin-portreleri.json"), craft=join(fixtures,"son-seferin-sac-isciligi.json");
 const evidence=process.env.AURA_EVIDENCE_DIR;
+const verifyLids=process.argv.includes("--goz-ifadesi");
 const sha=data=>createHash("sha256").update(data).digest("hex");
 if(evidence) await mkdir(evidence,{recursive:true});
 try {
@@ -23,6 +24,9 @@ try {
     const errors=[], external=[];
     let coreRequests=0, editorOpen=false;
     page.on("pageerror",error=>errors.push(error.message));
+    page.on("console",entry=>{
+      if(entry.type()==="error"&&entry.text().includes("same key"))errors.push(entry.text());
+    });
     await page.route("**/*",route=>{
       const url=new URL(route.request().url());
       if(url.origin!==origin.origin) {external.push(url.href); return route.abort();}
@@ -70,6 +74,19 @@ try {
     assert.match(await sketch.getByRole("img").getAttribute("aria-label"),/sol çatma, sağ nötr/);
     await brows.uncheck();
     assert.equal(await sketch.count(),0);
+    const lids=card.getByRole("checkbox",{name:"Düzenlenebilir göz açıklığı",exact:true});
+    const lidSketch=card.getByRole("region",{name:"Göz açıklığı karşılaştırması",exact:true});
+    const lidFlags=card.getByLabel("Yerel üretim için göz açıklığı seçenekleri");
+    assert.equal(await lids.isChecked(),false);
+    if(verifyLids){
+      await lids.check();
+      await review.click();
+      await lidFlags.waitFor();
+      assert.match(await lidFlags.inputValue(),/^--goz-ifadesi [a-z-]+$/);
+      assert.equal(await card.getByRole("checkbox",{name:"Ayrıntılı iris üretim seçeneği"}).count(),0);
+      await lids.uncheck();
+      assert.equal(await lidSketch.count(),0);
+    }
     const migration=card.getByRole("button",{name:"Ayrıntılı saç planına geçir"});
     await migration.click();
     const prompt=card.getByRole("group",{name:"Sürüm geçişi onayı"});
@@ -181,6 +198,58 @@ try {
     await card.getByLabel("Öykü karakteri",{exact:true}).selectOption("jale");
     assert.equal(await brows.isChecked(),true);
     assert.match(await sketch.getByRole("img").getAttribute("aria-label"),/sol nötr, sağ nötr/);
+    if(verifyLids){
+      await lids.check();
+      assert.equal(await save.isDisabled(),true);
+      await card.getByRole("button",{name:"Geri al",exact:true}).click();
+      assert.equal(await lids.isChecked(),false);
+      assert.equal(await lidSketch.count(),0);
+      await card.getByRole("button",{name:"Yinele",exact:true}).click();
+      const testDraw=lidSketch.getByRole("img",{name:/^Deneme pozu/});
+      const refDraw=lidSketch.getByRole("img",{name:/^Nötr referans/});
+      const eye=(img,side)=>img.locator(`[data-lid-opening=${side}]`);
+      const sides=async img=>[await eye(img,"left").getAttribute("d"),await eye(img,"right").getAttribute("d")];
+      const neutral=await sides(refDraw);
+      assert.deepEqual(await sides(testDraw),neutral);
+      const leftLid=lidSketch.getByRole("slider",{name:"Ekranda sol göz açıklığı"});
+      const rightLid=lidSketch.getByRole("slider",{name:"Ekranda sağ göz açıklığı"});
+      const blink=lidSketch.getByRole("slider",{name:"İki gözü kapama"});
+      await leftLid.focus();await page.keyboard.press("Home");
+      assert.equal(await leftLid.inputValue(),"-100");
+      assert.match(await leftLid.getAttribute("aria-valuetext"),/^Kısma/);
+      assert.notEqual(await eye(testDraw,"left").getAttribute("d"),neutral[0]);
+      assert.equal(await eye(testDraw,"right").getAttribute("d"),neutral[1]);
+      await rightLid.focus();await page.keyboard.press("End");
+      assert.equal(await rightLid.inputValue(),"100");
+      assert.match(await rightLid.getAttribute("aria-valuetext"),/^Geniş açma/);
+      assert.notEqual(await eye(testDraw,"right").getAttribute("d"),neutral[1]);
+      await blink.focus();await page.keyboard.press("End");
+      assert.equal(await testDraw.locator("[data-lid-opening]").count(),0);
+      assert.match(await testDraw.getAttribute("aria-label"),/Tam kapalı/);
+      assert.deepEqual(await sides(refDraw),neutral);
+      const skeptical=lidSketch.getByRole("button",{name:"Hafif kuşku"});
+      await skeptical.focus();await page.keyboard.press("Space");
+      assert.equal(await skeptical.getAttribute("aria-pressed"),"true");
+      assert.equal(await blink.inputValue(),"0");
+      assert.equal(await leftLid.inputValue(),"-68");
+      assert.equal(await rightLid.inputValue(),"-15");
+      await page.emulateMedia({forcedColors:"active"});
+      assert.equal(await lidSketch.evaluate(el=>el.clientWidth+1>=el.scrollWidth),true);
+      assert.ok((await leftLid.boundingBox()).height>=44);
+      assert.ok((await skeptical.boundingBox()).height>=44);
+      assert.notEqual(await testDraw.locator(".aura-lid-sketch-lash").first().evaluate(path=>getComputedStyle(path).stroke),
+        await testDraw.locator(".aura-lid-sketch-skin").evaluate(path=>getComputedStyle(path).fill));
+      if(evidence)await lidSketch.screenshot({path:join(evidence,"goz-ifadesi-zitlik-"+width+".png")});
+      await page.emulateMedia({forcedColors:"none"});
+      if(evidence)await lidSketch.screenshot({path:join(evidence,"goz-ifadesi-"+width+".png")});
+      await card.getByLabel("Öykü karakteri",{exact:true}).selectOption("ipek");
+      assert.equal(await lids.isChecked(),false);
+      await lids.check();
+      assert.deepEqual(await sides(testDraw),neutral);
+      await card.getByLabel("Öykü karakteri",{exact:true}).selectOption("jale");
+      assert.equal(await lids.isChecked(),true);
+      assert.deepEqual(await sides(testDraw),neutral);
+    }
     await review.click();
     await gazeOptions.waitFor();
     assert.equal(await options.inputValue(),"--ayrintili-iris ipek");
@@ -188,6 +257,14 @@ try {
     assert.equal(await gazeOptions.getAttribute("readonly"),"");
     assert.equal(await browOptions.inputValue(),"--kas-mimigi ipek --kas-mimigi jale");
     assert.equal(await browOptions.getAttribute("readonly"),"");
+    if(verifyLids){
+      assert.equal(await lidFlags.inputValue(),"--goz-ifadesi ipek --goz-ifadesi jale");
+      assert.equal(await lidFlags.getAttribute("readonly"),"");
+      const signed=await card.locator('[data-portrait="options"]').textContent();
+      await lidSketch.getByRole("button",{name:"Tek taraflı ifade"}).click();
+      assert.equal(await card.locator('[data-portrait="options"]').textContent(),signed);
+      assert.equal(await save.isEnabled(),true);
+    }
     assert.equal(await report.textContent(),originalHash);
     assert.equal(await card.locator('[data-portrait="story"]').textContent(),sha(await readFile(story)));
     const grab=page.waitForEvent("download");
@@ -204,8 +281,9 @@ try {
     const optionBytes=await readFile(await optionsFile.path());
     assert.equal(await card.locator('[data-portrait="options"]').textContent(),sha(optionBytes));
     assert.deepEqual(JSON.parse(optionBytes),{
-      surum:1,oyku_sha256:sha(await readFile(story)),portre_sha256:sha(bytes),
+      surum:verifyLids?2:1,oyku_sha256:sha(await readFile(story)),portre_sha256:sha(bytes),
       ayrintili_iris:["ipek"],yatay_bakis:["ipek","jale"],kas_mimigi:["ipek","jale"],
+      ...(verifyLids?{goz_ifadesi:["ipek","jale"]}:{}),
     });
     assert.equal(exported.surum,2);
     assert.equal(exported.portreler.length,3);
@@ -228,6 +306,7 @@ try {
     assert.equal(await options.inputValue(),"--ayrintili-iris ipek");
     assert.equal(await gazeOptions.inputValue(),"--bakis ipek");
     assert.equal(await browOptions.inputValue(),"--kas-mimigi ipek");
+    if(verifyLids)assert.equal(await lidFlags.inputValue(),"--goz-ifadesi ipek");
     await card.getByRole("button",{name:"Geri al",exact:true}).click();
     assert.equal(await gaze.isChecked(),true);
     assert.equal(await irisChoice.isChecked(),false);
@@ -250,6 +329,8 @@ try {
     await card.getByLabel("Öykü karakteri",{exact:true}).selectOption("jale");
     assert.equal(await gaze.isChecked(),false);
     assert.equal(await brows.isChecked(),false);
+    assert.equal(await lids.isChecked(),false);
+    assert.equal(await lidSketch.count(),0);
     assert.equal(await sketch.count(),0);
     await review.click();
     await report.waitFor();

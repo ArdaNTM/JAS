@@ -1,0 +1,78 @@
+#aura-lids-help {font-size:.77rem;line-height:1.55}
+.aura-lid-sketch {
+  border:1px solid #65908e;
+  border-radius:.6rem;
+  display:grid;
+  min-width:0;
+  gap:.65rem;
+  padding:.65rem;
+  margin:.6rem 0;
+}
+.aura-lid-sketch h6,.aura-lid-sketch p {margin:0}
+.aura-lid-sketch p {font-size:.82rem;line-height:1.45}
+.aura-lid-sketch-pair {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  margin:0;
+  gap:.45rem;
+}
+.aura-lid-sketch-pair figure {
+  min-width:0;
+  margin:0;
+  padding:.28rem;
+  border:1px solid #507a79;
+  border-radius:.45rem;
+  background:#10262d;
+}
+.aura-lid-sketch-pair svg {width:100%;height:auto;display:block}
+.aura-lid-sketch-pair figcaption {color:#dcf4f2;text-align:center;font-size:.76rem;overflow-wrap:anywhere}
+.aura-lid-sketch-skin {fill:#b78773;stroke:#e4ad8c}
+.aura-lid-sketch-face {stroke:#724938}
+.aura-lid-sketch-sclera {fill:#f4e3d3;stroke:#704e3d}
+.aura-lid-sketch-pupil {fill:#151b20}
+.aura-lid-sketch-reflection {fill:#d7eae9}
+.aura-lid-sketch-lash {stroke:#2c252a}
+.aura-lid-sketch-controls {
+  min-width:0;
+  display:grid;
+  padding:.5rem;
+  gap:.35rem;
+  border:1px solid #507a79;
+  border-radius:.35rem;
+}
+.aura-lid-sketch-control {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:baseline;
+  gap:0 .4rem;
+  border-bottom:1px solid #527b8073;
+  padding-bottom:.25rem;
+  font-size:.8rem;
+}
+.aura-lid-sketch-control:last-child {border-bottom:0}
+.aura-lid-sketch-control label {overflow-wrap:anywhere}
+.aura-lid-sketch-control output,.aura-lid-sketch-control span:last-child {text-align:end}
+.aura-lid-sketch-control output {font-weight:600;overflow-wrap:anywhere}
+.aura-lid-sketch-control span {font-size:.71rem}
+.aura-lid-sketch-control input {
+  grid-column:1/-1;
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  min-height:max(44px,2.75rem);
+  margin:0;
+  accent-color:#a6f1dc;
+}
+.aura-lid-sketch-presets {display:flex;flex-wrap:wrap;gap:.45rem}
+#root .astral-drawer .aura-lid-sketch button {min-height:max(44px,2.75rem);min-width:44px}
+.aura-lid-sketch [aria-pressed=true] {outline:2px solid #aaf2d6;outline-offset:-3px}
+@media (forced-colors:active) {
+  .aura-lid-sketch [aria-pressed=true] {outline-color:Highlight}
+  .aura-lid-sketch-pair figure {background:Canvas;border-color:CanvasText}
+  .aura-lid-sketch-pair figcaption {color:CanvasText}
+  .aura-lid-sketch-skin,.aura-lid-sketch-sclera {fill:Canvas;stroke:CanvasText}
+  .aura-lid-sketch-face,.aura-lid-sketch-lash {stroke:CanvasText}
+  .aura-lid-sketch-iris {fill:Highlight}
+  .aura-lid-sketch-pupil {fill:CanvasText}
+  .aura-lid-sketch-reflection {fill:Canvas}
+}

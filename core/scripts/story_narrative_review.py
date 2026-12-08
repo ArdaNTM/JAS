@@ -123,7 +123,7 @@ def digest(raw):
 def bake(plan_file, expected, output, executable, *, detailed_environments=False, environment_lighting=None,
          garden_file=None, garden_sha=None, motion_file=None, motion_sha=None,
          costume_file=None,costume_sha=None,portrait_file=None,portrait_sha=None,
-         dialogue_file=None,dialogue_sha=None,iris_actors=(),gaze_actors=(),brow_actors=(),
+         dialogue_file=None,dialogue_sha=None,iris_actors=(),gaze_actors=(),brow_actors=(),lid_actors=(),
          portrait_options_file=None,portrait_options_sha=None):
     raw = read_bounded(plan_file)
     review = parse_story(raw)
@@ -158,14 +158,15 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
     if portrait_options_file is not None or portrait_options_sha is not None:
         if not (portrait_options_file and portrait_options_sha and portrait):
             raise ValueError("Portre seçenekleri için onaylı portre planı, seçenek dosyası ve ayrı onay izi gerekli.")
-        if iris_actors or gaze_actors or brow_actors:
-            raise ValueError("Seçenek dosyası ile tek tek iris, bakış ve kaş bayraklarını birlikte kullanma.")
+        if iris_actors or gaze_actors or brow_actors or lid_actors:
+            raise ValueError("Seçenek dosyası ile tek tek iris, bakış, kaş ve göz açıklığı bayraklarını birlikte kullanma.")
         from story_portrait_options import read_portrait_options
         selections,_=read_portrait_options(portrait_options_file,portrait,story_sha=expected,
             portrait_sha=portrait_sha,approved_sha=portrait_options_sha)
         iris_actors=selections["ayrintili_iris"]
         gaze_actors=selections["yatay_bakis"]
         brow_actors=selections["kas_mimigi"]
+        lid_actors=selections.get("goz_ifadesi", ())
     dialogue=dialogue_raw=None
     if dialogue_file or dialogue_sha is not None:
         if not (dialogue_file and dialogue_sha):
@@ -178,6 +179,8 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
     chosen_gaze=selected_actors(gaze_actors,review["characters"])
     from story_character_brows import BROW_PROFILE, select_brow_cast
     chosen_brows=select_brow_cast(brow_actors,review["characters"])
+    from story_character_lids import LID_PROFILE, select_lid_cast
+    chosen_lids=select_lid_cast(lid_actors,review["characters"])
     blender = shutil.which(executable)
     if not blender:
         raise ValueError("Yerel Blender bulunamadı. Blender 4.x kurulumu gerekiyor.")
@@ -222,6 +225,7 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
         for actor in iris_actors:command.extend(["--ayrintili-iris",actor])
         for actor in sorted(chosen_gaze):command.extend(["--bakis",actor])
         for actor in sorted(chosen_brows):command.extend(["--kas-mimigi",actor])
+        for actor in sorted(chosen_lids):command.extend(["--goz-ifadesi",actor])
         subprocess.run(command, check=True, timeout=420 if environment_lighting else 220)
     manifest = json.loads((target / "manifest.json").read_bytes())
     if manifest["brief_sha256"] != expected:
@@ -250,6 +254,8 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
         raise ValueError("Üretilen bakış hedefleri seçili karakterlerle eşleşmiyor.")
     if {r["id"]:r["local_brow_expression"] for r in manifest["characters"] if "local_brow_expression" in r}!={actor:BROW_PROFILE for actor in chosen_brows}:
         raise ValueError("Üretilen kaş mimikleri seçili karakterlerle eşleşmiyor.")
+    if {r["id"]:r["local_lid_expression"] for r in manifest["characters"] if "local_lid_expression" in r}!={actor:LID_PROFILE for actor in chosen_lids}:
+        raise ValueError("Üretilen göz açıklıkları seçili karakterlerle eşleşmiyor.")
     if portrait is not None:
         approved={item["karakter"]:{"sha256":portrait_sha,"plan":item} for item in portrait["portreler"]}
         actual={row["id"]:row["local_portrait_plan"] for row in manifest["characters"] if "local_portrait_plan" in row}
@@ -291,6 +297,7 @@ def main():
     build.add_argument("--ayrintili-iris",action="append",default=[],help="Ayrıntılı iris üretilecek özgün karakter kimliği.")
     build.add_argument("--bakis",action="append",default=[],help="Düzenlenebilir bakış hedefleri eklenecek özgün karakter kimliği.")
     build.add_argument("--kas-mimigi",action="append",default=[],help="Bağımsız kaş mimikleri eklenecek özgün karakter kimliği.")
+    build.add_argument("--goz-ifadesi",action="append",default=[],help="Bağımsız göz açıklığı eklenecek özgün karakter kimliği.")
     build.add_argument("--ayrintili-mekan", action="store_true", help="Yerel dokular ve ayrıntı geometrisi ekle.")
     from story_environment_lighting import PROFILES
     build.add_argument("--sahne-isigi", choices=PROFILES, help="İki yerel inceleme karesi için ışık düzeni.")
@@ -358,7 +365,7 @@ def main():
                  costume_file=args.kiyafet_plani,costume_sha=args.kiyafet_onayi,
                  portrait_file=args.portre_plani,portrait_sha=args.portre_onayi,
                  dialogue_file=args.diyalog_plani,dialogue_sha=args.diyalog_onayi,iris_actors=args.ayrintili_iris,
-                 gaze_actors=args.bakis,brow_actors=args.kas_mimigi,
+                 gaze_actors=args.bakis,brow_actors=args.kas_mimigi,lid_actors=args.goz_ifadesi,
                  portrait_options_file=args.portre_secenekleri,portrait_options_sha=args.portre_secenek_onayi)
             print("Onaylı 3B öykü paketi hazır.")
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
