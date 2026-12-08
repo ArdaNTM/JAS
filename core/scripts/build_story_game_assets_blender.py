@@ -170,7 +170,8 @@ def export_gltf(filepath):
 def save_character(asset, target):
     import bpy
     from create_deformable_character_blender import generate
-    scene, content, rig = generate(SimpleNamespace(**asset))
+    from character_portrait_blender import PALETTE_PROFILE
+    scene, content, rig = generate(SimpleNamespace(**asset, portrait=PALETTE_PROFILE[asset["palette"]]))
     rig["aura_story_id"] = asset["id"]
     rig["aura_location_id"] = asset["location"]
     rig["aura_character_name"] = asset["name"]
