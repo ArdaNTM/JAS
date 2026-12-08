@@ -16,6 +16,7 @@ from aura_core.runtime.ollama_stage_timing import OllamaStageTiming
 
 class TurnOutcome(StrEnum):
     COMPLETE = "complete"
+    TOKEN_LIMIT = "token_limit"
     BUSY = "busy"
     FIRST_TEXT_TIMEOUT = "first_text_timeout"
     STALLED = "stalled"

@@ -93,3 +93,22 @@ export function firstStreamSpeech(raw) {
   }
   return null;
 }
+
+
+/** Retain only the same conservative leading sentences used by early speech.
+ * A validated model length limit is not permission to voice the trailing fragment.
+ */
+export function finishVoiceAtLimit(raw, alreadyReserved = 0) {
+  let end = alreadyReserved;
+  const segments = [];
+  for (let count = 0; count < 12 && end < raw.length; count++) {
+    // At EOF there is no further whitespace token, but a complete final
+    // punctuation mark is still usable under the same prefix guard.
+    const rest = raw.slice(end);
+    const next = firstStreamSpeech(rest + " ");
+    if (!next) break;
+    end = Math.min(end + next.consumed, raw.length);
+    segments.push(next.text);
+  }
+  return { completePrefix: raw.slice(0, end).trimEnd(), segments };
+}

@@ -1,6 +1,7 @@
 import type { AcousticReplyCapture } from "./conversationReplyTiming";
 import { createHeadsetConversationInterlock, headsetEndSilenceMs, isHeadsetLoopback, readHeadsetAddressedTurn } from "./headsetConversation";
 import { awaitLocalReplyAcknowledgement } from "./localReplyDispatch";
+import { createReplyAudioDelivery, type ReplyAudioListener } from "./replyAudioDelivery";
 import { createSpeechRequestTracker } from "./speechRequestTracker";
 import { createVoiceOutputGate } from "./voiceOutputGate";
 import { hasLocalTurnEnd, readLocalVoiceTurn } from "./localVoiceTurnAcceptance";
@@ -97,6 +98,7 @@ export function useFullDuplexAura(
   const outputGate = useRef(createVoiceOutputGate());
   const speechRequests = useRef(createSpeechRequestTracker());
   const locallyAppliedInterrupts = useRef(createSpeechRequestTracker());
+  const delivery = useRef(createReplyAudioDelivery());
   const speechSchedules = useRef(new Map<string, () => void>());
   const scopedCutSession = useRef<string | null>(null);
   const latestSpeechRequest = useRef<string | null>(null);
@@ -159,6 +161,7 @@ export function useFullDuplexAura(
     keyedReplyPlayback.current.clear();
     setBrowserAudioScheduling(null);
     speechSchedules.current.clear();
+    delivery.current.clear();
     setDeliveryAudioPreparationMs(null);
     replyAudioQueue.current = { parts: 0, chars: 0 };
     replyDispatch.current.abort();
@@ -179,6 +182,7 @@ export function useFullDuplexAura(
 
   const speak = useCallback(async (
     text: string, onDispatch?: () => void, expectedSessionId?: string, onScheduled?: () => void,
+    onDelivery?: ReplyAudioListener,
   ): Promise<boolean> => {
     const id = sessionIdRef.current;
     if (!id || !text.trim() || (expectedSessionId && id !== expectedSessionId)) return false;
@@ -190,6 +194,10 @@ export function useFullDuplexAura(
     }
     if (!outputGate.current.dispatch()) return false;
     if (!speechRequests.current.add(requestId, performance.now())) return false;
+    if (onDelivery && !delivery.current.add(requestId, onDelivery)) {
+      speechRequests.current.revoke(requestId);
+      return false;
+    }
     if (onScheduled) {
       // Keep exactly the playback eligibility scope and bounded ticket budget.
       const callbacks = speechSchedules.current;
@@ -223,6 +231,7 @@ export function useFullDuplexAura(
       }, revoke);
       if (result?.speech_request_id !== requestId) {
         revoke();
+        delivery.current.settle(requestId, isCurrent() ? "unavailable" : "interrupted");
         if (isCurrent()) {
           setMessage("Yerel sunucu ses isteği kimliğini doğrulamadı. Güvenli oynatma için aynı sürümdeki AURA Çekirdeğini kullan.");
         }
@@ -230,10 +239,12 @@ export function useFullDuplexAura(
       }
     } catch (error) {
       revoke();
+      delivery.current.settle(requestId, isCurrent() ? "unavailable" : "interrupted");
       if (!isCurrent()) return false;
       throw error;
     }
-    // Playback itself begins when the correlated SpeechAudioReady event arrives.
+    delivery.current.acknowledge(requestId, revoke);
+    // This is the Core's ACK only. Playback has a separate local outcome.
     return sessionIdRef.current === id && playbackEpoch.current === generation;
   }, []);
 
@@ -342,12 +353,14 @@ export function useFullDuplexAura(
           }
           if (queue.parts >= MAX_QUEUED_REPLY_AUDIO_PARTS || queue.chars + encoded.length > MAX_QUEUED_REPLY_AUDIO_BASE64_CHARS) {
             setMessage("Ses sırası dolu. Bu bölümün sesi atlandı; yanıt metni açık kalır.");
+            delivery.current.settle(requestId, "unavailable");
             return;
           }
           audio = decodeBase64(encoded, mimeType);
         } catch {
           // A malformed later reply does not invalidate the sound already playing.
           setMessage("Bir yanıtın ses verisi okunamadı. Yanıt metni açık kalır.");
+          delivery.current.settle(requestId, "unavailable");
           if (!speakingRef.current) {
             setBrowserAudioScheduling(null);
             setDeliveryAudioPreparationMs(null);
@@ -355,6 +368,7 @@ export function useFullDuplexAura(
           }
           return;
         }
+        delivery.current.queued(requestId);
         keyedReplyPlayback.current.set(requestId, cut);
         queue.parts += 1;
         const admittedChars = encoded.length;
@@ -371,6 +385,7 @@ export function useFullDuplexAura(
           if (!isCurrent()) return;
           setBrowserAudioScheduling(timing);
           measurement?.();
+          delivery.current.settle(requestId, "scheduled");
           setDeliveryAudioPreparationMs(timing && Number.isFinite(deliveryPreparation) && deliveryPreparation >= 0
             ? deliveryPreparation : null);
           playingSpeechRequest.current = requestId;
@@ -391,6 +406,7 @@ export function useFullDuplexAura(
         }, () => {
           release();
           if (!isCurrent()) return;
+          delivery.current.settle(requestId, "unavailable");
           if (playingSpeechRequest.current === requestId) playingSpeechRequest.current = null;
           acousticEchoUntil.current = performance.now() + 450;
           speakingRef.current = false;
@@ -411,6 +427,7 @@ export function useFullDuplexAura(
           if (typeof target !== "string" || scopedCutSession.current !== sessionIdRef.current) return;
           speechRequests.current.revoke(target);
           speechSchedules.current.delete(target);
+          delivery.current.settle(target, "interrupted");
           if (latestSpeechRequest.current === target) latestSpeechRequest.current = null;
           keyedReplyPlayback.current.get(target)?.abort();
           if (playingSpeechRequest.current === target) {

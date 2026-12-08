@@ -104,8 +104,8 @@ test("live conversation and current session fence the existing one-request strea
   assert.match(app, /visibleReplyProbeRef\.current !== probe/);
   assert.match(bridge, /streamAssistantResponse[\s\S]+if \(cancelled\) return;\s*reply \+= delta;\s*replyTiming\?\.delta\(delta\)/);
   assert.match(bridge, /replyTiming\?\.cancel\(\);\s*abort\.abort\(\)/);
-  assert.match(bridge, /if \(!reply\.trim\(\)\) throw[^\n]*\n\s*replyTiming\?\.completeText\(\)/);
-  assert.match(bridge, /const accepted = await speakThroughSession[\s\S]*?if \(!speechEnabled\(\)\) return;\s*if \(!accepted\) throw[^\n]*\n\s*replyTiming\?\.confirmSpeech\(\)/);
+  assert.match(bridge, /if \(!reply\.trim\(\)\) throw[^\n]*\n\s*if \(!reachedLimit\) replyTiming\?\.completeText\(\);\s*else replyTiming\?\.limitText\(\)/);
+  assert.match(bridge, /const accepted = await speakThroughSession[\s\S]*?if \(!speechEnabled\(\)\) \{ mark\("interrupted"\); return; \}\s*if \(!accepted\) throw[^\n]*\n\s*replyTiming\?\.confirmSpeech\(\)/);
   assert.match(bridge, /const mute = \(\) => \{ muted = true; speechAbort\.abort\(\); playback\.cancel\(\)/);
   assert.match(voice, /if \(!id \|\| !text.trim\(\) \|\| \(expectedSessionId && id !== expectedSessionId\)\) return false/);
   assert.match(voice, /const result = await awaitLocalReplyAcknowledgement\([\s\S]*?const dispatch = postJson<[^>]*>\("\/api\/speech\/sessions\/speak"[\s\S]*?onDispatch\?\.\(\);\s*return dispatch;[\s\S]*?return sessionIdRef\.current === id && playbackEpoch\.current === generation/);
