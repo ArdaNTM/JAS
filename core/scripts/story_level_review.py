@@ -67,7 +67,7 @@ def compile_level(story,story_sha,source,source_sha,out,blender,godot, *, dress_
         added=list(dressing_geometry(level,dressing))
         floors=floor_index(level)
         expected={**{piece.id:piece.kind for piece in [*regular,*added]},**dict.fromkeys(floors,"kaplama")}
-        collider={piece.id:piece.kind in {"duvar","zemin","rampa"} for piece in regular}
+        collider={piece.id:piece.kind in {"duvar","zemin","rampa","pencere-cerceve"} for piece in regular}
         collider.update({piece.id:piece.collider for piece in added})
         collider.update(dict.fromkeys(floors,False))
         by_lamp={piece.id:piece.light for piece in added if piece.light}
@@ -101,6 +101,14 @@ def compile_level(story,story_sha,source,source_sha,out,blender,godot, *, dress_
                          "GLB düzenlenebilir döşeme modüllerini veya PBR yüzeylerini korumadı.")
                     counts[shade]=indices["count"]//60
                 need([counts.get(i,0) for i in range(4)]==profile["tonlar"],"GLB döşeme modülleri eksik.")
+            if expected.get(key)=="pencere-cam":
+                primitives=glb["meshes"][node["mesh"]]["primitives"]
+                need(len(primitives)==1,"Saydam pencere tek parça olmalı.")
+                material=glb["materials"][primitives[0]["material"]]
+                tint=material["pbrMetallicRoughness"].get("baseColorFactor",[])
+                need(material.get("alphaMode")=="BLEND" and len(tint)==4 and abs(tint[3]-.23)<.00001
+                     and glb["accessors"][primitives[0]["indices"]]["count"]==36,
+                     "Yerel cam saydamlığını veya gerçek ağını korumadı.")
             lamp=by_lamp.get(key)
             if lamp:
                 need(extra.get("aura_level_light_power")==lamp.power and extra.get("aura_level_light_color")==LIGHTS[lamp.tone]
@@ -124,7 +132,9 @@ def compile_level(story,story_sha,source,source_sha,out,blender,godot, *, dress_
         run_godot(godot_path,["res://build_level.gd"],godot_project,temp/"build-profile")
         (godot_project/"build_level.gd").unlink()
         (godot_project/"oyku-mekani.glb").unlink()
-        run_godot(godot_path,["res://verify_level.gd"],godot_project,temp/"verify-profile")
+        # Fixed 60 Hz simulation, without wall-clock sync, allows checking
+        # every opening and full real-body movement within the process budget.
+        run_godot(godot_path,["res://verify_level.gd","--fixed-fps","60"],godot_project,temp/"verify-profile")
         write_json(stage/"mekan.json",index)
         note=("Düzenlenebilir Blender: oyku-mekani.blend\n"
               "Taşınabilir geometri: oyku-mekani.glb\n"

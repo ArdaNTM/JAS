@@ -17,6 +17,8 @@ from story_level_floorcraft import FINISH, mesh_data
 from story_level_dressing import DressPiece, LIGHTS, dressing_geometry, read_dressing
 
 TINTS={
+    "pencere-cerceve":((.076,.125,.139,1.),.43),
+    "pencere-cam":((.48,.78,.85,.23),.18),
     "rampa":((.20,.31,.35,1.),.78),
     "tas":((.22,.25,.23,1.),.86), "ahsap":((.31,.15,.073,1.),.77),
     "seramik":((.098,.23,.26,1.),.54), "beton":((.27,.28,.30,1.),.92),
@@ -34,7 +36,10 @@ def paint(key,dress=None):
     shader=item.node_tree.nodes["Principled BSDF"]
     shader.inputs["Base Color"].default_value=color
     shader.inputs["Roughness"].default_value=rough
-    shader.inputs["Metallic"].default_value=0. if dress is None else dress.metallic
+    shader.inputs["Metallic"].default_value=.48 if key=="pencere-cerceve" else 0. if dress is None else dress.metallic
+    if key=="pencere-cam":
+        item.surface_render_method="BLENDED"
+        shader.inputs["Alpha"].default_value=color[3]
     if dress and dress.light:
         shader.inputs["Emission Color"].default_value=dress.color
         shader.inputs["Emission Strength"].default_value=.55+dress.light.power/150.
@@ -73,7 +78,7 @@ def block_object(piece,tone):
             obj["aura_level_light_color"]=LIGHTS[piece.light.tone]
             obj["aura_level_light_room"]=piece.light.room
     else:
-        obj["aura_level_collision"]=piece.kind in {"zemin","duvar","rampa"}
+        obj["aura_level_collision"]=piece.kind in {"zemin","duvar","rampa","pencere-cerceve"}
     return obj
 
 

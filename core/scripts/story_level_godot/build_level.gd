@@ -30,7 +30,7 @@ func build() -> void:
     stage.add_child(source)
     source.name="Düzenlenebilir geometri"
     own(source,stage)
-    var counts := {"duvar":0,"zemin":0,"esik":0,"esya":0,"armatur":0,"kaplama":0,"rampa":0}
+    var counts := {"duvar":0,"zemin":0,"esik":0,"esya":0,"armatur":0,"kaplama":0,"rampa":0,"pencere-cerceve":0,"pencere-cam":0}
     var unique := {}
     for child in source.find_children("*","MeshInstance3D",true,false):
         var obj := child as MeshInstance3D
@@ -40,7 +40,7 @@ func build() -> void:
         var kind: String=info["aura_level_kind"]
         var stable: String=info["aura_level_part"]
         var collides=info.get("aura_level_collision")
-        if unique.has(stable) or not collides is bool or (kind!="esya" and collides!=(kind in ["duvar","zemin","rampa"])):
+        if unique.has(stable) or not collides is bool or (kind!="esya" and collides!=(kind in ["duvar","zemin","rampa","pencere-cerceve"])):
             fail("Duvar, eşik veya zemin kimliği geçersiz."); return
         unique[stable]=true
         counts[kind]+=1
@@ -75,6 +75,10 @@ func build() -> void:
         collision.shape=shape
         solid.add_child(collision)
         collision.owner=stage
+    var windows:Array=index.get("pencereler",[])
+    var panes=windows.filter(func(w): return w["cam"]=="saydam")
+    if counts["pencere-cerceve"]!=4*windows.size() or counts["pencere-cam"]!=panes.size():
+        fail("Onaylı pencere çerçeveleri veya saydam cam parçaları eksik."); return
     if counts["rampa"]!=index.get("rampalar",{}).size():
         fail("Onaylı yükselen geçitler eksik."); return
     if counts["kaplama"]!=index.get("kaplamalar",{}).size():

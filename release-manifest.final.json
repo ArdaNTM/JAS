@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T16:05:35.239130+00:00",
-  "git_commit": "35f93607db3503b8556c1ce76cd78c06891749b0",
+  "generated_at": "2026-12-08T16:10:27.526054+00:00",
+  "git_commit": "7228f359e2340315a7c3d164e63067c600bd76a2",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:7b19079704a1e5d37a5e2e4f581b61082734b2e94b9186e14b6cc1a580bcb757",
-  "file_count": 891,
+  "release_digest": "sha256:63206907f450937801d651bd5819d99d3dcdd6607a1f8923f08bcc68e8032bd7",
+  "file_count": 892,
   "files": [
     {
       "path": ".gitattributes",
@@ -114,7 +114,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "ffd56c5f460b2cac3eec54b00de91e26dec40acb22599fad6395e88f104eec35"
+      "sha256": "47a2ddeae37e03b7575be273a78ec5efc93ae46b31b3dd3652df9a026e7c2487"
     },
     {
       "path": "aura-ui/src/assets/aura-skinned-character.glb",
@@ -310,7 +310,7 @@
     },
     {
       "path": "aura-ui/src/components/astralPresence.ts",
-      "sha256": "c7acb33bf7a5279d1dac5a1e1e919f7c2a59d3135d91801b4467690eaf745ff4"
+      "sha256": "a06253797441bfb9f79db9906fc134198353f5819f69d5f610c5f2cb68ed13b0"
     },
     {
       "path": "aura-ui/src/components/AstralSignalGuide.tsx",
@@ -686,11 +686,15 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryLevelAuthoring.tsx",
-      "sha256": "0b770e5ffdfd2887841e40c83e0ec348f139830334c64fdbd48d0a3c8c6f1c0a"
+      "sha256": "76500174c6bf71c361506eaeccc28d43cca4c0661d9bc2ef90c4ca850fe174ff"
     },
     {
       "path": "aura-ui/src/components/LocalStoryLevelDressing.tsx",
       "sha256": "c0982842388235c35fc4723cbd432cf17686b65f656e054819d061131af804f6"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryLevelWindows.tsx",
+      "sha256": "97db90cf8d697233843fa73aaefdd2eee0caf5e282ec761932075cd03bdaa578"
     },
     {
       "path": "aura-ui/src/components/LocalStoryMotionAuthoring.tsx",
@@ -1322,7 +1326,7 @@
     },
     {
       "path": "aura-ui/src/spatial/storyLevelDraft.ts",
-      "sha256": "74b1307b02df340b691097ac1efef0d8e8eaed394754ef3169c8df687eccd868"
+      "sha256": "1c53f172eba7d7fe77ad737286c373741e31fbaeeba14c31e8cb33dd548ccd52"
     },
     {
       "path": "aura-ui/src/spatial/turkishMeasure.ts",
@@ -1722,7 +1726,7 @@
     },
     {
       "path": "core/scripts/story_level_blender.py",
-      "sha256": "80edd29be37ad89da5e2063f549b8b952889a14290d553a177f4282fd8bc902d"
+      "sha256": "2a56bb4b20e3786ecd7ee5e50d13ed32ae9c070689bd27a7e6e955f0678cf85f"
     },
     {
       "path": "core/scripts/story_level_dressing.py",
@@ -1734,7 +1738,7 @@
     },
     {
       "path": "core/scripts/story_level_godot/build_level.gd",
-      "sha256": "cc588f188a811de730d2478119e0a110ccb64331fbf77ccfb92a044a16c8874c"
+      "sha256": "1a30279e5872f7d743630d7ebe73a36a8e11dd34fedd9b3c09b6f588a40bfc45"
     },
     {
       "path": "core/scripts/story_level_godot/project.godot",
@@ -1742,7 +1746,7 @@
     },
     {
       "path": "core/scripts/story_level_godot/verify_level.gd",
-      "sha256": "6d0271d0cd8b5f6538ed68e0257fc63ed31f9dfbdc2939aea729aae1f2e6448e"
+      "sha256": "b32e893e02de15c00e7f63999ff1a7b9c125e00900d626c3d9df731e4adcf39d"
     },
     {
       "path": "core/scripts/story_level_godot/walk.gd",
@@ -1754,11 +1758,11 @@
     },
     {
       "path": "core/scripts/story_level_plan.py",
-      "sha256": "7e08d8b7db05292487757b75f5d278a841733683cabacb043a8e1db04ae63502"
+      "sha256": "0bf105b62ae4e5938202724e9fab8431151583dbad626d735f0e868d3fd6ffb6"
     },
     {
       "path": "core/scripts/story_level_review.py",
-      "sha256": "0b2fef993edf8ab3f2bc1bdca014ff40145ed8b1d9f32ee0034e6ef28508f3a3"
+      "sha256": "fb785100371cb9852a38c65cacee6397e0c81957140d27261c1f3fa1cfd48cc7"
     },
     {
       "path": "core/scripts/story_motion_deck.py",

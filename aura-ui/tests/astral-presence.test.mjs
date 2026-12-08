@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { astralPresence } from "../src/components/astralPresence.ts";
+import { astralPresence, crestOwnsActivityNotice } from "../src/components/astralPresence.ts";
 
 test("idle makes no readiness claim when the Core is offline", () => {
   assert.equal(astralPresence("idle", true, false).label, "Hazır");
@@ -40,4 +40,15 @@ test("every localized guide signal uses the same label and glyph as the actual c
     assert.ok(signal.description.length > 10);
   }
   assert.match(astralSignals.offline.description, /mikrofonun kapalı olduğunu göstermez/i);
+});
+
+test("an identical crest label alone owns the live voice notice; unique activity and non-crest views still announce",()=>{
+  for (const [mode,waiting] of [["listening",true],["listening",false],["speaking",false],["responding",false]]) {
+    const signal=astralPresence(mode,true,waiting);
+    assert.equal(crestOwnsActivityNotice(true,signal.label,signal.label),true);
+    assert.equal(crestOwnsActivityNotice(false,signal.label,signal.label),false);
+    assert.equal(crestOwnsActivityNotice(true,"Owner onayı bekleniyor",signal.label),false);
+    assert.equal(crestOwnsActivityNotice(true,"Görev durumu izleniyor",signal.label),false);
+  }
+  assert.equal(crestOwnsActivityNotice(true,"İşlem hatası",astralPresence("idle",false,false).label),false);
 });

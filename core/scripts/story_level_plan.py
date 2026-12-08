@@ -12,6 +12,10 @@ MAX_BYTES=16_384
 ROOM_SIZE=4.
 WALL_WIDTH=.18
 WALL_HEIGHT=2.75
+WINDOW_REVEAL=.045
+WALL_DIRECTIONS={"dogu":(1,0),"bati":(-1,0),"kuzey":(0,1),"guney":(0,-1)}
+WINDOW_FRAME="pencere-cerceve"
+WINDOW_PANE="pencere-cam"
 DOOR_HEIGHT=2.18
 FLOOR_DEPTH=.22
 RISER_CM=24
@@ -42,12 +46,23 @@ class Door:
 
 
 @dataclass(frozen=True)
+class Window:
+    room:str
+    side:str
+    width_cm:int
+    sill_cm:int
+    height_cm:int
+    glazing:str
+
+
+@dataclass(frozen=True)
 class Level:
     rooms:tuple[Room,...]
     doors:tuple[Door,...]
     start:str
     goal:str
     route:tuple[str,...]
+    windows:tuple[Window,...]=()
 
 
 @dataclass(frozen=True)
@@ -107,9 +122,11 @@ def parse_level(raw, locations):
         job=decode(raw)
     except ValueError as exc:
         raise ValueError(str(exc).replace("Kıyafet","Mekân")) from None
-    need(type(job) is dict and set(job)==FIELDS and type(job["surum"]) is int and job["surum"] in {1,2},
-         "Mekân planı sürüm 1 veya 2 olmalı ve desteklenen alanları içermeli.")
-    raised=job["surum"]==2
+    need(type(job) is dict and type(job.get("surum")) is int and job["surum"] in {1,2,3},
+         "Mekân planı sürüm 1, 2 veya 3 olmalı.")
+    openings=job["surum"]==3
+    need(set(job)==(FIELDS|{"pencereler"} if openings else FIELDS),"Mekân planında bilinmeyen alan var.")
+    raised=job["surum"]>=2
     rows=job["odalar"]
     need(type(rows) is list and 2<=len(rows)<=16,"2–16 özgün oda tanımla.")
     ids={row["id"] for row in locations}
@@ -161,7 +178,27 @@ def parse_level(raw, locations):
     route=[]; node=goal
     while node is not None:
         route.append(node);node=from_start[node]
-    return Level(tuple(found[k] for k in sorted(found)),tuple(links[k] for k in sorted(links)),start,goal,tuple(reversed(route)))
+    windows={}
+    if openings:
+        choices=job["pencereler"]
+        need(type(choices) is list and len(choices)<=32,"En fazla 32 dış duvar penceresi seç.")
+        for choice in choices:
+            fields={"oda","cephe","genislik_cm","denizlik_cm","yukseklik_cm","cam"}
+            need(type(choice) is dict and set(choice)==fields,"Pencere yalnız desteklenen altı alanı alır.")
+            room,side,width,sill,height,glass=(choice[k] for k in
+                ("oda","cephe","genislik_cm","denizlik_cm","yukseklik_cm","cam"))
+            need(type(room) is str and room in found and type(side) is str and side in WALL_DIRECTIONS,
+                 "Pencere için bilinen dış oda duvarını seç.")
+            need(type(width) is int and 70<=width<=160 and type(sill) is int and sill in {90,110,130}
+                 and type(height) is int and height in {60,90} and type(glass) is str and glass in {"acik","saydam"},
+                 "Pencere genişliği 70–160 cm; denizlik 90/110/130 cm, yükseklik 60/90 cm, cam açık veya saydam olmalı.")
+            dx,dy=WALL_DIRECTIONS[side]
+            target=found[room]
+            need((target.x+dx,target.y+dy) not in occupied and (room,side) not in windows,
+                 "Pencere yalnız boş dış duvara açılır; duvar başına tek pencere.")
+            windows[room,side]=Window(room,side,width,sill,height,glass)
+    return Level(tuple(found[k] for k in sorted(found)),tuple(links[k] for k in sorted(links)),start,goal,
+                 tuple(reversed(route)),tuple(windows[k] for k in sorted(windows)))
 
 
 def read_level(path:Path, locations, *, approved_sha=None):
@@ -208,6 +245,7 @@ def geometry(level):
         yield Block(f"kose-{x+9}-{y+9}","duvar",(x*ROOM_SIZE/2,y*ROOM_SIZE/2,(low+top)/2),
                     (WALL_WIDTH,WALL_WIDTH,top-low),"kose")
     yield from ramps(level)
+    windows={(w.room,w.side):w for w in level.windows}
     for room,other,dx,dy,tag,door in edges(level):
         x,y,z=point(room)
         mate=other.elevation/100. if other is not None else z
@@ -221,6 +259,30 @@ def geometry(level):
         def wall(suffix, offset, z, width, tall, shade, *, kind="duvar"):
             return Block(kind+"-"+tag_base+suffix,kind,(x+dy*offset,y+dx*offset,z),(WALL_WIDTH if dx else width,
                          width if dx else WALL_WIDTH,tall),shade)
+        aperture=windows.get((room.id,tag))
+        if aperture:
+            clear=aperture.width_cm/200.
+            bottom=z+aperture.sill_cm/100.
+            head=bottom+aperture.height_cm/100.
+            rough=clear+WINDOW_REVEAL
+            foot=bottom-WINDOW_REVEAL
+            crown=head+WINDOW_REVEAL
+            span=half-rough
+            for sign,side_name in ((-1,"-sol"),(1,"-sag")):
+                yield wall("-pencere"+side_name,sign*(rough+span/2),(z+top)/2,span,top-z,"dis")
+                yield wall(side_name,sign*(clear+WINDOW_REVEAL/2),(bottom+head)/2,WINDOW_REVEAL,
+                           head-bottom,WINDOW_FRAME,kind=WINDOW_FRAME)
+            yield wall("-denizlik",0,(z+foot)/2,rough*2,foot-z,"dis")
+            yield wall("-pencere-lento",0,(top+crown)/2,rough*2,top-crown,"dis")
+            yield wall("-alt",0,(foot+bottom)/2,rough*2,WINDOW_REVEAL,WINDOW_FRAME,kind=WINDOW_FRAME)
+            yield wall("-ust",0,(head+crown)/2,rough*2,WINDOW_REVEAL,WINDOW_FRAME,kind=WINDOW_FRAME)
+            if aperture.glazing=="saydam":
+                sheet=wall("",0,(bottom+head)/2,clear*2,head-bottom,WINDOW_PANE,kind=WINDOW_PANE)
+                # A thin sealed pane occupies the exact clear aperture, but
+                # only the surrounding wall/frame owns character collision.
+                yield Block(sheet.id,sheet.kind,sheet.center,
+                            (.009 if dx else sheet.extent[0],.009 if dy else sheet.extent[1],sheet.extent[2]),sheet.tone)
+            continue
         if door is None:
             yield wall("",0,(low+top)/2,2*half,top-low,"dis" if other is None else "ic")
             continue
@@ -250,6 +312,8 @@ def model_index(level, locations):
         "baslangic":level.start,"varis":level.goal,"ornek_rota":list(level.route),
         "duvar_yuksekligi":WALL_HEIGHT,"gecit_yuksekligi":DOOR_HEIGHT,"oda_genisligi":ROOM_SIZE,
         "parca_sayisi":sum(1 for _ in geometry(level)),
+        "pencereler":[{"oda":w.room,"cephe":w.side,"genislik_cm":w.width_cm,"denizlik_cm":w.sill_cm,
+                         "yukseklik_cm":w.height_cm,"cam":w.glazing} for w in level.windows],
         "rampalar":{r.id:{"alt":r.low.id,"ust":r.high.id,"genislik_cm":r.door.width_cm,
                           "kot_farki_cm":r.high.elevation-r.low.elevation} for r in ramps(level)},
     }

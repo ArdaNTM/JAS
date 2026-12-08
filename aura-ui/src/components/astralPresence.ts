@@ -15,3 +15,8 @@ export function astralPresence(state: VoiceSessionState, coreOnline: boolean, wa
     liveOrbit: mode === "listening" || mode === "speaking",
   };
 }
+
+/** One live-region owner for an identical session notice; never suppress other activity. */
+export function crestOwnsActivityNotice(hasCrest: boolean, activityLabel: string, presenceLabel: string) {
+  return hasCrest && activityLabel === presenceLabel;
+}

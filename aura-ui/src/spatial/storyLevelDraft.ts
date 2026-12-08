@@ -6,7 +6,12 @@ export const RAMP_MAX_WIDTH=120;
 export const ELEVATION_CONSTRAINT="Kot geçidi için fark 24 cm, genişlik 95–120 cm olmalı; alt odada tek yükselen geçit olabilir.";
 export type Room = Readonly<{id:string;mekan:string;x:number;y:number;zemin:Floor;kot_cm?:Elevation}>;
 export type Door = Readonly<{a:string;b:string;genislik_cm:number}>;
-export type Level = Readonly<{surum:1|2;odalar:readonly Room[];gecitler:readonly Door[];baslangic:string;varis:string}>;
+export const WALLS={dogu:[1,0,"Doğu"],bati:[-1,0,"Batı"],kuzey:[0,1,"Kuzey"],guney:[0,-1,"Güney"]} as const;
+export type Wall=keyof typeof WALLS;
+export type Glazing="acik"|"saydam";
+export type WindowDraft=Readonly<{oda:string;cephe:Wall;genislik_cm:number;denizlik_cm:90|110|130;yukseklik_cm:60|90;cam:Glazing}>;
+export const EXTERIOR_CONSTRAINT="Pencere yalnız boş dış duvara açılır; duvar başına tek pencere.";
+export type Level = Readonly<{surum:1|2|3;pencereler?:readonly WindowDraft[];odalar:readonly Room[];gecitler:readonly Door[];baslangic:string;varis:string}>;
 export type LevelStory = Readonly<{title:string;sites: readonly {id:string;label:string}[]}>;
 type Row=Record<string,unknown>;
 
@@ -60,6 +65,11 @@ export const riseBetween=(a:Room,b:Room)=>Math.abs(elevationOf(a)-elevationOf(b)
 export const nextTo=(a:Room,b:Room)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y)===1;
 export const at=(rooms:readonly Room[],x:number,y:number)=>rooms.find(r=>r.x===x&&r.y===y);
 
+export function wallIsExterior(level:Level,room:Room,wall:Wall) {
+  const [dx,dy]=WALLS[wall];
+  return !at(level.odalar,room.x+dx,room.y+dy);
+}
+
 export function routes(level:Level) {
   const edges=new Map(level.odalar.map(r=>[r.id,new Set<string>()]));
   for(const d of level.gecitler){edges.get(d.a)?.add(d.b);edges.get(d.b)?.add(d.a);}
@@ -83,9 +93,12 @@ export function routes(level:Level) {
 }
 export function validateLevel(data:unknown,story:LevelStory):Level{
   const plan=row(data);
-  if((plan.surum!==1&&plan.surum!==2)||!same(plan,["surum","odalar","gecitler","baslangic","varis"]))throw invalid();
+  if(plan.surum!==1&&plan.surum!==2&&plan.surum!==3)throw invalid();
+  const version=plan.surum;
+  const fields=["surum","odalar","gecitler","baslangic","varis",...(version===3?["pencereler"]:[])];
+  if(!same(plan,fields))throw invalid();
   if(!Array.isArray(plan.odalar)||plan.odalar.length<2||plan.odalar.length>16)throw Error("2–16 özgün oda tanımla.");
-  const raised=plan.surum===2;
+  const raised=version>=2;
   const roomFields=["id","mekan","x","y","zemin",...(raised?["kot_cm"]:[])];
   const byId=new Map<string,Room>(), coordinates=new Set<string>();
   for(const value of plan.odalar){
@@ -121,10 +134,28 @@ export function validateLevel(data:unknown,story:LevelStory):Level{
     keys.add(key);
     return {a:d.a<d.b?d.a:d.b,b:d.a<d.b?d.b:d.a,genislik_cm:d.genislik_cm};
   });
-  const result:Level={surum:plan.surum,odalar:[...byId.values()].sort((a,b)=>a.id<b.id?-1:1),
+  const result:Level={surum:version,odalar:[...byId.values()].sort((a,b)=>a.id<b.id?-1:1),
     gecitler:doors.sort((a,b)=>doorKey(a.a,a.b)<doorKey(b.a,b.b)?-1:1),baslangic:beginning,varis:finish};
   if(routes(result).reachable!==result.odalar.length)throw Error("Başlangıçtan bütün odalara yürünebilir bir geçit zinciri olmalı.");
-  return result;
+  if(version!==3)return result;
+  if(!Array.isArray(plan.pencereler)||plan.pencereler.length>32)throw Error("En fazla 32 dış duvar penceresi seç.");
+  const walls=new Set<string>();
+  const windows=plan.pencereler.map((value:unknown):WindowDraft=>{
+    const window=row(value);
+    if(!same(window,["oda","cephe","genislik_cm","denizlik_cm","yukseklik_cm","cam"]))
+      throw Error("Pencere yalnız desteklenen altı alanı alır.");
+    const {oda,cephe,genislik_cm,denizlik_cm,yukseklik_cm,cam}=window;
+    if(!validId(oda)||typeof cephe!=="string"||!Object.hasOwn(WALLS,cephe))
+      throw Error("Pencere için bilinen dış oda duvarını seç.");
+    if(!number(genislik_cm,70,160)||(denizlik_cm!==90&&denizlik_cm!==110&&denizlik_cm!==130)||
+      (yukseklik_cm!==60&&yukseklik_cm!==90)||(cam!=="acik"&&cam!=="saydam"))
+      throw Error("Pencere genişliği 70–160 cm; denizlik 90/110/130 cm, yükseklik 60/90 cm, cam açık veya saydam olmalı.");
+    const room=byId.get(oda), wall=cephe as Wall, key=oda+":"+wall;
+    if(!room||!wallIsExterior(result,room,wall)||walls.has(key))throw Error(EXTERIOR_CONSTRAINT);
+    walls.add(key);
+    return {oda,cephe:wall,genislik_cm,denizlik_cm,yukseklik_cm,cam};
+  });
+  return {...result,pencereler:windows.sort((a,b)=>(a.oda+":"+a.cephe)<(b.oda+":"+b.cephe)?-1:1)};
 }
 export function readLevelDraft(bytes:ArrayBuffer,story:LevelStory){return validateLevel(readExactLevelJson(bytes,LEVEL_MAX),story);}
 

@@ -52,6 +52,8 @@ func verify() -> void:
     var data:Dictionary=play.index
     var floors:Dictionary=data.get("kaplamalar",{})
     var applied:= {}
+    var panes:Dictionary={}
+    var seen_frames:Dictionary={}
     var mesh_count:=0
     var solids:=0
     for child in play.find_children("*","MeshInstance3D",true,false):
@@ -79,6 +81,17 @@ func verify() -> void:
             if crop!=wanted:
                 fail("Kaplama elemanı sayısı paketlenirken değişti.");return
             applied[key]=true
+        if info["aura_level_kind"]=="pencere-cam":
+            var key:String=info["aura_level_part"]
+            var glass:=mesh.mesh.surface_get_material(0) as StandardMaterial3D
+            if panes.has(key) or not glass or glass.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED or absf(glass.albedo_color.a-.23)>.002:
+                fail("Yeniden açılan cam malzemesi saydam değil.");return
+            panes[key]=mesh
+        if info["aura_level_kind"]=="pencere-cerceve":
+            var key:String=info["aura_level_part"]
+            if seen_frames.has(key):
+                fail("Pencere çerçevesi yineleniyor.");return
+            seen_frames[key]=mesh
         var collision:=mesh.find_children("*","CollisionShape3D",true,false)
         if not info.get("aura_level_collision",false):
             if not collision.is_empty():
@@ -194,6 +207,49 @@ func verify() -> void:
                 fail("Kapalı duvarda beklenen fiziksel duruş uzaklığı ölçülmedi.");return
             closed+=1
 
+    var windows:=0
+    var expected_panes:=0
+    var normals:={"dogu":Vector3.RIGHT,"bati":Vector3.LEFT,"kuzey":Vector3.FORWARD,"guney":Vector3.BACK}
+    for window in data.get("pencereler",[]):
+        var room:Vector3=play.room_point(window["oda"])
+        var axis:Vector3=normals[window["cephe"]]
+        var flank:=Vector3(-axis.z,0,axis.x)
+        var wall:=room+axis*2.
+        var sill:=float(window["denizlik_cm"])/100.
+        var head:=sill+float(window["yukseklik_cm"])/100.
+        var half:=float(window["genislik_cm"])/200.
+        var middle:=wall+Vector3.UP*(sill+head)*.5
+        var token:=str(window["oda"])+"-"+str(window["cephe"])
+        for suffix in ["-alt","-ust","-sol","-sag"]:
+            if not seen_frames.has("pencere-cerceve-"+token+suffix):
+                fail("Onaylanan pencerenin dört çerçeve parçası bulunamadı.");return
+        if window["cam"]=="saydam":
+            var key:="pencere-cam-"+token
+            if not panes.has(key):
+                fail("Onaylanan saydam pencere eksik.");return
+            var glass:MeshInstance3D=panes[key]
+            if glass.global_position.distance_to(middle)>.001:
+                fail("Saydam cam onaylı açıklığın ortasına gelmedi.");return
+            expected_panes+=1
+        for direction in [-1,1]:
+            var through:=middle+flank*float(direction)*(half-.009)
+            var solid:=middle+flank*float(direction)*(half+.018)
+            if not ray(play,through+axis*.11,through-axis*.10).is_empty() or ray(play,solid+axis*.11,solid-axis*.10).is_empty():
+                fail("Gerçek pencere genişliği onaylı açıklıktan farklı.");return
+        for height:float in [sill+.008,head-.008,sill-.018,head+.018]:
+            var hit_at:=wall+Vector3.UP*height
+            var empty:=ray(play,hit_at+axis*.11,hit_at-axis*.10).is_empty()
+            if empty!=(height>sill and height<head):
+                fail("Gerçek pencere yüksekliği veya denizlik uyuşmadı.");return
+        if not await settle(play,room) or await slide_towards(play,room+axis*3.,76):
+            fail("Karakter dış pencereyi yürüyüş geçidi olarak kullanabildi.");return
+        var movement:=horizontal(play.walker.position-room).length()
+        if movement<1.53 or movement>1.78:
+            fail("Pencere altındaki katı dış duvar karakteri beklenen yerde durdurmadı.");return
+        windows+=1
+    if panes.size()!=expected_panes or seen_frames.size()!=4*windows:
+        fail("Saydam cam veya çerçeve sayısı onaylı dış duvarlarla eşleşmiyor.");return
+
     var furniture:=0
     var corners:={"kuzeybati":Vector3(-1.215,0,-1.215),"kuzeydogu":Vector3(1.215,0,-1.215),
                   "guneybati":Vector3(-1.215,0,1.215),"guneydogu":Vector3(1.215,0,1.215)}
@@ -237,5 +293,6 @@ func verify() -> void:
     play.free()
     print("AURA_GODOT_OK · ",supports," zemin desteği, ",route_edges," fiziksel geçit, ",closed," kapalı ortak duvar; onaylı rota yüründü (",solids," katı yüzey).")
     print("AURA kot · ",climbed," geçitte iki yönlü fiziksel rampa yürüyüşü.")
+    print("AURA pencere · ",windows," ölçülen açıklık, ",expected_panes," saydam cam, bütün dış pencere duvarları yürüyüşe kapalı.")
     print("AURA döşeme · ",furniture," özgün eşya; ",verified_lights," gerçek düzenlenebilir oda ışığı.")
     quit()
