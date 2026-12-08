@@ -265,7 +265,8 @@ export async function streamAssistantResponse(
   const response = await fetch(`${API_BASE}/api/assistant/respond/stream`, {
     method: "POST",
     credentials: "same-origin",
-    headers: { Accept: "application/x-ndjson", "Content-Type": "application/json" },
+    headers: { Accept: "application/x-ndjson", "Content-Type": "application/json",
+      ...(preserveVoiceLimit ? { "X-AURA-Voice-Terminal": "1" } : {}) },
     body: JSON.stringify({ message, research_output: researchOutput ?? null, history, ...(conversationOnly ? { conversation_only: true, ...(liveVoice ? { live_voice: true } : {}) } : {}) }),
     signal,
   });
@@ -277,17 +278,24 @@ export async function streamAssistantResponse(
   let buffered = "";
   let completed: { model: string; finish_reason: string } | null = null;
   let total = 0;
-  const consume = (line: string) => {
+  const consume = (line: string, terminated = true) => {
     if (!line.trim()) return;
     const event = JSON.parse(line) as {
-      delta?: string; done?: boolean; finish_reason?: string; model?: string; error?: string; message?: string; request_id?: string; status?: string;
+      delta?: string; done?: boolean; finish_reason?: string; model?: string; error?: string; message?: string; request_id?: string; status?: string; voice_terminal?: number;
     };
+    const committed = preserveVoiceLimit && event && typeof event === "object" && "voice_terminal" in event;
     // A real terminal row closes the live protocol. Later data, or string
     // "true" pretending to be completion, cannot rescue an incomplete turn.
     if (preserveVoiceLimit && (!event || typeof event !== "object" || Array.isArray(event) || completed
       || ("done" in event && typeof event.done !== "boolean")
       || ("delta" in event && typeof event.delta !== "string")
       || ("finish_reason" in event && (event.done !== true || typeof event.finish_reason !== "string")))) {
+      throw new Error("Yerel sesli model akışı geçersiz.");
+    }
+    if (committed && (!terminated || event.voice_terminal !== 1 || event.done !== true
+      || (event.finish_reason !== "stop" && event.finish_reason !== "length")
+      || typeof event.model !== "string" || !event.model.trim()
+      || total === 0 || Object.keys(event).some(key => !["done", "finish_reason", "model", "voice_terminal"].includes(key)))) {
       throw new Error("Yerel sesli model akışı geçersiz.");
     }
     if (event.error) {
@@ -308,6 +316,7 @@ export async function streamAssistantResponse(
     if (event.done) {
       completed = { model: event.model ?? "", finish_reason: event.finish_reason ?? "stop" };
     }
+    return committed ? completed : null;
   };
   try {
     while (true) {
@@ -316,12 +325,18 @@ export async function streamAssistantResponse(
       if (buffered.length > 70000) throw new Error("Model akışı geçersiz boyutta.");
       let newline = buffered.indexOf("\n");
       while (newline !== -1) {
-        consume(buffered.slice(0, newline));
+        const committed = consume(buffered.slice(0, newline));
         buffered = buffered.slice(newline + 1);
+        if (committed) {
+          // A negotiated terminal commits the response, not the lifetime of
+          // its transport. Reject trailing data already delivered in this read.
+          if ((buffered + decoder.decode()).trim()) throw new Error("Yerel sesli model akışı geçersiz.");
+          return committed;
+        }
         newline = buffered.indexOf("\n");
       }
       if (done) {
-        if (buffered.trim()) consume(buffered);
+        if (buffered.trim()) consume(buffered, false);
         break;
       }
     }

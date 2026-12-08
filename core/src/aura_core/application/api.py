@@ -2053,6 +2053,11 @@ def create_api(
         def next_event(iterator):
             return next(iterator, None)
 
+        committed_voice_terminal = (
+            request.live_voice
+            and http_request.headers.get("x-aura-voice-terminal") == "1"
+        )
+
         async def response_stream():
             iterator = None
             async_iterator = None
@@ -2118,6 +2123,8 @@ def create_api(
                             raise BackendInvalidResponseError("Live voice provider returned no visible text")
                         finish_reason = item.get("finish_reason", "stop")
                         if turn is not None:
+                            if committed_voice_terminal and finish_reason not in ("stop", "length"):
+                                raise BackendInvalidResponseError("Unexpected live voice finish reason")
                             turn.outcome = TurnOutcome.TOKEN_LIMIT if finish_reason == "length" else TurnOutcome.COMPLETE
                             timing = item.get("_ollama_stage_timing")
                             if isinstance(timing, OllamaStageTiming):
@@ -2126,6 +2133,7 @@ def create_api(
                             "done": True,
                             "finish_reason": finish_reason,
                             "model": prepared.model,
+                            **({"voice_terminal": 1} if turn is not None and committed_voice_terminal else {}),
                         }) + "\n"
                         break
                 if not completed:

@@ -1,12 +1,13 @@
 /** Built AURA, controlled PCM + fake audio scheduling. No microphone or speaker. */
 import assert from "node:assert/strict";
+import { createServer, request as upstreamRequest } from "node:http";
 import { pathToFileURL } from "node:url";
 import { installSyntheticAcousticCapture } from "./acoustic-capture-fixture.mjs";
 
 const { AURA_TEST_PLAYWRIGHT, AURA_TEST_CHROMIUM, AURA_TEST_BROWSER_URL } = process.env;
-const base = new URL(AURA_TEST_BROWSER_URL);
-assert.equal(base.protocol, "http:");
-assert.equal(base.hostname, "127.0.0.1");
+const preview = new URL(AURA_TEST_BROWSER_URL);
+assert.equal(preview.protocol, "http:");
+assert.equal(preview.hostname, "127.0.0.1");
 const { chromium } = await import(pathToFileURL(AURA_TEST_PLAYWRIGHT).href);
 const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 const wait = async (probe, label) => {
@@ -23,8 +24,38 @@ async function verify(negotiated, mode="interrupt") {
   const browser = await chromium.launch({ executablePath: AURA_TEST_CHROMIUM, headless: true,
     args: ["--no-sandbox", "--disable-background-networking", "--mute-audio"] });
   let context;
+  let base = preview;
+  let held;
+  let handshakeCount = 0;
+  let browserClosed = false;
+  const testCommitted = mode === "committed";
+  const proxy = testCommitted ? createServer((incoming, outgoing) => {
+    if (incoming.url === "/api/assistant/respond/stream") {
+      incoming.resume();
+      handshakeCount++;
+      outgoing.writeHead(200, {
+        "Content-Type": "application/x-ndjson", "Cache-Control": "no-store",
+      });
+      outgoing.on("close", () => { browserClosed = !outgoing.writableEnded; });
+      outgoing.write(JSON.stringify({ delta: "Evet." }) + "\n");
+      held = () => outgoing.write(JSON.stringify({
+        done: true, model: "fixture", finish_reason: "stop", voice_terminal: 1,
+      }) + "\n");
+      return; // Hold EOF until Chromium closes the body after commitment.
+    }
+    const upstream = upstreamRequest(new URL(incoming.url, preview), { method: incoming.method }, reply => {
+      outgoing.writeHead(reply.statusCode, reply.headers);
+      reply.pipe(outgoing);
+    });
+    upstream.on("error", () => outgoing.destroy());
+    incoming.pipe(upstream);
+  }) : null;
   const releaseCut = Promise.withResolvers();
   try {
+    if (proxy) {
+      await new Promise(resolve => proxy.listen(0, "127.0.0.1", resolve));
+      base = new URL(`http://127.0.0.1:${proxy.address().port}/`);
+    }
     context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
     await installSyntheticAcousticCapture(context);
     const page = await context.newPage();
@@ -69,6 +100,10 @@ async function verify(negotiated, mode="interrupt") {
         assert.ok(body.live_voice && body.conversation_only);
         responseTurns.push(body.message);
         contexts.push(body.history);
+        if (testCommitted) {
+          assert.equal(await req.headerValue("x-aura-voice-terminal"), "1");
+          return route.continue();
+        }
         const limited = testVoiceLimit && body.message === "Sınır denemesi.";
         const noSentence = testVoiceLimit && body.message === "Yarım cümle denemesi.";
         const spoken = limited ? "İlk cümle tamam. Yarım kalan söz"
@@ -133,6 +168,23 @@ async function verify(negotiated, mode="interrupt") {
     await page.getByRole("button", { name:"Hey AURA ile Türkçe sohbet başlat", exact:true }).click();
     await page.waitForFunction(() => window.__voice.frames.length === 1);
     const cutButton = page.getByRole("button", { name:"Kes ve dinle", exact:true }).last();
+    if (testCommitted) {
+      await turn("Kısa yanıt verir misin?");
+      await wait(() => typeof held === "function", "actual HTTP fixture is holding the terminal");
+      await delay(120);
+      assert.equal(speeches.length, 0, "short answer must not start before commitment");
+      held();
+      await wait(() => speeches.length === 1, "short speech must dispatch although HTTP EOF was never sent");
+      await wait(() => browserClosed, "Chromium must close the committed HTTP body");
+      assert.deepEqual(speeches.map(s => s.text), ["Evet."]);
+      assert.equal(handshakeCount, 1);
+      await ready(speeches[0], "YQ==");
+      await page.waitForFunction(() => window.__voice.sources === 1);
+      assert.deepEqual(errors, []);
+      assert.deepEqual(external, []);
+      console.log("PASS committed native terminal: short reply scheduled while real loopback transport EOF is held.");
+      return;
+    }
     if (testVoiceLimit) {
       const notice = text => page.getByRole("status").filter({hasText:text});
       await turn("Tamamlanan önceki tur.");
@@ -286,10 +338,19 @@ async function verify(negotiated, mode="interrupt") {
     releaseCut.resolve();
     await context?.close();
     await browser.close();
+    if (proxy) {
+      proxy.closeAllConnections();
+      await new Promise(resolve => proxy.close(resolve));
+    }
   }
 }
 
-await verify(true);
-await verify(false);
-await verify(true,"delivery");
-await verify(true,"limit");
+if (process.argv.includes("--committed-only")) {
+  await verify(true, "committed");
+} else {
+  await verify(true);
+  await verify(false);
+  await verify(true, "delivery");
+  await verify(true, "limit");
+  await verify(true, "committed");
+}
