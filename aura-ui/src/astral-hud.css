@@ -289,8 +289,8 @@
 .astral-top:has(.astral-capture-anchor[data-floating="true"]) { z-index:6; }
 #root .astral-dashboard .astral-capture-anchor[data-floating="true"] .astral-capture-stop {
   position:fixed; z-index:1;
-  inset-block-start:max(8px, env(safe-area-inset-top));
-  inset-inline-end:max(8px, env(safe-area-inset-right));
+  inset-block-start:calc(var(--astral-stop-visual-top, 0px) + max(8px, env(safe-area-inset-top)));
+  inset-inline-end:calc(var(--astral-stop-visual-right, 0px) + max(8px, env(safe-area-inset-right)));
   color:#ffe7d6; border-color:#ffb887; background:#271b19;
 }
 .astral-dashboard:has(.astral-capture-anchor[data-floating="true"])
