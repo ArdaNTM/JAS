@@ -140,6 +140,8 @@ def files_to_hash() -> list[Path]:
         ROOT / "aura-ui" / "public" / "aura-pcm-worklet.js",
         ROOT / "aura-ui" / "public" / "recovery.html",
         ROOT / "aura-ui" / "public" / "aura-recovery.css",
+        # Ship the license notices and source digests with local glyph assets.
+        ROOT / "aura-ui" / "public" / "third-party" / "fonts",
         ROOT / "aura-ui" / "tests" / "recovery-shell.test.mjs",
         ROOT / "aura-ui" / "electron-main.cjs",
         ROOT / "aura-ui" / "electron-preload.cjs",

@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "retrieved": "2026-12-08",
+  "stylesheet": "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400..700&family=Space+Grotesk:wght@500..700&display=swap",
+  "licenses": {
+    "DM Sans": {
+      "spdx": "OFL-1.1",
+      "file": "dm-sans-OFL.txt",
+      "sha256": "7ec15e79c59bc14b86436a17e5eb7926b46cbcaeb08e1a7e6c110b415e6eb2a2",
+      "source": "https://github.com/google/fonts/blob/1179807583d55291a13604e30b6affd988d08bb4/ofl/dmsans/OFL.txt"
+    },
+    "Space Grotesk": {
+      "spdx": "OFL-1.1",
+      "file": "space-grotesk-OFL.txt",
+      "sha256": "18a4de52385f6b988782639d5d0cc1326e5a8c2de9a7f01d7b20d9aedcc60943",
+      "source": "https://github.com/google/fonts/blob/1179807583d55291a13604e30b6affd988d08bb4/ofl/spacegrotesk/OFL.txt"
+    }
+  },
+  "files": [
+    {
+      "file": "dm-sans-latin-ext.woff2",
+      "family": "DM Sans",
+      "subset": "latin-ext",
+      "weights": "400 700",
+      "bytes": 18228,
+      "sha256": "a5d38fe99f930275684999b462c7123faa063d9e44e73b4b241723d884aa0f49",
+      "source": "https://fonts.gstatic.com/s/dmsans/v17/rP2Yp2ywxg089UriI5-g4vlH9VoD8Cmcqbu6-K6h9Q.woff2"
+    },
+    {
+      "file": "dm-sans-latin.woff2",
+      "family": "DM Sans",
+      "subset": "latin",
+      "weights": "400 700",
+      "bytes": 36932,
+      "sha256": "9fea608a947e67020c33cad9a6fe3d60c54119dfb8cff87768a8117a15ed7543",
+      "source": "https://fonts.gstatic.com/s/dmsans/v17/rP2Yp2ywxg089UriI5-g4vlH9VoD8Cmcqbu0-K4.woff2"
+    },
+    {
+      "file": "space-grotesk-vietnamese.woff2",
+      "family": "Space Grotesk",
+      "subset": "vietnamese",
+      "weights": "500 700",
+      "bytes": 6712,
+      "sha256": "8895e3d49825128bfa5238e4c96e9b432d7a3dadbe5c17c6081267398305dc71",
+      "source": "https://fonts.gstatic.com/s/spacegrotesk/v22/V8mDoQDjQSkFtoMM3T6r8E7mPb54C-s0.woff2"
+    },
+    {
+      "file": "space-grotesk-latin-ext.woff2",
+      "family": "Space Grotesk",
+      "subset": "latin-ext",
+      "weights": "500 700",
+      "bytes": 18940,
+      "sha256": "952dddb45d2f96f71cbf3b7f510b24379afc3c89ea02fcf89d377b45d62c0166",
+      "source": "https://fonts.gstatic.com/s/spacegrotesk/v22/V8mDoQDjQSkFtoMM3T6r8E7mPb94C-s0.woff2"
+    },
+    {
+      "file": "space-grotesk-latin.woff2",
+      "family": "Space Grotesk",
+      "subset": "latin",
+      "weights": "500 700",
+      "bytes": 22288,
+      "sha256": "0640890476fc1198ab4de571fb658de443c4d85b66466ec09534a8737ab1ce9d",
+      "source": "https://fonts.gstatic.com/s/spacegrotesk/v22/V8mDoQDjQSkFtoMM3T6r8E7mPbF4Cw.woff2"
+    }
+  ],
+  "licenseTextFormatting": "LF, to match the repository release-lock convention, with trailing whitespace removed; terms unchanged"
+}
