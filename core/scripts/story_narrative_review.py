@@ -1,0 +1,181 @@
+"""Compile labelled Turkish story paragraphs, review the plan, then bake locally."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unicodedata
+
+from build_story_game_assets_blender import parse_story
+
+LAYOUT = {"giriş": "entry", "atölye": "workshop", "çatı": "roof"}
+PROP = dict(zip(
+    ("saha tableti", "telsiz sırt çantası", "tohum çantası", "arşiv kutusu",
+     "akustik kulaklık", "taşıma kutusu", "kayıt makinesi", "el feneri",
+     "saha defteri", "düzenleme aletliği"),
+    ("tabletlite", "telsizcanta", "saksilik", "arsivkutusu", "kulaklik", "tasima",
+     "kamera", "elFeneri", "notDefteri", "aletlik"), strict=True))
+PALETTE = {x: x for x in ("turkuaz", "mavi", "kil")}
+TRANS = str.maketrans("ÇĞİIÖŞÜçğıöşü", "CGIIOSUcgiosu")
+
+
+def identifier(label: str) -> str:
+    value = unicodedata.normalize("NFKD", label.translate(TRANS).lower())
+    value = re.sub(r"[^a-z0-9]+", "-", "".join(c for c in value if not unicodedata.combining(c))).strip("-")
+    if len(value) > 32 or not re.fullmatch(r"[a-z][a-z0-9-]*", value):
+        raise ValueError("Ad, Latin harfiyle başlamalı ve kimliği 32 karakteri aşmamalı.")
+    return value
+
+
+def choice(label, options):
+    if label not in options:
+        raise ValueError(f"Desteklenen seçenekler: {', '.join(options)}")
+    return options[label]
+
+
+def centimetres(value):
+    if not re.fullmatch(r"[0-9]{1,3}(?:,[0-9]{1,2})? cm", value):
+        raise ValueError("Ölçüyü '172 cm' veya '26,5 cm' biçiminde yaz.")
+    return float(value[:-3].replace(",", ".")) / 100
+
+
+def numbered_fields(block, required):
+    result = {}
+    for number, line in block:
+        key, sep, value = line.partition(":")
+        if not sep or key not in required or key in result or not value.strip():
+            raise ValueError(f"{number}. satırda boş, yinelenen veya tanınmayan alan var.")
+        result[key] = value.strip()
+    if missing := set(required) - result.keys():
+        raise ValueError(f"{block[0][0]}. satırdaki bölümde eksik: {', '.join(sorted(missing))}")
+    return result
+
+
+def read_bounded(path):
+    with path.open("rb") as reader:
+        raw = reader.read(32769)
+    if not 1 <= len(raw) <= 32768:
+        raise ValueError("Dosya boş veya 32 KiB sınırını aşıyor.")
+    return raw
+
+
+def compile_narrative(raw):
+    if not 1 <= len(raw) <= 32768:
+        raise ValueError("Öykü boş veya 32 KiB sınırını aşıyor.")
+    lines = raw.decode("utf-8-sig").replace("\r\n", "\n").split("\n")
+    blocks = []
+    current = []
+    for num, line in enumerate(lines, 1):
+        if line.strip():
+            current.append((num, line.strip()))
+        elif current:
+            blocks.append(current)
+            current = []
+    if current:
+        blocks.append(current)
+    if not 3 <= len(blocks) <= 14:
+        raise ValueError("Öykü, 1–3 mekân ve 1–10 karakter bölümünü boş satırla ayır.")
+    story = numbered_fields(blocks[0], ("Öykü", "Konu"))
+    plan = {"title": story["Öykü"], "premise": story["Konu"], "locations": [], "characters": []}
+    by_label = {}
+    cast = []
+    for block in blocks[1:]:
+        num, header = block[0]
+        if header.startswith("Mekân:"):
+            data = numbered_fields(block, ("Mekân", "Tür", "Öyküde"))
+            label = data["Mekân"]
+            if label in by_label:
+                raise ValueError(f"{num}. satırdaki mekân adı yineleniyor.")
+            by_label[label] = identifier(label)
+            plan["locations"].append({"id": by_label[label], "label": label,
+                                      "kind": choice(data["Tür"], LAYOUT), "hook": data["Öyküde"]})
+        elif header.startswith("Karakter:"):
+            cast.append((num, numbered_fields(block, ("Karakter", "Rol", "Amaç", "Mekân",
+                                                      "Renk", "Eşya", "Boy", "Omuz", "Kol"))))
+        else:
+            raise ValueError(f"{num}. satırda 'Mekân:' veya 'Karakter:' bekleniyor.")
+    for num, data in cast:
+        if data["Mekân"] not in by_label:
+            raise ValueError(f"{num}. satırdaki karakterin mekânı tanımlı değil; adı aynen yaz.")
+        plan["characters"].append({
+            "id": identifier(data["Karakter"]), "name": data["Karakter"], "role": data["Rol"],
+            "goal": data["Amaç"], "location": by_label[data["Mekân"]],
+            "palette": choice(data["Renk"], PALETTE),
+            "prop": choice(data["Eşya"], PROP),
+            "height": centimetres(data["Boy"]), "shoulders": centimetres(data["Omuz"]),
+            "arms": centimetres(data["Kol"]),
+        })
+    encoded = (json.dumps(plan, ensure_ascii=False, indent=2) + "\n").encode()
+    parse_story(encoded)
+    return encoded
+
+
+def digest(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def bake(plan_file, expected, output, executable):
+    raw = read_bounded(plan_file)
+    parse_story(raw)
+    if not re.fullmatch(r"[0-9a-f]{64}", expected) or digest(raw) != expected:
+        raise ValueError("Onay izi dosyayla eşleşmiyor. Son değişiklikleri gösterip tekrar onayla.")
+    blender = shutil.which(executable)
+    if not blender:
+        raise ValueError("Yerel Blender bulunamadı. Blender 4.x kurulumu gerekiyor.")
+    target = output.absolute()
+    if target.exists() or target.is_symlink() or not target.parent.is_dir():
+        raise ValueError("Üst klasör bulunmalı; çıktı klasörü henüz oluşturulmamış olmalı.")
+    script = Path(__file__).with_name("build_story_game_assets_blender.py").resolve()
+    # Read once, validate once, and hand the very same reviewed bytes to Blender.
+    # A subsequent write to the original draft cannot change this bake input.
+    with tempfile.TemporaryDirectory(prefix="aura-oyku-") as work:
+        snapshot = Path(work) / "onayli.json"
+        snapshot.write_bytes(raw)
+        subprocess.run([blender, "-b", "-t", "2", "--factory-startup", "--disable-autoexec",
+                        "--python-exit-code", "1", "--python", str(script), "--",
+                        "--brief", str(snapshot), "--output", str(target)],
+                       check=True, timeout=220)
+    manifest = json.loads((target / "manifest.json").read_bytes())
+    if manifest["brief_sha256"] != expected:
+        raise ValueError("Çıktının kaynak izi onaylanan planla eşleşmiyor.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Türkçe öykü taslağını incele ve yerel 3B pakete dönüştür.")
+    commands = parser.add_subparsers(dest="action", required=True)
+    draft = commands.add_parser("taslak", help="Etiketli paragrafları yeni bir plan dosyasına çevir.")
+    draft.add_argument("--oyku", type=Path, required=True)
+    draft.add_argument("--plan", type=Path, required=True)
+    review = commands.add_parser("goster", help="Doğrulanmış planı ve onay izini göster.")
+    review.add_argument("--plan", type=Path, required=True)
+    build = commands.add_parser("uret", help="Sadece belirtilen onay izine sahip planı Blender'da üret.")
+    build.add_argument("--plan", type=Path, required=True)
+    build.add_argument("--onay", required=True)
+    build.add_argument("--cikti", type=Path, required=True)
+    build.add_argument("--blender", default="blender")
+    args = parser.parse_args()
+    try:
+        if args.action == "taslak":
+            raw = compile_narrative(read_bounded(args.oyku))
+            with args.plan.open("xb") as writer:
+                writer.write(raw)
+            print("Taslak oluşturuldu. Üretim yapılmadı; önce planı incele.")
+        elif args.action == "goster":
+            raw = read_bounded(args.plan)
+            print(json.dumps(parse_story(raw), ensure_ascii=False, indent=2))
+            print(f"Onay izi: {digest(raw)}")
+        else:
+            bake(args.plan, args.onay, args.cikti, args.blender)
+            print("Onaylı 3B öykü paketi hazır.")
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        parser.exit(1, f"Öykü işlemi tamamlanamadı: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

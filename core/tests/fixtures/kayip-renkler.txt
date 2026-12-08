@@ -1,0 +1,30 @@
+Öykü: Kayıp Renklerin Atlası
+Konu: Serra, eski serigrafi atölyesindeki renklerin neden silindiğini anlamak için gece vardiyasına kalır. Çatıdaki fener ilk ipucunu verir.
+
+Karakter: Serra Işık
+Rol: Kayıp renkleri araştıran baskı ustası.
+Amaç: Mor mürekkebin izi kaybolmadan son baskıyı tamamlamak.
+Mekân: Baskı Atölyesi
+Renk: kil
+Eşya: saha defteri
+Boy: 176 cm
+Omuz: 25,5 cm
+Kol: 33 cm
+
+Mekân: Baskı Atölyesi
+Tür: atölye
+Öyküde: Serra, yarım kalan baskıya hangi rengin eklendiğini burada keşfeder.
+
+Mekân: Gözlem Çatısı
+Tür: çatı
+Öyküde: Umut, avludan görünen fenerin renk değiştirdiği anı bekler.
+
+Karakter: Umut Çınar
+Rol: Çatıdaki işaretleri gözleyen gece bekçisi.
+Amaç: Fenerin ne zaman mor yandığını not etmek.
+Mekân: Gözlem Çatısı
+Renk: mavi
+Eşya: el feneri
+Boy: 163 cm
+Omuz: 23 cm
+Kol: 30 cm

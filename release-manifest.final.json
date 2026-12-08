@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T04:14:04.881930+00:00",
-  "git_commit": "17276dbe3513a1fd66db69ecb62220515b0167c7",
+  "generated_at": "2026-12-08T04:37:50.736874+00:00",
+  "git_commit": "5e9268484ed035e15849df1b2b493cb3cde14553",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:18c39c8dc6e497ca4deb533e418af870856f981561ee3af57f3ab6e20217c118",
-  "file_count": 777,
+  "release_digest": "sha256:6ce28adc656bba5367f75327674ce34f527bc9712e99c8783a32b2bfe702bb84",
+  "file_count": 779,
   "files": [
     {
       "path": ".gitattributes",
@@ -458,7 +458,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "0857f57db428ee78fbb1be35594aa4983c2107521cc7e37901e6608995c3b5d7"
+      "sha256": "c0335a3d6396bb5c382dda517df4830d96f90c4206ceeff2494261cb72c1deb8"
     },
     {
       "path": "aura-ui/src/components/LocalLampProject.tsx",
@@ -531,6 +531,10 @@
     {
       "path": "aura-ui/src/components/LocalStackedShelf.tsx",
       "sha256": "ed816ae5ccec49db3dc1e8db5a796d2aaeb75e181ad50dbb178480f74bf74a9a"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryPackageReview.tsx",
+      "sha256": "8d594185ac3e430736f19e35e4a72e7d52ec67a43b19fcf7452ca3eab1f282af"
     },
     {
       "path": "aura-ui/src/components/LocalTaskPreview.tsx",
@@ -987,6 +991,10 @@
     {
       "path": "aura-ui/src/spatial/localPrimitivePlan.ts",
       "sha256": "dac42da8ef755b22719ced126bdc73c4370c666c190a901f585c1e085f372551"
+    },
+    {
+      "path": "aura-ui/src/spatial/localStoryPackage.ts",
+      "sha256": "50976d6f1d4b4e8f0ea0a325d53754dabe8cfa076dfd9c4d40d9154972b47db5"
     },
     {
       "path": "aura-ui/src/spatial/offlineSceneHandSession.ts",
