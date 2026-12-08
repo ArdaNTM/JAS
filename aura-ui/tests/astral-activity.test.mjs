@@ -26,7 +26,7 @@ test("visible scene is a context, not activity; voice and safety states take pre
 test("HUD renders status in shared header, including the 3D view", () => {
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   assert.match(app, /sceneVisible: mainView === "hud" && Boolean\(hologramTarget\)/);
-  assert.match(app, /<header className="astral-top">[\s\S]*?data-mode=\{activity.mode\} role="status">\{activity.label\}[\s\S]*?<\/header>/);
+  assert.match(app, /<header className="astral-top">[\s\S]*?data-mode=\{activity.mode\} role="status" aria-live=\{crestOwnsNotice \? "off" : "polite"\}>\{activity.label\}[\s\S]*?<\/header>/);
 });
 
 

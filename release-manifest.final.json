@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T15:51:23.176299+00:00",
-  "git_commit": "232165fa966ecd2f96ad0073a100d1bc09ae4e09",
+  "generated_at": "2026-12-08T16:09:27.814065+00:00",
+  "git_commit": "35f93607db3503b8556c1ce76cd78c06891749b0",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:e73b3123bea3fb841d0003cc82fe76e0661acd181dd00a5a8d3a22b335c239f0",
+  "release_digest": "sha256:6013312b05e2c16209fe1e984e62afb8f5da554a0c971e79fb219239b20671ce",
   "file_count": 891,
   "files": [
     {
@@ -114,7 +114,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "ffd56c5f460b2cac3eec54b00de91e26dec40acb22599fad6395e88f104eec35"
+      "sha256": "47a2ddeae37e03b7575be273a78ec5efc93ae46b31b3dd3652df9a026e7c2487"
     },
     {
       "path": "aura-ui/src/assets/aura-skinned-character.glb",
@@ -310,7 +310,7 @@
     },
     {
       "path": "aura-ui/src/components/astralPresence.ts",
-      "sha256": "c7acb33bf7a5279d1dac5a1e1e919f7c2a59d3135d91801b4467690eaf745ff4"
+      "sha256": "a06253797441bfb9f79db9906fc134198353f5819f69d5f610c5f2cb68ed13b0"
     },
     {
       "path": "aura-ui/src/components/AstralSignalGuide.tsx",

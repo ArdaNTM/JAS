@@ -12,6 +12,7 @@ import AstralHomeUtility from "./components/AstralHomeUtility";
 import { astralCapturePresentation } from "./components/astralCapturePresentation";
 import { astralActivity } from "./spatial/astralActivity";
 import { astralSignals } from "./components/astralSignals";
+import { astralPresence, crestOwnsActivityNotice } from "./components/astralPresence";
 import SystemDrawer, { type DrawerSection } from "./components/SystemDrawer";
 import "./astral-hud.css";
 import DynamicHologram3D from "./components/DeferredHologram3D";
@@ -1432,6 +1433,8 @@ export default function App() {
   });
   const quietHome = mainView === "hud" && !hologramTarget && !composerOpen;
   const coreHealthy = isHealthyStatus(coreStatus);
+  const crestOwnsNotice = crestOwnsActivityNotice(mainView === "hud" && !hologramTarget,
+    activity.label, astralPresence(visibleSessionState, coreHealthy, fullDuplex.waitingForWake).label);
   const capture = astralCapturePresentation({duplex:fullDuplex,dictation:voice.state,continuous:continuousVoice});
   const captureStop = capture && <AstralCaptureStop active={capture.active} status={capture.status} label={capture.label} onStop={() => {
     for (const source of capture.ready) {
@@ -1449,7 +1452,7 @@ export default function App() {
         <div className="astral-brand" data-online={coreHealthy}>
           <i aria-hidden="true" /><b>AURA</b><small>{coreHealthy ? "Bağlı" : "Çekirdek çevrimdışı"}</small>
           {(!quietHome || activity.mode !== "standby") &&
-            <span className="astral-activity-badge" data-mode={activity.mode} role="status">{activity.label}</span>}
+            <span className="astral-activity-badge" data-mode={activity.mode} role="status" aria-live={crestOwnsNotice ? "off" : "polite"}>{activity.label}</span>}
         </div>
         <div className="astral-actions">
           {llmOffline && <span className="astral-degraded" role="status">Yerel dil modeli kullanılamıyor</span>}

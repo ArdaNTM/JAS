@@ -112,6 +112,30 @@ try {
   assert.equal(await page.evaluate(() => window.syntheticCaptureCount), 1);
   assert.match(await label.innerText(), /Uyandırma sözü bekleniyor/);
   assert.equal(await crest.getAttribute("data-presence"), "wake");
+  const accessibility = await page.context().newCDPSession(page);
+  async function wakeNotices() {
+    const tree = await accessibility.send("Accessibility.getFullAXTree");
+    const byId = new Map(tree.nodes.map(node=>[node.nodeId,node]));
+    const staticText = node => !node ? "" : node.role?.value==="StaticText" ? node.name?.value||""
+      : (node.childIds||[]).map(id=>staticText(byId.get(id))).join(" ");
+    return tree.nodes.filter(node=>node.role?.value==="status"
+      && node.properties?.some(prop=>prop.name==="live"&&prop.value.value==="polite")
+      && staticText(node).includes("Uyandırma sözü bekleniyor")).length;
+  }
+  assert.equal(await wakeNotices(),1,"matching visual labels must not both announce wake standby");
+  const tools=page.getByRole("button",{name:"Ayarlar ve araçlar",exact:true});
+  await tools.tap();
+  await page.getByRole("button",{name:"Yetenek merkezi",exact:true}).tap();
+  await page.getByRole("heading",{name:"YETENEK VE ARAÇ MERKEZİ"}).waitFor();
+  assert.equal(await crest.count(),0);
+  assert.equal(await header.getAttribute("aria-live"),"polite","the header owns the notice when the crest is absent");
+  assert.equal(await wakeNotices(),1);
+  await tools.tap();
+  await page.getByRole("button",{name:"Ana ekran",exact:true}).tap();
+  await crest.locator(".crest-label").waitFor();
+  assert.equal(await wakeNotices(),1);
+  assert.equal(await page.evaluate(()=>window.syntheticCaptureCount),1,"changing only the view never reacquires capture");
+  await accessibility.detach();
   assert.equal(await header.getAttribute("data-mode"), "wake");
   assert.match(await header.innerText(), /Uyandırma sözü bekleniyor/);
   assert.match(await footer.innerText(), /Uyandırma sözü bekleniyor/);
