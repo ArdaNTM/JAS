@@ -1,7 +1,6 @@
-import { horizonSweep } from "./astralCrestDesign";
+import { horizonFacePaths, horizonSweep } from "./astralCrestDesign";
 
-const wingLeft="M34 111 74 40 77 56 54 103 43 112Z";
-const wingRight="M83 42 129 111 115 110 107 102 81 62Z";
+const { left:wingLeft, right:wingRight } = horizonFacePaths;
 
 export default function AstralHorizonFace({identity}:{identity:string}) {
   const gradient=(name:string)=>`url(#${identity}-${name})`;
@@ -30,12 +29,12 @@ export default function AstralHorizonFace({identity}:{identity:string}) {
     <path d={horizonSweep} className="crest-track" fill="none" pathLength="100"/>
     <path d="M34 111 54 103 56 104 45 116 34 115Z M107 102 115 110 129 111 128 115 114 115Z" fill="var(--crest-crease,#162738)"/>
     <g className="crest-horizon-monogram" fill={gradient("horizon-wing")} stroke="var(--crest-metal-edge,#cbe5e8)" strokeOpacity=".78" strokeWidth=".9">
-      <path d={wingLeft}/><path d={wingRight}/><path d="M61 94 79 82 100 94 94 97 80 90 65 97Z"/>
+      <path d={wingLeft}/><path d={wingRight}/><path d={horizonFacePaths.bridge}/>
     </g>
     <path d="M38 107 74 44 73 58 47 108Z M85 50 124 108 116 106 86 66Z" fill="var(--crest-metal-four,#8daeb4)" opacity=".46" className="crest-material-detail"/>
     <path d="M53 93 62 76M55 94 64 77M103 89l-9-13M105 88l-9-13" stroke="var(--crest-texture,#e2f5ee)" strokeWidth=".5" opacity=".35" fill="none" className="crest-material-detail"/>
     <g clipPath={gradient("face-clip")}><path className="crest-sheen crest-material-detail" d="M-25 127 14 29H43L4 127Z" fill={gradient("glint")}/></g>
-    <path d="M80 34 84 41 80 52 76 41Z" className="crest-crystal crest-horizon-apex"/>
+    <path d={horizonFacePaths.apex} className="crest-crystal crest-horizon-apex"/>
     <path d="M67 129 72 122H88L93 129 88 136H72Z" fill="var(--crest-label-back,#030b13)" stroke="var(--crest-label-edge,#536a7b)" strokeWidth=".85"/>
   </>;
 }

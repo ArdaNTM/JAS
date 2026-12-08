@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { astralSignalPaths, astralSignals, type AstralSignalMode } from "./astralSignals";
 import AstralHorizonFace from "./AstralHorizonFace";
-import { DEFAULT_CREST_SHAPE, type CrestShape } from "./astralCrestDesign";
+import { DEFAULT_CREST_SHAPE, horizonFacePaths, horizonSweep, type CrestShape } from "./astralCrestDesign";
 
 const frame = "M18 72 43 26 89 12 128 25 148 58 148 105 122 138 80 151 42 139 18 109Z";
 const letter = "M39 115 73 43 88 39 124 115 108 115 80 55 54 115Z";
@@ -30,7 +30,7 @@ export default function SovereignEmblem({shape=DEFAULT_CREST_SHAPE,sample}:{shap
       </linearGradient>
       {shape === "armor" && <clipPath id={id + "-face-clip"}><path d={letter} /></clipPath>}
     </defs>
-    {shape === "horizon" ? <AstralHorizonFace identity={id} /> : <>
+    <g className="crest-metallurgy">{shape === "horizon" ? <AstralHorizonFace identity={id} /> : <>
     <path d={frame} transform="translate(0 3)" fill="#02070e" opacity=".8"/>
     <path d={frame} fill={`url(#${id}-rim)`} stroke="#101c27" strokeWidth="1.5"/>
     <path d="M22 73 46 30 89 17 125 29 143 59 143 104 119 134 80 146 45 134 22 107Z" fill={`url(#${id}-well)`} stroke="#102735"/>
@@ -51,7 +51,22 @@ export default function SovereignEmblem({shape=DEFAULT_CREST_SHAPE,sample}:{shap
     <path className="crest-crystal" d="m76 77 4-5 5 5-5 8Z"/>
     <path className="crest-inlay-cut crest-material-detail" d="m76 77 4-5 1 5-1 8Z" />
     <path d="M71 123h18l3 5-3 8H71l-3-7Z" fill="#030b13" stroke="#456675" strokeOpacity=".64" strokeWidth=".6" />
-    </>}
+    </>}</g>
+    <g className="crest-contrast-face">
+      {shape === "armor" ? <>
+        <path className="crest-contrast-well" d={frame}/>
+        <path className="crest-contrast-letter" d={letter}/>
+        <path className="crest-contrast-letter" d="M64 106 80 94 95 106 89 112H70Z"/>
+        <path className="crest-contrast-inlay" d="m76 77 4-5 5 5-5 8Z"/>
+      </> : <>
+        <path className="crest-contrast-horizon" d={horizonSweep}/>
+        <path className="crest-contrast-letter" d={horizonFacePaths.left}/>
+        <path className="crest-contrast-letter" d={horizonFacePaths.right}/>
+        <path className="crest-contrast-letter" d={horizonFacePaths.bridge}/>
+        <path className="crest-contrast-inlay" d={horizonFacePaths.apex}/>
+      </>}
+      <path className="crest-contrast-well" d="M69 129 73 123H87L91 129 87 136H73Z"/>
+    </g>
     <g className="crest-seal" fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       {Object.entries(astralSignalPaths).map(([mark, d]) => <path key={mark} className={"crest-seal-" + mark} d={d} />)}
     </g>
