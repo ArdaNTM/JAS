@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T19:40:26.223958+00:00",
-  "git_commit": "af444bd6cf1962a9352ce75ca4ad1938460aa529",
+  "generated_at": "2026-12-08T19:48:55.510910+00:00",
+  "git_commit": "dec055ef93bf728e72697b31fac9260a7db3b8a1",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:b164b00464a785492e57a01d8b795762cf975660e06f3be5d1fbe3f137eac8aa",
-  "file_count": 913,
+  "release_digest": "sha256:b90f555bb18deced080f95a05a437f0165d1ad19452bd7b2aed10568aa089fc3",
+  "file_count": 915,
   "files": [
     {
       "path": ".gitattributes",
@@ -222,7 +222,7 @@
     },
     {
       "path": "aura-ui/src/components/astral-command-editor.css",
-      "sha256": "b51eefce1f2f1ed8b4507f7ef66d697cdd7c8bba5f27480da4d8ea426d0ab07e"
+      "sha256": "98a4b2bb937c4cbdbea7d64b47f187facda2bd64d12fbea52f962218bbe27125"
     },
     {
       "path": "aura-ui/src/components/astral-crest-review.css",
@@ -293,6 +293,10 @@
       "sha256": "eae42184da7da5749d2a390e098b902ad67e1e865b327e268b77c6dca114ce5c"
     },
     {
+      "path": "aura-ui/src/components/astralDraftHistory.ts",
+      "sha256": "bb41987b228815210d4beb611d6670a430d70e97a32f0f5e4652cb5a1005c78d"
+    },
+    {
       "path": "aura-ui/src/components/astralDraftLimits.ts",
       "sha256": "bf8f695c4a773effda66154be117ceb018a2b9fbb4b9833d851600f71d6439e4"
     },
@@ -342,7 +346,7 @@
     },
     {
       "path": "aura-ui/src/components/AuraVoiceComposer.tsx",
-      "sha256": "17c0d691402fc578eed1879e9c22b5bd54fdfe21ca664d6ce34e3a002aca2839"
+      "sha256": "5fd3854c81115609793dc6ae2901c87dfc76eb681ac7b02f132f23d070699c42"
     },
     {
       "path": "aura-ui/src/components/CanvasHologramRenderer.ts",
@@ -935,6 +939,10 @@
     {
       "path": "aura-ui/src/components/TranscriptTaskReview.tsx",
       "sha256": "6e393832f2111a8dfbcc43dd2fcf6e1108817777ecc087cde530319157867205"
+    },
+    {
+      "path": "aura-ui/src/components/useAstralDraftHistory.ts",
+      "sha256": "fcd91a87674dc2a1c9a946cd7e998d2247602b6f615291a7890dd4752f4b5e35"
     },
     {
       "path": "aura-ui/src/components/VoiceSelectionHandoff.tsx",

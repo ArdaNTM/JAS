@@ -38,3 +38,21 @@
 @media (forced-colors: active) {
   .astral-task-draft-offer, .astral-task-draft-candidate { color: CanvasText; }
 }
+
+.astral-draft-history {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-inline: 5px;
+  margin-block: 4px;
+}
+#root .astral-command-editor .astral-draft-history .astral-pill {
+  min-block-size: 32px;
+  padding-block: 3px;
+  font-size: .75rem;
+}
+@media (pointer: coarse) {
+  #root .astral-command-editor .astral-draft-history .astral-pill {
+    min-block-size: 44px;
+  }
+}
