@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; img-src 'self' data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
   <title>AURA · Çatı Bahçesi</title>
   <link rel="stylesheet" href="garden.css">
   <script src="plan.js" defer></script>
+  <script src="handoff.js" defer></script>
   <script src="editor.js" defer></script>
 </head>
 <body>
@@ -67,6 +68,33 @@
       </div>
       <div><button id="download" type="button" class="primary" disabled>Bahçe planını indir</button>
       <details><summary>JSON önizlemesi</summary><pre id="preview"></pre></details></div>
+    </section>
+    <section class="card handoff" aria-labelledby="handoff-title">
+      <div>
+        <p class="eyebrow">4. ÜRETİM VE SONUÇ</p><h2 id="handoff-title">Üretimi hazırla</h2>
+        <p class="subtle">Öykü ve bahçe dosyalarının izlerini ayrı hesapla. Komutu yalnızca taslağı inceledikten sonra, istersen yerelde kendin çalıştır. Bu sayfa Blender'ı çalıştırmaz veya senin adına onay vermez.</p>
+        <button id="review-prepare" type="button" disabled>Onay izlerini hesapla</button>
+        <p id="review-message" class="subtle" aria-live="polite"></p>
+        <div id="handoff-command" hidden>
+          <label for="review-command">Yerel üretim komutu</label>
+          <textarea id="review-command" readonly rows="4"></textarea>
+          <p class="subtle">Öykü dosyasının bir kopyasını depo köküne plan.json adıyla koy; indirilen bahçe dosyasını aynı yerde tut. Komut yeni bir kendi-bahcem klasörü oluşturur.</p>
+        </div>
+      </div>
+      <div>
+        <h2>Üretilen çatıyı incele</h2>
+        <p class="subtle">Önce manifesti, ardından aynı paketin GLB dosyasını aç. Bir PNG inceleme karesi varsa onu da açabilirsin.</p>
+        <div class="handoff-actions">
+          <button type="button" id="pick-result" disabled>Manifest dosyası seç</button><input id="result-file" type="file" accept=".json,application/json" hidden>
+          <button type="button" id="pick-glb" disabled>GLB dosyası seç</button><input id="glb-file" type="file" accept=".glb" hidden>
+          <button type="button" id="pick-shot" disabled>PNG karesi seç</button><input id="shot-file" type="file" accept=".png,image/png" hidden>
+        </div>
+        <ul id="artifact-results" aria-live="polite"></ul>
+        <figure id="result-preview" hidden>
+          <img id="result-image" width="720" height="480" alt="Blender'da üretilen doğrulanmış çatı karesi">
+          <figcaption class="subtle" id="result-caption"></figcaption>
+        </figure>
+      </div>
     </section>
   </main>
 </body>

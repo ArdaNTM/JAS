@@ -90,5 +90,5 @@
     if(errors.length) throw new Error(errors[0]);
     return JSON.stringify(copy(state),null,2)+"\n";
   }
-  return {BEDS,SPECIES,LABELS,copy,roofs,validate,readGarden,nextPlant,validateExport};
+  return {BEDS,SPECIES,LABELS,copy,parseJson,roofs,validate,readGarden,nextPlant,validateExport};
 });
