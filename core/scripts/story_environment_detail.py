@@ -27,7 +27,11 @@ SURFACES = {
     "timber": Surface("Ahşap damarları", 73, (.29, .14, .065), .75, .0, "timber"),
     "steel": Surface("Fırçalı metal", 89, (.17, .20, .22), .45, .68, "steel"),
     "earth": Surface("Saksı toprağı", 41, (.13, .072, .043), .97, .0, "stone"),
-    "foliage": Surface("Yaprak damarları", 43, (.08, .23, .056), .78, .0, "leaf"),
+    "foliage": Surface("Yaprak damarları", 43, (.115, .27, .071), .67, .0, "leaf"),
+    "herb": Surface("Dar yaprak damarları", 137, (.067, .28, .13), .78, .0, "leaf"),
+    "root": Surface("Otsu dal kabuğu", 83, (.086, .14, .041), .81, .0, "timber"),
+    "copper-petal": Surface("Bakır renk yaprak çanağı", 183, (.71, .21, .049), .69, .0, "leaf"),
+    "violet-petal": Surface("Mor yaprak çanağı", 221, (.29, .119, .40), .68, .0, "leaf"),
     "signal": Surface("Sarı yol işareti", 67, (.58, .34, .051), .78, .0, "mark"),
     "enamel": Surface("Lacivert seramik", 23, (.035, .13, .21), .52, .12, "steel"),
     "paper": Surface("Dokulu kâğıt", 29, (.65, .49, .30), .88, .0, "stone"),
@@ -260,39 +264,13 @@ def detail_workshop(detail: Detail):
         detail.box(_mesh_label("Tesisat kelepçesi",i,None), (x,2.23,2.54), (.11,.075,.11), "steel")
 
 
-def _leaf_mesh(detail, origin, degrees, reach, width, lift, label):
-    x,y,z = origin
-    q = math.radians(degrees)
-    dx, dy = math.cos(q), math.sin(q)
-    def p(u,v,h): return (x + dx*u - dy*v, y + dy*u + dx*v, z + h)
-    # Bent midrib and rolled edges guarantee real geometry, not an alpha card.
-    vertices = [p(0,0,0), p(reach*.36,-width*.50,lift*.5), p(reach*.4,0,lift*.82),
-        p(reach*.36,width*.5,lift*.44), p(reach*.71,-width*.25,lift*.72),
-        p(reach*.74,0,lift), p(reach*.71,width*.24,lift*.62), p(reach,0,lift*.79)]
-    item = detail.mesh(label, vertices, [(0,1,2),(0,2,3),(1,4,5,2),(2,5,6,3),(4,7,5),(5,7,6)], "foliage", .38)
-    # Add a two-sided leaf edge, then apply (GLB exports the resulting surface).
-    import bpy
-    bpy.context.view_layer.objects.active = item
-    thickness = item.modifiers.new("Yaprak kalınlığı", "SOLIDIFY")
-    thickness.thickness = .002
-    bpy.ops.object.modifier_apply(modifier=thickness.name)
-
-
 def detail_roof(detail: Detail):
+    from story_environment_biome import plant_roof
+
     for i, x in enumerate((-2.1,2.1)):
-        detail.box(_mesh_label("Bahçe toprağı", i,None), (x,.4,.77), (1.95,1.04,.05), "earth")
         for j, y in enumerate((-.164,.964)):
             detail.box(_mesh_label("Sera ahşap bordürü",i,j), (x,y,.806), (2.13,.14,.12), "timber")
-        for j in range(6):
-            ox = x + (j % 3 - 1)*.52
-            oy = .20 + (j//3)*.43
-            lift = .19 + .038*((i+j)%4)
-            leaf_base = (ox,oy,.82+lift)
-            detail.beam(_mesh_label("Bitki gövdesi",i,j),(ox,oy,.80),leaf_base,.022,"foliage")
-            for k in range(3):
-                _leaf_mesh(detail, leaf_base, 118*k + 29*j + 19*i,
-                           .21+.029*((k+j)%4), .098+.018*((i+k)%3), .05+.018*k,
-                           f"Bahçe yaprağı {i+1}.{j+1}.{k+1}")
+    plant_roof(detail)
     for i, x in enumerate((-3.48,-2.32,-1.16,0.,1.16,2.32,3.48)):
         detail.box(_mesh_label("Çatı korkuluğu dikmesi",i,None), (x,3.32,1.46), (.055,.055,.49),"steel")
     detail.box("Çatı korkuluğu tutacağı", (0,3.32,1.70), (7.60,.075,.066),"steel")
