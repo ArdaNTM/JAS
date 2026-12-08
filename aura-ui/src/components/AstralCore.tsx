@@ -4,6 +4,8 @@ import { createAstralFrameScheduler } from "./astralFrameScheduler";
 import type { VoiceSessionState } from "../voice/sessionState";
 import "./astral-calm-session.css";
 import SovereignEmblem from "./SovereignEmblem";
+import AstralContrastDial from "./AstralContrastDial";
+import { useAstralCrestHint } from "./useAstralCrestHint";
 import { observeAstralCanvas } from "./astralCanvasSurface";
 import { drawAstralDial } from "./astralDialCanvas.ts";
 import { createAstralLiveBands } from "./astralLiveBands.ts";
@@ -69,6 +71,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
   const toggle = useRef<HTMLButtonElement>(null);
   const disclosure = useRef<HTMLDivElement>(null);
   const label = useRef<HTMLDivElement>(null);
+  const hint = useAstralCrestHint(toggle, label, !docked && !linksOpen);
   function closeLinks() {
     setSurface("closed");
     restoreAstralDisclosureFocus(toggle.current);
@@ -192,10 +195,11 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     const ctx = element?.getContext("2d");
     if (!element || !ctx) return;
     const reduced = window.matchMedia(REDUCED_MOTION);
+    const forcedColors = window.matchMedia("(forced-colors: active)");
     const liveBands = createAstralLiveBands();
     let bandExpiry: number | undefined;
     let orbitVisible = true;
-    const paintSuspended = () => document.hidden || !orbitVisible;
+    const paintSuspended = () => document.hidden || !orbitVisible || forcedColors.matches;
     const retireBands = () => {
       if (bandExpiry !== undefined) window.clearTimeout(bandExpiry);
       bandExpiry = undefined;
@@ -277,6 +281,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     };
     document.addEventListener("visibilitychange", visibilityChanged);
     reduced.addEventListener("change", frames.invalidate);
+    forcedColors.addEventListener("change", visibilityChanged);
     const unsubscribe = astralCalmSession.subscribe(frames.invalidate);
     frames.invalidate();
     return () => {
@@ -296,30 +301,41 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     <div ref={coreRoot} className={"astral-core" + (docked ? " astral-docked" : "")} data-state={state}
       data-presence={presence.mode} data-appearance={appearance} data-crest-motion={effectiveMotion} data-crest-open={linksOpen} data-crest-visible={orbitInViewport} data-crest-rest={hidden || !orbitInViewport || effectiveMotion === "still"}
       onKeyDown={event => {
-        if (event.key !== "Escape" || event.nativeEvent.isComposing || !linksOpen) return;
+        if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+        if (!linksOpen && !hint.dismiss()) return;
         event.preventDefault();
         event.stopPropagation();
         if (surface === "guide" || surface === "appearance") returnToLinks(surface);
-        else closeLinks();
+        else if (linksOpen) closeLinks();
       }}
       onBlur={event => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setSurface("closed");
       }}>
       <canvas ref={canvas} aria-hidden="true" />
+      <AstralContrastDial shape={shape} mode={presence.mode} />
       <div className="astral-nucleus">
         {docked ? <SovereignEmblem shape={shape} /> : <button ref={toggle} type="button" className="crest-toggle"
           aria-label="AURA kısayolları" aria-describedby={linksID + "-hint"} aria-expanded={linksOpen} aria-controls={linksID}
+          onFocus={event => hint.focus(event.currentTarget)} onBlur={hint.blur}
+          onPointerEnter={event => hint.hover(event.pointerType)} onPointerLeave={hint.unhover}
           onClick={() => setSurface(current => current === "closed" ? "links" : "closed")}>
           <SovereignEmblem shape={shape} />
           <span className="crest-touch-caption" aria-hidden="true">
             Kısayollar
             <svg viewBox="0 0 12 12" focusable="false"><path d="m3 4.5 3 3 3-3" /></svg>
           </span>
-          <span id={linksID + "-hint"} className="crest-activation-hint">Yazı, ses ayarları, amblem durumları ve görünüm</span>
+          <span id={linksID + "-hint"} className="crest-activation-description">Yazı, ses ayarları, amblem durumları ve görünüm</span>
+          <span ref={hint.ref} className="crest-activation-hint" aria-hidden="true">
+            <span className="crest-hint-full">Yazı, ses ayarları, amblem durumları ve görünüm</span>
+            <span className="crest-hint-compact">Kısayolları aç</span>
+          </span>
         </button>}
-        <div ref={label} className="crest-label" role="status">
+        <div ref={label} className="crest-label" role="status" aria-atomic="true">
           <AstralSignalMark mode={presence.mode} />
-          <span>{presence.label}{presence.detail ? " · " + presence.detail : ""}</span>
+          <span className="crest-status-copy">
+            <span className="crest-status-primary">{presence.label}</span>
+            {presence.detail && <span className="crest-status-detail">{presence.detail}</span>}
+          </span>
         </div>
         {!docked && <p className="crest-appearance-notice" role="status">{appearanceNotice}</p>}
         {!docked && <div className="crest-links" ref={disclosure} id={linksID} hidden={!linksOpen} role="group" aria-label={surface === "guide" ? "Amblem rehberi" : surface === "appearance" ? "Amblem görünümü ayarları" : "AURA kısayolları"}>

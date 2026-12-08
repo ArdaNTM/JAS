@@ -18,6 +18,22 @@ var close_up := false
 var gaze_row := HBoxContainer.new()
 var gaze_slider := HSlider.new()
 var gaze_bindings: Array[MeshInstance3D] = []
+var brow_row := VBoxContainer.new()
+var brow_sliders: Dictionary = {}
+var brow_bindings: Dictionary = {}
+var brow_readouts: Dictionary = {}
+var brow_compare := Button.new()
+var brow_reset := Button.new()
+var brow_preset := OptionButton.new()
+var brow_note := Label.new()
+# Visual references only. No presets or neutral comparison are written to files.
+const BROW_POSES := [
+    ["Özel",0.,0.],
+    ["Dikkat",.36,.36],
+    ["Düşünceli",-.46,-.46],
+    ["Kuşkulu",.61,-.37],
+    ["Temkinli",-.47,.53],
+]
 
 func _ready() -> void:
     name = "PortreInceleme"
@@ -65,6 +81,49 @@ func _ready() -> void:
     gaze_slider.tooltip_text = "Karakterin sağı, orta, karakterin solu · ok tuşlarıyla ayarla"
     gaze_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     gaze_slider.value_changed.connect(apply_gaze)
+    detail.add_child(brow_row)
+    brow_row.visible = false
+    for side in ["L","R"]:
+        var row := HBoxContainer.new()
+        brow_row.add_child(row)
+        var label := Label.new()
+        label.text = "Sol kaş" if side=="L" else "Sağ kaş"
+        label.custom_minimum_size.x = 105.
+        row.add_child(label)
+        var slider := HSlider.new()
+        slider.min_value = -1.
+        slider.max_value = 1.
+        slider.step = .01
+        slider.tooltip_text = label.text + " · çat, nötr, kavisle"
+        slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        slider.value_changed.connect(apply_brow.bind(side))
+        row.add_child(slider)
+        brow_sliders[side]=slider
+        var reading := Label.new()
+        reading.custom_minimum_size.x = 106.
+        reading.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+        row.add_child(reading)
+        brow_readouts[side]=reading
+    var expression_actions:=HFlowContainer.new()
+    brow_row.add_child(expression_actions)
+    for pose in BROW_POSES:
+        brow_preset.add_item(pose[0])
+    brow_preset.tooltip_text="Yalnız bu karakterin kaşlarını örnek bir konuma getir."
+    brow_preset.item_selected.connect(select_brow_preset)
+    expression_actions.add_child(brow_preset)
+    brow_compare.text="Nötrle karşılaştır"
+    brow_compare.toggle_mode=true
+    brow_compare.tooltip_text="Kaşları geçici olarak nötr gösterir; bakış ve kırpma korunur."
+    brow_compare.toggled.connect(compare_brows)
+    expression_actions.add_child(brow_compare)
+    brow_reset.text="Yalnız kaşları sıfırla"
+    brow_reset.pressed.connect(reset_brows)
+    expression_actions.add_child(brow_reset)
+    for control in [brow_preset,brow_compare,brow_reset]:
+        control.custom_minimum_size.y=36.
+    brow_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    brow_row.add_child(brow_note)
+    update_brow_review()
     var actions := HBoxContainer.new()
     detail.add_child(actions)
     preset(actions,"Hafif gülümseme",{"smile":.42})
@@ -97,6 +156,11 @@ func bind_actor(candidate: Node3D) -> void:
             and mesh.mesh.get_blend_shape_name(1) == "Bakış sol" and mesh.mesh.get_blend_shape_name(2) == "Bakış sağ"):
             gaze_bindings.append(mesh)
         var side := str(extras.get("aura_face_side",""))
+        if (extras.get("aura_brow_expression")=="kas-kavis-1" and extras.get("aura_portrait_part")=="brow"
+            and side in ["L","R"] and mesh.get_blend_shape_count()==3
+            and mesh.mesh.get_blend_shape_name(0)=="Kaş kaldır"
+            and mesh.mesh.get_blend_shape_name(1)=="Kaş çatma" and mesh.mesh.get_blend_shape_name(2)=="Kaş kavisleme"):
+            brow_bindings[side]=mesh
         for channel in CHANNELS:
             if channel[3]!="" and channel[3]!=side:
                 continue
@@ -114,6 +178,10 @@ func bind_actor(candidate: Node3D) -> void:
     gaze_row.visible = gaze_bindings.size() == 8
     if not gaze_row.visible:
         gaze_bindings.clear()
+    brow_row.visible = brow_bindings.size()==2
+    if not brow_row.visible:
+        brow_bindings.clear()
+    update_brow_review()
     trigger.disabled=false
     caption.text="Geçici önizleme; karakter dosyaları değişmez."
 
@@ -122,6 +190,8 @@ func release() -> void:
         toggle_close_up(false)
     gaze_bindings.clear()
     gaze_row.visible=false
+    brow_bindings.clear()
+    brow_row.visible=false
     bindings.clear()
     face=null
     trigger.disabled=true
@@ -135,12 +205,18 @@ func toggle_close_up(enabled: bool) -> void:
     detail.visible=close_up
     if not close_up:
         set_mix({})
+    update_brow_review()
     close_up_changed.emit(close_up)
 
 func apply(value: float, id: String) -> void:
     if not bindings.has(id) or not is_finite(value):
         return
     var safe := clampf(value,0.,1.) if close_up else 0.
+    if id=="brows" and not brow_bindings.is_empty():
+        for side in brow_bindings:
+            apply_brow(brow_sliders[side].value,side)
+        update_brow_review()
+        return
     for record in bindings[id]:
         if is_instance_valid(record[0]):
             record[0].set_blend_shape_value(record[1],lerpf(record[2],1.,safe))
@@ -154,13 +230,93 @@ func apply_gaze(value: float) -> void:
             mesh.set_blend_shape_value(1,maxf(0.,safe))
             mesh.set_blend_shape_value(2,maxf(0.,-safe))
 
+func apply_brow(value: float, side: String) -> void:
+    if not brow_bindings.has(side) or not is_finite(value):
+        return
+    var brow := brow_bindings[side] as MeshInstance3D
+    if not is_instance_valid(brow):
+        return
+    var editing := close_up and not brow_compare.button_pressed
+    var safe := clampf(value,-1.,1.) if editing else 0.
+    var base := float(sliders["brows"].value) if editing else 0.
+    # A full authored expression takes priority over global lift. Avoid
+    # adding two max-strength targets and pushing the knit through the face.
+    brow.set_blend_shape_value(0,base*(1.-absf(safe)))
+    brow.set_blend_shape_value(1,maxf(0.,-safe))
+    brow.set_blend_shape_value(2,maxf(0.,safe))
+    update_brow_review()
+
+func describe_brow(value:float)->String:
+    if is_zero_approx(value):
+        return "Nötr"
+    return ("Çatma" if value<0. else "Kavis")+" %"+str(roundi(absf(value)*100.))
+
+func update_brow_review()->void:
+    # _ready builds these controls before any actor can be bound.
+    var available:=close_up and brow_bindings.size()==2
+    var comparing:=available and brow_compare.button_pressed
+    var left:float=brow_sliders["L"].value
+    var right:float=brow_sliders["R"].value
+    var global_lift:float=sliders["brows"].value
+    var posed:=not (is_zero_approx(left) and is_zero_approx(right) and is_zero_approx(global_lift))
+    var match_index:=0
+    for i in range(1,BROW_POSES.size()):
+        if is_equal_approx(left,BROW_POSES[i][1]) and is_equal_approx(right,BROW_POSES[i][2]):
+            match_index=i
+            break
+    brow_preset.select(match_index)
+    brow_preset.disabled=not available or comparing
+    brow_compare.disabled=not available or not (posed or comparing)
+    brow_compare.text="Mimiğe geri dön" if comparing else "Nötrle karşılaştır"
+    brow_reset.disabled=not available or not (posed or comparing)
+    for side in ["L","R"]:
+        brow_sliders[side].editable=available and not comparing
+        brow_readouts[side].text=describe_brow(0. if comparing else brow_sliders[side].value)
+    sliders["brows"].editable=not comparing
+    brow_note.text=("Geçici nötr görünüm. Önceki kaş değerleri korunuyor." if comparing
+        else "Sol ve sağ karaktere göredir. Bakış ve göz kapama bağımsızdır.")
+
+func compare_brows(enabled:bool)->void:
+    if not close_up or brow_bindings.size()!=2:
+        brow_compare.set_pressed_no_signal(false)
+        update_brow_review()
+        return
+    brow_compare.set_pressed_no_signal(enabled)
+    apply_brow(brow_sliders["L"].value,"L")
+    apply_brow(brow_sliders["R"].value,"R")
+    update_brow_review()
+
+func select_brow_preset(index:int)->void:
+    if not close_up or brow_bindings.size()!=2 or brow_compare.button_pressed or index<=0 or index>=BROW_POSES.size():
+        update_brow_review()
+        return
+    brow_sliders["L"].set_value_no_signal(BROW_POSES[index][1])
+    brow_sliders["R"].set_value_no_signal(BROW_POSES[index][2])
+    apply_brow(brow_sliders["L"].value,"L")
+    apply_brow(brow_sliders["R"].value,"R")
+    update_brow_review()
+
+func reset_brows()->void:
+    brow_compare.set_pressed_no_signal(false)
+    sliders["brows"].set_value_no_signal(0.)
+    for side in brow_sliders:
+        brow_sliders[side].set_value_no_signal(0.)
+        apply_brow(0.,side)
+    apply(0.,"brows")
+    update_brow_review()
+
 func set_mix(channels: Dictionary) -> void:
+    brow_compare.set_pressed_no_signal(false)
+    for side in brow_sliders:
+        brow_sliders[side].set_value_no_signal(0.)
+        apply_brow(0.,side)
     gaze_slider.set_value_no_signal(0.)
     apply_gaze(0.)
     for id in sliders:
         var value:float=float(channels.get(id,0.))
         sliders[id].set_value_no_signal(value)
         apply(value,id)
+    update_brow_review()
 
 func frame_box() -> AABB:
     return face.global_transform*face.get_aabb() if is_instance_valid(face) else AABB()

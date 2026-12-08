@@ -150,6 +150,13 @@ async def ingest_audio(
     return {"session_id": body.session_id, "transcript": transcript, "state": manager.snapshot().state}
 
 
+def _validate_acoustic_frame(payload: bytes) -> None:
+    if (len(payload) != 6400
+            or any(not math.isfinite(sample) or abs(sample) > 1.25
+                   for (sample,) in struct.iter_unpack("<f", payload))):
+        raise ValueError("Geçersiz Float32 PCM.")
+
+
 @router.post("/sessions/pcm")
 async def ingest_pcm_chunk(
     body: PCMChunkRequest,
@@ -170,6 +177,9 @@ async def ingest_pcm_chunk(
         return {"session_id": body.session_id, "discarded": True}
     try:
         payload = base64.b64decode(body.pcm_base64, validate=True)
+        permits_acoustic = getattr(manager, "permits_pcm_batch", None)
+        if callable(permits_acoustic) and permits_acoustic(body.session_id):
+            _validate_acoustic_frame(payload)
         result = await manager.ingest_pcm(payload, end=body.end)
     except (ValueError, binascii.Error) as exc:
         raise HTTPException(status_code=422, detail="Invalid PCM payload") from exc
@@ -217,10 +227,7 @@ async def ingest_pcm_batch(
             raise ValueError("Akustik paket bir konuşma sınırını aşamaz.")
         frames = tuple((base64.b64decode(frame.pcm_base64, validate=True), frame.end) for frame in body.frames)
         for payload, _ in frames:
-            if (len(payload) != 6400
-                    or any(not math.isfinite(sample) or abs(sample) > 1.25
-                           for (sample,) in struct.iter_unpack("<f", payload))):
-                raise ValueError("Geçersiz Float32 PCM.")
+            _validate_acoustic_frame(payload)
         results = await manager.ingest_pcm_batch(body.session_id, frames)
     except (ValueError, binascii.Error) as exc:
         raise HTTPException(status_code=422, detail="Akustik ses paketi geçersiz.") from exc

@@ -290,9 +290,9 @@ test("only accepted acoustic finals and exact scheduled speech tickets carry loc
     pending.resolve({ transcript: "Merhaba!" });
     await flush();
     assert.deepEqual(turn, [["Merhaba!", true, "acoustic", {
-      quietTailMs: 700, endFrameReceivedAt: 250, finalPcmReceivedAt: 370, workletDeliveryMs: 375,
+      quietTailMs: 700, endFrameReceivedAt: 250, finalPcmDispatchedAt: 250, finalPcmReceivedAt: 370, workletDeliveryMs: 375,
     }]]);
-    assert.equal(ui.requests.some(r => r.body && ["quietTailMs", "endFrame", "workletDeliveryMs"].some(key => key in r.body)),
+    assert.equal(ui.requests.some(r => r.body && ["quietTailMs", "endFrame", "workletDeliveryMs", "finalPcmDispatchedAt"].some(key => key in r.body)),
       false, "sample clock and metrics never travel with audio");
     captureClock.state = "suspended";
     await caseFrame(ui, { wake_detected: true, listening: true });
@@ -405,4 +405,114 @@ test("ordinary PCM transcription session never proactively prepares reply output
     assert.deepEqual(ui.capture(),[1,0,0]);
     await ui.render().stop();
   } finally { ui.dispose(); }
+});
+
+test("acoustic single PCM renews the confirmed lease; ordinary PCM does not add confirmation", async () => {
+  for (const acoustic of [true,false]) {
+    const ui = mountVoice({sherpa:true,acousticConversation:true,echoCancellation:true});
+    try {
+      ui.stream.onopen();
+      if (acoustic) await ui.render().startAcousticConversation();
+      else await ui.render().start("sherpa");
+      assert.equal(ui.render().active,true);
+      await caseFrame(ui,{ wake_detected:false, listening:false },false);
+      const request = ui.requests.find(r=>r.path.endsWith("/pcm"));
+      assert.equal(request.body.confirmed,acoustic ? true : undefined);
+      assert.equal(Buffer.from(request.body.pcm_base64,"base64").length,6400);
+    } finally { ui.dispose(); }
+  }
+});
+
+test("a wake sent before a reply began does not interrupt that new clip or admit its overlapped text", async () => {
+  let now = 100;
+  const heard = [];
+  const ui = mountVoice({sherpa:true,acousticConversation:true,echoCancellation:true,clock:{now:()=>now},
+    onTranscript:(...args)=>{heard.push(args);}});
+  try {
+    ui.stream.onopen();
+    await ui.render().startAcousticConversation();
+    const held = ui.holdPcm();
+    ui.worklets[0].port.onmessage(frame(false));
+    await flush();
+    assert.equal(await ui.render().speak("Yeni başlayan kapsamdaki yanıt."),true);
+    ui.event(ui.speaks()[0].body);
+    ui.buffers[0].scheduled(null);
+    held.resolve({wake_detected:true,listening:true});
+    await flush();
+    assert.equal(ui.requests.filter(r=>r.path.endsWith("/interrupt")).length,0);
+    assert.equal(ui.render().speaking,true);
+    await caseFrame(ui,{transcript:"Yankıyla örtülen kısım."},true);
+    assert.equal(ui.requests.filter(r=>r.body?.discard===true).length,1);
+    assert.deepEqual(heard,[]);
+    ui.buffers[0].resolve();
+    await flush();
+    now += 500;
+    await caseFrame(ui,{wake_detected:true,listening:true});
+    await caseFrame(ui,{transcript:"Şimdi yeni bir tur."},true);
+    assert.deepEqual(heard,[["Şimdi yeni bir tur.",true,"acoustic"]]);
+  } finally { ui.dispose(); }
+});
+
+test("a stale local HTTP final cannot open the writer, dispatch a turn, or keep the mic active", async () => {
+  let now = 100;
+  const heard = [];
+  let opened = 0;
+  const ui = mountVoice({sherpa:true,acousticConversation:true,echoCancellation:true,clock:{now:()=>now},
+    onTranscript:(...args)=>{heard.push(args);},openAddressedComposer:()=>{opened++;return true;}});
+  try {
+    ui.stream.onopen();
+    await ui.render().startAcousticConversation();
+    await caseFrame(ui,{wake_detected:true,listening:true});
+    const held = ui.holdPcm();
+    ui.worklets[0].port.onmessage(frame(true));
+    await flush();
+    now += 1500;
+    held.resolve({transcript:"Sohbeti aç"});
+    await flush();
+    assert.equal(opened,0);
+    assert.deepEqual(heard,[]);
+    assert.equal(ui.render().active,false);
+    assert.equal(ui.capture()[1],1);
+  } finally { ui.dispose(); }
+});
+
+test("owner stop retires the exact Core lease while browser driver cleanup is still pending", async () => {
+  const ui = mountVoice({sherpa:true,acousticConversation:true,echoCancellation:true});
+  const hold = ui.holdCaptureClose();
+  try {
+    ui.stream.onopen();
+    await ui.render().startAcousticConversation();
+    const old = ui.render().sessionId;
+    const completion = ui.render().stop();
+    await flush();
+    assert.deepEqual(ui.capture(),[1,1,1]);
+    assert.match(ui.requests.find(r=>r.method==="DELETE").path,new RegExp(old+"$"));
+    assert.equal(ui.render().active,false);
+    await completion; // Core ACK does not wait for the still-held audio driver.
+    await ui.render().startAcousticConversation();
+    const fresh = ui.render().sessionId;
+    assert.notEqual(fresh,old);
+    hold.resolve();
+    await flush();
+    assert.equal(ui.render().sessionId,fresh);
+    assert.deepEqual(ui.capture(),[2,1,1]);
+  } finally { hold.resolve(); ui.dispose(); }
+});
+
+test("a stale first worklet block after renderer stall is never uploaded, even before a final",async ()=>{
+  for(const [end,pausedClock] of [[false,false],[true,false],[false,true]]){
+    const captureClock={state:pausedClock?"suspended":"running",currentTime:7.0};
+    const ui=mountVoice({captureClock,sherpa:true,acousticConversation:true,echoCancellation:true});
+    try{
+      ui.stream.onopen();
+      await ui.render().startAcousticConversation();
+      const offered=frame(end,end?500:undefined);
+      offered.data.endFrame=1600;
+      ui.worklets[0].port.onmessage(offered);
+      await flush();
+      assert.equal(ui.requests.filter(r=>r.path.endsWith("/pcm")).length,pausedClock?1:0);
+      assert.equal(ui.render().active,pausedClock);
+      assert.equal(ui.capture()[1],pausedClock?0:1);
+    }finally{ui.dispose();}
+  }
 });

@@ -1,4 +1,4 @@
-import { approximateWorkletDeliveryMs, type AcousticReplyCapture } from "./conversationReplyTiming";
+import { measuredWorkletMessageAge, type AcousticReplyCapture } from "./conversationReplyTiming";
 import { createHeadsetConversationInterlock, headsetEndSilenceMs, isHeadsetLoopback, readHeadsetAddressedTurn } from "./headsetConversation";
 import { awaitLocalReplyAcknowledgement } from "./localReplyDispatch";
 import { createReplyAudioDelivery, type ReplyAudioListener } from "./replyAudioDelivery";
@@ -12,7 +12,7 @@ import { conversationCaptureTiming, type ConversationCaptureTiming } from "./con
 import { createSpectrumPublisher } from "./audioSpectrum";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getVoiceReadiness, respondAsAssistant } from "../api/client";
-import { checkedPcmBatch, orderedAcousticPcmTransport, pcmWireFrame, type AcousticPcmFrame, type AcousticPcmResult } from "./acousticPcmTransport";
+import { ACOUSTIC_CAPTURE_DEADLINE_MS, checkedPcmBatch, checkedSinglePcm, orderedAcousticPcmTransport, pcmWireFrame, watchAcousticInput, type AcousticPcmFrame, type AcousticPcmResult } from "./acousticPcmTransport";
 import { normalizeSpeechText } from "./speechPresentation";
 import { OrderedAudioPlayback, type BrowserAudioScheduling } from "./orderedAudioPlayback";
 import { parseOperationalNotice, type OperationalNotice } from "./eventAnnouncements";
@@ -41,6 +41,19 @@ const MAX_REPLY_AUDIO_BASE64_CHARS = 16_000_000;
 const MAX_QUEUED_REPLY_AUDIO_BASE64_CHARS = 24_000_000;
 const MAX_QUEUED_REPLY_AUDIO_PARTS = 12;
 class LocalVoiceStartError extends Error {}
+
+async function retireCoreVoiceSession(id: string): Promise<void> {
+  const close = new AbortController();
+  const timeout = setTimeout(() => close.abort(), 2500);
+  try {
+    await fetch(`${API_BASE}/api/speech/sessions/${encodeURIComponent(id)}`, {
+      method: "DELETE", credentials: "same-origin", signal: close.signal,
+    });
+  } catch {
+    // Capture and output are already retired locally. A missing Core cannot
+    // be allowed to keep either device open.
+  } finally { clearTimeout(timeout); }
+}
 
 const VOICE_EVENTS_UNAVAILABLE = "Ses için yerel olay akışına bağlanılamadı. AURA Çekirdeğinin açık ve aynı sürümde olduğunu kontrol et.";
 const VOICE_EVENTS_INTERRUPTED = "Ses bağlantısı kesildi. Bekleyen sesler iptal edildi; mikrofon oturumu açık.";
@@ -502,9 +515,7 @@ export function useFullDuplexAura(
       const id = createdSessionId;
       createdSessionId = null;
       if (!id) return;
-      void fetch(`${API_BASE}/api/speech/sessions/${encodeURIComponent(id)}`, {
-        method: "DELETE", credentials: "same-origin",
-      }).catch(() => undefined);
+      void retireCoreVoiceSession(id);
     }
     const attempt = { release() {
       stream?.getTracks().forEach(track => track.stop());
@@ -585,7 +596,9 @@ export function useFullDuplexAura(
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       });
       if (!isStarting()) return;
-      if ((confirmedHeadset || acousticConversation) && stream.getAudioTracks?.()[0]?.getSettings?.().echoCancellation !== true) {
+      const microphoneTrack = stream.getAudioTracks?.()[0];
+      const confirmedEchoCancellation = microphoneTrack?.getSettings?.().echoCancellation === true;
+      if ((confirmedHeadset || acousticConversation) && !confirmedEchoCancellation) {
         throw new LocalVoiceStartError("Kulaklık modu için tarayıcının yankı engellemeyi doğrulaması gerekir.");
       }
       // Explicitly require 16 kHz in PCM mode; never mislabel device PCM as 16k.
@@ -598,6 +611,7 @@ export function useFullDuplexAura(
       const analyser = context.createAnalyser();
       analyser.fftSize = 1024;
       source.connect(analyser);
+      let activatePcmWatch: (() => void) | undefined;
       if (pcmMode) {
         if (!context.audioWorklet) {
           throw new LocalVoiceStartError("100 ms’lik PCM akışı için tarayıcıda AudioWorklet desteği gerekiyor.");
@@ -614,21 +628,42 @@ export function useFullDuplexAura(
         pcmGainRef.current = silent;
         const controller = new AbortController();
         pcmAbortRef.current = controller;
-        const echoCancellation = stream.getAudioTracks?.()[0]?.getSettings?.().echoCancellation === true;
+        const echoCancellation = confirmedEchoCancellation;
         let pcmRetired = false;
         let wakeAccepted = false;
         let unsafeWake = false;
         let resetEpoch = acousticCutEpoch.current;
         let lastFrameAt: number | null = null;
         const currentCapture = () => !pcmRetired && sessionIdRef.current === id && pcmModeRef.current;
-        const retire = () => {
+        const retire = (message = "Mikrofon akışı kesildi. Eksik ses gönderilmedi; yeniden başlatabilirsin.") => {
           if (!currentCapture()) return;
           pcmRetired = true;
           // stop() retires the identity and releases tracks before any await.
           void stopCurrentRef.current();
-          setMessage("Mikrofon akışı kesildi. Eksik ses gönderilmedi; yeniden başlatabilirsin.");
+          setMessage(message);
         };
-        const discardTurn = async () => {
+        const microphone = acousticConversation ? microphoneTrack : undefined;
+        const inputLost = () => retire("Mikrofondan veri gelmedi. Ses oturumu kapandı; yeniden başlatabilirsin.");
+        const ended = () => retire("Mikrofon bağlantısı kesildi. AURA artık dinlemiyor.");
+        const watch = acousticConversation
+          ? watchAcousticInput({ now: () => performance.now(), isCurrent: currentCapture, onLoss: inputLost })
+          : undefined;
+        if (watch) {
+          activatePcmWatch = () => {
+            if (microphone?.readyState === "ended") { ended(); return; }
+            microphone?.addEventListener?.("ended", ended, { once: true });
+            watch.begin();
+            // The context is created after provider readiness and permission.
+            // If browser autoplay hasn't resumed it, make the attempt, but
+            // never wait indefinitely or represent silence as speaking input.
+            if (context.state === "suspended") void context.resume?.().catch(() => undefined);
+          };
+          controller.signal.addEventListener("abort", () => {
+            watch.cancel();
+            microphone?.removeEventListener?.("ended", ended);
+          }, { once: true });
+        }
+        const discardTurn = async (belongsToCapture: () => boolean) => {
           wakeAccepted = false;
           unsafeWake = false;
           setWakeDetected(false);
@@ -636,11 +671,11 @@ export function useFullDuplexAura(
           const reply = await postJson<{ session_id: string; discarded: boolean }>(
             "/api/speech/sessions/pcm", { session_id: id, confirmed: true, discard: true }, controller.signal,
           );
-          if (!currentCapture()) return false;
+          if (!belongsToCapture()) return false;
           if (reply.session_id !== id || reply.discarded !== true) { retire(); return false; }
           return true;
         };
-        async function deliverFrame(frame: AcousticPcmFrame, result: AcousticPcmResult) {
+        async function deliverFrame(frame: AcousticPcmFrame, result: AcousticPcmResult, belongsToCapture: () => boolean, dispatchedAt: number) {
           const { possiblePlaybackEcho } = frame;
           if (result.complete !== frame.end) throw new LocalVoiceStartError("Yerel ses paketi eşleşmedi.");
           if (acousticConversation && wakeAccepted && possiblePlaybackEcho) unsafeWake = true;
@@ -648,14 +683,20 @@ export function useFullDuplexAura(
             wakeAccepted = true;
             setWakeDetected(true);
             if (acousticConversation) unsafeWake = unsafeWake || possiblePlaybackEcho || speakingRef.current;
-            if (echoCancellation && speakingRef.current) void interrupt(true, id);
+            // Do not attribute a delayed recognition result to a reply
+            // that started after this frame (or to the next output clip).
+            const matchesPlayingReply = frame.playingReplyAtReceipt !== undefined
+              && frame.playingReplyAtReceipt === playingSpeechRequest.current;
+            if (echoCancellation && speakingRef.current && (!acousticConversation || matchesPlayingReply)) {
+              void interrupt(true, id);
+            }
             setMessage("Uyandırma algılandı. Henüz komut gönderilmedi.");
           }
           if (frame.end) {
             const reviewed = wakeAccepted ? readLocalVoiceTurn(result.transcript) : "";
             if (acousticConversation && wakeAccepted && (unsafeWake || speakingRef.current
               || performance.now() < acousticEchoUntil.current)) {
-              if (await discardTurn()) setMessage("Yanıt sesiyle çakışan sözler gönderilmedi. Bir an duraklayıp Hey AURA de.");
+              if (await discardTurn(belongsToCapture)) setMessage("Yanıt sesiyle çakışan sözler gönderilmedi. Bir an duraklayıp Hey AURA de.");
               return;
             }
             wakeAccepted = !reviewed && result.listening === true && wakeAccepted;
@@ -674,7 +715,7 @@ export function useFullDuplexAura(
               } else {
                 const tail = frame.quietTailMs;
                 const capture = tail === 500 || tail === 700
-                  ? { quietTailMs: tail, endFrameReceivedAt: frame.receivedAt, finalPcmReceivedAt: performance.now(),
+                  ? { quietTailMs: tail, endFrameReceivedAt: frame.receivedAt, finalPcmDispatchedAt: dispatchedAt, finalPcmReceivedAt: performance.now(),
                       ...(frame.workletDeliveryMs === undefined ? {} : { workletDeliveryMs: frame.workletDeliveryMs }),
                     } as AcousticReplyCapture
                   : undefined;
@@ -700,49 +741,73 @@ export function useFullDuplexAura(
         const transport = orderedAcousticPcmTransport({
           maxBatch: acousticConversation && acknowledged.pcm_batch_max === 3 ? 3 : 1,
           now: () => performance.now(), isCurrent: currentCapture, onFault: retire,
-          send: async frames => {
-            if (acousticConversation && resetEpoch !== acousticCutEpoch.current) {
-              resetEpoch = acousticCutEpoch.current;
-              if (!await discardTurn()) return;
-            }
+          send: async (frames, isFresh) => {
             const epoch = frames[0].epoch;
             const belongsToCapture = () => currentCapture()
-              && (!acousticConversation || epoch === acousticCutEpoch.current);
+              && (!acousticConversation || epoch === acousticCutEpoch.current) && isFresh();
+            if (acousticConversation && resetEpoch !== acousticCutEpoch.current) {
+              // An old batch can be in flight as the user requests a cut;
+              // only the first frame from the new epoch may reset the provider.
+              if (!belongsToCapture()) return;
+              resetEpoch = acousticCutEpoch.current;
+              if (!await discardTurn(belongsToCapture)) return;
+            }
             if (!belongsToCapture()) return;
-            const results = frames.length === 1
-              ? [await postJson<AcousticPcmResult>("/api/speech/sessions/pcm",
-                { session_id: id, ...pcmWireFrame(frames[0]) }, controller.signal)]
-              : checkedPcmBatch(await postJson<unknown>("/api/speech/sessions/pcm-batch", {
+            let results: readonly AcousticPcmResult[];
+            const dispatchedAt = performance.now();
+            if (frames.length === 1) {
+              const reply = await postJson<AcousticPcmResult>("/api/speech/sessions/pcm", {
+                session_id: id, ...pcmWireFrame(frames[0]), ...(acousticConversation ? { confirmed: true } : {}),
+              }, controller.signal);
+              if (!belongsToCapture()) return;
+              const checked = acousticConversation ? checkedSinglePcm(reply, id, frames[0]) : reply;
+              if (!checked) throw new LocalVoiceStartError("Yerel akustik paket yanıtı doğrulanamadı.");
+              results = [checked];
+            } else {
+              const reply = await postJson<unknown>("/api/speech/sessions/pcm-batch", {
                 session_id: id, confirmed: true, frames: frames.map(pcmWireFrame),
-              }, controller.signal), id, frames);
-            if (!belongsToCapture()) return;
-            if (!results) throw new LocalVoiceStartError("Yerel akustik paket yanıtı doğrulanamadı.");
+              }, controller.signal);
+              if (!belongsToCapture()) return;
+              const checked = checkedPcmBatch(reply, id, frames);
+              if (!checked) throw new LocalVoiceStartError("Yerel akustik paket yanıtı doğrulanamadı.");
+              results = checked;
+            }
             for (let i = 0; i < results.length; i++) {
               if (!belongsToCapture()) return;
-              await deliverFrame(frames[i], results[i]);
+              await deliverFrame(frames[i], results[i], belongsToCapture, dispatchedAt);
             }
           },
         });
         controller.signal.addEventListener("abort", transport.cancel, { once: true });
-        node.onprocessorerror = retire;
+        node.onprocessorerror = () => retire();
         node.port.onmessage = (event: MessageEvent<{ frames?: ArrayBuffer; end?: boolean; captureFault?: boolean; quietTailMs?: number; endFrame?: unknown }>) => {
           if (!currentCapture()) return;
           const frame = event.data;
           const now = performance.now();
           if (!frame || frame.captureFault || !(frame.frames instanceof ArrayBuffer)
             || frame.frames.byteLength !== 6400 || typeof frame.end !== "boolean"
-            || (lastFrameAt !== null && now - lastFrameAt > 1300)) {
+            || (lastFrameAt !== null && now - lastFrameAt > ACOUSTIC_CAPTURE_DEADLINE_MS)) {
             retire();
             return;
           }
+          const workletDeliveryMs = acousticConversation
+            ? measuredWorkletMessageAge(context.state, context.sampleRate, context.currentTime, frame.endFrame)
+            : undefined;
+          // A queued renderer callback can start after a long browser stall,
+          // including the very first frame. Do not send that PCM to Core.
+          if (workletDeliveryMs !== undefined && workletDeliveryMs >= ACOUSTIC_CAPTURE_DEADLINE_MS) {
+            retire();
+            return;
+          }
+          if (watch && !watch.frame()) return;
           lastFrameAt = now;
           transport.push({
             frames: frame.frames, end: frame.end, quietTailMs: frame.quietTailMs,
-            workletDeliveryMs: acousticConversation && frame.end
-              ? approximateWorkletDeliveryMs(context.state, context.sampleRate, context.currentTime, frame.endFrame)
-              : undefined,
+            workletDeliveryMs,
             receivedAt: now, epoch: acousticCutEpoch.current,
             possiblePlaybackEcho: acousticConversation && (speakingRef.current || now < acousticEchoUntil.current),
+            playingReplyAtReceipt: acousticConversation && speakingRef.current
+              ? playingSpeechRequest.current ?? undefined : undefined,
           });
         };
       }
@@ -960,6 +1025,7 @@ export function useFullDuplexAura(
         frameRef.current = requestAnimationFrame(tick);
       };
       frameRef.current = requestAnimationFrame(tick);
+      activatePcmWatch?.();
     } catch (error) {
       if (isStarting()) {
         const detail = error instanceof LocalVoiceStartError ? error.message
@@ -1041,17 +1107,10 @@ export function useFullDuplexAura(
     speechStartedAtRef.current = null;
     setMessage("Ses oturumu kapandı. Mikrofon bırakıldı.");
     onSpeechStateRef.current?.("idle");
-    await retiredContext?.close().catch(() => undefined);
-    if (id) {
-      try {
-        await fetch(`${API_BASE}/api/speech/sessions/${encodeURIComponent(id)}`, {
-          method: "DELETE",
-          credentials: "same-origin",
-        });
-      } catch {
-        // Local resources are already released even if shutdown notification fails.
-      }
-    }
+    // Native driver cleanup cannot delay Core's exact-session retirement.
+    // The tracks and all references are already synchronously detached above.
+    void retiredContext?.close().catch(() => undefined);
+    if (id) await retireCoreVoiceSession(id);
   }, [stopPlayer, retireOrderedPlayback]);
   stopCurrentRef.current = stop;
 
@@ -1182,9 +1241,7 @@ export function useFullDuplexAura(
     stopPlayer();
     retireOrderedPlayback();
     if (id) {
-      void fetch(`${API_BASE}/api/speech/sessions/${encodeURIComponent(id)}`, {
-        method: "DELETE", credentials: "same-origin",
-      }).catch(() => undefined);
+      void retireCoreVoiceSession(id);
     }
   }, [stopPlayer, retireOrderedPlayback]);
 

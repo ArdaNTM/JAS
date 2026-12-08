@@ -59,6 +59,17 @@ try {
     const gazeOptions=card.getByLabel("Yerel üretim için bakış seçenekleri");
     assert.equal(await gaze.count(),1);
     assert.equal(await gaze.isChecked(),false);
+    const brows=card.getByRole("checkbox",{name:"Düzenlenebilir kaş mimikleri"});
+    const browOptions=card.getByLabel("Yerel üretim için kaş seçenekleri");
+    const sketch=card.getByRole("region",{name:"Kaş mimiği önizlemesi"});
+    const left=sketch.locator("[data-brow-side=left]");
+    const right=sketch.locator("[data-brow-side=right]");
+    assert.equal(await brows.isChecked(),false);
+    await brows.check();
+    await sketch.getByRole("group",{name:"Ekranda sol kaş"}).getByRole("button",{name:"Çatma"}).click();
+    assert.match(await sketch.getByRole("img").getAttribute("aria-label"),/sol çatma, sağ nötr/);
+    await brows.uncheck();
+    assert.equal(await sketch.count(),0);
     const migration=card.getByRole("button",{name:"Ayrıntılı saç planına geçir"});
     await migration.click();
     const prompt=card.getByRole("group",{name:"Sürüm geçişi onayı"});
@@ -141,11 +152,42 @@ try {
     await gaze.check();
     await card.getByLabel("Öykü karakteri",{exact:true}).selectOption("jale");
     assert.equal(await gaze.isChecked(),true);
+    await brows.check();
+    await page.emulateMedia({forcedColors:"active"});
+    await sketch.scrollIntoViewIfNeeded();
+    const leftControl=sketch.getByRole("group",{name:"Ekranda sol kaş"});
+    const rightControl=sketch.getByRole("group",{name:"Ekranda sağ kaş"});
+    const initialPaths=[await left.getAttribute("d"),await right.getAttribute("d")];
+    const leftFurrow=leftControl.getByRole("button",{name:"Çatma"});
+    const rightArch=rightControl.getByRole("button",{name:"Kavis"});
+    await leftFurrow.focus(); await page.keyboard.press("Space");
+    assert.equal(await leftFurrow.getAttribute("aria-pressed"),"true");
+    assert.notEqual(await left.getAttribute("d"),initialPaths[0]);
+    assert.equal(await right.getAttribute("d"),initialPaths[1]);
+    await rightArch.click();
+    assert.notEqual(await right.getAttribute("d"),initialPaths[1]);
+    assert.match(await sketch.getByRole("img").getAttribute("aria-label"),/sol çatma, sağ kavis/);
+    assert.ok((await leftFurrow.boundingBox()).height>=44);
+    assert.ok((await rightArch.boundingBox()).height>=44);
+    assert.equal(await sketch.evaluate(el=>el.clientWidth+1>=el.scrollWidth),true);
+    if(evidence)await sketch.screenshot({path:join(evidence,"kas-mimik-onizleme-"+width+".png")});
+    await sketch.getByRole("button",{name:"İki kaşı nötr göster"}).click();
+    assert.deepEqual([await left.getAttribute("d"),await right.getAttribute("d")],initialPaths);
+    assert.equal(await sketch.getByRole("button",{name:"İki kaşı nötr göster"}).isDisabled(),true);
+    await page.emulateMedia({forcedColors:"none"});
+    await card.getByLabel("Öykü karakteri",{exact:true}).selectOption("ipek");
+    assert.equal(await brows.isChecked(),false);
+    await brows.check();
+    await card.getByLabel("Öykü karakteri",{exact:true}).selectOption("jale");
+    assert.equal(await brows.isChecked(),true);
+    assert.match(await sketch.getByRole("img").getAttribute("aria-label"),/sol nötr, sağ nötr/);
     await review.click();
     await gazeOptions.waitFor();
     assert.equal(await options.inputValue(),"--ayrintili-iris ipek");
     assert.equal(await gazeOptions.inputValue(),"--bakis ipek --bakis jale");
     assert.equal(await gazeOptions.getAttribute("readonly"),"");
+    assert.equal(await browOptions.inputValue(),"--kas-mimigi ipek --kas-mimigi jale");
+    assert.equal(await browOptions.getAttribute("readonly"),"");
     assert.equal(await report.textContent(),originalHash);
     assert.equal(await card.locator('[data-portrait="story"]').textContent(),sha(await readFile(story)));
     const grab=page.waitForEvent("download");
@@ -154,6 +196,17 @@ try {
     assert.equal(dl.suggestedFilename(),"oyku-portreleri.json");
     const bytes=await readFile(await dl.path()), exported=JSON.parse(bytes);
     assert.equal(await report.textContent(),sha(bytes));
+    const nativeOptionsDownload=card.getByRole("button",{name:"Üretim seçeneklerini ayrı indir"});
+    const optionsFileGrab=page.waitForEvent("download");
+    await nativeOptionsDownload.click();
+    const optionsFile=await optionsFileGrab;
+    assert.equal(optionsFile.suggestedFilename(),"portre-uretim-secenekleri.json");
+    const optionBytes=await readFile(await optionsFile.path());
+    assert.equal(await card.locator('[data-portrait="options"]').textContent(),sha(optionBytes));
+    assert.deepEqual(JSON.parse(optionBytes),{
+      surum:1,oyku_sha256:sha(await readFile(story)),portre_sha256:sha(bytes),
+      ayrintili_iris:["ipek"],yatay_bakis:["ipek","jale"],kas_mimigi:["ipek","jale"],
+    });
     assert.equal(exported.surum,2);
     assert.equal(exported.portreler.length,3);
     const jale=exported.portreler.find(item=>item.karakter==="jale");
@@ -163,8 +216,10 @@ try {
     assert.equal(await card.locator(".aura-portrait").evaluate(el=>el.clientWidth+1>=el.scrollWidth),true);
     if(evidence){
       await dl.saveAs(join(evidence,"portre-tarayici-"+width+".json"));
+      await optionsFile.saveAs(join(evidence,"portre-secenekleri-"+width+".json"));
       await writeFile(join(evidence,"iris-secenekleri-"+width+".json"),JSON.stringify((await options.inputValue()).split(" "))+"\n");
       await writeFile(join(evidence,"bakis-secenekleri-"+width+".json"),JSON.stringify((await gazeOptions.inputValue()).split(" "))+"\n");
+      await writeFile(join(evidence,"kas-secenekleri-"+width+".json"),JSON.stringify((await browOptions.inputValue()).split(" "))+"\n");
       await card.getByRole("region",{name:"Seçilen karakterin portresi"}).screenshot({path:join(evidence,"portre-duzenleyici-"+width+".png")});
     }
     await card.getByRole("button",{name:"Bu portreyi taslaktan kaldır",exact:true}).click();
@@ -172,6 +227,7 @@ try {
     await options.waitFor();
     assert.equal(await options.inputValue(),"--ayrintili-iris ipek");
     assert.equal(await gazeOptions.inputValue(),"--bakis ipek");
+    assert.equal(await browOptions.inputValue(),"--kas-mimigi ipek");
     await card.getByRole("button",{name:"Geri al",exact:true}).click();
     assert.equal(await gaze.isChecked(),true);
     assert.equal(await irisChoice.isChecked(),false);
@@ -179,7 +235,9 @@ try {
     assert.equal(await save.isDisabled(),true);
     assert.equal(await options.count(),0);
     assert.equal(await gazeOptions.count(),0);
+    assert.equal(await browOptions.count(),0);
     assert.equal(await report.count(),0);
+    assert.equal(await nativeOptionsDownload.count(),0);
 
     // Reopening exported JSON must not silently restore separately reviewed
     // renderer flags. The previous draft can be restored by explicit undo.
@@ -188,19 +246,25 @@ try {
     await card.getByLabel("Öykü karakteri",{exact:true}).selectOption("ipek");
     assert.equal(await gaze.isChecked(),false);
     assert.equal(await irisChoice.isChecked(),false);
+    assert.equal(await brows.isChecked(),false);
     await card.getByLabel("Öykü karakteri",{exact:true}).selectOption("jale");
     assert.equal(await gaze.isChecked(),false);
+    assert.equal(await brows.isChecked(),false);
+    assert.equal(await sketch.count(),0);
     await review.click();
     await report.waitFor();
     assert.equal(await report.textContent(),originalHash);
+    assert.equal(await nativeOptionsDownload.count(),0);
     assert.equal(await options.count(),0);
     assert.equal(await gazeOptions.count(),0);
+    assert.equal(await browOptions.count(),0);
     await card.getByRole("button",{name:"Geri al",exact:true}).click();
     assert.equal(await gaze.isChecked(),true);
     assert.equal(await save.isDisabled(),true,"an undone flag choice still requires fresh review");
     await review.click();
     await gazeOptions.waitFor();
     assert.equal(await gazeOptions.inputValue(),"--bakis ipek --bakis jale");
+    assert.equal(await browOptions.inputValue(),"--kas-mimigi ipek --kas-mimigi jale");
 
     await card.getByRole("button",{name:"Portre atölyesini kapat"}).click();
     await open.click();

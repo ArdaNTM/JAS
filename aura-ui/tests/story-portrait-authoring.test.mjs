@@ -39,6 +39,16 @@ test("portrait v1 review and explicit v2 migration match the strict Blender inpu
   assert.deepEqual(detailed.bytes,receipt.bytes);
   assert.deepEqual(api.eligibleDetailedIrisActors(old,["ipek"]),[]);
   assert.equal(receipt.gazeOptions,"");
+  assert.equal(receipt.browOptions,"");
+  const legacyBrow=await api.makePortraitReceipt(old,story,storyBytes,[],[],["jale"]);
+  assert.equal(legacyBrow.browOptions,"--kas-mimigi jale");
+  assert.equal(JSON.parse(new TextDecoder().decode(legacyBrow.bytes)).surum,1);
+  const browAndEyes=await api.makePortraitReceipt(draft,story,storyBytes,["ipek"],["jale"],["jale","ipek"]);
+  assert.equal(browAndEyes.browOptions,"--kas-mimigi ipek --kas-mimigi jale");
+  assert.equal(browAndEyes.gazeOptions,"--bakis jale");
+  assert.equal(browAndEyes.irisOptions,"--ayrintili-iris ipek");
+  assert.equal(browAndEyes.planSha,receipt.planSha);
+  assert.deepEqual(browAndEyes.bytes,receipt.bytes);
   const legacyGaze=await api.makePortraitReceipt(old,story,storyBytes,[],["jale"]);
   assert.equal(legacyGaze.irisOptions,"");
   assert.equal(legacyGaze.gazeOptions,"--bakis jale");
@@ -52,6 +62,7 @@ test("portrait v1 review and explicit v2 migration match the strict Blender inpu
   for (const bad of [["ipek","ipek"],["bilinmeyen"],["--ayar"],["ipek\n"],["ipek; echo x"]]) {
     await assert.rejects(api.makePortraitReceipt(draft,story,storyBytes,bad),/düzenlenmiş, farklı Sürüm 2 portreleri/);
     await assert.rejects(api.makePortraitReceipt(draft,story,storyBytes,[],bad),/öyküde düzenlenmiş farklı portreler/);
+    await assert.rejects(api.makePortraitReceipt(draft,story,storyBytes,[],[],bad),/öyküde düzenlenmiş farklı portreler/);
   }
 
   const corrupt=[
@@ -74,4 +85,40 @@ test("portrait v1 review and explicit v2 migration match the strict Blender inpu
   assert.throws(()=>api.decodePortraitPlan(bytesOf('{"surum":2,"\\u0073urum":2}'),story),/yinelenen/);
   assert.throws(()=>api.decodePortraitPlan(new Uint8Array([0xC0,0xAF]).buffer,story),/UTF-8/);
   assert.throws(()=>api.decodePortraitPlan(new ArrayBuffer(api.PORTRAIT_LIMIT+1),story),/boyut/);
+});
+
+test("brow preview draws three distinct left/right mirrored shapes without touching the actual model",async t=>{
+  const server=await createServer({server:{middlewareMode:true,ws:false},appType:"custom"});
+  t.after(()=>server.close());
+  const {browSketchPath,BROW_EXPRESSIONS,PortraitBrowSketch}=await server.ssrLoadModule("/src/components/PortraitBrowSketch.tsx");
+  const {createElement}=await import("react");
+  const {renderToStaticMarkup}=await import("react-dom/server");
+  const coords=path=>path.match(/\d+\.\d+/g).map(Number);
+  for (const style of ["dogal","duz","kemerli"]) {
+    const known=Object.keys(BROW_EXPRESSIONS);
+    for(const side of ["left","right"]) {
+      assert.equal(new Set(known.map(expression=>browSketchPath(style,side,expression))).size,3);
+    }
+    for (const expression of known) {
+      const l=coords(browSketchPath(style,"left",expression)),r=coords(browSketchPath(style,"right",expression));
+      assert.ok(l.length>12&&l.length===r.length&&l.length%2===0);
+      for(let i=0;i<l.length;i+=2){
+        assert.ok(Math.abs((l[i]+r[i])-160)<.001);
+        assert.equal(l[i+1],r[i+1]);
+      }
+    }
+    const n=coords(browSketchPath(style,"left","neutral"));
+    const f=coords(browSketchPath(style,"left","furrow"));
+    const a=coords(browSketchPath(style,"left","arch"));
+    assert.ok(f[1]>n[1]+5,"furrow lowers inner end");
+    assert.equal(f.at(-1),n.at(-1),"furrow leaves outward end");
+    assert.ok(a[7]<n[7]-4,"arch raises middle");
+    assert.notEqual(a.at(-1),n.at(-1));
+  }
+  const markup=renderToStaticMarkup(createElement(PortraitBrowSketch,{style:"kemerli",hair:"#392C29",iris:"#35686B"}));
+  assert.match(markup,/bu bir çizimdir|Bu bir çizimdir/);
+  assert.match(markup,/başlangıç pozu olarak yazılmaz/);
+  assert.match(markup,/Ekranda sol kaş/);
+  assert.match(markup,/Ekranda sağ kaş/);
+  assert.doesNotMatch(markup,/href=| src=|download/);
 });

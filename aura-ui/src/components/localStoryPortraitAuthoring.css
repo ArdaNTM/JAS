@@ -13,3 +13,48 @@
 .aura-portrait-iris-choice input{width:1rem;height:1rem;flex:none}
 #aura-detailed-iris-help,#aura-gaze-help,.aura-portrait-native-options p{font-size:.77rem;line-height:1.55}
 .aura-portrait-native-options textarea{width:100%;min-width:0;box-sizing:border-box;resize:vertical;overflow-wrap:anywhere;background:#18272e;color:#eef8f7;border:1px solid #527b82;border-radius:.35rem;padding:.4rem;font-family:monospace}
+
+#aura-brows-help {font-size:.77rem;line-height:1.55}
+.aura-brow-sketch {
+  display:grid;
+  justify-items:start;
+  gap:.5rem;
+  padding:.65rem;
+  border:.0625rem solid #65908e;
+  border-radius:.6rem;
+  min-width:0;
+}
+.aura-brow-sketch h6,.aura-brow-sketch p {margin:0}
+.aura-brow-sketch p {font-size:.82rem;line-height:1.45}
+.aura-brow-sketch svg {
+  display:block;
+  width:min(100%,14rem);
+  margin-inline:auto;
+  background:#14232a;
+  border-radius:.45rem;
+}
+.aura-brow-sketch-controls {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));
+  gap:.45rem;
+  width:100%;
+}
+.aura-brow-sketch-controls fieldset {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:stretch;
+  gap:.35rem;
+  border:.0625rem solid #638989;
+  border-radius:.35rem;
+  min-width:0;
+  padding:.45rem;
+}
+#root .astral-drawer .aura-brow-sketch button {min-height:max(44px,2.75rem);min-width:44px}
+.aura-brow-sketch [aria-pressed=true] {
+  outline:.13rem solid #aaf2d6;
+  outline-offset:-.2rem;
+  font-weight:700;
+}
+@media (forced-colors:active) {
+  .aura-brow-sketch [aria-pressed=true] {outline-color:Highlight}
+}
