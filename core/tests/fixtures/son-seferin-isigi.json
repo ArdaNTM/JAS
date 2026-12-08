@@ -1,0 +1,146 @@
+{
+  "title": "Son Seferin Işığı",
+  "premise": "Kurgusal Ihlamur İstasyonu’nda gece hattı kapanmadan hemen önce peron, atölye ve çatı üç farklı zaman damgası kaydeder. On kişi aynı geceyi farklı yerlerden gözlemler; oyuncu kayıtları birleştirerek güvenli seferi geri getirir.",
+  "characters": [
+    {
+      "id": "duru",
+      "name": "Duru Akça",
+      "role": "Gece ulaşım planlayıcısı",
+      "location": "avlu",
+      "prop": "tabletlite",
+      "height": 1.68,
+      "shoulders": 0.226,
+      "arms": 0.323,
+      "palette": "turkuaz",
+      "goal": "Kaybolan son seferin zaman damgasını arar."
+    },
+    {
+      "id": "koral",
+      "name": "Koral Dinç",
+      "role": "Telsiz teknisyeni",
+      "location": "atolye",
+      "prop": "telsizcanta",
+      "height": 1.77,
+      "shoulders": 0.264,
+      "arms": 0.353,
+      "palette": "mavi",
+      "goal": "Sinyal döngüsünün başkasına ait olmadığını kanıtlamak ister."
+    },
+    {
+      "id": "ipek",
+      "name": "İpek Solak",
+      "role": "Çatı bahçesi gönüllüsü",
+      "location": "cati",
+      "prop": "saksilik",
+      "height": 1.54,
+      "shoulders": 0.201,
+      "arms": 0.302,
+      "palette": "kil",
+      "goal": "Antenlerin üstündeki ritmik ışığı ilk fark eder."
+    },
+    {
+      "id": "arda",
+      "name": "Arda Güney",
+      "role": "Arşiv görevlisi",
+      "location": "atolye",
+      "prop": "arsivkutusu",
+      "height": 1.81,
+      "shoulders": 0.228,
+      "arms": 0.327,
+      "palette": "kil",
+      "goal": "Arızanın yıllar önceki bir onarım fişiyle bağlantısını kurar."
+    },
+    {
+      "id": "su",
+      "name": "Su Erden",
+      "role": "Akustik tasarımcı",
+      "location": "cati",
+      "prop": "kulaklik",
+      "height": 1.64,
+      "shoulders": 0.215,
+      "arms": 0.306,
+      "palette": "mavi",
+      "goal": "Rüzgârı gerçek uyarı sesinden ayırır."
+    },
+    {
+      "id": "berk",
+      "name": "Berk Ayan",
+      "role": "Sera lojistikçisi",
+      "location": "cati",
+      "prop": "tasima",
+      "height": 1.92,
+      "shoulders": 0.308,
+      "arms": 0.389,
+      "palette": "turkuaz",
+      "goal": "Bozuk asansör yüzünden malzemeyi çatıya elle taşır."
+    },
+    {
+      "id": "jale",
+      "name": "Jale Tan",
+      "role": "Mahalle muhabiri",
+      "location": "avlu",
+      "prop": "kamera",
+      "height": 1.71,
+      "shoulders": 0.233,
+      "arms": 0.318,
+      "palette": "mavi",
+      "goal": "Kayıtların tarihini tanıklıklarla karşılaştırır."
+    },
+    {
+      "id": "mete",
+      "name": "Mete Ulus",
+      "role": "Gece vardiyası güvenlik görevlisi",
+      "location": "avlu",
+      "prop": "elFeneri",
+      "height": 1.88,
+      "shoulders": 0.291,
+      "arms": 0.371,
+      "palette": "kil",
+      "goal": "Kesinti anında kapıları açık tutup güvenli çıkışı gösterir."
+    },
+    {
+      "id": "nil",
+      "name": "Nil Demir",
+      "role": "Komşuluk ağı koordinatörü",
+      "location": "avlu",
+      "prop": "notDefteri",
+      "height": 1.59,
+      "shoulders": 0.199,
+      "arms": 0.292,
+      "palette": "turkuaz",
+      "goal": "Son seferde kimlerin kaldığını tek tek doğrular."
+    },
+    {
+      "id": "ekin",
+      "name": "Ekin Kır",
+      "role": "Genç bakım çırakı",
+      "location": "atolye",
+      "prop": "aletlik",
+      "height": 1.73,
+      "shoulders": 0.244,
+      "arms": 0.347,
+      "palette": "mavi",
+      "goal": "Düzeltmeyi yapmadan önce akıl hocasına ölçümü gösterir."
+    }
+  ],
+  "locations": [
+    {
+      "id": "avlu",
+      "label": "Ihlamur İstasyonu Giriş Avlusu",
+      "kind": "entry",
+      "hook": "Duru ve Jale duyurunun zamanını karşılaştırır; Nil, Mete ile bekleyen yolcuları yönlendirir."
+    },
+    {
+      "id": "atolye",
+      "label": "Sinyal Bakım Atölyesi",
+      "kind": "workshop",
+      "hook": "Koral, Arda ve Ekin bakım fişini ölçüm tezgâhındaki sinyalle eşler."
+    },
+    {
+      "id": "cati",
+      "label": "Belediye Çatı Bahçesi",
+      "kind": "roof",
+      "hook": "İpek, Su ve Berk rüzgâr koşullarında antenin tekrarlayan ışığını bulur."
+    }
+  ]
+}
