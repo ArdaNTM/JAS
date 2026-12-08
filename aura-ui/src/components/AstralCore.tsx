@@ -51,6 +51,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
   const toggle = useRef<HTMLButtonElement>(null);
   const linksID = useId();
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [orbitInViewport, setOrbitInViewport] = useState(true);
   const invalidateFrame = useRef<() => void>(() => {});
   useEffect(() => { invalidateFrame.current(); }, [presence.mode]);
   const calmSetting = useSyncExternalStore(astralCalmSession.subscribe, astralCalmSession.snapshot, () => "system" as const);
@@ -71,10 +72,12 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     if (!element || !ctx) return;
     const reduced = window.matchMedia(REDUCED_MOTION);
     const spectrum = new Float32Array(64);
+    let orbitVisible = true;
+    const paintSuspended = () => document.hidden || !orbitVisible;
     let sampleTime = -Infinity;
     let sampleSource = "";
     const receive = (event: Event) => {
-      if (document.hidden || reduced.matches || wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches)) return;
+      if (paintSuspended() || reduced.matches || wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches)) return;
       const detail = (event as CustomEvent<{ source: string; bands: number[] }>).detail;
       if (!detail || !Array.isArray(detail.bands) || detail.bands.length !== 64) return;
       const speaking = input.current.state === "speaking";
@@ -222,12 +225,12 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     const frames = createAstralFrameScheduler({
       request: callback => requestAnimationFrame(callback),
       cancel: handle => cancelAnimationFrame(handle),
-      hidden: () => document.hidden,
+      hidden: paintSuspended,
       staticFrame: () => reduced.matches || input.current.presence.staticOrbit || wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches),
     }, draw);
     const visibilityChanged = () => {
       previous = 0;
-      if (document.hidden) {
+      if (paintSuspended()) {
         energy = 0;
         spectrum.fill(0);
         sampleTime = -Infinity;
@@ -235,6 +238,15 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
       }
       frames.visibilityChanged();
     };
+    // Observe the canvas, not the controls: an open guide may extend beyond the artwork.
+    const viewportObserver = typeof IntersectionObserver === "undefined" ? undefined
+      : new IntersectionObserver(([entry]) => {
+        if (!entry || entry.isIntersecting === orbitVisible) return;
+        orbitVisible = entry.isIntersecting;
+        setOrbitInViewport(orbitVisible);
+        visibilityChanged();
+      });
+    viewportObserver?.observe(element);
     invalidateFrame.current = frames.invalidate;
     document.addEventListener("visibilitychange", visibilityChanged);
     reduced.addEventListener("change", frames.invalidate);
@@ -244,6 +256,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
       invalidateFrame.current = () => {};
       frames.dispose();
       observer.disconnect();
+      viewportObserver?.disconnect();
       unsubscribe();
       reduced.removeEventListener("change", frames.invalidate);
       document.removeEventListener("visibilitychange", visibilityChanged);
@@ -252,7 +265,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
   }, []);
   return <>
     <div ref={coreRoot} className={"astral-core" + (docked ? " astral-docked" : "")} data-state={state}
-      data-presence={presence.mode} data-crest-open={linksOpen} data-crest-rest={hidden || osReducesMotion || calm}
+      data-presence={presence.mode} data-crest-open={linksOpen} data-crest-visible={orbitInViewport} data-crest-rest={hidden || !orbitInViewport || osReducesMotion || calm}
       onKeyDown={event => {
         if (event.key !== "Escape" || event.nativeEvent.isComposing || !linksOpen) return;
         event.preventDefault();
@@ -266,8 +279,11 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
       <canvas ref={canvas} aria-hidden="true" />
       <div className="astral-nucleus">
         {docked ? <SovereignEmblem /> : <button ref={toggle} type="button" className="crest-toggle"
-          aria-label="AURA kısayolları" aria-expanded={linksOpen} aria-controls={linksID}
-          onClick={() => setSurface(current => current === "closed" ? "links" : "closed")}><SovereignEmblem /></button>}
+          aria-label="AURA kısayolları" aria-describedby={linksID + "-hint"} aria-expanded={linksOpen} aria-controls={linksID}
+          onClick={() => setSurface(current => current === "closed" ? "links" : "closed")}>
+          <SovereignEmblem />
+          <span id={linksID + "-hint"} className="crest-activation-hint">Yazı, ses ayarları ve amblem durumları</span>
+        </button>}
         <div className="crest-label" role="status">{presence.label}{presence.detail ? " · " + presence.detail : ""}</div>
         {!docked && <div className="crest-links" id={linksID} hidden={!linksOpen} role="group" aria-label={surface === "guide" ? "Amblem rehberi" : "AURA kısayolları"}>
           {surface === "guide" ? <AstralSignalGuide current={presence.mode} detail={presence.detail} onBack={returnToLinks} backRef={focusBackButton} /> : linksOpen && <>
