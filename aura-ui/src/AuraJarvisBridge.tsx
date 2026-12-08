@@ -21,7 +21,7 @@ type AuraJarvisBridgeProps = {
   requestId?: number;
   replyIdentity?: string | null;
   onStatus?: (status: ReplyStatus, errorMessage?: string, degraded?: boolean, owner?: string | null) => void;
-  speakThroughSession?: (text: string, onDispatch?: () => void, expectedSessionId?: string, onScheduled?: () => void, onDelivery?: ReplyAudioListener, onPlaybackOutcome?: ReplyPlaybackCallback, onAcknowledged?: () => void) => Promise<boolean>;
+  speakThroughSession?: (text: string, onDispatch?: () => void, expectedSessionId?: string, onScheduled?: () => void, onDelivery?: ReplyAudioListener, onPlaybackOutcome?: ReplyPlaybackCallback, onAcknowledged?: () => void, acousticReplyScope?: string) => Promise<boolean>;
   stopSessionSpeech?: (expectedSessionId?: string) => Promise<void>;
   replyProbe?: ConversationReplyProbe;
   onReplyTiming?: (probe: ConversationReplyProbe, timing: ConversationReplyTiming | null) => void;
@@ -127,7 +127,8 @@ export default function AuraJarvisBridge({
             if (speechEnabled()) replyTiming?.dispatch();
           }, replyProbe?.sessionId ?? speechSessionId ?? undefined, replyProbe?.acousticCapture
             ? () => { if (speechEnabled()) replyTiming?.browserScheduled(); } : undefined, mark, playbackOutcome,
-          firstSegment ? () => { if (speechEnabled()) replyTiming?.confirmSpeech(); } : undefined);
+          firstSegment ? () => { if (speechEnabled()) replyTiming?.confirmSpeech(); } : undefined,
+          replyProbe?.acousticCapture ? replyProbe.replyId : undefined);
           if (!speechEnabled()) { mark("interrupted"); playbackOutcome?.("cut"); return; }
           if (!accepted) throw new Error("Ses oturumu bu yanıtı oynatamadı.");
         } catch (error) {

@@ -120,7 +120,7 @@ export function useFullDuplexAura(
   const speechRequests = useRef(createSpeechRequestTracker());
   const locallyAppliedInterrupts = useRef(createSpeechRequestTracker());
   const delivery = useRef(createReplyAudioDelivery());
-  const speechSchedules = useRef(new Map<string, () => void>());
+  const speechSchedules = useRef(new Map<string, { announce: () => void; acousticReplyScope?: string }>());
   const scopedCutSession = useRef<string | null>(null);
   const latestSpeechRequest = useRef<string | null>(null);
   const playingSpeechRequest = useRef<string | null>(null);
@@ -211,6 +211,7 @@ export function useFullDuplexAura(
   const speak = useCallback(async (
     text: string, onDispatch?: () => void, expectedSessionId?: string, onScheduled?: () => void,
     onDelivery?: ReplyAudioListener, onPlaybackOutcome?: ReplyPlaybackCallback, onAcknowledged?: () => void,
+    acousticReplyScope?: string,
   ): Promise<boolean> => {
     const id = sessionIdRef.current;
     if (!id || !text.trim() || (expectedSessionId && id !== expectedSessionId)) return false;
@@ -237,16 +238,19 @@ export function useFullDuplexAura(
     const scheduling = earlyAdvance ? new Promise<boolean>(resolve => {
       signalScheduled = () => { advanced = true; resolve(true); };
     }) : undefined;
-    if (onScheduled || signalScheduled) {
+    if (onScheduled || signalScheduled || (earlyAdvance && acousticReplyScope)) {
       // Keep exactly the playback eligibility scope and bounded ticket budget.
       const callbacks = speechSchedules.current;
       if (callbacks.size >= 32) {
         const oldest = callbacks.keys().next().value;
         if (oldest) callbacks.delete(oldest);
       }
-      callbacks.set(requestId, () => {
-        onScheduled?.();
-        signalScheduled?.();
+      callbacks.set(requestId, {
+        announce() {
+          onScheduled?.();
+          signalScheduled?.();
+        },
+        acousticReplyScope: earlyAdvance ? acousticReplyScope : undefined,
       });
     }
     function revoke() {
@@ -444,7 +448,7 @@ export function useFullDuplexAura(
         void playback.enqueue(audio, timing => {
           if (!isCurrent()) return;
           setBrowserAudioScheduling(timing);
-          measurement?.();
+          measurement?.announce();
           delivery.current.settle(requestId, "scheduled");
           setDeliveryAudioPreparationMs(timing && Number.isFinite(deliveryPreparation) && deliveryPreparation >= 0
             ? deliveryPreparation : null);
@@ -461,6 +465,7 @@ export function useFullDuplexAura(
             replyContextClaims.current.playbackEnded(requestId);
           },
           inspectLocalPcm: acousticCapture.current,
+          acousticReplyScope: measurement?.acousticReplyScope,
           prefetchNextReply: acousticCapture.current || conversationRef.current }).then(() => {
           release();
           if (!isCurrent()) return;

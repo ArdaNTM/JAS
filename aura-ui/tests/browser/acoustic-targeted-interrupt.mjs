@@ -22,6 +22,8 @@ const wait = async (probe, label) => {
 async function verify(negotiated, mode="interrupt") {
   const testAudioDelivery = mode === "delivery";
   const testSignal = mode === "pcm-signal";
+  const testClock = mode.startsWith("clock-");
+  const actualClockHandoff = testClock && mode !== "clock-legacy";
   const testRejectQueued = mode === "ack-before-schedule";
   const testHandoff = mode === "ack-handoff" || testRejectQueued;
   const firstAckRelease = Promise.withResolvers();
@@ -71,7 +73,8 @@ async function verify(negotiated, mode="interrupt") {
       base = new URL(`http://127.0.0.1:${proxy.address().port}/`);
     }
     context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
-    await installSyntheticAcousticCapture(context,{holdOutputResume:testWarmOutput || testRejectQueued, realWavDecode:testSignal || testHandoff});
+    await installSyntheticAcousticCapture(context,{holdOutputResume:testWarmOutput || testRejectQueued, realWavDecode:testSignal || testHandoff || testClock,
+      offlineTimeline:testClock ? (actualClockHandoff ? "clocked" : "legacy") : undefined});
     const page = await context.newPage();
     page.setDefaultTimeout(6000);
     const errors = [], pcm = [], speeches = [], cuts = [], responseTurns = [], contexts = [], external = [];
@@ -147,7 +150,7 @@ async function verify(negotiated, mode="interrupt") {
           ? "İlk örnek cümle hazır. Okunmayan ikinci ayrıntı: çivit kaynak. "
           : limited ? "İlk cümle tamam. Yarım kalan söz"
           : noSentence ? "Kapanmadan kesilen söz"
-          : (testAudioDelivery || testHandoff) && body.message === "İki bölümlü yanıt."
+          : (testAudioDelivery || testHandoff || testClock) && body.message === "İki bölümlü yanıt."
           ? "İlk bölüm hazır. İkinci bölüm de hazır." : "Peki.";
         const terminal = {done:true,finish_reason:limited || noSentence ? "length" : "stop"};
         return route.fulfill({ status:200, contentType:"application/x-ndjson",
@@ -253,6 +256,74 @@ async function verify(negotiated, mode="interrupt") {
       assert.deepEqual(errors,[]);
       assert.deepEqual(external,[]);
       console.log("PASS acoustic wake authority: older PCM cannot stop new playback, current wake can cut, overlap never enters chat.");
+      return;
+    }
+    if (testClock) {
+      const encoded = polarity => Buffer.from(makeCanonicalPcmWav(300, () => polarity * 1_000)).toString("base64");
+      await turn("İki bölümlü yanıt.");
+      await wait(() => speeches.length === 2, "same live turn has two exact TTS acknowledgments");
+      await ready(speeches[0], encoded(1));
+      await page.waitForFunction(() => window.__voice.clockStarts.length === 1);
+      await ready(speeches[1], encoded(-1));
+      await page.waitForFunction(() => window.__voice.outputDecodes === 2);
+      if (actualClockHandoff) {
+        await page.waitForFunction(() => window.__voice.clockStarts.length === 2);
+      } else {
+        assert.equal(await starts(), 1, "legacy waits for renderer onended even with decoded next buffer");
+      }
+      const firstAt = await page.evaluate(() => window.__voice.clockStarts[0]);
+      const firstEnd = firstAt + .3;
+      const stage = page.locator("details").filter({hasText:"Son ses parçasının tarayıcıdaki hazırlık süreleri"});
+      if (mode === "clock-handoff") {
+        assert.equal(await stage.getByText("Planlanan ses başlangıcına kalan süre (ses saati)", {exact:true}).count(), 1);
+        assert.equal(await stage.getByText("16 ms", {exact:true}).count() >= 1, true,
+          "first scheduling anchor is reported, not counted as physical sound");
+      }
+      if (mode === "clock-cut" || mode === "clock-late-cut") {
+        const late = mode === "clock-late-cut";
+        await page.evaluate(time => window.__voice.setOutputClock(time), late ? firstEnd + .06 : firstAt + .1);
+        if (late) await targetEvent(speeches[0]);
+        else await cutButton.click();
+        await page.waitForFunction(() => window.__voice.stoppedSources === 2);
+        await delay(80);
+        assert.equal(await starts(), 2, "a possibly emitted prefix must not replay");
+        const rendered = await page.evaluate(() => window.__voice.renderTimeline());
+        if (late) assert.ok(rendered.firstNegative >= 0, "offline clip may already have started at this cut");
+        else assert.equal(rendered.firstNegative, -1, "muting/cutting cancels the later future source");
+        assert.deepEqual(errors, []);
+        assert.deepEqual(external, []);
+        console.log(late ? "PASS late predecessor cut: the possibly started successor is not replayed."
+          : "PASS acoustic cut synchronously revokes both current and future offline sources before their second clip.");
+        return;
+      }
+
+      // Mimic a renderer busy for 175 ms after the old output graph ended.
+      // Move only the test clock; the native offline renderer independently
+      // verifies the geometry of the produced waveform on its sample clock.
+      await page.evaluate(time => {
+        window.__voice.setOutputClock(time);
+        window.__voice.outputs[0].onended();
+      }, firstEnd + .175);
+      await page.waitForFunction(() => window.__voice.clockStarts.length === 2);
+      const rendered = await page.evaluate(() => window.__voice.renderTimeline());
+      assert.ok(rendered.lastPositive >= 0 && rendered.firstNegative > rendered.lastPositive);
+      const gapMs = 1_000 * (rendered.firstNegative - rendered.lastPositive - 1) / rendered.sampleRate;
+      if (actualClockHandoff) {
+        assert.ok(gapMs <= 1, `expected no offline inter-clip gap, got ${gapMs} ms`);
+        assert.equal(await starts(), 2, "adopting the scheduled successor never starts a duplicate");
+        const later = stage.getByText("Arayüzün planlanan başlangıca göre devralması", {exact:true});
+        await later.waitFor({state:"attached"});
+        assert.equal(await stage.getByText("175 ms sonra", {exact:true}).count(), 1,
+          "the renderer was late without creating an audio gap");
+        assert.equal(await stage.getByText("Hazır sesi tarayıcıya verme", {exact:true}).count(), 0);
+      } else {
+        assert.ok(gapMs >= 174 && gapMs <= 176, `expected injected renderer gap, got ${gapMs} ms`);
+        assert.equal(await stage.getByText("Planlanan ses başlangıcına kalan süre (ses saati)", {exact:true}).count(), 0);
+      }
+      assert.equal(await page.evaluate(() => window.__voice.captures), 1);
+      assert.deepEqual(errors, []);
+      assert.deepEqual(external, []);
+      console.log(`PASS ${actualClockHandoff ? "sample-clock consecutive reply" : "legacy callback"}: ${gapMs.toFixed(2)} ms actual OFFLINE waveform break; 175 ms renderer callback held. No device or audible claim.`);
       return;
     }
     if (testHandoff) {
@@ -653,7 +724,9 @@ async function verify(negotiated, mode="interrupt") {
   }
 }
 
-if (process.argv.includes("--ack-handoff-only")) {
+if (process.argv.includes("--clock-handoff-only")) {
+  for (const mode of ["clock-legacy", "clock-handoff", "clock-cut", "clock-late-cut"]) await verify(true, mode);
+} else if (process.argv.includes("--ack-handoff-only")) {
   await verify(true, "ack-handoff");
   await verify(false, "ack-handoff");
   await verify(true, "ack-before-schedule");

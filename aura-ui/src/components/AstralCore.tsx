@@ -75,6 +75,30 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
   const disclosure = useRef<HTMLDivElement>(null);
   const label = useRef<HTMLDivElement>(null);
   const hint = useAstralCrestHint(toggle, label, !docked && !linksOpen);
+  useClientLayoutEffect(() => {
+    const core = coreRoot.current;
+    const badge = label.current;
+    if (!core || !badge || docked || typeof ResizeObserver === "undefined") return;
+    let last = 0;
+    const reserve = () => {
+      const instrument = core.getBoundingClientRect();
+      const bounds = badge.getBoundingClientRect();
+      // The offset is measured from the artwork's center, so changing the
+      // center within the stage cannot feed back into the measured reserve.
+      const next = Math.max(0, Math.ceil(bounds.bottom - instrument.top - instrument.height / 2) + 8);
+      if (next === last) return;
+      last = next;
+      core.style.setProperty("--crest-stage-status-reserve", next + "px");
+    };
+    reserve();
+    const observer = new ResizeObserver(reserve);
+    observer.observe(core);
+    observer.observe(badge);
+    return () => {
+      observer.disconnect();
+      core.style.removeProperty("--crest-stage-status-reserve");
+    };
+  }, [docked]);
   function closeLinks() {
     setSurface("closed");
     restoreAstralDisclosureFocus(toggle.current);

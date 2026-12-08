@@ -126,7 +126,7 @@ test("live conversation and current session fence the existing one-request strea
   assert.match(bridge, /streamAssistantResponse[\s\S]+if \(cancelled\) return;\s*reply \+= delta;\s*replyTiming\?\.delta\(delta\)/);
   assert.match(bridge, /replyTiming\?\.cancel\(\);\s*abort\.abort\(\)/);
   assert.match(bridge, /if \(!reply\.trim\(\)\) throw[^\n]*\n\s*if \(!reachedLimit\) replyTiming\?\.completeText\(\);\s*else replyTiming\?\.limitText\(\)/);
-  assert.match(bridge, /const accepted = await speakThroughSession[\s\S]*?mark, playbackOutcome,\s*firstSegment \? \(\) => \{ if \(speechEnabled\(\)\) replyTiming\?\.confirmSpeech\(\); \} : undefined\);[\s\S]*?if \(!speechEnabled\(\)\) \{ mark\("interrupted"\); playbackOutcome\?\.\("cut"\); return; \}\s*if \(!accepted\) throw/);
+  assert.match(bridge, /const accepted = await speakThroughSession[\s\S]*?mark, playbackOutcome,\s*firstSegment \? \(\) => \{ if \(speechEnabled\(\)\) replyTiming\?\.confirmSpeech\(\); \} : undefined,\s*replyProbe\?\.acousticCapture \? replyProbe\.replyId : undefined\);[\s\S]*?if \(!speechEnabled\(\)\) \{ mark\("interrupted"\); playbackOutcome\?\.\("cut"\); return; \}\s*if \(!accepted\) throw/);
   assert.match(bridge, /const firstSegment = !speechDispatched;\s*speechDispatched = true;/);
   assert.match(bridge, /const mute = \(\) => \{\s*muted = true;\s*voiceContext\?\.abandon\("cut"\);\s*speechAbort\.abort\(\);\s*playback\.cancel\(\)/);
   assert.match(voice, /if \(!id \|\| !text.trim\(\) \|\| \(expectedSessionId && id !== expectedSessionId\)\) return false/);

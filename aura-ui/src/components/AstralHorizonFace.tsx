@@ -35,6 +35,5 @@ export default function AstralHorizonFace({identity}:{identity:string}) {
     <path d="M53 93 62 76M55 94 64 77M103 89l-9-13M105 88l-9-13" stroke="var(--crest-texture,#e2f5ee)" strokeWidth=".5" opacity=".35" fill="none" className="crest-material-detail"/>
     <g clipPath={gradient("face-clip")}><path className="crest-sheen crest-material-detail" d="M-25 127 14 29H43L4 127Z" fill={gradient("glint")}/></g>
     <path d={horizonFacePaths.apex} className="crest-crystal crest-horizon-apex"/>
-    <path d="M67 129 72 122H88L93 129 88 136H72Z" fill="var(--crest-label-back,#030b13)" stroke="var(--crest-label-edge,#536a7b)" strokeWidth=".85"/>
   </>;
 }

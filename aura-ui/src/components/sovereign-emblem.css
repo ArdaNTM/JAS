@@ -57,6 +57,11 @@
 }
 
 /* Motion is tied to work, not an idle animation loop. The shaped seal adds a cue beyond color. */
+.crest-inlay-bezel {
+  fill:var(--crest-rim-three,#142a37); stroke:var(--crest-rim-four,#8fa9b2); stroke-width:1; stroke-opacity:.8;
+}
+.crest-inlay-well { fill:#03090f; }
+.crest-inlay-edge { stroke:#def5f4; stroke-width:.58; stroke-opacity:.34; }
 .crest-seal { stroke:var(--crest-accent); }
 .crest-seal > path { display:none; }
 .astral-core[data-presence=idle] .crest-seal-rest,
@@ -191,6 +196,15 @@
 .astral-nucleus .crest-status-detail {
   color:#bed1dc; font:500 .6875rem/1.33 "Segoe UI",sans-serif; letter-spacing:normal;
 }
+/* Quiet compact home keeps the truthful badge above the writing latch even
+   when a larger system font wraps "Çekirdek çevrimdışı" onto several lines. */
+@media (max-width:600px) and (max-height:680px) and (orientation:portrait) {
+  .astral-dashboard[data-quiet-home=true][data-scene-open=false] .astral-core:not(.astral-docked) {
+    top:min(52%, calc(100% - var(--crest-stage-status-reserve, 0px)));
+    transition-property:transform,left;
+  }
+}
+
 /* A short landscape screen can afford a side rail, not a second vertical stack.
    Keep the face centered and give status text a clear, independent reading lane. */
 @media (min-width:470px) and (max-height:390px) and (orientation:landscape) {
@@ -274,5 +288,9 @@
   .crest-contrast-horizon { fill:none; stroke-linecap:round; }
   .crest-contrast-letter { fill:CanvasText; }
   .crest-contrast-inlay { fill:Highlight; }
-  .sovereign-emblem .crest-seal { stroke:CanvasText; forced-color-adjust:none; }
+  .sovereign-emblem .crest-inlay { forced-color-adjust:none; }
+  .crest-inlay-bezel { fill:Canvas; stroke:CanvasText; stroke-width:1.55; stroke-opacity:1; }
+  .crest-inlay-well { fill:Canvas; }
+  .crest-inlay-edge { display:none; }
+  .sovereign-emblem .crest-seal { stroke:CanvasText; }
 }
