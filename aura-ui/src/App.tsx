@@ -6,6 +6,7 @@ import { inspectToyArmBrief, parseToyArmPitch, parseToyArmChoice, resolveToyArmC
 import { ToyArmClarification } from "./components/ToyArmClarification";
 import { parseDecorativeReliefBrief, reliefTitle } from "./components/decorativeReliefBrief";
 import AstralCore from "./components/AstralCore";
+import AstralCaptureStop from "./components/AstralCaptureStop";
 import AstralAtmosphere from "./components/AstralAtmosphere";
 import { astralActivity } from "./spatial/astralActivity";
 import { astralSignals } from "./components/astralSignals";
@@ -1408,9 +1409,7 @@ export default function App() {
           {fullDuplex.conversationActive && (fullDuplex.speaking || visibleSessionState === "processing" || visibleSessionState === "responding") &&
             <button type="button" className="astral-pill" onClick={() => void fullDuplex.interruptAndListen()}>Kes ve dinle</button>}
           {(fullDuplex.active || fullDuplex.starting) &&
-            <button type="button" className="astral-pill" onClick={() => void fullDuplex.stop()}>
-              {fullDuplex.active ? "Mikrofonu kapat" : "Başlatmayı iptal et"}
-            </button>}
+            <AstralCaptureStop active={fullDuplex.active} onStop={() => void fullDuplex.stop()} />}
           <details className="astral-utilities">
             <summary className="astral-pill">Diğer paneller</summary>
             <div className="astral-utility-links" role="group" aria-label="Diğer AURA panelleri">
