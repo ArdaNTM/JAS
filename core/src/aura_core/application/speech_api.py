@@ -174,6 +174,11 @@ async def voice_health(request: Request) -> dict[str, object]:
             "local_conversation_available": (manager is not None
                 and getattr(request.app.state, "local_conversation_available", False) is True
                 and sherpa["enabled"] is False),
+            "local_assistant_stream_configured": getattr(request.app.state, "local_conversation_available", False) is True,
+            # A ready pinned Antalia process cannot have started with a substitute voice.
+            "local_turkish_voice_profile": ("antalia" if provider == "piper"
+                and tts_available is True and turkish_config_validated
+                and os.getenv("AURA_PIPER_VOICE_PROFILE", "").strip().casefold() == "antalia" else None),
             "tts_available": tts_available,
             "tts_readiness": {"provider": provider, "registered": tts_available is True,
                               "turkish_config_validated": turkish_config_validated},
