@@ -20,16 +20,17 @@ test("records real milestones in order and once; invalid or stale events are ign
   now = 350;
   track.delta(" Merhaba");
   track.delta(" dünya ");
-  track.dispatch(); // No complete stream yet.
+  now = 370;
+  track.dispatch(); // Speech may begin before text completes.
   now = 340;
   track.completeText();
-  assert.deepEqual(report, [row(250)]);
+  assert.deepEqual(report, [row(250), row(250, null, 270)]);
   now = 390;
   track.completeText();
   now = 530;
   track.dispatch();
   now = 500;
-  track.confirmSpeech(); // Clock moved backwards.
+  track.confirmSpeech(); // Still after the first actual dispatch, accepted once.
   now = 600;
   track.dispatch();
   track.completeText();
@@ -41,7 +42,7 @@ test("records real milestones in order and once; invalid or stale events are ign
   track.dispatch();
   track.confirmSpeech();
   track.cancel();
-  assert.deepEqual(report, [row(250), row(250, 290), row(250, 290, 430), row(250, 290, 430, 500), null]);
+  assert.deepEqual(report, [row(250), row(250, null, 270), row(250, 290, 270), row(250, 290, 270, 400), null]);
 });
 
 test("production NDJSON receives heartbeat and partial text; production panel labels dispatch honestly", async () => {
@@ -103,7 +104,7 @@ test("live conversation and current session fence the existing one-request strea
   assert.match(bridge, /streamAssistantResponse[\s\S]+if \(cancelled\) return;\s*reply \+= delta;\s*replyTiming\?\.delta\(delta\)/);
   assert.match(bridge, /replyTiming\?\.cancel\(\);\s*abort\.abort\(\)/);
   assert.match(bridge, /if \(!reply\.trim\(\)\) throw[^\n]*\n\s*replyTiming\?\.completeText\(\)/);
-  assert.match(bridge, /const accepted = await speakThroughSession[\s\S]*?if \(muted\) break;\s*if \(!accepted\) throw[^\n]*\n\s*replyTiming\?\.confirmSpeech\(\)/);
+  assert.match(bridge, /const accepted = await speakThroughSession[\s\S]*?if \(!speechEnabled\(\)\) return;\s*if \(!accepted\) throw[^\n]*\n\s*replyTiming\?\.confirmSpeech\(\)/);
   assert.match(bridge, /const mute = \(\) => \{ muted = true; speechAbort\.abort\(\); playback\.cancel\(\)/);
   assert.match(voice, /if \(!id \|\| !text.trim\(\) \|\| \(expectedSessionId && id !== expectedSessionId\)\) return false/);
   assert.match(voice, /const result = await awaitLocalReplyAcknowledgement\([\s\S]*?const dispatch = postJson<[^>]*>\("\/api\/speech\/sessions\/speak"[\s\S]*?onDispatch\?\.\(\);\s*return dispatch;[\s\S]*?return sessionIdRef\.current === id && playbackEpoch\.current === generation/);
