@@ -1,0 +1,280 @@
+"""Batch-build an authored story's reviewed character specs and environment grayboxes.
+
+This tool compiles bounded JSON facts; it neither interprets arbitrary scripts
+nor claims to derive character designs from prose by itself.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import re
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+PALETTES = {"turkuaz", "mavi", "kil"}
+PROPS = {"tabletlite","telsizcanta","saksilik","arsivkutusu","kulaklik","tasima","kamera","elFeneri","notDefteri","aletlik"}
+LAYOUTS = {"entry", "workshop", "roof"}
+TOKEN = re.compile(r"[a-z][a-z0-9-]{0,31}\Z")
+CHAR_KEYS = {"id","name","role","location","prop","height","shoulders","arms","palette","goal"}
+LOCATION_KEYS = {"id","label","kind","hook"}
+
+
+def fields(value, keys):
+    if type(value) is not dict or set(value) != keys:
+        raise ValueError(f"Beklenen alanlar: {', '.join(sorted(keys))}")
+    return value
+
+
+def strict_pairs(pairs):
+    item = {}
+    for key, value in pairs:
+        if key in item:
+            raise ValueError("Girdi yinelenen alan içeriyor.")
+        item[key] = value
+    return item
+
+
+def bound_text(value, size):
+    if type(value) is not str or not 1 <= len(value.strip()) <= size or any(
+        ord(c) < 32 or 0x7F <= ord(c) <= 0x9F for c in value
+    ):
+        raise ValueError("Metin alanı boş, fazla uzun veya denetim karakteri içeriyor.")
+    return value.strip()
+
+
+def get_id(value):
+    if type(value) is not str or not TOKEN.fullmatch(value):
+        raise ValueError("Kimlik küçük Latin harfi, sayı ve kısa çizgiden oluşmalı.")
+    return value
+
+
+def one_of(value, options):
+    if type(value) is not str or value not in options:
+        raise ValueError("Desteklenmeyen görünüm veya mekân tipi.")
+    return value
+
+
+def bound_number(x, low, high):
+    if type(x) not in (float, int) or not math.isfinite(x) or not low <= x <= high:
+        raise ValueError("Karakter ölçüsü güvenli aralık dışında.")
+    return float(x)
+
+
+def parse_story(raw: bytes) -> dict[str, Any]:
+    if not 1 <= len(raw) <= 32_768:
+        raise ValueError("Öykü paketi 32 KiB sınırını aşıyor veya boş.")
+    story = fields(json.loads(raw.decode("utf-8"), object_pairs_hook=strict_pairs),
+                   {"title", "premise", "characters", "locations"})
+    out = {"title": bound_text(story["title"], 80), "premise": bound_text(story["premise"], 480),
+           "locations": [], "characters": []}
+    if type(story["characters"]) is not list or not 1 <= len(story["characters"]) <= 10:
+        raise ValueError("Bir pakette en fazla 10 karakter üretilebilir.")
+    if type(story["locations"]) is not list or not 1 <= len(story["locations"]) <= 3:
+        raise ValueError("Bir pakette en fazla 3 mekân üretilebilir.")
+    location_ids: set[str] = set()
+    for candidate in story["locations"]:
+        x = fields(candidate, LOCATION_KEYS)
+        key = get_id(x["id"])
+        if key in location_ids:
+            raise ValueError("Mekân kimlikleri farklı olmalı.")
+        location_ids.add(key)
+        out["locations"].append({"id": key, "label": bound_text(x["label"], 80),
+                                 "kind": one_of(x["kind"], LAYOUTS), "hook": bound_text(x["hook"], 260)})
+    cast_ids: set[str] = set()
+    for candidate in story["characters"]:
+        x = fields(candidate, CHAR_KEYS)
+        key = get_id(x["id"])
+        if key in cast_ids or get_id(x["location"]) not in location_ids:
+            raise ValueError("Karakter kimliği veya mekân bağlantısı geçersiz.")
+        cast_ids.add(key)
+        out["characters"].append({
+            "id": key, "name": bound_text(x["name"], 52), "role": bound_text(x["role"], 74),
+            "location": get_id(x["location"]), "goal": bound_text(x["goal"], 180),
+            "height": bound_number(x["height"], .8, 2.4), "shoulders": bound_number(x["shoulders"], .18, .33),
+            "arms": bound_number(x["arms"], .26, .42), "palette": one_of(x["palette"], PALETTES),
+            "prop": one_of(x["prop"], PROPS),
+        })
+    if {x["location"] for x in out["characters"]} != location_ids:
+        raise ValueError("Her mekân en az bir karaktere bağlı olmalı.")
+    return out
+
+
+def box(collection, label, center, size, surface):
+    import bmesh
+    import bpy
+    mesh = bpy.data.meshes.new(label)
+    bm = bmesh.new()
+    try:
+        bmesh.ops.create_cube(bm, size=1.)
+        for v in bm.verts:
+            v.co = [p + s * q for p, s, q in zip(center, size, v.co)]
+        bm.to_mesh(mesh)
+    finally:
+        bm.free()
+    mesh.materials.append(surface)
+    obj = bpy.data.objects.new(label, mesh)
+    collection.objects.link(obj)
+    return obj
+
+
+# Fixed reviewed geometry recipes, in metres relative to a character's body,
+# not interpreted from user-controlled scripts or arbitrary URLs.
+ACCESSORIES = {
+    "tabletlite": ("Saha tableti", (.14, .023, .18), "el.R", ((.0, -.015, 0, .108, .008, .132),)),
+    "telsizcanta": ("Telsiz sırt çantası", (.24, .11, .28), "govde", ((-.06, .04, .18, .024, .025, .17),)),
+    "saksilik": ("Tohum çantası", (.17, .11, .17), "el.R", ((0, 0, .08, .10, .09, .035),)),
+    "arsivkutusu": ("Arşiv kutusu", (.23, .12, .15), "el.R", ((0, -.063, 0, .11, .008, .047),)),
+    "kulaklik": ("Akustik kulaklık", (.18, .026, .024), "bas", ((-.092, 0, -.042, .038, .04, .086),(.092, 0, -.042, .038, .04, .086))),
+    "tasima": ("Taşıma kutusu", (.28, .19, .19), "el.R", ((0, 0, .12, .18, .05, .043),)),
+    "kamera": ("Kayıt makinesi", (.17, .10, .105), "el.R", ((0, -.08, .01, .073, .09, .069),(0, .0, .068, .075, .05, .033))),
+    "elFeneri": ("El feneri", (.065, .20, .07), "el.R", ((0, -.105, 0, .098, .035, .09),)),
+    "notDefteri": ("Saha defteri", (.12, .029, .19), "el.R", ((0, -.018, -.057, .118, .01, .018),)),
+    "aletlik": ("Düzenleme aletliği", (.26, .103, .105), "kok", ((-.065, -.055, 0, .04, .012, .09),(0, -.055, 0, .04, .012, .09),(.065, -.055, 0, .04, .012, .09))),
+}
+
+
+def add_accessory(asset, collection, rig):
+    from create_deformable_character_blender import material
+    label, dimensions, bone_name, details = ACCESSORIES[asset["prop"]]
+    bone = rig.data.bones[bone_name]
+    p = bone.head_local.lerp(bone.tail_local, .6)
+    p.y += -.075 if bone_name != "govde" else .102
+    if bone_name == "bas":
+        p.z += .01
+    base = material(f"{label} · ana", (.10, .123, .17, 1.))
+    highlight = material(f"{label} · ayrıntı", (.55, .28, .08, 1.))
+    objects = [box(collection, label, p, dimensions, base)]
+    for idx, (x, y, z, a, b, c) in enumerate(details, 1):
+        objects.append(box(collection, f"{label} ayrıntı {idx}", (p.x + x, p.y + y, p.z + z), (a, b, c), highlight))
+    for obj in objects:
+        obj.parent = rig
+        modifier = obj.modifiers.new("Aksesuar kemiği", "ARMATURE")
+        modifier.object = rig
+        vg = obj.vertex_groups.new(name=bone_name)
+        vg.add(list(range(len(obj.data.vertices))), 1., "REPLACE")
+        obj["aura_accessory_id"] = asset["prop"]
+
+
+def export_gltf(filepath):
+    import bpy
+    bpy.ops.export_scene.gltf(filepath=str(filepath), export_format="GLB", use_selection=True,
+                              export_animations=True, export_animation_mode="ACTIONS", export_extras=True)
+
+
+def save_character(asset, target):
+    import bpy
+    from create_deformable_character_blender import generate
+    scene, content, rig = generate(SimpleNamespace(**asset))
+    rig["aura_story_id"] = asset["id"]
+    rig["aura_location_id"] = asset["location"]
+    rig["aura_character_name"] = asset["name"]
+    rig["aura_story_role"] = asset["role"]
+    add_accessory(asset, content, rig)
+    bpy.ops.wm.save_as_mainfile(filepath=str(target.with_suffix(".blend")))
+    bpy.ops.object.select_all(action="DESELECT")
+    for item in content.objects:
+        item.select_set(True)
+    bpy.context.view_layer.objects.active = rig
+    export_gltf(target.with_suffix(".glb"))
+
+
+# Each reviewed layout is a distinct editable graybox (not a finished level).
+# box tuples: label, position in metres, width/depth/height, material category.
+ENVIRONMENT = {
+    "entry": [
+        ("Peron döşemesi", (0,0,.05), (10,6,.10), 0), ("Arka duvar", (0,2.9,1.55), (10,.20,3.1), 0),
+        ("Duyuru panosu", (-.9,2.72,2.0), (2.3,.18,.88), 1), ("Giriş sütunu sol", (-3,-.75,1.35), (.32,.35,2.7), 2),
+        ("Giriş sütunu sağ", (3,-.75,1.35), (.32,.35,2.7), 2), ("Bank", (2.5,1.4,.49), (2.3,.62,.20), 2),
+        ("Peron şeridi", (0,-2.54,.11), (9.5,.18,.05), 1),
+    ],
+    "workshop": [
+        ("Atölye döşemesi", (0,0,.05), (7.5,5,.10), 0), ("Arka panel", (0,2.4,1.45), (7.5,.20,2.9), 0),
+        ("Sinyal tezgâhı", (-1.4,.5,.58), (2.0,1.0,1.04), 2), ("Test göstergesi", (-1.4,.7,1.49), (.82,.26,.48), 1),
+        ("Bakım rafı", (2.15,1.75,.95), (1.66,.57,1.8), 2), ("Çekmece", (2.15,1.36,.73), (1.35,.26,.29), 1),
+    ],
+    "roof": [
+        ("Çatı döşemesi", (0,0,.05), (8.0,7.0,.10), 0), ("Parapet", (0,3.4,.65), (8,.20,1.30), 0),
+        ("Sera yatağı sol", (-2.1,.4,.40), (2.1,1.21,.70), 2), ("Sera yatağı sağ", (2.1,.4,.40), (2.1,1.21,.70), 2),
+        ("Anten direği", (0,2.4,1.53), (.15,.15,2.96), 1), ("Anten kolu", (0,2.4,2.65), (1.62,.16,.17), 1),
+        ("Gözlem kutusu", (-1.30,1.5,.545), (.46,.4,.99), 2),
+    ],
+}
+
+
+def save_layout(location, cast, target):
+    import bpy
+    from create_deformable_character_blender import material
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    scene.unit_settings.system = "METRIC"
+    col = bpy.data.collections.new(location["label"])
+    scene.collection.children.link(col)
+    surfaces = [material(label, color) for label, color in [
+        ("Yapı", (.10,.14,.18,1)), ("Etkileşim işareti", (.58,.31,.10,1)), ("Donatı", (.10,.24,.25,1)),
+    ]]
+    GROUP = bpy.data.objects.new(location["label"], None)
+    GROUP["aura_location_id"] = location["id"]
+    col.objects.link(GROUP)
+    for label, xyz, size, shade in ENVIRONMENT[location["kind"]]:
+        mesh = box(col, label, xyz, size, surfaces[shade])
+        mesh.parent = GROUP
+    for index, person in enumerate(cast):
+        x = bpy.data.objects.new(f'{person["name"]} başlangıcı', None)
+        x.empty_display_type = "ARROWS"
+        x.location = (index * .9 - 1.35, -1.3, .12)
+        x["aura_character_id"] = person["id"]
+        x.parent = GROUP
+        col.objects.link(x)
+    for obj in col.objects:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = GROUP
+    bpy.ops.wm.save_as_mainfile(filepath=str(target.with_suffix(".blend")))
+    export_gltf(target.with_suffix(".glb"))
+
+
+def record(out, stem):
+    records = {}
+    for ext in (".blend", ".glb"):
+        p = out / (stem + ext)
+        with p.open("rb") as reader:
+            digest = hashlib.file_digest(reader, "sha256").hexdigest()
+        records[ext[1:]] = {"file": p.name, "bytes": p.stat().st_size, "sha256": digest}
+    return records
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description="Onaya alınmış yerel öykü planından düzenlenebilir GLB/.blend paketi çıkar.")
+    parser.add_argument("--brief", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    cfg = parser.parse_args(argv)
+    with cfg.brief.open("rb") as source:
+        raw = source.read(32_769)
+    plan = parse_story(raw)
+    root = cfg.output.resolve()
+    root.mkdir(exist_ok=False)
+    manifest = {
+        "title": plan["title"], "premise": plan["premise"], "brief_sha256": hashlib.sha256(raw).hexdigest(),
+        "mode": "parametric-game-blockout", "organic_generation": False, "external_upload": False,
+        "characters": [], "locations": [],
+    }
+    for asset in plan["characters"]:
+        stem = "karakter-" + asset["id"]
+        save_character(asset, root / stem)
+        manifest["characters"].append({**asset, "files": record(root, stem)})
+    for location in plan["locations"]:
+        stem = "mekan-" + location["id"]
+        cast = [c for c in plan["characters"] if c["location"] == location["id"]]
+        save_layout(location, cast, root / stem)
+        manifest["locations"].append({**location, "cast_ids": [x["id"] for x in cast], "files": record(root, stem)})
+    (root / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+

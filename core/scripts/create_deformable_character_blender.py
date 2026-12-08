@@ -1,0 +1,302 @@
+"""Offline, deterministic rigged-character production fixture for Blender 4.x.
+
+Usage from a trusted local checkout:
+blender -b -t 2 --factory-startup --disable-autoexec --python-exit-code 1 \
+  --python core/scripts/create_deformable_character_blender.py -- --output NEW_DIRECTORY
+Only fixed geometry and numeric parameters are handled. No external assets,
+scene imports, arbitrary scripts, network or persistent Blender listener.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from pathlib import Path
+import sys
+
+import bmesh
+import bpy
+from mathutils import Vector
+
+PALETTES = {
+    "turkuaz": ((.018, .24, .23, 1.), (.57, .27, .11, 1.)),
+    "mavi": ((.035, .12, .39, 1.), (.57, .64, .75, 1.)),
+    "kil": ((.33, .10, .055, 1.), (.62, .35, .16, 1.)),
+}
+
+
+def bounded(minimum, maximum):
+    def parse(raw):
+        result = float(raw)
+        if not math.isfinite(result) or not minimum <= result <= maximum:
+            raise argparse.ArgumentTypeError(f"Değer {minimum}–{maximum} aralığında olmalı.")
+        return result
+    return parse
+
+
+def arguments(argv):
+    parser = argparse.ArgumentParser(description="Düzenlenebilir, ağırlıklı bir karakter önizlemesi oluştur.")
+    parser.add_argument("--output", required=True, type=Path, help="Oluşturulacak yeni çıktı klasörü")
+    parser.add_argument("--height", type=bounded(.8, 2.4), default=1.7)
+    parser.add_argument("--shoulders", type=bounded(.18, .33), default=.235)
+    parser.add_argument("--arms", type=bounded(.26, .42), default=.325)
+    parser.add_argument("--palette", choices=tuple(PALETTES), default="turkuaz")
+    parser.add_argument("--render", action="store_true", help="Ayrıca düşük çözünürlüklü CPU Cycles önizlemesi al")
+    return parser.parse_args(argv)
+
+
+def material(name, color, *, sss=0.):
+    m = bpy.data.materials.new(name)
+    m.diffuse_color = color
+    m.use_nodes = True
+    node = m.node_tree.nodes.get("Principled BSDF")
+    node.inputs["Base Color"].default_value = color
+    node.inputs["Roughness"].default_value = .48
+    node.inputs["Metallic"].default_value = .08 if not sss else 0.
+    node.inputs["Subsurface Weight"].default_value = sss
+    node.inputs["Subsurface Radius"].default_value = (1., .40, .19)
+    node.inputs["Subsurface Scale"].default_value = .011
+    return m
+
+
+def generate(cfg):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    scene.unit_settings.system = "METRIC"
+    character = bpy.data.collections.new("AURA · Düzenlenebilir karakter")
+    scene.collection.children.link(character)
+    studio = bpy.data.collections.new("AURA · Işık ve kamera")
+    scene.collection.children.link(studio)
+    outer, clay = PALETTES[cfg.palette]
+    outfit = material("Mat kumaş", outer)
+    skin = material("Yüzey · SSS", clay, sss=.16)
+    trim = material("Koyu eklem detayı", (.016, .023, .03, 1.))
+    h = cfg.height
+    sh = cfg.shoulders * h / 2
+    arm = cfg.arms * h
+    hip_x = .058 * h
+    arm_z = .758 * h
+    hip_z = .475 * h
+    knee_z = .246 * h
+    ankle_z = .046 * h
+    definitions = [
+        ("kok", None, (0, 0, .46 * h), (0, 0, .53 * h)),
+        ("govde", "kok", (0, 0, .53 * h), (0, 0, .76 * h)),
+        ("boyun", "govde", (0, 0, .76 * h), (0, 0, .85 * h)),
+        ("bas", "boyun", (0, 0, .85 * h), (0, 0, .99 * h)),
+    ]
+    segment_geometry = []
+    for side, direction in (("R", 1), ("L", -1)):
+        shoulder, elbow, wrist = ((direction * sh, 0, z) for z in (arm_z, arm_z - .49 * arm, arm_z - .89 * arm))
+        thigh, knee, ankle = ((direction * hip_x, 0, z) for z in (hip_z, knee_z, ankle_z))
+        definitions.extend([
+            (f"ustKol.{side}", "govde", shoulder, elbow),
+            (f"onKol.{side}", f"ustKol.{side}", elbow, wrist),
+            (f"el.{side}", f"onKol.{side}", wrist, (direction * sh, 0, wrist[2] - .11 * arm)),
+            (f"ustBacak.{side}", "kok", thigh, knee),
+            (f"altBacak.{side}", f"ustBacak.{side}", knee, ankle),
+            (f"ayak.{side}", f"altBacak.{side}", ankle, (direction * hip_x, -.08 * h, .027 * h)),
+        ])
+        segment_geometry.extend([
+            (f"Kol.{side}", shoulder, elbow, wrist, .037 * h, f"ustKol.{side}", f"onKol.{side}"),
+            (f"Bacak.{side}", thigh, knee, ankle, .052 * h, f"ustBacak.{side}", f"altBacak.{side}"),
+        ])
+    rig_data = bpy.data.armatures.new("Düzenlenebilir kemikler")
+    rig = bpy.data.objects.new("AURA karakter iskeleti", rig_data)
+    rig["aura_role"] = "character-rig"
+    rig.show_in_front = True
+    character.objects.link(rig)
+    bpy.context.view_layer.objects.active = rig
+    rig.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    for name, parent, head, tail in definitions:
+        bone = rig_data.edit_bones.new(name)
+        bone.head, bone.tail = head, tail
+        if parent:
+            bone.parent = rig_data.edit_bones[parent]
+            bone.use_connect = (bone.head - bone.parent.tail).length < 1e-8
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    def bind(obj, assignments, mat):
+        character.objects.link(obj)
+        obj.parent = rig
+        deform = obj.modifiers.new("İskelet deformasyonu", "ARMATURE")
+        deform.object = rig
+        deform.use_deform_preserve_volume = False  # GLB export uses linear blend weights.
+        obj.data.materials.append(mat)
+        slots = {}
+        for idx, weights in enumerate(assignments):
+            for name, weight in weights.items():
+                if weight <= 0:
+                    continue
+                if name not in slots:
+                    slots[name] = obj.vertex_groups.new(name=name)
+                slots[name].add([idx], weight, "REPLACE")
+        for polygon in obj.data.polygons:
+            polygon.use_smooth = len(polygon.vertices) <= 4
+        obj["aura_role"] = "character-mesh"
+        return obj
+
+    def ellipsoid(label, centre, scale, joint, mat):
+        mesh = bpy.data.meshes.new(label)
+        bm = bmesh.new()
+        try:
+            bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=16, radius=1.)
+            for v in bm.verts:
+                v.co = Vector([x + s * y for x, s, y in zip(centre, scale, v.co)])
+            bm.to_mesh(mesh)
+        finally:
+            bm.free()
+        mesh.update()
+        return bind(bpy.data.objects.new(label, mesh), [{joint: 1.}] * len(mesh.vertices), mat)
+
+    for label, z, scale, joint, mat in [
+        ("Kalça", .52, (.101, .062, .063), "kok", outfit),
+        ("Gövde", .652, (cfg.shoulders * .50, .075, .137), "govde", outfit),
+        ("Boyun", .825, (.036, .033, .048), "boyun", trim),
+        ("Yüz", .922, (.061, .053, .078), "bas", skin),
+    ]:
+        ellipsoid(label, (0, 0, z * h), tuple(s * h for s in scale), joint, mat)
+    for side, direction in (("R", 1), ("L", -1)):
+        wrist_z = arm_z - .89 * arm
+        ellipsoid(f"El.{side}", (direction * sh, 0., wrist_z - .035 * arm),
+                  (.025 * h, .021 * h, .10 * arm), f"el.{side}", skin)
+        ellipsoid(f"Ayak.{side}", (direction * hip_x, -.027 * h, .033 * h),
+                  (.044 * h, .082 * h, .033 * h), f"ayak.{side}", trim)
+        ellipsoid(f"Göz.{side}", (.024 * h * direction, -.046 * h, .935 * h),
+                  (.010 * h, .008 * h, .009 * h), "bas", trim)
+
+    def continuous_sleeve(label, start, pivot, finish, radius, top, bottom):
+        start_z, mid_z, end_z = start[2], pivot[2], finish[2]
+        zone = .15 * (start_z - end_z)
+        rings = (start_z, start_z - zone, mid_z + zone, mid_z + .5 * zone,
+                 mid_z, mid_z - .5 * zone, mid_z - zone, end_z + zone, end_z)
+        radial = 20
+        vertices, faces, weights = [], [], []
+        for index, z in enumerate(rings):
+            r = radius * (.70 if index == len(rings) - 1 else .84 if index in {0, len(rings) - 2} else 1.)
+            w = min(1., max(0., .5 + (mid_z - z) / (2 * zone)))
+            for i in range(radial):
+                angle = 2 * math.pi * i / radial
+                vertices.append((start[0] + r * math.cos(angle), start[1] + .91 * r * math.sin(angle), z))
+                weights.append({top: 1. - w, bottom: w})
+        for ring in range(len(rings) - 1):
+            for i in range(radial):
+                a = ring * radial + i
+                b = ring * radial + (i + 1) % radial
+                faces.append((a, a + radial, b + radial, b))
+        top_cap = len(vertices)
+        vertices.append((start[0], start[1], start_z))
+        weights.append({top: 1.})
+        bottom_cap = len(vertices)
+        vertices.append((finish[0], finish[1], end_z))
+        weights.append({bottom: 1.})
+        for i in range(radial):
+            other = (i + 1) % radial
+            offset = (len(rings) - 1) * radial
+            faces.extend(((top_cap, i, other), (bottom_cap, offset + other, offset + i)))
+        mesh = bpy.data.meshes.new(label)
+        mesh.from_pydata(vertices, [], faces)
+        mesh.update()
+        obj = bind(bpy.data.objects.new(label, mesh), weights, outfit)
+        obj["aura_deform_region"] = True
+
+    for values in segment_geometry:
+        continuous_sleeve(*values)
+
+    scene.render.fps = 24
+    rig.animation_data_create()
+
+    def action(label, frames, curves):
+        timeline = bpy.data.actions.new(label)
+        rig.animation_data.action = timeline
+        timeline.use_fake_user = True
+        for joint, eulers in curves.items():
+            bone = rig.pose.bones[joint]
+            bone.rotation_mode = "XYZ"
+            for frame, euler in zip(frames, eulers):
+                bone.rotation_euler = tuple(math.radians(angle) for angle in euler)
+                bone.keyframe_insert(data_path="rotation_euler", frame=frame, group=joint)
+            bone.rotation_euler = (0., 0., 0.)
+        return timeline
+
+    still = (0., 0., 0.)
+    wave = action("Selamlama", (1, 12, 19, 26, 34, 43), {
+        "ustKol.R": (still, (0, 0, 133), (0, 0, 133), (0, 0, 133), (0, 0, 133), still),
+        "onKol.R": (still, (0, 0, 38), (0, 0, -32), (0, 0, 38), (0, 0, -32), still),
+    })
+    action("Bekleme", (1, 23, 49), {"govde": (still, (2, 0, -2), still), "bas": (still, (-2, 0, 2), still)})
+    action("Adım", (1, 13, 25, 37, 49), {
+        "ustBacak.R": (still, (22, 0, 0), still, (-20, 0, 0), still),
+        "altBacak.R": (still, (-44, 0, 0), still, (-8, 0, 0), still),
+        "ustBacak.L": (still, (-20, 0, 0), still, (22, 0, 0), still),
+        "altBacak.L": (still, (-8, 0, 0), still, (-44, 0, 0), still),
+    })
+    rig.animation_data.action = wave
+    scene.frame_start, scene.frame_end = 1, 49
+
+    def track(obj, target):
+        obj.rotation_euler = (Vector(target) - obj.location).to_track_quat("-Z", "Y").to_euler()
+
+    for name, loc, energy, rgb, size in [
+        ("Ana ışık", (2.3, -3., 3.3), 350, (1., .78, .62), 2.),
+        ("Dolgu ışığı", (-2.0, -2.4, 1.9), 180, (.56, .78, 1.), 2.4),
+        ("Kenar ışığı", (-1.2, 2.2, 2.7), 410, (.50, .89, 1.), 1.4),
+    ]:
+        data = bpy.data.lights.new(name, "AREA")
+        data.energy, data.color, data.shape, data.size = energy, rgb, "DISK", size
+        obj = bpy.data.objects.new(name, data)
+        studio.objects.link(obj)
+        obj.location = loc
+        track(obj, (0, 0, h * .59))
+    c = bpy.data.cameras.new("Portre kamerası")
+    obj = bpy.data.objects.new(c.name, c)
+    studio.objects.link(obj)
+    obj.location = (1.35 * h, -2.6 * h, 1.08 * h)
+    c.lens = 51
+    track(obj, (0, 0, h * .51))
+    scene.camera = obj
+    scene.world = bpy.data.worlds.new("Stüdyo ortamı")
+    scene.world.use_nodes = True
+    scene.world.node_tree.nodes["Background"].inputs[0].default_value = (.027, .036, .048, 1)
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = 16
+    scene.cycles.use_denoising = False  # CPU portability for builds without OpenImageDenoise.
+    scene.render.resolution_x, scene.render.resolution_y = 480, 540
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.frame_set(1)
+
+    return scene, character, rig
+
+
+def main(argv):
+    cfg = arguments(argv)
+    scene, character, rig = generate(cfg)
+    out = cfg.output.resolve()
+    out.mkdir(exist_ok=False)  # No overwriting a prior export directory.
+    path_glb, path_blend = out / "aura-karakter.glb", out / "aura-karakter.blend"
+    bpy.ops.wm.save_as_mainfile(filepath=str(path_blend))
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in character.objects:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.export_scene.gltf(filepath=str(path_glb), export_format="GLB", use_selection=True,
+                              export_animations=True, export_animation_mode="ACTIONS", export_extras=True)
+    if cfg.render:
+        scene.frame_set(19)
+        scene.render.filepath = str(out / "aura-karakter.png")
+        bpy.ops.render.render(write_still=True)
+    manifest = {
+        "iş_akışı": "yerel-ağırlıklı-karakter-önizlemesi",
+        "boy_m": cfg.height, "omuz_oranı": cfg.shoulders, "kol_oranı": cfg.arms, "palet": cfg.palette,
+        "düzenlenebilir_kemik": len(rig.data.bones), "animasyonlar": ["Selamlama", "Bekleme", "Adım"],
+        "harici_kaynak": False, "organik_otomatik_rig": False, "sss_glb_dosyasında_doğrulandı": False,
+    }
+    (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+

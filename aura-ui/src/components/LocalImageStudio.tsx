@@ -10,6 +10,7 @@ import LocalStackedShelf from "./LocalStackedShelf";
 import LocalPrimitivePlan from "./LocalPrimitivePlan";
 import LocalWindowPreview from "./LocalWindowPreview";
 import LocalGlbPreview from "./LocalGlbPreview";
+import LocalSkinnedCharacterPreview from "./LocalSkinnedCharacterPreview";
 import LocalContourPlate from "./LocalContourPlate";
 import LocalPerforatedPlate from "./LocalPerforatedPlate";
 import OfflinePhotoStudio from "./OfflinePhotoStudio";
@@ -42,6 +43,7 @@ export default function LocalImageStudio({ shelfVoiceInput, onShelfVoiceInputUse
     <LocalPerforatedPlate blocked={plan.blocked} />
     <LocalWindowPreview />
     <LocalGlbPreview blocked={plan.blocked} />
+    <LocalSkinnedCharacterPreview blocked={plan.blocked} />
     <OfflinePhotoStudio />
     <LocalOrthographicEnvelope />
     <LocalSilhouetteVolume />
