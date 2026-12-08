@@ -14,6 +14,8 @@ import math
 from pathlib import Path
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 import bmesh
 import bpy
 from mathutils import Vector
@@ -41,6 +43,8 @@ def arguments(argv):
     parser.add_argument("--shoulders", type=bounded(.18, .33), default=.235)
     parser.add_argument("--arms", type=bounded(.26, .42), default=.325)
     parser.add_argument("--palette", choices=tuple(PALETTES), default="turkuaz")
+    parser.add_argument("--portrait", choices=("oval", "köşeli", "ince"),
+                        help="İsteğe bağlı, ayrı düzenlenebilir yüz ve saç profili")
     parser.add_argument("--render", action="store_true", help="Ayrıca düşük çözünürlüklü CPU Cycles önizlemesi al")
     return parser.parse_args(argv)
 
@@ -171,23 +175,30 @@ def generate(cfg):
         zone = .15 * (start_z - end_z)
         rings = (start_z, start_z - zone, mid_z + zone, mid_z + .5 * zone,
                  mid_z, mid_z - .5 * zone, mid_z - zone, end_z + zone, end_z)
+        # Extend only the new portrait shoulder into the jacket and anchor its
+        # first rings to the chest, instead of orbiting an isolated sleeve cap.
+        anchored = label.startswith("Kol.") and getattr(cfg, "portrait", None)
+        if anchored:
+            rings = (start_z + .027*h, start_z + .013*h, start_z, start_z - .018*h, *rings[1:])
         radial = 20
         vertices, faces, weights = [], [], []
         for index, z in enumerate(rings):
             r = radius * (.70 if index == len(rings) - 1 else .84 if index in {0, len(rings) - 2} else 1.)
             w = min(1., max(0., .5 + (mid_z - z) / (2 * zone)))
+            chest = (1., .82, .56, .22)[index] if anchored and index < 4 else 0.
+            cx = start[0] * (1.-.30*chest)
             for i in range(radial):
                 angle = 2 * math.pi * i / radial
-                vertices.append((start[0] + r * math.cos(angle), start[1] + .91 * r * math.sin(angle), z))
-                weights.append({top: 1. - w, bottom: w})
+                vertices.append((cx + r * math.cos(angle), start[1] + .91 * r * math.sin(angle), z))
+                weights.append({top: (1. - w)*(1.-chest), bottom: w*(1.-chest), "govde": chest})
         for ring in range(len(rings) - 1):
             for i in range(radial):
                 a = ring * radial + i
                 b = ring * radial + (i + 1) % radial
                 faces.append((a, a + radial, b + radial, b))
         top_cap = len(vertices)
-        vertices.append((start[0], start[1], start_z))
-        weights.append({top: 1.})
+        vertices.append((start[0] * (.70 if anchored else 1.), start[1], rings[0]))
+        weights.append({"govde": 1.} if anchored else {top: 1.})
         bottom_cap = len(vertices)
         vertices.append((finish[0], finish[1], end_z))
         weights.append({bottom: 1.})
@@ -268,6 +279,10 @@ def generate(cfg):
     scene.render.image_settings.file_format = "PNG"
     scene.frame_set(1)
 
+    if portrait := getattr(cfg, "portrait", None):
+        from character_portrait_blender import add_portrait
+        add_portrait(character, rig, h, portrait, asset_id=getattr(cfg, "id", None))
+
     return scene, character, rig
 
 
@@ -294,6 +309,8 @@ def main(argv):
         "düzenlenebilir_kemik": len(rig.data.bones), "animasyonlar": ["Selamlama", "Bekleme", "Adım"],
         "harici_kaynak": False, "organik_otomatik_rig": False, "sss_glb_dosyasında_doğrulandı": False,
     }
+    if cfg.portrait:
+        manifest["portre_profili"] = cfg.portrait
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 

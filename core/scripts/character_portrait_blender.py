@@ -1,0 +1,190 @@
+"""Original stylized profile geometry for the generated humanoid rig."""
+from __future__ import annotations
+
+import hashlib
+import math
+
+import bmesh
+import bpy
+from mathutils import Vector
+
+# radius of the lower jaw, overall skull width, anterior depth, and tuft style.
+PROFILES = {
+    "oval": (.72, 1.00, 1.00, "yan"),
+    "köşeli": (.99, 1.06, .94, "kısa"),
+    "ince": (.62, .90, 1.13, "katlı"),
+}
+PALETTE_PROFILE = {"turkuaz": "oval", "mavi": "köşeli", "kil": "ince"}
+HEAD_RINGS = [
+    (-.073, .16, .15), (-.069, .39, .38), (-.061, .68, .64),
+    (-.050, .84, .83), (-.038, .92, .92), (-.026, .97, .97),
+    (-.015, 1., 1.), (-.006, 1., 1.02), (.003, 1.01, 1.),
+    (.013, 1., .99), (.024, .97, .97), (.040, .90, .90),
+    (.055, .79, .78), (.065, .62, .63), (.073, .37, .39), (.076, .16, .18),
+]
+SIDES = 48
+
+
+def gauss(x, width):
+    return math.exp(-((x / width) ** 2))
+
+
+def make_mesh(label, points, faces, collection, rig, mat, *, part):
+    mesh = bpy.data.meshes.new(label)
+    mesh.from_pydata(points, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new(label, mesh)
+    collection.objects.link(obj)
+    obj.parent = rig
+    armature = obj.modifiers.new("Baş kemiği", "ARMATURE")
+    armature.object = rig
+    obj.vertex_groups.new(name="bas").add(list(range(len(points))), 1., "REPLACE")
+    obj.data.materials.append(mat)
+    for polygon in mesh.polygons:
+        polygon.use_smooth = len(polygon.vertices) <= 4
+    obj["aura_role"] = "character-mesh"
+    obj["aura_portrait_part"] = part
+    return obj
+
+
+def loft(rows):
+    points = [point for row in rows for point in row]
+    faces = []
+    for row in range(len(rows) - 1):
+        a = row * SIDES
+        for i in range(SIDES):
+            nxt = (i + 1) % SIDES
+            faces.append((a+i, a+nxt, a+SIDES+nxt, a+SIDES+i))
+    faces.append(tuple(reversed(range(SIDES))))
+    faces.append(tuple(range(len(points)-SIDES, len(points))))
+    return points, faces
+
+
+def sphere(label, centre, scale, collection, rig, mat, *, part):
+    mesh = bmesh.new()
+    try:
+        bmesh.ops.create_uvsphere(mesh, u_segments=16, v_segments=12, radius=1)
+        mesh.verts.index_update()
+        points = [tuple(x + s*y for x, s, y in zip(centre, scale, vert.co)) for vert in mesh.verts]
+        faces = [tuple(v.index for v in face.verts) for face in mesh.faces]
+    finally:
+        mesh.free()
+    return make_mesh(label, points, faces, collection, rig, mat, part=part)
+
+
+def portrait_traits(asset_id):
+    """Stable independent bounded shape traits; no appearance inference from names."""
+    if asset_id is None:
+        return (0.,) * 7
+    digest = hashlib.sha256(("aura-portrait-v1:" + asset_id).encode("utf-8")).digest()
+    return tuple((byte / 127.5) - 1. for byte in digest[:7])
+
+
+def add_portrait(collection, rig, height, profile, *, asset_id=None):
+    from create_deformable_character_blender import material
+
+    jaw, breadth, depth, cut = PROFILES[profile]
+    jaw_trait, skull_trait, bridge_trait, cheek_trait, eye_trait, ear_trait, crown_trait = portrait_traits(asset_id)
+    jaw *= 1. + .11 * jaw_trait
+    breadth *= 1. + .055 * skull_trait
+    depth *= 1. + .055 * bridge_trait
+    cheeks = .008 * (1. + .30 * cheek_trait)
+    eye_spacing = .024 * breadth * (1. + .085 * eye_trait)
+    ears = 1. + .12 * ear_trait
+    face_old = next(obj for obj in collection.objects if obj.name == "Yüz")
+    skin = face_old.data.materials[0]
+    for obj in list(collection.objects):
+        if obj.name in {"Yüz", "Göz.L", "Göz.R"}:
+            mesh = obj.data
+            bpy.data.objects.remove(obj, do_unlink=True)
+            if mesh.users == 0:
+                bpy.data.meshes.remove(mesh)
+    hair_color = {"yan": (.080, .036, .020, 1), "kısa": (.035, .031, .028, 1),
+                  "katlı": (.14, .061, .030, 1)}[cut]
+    hair = material("Saç · mat lif", hair_color)
+    shader = hair.node_tree.nodes["Principled BSDF"]
+    shader.inputs["Metallic"].default_value = 0.
+    shader.inputs["Roughness"].default_value = .73
+    pupil = material("Göz · koyu iris", (.030, .041, .050, 1))
+    white = material("Göz · fildişi", (.66, .64, .56, 1))
+    lip = material("Dudak çizgisi", (.089, .027, .023, 1))
+    z0 = .922
+    angles = [i * math.tau / SIDES for i in range(SIDES)]
+
+    def metre(x, y, z):
+        return (x*height, y*height, (z+z0)*height)
+
+    rows = []
+    for z, rx, ry in HEAD_RINGS:
+        lower = gauss(z+.055, .026)
+        row = []
+        for t in angles:
+            x = .061 * breadth * rx * (1.-(1.-jaw)*lower) * math.cos(t)
+            front = max(0., -math.sin(t))
+            y = .054 * depth * ry * math.sin(t)
+            cheek = gauss(abs(x)-.038, .017) * gauss(z+.013, .021) * front**3
+            eye = gauss(abs(x)-eye_spacing, .017) * gauss(z-.009, .013) * front**4
+            nose = gauss(x, .014) * gauss(z+.004, .022) * front**7
+            y += -cheeks*cheek + .006*eye - (.025 + .006 * bridge_trait)*nose
+            row.append(metre(x, y, z))
+        rows.append(row)
+    points, faces = loft(rows)
+    face = make_mesh("Yüz · çene, yanak ve burun", points, faces, collection, rig, skin, part="face")
+    face.shape_key_add(name="Temel")
+    smile = face.shape_key_add(name="Gülümseme")
+    for idx, (x, y, z) in enumerate(points):
+        u, v, w = x/height, y/height, z/height-z0
+        if v < -.029 and abs(u) < .045 and abs(w+.032) < .029:
+            influence = gauss(abs(u)-.022, .012) * gauss(w+.032, .014)
+            smile.data[idx].co.z += .007 * height * influence
+            smile.data[idx].co.y -= .004 * height * influence
+
+    # Hair starts with a swept forehead/back hairline, then closed upper loft rings.
+    hair_rows = []
+    for row in range(10):
+        f = row/9
+        ring = []
+        for t in angles:
+            front = max(0., -math.sin(t))
+            mx = math.sin(2*t)
+            edge = -.030 + .077 * front**1.8
+            if cut == "yan":
+                edge += .012 * math.cos(t) * front
+                crown, side = .087, .016
+            elif cut == "katlı":
+                edge -= .021 * abs(math.cos(t)) + .005 * (1.+mx)
+                crown, side = .105, -.014
+            else:
+                edge += .008
+                crown, side = .079, 0.
+            edge += .004 * crown_trait * math.cos(t) * front
+            crown += .009 * crown_trait
+            latitude = f * 1.43
+            r = math.cos(latitude) * (1. + .085 * math.sin(math.pi*f))
+            swept = side * math.sin(math.pi*f/2)
+            ring.append(metre(swept+.064*breadth*r*math.cos(t), .058*depth*r*math.sin(t),
+                              edge+(crown-edge)*math.sin(latitude)))
+        hair_rows.append(ring)
+    hair_obj = make_mesh("Saç · şekillendirilmiş katman", *loft(hair_rows), collection, rig, hair, part="hair")
+    hair_obj["aura_hair_style"] = cut
+
+    for side, sign in (("L", -1), ("R", 1)):
+        sphere(f"Kulak.{side}", metre(sign*.059*breadth, .002, -.013),
+               (.012*height*ears, .013*height, .020*height*ears), collection, rig, skin, part="ear")
+        eye_x, eye_y = sign*eye_spacing, -.050*depth
+        sphere(f"Göz akı.{side}", metre(eye_x, eye_y, .009), (.014*height, .009*height, .007*height),
+               collection, rig, white, part="eye")
+        sphere(f"İris.{side}", metre(eye_x, eye_y-.008, .009), (.005*height, .003*height, .005*height),
+               collection, rig, pupil, part="iris")
+    sphere("Dudak çizgisi", metre(0, -.052*depth, -.031),
+           (.022*height, .004*height, .0021*height), collection, rig, lip, part="lip")
+    rig["aura_portrait_profile"] = profile
+    # Actual geometry carries the variation; these are the editable provenance values.
+    if asset_id is not None:
+        rig["aura_portrait_traits_v1"] = list(portrait_traits(asset_id))
+
+    # The render camera remains editable; portrait changes do not affect game exports.
+    camera = bpy.context.scene.camera
+    if camera:
+        camera.location = (height*.81, -height*2.35, height*1.02)
+        camera.rotation_euler = (Vector((0, 0, height*.58)) - camera.location).to_track_quat("-Z", "Y").to_euler()

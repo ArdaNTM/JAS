@@ -24,7 +24,8 @@ test("bounded speech preserves the tail and avoids treating Turkish abbreviation
   assert.ok(parts.every(part => part.length <= 45));
   const quoted = "Hazır mısın? Sonra \"Başladık!\" diyeceğiz ve tüm adımları kaydedeceğiz.";
   assert.equal(speechChunks(quoted, 31)[0], 'Hazır mısın? Sonra "Başladık!"');
-  const long = "😀".repeat(215);
+  assert.deepEqual(speechChunks("😀".repeat(215)), []);
+  const long = "𐐷".repeat(215);
   const chunks = speechChunks(long, 419);
   assert.equal(chunks.join(""), long);
   assert.ok(chunks.every(part => !/[\ud800-\udbff]$/.test(part) && !/^[\udc00-\udfff]/.test(part)));
@@ -35,7 +36,7 @@ test("actual bridge and replay share the helper only for synthesis, leaving visi
   const bridge = read("../src/AuraJarvisBridge.tsx");
   const replay = read("../src/voice/useSpeechReplay.ts");
   assert.match(bridge, /onDelta\?\.\(delta\)/);
-  assert.match(bridge, /speechChunks\(reply, 420\)/);
+  assert.match(bridge, /speechChunks\(reply\.slice\(consumed\), 420\)/);
   assert.match(replay, /speechReplayPlan\(raw, segment, scope\)/);
   assert.match(read("../src/voice/speechReplaySegments.ts"), /from "\.\/speechPresentation\.ts"/);
 });

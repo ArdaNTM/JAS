@@ -30,3 +30,22 @@
   .astral-core { transition:none; }
   .astral-core .sovereign-emblem * { animation:none; }
 }
+
+/* Motion is tied to work, not an idle animation loop. The shaped seal adds a cue beyond color. */
+.crest-seal { stroke:var(--crest-accent); }
+.crest-seal > path { display:none; }
+.astral-core[data-presence=idle] .crest-seal-rest,
+.astral-core[data-presence=wake] .crest-seal-wake,
+.astral-core[data-presence=listening] .crest-seal-listen,
+.astral-core:is([data-presence=processing],[data-presence=responding]) .crest-seal-work,
+.astral-core[data-presence=speaking] .crest-seal-speak,
+.astral-core[data-presence=awaiting_approval] .crest-seal-review,
+.astral-core:is([data-presence=offline],[data-presence=error]) .crest-seal-offline { display:inline; }
+.astral-core:is([data-presence=idle],[data-presence=wake],[data-presence=offline],[data-presence=error]) .crest-track { opacity:0; }
+.astral-core[data-presence=responding] .crest-track { stroke-dasharray:8 42; }
+.astral-core[data-presence=processing] .crest-track { stroke-dasharray:19 81; }
+.astral-core[data-presence=awaiting_approval] .crest-track { stroke-dasharray:4 21; opacity:.72; }
+.astral-nucleus .crest-toggle:focus-visible { outline:2px solid #e5fcff; outline-offset:5px; }
+.astral-nucleus .crest-motion-hint { margin:2px 6px; color:#bcd3de; font:11px/1.35 "Segoe UI",sans-serif; }
+/* Only the open disclosure rises above the bottom cards; the system drawer stays above it. */
+.astral-dashboard .astral-core[data-crest-open=true] { z-index:5; }

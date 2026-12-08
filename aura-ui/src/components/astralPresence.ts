@@ -15,7 +15,7 @@ export function astralPresence(state: VoiceSessionState, coreOnline: boolean, wa
     label: mode === "offline" ? "Çekirdek çevrimdışı"
       : mode === "wake" ? "“Hey AURA” bekleniyor" : labels[mode],
     detail: !coreOnline && mode !== "offline" ? "Çekirdek çevrimdışı" : undefined,
-    staticOrbit: mode === "offline" || mode === "error" || mode === "awaiting_approval",
+    staticOrbit: mode !== "listening" && mode !== "speaking" && mode !== "processing" && mode !== "responding",
     liveOrbit: mode === "listening" || mode === "speaking",
   };
 }

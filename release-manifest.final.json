@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T05:12:26.393296+00:00",
-  "git_commit": "74a11f013d17c2eb47fb2d2a51be9863c68adee2",
+  "generated_at": "2026-12-08T05:41:27.115115+00:00",
+  "git_commit": "1f84c7146934379376c011db3d367f3cbd3a4d16",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:16746739f6e64565dc394fec9122b7a050f4ba05f52dd6b9c27d23cc89f1eb8a",
-  "file_count": 784,
+  "release_digest": "sha256:c9682c2cb172a7da0d8a3ffeb492296300a1e04a624cd437d89f18bdd0096834",
+  "file_count": 785,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "ffeff64750cbcc04c133176af3cfcc38d37030527b871cfc28aef241d9d0b149"
+      "sha256": "e5f5050069d9e2e6fb1fab5f5aff38b45ba65c012e7f2e112e42aff78d8a3567"
     },
     {
       "path": "aura-ui/src/assets/aura-skinned-character.glb",
@@ -122,7 +122,7 @@
     },
     {
       "path": "aura-ui/src/AuraJarvisBridge.tsx",
-      "sha256": "e69a7fdf4dcc05e8452c3e72b0abe3b5c097aae8baac8c085b140d65caf7c99c"
+      "sha256": "66f232156c58d8fbfc3a3e7b1bdc5b32815c26ff5048d5a491a57b37661cd556"
     },
     {
       "path": "aura-ui/src/automation/diskWarning.ts",
@@ -186,11 +186,11 @@
     },
     {
       "path": "aura-ui/src/components/astralCalmSession.ts",
-      "sha256": "e972324819bc5de164cbb96836ba639849348c45a98b17ef060b2c8eba05f8d1"
+      "sha256": "9485a2f53e49a8a1f8262cfaf1fe5c47fcb7d8262ef73f4870e8ea71420b27d8"
     },
     {
       "path": "aura-ui/src/components/AstralCore.tsx",
-      "sha256": "5f1c534421cae3bcfde38d22370baaa49c285f734a3c5521b1d2b157533c3b7b"
+      "sha256": "4e9183206466c5c6123077dc1db794bbe34d9e37306b4be29f9a0a38c4a41693"
     },
     {
       "path": "aura-ui/src/components/astralFrameScheduler.ts",
@@ -198,7 +198,7 @@
     },
     {
       "path": "aura-ui/src/components/astralPresence.ts",
-      "sha256": "ca2aeaf61515da26cf06df3a4f877fbc42465fb51dabea6d20365a6d701f79a2"
+      "sha256": "7f3f72956235ae2d503017fc3d289bec92630034870b31c27f91c22a35207d74"
     },
     {
       "path": "aura-ui/src/components/AuraVoiceComposer.tsx",
@@ -654,11 +654,11 @@
     },
     {
       "path": "aura-ui/src/components/sovereign-emblem.css",
-      "sha256": "b4d1ae67b915cf418905873084f58ccf264111d2e2d536f88597a62ca30a19eb"
+      "sha256": "38d9a5198da952207319ed2c973343e8c1944ff3fd451cd46d6574d9122c2758"
     },
     {
       "path": "aura-ui/src/components/SovereignEmblem.tsx",
-      "sha256": "36584ee20e5f5ddba4173a1b538049f9569a10deb06cfc58b430b698eafde786"
+      "sha256": "56968531ad38ee7c4202980408c19d0ca84c600e8346a5417d74aa29f42a810b"
     },
     {
       "path": "aura-ui/src/components/SpeechReplayRetryOptions.tsx",
@@ -1178,11 +1178,15 @@
     },
     {
       "path": "aura-ui/src/voice/conversationReplyTiming.ts",
-      "sha256": "e32bdbb2686339287b0e7fcb3671773f970465d779cfb258c9c721dbeba54886"
+      "sha256": "e68248dc9e7cc7e9fdd6a93962475d31bdb9b68fb282e1acdd3da0d71b45f4d6"
     },
     {
       "path": "aura-ui/src/voice/duckingPreview.ts",
       "sha256": "2e884e3a8d2378e8a0f5880965635cc9b8b874c9e36ba4db1664a2dd7a019988"
+    },
+    {
+      "path": "aura-ui/src/voice/earlyReplySpeech.ts",
+      "sha256": "bf810b76721273298190c3483d9320599db6ce2cbcd3bdca7f5d3790b1016fa5"
     },
     {
       "path": "aura-ui/src/voice/eventAnnouncements.ts",
@@ -1254,7 +1258,7 @@
     },
     {
       "path": "aura-ui/src/voice/speechPresentation.ts",
-      "sha256": "845172890629641beb634d73006ec8717bd90cba638a2897fd9f91cba2ddbfc8"
+      "sha256": "dbf482e9c1e9f0b075187f55c8a662f98466746acd6a6a05fb198efce0db92ee"
     },
     {
       "path": "aura-ui/src/voice/speechReplaySegments.ts",
@@ -1282,7 +1286,7 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "d069b8dac4bca6aa1b3d94a48de5edb3cf69829600dc78deee478c7cb561b9b6"
+      "sha256": "c468630ea1f41a5613ab28a197dc297e9f170383dc5bf24fbc1220e216bc4887"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
