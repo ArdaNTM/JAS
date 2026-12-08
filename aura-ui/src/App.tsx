@@ -1380,13 +1380,11 @@ export default function App() {
           </div>}
         </main>}
       <footer className="astral-bottom">
-        {mainView === "hud" && (!hologramTarget || hologramModelId === "toy-robot-v1" && toyRobotHistory) &&
-          <LocalToyRobotProject key={hologramTarget ? "robot" : "boş"} history={hologramTarget ? toyRobotHistory : null}
-            busy={blocked} onOpen={openToyRobotProject} />}
+        {mainView === "hud" && hologramTarget && hologramModelId === "toy-robot-v1" && toyRobotHistory &&
+          <LocalToyRobotProject history={toyRobotHistory} busy={blocked} onOpen={openToyRobotProject} />}
 
-        {mainView === "hud" && (!hologramTarget || hologramModelId === "lamp-v1" && lampHistory) &&
-          <LocalLampProject key={hologramTarget ? "lamba" : "boş-lamba"} history={hologramTarget ? lampHistory : null}
-            busy={blocked} onApply={openLampProject} />}
+        {mainView === "hud" && hologramTarget && hologramModelId === "lamp-v1" && lampHistory &&
+          <LocalLampProject history={lampHistory} busy={blocked} onApply={openLampProject} />}
 
         {openToyRevision && <ToyShoulderReview history={openToyRevision} busy={blocked}
           onApply={review => {
@@ -1545,6 +1543,13 @@ export default function App() {
             }} />
           <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localSceneFileDraft ? "Dosya biçimini kontrol et" : localNavigationDraft ? "Yerel kısayolu aç" : localDeskDraft ? "Masa konumunu önizle" : localLampFinishDraft ? "Lamba yüzeyini önizle" : localToyPitchDraft ? "Kol dönüşünü önizle" : "Görevi gönder"}</button>
         </form>
+        {mainView === "hud" && !hologramTarget && <section className="astral-local-projects"
+          aria-label="Yerel 3B taslakları" hidden={composerMode !== "task"}>
+          <h3>Yerel 3B taslakları</h3>
+          <p>Bu cihazdaki robot ve lamba dosyalarını önce inceleyip istersen açabilirsin.</p>
+          <LocalToyRobotProject history={null} busy={blocked} onOpen={openToyRobotProject} />
+          <LocalLampProject history={null} busy={blocked} onApply={openLampProject} />
+        </section>}
         {composerMode === "task" && <LocalNavigationHelp />}
         <p id="aura-composer-key-help" className="astral-status">Enter gönderir. Shift + Enter yeni satır açar.</p>
         {composerMode === "task" && hologramTarget && mainView === "hud" && <p id="aura-scene-command-help" className="astral-status">{hologramModelId === "lamp-v1" ? "Lamba: Modeli yüzde 20 büyüt · Rengini mavi yap · Abajur genişliğini 1,40 model birimi yap · Gövde uzunluğunu 1,40 model birimi yap · Abajuru seç · Lambanın yüzeyini mat yap · Geri al · Yinele" : hologramModelId === "toy-robot-v1" ? "Oyuncak robot: Rengini mavi yap · Robotu yüzde 20 büyüt · Sol kolu 30 derece kaldır · Sol kolu X ekseninde 15 derece döndür · Geri al · Yinele" : "3B komutları: Parçaları ayır · Birleştir · Sola döndür"}</p>}
