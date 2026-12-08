@@ -226,7 +226,7 @@ ENVIRONMENT = {
 }
 
 
-def save_layout(location, cast, target, detail=False, lighting=None, garden=None, staging=None, staging_sha=None, staging_ordinal=None):
+def save_layout(location, cast, target, detail=False, lighting=None, garden=None, staging=None, staging_sha=None, staging_ordinal=None, practical=None, practical_sha=None):
     import bpy
     from create_deformable_character_blender import material
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -252,6 +252,9 @@ def save_layout(location, cast, target, detail=False, lighting=None, garden=None
         from story_environment_lighting import set_art_direction
         collection = bpy.data.collections["Yerel önizleme (GLB dışında)"]
         cameras = set_art_direction(scene, collection, location["kind"], lighting)
+    if practical:
+        from story_practical_light_blender import lamps
+        lamps(scene,col,GROUP,practical,practical_sha,box)
     positions={}
     if staging:
         from story_staging_blender import authored_shot
@@ -324,6 +327,8 @@ def main(argv):
     parser.add_argument("--goz-ifadesi",action="append",default=[],help="Bağımsız göz açıklığı eklenecek özgün karakter kimliği.")
     parser.add_argument("--mizansen-plani",type=Path,help="İncelenen yerel oyuncu yerleşimi ve kamera planı.")
     parser.add_argument("--mizansen-onayi",help="Mizansen planının SHA-256 onay izi.")
+    parser.add_argument("--isik-plani",type=Path,help="İncelenen yerel lamba yerleşimi.")
+    parser.add_argument("--isik-onayi",help="Işık planının SHA-256 onay izi.")
     cfg = parser.parse_args(argv)
     if cfg.sahne_isigi and not cfg.ayrintili_mekan:
         parser.error("--sahne-isigi için --ayrintili-mekan da gerekli.")
@@ -381,6 +386,16 @@ def main(argv):
         from story_staging_plan import read_staging
         staging,_,staging_sha=read_staging(cfg.mizansen_plani,plan["locations"],plan["characters"],
                                            approved_sha=cfg.mizansen_onayi)
+    practical=practical_sha=None
+    if cfg.isik_plani or cfg.isik_onayi is not None:
+        if not (cfg.isik_plani and cfg.isik_onayi):
+            parser.error("--isik-plani ve --isik-onayi birlikte gerekli.")
+        from story_practical_light_plan import read_lights,placement
+        from story_staging_plan import staged_rooms
+        practical,_,practical_sha=read_lights(cfg.isik_plani,plan["locations"],approved_sha=cfg.isik_onayi)
+        cast=[a for a in plan["characters"] if a["location"]==practical["mekan"]]
+        local_stage=next((room for room in staged_rooms(staging) if room["mekan"]==practical["mekan"]),None)
+        placement(practical,cast,local_stage)
     root = cfg.output.resolve()
     root.mkdir(exist_ok=False)
     manifest = {
@@ -429,10 +444,12 @@ def main(argv):
         cast = [c for c in plan["characters"] if c["location"] == location["id"]]
         custom = garden if garden and garden["mekan"] == location["id"] else None
         order,authored_staging=staged_by_room.get(location["id"],(None,None))
+        authored_lamps=practical if practical and practical["mekan"]==location["id"] else None
         shots = save_layout(location, cast, root / stem, detail=cfg.ayrintili_mekan,
                             lighting=cfg.sahne_isigi, garden=custom,staging=authored_staging,staging_sha=staging_sha,
-                            staging_ordinal=order if montage else None)
+                            staging_ordinal=order if montage else None,practical=authored_lamps,practical_sha=practical_sha)
         row = {**location, "cast_ids": [x["id"] for x in cast], "files": record(root, stem)}
+        if authored_lamps:row["local_practical_light_plan"]={"sha256":practical_sha,"plan":authored_lamps}
         if authored_staging:row["local_staging_plan"]={"sha256":staging_sha,"plan":authored_staging}
         if custom:
             row["local_garden_plan"] = {"sha256": garden_sha, "plan": custom}

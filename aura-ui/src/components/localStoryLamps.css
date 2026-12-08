@@ -1,0 +1,18 @@
+.aura-lamp-authoring { border-block-start: 1px solid currentColor; padding-block-start: .75rem; min-inline-size: 0; }
+.aura-lamp-authoring h5 { margin-block: 0 .4rem; }
+.aura-lamp-studio { display: grid; gap: .45rem; }
+.aura-lamp-studio fieldset { min-inline-size: 0; }
+.aura-lamp-studio input[type="file"] { max-inline-size: 100%; }
+.aura-lamp-map { margin: 0; max-inline-size: 28rem; }
+.aura-lamp-map svg { display: block; inline-size: min(100%, 20rem); block-size: auto; }
+.aura-lamp-frame { fill: #102335; stroke: #8db4c4; stroke-width: 2; }
+.aura-lamp-keepout { fill: #314155; stroke: #8db4c4; stroke-width: 2; stroke-dasharray: 4 5; }
+.aura-lamp-axis { stroke: #8db4c4; stroke-width: 2; stroke-dasharray: 6 8; }
+.aura-lamp-map text { fill: #101520; font: bold 24px system-ui; }
+@media (forced-colors: active) {
+  .aura-lamp-frame { fill: Canvas; stroke: CanvasText; }
+  .aura-lamp-keepout { fill: GrayText; stroke: CanvasText; }
+  .aura-lamp-axis { stroke: CanvasText; }
+  .aura-lamp-map circle { fill: Highlight; }
+  .aura-lamp-map text { fill: HighlightText; }
+}

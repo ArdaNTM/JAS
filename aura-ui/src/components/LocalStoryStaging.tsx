@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, useState } from "react";
+import LocalStoryLampAuthoring from "./LocalStoryLampAuthoring";
 import { DrawerImageVisibility } from "./drawerImageVisibility";
 import { STORY_LIMIT } from "../spatial/storyCostumeDraft";
 import {
@@ -45,6 +46,7 @@ function Pick({ title, disabled, select }: { title: string; disabled?: boolean; 
 
 function StageStudio() {
   const [source, setSource] = useState<Source | null>(null);
+  const [sourceRevision, setSourceRevision] = useState(0);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [actor, setActor] = useState("");
   const [cursor, setCursor] = useState(1);
@@ -102,6 +104,7 @@ function StageStudio() {
       if (at !== epoch.current) return;
       const initial = seedStage(story, story.rooms[0].id);
       setSource({ story, bytes });
+      setSourceRevision(value => value + 1);
       setEditing(start(initial));
       setActor(initial.oyuncular[0].karakter);
       setCursor(1);
@@ -167,6 +170,7 @@ function StageStudio() {
           {source.story.rooms.map(room => <option value={room.id} key={room.id}>{room.label}</option>)}
         </select>
       </label>
+      <LocalStoryLampAuthoring key={sourceRevision} bytes={source.bytes} />
       <StageCuts stage={stage} cursor={cursor} active={activeShot} reports={reports} busy={busy}
         onFrame={setCursor} onChange={(value, at) => { commit(value); setCursor(at); }} />
       <div className="aura-stage-maps">

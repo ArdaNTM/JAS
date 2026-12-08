@@ -124,7 +124,7 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
          garden_file=None, garden_sha=None, motion_file=None, motion_sha=None,
          costume_file=None,costume_sha=None,portrait_file=None,portrait_sha=None,
          dialogue_file=None,dialogue_sha=None,iris_actors=(),gaze_actors=(),brow_actors=(),lid_actors=(),
-         portrait_options_file=None,portrait_options_sha=None,staging_file=None,staging_sha=None):
+         portrait_options_file=None,portrait_options_sha=None,staging_file=None,staging_sha=None,practical_file=None,practical_sha=None):
     raw = read_bounded(plan_file)
     review = parse_story(raw)
     if not re.fullmatch(r"[0-9a-f]{64}", expected) or digest(raw) != expected:
@@ -187,6 +187,16 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
             raise ValueError("--mizansen-plani ve --mizansen-onayi birlikte gerekli.")
         from story_staging_plan import read_staging
         staging,staging_raw,_=read_staging(staging_file,review["locations"],review["characters"],approved_sha=staging_sha)
+    practical=practical_raw=None
+    if practical_file or practical_sha is not None:
+        if not (practical_file and practical_sha):
+            raise ValueError("--isik-plani ve --isik-onayi birlikte gerekli.")
+        from story_practical_light_plan import read_lights,placement
+        from story_staging_plan import staged_rooms
+        practical,practical_raw,_=read_lights(practical_file,review["locations"],approved_sha=practical_sha)
+        cast=[a for a in review["characters"] if a["location"]==practical["mekan"]]
+        local_stage=next((room for room in staged_rooms(staging) if room["mekan"]==practical["mekan"]),None)
+        placement(practical,cast,local_stage)
     blender = shutil.which(executable)
     if not blender:
         raise ValueError("Yerel Blender bulunamadı. Blender 4.x kurulumu gerekiyor.")
@@ -236,6 +246,10 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
             staging_snapshot=Path(work)/"mizansen-onayli.json"
             staging_snapshot.write_bytes(staging_raw)
             command.extend(["--mizansen-plani",str(staging_snapshot),"--mizansen-onayi",staging_sha])
+        if practical_raw is not None:
+            lamp_snapshot=Path(work)/"isik-onayli.json"
+            lamp_snapshot.write_bytes(practical_raw)
+            command.extend(["--isik-plani",str(lamp_snapshot),"--isik-onayi",practical_sha])
         subprocess.run(command, check=True, timeout=420 if environment_lighting else 220)
     manifest = json.loads((target / "manifest.json").read_bytes())
     if manifest["brief_sha256"] != expected:
@@ -273,6 +287,10 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
         raise ValueError("Üretilen öykü kurgusu, onaylı oda sırasıyla eşleşmiyor.")
     if found_staging!=expected_staging:
         raise ValueError("Üretilen mizansen, onaylanan oda ve kaynak iziyle eşleşmiyor.")
+    found_lamps={row["id"]:row["local_practical_light_plan"] for row in manifest.get("locations",[]) if "local_practical_light_plan" in row}
+    expected_lamps={practical["mekan"]:{"sha256":practical_sha,"plan":practical}} if practical else {}
+    if found_lamps!=expected_lamps:
+        raise ValueError("Üretilen lambalar onaylı oda ve kaynak iziyle eşleşmiyor.")
     if portrait is not None:
         approved={item["karakter"]:{"sha256":portrait_sha,"plan":item} for item in portrait["portreler"]}
         actual={row["id"]:row["local_portrait_plan"] for row in manifest["characters"] if "local_portrait_plan" in row}
@@ -295,6 +313,7 @@ def main():
     review.add_argument("--portre-secenekleri",type=Path)
     review.add_argument("--diyalog-plani",type=Path)
     review.add_argument("--mizansen-plani",type=Path)
+    review.add_argument("--isik-plani",type=Path)
     build = commands.add_parser("uret", help="Sadece belirtilen onay izine sahip planı Blender'da üret.")
     build.add_argument("--plan", type=Path, required=True)
     build.add_argument("--onay", required=True)
@@ -318,6 +337,8 @@ def main():
     build.add_argument("--goz-ifadesi",action="append",default=[],help="Bağımsız göz açıklığı eklenecek özgün karakter kimliği.")
     build.add_argument("--mizansen-plani",type=Path,help="İncelenen yerel oyuncu yerleşimi ve kamera planı.")
     build.add_argument("--mizansen-onayi",help="Mizansen planının SHA-256 onay izi.")
+    build.add_argument("--isik-plani",type=Path,help="İncelenen yerel lamba yerleşimi.")
+    build.add_argument("--isik-onayi",help="Işık planının SHA-256 onay izi.")
     build.add_argument("--ayrintili-mekan", action="store_true", help="Yerel dokular ve ayrıntı geometrisi ekle.")
     from story_environment_lighting import PROFILES
     build.add_argument("--sahne-isigi", choices=PROFILES, help="İki yerel inceleme karesi için ışık düzeni.")
@@ -362,7 +383,18 @@ def main():
             if args.mizansen_plani:
                 from story_staging_plan import read_staging
                 staging_summary,_,staging_sha=read_staging(args.mizansen_plani,checked["locations"],checked["characters"])
+            lamp_summary=None
+            if args.isik_plani:
+                from story_practical_light_plan import read_lights,placement
+                from story_staging_plan import staged_rooms
+                lamp_summary,_,lamp_sha=read_lights(args.isik_plani,checked["locations"])
+                cast=[a for a in checked["characters"] if a["location"]==lamp_summary["mekan"]]
+                local_stage=next((room for room in staged_rooms(staging_summary) if room["mekan"]==lamp_summary["mekan"]),None)
+                placement(lamp_summary,cast,local_stage)
             print(json.dumps(checked, ensure_ascii=False, indent=2))
+            if lamp_summary:
+                print(json.dumps(lamp_summary,ensure_ascii=False,indent=2))
+                print(f"Işık onay izi: {lamp_sha}")
             print(f"Onay izi: {digest(raw)}")
             if staging_summary:
                 print(json.dumps(staging_summary,ensure_ascii=False,indent=2))
@@ -394,7 +426,8 @@ def main():
                  dialogue_file=args.diyalog_plani,dialogue_sha=args.diyalog_onayi,iris_actors=args.ayrintili_iris,
                  gaze_actors=args.bakis,brow_actors=args.kas_mimigi,lid_actors=args.goz_ifadesi,
                  portrait_options_file=args.portre_secenekleri,portrait_options_sha=args.portre_secenek_onayi,
-                 staging_file=args.mizansen_plani,staging_sha=args.mizansen_onayi)
+                 staging_file=args.mizansen_plani,staging_sha=args.mizansen_onayi,
+                 practical_file=args.isik_plani,practical_sha=args.isik_onayi)
             print("Onaylı 3B öykü paketi hazır.")
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Öykü işlemi tamamlanamadı: {error}\n")
