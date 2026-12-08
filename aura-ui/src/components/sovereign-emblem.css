@@ -257,8 +257,8 @@
 }
 .astral-contrast-rail > * { stroke-width:1px; vector-effect:non-scaling-stroke; }
 .astral-contrast-signal { stroke:var(--crest-accent); stroke-width:2px; vector-effect:non-scaling-stroke; }
-.astral-core[data-crest-canvas-ready=false] > .astral-contrast-dial { display:block; }
-.astral-core[data-crest-canvas-ready=false] > canvas { visibility:hidden; }
+.astral-core:not([data-crest-canvas-ready=true]) > .astral-contrast-dial { display:block; }
+.astral-core:not([data-crest-canvas-ready=true]) > canvas { visibility:hidden; }
 @media (forced-colors:active) {
   /* Do not paint the RGB canvas's shadow/animation over user system colors.
      The static rails and glyphs are from the same shapes, not a second status. */

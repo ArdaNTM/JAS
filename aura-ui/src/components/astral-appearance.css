@@ -124,8 +124,8 @@
 }
 .crest-motion-demo-frame canvas { position:absolute; inset:0; z-index:-1; width:100%; height:100%; }
 .crest-motion-demo-frame > .astral-contrast-dial { z-index:-1; }
-.crest-motion-demo-frame[data-demo-canvas-ready=false] > .astral-contrast-dial { display:block; }
-.crest-motion-demo-frame[data-demo-canvas-ready=false] > canvas { visibility:hidden; }
+.crest-motion-demo-frame:not([data-demo-canvas-ready=true]) > .astral-contrast-dial { display:block; }
+.crest-motion-demo-frame:not([data-demo-canvas-ready=true]) > canvas { visibility:hidden; }
 .crest-motion-demo-frame .sovereign-emblem { width:56%; height:auto; }
 .crest-motion-demo-frame > .astral-signal-mark { position:absolute; bottom:4%; right:4%; color:var(--crest-accent); }
 .crest-motion-demo-frame[data-presence="idle"] { --crest-accent:#94dbe6; }

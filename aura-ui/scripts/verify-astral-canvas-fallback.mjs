@@ -38,7 +38,12 @@ for (const [width, height, absence] of [[390, 760, "null"], [568, 320, "throw"]]
             throw Error("test-only failed canvas frame");
           }
           counters.paints++;
-          counters.readyAtDraw.push([this.canvas.parentElement.dataset.crestCanvasReady, this.globalAlpha]);
+          const host = this.canvas.parentElement;
+          counters.readyAtDraw.push([
+            host.dataset.crestCanvasReady, this.globalAlpha,
+            getComputedStyle(this.canvas).visibility,
+            getComputedStyle(host.querySelector(".astral-contrast-dial")).display,
+          ]);
         }
         return clear.apply(this, args);
       };
@@ -82,7 +87,7 @@ for (const [width, height, absence] of [[390, 760, "null"], [568, 320, "throw"]]
       assert.equal(await vector.isVisible(), false);
       assert.equal(await canvas.evaluate(node => getComputedStyle(node).visibility), "visible");
       assert.ok(await pixels() > 0, "assert on genuine browser pixels, not just a successful getContext");
-      assert.deepEqual((await counters()).readyAtDraw[baseline], ["false", 1],
+      assert.deepEqual((await counters()).readyAtDraw[baseline], ["false", 1, "hidden", "block"],
         "the first real recovery frame drew cleanly behind the vector; swap followed completion");
     };
     const dispatch = name => canvas.evaluate((node, type) => node.dispatchEvent(new Event(type, { cancelable:true })), name);

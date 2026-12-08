@@ -31,7 +31,12 @@ for (const [width, height, absence, touch] of [[1280, 800, "throw", false], [390
       CanvasRenderingContext2D.prototype.clearRect = function (...args) {
         if (this.canvas.matches(".crest-motion-demo-frame > canvas")) {
           fixture.paints++;
-          fixture.started.push(this.canvas.parentElement.dataset.demoCanvasReady);
+          const host = this.canvas.parentElement;
+          fixture.started.push([
+            host.dataset.demoCanvasReady,
+            getComputedStyle(this.canvas).visibility,
+            getComputedStyle(host.querySelector(".astral-contrast-dial")).display,
+          ]);
         }
         return clear.apply(this, args);
       };
@@ -125,7 +130,8 @@ for (const [width, height, absence, touch] of [[1280, 800, "throw", false], [390
     });
     await page.locator('.crest-motion-demo-frame[data-demo-canvas-ready="true"]').waitFor();
     assert.equal(await vector.isVisible(), false);
-    assert.equal((await fixture()).started[0], "false", "restored pixels are drawn behind the vector first");
+    assert.deepEqual((await fixture()).started[0], ["false", "hidden", "block"],
+      "restored pixels are drawn behind the vector first");
     assert.ok(await canvas.evaluate(node => node.getContext("2d").getImageData(node.width / 2, node.height / 2, 1, 1).data[3]) > 0);
     assert.equal(await frame.getAttribute("data-presence"), hidden.frozenMode, "visibility return restores the held frame, not playback");
     await page.waitForTimeout(140);
@@ -143,9 +149,10 @@ for (const [width, height, absence, touch] of [[1280, 800, "throw", false], [390
     }), 0);
     await page.waitForFunction(prior => window.demoRaster.paints > prior, beforeReset.paints, { timeout: 1500 });
     await page.locator('.crest-motion-demo-frame[data-demo-canvas-ready="true"]').waitFor();
-    // A held preview repaints synchronously in the observer callback;
-    // a completed paint may therefore avoid publishing a transient SVG state.
-    assert.equal((await fixture()).paints, beforeReset.paints + 1);
+    const recovered = await fixture();
+    assert.equal(recovered.paints, beforeReset.paints + 1);
+    assert.deepEqual(recovered.started[beforeReset.paints], ["false", "hidden", "block"],
+      "even a synchronous rebuild is gated until its pixels complete");
     assert.ok(await canvas.evaluate(node => node.getContext("2d").getImageData(node.width >> 1, node.height >> 1, 1, 1).data[3]) > 0);
     assert.equal(await frame.getAttribute("data-presence"), hidden.frozenMode);
     assert.equal(await playing.isVisible(), false);

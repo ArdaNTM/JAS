@@ -209,7 +209,11 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
   }, []);
   useEffect(() => {
     const element = canvas.current;
-    if (!element) return;
+    const host = coreRoot.current;
+    if (!element || !host) return;
+    // A native bitmap reset can be observed just before the browser paints.
+    // The raster gate belongs to the renderer, not to a deferred React commit.
+    host.dataset.crestCanvasReady = "false";
     const reduced = window.matchMedia(REDUCED_MOTION);
     const forcedColors = window.matchMedia("(forced-colors: active)");
     const liveBands = createAstralLiveBands();
@@ -219,7 +223,10 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     const renderer = createAstralCanvasRenderer({
       acquire: () => element.getContext("2d"),
       isLost: context => context.isContextLost?.() ?? false,
-      onReadyChange: setCanvasReady,
+      onReadyChange: ready => {
+        host.dataset.crestCanvasReady = String(ready);
+        setCanvasReady(ready);
+      },
       invalidateBacking: () => surface.invalidateBacking(),
     });
     const surface = observeAstralCanvas(element, reason => {
@@ -346,11 +353,12 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
       forcedColors.removeEventListener("change", visibilityChanged);
       document.removeEventListener("visibilitychange", visibilityChanged);
       window.removeEventListener("aura:audio-spectrum", receive);
+      delete host.dataset.crestCanvasReady;
     };
   }, []);
   return <>
     <div ref={coreRoot} className={"astral-core" + (docked ? " astral-docked" : "")} data-state={state}
-      data-presence={presence.mode} data-appearance={appearance} data-crest-motion={effectiveMotion} data-crest-open={linksOpen} data-crest-visible={orbitInViewport} data-crest-canvas-ready={canvasReady} data-crest-rest={hidden || !orbitInViewport || !canvasReady || effectiveMotion === "still"}
+      data-presence={presence.mode} data-appearance={appearance} data-crest-motion={effectiveMotion} data-crest-open={linksOpen} data-crest-visible={orbitInViewport} data-crest-rest={hidden || !orbitInViewport || !canvasReady || effectiveMotion === "still"}
       onKeyDown={event => {
         if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
         if (!linksOpen && !hint.dismiss()) return;

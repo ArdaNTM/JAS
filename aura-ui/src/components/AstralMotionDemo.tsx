@@ -28,7 +28,6 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
 }) {
   const drawing = useRef<HTMLCanvasElement>(null);
   const layer = useRef<DemoLayer | null>(null);
-  const [canvasReady, setCanvasReady] = useState(false);
   const lastPaint = useRef<[number,number,boolean]>([0,0,true]);
   const frame = useRef<number | null>(null);
   const timer = useRef<number | null>(null);
@@ -68,7 +67,9 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
   repaint.current = paint;
   useEffect(() => {
     const node = drawing.current;
-    if (!node) return;
+    const host = node?.parentElement;
+    if (!node || !host) return;
+    host.dataset.demoCanvasReady = "false";
     const forcedColors = window.matchMedia("(forced-colors: active)");
     let inViewport = true;
     let refresh = () => {};
@@ -76,7 +77,7 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
       acquire: () => node.getContext("2d"),
       isLost: context => context.isContextLost?.() ?? false,
       invalidateBacking: () => observed.invalidateBacking(),
-      onReadyChange: setCanvasReady,
+      onReadyChange: ready => { host.dataset.demoCanvasReady = String(ready); },
     });
     const observed = observeAstralCanvas(node, reason => {
       if (reason === "backing") renderer.backingChanged();
@@ -116,6 +117,7 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
       document.removeEventListener("visibilitychange", visibilityChanged);
       forcedColors.removeEventListener("change", refresh);
       window.removeEventListener("resize", refresh);
+      delete host.dataset.demoCanvasReady;
       cancel();
     };
   }, [cancel, stop]);
@@ -176,7 +178,7 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
   }
 
   return <section className="crest-motion-demo" aria-label="Örnek amblem hareketi">
-    <div className="crest-motion-demo-frame" data-appearance={appearance} data-presence={step.mode} data-demo-canvas-ready={canvasReady}>
+    <div className="crest-motion-demo-frame" data-appearance={appearance} data-presence={step.mode}>
       <canvas ref={drawing} width={1} height={1} aria-hidden="true" />
       <AstralContrastDial shape={shape} mode={step.mode} />
       <SovereignEmblem shape={shape} />
