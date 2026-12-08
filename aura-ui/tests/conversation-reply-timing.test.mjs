@@ -83,7 +83,7 @@ test("production NDJSON receives heartbeat and partial text; production panel la
     track.confirmSpeech();
     assert.match(render(true, true), /İlk seslendirme isteği ile yerel sunucu yanıtı arası<\/dt><dd>250 ms/);
     assert.match(render(true, true), /Tanıma sonrası ilk seslendirme isteği<\/dt><dd>800 ms/);
-    assert.match(render(true, true), /İlk sesin duyulduğu anı ölçmez/);
+    assert.match(render(true, true), /mikrofon ve hoparlör donanımını ölçmez/);
     assert.doesNotMatch(render(true, false), /ilk yanıt metni/);
     assert.doesNotMatch(render(false, true), /ilk yanıt metni/);
     globalThis.fetch = async () => new Response('{"delta":"Yarım metin"}\n');
@@ -109,4 +109,37 @@ test("live conversation and current session fence the existing one-request strea
   assert.match(bridge, /const mute = \(\) => \{ muted = true; speechAbort\.abort\(\); playback\.cancel\(\)/);
   assert.match(voice, /if \(!id \|\| !text.trim\(\) \|\| \(expectedSessionId && id !== expectedSessionId\)\) return false/);
   assert.match(voice, /const result = await awaitLocalReplyAcknowledgement\([\s\S]*?const dispatch = postJson<[^>]*>\("\/api\/speech\/sessions\/speak"[\s\S]*?onDispatch\?\.\(\);\s*return dispatch;[\s\S]*?return sessionIdRef\.current === id && playbackEpoch\.current === generation/);
+});
+
+
+test("acoustic estimate adds the PCM silence exactly and accepts scheduling independently of HTTP ACK", () => {
+  let now = 1200;
+  let latest;
+  const capture = { quietTailMs: 500, endFrameReceivedAt: 900, finalPcmReceivedAt: 1000 };
+  const measure = observeConversationReply(1005, () => now, row => { latest = row; }, capture);
+  // A scheduler callback unrelated to a dispatched reply cannot populate it.
+  measure.browserScheduled();
+  measure.delta("Evet.");
+  measure.browserScheduled();
+  assert.equal(latest.acoustic.estimatedTailToScheduleMs, null);
+  measure.dispatch();
+  now = 1230;
+  measure.browserScheduled(); // SSE audio can arrive before HTTP ACK.
+  assert.deepEqual(latest.acoustic, {
+    quietTailMs: 500, finalFrameToTranscriptMs: 100,
+    transcriptToBrowserScheduleMs: 230, estimatedTailToScheduleMs: 830,
+  });
+  assert.equal(latest.firstSpeechResponseMs, null);
+  now = 1300;
+  measure.confirmSpeech();
+  measure.browserScheduled();
+  assert.equal(latest.firstSpeechResponseMs, 295);
+  assert.equal(latest.acoustic.estimatedTailToScheduleMs, 830);
+  measure.cancel();
+  measure.browserScheduled();
+  assert.equal(latest, null);
+  const stale = observeConversationReply(1005, () => now, row => { latest = row; },
+    { ...capture, finalPcmReceivedAt: 1006 });
+  stale.delta("Hayır.");
+  assert.equal(latest.acoustic, undefined);
 });

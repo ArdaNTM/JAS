@@ -1,3 +1,4 @@
+import type { AcousticReplyCapture } from "./conversationReplyTiming";
 import { createHeadsetConversationInterlock, headsetEndSilenceMs, isHeadsetLoopback, readHeadsetAddressedTurn } from "./headsetConversation";
 import { awaitLocalReplyAcknowledgement } from "./localReplyDispatch";
 import { createSpeechRequestTracker } from "./speechRequestTracker";
@@ -74,7 +75,7 @@ function decodeBase64(value: string, mimeType: string): Blob {
 }
 
 export function useFullDuplexAura(
-  onTranscript: (text: string, conversation: boolean, source?: "acoustic") => boolean | void,
+  onTranscript: (text: string, conversation: boolean, source?: "acoustic", capture?: AcousticReplyCapture) => boolean | void,
   onSpeechState?: (state: "listening" | "speaking" | "idle" | "error") => void,
   onOpenAddressedComposer?: () => boolean,
 ) {
@@ -92,6 +93,7 @@ export function useFullDuplexAura(
   const manualPlaybackBlocked = useRef(false);
   const outputGate = useRef(createVoiceOutputGate());
   const speechRequests = useRef(createSpeechRequestTracker());
+  const speechSchedules = useRef(new Map<string, () => void>());
   const [transcriptWakeActive, setTranscriptWakeActive] = useState(false);
   const [operationalNotice, setOperationalNotice] = useState<OperationalNotice | null>(null);
   const amplitudeRef = useRef(0);
@@ -144,6 +146,7 @@ export function useFullDuplexAura(
     playbackEpoch.current += 1;
     speechRequests.current.clear();
     setBrowserAudioScheduling(null);
+    speechSchedules.current.clear();
     setDeliveryAudioPreparationMs(null);
     replyAudioQueue.current = { parts: 0, chars: 0 };
     replyDispatch.current.abort();
@@ -162,7 +165,9 @@ export function useFullDuplexAura(
     onSpeechStateRef.current?.("listening");
   }, []);
 
-  const speak = useCallback(async (text: string, onDispatch?: () => void, expectedSessionId?: string): Promise<boolean> => {
+  const speak = useCallback(async (
+    text: string, onDispatch?: () => void, expectedSessionId?: string, onScheduled?: () => void,
+  ): Promise<boolean> => {
     const id = sessionIdRef.current;
     if (!id || !text.trim() || (expectedSessionId && id !== expectedSessionId)) return false;
     if (!voiceEventsReady.current || !outputGate.current.enabled()) return false;
@@ -173,6 +178,19 @@ export function useFullDuplexAura(
     }
     if (!outputGate.current.dispatch()) return false;
     if (!speechRequests.current.add(requestId, performance.now())) return false;
+    if (onScheduled) {
+      // Keep exactly the playback eligibility scope and bounded ticket budget.
+      const callbacks = speechSchedules.current;
+      if (callbacks.size >= 32) {
+        const oldest = callbacks.keys().next().value;
+        if (oldest) callbacks.delete(oldest);
+      }
+      callbacks.set(requestId, onScheduled);
+    }
+    function revoke() {
+      speechRequests.current.revoke(requestId);
+      speechSchedules.current.delete(requestId);
+    }
     manualPlaybackBlocked.current = false;
     const generation = playbackEpoch.current;
     const isCurrent = () => sessionIdRef.current === id && playbackEpoch.current === generation;
@@ -186,16 +204,16 @@ export function useFullDuplexAura(
         }, signal);
         onDispatch?.();
         return dispatch;
-      }, () => speechRequests.current.revoke(requestId));
+      }, revoke);
       if (result?.speech_request_id !== requestId) {
-        speechRequests.current.revoke(requestId);
+        revoke();
         if (isCurrent()) {
           setMessage("Yerel sunucu ses isteği kimliğini doğrulamadı. Güvenli oynatma için aynı sürümdeki AURA Çekirdeğini kullan.");
         }
         return false;
       }
     } catch (error) {
-      speechRequests.current.revoke(requestId);
+      revoke();
       if (!isCurrent()) return false;
       throw error;
     }
@@ -287,6 +305,9 @@ export function useFullDuplexAura(
         const isCurrent = () => playbackEpoch.current === epoch && sessionIdRef.current === id;
         const encoded = data.audio_base64;
         if (!speechRequests.current.consume(data.speech_request_id, performance.now())) return;
+        const measurement = typeof data.speech_request_id === "string"
+          ? speechSchedules.current.get(data.speech_request_id) : undefined;
+        if (typeof data.speech_request_id === "string") speechSchedules.current.delete(data.speech_request_id);
         const mimeType = typeof data.mime_type === "string" ? data.mime_type : "audio/wav";
         const receivedAt = performance.now();
         let audio: Blob;
@@ -323,6 +344,7 @@ export function useFullDuplexAura(
         void playback.enqueue(audio, timing => {
           if (!isCurrent()) return;
           setBrowserAudioScheduling(timing);
+          measurement?.();
           setDeliveryAudioPreparationMs(timing && Number.isFinite(deliveryPreparation) && deliveryPreparation >= 0
             ? deliveryPreparation : null);
           speakingRef.current = true;
@@ -519,7 +541,7 @@ export function useFullDuplexAura(
           return true;
         };
         node.onprocessorerror = retire;
-        node.port.onmessage = (event: MessageEvent<{ frames?: ArrayBuffer; end?: boolean; captureFault?: boolean }>) => {
+        node.port.onmessage = (event: MessageEvent<{ frames?: ArrayBuffer; end?: boolean; captureFault?: boolean; quietTailMs?: number }>) => {
           if (!currentCapture()) return;
           const frame = event.data;
           const now = performance.now();
@@ -585,7 +607,12 @@ export function useFullDuplexAura(
                 if (reviewed.length > 4000) {
                   setMessage("Sesli mesaj çok uzun. Kısaltıp Hey AURA diye yeniden başla.");
                 } else {
-                  const accepted = onTranscriptRef.current(reviewed, true, "acoustic");
+                  const tail = frame.quietTailMs;
+                  const capture = tail === 500 || tail === 700
+                    ? { quietTailMs: tail, endFrameReceivedAt: now, finalPcmReceivedAt: performance.now() } as AcousticReplyCapture
+                    : undefined;
+                  const accepted = capture ? onTranscriptRef.current(reviewed, true, "acoustic", capture)
+                    : onTranscriptRef.current(reviewed, true, "acoustic");
                   setMessage(accepted === false
                     ? "Önceki yanıt tamamlanmadı; bu sözler gönderilmedi."
                     : "Türkçe sohbet yanıtı hazırlanıyor.");

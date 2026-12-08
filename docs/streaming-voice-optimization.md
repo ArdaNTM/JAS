@@ -128,3 +128,15 @@ dönmez. Standart cihazsız tanıma testi için Node gerekmez. Ayrı WAV
 ile kullanabilirsin. Örneğin “Evet.”, “Misket.” ve “1.” yanıtları model
 akışı tamamlandığında seslendirilebilir. Ölçüm, yerel seçiciyle gidiş
 geliş süresini de içerir; hoparlör süresi veya dil kalitesi değildir.
+
+Onaylı akustik sohbette **Son sesli sohbet yanıtının süreleri** bölümü, son
+sesli PCM bloğundan sonraki 500/700 ms sessizlik kuralını, son bloğun
+tarayıcıya gelişinden tanınan metne kadar beklemeyi ve metinden tarayıcının
+ses oynatmayı kabul etmesine kadar geçen süreyi ayrı gösterir. Ses
+olayının gelmesi veya sunucunun isteği onaylaması tek başına oynatma
+olarak sayılmaz; yalnız aynı oturum ve istek için Web Audio başlangıç
+çağrısı başarılıysa son değer çıkar. Son sesli bloktan bu çağrıya kadar
+gösterilen toplam yaklaşık değerdir: worklet'ten ana pencereye geçişi ve
+fiziksel hoparlörü ölçmez. Yazı panelini açan yerel komut model yanıtı
+olmadığından bu ölçümü oluşturmaz. Değerler yalnızca açık sesli oturumda
+görünür; PCM zaman işaretleri sunucuya gönderilmez.
