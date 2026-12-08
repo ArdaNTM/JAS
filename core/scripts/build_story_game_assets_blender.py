@@ -226,7 +226,7 @@ ENVIRONMENT = {
 }
 
 
-def save_layout(location, cast, target, detail=False, lighting=None, garden=None, staging=None, staging_sha=None):
+def save_layout(location, cast, target, detail=False, lighting=None, garden=None, staging=None, staging_sha=None, staging_ordinal=None):
     import bpy
     from create_deformable_character_blender import material
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -255,7 +255,7 @@ def save_layout(location, cast, target, detail=False, lighting=None, garden=None
     positions={}
     if staging:
         from story_staging_blender import authored_shot
-        authored_shot(scene,col,GROUP,staging,staging_sha)
+        authored_shot(scene,col,GROUP,staging,staging_sha,staging_ordinal)
         positions={actor["karakter"]:actor for actor in staging["oyuncular"]}
     for index, person in enumerate(cast):
         x = bpy.data.objects.new(f'{person["name"]} başlangıcı', None)
@@ -388,6 +388,9 @@ def main(argv):
         "mode": "parametric-game-blockout", "organic_generation": False, "external_upload": False,
         "characters": [], "locations": [],
     }
+    from story_staging_plan import montage_record, staged_rooms
+    staged_by_room={item["mekan"]:(order,item) for order,item in enumerate(staged_rooms(staging))}
+    if montage:=montage_record(staging,staging_sha):manifest["local_staging_montage"]=montage
     from character_wardrobe_blender import LAYOUT_WARDROBE
     from character_footwear_blender import BY_WARDROBE
     layout_by_id = {location["id"]: location["kind"] for location in plan["locations"]}
@@ -425,9 +428,10 @@ def main(argv):
         stem = "mekan-" + location["id"]
         cast = [c for c in plan["characters"] if c["location"] == location["id"]]
         custom = garden if garden and garden["mekan"] == location["id"] else None
-        authored_staging=staging if staging and staging["mekan"]==location["id"] else None
+        order,authored_staging=staged_by_room.get(location["id"],(None,None))
         shots = save_layout(location, cast, root / stem, detail=cfg.ayrintili_mekan,
-                            lighting=cfg.sahne_isigi, garden=custom,staging=authored_staging,staging_sha=staging_sha)
+                            lighting=cfg.sahne_isigi, garden=custom,staging=authored_staging,staging_sha=staging_sha,
+                            staging_ordinal=order if montage else None)
         row = {**location, "cast_ids": [x["id"] for x in cast], "files": record(root, stem)}
         if authored_staging:row["local_staging_plan"]={"sha256":staging_sha,"plan":authored_staging}
         if custom:

@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T21:44:59.347341+00:00",
-  "git_commit": "879c018cc0e196b9897765df7c33c8ff3fdf8486",
+  "generated_at": "2026-12-08T22:11:36.705554+00:00",
+  "git_commit": "350461ba14b0adcb1bd2cf9eb4a0f190f5170e18",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:e545bc1b643f326bd6deedc332c61b629737d2a4ff137c77eaad4ab5feb49f9e",
-  "file_count": 935,
+  "release_digest": "sha256:7c6730e04f1a803fcebd37ccef427c3b89323d738eb85677909dcdf74209d70e",
+  "file_count": 938,
   "files": [
     {
       "path": ".gitattributes",
@@ -634,7 +634,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalImageStudio.tsx",
-      "sha256": "2378119e9773c303c15721c961213275e1e91d86ddb8c1d82f410696aa778fdc"
+      "sha256": "df642c0d549930073b22f6fb180dde7b7035a072442dae4dda73979561cb6d1d"
     },
     {
       "path": "aura-ui/src/components/LocalLampProject.tsx",
@@ -751,6 +751,14 @@
     {
       "path": "aura-ui/src/components/LocalStoryLevelWindows.tsx",
       "sha256": "97db90cf8d697233843fa73aaefdd2eee0caf5e282ec761932075cd03bdaa578"
+    },
+    {
+      "path": "aura-ui/src/components/localStoryMontage.css",
+      "sha256": "18a865975c0f4861454ade0d7a393324380f7757ddb24bce4373e9b90d75f8d2"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryMontage.tsx",
+      "sha256": "ded40abd7fb54896a299ee637c9fe273b7f1156503d385e83e3fa57d1702fc86"
     },
     {
       "path": "aura-ui/src/components/LocalStoryMotionAuthoring.tsx",
@@ -1425,6 +1433,10 @@
       "sha256": "e6b63c7cf086f3b2d33593cbf441edefaf2cfb5d677a465fdce3c43c3ea608fd"
     },
     {
+      "path": "aura-ui/src/spatial/storyMontageDraft.ts",
+      "sha256": "eb8e1c7738420ec945bce4e1ba9f732252a1da62bcf013ffbd2061181202cf31"
+    },
+    {
       "path": "aura-ui/src/spatial/storyPortraitDraft.ts",
       "sha256": "6fd30253094dbb4d022ecee74122e4f06bbf5a2a8a936e3e8b93a63ee9ba0b1f"
     },
@@ -1674,7 +1686,7 @@
     },
     {
       "path": "core/scripts/build_story_game_assets_blender.py",
-      "sha256": "29ec87c1d9305a8e76faf1eb378cf400767d87782fb091a4b1c9d8b8d66f7de0"
+      "sha256": "3148c6a20deec074a9dc5789faec8668a7903569d59ed4be8af12c7ae3bf8ac0"
     },
     {
       "path": "core/scripts/character_costume_blender.py",
@@ -1858,7 +1870,7 @@
     },
     {
       "path": "core/scripts/story_godot/review.gd",
-      "sha256": "7a2895a9531b794e2e0c4a652df88936852680b7ac5a05eb6c9f49c5eec0f1dd"
+      "sha256": "413a799f012a5ec7f0d16831e919117731d3b2dedb42e7becfbc254e9ac0144f"
     },
     {
       "path": "core/scripts/story_godot/review.tscn",
@@ -1866,7 +1878,7 @@
     },
     {
       "path": "core/scripts/story_godot/staging.gd",
-      "sha256": "84f6a998f7fd1533ae962fdd126e150acb239f075ba0fc0c5db7df2afe184c54"
+      "sha256": "85e9b5e55a084dcc76f687650f53201f3eb3b377cc248e8aa3a82f7207fa1db5"
     },
     {
       "path": "core/scripts/story_godot/verify_scenes.gd",
@@ -1874,7 +1886,7 @@
     },
     {
       "path": "core/scripts/story_godot_export.py",
-      "sha256": "66b20be5c780a14e29f8a0efd5e4a22222d5acb10cb83b2ca27dfbea65c0d05c"
+      "sha256": "71212ff1a8a93f4e8c00010df06bc41add9093e8caaeb7ac7210fa349d30840d"
     },
     {
       "path": "core/scripts/story_level_blender.py",
@@ -1930,7 +1942,7 @@
     },
     {
       "path": "core/scripts/story_narrative_review.py",
-      "sha256": "b5d2cc2446f7e1d2b1aa83cdb857c9e178a2ae89ec68ff4275bf85c7ab1adc9b"
+      "sha256": "13f6c00aec2c0f6d4fe83875dcf607cc3e090144a075e24d439309301f5ca75c"
     },
     {
       "path": "core/scripts/story_portrait_options.py",
@@ -1942,11 +1954,11 @@
     },
     {
       "path": "core/scripts/story_staging_blender.py",
-      "sha256": "b51d8ec1731a1627b101967265f0fae71410b8264f1a089d6092505750a929f4"
+      "sha256": "d9d97dd8945f83cd29bde181fa31ecb152193162f2e1212bc524518cd5fd8134"
     },
     {
       "path": "core/scripts/story_staging_plan.py",
-      "sha256": "ae830bfa8bbf415bdcee7e2890b033b4b85f9dcdc4d12c73e4676da0924f80ea"
+      "sha256": "839f8b3a890394060e64568a7ad063941cdd344c48164eab4a9774299f65bcb2"
     },
     {
       "path": "core/scripts/verify_final_lock.py",

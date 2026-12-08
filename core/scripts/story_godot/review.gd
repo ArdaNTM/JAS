@@ -8,6 +8,10 @@ var portrait := PortraitReview.new()
 var room_anchor := Node3D.new()
 var camera := Camera3D.new()
 var staging_button: Button
+var montage_button: Button
+var montage_active := false
+var montage_switch := false
+var current_location := -1
 var staged_view: Dictionary={}
 var cut_row := HBoxContainer.new()
 var cut_play := Button.new()
@@ -98,6 +102,8 @@ func controls():
     make_button(navigation, "Uzaklaş", func(): radius *= 1.22; aim_camera())
     staging_button = make_button(navigation,"Mizanseni göster",show_staged_view)
     staging_button.visible=false
+    montage_button=make_button(navigation,"Öykü kurgusunu göster",show_montage)
+    montage_button.visible=data.has("montage")
     layout.add_child(cut_row)
     cut_row.visible=false
     cut_play.text="Kesmeleri oynat"
@@ -174,6 +180,7 @@ func show_location(index: int):
     if active_room != null:
         active_room.free()
     active_room = packed.instantiate() as Node3D
+    current_location=index
     room_anchor.add_child(active_room)
     staged_view=Staging.inspect(active_room,info)
     var cut_sequence: Array=staged_view.get("shots",[])
@@ -263,16 +270,65 @@ func show_staged_view() -> void:
     use_cut(1)
     status.text="Onaylı mizansen · %d oyuncu" % cast_nodes.size()
 
+func show_montage() -> void:
+    if not data.has("montage"):return
+    close_cuts()
+    var segments: Array=data["montage"]["rooms"]
+    if segments.is_empty():return
+    montage_active=true
+    cut_row.visible=true
+    cut_slider.max_value=segments[-1]["last"]
+    cut_slider.set_value_no_signal(1.)
+    cut_clock=0.
+    use_cut(1)
+
 func use_cut(frame: int) -> void:
-    var shot:=Staging.shot_at(staged_view.get("shots",[]),frame)
+    var local_frame:=frame
+    if montage_active:
+        var window: Dictionary={}
+        for segment in data["montage"]["rooms"]:
+            if frame>=int(segment["first"]) and frame<=int(segment["last"]):
+                window=segment
+                break
+        if window.is_empty():
+            close_cuts()
+            return
+        var room_index:=-1
+        for i in data["locations"].size():
+            if data["locations"][i]["id"]==window["id"]:
+                room_index=i
+                break
+        if room_index<0:
+            close_cuts()
+            return
+        if room_index!=current_location or not focused_character.is_empty():
+            # Loading an approved room resets its actor and portrait state
+            # without stopping the project-level clock. Manual navigation
+            # still cancels it through aim_camera().
+            montage_switch=true
+            picker.select(room_index)
+            show_location(room_index)
+            montage_switch=false
+            current_cut=""
+        if room_index!=current_location:
+            close_cuts()
+            return
+        local_frame=frame-int(window["first"])+1
+    var shot:=Staging.shot_at(staged_view.get("shots",[]),local_frame)
     var authored:=Staging.packed_camera(shot)
     if not is_instance_valid(authored):
+        close_cuts()
         return
     if current_cut!=shot["id"]:
         camera.fov=authored.fov
         camera.global_transform=authored.global_transform
         current_cut=shot["id"]
-    cut_label.text="Kare %d / %d · kesme %d" % [frame,staged_view["last_frame"],shot["frame"]]
+    if montage_active:
+        var room_name: String=data["locations"][current_location]["name"]
+        cut_label.text="Kare %d / %d · mekân karesi %d" % [frame,int(cut_slider.max_value),local_frame]
+        status.text="Öykü kurgusu · "+room_name
+    else:
+        cut_label.text="Kare %d / %d · kesme %d" % [frame,staged_view["last_frame"],shot["frame"]]
 
 func scrub_cuts(value: float) -> void:
     if not cut_row.visible or not is_finite(value):return
@@ -300,11 +356,13 @@ func advance_cuts(delta: float) -> void:
 func close_cuts() -> void:
     cut_running=false
     cut_row.visible=false
+    montage_active=false
     current_cut=""
     cut_play.text="Kesmeleri oynat"
 
 func aim_camera():
-    close_cuts()
+    if not montage_switch:
+        close_cuts()
     camera.fov=43.0
     radius = clampf(radius, .26 if portrait.close_up else 1.4, 125.0)
     var rise:=.11 if portrait.close_up else .54

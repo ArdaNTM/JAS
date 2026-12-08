@@ -175,6 +175,35 @@ def read_package(folder):
             "Öykü paketi on karakter ve bir ile dört mekân içermeli.")
     result = {"title": display(meta.get("title")), "manifest_sha256": hashlib.sha256(source).hexdigest(),
               "characters": [], "locations": []}
+    from story_staging_plan import check_montage,montage_record
+    raw_montage=meta.get("local_staging_montage")
+    ordinal_by_id={}
+    if "local_staging_montage" in meta:
+        require(type(raw_montage) is dict and set(raw_montage)=={"sha256","rooms"} and
+                type(raw_montage["sha256"]) is str and DIGEST.fullmatch(raw_montage["sha256"]) and
+                type(raw_montage["rooms"]) is list and 2<=len(raw_montage["rooms"])<=3,
+                "Öykü kurgusu onay izi veya mekân listesi geçersiz.")
+        by_location={string_id(row.get("id")):row for row in groups["location"] if type(row) is dict}
+        ordered=[]
+        for i,window in enumerate(raw_montage["rooms"]):
+            require(type(window) is dict and set(window)=={"id","first","last"}
+                    and type(window["first"]) is int and type(window["last"]) is int,
+                    "Öykü kurgusu kare penceresi geçersiz.")
+            room_id=string_id(window["id"])
+            require(room_id in by_location and room_id not in ordinal_by_id,"Öykü kurgusu mekân sırası geçersiz.")
+            ordinal_by_id[room_id]=i
+            staged=by_location[room_id].get("local_staging_plan")
+            require(type(staged) is dict and staged.get("sha256")==raw_montage["sha256"] and "plan" in staged,
+                    "Öykü kurgusundaki mizansen ortak onay izini taşımıyor.")
+            ordered.append(staged["plan"])
+        try:
+            montage=check_montage({"surum":3,"sahneler":ordered},groups["location"],groups["character"])
+        except (ValueError,TypeError,KeyError,IndexError) as error:
+            fail("Öykü kurgusu doğrulanamadı: "+str(error))
+        require(montage_record(montage,raw_montage["sha256"])==raw_montage,"Kurgu kare sınırları kaynağıyla eşleşmiyor.")
+        require({row["id"] for row in groups["location"] if "local_staging_plan" in row}==set(ordinal_by_id),
+                "Kurgu dışında onaysız mizansen bulunamaz.")
+        result["montage"]=raw_montage
     bytes_read = 0
     payloads = {}
     for kind, entries in groups.items():
@@ -319,10 +348,11 @@ def read_package(folder):
                             "Mizansen kaynak izi geçersiz.")
                     try:
                         authored=check_staging(stage_meta["plan"],[row],meta["characters"])
-                        inspect_stage(doc,row,authored,stage_meta["sha256"])
+                        inspect_stage(doc,row,authored,stage_meta["sha256"],ordinal_by_id.get(asset_id))
                     except (ValueError,TypeError,KeyError,IndexError) as error:
                         fail("Mizansen doğrulanamadı: "+str(error))
                     checked["stage"]={"sha256":stage_meta["sha256"],"plan":authored}
+                    if asset_id in ordinal_by_id:checked["stage"]["ordinal"]=ordinal_by_id[asset_id]
                 else:
                     require(not carries_stage(nodes),"Onaysız mizansen işareti taşınamaz.")
                 checked.update(name=display(row.get("label")), cast=cast, textured=bool(doc.get("images")))

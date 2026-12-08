@@ -6,8 +6,9 @@ import math
 from story_staging_plan import CUT_FPS, SHOT_ROLES, camera_point, final_frame, shot_role, shots
 
 
-def authored_shot(scene, collection, root, plan, sha):
+def authored_shot(scene, collection, root, plan, sha, ordinal=None):
     root["aura_staging_sha256"]=sha
+    if ordinal is not None:root["aura_staging_sequence"]=ordinal
     cameras=[]
     for index,cut in enumerate(shots(plan)):
         camera=create_camera(scene,collection,root,cut,index,plan["surum"]==2)

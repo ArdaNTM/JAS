@@ -16,6 +16,7 @@ import LocalGardenAuthoring from "./LocalGardenAuthoring";
 import LocalStoryMotionAuthoring from "./LocalStoryMotionAuthoring";
 import LocalStoryDialogueAuthoring from "./LocalStoryDialogueAuthoring";
 import LocalStoryStaging from "./LocalStoryStaging";
+import LocalStoryMontage from "./LocalStoryMontage";
 import LocalStoryMotionDeck from "./LocalStoryMotionDeck";
 import LocalStoryCostumeAuthoring from "./LocalStoryCostumeAuthoring";
 import LocalStoryPortraitAuthoring from "./LocalStoryPortraitAuthoring";
@@ -58,6 +59,7 @@ export default function LocalImageStudio({ shelfVoiceInput, onShelfVoiceInputUse
     <LocalStoryMotionAuthoring blocked={plan.blocked} />
     <LocalStoryDialogueAuthoring blocked={plan.blocked} />
     <LocalStoryStaging blocked={plan.blocked} />
+    <LocalStoryMontage blocked={plan.blocked} />
     <LocalStoryMotionDeck blocked={plan.blocked} />
     <LocalStoryCostumeAuthoring blocked={plan.blocked} />
     <LocalStoryPortraitAuthoring blocked={plan.blocked} />
