@@ -17,6 +17,8 @@ from story_level_floorcraft import FINISH, mesh_data
 from story_level_dressing import DressPiece, LIGHTS, dressing_geometry, read_dressing
 
 TINTS={
+    "kilit-panel":((.075,.118,.137,1.),.52),
+    "kilit-sinyal":((.91,.236,.041,1.),.35),
     "kanat-ahsap":((.352,.158,.061,1.),.66),
     "kanat-boyalimetal":((.124,.233,.280,1.),.51),
     "tavan-siva":((.54,.56,.52,1.),.92),
@@ -41,6 +43,9 @@ def paint(key,dress=None):
     shader.inputs["Base Color"].default_value=color
     shader.inputs["Roughness"].default_value=rough
     shader.inputs["Metallic"].default_value=.48 if key=="pencere-cerceve" else 0. if dress is None else dress.metallic
+    if key=="kilit-sinyal":
+        shader.inputs["Emission Color"].default_value=color
+        shader.inputs["Emission Strength"].default_value=.55
     if key=="pencere-cam":
         item.surface_render_method="BLENDED"
         shader.inputs["Alpha"].default_value=color[3]
