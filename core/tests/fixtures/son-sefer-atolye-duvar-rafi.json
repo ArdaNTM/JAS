@@ -1,0 +1,12 @@
+{
+  "surum": 1,
+  "mekan": "atolye",
+  "raf": {
+    "id": "duzen",
+    "x_cm": -147,
+    "genislik_cm": 162,
+    "alt_cm": 130,
+    "renk": "petrol",
+    "moduller": ["saklama", "dosya", "acik"]
+  }
+}

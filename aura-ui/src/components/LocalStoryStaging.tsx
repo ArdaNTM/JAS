@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import LocalStoryBenchAuthoring from "./LocalStoryBenchAuthoring";
+import LocalStoryWallRack from "./LocalStoryWallRack";
 import LocalStoryLampAuthoring from "./LocalStoryLampAuthoring";
 import { DrawerImageVisibility } from "./drawerImageVisibility";
 import { STORY_LIMIT } from "../spatial/storyCostumeDraft";
@@ -173,6 +174,7 @@ function StageStudio() {
       </label>
       <LocalStoryLampAuthoring key={"isik-" + sourceRevision} bytes={source.bytes} />
       <LocalStoryBenchAuthoring key={"tezgah-" + sourceRevision} bytes={source.bytes} />
+      <LocalStoryWallRack key={"raf-" + sourceRevision} bytes={source.bytes} />
       <StageCuts stage={stage} cursor={cursor} active={activeShot} reports={reports} busy={busy}
         onFrame={setCursor} onChange={(value, at) => { commit(value); setCursor(at); }} />
       <div className="aura-stage-maps">
