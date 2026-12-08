@@ -314,6 +314,7 @@ export default function App() {
   const privateReplySessionRef = useRef<string | null>(null);
   const waitingVoiceTurn = useRef<WaitingVoiceTurn | null>(null);
   const voiceContextFence = useRef(createVoiceContextFence());
+  useEffect(() => { voiceContextFence.current.releaseRenderedAdmissions(chatHistory); }, [chatHistory]);
   const [assistantHistory, setAssistantHistory] = useState<Array<{role: "user" | "assistant"; content: string}>>([]);
   const activeReplyId = useRef<string | null>(null);
   const visibleReplyProbeRef = useRef<ConversationReplyProbe | undefined>(undefined);
@@ -502,6 +503,7 @@ export default function App() {
 
   useEffect(() => {
     const id = fullDuplex.sessionId;
+    voiceContextFence.current.clearAdmissionPreviews();
     if (!id) setVoiceReplyNotice(null);
     setChatHistory(turns => {
       const current = turns.filter(turn => !turn.acousticSessionId || turn.acousticSessionId === id);

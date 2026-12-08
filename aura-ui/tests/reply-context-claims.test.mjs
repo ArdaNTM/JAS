@@ -155,3 +155,18 @@ test("verified context uses only what was selected for speech, including during 
   ]);
   assert.match(source[1].content,/sunucu ayrıntısı/, "display is not rewritten as a side effect");
 });
+
+
+test("projection cache is transient across a rendered commit or retired voice session", () => {
+  const fence = createVoiceContextFence();
+  const assistant = { role:"assistant", id:"voice", conversationReplyId:"voice", voiceContext:"pending", content:"ham" };
+  fence.admit("voice","Okunan.");
+  assert.equal(fence.contextText(assistant),"Okunan.");
+  const rendered = { ...assistant, voiceContext:"ready", voiceContextText:"Okunan." };
+  fence.releaseRenderedAdmissions([rendered]);
+  assert.equal(fence.contextText(assistant),"");
+  assert.equal(fence.contextText(rendered),"Okunan.");
+  fence.admit("other","Özel.");
+  fence.clearAdmissionPreviews();
+  assert.equal(fence.contextText({ ...assistant, id:"other", conversationReplyId:"other" }),"");
+});

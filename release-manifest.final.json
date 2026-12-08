@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T18:41:31.072743+00:00",
-  "git_commit": "37afe8c755a1516386c505c93f4e12ebaed2dee9",
+  "generated_at": "2026-12-08T18:46:15.083452+00:00",
+  "git_commit": "afacd7d830f624bdd70bdff48ba61b4559a33de6",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:2c4f4808552232a5dc8668afb11c091f5f0049fcb8996e43a0d42c2d682b22f3",
+  "release_digest": "sha256:5f71a06dca1d7a2b30f85435798237d733e60c859193bde3b3aaea72d048e294",
   "file_count": 899,
   "files": [
     {
@@ -114,7 +114,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "c2f8ebbc7c6cd6968a025e565d269e1afd1fa5b8738c5e17a4112364a2845892"
+      "sha256": "5f851cad43cd282720eb5f19ea3715acb1d497a0759b3d38504c235d9136eb07"
     },
     {
       "path": "aura-ui/src/assets/aura-skinned-character.glb",
@@ -1458,7 +1458,7 @@
     },
     {
       "path": "aura-ui/src/voice/replyContextClaims.ts",
-      "sha256": "3065ffa63ceb962dec88080164bcaa6fd952bfdb7d91dd3437d7d05589200bda"
+      "sha256": "1beb4317d2d77221947e20c500bef18813b78b2d5e8b61342d02a6b2eb2c8b41"
     },
     {
       "path": "aura-ui/src/voice/replySpeechSelection.d.mts",

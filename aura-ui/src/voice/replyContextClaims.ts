@@ -107,6 +107,16 @@ export function createVoiceContextFence() {
       trimOld(retired);
       return true;
     },
+    clearAdmissionPreviews() { ready.clear(); },
+    releaseRenderedAdmissions(turns: readonly ChatTurn[]) {
+      // Only the in-flight React bridge needs a copy. Once the scoped
+      // history renders it, retire the duplicate from the fence itself.
+      for (const turn of turns) {
+        if (turn.role === "assistant" && turn.voiceContext === "ready" && turn.conversationReplyId) {
+          ready.delete(turn.conversationReplyId);
+        }
+      }
+    },
     contextText(turn: ChatTurn) {
       if (turn.role === "assistant" && turn.conversationReplyId && turn.voiceContext) {
         return turn.voiceContextText ?? ready.get(turn.conversationReplyId) ?? "";
