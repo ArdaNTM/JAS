@@ -5,7 +5,7 @@ import argparse
 from array import array
 import base64
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import http.client
 from io import BytesIO
 import json
@@ -19,6 +19,8 @@ import sys
 import time
 from urllib.parse import urlsplit
 import wave
+
+from benchmark_browser_selection import BrowserSelectionError, exact_browser_selector
 
 _FIXTURES = (
     "Merhaba. Bana bir cümleyle ne yapabildiğini söyle.",
@@ -139,6 +141,8 @@ def first_speakable(text: str, *, done: bool = False) -> str:
         candidate = text[:240].rsplit(" ", 1)[0] if len(text) > 240 and " " in text[:240] else text[:240]
     else:
         return ""
+    if done:
+        return candidate if any(character.isalnum() for character in candidate) else ""
     return candidate if len(_ARTICULATION.findall(candidate)) >= 8 else ""
 
 
@@ -174,7 +178,7 @@ def metadata() -> dict:
     }
 
 
-def run(client: LoopbackClient, count: int, endpoint_budget_ms: int, runtime_label: str, *, live_voice: bool = True) -> dict:
+def run(client: LoopbackClient, count: int, endpoint_budget_ms: int, runtime_label: str, *, live_voice: bool = True, select=None) -> dict:
     health = client.reply("/api/speech/health")
     if (health.get("local_turkish_voice_profile") != "antalia"
             or health.get("local_assistant_stream_configured") is not True):
@@ -184,6 +188,7 @@ def run(client: LoopbackClient, count: int, endpoint_budget_ms: int, runtime_lab
     fixtures = [wav_metrics(client.reply("/api/speech/synthesize", {"text": sentence}))[0]
                 for sentence in _FIXTURES]
     rows = []
+    select_segment = select or first_speakable
     errors = 0
     now = time.perf_counter
 
@@ -225,14 +230,14 @@ def run(client: LoopbackClient, count: int, endpoint_budget_ms: int, runtime_lab
                         text += part
                         if len(text) > 24_000:
                             raise BenchmarkError("Yerel sohbet yanıtı boyut sınırını aştı.")
-                        piece = first_speakable(text) if async_audio is None else ""
+                        piece = select_segment(text) if async_audio is None else ""
                         if piece:
                             row["llm_first_speakable_ms"] = round((now() - after_stt) * 1000, 1)
                             async_audio = pool.submit(tts, piece)
                     model_done = now()
                     row["llm_done_ms"] = round((model_done - after_stt) * 1000, 1)
                     if async_audio is None:
-                        piece = first_speakable(text, done=True)
+                        piece = select_segment(text, done=True)
                         if not piece:
                             raise BenchmarkError("Yerel sohbet seslendirilebilir bir yanıt üretmedi.")
                         row["llm_first_speakable_ms"] = row["llm_done_ms"]
@@ -268,6 +273,8 @@ def run(client: LoopbackClient, count: int, endpoint_budget_ms: int, runtime_lab
             metrics[key] = {"p50": median(values), "p95_nearest_rank": values[math.ceil(0.95 * len(values)) - 1]}
     return {
         "schema_version": 1, "runtime_label_user_declared": runtime_label, "machine": metadata(),
+        "speech_segment_policy": "production_browser_selector_v1" if select else "compatibility_heuristic",
+        "local_selector_roundtrip_included": select is not None,
         "conversation_prompt_profile": "compact_live_voice" if live_voice else "standard",
         "profile": "antalia", "fixture_type": "synthetic_fixed_antalia",
         "capture_end_budget_modeled_ms": endpoint_budget_ms,
@@ -284,13 +291,17 @@ def main() -> int:
     parser.add_argument("--modeled-end-ms", type=int, choices=(500, 700, 850), default=500)
     parser.add_argument("--runtime-label", choices=("cpu", "gpu", "unknown"), default="unknown")
     parser.add_argument("--standard-conversation", action="store_true", help="Karşılaştırma için normal sohbet istemini kullan.")
+    parser.add_argument("--browser-exact-segments", action="store_true",
+                        help="Yerel Node ile tarayıcının gerçek ses parçası seçicisini kullan.")
     args = parser.parse_args()
     try:
         client = LoopbackClient(args.base, os.environ.get("AURA_API_BEARER_TOKEN", ""), args.timeout)
-        report = run(client, args.trials, args.modeled_end_ms, args.runtime_label, live_voice=not args.standard_conversation)
-    except (BenchmarkError, OSError, ValueError, wave.Error, http.client.HTTPException) as exc:
+        with (exact_browser_selector() if args.browser_exact_segments else nullcontext()) as select:
+            report = run(client, args.trials, args.modeled_end_ms, args.runtime_label,
+                         live_voice=not args.standard_conversation, select=select)
+    except (BenchmarkError, BrowserSelectionError, OSError, ValueError, wave.Error, http.client.HTTPException) as exc:
         # External error text can carry paths, config, or secrets. Only local curated errors leave here.
-        print(str(exc) if isinstance(exc, BenchmarkError) else "Yerel ölçüm hazırlanamadı.", file=sys.stderr)
+        print(str(exc) if isinstance(exc, (BenchmarkError, BrowserSelectionError)) else "Yerel ölçüm hazırlanamadı.", file=sys.stderr)
         return 2
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 1 if report["failures"] else 0
