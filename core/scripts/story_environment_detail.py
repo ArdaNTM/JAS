@@ -254,8 +254,9 @@ def detail_workshop(detail: Detail):
             detail.box(_mesh_label("Takım yuvası",i,j), (x,2.22,1.51+j*.39), (.24,.09,.07), "enamel")
     for i, x in enumerate((-1.61,-1.4,-1.19)):
         detail.box(_mesh_label("Test göstergesi ışığı", i,None), (x,.55,1.55), (.105,.04,.055), "signal")
-    detail.box("Atölye tesisat hattı", (0,2.26,2.54), (7.07,.064,.067), "enamel")
-    for i, x in enumerate((-2.90,-1.45,0.,1.45,2.9)):
+    detail.box("Atölye tesisat hattı sol", (-1.47,2.26,2.54), (4.15,.064,.067), "enamel")
+    detail.box("Atölye tesisat hattı sağ", (3.08,2.26,2.54), (.95,.064,.067), "enamel")
+    for i, x in enumerate((-2.90,-1.45,0.,2.9,3.45)):
         detail.box(_mesh_label("Tesisat kelepçesi",i,None), (x,2.23,2.54), (.11,.075,.11), "steel")
 
 
@@ -307,15 +308,20 @@ def art_direct_layout(scene, collection, parent, kind, base_objects, box_recipe)
     from mathutils import Vector
 
     detail = Detail(collection,parent,box_recipe)
+    from story_environment_architecture import add_architecture, wall_replacement
     apply_recipe = {"entry":detail_entry,"workshop":detail_workshop,"roof":detail_roof}
     if kind not in apply_recipe:
         raise ValueError("Ayrıntılı mekân türü desteklenmiyor.")
     for i,(obj,shade) in enumerate(base_objects):
+        if wall_replacement(kind,obj.name):
+            bpy.data.objects.remove(obj,do_unlink=True)
+            continue
         key = ("stone" if i == 0 else ("brick" if kind != "workshop" else "enamel")) if shade == 0 else (
             "signal" if shade == 1 else ("timber" if "Bank" in obj.name else "steel")
         )
         detail.assign(obj,key,1.24 if i == 0 else .86)
     apply_recipe[kind](detail)
+    add_architecture(detail,kind)
 
     preview = bpy.data.collections.new("Yerel önizleme (GLB dışında)")
     scene.collection.children.link(preview)
