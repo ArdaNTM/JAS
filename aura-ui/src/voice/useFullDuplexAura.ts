@@ -2,6 +2,7 @@ import type { AcousticReplyCapture } from "./conversationReplyTiming";
 import { createHeadsetConversationInterlock, headsetEndSilenceMs, isHeadsetLoopback, readHeadsetAddressedTurn } from "./headsetConversation";
 import { awaitLocalReplyAcknowledgement } from "./localReplyDispatch";
 import { createReplyAudioDelivery, type ReplyAudioListener } from "./replyAudioDelivery";
+import { createReplyContextClaims, type ReplyPlaybackCallback } from "./replyContextClaims";
 import { createSpeechRequestTracker } from "./speechRequestTracker";
 import { createVoiceOutputGate } from "./voiceOutputGate";
 import { hasLocalTurnEnd, readLocalVoiceTurn } from "./localVoiceTurnAcceptance";
@@ -152,8 +153,10 @@ export function useFullDuplexAura(
   openAddressedComposerRef.current = onOpenAddressedComposer;
   onSpeechStateRef.current = onSpeechState;
 
-  const stopPlayer = useCallback(() => {
+  const replyContextClaims = useRef(createReplyContextClaims());
+  const stopPlayer = useCallback((reason: "cut" | "unavailable" = "cut") => {
     playbackEpoch.current += 1;
+    replyContextClaims.current.clear(reason);
     speechRequests.current.clear();
     latestSpeechRequest.current = null;
     playingSpeechRequest.current = null;
@@ -182,7 +185,7 @@ export function useFullDuplexAura(
 
   const speak = useCallback(async (
     text: string, onDispatch?: () => void, expectedSessionId?: string, onScheduled?: () => void,
-    onDelivery?: ReplyAudioListener,
+    onDelivery?: ReplyAudioListener, onPlaybackOutcome?: ReplyPlaybackCallback,
   ): Promise<boolean> => {
     const id = sessionIdRef.current;
     if (!id || !text.trim() || (expectedSessionId && id !== expectedSessionId)) return false;
@@ -196,6 +199,11 @@ export function useFullDuplexAura(
     if (!speechRequests.current.add(requestId, performance.now())) return false;
     if (onDelivery && !delivery.current.add(requestId, onDelivery)) {
       speechRequests.current.revoke(requestId);
+      return false;
+    }
+    if (onPlaybackOutcome && !replyContextClaims.current.add(requestId, onPlaybackOutcome)) {
+      speechRequests.current.revoke(requestId);
+      delivery.current.settle(requestId, "unavailable");
       return false;
     }
     if (onScheduled) {
@@ -213,6 +221,7 @@ export function useFullDuplexAura(
       if (latestSpeechRequest.current === requestId && !keyedReplyPlayback.current.has(requestId)) {
         latestSpeechRequest.current = null;
       }
+      replyContextClaims.current.retire(requestId, "unavailable");
     }
     manualPlaybackBlocked.current = false;
     const generation = playbackEpoch.current;
@@ -255,7 +264,7 @@ export function useFullDuplexAura(
     const id = sessionIdRef.current;
     const scoped = Boolean(id && scopedCutSession.current === id);
     const target = scoped ? latestSpeechRequest.current : null;
-    if (cancelInference) window.dispatchEvent(new Event("aura:voice-barge-in"));
+    if (cancelInference) window.dispatchEvent(new CustomEvent("aura:voice-barge-in", { detail: { sessionId: id } }));
     stopPlayer(); // Stop the browser audio synchronously, before awaiting the API.
     // Once negotiated, a missing target is local-only, never an old session-wide cut.
     if (!id || (scoped && !target)) return;
@@ -321,7 +330,7 @@ export function useFullDuplexAura(
       }
       // A missed remote stop or late synthesis cannot cross a disconnected stream.
       // Keep local capture and the explicitly authorized session running.
-      if (wasReady && sessionIdRef.current) stopPlayer();
+      if (wasReady && sessionIdRef.current) stopPlayer("unavailable");
       setMessage(sessionIdRef.current ? VOICE_EVENTS_INTERRUPTED : VOICE_EVENTS_UNAVAILABLE);
     };
     source.onmessage = (messageEvent) => {
@@ -354,6 +363,7 @@ export function useFullDuplexAura(
           if (queue.parts >= MAX_QUEUED_REPLY_AUDIO_PARTS || queue.chars + encoded.length > MAX_QUEUED_REPLY_AUDIO_BASE64_CHARS) {
             setMessage("Ses sırası dolu. Bu bölümün sesi atlandı; yanıt metni açık kalır.");
             delivery.current.settle(requestId, "unavailable");
+            replyContextClaims.current.retire(requestId, "unavailable");
             return;
           }
           audio = decodeBase64(encoded, mimeType);
@@ -361,6 +371,7 @@ export function useFullDuplexAura(
           // A malformed later reply does not invalidate the sound already playing.
           setMessage("Bir yanıtın ses verisi okunamadı. Yanıt metni açık kalır.");
           delivery.current.settle(requestId, "unavailable");
+          replyContextClaims.current.retire(requestId, "unavailable");
           if (!speakingRef.current) {
             setBrowserAudioScheduling(null);
             setDeliveryAudioPreparationMs(null);
@@ -395,9 +406,13 @@ export function useFullDuplexAura(
           // Historical protocol stage: event receipt to accepted Web Audio scheduling, not speaker output.
           void postJson("/api/speech/sessions/latency", { session_id: id, confirmed: true, stage: "browser_first_audio", milliseconds: performance.now() - receivedAt }).catch(() => undefined);
         }, 1, { shouldStart: isCurrent, guardReplyPlayback: true, replySignal: cut.signal,
+          onNaturalEnd: () => { if (isCurrent()) replyContextClaims.current.playbackEnded(requestId); },
           prefetchNextReply: acousticCapture.current || conversationRef.current }).then(() => {
           release();
           if (!isCurrent()) return;
+          // A skipped clip can resolve without a natural end. Its claim
+          // remains only in that case, and must not qualify this voice turn.
+          replyContextClaims.current.retire(requestId, "unavailable");
           if (playingSpeechRequest.current === requestId) playingSpeechRequest.current = null;
           acousticEchoUntil.current = performance.now() + 450;
           speakingRef.current = false;
@@ -407,6 +422,7 @@ export function useFullDuplexAura(
           release();
           if (!isCurrent()) return;
           delivery.current.settle(requestId, "unavailable");
+          replyContextClaims.current.retire(requestId, "unavailable");
           if (playingSpeechRequest.current === requestId) playingSpeechRequest.current = null;
           acousticEchoUntil.current = performance.now() + 450;
           speakingRef.current = false;
@@ -428,6 +444,7 @@ export function useFullDuplexAura(
           speechRequests.current.revoke(target);
           speechSchedules.current.delete(target);
           delivery.current.settle(target, "interrupted");
+          replyContextClaims.current.retire(target, "cut");
           if (latestSpeechRequest.current === target) latestSpeechRequest.current = null;
           keyedReplyPlayback.current.get(target)?.abort();
           if (playingSpeechRequest.current === target) {
@@ -950,7 +967,7 @@ export function useFullDuplexAura(
     if (conversationRef.current) {
       conversationRef.current = false;
       setConversationActive(false);
-      window.dispatchEvent(new Event("aura:voice-barge-in"));
+      window.dispatchEvent(new CustomEvent("aura:voice-barge-in", { detail: { sessionId: sessionIdRef.current } }));
     }
     pcmAbortRef.current?.abort();
     pcmAbortRef.current = null;

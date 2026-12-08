@@ -7,6 +7,8 @@ export type ChatTurn = {
   source?: string;
   conversation?: boolean;
   conversationReplyId?: string;
+  voiceContext?: "pending" | "ready";
+  voiceContextText?: string;
   excludedFromContext?: boolean;
   acousticSessionId?: string;
   approvalId?: string | null;

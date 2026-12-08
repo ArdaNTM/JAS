@@ -21,6 +21,7 @@ const wait = async (probe, label) => {
 async function verify(negotiated, mode="interrupt") {
   const testAudioDelivery = mode === "delivery";
   const testVoiceLimit = mode === "limit";
+  const testContext = mode === "context";
   const browser = await chromium.launch({ executablePath: AURA_TEST_CHROMIUM, headless: true,
     args: ["--no-sandbox", "--disable-background-networking", "--mute-audio"] });
   let context;
@@ -51,6 +52,7 @@ async function verify(negotiated, mode="interrupt") {
     incoming.pipe(upstream);
   }) : null;
   const releaseCut = Promise.withResolvers();
+  const releaseWaitingReply = Promise.withResolvers();
   try {
     if (proxy) {
       await new Promise(resolve => proxy.listen(0, "127.0.0.1", resolve));
@@ -104,9 +106,17 @@ async function verify(negotiated, mode="interrupt") {
           assert.equal(await req.headerValue("x-aura-voice-terminal"), "1");
           return route.continue();
         }
+        if (testContext && body.message === "Yanıt başlamadan kes.") {
+          await releaseWaitingReply.promise;
+          // The fixture remains faithful if the HTTP cancellation wins the race.
+          return route.fulfill({ contentType:"application/x-ndjson",
+            body:'{"delta":"Geç yanıt asla okunmaz."}\n{"done":true}\n' }).catch(() => undefined);
+        }
         const limited = testVoiceLimit && body.message === "Sınır denemesi.";
         const noSentence = testVoiceLimit && body.message === "Yarım cümle denemesi.";
-        const spoken = limited ? "İlk cümle tamam. Yarım kalan söz"
+        const spoken = testContext && body.message === "Kesilecek tur."
+          ? "İlk örnek cümle hazır. Okunmayan ikinci ayrıntı: çivit kaynak. "
+          : limited ? "İlk cümle tamam. Yarım kalan söz"
           : noSentence ? "Kapanmadan kesilen söz"
           : testAudioDelivery && body.message === "İki bölümlü yanıt."
           ? "İlk bölüm hazır. İkinci bölüm de hazır." : "Peki.";
@@ -185,15 +195,74 @@ async function verify(negotiated, mode="interrupt") {
       console.log("PASS committed native terminal: short reply scheduled while real loopback transport EOF is held.");
       return;
     }
+    const finishLastPlaying = () => page.evaluate(() => window.__voice.outputs.at(-1).onended());
+    if (testContext) {
+      releaseCut.resolve();
+      const cutLabel = page.getByRole("button", { name:"Kes ve dinle", exact:true }).last();
+      const stableHistory = [
+        { role:"user", content:"Kalacak tamamlanmış tur." },
+        { role:"assistant", content:"Peki." },
+      ];
+      await turn("Kalacak tamamlanmış tur.");
+      await wait(() => speeches.length === 1, "initial completed reply");
+      await ready(speeches[0], "YQ==");
+      await page.waitForFunction(() => window.__voice.sources === 1);
+      await finishLastPlaying();
+      await page.locator(".astral-actions").getByRole("button", { name:"Kes ve dinle", exact:true }).waitFor({ state:"hidden" });
+      await delay(540);
+
+      await turn("Yanıt başlamadan kes.");
+      await wait(() => responseTurns.length === 2, "model still waiting before any synthesis");
+      assert.deepEqual(contexts[1], stableHistory);
+      await cutLabel.click();
+      await page.waitForFunction(() => window.__voice.aborts.includes("Yanıt başlamadan kes."));
+      releaseWaitingReply.resolve();
+      await delay(540);
+      assert.equal(speeches.length, 1, "late text cannot revive the canceled first-token wait");
+      const cutsBeforeAudio = cuts.length;
+
+      await turn("Kesilecek tur.");
+      await wait(() => speeches.length === 3, "both sentences dispatched, only one starts");
+      assert.deepEqual(contexts[2], stableHistory);
+      assert.match(speeches[2].text, /çivit kaynak/);
+      await ready(speeches[1], "Yg==");
+      await page.waitForFunction(() => window.__voice.sources === 2);
+      await cutLabel.click();
+      await wait(() => cuts.length === cutsBeforeAudio + 1, "manual cut correlates only active reply");
+      await ready(speeches[2], "Yw==");
+      assert.equal(await starts(), 2);
+      await delay(540);
+
+      await turn("Uzak kesme turu.");
+      await wait(() => speeches.length === 4, "replacement starts with verified history only");
+      assert.deepEqual(contexts[3], stableHistory);
+      assert.equal(await page.getByText("Okunmayan ikinci ayrıntı", { exact:false }).count(), 0);
+      await ready(speeches[3], "ZA==");
+      await page.waitForFunction(() => window.__voice.sources === 3);
+      await targetEvent(speeches[2]); // late old ticket cannot retire the new reply
+      assert.equal(await stops(), 1);
+      await targetEvent(speeches[3]); // cut after scheduling and the model's completion
+      await page.waitForFunction(() => window.__voice.stoppedSources === 2);
+      await delay(540);
+
+      await turn("Son bağımsız tur.");
+      await wait(() => speeches.length === 5, "fresh reply after exact remote cut");
+      assert.deepEqual(contexts[4], stableHistory);
+      assert.equal(await page.evaluate(() => window.__voice.captures), 1);
+      assert.deepEqual(errors, []);
+      assert.deepEqual(external, []);
+      console.log("PASS acoustic context: local and exact remote cuts exclude unsaid material; earlier completed turn remains.");
+      return;
+    }
     if (testVoiceLimit) {
       const notice = text => page.getByRole("status").filter({hasText:text});
       await turn("Tamamlanan önceki tur.");
       await wait(() => speeches.length === 1, "completed first voice turn");
       await ready(speeches[0],"YQ==");
       await page.waitForFunction(() => window.__voice.sources === 1);
-      await cutButton.click();
+      await finishLastPlaying();
+      await page.locator(".astral-actions").getByRole("button", { name:"Kes ve dinle", exact:true }).waitFor({ state:"hidden" });
       releaseCut.resolve();
-      await wait(() => cuts.length === 1, "intentional manual cut");
       await delay(540);
 
       await turn("Sınır denemesi.");
@@ -202,12 +271,12 @@ async function verify(negotiated, mode="interrupt") {
       await ready(speeches[1],"Yg==");
       await page.waitForFunction(() => window.__voice.sources === 2);
       await notice("Yanıt kısa kesildi.").waitFor();
-      assert.equal(cuts.length,1,"token limit itself must not cancel the retained audio");
-      assert.equal(await stops(),1);
+      assert.equal(cuts.length,0,"token limit itself must not cancel the retained audio");
+      assert.equal(await stops(),0);
       assert.equal(await page.getByText("Yarım kalan söz",{exact:true}).count(),0);
       assert.equal(await page.getByRole("alert").filter({hasText:"Yerel modelden yanıt alınamadı."}).count(),0);
       await cutButton.click();
-      await wait(() => cuts.length === 2, "end preceding audio");
+      await wait(() => cuts.length === 1, "end preceding audio");
       await delay(540);
 
       await turn("Yarım cümle denemesi.");
@@ -336,6 +405,7 @@ async function verify(negotiated, mode="interrupt") {
       : "PASS legacy acoustic ACK: old unscoped cut and independent stop remain supported.");
   } finally {
     releaseCut.resolve();
+    releaseWaitingReply.resolve();
     await context?.close();
     await browser.close();
     if (proxy) {
@@ -345,7 +415,9 @@ async function verify(negotiated, mode="interrupt") {
   }
 }
 
-if (process.argv.includes("--committed-only")) {
+if (process.argv.includes("--context-only")) {
+  await verify(true, "context");
+} else if (process.argv.includes("--committed-only")) {
   await verify(true, "committed");
 } else {
   await verify(true);
@@ -353,4 +425,5 @@ if (process.argv.includes("--committed-only")) {
   await verify(true, "delivery");
   await verify(true, "limit");
   await verify(true, "committed");
+  await verify(true, "context");
 }

@@ -6,6 +6,7 @@ import { createServer } from "vite";
 import { finishVoiceAtLimit } from "../src/voice/replySpeechSelection.mjs";
 import * as statuses from "../src/voice/liveVoiceStatus.ts";
 import * as replacement from "../src/voice/replacementVoiceTurn.ts";
+import { observeLiveReplyContext } from "../src/voice/replyContextClaims.ts";
 import { observeReplyAudioBatch } from "../src/voice/replyAudioDelivery.ts";
 import { observeConversationReply } from "../src/voice/conversationReplyTiming.ts";
 
@@ -28,6 +29,7 @@ function mount(api, streamSpeech, presentation, win, props, recorder) {
     "./voice/replySpeechSelection.mjs": { finishVoiceAtLimit },
     "./voice/conversationReplyTiming": { observeConversationReply },
     "./voice/replyAudioDelivery": { observeReplyAudioBatch },
+    "./voice/replyContextClaims": { observeLiveReplyContext },
     "./voice/orderedAudioPlayback": {
       OrderedAudioPlayback: class {
         async enqueue(_audio, scheduled, _rate, options) {
@@ -239,4 +241,54 @@ test("length-limited prefix never advances past a pending construct, number, or 
     assert.deepEqual(finishVoiceAtLimit(actual), {completePrefix:"", segments:[]}, actual);
   }
   assert.equal(finishVoiceAtLimit("Bir cümle! ".repeat(20)).segments.length, 12);
+});
+
+
+test("bridge publishes status and text with its own reply identity, and qualifies only natural playback", async t => {
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: "custom" });
+  t.after(() => server.close());
+  const api = await server.ssrLoadModule("/src/api/client.ts");
+  const early = await server.ssrLoadModule("/src/voice/earlyReplySpeech.ts");
+  const presentation = await server.ssrLoadModule("/src/voice/speechPresentation.ts");
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async () => new Response(
+    '{"delta":"Evet."}\n{"done":true,"finish_reason":"stop","model":"fixture","voice_terminal":1}\n',
+  );
+
+  for (const decision of ["ended", "cut", "unavailable"]) {
+    const owner = "owned-" + decision;
+    const probe = { replyId: owner, sessionId: "exact-voice", acceptedAt: 0 };
+    const seen = [], ended = [];
+    let playbackOutcome;
+    const win = mockWindow();
+    const cleanup = mount(api, early, presentation, win, {
+      directive: "Kısa yanıt ver.", requestId: 1, replyIdentity: owner,
+      conversationOnly: true, sessionActive: true, speechSessionId:"exact-voice", enableSpeech:true,
+      replyProbe: probe,
+      onStatus: (status, _message, _degraded, id) => seen.push([status,id]),
+      onDelta: (delta,id) => seen.push([delta,id]),
+      onVoiceContextReady: (value, spoken) => ended.push(["ready",value,spoken]),
+      onVoiceIncomplete: (value, reason) => ended.push([reason,value]),
+      speakThroughSession: async (_text, dispatch, id, _scheduled, delivered, settle) => {
+        assert.equal(id,"exact-voice");
+        dispatch();
+        delivered("scheduled");
+        playbackOutcome = settle;
+        return true;
+      },
+    }, []);
+    try {
+      for (let i=0;i<5;i++) await flush();
+      assert.deepEqual(seen,[["processing",owner],["Evet.",owner],["ready",owner]]);
+      assert.deepEqual(ended,[], "scheduling and model completion are not playback completion");
+      assert.equal(typeof playbackOutcome,"function");
+      // A completion sent for a different session cannot retire this reply.
+      win.dispatchEvent(new CustomEvent("aura:voice-barge-in",{detail:{sessionId:"another-voice"}}));
+      assert.deepEqual(ended,[]);
+      playbackOutcome(decision);
+      playbackOutcome("ended");
+      assert.deepEqual(ended,decision==="ended" ? [["ready",probe,"Evet."]] : [[decision,probe]]);
+    } finally { cleanup(); }
+  }
 });

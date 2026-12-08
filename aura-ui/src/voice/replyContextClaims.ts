@@ -1,0 +1,170 @@
+import type { ChatTurn } from "../components/ChatTranscript";
+
+export type IncompleteVoiceReason = "cut" | "unavailable";
+export type ReplyPlaybackOutcome = IncompleteVoiceReason | "ended";
+export type ReplyPlaybackCallback = (outcome: ReplyPlaybackOutcome) => void;
+
+const CLAIM_LIMIT = 32;
+const HISTORY_FENCE_LIMIT = 80;
+
+/** Tracks a playback ticket after scheduling too. A scheduled packet can still
+ * be cut before its final sample, without proving any speaker output. */
+export function createReplyContextClaims() {
+  const active = new Map<string, ReplyPlaybackCallback>();
+  const settle = (requestId: string, result: ReplyPlaybackOutcome) => {
+    const callback = active.get(requestId);
+    if (!callback) return;
+    active.delete(requestId);
+    callback(result);
+  };
+  return {
+    add(requestId: string, callback: ReplyPlaybackCallback) {
+      if (active.has(requestId) || active.size >= CLAIM_LIMIT) return false;
+      active.set(requestId, callback);
+      return true;
+    },
+    playbackEnded(requestId: string) { settle(requestId, "ended"); },
+    retire(requestId: string, reason: IncompleteVoiceReason) { settle(requestId, reason); },
+    clear(reason: IncompleteVoiceReason) {
+      const callbacks = [...active.values()];
+      active.clear();
+      for (const callback of callbacks) callback(reason);
+    },
+  };
+}
+
+/** A model terminal alone, a Piper ACK and start scheduling cannot qualify a
+ * private voice response for later context. Each clip must report natural end. */
+export function observeLiveReplyContext(
+  accept: (spokenText: string) => void, reject: (reason: IncompleteVoiceReason) => void,
+) {
+  const spoken: string[] = [];
+  let selectedLength = 0;
+  let remaining = 0;
+  let textFinished = false;
+  let outcome: "pending" | "ready" | "retired" = "pending";
+  function maybeAccept() {
+    if (outcome === "pending" && textFinished && spoken.length > 0 && !remaining) {
+      outcome = "ready";
+      accept(spoken.join(" ").slice(0, MAX_CONTEXT_MESSAGE_CHARS));
+    }
+  }
+  function abandon(reason: IncompleteVoiceReason) {
+    if (outcome !== "pending") return;
+    outcome = "retired";
+    reject(reason);
+  }
+  return {
+    reserve(text: string): ReplyPlaybackCallback {
+      if (outcome !== "pending" || textFinished) return () => {};
+      // Store the exact speech selection, not raw model-only Markdown,
+      // links or visual cues. Keep a bounded preview in reservation order.
+      const slice = text.trim().slice(0, Math.max(0, MAX_CONTEXT_MESSAGE_CHARS - selectedLength));
+      spoken.push(slice);
+      selectedLength += slice.length + 1;
+      remaining++;
+      let settled = false;
+      return result => {
+        if (settled || outcome !== "pending") return;
+        settled = true;
+        remaining--;
+        if (result === "ended") maybeAccept();
+        else abandon(result);
+      };
+    },
+    completeText() {
+      if (outcome !== "pending") return;
+      textFinished = true;
+      if (!selectedLength || spoken.every(value => !value)) abandon("unavailable");
+      else maybeAccept();
+    },
+    abandon,
+  };
+}
+
+/** A synchronous fence bridges pending React history updates. The bound is
+ * greater than the in-memory history window; no user text is duplicated here. */
+export function createVoiceContextFence() {
+  const retired = new Set<string>();
+  const ready = new Map<string, string>();
+  function trimOld(records: Set<string> | Map<string, string>) {
+    if (records.size > HISTORY_FENCE_LIMIT) {
+      const earliest = records.keys().next().value;
+      if (earliest !== undefined) records.delete(earliest);
+    }
+  }
+  return {
+    admit(replyId: string, spokenText: string) {
+      if (retired.has(replyId) || ready.has(replyId) || !spokenText.trim()) return false;
+      ready.set(replyId, spokenText.slice(0, MAX_CONTEXT_MESSAGE_CHARS));
+      trimOld(ready);
+      return true;
+    },
+    retire(replyId: string) {
+      if (retired.has(replyId)) return false;
+      ready.delete(replyId);
+      retired.add(replyId);
+      trimOld(retired);
+      return true;
+    },
+    contextText(turn: ChatTurn) {
+      if (turn.role === "assistant" && turn.conversationReplyId && turn.voiceContext) {
+        return turn.voiceContextText ?? ready.get(turn.conversationReplyId) ?? "";
+      }
+      return turn.content;
+    },
+    acceptsDelta(turn: ChatTurn) {
+      return !turn.excludedFromContext && !(turn.conversationReplyId && retired.has(turn.conversationReplyId));
+    },
+    accepts(turn: ChatTurn) {
+      if (turn.excludedFromContext || (turn.conversationReplyId && retired.has(turn.conversationReplyId))) return false;
+      return turn.voiceContext !== "pending" || Boolean(turn.conversationReplyId && ready.has(turn.conversationReplyId));
+    },
+  };
+}
+
+export function pruneIncompleteVoicePair(
+  turns: ChatTurn[], replyId: string, label: string,
+): ChatTurn[] {
+  return turns.flatMap(turn => {
+    if (turn.conversationReplyId !== replyId) return [turn];
+    if (turn.acousticSessionId) return [];
+    return [{
+      ...turn, excludedFromContext: true,
+      ...(turn.id === replyId && turn.role === "assistant" ? { content: label, voiceContextText: undefined } : {}),
+    }];
+  });
+}
+
+type HistoryMessage = Readonly<{ role: "user" | "assistant"; content: string }>;
+const MAX_CONTEXT_MESSAGES = 8;
+const MAX_CONTEXT_MESSAGE_CHARS = 4_000;
+
+/** Context predicates determine eligibility; this builder determines shape.
+ * Never shift the request window through half a paired conversation. */
+export function pairedConversationHistory(
+  turns: readonly ChatTurn[], acousticSessionId: string | null | undefined,
+  eligible: (turn: ChatTurn) => boolean, contextText: (turn: ChatTurn) => string = turn => turn.content,
+): HistoryMessage[] {
+  const valid = turns.filter(turn => turn.conversation && eligible(turn)
+    && (turn.acousticSessionId ?? null) === (acousticSessionId ?? null));
+  const occurrences = new Map<string, number>();
+  for (const turn of valid) {
+    if (turn.conversationReplyId) occurrences.set(turn.conversationReplyId, (occurrences.get(turn.conversationReplyId) ?? 0) + 1);
+  }
+  const pairs: [HistoryMessage, HistoryMessage][] = [];
+  for (let index = 0; index + 1 < valid.length; index++) {
+    const user = valid[index], assistant = valid[index + 1];
+    const id = assistant.conversationReplyId;
+    if (!id || occurrences.get(id) !== 2 || user.role !== "user" || assistant.role !== "assistant"
+        || user.conversationReplyId !== id || user.id === id || assistant.id !== id) continue;
+    const userText = contextText(user), assistantText = contextText(assistant);
+    if (!userText.trim() || !assistantText.trim()) continue;
+    pairs.push([
+      { role: "user", content: userText.slice(0, MAX_CONTEXT_MESSAGE_CHARS) },
+      { role: "assistant", content: assistantText.slice(0, MAX_CONTEXT_MESSAGE_CHARS) },
+    ]);
+    index++;
+  }
+  return pairs.slice(-MAX_CONTEXT_MESSAGES / 2).flat();
+}
