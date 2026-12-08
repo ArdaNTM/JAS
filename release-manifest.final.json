@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T08:40:37.233002+00:00",
-  "git_commit": "4f89bd88d41e01a109d1d7ce9829daa7eff27901",
+  "generated_at": "2026-12-08T09:07:51.083314+00:00",
+  "git_commit": "e4e8614e9f319916e1fee8c8f5e6347b3f3c09bc",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:5ce3626afa821873d7b91836d0b81b708f7d73f256de25899eda95ad7f6ed524",
+  "release_digest": "sha256:4844271d3c70e59b6a666ddf650633121edf6b0444c0c75b202c6cfdeb646fed",
   "file_count": 789,
   "files": [
     {
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "41e3f8423c7aad5a4d38910357e6db03d875aa2c79d99d535c1ec3403d403ffd"
+      "sha256": "453f0fdcfdd2e3a71e01d56bdfabc810fe99042361416dc12a217e8e2c607c33"
     },
     {
       "path": "aura-ui/src/assets/aura-skinned-character.glb",
@@ -190,7 +190,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralCore.tsx",
-      "sha256": "cf1c609a4efdc084ae84a80cfcb9678ec8e9d4a67e3b844468948a2c6235960c"
+      "sha256": "f754b598af116e9884ae5a2c38feca6af834e96e728a321b5137a96394553031"
     },
     {
       "path": "aura-ui/src/components/astralFrameScheduler.ts",
