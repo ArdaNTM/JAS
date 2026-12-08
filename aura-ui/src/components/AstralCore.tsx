@@ -14,6 +14,7 @@ import { positionAstralDisclosure, positionAstralInline, reserveAstralPrivacyCle
 import AstralSignalGuide from "./AstralSignalGuide";
 import { astralGuideReadingInsets } from "./astralGuideReading";
 import AstralAppearancePanel from "./AstralAppearancePanel";
+import AstralCalmControl from "./AstralCalmControl";
 import { restoreAstralDisclosureFocus } from "./astralDisclosureFocus";
 import { crestShapeLabel, DEFAULT_CREST_SHAPE, type CrestShape } from "./astralCrestDesign";
 import { astralWorkspaceInsets, keepAstralWorkspaceFocus } from "./astralWorkspaceVisibility";
@@ -413,12 +414,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
             setSurface("closed");
             onOpenVoice(toggle.current);
           }}>Ses ayarlarını aç</button>
-          <button type="button" className="astral-pill" aria-pressed={calmSetting === "always"}
-            onClick={() => astralCalmSession.update(calmSetting === "always" ? "reset" : "always")}>
-            Amblemi ve halkaları sabitle
-          </button>
-          <p className="crest-motion-hint">{osReducesMotion ? "Sistem ayarı hareketi azaltıyor."
-            : calmSetting === "always" ? "Bu sekmede hareket kapalı." : "Yalnızca görünümü değiştirir."}</p>
+          <AstralCalmControl fixed={calmSetting === "always"} systemReduced={osReducesMotion} selectedMotion={motion} />
           <button ref={guideButton} type="button" className="astral-pill" onClick={() => setSurface("guide")}>
             Amblem durumlarını göster
           </button>

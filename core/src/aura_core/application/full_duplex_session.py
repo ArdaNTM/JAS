@@ -17,6 +17,7 @@ from datetime import datetime, time
 from typing import Any, Callable, Mapping, Protocol
 from uuid import uuid4
 
+from aura_core.application.voice_event_wake import wake_idle_voice_bridge
 from aura_core.kernel.events import EventBus, KernelEvent
 from aura_core.mcp.gateway import MCPGateway, MCPGatewayRequest
 from aura_core.kernel.permissions import AuthorizationDecision, RiskLevel
@@ -317,6 +318,8 @@ class EventBusAudioPlayer:
             payload={"session_id": session_id, "mime_type": payload.get("mime_type", "audio/wav"),
                      "audio_base64": encoded, **({"speech_request_id": speech_request_id} if speech_request_id is not None else {})},
         ))
+        if speech_request_id is not None:
+            wake_idle_voice_bridge(self._events)
 
     async def stop(self, *, session_id: str, interrupt_request_id: str | None = None) -> None:
         self._events.publish(KernelEvent(
@@ -324,6 +327,8 @@ class EventBusAudioPlayer:
             correlation_id=session_id, payload={"session_id": session_id,
                 **({"interrupt_request_id": interrupt_request_id} if interrupt_request_id is not None else {})},
         ))
+        if interrupt_request_id is not None:
+            wake_idle_voice_bridge(self._events)
 
 
     async def stop_request(
@@ -335,6 +340,7 @@ class EventBusAudioPlayer:
             payload={"session_id": session_id, "target_speech_request_id": speech_request_id,
                      **({"interrupt_request_id": interrupt_request_id} if interrupt_request_id is not None else {})},
         ))
+        wake_idle_voice_bridge(self._events)
 
 class ScreenCapture(Protocol):
     async def capture(self) -> bytes: ...

@@ -1,0 +1,16 @@
+.aura-montage, .aura-montage-file, .aura-montage-preview { display: grid; gap: .55rem; min-width: 0; }
+.aura-montage :is(h4, p) { margin: 0; }
+.aura-montage-files { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: .65rem; }
+.aura-montage-file input { max-width: 100%; min-width: 0; }
+.aura-montage-order { list-style: none; display: grid; gap: .5rem; padding: 0; margin: 0; }
+.aura-montage-order > li { border: 1px solid #33585a; border-radius: .4rem; display: grid; gap: .45rem; padding: .5rem; min-width: 0; }
+.aura-montage-room-head, .aura-montage-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.aura-montage-room-head > button { white-space: normal; text-align: start; }
+.aura-montage-room-head > button[aria-current="step"] { border-color: #9de0c9; }
+.aura-montage-preview > svg { width: min(100%, 20rem); background: #101b20; overflow: hidden; border: 1px solid #4d7777; }
+.aura-montage-receipt { margin: 0; }
+.aura-montage-receipt dd { margin: 0 0 .25rem; overflow-wrap: anywhere; }
+@media (forced-colors: active) {
+  .aura-montage-room-head > button[aria-current="step"] { outline: 1px solid Highlight; }
+  .aura-montage-preview > svg { forced-color-adjust: none; color: CanvasText; background: Canvas; border-color: CanvasText; }
+}

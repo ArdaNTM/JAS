@@ -18,6 +18,7 @@ from fastapi.responses import StreamingResponse
 import uvicorn
 
 from aura_core.application.api import create_api
+from aura_core.application.event_bridge import EventBusLiveBridge
 from aura_core.application.full_duplex_session import EventBusAudioPlayer, FullDuplexSessionManager
 from aura_core.application.live_events import LiveEventBroker
 from aura_core.application.speech_api import router as speech_router
@@ -158,19 +159,12 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
     })
     broker = app.state.live_events = LiveEventBroker()
     bus = EventBus()
-    bus.subscribe("*", broker.publish)
-
-    class Player(EventBusAudioPlayer):
-        async def play(self, audio, *, session_id, speech_request_id=None):
-            await super().play(audio, session_id=session_id, speech_request_id=speech_request_id)
-            assert await bus.dispatch_once()
-
-        async def stop(self, *, session_id):
-            await super().stop(session_id=session_id)
-            assert await bus.dispatch_once()
-
+    # Exercise exactly the shipping authority path, not a fixture-driven
+    # dispatch. The browser has a much shorter response budget than this
+    # deliberately exaggerated idle interval. No speed claim derives from it.
+    app.state.voice_fixture_bridge = EventBusLiveBridge(bus, broker, interval_seconds=15.0)
     app.state.speech_session_manager = FullDuplexSessionManager(
-        recognizer=SyntheticRecognition(), synthesizer=SyntheticSynthesis(evidence), player=Player(bus),
+        recognizer=SyntheticRecognition(), synthesizer=SyntheticSynthesis(evidence), player=EventBusAudioPlayer(bus),
     )
     # Restricted to this loopback test process and the synthetic evidence only.
     @app.get("/api/browser-test/observation")
@@ -192,10 +186,14 @@ async def run():
             sock.bind(("127.0.0.1", 0))
         provider = "http://127.0.0.1:" + str(upstream.getsockname()[1])
         os.environ["AURA_CORE_PORT"] = str(downstream.getsockname()[1])
+        voice_app = core(provider, evidence, token)
+        bridge = voice_app.state.voice_fixture_bridge
+        await bridge.start()
+        stack.push_async_callback(bridge.stop)
         servers = [
             (uvicorn.Server(uvicorn.Config(app, lifespan="off", log_level="error",
                                            timeout_graceful_shutdown=1)), sock)
-            for app, sock in ((daemon(evidence), upstream), (core(provider, evidence, token), downstream))
+            for app, sock in ((daemon(evidence), upstream), (voice_app, downstream))
         ]
         for server, _ in servers:
             server.capture_signals = nullcontext

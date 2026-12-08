@@ -128,6 +128,7 @@ def files_to_hash() -> list[Path]:
         ROOT / "docs" / "22_IMPLEMENTATION" / "AURA_JARVIS_LOCAL_SUBSYSTEMS.md",
         ROOT / "core" / "tests" / "test_mcp_timeout_real_sdk.py",
         ROOT / "core" / "tests" / "test_full_duplex_session.py",
+        ROOT / "core" / "tests" / "test_voice_event_wake.py",
         ROOT / "scripts" / "test-aura-processes.ps1",
         ROOT / "core" / "scripts" / "stage_self_patch.py",
         ROOT / "docs" / "22_IMPLEMENTATION" / "AURA_GOVERNED_SELF_CODE_IMPROVEMENT.md",

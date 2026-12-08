@@ -56,6 +56,13 @@ test("the crest can hold still for this tab without overriding OS reduced motion
   local.update("reset");
   assert.equal(wantsStaticAstralCore(local.snapshot(), false), false);
   const component = readFileSync(new URL("../src/components/AstralCore.tsx", import.meta.url), "utf8");
-  assert.match(component, /aria-pressed=\{calmSetting === "always"\}/);
+  const appearance = readFileSync(new URL("../src/components/AstralAppearancePanel.tsx", import.meta.url), "utf8");
+  const userControl = readFileSync(new URL("../src/components/AstralCalmControl.tsx", import.meta.url), "utf8");
+  for (const surface of [component, appearance]) {
+    assert.match(surface, /<AstralCalmControl fixed=\{calmSetting === "always"\}/);
+  }
+  assert.match(userControl, /aria-pressed=\{fixed\}/);
+  assert.match(userControl, /astralCalmSession.update\(fixed \? "reset" : "always"\)/);
+  assert.doesNotMatch(userControl, /(?:localStorage|sessionStorage|fetch\(|AudioContext|getUserMedia|dispatchEvent)/);
   assert.match(component, /reduced\.matches \|\| input\.current\.presence\.staticOrbit/);
 });

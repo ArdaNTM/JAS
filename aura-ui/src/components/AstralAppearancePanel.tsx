@@ -1,6 +1,7 @@
 import { useId, useState, useSyncExternalStore, type Ref } from "react";
 import AstralMotionDemo from "./AstralMotionDemo";
 import { astralCalmSession } from "./astralCalmSession";
+import AstralCalmControl from "./AstralCalmControl";
 import AstralCrestReview from "./AstralCrestReview";
 import { DEFAULT_CREST_SHAPE, type CrestShape } from "./astralCrestDesign";
 import { astralMotionOptions, DEFAULT_ASTRAL_MOTION, resolveAstralMotion, type AstralMotionId } from "./astralMotion";
@@ -38,7 +39,7 @@ export default function AstralAppearancePanel({ selected, shape, motion, systemR
       <h2 id={identity + "-heading"}>Amblem görünümü</h2>
       <button ref={backRef} type="button" className="astral-pill" onClick={onBack}>Kısayollara dön</button>
     </header>
-    <p className="crest-appearance-help">Seçimini burada önizle. Uyguladığında yalnız bu sekmedeki amblem ve halkalar değişir.</p>
+    <p className="crest-appearance-help">Seçimini burada önizle. Görünümü uyguladığında yalnız bu sekmedeki amblem ve halkalar değişir.</p>
     <div className="crest-appearance-sections" role="group" aria-label="Önizleme seçimi">
       <button type="button" className="astral-pill" aria-pressed={section === "surface"} onClick={() => setSection("surface")}>Yüzey</button>
       <button type="button" className="astral-pill" aria-pressed={section === "shape"} onClick={() => setSection("shape")}>Biçim</button>
@@ -99,19 +100,8 @@ export default function AstralAppearancePanel({ selected, shape, motion, systemR
       <AstralMotionDemo profile={effective} appearance={preview} shape={shapePreview} blockAutoplay={systemReduced || sessionFixed} />
       <details className="crest-session-motion">
       <summary>Bu sekmenin hareket ayarı</summary>
-      <p>Sistemde azaltılmış hareket açıksa amblem ve halkalar sabit kalır. Amblem kısayollarından bu sekme için hareketi her zaman kapatabilirsin. Bu ayar mikrofonu, sesi veya 3B kontrolleri değiştirmez.</p>
-      <p role="status">{sessionFixed || systemReduced ? "Sabit halkalar etkin"
-        : calmSetting === "enabled" ? "Açık · Sistem önerisi bekleniyor"
-        : calmSetting === "paused" ? "Duraklatıldı · Sistem görünümü"
-        : "Kapalı · Sistem görünümü"}</p>
-      <div className="aura-astral-calm-actions">
-        <button type="button" className="astral-pill"
-          onClick={() => astralCalmSession.update(calmSetting === "always" ? "reset" : calmSetting === "enabled" ? "pause" : "enable")}>
-          {calmSetting === "always" ? "Oturum sabitlemesini kaldır" : calmSetting === "enabled" ? "Duraklat" : "Sistem önerisini izle"}
-        </button>
-        {calmSetting !== "system" && <button type="button" className="astral-pill"
-          onClick={() => astralCalmSession.update("reset")}>Sıfırla</button>}
-      </div>
+      <p>Bu ayar hemen etkili olur ama sayfa yenilenince sıfırlanır. Taslak görünümünü, mikrofonu, sesi veya 3B kontrollerini değiştirmez.</p>
+      <AstralCalmControl fixed={calmSetting === "always"} systemReduced={systemReduced} selectedMotion={motion} />
       </details>
     </>}
     <div className="crest-profile-actions">
