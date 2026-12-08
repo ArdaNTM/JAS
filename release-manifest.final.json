@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T17:10:31.944197+00:00",
-  "git_commit": "a068cc907f2fa6843a97e376b847943afb427cf6",
+  "generated_at": "2026-12-08T17:13:43.399306+00:00",
+  "git_commit": "50bf4a1e837e0dfc183c75a522ec9d462e751bb7",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:60e49dbe14fcef6a2977dde14f10e2ca4f25cc8390d6d48920bce8a37c1974aa",
-  "file_count": 896,
+  "release_digest": "sha256:dc21156ea67ceb3b46646e7d9abba43f57390b8c4cebcd1510998d1a2d3c44d5",
+  "file_count": 897,
   "files": [
     {
       "path": ".gitattributes",
@@ -690,7 +690,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryLevelAuthoring.tsx",
-      "sha256": "b4cb2cc521fc04680a4a5b9ed5d67d54a3003a535f9617642a2db58f2369bf52"
+      "sha256": "e0496940e4315dbe2658d9f323c02383e7e3d4f3b7f81492adf396535a7b6c1a"
     },
     {
       "path": "aura-ui/src/components/LocalStoryLevelCeiling.tsx",
@@ -699,6 +699,10 @@
     {
       "path": "aura-ui/src/components/LocalStoryLevelDressing.tsx",
       "sha256": "c0982842388235c35fc4723cbd432cf17686b65f656e054819d061131af804f6"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryLevelGate.tsx",
+      "sha256": "1d35aed60ac94add3b338154244e9acfba06acbbd12f16b5c0fd35a8d0bae030"
     },
     {
       "path": "aura-ui/src/components/LocalStoryLevelWindows.tsx",
@@ -1334,7 +1338,7 @@
     },
     {
       "path": "aura-ui/src/spatial/storyLevelDraft.ts",
-      "sha256": "858e2d278a7972529a07ad3fc22a6a6e09162f1eb497f35a373e3aeb0c84630b"
+      "sha256": "ff390e506dddc3a5039a91cbc9b8e07da00b43442e9a9ca9c4b9c2c8573b11b2"
     },
     {
       "path": "aura-ui/src/spatial/turkishMeasure.ts",
@@ -1738,7 +1742,7 @@
     },
     {
       "path": "core/scripts/story_level_blender.py",
-      "sha256": "69ded6b55a694a03dd77e93d80718551a4dec85b30238afcfb13a1ee7c3b5c22"
+      "sha256": "52c1e082a1214e26c45909277c65a559e4d40de98580f5aed2f007ede7f264e0"
     },
     {
       "path": "core/scripts/story_level_dressing.py",
@@ -1750,7 +1754,7 @@
     },
     {
       "path": "core/scripts/story_level_godot/build_level.gd",
-      "sha256": "0a810b85bf4b0fb4457d2a62cb690b944dd95ff8c7ce3c493f9ad18596dbf0ea"
+      "sha256": "37a84194f62d8ab63cde7fdc6d3615de726f6527936825ec6e9f24bb026e4344"
     },
     {
       "path": "core/scripts/story_level_godot/project.godot",
@@ -1758,11 +1762,11 @@
     },
     {
       "path": "core/scripts/story_level_godot/verify_level.gd",
-      "sha256": "cb77ca081f3d3db66e5c1895e107c9a4cd35a9f6347fa67b9e4f69753db8d7c1"
+      "sha256": "08f45d008c5d955a5855a874f84c63e30ec8c9b59e353a142fe0df2fb2b233a8"
     },
     {
       "path": "core/scripts/story_level_godot/walk.gd",
-      "sha256": "9e627eed063ffec39eb5bcacd30d5ca7277b8fad6303ef0e4ca868cf7ad45446"
+      "sha256": "5bb9a8f656023a87241624158eaa1519437321097295b2ec0166a9e995c70111"
     },
     {
       "path": "core/scripts/story_level_godot/yuru.tscn",
@@ -1770,11 +1774,11 @@
     },
     {
       "path": "core/scripts/story_level_plan.py",
-      "sha256": "ca77b0cc51cadaef3fe381cd3eb45aaff34101df432403683517274962acf041"
+      "sha256": "8ae05967b84102e88775c0133da3fa9dbb382f7fcf9041452232fed169869c20"
     },
     {
       "path": "core/scripts/story_level_review.py",
-      "sha256": "3182bf2130d507d93e978114d4c90dd504d18c81bdb3a7ba88d3a5b6417377e4"
+      "sha256": "fc6fd59a878a6e09de2f82cf9acf1fe25f1977ed7c13b0bfa6e752b2099783ad"
     },
     {
       "path": "core/scripts/story_motion_deck.py",
