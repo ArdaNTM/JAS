@@ -13,6 +13,7 @@ from mathutils import Vector
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from build_story_game_assets_blender import parse_story
 from story_level_plan import geometry, point, read_level
+from story_level_floorcraft import FINISH, mesh_data
 from story_level_dressing import DressPiece, LIGHTS, dressing_geometry, read_dressing
 
 TINTS={
@@ -71,6 +72,40 @@ def block_object(piece,tone):
     return obj
 
 
+def finish_floors(scene,level):
+    collection=bpy.data.collections.new("Düzenlenebilir döşeme kaplamaları")
+    scene.collection.children.link(collection)
+    swatches={}
+    for room in level.rooms:
+        if room.floor not in swatches:
+            palette,rough,metal=FINISH[room.floor]
+            swatches[room.floor]=[]
+            for index,rgb in enumerate(palette):
+                name=f"Döşeme · {room.floor} · {index+1}"
+                material=bpy.data.materials.new(name)
+                material.use_nodes=True
+                shader=material.node_tree.nodes["Principled BSDF"]
+                material.diffuse_color=(*rgb,1.)
+                shader.inputs["Base Color"].default_value=material.diffuse_color
+                shader.inputs["Roughness"].default_value=rough
+                shader.inputs["Metallic"].default_value=metal
+                swatches[room.floor].append(material)
+        vertices,faces,shades=mesh_data(room)
+        key="kaplama-"+room.id
+        mesh=bpy.data.meshes.new(key);mesh.from_pydata(vertices,[],faces);mesh.update()
+        for material in swatches[room.floor]:mesh.materials.append(material)
+        mesh.polygons.foreach_set("material_index",shades)
+        obj=bpy.data.objects.new(key,mesh)
+        obj.location=point(room)
+        obj["aura_level_part"]=key
+        obj["aura_level_kind"]="kaplama"
+        obj["aura_level_collision"]=False
+        obj["aura_floor_room"]=room.id
+        obj["aura_floor_style"]=room.floor
+        collection.objects.link(obj)
+    return collection
+
+
 def create(level,output,dressing=None):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene=bpy.context.scene
@@ -97,6 +132,7 @@ def create(level,output,dressing=None):
             scene.collection.objects.link(lamp)
             lamp.location=Vector(piece.center)+Vector((0,0,-.17))
             lamp["aura_level_light_room"]=piece.light.room
+    floors=finish_floors(scene,level)
     markers=bpy.data.collections.new("İnceleme başlangıcı ve varışı")
     scene.collection.children.link(markers)
     for room in level.rooms:
@@ -132,7 +168,7 @@ def create(level,output,dressing=None):
     scene.render.resolution_x=720;scene.render.resolution_y=630;scene.render.resolution_percentage=100
     bpy.ops.wm.save_as_mainfile(filepath=str(output/"oyku-mekani.blend"))
     bpy.ops.object.select_all(action="DESELECT")
-    for obj in editable.objects:obj.select_set(True)
+    for obj in (*editable.objects,*floors.objects):obj.select_set(True)
     bpy.ops.export_scene.gltf(filepath=str(output/"oyku-mekani.glb"),export_format="GLB",
                               use_selection=True,export_extras=True,export_animations=False)
 
