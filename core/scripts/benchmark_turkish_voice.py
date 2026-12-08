@@ -305,7 +305,8 @@ def run(client: LoopbackClient, count: int, endpoint_budget_ms: int, runtime_lab
             metrics[key] = {"p50": median(values), "p95_nearest_rank": values[math.ceil(0.95 * len(values)) - 1]}
     return {
         "schema_version": 1, "runtime_label_user_declared": runtime_label, "machine": metadata(),
-        "speech_segment_policy": "production_browser_selector_v1" if select else "compatibility_heuristic",
+        "speech_segment_policy": ("production_browser_selector_v2" if live_voice
+                                  else "production_browser_selector_v1") if select else "compatibility_heuristic",
         "local_selector_roundtrip_included": select is not None,
         "conversation_prompt_profile": "compact_live_voice" if live_voice else "standard",
         "profile": "antalia", "fixture_type": "synthetic_fixed_antalia",
@@ -328,7 +329,8 @@ def main() -> int:
     args = parser.parse_args()
     try:
         client = LoopbackClient(args.base, os.environ.get("AURA_API_BEARER_TOKEN", ""), args.timeout)
-        with (exact_browser_selector() if args.browser_exact_segments else nullcontext()) as select:
+        with (exact_browser_selector(native_live_brief=not args.standard_conversation)
+              if args.browser_exact_segments else nullcontext()) as select:
             report = run(client, args.trials, args.modeled_end_ms, args.runtime_label,
                          live_voice=not args.standard_conversation, select=select)
     except (BenchmarkError, BrowserSelectionError, OSError, ValueError, wave.Error, http.client.HTTPException) as exc:

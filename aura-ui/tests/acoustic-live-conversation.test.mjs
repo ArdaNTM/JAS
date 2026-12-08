@@ -267,10 +267,11 @@ test("an acoustic shortcut that overlaps AURA's playback cannot open the write p
 
 test("only accepted acoustic finals and exact scheduled speech tickets carry local timing", async () => {
   let now = 100;
+  const captureClock = { currentTime: 1.375, state: "running" };
   const turn = [];
   let schedules = 0;
   const ui = mountVoice({
-    clock: { now: () => now }, sherpa: true, acousticConversation: true, echoCancellation: true,
+    clock: { now: () => now }, captureClock, sherpa: true, acousticConversation: true, echoCancellation: true,
     onTranscript: (...args) => { turn.push(args); return true; },
   });
   try {
@@ -281,15 +282,27 @@ test("only accepted acoustic finals and exact scheduled speech tickets carry loc
     await caseFrame(ui, { wake_detected: true, listening: true });
     now = 250;
     const pending = ui.holdPcm();
-    ui.worklets.at(-1).port.onmessage(frame(true, 700));
+    const captured = frame(true, 700);
+    captured.data.endFrame = 16000;
+    ui.worklets.at(-1).port.onmessage(captured);
     await flush();
     now = 370;
     pending.resolve({ transcript: "Merhaba!" });
     await flush();
     assert.deepEqual(turn, [["Merhaba!", true, "acoustic", {
-      quietTailMs: 700, endFrameReceivedAt: 250, finalPcmReceivedAt: 370,
+      quietTailMs: 700, endFrameReceivedAt: 250, finalPcmReceivedAt: 370, workletDeliveryMs: 375,
     }]]);
-    assert.equal(ui.requests.some(r => r.body?.quietTailMs !== undefined), false, "local metric never travels with audio");
+    assert.equal(ui.requests.some(r => r.body && ["quietTailMs", "endFrame", "workletDeliveryMs"].some(key => key in r.body)),
+      false, "sample clock and metrics never travel with audio");
+    captureClock.state = "suspended";
+    await caseFrame(ui, { wake_detected: true, listening: true });
+    const unmeasured = ui.holdPcm();
+    ui.worklets.at(-1).port.onmessage(captured);
+    await flush();
+    unmeasured.resolve({ transcript: "Nasılsın?" });
+    await flush();
+    assert.equal(turn.at(-1)[0], "Nasılsın?");
+    assert.equal("workletDeliveryMs" in turn.at(-1)[3], false, "clock availability does not gate conversation");
     const id = ui.render().sessionId;
     assert.equal(await ui.render().speak("Başka bir ses"), true);
     assert.equal(await ui.render().speak("Ölçülen yanıt", undefined, id, () => { schedules++; }), true);

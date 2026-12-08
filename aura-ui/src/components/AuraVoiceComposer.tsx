@@ -8,7 +8,7 @@ import "./astral-command-editor.css";
 const format = new Intl.NumberFormat("tr-TR");
 
 /** Both the editor and form submission see the same reviewed multiline draft. */
-export default function AuraVoiceComposer({ value, mode, active, sceneOpen, blocked, onChange, inputRef }: {
+export default function AuraVoiceComposer({ value, mode, active, sceneOpen, blocked, onChange, inputRef, extraHelp }: {
   value: string;
   mode: "chat" | "task";
   active: boolean;
@@ -16,6 +16,7 @@ export default function AuraVoiceComposer({ value, mode, active, sceneOpen, bloc
   blocked: boolean;
   onChange: (value: string) => void;
   inputRef: Ref<HTMLTextAreaElement>;
+  extraHelp?: string;
 }) {
   const notice = useId();
   const [rejected, setRejected] = useState<{mode:typeof mode; value:string} | null>(null);
@@ -25,7 +26,7 @@ export default function AuraVoiceComposer({ value, mode, active, sceneOpen, bloc
   const warning = rejectedHere
     ? "Bu metin taslağa sığmadığı için eklenmedi. Önceki taslak değişmedi."
     : overflow ? `Gönderme sınırı ${format.format(COMPOSER_TEXT_LIMIT)} karakter. Metnin tamamı taslakta; göndermek için kısalt.` : "";
-  const describedBy = "aura-composer-key-help" + (hasSceneHelp ? " aura-scene-command-help" : "") + (warning ? " " + notice : "");
+  const describedBy = "aura-composer-key-help" + (hasSceneHelp ? " aura-scene-command-help" : "") + (warning ? " " + notice : "") + (extraHelp ? " " + extraHelp : "");
   return <div className="astral-command-editor" hidden={!active}>
     <textarea rows={2} ref={inputRef} aria-label={mode === "chat" ? "AURA sohbet mesajı" : "AURA görev taslağı"}
       aria-describedby={describedBy} aria-invalid={overflow ? true : undefined}

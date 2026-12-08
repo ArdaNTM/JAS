@@ -123,7 +123,7 @@ def digest(raw):
 def bake(plan_file, expected, output, executable, *, detailed_environments=False, environment_lighting=None,
          garden_file=None, garden_sha=None, motion_file=None, motion_sha=None,
          costume_file=None,costume_sha=None,portrait_file=None,portrait_sha=None,
-         dialogue_file=None,dialogue_sha=None):
+         dialogue_file=None,dialogue_sha=None,iris_actors=()):
     raw = read_bounded(plan_file)
     review = parse_story(raw)
     if not re.fullmatch(r"[0-9a-f]{64}", expected) or digest(raw) != expected:
@@ -160,6 +160,8 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
             raise ValueError("--diyalog-plani ve --diyalog-onayi birlikte gerekli.")
         from story_dialogue_plan import read_dialogue
         dialogue,dialogue_raw,_=read_dialogue(dialogue_file,review["characters"],approved_sha=dialogue_sha)
+    if len(set(iris_actors))!=len(iris_actors) or not set(iris_actors)<={r["id"] for r in review["characters"]}:
+        raise ValueError("Ayrıntılı iris için öyküdeki farklı karakter kimliklerini seç.")
     blender = shutil.which(executable)
     if not blender:
         raise ValueError("Yerel Blender bulunamadı. Blender 4.x kurulumu gerekiyor.")
@@ -201,6 +203,7 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
             dialogue_snapshot=Path(work)/"diyalog-onayli.json"
             dialogue_snapshot.write_bytes(dialogue_raw)
             command.extend(["--diyalog-plani",str(dialogue_snapshot),"--diyalog-onayi",dialogue_sha])
+        for actor in iris_actors:command.extend(["--ayrintili-iris",actor])
         subprocess.run(command, check=True, timeout=420 if environment_lighting else 220)
     manifest = json.loads((target / "manifest.json").read_bytes())
     if manifest["brief_sha256"] != expected:
@@ -223,6 +226,8 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
         if actual!={dialogue["karakter"]:{"sha256":dialogue_sha,"plan":dialogue}}:
             raise ValueError("Üretilen diyalog onaylı karakter veya kaynak iziyle eşleşmiyor.")
 
+    if {r["id"] for r in manifest["characters"] if r.get("local_iris_detail")=="radial-pigment-1"}!=set(iris_actors):
+        raise ValueError("Üretilen ayrıntılı irisler seçili karakterlerle eşleşmiyor.")
     if portrait is not None:
         approved={item["karakter"]:{"sha256":portrait_sha,"plan":item} for item in portrait["portreler"]}
         actual={row["id"]:row["local_portrait_plan"] for row in manifest["characters"] if "local_portrait_plan" in row}
@@ -258,6 +263,7 @@ def main():
     build.add_argument("--portre-onayi")
     build.add_argument("--diyalog-plani",type=Path)
     build.add_argument("--diyalog-onayi")
+    build.add_argument("--ayrintili-iris",action="append",default=[],help="Ayrıntılı iris üretilecek özgün karakter kimliği.")
     build.add_argument("--ayrintili-mekan", action="store_true", help="Yerel dokular ve ayrıntı geometrisi ekle.")
     from story_environment_lighting import PROFILES
     build.add_argument("--sahne-isigi", choices=PROFILES, help="İki yerel inceleme karesi için ışık düzeni.")
@@ -314,7 +320,7 @@ def main():
                  motion_file=args.hareket_plani,motion_sha=args.hareket_onayi,
                  costume_file=args.kiyafet_plani,costume_sha=args.kiyafet_onayi,
                  portrait_file=args.portre_plani,portrait_sha=args.portre_onayi,
-                 dialogue_file=args.diyalog_plani,dialogue_sha=args.diyalog_onayi)
+                 dialogue_file=args.diyalog_plani,dialogue_sha=args.diyalog_onayi,iris_actors=args.ayrintili_iris)
             print("Onaylı 3B öykü paketi hazır.")
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Öykü işlemi tamamlanamadı: {error}\n")

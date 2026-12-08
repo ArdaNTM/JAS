@@ -31,6 +31,16 @@ test("portrait v1 review and explicit v2 migration match the strict Blender inpu
   assert.equal(receipt.storySha,sha(storyBytes));
   assert.equal(receipt.planSha,sha(receipt.bytes.buffer));
   assert.deepEqual(api.decodePortraitPlan(receipt.bytes.buffer,story),draft);
+  assert.equal(receipt.irisOptions,"");
+  const detailed=await api.makePortraitReceipt(draft,story,storyBytes,["jale","ipek"]);
+  assert.equal(detailed.irisOptions,"--ayrintili-iris ipek --ayrintili-iris jale");
+  assert.equal(detailed.storySha,receipt.storySha);
+  assert.equal(detailed.planSha,receipt.planSha);
+  assert.deepEqual(detailed.bytes,receipt.bytes);
+  assert.deepEqual(api.eligibleDetailedIrisActors(old,["ipek"]),[]);
+  for (const bad of [["ipek","ipek"],["bilinmeyen"],["--ayar"],["ipek\n"],["ipek; echo x"]]) {
+    await assert.rejects(api.makePortraitReceipt(draft,story,storyBytes,bad),/düzenlenmiş, farklı Sürüm 2 portreleri/);
+  }
 
   const corrupt=[
     [x=>x.surum=1,/sürümündeki/],

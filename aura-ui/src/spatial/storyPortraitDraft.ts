@@ -70,15 +70,33 @@ export function decodePortraitPlan(bytes:ArrayBuffer,story:CostumeStory){
   return validatePortraitPlan(decodeBoundedLocalStoryObject(bytes,PORTRAIT_LIMIT),story);
 }
 
-export async function makePortraitReceipt(draft:PortraitPlan,story:CostumeStory,origin:ArrayBuffer){
+const NATIVE_ACTOR_ID=/^[a-z][a-z0-9-]{0,31}(?![\s\S])/;
+
+export function eligibleDetailedIrisActors(plan:PortraitPlan, chosen:readonly string[]):string[] {
+  if(plan.surum!==2)return [];
+  const selected=new Set(chosen);
+  return plan.portreler.map(row=>row.karakter).filter(id=>selected.has(id)&&NATIVE_ACTOR_ID.test(id));
+}
+
+/** Rendering options travel separately from the unchanged, approved portrait JSON. */
+export function detailedIrisNativeOptions(plan:PortraitPlan, chosen:readonly string[]):string {
+  const valid=eligibleDetailedIrisActors(plan,chosen);
+  const unique=new Set(chosen);
+  if(valid.length!==chosen.length||unique.size!==chosen.length)
+    throw Error("Ayrıntılı iris için düzenlenmiş, farklı Sürüm 2 portreleri seç.");
+  return valid.map(id=>`--ayrintili-iris ${id}`).join(" ");
+}
+
+export async function makePortraitReceipt(draft:PortraitPlan,story:CostumeStory,origin:ArrayBuffer,irisActors:readonly string[]=[]){
   if(!globalThis.crypto?.subtle)throw Error("Portre izini güvenli bir AURA oturumunda hesapla.");
   const validated=validatePortraitPlan(draft,story);
+  const irisOptions=detailedIrisNativeOptions(validated,irisActors);
   const bytes=new TextEncoder().encode(JSON.stringify(validated,null,2)+"\n");
   if(bytes.length>PORTRAIT_LIMIT)throw incompatible();
   const sha=async(raw:BufferSource)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",raw)),
     n=>n.toString(16).padStart(2,"0")).join("");
   const [storySha,planSha]=await Promise.all([sha(origin),sha(bytes)]);
-  return {bytes,storySha,planSha};
+  return {bytes,storySha,planSha,irisOptions};
 }
 
 export const START_HAIR:Haircraft={sac_dokusu:"duz",sac_ayrimi:"orta",sac_hacmi:105};

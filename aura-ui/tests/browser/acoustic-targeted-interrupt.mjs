@@ -30,7 +30,8 @@ async function verify(negotiated, mode="interrupt") {
   let handshakeCount = 0;
   let browserClosed = false;
   const testCommitted = mode === "committed";
-  const proxy = testCommitted ? createServer((incoming, outgoing) => {
+  const testBrief = mode === "brief";
+  const proxy = testCommitted || testBrief ? createServer((incoming, outgoing) => {
     if (incoming.url === "/api/assistant/respond/stream") {
       incoming.resume();
       handshakeCount++;
@@ -38,10 +39,11 @@ async function verify(negotiated, mode="interrupt") {
         "Content-Type": "application/x-ndjson", "Cache-Control": "no-store",
       });
       outgoing.on("close", () => { browserClosed = !outgoing.writableEnded; });
-      outgoing.write(JSON.stringify({ delta: "Evet." }) + "\n");
-      held = () => outgoing.write(JSON.stringify({
-        done: true, model: "fixture", finish_reason: "stop", voice_terminal: 1,
-      }) + "\n");
+      outgoing.write(JSON.stringify({ delta: testBrief ? "Hayır. " : "Evet." }) + "\n");
+      held = () => {
+        if (testBrief) outgoing.write(JSON.stringify({ delta: "O koşulda farklı çalışır." }) + "\n");
+        outgoing.write(JSON.stringify({ done: true, model: "fixture", finish_reason: "stop", voice_terminal: 1 }) + "\n");
+      };
       return; // Hold EOF until Chromium closes the body after commitment.
     }
     const upstream = upstreamRequest(new URL(incoming.url, preview), { method: incoming.method }, reply => {
@@ -102,7 +104,7 @@ async function verify(negotiated, mode="interrupt") {
         assert.ok(body.live_voice && body.conversation_only);
         responseTurns.push(body.message);
         contexts.push(body.history);
-        if (testCommitted) {
+        if (testCommitted || testBrief) {
           assert.equal(await req.headerValue("x-aura-voice-terminal"), "1");
           return route.continue();
         }
@@ -196,6 +198,28 @@ async function verify(negotiated, mode="interrupt") {
       return;
     }
     const finishLastPlaying = () => page.evaluate(() => window.__voice.outputs.at(-1).onended());
+    if (testBrief) {
+      await turn("Bu her koşulda çalışır mı?");
+      await wait(() => typeof held === "function", "real loopback stream is holding its explanation");
+      await wait(() => speeches.length === 1, "short answer must dispatch before explanation or terminal");
+      assert.deepEqual(speeches.map(s => s.text), ["Hayır."]);
+      assert.equal(browserClosed, false);
+      await ready(speeches[0], "YQ==");
+      await page.waitForFunction(() => window.__voice.sources === 1);
+      held();
+      await wait(() => speeches.length === 2, "explanation dispatch after completion");
+      assert.deepEqual(speeches.map(s => s.text), ["Hayır.", "O koşulda farklı çalışır."]);
+      await ready(speeches[1], "Yg==");
+      await finishLastPlaying();
+      await page.waitForFunction(() => window.__voice.sources === 2);
+      await finishLastPlaying();
+      await wait(() => browserClosed, "Chromium closes the committed stream");
+      assert.equal(handshakeCount, 1);
+      assert.deepEqual(errors, []);
+      assert.deepEqual(external, []);
+      console.log("PASS brief native answer: first yes/no scheduled before explanation; explanation once and ordered.");
+      return;
+    }
     if (testContext) {
       releaseCut.resolve();
       const cutLabel = page.getByRole("button", { name:"Kes ve dinle", exact:true }).last();
@@ -417,6 +441,8 @@ async function verify(negotiated, mode="interrupt") {
 
 if (process.argv.includes("--context-only")) {
   await verify(true, "context");
+} else if (process.argv.includes("--brief-only")) {
+  await verify(true, "brief");
 } else if (process.argv.includes("--committed-only")) {
   await verify(true, "committed");
 } else {
@@ -425,5 +451,6 @@ if (process.argv.includes("--context-only")) {
   await verify(true, "delivery");
   await verify(true, "limit");
   await verify(true, "committed");
+  await verify(true, "brief");
   await verify(true, "context");
 }

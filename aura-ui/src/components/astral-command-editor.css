@@ -21,3 +21,20 @@
 .astral-command-editor[hidden] {
   display: none;
 }
+
+.astral-task-draft-offer {
+  min-inline-size: 0;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid currentColor;
+  border-radius: 12px;
+  color: #ffe0b6;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.astral-task-draft-offer p { margin: 0; }
+.astral-task-draft-candidate { white-space: pre-wrap; color: #f0f8ff; }
+@media (forced-colors: active) {
+  .astral-task-draft-offer, .astral-task-draft-candidate { color: CanvasText; }
+}

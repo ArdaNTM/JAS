@@ -117,6 +117,44 @@ func inspect_haircraft(node: Node3D, data: Dictionary) -> bool:
     if data.is_empty():return clusters==0
     return count==int(data["adet"]) and clusters==int(data["aglar"]) and zones.size()==4 and tones.size()==3
 
+func inspect_iris(node: Node3D, expected: bool) -> bool:
+    var sides:Dictionary={}
+    for child in all_nodes(node):
+        if not child is MeshInstance3D:continue
+        var item:=child as MeshInstance3D
+        var extras:Dictionary=item.get_meta("extras",{})
+        if extras.get("aura_portrait_part")!="iris" or extras.get("aura_iris_detail")!="radial-pigment-1":continue
+        var side:=str(extras.get("aura_face_side",""))
+        if (not expected or not side in ["L","R"] or sides.has(side) or not item.skin or
+            not item.mesh or item.mesh.get_surface_count()!=1 or item.get_blend_shape_count()!=1):
+            return false
+        var material:=item.mesh.surface_get_material(0) as BaseMaterial3D
+        if not material or absf(material.roughness-.36)>.002:
+            return false
+        var arrays:=item.mesh.surface_get_arrays(0)
+        var colors:PackedColorArray=arrays[Mesh.ARRAY_COLOR]
+        if colors.size()!=1730 or arrays[Mesh.ARRAY_INDEX].size()!=10368:
+            return false
+        var granularity:Dictionary={}
+        var low:=Vector3.ONE
+        var high:=Vector3.ZERO
+        for color in colors:
+            granularity[color]=true
+            var rgb:=Vector3(color.r,color.g,color.b)
+            low=low.min(rgb);high=high.max(rgb)
+        # Godot's internal surface quantizes vertex RGB, independently of
+        # the 32-bit portable buffer. Ensure actual contrast survives.
+        var span:=high-low
+        if granularity.size()<24 or span.x+span.y+span.z<.035:return false
+        # The importer preserves COLOR_0 but some Godot builds leave the
+        # material's albedo toggle off. Make the reviewed surface explicit.
+        var painted:=material.duplicate() as StandardMaterial3D
+        if not painted:return false
+        painted.vertex_color_use_as_albedo=true
+        item.set_surface_override_material(0,painted)
+        sides[side]=true
+    return sides.size()==(2 if expected else 0)
+
 func inspect_character(node: Node3D, row: Dictionary) -> Dictionary:
     var skeleton: Skeleton3D = null
     var player: AnimationPlayer = null
@@ -153,6 +191,8 @@ func inspect_character(node: Node3D, row: Dictionary) -> Dictionary:
         if animation.length <= 0.1 or animation.get_track_count() == 0:
             return {}
         clips.append(clip)
+    if not inspect_iris(node,row.get("iris_detail",false)):
+        return {}
     if not inspect_haircraft(node,row.get("haircraft",{})) or not inspect_dialogue(node,player,row.get("dialogue",{})):
         return {}
     return {

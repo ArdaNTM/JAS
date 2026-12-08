@@ -1,7 +1,7 @@
 /** Browser acceptance for the real AURA studio on a loopback production preview. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -54,6 +54,7 @@ try {
     await custom.setInputFiles(plan);
     await card.getByText(/Sürüm 1, temel portre/).waitFor();
     assert.equal(await card.getByLabel("Saç dokusu",{exact:true}).count(),0);
+    assert.equal(await card.getByRole("checkbox",{name:"Ayrıntılı iris üretim seçeneği"}).count(),0);
     const migration=card.getByRole("button",{name:"Ayrıntılı saç planına geçir"});
     await migration.click();
     const prompt=card.getByRole("group",{name:"Sürüm geçişi onayı"});
@@ -99,6 +100,27 @@ try {
     await card.getByLabel("İris rengi",{exact:true}).fill("#557168");
     await review.click();
     await report.waitFor();
+    const originalHash=await report.textContent();
+    const irisChoice=card.getByRole("checkbox",{name:"Ayrıntılı iris üretim seçeneği"});
+    const options=card.getByLabel("Yerel üretim için iris seçenekleri");
+    assert.equal(await irisChoice.isChecked(),false);
+    assert.equal(await options.count(),0);
+    await irisChoice.check();
+    assert.equal(await save.isDisabled(),true);
+    await card.getByRole("button",{name:"Geri al",exact:true}).click();
+    assert.equal(await irisChoice.isChecked(),false);
+    await card.getByRole("button",{name:"Yinele",exact:true}).click();
+    assert.equal(await irisChoice.isChecked(),true);
+    await card.getByLabel("Öykü karakteri",{exact:true}).selectOption("ipek");
+    assert.equal(await irisChoice.isChecked(),false);
+    await irisChoice.check();
+    await card.getByLabel("Öykü karakteri",{exact:true}).selectOption("jale");
+    assert.equal(await irisChoice.isChecked(),true);
+    await review.click();
+    await options.waitFor();
+    assert.equal(await options.inputValue(),"--ayrintili-iris ipek --ayrintili-iris jale");
+    assert.equal(await options.getAttribute("readonly"),"");
+    assert.equal(await report.textContent(),originalHash);
     assert.equal(await card.locator('[data-portrait="story"]').textContent(),sha(await readFile(story)));
     const grab=page.waitForEvent("download");
     await save.click();
@@ -115,10 +137,18 @@ try {
     assert.equal(await card.locator(".aura-portrait").evaluate(el=>el.clientWidth+1>=el.scrollWidth),true);
     if(evidence){
       await dl.saveAs(join(evidence,"portre-tarayici-"+width+".json"));
+      await writeFile(join(evidence,"iris-secenekleri-"+width+".json"),JSON.stringify((await options.inputValue()).split(" "))+"\n");
       await card.getByRole("region",{name:"Seçilen karakterin portresi"}).screenshot({path:join(evidence,"portre-duzenleyici-"+width+".png")});
     }
+    await card.getByRole("button",{name:"Bu portreyi taslaktan kaldır",exact:true}).click();
+    await review.click();
+    await options.waitFor();
+    assert.equal(await options.inputValue(),"--ayrintili-iris ipek");
+    await card.getByRole("button",{name:"Geri al",exact:true}).click();
+    assert.equal(await irisChoice.isChecked(),true);
     await shape.selectOption("duz");
     assert.equal(await save.isDisabled(),true);
+    assert.equal(await options.count(),0);
     assert.equal(await report.count(),0);
     await card.getByRole("button",{name:"Portre atölyesini kapat"}).click();
     await open.click();

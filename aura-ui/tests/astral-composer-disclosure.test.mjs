@@ -14,7 +14,10 @@ test("the HUD and the crest share a closed-by-default text panel", () => {
 
 test("capture controls stay outside the disclosure and jobs still use explicit submit", () => {
   assert.match(app, /<\/section>\s+\{composerOpen && !capture && <div className="astral-chips" role="group" aria-label="Yerel mikrofon başlatma seçenekleri">[\s\S]*?<OneWayRecordControl/);
-  const functions = app.slice(app.indexOf("  function openComposer()"), app.indexOf("  }, [composerOpen]);"));
+  const start = app.indexOf("  function openComposer()");
+  const end = app.indexOf("  function prepareTaskDraft(", start);
+  assert.ok(start >= 0 && end > start);
+  const functions = app.slice(start, end);
   assert.doesNotMatch(functions, /setChatDraft|setCommand|handleSubmit|getUserMedia|\.start\(/);
 });
 

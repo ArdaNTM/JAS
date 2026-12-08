@@ -253,6 +253,23 @@ def read_package(folder):
                     fail("Eklemli el paketinde eski iskelet bulundu.")
                 if haircraft:=inspect_haircraft(row,doc,nodes,rigs[0],asset_id):
                     checked["haircraft"]=haircraft
+                iris_nodes=[node for node in nodes if node.get("extras",{}).get("aura_portrait_part")=="iris" and
+                            node.get("extras",{}).get("aura_iris_detail")=="radial-pigment-1"]
+                if "local_iris_detail" in row:
+                    require(row["local_iris_detail"]==rigs[0].get("aura_iris_detail")=="radial-pigment-1" and
+                            len(iris_nodes)==2 and {n["extras"].get("aura_face_side") for n in iris_nodes}=={"L","R"},
+                            "Seçili karakterde iki ayrı ayrıntılı iris eksik.")
+                    from story_dialogue_glb import chunks
+                    from character_iris_detail_blender import inspect_portable_iris
+                    try:
+                        _,binary=chunks(raw)
+                        signatures={inspect_portable_iris(doc,binary,node) for node in iris_nodes}
+                    except (ValueError,TypeError,KeyError,IndexError) as error:
+                        fail("İris ayrıntısı doğrulanamadı: "+str(error))
+                    require(len(signatures)==2,"Sağ ve sol iris aynı pigment kopyası olmamalı.")
+                    checked["iris_detail"]=True
+                else:
+                    require(not iris_nodes and "aura_iris_detail" not in rigs[0],"Seçilmemiş karaktere ayrıntılı iris eklenmiş.")
                 checked.update(bones=bones, clips=clips)
                 result["characters"].append(checked)
             else:
