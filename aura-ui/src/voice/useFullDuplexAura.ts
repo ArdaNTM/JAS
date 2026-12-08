@@ -1,3 +1,4 @@
+import { createHeadsetConversationInterlock, headsetEndSilenceMs, isHeadsetLoopback, readHeadsetAddressedTurn } from "./headsetConversation";
 import { awaitLocalReplyAcknowledgement } from "./localReplyDispatch";
 import { createSpeechRequestTracker } from "./speechRequestTracker";
 import { createVoiceOutputGate } from "./voiceOutputGate";
@@ -345,7 +346,7 @@ export function useFullDuplexAura(
     };
   }, [stopPlayer]);
 
-  const start = useCallback(async (wakeMode: false | "sherpa" | "transcript" = false, autoConversation = false) => {
+  const start = useCallback(async (wakeMode: false | "sherpa" | "transcript" = false, autoConversation = false, confirmedHeadset = false) => {
     if (sessionIdRef.current || startingRef.current) return;
     let createdSessionId: string | null = null;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
@@ -374,6 +375,9 @@ export function useFullDuplexAura(
     startingRef.current = attempt;
     setStarting(true);
     try {
+      if (confirmedHeadset && (!autoConversation || wakeMode !== false || !isHeadsetLoopback(window.location.href, API_BASE))) {
+        throw new LocalVoiceStartError("Kulaklıkla araya girme yalnızca karşılıklı yerel sohbette kullanılabilir.");
+      }
       const health = await getVoiceReadiness();
       if (!isStarting()) return;
       if (autoConversation && (wakeMode !== false || health.local_conversation_available !== true || health.sherpa_onnx.enabled)) {
@@ -409,6 +413,9 @@ export function useFullDuplexAura(
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       });
       if (!isStarting()) return;
+      if (confirmedHeadset && stream.getAudioTracks?.()[0]?.getSettings?.().echoCancellation !== true) {
+        throw new LocalVoiceStartError("Kulaklık modu için tarayıcının yankı engellemeyi doğrulaması gerekir.");
+      }
       // Explicitly require 16 kHz in PCM mode; never mislabel device PCM as 16k.
       const context = pcmMode ? new AudioContext({ sampleRate: 16000 }) : new AudioContext();
       openingContext = context;
@@ -486,12 +493,19 @@ export function useFullDuplexAura(
       setTranscriptWakeActive(transcriptWakeEnabled);
       setMessage(transcriptWakeEnabled
         ? "YEREL METİN TABANLI UYANDIRMA: HEY AURA DE, SONRA DURAKLA."
+        : confirmedHeadset ? "Kulaklık sohbeti açık. Yanıtı konuşarak kesebilir, ardından Hey AURA diyebilirsin."
         : autoConversation ? "Karşılıklı sohbet açık. Mikrofon dinliyor."
         : "MİKROFON ETKİN — KONUŞMA ALGILANDIĞINDA TTS ANINDA KESİLİR");
       onSpeechStateRef.current?.("listening");
 
       const samples = new Float32Array(analyser.fftSize);
       const publishSpectrum = createSpectrumPublisher(analyser, "microphone");
+      const headsetInterlock = confirmedHeadset ? createHeadsetConversationInterlock() : null;
+      let previousCaptureFrameAt: number | null = null;
+      const thresholdValue = Number(import.meta.env.VITE_AURA_VAD_THRESHOLD);
+      const threshold = Number.isFinite(thresholdValue)
+        ? Math.max(0.008, Math.min(0.12, thresholdValue))
+        : 0.018;
       const tick = () => {
         if (!analyserRef.current || sessionIdRef.current !== id) return;
         analyserRef.current.getFloatTimeDomainData(samples);
@@ -501,9 +515,17 @@ export function useFullDuplexAura(
         const rms = Math.sqrt(energy / samples.length);
         amplitudeRef.current = Math.min(1, rms * 5);
         const now = performance.now();
+        const frameGap = previousCaptureFrameAt !== null && now - previousCaptureFrameAt > 1_000;
+        previousCaptureFrameAt = now;
+        const headset = headsetInterlock?.(now, rms, speakingRef.current, threshold);
+        if (headset?.interrupt) {
+          setMessage("Ses kesildi. Bir an duraklayıp Hey AURA diye seslen.");
+          void interrupt();
+        }
         if (autoConversation && speakingRef.current) conversationQuietUntil.current = now + 350;
-        if (autoConversation && now < conversationQuietUntil.current) {
-          // AURA's playback must not become the next automatic chat turn.
+        if (headset?.suppress || (confirmedHeadset && frameGap)
+          || (autoConversation && now < conversationQuietUntil.current)) {
+          // Neither playback nor a stale recording from a suspended tab may become a turn.
           const recorder = recorderRef.current;
           if (recorder?.state === "recording") {
             recorder.onstop = null;
@@ -521,11 +543,6 @@ export function useFullDuplexAura(
           setWakeDetected(false);
           setMessage("UYANDIRMA SÜRESİ DOLDU — YENİDEN HEY AURA DE.");
         }
-        const thresholdValue = Number(import.meta.env.VITE_AURA_VAD_THRESHOLD);
-        const threshold = Number.isFinite(thresholdValue)
-          ? Math.max(0.008, Math.min(0.12, thresholdValue))
-          : 0.018;
-
         if (rms >= threshold) {
           if (speechStartedAtRef.current === null && !processingRef.current) {
             speechStartedAtRef.current = now;
@@ -598,6 +615,14 @@ export function useFullDuplexAura(
                         return;
                       }
                     }
+                    if (confirmedHeadset) {
+                      value = readLocalVoiceTurn(readHeadsetAddressedTurn(value));
+                      if (!value) {
+                        setTranscript("");
+                        setMessage("Yerel sohbet için Hey AURA diye başlayarak konuş.");
+                        return;
+                      }
+                    }
                     setTranscript(value);
                     if (value) {
                       if (submittedAt !== null) {
@@ -637,7 +662,8 @@ export function useFullDuplexAura(
           lastVoiceAtRef.current = now;
         } else if (
           speechStartedAtRef.current !== null &&
-          now - lastVoiceAtRef.current >= 850 &&
+          now - lastVoiceAtRef.current >= (confirmedHeadset
+            ? headsetEndSilenceMs(lastVoiceAtRef.current - speechStartedAtRef.current) : 850) &&
           now - speechStartedAtRef.current >= 250
         ) {
           if (pcmModeRef.current) {

@@ -7,11 +7,14 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
+import hmac
 import io
 import json
 import os
 import threading
 import wave
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +27,33 @@ from mcp.server import Server, ServerRequestContext
 
 _voice_lock = threading.Lock()
 _cached_voice: Any = None
-_cached_identity: tuple[str, str] | None = None
+_cached_identity: tuple[str, str, str] | None = None
+
+
+_ANTALIA_HASHES = (
+    "8da26b23b8855ce9fcd600a8756dc2cbeed6f9014e899d90df637c899e03cdf4",
+    "e6ff7446c60e0f7e62fc972bd99f3c68a9f0a45ee48d3f508dcde764e8501f3f",
+)
+
+
+def _voice_profile() -> str:
+    profile = os.getenv("AURA_PIPER_VOICE_PROFILE", "").strip().casefold()
+    if profile not in ("", "antalia"):
+        raise ValueError("Desteklenmeyen Türkçe ses profili.")
+    return profile
+
+
+def _fingerprint(path: Path) -> tuple[int, int, int, int, int]:
+    f = path.stat()
+    return f.st_dev, f.st_ino, f.st_size, f.st_mtime_ns, f.st_ctime_ns
+
+
+@lru_cache(maxsize=4)
+def _verify_asset(path: Path, signature: tuple[int, int, int, int, int], expected: str) -> None:
+    with path.open("rb") as asset:
+        digest = hashlib.file_digest(asset, "sha256").hexdigest()
+    if _fingerprint(path) != signature or not hmac.compare_digest(digest, expected):
+        raise ValueError("Antalia ses dosyası doğrulanamadı. Başka sese geçilmeyecek.")
 
 
 def _voice_paths() -> tuple[Path, Path]:
@@ -44,6 +73,10 @@ def _voice_paths() -> tuple[Path, Path]:
     language_code = language.get("code") if isinstance(language, dict) else language
     if language_code not in ("tr_TR", "tr-TR"):
         raise RuntimeError("AURA Turkish TTS requires a tr_TR Piper voice.")
+    if _voice_profile() == "antalia":
+        model, config = model.resolve(strict=True), config.resolve(strict=True)
+        for path, digest in zip((model, config), _ANTALIA_HASHES):
+            _verify_asset(path, _fingerprint(path), digest)
     return model, config
 
 
@@ -56,7 +89,7 @@ def synthesize(text: str) -> dict[str, Any]:
         raise ValueError("Speech text has no speakable content")
     model, config = _voice_paths()
     text = spell_turkish_currency(spell_turkish_measurements(text))
-    identity = (str(model.resolve()), str(config.resolve()))
+    identity = (_voice_profile(), str(model.resolve()), str(config.resolve()))
     try:
         from piper import PiperVoice, SynthesisConfig
     except ImportError as exc:
@@ -89,6 +122,7 @@ def synthesize(text: str) -> dict[str, Any]:
         "audio_base64": encoded,
         "voice": model.stem,
         "provider": "piper",
+        **({"voice_profile": "antalia", "synthetic_voice": True} if identity[0] == "antalia" else {}),
     }
 
 
@@ -134,7 +168,7 @@ def validate_configuration() -> None:
         from piper import PiperVoice
     except ImportError as exc:
         raise RuntimeError("Piper selected but piper-tts is not installed in the Core Python environment.") from exc
-    identity = (str(model.resolve()), str(config.resolve()))
+    identity = (_voice_profile(), str(model.resolve()), str(config.resolve()))
     with _voice_lock:
         if _cached_voice is None or _cached_identity != identity:
             _cached_voice = PiperVoice.load(str(model), config_path=str(config))

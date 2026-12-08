@@ -168,3 +168,42 @@ def test_turkish_currency_respects_minor_units_format_boundaries_and_budget():
     unchanged = "12.5 TL; 1,250.05 EUR; $12; 012 TL; 10–20 EUR; 12 - 15 TL; 20 TL/ay; 20 TL’ye; 9999999 TRY."
     assert spell_turkish_currency(unchanged) == unchanged
     assert spell_turkish_currency(text, max_chars=len(text)) == text
+
+
+def test_antalia_rejects_other_voice_or_changed_bytes_after_cache(monkeypatch, tmp_path):
+    import hashlib
+
+    script, heard = _capture_turkish_piper(monkeypatch, tmp_path)
+    files = (tmp_path / "voice.onnx", tmp_path / "voice.onnx.json")
+    monkeypatch.setenv("AURA_PIPER_VOICE_PROFILE", "antalia")
+    request = SimpleNamespace(name="synthesize", arguments={"text": "Merhaba"})
+    assert asyncio.run(script.handle_call_tool(None, request)).is_error
+    monkeypatch.setattr(script, "_ANTALIA_HASHES", tuple(
+        hashlib.sha256(path.read_bytes()).hexdigest() for path in files
+    ))
+    first = asyncio.run(script.handle_call_tool(None, request))
+    assert first.structured_content["synthetic_voice"] is True
+    assert first.structured_content["voice_profile"] == "antalia"
+    files[1].write_text('{"language":{"code":"tr-TR"},"speaker":"different"}', encoding="utf-8")
+    assert asyncio.run(script.handle_call_tool(None, request)).is_error
+    files[1].write_text('{"language":{"code":"tr-TR"}}', encoding="utf-8")
+    files[0].write_bytes(b"not permitted")
+    assert asyncio.run(script.handle_call_tool(None, request)).is_error
+    assert heard == ["Merhaba"]
+
+
+def test_antalia_cannot_select_other_provider_or_custom_executable(monkeypatch):
+    import pytest
+    from aura_core.tts.config import KokoroMCPConfig
+
+    monkeypatch.setenv("AURA_PIPER_VOICE_PROFILE", "antalia")
+    monkeypatch.setenv("AURA_TTS_PROVIDER", "kokoro")
+    with pytest.raises(ValueError, match="yerel Piper"):
+        KokoroMCPConfig.from_env()
+    monkeypatch.setenv("AURA_TTS_PROVIDER", "piper")
+    monkeypatch.setenv("AURA_TTS_MCP_COMMAND", "alternate-voice")
+    with pytest.raises(ValueError, match="yerel Piper"):
+        KokoroMCPConfig.from_env()
+    monkeypatch.delenv("AURA_TTS_MCP_COMMAND")
+    monkeypatch.delenv("AURA_TTS_MCP_ARGS", raising=False)
+    assert KokoroMCPConfig.from_env() == KokoroMCPConfig.bundled_piper()

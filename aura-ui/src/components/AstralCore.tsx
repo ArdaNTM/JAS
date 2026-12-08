@@ -1,28 +1,41 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { astralCalmSession, wantsStaticAstralCore } from "./astralCalmSession";
 import { createAstralFrameScheduler } from "./astralFrameScheduler";
 import type { VoiceSessionState } from "../voice/sessionState";
 import "./astral-calm-session.css";
+import SovereignEmblem from "./SovereignEmblem";
+import { astralPresence } from "./astralPresence";
+import "./sovereign-emblem.css";
 
-type Props = { state: VoiceSessionState; amplitude: number; docked: boolean };
+type Props = {
+  state: VoiceSessionState; amplitude: number; docked: boolean;
+  coreOnline: boolean; waitingForWake: boolean;
+  onFocusComposer: () => void; onOpenVoice: () => void;
+};
+const subscribeVisibility = (listener: () => void) => {
+  document.addEventListener("visibilitychange", listener);
+  return () => document.removeEventListener("visibilitychange", listener);
+};
+const isHidden = () => document.hidden;
 const TAU = Math.PI * 2;
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 const RUNES = ["◇","⟐","✧","△","⊙","⌁","✦","○","⟡","▽","⋈","⊕"];
-const labels: Record<VoiceSessionState, string> = {
-  idle: "Hazır", listening: "Dinliyor", speaking: "Konuşuyor", processing: "İşliyor",
-  responding: "Yanıt hazırlıyor", awaiting_approval: "Onay bekliyor", error: "Hata",
-};
 const clamp = (n: number) => Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
 
-export default function AstralCore({ state, amplitude, docked }: Props) {
+export default function AstralCore({ state, amplitude, docked, coreOnline, waitingForWake, onFocusComposer, onOpenVoice }: Props) {
+  const presence = astralPresence(state, coreOnline, waitingForWake);
+  const hidden = useSyncExternalStore(subscribeVisibility, isHidden, () => false);
+  const [linksOpen, setLinksOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const linksID = useId();
   const canvas = useRef<HTMLCanvasElement>(null);
   const invalidateFrame = useRef<() => void>(() => {});
-  useEffect(() => { invalidateFrame.current(); }, [state]);
+  useEffect(() => { invalidateFrame.current(); }, [presence.mode]);
   const calmSetting = useSyncExternalStore(astralCalmSession.subscribe, astralCalmSession.snapshot, () => "system" as const);
   const [osReducesMotion, setOsReducesMotion] = useState(() => typeof window !== "undefined" && window.matchMedia(REDUCED_MOTION).matches);
   const calm = wantsStaticAstralCore(calmSetting, osReducesMotion);
-  const input = useRef({ state, amplitude });
-  input.current = { state, amplitude };
+  const input = useRef({ state, amplitude, presence });
+  input.current = { state, amplitude, presence };
   useEffect(() => {
     const preference = window.matchMedia(REDUCED_MOTION);
     const sync = () => setOsReducesMotion(preference.matches);
@@ -39,11 +52,11 @@ export default function AstralCore({ state, amplitude, docked }: Props) {
     let sampleTime = -Infinity;
     let sampleSource = "";
     const receive = (event: Event) => {
-      if (document.hidden || wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches)) return;
+      if (document.hidden || reduced.matches || wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches)) return;
       const detail = (event as CustomEvent<{ source: string; bands: number[] }>).detail;
       if (!detail || !Array.isArray(detail.bands) || detail.bands.length !== 64) return;
       const speaking = input.current.state === "speaking";
-      if (detail.source !== (speaking ? "playback" : "microphone")) return;
+      if (!input.current.presence.liveOrbit || detail.source !== (speaking ? "playback" : "microphone")) return;
       for (let i = 0; i < 64; i++) spectrum[i] = clamp(detail.bands[i]);
       sampleSource = detail.source;
       sampleTime = performance.now();
@@ -78,14 +91,13 @@ export default function AstralCore({ state, amplitude, docked }: Props) {
     const draw = (now: number) => {
       const dt = Math.min(.05, Math.max(0, (now - (previous || now)) / 1000));
       previous = now;
-      const staticAudio = wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches);
-      if (!reduced.matches) elapsed += dt;
+      const staticAudio = reduced.matches || input.current.presence.staticOrbit || wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches);
+      if (!reduced.matches && !input.current.presence.staticOrbit) elapsed += dt;
       const t = elapsed;
-      const { state, amplitude } = input.current;
-      const listening = state === "listening";
+      const { state, amplitude, presence } = input.current;
       const speaking = state === "speaking";
       const working = state === "processing" || state === "responding";
-      const live = listening || speaking;
+      const live = presence.liveOrbit;
       const target = live ? clamp(amplitude) : 0;
       if (staticAudio) {
         energy = 0;
@@ -96,9 +108,9 @@ export default function AstralCore({ state, amplitude, docked }: Props) {
         energy += (target - energy) * (1 - Math.exp(-dt * (target > energy ? 20 : 6)));
       }
       const r = width * .39;
-      const pulse = reduced.matches ? 0 : Math.sin(t * 1.7) * .022;
+      const pulse = reduced.matches || presence.staticOrbit ? 0 : Math.sin(t * 1.7) * .022;
       const scale = 1 + pulse + energy * .065;
-      const cyan = working ? "#f8c46b" : "#62f4ff";
+      const cyan = working || state === "awaiting_approval" ? "#f8c46b" : presence.staticOrbit || presence.mode === "wake" ? "#8495aa" : "#62f4ff";
       ctx.clearRect(0, 0, width, width);
       ctx.save(); ctx.translate(width / 2, width / 2); ctx.scale(scale, scale);
 
@@ -186,7 +198,7 @@ export default function AstralCore({ state, amplitude, docked }: Props) {
       request: callback => requestAnimationFrame(callback),
       cancel: handle => cancelAnimationFrame(handle),
       hidden: () => document.hidden,
-      staticFrame: () => wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches),
+      staticFrame: () => reduced.matches || input.current.presence.staticOrbit || wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches),
     }, draw);
     const visibilityChanged = () => {
       previous = 0;
@@ -213,15 +225,34 @@ export default function AstralCore({ state, amplitude, docked }: Props) {
       window.removeEventListener("aura:audio-spectrum", receive);
     };
   }, []);
-  const label = labels[state];
   return <>
-    <div className={"astral-core" + (docked ? " astral-docked" : "")} data-state={state} role="img" aria-label={"AURA çekirdek durumu: " + label}>
+    <div className={"astral-core" + (docked ? " astral-docked" : "")} data-state={state}
+      data-presence={presence.mode} data-crest-rest={hidden || osReducesMotion || calm}
+      onKeyDown={event => {
+        if (event.key !== "Escape" || !linksOpen) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setLinksOpen(false);
+        toggle.current?.focus();
+      }}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setLinksOpen(false);
+      }}>
       <canvas ref={canvas} aria-hidden="true" />
-      <div className="astral-nucleus"><small>{label}</small><strong>AURA</strong><span>ASTRAL ÇEKİRDEK</span></div>
+      <div className="astral-nucleus">
+        {docked ? <SovereignEmblem /> : <button ref={toggle} type="button" className="crest-toggle"
+          aria-label="AURA kısayolları" aria-expanded={linksOpen} aria-controls={linksID}
+          onClick={() => setLinksOpen(open => !open)}><SovereignEmblem /></button>}
+        <div className="crest-label" role="status">{presence.label}{presence.detail ? " · " + presence.detail : ""}</div>
+        {!docked && <div className="crest-links" id={linksID} hidden={!linksOpen} role="group" aria-label="AURA kısayolları">
+          <button type="button" className="astral-pill" onClick={() => { setLinksOpen(false); onFocusComposer(); }}>Yazı alanına git</button>
+          <button type="button" className="astral-pill" onClick={() => { setLinksOpen(false); onOpenVoice(); }}>Ses ayarlarını aç</button>
+        </div>}
+      </div>
     </div>
     {!docked && <details className="aura-astral-calm">
       <summary>Hareket ayarı</summary>
-      <p>Sistem azaltılmış hareket önerdiğinde AURA’nın sesle hareket eden halkalarını sabitler. Mikrofonu, sesi veya 3B kontrolleri değiştirmez. Bu sekme kapanınca sıfırlanır.</p>
+      <p>Sistemde azaltılmış hareket açıksa amblem ve halkalar sabit kalır. Bu ayar mikrofonu, sesi veya 3B kontrolleri değiştirmez. Oturum tercihi sekme kapanınca sıfırlanır.</p>
       <p role="status">{calm ? "Sabit halkalar etkin"
         : calmSetting === "enabled" ? "Açık · Sistem önerisi bekleniyor"
         : calmSetting === "paused" ? "Duraklatıldı · Sistem görünümü"

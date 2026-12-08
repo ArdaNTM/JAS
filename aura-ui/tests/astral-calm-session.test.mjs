@@ -41,7 +41,7 @@ test("mounted widget stops reactive audio rendering, not audio itself", () => {
   assert.match(source, /if \(staticAudio\) \{\s+energy = 0;\s+spectrum\.fill\(0\)/);
   assert.match(source, /addEventListener\("change", sync\)/);
   assert.match(source, /removeEventListener\("change", sync\)/);
-  assert.match(source, /aria-label=\{"AURA çekirdek durumu/);
+  assert.match(source, /className="crest-label" role="status"/);
   assert.doesNotMatch(source + helper, /(?:localStorage|sessionStorage|fetch\(|AudioContext|getUserMedia|dispatchEvent)/);
   assert.doesNotMatch(css, /:root|\bbody\b/);
 });
