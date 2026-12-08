@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { createServer } from "vite";
+import { finishVoiceAtLimit } from "../src/voice/replySpeechSelection.mjs";
 import * as statuses from "../src/voice/liveVoiceStatus.ts";
 import * as replacement from "../src/voice/replacementVoiceTurn.ts";
 import { observeReplyAudioBatch } from "../src/voice/replyAudioDelivery.ts";
@@ -24,6 +25,7 @@ function mount(api, streamSpeech, presentation, win, props, recorder) {
     "./voice/replacementVoiceTurn": replacement,
     "./voice/earlyReplySpeech": streamSpeech,
     "./voice/speechPresentation": presentation,
+    "./voice/replySpeechSelection.mjs": { finishVoiceAtLimit },
     "./voice/conversationReplyTiming": { observeConversationReply },
     "./voice/replyAudioDelivery": { observeReplyAudioBatch },
     "./voice/orderedAudioPlayback": {
@@ -145,4 +147,96 @@ test("actual bridge streams bounded ordered live speech and never leaks queued a
     if (mode === "provider failure") assert.equal(statuses.at(-1), "error");
     cleanup();
   }
+});
+
+test("terminal length preserves verified sentences without turning a malformed stream into a success", async (t) => {
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: "custom" });
+  t.after(() => server.close());
+  const api = await server.ssrLoadModule("/src/api/client.ts");
+  const early = await server.ssrLoadModule("/src/voice/earlyReplySpeech.ts");
+  const presentation = await server.ssrLoadModule("/src/voice/speechPresentation.ts");
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let controller, sent;
+  globalThis.fetch = async (_, options) => {
+    sent = JSON.parse(options.body);
+    return new Response(new ReadableStream({ start(value) { controller = value; } }));
+  };
+  const emit = row => controller.enqueue(new TextEncoder().encode(JSON.stringify(row) + "\n"));
+  const prompt = "Bana kısa bir şey anlat.";
+  for (const mode of ["partial", "none", "broken", "forged", "late"]) {
+    const win = mockWindow();
+    const spoken = [], stopped = [], seen = [], limits = [], timing = [], recorder = [];
+    const probe = { acceptedAt: 0, replyId: "scoped-reply", sessionId: "local-voice" };
+    const cleanup = mount(api, early, presentation, win, {
+      directive: prompt, requestId: 1, conversationOnly: true, sessionActive: true,
+      replyProbe: probe, enableSpeech: true, speechSessionId: probe.sessionId,
+      onStatus: (...args) => seen.push(args),
+      onReplyTiming: (_, row) => timing.push(row),
+      onVoiceLimit: (boundedProbe, completePrefix) => limits.push({boundedProbe, completePrefix}),
+      stopSessionSpeech: async id => { stopped.push(id); },
+      speakThroughSession: async (section, dispatch, id, schedule, delivered) => {
+        assert.equal(id, probe.sessionId);
+        dispatch();
+        spoken.push(section);
+        schedule?.();
+        delivered("scheduled");
+        return true;
+      },
+    }, recorder);
+    await flush();
+    assert.equal(sent.live_voice, true);
+    if (mode === "none") {
+      emit({delta:"Bir türlü tamamlanmayan cümle"});
+    } else {
+      emit({delta:"Hazırım. "});
+      await flush();
+      assert.deepEqual(spoken, ["Hazırım."]);
+      if (mode === "partial") emit({delta:"İkinci cümle tamam. Yarım kalan ifade"});
+      else emit({delta:"Söylenmemesi gereken yarım söz"});
+    }
+    if (mode === "forged") emit({done:"true", finish_reason:"length"});
+    else if (mode !== "broken") emit({done:true, finish_reason:"length"});
+    if (mode === "late") emit({delta:"Terminalden sonra gelen geçersiz metin."});
+    try { controller.close(); } catch { /* Invalid protocol may already cancel the producer. */ }
+    await flush();
+    await flush();
+    if (mode === "partial") {
+      assert.deepEqual(spoken, ["Hazırım.", "İkinci cümle tamam."]);
+      assert.deepEqual(stopped, []);
+      assert.deepEqual(limits, [{boundedProbe: probe, completePrefix:"Hazırım. İkinci cümle tamam."}]);
+      assert.match(seen.at(-1)[1], /Yanıt kısa kesildi/);
+      assert.equal(seen.at(-1)[0], "partial");
+      assert.equal(timing.at(-1).textLimited, true);
+      assert.equal(timing.at(-1).completedTextMs, null);
+    } else if (mode === "none") {
+      assert.deepEqual(spoken, []);
+      assert.deepEqual(stopped, []);
+      assert.equal(limits[0].completePrefix, "");
+      assert.match(seen.at(-1)[1], /tamamlanmış bir cümle yok/);
+      assert.equal(seen.at(-1)[0], "partial");
+    } else {
+      assert.equal(seen.at(-1)[0], "error");
+      assert.deepEqual(limits, []);
+      assert.deepEqual(stopped, [probe.sessionId]);
+    }
+    cleanup();
+  }
+
+  const written = api.streamAssistantResponse(prompt, null, () => {}, undefined, [], true, false);
+  assert.equal(sent.live_voice, undefined);
+  emit({delta:"Bir yazılı yanıt."});
+  emit({done:true, finish_reason:"length"});
+  controller.close();
+  await assert.rejects(written, /AURA_MAX_TOKENS/);
+});
+
+test("length-limited prefix never advances past a pending construct, number, or suffix", () => {
+  assert.deepEqual(finishVoiceAtLimit("Hazırım."), {completePrefix:"Hazırım.", segments:["Hazırım."]});
+  assert.deepEqual(finishVoiceAtLimit("Hazırım. İkinci cümle! Yarım", 9),
+    {completePrefix:"Hazırım. İkinci cümle!", segments:["İkinci cümle!"]});
+  for (const actual of ["**Biçim yarım. ", "Bu sayı 3.", "Bunu Dr.", "Örnek http://ornek.test.", "Kısa biçimde ama", ""]) {
+    assert.deepEqual(finishVoiceAtLimit(actual), {completePrefix:"", segments:[]}, actual);
+  }
+  assert.equal(finishVoiceAtLimit("Bir cümle! ".repeat(20)).segments.length, 12);
 });

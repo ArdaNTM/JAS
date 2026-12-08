@@ -261,6 +261,7 @@ export async function streamAssistantResponse(
   conversationOnly = false,
   liveVoice = false,
 ): Promise<{ model: string; finish_reason: string }> {
+  const preserveVoiceLimit = liveVoice && conversationOnly;
   const response = await fetch(`${API_BASE}/api/assistant/respond/stream`, {
     method: "POST",
     credentials: "same-origin",
@@ -281,6 +282,14 @@ export async function streamAssistantResponse(
     const event = JSON.parse(line) as {
       delta?: string; done?: boolean; finish_reason?: string; model?: string; error?: string; message?: string; request_id?: string; status?: string;
     };
+    // A real terminal row closes the live protocol. Later data, or string
+    // "true" pretending to be completion, cannot rescue an incomplete turn.
+    if (preserveVoiceLimit && (!event || typeof event !== "object" || Array.isArray(event) || completed
+      || ("done" in event && typeof event.done !== "boolean")
+      || ("delta" in event && typeof event.delta !== "string")
+      || ("finish_reason" in event && (event.done !== true || typeof event.finish_reason !== "string")))) {
+      throw new Error("Yerel sesli model akışı geçersiz.");
+    }
     if (event.error) {
       if (liveVoice && isLiveVoiceFailure(event.error)) {
         throw new AuraApiError(liveVoiceFailureMessages[event.error], event.error === "live_voice_busy" ? 429 : 504, event.error);
@@ -320,7 +329,7 @@ export async function streamAssistantResponse(
     // so TypeScript retains the event-driven narrowing.
     const finalEvent = completed as { model: string; finish_reason: string } | null;
     if (!finalEvent) throw new Error("Model yanıtı tamamlanmadan akış kapandı.");
-    if (finalEvent.finish_reason === "length") {
+    if (finalEvent.finish_reason === "length" && !preserveVoiceLimit) {
       throw new Error("Model yanıtı token sınırında kesildi. AURA_MAX_TOKENS değerini artırın.");
     }
     return finalEvent;

@@ -317,7 +317,9 @@ def test_local_runtime_reported_load_prompt_and_generation_are_optional_aggregat
             assert (await turn(client, "Sınırda kesildi"))[-1]["finish_reason"] == "length"
             final = await wait_stats(client, lambda s: not s["active"])
             assert final["ollama_reported"] == expected
-            assert final["outcomes"]["complete"] == 2 and final["outcomes"]["provider_error"] == 1
+            assert final["outcomes"]["complete"] == 2
+            assert final["outcomes"]["token_limit"] == 1 and final["outcomes"]["provider_error"] == 0
+            assert final["completed_provider_to_cleanup"]["samples"] == 2
             assert "private metadata" not in json.dumps(final)
 
     asyncio.run(verify())

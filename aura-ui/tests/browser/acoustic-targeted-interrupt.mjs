@@ -17,7 +17,9 @@ const wait = async (probe, label) => {
   assert.fail(label);
 };
 
-async function verify(negotiated, testAudioDelivery=false) {
+async function verify(negotiated, mode="interrupt") {
+  const testAudioDelivery = mode === "delivery";
+  const testVoiceLimit = mode === "limit";
   const browser = await chromium.launch({ executablePath: AURA_TEST_CHROMIUM, headless: true,
     args: ["--no-sandbox", "--disable-background-networking", "--mute-audio"] });
   let context;
@@ -27,7 +29,7 @@ async function verify(negotiated, testAudioDelivery=false) {
     await installSyntheticAcousticCapture(context);
     const page = await context.newPage();
     page.setDefaultTimeout(6000);
-    const errors = [], pcm = [], speeches = [], cuts = [], responseTurns = [], external = [];
+    const errors = [], pcm = [], speeches = [], cuts = [], responseTurns = [], contexts = [], external = [];
     let session;
     page.on("pageerror", error => errors.push(error.message));
     page.on("dialog", dialog => { assert.match(dialog.message(), /Kulaklıkla kullan/); void dialog.accept(); });
@@ -66,10 +68,16 @@ async function verify(negotiated, testAudioDelivery=false) {
         const body = req.postDataJSON();
         assert.ok(body.live_voice && body.conversation_only);
         responseTurns.push(body.message);
-        const spoken = testAudioDelivery && body.message === "İki bölümlü yanıt."
+        contexts.push(body.history);
+        const limited = testVoiceLimit && body.message === "Sınır denemesi.";
+        const noSentence = testVoiceLimit && body.message === "Yarım cümle denemesi.";
+        const spoken = limited ? "İlk cümle tamam. Yarım kalan söz"
+          : noSentence ? "Kapanmadan kesilen söz"
+          : testAudioDelivery && body.message === "İki bölümlü yanıt."
           ? "İlk bölüm hazır. İkinci bölüm de hazır." : "Peki.";
+        const terminal = {done:true,finish_reason:limited || noSentence ? "length" : "stop"};
         return route.fulfill({ status:200, contentType:"application/x-ndjson",
-          body:JSON.stringify({delta:spoken})+'\n{"done":true,"finish_reason":"stop"}\n' });
+          body:JSON.stringify({delta:spoken})+"\n"+JSON.stringify(terminal)+"\n" });
       }
       if (url.pathname === "/api/speech/sessions/speak") {
         const request = req.postDataJSON();
@@ -125,6 +133,47 @@ async function verify(negotiated, testAudioDelivery=false) {
     await page.getByRole("button", { name:"Hey AURA ile Türkçe sohbet başlat", exact:true }).click();
     await page.waitForFunction(() => window.__voice.frames.length === 1);
     const cutButton = page.getByRole("button", { name:"Kes ve dinle", exact:true }).last();
+    if (testVoiceLimit) {
+      const notice = text => page.getByRole("status").filter({hasText:text});
+      await turn("Tamamlanan önceki tur.");
+      await wait(() => speeches.length === 1, "completed first voice turn");
+      await ready(speeches[0],"YQ==");
+      await page.waitForFunction(() => window.__voice.sources === 1);
+      await cutButton.click();
+      releaseCut.resolve();
+      await wait(() => cuts.length === 1, "intentional manual cut");
+      await delay(540);
+
+      await turn("Sınır denemesi.");
+      await wait(() => speeches.length === 2, "only complete prefix reaches synthesis");
+      assert.deepEqual(speeches.map(s => s.text),["Peki.","İlk cümle tamam."]);
+      await ready(speeches[1],"Yg==");
+      await page.waitForFunction(() => window.__voice.sources === 2);
+      await notice("Yanıt kısa kesildi.").waitFor();
+      assert.equal(cuts.length,1,"token limit itself must not cancel the retained audio");
+      assert.equal(await stops(),1);
+      assert.equal(await page.getByText("Yarım kalan söz",{exact:true}).count(),0);
+      assert.equal(await page.getByRole("alert").filter({hasText:"Yerel modelden yanıt alınamadı."}).count(),0);
+      await cutButton.click();
+      await wait(() => cuts.length === 2, "end preceding audio");
+      await delay(540);
+
+      await turn("Yarım cümle denemesi.");
+      await notice("seslendirilecek tamamlanmış bir cümle yok").waitFor();
+      assert.equal(speeches.length,2);
+      assert.deepEqual(contexts[2],[{role:"user", content:"Tamamlanan önceki tur."},
+        {role:"assistant", content:"Peki."}]);
+      await turn("Devam eden yeni tur.");
+      await wait(() => speeches.length === 3, "new acoustic turn starts independently");
+      assert.equal(contexts[3].some(part => /Sınır denemesi|İlk cümle|Yarım/.test(part.content)),false);
+      await ready(speeches[2],"Yw==");
+      await page.waitForFunction(() => window.__voice.sources === 3);
+      assert.equal(await page.evaluate(() => window.__voice.captures),1);
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(external,[]);
+      console.log("PASS provider length terminal: completed speech survives, fragments stay out of speech and future context.");
+      return;
+    }
     if (testAudioDelivery) {
       const deliveryError = page.getByRole("alert").filter({hasText:/Yanıt sesi(?:nin bir bölümü)? oynatılamadı/});
       const partialError = deliveryError.filter({hasText:"bir bölümü"});
@@ -242,4 +291,5 @@ async function verify(negotiated, testAudioDelivery=false) {
 
 await verify(true);
 await verify(false);
-await verify(true,true);
+await verify(true,"delivery");
+await verify(true,"limit");

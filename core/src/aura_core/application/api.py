@@ -2117,8 +2117,8 @@ def create_api(
                         if turn is not None and turn.first_text_at is None:
                             raise BackendInvalidResponseError("Live voice provider returned no visible text")
                         finish_reason = item.get("finish_reason", "stop")
-                        if turn is not None and finish_reason != "length":
-                            turn.outcome = TurnOutcome.COMPLETE
+                        if turn is not None:
+                            turn.outcome = TurnOutcome.TOKEN_LIMIT if finish_reason == "length" else TurnOutcome.COMPLETE
                             timing = item.get("_ollama_stage_timing")
                             if isinstance(timing, OllamaStageTiming):
                                 turn.ollama_timing = timing
@@ -2131,7 +2131,7 @@ def create_api(
                 if not completed:
                     raise ValueError("Inference stream did not complete")
             except (asyncio.CancelledError, GeneratorExit):
-                if turn is not None and turn.outcome is not TurnOutcome.COMPLETE:
+                if turn is not None and turn.outcome not in (TurnOutcome.COMPLETE, TurnOutcome.TOKEN_LIMIT):
                     turn.outcome = TurnOutcome.DISCONNECTED
                 raise
             except LiveVoiceTurnError as exc:

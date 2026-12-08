@@ -8,6 +8,7 @@ import { OrderedAudioPlayback } from "./voice/orderedAudioPlayback";
 import { observeConversationReply, type ConversationReplyProbe, type ConversationReplyTiming } from "./voice/conversationReplyTiming";
 
 import { firstStreamSpeech } from "./voice/earlyReplySpeech";
+import { finishVoiceAtLimit } from "./voice/replySpeechSelection.mjs";
 import { speechChunks } from "./voice/speechPresentation";
 
 type AuraJarvisBridgeProps = {
@@ -16,7 +17,7 @@ type AuraJarvisBridgeProps = {
   conversationOnly?: boolean;
   requestId?: number;
   onStatus?: (
-    status: "processing" | "ready" | "speaking" | "error",
+    status: "processing" | "ready" | "speaking" | "partial" | "error",
     errorMessage?: string,
     degraded?: boolean,
   ) => void;
@@ -24,6 +25,7 @@ type AuraJarvisBridgeProps = {
   stopSessionSpeech?: (expectedSessionId?: string) => Promise<void>;
   replyProbe?: ConversationReplyProbe;
   onReplyTiming?: (probe: ConversationReplyProbe, timing: ConversationReplyTiming | null) => void;
+  onVoiceLimit?: (probe: ConversationReplyProbe, completePrefix: string) => void;
   sessionActive?: boolean;
   speechSessionId?: string | null;
   enableSpeech?: boolean;
@@ -46,11 +48,12 @@ export default function AuraJarvisBridge({
   onDelta,
   replyProbe,
   onReplyTiming,
+  onVoiceLimit,
 }: AuraJarvisBridgeProps) {
-  const latest = useRef({ directive, researchOutput, conversationOnly, onStatus, speakThroughSession, stopSessionSpeech, sessionActive, speechSessionId, enableSpeech, history, onDelta, replyProbe, onReplyTiming });
-  latest.current = { directive, researchOutput, conversationOnly, onStatus, speakThroughSession, stopSessionSpeech, sessionActive, speechSessionId, enableSpeech, history, onDelta, replyProbe, onReplyTiming };
+  const latest = useRef({ directive, researchOutput, conversationOnly, onStatus, speakThroughSession, stopSessionSpeech, sessionActive, speechSessionId, enableSpeech, history, onDelta, replyProbe, onReplyTiming, onVoiceLimit });
+  latest.current = { directive, researchOutput, conversationOnly, onStatus, speakThroughSession, stopSessionSpeech, sessionActive, speechSessionId, enableSpeech, history, onDelta, replyProbe, onReplyTiming, onVoiceLimit };
   useEffect(() => {
-    const { directive, researchOutput, conversationOnly, onStatus, speakThroughSession, stopSessionSpeech, sessionActive, speechSessionId, enableSpeech, history, onDelta, replyProbe, onReplyTiming } = latest.current;
+    const { directive, researchOutput, conversationOnly, onStatus, speakThroughSession, stopSessionSpeech, sessionActive, speechSessionId, enableSpeech, history, onDelta, replyProbe, onReplyTiming, onVoiceLimit } = latest.current;
     if (requestId <= 0 || !directive?.trim()) return;
 
     const abort = new AbortController();
@@ -117,7 +120,8 @@ export default function AuraJarvisBridge({
         }, 1, { shouldStart: speechEnabled, guardReplyPlayback: true });
       }
     }
-    const liveSessionReply = Boolean(sessionActive && replyProbe && speakThroughSession);
+    const nativeVoice = Boolean(sessionActive && replyProbe);
+    const liveSessionReply = Boolean(nativeVoice && speakThroughSession);
     const run = async () => {
       onStatus?.("processing");
       let inferred = false;
@@ -144,14 +148,16 @@ export default function AuraJarvisBridge({
       }
       try {
         let reply = "";
+        let reachedLimit = false;
         if (conversationOnly) {
-          await streamAssistantResponse(directive.trim(), null, (delta) => {
+          const terminal = await streamAssistantResponse(directive.trim(), null, (delta) => {
             if (cancelled) return;
             reply += delta;
             replyTiming?.delta(delta);
             onDelta?.(delta);
             reserveEarlySpeech(reply);
-          }, abort.signal, history, true, Boolean(sessionActive && replyProbe));
+          }, abort.signal, history, true, nativeVoice);
+          reachedLimit = nativeVoice && terminal?.finish_reason === "length";
         } else {
           const result = await respondAsAssistant(directive.trim(), researchOutput, history, abort.signal);
           if (cancelled) return;
@@ -164,15 +170,18 @@ export default function AuraJarvisBridge({
         }
         if (cancelled) return;
         if (!reply.trim()) throw new Error("Yerel model boş yanıt üretti.");
-        replyTiming?.completeText();
+        if (!reachedLimit) replyTiming?.completeText();
+        else replyTiming?.limitText();
         inferred = true;
+        const limited = reachedLimit ? finishVoiceAtLimit(reply, consumed) : null;
+        if (limited && replyProbe) onVoiceLimit?.(replyProbe, limited.completePrefix);
         if (earlySpeech && !await earlySpeech && speechEnabled()) {
           throw new Error("İlk cümle seslendirilemedi.");
         }
         if (speechEnabled()) {
-          const segments = consumed > 0
+          const segments = limited?.segments ?? (consumed > 0
             ? speechChunks(reply.slice(consumed), 420)
-            : speechChunks(reply, 420);
+            : speechChunks(reply, 420));
           for (const segment of segments) {
             if (!speechEnabled()) break;
             await speakSegment(segment);
@@ -187,7 +196,12 @@ export default function AuraJarvisBridge({
             : "Yanıt sesi oynatılamadı.";
           throw new Error(observedDeliveryError);
         }
-        if (!cancelled) onStatus?.("ready");
+        if (!cancelled) {
+          if (limited) onStatus?.("partial", limited.completePrefix
+            ? "Yanıt kısa kesildi. İstersen daha kısa bir yanıt iste."
+            : "Yanıt yarım kaldı; seslendirilecek tamamlanmış bir cümle yok.");
+          else onStatus?.("ready");
+        }
       } catch (error) {
         if (!cancelled && !inferred && earlySpeech) {
           // A failed text stream cannot leave a speculative sentence queued.
