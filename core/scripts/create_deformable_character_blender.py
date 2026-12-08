@@ -47,6 +47,7 @@ def arguments(argv):
                         help="İsteğe bağlı, ayrı düzenlenebilir yüz ve saç profili")
     from character_wardrobe_blender import STYLES
     parser.add_argument("--wardrobe", choices=STYLES, help="İsteğe bağlı düzenlenebilir kıyafet")
+    parser.add_argument("--articulated-hands", action="store_true", help="Beş parmaklı eller ve kavrama klibi ekle")
     parser.add_argument("--render", action="store_true", help="Ayrıca düşük çözünürlüklü CPU Cycles önizlemesi al")
     return parser.parse_args(argv)
 
@@ -91,6 +92,9 @@ def generate(cfg):
         ("boyun", "govde", (0, 0, .76 * h), (0, 0, .85 * h)),
         ("bas", "boyun", (0, 0, .85 * h), (0, 0, .99 * h)),
     ]
+    articulated_hands = getattr(cfg, "articulated_hands", False)
+    if articulated_hands:
+        from character_hands_blender import bone_definitions, grip_curves, hand_mesh
     segment_geometry = []
     for side, direction in (("R", 1), ("L", -1)):
         shoulder, elbow, wrist = ((direction * sh, 0, z) for z in (arm_z, arm_z - .49 * arm, arm_z - .89 * arm))
@@ -103,6 +107,8 @@ def generate(cfg):
             (f"altBacak.{side}", f"ustBacak.{side}", knee, ankle),
             (f"ayak.{side}", f"altBacak.{side}", ankle, (direction * hip_x, -.08 * h, .027 * h)),
         ])
+        if articulated_hands:
+            definitions.extend(bone_definitions(wrist, side, h))
         segment_geometry.extend([
             (f"Kol.{side}", shoulder, elbow, wrist, .037 * h, f"ustKol.{side}", f"onKol.{side}"),
             (f"Bacak.{side}", thigh, knee, ankle, .052 * h, f"ustBacak.{side}", f"altBacak.{side}"),
@@ -165,8 +171,11 @@ def generate(cfg):
         ellipsoid(label, (0, 0, z * h), tuple(s * h for s in scale), joint, mat)
     for side, direction in (("R", 1), ("L", -1)):
         wrist_z = arm_z - .89 * arm
-        ellipsoid(f"El.{side}", (direction * sh, 0., wrist_z - .035 * arm),
-                  (.025 * h, .021 * h, .10 * arm), f"el.{side}", skin)
+        if articulated_hands:
+            hand_mesh(bpy, bind, (direction * sh, 0., wrist_z), side, h, skin)
+        else:
+            ellipsoid(f"El.{side}", (direction * sh, 0., wrist_z - .035 * arm),
+                      (.025 * h, .021 * h, .10 * arm), f"el.{side}", skin)
         ellipsoid(f"Ayak.{side}", (direction * hip_x, -.027 * h, .033 * h),
                   (.044 * h, .082 * h, .033 * h), f"ayak.{side}", trim)
         ellipsoid(f"Göz.{side}", (.024 * h * direction, -.046 * h, .935 * h),
@@ -245,6 +254,8 @@ def generate(cfg):
         "ustBacak.L": (still, (-20, 0, 0), still, (22, 0, 0), still),
         "altBacak.L": (still, (-8, 0, 0), still, (-44, 0, 0), still),
     })
+    if articulated_hands:
+        action("Kavrama", (1, 13, 26, 43), grip_curves())
     rig.animation_data.action = wave
     scene.frame_start, scene.frame_end = 1, 49
 
@@ -317,6 +328,9 @@ def main(argv):
     }
     if cfg.portrait:
         manifest["portre_profili"] = cfg.portrait
+    if cfg.articulated_hands:
+        manifest["animasyonlar"].append("Kavrama")
+        manifest["eklemli_el"] = True
     if cfg.wardrobe:
         manifest["kiyafet"] = cfg.wardrobe
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

@@ -9,6 +9,16 @@ var yaw := -0.5
 var active_room: Node3D
 var status := Label.new()
 var picker := OptionButton.new()
+var cast_picker := OptionButton.new()
+var timeline := HSlider.new()
+var time_label := Label.new()
+var playback_button := Button.new()
+var grip_button: Button
+var cast_nodes: Dictionary = {}
+var focused_character := ""
+var current_clip := ""
+var active_players: Array[AnimationPlayer] = []
+var paused := false
 var data: Dictionary
 
 func _ready() -> void:
@@ -72,17 +82,43 @@ func controls():
     make_button(navigation, "Sağa dön", func(): yaw += 0.3; aim_camera())
     make_button(navigation, "Yaklaş", func(): radius *= 0.82; aim_camera())
     make_button(navigation, "Uzaklaş", func(): radius *= 1.22; aim_camera())
-    make_button(navigation, "Adım", func(): play_clip("Adım"))
-    make_button(navigation, "Selamlama", func(): play_clip("Selamlama"))
-    make_button(navigation, "Bekleme", func(): play_clip("Bekleme"))
+    var acting := HBoxContainer.new()
+    layout.add_child(acting)
+    cast_picker.tooltip_text = "İncelenecek öykü karakteri"
+    cast_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    cast_picker.item_selected.connect(select_cast)
+    acting.add_child(cast_picker)
+    make_button(acting, "Adım", func(): play_clip("Adım"))
+    make_button(acting, "Selamlama", func(): play_clip("Selamlama"))
+    make_button(acting, "Bekleme", func(): play_clip("Bekleme"))
+    grip_button = make_button(acting, "Kavrama", func(): play_clip("Kavrama"))
+    playback_button.text = "Duraklat"
+    playback_button.custom_minimum_size = Vector2(102, 40)
+    playback_button.pressed.connect(toggle_playback)
+    playback_button.disabled = true
+    acting.add_child(playback_button)
+    var transport := HBoxContainer.new()
+    layout.add_child(transport)
+    timeline.min_value = 0.0
+    timeline.max_value = 1.0
+    timeline.step = 0.01
+    timeline.editable = false
+    timeline.tooltip_text = "Klipteki konum · ok tuşlarıyla kare seç"
+    timeline.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    timeline.value_changed.connect(scrub)
+    transport.add_child(timeline)
+    time_label.text = "Klip seçilmedi"
+    time_label.custom_minimum_size.x = 112.0
+    transport.add_child(time_label)
     layout.add_child(status)
 
-func make_button(row: HBoxContainer, text: String, on_press: Callable):
+func make_button(row: HBoxContainer, text: String, on_press: Callable) -> Button:
     var button := Button.new()
     button.text = text
     button.custom_minimum_size = Vector2(0, 40)
     button.pressed.connect(on_press)
     row.add_child(button)
+    return button
 
 func walk(start: Node) -> Array[Node]:
     var items: Array[Node] = [start]
@@ -98,35 +134,137 @@ func show_location(index: int):
     if packed == null:
         status.text = "Mekân açılamadı."
         return
+    reset_transport()
     if active_room != null:
         active_room.free()
     active_room = packed.instantiate() as Node3D
     room_anchor.add_child(active_room)
+    cast_nodes.clear()
+    cast_picker.clear()
+    cast_picker.add_item("Mekânın tamamı")
+    cast_picker.set_item_metadata(0, "")
+    var names: Dictionary = {}
+    for char_row in data["characters"]:
+        names[char_row["id"]] = char_row["name"]
+    for node in walk(active_room):
+        if node is Node3D and node.has_meta("aura_spawned_character"):
+            cast_nodes[node.get_meta("aura_spawned_character")] = node
+    for character_id in info["cast"]:
+        if cast_nodes.has(character_id):
+            cast_picker.add_item(names[character_id])
+            cast_picker.set_item_metadata(cast_picker.item_count - 1, character_id)
+    cast_picker.select(0)
+    select_cast(0)
+
+func bounds_of(hierarchy: Node3D) -> AABB:
     var valid := false
     var envelope := AABB()
-    for node in walk(active_room):
+    for node in walk(hierarchy):
         if node is MeshInstance3D and node.mesh != null:
             var bounds: AABB = node.global_transform * node.get_aabb()
             envelope = envelope.merge(bounds) if valid else bounds
             valid = true
-    focus = envelope.get_center() if valid else Vector3.ZERO
-    radius = maxf(4.0, envelope.size.length() * 1.02) if valid else 8.0
+    return envelope
+
+func select_cast(index: int):
+    if active_room == null or index < 0 or index >= cast_picker.item_count:
+        return
+    reset_transport()
+    focused_character = str(cast_picker.get_item_metadata(index))
+    var target: Node3D = cast_nodes.get(focused_character, active_room)
+    var envelope := bounds_of(target)
+    focus = envelope.get_center() if envelope.has_volume() else target.global_position
+    var all := focused_character.is_empty()
+    radius = maxf(4.0 if all else 1.8, envelope.size.length() * (1.02 if all else 1.27))
     yaw = -0.48
     aim_camera()
-    status.text = "%s · %d karakter · Düzenlemek için Godot'ta mekân sahnesini aç." % [info["name"], info["cast"].size()]
+    grip_button.visible = false
+    for node in walk(target):
+        if node is AnimationPlayer and node.has_animation("Kavrama"):
+            grip_button.visible = true
+            break
+    if all:
+        status.text = "%s · %d karakter" % [picker.get_item_text(picker.selected), cast_nodes.size()]
+    else:
+        status.text = "%s · Karakteri düzenlemek için kendi Godot sahnesini aç." % cast_picker.get_item_text(index)
 
 func aim_camera():
     radius = clampf(radius, 1.4, 125.0)
     var offset := Vector3(sin(yaw) * radius, radius * 0.54, cos(yaw) * radius)
     camera.look_at_from_position(focus + offset, focus)
 
+func reset_transport():
+    for player in active_players:
+        if is_instance_valid(player):
+            player.stop()
+    active_players.clear()
+    paused = false
+    current_clip = ""
+    timeline.set_value_no_signal(0.0)
+    timeline.editable = false
+    time_label.text = "Klip seçilmedi"
+    playback_button.text = "Duraklat"
+    playback_button.disabled = true
+
 func play_clip(clip: String):
     if active_room == null:
         return
-    var started := 0
-    for node in walk(active_room):
+    reset_transport()
+    var target: Node3D = cast_nodes.get(focused_character, active_room)
+    for node in walk(target):
         if node is AnimationPlayer and node.has_animation(clip):
             node.stop()
             node.play(clip)
-            started += 1
-    status.text = "%s · %d karakter" % [clip, started]
+            active_players.append(node)
+    if active_players.is_empty():
+        status.text = "Bu seçimde klip yok."
+        return
+    current_clip = clip
+    timeline.editable = true
+    playback_button.disabled = false
+    status.text = "%s · %d karakter" % [clip, active_players.size()]
+    refresh_time(0.)
+
+func refresh_time(progress: float):
+    if active_players.is_empty():
+        return
+    var duration := active_players[0].get_animation(current_clip).length
+    time_label.text = "%.2f / %.2f sn" % [duration * progress, duration]
+
+func scrub(position: float):
+    if active_players.is_empty():
+        return
+    for player in active_players:
+        if not player.is_playing():
+            player.play(current_clip)
+        var duration := player.get_animation(current_clip).length
+        player.seek(minf(position * duration, duration - 0.0001), true)
+        player.pause()
+    paused = true
+    playback_button.text = "Sürdür"
+    refresh_time(position)
+
+func toggle_playback():
+    if active_players.is_empty():
+        return
+    var resume := paused or not active_players[0].is_playing()
+    for player in active_players:
+        if resume:
+            if timeline.value >= 0.999:
+                player.stop()
+            player.play(current_clip)
+        else:
+            player.pause()
+    paused = not resume
+    playback_button.text = "Sürdür" if paused else "Duraklat"
+
+func _process(_delta: float):
+    if active_players.is_empty() or paused:
+        return
+    var first := active_players[0]
+    var duration := first.get_animation(current_clip).length
+    var progress := clampf(first.current_animation_position / duration, 0.0, 1.0) if first.is_playing() else 1.0
+    timeline.set_value_no_signal(progress)
+    refresh_time(progress)
+    if not first.is_playing():
+        playback_button.text = "Yeniden oynat"

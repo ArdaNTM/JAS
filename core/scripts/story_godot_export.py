@@ -173,6 +173,26 @@ def read_package(folder):
                         and rigs[0].get("aura_location_id") == checked["location"]
                         and any(x.get("aura_accessory_id") == checked["accessory"] for x in extras),
                         "Karakter iskeleti, aksesuarı veya mekân bağı GLB'de eksik.")
+                skins, animations = doc.get("skins"), doc.get("animations")
+                require(type(skins) is list and len(skins) == 1 and type(skins[0]) is dict
+                        and type(skins[0].get("joints")) is list and type(animations) is list
+                        and all(type(a) is dict and type(a.get("name")) is str for a in animations),
+                        "Karakter iskelet ve klip yapısı geçersiz.")
+                bones = len(skins[0]["joints"])
+                clips = sorted(a["name"] for a in animations)
+                expected = sorted(("Adım", "Bekleme", "Selamlama", "Kavrama") if bones == 36 else
+                                  ("Adım", "Bekleme", "Selamlama"))
+                require(bones in (16, 36) and clips == expected,
+                        "Karakter iskeleti veya klipleri desteklenen biçimde değil.")
+                if bones == 36:
+                    sides = [n["extras"].get("aura_hand_side") for n in nodes
+                             if n.get("extras", {}).get("aura_digit_count") == 5 and n.get("skin") == 0]
+                    require(meta.get("articulated_hands") is True
+                            and len(sides) == 2 and "L" in sides and "R" in sides,
+                            "Eklemli iki elin doğrulanmış GLB ağı eksik.")
+                elif meta.get("articulated_hands") is True:
+                    fail("Eklemli el paketinde eski iskelet bulundu.")
+                checked.update(bones=bones, clips=clips)
                 result["characters"].append(checked)
             else:
                 ids = row.get("cast_ids")
