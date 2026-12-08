@@ -1,3 +1,5 @@
+import { astralMotionOptions, DEFAULT_ASTRAL_MOTION, type AstralMotionId } from "./astralMotion.ts";
+
 export type AstralAppearanceId = "astral" | "oled" | "clear";
 export const DEFAULT_ASTRAL_APPEARANCE: AstralAppearanceId = "astral";
 
@@ -13,19 +15,25 @@ export function astralAppearanceName(id: AstralAppearanceId) {
 
 export function createAstralAppearanceSession() {
   let selected: AstralAppearanceId = DEFAULT_ASTRAL_APPEARANCE;
+  let motion: AstralMotionId = DEFAULT_ASTRAL_MOTION;
   const subscribers = new Set<() => void>();
+  const applyPreferences = (appearance: AstralAppearanceId, movement: AstralMotionId) => {
+    if ((appearance === selected && movement === motion) || !astralAppearances.some(item => item.id === appearance)
+      || !astralMotionOptions.some(item => item.id === movement)) return false;
+    selected = appearance;
+    motion = movement;
+    for (const listener of subscribers) listener();
+    return true;
+  };
   return {
     snapshot: () => selected,
+    motionSnapshot: () => motion,
     subscribe(listener: () => void) {
       subscribers.add(listener);
       return () => { subscribers.delete(listener); };
     },
-    apply(appearance: AstralAppearanceId) {
-      if (appearance === selected || !astralAppearances.some(item => item.id === appearance)) return false;
-      selected = appearance;
-      for (const listener of subscribers) listener();
-      return true;
-    },
+    apply(appearance: AstralAppearanceId) { return applyPreferences(appearance, motion); },
+    applyPreferences,
   };
 }
 

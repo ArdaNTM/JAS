@@ -106,3 +106,46 @@
 @media (max-height:540px) {
   .crest-appearance-heading,.crest-profile-actions { position:static; }
 }
+
+.crest-appearance-sections {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px;
+}
+#root .astral-dashboard .crest-appearance-sections [aria-pressed=true] {
+  border-color:#a1e5ef; background:#0b2836;
+}
+.crest-motion-demo {
+  display:grid; grid-template-columns:minmax(64px,110px) minmax(0,1fr); align-items:center;
+  gap:6px; border:1px solid #536a7b; background:#05121c; padding:6px; border-radius:10px;
+}
+.crest-motion-demo-frame {
+  position:relative; isolation:isolate; display:grid; place-items:center;
+  min-width:0; aspect-ratio:1; background:var(--crest-label-back,#05121c);
+  border:1px solid var(--crest-label-edge,#536a7b); border-radius:7px;
+}
+.crest-motion-demo-frame canvas { position:absolute; inset:0; z-index:-1; width:100%; height:100%; }
+.crest-motion-demo-frame .sovereign-emblem { width:56%; height:auto; }
+.crest-motion-demo-frame > .astral-signal-mark { position:absolute; bottom:4%; right:4%; color:var(--crest-accent); }
+.crest-motion-demo-frame[data-presence="idle"] { --crest-accent:#94dbe6; }
+.crest-motion-demo-frame[data-presence="wake"] { --crest-accent:#a1aec4; }
+.crest-motion-demo-frame[data-presence="listening"] { --crest-accent:#94f4f2; }
+.crest-motion-demo-frame[data-presence="processing"] { --crest-accent:#ffd29b; }
+.crest-motion-demo-frame[data-presence="speaking"] { --crest-accent:#b9ffcf; }
+/* Only the example canvas advances. A live ancestor can never give its motion to sample SVG. */
+.astral-core .crest-motion-demo-frame .sovereign-emblem * { animation:none; }
+.astral-core .crest-motion-demo-frame .crest-track,
+.astral-core .crest-motion-demo-frame .crest-seal > path { display:none; }
+.crest-motion-demo-details { display:grid; gap:3px; }
+.astral-nucleus .crest-motion-demo-details span,.crest-motion-demo-details p,
+.crest-motion-demo-announcement { color:#bcd3de; font-size:11px; letter-spacing:normal; margin:0; }
+.crest-motion-demo-controls {
+  grid-column:1/-1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px;
+}
+#root .astral-dashboard .crest-motion-demo-controls .astral-pill {
+  min-width:0; padding:5px; font-size:11px;
+}
+.crest-motion-demo-announcement { grid-column:1/-1; }
+@media (forced-colors:active) {
+  .crest-motion-demo,.crest-motion-demo-frame { color:CanvasText; background:Canvas; border-color:CanvasText; }
+  .astral-nucleus .crest-motion-demo-details span,.crest-motion-demo-details p,
+  .crest-motion-demo-announcement,.crest-motion-demo-frame > .astral-signal-mark { color:CanvasText; }
+}
