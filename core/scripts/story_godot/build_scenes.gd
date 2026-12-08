@@ -49,6 +49,45 @@ func all_nodes(root_node: Node) -> Array[Node]:
         queued.append_array(node.get_children())
     return nodes
 
+func inspect_dialogue(node: Node3D, player: AnimationPlayer, data: Dictionary) -> bool:
+    if data.is_empty():
+        return not player.has_animation("Diyalog")
+    if not player.has_animation("Diyalog"):
+        return false
+    var lamps:Dictionary={}
+    var shapes:={"a":"A · Açık","e":"E · Geniş","i":"İ · Dar","o":"O · Yuvarlak","u":"U · Büzük","m":"M · Dudak kapanışı"}
+    for child in all_nodes(node):
+        if not child is MeshInstance3D:continue
+        var info:Dictionary=child.get_meta("extras",{})
+        var part:String=str(info.get("aura_dialogue_part",""))
+        if part=="":continue
+        if lamps.has(part) or not part in ["lip-upper","lip-lower","lip-seam"]:return false
+        var mesh:=child as MeshInstance3D
+        var ids:Dictionary={}
+        for i in mesh.get_blend_shape_count():
+            var label:=str(mesh.mesh.get_blend_shape_name(i))
+            var pose=shapes.find_key(label)
+            if pose!=null:ids[pose]=i
+        if ids.size()!=shapes.size():return false
+        lamps[part]=[mesh,ids]
+    if lamps.size()!=3:return false
+    var frames:Array=data["kareler"]
+    var length:=float(frames.back()["kare"]-1.)/24.
+    var clip:=player.get_animation("Diyalog")
+    if absf(clip.length-length)>.001:return false
+    player.play("Diyalog")
+    for frame in frames:
+        var time:float=float(frame["kare"]-1.)/24.
+        player.seek(time,true)
+        for binding in lamps.values():
+            var mesh:MeshInstance3D=binding[0]
+            var ids:Dictionary=binding[1]
+            for pose in ids:
+                var expected:=1. if frame["agiz"]==pose else 0.
+                if absf(mesh.get_blend_shape_value(ids[pose])-expected)>.005:return false
+    player.stop()
+    return true
+
 func inspect_character(node: Node3D, row: Dictionary) -> Dictionary:
     var skeleton: Skeleton3D = null
     var player: AnimationPlayer = null
@@ -85,6 +124,8 @@ func inspect_character(node: Node3D, row: Dictionary) -> Dictionary:
         if animation.length <= 0.1 or animation.get_track_count() == 0:
             return {}
         clips.append(clip)
+    if not inspect_dialogue(node,player,row.get("dialogue",{})):
+        return {}
     return {
         "id": row["id"], "source_sha256": row["sha256"], "bones": skeleton.get_bone_count(),
         "clips": clips, "meshes": objects, "skinned_accessories": accessories, "face_morphs": blend_shapes,

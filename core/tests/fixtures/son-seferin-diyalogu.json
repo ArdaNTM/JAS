@@ -1,0 +1,15 @@
+{
+  "surum": 1,
+  "karakter": "ipek",
+  "kareler": [
+    {"kare": 1, "agiz": "dinlen"},
+    {"kare": 6, "agiz": "m"},
+    {"kare": 10, "agiz": "e"},
+    {"kare": 14, "agiz": "a"},
+    {"kare": 18, "agiz": "o"},
+    {"kare": 23, "agiz": "i"},
+    {"kare": 27, "agiz": "u"},
+    {"kare": 32, "agiz": "m"},
+    {"kare": 37, "agiz": "dinlen"}
+  ]
+}

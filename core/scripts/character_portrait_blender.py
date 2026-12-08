@@ -80,7 +80,7 @@ def portrait_traits(asset_id):
     return tuple((byte / 127.5) - 1. for byte in digest[:7])
 
 
-def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None, recipe_sha=None):
+def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None, recipe_sha=None, dialogue=False):
     from create_deformable_character_blender import material
 
     from character_face_detail_blender import Details, fitted_front, hair_shell, linked_neck
@@ -177,7 +177,7 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
         obj=sphere(label,metre(*center),tuple(r*height for r in radii),collection,rig,mat,part=kind)
         obj["aura_face_side"]=side
         return obj
-    details=Details(part_mesh,anatomy_sphere,metre,fitted_front(rows,height,z0),material,skin,hair,profile,traits,recipe)
+    details=Details(part_mesh,anatomy_sphere,metre,fitted_front(rows,height,z0),material,skin,hair,profile,traits,recipe,dialogue)
     details.add(breadth,eye_spacing,ears)
     linked_neck(height,skin,part_mesh)
     rig["aura_portrait_topology"]="fitted-face-2"

@@ -149,9 +149,10 @@ def linked_neck(height, skin, create):
 
 
 class Details:
-    def __init__(self, build, sphere, unit, front, material, skin, hair, tone, traits, recipe=None):
+    def __init__(self, build, sphere, unit, front, material, skin, hair, tone, traits, recipe=None, dialogue=False):
         self.build,self.sphere,self.unit,self.front=build,sphere,unit,front
         self.skin,self.tone,self.traits,self.recipe=skin,tone,traits,recipe
+        self.dialogue=dialogue
         clay=tuple(skin.diffuse_color);strand=tuple(hair.diffuse_color)
         def shade(label,color,rough):
             item=material(label,color)
@@ -274,7 +275,11 @@ class Details:
                     z+=direction*(.0032 if direction>0 else .0044)*max(.036,bell)*f
                     row.append((x,self.front(x,z)-(.00110+.00205*math.sin(math.pi*f))*bell-.00021,z))
                 rows.append(row)
-            self.mesh(name,grid_shell(rows,.00112),surface,kind,morph=("Gülümseme",smile))
+            geometry=grid_shell(rows,.00112)
+            lip=self.mesh(name,geometry,surface,kind,morph=("Gülümseme",smile))
+            if self.dialogue:
+                from character_dialogue_blender import fitted_lip_targets
+                fitted_lip_targets(lip,geometry[0],self.unit,self.front,outline)
         rows=[]
         for f in (-1.,1.):
             row=[]
@@ -283,7 +288,11 @@ class Details:
                 z+=f*.00047*(.24+.76*bell)
                 row.append((x,self.front(x,z)-.0018*bell-.00036,z))
             rows.append(row)
-        self.mesh("Ağız ayırımı",grid_shell(rows,.0006),self.lip_seam,"lip-seam",morph=("Gülümseme",smile))
+        geometry=grid_shell(rows,.0006)
+        inner=self.mesh("Ağız ayırımı",geometry,self.lip_seam,"lip-seam",morph=("Gülümseme",smile))
+        if self.dialogue:
+            from character_dialogue_blender import fitted_lip_targets
+            fitted_lip_targets(inner,geometry[0],self.unit,self.front,outline)
 
     def ears(self,side,sign,width,scale):
         x0=sign*width;y0=.0015;z0=-.014
