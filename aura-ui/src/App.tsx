@@ -8,6 +8,7 @@ import { parseDecorativeReliefBrief, reliefTitle } from "./components/decorative
 import AstralCore from "./components/AstralCore";
 import AstralAtmosphere from "./components/AstralAtmosphere";
 import { astralActivity } from "./spatial/astralActivity";
+import { astralSignals } from "./components/astralSignals";
 import SystemDrawer, { type DrawerSection } from "./components/SystemDrawer";
 import "./astral-hud.css";
 import DynamicHologram3D from "./components/DeferredHologram3D";
@@ -1381,6 +1382,7 @@ export default function App() {
   }
   const activity = astralActivity({
     session: visibleSessionState,
+    waitingForWake: fullDuplex.waitingForWake,
     task: systemState,
     discoveryRunning: taskState === "GITHUB KEŞFİ",
     sceneVisible: mainView === "hud" && Boolean(hologramTarget),
@@ -1401,13 +1403,14 @@ export default function App() {
             if (!enabled) window.dispatchEvent(new Event("aura:voice-mute"));
             setSpeechEnabled(enabled);
           }} aria-label="Yanıt sesi">{speechEnabled ? "Yanıt sesi açık" : "Yanıt sesi kapalı"}</button>
-          {fullDuplex.conversationActive
-            ? <>
-              {(fullDuplex.speaking || visibleSessionState === "processing" || visibleSessionState === "responding") &&
-                <button type="button" className="astral-pill" onClick={() => void fullDuplex.interruptAndListen()}>Kes ve dinle</button>}
-              <button type="button" className="astral-pill" onClick={() => void fullDuplex.stop()}>Mikrofonu kapat</button>
-            </>
-            : <button type="button" className="astral-pill" onClick={() => showDrawer("voice")}>Sesli sohbet</button>}
+          {!fullDuplex.conversationActive &&
+            <button type="button" className="astral-pill" onClick={() => showDrawer("voice")}>Sesli sohbet</button>}
+          {fullDuplex.conversationActive && (fullDuplex.speaking || visibleSessionState === "processing" || visibleSessionState === "responding") &&
+            <button type="button" className="astral-pill" onClick={() => void fullDuplex.interruptAndListen()}>Kes ve dinle</button>}
+          {(fullDuplex.active || fullDuplex.starting) &&
+            <button type="button" className="astral-pill" onClick={() => void fullDuplex.stop()}>
+              {fullDuplex.active ? "Mikrofonu kapat" : "Başlatmayı iptal et"}
+            </button>}
           <details className="astral-utilities">
             <summary className="astral-pill">Diğer paneller</summary>
             <div className="astral-utility-links" role="group" aria-label="Diğer AURA panelleri">
@@ -1672,7 +1675,9 @@ export default function App() {
           <p>Bu ölçüm AURA yanıtını veya ilk sesini içermez. Yalnızca son deneme için oturumda görünür.</p>
         </details>}
         {voice.message && <div role={voice.state === "error" ? "alert" : "status"} className="astral-status">{voice.message}</div>}
-        <div className="astral-status">{sessionStateLabel(visibleSessionState)} · {eventsConnected ? "GÜVENLİ OLAY BAĞLANTISI" : taskState}{continuousVoice.active ? " · " + continuousVoice.message : ""}</div>
+        <div className="astral-status" data-voice-session-status>
+          {visibleSessionState === "listening" && fullDuplex.waitingForWake
+            ? astralSignals.wake.label : sessionStateLabel(visibleSessionState)} · {eventsConnected ? "GÜVENLİ OLAY BAĞLANTISI" : taskState}{continuousVoice.active ? " · " + continuousVoice.message : ""}</div>
       </footer>
       <SystemDrawer open={drawer} startSection={drawerSection} onClose={closeDrawer} onLeaveImage={dropStackedShelfVoice} sections={{
         system: <section className="astral-card"><h3>CANLI CORE DURUMU</h3>

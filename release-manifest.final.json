@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T09:07:58.811147+00:00",
-  "git_commit": "e4e8614e9f319916e1fee8c8f5e6347b3f3c09bc",
+  "generated_at": "2026-12-08T09:41:58.173465+00:00",
+  "git_commit": "86ad62e3fb362e2bffbef20e0af3ccea6dd08106",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ca7e889fc17cca5fb8afc76293fc57e240b9dbe09187f27f3a3201d36917c663",
+  "release_digest": "sha256:fbe8d9eefb8cd82ccacaf783893a67aef46e36670f27789bbf7d3b3b595afba8",
   "file_count": 789,
   "files": [
     {
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "453f0fdcfdd2e3a71e01d56bdfabc810fe99042361416dc12a217e8e2c607c33"
+      "sha256": "76e4ba44b92e768dab0172455dd9be8c20d3b5a0939563b5b89925d29a88eb8f"
     },
     {
       "path": "aura-ui/src/assets/aura-skinned-character.glb",
@@ -890,7 +890,7 @@
     },
     {
       "path": "aura-ui/src/spatial/astralActivity.ts",
-      "sha256": "d96d7c132738bc6f6dca08d736efc36be176f653e0edb48659872e1aa1e306ac"
+      "sha256": "c94e91feae041facf2d3b6524908865a6a37afad0c235eb94c13d63f7e3eb27a"
     },
     {
       "path": "aura-ui/src/spatial/bookmarkVariant.ts",

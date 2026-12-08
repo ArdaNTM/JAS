@@ -41,6 +41,7 @@ try {
     }
     window.EventSource = SyntheticEvents;
     window.syntheticCaptureCount = 0;
+    window.syntheticReleaseCount = 0;
     navigator.mediaDevices.getUserMedia = async () => {
       // No hardware capture: create a silent in-memory MediaStreamTrack.
       window.syntheticCaptureCount++;
@@ -48,7 +49,7 @@ try {
       const destination = context.createMediaStreamDestination();
       const track = destination.stream.getAudioTracks()[0];
       const stop = track.stop.bind(track);
-      track.stop = () => { stop(); void context.close(); };
+      track.stop = () => { window.syntheticReleaseCount++; stop(); void context.close(); };
       return destination.stream;
     };
     window.AudioWorkletNode = function(context) {
@@ -62,7 +63,11 @@ try {
 
   await page.goto(origin.href, { waitUntil: "domcontentloaded" });
   const crest = page.locator(".astral-core"), label = crest.locator(".crest-label");
+  const header = page.locator(".astral-activity-badge");
+  const footer = page.locator("[data-voice-session-status]");
+  const stopFromHome = page.getByRole("button", { name: "Mikrofonu kapat", exact: true });
   await page.locator('[data-presence="idle"]').waitFor();
+  assert.equal(await stopFromHome.count(), 0);
   await page.getByRole("button", { name: "Sesli sohbet", exact: true }).tap();
   const voice = page.getByRole("dialog");
   await voice.getByRole("button", { name: "Yerel ses hazırlığını kontrol et" }).tap();
@@ -80,6 +85,10 @@ try {
   assert.equal(await page.evaluate(() => window.syntheticCaptureCount), 1);
   assert.match(await label.innerText(), /Uyandırma sözü bekleniyor/);
   assert.equal(await crest.getAttribute("data-presence"), "wake");
+  assert.equal(await header.getAttribute("data-mode"), "wake");
+  assert.match(await header.innerText(), /Uyandırma sözü bekleniyor/);
+  assert.match(await footer.innerText(), /Uyandırma sözü bekleniyor/);
+  assert.equal(await stopFromHome.isVisible(), true);
   assert.equal(await label.locator("svg").getAttribute("data-signal-mark"), "wake");
   assert.equal(await page.locator("#aura-text-panel").isVisible(), false);
   assert.equal(await crest.locator(".crest-crystal").evaluate(el => getComputedStyle(el).animationName), "none");
@@ -89,14 +98,21 @@ try {
   assert.equal(await crest.getAttribute("data-presence"), "wake");
   await page.evaluate(() => window.emitSyntheticFrame(false));
   await page.locator('[data-presence="listening"]').waitFor();
+  assert.equal(await header.getAttribute("data-mode"), "listening");
+  assert.match(await footer.innerText(), /DİNLİYOR/);
   assert.equal(await label.locator("svg").getAttribute("data-signal-mark"), "listen");
   await page.evaluate(() => window.emitSyntheticFrame(true));
   await page.locator('[data-presence="wake"]').waitFor();
   assert.equal(await page.locator("#aura-text-panel").isVisible(), false);
 
-  await page.getByRole("button", { name: "Sesli sohbet", exact: true }).tap();
-  await voice.getByRole("button", { name: "OTURUMU KAPAT" }).tap();
+  assert.equal(await voice.isVisible(), false);
+  await Promise.all([
+    page.waitForRequest(req => req.method() === "DELETE" && req.url().includes("/api/speech/sessions/")),
+    stopFromHome.tap(),
+  ]);
   await page.locator('[data-presence="idle"]').waitFor();
+  assert.equal(await stopFromHome.count(), 0);
+  assert.equal(await page.evaluate(() => window.syntheticReleaseCount), 1);
   assert.equal(pcmFrames.length, 3);
   assert.ok(requests.some(req => req.startsWith("DELETE /api/speech/sessions/")));
   assert.ok(!requests.some(req => req.includes("/assistant/respond") || req.includes("/tasks/plan")));
