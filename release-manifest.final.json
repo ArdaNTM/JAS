@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T08:38:27.139799+00:00",
-  "git_commit": "4f89bd88d41e01a109d1d7ce9829daa7eff27901",
+  "generated_at": "2026-12-08T08:40:35.957285+00:00",
+  "git_commit": "5293804bf5bde337da6496161e7fb1e01b0b8003",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:dca06bd4aa6f372e4411f6b0177d88f250719522fec4bddb175a6e00c70ab278",
+  "release_digest": "sha256:25cf715dea474fdc59df73bc7a18c90efed3f1249792249899078cf7017aa02c",
   "file_count": 789,
   "files": [
     {
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "27a0e91c110ea3037753a0bb0957a5fec928827411ec1e0a88a22fd4d1909ffe"
+      "sha256": "41e3f8423c7aad5a4d38910357e6db03d875aa2c79d99d535c1ec3403d403ffd"
     },
     {
       "path": "aura-ui/src/assets/aura-skinned-character.glb",

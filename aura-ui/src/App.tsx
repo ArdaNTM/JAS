@@ -1332,9 +1332,7 @@ export default function App() {
   function closeWorkspace() {
     workspaceFocusRequest.current = "return";
     setLocalSceneStatus("");
-    setHologramTarget("");
-    setLampHistory(null);
-    setToyRobotHistory(null);
+    setHologramTarget(""); setLampHistory(null); setToyRobotHistory(null);
   }
 
   function openLampProject(design: LampDesign, expected: LampHistory | null) {
