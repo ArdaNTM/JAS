@@ -160,6 +160,16 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
         <details className="mt-3 rounded border border-cyan-950 p-3 text-xs">
           <summary className="cursor-pointer">Son sesli sohbet yanıtının süreleri</summary>
           <dl className="mt-2">
+            {replyTiming.acoustic && <>
+              <dt>PCM'de konuşma sonunu ayıran sessizlik</dt><dd>{replyTiming.acoustic.quietTailMs} ms</dd>
+              <dt>Son PCM paketinden tanınan metne</dt><dd>{Math.round(replyTiming.acoustic.finalFrameToTranscriptMs)} ms</dd>
+              {replyTiming.acoustic.transcriptToBrowserScheduleMs !== null && <>
+                <dt>Tanınan metinden ilk sesin tarayıcıya verilmesine</dt><dd>{Math.round(replyTiming.acoustic.transcriptToBrowserScheduleMs)} ms</dd>
+              </>}
+              {replyTiming.acoustic.estimatedTailToScheduleMs !== null && <>
+                <dt>Son sesli PCM bloğundan tarayıcıya (yaklaşık)</dt><dd>{Math.round(replyTiming.acoustic.estimatedTailToScheduleMs)} ms</dd>
+              </>}
+            </>}
             <dt>Tanıma sonrası ilk yanıt metni</dt><dd>{Math.round(replyTiming.firstTextMs)} ms</dd>
             {replyTiming.completedTextMs !== null && <>
               <dt>İlk metinden yanıtın tamamlanmasına</dt><dd>{Math.round(replyTiming.completedTextMs - replyTiming.firstTextMs)} ms</dd>
@@ -171,7 +181,7 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
               <dt>İlk seslendirme isteği ile yerel sunucu yanıtı arası</dt><dd>{Math.round(replyTiming.firstSpeechResponseMs - replyTiming.firstSpeechDispatchMs)} ms</dd>
             </>}
           </dl>
-          <p>Bu değerler yalnızca bu oturumda görünür. İlk sesin duyulduğu anı ölçmez.</p>
+          <p>Bu değerler yalnızca bu oturumda görünür. İlk sesin duyulduğu anı ölçmez. PCM ve tarayıcı saatlerini birleştiren yaklaşık süre, mikrofon ve hoparlör donanımını ölçmez.</p>
         </details>
       )}
       {voice.active && voice.browserAudioScheduling && (

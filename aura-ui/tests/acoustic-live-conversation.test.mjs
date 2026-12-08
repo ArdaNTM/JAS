@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mountVoice, flush } from "./local-voice-hook-fixture.mjs";
 
-const frame = (end = false) => ({ data: { frames: new Float32Array(1600).fill(.1).buffer, end } });
-async function caseFrame(ui, result, end = false) {
+const frame = (end = false, quietTailMs) => ({ data: { frames: new Float32Array(1600).fill(.1).buffer, end, quietTailMs } });
+async function caseFrame(ui, result, end = false, quietTailMs) {
   const local = ui.holdPcm();
-  ui.worklets.at(-1).port.onmessage(frame(end));
+  ui.worklets.at(-1).port.onmessage(frame(end, quietTailMs));
   await flush();
   local.resolve(result);
   await flush();
@@ -92,7 +92,7 @@ test("a delayed acoustic wake can cut feedback but echoed text is discarded befo
 test("app binds acoustic conversation only to the local chat path and never stages a busy acoustic draft", () => {
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const panel = readFileSync(new URL("../src/FullDuplexPanel.tsx", import.meta.url), "utf8");
-  assert.match(app, /if \(source === "acoustic"\) return sendConversation\(directive, "live", true\);[\s\S]*?stageTranscript\(directive, "full-duplex"\)/);
+  assert.match(app, /if \(source === "acoustic"\) return capture \? sendConversation\(directive, "live", true, capture\)[\s\S]*?: sendConversation\(directive, "live", true\);[\s\S]*?stageTranscript\(directive, "full-duplex"\)/);
   assert.match(panel, /function startAcousticConversation\(\)[\s\S]*?window\.confirm\([\s\S]*?voice\.startAcousticConversation\(\)/);
 });
 
@@ -253,5 +253,52 @@ test("an acoustic shortcut that overlaps AURA's playback cannot open the write p
     assert.equal(ui.requests.filter(r => r.body?.discard === true).length, 1);
     assert.match(ui.render().message, /çakışan sözler gönderilmedi/);
     assert.equal(ui.render().transcript, "");
+  } finally { ui.dispose(); }
+});
+
+
+test("only accepted acoustic finals and exact scheduled speech tickets carry local timing", async () => {
+  let now = 100;
+  const turn = [];
+  let schedules = 0;
+  const ui = mountVoice({
+    clock: { now: () => now }, sherpa: true, acousticConversation: true, echoCancellation: true,
+    onTranscript: (...args) => { turn.push(args); return true; },
+  });
+  try {
+    ui.stream.onopen();
+    await ui.render().startAcousticConversation();
+    await caseFrame(ui, { transcript: "Başıboş" }, true, 500);
+    assert.deepEqual(turn, []);
+    await caseFrame(ui, { wake_detected: true, listening: true });
+    now = 250;
+    const pending = ui.holdPcm();
+    ui.worklets.at(-1).port.onmessage(frame(true, 700));
+    await flush();
+    now = 370;
+    pending.resolve({ transcript: "Merhaba!" });
+    await flush();
+    assert.deepEqual(turn, [["Merhaba!", true, "acoustic", {
+      quietTailMs: 700, endFrameReceivedAt: 250, finalPcmReceivedAt: 370,
+    }]]);
+    assert.equal(ui.requests.some(r => r.body?.quietTailMs !== undefined), false, "local metric never travels with audio");
+    const id = ui.render().sessionId;
+    assert.equal(await ui.render().speak("Başka bir ses"), true);
+    assert.equal(await ui.render().speak("Ölçülen yanıt", undefined, id, () => { schedules++; }), true);
+    assert.equal(schedules, 0, "HTTP acknowledgements are not scheduled audio");
+    ui.event(ui.speaks()[0].body);
+    ui.buffers[0].scheduled(null);
+    assert.equal(schedules, 0);
+    ui.event(ui.speaks()[1].body);
+    assert.equal(schedules, 0, "SSE receipt is not scheduled audio");
+    ui.buffers[1].scheduled(null);
+    assert.equal(schedules, 1);
+    ui.event(ui.speaks()[1].body);
+    assert.equal(ui.buffers.length, 2, "repeat SSE cannot reuse the timing ticket");
+    assert.equal(await ui.render().speak("Eski ölçüm", undefined, id, () => { schedules++; }), true);
+    ui.event(ui.speaks()[2].body);
+    ui.render().setOutputEnabled(false);
+    ui.buffers[2].scheduled(null);
+    assert.equal(schedules, 1, "late schedule cannot cross mute/close");
   } finally { ui.dispose(); }
 });
