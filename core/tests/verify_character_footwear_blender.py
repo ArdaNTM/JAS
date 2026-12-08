@@ -15,9 +15,9 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from verify_deformable_character_blender import deformed_coordinates
 
 PARTS = {
-    "yuruyus-botu": {"upper","sole","tread","laces"},
-    "atolye-ayakkabisi": {"upper","sole","tread","laces","toe"},
-    "yagmur-cizmesi": {"upper","sole","tread","collar"},
+    "yuruyus-botu": {"upper","sole","tread","laces","shaft","welt"},
+    "atolye-ayakkabisi": {"upper","sole","tread","laces","toe","shaft","welt"},
+    "yagmur-cizmesi": {"upper","sole","tread","shaft","welt"},
 }
 
 

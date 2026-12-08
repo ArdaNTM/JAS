@@ -173,7 +173,7 @@ def generate(cfg):
         ellipsoid(label, (0, 0, z * h), tuple(s * h for s in scale), joint, mat)
     footwear_style = getattr(cfg, "footwear", None)
     if footwear_style:
-        from character_footwear_blender import footwear, material_set, pitch_tracks
+        from character_footwear_blender import CUFF, footwear, material_set, pitch_tracks
         shoe_materials = material_set(material, footwear_style)
     for side, direction in (("R", 1), ("L", -1)):
         wrist_z = arm_z - .89 * arm
@@ -200,10 +200,25 @@ def generate(cfg):
         anchored = label.startswith("Kol.") and getattr(cfg, "portrait", None)
         if anchored:
             rings = (start_z + .027*h, start_z + .013*h, start_z, start_z - .018*h, *rings[1:])
+        tailored = label.startswith("Bacak.") and footwear_style
+        if tailored:
+            cuff_top, cuff_bottom, inner_x, inner_y = CUFF[footwear_style]
+            hem_z = (cuff_bottom + .28*(cuff_top-cuff_bottom))*h
+            taper_z = (cuff_top+.058)*h
+            body_rings = [z for z in rings if z > taper_z]
+            # Each shin ring and its cap ends inside the actual boot opening.
+            rings = tuple(body_rings+[taper_z,(cuff_top+.048)*h,(cuff_top+.036)*h,
+                                      (cuff_top+.024)*h,(cuff_top+.012)*h,(cuff_top+.002)*h,cuff_top*h,
+                                      (cuff_top*h+hem_z)/2,hem_z])
+            slim = .82*h*min(inner_x,inner_y/.91)
         radial = 20
         vertices, faces, weights = [], [], []
         for index, z in enumerate(rings):
             r = radius * (.70 if index == len(rings) - 1 else .84 if index in {0, len(rings) - 2} else 1.)
+            if tailored and z <= taper_z:
+                fade = min(1.,max(0.,(z-(cuff_top+.002)*h)/(.056*h)))
+                fade = fade*fade*(3.-2.*fade)
+                r = slim+(radius-slim)*fade
             w = min(1., max(0., .5 + (mid_z - z) / (2 * zone)))
             chest = (1., .82, .56, .22)[index] if anchored and index < 4 else 0.
             cx = start[0] * (1.-.30*chest)
@@ -220,7 +235,7 @@ def generate(cfg):
         vertices.append((start[0] * (.70 if anchored else 1.), start[1], rings[0]))
         weights.append({"govde": 1.} if anchored else {top: 1.})
         bottom_cap = len(vertices)
-        vertices.append((finish[0], finish[1], end_z))
+        vertices.append((finish[0], finish[1], rings[-1]))
         weights.append({bottom: 1.})
         for i in range(radial):
             other = (i + 1) % radial
@@ -231,6 +246,8 @@ def generate(cfg):
         mesh.update()
         obj = bind(bpy.data.objects.new(label, mesh), weights, outfit)
         obj["aura_deform_region"] = True
+        if tailored:
+            obj["aura_tailored_cuff"] = label[-1]
 
     for values in segment_geometry:
         continuous_sleeve(*values)
