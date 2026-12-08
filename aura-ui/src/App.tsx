@@ -371,6 +371,18 @@ export default function App() {
   const lampDesign = lampHistory?.current;
   const lampSceneState = useMemo(() => lampDesign ? { modelId: "lamp-v1" as const, design: lampDesign } : undefined, [lampDesign]);
   const [hologramTarget, setHologramTarget] = useState("");
+  const workspaceActionsRef = useRef<HTMLDivElement>(null);
+  const workspaceFocusRequest = useRef<"enter" | "return" | null>(null);
+  useLayoutEffect(() => {
+    if (hologramTarget && workspaceFocusRequest.current === "enter" && workspaceActionsRef.current) {
+      workspaceFocusRequest.current = null;
+      workspaceActionsRef.current.focus();
+    } else if (!hologramTarget && workspaceFocusRequest.current === "return") {
+      workspaceFocusRequest.current = null;
+      const writer = commandInputRef.current?.disabled ? composerCloseRef.current : commandInputRef.current;
+      (composerOpen ? writer : composerToggleRef.current)?.focus();
+    }
+  }, [hologramTarget, composerOpen]);
   const toyDesign = toyRobotHistory?.current;
   const toySceneState = useMemo(() => toyDesign ? { modelId: "toy-robot-v1" as const, design: toyDesign } : undefined, [toyDesign]);
   const hologramControls = useRef<HologramControls>(null);
@@ -1312,6 +1324,19 @@ export default function App() {
     setLocalSceneStatus("Abajur genişliği güncellendi.");
   }
   const quick = ["Sarı daireden dekoratif rozet oluştur", "Sarı altıgenden dekoratif rozet oluştur", "Bir masa lambası tasarla", "Küçük modern mavi ev tasarla", "Fütüristik yeşil robot karakter oluştur", "Bir sarı oyuncak robot tasarla", "Küçük modern çalışma odası tasarla", "Porsche 911'in motorunu göster"];
+  function focusWorkspaceAfterExplicitImport() {
+    if (workspaceActionsRef.current) workspaceActionsRef.current.focus();
+    else workspaceFocusRequest.current = "enter";
+  }
+
+  function closeWorkspace() {
+    workspaceFocusRequest.current = "return";
+    setLocalSceneStatus("");
+    setHologramTarget("");
+    setLampHistory(null);
+    setToyRobotHistory(null);
+  }
+
   function openLampProject(design: LampDesign, expected: LampHistory | null) {
     if (blocked || mainView !== "hud" || (hologramTarget && (hologramModelId !== "lamp-v1" || !lampHistory))) return;
     const current = hologramTarget ? lampHistory : null;
@@ -1322,6 +1347,7 @@ export default function App() {
     setHologramModelId("lamp-v1");
     setHologramTarget("Masa lambası");
     setLocalSceneStatus("Yerel lamba taslağı uygulandı.");
+    focusWorkspaceAfterExplicitImport();
   }
   function openToyRobotProject(history: ToyRobotHistory) {
     if (blocked || mainView !== "hud" || (hologramTarget && (hologramModelId !== "toy-robot-v1" || !toyRobotHistory))) return;
@@ -1330,6 +1356,7 @@ export default function App() {
     setHologramModelId("toy-robot-v1");
     setHologramTarget("Oyuncak robot");
     setLocalSceneStatus("Yerel robot taslağı ve düzenleme geçmişi açıldı.");
+    focusWorkspaceAfterExplicitImport();
   }
   function inspectPart(part: string) {
     if (blocked || !hologramTarget) return;
@@ -1397,14 +1424,12 @@ export default function App() {
             onFocusComposer={openComposer}
             onOpenVoice={() => showDrawer("voice")} />}
           {hologramTarget && <div className="astral-projection">
-            <div className="astral-workspace-actions" role="group" aria-label="Çalışma alanı işlemleri">
+            <div className="astral-workspace-actions" ref={workspaceActionsRef} tabIndex={-1}
+              role="group" aria-label="Çalışma alanı işlemleri">
               <button type="button" className="astral-pill" disabled={blocked} onClick={openComposer}>
                 Yazı alanına git
               </button>
-              <button type="button" className="astral-pill" onClick={() => {
-                setLocalSceneStatus(""); setHologramTarget(""); setLampHistory(null); setToyRobotHistory(null);
-                openComposer();
-              }}>3B çalışma alanını kapat</button>
+              <button type="button" className="astral-pill" onClick={closeWorkspace}>3B çalışma alanını kapat</button>
             </div>
             <DynamicHologram3D ref={hologramControls} target={hologramTarget} toySceneState={toySceneState}
               lampSceneState={hologramModelId === "lamp-v1" ? lampSceneState : undefined}
