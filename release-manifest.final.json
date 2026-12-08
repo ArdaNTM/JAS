@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T04:38:23.031777+00:00",
-  "git_commit": "17276dbe3513a1fd66db69ecb62220515b0167c7",
+  "generated_at": "2026-12-08T04:40:42.697772+00:00",
+  "git_commit": "353ce3ca4e62e6d8a7198c0df82adbe6295aeca4",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:4c9fc4e71cdea951e0cc65a5fbdba974c4863c1442276c0c284865bfc66e4c11",
+  "release_digest": "sha256:020eb860fcba02eb8ff01bf51850d3019db5b13dc79515bbe0e0ed988afabfef",
   "file_count": 776,
   "files": [
     {
@@ -778,7 +778,7 @@
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",
-      "sha256": "bf89b6027788fe3a934d0477c9e897c32027e66e167aad782eb75e41b7fb827a"
+      "sha256": "9cc9b5440e5de3057e3126ce09ef38dd7fd9a35b8adeb198526a285ff736b3cc"
     },
     {
       "path": "aura-ui/src/hooks/useTaskEvents.ts",

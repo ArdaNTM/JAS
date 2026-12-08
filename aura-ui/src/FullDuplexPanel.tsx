@@ -43,7 +43,8 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
       : "Mikrofon bu oturumda açık kalır. Konuşman yalnız yerel sohbete gider; görev çalışmaz. Başlatılsın mı?";
     if (!window.confirm(message)) return;
     setWakeConsent(false);
-    void voice.start(false, true, confirmedHeadset);
+    if (confirmedHeadset) void voice.start(false, true, true);
+    else void voice.start(false, true);
   }
 
   return (

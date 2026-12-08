@@ -39,6 +39,8 @@ test("continuous chat opt-in is separate from wake, local-ready, and revoked on 
   const optIn = panel.slice(panel.indexOf("function startConversation"), panel.indexOf("  return ("));
   assert.match(optIn, /window\.confirm/);
   assert.match(optIn, /voice\.start\(false, true\)/);
+  assert.match(optIn, /if \(confirmedHeadset\) void voice\.start\(false, true, true\);/);
+  assert.ok(optIn.indexOf("window.confirm") < optIn.indexOf("voice.start("));
   assert.match(controller, /autoConversation = false/);
   const localReady = controller.indexOf("health.local_conversation_available !== true");
   const start = controller.indexOf('postJson("/api/speech/sessions"');
