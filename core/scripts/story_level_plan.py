@@ -256,6 +256,7 @@ def parse_level(raw, locations):
             ceilings[room]=Ceiling(room,width,finish)
     swings={}
     targets=set()
+    gate_names=set()
     if gates:
         choices=job["kanatlar"]
         need(type(choices) is list and len(choices)<=12,"En fazla 12 hareketli kapı kanadı seç.")
@@ -273,6 +274,9 @@ def parse_level(raw, locations):
                  "Hareketli kapı yalnız aynı kottaki 95–130 cm geçide sığar.")
             need(target not in uphill and target not in targets,
                  "Kanadın açıldığı odada yükselen rampa veya ikinci hareketli kanat olamaz.")
+            stable="-".join(pair)
+            need(stable not in gate_names,"Kapı kimlikleri birleşince çakışıyor; oda kimliğini değiştir.")
+            gate_names.add(stable)
             targets.add(target)
             swings[pair]=Swing(*pair,target,finish)
     interlocks={}
