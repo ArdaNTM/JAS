@@ -28,3 +28,14 @@ test("HUD renders status in shared header, including the 3D view", () => {
   assert.match(app, /sceneVisible: mainView === "hud" && Boolean\(hologramTarget\)/);
   assert.match(app, /<header className="astral-top">[\s\S]*?data-mode=\{activity.mode\} role="status">\{activity.label\}[\s\S]*?<\/header>/);
 });
+
+
+test("a confirmed wake standby is not called active speech, and never overrides safety or work", () => {
+  const waiting = { session: "listening", waitingForWake: true };
+  assert.equal(view(waiting), "wake");
+  assert.equal(view({ ...waiting, waitingForWake: false }), "listening");
+  assert.equal(view({ ...waiting, task: "executing" }), "task");
+  assert.equal(view({ ...waiting, operationError: true }), "error");
+  assert.equal(view({ ...waiting, session: "awaiting_approval" }), "review");
+  assert.equal(view({ ...waiting, session: "idle" }), "standby");
+});
