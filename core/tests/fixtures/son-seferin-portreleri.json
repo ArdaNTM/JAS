@@ -1,0 +1,15 @@
+{
+  "surum": 1,
+  "portreler": [
+    {"karakter":"duru","yuz":"oval","sac":"yana-taranmis","kas":"kemerli","sac_rengi":"#4C2824","iris_rengi":"#446C62"},
+    {"karakter":"koral","yuz":"koseli","sac":"duz-kisa","kas":"duz","sac_rengi":"#26201E","iris_rengi":"#3B617E"},
+    {"karakter":"ipek","yuz":"ince","sac":"katli","kas":"dogal","sac_rengi":"#554036","iris_rengi":"#79503C"},
+    {"karakter":"arda","yuz":"koseli","sac":"yana-taranmis","kas":"kemerli","sac_rengi":"#473C35","iris_rengi":"#394E60"},
+    {"karakter":"su","yuz":"oval","sac":"duz-kisa","kas":"duz","sac_rengi":"#56423A","iris_rengi":"#576B4D"},
+    {"karakter":"berk","yuz":"koseli","sac":"duz-kisa","kas":"dogal","sac_rengi":"#3E312B","iris_rengi":"#79573B"},
+    {"karakter":"jale","yuz":"ince","sac":"yana-taranmis","kas":"kemerli","sac_rengi":"#613C3B","iris_rengi":"#516576"},
+    {"karakter":"mete","yuz":"oval","sac":"duz-kisa","kas":"duz","sac_rengi":"#343239","iris_rengi":"#65543E"},
+    {"karakter":"nil","yuz":"ince","sac":"katli","kas":"kemerli","sac_rengi":"#734931","iris_rengi":"#46634C"},
+    {"karakter":"ekin","yuz":"oval","sac":"katli","kas":"dogal","sac_rengi":"#403834","iris_rengi":"#654B63"}
+  ]
+}

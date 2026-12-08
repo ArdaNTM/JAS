@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T14:05:51.733402+00:00",
-  "git_commit": "3842c9163225a559519b115af7512505fd08c7b9",
+  "generated_at": "2026-12-08T14:40:18.274658+00:00",
+  "git_commit": "796ec23dbdb81ab315b4fd4ee6e1e28bca499d26",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:12dcd78938760462dd71c1b55d63f160340ac977fcde90c0aac9ce598a288e20",
+  "release_digest": "sha256:f4edbb4b9bfe86bf37358355cd8f77024508f81a2eddd95a464420e14866b257",
   "file_count": 843,
   "files": [
     {
@@ -1490,11 +1490,11 @@
     },
     {
       "path": "core/scripts/build_story_game_assets_blender.py",
-      "sha256": "b55c122d78a4a99e47be51901f6b2bbad54784b54c891df30d37b8c8058f5ba0"
+      "sha256": "7bc916bd55e0771328cf801407a210ba7fec3fb3be9e8f582e79fdef71c3e418"
     },
     {
       "path": "core/scripts/create_deformable_character_blender.py",
-      "sha256": "2a007dc076c8a03a24f27b6f376e63812778f5e894135d9ab34e3ead783e5a52"
+      "sha256": "9585b6add0416e757a6922cbe8f42268f9e39116ab915c9641c1f25d64f4f336"
     },
     {
       "path": "core/scripts/enroll_local_owner.py",
@@ -1574,7 +1574,7 @@
     },
     {
       "path": "core/scripts/story_godot_export.py",
-      "sha256": "7ba582f24b3ca584bceb201226ab728b21b9929daddf6ff2bed1187d33073e9e"
+      "sha256": "4245fcc4950a557af435da7004ce69ba52ef96489f474466e05777f0a11e8177"
     },
     {
       "path": "core/scripts/story_motion_deck.py",
@@ -1590,7 +1590,7 @@
     },
     {
       "path": "core/scripts/story_narrative_review.py",
-      "sha256": "776bacb08cc506cff07a18276e31b1e816c5d24982bdf37b2598ed643ec8847d"
+      "sha256": "d60cfa104fe5d40c1e451267529faed6eee3d5e35401e6c121b52b9c9e6cb9d0"
     },
     {
       "path": "core/scripts/verify_final_lock.py",

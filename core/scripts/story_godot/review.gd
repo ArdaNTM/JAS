@@ -1,6 +1,9 @@
 extends Node3D
 ## Local viewer for the editable exported Godot scenes; no device or network work.
 
+const PortraitReview = preload("res://portrait_review.gd")
+var portrait := PortraitReview.new()
+
 var room_anchor := Node3D.new()
 var camera := Camera3D.new()
 var focus := Vector3.ZERO
@@ -111,6 +114,8 @@ func controls():
     time_label.custom_minimum_size.x = 112.0
     transport.add_child(time_label)
     layout.add_child(status)
+    layout.add_child(portrait)
+    portrait.close_up_changed.connect(frame_portrait)
 
 func make_button(row: HBoxContainer, text: String, on_press: Callable) -> Button:
     var button := Button.new()
@@ -135,6 +140,7 @@ func show_location(index: int):
         status.text = "Mekân açılamadı."
         return
     reset_transport()
+    portrait.release()
     if active_room != null:
         active_room.free()
     active_room = packed.instantiate() as Node3D
@@ -170,6 +176,7 @@ func select_cast(index: int):
     if active_room == null or index < 0 or index >= cast_picker.item_count:
         return
     reset_transport()
+    portrait.release()
     focused_character = str(cast_picker.get_item_metadata(index))
     var target: Node3D = cast_nodes.get(focused_character, active_room)
     var envelope := bounds_of(target)
@@ -183,14 +190,35 @@ func select_cast(index: int):
         if node is AnimationPlayer and node.has_animation("Kavrama"):
             grip_button.visible = true
             break
+    if not all:
+        portrait.bind_actor(target)
     if all:
         status.text = "%s · %d karakter" % [picker.get_item_text(picker.selected), cast_nodes.size()]
     else:
         status.text = "%s · Karakteri düzenlemek için kendi Godot sahnesini aç." % cast_picker.get_item_text(index)
 
+func frame_portrait(enabled: bool) -> void:
+    if active_room==null:
+        return
+    var actor: Node3D=cast_nodes.get(focused_character,active_room)
+    if enabled:
+        var frame: AABB=portrait.frame_box()
+        if not frame.has_volume():
+            return
+        focus=frame.get_center()+Vector3(0,frame.size.y*.04,0)
+        radius=clampf(frame.size.length()*1.60,.31,.68)
+        yaw=-.14
+    else:
+        var envelope:=bounds_of(actor)
+        focus=envelope.get_center() if envelope.has_volume() else actor.global_position
+        radius=maxf(1.8,envelope.size.length()*1.27)
+        yaw=-.48
+    aim_camera()
+
 func aim_camera():
-    radius = clampf(radius, 1.4, 125.0)
-    var offset := Vector3(sin(yaw) * radius, radius * 0.54, cos(yaw) * radius)
+    radius = clampf(radius, .26 if portrait.close_up else 1.4, 125.0)
+    var rise:=.11 if portrait.close_up else .54
+    var offset := Vector3(sin(yaw) * radius, radius * rise, cos(yaw) * radius)
     camera.look_at_from_position(focus + offset, focus)
 
 func reset_transport():
