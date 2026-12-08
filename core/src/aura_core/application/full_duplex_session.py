@@ -388,18 +388,19 @@ class FullDuplexSessionManager:
         self._prosody_analyzer = prosody_analyzer
         self._latency_metrics = latency_metrics or VoiceLatencyMetrics()
         self._session_id: str | None = None
+        self._closing = False
         self._state = "idle"
         self._transcript = ""
         self._generation = 0
         self._playback: asyncio.Task | None = None
         self._lock = asyncio.Lock()
 
-    async def start(self, session_id: str) -> SpeechSnapshot:
+    async def start(self, session_id: str, *, fresh_only: bool = False) -> SpeechSnapshot:
         if not session_id.strip():
             raise ValueError("session_id is required")
         async with self._lock:
-            if self._state != "idle" and self._session_id != session_id:
-                raise RuntimeError("A different speech session is already active")
+            if self._closing or (self._state != "idle" and (fresh_only or self._session_id != session_id)):
+                raise RuntimeError("A speech session is already active")
             prepare = getattr(self._recognizer, "prepare", None)
             if self._state == "idle" and callable(prepare):
                 # Before Browser getUserMedia: do not take/stream audio if the
@@ -489,18 +490,29 @@ class FullDuplexSessionManager:
             raise RuntimeError("Streaming PCM provider is unavailable")
         started = clock.perf_counter()
         result = await self._recognizer.consume_pcm(payload, session_id=sid, end=end)
-        if end:
-            self._latency_metrics.record("stt_complete", (clock.perf_counter() - started) * 1000)
-        if result.get("wake_detected"):
-            self._emit("SpeechWakeDetected", {"provider": "sherpa-onnx"})
-        transcript = str(result.get("transcript") or "").strip()[:8000]
-        if transcript and end:
-            async with self._lock:
+        async with self._lock:
+            if self._closing or self._session_id != sid or self._state == "idle":
+                raise RuntimeError("PCM speech session ended during recognition")
+            if end:
+                self._latency_metrics.record("stt_complete", (clock.perf_counter() - started) * 1000)
+            if result.get("wake_detected"):
+                self._emit("SpeechWakeDetected", {"provider": "sherpa-onnx"})
+            transcript = str(result.get("transcript") or "").strip()[:8000]
+            if transcript and end:
                 self._transcript = transcript
                 self._emit("SpeechTranscript", {"characters": len(transcript)})
-        return {"wake_detected": bool(result.get("wake_detected")),
-                "transcript": transcript if end else "",
-                "listening": bool(result.get("listening")), "complete": end}
+            return {"wake_detected": bool(result.get("wake_detected")),
+                    "transcript": transcript if end else "",
+                    "listening": bool(result.get("listening")), "complete": end}
+
+    async def discard_pcm(self, session_id: str) -> None:
+        """Drop a possibly echoed acoustic turn without ending microphone consent."""
+        retire = getattr(self._recognizer, "close_session", None)
+        async with self._lock:
+            if self._closing or self._session_id != session_id or self._state == "idle" or not callable(retire):
+                raise RuntimeError("Acoustic turn is no longer active")
+            await retire(session_id)
+            self._transcript = ""
 
     async def speak(self, text: str, *, speech_request_id: str | None = None) -> None:
         session_id = self._require_session()
@@ -570,14 +582,21 @@ class FullDuplexSessionManager:
                 self._emit("SpeechPlayerStopFailed", {})
 
     async def close(self) -> None:
-        sid = self._session_id
-        await self.interrupt(reason="session_closed", keep_listening=False)
-        if sid is not None and hasattr(self._recognizer, "close_session"):
-            await self._recognizer.close_session(sid)
         async with self._lock:
-            self._state = "idle"
-            self._session_id = None
-            self._transcript = ""
+            if self._closing:
+                return
+            self._closing = True
+            sid = self._session_id
+        try:
+            await self.interrupt(reason="session_closed", keep_listening=False)
+            if sid is not None and hasattr(self._recognizer, "close_session"):
+                await self._recognizer.close_session(sid)
+        finally:
+            async with self._lock:
+                self._state = "idle"
+                self._session_id = None
+                self._transcript = ""
+                self._closing = False
 
     def snapshot(self) -> SpeechSnapshot:
         return SpeechSnapshot(

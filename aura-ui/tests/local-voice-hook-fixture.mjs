@@ -23,7 +23,7 @@ const deferred = () => {
 const accepted = body => ({ ok: true, json: async () => ({ speech_request_id: body.speech_request_id }) });
 export const flush = () => new Promise(resolve => setImmediate(resolve));
 
-export function mountVoice({ clock = performance, BlobType = Blob, sherpa = false, localConversation = false, echoCancellation = false, location = "http://127.0.0.1:5195", onTranscript = () => assert.fail("unexpected recognition"), openAddressedComposer } = {}) {
+export function mountVoice({ clock = performance, BlobType = Blob, sherpa = false, localConversation = false, acousticConversation = false, acousticAcknowledged = true, echoCancellation = false, location = "http://127.0.0.1:5195", onTranscript = () => assert.fail("unexpected recognition"), openAddressedComposer } = {}) {
   let hookIndex = 0, stream, micStarts = 0, micStops = 0, captureCloses = 0, cancels = 0, pendingPost, pendingReadiness, pendingStartPost, pendingMedia, pendingWorklet, pendingRecognition, pendingPcm;
   let nextId = 0, committed = false, callback, rms = 0;
   const capturedStreams = [], recorderStreams = [], recorders = [], worklets = [], gains = [];
@@ -83,7 +83,7 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
     cancel() { cancels++; }
     async close() {}
   }
-  const readiness = { sherpa_onnx: { enabled: sherpa, available: sherpa }, full_duplex_available: true, local_conversation_available: localConversation };
+  const readiness = { sherpa_onnx: { enabled: sherpa, available: sherpa, ...(acousticConversation ? { asr_language: "tr-TR", wake_phrase: "Hey AURA" } : {}) }, full_duplex_available: true, local_conversation_available: localConversation, local_acoustic_conversation_available: acousticConversation };
   const modules = {
     "./headsetConversation": headsetConversation, "./transcriptWake": { transcriptWake }, "./voiceComposerShortcut": { voiceComposerShortcut }, react, "./localReplyDispatch": { awaitLocalReplyAcknowledgement }, "./speechRequestTracker": { createSpeechRequestTracker }, "./voiceOutputGate": { createVoiceOutputGate },
     "./conversationCaptureTiming": { conversationCaptureTiming }, "./localVoiceTurnAcceptance": { hasLocalTurnEnd, readLocalVoiceTurn }, "./audioSpectrum": { createSpectrumPublisher: () => () => {} }, "./orderedAudioPlayback": { OrderedAudioPlayback },
@@ -97,6 +97,12 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
       const wait = pendingStartPost;
       pendingStartPost = undefined;
       await wait.promise;
+    }
+    if (path === "/api/speech/sessions" && body?.acoustic_chat) {
+      return { ok: true, json: async () => ({ session_id: body.session_id, acoustic_chat: acousticAcknowledged }) };
+    }
+    if (path.endsWith("/pcm") && body?.discard) {
+      return { ok: true, json: async () => ({ session_id: body.session_id, discarded: true }) };
     }
     if (path.endsWith("/pcm")) {
       const wait = pendingPcm; pendingPcm = undefined;

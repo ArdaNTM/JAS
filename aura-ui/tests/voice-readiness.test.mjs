@@ -9,7 +9,7 @@ test("voice readiness and wake opt-in precede creating the remote session, and m
   assert.match(start, /wakeMode: false \| "sherpa" \| "transcript" = false/);
   const review = start.indexOf("await getVoiceReadiness()");
   const consent = start.indexOf('health.sherpa_onnx.available && wakeMode !== "sherpa"');
-  const server = start.indexOf('postJson("/api/speech/sessions"');
+  const server = start.indexOf('"/api/speech/sessions",');
   const mic = start.indexOf("getUserMedia(");
   assert.ok(review >= 0 && review < consent && consent < server && server < mic);
 });
@@ -18,7 +18,7 @@ test("wake feedback comes from the current session's PCM reply, not the general 
   const controller = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
   assert.doesNotMatch(controller, /event\.event === "SpeechWakeDetected"/);
   assert.match(controller, /const currentCapture = \(\) => !pcmRetired && sessionIdRef\.current === id && pcmModeRef\.current/);
-  assert.match(controller, /controller\.signal\);\s*if \(!currentCapture\(\)\) return;[\s\S]*?if \(result\.wake_detected === true\) \{\s*wakeAccepted = true;\s*setWakeDetected\(true\);/);
+  assert.match(controller, /controller\.signal\);\s*if \(!currentCapture\(\) \|\| \(acousticConversation && frameCutEpoch !== acousticCutEpoch\.current\)\) return;[\s\S]*?if \(result\.wake_detected === true\) \{\s*wakeAccepted = true;\s*setWakeDetected\(true\);/);
   assert.match(controller, /if \(frame\.end\) \{\s+const reviewed = wakeAccepted \? readLocalVoiceTurn\(result\.transcript\) : "";/);
 });
 
@@ -44,7 +44,7 @@ test("continuous chat opt-in is separate from wake, local-ready, and revoked on 
   assert.ok(optIn.indexOf("window.confirm") < optIn.indexOf("voice.start("));
   assert.match(controller, /autoConversation = false/);
   const localReady = controller.indexOf("health.local_conversation_available !== true");
-  const start = controller.indexOf('postJson("/api/speech/sessions"');
+  const start = controller.indexOf('"/api/speech/sessions",');
   assert.ok(localReady >= 0 && localReady < start);
   assert.match(controller, /onTranscriptRef\.current\(reviewed, false\)/);
   assert.match(controller, /speakingRef\.current.*conversationQuietUntil/);

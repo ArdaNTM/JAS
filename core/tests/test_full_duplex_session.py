@@ -369,3 +369,55 @@ def test_benchmark_model_lookup_is_offline_and_requires_tokenizer(monkeypatch, t
     (model_dir / "tokenizer.json").write_text("{}")
     checker._load_model("cpu", "int8", local_files_only=True)
     assert called[-1] == ("load", str(model_dir))
+
+
+def test_late_pcm_final_cannot_publish_into_reopened_session():
+    async def scenario():
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        class Pcm:
+            async def consume_pcm(self, _audio, *, session_id, end):
+                assert session_id == "old"
+                started.set()
+                await release.wait()
+                return {"wake_detected": True, "transcript": "Eski ses", "listening": True}
+
+            async def close_session(self, _session_id):
+                pass
+
+        session = FullDuplexSessionManager(recognizer=Pcm(), synthesizer=Synthesizer(), player=Player())
+        await session.start("old")
+        pending = asyncio.create_task(session.ingest_pcm(b"synthetic", end=True))
+        await asyncio.wait_for(started.wait(), timeout=1)
+        await session.close()
+        await session.start("new")
+        release.set()
+        with pytest.raises(RuntimeError, match="ended during recognition"):
+            await pending
+        assert session.snapshot().session_id == "new"
+        assert not session.snapshot().last_transcript
+    asyncio.run(scenario())
+
+
+def test_new_acoustic_session_waits_for_previous_capture_retirement():
+    async def scenario():
+        retiring = asyncio.Event()
+        release = asyncio.Event()
+
+        class Pcm:
+            async def close_session(self, sid):
+                assert sid == "old"
+                retiring.set()
+                await release.wait()
+
+        session = FullDuplexSessionManager(recognizer=Pcm(), synthesizer=Synthesizer(), player=Player())
+        await session.start("old")
+        closing = asyncio.create_task(session.close())
+        await asyncio.wait_for(retiring.wait(), timeout=1)
+        with pytest.raises(RuntimeError, match="already active"):
+            await session.start("new", fresh_only=True)
+        release.set()
+        await closing
+        assert (await session.start("new", fresh_only=True)).session_id == "new"
+    asyncio.run(scenario())
