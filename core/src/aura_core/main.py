@@ -1087,6 +1087,7 @@ def build_app() -> FastAPI:
                         "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
                         "TEMP", "TMP", "TMPDIR", "HF_HOME", "XDG_CACHE_HOME", "PYTHONPATH",
                         "AURA_PIPER_LENGTH_SCALE", "AURA_PIPER_NOISE_SCALE", "AURA_PIPER_NOISE_W_SCALE",
+                        "AURA_PIPER_VOICE_PROFILE",
                     )
                     voice_environment = {
                         **{key: os.environ[key] for key in voice_keys if key in os.environ},

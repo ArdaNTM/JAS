@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-07T22:31:24.489223+00:00",
-  "git_commit": "ce29d709f4d07b47df1720bd02a763a2eb358a9a",
+  "generated_at": "2026-12-08T04:40:42.697772+00:00",
+  "git_commit": "353ce3ca4e62e6d8a7198c0df82adbe6295aeca4",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:fd3f1d659742bba6953299c9304671679cac871bea811b414a4b56ff66be6573",
-  "file_count": 775,
+  "release_digest": "sha256:020eb860fcba02eb8ff01bf51850d3019db5b13dc79515bbe0e0ed988afabfef",
+  "file_count": 776,
   "files": [
     {
       "path": ".gitattributes",
@@ -778,7 +778,7 @@
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",
-      "sha256": "a033aaeef9082c6f9373e94672aaee5ea0c5bcdc305b3486dd1896eaf247cc66"
+      "sha256": "9cc9b5440e5de3057e3126ce09ef38dd7fd9a35b8adeb198526a285ff736b3cc"
     },
     {
       "path": "aura-ui/src/hooks/useTaskEvents.ts",
@@ -1161,6 +1161,10 @@
       "sha256": "308d4f61862a9eadf40b00cf30280b8bb82a39acf5db540064754616cdfe14ad"
     },
     {
+      "path": "aura-ui/src/voice/headsetConversation.ts",
+      "sha256": "129477ff3915fa9d8453c1d05398e66b1760c61db0f8f85783ff74d70dd21e77"
+    },
+    {
       "path": "aura-ui/src/voice/localOneWayRecordingSupport.ts",
       "sha256": "c06bb5cbfac55aa6310cb3e38184c87148aa5fa111dee06fc9578e05e43b985c"
     },
@@ -1250,7 +1254,7 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "0fd28eff15badf302b080fd45fb8ea1a39e6b1f45f92eb108b269287219c0a00"
+      "sha256": "333eb98a2f9262544a12f2cc25838bdb70c9bbcd44409827750db426b0b7af27"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
@@ -2350,7 +2354,7 @@
     },
     {
       "path": "core/src/aura_core/main.py",
-      "sha256": "d69508702cef55b3b5cb99a6a846c4822c03ec6070e22fdf108764751ba522ff"
+      "sha256": "59f2e09def76490671ae2bfe9dc675c9882f598fa791eb85ddd8d6203050a966"
     },
     {
       "path": "core/src/aura_core/mcp/__init__.py",
@@ -2886,7 +2890,7 @@
     },
     {
       "path": "core/src/aura_core/tts/config.py",
-      "sha256": "e56a4b1da9d3dc6e5c4143f88b4e7f19ddef72117a74945d0cce241f83d10759"
+      "sha256": "3174efa91d3f814ae03a70f3a83d662fbbd5ae3c41f2d6b8f53237a4597df8b6"
     },
     {
       "path": "core/src/aura_core/tts/kokoro_guard.py",
