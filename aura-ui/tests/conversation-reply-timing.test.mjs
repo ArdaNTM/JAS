@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { observeConversationReply } from "../src/voice/conversationReplyTiming.ts";
+import { approximateWorkletDeliveryMs, observeConversationReply } from "../src/voice/conversationReplyTiming.ts";
 
 const row = (firstTextMs, completedTextMs = null, firstSpeechDispatchMs = null, firstSpeechResponseMs = null) =>
   ({ firstTextMs, completedTextMs, firstSpeechDispatchMs, firstSpeechResponseMs });
@@ -94,6 +94,25 @@ test("production NDJSON receives heartbeat and partial text; production panel la
     }, /yanıtı tamamlanmadan/);
     assert.deepEqual(record, row(1050));
     assert.doesNotMatch(render(true, true), /yanıtın tamamlanmasına|yerel sunucu yanıtı/);
+    for (const workletDeliveryMs of [330, undefined]) {
+      now = 1200;
+      const acoustic = observeConversationReply(1005, () => now, sample => { record = sample; },
+        { quietTailMs: 500, endFrameReceivedAt: 900, finalPcmReceivedAt: 1000, workletDeliveryMs });
+      acoustic.delta("Evet.");
+      acoustic.dispatch();
+      now = 1230;
+      acoustic.browserScheduled();
+      const view = render(true, true);
+      assert.match(view, /Son PCM paketinin alınmasından tanınan metne<\/dt><dd>100 ms/);
+      if (workletDeliveryMs === undefined) {
+        assert.match(view, /ses paketi aktarımı hariç\)<\/dt><dd>830 ms/);
+        assert.doesNotMatch(view, /Son ses paketinin tarayıcıya ulaşması/);
+      } else {
+        assert.match(view, /Son ses paketinin tarayıcıya ulaşması \(yaklaşık\)<\/dt><dd>330 ms/);
+        assert.match(view, /Son sesli bloktan oynatma sırasına \(yaklaşık\)<\/dt><dd>1160 ms/);
+      }
+      assert.match(view, /İlk sesin duyulduğu anı ölçmez/);
+    }
   } finally { globalThis.fetch = originalFetch; await server.close(); }
 });
 
@@ -142,4 +161,35 @@ test("acoustic estimate adds the PCM silence exactly and accepts scheduling inde
     { ...capture, finalPcmReceivedAt: 1006 });
   stale.delta("Hayır.");
   assert.equal(latest.acoustic, undefined);
+});
+
+test("capture worklet delivery stays separate and uses the running 16 kHz sample clock", () => {
+  assert.equal(approximateWorkletDeliveryMs("running", 16000, 1.375, 16000), 375);
+  assert.equal(approximateWorkletDeliveryMs("running", 16000, 0.992, 16000), 0);
+  for (const bad of [
+    ["suspended", 16000, 1.375, 16000], ["closed", 16000, 1.375, 16000],
+    ["running", 48000, 1.375, 16000], ["running", 16000, 0.97, 16000],
+    ["running", 16000, 6.001, 16000], ["running", 16000, Infinity, 16000],
+    ["running", 16000, 1.375, 1599], ["running", 16000, 1.375, 16000.5],
+    ["running", 16000, 1.375, "16000"], ["running", 16000, 1.375, undefined],
+  ]) assert.equal(approximateWorkletDeliveryMs(...bad), undefined);
+  const completed = lag => {
+    let now = 1200, latest;
+    const measure = observeConversationReply(1005, () => now, sample => latest = sample,
+      { quietTailMs: 500, endFrameReceivedAt: 900, finalPcmReceivedAt: 1000, workletDeliveryMs: lag });
+    measure.delta("Evet.");
+    measure.dispatch();
+    now = 1230;
+    measure.browserScheduled();
+    return latest.acoustic;
+  };
+  assert.deepEqual(completed(375), {
+    quietTailMs: 500, finalFrameToTranscriptMs: 100, workletDeliveryMs: 375,
+    transcriptToBrowserScheduleMs: 230, estimatedTailToScheduleMs: 1205,
+  });
+  assert.equal(completed(0).workletDeliveryMs, 0);
+  for (const lag of [NaN, -1, Infinity, 5200, undefined]) {
+    assert.equal("workletDeliveryMs" in completed(lag), false);
+    assert.equal(completed(lag).estimatedTailToScheduleMs, 830);
+  }
 });

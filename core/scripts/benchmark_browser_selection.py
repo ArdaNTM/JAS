@@ -21,7 +21,7 @@ class BrowserSelectionError(Exception):
 
 
 @contextmanager
-def exact_browser_selector():
+def exact_browser_selector(*, native_live_brief: bool = False):
     node = shutil.which("node")
     if node is None:
         raise BrowserSelectionError("Kesin tarayıcı seçimi için yerel Node.js gerekli; hiçbir ses isteği gönderilmedi.")
@@ -29,7 +29,7 @@ def exact_browser_selector():
     env = {key: os.environ[key] for key in ("SYSTEMROOT", "SystemRoot") if key in os.environ}
     try:
         process = subprocess.Popen(
-            [node, str(script)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            [node, str(script), *(["--native-live-brief"] if native_live_brief else [])], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, env=env, shell=False,
         )
     except OSError as exc:

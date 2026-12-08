@@ -53,6 +53,7 @@ function joinReplyCancellation(session: AbortSignal, request: AbortSignal) {
 /** Cancellable, ordered Web Audio playback for generated local speech chunks. */
 export class OrderedAudioPlayback {
   private context: AudioContext | null = null;
+  private contextResume: { context: AudioContext; handoff: Promise<void> } | null = null;
   private tail: Promise<void> = Promise.resolve();
   private generation = 0;
   private replyGeneration = new AbortController();
@@ -72,7 +73,21 @@ export class OrderedAudioPlayback {
   private async audioContext(): Promise<AudioContext> {
     if (!this.context || this.context.state === "closed") this.context = new AudioContext();
     const context = this.context;
-    if (context.state === "suspended") await context.resume();
+    if (context.state === "suspended") {
+      let pending = this.contextResume;
+      if (pending?.context !== context) {
+        // resume() must be invoked synchronously in prepare()'s trusted
+        // gesture; the first queued clip can join this exact promise.
+        pending = { context, handoff: context.resume() };
+        this.contextResume = pending;
+      }
+      try {
+        await pending.handoff;
+      } finally {
+        if (this.contextResume === pending) this.contextResume = null;
+      }
+    }
+    if (this.context !== context || context.state !== "running") throw new BrowserAudioInterrupted();
     return context;
   }
 
@@ -233,6 +248,7 @@ export class OrderedAudioPlayback {
   async close(): Promise<void> {
     const context = this.context;
     this.context = null;
+    this.contextResume = null;
     this.cancel();
     if (context && context.state !== "closed") await context.close();
   }

@@ -267,10 +267,11 @@ test("an acoustic shortcut that overlaps AURA's playback cannot open the write p
 
 test("only accepted acoustic finals and exact scheduled speech tickets carry local timing", async () => {
   let now = 100;
+  const captureClock = { currentTime: 1.375, state: "running" };
   const turn = [];
   let schedules = 0;
   const ui = mountVoice({
-    clock: { now: () => now }, sherpa: true, acousticConversation: true, echoCancellation: true,
+    clock: { now: () => now }, captureClock, sherpa: true, acousticConversation: true, echoCancellation: true,
     onTranscript: (...args) => { turn.push(args); return true; },
   });
   try {
@@ -281,15 +282,27 @@ test("only accepted acoustic finals and exact scheduled speech tickets carry loc
     await caseFrame(ui, { wake_detected: true, listening: true });
     now = 250;
     const pending = ui.holdPcm();
-    ui.worklets.at(-1).port.onmessage(frame(true, 700));
+    const captured = frame(true, 700);
+    captured.data.endFrame = 16000;
+    ui.worklets.at(-1).port.onmessage(captured);
     await flush();
     now = 370;
     pending.resolve({ transcript: "Merhaba!" });
     await flush();
     assert.deepEqual(turn, [["Merhaba!", true, "acoustic", {
-      quietTailMs: 700, endFrameReceivedAt: 250, finalPcmReceivedAt: 370,
+      quietTailMs: 700, endFrameReceivedAt: 250, finalPcmReceivedAt: 370, workletDeliveryMs: 375,
     }]]);
-    assert.equal(ui.requests.some(r => r.body?.quietTailMs !== undefined), false, "local metric never travels with audio");
+    assert.equal(ui.requests.some(r => r.body && ["quietTailMs", "endFrame", "workletDeliveryMs"].some(key => key in r.body)),
+      false, "sample clock and metrics never travel with audio");
+    captureClock.state = "suspended";
+    await caseFrame(ui, { wake_detected: true, listening: true });
+    const unmeasured = ui.holdPcm();
+    ui.worklets.at(-1).port.onmessage(captured);
+    await flush();
+    unmeasured.resolve({ transcript: "Nasılsın?" });
+    await flush();
+    assert.equal(turn.at(-1)[0], "Nasılsın?");
+    assert.equal("workletDeliveryMs" in turn.at(-1)[3], false, "clock availability does not gate conversation");
     const id = ui.render().sessionId;
     assert.equal(await ui.render().speak("Başka bir ses"), true);
     assert.equal(await ui.render().speak("Ölçülen yanıt", undefined, id, () => { schedules++; }), true);
@@ -308,5 +321,88 @@ test("only accepted acoustic finals and exact scheduled speech tickets carry loc
     ui.render().setOutputEnabled(false);
     ui.buffers[2].scheduled(null);
     assert.equal(schedules, 1, "late schedule cannot cross mute/close");
+  } finally { ui.dispose(); }
+});
+
+test("explicit acoustic opening starts a silent output preparation before Core or microphone and transfers only its own player", async () => {
+  const ui = mountVoice({ sherpa: true, acousticConversation: true, echoCancellation: true });
+  try {
+    assert.equal(ui.players.length,0);
+    await ui.render().startAcousticConversation(); // No event link, obtains no output context.
+    assert.equal(ui.players.length,0);
+    ui.stream.onopen();
+    const warmed = ui.holdOutput();
+    const health = ui.holdReadiness();
+    const opening = ui.render().startAcousticConversation();
+    const player = ui.players[0];
+    assert.equal(player.prepares,1);
+    assert.deepEqual(ui.capture(),[0,0,0]);
+    assert.equal(ui.buffers.length,0);
+    assert.ok(!ui.requests.some(row=>row.path==="/api/speech/sessions"));
+    health.resolve();
+    await opening; // Pending preparation must not hold readiness, ACK, or capture.
+    assert.equal(ui.render().active,true);
+    assert.deepEqual(ui.capture(),[1,0,0]);
+    assert.equal(player.closes,0);
+    warmed.resolve();
+    assert.equal(await ui.render().speak("Hazır."),true);
+    ui.event(ui.speaks()[0].body);
+    assert.equal(ui.buffers[0].player,player);
+    assert.equal(ui.players.length,1);
+    await ui.render().interruptAndListen();
+    assert.equal(player.closes,0,"barge-in keeps the confirmed context");
+    await ui.render().stop();
+    assert.equal(player.closes,1,"stopping retires output as well as capture");
+  } finally { ui.dispose(); }
+});
+
+test("cancel, refusal, mute and event disconnect retire only the provisional acoustic output", async () => {
+  for (const reason of ["cancel","refused","mute","events","unmount"]) {
+    const ui = mountVoice({ sherpa:true, acousticConversation:true, echoCancellation:true,
+      acousticAcknowledged:reason!=="refused" });
+    let disposed = false;
+    try {
+      ui.stream.onopen();
+      const quiet = ui.holdOutput();
+      const delayed = ui.holdStartPost();
+      const opening = ui.render().startAcousticConversation();
+      const player = ui.players[0];
+      assert.equal(player.prepares,1);
+      await flush();
+      switch (reason) {
+        case "cancel": await ui.render().stop(); break;
+        case "mute": ui.render().setOutputEnabled(false); break;
+        case "events": ui.stream.onerror(); break;
+        case "unmount": ui.dispose(); disposed = true; break;
+      }
+      delayed.resolve();
+      await opening;
+      assert.equal(player.closes,1,reason);
+      quiet.reject(Error("late output startup failure"));
+      await flush();
+      assert.equal(ui.render().active,false,reason);
+      assert.deepEqual(ui.capture(),[0,0,0],reason);
+      assert.equal(ui.buffers.length,0,reason);
+      if (reason==="cancel") {
+        await ui.render().startAcousticConversation();
+        assert.equal(ui.render().active,true);
+        assert.equal(ui.players[1].prepares,1);
+        assert.equal(ui.players[1].closes,0);
+        await ui.render().stop();
+        assert.equal(ui.players[1].closes,1);
+      }
+    } finally { if(!disposed)ui.dispose(); }
+  }
+});
+
+test("ordinary PCM transcription session never proactively prepares reply output", async () => {
+  const ui = mountVoice({ sherpa:true });
+  try {
+    ui.stream.onopen();
+    await ui.render().start("sherpa");
+    assert.equal(ui.render().active,true);
+    assert.equal(ui.players.length,0);
+    assert.deepEqual(ui.capture(),[1,0,0]);
+    await ui.render().stop();
   } finally { ui.dispose(); }
 });

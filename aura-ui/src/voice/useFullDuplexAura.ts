@@ -1,4 +1,4 @@
-import type { AcousticReplyCapture } from "./conversationReplyTiming";
+import { approximateWorkletDeliveryMs, type AcousticReplyCapture } from "./conversationReplyTiming";
 import { createHeadsetConversationInterlock, headsetEndSilenceMs, isHeadsetLoopback, readHeadsetAddressedTurn } from "./headsetConversation";
 import { awaitLocalReplyAcknowledgement } from "./localReplyDispatch";
 import { createReplyAudioDelivery, type ReplyAudioListener } from "./replyAudioDelivery";
@@ -145,6 +145,11 @@ export function useFullDuplexAura(
   const acousticCutEpoch = useRef(0);
   const playerRef = useRef<HTMLAudioElement | null>(null);
   const orderedPlaybackRef = useRef<OrderedAudioPlayback | null>(null);
+  const retireOrderedPlayback = useCallback(() => {
+    const player = orderedPlaybackRef.current;
+    orderedPlaybackRef.current = null;
+    void player?.close().catch(() => undefined);
+  }, []);
   const onTranscriptRef = useRef(onTranscript);
   const openAddressedComposerRef = useRef(onOpenAddressedComposer);
   const onSpeechStateRef = useRef(onSpeechState);
@@ -491,6 +496,7 @@ export function useFullDuplexAura(
     }
     let stream: MediaStream | null = null;
     let openingContext: AudioContext | null = null;
+    let openingOutput: OrderedAudioPlayback | null = null;
     let coreAcknowledged = false;
     function closeProvisionalSession() {
       const id = createdSessionId;
@@ -505,6 +511,9 @@ export function useFullDuplexAura(
       stream = null;
       void openingContext?.close().catch(() => undefined);
       openingContext = null;
+      const player = openingOutput;
+      openingOutput = null;
+      void player?.close().catch(() => undefined);
       if (coreAcknowledged) closeProvisionalSession();
     } };
     const isStarting = () => startingRef.current === attempt;
@@ -514,6 +523,15 @@ export function useFullDuplexAura(
     try {
       if (acousticConversation && (!voiceEventsReady.current || !outputGate.current.enabled())) {
         throw new LocalVoiceStartError("Akustik sohbet için yerel ses bağlantısı ve yanıt sesi açık olmalı.");
+      }
+      if (acousticConversation) {
+        if (!isHeadsetLoopback(window.location.href, API_BASE)) {
+          throw new LocalVoiceStartError("Mikrofon akışı yalnızca AURA’nın bu cihazdaki adresinde açılabilir.");
+        }
+        // One silent output context, owned by this explicit confirmed
+        // attempt only. Never delay readiness or the input permission on it.
+        openingOutput = new OrderedAudioPlayback();
+        void openingOutput.prepare().catch(() => undefined);
       }
       if (confirmedHeadset && (!autoConversation || wakeMode !== false || !isHeadsetLoopback(window.location.href, API_BASE))) {
         throw new LocalVoiceStartError("Kulaklıkla araya girme yalnızca karşılıklı yerel sohbette kullanılabilir.");
@@ -656,7 +674,9 @@ export function useFullDuplexAura(
               } else {
                 const tail = frame.quietTailMs;
                 const capture = tail === 500 || tail === 700
-                  ? { quietTailMs: tail, endFrameReceivedAt: frame.receivedAt, finalPcmReceivedAt: performance.now() } as AcousticReplyCapture
+                  ? { quietTailMs: tail, endFrameReceivedAt: frame.receivedAt, finalPcmReceivedAt: performance.now(),
+                      ...(frame.workletDeliveryMs === undefined ? {} : { workletDeliveryMs: frame.workletDeliveryMs }),
+                    } as AcousticReplyCapture
                   : undefined;
                 const accepted = capture ? onTranscriptRef.current(reviewed, true, "acoustic", capture)
                   : onTranscriptRef.current(reviewed, true, "acoustic");
@@ -705,7 +725,7 @@ export function useFullDuplexAura(
         });
         controller.signal.addEventListener("abort", transport.cancel, { once: true });
         node.onprocessorerror = retire;
-        node.port.onmessage = (event: MessageEvent<{ frames?: ArrayBuffer; end?: boolean; captureFault?: boolean; quietTailMs?: number }>) => {
+        node.port.onmessage = (event: MessageEvent<{ frames?: ArrayBuffer; end?: boolean; captureFault?: boolean; quietTailMs?: number; endFrame?: unknown }>) => {
           if (!currentCapture()) return;
           const frame = event.data;
           const now = performance.now();
@@ -718,12 +738,20 @@ export function useFullDuplexAura(
           lastFrameAt = now;
           transport.push({
             frames: frame.frames, end: frame.end, quietTailMs: frame.quietTailMs,
+            workletDeliveryMs: acousticConversation && frame.end
+              ? approximateWorkletDeliveryMs(context.state, context.sampleRate, context.currentTime, frame.endFrame)
+              : undefined,
             receivedAt: now, epoch: acousticCutEpoch.current,
             possiblePlaybackEcho: acousticConversation && (speakingRef.current || now < acousticEchoUntil.current),
           });
         };
       }
 
+      if (openingOutput) {
+        retireOrderedPlayback();
+        orderedPlaybackRef.current = openingOutput;
+        openingOutput = null;
+      }
       sessionIdRef.current = id;
       scopedCutSession.current = acousticConversation && acknowledged.targeted_interrupt === true ? id : null;
       pcmModeRef.current = pcmMode;
@@ -950,7 +978,7 @@ export function useFullDuplexAura(
         setStarting(false);
       }
     }
-  }, [interrupt]);
+  }, [interrupt, retireOrderedPlayback]);
 
   const stop = useCallback(async () => {
     const opening = startingRef.current;
@@ -1003,6 +1031,7 @@ export function useFullDuplexAura(
     scopedCutSession.current = null;
     locallyAppliedInterrupts.current.clear();
     stopPlayer(); // Invalidate queued audio before awaiting microphone-context cleanup.
+    retireOrderedPlayback();
     const retiredContext = audioContextRef.current;
     audioContextRef.current = null;
     setSessionId(null);
@@ -1023,7 +1052,7 @@ export function useFullDuplexAura(
         // Local resources are already released even if shutdown notification fails.
       }
     }
-  }, [stopPlayer]);
+  }, [stopPlayer, retireOrderedPlayback]);
   stopCurrentRef.current = stop;
 
   const runGovernedGoal = useCallback(async (goal: string) => {
@@ -1151,12 +1180,13 @@ export function useFullDuplexAura(
     stream?.getTracks().forEach((track) => track.stop());
     void context?.close().catch(() => undefined);
     stopPlayer();
+    retireOrderedPlayback();
     if (id) {
       void fetch(`${API_BASE}/api/speech/sessions/${encodeURIComponent(id)}`, {
         method: "DELETE", credentials: "same-origin",
       }).catch(() => undefined);
     }
-  }, [stopPlayer]);
+  }, [stopPlayer, retireOrderedPlayback]);
 
   return {
     active, busy, conversationActive, starting, eventConnected, message, notices, sessionId, speaking, amplitudeRef, wakeDetected, transcriptWakeActive, operationalNotice,
