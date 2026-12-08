@@ -36,6 +36,7 @@ import { describeSceneFileRequest, parseSceneFileRequest } from "./spatial/scene
 import CapabilityWorkbench from "./components/CapabilityWorkbench";
 import CapabilityAndToolCenter from "./components/CapabilityAndToolCenter";
 import { replaceWaitingVoiceTurn, type WaitingVoiceTurn } from "./voice/replacementVoiceTurn";
+import { createVoiceContextFence, pairedConversationHistory, pruneIncompleteVoicePair, type IncompleteVoiceReason } from "./voice/replyContextClaims";
 import ChatTranscript, { type ChatTurn } from "./components/ChatTranscript";
 import EvolutionReviewPanel from "./components/EvolutionReviewPanel";
 import SemanticIntentReview from "./components/SemanticIntentReview";
@@ -312,6 +313,8 @@ export default function App() {
   const visibleChatHistory = useMemo(() => chatHistory.filter(turn => !turn.acousticSessionId), [chatHistory]);
   const privateReplySessionRef = useRef<string | null>(null);
   const waitingVoiceTurn = useRef<WaitingVoiceTurn | null>(null);
+  const voiceContextFence = useRef(createVoiceContextFence());
+  useEffect(() => { voiceContextFence.current.releaseRenderedAdmissions(chatHistory); }, [chatHistory]);
   const [assistantHistory, setAssistantHistory] = useState<Array<{role: "user" | "assistant"; content: string}>>([]);
   const activeReplyId = useRef<string | null>(null);
   const visibleReplyProbeRef = useRef<ConversationReplyProbe | undefined>(undefined);
@@ -324,18 +327,30 @@ export default function App() {
   }, []);
   const handleVoiceLimit = useCallback((probe: ConversationReplyProbe, completePrefix: string) => {
     if (activeReplyId.current !== probe.replyId || visibleReplyProbeRef.current !== probe) return;
-    // Keep an incomplete pair out of future prompts, not just its AURA half.
-    // The safe leading text remains private for an acoustic capture.
+    if (!voiceContextFence.current.retire(probe.replyId)) return;
+    // Private responses need no display prefix. For older visible voice,
+    // retain only the complete text, without adding it back to model history.
+    setChatHistory(current => pruneIncompleteVoicePair(current, probe.replyId, completePrefix));
+  }, []);
+  const handleVoiceContextReady = useCallback((probe: ConversationReplyProbe, spokenText: string) => {
+    if (!voiceContextFence.current.admit(probe.replyId, spokenText)) return;
     setChatHistory(current => current.map(turn => turn.conversationReplyId === probe.replyId
-      ? { ...turn, excludedFromContext: true,
-          ...(turn.id === probe.replyId ? { content: completePrefix } : {}) }
+      ? { ...turn, voiceContext: "ready",
+          ...(turn.id === probe.replyId ? { voiceContextText: spokenText } : {}) }
       : turn));
   }, []);
-  const handleAssistantDelta = useCallback((delta: string) => {
-    const replyId = activeReplyId.current;
+  const handleVoiceIncomplete = useCallback((probe: ConversationReplyProbe, reason: IncompleteVoiceReason) => {
+    // Reply ids come from the bridge and its exact playback tickets. A late
+    // old ticket never changes the active reply's lifecycle or content.
+    if (!voiceContextFence.current.retire(probe.replyId)) return;
+    setChatHistory(current => pruneIncompleteVoicePair(current, probe.replyId, reason === "cut"
+      ? "Sesli yanıt kesildi." : "Sesli yanıt tamamlanamadı."));
+  }, []);
+  const handleAssistantDelta = useCallback((delta: string, replyId?: string | null) => {
+    if (!replyId || activeReplyId.current !== replyId) return;
     setLlmOffline(false);
     setChatHistory((current) => current.map((turn) =>
-      turn.id === replyId ? { ...turn, content: turn.content + delta } : turn
+      turn.id === replyId && voiceContextFence.current.acceptsDelta(turn) ? { ...turn, content: turn.content + delta } : turn
     ));
   }, []);
   const [researchOutput, setResearchOutput] =
@@ -488,6 +503,7 @@ export default function App() {
 
   useEffect(() => {
     const id = fullDuplex.sessionId;
+    voiceContextFence.current.clearAdmissionPreviews();
     if (!id) setVoiceReplyNotice(null);
     setChatHistory(turns => {
       const current = turns.filter(turn => !turn.acousticSessionId || turn.acousticSessionId === id);
@@ -515,20 +531,19 @@ export default function App() {
   }, [fullDuplex.conversationActive, fullDuplex.sessionId]);
 
   const handleVoiceStatus = useCallback((
-    status: "processing" | "ready" | "speaking" | "partial" | "error",
+    status: "processing" | "ready" | "speaking" | "partial" | "interrupted" | "error",
     errorMessage?: string,
     degraded?: boolean,
+    replyId?: string | null,
   ) => {
-    const replyId = activeReplyId.current;
-    const failedPrivate = status === "error" && waitingVoiceTurn.current?.replyId === replyId
-      ? waitingVoiceTurn.current : null;
-    if (status === "ready" || status === "partial" || status === "error") {
+    if (!replyId || activeReplyId.current !== replyId) return;
+    if (status === "ready" || status === "partial" || status === "interrupted" || status === "error") {
       conversationPending.current = false;
       waitingVoiceTurn.current = null;
     }
     if (status === "error") setLlmOffline(Boolean(degraded));
     if (status === "speaking") setLlmOffline(false);
-    setSessionState(status === "ready" || status === "partial" ? "idle" : status);
+    setSessionState(status === "ready" || status === "partial" || status === "interrupted" ? "idle" : status);
     if (status === "processing") setVoiceReplyNotice(null);
     if (status === "partial") {
       setSystemState("idle");
@@ -543,12 +558,17 @@ export default function App() {
       setError(null);
       pushTelemetry("ASİSTAN YANITI TAMAMLANDI · HAZIR");
     }
+    if (status === "interrupted") {
+      setSystemState("idle");
+      setTaskState("HAZIR");
+      setError(null);
+      setVoiceReplyNotice(null);
+      pushTelemetry("ASİSTAN YANITI KESİLDİ");
+    }
     if (status === "error") {
-      setChatHistory((current) => failedPrivate
-        ? current.filter(turn => turn.id !== failedPrivate.replyId && turn.id !== failedPrivate.userId)
-        : current.map(turn => turn.id === replyId && !turn.content
-          ? { ...turn, content: errorMessage ?? "Yerel model yanıtı alınamadı." }
-          : turn));
+      setChatHistory(current => current.map(turn => turn.id === replyId && !turn.content
+        ? { ...turn, content: errorMessage ?? "Yerel model yanıtı alınamadı." }
+        : turn));
       // A successful task can still fail while generating or playing its answer.
       // Keep the task summary and lifecycle state consistent with that failure.
       setTaskState("ERROR");
@@ -656,8 +676,8 @@ export default function App() {
     setLampHistory(null);
     setToyRobotHistory(null);
     setAssistantHistory(visibleChatHistory.filter((turn) =>
-      (turn.role === "user" || turn.role === "assistant") && !turn.excludedFromContext && turn.content.trim()
-    ).slice(-8).map((turn) => ({ role: turn.role as "user" | "assistant", content: turn.content.slice(0, 4000) })));
+      (turn.role === "user" || turn.role === "assistant") && voiceContextFence.current.accepts(turn) && voiceContextFence.current.contextText(turn).trim()
+    ).slice(-8).map((turn) => ({ role: turn.role as "user" | "assistant", content: voiceContextFence.current.contextText(turn).slice(0, 4000) })));
     setChatHistory((current) => [...current, { id: makeId(), role: "user" as const, content: text }].slice(-40));
     setError(null);
     setSessionState("processing");
@@ -976,10 +996,9 @@ export default function App() {
     conversationPending.current = true;
     privateReplySessionRef.current = acousticSessionId ?? null;
     const excludeRetired = (turn: ChatTurn) => !replaced || (turn.id !== replaced.replyId && turn.id !== replaced.userId);
-    const history = (acousticSessionId
-      ? chatHistory.filter(turn => turn.acousticSessionId === acousticSessionId)
-      : visibleChatHistory).filter(turn => excludeRetired(turn) && turn.conversation && !turn.excludedFromContext && turn.role !== "tool" && turn.content.trim())
-      .slice(-8).map(turn => ({ role: turn.role as "user" | "assistant", content: turn.content.slice(0, 4000) }));
+    const history = pairedConversationHistory(chatHistory, acousticSessionId,
+      turn => excludeRetired(turn) && voiceContextFence.current.accepts(turn),
+      voiceContextFence.current.contextText);
     const replyId = makeId();
     const userId = makeId();
     waitingVoiceTurn.current = acousticSessionId && acousticCapture ? { sessionId: acousticSessionId, replyId, userId } : null;
@@ -991,8 +1010,8 @@ export default function App() {
     setAssistantHistory(history);
     setChatHistory(current => {
       const turns: ChatTurn[] = [...current.filter(excludeRetired),
-        { id: userId, role: "user", content: text, conversation: true, conversationReplyId: replyId, ...(acousticSessionId ? { acousticSessionId } : {}) },
-        { id: replyId, role: "assistant", content: "", source: "Ollama · yerel sohbet", conversation: true, conversationReplyId: replyId, ...(acousticSessionId ? { acousticSessionId } : {}) },
+        { id: userId, role: "user", content: text, conversation: true, conversationReplyId: replyId, ...(origin === "live" ? { voiceContext: "pending" as const } : {}), ...(acousticSessionId ? { acousticSessionId } : {}) },
+        { id: replyId, role: "assistant", content: "", source: "Ollama · yerel sohbet", conversation: true, conversationReplyId: replyId, ...(origin === "live" ? { voiceContext: "pending" as const } : {}), ...(acousticSessionId ? { acousticSessionId } : {}) },
       ];
       if (!acousticSessionId) return turns.slice(-40);
       // Private conversation must not evict ordinary written chat.
@@ -1434,7 +1453,7 @@ export default function App() {
     privateReplySessionRef.current = null;
     const title = hologramModelId === "toy-robot-v1" && toyDesign ? toyRobotTitle(toyDesign) : hologramTarget;
     const text = title + " — " + part + " bölümünü açıkla; araştırma kanıtı ile temsili geometrinin farkını belirt.";
-    setAssistantHistory(visibleChatHistory.filter(turn => (turn.role === "user" || turn.role === "assistant") && !turn.excludedFromContext && turn.content.trim()).slice(-8).map(turn => ({role: turn.role as "user" | "assistant", content: turn.content.slice(0, 4000)})));
+    setAssistantHistory(visibleChatHistory.filter(turn => (turn.role === "user" || turn.role === "assistant") && voiceContextFence.current.accepts(turn) && voiceContextFence.current.contextText(turn).trim()).slice(-8).map(turn => ({role: turn.role as "user" | "assistant", content: voiceContextFence.current.contextText(turn).slice(0, 4000)})));
     const replyId = makeId();
     activeReplyId.current = replyId;
     setChatHistory(current => [...current, {id: makeId(), role: "user" as const, content: part + " bölümünü incele"}, {id: replyId, role: "assistant" as const, content: "", source: "Ollama · araştırma bağlamı"}].slice(-40));
@@ -1823,6 +1842,6 @@ export default function App() {
         tools: <><StageCControlPanel /><ScheduleDraftPreview reminder={localReminder} /><LocalMailReview /><details><summary>Kurgusal e-posta örneği</summary><LocalReplyPreview /></details><LocalTaskPreview /><DuckingPreview /><LocalModelReadiness /><details><summary>Model yönlendirme örneği</summary><LocalRoutePreview /></details><LocalParallelResearch /><DeviceInventoryPreview /><LocalPluginManifest /><LocalPatchReview /><CapabilityWorkbench /></>,
       }} />
     </div>
-    <AuraJarvisBridge conversationOnly={conversationOnly} directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} stopSessionSpeech={(sessionId) => fullDuplex.interrupt(false, sessionId)} sessionActive={fullDuplex.active} speechSessionId={fullDuplex.sessionId} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} replyProbe={validReplyProbe} onReplyTiming={handleReplyTiming} onVoiceLimit={handleVoiceLimit} />
+    <AuraJarvisBridge conversationOnly={conversationOnly} directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} replyIdentity={activeReplyId.current} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} stopSessionSpeech={(sessionId) => fullDuplex.interrupt(false, sessionId)} sessionActive={fullDuplex.active} speechSessionId={fullDuplex.sessionId} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} replyProbe={validReplyProbe} onReplyTiming={handleReplyTiming} onVoiceLimit={handleVoiceLimit} onVoiceIncomplete={handleVoiceIncomplete} onVoiceContextReady={handleVoiceContextReady} />
   </>;
 }

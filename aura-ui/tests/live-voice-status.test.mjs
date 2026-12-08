@@ -69,3 +69,85 @@ test("local worker readiness is neither audible proof nor permission to start an
   assert.match(describeLocalPiperContinuity(snapshot("unconfirmed", "provider_busy", null)), /meşgul olduğu için/);
   assert.match(describeLocalPiperContinuity(snapshot("__proto__")), /doğrulanamadı/);
 });
+
+test("only a scoped, exact committed voice terminal can finish ahead of EOF", async t => {
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: "custom" });
+  t.after(() => server.close());
+  const api = await server.ssrLoadModule("/src/api/client.ts");
+  const fetchBefore = globalThis.fetch;
+  t.after(() => { globalThis.fetch = fetchBefore; });
+  const encoder = new TextEncoder();
+  const delta = JSON.stringify({ delta: "Evet." }) + "\n";
+  const terminal = { done: true, finish_reason: "stop", model: "fixture", voice_terminal: 1 };
+  const makeReply = (row, tail = "\n") => delta + JSON.stringify(row) + tail;
+  let readCount = 0;
+  let cancels = 0;
+  let advertised;
+  function respond(raw, eof = false) {
+    globalThis.fetch = async (_, options) => {
+      advertised = options.headers["X-AURA-Voice-Terminal"];
+      return new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode(raw));
+          if (eof) controller.close();
+        },
+        pull() { readCount++; },
+        cancel() { cancels++; },
+      }));
+    };
+  }
+  const collected = [];
+  respond(makeReply(terminal));
+  const signal = AbortSignal.timeout(1500);
+  // Race independently of the mocked fetch: a missing cancel must fail the test,
+  // not leave a pending ReadableStream that prevents the assertion from running.
+  const got = await Promise.race([
+    api.streamAssistantResponse("Merhaba", null, text => collected.push(text), signal, [], true, true),
+    new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true })),
+  ]);
+  assert.equal(advertised, "1");
+  assert.deepEqual(got, { model: "fixture", finish_reason: "stop" });
+  assert.deepEqual(collected, ["Evet."]);
+  assert.equal(cancels, 1);
+
+  respond(makeReply({ ...terminal, finish_reason: "length" }));
+  assert.equal((await api.streamAssistantResponse("Merhaba", null, () => {}, undefined, [], true, true)).finish_reason, "length");
+
+  const malformed = [
+    makeReply(terminal, "\n{\"delta\":\"fazladan\"}\n"),
+    makeReply(terminal, "\n{\"half"),
+    makeReply({ ...terminal, voice_terminal: "1" }),
+    makeReply({ ...terminal, voice_terminal: 2 }),
+    makeReply({ ...terminal, done: "true" }),
+    makeReply({ ...terminal, finish_reason: "load" }),
+    makeReply({ ...terminal, model: "" }),
+    makeReply({ ...terminal, delta: "Karışık." }),
+    makeReply({ ...terminal, unexpected: 1 }),
+    makeReply(terminal, ""),
+    JSON.stringify(terminal) + "\n",
+  ];
+  for (const raw of malformed) {
+    respond(raw, true);
+    await assert.rejects(api.streamAssistantResponse("Merhaba", null, () => {}, undefined, [], true, true), /sesli model akışı geçersiz/);
+  }
+  for (const [conversationOnly, live, suffix] of [[true, true, undefined], [true, false, undefined], [false, false, undefined]]) {
+    let finish;
+    globalThis.fetch = async (_, options) => {
+      assert.equal(options.headers["X-AURA-Voice-Terminal"], conversationOnly && live ? "1" : suffix);
+      return new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode(makeReply({ done: true, finish_reason: "stop", model: "legacy" })));
+          finish = () => controller.close();
+        },
+      }));
+    };
+    let settled = false;
+    const pending = api.streamAssistantResponse("Merhaba", null, () => {}, undefined, [], conversationOnly, live)
+      .then(reply => { settled = true; return reply; });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(settled, false, "legacy/written contract still waits for EOF");
+    finish();
+    assert.equal((await pending).model, "legacy");
+  }
+  assert.ok(readCount > 0);
+});

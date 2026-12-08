@@ -31,5 +31,5 @@ test("production browser includes the request ID before POST and checks it befor
   assert.match(source, /if \(result\?\.speech_request_id !== requestId\) \{\s*revoke\(\)/);
   assert.match(source, /function revoke\(\) \{\s*speechRequests\.current\.revoke\(requestId\);\s*speechSchedules\.current\.delete\(requestId\)/);
   assert.match(source, /const requestId = data\.speech_request_id;\s*if \(typeof requestId !== "string" \|\| !speechRequests\.current\.consume\(requestId, performance\.now\(\)\)\) return;[\s\S]*?decodeBase64\(encoded, mimeType\)/);
-  assert.match(source, /playbackEpoch\.current \+= 1;\s*speechRequests\.current\.clear\(\)/);
+  assert.match(source, /playbackEpoch\.current \+= 1;\s*replyContextClaims\.current\.clear\(reason\);\s*speechRequests\.current\.clear\(\)/);
 });

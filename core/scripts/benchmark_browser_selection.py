@@ -11,6 +11,11 @@ import subprocess
 from threading import Thread
 
 
+# Import/bootstrap happens before any timed recognition turn. Keep a separate
+# allowance for a cold, loaded CI host without loosening per-turn selection.
+_STARTUP_SECONDS = 6.0
+_SELECTION_SECONDS = 2.0
+
 class BrowserSelectionError(Exception):
     pass
 
@@ -47,11 +52,11 @@ def exact_browser_selector():
     reader = Thread(target=read_rows, daemon=True)
     reader.start()
 
-    def read_reply():
+    def read_reply(timeout, timeout_message):
         try:
-            row = replies.get(timeout=2)
+            row = replies.get(timeout=timeout)
         except Empty as exc:
-            raise BrowserSelectionError("Yerel tarayıcı seçicisi zamanında yanıt vermedi.") from exc
+            raise BrowserSelectionError(timeout_message) from exc
         if not isinstance(row, dict):
             raise BrowserSelectionError("Kesin tarayıcı seçicisi hazır değil veya kapandı.")
         return row
@@ -64,13 +69,17 @@ def exact_browser_selector():
             process.stdin.flush()
         except OSError as exc:
             raise BrowserSelectionError("Yerel tarayıcı seçicisi kapandı.") from exc
-        value = read_reply().get("selected")
+        value = read_reply(
+            _SELECTION_SECONDS, "Yerel tarayıcı seçicisi zamanında yanıt vermedi.",
+        ).get("selected")
         if not isinstance(value, str) or len(value) > 420:
             raise BrowserSelectionError("Yerel tarayıcı seçicisinin yanıtı geçersiz.")
         return value
 
     try:
-        if read_reply() != {"protocol": 1}:
+        if read_reply(
+            _STARTUP_SECONDS, "Yerel tarayıcı seçicisi zamanında başlatılamadı; ses isteği gönderilmedi.",
+        ) != {"protocol": 1}:
             raise BrowserSelectionError("Yerel tarayıcı seçicisi sürümü eşleşmedi.")
         yield select
     finally:

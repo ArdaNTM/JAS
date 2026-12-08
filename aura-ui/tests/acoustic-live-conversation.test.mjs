@@ -175,7 +175,15 @@ test("acoustic text stays out of rendered history, subtitles and unrelated turn 
     const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
     assert.match(app, /<ChatTranscript turns=\{visibleChatHistory\}/);
     assert.match(app, /latestReply = \[\.\.\.visibleChatHistory\]/);
-    assert.match(app, /chatHistory\.filter\(turn => turn\.acousticSessionId === acousticSessionId\)\s*:\s*visibleChatHistory/);
+    assert.match(app, /pairedConversationHistory\(chatHistory, acousticSessionId,/);
+    const projection = await server.ssrLoadModule("/src/voice/replyContextClaims.ts");
+    const privateRows = [
+      { id:"x", role:"user", content:"Özel soru.", acousticSessionId:"s1", conversation:true, conversationReplyId:"y" },
+      { id:"y", role:"assistant", content:"Özel yanıt.", acousticSessionId:"s1", conversation:true, conversationReplyId:"y" },
+    ];
+    assert.deepEqual(projection.pairedConversationHistory(privateRows, "s2", () => true), []);
+    assert.deepEqual(projection.pairedConversationHistory(privateRows, undefined, () => true), []);
+    assert.deepEqual(projection.pairedConversationHistory(privateRows, "s1", () => true).map(row => row.content), ["Özel soru.", "Özel yanıt."]);
     assert.match(app, /!turn\.acousticSessionId \|\| turn\.acousticSessionId === id/);
     assert.doesNotMatch(app, /setAssistantHistory\(chatHistory\.filter/);
   } finally { await server.close(); }

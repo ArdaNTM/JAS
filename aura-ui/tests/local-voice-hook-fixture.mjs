@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+// Node's EventTarget-compatible runtimes provide CustomEvent for the scoped cut.
+
 import * as acousticPcmTransport from "../src/voice/acousticPcmTransport.ts";
 import { voiceComposerShortcut } from "../src/voice/voiceComposerShortcut.ts";
 import { transcriptWake } from "../src/voice/transcriptWake.ts";
 import * as headsetConversation from "../src/voice/headsetConversation.ts";
 import { createReplyAudioDelivery } from "../src/voice/replyAudioDelivery.ts";
+import { createReplyContextClaims } from "../src/voice/replyContextClaims.ts";
 import { createSpeechRequestTracker } from "../src/voice/speechRequestTracker.ts";
 import { awaitLocalReplyAcknowledgement } from "../src/voice/localReplyDispatch.ts";
 import { hasLocalTurnEnd, readLocalVoiceTurn } from "../src/voice/localVoiceTurnAcceptance.ts";
@@ -90,6 +93,7 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
   const modules = {
     "./acousticPcmTransport": acousticPcmTransport,
     "./replyAudioDelivery": { createReplyAudioDelivery },
+    "./replyContextClaims": { createReplyContextClaims },
     "./headsetConversation": headsetConversation, "./transcriptWake": { transcriptWake }, "./voiceComposerShortcut": { voiceComposerShortcut }, react, "./localReplyDispatch": { awaitLocalReplyAcknowledgement }, "./speechRequestTracker": { createSpeechRequestTracker }, "./voiceOutputGate": { createVoiceOutputGate },
     "./conversationCaptureTiming": { conversationCaptureTiming }, "./localVoiceTurnAcceptance": { hasLocalTurnEnd, readLocalVoiceTurn }, "./audioSpectrum": { createSpectrumPublisher: () => () => {} }, "./orderedAudioPlayback": { OrderedAudioPlayback },
     "../api/client": { getVoiceReadiness: async () => { const wait = pendingReadiness; pendingReadiness = undefined; await wait?.promise; return readiness; } },

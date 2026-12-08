@@ -74,9 +74,9 @@ test("unavailable local model is reported in Turkish without changing degraded c
   const bridge = readFileSync(new URL("../src/AuraJarvisBridge.tsx", import.meta.url), "utf8");
   const controller = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
   assert.doesNotMatch(bridge + controller, /LLM OFFLINE \/ DEGRADED/);
-  assert.match(bridge, /if \(result\.degraded\)[\s\S]*?onStatus\?\.\("error", "Yerel dil modeli kullanılamıyor\.", true\);/);
+  assert.match(bridge, /if \(result\.degraded\)[\s\S]*?publishStatus\("error", "Yerel dil modeli kullanılamıyor\.", true\);/);
   assert.match(bridge, /degraded \? "Yerel dil modeli kullanılamıyor\."/);
-  assert.match(bridge, /onStatus\?\.\("error", message, degraded\)/);
+  assert.match(bridge, /publishStatus\("error", message, degraded\)/);
   assert.equal((controller.match(/if \(reply\.degraded\) throw new Error\("Yerel dil modeli kullanılamıyor\."\)/g) ?? []).length, 2);
 });
 

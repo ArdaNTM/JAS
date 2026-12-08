@@ -77,6 +77,13 @@ class StubProvider:
                     terminal = b'{"done":true,"done_reason":"length","load_duration":77000000}'
                 yield terminal + b"\n"
                 return
+            elif mode in ("Açık bağlantı", "Bilinmeyen bitiş"):
+                yield self.line("Evet.")
+                if mode == "Bilinmeyen bitiş":
+                    yield b'{"done":true,"done_reason":"load"}\n'
+                    return
+                yield self.line(done=True)
+                await asyncio.Event().wait()
             elif mode == "Boş bitti":
                 yield self.line(" ")
                 yield self.line(done=True)
@@ -321,5 +328,43 @@ def test_local_runtime_reported_load_prompt_and_generation_are_optional_aggregat
             assert final["outcomes"]["token_limit"] == 1 and final["outcomes"]["provider_error"] == 0
             assert final["completed_provider_to_cleanup"]["samples"] == 2
             assert "private metadata" not in json.dumps(final)
+
+    asyncio.run(verify())
+
+
+def test_negotiated_native_terminal_honors_scope_and_releases_provider_after_reader_disconnect(monkeypatch):
+    monkeypatch.setenv("AURA_CHAT_MEMORY_ENABLED", "0")
+
+    async def verify():
+        provider = StubProvider()
+        async with AsyncExitStack() as stack:
+            client = await fixture(stack, provider)
+            headers = dict(HEADERS, **{"X-AURA-Voice-Terminal": "1"})
+            async with client.stream("POST", STREAM, headers=headers,
+                                     json=request_body("Açık bağlantı")) as response:
+                assert response.status_code == 200
+                lines = response.aiter_lines()
+                assert json.loads(await anext(lines)) == {"delta": "Evet."}
+                assert json.loads(await anext(lines)) == {
+                    "done": True, "finish_reason": "stop", "model": "fixture", "voice_terminal": 1,
+                }
+            assert await asyncio.wait_for(provider.closed.get(), 2) == "Açık bağlantı"
+            outcome = await wait_stats(client, lambda sample: not sample["active"])
+            assert outcome["outcomes"]["complete"] == 1
+            assert outcome["outcomes"]["disconnected"] == 0
+
+            for header, native in (("9", True), ("1", False), ("", True)):
+                response = await client.post(STREAM, headers=dict(HEADERS, **{"X-AURA-Voice-Terminal": header}),
+                                             json=request_body("Eski sözleşme", live=native))
+                assert response.status_code == 200
+                assert "voice_terminal" not in response.text
+
+            for text, expected in (("Sınırda kesildi", "length"), ("Bilinmeyen bitiş", "invalid_model_stream")):
+                response = await client.post(STREAM, headers=headers, json=request_body(text))
+                terminal = json.loads(response.text.splitlines()[-1])
+                if expected == "length":
+                    assert terminal["voice_terminal"] == 1 and terminal["finish_reason"] == "length"
+                else:
+                    assert terminal["error"] == expected and "voice_terminal" not in terminal
 
     asyncio.run(verify())
