@@ -22,6 +22,7 @@ async function verify(negotiated, mode="interrupt") {
   const testAudioDelivery = mode === "delivery";
   const testVoiceLimit = mode === "limit";
   const testContext = mode === "context";
+  const testWarmOutput = mode === "warm";
   const browser = await chromium.launch({ executablePath: AURA_TEST_CHROMIUM, headless: true,
     args: ["--no-sandbox", "--disable-background-networking", "--mute-audio"] });
   let context;
@@ -61,10 +62,11 @@ async function verify(negotiated, mode="interrupt") {
       base = new URL(`http://127.0.0.1:${proxy.address().port}/`);
     }
     context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
-    await installSyntheticAcousticCapture(context);
+    await installSyntheticAcousticCapture(context,{holdOutputResume:testWarmOutput});
     const page = await context.newPage();
     page.setDefaultTimeout(6000);
     const errors = [], pcm = [], speeches = [], cuts = [], responseTurns = [], contexts = [], external = [];
+    let newSessionObservedWarm = false;
     let session;
     page.on("pageerror", error => errors.push(error.message));
     page.on("dialog", dialog => { assert.match(dialog.message(), /Kulaklıkla kullan/); void dialog.accept(); });
@@ -87,6 +89,14 @@ async function verify(negotiated, mode="interrupt") {
         const request = req.postDataJSON();
         assert.equal(request.confirmed, true);
         assert.equal(request.acoustic_chat, true);
+        if (testWarmOutput) {
+          const state = await page.evaluate(() => ({
+            outputs:window.__voice.outputContexts, resumes:window.__voice.outputResumes,
+            captures:window.__voice.captures, sources:window.__voice.sources,
+          }));
+          assert.deepEqual(state,{outputs:1,resumes:1,captures:0,sources:0});
+          newSessionObservedWarm = true;
+        }
         session = request.session_id;
         return route.fulfill({ json: { session_id:session, state:"listening", acoustic_chat:true,
           ...(negotiated ? { targeted_interrupt:true } : {}) } });
@@ -177,9 +187,41 @@ async function verify(negotiated, mode="interrupt") {
     await page.getByRole("button", { name:"Sesli sohbet", exact:true }).click();
     assert.equal(await page.evaluate(() => window.__voice.captures), 0);
     await page.getByRole("button", { name:"Yerel ses hazırlığını kontrol et", exact:true }).click();
+    if (testWarmOutput) assert.equal(await page.evaluate(() => window.__voice.outputContexts),0);
     await page.getByRole("button", { name:"Hey AURA ile Türkçe sohbet başlat", exact:true }).click();
     await page.waitForFunction(() => window.__voice.frames.length === 1);
     const cutButton = page.getByRole("button", { name:"Kes ve dinle", exact:true }).last();
+    if (testWarmOutput) {
+      assert.equal(newSessionObservedWarm,true,"output preparation starts from confirmed gesture before Core admission");
+      assert.equal(await page.evaluate(() => window.__voice.captures),1,"capture does not await suspended output");
+      await turn("İlk yanıt için hazır mısın?");
+      await wait(() => speeches.length===1,"first speech acknowledged");
+      await ready(speeches[0],"YQ==");
+      const counts=() => page.evaluate(() => [
+        window.__voice.outputContexts,window.__voice.outputResumes,window.__voice.outputDecodes,
+        window.__voice.sources,window.__voice.outputCloses,
+      ]);
+      await delay(120);
+      assert.deepEqual(await counts(),[1,1,0,0,0],"the actual first reply joins exactly one suspended output");
+      await page.evaluate(() => window.__voice.releaseOutputResume());
+      await page.waitForFunction(() => window.__voice.sources===1);
+      assert.deepEqual(await counts(),[1,1,1,1,0]);
+      await page.evaluate(() => window.__voice.outputs.at(-1).onended());
+      await delay(500); // End of acoustic echo exclusion before a new wake.
+      await turn("İkinci yanıtı da söyle.");
+      await wait(() => speeches.length===2,"second speech acknowledged");
+      await ready(speeches[1],"Yg==");
+      await page.waitForFunction(() => window.__voice.sources===2);
+      assert.deepEqual(await counts(),[1,1,2,2,0]);
+      const stopMic = page.getByRole("button",{name:"Mikrofonu kapat",exact:true});
+      await stopMic.last().click();
+      await page.waitForFunction(() => window.__voice.outputCloses===1);
+      assert.deepEqual(await counts(),[1,1,2,2,1]);
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(external,[]);
+      console.log("PASS acoustic output prewarm: one gesture resume, no capture stall, first and second audio use it, stop closes.");
+      return;
+    }
     if (testCommitted) {
       await turn("Kısa yanıt verir misin?");
       await wait(() => typeof held === "function", "actual HTTP fixture is holding the terminal");
@@ -441,6 +483,8 @@ async function verify(negotiated, mode="interrupt") {
 
 if (process.argv.includes("--context-only")) {
   await verify(true, "context");
+} else if (process.argv.includes("--warm-only")) {
+  await verify(true, "warm");
 } else if (process.argv.includes("--brief-only")) {
   await verify(true, "brief");
 } else if (process.argv.includes("--committed-only")) {
@@ -452,5 +496,6 @@ if (process.argv.includes("--context-only")) {
   await verify(true, "limit");
   await verify(true, "committed");
   await verify(true, "brief");
+  await verify(true, "warm");
   await verify(true, "context");
 }

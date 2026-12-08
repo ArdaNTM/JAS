@@ -126,7 +126,9 @@ func inspect_iris(node: Node3D, expected: bool) -> bool:
         if extras.get("aura_portrait_part")!="iris" or extras.get("aura_iris_detail")!="radial-pigment-1":continue
         var side:=str(extras.get("aura_face_side",""))
         if (not expected or not side in ["L","R"] or sides.has(side) or not item.skin or
-            not item.mesh or item.mesh.get_surface_count()!=1 or item.get_blend_shape_count()!=1):
+            not item.mesh or item.mesh.get_surface_count()!=1
+            or item.get_blend_shape_count()!=(3 if extras.get("aura_eye_gaze")=="yatay-bakis-1" else 1)
+            or item.mesh.get_blend_shape_name(0)!="Göz kapama"):
             return false
         var material:=item.mesh.surface_get_material(0) as BaseMaterial3D
         if not material or absf(material.roughness-.36)>.002:

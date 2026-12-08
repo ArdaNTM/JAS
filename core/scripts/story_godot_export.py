@@ -270,6 +270,16 @@ def read_package(folder):
                     checked["iris_detail"]=True
                 else:
                     require(not iris_nodes and "aura_iris_detail" not in rigs[0],"Seçilmemiş karaktere ayrıntılı iris eklenmiş.")
+                from story_character_gaze import has_gaze, inspect_gaze
+                if "local_eye_gaze" in row:
+                    from story_dialogue_glb import chunks
+                    try:
+                        _, gaze_binary = chunks(raw)
+                        checked["eye_gaze"] = inspect_gaze(doc, gaze_binary, nodes, rigs[0], row["local_eye_gaze"])
+                    except (ValueError,TypeError,KeyError,IndexError) as error:
+                        fail("Bakış hedefleri doğrulanamadı: "+str(error))
+                else:
+                    require(not has_gaze(doc), "Seçilmemiş karaktere bakış denetimi eklenmiş.")
                 checked.update(bones=bones, clips=clips)
                 result["characters"].append(checked)
             else:

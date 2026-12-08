@@ -89,7 +89,11 @@ def inspect_portable_iris(doc,data,node):
     get=lambda rows,i:rows[i] if type(i) is int and 0<=i<len(rows) else {}
     mesh=get(nodes,node.get("mesh"))
     primitives=mesh.get("primitives",[])
-    if len(primitives)!=1 or node.get("skin")!=0 or mesh.get("extras",{}).get("targetNames")!=["Göz kapama"]:
+    from story_character_gaze import GAZE_PROFILE, GAZE_TARGETS
+    expected_targets=["Göz kapama"]
+    if node.get("extras",{}).get("aura_eye_gaze")==GAZE_PROFILE:
+        expected_targets.extend(name for name,_ in GAZE_TARGETS)
+    if len(primitives)!=1 or node.get("skin")!=0 or mesh.get("extras",{}).get("targetNames")!=expected_targets:
         raise ValueError("Ayrıntılı iris mevcut kırpma ve baş iskeletine bağlı olmalı.")
     primitive=primitives[0]
     attributes=primitive.get("attributes",{})

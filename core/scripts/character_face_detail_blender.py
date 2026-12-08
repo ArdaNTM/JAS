@@ -149,11 +149,12 @@ def linked_neck(height, skin, create):
 
 
 class Details:
-    def __init__(self, build, sphere, unit, front, material, skin, hair, tone, traits, recipe=None, dialogue=False, iris_craft_id=None):
+    def __init__(self, build, sphere, unit, front, material, skin, hair, tone, traits, recipe=None, dialogue=False, iris_craft_id=None, eye_gaze=False):
         self.build,self.sphere,self.unit,self.front=build,sphere,unit,front
         self.skin,self.tone,self.traits,self.recipe=skin,tone,traits,recipe
         self.dialogue=dialogue
         self.iris_craft_id=iris_craft_id
+        self.eye_gaze=eye_gaze
         clay=tuple(skin.diffuse_color);strand=tuple(hair.diffuse_color)
         def shade(label,color,rough):
             item=material(label,color)
@@ -188,6 +189,13 @@ class Details:
             item.shape_key_add(name="Temel")
             layer=item.shape_key_add(name=title)
             for i,p in enumerate(points):layer.data[i].co=self.unit(*change(p))
+        if self.eye_gaze and part in ("iris-edge","iris","pupil","eye-glint"):
+            from story_character_gaze import GAZE_PROFILE, GAZE_TARGETS
+            item["aura_eye_gaze"]=GAZE_PROFILE
+            for title, direction in GAZE_TARGETS:
+                layer=item.shape_key_add(name=title)
+                for i,(x,y,z) in enumerate(points):
+                    layer.data[i].co=self.unit(x+.0032*direction,y,z)
         return item
 
     def eyes(self, side, sign, center, width):

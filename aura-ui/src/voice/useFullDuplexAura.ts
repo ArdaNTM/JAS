@@ -145,6 +145,11 @@ export function useFullDuplexAura(
   const acousticCutEpoch = useRef(0);
   const playerRef = useRef<HTMLAudioElement | null>(null);
   const orderedPlaybackRef = useRef<OrderedAudioPlayback | null>(null);
+  const retireOrderedPlayback = useCallback(() => {
+    const player = orderedPlaybackRef.current;
+    orderedPlaybackRef.current = null;
+    void player?.close().catch(() => undefined);
+  }, []);
   const onTranscriptRef = useRef(onTranscript);
   const openAddressedComposerRef = useRef(onOpenAddressedComposer);
   const onSpeechStateRef = useRef(onSpeechState);
@@ -491,6 +496,7 @@ export function useFullDuplexAura(
     }
     let stream: MediaStream | null = null;
     let openingContext: AudioContext | null = null;
+    let openingOutput: OrderedAudioPlayback | null = null;
     let coreAcknowledged = false;
     function closeProvisionalSession() {
       const id = createdSessionId;
@@ -505,6 +511,9 @@ export function useFullDuplexAura(
       stream = null;
       void openingContext?.close().catch(() => undefined);
       openingContext = null;
+      const player = openingOutput;
+      openingOutput = null;
+      void player?.close().catch(() => undefined);
       if (coreAcknowledged) closeProvisionalSession();
     } };
     const isStarting = () => startingRef.current === attempt;
@@ -514,6 +523,15 @@ export function useFullDuplexAura(
     try {
       if (acousticConversation && (!voiceEventsReady.current || !outputGate.current.enabled())) {
         throw new LocalVoiceStartError("Akustik sohbet için yerel ses bağlantısı ve yanıt sesi açık olmalı.");
+      }
+      if (acousticConversation) {
+        if (!isHeadsetLoopback(window.location.href, API_BASE)) {
+          throw new LocalVoiceStartError("Mikrofon akışı yalnızca AURA’nın bu cihazdaki adresinde açılabilir.");
+        }
+        // One silent output context, owned by this explicit confirmed
+        // attempt only. Never delay readiness or the input permission on it.
+        openingOutput = new OrderedAudioPlayback();
+        void openingOutput.prepare().catch(() => undefined);
       }
       if (confirmedHeadset && (!autoConversation || wakeMode !== false || !isHeadsetLoopback(window.location.href, API_BASE))) {
         throw new LocalVoiceStartError("Kulaklıkla araya girme yalnızca karşılıklı yerel sohbette kullanılabilir.");
@@ -729,6 +747,11 @@ export function useFullDuplexAura(
         };
       }
 
+      if (openingOutput) {
+        retireOrderedPlayback();
+        orderedPlaybackRef.current = openingOutput;
+        openingOutput = null;
+      }
       sessionIdRef.current = id;
       scopedCutSession.current = acousticConversation && acknowledged.targeted_interrupt === true ? id : null;
       pcmModeRef.current = pcmMode;
@@ -955,7 +978,7 @@ export function useFullDuplexAura(
         setStarting(false);
       }
     }
-  }, [interrupt]);
+  }, [interrupt, retireOrderedPlayback]);
 
   const stop = useCallback(async () => {
     const opening = startingRef.current;
@@ -1008,6 +1031,7 @@ export function useFullDuplexAura(
     scopedCutSession.current = null;
     locallyAppliedInterrupts.current.clear();
     stopPlayer(); // Invalidate queued audio before awaiting microphone-context cleanup.
+    retireOrderedPlayback();
     const retiredContext = audioContextRef.current;
     audioContextRef.current = null;
     setSessionId(null);
@@ -1028,7 +1052,7 @@ export function useFullDuplexAura(
         // Local resources are already released even if shutdown notification fails.
       }
     }
-  }, [stopPlayer]);
+  }, [stopPlayer, retireOrderedPlayback]);
   stopCurrentRef.current = stop;
 
   const runGovernedGoal = useCallback(async (goal: string) => {
@@ -1156,12 +1180,13 @@ export function useFullDuplexAura(
     stream?.getTracks().forEach((track) => track.stop());
     void context?.close().catch(() => undefined);
     stopPlayer();
+    retireOrderedPlayback();
     if (id) {
       void fetch(`${API_BASE}/api/speech/sessions/${encodeURIComponent(id)}`, {
         method: "DELETE", credentials: "same-origin",
       }).catch(() => undefined);
     }
-  }, [stopPlayer]);
+  }, [stopPlayer, retireOrderedPlayback]);
 
   return {
     active, busy, conversationActive, starting, eventConnected, message, notices, sessionId, speaking, amplitudeRef, wakeDetected, transcriptWakeActive, operationalNotice,

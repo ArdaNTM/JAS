@@ -323,3 +323,86 @@ test("only accepted acoustic finals and exact scheduled speech tickets carry loc
     assert.equal(schedules, 1, "late schedule cannot cross mute/close");
   } finally { ui.dispose(); }
 });
+
+test("explicit acoustic opening starts a silent output preparation before Core or microphone and transfers only its own player", async () => {
+  const ui = mountVoice({ sherpa: true, acousticConversation: true, echoCancellation: true });
+  try {
+    assert.equal(ui.players.length,0);
+    await ui.render().startAcousticConversation(); // No event link, obtains no output context.
+    assert.equal(ui.players.length,0);
+    ui.stream.onopen();
+    const warmed = ui.holdOutput();
+    const health = ui.holdReadiness();
+    const opening = ui.render().startAcousticConversation();
+    const player = ui.players[0];
+    assert.equal(player.prepares,1);
+    assert.deepEqual(ui.capture(),[0,0,0]);
+    assert.equal(ui.buffers.length,0);
+    assert.ok(!ui.requests.some(row=>row.path==="/api/speech/sessions"));
+    health.resolve();
+    await opening; // Pending preparation must not hold readiness, ACK, or capture.
+    assert.equal(ui.render().active,true);
+    assert.deepEqual(ui.capture(),[1,0,0]);
+    assert.equal(player.closes,0);
+    warmed.resolve();
+    assert.equal(await ui.render().speak("Hazır."),true);
+    ui.event(ui.speaks()[0].body);
+    assert.equal(ui.buffers[0].player,player);
+    assert.equal(ui.players.length,1);
+    await ui.render().interruptAndListen();
+    assert.equal(player.closes,0,"barge-in keeps the confirmed context");
+    await ui.render().stop();
+    assert.equal(player.closes,1,"stopping retires output as well as capture");
+  } finally { ui.dispose(); }
+});
+
+test("cancel, refusal, mute and event disconnect retire only the provisional acoustic output", async () => {
+  for (const reason of ["cancel","refused","mute","events","unmount"]) {
+    const ui = mountVoice({ sherpa:true, acousticConversation:true, echoCancellation:true,
+      acousticAcknowledged:reason!=="refused" });
+    let disposed = false;
+    try {
+      ui.stream.onopen();
+      const quiet = ui.holdOutput();
+      const delayed = ui.holdStartPost();
+      const opening = ui.render().startAcousticConversation();
+      const player = ui.players[0];
+      assert.equal(player.prepares,1);
+      await flush();
+      switch (reason) {
+        case "cancel": await ui.render().stop(); break;
+        case "mute": ui.render().setOutputEnabled(false); break;
+        case "events": ui.stream.onerror(); break;
+        case "unmount": ui.dispose(); disposed = true; break;
+      }
+      delayed.resolve();
+      await opening;
+      assert.equal(player.closes,1,reason);
+      quiet.reject(Error("late output startup failure"));
+      await flush();
+      assert.equal(ui.render().active,false,reason);
+      assert.deepEqual(ui.capture(),[0,0,0],reason);
+      assert.equal(ui.buffers.length,0,reason);
+      if (reason==="cancel") {
+        await ui.render().startAcousticConversation();
+        assert.equal(ui.render().active,true);
+        assert.equal(ui.players[1].prepares,1);
+        assert.equal(ui.players[1].closes,0);
+        await ui.render().stop();
+        assert.equal(ui.players[1].closes,1);
+      }
+    } finally { if(!disposed)ui.dispose(); }
+  }
+});
+
+test("ordinary PCM transcription session never proactively prepares reply output", async () => {
+  const ui = mountVoice({ sherpa:true });
+  try {
+    ui.stream.onopen();
+    await ui.render().start("sherpa");
+    assert.equal(ui.render().active,true);
+    assert.equal(ui.players.length,0);
+    assert.deepEqual(ui.capture(),[1,0,0]);
+    await ui.render().stop();
+  } finally { ui.dispose(); }
+});

@@ -11,5 +11,5 @@
 .aura-portrait-digests dd{margin:0 0 .45rem;font-family:monospace;overflow-wrap:anywhere;user-select:all}
 .aura-portrait .aura-portrait-iris-choice{display:flex;align-items:flex-start;gap:.45rem}
 .aura-portrait-iris-choice input{width:1rem;height:1rem;flex:none}
-#aura-detailed-iris-help,.aura-portrait-native-options p{font-size:.77rem;line-height:1.55}
+#aura-detailed-iris-help,#aura-gaze-help,.aura-portrait-native-options p{font-size:.77rem;line-height:1.55}
 .aura-portrait-native-options textarea{width:100%;min-width:0;box-sizing:border-box;resize:vertical;overflow-wrap:anywhere;background:#18272e;color:#eef8f7;border:1px solid #527b82;border-radius:.35rem;padding:.4rem;font-family:monospace}

@@ -378,6 +378,7 @@ export default function App() {
   const composerCloseRef = useRef<HTMLButtonElement>(null);
   const composerOpenerRef = useRef<HTMLElement | null>(null);
   const composerFocusRequested = useRef(false);
+  const composerReturnFocusRequested = useRef(false);
   function openComposer() {
     revealComposer(false);
   }
@@ -392,19 +393,31 @@ export default function App() {
       (commandInputRef.current?.disabled ? composerCloseRef.current : commandInputRef.current)?.focus();
     }
   }
+  function openComposerAtMode(mode: "chat" | "task") {
+    revealComposer(composerMode !== mode || mainView !== "hud");
+    setComposerMode(mode);
+  }
   function openComposerFrom(opener: HTMLElement | null) {
     openComposer();
     if (!composerOpen && opener) composerOpenerRef.current = opener;
   }
   function closeComposer() {
+    composerFocusRequested.current = false;
+    composerReturnFocusRequested.current = true;
     setComposerOpen(false);
-    const opener = composerOpenerRef.current;
-    const fallback = composerToggleRef.current;
-    // A vanished or obscured origin falls back to the persistent writing arrow.
-    if (opener?.isConnected && opener.getClientRects().length > 0) opener.focus();
-    if (!opener || document.activeElement !== opener) fallback?.focus();
-    composerOpenerRef.current = null;
   }
+  useLayoutEffect(() => {
+    if (composerOpen || !composerReturnFocusRequested.current) return;
+    composerReturnFocusRequested.current = false;
+    const opener = composerOpenerRef.current;
+    composerOpenerRef.current = null;
+    // The collapse changes both layout and scroll bounds. Re-evaluate only
+    // afterwards, and reveal the new focus if the magnified viewport clips it.
+    restoreAstralDisclosureFocus(opener, "center-clipped");
+    if (!opener || document.activeElement !== opener) {
+      restoreAstralDisclosureFocus(composerToggleRef.current, "center-clipped");
+    }
+  }, [composerOpen]);
   useLayoutEffect(() => {
     if (!composerOpen || !composerFocusRequested.current) return;
     composerFocusRequested.current = false;
@@ -423,8 +436,7 @@ export default function App() {
       setCommand(candidate);
       setVoiceTaskDraft(false);
     }
-    revealComposer(composerMode !== "task" || mainView !== "hud");
-    setComposerMode("task");
+    openComposerAtMode("task");
     setMainView("hud");
   }
 
@@ -531,8 +543,7 @@ export default function App() {
     },
     () => {
       if (drawer || blocked || mainView !== "hud" || voiceReview) return false;
-      setComposerMode("chat");
-      openComposer();
+      openComposerAtMode("chat");
       return true;
     },
   );
@@ -1384,10 +1395,11 @@ export default function App() {
     if (next === null) return false;
     if (destination === "chat") setChatDraft(next);
     else { setCommand(next); setVoiceTaskDraft(true); }
-    setComposerMode(destination);
     if (!keepReview) {
       setVoiceReview(null);
-      openComposer();
+      openComposerAtMode(destination);
+    } else {
+      setComposerMode(destination);
     }
     return true;
   }
