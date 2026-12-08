@@ -1,4 +1,5 @@
 import type { AstralSignalMode } from "./astralSignals";
+import { ASTRAL_BAND_FLOOR } from "./astralLiveBands.ts";
 
 const TAU = Math.PI * 2;
 const NORTH = -Math.PI / 2;
@@ -94,8 +95,8 @@ export function drawAstralDial(ctx: CanvasRenderingContext2D, frame: DialFrame) 
       ctx.lineWidth = 1.15;
       ctx.beginPath();
       for (let i = 0; i < 32; i++) {
-        const sample = Math.max(0, Math.min(1, spectrum[i * 2] || 0));
-        if (sample < .035) continue;
+        const sample = Math.max(spectrum[i * 2], spectrum[i * 2 + 1]);
+        if (sample < ASTRAL_BAND_FLOOR) continue;
         const angle = axis + (i >= 16 ? Math.PI : 0) + ((i % 16) / 15 - .5) * 1.05;
         const x = Math.cos(angle), y = Math.sin(angle);
         const outer = r * (.71 + .115 * sample);

@@ -5,6 +5,7 @@ import type { VoiceSessionState } from "../voice/sessionState";
 import "./astral-calm-session.css";
 import SovereignEmblem from "./SovereignEmblem";
 import { drawAstralDial } from "./astralDialCanvas.ts";
+import { createAstralLiveBands } from "./astralLiveBands.ts";
 import { positionAstralDisclosure, positionAstralInline, reserveAstralPrivacyClearance } from "./astralDisclosurePosition.ts";
 import AstralSignalGuide from "./AstralSignalGuide";
 import AstralSignalMark from "./AstralSignalMark";
@@ -114,12 +115,13 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
   const canvas = useRef<HTMLCanvasElement>(null);
   const [orbitInViewport, setOrbitInViewport] = useState(true);
   const invalidateFrame = useRef<() => void>(() => {});
-  useEffect(() => { invalidateFrame.current(); }, [presence.mode]);
+  const repaintForState = useRef<() => void>(() => {});
+  useEffect(() => { repaintForState.current(); }, [presence.mode]);
   const calmSetting = useSyncExternalStore(astralCalmSession.subscribe, astralCalmSession.snapshot, () => "system" as const);
   const [osReducesMotion, setOsReducesMotion] = useState(() => typeof window !== "undefined" && window.matchMedia(REDUCED_MOTION).matches);
   const calm = wantsStaticAstralCore(calmSetting, osReducesMotion);
-  const input = useRef({ state, amplitude, presence });
-  input.current = { state, amplitude, presence };
+  const input = useRef({ amplitude, presence });
+  input.current = { amplitude, presence };
   useEffect(() => {
     const preference = window.matchMedia(REDUCED_MOTION);
     const sync = () => setOsReducesMotion(preference.matches);
@@ -132,20 +134,27 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     const ctx = element?.getContext("2d");
     if (!element || !ctx) return;
     const reduced = window.matchMedia(REDUCED_MOTION);
-    const spectrum = new Float32Array(64);
+    const liveBands = createAstralLiveBands();
+    let bandExpiry: number | undefined;
     let orbitVisible = true;
     const paintSuspended = () => document.hidden || !orbitVisible;
-    let sampleTime = -Infinity;
-    let sampleSource = "";
+    const retireBands = () => {
+      if (bandExpiry !== undefined) window.clearTimeout(bandExpiry);
+      bandExpiry = undefined;
+      liveBands.reset();
+    };
+    const checkBandExpiry = () => {
+      const remaining = liveBands.remaining(performance.now());
+      if (remaining > 0) bandExpiry = window.setTimeout(checkBandExpiry, Math.ceil(remaining));
+      else { retireBands(); invalidateFrame.current(); }
+    };
     const receive = (event: Event) => {
       if (paintSuspended() || reduced.matches || wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches)) return;
       const detail = (event as CustomEvent<{ source: string; bands: number[] }>).detail;
-      if (!detail || !Array.isArray(detail.bands) || detail.bands.length !== 64) return;
-      const speaking = input.current.state === "speaking";
-      if (!input.current.presence.liveOrbit || detail.source !== (speaking ? "playback" : "microphone")) return;
-      for (let i = 0; i < 64; i++) spectrum[i] = clamp(detail.bands[i]);
-      sampleSource = detail.source;
-      sampleTime = performance.now();
+      if (!detail || !Array.isArray(detail.bands)
+        || !liveBands.accept(input.current.presence.mode, detail.source, detail.bands, performance.now())) return;
+      if (bandExpiry === undefined) checkBandExpiry();
+      invalidateFrame.current();
     };
     window.addEventListener("aura:audio-spectrum", receive);
     let energy = 0, width = 480, paintedScale = 0, previous = 0, elapsed = 0;
@@ -168,37 +177,29 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
       previous = now;
       const staticAudio = reduced.matches || input.current.presence.staticOrbit || wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches);
       if (!staticAudio) elapsed += dt;
-      const { state, amplitude, presence } = input.current;
-      const speaking = state === "speaking";
-      const live = presence.liveOrbit;
-      const target = live ? clamp(amplitude) : 0;
-      if (staticAudio) {
-        energy = 0;
-        spectrum.fill(0);
-        sampleTime = -Infinity;
-        sampleSource = "";
-      } else {
+      const { amplitude, presence } = input.current;
+      if (staticAudio) retireBands();
+      const spectrum = !staticAudio && presence.liveOrbit ? liveBands.read(presence.mode, now) : null;
+      if (!spectrum) energy = 0;
+      else {
+        const target = clamp(amplitude);
         energy += (target - energy) * (1 - Math.exp(-dt * (target > energy ? 20 : 6)));
       }
-      const fresh = !staticAudio && live && sampleSource === (speaking ? "playback" : "microphone") && now - sampleTime < 350;
-      drawAstralDial(ctx, {
-        width, mode:presence.mode, elapsed, stationary:staticAudio, energy,
-        spectrum: fresh ? spectrum : null,
-      });
+      drawAstralDial(ctx, { width, mode:presence.mode, elapsed, stationary:staticAudio, energy, spectrum });
     };
     const frames = createAstralFrameScheduler({
       request: callback => requestAnimationFrame(callback),
       cancel: handle => cancelAnimationFrame(handle),
       hidden: paintSuspended,
-      staticFrame: () => reduced.matches || input.current.presence.staticOrbit || wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches),
+      // Real spectrum events invalidate a live dial. Only abstract work sweeps run continuously.
+      staticFrame: () => reduced.matches || input.current.presence.staticOrbit || input.current.presence.liveOrbit
+        || wantsStaticAstralCore(astralCalmSession.snapshot(), reduced.matches),
     }, draw);
     const visibilityChanged = () => {
       previous = 0;
       if (paintSuspended()) {
         energy = 0;
-        spectrum.fill(0);
-        sampleTime = -Infinity;
-        sampleSource = "";
+        retireBands();
       }
       frames.visibilityChanged();
     };
@@ -212,12 +213,15 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
       });
     viewportObserver?.observe(element);
     invalidateFrame.current = frames.invalidate;
+    repaintForState.current = () => { retireBands(); energy = 0; frames.invalidate(); };
     document.addEventListener("visibilitychange", visibilityChanged);
     reduced.addEventListener("change", frames.invalidate);
     const unsubscribe = astralCalmSession.subscribe(frames.invalidate);
     frames.invalidate();
     return () => {
       invalidateFrame.current = () => {};
+      repaintForState.current = () => {};
+      retireBands();
       frames.dispose();
       observer.disconnect();
       viewportObserver?.disconnect();
