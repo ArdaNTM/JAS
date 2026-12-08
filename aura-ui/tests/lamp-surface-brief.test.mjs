@@ -123,7 +123,7 @@ test("actual task form never changes the lamp until a visible review is accepted
     const setHologramModelId = value => { kind = value; }, setToyRobotHistory = () => {};
     const replay = { stop() {} }, setVoiceTaskDraft = () => {}, voiceHudShortcut = () => null;
     const setCommand = value => { command = value; }, setComposerMode = value => { composerMode = value; };
-    const setVoiceReview = value => { voiceReview = value; }, commandInputRef = { current: null };
+    const setVoiceReview = value => { voiceReview = value; }, openComposer = () => {};
     ${outputText}
     return {
       submit: (value = command) => { command = value; handleSubmit({ preventDefault() {} }); },

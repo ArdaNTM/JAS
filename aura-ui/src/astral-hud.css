@@ -254,3 +254,14 @@
   outline: 2px solid #67e8f9;
   outline-offset: -2px;
 }
+
+
+/* The disclosure adds no overlay or motion and retains both controlled drafts. */
+.astral-composer-toggle-row { display:flex; justify-content:center; }
+#root .astral-dashboard .astral-composer-toggle { display:inline-flex; align-items:center; gap:8px; min-height:44px; }
+.astral-composer-toggle svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
+.astral-composer-toggle[aria-expanded=true] svg { transform:rotate(180deg); }
+.astral-text-panel { display:grid; gap:10px; min-width:0; }
+.astral-text-panel[hidden], .astral-bottom .astral-chips[hidden] { display:none; }
+.astral-text-panel-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.astral-text-panel-heading h2 { font-size:1rem; font-weight:600; }

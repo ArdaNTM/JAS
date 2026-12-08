@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T04:40:42.246941+00:00",
-  "git_commit": "6d72eac225168f6253e4234d0c0b600dd0458ecf",
+  "generated_at": "2026-12-08T05:10:46.455525+00:00",
+  "git_commit": "ae41115828cf7540af19e7d53b83e6f621555189",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ad864806b76021ec1b74de9c8a9c19883f2a9bdb11b4798da5d455cf70f7d22f",
-  "file_count": 783,
+  "release_digest": "sha256:a1ba3180c6f4923f5bb3735afa816ac4039263154c0eb59b492b39461382e3ba",
+  "file_count": 784,
   "files": [
     {
       "path": ".gitattributes",
@@ -98,7 +98,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "12531c084cfc164aa08542c1cc4a89641d0498b2aaae1780ec4dc57a2b39b611"
+      "sha256": "ffeff64750cbcc04c133176af3cfcc38d37030527b871cfc28aef241d9d0b149"
     },
     {
       "path": "aura-ui/src/assets/aura-skinned-character.glb",
@@ -118,7 +118,7 @@
     },
     {
       "path": "aura-ui/src/astral-hud.css",
-      "sha256": "d93330cb3c2969ac326e9a4161641e51c27345a8938fb8b30e72ee955eefaa3b"
+      "sha256": "5570f57b4c7457517e83722982ad4acf73102b6254e4e6c6f950cdc563cced0a"
     },
     {
       "path": "aura-ui/src/AuraJarvisBridge.tsx",
@@ -1282,11 +1282,15 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "333eb98a2f9262544a12f2cc25838bdb70c9bbcd44409827750db426b0b7af27"
+      "sha256": "d069b8dac4bca6aa1b3d94a48de5edb3cf69829600dc78deee478c7cb561b9b6"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
       "sha256": "af7872ce1b96d8b37d2716fd8ae1cf79a05164591dc1b613f60e37c48119c97e"
+    },
+    {
+      "path": "aura-ui/src/voice/voiceComposerShortcut.ts",
+      "sha256": "a9d50b4ca494df9c0fe2223d0dec7b1aa6f53dba4c1927fc5ac4c03f792c5a36"
     },
     {
       "path": "aura-ui/src/voice/voiceMessagesTr.ts",

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import { voiceComposerShortcut } from "../src/voice/voiceComposerShortcut.ts";
+import { transcriptWake } from "../src/voice/transcriptWake.ts";
 import * as headsetConversation from "../src/voice/headsetConversation.ts";
 import { createSpeechRequestTracker } from "../src/voice/speechRequestTracker.ts";
 import { awaitLocalReplyAcknowledgement } from "../src/voice/localReplyDispatch.ts";
@@ -21,7 +23,7 @@ const deferred = () => {
 const accepted = body => ({ ok: true, json: async () => ({ speech_request_id: body.speech_request_id }) });
 export const flush = () => new Promise(resolve => setImmediate(resolve));
 
-export function mountVoice({ clock = performance, BlobType = Blob, sherpa = false, localConversation = false, echoCancellation = false, location = "http://127.0.0.1:5195", onTranscript = () => assert.fail("unexpected recognition") } = {}) {
+export function mountVoice({ clock = performance, BlobType = Blob, sherpa = false, localConversation = false, echoCancellation = false, location = "http://127.0.0.1:5195", onTranscript = () => assert.fail("unexpected recognition"), openAddressedComposer } = {}) {
   let hookIndex = 0, stream, micStarts = 0, micStops = 0, captureCloses = 0, cancels = 0, pendingPost, pendingReadiness, pendingStartPost, pendingMedia, pendingWorklet, pendingRecognition, pendingPcm;
   let nextId = 0, committed = false, callback, rms = 0;
   const capturedStreams = [], recorderStreams = [], recorders = [], worklets = [], gains = [];
@@ -83,7 +85,7 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
   }
   const readiness = { sherpa_onnx: { enabled: sherpa, available: sherpa }, full_duplex_available: true, local_conversation_available: localConversation };
   const modules = {
-    "./headsetConversation": headsetConversation, react, "./localReplyDispatch": { awaitLocalReplyAcknowledgement }, "./speechRequestTracker": { createSpeechRequestTracker }, "./voiceOutputGate": { createVoiceOutputGate },
+    "./headsetConversation": headsetConversation, "./transcriptWake": { transcriptWake }, "./voiceComposerShortcut": { voiceComposerShortcut }, react, "./localReplyDispatch": { awaitLocalReplyAcknowledgement }, "./speechRequestTracker": { createSpeechRequestTracker }, "./voiceOutputGate": { createVoiceOutputGate },
     "./conversationCaptureTiming": { conversationCaptureTiming }, "./localVoiceTurnAcceptance": { hasLocalTurnEnd, readLocalVoiceTurn }, "./audioSpectrum": { createSpectrumPublisher: () => () => {} }, "./orderedAudioPlayback": { OrderedAudioPlayback },
     "../api/client": { getVoiceReadiness: async () => { const wait = pendingReadiness; pendingReadiness = undefined; await wait?.promise; return readiness; } },
   };
@@ -135,7 +137,7 @@ export function mountVoice({ clock = performance, BlobType = Blob, sherpa = fals
   );
   function render() {
     hookIndex = 0;
-    const hooks = module.exports.useFullDuplexAura(onTranscript, state => states.push(state));
+    const hooks = module.exports.useFullDuplexAura(onTranscript, state => states.push(state), openAddressedComposer);
     if (!committed) {
       committed = true;
       for (const effect of effects) cleanups.push(effect());
