@@ -34,6 +34,12 @@ try {
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => {
     window.mediaRequests = 0;
+    window.crestPaints = 0;
+    const clear = CanvasRenderingContext2D.prototype.clearRect;
+    CanvasRenderingContext2D.prototype.clearRect = function (...args) {
+      if (this.canvas.matches(".astral-core canvas")) window.crestPaints++;
+      return clear.apply(this, args);
+    };
     navigator.mediaDevices.getUserMedia = () => { window.mediaRequests++; throw Error('unexpected capture'); };
   });
   const button = page.locator('.astral-composer-toggle');
@@ -70,8 +76,12 @@ try {
     await page.locator('.astral-brand').tap();
     assert.equal(await guide.isVisible(),false);
     assert.equal(await composer.isVisible(),false);
+    await page.keyboard.press('Tab');
     await crest.focus();
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.crest-activation-hint')).opacity === '1');
+    assert.equal(await crest.getAttribute('aria-describedby'), await page.locator('.crest-activation-hint').getAttribute('id'));
     await page.keyboard.press('Enter');
+    assert.equal(await page.locator('.crest-activation-hint').evaluate(el=>getComputedStyle(el).opacity),'0');
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
     await chat.fill('Günaydın AURA');
@@ -97,7 +107,31 @@ try {
     assert.match(await currentGuideEntry.innerText(), /İşliyor|Yanıt hazırlıyor/);
     await back.tap();
     assert.equal(await guideButton.evaluate(el => document.activeElement===el), true);
+    // Create inert extra scroll room in the harness so desktop and mobile take the same path.
+    await page.keyboard.press('Escape');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await crest.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => document.querySelector('.astral-core').dataset.crestVisible === 'true');
+    const before = await page.evaluate(() => window.crestPaints);
+    await page.waitForFunction(previous => window.crestPaints >= previous + 2, before);
+    await page.evaluate(() => {
+      const room = document.createElement('div');
+      room.setAttribute('aria-hidden', 'true');
+      room.style.height = '200vh';
+      document.body.append(room);
+      window.scrollTo(0, document.documentElement.scrollHeight);
+    });
+    await page.waitForFunction(() => document.querySelector('.astral-core').dataset.crestVisible === 'false');
+    assert.equal(await track.evaluate(el=>getComputedStyle(el).animationName),'none');
+    const stopped = await page.evaluate(() => window.crestPaints);
+    await page.waitForTimeout(240);
+    const offscreenDraws = await page.evaluate(() => window.crestPaints) - stopped;
+    assert.equal(offscreenDraws,0);
+    await crest.scrollIntoViewIfNeeded();
+    await page.waitForFunction(previous => window.crestPaints >= previous + 2, stopped);
+    assert.equal(await track.evaluate(el=>getComputedStyle(el).animationName),'crest-travel');
     assert.equal(await page.evaluate(()=>window.mediaRequests),0);
+    console.log(`Observed ${offscreenDraws} offscreen ring paints in 240 ms while a reply was pending`);
     console.log(`PASS ${width}×${height}`);
   }
   assert.deepEqual(errors,[]);

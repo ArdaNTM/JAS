@@ -74,11 +74,11 @@ func inspect_character(node: Node3D, row: Dictionary) -> Dictionary:
             objects += 1
             if extras.get("aura_portrait_part") == "face":
                 blend_shapes += child.get_blend_shape_count()
-    if (skeleton == null or skeleton.get_bone_count() != 16 or player == null
+    if (skeleton == null or skeleton.get_bone_count() != int(row["bones"]) or player == null
         or rig_count != 1 or accessories < 1 or objects < 8 or blend_shapes < 1):
         return {}
     var clips: Array = []
-    for clip in ["Adım", "Bekleme", "Selamlama"]:
+    for clip in row["clips"]:
         if not player.has_animation(clip):
             return {}
         var animation: Animation = player.get_animation(clip)
