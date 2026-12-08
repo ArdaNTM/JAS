@@ -58,7 +58,7 @@ def modules(room):
             pigment=(3 if (line+column)%4==0 else token%3) if room.floor=="seramik" else token%4
             x0,x1=x0-BOUND+gap/2,x1-BOUND-gap/2
             ya,yb=y0-BOUND+gap/2,y1-BOUND-gap/2
-            # Alternate the grain alignment for adjoining wood rooms.
+            # Alternate the board direction for adjoining wood rooms.
             if room.floor=="ahsap" and (room.x+room.y)%2:
                 yield Module(ya,x0,yb,x1,pigment)
             else:

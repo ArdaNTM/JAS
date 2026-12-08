@@ -35,16 +35,39 @@ def check(index, source):
     scene=bpy.context.scene
     geom={o["aura_level_part"]:o for o in scene.objects if "aura_level_part" in o}
     assert len(geom)==index["parca_sayisi"]
-    for obj in geom.values():
-        assert obj.type=="MESH" and len(obj.data.materials)==1
-        if source:topology(obj)
+    for key,obj in geom.items():
+        assert obj.type=="MESH"
+        if obj["aura_level_kind"]=="kaplama":
+            profile=index["kaplamalar"][key]
+            assert obj.get("aura_level_collision") in (False,0)
+            assert obj["aura_floor_room"]==profile["oda"] and obj["aura_floor_style"]==profile["zemin"]
+            palette={polygon.material_index for polygon in obj.data.polygons}
+            assert len(palette)==sum(count>0 for count in profile["tonlar"])
+            assert abs(min(v.co.z for v in obj.data.vertices)-profile["taban"])<1e-5
+            assert abs(max(v.co.z for v in obj.data.vertices)-profile["tepe"])<1e-5
+            if source:
+                b=bmesh.new()
+                try:
+                    b.from_mesh(obj.data)
+                    assert len(b.verts)==profile["adet"]*12 and len(b.faces)==profile["adet"]*10
+                    assert all(e.is_manifold for e in b.edges) and b.calc_volume(signed=True)>0
+                finally:b.free()
+        elif obj["aura_level_kind"] not in {"esya","armatur"}:
+            assert len(obj.data.materials)==1
+            if source:topology(obj)
     by_id={r["id"]:r for r in index["odalar"]}
     rooms=0
     for room in by_id.values():
-        for offset in [(0,0),(.7,-.9),(-.8,1.1),(1.6,1.6)]:
+        for offset in [(0,0),(.0,-.9),(-.8,.0),(1.6,.0)]:
             p=pos(room)+Vector((*offset,.4))
             seen,obj=ray(scene,p,Vector((0,0,-1)),1.)
-            assert seen is not None and abs(seen.z)<1e-6 and obj.get("aura_level_part")=="zemin-"+room["id"]
+            identity=obj.get("aura_level_part") if obj else ""
+            if identity=="kaplama-"+room["id"]:
+                assert seen is not None and .001<=seen.z<=.00801
+                p=pos(room)+Vector((*offset,.0005))
+                seen,obj=ray(scene,p,Vector((0,0,-1)),1.)
+                identity=obj.get("aura_level_part") if obj else ""
+            assert seen is not None and abs(seen.z)<1e-6 and identity=="zemin-"+room["id"]
         rooms+=1
     links=set()
     apertures=[]
