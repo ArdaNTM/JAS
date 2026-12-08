@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-08T11:11:56.625010+00:00",
-  "git_commit": "5a9ce4d7fa6dbb5772655b31513837fa1cbfb503",
+  "generated_at": "2026-12-08T11:39:25.744205+00:00",
+  "git_commit": "b09472cf159ac065500c2834723d12f6328021b0",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:d39168fb2d8a8773b357f60ffd0fe90c14adf401034117198402fb0363bd1279",
-  "file_count": 800,
+  "release_digest": "sha256:01f624c0e3c37e653a70d82da3b060dda34714efe866d3e8c578459cc615e478",
+  "file_count": 810,
   "files": [
     {
       "path": ".gitattributes",
@@ -85,6 +85,22 @@
       "sha256": "742f3ef194bb3975062a80bd0a4474732a1767f64ae29424bc89c1f9fa1b0ddc"
     },
     {
+      "path": "aura-ui/public/third-party/fonts/dm-sans-OFL.txt",
+      "sha256": "7ec15e79c59bc14b86436a17e5eb7926b46cbcaeb08e1a7e6c110b415e6eb2a2"
+    },
+    {
+      "path": "aura-ui/public/third-party/fonts/README.md",
+      "sha256": "3854264d84a4ef84dbb3cbd64a56c40b51717f39d6fe979c5f64cbc18da929ce"
+    },
+    {
+      "path": "aura-ui/public/third-party/fonts/sources.json",
+      "sha256": "8a6e3eb4901bc11a07bb3395b6e76555c5f218106d48e08eab0d36eb7735f480"
+    },
+    {
+      "path": "aura-ui/public/third-party/fonts/space-grotesk-OFL.txt",
+      "sha256": "18a4de52385f6b988782639d5d0cc1326e5a8c2de9a7f01d7b20d9aedcc60943"
+    },
+    {
       "path": "aura-ui/src/api/client.ts",
       "sha256": "111019b8f3910769d33a5ae60d4772c712567d5fe3145e0ccd4813e1a9cc4994"
     },
@@ -103,6 +119,30 @@
     {
       "path": "aura-ui/src/assets/aura-skinned-character.glb",
       "sha256": "94f3238f818b977e58a713b400890193553d2f03c9e81bfa0ece8e6851508f6e"
+    },
+    {
+      "path": "aura-ui/src/assets/fonts/dm-sans-latin-ext.woff2",
+      "sha256": "a5d38fe99f930275684999b462c7123faa063d9e44e73b4b241723d884aa0f49"
+    },
+    {
+      "path": "aura-ui/src/assets/fonts/dm-sans-latin.woff2",
+      "sha256": "9fea608a947e67020c33cad9a6fe3d60c54119dfb8cff87768a8117a15ed7543"
+    },
+    {
+      "path": "aura-ui/src/assets/fonts/offline-fonts.css",
+      "sha256": "d05b0ff9c84af2b44b047ab2020cac615a0e389e4c1f5417cee2a2de9b74cf4b"
+    },
+    {
+      "path": "aura-ui/src/assets/fonts/space-grotesk-latin-ext.woff2",
+      "sha256": "952dddb45d2f96f71cbf3b7f510b24379afc3c89ea02fcf89d377b45d62c0166"
+    },
+    {
+      "path": "aura-ui/src/assets/fonts/space-grotesk-latin.woff2",
+      "sha256": "0640890476fc1198ab4de571fb658de443c4d85b66466ec09534a8737ab1ce9d"
+    },
+    {
+      "path": "aura-ui/src/assets/fonts/space-grotesk-vietnamese.woff2",
+      "sha256": "8895e3d49825128bfa5238e4c96e9b432d7a3dadbe5c17c6081267398305dc71"
     },
     {
       "path": "aura-ui/src/assets/hero.png",
@@ -854,7 +894,7 @@
     },
     {
       "path": "aura-ui/src/jarvis-clean.css",
-      "sha256": "80ad60b07bcdc40b73c55263244c4791931fc53b71e5c0039d2fd37a96c5bcea"
+      "sha256": "37a945a7c7f2dd762db761fff3f8f08d3219c4acdc3f2ff618a78d84d81f25a1"
     },
     {
       "path": "aura-ui/src/mail/localReplyPreview.ts",
@@ -1386,7 +1426,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "ceb6d313bfc9bbbd477e406a4f8d7342aebdb34b3d9a054a4504ff7a7c0c68a5"
+      "sha256": "93c824995d0ae77374f105a8d5901c81fe4853f718e044da149e3314da3ca31e"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",

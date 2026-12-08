@@ -1,5 +1,5 @@
 /* AURA calm JARVIS interface — layered over utility classes without changing behavior. */
-@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap");
+@import "./assets/fonts/offline-fonts.css";
 
 :root {
   font-family: "DM Sans", "Segoe UI", sans-serif;
