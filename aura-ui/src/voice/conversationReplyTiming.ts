@@ -17,6 +17,7 @@ export type ConversationReplyTiming = {
   firstSpeechDispatchMs: number | null;
   firstSpeechResponseMs: number | null;
   acoustic?: AcousticReplyTiming;
+  textLimited?: true;
 };
 
 export type ConversationReplyProbe = {
@@ -44,7 +45,7 @@ export function observeConversationReply(
     return Number.isFinite(value) && Number.isFinite(acceptedAt) && acceptedAt >= 0 && value >= acceptedAt
       ? value - acceptedAt : null;
   };
-  const milestone = (key: Exclude<keyof ConversationReplyTiming, "firstTextMs" | "acoustic">, previous: number | null) => {
+  const milestone = (key: Exclude<keyof ConversationReplyTiming, "firstTextMs" | "acoustic" | "textLimited">, previous: number | null) => {
     if (cancelled || timing === null || timing[key] !== null || previous === null) return;
     const duration = elapsed();
     if (duration === null || duration < previous) return;
@@ -66,7 +67,13 @@ export function observeConversationReply(
       publish(timing);
     },
     completeText() {
+      if (timing?.textLimited) return;
       milestone("completedTextMs", timing?.firstTextMs ?? null);
+    },
+    limitText() {
+      if (cancelled || !timing || timing.completedTextMs !== null || timing.textLimited) return;
+      timing = { ...timing, textLimited: true };
+      publish(timing);
     },
     dispatch() {
       milestone("firstSpeechDispatchMs", timing?.firstTextMs ?? null);

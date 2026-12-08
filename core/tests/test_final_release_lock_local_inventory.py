@@ -29,17 +29,26 @@ def test_release_inventory_excludes_only_untracked_generated_metadata(tmp_path, 
     (target / "__pycache__").mkdir()
     (target / "__pycache__" / "kernel.cpython-313.pyc").write_bytes(b"temporary")
 
+    # This fixture represents a valid minimal tracked release. The graph
+    # pins are independently asserted by test_local_story_release_graph;
+    # neither installed metadata nor the test may disable them.
+    required = [
+        root / path
+        for path in (*lock.REQUIRED_LOCAL_STORY_SOURCES, *lock.REQUIRED_LOCAL_VOICE_SOURCES)
+    ]
+    for path in required:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"# fixture: {path.relative_to(root).as_posix()}\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True, capture_output=True)
+    subprocess.run(["git", "add", "--", *[path.relative_to(root).as_posix() for path in (trusted, *required)]],
+                   cwd=root, check=True, capture_output=True)
     monkeypatch.setattr(lock, "ROOT", root)
-    def tracked_git(argv, *, cwd):
-        assert argv == ["git", "ls-files", "--cached", "-z"]
-        assert cwd == root
-        return b"core/src/aura_core/kernel.py\0"
-    monkeypatch.setattr(lock.subprocess, "check_output", tracked_git)
-    assert lock.files_to_hash() == [trusted]
+    expected = sorted([trusted, *required], key=lambda path: path.relative_to(root).as_posix().lower())
+    assert lock.files_to_hash() == expected
 
     rogue = target / "untracked.py"
     rogue.write_text("def execute(): pass\n", encoding="utf-8")
     with pytest.raises(ValueError, match="Untracked executable"):
         lock.files_to_hash()
     rogue.unlink()
-    assert lock.files_to_hash() == [trusted]
+    assert lock.files_to_hash() == expected

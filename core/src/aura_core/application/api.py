@@ -51,6 +51,7 @@ from aura_core.application.semantic_intent_review import advisory_intent, numeri
 from aura_core.application.research_notices import ResearchCompletionNotices
 from aura_core.application.self_tool_synthesis import ToolCandidate
 from aura_core.application.persona_policy import PersonaPolicy
+from aura_core.application.assistant_stream_capacity import AssistantStreamCapacity
 from aura_core.application.live_voice_turn import LiveVoiceTurnError, LiveVoiceTurnGovernor, TurnOutcome
 from aura_core.application.live_voice_warmup import LiveVoiceWarmup, warm_local_ollama
 from aura_core.runtime.ollama_stage_timing import OllamaStageTiming
@@ -1929,6 +1930,8 @@ def create_api(
     app.state.local_conversation_available = local_conversation is not None
     if local_conversation is not None and transport is None:
         app.state.live_voice_turns = LiveVoiceTurnGovernor()
+        if os.getenv("AURA_LIVE_VOICE_RESERVE_STREAM_SLOT", "0") == "1":
+            app.state.assistant_stream_gate = AssistantStreamCapacity()
     if (local_conversation is not None and transport is None
             and os.getenv("AURA_LIVE_VOICE_PREWARM", "0") == "1"):
         try:
@@ -2040,6 +2043,13 @@ def create_api(
             gate = asyncio.Semaphore(2)
             app.state.assistant_stream_gate = gate
 
+        async def take_slot(*, voice: bool):
+            if isinstance(gate, AssistantStreamCapacity):
+                permit = await gate.acquire(voice=voice)
+                return permit.release
+            await gate.acquire()
+            return gate.release
+
         def next_event(iterator):
             return next(iterator, None)
 
@@ -2054,7 +2064,7 @@ def create_api(
             turn = None
             total = 0
             completed = False
-            acquired = False
+            release_slot = None
             try:
                 if governor is not None:
                     turn = await governor.offer()
@@ -2065,14 +2075,12 @@ def create_api(
                             warmup = getattr(app.state, "live_voice_warmup", None)
                             if warmup is not None:
                                 await warmup.cancel()
-                            await gate.acquire()
-                            acquired = True
+                            release_slot = await take_slot(voice=True)
                     except TimeoutError:
                         raise LiveVoiceTurnError(TurnOutcome.BUSY) from None
                     turn.provider_started()
                 else:
-                    await gate.acquire()
-                    acquired = True
+                    release_slot = await take_slot(voice=False)
                 responder = local_conversation if request.conversation_only else application
                 if turn is not None:
                     async_iterator = responder.infer_stream_async(prepared)
@@ -2109,8 +2117,8 @@ def create_api(
                         if turn is not None and turn.first_text_at is None:
                             raise BackendInvalidResponseError("Live voice provider returned no visible text")
                         finish_reason = item.get("finish_reason", "stop")
-                        if turn is not None and finish_reason != "length":
-                            turn.outcome = TurnOutcome.COMPLETE
+                        if turn is not None:
+                            turn.outcome = TurnOutcome.TOKEN_LIMIT if finish_reason == "length" else TurnOutcome.COMPLETE
                             timing = item.get("_ollama_stage_timing")
                             if isinstance(timing, OllamaStageTiming):
                                 turn.ollama_timing = timing
@@ -2123,7 +2131,7 @@ def create_api(
                 if not completed:
                     raise ValueError("Inference stream did not complete")
             except (asyncio.CancelledError, GeneratorExit):
-                if turn is not None and turn.outcome is not TurnOutcome.COMPLETE:
+                if turn is not None and turn.outcome not in (TurnOutcome.COMPLETE, TurnOutcome.TOKEN_LIMIT):
                     turn.outcome = TurnOutcome.DISCONNECTED
                 raise
             except LiveVoiceTurnError as exc:
@@ -2167,12 +2175,13 @@ def create_api(
                             await async_iterator.aclose()
                     elif iterator is not None:
                         # Preserve the old sync route's gate lifetime.
-                        gate.release()
-                        acquired = False
+                        if release_slot is not None:
+                            release_slot()
+                            release_slot = None
                         await asyncio.to_thread(iterator.close)
                 finally:
-                    if acquired:
-                        gate.release()
+                    if release_slot is not None:
+                        release_slot()
                     if turn is not None:
                         governor.retire(turn)
 

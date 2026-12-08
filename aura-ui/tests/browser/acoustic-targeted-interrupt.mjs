@@ -17,7 +17,9 @@ const wait = async (probe, label) => {
   assert.fail(label);
 };
 
-async function verify(negotiated) {
+async function verify(negotiated, mode="interrupt") {
+  const testAudioDelivery = mode === "delivery";
+  const testVoiceLimit = mode === "limit";
   const browser = await chromium.launch({ executablePath: AURA_TEST_CHROMIUM, headless: true,
     args: ["--no-sandbox", "--disable-background-networking", "--mute-audio"] });
   let context;
@@ -27,7 +29,7 @@ async function verify(negotiated) {
     await installSyntheticAcousticCapture(context);
     const page = await context.newPage();
     page.setDefaultTimeout(6000);
-    const errors = [], pcm = [], speeches = [], cuts = [], responseTurns = [], external = [];
+    const errors = [], pcm = [], speeches = [], cuts = [], responseTurns = [], contexts = [], external = [];
     let session;
     page.on("pageerror", error => errors.push(error.message));
     page.on("dialog", dialog => { assert.match(dialog.message(), /Kulaklıkla kullan/); void dialog.accept(); });
@@ -66,8 +68,16 @@ async function verify(negotiated) {
         const body = req.postDataJSON();
         assert.ok(body.live_voice && body.conversation_only);
         responseTurns.push(body.message);
+        contexts.push(body.history);
+        const limited = testVoiceLimit && body.message === "Sınır denemesi.";
+        const noSentence = testVoiceLimit && body.message === "Yarım cümle denemesi.";
+        const spoken = limited ? "İlk cümle tamam. Yarım kalan söz"
+          : noSentence ? "Kapanmadan kesilen söz"
+          : testAudioDelivery && body.message === "İki bölümlü yanıt."
+          ? "İlk bölüm hazır. İkinci bölüm de hazır." : "Peki.";
+        const terminal = {done:true,finish_reason:limited || noSentence ? "length" : "stop"};
         return route.fulfill({ status:200, contentType:"application/x-ndjson",
-          body:'{"delta":"Peki."}\n{"done":true,"finish_reason":"stop"}\n' });
+          body:JSON.stringify({delta:spoken})+"\n"+JSON.stringify(terminal)+"\n" });
       }
       if (url.pathname === "/api/speech/sessions/speak") {
         const request = req.postDataJSON();
@@ -123,6 +133,94 @@ async function verify(negotiated) {
     await page.getByRole("button", { name:"Hey AURA ile Türkçe sohbet başlat", exact:true }).click();
     await page.waitForFunction(() => window.__voice.frames.length === 1);
     const cutButton = page.getByRole("button", { name:"Kes ve dinle", exact:true }).last();
+    if (testVoiceLimit) {
+      const notice = text => page.getByRole("status").filter({hasText:text});
+      await turn("Tamamlanan önceki tur.");
+      await wait(() => speeches.length === 1, "completed first voice turn");
+      await ready(speeches[0],"YQ==");
+      await page.waitForFunction(() => window.__voice.sources === 1);
+      await cutButton.click();
+      releaseCut.resolve();
+      await wait(() => cuts.length === 1, "intentional manual cut");
+      await delay(540);
+
+      await turn("Sınır denemesi.");
+      await wait(() => speeches.length === 2, "only complete prefix reaches synthesis");
+      assert.deepEqual(speeches.map(s => s.text),["Peki.","İlk cümle tamam."]);
+      await ready(speeches[1],"Yg==");
+      await page.waitForFunction(() => window.__voice.sources === 2);
+      await notice("Yanıt kısa kesildi.").waitFor();
+      assert.equal(cuts.length,1,"token limit itself must not cancel the retained audio");
+      assert.equal(await stops(),1);
+      assert.equal(await page.getByText("Yarım kalan söz",{exact:true}).count(),0);
+      assert.equal(await page.getByRole("alert").filter({hasText:"Yerel modelden yanıt alınamadı."}).count(),0);
+      await cutButton.click();
+      await wait(() => cuts.length === 2, "end preceding audio");
+      await delay(540);
+
+      await turn("Yarım cümle denemesi.");
+      await notice("seslendirilecek tamamlanmış bir cümle yok").waitFor();
+      assert.equal(speeches.length,2);
+      assert.deepEqual(contexts[2],[{role:"user", content:"Tamamlanan önceki tur."},
+        {role:"assistant", content:"Peki."}]);
+      await turn("Devam eden yeni tur.");
+      await wait(() => speeches.length === 3, "new acoustic turn starts independently");
+      assert.equal(contexts[3].some(part => /Sınır denemesi|İlk cümle|Yarım/.test(part.content)),false);
+      await ready(speeches[2],"Yw==");
+      await page.waitForFunction(() => window.__voice.sources === 3);
+      assert.equal(await page.evaluate(() => window.__voice.captures),1);
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(external,[]);
+      console.log("PASS provider length terminal: completed speech survives, fragments stay out of speech and future context.");
+      return;
+    }
+    if (testAudioDelivery) {
+      const deliveryError = page.getByRole("alert").filter({hasText:/Yanıt sesi(?:nin bir bölümü)? oynatılamadı/});
+      const partialError = deliveryError.filter({hasText:"bir bölümü"});
+      const missingError = deliveryError.filter({hasText:"Yanıt sesi oynatılamadı."});
+      const crest = page.locator(".astral-core[data-presence]");
+      await turn("İki bölümlü yanıt.");
+      // Both requests must reach the provider without any browser audio. The
+      // receipt barrier must never serialise inference/decoding/playback.
+      await wait(() => speeches.length === 2, "both Core ACKs before any AudioReady");
+      await delay(120);
+      assert.notEqual(await crest.getAttribute("data-presence"),"wake");
+      assert.equal(await starts(),0);
+      assert.equal(await deliveryError.count(),0);
+      await ready(speeches[0],"!!!!");
+      await ready(speeches[1],"Yg==");
+      await page.waitForFunction(() => window.__voice.sources === 1);
+      await partialError.waitFor({state:"visible"});
+      assert.equal(await page.evaluate(() => window.__voice.lastSyntheticSource),98);
+      await cutButton.click();
+      releaseCut.resolve();
+      await delay(540);
+
+      await turn("Gerçek teslim yok.");
+      await wait(() => speeches.length === 3, "new Core ACK when the event is omitted");
+      await deliveryError.waitFor({state:"hidden"});
+      // The real worklet sends continuously. Keep the synthetic capture alive
+      // during the deliberately omitted SSE without inventing new wake/finals.
+      for (let i=0;i<8;i++) {
+        await delay(500);
+        await send({ complete:false, wake_detected:false, listening:false, transcript:"" });
+      }
+      await missingError.waitFor({state:"visible",timeout:6000});
+      await ready(speeches[2],"Yw=="); // bounded missing event cannot revive audio later
+      await delay(120);
+      assert.equal(await starts(),1);
+
+      await turn("Sağlıklı yeni yanıt.");
+      await wait(() => speeches.length === 4, "fresh Core request after failure");
+      await ready(speeches[3],"ZA==");
+      await page.waitForFunction(() => window.__voice.sources === 2);
+      await deliveryError.waitFor({state:"hidden"});
+      assert.equal(await page.evaluate(() => window.__voice.captures),1);
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(external,[]);
+      console.log("PASS browser delivery: provider ACK never substitutes for scheduled audio; malformed/missing shown, no stale replay or blocking.");
+      return;
+    }
     if (negotiated) {
       // Before a TTS request exists this still cuts local/inference, but must
       // not invent an unscoped HTTP request that could arrive behind speech.
@@ -193,3 +291,5 @@ async function verify(negotiated) {
 
 await verify(true);
 await verify(false);
+await verify(true,"delivery");
+await verify(true,"limit");

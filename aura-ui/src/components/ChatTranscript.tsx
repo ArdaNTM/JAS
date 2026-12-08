@@ -6,6 +6,8 @@ export type ChatTurn = {
   content: string;
   source?: string;
   conversation?: boolean;
+  conversationReplyId?: string;
+  excludedFromContext?: boolean;
   acousticSessionId?: string;
   approvalId?: string | null;
   reviewAvailable?: boolean;
@@ -37,7 +39,7 @@ export default function ChatTranscript({ turns }: { turns: ChatTurn[] }) {
             : "mr-6 rounded-lg border border-slate-800 bg-slate-900/40 p-4"}>
             <div className="mb-2 text-[10px] font-bold tracking-widest text-cyan-400">{turn.role === "user" ? "SEN" : "AURA"}</div>
             <div className="text-left text-[13px] leading-6 text-slate-200">
-              <MarkdownContent text={turn.content || "Yanıt hazırlanıyor…"} />
+              <MarkdownContent text={turn.content || (turn.excludedFromContext ? "Tamamlanmış bir cümle yok." : "Yanıt hazırlanıyor…")} />
             </div>
             {turn.source && <div className="mt-2 break-words text-[10px] text-slate-500">Kaynak / araç: {turn.source}</div>}
             {turn.reviewAvailable && (
