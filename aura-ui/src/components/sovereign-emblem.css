@@ -9,7 +9,8 @@
   min-width:44px; min-height:44px; line-height:0; cursor:pointer;
 }
 .astral-nucleus .crest-toggle[aria-expanded=true] { outline:1px solid var(--crest-accent); outline-offset:3px; }
-.sovereign-emblem { width:clamp(72px,16vw,122px); display:block; }
+/* The metal monogram is the focal point; the outer dial carries state. */
+.sovereign-emblem { width:clamp(88px,26vw,142px); display:block; }
 .crest-crystal { fill:var(--crest-accent); }
 .crest-track { stroke:var(--crest-accent); stroke-width:1.75; stroke-dasharray:15 85; opacity:.5; }
 .astral-core[data-presence=processing] .crest-track, .astral-core[data-presence=responding] .crest-track { animation:crest-travel 2.8s linear infinite; }
@@ -84,7 +85,6 @@
 }
 
 /* Broad machined facet plus one reflection at entry: no filters or idle motion. */
-.sovereign-emblem { width:clamp(82px,24vw,128px); }
 .crest-rim-light { fill:#d1ede9; opacity:.17; }
 .crest-inlay-cut { fill:#07131c; opacity:.38; }
 .crest-sheen { opacity:0; }
