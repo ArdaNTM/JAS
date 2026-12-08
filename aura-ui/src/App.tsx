@@ -85,6 +85,7 @@ import {
 } from "./voice/sessionState";
 
 import AuraVoiceComposer from "./components/AuraVoiceComposer";
+import { astralDraftCanSubmit } from "./components/astralDraftLimits";
 import LocalNavigationHelp from "./components/LocalNavigationHelp";
 import VoiceTranscriptReview from "./components/VoiceTranscriptReview";
 import { appendReviewedText, stageVoiceReview, voiceHudShortcut, type ReviewedTranscript, type VoiceCaptureSource, type VoiceHudShortcut } from "./voice/reviewTranscript";
@@ -1072,7 +1073,7 @@ export default function App() {
 
     const text = (composerMode === "chat" ? chatDraft : command).trim();
 
-    if (!text || blocked) {
+    if (blocked || !astralDraftCanSubmit(text)) {
       return;
     }
 
@@ -1691,7 +1692,7 @@ export default function App() {
               if (composerMode === "chat") setChatDraft(value);
               else { setCommand(value); if (!value.trim()) setVoiceTaskDraft(false); }
             }} />
-          <button type="submit" className="astral-pill astral-send" disabled={blocked || !(composerMode === "chat" ? chatDraft : command).trim() || (composerMode === "chat" ? chatDraft : command).trim().length > 4000}>{composerMode === "chat" ? "Sohbeti gönder" : localSceneFileDraft ? "Dosya biçimini kontrol et" : localNavigationDraft ? "Yerel kısayolu aç" : localDeskDraft ? "Masa konumunu önizle" : localLampFinishDraft ? "Lamba yüzeyini önizle" : localToyPitchDraft ? "Kol dönüşünü önizle" : "Görevi gönder"}</button>
+          <button type="submit" className="astral-pill astral-send" disabled={blocked || !astralDraftCanSubmit(composerMode === "chat" ? chatDraft : command)}>{composerMode === "chat" ? "Sohbeti gönder" : localSceneFileDraft ? "Dosya biçimini kontrol et" : localNavigationDraft ? "Yerel kısayolu aç" : localDeskDraft ? "Masa konumunu önizle" : localLampFinishDraft ? "Lamba yüzeyini önizle" : localToyPitchDraft ? "Kol dönüşünü önizle" : "Görevi gönder"}</button>
         </form>
         {mainView === "hud" && !hologramTarget && <section className="astral-local-projects"
           aria-label="Yerel 3B taslakları" hidden={composerMode !== "task"}>

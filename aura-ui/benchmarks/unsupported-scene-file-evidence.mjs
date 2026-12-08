@@ -1,3 +1,4 @@
+import { astralDraftCanSubmit } from "../src/components/astralDraftLimits.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
@@ -21,7 +22,7 @@ assert.equal(functions.length, names.size);
 const { outputText } = ts.transpileModule(functions.join("\n"), { compilerOptions: { target: ts.ScriptTarget.ES2022 } });
 
 export function sceneFileSubmitFixture(toyRevision = null, onReplayStop = () => {}) {
-  const bind = new Function("parseSceneFileRequest", "describeSceneFileRequest", "isCreativeModel", "lampRenderStyle", "appendReviewedText", "inspectToyArmBrief", "parseToyArmChoice", "resolveToyArmChoice", "changeToyRobot", "parseToyRobotDesign", "toyRevision", "onReplayStop", `
+  const bind = new Function("astralDraftCanSubmit", "parseSceneFileRequest", "describeSceneFileRequest", "isCreativeModel", "lampRenderStyle", "appendReviewedText", "inspectToyArmBrief", "parseToyArmChoice", "resolveToyArmChoice", "changeToyRobot", "parseToyRobotDesign", "toyRevision", "onReplayStop", `
     let composerMode = "task", chatDraft = "", command = "", voiceReview = null, blocked = false, drawer = false;
     let mainView = "hud", hologramModelId = "toy-robot-v1", hologramTarget = "Oyuncak robot", status = "", lampSceneState;
     const chat = [], forwarded = [];
@@ -56,7 +57,7 @@ export function sceneFileSubmitFixture(toyRevision = null, onReplayStop = () => 
       robot: () => ({ history: toyRobotHistory, pending: pendingArm.current, armQuestion }),
     };
   `);
-  return bind(parseSceneFileRequest, describeSceneFileRequest, isCreativeModel, lampRenderStyle, appendReviewedText, inspectToyArmBrief, parseToyArmChoice, resolveToyArmChoice, changeToyRobot, parseToyRobotDesign, toyRevision, onReplayStop);
+  return bind(astralDraftCanSubmit, parseSceneFileRequest, describeSceneFileRequest, isCreativeModel, lampRenderStyle, appendReviewedText, inspectToyArmBrief, parseToyArmChoice, resolveToyArmChoice, changeToyRobot, parseToyRobotDesign, toyRevision, onReplayStop);
 }
 
 export function checkUnsupportedSceneFile() {

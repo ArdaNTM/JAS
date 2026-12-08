@@ -1,0 +1,19 @@
+.astral-command-editor { display:grid; grid-template-columns:minmax(0,1fr); flex:1 1 11rem; min-inline-size:0; }
+#root .astral-dashboard .astral-command-editor textarea { width:100%; min-width:0!important; }
+#root .astral-dashboard .astral-command-editor textarea[aria-invalid=true] {
+  outline:1px solid #ffc889; outline-offset:-1px;
+}
+#root .astral-dashboard .astral-command-editor textarea[aria-invalid=true]:focus-visible {
+  outline:2px solid #ffc889; outline-offset:-2px;
+}
+.astral-draft-notice,.astral-draft-overflow {
+  color:#ffe0b6; margin:4px 8px; font:12px/1.4 "Segoe UI",sans-serif; overflow-wrap:anywhere;
+}
+.astral-draft-overflow { margin-top:0; font-size:11px; }
+.astral-draft-notice[data-visible=false] {
+  position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; padding:0; margin:0;
+}
+@media (forced-colors:active) {
+  #root .astral-dashboard .astral-command-editor textarea[aria-invalid=true] { outline-color:Highlight; }
+  .astral-draft-notice,.astral-draft-overflow { color:CanvasText; }
+}
