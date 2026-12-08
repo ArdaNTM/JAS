@@ -28,6 +28,7 @@ test("real full-duplex paths gate prior to recorder transfer, wake and chat; PCM
   assert.match(review, /^let value = readLocalVoiceTurn\(result\.transcript\);[\s\S]*voiceComposerShortcut\([\s\S]*if \(transcriptWakeEnabled && value\)/);
   assert.match(review, /setTranscript\(""\);\s*setMessage\(openAddressed\(\).*\);\s*return;/);
   assert.match(source, /value = readLocalVoiceTurn\(decision\.draft\)/);
-  assert.match(source, /if \(endingId !== sessionIdRef\.current\) return;\s*const text = readLocalVoiceTurn\(result\.transcript\);\s*if \(text\)/);
-  assert.match(source, /if \(endingId === sessionIdRef\.current\) setMessage\("Ses tanıma tamamlanamadı/);
+  assert.match(source, /if \(frame\.end\) \{\s*const reviewed = wakeAccepted \? readLocalVoiceTurn\(result\.transcript\) : "";[\s\S]*?onTranscriptRef\.current\(reviewed, false\)/);
+  assert.match(source, /const retire = \(\) => \{\s*if \(!currentCapture\(\)\) return;\s*pcmRetired = true;/);
+  assert.match(source, /\}\)\.catch\(retire\)\.finally/);
 });

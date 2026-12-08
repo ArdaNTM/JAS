@@ -414,9 +414,9 @@ test("restarted local speech and a pending translated GLB review retain separate
     voice.stream.onopen();
     await voice.render().start("sherpa");
     const previous = voice.render().sessionId;
-    const frame = data => ({ data: new Uint8Array([data, 0]).buffer });
+    const frame = (value, end = false) => ({ data: { frames: new Float32Array(1600).fill(value).buffer, end } });
     const firstCapture = voice.worklets[0].port.onmessage;
-    for (let i = 0; i < 12; i++) firstCapture(frame(0x61));
+    for (let i = 0; i < 12; i++) firstCapture(frame(.1));
     await flush();
     assert.equal(pcm(previous).length, 1);
     let reopened;
@@ -430,22 +430,24 @@ test("restarted local speech and a pending translated GLB review retain separate
         await voice.render().start("sherpa");
         reopened = voice.render().sessionId;
         assert.notEqual(reopened, previous);
-        voice.worklets[1].port.onmessage(frame(0x62));
+        const wake = voice.holdPcm();
+        voice.worklets[1].port.onmessage(frame(.2));
         await flush();
-        assert.equal(pcm(reopened).at(-1)?.pcm_base64, "YgA=", "old unfinished PCM cannot block a fresh approved capture");
+        assert.ok(pcm(reopened).at(-1)?.pcm_base64.length > 8000, "old unfinished PCM cannot block a fresh approved capture");
 
         old.resolve({ wake_detected: true, transcript: "Önceki oturum", listening: true });
-        firstCapture(frame(0x64));
+        firstCapture(frame(.25));
         await flush();
         assert.equal(pcm(previous).length, 1);
         assert.equal(voice.render().sessionId, reopened);
         assert.equal(voice.render().wakeDetected, false);
         assert.deepEqual(transcripts, []);
 
-        voice.microphoneFrame(.1);
+        wake.resolve({ wake_detected: true, listening: true });
+        await flush();
         now = 1000;
         const end = voice.holdPcm();
-        voice.microphoneFrame(0);
+        voice.worklets[1].port.onmessage(frame(0, true));
         await flush();
         assert.equal(pcm(reopened).at(-1)?.end, true);
         end.resolve({ transcript: "Seçili parçayı Y ekseninde dört milimetre taşı" });
