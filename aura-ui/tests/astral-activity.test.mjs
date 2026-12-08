@@ -46,6 +46,6 @@ test("the header renders one release control only while capture is active or sta
   assert.match(app, /\(fullDuplex.active \|\| fullDuplex.starting\)[\s\S]*?<AstralCaptureStop active=\{fullDuplex.active\} onStop=\{\(\) => void fullDuplex.stop\(\)\}/);
   assert.equal((stop.match(/<button\b/g) ?? []).length, 1);
   assert.match(stop, /astral-capture-reservation" aria-hidden="true"/);
-  assert.match(stop, /observer\.observe\(element\)[\s\S]*observer\.disconnect\(\)/);
+  assert.match(stop, /observer\?\.observe\(element\)[\s\S]*observer\?\.disconnect\(\)/);
   assert.doesNotMatch(stop, /getUserMedia|\.start\(/);
 });

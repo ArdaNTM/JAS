@@ -4,7 +4,7 @@ import { createAstralFrameScheduler } from "./astralFrameScheduler";
 import type { VoiceSessionState } from "../voice/sessionState";
 import "./astral-calm-session.css";
 import SovereignEmblem from "./SovereignEmblem";
-import { positionAstralDisclosure } from "./astralDisclosurePosition.ts";
+import { positionAstralDisclosure, positionAstralInline, reserveAstralPrivacyClearance } from "./astralDisclosurePosition.ts";
 import AstralSignalGuide from "./AstralSignalGuide";
 import AstralSignalMark from "./AstralSignalMark";
 import { astralPresence } from "./astralPresence";
@@ -64,14 +64,25 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     const container = panel?.parentElement;
     if (surface === "closed" || !panel || !trigger || !container) return;
     const viewport = window.visualViewport;
+    const header = container.closest(".astral-dashboard")?.querySelector(".astral-top");
     const position = () => {
       const triggerBounds = trigger.getBoundingClientRect();
+      const frame = container.getBoundingClientRect();
+      const viewportWidth = viewport?.width ?? window.innerWidth;
+      const viewportLeft = viewport?.offsetLeft ?? 0;
+      panel.style.setProperty("--crest-panel-inline-max", Math.max(1, viewportWidth - 16) + "px");
+      const left = positionAstralInline((triggerBounds.left + triggerBounds.right) / 2,
+        panel.getBoundingClientRect().width, viewportLeft, viewportWidth);
+      panel.style.setProperty("--crest-panel-left", left - frame.left + "px");
+      const privacy = header?.querySelector('.astral-capture-anchor[data-floating="true"] .astral-capture-stop');
+      const available = reserveAstralPrivacyClearance(panel.getBoundingClientRect(),
+        viewport?.offsetTop ?? 0, viewport?.height ?? window.innerHeight, privacy?.getBoundingClientRect());
       const bounds = positionAstralDisclosure({
-        containerTop: container.getBoundingClientRect().top,
+        containerTop: frame.top,
         aboveAnchor: triggerBounds.top,
         belowAnchor: label.current?.getBoundingClientRect().bottom ?? triggerBounds.bottom,
-        viewportTop: viewport?.offsetTop ?? 0,
-        viewportHeight: viewport?.height ?? window.innerHeight,
+        viewportTop: available.top,
+        viewportHeight: available.height,
         naturalHeight: panel.scrollHeight + 2,
         maxHeight: surface === "guide" ? 360 : 320,
       });
@@ -84,12 +95,16 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     };
     panel.scrollTop = 0;
     position();
+    // The pinned control can move or disappear without its parent scrolling again.
+    const privacyObserver = header && typeof MutationObserver !== "undefined" ? new MutationObserver(schedule) : null;
+    if (header) privacyObserver?.observe(header, { subtree: true, childList: true, attributeFilter: ["data-floating", "style"] });
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
     viewport?.addEventListener("scroll", schedule);
     viewport?.addEventListener("resize", schedule);
     return () => {
       if (frame) cancelAnimationFrame(frame);
+      privacyObserver?.disconnect();
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
       viewport?.removeEventListener("scroll", schedule);
