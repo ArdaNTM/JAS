@@ -1,0 +1,33 @@
+# AURA: Türkçe ses zincirini cihaz açmadan ölçme
+
+Araç uygulamanın gerçek HTTP girişlerinden geçer: doğrulanmış Antalia kadın sesiyle üç sabit örneği üretir; yerel Türkçe STT ile çözer; bulunan metni **yalnız sohbet**, boş geçmişle ve araç kullanmadan Ollama'ya yollar; ilk seslendirilebilir cümleyi model yanıtı tamamlanmadan ayrı bir HTTP isteğinde Piper'a verir. Dosya, mikrofon, hoparlör, ortam konuşması ve dış ağ girişi yoktur. Kurulum, indirme veya farklı bir sese otomatik geçiş yapmaz.
+
+## 12 GB sunucuda ayrı deneme
+
+1. [Ayrı Windows kabul profili](v2-ayri-windows-kabul-calistirma.md) gibi yeni bir test çalışma alanı ve yalnız loopback Core kullan. Ana kurulumun ayar veya veri dizinlerini kullanma. Windows veya Linux olabilir; Python 3.13, Core, Ollama ve yerel modeller önceden hazır olmalı. Test AURA_API_BEARER_TOKEN değerini ölçüm komutuyla aynı oturumun ortamına al; komuta, loga veya rapora yazma.
+2. Mevcut offline ayarlara [Antalia profili](v2-aura-kulaklik-ve-antalia.md) ekle: AURA_TTS_PROVIDER=piper, AURA_PIPER_VOICE_PROFILE=antalia, sabitlenmiş ONNX/JSON için açık mutlak yollar. Dış sağlayıcılar kapalıysa AURA_ISOLATED_PIPER_REPLY_ENABLED=1; STT paketi için AURA_STT_MODEL_PATH. Ollama adresi AURA tarafında sayısal loopback olmalı. AURA_STT_DEVICE=cpu ile CPU denemesini ayrı yap; Ollama donanım seçimini kendi yerel yapılandırmasında ayrıca doğrula, CLI etiketi ayar uygulamaz. 12 GB sistem belleği olması GPU/VRAM veya çekirdek sayısını garanti etmez.
+3. Başka iş yükü çalışmazken, test Core'un gerçekten açıldığı portla çalıştır:
+
+~~~text
+python -B core/scripts/benchmark_turkish_voice.py --base http://127.0.0.1:18132 --trials 15 --runtime-label cpu --modeled-end-ms 500
+~~~
+
+Aynı makinede ve aynı modellerle 850/700/500 ms bütçeleri ayrı etiketle. Bellek sınırı kapsayıcıda Linux cgroups v2 tarafından görünüyorsa raporlanır; okunamıyorsa boş kalabilir. Model kimlikleri, gerçek GPU kullanımı, CPU kotası/çekirdekler ve kurulum sürümü CLI ile değişmez; sonuçları karşılaştırırken bunları ayrı test notunda kaydet. Çıkış kodu 0 tüm turlar başarılı, 1 bazı turlar başarısız, 2 konfigürasyon/başlangıç engeli demektir.
+
+## Sonuç ne demek?
+
+| Alan | Ölçtüğü |
+|---|---|
+| stt_http_ms | Hazır örnek ses gönderimi → tanınan metin; yükleme, çözme ve yerel HTTP dahil |
+| stt_word_edits / fixture_word_count | Sabit sentetik örneğe göre Türkçe kelime hata hesabı; insan konuşmasının doğruluğu değil |
+| llm_first_text_ms | STT yanıtından ilk metin parçasına; yerel HTTP, model ve kuyruğu birlikte |
+| llm_first_speakable_ms | İlk cümlenin (gerekirse kısa son parçanın) senteze aday olması |
+| llm_done_ms | Sohbet akışının tamamlanması |
+| tts_http_wav_ready_ms | İlk cümle isteği → doğrulanacak WAV'ın hazır olması |
+| post_clip_to_wav_ready_ms | STT başlamadan ilk cümlenin WAV'ının hazır olduğu ana kadar |
+| wav_signal_onset_ms | WAV içinde art arda iki 10 ms pencerede eşik üstü enerji; kelime/anlam tespiti değil |
+| modeled_first_signal_ms | Seçilen bitiş bütçesi + yukarıdaki HTTP zinciri + WAV içi başlangıç; **hoparlörde duyulan süre değil** |
+
+Rapor yanıt metnini, tanınan metni, sesi veya kimlik bilgilerini yazmaz. İlk tur p50/p95 özetinden ayrı kalır; örnekleri üretmek TTS'yi zaten ısıtır, bu yüzden ilk tur soğuk Core/Piper açılışı sayılmaz. Başarısız turlar gizlenmez ve yüzdeliklerden çıkarılır; az sayıda başarılı turla p95 genellenmemelidir. Canlı mikrofonda Türkçe doğruluk, yankı, araya girme, tarayıcı tamponlaması ve ilk **anlamlı işitilen** sese kadar süre doğrulanmaz. Yaklaşık bir saniye hedefini yalnız gerçek cihazda, açık kullanıcı onayıyla, kulaklık/hoparlör ve çalışma yükü koşulları belirtilerek yapılan ölçümle karşılanmış say.
+
+Şimdiki otomatik doğrulama: gerçek loopback TCP'de komut satırı → HTTP akış sözleşmesi ve erken TTS örtüşmesi test sağlayıcılarıyla geçti; bu testlerden model performansı çıkarılmaz. Daha önceki gerçek CPU Antalia WAV ölçümü ayrı belgede; 12 GB sunucuda tam zincir henüz çalıştırılmadı.
