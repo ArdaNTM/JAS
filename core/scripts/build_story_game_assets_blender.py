@@ -167,11 +167,12 @@ def export_gltf(filepath):
                               export_animations=True, export_animation_mode="ACTIONS", export_extras=True)
 
 
-def save_character(asset, target, *, wardrobe):
+def save_character(asset, target, *, wardrobe, articulated_hands=False):
     import bpy
     from create_deformable_character_blender import generate
     from character_portrait_blender import PALETTE_PROFILE
-    scene, content, rig = generate(SimpleNamespace(**asset, portrait=PALETTE_PROFILE[asset["palette"]], wardrobe=wardrobe))
+    scene, content, rig = generate(SimpleNamespace(**asset, portrait=PALETTE_PROFILE[asset["palette"]],
+                                                       wardrobe=wardrobe, articulated_hands=articulated_hands))
     rig["aura_story_id"] = asset["id"]
     rig["aura_location_id"] = asset["location"]
     rig["aura_character_name"] = asset["name"]
@@ -258,6 +259,7 @@ def main(argv):
     parser = argparse.ArgumentParser(description="Onaya alınmış yerel öykü planından düzenlenebilir GLB/.blend paketi çıkar.")
     parser.add_argument("--brief", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--articulated-hands", "--eklemli-eller", action="store_true", help="Karakterlere parmak iskeleti ve kavrama klibi ekle")
     parser.add_argument("--ayrintili-mekan", action="store_true", help="Yerel dokular ve ayrıntı geometrisi ekle.")
     cfg = parser.parse_args(argv)
     with cfg.brief.open("rb") as source:
@@ -275,13 +277,15 @@ def main(argv):
     for asset in plan["characters"]:
         stem = "karakter-" + asset["id"]
         wardrobe = LAYOUT_WARDROBE[layout_by_id[asset["location"]]]
-        save_character(asset, root / stem, wardrobe=wardrobe)
+        save_character(asset, root / stem, wardrobe=wardrobe, articulated_hands=cfg.articulated_hands)
         manifest["characters"].append({**asset, "wardrobe": wardrobe, "files": record(root, stem)})
     for location in plan["locations"]:
         stem = "mekan-" + location["id"]
         cast = [c for c in plan["characters"] if c["location"] == location["id"]]
         save_layout(location, cast, root / stem, detail=cfg.ayrintili_mekan)
         manifest["locations"].append({**location, "cast_ids": [x["id"] for x in cast], "files": record(root, stem)})
+    if cfg.articulated_hands:
+        manifest["articulated_hands"] = True
     (root / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 

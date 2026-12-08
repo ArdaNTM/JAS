@@ -36,7 +36,8 @@ func verify_character(row: Dictionary) -> bool:
             face = node
     var valid := skeleton != null and player != null and face != null and face.get_blend_shape_count() == 1
     if valid:
-        valid = player.has_animation("Adım") and player.has_animation("Bekleme") and player.has_animation("Selamlama")
+        for clip in row["clips"]:
+            valid = valid and player.has_animation(clip)
     if valid:
         player.play("Selamlama")
         player.seek(0., true)
@@ -48,9 +49,37 @@ func verify_character(row: Dictionary) -> bool:
         for j in skeleton.get_bone_count():
             moved = moved or absf(rotations[j].dot(skeleton.get_bone_pose_rotation(j))) < 0.999
         face.set_blend_shape_value(0, 0.65)
-        valid = moved and skeleton.get_bone_count() == 16 and is_equal_approx(face.get_blend_shape_value(0), 0.65)
+        valid = moved and skeleton.get_bone_count() == int(row["bones"]) and is_equal_approx(face.get_blend_shape_value(0), 0.65)
+    if valid and int(row["bones"]) == 36:
+        player.play("Kavrama")
+        player.seek(0., true)
+        var opening: Dictionary = {}
+        for j in skeleton.get_bone_count():
+            var bone_name := skeleton.get_bone_name(j)
+            if bone_name.ends_with("R") and (
+                bone_name.begins_with("serce") or bone_name.begins_with("yuzuk") or
+                bone_name.begins_with("orta") or bone_name.begins_with("isaret") or
+                bone_name.begins_with("basparmak")
+            ):
+                opening[j] = skeleton.get_bone_pose_rotation(j)
+        player.seek(player.get_animation("Kavrama").length * 0.6, true)
+        var closed := 0
+        for j in opening:
+            if absf(opening[j].dot(skeleton.get_bone_pose_rotation(j))) < 0.999:
+                closed += 1
+        valid = opening.size() == 10 and closed >= 5
     person.free()
     return valid
+
+func is_scene_mesh(node: Node, room: Node) -> bool:
+    if not node is MeshInstance3D or node.mesh == null:
+        return false
+    var ancestor := node.get_parent()
+    while ancestor != null and ancestor != room:
+        if ancestor.has_meta("aura_spawned_character"):
+            return false
+        ancestor = ancestor.get_parent()
+    return true
 
 func verify_location(row: Dictionary) -> bool:
     var room := load_scene("res://mekanlar/" + row["id"] + ".tscn")
@@ -70,7 +99,7 @@ func verify_location(row: Dictionary) -> bool:
                 or parent.get_meta("extras", {}).get("aura_character_id") != key):
                 valid = false
             seen[key] = true
-        elif node is MeshInstance3D and node.mesh != null:
+        elif is_scene_mesh(node, room):
             mesh_count += 1
             for i in node.mesh.get_surface_count():
                 var mat: Material = node.mesh.surface_get_material(i)
@@ -112,6 +141,40 @@ func verify_review(input: Dictionary) -> bool:
                 if node is AnimationPlayer and node.current_animation == "Selamlama":
                     playing += 1
             if before.is_equal_approx(scene.camera.position) or playing != input["locations"][i]["cast"].size():
+                valid = false
+                break
+            if scene.cast_picker.item_count <= 1:
+                continue
+            before = scene.camera.position
+            scene.cast_picker.select(1)
+            scene.cast_picker.item_selected.emit(1)
+            if before.is_equal_approx(scene.camera.position) or scene.timeline.editable:
+                valid = false
+                break
+            clip_button.pressed.emit()
+            if scene.active_players.size() != 1:
+                valid = false
+                break
+            var actor: AnimationPlayer = scene.active_players[0]
+            var duration := actor.get_animation("Selamlama").length
+            scene.timeline.value = 0.60
+            if (actor.is_playing() or absf(actor.current_animation_position - 0.60 * duration) > 0.02
+                or scene.playback_button.text != "Sürdür"):
+                valid = false
+                break
+            scene.playback_button.pressed.emit()
+            if not actor.is_playing() or absf(actor.current_animation_position - 0.60 * duration) > 0.02:
+                valid = false
+                break
+            if actor.has_animation("Kavrama"):
+                if not scene.grip_button.visible or scene.grip_button.text != "Kavrama":
+                    valid = false
+                    break
+                scene.grip_button.pressed.emit()
+                if actor.current_animation != "Kavrama":
+                    valid = false
+                    break
+            elif scene.grip_button.visible:
                 valid = false
                 break
     scene.free()

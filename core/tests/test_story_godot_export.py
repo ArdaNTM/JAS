@@ -25,7 +25,11 @@ def make_glb(nodes, **keys):
 def write_package(folder):
     def item(source_id, prefix, nodes):
         name = f"{prefix}-{source_id}.glb"
-        blob = make_glb(nodes)
+        model = {}
+        if prefix == "karakter":
+            model = {"skins": [{"joints": list(range(16))}],
+                     "animations": [{"name": clip} for clip in ("Bekleme", "Adım", "Selamlama")]}
+        blob = make_glb(nodes, **model)
         (folder / name).write_bytes(blob)
         return {"glb": {"file": name, "bytes": len(blob), "sha256": hashlib.sha256(blob).hexdigest()}}
 
@@ -112,6 +116,12 @@ class StoryGodotPreflightTests(unittest.TestCase):
         except (OSError, NotImplementedError):
             self.skipTest("Test ortamında sembolik bağ oluşturulamıyor.")
         with self.assertRaisesRegex(StoryExportError, "normal dosya"):
+            read_package(self.bundle)
+
+    def test_legacy_is_not_mislabeled_as_articulated(self):
+        self.manifest["articulated_hands"] = True
+        replace_manifest(self.bundle, self.manifest)
+        with self.assertRaisesRegex(StoryExportError, "eski iskelet"):
             read_package(self.bundle)
 
     def test_bad_container_or_duplicate_json_key(self):
