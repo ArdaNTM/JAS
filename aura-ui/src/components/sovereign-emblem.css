@@ -68,3 +68,17 @@
 .crest-guide-entry dd,.crest-guide-note { color:#bcd3de; margin:3px 0 0 23px; font:12px/1.45 "Segoe UI",sans-serif; }
 .crest-guide-entry svg { width:16px; height:16px; stroke:#9ad5e2; fill:none; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round; }
 .crest-guide-entry .crest-current-tag { color:#a0f4e3; font:600 11px/1.2 "Segoe UI",sans-serif; }
+
+
+/* Discoverable on hover/focus without an extra persistent HUD element. */
+.astral-nucleus .crest-toggle { position:relative; }
+.astral-nucleus .crest-activation-hint {
+  position:absolute; bottom:calc(100% + 10px); left:50%; transform:translateX(-50%);
+  width:max-content; max-width:calc(100vw - 32px); padding:6px 9px;
+  pointer-events:none; opacity:0; border:1px solid #456677; border-radius:7px;
+  background:#061523; color:#e7f8ff; font:600 11px/1.35 "Segoe UI",sans-serif; letter-spacing:0;
+}
+.astral-nucleus .crest-toggle[aria-expanded=false]:focus-visible .crest-activation-hint { opacity:1; }
+@media (hover:hover) {
+  .astral-nucleus .crest-toggle[aria-expanded=false]:hover .crest-activation-hint { opacity:1; }
+}

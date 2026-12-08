@@ -59,7 +59,7 @@ test("production Astral Core displays a Turkish state and accessible name withou
     const render = state => renderToStaticMarkup(React.createElement(AstralCore, { state, amplitude: 0, docked: false, coreOnline: true, waitingForWake: false, onFocusComposer() {}, onOpenVoice() {} }));
     for (const [state, label] of [["idle", "Hazır"], ["error", "Hata"], ["awaiting_approval", "Onay bekliyor"]]) {
       const html = render(state);
-      assert.match(html, /aria-label="AURA kısayolları" aria-expanded="false"/);
+      assert.match(html, /aria-label="AURA kısayolları"[^>]* aria-expanded="false"/);
       assert.match(html, new RegExp(`role="status">${label}</div>`));
       assert.doesNotMatch(html, /STANDBY|DEGRADED|<video/);
     }
@@ -68,4 +68,30 @@ test("production Astral Core displays a Turkish state and accessible name withou
     else globalThis.window = priorWindow;
     await server.close();
   }
+});
+
+test("the viewport gate cancels frames independently of tab visibility and resumes at the latest state", () => {
+  let tabHidden = false, inViewport = true, state = "busy", scheduled, paints = [];
+  const scheduler = createAstralFrameScheduler({
+    request(callback) { scheduled = callback; return 1; },
+    cancel() { scheduled = undefined; },
+    hidden: () => tabHidden || !inViewport,
+    staticFrame: () => state !== "busy",
+  }, () => paints.push(state));
+  scheduler.invalidate();
+  inViewport = false;
+  scheduler.visibilityChanged();
+  assert.equal(scheduled, undefined);
+  tabHidden = true;
+  inViewport = true;
+  state = "idle";
+  scheduler.visibilityChanged();
+  assert.equal(scheduled, undefined);
+  tabHidden = false;
+  scheduler.visibilityChanged();
+  const resumed = scheduled;
+  scheduled = undefined;
+  resumed(499);
+  assert.deepEqual(paints, ["idle"]);
+  assert.equal(scheduled, undefined);
 });
