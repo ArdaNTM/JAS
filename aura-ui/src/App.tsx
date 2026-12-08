@@ -1361,7 +1361,7 @@ export default function App() {
         <main className={"astral-stage" + (hologramTarget ? " astral-stage-projection" : "")}>
           {!hologramTarget && <AstralCore state={visibleSessionState} amplitude={visibleSessionState === "speaking" ? audioEnergy : Math.max(micEnergy, voice.amplitude)} docked={false}
             coreOnline={isHealthyStatus(coreStatus)}
-            waitingForWake={fullDuplex.transcriptWakeActive && !fullDuplex.wakeDetected}
+            waitingForWake={fullDuplex.waitingForWake}
             onFocusComposer={openComposer}
             onOpenVoice={() => showDrawer("voice")} />}
           {hologramTarget && <div className="astral-projection">

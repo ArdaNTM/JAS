@@ -3,7 +3,7 @@ import type { VoiceSessionState } from "../voice/sessionState";
 export type AstralSignalMode = VoiceSessionState | "offline" | "wake";
 export const astralSignals = {
   idle: { label: "Hazır", mark: "rest", description: "AURA yeni bir istek bekliyor." },
-  wake: { label: "“Hey AURA” bekleniyor", mark: "wake", description: "Sesli oturum uyandırma ifadesini bekliyor." },
+  wake: { label: "Uyandırma sözü bekleniyor", mark: "wake", description: "Mikrofon bu oturum için açık. AURA, ses ayarlarında belirtilen uyandırma sözünü bekliyor." },
   listening: { label: "Dinliyor", mark: "listen", description: "Etkin sesli oturum komutunu alıyor." },
   processing: { label: "İşliyor", mark: "work", description: "AURA isteğin üzerinde çalışıyor." },
   responding: { label: "Yanıt hazırlıyor", mark: "work", description: "AURA yanıtı hazırlıyor; henüz konuşmuyor." },
