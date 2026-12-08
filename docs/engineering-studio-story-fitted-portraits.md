@@ -66,3 +66,17 @@ anahtarları ayrı düzenlenebilir. GLB, bu üç gerçek ağırlık yolunu tek
 **Diyalog** tuşuna bas, ardından zaman kaydırıcısıyla kare seç. Başka
 karaktere geçmek önceki ağız biçimini sıfırlar. Yerel inceleme düzenlenebilir
 sahneyi kaydetmez veya kaynak karakterleri değiştirmez.
+
+## Ayrıntılı saç tutamları
+
+`core/tests/fixtures/son-seferin-sac-isciligi.json` sürüm 2 portre örneği.
+İsteğe bağlı bu sürümde `sac_dokusu` düz, dalgalı veya kıvırcık; `sac_ayrimi`
+orta, sol veya sağ; `sac_hacmi` 85, 95, 105, 115 veya 125 olabilir. Aynı
+öykü ve ayrı portre onayı adımlarını kullan. Sürüm 1 portreler değişmez.
+
+Bu ayarlar yalnız renk değiştirmez. Kafa üstü yüzeyi ve ayrım hattı
+yeniden şekillenir. Karaktere göre 32–48 kapalı tutam, dört bölge ve üç
+mat yüzey tonu kullanılır. Blender'da **Saç tutamları** ağlarını bölge ve
+tona göre düzenleyebilirsin; bir tutamı seçmek için bağlı ağı seç.
+Baş kemiğine bağlı gerçek ağlar ve yüzeyler GLB/Godot'ta korunur.
+Rüzgâr simülasyonu, tel tel saç veya fotogerçekçilik yoktur.

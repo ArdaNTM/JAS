@@ -67,17 +67,17 @@ def guides(recipe):
         # The part remains empty; neighbouring groups turn away from it.
         avoid=1 if center>=0 else -1
         theta+=avoid*.048*math.exp(-(center/.15)**2)
-        depth=0.75+.17*(i%4)/3.
+        depth=.85+.025*math.cos(theta*3)
         if i%7==0:
-            zone="tepe";tip=.22+.13*((i%5)/4.)
+            zone="tepe";tip=.18+.045*math.cos(theta*3)
         elif math.sin(theta)>.50:
-            zone="ense";tip=.042+.09*((i%3)/2)
+            zone="ense";tip=.037+.043*(1+math.sin(theta*3))/2
         elif math.cos(theta)>=0:
-            zone="sag";tip=.035+.09*((i%5)/4.)
+            zone="sag";tip=.032+.067*(1+math.cos(theta*3))/2
         else:
-            zone="sol";tip=.035+.09*((i%5)/4.)
-        swing=avoid*(.07+.10*((i%5)/4.))+sign*.16
-        wave={"duz":.018,"dalgali":.106,"kivircik":.174}[texture]
+            zone="sol";tip=.032+.067*(1+math.cos(theta*3))/2
+        swing=avoid*(.075+.018*math.cos(theta*2))+sign*.14
+        wave={"duz":.014,"dalgali":.086,"kivircik":.124}[texture]
         turns={"duz":.42,"dalgali":1.12,"kivircik":1.85}[texture]
         yield i,zone,theta,depth,tip,swing,wave,turns
 
@@ -92,13 +92,15 @@ def haircraft(rows,height,recipe):
         segments=19 if texture=="kivircik" else 15
         for j in range(segments):
             t=j/(segments-1)
-            phase=math.tau*(turns*t+.13*(i%3))
+            # Adjacent locks share a guide phase. Changing the phase
+            # arbitrarily per lock makes strands cross into rope-like knots.
+            phase=math.tau*(turns*t+.085*math.sin(theta))
             twist=wave*math.sin(phase)*math.sin(math.pi*t*.86)
             a=theta+swing*t**1.25+twist
             f=root*(1-t)+tip*t
             scalp=scalp_point(rows,a,f)
             normal=unit(sub(scalp,skull))
-            lift=height*(.00045+.0022*math.sin(math.pi*t)**.66+.00047*(i%3))
+            lift=height*(.00017+.00116*math.sin(math.pi*t)**.66+.00019*(i%3))
             lead=add(scalp,mul(normal,lift))
             samples.append((lead,normal,t))
         rings=[]
@@ -108,8 +110,8 @@ def haircraft(rows,height,recipe):
             outward=unit(cross(tangent,lateral))
             envelope=.29+.71*math.sin(math.pi*t)**.64
             taper=envelope*(1.-.53*t**2)
-            diameter=height*(.0040+.00049*(i%4))*taper*amount
-            thickness=height*(.00116+.00030*(i%3))*taper*amount
+            diameter=height*(.0031+.00030*(i%4))*taper*amount
+            thickness=height*(.00101+.00016*(i%3))*taper*amount
             rings.append([add(center,add(mul(lateral,diameter*math.cos(phase)),mul(outward,thickness*math.sin(phase))))
                           for phase in (math.tau*k/8 for k in range(8))])
         points,faces=loft_shell(rings)
