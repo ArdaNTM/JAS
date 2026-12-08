@@ -14,6 +14,7 @@ import json
 import re
 
 import httpx
+from anyio import move_on_after
 
 from aura_core.application.semantic_intent_review import numeric_loopback_base
 
@@ -78,15 +79,19 @@ class InstalledVoiceModel:
                 and type(row.get("size")) is int and row["size"] > 0
                 and isinstance(details, dict) and details.get("format") == "gguf")
 
-    async def verify_installed(self) -> bool:
+    async def verify_installed(self, *, client: httpx.AsyncClient | None = None) -> bool:
         if not self.configured:
             return False
+        if client is None:
+            async with reviewed_voice_http_client() as owned:
+                return await self.verify_installed(client=owned)
         try:
-            async with asyncio.timeout(_CHECK_SECONDS), httpx.AsyncClient(
-                timeout=_CHECK_SECONDS, trust_env=False, follow_redirects=False,
-            ) as client:
-                async with client.stream("GET", f"{self.base}/api/tags",
-                                         headers={"Accept-Encoding": "identity"}) as response:
+            async with asyncio.timeout(_CHECK_SECONDS):
+                request = httpx.Request("GET", f"{self.base}/api/tags",
+                                        headers={"Accept-Encoding": "identity"},
+                                        extensions={"timeout": httpx.Timeout(_CHECK_SECONDS).as_dict()})
+                response = await client.send(request, stream=True, follow_redirects=False)
+                try:
                     response.raise_for_status()
                     if response.headers.get("content-encoding", "identity").lower() != "identity":
                         return False
@@ -97,5 +102,21 @@ class InstalledVoiceModel:
                         collected.extend(chunk)
                     catalog = json.loads(collected.decode("utf-8"), object_pairs_hook=_unique_object)
                     return self._matches(catalog)
+                finally:
+                    with move_on_after(.1, shield=True):
+                        await response.aclose()
         except (httpx.HTTPError, TimeoutError, ValueError, RecursionError):
             return False
+
+
+def reviewed_voice_http_client() -> httpx.AsyncClient:
+    """One local operation: catalog read then chat, not a proof cache.
+
+    Use explicit requests (no cross-stage cookies), no proxy/redirects and no
+    retries. HTTP keep-alive may reuse a connection if the trusted daemon
+    supports it. A later turn gets its own client and verifies from scratch.
+    """
+    return httpx.AsyncClient(
+        timeout=_CHECK_SECONDS, trust_env=False, follow_redirects=False,
+        limits=httpx.Limits(max_connections=1, max_keepalive_connections=1, keepalive_expiry=2),
+    )

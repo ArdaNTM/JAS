@@ -368,3 +368,44 @@ def test_negotiated_native_terminal_honors_scope_and_releases_provider_after_rea
                     assert terminal["error"] == expected and "voice_terminal" not in terminal
 
     asyncio.run(verify())
+
+
+@pytest.mark.parametrize("spec", ["2.0", "2.4"])
+def test_failed_asgi_body_send_retires_suspended_producer_on_same_task(spec):
+    """The generator owns local provider cleanup even if send, not anext, fails."""
+    from starlette.requests import ClientDisconnect
+    from aura_core.application.api import _RetiringVoiceResponse
+
+    async def scenario():
+        producer = None
+        retired = asyncio.Event()
+        frames = []
+
+        async def chunks():
+            nonlocal producer
+            producer = asyncio.current_task()
+            try:
+                yield '{"delta":"Hazırım."}\n'
+                pytest.fail("No new provider read allowed after a failed ASGI send")
+            finally:
+                assert asyncio.current_task() is producer
+                await asyncio.sleep(0)
+                retired.set()
+
+        async def send(frame):
+            frames.append(frame["type"])
+            if frame["type"] == "http.response.body":
+                raise OSError("downstream closed between response chunks")
+
+        async def receive():
+            await asyncio.Event().wait()
+
+        response = _RetiringVoiceResponse(chunks(), media_type="application/x-ndjson")
+        scope = {"type": "http", "asgi": {"spec_version": spec}}
+        cause = ClientDisconnect if spec == "2.4" else OSError
+        with pytest.raises(cause):
+            await response(scope, receive, send)
+        assert frames == ["http.response.start", "http.response.body"]
+        assert retired.is_set()
+
+    asyncio.run(scenario())

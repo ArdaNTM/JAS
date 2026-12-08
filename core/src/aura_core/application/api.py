@@ -19,6 +19,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
+from starlette.types import Send
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from aura_core.agent.runtime import Plan, PlanStep, Task
@@ -53,7 +54,7 @@ from aura_core.application.self_tool_synthesis import ToolCandidate
 from aura_core.application.persona_policy import PersonaPolicy
 from aura_core.application.assistant_stream_capacity import AssistantStreamCapacity
 from aura_core.application.live_voice_turn import LiveVoiceTurnError, LiveVoiceTurnGovernor, TurnOutcome
-from aura_core.application.installed_voice_model import InstalledVoiceModel
+from aura_core.application.installed_voice_model import InstalledVoiceModel, reviewed_voice_http_client
 from aura_core.application.live_voice_warmup import LiveVoiceWarmup, warm_local_ollama
 from aura_core.runtime.ollama_stage_timing import OllamaStageTiming
 from aura_core.application.live_voice_prompt import (
@@ -443,6 +444,22 @@ class TaskResponse(BaseModel):
     plan_id: str
     state: str
     steps: list[dict[str, object]]
+
+
+class _RetiringVoiceResponse(StreamingResponse):
+    """Own generator retirement even when disconnect interrupts ASGI send."""
+
+    async def stream_response(self, send: Send) -> None:
+        try:
+            await super().stream_response(send)
+        finally:
+            # Starlette's async-for does not aclose the producer when its
+            # send await is cut between yields. Retire on this same task,
+            # before the next voice turn waits for the provider slot.
+            close = getattr(self.body_iterator, "aclose", None)
+            if close is not None:
+                with move_on_after(1.7, shield=True):
+                    await close()
 
 
 def create_api(
@@ -1947,10 +1964,17 @@ def create_api(
             pass  # Misconfigured model cannot warm; ordinary error path remains.
         else:
             async def warm_voice_model() -> None:
-                if voice_model_profile is not None and not await voice_model_profile.verify_installed():
-                    raise ValueError("Reviewed local voice model does not match the installed catalog")
-                await warm_local_ollama(intent_base, configured_voice_model,
-                                        reviewed_voice_profile=voice_model_profile is not None)
+                if voice_model_profile is None:
+                    await warm_local_ollama(intent_base, configured_voice_model)
+                    return
+                client = reviewed_voice_http_client()
+                try:
+                    if not await voice_model_profile.verify_installed(client=client):
+                        raise ValueError("Reviewed local voice model does not match the installed catalog")
+                    await warm_local_ollama(intent_base, configured_voice_model, reviewed_voice_profile=True, client=client)
+                finally:
+                    with move_on_after(.3, shield=True):
+                        await client.aclose()
 
             app.state.live_voice_warmup = LiveVoiceWarmup(warm_voice_model)
 
@@ -2081,6 +2105,7 @@ def create_api(
             total = 0
             completed = False
             release_slot = None
+            reviewed_http = None
             try:
                 if governor is not None:
                     turn = await governor.offer()
@@ -2092,9 +2117,17 @@ def create_api(
                             if warmup is not None:
                                 await warmup.cancel()
                             release_slot = await take_slot(voice=True)
-                            if (voice_model_profile is not None
-                                    and not await voice_model_profile.verify_installed()):
-                                raise LiveVoiceTurnError(TurnOutcome.MODEL_UNVERIFIED)
+                            if voice_model_profile is not None:
+                                if not voice_model_profile.configured:
+                                    raise LiveVoiceTurnError(TurnOutcome.MODEL_UNVERIFIED)
+                                reviewed_http = reviewed_voice_http_client()
+                                verification_started = perf_counter()
+                                verified = await voice_model_profile.verify_installed(client=reviewed_http)
+                                governor.record_model_verification(
+                                    (perf_counter() - verification_started) * 1000, verified=verified,
+                                )
+                                if not verified:
+                                    raise LiveVoiceTurnError(TurnOutcome.MODEL_UNVERIFIED)
                     except TimeoutError:
                         raise LiveVoiceTurnError(TurnOutcome.BUSY) from None
                     turn.provider_started()
@@ -2107,7 +2140,7 @@ def create_api(
                 responder = local_conversation if request.conversation_only else application
                 if turn is not None:
                     async_iterator = responder.infer_stream_async(
-                        prepared, reviewed_voice_profile=True,
+                        prepared, reviewed_voice_profile=True, client=reviewed_http,
                     ) if voice_model_profile is not None else responder.infer_stream_async(prepared)
                 else:
                     iterator = responder.infer_stream(prepared)
@@ -2208,12 +2241,18 @@ def create_api(
                             release_slot = None
                         await asyncio.to_thread(iterator.close)
                 finally:
-                    if release_slot is not None:
-                        release_slot()
-                    if turn is not None:
-                        governor.retire(turn)
+                    try:
+                        if reviewed_http is not None:
+                            with move_on_after(.5, shield=True):
+                                await reviewed_http.aclose()
+                    finally:
+                        if release_slot is not None:
+                            release_slot()
+                        if turn is not None:
+                            governor.retire(turn)
 
-        return StreamingResponse(
+        response_type = _RetiringVoiceResponse if request.live_voice else StreamingResponse
+        return response_type(
             response_stream(),
             media_type="application/x-ndjson",
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no",

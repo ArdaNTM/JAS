@@ -117,6 +117,8 @@ class LiveVoiceTurnGovernor:
         self._active: LiveVoiceTurn | None = None
         self._waiting = False
         self._outcomes: Counter[TurnOutcome] = Counter()
+        self._model_verified_ms: deque[int] = deque(maxlen=self._SAMPLE_LIMIT)
+        self._model_refused_ms: deque[int] = deque(maxlen=self._SAMPLE_LIMIT)
         self._admission_ms: deque[int] = deque(maxlen=self._SAMPLE_LIMIT)
         self._first_text_ms: deque[int] = deque(maxlen=self._SAMPLE_LIMIT)
         self._successful_total_ms: deque[int] = deque(maxlen=self._SAMPLE_LIMIT)
@@ -170,6 +172,11 @@ class LiveVoiceTurnGovernor:
             self._active = None
             self._slot.release()
 
+    def record_model_verification(self, milliseconds: float, *, verified: bool) -> None:
+        if not math.isfinite(milliseconds) or milliseconds < 0:
+            return
+        (self._model_verified_ms if verified else self._model_refused_ms).append(round(milliseconds))
+
     @staticmethod
     def _summary(samples: deque[int]) -> dict[str, int | None]:
         ordered = sorted(samples)
@@ -189,6 +196,10 @@ class LiveVoiceTurnGovernor:
             "outcomes": {result.value: self._outcomes[result] for result in TurnOutcome},
             "sample_limit": self._SAMPLE_LIMIT,
             "admission": self._summary(self._admission_ms),
+            "model_catalog_check": {
+                "accepted": self._summary(self._model_verified_ms),
+                "refused": self._summary(self._model_refused_ms),
+            },
             "provider_to_visible_text": self._summary(self._first_text_ms),
             "completed_provider_to_cleanup": self._summary(self._successful_total_ms),
             "ollama_reported": {

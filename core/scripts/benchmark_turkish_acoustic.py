@@ -262,51 +262,54 @@ def _live_reply(client, source, session_id: str, text: str, final_at: float, sel
     begin = time.monotonic()
     first_text_at = None
     content = ""
-    audio = None
+    audio_job = None
 
-    def speak(candidate: str, *, before_done: bool):
+    def start_audio(pool, candidate: str):
         speech_id = str(uuid4())
         submitted = time.monotonic()
-        # Read SSE concurrently with the /speak acknowledgement. Report client
-        # payload arrival, not validation overhead or an invented speaker time.
-        with ThreadPoolExecutor(1) as pool:
-            result = pool.submit(client.reply, f"{_SPEECH}/sessions/speak", {
-                "session_id": session_id, "speech_request_id": speech_id,
-                "text": candidate, "confirmed": True,
-            })
-            event, received_at = _read_correlated_audio(
-                source, session_id, speech_id, deadline=submitted + client.timeout,
-            )
-            ack = result.result()
-        if ack.get("session_id") != session_id or ack.get("speech_request_id") != speech_id:
-            raise BenchmarkError("Yerel ses yanıt kimliği doğrulanamadı.")
-        _, wav_onset, duration = wav_metrics(event)
-        return {
-            "first_text_ms": round((first_text_at - begin) * 1000, 1),
-            "first_speech_submit_ms": round((submitted - begin) * 1000, 1),
-            "speech_submit_to_wav_received_ms": round((received_at - submitted) * 1000, 1),
-            "final_pcm_to_wav_received_ms": round((received_at - final_at) * 1000, 1),
-            "wav_signal_onset_ms": round(wav_onset, 1),
-            "wav_duration_ms": round(duration, 1),
-            "speech_dispatched_before_ndjson_done": before_done,
-        }
+        # Browser behavior: the first complete clause reserves synthesis.
+        # Neither the POST acknowledgment nor the SSE WAV may delay reading
+        # subsequent NDJSON. The same explicitly selected session owns both.
+        synthesis = pool.submit(client.reply, f"{_SPEECH}/sessions/speak", {
+            "session_id": session_id, "speech_request_id": speech_id,
+            "text": candidate, "confirmed": True,
+        })
+        audio = pool.submit(_read_correlated_audio, source, session_id, speech_id,
+                            deadline=submitted + client.timeout)
+        return speech_id, submitted, synthesis, audio
 
-    with closing(client.deltas(text, live_voice=True)) as stream:
-        for delta in stream:
-            if first_text_at is None:
-                first_text_at = time.monotonic()
-            content += delta
-            if len(content) > 24_000:
-                raise BenchmarkError("Canlı yanıt metni boyut sınırını aştı.")
-            if audio is None and (candidate := select(content)):
-                audio = speak(candidate, before_done=True)
-    ndjson_done_at = time.monotonic()
-    if audio is None and (candidate := select(content, done=True)):
-        audio = speak(candidate, before_done=False)
-    if audio is None:
-        raise BenchmarkError("Yeterli söylenebilir yanıt oluşmadı.")
-    audio["ndjson_completion_observed_ms"] = round((ndjson_done_at - begin) * 1000, 1)
-    return audio
+    with ThreadPoolExecutor(2) as pool:
+        with closing(client.deltas(text, live_voice=True)) as stream:
+            for delta in stream:
+                if first_text_at is None and delta.strip():
+                    first_text_at = time.monotonic()
+                content += delta
+                if len(content) > 24_000:
+                    raise BenchmarkError("Canlı yanıt metni boyut sınırını aştı.")
+                if audio_job is None and first_text_at is not None and (candidate := select(content)):
+                    audio_job = start_audio(pool, candidate)
+        ndjson_done_at = time.monotonic()
+        if audio_job is None and first_text_at is not None and (candidate := select(content, done=True)):
+            audio_job = start_audio(pool, candidate)
+        if audio_job is None:
+            raise BenchmarkError("Yeterli söylenebilir yanıt oluşmadı.")
+        speech_id, submitted, synthesis, audio = audio_job
+        event, received_at = audio.result()
+        ack = synthesis.result()
+    if ack.get("session_id") != session_id or ack.get("speech_request_id") != speech_id:
+        raise BenchmarkError("Yerel ses yanıt kimliği doğrulanamadı.")
+    _, wav_onset, duration = wav_metrics(event)
+    return {
+        "first_text_ms": round((first_text_at - begin) * 1000, 1),
+        "first_speech_submit_ms": round((submitted - begin) * 1000, 1),
+        "speech_submit_to_wav_received_ms": round((received_at - submitted) * 1000, 1),
+        "final_pcm_to_wav_received_ms": round((received_at - final_at) * 1000, 1),
+        "wav_signal_onset_ms": round(wav_onset, 1),
+        "wav_duration_ms": round(duration, 1),
+        "speech_dispatched_before_ndjson_done": submitted < ndjson_done_at,
+        "wav_received_before_ndjson_done": received_at < ndjson_done_at,
+        "ndjson_completion_observed_ms": round((ndjson_done_at - begin) * 1000, 1),
+    }
 
 
 def _row(client, fixture, expected, wake, *, pace, live_reply=False, select=None):
@@ -406,6 +409,7 @@ def run(client, repeats: int, *, pace: bool = True, live_reply: bool = False, se
             "model_residency_verified": False,
             "speech_segment_policy": "production_browser_selector_v2",
             "local_selector_roundtrip_included": True,
+            "reply_and_audio_receive_concurrent": True,
             "llm_request_attempted": any(row.get("live_request_attempted", False) for row in rows),
             "first_trial_tail_to_wav_received_ms": next((
                 row["reply_stage"]["command_tail_to_wav_received_ms"] for row in rows
