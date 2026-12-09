@@ -137,7 +137,7 @@ export async function inspectPortraitSheet(
   return { actor, manifestSha256, storySha256, assetManifestSha256, blendSha256, glbSha256, views, contact };
 }
 
-type CalibrationProof = Readonly<{ manifestSha256: string }>;
+export type CalibrationProof = Readonly<{ manifestSha256: string }>;
 
 // Quantized native metadata is only checked for closed shape, integer bounds,
 // order and exact approval binding. The browser does not reconstruct cameras,
