@@ -137,7 +137,7 @@ export async function inspectPortraitSheet(
   return { actor, manifestSha256, storySha256, assetManifestSha256, blendSha256, glbSha256, views, contact };
 }
 
-export type CalibrationProof = Readonly<{ manifestSha256: string }>;
+export type CalibrationProof = Readonly<{ manifestSha256: string; targetUm: readonly [number, number, number] }>;
 
 // Quantized native metadata is only checked for closed shape, integer bounds,
 // order and exact approval binding. The browser does not reconstruct cameras,
@@ -195,6 +195,7 @@ function inspectCalibrationProfile(value: unknown) {
       boundPositive(light.boyut_um,2_000_000,"Işık boyutu");
     }
   }
+  return [target[0],target[1],target[2]] as const;
 }
 
 export async function inspectPortraitSharedCalibration(
@@ -216,8 +217,8 @@ export async function inspectPortraitSharedCalibration(
   }
   verifyCalibrationEdition(record.once,pair.before,"Önce");
   verifyCalibrationEdition(record.sonra,pair.after,"Sonra");
-  inspectCalibrationProfile(record.kadraj);
-  return { manifestSha256 };
+  const targetUm = inspectCalibrationProfile(record.kadraj);
+  return { manifestSha256, targetUm };
 }
 
 /** Inspect a bounded still PNG container; the browser decodes pixels only after hash approval. */
