@@ -1,5 +1,6 @@
 import { useId } from "react";
-import { astralSignalPaths, astralSignals, type AstralSignalMode } from "./astralSignals";
+import { astralSignals, type AstralSignalMode } from "./astralSignals";
+import AstralSealInlay from "./AstralSealInlay";
 import AstralHorizonFace from "./AstralHorizonFace";
 import { DEFAULT_CREST_SHAPE, horizonFacePaths, horizonSweep, type CrestShape } from "./astralCrestDesign";
 
@@ -50,7 +51,6 @@ export default function SovereignEmblem({shape=DEFAULT_CREST_SHAPE,sample}:{shap
     <path d="m75 77 5-7 6 7-6 10Z" fill="#02090e" stroke="#628795" strokeWidth=".8"/>
     <path className="crest-crystal" d="m76 77 4-5 5 5-5 8Z"/>
     <path className="crest-inlay-cut crest-material-detail" d="m76 77 4-5 1 5-1 8Z" />
-    <path d="M71 123h18l3 5-3 8H71l-3-7Z" fill="#030b13" stroke="#456675" strokeOpacity=".64" strokeWidth=".6" />
     </>}</g>
     <g className="crest-contrast-face">
       {shape === "armor" ? <>
@@ -65,10 +65,7 @@ export default function SovereignEmblem({shape=DEFAULT_CREST_SHAPE,sample}:{shap
         <path className="crest-contrast-letter" d={horizonFacePaths.bridge}/>
         <path className="crest-contrast-inlay" d={horizonFacePaths.apex}/>
       </>}
-      <path className="crest-contrast-well" d="M69 129 73 123H87L91 129 87 136H73Z"/>
     </g>
-    <g className="crest-seal" fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      {Object.entries(astralSignalPaths).map(([mark, d]) => <path key={mark} className={"crest-seal-" + mark} d={d} />)}
-    </g>
+    <AstralSealInlay />
   </svg>;
 }

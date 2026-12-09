@@ -92,9 +92,8 @@ export function observeAstralCanvas(element:HTMLCanvasElement, changed:(reason:C
   observer.observe(element);
   const invalidateBacking=()=>{ applied=null; appliedContext=null; resetContextState=true; };
   const backingObserver = typeof MutationObserver === "undefined" ? null : new MutationObserver(() => {
-    // Own successful prepares write the expected square. A bitmap that
-    // becomes zero or mismatched independently of CSS size needs a repaint.
-    if (!desired || (element.width === desired.pixels && element.height === desired.pixels)) return;
+    // Assigning either intrinsic size resets the bitmap even if its value
+    // remains unchanged or a batch ends at the original dimensions.
     invalidateBacking();
     changed("backing");
   });
@@ -105,12 +104,21 @@ export function observeAstralCanvas(element:HTMLCanvasElement, changed:(reason:C
     invalidateBacking,
     prepare(context:CanvasRenderingContext2D) {
       if (!desired) return null;
+      // Any observer records already queued are external resets. This paint
+      // can recover them synchronously rather than queueing another frame.
+      if (backingObserver?.takeRecords().length) invalidateBacking();
       const mismatched=element.width!==desired.pixels || element.height!==desired.pixels;
       if (mismatched || resetContextState || appliedContext!==context || applied?.width!==desired.width || applied.pixels!==desired.pixels) {
         // Reassigning even an unchanged width clears a partially failed
         // draw's transform, alpha and save/restore stack before recovery.
-        if (resetContextState || element.width!==desired.pixels) element.width=desired.pixels;
-        if (element.height!==desired.pixels) element.height=desired.pixels;
+        try {
+          if (resetContextState || element.width!==desired.pixels) element.width=desired.pixels;
+          if (element.height!==desired.pixels) element.height=desired.pixels;
+        } finally {
+          // Only intrinsic writes made inside this synchronous block are
+          // ours. Never turn them into another recovery draw.
+          backingObserver?.takeRecords();
+        }
         context.setTransform(desired.scale,0,0,desired.scale,0,0);
         applied=desired;
         appliedContext=context;
