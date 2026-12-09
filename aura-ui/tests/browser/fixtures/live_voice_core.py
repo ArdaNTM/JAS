@@ -92,6 +92,10 @@ _STALLED_CLIENT_TURN = "Yalıtılmış bekleyen istemci."
 _STALLED_CLIENT_TEXT = "Teras"
 _STALLED_INTERIM_TURN = "Yalıtılmış ara metin istemcisi."
 _STALLED_INTERIM_TEXT = "Çatı"
+_ENDPOINT_WHOLE = "Sentetik işaretin iki kısmı."
+_ENDPOINT_PREFIX = "Sentetik işaretin ilk kısmı."
+_ENDPOINT_WHOLE_REPLY = "İki kısım ulaştı."
+_ENDPOINT_SPLIT_REPLY = "Yalnız bir kısım ulaştı."
 _CUT_TURNS = {_REMOTE_CUT_TURN: ("synthesis", _REMOTE_CUT_TEXT),
               _DECODE_CUT_TURN: ("decode", _DECODE_CUT_TEXT)}
 
@@ -102,6 +106,8 @@ _CUT_TURNS = {_REMOTE_CUT_TURN: ("synthesis", _REMOTE_CUT_TEXT),
 class Observation:
     def __init__(self) -> None:
         self.catalog = []
+        self.native_endpoint_enabled = os.getenv("AURA_BROWSER_TEST_NATIVE_ENDPOINT") == "1"
+        self.endpoint_signals = {"wake": 0, "ambient": 0, "whole": 0, "split": 0, "reset": 0}
         self.capture_warm_started = 0
         self.capture_warm_stopped = asyncio.Event()
         self.pending_catalog_hold = False
@@ -159,6 +165,7 @@ class Observation:
     def snapshot(self):
         return {
             "capture_warm_started": self.capture_warm_started,
+            **({"native_endpoint": dict(self.endpoint_signals)} if self.native_endpoint_enabled else {}),
             "capture_warm_stopped": self.capture_warm_stopped.is_set(),
             "test_catalog_entered": self.pending_catalog_entered.is_set(),
             "test_catalog_disconnected": self.pending_catalog_disconnected.is_set(),
@@ -259,7 +266,8 @@ def daemon(evidence: Observation) -> FastAPI:
                 yield (json.dumps({"message":{"content":_TYPED_LAST}, "done":True}) + "\n").encode()
             return StreamingResponse(typed_frames(), media_type="application/x-ndjson")
         assert request_body["model"] == MODEL and request_body["think"] is False
-        assert turn["role"] == "user" and turn["content"] in (_FIRST, _NEXT, _RETRY, _PARAGRAPH, *_STANDALONE_TURNS, _ATOMIC, _SILENT_TURN, _RECOVERY_TURN, _REPLACE_TURN, _RETAIN_TURN, _STALLED_CLIENT_TURN, _STALLED_INTERIM_TURN, _REPLAY_SOURCE, _REPLAY_FOLLOW, _REPLAY_ALIAS, *_CUT_TURNS)
+        exact_endpoint_request = evidence.native_endpoint_enabled and turn["content"] in (_ENDPOINT_WHOLE, _ENDPOINT_PREFIX)
+        assert turn["role"] == "user" and (exact_endpoint_request or turn["content"] in (_FIRST, _NEXT, _RETRY, _PARAGRAPH, *_STANDALONE_TURNS, _ATOMIC, _SILENT_TURN, _RECOVERY_TURN, _REPLACE_TURN, _RETAIN_TURN, _STALLED_CLIENT_TURN, _STALLED_INTERIM_TURN, _REPLAY_SOURCE, _REPLAY_FOLLOW, _REPLAY_ALIAS, *_CUT_TURNS))
         if turn["content"] == _RECOVERY_TURN:
             excluded = (_SILENT_TURN, _SILENT_TEXT, *_CUT_TURNS, _REMOTE_CUT_TEXT,
                         _DECODE_CUT_TEXT, _REPLACE_TURN, _REPLACE_FIRST, _REPLACE_TAIL,
@@ -274,7 +282,10 @@ def daemon(evidence: Observation) -> FastAPI:
         evidence.generated_after_check.append(len(evidence.catalog))
 
         async def frames():
-            if turn["content"] == _FIRST:
+            if exact_endpoint_request:
+                spoken = _ENDPOINT_WHOLE_REPLY if turn["content"] == _ENDPOINT_WHOLE else _ENDPOINT_SPLIT_REPLY
+                yield (json.dumps({"message":{"content":spoken}, "done":True,"done_reason":"stop"}) + "\n").encode()
+            elif turn["content"] == _FIRST:
                 try:
                     yield b'{"message":{"content":"Yarim kalan"}}\n'
                     await asyncio.Event().wait()  # No eventual EOF to rescue the client.
@@ -429,6 +440,45 @@ class SyntheticRecognition:
         self.armed.discard(session_id)
 
 
+class SyntheticWorkletRecognition(SyntheticRecognition):
+    """Own coded waveforms, not speech/ASR. Never synthesize a wake for ambient PCM."""
+
+    def __init__(self, evidence):
+        super().__init__(evidence)
+        self.parts = {}
+
+    async def consume_pcm(self, payload, *, session_id, end=False):
+        first, = struct.unpack_from("<f", payload)
+        # Native Worklet determines energy and end. The few first-sample
+        # amplitudes distinguish only our generated fixture blocks.
+        detected = not end and .74 < first < .76 and session_id not in self.parts
+        if detected:
+            self.parts[session_id] = set()
+            self.evidence.endpoint_signals["wake"] += 1
+        parts = self.parts.get(session_id)
+        if not end:
+            if parts is not None:
+                if .26 < first < .28:
+                    parts.add("before")
+                elif .33 < first < .35:
+                    parts.add("after")
+            return {"wake_detected": detected, "listening": parts is not None, "transcript": ""}
+        text = ""
+        if parts is None:
+            self.evidence.endpoint_signals["ambient"] += 1
+        else:
+            assert "before" in parts, "silent or late frame falsely formed a test utterance"
+            self.parts.pop(session_id)
+            complete = parts == {"before", "after"}
+            self.evidence.endpoint_signals["whole" if complete else "split"] += 1
+            text = _ENDPOINT_WHOLE if complete else _ENDPOINT_PREFIX
+        return {"wake_detected": False, "listening": False, "transcript": text}
+
+    async def close_session(self, session_id):
+        self.parts.pop(session_id, None)
+        self.evidence.endpoint_signals["reset"] += 1
+
+
 class SyntheticSynthesis:
     def __init__(self, evidence):
         self.evidence = evidence
@@ -567,7 +617,8 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
     app.state.voice_fixture_bus = bus
     app.state.voice_fixture_bridge = EventBusLiveBridge(bus, broker, interval_seconds=15.0)
     app.state.speech_session_manager = FullDuplexSessionManager(
-        recognizer=SyntheticRecognition(evidence), synthesizer=SyntheticSynthesis(evidence), player=EventBusAudioPlayer(bus),
+        recognizer=(SyntheticWorkletRecognition(evidence) if evidence.native_endpoint_enabled else SyntheticRecognition(evidence)),
+        synthesizer=SyntheticSynthesis(evidence), player=EventBusAudioPlayer(bus),
     )
     abandoned_tab_test = os.getenv("AURA_BROWSER_TEST_ABANDONED_TAB") == "1"
     catalog_cancel_test = os.getenv("AURA_BROWSER_TEST_CATALOG_CANCEL") == "1"

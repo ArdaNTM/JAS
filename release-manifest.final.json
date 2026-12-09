@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T20:53:44.671013+00:00",
-  "git_commit": "17c674e38164ffcf9cb07e25ac0b6d1b17efe50c",
+  "generated_at": "2026-12-09T21:15:35.290411+00:00",
+  "git_commit": "5c8546ecfa44dc5e2d292cdd72add7d195685a69",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:523a2002270a72c3d30984f4ad259a3fa754a931f8b57b494b38be5e498e23b9",
-  "file_count": 1179,
+  "release_digest": "sha256:b0d65283b9ecddca6011b4d506605f945a671fe4aa6f25d323b4d8a2b9358e91",
+  "file_count": 1185,
   "files": [
     {
       "path": ".gitattributes",
@@ -101,8 +101,20 @@
       "sha256": "18a4de52385f6b988782639d5d0cc1326e5a8c2de9a7f01d7b20d9aedcc60943"
     },
     {
+      "path": "aura-ui/scripts/lib/local-acoustic-endpoint-evidence.mjs",
+      "sha256": "380de88bd3ffe1e3155cd43dbd0fe6cb1326598ecceceab270e1f475a2ecd865"
+    },
+    {
+      "path": "aura-ui/scripts/local-acoustic-endpoint-evidence.mjs",
+      "sha256": "fa0ffd91fd72070cba1ee041ca793cd830a4f0c530f2bb9ba01124596f957ad0"
+    },
+    {
       "path": "aura-ui/scripts/verify-astral-quiet-capture.mjs",
       "sha256": "a7ef2a1b5d1a10c62fb241bd8d9c8f5523a1bbd61a00ef9193bb1bceb500302f"
+    },
+    {
+      "path": "aura-ui/scripts/verify-live-voice-core.mjs",
+      "sha256": "e8e947f4afdd3ce9a389bcb6fb160d894ffc07fcc1c3373b1218d1cb0750f43b"
     },
     {
       "path": "aura-ui/scripts/verify-story-diamond-correction.mjs",
@@ -126,7 +138,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-turkish-cockpit-candidate.mjs",
-      "sha256": "bde5c0f88a940f9777cec16a7691ab1bd909166874e1b2714985bdafaeaace35"
+      "sha256": "345e51c4ff94ae0120d40348f69c7056129a6da58c8dbda9bff8bd2f00bf26a3"
     },
     {
       "path": "aura-ui/src/api/client.ts",
@@ -2093,6 +2105,10 @@
       "sha256": "3374bd22c2902319746b6d69433e49f2421cfe5285ae6d0baee87a9f87b01bbe"
     },
     {
+      "path": "aura-ui/tests/acoustic-endpoint-evidence.test.mjs",
+      "sha256": "d64b6da42ca191ed6b024baeaf67c646ab187bf23ce2e486fb51d1f2f6ea308d"
+    },
+    {
       "path": "aura-ui/tests/astral-utility-placement.test.mjs",
       "sha256": "abbb4e0dd49e4ef016666d4a053193a3691b155ce8f7f976057108d52db47d06"
     },
@@ -2105,8 +2121,12 @@
       "sha256": "a207f4e93fb263e0f1016e7ccd34ebe190413cee97645865a92747ee4e94c73f"
     },
     {
+      "path": "aura-ui/tests/browser/acoustic-native-endpoint.mjs",
+      "sha256": "c8e4f4726d5a4025bfc729a3a737931e0031789350a6b6f6a62c5814debe31ac"
+    },
+    {
       "path": "aura-ui/tests/browser/fixtures/live_voice_core.py",
-      "sha256": "2811adb1ab58e4002ed8ab6915c54d4cb6658eb94fe8ee1a94a731a22fc6afa3"
+      "sha256": "5e19a084a6d0c38a668050d597fa15997ba413f8e192babfcfd338d11e33a448"
     },
     {
       "path": "aura-ui/tests/browser/fixtures/portrait_roster_core.py",
@@ -2115,6 +2135,10 @@
     {
       "path": "aura-ui/tests/browser/verified-piper-foreground-cockpit.mjs",
       "sha256": "3864940230f8f56e9320571643f19080748f0d85312aa5c46d0f6e9706c85b3e"
+    },
+    {
+      "path": "aura-ui/tests/helpers/acoustic-endpoint-evidence-fixtures.mjs",
+      "sha256": "113fb47685f6730fe9ce579c089dbb91b98894f1e349f4c425cd5d9c45065a96"
     },
     {
       "path": "aura-ui/tests/recovery-shell.test.mjs",
@@ -2306,7 +2330,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "cb6551a7a946cbb230bf51db7f2ca1a20acbc36904d785a0eabb0d7f87301b2e"
+      "sha256": "6c0556683b31d71812a021e55ebd42b18342bf62970e2adc0fb5a35593e8f2ee"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",

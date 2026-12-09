@@ -289,6 +289,13 @@ async function main() {
         fact:"Yetkili yerel ses, sıradaki HUD işlemi ve isteğe bağlı tanılama bitmeden çalma kuyruğuna girdi.",
       }],{AURA_BROWSER_TEST_PIPER_PRIORITY:"1"},{AURA_TEST_VIEWPORT_WIDTH:String(width)});
     }
+    for(const width of [390,1280]){
+      await runFixture("akustik-uc-"+width,[{
+        id:"dogal-is-parcasi-"+width,path:ownTest+"acoustic-native-endpoint.mjs",
+        expects:new RegExp("PASS "+width+": exact native Worklet"),
+        fact:"Gerçek yazılım sonlandırıcısı 400 ms duraklamayı korudu, 600 ms ayrılmayı gösterdi; yankı yeni model isteği açmadı.",
+      }],{AURA_BROWSER_TEST_NATIVE_ENDPOINT:"1"},{AURA_TEST_VIEWPORT_WIDTH:String(width)});
+    }
     await verifyLock("kaynak-bitis");
     console.log("AURA_COCKPIT_SOFTWARE_OK: "+report.denetimler.length+" yalıtılmış yazılım denetimi");
   }finally{
