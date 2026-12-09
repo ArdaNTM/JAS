@@ -1,12 +1,19 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import "./astral-home-shell.css";
 import { restoreAstralDisclosureFocus } from "./astralDisclosureFocus";
+import { positionAstralUtility } from "./astralUtilityPlacement";
+import { keepAstralWorkspaceFocus } from "./astralWorkspaceVisibility";
 
 type Action=(opener:HTMLButtonElement)=>void;
 
 export default function AstralHomeUtility({children}:{children:(choose:(action:Action)=>void)=>ReactNode}) {
   const identity=useId(), root=useRef<HTMLDivElement>(null), button=useRef<HTMLButtonElement>(null), panel=useRef<HTMLDivElement>(null);
+  const closeControl=useRef<HTMLButtonElement>(null);
   const [open,setOpen]=useState(false);
+  function closeUtilities() {
+    setOpen(false);
+    restoreAstralDisclosureFocus(button.current);
+  }
   useEffect(()=>{
     if (!open) return;
     const outside=(event:PointerEvent)=>{
@@ -19,49 +26,71 @@ export default function AstralHomeUtility({children}:{children:(choose:(action:A
     const anchor=root.current, target=button.current, body=panel.current;
     if (!open||!anchor||!target||!body) return;
     const viewport=window.visualViewport;
-    const crest=anchor.closest(".astral-dashboard")?.querySelector(".crest-toggle");
-    const align=()=>{
-      const shot=target.getBoundingClientRect(), site=anchor.getBoundingClientRect();
-      const visualLeft=viewport?.offsetLeft??0, visualTop=viewport?.offsetTop??0;
-      const visualWidth=viewport?.width??window.innerWidth, visualHeight=viewport?.height??window.innerHeight;
-      const frameLeft=visualLeft+8, frameRight=visualLeft+visualWidth-8;
-      const top=shot.bottom+6;
-      let width=Math.min(270,Math.max(1,frameRight-frameLeft));
-      let left=Math.max(frameLeft,Math.min(shot.right-width,frameRight-width));
-      let limit=visualTop+visualHeight-8;
-      const centerpiece=crest?.getBoundingClientRect();
-      if (centerpiece && centerpiece.bottom>top && centerpiece.top<limit
-        && centerpiece.left<left+width && centerpiece.right>left) {
-        const toRight=frameRight-centerpiece.right-8;
-        const toLeft=centerpiece.left-frameLeft-8;
-        if (centerpiece.top-top<100 && Math.max(toRight,toLeft)>=150) {
-          // A short landscape viewport can use the side of the crest instead
-          // of overflowing it or hiding all meaningful settings in 50 pixels.
-          const side=toRight>=150 && (toLeft<150 || shot.left>=centerpiece.left);
-          width=Math.min(270,side?toRight:toLeft);
-          left=side?frameRight-width:frameLeft;
-        } else if (centerpiece.top-top>=46) {
-          limit=Math.min(limit,centerpiece.top-5);
-        }
-      }
-      body.style.setProperty("--tool-left",left-site.left+"px");
-      body.style.setProperty("--tool-width",width+"px");
-      body.style.setProperty("--tool-height",Math.max(50,limit-top)+"px");
+    const dashboard=anchor.closest(".astral-dashboard");
+    const crest=dashboard?.querySelector(".crest-toggle");
+    const header=anchor.closest(".astral-top");
+    let last="", frame=0;
+    const revealFocused=()=>{
+      if (document.activeElement?.matches(":focus-visible")) keepAstralWorkspaceFocus(body);
     };
+    const align=()=>{
+      const site=anchor.getBoundingClientRect();
+      const visualLeft=viewport?.offsetLeft??0, visualTop=viewport?.offsetTop??0;
+      const privacy=header?.querySelector(".astral-capture-stop");
+      const next=positionAstralUtility({
+        viewport:{left:visualLeft, top:visualTop, right:visualLeft+(viewport?.width??window.innerWidth),
+          bottom:visualTop+(viewport?.height??window.innerHeight)},
+        trigger:target.getBoundingClientRect(), crest:crest?.getBoundingClientRect(),
+        privacy:privacy?.getBoundingClientRect(),
+      });
+      if (next.height < 1) {
+        // At extreme zoom the privacy control can consume the whole
+        // available lane. Close the menu rather than cover the real stop.
+        if (body.contains(document.activeElement)) target.focus({preventScroll:true});
+        setOpen(false);
+        return;
+      }
+      const placement=[next.left-site.left,next.top-site.top,next.width,next.height,next.placement].join(":");
+      if (placement===last) return;
+      last=placement;
+      if (next.placement!=="overlay" && document.activeElement===closeControl.current) {
+        // Rotation can put the opener back beside the menu. Don't drop a
+        // keyboard user's focus when its temporary duplicate close disappears.
+        restoreAstralDisclosureFocus(target);
+      }
+      body.dataset.utilityPlacement=next.placement;
+      body.style.setProperty("--tool-left",next.left-site.left+"px");
+      body.style.setProperty("--tool-top",next.top-site.top+"px");
+      body.style.setProperty("--tool-width",next.width+"px");
+      body.style.setProperty("--tool-height",next.height+"px");
+      revealFocused();
+    };
+    const schedule=()=>{
+      if (!frame) frame=requestAnimationFrame(()=>{frame=0;align();});
+    };
+    body.scrollTop=0;
     align();
-    window.addEventListener("resize",align);
-    window.addEventListener("scroll",align,{passive:true});
-    viewport?.addEventListener("resize",align);
-    viewport?.addEventListener("scroll",align);
-    const geometry=typeof ResizeObserver==="undefined"?null:new ResizeObserver(align);
+    body.addEventListener("focusin",revealFocused);
+    window.addEventListener("resize",schedule);
+    window.addEventListener("scroll",schedule,{passive:true});
+    viewport?.addEventListener("resize",schedule);
+    viewport?.addEventListener("scroll",schedule);
+    const geometry=typeof ResizeObserver==="undefined"?null:new ResizeObserver(schedule);
     geometry?.observe(target);
     if (crest) geometry?.observe(crest);
+    if (header) geometry?.observe(header);
+    const capture=header&&typeof MutationObserver!=="undefined"?new MutationObserver(schedule):null;
+    if (header) capture?.observe(header,{subtree:true,childList:true,attributeFilter:["data-floating"]});
     return ()=>{
+      if (frame) cancelAnimationFrame(frame);
+      capture?.disconnect();
       geometry?.disconnect();
-      window.removeEventListener("resize",align);
-      window.removeEventListener("scroll",align);
-      viewport?.removeEventListener("resize",align);
-      viewport?.removeEventListener("scroll",align);
+      body.removeEventListener("focusin",revealFocused);
+      window.removeEventListener("resize",schedule);
+      window.removeEventListener("scroll",schedule);
+      viewport?.removeEventListener("resize",schedule);
+      viewport?.removeEventListener("scroll",schedule);
+      delete body.dataset.utilityPlacement;
     };
   },[open]);
   return <div ref={root} className="astral-utilities" onBlur={event=>{
@@ -69,18 +98,22 @@ export default function AstralHomeUtility({children}:{children:(choose:(action:A
   }} onKeyDown={event=>{
     if (!open||event.key!=="Escape"||event.nativeEvent.isComposing) return;
     event.preventDefault(); event.stopPropagation();
-    setOpen(false); restoreAstralDisclosureFocus(button.current);
+    closeUtilities();
   }}>
     <button ref={button} className="astral-pill astral-home-utility-toggle" type="button" aria-expanded={open} aria-controls={identity}
       onClick={()=>setOpen(current=>!current)}>
       <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 4h10M3 8h10M3 12h10M6 2v4m4 0v4m-3 0v4"/></svg>Ayarlar ve araçlar
     </button>
     <div ref={panel} id={identity} className="astral-utility-links astral-home-utility" hidden={!open} role="group" aria-label="AURA ayarları ve araçları">
-      {open&&children(action=>{
-        const opener=button.current;
-        if (!opener) return;
-        setOpen(false); action(opener);
-      })}
+      {open&&<>
+        {children(action=>{
+          const opener=button.current;
+          if (!opener) return;
+          setOpen(false); action(opener);
+        })}
+        <button ref={closeControl} type="button" className="astral-pill astral-utility-close"
+          aria-label="Araçları kapat" onClick={closeUtilities}>×</button>
+      </>}
     </div>
   </div>;
 }

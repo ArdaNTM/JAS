@@ -327,6 +327,30 @@ class Details:
             lid=self.mesh(("Üst" if upper else "Alt")+" göz kapağı."+side,shell,
                           self.lid,"lid",side,("Göz kapama",fold))
             expression(lid,shell,"upper" if upper else "lower")
+            if not upper and seal is not None and lid_front is not None:
+                from character_lid_canthus import Canthus, PROFILE as CAN_PROFILE, TAG as CAN_TAG, RESULT, SUCCESS, RETAINED
+                from story_character_lids import LID_TARGETS, aperture_motion
+                points = shell[0]
+                expression_layers = []
+                for title in LID_TARGETS:
+                    posed = []
+                    for x,y,z in points:
+                        u=max(-1.,min(1.,sign*(x-center)/width))
+                        dy,dz=aperture_motion(u,z,aperture(u,0.)[2],aperture(u,1.)[2],"lower",title)
+                        posed.append((x,y+dy,z+dz))
+                    expression_layers.append(posed)
+                fitted = Canthus(lid_front).fit((points,[fold(p) for p in points],*expression_layers))
+                if fitted.adjusted:
+                    for key,source in zip(lid.data.shape_keys.key_blocks,fitted.layers,strict=True):
+                        for i, p in enumerate(source):
+                            position=self.unit(*p)
+                            key.data[i].co=position
+                            if key.name == "Temel":
+                                lid.data.vertices[i].co=position
+                    lid[CAN_TAG]=CAN_PROFILE
+                    lid[RESULT]=SUCCESS
+                else:
+                    lid[RESULT]=RETAINED
             if seal is not None:
                 lid[BLINK_TAG]=BLINK_PROFILE
             if lid_craft:

@@ -39,3 +39,28 @@ Rapor yanıt metnini, tanınan metni, sesi veya kimlik bilgilerini yazmaz. İlk 
 Canlı istem ilk cümlede doğrudan yanıt istemek için kısaltıldı. En fazla son iki tamamlanmış konuşma turu ve toplam 1.200 geçmiş karakteri yerel modele gider; önceki mesajlar kesilip yarım gönderilmez. Yeni soru aynen korunur. Yanıt üst sınırı 160 tokendir, daha küçük mevcut kurulum sınırı korunur. Harici araştırma, kişisel hafıza ve araç bağlamı canlı ses yoluna eklenmez. Model ve Antalia profili değişmez.
 
 Bu değişikliğin otomatik HTTP testi gerçek Core'da, yalnızca yerel test metni sağlayıcısıyla yapıldı. Test verisinde daha küçük istek gövdesi ve daha kısa yanıt sınırı doğrulandı; gerçek modelde hız veya doğallık kazanımı ölçülmedi.
+
+## Uzun süre arada bekleyen açık sesli oturum
+
+İsteğe bağlı `AURA_LIVE_VOICE_KEEP_WARM=1`, yalnız `AURA_LIVE_VOICE_PREWARM=1` ve
+sürümü ile SHA-256 değeri açıkça tanımlanan yerel Ollama modeli birlikte varsa
+etkin olur. Varsayılanı kapalıdır. Başlangıç onayı ve Core’un gerçekten
+kabul ettiği ilk onaylı yerel ses paketi olmadan hazırlık başlamaz.
+
+- Yeni bir hazırlık, beş dakikalık yerel hazır tutma isteğinin bitimine yakın
+  ve en az üç ardışık **hitap algılanmamış** paket geldikten sonra denenir.
+  Bu, ortamın sessiz olduğu veya mikrofon dışı bir cihazın çalıştığı iddiası
+  değildir; ses veya metin hazırlık isteğine eklenmez.
+- Başarılı etkileşim hazırlığı yeniden erteler. Model kataloğu doğrulanamazsa
+  veya boş hazırlık isteği başarısız olursa en az 90 saniye yeniden denenmez.
+- Arkada zamanlanmış bir model isteği yoktur. Paket akışı durursa ya da oturum
+  kapanırsa hazırlık tetiklenmez; süren isteğin iptali yalnız kendi oturumuna
+  bağlıdır. Yeni hitap, bekleyen isteğin önüne geçer.
+- Hazırlık yanıtı modeli veya cihazı doğrulanmış saymaz. Her gerçek hitap için
+  onaylı sürüm ve özet ayrı ayrı kontrol edilir. Bu akış yalnız sayısal yerel
+  adresle çalışır; başka model, sunucu, indirme, token veya yönlendirme yoktur.
+
+Otomatik deneme, gerçek loopback Core ve sağlayıcı protokolü ile yalnızca sabit
+boş hazırlık ve gerçek cevap sırasını ölçer. 12 GB sunucunun gerçek Türkçe
+yanıt süresi veya bellek kullanımı bundan çıkarılmaz. Soğuk ve uzun aradan
+sonraki ilk yanıtı bu ayar kapalı/açık olarak aynı modellerle ayrıca ölç.

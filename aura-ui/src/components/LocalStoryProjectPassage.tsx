@@ -25,12 +25,17 @@ import {
   type PassageReceipt, type PassageSide, type ProjectPassageDraft, type ProjectRouteDraft, type ProjectRouteReceipt,
 } from "../spatial/storyProjectPassage";
 
+import LocalStoryClueProgress from "./LocalStoryClueProgress";
+import LocalStoryClueCorrection, { PriorCluePoint } from "./LocalStoryClueCorrection";
+import type { ClueCorrection } from "../spatial/storyRoleClueCorrection";
+import { inspectProjectClueRoute,makeClueRouteReceipt,PROJECT_CLUE_ROUTE_FILE,type ProjectClueReceipt } from "../spatial/storyProjectClueRoute";
+
 type Props=Readonly<{ proof: CheckedStoryProject; workspaceSha: string }>;
 const sides = {exit:"Çıkış",arrival:"Varış"} as const;
 const { xMin,xMax,depthMin,depthMax }=PROJECT_PASSAGE_BOUNDS;
 
 export default function LocalStoryProjectPassage({proof,workspaceSha}:Props) {
-  const [mode,setMode]=useState<"correction"|"passage"|"route"|"observations"|"decisions"|"branches"|"diamond"|null>(null);
+  const [mode,setMode]=useState<"correction"|"clue-correction"|"clues"|"passage"|"route"|"observations"|"decisions"|"branches"|"diamond"|null>(null);
   return <section className="story-project-passage" aria-label="Paketler arası geçit taslağı">
     <h5>Paketler arası geçit</h5>
     <p>Asıl Godot teslim izi eşleşti. Tek geçit, sıralı rota veya seyri yerel gözlemlerle ilerleyen bir rota hazırlayabilirsin.</p>
@@ -38,6 +43,14 @@ export default function LocalStoryProjectPassage({proof,workspaceSha}:Props) {
       <button className="astral-pill" type="button" aria-expanded={mode==="correction"}
         onClick={()=>setMode(mode==="correction"?null:"correction")}>
         {mode==="correction"?"Geçit düzeltmesini kapat":"Önceki geçit düzeltmesini aç"}
+      </button>
+      <button className="astral-pill" type="button" aria-expanded={mode==="clue-correction"}
+        onClick={()=>setMode(mode==="clue-correction"?null:"clue-correction")}>
+        {mode==="clue-correction"?"İpuçlu rota düzeltmesini kapat":"İpuçlu rota düzeltmesini aç"}
+      </button>
+      <button className="astral-pill" type="button" aria-expanded={mode==="clues"}
+        onClick={()=>setMode(mode==="clues"?null:"clues")}>
+        {mode==="clues"?"İpuçlu rotayı kapat":"İpuçlu rotayı tasarla"}
       </button>
       <button className="astral-pill" type="button" aria-expanded={mode==="passage"} onClick={()=>setMode(mode==="passage"?null:"passage")}>
         {mode==="passage"?"Geçit taslağını kapat":"Paket geçidini tasarla"}
@@ -66,6 +79,10 @@ export default function LocalStoryProjectPassage({proof,workspaceSha}:Props) {
     {mode==="correction"&&<LocalStoryProjectCorrectionInput proof={proof} workspaceSha={workspaceSha}>
       {correction=><PassageEditor key={correction.digest} proof={proof} workspaceSha={workspaceSha} correction={correction} />}
     </LocalStoryProjectCorrectionInput>}
+    {mode==="clue-correction"&&<LocalStoryClueCorrection proof={proof} workspaceSha={workspaceSha}>
+      {note=><RouteEditor key={note.digest} proof={proof} workspaceSha={workspaceSha} withObservations withClues correctionNote={note} />}
+    </LocalStoryClueCorrection>}
+    {mode==="clues"&&<RouteEditor key={workspaceSha+"-ipuclari"} proof={proof} workspaceSha={workspaceSha} withObservations withClues />}
     {mode==="passage"&&<PassageEditor proof={proof} workspaceSha={workspaceSha} />}
     {mode==="route"&&<RouteEditor key="route" proof={proof} workspaceSha={workspaceSha} />}
     {mode==="observations"&&<RouteEditor key={workspaceSha} proof={proof} workspaceSha={workspaceSha} withObservations />}
@@ -270,9 +287,9 @@ function PassageEditor({proof,workspaceSha,correction}:Props&{correction?:RoleRo
 }
 
 
-function ObservationFields({proof,room,stage,rows,player,update}:{
+function ObservationFields({proof,room,stage,rows,player,update,oneClue=false}:{
   proof:CheckedStoryProject; room:ObservationRoom; stage:number; rows:readonly ObservationDraft[]; player:string;
-  update:(change:(old:readonly ObservationDraft[])=>readonly ObservationDraft[])=>void;
+  update:(change:(old:readonly ObservationDraft[])=>readonly ObservationDraft[])=>void;oneClue?:boolean;
 }) {
   const limits=PROJECT_OBSERVATION_LIMITS;
   const residents=passageActors(proof,room.side).filter(actor=>actor.id!==player);
@@ -286,9 +303,9 @@ function ObservationFields({proof,room,stage,rows,player,update}:{
   });
   return <section aria-label={`${stage}. mekân gözlemleri`} className="story-passage-editor">
     <h6>{stage}. mekân · {room.label}</h6>
-    <p>İlk nesneyi inceleyince sıradaki açılır. Mekânın bütün gözlemleri bitmeden sonraki eşik açılmaz.</p>
+    <p>{oneClue?"Yerel ipucu incelenmeden sonraki eşik açılmaz.":"İlk nesneyi inceleyince sıradaki açılır. Mekânın bütün gözlemleri bitmeden sonraki eşik açılmaz."}</p>
     {rows.map((row,index)=>{
-      const display=`${stage}. mekân · ${index+1}. gözlem`;
+      const display=oneClue?`${stage}. mekân ipucu`:`${stage}. mekân · ${index+1}. gözlem`;
       const id=`story-observation-${stage}-${index+1}`;
       return <fieldset key={index} className="story-passage-end">
         <legend>{display}</legend>
@@ -300,12 +317,12 @@ function ObservationFields({proof,room,stage,rows,player,update}:{
           <input aria-label={`${display} metni`} type="text" maxLength={limits.clueChars*2} value={row.clue}
             onChange={event=>edit(index,"clue",event.currentTarget.value)} />
         </label>
-        <label className="aura-stage-field">{display} nesnesi
+        {!oneClue&&<label className="aura-stage-field">{display} nesnesi
           <select aria-label={`${display} nesnesi`} value={row.style} onChange={event=>edit(index,"style",event.currentTarget.value)}>
             <option value="">Nesne türü seç</option>
             {Object.entries(OBSERVATION_STYLES).map(([name,label])=><option value={name} key={name}>{label}</option>)}
           </select>
-        </label>
+        </label>}
         <label className="aura-stage-field">{display} ile ilişkili kişi (isteğe bağlı)
           <select aria-label={`${display} ile ilişkili kişi`} value={row.resident}
             onChange={event=>edit(index,"resident",event.currentTarget.value)}>
@@ -319,18 +336,18 @@ function ObservationFields({proof,room,stage,rows,player,update}:{
           <PassageInput name={`${display} derinliği`} id={id+"-depth"} min={depthMin} max={depthMax} value={row.depth}
             changed={value=>edit(index,"depth",value)} />
         </div>
-        <div className="story-passage-actions">
+        {!oneClue&&<div className="story-passage-actions">
           <button type="button" className="astral-pill" disabled={index===0}
             aria-label={`${display} önceye taşı`} onClick={()=>move(index,-1)}>Önceye taşı</button>
           <button type="button" className="astral-pill" disabled={index===rows.length-1}
             aria-label={`${display} sonraya taşı`} onClick={()=>move(index,1)}>Sonraya taşı</button>
           <button type="button" className="astral-pill" disabled={rows.length===1}
             aria-label={`${display} çıkar`} onClick={()=>update(old=>old.filter((_,j)=>j!==index))}>Çıkar</button>
-        </div>
+        </div>}
       </fieldset>;
     })}
-    <button type="button" className="astral-pill" disabled={rows.length>=limits.stations}
-      onClick={()=>update(old=>[...old,blankObservation()])}>{stage}. mekâna gözlem ekle</button>
+    {!oneClue&&<button type="button" className="astral-pill" disabled={rows.length>=limits.stations}
+      onClick={()=>update(old=>[...old,blankObservation()])}>{stage}. mekâna gözlem ekle</button>}
   </section>;
 }
 
@@ -419,18 +436,24 @@ function BranchReview({choice}:{choice:ProjectBranch}) {
   </section>;
 }
 
-function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=false,withBranches=false,withDiamond=false}:
-  Props&{withObservations?:boolean;withDecisions?:boolean;withBranches?:boolean;withDiamond?:boolean},
+function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=false,withBranches=false,withDiamond=false,withClues=false,correctionNote}:
+  Props&{withObservations?:boolean;withDecisions?:boolean;withBranches?:boolean;withDiamond?:boolean;withClues?:boolean;correctionNote?:ClueCorrection},
 ) {
-  const emptyDraft=withDiamond?emptyProjectDiamond:emptyProjectRoute;
+  const emptyDraft=()=>{
+    if(withDiamond)return emptyProjectDiamond();
+    const base=emptyProjectRoute();
+    if(!correctionNote)return base;
+    return {...base,edges:correctionNote.edges.map(()=>base.edges[0])};
+  };
   const [history,setHistory]=useState(()=>newStoryRouteHistory(projectRouteContent(emptyDraft())));
   const exactHistory=useRef(history);
   const [portable,setPortable]=useState(false);
   const [historyNotice,setHistoryNotice]=useState("");
+  const [reviewedLegs,setReviewedLegs]=useState<ReadonlySet<number>>(()=>new Set());
   const draft:ProjectRouteDraft={...history.current.content.draft,portable};
   const {observations:groups,decisions,branches}=history.current.content;
   const [accepted,setAccepted]=useState<ProjectRouteReceipt|ProjectObservationReceipt|ProjectDecisionReceipt|
-    ProjectBranchReceipt|ProjectDiamondReceipt|null>(null);
+    ProjectBranchReceipt|ProjectDiamondReceipt|ProjectClueReceipt|null>(null);
   const [observationPermit,setObservationPermit]=useState(false);
   const [decisionPermit,setDecisionPermit]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -444,9 +467,9 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
   const picked=actors.find(person=>person.id===draft.actor);
   const selected=draft.edges.every(edge=>edge.exit.room&&edge.arrival.room);
   const rooms=withDiamond?diamondRooms(proof,draft):withObservations?observationRooms(proof,draft):[];
-  const filename=withDiamond?PROJECT_DIAMOND_FILE:withBranches?PROJECT_BRANCH_FILE:withDecisions?PROJECT_DECISION_FILE:withObservations?PROJECT_OBSERVATION_FILE:PROJECT_ROUTE_FILE;
-  const version=withDiamond?7:withBranches?6:withDecisions?5:withObservations?4:2;
-  const designTitle=withDiamond?"Ayrım rotası":withBranches?"Sonuç rotası":withDecisions?"Karar rotası":withObservations?"Gözlem rotası":"Sıralı paket rotası";
+  const filename=withClues?PROJECT_CLUE_ROUTE_FILE:withDiamond?PROJECT_DIAMOND_FILE:withBranches?PROJECT_BRANCH_FILE:withDecisions?PROJECT_DECISION_FILE:withObservations?PROJECT_OBSERVATION_FILE:PROJECT_ROUTE_FILE;
+  const version=withClues?3:withDiamond?7:withBranches?6:withDecisions?5:withObservations?4:2;
+  const designTitle=withClues?"İpuçlu rota":withDiamond?"Ayrım rotası":withBranches?"Sonuç rotası":withDecisions?"Karar rotası":withObservations?"Gözlem rotası":"Sıralı paket rotası";
   const observedReceipt=accepted&&"rooms" in accepted.verified?accepted.verified:null;
   useEffect(()=>{
     heading.current?.focus();
@@ -475,6 +498,7 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
     setPortable(false);
     setObservationPermit(false);
     setDecisionPermit(false);
+    setReviewedLegs(new Set());
   }
   function moveHistory(direction:"back"|"forward") {
     const old=exactHistory.current;
@@ -491,7 +515,8 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
     invalidateReceipt();
     const before=exactHistory.current.current.content;
     const next=patch({...before.draft,portable});
-    setPortable(next.portable);
+    setPortable(withClues?false:next.portable);
+    if(correctionNote)setReviewedLegs(new Set());
     if(withObservations)setObservationPermit(false);
     if(withDecisions||withBranches)setDecisionPermit(false);
     record(action,projectRouteContent(next,
@@ -502,6 +527,7 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
   function updateObservations(room:ObservationRoom,change:(old:readonly ObservationDraft[])=>readonly ObservationDraft[]) {
     invalidateReceipt();
     setObservationPermit(false);
+    if(withClues)setPortable(false);
     if(withDecisions||withBranches)setDecisionPermit(false);
     const before=exactHistory.current.current.content;
     record("Mekân gözlemi değişikliği",{...before,observations:{...before.observations,
@@ -543,10 +569,13 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
       if(revision.current!==ticket)return;
       if(bytes.byteLength!==file.size)throw Error("Rota dosyasının boyutu okunurken değişti.");
       const reopened=readProjectRouteDraft(bytes,proof,workspaceSha,version);
+      if(correctionNote&&reopened.draft.edges.length!==correctionNote.edges.length)
+        throw Error("Açılan taslağın geçit sayısı düzeltme notuna uymuyor.");
       record("Rota dosyasının açılması",projectRouteContent(
         reopened.draft,reopened.observations,reopened.decisions,reopened.branches));
       setImportNotice((withDiamond?"Ayrım taslağı":"Rota taslağı")+" yeniden açıldı. "+
         (version>=5?"Oyuncu, gözlem ve seçim izinlerini yeniden ver."
+           :version===3?"Yeni oyuncu ve ipucu izinlerini yeniden ver."
           :version===4?"Oyuncu ve gözlem izinlerini yeniden ver.":"Oyuncuyu taşıma iznini yeniden ver."));
     } catch (reason) {
       if(revision.current===ticket)setError(reason instanceof Error?reason.message:"Rota taslağı okunamadı.");
@@ -558,7 +587,10 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
     setError("");
     setAccepted(null);
     try {
-      const sealed=withDiamond?await makeDiamondReceipt(inspectProjectDiamond(
+      if(correctionNote&&draft.edges.length!==reviewedLegs.size)throw Error("Her yeni geçidi öncekiyle karşılaştırıp ayrı işaretle.");
+      const sealed=withClues?await makeClueRouteReceipt(inspectProjectClueRoute(proof,workspaceSha,draft,
+        Object.fromEntries(Object.entries(groups).flatMap(([key,rows])=>rows[0]?[[key,rows[0]]]:[])),observationPermit)):
+        withDiamond?await makeDiamondReceipt(inspectProjectDiamond(
         proof,workspaceSha,draft,groups,observationPermit,branches,decisionPermit)):
         withBranches?await makeBranchReceipt(inspectProjectBranches(
           proof,workspaceSha,draft,groups,observationPermit,branches,decisionPermit)):
@@ -599,7 +631,10 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
         taslağın yerini alır. Oyunun ortasındaki kayıt veya önceden verilen izinler yüklenmez.</p>
       {importNotice&&<p role="status">{importNotice}</p>}
     </div>
-    {withObservations&&<p>Bu ekran 3B oyunu çalıştırmaz. Yerel Godot rotasında ilk mekândan sona kadar
+    {correctionNote&&<LocalStoryClueProgress reference={correctionNote} proof={proof} draft={draft} groups={groups}
+      epoch={()=>revision.current} revoke={()=>{invalidateReceipt();revokeAll();}}
+      restore={opened=>record("Yarım ipuçlu rotayı açma",projectRouteContent(opened.draft,opened.observations))} />}
+    {withObservations&&!withClues&&<p>Bu ekran 3B oyunu çalıştırmaz. Yerel Godot rotasında ilk mekândan sona kadar
       hangi fiziksel nesnelerin hangi sırayla inceleneceğini yazıp ayrı bir dosya hazırlarsın.</p>}
     {withDiamond?<p>Dört ayrı mekân seç: ortak ayrım, iki farklı dal ve ortak birleşim. İlk iki geçit,
       ayrım mekânındaki birinci ve ikinci seçime bağlı. Son iki geçit kendi dalından aynı birleşime gider.
@@ -622,13 +657,29 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
         {!withDiamond&&index>0&&<p>{previousBatch&&previousRoom
           ? `Bu çıkışı seçmen gereken dilim: ${previousRoom.label} · Paket ${previousBatch.number} · ${previousRoom.id}.`
           : "Önce önceki varışın paketini ve mekânını seç; burada hiçbir dilim otomatik doldurulmaz."}</p>}
+        {correctionNote&&<section aria-label={`${index+1}. önceki ve yeni eşikler`}>
+          <h6>Önceki çıkış ve varış · Salt okunur</h6>
+          <PriorCluePoint old={correctionNote.edges[index].cikis} site={edge.exit} />
+          <PriorCluePoint old={correctionNote.edges[index].varis} site={edge.arrival} />
+        </section>}
         <div className="story-passage-ends">
           <SideFields step={index+1} name="exit" side={edge.exit} otherPackage="" proof={proof} changed={change(index,"exit")} />
           <SideFields step={index+1} name="arrival" side={edge.arrival} otherPackage={edge.exit.package} proof={proof} changed={change(index,"arrival")} />
         </div>
+        {correctionNote&&<label className="story-passage-permit">
+          <input type="checkbox" checked={reviewedLegs.has(index)}
+            disabled={!edge.exit.room||!edge.arrival.room||!edge.exit.name.trim()||!edge.arrival.name.trim()||
+              [edge.exit,edge.arrival].some(side=>integerWithin(side.x,xMin,xMax)===undefined||
+                integerWithin(side.depth,depthMin,depthMax)===undefined)}
+            onChange={event=>{
+              invalidateReceipt();setPortable(false);setObservationPermit(false);
+              const next=new Set(reviewedLegs);if(event.currentTarget.checked)next.add(index);else next.delete(index);
+              setReviewedLegs(next);
+            }} /> {index+1}. yeni geçidi öncekiyle karşılaştırdım
+        </label>}
       </section>;
     })}
-    {!withDiamond&&<div className="story-passage-actions">
+    {!withDiamond&&!correctionNote&&<div className="story-passage-actions">
       <button className="astral-pill" type="button" disabled={draft.edges.length>=maxEdges}
         onClick={()=>update(old=>changeRouteLength(old,"append"))}>Rotaya geçit ekle</button>
       <button className="astral-pill" type="button" disabled={draft.edges.length<=minEdges}
@@ -653,13 +704,20 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
       }} /> Seçili oyuncunun yalnız bu rota boyunca taşınmasına izin ver
     </label>
     {withObservations&&<>
-      <p>Her mekâna 1–3 gözlem ekle. Nesneleri birbirinden en az {PROJECT_OBSERVATION_LIMITS.separationCm} cm,
+      {withClues?<p>Her dilime tek ipucu yaz. İpucunu tüm yerel eşiklerden en az 80 cm uzağa koy.
+        Eski metin ve kişi otomatik aktarılmaz; aynı içeriği istiyorsan burada yeniden seç.</p>:<p>Her mekâna 1–3 gözlem ekle. Nesneleri birbirinden en az {PROJECT_OBSERVATION_LIMITS.separationCm} cm,
         eşiklerden {PROJECT_OBSERVATION_LIMITS.gateCm} cm uzağa koy.
-        Mekân seçimini değiştirmek, artık aynı dilimde olmayan gözlem taslağını kaldırır.</p>
+        Mekân seçimini değiştirmek, artık aynı dilimde olmayan gözlem taslağını kaldırır.</p>}
       {!rooms.length&&<p>{withDiamond?"Gözlemler için önce ayrımı, iki dalı ve birleşimi tam olarak eşleştir."
         :"Gözlemler için önce birbirini izleyen tam mekân dilimlerini seç."}</p>}
       {rooms.map((room,i)=><section key={room.key}>
-        <ObservationFields proof={proof} room={room} stage={i+1} player={draft.actor}
+        {correctionNote&&<section aria-label={`${i+1}. önceki ipucu`}>
+          <h6>Önceki ipucu · Salt okunur</h6>
+          <PriorCluePoint old={correctionNote.clues[i]} site={room.side} />
+          <p>{correctionNote.clues[i].metin}</p>
+          {correctionNote.clues[i].karakter&&<p>Önceki kişi: <code>{correctionNote.clues[i].karakter}</code></p>}
+        </section>}
+        <ObservationFields oneClue={withClues} proof={proof} room={room} stage={i+1} player={draft.actor}
           rows={groups[room.key]??[blankObservation()]} update={change=>updateObservations(room,change)} />
         {withDecisions&&<DecisionFields room={room} stage={i+1} value={decisions[room.key]??blankDecision()}
           update={(field,value)=>updateDecision(room,field,value)} />}
@@ -671,7 +729,7 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
         <input type="checkbox" checked={observationPermit} disabled={!rooms.length} onChange={event=>{
           invalidateReceipt();
           setObservationPermit(event.currentTarget.checked);
-        }} /> Bu gözlemlerin yalnız onaylı dilimlere, gösterilen sırayla eklenmesine izin ver
+        }} /> {withClues?"Yeni ipuçlarının yalnız bu dilimlere, gösterilen sırayla eklenmesine izin ver":"Bu gözlemlerin yalnız onaylı dilimlere, gösterilen sırayla eklenmesine izin ver"}
       </label>
     </>}
     {withDecisions&&<label className="story-passage-permit">
@@ -688,13 +746,13 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
     </label>}
     <div className="story-passage-actions">
       <button className="astral-pill" disabled={busy} type="button" onClick={()=>void review()}>
-        {busy?"Rota izi hesaplanıyor…":withDiamond?"Ayrım rotasını incele":withBranches?"Sonuç rotasını incele":withDecisions?"Karar rotasını incele":withObservations?"Gözlem rotasını incele":"Rotayı incele"}</button>
+        {busy?"Rota izi hesaplanıyor…":withClues?"İpuçlu rotayı incele":withDiamond?"Ayrım rotasını incele":withBranches?"Sonuç rotasını incele":withDecisions?"Karar rotasını incele":withObservations?"Gözlem rotasını incele":"Rotayı incele"}</button>
       <button className="astral-pill" type="button" onClick={()=>update(emptyDraft,"Rota taslağını temizleme")}>Rota taslağını temizle</button>
     </div>
     {error&&<p role="alert">{error}</p>}
     {accepted&&<section aria-label={withDiamond?"İncelenen ayrım rotası":withBranches?"İncelenen sonuç rotası":withDecisions?"İncelenen karar rotası":withObservations?"İncelenen gözlem rotası":"İncelenen paket rotası"}
       tabIndex={-1} ref={result} className="story-passage-receipt">
-      <h6>{withDiamond?"Ayrım rotası dosyası hazır · Sürüm 7":withBranches?"Sonuç rotası dosyası hazır · Sürüm 6":withDecisions?"Karar rotası dosyası hazır · Sürüm 5":withObservations?"Gözlem rotası dosyası hazır · Sürüm 4":"Rota dosyası hazır · Sürüm 2"}</h6>
+      <h6>{withClues?"İpuçlu rota dosyası hazır · Sürüm 3":withDiamond?"Ayrım rotası dosyası hazır · Sürüm 7":withBranches?"Sonuç rotası dosyası hazır · Sürüm 6":withDecisions?"Karar rotası dosyası hazır · Sürüm 5":withObservations?"Gözlem rotası dosyası hazır · Sürüm 4":"Rota dosyası hazır · Sürüm 2"}</h6>
       <p>Taşınacak oyuncu: {accepted.verified.actorLabel} (<code>{accepted.verified.plan.oyuncu.kimlik}</code>).
         Kaynak paketler ve asıl Godot projesi değişmez.</p>
       <ol aria-label="Onaylanan sıralı geçitler">
@@ -708,6 +766,12 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
           </li>;
         })}
       </ol>
+      {"clueRooms" in accepted.verified&&<ol aria-label="Onaylanan sıralı mekân ipuçları">
+        {accepted.verified.plan.ipuclari.map(clue=><li key={clue.paket+"-"+clue.mekan}>
+          Paket {clue.paket} · <code>{clue.mekan}</code> · {clue.ad} ({clue.x_cm}, {clue.derinlik_cm} cm).
+          {" "}{clue.metin} {clue.karakter&&<> Bağlı kişi: <code>{clue.karakter}</code>.</>}
+        </li>)}
+      </ol>}
       {observedReceipt&&<ol aria-label="Onaylanan sıralı mekân gözlemleri">
         {observedReceipt.plan.ipuclari.map((group,i)=><li key={observedReceipt.rooms[i].key}>
           <strong>{observedReceipt.rooms[i].label}</strong>
@@ -733,7 +797,7 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
         <dd><code>--onay {accepted.sha256} --cikti YENI_KLASOR</code></dd>
       </dl>
       <p>İndirmek bir dosya hazırlar. Godot çalışmaz, dosya gönderilmez ve yürünebilirlik doğrulanmış sayılmaz.</p>
-      <button className="astral-pill" type="button" onClick={()=>save(accepted,filename)}>{withDiamond?"İncelenen ayrım rotasını indir":withBranches?"İncelenen sonuç rotasını indir":withDecisions?"İncelenen karar rotasını indir":withObservations?"İncelenen gözlem rotasını indir":"İncelenen rotayı indir"}</button>
+      <button className="astral-pill" type="button" onClick={()=>save(accepted,filename)}>{withClues?"İncelenen ipuçlu rotayı indir":withDiamond?"İncelenen ayrım rotasını indir":withBranches?"İncelenen sonuç rotasını indir":withDecisions?"İncelenen karar rotasını indir":withObservations?"İncelenen gözlem rotasını indir":"İncelenen rotayı indir"}</button>
     </section>}
   </section>;
 }

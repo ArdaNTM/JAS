@@ -8,6 +8,7 @@ from story_character_gaze import require, vec3
 from character_blink_craft import PROFILE as BLINK_SEAL, TAG as BLINK_TAG, ROLES as BLINK_ROLES
 
 from character_lid_attachment import PROFILE as LID_ATTACHMENT, TAG as LID_ATTACHMENT_TAG, JOIN, FEATHER
+from character_lid_canthus import PROFILE as CANTHUS, TAG as CANTHUS_TAG, RESULT as CANTHUS_RESULT, SUCCESS as CANTHUS_DONE, RETAINED as CANTHUS_HELD
 
 LID_PROFILE="goz-acikligi-1"
 LID_TARGETS=("Göz kısma", "Gözü geniş açma")
@@ -49,7 +50,7 @@ def aperture_motion(u,z,low,high,role,target):
 
 
 def has_lid_expression(doc):
-    return any({"aura_lid_expression",BLINK_TAG,LID_ATTACHMENT_TAG}.intersection(n.get("extras",{})) for n in doc.get("nodes",[])) or any(
+    return any({"aura_lid_expression",BLINK_TAG,LID_ATTACHMENT_TAG,CANTHUS_TAG,CANTHUS_RESULT}.intersection(n.get("extras",{})) for n in doc.get("nodes",[])) or any(
         name in LID_TARGETS for mesh in doc.get("meshes",[]) for name in mesh.get("extras",{}).get("targetNames",[]))
 
 
@@ -188,6 +189,21 @@ def inspect_lid_attachment(doc,data,nodes,rig,relevant):
                 f"Gözü çevreleyen gerçek kapak dış sınırı tenin içine yumuşak geçmiyor: {max(errors):.8f}.")
 
 
+def inspect_lid_canthus(nodes,rig,relevant):
+    authored=[node for node in nodes if {CANTHUS_TAG,CANTHUS_RESULT}.intersection(node.get("extras",{}))]
+    if not authored:return
+    eligible=[node for node in relevant if node["extras"].get("aura_lid_role")=="lower"]
+    require(rig.get("aura_face_craft")=="ten-mimik-1" and authored==eligible and len(authored)==2
+            and {node["extras"].get("aura_face_side") for node in authored}=={"L","R"},
+            "İç alt kapak yalnız iki çifte onaylı özgün yüzeye bağlanmalı.")
+    for node in authored:
+        mark=node["extras"]
+        require(mark.get(LID_ATTACHMENT_TAG)==LID_ATTACHMENT and mark.get(BLINK_TAG)==BLINK_SEAL and
+                ((mark.get(CANTHUS_RESULT)==CANTHUS_DONE and mark.get(CANTHUS_TAG)==CANTHUS) or
+                 (mark.get(CANTHUS_RESULT)==CANTHUS_HELD and CANTHUS_TAG not in mark)),
+                "İç alt kapağın gerçek geometri durumu doğrulanamadı.")
+
+
 def inspect_lids(doc,binary,nodes,rig,declared):
     relevant=[n for n in nodes if n.get("extras",{}).get("aura_lid_expression")==LID_PROFILE and "mesh" in n]
     sides={(n["extras"].get("aura_face_side"),n["extras"].get("aura_lid_role"),n["extras"].get("aura_portrait_part"))
@@ -234,4 +250,5 @@ def inspect_lids(doc,binary,nodes,rig,declared):
                 require(min(ys)<-.0017 and max(ys)<.000003,"Göz kapağı gereken yöne kısılmıyor.")
     inspect_blink_seal(doc,binary,nodes,rig,relevant)
     inspect_lid_attachment(doc,binary,nodes,rig,relevant)
+    inspect_lid_canthus(nodes,rig,relevant)
     return True

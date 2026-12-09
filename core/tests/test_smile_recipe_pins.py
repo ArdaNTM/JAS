@@ -20,9 +20,10 @@ from generate_final_lock import REQUIRED_LOCAL_STORY_SOURCES,required_entry_poin
 
 CORE=Path(__file__).resolve().parents[1]
 MODULES=("character_smile_attachment.py","story_smile_attachment.py","character_gaze_craft.py",
-         "character_lid_attachment.py")
+         "character_lid_attachment.py","character_lid_canthus.py")
 GAZE="character_gaze_craft.py"
 LID="character_lid_attachment.py"
+CANTHUS="character_lid_canthus.py"
 EXISTING=("character_brow_craft.py","character_blink_craft.py")
 SCRIPTS=CORE/"scripts"
 
@@ -113,7 +114,7 @@ class TestActualSmileRecipePins(unittest.IsolatedAsyncioTestCase):
 
     @unittest.skipUnless(shutil.which("blender"),"Native Blender artifact receipt requires Blender")
     async def test_real_native_receipt_rejects_changed_eyes_recipe_even_after_rebind(self):
-        for changed,recipe in ((GAZE,("bakis","yuz")),(LID,("goz-acikligi","yuz"))):
+        for changed,recipe in ((GAZE,("bakis","yuz")),(LID,("goz-acikligi","yuz")),(CANTHUS,("goz-acikligi","yuz"))):
             with self.subTest(changed=changed):
                 await self._receipt_source_proof(changed,recipe)
 

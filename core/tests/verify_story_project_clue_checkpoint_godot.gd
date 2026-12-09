@@ -150,6 +150,19 @@ func reopen_middle(scene: Node3D) -> bool:
     scene.confirm_button.pressed.emit()
     return not scene.checkpoint_exists(scene.checkpoint_scope)
 
+func refuse_foreign_checkpoint(scene: Node3D, deliberately_misfiled: bool) -> bool:
+    if scene.stage!=-1 or not scene.start_button.visible or scene.start_button.disabled:
+        return false
+    if scene.checkpoint_exists(scene.checkpoint_scope)!=deliberately_misfiled:
+        return false
+    if scene.resume_button.visible and not scene.resume_button.disabled:
+        return false
+    scene.resume_checkpoint()
+    if scene.stage!=-1 or is_instance_valid(scene.actor) or is_instance_valid(scene.story_marker):
+        return false
+    scene.start_button.pressed.emit()
+    return scene.stage==0 and scene.needs_story_clue() and not scene.story_collected
+
 func verify() -> void:
     var mode:=OS.get_cmdline_user_args()
     var packed := load("res://review.tscn") as PackedScene
@@ -164,7 +177,13 @@ func verify() -> void:
     var approved:bool=await scene.approval_finished
     if not approved or not scene.story_enabled() or scene.rooms.size()!=3 or scene.stage!=-1 or is_instance_valid(scene.story_marker):
         fail("Tam onaylı V3 ipuçları başlamadan oluşmamalı.");return
-    var passed:bool=await save_middle(scene) if mode[0]=="save" else mode[0]=="resume" and await reopen_middle(scene)
+    var passed:bool
+    match mode[0]:
+        "save":passed=await save_middle(scene)
+        "resume":passed=await reopen_middle(scene)
+        "foreign":passed=refuse_foreign_checkpoint(scene,false)
+        "misfiled":passed=refuse_foreign_checkpoint(scene,true)
+        _:passed=false
     scene.queue_free()
     if not passed:
         fail("Kayıttan açılan mekânın ipucu gerçek E eylemini yeniden gerektirmeli: "+mode[0]);return

@@ -22,6 +22,7 @@ from aura_core.application.full_duplex_session import (
     FullDuplexSessionManager, PendingAcousticStart, SpeechSnapshot, ScopedCutCapacity, SpeechPlaybackSuperseded, SpeechRequestAlreadyCut,
 )
 from aura_core.application.installed_voice_model import InstalledVoiceModel
+from aura_core.application.live_voice_warmup import LiveVoiceWarmup
 from aura_core.security.http_auth import authenticated_principal
 from aura_core.tts.offline_voice import OfflineVoiceConfig
 from aura_core.tts.provider_bootstrap import BundledAntaliaProvider
@@ -197,13 +198,19 @@ def _publish_start(
         state = request.app.state
         gate = getattr(state, "assistant_stream_gate", None)
         warmup = getattr(state, "live_voice_warmup", None)
+        maintenance_scope = None
 
         def prepare_exact_resources() -> None:
+            nonlocal maintenance_scope
             if isinstance(gate, AssistantStreamCapacity):
                 gate.reserve_for_acoustic(session_id)
             turns = getattr(state, "live_voice_turns", None)
-            if warmup is not None and (turns is None or not turns.occupied):
-                warmup.start(session_id)
+            if isinstance(warmup, LiveVoiceWarmup):
+                warmup.bind_capture(session_id)
+                maintenance_scope = warmup.capture_scope()
+            if warmup is not None:
+                if turns is None or not turns.occupied:
+                    warmup.start(session_id)
 
         def expire_exact_resources() -> None:
             if isinstance(gate, AssistantStreamCapacity):
@@ -211,8 +218,13 @@ def _publish_start(
             if warmup is not None:
                 warmup.cancel_nowait(session_id)
 
+        def retire_exact_maintenance() -> None:
+            if isinstance(warmup, LiveVoiceWarmup) and maintenance_scope is not None:
+                warmup.release_capture(session_id, expected=maintenance_scope)
+
         manager.arm_acoustic_transport(session_id, release=expire_exact_resources,
-                                       on_first_confirmed_packet=prepare_exact_resources)
+                                       on_first_confirmed_packet=prepare_exact_resources,
+                                       on_retirement=retire_exact_maintenance)
     supports_cut = getattr(manager, "supports_scoped_cut", None)
     # This version acknowledges the checked Turkish startup gates above:
     # configured local speech, fresh reviewed model when configured, and the
@@ -281,14 +293,29 @@ async def ingest_pcm_chunk(
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if body.confirmed:
-        _renew_acoustic_slot(request, manager, body.session_id)
+        _renew_acoustic_slot(request, manager, body.session_id,
+                             standby=_acoustic_standby(result, end=body.end))
     return {"session_id": body.session_id, **result}
 
 
-def _renew_acoustic_slot(request: Request, manager, session_id: str) -> None:
-    gate = getattr(request.app.state, "assistant_stream_gate", None)
-    if manager.renew_acoustic_transport(session_id) and isinstance(gate, AssistantStreamCapacity):
+def _acoustic_standby(result: dict[str, object], *, end: bool) -> bool:
+    # ASR reports that no turn was addressed. Not a claim that the
+    # surrounding room was silent, and no audio or transcript is reused.
+    return (not end and result.get("listening") is False
+            and result.get("wake_detected") is False)
+
+
+def _renew_acoustic_slot(request: Request, manager, session_id: str, *, standby: bool) -> None:
+    state = request.app.state
+    if not manager.renew_acoustic_transport(session_id):
+        return
+    gate = getattr(state, "assistant_stream_gate", None)
+    if isinstance(gate, AssistantStreamCapacity):
         gate.refresh_acoustic(session_id)
+    warmup = getattr(state, "live_voice_warmup", None)
+    turns = getattr(state, "live_voice_turns", None)
+    if isinstance(warmup, LiveVoiceWarmup):
+        warmup.observe_capture(session_id, standby=standby, occupied=bool(turns and turns.occupied))
 
 
 @router.post("/sessions/pcm-batch")
@@ -330,7 +357,9 @@ async def ingest_pcm_batch(
         raise HTTPException(status_code=403, detail="Akustik paket aktarımı artık onaylı değil.") from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail="Akustik ses oturumu meşgul ya da kapalı.") from exc
-    _renew_acoustic_slot(request, manager, body.session_id)
+    standby = len(frames) == len(results) and all(
+        _acoustic_standby(result, end=end) for (_, end), result in zip(frames, results))
+    _renew_acoustic_slot(request, manager, body.session_id, standby=standby)
     return {"session_id": body.session_id, "frames": results}
 
 

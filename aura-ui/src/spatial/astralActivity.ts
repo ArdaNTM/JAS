@@ -1,5 +1,5 @@
 import type { VoiceSessionState } from "../voice/sessionState";
-import { astralSignals } from "../components/astralSignals.ts";
+import { astralSignals, type AstralSignalMode } from "../components/astralSignals.ts";
 
 const presentation = {
   standby: "Beklemede",
@@ -26,7 +26,7 @@ export function astralActivity(input: {
   operationError: boolean;
 }) {
   const { session, task, discoveryRunning, sceneVisible, operationError, waitingForWake, recognizingVoice } = input;
-  const mode = session === "awaiting_approval" ? "review"
+  const mode: keyof typeof presentation = session === "awaiting_approval" ? "review"
     : session === "error" || operationError ? "error"
     : session === "speaking" ? "speaking"
     : task === "executing" && discoveryRunning ? "discovery"
@@ -37,4 +37,17 @@ export function astralActivity(input: {
     : sceneVisible ? "engineering"
     : "standby";
   return { mode, label: presentation[mode] };
+}
+
+/** Match the activity to the real central phase, rather than matching prose.
+ * Preparing a reply already has a crest label even when the words differ. */
+export function astralCrestCoversVoiceActivity(activity: keyof typeof presentation, phase: AstralSignalMode) {
+  switch (activity) {
+    case "wake": return phase === "wake";
+    case "listening": return phase === "listening";
+    case "recognizing": return phase === "recognizing";
+    case "answering": return phase === "processing" || phase === "responding";
+    case "speaking": return phase === "speaking";
+    default: return false;
+  }
 }

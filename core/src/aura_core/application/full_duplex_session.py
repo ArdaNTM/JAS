@@ -476,6 +476,7 @@ class _AcousticTransportLease:
     expires_at: float
     release: Callable[[], None]
     first_confirmed_packet: Callable[[], None] | None = None
+    on_retirement: Callable[[], None] | None = None
     timer: asyncio.TimerHandle | None = None
 
     def expired(self) -> bool:
@@ -564,13 +565,15 @@ class FullDuplexSessionManager:
             raise RuntimeError("Yerel ses hazırlığı iptal edildi; mikrofon açılmadı.")
 
     def arm_acoustic_transport(self, session_id: str, *, release: Callable[[], None],
-                               on_first_confirmed_packet: Callable[[], None] | None = None) -> None:
+                               on_first_confirmed_packet: Callable[[], None] | None = None,
+                               on_retirement: Callable[[], None] | None = None) -> None:
         """A delivered or lost HTTP reply must not keep Core listening forever."""
         if self._acoustic_transport is not None or not self.permits_pcm_batch(session_id):
             return
         loop = asyncio.get_running_loop()
         lease = _AcousticTransportLease(
-            session_id, loop, loop.time() + self._ACOUSTIC_INITIAL_PACKET_SECONDS, release, on_first_confirmed_packet,
+            session_id, loop, loop.time() + self._ACOUSTIC_INITIAL_PACKET_SECONDS,
+            release, first_confirmed_packet=on_first_confirmed_packet, on_retirement=on_retirement,
         )
         self._acoustic_transport = lease
         self._schedule_acoustic_expiry(lease)
@@ -1030,6 +1033,13 @@ class FullDuplexSessionManager:
                 if lease.timer is not None:
                     lease.timer.cancel()
                     lease.timer = None
+                if lease.on_retirement is not None:
+                    try:
+                        # Release this identity before a new same-ID capture
+                        # can bind, even if the DELETE waiter resumes later.
+                        lease.on_retirement()
+                    except Exception:
+                        logger.warning("Acoustic capture retirement callback failed")
                 if _expired_transport is not None:
                     # Fenced from the next session before optional tasks
                     # are detached; stale timers cannot release a newer slot.

@@ -1,4 +1,4 @@
-"""One bounded, consent-scoped warm request; it never includes user content."""
+"""Bounded, consent-scoped warm requests without user content."""
 from __future__ import annotations
 
 import asyncio
@@ -34,12 +34,26 @@ class _WarmRetirement:
     load_entered: bool
 
 
+@dataclass(slots=True)
+class _CaptureMaintenance:
+    session_id: str
+    earliest: float
+    idle_packet_run: int = 0
+
+
 class LiveVoiceWarmup:
     _RETIREMENT_SECONDS = 0.5
+    # The reviewed chat and empty load both request five minutes of model
+    # residency. A successful result delays the next eligible empty load;
+    # neither that receipt nor elapsed time proves actual residency.
+    MAINTENANCE_SECONDS = 270.0
+    FAILED_MAINTENANCE_BACKOFF = 90.0
+    _IDLE_PACKETS = 3
 
     def __init__(
         self, warm: Callable[[], Awaitable[None]] | None = None, *,
         guarded_warm: Callable[[Callable[[], bool]], Awaitable[None]] | None = None,
+        maintain_capture: bool = False,
     ) -> None:
         if (warm is None) == (guarded_warm is None):
             raise ValueError("Provide exactly one local voice prewarmer")
@@ -49,6 +63,52 @@ class LiveVoiceWarmup:
         self._retiring: dict[asyncio.Task, _WarmRetirement] = {}
         self._state = WarmupState.NOT_REQUESTED
         self._ack_at: float | None = None
+        self._maintain_capture = maintain_capture
+        self._maintenance: _CaptureMaintenance | None = None
+
+    def bind_capture(self, session_id: str) -> None:
+        """Attach only after the actual first confirmed/accepted PCM."""
+        if not self._maintain_capture or self._maintenance is not None:
+            return
+        self._maintenance = _CaptureMaintenance(
+            session_id, asyncio.get_running_loop().time() + self.MAINTENANCE_SECONDS,
+        )
+
+    def release_capture(self, session_id: str, *, expected: _CaptureMaintenance | None = None) -> None:
+        scope = self._maintenance
+        if scope is not None and scope.session_id == session_id and (expected is None or expected is scope):
+            self._maintenance = None
+            self._ack_at = None
+            self._state = WarmupState.NOT_REQUESTED
+
+    def observe_capture(self, session_id: str, *, standby: bool, occupied: bool) -> None:
+        """Pull maintenance from authenticated capture, never from a timer."""
+        scope = self._maintenance
+        if scope is None or scope.session_id != session_id:
+            return
+        now = asyncio.get_running_loop().time()
+        if not standby or occupied or self._current is not None or self._retiring or now < scope.earliest:
+            scope.idle_packet_run = 0
+            return
+        scope.idle_packet_run += 1
+        if scope.idle_packet_run < self._IDLE_PACKETS:
+            return
+        # Reserve the cooldown *before* scheduling the task. Repeated
+        # accepted PCM cannot allocate more warm requests or busy-loop.
+        scope.earliest = now + self.FAILED_MAINTENANCE_BACKOFF
+        scope.idle_packet_run = 0
+        self.start(session_id)
+
+    def record_foreground_activity(self, scope: _CaptureMaintenance | None) -> None:
+        """Renew a bias against redundant load, not a catalog proof."""
+        if scope is None or self._maintenance is not scope:
+            return
+        scope.earliest = asyncio.get_running_loop().time() + self.MAINTENANCE_SECONDS
+        scope.idle_packet_run = 0
+
+    def capture_scope(self) -> _CaptureMaintenance | None:
+        """Internal identity so a stale turn cannot touch a reopened lease."""
+        return self._maintenance
 
     def start(self, session_id: str) -> None:
         if self._current is not None or (self._guarded_warm is not None and self._retiring):
@@ -86,6 +146,7 @@ class LiveVoiceWarmup:
         if self._current is None or self._current.task is not task:
             return
         entered = self._current.load_entered
+        session_id = self._current.session_id
         self._current = None
         if task.cancelled():
             self._state = WarmupState.PREEMPTED
@@ -94,6 +155,12 @@ class LiveVoiceWarmup:
         else:
             self._state = WarmupState.ACKNOWLEDGED
             self._ack_at = asyncio.get_running_loop().time()
+        scope = self._maintenance
+        if scope is not None and scope.session_id == session_id:
+            interval = (self.MAINTENANCE_SECONDS if self._state is WarmupState.ACKNOWLEDGED
+                        else self.FAILED_MAINTENANCE_BACKOFF)
+            scope.earliest = asyncio.get_running_loop().time() + interval
+            scope.idle_packet_run = 0
 
     def public_snapshot(self) -> str:
         # A previous ACK is not evidence that the runner remains resident.
