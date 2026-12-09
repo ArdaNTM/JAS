@@ -1,7 +1,7 @@
 import { prepareReplayBuffer } from "./replayAudioPreparation.ts";
 import { createSpectrumPublisher } from "./audioSpectrum.ts";
 
-import { inspectLocalPcmSignal } from "./localPcmSignal.ts";
+import { inspectLocalPcmSignal, safeFirstReplyOffsetMs } from "./localPcmSignal.ts";
 import { acousticBoundary, acousticClockStart, armAcousticSuccessor, observeAcousticPlan,
   type AcousticBoundary, type AcousticClockObservation, type ArmedAcousticSource } from "./acousticClockHandoff.ts";
 
@@ -32,6 +32,7 @@ export type BrowserAudioScheduling = Readonly<{
   prepareBufferMs: number;
   scheduleBufferMs: number;
   estimatedSignalOffsetMs?: number | null;
+  skippedLeadInMs?: number;
   acousticClock?: AcousticClockObservation;
 }>;
 
@@ -125,7 +126,7 @@ export class OrderedAudioPlayback {
   async prepare(): Promise<void> { await this.audioContext(); }
 
   enqueue(blob: Blob, onScheduled?: (timing: BrowserAudioScheduling | null) => void, rate = 1,
-    options?: { onNaturalEnd?: () => void; shouldStart?: () => boolean; failOnInterruption?: boolean; guardReplyPlayback?: boolean; replySignal?: AbortSignal; prefetchNextReply?: boolean; inspectLocalPcm?: boolean; acousticReplyScope?: string; replayPreparation?: { signal: AbortSignal; deadlineMs?: number } }): Promise<void> {
+    options?: { onNaturalEnd?: () => void; shouldStart?: () => boolean; failOnInterruption?: boolean; guardReplyPlayback?: boolean; replySignal?: AbortSignal; prefetchNextReply?: boolean; inspectLocalPcm?: boolean; firstAcousticClip?: boolean; acousticReplyScope?: string; replayPreparation?: { signal: AbortSignal; deadlineMs?: number } }): Promise<void> {
     const enqueuedAt = this.now();
     const generation = this.generation;
     const valid = () => generation === this.generation;
@@ -141,12 +142,13 @@ export class OrderedAudioPlayback {
     const queueKey = {};
     const clockScope = prefetchAllowed && options?.inspectLocalPcm && replySignal && rate === 1
       ? options.acousticReplyScope : undefined;
+    const inspectFirstPrefix = options?.firstAcousticClip === true && Boolean(clockScope);
     const prepare = async () => {
       const context = await this.audioContext();
       if (!eligible()) return null;
       const data = await blob.arrayBuffer();
       if (!eligible()) return null;
-      const signal = options?.inspectLocalPcm ? inspectLocalPcmSignal(data, blob.type) : null;
+      const signal = options?.inspectLocalPcm ? inspectLocalPcmSignal(data, blob.type, inspectFirstPrefix) : null;
       if (signal?.kind === "digital-zero") throw new DigitalSilenceReply();
       const decoded = await context.decodeAudioData(data);
       return { context, decoded, signal };
@@ -271,19 +273,28 @@ export class OrderedAudioPlayback {
             if (context.state !== "running") { onContextState(); return; }
           }
           let acousticClock;
+          // On the one first negotiated reply clip, skip only an observed
+          // digital-zero prefix. Keep all nonzero samples and ≥50 ms before
+          // the first one; do not rewrite the WAV or shorten any later clip.
+          const skippedLeadInMs = inspectFirstPrefix && !scheduledNext ? safeFirstReplyOffsetMs(signal, decoded) : 0;
+          const offsetSeconds = skippedLeadInMs / 1_000;
+          const remainingDuration = decoded.duration - offsetSeconds;
           if (scheduledNext) {
             playback.boundary = scheduledNext.handle.boundary;
             acousticClock = observeAcousticPlan(context.state, scheduledNext.handle.plan, context.currentTime);
           } else {
             const startAt = clockScope && signal?.kind === "signal"
-              ? acousticClockStart(context, decoded.duration) : undefined;
-            if (startAt === undefined) source.start();
-            else {
-              source.start(startAt);
+              ? acousticClockStart(context, remainingDuration) : undefined;
+            if (startAt === undefined) {
+              if (offsetSeconds) source.start(0, offsetSeconds);
+              else source.start();
+            } else {
+              if (offsetSeconds) source.start(startAt, offsetSeconds);
+              else source.start(startAt);
               const registeredAt = context.currentTime;
               acousticClock = observeAcousticPlan(context.state, { target: startAt, registeredAt });
               if (registeredAt < startAt && clockScope) {
-                playback.boundary = acousticBoundary(clockScope, context, startAt, decoded.duration);
+                playback.boundary = acousticBoundary(clockScope, context, startAt, remainingDuration);
               }
             }
             scheduled = true;
@@ -292,13 +303,14 @@ export class OrderedAudioPlayback {
             if (done) return;
             finish(true);
             reject(new ReplayAudioEndDeadline());
-          }, playbackEndDeadlineMs(decoded.duration, playbackRate));
+          }, playbackEndDeadlineMs(remainingDuration, playbackRate));
           // start() accepting the buffer is not evidence that a speaker emitted sound.
           const timing = measureScheduling([enqueuedAt, beganAt, decodedAt, this.now()]);
           onScheduled?.(timing && (signal || acousticClock) ? {
             ...timing,
             ...(signal ? { estimatedSignalOffsetMs: signal.kind === "signal" ? signal.onsetMs : null } : {}),
             ...(acousticClock ? { acousticClock } : {}),
+            ...(skippedLeadInMs ? { skippedLeadInMs } : {}),
           } : timing);
           if (scheduledNext?.ended) { naturalEnd(); return; }
           this.prefetchWhilePlaying = prefetchAllowed;

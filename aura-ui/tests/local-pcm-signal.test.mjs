@@ -97,3 +97,22 @@ test("ordered playback with fake Web Audio rejects exact silence scoped only, di
   assert.equal(observed.length, 3);
   await player.close();
 });
+
+test("first-reply silence offset cuts only exact hard zeros and retains at least 50 ms headroom", async () => {
+  const { safeFirstReplyOffsetMs } = await import("../src/voice/localPcmSignal.ts");
+  function offset(duration, toneAt, priorQuietAt, rate = 16000) {
+    const data = makeCanonicalPcmWav(duration, frame => frame === priorQuietAt ? 1 : frame >= toneAt ? 1000 : 0, rate);
+    const signal = inspectLocalPcmSignal(data, "audio/wav", true);
+    return safeFirstReplyOffsetMs(signal, { numberOfChannels: 1, duration: duration / 1000 });
+  }
+  assert.equal(offset(400, 4000), 200);
+  assert.equal(offset(400, 4000, 100), 0, "a single earlier tiny nonzero sample prevents skipping it");
+  assert.equal(offset(400, 4000, 2400), 100, "retain earlier quiet speech plus a 50 ms margin");
+  assert.equal(offset(400, 1584), 0, "do not adjust a short leading pause");
+  assert.equal(offset(2000, 29400, undefined, 22050), 1000, "bounded skip despite a longer exact prefix");
+  const valid = inspectLocalPcmSignal(makeCanonicalPcmWav(400, frame => frame >= 4000 ? 1000 : 0), "audio/wav", true);
+  assert.equal(safeFirstReplyOffsetMs(valid, { numberOfChannels: 2, duration: .4 }), 0);
+  assert.equal(safeFirstReplyOffsetMs(valid, { numberOfChannels: 1, duration: .45 }), 0);
+  assert.equal(safeFirstReplyOffsetMs(inspect(makeCanonicalPcmWav(400, frame => frame >= 4000 ? 1000 : 0)),
+    { numberOfChannels: 1, duration: .4 }), 0, "unqualified analysis never establishes trim authority");
+});

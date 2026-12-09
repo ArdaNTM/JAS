@@ -7,11 +7,12 @@ audio, paths, or timings from failed/aborted runs are recorded or printed.
 from __future__ import annotations
 
 import argparse
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 import json
 import os
 from pathlib import Path
 import stat
+from statistics import median
 
 FORMAT = "aura.yerel-akustik-olcum.v1"
 SCOPE = "Bu oturumdaki son tamamlanmış yerel akustik yanıt. Yalnızca yazılım aşamaları."
@@ -30,10 +31,11 @@ SCHEDULER = "ilk_ses_paketinden_oynatma_kabulune"
 ELAPSED = "taninan_metinden_oynatma_kabulune"
 ESTIMATE = "son_sesli_bloktan_oynatma_kabulune_tahmin"
 LEAD_IN = "ilk_dosyada_belirgin_sinyalin_konumu"
+SKIPPED_ZERO = "ilk_dosyada_atlanan_kesin_sessizlik"
 AUDIO_CLOCK = "ses_saatinde_planlanan_baslangica_kalan"
 ACK = "ilk_istekten_sunucu_dogrulamasina"
 REQUIRED = (TAIL, TRANSCRIPT, FIRST_TEXT, REQUEST, EVENT, SCHEDULER, ELAPSED, ESTIMATE)
-OPTIONAL = (WORKLET, QUEUE, PCM, LEAD_IN, AUDIO_CLOCK)
+OPTIONAL = (WORKLET, QUEUE, PCM, LEAD_IN, AUDIO_CLOCK, SKIPPED_ZERO)
 HEAD = {"bicim","birim","kapsam","cihaz_olcumu","son_sesli_blok_tahmini_aktarimi_iceriyor","asamalar","ayri_olcum"}
 
 LABELS = {
@@ -50,8 +52,9 @@ LABELS = {
     ESTIMATE:"Son sesli bloktan oynatma kabulüne (tahmin)",
     LEAD_IN:"İlk ses dosyasındaki belirgin sinyalin konumu",
     AUDIO_CLOCK:"Ses saatinde planlanan başlangıca kalan",
+    SKIPPED_ZERO:"İlk dosyanın başında yazılımla atlanan kesin dijital sessizlik",
 }
-ORDER = (TAIL,WORKLET,TRANSCRIPT,QUEUE,PCM,FIRST_TEXT,REQUEST,EVENT,SCHEDULER,ELAPSED,ESTIMATE,LEAD_IN,AUDIO_CLOCK)
+ORDER = (TAIL,WORKLET,TRANSCRIPT,QUEUE,PCM,FIRST_TEXT,REQUEST,EVENT,SCHEDULER,ELAPSED,ESTIMATE,LEAD_IN,AUDIO_CLOCK,SKIPPED_ZERO)
 
 
 def fail_constant(_value):
@@ -97,6 +100,8 @@ def receipt(raw: bytes) -> dict:
         or (QUEUE in steps)!=(PCM in steps)
         or (QUEUE in steps and abs(steps[QUEUE]+steps[PCM]-steps[TRANSCRIPT])>ROUNDING)
         or steps.get(LEAD_IN,0)>8000 or (AUDIO_CLOCK in steps and not 0<steps[AUDIO_CLOCK]<=16)
+        or (SKIPPED_ZERO in steps and (not 50<=steps[SKIPPED_ZERO]<=1_000 or LEAD_IN not in steps
+            or steps[LEAD_IN]-steps[SKIPPED_ZERO]<39))
         or steps[FIRST_TEXT]>steps[REQUEST]
         or steps[EVENT]+steps[SCHEDULER]-steps[ELAPSED]>ROUNDING
         or abs(steps[TAIL]+steps.get(WORKLET,0)+steps[TRANSCRIPT]+steps[ELAPSED]-steps[ESTIMATE])>ROUNDING):
@@ -156,19 +161,114 @@ def report(base:dict,candidate:dict|None)->str:
         if set(base["asamalar"])!=set(candidate["asamalar"]):
             lines.append("Yalnız bir makbuzda bulunan isteğe bağlı aşamalar karşılaştırılmadı.")
         lines.append("Karşılaştırmadan önce donanım, model ve deneme koşullarını aynı tut.")
+    if SKIPPED_ZERO in base["asamalar"] or (candidate is not None and SKIPPED_ZERO in candidate["asamalar"]):
+        lines.append("Kesin dijital sessizlik atlama ayrı bir yazılım ölçümüdür; toplama eklenmedi.")
     lines.append("Gerçek hoparlör başlangıcı, mikrofon veya donanım gecikmesi ölçülmedi.")
     return "\n".join(lines)
 
 
+
+MIN_REPEATS = 2
+MAX_REPEATS = 20
+P95_MIN_REPEATS = 20
+ACK_LABEL = "Ayrı ve örtüşen sunucu doğrulaması"
+
+
+def _basis(sample: dict) -> tuple[Decimal, bool]:
+    steps = sample["asamalar"]
+    return steps[TAIL], WORKLET in steps
+
+
+def read_repeat_group(paths: list[Path], seen: set[tuple]) -> list[dict]:
+    if not MIN_REPEATS <= len(paths) <= MAX_REPEATS:
+        raise ValueError(f"Her tekrar grubuna {MIN_REPEATS}–{MAX_REPEATS} açıkça seçilmiş makbuz ver.")
+    rows = []
+    for path in paths:
+        sample = read_explicit(path)
+        # Compare mandatory anonymous measurements, not path or bytes.
+        # Removing an optional diagnostic or reformatting the same receipt
+        # must not inflate evidence or make it count in a second group.
+        key = (tuple(sample["asamalar"][stage] for stage in REQUIRED), sample["ayri_olcum"][ACK])
+        if key in seen:
+            raise ValueError("Aynı ölçüm birden fazla kez seçildi; tekrarlar toplanmadı.")
+        seen.add(key)
+        rows.append(sample)
+    if any(_basis(sample) != _basis(rows[0]) for sample in rows[1:]):
+        raise ValueError("Tekrarların sessizlik eşiği ve aktarım dayanağı aynı olmalı.")
+    return rows
+
+
+def _repeat_stages(rows: list[dict]) -> dict[str, list[Decimal]]:
+    result = {name: sorted(row["asamalar"][name] for row in rows if name in row["asamalar"]) for name in ORDER}
+    result[ACK] = sorted(row["ayri_olcum"][ACK] for row in rows)
+    return result
+
+
+def repeat_report(groups: dict[str, list[dict]]) -> str:
+    if not groups:
+        raise ValueError("En az bir tekrar grubu seçilmeli.")
+    rows = tuple(groups.values())
+    if len(rows) == 2 and _basis(rows[0][0]) != _basis(rows[1][0]):
+        raise ValueError("Soğuk ve sıcak grubun sessizlik eşiği veya aktarım dayanağı farklı; toplamlar karşılaştırılmadı.")
+
+    stages = {group: _repeat_stages(samples) for group, samples in groups.items()}
+    lines = [
+        "Yerel akustik yazılım makbuzları · seçilen tekrarlar",
+        "Soğuk/sıcak etiketlerini kullanıcı belirler; modelin veya cihazın durumu ölçülmedi.",
+        "Aynı donanım, model ve deneme koşullarını kullan; makbuzlar bunları veya denemelerin bağımsızlığını kanıtlamaz.",
+        "Aralık en düşük ve en yüksek gözlemdir. 20’den az aşama ölçümünde dağılımın üst ucu doğrulanmadı; P95 gösterilmez.",
+    ]
+    for group, samples in groups.items():
+        total = len(samples)
+        tail, worklet_observed = _basis(samples[0])
+        basis_label = "ses paketi aktarımı dahil" if worklet_observed else "ses paketi aktarımı hariç"
+        label = "Soğuk" if group == "soguk" else "Sıcak"
+        lines.append(f"{label} etiketli grup: {total} makbuz; {tail} ms sessizlik, {basis_label}.")
+        for stage, observed in stages[group].items():
+            if not observed:
+                continue
+            count = len(observed)
+            value = median(observed).quantize(Decimal(".001"), rounding=ROUND_HALF_UP)
+            name = LABELS.get(stage, ACK_LABEL)
+            row = (f"{name}: {count}/{total} ölçüm; ortanca {_ms(value)} ms; "
+                   f"aralık {_ms(observed[0])}–{_ms(observed[-1])} ms")
+            if count >= P95_MIN_REPEATS:
+                rank = (95 * count + 99) // 100
+                row += f"; gözlemsel P95 {_ms(observed[rank - 1])} ms"
+            lines.append(row + ".")
+
+    if "soguk" in groups and "sicak" in groups:
+        lines.append("Sıcak eksi soğuk ortanca farkı, yalnız her iki grupta da tam ölçülen aşamalar:")
+        for stage in ORDER + (ACK,):
+            left, right = stages["soguk"][stage], stages["sicak"][stage]
+            if len(left) == len(groups["soguk"]) and len(right) == len(groups["sicak"]):
+                delta = (median(right) - median(left)).quantize(Decimal(".001"), rounding=ROUND_HALF_UP)
+                lines.append(f"{LABELS.get(stage, ACK_LABEL)}: {_signed(delta)} ms.")
+    lines.append("Eksik aşamalar sıfır sayılmadı. Sunucu doğrulaması ve dijital sessizlik atlama, toplamdan ayrı ölçümlerdir.")
+    lines.append("Gerçek hoparlör başlangıcı, mikrofon veya donanım gecikmesi ölçülmedi.")
+    return "\n".join(lines)
+
 def main():
-    parser=argparse.ArgumentParser(description="Seçilen yerel yazılım makbuzunu incele veya iki tekil denemeyi karşılaştır.")
-    parser.add_argument("--temel",type=Path,required=True)
+    parser=argparse.ArgumentParser(description="Seçilen yerel yazılım makbuzunu incele, iki tekil denemeyi karşılaştır veya tekrarları özetle.")
+    parser.add_argument("--temel",type=Path)
     parser.add_argument("--aday",type=Path)
+    parser.add_argument("--soguk",type=Path,nargs="+",help="Soğuk olarak işaretlediğin 2–20 yerel makbuz")
+    parser.add_argument("--sicak",type=Path,nargs="+",help="Sıcak olarak işaretlediğin 2–20 yerel makbuz")
     args=parser.parse_args()
     try:
-        base=read_explicit(args.temel)
-        candidate=read_explicit(args.aday) if args.aday else None
-        print(report(base,candidate))
+        if args.soguk or args.sicak:
+            if args.temel or args.aday:
+                raise ValueError("Tekil karşılaştırma ile tekrar grupları aynı çalıştırmada kullanılmaz.")
+            seen: set[tuple] = set()
+            choices = (("soguk", args.soguk), ("sicak", args.sicak))
+            groups = {name: read_repeat_group(paths, seen) for name, paths in choices if paths}
+            print(repeat_report(groups))
+        elif args.temel:
+            base=read_explicit(args.temel)
+            candidate=read_explicit(args.aday) if args.aday else None
+            print(report(base,candidate))
+        else:
+            raise ValueError("Bir temel makbuz veya açıkça seçilmiş bir tekrar grubu gerekli.")
     except (ValueError,TypeError,KeyError) as error:
         parser.exit(1,f"Yerel ölçüm doğrulanamadı: {error}\n")
 

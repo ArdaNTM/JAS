@@ -5,6 +5,7 @@ const Lights = preload("res://practical_lights.gd")
 const Bench = preload("res://workbench.gd")
 const Rack = preload("res://wall_rack.gd")
 const Quest = preload("res://quest_route.gd")
+const Gates = preload("res://quest_passages.gd")
 
 var failure := ""
 var characters: Dictionary = {}
@@ -275,7 +276,7 @@ func pack_location(row: Dictionary) -> bool:
     if Rack.inspect(node,row).is_empty():
         node.free()
         return error("Düzenlenebilir duvar rafı doğrulanamadı: " + row["id"])
-    if Quest.inspect(node,row).is_empty():
+    if Quest.inspect(node,row).is_empty() or Gates.inspect(node,row).is_empty():
         node.free()
         return error("Onaylı yerel görev işareti doğrulanamadı: " + row["id"])
     var markers: Dictionary = {}

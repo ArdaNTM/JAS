@@ -61,11 +61,12 @@ export async function readQuestPlayerProof(
     if (Object.keys(meta).length !== 2 || !Object.hasOwn(meta, "plan") || meta.sha256 !== receipt.routeHash
       || receipt.storyHash !== sourceHash || !SHA.test(receipt.routeHash)) throw rejected();
     // A package can copy a SHA into the manifest without carrying that
-    // dialogue. Compare its validated, normalized plan as well.
+    // dialogue or gate coordinates. Compare its validated, normalized plan as well.
     try {
       const expected = readQuestRoute(receipt.bytes.buffer, story);
       const packed = inspectQuestRoute(meta.plan, story);
-      if (expected.surum !== 3 || expected.oyuncu !== actor.id || JSON.stringify(packed) !== JSON.stringify(expected)) throw rejected();
+      if ((expected.surum !== 3 && expected.surum !== 4)
+        || expected.oyuncu !== actor.id || JSON.stringify(packed) !== JSON.stringify(expected)) throw rejected();
     } catch { throw rejected(); }
   }
   const actors = list(root.characters, STORY_CAST_BATCH).map(row);

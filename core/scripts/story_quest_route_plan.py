@@ -56,10 +56,11 @@ def check_dialogue(value, actor):
 
 
 def check_route(job,locations,characters):
-    need(type(job) is dict and type(job.get("surum")) is int and job["surum"] in (1,2,3),
-         "Görev rotası sürümü 1, 2 veya 3 olmalı.")
+    need(type(job) is dict and type(job.get("surum")) is int and job["surum"] in (1,2,3,4),
+         "Görev rotası sürümü 1, 2, 3 veya 4 olmalı.")
     keys={"surum","ad","adimlar"}
     if job["surum"]>=2:keys.add("oyuncu")
+    if job["surum"]==4:keys.add("gecitler")
     object_keys(job,keys,"Görev rotası")
     title=text(job["ad"],64,"Rota adı")
     locs={row["id"] for row in locations}
@@ -72,7 +73,7 @@ def check_route(job,locations,characters):
     seen=set()
     out=[]
     step_keys={"mekan","hedef","ipucu","karakter"}
-    has_dialogue=job["surum"]==3
+    has_dialogue=job["surum"]>=3
     if has_dialogue:step_keys.add("sohbet")
     for step in steps:
         object_keys(step,step_keys,"Görev adımı")
@@ -87,10 +88,13 @@ def check_route(job,locations,characters):
         out.append({"mekan":room,"hedef":text(step["hedef"],140,"Hedef"),
                     "ipucu":text(step["ipucu"],200,"İpucu"),"karakter":key})
         if has_dialogue:out[-1]["sohbet"]=check_dialogue(step["sohbet"],key)
-    if has_dialogue:
+    if job["surum"]==3:
         need(any(row["sohbet"] is not None for row in out),"Rotada en az bir rehber sohbeti olmalı.")
     plan={"surum":job["surum"],"ad":title,"adimlar":out}
     if playable is not None:plan["oyuncu"]=playable
+    if job["surum"]==4:
+        from story_quest_passage_plan import check_passages
+        plan["gecitler"]=check_passages(job["gecitler"],out)
     return plan
 
 
@@ -137,13 +141,15 @@ def marker_position(step,cast_ids,staging=None,*,expanded=False):
 
 
 def check_route_positions(plan,characters,staging=None,*,expanded=False):
-    if not plan or not expanded:
+    if not plan or not (expanded or plan.get("surum")==4):
         return
     from story_staging_plan import staged_rooms
+    from story_quest_passage_plan import check_clearance
     places={s["mekan"]:s for s in staged_rooms(staging)}
     for step in plan["adimlar"]:
         actor_ids=[actor["id"] for actor in characters if actor["location"]==step["mekan"]]
-        marker_position(step,actor_ids,places.get(step["mekan"]),expanded=True)
+        clue=marker_position(step,actor_ids,places.get(step["mekan"]),expanded=expanded)
+        if plan.get("surum")==4:check_clearance(plan,step["mekan"],clue)
 
 
 def route_record(plan,sha):

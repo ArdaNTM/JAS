@@ -123,6 +123,21 @@ try {
           await delivery.getByRole("status").getByText(
             `${saved.karakter_sayisi} karakter, ${saved.sahne_sayisi} mekân dilimi ve ${Object.keys(saved.dosyalar).length} dosya kaydı eşleşiyor.`).waitFor();
           await delivery.getByText(`--dogrula PROJE --teslim-onayi ${sha(studio.receipt)}`,{ exact:true }).waitFor();
+          if (saved.surum===2) {
+            for (const alteration of ["missing","unknown"]) {
+              const stale=structuredClone(saved);
+              if(alteration==="missing")delete stale.dosyalar[stale.ek_kaynaklar[0]];
+              else stale.ek_kaynaklar[0]="yerel-olmayan.gd";
+              const forgedBytes=Buffer.from(JSON.stringify(stale));
+              await receipt.setInputFiles(file("aura-proje-dosyalari.json",forgedBytes));
+              await approved.fill(sha(forgedBytes));
+              await compare.click();
+              await delivery.getByRole("alert").waitFor();
+              assert.equal(await delivery.getByRole("status").count(),0);
+            }
+            await receipt.setInputFiles(file("aura-proje-dosyalari.json",studio.receipt));
+            await approved.fill(sha(studio.receipt));
+          }
           const invalid = JSON.parse(studio.basis);
           invalid.paketler[0].sahneler[0] = "p0099-olmayan";
           await basis.setInputFiles(file("aura-proje-aktarim-kaynagi.json",Buffer.from(JSON.stringify(invalid))));

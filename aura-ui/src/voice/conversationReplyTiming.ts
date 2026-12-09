@@ -10,6 +10,7 @@ export type FirstReplyScheduleEvidence = Readonly<{
   eventAt: number;
   signalOffsetMs?: number | null;
   plannedLeadMs?: number;
+  skippedLeadInMs?: number;
 }>;
 
 type FirstReplyPlaybackTiming = Readonly<{
@@ -17,6 +18,7 @@ type FirstReplyPlaybackTiming = Readonly<{
   eventToScheduleMs: number;
   signalOffsetMs?: number;
   plannedLeadMs?: number;
+  skippedLeadInMs?: number;
 }>;
 
 export type AcousticReplyTiming = {
@@ -167,12 +169,14 @@ export function observeConversationReply(
       if (!Number.isFinite(at) || at < dispatchedAt) return;
       if (!playbackRejected && evidence && Number.isFinite(evidence.eventAt) && evidence.eventAt >= dispatchedAt
         && evidence.eventAt <= at) {
-        const { signalOffsetMs, plannedLeadMs } = evidence;
+        const { signalOffsetMs, plannedLeadMs, skippedLeadInMs } = evidence;
         firstClip = {
           requestToEventMs: evidence.eventAt - dispatchedAt,
           eventToScheduleMs: at - evidence.eventAt,
           ...(typeof signalOffsetMs === "number" && Number.isFinite(signalOffsetMs)
             && signalOffsetMs >= 0 && signalOffsetMs <= 8_000 ? { signalOffsetMs } : {}),
+          ...(typeof skippedLeadInMs === "number" && Number.isFinite(skippedLeadInMs)
+            && skippedLeadInMs >= 50 && skippedLeadInMs <= 1_000 ? { skippedLeadInMs } : {}),
           ...(typeof plannedLeadMs === "number" && Number.isFinite(plannedLeadMs)
             && plannedLeadMs > 0 && plannedLeadMs <= 16 ? { plannedLeadMs } : {}),
         };

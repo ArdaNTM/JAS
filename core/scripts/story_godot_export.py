@@ -17,6 +17,7 @@ from build_story_game_assets_blender import (PROPS, APPROVED_CAST_SOURCE, CAST_P
     LEGACY_CAST_SIZE, STORY_PLAN_BYTES, cast_anchor, parse_story, require_story_roster)
 
 SUPPORT = Path(__file__).with_name("story_godot")
+PORTABLE_EXTRA_TOOLS = ("quest_passages.gd", "portrait_light_study.gd", "portrait_studio_controls.gd")
 ID = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
 DIGEST = re.compile(r"[a-f0-9]{64}")
 MAX_GLB = 16_000_000
@@ -218,6 +219,7 @@ def read_package(folder):
         require({row["id"] for row in groups["location"] if "local_staging_plan" in row}==set(ordinal_by_id),
                 "Kurgu dışında onaysız mizansen bulunamaz.")
         result["montage"]=raw_montage
+    from story_quest_passage_plan import carries_passages,verify_passages
     from story_quest_route_plan import (MAX_BYTES as MAX_QUEST_SOURCE,V3_APPROVED_SOURCE,
                                        check_route,carries_route,route_from_bytes,verify_route_marker)
     route_meta=meta.get("local_quest_route")
@@ -231,7 +233,7 @@ def read_package(folder):
         except (ValueError,TypeError,KeyError,IndexError) as error:
             fail("Görev rotası doğrulanamadı: "+str(error))
         require(route==route_meta["plan"],"Görev rotası kaynak planın tam alanlarını taşımıyor.")
-        if route["surum"]==3:
+        if route["surum"]>=3:
             try:
                 raw_route=read_bounded(folder/V3_APPROVED_SOURCE,MAX_QUEST_SOURCE)
                 reviewed,_,_=route_from_bytes(raw_route,groups["location"],groups["character"],
@@ -272,6 +274,7 @@ def read_package(folder):
             payloads[source_name] = raw
             checked = {"id": asset_id, "file": source_name, "sha256": entry["sha256"]}
             if kind == "character":
+                require(not carries_passages(doc),"Mekân geçidi karakter ağında taşınamaz.")
                 prop = row.get("prop")
                 require(type(prop) is str and prop in PROPS, "Karakter aksesuarı geçersiz.")
                 checked.update(name=display(row.get("name")), location=string_id(row.get("location")),
@@ -468,10 +471,14 @@ def read_package(folder):
                     try:
                         checked["quest_marker"]=verify_route_marker(doc,row,step,index,route_meta["sha256"],cast,
                                                                       checked.get("stage",{}).get("plan"),route.get("oyuncu"),expanded=expanded)
+                        if route["surum"]==4:
+                            checked["passages"]=verify_passages(doc,asset_id,route,route_meta["sha256"],checked["quest_marker"])
+                        else:
+                            require(not carries_passages(doc),"Onaysız geçit ucu taşınamaz.")
                     except (ValueError,TypeError,KeyError,IndexError) as error:
                         fail("Görev ipucu doğrulanamadı: "+str(error))
                 else:
-                    require(not carries_route(nodes),"Onaysız görev ipucu işareti taşınamaz.")
+                    require(not carries_route(nodes) and not carries_passages(doc),"Onaysız görev ipucu veya geçit işareti taşınamaz.")
                 checked.update(name=display(row.get("label")), cast=cast, textured=bool(doc.get("images")))
                 result["locations"].append(checked)
     for record in result["locations"]:
@@ -518,9 +525,10 @@ def export_verified(result, binary, output, engine, *, provenance=None):
         (project / "incoming").mkdir()
         for name, raw in binary.items():
             (project / "incoming" / name).write_bytes(raw)
-        for file in ("project.godot", "build_scenes.gd", "verify_scenes.gd", "review.gd", "review.tscn", "portrait_review.gd", "staging.gd", "practical_lights.gd", "workbench.gd", "wall_rack.gd", "quest_route.gd", "quest_route_review.gd", "quest_actor.gd"):
+        for file in ("project.godot", "build_scenes.gd", "verify_scenes.gd", "review.gd", "review.tscn", "portrait_review.gd", "staging.gd", "practical_lights.gd", "workbench.gd", "wall_rack.gd", "quest_route.gd", "quest_route_review.gd", "quest_actor.gd", *PORTABLE_EXTRA_TOOLS):
             shutil.copyfile(SUPPORT / file, project / file)
-        write_json(project / "aura-story.json", result)
+        delivered = dict(result, portable_tools=list(PORTABLE_EXTRA_TOOLS)) if provenance is not None else result
+        write_json(project / "aura-story.json", delivered)
         if provenance is not None:
             write_json(project / "aura-proje-aktarim-kaynagi.json", provenance)
         run_godot(engine, ["res://build_scenes.gd"], project, temp_dir / "profile")

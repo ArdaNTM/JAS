@@ -35,6 +35,9 @@ _FIRST = "Önce bekleyen örnek."
 _NEXT = "Şimdi diğer örnek."
 _DRIFT = "Geçersiz modelle yanıt verme."
 _RETRY = "Düzelince yeniden yanıtla."
+_RETRY_FIRST = "Memnuniyetle yardımcı olurum."
+_RETRY_TAIL = "İkinci açıklamayı da birlikte gözden geçirebiliriz."
+
 
 
 class Observation:
@@ -45,6 +48,8 @@ class Observation:
         self.synthesized = []
         self.old_provider_closed = asyncio.Event()
         self.release_formatted_tail = asyncio.Event()
+        self.release_explanation_audio = asyncio.Event()
+        self.retry_sent_terminal = False
 
     def snapshot(self):
         return {
@@ -55,6 +60,8 @@ class Observation:
             "requests": len(self.generated),
             "retired": self.old_provider_closed.is_set(),
             "formatted_tail_released": self.release_formatted_tail.is_set(),
+            "explanation_audio_released": self.release_explanation_audio.is_set(),
+            "retry_sent_terminal": self.retry_sent_terminal,
             "speech": self.synthesized,
         }
 
@@ -90,7 +97,11 @@ def daemon(evidence: Observation) -> FastAPI:
                 finally:
                     evidence.old_provider_closed.set()
             elif turn["content"] == _RETRY:
-                yield b'{"message":{"content":"Peki."}}\n'
+                # The leading italic marks remain deliberately unsafe while
+                # text is open; this exercises the completed-reply path only.
+                for part in (f"*{_RETRY_FIRST}* ", _RETRY_TAIL):
+                    yield (json.dumps({"message":{"content":part}}) + "\n").encode()
+                evidence.retry_sent_terminal = True
                 yield b'{"done":true, "done_reason":"stop"}\n'
             else:
                 # No terminal or following text until the driver observes
@@ -114,6 +125,8 @@ class SyntheticRecognition:
 
     async def consume_pcm(self, payload, *, session_id, end=False):
         first, = struct.unpack_from("<f", payload)
+        if not end and first == 0:
+            return {"wake_detected": False, "listening": session_id in self.armed, "transcript": ""}
         if not end:
             assert .7 < first < .8
             self.armed.add(session_id)
@@ -134,6 +147,10 @@ class SyntheticSynthesis:
 
     async def synthesize(self, text, *, session_id):
         self.evidence.synthesized.append(text)
+        if _RETRY_TAIL in text:
+            # A complete explanation is intentionally not ready until the
+            # browser confirms the shorter, independent clip was scheduled.
+            await asyncio.wait_for(self.evidence.release_explanation_audio.wait(), 2)
         output = io.BytesIO()
         with wave.open(output, "wb") as stream:
             stream.setparams((1, 2, 22050, 0, "NONE", "not compressed"))
@@ -184,6 +201,13 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
         assert principal == "local_owner"
         assert evidence.synthesized == ["Evet."] and not evidence.release_formatted_tail.is_set()
         evidence.release_formatted_tail.set()
+        return {"released": True}
+
+    @app.post("/api/browser-test/release-explanation-audio")
+    async def release_explanation_audio(principal=Depends(authenticated_principal)):
+        assert principal == "local_owner"
+        assert _RETRY_FIRST in evidence.synthesized and not evidence.release_explanation_audio.is_set()
+        evidence.release_explanation_audio.set()
         return {"released": True}
 
     return app

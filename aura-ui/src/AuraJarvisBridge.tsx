@@ -9,7 +9,7 @@ import { OrderedAudioPlayback } from "./voice/orderedAudioPlayback";
 import { observeConversationReply, type ConversationReplyProbe, type ConversationReplyTiming, type FirstReplyScheduleEvidence } from "./voice/conversationReplyTiming";
 
 import { firstStreamSpeech } from "./voice/earlyReplySpeech";
-import { finishVoiceAtLimit } from "./voice/replySpeechSelection.mjs";
+import { completedAcousticSpeech, finishVoiceAtLimit } from "./voice/replySpeechSelection.mjs";
 import { speechChunks } from "./voice/speechPresentation";
 
 type ReplyStatus = "processing" | "ready" | "speaking" | "partial" | "interrupted" | "error";
@@ -214,7 +214,9 @@ export default function AuraJarvisBridge({
         if (speechEnabled()) {
           const segments = limited?.segments ?? (consumed > 0
             ? speechChunks(reply.slice(consumed), 420)
-            : speechChunks(reply, 420));
+            : liveSessionReply && replyProbe?.acousticCapture && !reachedLimit
+              ? completedAcousticSpeech(reply, 420)
+              : speechChunks(reply, 420));
           for (const segment of segments) {
             if (!speechEnabled()) break;
             await speakSegment(segment);

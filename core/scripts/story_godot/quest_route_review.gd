@@ -1,6 +1,7 @@
 extends VBoxContainer
 ## Ephemeral bounded scene game. Starting, collecting and advancing are always explicit.
 const Route = preload("res://quest_route.gd")
+const Gates = preload("res://quest_passages.gd")
 const StoryActor = preload("res://quest_actor.gd")
 const MOVES={
     KEY_LEFT:Vector2(-1,0),KEY_A:Vector2(-1,0),
@@ -10,6 +11,11 @@ const MOVES={
 }
 var host:Node3D
 var ordered:Array=[]
+var passages:Array=[]
+var inbound:Dictionary={}
+var outbound:Dictionary={}
+var gate_display:Node3D
+var arrival_label:=Label.new()
 var title_text:=""
 var cursor:=-1
 var state:="idle"
@@ -48,8 +54,9 @@ func _ready() -> void:
     add_button(heading,exit_button,"Rotadan çık",leave)
     add_child(objective_label)
     add_child(clue_label)
+    add_child(arrival_label)
     add_child(feedback)
-    for label in [objective_label,clue_label,feedback]:
+    for label in [objective_label,clue_label,arrival_label,feedback]:
         label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     add_child(choices)
     choices.add_child(question_label)
@@ -79,6 +86,7 @@ func configure(view: Node3D, data: Dictionary) -> void:
     host=view
     var plan:Dictionary=data.get("plan",{})
     ordered=plan.get("adimlar",[])
+    passages=plan.get("gecitler",[])
     title_text=plan.get("ad","")
     playable_id=plan.get("oyuncu","")
     visible=not ordered.is_empty()
@@ -95,17 +103,18 @@ func is_active() -> bool:
 
 func refresh() -> void:
     intro.visible=state=="idle"
-    restart.visible=state=="found" or state=="finished"
+    restart.visible=state in ["found","exit-search","finished"]
     exit_button.visible=state!="idle"
-    motion_row.visible=state=="search" or state=="found"
+    motion_row.visible=state in ["search","exit-search","found"]
     objective_label.visible=state!="idle"
-    clue_label.visible=state=="found" or state=="finished"
-    feedback.visible=state=="search"
+    clue_label.visible=state in ["found","exit-search","finished"]
+    arrival_label.visible=is_active() and not arrival_label.text.is_empty()
+    feedback.visible=state in ["search","exit-search"]
     choices.visible=state=="dialogue"
-    read_button.visible=state=="search"
+    read_button.visible=state in ["search","exit-search"]
     next_button.visible=state=="found"
     next_button.text="Rotayı tamamla" if cursor==ordered.size()-1 else "Sonraki mekân"
-    read_button.disabled=not near_marker()
+    read_button.disabled=not near_input()
 
 func clear_tokens() -> void:
     StoryActor.restore(play_mount)
@@ -114,6 +123,10 @@ func clear_tokens() -> void:
     if is_instance_valid(tokens):
         tokens.free()
     tokens=null
+    gate_display=null
+    inbound={}
+    outbound={}
+    arrival_label.text=""
     anchor=null
     dialogue_guide=null
     dialogue.clear()
@@ -140,8 +153,10 @@ func start() -> void:
     visited.clear()
     open_step(0)
 
-func open_step(index: int) -> void:
+func open_step(index: int, approved_edge: String="") -> void:
     if index<0 or index>=ordered.size():return
+    if not passages.is_empty() and index>0:
+        if index!=cursor+1 or not near_exit() or outbound.get("id","")!=approved_edge:return
     clear_tokens()
     var step:Dictionary=ordered[index]
     entering=true
@@ -154,6 +169,16 @@ func open_step(index: int) -> void:
         cancel()
         host.status.text="Onaylı görev işareti bu mekânda açılamadı."
         return
+    if not passages.is_empty():
+        var linked:Dictionary=found.get("passages",{})
+        inbound=linked.get("varis",{})
+        outbound=linked.get("cikis",{})
+        var valid_arrival:bool=inbound.is_empty() if index==0 else inbound.get("id","")==approved_edge
+        var valid_exit:bool=outbound.is_empty() if index==ordered.size()-1 else outbound.get("id","")==passages[index]["kimlik"]
+        if not valid_arrival or not valid_exit:
+            cancel()
+            host.status.text="Onaylı geçit uçları bu mekânda açılamadı."
+            return
     if authored!=null:
         dialogue_guide=host.cast_nodes.get(step["karakter"]) as Node3D
         if not is_instance_valid(dialogue_guide) or not dialogue_guide.is_visible_in_tree():
@@ -180,8 +205,17 @@ func open_step(index: int) -> void:
             host.status.text="Onaylı oynanabilir karakterin yerel sahnesi açılamadı."
             return
         avatar=play_mount["person"]
+        if not inbound.is_empty():
+            var arrived:Node3D=inbound["node"]
+            var origin:=avatar.global_position
+            origin.x=arrived.global_position.x
+            origin.z=arrived.global_position.z
+            avatar.global_position=origin
+            arrival_label.text="Varış · "+inbound["title"]
+            mount_gate(inbound,false)
         var toward=anchor.global_position-avatar.global_position
         StoryActor.pose(play_mount,"Bekleme",Vector2(toward.x,toward.z))
+    if not outbound.is_empty():gate_display=mount_gate(outbound,true)
     beacon=Route.beacon(.22,Color("#ffce6b"),false)
     tokens.add_child(beacon)
     beacon.global_position=anchor.global_position
@@ -195,12 +229,33 @@ func open_step(index: int) -> void:
     intro.release_focus()
     next_button.release_focus()
 
+func mount_gate(end: Dictionary,leaving: bool) -> Node3D:
+    var shape:=Gates.visual(end["title"],leaving)
+    tokens.add_child(shape)
+    shape.global_position=end["node"].global_position
+    return shape
+
+func near_exit() -> bool:
+    if state!="exit-search" or outbound.is_empty() or not is_instance_valid(avatar):return false
+    var exit_anchor:=outbound.get("node") as Node3D
+    return is_instance_valid(exit_anchor) and Route.distance_to_clue(avatar.global_position,exit_anchor.global_position)<=Gates.RADIUS
+
+func near_input() -> bool:
+    return near_exit() if state=="exit-search" else near_marker()
+
 func near_marker() -> bool:
     return state=="search" and is_instance_valid(avatar) and is_instance_valid(anchor) and         Route.distance_to_clue(avatar.global_position,anchor.global_position)<=Route.VISIT_RADIUS
 
 func refresh_distance() -> void:
     if not is_instance_valid(avatar) or not is_instance_valid(anchor):return
-    read_button.disabled=not near_marker()
+    read_button.disabled=not near_input()
+    if state=="exit-search":
+        var gate_node:=outbound.get("node") as Node3D
+        if not is_instance_valid(gate_node):return
+        var remaining:=Route.distance_to_clue(avatar.global_position,gate_node.global_position)
+        var title:String=outbound["title"]
+        feedback.text=title+" · E ile geç" if near_exit() else "%s · çıkışa yürü · %.1f m" % [title,remaining]
+        return
     var distance:=Route.distance_to_clue(avatar.global_position,anchor.global_position)
     if near_marker():
         feedback.text="Rehber yakın · E ile konuş." if not dialogue.is_empty() else "İpucu yakın · E ile incele."
@@ -208,7 +263,7 @@ func refresh_distance() -> void:
         feedback.text="Ok tuşlarıyla altın halkaya yaklaş · %.1f m" % distance
 
 func nudge(direction: Vector2) -> void:
-    if state!="search" or not is_instance_valid(avatar):return
+    if not state in ["search","exit-search"] or not is_instance_valid(avatar):return
     var before:=avatar.global_position
     avatar.global_position=Route.travel(before,direction,.28)
     if not avatar.global_position.is_equal_approx(before):
@@ -223,7 +278,7 @@ func route_input(event: InputEventKey) -> bool:
         return true
     if state=="dialogue":
         return code==KEY_E or MOVES.has(code)
-    if state!="search":return false
+    if not state in ["search","exit-search"]:return false
     if code==KEY_E:
         if event.pressed and not event.echo:collect()
         return true
@@ -236,7 +291,7 @@ func route_input(event: InputEventKey) -> bool:
     return true
 
 func tick(delta: float) -> void:
-    if state!="search" or not is_instance_valid(avatar) or not is_finite(delta):return
+    if not state in ["search","exit-search"] or not is_instance_valid(avatar) or not is_finite(delta):return
     var direction:=Vector2.ZERO
     for code in held:
         direction+=MOVES[code]
@@ -254,6 +309,9 @@ func tick(delta: float) -> void:
     refresh_distance()
 
 func collect() -> void:
+    if state=="exit-search":
+        cross_passage()
+        return
     if not near_marker():return
     if not dialogue.is_empty():
         if not is_instance_valid(dialogue_guide) or not dialogue_guide.is_visible_in_tree():
@@ -291,10 +349,11 @@ func answer_choice(index: int) -> void:
         choice_feedback.text="Bu seçenek ipucuyla uyuşmuyor. Diğer seçeneği deneyebilirsin."
         return
     reveal_clue(dialogue["yanit"])
-    next_button.grab_focus()
+    if state=="found":next_button.grab_focus()
 
 func reveal_clue(reply: String="") -> void:
-    state="found"
+    state="found" if outbound.is_empty() else "exit-search"
+    if state=="exit-search":read_button.text="Geçitten ilerle"
     held.clear()
     tap_pose_time=0.
     StoryActor.pose(play_mount,"Bekleme")
@@ -302,7 +361,14 @@ func reveal_clue(reply: String="") -> void:
     clue_label.text=(reply+"\n" if not reply.is_empty() else "")+"İpucu: "+ordered[cursor]["ipucu"]
     if is_instance_valid(beacon):
         beacon.visible=false
+    refresh_distance()
     refresh()
+
+func cross_passage() -> void:
+    if not near_exit() or cursor<0 or cursor>=passages.size():return
+    var edge:Dictionary=passages[cursor]
+    if outbound.get("id","")!=edge["kimlik"] or edge["cikis"]["mekan"]!=ordered[cursor]["mekan"]:return
+    open_step(cursor+1,edge["kimlik"])
 
 func proceed() -> void:
     if state!="found":return

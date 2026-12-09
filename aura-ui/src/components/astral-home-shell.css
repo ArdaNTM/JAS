@@ -28,7 +28,7 @@
 .astral-home-utility .astral-pill[href] { display:flex; align-items:center; }
 .crest-session-motion { padding:5px 6px; border:1px solid #536a7b; border-radius:8px; }
 .crest-session-motion summary { min-height:44px; padding-block:12px; cursor:pointer; }
-.crest-session-motion p { color:#bcd3de; margin:4px 0; font-size:11px; }
+.crest-session-motion p { color:#bcd3de; margin:4px 0; font-size:var(--crest-workshop-small,.6875rem); }
 .astral-capture-anchor > .astral-pill { display:inline-flex; align-items:center; gap:7px; }
 .astral-capture-indicator { display:inline-flex; align-items:center; gap:4px; font-size:11px; color:#ffe7d6; }
 .astral-capture-indicator:before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; flex:none; }
