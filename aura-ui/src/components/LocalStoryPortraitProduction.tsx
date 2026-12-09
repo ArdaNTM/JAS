@@ -1,5 +1,6 @@
 import {useEffect,useId,useRef,useState} from "react";
 import LocalPortraitCopyCheck from "./LocalPortraitCopyCheck";
+import LocalSingleCharacterArtifactReview from "./LocalSingleCharacterArtifactReview";
 import {
   attachPortraitReview,readCompletedPortraitProduction,makePortraitProductionSelection,readPortraitProductionReview,requestPortraitProductionReview,
   runApprovedPortraitProduction,validPortraitApprovalId,validPortraitOutputName,
@@ -42,6 +43,8 @@ export default function LocalStoryPortraitProduction(props:Props){
     <button className="astral-pill" type="button" aria-expanded={expanded} onClick={()=>setExpanded(old=>!old)}>
       {expanded?"Yerel üretim seçimini kapat":"İzinli üretim seçimini aç"}
     </button>
+    <LocalSingleCharacterArtifactReview key={props.actor+":"+props.storySha}
+      actor={props.actor} label={props.label} storySha={props.storySha}/>
     {expanded&&<ProductionEditor {...props}/>}
   </section>;
 }
