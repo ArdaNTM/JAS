@@ -55,12 +55,12 @@ function optionsMatch(value:unknown,expected:PortraitProductionChoice) {
 
 export type PortraitProductionSelection = Readonly<{
   storySha: string; portraitSha: string; actor: string; room: string; job: string;
-  options?:PortraitProductionChoice;
+  options?:PortraitProductionChoice; expectedPreview?:string;
   body: Readonly<{oyku:string;oyku_izi:string;portre:string;portre_izi:string;karakter:string;cikti_adi:string;
     secenekler?:PortraitProductionChoice}>;
 }>;
 export type PortraitProductionProof = Readonly<{
-  manifest: string; preview: string; files: ReadonlyMap<string,string>; options?:PortraitProductionChoice;
+  manifest: string; preview: string; files: ReadonlyMap<string,string>; options?:PortraitProductionChoice; receiptDigest?:string;
 }>;
 export type PortraitProductionReview = Readonly<{ approval: string; selection: PortraitProductionSelection }>;
 
@@ -196,6 +196,18 @@ export function readCompletedPortraitProduction(review:PortraitProductionReview,
   return checkedProof("makbuz",review,signal);
 }
 
+// This runs only after every field has been checked against the exact
+// authorized response. Native stores the same compact sorted JSON without a
+// final newline. The format is ASCII-only IDs, checksum text, and option IDs.
+function nativeReceiptJson(value:unknown):string {
+  if(Array.isArray(value))return "["+value.map(nativeReceiptJson).join(",")+"]";
+  if(value!==null&&typeof value==="object"){
+    const object=value as Row;
+    return "{"+Object.keys(object).sort().map(key=>JSON.stringify(key)+":"+nativeReceiptJson(object[key])).join(",")+"}";
+  }
+  return JSON.stringify(value);
+}
+
 async function checkedProof(path:"uret"|"makbuz",review:PortraitProductionReview,signal:AbortSignal):Promise<PortraitProductionProof> {
   const {selection,approval}=review;
   const received=record(await guardedPost(path,{...selection.body,onay_kimligi:approval},signal),
@@ -209,6 +221,7 @@ async function checkedProof(path:"uret"|"makbuz",review:PortraitProductionReview
   if (received.durum!=="hazir" || proof.recipe!==RECIPE || proof.actor!==selection.actor || proof.job!==selection.job
     || proof.story_sha256!==selection.storySha || proof.portrait_sha256!==selection.portraitSha
     || typeof proof.preview_sha256!=="string" || !HASH.test(proof.preview_sha256)
+    || (selection.expectedPreview!==undefined&&selection.expectedPreview!==proof.preview_sha256)
     || typeof proof.destination!=="string" || !HASH.test(proof.destination)
     || typeof proof.manifest_sha256!=="string" || proof.manifest_sha256!==files["manifest.json"]
     || !Array.isArray(proof.portrait_files) || proof.portrait_files.length!==assets.length
@@ -217,8 +230,9 @@ async function checkedProof(path:"uret"|"makbuz",review:PortraitProductionReview
     || (selection.options!==undefined&&!optionsMatch(proof.options,selection.options))) {
     throw Error("Üretim makbuzu bu karakter, bağlı mekân veya onaylı seçimle eşleşmiyor.");
   }
+  const receiptDigest=selection.expectedPreview===undefined?undefined:await hash(asciiBytes.encode(nativeReceiptJson(proof)).buffer);
   return {manifest:proof.manifest_sha256,preview:proof.preview_sha256,files:new Map(owned.map(key=>[key,files[key] as string])),
-    ...(selection.options!==undefined?{options:selection.options}:{})};
+    ...(selection.options!==undefined?{options:selection.options}:{}),...(receiptDigest?{receiptDigest}:{})};
 }
 
 export type PortraitCopyResult=Readonly<{name:string;state:"aynı"|"farklı"|"seçilmedi"}>;

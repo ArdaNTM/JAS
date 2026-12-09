@@ -19,6 +19,33 @@ const releaseRedundantRead = Promise.withResolvers();
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
   await installSyntheticAcousticCapture(context, { realEventStream: true, realWavDecode: true });
+  // Count actual bundled React render commits, not UI mutations or timings.
+  // Inspect only the synthetic marker, never save component state or audio.
+  await context.addInitScript(() => {
+    window.__fixtureReact = { commits: 0, renderers: 0, sawRawAssistantPhrase: false };
+    const stats = window.__fixtureReact;
+    window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+      supportsFiber: true,
+      inject() { return ++stats.renderers; },
+      onCommitFiberRoot(_renderer, root) {
+        stats.commits++;
+        for (const pending = [root.current]; pending.length > 0;) {
+          const fiber = pending.pop();
+          if (!fiber) continue;
+          if (fiber.tag === 0) {
+            for (let hook = fiber.memoizedState; hook; hook = hook.next) {
+              if (Array.isArray(hook.memoizedState) && hook.memoizedState.some(row => row?.role === "assistant"
+                && typeof row.content === "string" && row.content.includes("Bugün **iki**"))) {
+                stats.sawRawAssistantPhrase = true;
+              }
+            }
+          }
+          if (fiber.child) pending.push(fiber.child);
+          if (fiber.sibling) pending.push(fiber.sibling);
+        }
+      },
+    };
+  });
   const page = await context.newPage();
   const errors = [], external = [], requestText = [], speechRequests = [], outgoingCuts = [];
   let delayDuplicateRead = false;
@@ -64,8 +91,9 @@ try {
     if (url.pathname === "/api/speech/sessions/speak") speechRequests.push(route.request().postDataJSON());
     if (url.pathname === "/api/speech/sessions/interrupt") outgoingCuts.push(route.request().postDataJSON());
     if (url.pathname === "/api/assistant/respond/stream") {
-      assert.equal(await route.request().headerValue("x-aura-voice-terminal"), "1");
-      requestText.push(route.request().postDataJSON().message);
+      const body = route.request().postDataJSON();
+      assert.equal(await route.request().headerValue("x-aura-voice-terminal"), body.live_voice ? "1" : null);
+      requestText.push(body.message);
     }
     return route.continue();
   });
@@ -496,6 +524,10 @@ try {
   for (const [index, fixture] of [
     { name: "uncertainty", sample: .94, request: "Bunu kesin biliyor musun?", first: "Bilmiyorum",
       tail: "Bunu mevcut bağlamdan çıkaramam." },
+    { name: "list", sample: .952, request: "Sırayla iki adımı söyle.", first: "Önce dosyayı aç.",
+      tail: "Sonra taslağı incele." },
+    { name: "inline-emphasis", sample: .9535, request: "Kaç seçeneğimiz var?", first: "Bugün iki seçeneğimiz var.",
+      tail: "İkisini de kısaca açıklayabilirim." },
     { name: "greeting", sample: .955, request: "Bugün selamlaşalım.", first: "Günaydın",
       tail: "Dün açık bıraktığımız iki konudan önce hangisine dönelim?" },
   ].entries()) {
@@ -508,11 +540,27 @@ try {
     await stopFixtureSilence();
     await addressed(fixture.sample);
     keepFixtureQuiet();
+    let beforePrivate;
+    if (fixture.name === "inline-emphasis") {
+      await wait(async () => (await observation()).private_delta_entered, "Core never reached private fragment gate");
+      await pause(75); // Settle already-started UI/status updates before the controlled fragment burst.
+      beforePrivate = await page.evaluate(() => window.__fixtureReact.commits);
+      assert.ok(await page.evaluate(() => window.__fixtureReact.renderers));
+      assert.equal((await page.request.post(new URL("/api/browser-test/release-private-deltas", origin).href)).status(), 200);
+    }
     await wait(async () => (await evidence()).partial_sent, "the native wire did not reach its incomplete paragraph");
     await pause(130);
     assert.equal(await page.evaluate(() => window.__voice.sources), sourceCount,
-      "bold closing plus only one complete line break is not authority to speak");
+      "one incomplete Markdown/line boundary is not authority to speak");
     assert.ok(!(await observation()).speech.includes(fixture.first));
+    if (beforePrivate !== undefined) {
+      const commits = await page.evaluate(() => window.__fixtureReact);
+      const duringPrivate = commits.commits - beforePrivate;
+      console.log("Private acoustic fragment burst: actual React commits =", duringPrivate,
+        "raw private assistant text stored in React =", commits.sawRawAssistantPhrase);
+      assert.equal(commits.sawRawAssistantPhrase, false, "private assistant text entered React chat state");
+      assert.ok(duringPrivate <= 3, "private model fragments caused unnecessary cockpit commits");
+    }
     assert.equal(await release("boundary"), 200);
     await wait(async () => (await observation()).speech.at(-1) === fixture.first,
       "a verified standalone answer must reach synthesis before any model tail");
@@ -534,13 +582,16 @@ try {
   keepFixtureQuiet();
   await pause(475);
   await stopFixtureSilence();
-  await addressed(1.22);
+  await addressed(1.228); // "Son yanıtını bir daha söyler misin?"
   keepFixtureQuiet();
-  await wait(async () => (await observation()).speech.at(-1) === "Günaydın"
-    || (await observation()).speech.length === beforeReplay.speech.length + 2, "repeat did not dispatch original greeting");
-  await page.waitForFunction(() => window.__voice.sources === 18);
+  await wait(async () => {
+    const current = await observation();
+    return current.requests > beforeReplay.requests || current.speech.length > beforeReplay.speech.length;
+  }, "addressed polite replay did not reach either local path");
+  assert.equal((await observation()).requests, beforeReplay.requests, "polite explicit replay must not call Ollama");
+  await page.waitForFunction(() => window.__voice.sources === 22);
   await page.evaluate(() => window.__voice.outputs.at(-1).onended());
-  await page.waitForFunction(() => window.__voice.sources === 19);
+  await page.waitForFunction(() => window.__voice.sources === 23);
   assert.deepEqual((await observation()).speech.slice(beforeReplay.speech.length), beforeReplay.speech.slice(-2));
   assert.equal((await observation()).requests, beforeReplay.requests);
   assert.deepEqual(requestText, beforeBrowserReplay, "the native replay did not call any assistant endpoint");
@@ -553,7 +604,7 @@ try {
   const diag = await (await page.request.get(new URL("/api/speech/live-diagnostics", origin).href)).json();
   assert.equal(diag.turns.outcomes.disconnected, 4);
   assert.equal(diag.turns.outcomes.model_unverified, 1);
-  assert.equal(diag.turns.model_catalog_check.accepted.samples, 19);
+  assert.equal(diag.turns.model_catalog_check.accepted.samples, 21);
   assert.equal(diag.turns.model_catalog_check.refused.samples, 1);
   assert.ok(!JSON.stringify(diag).includes("yalniz-sentetik"));
   assert.deepEqual(errors, []);
@@ -575,7 +626,7 @@ try {
   keepFixtureQuiet();
   await wait(async () => (await observation()).speech.at(-1) === "Tekrarlayabileceğim tamamlanmış bir sesli yanıt yok.",
     "new session must use the no-completed-answer notice instead of the prior answer");
-  await page.waitForFunction(() => window.__voice.sources === 20);
+  await page.waitForFunction(() => window.__voice.sources === 24);
   assert.equal((await observation()).requests, nextSessionBefore.requests);
   assert.equal((await observation()).speech.length, nextSessionBefore.speech.length + 1);
   assert.notEqual(speechRequests.at(-1).session_id, speechRequests.at(-2).session_id);
@@ -613,10 +664,22 @@ try {
   const accepted = page.getByText("Onaylı model kimliğini yerelde doğrulama", { exact: true });
   const denied = page.getByText("Model kimliği doğrulanamadığında geçen süre", { exact: true });
   await accepted.waitFor();
-  assert.match(await accepted.evaluate(node => node.nextElementSibling.textContent), /19 ölçüm/);
+  assert.match(await accepted.evaluate(node => node.nextElementSibling.textContent), /21 ölçüm/);
   assert.match(await denied.evaluate(node => node.nextElementSibling.textContent), /1 ölçüm/);
   await disclosures.click();
   await accepted.waitFor({ state: "detached" }); // Native details toggle is delivered asynchronously.
+  await page.keyboard.press("Escape");
+  const typed = "Son yanıtını bir daha söyler misin?";
+  const typedFirst = "Yazılı ilk bölüm.";
+  const typedTail = " İkinci bölüm de geldi.";
+  await page.getByRole("button", { name: "Yazı panelini aç", exact: true }).click();
+  await page.getByRole("button", { name: "Sohbet", exact: true }).click();
+  await page.locator("#aura-text-panel textarea:visible").fill(typed);
+  await page.getByRole("button", { name: "Sohbeti gönder", exact: true }).click();
+  await page.getByText(typedFirst, { exact: true }).first().waitFor();
+  assert.equal((await observation()).typed_tail_release, false, "visible typed first delta must render before EOF");
+  assert.equal((await page.request.post(new URL("/api/browser-test/release-typed-tail", origin).href)).status(), 200);
+  await page.getByText(typedFirst + typedTail, { exact: true }).first().waitFor();
   assert.deepEqual(errors, []);
   console.log("PASS Chromium → Vite → Core → local model: per-turn catalog/socket, old stream retired, changed model refused, local SSE recovered through the real idle Kernel bridge.");
 } finally {

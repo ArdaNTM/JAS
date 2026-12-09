@@ -10,6 +10,16 @@ import {
 
 type Props=Readonly<{source:ArrayBuffer;plan:ArrayBuffer;storySha:string;planSha:string;actor:string;label:string;
   initialOptions:PortraitProductionChoice}>;
+type FixedProps=Readonly<{fixed:PortraitProductionSelection;label:string;
+  onProof:(selection:PortraitProductionSelection,proof:PortraitProductionProof)=>void}>;
+
+export function ReviewedRosterPortraitProduction(props:FixedProps){
+  return <section className="aura-portrait-review" aria-label="İzinli yerel portre üretimi">
+    <h5>Tek iş için ayrı yetkili onayı</h5>
+    <ProductionEditor {...props}/>
+  </section>;
+}
+
 const optionNotes:Readonly<Record<PortraitProductionOption,string>>={
   iris:"İrise renk ve yüzey ayrıntıları ekler.",
   bakis:"Düzenlenebilir yatay bakış denetimi ekler.",
@@ -35,15 +45,17 @@ export default function LocalStoryPortraitProduction(props:Props){
     {expanded&&<ProductionEditor {...props}/>}
   </section>;
 }
-function ProductionEditor({source,plan,storySha,planSha,actor,label,initialOptions}:Props){
-  const [job,setJob]=useState("");
+function ProductionEditor(props:Props|FixedProps){
+  const fixed="fixed" in props?props.fixed:undefined;
+  const {label}=props;
+  const [job,setJob]=useState(fixed?.job??"");
   const [mode,setMode]=useState<"explicit"|"legacy">("explicit");
-  const [options,setOptions]=useState<PortraitProductionChoice>(initialOptions);
+  const [options,setOptions]=useState<PortraitProductionChoice>("fixed" in props?props.fixed.options??[]:props.initialOptions);
   const modeName=useId(), optionHelp=useId();
   const firstMode=useRef<HTMLInputElement>(null);
   const [busy,setBusy]=useState("");
   const [error,setError]=useState("");
-  const [selection,setSelection]=useState<PortraitProductionSelection|null>(null);
+  const [selection,setSelection]=useState<PortraitProductionSelection|null>(fixed??null);
   const [review,setReview]=useState<PortraitProductionReview|null>(null);
   const [priorId,setPriorId]=useState("");
   const [approvalState,setApprovalState]=useState<ExactPortraitApprovalStatus|null>(null);
@@ -58,18 +70,19 @@ function ProductionEditor({source,plan,storySha,planSha,actor,label,initialOptio
     revision.current++;
     ongoing.current?.abort();
     ongoing.current=null;
-    setBusy("");setError("");setSelection(null);setReview(null);setPriorId("");setApprovalState(null);setProof(null);setRestoredProof(false);setIntent(false);
+    setBusy("");setError("");setSelection(fixed??null);setReview(null);setPriorId("");setApprovalState(null);setProof(null);setRestoredProof(false);setIntent(false);
   }
 
   useEffect(()=>()=>{revision.current++;ongoing.current?.abort();},[]);
   useEffect(()=>{if(proof)digestPanel.current?.focus();},[proof]);
 
   async function prepare(){
+    if("fixed" in props)return;
     invalidate();
     const version=revision.current;
     setBusy("Seçilen üretim izleri hesaplanıyor…");
     try{
-      const next=await makePortraitProductionSelection(source,plan,storySha,planSha,actor,job,mode==="explicit"?options:undefined);
+      const next=await makePortraitProductionSelection(props.source,props.plan,props.storySha,props.planSha,props.actor,job,mode==="explicit"?options:undefined);
       if(version===revision.current)setSelection(next);
     }catch(reason){if(version===revision.current)setError(failure(reason));}
     finally{if(version===revision.current)setBusy("");}
@@ -107,10 +120,16 @@ function ProductionEditor({source,plan,storySha,planSha,actor,label,initialOptio
         if(version===revision.current)setApprovalState(current);
       }else if(phase==="receipt"&&approved){
         const completed=await readCompletedPortraitProduction(approved,controller.signal);
-        if(version===revision.current){setRestoredProof(true);setProof(completed);}
+        if(version===revision.current){
+          setRestoredProof(true);setProof(completed);
+          if("fixed" in props)props.onProof(input,completed);
+        }
       }else if(phase==="produce"&&approved){
         const completed=await runApprovedPortraitProduction(approved,controller.signal);
-        if(version===revision.current)setProof(completed);
+        if(version===revision.current){
+          setProof(completed);
+          if("fixed" in props)props.onProof(input,completed);
+        }
       }
     }catch(reason){if(version===revision.current)setError(failure(reason));}
     finally{if(version===revision.current){setBusy("");ongoing.current=null;}}
@@ -126,7 +145,7 @@ function ProductionEditor({source,plan,storySha,planSha,actor,label,initialOptio
   return <div className="story-passage-editor">
     <p>{label} seçili. Bu ayarlar yalnız bu yerel üretim isteğine aittir; portre taslağına yazılmaz.
       Veri bu cihazdaki AURA çekirdeğine gider; internete veya başka bir hesaba gönderilmez.</p>
-    <fieldset className="aura-portrait-fields" disabled={Boolean(busy)||Boolean(selection)}>
+    {!fixed&&<><fieldset className="aura-portrait-fields" disabled={Boolean(busy)||Boolean(selection)}>
       <legend>Üretim tarifi</legend>
       <label><input type="radio" ref={firstMode} name={modeName} checked={mode==="explicit"}
         onChange={()=>setMode("explicit")}/> Ayrıntıları tek tek seç</label>
@@ -155,7 +174,7 @@ function ProductionEditor({source,plan,storySha,planSha,actor,label,initialOptio
       <small>Yol yazma. Örnek: jale-portre. Var olan çıktının üstüne yazılmaz.</small>
     </label>
     <button type="button" className="astral-pill" disabled={Boolean(busy)||Boolean(selection)||!validPortraitOutputName(job)}
-      onClick={()=>void prepare()}>Yalnız seçili portreyi üretim için incele</button>
+      onClick={()=>void prepare()}>Yalnız seçili portreyi üretim için incele</button></>}
     {selection&&<section aria-label="İzin bekleyen üretim seçimi">
       <dl className="aura-stage-receipt">
         <dt>Karakter ve mekân</dt><dd>{selection.actor} · {selection.room}</dd>
@@ -164,8 +183,9 @@ function ProductionEditor({source,plan,storySha,planSha,actor,label,initialOptio
         <dt>Yalnız seçili portre izi (SHA-256)</dt><dd><code>{selection.portraitSha}</code></dd>
         <dt>İncelemeye bağlanan üretim ayrıntıları</dt><dd><ChoiceSummary options={selection.options}/></dd>
       </dl>
-      <button type="button" className="astral-pill" disabled={Boolean(busy)}
-        onClick={editOptions}>Üretim ayrıntılarını değiştir</button>
+      {fixed?<p>İş sırasındaki çıktı adı ve ayrıntılar kilitli. Başka seçim için bu işi bırak.</p>:
+        <button type="button" className="astral-pill" disabled={Boolean(busy)}
+          onClick={editOptions}>Üretim ayrıntılarını değiştir</button>}
       {!review&&<>
         <button type="button" className="astral-pill" disabled={Boolean(busy)}
           onClick={()=>void act("review")}>Ayrı yetkili inceleme iste</button>

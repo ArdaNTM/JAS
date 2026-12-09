@@ -174,3 +174,69 @@ test("terminal acoustic greetings split only with the same proved raw paragraph 
   const oversizedFirst = "Teşekkür ederim\n\n" + continuation;
   assert.deepEqual(completedAcousticSpeech(oversizedFirst, 8), speechChunks(oversizedFirst, 8));
 });
+
+
+test("only a witnessed peer asterisk bullet can release one plain Turkish acoustic sentence early", async () => {
+  const { completedAcousticSpeech, firstStreamSpeech, speechChunks, normalizeSpeechText } = await import("../src/voice/replySpeechSelection.mjs");
+  const sentence = "Önce dosyayı aç.";
+  const tail = "Sonra taslağı incele.";
+  for (const prefix of ["* " + sentence + "\n", "\r\n  *   " + sentence + "\r\n"]) {
+    const peerIndent = prefix.startsWith("\r") ? "  " : "";
+    const raw = prefix + peerIndent + "* " + tail;
+    assert.deepEqual(firstStreamSpeech(raw, true, true), { text: sentence, consumed: prefix.length });
+    assert.equal(firstStreamSpeech(raw, true, false), null);
+    assert.equal(firstStreamSpeech(raw, false, true), null);
+    assert.deepEqual(completedAcousticSpeech(raw), [sentence, tail]);
+    assert.equal(completedAcousticSpeech(raw).join(" "), normalizeSpeechText(raw));
+    assert.deepEqual(completedAcousticSpeech(raw, 8), speechChunks(raw, 8));
+  }
+
+  for (const raw of [
+    "* " + sentence + "\n", "* " + sentence + "\n*", "* " + sentence + "\n* ",
+    "* " + sentence + "\n  * " + tail, "* " + sentence + "\n" + tail,
+    "* Önce dosyayı aç\n* " + tail, "* Önce dosyayı aç. Bir şey daha.\n* " + tail,
+    "* **Önce dosyayı aç.**\n* " + tail, "* [Dosyayı aç.](https://example.com)\n* " + tail,
+    "* Dr.\n* " + tail, "* Fiyat 1.\n* " + tail, "* \u0060" + sentence + "\u0060\n* " + tail,
+    "    * " + sentence + "\n    * " + tail, "* " + sentence + "\n* * *",
+    "* " + sentence + "\n*    " + tail, "* " + sentence + "\n\n* " + tail,
+  ]) {
+    assert.equal(firstStreamSpeech(raw, true, true), null, raw);
+    assert.deepEqual(completedAcousticSpeech(raw), speechChunks(raw, 420), raw);
+  }
+});
+
+
+test("matched bounded inline emphasis retains exact spoken Turkish with no unfinished Markdown", async () => {
+  const { completedAcousticSpeech, firstStreamSpeech, speechChunks, normalizeSpeechText } = await import("../src/voice/replySpeechSelection.mjs");
+  const tail = "İkisini de kısaca açıklayabilirim.";
+  for (const [prefix, plain] of [
+    ["Bugün **iki** seçeneğimiz var. ", "Bugün iki seçeneğimiz var."],
+    ["\r\n  **Bugün** **iki** seçeneğimiz var.\r\n", "Bugün iki seçeneğimiz var."],
+    ["Dr. **Ayşe** bugün **hazır**. ", "Dr. Ayşe bugün hazır."],
+    ["Süreç **çok kısa** sürer. ", "Süreç çok kısa sürer."],
+    ["Süreç **c\u0327ok kısa** sürer. ", "Süreç c\u0327ok kısa sürer."],
+  ]) {
+    const raw = prefix + tail;
+    assert.deepEqual(firstStreamSpeech(raw, true, true), { text: plain, consumed: prefix.length }, raw);
+    assert.equal(firstStreamSpeech(raw, true, false), null);
+    assert.equal(firstStreamSpeech(raw, false, true), null);
+    assert.deepEqual(completedAcousticSpeech(raw), [plain, tail]);
+    assert.equal(completedAcousticSpeech(raw).join(" "), normalizeSpeechText(raw));
+    assert.deepEqual(completedAcousticSpeech(raw, 8), speechChunks(raw, 8));
+  }
+
+  for (const prefix of [
+    "Bugün **iki seçeneğimiz var. ", "Bugün **iki* seçeneğimiz var. ",
+    "Bugün***iki*** seçeneğimiz var. ", "Bugün**iki** seçeneğimiz var. ",
+    "Bugün **iki**seçeneğimiz var. ", "Bugün **iki,** seçeneğimiz var. ",
+    "Bugün **[iki](https://example.com)** seçeneğimiz var. ",
+    "Bugün **iki** \u0060seçeneğimiz\u0060 var. ", "Bugün **iki** **kısa** **seçeneğimiz** var. ",
+    "    Bugün **iki** seçeneğimiz var. ", "Bugün **iki**\nseçeneğimiz var. ",
+    "Bugün **iki** seçeneğimiz var.", "Bugün **iki** seçeneğimiz var.\u200b",
+  ]) {
+    const raw = prefix + tail;
+    assert.equal(firstStreamSpeech(raw, true, true), null, raw);
+    assert.deepEqual(completedAcousticSpeech(raw), speechChunks(raw, 420), raw);
+  }
+  assert.equal(firstStreamSpeech("Bugün **iki** seçeneğimiz var.\r", true, true), null);
+});

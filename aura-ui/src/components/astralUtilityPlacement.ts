@@ -1,7 +1,7 @@
 type Box = { left: number; right: number; top: number; bottom: number };
 type Band = Pick<Box, "top" | "bottom">;
 
-const edge = 8, gap = 6, minimumAttached = 54, preferred = 100;
+const edge = 8, gap = 6, minimumAttached = 54, minimumOverlay = 48, preferred = 100, panelLimit = 270, minimumSide = 150;
 const height = ({ top, bottom }: Band) => Math.max(0, bottom - top);
 const overlapsWidth = (left: number, right: number, other: Box) => other.left < right && other.right > left;
 
@@ -24,14 +24,14 @@ export function positionAstralUtility({ viewport, trigger, crest, privacy }: {
     top: viewport.top + edge, bottom: viewport.bottom - edge,
   };
   const top = trigger.bottom + gap;
-  let width = Math.min(270, Math.max(1, frame.right - frame.left));
+  let width = Math.min(panelLimit, Math.max(1, frame.right - frame.left));
   let left = Math.max(frame.left, Math.min(trigger.right - width, frame.right - width));
   let crestLimit = frame.bottom;
   if (crest && crest.bottom > top && crest.top < frame.bottom && overlapsWidth(left, left + width, crest)) {
     const rightRoom = frame.right - crest.right - edge, leftRoom = crest.left - frame.left - edge;
-    if (crest.top - top < preferred && Math.max(leftRoom, rightRoom) >= 150) {
-      const useRight = rightRoom >= 150 && (leftRoom < 150 || trigger.left >= crest.left);
-      width = Math.min(270, useRight ? rightRoom : leftRoom);
+    if (crest.top - top < preferred && Math.max(leftRoom, rightRoom) >= minimumSide) {
+      const useRight = rightRoom >= minimumSide && (leftRoom < minimumSide || trigger.left >= crest.left);
+      width = Math.min(panelLimit, useRight ? rightRoom : leftRoom);
       left = useRight ? frame.right - width : frame.left;
     } else if (crest.top - top >= minimumAttached) {
       crestLimit = Math.min(crestLimit, crest.top - 5);
@@ -54,6 +54,31 @@ export function positionAstralUtility({ viewport, trigger, crest, privacy }: {
   // magnification), use the available viewport and expose an explicit close.
   // Never lay the panel over an actual stop control even in this fallback.
   const overlay = largest(openBands);
-  if (overlay) return fit(overlay, "overlay");
+  const collides = privacy && overlapsWidth(left, left + width, privacy)
+    && privacy.bottom > frame.top && privacy.top < frame.bottom;
+  if (collides && height(frame) >= minimumAttached && (!overlay || height(overlay) < minimumAttached)) {
+    // At high magnification a wide viewport can become a very short visual
+    // slot. The fixed stop may use nearly the full height of its column, while
+    // a separate left/right column still fits an entire action. Preserve the
+    // normal anchored placement unless it has no usable row.
+    const realStop = privacy!;
+    const sideBands = [
+      { left: frame.left, right: Math.min(frame.right, realStop.left - gap) },
+      { left: Math.max(frame.left, realStop.right + gap), right: frame.right },
+    ];
+    const sideOptions = sideBands.flatMap(band => {
+      const room = band.right - band.left;
+      if (room < minimumSide) return [];
+      const width = Math.min(panelLimit, room);
+      const left = Math.max(band.left, Math.min(trigger.right - width, band.right - width));
+      const crestOverlap = crest && crest.bottom > frame.top && crest.top < frame.bottom
+        ? Math.max(0, Math.min(crest.right, left + width) - Math.max(crest.left, left)) : 0;
+      return [{ left, width, crestOverlap, distance: Math.abs(trigger.right - left - width) }];
+    });
+    sideOptions.sort((a, b) => a.crestOverlap - b.crestOverlap || b.width - a.width || a.distance - b.distance);
+    const side = sideOptions[0];
+    if (side) return { left: side.left, width: side.width, top: frame.top, height: height(frame), placement: "overlay" } as const;
+  }
+  if (overlay && height(overlay) >= minimumOverlay) return fit(overlay, "overlay");
   return { left, width, top: frame.top, height: 0, placement: "overlay" } as const;
 }

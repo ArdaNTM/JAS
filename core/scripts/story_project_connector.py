@@ -397,7 +397,7 @@ def vetted_scene(raw:bytes,relative:str,names:set[str])->None:
     need(ext_paths==expected,"Mekânın gerçek yerel karakter bağımlılıkları onaylanan dilim kadrosuyla eşleşmiyor.")
 
 
-def export(root:Path,selection:Connection,target:Path,engine:str)->Path:
+def export(root:Path,selection:Connection,target:Path,engine:str,*,decor=None,blender_executable="blender")->Path:
     target=target.absolute()
     need(not target.exists() and not target.is_symlink() and target.parent.is_dir(),
          "Çıktı yeni bir klasör olmalı; kaynak teslim değiştirilmez.")
@@ -416,8 +416,12 @@ def export(root:Path,selection:Connection,target:Path,engine:str)->Path:
         for file in ("project.godot","review.tscn","review.gd","verify.gd"):
             shutil.copyfile(RUNNER/file,project/file)
         (project/"gecit-onayli.json").write_bytes(selection.plan_raw)
-        (project/"gecit-inceleme.json").write_bytes(encode({**selection.data,"baglanti_sha256":selection.plan_sha,
-            "paket_dosyalar":{key:selection.trusted[key] for key in selection.files}}))
+        metadata={**selection.data,"baglanti_sha256":selection.plan_sha,
+                  "paket_dosyalar":{key:selection.trusted[key] for key in selection.files}}
+        if decor is not None:
+            from story_observation_installation import materialize_ledgers
+            metadata["defter_dekoru"]=materialize_ledgers(decor,project,sandbox,engine,blender_executable)
+        (project/"gecit-inceleme.json").write_bytes(encode(metadata))
         run_godot(engine,["res://verify.gd"],project,sandbox/"isolated")
         need(not target.exists() and not target.is_symlink(),"Mevcut klasörün üzerine yazılmaz.")
         project.rename(target)
@@ -432,21 +436,36 @@ def main():
         mode.add_argument("--calisma",type=Path,required=True)
         mode.add_argument("--teslim-onayi",required=True)
         mode.add_argument("--plan",type=Path,required=True)
+        mode.add_argument("--defter-dekoru",type=Path,help="Seçili defter gözlemlerinin ayrı yerel dekor planı.")
         if action=="uret":
             mode.add_argument("--onay",required=True)
             mode.add_argument("--cikti",type=Path,required=True)
             mode.add_argument("--godot",default="godot")
+            mode.add_argument("--dekor-onayi",help="Defter dekoru dosyasının ayrı SHA-256 onayı.")
+            mode.add_argument("--blender",default="blender")
     args=parser.parse_args()
     try:
         raw=regular(args.plan,PLAN_BYTES)
         selection=prepare(args.calisma,args.teslim_onayi,raw,getattr(args,"onay",None))
+        decor=None
+        decor_approval=getattr(args,"dekor_onayi",None)
+        if args.defter_dekoru is not None:
+            from story_observation_installation import PLAN_BYTES as DECOR_LIMIT, inspect_installations
+            need(args.action=="goster" or decor_approval is not None,"Defter dekoru için ayrı onay izi gerekli.")
+            decor=inspect_installations(regular(args.defter_dekoru,DECOR_LIMIT),selection.data,selection.plan_sha,decor_approval)
+        else:
+            need(decor_approval is None,"Onay izi verilirse ayrı defter dekoru dosyası da seçilmeli.")
         print(f"Bağlantı planı onay izi: {selection.plan_sha}")
+        if decor is not None:
+            print(f"Defter dekoru onay izi: {decor.digest}")
+            if args.action=="goster":print(encode({"defterler":decor.slots}).decode().strip())
         if args.action=="goster":
             print(encode(selection.data).decode().strip())
         else:
             engine=shutil.which(args.godot)
             need(engine,"Kurulu yerel Godot bulunamadı; kurulum yapılmadı.")
-            location=export(args.calisma,selection,args.cikti,engine)
+            location=(export(args.calisma,selection,args.cikti,engine) if decor is None else
+                      export(args.calisma,selection,args.cikti,engine,decor=decor,blender_executable=args.blender))
             print(f"Ayrı geçit incelemesi doğrulandı: {location / 'project.godot'}")
         print("Orijinal paketler değiştirilmedi; başka sahneler bağlanmadı.")
     except (OSError,ValueError,TypeError,KeyError,RecursionError) as error:
