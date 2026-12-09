@@ -70,6 +70,8 @@ _CUT_TURNS = {_REMOTE_CUT_TURN: ("synthesis", _REMOTE_CUT_TEXT),
 class Observation:
     def __init__(self) -> None:
         self.catalog = []
+        self.capture_warm_started = 0
+        self.capture_warm_stopped = asyncio.Event()
         self.pending_catalog_hold = False
         self.pending_catalog_entered = asyncio.Event()
         self.pending_catalog_disconnected = asyncio.Event()
@@ -115,6 +117,8 @@ class Observation:
 
     def snapshot(self):
         return {
+            "capture_warm_started": self.capture_warm_started,
+            "capture_warm_stopped": self.capture_warm_stopped.is_set(),
             "test_catalog_entered": self.pending_catalog_entered.is_set(),
             "test_catalog_disconnected": self.pending_catalog_disconnected.is_set(),
             "test_catalog_released": self.pending_catalog_release.is_set(),
@@ -188,7 +192,15 @@ def daemon(evidence: Observation) -> FastAPI:
     async def chat(request: Request):
         assert request.headers.get("authorization") is None
         request_body = await request.json()
-        assert request_body["model"] == MODEL and request_body["think"] is False
+        assert request_body["model"] == MODEL
+        if request_body["messages"] == [] and os.getenv("AURA_BROWSER_TEST_CAPTURE_WARM") == "1":
+            assert request_body["stream"] is False and "think" not in request_body
+            evidence.capture_warm_started += 1
+            while (await request.receive())["type"] != "http.disconnect":
+                pass
+            evidence.capture_warm_stopped.set()
+            return {"done": True, "done_reason": "load"}
+        assert request_body["think"] is False
         turn = request_body["messages"][-1]
         assert turn["role"] == "user" and turn["content"] in (_FIRST, _NEXT, _RETRY, _PARAGRAPH, _UNCERTAINTY, _ATOMIC, _SILENT_TURN, _RECOVERY_TURN, _REPLACE_TURN, _RETAIN_TURN, _STALLED_CLIENT_TURN, *_CUT_TURNS)
         if turn["content"] == _RECOVERY_TURN:
@@ -365,7 +377,8 @@ class SyntheticSynthesis:
 def core(provider: str, evidence: Observation, token: str) -> FastAPI:
     os.environ.update({
         "AURA_LIVE_VOICE_LOCAL_MODEL": MODEL, "AURA_LIVE_VOICE_LOCAL_MODEL_SHA256": DIGEST,
-        "AURA_LIVE_VOICE_PREWARM": "0", "AURA_TTS_PROVIDER": "piper",
+        "AURA_LIVE_VOICE_PREWARM": "1" if os.getenv("AURA_BROWSER_TEST_CAPTURE_WARM") == "1" else "0",
+        "AURA_TTS_PROVIDER": "piper",
         "AURA_PIPER_VOICE_PROFILE": "antalia", "AURA_TURKISH_ACOUSTIC_CHAT_ENABLED": "1",
         "AURA_CHAT_MEMORY_ENABLED": "0", "AURA_LIVE_VOICE_RESERVE_STREAM_SLOT": "1",
     })
@@ -468,8 +481,12 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
     async def observe(principal=Depends(authenticated_principal)):
         assert principal == "local_owner"
         snapshot = app.state.speech_session_manager.snapshot()
-        return {**evidence.snapshot(), "state": snapshot.state,
-                **({"session_id": snapshot.session_id} if abandoned_tab_test else {})}
+        state = {"state": snapshot.state}
+        if abandoned_tab_test or os.getenv("AURA_BROWSER_TEST_CAPTURE_WARM") == "1":
+            state["session_id"] = snapshot.session_id
+        if os.getenv("AURA_BROWSER_TEST_CAPTURE_WARM") == "1":
+            state["confirmed_headroom"] = app.state.assistant_stream_gate._acoustic_session
+        return {**evidence.snapshot(), **state}
 
     @app.post("/api/browser-test/hold-recognizer-setup")
     async def hold_recognizer_setup(principal=Depends(authenticated_principal)):

@@ -1,27 +1,24 @@
 import { useId } from "react";
 import { astralCalmSession } from "./astralCalmSession";
-import { astralMotionName, type AstralMotionId } from "./astralMotion";
+import { astralDisplayedMotion, type AstralMotionId } from "./astralMotion";
 
 /** An immediate override, separate from the workshop's staged appearance. */
-export default function AstralCalmControl({ fixed, systemReduced, selectedMotion }: {
+export default function AstralCalmControl({ fixed, systemReduced, forcedColors, selectedMotion }: {
   fixed: boolean;
   systemReduced: boolean;
+  forcedColors: boolean;
   selectedMotion: AstralMotionId;
 }) {
   const hint = useId();
-  const reasons = [
-    ...(systemReduced ? ["Sistem ayarı hareketi azaltıyor."] : []),
-    ...(fixed ? ["Bu sekmede hareket sabitlendi."] : []),
-  ];
-  const chosen = astralMotionName(selectedMotion);
+  const motion = astralDisplayedMotion(selectedMotion, { systemReduced, fixed, forcedColors });
   return <>
     <button type="button" className="astral-pill" aria-pressed={fixed} aria-describedby={hint}
       onClick={() => astralCalmSession.update(fixed ? "reset" : "always")}>
       Amblemi ve halkaları sabitle
     </button>
     <p id={hint} className="crest-motion-hint" role="status" aria-atomic="true">
-      {reasons.length ? <>{reasons.join(" ")} <span>Uygulanan hareket seçimi: {chosen}.</span></>
-        : <>Uygulanan hareket: {chosen}.</>}
+      Uygulanan hareket: {motion.label}.{motion.reasons && " " + motion.reasons}
+      {motion.differs && <span> Görünüm seçimi: {motion.selection}.</span>}
     </p>
   </>;
 }

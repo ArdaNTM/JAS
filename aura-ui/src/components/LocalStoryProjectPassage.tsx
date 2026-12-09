@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CheckedStoryProject } from "../spatial/storyProjectPackages";
+import { readProjectDiamondDraft } from "../spatial/storyProjectDiamondImport";
 import {
   editPassage, emptyProjectPassage, inspectProjectPassage, integerWithin, makePassageReceipt, passageActors,
   passageBatch, PROJECT_PASSAGE_BOUNDS, PROJECT_PASSAGE_FILE, PROJECT_ROUTE_FILE, PROJECT_ROUTE_LIMITS,
@@ -10,6 +11,8 @@ import {
   type DecisionDraft, type DecisionGroups, type ProjectDecision, type ProjectDecisionReceipt,
   blankBranch, inspectProjectBranches, makeBranchReceipt, PROJECT_BRANCH_FILE,
   type BranchDraft, type BranchGroups, type ProjectBranch, type ProjectBranchReceipt,
+  diamondRooms, emptyProjectDiamond, inspectProjectDiamond, makeDiamondReceipt, PROJECT_DIAMOND_FILE,
+  DIAMOND_EDGE_ROLES, type ProjectDiamondReceipt,
   type ObservationDraft, type ObservationGroups, type ObservationRoom, type ProjectObservationReceipt,
   type PassageReceipt, type PassageSide, type ProjectPassageDraft, type ProjectRouteDraft, type ProjectRouteReceipt,
 } from "../spatial/storyProjectPassage";
@@ -19,7 +22,7 @@ const sides = {exit:"Çıkış",arrival:"Varış"} as const;
 const { xMin,xMax,depthMin,depthMax }=PROJECT_PASSAGE_BOUNDS;
 
 export default function LocalStoryProjectPassage({proof,workspaceSha}:Props) {
-  const [mode,setMode]=useState<"passage"|"route"|"observations"|"decisions"|"branches"|null>(null);
+  const [mode,setMode]=useState<"passage"|"route"|"observations"|"decisions"|"branches"|"diamond"|null>(null);
   return <section className="story-project-passage" aria-label="Paketler arası geçit taslağı">
     <h5>Paketler arası geçit</h5>
     <p>Asıl Godot teslim izi eşleşti. Tek geçit, sıralı rota veya seyri yerel gözlemlerle ilerleyen bir rota hazırlayabilirsin.</p>
@@ -42,6 +45,10 @@ export default function LocalStoryProjectPassage({proof,workspaceSha}:Props) {
         onClick={()=>setMode(mode==="branches"?null:"branches")}>
         {mode==="branches"?"Sonuç rotasını kapat":"Sonuç rotasını tasarla"}
       </button>
+      <button className="astral-pill" type="button" aria-expanded={mode==="diamond"}
+        onClick={()=>setMode(mode==="diamond"?null:"diamond")}>
+        {mode==="diamond"?"Ayrım rotasını kapat":"Ayrım rotasını tasarla"}
+      </button>
     </div>
     {mode&&<p>Bu taslağı kapatmak veya diğer tasarıma geçmek, taslağı ve dosya onayını bırakır.</p>}
     {mode==="passage"&&<PassageEditor proof={proof} workspaceSha={workspaceSha} />}
@@ -51,6 +58,8 @@ export default function LocalStoryProjectPassage({proof,workspaceSha}:Props) {
       withObservations withDecisions />}
     {mode==="branches"&&<RouteEditor key={workspaceSha+"-sonuc"} proof={proof} workspaceSha={workspaceSha}
       withObservations withBranches />}
+    {mode==="diamond"&&<RouteEditor key={workspaceSha+"-ayrim"} proof={proof} workspaceSha={workspaceSha}
+      withObservations withBranches withDiamond />}
   </section>;
 }
 
@@ -314,8 +323,8 @@ function DecisionReview({decision}:{decision:ProjectDecision}) {
   </section>;
 }
 
-function BranchFields({room,stage,value,earlier,update}:{
-  room:ObservationRoom;stage:number;earlier:readonly ObservationRoom[];value:BranchDraft;
+function BranchFields({room,stage,value,earlier,update,portalChoice=false}:{
+  room:ObservationRoom;stage:number;earlier:readonly ObservationRoom[];value:BranchDraft;portalChoice?:boolean;
   update:(field:keyof BranchDraft,text:string)=>void;
 }) {
   const title=`${stage}. mekân sonucu`;
@@ -328,7 +337,9 @@ function BranchFields({room,stage,value,earlier,update}:{
   const memory = [["firstRecall","önceki birinci seçim anısı"],["secondRecall","önceki ikinci seçim anısı"]] as const;
   return <fieldset className="story-passage-end">
     <legend>{title}</legend>
-    <p>{room.label}. İki seçim de geçerlidir ve farklı bir sonuç gösterir. Onaylı geçit sırası değişmez.</p>
+    <p>{room.label}. {portalChoice
+      ?"İlk seçenek ilk ayrım geçidini, ikinci seçenek ikinci ayrım geçidini açar."
+      :"İki seçim de geçerlidir ve farklı bir sonuç gösterir. Bu karar geçidin hedefini değiştirmez."}</p>
     {texts.map(([field,label,limit])=><label key={field} className="aura-stage-field">{title} {label}
       <input aria-label={`${title} ${label}`} type="text" maxLength={limit*2} value={value[field]}
         onChange={event=>update(field,event.currentTarget.value)} />
@@ -358,11 +369,13 @@ function BranchReview({choice}:{choice:ProjectBranch}) {
   </section>;
 }
 
-function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=false,withBranches=false}:
-  Props&{withObservations?:boolean;withDecisions?:boolean;withBranches?:boolean},
+function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=false,withBranches=false,withDiamond=false}:
+  Props&{withObservations?:boolean;withDecisions?:boolean;withBranches?:boolean;withDiamond?:boolean},
 ) {
-  const [draft,setDraft]=useState<ProjectRouteDraft>(emptyProjectRoute);
-  const [accepted,setAccepted]=useState<ProjectRouteReceipt|ProjectObservationReceipt|ProjectDecisionReceipt|ProjectBranchReceipt|null>(null);
+  const emptyDraft=withDiamond?emptyProjectDiamond:emptyProjectRoute;
+  const [draft,setDraft]=useState<ProjectRouteDraft>(emptyDraft);
+  const [accepted,setAccepted]=useState<ProjectRouteReceipt|ProjectObservationReceipt|ProjectDecisionReceipt|
+    ProjectBranchReceipt|ProjectDiamondReceipt|null>(null);
   const [groups,setGroups]=useState<ObservationGroups>({});
   const [decisions,setDecisions]=useState<DecisionGroups>({});
   const [branches,setBranches]=useState<BranchGroups>({});
@@ -370,6 +383,7 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
   const [decisionPermit,setDecisionPermit]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
+  const [importNotice,setImportNotice]=useState("");
   const heading=useRef<HTMLHeadingElement|null>(null);
   const result=useRef<HTMLElement|null>(null);
   const revision=useRef(0);
@@ -377,9 +391,9 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
   const actors=passageActors(proof,draft.edges[0].exit);
   const picked=actors.find(person=>person.id===draft.actor);
   const selected=draft.edges.every(edge=>edge.exit.room&&edge.arrival.room);
-  const rooms=withObservations?observationRooms(proof,draft):[];
-  const filename=withBranches?PROJECT_BRANCH_FILE:withDecisions?PROJECT_DECISION_FILE:withObservations?PROJECT_OBSERVATION_FILE:PROJECT_ROUTE_FILE;
-  const designTitle=withBranches?"Sonuç rotası":withDecisions?"Karar rotası":withObservations?"Gözlem rotası":"Sıralı paket rotası";
+  const rooms=withDiamond?diamondRooms(proof,draft):withObservations?observationRooms(proof,draft):[];
+  const filename=withDiamond?PROJECT_DIAMOND_FILE:withBranches?PROJECT_BRANCH_FILE:withDecisions?PROJECT_DECISION_FILE:withObservations?PROJECT_OBSERVATION_FILE:PROJECT_ROUTE_FILE;
+  const designTitle=withDiamond?"Ayrım rotası":withBranches?"Sonuç rotası":withDecisions?"Karar rotası":withObservations?"Gözlem rotası":"Sıralı paket rotası";
   const observedReceipt=accepted&&"rooms" in accepted.verified?accepted.verified:null;
   useEffect(()=>{
     heading.current?.focus();
@@ -430,14 +444,42 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
       return {...old,[room.key]:next};
     });
   }
+  async function reopenDiamond(file:File|undefined) {
+    if (!file || !withDiamond) return;
+    invalidateReceipt();
+    const ticket=revision.current;
+    setObservationPermit(false);
+    setDecisionPermit(false);
+    setDraft(old=>({...old,portable:false}));
+    setImportNotice("");
+    if (file.size<1 || file.size>PROJECT_DECISION_LIMITS.bytes) {
+      setError("Ayrım dosyası boş veya 32 KiB sınırının dışında.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const bytes=await file.arrayBuffer();
+      if(revision.current!==ticket)return;
+      if(bytes.byteLength!==file.size)throw Error("Ayrım dosyasının boyutu okunurken değişti.");
+      const reopened=readProjectDiamondDraft(bytes,proof,workspaceSha);
+      setDraft(reopened.draft);
+      setGroups(reopened.observations);
+      setBranches(reopened.branches);
+      setImportNotice("Ayrım taslağı yeniden açıldı. Oyuncu, gözlem ve seçim izinlerini yeniden ver.");
+    } catch (reason) {
+      if(revision.current===ticket)setError(reason instanceof Error?reason.message:"Ayrım taslağı okunamadı.");
+    } finally { if(revision.current===ticket)setBusy(false); }
+  }
   async function review() {
     const current=++revision.current;
     setBusy(true);
     setError("");
     setAccepted(null);
     try {
-      const sealed=withBranches?await makeBranchReceipt(inspectProjectBranches(
+      const sealed=withDiamond?await makeDiamondReceipt(inspectProjectDiamond(
         proof,workspaceSha,draft,groups,observationPermit,branches,decisionPermit)):
+        withBranches?await makeBranchReceipt(inspectProjectBranches(
+          proof,workspaceSha,draft,groups,observationPermit,branches,decisionPermit)):
         withDecisions?await makeDecisionReceipt(inspectProjectDecisions(
         proof,workspaceSha,draft,groups,observationPermit,decisions,decisionPermit)):
         withObservations?await makeObservationReceipt(inspectProjectObservations(
@@ -451,13 +493,29 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
   const change=(index:number,side:"exit"|"arrival"):Update=>
     (field,value)=>update(old=>editRouteEdge(old,index,{side,field,value}));
   return <section className="story-passage-editor" aria-label={designTitle+" taslağı"}>
-    <h6 tabIndex={-1} ref={heading}>{designTitle} · Sürüm {withBranches?6:withDecisions?5:withObservations?4:2}</h6>
+    <h6 tabIndex={-1} ref={heading}>{designTitle} · Sürüm {withDiamond?7:withBranches?6:withDecisions?5:withObservations?4:2}</h6>
+    {withDiamond&&<div className="story-passage-editor">
+      <label className="aura-stage-field">Önceden indirilen ayrım taslağını aç
+        <input type="file" accept=".json,application/json" onChange={event=>{
+          const file=event.currentTarget.files?.[0];
+          event.currentTarget.value="";
+          void reopenDiamond(file);
+        }} />
+      </label>
+      <p>Bu editörden indirilen dosya aynı Godot tesliminde düzenlenebilir. Dosya geçerliyse ekrandaki
+        taslağın yerini alır. Oyunun ortasındaki kayıt veya önceden verilen izinler yüklenmez.</p>
+      {importNotice&&<p role="status">{importNotice}</p>}
+    </div>}
     {withObservations&&<p>Bu ekran 3B oyunu çalıştırmaz. Yerel Godot rotasında ilk mekândan sona kadar
       hangi fiziksel nesnelerin hangi sırayla inceleneceğini yazıp ayrı bir dosya hazırlarsın.</p>}
-    <p>{minEdges}–{maxEdges} tek yönlü geçit seç. Her geçidin iki dilimini, işaret adını ve konumunu kendin gir.
-      Aynı adlı mekânlar birleşmez; sonraki çıkış tam önceki varış diliminde olmalı.</p>
-    <p>Ara dilimdeki varış ve sonraki çıkış işaretleri en az {stagingCm} cm ayrı olmalı.
-      Bir dilime geri dönülmez. Zemini ve çarpışmayı ancak ayrı Godot kopyasında doğrulayabilirsin.</p>
+    {withDiamond?<p>Dört ayrı mekân seç: ortak ayrım, iki farklı dal ve ortak birleşim. İlk iki geçit,
+      ayrım mekânındaki birinci ve ikinci seçime bağlı. Son iki geçit kendi dalından aynı birleşime gider.
+      Aynı mekândaki iki işaret en az {stagingCm} cm ayrı olmalı. Bu sürüm şu an ara kayıt oluşturmaz.</p>:<>
+      <p>{minEdges}–{maxEdges} tek yönlü geçit seç. Her geçidin iki dilimini, işaret adını ve konumunu kendin gir.
+        Aynı adlı mekânlar birleşmez; sonraki çıkış tam önceki varış diliminde olmalı.</p>
+      <p>Ara dilimdeki varış ve sonraki çıkış işaretleri en az {stagingCm} cm ayrı olmalı.
+        Bir dilime geri dönülmez. Zemini ve çarpışmayı ancak ayrı Godot kopyasında doğrulayabilirsin.</p>
+    </>}
     <p role="status">{draft.edges.length} geçit taslağı. {withObservations
       ?"Rota değişikliği taşıma iznini kaldırır; her düzenleme önceki dosya onayını kaldırır."
       :"Her değişiklik taşıma iznini ve önceki dosya onayını kaldırır."}</p>
@@ -466,8 +524,8 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
       const previousBatch=previous&&passageBatch(proof,previous.package);
       const previousRoom=previousBatch?.story.locations.find(room=>room.id===previous.room);
       return <section key={index} aria-label={`${index+1}. geçit taslağı`}>
-        <h6>{index+1}. geçit</h6>
-        {index>0&&<p>{previousBatch&&previousRoom
+        <h6>{index+1}. geçit{withDiamond?" · "+DIAMOND_EDGE_ROLES[index]:""}</h6>
+        {!withDiamond&&index>0&&<p>{previousBatch&&previousRoom
           ? `Bu çıkışı seçmen gereken dilim: ${previousRoom.label} · Paket ${previousBatch.number} · ${previousRoom.id}.`
           : "Önce önceki varışın paketini ve mekânını seç; burada hiçbir dilim otomatik doldurulmaz."}</p>}
         <div className="story-passage-ends">
@@ -476,12 +534,12 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
         </div>
       </section>;
     })}
-    <div className="story-passage-actions">
+    {!withDiamond&&<div className="story-passage-actions">
       <button className="astral-pill" type="button" disabled={draft.edges.length>=maxEdges}
         onClick={()=>update(old=>changeRouteLength(old,"append"))}>Rotaya geçit ekle</button>
       <button className="astral-pill" type="button" disabled={draft.edges.length<=minEdges}
         onClick={()=>update(old=>changeRouteLength(old,"remove-last"))}>Son geçidi çıkar</button>
-    </div>
+    </div>}
     <label className="aura-stage-field">Rotanın ilk çıkışındaki oyuncu
       <select aria-label="Rotanın ilk çıkışındaki oyuncu" value={draft.actor} disabled={!actors.length} onChange={event=>{
         const actor=event.currentTarget.value;
@@ -501,13 +559,15 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
       <p>Her mekâna 1–3 gözlem ekle. Nesneleri birbirinden en az {PROJECT_OBSERVATION_LIMITS.separationCm} cm,
         eşiklerden {PROJECT_OBSERVATION_LIMITS.gateCm} cm uzağa koy.
         Mekân seçimini değiştirmek, artık aynı dilimde olmayan gözlem taslağını kaldırır.</p>
-      {!rooms.length&&<p>Gözlemler için önce birbirini izleyen tam mekân dilimlerini seç.</p>}
+      {!rooms.length&&<p>{withDiamond?"Gözlemler için önce ayrımı, iki dalı ve birleşimi tam olarak eşleştir."
+        :"Gözlemler için önce birbirini izleyen tam mekân dilimlerini seç."}</p>}
       {rooms.map((room,i)=><section key={room.key}>
         <ObservationFields proof={proof} room={room} stage={i+1} player={draft.actor}
           rows={groups[room.key]??[blankObservation()]} update={change=>updateObservations(room,change)} />
         {withDecisions&&<DecisionFields room={room} stage={i+1} value={decisions[room.key]??blankDecision()}
           update={(field,value)=>updateDecision(room,field,value)} />}
-        {withBranches&&<BranchFields room={room} stage={i+1} earlier={rooms.slice(0,i)} value={branches[room.key]??blankBranch()}
+        {withBranches&&<BranchFields room={room} stage={i+1} earlier={rooms.slice(0,withDiamond?Math.min(i,1):i)}
+          portalChoice={withDiamond&&i===0} value={branches[room.key]??blankBranch()}
           update={(field,value)=>updateBranch(room,field,value)} />}
       </section>)}
       <label className="story-passage-permit">
@@ -531,20 +591,20 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
     </label>}
     <div className="story-passage-actions">
       <button className="astral-pill" disabled={busy} type="button" onClick={()=>void review()}>
-        {busy?"Rota izi hesaplanıyor…":withBranches?"Sonuç rotasını incele":withDecisions?"Karar rotasını incele":withObservations?"Gözlem rotasını incele":"Rotayı incele"}</button>
-      <button className="astral-pill" type="button" onClick={()=>update(emptyProjectRoute)}>Rota taslağını temizle</button>
+        {busy?"Rota izi hesaplanıyor…":withDiamond?"Ayrım rotasını incele":withBranches?"Sonuç rotasını incele":withDecisions?"Karar rotasını incele":withObservations?"Gözlem rotasını incele":"Rotayı incele"}</button>
+      <button className="astral-pill" type="button" onClick={()=>update(emptyDraft)}>Rota taslağını temizle</button>
     </div>
     {error&&<p role="alert">{error}</p>}
-    {accepted&&<section aria-label={withBranches?"İncelenen sonuç rotası":withDecisions?"İncelenen karar rotası":withObservations?"İncelenen gözlem rotası":"İncelenen paket rotası"}
+    {accepted&&<section aria-label={withDiamond?"İncelenen ayrım rotası":withBranches?"İncelenen sonuç rotası":withDecisions?"İncelenen karar rotası":withObservations?"İncelenen gözlem rotası":"İncelenen paket rotası"}
       tabIndex={-1} ref={result} className="story-passage-receipt">
-      <h6>{withBranches?"Sonuç rotası dosyası hazır · Sürüm 6":withDecisions?"Karar rotası dosyası hazır · Sürüm 5":withObservations?"Gözlem rotası dosyası hazır · Sürüm 4":"Rota dosyası hazır · Sürüm 2"}</h6>
+      <h6>{withDiamond?"Ayrım rotası dosyası hazır · Sürüm 7":withBranches?"Sonuç rotası dosyası hazır · Sürüm 6":withDecisions?"Karar rotası dosyası hazır · Sürüm 5":withObservations?"Gözlem rotası dosyası hazır · Sürüm 4":"Rota dosyası hazır · Sürüm 2"}</h6>
       <p>Taşınacak oyuncu: {accepted.verified.actorLabel} (<code>{accepted.verified.plan.oyuncu.kimlik}</code>).
         Kaynak paketler ve asıl Godot projesi değişmez.</p>
       <ol aria-label="Onaylanan sıralı geçitler">
         {accepted.verified.edges.map((edge,index)=>{
           const link=accepted.verified.plan.baglantilar[index];
           return <li key={link.kimlik}>
-            <strong>{index+1}. geçit:</strong> {edge.sourceLabel} (<code>{link.cikis.mekan}</code>) →
+            <strong>{index+1}. geçit{withDiamond?" · "+DIAMOND_EDGE_ROLES[index]:""}:</strong> {edge.sourceLabel} (<code>{link.cikis.mekan}</code>) →
             {" "}{edge.destinationLabel} (<code>{link.varis.mekan}</code>).
             {" "}{link.cikis.ad} ({link.cikis.x_cm}, {link.cikis.derinlik_cm} cm) → {link.varis.ad} ({link.varis.x_cm}, {link.varis.derinlik_cm} cm).
             {edge.stagingDistance!==undefined&&` Önceki varıştan ${edge.stagingDistance.toLocaleString("tr-TR",{maximumFractionDigits:1})} cm uzakta.`}
@@ -576,7 +636,7 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
         <dd><code>--onay {accepted.sha256} --cikti YENI_KLASOR</code></dd>
       </dl>
       <p>İndirmek bir dosya hazırlar. Godot çalışmaz, dosya gönderilmez ve yürünebilirlik doğrulanmış sayılmaz.</p>
-      <button className="astral-pill" type="button" onClick={()=>save(accepted,filename)}>{withBranches?"İncelenen sonuç rotasını indir":withDecisions?"İncelenen karar rotasını indir":withObservations?"İncelenen gözlem rotasını indir":"İncelenen rotayı indir"}</button>
+      <button className="astral-pill" type="button" onClick={()=>save(accepted,filename)}>{withDiamond?"İncelenen ayrım rotasını indir":withBranches?"İncelenen sonuç rotasını indir":withDecisions?"İncelenen karar rotasını indir":withObservations?"İncelenen gözlem rotasını indir":"İncelenen rotayı indir"}</button>
     </section>}
   </section>;
 }

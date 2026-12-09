@@ -469,6 +469,7 @@ class _AcousticTransportLease:
     loop: asyncio.AbstractEventLoop
     expires_at: float
     release: Callable[[], None]
+    first_confirmed_packet: Callable[[], None] | None = None
     timer: asyncio.TimerHandle | None = None
 
     def expired(self) -> bool:
@@ -552,13 +553,14 @@ class FullDuplexSessionManager:
         if self._pending_acoustic_starts.get(session_id) is not attempt or attempt.retired:
             raise RuntimeError("Yerel ses hazırlığı iptal edildi; mikrofon açılmadı.")
 
-    def arm_acoustic_transport(self, session_id: str, *, release: Callable[[], None]) -> None:
+    def arm_acoustic_transport(self, session_id: str, *, release: Callable[[], None],
+                               on_first_confirmed_packet: Callable[[], None] | None = None) -> None:
         """A delivered or lost HTTP reply must not keep Core listening forever."""
         if self._acoustic_transport is not None or not self.permits_pcm_batch(session_id):
             return
         loop = asyncio.get_running_loop()
         lease = _AcousticTransportLease(
-            session_id, loop, loop.time() + self._ACOUSTIC_INITIAL_PACKET_SECONDS, release,
+            session_id, loop, loop.time() + self._ACOUSTIC_INITIAL_PACKET_SECONDS, release, on_first_confirmed_packet,
         )
         self._acoustic_transport = lease
         self._schedule_acoustic_expiry(lease)
@@ -577,6 +579,16 @@ class FullDuplexSessionManager:
         if lease.timer is not None and lease.timer.when() > lease.expires_at:
             lease.timer.cancel()
             self._schedule_acoustic_expiry(lease)
+        # Admission alone is not evidence that the browser was permitted to
+        # start. Only an accepted confirmed packet can consume this exact
+        # generation's one-shot model and capacity preparation.
+        activate = lease.first_confirmed_packet
+        lease.first_confirmed_packet = None
+        if activate is not None:
+            try:
+                activate()
+            except Exception:
+                logger.warning("Optional acoustic preparation could not start")
         return True
 
     def _schedule_acoustic_expiry(self, lease: _AcousticTransportLease) -> None:

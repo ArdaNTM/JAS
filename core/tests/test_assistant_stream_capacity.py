@@ -16,12 +16,7 @@ from aura_core.application.assistant_stream_capacity import AssistantStreamCapac
 from aura_core.application.full_duplex_session import FullDuplexSessionManager
 from aura_core.config.backend import BackendConfig
 from aura_core.config.runtime import RuntimeConfig
-from test_live_voice_warmup import _serve
-
-
-class _NoMicrophone:
-    async def consume_pcm(self, *_args, **_kwargs):
-        raise AssertionError("This test admits no audio")
+from test_live_voice_warmup import _serve, confirmed_quiet_packet, QuietSyntheticRecognizer
 
 
 def test_cancellation_after_grant_does_not_consume_the_live_slot():
@@ -113,7 +108,7 @@ def test_local_acoustic_slot_is_available_without_stopping_writing(monkeypatch, 
                              backend_config=BackendConfig(endpoint=address))
             app.include_router(speech_api.router)
             manager = FullDuplexSessionManager(
-                recognizer=_NoMicrophone(), synthesizer=object(), player=object(),
+                recognizer=QuietSyntheticRecognizer(), synthesizer=object(), player=object(),
             )
             app.state.speech_session_manager = manager
             app.state.http_bearer_token = token = "t" * 40
@@ -148,7 +143,8 @@ def test_local_acoustic_slot_is_available_without_stopping_writing(monkeypatch, 
                         "session_id":"acoustic", "acoustic_chat":True, "confirmed":True,
                     })).status_code == 200
 
-                    # Acoustic consent does not cancel already active writing.
+                    # A confirmed quiet transport activates headroom, without cancelling active writing.
+                    assert (await confirmed_quiet_packet(client, "acoustic")).status_code == 200
                     assert not first.done() and not second.done()
                     prior = await ask("Önceden dolu", voice=True)
                     assert "live_voice_busy" in prior.text

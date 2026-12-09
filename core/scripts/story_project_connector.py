@@ -32,6 +32,7 @@ TRACK_KEYS={"paket","mekan","gozlemler"}
 CHOICE_KEYS={"soru","secenekler","dogru","yanlis_yanit","dogru_yanit"}
 BRANCH_KEYS={"soru","secenekler","sonuclar","hatirla"}
 RECALL_KEYS={"paket","mekan","yanitlar"}
+DIAMOND_KEYS={"secimler","donusler"}
 STATION_KEYS=(CLUE_KEYS-{"paket","mekan"})|{"tur"}
 PROP_TYPES={"defter","mercek","numune"}
 MIN_STATION_DISTANCE_CM=70
@@ -92,8 +93,8 @@ def inspect_plan(raw:bytes,delivery_sha,metadata,provenance,reports)->dict:
     except (UnicodeError,RecursionError) as error:
         raise ValueError("Bağlantı planı desteklenen UTF-8 JSON biçiminde olmalı.") from error
     version=job.get("surum") if type(job) is dict else None
-    object_keys(job,KEYS|({"ipuclari"} if version in (3,4,5,6) else set()),"Paketler arası bağlantı planı")
-    need(type(version) is int and version in (1,2,3,4,5,6) and digest_equal(job["calisma_sha256"],delivery_sha),
+    object_keys(job,KEYS|({"ipuclari"} if version in (3,4,5,6,7) else set())|({"yol"} if version==7 else set()),"Paketler arası bağlantı planı")
+    need(type(version) is int and version in (1,2,3,4,5,6,7) and digest_equal(job["calisma_sha256"],delivery_sha),
          "Bağlantı planı seçilen orijinal Godot teslim makbuzuna ait değil.")
     role=job["oyuncu"]
     object_keys(role,{"paket","kimlik","tasima"},"Taşınabilir oyuncu")
@@ -105,10 +106,10 @@ def inspect_plan(raw:bytes,delivery_sha,metadata,provenance,reports)->dict:
         need(len(raw)<=V1_PLAN_BYTES and type(links) is list and len(links)==1,
              "Sürüm 1 için bir yönlü paket geçidi ve 4 KiB sınırı gerekli.")
     else:
-        limit={2:V2_PLAN_BYTES,3:V3_PLAN_BYTES,4:V4_PLAN_BYTES,5:PLAN_BYTES,6:PLAN_BYTES}[version]
+        limit={2:V2_PLAN_BYTES,3:V3_PLAN_BYTES,4:V4_PLAN_BYTES,5:PLAN_BYTES,6:PLAN_BYTES,7:PLAN_BYTES}[version]
         need(len(raw)<=limit,f"Bağlantı {limit//1024} KiB yerel sınırını aşıyor.")
-        need(type(links) is list and 2<=len(links)<=MAX_LINKS,
-             "Bir yerel inceleme zinciri açıkça bağlanan 2–6 yönlü geçit kabul eder.")
+        need(type(links) is list and (len(links)==4 if version==7 else 2<=len(links)<=MAX_LINKS),
+             "Sürüm 7 tam dört yönlü geçit; düz rota 2–6 geçit kabul eder.")
     need(digest_equal(reports.get("manifest_sha256"),metadata.get("manifest_sha256")),
          "Gerçek Godot aktarım raporu seçilen teslimin proje kaydıyla eşleşmiyor.")
     packages={row["sira"]:row for row in provenance["paketler"]}
@@ -151,21 +152,26 @@ def inspect_plan(raw:bytes,delivery_sha,metadata,provenance,reports)->dict:
              not names.intersection({out_name,in_name}),
              "Çıkış ve varış farklı, açıkça adlandırılmış paket dilimlerinden seçilmeli.")
         names.update((out_name,in_name))
-        if not checked:
-            need(role["paket"]==departure["paket"],
-                 "Oynanabilir kişi ilk çıkışın onaylı paketinde olmalı.")
-            scenes.add(departure["scene"])
-        else:
-            previous=checked[-1]["varis"]
-            need(departure["scene"]==previous["scene"],
-                 "Sıradaki çıkış tam önceki varış diliminde olmalı; ada göre bağlantı kurulmaz.")
-            need(hypot(departure["x_cm"]-previous["x_cm"],departure["derinlik_cm"]-previous["derinlik_cm"])>=MINIMUM_STAGING_CM,
-                 "Ara mekândaki varış ve sonraki çıkış en az 60 cm ayrı olmalı.")
-        need(arrival["scene"] not in scenes,"Aynı mekân dilimine geri dönen geçit kabul edilmez.")
-        scenes.add(arrival["scene"])
+        if version!=7:
+            if not checked:
+                need(role["paket"]==departure["paket"],
+                     "Oynanabilir kişi ilk çıkışın onaylı paketinde olmalı.")
+                scenes.add(departure["scene"])
+            else:
+                previous=checked[-1]["varis"]
+                need(departure["scene"]==previous["scene"],
+                     "Sıradaki çıkış tam önceki varış diliminde olmalı; ada göre bağlantı kurulmaz.")
+                need(hypot(departure["x_cm"]-previous["x_cm"],departure["derinlik_cm"]-previous["derinlik_cm"])>=MINIMUM_STAGING_CM,
+                     "Ara mekândaki varış ve sonraki çıkış en az 60 cm ayrı olmalı.")
+            need(arrival["scene"] not in scenes,"Aynı mekân dilimine geri dönen geçit kabul edilmez.")
+            scenes.add(arrival["scene"])
         checked.append({"kimlik":key,"cikis":departure,"varis":arrival})
 
+    layout=None
+    if version==7:
+        checked,layout=diamond_route(checked,job["yol"])
     departure=checked[0]["cikis"]
+    need(role["paket"]==departure["paket"],"Oynanabilir kişi ilk çıkışın onaylı paketinde olmalı.")
     actor=actor_rows.get(actor_id,{})
     need(actor_id in departure["cast"] and all(actor_id not in row["varis"]["cast"] for row in checked)
          and actor.get("location")==departure["mekan"]
@@ -176,14 +182,49 @@ def inspect_plan(raw:bytes,delivery_sha,metadata,provenance,reports)->dict:
     data["baglanti" if version==1 else "baglantilar"]=checked[0] if version==1 else checked
     if version==3:
         data["ipuclari"]=ordered_clues(job["ipuclari"],checked,actor_id,actor_rows)
-    elif version in (4,5,6):
-        data["ipuclari"]=ordered_tracks(job["ipuclari"],checked,actor_id,actor_rows,version=version)
+    elif version in (4,5,6,7):
+        data["ipuclari"]=ordered_tracks(job["ipuclari"],checked,actor_id,actor_rows,version=version,layout=layout)
+    if version==7:
+        data["yol"]=job["yol"]
     return data
 
 
-def route_locations(value,links):
-    need(type(value) is list and len(value)==len(links)+1,
+def route_point(part):
+    return part["paket"],part["mekan"]
+
+
+def diamond_route(links,raw):
+    object_keys(raw,DIAMOND_KEYS,"Ayrılıp birleşen rota")
+    choices,rejoins=raw["secimler"],raw["donusler"]
+    need(type(choices) is list and type(rejoins) is list and len(choices)==len(rejoins)==2 and
+         all(type(key) is str for key in [*choices,*rejoins]),"İki ayrım ve iki dönüş geçidi açıkça seçilmeli.")
+    sequence=[*choices,*rejoins]
+    by_key={link["kimlik"]:link for link in links}
+    need(len(set(sequence))==4 and set(sequence)==set(by_key),
+         "Dört onaylı geçit ayrım ve dönüşte tam birer kez kullanılmalı.")
+    split_a,split_b,return_a,return_b=(by_key[key] for key in sequence)
+    start,second_start=split_a["cikis"],split_b["cikis"]
+    first,second=split_a["varis"],split_b["varis"]
+    first_return,second_return=return_a["cikis"],return_b["cikis"]
+    join,second_join=return_a["varis"],return_b["varis"]
+    need(route_point(start)==route_point(second_start) and
+         route_point(first)==route_point(first_return) and route_point(second)==route_point(second_return) and
+         route_point(join)==route_point(second_join) and len({route_point(x) for x in (start,first,second,join)})==4,
+         "Ayrım, iki farklı dal ve tek birleşim tam dört ayrı onaylı mekân dilimi olmalı.")
+    layouts=[(start,[start,second_start]),(first,[first,first_return]),
+             (second,[second,second_return]),(join,[join,second_join])]
+    need(all(hypot(a["x_cm"]-b["x_cm"],a["derinlik_cm"]-b["derinlik_cm"])>=MINIMUM_STAGING_CM
+             for _,(a,b) in layouts),"Aynı mekândaki iki ayrım, dönüş veya varış işareti en az 60 cm ayrı olmalı.")
+    return [split_a,split_b,return_a,return_b],layouts
+
+
+def route_locations(value,links,layout=None):
+    need(type(value) is list and len(value)==(len(layout) if layout else len(links)+1),
          "İlk, ara ve son mekâna ait onaylı ipucu sırası eksik.")
+    if layout:
+        for clue,(location,gates) in zip(value,layout,strict=True):
+            yield clue,location,gates
+        return
     selected=[links[0]["cikis"],*(edge["varis"] for edge in links)]
     for i,(clue,location) in enumerate(zip(value,selected,strict=True)):
         gates=[]
@@ -255,11 +296,11 @@ def review_branch(raw,earlier):
             "sonuclar":narrative_pair(raw["sonuclar"],220,"Öykü sonucu"),"hatirla":recall}
 
 
-def ordered_tracks(value,links,player_id,actors,*,version=4):
+def ordered_tracks(value,links,player_id,actors,*,version=4,layout=None):
     groups=[]
     earlier=[]
-    for authored,location,gates in route_locations(value,links):
-        object_keys(authored,TRACK_KEYS|({"karar"} if version in (5,6) else set()),"Paket rota gözlemleri")
+    for authored,location,gates in route_locations(value,links,layout):
+        object_keys(authored,TRACK_KEYS|({"karar"} if version in (5,6,7) else set()),"Paket rota gözlemleri")
         packet,room=authored["paket"],authored["mekan"]
         need(type(packet) is int and (packet,room)==(location["paket"],location["mekan"]),
              "Gözlem grubu tam onaylı sıradaki mekâna ait olmalı.")
@@ -280,8 +321,10 @@ def ordered_tracks(value,links,player_id,actors,*,version=4):
         group={"paket":packet,"mekan":room,"sahne":location["scene"],"gozlemler":observed}
         if version==5:
             group["karar"]=review_choice(authored["karar"])
-        elif version==6:
-            group["karar"]=review_branch(authored["karar"],earlier)
+        elif version in (6,7):
+            # In a diamond only the split is known to have been visited by
+            # both paths. A later scene never recalls a room that may be skipped.
+            group["karar"]=review_branch(authored["karar"],earlier[:1] if layout else earlier)
         groups.append(group)
         earlier.append((packet,room))
     return groups

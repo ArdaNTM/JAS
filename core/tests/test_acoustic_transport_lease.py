@@ -53,7 +53,8 @@ def test_abandoned_acoustic_http_scope_expires_with_no_delete(monkeypatch, orpha
                 # from the owner. No explicit DELETE or socket watcher can
                 # retire a session after that response.
                 await asyncio.sleep(.03)
-                assert not queued.done()
+                assert queued.done() is not orphaned_after_capture
+                assert app.state.live_voice_warmup.started == (["old-browser"] if orphaned_after_capture else [])
                 await asyncio.wait_for(provider.closed.wait(), 1.5)
                 await eventually(lambda: manager.snapshot().state == "idle")
                 released = await asyncio.wait_for(queued, .5)

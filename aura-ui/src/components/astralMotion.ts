@@ -22,6 +22,29 @@ export function resolveAstralMotion(
   return systemReduced || sessionFixed ? "still" : requested;
 }
 
+/**
+ * What the person can see, not merely the committed profile. System colors
+ * use a static SVG; demo step changes under those colors are still possible
+ * and are not motion of the live emblem.
+ */
+export function astralDisplayedMotion(requested: AstralMotionId, {
+  systemReduced, fixed, forcedColors,
+}: { systemReduced: boolean; fixed: boolean; forcedColors: boolean }) {
+  const actual = resolveAstralMotion(requested, systemReduced || forcedColors, fixed);
+  const reasons = [
+    ...(systemReduced ? ["Sistem ayarı hareketi azaltıyor."] : []),
+    ...(fixed ? ["Bu sekmede hareket sabitlendi."] : []),
+    ...(forcedColors ? ["Sistem renklerinde halka sabit çizilir."] : []),
+  ];
+  return {
+    id: actual,
+    label: astralMotionName(actual),
+    selection: astralMotionName(requested),
+    differs: actual !== requested,
+    reasons: reasons.join(" "),
+  };
+}
+
 export function astralWorkMotion(profile: AstralMotionId, mode: AstralSignalMode, elapsedSeconds: number) {
   const work = mode === "processing" || mode === "responding";
   if (!work || profile === "still") return { clock: 0, continues: false };

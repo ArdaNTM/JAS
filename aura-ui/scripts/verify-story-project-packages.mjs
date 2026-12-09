@@ -24,6 +24,8 @@ const decisionOutput=process.env.AURA_PROJECT_DECISION_EVIDENCE;
 const decisionHashes=[];
 const branchOutput=process.env.AURA_PROJECT_BRANCH_EVIDENCE;
 const branchHashes=[];
+const diamondOutput=process.env.AURA_PROJECT_DIAMOND_EVIDENCE;
+const diamondHashes=[];
 const sha = value => createHash("sha256").update(value).digest("hex");
 const file = (name, buffer) => ({ name, buffer, mimeType: "application/json" });
 const source = await readFile(join(folder, "proje-kaynagi-onayli.json"));
@@ -410,6 +412,172 @@ async function inspectObservationAuthoring(page,width,editor,withDecisions=false
   console.log(`PASS ${width}: exact explicit package ${withBranches?"branches":withDecisions?"decisions":"observations"} ${digest}`);
 }
 
+async function inspectDiamondAuthoring(page,width,editor) {
+  assert.ok(files.length>=3, "Use three actual reviewed native packages.");
+  const first=plan.characters[0];
+  const [east,west]=JSON.parse(files[1].buffer).locations.map(room=>room.id);
+  const joinRoom=JSON.parse(files[2].buffer).locations[0].id;
+  await editor.getByRole("button",{name:"Ayrım rotasını tasarla",exact:true}).click();
+  const panel=editor.getByRole("region",{name:"Ayrım rotası taslağı",exact:true});
+  const heading=panel.getByRole("heading",{name:"Ayrım rotası · Sürüm 7",exact:true});
+  await heading.waitFor();
+  assert.equal(await heading.evaluate(node=>document.activeElement===node),true);
+  assert.equal(await panel.getByRole("button",{name:"Rotaya geçit ekle",exact:true}).count(),0);
+  assert.equal(await panel.getByRole("region",{name:"1. mekân gözlemleri",exact:true}).count(),0);
+  const field=(i,end,label)=>panel.getByLabel(i+". geçit · "+end+" "+label,{exact:true});
+  const point=(paket,mekan,ad,x_cm)=>({paket,mekan,ad,x_cm,derinlik_cm:190});
+  const edges=[
+    {cikis:point(1,first.location,"Doğu çıkışı",165),varis:point(2,east,"Doğu varışı",-165)},
+    {cikis:point(1,first.location,"Batı çıkışı",-165),varis:point(2,west,"Batı varışı",165)},
+    {cikis:point(2,east,"Doğu dönüşü",165),varis:point(3,joinRoom,"Doğu birleşimi",-165)},
+    {cikis:point(2,west,"Batı dönüşü",-165),varis:point(3,joinRoom,"Batı birleşimi",165)},
+  ];
+  async function place(i,end,part) {
+    await field(i,end,"paketi").selectOption(String(part.paket));
+    await field(i,end,"mekân dilimi").selectOption(part.mekan);
+    await field(i,end,"işareti adı").fill(part.ad);
+    await field(i,end,"yatay konumu").fill(String(part.x_cm));
+    await field(i,end,"derinliği").fill(String(part.derinlik_cm));
+  }
+  for(const [i,edge] of edges.entries()){
+    await place(i+1,"Çıkış",edge.cikis);
+    await place(i+1,"Varış",edge.varis);
+  }
+  await panel.getByLabel("Rotanın ilk çıkışındaki oyuncu",{exact:true}).selectOption(first.id);
+  const allowActor=panel.getByRole("checkbox",{name:"Seçili oyuncunun yalnız bu rota boyunca taşınmasına izin ver",exact:true});
+  const allowObservations=panel.getByRole("checkbox",{name:"Bu gözlemlerin yalnız onaylı dilimlere, gösterilen sırayla eklenmesine izin ver",exact:true});
+  const allowBranches=panel.getByRole("checkbox",{name:"Seçim sonuçlarını ve gösterilen geçmiş dayanaklarını yerel dosyaya eklemeye izin ver",exact:true});
+  const review=panel.getByRole("button",{name:"Ayrım rotasını incele",exact:true});
+  const result=panel.getByRole("region",{name:"İncelenen ayrım rotası",exact:true});
+  const download=panel.getByRole("button",{name:"İncelenen ayrım rotasını indir",exact:true});
+  const roomNames=[first.location,east,west,joinRoom];
+  const titles=["İlk defter","Doğu numunesi","Batı merceği","Ortak kayıt defteri"];
+  const modes=["defter","numune","mercek","defter"];
+  const packs=[1,2,2,3];
+  const branches=[];
+  const clues=[];
+  const observation=(room,label)=>panel.getByLabel(room+". mekân · 1. gözlem "+label,{exact:true});
+  const branch=(room,label)=>panel.getByLabel(room+". mekân sonucu "+label,{exact:true});
+  assert.equal(await branch(1,"önceki mekânı").isDisabled(),true);
+  for(const [i,name] of titles.entries()){
+    const ordinal=i+1;
+    const clue={ad:name,metin:name+" çalışma kaydını doğrular.",x_cm:0,derinlik_cm:145,karakter:null,tur:modes[i]};
+    clues.push(clue);
+    await observation(ordinal,"adı").fill(clue.ad);
+    await observation(ordinal,"metni").fill(clue.metin);
+    await observation(ordinal,"nesnesi").selectOption(clue.tur);
+    await observation(ordinal,"yatay konumu").fill("0");
+    await observation(ordinal,"derinliği").fill("145");
+    const result={soru:name+" hangi yolu destekliyor?",secenekler:["İlk seçenek","İkinci seçenek"],
+      sonuclar:[name+" ilk seçimi destekledi.",name+" ikinci seçimi destekledi."],
+      hatirla:i===0?null:{paket:1,mekan:first.location,yanitlar:["Doğu seçimini hatırladın.","Batı seçimini hatırladın."]}};
+    branches.push(result);
+    await branch(ordinal,"sorusu").fill(result.soru);
+    await branch(ordinal,"birinci seçeneği").fill(result.secenekler[0]);
+    await branch(ordinal,"ikinci seçeneği").fill(result.secenekler[1]);
+    await branch(ordinal,"birinci sonucu").fill(result.sonuclar[0]);
+    await branch(ordinal,"ikinci sonucu").fill(result.sonuclar[1]);
+    if (result.hatirla) {
+      const selector=branch(ordinal,"önceki mekânı");
+      assert.deepEqual(await selector.locator("option").evaluateAll(options=>options.map(option=>option.value)),["","1:"+first.location]);
+      await selector.selectOption("1:"+first.location);
+      await branch(ordinal,"önceki birinci seçim anısı").fill(result.hatirla.yanitlar[0]);
+      await branch(ordinal,"önceki ikinci seçim anısı").fill(result.hatirla.yanitlar[1]);
+    }
+  }
+  await field(2,"Çıkış","yatay konumu").fill("114");
+  await allowActor.check();
+  await allowObservations.check();
+  await allowBranches.check();
+  await review.click();
+  await panel.getByRole("alert").getByText(/iki onaylı işaret en az 60 cm/u).waitFor();
+  assert.equal(await download.count(),0);
+  await field(2,"Çıkış","yatay konumu").fill("-165");
+  assert.equal(await allowActor.isChecked(),false);
+  assert.equal(await allowBranches.isChecked(),false);
+  await allowActor.check();
+  await allowObservations.check();
+  await review.click();
+  await panel.getByRole("alert").getByText(/geçmiş dayanağına.*açıkça izin/u).waitFor();
+  await allowBranches.check();
+  await review.press("Enter");
+  await result.waitFor();
+  assert.equal(await result.evaluate(node=>document.activeElement===node),true);
+  assert.equal(await result.evaluate(node=>node.scrollWidth>node.clientWidth+2),false);
+  assert.equal(await result.getByRole("region",{name:"Onaylanan öykü sonucu"}).count(),4);
+  await branch(3,"birinci sonucu").fill("Henüz onaylanmayan yeni sonuç");
+  assert.equal(await download.count(),0);
+  assert.equal(await allowBranches.isChecked(),false);
+  await branch(3,"birinci sonucu").fill(branches[2].sonuclar[0]);
+  await allowBranches.check();
+  await review.click();
+  await result.waitFor();
+  const [saved]=await Promise.all([page.waitForEvent("download"),download.click()]);
+  assert.equal(saved.suggestedFilename(),"aura-ayrim-rotasi.json");
+  const raw=await readFile(await saved.path());
+  const digest=sha(raw);
+  assert.equal(digest,await result.locator("[data-story-route-digest]").textContent());
+  assert.deepEqual(JSON.parse(raw),{
+    surum:7,calisma_sha256:sha(studio.receipt),oyuncu:{paket:1,kimlik:first.id,tasima:true},
+    baglantilar:edges.map((edge,i)=>({kimlik:"ayrim-gecidi-"+(i+1),...edge})),
+    ipuclari:clues.map((clue,i)=>({paket:packs[i],mekan:roomNames[i],gozlemler:[clue],karar:branches[i]})),
+    yol:{secimler:["ayrim-gecidi-1","ayrim-gecidi-2"],donusler:["ayrim-gecidi-3","ayrim-gecidi-4"]},
+  });
+  assert.equal(raw.at(-1),10);
+  await mkdir(diamondOutput,{recursive:true});
+  await writeFile(join(diamondOutput,`ayrim-${width}.json`),raw);
+  diamondHashes.push(digest);
+  await editor.getByRole("button",{name:"Ayrım rotasını kapat",exact:true}).click();
+  await result.waitFor({state:"detached"});
+  await editor.getByRole("button",{name:"Ayrım rotasını tasarla",exact:true}).click();
+  assert.equal(await field(1,"Çıkış","paketi").inputValue(),"");
+  assert.equal(await download.count(),0);
+  const reopened=panel.getByLabel("Önceden indirilen ayrım taslağını aç",{exact:true});
+  const wrong=JSON.parse(raw);
+  wrong.calisma_sha256="d".repeat(64);
+  await reopened.setInputFiles(file("yanlis-teslim.json",Buffer.from(JSON.stringify(wrong))));
+  await panel.getByRole("alert").getByText(/açık Godot teslimine ait/u).waitFor();
+  assert.equal(await field(1,"Çıkış","paketi").inputValue(),"");
+  await reopened.setInputFiles(file("aura-ayrim-rotasi.json",raw));
+  await panel.getByRole("status").getByText(/Ayrım taslağı yeniden açıldı/u).waitFor();
+  assert.equal(await field(1,"Çıkış","paketi").inputValue(),"1");
+  assert.equal(await branch(3,"birinci sonucu").inputValue(),branches[2].sonuclar[0]);
+  assert.deepEqual(await Promise.all([allowActor,allowObservations,allowBranches].map(value=>value.isChecked())),[false,false,false]);
+  assert.equal(await download.count(),0);
+  await review.click();
+  await panel.getByRole("alert").waitFor();
+  assert.equal(await download.count(),0);
+  await allowActor.check();
+  await allowObservations.check();
+  await allowBranches.check();
+  await review.click();
+  await result.waitFor();
+  const [reissued]=await Promise.all([page.waitForEvent("download"),download.click()]);
+  assert.deepEqual(await readFile(await reissued.path()),raw);
+
+  // Delayed local file read cannot replace a newer visible edit or make
+  // an old approval downloadable after the author changed a decision.
+  await page.evaluate(()=>{
+    const previous=File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer=function(){
+      if(this.name==="geciken-ayrim.json"){
+        const value=this;
+        return new Promise(resolve=>{window.__finishDiamondRead=async()=>resolve(await previous.call(value));});
+      }
+      return previous.call(this);
+    };
+  });
+  await reopened.setInputFiles(file("geciken-ayrim.json",raw));
+  await page.waitForFunction(()=>typeof window.__finishDiamondRead==="function");
+  await branch(3,"birinci sonucu").fill("Kullanıcının daha yeni yerel taslağı");
+  await page.evaluate(()=>window.__finishDiamondRead());
+  assert.equal(await branch(3,"birinci sonucu").inputValue(),"Kullanıcının daha yeni yerel taslağı");
+  assert.deepEqual(await Promise.all([allowActor,allowObservations,allowBranches].map(value=>value.isChecked())),[false,false,false]);
+  assert.equal(await download.count(),0);
+  await editor.getByRole("button",{name:"Ayrım rotasını kapat",exact:true}).click();
+  console.log(`PASS ${width}: exact explicit package diamond ${digest}; local reopen needs fresh approval and ignores stale file reads`);
+}
+
 try {
   for (const width of [390, 1280]) {
     const page = await browser.newPage({ viewport: { width, height: 900 }, acceptDownloads: true,
@@ -569,6 +737,7 @@ try {
           if(observationOutput) await inspectObservationAuthoring(page,width,editor);
           if(decisionOutput) await inspectObservationAuthoring(page,width,editor,true);
           if(branchOutput) await inspectObservationAuthoring(page,width,editor,false,true);
+          if(diamondOutput) await inspectDiamondAuthoring(page,width,editor);
           if (saved.surum===2) {
             for (const alteration of ["missing","unknown"]) {
               const stale=structuredClone(saved);
@@ -645,5 +814,9 @@ try {
   if(branchOutput) {
     assert.equal(branchHashes.length,2);
     assert.equal(branchHashes[0],branchHashes[1]);
+  }
+  if(diamondOutput) {
+    assert.equal(diamondHashes.length,2);
+    assert.equal(diamondHashes[0],diamondHashes[1]);
   }
 } finally { await browser.close(); }

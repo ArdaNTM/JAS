@@ -73,6 +73,7 @@ class AudioRequest(SessionRequest):
 
 
 class PCMChunkRequest(SessionRequest):
+    confirmed: StrictBool = False
     pcm_base64: str = Field(default="", max_length=9000)
     end: bool = False
     discard: StrictBool = False
@@ -190,22 +191,28 @@ async def start_session(
 def _publish_start(
     request: Request, manager: FullDuplexSessionManager, snapshot: SpeechSnapshot, *, acoustic: bool,
 ) -> dict[str, object]:
-    warmup = getattr(request.app.state, "live_voice_warmup", None)
-    turns = getattr(request.app.state, "live_voice_turns", None)
-    if acoustic and warmup is not None and (turns is None or not turns.occupied):
-        warmup.start(snapshot.session_id)
     acoustic_ready = acoustic and manager.permits_pcm_batch(snapshot.session_id)
-    gate = getattr(request.app.state, "assistant_stream_gate", None)
     if acoustic_ready:
         session_id = snapshot.session_id
-        if isinstance(gate, AssistantStreamCapacity):
-            gate.reserve_for_acoustic(session_id)
+        state = request.app.state
+        gate = getattr(state, "assistant_stream_gate", None)
+        warmup = getattr(state, "live_voice_warmup", None)
+
+        def prepare_exact_resources() -> None:
+            if isinstance(gate, AssistantStreamCapacity):
+                gate.reserve_for_acoustic(session_id)
+            turns = getattr(state, "live_voice_turns", None)
+            if warmup is not None and (turns is None or not turns.occupied):
+                warmup.start(session_id)
+
         def expire_exact_resources() -> None:
             if isinstance(gate, AssistantStreamCapacity):
                 gate.clear_acoustic(session_id)
             if warmup is not None:
                 warmup.cancel_nowait(session_id)
-        manager.arm_acoustic_transport(session_id, release=expire_exact_resources)
+
+        manager.arm_acoustic_transport(session_id, release=expire_exact_resources,
+                                       on_first_confirmed_packet=prepare_exact_resources)
     supports_cut = getattr(manager, "supports_scoped_cut", None)
     # This version acknowledges the checked Turkish startup gates above:
     # configured local speech, fresh reviewed model when configured, and the

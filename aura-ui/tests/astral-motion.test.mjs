@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   ASTRAL_DEMO_DURATION, ASTRAL_FOCUS_SWEEP_MS, astralDemoFrame, heldAstralDemoFrame, astralMotionDemoSteps,
-  astralMotionOptions, astralWorkMotion, resolveAstralMotion,
+  astralDisplayedMotion, astralMotionOptions, astralWorkMotion, resolveAstralMotion,
 } from "../src/components/astralMotion.ts";
 import { createAstralAppearanceSession } from "../src/components/astralAppearance.ts";
 
@@ -68,5 +68,25 @@ test("an interrupted preview clock never skips a named state after a delayed ren
       assert.deepEqual(atEnd, { index: index + 1, elapsed: 0, complete: false, untilNext: next.duration });
       assert.equal(heldAstralDemoFrame(index + 1, -6).elapsed, 0);
     } else assert.deepEqual(atEnd, { index, elapsed: 0, complete: true, untilNext: 0 });
+  }
+});
+
+test("visible motion distinguishes system colors, OS reduction, and an independent tab pin", () => {
+  for (const { id, label } of astralMotionOptions) {
+    for (const systemReduced of [false, true]) {
+      for (const forcedColors of [false, true]) {
+        for (const fixed of [false, true]) {
+          const view = astralDisplayedMotion(id, { systemReduced, fixed, forcedColors });
+          const overridden = systemReduced || forcedColors || fixed;
+          assert.equal(view.id, overridden ? "still" : id);
+          assert.equal(view.label, overridden ? "Sabit" : label);
+          assert.equal(view.selection, label);
+          assert.equal(view.differs, overridden && id !== "still");
+          assert.equal(view.reasons.includes("Sistem ayarı"), systemReduced);
+          assert.equal(view.reasons.includes("Sistem renklerinde"), forcedColors);
+          assert.equal(view.reasons.includes("Bu sekmede"), fixed);
+        }
+      }
+    }
   }
 });

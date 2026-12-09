@@ -24,7 +24,11 @@ const example=Object.freeze({
 const boot=async t=>{
   const server=await createServer({server:{middlewareMode:true,ws:false},appType:"custom"});
   t.after(()=>server.close());
-  return server.ssrLoadModule("/src/spatial/storyProjectPassage.ts");
+  const [routes,reopening]=await Promise.all([
+    server.ssrLoadModule("/src/spatial/storyProjectPassage.ts"),
+    server.ssrLoadModule("/src/spatial/storyProjectDiamondImport.ts"),
+  ]);
+  return {...routes,...reopening};
 };
 
 test("only explicit owner delivery digest, exact source slice role, explicit portable grant and one edge seal",async t=>{
@@ -377,4 +381,83 @@ test("V6 refuses missing independent approval, present/future variants and ident
   assert.throws(()=>inspect(changes({firstResult:"ş".repeat(221)})),/1–220/);
   const exact=inspect();
   await assert.rejects(api.makeBranchReceipt({...exact,plan:{...exact.plan,padding:"a".repeat(32768)}}),/32 KiB/);
+});
+
+const diamondPoint=(packageId,room,name,x)=>({package:String(packageId),room,name,x:String(x),depth:"190"});
+const diamondDraft={...routeExample,edges:[
+  {exit:diamondPoint(1,"avlu","Doğu çıkışı",165),arrival:diamondPoint(2,"avlu","Doğu varışı",-165)},
+  {exit:diamondPoint(1,"avlu","Batı çıkışı",-165),arrival:diamondPoint(2,"teras","Batı varışı",165)},
+  {exit:diamondPoint(2,"avlu","Doğu dönüşü",165),arrival:diamondPoint(3,"avlu","Doğu birleşimi",-165)},
+  {exit:diamondPoint(2,"teras","Batı dönüşü",-165),arrival:diamondPoint(3,"avlu","Batı birleşimi",165)},
+]};
+const diamondObservations={...scopedObservations,"2:teras":[row("Batı numunesi","numune","0")]};
+const diamondBranches={...branchGroups,"2:teras":{...branchGroups["2:avlu"]}};
+
+test("V7 approves exactly two explicitly named portal paths to a common exact rejoin without guessing topology",async t=>{
+  const api=await boot(t);
+  const review=api.inspectProjectDiamond(routeProject,approved,diamondDraft,diamondObservations,true,diamondBranches,true);
+  assert.equal(api.emptyProjectDiamond().edges.length,4);
+  assert.equal(review.plan.surum,7);
+  assert.deepEqual(review.plan.yol,{secimler:["ayrim-gecidi-1","ayrim-gecidi-2"],donusler:["ayrim-gecidi-3","ayrim-gecidi-4"]});
+  assert.deepEqual(review.plan.baglantilar.map(link=>[link.cikis.mekan,link.varis.mekan]),
+    [["avlu","avlu"],["avlu","teras"],["avlu","avlu"],["teras","avlu"]]);
+  assert.deepEqual(review.rooms.map(room=>room.key),["1:avlu","2:avlu","2:teras","3:avlu"]);
+  const sealed=await api.makeDiamondReceipt(review);
+  assert.equal(new TextDecoder().decode(sealed.byteView),JSON.stringify(review.plan)+"\n");
+  assert.equal(sealed.sha256,createHash("sha256").update(sealed.byteView).digest("hex"));
+});
+
+test("V7 refuses collapsed alternatives, overlap at split/rejoin and remembering the untraversed choice",async t=>{
+  const api=await boot(t);
+  const inspect=(draft=diamondDraft,branches=diamondBranches,allowed=true)=>
+    api.inspectProjectDiamond(routeProject,approved,draft,diamondObservations,true,branches,allowed);
+  const change=(i,end,patch)=>({...diamondDraft,edges:diamondDraft.edges.map((edge,j)=>j===i?{...edge,[end]:{...edge[end],...patch}}:edge)});
+  assert.throws(()=>inspect(change(1,"arrival",{room:"avlu"})),/aynı ayrım.*iki farklı dal/);
+  assert.throws(()=>inspect(change(3,"exit",{room:"avlu"})),/aynı ayrım.*iki farklı dal/);
+  assert.throws(()=>inspect(change(1,"exit",{x:"106"})),/iki onaylı işaret en az 60 cm/);
+  assert.throws(()=>inspect(change(3,"arrival",{x:"-150"})),/iki onaylı işaret en az 60 cm/);
+  assert.throws(()=>inspect(change(1,"exit",{name:diamondDraft.edges[0].exit.name})),/sekiz işaret adı/);
+  assert.throws(()=>inspect(diamondDraft,{...diamondBranches,"3:avlu":{...diamondBranches["3:avlu"],recall:"2:avlu"}}),/daha önceki tam onaylı/);
+  assert.throws(()=>inspect(diamondDraft,diamondBranches,false),/açıkça izin/);
+});
+
+test("local V7 authoring restores exact text and endpoints but gives no imported approval",async t=>{
+  const api=await boot(t);
+  const old=api.inspectProjectDiamond(routeProject,approved,diamondDraft,diamondObservations,true,diamondBranches,true);
+  const first=await api.makeDiamondReceipt(old);
+  const read=api.readProjectDiamondDraft(first.byteView.buffer,routeProject,approved);
+  assert.deepEqual(read.draft,{...diamondDraft,portable:false});
+  assert.equal(read.observations["2:teras"][0].name,"Batı numunesi");
+  assert.equal(read.branches["2:teras"].recall,"1:avlu");
+  const onceAgain=api.inspectProjectDiamond(routeProject,approved,{...read.draft,portable:true},read.observations,true,read.branches,true);
+  assert.equal((await api.makeDiamondReceipt(onceAgain)).sha256,first.sha256);
+  const edited={...read.branches,"2:teras":{...read.branches["2:teras"],firstResult:"Yeni yerel taslak sonucu."}};
+  const newReview=api.inspectProjectDiamond(routeProject,approved,{...read.draft,portable:true},read.observations,true,edited,true);
+  assert.notEqual((await api.makeDiamondReceipt(newReview)).sha256,first.sha256);
+});
+
+test("reopening refuses mismatched delivery, invented mapping, identity, invisible text and malformed records",async t=>{
+  const api=await boot(t);
+  const old=api.inspectProjectDiamond(routeProject,approved,diamondDraft,diamondObservations,true,diamondBranches,true);
+  const encode=data=>new TextEncoder().encode(JSON.stringify(data)).buffer;
+  const read=(bytes,workspace=approved)=>api.readProjectDiamondDraft(bytes,routeProject,workspace);
+  const altered=(edit)=>{
+    const data=structuredClone(old.plan);
+    edit(data);
+    return encode(data);
+  };
+  assert.throws(()=>read(encode(old.plan),"e".repeat(64)),/açık Godot teslimine ait/);
+  assert.throws(()=>read(altered(data=>data.surum=6)),/sürüm 7/);
+  for(const changed of [
+    data=>data.yol.secimler.reverse(),
+    data=>data.oyuncu.paket=2,
+    data=>data.oyuncu.tasima=false,
+    data=>data.baglantilar[0].kimlik="baska-yol",
+    data=>data.ipuclari.reverse(),
+  ]) assert.throws(()=>read(altered(changed)),/kesin oyuncu ve geçit bağlantılarını/);
+  assert.throws(()=>read(altered(data=>data.ipuclari[1].karar.soru+="\u202e")),/görünür/);
+  assert.throws(()=>read(altered(data=>data.ipuclari[1].mekan=data.ipuclari[2].mekan)),/birden fazla/);
+  assert.throws(()=>read(altered(data=>data.baglantilar[0].cikis.x_cm=1.5)),/tam sayı/);
+  assert.throws(()=>read(altered(data=>data.ipuclari[0].karar.beklenmeyen=true)),/beklenmeyen alan/);
+  assert.throws(()=>read(new ArrayBuffer(32769)),/sınır/);
 });

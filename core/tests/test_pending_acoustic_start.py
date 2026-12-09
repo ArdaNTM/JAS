@@ -69,6 +69,12 @@ async def open_voice(client, session_id, *, confirmed=True):
     })
 
 
+async def send_quiet_frame(client, session_id):
+    return await client.post(URL + "/pcm", headers=HEADERS, json={
+        "session_id": session_id, "confirmed": True, **frame(0),
+    })
+
+
 @pytest.mark.parametrize("held_stage", ["local-catalog", "recognizer"])
 def test_retiring_exact_inflight_start_prevents_old_commit_and_unblocks_replacement(monkeypatch, held_stage):
     async def check():
@@ -120,6 +126,8 @@ def test_retiring_exact_inflight_start_prevents_old_commit_and_unblocks_replacem
             assert older.status_code == 409
             assert newer.status_code == 200 and newer.json()["acoustic_start_ready"] == 1
             assert manager.snapshot().session_id == "new"
+            assert capacity.reserved == warmer.started == []
+            assert (await send_quiet_frame(client, "new")).status_code == 200
             assert capacity.reserved == warmer.started == ["new"]
             assert warmer.canceled == []
             assert (await client.delete(URL + "/old", headers=HEADERS)).status_code == 404
@@ -165,7 +173,9 @@ def test_two_retired_starts_remain_bounded_until_native_setup_returns(monkeypatc
             assert recognition.calls == 1, "an already revoked queued start must never ask native setup again"
             assert manager.snapshot().state == "idle" and not capacity.reserved
             genuine = await open_voice(client, "third")
-            assert genuine.status_code == 200 and capacity.reserved == ["third"]
+            assert genuine.status_code == 200 and capacity.reserved == []
+            assert (await send_quiet_frame(client, "third")).status_code == 200
+            assert capacity.reserved == ["third"]
             assert (await client.delete(URL + "/second", headers=HEADERS)).status_code == 404
             assert manager.snapshot().session_id == "third"
             assert (await client.delete(URL + "/third", headers=HEADERS)).status_code == 200
@@ -303,6 +313,8 @@ def test_disconnected_tcp_starter_cannot_publish_or_keep_next_tab_closed(monkeyp
                 await asyncio.wait_for(original_ended.wait(), 2)
                 assert opened.status_code == 200 and opened.json()["acoustic_start_ready"] == 1
                 assert manager.snapshot().session_id == "new-tab"
+                assert warmer.started == capacity.reserved == []
+                assert (await send_quiet_frame(client, "new-tab")).status_code == 200
                 assert warmer.started == capacity.reserved == ["new-tab"]
                 assert [sid for event, sid in streamed_events if event == "SpeechSessionStarted"] == ["new-tab"]
                 assert (await client.delete(URL + "/closed-tab", headers=HEADERS)).status_code == 404
@@ -405,9 +417,101 @@ def test_retired_stock_catalog_connections_close_before_next_start(monkeypatch, 
                 replacement = await open_voice(client, "verified-next")
                 assert replacement.status_code == 200 and replacement.json()["acoustic_start_ready"] == 1
                 assert calls == [0, 1, 2]
+                assert not warmer.started
+                assert (await send_quiet_frame(client, "verified-next")).status_code == 200
                 assert warmer.started == ["verified-next"]
                 assert (await client.delete(URL + "/verified-next", headers=HEADERS)).status_code == 200
             finally:
                 release.set()
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize("lane", ["single", "batch"])
+def test_only_first_confirmed_delivered_pcm_activates_headroom_and_optional_warm(monkeypatch, lane):
+    async def check():
+        recognition = Recognizer()
+        app = make_app(monkeypatch, recognition)
+        manager = app.state.speech_session_manager
+        app.state.live_voice_warmup = warmer = TracedWarmup()
+        app.state.assistant_stream_gate = capacity = TracedCapacity()
+        async with _serve(app) as base, httpx.AsyncClient(base_url=base, trust_env=False, timeout=4) as client:
+            assert (await open_voice(client, "old")).status_code == 200
+            assert warmer.started == capacity.reserved == [], "an undelivered capture must not start optional work"
+            one = await capacity.acquire(voice=False)
+            two = await asyncio.wait_for(capacity.acquire(voice=False), 1)
+            two.release()
+            one.release()
+            assert (await client.delete(URL + "/old", headers=HEADERS)).status_code == 200
+            assert (await open_voice(client, "active")).status_code == 200
+            invalid = await client.post(URL + "/pcm-batch", headers=HEADERS,
+                                        json=packet(frame(.125), frame(float("nan")), sid="active"))
+            assert invalid.status_code == 422
+            unknown = await client.post(URL + "/pcm", headers=HEADERS,
+                                        json={"session_id": "old", "confirmed": True, **frame(.125)})
+            assert unknown.status_code == 404
+            discard = await client.post(URL + "/pcm", headers=HEADERS,
+                                        json={"session_id": "active", "confirmed": True, "discard": True})
+            assert discard.status_code == 200
+            unconfirmed = await client.post(URL + "/pcm", headers=HEADERS,
+                                          json={"session_id": "active", "confirmed": False, **frame(.125)})
+            assert unconfirmed.status_code == 200
+            assert (await client.post(URL + "/pcm", headers=HEADERS,
+                                      json={"session_id": "active", "confirmed": "true", **frame(.125)})).status_code == 422
+            assert warmer.started == capacity.reserved == []
+            before = len(recognition.seen)
+            # Stall the native decoder to distinguish a request offered from
+            # one accepted in the still-current, exact capture.
+            recognition.blocked = asyncio.Event()
+            if lane == "single":
+                tail = "/pcm"
+                data = {"session_id": "active", "confirmed": True, **frame(.125)}
+            else:
+                tail = "/pcm-batch"
+                data = packet(frame(.125), frame(.25), sid="active")
+            accepted = asyncio.create_task(client.post(URL + tail, headers=HEADERS, json=data))
+            try:
+                await asyncio.wait_for(recognition.started.wait(), 1)
+                assert warmer.started == capacity.reserved == []
+            finally:
+                recognition.blocked.set()
+                sent = await accepted
+            assert sent.status_code == 200
+            assert warmer.started == capacity.reserved == ["active"]
+            assert len(recognition.seen) == before + (1 if lane == "single" else 2)
+            extras = await client.post(URL + tail, headers=HEADERS, json=data)
+            assert extras.status_code == 200
+            assert warmer.started == capacity.reserved == ["active"]
+            assert (await client.delete(URL + "/active", headers=HEADERS)).status_code == 200
+            assert manager.snapshot().state == "idle"
+            assert capacity._acoustic_session is None
+
+    asyncio.run(check())
+
+
+def test_first_confirmed_packet_does_not_preempt_occupied_live_lane(monkeypatch):
+    from types import SimpleNamespace
+
+    async def check():
+        app = make_app(monkeypatch, Recognizer())
+        app.state.live_voice_warmup = warmer = TracedWarmup()
+        app.state.assistant_stream_gate = capacity = TracedCapacity()
+        app.state.live_voice_turns = active = SimpleNamespace(occupied=True)
+        async with _serve(app) as base, httpx.AsyncClient(base_url=base, trust_env=False, timeout=4) as client:
+            assert (await open_voice(client, "occupied")).status_code == 200
+            assert (await send_quiet_frame(client, "occupied")).status_code == 200
+            assert capacity.reserved == ["occupied"]
+            assert warmer.started == []
+            # Later PCM can keep its own headroom, not revive a preparation
+            # that already yielded to an actively served turn.
+            active.occupied = False
+            assert (await send_quiet_frame(client, "occupied")).status_code == 200
+            assert capacity.reserved == ["occupied"]
+            assert warmer.started == []
+            assert (await client.delete(URL + "/occupied", headers=HEADERS)).status_code == 200
+            assert (await open_voice(client, "fresh")).status_code == 200
+            assert (await send_quiet_frame(client, "fresh")).status_code == 200
+            assert warmer.started == ["fresh"]
+            assert (await client.delete(URL + "/fresh", headers=HEADERS)).status_code == 200
 
     asyncio.run(check())

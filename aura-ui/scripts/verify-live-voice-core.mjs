@@ -10,14 +10,16 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 const args = process.argv.slice(2);
-assert.ok(args.length === 0 || args.length === 2 && ["--deferred-diagnostics", "--input-startup", "--input-abandonment", "--catalog-cancel"].includes(args[0]) && ["390", "1280"].includes(args[1]),
-  "Usage: verify-live-voice-core.mjs [--deferred-diagnostics|--input-startup|--input-abandonment|--catalog-cancel <390|1280>]");
+assert.ok(args.length === 0 || args.length === 2 && ["--deferred-diagnostics", "--input-startup", "--input-abandonment", "--catalog-cancel", "--capture-warm"].includes(args[0]) && ["390", "1280"].includes(args[1]),
+  "Usage: verify-live-voice-core.mjs [--deferred-diagnostics|--input-startup|--input-abandonment|--catalog-cancel|--capture-warm <390|1280>]");
 const viewport = args[1];
 const abandonment = args[0] === "--input-abandonment";
 const catalogCancel = args[0] === "--catalog-cancel";
+const captureWarm = args[0] === "--capture-warm";
 const browserCase = args[0] === "--input-startup" ? "acoustic-input-startup.mjs"
   : abandonment ? "acoustic-input-abandonment.mjs"
   : catalogCancel ? "acoustic-catalog-cancel.mjs"
+  : captureWarm ? "acoustic-confirmed-capture-warm.mjs"
   : viewport ? "acoustic-and-deferred-diagnostics.mjs" : "verified-voice-core.mjs";
 const ui = fileURLToPath(new URL("../", import.meta.url));
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -69,7 +71,8 @@ try {
     { cwd: scratch, env: { ...shared, PYTHONPATH: resolve(root, "core/src"),
       ...(viewport ? { AURA_BROWSER_TEST_STABLE_CATALOG: "1" } : {}),
       ...(abandonment ? { AURA_BROWSER_TEST_ABANDONED_TAB: "1" } : {}),
-      ...(catalogCancel ? { AURA_BROWSER_TEST_CATALOG_CANCEL: "1" } : {}) }, stdio: ["ignore", "pipe", "inherit"] });
+      ...(catalogCancel ? { AURA_BROWSER_TEST_CATALOG_CANCEL: "1" } : {}),
+      ...(captureWarm ? { AURA_BROWSER_TEST_CAPTURE_WARM: "1" } : {}) }, stdio: ["ignore", "pipe", "inherit"] });
   const reader = createInterface({ input: suite.process.stdout, crlfDelay: Infinity });
   let readinessDeadline;
   let corePort;
