@@ -263,12 +263,16 @@ try {
     await local.getByRole("button",{name:"Bu ekrandaki üretim seçimini bırak",exact:true}).click();
     await prepare.click();await previousKey.fill(token);await reattach.click();
     await awaiting.getByRole("status").getByText("Bu tek kullanımlık onay tüketildi.",{exact:true}).waitFor();
-    const rejectedReply=page.waitForResponse(response=>new URL(response.url()).pathname===api+"/makbuz");
+    const rejectedAttempt=writes.length;
     await receiptButton.click();
-    const rejection=await rejectedReply;
+    // Assert the user's actual visible outcome first. In simultaneous
+    // isolated Chromium verifiers the response event waiter may miss a
+    // delivered refusal even though the app renders it.
+    await local.getByRole("alert").getByText(/doğrulanmış bir yerel makbuz yok/u).waitFor();
+    assert.deepEqual(writes.slice(rejectedAttempt),[{path:api+"/makbuz",body:selected}]);
+    const rejection=await request("/makbuz",selected);
     assert.ok([404,409].includes(rejection.status()));
     assert.ok(!("makbuz" in await rejection.json()));
-    await local.getByRole("alert").waitFor();
     assert.equal(await result.count(),0);
     assert.equal(await execute.isDisabled(),true);
     assert.deepEqual((await observe()).packages,damaged.packages,"rejected readback does not repair or rewrite the damaged package");
