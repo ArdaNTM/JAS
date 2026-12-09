@@ -60,6 +60,7 @@ REQUIRED_LOCAL_STORY_SOURCES = tuple(
         "character_wardrobe_blender.py", "story_costume_plan.py",
         "story_environment_architecture.py", "story_environment_biome.py",
         "story_environment_detail.py", "story_environment_lighting.py",
+        "story_role_scene_witness.py",
         "story_garden_plan.py", "story_motion_plan.py", "story_motion_deck.py",
         "story_motion_deck_blender.py", "story_narrative_review.py",
         "story_narrative_ollama.py", "story_cast_project.py", "story_role_proposal.py", "story_role_adoption.py", "story_project_godot.py", "story_project_receipt.py",
