@@ -45,7 +45,7 @@ try {
     const errors=[],outside=[],writes=[];
     const options=width===390?undefined:chosenOptions;
     const configured=options??optionRows.map(row=>row[0]);
-    let acknowledgedProduction=null,browserReceipt=null,dropProductionReply=width===390;
+    let acknowledgedProduction=null,browserReceipt=null,echoedSelection=null;
     const page=await context.newPage();
     page.setDefaultTimeout(7500);
     page.on("pageerror",error=>errors.push(error.message));
@@ -53,12 +53,20 @@ try {
       const request=route.request(),url=new URL(request.url());
       if(url.origin!==origin.origin){outside.push(url.hostname);return route.abort();}
       if(!["GET","HEAD"].includes(request.method()))writes.push({path:url.pathname,body:request.postDataJSON()});
-      if(dropProductionReply&&url.pathname===api+"/uret"){
-        dropProductionReply=false;
+      // Collect these bodies from actual Core before delivering them to
+      // Chromium. Focusing the new panel can evict a CDP response body.
+      if(url.pathname===api+"/incele"){
+        return route.fetch({timeout:15_000}).then(async response=>{
+          assert.equal(response.status(),202);
+          echoedSelection=(await response.json()).inceleme;
+          return route.fulfill({response});
+        });
+      }
+      if(url.pathname===api+"/uret"){
         return route.fetch({timeout:60_000}).then(async acknowledged=>{
           assert.equal(acknowledged.status(),200);
           acknowledgedProduction=await acknowledged.json();
-          return route.abort("connectionreset");
+          return width===390?route.abort("connectionreset"):route.fulfill({response:acknowledged});
         });
       }
       if(url.pathname===api+"/makbuz"){
@@ -133,14 +141,11 @@ try {
     assert.deepEqual(writes,[]);
     assert.deepEqual((await observe()).outputs,previous.outputs);
 
-    const firstReview=page.waitForResponse(response=>new URL(response.url()).pathname===api+"/incele");
     await review.click();
-    const reviewedSelection=await firstReview;
-    assert.equal(reviewedSelection.status(),202);
-    const echoedSelection=(await reviewedSelection.json()).inceleme;
-    exactOptions(echoedSelection,"secenekler",options);
     const awaiting=local.getByRole("region",{name:"Yerel üretim onay durumu",exact:true});
     await awaiting.waitFor();
+    assert.ok(echoedSelection,"exact reviewed selection was captured at the real response");
+    exactOptions(echoedSelection,"secenekler",options);
     const token=await awaiting.getByText("İnceleme kimliği",{exact:true}).locator("xpath=following-sibling::dd[1]/code").textContent();
     assert.match(token,/^[a-zA-Z0-9-]+$/u);
     assert.equal(writes.length,1);
@@ -244,16 +249,13 @@ try {
     assert.equal(await execute.isDisabled(),true);
     assert.equal(await confirm.isChecked(),false,"restoring a grant never restores a pre-edit intent");
     await confirm.check();
-    const seenResponse=width===1280?page.waitForResponse(response=>new URL(response.url()).pathname===api+"/uret"):null;
     await execute.click();
     const result=local.getByRole("region",{name:"Doğrulanan yerel üretim makbuzu",exact:true});
     const receiptButton=local.getByRole("button",{name:"Var olan yerel makbuzu doğrula",exact:true});
     const digest=result.getByText("Paket bildirimi izi",{exact:true}).locator("xpath=following-sibling::dd[1]/code");
-    if(seenResponse){
-      const response=await seenResponse;
-      assert.equal(response.status(),200);
-      acknowledgedProduction=await response.json();
+    if(width===1280){
       await result.waitFor({timeout:60_000});
+      assert.ok(acknowledgedProduction?.makbuz);
       assert.equal(await result.evaluate(el=>document.activeElement===el),true);
       assert.equal(await digest.textContent(),acknowledgedProduction.makbuz.manifest_sha256);
     }else{
