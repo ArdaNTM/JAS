@@ -2092,6 +2092,9 @@ def create_api(
             request.live_voice
             and http_request.headers.get("x-aura-voice-terminal") == "1"
         )
+        acoustic_terminal_write = (
+            committed_voice_terminal and http_request.headers.get("x-aura-voice-terminal-write") == "1"
+        )
 
         async def response_stream():
             iterator = None
@@ -2144,9 +2147,10 @@ def create_api(
                     release_slot = await take_slot(voice=False)
                 responder = local_conversation if request.conversation_only else application
                 if turn is not None:
+                    terminal_options = {"frame_terminal": True} if acoustic_terminal_write else {}
                     async_iterator = responder.infer_stream_async(
-                        prepared, reviewed_voice_profile=True, client=reviewed_http,
-                    ) if voice_model_profile is not None else responder.infer_stream_async(prepared)
+                        prepared, reviewed_voice_profile=True, client=reviewed_http, **terminal_options,
+                    ) if voice_model_profile is not None else responder.infer_stream_async(prepared, **terminal_options)
                 else:
                     iterator = responder.infer_stream(prepared)
                 while True:
@@ -2168,18 +2172,27 @@ def create_api(
                     if item is None:
                         break
                     fragment = item.get("delta", "")
+                    terminal = item.get("done") is True
+                    finish_reason = item.get("finish_reason", "stop")
+                    atomic = terminal and turn is not None and acoustic_terminal_write
+                    if atomic and finish_reason not in ("stop", "length"):
+                        # Reject malformed commitments before emitting any
+                        # text bundled inside that same terminal event.
+                        raise BackendInvalidResponseError("Unexpected live voice finish reason")
+                    delta_line = ""
                     if isinstance(fragment, str) and fragment:
                         total += len(fragment)
                         if total > 24000:
                             raise ValueError("Inference response exceeded stream budget")
                         if turn is not None:
                             turn.visible_text(fragment)
-                        yield json.dumps({"delta": fragment}, ensure_ascii=False) + "\n"
-                    if item.get("done") is True:
+                        delta_line = json.dumps({"delta": fragment}, ensure_ascii=False) + "\n"
+                        if not atomic:
+                            yield delta_line
+                    if terminal:
                         completed = True
                         if turn is not None and turn.first_text_at is None:
                             raise BackendInvalidResponseError("Live voice provider returned no visible text")
-                        finish_reason = item.get("finish_reason", "stop")
                         if turn is not None:
                             if committed_voice_terminal and finish_reason not in ("stop", "length"):
                                 raise BackendInvalidResponseError("Unexpected live voice finish reason")
@@ -2187,12 +2200,15 @@ def create_api(
                             timing = item.get("_ollama_stage_timing")
                             if isinstance(timing, OllamaStageTiming):
                                 turn.ollama_timing = timing
-                        yield json.dumps({
+                        terminal_line = json.dumps({
                             "done": True,
                             "finish_reason": finish_reason,
                             "model": prepared.model,
                             **({"voice_terminal": 1} if turn is not None and committed_voice_terminal else {}),
                         }) + "\n"
+                        # Two ordinary NDJSON rows, one ASGI write. A complete
+                        # provider event never needs a second downstream turn.
+                        yield (delta_line if atomic else "") + terminal_line
                         break
                 if not completed:
                     raise ValueError("Inference stream did not complete")

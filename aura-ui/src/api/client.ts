@@ -260,13 +260,15 @@ export async function streamAssistantResponse(
   history: Array<{ role: "user" | "assistant"; content: string }> = [],
   conversationOnly = false,
   liveVoice = false,
+  acousticTerminalWrite = false,
 ): Promise<{ model: string; finish_reason: string }> {
   const preserveVoiceLimit = liveVoice && conversationOnly;
   const response = await fetch(`${API_BASE}/api/assistant/respond/stream`, {
     method: "POST",
     credentials: "same-origin",
     headers: { Accept: "application/x-ndjson", "Content-Type": "application/json",
-      ...(preserveVoiceLimit ? { "X-AURA-Voice-Terminal": "1" } : {}) },
+      ...(preserveVoiceLimit ? { "X-AURA-Voice-Terminal": "1" } : {}),
+      ...(preserveVoiceLimit && acousticTerminalWrite ? { "X-AURA-Voice-Terminal-Write": "1" } : {}) },
     body: JSON.stringify({ message, research_output: researchOutput ?? null, history, ...(conversationOnly ? { conversation_only: true, ...(liveVoice ? { live_voice: true } : {}) } : {}) }),
     signal,
   });

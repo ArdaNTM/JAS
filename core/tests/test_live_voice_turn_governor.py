@@ -77,6 +77,16 @@ class StubProvider:
                     terminal = b'{"done":true,"done_reason":"length","load_duration":77000000}'
                 yield terminal + b"\n"
                 return
+            elif mode in ("Atomik ad", "Atomik bozuk bitiş", "Atomik kapanmayan düşünce"):
+                text = "Misket<think>yalnız sentetik" if mode == "Atomik kapanmayan düşünce" else "Misket"
+                yield (json.dumps({"message":{"content":text}, "done":True,
+                                   "done_reason":"load" if mode == "Atomik bozuk bitiş" else "stop"}) + "\n").encode()
+                return
+            elif mode == "Artımlı atomik seçenek":
+                yield self.line("Vaktim var.")
+                await self.release.wait()
+                yield self.line(done=True)
+                return
             elif mode in ("Açık bağlantı", "Bilinmeyen bitiş"):
                 yield self.line("Evet.")
                 if mode == "Bilinmeyen bitiş":
@@ -115,14 +125,24 @@ def request_body(text, *, live=True):
     return {"message": text, "conversation_only": True, **({"live_voice": True} if live else {})}
 
 
-async def fixture(stack, provider, *, limits=DEFAULT):
+async def fixture(stack, provider, *, limits=DEFAULT, writes=None):
     local = await stack.enter_async_context(_serve(provider.api))
     app = create_api(RuntimeConfig(runtime="ollama", model="fixture"), backend_config=BackendConfig(endpoint=local))
     app.state.live_voice_turns = LiveVoiceTurnGovernor(limits)
     app.state.http_bearer_token = "t" * 40
     app.state.http_principal_id = "local_owner"
     app.include_router(speech_api.router)
-    base = await stack.enter_async_context(_serve(app))
+
+    async def record_writes(scope, receive, send):
+        async def record(message):
+            if (message["type"] == "http.response.body" and message.get("body")
+                    and scope.get("path") == STREAM):
+                writes.append(message["body"])
+            await send(message)
+
+        await app(scope, receive, record)
+
+    base = await stack.enter_async_context(_serve(app if writes is None else record_writes))
     client = await stack.enter_async_context(httpx.AsyncClient(base_url=base, trust_env=False, timeout=4))
     return client
 
@@ -435,6 +455,88 @@ def test_negotiated_native_terminal_honors_scope_and_releases_provider_after_rea
                     assert terminal["error"] == expected and "voice_terminal" not in terminal
 
     asyncio.run(verify())
+
+
+def test_atomic_terminal_requires_both_negotiated_headers_and_delivers_same_two_rows(monkeypatch):
+    monkeypatch.setenv("AURA_CHAT_MEMORY_ENABLED", "0")
+
+    async def scenario():
+        provider = StubProvider()
+        writes = []
+        async with AsyncExitStack() as stack:
+            client = await fixture(stack, provider, writes=writes)
+            # Actual auth+loopback broker; observe ASGI writes before TCP is
+            # free to merge/split packets irrespective of these boundaries.
+            for live, commit, writer, expected_count in [
+                (True, True, True, 1),
+                (True, True, False, 2),
+                (True, False, True, 2),
+                (False, True, True, 2),
+            ]:
+                headers = dict(HEADERS)
+                if commit:
+                    headers["X-AURA-Voice-Terminal"] = "1"
+                if writer:
+                    headers["X-AURA-Voice-Terminal-Write"] = "1"
+                writes.clear()
+                response = await client.post(STREAM, headers=headers, json=request_body("Atomik ad", live=live))
+                assert response.status_code == 200 and len(writes) == expected_count
+                terminal = {"done":True, "finish_reason":"stop", "model":"fixture"}
+                if live and commit:
+                    terminal["voice_terminal"] = 1
+                expected = [{"delta":"Misket"}, terminal]
+                assert [json.loads(row) for row in response.text.splitlines()] == expected
+                assert [json.loads(row) for write in writes for row in write.splitlines()] == expected
+
+    asyncio.run(scenario())
+
+
+def test_atomic_invalid_provider_terminal_never_exposes_its_bundled_text_or_first_text_sample(monkeypatch):
+    monkeypatch.setenv("AURA_CHAT_MEMORY_ENABLED", "0")
+
+    async def scenario():
+        provider = StubProvider()
+        writes = []
+        headers = dict(HEADERS, **{"X-AURA-Voice-Terminal":"1", "X-AURA-Voice-Terminal-Write":"1"})
+        async with AsyncExitStack() as stack:
+            client = await fixture(stack, provider, writes=writes)
+            for mode in ("Atomik bozuk bitiş", "Atomik kapanmayan düşünce"):
+                writes.clear()
+                error = await client.post(STREAM, headers=headers, json=request_body(mode))
+                assert error.status_code == 200 and len(writes) == 1
+                reply = [json.loads(row) for row in error.text.splitlines()]
+                assert len(reply) == 1 and reply[0]["error"] == "invalid_model_stream"
+                assert "Misket" not in error.text and "sentetik" not in error.text and b"voice_terminal" not in writes[0]
+            failed = await wait_stats(client, lambda sample: not sample["active"])
+            assert failed["provider_to_visible_text"]["samples"] == 0
+            assert failed["outcomes"]["provider_error"] == 2
+
+    asyncio.run(scenario())
+
+
+def test_atomic_writer_does_not_buffer_an_incremental_turn_while_provider_is_open(monkeypatch):
+    monkeypatch.setenv("AURA_CHAT_MEMORY_ENABLED", "0")
+
+    async def scenario():
+        provider = StubProvider()
+        writes = []
+        headers = dict(HEADERS, **{"X-AURA-Voice-Terminal":"1", "X-AURA-Voice-Terminal-Write":"1"})
+        async with AsyncExitStack() as stack:
+            client = await fixture(stack, provider, writes=writes)
+            async with client.stream("POST", STREAM, headers=headers,
+                                     json=request_body("Artımlı atomik seçenek")) as stream:
+                lines = stream.aiter_lines()
+                try:
+                    first = await asyncio.wait_for(anext(lines), .6)
+                    assert json.loads(first) == {"delta": "Vaktim var."}
+                    assert len(writes) == 1 and not provider.release.is_set()
+                    provider.release.set()
+                    assert json.loads(await anext(lines))["voice_terminal"] == 1
+                    assert len(writes) == 2
+                finally:
+                    provider.release.set()
+
+    asyncio.run(scenario())
 
 
 @pytest.mark.parametrize("spec", ["2.0", "2.4"])

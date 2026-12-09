@@ -215,6 +215,7 @@ class AdapterBackend(InferenceBackend):
 
     async def infer_stream_async(
         self, request: InferenceRequest, *, reviewed_voice_profile: bool = False, client: AsyncClient | None = None,
+        frame_terminal: bool = False,
     ):
         """Cancellable native HTTP path for the configured local voice provider."""
         payload = self._build_payload(request)
@@ -234,17 +235,28 @@ class AdapterBackend(InferenceBackend):
         answer = _LiveVoiceAnswer()
         async with aclosing(stream):
             async for event in stream:
+                terminal = event.get("done") is True
+                committed_text = ""
                 for visible in self._visible_stream_events(event):
                     if visible.get("done") is True:
-                        if tail := answer.complete():
+                        # Keep content and completion from this same provider
+                        # row together. No additional read or lookahead.
+                        tail = answer.complete()
+                        if frame_terminal:
+                            if final_text := committed_text + tail:
+                                visible["delta"] = final_text
+                        elif tail:
                             yield {"delta": tail}
                         timing = OllamaStageTiming.from_terminal(event)
                         if timing != OllamaStageTiming(None, None, None):
                             visible["_ollama_stage_timing"] = timing
                         yield visible
                     elif fragment := answer.receive(visible["delta"]):
-                        yield {"delta": fragment}
-                if event.get("done") is True:
+                        if frame_terminal and terminal:
+                            committed_text = fragment
+                        else:
+                            yield {"delta": fragment}
+                if terminal:
                     return
         raise BackendInvalidResponseError("Inference stream ended before completion")
 

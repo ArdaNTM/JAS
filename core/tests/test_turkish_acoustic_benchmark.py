@@ -514,6 +514,9 @@ def test_exact_selector_preserves_short_final_and_defers_ambiguous_open_stream_p
         formatted = "*Memnuniyetle yardımcı olurum.* Sonraki açıklama hazır."
         assert acoustic(formatted) == ""
         assert acoustic(formatted, done=True) == "Memnuniyetle yardımcı olurum."
+        assert acoustic("Hayır\r\n\r") == ""
+        assert acoustic("Hayır\r\n\r\n") == "Hayır"
+        assert acoustic("Hayır ama\n\n") == ""
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Exact browser speech selector requires local Node")

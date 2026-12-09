@@ -47,10 +47,10 @@
 .crest-profile-actions { bottom:-1px; border-top:1px solid #456677; justify-content:flex-end; }
 /* Availability needs a shape cue too; a disabled action is focusable so it
    can be understood without losing the workshop's keyboard position. */
-#root .astral-dashboard .crest-appearance :is(.crest-profile-actions,.crest-motion-demo-controls) .astral-pill[aria-disabled=true] {
+#root .astral-dashboard .crest-appearance :is(.crest-profile-actions,.crest-motion-demo) .astral-pill[aria-disabled=true] {
   color:#bcd3de; border-style:dashed; cursor:default;
 }
-#root .astral-dashboard .crest-appearance :is(.crest-profile-actions,.crest-motion-demo-controls) .astral-pill[aria-disabled=true]:hover {
+#root .astral-dashboard .crest-appearance :is(.crest-profile-actions,.crest-motion-demo) .astral-pill[aria-disabled=true]:hover {
   box-shadow:none; border-color:#536a7b;
 }
 /* Ink and fill change together; animating the fill alone would make the
@@ -115,16 +115,16 @@
   .crest-appearance-help,.astral-nucleus .crest-profile-option small,.astral-nucleus .crest-appearance .crest-profile-applied,
   .astral-nucleus .crest-appearance .crest-preview-description > span { color:CanvasText; }
   .astral-core .crest-label { color:CanvasText; background:Canvas; border-color:CanvasText; }
-  #root .astral-dashboard .crest-appearance :is(.crest-profile-actions,.crest-motion-demo-controls) .astral-pill[aria-disabled=true] {
+  #root .astral-dashboard .crest-appearance :is(.crest-profile-actions,.crest-motion-demo) .astral-pill[aria-disabled=true] {
     forced-color-adjust:none; color:GrayText; background:ButtonFace; border-color:GrayText;
   }
-  #root .astral-dashboard .crest-appearance :is(.crest-profile-actions,.crest-motion-demo-controls) .astral-pill[aria-disabled=true]:hover {
+  #root .astral-dashboard .crest-appearance :is(.crest-profile-actions,.crest-motion-demo) .astral-pill[aria-disabled=true]:hover {
     border-color:GrayText;
   }
-  #root .astral-dashboard .crest-profile-apply[aria-disabled=false] {
+  #root .astral-dashboard :is(.crest-profile-apply,.crest-motion-demo-play,.crest-motion-demo-controls .astral-pill)[aria-disabled=false] {
     forced-color-adjust:none; color:ButtonText; background:ButtonFace; border-color:ButtonText;
   }
-  #root .astral-dashboard .crest-appearance :is(.crest-profile-actions,.crest-motion-demo-controls) .astral-pill:focus-visible {
+  #root .astral-dashboard .crest-appearance :is(.crest-profile-actions,.crest-motion-demo) .astral-pill:focus-visible {
     outline-color:Highlight;
   }
 }
@@ -144,9 +144,10 @@
   border-color:#a1e5ef; background:#0b2836;
 }
 .crest-motion-demo {
-  display:grid; grid-template-columns:minmax(64px,110px) minmax(0,1fr); align-items:center;
+  display:grid; grid-template-columns:minmax(64px,110px) minmax(0,1fr); align-items:start;
   gap:6px; border:1px solid #536a7b; background:#05121c; padding:6px; border-radius:10px;
 }
+.crest-motion-demo-instrument { display:grid; gap:4px; min-inline-size:0; }
 .crest-motion-demo-frame {
   position:relative; isolation:isolate; display:grid; place-items:center;
   min-width:0; aspect-ratio:1; background:var(--crest-label-back,#05121c);
@@ -171,10 +172,14 @@
 .astral-nucleus .crest-motion-demo-details span,.crest-motion-demo-details p,
 .crest-motion-demo-announcement { color:#bcd3de; font-size:var(--crest-workshop-small,.6875rem); letter-spacing:normal; margin:0; }
 .crest-motion-demo-controls {
-  grid-column:1/-1; display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(min(6.25rem,100%),1fr)); gap:4px;
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px;
 }
-#root .astral-dashboard .crest-motion-demo-controls .astral-pill {
+.crest-motion-demo-controls .astral-pill { display:grid; place-items:center; }
+.crest-motion-demo-controls svg {
+  inline-size:18px; block-size:18px; fill:none; stroke:currentColor; stroke-width:1.75;
+  stroke-linecap:round; stroke-linejoin:round;
+}
+#root .astral-dashboard .crest-motion-demo :is(.crest-motion-demo-controls .astral-pill,.crest-motion-demo-play) {
   min-width:0; padding:5px; font-size:var(--crest-workshop-small,.6875rem);
 }
 .crest-motion-demo-announcement { grid-column:1/-1; }
@@ -191,7 +196,8 @@
 @container crest-workspace (max-width: 13rem) {
   .crest-preview,.crest-motion-demo { grid-template-columns:minmax(0,1fr); }
   .crest-preview-plate { inline-size:min(100%,134px); justify-self:center; }
-  .crest-motion-demo-frame { inline-size:min(100%,110px); justify-self:center; }
+  .crest-motion-demo-instrument { inline-size:min(100%,134px); justify-self:center; }
+  .crest-motion-demo-frame { inline-size:min(100%,76px); justify-self:center; }
   .crest-profile-option { grid-template-columns:18px minmax(0,1fr); }
   .crest-profile-option .crest-profile-applied { grid-column:2; justify-self:start; }
 }
