@@ -154,6 +154,8 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
     craft=recipe if recipe and "sac_dokusu" in recipe else None
     if craft:
         from character_haircraft_blender import MATERIAL_PROFILES, haircraft, sculpt_scalp
+    if face_craft:
+        from character_ear_craft import ear_hair_clearance
     hair_rows = []
     for row in range(10):
         f = row/9
@@ -178,6 +180,7 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
             swept = side * math.sin(math.pi*f/2)
             p=(swept+.064*breadth*r*math.cos(t),.058*depth*r*math.sin(t),edge+(crown-edge)*math.sin(latitude))
             if craft:p=sculpt_scalp(f,t,edge,crown,side,r,breadth,depth,craft)
+            if face_craft:p=ear_hair_clearance(p,ears)
             ring.append(metre(*p))
         hair_rows.append(ring)
     hair_obj = make_mesh("Saç · şekillendirilmiş katman", *hair_shell(hair_rows,height), collection, rig, hair, part="hair")
@@ -209,7 +212,10 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
         obj["aura_face_side"]=side
         return obj
     details=Details(part_mesh,anatomy_sphere,metre,fitted_front(rows,height,z0),material,skin,hair,profile,traits,recipe,dialogue,asset_id if iris_craft else None,eye_gaze,brow_expression,lid_expression)
-    details.add(breadth,eye_spacing,ears)
+    details.add(breadth,eye_spacing,ears,ear_craft=face_craft)
+    if face_craft:
+        from character_ear_craft import PROFILE, TAG
+        rig[TAG]=PROFILE
     linked_neck(height,skin,part_mesh)
     rig["aura_portrait_topology"]="fitted-face-2"
     if iris_craft:rig["aura_iris_detail"]="radial-pigment-1"

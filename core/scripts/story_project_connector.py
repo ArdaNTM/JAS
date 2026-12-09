@@ -1,0 +1,249 @@
+"""One reviewed, original-workspace cross-package passage; no source writes."""
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+import hmac
+from pathlib import Path
+import re
+import shutil
+import tempfile
+
+from story_cast_project import encode, regular, sha
+from story_godot_export import decode, run_godot
+from story_project_receipt import (
+    ACTOR, DIGEST, MAX_ASSET, MAX_RECEIPT, PROVENANCE_NAME, verify_project_receipt,
+)
+from story_quest_passage_plan import DEPTH, ID, X
+from story_quest_route_plan import option_key, text
+from story_staging_plan import need, object_keys
+
+PLAN_BYTES=4096
+MAX_COPY_BYTES=95_000_000
+RUNNER=Path(__file__).with_name("story_project_connector_godot")
+KEYS={"surum","calisma_sha256","oyuncu","baglantilar"}
+ROOM_FIELDS={"paket","mekan","ad","x_cm","derinlik_cm"}
+RESOURCE_ATTR=re.compile(r'([a-z_]+)="([^"]+)"')
+SCENE_TYPES={"Node","Node3D","MeshInstance3D","Skeleton3D","AnimationPlayer","BoneAttachment3D",
+             "Camera3D","OmniLight3D","DirectionalLight3D","SpotLight3D","StaticBody3D","CollisionShape3D"}
+SCENE_RESOURCES={"Animation","AnimationLibrary","ArrayMesh","Skin","StandardMaterial3D","ORMMaterial3D",
+                 "Image","ImageTexture","BoxShape3D","ConvexPolygonShape3D","ConcavePolygonShape3D"}
+TRACK_TYPES={"position_3d","rotation_3d","scale_3d","blend_shape"}
+TRACK_TYPE=re.compile(r'^tracks/[0-9]+/type[ 	]*=[ 	]*"([a-z0-9_]+)"$')
+RESOURCE_REF=re.compile(r'(ExtResource|SubResource)\("([^"]+)"\)')
+
+
+
+@dataclass(frozen=True)
+class Connection:
+    plan_raw: bytes
+    plan_sha: str
+    delivery_sha: str
+    trusted: dict
+    files: tuple[str,...]
+    data: dict
+
+
+def digest_equal(a,b)->bool:
+    return type(a) is str and type(b) is str and bool(DIGEST.fullmatch(a)) and bool(
+        DIGEST.fullmatch(b)) and hmac.compare_digest(a,b)
+
+
+def approved_file(root:Path,files:dict,key:str)->bytes:
+    record=files.get(key)
+    need(type(record) is dict,"Seçilen varlık orijinal teslim makbuzunda kayıtlı değil.")
+    result=regular(root/key,MAX_ASSET)
+    need(len(result)==record["bayt"] and digest_equal(sha(result),record["sha256"]),
+         "Teslim varlığı kopyalanmadan önce değişti.")
+    return result
+
+
+def endpoint(value)->dict:
+    object_keys(value,ROOM_FIELDS,"Bağlantı ucu")
+    packet,room=value["paket"],value["mekan"]
+    need(type(packet) is int and 1<=packet<=9999 and type(room) is str and ACTOR.fullmatch(room),
+         "Geçit ucu onaylı paket sırası ve mekân kimliği taşımalı.")
+    x,d=value["x_cm"],value["derinlik_cm"]
+    need(type(x) is int and X[0]<=x<=X[1] and type(d) is int and DEPTH[0]<=d<=DEPTH[1],
+         "Geçit ucu x −198…198 ve derinlik 110…210 cm arasında tam sayı ister.")
+    return {"paket":packet,"mekan":room,"ad":text(value["ad"],64,"Bağlantı ucunun adı"),"x_cm":x,"derinlik_cm":d}
+
+
+def inspect_plan(raw:bytes,delivery_sha,metadata,provenance,reports)->dict:
+    try:
+        job=decode(raw)
+    except (UnicodeError,RecursionError) as error:
+        raise ValueError("Bağlantı planı desteklenen UTF-8 JSON biçiminde olmalı.") from error
+    object_keys(job,KEYS,"Paketler arası bağlantı planı")
+    need(type(job["surum"]) is int and job["surum"]==1 and digest_equal(job["calisma_sha256"],delivery_sha),
+         "Bağlantı planı seçilen orijinal Godot teslim makbuzuna ait değil.")
+    role=job["oyuncu"]
+    object_keys(role,{"paket","kimlik","tasima"},"Taşınabilir oyuncu")
+    actor_id=role["kimlik"]
+    need(type(role["paket"]) is int and type(actor_id) is str and ACTOR.fullmatch(actor_id) and role["tasima"] is True,
+         "Sahneler arasında aynı oyuncuyu taşımak için açık kimlik ve taşıma izni gerekli.")
+    links=job["baglantilar"]
+    need(type(links) is list and len(links)==1,"Bu yerel inceleme bir yönlü paket geçidi kabul eder.")
+    edge=links[0]
+    object_keys(edge,{"kimlik","cikis","varis"},"Paket geçidi")
+    key=edge["kimlik"]
+    need(type(key) is str and ID.fullmatch(key),"Bağlantı kimliği en çok 24 küçük Latin harfi/rakam/tire olmalı.")
+    departure,arrival=endpoint(edge["cikis"]),endpoint(edge["varis"])
+    need(departure["paket"]!=arrival["paket"] and role["paket"]==departure["paket"] and
+         option_key(departure["ad"])!=option_key(arrival["ad"]),
+         "Çıkış ve varış farklı, açıkça adlandırılmış paket dilimlerinden seçilmeli.")
+    need(digest_equal(reports.get("manifest_sha256"),metadata.get("manifest_sha256")),
+         "Gerçek Godot aktarım raporu seçilen teslimin proje kaydıyla eşleşmiyor.")
+    packages={row["sira"]:row for row in provenance["paketler"]}
+    room_rows={row["scene_id"]:row for row in metadata["locations"]}
+    engine_rows={row["scene_id"]:row for row in reports["locations"]}
+    actor_rows={row["id"]:row for row in metadata["characters"]}
+    actor_engines={row["id"]:row for row in reports["characters"]}
+    anchors={row["kimlik"]:row for row in provenance["mekan_dayanaklari"]}
+    checked=[]
+    for part in (departure,arrival):
+        ordinal,original=part["paket"],part["mekan"]
+        variant=f"p{ordinal:04d}-{original}"
+        batch=packages.get(ordinal,{})
+        room=room_rows.get(variant,{})
+        report=engine_rows.get(variant,{})
+        anchor=anchors.get(original,{})
+        cast=room.get("cast")
+        need(variant in batch.get("sahneler",[]) and room.get("id")==original
+             and room.get("project_package")==ordinal and ordinal in anchor.get("paketler",[])
+             and digest_equal(room.get("project_room_sha256"),anchor.get("dayanak_sha256"))
+             and type(cast) is list and cast and set(cast)<=set(batch.get("karakterler",[]))
+             and set(cast)<=set(anchor.get("karakterler",[]))
+             and report.get("cast_count")==len(cast)
+             and digest_equal(room.get("sha256"),report.get("source_sha256")),
+             "Mekân dilimi paket, kaynak dayanağı ve gerçek Godot içe aktarımıyla eşleşmiyor.")
+        checked.append({**part,"scene":variant,"cast":cast,"origin":[part["x_cm"]/100.,.16,part["derinlik_cm"]/100.]})
+    actor=actor_rows.get(actor_id,{})
+    need(actor_id in checked[0]["cast"] and actor_id not in checked[1]["cast"]
+         and actor.get("location")==departure["mekan"]
+         and digest_equal(actor.get("sha256"),actor_engines.get(actor_id,{}).get("source_sha256")),
+         "Seçilen oyuncu çıkış diliminin doğrulanmış kişisi olmalı; varışta yinelenemez.")
+    return {"surum":1,"profil":"ayri-paket-gecidi-1","calisma_sha256":delivery_sha,
+            "oyuncu":{"paket":role["paket"],"kimlik":actor_id,"tasima":True,"ad":text(actor["name"],80,"Oyuncu adı")},
+            "baglanti":{"kimlik":key,"cikis":checked[0],"varis":checked[1]}}
+
+
+def prepare(root:Path,delivery_sha:str,raw:bytes,onay:str|None=None)->Connection:
+    plan_sha=sha(raw)
+    if onay is not None:
+        need(digest_equal(plan_sha,onay),"Bağlantı planı onay izi dosyayla eşleşmiyor.")
+    need(1<=len(raw)<=PLAN_BYTES,"Bağlantı planı 4 KiB sınırını aşıyor.")
+    proof=verify_project_receipt(root,delivery_sha)
+    files=proof["dosyalar"]
+    metadata,provenance,reports=(decode(approved_file(root,files,part))
+        for part in ("aura-story.json",PROVENANCE_NAME,"godot-aktarim.json"))
+    data=inspect_plan(raw,delivery_sha,metadata,provenance,reports)
+    names=set()
+    for role in ("cikis","varis"):
+        part=data["baglanti"][role]
+        names.add(f"mekanlar/{part['scene']}.tscn")
+        names.update(f"karakterler/{actor}.tscn" for actor in part["cast"])
+    need(all(name in files for name in names) and sum(files[name]["bayt"] for name in names)<=MAX_COPY_BYTES,
+         "Seçilen geçidin bağımsız varlıkları eksik veya yerel 95 MB bütçesini aşıyor.")
+    return Connection(raw,plan_sha,delivery_sha,files,tuple(sorted(names)),data)
+
+
+def vetted_scene(raw:bytes,relative:str,names:set[str])->None:
+    scene=raw.decode("utf-8")
+    need(scene.startswith("[gd_scene "),"Yalnız yerel Godot metin sahneleri kullanılabilir.")
+    ext_paths=set()
+    ext_ids=set()
+    sub_ids=set()
+    existing=set()
+    for line in scene.splitlines():
+        stripped=line.strip()
+        if stripped.startswith(("[ext_resource ","[sub_resource ","[node ")):
+            attributes=dict(RESOURCE_ATTR.findall(stripped))
+            kind=attributes.get("type","")
+            if stripped.startswith("[node "):
+                need(not kind or kind in SCENE_TYPES,
+                     "Geçitte üretim sahnesi dışında çalışan düğüm kullanılamaz.")
+            else:
+                identifier=attributes.get("id","")
+                need(bool(identifier) and identifier not in existing,
+                     "Sahne kaynak kimliği boş veya tekrar edilmiş.")
+                existing.add(identifier)
+                if stripped.startswith("[ext_resource "):
+                    url=attributes.get("path","")
+                    need(relative.startswith("mekanlar/") and kind=="PackedScene"
+                         and url.startswith("res://karakterler/") and url[6:] in names and url not in ext_paths,
+                         "Mekân yalnız kendi onaylı yerel karakter sahnelerine başvurabilir.")
+                    ext_paths.add(url);ext_ids.add(identifier)
+                else:
+                    need(kind in SCENE_RESOURCES,"Geçit önizlemesi yalnız tanınan sabit sanat kaynaklarını açar.")
+                    sub_ids.add(identifier)
+        elif stripped.startswith("[connection") or re.match(r"^(?:script|autoplay)\s*=",stripped):
+            raise ValueError("Geçit önizlemesi sahne komutu, özel sinyal veya otomatik klip çalıştırmaz.")
+        elif stripped.startswith("tracks/") and "/type" in stripped.partition("=")[0]:
+            chosen=TRACK_TYPE.fullmatch(stripped)
+            need(chosen is not None and chosen.group(1) in TRACK_TYPES,
+                 "Geçit klipleri yalnız taşınabilir iskelet ve yüz şekli izleri taşıyabilir.")
+    for ref,identifier in RESOURCE_REF.findall(scene):
+        need(identifier in (ext_ids if ref=="ExtResource" else sub_ids),
+             "Sahnedeki bir kaynak onaylı sınırın dışında.")
+    expected={"res://"+file for file in names} if relative.startswith("mekanlar/") else set()
+    need(ext_paths==expected,"Mekânın gerçek yerel karakter bağımlılıkları onaylanan dilim kadrosuyla eşleşmiyor.")
+
+
+def export(root:Path,selection:Connection,target:Path,engine:str)->Path:
+    target=target.absolute()
+    need(not target.exists() and not target.is_symlink() and target.parent.is_dir(),
+         "Çıktı yeni bir klasör olmalı; kaynak teslim değiştirilmez.")
+    with tempfile.TemporaryDirectory(prefix=".aura-paket-gecidi-",dir=target.parent) as temp:
+        sandbox=Path(temp)
+        project=sandbox/"gecit";project.mkdir()
+        (project/"mekanlar").mkdir();(project/"karakterler").mkdir()
+        local_cast={f"mekanlar/{endpoint['scene']}.tscn":
+                    {f"karakterler/{actor}.tscn" for actor in endpoint["cast"]}
+                    for endpoint in selection.data["baglanti"].values() if type(endpoint) is dict}
+        for key in selection.files:
+            raw=approved_file(root,selection.trusted,key)
+            vetted_scene(raw,key,local_cast.get(key,set()))
+            (project/key).write_bytes(raw)
+        for file in ("project.godot","review.tscn","review.gd","verify.gd"):
+            shutil.copyfile(RUNNER/file,project/file)
+        (project/"gecit-onayli.json").write_bytes(selection.plan_raw)
+        (project/"gecit-inceleme.json").write_bytes(encode({**selection.data,"baglanti_sha256":selection.plan_sha,
+            "paket_dosyalar":{key:selection.trusted[key] for key in selection.files}}))
+        run_godot(engine,["res://verify.gd"],project,sandbox/"isolated")
+        need(not target.exists() and not target.is_symlink(),"Mevcut klasörün üzerine yazılmaz.")
+        project.rename(target)
+    return target
+
+
+def main():
+    parser=argparse.ArgumentParser(description="Onaylı iki paket dilimi arasındaki tek yerel geçidi incele.")
+    sub=parser.add_subparsers(dest="action",required=True)
+    for action in ("goster","uret"):
+        mode=sub.add_parser(action)
+        mode.add_argument("--calisma",type=Path,required=True)
+        mode.add_argument("--teslim-onayi",required=True)
+        mode.add_argument("--plan",type=Path,required=True)
+        if action=="uret":
+            mode.add_argument("--onay",required=True)
+            mode.add_argument("--cikti",type=Path,required=True)
+            mode.add_argument("--godot",default="godot")
+    args=parser.parse_args()
+    try:
+        raw=regular(args.plan,PLAN_BYTES)
+        selection=prepare(args.calisma,args.teslim_onayi,raw,getattr(args,"onay",None))
+        print(f"Bağlantı planı onay izi: {selection.plan_sha}")
+        if args.action=="goster":
+            print(encode(selection.data).decode().strip())
+        else:
+            engine=shutil.which(args.godot)
+            need(engine,"Kurulu yerel Godot bulunamadı; kurulum yapılmadı.")
+            location=export(args.calisma,selection,args.cikti,engine)
+            print(f"Ayrı geçit incelemesi doğrulandı: {location / 'project.godot'}")
+        print("Orijinal paketler değiştirilmedi; başka sahneler bağlanmadı.")
+    except (OSError,ValueError,TypeError,KeyError,RecursionError) as error:
+        parser.exit(1,f"Paket geçidi hazırlanamadı: {error}\n")
+
+
+if __name__=="__main__":
+    main()

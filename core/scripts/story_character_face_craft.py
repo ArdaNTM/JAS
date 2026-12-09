@@ -5,6 +5,8 @@ import math
 import struct
 
 from character_face_detail_blender import NOSE_FIELD, NOSE_PROFILE, nose_region
+from character_ear_craft import ANCHORS as EAR_ANCHORS, TAG as EAR_TAG
+from character_ear_evidence import inspect_ear_pair
 from story_character_gaze import require, vec3
 from story_character_lids import morph_points
 
@@ -85,7 +87,7 @@ def add_face_craft(obj, rig, height, face_origin, skin):
 
 
 def has_face_craft(doc):
-    return any(set((ATTR,NOSE_FIELD)).intersection(node.get("extras",{})) for node in doc.get("nodes",[])) or any(
+    return any(set((ATTR,NOSE_FIELD,EAR_TAG,EAR_ANCHORS)).intersection(node.get("extras",{})) for node in doc.get("nodes",[])) or any(
         name in TARGETS for mesh in doc.get("meshes",[]) for name in mesh.get("extras",{}).get("targetNames",[]))
 
 
@@ -180,6 +182,9 @@ def inspect_face_craft(doc,data,nodes,rig,declared):
                 "İki burun girintisi gerçek yerel profil geometrisinde korunmadı.")
         require(max(abs(l-r) for l,r in zip(samples[0],samples[1],strict=True))<.00015,
                 "Burun kesitlerinin sağ/sol dengesi korunmadı.")
+    face_width=max(p[0] for p in points)-min(p[0] for p in points)
+    height=head_height/.149
+    inspect_ear_pair(doc,data,nodes,rig,height,face_width/height)
     colors=embedded_colors(doc,data,attributes.get("COLOR_0"),count)
     require(len(set(tuple(round(v,3) for v in c) for c in colors))>=30 and
             max(c[0] for c in colors)-min(c[0] for c in colors)>.035,

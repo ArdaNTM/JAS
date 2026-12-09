@@ -1,7 +1,7 @@
 /** Use the actual authorized native result; never send source or package data to Core. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 const origin = new URL(process.env.AURA_PREVIEW_URL || "http://127.0.0.1:4173");
 if (origin.protocol !== "http:" || origin.hostname !== "127.0.0.1") throw Error("Run only on the local build.");
@@ -14,6 +14,8 @@ const browser = await chromium.launch({
   executablePath: process.env.AURA_BROWSER_EXECUTABLE || await system?.executablePath(),
   args: system?.args.filter(value => !excluded.has(value.split("=")[0])),
 });
+const passageOutput = process.env.AURA_PROJECT_PASSAGE_EVIDENCE;
+const passageHashes=[];
 const sha = value => createHash("sha256").update(value).digest("hex");
 const file = (name, buffer) => ({ name, buffer, mimeType: "application/json" });
 const source = await readFile(join(folder, "proje-kaynagi-onayli.json"));
@@ -117,12 +119,76 @@ try {
           await approved.fill("0".repeat(64));
           await compare.click();
           await delivery.getByRole("alert").getByText("Godot’un verdiği teslim izi seçilen makbuzla eşleşmiyor.").waitFor();
+          const editor = delivery.getByRole("region",{name:"Paketler arası geçit taslağı"});
+          if (passageOutput) {
+            await approved.fill("");
+            await compare.click();
+            await delivery.getByText("İzi aktarımda kaydettiğin değerle karşılaştırmadan orijinal makbuz onaylanmış sayılmaz.").waitFor();
+            assert.equal(await editor.count(),0);
+          }
           await approved.fill(sha(studio.receipt));
           await compare.click();
           const saved = JSON.parse(studio.receipt);
           await delivery.getByRole("status").getByText(
             `${saved.karakter_sayisi} karakter, ${saved.sahne_sayisi} mekân dilimi ve ${Object.keys(saved.dosyalar).length} dosya kaydı eşleşiyor.`).waitFor();
           await delivery.getByText(`--dogrula PROJE --teslim-onayi ${sha(studio.receipt)}`,{ exact:true }).waitFor();
+          if(passageOutput){
+            await editor.getByRole("button",{name:"Paket geçidini tasarla",exact:true}).click();
+            const check=editor.getByRole("button",{name:"Geçidi incele",exact:true});
+            const download=editor.getByRole("button",{name:"İncelenen geçidi indir",exact:true});
+            const actor=editor.getByLabel("Çıkış diliminin oyuncusu",{exact:true});
+            const permit=editor.getByRole("checkbox");
+            const receipt=editor.getByRole("region",{name:"İncelenen paket geçidi",exact:true});
+            const getSide = (label) => editor.getByRole("group",{name:label,exact:true});
+            assert.equal(await actor.isDisabled(),true);
+            await check.click();
+            await editor.getByRole("alert").getByText("Çıkış için bir paket seç.",{exact:true}).waitFor();
+            const first=plan.characters[0];
+            const outgoing=getSide("Çıkış"), incoming=getSide("Varış");
+            await outgoing.getByLabel("Çıkış paketi",{exact:true}).selectOption("1");
+            await outgoing.getByLabel("Çıkış mekân dilimi",{exact:true}).selectOption(first.location);
+            const available=await actor.locator("option").evaluateAll(items=>items.map(x=>x.value).filter(Boolean));
+            assert.ok(available.includes(first.id));
+            assert.ok(!available.includes(plan.characters.at(-1).id));
+            await actor.selectOption(first.id);
+            assert.equal(await incoming.locator('option[value="1"]').count(),0);
+            await incoming.getByLabel("Varış paketi",{exact:true}).selectOption("2");
+            const room=await incoming.getByLabel("Varış mekân dilimi",{exact:true}).locator("option").nth(1).getAttribute("value");
+            await incoming.getByLabel("Varış mekân dilimi",{exact:true}).selectOption(room);
+            for(const [side,label,name,x,z] of [[outgoing,"Çıkış","Atölye çıkışı",165,190],[incoming,"Varış","Kuzey eşiği",-165,188]]){
+              await side.getByLabel(label+" işareti adı",{exact:true}).fill(name);
+              await side.getByRole("spinbutton",{name:label+" yatay konumu",exact:true}).fill(String(x));
+              await side.getByRole("spinbutton",{name:label+" derinliği",exact:true}).fill(String(z));
+            }
+            await check.click();
+            await editor.getByRole("alert").getByText("Bu karakterin varış dilimine geçmesine açıkça izin ver.",{exact:true}).waitFor();
+            await permit.check();
+            await check.press("Enter");
+            await receipt.waitFor();
+            assert.equal(await receipt.evaluate(node=>document.activeElement===node),true);
+            const [file]=await Promise.all([page.waitForEvent("download"),download.click()]);
+            const raw=await readFile(await file.path());
+            const digest=sha(raw);
+            const submitted=JSON.parse(raw);
+            assert.equal(file.suggestedFilename(),"aura-paket-gecidi.json");
+            assert.equal(digest,await receipt.locator("[data-story-passage-digest]").textContent());
+            assert.deepEqual(submitted,{surum:1,calisma_sha256:sha(studio.receipt),
+              oyuncu:{paket:1,kimlik:first.id,tasima:true},baglantilar:[{kimlik:"paket-gecidi",
+                cikis:{paket:1,mekan:first.location,ad:"Atölye çıkışı",x_cm:165,derinlik_cm:190},
+                varis:{paket:2,mekan:room,ad:"Kuzey eşiği",x_cm:-165,derinlik_cm:188}}]});
+            assert.equal(await receipt.evaluate(node=>node.scrollWidth>node.clientWidth+2),false);
+            await outgoing.getByRole("spinbutton",{name:"Çıkış yatay konumu",exact:true}).fill("166");
+            assert.equal(await download.count(),0);
+            assert.equal(await permit.isChecked(),false);
+            await outgoing.getByLabel("Çıkış paketi",{exact:true}).selectOption("2");
+            assert.equal(await incoming.getByLabel("Varış paketi",{exact:true}).inputValue(),"");
+            assert.equal(await actor.inputValue(),"");
+            assert.equal(await outgoing.getByRole("spinbutton",{name:"Çıkış yatay konumu",exact:true}).inputValue(),"");
+            await mkdir(passageOutput,{recursive:true});
+            await writeFile(join(passageOutput,`gecit-${width}.json`),raw);
+            passageHashes.push(digest);
+            console.log(`PASS ${width}: exact explicit package passage ${digest}`);
+          }
           if (saved.surum===2) {
             for (const alteration of ["missing","unknown"]) {
               const stale=structuredClone(saved);
@@ -179,5 +245,9 @@ try {
       assert.deepEqual(violations, []);
       console.log(`PASS ${width}: ${plan.characters.length} characters, exact file digest, no upload and no stale receipt.`);
     } finally { await page.close(); }
+  }
+  if(passageOutput) {
+    assert.equal(passageHashes.length,2);
+    assert.equal(passageHashes[0],passageHashes[1]);
   }
 } finally { await browser.close(); }

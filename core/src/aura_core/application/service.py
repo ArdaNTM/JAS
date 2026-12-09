@@ -29,7 +29,11 @@ class InferenceService:
 
     def infer_stream_async(
         self, request: InferenceRequest, *, reviewed_voice_profile: bool = False, client: AsyncClient | None = None,
+        frame_terminal: bool = False,
     ):
+        terminal_options = {"frame_terminal": True} if frame_terminal else {}
         if reviewed_voice_profile:
-            return self._runtime.infer_stream_async(request, reviewed_voice_profile=True, client=client)
-        return self._runtime.infer_stream_async(request)
+            return self._runtime.infer_stream_async(
+                request, reviewed_voice_profile=True, client=client, **terminal_options,
+            )
+        return self._runtime.infer_stream_async(request, **terminal_options)

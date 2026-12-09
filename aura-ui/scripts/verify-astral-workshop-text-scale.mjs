@@ -49,7 +49,7 @@ try {
       const measure = kinds => Promise.all(kinds.map(sizing));
       const initialSurface = await measure(surfaceType);
       await activate(button("Hareket"));
-      const motionType = [".crest-motion-demo-details p", ".crest-motion-demo-controls .astral-pill", ".crest-motion-demo-announcement", ".crest-session-motion summary"];
+      const motionType = [".crest-motion-demo-details p", ".crest-motion-demo-play", ".crest-motion-demo-announcement", ".crest-session-motion summary"];
       const initialMotion = await measure(motionType);
       await activate(button("Biçim"));
       const shapeType = [".crest-design-review h3", ".crest-design-review p", ".crest-workshop-sample select", ".crest-review-pair figcaption span"];

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from story_costume_plan import ID, SHA, decode
 
-MAX_BYTES = 4096
+MAX_BYTES = 8192
 SELECTIONS_V1 = ("ayrintili_iris", "yatay_bakis", "kas_mimigi")
 SELECTIONS_V2 = (*SELECTIONS_V1, "goz_ifadesi")
 RECEIPT_VERSIONS = {1: SELECTIONS_V1, 2: SELECTIONS_V2}
@@ -18,7 +18,7 @@ def read_portrait_options(path: Path, portrait: dict, *, story_sha: str,
     with path.open("rb") as reader:
         raw = reader.read(MAX_BYTES + 1)
     if not 1 <= len(raw) <= MAX_BYTES:
-        raise ValueError("Portre seçenekleri boş veya 4 KiB sınırını aşıyor.")
+        raise ValueError("Portre seçenekleri boş veya 8 KiB sınırını aşıyor.")
     actual = hashlib.sha256(raw).hexdigest()
     if approved_sha is not None and (type(approved_sha) is not str or not SHA.fullmatch(approved_sha) or approved_sha != actual):
         raise ValueError("Portre seçenekleri onay izi dosyayla eşleşmiyor.")
@@ -39,7 +39,7 @@ def read_portrait_options(path: Path, portrait: dict, *, story_sha: str,
     ordered = {}
     for key in groups:
         ids = job[key]
-        if (type(ids) is not list or len(ids) > 10
+        if (type(ids) is not list or len(ids) > len(authored)
                 or any(type(actor) is not str or not ID.fullmatch(actor) or actor not in authored for actor in ids)
                 or len(set(ids)) != len(ids)):
             raise ValueError("Portre seçeneklerinde her gruba bu planda düzenlenmiş farklı karakterler girilmeli.")
