@@ -7,6 +7,8 @@ import struct
 from story_character_gaze import require, vec3
 from character_blink_craft import PROFILE as BLINK_SEAL, TAG as BLINK_TAG, ROLES as BLINK_ROLES
 
+from character_lid_attachment import PROFILE as LID_ATTACHMENT, TAG as LID_ATTACHMENT_TAG, JOIN, FEATHER
+
 LID_PROFILE="goz-acikligi-1"
 LID_TARGETS=("Göz kısma", "Gözü geniş açma")
 LID_ROLES={"upper":"lid","lower":"lid","sclera":"eye","lash":"lash"}
@@ -47,7 +49,7 @@ def aperture_motion(u,z,low,high,role,target):
 
 
 def has_lid_expression(doc):
-    return any({"aura_lid_expression",BLINK_TAG}.intersection(n.get("extras",{})) for n in doc.get("nodes",[])) or any(
+    return any({"aura_lid_expression",BLINK_TAG,LID_ATTACHMENT_TAG}.intersection(n.get("extras",{})) for n in doc.get("nodes",[])) or any(
         name in LID_TARGETS for mesh in doc.get("meshes",[]) for name in mesh.get("extras",{}).get("targetNames",[]))
 
 
@@ -142,6 +144,50 @@ def inspect_blink_seal(doc,data,nodes,rig,relevant):
         require(active==21,"Kırpma çizgisinde tam kapak kapsaması yok.")
 
 
+def inspect_lid_attachment(doc,data,nodes,rig,relevant):
+    from story_smile_attachment import FrontTriangles, indices
+
+    tagged=[node for node in nodes if LID_ATTACHMENT_TAG in node.get("extras",{})]
+    if not tagged:return
+    scoped=[node for node in relevant if node["extras"].get("aura_lid_role") in {"upper","lower"}]
+    require(rig.get("aura_face_craft")=="ten-mimik-1" and tagged==scoped and len(tagged)==4
+            and all(node["extras"].get(LID_ATTACHMENT_TAG)==LID_ATTACHMENT for node in tagged),
+            "Dört ten birleşimi yalnız çifte onaylı üst ve alt kapaklara bağlı olmalı.")
+    faces=[node for node in nodes if node.get("extras",{}).get("aura_portrait_part")=="face"
+           and node.get("extras",{}).get("aura_face_craft")=="ten-mimik-1"]
+    require(len(faces)==1 and faces[0].get("skin")==0,"Göz kapağının gerçek onaylı ten yüzeyi eksik.")
+    meshes=doc["meshes"]
+    surface=meshes[faces[0]["mesh"]]["primitives"][0]
+    source=surface["attributes"]["POSITION"]
+    count=doc["accessors"][source]["count"]
+    require(type(count) is int and 700<=count<=1200,"Göz kapağı ten ağı bütçe dışında.")
+    points=list(vec3(doc,data,source,count))
+    require(all(math.isfinite(v) and abs(v)<=5. for p in points for v in p),"Göz kapağı için sonlu ten ölçüsü gerekli.")
+    height=(max(p[1] for p in points)-min(p[1] for p in points))/.149
+    require(.8<height<2.4,"Göz kapağının yerel boyutu geçersiz.")
+    head=FrontTriangles(points,indices(doc,data,surface.get("indices"),count))
+    for node in tagged:
+        upper=node["extras"]["aura_lid_role"]=="upper"
+        primitive=meshes[node["mesh"]]["primitives"][0]
+        acc=primitive["attributes"]["POSITION"]
+        count=doc["accessors"][acc]["count"]
+        require(type(count) is int and 500<=count<=850,"Göz kapağı ten birleşimi nokta bütçesi dışında.")
+        rows={}
+        for x,y,z in vec3(doc,data,acc,count):
+            require(all(math.isfinite(v) and abs(v)<=5. for v in (x,y,z)),"Göz kapağı noktası sonlu olmalı.")
+            column=rows.setdefault(x,{})
+            column[y]=max(z,column.get(y,-math.inf))
+        require(len(rows)==25 and all(len(row)==10 for row in rows.values()),
+                "Ten birleşimi aynı 25 özgün kapak sütununu korumalı.")
+        errors=[]
+        for x,row in rows.items():
+            joint,feather=sorted(row,reverse=upper)[:2]
+            errors.append(abs((head.at(x,joint)-row[joint])/height-JOIN))
+            errors.append(abs((head.at(x,feather)-row[feather])/height-FEATHER))
+        require(max(errors)<.000040,
+                f"Gözü çevreleyen gerçek kapak dış sınırı tenin içine yumuşak geçmiyor: {max(errors):.8f}.")
+
+
 def inspect_lids(doc,binary,nodes,rig,declared):
     relevant=[n for n in nodes if n.get("extras",{}).get("aura_lid_expression")==LID_PROFILE and "mesh" in n]
     sides={(n["extras"].get("aura_face_side"),n["extras"].get("aura_lid_role"),n["extras"].get("aura_portrait_part"))
@@ -187,4 +233,5 @@ def inspect_lids(doc,binary,nodes,rig,declared):
             else:
                 require(min(ys)<-.0017 and max(ys)<.000003,"Göz kapağı gereken yöne kısılmıyor.")
     inspect_blink_seal(doc,binary,nodes,rig,relevant)
+    inspect_lid_attachment(doc,binary,nodes,rig,relevant)
     return True

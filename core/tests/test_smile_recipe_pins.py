@@ -19,8 +19,10 @@ from aura_core.providers.portrait_recipe_source import portrait_recipe_source_id
 from generate_final_lock import REQUIRED_LOCAL_STORY_SOURCES,required_entry_points
 
 CORE=Path(__file__).resolve().parents[1]
-MODULES=("character_smile_attachment.py","story_smile_attachment.py","character_gaze_craft.py")
+MODULES=("character_smile_attachment.py","story_smile_attachment.py","character_gaze_craft.py",
+         "character_lid_attachment.py")
 GAZE="character_gaze_craft.py"
+LID="character_lid_attachment.py"
 EXISTING=("character_brow_craft.py","character_blink_craft.py")
 SCRIPTS=CORE/"scripts"
 
@@ -110,7 +112,12 @@ class TestActualSmileRecipePins(unittest.IsolatedAsyncioTestCase):
 
 
     @unittest.skipUnless(shutil.which("blender"),"Native Blender artifact receipt requires Blender")
-    async def test_real_native_receipt_rejects_changed_gaze_recipe_even_after_rebind(self):
+    async def test_real_native_receipt_rejects_changed_eyes_recipe_even_after_rebind(self):
+        for changed,recipe in ((GAZE,("bakis","yuz")),(LID,("goz-acikligi","yuz"))):
+            with self.subTest(changed=changed):
+                await self._receipt_source_proof(changed,recipe)
+
+    async def _receipt_source_proof(self,changed,recipe):
         with tempfile.TemporaryDirectory() as work:
             tmp=Path(work)
             output=tmp/"native-receipt"
@@ -138,7 +145,7 @@ class TestActualSmileRecipePins(unittest.IsolatedAsyncioTestCase):
                                                          destination=original_destination)
             plan=selection()
             plan=production.PortraitSelection(plan.story,plan.portrait,plan.story_sha256,plan.portrait_sha256,
-                                              plan.actor,"gaze-old-receipt",("bakis","yuz"))
+                                              plan.actor,"eyes-old-receipt",recipe)
             request=await worker.run(plan)
             self.assertEqual(request.state,"onay_bekliyor")
             self.assertIsNotNone(request.approval_id)
@@ -151,7 +158,7 @@ class TestActualSmileRecipePins(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(first,completed.receipt)
             watched=output/plan.job/"uretim-makbuzu.json"
             original_bytes=watched.read_bytes()
-            target=copied/GAZE
+            target=copied/changed
             target.write_bytes(target.read_bytes()+b"\n# Changed after the closed native receipt.\n")
             with self.assertRaisesRegex(production.PortraitRejected,"tarifinin kaynakları değişti"):
                 await provider.read_completed_receipt(plan,"local-session",request.approval_id)
