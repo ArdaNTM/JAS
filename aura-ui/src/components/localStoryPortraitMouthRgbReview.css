@@ -81,3 +81,82 @@
 .story-mouth-rgb-measures :is(th, td) {
   border-block-end: 1px solid currentColor;
 }
+
+.story-mouth-rgb-probe-stage { position: relative; }
+
+.story-mouth-rgb-probe-stage .story-mouth-rgb-probe-hit {
+  position: absolute;
+  inset: 0;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: 0;
+  border: 0;
+  max-inline-size: none;
+  appearance: none;
+  color: inherit;
+  background: transparent;
+  cursor: crosshair;
+}
+
+.story-mouth-rgb-probe-stage .story-mouth-rgb-probe-hit:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.story-mouth-rgb-probe-marker {
+  position: absolute;
+  inline-size: .8rem;
+  block-size: .8rem;
+  transform: translate(-50%, -50%);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #000, 0 0 0 1px #000;
+  pointer-events: none;
+  forced-color-adjust: none;
+}
+
+.story-mouth-rgb-probe-help { margin-block: .2rem; }
+
+.story-mouth-rgb-pixel-table th:first-child { width: 43%; }
+
+.story-mouth-rgb-pixel-table td {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: normal;
+}
+
+@media (forced-colors: active) {
+  .story-mouth-rgb-probe-stage .story-mouth-rgb-probe-hit:focus-visible { outline-color: Highlight; }
+}
+
+.story-mouth-rgb-coordinate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .45rem;
+}
+
+.story-mouth-rgb-coordinate .aura-stage-field {
+  flex: 0 1 5rem;
+  min-inline-size: 4.25rem;
+}
+
+.story-mouth-rgb-coordinate input { inline-size: 100%; }
+.story-mouth-rgb-coordinate p { flex: 1 0 100%; }
+
+.story-mouth-rgb-marks {
+  display: grid;
+  padding-inline-start: 1.5rem;
+  gap: .45rem;
+}
+
+.story-mouth-rgb-marks li > div {
+  display: inline-block;
+  max-inline-size: 100%;
+  margin-inline-end: .4rem;
+}
+
+.story-mouth-rgb-marks li > div span { display: block; }
+.story-mouth-rgb-marks li button { margin-block: .2rem; }
+
+.story-mouth-rgb-mark-control button[aria-disabled="true"] { cursor: not-allowed; }

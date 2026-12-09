@@ -1,11 +1,14 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import {
   inspectMouthRgbAtlas, inspectMouthRgbProof, MOUTH_RGB_NAME, RGB_ATLAS_HEIGHT,
-  RGB_ATLAS_ORIGIN, RGB_ATLAS_WIDTH, selectMouthRgbFiles, type RgbPose, type RgbProof,
+  MOUTH_RGB_PANE_OFFSETS, moveMouthRgbProbe, projectMouthRgbPointer, RGB_ATLAS_WIDTH, selectMouthRgbFiles,
+  type MouthPixel, type MouthPixelEvidence, type MouthRgbPane, type RgbPose, type RgbProof,
   type RgbRegions, type VerifiedRgbAtlas,
 } from "../spatial/storyPortraitMouthRgb";
 import { MOUTH_HEIGHT, MOUTH_WIDTH, type PortraitMouthProof } from "../spatial/storyPortraitMouth";
 import type { CalibrationProof, PortraitSheetEditionPair } from "../spatial/storyPortraitReviewSheets";
+import LocalStoryPortraitMouthMarks, { MouthMarkControl } from "./LocalStoryPortraitMouthMarks";
+import { canAddMouthMark, type MouthMark } from "../spatial/storyPortraitMouthMarks";
 import "./localStoryPortraitMouthRgbReview.css";
 
 const format=new Intl.NumberFormat("tr-TR");
@@ -88,6 +91,10 @@ export default function LocalStoryPortraitMouthRgbReview({mouth,pair,calibration
 
 function RgbPosePicker({proof}:{proof:RgbProof}) {
   const [id,setId]=useState<RgbPose["id"]>("dinlen");
+  const [marks,setMarks]=useState<readonly MouthMark[]>([]);
+  function add(mark:MouthMark) {
+    setMarks(items=>canAddMouthMark(items,mark)==="ok"?[...items,mark]:items);
+  }
   const pose=proof.poses.find(item=>item.id===id)??proof.poses[0];
   return <div className="story-mouth-rgb-fields">
     <label className="aura-stage-field">Görüntü farkı ağız biçimi
@@ -96,11 +103,15 @@ function RgbPosePicker({proof}:{proof:RgbProof}) {
         if(item)setId(item.id);
       }}>{proof.poses.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select>
     </label>
-    <RgbFiles key={pose.id} pose={pose} regions={proof.regions}/>
+    <RgbFiles key={pose.id} pose={pose} regions={proof.regions} marks={marks} onAdd={add}/>
+    <LocalStoryPortraitMouthMarks proof={proof} marks={marks}
+      onRemove={index=>setMarks(items=>items.filter((_,key)=>key!==index))} onClear={()=>setMarks([])}/>
   </div>;
 }
 
-function RgbFiles({pose,regions}:{pose:RgbPose;regions:RgbRegions}) {
+function RgbFiles({pose,regions,marks,onAdd}:{
+  pose:RgbPose;regions:RgbRegions;marks:readonly MouthMark[];onAdd:(mark:MouthMark)=>void;
+}) {
   const [files,setFiles]=useState<readonly File[]>([]);
   const [selectionError,setSelectionError]=useState("");
   const picker=useRef<HTMLInputElement>(null);
@@ -146,7 +157,7 @@ function RgbFiles({pose,regions}:{pose:RgbPose;regions:RgbRegions}) {
     {error&&<p role="alert">{error}</p>}
     {result&&<>
       <p role="status">Levhayı ve sayımları onaylı kaynak karelerden doğruladım.</p>
-      <RgbAtlas blob={result.blob} title={pose.label} />
+      <RgbAtlas verified={result} pose={pose} regions={regions} marks={marks} onAdd={onAdd} />
       <RgbCounts verified={result} />
     </>}
   </section>;
@@ -155,15 +166,20 @@ function RgbFiles({pose,regions}:{pose:RgbPose;regions:RgbRegions}) {
 const panes=[
   ["all","Dört panel"],["before","Önce"],["after","Sonra"],["raw","Ham fark"],["relative","Nötre göre fark"],
 ] as const;
-type Pane=typeof panes[number][0];
-const paneOffset:Record<Exclude<Pane,"all">,readonly [number,number]>={
-  before:[0,0],after:[RGB_ATLAS_ORIGIN[0],0],raw:[0,RGB_ATLAS_ORIGIN[1]],relative:RGB_ATLAS_ORIGIN,
-};
-
-function RgbAtlas({blob,title}:{blob:Blob;title:string}) {
+function RgbAtlas({verified,pose,regions,marks,onAdd}:{
+  verified:VerifiedRgbAtlas;pose:RgbPose;regions:RgbRegions;marks:readonly MouthMark[];onAdd:(mark:MouthMark)=>void;
+}) {
+  const {blob,probe}=verified;
+  const title=pose.label;
   const [url,setUrl]=useState("");
-  const [pane,setPane]=useState<Pane>("all");
+  const [pane,setPane]=useState<MouthRgbPane>("all");
+  const [point,setPoint]=useState<MouthPixel|null>(null);
+  const [zone,setZone]=useState<"focus"|"ring">("focus");
+  const [coordinateError,setCoordinateError]=useState("");
   const [failed,setFailed]=useState(false);
+  const help=useId();
+  const hit=useRef<HTMLButtonElement>(null);
+  const xEntry=useRef<HTMLInputElement>(null),yEntry=useRef<HTMLInputElement>(null);
   useLayoutEffect(()=>{
     if(failed)return;
     const image=URL.createObjectURL(blob);
@@ -172,7 +188,22 @@ function RgbAtlas({blob,title}:{blob:Blob;title:string}) {
   },[blob,failed]);
   if(failed)return <p role="alert">Doğrulanan görüntü levhası tekrar açılamadı.</p>;
   const label=panes.find(([id])=>id===pane)?.[1];
-  const offset=pane==="all"?null:paneOffset[pane];
+  const offset=pane==="all"?null:MOUTH_RGB_PANE_OFFSETS[pane];
+  const evidence=point?probe.at(point):null;
+  const markerPanes=pane==="all"?panes.slice(1).map(([id])=>id).filter(id=>id!=="all"):[];
+  function seek(target:MouthPixel) {
+    setPoint(target);
+    hit.current?.focus();
+  }
+  function seekCoordinate() {
+    const x=xEntry.current?.value??"", y=yEntry.current?.value??"";
+    if(!/^[0-9]{1,3}$/u.test(x)||!/^[0-9]{1,3}$/u.test(y)||!probe.at([Number(x),Number(y)])){
+      setCoordinateError("X için 0–223, Y için 0–171 arasında tam sayı gir.");
+      return;
+    }
+    setCoordinateError("");
+    seek([Number(x),Number(y)]);
+  }
   return <div className="story-mouth-rgb-fields">
     <label className="aura-stage-field">Görüntü levhası paneli
       <select aria-label="Görüntü levhası paneli" value={pane} onChange={event=>{
@@ -180,20 +211,107 @@ function RgbAtlas({blob,title}:{blob:Blob;title:string}) {
         if(item)setPane(item[0]);
       }}>{panes.map(([id,text])=><option key={id} value={id}>{text}</option>)}</select>
     </label>
-    {url&&<figure className="story-mouth-rgb-figure">
-      <div className={offset?"story-mouth-rgb-crop":"story-mouth-rgb-all"}
-        style={offset?{aspectRatio:`${MOUTH_WIDTH} / ${MOUTH_HEIGHT}`}:undefined}>
-        <img src={url} alt={`${title} · ${label} · doğrulanmış ağız görüntüsü`} width={RGB_ATLAS_WIDTH} height={RGB_ATLAS_HEIGHT}
-          style={offset?{width:`${100*RGB_ATLAS_WIDTH/MOUTH_WIDTH}%`,left:`${-100*offset[0]/MOUTH_WIDTH}%`,
-            top:`${-100*offset[1]/MOUTH_HEIGHT}%`}:undefined} onError={()=>setFailed(true)} />
+    {url&&<>
+      <figure className="story-mouth-rgb-figure">
+        <div className={`story-mouth-rgb-probe-stage ${offset?"story-mouth-rgb-crop":"story-mouth-rgb-all"}`}
+          style={offset?{aspectRatio:`${MOUTH_WIDTH} / ${MOUTH_HEIGHT}`}:undefined}>
+          <img src={url} alt={`${title} · ${label} · doğrulanmış ağız görüntüsü`} width={RGB_ATLAS_WIDTH} height={RGB_ATLAS_HEIGHT}
+            draggable={false}
+            style={offset?{width:`${100*RGB_ATLAS_WIDTH/MOUTH_WIDTH}%`,left:`${-100*offset[0]/MOUTH_WIDTH}%`,
+              top:`${-100*offset[1]/MOUTH_HEIGHT}%`}:undefined} onError={()=>setFailed(true)} />
+          <button type="button" ref={hit} className="story-mouth-rgb-probe-hit"
+          aria-label="Levha üzerinde piksel incele" aria-describedby={help}
+          aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown Home Escape"
+          onClick={event=>{
+            if(event.detail===0&&event.clientX===0&&event.clientY===0){setPoint(old=>old??probe.center());return;}
+            const bounds=event.currentTarget.getBoundingClientRect();
+            const next=projectMouthRgbPointer(pane,(event.clientX-bounds.left)/bounds.width,(event.clientY-bounds.top)/bounds.height);
+            if(next)setPoint(next);
+          }}
+          onKeyDown={event=>{
+            if(event.altKey||event.ctrlKey||event.metaKey)return;
+            if(event.key==="Escape"&&point){event.preventDefault();event.stopPropagation();setPoint(null);return;}
+            if(event.key==="Home"){event.preventDefault();setPoint(probe.center());return;}
+            const next=moveMouthRgbProbe(point??probe.center(),event.key,event.shiftKey?8:1);
+            if(next){event.preventDefault();setPoint(next);}
+          }} />
+          {point&&(offset?[[pane,[0,0] as MouthPixel] as const]:
+            markerPanes.map(id=>[id,MOUTH_RGB_PANE_OFFSETS[id]] as const)).map(([id,[x,y]])=><span
+              key={id} data-mouth-probe-marker={id} className="story-mouth-rgb-probe-marker" aria-hidden="true"
+              style={{left:`${100*(x+point[0]+.5)/(offset?MOUTH_WIDTH:RGB_ATLAS_WIDTH)}%`,
+                top:`${100*(y+point[1]+.5)/(offset?MOUTH_HEIGHT:RGB_ATLAS_HEIGHT)}%`}} />)}
+        </div>
+        <figcaption>{pane==="all"?"Üstte: önce ve sonra. Altta: ham fark ve nötre göre fark.":`${label} · aynı doğrulanmış levhadan.`}</figcaption>
+      </figure>
+      <p id={help} className="story-mouth-rgb-probe-help">
+        Aynı kaynak pikseli bütün panellerde görmek için levhaya dokun veya tıkla.
+        Klavyede Enter ile başla; oklarla bir, Shift ve oklarla sekiz piksel ilerle. Home odağa döner, Escape işareti kaldırır.
+      </p>
+      <div className="story-mouth-rgb-actions" aria-label="Piksel bulma seçenekleri">
+        <label className="aura-stage-field">Piksel arama alanı
+          <select aria-label="Piksel arama alanı" value={zone} onChange={event=>setZone(event.currentTarget.value==="ring"?"ring":"focus")}>
+            <option value="focus">Ağız odağı</option><option value="ring">Çevre bileziği</option>
+          </select>
+        </label>
+        <button className="astral-pill" type="button" onClick={()=>seek(probe.strongest("raw",zone))}>En güçlü ham farka git</button>
+        <button className="astral-pill" type="button" onClick={()=>seek(probe.strongest("relative",zone))}>En güçlü nötr farkına git</button>
+        {point&&<button className="astral-pill" type="button" onClick={()=>{setPoint(null);hit.current?.focus({preventScroll:true});}}>
+          Piksel işaretini kaldır
+        </button>}
       </div>
-      <figcaption>{pane==="all"?"Üstte: önce ve sonra. Altta: ham fark ve nötre göre fark.":`${label} · aynı doğrulanmış levhadan.`}</figcaption>
-    </figure>}
+      <div role="group" className="story-mouth-rgb-coordinate" aria-label="Kaynak pikseli konumdan bul">
+        <label className="aura-stage-field">Kaynak X <input ref={xEntry} inputMode="numeric" maxLength={3}
+          autoComplete="off" placeholder="0–223" onChange={()=>setCoordinateError("")} onKeyDown={event=>{
+            if(event.key==="Enter"){event.preventDefault();seekCoordinate();}
+          }} /></label>
+        <label className="aura-stage-field">Kaynak Y <input ref={yEntry} inputMode="numeric" maxLength={3}
+          autoComplete="off" placeholder="0–171" onChange={()=>setCoordinateError("")} onKeyDown={event=>{
+            if(event.key==="Enter"){event.preventDefault();seekCoordinate();}
+          }} /></label>
+        <button className="astral-pill" type="button" onClick={seekCoordinate}>Piksel konumuna git</button>
+        {coordinateError&&<p role="alert">{coordinateError}</p>}
+      </div>
+      {evidence&&<>
+        <RgbPixelEvidence evidence={evidence} />
+        <MouthMarkControl evidence={evidence} pose={pose.id} regions={regions} marks={marks} onAdd={onAdd} />
+      </>}
+    </>}
     <ul className="story-mouth-rgb-legend" aria-label="Kanal farkı ölçeği">
       {([[0x202d3b,"0–7"],[0x4d8497,"8–19"],[0x6ac0d4,"20–44"],[0xf6b763,"45–89"],[0xf75b53,"90 ve üzeri"]] as const)
         .map(([shade,text])=><li key={text}><span aria-hidden="true" style={{backgroundColor:`#${shade.toString(16)}`}}/>{text}</li>)}
     </ul>
   </div>;
+}
+
+const pixelZone={
+  focus:"Ağız odağı",ring:"Çevre bileziği",outside:"Ölçüm dışında",
+} as const;
+
+function RgbPixelEvidence({evidence}:{evidence:MouthPixelEvidence}) {
+  const {pixel:[x,y],focusPixel,zone,before,after,neutralBefore,neutralAfter,delta,baseline,relative,rawPeak,relativePeak}=evidence;
+  const rows=[
+    ["Önce · seçili biçim",before,false],
+    ["Sonra · seçili biçim",after,false],
+    ["Önce · nötr",neutralBefore,false],
+    ["Sonra · nötr",neutralAfter,false],
+    ["Ham kanal değişimi",delta,true],
+    ["Nötr kanal değişimi",baseline,true],
+    ["Nötre göre kanal değişimi",relative,true],
+  ] as const;
+  const signed=(code:number)=>code>0?`+${code}`:code<0?`−${-code}`:"0";
+  return <section aria-label="Seçili kaynak piksel" className="story-mouth-rgb-fields">
+    <p role="status">Piksel ({x}, {y}) · {pixelZone[zone]}. {zone==="outside"?"Sayım alanına dahil değil.":
+      `Ham fark: ${rawPeak} · Nötre göre fark: ${relativePeak} kanal kodu.`}</p>
+    {focusPixel&&<p>Odak kutusundaki konum: ({focusPixel[0]}, {focusPixel[1]}).</p>}
+    <table className="story-mouth-rgb-measures story-mouth-rgb-pixel-table">
+      <caption>Onaylı kaynak karelerin kanal kodları</caption>
+      <thead><tr><th scope="col">Kaynak</th><th scope="col">Kırmızı</th><th scope="col">Yeşil</th><th scope="col">Mavi</th></tr></thead>
+      <tbody>{rows.map(([name,channels,sign])=><tr key={name}><th scope="row">{name}</th>
+        {channels.map((code,channel)=><td key={channel}>{sign?signed(code):code}</td>)}</tr>)}</tbody>
+    </table>
+    <p>Koordinatlar 224 × 172 kaynak karede sol üst pikselden (0, 0) başlar. Fark, kanal değişiminin en büyük mutlak değeridir.
+      İşaretli değerler dosyadaki kanal kodlarıdır; görüntüdeki açıklama çizgisinin rengini veya geometrik hareketi ölçmez.</p>
+  </section>;
 }
 
 function RgbCounts({verified}:{verified:VerifiedRgbAtlas}) {
