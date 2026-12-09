@@ -34,6 +34,19 @@ func approach(scene: Node3D,target: Vector3) -> void:
             if absf(now-goal)<.10:break
         await press(control,false)
 
+func collect_story(scene: Node3D,index: int) -> bool:
+    var marker:Node3D=scene.story_marker
+    var exact:Dictionary=scene.story_clues[index]
+    if (not scene.needs_story_clue() or scene.story_label.visible or not is_instance_valid(marker)
+        or not marker.visible or marker.get_child_count()!=2
+        or not marker.global_position.is_equal_approx(scene.point(exact))):
+        return false
+    await approach(scene,marker.global_position)
+    if not scene.near_story_clue() or scene.action.disabled or scene.story_label.visible:return false
+    await tap(KEY_E)
+    return (scene.stage==index and scene.story_collected and not marker.visible
+        and scene.story_label.visible and exact["metin"] in scene.story_label.text)
+
 func verify() -> void:
     var file:=load("res://review.tscn") as PackedScene
     if not file:
@@ -73,9 +86,18 @@ func verify() -> void:
     for i in edges.size():
         var previous:Node3D=scene.room
         var edge:Dictionary=edges[i]
-        await tap(KEY_E)
-        if scene.stage!=i or scene.room!=previous or not scene.action.disabled:
-            fail("Uzak E veya varış işareti sonraki odayı atlamamalı.");return
+        if scene.story_clues.is_empty():
+            await tap(KEY_E)
+            if scene.stage!=i or scene.room!=previous or not scene.action.disabled:
+                fail("Uzak E veya varış işareti sonraki odayı atlamamalı.");return
+        else:
+            await approach(scene,scene.gate.global_position)
+            await tap(KEY_E)
+            scene.cross()
+            if scene.stage!=i or scene.room!=previous or scene.story_collected or scene.near_gate():
+                fail("İpucu alınmadan doğrudan veya E ile eşik geçilememeli.");return
+            if not await collect_story(scene,i):
+                fail("Onaylı fiziksel ipucu ayrı bir E etkileşimiyle açılmalı.");return
         var target:Vector3=scene.gate.global_position
         var initial:Vector3=person.global_position
         var logical_key:Key=KEY_RIGHT if target.x>initial.x else KEY_LEFT
@@ -103,6 +125,11 @@ func verify() -> void:
             or scene.arrival_gate==scene.gate or not scene.action.disabled):
             fail("Ara mekânda yalnız ayrı onaylı çıkış ilerletebilmeli.");return
     var last:Node3D=scene.room
+    if not scene.story_clues.is_empty():
+        if not await collect_story(scene,edges.size()):
+            fail("Son mekânın ayrıca yerel ve onaylı ipucu olmalı.");return
+        if not "Öykü rotası tamamlandı" in scene.note.text or scene.action.visible:
+            fail("Son ipucu sonrasında yeni bir çıkış olmamalı.");return
     await tap(KEY_E)
     if scene.stage!=edges.size() or scene.room!=last or scene.action.visible:
         fail("Son varıştan başka geçiş tahmin edilmemeli.");return
@@ -113,5 +140,7 @@ func verify() -> void:
     if scene.stage!=0 or scene.room.scene_file_path!="res://mekanlar/"+edges[0]["cikis"]["scene"]+".tscn":
         fail("Baştan inceleme ilk onaylı dilime dönmeli.");return
     print("AURA_GODOT_OK: %d farklı özgün paket dilimi, %d onaylı eşik, aynı gerçek iskelet, ok/E eşiği ve tam varış." % [scene.rooms.size(),edges.size()])
+    if not scene.story_clues.is_empty():
+        print("AURA_PROJECT_STORY_CLUES_OK: ",scene.story_clues.size()," ayrı onaylı ipucu, gerçek ok/E, önce ipucu sonra eşik.")
     scene.free()
     quit()

@@ -272,6 +272,67 @@ func bind_lip_pigment(node: Node3D, face_craft: bool, authored_dialogue: bool) -
         item.set_surface_override_material(0,paints[item])
     return true
 
+func bind_lid_pigment(node: Node3D, face_craft: bool, expression: bool) -> bool:
+    # Preserve untagged and archived characters. A new complete pair only
+    # enables actual imported opaque pigments on its four fitted eyelids.
+    var sides:Dictionary={}
+    var paints:Dictionary={}
+    for child in all_nodes(node):
+        if not child is MeshInstance3D:continue
+        var item:=child as MeshInstance3D
+        var extras:Dictionary=item.get_meta("extras",{})
+        if not extras.has("aura_lid_contour"):
+            if extras.has("aura_lid_contour_region"):return false
+            continue
+        var side:=str(extras.get("aura_face_side",""))
+        var region:=str(extras.get("aura_lid_contour_region",""))
+        var key:=side+"-"+region
+        if (not face_craft or extras["aura_lid_contour"]!="bicimli-goz-kapagi-1"
+            or extras.get("aura_portrait_part")!="lid" or side not in ["L","R"]
+            or region not in ["ust","alt"] or sides.has(key)
+            or not item.skin or not item.mesh or item.mesh.get_surface_count()!=1
+            or item.get_blend_shape_count()!=(3 if expression else 1)
+            or item.mesh.get_blend_shape_name(0)!="Göz kapama"):
+            return false
+        if expression:
+            var expected_role:="upper" if region=="ust" else "lower"
+            if (extras.get("aura_lid_role")!=expected_role or item.mesh.get_blend_shape_name(1)!="Göz kısma"
+                or item.mesh.get_blend_shape_name(2)!="Gözü geniş açma"):return false
+        var material:=item.mesh.surface_get_material(0) as StandardMaterial3D
+        var roughness:float=.71 if region=="ust" else .74
+        if not material or absf(material.roughness-roughness)>.005 or material.metallic>.002:
+            return false
+        var arrays:=item.mesh.surface_get_arrays(0)
+        var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+        var raw=arrays[Mesh.ARRAY_COLOR]
+        if raw==null or vertices.size()<500 or vertices.size()>900 or raw.size()!=vertices.size():
+            return false
+        var tones:Dictionary={}
+        var lo:=Vector3.ONE
+        var hi:=Vector3.ZERO
+        var colors:PackedColorArray=raw
+        for color in colors:
+            var rgba:=Vector4(color.r,color.g,color.b,color.a)
+            var rgb:=Vector3(color.r,color.g,color.b)
+            if (not rgba.is_finite() or absf(color.a-1.)>.005 or minf(rgb.x,minf(rgb.y,rgb.z))<0.
+                or maxf(rgb.x,maxf(rgb.y,rgb.z))>1.):
+                return false
+            tones[color]=true
+            lo=lo.min(rgb)
+            hi=hi.max(rgb)
+        var span:=hi-lo
+        if tones.size()<10 or span.x+span.y+span.z<.026:return false
+        var paint:=material.duplicate() as StandardMaterial3D
+        if not paint:return false
+        paint.vertex_color_use_as_albedo=true
+        paints[item]=paint
+        sides[key]=true
+    if sides.is_empty():return true
+    if sides.size()!=4 or paints.size()!=4:return false
+    for item:MeshInstance3D in paints:
+        item.set_surface_override_material(0,paints[item])
+    return true
+
 func inspect_character(node: Node3D, row: Dictionary) -> Dictionary:
     var skeleton: Skeleton3D = null
     var player: AnimationPlayer = null
@@ -311,6 +372,8 @@ func inspect_character(node: Node3D, row: Dictionary) -> Dictionary:
     if not inspect_face_craft(node,row.get("face_craft","")=="ten-mimik-1"):
         return {}
     if not bind_lip_pigment(node,row.get("face_craft","")=="ten-mimik-1",not row.get("dialogue",{}).is_empty()):
+        return {}
+    if not bind_lid_pigment(node,row.get("face_craft","")=="ten-mimik-1",row.get("lid_expression",false)):
         return {}
     if not inspect_iris(node,row.get("iris_detail",false)):
         return {}
