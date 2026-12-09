@@ -80,7 +80,7 @@ def portrait_traits(asset_id):
     return tuple((byte / 127.5) - 1. for byte in digest[:7])
 
 
-def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None, recipe_sha=None, dialogue=False, iris_craft=False, eye_gaze=False, brow_expression=False, lid_expression=False):
+def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None, recipe_sha=None, dialogue=False, iris_craft=False, eye_gaze=False, brow_expression=False, lid_expression=False, face_craft=False):
     from create_deformable_character_blender import material
 
     from character_face_detail_blender import Details, fitted_front, hair_shell, linked_neck
@@ -141,6 +141,10 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
             influence = gauss(abs(u)-.022, .012) * gauss(w+.032, .014)
             smile.data[idx].co.z += .007 * height * influence
             smile.data[idx].co.y -= .004 * height * influence
+
+    if face_craft:
+        from story_character_face_craft import add_face_craft
+        add_face_craft(face,rig,height,z0,skin)
 
     # Hair starts with a swept forehead/back hairline, then closed upper loft rings.
     craft=recipe if recipe and "sac_dokusu" in recipe else None

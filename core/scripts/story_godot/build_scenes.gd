@@ -163,6 +163,41 @@ func inspect_iris(node: Node3D, expected: bool) -> bool:
         sides[side]=true
     return sides.size()==(2 if expected else 0)
 
+func inspect_face_craft(node: Node3D, expected: bool) -> bool:
+    var count:=0
+    for child in all_nodes(node):
+        if not child is MeshInstance3D:continue
+        var item:=child as MeshInstance3D
+        var extras:Dictionary=item.get_meta("extras",{})
+        if extras.get("aura_face_craft")!="ten-mimik-1":continue
+        count+=1
+        if (count>1 or not expected or extras.get("aura_portrait_part")!="face" or not item.skin
+            or not item.mesh or item.mesh.get_surface_count()!=1 or item.get_blend_shape_count()!=3
+            or item.mesh.get_blend_shape_name(0)!="Gülümseme"
+            or item.mesh.get_blend_shape_name(1)!="Yanak kaldırma"
+            or item.mesh.get_blend_shape_name(2)!="Çene gerilimi"):
+            return false
+        var material:=item.mesh.surface_get_material(0) as StandardMaterial3D
+        if not material or absf(material.roughness-.60)>.001 or material.metallic>.001:
+            return false
+        var arrays:=item.mesh.surface_get_arrays(0)
+        var colors:PackedColorArray=arrays[Mesh.ARRAY_COLOR]
+        if colors.size()!=arrays[Mesh.ARRAY_VERTEX].size() or colors.size()<700 or colors.size()>1200:
+            return false
+        var tones:Dictionary={}
+        var lo:=1.
+        var hi:=0.
+        for color in colors:
+            tones[color]=true
+            lo=minf(lo,color.r)
+            hi=maxf(hi,color.r)
+        if tones.size()<24 or hi-lo<.032:return false
+        var painted:=material.duplicate() as StandardMaterial3D
+        if not painted:return false
+        painted.vertex_color_use_as_albedo=true
+        item.set_surface_override_material(0,painted)
+    return count==(1 if expected else 0)
+
 func inspect_character(node: Node3D, row: Dictionary) -> Dictionary:
     var skeleton: Skeleton3D = null
     var player: AnimationPlayer = null
@@ -199,6 +234,8 @@ func inspect_character(node: Node3D, row: Dictionary) -> Dictionary:
         if animation.length <= 0.1 or animation.get_track_count() == 0:
             return {}
         clips.append(clip)
+    if not inspect_face_craft(node,row.get("face_craft","")=="ten-mimik-1"):
+        return {}
     if not inspect_iris(node,row.get("iris_detail",false)):
         return {}
     if not inspect_haircraft(node,row.get("haircraft",{})) or not inspect_dialogue(node,player,row.get("dialogue",{})):

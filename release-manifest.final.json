@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T02:16:56.486443+00:00",
-  "git_commit": "822ce64c67668d45e4d25de9be49746569944161",
+  "generated_at": "2026-12-09T02:18:30.161096+00:00",
+  "git_commit": "208d31ac2247a9a900ff1ecc3d21ea5a0f7e0dea",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ef1e291d8f4d3c04f491f5fd6b8e6c688ed6dab6faa50b62db4a97458bb07358",
-  "file_count": 980,
+  "release_digest": "sha256:3890fe00afa41c090113468eee1b0cfe354bde87d1caaccfdbe46be826ac41e2",
+  "file_count": 984,
   "files": [
     {
       "path": ".gitattributes",
@@ -726,11 +726,11 @@
     },
     {
       "path": "aura-ui/src/components/localStoryCastReview.css",
-      "sha256": "609bbbad70d609df93a5c9ee9f91138cf358fa2d244dd912349a9c379b1a5840"
+      "sha256": "49f4586f7a137c7452ac39424829f1a06b343412cbdfceff4419c07f1a4364cc"
     },
     {
       "path": "aura-ui/src/components/LocalStoryCastReview.tsx",
-      "sha256": "7d22098de7c9dd6a39b8249339975405bb718a408044124210e640217d9c993b"
+      "sha256": "0b6947761308f07bd0dd1a320576128deeb48e6e77e0ac6c83d8b255f28c5ecc"
     },
     {
       "path": "aura-ui/src/components/localStoryCostumeAuthoring.css",
@@ -811,6 +811,10 @@
     {
       "path": "aura-ui/src/components/LocalStoryPortraitAuthoring.tsx",
       "sha256": "ca122b324e2664b8de320e0b8e10e48bd3527352babed52c2fe062d13c1621ed"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryProjectReview.tsx",
+      "sha256": "e9913dd8ad2acc5853000aefa55652a65d0ad71202e1eeb1e3593a58168a262e"
     },
     {
       "path": "aura-ui/src/components/localStoryQuestRoute.css",
@@ -1509,6 +1513,10 @@
       "sha256": "6fd30253094dbb4d022ecee74122e4f06bbf5a2a8a936e3e8b93a63ee9ba0b1f"
     },
     {
+      "path": "aura-ui/src/spatial/storyProjectPackages.ts",
+      "sha256": "073a3a2b2240923ebb9a0846cce61ab6d19ce5c99ad22a50813a9f6ab666e42c"
+    },
+    {
       "path": "aura-ui/src/spatial/storyQuestRoute.ts",
       "sha256": "c3a879f16751fd823d23477f5869d8b5558552902e21eb7474e8a050c765ca52"
     },
@@ -1770,7 +1778,7 @@
     },
     {
       "path": "core/scripts/build_story_game_assets_blender.py",
-      "sha256": "2fde50a1a3e1792dfcb9e1cc268b60056555413db6e266a8c12dc868d17fd6d3"
+      "sha256": "ac0279bd50091e0e7e6045f8b99d0e3137c3109e8a74add2fd1b12ec3ba2cb23"
     },
     {
       "path": "core/scripts/character_costume_blender.py",
@@ -1802,7 +1810,7 @@
     },
     {
       "path": "core/scripts/character_portrait_blender.py",
-      "sha256": "4244663295696c0cb9b032584707ea5794d52ae29609f828ecfa30401e31ba09"
+      "sha256": "749f4fdf73ff705d2f7328320ebaed653285d34e4e1e8d28499dbc43551c1777"
     },
     {
       "path": "core/scripts/character_trouser_blender.py",
@@ -1814,7 +1822,7 @@
     },
     {
       "path": "core/scripts/create_deformable_character_blender.py",
-      "sha256": "3167f0b6d417e52f5c32b61430ca2089a37a200c6b52bff587fa218d241e8320"
+      "sha256": "9b8aaf764647711d581364db72127cef7bfc27132f99f5bfc36fd376786df757"
     },
     {
       "path": "core/scripts/enroll_local_owner.py",
@@ -1826,7 +1834,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "ff93b63d5574fd72290e599095227a1f3ed79c34732ea6f2f71d9dfe044b229a"
+      "sha256": "69f54dbd7140d349d7e612b2cbf8ec3fda4f8b5fae6d2178c36079d7e6412eb4"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -1870,7 +1878,7 @@
     },
     {
       "path": "core/scripts/portrait_production_worker.py",
-      "sha256": "9665373a7a11e27e67c10175084be9665fbc06b2b577fc14dd205eddc59e29ac"
+      "sha256": "6a4b61d0addd410957741cef8e441b7b492a64dd429801dc5174811feae133ab"
     },
     {
       "path": "core/scripts/preflight_osworld_f26.py",
@@ -1909,8 +1917,16 @@
       "sha256": "3652baa15d3e1bb50fa563985c77e47e1e1dca36c41ea1bfc33fdc29ebfaad36"
     },
     {
+      "path": "core/scripts/story_cast_project.py",
+      "sha256": "3fe98534da4a59e8497c45d8be2c2ab4f4cc6ed41f7bb38ae49e312b54d6b0c9"
+    },
+    {
       "path": "core/scripts/story_character_brows.py",
       "sha256": "8689b767459c3f177d3db9d949ecbc5c3eaa6ca614c750bf9685f8d3fa776ba0"
+    },
+    {
+      "path": "core/scripts/story_character_face_craft.py",
+      "sha256": "781e8361718b54f1a8c83524e43ace26de0759469df520757fc7acd0c8d98e4a"
     },
     {
       "path": "core/scripts/story_character_gaze.py",
@@ -1954,11 +1970,11 @@
     },
     {
       "path": "core/scripts/story_godot/build_scenes.gd",
-      "sha256": "a10494995a42425188a32e2469f0fcb6d2cb013349528a525b16f6dd2a85a8c2"
+      "sha256": "bd1c54b62a60b1138730fec469aac5ff21daf53f657fa97f90bd65f9dd18f993"
     },
     {
       "path": "core/scripts/story_godot/portrait_review.gd",
-      "sha256": "4009a4efa660d4f35562324228330b2fd3f127a9f3cda0ea3c911155196d9921"
+      "sha256": "9af598727198760037ee6995473214ab5c9a0b4ed4126c4a6b26f7ac32c14f0a"
     },
     {
       "path": "core/scripts/story_godot/practical_lights.gd",
@@ -1994,7 +2010,7 @@
     },
     {
       "path": "core/scripts/story_godot/verify_scenes.gd",
-      "sha256": "aa85b59ccb1a6e0363a6de68a308467ed24c142c92e580a7d39dbe810314ee3e"
+      "sha256": "26d6e7cbe7604b6ea441d9c46dc340189beabf62d76424893aba7d6bcd2fb927"
     },
     {
       "path": "core/scripts/story_godot/wall_rack.gd",
@@ -2006,7 +2022,7 @@
     },
     {
       "path": "core/scripts/story_godot_export.py",
-      "sha256": "95628db0bebc8ec892caf197471cd3c68065afb90bb6cb7d908cbc806b9b4d57"
+      "sha256": "d4d85ab677c8acf952d9550d940a788944b80d1f14c646352e26e4ca281481e7"
     },
     {
       "path": "core/scripts/story_level_blender.py",
@@ -2066,7 +2082,7 @@
     },
     {
       "path": "core/scripts/story_narrative_review.py",
-      "sha256": "4597a38d5580ef5f9028caaadca0b57fedd68158ffee3ee6753fce01b884c8bb"
+      "sha256": "f4b128217b4f2eec8dffa2c2673adb17a884818da2d01b1ec9a08d072f267f2e"
     },
     {
       "path": "core/scripts/story_portrait_options.py",
@@ -3466,7 +3482,7 @@
     },
     {
       "path": "core/src/aura_core/providers/portrait_production_mcp.py",
-      "sha256": "99d683c5baced1c3696db12bfcc5f580432ed5a84996d13023032e7c1de529d1"
+      "sha256": "d917915b7f5eb8a0b64628804c5e129a1ccefdd9806dd66e1585a883c3293d26"
     },
     {
       "path": "core/src/aura_core/providers/speaker_embedding.py",

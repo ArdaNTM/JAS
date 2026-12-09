@@ -90,3 +90,12 @@
     outline: 2px solid Highlight;
   }
 }
+
+.story-cast-project-actors {
+  max-block-size: 15rem;
+  overflow: auto;
+  padding-inline-start: 1.2rem;
+  display: grid;
+  gap: .55rem;
+  overflow-wrap: anywhere;
+}
