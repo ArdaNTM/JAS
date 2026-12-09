@@ -20,6 +20,8 @@ const routeOutput = process.env.AURA_PROJECT_ROUTE_EVIDENCE;
 const routeHashes=[];
 const observationOutput=process.env.AURA_PROJECT_OBSERVATION_EVIDENCE;
 const observationHashes=[];
+const decisionOutput=process.env.AURA_PROJECT_DECISION_EVIDENCE;
+const decisionHashes=[];
 const sha = value => createHash("sha256").update(value).digest("hex");
 const file = (name, buffer) => ({ name, buffer, mimeType: "application/json" });
 const source = await readFile(join(folder, "proje-kaynagi-onayli.json"));
@@ -177,14 +179,19 @@ async function inspectRouteAuthoring(page,width,editor) {
   console.log(`PASS ${width}: exact explicit package route ${digest}`);
 }
 
-async function inspectObservationAuthoring(page,width,editor) {
+async function inspectObservationAuthoring(page,width,editor,withDecisions=false) {
+  const subject=withDecisions?"Karar":"Gözlem";
+  const version=withDecisions?5:4;
+  const modeName=subject+" rotasını tasarla";
+  const closer=subject+" rotasını kapat";
+  const lower=subject.toLocaleLowerCase("tr-TR");
   assert.ok(files.length>=3, "Use three native reviewed scene slices.");
   const first=plan.characters[0];
   const mid=JSON.parse(files[1].buffer).locations[0].id;
   const last=JSON.parse(files[2].buffer).locations[0].id;
-  await editor.getByRole("button",{name:"Gözlem rotasını tasarla",exact:true}).click();
-  const panel=editor.getByRole("region",{name:"Gözlem rotası taslağı",exact:true});
-  const heading=panel.getByRole("heading",{name:"Gözlem rotası · Sürüm 4",exact:true});
+  await editor.getByRole("button",{name:modeName,exact:true}).click();
+  const panel=editor.getByRole("region",{name:subject+" rotası taslağı",exact:true});
+  const heading=panel.getByRole("heading",{name:subject+" rotası · Sürüm "+version,exact:true});
   await heading.waitFor();
   assert.equal(await heading.evaluate(node=>document.activeElement===node),true);
   assert.equal(await panel.getByRole("region",{name:"1. mekân gözlemleri",exact:true}).count(),0);
@@ -204,9 +211,9 @@ async function inspectObservationAuthoring(page,width,editor) {
   await player.selectOption(first.id);
   const allowActor=panel.getByRole("checkbox",{name:"Seçili oyuncunun yalnız bu rota boyunca taşınmasına izin ver",exact:true});
   const allowObservations=panel.getByRole("checkbox",{name:"Bu gözlemlerin yalnız onaylı dilimlere, gösterilen sırayla eklenmesine izin ver",exact:true});
-  const review=panel.getByRole("button",{name:"Gözlem rotasını incele",exact:true});
-  const result=panel.getByRole("region",{name:"İncelenen gözlem rotası",exact:true});
-  const download=panel.getByRole("button",{name:"İncelenen gözlem rotasını indir",exact:true});
+  const review=panel.getByRole("button",{name:subject+" rotasını incele",exact:true});
+  const result=panel.getByRole("region",{name:"İncelenen "+lower+" rotası",exact:true});
+  const download=panel.getByRole("button",{name:"İncelenen "+lower+" rotasını indir",exact:true});
   const observation=(room,index,name)=>panel.getByLabel(room+". mekân · "+index+". gözlem "+name,{exact:true});
   const local=(batch,room,excluded)=>
     JSON.parse(files[batch-1].buffer).characters.find(actor=>actor.location===room&&actor.id!==excluded)?.id;
@@ -260,6 +267,44 @@ async function inspectObservationAuthoring(page,width,editor) {
   await reorder.click();
   assert.equal(await observation(1,1,"adı").inputValue(),data[0][0].ad);
   await allowObservations.check();
+  const decision=(room,name)=>panel.getByLabel(room+". mekân kararı "+name,{exact:true});
+  const allowDecisions=panel.getByRole("checkbox",{name:"Bu mekân kararlarını ve iki yanıtını yerel rota dosyasına eklemeye izin ver",exact:true});
+  const choices=[
+    {soru:"İlk çizgi hangi kaynaktan okunur?",secenekler:["Yerel defter","Rastgele kutu"],dogru:0,
+      yanlis_yanit:"Kutuda çizginin dayanağı yok. Defterdeki gözlemini düşün.",
+      dogru_yanit:"Defterin kenar notu çizgiyi doğruluyor; sonraki eşik açık."},
+    {soru:"Numunelerin yönünü ne doğrular?",secenekler:["Pencerenin ışığı","Tezgâh merceği"],dogru:1,
+      yanlis_yanit:"Işık tek başına yeterli değil. Mercekteki çizgiyi hatırla.",
+      dogru_yanit:"Tezgâh merceği son çizgiyi doğruluyor; eşik açık."},
+    {soru:"Son kayıt nerede saklanmalı?",secenekler:["Uzak geçit","Onaylı çalışma defteri"],dogru:1,
+      yanlis_yanit:"Uzak geçide ait bir dayanak yok. Son örneği hatırla.",
+      dogru_yanit:"Son örnek kaydı çalışma defterinde doğrulandı."},
+  ];
+  if(withDecisions){
+    await review.click();
+    await panel.getByRole("alert").getByText(/karar sorusu/u).waitFor();
+    for (const [i,choice] of choices.entries()) {
+      const room=i+1;
+      await decision(room,"sorusu").fill(choice.soru);
+      await decision(room,"birinci seçeneği").fill(choice.secenekler[0]);
+      await decision(room,"ikinci seçeneği").fill(choice.secenekler[1]);
+      await decision(room,"tekrar yanıtı").fill(choice.yanlis_yanit);
+      await decision(room,"dayanaklı yanıtı").fill(choice.dogru_yanit);
+      await decision(room,"dayanaklı seçeneği").selectOption(String(choice.dogru));
+    }
+    await decision(1,"ikinci seçeneği").fill("YEREL DEFTER");
+    await review.click();
+    await panel.getByRole("alert").getByText(/iki seçenek birbirinden farklı/u).waitFor();
+    await decision(1,"ikinci seçeneği").fill(choices[0].secenekler[1]);
+    await decision(2,"dayanaklı seçeneği").selectOption("");
+    await review.click();
+    await panel.getByRole("alert").getByText(/dayanaklı seçeneği açıkça işaretle/u).waitFor();
+    await decision(2,"dayanaklı seçeneği").selectOption("1");
+    await review.click();
+    await panel.getByRole("alert").getByText(/iki yanıtına yerel dosya için açıkça izin/u).waitFor();
+    assert.equal(await download.count(),0);
+    await allowDecisions.check();
+  }
   await review.press("Enter");
   await result.waitFor();
   assert.equal(await result.evaluate(node=>node===document.activeElement),true);
@@ -270,32 +315,46 @@ async function inspectObservationAuthoring(page,width,editor) {
   assert.equal(await allowObservations.isChecked(),false);
   await observation(3,1,"metni").fill(data[2][0].metin);
   await allowObservations.check();
+  if(withDecisions) {
+    assert.equal(await allowDecisions.isChecked(),false);
+    await allowDecisions.check();
+    await review.click();
+    await result.waitFor();
+    assert.equal(await result.getByRole("region",{name:"Onaylanan yerel karar",exact:true}).count(),3);
+    await decision(3,"dayanaklı yanıtı").fill("Henüz onaylanmayan yanıt");
+    assert.equal(await allowDecisions.isChecked(),false);
+    assert.equal(await download.count(),0);
+    await decision(3,"dayanaklı yanıtı").fill(choices[2].dogru_yanit);
+    await allowDecisions.check();
+  }
   await review.click();
   await result.waitFor();
   const [saved]=await Promise.all([page.waitForEvent("download"),download.click()]);
-  assert.equal(saved.suggestedFilename(),"aura-gozlem-rotasi.json");
+  assert.equal(saved.suggestedFilename(),withDecisions?"aura-karar-rotasi.json":"aura-gozlem-rotasi.json");
   const raw=await readFile(await saved.path());
   const digest=sha(raw);
   assert.equal(digest,await result.locator("[data-story-route-digest]").textContent());
   assert.deepEqual(JSON.parse(raw),{
-    surum:4,calisma_sha256:sha(studio.receipt),oyuncu:{paket:1,kimlik:first.id,tasima:true},baglantilar:[
+    surum:version,calisma_sha256:sha(studio.receipt),oyuncu:{paket:1,kimlik:first.id,tasima:true},baglantilar:[
       {kimlik:"rota-gecidi-1",cikis:{paket:1,mekan:first.location,ad:"Avludan çıkış",x_cm:165,derinlik_cm:190},
         varis:{paket:2,mekan:mid,ad:"İkinci avluya giriş",x_cm:-165,derinlik_cm:188}},
       {kimlik:"rota-gecidi-2",cikis:{paket:2,mekan:mid,ad:"İkinci avludan çıkış",x_cm:171,derinlik_cm:191},
         varis:{paket:3,mekan:last,ad:"Üçüncü avluya giriş",x_cm:-171,derinlik_cm:186}},
-    ],ipuclari:data.map((gozlemler,i)=>({paket:i+1,mekan:[first.location,mid,last][i],gozlemler})),
+    ],ipuclari:data.map((gozlemler,i)=>({paket:i+1,mekan:[first.location,mid,last][i],gozlemler,
+      ...(withDecisions?{karar:choices[i]}:{})})),
   });
   assert.equal(raw.at(-1),10);
-  await mkdir(observationOutput,{recursive:true});
-  await writeFile(join(observationOutput,`gozlem-${width}.json`),raw);
-  observationHashes.push(digest);
-  await editor.getByRole("button",{name:"Gözlem rotasını kapat",exact:true}).click();
+  const where=withDecisions?decisionOutput:observationOutput;
+  await mkdir(where,{recursive:true});
+  await writeFile(join(where,`${withDecisions?"karar":"gozlem"}-${width}.json`),raw);
+  (withDecisions?decisionHashes:observationHashes).push(digest);
+  await editor.getByRole("button",{name:closer,exact:true}).click();
   await result.waitFor({state:"detached"});
-  await editor.getByRole("button",{name:"Gözlem rotasını tasarla",exact:true}).click();
+  await editor.getByRole("button",{name:modeName,exact:true}).click();
   assert.equal(await field(1,"Çıkış","paketi").inputValue(),"");
   assert.equal(await download.count(),0);
-  await editor.getByRole("button",{name:"Gözlem rotasını kapat",exact:true}).click();
-  console.log(`PASS ${width}: exact explicit package observations ${digest}`);
+  await editor.getByRole("button",{name:closer,exact:true}).click();
+  console.log(`PASS ${width}: exact explicit package ${withDecisions?"decisions":"observations"} ${digest}`);
 }
 
 try {
@@ -455,6 +514,7 @@ try {
           }
           if(routeOutput) await inspectRouteAuthoring(page,width,editor);
           if(observationOutput) await inspectObservationAuthoring(page,width,editor);
+          if(decisionOutput) await inspectObservationAuthoring(page,width,editor,true);
           if (saved.surum===2) {
             for (const alteration of ["missing","unknown"]) {
               const stale=structuredClone(saved);
@@ -523,5 +583,9 @@ try {
   if(observationOutput) {
     assert.equal(observationHashes.length,2);
     assert.equal(observationHashes[0],observationHashes[1]);
+  }
+  if(decisionOutput) {
+    assert.equal(decisionHashes.length,2);
+    assert.equal(decisionHashes[0],decisionHashes[1]);
   }
 } finally { await browser.close(); }

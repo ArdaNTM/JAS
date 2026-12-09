@@ -297,3 +297,45 @@ test("V4 drafts never move to a similarly named room while unrelated verified sl
   assert.deepEqual(api.observationRooms(routeProject,broken),[]);
   assert.deepEqual(api.pruneObservations(scopedObservations,routeProject,broken),scopedObservations);
 });
+
+const decisionGroups=Object.fromEntries(["1:avlu","2:avlu","3:avlu"].map((key,i)=>[key,{
+  question:`${i+1}. mekânda hangi dayanak var?`,first:"Yerel defter",second:"İncelenen numune",
+  right:String(i%2),retry:"İlk işarete bakıp yeniden dene.",accept:"Yerel gözlem dayanağı doğruladı.",
+}]));
+
+test("V5 keeps V4 scene and gate receipts exact while sealing per-slice explicit decisions locally",async t=>{
+  const api=await boot(t);
+  const review=api.inspectProjectDecisions(routeProject,approved,observationRoute,scopedObservations,true,decisionGroups,true);
+  const earlier=api.inspectProjectObservations(routeProject,approved,observationRoute,scopedObservations,true);
+  assert.equal(earlier.plan.surum,4);
+  assert.equal(review.plan.surum,5);
+  assert.deepEqual(review.plan.baglantilar,earlier.plan.baglantilar);
+  assert.deepEqual(review.plan.ipuclari.map(({karar:_,...row})=>row),earlier.plan.ipuclari);
+  assert.deepEqual(review.plan.ipuclari.map(group=>group.karar.dogru),[0,1,0]);
+  assert.deepEqual(Object.keys(review.plan.ipuclari[0].karar),["soru","secenekler","dogru","yanlis_yanit","dogru_yanit"]);
+  const receipt=await api.makeDecisionReceipt(review);
+  assert.equal(new TextDecoder().decode(receipt.byteView),JSON.stringify(review.plan)+"\n");
+  assert.equal(receipt.sha256,createHash("sha256").update(receipt.byteView).digest("hex"));
+  const changed=api.inspectProjectDecisions(routeProject,approved,observationRoute,scopedObservations,true,
+    {...decisionGroups,"2:avlu":{...decisionGroups["2:avlu"],right:"0"}},true);
+  assert.notEqual((await api.makeDecisionReceipt(changed)).sha256,receipt.sha256);
+});
+
+test("V5 refuses missing independent approval, implicit or duplicate choices, same replies, and oversized payload",async t=>{
+  const api=await boot(t);
+  const inspect=(groups=decisionGroups,consent=true,observations=true)=>api.inspectProjectDecisions(
+    routeProject,approved,observationRoute,scopedObservations,observations,groups,consent);
+  const changes=patch=>({...decisionGroups,"2:avlu":{...decisionGroups["2:avlu"],...patch}});
+  assert.throws(()=>inspect(decisionGroups,false),/iki yanıtına yerel dosya/);
+  assert.throws(()=>inspect(decisionGroups,true,false),/gözlemlerin.*onayla/);
+  assert.throws(()=>inspect({...decisionGroups,"3:avlu":undefined}),/karar sorusu/);
+  assert.throws(()=>inspect(changes({second:"YEREL DEFTER"})),/birbirinden farklı/);
+  assert.throws(()=>inspect(changes({right:""})),/açıkça işaretle/);
+  assert.throws(()=>inspect(changes({right:"2"})),/açıkça işaretle/);
+  assert.throws(()=>inspect(changes({accept:decisionGroups["2:avlu"].retry})),/birbirinden farklı/);
+  assert.throws(()=>inspect(changes({question:"x".repeat(141)})),/1–140/);
+  assert.throws(()=>inspect(changes({first:"x".repeat(101)})),/1–100/);
+  assert.throws(()=>inspect(changes({retry:"Bozuk\u202e"})),/görünür/);
+  const exact=inspect();
+  await assert.rejects(api.makeDecisionReceipt({...exact,plan:{...exact.plan,padding:"a".repeat(32768)}}),/32 KiB/);
+});

@@ -113,6 +113,17 @@ def observations_chain(digest):
     return source
 
 
+def decision_chain(digest):
+    source=observations_chain(digest)
+    source["surum"]=5
+    for i,group in enumerate(source["ipuclari"]):
+        group["karar"]={"soru":f"{i+1}. mekânda dayanak hangisi?",
+                       "secenekler":["Defterdeki çizgi","İncelenen numune"],"dogru":i%2,
+                       "yanlis_yanit":"Gözlemlerini karşılaştırıp yeniden dene.",
+                       "dogru_yanit":"Yerel gözlem kararı doğruluyor."}
+    return source
+
+
 class ConnectorPlanTest(unittest.TestCase):
     def test_explicit_same_room_name_different_exact_slices_and_v1_v2(self):
         for extended in (False,True):
@@ -275,6 +286,39 @@ class ConnectorPlanTest(unittest.TestCase):
         inspect_plan(encode(value).ljust(24576,b" "),digest,*docs)
         with self.assertRaisesRegex(ValueError,"24 KiB"):
             inspect_plan(encode(value).ljust(24577,b" "),digest,*docs)
+
+    def test_v5_exact_decision_is_part_of_each_original_room_not_route_connectivity(self):
+        digest="a"*64
+        docs=triple()
+        source=decision_chain(digest)
+        review=inspect_plan(encode(source),digest,*docs)
+        self.assertEqual(review["profil"],"ayri-paket-gecidi-5")
+        self.assertEqual(review["baglantilar"],inspect_plan(encode(observations_chain(digest)),digest,*docs)["baglantilar"])
+        self.assertEqual([g["karar"]["dogru"] for g in review["ipuclari"]],[0,1,0])
+        self.assertEqual([g["karar"] for g in review["ipuclari"]],[g["karar"] for g in source["ipuclari"]])
+
+    def test_v5_refuses_missing_final_decision_ambiguous_answers_and_unreviewed_commands(self):
+        digest="a"*64
+        docs=triple()
+        for change in (
+            lambda v:v.update(surum=4),
+            lambda v:v["ipuclari"][-1].pop("karar"),
+            lambda v:v["ipuclari"][1]["karar"].update(dogru=True),
+            lambda v:v["ipuclari"][1]["karar"].update(dogru="0"),
+            lambda v:v["ipuclari"][1]["karar"].update(dogru=2),
+            lambda v:v["ipuclari"][1]["karar"].update(secenekler=["ışık","IŞIK"]),
+            lambda v:v["ipuclari"][1]["karar"].update(secenekler=["Yerel defter"]),
+            lambda v:v["ipuclari"][1]["karar"].update(soru="ş"*141),
+            lambda v:v["ipuclari"][1]["karar"].update(dogru_yanit="x"*221),
+            lambda v:v["ipuclari"][1]["karar"].update(yanlis_yanit="YEREL GÖZLEM KARARI DOĞRULUYOR."),
+            lambda v:v["ipuclari"][1]["karar"].update(komut="özel motor komutu"),
+        ):
+            value=decision_chain(digest)
+            change(value)
+            with self.assertRaises(ValueError):inspect_plan(encode(value),digest,*docs)
+        inspect_plan(encode(decision_chain(digest)).ljust(32768,b" "),digest,*docs)
+        with self.assertRaisesRegex(ValueError,"32 KiB"):
+            inspect_plan(encode(decision_chain(digest)).ljust(32769,b" "),digest,*docs)
 
     def test_vetted_allowlist_no_external_code_or_target_path(self):
         room="mekanlar/p0001-iskele.tscn"
