@@ -356,6 +356,15 @@ def read_package(folder):
                     checked["iris_detail"]=True
                 else:
                     require(not iris_nodes and "aura_iris_detail" not in rigs[0],"Seçilmemiş karaktere ayrıntılı iris eklenmiş.")
+                from character_pupil_craft import TAG as PUPIL_ATTACHMENT, IRIS_TAG as PUPIL_RING
+                if any({PUPIL_ATTACHMENT,PUPIL_RING}.intersection(node.get("extras",{})) for node in nodes):
+                    from story_dialogue_glb import chunks
+                    from story_pupil_craft import inspect_pupil_craft
+                    try:
+                        _,pupil_binary=chunks(raw)
+                        inspect_pupil_craft(doc,pupil_binary,nodes,rigs[0],iris_nodes)
+                    except (ValueError,TypeError,KeyError,IndexError) as error:
+                        fail("Göz bebeği birleşimi doğrulanamadı: "+str(error))
                 from story_character_gaze import has_gaze, inspect_gaze
                 if "local_eye_gaze" in row:
                     from story_dialogue_glb import chunks

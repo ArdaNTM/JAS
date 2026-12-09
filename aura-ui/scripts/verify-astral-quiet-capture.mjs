@@ -4,11 +4,16 @@ if (origin.protocol!=="http:"||origin.hostname!=="127.0.0.1") throw Error("Run o
 const { chromium }=await import(process.env.AURA_BROWSER_MODULE||"playwright-core");
 const runtime=process.env.AURA_TEST_CHROMIUM_MODULE?(await import(process.env.AURA_TEST_CHROMIUM_MODULE)).default:null;
 
-for (const [width,height,touch] of [[1280,800,false],[390,760,true],[320,460,true],[568,320,false]].filter(([value])=>!process.argv[2]||value===Number(process.argv[2]))) {
-  const browser=await chromium.launch({executablePath:process.env.AURA_BROWSER_EXECUTABLE||await runtime?.executablePath(),args:runtime?.args,headless:true});
+const privacyLanes = process.argv.includes("--privacy-lanes-only") || process.argv.includes("--baseline-privacy-lanes");
+const baselinePrivacy = process.argv.includes("--baseline-privacy-lanes");
+const cases = privacyLanes ? [[2048,290,true],[1920,300,true],[1280,270,true],[390,300,true]]
+  : [[1280,800,false],[390,760,true],[320,460,true],[568,320,false]].filter(([value])=>!process.argv[2]||value===Number(process.argv[2]));
+const restricted = new Set(["--disable-web-security","--disable-site-isolation-trials","--allow-running-insecure-content","--single-process"]);
+for (const [width,height,touch] of cases) {
+  const browser=await chromium.launch({executablePath:process.env.AURA_BROWSER_EXECUTABLE||await runtime?.executablePath(),args:runtime?.args.filter(arg=>!restricted.has(arg.split("=")[0])) ?? ["--no-sandbox","--disable-dev-shm-usage","--mute-audio"],headless:true});
   try {
     const page=await browser.newPage({viewport:{width,height},hasTouch:touch});
-    await page.emulateMedia({reducedMotion:"reduce"});
+    await page.emulateMedia({reducedMotion:"reduce",forcedColors:privacyLanes && [1920,390].includes(width)?"active":"none"});
     const external=[],errors=[],posts=[];
     await page.route("**/*",route=>{
       const url=new URL(route.request().url());
@@ -25,6 +30,7 @@ for (const [width,height,touch] of [[1280,800,false],[390,760,true],[320,460,tru
       window.mock={hold:false,requests:0,releases:0,deliver:null,tracks:[]};
       Object.defineProperty(window,"AudioWorkletNode",{value:undefined,configurable:true});
       const source=new AudioContext();
+      navigator.mediaDevices.getDisplayMedia=()=>{throw Error("Unexpected native display request");};
       navigator.mediaDevices.getUserMedia=()=>{
         window.mock.requests++;
         return new Promise(resolve=>{
@@ -53,7 +59,9 @@ for (const [width,height,touch] of [[1280,800,false],[390,760,true],[320,460,tru
       Object.defineProperty(window,"MediaRecorder",{value:FakeRecorder,configurable:true});
     });
     await page.goto(origin.href,{waitUntil:"domcontentloaded"});
-    await page.locator('.astral-core[data-presence="idle"]').waitFor();
+    await page.locator('.astral-core[data-presence="idle"]').waitFor({timeout:12_000}).catch(async cause=>{
+      throw Error("Hazır amblem görünmedi: "+JSON.stringify({body:(await page.locator("body").innerText()).slice(0,250),errors}),{cause});
+    });
     const act=locator=>touch?locator.tap():locator.click();
     const utility=page.getByRole("button",{name:"Ayarlar ve araçlar",exact:true});
     const group=page.getByRole("group",{name:"AURA ayarları ve araçları",exact:true});
@@ -70,6 +78,87 @@ for (const [width,height,touch] of [[1280,800,false],[390,760,true],[320,460,tru
     assert.equal(await page.locator("[data-voice-session-status]").isVisible(),false);
     assert.equal(await text.isVisible(),false);
     assert.equal(await mic.count(),0);
+    if (privacyLanes) {
+      // Only a user action starts the software-origin recording stand-in.
+      // CDP changes the visual viewport, not a mock measurement or layout.
+      await act(open);
+      await act(starts.getByRole("button",{name:"Mikrofon",exact:true}));
+      await page.waitForFunction(()=>document.querySelector(".astral-capture-anchor")?.dataset.captureActive==="true");
+      await act(close);
+      assert.deepEqual(await checks(),[1,0]);
+      const cdp=await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setPageScaleFactor",{pageScaleFactor:3.75});
+      await utility.focus();
+      await utility.evaluate(node=>node.scrollIntoView({block:"start",inline:"center",behavior:"instant"}));
+      await page.keyboard.press("Enter");
+      const sample=()=>page.evaluate(()=>{
+        const v=visualViewport, box=document.querySelector(".astral-home-utility");
+        const stop=document.querySelector(".astral-capture-stop");
+        const action=box.querySelector("section button");
+        const x=v.offsetLeft,y=v.offsetTop,r=x+v.width,b=y+v.height;
+        const bounds=element=>element?.getBoundingClientRect();
+        const hits=element=>{
+          if (!element) return false;
+          const p=bounds(element),cx=(p.left+p.right)/2,cy=(p.top+p.bottom)/2;
+          const hit=document.elementFromPoint(cx,cy);
+          return cx>x&&cx<r&&cy>y&&cy<b&&element.contains(hit);
+        };
+        const a=bounds(box),m=bounds(stop);
+        return {height:a.height,width:a.width, menuBox:[a.left,a.top,a.right,a.bottom], stopBox:[m.left,m.top,m.right,m.bottom],
+          viewport:[x,y,r,b], hidden:box.hidden, scale:v.scale, layout:innerWidth, stopCount:document.querySelectorAll(".astral-capture-stop").length,
+          noOverlap:a.right<=m.left || a.left>=m.right || a.bottom<=m.top || a.top>=m.bottom,
+          complete:a.left>=x-1&&a.right<=r+1&&a.top>=y-1&&a.bottom<=b+1, canChoose:hits(action), canStop:hits(stop)};
+      });
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      if (width===390) {
+        const small=await sample();
+        assert.equal(small.hidden,true,"no viable column in the narrow visual viewport");
+        assert.equal(small.canStop,true,"no-space fallback cannot obscure Stop");
+        if (!baselinePrivacy) {
+          const note=page.locator(".astral-utilities").getByRole("status");
+          assert.equal(await note.textContent(),"Ayarları açmak için görünümü küçültüp tekrar dene.");
+          assert.equal(await utility.getAttribute("aria-describedby"),await note.getAttribute("id"));
+        }
+        await stop.focus();
+        await page.keyboard.press("Enter");
+        await page.waitForFunction(()=>window.mock.releases===1);
+        assert.equal(await mic.count(),0);
+        assert.equal(await text.isVisible(),false);
+        if (!baselinePrivacy) console.log("PASS 390: no usable settings lane; one reachable Stop releases one synthetic track");
+        continue;
+      }
+      const placed=await sample();
+      assert.equal(placed.scale,3.75);
+      assert.equal(placed.layout,width);
+      assert.equal(placed.stopCount,1);
+      assert.equal(placed.canStop,true);
+      if (baselinePrivacy) {
+        assert.ok(placed.height<44&&!placed.canChoose,JSON.stringify(placed));
+        console.log(`STOCK ${width}: real viewport leaves settings action unreachable (${Math.round(placed.height)} px), Stop still owns capture`);
+        continue;
+      }
+      assert.equal(placed.hidden,false);
+      assert.ok(placed.height>=54&&placed.width>=150,JSON.stringify(placed));
+      assert.ok(placed.complete&&placed.noOverlap&&placed.canChoose,JSON.stringify(placed));
+      await page.keyboard.press("Tab");
+      const entry=group.getByRole("button",{name:"Sesli sohbet",exact:true});
+      assert.equal(await entry.evaluate(el=>document.activeElement===el),true);
+      assert.equal((await sample()).canChoose,true);
+      await page.keyboard.press("Escape");
+      await group.waitFor({state:"hidden"});
+      assert.equal(await utility.evaluate(el=>document.activeElement===el),true);
+      assert.deepEqual(await checks(),[1,0],"opening or closing the compact tools never starts or stops capture");
+      await stop.focus();
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(()=>window.mock.releases===1);
+      await mic.waitFor({state:"detached"});
+      assert.deepEqual(await checks(),[1,1]);
+      assert.equal(await text.isVisible(),false);
+      assert.deepEqual(external,[]);
+      assert.deepEqual(errors,[]);
+      console.log(`PASS ${width}: native side lane fits keyboard action beside sole Stop; no extra track or automatic writer`);
+      continue;
+    }
     const originalCrest=await crest.boundingBox();
     if (touch) await utility.tap(); else { await utility.focus(); await page.keyboard.press("Enter"); }
     const bounds=await group.boundingBox();

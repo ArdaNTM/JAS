@@ -5,6 +5,9 @@ const REPEAT_LAST = new Set([
   "son yanıtını tekrar et", "son yanıtını tekrar eder misin",
   "son cevabını tekrar et", "son cevabını tekrar eder misin",
   "son söylediğini tekrar et", "son söylediğini tekrar eder misin",
+  "son yanıtını bir daha söyler misin", "son yanıtını tekrar söyle",
+  "son cevabını bir daha söyler misin", "son cevabını tekrar söyle",
+  "son söylediğini bir daha söyler misin", "son söylediğini tekrar söyle",
 ]);
 
 export function isAcousticAnswerReplay(raw: string): boolean {

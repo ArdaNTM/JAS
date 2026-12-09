@@ -10,6 +10,7 @@ export default function AstralHomeUtility({children}:{children:(choose:(action:A
   const identity=useId(), root=useRef<HTMLDivElement>(null), button=useRef<HTMLButtonElement>(null), panel=useRef<HTMLDivElement>(null);
   const closeControl=useRef<HTMLButtonElement>(null);
   const [open,setOpen]=useState(false);
+  const [unavailable,setUnavailable]=useState(false);
   function closeUtilities() {
     setOpen(false);
     restoreAstralDisclosureFocus(button.current);
@@ -47,6 +48,7 @@ export default function AstralHomeUtility({children}:{children:(choose:(action:A
         // At extreme zoom the privacy control can consume the whole
         // available lane. Close the menu rather than cover the real stop.
         if (body.contains(document.activeElement)) target.focus({preventScroll:true});
+        setUnavailable(true);
         setOpen(false);
         return;
       }
@@ -79,8 +81,24 @@ export default function AstralHomeUtility({children}:{children:(choose:(action:A
     geometry?.observe(target);
     if (crest) geometry?.observe(crest);
     if (header) geometry?.observe(header);
-    const capture=header&&typeof MutationObserver!=="undefined"?new MutationObserver(schedule):null;
-    if (header) capture?.observe(header,{subtree:true,childList:true,attributeFilter:["data-floating"]});
+    // The persistent stop can resize as it moves from "hazırlanıyor" to
+    // "açık", or move while visibility stays floating. Never let a stale
+    // rect reserve the wrong column or let utility styles trigger themselves.
+    let observedStop:Element|null=null;
+    const syncStop=()=>{
+      const stop=header?.querySelector(".astral-capture-stop")??null;
+      if (stop===observedStop) return;
+      if (observedStop) geometry?.unobserve(observedStop);
+      observedStop=stop;
+      if (stop) geometry?.observe(stop);
+    };
+    syncStop();
+    const capture=header&&typeof MutationObserver!=="undefined"?new MutationObserver(records=>{
+      syncStop();
+      if (records.some(record=>record.type==="childList"||record.target instanceof Element
+        && record.target.matches(".astral-capture-anchor,.astral-capture-stop"))) schedule();
+    }):null;
+    if (header) capture?.observe(header,{subtree:true,childList:true,attributeFilter:["data-floating","style"]});
     return ()=>{
       if (frame) cancelAnimationFrame(frame);
       capture?.disconnect();
@@ -101,9 +119,11 @@ export default function AstralHomeUtility({children}:{children:(choose:(action:A
     closeUtilities();
   }}>
     <button ref={button} className="astral-pill astral-home-utility-toggle" type="button" aria-expanded={open} aria-controls={identity}
-      onClick={()=>setOpen(current=>!current)}>
+      aria-describedby={unavailable?identity+"-fit":undefined}
+      onClick={()=>{setUnavailable(false);setOpen(current=>!current);}}>
       <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 4h10M3 8h10M3 12h10M6 2v4m4 0v4m-3 0v4"/></svg>Ayarlar ve araçlar
     </button>
+    <span id={identity+"-fit"} className="sr-only" role="status">{unavailable?"Ayarları açmak için görünümü küçültüp tekrar dene.":""}</span>
     <div ref={panel} id={identity} className="astral-utility-links astral-home-utility" hidden={!open} role="group" aria-label="AURA ayarları ve araçları">
       {open&&<>
         {children(action=>{

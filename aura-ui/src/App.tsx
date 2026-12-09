@@ -355,9 +355,15 @@ export default function App() {
     setChatHistory(current => pruneIncompleteVoicePair(current, probe.replyId, reason === "cut"
       ? "Sesli yanıt kesildi." : "Sesli yanıt tamamlanamadı."));
   }, []);
+  const handlePrivateModelActivity = useCallback((replyId: string) => {
+    if (activeReplyId.current === replyId && privateReplySessionRef.current) setLlmOffline(false);
+  }, []);
   const handleAssistantDelta = useCallback((delta: string, replyId?: string | null) => {
     if (!replyId || activeReplyId.current !== replyId) return;
     setLlmOffline(false);
+    // A private voice turn never needs an unspoken transcript, even if a
+    // renderer did not negotiate the newer first-clip evidence.
+    if (privateReplySessionRef.current) return;
     setChatHistory((current) => current.map((turn) =>
       turn.id === replyId && voiceContextFence.current.acceptsDelta(turn) ? { ...turn, content: turn.content + delta } : turn
     ));
@@ -1968,6 +1974,6 @@ export default function App() {
         tools: <><StageCControlPanel /><ScheduleDraftPreview reminder={localReminder} /><LocalMailReview /><details><summary>Kurgusal e-posta örneği</summary><LocalReplyPreview /></details><LocalTaskPreview /><DuckingPreview /><LocalModelReadiness /><details><summary>Model yönlendirme örneği</summary><LocalRoutePreview /></details><LocalParallelResearch /><DeviceInventoryPreview /><LocalPluginManifest /><LocalPatchReview /><CapabilityWorkbench /></>,
       }} />
     </div>
-    <AuraJarvisBridge conversationOnly={conversationOnly} directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} replyIdentity={activeReplyId.current} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} stopSessionSpeech={(sessionId) => fullDuplex.interrupt(false, sessionId)} sessionActive={fullDuplex.active} speechSessionId={fullDuplex.sessionId} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} replyProbe={validReplyProbe} onReplyTiming={handleReplyTiming} onVoiceLimit={handleVoiceLimit} onVoiceIncomplete={handleVoiceIncomplete} onVoiceContextReady={handleVoiceContextReady} localAcousticReplay={localAcousticReplay?.replyId === activeReplyId.current ? localAcousticReplay : undefined} />
+    <AuraJarvisBridge conversationOnly={conversationOnly} directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} replyIdentity={activeReplyId.current} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} stopSessionSpeech={(sessionId) => fullDuplex.interrupt(false, sessionId)} sessionActive={fullDuplex.active} speechSessionId={fullDuplex.sessionId} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} onPrivateModelActivity={handlePrivateModelActivity} replyProbe={validReplyProbe} onReplyTiming={handleReplyTiming} onVoiceLimit={handleVoiceLimit} onVoiceIncomplete={handleVoiceIncomplete} onVoiceContextReady={handleVoiceContextReady} localAcousticReplay={localAcousticReplay?.replyId === activeReplyId.current ? localAcousticReplay : undefined} />
   </>;
 }

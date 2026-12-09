@@ -51,7 +51,18 @@ _UNCERTAINTY_TAIL = "Bunu mevcut bağlamdan çıkaramam."
 _GREETING = "Bugün selamlaşalım."
 _GREETING_FIRST = "Günaydın"
 _GREETING_TAIL = "Dün açık bıraktığımız iki konudan önce hangisine dönelim?"
+_LIST = "Sırayla iki adımı söyle."
+_LIST_FIRST = "Önce dosyayı aç."
+_LIST_TAIL = "Sonra taslağı incele."
+_INLINE_EMPHASIS = "Kaç seçeneğimiz var?"
+_INLINE_EMPHASIS_FIRST = "Bugün iki seçeneğimiz var."
+_INLINE_EMPHASIS_TAIL = "İkisini de kısaca açıklayabilirim."
+_TYPED_STREAM = "Son yanıtını bir daha söyler misin?"
+_TYPED_FIRST = "Yazılı ilk bölüm."
+_TYPED_LAST = " İkinci bölüm de geldi."
 _STANDALONE_TURNS = {
+    _INLINE_EMPHASIS: (_INLINE_EMPHASIS_FIRST, _INLINE_EMPHASIS_TAIL),
+    _LIST: (_LIST_FIRST, _LIST_TAIL),
     _UNCERTAINTY: (_UNCERTAINTY_FIRST, _UNCERTAINTY_TAIL),
     _GREETING: (_GREETING_FIRST, _GREETING_TAIL),
 }
@@ -61,6 +72,7 @@ _SILENT_TEXT = "İlk ses boş."
 _RECOVERY_TURN = "Yeni bir soru soruyorum."
 _RECOVERY_TEXT = "Yeni yanıt sağlam."
 _REPLAY_ASK = "Son yanıtını tekrar et."
+_REPLAY_ALIAS = _TYPED_STREAM  # The identical words still make an ordinary model request when typed.
 _REPLAY_SOURCE = "Önce tasarımın iki aşamasını anlat."
 _REPLAY_FIRST = "Önce taslağı seç."
 _REPLAY_SECOND = "Sonra gerçekten istediğin değişikliği belirt."
@@ -109,6 +121,10 @@ class Observation:
         self.paragraph_partial_sent = asyncio.Event()
         self.release_paragraph_boundary = asyncio.Event()
         self.release_paragraph_tail = asyncio.Event()
+        self.private_delta_entered = asyncio.Event()
+        self.private_delta_release = asyncio.Event()
+        self.typed_prefix_sent = asyncio.Event()
+        self.typed_tail_release = asyncio.Event()
         self.standalone = {
             message: SimpleNamespace(partial_sent=asyncio.Event(), boundary=asyncio.Event(), tail=asyncio.Event())
             for message in _STANDALONE_TURNS
@@ -160,6 +176,9 @@ class Observation:
             "retry_sent_terminal": self.retry_sent_terminal,
             "paragraph_partial_sent": self.paragraph_partial_sent.is_set(),
             "paragraph_tail_released": self.release_paragraph_tail.is_set(),
+            "private_delta_entered": self.private_delta_entered.is_set(),
+            "typed_prefix_sent": self.typed_prefix_sent.is_set(),
+            "typed_tail_release": self.typed_tail_release.is_set(),
             "standalone": {
                 message: {"partial_sent": state.partial_sent.is_set(), "tail_released": state.tail.is_set()}
                 for message, state in self.standalone.items()
@@ -223,17 +242,24 @@ def daemon(evidence: Observation) -> FastAPI:
     async def chat(request: Request):
         assert request.headers.get("authorization") is None
         request_body = await request.json()
-        assert request_body["model"] == MODEL
         if request_body["messages"] == [] and os.getenv("AURA_BROWSER_TEST_CAPTURE_WARM") == "1":
-            assert request_body["stream"] is False and "think" not in request_body
+            assert request_body["model"] == MODEL and request_body["stream"] is False and "think" not in request_body
             evidence.capture_warm_started += 1
             while (await request.receive())["type"] != "http.disconnect":
                 pass
             evidence.capture_warm_stopped.set()
             return {"done": True, "done_reason": "load"}
-        assert request_body["think"] is False
         turn = request_body["messages"][-1]
-        assert turn["role"] == "user" and turn["content"] in (_FIRST, _NEXT, _RETRY, _PARAGRAPH, *_STANDALONE_TURNS, _ATOMIC, _SILENT_TURN, _RECOVERY_TURN, _REPLACE_TURN, _RETAIN_TURN, _STALLED_CLIENT_TURN, _STALLED_INTERIM_TURN, _REPLAY_SOURCE, _REPLAY_FOLLOW, *_CUT_TURNS)
+        if turn == {"role": "user", "content": "User message:\n" + _TYPED_STREAM}:
+            assert request_body["model"] == "not-a-deployed-model:latest"
+            async def typed_frames():
+                yield (json.dumps({"message":{"content":_TYPED_FIRST}}) + "\n").encode()
+                evidence.typed_prefix_sent.set()
+                await asyncio.wait_for(evidence.typed_tail_release.wait(), 3)
+                yield (json.dumps({"message":{"content":_TYPED_LAST}, "done":True}) + "\n").encode()
+            return StreamingResponse(typed_frames(), media_type="application/x-ndjson")
+        assert request_body["model"] == MODEL and request_body["think"] is False
+        assert turn["role"] == "user" and turn["content"] in (_FIRST, _NEXT, _RETRY, _PARAGRAPH, *_STANDALONE_TURNS, _ATOMIC, _SILENT_TURN, _RECOVERY_TURN, _REPLACE_TURN, _RETAIN_TURN, _STALLED_CLIENT_TURN, _STALLED_INTERIM_TURN, _REPLAY_SOURCE, _REPLAY_FOLLOW, _REPLAY_ALIAS, *_CUT_TURNS)
         if turn["content"] == _RECOVERY_TURN:
             excluded = (_SILENT_TURN, _SILENT_TEXT, *_CUT_TURNS, _REMOTE_CUT_TEXT,
                         _DECODE_CUT_TEXT, _REPLACE_TURN, _REPLACE_FIRST, _REPLACE_TAIL,
@@ -286,6 +312,12 @@ def daemon(evidence: Observation) -> FastAPI:
                     await asyncio.Event().wait()  # Incomplete provider row: there is no fallback footer.
                 finally:
                     evidence.interim_provider_closed += 1
+            elif turn["content"] == _REPLAY_ALIAS:
+                # The unchanged candidate legitimately sent this phrase to
+                # its ordinary local model; software evidence can distinguish
+                # that operation from selecting the same completed WAV text.
+                text = "Yerel model yeni bir yanıt üretti."
+                yield (json.dumps({"message":{"content":text}, "done":True,"done_reason":"stop"}) + "\n").encode()
             elif turn["content"] in (_REPLAY_SOURCE, _REPLAY_FOLLOW):
                 if turn["content"] == _REPLAY_FOLLOW:
                     # Only the genuine, fully played earlier response goes
@@ -306,15 +338,26 @@ def daemon(evidence: Observation) -> FastAPI:
             elif turn["content"] in _STANDALONE_TURNS:
                 first, tail = _STANDALONE_TURNS[turn["content"]]
                 state = evidence.standalone[turn["content"]]
-                # Closed emphasis, then a line ending and a partial CRLF.
-                # This is not yet a whole standalone speech paragraph.
-                for part in ("**" + first[:3], first[3:] + "*", "*\r", "\n", "\r"):
+                # No case has a complete, stable first boundary yet.
+                kind = turn["content"]
+                if kind == _LIST:
+                    parts, boundary, remaining = ("* " + first, "\r", "\n", "*"), " " + tail[0], tail[1:]
+                elif kind == _INLINE_EMPHASIS:
+                    evidence.private_delta_entered.set()
+                    await asyncio.wait_for(evidence.private_delta_release.wait(), 2)
+                    parts = ("Bu", "gün ", "**", "i", "ki*", "* ", "seç", "ene", "ğimiz", " var")
+                    boundary, remaining = ". ", tail
+                else:
+                    parts, boundary, remaining = ("**" + first[:3], first[3:] + "*", "*\r", "\n", "\r"), "\n", tail
+                for part in parts:
                     yield (json.dumps({"message":{"content":part}}) + "\n").encode()
+                    if kind == _INLINE_EMPHASIS:
+                        await asyncio.sleep(.035)  # Distinct renderer opportunities before any sentence is speakable.
                 state.partial_sent.set()
                 await asyncio.wait_for(state.boundary.wait(), 2)
-                yield b'{"message":{"content":"\\n"}}\n'
+                yield (json.dumps({"message":{"content":boundary}}) + "\n").encode()
                 await asyncio.wait_for(state.tail.wait(), 3)
-                yield (json.dumps({"message":{"content":tail},
+                yield (json.dumps({"message":{"content":remaining},
                                    "done":True,"done_reason":"stop"}) + "\n").encode()
             elif turn["content"] == _PARAGRAPH:
                 for part in ("Ha", "yır\r", "\n", "\r"):
@@ -373,12 +416,14 @@ class SyntheticRecognition:
         return {"wake_detected": False, "listening": False,
                 "transcript": _FIRST if first < .2 else _NEXT if first < .4
                 else _DRIFT if first < .6 else _RETRY if first < .8 else _PARAGRAPH if first < .91
-                else _UNCERTAINTY if first < .95 else _GREETING if first < .96
+                else _UNCERTAINTY if first < .95 else _LIST if first < .953
+                else _INLINE_EMPHASIS if first < .954 else _GREETING if first < .96
                 else _REPLAY_SOURCE if first < .965 else _REPLAY_FOLLOW if first < .97
                 else _ATOMIC if first < .98 else _SILENT_TURN if first < .995 else _RECOVERY_TURN if first < 1.01
                 else _REMOTE_CUT_TURN if first < 1.04 else _DECODE_CUT_TURN if first < 1.08
                 else _REPLACE_TURN if first < 1.15 else _STALLED_INTERIM_TURN if first > 1.242
-                else _REPLAY_ASK if 1.214 < first < 1.226 else _RETAIN_TURN}
+                else _REPLAY_ASK if 1.214 < first < 1.226
+                else _REPLAY_ALIAS if 1.226 < first < 1.231 else _RETAIN_TURN}
 
     async def close_session(self, session_id):
         self.armed.discard(session_id)
@@ -580,10 +625,22 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
         evidence.release_explanation_audio.set()
         return {"released": True}
 
+    @app.post("/api/browser-test/release-private-deltas")
+    async def release_private_deltas(principal=Depends(authenticated_principal)):
+        assert principal == "local_owner" and evidence.private_delta_entered.is_set()
+        evidence.private_delta_release.set()
+        return {"released": True}
+
+    @app.post("/api/browser-test/release-typed-tail")
+    async def release_typed_tail(principal=Depends(authenticated_principal)):
+        assert principal == "local_owner" and evidence.typed_prefix_sent.is_set()
+        evidence.typed_tail_release.set()
+        return {"released": True}
+
     @app.post("/api/browser-test/standalone/{selector}/{stage}")
     async def release_standalone(selector: str, stage: str, principal=Depends(authenticated_principal)):
         assert principal == "local_owner"
-        message = {"uncertainty": _UNCERTAINTY, "greeting": _GREETING}[selector]
+        message = {"uncertainty": _UNCERTAINTY, "greeting": _GREETING, "list": _LIST, "inline-emphasis": _INLINE_EMPHASIS}[selector]
         first, _ = _STANDALONE_TURNS[message]
         state = evidence.standalone[message]
         if stage == "boundary":

@@ -173,3 +173,25 @@
   overflow:auto;
   padding-inline-start:1.55rem;
 }
+
+.aura-roster-roles {
+  display:grid;
+  min-inline-size:0;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));
+  gap:.5rem;
+  padding-inline-start:1.55rem;
+}
+.aura-roster-role {
+  min-inline-size:0;
+  padding:.55rem;
+  border:1px solid currentColor;
+  border-radius:.5rem;
+  overflow-wrap:anywhere;
+}
+.aura-roster-role p {margin-block:.35rem}
+.aura-portrait-review input[type=file] {min-inline-size:0;max-inline-size:100%}
+.aura-portrait-review details {overflow-wrap:anywhere}
+.aura-roster-role [aria-pressed=true] {
+  outline:2px solid currentColor;
+  outline-offset:.1rem;
+}

@@ -95,6 +95,61 @@ function completedStandaloneParagraph(beginning) {
   return { text: match[2], consumed: match[0].length };
 }
 
+/** Asterisk bullets need a raw structural witness that ordinary prose does not.
+ * A complete peer opener disambiguates the first line from lazily wrapped text
+ * or unfinished emphasis, without consuming any part of the second item. */
+function completedAsteriskItem(beginning, allowBriefAnswer) {
+  const match = /^(?:[ \t]*\r?\n){0,4}( {0,3})\* {1,3}(\S[^\r\n]{0,299})\r?\n/u.exec(beginning);
+  if (!match) return null;
+  const peer = beginning.slice(match[0].length);
+  if (!peer.startsWith(match[1]) || !/^\* {1,3}[\p{L}\p{N}]/u.test(peer.slice(match[1].length))) return null;
+
+  const item = match[2].trimEnd();
+  // Recognize a single already-complete sentence only. The original spelling
+  // (not a cleaned link, markup or abbreviation) must be the spoken copy.
+  if (/["«»“”()]/u.test(item) || /[’']$/u.test(item)) return null;
+  const projected = firstStreamSpeech(item + " ", allowBriefAnswer);
+  if (!projected || projected.text !== item || projected.consumed !== item.length + 1) return null;
+  return { text: item, consumed: match[0].length };
+}
+
+
+/** A small internal highlight can be projected only once the raw sentence
+ * and its line/space delimiter are complete. Preserve lexical code points. */
+function completedInlineEmphasis(beginning, allowBriefAnswer) {
+  const opening = /^(?:[ \t]*\r?\n){0,4} {0,3}/u.exec(beginning)[0];
+  const source = beginning.slice(opening.length);
+  if (!/^\S/u.test(source) || !source.includes("**")) return null;
+
+  for (const boundary of source.matchAll(/[.!?…](?<after>(?:[ \t]+|\r?\n)+)/gu)) {
+    const rawEnd = boundary.index + 1;
+    const raw = source.slice(0, rawEnd);
+    if (/["«»“”()\r\n]/u.test(raw) || /[’']$/u.test(raw)) return null;
+    let highlights = 0;
+    const plain = raw.replace(/(?<![\p{L}\p{M}\p{N}*])\*\*([\p{L}\p{M}\p{N}]+(?: [\p{L}\p{M}\p{N}]+){0,4})\*\*(?![\p{L}\p{M}\p{N}*])/gu,
+      (_matched, words) => { highlights++; return words; });
+    if (highlights > 2 || plain.includes("*")) return null;
+    // An abbreviation before the first highlight can satisfy the outer
+    // punctuation scan, but cannot independently become speech.
+    if (!highlights) {
+      if (firstStreamSpeech(plain + " ", allowBriefAnswer)) return null;
+      continue;
+    }
+    const projected = firstStreamSpeech(plain + " ", allowBriefAnswer);
+    if (!projected) continue;
+    if (projected.text !== plain || projected.consumed !== plain.length + 1
+        || normalizeSpeechText(raw) !== plain) return null;
+    return { text: plain, consumed: opening.length + rawEnd + boundary.groups.after.length };
+  }
+  return null;
+}
+
+
+function completedStructuredAcousticPrefix(beginning) {
+  return completedStandaloneParagraph(beginning) ?? completedAsteriskItem(beginning, true)
+    ?? completedInlineEmphasis(beginning, true);
+}
+
 /** A stable plain Turkish sentence can be voiced while the stream is still open.
  * Leave formatted/ambiguous prefixes for the complete-text speech renderer. */
 export function firstStreamSpeech(raw, allowBriefAnswer = false, allowAcousticPrefix = false) {
@@ -103,8 +158,8 @@ export function firstStreamSpeech(raw, allowBriefAnswer = false, allowAcousticPr
     // A real blank paragraph, including both halves of any CRLF, seals a
     // short explicit utterance. Nothing opens on a single wrapped line or
     // unfinished emphasis. No punctuation is injected to the speech copy.
-    const short = completedStandaloneParagraph(beginning);
-    if (short) return short;
+    const structured = completedStructuredAcousticPrefix(beginning);
+    if (structured) return structured;
   }
   if (allowAcousticPrefix && beginning.trimStart().startsWith("**")) {
     // One explicitly closed, plain sentence at the start of an authorized
@@ -149,12 +204,11 @@ export function firstStreamSpeech(raw, allowBriefAnswer = false, allowAcousticPr
  * No general Markdown splitting and no change to the already-normalized text. */
 export function completedAcousticSpeech(raw, max = 420) {
   const limit = speechChunkLimit(max);
-  // A tiny reply can arrive in the same message as its terminal marker.
-  // Inspect the original paragraph before normalization removes that boundary.
-  // Use exactly the live rule (including indentation and Markdown guards).
-  const standalone = completedStandaloneParagraph(raw.slice(0, 330));
-  if (standalone && standalone.text.length <= limit) {
-    return [standalone.text, ...splitNormalizedSpeech(normalizeSpeechText(raw.slice(standalone.consumed)), limit)];
+  // The committed reply uses the same raw structure proofs as streaming.
+  // Normalization alone would erase the original separators and markup.
+  const structured = completedStructuredAcousticPrefix(raw.slice(0, 330));
+  if (structured && structured.text.length <= limit) {
+    return [structured.text, ...splitNormalizedSpeech(normalizeSpeechText(raw.slice(structured.consumed)), limit)];
   }
   const normalized = normalizeSpeechText(raw);
   const first = firstStreamSpeech(normalized, true);

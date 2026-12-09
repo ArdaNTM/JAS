@@ -10,6 +10,9 @@ test("exact Turkish repeat forms only, normal context/quoted/compound directions
     "Son yanıtını tekrar et.", "Hey AURA, son cevabını tekrar eder misin?",
     "SON SÖYLEDİĞİNİ TEKRAR ET", "Hey AURA… Son söylediğini tekrar eder misin…",
     "  son  yanıtını   tekrar eder misin? ", "Son cevabını tekrar et",
+    "Son yanıtını bir daha söyler misin?", "Hey AURA, son cevabını bir daha söyler misin?",
+    "SON SÖYLEDİĞİNİ BİR DAHA SÖYLER MİSİN", "Son yanıtını tekrar söyle.",
+    "Hey AURA, son cevabını tekrar söyle.", "Son söylediğini tekrar söyle.",
   ]) assert.equal(isAcousticAnswerReplay(spoken), true, spoken);
 
   for (const spoken of [
@@ -19,6 +22,10 @@ test("exact Turkish repeat forms only, normal context/quoted/compound directions
     "Son yanıtını yeniden yaz", "Bana önceki oturumda ne dediğini tekrar et",
     "“Son yanıtını tekrar et.”", "Bana 'son yanıtını tekrar et' dedi",
     "Son yanıtını tekrar et mi dedim?", "> Son yanıtını tekrar et",
+    "“Son yanıtını bir daha söyler misin?”", "Bir daha söyler misin?", "Ne dedin?",
+    "Son yanıtını tekrar söyle ve kaydet.", "Bana son cevabını bir daha söyler misin dedi.",
+    "Son yanıtını bir daha söyler misin diye sordu", "Son yanıtını bir daha söyler misin? Sonra açıkla.",
+    "Dünkü yanıtını tekrar söyle.", "> Son söylediğini tekrar söyle",
     "Son yanıtını\\n tekrar et".replace("\\n", "\n"),
     "Son yanıtını tekrar et\u200d", "Son yanıtını tekrar et" + " ".repeat(85),
   ]) assert.equal(isAcousticAnswerReplay(spoken), false, spoken);

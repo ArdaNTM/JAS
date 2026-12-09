@@ -35,6 +35,7 @@ type AuraJarvisBridgeProps = {
   enableSpeech?: boolean;
   history?: Array<{ role: "user" | "assistant"; content: string }>;
   onDelta?: (delta: string, owner?: string | null) => void;
+  onPrivateModelActivity?: (owner: string) => void;
 };
 
 export default function AuraJarvisBridge({
@@ -51,6 +52,7 @@ export default function AuraJarvisBridge({
   enableSpeech = false,
   history = [],
   onDelta,
+  onPrivateModelActivity,
   replyProbe,
   onReplyTiming,
   onVoiceLimit,
@@ -58,10 +60,10 @@ export default function AuraJarvisBridge({
   onVoiceContextReady,
   localAcousticReplay,
 }: AuraJarvisBridgeProps) {
-  const latest = useRef({ directive, researchOutput, conversationOnly, replyIdentity, onStatus, speakThroughSession, stopSessionSpeech, sessionActive, speechSessionId, enableSpeech, history, onDelta, replyProbe, onReplyTiming, onVoiceLimit, onVoiceIncomplete, onVoiceContextReady, localAcousticReplay });
-  latest.current = { directive, researchOutput, conversationOnly, replyIdentity, onStatus, speakThroughSession, stopSessionSpeech, sessionActive, speechSessionId, enableSpeech, history, onDelta, replyProbe, onReplyTiming, onVoiceLimit, onVoiceIncomplete, onVoiceContextReady, localAcousticReplay };
+  const latest = useRef({ directive, researchOutput, conversationOnly, replyIdentity, onStatus, speakThroughSession, stopSessionSpeech, sessionActive, speechSessionId, enableSpeech, history, onDelta, onPrivateModelActivity, replyProbe, onReplyTiming, onVoiceLimit, onVoiceIncomplete, onVoiceContextReady, localAcousticReplay });
+  latest.current = { directive, researchOutput, conversationOnly, replyIdentity, onStatus, speakThroughSession, stopSessionSpeech, sessionActive, speechSessionId, enableSpeech, history, onDelta, onPrivateModelActivity, replyProbe, onReplyTiming, onVoiceLimit, onVoiceIncomplete, onVoiceContextReady, localAcousticReplay };
   useEffect(() => {
-    const { directive, researchOutput, conversationOnly, replyIdentity, onStatus, speakThroughSession, stopSessionSpeech, sessionActive, speechSessionId, enableSpeech, history, onDelta, replyProbe, onReplyTiming, onVoiceLimit, onVoiceIncomplete, onVoiceContextReady, localAcousticReplay } = latest.current;
+    const { directive, researchOutput, conversationOnly, replyIdentity, onStatus, speakThroughSession, stopSessionSpeech, sessionActive, speechSessionId, enableSpeech, history, onDelta, onPrivateModelActivity, replyProbe, onReplyTiming, onVoiceLimit, onVoiceIncomplete, onVoiceContextReady, localAcousticReplay } = latest.current;
     if (requestId <= 0 || !directive?.trim()) return;
 
     const publishStatus = (status: ReplyStatus, message?: string, degraded?: boolean) =>
@@ -180,6 +182,8 @@ export default function AuraJarvisBridge({
     }
     const nativeVoice = Boolean(sessionActive && replyProbe);
     const liveSessionReply = Boolean(nativeVoice && speakThroughSession);
+    const privateAcousticReply = Boolean(conversationOnly && liveSessionReply && replyProbe?.acousticCapture
+      && replyIdentity && replyProbe.replyId === replyIdentity && replyProbe.sessionId === speechSessionId);
     const run = async () => {
       publishStatus("processing");
       let inferred = false;
@@ -221,11 +225,20 @@ export default function AuraJarvisBridge({
           inferred = true;
         } else if (conversationOnly) {
           modelStreamOpen = true;
+          let privateModelActive = false;
           const terminal = await streamAssistantResponse(directive.trim(), null, (delta) => {
             if (cancelled || confirmedFirstClipFailure) return;
             reply += delta;
             replyTiming?.delta(delta);
-            onDelta?.(delta, replyIdentity);
+            if (privateAcousticReply && replyIdentity) {
+              // No unspoken token stream enters the hidden React transcript.
+              // Local selection/timing still sees every token; only naturally
+              // completed, accepted playback can supply later conversation.
+              if (!privateModelActive && delta.trim()) {
+                privateModelActive = true;
+                onPrivateModelActivity?.(replyIdentity);
+              }
+            } else onDelta?.(delta, replyIdentity);
             reserveEarlySpeech(reply);
           }, abort.signal, history, true, nativeVoice, Boolean(replyProbe?.acousticCapture))
             .finally(() => { modelStreamOpen = false; });

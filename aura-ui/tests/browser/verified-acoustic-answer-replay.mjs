@@ -167,7 +167,7 @@ try {
       assert.deepEqual(complete.speech.slice(-2), [initial, next]);
       assert.equal(complete.requests, first.requests + 2);
       const priorClips = clips.slice(-2);
-      await addressed(1.22);
+      await addressed(1.228); // Explicit polite alias uses the same scoped source.
       await ended(4);
       await ended(5);
       const repeated = await observe();
