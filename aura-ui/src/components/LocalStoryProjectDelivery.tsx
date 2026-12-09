@@ -1,3 +1,4 @@
+import LocalStoryProjectPassage from "./LocalStoryProjectPassage";
 import { useEffect, useRef, useState } from "react";
 import { inspectStudioDelivery, type CheckedProjectManifest, type CheckedStoryProject } from "../spatial/storyProjectPackages";
 
@@ -65,6 +66,8 @@ export default function LocalStoryProjectDelivery({ proof, manifests }: {
       <p>Aktarımdaki asıl Godot dosyalarını çevrimdışı doğrulamak için
         <code> --dogrula PROJE --teslim-onayi {summary.receiptSha}</code> kullan.</p>
       {!expected.trim() && <p>İzi aktarımda kaydettiğin değerle karşılaştırmadan orijinal makbuz onaylanmış sayılmaz.</p>}
+      {proof.batches.length>1&&expected.trim()===summary.receiptSha&&
+        <LocalStoryProjectPassage key={summary.receiptSha} proof={proof} workspaceSha={summary.receiptSha} />}
     </div>}
   </section>;
 }

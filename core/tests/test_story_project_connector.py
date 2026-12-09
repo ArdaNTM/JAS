@@ -1,0 +1,142 @@
+"""Approved exact Godot workspace and cross-package connector boundaries."""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+import sys
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
+
+from story_cast_project import encode,sha
+from story_project_connector import inspect_plan,prepare,vetted_scene
+from story_project_receipt import EXTRA_SUPPORT,PROVENANCE_NAME,RECEIPT_NAME,SUPPORT,write_project_receipt
+
+
+RAW_SCENE=b'[gd_scene format=4]\n\n[node name="Fixture" type="Node3D"]\n'
+
+
+def documents(extended=True):
+    actors=[{"id":key,"name":key,"location":"iskele","sha256":hexadecimal*64}
+            for key,hexadecimal in (("saha-a","a"),("saha-b","b"))]
+    rooms=[{"id":"iskele","scene_id":f"p{i:04d}-iskele","project_package":i,
+            "project_room_sha256":"a"*64,"sha256":str(i)*64,"cast":[actors[i-1]["id"]]}
+           for i in (1,2)]
+    origin={"surum":1,"profil":"yerel-kadro-birlesik-inceleme-1","proje_sha256":"b"*64,
+            "dizin_sha256":"c"*64,"sahneler_ayri":True,
+            "mekan_dayanaklari":[{"kimlik":"iskele","dayanak_sha256":"a"*64,
+                                  "karakterler":["saha-a","saha-b"],"paketler":[1,2]}],
+            "paketler":[{"sira":i,"plan_sha256":str(i)*64,"paket_sha256":str(i)*64,
+                         "karakterler":[actors[i-1]["id"]],"sahneler":[rooms[i-1]["scene_id"]]} for i in (1,2)]}
+    meta={"manifest_sha256":sha(encode(origin)), "characters":actors,"locations":rooms}
+    if extended:meta["portable_tools"]=list(EXTRA_SUPPORT[-1])
+    reports={"manifest_sha256":meta["manifest_sha256"],"characters":[{"id":a["id"],"source_sha256":a["sha256"]} for a in actors],
+             "locations":[{"id":r["id"],"scene_id":r["scene_id"],"source_sha256":r["sha256"],"cast_count":len(r["cast"])} for r in rooms]}
+    return meta,origin,reports
+
+
+def plan(digest):
+    return {"surum":1,"calisma_sha256":digest,"oyuncu":{"paket":1,"kimlik":"saha-a","tasima":True},
+            "baglantilar":[{"kimlik":"iskele-gecidi",
+             "cikis":{"paket":1,"mekan":"iskele","ad":"Kaynak eşiği","x_cm":165,"derinlik_cm":190},
+             "varis":{"paket":2,"mekan":"iskele","ad":"Hedef eşiği","x_cm":-165,"derinlik_cm":188}}]}
+
+
+def make_workspace(root,extended=True):
+    meta,origin,reports=documents(extended)
+    for relative in SUPPORT+(EXTRA_SUPPORT[-1] if extended else ()):
+        (root/relative).write_bytes(b"fixture")
+    (root/"aura-story.json").write_bytes(encode(meta))
+    (root/PROVENANCE_NAME).write_bytes(encode(origin))
+    (root/"godot-aktarim.json").write_bytes(encode(reports))
+    for directory,key,id_field in (("karakterler","characters","id"),("mekanlar","locations","scene_id")):
+        (root/directory).mkdir()
+        for row in meta[key]:
+            (root/directory/f"{row[id_field]}.tscn").write_bytes(RAW_SCENE)
+    return write_project_receipt(root)
+
+
+class ConnectorPlanTest(unittest.TestCase):
+    def test_explicit_same_room_name_different_exact_slices_and_v1_v2(self):
+        for extended in (False,True):
+            with self.subTest(extended=extended),tempfile.TemporaryDirectory() as work:
+                root=Path(work)
+                digest=make_workspace(root,extended)
+                raw=encode(plan(digest))
+                connection=prepare(root,digest,raw,sha(raw))
+                self.assertEqual(connection.plan_raw,raw)
+                self.assertEqual(connection.data["baglanti"]["cikis"]["scene"],"p0001-iskele")
+                self.assertEqual(connection.data["baglanti"]["varis"]["scene"],"p0002-iskele")
+                self.assertEqual(connection.data["baglanti"]["varis"]["origin"],[-1.65,.16,1.88])
+                self.assertEqual(set(connection.files),{"karakterler/saha-a.tscn","karakterler/saha-b.tscn",
+                                                       "mekanlar/p0001-iskele.tscn","mekanlar/p0002-iskele.tscn"})
+
+    def test_original_digest_and_approved_connector_bytes_both_match(self):
+        with tempfile.TemporaryDirectory() as work:
+            root=Path(work)
+            digest=make_workspace(root)
+            value=plan(digest)
+            raw=encode(value)
+            with self.assertRaisesRegex(ValueError,"planı onay izi"):
+                prepare(root,digest,raw+b" ",sha(raw))
+            with self.assertRaisesRegex(ValueError,"makbuzu onaylanan"):
+                prepare(root,"f"*64,raw,sha(raw))
+            (root/"mekanlar/p0002-iskele.tscn").write_bytes(RAW_SCENE+b"\n")
+            with self.assertRaisesRegex(ValueError,"orijinal makbuzla artık"):
+                prepare(root,digest,raw,sha(raw))
+
+    def test_no_inferred_edges_or_player_without_authorization(self):
+        digest="a"*64
+        meta,origin,reports=documents()
+        for replace in (
+            lambda p:p.update(calisma_sha256="b"*64),
+            lambda p:p["oyuncu"].update(tasima=1),
+            lambda p:p["oyuncu"].update(kimlik="saha-b"),
+            lambda p:p["baglantilar"][0]["varis"].update(paket=1),
+            lambda p:p["baglantilar"][0]["varis"].update(mekan="yanlis"),
+            lambda p:p["baglantilar"][0]["varis"].update(ad="kaynak eşiği"),
+            lambda p:p["baglantilar"][0]["varis"].update(x_cm=True),
+            lambda p:p["baglantilar"][0]["varis"].update(derinlik_cm=211),
+            lambda p:p["baglantilar"].append(p["baglantilar"][0]),
+            lambda p:p.update(komut="res://mod.gd"),
+        ):
+            value=plan(digest)
+            replace(value)
+            with self.assertRaises(ValueError):inspect_plan(encode(value),digest,meta,origin,reports)
+        reports["locations"][1]["source_sha256"]="f"*64
+        with self.assertRaisesRegex(ValueError,"gerçek Godot"):
+            inspect_plan(encode(plan(digest)),digest,meta,origin,reports)
+
+    def test_vetted_allowlist_no_external_code_or_target_path(self):
+        room="mekanlar/p0001-iskele.tscn"
+        actor="karakterler/saha-a.tscn"
+        original=RAW_SCENE+b'\n[ext_resource type="PackedScene" path="res://karakterler/saha-a.tscn" id="1"]\n'
+        vetted_scene(original,room,{actor})
+        for altered in (
+            original.replace(b"saha-a.tscn",b"../../custom.tscn"),
+            original.replace(b"saha-a.tscn",b"saha-b.tscn"),
+            original.replace(b"PackedScene",b"Script"),
+            original+b"script = ExtResource(1)\n",
+            original+b'[sub_resource type="GDScript" id="Script1"]\n',
+            original+b'[node name="Host" type="HTTPRequest"]\n',
+            original+b'[connection signal="tree_entered"]\n',
+            original+b'[sub_resource type="Curve" id="unknown"]\n',
+            original+b'visible = SubResource("missing")\n',
+            original+b'tracks/0/type = "method"\n',
+        ):
+            with self.assertRaises(ValueError):vetted_scene(altered,room,{actor})
+
+    def test_source_file_and_receipt_stay_unchanged_on_plain_inspection(self):
+        with tempfile.TemporaryDirectory() as work:
+            root=Path(work)
+            digest=make_workspace(root)
+            raw=encode(plan(digest))
+            before={p.relative_to(root):hashlib.sha256(p.read_bytes()).hexdigest()
+                    for p in root.rglob("*") if p.is_file()}
+            prepare(root,digest,raw,sha(raw))
+            after={p.relative_to(root):hashlib.sha256(p.read_bytes()).hexdigest()
+                   for p in root.rglob("*") if p.is_file()}
+            self.assertEqual(before,after)
+            self.assertEqual(before[Path(RECEIPT_NAME)],digest)
