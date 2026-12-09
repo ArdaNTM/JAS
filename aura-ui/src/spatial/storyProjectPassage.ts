@@ -5,6 +5,12 @@ import type { CheckedStoryProject } from "./storyProjectPackages";
 
 export const PROJECT_PASSAGE_FILE = "aura-paket-gecidi.json";
 export const PROJECT_ROUTE_FILE = "aura-paket-rotasi.json";
+export const PROJECT_OBSERVATION_FILE = "aura-gozlem-rotasi.json";
+export const PROJECT_OBSERVATION_LIMITS = Object.freeze({
+  stations: 3, separationCm: 70, gateCm: 80, titleChars: 64, clueChars: 220, bytes: 24576,
+});
+export const OBSERVATION_STYLES = Object.freeze({defter:"Defter",mercek:"Mercek",numune:"Numune"});
+export type ObservationStyle = keyof typeof OBSERVATION_STYLES;
 export const PROJECT_ROUTE_LIMITS = Object.freeze({ minEdges: 2, maxEdges: 6, stagingCm: 60, labelChars: 64, bytes: 8192 });
 export const PROJECT_PASSAGE_BOUNDS = Object.freeze({ xMin: -198, xMax: 198, depthMin: 110, depthMax: 210 });
 const SHA = /^[a-f0-9]{64}(?![\s\S])/u;
@@ -43,6 +49,24 @@ export type ProjectRouteReview = Readonly<{
   edges: readonly RoutePreviewEdge[];
 }>;
 export type ProjectRouteReceipt = Readonly<{ byteView: Uint8Array<ArrayBuffer>; sha256: string; verified: ProjectRouteReview }>;
+
+export type ObservationDraft = Readonly<{ name: string; clue: string; x: string; depth: string; resident: string; style: string }>;
+export type ObservationGroups = Readonly<Record<string,readonly ObservationDraft[]>>;
+export type ObservationRoom = Readonly<{ key: string; side: PassageSide; label: string }>;
+export type ProjectObservation = Readonly<{
+  ad: string; metin: string; x_cm: number; derinlik_cm: number; karakter: string|null; tur: ObservationStyle;
+}>;
+export type ProjectObservationGroup = Readonly<{ paket: number; mekan: string; gozlemler: readonly ProjectObservation[] }>;
+export type ProjectObservationPlan = Omit<ProjectRoutePlan,"surum"> & Readonly<{
+  surum: 4; ipuclari: readonly ProjectObservationGroup[];
+}>;
+export type ProjectObservationReview = Readonly<{
+  plan: ProjectObservationPlan; actorLabel: string; edges: readonly RoutePreviewEdge[]; rooms: readonly ObservationRoom[];
+}>;
+export type ProjectObservationReceipt = Readonly<{
+  byteView: Uint8Array<ArrayBuffer>; sha256: string; verified: ProjectObservationReview;
+}>;
+
 
 function blankSide(): PassageSide {
   return { package: "", room: "", name: "", x: "", depth: "" };
@@ -134,7 +158,7 @@ export function inspectProjectPassage(proof: CheckedStoryProject,workspaceSha:st
   };
 }
 
-async function sealReview<T extends { plan: ProjectPassagePlan|ProjectRoutePlan }>(
+async function sealReview<T extends { plan: ProjectPassagePlan|ProjectRoutePlan|ProjectObservationPlan }>(
   verified:T, missingCrypto:string, tooManyBytes?:{ limit:number; error:string },
 ):Promise<Readonly<{ byteView: Uint8Array<ArrayBuffer>; sha256: string; verified:T }>> {
   if(!globalThis.crypto?.subtle)throw Error(missingCrypto);
@@ -244,4 +268,97 @@ export function inspectProjectRoute(proof:CheckedStoryProject,workspaceSha:strin
 export function makeRouteReceipt(verified:ProjectRouteReview):Promise<ProjectRouteReceipt> {
   return sealReview(verified,"Rota makbuzu için güvenli bir yerel AURA oturumu gerekli.",
     {limit:PROJECT_ROUTE_LIMITS.bytes,error:"Paket rotası 8 KiB sınırını aştı."});
+}
+
+
+export function blankObservation(): ObservationDraft {
+  return {name:"",clue:"",x:"",depth:"",resident:"",style:""};
+}
+
+/** No fallback based on visible labels. An incomplete or disconnected topology
+ * does not supply an observation room, and a repeated variant never aliases. */
+export function observationRooms(proof:CheckedStoryProject,draft:ProjectRouteDraft): readonly ObservationRoom[] {
+  const prior=new Set<string>();
+  const rooms:ObservationRoom[]=[];
+  if (!draft.edges.length) return rooms;
+  for (const [index,edge] of draft.edges.entries()) {
+    if (!edge.exit.package || !edge.exit.room || !edge.arrival.package || !edge.arrival.room) return [];
+    if (edge.exit.package===edge.arrival.package) return [];
+    const previous=draft.edges[index-1]?.arrival;
+    if (previous&&(previous.package!==edge.exit.package || previous.room!==edge.exit.room)) return [];
+    for (const side of index===0?[edge.exit,edge.arrival]:[edge.arrival]) {
+      const roomKey=side.package+":"+side.room;
+      const pack=passageBatch(proof,side.package);
+      const room=pack?.story.locations.find(candidate=>candidate.id===side.room);
+      if (!room || prior.has(roomKey)) return [];
+      prior.add(roomKey);
+      rooms.push({key:roomKey,side,label:`${room.label} · Paket ${side.package} · ${side.room}`});
+    }
+  }
+  return rooms;
+}
+
+export function pruneObservations(groups:ObservationGroups,proof:CheckedStoryProject,next:ProjectRouteDraft): ObservationGroups {
+  const keys=new Set<string>();
+  for (const edge of next.edges) {
+    for (const side of [edge.exit,edge.arrival]) {
+      const room=passageBatch(proof,side.package)?.story.locations.find(candidate=>candidate.id===side.room);
+      if (room) keys.add(side.package+":"+room.id);
+    }
+  }
+  return Object.fromEntries([...keys].filter(key=>groups[key]!==undefined).map(key=>[key,groups[key]]));
+}
+
+function visibleText(raw:string,max:number,label:string) {
+  const text=raw.trim().normalize("NFC");
+  if (!text || Array.from(text).length>max || UNSAFE_NAME.test(raw)) {
+    throw Error(`${label} 1–${max} görünür karakterlik düz metin olmalı.`);
+  }
+  return text;
+}
+
+export function inspectProjectObservations(
+  proof:CheckedStoryProject, workspaceSha:string, draft:ProjectRouteDraft, groups:ObservationGroups, approved:boolean,
+):ProjectObservationReview {
+  const route=inspectProjectRoute(proof,workspaceSha,draft);
+  const rooms=observationRooms(proof,draft);
+  const links=route.plan.baglantilar;
+  const {stations,separationCm,gateCm,titleChars,clueChars}=PROJECT_OBSERVATION_LIMITS;
+  if (rooms.length!==links.length+1) throw Error("Gözlem odaları sıra ile asıl rota dilimleri olmalı.");
+  const approvedGroups=rooms.map((room,index)=>{
+    const rows=groups[room.key] ?? [];
+    if (!Array.isArray(rows) || rows.length<1 || rows.length>stations) {
+      throw Error(`${room.label}: sırayla 1–${stations} yerel gözlem ekle.`);
+    }
+    const gates=[links[index-1]?.varis, links[index]?.cikis].filter(part=>part!==undefined);
+    const residents=passageActors(proof,room.side).filter(actor=>actor.id!==route.plan.oyuncu.kimlik);
+    const observations:ProjectObservation[]=[];
+    for (const [i,row] of rows.entries()) {
+      const prefix=`${room.label} · Gözlem ${i+1}`;
+      const display=visibleText(row.name,titleChars,prefix+" adı");
+      const clue=visibleText(row.clue,clueChars,prefix+" metni");
+      if (!Object.hasOwn(OBSERVATION_STYLES,row.style)) throw Error(`${prefix}: bir nesne türü seç.`);
+      const {xMin,xMax,depthMin,depthMax}=PROJECT_PASSAGE_BOUNDS;
+      const x=integerWithin(row.x,xMin,xMax), z=integerWithin(row.depth,depthMin,depthMax);
+      if (x===undefined || z===undefined) throw Error(`${prefix}: sınırlar içinde tam santimetre gir.`);
+      const distant=(part:{x_cm:number;derinlik_cm:number})=>Math.hypot(part.x_cm-x,part.derinlik_cm-z);
+      if (gates.some(gate=>distant(gate)<gateCm)) throw Error(`${prefix}: her onaylı eşikten en az ${gateCm} cm uzakta olmalı.`);
+      if (observations.some(prior=>distant(prior)<separationCm)) {
+        throw Error(`${prefix}: aynı mekândaki diğer gözlemlerden en az ${separationCm} cm uzakta olmalı.`);
+      }
+      if (row.resident && !residents.some(actor=>actor.id===row.resident)) {
+        throw Error(`${prefix}: yalnız bu dilimdeki başka gerçek bir kişiye bağlanabilir.`);
+      }
+      observations.push({ad:display,metin:clue,x_cm:x,derinlik_cm:z,karakter:row.resident||null,tur:row.style as ObservationStyle});
+    }
+    return {paket:Number(room.side.package),mekan:room.side.room,gozlemler:observations};
+  });
+  if (!approved) throw Error("Yerel dosyaya bu gözlemlerin eklenmesini açıkça onayla.");
+  return {actorLabel:route.actorLabel,edges:route.edges,rooms,plan:{surum:4,
+    calisma_sha256:workspaceSha,oyuncu:route.plan.oyuncu,baglantilar:links,ipuclari:approvedGroups}};
+}
+
+export function makeObservationReceipt(verified:ProjectObservationReview):Promise<ProjectObservationReceipt> {
+  return sealReview(verified,"Gözlem izi için güvenli bir yerel AURA oturumu gerekli.",
+    {limit:PROJECT_OBSERVATION_LIMITS.bytes,error:"Gözlem rotası 24 KiB sınırını aştı."});
 }

@@ -14,6 +14,12 @@ var portrait := PortraitReview.new()
 
 var room_anchor := Node3D.new()
 var camera := Camera3D.new()
+# Rendering only: the close-up camera borrows a private environment and a
+# softer reviewer key, then restores this original viewer state exactly.
+var world_lighting:Environment
+var viewer_key:DirectionalLight3D
+var portrait_render_scope:Dictionary={}
+var portrait_eye_frame:=false
 var staging_button: Button
 var light_button: Button
 var bench_row := HBoxContainer.new()
@@ -63,6 +69,7 @@ func _ready() -> void:
     add_child(camera)
     camera.fov = 43.0
     camera.current = true
+    get_viewport().size_changed.connect(refit_portrait_eye_for_viewport)
     var ambient := WorldEnvironment.new()
     var ambient_light := Environment.new()
     ambient_light.background_mode = Environment.BG_COLOR
@@ -70,14 +77,15 @@ func _ready() -> void:
     ambient_light.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     ambient_light.ambient_light_color = Color("#c4d6ff")
     ambient_light.ambient_light_energy = 0.62
-    ambient.environment = ambient_light
+    world_lighting=ambient_light
+    ambient.environment = world_lighting
     add_child(ambient)
-    var key := DirectionalLight3D.new()
-    key.rotation_degrees = Vector3(-47, -38, 0)
-    key.light_color = Color("#fff1da")
-    key.light_energy = 1.15
-    key.shadow_enabled = true
-    add_child(key)
+    viewer_key=DirectionalLight3D.new()
+    viewer_key.rotation_degrees = Vector3(-47, -38, 0)
+    viewer_key.light_color = Color("#fff1da")
+    viewer_key.light_energy = 1.15
+    viewer_key.shadow_enabled = true
+    add_child(viewer_key)
     controls()
     if not data["locations"].is_empty():
         show_location(0)
@@ -351,6 +359,7 @@ func close_drawers() -> void:
 
 func frame_bench() -> void:
     if not bench_mount.has("bench"):return
+    if portrait.close_up:portrait.toggle_close_up(false)
     close_cuts()
     var stand:Node3D=bench_mount["bench"]
     focus=stand.global_position+Vector3(0.,.49,.03)
@@ -370,6 +379,7 @@ func reset_rack_bins() -> void:
 
 func frame_rack() -> void:
     if not rack_mount.has("rack"):return
+    if portrait.close_up:portrait.toggle_close_up(false)
     close_cuts()
     var stand:Node3D=rack_mount["rack"]
     focus=stand.global_position+Vector3(0.,.40,.11)
@@ -418,8 +428,99 @@ func select_cast(index: int):
                 status.text += " Saç biçimi korundu; yeni yerleşim geometri sınırını aştı."
                 break
 
+func restore_portrait_render_scope() -> void:
+    if portrait_render_scope.is_empty():return
+    camera.cull_mask=portrait_render_scope["katman"]
+    camera.environment=portrait_render_scope["ortam"]
+    viewer_key.light_energy=portrait_render_scope["guc"]
+    viewer_key.light_color=portrait_render_scope["renk"]
+    viewer_key.shadow_enabled=portrait_render_scope["golge"]
+    viewer_key.layers=portrait_render_scope["kaynak_katman"]
+    portrait_render_scope.clear()
+    portrait.studio.set_clean_frame(false)
+
+func isolate_portrait_render_scope(actor:Node3D) -> void:
+    if not portrait_render_scope.is_empty():return
+    var scope_mask:int=portrait.studio.camera_layer(actor)
+    if scope_mask==0 or not is_instance_valid(world_lighting) or not is_instance_valid(viewer_key):
+        return
+    var balanced:=world_lighting.duplicate() as Environment
+    if balanced==null:return
+    balanced.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+    balanced.ambient_light_color=Color("#eaf0fb")
+    balanced.ambient_light_energy=.41
+    portrait_render_scope={"katman":camera.cull_mask,"ortam":camera.environment,
+        "guc":viewer_key.light_energy,"renk":viewer_key.light_color,"golge":viewer_key.shadow_enabled,
+        "kaynak_katman":viewer_key.layers}
+    # Without touching room or character resources, ignore occluding room
+    # meshes and the selected role's removable costume/props in this view.
+    # The same skinned (noncopied) portrait meshes retain their active pose.
+    camera.cull_mask=scope_mask
+    camera.environment=balanced
+    viewer_key.layers=viewer_key.layers | scope_mask
+    viewer_key.light_energy=.46
+    viewer_key.light_color=Color("#fff3e7")
+    viewer_key.shadow_enabled=false
+    portrait.studio.set_clean_frame(true)
+
+func portrait_eye_bounds(actor:Node3D) -> AABB:
+    var eyes:Dictionary={}
+    var envelope:=AABB()
+    for item in actor.find_children("*","MeshInstance3D",true,false):
+        var mesh:=item as MeshInstance3D
+        var info:Dictionary=mesh.get_meta("extras",{})
+        var side:=str(info.get("aura_face_side",""))
+        if info.get("aura_portrait_part")!="eye" or side not in ["L","R"] or eyes.has(side):
+            continue
+        var area:=mesh.global_transform*mesh.get_aabb()
+        if not area.has_volume() or not area.get_center().is_finite() or not area.size.is_finite():
+            continue
+        envelope=envelope.merge(area) if not eyes.is_empty() else area
+        eyes[side]=true
+    return envelope if eyes.size()==2 else AABB()
+
+func fit_portrait_eye_lens(bounds:AABB) -> void:
+    if not bounds.has_volume():return
+    # Fit the projected eye aperture plus a lid margin from the actual
+    # selected head. Narrow screens need extra setback instead of cutting
+    # the outer lids while the vertical field of view is already wide.
+    var stage:=get_viewport().get_visible_rect().size
+    if stage.x<=0. or stage.y<=0.:return
+    var aspect:=stage.x/stage.y
+    var extra:=Vector3(.013,.014,.006)
+    var padded:=AABB(bounds.position-extra,bounds.size+2.*extra)
+    var inverse:=camera.global_transform.affine_inverse()
+    var target_tan:=tan(deg_to_rad(59.)*.5)
+    var samples:Array[Vector2]=[]
+    var setback:=0.
+    for i in 8:
+        var p:=inverse*padded.get_endpoint(i)
+        var depth:float=-p.z
+        if not p.is_finite() or depth<=camera.near:return
+        var span:=maxf(absf(p.y),absf(p.x)/aspect)
+        if camera.keep_aspect!=Camera3D.KEEP_HEIGHT:
+            span=maxf(absf(p.x),absf(p.y)*aspect)
+        var margin:=span*1.22
+        setback=maxf(setback,margin/target_tan-depth)
+        samples.append(Vector2(margin,depth))
+    setback=clampf(setback,0.,.44)
+    if setback>0.:
+        camera.global_position+=camera.global_basis.z*setback
+    var tangent:=0.
+    for p in samples:tangent=maxf(tangent,p.x/(p.y+setback))
+    camera.fov=clampf(rad_to_deg(2.*atan(tangent)),22.,65.)
+
+func refit_portrait_eye_for_viewport() -> void:
+    if not portrait_eye_frame or not portrait.close_up:return
+    var actor:=cast_nodes.get(focused_character) as Node3D
+    if not is_instance_valid(actor):return
+    aim_camera()
+    fit_portrait_eye_lens(portrait_eye_bounds(actor))
+
 func frame_portrait(enabled: bool) -> void:
     portrait_rise=.11
+    portrait_eye_frame=false
+    if not enabled:restore_portrait_render_scope()
     if active_room==null:
         return
     var actor: Node3D=cast_nodes.get(focused_character,active_room)
@@ -429,7 +530,9 @@ func frame_portrait(enabled: bool) -> void:
             return
         focus=frame.get_center()+Vector3(0,frame.size.y*.04,0)
         radius=clampf(frame.size.length()*1.60,.31,.68)
-        yaw=-.14
+        var forward:=actor.global_basis.z
+        yaw=atan2(forward.x,forward.z)-.14
+        isolate_portrait_render_scope(actor)
     else:
         var envelope:=bounds_of(actor)
         focus=envelope.get_center() if envelope.has_volume() else actor.global_position
@@ -459,11 +562,15 @@ func studio_portrait_frame(heading: float, incline: float, framing: String) -> v
     var focal_point:=face_bounds.get_center()
     var ear_close:=framing in ["kulak-sol","kulak-sag"]
     var eye_line:=framing=="goz"
+    var fitted_eyes:=portrait_eye_bounds(pose_actor) if eye_line else AABB()
+    portrait_eye_frame=fitted_eyes.has_volume()
     focus=focal_point + Vector3(0.,face_bounds.size.y*(0. if ear_close else (.19 if eye_line else .04)),0.)
+    if fitted_eyes.has_volume():focus=fitted_eyes.get_center()+Vector3(0.,.006,0.)
     # Full-face framing keeps the target on screen; the close eye crop remains
     # within the same selected actor and the ordinary camera operator range.
     radius=.28 if ear_close else clampf(face_bounds.size.length()*(1.12 if eye_line else 1.62),.26,.68)
     aim_camera()
+    if fitted_eyes.has_volume():fit_portrait_eye_lens(fitted_eyes)
     if ear_close:
         # Keep the whole helix/lobe within an independently bounded true crop,
         # without moving the actor, resizing geometry, or widening other modes.

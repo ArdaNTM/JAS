@@ -3,7 +3,7 @@ extends Node3D
 ## current morph weights, other actors and saved resources remain unchanged.
 const REVIEW_LAYER := 19
 const REVIEW_MASK := 1 << REVIEW_LAYER
-const PARTS := ["face","lip-seam","lip-upper","lip-lower","ear","iris","brow","eye","eyelid","hair-lock","hair","hairline"]
+const PARTS := ["face","lip-seam","lip-upper","lip-lower","ear","iris","brow","eye","eyelid","lid","neck","hair-lock","hair","hairline"]
 
 const PROFILES := [
     {"name":"Sahnenin ışığı", "offsets":[], "energy":[], "colors":[]},
@@ -107,6 +107,9 @@ func bind(actor: Node3D, face: MeshInstance3D) -> bool:
     for label in ["Ana ışık","Dolgu ışığı","Kenar ışığı"]:
         var lamp := OmniLight3D.new()
         lamp.name=label
+        # The close-up camera filters VisualInstance layers independently
+        # of the affectable-mesh cull mask on each artist light.
+        lamp.layers=REVIEW_MASK
         lamp.light_cull_mask=REVIEW_MASK
         lamp.shadow_enabled=false
         lamp.omni_range=_face_scale*5.
@@ -162,6 +165,13 @@ func refresh() -> void:
             lamp.position=_face_position+item["offsets"][j]*_face_scale
             lamp.light_color=item["colors"][j]
             lamp.light_energy=float(item["energy"][j])*_strength
+
+func camera_layer(actor:Node3D) -> int:
+    if (get_parent()!=actor or not is_instance_valid(_face)
+        or not (actor.is_ancestor_of(_face)) or not _selected.has(_face.get_instance_id())
+        or (_face.layers & REVIEW_MASK)==0):
+        return 0
+    return REVIEW_MASK
 
 func has_paint() -> bool:
     if not is_instance_valid(_face) or _face.mesh==null or _face.mesh.get_surface_count()==0:
