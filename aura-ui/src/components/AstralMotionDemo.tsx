@@ -181,7 +181,7 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
     <div className="crest-motion-demo-frame" data-appearance={appearance} data-presence={step.mode}>
       <canvas ref={drawing} width={1} height={1} aria-hidden="true" />
       <AstralContrastDial shape={shape} mode={step.mode} />
-      <SovereignEmblem shape={shape} />
+      <SovereignEmblem shape={shape} sample={step.mode} />
       <AstralSignalMark mode={step.mode} />
     </div>
     <div className="crest-motion-demo-details">

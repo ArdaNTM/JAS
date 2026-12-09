@@ -48,13 +48,17 @@ def _configured_turkish(tmp_path, monkeypatch, *, language_option=True):
             self.samples = []
             self.finished = False
             self.locale = None
+            self.pending = 0
+            self.decode_count = 0
 
         def accept_waveform(self, rate, pcm):
             assert rate == 16000
             self.samples.append(list(pcm))
+            self.pending += 1
 
         def input_finished(self):
             self.finished = True
+            self.pending += 1
 
     if language_option:
         def set_option(self, key, value):
@@ -82,6 +86,7 @@ def _configured_turkish(tmp_path, monkeypatch, *, language_option=True):
     class Recognizer:
         created = 0
         streams = []
+        extraction_states = []
 
         @classmethod
         def from_transducer(cls, **options):
@@ -94,11 +99,16 @@ def _configured_turkish(tmp_path, monkeypatch, *, language_option=True):
             self.streams.append(stream)
             return stream
 
-        def is_ready(self, _):
-            return False
+        def is_ready(self, stream):
+            return stream.pending > 0
+
+        def decode_stream(self, stream):
+            stream.pending -= 1
+            stream.decode_count += 1
 
         def get_result(self, stream):
             assert stream.locale == "tr-TR"
+            self.extraction_states.append(stream.finished)
             return "Mavi bir ev göster." if stream.finished else "Kısmi metin"
 
     fake = SimpleNamespace(KeywordSpotter=Spotter, OnlineRecognizer=Recognizer)
@@ -188,9 +198,12 @@ def test_real_local_pcm_route_prepares_before_audio_then_returns_only_woken_fina
     assert pcm(0.25)["wake_detected"] is True
     assert fake.OnlineRecognizer.streams[-1].samples == [], "wake frame may not be replayed into ASR"
     assert pcm(0.5)["transcript"] == ""  # intermediate ASR text never leaves Core
+    assert fake.OnlineRecognizer.streams[-1].decode_count == 1
+    assert fake.OnlineRecognizer.extraction_states == []
     final = pcm(0.0, end=True)
     assert final["transcript"] == "Mavi bir ev göster."
     assert final["complete"] is True
+    assert fake.OnlineRecognizer.extraction_states == [True]
     assert fake.OnlineRecognizer.streams[-1].samples[0][0] == 0.5
 
 
@@ -286,3 +299,267 @@ def test_acoustic_discard_resets_wake_only_for_its_current_session(tmp_path, mon
     unchanged = client.post(path + "/pcm", headers=token, json={**body, "pcm_base64": frame(.25), "end": True}).json()
     assert unchanged["listening"] is False and unchanged["transcript"] == ""
     assert app.state.speech_session_manager.snapshot().session_id == "s"
+
+def test_authenticated_local_turkish_batch_has_one_worker_but_decodes_every_frame_and_only_extracts_final(
+    tmp_path, monkeypatch,
+):
+    import asyncio
+    import httpx
+    from functools import wraps
+    from types import SimpleNamespace
+    from aura_core.application import full_duplex_session
+    from aura_core.voice.sherpa_onnx import SherpaOnnxRecognizer
+    from test_acoustic_pcm_batch import HEADERS, URL, frame, make_app, open_session, packet
+    from test_live_voice_warmup import _serve
+
+    config, fake, _ = _configured_turkish(tmp_path, monkeypatch)
+    recognizer = SherpaOnnxRecognizer(config)
+    real_serialize = recognizer._serialize
+    real_feed = recognizer._feed
+    operations = []
+    expire_during_next_worker = False
+    # Advance only the Core's per-stage monotonic clock. The real HTTP route,
+    # thread handoff, auth and native substitute do not use synthetic sleeps.
+    tick = [1.0]
+    monkeypatch.setattr(full_duplex_session, "clock",
+                        SimpleNamespace(perf_counter=lambda: tick[0], monotonic=lambda: tick[0]))
+
+    def observation(operation, *args):
+        operations.append(operation.__name__)
+        if operation.__name__ == "_feed_acoustic_batch":
+            tick[0] += .2  # deterministic elapsed executor wait before all feeds
+        return real_serialize(operation, *args)
+
+    @wraps(real_feed)
+    def decode(sid, samples, end, **kwargs):
+        tick[0] += .05  # each earlier frame and the final native operation
+        result = real_feed(sid, samples, end, **kwargs)
+        if expire_during_next_worker and "observed_at" in kwargs:
+            recognizer._sessions[sid]["armed_until"] = 0.0
+        return result
+
+    monkeypatch.setattr(recognizer, "_serialize", observation)
+    monkeypatch.setattr(recognizer, "_feed", decode)
+
+    async def verify():
+        nonlocal expire_during_next_worker
+        app = make_app(monkeypatch, recognizer)
+        async with _serve(app) as base, httpx.AsyncClient(
+            base_url=base, trust_env=False, timeout=3,
+        ) as client:
+            start = await open_session(client)
+            assert start.status_code == 200 and start.json()["pcm_batch_max"] == 3
+            # A corrupt last block is rejected before wake or native mutation.
+            operations.clear()
+            bad = await client.post(URL + "/pcm-batch", headers=HEADERS,
+                                    json=packet(frame(.5), frame(float("nan"), end=True)))
+            assert bad.status_code == 422 and operations == []
+            fake.KeywordSpotter.result = "AURA"
+            ambient = await client.post(URL + "/pcm-batch", headers=HEADERS,
+                                        json=packet(frame(.3), frame(0.0, end=True)))
+            assert [r["wake_detected"] for r in ambient.json()["frames"]] == [False, False]
+            assert operations == ["_feed", "_feed"]
+            operations.clear()
+
+            fake.KeywordSpotter.result = "HEY_AURA"
+            wake = await client.post(URL + "/pcm", headers=HEADERS, json={"session_id": "test", **frame(.5)})
+            assert wake.status_code == 200 and wake.json()["wake_detected"] is True
+            assert operations == ["_feed"]
+            operations.clear()
+            response = await client.post(URL + "/pcm-batch", headers=HEADERS,
+                                         json=packet(frame(.5), frame(.25), frame(0.0, end=True)))
+            assert response.status_code == 200
+            assert response.json() == {"session_id": "test", "frames": [
+                {"wake_detected": False, "listening": True, "transcript": "", "complete": False},
+                {"wake_detected": False, "listening": True, "transcript": "", "complete": False},
+                {"wake_detected": False, "listening": True, "transcript": "Mavi bir ev göster.", "complete": True},
+            ]}
+            assert operations == ["_feed_acoustic_batch"]
+            asr = fake.OnlineRecognizer.streams[-1]
+            assert [block[0] for block in asr.samples] == [.5, .25, 0.0]
+            assert asr.decode_count == 4  # all three ASR frames and final native flush
+            assert fake.OnlineRecognizer.extraction_states == [True]
+            assert app.state.speech_session_manager.latency_snapshot()["stt_complete"] == {
+                "count": 2, "p50_ms": 100.0, "p95_ms": 350.0,
+            }
+            assert (await client.delete(URL + "/test", headers=HEADERS)).status_code == 200
+
+            # The next authorized wake can expire while the bulk worker is
+            # active. Preserve the already-decoded prefix, then use ordinary
+            # KWS on untouched frames instead of giving them old authority.
+            assert (await open_session(client)).status_code == 200
+            wake = await client.post(URL + "/pcm", headers=HEADERS, json={"session_id": "test", **frame(.5)})
+            assert wake.status_code == 200 and wake.json()["wake_detected"]
+            operations.clear()
+            expire_during_next_worker = True
+            fake.KeywordSpotter.result = "AURA"
+            expired = await client.post(URL + "/pcm-batch", headers=HEADERS,
+                                        json=packet(frame(.5), frame(.25), frame(0.0, end=True)))
+            assert expired.status_code == 200
+            assert operations == ["_feed_acoustic_batch", "_feed", "_feed"]
+            assert [row["listening"] for row in expired.json()["frames"]] == [True, False, False]
+            assert all(not row["wake_detected"] and not row["transcript"] for row in expired.json()["frames"])
+            assert fake.OnlineRecognizer.extraction_states == [True]
+            assert (await client.delete(URL + "/test", headers=HEADERS)).status_code == 200
+
+    asyncio.run(verify())
+
+
+def test_authentic_socket_close_stops_remaining_frames_in_the_already_running_native_batch(tmp_path, monkeypatch):
+    import asyncio
+    import threading
+    import httpx
+    from aura_core.voice.sherpa_onnx import SherpaOnnxRecognizer
+    from test_acoustic_pcm_batch import HEADERS, URL, frame, make_app, open_session, packet
+    from test_live_voice_warmup import _serve
+
+    config, fake, _ = _configured_turkish(tmp_path, monkeypatch)
+    recognizer = SherpaOnnxRecognizer(config)
+    real_feed = recognizer._feed
+    entered, finish = threading.Event(), threading.Event()
+    frame_markers = []
+
+    def blocked_native_feed(sid, samples, end, **kwargs):
+        frame_markers.append((sid, float(samples[0]), end))
+        if float(samples[0]) == .5:
+            entered.set()
+            assert finish.wait(3)
+        return real_feed(sid, samples, end, **kwargs)
+
+    monkeypatch.setattr(recognizer, "_feed", blocked_native_feed)
+
+    async def verify():
+        app = make_app(monkeypatch, recognizer)
+        async with _serve(app) as base, httpx.AsyncClient(base_url=base, trust_env=False, timeout=4) as client:
+            assert (await open_session(client)).status_code == 200
+            fake.KeywordSpotter.result = "HEY_AURA"
+            wake = await client.post(URL + "/pcm", headers=HEADERS, json={"session_id": "test", **frame(.875)})
+            assert wake.status_code == 200 and wake.json()["wake_detected"]
+            frame_markers.clear()
+            data = packet(frame(.5), frame(.25), frame(0.0, end=True))
+            operation = asyncio.create_task(client.post(URL + "/pcm-batch", headers=HEADERS, json=data))
+            closing = None
+            try:
+                assert await asyncio.to_thread(entered.wait, 2)
+                closing = asyncio.create_task(client.delete(URL + "/test", headers=HEADERS))
+                async with asyncio.timeout(1):
+                    while not app.state.speech_session_manager._closing:
+                        await asyncio.sleep(.005)
+                assert not closing.done(), "native teardown waits only for at most the already-started frame"
+                finish.set()
+                old = await operation
+                assert old.status_code == 409 and "Mavi bir ev göster." not in old.text
+                assert (await closing).status_code == 200
+                assert frame_markers == [("test", .5, False)]
+                assert fake.OnlineRecognizer.extraction_states == []
+                assert "stt_complete" not in app.state.speech_session_manager.latency_snapshot()
+                assert (await open_session(client)).status_code == 200
+                fake.KeywordSpotter.result = "AURA"
+                fresh = await client.post(URL + "/pcm-batch", headers=HEADERS,
+                                          json=packet(frame(.125), frame(0.0, end=True)))
+                assert fresh.status_code == 200
+                assert [row["transcript"] for row in fresh.json()["frames"]] == ["", ""]
+                assert "Mavi bir ev göster." not in fresh.text
+            finally:
+                finish.set()
+                await asyncio.gather(operation, *( [closing] if closing is not None else []),
+                                     return_exceptions=True)
+
+    asyncio.run(verify())
+
+
+def test_cancelled_acoustic_waiter_fences_worker_before_the_next_frame(tmp_path, monkeypatch):
+    import asyncio
+    import struct
+    import threading
+    import pytest
+    from aura_core.voice.sherpa_onnx import SherpaOnnxRecognizer
+
+    config, fake, _ = _configured_turkish(tmp_path, monkeypatch)
+    recognizer = SherpaOnnxRecognizer(config)
+    entered, finish = threading.Event(), threading.Event()
+    frame_markers = []
+
+    def delayed_feed(sid, samples, end, **_kwargs):
+        frame_markers.append((sid, float(samples[0]), end))
+        entered.set()
+        assert finish.wait(3)
+        return {"wake_detected": False, "listening": True, "transcript": "", "complete": end}
+
+    async def verify():
+        fake.KeywordSpotter.result = "HEY_AURA"
+        assert (await recognizer.consume_pcm(struct.pack("<f", .875) * 1600,
+                                             session_id="cancelled"))["wake_detected"]
+        monkeypatch.setattr(recognizer, "_feed", delayed_feed)
+        packet = tuple((struct.pack("<f", marker) * 1600, end)
+                       for marker, end in [(.5, False), (.25, False), (0.0, True)])
+        worker = asyncio.create_task(recognizer.consume_acoustic_batch(
+            packet, session_id="cancelled", current=lambda: True))
+        try:
+            assert await asyncio.to_thread(entered.wait, 2)
+            worker.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await worker
+        finally:
+            finish.set()
+        # A new worker holding the same native lock can run only after the
+        # first worker has observed cancellation and relinquished ownership.
+        await recognizer.close_session("cancelled")
+        assert frame_markers == [("cancelled", .5, False)]
+
+    asyncio.run(verify())
+
+
+def test_unarmed_wire_batch_publishes_exact_wake_before_the_next_block_finishes(tmp_path, monkeypatch):
+    import asyncio
+    import threading
+    import httpx
+    from aura_core.kernel.events import EventBus
+    from aura_core.voice.sherpa_onnx import SherpaOnnxRecognizer
+    from test_acoustic_pcm_batch import HEADERS, URL, frame, make_app, open_session, packet
+    from test_live_voice_warmup import _serve
+
+    config, fake, _ = _configured_turkish(tmp_path, monkeypatch)
+    recognizer = SherpaOnnxRecognizer(config)
+    real_feed = recognizer._feed
+    second, finish = threading.Event(), threading.Event()
+
+    def hold_tail(sid, samples, end, **kwargs):
+        if float(samples[0]) == .25:
+            second.set()
+            assert finish.wait(3)
+        return real_feed(sid, samples, end, **kwargs)
+
+    monkeypatch.setattr(recognizer, "_feed", hold_tail)
+
+    async def verify():
+        app = make_app(monkeypatch, recognizer)
+        async with _serve(app) as base, httpx.AsyncClient(
+            base_url=base, trust_env=False, timeout=4,
+        ) as client:
+            assert (await open_session(client)).status_code == 200
+            observed = []
+            bus = EventBus()
+            bus.subscribe("SpeechWakeDetected", observed.append)
+            app.state.speech_session_manager._events = bus
+            fake.KeywordSpotter.result = "HEY_AURA"
+            offered = packet(frame(.5), frame(.25, end=True))
+            wake_turn = asyncio.create_task(client.post(URL + "/pcm-batch", headers=HEADERS, json=offered))
+            try:
+                assert await asyncio.to_thread(second.wait, 2)
+                assert not wake_turn.done()
+                assert await bus.dispatch_once(), "wake must be published before the following native block"
+                assert len(observed) == 1
+                assert not fake.OnlineRecognizer.extraction_states
+                finish.set()
+                response = await wake_turn
+                assert response.status_code == 200
+                assert [row["wake_detected"] for row in response.json()["frames"]] == [True, False]
+                assert [row["transcript"] for row in response.json()["frames"]] == ["", "Mavi bir ev göster."]
+                await bus.dispatch_once()  # final transcript may queue, not another wake
+                assert len(observed) == 1
+            finally:
+                finish.set()
+                await asyncio.gather(wake_turn, return_exceptions=True)
+
+    asyncio.run(verify())

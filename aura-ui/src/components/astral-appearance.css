@@ -135,8 +135,7 @@
 .crest-motion-demo-frame[data-presence="speaking"] { --crest-accent:#b9ffcf; }
 /* Only the example canvas advances. A live ancestor can never give its motion to sample SVG. */
 .astral-core .crest-motion-demo-frame .sovereign-emblem * { animation:none; }
-.astral-core .crest-motion-demo-frame .crest-track,
-.astral-core .crest-motion-demo-frame .crest-seal > path { display:none; }
+.astral-core .crest-motion-demo-frame .crest-track { display:none; }
 .crest-motion-demo-details { display:grid; gap:3px; }
 .astral-nucleus .crest-motion-demo-details span,.crest-motion-demo-details p,
 .crest-motion-demo-announcement { color:#bcd3de; font-size:11px; letter-spacing:normal; margin:0; }

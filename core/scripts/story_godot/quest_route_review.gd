@@ -1,0 +1,203 @@
+extends VBoxContainer
+## Ephemeral bounded scene game. Starting, collecting and advancing are always explicit.
+const Route = preload("res://quest_route.gd")
+const MOVES={
+    KEY_LEFT:Vector2(-1,0),KEY_A:Vector2(-1,0),
+    KEY_RIGHT:Vector2(1,0),KEY_D:Vector2(1,0),
+    KEY_UP:Vector2(0,-1),KEY_W:Vector2(0,-1),
+    KEY_DOWN:Vector2(0,1),KEY_S:Vector2(0,1),
+}
+var host:Node3D
+var ordered:Array=[]
+var title_text:=""
+var cursor:=-1
+var state:="idle"
+var entering:=false
+var held:Dictionary={}
+var visited:Array=[]
+var tokens:Node3D
+var avatar:MeshInstance3D
+var beacon:MeshInstance3D
+var anchor:Node3D
+var intro:=Button.new()
+var restart:=Button.new()
+var exit_button:=Button.new()
+var read_button:=Button.new()
+var next_button:=Button.new()
+var motion_row:=HBoxContainer.new()
+var objective_label:=Label.new()
+var clue_label:=Label.new()
+var feedback:=Label.new()
+
+func _ready() -> void:
+    name="GorevRotasi"
+    var heading:=HBoxContainer.new()
+    add_child(heading)
+    add_button(heading,intro,"Görev rotasını başlat",start)
+    add_button(heading,restart,"Baştan başla",start)
+    add_button(heading,exit_button,"Rotadan çık",leave)
+    add_child(objective_label)
+    add_child(clue_label)
+    add_child(feedback)
+    for label in [objective_label,clue_label,feedback]:
+        label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    add_child(motion_row)
+    for move in [["Sol",Vector2(-1,0)],["Sağ",Vector2(1,0)],
+                 ["İleri",Vector2(0,-1)],["Geri",Vector2(0,1)]]:
+        add_button(motion_row,Button.new(),move[0],nudge.bind(move[1]))
+    add_button(motion_row,read_button,"İpucunu incele",collect)
+    add_button(motion_row,next_button,"Sonraki mekân",proceed)
+    refresh()
+
+func configure(view: Node3D, data: Dictionary) -> void:
+    host=view
+    var plan:Dictionary=data.get("plan",{})
+    ordered=plan.get("adimlar",[])
+    title_text=plan.get("ad","")
+    visible=not ordered.is_empty()
+    intro.tooltip_text=title_text
+
+func add_button(row: HBoxContainer,button: Button,title: String,on_press: Callable) -> void:
+    button.text=title
+    button.custom_minimum_size.y=34.
+    button.pressed.connect(on_press)
+    row.add_child(button)
+
+func is_active() -> bool:
+    return state!="idle"
+
+func refresh() -> void:
+    intro.visible=state=="idle"
+    restart.visible=state=="found" or state=="finished"
+    exit_button.visible=state!="idle"
+    motion_row.visible=state=="search" or state=="found"
+    objective_label.visible=state!="idle"
+    clue_label.visible=state=="found" or state=="finished"
+    feedback.visible=state=="search"
+    read_button.visible=state=="search"
+    next_button.visible=state=="found"
+    next_button.text="Rotayı tamamla" if cursor==ordered.size()-1 else "Sonraki mekân"
+    read_button.disabled=not near_marker()
+
+func clear_tokens() -> void:
+    if is_instance_valid(tokens):
+        tokens.free()
+    tokens=null
+    anchor=null
+    avatar=null
+    beacon=null
+    held.clear()
+
+func cancel() -> void:
+    clear_tokens()
+    cursor=-1
+    state="idle"
+    visited.clear()
+    clue_label.text=""
+    objective_label.text=""
+    feedback.text=""
+    refresh()
+
+func leave() -> void:
+    cancel()
+    if is_instance_valid(host):host.aim_camera()
+
+func start() -> void:
+    if ordered.is_empty() or not is_instance_valid(host):return
+    visited.clear()
+    open_step(0)
+
+func open_step(index: int) -> void:
+    if index<0 or index>=ordered.size():return
+    clear_tokens()
+    var step:Dictionary=ordered[index]
+    entering=true
+    var found:Dictionary=host.open_quest_room(step["mekan"])
+    entering=false
+    var target:=found.get("marker") as Node3D
+    if not target or found.get("index")!=index:
+        cancel()
+        host.status.text="Onaylı görev işareti bu mekânda açılamadı."
+        return
+    cursor=index
+    state="search"
+    anchor=target
+    tokens=Node3D.new()
+    tokens.name="GeciciGorevIsaretleri"
+    host.active_room.add_child(tokens)
+    avatar=Route.beacon(.102,Color("#40ded3"),true)
+    beacon=Route.beacon(.22,Color("#ffce6b"),false)
+    tokens.add_child(avatar)
+    tokens.add_child(beacon)
+    avatar.global_position=Route.spawn(anchor.global_position)
+    beacon.global_position=anchor.global_position
+    objective_label.text="%s · %d/%d — %s" % [title_text,cursor+1,ordered.size(),step["hedef"]]
+    clue_label.text=""
+    host.frame_quest()
+    refresh_distance()
+    refresh()
+    intro.release_focus()
+    next_button.release_focus()
+
+func near_marker() -> bool:
+    return state=="search" and is_instance_valid(avatar) and is_instance_valid(anchor) and         Route.distance_to_clue(avatar.global_position,anchor.global_position)<=Route.VISIT_RADIUS
+
+func refresh_distance() -> void:
+    if not is_instance_valid(avatar) or not is_instance_valid(anchor):return
+    read_button.disabled=not near_marker()
+    var distance:=Route.distance_to_clue(avatar.global_position,anchor.global_position)
+    feedback.text="İpucu yakın · E ile incele." if near_marker() else         "Ok tuşlarıyla altın halkaya yaklaş · %.1f m" % distance
+
+func nudge(direction: Vector2) -> void:
+    if state!="search" or not is_instance_valid(avatar):return
+    avatar.global_position=Route.travel(avatar.global_position,direction,.28)
+    refresh_distance()
+
+func route_input(event: InputEventKey) -> bool:
+    var code:=event.physical_keycode if event.physical_keycode!=0 else event.keycode
+    if code==KEY_ESCAPE and event.pressed and is_active():
+        leave()
+        return true
+    if state!="search":return false
+    if code==KEY_E:
+        if event.pressed and not event.echo:collect()
+        return true
+    if not MOVES.has(code):return false
+    if event.pressed:
+        held[code]=true
+    else:
+        held.erase(code)
+    return true
+
+func tick(delta: float) -> void:
+    if state!="search" or not is_instance_valid(avatar) or not is_finite(delta):return
+    var direction:=Vector2.ZERO
+    for code in held:
+        direction+=MOVES[code]
+    if direction==Vector2.ZERO:return
+    avatar.global_position=Route.travel(avatar.global_position,direction,1.55*clampf(delta,0.,.1))
+    refresh_distance()
+
+func collect() -> void:
+    if not near_marker():return
+    state="found"
+    held.clear()
+    visited.append(ordered[cursor]["mekan"])
+    clue_label.text="İpucu: "+ordered[cursor]["ipucu"]
+    if is_instance_valid(beacon):
+        beacon.visible=false
+    refresh()
+
+func proceed() -> void:
+    if state!="found":return
+    if cursor+1<ordered.size():
+        open_step(cursor+1)
+        return
+    state="finished"
+    clear_tokens()
+    objective_label.text="Görev tamamlandı · %d/%d ipucu" % [visited.size(),ordered.size()]
+    refresh()
+
+func _notification(what: int) -> void:
+    if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+        held.clear()
