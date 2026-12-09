@@ -1,0 +1,155 @@
+import {useEffect,useRef,useState} from "react";
+import {
+  attachPortraitReview,makePortraitProductionSelection,readPortraitProductionReview,requestPortraitProductionReview,
+  runApprovedPortraitProduction,validPortraitApprovalId,validPortraitOutputName,
+  type ExactPortraitApprovalStatus,type PortraitProductionProof,type PortraitProductionReview,type PortraitProductionSelection,
+} from "../spatial/storyPortraitProduction";
+
+type Props=Readonly<{source:ArrayBuffer;plan:ArrayBuffer;storySha:string;planSha:string;actor:string;label:string}>;
+const approvalDetails:Readonly<Record<ExactPortraitApprovalStatus,string>>={
+  bekliyor:"Yetkili inceleme bekleniyor.",onayli:"Ayrı yetkili onayı doğrulandı.",
+  reddedildi:"Yetkili inceleme isteği reddetti.",suresi_doldu:"Bu inceleme onayının süresi doldu.",
+  kullanildi:"Bu tek kullanımlık onay tüketildi.",geri_alindi:"Yetkili kişi onayı geri aldı.",
+};
+const failure=(reason:unknown)=>reason instanceof Error?reason.message:"Yerel AURA bağlantısı kullanılamıyor.";
+
+export default function LocalStoryPortraitProduction(props:Props){
+  const [expanded,setExpanded]=useState(false);
+  return <section className="aura-portrait-review" aria-label="İzinli yerel portre üretimi">
+    <h5>İzinli yerel üretim</h5>
+    <p>Tek seçili özgün portre ve ona bağlı mekân. Yalnız ayrı yapılandırılmış yerel Linux üreticisiyle, yetkili incelemeyle çalışır.</p>
+    <button className="astral-pill" type="button" aria-expanded={expanded} onClick={()=>setExpanded(old=>!old)}>
+      {expanded?"Yerel üretim seçimini kapat":"İzinli üretim seçimini aç"}
+    </button>
+    {expanded&&<ProductionEditor {...props}/>}
+  </section>;
+}
+function ProductionEditor({source,plan,storySha,planSha,actor,label}:Props){
+  const [job,setJob]=useState("");
+  const [busy,setBusy]=useState("");
+  const [error,setError]=useState("");
+  const [selection,setSelection]=useState<PortraitProductionSelection|null>(null);
+  const [review,setReview]=useState<PortraitProductionReview|null>(null);
+  const [priorId,setPriorId]=useState("");
+  const [approvalState,setApprovalState]=useState<ExactPortraitApprovalStatus|null>(null);
+  const [proof,setProof]=useState<PortraitProductionProof|null>(null);
+  const [intent,setIntent]=useState(false);
+  const revision=useRef(0);
+  const ongoing=useRef<AbortController|null>(null);
+  const digestPanel=useRef<HTMLElement|null>(null);
+
+  function invalidate(){
+    revision.current++;
+    ongoing.current?.abort();
+    ongoing.current=null;
+    setBusy("");setError("");setSelection(null);setReview(null);setPriorId("");setApprovalState(null);setProof(null);setIntent(false);
+  }
+
+  useEffect(()=>()=>{revision.current++;ongoing.current?.abort();},[]);
+  useEffect(()=>{if(proof)digestPanel.current?.focus();},[proof]);
+
+  async function prepare(){
+    invalidate();
+    const version=revision.current;
+    setBusy("Seçilen üretim izleri hesaplanıyor…");
+    try{
+      const next=await makePortraitProductionSelection(source,plan,storySha,planSha,actor,job);
+      if(version===revision.current)setSelection(next);
+    }catch(reason){if(version===revision.current)setError(failure(reason));}
+    finally{if(version===revision.current)setBusy("");}
+  }
+
+  async function act(phase:"review"|"reattach"|"status"|"produce"){
+    const input=selection, approved=review;
+    if(!input||busy||proof||((phase==="review"||phase==="reattach")&&review)
+      ||(phase==="reattach"&&!validPortraitApprovalId(priorId))||(phase==="status"&&!approved)||(phase==="produce"&&(!approved||!intent||approvalState!=="onayli")))return;
+    ongoing.current?.abort();
+    const controller=new AbortController();
+    ongoing.current=controller;
+    const version=++revision.current;
+    setError("");
+    setBusy(phase==="review"?"Yerel inceleme isteniyor…":(phase==="status"||phase==="reattach")?"Bu kesin yerel onay kontrol ediliyor…":"Yerel paketi üretmeye çalışıyor…");
+    setIntent(false);
+    if(phase!=="review")setApprovalState(null);
+    try{
+      if(phase==="review"){
+        const received=await requestPortraitProductionReview(input,controller.signal);
+        if(version===revision.current){setReview(received);setApprovalState("bekliyor");}
+      }else if(phase==="reattach"){
+        const previous=attachPortraitReview(input,priorId);
+        const current=await readPortraitProductionReview(previous,controller.signal);
+        if(version===revision.current){
+          setReview(previous);
+          setApprovalState(current);
+          setPriorId("");
+        }
+      }else if(phase==="status"&&approved){
+        const current=await readPortraitProductionReview(approved,controller.signal);
+        if(version===revision.current)setApprovalState(current);
+      }else if(approved){
+        const completed=await runApprovedPortraitProduction(approved,controller.signal);
+        if(version===revision.current)setProof(completed);
+      }
+    }catch(reason){if(version===revision.current)setError(failure(reason));}
+    finally{if(version===revision.current){setBusy("");ongoing.current=null;}}
+  }
+
+  return <div className="story-passage-editor">
+    <p>{label} seçili. Sabit tarif, bu portreye yüz işçiliği ve ifade kontrolleri ekler. Ayrı seçenek dosyalarını kullanmaz.
+      Veri bu cihazdaki AURA çekirdeğine gider; internete veya başka bir hesaba gönderilmez.</p>
+    <label className="aura-stage-field">Yerel çıktı klasörünün kısa adı
+      <input type="text" autoComplete="off" maxLength={48} value={job} disabled={Boolean(busy)}
+        aria-invalid={Boolean(job)&&!validPortraitOutputName(job)}
+        onChange={event=>{invalidate();setJob(event.currentTarget.value);}} />
+      <small>Yol yazma. Örnek: jale-portre. Var olan çıktının üstüne yazılmaz.</small>
+    </label>
+    <button type="button" className="astral-pill" disabled={Boolean(busy)||Boolean(selection)||!validPortraitOutputName(job)}
+      onClick={()=>void prepare()}>Yalnız seçili portreyi üretim için incele</button>
+    {selection&&<section aria-label="İzin bekleyen üretim seçimi">
+      <dl className="aura-stage-receipt">
+        <dt>Karakter ve mekân</dt><dd>{selection.actor} · {selection.room}</dd>
+        <dt>Yerel çıktı adı</dt><dd>{selection.job}</dd>
+        <dt>Tam öykü izi (SHA-256)</dt><dd><code>{selection.storySha}</code></dd>
+        <dt>Yalnız seçili portre izi (SHA-256)</dt><dd><code>{selection.portraitSha}</code></dd>
+      </dl>
+      {!review&&<>
+        <button type="button" className="astral-pill" disabled={Boolean(busy)}
+          onClick={()=>void act("review")}>Ayrı yetkili inceleme iste</button>
+        <label className="aura-stage-field">Önceki yerel inceleme kimliği
+          <input type="text" autoComplete="off" maxLength={64} value={priorId} disabled={Boolean(busy)}
+            aria-invalid={Boolean(priorId)&&!validPortraitApprovalId(priorId)}
+            onChange={event=>{setError("");setPriorId(event.currentTarget.value);}} />
+          <small>Yalnız bu kaynaklara, karaktere ve aynı çıktı adına ait bir kimliği bağlayabilirsin.</small>
+        </label>
+        <button type="button" className="astral-pill" disabled={Boolean(busy)||!validPortraitApprovalId(priorId)}
+          onClick={()=>void act("reattach")}>Önceki incelemeyi bu kesin seçime bağla</button>
+      </>}
+    </section>}
+    {review&&<section aria-label="Yerel üretim onay durumu">
+      {!proof&&<>
+        <p>İstek kaydedildi. Bu ekran onay vermez. Yetkili inceleyen kişi, aşağıdaki kimliğe bağlı kaynakları ve çıktıyı ayrıca onaylamalı.</p>
+        <dl className="aura-stage-receipt"><dt>İnceleme kimliği</dt><dd><code>{review.approval}</code></dd></dl>
+        <button type="button" className="astral-pill" disabled={Boolean(busy)}
+          onClick={()=>void act("status")}>Bu incelemenin durumunu kontrol et</button>
+        {approvalState&&<p role="status">{approvalDetails[approvalState]}</p>}
+        <label><input type="checkbox" checked={intent} disabled={Boolean(busy)||approvalState!=="onayli"}
+          onChange={event=>setIntent(event.currentTarget.checked)} />
+          Onaylı bu seçimi yerelde üret
+        </label>
+        <button type="button" className="astral-pill" disabled={Boolean(busy)||!intent||approvalState!=="onayli"}
+          onClick={()=>void act("produce")}>Onaylı yerel üretimi dene</button>
+        <p>Üretim başladıktan sonra ekranı kapatmak işi durdurmayabilir. Bir sonuç görünmüyorsa tekrar denemeden önce yerel çıktı konumunu kontrol et.</p>
+      </>}
+      <button type="button" className="astral-pill" disabled={Boolean(busy)}
+        onClick={invalidate}>Bu ekrandaki üretim seçimini bırak</button>
+    </section>}
+    {proof&&<section ref={digestPanel} tabIndex={-1} aria-label="Doğrulanan yerel üretim makbuzu">
+      <h6>Düzenlenebilir yerel paket hazır</h6>
+      <p>Yetkili çalışanın ayarladığı yerel dizinde {job} adlı yeni paket oluşturuldu. Varlıklar tarayıcıdan sunulmaz.</p>
+      <dl className="aura-stage-receipt"><dt>Paket bildirimi izi</dt><dd><code>{proof.manifest}</code></dd></dl>
+      <ul>{[...proof.files.keys()].map(name=><li key={name}><code>{name}</code></li>)}</ul>
+    </section>}
+    {busy&&<p role="status">{busy}</p>}
+    {error&&<p role="alert">{error}</p>}
+  </div>;
+}

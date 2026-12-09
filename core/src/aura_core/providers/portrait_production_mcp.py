@@ -6,6 +6,7 @@ import base64
 import binascii
 import ctypes
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import errno
 import hashlib
 import hmac
@@ -22,7 +23,8 @@ from uuid import uuid4
 from aura_core.kernel.capabilities import (
     CapabilityCategory, CapabilityDefinition, CapabilityRegistry, ProviderType,
 )
-from aura_core.kernel.permissions import AuthorizationDecision, RiskLevel
+from aura_core.enterprise.approval_store import ApprovalStatus
+from aura_core.kernel.permissions import AuthorizationDecision, AuthorizationRequest, RiskLevel
 from aura_core.kernel.services import ServiceCategory, ServiceDefinition, ServiceRegistry
 from aura_core.mcp.dispatch_context import current_dispatch
 from aura_core.mcp.gateway import MCPGateway, MCPGatewayRequest
@@ -468,17 +470,52 @@ class GovernedPortraitProduction:
         self._gateway, self._principal = gateway, authenticated_principal
         self._destination = _stamp(destination)
 
-    async def run(self, selected: PortraitSelection, *, approval_id: str | None = None) -> PortraitOutcome:
+    def _request(self, selected: PortraitSelection, approval_id: str | None) -> MCPGatewayRequest:
         if type(selected) is not PortraitSelection:
             raise PortraitRejected("İncelenmiş yerel plan seçimi gerekli.")
         _preview_source(selected)
+        return MCPGatewayRequest(
+            request_id="portrait:" + uuid4().hex, principal_id=self._principal,
+            capability_id=CAPABILITY, operation_id=OPERATION, resource_scope=SCOPE,
+            risk_level=RiskLevel.HIGH, tool_name=TOOL, approval_id=approval_id,
+            arguments=selected._arguments(self._destination),
+        )
+
+    async def review_status(self, selected: PortraitSelection, approval_id: str, *, store, permissions) -> str | None:
+        """Read only one exact portrait decision. The pinned Gateway alone can dispatch."""
+        # Require the composition's exact same trusted store and engine, not
+        # browser-supplied policy, fingerprints or alternate storage. Reuse
+        # the pinned Gateway's fingerprint helpers without altering it.
+        if (store is None or permissions is None or store is not self._gateway._approval_store
+                or permissions is not self._gateway._permission_engine):
+            return None
+        request = self._request(selected, approval_id)
+        policy = permissions.authorize(AuthorizationRequest(
+            request_id=request.request_id, principal_id=request.principal_id,
+            capability_id=CAPABILITY, operation_id=OPERATION, resource_scope=SCOPE,
+            risk_level=RiskLevel.HIGH, tool_name=TOOL,
+        ))
+        if policy.decision is not AuthorizationDecision.REQUIRE_APPROVAL:
+            return None
+        record = await self._gateway._call_store(store.get, approval_id)
+        if (record is None or record.principal_id != self._principal or record.capability_id != CAPABILITY
+                or record.operation_id != OPERATION or record.resource_scope != SCOPE
+                or not hmac.compare_digest(record.request_fingerprint, self._gateway._request_fingerprint(request))
+                or not hmac.compare_digest(record.policy_digest, self._gateway._policy_digest(policy))):
+            return None
+        if record.status in (ApprovalStatus.PENDING, ApprovalStatus.APPROVED):
+            deadline = datetime.fromisoformat(record.expires_at)
+            if deadline.tzinfo is None:
+                return None
+            if deadline <= datetime.now(timezone.utc):
+                return "suresi_doldu"
+        return {"pending":"bekliyor", "approved":"onayli", "denied":"reddedildi",
+                "expired":"suresi_doldu", "consumed":"kullanildi", "revoked":"geri_alindi"}.get(record.status.value)
+
+    async def run(self, selected: PortraitSelection, *, approval_id: str | None = None) -> PortraitOutcome:
+        request = self._request(selected, approval_id)
         try:
-            reply = await self._gateway.invoke(MCPGatewayRequest(
-                request_id="portrait:" + uuid4().hex, principal_id=self._principal,
-                capability_id=CAPABILITY, operation_id=OPERATION, resource_scope=SCOPE,
-                risk_level=RiskLevel.HIGH, tool_name=TOOL, approval_id=approval_id,
-                arguments=selected._arguments(self._destination),
-            ))
+            reply = await self._gateway.invoke(request)
         except PermissionError:
             return PortraitOutcome("reddedildi", "Tek kullanımlık üretim onayı gerekli.")
         except PortraitRejected as error:
