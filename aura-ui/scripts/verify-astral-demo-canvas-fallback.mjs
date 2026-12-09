@@ -4,9 +4,12 @@ if (origin.protocol !== "http:" || origin.hostname !== "127.0.0.1") throw Error(
 const { chromium } = await import(process.env.AURA_BROWSER_MODULE || "playwright-core");
 const runtime = process.env.AURA_TEST_CHROMIUM_MODULE ? (await import(process.env.AURA_TEST_CHROMIUM_MODULE)).default : null;
 const executablePath = process.env.AURA_BROWSER_EXECUTABLE || await runtime?.executablePath();
+const permissive = new Set(["--disable-web-security","--disable-site-isolation-trials","--allow-running-insecure-content","--single-process"]);
+const browserArgs = runtime?.args.filter(arg => !permissive.has(arg.split("=")[0]));
+
 
 for (const [width, height, absence, touch] of [[1280, 800, "throw", false], [390, 760, "null", true]]) {
-  const browser = await chromium.launch({ executablePath, args: runtime?.args });
+  const browser = await chromium.launch({ executablePath, args: browserArgs });
   try {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: touch });
     const violations = [];
@@ -31,7 +34,12 @@ for (const [width, height, absence, touch] of [[1280, 800, "throw", false], [390
       CanvasRenderingContext2D.prototype.clearRect = function (...args) {
         if (this.canvas.matches(".crest-motion-demo-frame > canvas")) {
           fixture.paints++;
-          fixture.started.push(this.canvas.parentElement.dataset.demoCanvasReady);
+          const host = this.canvas.parentElement;
+          fixture.started.push([
+            host.dataset.demoCanvasReady,
+            getComputedStyle(this.canvas).visibility,
+            getComputedStyle(host.querySelector(".astral-contrast-dial")).display,
+          ]);
         }
         return clear.apply(this, args);
       };
@@ -57,6 +65,16 @@ for (const [width, height, absence, touch] of [[1280, 800, "throw", false], [390
     const canvas = frame.locator("canvas");
     const vector = frame.locator(".astral-contrast-dial");
     const mode = vector.locator("[data-contrast-signal]");
+    const liveFace = core.locator(".crest-toggle > .sovereign-emblem");
+    const exampleFace = frame.locator(".sovereign-emblem");
+    const seal = target => target.locator(".crest-seal > path").evaluateAll(paths =>
+      paths.filter(path => getComputedStyle(path).display !== "none").map(path => path.getAttribute("class")));
+    async function exampleSeal(mark) {
+      assert.deepEqual(await seal(exampleFace),["crest-seal-" + mark]);
+      assert.deepEqual(await seal(liveFace),["crest-seal-rest"],"example state never leaks into the live emblem");
+      assert.equal(await exampleFace.getAttribute("aria-hidden"),"true");
+      assert.equal(await exampleFace.locator(".crest-track").evaluate(node => getComputedStyle(node).animationName),"none");
+    }
     const next = preview.getByRole("button", { name:"Sonraki", exact:true });
     const play = preview.getByRole("button", { name:"Örneği oynat", exact:true });
     const playing = preview.getByRole("button", { name:"Örneği durdur", exact:true });
@@ -66,9 +84,11 @@ for (const [width, height, absence, touch] of [[1280, 800, "throw", false], [390
     assert.equal(await frame.getAttribute("data-demo-canvas-ready"), "false");
     assert.equal(await canvas.evaluate(node => getComputedStyle(node).visibility), "hidden");
     assert.equal(await mode.getAttribute("data-contrast-signal"), "idle");
+    await exampleSeal("rest");
     assert.deepEqual(violations, [], "unavailable sample must not crash the application");
     await click(next);
     assert.equal(await mode.getAttribute("data-contrast-signal"), "wake", "manual design review works on SVG");
+    await exampleSeal("wake");
     if (process.env.AURA_CREST_SCREENSHOT_DIR) {
       await page.screenshot({path: process.env.AURA_CREST_SCREENSHOT_DIR + `/crest-${width}-demo-no-canvas.png`});
     }
@@ -107,6 +127,7 @@ for (const [width, height, absence, touch] of [[1280, 800, "throw", false], [390
     assert.equal(after.paints, 0);
     assert.equal(await core.getAttribute("data-presence"), "idle");
     assert.equal(await mode.getAttribute("data-contrast-signal"), "speaking");
+    await exampleSeal("speak");
 
     // Hide during a second explicitly started playback, not after its end.
     await page.evaluate(() => { window.demoRaster.pauseOnWake = true; });
@@ -125,19 +146,43 @@ for (const [width, height, absence, touch] of [[1280, 800, "throw", false], [390
     });
     await page.locator('.crest-motion-demo-frame[data-demo-canvas-ready="true"]').waitFor();
     assert.equal(await vector.isVisible(), false);
-    assert.equal((await fixture()).started[0], "false", "restored pixels are drawn behind the vector first");
+    assert.deepEqual((await fixture()).started[0], ["false", "hidden", "block"],
+      "restored pixels are drawn behind the vector first");
     assert.ok(await canvas.evaluate(node => node.getContext("2d").getImageData(node.width / 2, node.height / 2, 1, 1).data[3]) > 0);
     assert.equal(await frame.getAttribute("data-presence"), hidden.frozenMode, "visibility return restores the held frame, not playback");
     await page.waitForTimeout(140);
     assert.equal(await frame.getAttribute("data-presence"), hidden.frozenMode);
     assert.equal(await playing.isVisible(), false);
 
+    // A held preview must also recover a batch of backing writes whose
+    // final dimensions match (still not a restart or an extra timer).
+    const beforeReset = await fixture();
+    assert.equal(await canvas.evaluate(node => {
+      const expected = node.height;
+      node.height = 0;
+      node.height = expected;
+      return node.getContext("2d").getImageData(node.width >> 1, node.height >> 1, 1, 1).data[3];
+    }), 0);
+    await page.waitForFunction(prior => window.demoRaster.paints > prior, beforeReset.paints, { timeout: 1500 });
+    await page.locator('.crest-motion-demo-frame[data-demo-canvas-ready="true"]').waitFor();
+    const recovered = await fixture();
+    assert.equal(recovered.paints, beforeReset.paints + 1);
+    assert.deepEqual(recovered.started[beforeReset.paints], ["false", "hidden", "block"],
+      "even a synchronous rebuild is gated until its pixels complete");
+    assert.ok(await canvas.evaluate(node => node.getContext("2d").getImageData(node.width >> 1, node.height >> 1, 1, 1).data[3]) > 0);
+    assert.equal(await frame.getAttribute("data-presence"), hidden.frozenMode);
+    assert.equal(await playing.isVisible(), false);
+    const settledReset = await fixture();
+    await page.waitForTimeout(140);
+    assert.deepEqual(await fixture(), settledReset, "own recovery writes neither loop nor advance held samples");
+
     await page.emulateMedia({ forcedColors:"active", colorScheme:"light", reducedMotion:"reduce" });
     await vector.waitFor();
     assert.equal(await canvas.evaluate(node => getComputedStyle(node).visibility), "hidden");
     assert.equal(await play.getAttribute("aria-disabled"), "true");
+    await exampleSeal(hidden.frozenMode);
     assert.equal(await page.locator("#aura-text-panel").isVisible(), false);
     assert.deepEqual(violations, []);
-    console.log(`PASS ${width}×${height}: live page survives ${absence} preview, finite SVG steps, hidden restore waits for actual pixels`);
+    console.log(`PASS ${width}×${height}: live page survives ${absence} preview, finite SVG steps, hidden restore and same-size batch recover actual pixels`);
   } finally { await browser.close(); }
 }
