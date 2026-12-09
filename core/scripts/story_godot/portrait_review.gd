@@ -1,6 +1,10 @@
 extends VBoxContainer
 ## Selected actor only. Review values are transient and never write scenes.
 signal close_up_changed(enabled: bool)
+signal studio_frame_requested(heading: float, incline: float, framing: String)
+const Studio = preload("res://portrait_studio_controls.gd")
+var studio := Studio.new()
+var review_actor: Node3D
 
 const CHANNELS := [
     ["smile","Gülümseme","Gülümseme",""],
@@ -57,6 +61,9 @@ func _ready() -> void:
     heading.add_child(caption)
     add_child(detail)
     detail.visible = false
+    detail.add_child(studio)
+    studio.frame_requested.connect(func(heading:float,incline:float,framing:String):
+        studio_frame_requested.emit(heading,incline,framing))
     for i in [0,2]:
         var row := HBoxContainer.new()
         detail.add_child(row)
@@ -241,11 +248,14 @@ func bind_actor(candidate: Node3D) -> void:
     if not lid_row.visible:
         lid_bindings.clear()
     trigger.disabled=false
+    review_actor=candidate
     caption.text="Geçici önizleme; karakter dosyaları değişmez."
 
 func release() -> void:
     if close_up:
         toggle_close_up(false)
+    studio.close_study()
+    review_actor=null
     reset_face_craft()
     craft_mesh=null
     craft_row.visible=false
@@ -266,7 +276,10 @@ func toggle_close_up(enabled: bool) -> void:
     close_up=enabled
     trigger.text="Portreden çık" if close_up else "Portreye yaklaş"
     detail.visible=close_up
-    if not close_up:
+    if close_up:
+        studio.open_study(review_actor,face)
+    else:
+        studio.close_study()
         set_mix({})
     update_brow_review()
     close_up_changed.emit(close_up)

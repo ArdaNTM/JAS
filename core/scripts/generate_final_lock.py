@@ -43,6 +43,7 @@ REQUIRED_LOCAL_STORY_SOURCES = tuple(
         "story_narrative_ollama.py", "story_cast_project.py", "story_role_proposal.py",
         "portrait_production_worker.py", "story_character_face_craft.py", "story_portrait_plan.py", "story_portrait_options.py", "story_character_gaze.py", "story_character_brows.py", "story_character_lids.py", "story_godot_export.py",
         "story_godot/build_scenes.gd", "story_godot/portrait_review.gd",
+        "story_godot/portrait_light_study.gd", "story_godot/portrait_studio_controls.gd",
         "story_godot/project.godot", "story_godot/review.gd",
         "story_godot/review.tscn", "story_godot/verify_scenes.gd",
         "story_staging_plan.py", "story_staging_blender.py", "story_godot/staging.gd",
