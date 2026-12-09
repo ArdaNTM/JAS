@@ -22,13 +22,13 @@ export default function AstralHorizonFace({identity}:{identity:string}) {
     </defs>
     <path d="M31 82A49 49 0 0 1 80 32H89L122 67V99L101 118H59L39 101Z" fill={gradient("well")} opacity=".76" className="crest-horizon-well" />
     <path d={horizonSweep} fill="none" stroke="#010912" strokeWidth="8" opacity=".8" />
-    <path d={horizonSweep} fill="none" stroke={gradient("horizon-arc")} strokeWidth="3.3" className="crest-horizon-rim" />
+    <path d={horizonSweep} fill="none" stroke={gradient("horizon-arc")} strokeWidth="var(--crest-horizon-rim-width,3.3)" className="crest-horizon-rim" />
     <path d="M20 85 A62 62 0 0 1 76 18 L86 19 A61 61 0 0 0 26 86Z" fill="var(--crest-rim-four,#76929b)" opacity=".55" className="crest-material-detail"/>
     <path d="M21 100 A62 62 0 0 0 77 143 L87 143 A57 57 0 0 1 27 99Z" fill="var(--crest-rim-two,#48626c)" opacity=".52" className="crest-material-detail"/>
     <path d="M122 34 A63 63 0 0 1 138 52 M141 66 L143 72" stroke="var(--crest-fastener,#d7b079)" strokeWidth="2.3" fill="none" className="crest-horizon-segment"/>
     <path d={horizonSweep} className="crest-track" fill="none" pathLength="100"/>
     <path d="M34 111 54 103 56 104 45 116 34 115Z M107 102 115 110 129 111 128 115 114 115Z" fill="var(--crest-crease,#162738)"/>
-    <g className="crest-horizon-monogram" fill={gradient("horizon-wing")} stroke="var(--crest-metal-edge,#cbe5e8)" strokeOpacity=".78" strokeWidth=".9">
+    <g className="crest-horizon-monogram" fill={gradient("horizon-wing")} stroke="var(--crest-metal-edge,#cbe5e8)" strokeOpacity="var(--crest-horizon-wing-alpha,.78)" strokeWidth="var(--crest-horizon-wing-width,.9)">
       <path d={wingLeft}/><path d={wingRight}/><path d={horizonFacePaths.bridge}/>
     </g>
     <path d="M38 107 74 44 73 58 47 108Z M85 50 124 108 116 106 86 66Z" fill="var(--crest-metal-four,#8daeb4)" opacity=".46" className="crest-material-detail"/>

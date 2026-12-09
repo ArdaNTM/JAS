@@ -27,6 +27,10 @@ const checks = [
     fact:"Geciken doğrulama, ses sırası ve kapsamlı iptal." },
   { id:"amblem-hareketi", path:ownScripts+"verify-astral-motion-visible-start.mjs", expects:/PASS.*(?:390|1280)/i,
     fact:"Amblem hareketi ve görünür iptal/manuel adım; gerçek mikrofon açılmaz." },
+  { id:"amblem-yuzeyleri", path:ownScripts+"verify-astral-palette-comparison.mjs", expects:/PASS.*(?:390|1280)/i,
+    fact:"Aynı örnekte iki gerçek yüzey; büyük yazı ve klavye karşılaştırması." },
+  { id:"konusma-ve-gorunum", path:ownTest+"acoustic-and-appearance-isolation.mjs", expects:/PASS.*1280.*one live browser session/i,
+    fact:"Görünüm taslağı açıkken mevcut ses ve sonraki ayrı hitap kendi oturumunda kalır." },
   { id:"gorsel-yedek", path:ownScripts+"verify-astral-demo-canvas-fallback.mjs", expects:/PASS.*(?:390|1280)/i,
     fact:"Çizim donanımı kullanılamadığında yerel SVG ve geri dönülebilir görünüm." },
 ];

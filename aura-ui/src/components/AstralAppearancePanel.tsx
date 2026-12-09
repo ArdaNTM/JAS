@@ -5,11 +5,9 @@ import AstralCalmControl from "./AstralCalmControl";
 import AstralCrestReview, { INITIAL_CREST_COMPARISON, type CrestComparison } from "./AstralCrestReview";
 import { DEFAULT_CREST_SHAPE, type CrestShape } from "./astralCrestDesign";
 import { astralMotionOptions, DEFAULT_ASTRAL_MOTION, resolveAstralMotion, type AstralMotionId } from "./astralMotion";
-import SovereignEmblem from "./SovereignEmblem";
-import AstralContrastDial from "./AstralContrastDial";
-import AstralWorkshopSample from "./AstralWorkshopSample";
+import AstralSurfaceStudy from "./AstralSurfaceStudy";
 import {
-  astralAppearanceName, astralAppearances, DEFAULT_ASTRAL_APPEARANCE, type AstralAppearanceId,
+  astralAppearances, DEFAULT_ASTRAL_APPEARANCE, type AstralAppearanceId,
 } from "./astralAppearance";
 import "./astral-appearance.css";
 
@@ -63,17 +61,8 @@ export default function AstralAppearancePanel({ selected, shape, motion, systemR
         </label>
       ))}
     </fieldset>
-    <figure data-appearance={preview} className="crest-preview">
-      <div className="crest-preview-plate" data-presence={comparison.sample}>
-        <AstralContrastDial shape={shapePreview} mode={comparison.sample} study={preview} />
-        <SovereignEmblem shape={shapePreview} sample={comparison.sample} />
-      </div>
-      <figcaption className="crest-preview-description">
-        <strong>Önizleme: {astralAppearanceName(preview)}</strong>
-        <span>Amblem ve halkalar birlikte gösterilir. Örnek durum AURA’yı veya mikrofonu değiştirmez.</span>
-        <AstralWorkshopSample value={comparison.sample} onChange={sample=>setComparison(previous=>({...previous,sample}))} />
-      </figcaption>
-    </figure>
+    <AstralSurfaceStudy applied={selected} staged={preview} shape={shapePreview} sample={comparison.sample}
+      onSample={sample=>setComparison(previous=>({...previous,sample}))} />
     </> : section === "shape" ? <AstralCrestReview applied={{shape,appearance:selected}} draft={{shape:shapePreview,appearance:preview}} onShape={setShapePreview} comparison={comparison} onComparison={setComparison} /> : <>
       <fieldset className="crest-profile-list">
         <legend>Hareket biçimi</legend>

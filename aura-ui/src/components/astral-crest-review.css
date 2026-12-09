@@ -37,9 +37,6 @@
 .astral-core svg[data-crest-sample=review] .crest-seal > path.crest-seal-review,
 .astral-core svg[data-crest-sample=offline] .crest-seal > path.crest-seal-offline { display:inline; }
 .crest-horizon-monogram { paint-order:stroke; }
-[data-appearance=clear] .crest-horizon-monogram { stroke-width:1.55; stroke-opacity:1; }
-[data-appearance=clear] .crest-horizon-rim { stroke-width:3.75; }
-[data-appearance=clear] .crest-horizon-segment { stroke:#d9faff; }
 @media (forced-colors:active) {
   .crest-design-review :is(h3,p),.astral-nucleus .crest-review-pair :is(figcaption span,.crest-review-status) { color:CanvasText; }
   .crest-review-pair figure,.crest-workshop-sample select { color:CanvasText; background:Canvas; border-color:CanvasText; }
