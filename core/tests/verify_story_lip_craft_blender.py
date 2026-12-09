@@ -16,6 +16,7 @@ from mathutils import Vector
 SCRIPTS=Path(__file__).resolve().parents[1]/"scripts"
 sys.path.insert(0,str(SCRIPTS))
 from character_lip_craft import COLUMNS, LAYER, PROFILE, ROLLS, TAG
+from character_oral_craft import LAYER as ORAL_LAYER, PROFILE as ORAL_PROFILE, TAG as ORAL_TAG
 from story_dialogue_glb import chunks
 
 PARTS=("lip-upper","lip-lower","lip-seam")
@@ -132,7 +133,13 @@ def validate_native(scene,height,*,styled):
         n=len(points)//2
         expected_columns=COLUMNS if styled else 25
         expected_rows=(2 if part=="lip-seam" else len(ROLLS) if styled else 4)
-        require(n==expected_columns*expected_rows,"Ağ örnekleri iç ve dış bölgelerle eşleşmedi.")
+        oral=part=="lip-seam" and obj.get(ORAL_TAG)==ORAL_PROFILE
+        if oral:
+            require(styled and obj.get("aura_dialogue_part")==part and len(points)==918
+                    and ORAL_LAYER in obj.data.color_attributes,
+                    "Onaylı diyalog için ağız içi kası veya malzemesi eksik.")
+        else:
+            require(n==expected_columns*expected_rows,"Ağ örnekleri iç ve dış bölgelerle eşleşmedi.")
         mid=(expected_columns-1)//2
         width=points[expected_columns-1].x-points[0].x
         rise=key["Gülümseme"].data[0].co.z-points[0].z
@@ -179,7 +186,10 @@ def actual_color_attributes(doc,blob,*,styled):
             continue
         require(part not in by,"GLB iki aynı ağız parçası taşıyor.")
         primitive,=doc["meshes"][node["mesh"]]["primitives"]
-        require(("COLOR_0" in primitive["attributes"])==(styled and part!="lip-seam"),
+        oral=part=="lip-seam" and extra.get(ORAL_TAG)==ORAL_PROFILE
+        require(not oral or (styled and extra.get("aura_dialogue_part")==part and len(primitive.get("targets",[]))==7),
+                "Ağız içi yanlış yetki veya farklı klibe taşındı.")
+        require(("COLOR_0" in primitive["attributes"])==(styled and (part!="lip-seam" or oral)),
                 "Godot için taşınan standart glTF pigment kanalı uyuşmuyor.")
         require((extra.get(TAG)==PROFILE)==styled,"GLB geometri kapsamı onayla eşleşmiyor.")
         require("JOINTS_0" in primitive["attributes"] and "WEIGHTS_0" in primitive["attributes"],
@@ -188,7 +198,7 @@ def actual_color_attributes(doc,blob,*,styled):
         if "COLOR_0" in primitive["attributes"]:
             a=doc["accessors"][primitive["attributes"]["COLOR_0"]]
             view=doc["bufferViews"][a["bufferView"]]
-            require(a["count"]>=2*COLUMNS*len(ROLLS) and a["count"]<=1200,
+            require((918<=a["count"]<=1600) if oral else (2*COLUMNS*len(ROLLS)<=a["count"]<=1200),
                     "Taşınan renk verisi gerçek ağ yerine tek düz renge dönüştü.")
             length=view["byteLength"]; start=view.get("byteOffset",0)+a.get("byteOffset",0)
             require(start+length<=len(blob) and length>3000,"Dışa aktarılmış renk dizisi eksik.")

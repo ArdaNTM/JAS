@@ -42,6 +42,18 @@ func verify() -> void:
     root.add_child(scene)
     await process_frame
     scene.set_process(false)
+    if (not scene.approval_pending or not scene.start_button.disabled or scene.stage!=-1
+        or is_instance_valid(scene.room) or is_instance_valid(scene.actor)
+        or not "doğrulanıyor" in scene.note.text or scene.controls.visible):
+        fail("Doğrulama sürerken yalnız bekleme bilgisi gösterilmeli.");return
+    scene.start()
+    if is_instance_valid(scene.room) or is_instance_valid(scene.actor):
+        fail("Doğrulama sürerken doğrudan başlatma sahne açamadı denetimi başarısız.");return
+    var accepted:bool=await scene.approval_finished
+    if not accepted:
+        if not scene.start_button.disabled or is_instance_valid(scene.room) or is_instance_valid(scene.actor):
+            fail("Geçersiz doğrulama hiçbir sahneyi erişime açmamalı.");return
+        fail("Somut onaylı oda, açık başlatma beklemeli.");return
     if not scene.has_method("start") or scene.stage!=-1 or scene.start_button.disabled:
         fail("Somut onaylı oda, açık başlatma beklemeli.");return
     var edges:Array=scene.route
