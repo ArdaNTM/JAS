@@ -189,7 +189,10 @@ def test_verified_voice_uses_a_dedicated_model_and_never_switches_a_written_turn
             assert (await client.post(_SESSIONS, json=selection)).status_code == 409
             assert not service.hit
             created = await client.post(_SESSIONS, json={**selection, "confirmed": True})
-            assert created.status_code == 200 and created.json()["acoustic_chat"] is True
+            assert created.status_code == 200
+            assert created.json() == {"session_id": "owner-acoustic", "state": "listening",
+                                      "acoustic_chat": True, "acoustic_start_ready": 1, "pcm_batch_max": 3}
+            assert _ALTERNATE not in created.text and _DIGEST not in created.text
             await asyncio.wait_for(service.prewarmed.wait(), 1)
             assert service.hit == [("catalog",), ("catalog",), ("chat", _ALTERNATE, [], None)]
             assert service.connections[0][1] != service.connections[1][1] == service.connections[2][1]
@@ -249,6 +252,8 @@ def test_failed_catalog_cannot_start_microphone_prewarm_or_call_any_chat_model(m
             result = await client.post(_SESSIONS, json=session)
             assert result.status_code == 409
             assert result.json()["detail"]["code"] == "live_voice_model_unverified"
+            assert "acoustic_start_ready" not in result.json()
+            assert _ALTERNATE not in result.text and _DIGEST not in result.text
             assert "mikrofon açılmadı" in result.json()["detail"]["message"]
             assert await request_turn(client, live_voice=True) == [{"error": "live_voice_model_unverified"}]
             assert service.hit == [("catalog",), ("catalog",)]
@@ -473,5 +478,145 @@ def test_contended_voice_admission_can_queue_while_old_warm_socket_retires(monke
                     second.release()
                     release_warm.set()
                     await asyncio.gather(response, return_exceptions=True)
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("phase", ["preflight", "preflight_drift", "load_post"])
+def test_only_entered_empty_warm_post_holds_the_fresh_voice_turn(monkeypatch, phase):
+    from aura_core.application import api, installed_voice_model
+    from aura_core.application.live_voice_warmup import LiveVoiceWarmup
+
+    env_profile(monkeypatch, warm=True)
+    # Keep the deliberately held fixture distinct from ordinary short local
+    # deadlines; test exact ordering and capacity, not a latency number.
+    monkeypatch.setattr(installed_voice_model, "_CHECK_SECONDS", 2)
+    monkeypatch.setattr(LiveVoiceWarmup, "_RETIREMENT_SECONDS", 1.5)
+
+    async def scenario():
+        held_get = asyncio.Event()
+        release_get = asyncio.Event()
+        late_get_reached = asyncio.Event()
+        preempted_get = asyncio.Event()
+        close_entered = asyncio.Event()
+        close_release = asyncio.Event()
+        close_done = asyncio.Event()
+        post_cancelled = asyncio.Event()
+        checks = 0
+        read_only_phase = phase != "load_post"
+
+        class HeldStockProtocol(LocalStockProtocol):
+            async def catalog(self, request: Request):
+                nonlocal checks
+                checks += 1
+                ordinal = checks
+                if read_only_phase and ordinal == 2:
+                    held_get.set()
+                    await release_get.wait()
+                prior = await super().catalog(request)
+                if phase == "preflight_drift" and ordinal == 3:
+                    return Response(json.dumps({"models": [model_row(digest="aa"*32)]}),
+                                    media_type="application/json")
+                return prior
+
+            async def chat(self, request: Request):
+                response = await super().chat(request)
+                if phase == "load_post" and not (await request.json())["messages"]:
+                    while (await request.receive())["type"] != "http.disconnect":
+                        pass
+                    post_cancelled.set()
+                return response
+
+        first = True
+        real_client = api.reviewed_voice_http_client
+
+        def observe_warm_client():
+            nonlocal first
+            client = real_client()
+            if not first:
+                return client
+            first = False
+            send, close = client.send, client.aclose
+
+            async def held_send(request, **kwargs):
+                if not read_only_phase or request.url.path != "/api/tags":
+                    return await send(request, **kwargs)
+                # The actual numeric-loopback GET was accepted. Deliberately
+                # let its legitimate result arrive after cancellation, to
+                # prove stale completion cannot ever dispatch an empty POST.
+                actual = asyncio.create_task(send(request, **kwargs))
+                try:
+                    return await asyncio.shield(actual)
+                except asyncio.CancelledError:
+                    preempted_get.set()
+                    response = await actual
+                    late_get_reached.set()
+                    return response
+
+            async def held_close():
+                close_entered.set()
+                try:
+                    await close_release.wait()
+                finally:
+                    await close()
+                    close_done.set()
+
+            client.send = held_send
+            client.aclose = held_close
+            return client
+
+        monkeypatch.setattr(api, "reviewed_voice_http_client", observe_warm_client)
+        service = HeldStockProtocol()
+        async with AsyncExitStack() as stack:
+            client = await core_client(stack, service)
+            created = await client.post(_SESSIONS, json={
+                "session_id": "explicit-acoustic", "acoustic_chat": True, "confirmed": True,
+            })
+            assert created.status_code == 200 and created.json()["acoustic_start_ready"] == 1
+            reply = None
+            try:
+                if read_only_phase:
+                    await asyncio.wait_for(held_get.wait(), 1)
+                    assert not service.prewarmed.is_set()
+                    reply = asyncio.create_task(request_turn(client, live_voice=True))
+                    await asyncio.wait_for(preempted_get.wait(), 1)
+                    actual = await asyncio.wait_for(asyncio.shield(reply), 1.35)
+                    if phase == "preflight_drift":
+                        assert actual == [{"error": "live_voice_model_unverified"}]
+                    else:
+                        assert actual[0] == {"delta": "Hazirim."}
+                    assert not release_get.is_set() and not late_get_reached.is_set()
+                    assert not service.prewarmed.is_set()
+                    release_get.set()
+                    await asyncio.wait_for(late_get_reached.wait(), 1)
+                else:
+                    await asyncio.wait_for(service.prewarmed.wait(), 1)
+                    reply = asyncio.create_task(request_turn(client, live_voice=True))
+                    await asyncio.wait_for(post_cancelled.wait(), 1)
+                await asyncio.wait_for(close_entered.wait(), 1)
+                if read_only_phase:
+                    assert not service.prewarmed.is_set()
+                    if phase == "preflight_drift":
+                        assert service.hit == [("catalog",)] * 3 and not service.reply_reached.is_set()
+                    else:
+                        assert [item[0] for item in service.hit] == ["catalog", "catalog", "chat", "catalog"]
+                        assert service.hit[2][1] == _ALTERNATE
+                        assert service.hit[2][2][-1] == {"role": "user", "content": _CHAT}
+                    assert reply.done()
+                else:
+                    assert checks == 2 and not service.reply_reached.is_set() and not reply.done()
+                close_release.set()
+                await asyncio.wait_for(close_done.wait(), 1)
+                if phase != "preflight_drift":
+                    assert (await reply)[-1]["model"] == _ALTERNATE
+                assert checks == 3
+                chats = [item for item in service.hit if item[0] == "chat"]
+                assert sum(item[2] == [] for item in chats) == int(phase == "load_post")
+                assert sum(item[2] != [] for item in chats) == int(phase != "preflight_drift")
+            finally:
+                release_get.set()
+                close_release.set()
+                if reply is not None:
+                    await asyncio.gather(reply, return_exceptions=True)
 
     asyncio.run(scenario())

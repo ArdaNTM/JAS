@@ -325,22 +325,24 @@ test("only accepted acoustic finals and exact scheduled speech tickets carry loc
 });
 
 test("explicit acoustic opening starts a silent output preparation before Core or microphone and transfers only its own player", async () => {
-  const ui = mountVoice({ sherpa: true, acousticConversation: true, echoCancellation: true });
+  const ui = mountVoice({ sherpa: true, acousticConversation: true, acousticStartReady: 1, echoCancellation: true });
   try {
     assert.equal(ui.players.length,0);
     await ui.render().startAcousticConversation(); // No event link, obtains no output context.
     assert.equal(ui.players.length,0);
     ui.stream.onopen();
     const warmed = ui.holdOutput();
-    const health = ui.holdReadiness();
+    const health = ui.holdReadiness(); // A redundant read remains blocked.
+    const acknowledged = ui.holdStartPost();
     const opening = ui.render().startAcousticConversation();
     const player = ui.players[0];
     assert.equal(player.prepares,1);
     assert.deepEqual(ui.capture(),[0,0,0]);
     assert.equal(ui.buffers.length,0);
-    assert.ok(!ui.requests.some(row=>row.path==="/api/speech/sessions"));
+    assert.equal(ui.requests.filter(row=>row.path==="/api/speech/sessions").length,1);
+    acknowledged.resolve();
+    await opening; // Neither silent output preparation nor a duplicate GET holds capture.
     health.resolve();
-    await opening; // Pending preparation must not hold readiness, ACK, or capture.
     assert.equal(ui.render().active,true);
     assert.deepEqual(ui.capture(),[1,0,0]);
     assert.equal(player.closes,0);
@@ -354,6 +356,26 @@ test("explicit acoustic opening starts a silent output preparation before Core o
     await ui.render().stop();
     assert.equal(player.closes,1,"stopping retires output as well as capture");
   } finally { ui.dispose(); }
+});
+
+test("retiring a provisional older Core while its readiness check waits closes only its exact session", async () => {
+  const ui = mountVoice({ sherpa: true, acousticConversation: true, echoCancellation: true });
+  const held = ui.holdReadiness();
+  try {
+    ui.stream.onopen();
+    const opening = ui.render().startAcousticConversation();
+    await flush();
+    const created = ui.requests.find(row => row.method === "POST" && row.path === "/api/speech/sessions");
+    assert.ok(created, "the older local Core acknowledges a provisional session before its readiness read");
+    assert.deepEqual(ui.capture(), [0,0,0]);
+    await ui.render().stop();
+    held.resolve();
+    await opening;
+    assert.deepEqual(ui.capture(), [0,0,0]);
+    assert.deepEqual(ui.requests.filter(row => row.method === "DELETE").map(row => row.path),
+      ["/api/speech/sessions/" + created.body.session_id]);
+    assert.equal(ui.render().active, false);
+  } finally { held.resolve(); ui.dispose(); }
 });
 
 test("cancel, refusal, mute and event disconnect retire only the provisional acoustic output", async () => {

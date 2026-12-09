@@ -232,3 +232,26 @@ def test_closing_capture_is_not_delayed_by_optional_warmup_retirement(monkeypatc
                     await client.delete(f"{path}/{session}")
 
     asyncio.run(verify())
+
+
+def test_guarded_empty_load_permit_is_single_use_and_belongs_to_the_owner_task():
+    from aura_core.application.live_voice_warmup import LiveVoiceWarmup
+
+    async def verify():
+        attempts = []
+        complete = asyncio.Event()
+
+        async def caller(begin_load):
+            async def other_task():
+                return begin_load()
+            attempts.append(await asyncio.create_task(other_task()))
+            attempts.append(begin_load())
+            attempts.append(begin_load())
+            complete.set()
+
+        warmer = LiveVoiceWarmup(guarded_warm=caller)
+        warmer.start("confirmed-only")
+        await asyncio.wait_for(complete.wait(), 1)
+        assert attempts == [False, True, False]
+
+    asyncio.run(verify())

@@ -9,6 +9,11 @@ import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
+const args = process.argv.slice(2);
+assert.ok(args.length === 0 || args.length === 2 && args[0] === "--deferred-diagnostics" && ["390", "1280"].includes(args[1]),
+  "Usage: verify-live-voice-core.mjs [--deferred-diagnostics <390|1280>]");
+const viewport = args[1];
+const browserCase = viewport ? "acoustic-and-deferred-diagnostics.mjs" : "verified-voice-core.mjs";
 const ui = fileURLToPath(new URL("../", import.meta.url));
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const inputNames = ["AURA_TEST_PYTHON", "AURA_TEST_PLAYWRIGHT", "AURA_TEST_CHROMIUM"];
@@ -85,12 +90,13 @@ try {
     }
     throw Error("Isolated browser preview did not start.");
   })()]);
-  const browser = child(process.execPath, [resolve(ui, "tests/browser/verified-voice-core.mjs")],
-    { cwd: ui, env: { ...inherited, ...input, AURA_TEST_BROWSER_URL: url }, stdio: "inherit" });
+  const browser = child(process.execPath, [resolve(ui, "tests/browser", browserCase)],
+    { cwd: ui, env: { ...inherited, ...input, AURA_TEST_BROWSER_URL: url,
+      ...(viewport ? { AURA_TEST_VIEWPORT_WIDTH: viewport } : {}) }, stdio: "inherit" });
   let browserDeadline;
   try {
     const result = await Promise.race([browser.exit, new Promise((_, reject) => {
-      browserDeadline = setTimeout(() => reject(Error("Synthetic browser verification timed out.")), 30_000);
+      browserDeadline = setTimeout(() => reject(Error("Synthetic browser verification timed out.")), viewport ? 45_000 : 30_000);
     })]);
     assert.deepEqual(result, { code: 0, signal: null });
   } finally { clearTimeout(browserDeadline); }

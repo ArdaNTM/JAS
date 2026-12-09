@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { transcriptWake } from "../src/voice/transcriptWake.ts";
 
-test("voice readiness and wake opt-in precede creating the remote session, and microphone capture follows", () => {
+test("legacy and negotiated acoustic start both check exact readiness before microphone capture", () => {
   const controller = readFileSync(new URL("../src/voice/useFullDuplexAura.ts", import.meta.url), "utf8");
   const start = controller.slice(controller.indexOf("const start ="), controller.indexOf("const stop ="));
   assert.match(start, /wakeMode: false \| "sherpa" \| "transcript" = false/);
@@ -12,6 +12,10 @@ test("voice readiness and wake opt-in precede creating the remote session, and m
   const server = start.indexOf('"/api/speech/sessions",');
   const mic = start.indexOf("getUserMedia(");
   assert.ok(review >= 0 && review < consent && consent < server && server < mic);
+  assert.match(start,/const health = acousticConversation \? null : await getVoiceReadiness\(\)/);
+  assert.match(start.slice(server,mic),/acknowledged\.session_id !== id \|\| acknowledged\.acoustic_chat !== true/);
+  assert.match(start.slice(server,mic),/acknowledged\.acoustic_start_ready === undefined[\s\S]*?await getVoiceReadiness\(\)[\s\S]*?legacy\.sherpa_onnx\.wake_phrase !== "Hey AURA"/);
+  assert.match(start.slice(server,mic),/else if \(acknowledged\.acoustic_start_ready !== 1 \|\| acknowledged\.state !== "listening"\s*\|\| acknowledged\.pcm_batch_max !== 3\)/);
 });
 
 test("wake feedback comes from the current session's PCM reply, not the general SSE feed", () => {

@@ -15,11 +15,18 @@ const browser = await chromium.launch({ executablePath: process.env.AURA_TEST_CH
   args: ["--no-sandbox", "--disable-background-networking", "--mute-audio"] });
 const pause = delay => new Promise(resolve => setTimeout(resolve, delay));
 let stopFixtureSilence = async () => {};
+const releaseRedundantRead = Promise.withResolvers();
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
   await installSyntheticAcousticCapture(context, { realEventStream: true, realWavDecode: true });
   const page = await context.newPage();
   const errors = [], external = [], requestText = [], speechRequests = [];
+  let delayDuplicateRead = false;
+  let delayedReads = 0;
+  let alterNextAcousticAck;
+  let alteredAcousticAck = false;
+  let legacyMismatch = false;
+  let legacyReads = 0;
   page.setDefaultTimeout(7500);
   page.on("pageerror", error => errors.push(error.message));
   page.on("dialog", dialog => { assert.match(dialog.message(), /Kulaklıkla kullan/); void dialog.accept(); });
@@ -27,6 +34,33 @@ try {
     const url = new URL(route.request().url());
     if (url.origin !== origin.origin) { external.push(url.origin); return route.abort(); }
     assert.equal(await route.request().headerValue("authorization"), null, "Core bearer never enters the browser");
+    if (delayDuplicateRead && url.pathname === "/api/speech/health" && route.request().method() === "GET") {
+      delayedReads++;
+      await releaseRedundantRead.promise;
+      return route.continue().catch(() => undefined);
+    }
+    if (alterNextAcousticAck && url.pathname === "/api/speech/sessions" && route.request().method() === "POST") {
+      const mode = alterNextAcousticAck;
+      alterNextAcousticAck = undefined;
+      const response = await route.fetch();
+      const body = await response.json();
+      alteredAcousticAck = response.ok() && body.acoustic_chat === true && body.acoustic_start_ready === 1;
+      if (mode === "unknown") return route.fulfill({ response, json: { ...body, acoustic_start_ready: 2 } });
+      if (mode === "incomplete") {
+        delete body.pcm_batch_max;
+        return route.fulfill({ response, json: body });
+      }
+      delete body.acoustic_start_ready;
+      legacyMismatch = true;
+      return route.fulfill({ response, json: body });
+    }
+    if (legacyMismatch && url.pathname === "/api/speech/health" && route.request().method() === "GET") {
+      legacyMismatch = false;
+      legacyReads++;
+      const response = await route.fetch();
+      const body = await response.json();
+      return route.fulfill({ response, json: { ...body, sherpa_onnx: { ...body.sherpa_onnx, asr_language: "en" } } });
+    }
     if (url.pathname === "/api/speech/sessions/speak") speechRequests.push(route.request().postDataJSON());
     if (url.pathname === "/api/assistant/respond/stream") {
       assert.equal(await route.request().headerValue("x-aura-voice-terminal"), "1");
@@ -109,8 +143,12 @@ try {
   const start = page.getByRole("button", { name: "Hey AURA ile Türkçe sohbet başlat", exact: true });
   await start.waitFor();
   assert.equal(await page.evaluate(() => window.__voice.captures), 0);
+  // Only an extra independent readiness GET is stalled. The actual
+  // Core session still verifies its configured model and prepares capture.
+  delayDuplicateRead = true;
   await start.click();
-  await page.waitForFunction(() => window.__voice.frames.length === 1);
+  await wait(async () => page.evaluate(() => window.__voice.frames.length === 1),
+    "explicit local start waits improperly on duplicate browser readiness GET");
   await addressed(.1);
   await wait(async () => (await observation()).requests === 1, "first provider was not reached");
   assert.deepEqual((await observation()).speech, []);
@@ -124,6 +162,9 @@ try {
   const first = await observation();
   assert.deepEqual(first.speech, ["Evet."]);
   assert.equal(first.formatted_tail_released, false, "first clip must schedule before any remaining model text or terminal");
+  assert.equal(delayedReads, 0, "the current Core start uses one reviewed POST, not an extra browser GET");
+  delayDuplicateRead = false;
+  releaseRedundantRead.resolve();
   const replyTimes = page.getByText("Son sesli sohbet yanıtının süreleri", { exact: true });
   await replyTimes.click();
   const firstSignal = page.getByText("İlk ses dosyasındaki belirgin sinyalin başlangıcı (yaklaşık)", { exact: true });
@@ -466,6 +507,30 @@ try {
   await page.getByRole("button", { name: "Mikrofonu kapat", exact: true }).last().click();
   await wait(async () => (await observation()).state === "idle", "explicit stop did not close the synthetic Core session");
   assert.equal(await page.evaluate(() => window.__voice.tracks[0].stops), 1);
+
+  const capturesAfterValid = await page.evaluate(() => window.__voice.captures);
+  const turnsBeforeUnknown = (await observation()).requests;
+  for (const mode of ["unknown", "incomplete"]) {
+    alteredAcousticAck = false;
+    alterNextAcousticAck = mode;
+    await start.click();
+    await wait(async () => alteredAcousticAck, "the authenticated Core did not acknowledge a provisional session");
+    await page.getByText(/Yerel çekirdek Türkçe akustik sohbeti doğrulamadı/u).waitFor();
+    await wait(async () => (await observation()).state === "idle",
+      "non-matching readiness marker must retire provisional Core session");
+    assert.equal(await page.evaluate(() => window.__voice.captures),capturesAfterValid);
+    assert.equal((await observation()).requests,turnsBeforeUnknown);
+    assert.equal(legacyReads,0,"an unknown or incomplete marker cannot downgrade to a legacy read");
+  }
+  alteredAcousticAck = false;
+  alterNextAcousticAck = "legacy";
+  await start.click();
+  await page.getByText(/Yerel Türkçe akustik sohbet bu kurulumda hazır değil/u).waitFor();
+  assert.equal(alteredAcousticAck,true);
+  assert.equal(legacyReads,1,"only the absent marker requests exact legacy readiness");
+  await wait(async () => (await observation()).state === "idle","mismatched legacy locale must retire provisional Core session");
+  assert.equal(await page.evaluate(() => window.__voice.captures),capturesAfterValid);
+  assert.equal((await observation()).requests,turnsBeforeUnknown);
   const disclosures = page.getByText("Yerel sohbet modeli ölçümleri", { exact: true });
   await disclosures.click();
   await page.getByRole("button", { name: "Ölçümleri oku", exact: true }).click();
@@ -479,6 +544,7 @@ try {
   assert.deepEqual(errors, []);
   console.log("PASS Chromium → Vite → Core → local model: per-turn catalog/socket, old stream retired, changed model refused, local SSE recovered through the real idle Kernel bridge.");
 } finally {
+  releaseRedundantRead.resolve();
   await stopFixtureSilence().catch(() => {});
   await browser.close();
 }
