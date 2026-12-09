@@ -11,6 +11,7 @@ const MOVE={
 const RADIUS:=.30
 const CHECKPOINT_LIMIT:=96
 const CHECKPOINT_FORMAT:="aura-paket-gecidi-v1:"
+const BRANCH_CHECKPOINT_FORMAT:="aura-paket-karar-v1:"
 var data:Dictionary={}
 var rooms:Array[PackedScene]=[]
 var route:Array=[]
@@ -19,6 +20,9 @@ var story_tracks:Array=[]
 var story_props:Array[Node3D]=[]
 var observed_count:=0
 var decision_done:=false
+var decision_selection:=-1
+var decision_trail:Array=[]
+var decision_memory:Label
 var decision_panel:VBoxContainer
 var decision_prompt:Label
 var decision_evidence:Label
@@ -119,9 +123,9 @@ func _ready() -> void:
         story_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
         stack.add_child(story_label)
         story_label.hide()
-    if int(data["surum"])==5:
+    if int(data["surum"]) in [5,6]:
         setup_story_decisions(stack)
-    if int(data["surum"]) in [2,3,4,5]:
+    if int(data["surum"]) in [2,3,4,5,6]:
         checkpoint_scope=route_checkpoint_scope(data["calisma_sha256"],expected_sha)
         if not checkpoint_scope.is_empty():
             setup_checkpoint(stack)
@@ -132,10 +136,12 @@ func setup_story_decisions(stack: VBoxContainer) -> void:
     decision_panel=VBoxContainer.new()
     decision_prompt=Label.new()
     decision_evidence=Label.new()
+    decision_memory=Label.new()
     decision_feedback=Label.new()
     decision_reply=Label.new()
     stack.add_child(decision_panel)
     decision_panel.add_child(decision_prompt)
+    decision_panel.add_child(decision_memory)
     var evidence_view:=ScrollContainer.new()
     evidence_view.custom_minimum_size.y=108.
     evidence_view.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -153,15 +159,18 @@ func setup_story_decisions(stack: VBoxContainer) -> void:
         decision_buttons.append(choice)
     decision_panel.add_child(decision_feedback)
     stack.add_child(decision_reply)
-    for label in [decision_prompt,decision_evidence,decision_feedback,decision_reply]:
+    for label in [decision_prompt,decision_evidence,decision_memory,decision_feedback,decision_reply]:
         label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     reset_story_decision()
 
 func reset_story_decision() -> void:
     decision_done=false
+    decision_selection=-1
     if not is_instance_valid(decision_panel):return
     decision_panel.hide()
     decision_evidence.text=""
+    decision_memory.text=""
+    decision_memory.hide()
     decision_feedback.text=""
     decision_reply.text=""
     decision_reply.hide()
@@ -170,6 +179,9 @@ func story_decision() -> Dictionary:
     if stage<0 or stage>=story_tracks.size():return {}
     return story_tracks[stage].get("karar",{})
 
+func uses_branch_story() -> bool:
+    return int(data.get("surum",0))==6
+
 func needs_story_decision() -> bool:
     return story_collected and not decision_done and not story_decision().is_empty()
 
@@ -177,6 +189,13 @@ func show_story_decision() -> void:
     if not needs_story_decision():return
     var choice:=story_decision()
     decision_prompt.text="Yerel karar · "+choice["soru"]
+    var memory:Variant=choice.get("hatirla")
+    if uses_branch_story() and memory!=null:
+        var ordinal:=int(memory["onceki"])
+        if ordinal>=0 and ordinal<decision_trail.size():
+            var previous:=int(decision_trail[ordinal])
+            decision_memory.text=memory["yanitlar"][previous]
+            decision_memory.show()
     var gathered:=room_observations(stage)
     var evidence:=PackedStringArray(["Karar dayanakları"])
     for i in observed_count:
@@ -193,12 +212,13 @@ func choose_story_decision(index: int) -> void:
     if (index<0 or index>=2 or not needs_story_decision() or not decision_panel.visible
         or observed_count!=room_observations(stage).size()):return
     var choice:=story_decision()
-    if index!=int(choice["dogru"]):
+    if not uses_branch_story() and index!=int(choice["dogru"]):
         decision_feedback.text=choice["yanlis_yanit"]
         return
     decision_done=true
+    decision_selection=index
     decision_panel.hide()
-    decision_reply.text=choice["dogru_yanit"]
+    decision_reply.text=choice["sonuclar"][index] if uses_branch_story() else choice["dogru_yanit"]
     decision_reply.show()
     refresh()
     if action.visible:action.grab_focus()
@@ -217,7 +237,8 @@ func setup_checkpoint(stack: VBoxContainer) -> void:
     checkpoint_button(checkpoint_row,save_button,"Bu varışı kaydet",save_checkpoint)
     checkpoint_button(checkpoint_row,resume_button,"Kayıttan devam",resume_checkpoint)
     checkpoint_button(checkpoint_row,delete_button,"Yerel kaydı sil…",ask_checkpoint_delete)
-    save_button.tooltip_text="Bu sahnenin onaylı varış noktası kaydolur; bulunduğun konum ve hareket kaydolmaz."
+    save_button.tooltip_text=("Varış ve önceki mekân seçimleri kaydolur. Bu mekândaki seçim ve konum kaydolmaz."
+        if uses_branch_story() else "Bu sahnenin onaylı varış noktası kaydolur; bulunduğun konum ve hareket kaydolmaz.")
     for label in [checkpoint_summary,checkpoint_message]:
         label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
         stack.add_child(label)
@@ -270,16 +291,48 @@ static func read_checkpoint(scope: String,edge_count: int) -> int:
         if raw==checkpoint_text(scope,index).to_utf8_buffer():return index
     return -1
 
+static func branch_checkpoint_text(scope: String,index: int,bits: Array) -> String:
+    if bits.size()!=index or index<1 or index>6:return ""
+    var symbols:=""
+    for bit in bits:
+        if not bit is int or (bit!=0 and bit!=1):return ""
+        symbols+=str(bit)
+    return BRANCH_CHECKPOINT_FORMAT+scope+":"+str(index)+":"+symbols+"\n"
+
+static func read_branch_checkpoint(scope: String,edge_count: int) -> Dictionary:
+    if edge_count<2 or edge_count>6 or not checkpoint_exists(scope):return {}
+    var file:=FileAccess.open("user://"+checkpoint_leaf(scope),FileAccess.READ)
+    if file==null or file.get_length()>CHECKPOINT_LIMIT:return {}
+    var bytes:=file.get_buffer(CHECKPOINT_LIMIT+1)
+    var raw:=bytes.get_string_from_ascii()
+    var prefix:=BRANCH_CHECKPOINT_FORMAT+scope+":"
+    if not raw.begins_with(prefix):return {}
+    var fields:=raw.substr(prefix.length()).split(":",true)
+    if fields.size()!=2 or fields[0].length()!=1 or not fields[0].is_valid_int():return {}
+    var index:=int(fields[0])
+    if index<1 or index>edge_count or fields[1].length()!=index+1:return {}
+    var choices:Array=[]
+    for i in index:
+        var symbol:=fields[1][i]
+        if symbol!="0" and symbol!="1":return {}
+        choices.append(int(symbol))
+    if branch_checkpoint_text(scope,index,choices).to_utf8_buffer()!=bytes:return {}
+    return {"index":index,"choices":choices}
+
 static func write_checkpoint(scope: String,index: int,edge_count: int) -> bool:
+    if edge_count<2 or edge_count>6 or index<1 or index>edge_count:return false
+    return write_checkpoint_record(scope,checkpoint_text(scope,index))
+
+static func write_checkpoint_record(scope: String,record: String) -> bool:
     var leaf:=checkpoint_leaf(scope)
     var directory:=DirAccess.open("user://")
-    if (directory==null or leaf.is_empty() or edge_count<2 or edge_count>6 or index<1 or index>edge_count
+    if (directory==null or leaf.is_empty() or record.length()>CHECKPOINT_LIMIT
         or directory.is_link(leaf) or directory.dir_exists(leaf)):return false
     var spare:=leaf+"."+Crypto.new().generate_random_bytes(8).hex_encode()+".part"
     if directory.file_exists(spare) or directory.dir_exists(spare) or directory.is_link(spare):return false
     var file:=FileAccess.open("user://"+spare,FileAccess.WRITE)
     if file==null:return false
-    file.store_string(checkpoint_text(scope,index))
+    file.store_string(record)
     file.flush()
     var written:=file.get_error()==OK
     file.close()
@@ -299,10 +352,14 @@ func can_checkpoint() -> bool:
         and room.scene_file_path=="res://mekanlar/"+route[stage-1]["varis"]["scene"]+".tscn"
         and arrival_gate.global_position.is_equal_approx(point(route[stage-1]["varis"])))
 
+func current_checkpoint() -> Dictionary:
+    if uses_branch_story():return read_branch_checkpoint(checkpoint_scope,route.size())
+    return {"index":read_checkpoint(checkpoint_scope,route.size()),"choices":[]}
+
 func refresh_checkpoint() -> void:
     if checkpoint_scope.is_empty():return
     var exists:=stage<0 and checkpoint_exists(checkpoint_scope)
-    var index:=read_checkpoint(checkpoint_scope,route.size()) if exists else -1
+    var index:int=current_checkpoint().get("index",-1) if exists else -1
     resume_button.visible=exists
     resume_button.disabled=index<0
     delete_button.visible=exists
@@ -316,20 +373,27 @@ func refresh_checkpoint() -> void:
 
 func save_checkpoint() -> void:
     if not can_checkpoint():return
-    checkpoint_message.text=("Onaylı varış bu cihaza kaydedildi." if write_checkpoint(
-        checkpoint_scope,stage,route.size()) else "Yerel varış kaydı yazılamadı; rota ilerlemesi değişmedi.")
+    var saved:=false
+    if uses_branch_story():
+        var record:=branch_checkpoint_text(checkpoint_scope,stage,decision_trail)
+        saved=not record.is_empty() and write_checkpoint_record(checkpoint_scope,record)
+    else:
+        saved=write_checkpoint(checkpoint_scope,stage,route.size())
+    checkpoint_message.text=("Onaylı varış bu cihaza kaydedildi." if saved else
+        "Yerel varış kaydı yazılamadı; rota ilerlemesi değişmedi.")
     held.clear()
     refresh_checkpoint()
 
 func resume_checkpoint() -> void:
     if stage>=0 or checkpoint_scope.is_empty() or start_button.disabled:return
-    var index:=read_checkpoint(checkpoint_scope,route.size())
+    var saved:=current_checkpoint()
+    var index:int=saved.get("index",-1)
     close_checkpoint_delete(false)
     if index<1:
         checkpoint_message.text="Bu rotaya ait geçerli bir yerel kayıt bulunamadı."
         refresh_checkpoint()
         return
-    if mount_stage(index):
+    if mount_stage(index,saved.get("choices",[])):
         checkpoint_message.text="Kayıttan açıldı · onaylı varış noktasındasın."
         refresh_checkpoint()
 
@@ -378,8 +442,8 @@ func read_approved() -> bool:
     if not parsed is Dictionary or not receipt is Dictionary:
         return false
     var version:int=int(receipt.get("surum",0))
-    if (version not in [1,2,3,4,5] or parsed.get("surum")!=version
-        or approval.get_length()>[0,4096,8192,12288,24576,32768][version]
+    if (version not in [1,2,3,4,5,6] or parsed.get("surum")!=version
+        or approval.get_length()>[0,4096,8192,12288,24576,32768,32768][version]
         or parsed.get("profil")!=("ayri-paket-gecidi-%d" % version)):
         return false
     expected_sha=parsed.get("baglanti_sha256","")
@@ -430,8 +494,8 @@ func read_approved() -> bool:
     if rooms.size()!=reviewed.size()+1:return false
     if version==3:
         if not check_story_clues(parsed,receipt,reviewed,files,inspected):return false
-    elif version in [4,5]:
-        if not check_story_tracks(parsed,receipt,reviewed,files,inspected,version==5):return false
+    elif version in [4,5,6]:
+        if not check_story_tracks(parsed,receipt,reviewed,files,inspected,version):return false
     elif parsed.has("ipuclari") or receipt.has("ipuclari"):
         return false
     data=parsed
@@ -452,7 +516,7 @@ func check_story_clues(parsed: Dictionary,receipt: Dictionary,edges: Array,files
     return true
 
 func check_story_tracks(parsed: Dictionary,receipt: Dictionary,edges: Array,files: Dictionary,
-                        inspected: Dictionary,decision: bool) -> bool:
+                        inspected: Dictionary,version: int) -> bool:
     var derived:Variant=parsed.get("ipuclari")
     var originals:Variant=receipt.get("ipuclari")
     if (not derived is Array or not originals is Array or derived.size()!=originals.size()
@@ -462,10 +526,11 @@ func check_story_tracks(parsed: Dictionary,receipt: Dictionary,edges: Array,file
         if not derived[i] is Dictionary or not originals[i] is Dictionary:return false
         var item:Dictionary=derived[i]
         var raw:Dictionary=originals[i]
-        var extra:=1 if decision else 0
+        var extra:=1 if version in [5,6] else 0
         if (raw.size()!=3+extra or not raw.has_all(["paket","mekan","gozlemler"])
             or item.size()!=4+extra or not item.has_all(["paket","mekan","sahne","gozlemler"])):return false
-        if decision and not check_story_decision(item.get("karar"),raw.get("karar")):return false
+        if version==5 and not check_story_decision(item.get("karar"),raw.get("karar")):return false
+        if version==6 and not check_story_branch(item.get("karar"),raw.get("karar"),originals,i):return false
         var room_row:Dictionary=edges[0]["cikis"] if i==0 else edges[i-1]["varis"]
         if (raw["paket"]!=room_row["paket"] or raw["mekan"]!=room_row["mekan"]
             or item["paket"]!=raw["paket"] or item["mekan"]!=raw["mekan"] or item["sahne"]!=room_row["scene"]):
@@ -513,6 +578,35 @@ func check_story_decision(value: Variant,authored: Variant) -> bool:
     var stored_index:Variant=value["dogru"]
     return ((raw_index is float or raw_index is int) and (raw_index==0 or raw_index==1)
         and (stored_index is float or stored_index is int) and stored_index==raw_index)
+
+func check_branch_pair(stored: Variant,raw: Variant,limit: int) -> bool:
+    if not stored is Array or not raw is Array or stored.size()!=2 or raw.size()!=2:return false
+    for i in 2:
+        if (not stored[i] is String or not raw[i] is String or stored[i].is_empty()
+            or stored[i].length()>limit or stored[i]!=raw[i].strip_edges()):return false
+    return true
+
+func check_story_branch(value: Variant,authored: Variant,rooms_source: Array,index: int) -> bool:
+    var keys:=["soru","secenekler","sonuclar","hatirla"]
+    if (not value is Dictionary or not authored is Dictionary or value.size()!=4 or authored.size()!=4
+        or not value.has_all(keys) or not authored.has_all(keys)):return false
+    if (not value["soru"] is String or not authored["soru"] is String or value["soru"].is_empty()
+        or value["soru"].length()>140 or value["soru"]!=authored["soru"].strip_edges()
+        or not check_branch_pair(value["secenekler"],authored["secenekler"],100)
+        or not check_branch_pair(value["sonuclar"],authored["sonuclar"],220)):return false
+    var remembered:Variant=authored["hatirla"]
+    var derived:Variant=value["hatirla"]
+    if remembered==null:return derived==null
+    if (not remembered is Dictionary or not derived is Dictionary or remembered.size()!=3 or derived.size()!=4
+        or not remembered.has_all(["paket","mekan","yanitlar"])
+        or not derived.has_all(["paket","mekan","yanitlar","onceki"])
+        or derived["paket"]!=remembered["paket"] or derived["mekan"]!=remembered["mekan"]
+        or not check_branch_pair(derived["yanitlar"],remembered["yanitlar"],220)):return false
+    for earlier in index:
+        var prior:Dictionary=rooms_source[earlier]
+        if prior["paket"]==remembered["paket"] and prior["mekan"]==remembered["mekan"]:
+            return derived["onceki"]==earlier
+    return false
 
 func check_story_station(item: Dictionary,raw: Dictionary,index: int,edges: Array,files: Dictionary,
                          inspected: Dictionary,player_id: Variant,prop: bool) -> bool:
@@ -618,8 +712,10 @@ func start() -> void:
     if is_instance_valid(checkpoint_message):checkpoint_message.text=""
     mount_stage(0)
 
-func mount_stage(index: int) -> bool:
+func mount_stage(index: int,previous_choices: Array=[]) -> bool:
     if route.is_empty() or rooms.size()!=route.size()+1 or index<0 or index>=rooms.size():return false
+    if uses_branch_story() and index>0 and branch_checkpoint_text(checkpoint_scope,index,previous_choices).is_empty():
+        return false
     var first:=rooms[0].instantiate() as Node3D
     var roster:=resident_in(first)
     if roster.size()!=1:
@@ -662,6 +758,7 @@ func mount_stage(index: int) -> bool:
         first.free()
         add_child(room)
     stage=index
+    decision_trail=previous_choices.duplicate()
     if index==0:
         var exit_origin:=point(route[0]["cikis"])
         actor.global_position=Vector3(-2.10 if exit_origin.x>=0. else 2.10,actor.global_position.y,2.13)
@@ -687,6 +784,7 @@ func clear_play() -> void:
     reset_story_decision()
     if is_instance_valid(story_label):story_label.hide()
     held.clear()
+    decision_trail.clear()
     stage=-1
 
 func place_gate(row: Dictionary,tone: Color) -> Node3D:
@@ -945,6 +1043,7 @@ func refresh() -> void:
 
 func cross() -> void:
     if not near_gate():return
+    if uses_branch_story() and (decision_selection not in [0,1] or decision_trail.size()!=stage):return
     var destination:=rooms[stage+1].instantiate() as Node3D
     if not is_instance_valid(destination) or not resident_in(destination).is_empty():
         if is_instance_valid(destination):destination.free()
@@ -955,6 +1054,7 @@ func cross() -> void:
     room=destination
     add_child(room)
     var entry:Dictionary=route[stage]["varis"]
+    if uses_branch_story():decision_trail.append(decision_selection)
     stage+=1
     if is_instance_valid(checkpoint_message):checkpoint_message.text=""
     mount_arrival(entry)

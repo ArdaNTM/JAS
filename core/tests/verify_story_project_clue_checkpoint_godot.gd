@@ -57,11 +57,22 @@ func decide_exact(scene: Node3D,index: int) -> bool:
     if not scene.needs_story_decision() or not scene.decision_panel.visible:return false
     scene.cross()
     if scene.stage!=index or scene.decision_done:return false
-    var right:=int(authored["dogru"])
+    var expected:Variant
+    var right:int
+    if scene.uses_branch_story():
+        right=1 if index==0 else 0
+        expected=authored["sonuclar"][right]
+        var prior:Variant=authored["hatirla"]
+        if prior!=null and (scene.decision_trail[0]!=1 or not scene.decision_memory.visible
+            or scene.decision_memory.text!=prior["yanitlar"][1]):
+            return false
+    else:
+        right=int(authored["dogru"])
+        expected=authored["dogru_yanit"]
     scene.decision_buttons[right].grab_focus()
     await tap(KEY_SPACE)
     return (scene.stage==index and scene.decision_done and not scene.decision_panel.visible
-        and scene.decision_reply.visible and scene.decision_reply.text==authored["dogru_yanit"])
+        and scene.decision_reply.visible and scene.decision_reply.text==expected)
 
 func save_middle(scene: Node3D) -> bool:
     scene.start_button.pressed.emit()
@@ -77,15 +88,41 @@ func save_middle(scene: Node3D) -> bool:
         if not scene.story_tracks.is_empty() and (scene.story_collected or scene.room_observations(1).size()<2):
             return false
     scene.save_button.pressed.emit()
+    if scene.uses_branch_story():
+        return scene.read_branch_checkpoint(scene.checkpoint_scope,scene.route.size())=={"index":1,"choices":[1]}
     return scene.read_checkpoint(scene.checkpoint_scope,scene.route.size())==1
 
 func reopen_middle(scene: Node3D) -> bool:
     if scene.stage!=-1 or not scene.resume_button.visible:return false
+    if scene.uses_branch_story():
+        var path:="user://"+str(scene.checkpoint_leaf(scene.checkpoint_scope))
+        var verified:=FileAccess.get_file_as_bytes(path)
+        var malformed=[
+            scene.checkpoint_text(scene.checkpoint_scope,1),
+            scene.branch_checkpoint_text(scene.checkpoint_scope,1,[0]).replace(":0\n",":a\n"),
+            scene.branch_checkpoint_text(scene.checkpoint_scope,1,[1]).replace(":1:1",":2:1"),
+            scene.branch_checkpoint_text("d".repeat(64),1,[1])]
+        for value in malformed:
+            var changed:=FileAccess.open(path,FileAccess.WRITE)
+            if changed==null:return false
+            changed.store_string(value)
+            changed.close()
+            scene.refresh_checkpoint()
+            if not scene.resume_button.disabled:return false
+            scene.resume_checkpoint()
+            if scene.stage!=-1 or is_instance_valid(scene.actor):return false
+        var restored:=FileAccess.open(path,FileAccess.WRITE)
+        if restored==null:return false
+        restored.store_buffer(verified)
+        restored.close()
+        scene.refresh_checkpoint()
     scene.resume_button.pressed.emit()
     if (scene.stage!=1 or not scene.needs_story_clue() or scene.story_collected or scene.observed_count!=0
         or scene.story_label.visible or scene.actor.scene_file_path!="res://karakterler/"+scene.data["oyuncu"]["kimlik"]+".tscn"):
         return false
     if not scene.story_decision().is_empty() and (scene.decision_done or scene.decision_panel.visible or scene.decision_reply.visible):
+        return false
+    if scene.uses_branch_story() and (scene.decision_trail!=[1] or scene.decision_memory.visible):
         return false
     var person:Node3D=scene.actor
     var rig:Skeleton3D=scene.skeleton

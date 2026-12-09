@@ -124,6 +124,18 @@ def decision_chain(digest):
     return source
 
 
+def branch_chain(digest):
+    source=decision_chain(digest)
+    source["surum"]=6
+    for i,group in enumerate(source["ipuclari"]):
+        group["karar"]={"soru":f"{i+1}. mekânda yolunu seç.",
+                       "secenekler":["Defterdeki çizgi","İncelenen numune"],
+                       "sonuclar":["Yerel defter görüşü destekliyor.","Numune görüşü destekliyor."],
+                       "hatirla":None if i==0 else {"paket":1,"mekan":"iskele",
+                           "yanitlar":["Önce defteri seçtin.","Önce numuneyi seçtin."]}}
+    return source
+
+
 class ConnectorPlanTest(unittest.TestCase):
     def test_explicit_same_room_name_different_exact_slices_and_v1_v2(self):
         for extended in (False,True):
@@ -319,6 +331,43 @@ class ConnectorPlanTest(unittest.TestCase):
         inspect_plan(encode(decision_chain(digest)).ljust(32768,b" "),digest,*docs)
         with self.assertRaisesRegex(ValueError,"32 KiB"):
             inspect_plan(encode(decision_chain(digest)).ljust(32769,b" "),digest,*docs)
+
+    def test_v6_recall_is_an_earlier_exact_variant_and_never_authors_a_jump(self):
+        digest="a"*64
+        docs=triple()
+        source=branch_chain(digest)
+        review=inspect_plan(encode(source),digest,*docs)
+        self.assertEqual(review["profil"],"ayri-paket-gecidi-6")
+        self.assertEqual(review["baglantilar"],inspect_plan(encode(decision_chain(digest)),digest,*docs)["baglantilar"])
+        self.assertIsNone(review["ipuclari"][0]["karar"]["hatirla"])
+        self.assertEqual(review["ipuclari"][1]["karar"]["hatirla"]["onceki"],0)
+        source["ipuclari"][2]["karar"]["hatirla"]["paket"]=2
+        self.assertEqual(inspect_plan(encode(source),digest,*docs)["ipuclari"][2]["karar"]["hatirla"]["onceki"],1)
+        self.assertEqual(review["ipuclari"][2]["karar"]["hatirla"]["onceki"],0)
+
+    def test_v6_rejects_repeated_outcome_recall_of_current_future_or_unapproved_fields(self):
+        digest="a"*64
+        docs=triple()
+        for change in (
+            lambda v:v.update(surum=5),
+            lambda v:v["ipuclari"][0]["karar"].update(hatirla=v["ipuclari"][1]["karar"]["hatirla"]),
+            lambda v:v["ipuclari"][1]["karar"]["hatirla"].update(paket=2),
+            lambda v:v["ipuclari"][1]["karar"]["hatirla"].update(paket=3),
+            lambda v:v["ipuclari"][1]["karar"]["hatirla"].update(paket=True),
+            lambda v:v["ipuclari"][1]["karar"]["hatirla"].update(mekan="yanlis"),
+            lambda v:v["ipuclari"][1]["karar"]["hatirla"].update(onceki=0),
+            lambda v:v["ipuclari"][1]["karar"]["hatirla"].update(yanitlar=["İZ","iz"]),
+            lambda v:v["ipuclari"][1]["karar"].update(sonuclar=["ışık","IŞIK"]),
+            lambda v:v["ipuclari"][1]["karar"].update(sonuclar=["a","b"*221]),
+            lambda v:v["ipuclari"][1]["karar"].update(dogru=0),
+            lambda v:v["ipuclari"][1]["karar"].update(hedef="sonraki-paket"),
+        ):
+            value=branch_chain(digest)
+            change(value)
+            with self.assertRaises(ValueError):inspect_plan(encode(value),digest,*docs)
+        inspect_plan(encode(branch_chain(digest)).ljust(32768,b" "),digest,*docs)
+        with self.assertRaisesRegex(ValueError,"32 KiB"):
+            inspect_plan(encode(branch_chain(digest)).ljust(32769,b" "),digest,*docs)
 
     def test_vetted_allowlist_no_external_code_or_target_path(self):
         room="mekanlar/p0001-iskele.tscn"

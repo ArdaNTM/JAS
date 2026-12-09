@@ -7,6 +7,7 @@ export const PROJECT_PASSAGE_FILE = "aura-paket-gecidi.json";
 export const PROJECT_ROUTE_FILE = "aura-paket-rotasi.json";
 export const PROJECT_OBSERVATION_FILE = "aura-gozlem-rotasi.json";
 export const PROJECT_DECISION_FILE = "aura-karar-rotasi.json";
+export const PROJECT_BRANCH_FILE = "aura-sonuc-rotasi.json";
 export const PROJECT_DECISION_LIMITS=Object.freeze({question:140,option:100,reply:220,bytes:32768});
 export const PROJECT_OBSERVATION_LIMITS = Object.freeze({
   stations: 3, separationCm: 70, gateCm: 80, titleChars: 64, clueChars: 220, bytes: 24576,
@@ -80,6 +81,19 @@ export type ProjectDecisionPlan = Omit<ProjectObservationPlan,"surum"|"ipuclari"
 export type ProjectDecisionReview = Omit<ProjectObservationReview,"plan"> & Readonly<{plan:ProjectDecisionPlan}>;
 export type ProjectDecisionReceipt = Readonly<{
   byteView:Uint8Array<ArrayBuffer>;sha256:string;verified:ProjectDecisionReview;
+}>;
+
+export type BranchDraft=Readonly<{question:string;first:string;second:string;firstResult:string;secondResult:string;
+  recall:string;firstRecall:string;secondRecall:string}>;
+export type BranchGroups=Readonly<Record<string,BranchDraft>>;
+export type ProjectBranch=Readonly<{soru:string;secenekler:readonly [string,string];sonuclar:readonly [string,string];
+  hatirla:null|Readonly<{paket:number;mekan:string;yanitlar:readonly [string,string]}>}>;
+export type ProjectBranchPlan=Omit<ProjectObservationPlan,"surum"|"ipuclari"> & Readonly<{
+  surum:6;ipuclari:readonly (ProjectObservationGroup & Readonly<{karar:ProjectBranch}>)[];
+}>;
+export type ProjectBranchReview=Omit<ProjectObservationReview,"plan"> & Readonly<{plan:ProjectBranchPlan}>;
+export type ProjectBranchReceipt=Readonly<{
+  byteView:Uint8Array<ArrayBuffer>;sha256:string;verified:ProjectBranchReview;
 }>;
 
 
@@ -173,7 +187,7 @@ export function inspectProjectPassage(proof: CheckedStoryProject,workspaceSha:st
   };
 }
 
-async function sealReview<T extends { plan: ProjectPassagePlan|ProjectRoutePlan|ProjectObservationPlan|ProjectDecisionPlan }>(
+async function sealReview<T extends { plan: ProjectPassagePlan|ProjectRoutePlan|ProjectObservationPlan|ProjectDecisionPlan|ProjectBranchPlan }>(
   verified:T, missingCrypto:string, tooManyBytes?:{ limit:number; error:string },
 ):Promise<Readonly<{ byteView: Uint8Array<ArrayBuffer>; sha256: string; verified:T }>> {
   if(!globalThis.crypto?.subtle)throw Error(missingCrypto);
@@ -412,4 +426,41 @@ export function inspectProjectDecisions(proof:CheckedStoryProject,workspaceSha:s
 export function makeDecisionReceipt(verified:ProjectDecisionReview):Promise<ProjectDecisionReceipt> {
   return sealReview(verified,"Karar izi için güvenli bir yerel AURA oturumu gerekli.",
     {limit:PROJECT_DECISION_LIMITS.bytes,error:"Karar rotası 32 KiB sınırını aştı."});
+}
+
+export function blankBranch():BranchDraft {
+  return {question:"",first:"",second:"",firstResult:"",secondResult:"",recall:"",firstRecall:"",secondRecall:""};
+}
+
+function narrativePair(first:string,second:string,max:number,prefix:string):readonly [string,string] {
+  const values=[visibleText(first,max,prefix+" birinci metni"),visibleText(second,max,prefix+" ikinci metni")] as const;
+  if (nativeNameKey(values[0])===nativeNameKey(values[1])) throw Error(`${prefix}: iki metin birbirinden farklı olmalı.`);
+  return values;
+}
+
+export function inspectProjectBranches(proof:CheckedStoryProject,workspaceSha:string,draft:ProjectRouteDraft,
+  observations:ObservationGroups,observationsApproved:boolean,branches:BranchGroups,branchesApproved:boolean,
+):ProjectBranchReview {
+  const inspected=inspectProjectObservations(proof,workspaceSha,draft,observations,observationsApproved);
+  const {question,option,reply}=PROJECT_DECISION_LIMITS;
+  const compiled=inspected.plan.ipuclari.map((group,index)=>{
+    const room=inspected.rooms[index];
+    const branch=branches[room.key]??blankBranch();
+    const prefix=room.label+" · sonuç";
+    const prompt=visibleText(branch.question,question,prefix+" sorusu");
+    const choices=narrativePair(branch.first,branch.second,option,prefix+" seçenekleri");
+    const outcomes=narrativePair(branch.firstResult,branch.secondResult,reply,prefix+" yanıtları");
+    const earlier=branch.recall?inspected.rooms.slice(0,index).find(prior=>prior.key===branch.recall):undefined;
+    if (branch.recall&&!earlier) throw Error(`${prefix}: yalnız daha önceki tam onaylı mekânın kararını hatırlayabilirsin.`);
+    const recall=earlier?{paket:Number(earlier.side.package),mekan:earlier.side.room,
+      yanitlar:narrativePair(branch.firstRecall,branch.secondRecall,reply,prefix+" geçmiş sonuçları")}:null;
+    return {...group,karar:{soru:prompt,secenekler:choices,sonuclar:outcomes,hatirla:recall}};
+  });
+  if (!branchesApproved) throw Error("Bu seçimlerin sonuçlarına ve seçilen geçmiş dayanağına yerel dosya için açıkça izin ver.");
+  return {...inspected,plan:{...inspected.plan,surum:6,ipuclari:compiled}};
+}
+
+export function makeBranchReceipt(verified:ProjectBranchReview):Promise<ProjectBranchReceipt> {
+  return sealReview(verified,"Sonuç izi için güvenli bir yerel AURA oturumu gerekli.",
+    {limit:PROJECT_DECISION_LIMITS.bytes,error:"Sonuç rotası 32 KiB sınırını aştı."});
 }

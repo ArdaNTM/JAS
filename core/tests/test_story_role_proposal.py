@@ -47,9 +47,9 @@ class RolesOllamaTest(unittest.TestCase):
         self.output=self.folder/"kadro-onerisi.json"
         self.source.write_bytes(SOURCE)
 
-    def cli(self,port,*,extra=(),model="qwen3:4b",approved=SHA,expected=0):
+    def cli(self,port,*,mode=("--rol-onerisi",),extra=(),model="qwen3:4b",approved=SHA,expected=0):
         proc=subprocess.run([sys.executable,str(SCRIPT),"--oyku",str(self.source),"--plan",str(self.output),
-                             "--port",str(port),"--model",model,"--rol-onerisi",
+                             "--port",str(port),"--model",model,*mode,
                              *(["--kaynak-onayi",approved] if approved is not None else []),*extra],
                             capture_output=True,encoding="utf-8",timeout=8)
         self.assertEqual(proc.returncode,expected,proc.stdout+proc.stderr)
@@ -144,3 +144,42 @@ class RolesOllamaTest(unittest.TestCase):
             proposal(json.dumps(roles(ROLE_REVIEW_LIMIT+1)),SHA)
         with self.assertRaises(ValueError):
             proposal(json.dumps(roles(4)).replace('"onerilen_sayi": 4','"onerilen_sayi": 4,"onerilen_sayi": 4'),SHA)
+
+
+    def test_explicit_role_count_above_single_native_package_has_exact_schema(self):
+        for count in (1, 25, 37, ROLE_REVIEW_LIMIT):
+            with self.subTest(count=count), local_server(change=reply(roles(count))) as (port, seen):
+                output = self.cli(port, mode=("--rol-sayisi", str(count)))
+                self.assertEqual([x[0] for x in seen], ["/api/status", "/api/show", "/api/chat"])
+                payload=seen[-1][1]
+                format=payload["format"]["properties"]
+                self.assertEqual((format["onerilen_sayi"]["minimum"],format["onerilen_sayi"]["maximum"]),(count,count))
+                self.assertEqual((format["roller"]["minItems"],format["roller"]["maxItems"]),(count,count))
+                self.assertIn(f"Tam {count} farklı",payload["messages"][0]["content"])
+                self.assertEqual(payload["messages"][1]["content"],TEXT)
+                self.assertIsNone(payload.get("tools"))
+                self.assertIn("3B dosyası üretilmedi",output)
+                result=json.loads(self.output.read_bytes())
+                self.assertEqual(result,{"surum":1,"kaynak_sha256":SHA,**roles(count)})
+                self.assertEqual(result["roller"][-1]["kimlik"],f"rol-{count}")
+                self.output.unlink()
+
+    def test_incorrect_exact_count_is_rejected_not_silently_truncated_or_repeated(self):
+        for count in (36,38):
+            with self.subTest(count=count), local_server(change=reply(roles(count))) as (port,seen):
+                message=self.cli(port,mode=("--rol-sayisi","37"),expected=1)
+                self.assertIn(f"İstenen 37 rol ile modelin döndürdüğü {count} rol",message)
+                self.assertEqual([x[0] for x in seen],["/api/status","/api/show","/api/chat"])
+                self.assertFalse(self.output.exists())
+
+    def test_invalid_or_unapproved_exact_count_keeps_network_and_output_pristine(self):
+        with local_server(change=reply(roles(37))) as (port,seen):
+            for requested in ("0","-1",str(ROLE_REVIEW_LIMIT+1),"37.5"):
+                self.cli(port,mode=("--rol-sayisi",requested),expected=2 if requested=="37.5" else 1)
+            exact=("--rol-sayisi","37")
+            for approved in (None,"ab"*32):
+                self.cli(port,mode=exact,approved=approved,expected=1)
+            self.cli(port,mode=exact,extra=["--rol-onerisi"],expected=2)
+            self.cli(port,mode=exact,extra=["--karakter-sayisi","25"],expected=2)
+            self.assertEqual(seen,[])
+            self.assertFalse(self.output.exists())

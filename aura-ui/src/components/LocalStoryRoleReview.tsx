@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  PROPOSAL_BYTES, ADOPTED_STORY_BYTES, readLocalRoleProposal, prepareRoleReference,
+  PROPOSAL_BYTES, ADOPTED_STORY_BYTES, ROLE_REVIEW_LIMIT, requestedRoleCount, readLocalRoleProposal, prepareRoleReference,
   inspectRoleStory, type ApprovedRoleReference, type RoleSuggestion, type RoleStoryReceipt,
 } from "../spatial/storyRoleAdoption";
 
 export default function LocalStoryRoleReview({ sourceHash, sourceText }: { sourceHash: string; sourceText: string }) {
+  const [choice, setChoice] = useState<"auto" | "exact">("auto");
+  const [wanted, setWanted] = useState("");
+  const count = choice === "exact" ? requestedRoleCount(wanted) : undefined;
   const [selected, setSelected] = useState<RoleSuggestion | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -41,23 +44,27 @@ export default function LocalStoryRoleReview({ sourceHash, sourceText }: { sourc
     setCheckError("");
   }
 
-  useEffect(() => () => { revision.current++; dropDownload(); }, []);
-
-  async function pick(file: File | undefined) {
+  function resetProposal() {
     resetReference();
-    const ticket = revision.current;
     input.current = null;
     setError("");
     setSelected(null);
     setNotice("");
-    if (!file) return;
+  }
+
+  useEffect(() => () => { revision.current++; dropDownload(); }, []);
+
+  async function pick(file: File | undefined) {
+    resetProposal();
+    const ticket = revision.current;
+    if (!file || count === null) return;
     if (!file.size || file.size > PROPOSAL_BYTES) {
       setError("Rol önerisi dosyası boş veya boyut sınırını aşıyor.");
       return;
     }
     try {
       const bytes = await file.arrayBuffer();
-      const result = readLocalRoleProposal(bytes, sourceHash);
+      const result = readLocalRoleProposal(bytes, sourceHash, count);
       if (ticket !== revision.current) return;
       input.current = bytes;
       setSelected(result);
@@ -69,13 +76,13 @@ export default function LocalStoryRoleReview({ sourceHash, sourceText }: { sourc
   }
 
   async function approveSelection() {
-    if (!input.current) return;
+    if (!input.current || count === null) return;
     const captured = input.current;
     resetReference();
     const ticket = revision.current;
     setWorking(true);
     try {
-      const next = await prepareRoleReference(captured, sourceHash, sourceText);
+      const next = await prepareRoleReference(captured, sourceHash, sourceText, count);
       if (ticket !== revision.current) return;
       setReference(next);
       setCheckMessage("Rol dosyası taslak hazırlamak için seçildi. Henüz 3B üretim onayı verilmedi.");
@@ -110,12 +117,34 @@ export default function LocalStoryRoleReview({ sourceHash, sourceText }: { sourc
 
   return <section aria-label="Öyküye göre rol önerisi">
     <h4>Öyküye göre kadro</h4>
-    <p>Yerel öykü yardımcısında başlangıç dosyasını <code>--oyku</code> ile ver.
-      <code> --rol-onerisi</code> ve yukarıdaki <code>--kaynak-onayi</code> izini kullan.
-      <code> --plan</code> ile yazdırdığın öneri dosyasını burada aç.</p>
-    <p>Bu aşama sayı ve rol önerir; karakter, sahne veya 3B dosyası üretmez.</p>
+    <fieldset>
+      <legend>Kadro sayısı nasıl belirlensin?</legend>
+      <div className="aura-stage-field">
+        <label htmlFor="aura-role-review-mode">Kadro sayısı tercihi</label>
+        <select id="aura-role-review-mode" value={choice} onChange={event => {
+          resetProposal();
+          setChoice(event.currentTarget.value === "exact" ? "exact" : "auto");
+        }}>
+          <option value="auto">AURA öyküye göre önerir</option>
+          <option value="exact">Sayıyı ben belirlerim</option>
+        </select>
+      </div>
+      {choice === "exact" && <div className="aura-stage-field">
+        <label htmlFor="aura-role-review-count">İstenen tam rol sayısı</label>
+        <input id="aura-role-review-count" type="text" inputMode="numeric" maxLength={3} value={wanted}
+          aria-describedby="aura-role-review-budget" aria-invalid={Boolean(wanted) && count === null}
+          onChange={event => { resetProposal(); setWanted(event.currentTarget.value); }} />
+        <span id="aura-role-review-budget">Bir öneri dosyasına 1–{ROLE_REVIEW_LIMIT} rol sığar.
+          Bu proje kadrosunun sınırı değil; daha büyük bir kadro ayrı inceleme paketleriyle hazırlanabilir.</span>
+      </div>}
+      {wanted && count === null && <p role="status">Bu öneri dosyası için 1–{ROLE_REVIEW_LIMIT} arası bir tam sayı gir.</p>}
+    </fieldset>
+    {count !== null && <p>Yerel öykü yardımcısında başlangıç dosyasını <code>--oyku</code> ile ver.
+      <code data-role-plan-flag>{count === undefined ? " --rol-onerisi" : ` --rol-sayisi ${count}`}</code> ve yukarıdaki <code>--kaynak-onayi</code> izini kullan.
+      <code> --plan</code> ile yazdırdığın öneri dosyasını burada aç.</p>}
+    <p>Bu aşama rol önerir; karakter, sahne veya 3B dosyası üretmez.</p>
     <label className="aura-stage-field">Yerel rol önerisi dosyası
-      <input type="file" accept=".json,application/json" onChange={event => {
+      <input type="file" accept=".json,application/json" disabled={count === null} onChange={event => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = "";
         void pick(file);

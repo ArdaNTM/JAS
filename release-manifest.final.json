@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T07:15:22.424958+00:00",
-  "git_commit": "633c8b0f98fa766efd35fd5b79c9d4b6c3b8c29b",
+  "generated_at": "2026-12-09T07:45:57.745900+00:00",
+  "git_commit": "49228b41b53aea5f82cdf2f7fbdea2dc79bf80a0",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:4bef027052f3534ae0301c2bbc945b5e852299035ff125d3796509565a11a804",
+  "release_digest": "sha256:000dda857445f47886b2c2085fd301951667646126cdc76f5db56de54dd7e9f8",
   "file_count": 1065,
   "files": [
     {
@@ -778,7 +778,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryCastReview.tsx",
-      "sha256": "1f9f67152aa9e259ac61eb3978e839377f274321ec139031da225a9b02e804a6"
+      "sha256": "91e83b6d1ae5f0faee6a078e828e77177ba81b3da15283c7e56a009e53115b27"
     },
     {
       "path": "aura-ui/src/components/localStoryCostumeAuthoring.css",
@@ -906,7 +906,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryProjectPassage.tsx",
-      "sha256": "5e4319606f711450bb11487f444800b85ede225baf19510bbe1d79bfd685fc40"
+      "sha256": "36d35783cc7fa486bf431dba0a907eb4db601141de0dca0b33382c2f537a8250"
     },
     {
       "path": "aura-ui/src/components/LocalStoryProjectReview.tsx",
@@ -922,7 +922,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryRoleReview.tsx",
-      "sha256": "2fff266c93178079839de64bc2b23a220adf0e9abcb953e1f073379cf8e3593f"
+      "sha256": "cbc3b292f4bd0a0faacb6627cc32843b3ca38d5992d24a0a0d939d3aeb1868b1"
     },
     {
       "path": "aura-ui/src/components/localStoryStaging.css",
@@ -1658,7 +1658,7 @@
     },
     {
       "path": "aura-ui/src/spatial/storyProjectPassage.ts",
-      "sha256": "0ed37f938830bea9c28333251674d5af5d0d6c5518023e33140928d7ad1eeb35"
+      "sha256": "db4ffd6977d9c321b08206133a031b2e1d4e217fc6fb6eddf5310b6169345c4f"
     },
     {
       "path": "aura-ui/src/spatial/storyQuestRoute.ts",
@@ -1666,7 +1666,7 @@
     },
     {
       "path": "aura-ui/src/spatial/storyRoleAdoption.ts",
-      "sha256": "f368559bbc8849907cec25d0b889f4def237048a25bc87370fc993f35f30b802"
+      "sha256": "89f8fc6836ec9404fc9218d2b013d28fdae5f20c68eeab2d49fe4e05766dfecb"
     },
     {
       "path": "aura-ui/src/spatial/storyStagingDraft.ts",
@@ -2282,7 +2282,7 @@
     },
     {
       "path": "core/scripts/story_narrative_ollama.py",
-      "sha256": "96cce18b6098eb5296b42a3f523a63108833e08909717d6705fef5de8b98c5ae"
+      "sha256": "af73213ac3d09b572188844009e9483c2d23ddd17f9c48838e82397b356c2c8e"
     },
     {
       "path": "core/scripts/story_narrative_review.py",
@@ -2386,7 +2386,7 @@
     },
     {
       "path": "core/scripts/story_project_connector.py",
-      "sha256": "3741d726196560c6a3bdf392979cbc71c1437a21a72794eeedc5b99403204028"
+      "sha256": "898231c49781fbded008fcf2734a518ac75c213e3e5aeb7d0f9a8402a47d6a7e"
     },
     {
       "path": "core/scripts/story_project_connector_godot/project.godot",
@@ -2394,7 +2394,7 @@
     },
     {
       "path": "core/scripts/story_project_connector_godot/review.gd",
-      "sha256": "8f612bc96b0f16b24877c0c69246fde8664930567fc6d95731ae1be1635495de"
+      "sha256": "7f3d744bc0b4378ec5de1865c3523bdcba6c0ff87e753f83e1efc3238f1bd3fc"
     },
     {
       "path": "core/scripts/story_project_connector_godot/review.tscn",
@@ -2402,7 +2402,7 @@
     },
     {
       "path": "core/scripts/story_project_connector_godot/verify.gd",
-      "sha256": "466430ae70198dd40dc4820dba06f70d440e1a47e70df36e64b745befe245e97"
+      "sha256": "0e3812f49566075d97d5f46fa26f1da16d9e7c28d045b7d3e9b373de54c90f92"
     },
     {
       "path": "core/scripts/story_project_godot.py",
@@ -2430,7 +2430,7 @@
     },
     {
       "path": "core/scripts/story_role_proposal.py",
-      "sha256": "9f07475114cc7181380c3de955070f35728c880f0573e2052d16a8fb03054729"
+      "sha256": "4f2b46045c276e5fe102c80c862d031ce2dd580bb1aea06e25cf8d6e9cecbb42"
     },
     {
       "path": "core/scripts/story_staging_blender.py",
