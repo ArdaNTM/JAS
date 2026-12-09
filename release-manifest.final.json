@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T01:58:14.239960+00:00",
-  "git_commit": "8fd22dd14a8eaf5aacc976a6eb62dfe38e6e26b3",
+  "generated_at": "2026-12-09T02:16:56.486443+00:00",
+  "git_commit": "822ce64c67668d45e4d25de9be49746569944161",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:0400988af4f420255861b487a0abddc637bce993def92ed81276285d45dd4248",
-  "file_count": 977,
+  "release_digest": "sha256:ef1e291d8f4d3c04f491f5fd6b8e6c688ed6dab6faa50b62db4a97458bb07358",
+  "file_count": 980,
   "files": [
     {
       "path": ".gitattributes",
@@ -1826,7 +1826,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "9fccafe12168b6da8180b3469776f5f9ddfe888420f1a75e43357061ae80c864"
+      "sha256": "ff93b63d5574fd72290e599095227a1f3ed79c34732ea6f2f71d9dfe044b229a"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -1867,6 +1867,10 @@
     {
       "path": "core/scripts/piper_tts_mcp.py",
       "sha256": "bc949ec15f3e4941a1a8b802cd38eb1f5b276a861e9b849475e0743c1c2119ae"
+    },
+    {
+      "path": "core/scripts/portrait_production_worker.py",
+      "sha256": "9665373a7a11e27e67c10175084be9665fbc06b2b577fc14dd205eddc59e29ac"
     },
     {
       "path": "core/scripts/preflight_osworld_f26.py",
@@ -2230,7 +2234,7 @@
     },
     {
       "path": "core/src/aura_core/application/composition.py",
-      "sha256": "0e013608a9af84b5c916bb4ac85117424b62eda2309e4df7c47d0380d79981a7"
+      "sha256": "cb640bc3fc2ddc8d882251359cfa860591bd65c9fad13c82afbadfbedbd9a1cf"
     },
     {
       "path": "core/src/aura_core/application/context_aware_stt.py",
@@ -2443,6 +2447,10 @@
     {
       "path": "core/src/aura_core/application/physics_simulation.py",
       "sha256": "6e398e73d4cc93e8e17fd9af9feb8fcc9ed3b98bc8e11dff84b58c09778c7a36"
+    },
+    {
+      "path": "core/src/aura_core/application/portrait_production_api.py",
+      "sha256": "eb89588102d3c12cae2ce84be648b39d403fd289b947bc73d2f4910939c10df4"
     },
     {
       "path": "core/src/aura_core/application/postgresql_episodic_memory.py",
@@ -3455,6 +3463,10 @@
     {
       "path": "core/src/aura_core/providers/opencv_camera_mcp.py",
       "sha256": "e91215d066f4ef5e1b46eaae2e1b59380b9ed91cb0f052c1df8496e9f9b4ea40"
+    },
+    {
+      "path": "core/src/aura_core/providers/portrait_production_mcp.py",
+      "sha256": "99d683c5baced1c3696db12bfcc5f580432ed5a84996d13023032e7c1de529d1"
     },
     {
       "path": "core/src/aura_core/providers/speaker_embedding.py",
