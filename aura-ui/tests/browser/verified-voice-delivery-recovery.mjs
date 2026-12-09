@@ -136,7 +136,7 @@ try {
         // A held response from the actual voice UI can expire too. A
         // typed status is displayed but not spoken or treated as a model
         // failure; the same approved capture accepts the next phrase.
-        await sendAddressed(1.2);
+        await sendAddressed(1.245);
         await until(async()=>(await observation()).interim_writer_offered===old.interim_writer_offered+2);
         await page.getByText("Yerel yanıt bağlantısı süreyi aştı. Hey AURA diyerek tekrar deneyebilirsin.",{exact:true}).waitFor({timeout:8500});
         const failed=await observation();
@@ -155,7 +155,7 @@ try {
         // A new accepted wake can also retire a third, genuinely blocked
         // response BEFORE the failure ceiling. That is a disconnect,
         // not a timeout or an extra local speak action.
-        await sendAddressed(1.2);
+        await sendAddressed(1.245);
         await until(async()=>(await observation()).interim_writer_offered===old.interim_writer_offered+3);
         assert.equal((await observation()).interim_provider_closed,old.interim_provider_closed+2);
         assert.equal(await page.evaluate(()=>window.__voice.sources),2);

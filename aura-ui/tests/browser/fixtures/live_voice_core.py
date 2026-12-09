@@ -340,7 +340,7 @@ class SyntheticRecognition:
                 else _UNCERTAINTY if first < .95
                 else _ATOMIC if first < .98 else _SILENT_TURN if first < .995 else _RECOVERY_TURN if first < 1.01
                 else _REMOTE_CUT_TURN if first < 1.04 else _DECODE_CUT_TURN if first < 1.08
-                else _REPLACE_TURN if first < 1.15 else _STALLED_INTERIM_TURN if first < 1.24 else _RETAIN_TURN}
+                else _REPLACE_TURN if first < 1.15 else _STALLED_INTERIM_TURN if first > 1.242 else _RETAIN_TURN}
 
     async def close_session(self, session_id):
         self.armed.discard(session_id)
