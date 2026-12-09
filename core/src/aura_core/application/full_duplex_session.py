@@ -459,6 +459,18 @@ class PendingAcousticStart:
     retired: bool = False
 
 
+@dataclass(slots=True)
+class _AcousticTransportLease:
+    session_id: str
+    loop: asyncio.AbstractEventLoop
+    expires_at: float
+    release: Callable[[], None]
+    timer: asyncio.TimerHandle | None = None
+
+    def expired(self) -> bool:
+        return self.loop.time() >= self.expires_at
+
+
 class FullDuplexSessionManager:
     """Single-session speech state machine with interruptible TTS playback."""
 
@@ -466,6 +478,10 @@ class FullDuplexSessionManager:
     # not block the caller indefinitely or permit parallel local synthesis.
     _RETIREMENT_ADMISSION_SECONDS = 1.0
     _STOP_REAP_SECONDS = 0.35
+    # A permission dialog can take a while. Once continuous PCM has started,
+    # its already-negotiated 100 ms frames bound orphan lifetime much tighter.
+    _ACOUSTIC_INITIAL_PACKET_SECONDS = 45.0
+    _ACOUSTIC_RENEW_PACKET_SECONDS = 8.0
 
     def __init__(
         self, *, recognizer: SpeechRecognizer, synthesizer: SpeechSynthesizer,
@@ -496,6 +512,7 @@ class FullDuplexSessionManager:
         # At most one live admission plus one explicitly retired attempt that
         # may still be unwinding local catalog or recognizer work.
         self._pending_acoustic_starts: dict[str, PendingAcousticStart] = {}
+        self._acoustic_transport: _AcousticTransportLease | None = None
 
     def begin_acoustic_start(self, session_id: str, principal_id: str) -> PendingAcousticStart:
         pending = self._pending_acoustic_starts
@@ -512,8 +529,14 @@ class FullDuplexSessionManager:
         attempt = self._pending_acoustic_starts.get(session_id)
         if attempt is None or attempt.principal_id != principal_id:
             return False
-        # No wildcard or tombstone. Only an authenticated admitted ID can
-        # retire its own preparation; actual native work keeps its lock.
+        return self.retire_acoustic_attempt(attempt)
+
+    def retire_acoustic_attempt(self, attempt: PendingAcousticStart) -> bool:
+        # Exact object identity also protects the socket-loss callback
+        # from a later request that reuses the same caller and ID.
+        if self._pending_acoustic_starts.get(attempt.session_id) is not attempt:
+            return False
+        # Do not cancel native work: the decoder can still own its mutex.
         attempt.retired = True
         return True
 
@@ -524,6 +547,51 @@ class FullDuplexSessionManager:
     def _require_current_acoustic_start(self, session_id: str, attempt: PendingAcousticStart) -> None:
         if self._pending_acoustic_starts.get(session_id) is not attempt or attempt.retired:
             raise RuntimeError("Yerel ses hazırlığı iptal edildi; mikrofon açılmadı.")
+
+    def arm_acoustic_transport(self, session_id: str, *, release: Callable[[], None]) -> None:
+        """A delivered or lost HTTP reply must not keep Core listening forever."""
+        if self._acoustic_transport is not None or not self.permits_pcm_batch(session_id):
+            return
+        loop = asyncio.get_running_loop()
+        lease = _AcousticTransportLease(
+            session_id, loop, loop.time() + self._ACOUSTIC_INITIAL_PACKET_SECONDS, release,
+        )
+        self._acoustic_transport = lease
+        self._schedule_acoustic_expiry(lease)
+
+    def renew_acoustic_transport(self, session_id: str) -> bool:
+        """Only authenticated, confirmed, accepted wire PCM calls renew this."""
+        lease = self._acoustic_transport
+        if lease is None or lease.session_id != session_id or not self.permits_pcm_batch(session_id):
+            return False
+        now = lease.loop.time()
+        if now >= lease.expires_at:
+            return False
+        lease.expires_at = now + self._ACOUSTIC_RENEW_PACKET_SECONDS
+        # The first valid packet normally shortens the opening grace.
+        # Subsequent packets extend the deadline without allocating a timer.
+        if lease.timer is not None and lease.timer.when() > lease.expires_at:
+            lease.timer.cancel()
+            self._schedule_acoustic_expiry(lease)
+        return True
+
+    def _schedule_acoustic_expiry(self, lease: _AcousticTransportLease) -> None:
+        lease.timer = lease.loop.call_at(lease.expires_at, self._acoustic_expiry_alarm, lease)
+
+    def _acoustic_expiry_alarm(self, lease: _AcousticTransportLease) -> None:
+        if self._acoustic_transport is not lease:
+            return
+        lease.timer = None
+        if not lease.expired():
+            self._schedule_acoustic_expiry(lease)
+            return
+        expired = asyncio.create_task(self.close(expected_session_id=lease.session_id, _expired_transport=lease))
+        expired.add_done_callback(self._ignore_expected_acoustic_retirement)
+
+    @staticmethod
+    def _ignore_expected_acoustic_retirement(task: asyncio.Task) -> None:
+        if not task.cancelled() and task.exception() is not None:
+            logger.warning("Orphaned acoustic transport teardown could not complete normally")
 
     def supports_scoped_cut(self, session_id: str) -> bool:
         return self.permits_pcm_batch(session_id) and callable(getattr(self._player, "stop_request", None))
@@ -690,8 +758,9 @@ class FullDuplexSessionManager:
         # Called from the selected recognizer thread between bounded frames,
         # never from inside an untrusted native API. Session close advances
         # the epoch before it waits for the ongoing native call.
+        lease = self._acoustic_transport
         return (not self._closing and self._session_id == sid and self._state != "idle"
-                and self._pcm_epoch == epoch)
+                and self._pcm_epoch == epoch and (lease is None or not lease.expired()))
 
     def _publish_pcm_result(self, result: Mapping[str, object], *, end: bool, elapsed_ms: float) -> dict[str, object]:
         if end:
@@ -886,7 +955,8 @@ class FullDuplexSessionManager:
                 await asyncio.wait({task}, timeout=self._STOP_REAP_SECONDS)
         return True
 
-    async def close(self, *, expected_session_id: str | None = None) -> bool:
+    async def close(self, *, expected_session_id: str | None = None,
+                    _expired_transport: _AcousticTransportLease | None = None) -> bool:
         async with self._lock:
             # Protect a replacement even if an old exact DELETE passed the
             # route snapshot check while waiting for this lifecycle lock.
@@ -894,8 +964,24 @@ class FullDuplexSessionManager:
                 return False
             if self._closing:
                 return False
+            lease = self._acoustic_transport
+            if _expired_transport is not None and (lease is not _expired_transport or not lease.expired()):
+                return False
             self._closing = True
             self._pcm_epoch += 1
+            self._acoustic_transport = None
+            if lease is not None:
+                if lease.timer is not None:
+                    lease.timer.cancel()
+                    lease.timer = None
+                if _expired_transport is not None:
+                    # Fenced from the next session before optional tasks
+                    # are detached; stale timers cannot release a newer slot.
+                    try:
+                        lease.release()
+                    except Exception:
+                        logger.warning("Orphaned acoustic transport resources could not all be released")
+
             ordered_pcm_close = self._acoustic_pcm_batch
             self._acoustic_pcm_batch = False
             sid = self._session_id

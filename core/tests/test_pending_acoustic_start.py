@@ -220,3 +220,97 @@ def test_failed_model_check_does_not_keep_pending_acoustic_admission(monkeypatch
             assert (await client.delete(URL + "/verified-next-check", headers=HEADERS)).status_code == 200
 
     asyncio.run(check())
+
+
+@pytest.mark.parametrize("held_stage", ["local-catalog", "recognizer"])
+def test_disconnected_tcp_starter_cannot_publish_or_keep_next_tab_closed(monkeypatch, held_stage):
+    import json
+    from urllib.parse import urlsplit
+
+    async def check():
+        recognition = NativeSetup() if held_stage == "recognizer" else Recognizer()
+        model = ConfirmedModel(held=held_stage == "local-catalog")
+        held = model if held_stage == "local-catalog" else recognition
+        app = make_app(monkeypatch, recognition)
+        manager = app.state.speech_session_manager
+        app.state.live_voice_model_profile = model
+        app.state.live_voice_warmup = warmer = TracedWarmup()
+        app.state.assistant_stream_gate = capacity = TracedCapacity()
+        original_ended = asyncio.Event()
+        streamed_events = []
+        real_emit = manager._emit
+
+        def emit(event, extra):
+            streamed_events.append((event, manager.snapshot().session_id))
+            real_emit(event, extra)
+
+        monkeypatch.setattr(manager, "_emit", emit)
+
+        async def record_original(scope, receive, send):
+            try:
+                await app(scope, receive, send)
+            finally:
+                if scope["type"] == "http" and (b"x-test-request", b"closed-tab") in scope["headers"]:
+                    original_ended.set()
+
+        async with _serve(record_original) as base, httpx.AsyncClient(
+            base_url=base, trust_env=False, timeout=4,
+        ) as client:
+            url = urlsplit(base)
+            _, socket = await asyncio.open_connection(url.hostname, url.port)
+            blob = json.dumps({"session_id": "closed-tab", "confirmed": True, "acoustic_chat": True}).encode()
+            auth = "\r\n".join(f"{key}: {value}" for key, value in HEADERS.items())
+            socket.write((f"POST {URL} HTTP/1.1\r\nHost: {url.netloc}\r\n{auth}\r\n"
+                          f"X-Test-Request: closed-tab\r\nContent-Type: application/json\r\n"
+                          f"Content-Length: {len(blob)}\r\n\r\n").encode() + blob)
+            await socket.drain()
+            try:
+                await asyncio.wait_for(held.entered.wait(), 2)
+                assert manager.snapshot().state == "idle"
+                # Actual TCP loss, with no DELETE and no replacement credentials in this request.
+                socket.close()
+                await socket.wait_closed()
+                # The healthy socket queues a genuinely new checked admission even though
+                # native setup still owns its mutex. Poll only while real transport delivery
+                # has not yet been observed by the route, not for successful setup itself.
+                async def next_open():
+                    while True:
+                        opened = await open_voice(client, "new-tab")
+                        if opened.status_code != 409:
+                            return opened
+                        assert "hazırlığı hâlâ bekliyor" in opened.text, opened.text
+                        await asyncio.sleep(.01)
+
+                replacement = asyncio.create_task(next_open())
+                try:
+                    async with asyncio.timeout(.6):
+                        while model.calls < 2:
+                            await asyncio.sleep(.01)
+                    assert not manager.permits_pcm_batch("closed-tab")
+                    assert not original_ended.is_set(), "disconnect must not cancel the underlying work"
+                    assert not warmer.started or warmer.started == ["new-tab"]
+                finally:
+                    held.release.set()
+                    if not replacement.done():
+                        try:
+                            opened = await asyncio.wait_for(replacement, 3)
+                        except (TimeoutError, AssertionError):
+                            replacement.cancel()
+                            await asyncio.gather(replacement, return_exceptions=True)
+                            raise
+                    else:
+                        opened = replacement.result()
+                await asyncio.wait_for(original_ended.wait(), 2)
+                assert opened.status_code == 200 and opened.json()["acoustic_start_ready"] == 1
+                assert manager.snapshot().session_id == "new-tab"
+                assert warmer.started == capacity.reserved == ["new-tab"]
+                assert [sid for event, sid in streamed_events if event == "SpeechSessionStarted"] == ["new-tab"]
+                assert (await client.delete(URL + "/closed-tab", headers=HEADERS)).status_code == 404
+                assert (await client.delete(URL + "/new-tab", headers=HEADERS)).status_code == 200
+            finally:
+                held.release.set()
+                if not socket.is_closing():
+                    socket.close()
+                    await socket.wait_closed()
+
+    asyncio.run(check())

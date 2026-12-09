@@ -424,11 +424,20 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
     app.state.speech_session_manager = FullDuplexSessionManager(
         recognizer=SyntheticRecognition(evidence), synthesizer=SyntheticSynthesis(evidence), player=EventBusAudioPlayer(bus),
     )
+    abandoned_tab_test = os.getenv("AURA_BROWSER_TEST_ABANDONED_TAB") == "1"
+    if abandoned_tab_test:
+        # Keep production code and its expiry order but compress fake test
+        # time. This cannot configure a real AURA process or provider.
+        manager = app.state.speech_session_manager
+        manager._ACOUSTIC_INITIAL_PACKET_SECONDS = 3.8
+        manager._ACOUSTIC_RENEW_PACKET_SECONDS = 1.4
     # Restricted to this loopback test process and the synthetic evidence only.
     @app.get("/api/browser-test/observation")
     async def observe(principal=Depends(authenticated_principal)):
         assert principal == "local_owner"
-        return {**evidence.snapshot(), "state": app.state.speech_session_manager.snapshot().state}
+        snapshot = app.state.speech_session_manager.snapshot()
+        return {**evidence.snapshot(), "state": snapshot.state,
+                **({"session_id": snapshot.session_id} if abandoned_tab_test else {})}
 
     @app.post("/api/browser-test/hold-recognizer-setup")
     async def hold_recognizer_setup(principal=Depends(authenticated_principal)):

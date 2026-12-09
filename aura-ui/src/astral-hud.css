@@ -36,7 +36,8 @@
 .astral-brand b { letter-spacing:.16em; color:#f0fdff; font-size:clamp(16px,1.4vw,21px); font-weight:600; }
 .astral-brand small { font:12px/1.5 "Segoe UI",sans-serif; color:#b0c9d8; border-left:1px solid #397081; padding-left:13px; }
 .astral-brand i { display:inline-block; width:9px; height:9px; border-radius:50%; background:#34d6ab; box-shadow:0 0 14px #10b981; animation:astral-breathe 3s ease-in-out infinite; }
-.astral-brand[data-online=false] i { background:#efaa3e; box-shadow:none; animation:none; }
+.astral-brand[data-connection=offline] i { background:#efaa3e; box-shadow:none; animation:none; }
+.astral-brand[data-connection=checking] i { background:transparent; border:1px solid currentColor; box-shadow:none; animation:none; }
 .astral-actions { display:flex; gap:10px; flex-wrap:wrap; }
 #root .astral-dashboard .astral-pill,#root .astral-drawer button { border:1px solid #59bbd14a; background:linear-gradient(135deg,#102c3e,#081424); border-radius:10px; color:#c8f4fa; min-height:42px; padding:9px 15px; font-size:13px; transition:background .2s,border-color .2s,box-shadow .2s; }
 #root .astral-dashboard .astral-pill:hover:not(:disabled),#root .astral-drawer button:hover:not(:disabled) { border-color:#79ebf4; box-shadow:0 0 17px #41c8e32c; }

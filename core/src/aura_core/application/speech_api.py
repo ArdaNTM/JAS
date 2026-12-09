@@ -19,7 +19,7 @@ from starlette.requests import ClientDisconnect
 
 from aura_core.application.assistant_stream_capacity import AssistantStreamCapacity
 from aura_core.application.full_duplex_session import (
-    ScopedCutCapacity, SpeechPlaybackSuperseded, SpeechRequestAlreadyCut,
+    FullDuplexSessionManager, PendingAcousticStart, SpeechSnapshot, ScopedCutCapacity, SpeechPlaybackSuperseded, SpeechRequestAlreadyCut,
 )
 from aura_core.security.http_auth import authenticated_principal
 from aura_core.tts.offline_voice import OfflineVoiceConfig
@@ -99,6 +99,16 @@ class LatencySampleRequest(SessionRequest):
     milliseconds: float = Field(ge=0, le=600_000)
 
 
+async def _watch_acoustic_start_disconnect(
+    request: Request, manager: FullDuplexSessionManager, attempt: PendingAcousticStart,
+) -> None:
+    # The validated body was already consumed. The request's own transport
+    # can retire this exact preparation, but it never closes a live session.
+    while (await request.receive())["type"] != "http.disconnect":
+        pass
+    manager.retire_acoustic_attempt(attempt)
+
+
 @router.post("/sessions")
 async def start_session(
     body: StartSessionRequest,
@@ -112,9 +122,14 @@ async def start_session(
         raise HTTPException(status_code=409, detail="Yerel Türkçe akustik sohbet hazır değil; mikrofon açılmadı.")
     manager = _manager(request)
     attempt = None
+    watcher = None
     try:
         if body.acoustic_chat:
             attempt = manager.begin_acoustic_start(body.session_id, principal_id)
+            watcher = asyncio.create_task(_watch_acoustic_start_disconnect(request, manager, attempt))
+            # Let the observer consume a disconnect already buffered even
+            # when catalog and decoder are cached and return synchronously.
+            await asyncio.sleep(0)
             profile = getattr(request.app.state, "live_voice_model_profile", None)
             if profile is not None and not await profile.verify_installed():
                 raise HTTPException(status_code=409, detail={
@@ -126,28 +141,47 @@ async def start_session(
             )
         else:
             snapshot = await manager.start(body.session_id)
+        # Activate optional side effects only after the commit gate. Keep
+        # response preparation synchronous after that gate.
+        return _publish_start(request, manager, snapshot, acoustic=body.acoustic_chat)
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     finally:
         if attempt is not None:
             manager.end_acoustic_start(attempt)
+        if watcher is not None:
+            watcher.cancel()
+            await asyncio.gather(watcher, return_exceptions=True)
+
+
+def _publish_start(
+    request: Request, manager: FullDuplexSessionManager, snapshot: SpeechSnapshot, *, acoustic: bool,
+) -> dict[str, object]:
     warmup = getattr(request.app.state, "live_voice_warmup", None)
     turns = getattr(request.app.state, "live_voice_turns", None)
-    if body.acoustic_chat and warmup is not None and (turns is None or not turns.occupied):
+    if acoustic and warmup is not None and (turns is None or not turns.occupied):
         warmup.start(snapshot.session_id)
-    acoustic_ready = body.acoustic_chat and manager.permits_pcm_batch(snapshot.session_id)
+    acoustic_ready = acoustic and manager.permits_pcm_batch(snapshot.session_id)
     gate = getattr(request.app.state, "assistant_stream_gate", None)
-    if acoustic_ready and isinstance(gate, AssistantStreamCapacity):
-        gate.reserve_for_acoustic(snapshot.session_id)
+    if acoustic_ready:
+        session_id = snapshot.session_id
+        if isinstance(gate, AssistantStreamCapacity):
+            gate.reserve_for_acoustic(session_id)
+        def expire_exact_resources() -> None:
+            if isinstance(gate, AssistantStreamCapacity):
+                gate.clear_acoustic(session_id)
+            if warmup is not None:
+                warmup.cancel_nowait(session_id)
+        manager.arm_acoustic_transport(session_id, release=expire_exact_resources)
     supports_cut = getattr(manager, "supports_scoped_cut", None)
     # This version acknowledges the checked Turkish startup gates above:
     # configured local speech, fresh reviewed model when configured, and the
     # actual decoder prepared by this exact session. It carries no model or
     # runtime metadata and is not reusable as a later inference proof.
     return {"session_id": snapshot.session_id, "state": snapshot.state,
-            **({"acoustic_chat": True} if body.acoustic_chat else {}),
+            **({"acoustic_chat": True} if acoustic else {}),
             **({"acoustic_start_ready": 1, "pcm_batch_max": 3} if acoustic_ready else {}),
-            **({"targeted_interrupt": True} if body.acoustic_chat and callable(supports_cut)
+            **({"targeted_interrupt": True} if acoustic and callable(supports_cut)
                and supports_cut(snapshot.session_id) else {})}
 
 
@@ -213,7 +247,7 @@ async def ingest_pcm_chunk(
 
 def _renew_acoustic_slot(request: Request, manager, session_id: str) -> None:
     gate = getattr(request.app.state, "assistant_stream_gate", None)
-    if isinstance(gate, AssistantStreamCapacity) and manager.permits_pcm_batch(session_id):
+    if manager.renew_acoustic_transport(session_id) and isinstance(gate, AssistantStreamCapacity):
         gate.refresh_acoustic(session_id)
 
 

@@ -1,8 +1,9 @@
 import type { VoiceSessionState } from "../voice/sessionState";
 
-export type AstralSignalMode = VoiceSessionState | "offline" | "wake" | "arming";
+export type AstralSignalMode = VoiceSessionState | "offline" | "wake" | "arming" | "checking";
 export const astralSignals = {
   idle: { label: "Hazır", mark: "rest", description: "AURA yeni bir istek bekliyor." },
+  checking: { label: "Çekirdek bağlantısı kontrol ediliyor", mark: "checking", description: "İlk bağlantı kontrolü henüz sonuçlanmadı. Mikrofonun durumu bu işaretten anlaşılmaz." },
   arming: { label: "Mikrofon hazırlanıyor", mark: "arming", description: "Mikrofon açılışı sürüyor; dinleme henüz doğrulanmadı. Açılışı iptal edebilirsin." },
   wake: { label: "Uyandırma sözü bekleniyor", mark: "wake", description: "Mikrofon bu oturum için açık. AURA, ses ayarlarında belirtilen uyandırma sözünü bekliyor." },
   listening: { label: "Dinliyor", mark: "listen", description: "Etkin sesli oturum komutunu alıyor." },
@@ -16,6 +17,7 @@ export const astralSignals = {
 
 export const astralSignalPaths = {
   rest: "M76 128h8",
+  checking: "M74 127v-2h3m6 0h3v2m0 4v2h-3m-6 0h-3v-2",
   arming: "M75 124h10m-9 0 4 5 4-5m-8 10 4-5 4 5m-9 0h10",
   wake: "m76 130 4-4 4 4",
   listen: "M75 132v-3m5 3v-8m5 8v-5",

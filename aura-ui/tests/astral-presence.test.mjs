@@ -31,10 +31,10 @@ test("a disconnect does not misrepresent capture, safety gating or errors", () =
 
 test("every localized guide signal uses the same label and glyph as the actual crest", async () => {
   const { astralSignals, astralSignalPaths } = await import("../src/components/astralSignals.ts");
-  assert.equal(Object.keys(astralSignals).length, 10);
+  assert.equal(Object.keys(astralSignals).length, 11);
   for (const [mode, signal] of Object.entries(astralSignals)) {
-    const actual = astralPresence(mode === "offline" || mode === "arming" ? "idle" : mode === "wake" ? "listening" : mode,
-      mode !== "offline", mode === "wake", mode === "arming");
+    const actual = astralPresence(mode === "offline" || mode === "arming" || mode === "checking" ? "idle" : mode === "wake" ? "listening" : mode,
+      mode === "checking" ? undefined : mode !== "offline", mode === "wake", mode === "arming");
     assert.equal(actual.label, signal.label);
     assert.ok(astralSignalPaths[signal.mark]);
     assert.ok(signal.description.length > 10);
@@ -73,5 +73,21 @@ test("pending microphone presents a non-listening static mark without overriding
   });
   for (const state of ["listening","speaking","processing","awaiting_approval","responding","error"]) {
     assert.equal(astralPresence(state,true,false,true).mode,state);
+  }
+});
+
+test("the first Core health probe is neither ready nor offline and does not mask local activity",()=>{
+  const label = "Çekirdek bağlantısı kontrol ediliyor";
+  assert.deepEqual(astralPresence("idle",undefined,false), {
+    mode:"checking",label,detail:undefined,staticOrbit:true,liveOrbit:false,
+  });
+  for (const [state,mode,wake,arming] of [
+    ["idle","arming",false,true],["listening","wake",true,false],["listening","listening",false,false],
+    ["speaking","speaking",false,false],["processing","processing",false,false],
+    ["awaiting_approval","awaiting_approval",false,false],["error","error",false,false],
+  ]) {
+    const actual=astralPresence(state,undefined,wake,arming);
+    assert.equal(actual.mode,mode);
+    assert.equal(actual.detail,label);
   }
 });
