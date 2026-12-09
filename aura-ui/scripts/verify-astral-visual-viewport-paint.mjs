@@ -58,6 +58,7 @@ try {
           paints:window.liveCanvasClears,presence:el.dataset.presence,visible:el.dataset.crestVisible,
           rest:el.dataset.crestRest,layoutWidth:window.innerWidth,layoutHeight:window.innerHeight,
           animation:getComputedStyle(el.querySelector(".crest-toggle .crest-track")).animationName,
+          timeline:getComputedStyle(el.querySelector(".crest-toggle .crest-track")).animationPlayState,
         };
       });
       const waitPaints=(prior,count)=>page.waitForFunction(value=>window.liveCanvasClears>=value,prior+count,{timeout:3500});
@@ -86,7 +87,8 @@ try {
       const hiddenEnd=await sample();
       assert.equal(hiddenEnd.paints,hiddenStart.paints,"hidden orbit must not clear/rasterize its Canvas");
       assert.equal(hiddenEnd.rest,"true");
-      assert.equal(hiddenEnd.animation,"none");
+      assert.equal(hiddenEnd.animation,before.animation,"clipping keeps the existing declared phase");
+      assert.equal(hiddenEnd.timeline,"paused");
       assert.equal(hiddenEnd.presence,"processing","visual culling cannot stop or misreport an active request");
       assert.equal(await form.isVisible(),false);
 
@@ -101,6 +103,55 @@ try {
       assert.equal((await sample()).presence,"processing");
 
       await cdp.send("Emulation.setPageScaleFactor",{pageScaleFactor:1});
+      // One real, ongoing work request remains held while the user changes
+      // appearance; no new work-state event is invented by re-entering view.
+      const button=name=>page.getByRole("button",{name,exact:true});
+      await crest.click();
+      await button("Amblem görünümünü değiştir").click();
+      await button("Hareket").click();
+      await page.getByRole("radio",{name:"Odak",exact:true}).check();
+      await button("Görünümü uygula").click();
+      await page.keyboard.press("Escape");
+      const track=crest.locator(".crest-track");
+      await page.waitForFunction(()=>{
+        const work=document.querySelector(".astral-core .crest-toggle .crest-track");
+        return work.getAnimations().some(animation=>animation.animationName==="crest-focus-settle"&&animation.playState==="finished");
+      });
+      const held=async()=>{
+        return track.evaluate(node=>{
+          const animation=node.getAnimations().find(item=>item.animationName==="crest-focus-settle");
+          const sheen=node.closest(".sovereign-emblem").querySelector(".crest-sheen");
+          return {time:animation?.currentTime,phase:animation?.playState,identity:animation===window.testCompletedFocus,
+            dash:getComputedStyle(node).strokeDashoffset,shine:getComputedStyle(sheen).opacity,restarts:window.testFocusRestarts};
+        });
+      };
+      await track.evaluate(node=>{
+        window.testCompletedFocus=node.getAnimations().find(item=>item.animationName==="crest-focus-settle");
+        window.testFocusRestarts=0;
+        node.closest(".sovereign-emblem").addEventListener("animationstart",event=>{
+          if (["crest-focus-settle","crest-material-entry"].includes(event.animationName)) window.testFocusRestarts++;
+        });
+      });
+      const settled=await held();
+      assert.equal(settled.phase,"finished");
+      assert.equal(settled.time,640);
+      assert.equal(settled.dash,"-18px");
+      assert.equal(settled.shine,"0");
+
+      await cdp.send("Emulation.setPageScaleFactor",{pageScaleFactor:touch?4:3});
+      if (touch) await page.locator(".astral-bottom").evaluate(el=>el.scrollIntoView({block:"end",inline:"end",behavior:"instant"}));
+      await page.locator('.astral-core[data-crest-visible="false"]').waitFor();
+      const clipped=await held();
+      assert.equal(clipped.identity,true,"pinch must park the same native finite animation, not delete it");
+      assert.equal(clipped.time,settled.time);
+      assert.equal(clipped.dash,settled.dash);
+      await page.waitForTimeout(140);
+      await crest.evaluate(el=>el.scrollIntoView({block:"center",inline:"center",behavior:"instant"}));
+      await page.locator('.astral-core[data-crest-visible="true"]').waitFor();
+      await page.waitForTimeout(225);
+      assert.deepEqual(await held(),settled,"the same finished work phase must not replay a pulse or reset the rail on return");
+      assert.equal(await core.getAttribute("data-presence"),"processing");
+      await cdp.send("Emulation.setPageScaleFactor",{pageScaleFactor:1});
       await page.emulateMedia({reducedMotion:"reduce",forcedColors:"none"});
       await page.locator('.astral-core[data-crest-rest="true"]').waitFor();
       await page.waitForTimeout(100);
@@ -114,7 +165,7 @@ try {
       assert.equal((await sample()).paints,forcedStart);
       assert.equal(responses.length,1);
       assert.deepEqual(wrong,[]);
-      console.log(`PASS ${width}: stop 0 clears/320ms only while genuinely hidden; pan back resumes real phase, reduced/forced remain static`);
+      console.log(`PASS ${width}: stop 0 clears/320ms only while genuinely hidden; pan back resumes flow and never replays finished Odak; reduced/forced remain static`);
     } finally {await page.close();}
   }
 } finally {await browser.close();}

@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import LocalAcousticRepeatReview from "./LocalAcousticRepeatReview";
 import {
   MAX_ACOUSTIC_RECEIPT_BYTES, WORKLET, QUIET, LocalAcousticFileError, acousticMs,
@@ -18,11 +18,13 @@ const errors: Record<LocalAcousticFileError["kind"], string> = {
 
 export default function LocalAcousticComparison() {
   const sectionId = useId();
-  const disclosure = useRef<HTMLDetailsElement | null>(null);
   const fileInputs = useRef<Record<Slot, HTMLInputElement | null>>({ before: null, after: null });
   const sequence = useRef<Record<Slot, number>>({ before: 0, after: 0 });
   const [values, setValues] = useState<Record<Slot, Reading>>({ before: empty, after: empty });
-  const [reviewEpoch, setReviewEpoch] = useState(0);
+  useEffect(()=>()=>{
+    sequence.current.before++;
+    sequence.current.after++;
+  },[]);
   const set = (slot: Slot, value: Reading) => setValues(old => ({ ...old, [slot]: value }));
 
   async function load(slot: Slot, file: File) {
@@ -53,23 +55,12 @@ export default function LocalAcousticComparison() {
 
   const before = values.before.state === "done" ? values.before.sample : null;
   const after = values.after.state === "done" ? values.after.sample : null;
-  function clearReview() {
-    forget("before"); forget("after"); setReviewEpoch(epoch => epoch + 1);
-  }
-
   const view = compareLocalAcousticSamples(before, after);
   const sameBasis = view.compatibility === "same" && !view.indistinguishable;
   const basis = (sample: LocalAcousticSample) =>
     acousticMs(sample.stages[QUIET]) + " sessizlik eşiği, " +
     (sample.stages[WORKLET] === undefined ? "ses paketi aktarımı hariç" : "ses paketi aktarımı dahil");
-  return <details ref={disclosure} className="mt-3 min-w-0 rounded border border-cyan-950 p-3 text-xs" onToggle={event => {
-    if (event.target === event.currentTarget && !event.currentTarget.open) clearReview();
-  }}>
-    <summary className="cursor-pointer" onClick={() => {
-      // The native toggle event is deferred and can be coalesced by rapid
-      // close/reopen in one event loop. Closing from this control clears now.
-      if (disclosure.current?.open) clearReview();
-    }}>Kayıtlı ses ölçümlerini karşılaştır</summary>
+  return <>
     <p id={sectionId} className="my-2 text-slate-300">Dosyaları yalnız bu tarayıcı okur. Mikrofon açılmaz,
       sunucuya bir şey gönderilmez. Bölümü kapatınca seçimler unutulur.</p>
     <div className="grid gap-3 sm:grid-cols-2">
@@ -122,6 +113,6 @@ export default function LocalAcousticComparison() {
         </tbody>
       </table>)}
     </div>}
-    <LocalAcousticRepeatReview key={reviewEpoch} />
-  </details>;
+    <LocalAcousticRepeatReview />
+  </>;
 }

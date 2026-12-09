@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { getVoiceReadiness, type VoiceReadiness } from "./api/client";
-import LiveVoiceDiagnostics from "./components/LiveVoiceDiagnostics";
-import LocalAcousticComparison from "./components/LocalAcousticComparison";
-import LocalTtsBenchmark from "./components/LocalTtsBenchmark";
+import DeferredVoiceDiagnostics, { DeferredLocalTtsBenchmark } from "./components/DeferredVoiceDiagnostics";
 import type { useFullDuplexAura } from "./voice/useFullDuplexAura";
 import type { ConversationReplyTiming } from "./voice/conversationReplyTiming";
 import { acousticTimingReceipt, downloadAcousticTimingReceipt } from "./voice/acousticTimingReceipt";
@@ -146,7 +144,7 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
             ? "Yerel yapılandırma doğrulandı; gerçek ses çıkışı ayrıca denenmeli."
             : "Bu kurulumda doğrulanmış Türkçe Piper görünmüyor."}</p>
           {readiness.tts_readiness.provider === "piper" && readiness.tts_readiness.turkish_config_validated
-            && readiness.tts_readiness.registered && <LocalTtsBenchmark disabled={voice.active || voice.starting || conversationStartBlocked || replayActive} />}
+            && readiness.tts_readiness.registered && <DeferredLocalTtsBenchmark disabled={voice.active || voice.starting || conversationStartBlocked || replayActive} />}
           <p>Uyandırma: {readiness.sherpa_onnx.available
             ? readiness.sherpa_onnx.asr_language === "tr-TR"
               ? "Yerel Türkçe akış profili yapılandırılmış. Uyandırma sözü: Hey AURA. Gerçek ses testi yapılmadı."
@@ -169,8 +167,7 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
         </div>}
         {voice.active && voice.wakeDetected && <p role="status">Uyandırma kelimesi algılandı. Komut gönderilmedi.</p>}
       </section>
-      <LiveVoiceDiagnostics />
-      <LocalAcousticComparison />
+      <DeferredVoiceDiagnostics />
       {voice.active && voice.captureTiming && (
         <details className="mt-3 rounded border border-cyan-950 p-3 text-xs">
           <summary className="cursor-pointer">Son başarılı ses tanıma ölçümü</summary>

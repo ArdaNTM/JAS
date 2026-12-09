@@ -174,11 +174,18 @@ try {
       window.scrollTo(0, document.documentElement.scrollHeight);
     });
     await page.waitForFunction(() => document.querySelector('.astral-core').dataset.crestVisible === 'false');
-    assert.equal(await track.evaluate(el=>getComputedStyle(el).animationName),'none');
+    assert.equal(await track.evaluate(el=>getComputedStyle(el).animationName),'crest-travel');
+    const suspended = () => track.evaluate(el=>{
+      const animation=el.getAnimations().find(animation=>animation.animationName==="crest-travel");
+      return {phase:animation?.currentTime,playState:animation?.playState};
+    });
+    const frozenPhase = await suspended();
+    assert.equal(frozenPhase.playState,'paused');
     const stopped = await page.evaluate(() => window.crestPaints);
     await page.waitForTimeout(240);
     const offscreenDraws = await page.evaluate(() => window.crestPaints) - stopped;
     assert.equal(offscreenDraws,0);
+    assert.deepEqual(await suspended(),frozenPhase,"the visible sweep phase does not advance offscreen");
     await crest.scrollIntoViewIfNeeded();
     await page.waitForFunction(previous => window.crestPaints >= previous + 2, stopped);
     assert.equal(await track.evaluate(el=>getComputedStyle(el).animationName),'crest-travel');

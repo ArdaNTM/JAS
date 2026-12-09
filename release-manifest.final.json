@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T05:14:38.768631+00:00",
-  "git_commit": "a6e9db10f799f44b004ddff4fe99af5b4572fa0b",
+  "generated_at": "2026-12-09T05:46:11.462784+00:00",
+  "git_commit": "c987396df8b31c3120adcb767152488ece6010d9",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:b9ff0c90666482ae6ef946bc7fad3747d17ca50e0aef9ddc09c74194dddb4976",
-  "file_count": 1043,
+  "release_digest": "sha256:1bd3e315aba59b3194f6f06bd157a24a3ac01026613a9fd0ef2f9aff2769ae7a",
+  "file_count": 1044,
   "files": [
     {
       "path": ".gitattributes",
@@ -493,6 +493,10 @@
       "sha256": "dd67999eb499adfa418631c2951c2a00aaa13a70fd9a040247d322a0480f11ab"
     },
     {
+      "path": "aura-ui/src/components/DeferredVoiceDiagnostics.tsx",
+      "sha256": "68d8b76233baffee2f271b326760af1209a12b3b4f1bfd7a202d753c650852ba"
+    },
+    {
       "path": "aura-ui/src/components/designRevision.ts",
       "sha256": "09a6cbbf117964cc8249af62d77aad4c289cc4de43b0ab817d44c9100300d666"
     },
@@ -610,7 +614,7 @@
     },
     {
       "path": "aura-ui/src/components/LiveVoiceDiagnostics.tsx",
-      "sha256": "6b0e9d46876985ff086aa931bfa402395965b05de12ccadc867a4e6e9aa69a3b"
+      "sha256": "f790a8f74a19c62bf9cda7a058c2b80e0054fe43167cdaf055b746b7cf9e3559"
     },
     {
       "path": "aura-ui/src/components/local-motion-pilot.css",
@@ -618,11 +622,11 @@
     },
     {
       "path": "aura-ui/src/components/LocalAcousticComparison.tsx",
-      "sha256": "b705fb2508cbb5aa48687ea50f2d067dbe1714c08c55e4bcb3d19cd44384d9c6"
+      "sha256": "5d07eda284619afca4d3bd185936b549f6818b8dff4a1b2c0f1d6b8f0c64209e"
     },
     {
       "path": "aura-ui/src/components/LocalAcousticRepeatReview.tsx",
-      "sha256": "29f2b2525040c2e04a7f28b9802c6f6bed20f914cf6c04f09c861c0b1ae301d6"
+      "sha256": "a117f4b8f1ec65b381a578e6d2dac74ac914e9c5352756f14709abe4e7aa83f0"
     },
     {
       "path": "aura-ui/src/components/LocalAsteroidPreview.tsx",
@@ -1054,7 +1058,7 @@
     },
     {
       "path": "aura-ui/src/components/sovereign-emblem.css",
-      "sha256": "f4a1928b07027a3e58c1de75191103ff06f147a565c775e453c4a17e52cd03c7"
+      "sha256": "ff6b9b53d2f452f1ce94dc09ac89ce70cdab0917c7dec63ecc37590edf54312a"
     },
     {
       "path": "aura-ui/src/components/SovereignEmblem.tsx",
@@ -1210,7 +1214,7 @@
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",
-      "sha256": "ab72672bf7048577ca7689a302058487e09d719c1f313494f3f716dc29b388cc"
+      "sha256": "629f1e38fcbbfd7843233250080908dee3d6ae3c79c53b2675ce83176ba66b0c"
     },
     {
       "path": "aura-ui/src/hooks/useTaskEvents.ts",
@@ -1830,7 +1834,7 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "ade38d41c1a8373c74e7832fc4ef18b2ce9aa7c716fca16ef0eb0f38adbdc145"
+      "sha256": "dd5d4a7036108c37711b85dfd0f93efaf3bb832a5dc118ad37125dd8ef6334ff"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
@@ -2430,7 +2434,7 @@
     },
     {
       "path": "core/src/aura_core/application/api.py",
-      "sha256": "a6a1792272fc1c85d064e939c4f71e64546c40adb0b0c61647b14ce4ab12112a"
+      "sha256": "4638231c49a5d34227ec8eefbda00e2e387214b48e2b4b599d9d1a2b5a39cf2f"
     },
     {
       "path": "core/src/aura_core/application/approval_api.py",
@@ -2646,7 +2650,7 @@
     },
     {
       "path": "core/src/aura_core/application/live_voice_warmup.py",
-      "sha256": "3e7ee0c45acf1e06aad7162ffc2da56c63f8b7abc90ea39702c9720922b541e1"
+      "sha256": "c56741d92eaf51959c1f798116b4531a26a90bc8b00e3e2d6bf2d123e994acae"
     },
     {
       "path": "core/src/aura_core/application/local_model_readiness_api.py",
@@ -2798,7 +2802,7 @@
     },
     {
       "path": "core/src/aura_core/application/speech_api.py",
-      "sha256": "c2147f7abc716210d83ab06d44cdcecfb6ebf630029cdd831c3b54baa904ca5f"
+      "sha256": "e01a961dcf06ec18037780e07fb17ea4791216e97e4c66bd3792e0f7391c9af4"
     },
     {
       "path": "core/src/aura_core/application/stage_c_api.py",

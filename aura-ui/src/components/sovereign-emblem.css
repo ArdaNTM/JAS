@@ -52,11 +52,11 @@
   to { opacity:1; stroke-dasharray:100 0; }
 }
 @media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
-  .astral-core[data-crest-rest=false][data-presence=listening] > .astral-nucleus > :is(.crest-toggle,.sovereign-emblem) [data-aperture=listening] .crest-aperture-line,
-  .astral-core[data-crest-rest=false][data-presence=speaking] > .astral-nucleus > :is(.crest-toggle,.sovereign-emblem) [data-aperture=speaking] .crest-aperture-line,
+  .astral-core[data-crest-canvas-ready=true]:not([data-crest-motion=still])[data-presence=listening] > .astral-nucleus > :is(.crest-toggle,.sovereign-emblem) [data-aperture=listening] .crest-aperture-line,
+  .astral-core[data-crest-canvas-ready=true]:not([data-crest-motion=still])[data-presence=speaking] > .astral-nucleus > :is(.crest-toggle,.sovereign-emblem) [data-aperture=speaking] .crest-aperture-line,
   .astral-core .crest-motion-demo-frame[data-demo-material][data-presence=listening] [data-aperture=listening] .crest-aperture-line,
   .astral-core .crest-motion-demo-frame[data-demo-material][data-presence=speaking] [data-aperture=speaking] .crest-aperture-line {
-    animation:crest-aperture-entry .24s ease-out 1;
+    animation:crest-aperture-entry .24s ease-out 1 var(--crest-live-motion, running);
   }
 }
 @media (forced-colors:active) {
@@ -66,7 +66,10 @@
   [data-aperture=wake] .crest-aperture-line { opacity:1; }
 }
 .crest-track { stroke:var(--crest-accent); stroke-width:1.75; stroke-dasharray:15 85; opacity:.5; }
-.astral-core[data-presence=processing] .crest-track, .astral-core[data-presence=responding] .crest-track { animation:crest-travel 2.8s linear infinite; }
+.astral-core[data-crest-canvas-ready=true][data-crest-motion=flow]:is([data-presence=processing],[data-presence=responding])
+  > .astral-nucleus > :is(.crest-toggle,.sovereign-emblem) .crest-track {
+  animation:crest-travel 2.8s linear infinite var(--crest-live-motion, running);
+}
 .astral-nucleus .crest-links {
   position:absolute; top:calc(50% + 74px); pointer-events:auto; width:min(240px,calc(100vw - 32px));
   display:grid; gap:5px; background:#061523; padding:8px; border:1px solid #456677;
@@ -76,7 +79,12 @@
 #root .astral-dashboard .crest-links .astral-pill {
   min-height:44px; font-size:.8125rem; line-height:1.3; white-space:normal; overflow-wrap:anywhere;
 }
-.astral-core[data-crest-rest=true] .sovereign-emblem * { animation:none; }
+/* Clipping/suspension pauses an existing live phase, rather than deleting
+   its timeline and replaying its opening reflection when it comes back.
+   The separate appearance workshop does not inherit this private gate. */
+.astral-core[data-crest-rest=true] > .astral-nucleus > :is(.crest-toggle,.sovereign-emblem) {
+  --crest-live-motion:paused;
+}
 @keyframes crest-travel { to { stroke-dashoffset:-100; } }
 @media (prefers-reduced-motion: reduce) {
   .astral-core { transition:none; }
@@ -200,15 +208,15 @@
   100% { opacity:0; transform:translateX(138px); }
 }
 @media (prefers-reduced-motion: no-preference) and (forced-colors:none) {
-  :is(.astral-core[data-crest-rest=false][data-crest-motion=focus],.crest-motion-demo-frame[data-demo-material=focus]) {
+  :is(.astral-core[data-crest-motion=focus],.crest-motion-demo-frame[data-demo-material=focus]) {
     --crest-material-entry-time:.64s;
   }
   /* The same brief metal reflection belongs to a real work phase or an
      explicitly playing local study, never to the workshop's live ancestor. */
-  .astral-core[data-crest-rest=false]:not([data-appearance=clear]):is([data-presence=processing],[data-presence=responding])
+  .astral-core[data-crest-canvas-ready=true]:not([data-crest-motion=still],[data-appearance=clear]):is([data-presence=processing],[data-presence=responding])
     > .astral-nucleus > :is(.crest-toggle,.sovereign-emblem) .crest-sheen,
   .astral-core .crest-motion-demo-frame[data-demo-material]:not([data-appearance=clear])[data-presence=processing] .crest-sheen {
-    animation:crest-material-entry var(--crest-material-entry-time,.9s) ease-out 1;
+    animation:crest-material-entry var(--crest-material-entry-time,.9s) ease-out 1 var(--crest-live-motion, running);
   }
 }
 .astral-nucleus .crest-label {
@@ -291,9 +299,9 @@
 
 /* Odak uses one finite transition, then the live status remains and the dial rests. */
 @keyframes crest-focus-settle { from { stroke-dashoffset:0; } to { stroke-dashoffset:-18; } }
-.astral-core[data-crest-rest=false][data-crest-motion=focus]:is([data-presence=processing],[data-presence=responding])
+.astral-core[data-crest-canvas-ready=true][data-crest-motion=focus]:is([data-presence=processing],[data-presence=responding])
   > .astral-nucleus > :is(.crest-toggle,.sovereign-emblem) .crest-track {
-  animation:crest-focus-settle .64s cubic-bezier(.14,.62,.27,1) 1 forwards;
+  animation:crest-focus-settle .64s cubic-bezier(.14,.62,.27,1) 1 forwards var(--crest-live-motion, running);
 }
 
 .astral-contrast-dial, .crest-contrast-face { display:none; }

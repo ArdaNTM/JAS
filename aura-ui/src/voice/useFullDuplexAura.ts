@@ -646,27 +646,29 @@ export function useFullDuplexAura(
       if (confirmedHeadset && (!autoConversation || wakeMode !== false || !isHeadsetLoopback(window.location.href, API_BASE))) {
         throw new LocalVoiceStartError("Kulaklıkla araya girme yalnızca karşılıklı yerel sohbette kullanılabilir.");
       }
-      const health = await getVoiceReadiness();
-      if (!isStarting()) return;
-      if (acousticConversation && (wakeMode !== "sherpa" || autoConversation || confirmedHeadset
-        || health.local_acoustic_conversation_available !== true || health.sherpa_onnx.asr_language !== "tr-TR"
-        || health.sherpa_onnx.wake_phrase !== "Hey AURA")) {
+      if (acousticConversation && (wakeMode !== "sherpa" || autoConversation || confirmedHeadset)) {
         throw new LocalVoiceStartError("Yerel Türkçe akustik sohbet bu kurulumda hazır değil.");
       }
-      if (autoConversation && (wakeMode !== false || health.local_conversation_available !== true || health.sherpa_onnx.enabled)) {
-        throw new LocalVoiceStartError("Karşılıklı sohbet için yerel Ollama ve standart ses oturumu gerekir.");
+      // The confirmed acoustic POST runs the authoritative Turkish gates.
+      // Keep other modes' existing separate readiness and opt-in checks.
+      const health = acousticConversation ? null : await getVoiceReadiness();
+      if (!isStarting()) return;
+      if (health) {
+        if (autoConversation && (wakeMode !== false || health.local_conversation_available !== true || health.sherpa_onnx.enabled)) {
+          throw new LocalVoiceStartError("Karşılıklı sohbet için yerel Ollama ve standart ses oturumu gerekir.");
+        }
+        if (health.sherpa_onnx.enabled && !health.sherpa_onnx.available) {
+          throw new LocalVoiceStartError("Yerel uyandırma sağlayıcısı hazır değil.");
+        }
+        if (!health.full_duplex_available) throw new LocalVoiceStartError("AURA Çekirdeği yerel ses oturumuna hazır değil.");
+        if (health.sherpa_onnx.available && wakeMode !== "sherpa") {
+          throw new LocalVoiceStartError("Bu kurulum Sherpa uyandırması için ayrı mikrofon onayı istiyor.");
+        }
+        if (!health.sherpa_onnx.available && wakeMode === "sherpa") {
+          throw new LocalVoiceStartError("Sherpa uyandırması değişti; ses hazırlığını yeniden kontrol et.");
+        }
       }
-      if (health.sherpa_onnx.enabled && !health.sherpa_onnx.available) {
-        throw new LocalVoiceStartError("Yerel uyandırma sağlayıcısı hazır değil.");
-      }
-      if (!health.full_duplex_available) throw new LocalVoiceStartError("AURA Çekirdeği yerel ses oturumuna hazır değil.");
-      if (health.sherpa_onnx.available && wakeMode !== "sherpa") {
-        throw new LocalVoiceStartError("Bu kurulum Sherpa uyandırması için ayrı mikrofon onayı istiyor.");
-      }
-      if (!health.sherpa_onnx.available && wakeMode === "sherpa") {
-        throw new LocalVoiceStartError("Sherpa uyandırması değişti; ses hazırlığını yeniden kontrol et.");
-      }
-      const pcmMode = health.sherpa_onnx.available;
+      const pcmMode = acousticConversation || health?.sherpa_onnx.available === true;
       if (pcmMode && !isHeadsetLoopback(window.location.href, API_BASE)) {
         throw new LocalVoiceStartError("Mikrofon akışı yalnızca AURA’nın bu cihazdaki adresinde açılabilir.");
       }
@@ -683,12 +685,33 @@ export function useFullDuplexAura(
       setTranscriptWakeActive(false);
       const id = crypto.randomUUID();
       createdSessionId = id;
-      const acknowledged = await postJson<{ session_id?: string; acoustic_chat?: boolean; pcm_batch_max?: number; targeted_interrupt?: boolean }>(
+      const acknowledged = await postJson<{
+        session_id?: string; state?: string; acoustic_chat?: boolean; acoustic_start_ready?: unknown;
+        pcm_batch_max?: number; targeted_interrupt?: boolean;
+      }>(
         "/api/speech/sessions", { session_id: id, confirmed: true, ...(acousticConversation ? { acoustic_chat: true } : {}) },
       );
       coreAcknowledged = true;
       if (acousticConversation && (acknowledged.session_id !== id || acknowledged.acoustic_chat !== true)) {
         throw new LocalVoiceStartError("Yerel çekirdek Türkçe akustik sohbeti doğrulamadı.");
+      }
+      if (!isStarting()) return;
+      if (acousticConversation) {
+        if (acknowledged.acoustic_start_ready === undefined) {
+          // A compatible older Core may confirm the scope without the new
+          // readiness acknowledgment. Keep the explicit old profile check
+          // before local capture and retire this provisional id on failure.
+          const legacy = await getVoiceReadiness();
+          if (!isStarting()) return;
+          if (!legacy.full_duplex_available || legacy.local_acoustic_conversation_available !== true
+              || legacy.sherpa_onnx.available !== true || legacy.sherpa_onnx.asr_language !== "tr-TR"
+              || legacy.sherpa_onnx.wake_phrase !== "Hey AURA") {
+            throw new LocalVoiceStartError("Yerel Türkçe akustik sohbet bu kurulumda hazır değil.");
+          }
+        } else if (acknowledged.acoustic_start_ready !== 1 || acknowledged.state !== "listening"
+            || acknowledged.pcm_batch_max !== 3) {
+          throw new LocalVoiceStartError("Yerel çekirdek Türkçe akustik sohbeti doğrulamadı.");
+        }
       }
       if (!isStarting()) return;
       stream = await navigator.mediaDevices.getUserMedia({

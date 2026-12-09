@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   MAX_ACOUSTIC_RECEIPT_BYTES, acousticMs, readLocalAcousticSample,
 } from "../voice/localAcousticComparison";
@@ -39,6 +39,10 @@ export default function LocalAcousticRepeatReview() {
   const sequence = useRef<Record<Slot, number>>({ cold: 0, warm: 0 });
   const [values, setValues] = useState<Record<Slot, Status>>({ cold: empty, warm: empty });
   const [downloadError, setDownloadError] = useState(false);
+  useEffect(()=>()=>{
+    sequence.current.cold++;
+    sequence.current.warm++;
+  },[]);
   const set = (slot: Slot, value: Status) => setValues(old => ({ ...old, [slot]: value }));
   function forget(slot: Slot, focus = false) {
     ++sequence.current[slot];

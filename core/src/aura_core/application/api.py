@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 import base64
 import inspect
@@ -1963,20 +1964,21 @@ def create_api(
         except ValueError:
             pass  # Misconfigured model cannot warm; ordinary error path remains.
         else:
-            async def warm_voice_model() -> None:
+            async def warm_voice_model(begin_load: Callable[[], bool]) -> None:
                 if voice_model_profile is None:
-                    await warm_local_ollama(intent_base, configured_voice_model)
+                    await warm_local_ollama(intent_base, configured_voice_model, begin_load=begin_load)
                     return
                 client = reviewed_voice_http_client()
                 try:
                     if not await voice_model_profile.verify_installed(client=client):
                         raise ValueError("Reviewed local voice model does not match the installed catalog")
-                    await warm_local_ollama(intent_base, configured_voice_model, reviewed_voice_profile=True, client=client)
+                    await warm_local_ollama(intent_base, configured_voice_model, reviewed_voice_profile=True,
+                                            client=client, begin_load=begin_load)
                 finally:
                     with move_on_after(.3, shield=True):
                         await client.aclose()
 
-            app.state.live_voice_warmup = LiveVoiceWarmup(warm_voice_model)
+            app.state.live_voice_warmup = LiveVoiceWarmup(guarded_warm=warm_voice_model)
 
 
     intent_lock = asyncio.Lock()
