@@ -40,6 +40,8 @@ REQUIRED_LOCAL_STORY_SOURCES = tuple(
         "character_lid_craft.py",
         "character_lower_face_craft.py",
         "character_neck_craft.py",
+        "character_brow_craft.py", "character_blink_craft.py",
+        "character_smile_attachment.py", "story_smile_attachment.py",
         "story_portrait_review_sheets.py", "story_portrait_review_sheets_blender.py",
         "story_portrait_review_sheets_png.py", "story_portrait_review_sheets_pair.py",
         "story_portrait_review_sheets_silhouette.py", "story_portrait_review_sheets_silhouette_blender.py",

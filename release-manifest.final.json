@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T09:55:14.497375+00:00",
-  "git_commit": "0088c51d70a6cdc7e82e05391310f8c623a14d8e",
+  "generated_at": "2026-12-09T10:18:48.202477+00:00",
+  "git_commit": "d046dcbba6015236a1689abb545cec36ca884649",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:475ff1c91df83141b07387d4b4ce66034024ac9df824e2f3c5f763f2b1d9b545",
-  "file_count": 1088,
+  "release_digest": "sha256:543a841dbdc4f559bbb8393d44fe55d528b8576f810fd259984b91d5ff8eeb66",
+  "file_count": 1092,
   "files": [
     {
       "path": ".gitattributes",
@@ -1997,6 +1997,14 @@
       "sha256": "2113f72b64c42b47996742822d60f42c5d91a30b142865aba0b178e9c5cbcdf8"
     },
     {
+      "path": "core/scripts/character_blink_craft.py",
+      "sha256": "07e519e5655b724ee43e3dc8d03c248ddf48e6ad50eacf7cbd27cae3f6c83f51"
+    },
+    {
+      "path": "core/scripts/character_brow_craft.py",
+      "sha256": "a088e8a8c755baeac1ad4e669c449a1145134593d854250e20ec4b1a82f07911"
+    },
+    {
       "path": "core/scripts/character_costume_blender.py",
       "sha256": "adc9bb7d87382f404f155a93e2b5eb9a10af37f2d94c5a3b1662b22f0359bc2b"
     },
@@ -2014,7 +2022,7 @@
     },
     {
       "path": "core/scripts/character_face_detail_blender.py",
-      "sha256": "b91c59b01f7ccaf28135a5409153a9ad93763ef5a0f05c986738728f37dd35bf"
+      "sha256": "2ba36845aee845b30fc5db1793a89415e0e2ec6265f7f7be21042bf4eaf51873"
     },
     {
       "path": "core/scripts/character_footwear_blender.py",
@@ -2042,7 +2050,7 @@
     },
     {
       "path": "core/scripts/character_lip_craft.py",
-      "sha256": "ddf7c60574d11ecb0eed84d76270a1c2d0da5ba2171cdc9dd939eae2da9306d1"
+      "sha256": "b4a31a03629ca713575c64b5e8ed632746ed067c109a6cfce75afa4dd4bb3abd"
     },
     {
       "path": "core/scripts/character_lower_face_craft.py",
@@ -2058,7 +2066,11 @@
     },
     {
       "path": "core/scripts/character_portrait_blender.py",
-      "sha256": "2797e358a6539d87d76f3de1bd132b10934e716b8fd592886f0a5fcc9919d83b"
+      "sha256": "e6dae307edfe953aafc70caccff06252d01fc22183ad982c9af6b5f9789c18f2"
+    },
+    {
+      "path": "core/scripts/character_smile_attachment.py",
+      "sha256": "6d93b41293136ca55c852c565d97e2aa81951e17075eeea5175bde37aad5d7a4"
     },
     {
       "path": "core/scripts/character_trouser_blender.py",
@@ -2086,7 +2098,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "f9c40057454515c88480143cf67f0dc8fdde5e62acf2782293011aaaadc0ba73"
+      "sha256": "1aa5a99a71eb26df5bf9cb00ac1b0e80a96023f2a609e462264323958675f935"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2178,7 +2190,7 @@
     },
     {
       "path": "core/scripts/story_character_face_craft.py",
-      "sha256": "36df8302ffad3bddcce5bf3585335f890a97b7787f132ef90d4fc6968a310b8a"
+      "sha256": "f920ed1945a0a7fd3f89db4e753d0122020bf18529623b8c1f283e6dff4add20"
     },
     {
       "path": "core/scripts/story_character_gaze.py",
@@ -2230,11 +2242,11 @@
     },
     {
       "path": "core/scripts/story_godot/portrait_review.gd",
-      "sha256": "d8f7303cf5e8c912d3f1cffd8d627fec3485656635c92a0b9fd61b11f285dc52"
+      "sha256": "6ec001afaaf0a633e720f0e591cf1f602894bb30fa0399c1b51c8609432a7381"
     },
     {
       "path": "core/scripts/story_godot/portrait_studio_controls.gd",
-      "sha256": "ff40eb09693d2729a0c7c4dcf4a3b53f1e74a4c9580e78c05e023a3365fb64c2"
+      "sha256": "56b039e4573e20f348a183f9c9c1d886fd1c5d1d9d614c8188232b02cbfe7c02"
     },
     {
       "path": "core/scripts/story_godot/practical_lights.gd",
@@ -2519,6 +2531,10 @@
     {
       "path": "core/scripts/story_role_proposal.py",
       "sha256": "4f2b46045c276e5fe102c80c862d031ce2dd580bb1aea06e25cf8d6e9cecbb42"
+    },
+    {
+      "path": "core/scripts/story_smile_attachment.py",
+      "sha256": "d2232f672fce895580834f4b805e7c0d15ef493bd283e500135800f06f1f2b52"
     },
     {
       "path": "core/scripts/story_staging_blender.py",
