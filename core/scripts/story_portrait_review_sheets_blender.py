@@ -216,7 +216,11 @@ def render_pair(before: Path,after: Path,actor: str,first: Path,last: Path,measu
 
 if __name__=="__main__":
     args=sys.argv[sys.argv.index("--")+1:]
-    if args[0]=="--siluet":
+    if args[0]=="--derinlik":
+        from story_portrait_review_sheets_depth_blender import depth_pair
+        _,before,after,actor,proof,dest=args
+        depth_pair(Path(before),Path(after),actor,Path(proof),Path(dest))
+    elif args[0]=="--siluet":
         from story_portrait_review_sheets_silhouette_blender import project_both
         _,before,after,actor,proof,dest=args
         project_both(Path(before),Path(after),actor,Path(proof),Path(dest))

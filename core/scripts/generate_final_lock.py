@@ -40,6 +40,8 @@ REQUIRED_LOCAL_STORY_SOURCES = tuple(
         "story_portrait_review_sheets_png.py", "story_portrait_review_sheets_pair.py",
         "story_portrait_review_sheets_silhouette.py", "story_portrait_review_sheets_silhouette_blender.py",
         "story_portrait_review_sheets_silhouette_mask.py",
+        "story_portrait_review_sheets_depth.py", "story_portrait_review_sheets_depth_blender.py",
+        "story_portrait_review_sheets_depth_map.py",
         "character_wardrobe_blender.py", "story_costume_plan.py",
         "story_environment_architecture.py", "story_environment_biome.py",
         "story_environment_detail.py", "story_environment_lighting.py",
