@@ -253,7 +253,9 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
         obj=sphere(label,metre(*center),tuple(r*height for r in radii),collection,rig,mat,part=kind)
         obj["aura_face_side"]=side
         return obj
-    details=Details(part_mesh,anatomy_sphere,metre,fitted_front(rows,height,z0),material,skin,hair,profile,traits,recipe,dialogue,asset_id if iris_craft else None,eye_gaze,brow_expression,lid_expression)
+    def normalized(co):
+        return co[0]/height,co[1]/height,co[2]/height-z0
+    details=Details(part_mesh,anatomy_sphere,metre,fitted_front(rows,height,z0),material,skin,hair,profile,traits,recipe,dialogue,asset_id if iris_craft else None,eye_gaze,brow_expression,lid_expression,normalizer=normalized)
     brow_front=None
     if face_craft and brow_expression:
         from character_brow_craft import native_forehead

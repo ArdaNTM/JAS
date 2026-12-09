@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T10:20:10.782602+00:00",
-  "git_commit": "d046dcbba6015236a1689abb545cec36ca884649",
+  "generated_at": "2026-12-09T10:48:35.576021+00:00",
+  "git_commit": "3a714a3f513028b7705c96faea125cff04382f42",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:901feed708a1564000db82b12c44f60cb0d45ec5a4b2925c48427d7632f8ccfc",
-  "file_count": 1097,
+  "release_digest": "sha256:9bd585e56d2fbb8d856a3251b027b9dabb090c6de711b7e35456578f9a0fbcb7",
+  "file_count": 1098,
   "files": [
     {
       "path": ".gitattributes",
@@ -2042,11 +2042,15 @@
     },
     {
       "path": "core/scripts/character_face_detail_blender.py",
-      "sha256": "2ba36845aee845b30fc5db1793a89415e0e2ec6265f7f7be21042bf4eaf51873"
+      "sha256": "10f80eaf250cf9b940a44fe631f3f48951fb9834b9410a234474f168b52dc544"
     },
     {
       "path": "core/scripts/character_footwear_blender.py",
       "sha256": "38162d321afd6ff7903c054e351c93e8609e9c8a8ddcd396c33f3de7174dc57d"
+    },
+    {
+      "path": "core/scripts/character_gaze_craft.py",
+      "sha256": "3b6e64d6fdb13b08189f73015226ff722cd7c46b2b6dcf4706810c4437b30628"
     },
     {
       "path": "core/scripts/character_hair_attachment.py",
@@ -2086,7 +2090,7 @@
     },
     {
       "path": "core/scripts/character_portrait_blender.py",
-      "sha256": "e6dae307edfe953aafc70caccff06252d01fc22183ad982c9af6b5f9789c18f2"
+      "sha256": "2d6ac07647ac2830c59ad2d443f188896bb4aadabe8248628142eaa73662dbbf"
     },
     {
       "path": "core/scripts/character_smile_attachment.py",
@@ -2118,7 +2122,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "1aa5a99a71eb26df5bf9cb00ac1b0e80a96023f2a609e462264323958675f935"
+      "sha256": "5371a0bee05d5003df4159f7b7335e3ff1184baedac39cf43756c7b6d6f69f70"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2214,7 +2218,7 @@
     },
     {
       "path": "core/scripts/story_character_gaze.py",
-      "sha256": "33f8d6c66a1e4c7d2bab0e1752a2366ca21c396479466b66d20c3dfb8551d06e"
+      "sha256": "2bcc8e359380fc045a02b805ff56872da2d5b4a0c894fc6ded9d5f0fba49fc49"
     },
     {
       "path": "core/scripts/story_character_lids.py",
@@ -2262,11 +2266,11 @@
     },
     {
       "path": "core/scripts/story_godot/portrait_review.gd",
-      "sha256": "6ec001afaaf0a633e720f0e591cf1f602894bb30fa0399c1b51c8609432a7381"
+      "sha256": "f833ff48c72ae5c44990f8d37063a59ddea02a84dbdc9a6371a9ae8767f8228a"
     },
     {
       "path": "core/scripts/story_godot/portrait_studio_controls.gd",
-      "sha256": "56b039e4573e20f348a183f9c9c1d886fd1c5d1d9d614c8188232b02cbfe7c02"
+      "sha256": "0d9bd1543a39b63a6cf9dd492594430aa7793877bc398c8a50a2dde0d2962964"
     },
     {
       "path": "core/scripts/story_godot/practical_lights.gd",

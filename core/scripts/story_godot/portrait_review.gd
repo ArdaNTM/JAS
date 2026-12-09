@@ -26,6 +26,12 @@ var close_up := false
 var gaze_row := HBoxContainer.new()
 var gaze_slider := HSlider.new()
 var gaze_bindings: Array[MeshInstance3D] = []
+const GAZE_STAMP:="goz-akina-oturan-bakis-1"
+const GAZE_PARTS:=["iris-edge","iris","pupil","eye-glint"]
+var gaze_compare:=Button.new()
+var gaze_hint:=Label.new()
+var _curved_gaze:=false
+var _gaze_comparison:Dictionary={}
 var brow_row := VBoxContainer.new()
 var brow_sliders: Dictionary = {}
 var brow_bindings: Dictionary = {}
@@ -132,6 +138,14 @@ func _ready() -> void:
     gaze_slider.tooltip_text = "Karakterin sağı, orta, karakterin solu · ok tuşlarıyla ayarla"
     gaze_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     gaze_slider.value_changed.connect(apply_gaze)
+    gaze_compare.text="Merkezle karşılaştır"
+    gaze_compare.tooltip_text="Bakışı geçici ortala; kırpma, göz kapağı ve diğer mimikler sürer."
+    gaze_compare.toggle_mode=true
+    gaze_compare.toggled.connect(show_neutral_gaze)
+    gaze_row.add_child(gaze_compare)
+    gaze_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    detail.add_child(gaze_hint)
+    refresh_gaze_comparison()
     detail.add_child(brow_row)
     brow_row.visible = false
     for side in ["L","R"]:
@@ -401,11 +415,16 @@ func bind_actor(candidate: Node3D) -> void:
     trigger.disabled=false
     review_actor=candidate
     _blink_seal=has_fitted_lids()
+    _curved_gaze=has_curved_gaze()
     refresh_blink_controls()
+    refresh_gaze_comparison()
     caption.text="Geçici önizleme; karakter dosyaları değişmez."
 
 func release() -> void:
     stop_blink_preview(true,false)
+    restore_gaze_comparison()
+    _curved_gaze=false
+    refresh_gaze_comparison()
     _blink_seal=false
     refresh_blink_controls()
     if close_up:
@@ -429,17 +448,20 @@ func release() -> void:
 func toggle_close_up(enabled: bool) -> void:
     if (enabled and trigger.disabled) or enabled==close_up:
         return
-    if not enabled: stop_blink_preview(true,false)
+    if not enabled:
+        stop_blink_preview(true,false)
+        restore_gaze_comparison()
     close_up=enabled
     trigger.text="Portreden çık" if close_up else "Portreye yaklaş"
     detail.visible=close_up
     if close_up:
-        studio.open_study(review_actor,face)
+        studio.open_study(review_actor,face,_curved_gaze)
     else:
         studio.close_study()
         set_mix({})
     update_brow_review()
     refresh_blink_controls()
+    refresh_gaze_comparison()
     close_up_changed.emit(close_up)
 
 func apply(value: float, id: String) -> void:
@@ -458,14 +480,79 @@ func apply(value: float, id: String) -> void:
         var side := "L" if id=="left_eye" else "R"
         apply_lid(lid_sliders[side].value,side)
 
+func has_curved_gaze() -> bool:
+    if not is_instance_valid(review_actor) or not is_instance_valid(craft_mesh) or gaze_bindings.size()!=8:
+        return false
+    var scope:Dictionary={}
+    for mesh in gaze_bindings:
+        if not is_instance_valid(mesh) or not review_actor.is_ancestor_of(mesh) or mesh.skin==null:
+            return false
+        var info:Dictionary=mesh.get_meta("extras",{})
+        var side:=str(info.get("aura_face_side",""))
+        var part:=str(info.get("aura_portrait_part",""))
+        var key:=side+"-"+part
+        if side not in ["L","R"] or part not in GAZE_PARTS or info.get("aura_gaze_curvature")!=GAZE_STAMP or scope.has(key):
+            return false
+        scope[key]=true
+    return scope.size()==8
+
+func refresh_gaze_comparison() -> void:
+    var scope:=close_up and _curved_gaze and is_instance_valid(review_actor)
+    var comparing:=not _gaze_comparison.is_empty()
+    gaze_compare.visible=scope
+    gaze_hint.visible=scope
+    gaze_compare.disabled=not scope or (not comparing and absf(gaze_slider.value)<.001)
+    gaze_compare.set_pressed_no_signal(comparing)
+    gaze_compare.text="Önceki bakışa dön" if comparing else "Merkezle karşılaştır"
+    gaze_hint.text=("Geçici merkez bakışı. Önceki yön ve şiddet korunuyor." if comparing
+        else "Göz akına oturan yatay bakış. Göz kırpma ve açıklık bağımsızdır.")
+
+func show_neutral_gaze(enabled:bool) -> void:
+    if not enabled:
+        restore_gaze_comparison()
+        return
+    if not _gaze_comparison.is_empty() or not has_curved_gaze() or not close_up or gaze_compare.disabled:
+        refresh_gaze_comparison()
+        return
+    var stored:Array[Array]=[]
+    for mesh in gaze_bindings:
+        var a:=mesh.get_blend_shape_value(1)
+        var b:=mesh.get_blend_shape_value(2)
+        if not is_finite(a) or not is_finite(b):
+            refresh_gaze_comparison()
+            return
+        stored.append([weakref(mesh),a,b])
+    _gaze_comparison={"actor":weakref(review_actor),"bakis":stored,"slider":gaze_slider.value,
+        "editable":gaze_slider.editable}
+    gaze_slider.editable=false
+    for mesh in gaze_bindings:
+        mesh.set_blend_shape_value(1,0.)
+        mesh.set_blend_shape_value(2,0.)
+    refresh_gaze_comparison()
+
+func restore_gaze_comparison() -> void:
+    if _gaze_comparison.is_empty():return
+    var saved:=_gaze_comparison
+    _gaze_comparison={}
+    gaze_slider.editable=saved["editable"]
+    if is_instance_valid(review_actor) and review_actor==saved["actor"].get_ref():
+        gaze_slider.set_value_no_signal(saved["slider"])
+        for entry:Array in saved["bakis"]:
+            var mesh:=entry[0].get_ref() as MeshInstance3D
+            if is_instance_valid(mesh) and review_actor.is_ancestor_of(mesh):
+                mesh.set_blend_shape_value(1,entry[1])
+                mesh.set_blend_shape_value(2,entry[2])
+    refresh_gaze_comparison()
+
 func apply_gaze(value: float) -> void:
-    if not is_finite(value):
+    if not is_finite(value) or not _gaze_comparison.is_empty():
         return
     var safe := clampf(value,-1.,1.) if close_up else 0.
     for mesh in gaze_bindings:
         if is_instance_valid(mesh):
             mesh.set_blend_shape_value(1,maxf(0.,safe))
             mesh.set_blend_shape_value(2,maxf(0.,-safe))
+    refresh_gaze_comparison()
 
 func apply_brow(value: float, side: String) -> void:
     if not brow_bindings.has(side) or not is_finite(value):
@@ -565,6 +652,7 @@ func reset_face_craft() -> void:
 
 func set_mix(channels: Dictionary) -> void:
     stop_blink_preview(true,false)
+    restore_gaze_comparison()
     studio.restore_mouth_pose()
     reset_face_craft()
     for side in lid_sliders:
