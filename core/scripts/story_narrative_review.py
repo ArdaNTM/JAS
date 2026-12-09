@@ -126,7 +126,7 @@ def bake(plan_file,expected,output,executable,**options):
     review=parse_story(raw)
     if not re.fullmatch(r"[0-9a-f]{64}",expected) or digest(raw)!=expected:
         raise ValueError("Onay izi dosyayla eşleşmiyor. Son değişiklikleri gösterip tekrar onayla.")
-    if len(review["characters"])<=LEGACY_CAST_SIZE:
+    if len(review["characters"])<=LEGACY_CAST_SIZE and options.get("trim_file") is None:
         return _bake(raw,review,expected,output,executable,**options)
     target=output.absolute()
     if target.exists() or target.is_symlink() or not target.parent.is_dir():
@@ -145,7 +145,13 @@ def _bake(raw,review,expected,output,executable,*, detailed_environments=False, 
          garden_file=None, garden_sha=None, motion_file=None, motion_sha=None,
          costume_file=None,costume_sha=None,portrait_file=None,portrait_sha=None,
          dialogue_file=None,dialogue_sha=None,iris_actors=(),gaze_actors=(),brow_actors=(),lid_actors=(),face_actors=(),
-         portrait_options_file=None,portrait_options_sha=None,staging_file=None,staging_sha=None,practical_file=None,practical_sha=None,bench_file=None,bench_sha=None,wall_rack_file=None,wall_rack_sha=None,route_file=None,route_sha=None):
+         portrait_options_file=None,portrait_options_sha=None,staging_file=None,staging_sha=None,practical_file=None,practical_sha=None,bench_file=None,bench_sha=None,wall_rack_file=None,wall_rack_sha=None,route_file=None,route_sha=None,trim_file=None,trim_sha=None):
+    trim=trim_raw=None
+    from story_station_trim_plan import read_trim, SOURCE as TRIM_SOURCE, META as TRIM_META
+    if trim_file or trim_sha is not None:
+        if not (trim_file and trim_sha and detailed_environments):
+            raise ValueError("Kaplama için ayrıntılı mekân, plan ve ayrı onay izi gerekli.")
+        trim,trim_raw,_=read_trim(trim_file,review["locations"],expected,trim_sha)
     garden_raw = None
     if garden_file or garden_sha is not None:
         if not (garden_file and garden_sha and detailed_environments):
@@ -267,6 +273,10 @@ def _bake(raw,review,expected,output,executable,*, detailed_environments=False, 
             raise ValueError("Sahne ışığı için --ayrintili-mekan seçilmeli.")
         if detailed_environments:
             command.append("--ayrintili-mekan")
+        if trim_raw is not None:
+            trim_snapshot=Path(work)/TRIM_SOURCE
+            trim_snapshot.write_bytes(trim_raw)
+            command.extend(["--peron-kaplama-plani",str(trim_snapshot),"--peron-kaplama-onayi",trim_sha])
         if environment_lighting:
             command.extend(["--sahne-isigi", environment_lighting])
         if garden_raw is not None:
@@ -370,6 +380,10 @@ def _bake(raw,review,expected,output,executable,*, detailed_environments=False, 
         raise ValueError("Üretilen öykü kurgusu, onaylı oda sırasıyla eşleşmiyor.")
     if found_staging!=expected_staging:
         raise ValueError("Üretilen mizansen, onaylanan oda ve kaynak iziyle eşleşmiyor.")
+    found_trim={row["id"]:row[TRIM_META] for row in manifest.get("locations",[]) if TRIM_META in row}
+    expected_trim={trim["mekan"]:{"sha256":trim_sha,"plan":trim}} if trim else {}
+    if found_trim!=expected_trim or trim and read_bounded(target/TRIM_SOURCE)!=trim_raw:
+        raise ValueError("Üretilen kaplama onaylı oda veya kaynakla eşleşmiyor.")
     found_lamps={row["id"]:row["local_practical_light_plan"] for row in manifest.get("locations",[]) if "local_practical_light_plan" in row}
     expected_lamps={practical["mekan"]:{"sha256":practical_sha,"plan":practical}} if practical else {}
     if found_lamps!=expected_lamps:
@@ -411,6 +425,7 @@ def main():
     draft.add_argument("--plan", type=Path, required=True)
     review = commands.add_parser("goster", help="Doğrulanmış planı ve onay izini göster.")
     review.add_argument("--plan", type=Path, required=True)
+    review.add_argument("--peron-kaplama-plani",type=Path)
     review.add_argument("--bahce-plani", type=Path)
     review.add_argument("--hareket-plani", type=Path)
     review.add_argument("--kiyafet-plani",type=Path)
@@ -428,6 +443,8 @@ def main():
     build.add_argument("--onay", required=True)
     build.add_argument("--cikti", type=Path, required=True)
     build.add_argument("--blender", default="blender")
+    build.add_argument("--peron-kaplama-plani",type=Path)
+    build.add_argument("--peron-kaplama-onayi")
     build.add_argument("--bahce-plani", type=Path)
     build.add_argument("--bahce-onayi")
     build.add_argument("--hareket-plani", type=Path)
@@ -504,6 +521,11 @@ def main():
             if args.mizansen_plani:
                 from story_staging_plan import read_staging
                 staging_summary,_,staging_sha=read_staging(args.mizansen_plani,checked["locations"],checked["characters"])
+            if args.peron_kaplama_plani:
+                from story_station_trim_plan import read_trim, parts
+                trim,_,trim_sha=read_trim(args.peron_kaplama_plani,checked["locations"],digest(raw))
+                print(json.dumps(trim,ensure_ascii=False,indent=2))
+                print(f"Kaplama: {len(parts(trim))} ayrı parça; kaplama onay izi: {trim_sha}")
             lamp_summary=None
             if args.isik_plani:
                 from story_practical_light_plan import read_lights,placement
@@ -575,7 +597,7 @@ def main():
                  portrait_options_file=args.portre_secenekleri,portrait_options_sha=args.portre_secenek_onayi,
                  staging_file=args.mizansen_plani,staging_sha=args.mizansen_onayi,
                  practical_file=args.isik_plani,practical_sha=args.isik_onayi,bench_file=args.tezgah_plani,bench_sha=args.tezgah_onayi,wall_rack_file=args.duvar_rafi_plani,
-                 wall_rack_sha=args.duvar_rafi_onayi,route_file=args.gorev_rotasi_plani,route_sha=args.gorev_rotasi_onayi)
+                 wall_rack_sha=args.duvar_rafi_onayi,route_file=args.gorev_rotasi_plani,route_sha=args.gorev_rotasi_onayi,trim_file=args.peron_kaplama_plani,trim_sha=args.peron_kaplama_onayi)
             print("Onaylı 3B öykü paketi hazır.")
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Öykü işlemi tamamlanamadı: {error}\n")

@@ -475,10 +475,47 @@ func save_scene(node: Node, path: String) -> PackedScene:
     # ResourceSaver may not set the path on the resource passed to it.
     return ResourceLoader.load(path, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
 
+# Packed art remains editable; approved wall trim must survive import as four
+# original material values on its own MeshInstance3D, never a collider or script.
+func inspect_station_trim(root_node: Node3D, row: Dictionary) -> bool:
+    var reviewed: Dictionary = row.get("station_trim", {})
+    var expected: Dictionary = reviewed.get("parcalar", {})
+    var seen: Dictionary = {}
+    for child in all_nodes(root_node):
+        var extras: Dictionary = child.get_meta("extras", {})
+        if not extras.has("aura_station_trim_approval") and not extras.has("aura_station_trim_part"):
+            continue
+        var key: String = extras.get("aura_station_trim_part", "")
+        if not child is MeshInstance3D or not expected.has(key) or seen.has(key) or child.get_child_count()!=0:
+            return false
+        if extras.get("aura_station_trim_approval","")!=reviewed.get("sha256"):
+            return false
+        var expected_part: Dictionary = expected[key]
+        var position: Array = expected_part["konum"]
+        var wanted := Vector3(position[0],position[1],position[2])
+        if child.position.distance_to(wanted)>.0001 or child.mesh==null or child.mesh.get_surface_count()!=1:
+            return false
+        var material: Material = child.mesh.surface_get_material(0)
+        if not material is StandardMaterial3D or material.albedo_texture!=null:
+            return false
+        var color: Array = expected_part["renk"]
+        var pbr: Array = expected_part["pbr"]
+        # Godot exposes the glTF linear base color here as sRGB.
+        var rgb: Color = material.albedo_color.srgb_to_linear()
+        if Vector3(rgb.r,rgb.g,rgb.b).distance_to(Vector3(color[0],color[1],color[2]))>.001:
+            return false
+        if absf(material.roughness-pbr[0])>.001 or absf(material.metallic-pbr[1])>.001:
+            return false
+        seen[key]=true
+    return seen.size()==expected.size()
+
 func pack_location(row: Dictionary) -> bool:
     var node := load_glb(row)
     if node == null:
         return false
+    if not inspect_station_trim(node,row):
+        node.free()
+        return error("Onaylı peron kaplaması Godot içinde değişti: " + row["id"])
     var staged_view:=Staging.inspect(node,row)
     if staged_view.is_empty():
         node.free()

@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T21:16:25.216291+00:00",
-  "git_commit": "f0dcbf65d2cbe9665f547d9493fc652f62c76e4b",
+  "generated_at": "2026-12-09T21:53:52.439351+00:00",
+  "git_commit": "3008ea18d04e237a80c8b6e8eccaa7aee32809e0",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:9720de7f6535576413a87797d0e6e187f6b78da7c0e4b78e3b8e832441c24163",
-  "file_count": 1208,
+  "release_digest": "sha256:45b4a84a84ff4ef8d848dc6effaafb59e33d63864e4b0124e610826360398d52",
+  "file_count": 1212,
   "files": [
     {
       "path": ".gitattributes",
@@ -134,7 +134,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-story-project-packages.mjs",
-      "sha256": "ee3e207caf7559c28f2d2f39c4e30417a6b03607a069adb3e5b90ec58bde74e3"
+      "sha256": "63c99fe3a27f260f9de001c2065f55739007bcc747077585db8bd1f9d168e108"
     },
     {
       "path": "aura-ui/scripts/verify-story-role-proposal.mjs",
@@ -1038,7 +1038,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryProjectPassage.tsx",
-      "sha256": "5af01b09f66e1ca11ba487a8810fd96f940b90f3854340442beebeee319e67fd"
+      "sha256": "a2075d2b2ce42bd325312cbe9a87d5637c0158177d9f3494b24e888cdbba2301"
     },
     {
       "path": "aura-ui/src/components/LocalStoryProjectReview.tsx",
@@ -1079,6 +1079,10 @@
     {
       "path": "aura-ui/src/components/LocalStoryStaging.tsx",
       "sha256": "e24677e6339bff84bfa1bcffeed7cdd0be98d10b5100237bada0a4e62109edad"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryStationTrim.tsx",
+      "sha256": "e54a20a20c5240139b11a944bde31892433c806c5c5dbe7e71ad9c5bd73e376d"
     },
     {
       "path": "aura-ui/src/components/localStoryWallRack.css",
@@ -1913,6 +1917,10 @@
       "sha256": "ea5e1bb3971cfc7a27674de29a9ca331a530fe0352edb5729ba9d78f36626781"
     },
     {
+      "path": "aura-ui/src/spatial/storyStationTrim.ts",
+      "sha256": "f5a59ea84023b5c61cb8573f8f5a5ef6a288e7b1adb6a12be8332c31c8eb2ead"
+    },
+    {
       "path": "aura-ui/src/spatial/storyWallRackDraft.ts",
       "sha256": "450b210e4cbb591d60af87a71f03a961085d29641540e900320ac78a746c55f7"
     },
@@ -2246,7 +2254,7 @@
     },
     {
       "path": "core/scripts/build_story_game_assets_blender.py",
-      "sha256": "2113f72b64c42b47996742822d60f42c5d91a30b142865aba0b178e9c5cbcdf8"
+      "sha256": "25ba8855cd240d8bd0ce62ca4b957e20c21eb7642c418841466dde109ef06821"
     },
     {
       "path": "core/scripts/character_blink_craft.py",
@@ -2366,7 +2374,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "6beeb67b7a038252c8136ab7a3a583d150444dd3c37ad491c773c2d394d080e3"
+      "sha256": "b26a25670c801081413ce52f86add3d70f68eab46388ce6703833b726fcb2fb1"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2502,7 +2510,7 @@
     },
     {
       "path": "core/scripts/story_godot/build_scenes.gd",
-      "sha256": "651086d3feb971444e54a3819c3528fdc8e466db7beff11cbc930f38b6025be4"
+      "sha256": "b3fda640b049302371679bbb6e2f21e2714cee1b90df8aea6626a062a09b9f1a"
     },
     {
       "path": "core/scripts/story_godot/ear_pigment.gd",
@@ -2570,7 +2578,7 @@
     },
     {
       "path": "core/scripts/story_godot_export.py",
-      "sha256": "29940adc0e71c324face5ee64a167fbcef78d8b68f31427d8ce1a7b2ae126282"
+      "sha256": "7e22f771c249b50f5e88bb836c9437ba499411b14ef87cd6c2aaf458a7f8757d"
     },
     {
       "path": "core/scripts/story_hair_attachment_receipt.py",
@@ -2634,7 +2642,7 @@
     },
     {
       "path": "core/scripts/story_narrative_review.py",
-      "sha256": "6ba272cf718f9ad5f5ae7c9f4fcc49ee1f640b45234fb9ab5cf7375028455095"
+      "sha256": "5ba3ec4bb1e0fd272b466636907d7f31c6327e9184eda7d5ca15515327a60c86"
     },
     {
       "path": "core/scripts/story_observation_installation.py",
@@ -2863,6 +2871,14 @@
     {
       "path": "core/scripts/story_staging_plan.py",
       "sha256": "839f8b3a890394060e64568a7ad063941cdd344c48164eab4a9774299f65bcb2"
+    },
+    {
+      "path": "core/scripts/story_station_trim_blender.py",
+      "sha256": "882c449a12e4e6e8d73f2a7cc3a6015371e76a0a787cdd63798f6740ecf13913"
+    },
+    {
+      "path": "core/scripts/story_station_trim_plan.py",
+      "sha256": "3fa95340f6dfee560db8b5721e0acf90bf06a1a13d482d86aa631d78cb2fe382"
     },
     {
       "path": "core/scripts/story_wall_rack_blender.py",

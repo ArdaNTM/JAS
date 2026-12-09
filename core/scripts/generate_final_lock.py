@@ -83,6 +83,8 @@ REQUIRED_LOCAL_STORY_SOURCES = tuple(
         "story_observation_installation.py", "story_observation_installation_blender.py",
         "story_observation_installation_import.gd",
         "story_route_lighting.py", "story_route_lighting_blender.py", "story_route_lighting_import.gd",
+        "story_station_trim_blender.py",
+        "story_station_trim_plan.py",
         "story_project_connector_godot/review.gd", "story_project_connector_godot/review.tscn",
         "story_project_connector_godot/verify.gd",
         "story_level_blender.py", "story_level_plan.py", "story_level_review.py",

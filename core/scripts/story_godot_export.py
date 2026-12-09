@@ -175,6 +175,19 @@ def read_package(folder):
     require(type(groups["character"]) is list and 1 <= len(groups["character"]) <= CAST_PACKAGE_BUDGET
             and type(groups["location"]) is list and 1 <= len(groups["location"]) <= 4,
             "Öykü paketi başına 1–25 karakter ve en çok dört uyumlu mekân beklenir.")
+    from story_station_trim_plan import META as TRIM_META, SOURCE as TRIM_SOURCE, read_trim, carries as carries_trim, verify_geometry
+    require(all(type(row) is dict for row in groups["location"]),"Mekân kayıtları geçersiz.")
+    trims=[row for row in groups["location"] if TRIM_META in row]
+    trim=trim_sha=None
+    path=folder/TRIM_SOURCE
+    if trims:
+        require(len(trims)==1,"Sadece onaylı tek peron kaplanabilir.")
+        record=trims[0][TRIM_META]
+        require(type(record) is dict and set(record)=={"plan","sha256"} and type(record["sha256"]) is str and DIGEST.fullmatch(record["sha256"]),"Kaplama izi geçersiz.")
+        trim,_,trim_sha=read_trim(path,groups["location"],meta.get("brief_sha256"),record["sha256"])
+        require(record["plan"]==trim and trims[0].get("id")==trim["mekan"],"Kaplama kaynak ve mekânı farklı.")
+    else:
+        require(not path.exists() and not path.is_symlink(),"Kaplama için onaylı mekân kaydı gerekli.")
     expanded=len(groups["character"])>LEGACY_CAST_SIZE
     if expanded:
         require(meta.get("local_cast_profile")=="roster-25-v1","Geniş karakter paketi kaynak profili eksik.")
@@ -454,6 +467,15 @@ def read_package(folder):
                                     coordinate_match(node.get("translation"),portable_xyz(cast_anchor(i,len(cast),True))),
                                     "Geniş kadro başlangıç konumu düzenlenebilir yerleşimle eşleşmiyor.")
 
+                if trim is not None and asset_id==trim["mekan"]:
+                    from story_dialogue_glb import chunks
+                    try:
+                        _,trim_bin=chunks(raw)
+                        checked["station_trim"]=verify_geometry(doc,trim_bin,trim,trim_sha)
+                    except (ValueError,TypeError,KeyError,IndexError,struct.error) as error:
+                        fail("Kaplama doğrulanamadı: "+str(error))
+                else:
+                    require(not carries_trim(nodes),"Onaysız kaplama öğesi taşınamaz.")
                 from story_practical_light_plan import carries_lights,check_lights,placement,verify_lights
                 if "local_practical_light_plan" in row:
                     lamps=row["local_practical_light_plan"]
