@@ -1,15 +1,15 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { DrawerImageVisibility } from "./drawerImageVisibility";
 import {
-  STORY_ACTOR_DIMENSIONS, STORY_CAST_SIZE, STORY_CAST_TEXT_LIMITS, STORY_BRIEF_LIMIT,
+  STORY_ACTOR_DIMENSIONS, LEGACY_STORY_CAST_SIZE, parseStoryCastCount, STORY_CAST_TEXT_LIMITS, STORY_BRIEF_LIMIT,
   STORY_LAYOUTS, STORY_PALETTES, STORY_PROPS, castChanges, castRoomCounts, inspectStoryCast, makeCastReceipt,
   makeBriefReceipt, makeStoryBrief, readStoryCast, reviseCastActor, reviseCastRoom, type BriefReceipt, type CastActor, type CastReceipt, type CastRoom,
   type StoryCast,
 } from "../spatial/storyCastDraft";
-import { STORY_LIMIT } from "../spatial/storyCostumeDraft";
+import { STORY_CAST_BATCH, STORY_LIMIT } from "../spatial/storyCostumeDraft";
 import "./localStoryCastReview.css";
 
-const panelTitle = "On karakterli öykü taslağı";
+const panelTitle = "Öykü ve karakter kadrosu";
 const measures = Object.entries(STORY_ACTOR_DIMENSIONS) as [keyof typeof STORY_ACTOR_DIMENSIONS, typeof STORY_ACTOR_DIMENSIONS[keyof typeof STORY_ACTOR_DIMENSIONS]][];
 const length = STORY_CAST_TEXT_LIMITS;
 const num = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 });
@@ -23,7 +23,7 @@ export default function LocalStoryCastReview({ blocked = false }: { blocked?: bo
   useEffect(() => { if (!available) setOpen(false); }, [available]);
   return <section className="astral-card story-cast-card" aria-label={panelTitle}>
     <h3>{panelTitle}</h3>
-    <p>Türkçe kurgu başlangıcını hazırla. Yerel modelin önerdiği on karakteri ve mekânları Blender’dan önce düzenle.</p>
+    <p>Türkçe kurgu başlangıcını hazırla. Yerel modelin önerdiği kadroyu ve mekânları Blender’dan önce düzenle.</p>
     <button className="astral-pill" type="button" disabled={!available} aria-expanded={available && open}
       onClick={() => setOpen(value => !value)}>{open ? "Öykü taslağını kapat" : "Öykü taslağını aç"}</button>
     {available && open && <CastStudio />}
@@ -42,6 +42,7 @@ function saveLocal(name: string, data: Uint8Array<ArrayBuffer>, mime: string, pr
 
 function CastStudio() {
   const [brief, setBrief] = useState("");
+  const [countText, setCountText] = useState(String(LEGACY_STORY_CAST_SIZE));
   const [briefReceipt, setBriefReceipt] = useState<BriefReceipt | null>(null);
   const [briefNote, setBriefNote] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -61,6 +62,10 @@ function CastStudio() {
   let seed: ReturnType<typeof makeStoryBrief> | null = null;
   let seedError = "";
   try { seed = makeStoryBrief(brief); } catch (reason) { if (brief) seedError = describe(reason); }
+  let selectedCount: number | null = null;
+  let countError = "";
+  try { selectedCount = parseStoryCastCount(countText); } catch (reason) { countError = describe(reason); }
+  const mismatchedCast = Boolean(briefReceipt && draft && draft.original.characters.length !== briefReceipt.count);
   let validation = "";
   if (current) {
     try { inspectStoryCast(current); } catch (reason) { validation = describe(reason); }
@@ -88,11 +93,20 @@ function CastStudio() {
     invalidate();
     setDraft(old => old && { ...old, current: next });
   }
+  function retireBrief() {
+    if (briefUrl.current) URL.revokeObjectURL(briefUrl.current);
+    briefUrl.current = "";
+    briefRequest.current++;
+    setBriefReceipt(null);
+    setBriefNote("");
+    invalidate();
+  }
   async function reviewBrief() {
+    if (selectedCount === null) return;
     const ticket = ++briefRequest.current;
     setBriefNote("Başlangıç metninin izi hesaplanıyor…");
     try {
-      const prepared = await makeBriefReceipt(brief);
+      const prepared = await makeBriefReceipt(brief, selectedCount);
       if (ticket !== briefRequest.current) return;
       setBriefReceipt(prepared);
       setBriefNote("Metin hazır. Yerel model kendiliğinden açılmaz.");
@@ -110,20 +124,20 @@ function CastStudio() {
       setDraft({ current: next, original: next });
       setActorId(next.characters[0].id);
       setRoomId(next.locations[0].id);
-      setStatus("On karakter ve bağlı mekânlar açıldı. Kurgu doğruluğunu sen incele.");
+      setStatus(`${next.characters.length} karakter ve bağlı mekânlar açıldı. Kurgu doğruluğunu sen incele.`);
     } catch (reason) {
       if (ticket === request.current) setStatus(describe(reason));
     } finally { if (ticket === request.current) setBusy(false); }
   }
   async function review() {
-    if (!current) return;
+    if (!current || mismatchedCast) return;
     const ticket = invalidate("Düzenlenen planın izi hesaplanıyor…");
     setBusy(true);
     try {
       const next = await makeCastReceipt(current);
       if (ticket !== request.current) return;
       setReceipt(next);
-      setStatus("On karakterli plan incelemeye hazır. Blender başlatılmadı.");
+      setStatus(`${current.characters.length} karakterli plan incelemeye hazır. Blender başlatılmadı.`);
     } catch (reason) {
       if (ticket === request.current) setStatus(describe(reason));
     } finally { if (ticket === request.current) setBusy(false); }
@@ -137,19 +151,22 @@ function CastStudio() {
         <textarea rows={5} value={brief} maxLength={8192}
           placeholder="Kısa bir konu, korunacak isimler ve önemli mekânları yaz."
           onChange={event => {
-            if (briefUrl.current) URL.revokeObjectURL(briefUrl.current);
-            briefUrl.current = "";
-            briefRequest.current++;
-            setBriefReceipt(null);
-            setBriefNote("");
+            retireBrief();
             setBrief(event.currentTarget.value);
           }} />
       </label>
+      <label className="aura-stage-field">Bu paketteki karakter sayısı
+        <input type="text" inputMode="numeric" maxLength={3} value={countText}
+          aria-invalid={Boolean(countError)} aria-describedby="aura-cast-batch-note"
+          onChange={event => { retireBrief(); setCountText(event.currentTarget.value); }} />
+      </label>
+      <p id="aura-cast-batch-note">Yerel üretim bu pakette 1–{STORY_CAST_BATCH} karakter işler. Bu, bütün oyunun kadro sınırı değil.</p>
+      {countError && <p role="alert">{countError}</p>}
       <p className="story-cast-hint">Gerçek kişi bilgisi yerine özgün kurgu kullan. Bu alan kendi başına model çağırmaz.</p>
       <p>{seed ? Array.from(seed.text).length : 0} / {length.premise} karakter · {seed ? seed.bytes.byteLength : 0} / {STORY_BRIEF_LIMIT} bayt</p>
       {seedError && <p role="alert">{seedError}</p>}
       <div className="aura-stage-actions">
-        <button className="astral-pill" type="button" disabled={!seed} onClick={() => void reviewBrief()}>Başlangıç metninin izini hesapla</button>
+        <button className="astral-pill" type="button" disabled={!seed || selectedCount === null} onClick={() => void reviewBrief()}>Başlangıç metninin izini hesapla</button>
         <button className="astral-pill" type="button" disabled={!briefReceipt}
           onClick={() => briefReceipt && saveLocal("oyku-baslangici.txt", briefReceipt.bytes, "text/plain;charset=utf-8", briefUrl)}>Kurgu başlangıcını indir</button>
       </div>
@@ -158,19 +175,21 @@ function CastStudio() {
         <dl className="aura-stage-receipt"><dt>Kurgu başlangıcının izi (SHA-256)</dt>
           <dd><code data-cast="brief">{briefReceipt.sourceHash}</code></dd></dl>
         <p>Yerel öykü yardımcısına <code>--oyku</code> ile bu dosyayı,
-          <code> --on-karakter --kaynak-onayi</code> ile bu izi ver. Yerel modeli sen seçersin.</p>
+          <code data-cast="count-flag"> {briefReceipt.count === LEGACY_STORY_CAST_SIZE ? "--on-karakter" : `--karakter-sayisi ${briefReceipt.count}`}</code>
+          {", "}<code>--kaynak-onayi</code> ile bu izi ver. Yerel modeli sen seçersin.</p>
       </>}
     </fieldset>
     <fieldset>
       <legend>2. Yerel model taslağını aç</legend>
-      <label className="aura-stage-field">On karakterli JSON taslağı
+      <label className="aura-stage-field">Karakter kadrosu JSON taslağı
         <input type="file" accept=".json,application/json" onChange={event => {
           const selected = event.currentTarget.files?.[0];
           event.currentTarget.value = "";
           if (selected) void pick(selected);
         }} />
       </label>
-      <p>İki veya üç mekânı olan başka bir on karakterli öyküyü de açabilirsin. Öykü burada çalıştırılmaz.</p>
+      <p>Başka bir yerel öykü paketini de açabilirsin. Öykü burada çalıştırılmaz.</p>
+      {mismatchedCast && <p role="alert">İstenen {briefReceipt!.count} karakterle dosyadaki {draft!.original.characters.length} karakter eşleşmiyor. Doğru paketi aç veya yerel talebi yeniden incele.</p>}
       {briefReceipt && draft && <p data-cast="source-match">{draft.original.premise === briefReceipt.text
         ? "Dosyadaki ilk konu, bu panelde hazırladığın metinle aynı."
         : "Dosyadaki ilk konu, bu panelde hazırladığın metinden farklı. Karakterleri kabul etmeden önce kaynağı kontrol et."}</p>}
@@ -195,12 +214,12 @@ function CastStudio() {
       <div className="aura-stage-actions">
         <button className="astral-pill" type="button" disabled={busy || current === draft.original}
           onClick={() => edit(draft.original)}>Tüm taslağı ilk hâline döndür</button>
-        <button className="astral-pill" type="button" disabled={busy || !!validation} onClick={() => void review()}>Düzenlenen öyküyü incele</button>
+        <button className="astral-pill" type="button" disabled={busy || !!validation || mismatchedCast} onClick={() => void review()}>Düzenlenen öyküyü incele</button>
         <button className="astral-pill" type="button" disabled={!receipt}
-          onClick={() => receipt && saveLocal("oyku-on-karakter.json", receipt.bytes, "application/json", planUrl)}>İncelenen öyküyü indir</button>
+          onClick={() => receipt && saveLocal("oyku-karakter-kadrosu.json", receipt.bytes, "application/json", planUrl)}>İncelenen öyküyü indir</button>
       </div>
       {receipt && <div>
-        <dl className="aura-stage-receipt"><dt>On karakterli plan izi (SHA-256)</dt>
+        <dl className="aura-stage-receipt"><dt>Karakter kadrosu plan izi (SHA-256)</dt>
           <dd><code data-cast="sha">{receipt.projectHash}</code></dd></dl>
         <p>Bu indirilen dosyayı öykü üreticisinde <code>--plan</code> ile, yalnız kabul ettiğin bu izi
           <code> --onay</code> ile ver. İndirmek üretim onayı sayılmaz.</p>
@@ -226,7 +245,7 @@ function CastMap({ current, original, activeRoom, activeActor, onRoom, onActor }
   const changes = castChanges(current, original);
   return <section aria-label="Öykünün mekân ve karakter dağılımı" className="story-cast-map">
     <h4>Mekân ve karakter dağılımı</h4>
-    <p data-cast="counts">{current.characters.length} / {STORY_CAST_SIZE} karakter · {current.locations.length} mekân</p>
+    <p data-cast="counts">{current.characters.length} karakter · {current.locations.length} mekân</p>
     <p data-cast="changes">{changes.story ? "Öykü değişti" : "Öykü aynı"} · {changes.rooms.length} mekân ve {changes.actors.length} karakter düzenlendi.</p>
     <div className="story-cast-room-grid">{current.locations.map(room => {
       const count = counts.get(room.id) ?? 0;

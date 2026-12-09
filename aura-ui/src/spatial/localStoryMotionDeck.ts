@@ -1,3 +1,4 @@
+import { STORY_CAST_BATCH } from "./storyCostumeDraft.ts";
 const ID = /^[a-z][a-z0-9-]{0,31}(?![\s\S])/;
 const SHA = /^[a-f0-9]{64}(?![\s\S])/;
 export type MotionFrame = Readonly<{ tick: number; file: string; bytes: number; sha: string }>;
@@ -54,7 +55,7 @@ export async function inspectMotionDeck(assembly: ArrayBuffer, provenance: Array
   const original = decode(provenance,64000);
   if (await sha(provenance) !== deck.oyku_paketi_sha256 ||
       original.mode !== "parametric-game-blockout" || original.external_upload !== false || original.organic_generation !== false ||
-      !Array.isArray(original.characters)||original.characters.length>10) throw error();
+      !Array.isArray(original.characters)||original.characters.length>STORY_CAST_BATCH) throw error();
   const cast = original.characters.map(row);
   const owners = cast.filter(person=>person.id===deck.karakter);
   if (owners.length!==1 || owners[0].name!==deck.ad) throw error();

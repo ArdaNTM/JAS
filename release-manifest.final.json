@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T01:14:07.118152+00:00",
-  "git_commit": "258c2c72e8c03238b8adbfd6afe27befbccc6f32",
+  "generated_at": "2026-12-09T01:58:14.239960+00:00",
+  "git_commit": "8fd22dd14a8eaf5aacc976a6eb62dfe38e6e26b3",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:7b733bfd316140cc1b1db7bdba8574bd6560c782dbb55a79568fb3311b7769a2",
+  "release_digest": "sha256:0400988af4f420255861b487a0abddc637bce993def92ed81276285d45dd4248",
   "file_count": 977,
   "files": [
     {
@@ -214,7 +214,7 @@
     },
     {
       "path": "aura-ui/src/components/astral-appearance.css",
-      "sha256": "1eed576b391b01060aaad9521434a05cce8aba5d654f643363f0cc1aa3503bfa"
+      "sha256": "ac204ed185a51b951f84b5c6af143be453eeeeb3dddb28031adcdbc3967ae804"
     },
     {
       "path": "aura-ui/src/components/astral-calm-session.css",
@@ -346,7 +346,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralMotionDemo.tsx",
-      "sha256": "ea07f5ead90b2ad9512207e89f6cb8047142e1cbca8ddb963910eb453dff1df1"
+      "sha256": "106cedf6daaf5edfa75935d5f0efc109cdc12fe9c71bcb05cbd9a0ff47a78a60"
     },
     {
       "path": "aura-ui/src/components/astralPresence.ts",
@@ -730,7 +730,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryCastReview.tsx",
-      "sha256": "9eebbdc14bc30b4f233ff72289461fe19130d3968ac1087d520ed4a913fb69d9"
+      "sha256": "7d22098de7c9dd6a39b8249339975405bb718a408044124210e640217d9c993b"
     },
     {
       "path": "aura-ui/src/components/localStoryCostumeAuthoring.css",
@@ -802,7 +802,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryPackageReview.tsx",
-      "sha256": "8d594185ac3e430736f19e35e4a72e7d52ec67a43b19fcf7452ca3eab1f282af"
+      "sha256": "1628f214a4fc57cda3e3d7944ffeada7d91319971bb93a20ecf507305e2969e0"
     },
     {
       "path": "aura-ui/src/components/localStoryPortraitAuthoring.css",
@@ -906,7 +906,7 @@
     },
     {
       "path": "aura-ui/src/components/QuestPlayerEvidence.tsx",
-      "sha256": "28202f198856b87779a1f5a1ab0caf20b9899be84483d529374a414b33b5c9de"
+      "sha256": "610b2fd6f421a63e28d68b608d4d565f273c5a6acafee0076411997ab06ad01a"
     },
     {
       "path": "aura-ui/src/components/reliefWidthEdit.ts",
@@ -1330,7 +1330,7 @@
     },
     {
       "path": "aura-ui/src/spatial/localStoryMotionDeck.ts",
-      "sha256": "4b750371fc3d0441d82e6b1c05aa999ed536929f76f33a0606fb1b9c6981376d"
+      "sha256": "e9b13d5990e57a7ce3851f1f13b88f09c8d6bd39dd1e268b59ecd35c3bd0a12c"
     },
     {
       "path": "aura-ui/src/spatial/localStoryMotionEditorDocument.ts",
@@ -1338,7 +1338,7 @@
     },
     {
       "path": "aura-ui/src/spatial/localStoryPackage.ts",
-      "sha256": "50976d6f1d4b4e8f0ea0a325d53754dabe8cfa076dfd9c4d40d9154972b47db5"
+      "sha256": "8c397db0562379f384f6040ada8e188a2e6c99f64cd97f686a4a7811204789b8"
     },
     {
       "path": "aura-ui/src/spatial/offlineSceneHandSession.ts",
@@ -1390,7 +1390,7 @@
     },
     {
       "path": "aura-ui/src/spatial/questPlayerAsset.ts",
-      "sha256": "cd5da957ff961dd7ed283f1abd5d3b29b89acb8c9fc1721b3da721e4e05b6b4f"
+      "sha256": "998be474f89f917c0278e066de135b5649fe37f607d13260f30c8bea15e67bf2"
     },
     {
       "path": "aura-ui/src/spatial/sceneCameraOcr.ts",
@@ -1482,11 +1482,11 @@
     },
     {
       "path": "aura-ui/src/spatial/storyCastDraft.ts",
-      "sha256": "925de85baaad0c89c9b076b7152ba39dd6b574c265accfce44cf9edfadbdbe9f"
+      "sha256": "52edc2e7043d287eac56c70df657e816aba4da74e4b770f760749ee4abe57973"
     },
     {
       "path": "aura-ui/src/spatial/storyCostumeDraft.ts",
-      "sha256": "1b61b708c24bd2c0f65259cb4dde8474e7b5f90b2a50d9e542227d46bc93c895"
+      "sha256": "b55619ff7b401333debbb2848e364eac4975e8e7bb5bde42e8b3dda80682d1b9"
     },
     {
       "path": "aura-ui/src/spatial/storyDialogueDraft.ts",
@@ -1770,7 +1770,7 @@
     },
     {
       "path": "core/scripts/build_story_game_assets_blender.py",
-      "sha256": "e3882384a7fcedd9800e44ab53f574d0458ca91f9b36deabe71fa3f913f9a9dc"
+      "sha256": "2fde50a1a3e1792dfcb9e1cc268b60056555413db6e266a8c12dc868d17fd6d3"
     },
     {
       "path": "core/scripts/character_costume_blender.py",
@@ -2002,7 +2002,7 @@
     },
     {
       "path": "core/scripts/story_godot_export.py",
-      "sha256": "e9120df196217f89e8dcfb12e3885af55b87df16e52eb1f528520e4b222626a5"
+      "sha256": "95628db0bebc8ec892caf197471cd3c68065afb90bb6cb7d908cbc806b9b4d57"
     },
     {
       "path": "core/scripts/story_level_blender.py",
@@ -2058,11 +2058,11 @@
     },
     {
       "path": "core/scripts/story_narrative_ollama.py",
-      "sha256": "9bd29ee4cfceb2eda77ad17a10fa0017e51b3e177a9b9022481b887f72fdcec2"
+      "sha256": "820e93f92524a7dba13b3cd145a03d7b0f9df9a5b87275c9b2773abb1636f4fe"
     },
     {
       "path": "core/scripts/story_narrative_review.py",
-      "sha256": "93df0176f97a2ea4487ff645cc0f5426d6ae5f97aaef4b05b6484786790e20e3"
+      "sha256": "4597a38d5580ef5f9028caaadca0b57fedd68158ffee3ee6753fce01b884c8bb"
     },
     {
       "path": "core/scripts/story_portrait_options.py",
@@ -2078,15 +2078,15 @@
     },
     {
       "path": "core/scripts/story_practical_light_plan.py",
-      "sha256": "68ae747c3abb6c96d1ebe3e4b7ae45fd453c60ada93f4eaf88f43fb9e23191df"
+      "sha256": "637cfc2c4612363ac361062b9eaa0a69e5c04737241057a1fbe595d35f959525"
     },
     {
       "path": "core/scripts/story_quest_route_blender.py",
-      "sha256": "1734dfb6e3031a872a6f83ad5d31667ef5a5cc110cec1f4ae790caa99f5b1eab"
+      "sha256": "4d49d67e6878226ab27b4f9609ffb4f5de9a8ad3477ea2e864b593e8ffd24ad6"
     },
     {
       "path": "core/scripts/story_quest_route_plan.py",
-      "sha256": "2d8447f28b501d9af2c973b0e18e1ec3277c968da9ff319e2da1be63927c1bf6"
+      "sha256": "5fd56a70f450908d18fbec41e4ed523e83f2c503719b6ce2c0d609da5e8acbe4"
     },
     {
       "path": "core/scripts/story_staging_blender.py",
@@ -3530,7 +3530,7 @@
     },
     {
       "path": "core/src/aura_core/runtime/adapter.py",
-      "sha256": "90a7abaf3329ef0f53abcf3b8f8ccf7bef090ad39a7a0b0bc24a5c1d0cf820bf"
+      "sha256": "7df68ae968ab29f7d77afd56cbafd83aca858f52743f105ea42631cab8b39f1d"
     },
     {
       "path": "core/src/aura_core/runtime/backend.py",

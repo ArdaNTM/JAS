@@ -12,7 +12,8 @@ import sys
 import tempfile
 import unicodedata
 
-from build_story_game_assets_blender import parse_story
+from build_story_game_assets_blender import (CAST_PACKAGE_BUDGET, STORY_LOCATION_BUDGET, LEGACY_CAST_SIZE,
+    STORY_PLAN_BYTES, APPROVED_CAST_SOURCE, parse_story, require_story_roster)
 
 LAYOUT = {"giriş": "entry", "atölye": "workshop", "çatı": "roof"}
 PROP = dict(zip(
@@ -59,14 +60,14 @@ def numbered_fields(block, required):
 
 def read_bounded(path):
     with path.open("rb") as reader:
-        raw = reader.read(32769)
-    if not 1 <= len(raw) <= 32768:
+        raw = reader.read(STORY_PLAN_BYTES+1)
+    if not 1 <= len(raw) <= STORY_PLAN_BYTES:
         raise ValueError("Dosya boş veya 32 KiB sınırını aşıyor.")
     return raw
 
 
 def compile_narrative(raw):
-    if not 1 <= len(raw) <= 32768:
+    if not 1 <= len(raw) <= STORY_PLAN_BYTES:
         raise ValueError("Öykü boş veya 32 KiB sınırını aşıyor.")
     lines = raw.decode("utf-8-sig").replace("\r\n", "\n").split("\n")
     blocks = []
@@ -79,8 +80,8 @@ def compile_narrative(raw):
             current = []
     if current:
         blocks.append(current)
-    if not 3 <= len(blocks) <= 14:
-        raise ValueError("Öykü, 1–3 mekân ve 1–10 karakter bölümünü boş satırla ayır.")
+    if not 3 <= len(blocks) <= 1+STORY_LOCATION_BUDGET+CAST_PACKAGE_BUDGET:
+        raise ValueError(f"Öykü, 1–{STORY_LOCATION_BUDGET} mekân ve paket başına 1–{CAST_PACKAGE_BUDGET} karakter bölümünü boş satırla ayır.")
     story = numbered_fields(blocks[0], ("Öykü", "Konu"))
     plan = {"title": story["Öykü"], "premise": story["Konu"], "locations": [], "characters": []}
     by_label = {}
@@ -120,15 +121,31 @@ def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def bake(plan_file, expected, output, executable, *, detailed_environments=False, environment_lighting=None,
+def bake(plan_file,expected,output,executable,**options):
+    raw=read_bounded(plan_file)
+    review=parse_story(raw)
+    if not re.fullmatch(r"[0-9a-f]{64}",expected) or digest(raw)!=expected:
+        raise ValueError("Onay izi dosyayla eşleşmiyor. Son değişiklikleri gösterip tekrar onayla.")
+    if len(review["characters"])<=LEGACY_CAST_SIZE:
+        return _bake(raw,review,expected,output,executable,**options)
+    target=output.absolute()
+    if target.exists() or target.is_symlink() or not target.parent.is_dir():
+        raise ValueError("Üst klasör bulunmalı; çıktı klasörü henüz oluşturulmamış olmalı.")
+    from story_godot_export import read_package
+    with tempfile.TemporaryDirectory(prefix=".aura-oyku-kadro-",dir=target.parent) as temp:
+        prepared=Path(temp)/"paket"
+        _bake(raw,review,expected,prepared,executable,**options)
+        read_package(prepared)
+        if target.exists() or target.is_symlink():
+            raise ValueError("Mevcut çıktı klasörünün üzerine yazılmaz.")
+        prepared.rename(target)
+
+
+def _bake(raw,review,expected,output,executable,*, detailed_environments=False, environment_lighting=None,
          garden_file=None, garden_sha=None, motion_file=None, motion_sha=None,
          costume_file=None,costume_sha=None,portrait_file=None,portrait_sha=None,
          dialogue_file=None,dialogue_sha=None,iris_actors=(),gaze_actors=(),brow_actors=(),lid_actors=(),
          portrait_options_file=None,portrait_options_sha=None,staging_file=None,staging_sha=None,practical_file=None,practical_sha=None,bench_file=None,bench_sha=None,wall_rack_file=None,wall_rack_sha=None,route_file=None,route_sha=None):
-    raw = read_bounded(plan_file)
-    review = parse_story(raw)
-    if not re.fullmatch(r"[0-9a-f]{64}", expected) or digest(raw) != expected:
-        raise ValueError("Onay izi dosyayla eşleşmiyor. Son değişiklikleri gösterip tekrar onayla.")
     garden_raw = None
     if garden_file or garden_sha is not None:
         if not (garden_file and garden_sha and detailed_environments):
@@ -196,7 +213,7 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
         practical,practical_raw,_=read_lights(practical_file,review["locations"],approved_sha=practical_sha)
         cast=[a for a in review["characters"] if a["location"]==practical["mekan"]]
         local_stage=next((room for room in staged_rooms(staging) if room["mekan"]==practical["mekan"]),None)
-        placement(practical,cast,local_stage)
+        placement(practical,cast,local_stage,expanded=len(review["characters"])>LEGACY_CAST_SIZE)
     bench=bench_raw=None
     if bench_file or bench_sha is not None:
         if not (bench_file and bench_sha):
@@ -225,6 +242,8 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
     script = Path(__file__).with_name("build_story_game_assets_blender.py").resolve()
     # Read once, validate once, and hand the very same reviewed bytes to Blender.
     # A subsequent write to the original draft cannot change this bake input.
+    from story_quest_route_plan import check_route_positions
+    check_route_positions(route,review["characters"],staging,expanded=len(review["characters"])>LEGACY_CAST_SIZE)
     with tempfile.TemporaryDirectory(prefix="aura-oyku-") as work:
         snapshot = Path(work) / "onayli.json"
         snapshot.write_bytes(raw)
@@ -285,6 +304,10 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
     manifest = json.loads((target / "manifest.json").read_bytes())
     if manifest["brief_sha256"] != expected:
         raise ValueError("Çıktının kaynak izi onaylanan planla eşleşmiyor.")
+    if len(review["characters"])>LEGACY_CAST_SIZE:
+        require_story_roster(review, manifest)
+        if manifest.get("local_cast_profile")!="roster-25-v1" or read_bounded(target/APPROVED_CAST_SOURCE)!=raw:
+            raise ValueError("Geniş karakter listesinin onaylanan kaynak dosyası korunmadı.")
     if garden_raw is not None and [row.get("local_garden_plan",{}).get("sha256") for row in manifest["locations"]
                                   if "local_garden_plan" in row] != [garden_sha]:
         raise ValueError("Üretilen bahçenin kaynak izi onaylanan planla eşleşmiyor.")
@@ -448,7 +471,7 @@ def main():
                 lamp_summary,_,lamp_sha=read_lights(args.isik_plani,checked["locations"])
                 cast=[a for a in checked["characters"] if a["location"]==lamp_summary["mekan"]]
                 local_stage=next((room for room in staged_rooms(staging_summary) if room["mekan"]==lamp_summary["mekan"]),None)
-                placement(lamp_summary,cast,local_stage)
+                placement(lamp_summary,cast,local_stage,expanded=len(checked["characters"])>LEGACY_CAST_SIZE)
             bench_summary=None
             if args.tezgah_plani:
                 from story_bench_plan import read_bench,accept_lamp_clearance

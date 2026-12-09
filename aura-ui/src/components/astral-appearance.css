@@ -43,7 +43,19 @@
 .crest-appearance-heading { top:-1px; border-bottom:1px solid #456677; }
 .crest-appearance-heading h2 { margin:0; font-size:15px; }
 .crest-profile-actions { bottom:-1px; border-top:1px solid #456677; justify-content:flex-end; }
-.crest-profile-actions [aria-disabled=true] { color:#bcd3de; cursor:default; }
+/* Availability needs a shape cue too; a disabled action is focusable so it
+   can be understood without losing the workshop's keyboard position. */
+#root .astral-dashboard .crest-appearance :is(.crest-profile-actions,.crest-motion-demo-controls) .astral-pill[aria-disabled=true] {
+  color:#bcd3de; border-style:dashed; cursor:default;
+}
+#root .astral-dashboard .crest-appearance :is(.crest-profile-actions,.crest-motion-demo-controls) .astral-pill[aria-disabled=true]:hover {
+  box-shadow:none; border-color:#536a7b;
+}
+/* Ink and fill change together; animating the fill alone would make the
+   newly dark label briefly unreadable against its old dark background. */
+#root .astral-dashboard .crest-profile-actions .crest-profile-apply {
+  transition-property:border-color,box-shadow;
+}
 #root .astral-dashboard .crest-profile-apply:not([aria-disabled=true]) {
   color:#04111b; background:#a1e5ef; border-color:#c8f4fc;
 }
@@ -97,6 +109,18 @@
   .crest-appearance-help,.astral-nucleus .crest-profile-option small,.crest-profile-applied,
   .crest-preview-description > span,.crest-preview-signal { color:CanvasText; }
   .astral-core .crest-label { color:CanvasText; background:Canvas; border-color:CanvasText; }
+  #root .astral-dashboard .crest-appearance :is(.crest-profile-actions,.crest-motion-demo-controls) .astral-pill[aria-disabled=true] {
+    forced-color-adjust:none; color:GrayText; background:ButtonFace; border-color:GrayText;
+  }
+  #root .astral-dashboard .crest-appearance :is(.crest-profile-actions,.crest-motion-demo-controls) .astral-pill[aria-disabled=true]:hover {
+    border-color:GrayText;
+  }
+  #root .astral-dashboard .crest-profile-apply[aria-disabled=false] {
+    forced-color-adjust:none; color:ButtonText; background:ButtonFace; border-color:ButtonText;
+  }
+  #root .astral-dashboard .crest-appearance :is(.crest-profile-actions,.crest-motion-demo-controls) .astral-pill:focus-visible {
+    outline-color:Highlight;
+  }
 }
 /* A single assistive confirmation without adding permanent home-screen text. */
 .crest-appearance-notice {

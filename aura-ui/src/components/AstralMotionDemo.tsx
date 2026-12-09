@@ -132,9 +132,13 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
   }, [profile, blockAutoplay, cancel, stop]);
 
   function stepBy(direction: -1 | 1) {
+    const next = limitStep(index + direction);
+    // Keep an unavailable boundary focusable but truly inert. In particular
+    // Enter or a touch on "Önceki" may not cancel an active first step.
+    if (next === index) return;
     stop();
     setComplete(false);
-    setIndex(value => limitStep(value + direction));
+    setIndex(next);
   }
 
   function play() {

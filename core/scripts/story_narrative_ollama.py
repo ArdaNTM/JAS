@@ -11,7 +11,8 @@ from pathlib import Path
 import re
 import unicodedata
 
-from build_story_game_assets_blender import LAYOUTS, PALETTES, PROPS, parse_story, strict_pairs
+from build_story_game_assets_blender import (CAST_PACKAGE_BUDGET, LEGACY_CAST_SIZE, STORY_PLAN_BYTES,
+    LAYOUTS, PALETTES, PROPS, parse_story, strict_pairs)
 
 INPUT_LIMIT = 8192
 RESPONSE_LIMIT = 131072
@@ -47,37 +48,38 @@ def intent_text(value):
     return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
 
 
-def expansion_source(raw, narrative, approved):
+def expansion_source(raw, narrative, approved, count=LEGACY_CAST_SIZE):
     # A preserved premise must fit the shared native story contract. Never
     # truncate, summarize or invent the owner's motivating event.
     canonical = " ".join(narrative.split())
     if not 1 <= len(canonical) <= 480:
-        raise ValueError("On kişilik kurmaca için kaynak, boşluklar düzenlendikten sonra en çok 480 karakter olmalı.")
+        raise ValueError(f"{count} kişilik kurmaca için kaynak, boşluklar düzenlendikten sonra en çok 480 karakter olmalı.")
     digest = hashlib.sha256(raw).hexdigest()
     if type(approved) is not str or not RAW_SHA.fullmatch(approved) or not hmac.compare_digest(digest, approved):
         raise ValueError("Kurmaca kaynak onay izi dosyayla eşleşmiyor. Öykü gönderilmedi.")
     return canonical
 
 
-def expansion_schema(premise):
+def expansion_schema(premise, count=LEGACY_CAST_SIZE):
     result = copy.deepcopy(SCHEMA)
     fields = result["properties"]
     fields["premise"] = {"type": "string", "enum": [premise]}
-    fields["characters"]["minItems"] = 10
-    fields["locations"]["minItems"] = 2
+    fields["characters"]["minItems"] = fields["characters"]["maxItems"] = count
+    fields["locations"]["minItems"] = min(2,count)
+    fields["locations"]["maxItems"] = min(3,count)
     return result
 
 
-def verify_expanded(plan, canonical):
+def verify_expanded(plan, canonical, count=LEGACY_CAST_SIZE):
     characters, locations = plan["characters"], plan["locations"]
     if plan["premise"] != canonical:
         raise ValueError("Model, onaylanan kaynak öncülünü değiştirdi; taslak oluşturulmadı.")
-    if len(characters) != 10 or not 2 <= len(locations) <= 3:
-        raise ValueError("Kurmaca taslak tam 10 karakter ve 2–3 bağlı mekân içermeli; dosya oluşturulmadı.")
+    if len(characters) != count or not min(2,count) <= len(locations) <= min(3,count):
+        raise ValueError(f"Kurmaca taslak tam {count} karakter ve uygun sayıda bağlı mekân içermeli; dosya oluşturulmadı.")
     names = {intent_text(row["name"]) for row in characters}
     motives = {intent_text(row["goal"]) for row in characters}
     places = {intent_text(row["label"]) for row in locations}
-    if len(names) != 10 or len(motives) != 10 or len(places) != len(locations):
+    if len(names) != count or len(motives) != count or len(places) != len(locations):
         raise ValueError("Karakter adları, amaçları ve mekân adları birbirinden farklı olmalı; dosya oluşturulmadı.")
     for value in [plan["title"],*(r[k] for r in characters for k in ("name","role","goal")),
                   *(r[k] for r in locations for k in ("label","hook"))]:
@@ -112,7 +114,7 @@ SCHEMA = object_schema(
     characters=array(object_schema(
         id=KEY, name=length(52), role=length(74), location=KEY, goal=length(180),
         prop=options(PROPS), palette=options(PALETTES), height=number(.8, 2.4),
-        shoulders=number(.18, .33), arms=number(.26, .42)), 10),
+        shoulders=number(.18, .33), arms=number(.26, .42)), LEGACY_CAST_SIZE),
     locations=array(object_schema(id=KEY, label=length(80), kind=options(LAYOUTS), hook=length(260)), 3),
 )
 
@@ -153,17 +155,29 @@ def valid_story(raw):
     return narrative
 
 
-def draft(raw, model, port, *, expand=False, approved=None):
+def draft(raw, model, port, *, expand=False, count=None, approved=None):
     if not MODEL_NAME.fullmatch(model) or REMOTE_MARKER.search(model):
         raise ValueError("Kurulu yerel modeli ad:etiket olarak yaz; uzak model seçilemez.")
     if not 1 <= port <= 65535:
         raise ValueError("Ollama yerel bağlantı noktası geçersiz.")
     narrative = valid_story(raw)
-    if approved is not None and not expand:
-        raise ValueError("--kaynak-onayi yalnız --on-karakter ile kullanılır.")
-    canonical = expansion_source(raw,narrative,approved) if expand else narrative
-    schema = expansion_schema(canonical) if expand else SCHEMA
+    if expand and count is not None:
+        raise ValueError("--on-karakter ile --karakter-sayisi birlikte kullanılamaz.")
+    if count is not None and (type(count) is not int or not 1<=count<=CAST_PACKAGE_BUDGET):
+        raise ValueError(f"Yerel taslak paketi başına 1–{CAST_PACKAGE_BUDGET} karakter seçilebilir.")
+    requested = LEGACY_CAST_SIZE if expand else count
+    if approved is not None and requested is None:
+        raise ValueError("--kaynak-onayi yalnız --on-karakter veya --karakter-sayisi ile kullanılır.")
+    canonical = expansion_source(raw,narrative,approved,requested) if requested is not None else narrative
+    schema = expansion_schema(canonical,requested) if requested is not None else SCHEMA
     system = EXPANSION_SYSTEM if expand else MODEL_SYSTEM
+    if count is not None:
+        system = EXPANSION_SYSTEM.replace("tam on farklı",f"tam {count} farklı").replace(
+            "İki veya üç özgün, birbirine olayla bağlı mekân kullan.",
+            f"{min(2,count)} ile {min(3,count)} arasında özgün, olayla bağlı mekân kullan.")
+    options = {"temperature": 0, "num_ctx": 12288, "num_predict": 4200}
+    if requested is not None and requested>LEGACY_CAST_SIZE:
+        options.update(num_ctx=16384,num_predict=9600)
     status = request(port, "/api/status")
     if type(status.get("cloud")) is not dict or status["cloud"].get("disabled") is not True:
         raise ValueError("Ollama bulut özellikleri kapalı değil veya doğrulanamadı. Öykü gönderilmedi.")
@@ -174,7 +188,7 @@ def draft(raw, model, port, *, expand=False, approved=None):
         "model": model, "stream": False, "think": False, "format": schema,
         "messages": [{"role": "system", "content": system},
                      {"role": "user", "content": canonical}],
-        "options": {"temperature": 0, "num_ctx": 12288, "num_predict": 4200},
+        "options": options,
     }, timeout=180)
     message = result.get("message")
     if (result.get("model") != model or result.get("done") is not True
@@ -186,9 +200,16 @@ def draft(raw, model, port, *, expand=False, approved=None):
         plan = parse_story(message["content"].encode())
     except (ValueError, KeyError, TypeError, RecursionError, OverflowError):
         raise ValueError("Model yanıtı geçerli bir öykü planı değil; dosya oluşturulmadı.") from None
-    if expand:
-        verify_expanded(plan,canonical)
-    return (json.dumps(plan, ensure_ascii=False, indent=2) + "\n").encode()
+    if requested is not None:
+        verify_expanded(plan,canonical,requested)
+    elif len(plan["characters"])>LEGACY_CAST_SIZE:
+        raise ValueError("Model, onaylanmamış ek karakterler önerdi; taslak oluşturulmadı.")
+    output=(json.dumps(plan,ensure_ascii=False,indent=2)+"\n").encode()
+    if len(output)>STORY_PLAN_BYTES:
+        output=(json.dumps(plan,ensure_ascii=False,separators=(",",":"))+"\n").encode()
+    if len(output)>STORY_PLAN_BYTES:
+        raise ValueError("Kurmaca taslak 32 KiB üretim bütçesini aşıyor; liste kısaltılmadı.")
+    return output
 
 
 def main():
@@ -197,20 +218,22 @@ def main():
     parser.add_argument("--plan", required=True, type=Path)
     parser.add_argument("--model", required=True)
     parser.add_argument("--port", type=int, default=11434, help="Ollama'nın 127.0.0.1 bağlantı noktası")
-    parser.add_argument("--on-karakter", action="store_true", help="Onaylı kısa kurmaca öncülünü tam on karaktere genişletir.")
-    parser.add_argument("--kaynak-onayi", help="On karakter modu için kaynak dosyanın tam SHA-256 onay izi.")
+    count_mode=parser.add_mutually_exclusive_group()
+    count_mode.add_argument("--on-karakter", action="store_true", help="Onaylı kısa kurmaca öncülünü tam on karaktere genişletir.")
+    count_mode.add_argument("--karakter-sayisi", type=int, help="İncelenecek yerel taslakta istenen kesin karakter sayısı (paket başına 1–25).")
+    parser.add_argument("--kaynak-onayi", help="Kurmaca genişletme modu için kaynak dosyanın tam SHA-256 onay izi.")
     args = parser.parse_args()
     try:
         if args.plan.exists() or args.plan.is_symlink() or not args.plan.parent.is_dir():
             raise ValueError("Üst klasör bulunmalı ve taslak dosyası henüz oluşturulmamış olmalı.")
         with args.oyku.open("rb") as source:
             raw = source.read(INPUT_LIMIT + 1)
-        output = draft(raw, args.model, args.port, expand=args.on_karakter, approved=args.kaynak_onayi)
+        output = draft(raw, args.model, args.port, expand=args.on_karakter, count=args.karakter_sayisi, approved=args.kaynak_onayi)
         with args.plan.open("xb") as writer:
             writer.write(output)
     except (ValueError, OSError) as exc:
         parser.exit(1, f"Öykü taslağı oluşturulamadı: {exc}\n")
-    if args.on_karakter:
+    if args.on_karakter or args.karakter_sayisi is not None:
         print(f"Kurmaca kaynak onay izi: {hashlib.sha256(raw).hexdigest()}")
         print(f"Kurmaca taslak onay izi: {hashlib.sha256(output).hexdigest()}")
     print("Yerel model taslak oluşturdu; 3B üretim yapılmadı. Önce planı incele ve onayla.")

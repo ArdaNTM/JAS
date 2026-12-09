@@ -5,6 +5,7 @@ export const FIGURES = {
 } as const;
 export const FINISHES = {"kanvas":"Kanvas","kece":"Keçe","mumlu-kumas":"Mumlu kumaş"} as const;
 export const STITCHES = {"yalin":"Yalın","cift-dikis":"Çift dikiş","baklava":"Baklava dikişi"} as const;
+export const STORY_CAST_BATCH = 25;
 export const STORY_LIMIT=32_768, PLAN_LIMIT=12_288;
 export type Costume = Readonly<{
   karakter: string; kiyafet: keyof typeof FIGURES; kumas: keyof typeof FINISHES;
@@ -60,7 +61,7 @@ const defaultColors:Readonly<Record<Costume["kiyafet"], readonly [string,string]
 export function readCostumeStory(bytes:ArrayBuffer):CostumeStory {
   const data=decode(bytes,STORY_LIMIT);
   if(!text(data.title,100)||!Array.isArray(data.locations)||!data.locations.length||data.locations.length>3||
-      !Array.isArray(data.characters)||!data.characters.length||data.characters.length>10) throw schema();
+      !Array.isArray(data.characters)||!data.characters.length||data.characters.length>STORY_CAST_BATCH) throw schema();
   const sites=new Map<string,{name:string; cut: Costume["kiyafet"]}>();
   for(const row of data.locations.map(obj)) {
     if(!id(row.id)||typeof row.kind!=="string"||!Object.hasOwn(defaultCuts,row.kind)||!text(row.label,100)||sites.has(row.id)) throw schema();
@@ -83,7 +84,7 @@ export function contrast(a:string,b:string) {
 }
 export function validateCostumes(payload:unknown,story:CostumeStory) {
   const doc=obj(payload);
-  if(!exact(doc,["surum","kiyafetler"])||doc.surum!==1||!Array.isArray(doc.kiyafetler)||!doc.kiyafetler.length||doc.kiyafetler.length>10) throw schema();
+  if(!exact(doc,["surum","kiyafetler"])||doc.surum!==1||!Array.isArray(doc.kiyafetler)||!doc.kiyafetler.length||doc.kiyafetler.length>STORY_CAST_BATCH) throw schema();
   const people=new Set(story.cast.map(actor=>actor.id)), seen=new Set<string>();
   const list=doc.kiyafetler.map((value:unknown): Costume=>{
     const part=obj(value);
