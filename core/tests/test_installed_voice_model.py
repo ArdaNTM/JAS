@@ -16,7 +16,7 @@ from aura_core.application.full_duplex_session import FullDuplexSessionManager
 from aura_core.application.installed_voice_model import InstalledVoiceModel
 from aura_core.config.backend import BackendConfig
 from aura_core.config.runtime import RuntimeConfig
-from test_live_voice_warmup import _serve
+from test_live_voice_warmup import _serve, confirmed_quiet_packet, QuietSyntheticRecognizer
 
 _ALTERNATE = "deneme-turkce:0.6b"
 _DEFAULT = "varsayilan-yazili:latest"
@@ -138,11 +138,6 @@ class LocalStockProtocol:
         return StreamingResponse(chunks(), media_type="application/x-ndjson")
 
 
-class IdleRecognizer:
-    async def consume_pcm(self, *args, **kwargs):
-        raise AssertionError("This test does not use a microphone")
-
-
 async def core_client(stack, service, *, transport=None):
     provider = await stack.enter_async_context(_serve(service.api))
     app = create_api(RuntimeConfig(runtime="ollama", model=_DEFAULT),
@@ -150,7 +145,7 @@ async def core_client(stack, service, *, transport=None):
     app.state.http_bearer_token = _HEADER["Authorization"].split()[-1]
     app.state.http_principal_id = "local_owner"
     app.state.speech_session_manager = FullDuplexSessionManager(
-        recognizer=IdleRecognizer(), synthesizer=object(), player=object(),
+        recognizer=QuietSyntheticRecognizer(), synthesizer=object(), player=object(),
     )
     app.include_router(speech_api.router)
     endpoint = await stack.enter_async_context(_serve(app))
@@ -193,6 +188,8 @@ def test_verified_voice_uses_a_dedicated_model_and_never_switches_a_written_turn
             assert created.json() == {"session_id": "owner-acoustic", "state": "listening",
                                       "acoustic_chat": True, "acoustic_start_ready": 1, "pcm_batch_max": 3}
             assert _ALTERNATE not in created.text and _DIGEST not in created.text
+            assert service.hit == [("catalog",)]
+            assert (await confirmed_quiet_packet(client, "owner-acoustic")).status_code == 200
             await asyncio.wait_for(service.prewarmed.wait(), 1)
             assert service.hit == [("catalog",), ("catalog",), ("chat", _ALTERNATE, [], None)]
             assert service.connections[0][1] != service.connections[1][1] == service.connections[2][1]
@@ -573,6 +570,7 @@ def test_only_entered_empty_warm_post_holds_the_fresh_voice_turn(monkeypatch, ph
                 "session_id": "explicit-acoustic", "acoustic_chat": True, "confirmed": True,
             })
             assert created.status_code == 200 and created.json()["acoustic_start_ready"] == 1
+            assert (await confirmed_quiet_packet(client, "explicit-acoustic")).status_code == 200
             reply = None
             try:
                 if read_only_phase:

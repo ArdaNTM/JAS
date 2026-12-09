@@ -36,6 +36,7 @@ const subscribeVisibility = (listener: () => void) => {
 };
 const isHidden = () => document.hidden;
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+const SYSTEM_COLORS = "(forced-colors: active)";
 const useClientLayoutEffect = typeof document === "undefined" ? useEffect : useLayoutEffect;
 const clamp = (n: number) => Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
 
@@ -241,6 +242,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
   const repaintForState = useRef<() => void>(() => {});
   const calmSetting = useSyncExternalStore(astralCalmSession.subscribe, astralCalmSession.snapshot, () => "system" as const);
   const [osReducesMotion, setOsReducesMotion] = useState(() => typeof window !== "undefined" && window.matchMedia(REDUCED_MOTION).matches);
+  const [systemColors, setSystemColors] = useState(() => typeof window !== "undefined" && window.matchMedia(SYSTEM_COLORS).matches);
   const calm = wantsStaticAstralCore(calmSetting, osReducesMotion);
   const effectiveMotion = resolveAstralMotion(motion, osReducesMotion, calm);
   const input = useRef({ amplitude, presence, shape, appearance, motion: effectiveMotion });
@@ -249,10 +251,18 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
   useEffect(() => { invalidateFrame.current(); }, [shape, appearance]);
   useEffect(() => {
     const preference = window.matchMedia(REDUCED_MOTION);
-    const sync = () => setOsReducesMotion(preference.matches);
+    const colors = window.matchMedia(SYSTEM_COLORS);
+    const sync = () => {
+      setOsReducesMotion(preference.matches);
+      setSystemColors(colors.matches);
+    };
     sync();
     preference.addEventListener("change", sync);
-    return () => preference.removeEventListener("change", sync);
+    colors.addEventListener("change", sync);
+    return () => {
+      preference.removeEventListener("change", sync);
+      colors.removeEventListener("change", sync);
+    };
   }, []);
   useEffect(() => {
     const element = canvas.current;
@@ -262,7 +272,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     // The raster gate belongs to the renderer, not to a deferred React commit.
     host.dataset.crestCanvasReady = "false";
     const reduced = window.matchMedia(REDUCED_MOTION);
-    const forcedColors = window.matchMedia("(forced-colors: active)");
+    const forcedColors = window.matchMedia(SYSTEM_COLORS);
     const liveBands = createAstralLiveBands();
     let bandExpiry: number | undefined;
     let layoutVisible = true;
@@ -475,7 +485,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
         {!docked && <p className="crest-appearance-notice" role="status">{appearanceNotice}</p>}
         {!docked && <div className="crest-links" ref={disclosure} id={linksID} hidden={!linksOpen} role="group" aria-label={surface === "guide" ? "Amblem rehberi" : surface === "appearance" ? "Amblem görünümü ayarları" : "AURA kısayolları"}>
           {surface === "guide" ? <AstralSignalGuide current={presence.mode} detail={presence.detail} onBack={() => returnToLinks("guide")} backRef={focusBackButton} />
-          : surface === "appearance" ? <AstralAppearancePanel selected={appearance} shape={shape} motion={motion} systemReduced={osReducesMotion} sessionFixed={calm} onApply={applyAppearance} onBack={() => returnToLinks("appearance")} backRef={focusBackButton} />
+          : surface === "appearance" ? <AstralAppearancePanel selected={appearance} shape={shape} motion={motion} systemReduced={osReducesMotion} forcedColors={systemColors} sessionFixed={calm} onApply={applyAppearance} onBack={() => returnToLinks("appearance")} backRef={focusBackButton} />
           : linksOpen && <>
           <div className="crest-shortcut-first">
             <button type="button" className="astral-pill" onClick={() => { setSurface("closed"); onFocusComposer(toggle.current); }}>Yazı alanına git</button>
@@ -485,7 +495,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
             setSurface("closed");
             onOpenVoice(toggle.current);
           }}>Ses ayarlarını aç</button>
-          <AstralCalmControl fixed={calmSetting === "always"} systemReduced={osReducesMotion} selectedMotion={motion} />
+          <AstralCalmControl fixed={calmSetting === "always"} systemReduced={osReducesMotion} forcedColors={systemColors} selectedMotion={motion} />
           <button ref={guideButton} type="button" className="astral-pill" onClick={() => setSurface("guide")}>
             Amblem durumlarını göster
           </button>

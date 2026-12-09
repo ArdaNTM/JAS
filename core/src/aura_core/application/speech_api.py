@@ -21,6 +21,7 @@ from aura_core.application.assistant_stream_capacity import AssistantStreamCapac
 from aura_core.application.full_duplex_session import (
     FullDuplexSessionManager, PendingAcousticStart, SpeechSnapshot, ScopedCutCapacity, SpeechPlaybackSuperseded, SpeechRequestAlreadyCut,
 )
+from aura_core.application.installed_voice_model import InstalledVoiceModel
 from aura_core.security.http_auth import authenticated_principal
 from aura_core.tts.offline_voice import OfflineVoiceConfig
 from aura_core.tts.provider_bootstrap import BundledAntaliaProvider
@@ -72,6 +73,7 @@ class AudioRequest(SessionRequest):
 
 
 class PCMChunkRequest(SessionRequest):
+    confirmed: StrictBool = False
     pcm_base64: str = Field(default="", max_length=9000)
     end: bool = False
     discard: StrictBool = False
@@ -109,6 +111,38 @@ async def _watch_acoustic_start_disconnect(
     manager.retire_acoustic_attempt(attempt)
 
 
+async def _verify_start_catalog(profile: Any, attempt: PendingAcousticStart) -> bool:
+    def require_pending() -> None:
+        if attempt.retired:
+            raise RuntimeError("Yerel ses hazırlığı iptal edildi; mikrofon açılmadı.")
+
+    require_pending()
+    # Only the stock, bounded HTTP GET is known to be safe to cancel. Native
+    # decoder preparation and any injected provider keep their own lifecycle.
+    if type(profile) is not InstalledVoiceModel:
+        verified = await profile.verify_installed()
+        require_pending()
+        return verified
+
+    async def verify() -> bool:
+        require_pending()
+        return await profile.verify_installed()
+
+    catalog = asyncio.create_task(verify())
+    retired = asyncio.create_task(attempt.retirement.wait())
+    try:
+        await asyncio.wait((catalog, retired), return_when=asyncio.FIRST_COMPLETED)
+        require_pending()
+        return catalog.result()
+    finally:
+        # Even if the first response byte was read, close this exact request
+        # and reap both tasks before releasing its bounded admission slot.
+        for task in (catalog, retired):
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(catalog, retired, return_exceptions=True)
+
+
 @router.post("/sessions")
 async def start_session(
     body: StartSessionRequest,
@@ -131,7 +165,7 @@ async def start_session(
             # when catalog and decoder are cached and return synchronously.
             await asyncio.sleep(0)
             profile = getattr(request.app.state, "live_voice_model_profile", None)
-            if profile is not None and not await profile.verify_installed():
+            if profile is not None and not await _verify_start_catalog(profile, attempt):
                 raise HTTPException(status_code=409, detail={
                     "code": "live_voice_model_unverified",
                     "message": "Onaylı yerel sohbet modeli doğrulanamadı; mikrofon açılmadı.",
@@ -157,22 +191,28 @@ async def start_session(
 def _publish_start(
     request: Request, manager: FullDuplexSessionManager, snapshot: SpeechSnapshot, *, acoustic: bool,
 ) -> dict[str, object]:
-    warmup = getattr(request.app.state, "live_voice_warmup", None)
-    turns = getattr(request.app.state, "live_voice_turns", None)
-    if acoustic and warmup is not None and (turns is None or not turns.occupied):
-        warmup.start(snapshot.session_id)
     acoustic_ready = acoustic and manager.permits_pcm_batch(snapshot.session_id)
-    gate = getattr(request.app.state, "assistant_stream_gate", None)
     if acoustic_ready:
         session_id = snapshot.session_id
-        if isinstance(gate, AssistantStreamCapacity):
-            gate.reserve_for_acoustic(session_id)
+        state = request.app.state
+        gate = getattr(state, "assistant_stream_gate", None)
+        warmup = getattr(state, "live_voice_warmup", None)
+
+        def prepare_exact_resources() -> None:
+            if isinstance(gate, AssistantStreamCapacity):
+                gate.reserve_for_acoustic(session_id)
+            turns = getattr(state, "live_voice_turns", None)
+            if warmup is not None and (turns is None or not turns.occupied):
+                warmup.start(session_id)
+
         def expire_exact_resources() -> None:
             if isinstance(gate, AssistantStreamCapacity):
                 gate.clear_acoustic(session_id)
             if warmup is not None:
                 warmup.cancel_nowait(session_id)
-        manager.arm_acoustic_transport(session_id, release=expire_exact_resources)
+
+        manager.arm_acoustic_transport(session_id, release=expire_exact_resources,
+                                       on_first_confirmed_packet=prepare_exact_resources)
     supports_cut = getattr(manager, "supports_scoped_cut", None)
     # This version acknowledges the checked Turkish startup gates above:
     # configured local speech, fresh reviewed model when configured, and the

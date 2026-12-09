@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T07:15:22.424958+00:00",
-  "git_commit": "633c8b0f98fa766efd35fd5b79c9d4b6c3b8c29b",
+  "generated_at": "2026-12-09T08:10:52.741803+00:00",
+  "git_commit": "49228b41b53aea5f82cdf2f7fbdea2dc79bf80a0",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:4bef027052f3534ae0301c2bbc945b5e852299035ff125d3796509565a11a804",
+  "release_digest": "sha256:319337cf44a9566fa8e54a4cbba10d1cbbf6fefa736023c125e8346769a2340c",
   "file_count": 1065,
   "files": [
     {
@@ -114,7 +114,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "389fde7509e99bfbb830dbc9e48a751a51aa9bf55b08f09ace264701a01b23b2"
+      "sha256": "0be970259fc919c11c737ad1ebe9a5a24387d7f6560a68fd84ffe94fa44418dd"
     },
     {
       "path": "aura-ui/src/assets/aura-skinned-character.glb",
@@ -238,7 +238,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralAppearancePanel.tsx",
-      "sha256": "4627ff79fae10cd430bf53f48157f8fdc33ab9a5f58d90e3d3b189e82f0f1e57"
+      "sha256": "8639e284a76627890c7e5ffa6994d20f4cf4804619950fcac9f37ccf1794ab3f"
     },
     {
       "path": "aura-ui/src/components/AstralAtmosphere.tsx",
@@ -254,7 +254,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralCalmControl.tsx",
-      "sha256": "9f453c3169bf00a7b1e6a6e5597425677517d8c3170dd47deb15fc6d3303751e"
+      "sha256": "1b47fe9f677f9e4b12a23d88c32f9deaac073fb005458f8ed575a420e662b7f6"
     },
     {
       "path": "aura-ui/src/components/astralCalmSession.ts",
@@ -286,7 +286,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralCore.tsx",
-      "sha256": "68e051b2b7dbf86ccae027a941fbfef705b7e14061c55f61c12b74cb868dcb0f"
+      "sha256": "f968ec5db1d7c2e53db159c27365f5c6233236c658ea7632a5cbc6c96c1101f7"
     },
     {
       "path": "aura-ui/src/components/astralCrestDesign.ts",
@@ -358,7 +358,7 @@
     },
     {
       "path": "aura-ui/src/components/astralMotion.ts",
-      "sha256": "24ad207d2976bde7015d4eb0957d1edff9d8ebb88b28636cfe0b1e38bdecf3f3"
+      "sha256": "ba9b428501f9dfe1f3da962e11c0034b466923d8b67265c3253b0619fc3906ec"
     },
     {
       "path": "aura-ui/src/components/AstralMotionDemo.tsx",
@@ -2638,7 +2638,7 @@
     },
     {
       "path": "core/src/aura_core/application/full_duplex_session.py",
-      "sha256": "9bed9003b42743e4cc9eae6c24f5f730e92e727cdfe61d5d648ecbd7d866446e"
+      "sha256": "5b37ee24af2b45b60e36ee28262ca11e448aaf752a4e860f4d9a3e2b3b9b80fc"
     },
     {
       "path": "core/src/aura_core/application/goal_planning.py",
@@ -2886,7 +2886,7 @@
     },
     {
       "path": "core/src/aura_core/application/speech_api.py",
-      "sha256": "7d429a994e02e2f1ad287429047dce63f20bd4757ec8233928dccfd33aed5ef2"
+      "sha256": "480685d56f7f73adaef98bece4e9eb95e728fb522a27dab85571eea91be6f275"
     },
     {
       "path": "core/src/aura_core/application/stage_c_api.py",
