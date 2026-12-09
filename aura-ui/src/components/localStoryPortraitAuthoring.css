@@ -86,3 +86,90 @@
     border-color:ButtonText;
   }
 }
+
+.aura-portrait-crafted {
+  min-inline-size:0;
+  padding:.55rem;
+  border:1px solid currentColor;
+  border-radius:.5rem;
+}
+
+.aura-portrait-crafted h5,
+.aura-portrait-crafted p {
+  margin-block:.3rem;
+}
+
+.aura-portrait-crafted input[type=search] {
+  box-sizing:border-box;
+  min-inline-size:0;
+  inline-size:100%;
+  max-inline-size:19rem;
+}
+
+.aura-portrait-crafted-list {
+  display:grid;
+  min-inline-size:0;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));
+  gap:.45rem;
+}
+
+.aura-portrait-crafted-list fieldset {
+  min-inline-size:0;
+  padding:.4rem;
+  border:1px solid currentColor;
+}
+
+.aura-portrait-crafted-list legend {
+  overflow-wrap:anywhere;
+  padding-inline:.25rem;
+}
+
+.aura-portrait .aura-portrait-crafted-pick {
+  display:flex;
+  align-items:flex-start;
+  min-block-size:44px;
+  min-inline-size:0;
+  margin-block:.22rem;
+  padding:.2rem;
+  gap:.45rem;
+}
+
+.aura-portrait-crafted-pick:focus-within {
+  outline:2px solid currentColor;
+  outline-offset:1px;
+}
+
+.aura-portrait-crafted-pick input {
+  flex:0 0 auto;
+  margin-block-start:.2em;
+}
+
+.aura-portrait-crafted-pick small,
+.aura-portrait-crafted-pick span {
+  overflow-wrap:anywhere;
+}
+
+.aura-portrait-crafted-pick small:last-child {
+  display:block;
+}
+
+@media(forced-colors:active) {
+  .aura-portrait-crafted-pick:focus-within {
+    outline-color:Highlight;
+  }
+}
+
+.aura-portrait-crafted-confirm {
+  max-inline-size:100%;
+  min-inline-size:0;
+  padding:.42rem .5rem;
+  margin-block:.4rem;
+  border-inline-start:.2rem solid currentColor;
+  overflow-wrap:anywhere;
+}
+
+.aura-portrait-crafted-confirm ul {
+  max-block-size:9rem;
+  overflow:auto;
+  padding-inline-start:1.55rem;
+}

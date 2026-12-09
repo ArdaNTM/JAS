@@ -16,12 +16,21 @@ TARGETS=("Yanak kaldırma","Çene gerilimi")
 ATTR="aura_face_craft"
 
 
+def selected_faces(ids, portraits):
+    """Approved compound scope keeps the precise owner-supplied actor order."""
+    from build_story_game_assets_blender import CAST_PACKAGE_BUDGET
+    if (len(ids)>CAST_PACKAGE_BUDGET or any(type(actor) is not str or actor not in portraits or
+        "sac_dokusu" not in portraits[actor] for actor in ids) or len(set(ids))!=len(ids)):
+        raise ValueError("Yüz işçiliği yalnız onaylı v2 portre planındaki farklı karakterlere uygulanır.")
+    return tuple(ids)
+
+
 def selected_face(ids, portraits):
-    if not ids:
-        return None
-    if len(ids)!=1 or ids[0] not in portraits or "sac_dokusu" not in portraits[ids[0]]:
+    # The existing direct flag and MCP worker intentionally remain one actor.
+    if len(ids)>1:
         raise ValueError("Yüz işçiliği için onaylı v2 portre planından yalnız bir karakter seç.")
-    return ids[0]
+    chosen=selected_faces(ids,portraits)
+    return chosen[0] if chosen else None
 
 
 def gaussian(value, width):
@@ -44,18 +53,31 @@ def color_at(x,y,z,base):
     return tuple(max(.015,min(.91,a+b)) for a,b in zip(base[:3],offset,strict=True))+(1.,)
 
 
-def displacement(x,y,z,target):
-    # Neither key pulls the inner eye lids or lip seams. Their grants and
-    # authored dialogue weights therefore remain independently editable.
+def displacement(x,y,z,target,*,ring_radius=.06):
+    # Fit the mask to the actual cheek or jaw section. Narrow profiles may
+    # never reach an absolute X=.042; anchoring a morph there loses the
+    # signed lateral motion almost entirely. X=0 and the lip/eye seams do
+    # not move. Small original rear-motion tails stay outside the mouth.
+    relative=min(1.,abs(x)/max(.001,ring_radius))
+    front=max(0.,min(1.,(-y+.008)/.035))
     if target==TARGETS[0]:
-        cheek=gaussian(abs(x)-.043,.010)*gaussian(z+.016,.010)
-        cheek*=max(0.,min(1.,(-y-.018)/.018))
+        cheek=gaussian(relative-.68,.18)*gaussian(z+.016,.010)*front
         return 0.,-.0034*cheek,.0059*cheek
     if target==TARGETS[1]:
-        jaw=gaussian(abs(x)-.042,.014)*gaussian(z+.047,.014)
-        jaw*=max(0.,min(1.,(abs(x)-.021)/.017))
-        return math.copysign(.0048*jaw,x),-.0022*jaw,-.0026*jaw
+        side=max(0.,min(1.,(relative-.32)/.40))
+        side=side*side*(3.-2.*side)
+        jaw=gaussian(relative-.81,.21)*gaussian(z+.047,.014)*side*front
+        return math.copysign(.0054*jaw,x),-.0022*jaw,-.0026*jaw
     raise ValueError("Yüz işçiliği hedefi bilinmiyor.")
+
+
+def ring_radii(points):
+    """Blender's fitted loft consists of planarly sampled facial sections."""
+    radii={}
+    for x,_,z in points:
+        key=round(z,6)
+        radii[key]=max(radii.get(key,0.),abs(x))
+    return radii
 
 
 def add_face_craft(obj, rig, height, face_origin, skin):
@@ -77,12 +99,13 @@ def add_face_craft(obj, rig, height, face_origin, skin):
     vertex.layer_name=LAYER
     vertex.label="Yanak / göz çevresi / alın"
     material.node_tree.links.new(vertex.outputs["Color"],shader.inputs["Base Color"])
+    points=[(v.co.x/height,v.co.y/height,v.co.z/height-face_origin) for v in obj.data.vertices]
+    widths=ring_radii(points)
     for target in TARGETS:
         key=obj.shape_key_add(name=target,from_mix=False)
-        for v in obj.data.vertices:
-            x,y,z=v.co
-            dx,dy,dz=displacement(x/height,y/height,z/height-face_origin,target)
-            key.data[v.index].co=(x+dx*height,y+dy*height,z+dz*height)
+        for v,(x,y,z) in zip(obj.data.vertices,points,strict=True):
+            dx,dy,dz=displacement(x,y,z,target,ring_radius=widths[round(z,6)])
+            key.data[v.index].co=(v.co.x+dx*height,v.co.y+dy*height,v.co.z+dz*height)
     obj[ATTR]=rig[ATTR]=PROFILE
 
 
