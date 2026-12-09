@@ -4,7 +4,7 @@ import { createServer } from "vite";
 import {
   acceptsReplacementVoiceTurn, replaceWaitingVoiceTurn, REPLACE_WAITING_VOICE_TURN,
 } from "../src/voice/replacementVoiceTurn.ts";
-import { describeLocalPiperContinuity, isLiveVoiceFailure, liveVoiceFailureMessages, readLiveVoiceDiagnostics } from "../src/voice/liveVoiceStatus.ts";
+import { describeLocalPiperContinuity, isLiveVoiceFailure, liveVoiceFailureMessages, localVoiceStageReceipt, readLiveVoiceDiagnostics } from "../src/voice/liveVoiceStatus.ts";
 
 test("only exactly the same unfinished/unspoken voice reply can acknowledge replacement", () => {
   const active = { sessionId: "acoustic-a", replyId: "reply-1", userId: "user-1" };
@@ -202,4 +202,69 @@ test("voice diagnostics request is read-only and refuses redirects or malformed 
     return Response.json({ prewarm: "disabled", turns: [] });
   };
   await assert.rejects(api.getLiveVoiceDiagnostics(), /Yerel ses ölçümü geçersiz/);
+});
+
+test("local writer time/export loss stays separate from provider and physical playback",()=>{
+  const none={samples:0,median_ms:null,p95_ms:null};
+  const text={samples:2,median_ms:190,p95_ms:690};
+  const local={samples:1,median_ms:60,p95_ms:60};
+  const turns={
+    active:false,waiting:false,sample_limit:32,outcomes:{complete:1,stalled:4,total_timeout:2},
+    admission:none,provider_to_visible_text:text,completed_provider_to_cleanup:none,
+    ollama_reported:{load:none,prompt:none,generation:none},
+  };
+  const deadlines={first_text_timeout:0,stalled:3,total_timeout:1};
+  const local_stream_delivery={first_interim_write:local,deadlines,raw_text:"must not be printed",
+    streaming_inference_seconds:37};
+  const read=(add)=>readLiveVoiceDiagnostics({prewarm:"disabled",turns:{...turns,...add}}).turns;
+  assert.ok(!Object.hasOwn(read({}),"local_stream_delivery"));
+  const value=read({local_stream_delivery});
+  assert.deepEqual(value.provider_to_visible_text,text);
+  assert.deepEqual(value.outcomes.stalled,4);
+  assert.deepEqual(value.local_stream_delivery,{first_interim_write:local,deadlines});
+  assert.ok(!JSON.stringify(value).includes("must not be printed"));
+  for (const bad of [
+    {...local_stream_delivery,first_interim_write:{...local,median_ms:-5}},
+    {...local_stream_delivery,first_interim_write:{...local,samples:33}},
+    {...local_stream_delivery,deadlines:{...deadlines,stalled:5}},  // cannot exceed corresponding outcome subtotal
+    {...local_stream_delivery,deadlines:{...deadlines,first_text_timeout:1}},
+    {...local_stream_delivery,deadlines:{...deadlines,total_timeout:"1"}},
+    {...local_stream_delivery,deadlines:{first_text_timeout:0,stalled:1}},
+  ]) {
+    const current=read({local_stream_delivery:bad});
+    assert.ok(!Object.hasOwn(current,"local_stream_delivery"));
+    assert.deepEqual(current.provider_to_visible_text,text);
+  }
+});
+
+
+test("stage receipt exports content-free local delivery evidence, fail-closes on older or inconsistent counters",()=>{
+  const none={samples:0,median_ms:null,p95_ms:null};
+  const text={samples:2,median_ms:190,p95_ms:690};
+  const local={samples:1,median_ms:60,p95_ms:60};
+  const raw={prewarm:"disabled",turns:{
+    active:false,waiting:false,sample_limit:32,outcomes:{stalled:2,total_timeout:1},
+    provider_to_visible_text:text,admission:none,completed_provider_to_cleanup:none,
+    ollama_reported:{load:none,prompt:none,generation:none},
+    local_stream_delivery:{
+      first_interim_write:local,deadlines:{first_text_timeout:0,stalled:2,total_timeout:1},
+      raw:"a truly private probe prompt /fixture/paths",
+    },
+  }};
+  const report=JSON.parse(localVoiceStageReceipt(readLiveVoiceDiagnostics(raw)));
+  assert.deepEqual(report,{
+    bicim:"aura.yerel-yanit-adimlari.v1",kapsam:"yerel-cekirdek-metin-aktarimi",
+    cihaz_olcumu:false,ornek_siniri:32,
+    model_baslangicindan_ilk_metine:{ornek:2,ortanca_ms:190,yuzde95_ms:690},
+    ilk_ara_metni_yerel_baglantiya_gonderme:{ornek:1,ortanca_ms:60,yuzde95_ms:60},
+    basarili_model_isteginde_kapanisa_kadar:{ornek:0,ortanca_ms:null,yuzde95_ms:null},
+    gonderim_suresi_dolanlar:{ilk_metin:0,ara_metin:2,toplam:1},
+  });
+  assert.equal(localVoiceStageReceipt(readLiveVoiceDiagnostics({prewarm:"disabled",turns:null})),null);
+  const old={...raw.turns};
+  delete old.local_stream_delivery;
+  assert.equal(localVoiceStageReceipt(readLiveVoiceDiagnostics({...raw,turns:old})),null);
+  assert.equal(localVoiceStageReceipt(readLiveVoiceDiagnostics({...raw,turns:{
+    ...raw.turns,outcomes:{stalled:0,total_timeout:0},
+  }})),null);
 });

@@ -759,3 +759,143 @@ def test_atomic_terminal_delivery_and_disconnect_do_not_release_the_native_clean
             assert evidence["outcomes"]["complete"] == 2 and evidence["outcomes"]["disconnected"] == 0
 
     asyncio.run(verify())
+
+
+@pytest.mark.parametrize("mode",["normal","idle-deadline","total-deadline"])
+def test_visible_voice_writer_owns_existing_deadline_and_retires_only_old_provider(monkeypatch,mode):
+    """Actual local sockets, with the old browser body held before delivery."""
+    from aura_core.application import api
+
+    monkeypatch.setenv("AURA_CHAT_MEMORY_ENABLED","0")
+
+    async def verify():
+        provider=StubProvider()
+        writer_entered=asyncio.Event()
+        writer_release=asyncio.Event()
+        writer_canceled=asyncio.Event()
+        old_body_offers=[]
+        original=api._RetiringVoiceResponse
+        class HeldVisibleResponse(original):
+            async def stream_response(self,send):
+                async def hold(message):
+                    raw=message.get("body",b"")
+                    if b'"delta": "Vaktim var."' in raw:
+                        assert b'"voice_terminal"' not in raw
+                        old_body_offers.append(bytes(raw))
+                        writer_entered.set()
+                        try:
+                            await writer_release.wait()
+                        except asyncio.CancelledError:
+                            writer_canceled.set()
+                            raise
+                    await send(message)
+                await super().stream_response(hold)
+        monkeypatch.setattr(api,"_RetiringVoiceResponse",HeldVisibleResponse)
+        headers=dict(HEADERS,**{"X-AURA-Voice-Terminal":"1","X-AURA-Voice-Terminal-Write":"1"})
+        if mode=="total-deadline":
+            limits=replace(DEFAULT,admission_seconds=.75,first_text_seconds=.30,total_seconds=.40,text_idle_seconds=1.1)
+        elif mode=="idle-deadline":
+            limits=replace(DEFAULT,admission_seconds=.75,text_idle_seconds=.22)
+        else:
+            limits=replace(DEFAULT,admission_seconds=.75,text_idle_seconds=.65)
+        async with AsyncExitStack() as stack:
+            client=await fixture(stack,provider,limits=limits)
+            async with client.stream("POST",STREAM,headers=headers,json=request_body("Artımlı atomik seçenek")) as old:
+                try:
+                    assert old.status_code==200
+                    await asyncio.wait_for(writer_entered.wait(),1)
+                    assert old_body_offers==[b'{"delta": "Vaktim var."}\n']
+                    if mode=="normal":
+                        # A real, shorter downstream hold is measured; it
+                        # must not be reported as model latency or as a timeout.
+                        await asyncio.sleep(.060)
+                        writer_release.set()
+                        provider.release.set()
+                        assert [json.loads(row) async for row in old.aiter_lines()]==[
+                            {"delta":"Vaktim var."},
+                            {"done":True,"finish_reason":"stop","model":"fixture","voice_terminal":1},
+                        ]
+                        assert not writer_canceled.is_set()
+                    else:
+                        assert await asyncio.wait_for(provider.closed.get(),1)=="Artımlı atomik seçenek"
+                        assert writer_canceled.is_set() and not writer_release.is_set()
+                        # A bounded, typed status is not a new text response.
+                        # Nothing from the failed partial can reach audio.
+                        follow=await turn(client,"Yeni ses")
+                        assert follow[0]=={"delta":"Evet."}
+                        assert [json.loads(row) async for row in old.aiter_lines()]==[
+                            {"error":"live_voice_delivery_timeout"},
+                        ]
+                finally:
+                    writer_release.set()
+            snapshot=await wait_stats(client,lambda s:not s["active"])
+            expected={"idle-deadline":"stalled","total-deadline":"total_timeout"}.get(mode)
+            assert snapshot["outcomes"]["complete"]==1
+            assert snapshot["outcomes"]["disconnected"]==0
+            delivery=snapshot["local_stream_delivery"]
+            if expected:
+                assert snapshot["outcomes"][expected]==1
+                assert delivery["deadlines"][expected]==1
+                # The replacement uses the ordinary live header contract,
+                # so its unnegotiated delivery isn't counted here either.
+                assert delivery["first_interim_write"]=={"samples":0,"median_ms":None,"p95_ms":None}
+            else:
+                assert sum(delivery["deadlines"].values())==0
+                assert delivery["first_interim_write"]["samples"]==1
+                assert delivery["first_interim_write"]["median_ms"]>=50
+            assert snapshot["outcomes"]["provider_error"]==0
+    asyncio.run(verify())
+
+
+def test_blocked_terminal_delivery_status_cannot_pin_the_next_voice_turn(monkeypatch):
+    """The actual HTTP writer can fail again: its bounded footer owns no provider."""
+    from aura_core.application import api
+
+    monkeypatch.setenv("AURA_CHAT_MEMORY_ENABLED","0")
+
+    async def verify():
+        provider=StubProvider()
+        status_entered=asyncio.Event()
+        status_aborted=asyncio.Event()
+        owned_status=[]
+        old_response=api._RetiringVoiceResponse
+        class CannotSendAnyBody(old_response):
+            async def stream_response(self,send):
+                async def hold(message):
+                    body=message.get("body",b"")
+                    if b'"delta": "Vaktim var."' in body:
+                        await asyncio.Event().wait()
+                    if b'"error":"live_voice_delivery_timeout"' in body:
+                        owned_status.append(bytes(body))
+                        status_entered.set()
+                        try:
+                            await asyncio.Event().wait()
+                        except asyncio.CancelledError:
+                            status_aborted.set()
+                            raise
+                    await send(message)
+                await super().stream_response(hold)
+        monkeypatch.setattr(api,"_RetiringVoiceResponse",CannotSendAnyBody)
+        headers=dict(HEADERS,**{"X-AURA-Voice-Terminal":"1","X-AURA-Voice-Terminal-Write":"1"})
+        async with AsyncExitStack() as stack:
+            client=await fixture(stack,provider,limits=replace(DEFAULT,admission_seconds=.75))
+            async with client.stream("POST",STREAM,headers=headers,json=request_body("Artımlı atomik seçenek")) as old:
+                assert old.status_code==200
+                await asyncio.wait_for(status_entered.wait(),1)
+                assert await asyncio.wait_for(provider.closed.get(),1)=="Artımlı atomik seçenek"
+                # Footer remains unwritable; the new provider is independent.
+                arriving=await asyncio.wait_for(turn(client,"Yeni ses"),1)
+                assert arriving[0]=={"delta":"Evet."}
+                assert await asyncio.wait_for(status_aborted.wait(),.8)
+                try:
+                    discarded=await old.aread()
+                except httpx.RemoteProtocolError:
+                    # Some ASGI/HTTP versions close an unfinished body rather
+                    # than reporting a clean empty end to the disconnected peer.
+                    discarded=b""
+                assert discarded==b""
+            final=await wait_stats(client,lambda s:not s["active"])
+            assert final["local_stream_delivery"]["deadlines"]["stalled"]==1
+            assert final["outcomes"]["complete"]==1
+            assert owned_status==[b'{"error":"live_voice_delivery_timeout"}\n']
+    asyncio.run(verify())

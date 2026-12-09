@@ -61,6 +61,13 @@ class LiveVoiceTurn:
         self.last_text_at: float | None = None
         self.outcome = TurnOutcome.PROVIDER_ERROR
         self.ollama_timing: OllamaStageTiming | None = None
+        # Internal ASGI write fence; never entrusted to the upstream result.
+        self.output_deadline_hit = False
+        self.first_local_write_ms: int | None = None
+
+    def observe_local_write(self, elapsed_seconds: float) -> None:
+        if self.first_local_write_ms is None and math.isfinite(elapsed_seconds) and elapsed_seconds >= 0:
+            self.first_local_write_ms = round(elapsed_seconds * 1_000)
 
     @property
     def admission_deadline(self) -> float:
@@ -121,6 +128,8 @@ class LiveVoiceTurnGovernor:
         self._model_refused_ms: deque[int] = deque(maxlen=self._SAMPLE_LIMIT)
         self._admission_ms: deque[int] = deque(maxlen=self._SAMPLE_LIMIT)
         self._first_text_ms: deque[int] = deque(maxlen=self._SAMPLE_LIMIT)
+        self._first_local_write_ms: deque[int] = deque(maxlen=self._SAMPLE_LIMIT)
+        self._output_deadlines: Counter[TurnOutcome] = Counter()
         self._successful_total_ms: deque[int] = deque(maxlen=self._SAMPLE_LIMIT)
         self._reported_load_ms: deque[int] = deque(maxlen=self._SAMPLE_LIMIT)
         self._reported_prompt_ms: deque[int] = deque(maxlen=self._SAMPLE_LIMIT)
@@ -154,6 +163,10 @@ class LiveVoiceTurnGovernor:
         try:
             now = asyncio.get_running_loop().time()
             self._outcomes[turn.outcome] += 1
+            if turn.output_deadline_hit:
+                self._output_deadlines[turn.outcome] += 1
+            if turn.first_local_write_ms is not None:
+                self._first_local_write_ms.append(turn.first_local_write_ms)
             if (start := turn.provider_started_at) is not None:
                 self._admission_ms.append(round((start - turn.offered_at) * 1000))
                 if (first := turn.first_text_at) is not None:
@@ -201,6 +214,11 @@ class LiveVoiceTurnGovernor:
                 "refused": self._summary(self._model_refused_ms),
             },
             "provider_to_visible_text": self._summary(self._first_text_ms),
+            "local_stream_delivery": {
+                "first_interim_write": self._summary(self._first_local_write_ms),
+                "deadlines": {key.value: self._output_deadlines[key] for key in
+                              (TurnOutcome.FIRST_TEXT_TIMEOUT, TurnOutcome.STALLED, TurnOutcome.TOTAL_TIMEOUT)},
+            },
             "completed_provider_to_cleanup": self._summary(self._successful_total_ms),
             "ollama_reported": {
                 "load": self._summary(self._reported_load_ms),

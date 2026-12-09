@@ -4,6 +4,7 @@ export const liveVoiceFailureMessages = {
   live_voice_first_text_timeout: "Yerel model zamanında yanıt vermedi. Hey AURA diyerek tekrar deneyebilirsin.",
   live_voice_stalled: "Yerel model yanıtı sürdüremedi. Hey AURA diyerek tekrar deneyebilirsin.",
   live_voice_total_timeout: "Yerel model yanıtı zamanında tamamlayamadı.",
+  live_voice_delivery_timeout: "Yerel yanıt bağlantısı süreyi aştı. Hey AURA diyerek tekrar deneyebilirsin.",
 } as const;
 
 export type LiveVoiceFailure = keyof typeof liveVoiceFailureMessages;
@@ -73,6 +74,13 @@ export function describeLocalPiperContinuity(sample: LocalPiperContinuity): stri
   return piperWorkerLabels.unconfirmed;
 }
 
+const localDeliveryReasons = ["first_text_timeout", "stalled", "total_timeout"] as const;
+type LocalDeliveryReason = typeof localDeliveryReasons[number];
+type LocalStreamDelivery = {
+  first_interim_write: VoiceDurationSummary;
+  deadlines: Record<LocalDeliveryReason, number>;
+};
+
 export type LiveVoiceDiagnostics = {
   prewarm: keyof typeof liveVoicePrewarmLabels;
   local_model_profile?: keyof typeof liveVoiceModelProfileLabels;
@@ -84,6 +92,7 @@ export type LiveVoiceDiagnostics = {
     admission: VoiceDurationSummary;
     model_catalog_check?: { accepted: VoiceDurationSummary; refused: VoiceDurationSummary };
     provider_to_visible_text: VoiceDurationSummary;
+    local_stream_delivery?: LocalStreamDelivery;
     completed_provider_to_cleanup: VoiceDurationSummary;
     sample_limit: number;
     ollama_reported: { load: VoiceDurationSummary; prompt: VoiceDurationSummary; generation: VoiceDurationSummary };
@@ -123,6 +132,23 @@ function piperRow(input: unknown): LocalPiperContinuity | undefined {
   }
 }
 
+function localDeliveryRow(
+  input: unknown, limit: number, totals: Record<keyof typeof liveVoiceOutcomeLabels, number>,
+): LocalStreamDelivery | undefined {
+  const local = row(input);
+  const write = durationRow(local?.first_interim_write, limit);
+  const counts = row(local?.deadlines);
+  if (!write || !counts) return;
+  const deadlines = {} as LocalStreamDelivery["deadlines"];
+  for (const reason of localDeliveryReasons) {
+    const count = counts[reason];
+    // These are a subset of the recorded outcomes, not additional turns.
+    if (!boundedInteger(count, 0, totals[reason])) return;
+    deadlines[reason] = count;
+  }
+  return {first_interim_write: write, deadlines};
+}
+
 function turnRow(input: unknown): LiveVoiceDiagnostics["turns"] | undefined {
   if (input === null) return null;
   const value = row(input);
@@ -147,6 +173,7 @@ function turnRow(input: unknown): LiveVoiceDiagnostics["turns"] | undefined {
     else if (boundedInteger(count, 0, Number.MAX_SAFE_INTEGER)) outcomes[status] = count;
     else return;
   }
+  const localDelivery = localDeliveryRow(value.local_stream_delivery, limit, outcomes);
   const modelCatalog = row(value.model_catalog_check);
   const accepted = durationRow(modelCatalog?.accepted, limit);
   const refused = durationRow(modelCatalog?.refused, limit);
@@ -154,6 +181,7 @@ function turnRow(input: unknown): LiveVoiceDiagnostics["turns"] | undefined {
     active: value.active, waiting: value.waiting, sample_limit: limit, outcomes,
     admission, provider_to_visible_text: firstText, completed_provider_to_cleanup: cleanup,
     ollama_reported: { load, prompt, generation },
+    ...(localDelivery ? { local_stream_delivery: localDelivery } : {}),
     ...(accepted && refused ? { model_catalog_check: { accepted, refused } } : {}),
   };
 }
@@ -169,4 +197,28 @@ export function readLiveVoiceDiagnostics(input: unknown): LiveVoiceDiagnostics {
     ...(known(liveVoiceModelProfileLabels, value.local_model_profile) ? { local_model_profile: value.local_model_profile } : {}),
     ...(piper ? { piper_continuity: piper } : {}),
   };
+}
+
+/** A local evidence file, not a conversation history or a claim about a microphone. */
+export function localVoiceStageReceipt(snapshot: LiveVoiceDiagnostics): string | null {
+  const clean=readLiveVoiceDiagnostics(snapshot).turns;
+  const delivery=clean?.local_stream_delivery;
+  if (!clean || !delivery) return null;
+  const duration=(row:VoiceDurationSummary)=>({
+    ornek:row.samples, ortanca_ms:row.median_ms, yuzde95_ms:row.p95_ms,
+  });
+  return JSON.stringify({
+    bicim:"aura.yerel-yanit-adimlari.v1",
+    kapsam:"yerel-cekirdek-metin-aktarimi",
+    cihaz_olcumu:false,
+    ornek_siniri:clean.sample_limit,
+    model_baslangicindan_ilk_metine:duration(clean.provider_to_visible_text),
+    ilk_ara_metni_yerel_baglantiya_gonderme:duration(delivery.first_interim_write),
+    basarili_model_isteginde_kapanisa_kadar:duration(clean.completed_provider_to_cleanup),
+    gonderim_suresi_dolanlar:{
+      ilk_metin:delivery.deadlines.first_text_timeout,
+      ara_metin:delivery.deadlines.stalled,
+      toplam:delivery.deadlines.total_timeout,
+    },
+  },null,2)+"\n";
 }
