@@ -310,7 +310,7 @@ func pack_location(row: Dictionary) -> bool:
         person.owner = node
     for shot in staged_view.get("shots",[]):
         Staging.stage_camera(node,shot)
-    var path: String = "res://mekanlar/" + row["id"] + ".tscn"
+    var path: String = "res://mekanlar/" + row.get("scene_id",row["id"]) + ".tscn"
     var saved := save_scene(node, path)
     node.free()
     if saved == null:
@@ -319,6 +319,7 @@ func pack_location(row: Dictionary) -> bool:
         "id": row["id"], "source_sha256": row["sha256"], "cast_count": markers.size(),
         "mesh_count": meshes, "textured_surfaces": textures,
     })
+    if row.has("scene_id"):location_reports.back()["scene_id"]=row["scene_id"]
     return true
 
 func build(input: Dictionary) -> bool:
