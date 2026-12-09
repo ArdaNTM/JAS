@@ -194,4 +194,8 @@ def create(details):
     ):
         lip=build(label,part,material,shape_rows(profile,direction,details.front),THICKNESS)
         paint(lip,profile,direction,tuple(details.skin.diffuse_color),material)
-    build("Ağız ayırımı","lip-seam",details.lip_seam,profile.chamber_rows(details.front),.00060)
+    if details.dialogue:
+        from character_oral_craft import create as oral
+        oral(details,profile,smile)
+    else:
+        build("Ağız ayırımı","lip-seam",details.lip_seam,profile.chamber_rows(details.front),.00060)

@@ -1,5 +1,7 @@
 extends Node3D
 ## Exact approved scene slices and one continuous original source player.
+signal approval_finished(accepted: bool)
+var approval_pending:=true
 const MOVE={
     KEY_LEFT:Vector2(-1,0),KEY_A:Vector2(-1,0),
     KEY_RIGHT:Vector2(1,0),KEY_D:Vector2(1,0),
@@ -7,6 +9,8 @@ const MOVE={
     KEY_DOWN:Vector2(0,1),KEY_S:Vector2(0,1),
 }
 const RADIUS:=.30
+const CHECKPOINT_LIMIT:=96
+const CHECKPOINT_FORMAT:="aura-paket-gecidi-v1:"
 var data:Dictionary={}
 var rooms:Array[PackedScene]=[]
 var route:Array=[]
@@ -24,6 +28,17 @@ var note:=Label.new()
 var action:=Button.new()
 var start_button:=Button.new()
 var controls:=HBoxContainer.new()
+var checkpoint_scope:=""
+var pending_delete:=""
+var checkpoint_row:HBoxContainer
+var save_button:Button
+var resume_button:Button
+var delete_button:Button
+var keep_button:Button
+var confirm_button:Button
+var delete_panel:VBoxContainer
+var checkpoint_summary:Label
+var checkpoint_message:Label
 
 func _ready() -> void:
     add_child(camera)
@@ -56,6 +71,7 @@ func _ready() -> void:
     note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     stack.add_child(note)
     start_button.text="Geçit incelemesini başlat"
+    start_button.disabled=true
     start_button.pressed.connect(start)
     stack.add_child(start_button)
     stack.add_child(controls)
@@ -68,16 +84,191 @@ func _ready() -> void:
     action.pressed.connect(cross)
     controls.add_child(action)
     controls.visible=false
-    if not read_approved():
+    note.text="Onaylı rota ve yerel sahneler doğrulanıyor…"
+    # Allow one ordinary frame to lay out and display the disabled view.
+    # Never yield between receipt/file checks and native resource loading:
+    # this remains the same all-or-nothing verified asset operation.
+    await get_tree().process_frame
+    await get_tree().process_frame
+    var approved:=read_approved()
+    approval_pending=false
+    if not approved:
         blocked()
+        approval_finished.emit(false)
         return
+    start_button.disabled=false
     note.text="Aynı oyuncuyla %d ayrı mekânı incele. Her geçiş yalnız sıradaki onaylı eşikte açılır." % rooms.size()
+    if data["surum"]==2:
+        checkpoint_scope=route_checkpoint_scope(data["calisma_sha256"],expected_sha)
+        if not checkpoint_scope.is_empty():
+            setup_checkpoint(stack)
+            refresh_checkpoint()
+    approval_finished.emit(true)
+
+func setup_checkpoint(stack: VBoxContainer) -> void:
+    checkpoint_row=HBoxContainer.new()
+    save_button=Button.new()
+    resume_button=Button.new()
+    delete_button=Button.new()
+    keep_button=Button.new()
+    confirm_button=Button.new()
+    delete_panel=VBoxContainer.new()
+    checkpoint_summary=Label.new()
+    checkpoint_message=Label.new()
+    stack.add_child(checkpoint_row)
+    checkpoint_button(checkpoint_row,save_button,"Bu varışı kaydet",save_checkpoint)
+    checkpoint_button(checkpoint_row,resume_button,"Kayıttan devam",resume_checkpoint)
+    checkpoint_button(checkpoint_row,delete_button,"Yerel kaydı sil…",ask_checkpoint_delete)
+    save_button.tooltip_text="Bu sahnenin onaylı varış noktası kaydolur; bulunduğun konum ve hareket kaydolmaz."
+    for label in [checkpoint_summary,checkpoint_message]:
+        label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+        stack.add_child(label)
+    stack.add_child(delete_panel)
+    var warning:=Label.new()
+    warning.text="Yalnız bu rotanın yerel kaydı silinsin mi? Başka rotalar ve özgün paketler değişmez."
+    warning.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    delete_panel.add_child(warning)
+    var options:=HBoxContainer.new()
+    delete_panel.add_child(options)
+    checkpoint_button(options,keep_button,"Vazgeç",cancel_checkpoint_delete)
+    checkpoint_button(options,confirm_button,"Bu kaydı sil",confirm_checkpoint_delete)
+    delete_panel.hide()
+
+func checkpoint_button(container: HBoxContainer,button: Button,title: String,callback: Callable) -> void:
+    button.text=title
+    button.custom_minimum_size.y=34.
+    button.pressed.connect(callback)
+    container.add_child(button)
+
+static func sha256_hex(value: Variant) -> bool:
+    if not value is String or value.length()!=64:return false
+    for ch in value:
+        if ch not in "0123456789abcdef":return false
+    return true
+
+static func route_checkpoint_scope(workspace_sha: Variant, route_sha: Variant) -> String:
+    if not sha256_hex(workspace_sha) or not sha256_hex(route_sha):return ""
+    return ("aura-paket-gecidi-v2:"+workspace_sha+":"+route_sha).sha256_text()
+
+static func checkpoint_leaf(scope: String) -> String:
+    if not sha256_hex(scope):return ""
+    return "aura-paket-gecidi-"+scope+".save"
+
+static func checkpoint_text(scope: String,index: int) -> String:
+    return CHECKPOINT_FORMAT+scope+":"+str(index)+"\n"
+
+static func checkpoint_exists(scope: String) -> bool:
+    var leaf:=checkpoint_leaf(scope)
+    var directory:=DirAccess.open("user://")
+    return (directory!=null and not leaf.is_empty() and not directory.is_link(leaf)
+            and FileAccess.file_exists("user://"+leaf))
+
+static func read_checkpoint(scope: String,edge_count: int) -> int:
+    if edge_count<2 or edge_count>6 or not checkpoint_exists(scope):return -1
+    var file:=FileAccess.open("user://"+checkpoint_leaf(scope),FileAccess.READ)
+    if file==null or file.get_length()>CHECKPOINT_LIMIT:return -1
+    var raw:=file.get_buffer(CHECKPOINT_LIMIT+1)
+    for index in range(1,edge_count+1):
+        if raw==checkpoint_text(scope,index).to_utf8_buffer():return index
+    return -1
+
+static func write_checkpoint(scope: String,index: int,edge_count: int) -> bool:
+    var leaf:=checkpoint_leaf(scope)
+    var directory:=DirAccess.open("user://")
+    if (directory==null or leaf.is_empty() or edge_count<2 or edge_count>6 or index<1 or index>edge_count
+        or directory.is_link(leaf) or directory.dir_exists(leaf)):return false
+    var spare:=leaf+"."+Crypto.new().generate_random_bytes(8).hex_encode()+".part"
+    if directory.file_exists(spare) or directory.dir_exists(spare) or directory.is_link(spare):return false
+    var file:=FileAccess.open("user://"+spare,FileAccess.WRITE)
+    if file==null:return false
+    file.store_string(checkpoint_text(scope,index))
+    file.flush()
+    var written:=file.get_error()==OK
+    file.close()
+    if written and not directory.is_link(leaf) and directory.rename(spare,leaf)==OK:return true
+    directory.remove(spare)
+    return false
+
+static func erase_checkpoint(scope: String) -> bool:
+    if not checkpoint_exists(scope):return false
+    var leaf:=checkpoint_leaf(scope)
+    var directory:=DirAccess.open("user://")
+    return directory!=null and not directory.is_link(leaf) and directory.remove(leaf)==OK
+
+func can_checkpoint() -> bool:
+    return (not checkpoint_scope.is_empty() and stage>0 and stage<=route.size()
+        and is_instance_valid(actor) and is_instance_valid(room) and is_instance_valid(arrival_gate)
+        and room.scene_file_path=="res://mekanlar/"+route[stage-1]["varis"]["scene"]+".tscn"
+        and arrival_gate.global_position.is_equal_approx(point(route[stage-1]["varis"])))
+
+func refresh_checkpoint() -> void:
+    if checkpoint_scope.is_empty():return
+    var exists:=stage<0 and checkpoint_exists(checkpoint_scope)
+    var index:=read_checkpoint(checkpoint_scope,route.size()) if exists else -1
+    resume_button.visible=exists
+    resume_button.disabled=index<0
+    delete_button.visible=exists
+    save_button.visible=can_checkpoint()
+    checkpoint_summary.visible=exists
+    checkpoint_message.visible=not checkpoint_message.text.is_empty()
+    if exists:
+        checkpoint_summary.text=("Yerel kayıt · %d/%d. mekân · %s" % [
+            index+1,rooms.size(),route[index-1]["varis"]["ad"]] if index>0 else
+            "Bu rotanın kaydı okunamıyor. Silebilir veya baştan inceleyebilirsin.")
+
+func save_checkpoint() -> void:
+    if not can_checkpoint():return
+    checkpoint_message.text=("Onaylı varış bu cihaza kaydedildi." if write_checkpoint(
+        checkpoint_scope,stage,route.size()) else "Yerel varış kaydı yazılamadı; rota ilerlemesi değişmedi.")
+    held.clear()
+    refresh_checkpoint()
+
+func resume_checkpoint() -> void:
+    if stage>=0 or checkpoint_scope.is_empty() or start_button.disabled:return
+    var index:=read_checkpoint(checkpoint_scope,route.size())
+    close_checkpoint_delete(false)
+    if index<1:
+        checkpoint_message.text="Bu rotaya ait geçerli bir yerel kayıt bulunamadı."
+        refresh_checkpoint()
+        return
+    if mount_stage(index):
+        checkpoint_message.text="Kayıttan açıldı · onaylı varış noktasındasın."
+        refresh_checkpoint()
+
+func ask_checkpoint_delete() -> void:
+    if stage>=0 or not checkpoint_exists(checkpoint_scope) or start_button.disabled:return
+    pending_delete=checkpoint_scope
+    delete_panel.show()
+    keep_button.grab_focus()
+
+func close_checkpoint_delete(restore_focus: bool) -> void:
+    pending_delete=""
+    if not is_instance_valid(delete_panel):return
+    delete_panel.hide()
+    if restore_focus and delete_button.visible:delete_button.grab_focus()
+
+func cancel_checkpoint_delete() -> void:
+    close_checkpoint_delete(true)
+
+func confirm_checkpoint_delete() -> void:
+    var target:=pending_delete if is_instance_valid(delete_panel) and delete_panel.visible else ""
+    close_checkpoint_delete(false)
+    if stage>=0 or target.is_empty() or target!=checkpoint_scope:return
+    checkpoint_message.text=("Bu rotanın yerel kaydı silindi." if erase_checkpoint(target) else
+        "Bu rotanın yerel kaydı silinemedi.")
+    refresh_checkpoint()
+    if not delete_button.visible:start_button.grab_focus()
 
 func blocked() -> void:
     start_button.disabled=true
     held.clear()
     note.text="Onaylı geçit ve yerel sahneler doğrulanamadı."
     controls.visible=false
+    close_checkpoint_delete(false)
+    if is_instance_valid(checkpoint_row):
+        checkpoint_row.hide()
+        checkpoint_summary.hide()
+        checkpoint_message.hide()
 
 func read_approved() -> bool:
     var metadata:=FileAccess.open("res://gecit-inceleme.json",FileAccess.READ)
@@ -204,19 +395,25 @@ func resident_in(source: Node3D) -> Array[Node3D]:
     return out
 
 func start() -> void:
-    if route.is_empty() or rooms.size()!=route.size()+1:return
+    if approval_pending or start_button.disabled:return
+    close_checkpoint_delete(false)
+    if is_instance_valid(checkpoint_message):checkpoint_message.text=""
+    mount_stage(0)
+
+func mount_stage(index: int) -> bool:
+    if route.is_empty() or rooms.size()!=route.size()+1 or index<0 or index>=rooms.size():return false
     var first:=rooms[0].instantiate() as Node3D
     var roster:=resident_in(first)
     if roster.size()!=1:
         first.free()
         blocked()
-        return
+        return false
     var candidate:=roster[0]
     var id:String=data["oyuncu"]["kimlik"]
     if candidate.scene_file_path!="res://karakterler/"+id+".tscn":
         first.free()
         blocked()
-        return
+        return false
     var candidate_skeleton:Skeleton3D
     var candidate_player:AnimationPlayer
     for node in all_nodes(candidate):
@@ -227,23 +424,39 @@ func start() -> void:
         or not candidate_player.has_animation("Bekleme")):
         first.free()
         blocked()
-        return
+        return false
+    var destination:=first
+    if index>0:
+        destination=rooms[index].instantiate() as Node3D
+        if not is_instance_valid(destination) or not resident_in(destination).is_empty():
+            if is_instance_valid(destination):destination.free()
+            first.free()
+            blocked()
+            return false
     clear_play()
-    room=first
-    add_child(room)
+    add_child(first)
     actor=candidate
     actor.reparent(self,true)
     skeleton=candidate_skeleton
     player=candidate_player
-    var exit_origin:=point(route[0]["cikis"])
-    actor.global_position=Vector3(-2.10 if exit_origin.x>=0. else 2.10,actor.global_position.y,2.13)
-    stage=0
-    gate=place_gate(route[0]["cikis"],Color("#edb670"))
+    room=destination
+    if first!=destination:
+        first.free()
+        add_child(room)
+    stage=index
+    if index==0:
+        var exit_origin:=point(route[0]["cikis"])
+        actor.global_position=Vector3(-2.10 if exit_origin.x>=0. else 2.10,actor.global_position.y,2.13)
+        gate=place_gate(route[0]["cikis"],Color("#edb670"))
+    else:
+        mount_arrival(route[index-1]["varis"])
     start_button.text="Baştan incele"
     start_button.release_focus()
     controls.visible=true
     play("Bekleme")
     refresh()
+    refresh_checkpoint()
+    return true
 
 func clear_play() -> void:
     for old in [actor,room,gate,arrival_gate]:
@@ -318,18 +531,23 @@ func cross() -> void:
     room=destination
     add_child(room)
     var entry:Dictionary=route[stage]["varis"]
+    stage+=1
+    if is_instance_valid(checkpoint_message):checkpoint_message.text=""
+    mount_arrival(entry)
+    refresh()
+    refresh_checkpoint()
+
+func mount_arrival(entry: Dictionary) -> void:
     var target:=point(entry)
     actor.global_position=Vector3(target.x,actor.global_position.y,target.z)
     held.clear()
     play("Bekleme")
-    stage+=1
     if is_instance_valid(gate):gate.free()
     if is_instance_valid(arrival_gate):arrival_gate.free()
     gate=null
     arrival_gate=place_gate(entry,Color("#5bcabb"))
     if stage<route.size():
         gate=place_gate(route[stage]["cikis"],Color("#edb670"))
-    refresh()
 
 func move_once(direction: Vector2,step: float) -> void:
     if stage<0 or not is_instance_valid(actor) or not direction.is_finite() or not is_finite(step):return
@@ -353,8 +571,13 @@ func _process(delta: float) -> void:
         move_once(direction,1.5*clampf(delta,0.,.1))
 
 func _input(event: InputEvent) -> void:
-    if not event is InputEventKey or stage<0:return
+    if not event is InputEventKey:return
     var code:int=event.physical_keycode if event.physical_keycode!=0 else event.keycode
+    if stage<0:
+        if code==KEY_ESCAPE and event.pressed and not pending_delete.is_empty() and delete_panel.visible:
+            cancel_checkpoint_delete()
+            get_viewport().set_input_as_handled()
+        return
     if code==KEY_E:
         if event.pressed and not event.echo:cross()
     elif MOVE.has(code):
@@ -365,6 +588,8 @@ func _input(event: InputEvent) -> void:
         controls.visible=false
         start_button.text="Geçit incelemesini başlat"
         note.text="Geçit incelemesi kapalı. Orijinal paketler değiştirilmedi."
+        if is_instance_valid(checkpoint_message):checkpoint_message.text=""
+        refresh_checkpoint()
     else:return
     get_viewport().set_input_as_handled()
 

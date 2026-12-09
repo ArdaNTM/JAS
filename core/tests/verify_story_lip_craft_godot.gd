@@ -101,7 +101,10 @@ func inspect(viewer:Node,role:String,approved:bool)->Dictionary:
         need((meta.get("aura_lip_contour","")==SCULPT)==approved,"%s: yanlış onay kapsamı."%role)
         need(mesh.skin!=null and mesh.mesh.get_surface_count()==1 and mesh.get_aabb().has_volume(),
             "%s: dudak kabuğu iskeletsiz veya boş."%role)
-        observed[label]=colors(mesh,approved and label!="lip-seam",role+" "+label)
+        var oral:bool=label=="lip-seam" and meta.get("aura_oral_interior","")=="bicimli-agiz-ici-1"
+        need(not oral or (approved and meta.get("aura_dialogue_part","")==label and mesh.get_blend_shape_count()==7),
+            "%s: onaysız ağız içi taşıdı."%role)
+        observed[label]=colors(mesh,approved and (label!="lip-seam" or oral),role+" "+label)
         var grin:=-1
         for i:int in mesh.get_blend_shape_count():
             if str(mesh.mesh.get_blend_shape_name(i))=="Gülümseme":

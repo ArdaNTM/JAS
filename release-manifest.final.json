@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T05:14:38.768631+00:00",
-  "git_commit": "a6e9db10f799f44b004ddff4fe99af5b4572fa0b",
+  "generated_at": "2026-12-09T05:43:36.557531+00:00",
+  "git_commit": "c987396df8b31c3120adcb767152488ece6010d9",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:b9ff0c90666482ae6ef946bc7fad3747d17ca50e0aef9ddc09c74194dddb4976",
-  "file_count": 1043,
+  "release_digest": "sha256:27d12b4af8e3cbbb425fd8fd50ccc5b850df618e2b852a8e67cdd629ac774ff1",
+  "file_count": 1044,
   "files": [
     {
       "path": ".gitattributes",
@@ -1942,7 +1942,11 @@
     },
     {
       "path": "core/scripts/character_lip_craft.py",
-      "sha256": "32051ec6e7b81ad05c54c726eb7518bd3e919b5268c3fcc18600c6cf64960883"
+      "sha256": "ddf7c60574d11ecb0eed84d76270a1c2d0da5ba2171cdc9dd939eae2da9306d1"
+    },
+    {
+      "path": "core/scripts/character_oral_craft.py",
+      "sha256": "6efb3b14c5efca6e01c487242c8c00ede6770d977c12d2988eabf3da14071c60"
     },
     {
       "path": "core/scripts/character_portrait_blender.py",
@@ -1974,7 +1978,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "8996473863cf739883cff2ab7ebf28144c4bdee252fc9632d74b12e505a8e92d"
+      "sha256": "aae0e7b8b20cc6578aa8e661171f7ab3863715977d88d03a69c037be83073e32"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2110,7 +2114,7 @@
     },
     {
       "path": "core/scripts/story_godot/build_scenes.gd",
-      "sha256": "6c05b0ab0acfd9f8fb7f303b86927069cc58a5575e65548e194f141dda0e58d5"
+      "sha256": "b3383b251d0052e8adc3f5cab4fc1a5fccbe36066ce48631aae8fe4c73b99b57"
     },
     {
       "path": "core/scripts/story_godot/portrait_light_study.gd",
@@ -2306,7 +2310,7 @@
     },
     {
       "path": "core/scripts/story_project_connector_godot/review.gd",
-      "sha256": "c6935bdd1192aba40c10c8ffac9226faf731ee4d946f5613e707535d299d0fad"
+      "sha256": "30ebc905d540543b17341946c2b080d394229ed76f0dadfaa9837609f881f298"
     },
     {
       "path": "core/scripts/story_project_connector_godot/review.tscn",
@@ -2314,7 +2318,7 @@
     },
     {
       "path": "core/scripts/story_project_connector_godot/verify.gd",
-      "sha256": "dd718877e3c55a3889fb3a2a0f844aa5f135fd189ebe74afb0c4f73be3fcc387"
+      "sha256": "ba7d848e0f46d618247ac24f085e2f0936e7e196f0cc2e3c07ccb24bde9b41ab"
     },
     {
       "path": "core/scripts/story_project_godot.py",
