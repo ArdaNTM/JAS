@@ -153,6 +153,20 @@ class SherpaOnnxRecognizer:
         self._asr = None
         self._sessions: dict[str, dict] = {}
 
+    def _armed_at(self, session_id: str, now: float) -> bool:
+        state = self._sessions.get(session_id)
+        return bool(state and state["wake"] and now < state.get("armed_until", 0))
+
+    def acoustic_batch_ready(self, session_id: str) -> bool:
+        # Never stall the event loop on an old driver. The existing serial
+        # path remains valid until a native wake for this exact session.
+        if not self._config.turkish or not self._native_lock.acquire(blocking=False):
+            return False
+        try:
+            return self._armed_at(session_id, time.monotonic())
+        finally:
+            self._native_lock.release()
+
     def _load(self) -> None:
         import sherpa_onnx
         c = self._config
@@ -206,7 +220,8 @@ class SherpaOnnxRecognizer:
         value = result if isinstance(result, str) else getattr(result, attribute, "")
         return value.strip() if isinstance(value, str) else ""
 
-    def _feed(self, session_id: str, samples: np.ndarray, end: bool) -> dict[str, object]:
+    def _feed(self, session_id: str, samples: np.ndarray, end: bool, *,
+              observed_at: float | None = None) -> dict[str, object]:
         if self._kws is None:
             self._load()
         state = self._sessions.get(session_id)
@@ -215,7 +230,8 @@ class SherpaOnnxRecognizer:
                 raise RuntimeError("Too many active recognition sessions")
             state = {"wake": False, "kws_stream": self._kws.create_stream(), "asr_stream": None}
             self._sessions[session_id] = state
-        if state["wake"] and state.get("armed_until", 0) < time.monotonic():
+        now = time.monotonic() if observed_at is None else observed_at
+        if state["wake"] and state.get("armed_until", 0) < now:
             state = {"wake": False, "kws_stream": self._kws.create_stream(), "asr_stream": None}
             self._sessions[session_id] = state
         wake_detected = False
@@ -241,7 +257,12 @@ class SherpaOnnxRecognizer:
                 asr_stream.input_finished()
             while self._asr.is_ready(asr_stream):
                 self._asr.decode_stream(asr_stream)
-            transcript = self._result_text(self._asr.get_result(asr_stream), "text")[:8000]
+            # For the approved Turkish path Core exposes only the final.
+            # Sherpa's GetResult converts/copies decoder output and normalizes
+            # text; reading it does not advance the online decoder. Keep
+            # decoding every frame but materialize text only on explicit end.
+            if end or not self._config.turkish:
+                transcript = self._result_text(self._asr.get_result(asr_stream), "text")[:8000]
         if wake_detected:
             state["armed_until"] = time.monotonic() + 10
         if end:
@@ -254,7 +275,8 @@ class SherpaOnnxRecognizer:
         return {"wake_detected": wake_detected, "transcript": transcript,
                 "listening": bool(state["wake"]), "complete": end}
 
-    async def consume_pcm(self, payload: bytes, *, session_id: str, end: bool = False) -> dict[str, object]:
+    @staticmethod
+    def _checked_pcm(payload: bytes, session_id: str, end: bool) -> np.ndarray:
         if not session_id or len(session_id) > 128 or len(payload) > 6400 or len(payload) % 4:
             raise ValueError("Invalid bounded PCM chunk")
         if not payload and not end:
@@ -262,7 +284,52 @@ class SherpaOnnxRecognizer:
         samples = np.frombuffer(payload, dtype="<f4")
         if not np.all(np.isfinite(samples)) or np.any(np.abs(samples) > 1.25):
             raise ValueError("PCM samples out of range")
-        return await asyncio.to_thread(self._serialize, self._feed, session_id, samples.copy(), end)
+        return samples.copy()
+
+    async def consume_pcm(self, payload: bytes, *, session_id: str, end: bool = False) -> dict[str, object]:
+        samples = self._checked_pcm(payload, session_id, end)
+        return await asyncio.to_thread(self._serialize, self._feed, session_id, samples, end)
+
+    def _feed_acoustic_batch(
+        self, session_id: str, frames: tuple[tuple[np.ndarray, bool], ...], current: Callable[[], bool],
+    ) -> list[dict[str, object]]:
+        results = []
+        for samples, end in frames:
+            if not current():
+                raise RuntimeError("Acoustic PCM batch was retired")
+            now = time.monotonic()
+            if not self._armed_at(session_id, now):
+                # If the first wake expires, return only the processed
+                # prefix. Remaining frames retain prompt ordinary KWS
+                # handling in the caller, including a new wake event.
+                break
+            results.append(self._feed(session_id, samples, end, observed_at=now))
+        if not current():
+            raise RuntimeError("Acoustic PCM batch was retired")
+        return results
+
+    async def consume_acoustic_batch(
+        self, frames: tuple[tuple[bytes, bool], ...], *, session_id: str, current: Callable[[], bool],
+    ) -> list[dict[str, object]]:
+        """Serialize one accepted Turkish packet without extra executor round trips.
+
+        Results keep their original wire boundaries. The owner callback is
+        observation-only and travels through no
+        native API. Cancellation of the Python waiter never starts a new
+        frame in this worker, even though its current native call may finish.
+        """
+        if not self._config.turkish:
+            raise RuntimeError("Turkish acoustic packet path is unavailable")
+        if (not 2 <= len(frames) <= 3 or any(len(payload) != 6400 for payload, _ in frames)
+                or any(end for _, end in frames[:-1])):
+            raise ValueError("Invalid bounded acoustic PCM batch")
+        checked = tuple((self._checked_pcm(payload, session_id, end), end) for payload, end in frames)
+        cancelled = threading.Event()
+        try:
+            return await asyncio.to_thread(self._serialize, self._feed_acoustic_batch, session_id, checked,
+                                           lambda: not cancelled.is_set() and current())
+        finally:
+            cancelled.set()
 
     async def close_session(self, session_id: str) -> None:
         await asyncio.to_thread(self._serialize, self._sessions.pop, session_id, None)

@@ -208,7 +208,18 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
             </>}
             <dt>Oynatma kuyruğunda bekleme</dt><dd>{Math.round(voice.browserAudioScheduling.waitForPreviousMs)} ms</dd>
             <dt>Ses tamponunu hazırlama ve çözme</dt><dd>{Math.round(voice.browserAudioScheduling.prepareBufferMs)} ms</dd>
-            <dt>Hazır sesi tarayıcıya verme</dt><dd>{Math.round(voice.browserAudioScheduling.scheduleBufferMs)} ms</dd>
+            <dt>{voice.browserAudioScheduling.acousticClock?.handoffRelativeToPlanMs === undefined
+              ? "Hazır sesi tarayıcıya verme" : "Hazır sesi arayüzün devralması"}</dt>
+            <dd>{Math.round(voice.browserAudioScheduling.scheduleBufferMs)} ms</dd>
+            {voice.browserAudioScheduling.acousticClock && <>
+              <dt>Planlanan ses başlangıcına kalan süre (ses saati)</dt>
+              <dd>{Math.round(voice.browserAudioScheduling.acousticClock.plannedLeadMs)} ms</dd>
+              {voice.browserAudioScheduling.acousticClock.handoffRelativeToPlanMs !== undefined && <>
+                <dt>Arayüzün planlanan başlangıca göre devralması</dt>
+                <dd>{Math.round(Math.abs(voice.browserAudioScheduling.acousticClock.handoffRelativeToPlanMs))} ms
+                  {voice.browserAudioScheduling.acousticClock.handoffRelativeToPlanMs < 0 ? " önce" : " sonra"}</dd>
+              </>}
+            </>}
             {voice.browserAudioScheduling.estimatedSignalOffsetMs !== undefined && <>
               <dt>Ses dosyasında ilk belirgin sinyal (yaklaşık)</dt>
               <dd>{voice.browserAudioScheduling.estimatedSignalOffsetMs === null ? "Belirlenemedi"

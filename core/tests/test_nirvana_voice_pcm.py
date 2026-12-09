@@ -72,6 +72,7 @@ def test_wake_audio_is_not_replayed_to_asr_and_pcm_is_validated(monkeypatch):
         first = await r.consume_pcm(data, session_id="test")
         assert first["wake_detected"]
         assert r._sessions["test"]["asr_stream"].parts == []
+        assert (await r.consume_pcm(data, session_id="test"))["transcript"] == "open calendar"
         result = await r.consume_pcm(data, session_id="test", end=True)
         assert result["transcript"] == "open calendar"
         assert "test" not in r._sessions
