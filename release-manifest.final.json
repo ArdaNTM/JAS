@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T09:55:14.497375+00:00",
-  "git_commit": "0088c51d70a6cdc7e82e05391310f8c623a14d8e",
+  "generated_at": "2026-12-09T10:20:09.925377+00:00",
+  "git_commit": "d046dcbba6015236a1689abb545cec36ca884649",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:475ff1c91df83141b07387d4b4ce66034024ac9df824e2f3c5f763f2b1d9b545",
-  "file_count": 1088,
+  "release_digest": "sha256:937954a9c21b54dcea43823f81c135f095db52656a7cc2d8512a880719b393e7",
+  "file_count": 1092,
   "files": [
     {
       "path": ".gitattributes",
@@ -954,7 +954,11 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryRoleReview.tsx",
-      "sha256": "cbc3b292f4bd0a0faacb6627cc32843b3ca38d5992d24a0a0d939d3aeb1868b1"
+      "sha256": "72cf04c0f81b57192072d5c76ccc5c2cba347239374a8e7e5730dcb1700b10bb"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryRoleSceneEditor.tsx",
+      "sha256": "b5479f18fd73f4171d5728c1ce3804a58661cb56424d6af91972fc6e4b3fb55c"
     },
     {
       "path": "aura-ui/src/components/localStoryStaging.css",
@@ -1722,7 +1726,19 @@
     },
     {
       "path": "aura-ui/src/spatial/storyRoleAdoption.ts",
-      "sha256": "89f8fc6836ec9404fc9218d2b013d28fdae5f20c68eeab2d49fe4e05766dfecb"
+      "sha256": "8e6fc48b56e556622978c714d4147c29c91937cbd3ecc50c334b251ca132e947"
+    },
+    {
+      "path": "aura-ui/src/spatial/storyRoleSceneImpact.ts",
+      "sha256": "1e84972a9fc36b9c11d8447dad021b5dc79db6558e27c7ad0c24aeaac0bb6d9d"
+    },
+    {
+      "path": "aura-ui/src/spatial/storyRoleSceneRestore.ts",
+      "sha256": "0f3e43c4c3bebb54ebdd055c6ad40886274585086013a117b6e4749b542cfebc"
+    },
+    {
+      "path": "aura-ui/src/spatial/storyRoleSceneRevision.ts",
+      "sha256": "2e413fe5ee924d3d69b45bcc6ec4afdb6b18f539597bf12cb62f7802ae88e5c1"
     },
     {
       "path": "aura-ui/src/spatial/storyStagingDraft.ts",
