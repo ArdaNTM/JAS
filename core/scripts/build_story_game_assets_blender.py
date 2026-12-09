@@ -226,7 +226,7 @@ ENVIRONMENT = {
 }
 
 
-def save_layout(location, cast, target, detail=False, lighting=None, garden=None, staging=None, staging_sha=None, staging_ordinal=None, practical=None, practical_sha=None, bench=None, bench_sha=None, wall_rack=None, wall_rack_sha=None, route_step=None, route_index=None, route_sha=None):
+def save_layout(location, cast, target, detail=False, lighting=None, garden=None, staging=None, staging_sha=None, staging_ordinal=None, practical=None, practical_sha=None, bench=None, bench_sha=None, wall_rack=None, wall_rack_sha=None, route_step=None, route_index=None, route_sha=None, route_player=None):
     import bpy
     from create_deformable_character_blender import material
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -263,7 +263,7 @@ def save_layout(location, cast, target, detail=False, lighting=None, garden=None
         build_rack(scene,col,GROUP,wall_rack,wall_rack_sha,box)
     if route_step:
         from story_quest_route_blender import mount
-        mount(col,GROUP,route_step,route_index,route_sha,cast,staging)
+        mount(col,GROUP,route_step,route_index,route_sha,cast,staging,route_player)
     positions={}
     if staging:
         from story_staging_blender import authored_shot
@@ -489,7 +489,8 @@ def main(argv):
         shots = save_layout(location, cast, root / stem, detail=cfg.ayrintili_mekan,
                             lighting=cfg.sahne_isigi, garden=custom,staging=authored_staging,staging_sha=staging_sha,
                             staging_ordinal=order if montage else None,practical=authored_lamps,practical_sha=practical_sha,bench=authored_bench,bench_sha=bench_sha,wall_rack=authored_rack,wall_rack_sha=wall_rack_sha,
-                            route_step=route_step,route_index=route_index,route_sha=route_sha)
+                            route_step=route_step,route_index=route_index,route_sha=route_sha,
+                            route_player=route.get("oyuncu") if route else None)
         row = {**location, "cast_ids": [x["id"] for x in cast], "files": record(root, stem)}
         if authored_rack:row["local_wall_rack_plan"]={"sha256":wall_rack_sha,"plan":authored_rack}
         if authored_bench:row["local_bench_plan"]={"sha256":bench_sha,"plan":authored_bench}

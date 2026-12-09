@@ -9,7 +9,10 @@ export type QuestActor = Readonly<{ id: string; name: string }>;
 export type QuestRoom = Readonly<{ id: string; name: string; actors: readonly QuestActor[] }>;
 export type QuestStory = Readonly<{ title: string; rooms: readonly QuestRoom[] }>;
 export type QuestStep = Readonly<{ mekan: string; hedef: string; ipucu: string; karakter: string | null }>;
-export type QuestRoute = Readonly<{ surum: 1; ad: string; adimlar: readonly QuestStep[] }>;
+type QuestRouteContent = Readonly<{ ad: string; adimlar: readonly QuestStep[] }>;
+export type QuestRoute = QuestRouteContent & (Readonly<{ surum: 1 }> | Readonly<{ surum: 2; oyuncu: string }>);
+
+export type QuestPlayer = QuestActor & Readonly<{ homeId: string; homeName: string }>;
 export type QuestReceipt = Readonly<{ bytes: Uint8Array<ArrayBuffer>; routeHash: string; storyHash: string }>;
 export type QuestPreview = Readonly<{ index: number; phase: "off" | "inspect" | "clue" | "done" }>;
 
@@ -40,8 +43,10 @@ export function readQuestStory(bytes: ArrayBuffer): QuestStory {
 }
 
 export function inspectQuestRoute(value: unknown, source: QuestStory): QuestRoute {
-  const route = record(value, ["surum", "ad", "adimlar"], "Görev rotası");
-  if (route.surum !== 1) throw Error("Görev rotası sürümü 1 olmalı.");
+  const version = value && typeof value === "object" && Object.hasOwn(value, "surum")
+    ? (value as Item).surum : undefined;
+  if (version !== 1 && version !== 2) throw Error("Görev rotası sürümü 1 veya 2 olmalı.");
+  const route = record(value, version === 1 ? ["surum", "ad", "adimlar"] : ["surum", "ad", "oyuncu", "adimlar"], "Görev rotası");
   const ad = text(route.ad, QUEST_TEXT.ad, "Rota adı");
   if (!Array.isArray(route.adimlar) || route.adimlar.length < 2 || route.adimlar.length > 3) {
     throw Error("Rotaya iki veya üç mekân ekle.");
@@ -63,7 +68,11 @@ export function inspectQuestRoute(value: unknown, source: QuestStory): QuestRout
       karakter: actor?.id ?? null,
     };
   });
-  return { surum: 1, ad, adimlar };
+  if (version === 1) return { surum: 1, ad, adimlar };
+  const playable = findQuestPlayer(source.rooms, route.oyuncu);
+  if (!playable) throw Error("Oyuncu, bu öyküde var olan bir karakter olmalı.");
+  if (adimlar.some(step => step.karakter === playable.id)) throw Error("Oyuncu aynı rotada rehber olamaz.");
+  return { surum: 2, ad, oyuncu: playable.id, adimlar };
 }
 
 export function readQuestRoute(bytes: ArrayBuffer, source: QuestStory) {
@@ -78,6 +87,34 @@ export function seedQuest(source: QuestStory): QuestRoute {
 
 export function eligibleQuestRooms(route: QuestRoute, source: QuestStory, slot?: number) {
   return source.rooms.filter(room => !route.adimlar.some((step, index) => index !== slot && step.mekan === room.id));
+}
+
+export function findQuestPlayer(rooms: readonly QuestRoom[], id: unknown): QuestPlayer | null {
+  if (typeof id !== "string" || !id) return null;
+  for (const room of rooms) {
+    const actor = room.actors.find(person => person.id === id);
+    if (actor) return { ...actor, homeId: room.id, homeName: room.name };
+  }
+  return null;
+}
+
+export function questPlayerChoices(route: QuestRoute, source: QuestStory): readonly (QuestPlayer & { guide: boolean })[] {
+  const guides = new Set(route.adimlar.map(step => step.karakter));
+  return source.rooms.flatMap(room => room.actors.map(actor => ({
+    ...actor, homeId: room.id, homeName: room.name, guide: guides.has(actor.id),
+  })));
+}
+
+export function chooseQuestPlayer(route: QuestRoute, source: QuestStory, id: string | null): QuestRoute {
+  if (id === null) return route.surum === 1 ? route : { surum: 1, ad: route.ad, adimlar: route.adimlar };
+  if (route.surum === 2 && route.oyuncu === id) return route;
+  if (!findQuestPlayer(source.rooms, id)) throw Error("Oyuncu, bu öyküde var olan bir karakter olmalı.");
+  if (route.adimlar.some(step => step.karakter === id)) throw Error("Oyuncu aynı rotada rehber olamaz.");
+  return { surum: 2, ad: route.ad, oyuncu: id, adimlar: route.adimlar };
+}
+
+export function questGuideChoices(route: QuestRoute, room: QuestRoom): readonly QuestActor[] {
+  return route.surum === 2 ? room.actors.filter(actor => actor.id !== route.oyuncu) : room.actors;
 }
 
 export function changeQuestRoom(step: QuestStep, room: QuestRoom): QuestStep {

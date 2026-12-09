@@ -59,6 +59,43 @@ test("quest order, known story membership and clue progression survive independe
   assert.throws(() => api.readQuestRoute(file(JSON.stringify(original).replace('"surum":1','"surum":1,"\\u0073urum":1')), story), /yinelenen/);
   assert.throws(() => api.readQuestRoute(new ArrayBuffer(api.QUEST_LIMIT + 1), story), /boyut/);
 
+  const candidates = api.questPlayerChoices(original, story);
+  assert.equal(candidates.length, 10);
+  assert.deepEqual(candidates.filter(person => person.guide).map(person => person.id), ["duru"]);
+  assert.deepEqual(api.findQuestPlayer(story.rooms, "jale"), {
+    id: "jale", name: "Jale Tan", homeId: "avlu", homeName: story.rooms[0].name,
+  });
+  const playable = api.chooseQuestPlayer(original, story, "jale");
+  const expectedPlayable = { surum: 2, ad: original.ad, oyuncu: "jale", adimlar: original.adimlar };
+  assert.deepEqual(playable, expectedPlayable);
+  assert.deepEqual(api.readQuestRoute(file(playable), story), expectedPlayable);
+  assert.equal(api.chooseQuestPlayer(playable, story, "jale"), playable);
+  assert.equal(api.chooseQuestPlayer(original, story, null), original);
+  assert.equal(api.questGuideChoices(original, story.rooms[0]), story.rooms[0].actors);
+  assert.equal(api.questGuideChoices(playable, story.rooms[0]).some(actor => actor.id === "jale"), false);
+  assert.equal(api.questGuideChoices(playable, story.rooms[0]).some(actor => actor.id === "duru"), true);
+  assert.deepEqual(api.questGuideChoices(playable, story.rooms[1]), story.rooms[1].actors);
+  assert.deepEqual(api.moveQuestStep(playable, 0, 1).oyuncu, "jale");
+  const playableReceipt = await api.makeQuestReceipt(playable, source);
+  assert.equal(playableReceipt.storyHash, receipt.storyHash);
+  assert.equal(playableReceipt.routeHash, sha(playableReceipt.bytes));
+  assert.notEqual(playableReceipt.routeHash, receipt.routeHash);
+  assert.equal(new TextDecoder().decode(playableReceipt.bytes), JSON.stringify(expectedPlayable, null, 2) + "\n");
+  assert.deepEqual(await api.makeQuestReceipt(api.chooseQuestPlayer(playable, story, null), source), receipt);
+  for (const bad of [null, 1, true, "", "olmayan", "  jale  ", "jále", "constructor"]) {
+    assert.throws(() => api.readQuestRoute(file({ ...playable, oyuncu: bad }), story), /bu öyküde var olan/);
+  }
+  for (const value of [
+    { ...playable, oyuncu: "duru" },
+    { ...playable, adimlar: [{ ...playable.adimlar[0], karakter: "jale" }, ...playable.adimlar.slice(1)] },
+  ]) assert.throws(() => api.readQuestRoute(file(value), story), /aynı rotada rehber/);
+  assert.throws(() => api.chooseQuestPlayer(original, story, "duru"), /aynı rotada rehber/);
+  assert.throws(() => api.readQuestRoute(file({ ...original, oyuncu: "jale" }), story), /eksik alan/);
+  assert.throws(() => api.readQuestRoute(file({ ...original, surum: 2 }), story), /eksik alan/);
+  assert.throws(() => api.chooseQuestPlayer(original, story, "unrelated"), /bu öyküde var olan/);
+  const tampered = JSON.stringify(playable).replace('"oyuncu":"jale"', '"oyuncu":"jale","\\u006fyuncu":"duru"');
+  assert.throws(() => api.readQuestRoute(file(tampered), story), /yinelenen/);
+
   const turn = api.questPreviewTurn;
   const start = turn(api.CLOSED_QUEST_PREVIEW, "open", 3);
   assert.deepEqual(start, { phase: "inspect", index: 0 });

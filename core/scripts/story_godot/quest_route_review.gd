@@ -1,6 +1,7 @@
 extends VBoxContainer
 ## Ephemeral bounded scene game. Starting, collecting and advancing are always explicit.
 const Route = preload("res://quest_route.gd")
+const StoryActor = preload("res://quest_actor.gd")
 const MOVES={
     KEY_LEFT:Vector2(-1,0),KEY_A:Vector2(-1,0),
     KEY_RIGHT:Vector2(1,0),KEY_D:Vector2(1,0),
@@ -16,7 +17,10 @@ var entering:=false
 var held:Dictionary={}
 var visited:Array=[]
 var tokens:Node3D
-var avatar:MeshInstance3D
+var avatar:Node3D
+var playable_id:=""
+var play_mount:Dictionary={}
+var tap_pose_time:=0.
 var beacon:MeshInstance3D
 var anchor:Node3D
 var intro:=Button.new()
@@ -54,6 +58,7 @@ func configure(view: Node3D, data: Dictionary) -> void:
     var plan:Dictionary=data.get("plan",{})
     ordered=plan.get("adimlar",[])
     title_text=plan.get("ad","")
+    playable_id=plan.get("oyuncu","")
     visible=not ordered.is_empty()
     intro.tooltip_text=title_text
 
@@ -80,6 +85,9 @@ func refresh() -> void:
     read_button.disabled=not near_marker()
 
 func clear_tokens() -> void:
+    StoryActor.restore(play_mount)
+    play_mount.clear()
+    tap_pose_time=0.
     if is_instance_valid(tokens):
         tokens.free()
     tokens=null
@@ -115,7 +123,7 @@ func open_step(index: int) -> void:
     var found:Dictionary=host.open_quest_room(step["mekan"])
     entering=false
     var target:=found.get("marker") as Node3D
-    if not target or found.get("index")!=index:
+    if not target or found.get("index")!=index or found.get("player","")!=playable_id:
         cancel()
         host.status.text="Onaylı görev işareti bu mekânda açılamadı."
         return
@@ -125,13 +133,26 @@ func open_step(index: int) -> void:
     tokens=Node3D.new()
     tokens.name="GeciciGorevIsaretleri"
     host.active_room.add_child(tokens)
-    avatar=Route.beacon(.102,Color("#40ded3"),true)
+    if playable_id.is_empty():
+        avatar=Route.beacon(.102,Color("#40ded3"),true)
+        tokens.add_child(avatar)
+        avatar.global_position=Route.spawn(anchor.global_position)
+    else:
+        var resident:=host.cast_nodes.get(playable_id) as Node3D
+        play_mount=StoryActor.mount(tokens,anchor,playable_id,host.data["characters"],resident)
+        if play_mount.is_empty():
+            cancel()
+            host.status.text="Onaylı oynanabilir karakterin yerel sahnesi açılamadı."
+            return
+        avatar=play_mount["person"]
+        var toward=anchor.global_position-avatar.global_position
+        StoryActor.pose(play_mount,"Bekleme",Vector2(toward.x,toward.z))
     beacon=Route.beacon(.22,Color("#ffce6b"),false)
-    tokens.add_child(avatar)
     tokens.add_child(beacon)
-    avatar.global_position=Route.spawn(anchor.global_position)
     beacon.global_position=anchor.global_position
-    objective_label.text="%s · %d/%d — %s" % [title_text,cursor+1,ordered.size(),step["hedef"]]
+    var player_title: String=StoryActor.record(host.data["characters"],playable_id).get("name","")
+    var label:=title_text if player_title.is_empty() else title_text+" · "+player_title
+    objective_label.text="%s · %d/%d — %s" % [label,cursor+1,ordered.size(),step["hedef"]]
     clue_label.text=""
     host.frame_quest()
     refresh_distance()
@@ -150,7 +171,11 @@ func refresh_distance() -> void:
 
 func nudge(direction: Vector2) -> void:
     if state!="search" or not is_instance_valid(avatar):return
-    avatar.global_position=Route.travel(avatar.global_position,direction,.28)
+    var before:=avatar.global_position
+    avatar.global_position=Route.travel(before,direction,.28)
+    if not avatar.global_position.is_equal_approx(before):
+        StoryActor.pose(play_mount,"Adım",direction)
+        tap_pose_time=.22
     refresh_distance()
 
 func route_input(event: InputEventKey) -> bool:
@@ -167,6 +192,7 @@ func route_input(event: InputEventKey) -> bool:
         held[code]=true
     else:
         held.erase(code)
+        if held.is_empty() and tap_pose_time<=0.:StoryActor.pose(play_mount,"Bekleme")
     return true
 
 func tick(delta: float) -> void:
@@ -174,14 +200,25 @@ func tick(delta: float) -> void:
     var direction:=Vector2.ZERO
     for code in held:
         direction+=MOVES[code]
-    if direction==Vector2.ZERO:return
-    avatar.global_position=Route.travel(avatar.global_position,direction,1.55*clampf(delta,0.,.1))
+    var elapsed:=clampf(delta,0.,.1)
+    if direction==Vector2.ZERO:
+        tap_pose_time=maxf(0.,tap_pose_time-elapsed)
+        if tap_pose_time<=0.:StoryActor.pose(play_mount,"Bekleme")
+        return
+    var before:=avatar.global_position
+    avatar.global_position=Route.travel(before,direction,1.55*elapsed)
+    if avatar.global_position.is_equal_approx(before):
+        StoryActor.pose(play_mount,"Bekleme")
+    else:
+        StoryActor.pose(play_mount,"Adım",direction)
     refresh_distance()
 
 func collect() -> void:
     if not near_marker():return
     state="found"
     held.clear()
+    tap_pose_time=0.
+    StoryActor.pose(play_mount,"Bekleme")
     visited.append(ordered[cursor]["mekan"])
     clue_label.text="İpucu: "+ordered[cursor]["ipucu"]
     if is_instance_valid(beacon):

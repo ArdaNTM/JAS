@@ -51,6 +51,7 @@ REQUIRED_LOCAL_STORY_SOURCES = tuple(
         "story_wall_rack_plan.py", "story_wall_rack_blender.py", "story_godot/wall_rack.gd",
         "story_quest_route_plan.py", "story_quest_route_blender.py",
         "story_godot/quest_route.gd", "story_godot/quest_route_review.gd",
+        "story_godot/quest_actor.gd",
         "story_level_blender.py", "story_level_plan.py", "story_level_review.py",
         "story_level_dressing.py",
         "story_level_floorcraft.py",

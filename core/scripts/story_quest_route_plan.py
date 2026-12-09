@@ -12,7 +12,7 @@ from story_staging_plan import coordinate_match, need, object_keys, portable_xyz
 
 MAX_BYTES=8192
 SHA=re.compile(r"[a-f0-9]{64}\Z")
-ROUTE_FIELDS={"aura_route_source","aura_route_step","aura_route_actor"}
+ROUTE_FIELDS={"aura_route_source","aura_route_step","aura_route_actor","aura_route_player"}
 X_MIN=-2.25
 X_MAX=2.25
 DEPTH_MIN=1.02
@@ -36,11 +36,17 @@ def text(value,max_length,label):
 
 
 def check_route(job,locations,characters):
-    object_keys(job,{"surum","ad","adimlar"},"Görev rotası")
-    need(type(job["surum"]) is int and job["surum"]==1,"Görev rotası sürümü 1 olmalı.")
+    need(type(job) is dict and type(job.get("surum")) is int and job["surum"] in (1,2),
+         "Görev rotası sürümü 1 veya 2 olmalı.")
+    keys={"surum","ad","adimlar"}
+    if job["surum"]==2:keys.add("oyuncu")
+    object_keys(job,keys,"Görev rotası")
     title=text(job["ad"],64,"Rota adı")
     locs={row["id"] for row in locations}
     cast={row["id"]:row["location"] for row in characters}
+    playable=job.get("oyuncu")
+    if job["surum"]==2:
+        need(type(playable) is str and playable in cast,"Oynanabilir kişi öykünün mevcut bir karakteri olmalı.")
     steps=job["adimlar"]
     need(type(steps) is list and 2<=len(steps)<=3,"Görev rotası iki veya üç mekân içermeli.")
     seen=set()
@@ -53,10 +59,13 @@ def check_route(job,locations,characters):
              "Öyküde yer alan her mekân rotada yalnız bir kez kullanılabilir.")
         need(key is None or (type(key) is str and cast.get(key)==room),
              "İsteğe bağlı karakter seçilen mekânda yer almalı.")
+        need(playable is None or playable!=key,"Oynanabilir kişi kendi görev rehberi olamaz.")
         seen.add(room)
         out.append({"mekan":room,"hedef":text(step["hedef"],140,"Hedef"),
                     "ipucu":text(step["ipucu"],200,"İpucu"),"karakter":key})
-    return {"surum":1,"ad":title,"adimlar":out}
+    plan={"surum":job["surum"],"ad":title,"adimlar":out}
+    if playable is not None:plan["oyuncu"]=playable
+    return plan
 
 
 def read_route(path,locations,characters,*,approved_sha=None):
@@ -99,7 +108,7 @@ def carries_route(nodes):
     return any(ROUTE_FIELDS.intersection(node.get("extras",{})) for node in nodes)
 
 
-def verify_route_marker(doc,row,step,index,sha,cast_ids,staging=None):
+def verify_route_marker(doc,row,step,index,sha,cast_ids,staging=None,player=None):
     nodes=doc["nodes"]
     roots=[i for i,n in enumerate(nodes) if n.get("extras",{}).get("aura_location_id")==row["id"]]
     need(len(roots)==1,"Görev işaretinin mekân kökü geçersiz.")
@@ -112,11 +121,15 @@ def verify_route_marker(doc,row,step,index,sha,cast_ids,staging=None):
     mark,node=marks[0]
     extra=node.get("extras",{})
     origin=portable_xyz(marker_position(step,cast_ids,staging))
+    traits={"aura_route_step":index,"aura_route_actor":step["karakter"] or "","aura_route_source":sha}
+    if player is not None:traits["aura_route_player"]=player
     need(mark in group.get("children",[]) and
          all(mark not in n.get("children",[]) for j,n in enumerate(nodes) if j!=root) and
          not {"matrix","rotation","scale","mesh","skin","children","camera","extensions"}.intersection(node) and
          coordinate_match(node.get("translation"),origin) and
-         extra=={"aura_route_step":index,"aura_route_actor":step["karakter"] or "","aura_route_source":sha} and
+         extra==traits and
          type(extra["aura_route_step"]) is int,
          "GLB ipucu işareti onaylı konum, sıra veya kaynakla eşleşmiyor.")
-    return {"index":index,"character":step["karakter"] or "","sha256":sha,"origin":origin}
+    marker={"index":index,"character":step["karakter"] or "","sha256":sha,"origin":origin}
+    if player is not None:marker["player"]=player
+    return marker

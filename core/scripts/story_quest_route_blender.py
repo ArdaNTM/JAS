@@ -2,7 +2,7 @@
 from story_quest_route_plan import marker_position
 
 
-def mount(scene_collection,root,step,index,sha,cast,staging):
+def mount(scene_collection,root,step,index,sha,cast,staging,player=None):
     import bpy
     marker=bpy.data.objects.new(f"Görev ipucu {index+1} · {step['mekan']}",None)
     marker.empty_display_type="CIRCLE"
@@ -12,5 +12,6 @@ def mount(scene_collection,root,step,index,sha,cast,staging):
     marker["aura_route_step"]=index
     marker["aura_route_actor"]=step["karakter"] or ""
     marker["aura_route_source"]=sha
+    if player is not None:marker["aura_route_player"]=player
     scene_collection.objects.link(marker)
     return marker
