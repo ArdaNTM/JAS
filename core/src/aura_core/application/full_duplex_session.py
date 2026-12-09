@@ -18,7 +18,7 @@ from typing import Any, Callable, Coroutine, Mapping, Protocol
 from uuid import uuid4
 
 from aura_core.application.voice_event_wake import CorrelatedVoiceEvent, wake_idle_voice_bridge
-from aura_core.kernel.events import EventBus, KernelEvent
+from aura_core.kernel.events import EventBus, EventPriority, KernelEvent
 from aura_core.mcp.gateway import MCPGateway, MCPGatewayRequest
 from aura_core.kernel.permissions import AuthorizationDecision, RiskLevel
 from aura_core.voice.metrics import VoiceLatencyMetrics
@@ -294,7 +294,13 @@ def shared_whisper_recognizer() -> FasterWhisperRecognizer:
 
 
 class EventBusAudioPlayer:
-    """Deliver TTS audio to the authorized local UI over the existing event bridge."""
+    """Deliver TTS audio to the authorized local UI over the existing event bridge.
+
+    All stock audio and cut events use the same FIFO lane, including legacy
+    unmarked cuts. Letting a marked successor jump its unmarked cut could
+    silence the new answer. This does not preempt a running handler or change
+    the priority, visibility, or authorization of any other event.
+    """
 
     def __init__(self, event_bus: EventBus) -> None:
         self._events = event_bus
@@ -315,7 +321,7 @@ class EventBusAudioPlayer:
         event_class = CorrelatedVoiceEvent if speech_request_id is not None else KernelEvent
         self._events.publish(event_class(
             event_type="SpeechAudioReady", source_component="aura.audio_player",
-            correlation_id=session_id,
+            priority=EventPriority.HIGH, correlation_id=session_id,
             payload={"session_id": session_id, "mime_type": payload.get("mime_type", "audio/wav"),
                      "audio_base64": encoded, **({"speech_request_id": speech_request_id} if speech_request_id is not None else {})},
         ))
@@ -326,7 +332,7 @@ class EventBusAudioPlayer:
         event_class = CorrelatedVoiceEvent if interrupt_request_id is not None else KernelEvent
         self._events.publish(event_class(
             event_type="SpeechAudioStop", source_component="aura.audio_player",
-            correlation_id=session_id, payload={"session_id": session_id,
+            priority=EventPriority.HIGH, correlation_id=session_id, payload={"session_id": session_id,
                 **({"interrupt_request_id": interrupt_request_id} if interrupt_request_id is not None else {})},
         ))
         if interrupt_request_id is not None:
@@ -338,7 +344,7 @@ class EventBusAudioPlayer:
     ) -> None:
         self._events.publish(CorrelatedVoiceEvent(
             event_type="SpeechAudioStop", source_component="aura.audio_player",
-            correlation_id=session_id,
+            priority=EventPriority.HIGH, correlation_id=session_id,
             payload={"session_id": session_id, "target_speech_request_id": speech_request_id,
                      **({"interrupt_request_id": interrupt_request_id} if interrupt_request_id is not None else {})},
         ))

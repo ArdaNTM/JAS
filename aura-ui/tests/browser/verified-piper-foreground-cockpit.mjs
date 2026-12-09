@@ -4,6 +4,10 @@ import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { installSyntheticAcousticCapture } from "./acoustic-capture-fixture.mjs";
 
+// This fixture holds exact one-shot synthetic events. Run each viewport
+// against a fresh Core process to avoid carrying provider state across runs.
+const width = Number(process.env.AURA_TEST_VIEWPORT_WIDTH);
+assert.ok([390, 1280].includes(width), "Set an isolated 390 or 1280 viewport");
 const origin = new URL(process.env.AURA_TEST_BROWSER_URL);
 assert.equal(origin.protocol, "http:");
 assert.equal(origin.hostname, "127.0.0.1");
@@ -14,13 +18,14 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const paths = {
   gate: "/api/browser-test/piper-priority",
   observation: "/api/browser-test/observation",
+  projection: "/api/browser-test/voice-projection",
   diagnostics: "/api/speech/live-diagnostics",
 };
 try {
-  for (const width of [390, 1280]) {
+  {
     const context = await native.newContext({ viewport: { width, height: 800 }, serviceWorkers: "block",
       hasTouch: width < 500 });
-    let pauseQuiet, release, observed;
+    let pauseQuiet, release, releaseQueue, observed;
     try {
       await installSyntheticAcousticCapture(context, { realEventStream: true, realWavDecode: true });
       const page = await context.newPage();
@@ -49,6 +54,7 @@ try {
       }
       const gate = () => json(paths.gate);
       release = () => json(paths.gate + "/release", "post");
+      releaseQueue = () => json(paths.projection + "/release", "post");
       async function wait(probe, reason) {
         const deadline = performance.now() + 3000;
         while (performance.now() < deadline) {
@@ -86,6 +92,7 @@ try {
       await page.getByRole("dialog").waitFor({ state: "hidden" });
       holdQuiet();
       const before = await gate();
+      const spokenBefore = (await json(paths.observation)).speech.length;
       assert.equal(before.hold, false);
       assert.equal(await page.evaluate(() => window.__voice.sources), 0);
       assert.equal((await json(paths.gate + "/arm", "post")).held, true);
@@ -95,14 +102,35 @@ try {
       await wait(async () => (await gate()).reads === before.reads + 1,
         "MCP server did not start the optional resource request");
       assert.deepEqual(spoken, []);
+      assert.deepEqual(await json(paths.projection + "/arm", "post"), { ok: true });
+      assert.deepEqual(await json(paths.projection),
+        { in_flight: true, queued_entered: false, drained: false });
       await pauseQuiet();
       await frame(.75);
+      const ack = page.waitForResponse(r => r.url().endsWith("/api/speech/sessions/speak")
+        && r.request().postDataJSON()?.text === "Yeni yanıt sağlam.");
+      ack.catch(() => {});
       await frame(.999, true);
       holdQuiet();
 
-      // The stop gate remains closed until after foreground speech reaches
-      // the native Web Audio graph. The original Core diagnostics budget in
-      // this fixture is much longer; no stopwatch-based performance claim.
+      // Wait until authorized synthesis has actually returned; no audio can
+      // reach the player yet because one real dispatch is already in flight.
+      try {
+        await wait(async () => (await json(paths.observation)).speech.length > spokenBefore,
+          "Authorized speech did not return while the EventBus notification was held");
+      } catch (error) {
+        console.error("Synthetic foreground fixture state", width,
+          await json(paths.observation), await gate(), await json(paths.projection), input, spoken);
+        throw error;
+      }
+      const acknowledged = await ack;
+      assert.equal(acknowledged.status(), 200);
+      assert.equal((await acknowledged.json()).speech_request_id, spoken[0].speech_request_id);
+      assert.equal(await page.evaluate(() => window.__voice.sources), 0);
+      assert.deepEqual(await json(paths.projection + "/release-in-flight", "post"), { ok: true });
+
+      // The queued NORMAL notification and optional Piper read remain held
+      // until after foreground audio starts in the native graph.
       await page.waitForFunction(() => window.__voice.sources === 1, null, { timeout: 3500 });
       const during = await gate();
       assert.equal(during.hold, true);
@@ -118,6 +146,10 @@ try {
       assert.equal(await page.locator("#aura-text-panel").isVisible(), false);
       assert.deepEqual(issues, []);
       await page.evaluate(() => window.__voice.outputs[0].onended());
+      await wait(async () => (await json(paths.projection)).queued_entered,
+        "Ordinary queued work was not dispatched after the audio");
+      assert.equal((await json(paths.projection)).drained, false);
+      await releaseQueue();
       await release();
       const after = (await json(paths.diagnostics)).piper_continuity;
       assert.deepEqual(after, { state: "ready", recovery_enabled: true, read: "observed" });
@@ -125,9 +157,10 @@ try {
       await button("Mikrofonu kapat").last().click();
       await wait(async () => (await json(paths.observation)).state === "idle",
         "the exact synthetic capture session was not retired");
-      console.log(`PASS ${width}: real authorized Piper synthesis did not wait for held optional observation`);
+      console.log(`PASS ${width}: authorized Piper audio reached Web Audio before queued HUD work and optional observation`);
     } finally {
       await pauseQuiet?.().catch(() => {});
+      await releaseQueue?.().catch(() => {});
       await release?.().catch(() => {});
       await observed?.catch(() => {});
       await context.close();

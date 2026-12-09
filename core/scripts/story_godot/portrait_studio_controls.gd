@@ -18,10 +18,14 @@ const VIEWS := [
     ["Boyun · üç çeyrek",-34.,-4.,"boyun"],
     ["Gözler · sol üç çeyrek",-34.,1.,"goz"],
     ["Gözler · sağ üç çeyrek",34.,1.,"goz"],
+    ["Sol göz kapağı · yakın",-18.,-1.,"kapak-sol"],
+    ["Sağ göz kapağı · yakın",18.,-1.,"kapak-sag"],
 ]
 const MOUTH_FRAME:=8
 const NECK_FRAME:=9
 const CURVED_EYE_FRAME:=11
+const LID_FRAME:=13
+const LID_STAMP:="tene-oturan-kapak-1"
 const NECK_RELIEF:="boyun-gecisi-1"
 const MOUTH_PARTS:=["lip-upper","lip-lower","lip-seam"]
 const MOUTH_SHAPES:=["Gülümseme","A · Açık","E · Geniş","İ · Dar","O · Yuvarlak","U · Büzük","M · Dudak kapanışı"]
@@ -38,6 +42,10 @@ var actor: Node3D
 var face: MeshInstance3D
 var surface_target: MeshInstance3D
 var ears: Dictionary={}
+var lid_sections:Dictionary={}
+var lid_pose_envelopes:Dictionary={}
+var lid_surface_picker:=OptionButton.new()
+var _lid_frame:=""
 var neck:MeshInstance3D
 var _clean_frame:=false
 var surface_label:=Label.new()
@@ -111,6 +119,13 @@ func _ready() -> void:
     add_child(inspecting)
     surface_label.text="Yüz yüzeyi"
     inspecting.add_child(surface_label)
+    lid_surface_picker.add_item("Üst kapak",0)
+    lid_surface_picker.add_item("Alt kapak",1)
+    lid_surface_picker.accessibility_name="Yakından incelenen göz kapağı yüzeyi"
+    lid_surface_picker.tooltip_text="Kadrajı veya mimiği değiştirmeden üst ya da alt kapağın yüzeyini incele."
+    lid_surface_picker.item_selected.connect(request_lid_surface)
+    lid_surface_picker.visible=false
+    inspecting.add_child(lid_surface_picker)
     for mode in ["Onaylı malzeme","Nötr form","Işıksız ten rengi"]:
         surface.add_item(mode)
     surface.fit_to_longest_item=false
@@ -147,6 +162,7 @@ func open_study(selected: Node3D, portrait: MeshInstance3D, curved_eye_views:boo
     surface_target=face
     _curved_eye_views=curved_eye_views
     scan_ears()
+    scan_lid_attachment()
     scan_mouth()
     scan_neck()
     refresh_views()
@@ -168,6 +184,11 @@ func close_study() -> void:
     face=null
     surface_target=null
     ears.clear()
+    lid_sections.clear()
+    lid_pose_envelopes.clear()
+    _lid_frame=""
+    lid_surface_picker.select(0)
+    lid_surface_picker.visible=false
     neck=null
     _mouth_parts.clear()
     _mouth_framed=false
@@ -263,7 +284,10 @@ func refresh_views() -> void:
         for i in range(NECK_FRAME,CURVED_EYE_FRAME):
             views.add_item(VIEWS[i][0],i)
     if _curved_eye_views:
-        for i in range(CURVED_EYE_FRAME,VIEWS.size()):
+        for i in range(CURVED_EYE_FRAME,LID_FRAME):
+            views.add_item(VIEWS[i][0],i)
+    if lid_sections.size()==4:
+        for i in range(LID_FRAME,VIEWS.size()):
             views.add_item(VIEWS[i][0],i)
 
 func build_mouth_controls() -> void:
@@ -573,6 +597,103 @@ func neck_bounds(candidate:Node3D) -> AABB:
     return neck.global_transform*feature
 
 
+func lid_pose_bounds(mesh:MeshInstance3D) -> AABB:
+    # The current eye controls blend at most one aperture target with a
+    # complementary blink coefficient. Their convex hull contains all allowed
+    # live poses, so no frame-by-frame mesh scanning or camera jumps are needed.
+    if not mesh.mesh is ArrayMesh or mesh.mesh.get_surface_count()!=1:
+        return AABB()
+    var arrays:=mesh.mesh.surface_get_arrays(0)
+    var base:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+    var targets:=mesh.mesh.surface_get_blend_shape_arrays(0)
+    if base.size()<500 or base.size()>850 or targets.size()!=3:
+        return AABB()
+    var joined:=AABB(base[0],Vector3.ZERO)
+    for vertex:Vector3 in base:
+        if not vertex.is_finite():return AABB()
+        joined=joined.expand(vertex)
+    var relative:bool=(mesh.mesh as ArrayMesh).blend_shape_mode==Mesh.BLEND_SHAPE_MODE_RELATIVE
+    for target:Array in targets:
+        var vertices:PackedVector3Array=target[Mesh.ARRAY_VERTEX]
+        if vertices.size()!=base.size():return AABB()
+        for i in vertices.size():
+            var point:Vector3=base[i]+vertices[i] if relative else vertices[i]
+            if not point.is_finite() or point.distance_to(base[i])>.032:return AABB()
+            joined=joined.expand(point)
+    return joined if joined.has_volume() and joined.size.length()<.23 else AABB()
+
+func scan_lid_attachment() -> void:
+    lid_sections.clear()
+    lid_pose_envelopes.clear()
+    if not is_instance_valid(actor) or not is_instance_valid(face):
+        return
+    if face.get_meta("extras",{}).get("aura_face_craft")!="ten-mimik-1":
+        return
+    for part in actor.find_children("*","MeshInstance3D",true,false):
+        var mesh:=part as MeshInstance3D
+        var info:Dictionary=mesh.get_meta("extras",{})
+        if info.get("aura_lid_attachment")!=LID_STAMP:continue
+        var side:=str(info.get("aura_face_side",""))
+        var section:=str(info.get("aura_lid_role",""))
+        var key:=side+"-"+section
+        if (side not in ["L","R"] or section not in ["upper","lower"] or lid_sections.has(key)
+            or info.get("aura_portrait_part")!="lid" or mesh.skin==null or mesh.get_blend_shape_count()!=3):
+            lid_sections.clear()
+            lid_pose_envelopes.clear()
+            return
+        var posed:=lid_pose_bounds(mesh)
+        if not posed.has_volume():
+            lid_sections.clear()
+            lid_pose_envelopes.clear()
+            return
+        lid_sections[key]=mesh
+        lid_pose_envelopes[key]=posed
+    if lid_sections.size()!=4:
+        lid_sections.clear()
+        lid_pose_envelopes.clear()
+
+func lid_bounds(candidate:Node3D,framing:String) -> AABB:
+    if candidate!=actor or not is_instance_valid(actor) or lid_sections.size()!=4:
+        return AABB()
+    if framing not in ["kapak-sol","kapak-sag"]:return AABB()
+    var side:="L" if framing=="kapak-sol" else "R"
+    var envelope:=AABB()
+    for part:String in ["upper","lower"]:
+        var mesh:MeshInstance3D=lid_sections.get(side+"-"+part)
+        if not is_instance_valid(mesh) or not actor.is_ancestor_of(mesh):
+            return AABB()
+        var posed:AABB=lid_pose_envelopes.get(side+"-"+part,AABB())
+        var area:=mesh.global_transform*posed
+        if not area.has_volume() or not area.get_center().is_finite() or not area.size.is_finite():
+            return AABB()
+        envelope=envelope.merge(area) if envelope.has_volume() else area
+    return envelope
+
+func lid_surface_at(framing:String,index:int) -> MeshInstance3D:
+    if framing not in ["kapak-sol","kapak-sag"] or index not in [0,1] or lid_sections.size()!=4:
+        return null
+    var side:="L" if framing=="kapak-sol" else "R"
+    var part:="upper" if index==0 else "lower"
+    var item:=lid_sections.get(side+"-"+part) as MeshInstance3D
+    if not is_instance_valid(actor) or not is_instance_valid(item) or not actor.is_ancestor_of(item):
+        return null
+    return item
+
+func lid_surface_title(framing:String,index:int) -> String:
+    return "%s %s göz kapağı" % ["Sol" if framing=="kapak-sol" else "Sağ","üst" if index==0 else "alt"]
+
+func request_lid_surface(index:int) -> void:
+    if not visible or not lid_surface_picker.is_visible_in_tree() or not is_instance_valid(rig):
+        return
+    var candidate:=lid_surface_at(_lid_frame,index)
+    if not is_instance_valid(candidate) or not rig.focus_mesh(candidate,true):
+        return
+    lid_surface_picker.select(index)
+    surface_target=candidate
+    surface_label.text=lid_surface_title(_lid_frame,index)
+    surface.select(rig.state()["yüzey"])
+    refresh()
+
 func framing_mesh(framing:String) -> MeshInstance3D:
     if framing=="kulak-sol":
         return ears.get("L")
@@ -582,6 +703,8 @@ func framing_mesh(framing:String) -> MeshInstance3D:
         return _mouth_parts.get("lip-seam")
     if framing=="boyun":
         return neck
+    if framing=="kapak-sol":return lid_sections.get("L-upper")
+    if framing=="kapak-sag":return lid_sections.get("R-upper")
     return face if framing in ["yuz","goz"] else null
 
 func request_frame(index: int) -> void:
@@ -590,19 +713,27 @@ func request_frame(index: int) -> void:
     var view_id:=views.get_item_id(index)
     if view_id<0 or view_id>=VIEWS.size():return
     var shot:Array=VIEWS[view_id]
+    var lid:bool=shot[3] in ["kapak-sol","kapak-sag"]
     var target:=framing_mesh(shot[3])
+    if lid:
+        if _lid_frame.is_empty():lid_surface_picker.select(0)
+        target=lid_surface_at(shot[3],lid_surface_picker.selected)
     if not is_instance_valid(target):
         return
+    _lid_frame=shot[3] if lid else ""
+    lid_surface_picker.visible=lid
     var mouth:bool=shot[3]=="agiz"
     if not mouth:
         close_mouth_comparison()
         restore_mouth_pose()
     _mouth_framed=mouth
     refresh_mouth_controls()
-    var close_profile:bool=shot[3] in ["kulak-sol","kulak-sag","agiz","boyun"]
+    var close_profile:bool=shot[3] in ["kulak-sol","kulak-sag","agiz","boyun","kapak-sol","kapak-sag"]
     surface_target=target
     surface_label.text=({"kulak-sol":"Sol kulak yüzeyi","kulak-sag":"Sağ kulak yüzeyi",
-        "agiz":"Ağız içi yüzeyi","boyun":"Boyun yüzeyi"}).get(shot[3],"Yüz yüzeyi")
+        "agiz":"Ağız içi yüzeyi","boyun":"Boyun yüzeyi",
+        }).get(shot[3],"Yüz yüzeyi")
+    if lid:surface_label.text=lid_surface_title(_lid_frame,lid_surface_picker.selected)
     if is_instance_valid(rig):
         if not rig.focus_mesh(target,close_profile):
             return

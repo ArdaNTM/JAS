@@ -252,7 +252,7 @@ class Details:
                     layer.data[i].co=self.unit(*p)
         return item
 
-    def eyes(self, side, sign, center, width, *, lid_craft=False):
+    def eyes(self, side, sign, center, width, *, lid_craft=False,lid_front=None):
         z0=.011+.002*self.traits[4]
         tilt={"oval":.0023,"köşeli":.0013,"ince":.0033}[self.tone]
         top=.0065*(1.+.14*self.traits[0]);bottom=.0043*(1.+.11*self.traits[1])
@@ -309,6 +309,10 @@ class Details:
                 from character_lid_craft import OrbitalRoll, authored_rows, paint
                 roll=OrbitalRoll.from_traits(upper,self.traits,sign)
                 rows=authored_rows(roll,aperture,self.front)
+                if lid_front is not None and self.lid_expression:
+                    from character_lid_attachment import LidAttachment
+                    from character_lid_craft import BANDS
+                    rows=LidAttachment(lid_front).apply(rows,BANDS)
             def fold(p):
                 if seal is not None:
                     return seal.lid(p,aperture,upper)
@@ -327,6 +331,9 @@ class Details:
                 lid[BLINK_TAG]=BLINK_PROFILE
             if lid_craft:
                 paint(lid,roll,tuple(self.skin.diffuse_color),self.lid)
+                if lid_front is not None and self.lid_expression:
+                    from character_lid_attachment import PROFILE,TAG
+                    lid[TAG]=PROFILE
             if upper:
                 fine=[[(x,y-.00075,z+delta) for x,y,z in (aperture(u,1.) for u in us[2:-2])]
                       for delta in (.00005,.00056)]
@@ -441,10 +448,10 @@ class Details:
                           for t in (math.tau*j/8 for j in range(8))])
         self.mesh("Kulak kıvrımı."+side,loft_shell(rings,centerline[0],centerline[-1]),self.skin,"helix",side)
 
-    def add(self,breadth,eye_center,ear_scale,*,ear_craft=False,brow_front=None,smile_surface=None):
+    def add(self,breadth,eye_center,ear_scale,*,ear_craft=False,brow_front=None,smile_surface=None,lid_front=None):
         aperture={"oval":.0150,"köşeli":.0147,"ince":.0141}[self.tone]*(1.+.10*self.traits[0])
         for side,sign in (("L",-1),("R",1)):
-            self.eyes(side,sign,sign*eye_center,aperture,lid_craft=ear_craft)
+            self.eyes(side,sign,sign*eye_center,aperture,lid_craft=ear_craft,lid_front=lid_front)
             self.eyebrows(side,sign,sign*eye_center,aperture,sculpt_front=brow_front)
             if ear_craft:
                 from character_ear_craft import create

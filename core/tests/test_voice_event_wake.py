@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import io
 import json
 import socket
+import wave
 from contextlib import asynccontextmanager
 
 import httpx
@@ -16,7 +19,7 @@ from aura_core.application.event_bridge import EventBusLiveBridge
 from aura_core.application.full_duplex_session import EventBusAudioPlayer, FullDuplexSessionManager
 from aura_core.application.live_events import LiveEventBroker
 from aura_core.application.voice_event_wake import track_idle_bridge, wake_idle_voice_bridge
-from aura_core.kernel.events import EventBus, KernelEvent
+from aura_core.kernel.events import EventBus, EventPriority, KernelEvent
 
 
 class ObservedIdleBus(EventBus):
@@ -52,12 +55,12 @@ class LocalVoice:
 
 
 @asynccontextmanager
-async def serve_voice(monkeypatch, idle_interval):
+async def serve_voice(monkeypatch, idle_interval, *, synthesizer=None):
     monkeypatch.setattr(speech_api, "_voice_readiness", lambda _: {"local_acoustic_conversation_available": True})
     bus = ObservedIdleBus()
     broker = LiveEventBroker()
     bridge = EventBusLiveBridge(bus, broker, interval_seconds=idle_interval)
-    manager = FullDuplexSessionManager(recognizer=LocalRecognition(), synthesizer=LocalVoice(),
+    manager = FullDuplexSessionManager(recognizer=LocalRecognition(), synthesizer=synthesizer or LocalVoice(),
                                        player=EventBusAudioPlayer(bus))
 
     app = FastAPI()
@@ -107,8 +110,8 @@ def test_confirmed_speak_and_exact_interrupt_wake_idle_kernel_bridge_over_real_l
                 assert await anext(lines) == ": connected"
                 assert bus.idle_count == 1, "production bridge reached idle, not an already-busy drain"
 
-                # An earlier ordinary Kernel event retains queue order; the
-                # hint only wakes the bridge, never publishes or prioritizes.
+                # The hint wakes the idle bridge; the player uses the
+                # existing real-time lane, ahead of queued HUD work.
                 bus.publish(KernelEvent(event_type="HUDPanelShown", source_component="fixture",
                                         payload={"slot": "earlier"}))
                 speech_id = "ab3a4b99-2489-434f-9f2c-0ed3099d03f0"
@@ -120,7 +123,7 @@ def test_confirmed_speak_and_exact_interrupt_wake_idle_kernel_bridge_over_real_l
                     result = await client.post("/api/speech/sessions/speak",
                                                json={**session, "speech_request_id": speech_id, "text": "Yalnızca test."})
                     assert result.status_code == 200 and result.json()["speech_request_id"] == speech_id
-                    earlier, reply = await json_event(lines), await json_event(lines)
+                    reply, earlier = await json_event(lines), await json_event(lines)
                 assert asyncio.get_running_loop().time() - before < 1.5
                 assert earlier["event"] == "HUDPanelShown" and earlier["data"]["slot"] == "earlier"
                 assert reply["event"] == "SpeechAudioReady"
@@ -242,5 +245,120 @@ def test_real_sse_replies_survive_clock_rollback_without_delivering_preconnectio
                 assert stopped["event"] == "SpeechAudioStop"
                 assert stopped["data"]["target_speech_request_id"] == fresh_id
                 assert stopped["metadata"] == {}
+
+    asyncio.run(scenario())
+
+
+class LocalWave:
+    """A verifiable audio fixture, not a model or a physical audio device."""
+
+    samples = b"\x00\x00\x00\x20\x00\xe0" * 100
+
+    async def synthesize(self, text, *, session_id):
+        assert text in {"İlk yanıt.", "Sonraki yanıt."} and session_id == "test-wake-session"
+        buffer = io.BytesIO()
+        with wave.open(buffer, "wb") as stream:
+            stream.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+            stream.writeframes(self.samples)
+        return {"audio_base64": base64.b64encode(buffer.getvalue()).decode("ascii"),
+                "mime_type": "audio/wav"}
+
+
+def test_real_sse_delivers_ordered_audio_and_cuts_before_queued_notification(monkeypatch):
+    async def scenario():
+        audio = LocalWave()
+        async with serve_voice(monkeypatch, idle_interval=3.0, synthesizer=audio) as (client, bus, _, session):
+            held_first = asyncio.Event()
+            allow_first = asyncio.Event()
+            held_last = asyncio.Event()
+            allow_last = asyncio.Event()
+            observed = []
+
+            async def block(event):
+                slot = event.payload["slot"]
+                if slot == "in-flight":
+                    held_first.set()
+                    await allow_first.wait()
+                elif slot == "queued":
+                    held_last.set()
+                    await allow_last.wait()
+                observed.append((slot, event.priority))
+
+            remove_block = bus.subscribe("HUDPanelShown", block)
+            first_id = "ab3a4b99-2489-434f-9f2c-0ed3099d03f0"
+            later_id = "8692aad2-3700-4aba-8e55-727478efe209"
+
+            def publish(slot, priority=EventPriority.NORMAL):
+                bus.publish(KernelEvent(event_type="HUDPanelShown", source_component="fixture",
+                                        priority=priority, payload={"slot": slot}))
+
+            async def speak(text, request_id):
+                reply = await client.post("/api/speech/sessions/speak", json={
+                    **session, "speech_request_id": request_id, "text": text,
+                })
+                assert reply.status_code == 200 and reply.json()["speech_request_id"] == request_id
+
+            try:
+                async with client.stream("GET", "/api/events/stream") as stream:
+                    lines = stream.aiter_lines()
+                    assert stream.status_code == 200
+                    assert await anext(lines) == ": connected"
+                    # The normal handler already entered cannot be preempted;
+                    # waking is explicit for this unhinted test publication only.
+                    publish("in-flight")
+                    wake_idle_voice_bridge(bus)
+                    async with asyncio.timeout(2):
+                        await held_first.wait()
+                    publish("queued")
+                    publish("ordinary-follow-up")
+                    publish("critical-unchanged", EventPriority.CRITICAL)
+                    await speak("İlk yanıt.", first_id)
+                    # A legacy, unmarked stop still belongs in the audio FIFO.
+                    cut = await client.post("/api/speech/sessions/interrupt", json=session)
+                    assert cut.status_code == 200
+                    denied = await client.post("/api/speech/sessions/speak",
+                                               json={**session, "session_id": "wrong-session",
+                                                     "speech_request_id": later_id, "text": "Sonraki yanıt."})
+                    assert denied.status_code == 404
+                    await speak("Sonraki yanıt.", later_id)
+                    targeted = await client.post("/api/speech/sessions/interrupt", json={
+                        **session, "target_speech_request_id": later_id,
+                    })
+                    assert targeted.status_code == 200 and targeted.json()["applied"] is True
+                    assert not held_last.is_set() and observed == []
+
+                    allow_first.set()
+                    async with asyncio.timeout(2):
+                        wire = [await json_event(lines) for _ in range(6)]
+                    assert [e["event"] for e in wire] == [
+                        "HUDPanelShown", "HUDPanelShown", "SpeechAudioReady",
+                        "SpeechAudioStop", "SpeechAudioReady", "SpeechAudioStop",
+                    ]
+                    assert [wire[i]["data"]["slot"] for i in (0, 1)] == [
+                        "in-flight", "critical-unchanged",
+                    ]
+                    assert [wire[i]["data"]["speech_request_id"] for i in (2, 4)] == [first_id, later_id]
+                    assert wire[3]["data"] == {"session_id": session["session_id"]}
+                    assert wire[5]["data"]["target_speech_request_id"] == later_id
+                    for frame in (wire[2], wire[4]):
+                        assert frame["data"]["session_id"] == session["session_id"]
+                        pcm = base64.b64decode(frame["data"]["audio_base64"], validate=True)
+                        with wave.open(io.BytesIO(pcm)) as wav:
+                            assert (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) == (1, 2, 16000)
+                            assert wav.readframes(wav.getnframes()) == audio.samples
+                    async with asyncio.timeout(2):
+                        await held_last.wait()
+                    assert observed == [("in-flight", EventPriority.NORMAL),
+                                        ("critical-unchanged", EventPriority.CRITICAL)]
+                    allow_last.set()
+                    async with asyncio.timeout(2):
+                        remainder = [await json_event(lines) for _ in range(2)]
+                    assert [e["data"]["slot"] for e in remainder] == ["queued", "ordinary-follow-up"]
+                    assert observed[-2:] == [("queued", EventPriority.NORMAL),
+                                             ("ordinary-follow-up", EventPriority.NORMAL)]
+            finally:
+                allow_first.set()
+                allow_last.set()
+                remove_block()
 
     asyncio.run(scenario())

@@ -30,7 +30,8 @@ from aura_core.application.speech_api import router as speech_router
 from aura_core.application.ui_event_stream_api import router as event_router
 from aura_core.config.backend import BackendConfig
 from aura_core.config.runtime import RuntimeConfig
-from aura_core.kernel.events import EventBus
+from aura_core.kernel.events import EventBus, KernelEvent
+from aura_core.application.voice_event_wake import wake_idle_voice_bridge
 from aura_core.security.http_auth import authenticated_principal
 from aura_core.tts.offline_voice import OfflineVoiceConfig
 
@@ -516,6 +517,7 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
     # Exercise exactly the shipping authority path, not a fixture-driven
     # dispatch. The browser has a much shorter response budget than this
     # deliberately exaggerated idle interval. No speed claim derives from it.
+    app.state.voice_fixture_bus = bus
     app.state.voice_fixture_bridge = EventBusLiveBridge(bus, broker, interval_seconds=15.0)
     app.state.speech_session_manager = FullDuplexSessionManager(
         recognizer=SyntheticRecognition(evidence), synthesizer=SyntheticSynthesis(evidence), player=EventBusAudioPlayer(bus),
@@ -674,6 +676,61 @@ async def piper_priority_fixture(app, evidence: Observation, stack: AsyncExitSta
             return audio
 
     app.state.speech_session_manager._synthesizer = FixtureGatewaySynthesis()
+
+    # Queue two NORMAL notifications in the *real* EventBus. Hold one
+    # already running, and make the queued one block when its turn arrives.
+    # This gate exists in the opt-in browser fixture and never in Core.
+    bus = app.state.voice_fixture_bus
+    drain = asyncio.Event()
+    entered_first = asyncio.Event()
+    entered_second = asyncio.Event()
+    release_first = asyncio.Event()
+    release_second = asyncio.Event()
+    drain.set()
+
+    async def hold_pending_hud(event):
+        if event.payload.get("fixture") != "voice-projection":
+            return
+        if event.payload["slot"] == "in-flight":
+            entered_first.set()
+            await release_first.wait()
+        else:
+            entered_second.set()
+            await release_second.wait()
+            drain.set()
+
+    stack.callback(bus.subscribe("HUDPanelShown", hold_pending_hud))
+
+    @app.get("/api/browser-test/voice-projection")
+    async def observe_voice_projection(principal=Depends(authenticated_principal)):
+        assert principal == "local_owner"
+        return {"in_flight": entered_first.is_set(), "queued_entered": entered_second.is_set(),
+                "drained": drain.is_set()}
+
+    @app.post("/api/browser-test/voice-projection/{action}")
+    async def change_voice_projection(action: str, principal=Depends(authenticated_principal)):
+        assert principal == "local_owner"
+        if action == "arm":
+            async with asyncio.timeout(3):
+                await drain.wait()
+            for signal in (entered_first, entered_second, release_first, release_second, drain):
+                signal.clear()
+            for slot in ("in-flight", "queued"):
+                bus.publish(KernelEvent(event_type="HUDPanelShown", source_component="test.fixture",
+                                        payload={"fixture": "voice-projection", "slot": slot}))
+            wake_idle_voice_bridge(bus)
+            async with asyncio.timeout(3):
+                await entered_first.wait()
+        elif action == "release-in-flight":
+            release_first.set()
+        elif action == "release":
+            release_first.set()
+            release_second.set()
+            async with asyncio.timeout(3):
+                await drain.wait()
+        else:
+            raise ValueError("Unknown browser fixture action")
+        return {"ok": True}
 
     @app.get("/api/browser-test/piper-priority")
     async def observe_piper_priority(principal=Depends(authenticated_principal)):

@@ -1,0 +1,33 @@
+/* True state selects a single machined pattern immediately. Only its finish
+   settles in; no old phase crossfades into the current one. */
+.crest-stage-cut { display:none; }
+.astral-core[data-presence=listening] > .astral-nucleus > :is(.crest-toggle,.sovereign-emblem) [data-stage-cut=receive],
+.astral-core[data-presence=recognizing] > .astral-nucleus > :is(.crest-toggle,.sovereign-emblem) [data-stage-cut=decode],
+.astral-core:is([data-presence=processing],[data-presence=responding]) > .astral-nucleus > :is(.crest-toggle,.sovereign-emblem) [data-stage-cut=prepare],
+.astral-core[data-presence=speaking] > .astral-nucleus > :is(.crest-toggle,.sovereign-emblem) [data-stage-cut=speak],
+.crest-stage-inlay[data-stage-sample=receive] > [data-stage-cut=receive],
+.crest-stage-inlay[data-stage-sample=decode] > [data-stage-cut=decode],
+.crest-stage-inlay[data-stage-sample=prepare] > [data-stage-cut=prepare],
+.crest-stage-inlay[data-stage-sample=speak] > [data-stage-cut=speak] { display:inline; }
+
+.crest-stage-seat { stroke:var(--crest-well-three,#02070c); stroke-width:3.5; opacity:.9; }
+.crest-stage-ink { stroke:var(--crest-accent,#94dbe6); stroke-width:1.55; opacity:.91; }
+@keyframes crest-stage-settle { from { opacity:.62; } to { opacity:.91; } }
+
+/* The signal itself is present at the first paint. Never dim it to zero,
+   repeat a phase, or animate a workshop comparison. */
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  .astral-core[data-crest-canvas-ready=true]:not([data-crest-motion=still])
+    > .astral-nucleus > :is(.crest-toggle,.sovereign-emblem) :is([data-stage-cut=receive],[data-stage-cut=prepare],[data-stage-cut=speak]) .crest-stage-ink {
+    animation:crest-stage-settle .18s ease-out 1 var(--crest-live-motion,running);
+  }
+  .crest-motion-demo-frame[data-demo-material]
+    :is([data-stage-cut=receive],[data-stage-cut=prepare],[data-stage-cut=speak]) .crest-stage-ink {
+    animation:crest-stage-settle .18s ease-out 1;
+  }
+}
+@media (forced-colors:active) {
+  .crest-stage-inlay { forced-color-adjust:none; }
+  .crest-stage-seat { stroke:Canvas; stroke-width:4; opacity:1; }
+  .crest-stage-ink { stroke:CanvasText; opacity:1; }
+}

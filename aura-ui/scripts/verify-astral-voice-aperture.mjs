@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readCrestStage } from "../tests/browser/crest-stage-inspection.mjs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 const origin = new URL(process.env.AURA_PREVIEW_URL || "http://127.0.0.1:4173");
@@ -26,7 +27,7 @@ for (const [width,height,touch] of [[1280,800,false],[390,760,true]]) {
   try {
     const page=await browser.newPage({ viewport:{ width,height },hasTouch:touch });
     const violations=[];
-    let synthesis=0, answers=0;
+    let synthesis=0, answers=0, finishText;
     await page.emulateMedia({ reducedMotion:"no-preference",forcedColors:"none" });
     page.on("pageerror",error=>violations.push(error.message));
     await page.addInitScript(()=>{
@@ -52,8 +53,10 @@ for (const [width,height,touch] of [[1280,800,false],[390,760,true]]) {
       if (url.pathname.endsWith("/contract")) return route.fulfill({ json:{ contract_version:1 } });
       if (url.pathname==="/api/assistant/respond/stream" && request.method()==="POST") {
         answers++;
-        return route.fulfill({
-          contentType:"application/x-ndjson", body:'{"delta":"Kısa yerel deneme tamamlandı."}\n{"done":true}\n',
+        return new Promise(resolve => {
+          finishText = () => resolve(route.fulfill({
+            contentType:"application/x-ndjson", body:'{"delta":"Kısa yerel deneme tamamlandı."}\n{"done":true}\n',
+          }));
         });
       }
       if (url.pathname==="/api/speech/synthesize" && request.method()==="POST") {
@@ -84,11 +87,19 @@ for (const [width,height,touch] of [[1280,800,false],[390,760,true]]) {
     };
     await liveMode("idle");
     assert.deepEqual(await shown(realFace),[]);
+    assert.deepEqual(await readCrestStage(realFace),[]);
     assert.equal(await writer.isVisible(),false);
     async function localSpeech(text) {
       await activate(button("Yazı panelini aç"));
       await writer.getByRole("textbox",{ name:"AURA sohbet mesajı",exact:true }).fill(text);
+      const submitted = page.waitForRequest(request => new URL(request.url()).pathname === "/api/assistant/respond/stream");
       await activate(writer.getByRole("button",{ name:"Sohbeti gönder",exact:true }));
+      await submitted;
+      await liveMode("processing");
+      const prepare = await readCrestStage(realFace);
+      assert.deepEqual(prepare.map(({name})=>name), ["prepare"]);
+      assert.ok(prepare[0].width > 60 && prepare[0].height > 10, "model work is legible across the upper casting, not a tiny crystal tint");
+      await finishText();
       await liveMode("speaking");
       await activate(writer.getByRole("button",{ name:"Yazıyı gizle",exact:true }));
     }
@@ -97,6 +108,9 @@ for (const [width,height,touch] of [[1280,800,false],[390,760,true]]) {
     assert.deepEqual(live.map(({mode,name,duration,count})=>[mode,name,duration,count]),
       [["speaking","crest-aperture-entry","0.24s","1"]]);
     assert.equal(await core.locator(".crest-status-primary").innerText(),"Konuşuyor");
+    const projection = await readCrestStage(realFace);
+    assert.deepEqual(projection.map(({name,animation,iterations}) => [name,animation,iterations]), [["speak","crest-stage-settle","1"]]);
+    assert.ok(projection[0].height > 70, "true playback has opposing vertical cuts above and below the letter");
     assert.equal(await writer.isVisible(),false);
     await save("live-speech",page);
     await liveMode("idle");
@@ -106,6 +120,7 @@ for (const [width,height,touch] of [[1280,800,false],[390,760,true]]) {
     // No motion can carry across an OS change, but the truthful shape stays.
     await page.emulateMedia({ reducedMotion:"reduce",forcedColors:"active",colorScheme:"light" });
     assert.deepEqual((await shown(realFace)).map(({mode,name})=>[mode,name]),[["speaking","none"]]);
+    assert.deepEqual((await readCrestStage(realFace)).map(({name,animation,stroke})=>[name,animation,stroke]), [["speak","none","rgb(0, 0, 0)"]]);
     await liveMode("idle");
     assert.deepEqual(await shown(realFace),[]);
     assert.ok(await page.evaluate(()=>window.virtualOutputs)>0,"test playback stayed on the virtual stream");
@@ -120,14 +135,20 @@ for (const [width,height,touch] of [[1280,800,false],[390,760,true]]) {
     const proposed=sample.locator(".sovereign-emblem");
     const next=panel.getByRole("button",{ name:"Sonraki",exact:true });
     assert.deepEqual(await shown(proposed),[]);
-    const geometries=[];
-    for (const stage of ["wake","listening",null,"speaking"]) {
+    const geometries=[], stageCuts=[];
+    for (const [stage,cut] of [["wake",null],["listening","receive"],[null,"prepare"],["speaking","speak"]]) {
       await activate(next);
       const artwork=await shown(proposed);
       assert.deepEqual(artwork.map(signal=>[signal.mode,signal.name]),stage ? [[stage,"none"]] : []);
       if (stage) geometries.push(artwork[0].path);
+      const review = await readCrestStage(proposed);
+      assert.deepEqual(review.map(({name,animation}) => [name,animation]), cut ? [[cut,"none"]] : []);
+      if (cut) stageCuts.push(review[0].path);
+      assert.deepEqual(await readCrestStage(realFace), [], "a studio specimen cannot light the quiet live crest");
     }
     assert.equal(new Set(geometries).size,3);
+    assert.equal(new Set(stageCuts).size,3);
+    assert.notEqual(stageCuts.at(-1),projection[0].path,"Ufuk has its own projection geometry");
     assert.equal(await proposed.locator(".crest-voice-aperture").getAttribute("transform"),"translate(0 -35)",
       "open Ufuk uses its actual apex instead of drawing across the lower emblem");
     assert.equal(await core.getAttribute("data-presence"),"idle");

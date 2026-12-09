@@ -295,6 +295,7 @@ try {
         }
       }
       console.log(`PASS ${width}: exact ${rolesCount}-actor revision ${sha(changedDraft)}, moves actor, renames last role, changes entry to roof`);
+      const scopedResults=[];
       if (process.env.AURA_ROLE_SCENE_WITNESS) {
         const rawWitness=await readFile(process.env.AURA_ROLE_SCENE_WITNESS);
         const shown=JSON.parse(rawWitness);
@@ -354,10 +355,64 @@ try {
           assert.deepEqual(await actor.locator("option").evaluateAll(rows=>rows.map(row=>row.value)),["rol-1",roles.at(-1).kimlik]);
         }
         if(evidenceFolder&&process.env.AURA_WITNESS_SCREENSHOT==="1")await page.screenshot({path:join(evidenceFolder,`godot-tanigi-${width}.png`),timeout:30000});
+        scopedResults.push(pane);
+        console.log(`PASS ${width}: exact actual native witness ${sha(rawWitness)}; stable character selection`);
+      }
+      if (process.env.AURA_ROLE_ROUTE_AUDIT) {
+        const [rawReport,oldRoute]=await Promise.all([
+          readFile(process.env.AURA_ROLE_ROUTE_AUDIT),readFile(process.env.AURA_ROLE_PRIOR_ROUTE),
+        ]);
+        const report=JSON.parse(rawReport);
+        assert.equal(report.onceki.kadro_sha256,sha(draftData));
+        assert.equal(report.sonraki.kadro_sha256,sha(changedDraft));
+        assert.equal(report.rota_sha256,sha(oldRoute));
+        const pane=scenes.getByRole("region",{name:"Önceki rotanın yeni kadroya etkisi",exact:true});
+        const picker=pane.getByLabel("Önceki onaylı rota dosyası",{exact:true});
+        const input=pane.getByLabel("Yerel rota etki raporu",{exact:true});
+        const expected=pane.getByLabel("Komuttan kaydedilen rota raporu izi",{exact:true});
+        const inspect=pane.getByRole("button",{name:"Eski rotanın etkisini karşılaştır",exact:true});
+        const results=pane.getByRole("region",{name:"Önceki rotanın doğrulanan bulguları",exact:true});
+        assert.equal(await inspect.isDisabled(),true);
+        await pane.getByText("Rota etki raporunu hazırlayan yerel komut",{exact:true}).click();
+        await pane.getByText(/--rota-onayi ONCEKI_ROTA_IZI/u).waitFor();
+        await input.setInputFiles({name:"rota-etki-raporu.json",buffer:rawReport,mimeType:"application/json"});
+        assert.equal(await inspect.isDisabled(),true);
+        const foreign=JSON.parse(oldRoute);
+        foreign.baglantilar[0].cikis.ad="Başka eşik";
+        await picker.setInputFiles(file(foreign));
+        await expected.fill(sha(rawReport));
+        await inspect.click();
+        await pane.getByRole("alert").getByText(/önceki rota dosyası raporun kesin iziyle eşleşmiyor/u).waitFor();
+        assert.equal(await results.count(),0);
+        await picker.setInputFiles({name:"onceki-rota.json",buffer:oldRoute,mimeType:"application/json"});
+        await expected.fill("a".repeat(64));
+        await inspect.click();
+        await pane.getByRole("alert").getByText(/rapor izi seçilen dosyayla eşleşmiyor/u).waitFor();
+        assert.equal(await results.count(),0);
+        await expected.fill(sha(rawReport));
+        await inspect.click();
+        const header=results.getByRole("heading",{name:"Önceki rotanın doğrulanan bulguları",exact:true});
+        await header.waitFor();
+        assert.equal(await header.evaluate(node=>document.activeElement===node),true);
+        await results.getByText("1 geçit · Sürüm 1 · Kesin kaynaklar eşleşti.",{exact:true}).waitFor();
+        await results.getByText("Oyuncu artık önceki başlangıç diliminde değil.",{exact:true}).waitFor();
+        const out=results.getByRole("region",{name:"Önceki çıkış işareti",exact:true});
+        const target=results.getByRole("region",{name:"Önceki varış işareti",exact:true});
+        await out.locator("p").filter({hasText:"Önceki kesin dilim:"}).getByText("p0001-atolye",{exact:true}).waitFor();
+        await out.getByText("Mekân diliminin kadrosu değişti",{exact:true}).waitFor();
+        await target.locator("p").filter({hasText:"Önceki kesin dilim:"}).getByText("p0002-giris",{exact:true}).waitFor();
+        await target.getByText("3B düzen: Giriş → Çatı",{exact:true}).waitFor();
+        await target.getByText("3B düzen değişti",{exact:true}).waitFor();
+        await results.getByText(/Yeni rota, konum, zeminin yürünebilirliği veya çalıştırma onayı verilmedi/u).waitFor();
+        for(const box of [out,target])assert.equal(await box.evaluate(node=>node.scrollWidth>node.clientWidth+2),false);
+        assert.equal(await pane.getByRole("button",{name:/indir|başlat/i}).count(),0);
+        scopedResults.push(pane);
+        console.log(`PASS ${width}: exact prior/revised native route impact ${sha(rawReport)}; old approval untouched`);
+      }
+      if(scopedResults.length) {
         await actorName.fill("Taslak değişti");
-        await pane.waitFor({state:"detached"});
+        for(const pane of scopedResults) await pane.waitFor({state:"detached"});
         assert.equal(await downloadEdit.count(),0);
-        console.log(`PASS ${width}: exact actual native witness ${sha(rawWitness)}; stable character selection; revised draft revokes view`);
       }
       await scenes.getByRole("button",{name:"Düzenlemeyi kapat",exact:true}).click();
       await scenes.waitFor({state:"detached"});

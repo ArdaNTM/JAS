@@ -2,6 +2,7 @@ import { useId } from "react";
 import { astralSignals, type AstralSignalMode } from "./astralSignals";
 import AstralSealInlay from "./AstralSealInlay";
 import AstralVoiceAperture from "./AstralVoiceAperture";
+import AstralStageInlay from "./AstralStageInlay";
 import AstralHorizonFace from "./AstralHorizonFace";
 import { DEFAULT_CREST_SHAPE, horizonFacePaths, horizonSweep, type CrestShape } from "./astralCrestDesign";
 
@@ -67,6 +68,7 @@ export default function SovereignEmblem({shape=DEFAULT_CREST_SHAPE,sample}:{shap
         <path className="crest-contrast-inlay" d={horizonFacePaths.apex}/>
       </>}
     </g>
+    <AstralStageInlay shape={shape} sample={sample} />
     <AstralVoiceAperture shape={shape} />
     <AstralSealInlay />
   </svg>;

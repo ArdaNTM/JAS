@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readCrestStage } from "../tests/browser/crest-stage-inspection.mjs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -177,6 +178,8 @@ try {
         await drawer.getByRole("button", { name: "Mikrofonu kapat", exact: true }).waitFor();
         await closeVoice();
         await mode("listening");
+        const face = crest.locator(".crest-toggle > .sovereign-emblem");
+        if (!stock) assert.deepEqual((await readCrestStage(face)).map(({name})=>name), ["receive"]);
         await startClip();
         await mode(stock ? "listening" : "recognizing");
         assert.equal(await crest.locator(".crest-status-primary").innerText(), stock ? "Dinliyor" : label);
@@ -195,6 +198,9 @@ try {
         }
         assert.equal(await crest.locator(".crest-label [data-signal-mark]").getAttribute("data-signal-mark"), "recognizing");
         assert.equal(await crest.locator(".crest-seal-recognizing").isVisible(), true);
+        const decoder = await readCrestStage(face);
+        assert.deepEqual(decoder.map(({name,animation})=>[name,animation]), [["decode","none"]]);
+        assert.ok(decoder[0].width > 90 && decoder[0].height > 20);
         assert.equal(await crest.locator(".crest-toggle [data-aperture=listening]").isVisible(), false);
         assert.equal(await head.count(), 0, "quiet home has only the central status, not a duplicate mast badge");
         assert.equal(await footer.isVisible(), false, "quiet home does not repeat the same stage in the writer footer");

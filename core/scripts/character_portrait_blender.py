@@ -261,10 +261,12 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
         from character_brow_craft import native_forehead
         brow_front=native_forehead(face,height,z0)
     smile_surface=None
+    lid_front=None
     if face_craft:
         from character_smile_attachment import native_smile_surface
         smile_surface=native_smile_surface(face,height,z0)
-    details.add(breadth,eye_spacing,ears,ear_craft=face_craft,brow_front=brow_front,smile_surface=smile_surface)
+        if lid_expression:lid_front=smile_surface.neutral
+    details.add(breadth,eye_spacing,ears,ear_craft=face_craft,brow_front=brow_front,smile_surface=smile_surface,lid_front=lid_front)
     if face_craft:
         from character_ear_craft import PROFILE, TAG
         rig[TAG]=PROFILE

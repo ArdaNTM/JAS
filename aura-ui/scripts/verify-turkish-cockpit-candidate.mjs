@@ -242,34 +242,54 @@ async function main() {
       variables:{...env,AURA_REVIEW_BUILD_DIR:testDist},expects:/AURA_PREVIEW_BUILD_OK/,
       fact:"Önceki dist kullanılmadı; seçili kaynaklardan yalıtılmış yeni arayüz."});
     const protectedEnv={...env,AURA_API_BEARER_TOKEN:secret,PYTHONPATH:[join(root,"core/src"),join(root,"core/scripts")].join(process.platform==="win32"?";":":")};
-    core=processLog(python,["-B",join(app,ownTest,"fixtures/live_voice_core.py")],root,protectedEnv);
-    const bound=port((await core.readiness(/^\{"core_port":\s*(\d{1,5})\}$/m,12000))[1]);
     const preview=join(app,"node_modules/vite/bin/vite.js");
     const viteLauncher=[
       "import {preview} from 'vite';",
       "const s=await preview({build:{outDir:process.env.AURA_REVIEW_BUILD_DIR},preview:{host:'127.0.0.1',port:0,strictPort:true}});",
-      "process.stdout.write(JSON.stringify({port:s.httpServer.address().port})+'\\n');",
+      "console.log(JSON.stringify({port:s.httpServer.address().port}));",
     ].join("\n");
     await access(preview,constants.R_OK);
-    frontend=processLog(process.execPath,["--input-type=module","-e",viteLauncher],app,
-      {...protectedEnv,AURA_CORE_PORT:String(bound),AURA_REVIEW_BUILD_DIR:testDist});
-    const frontPort=port((await frontend.readiness(/^\{"port":(\d{1,5})\}$/m,12000))[1]);
-    if(bound===frontPort)throw Error("Arayüz ve çekirdek aynı soketi kullanamaz.");
-    const url="http://"+LOOPBACK+":"+frontPort+"/";
-    const browserEnv={...env,AURA_TEST_BROWSER_URL:url,AURA_PREVIEW_URL:url,AURA_TEST_PYTHON:python,
-      AURA_TEST_PLAYWRIGHT:playwright,AURA_BROWSER_MODULE:pathToFileURL(playwright).href,
-      AURA_TEST_CHROMIUM:chromium,AURA_BROWSER_EXECUTABLE:chromium};
-    for(const entry of checks){
-      await logged({...entry,command:process.execPath,args:[join(app,entry.path),...(entry.args??[])],
-        cwd:app,variables:browserEnv});
+
+    async function runFixture(label, fixtureChecks, extraCore, extraBrowser) {
+      let pairCore, pairFrontend;
+      try {
+        pairCore=core=processLog(python,["-B",join(app,ownTest,"fixtures/live_voice_core.py")],root,
+          {...protectedEnv,...extraCore});
+        const bound=port((await pairCore.readiness(/^\{"core_port":\s*(\d{1,5})\}$/m,12000))[1]);
+        pairFrontend=frontend=processLog(process.execPath,["--input-type=module","-e",viteLauncher],app,
+          {...protectedEnv,AURA_CORE_PORT:String(bound),AURA_REVIEW_BUILD_DIR:testDist});
+        const frontPort=port((await pairFrontend.readiness(/^\{"port":(\d{1,5})\}$/m,12000))[1]);
+        if(bound===frontPort)throw Error("Arayüz ve çekirdek aynı soketi kullanamaz.");
+        const url="http://"+LOOPBACK+":"+frontPort+"/";
+        const browserEnv={...env,AURA_TEST_BROWSER_URL:url,AURA_PREVIEW_URL:url,AURA_TEST_PYTHON:python,
+          AURA_TEST_PLAYWRIGHT:playwright,AURA_BROWSER_MODULE:pathToFileURL(playwright).href,
+          AURA_TEST_CHROMIUM:chromium,AURA_BROWSER_EXECUTABLE:chromium,...extraBrowser};
+        for(const entry of fixtureChecks){
+          await logged({...entry,command:process.execPath,args:[join(app,entry.path),...(entry.args??[])],
+            cwd:app,variables:browserEnv});
+        }
+      }finally{
+        await Promise.allSettled([pairFrontend?.stop(),pairCore?.stop()]);
+        core=frontend=undefined;
+        for(const [name,staged] of [["vite",pairFrontend],["core",pairCore]]) {
+          if(staged)await writeFile(join(output,label+"-"+name+".log"),diagnostic(staged.content,secret),
+            {flag:"wx",mode:0o600});
+        }
+      }
+    }
+
+    await runFixture("kokpit",checks,{},{});
+    for(const width of [390,1280]){
+      await runFixture("piper-sira-"+width,[{
+        id:"ses-bildirimden-once-"+width,path:ownTest+"verified-piper-foreground-cockpit.mjs",
+        expects:new RegExp("PASS "+width+": authorized Piper audio reached Web Audio"),
+        fact:"Yetkili yerel ses, sıradaki HUD işlemi ve isteğe bağlı tanılama bitmeden çalma kuyruğuna girdi.",
+      }],{AURA_BROWSER_TEST_PIPER_PRIORITY:"1"},{AURA_TEST_VIEWPORT_WIDTH:String(width)});
     }
     await verifyLock("kaynak-bitis");
     console.log("AURA_COCKPIT_SOFTWARE_OK: "+report.denetimler.length+" yalıtılmış yazılım denetimi");
   }finally{
     await Promise.allSettled([active?.stop(),frontend?.stop(),core?.stop()]);
-    for(const [name,staged] of [["vite.log",frontend],["core.log",core]]){
-      if(staged)await writeFile(join(output,name),diagnostic(staged.content,secret),{flag:"wx",mode:0o600});
-    }
     await writeFile(join(output,"deneme-makbuzu.json"),JSON.stringify(report,null,2)+"\n",{flag:"wx",mode:0o600});
     await rm(temp,{recursive:true,force:true});
   }
