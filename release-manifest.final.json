@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T22:44:25.279440+00:00",
-  "git_commit": "61df7f15e904e8ce382cdd4d6dd6d6a9d0a4dddc",
+  "generated_at": "2026-12-09T23:10:57.039526+00:00",
+  "git_commit": "8543bc134557a5179ca49217e7d47c4038f59996",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:196c556454b95de7bfcd930e439b9ed5b5252a65136a73fdeb0e1c9b36ee71d3",
-  "file_count": 1238,
+  "release_digest": "sha256:f01b52106ce1fa45c0d8b166daf34e804afc501477641e83bfbebb7a39bc79e0",
+  "file_count": 1243,
   "files": [
     {
       "path": ".gitattributes",
@@ -122,7 +122,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-single-character-local-artifact.mjs",
-      "sha256": "bc6123785ba33f6f65e7db327e11b3ecaf664a37a9ec6348e042b6e6620bddbf"
+      "sha256": "f307b62662d5962d1fca0f1d69729f09a57234bf87892236723b48015f41c3e0"
     },
     {
       "path": "aura-ui/scripts/verify-story-diamond-correction.mjs",
@@ -845,8 +845,16 @@
       "sha256": "08f3ce1c0f190d0b363994c6070b24359a8c835a38c53ef016ee3ab92f72aa47"
     },
     {
+      "path": "aura-ui/src/components/localSingleCharacterAngleReview.css",
+      "sha256": "62e273bf4a62b0afa01a907b0ab864f93fbfb61324c017d69ea1e24656326de1"
+    },
+    {
+      "path": "aura-ui/src/components/LocalSingleCharacterAngleReview.tsx",
+      "sha256": "3c1249260b9753c7be90b42a28c9850e58a6b71212571802b6133fd504e86a13"
+    },
+    {
       "path": "aura-ui/src/components/LocalSingleCharacterArtifactReview.tsx",
-      "sha256": "e97f1aad4bea9fc092b4d28ae68badf8fcd2674718a200a79ee9f2cad9748228"
+      "sha256": "a3b664cbff0fe5fb23c51237eb42dc23e30a3dbaf508ffd1353628abb57dc1a5"
     },
     {
       "path": "aura-ui/src/components/LocalSkinnedCharacterPreview.tsx",
@@ -1774,7 +1782,7 @@
     },
     {
       "path": "aura-ui/src/spatial/singleCharacterArtifactReview.ts",
-      "sha256": "3c0b63fed8ff7b1af107048b1ec8216390afac4044474a088b4b286ebf9bdc6f"
+      "sha256": "21577c4ba2b45be474983f07375f6ac52205cad34755a88c7436e9dc2d0643b6"
     },
     {
       "path": "aura-ui/src/spatial/stackedShelfBrief.ts",
@@ -2250,7 +2258,7 @@
     },
     {
       "path": "aura-ui/tests/single-character-artifact-review.test.mjs",
-      "sha256": "0088ca6bf3255540431d0422250e143273ec7f9de422832a6befc204e9468f33"
+      "sha256": "f1a7bbf5436214991a3dddf1176033a0172af968544bb7adba738d8bb4a822ec"
     },
     {
       "path": "aura-ui/tests/story-ledger-decor.test.mjs",
@@ -2446,7 +2454,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "9ff6b604e966a99dbea1e608333c4811e1b8ffc2a2c090a3b946364cdd719eb8"
+      "sha256": "60b26fdd86197cda306a8ca6aa9042f47e6e10b775c50317972839f6e3400677"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2523,6 +2531,10 @@
     {
       "path": "core/scripts/story_actor_recipe_preflight.py",
       "sha256": "783da32eef796c89dcd53dad3b4c94f83f89e94af6a763d1ed880f735ff03277"
+    },
+    {
+      "path": "core/scripts/story_actor_recipe_review_handoff.py",
+      "sha256": "5e376d1db6d2d7d2e9b1d45663505548227c6b05d74e08e61647791df6be390b"
     },
     {
       "path": "core/scripts/story_bench_blender.py",
@@ -4697,6 +4709,10 @@
       "sha256": "f5137a176f883e8025138b08629df8b5096301d65a37e75bd82dfee04c6105bf"
     },
     {
+      "path": "core/tests/test_story_actor_recipe_review_handoff.py",
+      "sha256": "e16544b7a2ffd2ec00226ad7cb2a5d75f7be495a25d8108992d8ae99c1692672"
+    },
+    {
       "path": "core/tests/test_story_cast_project.py",
       "sha256": "def485f9d5ef3dcacdfb622ab8632441d3e42ca4806d7de529c01fe39989ae3d"
     },
@@ -4743,6 +4759,10 @@
     {
       "path": "core/tests/verify_story_actor_recipe_native.py",
       "sha256": "0a3c14ce0d671ea53d48df3b51a4a7432e1687d837f1fbf4181c1beff914c8a8"
+    },
+    {
+      "path": "core/tests/verify_story_actor_recipe_review_handoff_native.py",
+      "sha256": "59df86194cc77f7b66fa5bc140dfac114e8f060d732ea1ad3cd3c1dbb8a47085"
     },
     {
       "path": "core/tests/verify_story_ear_finish_blender.py",

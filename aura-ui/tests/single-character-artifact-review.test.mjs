@@ -87,3 +87,53 @@ test("inert model checks reject disguised, embedded-resource and animated inputs
     docketPng(()=>[27,79,31],{extra:[pngChunk("tEXt",Buffer.from("text"))]}),
   ])assert.throws(()=>mod.inspectCharacterPngContainer(bytes(invalid),20,20),/durağan/);
 });
+
+test("optional angle requires exact verified delivery, actor, story, its own pin and another clean PNG descriptor",async t=>{
+  const mod=await boot(t);
+  const primaryBytes=json(document()), primaryPin=sha(primaryBytes);
+  const primary=await mod.inspectCharacterArtifactReceipt(asFile(mod.CHARACTER_REVIEW_FILE,primaryBytes),primaryPin,actor,story,intact);
+  const proof={manifest:primaryPin,shot:new Blob([png],{type:"image/png"}),width:20,height:20,blenderVersion:"4.3"};
+  const side=docketPng(()=>[58,33,41]);
+  const supplemental=()=>({surum:1,profil:"tek-karakter-iki-aci-1",karakter:actor,oyku_sha256:story,teslim_sha256:primaryPin,
+    uc_ceyrek:{...rawAsset(mod.CHARACTER_SECOND_ANGLE_FILE,side),genislik:20,yukseklik:20}});
+  const inspect=(doc,{digest,name=mod.CHARACTER_ANGLE_REVIEW_FILE,parent=proof,active=intact}={})=>{
+    const raw=json(doc);
+    return mod.inspectCharacterAngleReceipt(asFile(name,raw),digest??sha(raw),primary,parent,active);
+  };
+  const existing=await inspect(supplemental());
+  assert.equal(existing.delivery,primaryPin);
+  assert.equal(existing.asset.hash,sha(side));
+  assert.equal(existing.manifest,sha(json(supplemental())));
+  await assert.rejects(inspect(supplemental(),{digest:"0".repeat(64)}),/tam izi/);
+  await assert.rejects(inspect(supplemental(),{parent:{...proof,manifest:"7".repeat(64)}}),/Önce bu yerel/);
+  await assert.rejects(inspect(supplemental(),{name:"arbitrary.json"}),/ad veya bayt/);
+  await assert.rejects(inspect(supplemental(),{active:()=>false}),/bırakıldı/);
+  for(const [mutate,message] of [
+    [d=>d.karakter="ipek",/karakter, öykü ve teslimle/],
+    [d=>d.oyku_sha256="7".repeat(64),/karakter, öykü ve teslimle/],
+    [d=>d.teslim_sha256="7".repeat(64),/karakter, öykü ve teslimle/],
+    [d=>d.uc_ceyrek.genislik=21,/piksel ölçüleri aynı/],
+    [d=>d.uc_ceyrek.sha256=primary.goruntu.hash,/aynı görüntü dosyası/],
+    [d=>d.uc_ceyrek.dosya="../uc-ceyrek.png",/sabit adlı/],
+    [d=>d.izin=true,/beklenen biçimde/],
+  ]){
+    const changed=supplemental();mutate(changed);
+    await assert.rejects(inspect(changed),message);
+  }
+  await assert.rejects(mod.inspectCharacterSecondAngle(asFile(existing.asset.name,side),existing,
+    {...proof,manifest:"2".repeat(64)},intact),/teslimle eşleşmiyor/);
+  await assert.rejects(mod.inspectCharacterSecondAngle(asFile(existing.asset.name,side),existing,proof,()=>false),/bırakıldı/);
+});
+
+test("shared still crop never exposes space outside either source and starts exactly centered",async t=>{
+  const mod=await boot(t);
+  assert.deepEqual(mod.characterAngleWindow(1,0),{scale:1,translate:0});
+  assert.deepEqual(mod.characterAngleWindow(1,100),{scale:1,translate:0});
+  assert.deepEqual(mod.characterAngleWindow(2,-20),{scale:2,translate:-0});
+  assert.deepEqual(mod.characterAngleWindow(2,50),{scale:2,translate:-25});
+  assert.deepEqual(mod.characterAngleWindow(2,140),{scale:2,translate:-50});
+  assert.deepEqual(mod.characterAngleWindow(2,Number.NaN),{scale:2,translate:-25});
+  const right=mod.characterAngleWindow(3,100);
+  assert.equal(right.scale,3);
+  assert.ok(Math.abs((1+right.translate/100)*right.scale-1)<1e-8);
+});
