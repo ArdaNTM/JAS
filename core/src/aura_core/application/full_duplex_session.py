@@ -607,30 +607,66 @@ class FullDuplexSessionManager:
         if self._pcm_lock.locked():
             raise RuntimeError("Önceki akustik ses isteği hâlâ işleniyor.")
         async with self._pcm_lock:
-            return [await self._decode_pcm(payload, end=end, sid=session_id, epoch=epoch)
-                    for payload, end in frames]
+            # Frames are accepted together. The final metric includes early
+            # frames and worker wait, independent of which path is selected.
+            accepted_at = clock.perf_counter()
+            early_results = []
+            if callable(getattr(self._recognizer, "acoustic_batch_ready", None)):
+                # Don't pull the optional NumPy/Sherpa wrapper into unrelated
+                # startup, or negotiate batch optimizations for other providers.
+                from aura_core.voice.sherpa_onnx import SherpaOnnxRecognizer
+                if isinstance(self._recognizer, SherpaOnnxRecognizer) and self._recognizer.acoustic_batch_ready(session_id):
+                    decoded = await self._recognizer.consume_acoustic_batch(
+                        frames, session_id=session_id, current=lambda: self._pcm_current(session_id, epoch))
+                    if len(decoded) > len(frames):
+                        raise RuntimeError("Invalid acoustic PCM batch result")
+                    async with self._lock:
+                        if not self._pcm_current(session_id, epoch):
+                            raise RuntimeError("PCM speech session ended during recognition")
+                        early_results = [
+                            self._publish_pcm_result(result, end=end,
+                                elapsed_ms=(clock.perf_counter() - accepted_at) * 1_000 if end else 0)
+                            for (_, end), result in zip(frames[:len(decoded)], decoded, strict=True)
+                        ]
+            # Inactive or expired native wake uses the original path, so a
+            # legitimate wake event is published before any remaining frame.
+            later_results = [
+                await self._decode_pcm(payload, end=end, sid=session_id, epoch=epoch, accepted_at=accepted_at)
+                for payload, end in frames[len(early_results):]
+            ]
+            return early_results + later_results
 
-    async def _decode_pcm(self, payload: bytes, *, end: bool, sid: str, epoch: int) -> dict[str, object]:
-        if (self._closing or self._session_id != sid or self._state == "idle" or self._pcm_epoch != epoch):
+    def _pcm_current(self, sid: str, epoch: int) -> bool:
+        # Called from the selected recognizer thread between bounded frames,
+        # never from inside an untrusted native API. Session close advances
+        # the epoch before it waits for the ongoing native call.
+        return (not self._closing and self._session_id == sid and self._state != "idle"
+                and self._pcm_epoch == epoch)
+
+    def _publish_pcm_result(self, result: Mapping[str, object], *, end: bool, elapsed_ms: float) -> dict[str, object]:
+        if end:
+            self._latency_metrics.record("stt_complete", elapsed_ms)
+        if result.get("wake_detected"):
+            self._emit("SpeechWakeDetected", {"provider": "sherpa-onnx"})
+        transcript = str(result.get("transcript") or "").strip()[:8000] if end else ""
+        if transcript:
+            self._transcript = transcript
+            self._emit("SpeechTranscript", {"characters": len(transcript)})
+        return {"wake_detected": bool(result.get("wake_detected")), "transcript": transcript,
+                "listening": bool(result.get("listening")), "complete": end}
+
+    async def _decode_pcm(self, payload: bytes, *, end: bool, sid: str, epoch: int,
+                          accepted_at: float | None = None) -> dict[str, object]:
+        if not self._pcm_current(sid, epoch):
             raise RuntimeError("PCM speech session ended during recognition")
         if not hasattr(self._recognizer, "consume_pcm"):
             raise RuntimeError("Streaming PCM provider is unavailable")
-        started = clock.perf_counter()
+        started = clock.perf_counter() if accepted_at is None else accepted_at
         result = await self._recognizer.consume_pcm(payload, session_id=sid, end=end)
         async with self._lock:
-            if (self._closing or self._session_id != sid or self._state == "idle" or self._pcm_epoch != epoch):
+            if not self._pcm_current(sid, epoch):
                 raise RuntimeError("PCM speech session ended during recognition")
-            if end:
-                self._latency_metrics.record("stt_complete", (clock.perf_counter() - started) * 1000)
-            if result.get("wake_detected"):
-                self._emit("SpeechWakeDetected", {"provider": "sherpa-onnx"})
-            transcript = str(result.get("transcript") or "").strip()[:8000]
-            if transcript and end:
-                self._transcript = transcript
-                self._emit("SpeechTranscript", {"characters": len(transcript)})
-            return {"wake_detected": bool(result.get("wake_detected")),
-                    "transcript": transcript if end else "",
-                    "listening": bool(result.get("listening")), "complete": end}
+            return self._publish_pcm_result(result, end=end, elapsed_ms=(clock.perf_counter() - started) * 1_000)
 
     async def discard_pcm(self, session_id: str) -> None:
         """Drop a possibly echoed acoustic turn without ending microphone consent."""

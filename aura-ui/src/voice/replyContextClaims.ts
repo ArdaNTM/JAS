@@ -10,25 +10,36 @@ const HISTORY_FENCE_LIMIT = 80;
 /** Tracks a playback ticket after scheduling too. A scheduled packet can still
  * be cut before its final sample, without proving any speaker output. */
 export function createReplyContextClaims() {
-  const active = new Map<string, ReplyPlaybackCallback>();
+  const active = new Map<string, { callback: ReplyPlaybackCallback; ended: boolean; acknowledged: boolean }>();
   const settle = (requestId: string, result: ReplyPlaybackOutcome) => {
-    const callback = active.get(requestId);
-    if (!callback) return;
+    const claim = active.get(requestId);
+    if (!claim) return;
     active.delete(requestId);
-    callback(result);
+    claim.callback(result);
   };
   return {
-    add(requestId: string, callback: ReplyPlaybackCallback) {
+    add(requestId: string, callback: ReplyPlaybackCallback, waitForAck = false) {
       if (active.has(requestId) || active.size >= CLAIM_LIMIT) return false;
-      active.set(requestId, callback);
+      active.set(requestId, { callback, ended: false, acknowledged: !waitForAck });
       return true;
     },
-    playbackEnded(requestId: string) { settle(requestId, "ended"); },
+    playbackEnded(requestId: string) {
+      const claim = active.get(requestId);
+      if (!claim) return;
+      claim.ended = true;
+      if (claim.acknowledged) settle(requestId, "ended");
+    },
+    acknowledge(requestId: string) {
+      const claim = active.get(requestId);
+      if (!claim) return;
+      claim.acknowledged = true;
+      if (claim.ended) settle(requestId, "ended");
+    },
     retire(requestId: string, reason: IncompleteVoiceReason) { settle(requestId, reason); },
     clear(reason: IncompleteVoiceReason) {
-      const callbacks = [...active.values()];
+      const claims = [...active.values()];
       active.clear();
-      for (const callback of callbacks) callback(reason);
+      for (const claim of claims) claim.callback(reason);
     },
   };
 }

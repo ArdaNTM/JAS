@@ -2,12 +2,15 @@ import { prepareReplayBuffer } from "./replayAudioPreparation.ts";
 import { createSpectrumPublisher } from "./audioSpectrum.ts";
 
 import { inspectLocalPcmSignal } from "./localPcmSignal.ts";
+import { acousticBoundary, acousticClockStart, armAcousticSuccessor, observeAcousticPlan,
+  type AcousticBoundary, type AcousticClockObservation, type ArmedAcousticSource } from "./acousticClockHandoff.ts";
 
 export class DigitalSilenceReply extends Error {
   constructor() { super("Gelen ses parçası tamamen sessiz."); }
 }
 
-type Playback = { stop: () => void };
+type Playback = { stop: () => void; boundary?: AcousticBoundary };
+type HeldSource = { owner: object; predecessor: Playback; handle: ArmedAcousticSource };
 
 export class BrowserAudioInterrupted extends Error {
   constructor() { super("Tarayıcıdaki ses oynatma kesildi."); }
@@ -29,6 +32,7 @@ export type BrowserAudioScheduling = Readonly<{
   prepareBufferMs: number;
   scheduleBufferMs: number;
   estimatedSignalOffsetMs?: number | null;
+  acousticClock?: AcousticClockObservation;
 }>;
 
 function measureScheduling(times: readonly [number, number, number, number]): BrowserAudioScheduling | null {
@@ -65,12 +69,32 @@ export class OrderedAudioPlayback {
   private generation = 0;
   private replyGeneration = new AbortController();
   private current: Playback | null = null;
+  private clockedNext: HeldSource | null = null;
   private prefetchWhilePlaying = false;
   private pending = new Map<object, (() => void) | null>();
 
   private prepareNext() {
     // At most the next segment, even if several arrive in one server burst.
     if (this.current && this.prefetchWhilePlaying) this.pending.values().next().value?.();
+  }
+
+  private retireClockedNext(allowRetry = false) {
+    const next = this.clockedNext;
+    if (!next) return;
+    next.handle.cancel();
+    // A targeted predecessor STOP may arrive after the planned successor
+    // start, before the renderer has run onended. Never replay a possibly
+    // emitted prefix just because the renderer bookkeeping is behind.
+    if (!allowRetry || !next.handle.mayHaveEmitted()) this.clockedNext = null;
+  }
+
+  private takeClockedNext(owner: object) {
+    const next = this.clockedNext;
+    if (!next || next.owner !== owner) return null;
+    this.clockedNext = null;
+    const taken = next.handle.take();
+    return taken ? { ...taken, handle: next.handle, skip: false as const }
+      : next.handle.mayHaveEmitted() ? { skip: true as const } : null;
   }
 
   private readonly now: () => number;
@@ -101,7 +125,7 @@ export class OrderedAudioPlayback {
   async prepare(): Promise<void> { await this.audioContext(); }
 
   enqueue(blob: Blob, onScheduled?: (timing: BrowserAudioScheduling | null) => void, rate = 1,
-    options?: { onNaturalEnd?: () => void; shouldStart?: () => boolean; failOnInterruption?: boolean; guardReplyPlayback?: boolean; replySignal?: AbortSignal; prefetchNextReply?: boolean; inspectLocalPcm?: boolean; replayPreparation?: { signal: AbortSignal; deadlineMs?: number } }): Promise<void> {
+    options?: { onNaturalEnd?: () => void; shouldStart?: () => boolean; failOnInterruption?: boolean; guardReplyPlayback?: boolean; replySignal?: AbortSignal; prefetchNextReply?: boolean; inspectLocalPcm?: boolean; acousticReplyScope?: string; replayPreparation?: { signal: AbortSignal; deadlineMs?: number } }): Promise<void> {
     const enqueuedAt = this.now();
     const generation = this.generation;
     const valid = () => generation === this.generation;
@@ -115,6 +139,8 @@ export class OrderedAudioPlayback {
     const prefetchAllowed = options?.prefetchNextReply === true && options?.guardReplyPlayback === true
       && options?.replayPreparation === undefined;
     const queueKey = {};
+    const clockScope = prefetchAllowed && options?.inspectLocalPcm && replySignal && rate === 1
+      ? options.acousticReplyScope : undefined;
     const prepare = async () => {
       const context = await this.audioContext();
       if (!eligible()) return null;
@@ -133,19 +159,34 @@ export class OrderedAudioPlayback {
       if (eligible() && !lookahead) {
         // Errors belong to this next segment. Do not cut off the current
         // segment or reject outside of the ordered queue.
-        lookahead = prepareBounded().then(ready => ({ ready }), error => ({ error }));
+        lookahead = prepareBounded().then(ready => {
+          const preceding = this.current;
+          if (ready?.signal?.kind === "signal" && clockScope && bounded && preceding?.boundary
+            && this.pending.keys().next().value === queueKey && !this.clockedNext && eligible()) {
+            const handle = armAcousticSuccessor(preceding.boundary, ready.context, clockScope, ready.decoded,
+              bounded.signal, eligible);
+            if (handle) this.clockedNext = { owner: queueKey, predecessor: preceding, handle };
+          }
+          return { ready };
+        }, error => ({ error }));
       }
     } : null);
     this.prepareNext();
     const job = async () => {
       this.pending.delete(queueKey);
-      if (!eligible()) return;
+      if (!eligible()) {
+        if (this.clockedNext?.owner === queueKey) this.retireClockedNext();
+        return;
+      }
       const beganAt = this.now();
       let ready: Prepared;
       if (lookahead) {
         const prepared = await lookahead;
         lookahead = null;
-        if (!eligible()) return;
+        if (!eligible()) {
+          if (this.clockedNext?.owner === queueKey) this.retireClockedNext();
+          return;
+        }
         if ("error" in prepared) throw prepared.error;
         ready = prepared.ready;
       } else {
@@ -156,16 +197,20 @@ export class OrderedAudioPlayback {
       // This remains the preparation that blocked playback. Work completed
       // while the preceding sentence played is not counted twice.
       const decodedAt = this.now();
+      const result = this.takeClockedNext(queueKey);
+      if (result?.skip) throw new BrowserAudioInterrupted();
+      const scheduledNext = result && "handle" in result ? result : null;
       await new Promise<void>((resolve, reject) => {
-        const source = context.createBufferSource();
-        const analyser = context.createAnalyser();
+        const source = scheduledNext?.handle.source ?? context.createBufferSource();
+        const analyser = scheduledNext?.handle.analyser ?? context.createAnalyser();
         let frame: number | null = null;
         let endTimer: ReturnType<typeof setTimeout> | null = null;
         let done = false;
-        let scheduled = false;
+        let scheduled = Boolean(scheduledNext);
         const finish = (stop: boolean) => {
           if (done) return;
           done = true;
+          if (stop && this.clockedNext?.predecessor === playback) this.retireClockedNext(true);
           if (this.current === playback) {
             this.current = null;
             this.prefetchWhilePlaying = false;
@@ -191,12 +236,14 @@ export class OrderedAudioPlayback {
         }
         this.current = playback;
         try {
-          source.buffer = decoded;
           const playbackRate = Number.isFinite(rate) ? Math.min(1.25, Math.max(0.75, rate)) : 1;
-          source.playbackRate.value = playbackRate;
+          if (!scheduledNext) {
+            source.buffer = decoded;
+            source.playbackRate.value = playbackRate;
+            source.connect(analyser);
+            analyser.connect(context.destination);
+          }
           analyser.fftSize = 256;
-          source.connect(analyser);
-          analyser.connect(context.destination);
           const samples = new Float32Array(analyser.fftSize);
           const publishSpectrum = createSpectrumPublisher(analyser, "playback");
           const level = () => {
@@ -207,7 +254,7 @@ export class OrderedAudioPlayback {
             window.dispatchEvent(new CustomEvent("aura:audio-energy", { detail: Math.min(1, rms * 5) }));
             if (!done && valid()) frame = requestAnimationFrame(level);
           };
-          source.onended = () => {
+          const naturalEnd = () => {
             if (done) return;
             finish(false);
             try {
@@ -215,15 +262,32 @@ export class OrderedAudioPlayback {
               resolve();
             } catch (error) { reject(error); }
           };
-          if (!eligible()) { finish(false); resolve(); return; }
+          source.onended = naturalEnd;
+          if (!eligible()) { finish(scheduled); resolve(); return; }
           replySignal?.addEventListener("abort", onReplyCut, { once: true });
           if (failOnInterruption) {
             context.addEventListener("statechange", onContextState);
             // Audio time can stop; a source end event is not a recovery path.
             if (context.state !== "running") { onContextState(); return; }
           }
-          source.start();
-          scheduled = true;
+          let acousticClock;
+          if (scheduledNext) {
+            playback.boundary = scheduledNext.handle.boundary;
+            acousticClock = observeAcousticPlan(context.state, scheduledNext.handle.plan, context.currentTime);
+          } else {
+            const startAt = clockScope && signal?.kind === "signal"
+              ? acousticClockStart(context, decoded.duration) : undefined;
+            if (startAt === undefined) source.start();
+            else {
+              source.start(startAt);
+              const registeredAt = context.currentTime;
+              acousticClock = observeAcousticPlan(context.state, { target: startAt, registeredAt });
+              if (registeredAt < startAt && clockScope) {
+                playback.boundary = acousticBoundary(clockScope, context, startAt, decoded.duration);
+              }
+            }
+            scheduled = true;
+          }
           if (bounded && !done) endTimer = setTimeout(() => {
             if (done) return;
             finish(true);
@@ -231,9 +295,12 @@ export class OrderedAudioPlayback {
           }, playbackEndDeadlineMs(decoded.duration, playbackRate));
           // start() accepting the buffer is not evidence that a speaker emitted sound.
           const timing = measureScheduling([enqueuedAt, beganAt, decodedAt, this.now()]);
-          onScheduled?.(timing && signal
-            ? { ...timing, estimatedSignalOffsetMs: signal.kind === "signal" ? signal.onsetMs : null }
-            : timing);
+          onScheduled?.(timing && (signal || acousticClock) ? {
+            ...timing,
+            ...(signal ? { estimatedSignalOffsetMs: signal.kind === "signal" ? signal.onsetMs : null } : {}),
+            ...(acousticClock ? { acousticClock } : {}),
+          } : timing);
+          if (scheduledNext?.ended) { naturalEnd(); return; }
           this.prefetchWhilePlaying = prefetchAllowed;
           this.prepareNext();
           level();
@@ -253,6 +320,7 @@ export class OrderedAudioPlayback {
     this.replyGeneration.abort();
     this.replyGeneration = new AbortController();
     this.current?.stop();
+    this.retireClockedNext();
     this.pending.clear();
     this.tail = Promise.resolve();
   }

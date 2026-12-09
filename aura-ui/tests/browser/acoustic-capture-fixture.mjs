@@ -1,6 +1,6 @@
 /** Synthetic PCM and mute-only playback fixtures. Never request native devices. */
-export async function installSyntheticAcousticCapture(context, { simulateLateBatch = false, holdOutputResume = false, realEventStream = false, realWavDecode = false } = {}) {
-  await context.addInitScript(({ simulateLateBatch = false, holdOutputResume = false, realEventStream = false, realWavDecode = false }) => {
+export async function installSyntheticAcousticCapture(context, { simulateLateBatch = false, holdOutputResume = false, realEventStream = false, realWavDecode = false, offlineTimeline = "" } = {}) {
+  await context.addInitScript(({ simulateLateBatch = false, holdOutputResume = false, realEventStream = false, realWavDecode = false, offlineTimeline = "" }) => {
     window.__voice = {
       captures: 0, closed: 0, outputContexts: 0, outputResumes: 0, outputCloses: 0, outputDecodes: 0, aborts: [], events: [], frames: [], tracks: [], sources: 0, stoppedSources: 0, outputs: [],
     };
@@ -20,6 +20,25 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
         this.state = this.fixtureOutput && holdOutputResume ? "suspended" : "running";
         this.currentTime = 0;
         this.destination = {};
+        if (this.fixtureOutput && offlineTimeline) {
+          this.offline = new OfflineAudioContext(1, 16_000 * 2, 16_000);
+          stats.setOutputClock = seconds => { this.currentTime = seconds; };
+          stats.clockStarts = [];
+          stats.renderTimeline = async () => {
+            const rendered = await this.offline.startRendering();
+            const data = rendered.getChannelData(0);
+            let lastPositive = -1, firstNegative = -1;
+            for (let frame=0; frame<data.length; frame++) {
+              if (firstNegative < 0 && data[frame] > .002) lastPositive = frame;
+              if (firstNegative < 0 && data[frame] < -.002) firstNegative = frame;
+            }
+            return { lastPositive, firstNegative, sampleRate:rendered.sampleRate };
+          };
+          if (offlineTimeline === "clocked") {
+            this.baseLatency = .004;
+            this.getOutputTimestamp = () => ({contextTime:this.currentTime, performanceTime:performance.now()});
+          }
+        }
         this.audioWorklet = { addModule: async () => {} };
       }
       createMediaStreamSource() { return { connect() {} }; }
@@ -47,9 +66,21 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
         return { duration: 20, fixture: new Uint8Array(data)[0] };
       }
       createBufferSource() {
+        const owner = this;
+        const native = owner.offline?.createBufferSource();
         return { connect() {}, disconnect() {}, playbackRate: { value: 1 },
-          start() { stats.sources++; stats.outputs.push(this); stats.lastSyntheticSource = this.buffer.fixture; },
-          stop() { stats.stoppedSources++; } };
+          start(at) {
+            stats.sources++; stats.outputs.push(this); stats.lastSyntheticSource = this.buffer.fixture;
+            if (native) {
+              native.buffer = this.buffer;
+              native.playbackRate.value = this.playbackRate.value;
+              native.connect(owner.offline.destination);
+              const when = at ?? owner.currentTime;
+              stats.clockStarts.push(when);
+              native.start(when);
+            }
+          },
+          stop() { stats.stoppedSources++; if (native) native.stop(owner.currentTime); } };
       }
       addEventListener() {}
       removeEventListener() {}
@@ -92,5 +123,5 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
       }
       return nativeFetch(input, init);
     };
-  }, { simulateLateBatch, holdOutputResume, realEventStream, realWavDecode });
+  }, { simulateLateBatch, holdOutputResume, realEventStream, realWavDecode, offlineTimeline });
 }
