@@ -33,7 +33,13 @@ STORY = FIXTURES / "son-seferin-isigi.json"
 PORTRAIT = FIXTURES / "son-seferin-portreleri.json"
 NATIVE = shutil.which("blender")
 ENGINE = shutil.which("godot")
-TEST_COMMAND = Path(sys.executable).resolve()
+def _test_executable(tmp: Path) -> Path:
+    # Hosted Python in CI can be installed with group-write permission. That
+    # interpreter must not masquerade as an owner-approved Blender binary.
+    fixture = tmp / "local-blender-test"
+    fixture.write_text("#!/bin/sh\nexit 99\n", encoding="ascii")
+    fixture.chmod(0o700)
+    return fixture
 
 
 def _sha(data):
@@ -62,7 +68,7 @@ def _policy(kind, *, policy_id="portrait-test", principal="local-session", scope
     )
 
 
-def _setup(tmp, decision=None, *, binary=TEST_COMMAND, timeout=180, store=True):
+def _setup(tmp, decision=None, *, binary=None, timeout=180, store=True):
     output = tmp / "owners-destination"
     output.mkdir(mode=0o700)
     services = ServiceRegistry()
@@ -70,7 +76,7 @@ def _setup(tmp, decision=None, *, binary=TEST_COMMAND, timeout=180, store=True):
     providers = ProviderRegistry(services)
     provider = register_local_portrait_production(
         services=services, providers=providers, capabilities=capabilities,
-        workspace=output, blender=binary, timeout=timeout,
+        workspace=output, blender=binary or _test_executable(tmp), timeout=timeout,
     )
     permission = PermissionEngine(capabilities)
     if decision is not None:
@@ -197,18 +203,22 @@ def test_projection_rejects_ambiguous_author_input(form):
 
 
 def test_private_destination_and_executable_are_fixed(tmp_path):
+    executable = _test_executable(tmp_path)
     real = tmp_path / "private"
     real.mkdir(mode=0o700)
     linked = tmp_path / "alias"
     linked.symlink_to(real, target_is_directory=True)
     with pytest.raises(PortraitRejected, match="doğrudan"):
-        LocalPortraitProductionMCP(workspace=linked, blender=TEST_COMMAND)
+        LocalPortraitProductionMCP(workspace=linked, blender=executable)
     real.chmod(0o755)
     with pytest.raises(PortraitRejected, match="sahibine açık"):
-        LocalPortraitProductionMCP(workspace=real, blender=TEST_COMMAND)
+        LocalPortraitProductionMCP(workspace=real, blender=executable)
     real.chmod(0o700)
     with pytest.raises(PortraitRejected, match="mutlak"):
         LocalPortraitProductionMCP(workspace=real, blender=Path("blender"))
+    executable.chmod(0o770)
+    with pytest.raises(PortraitRejected, match="çalıştırıcı güvenli değil"):
+        LocalPortraitProductionMCP(workspace=real, blender=executable)
 
 
 def test_output_directory_replacement_cannot_reuse_old_configuration(tmp_path):
@@ -458,7 +468,7 @@ def test_real_local_process_tree_is_stopped_and_never_commits(tmp_path, stop):
     asyncio.run(run())
 
 
-def _http_system(tmp, *, configured=True, decision=None, binary=TEST_COMMAND):
+def _http_system(tmp, *, configured=True, decision=None, binary=None):
     from types import SimpleNamespace
     from aura_core.application.composition import create_composed_app
     from aura_core.config.runtime import RuntimeConfig
@@ -477,7 +487,7 @@ def _http_system(tmp, *, configured=True, decision=None, binary=TEST_COMMAND):
     args = {}
     if configured:
         output.mkdir(mode=0o700)
-        args.update(local_portrait_workspace=output, local_portrait_blender=binary)
+        args.update(local_portrait_workspace=output, local_portrait_blender=binary or _test_executable(tmp))
     app = create_composed_app(
         config=RuntimeConfig(model="test"), backend_config=BackendConfig(endpoint="http://127.0.0.1:1", timeout=1),
         kernel=kernel, gateway=gate, approval_store=store, permission_engine=permissions, **args,
