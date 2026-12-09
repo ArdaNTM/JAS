@@ -353,7 +353,7 @@ try {
           assert.equal(await actor.inputValue(),"rol-1");
           assert.deepEqual(await actor.locator("option").evaluateAll(rows=>rows.map(row=>row.value)),["rol-1",roles.at(-1).kimlik]);
         }
-        if(evidenceFolder)await page.screenshot({path:join(evidenceFolder,`godot-tanigi-${width}.png`)});
+        if(evidenceFolder&&process.env.AURA_WITNESS_SCREENSHOT==="1")await page.screenshot({path:join(evidenceFolder,`godot-tanigi-${width}.png`),timeout:30000});
         await actorName.fill("Taslak değişti");
         await pane.waitFor({state:"detached"});
         assert.equal(await downloadEdit.count(),0);
