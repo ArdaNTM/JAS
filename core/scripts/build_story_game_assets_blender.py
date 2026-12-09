@@ -259,7 +259,7 @@ ENVIRONMENT = {
 }
 
 
-def save_layout(location, cast, target, detail=False, lighting=None, garden=None, staging=None, staging_sha=None, staging_ordinal=None, practical=None, practical_sha=None, bench=None, bench_sha=None, wall_rack=None, wall_rack_sha=None, route_step=None, route_index=None, route_sha=None, route_player=None, expanded_cast=False):
+def save_layout(location, cast, target, detail=False, lighting=None, garden=None, staging=None, staging_sha=None, staging_ordinal=None, practical=None, practical_sha=None, bench=None, bench_sha=None, wall_rack=None, wall_rack_sha=None, route_step=None, route_index=None, route_sha=None, route_player=None, expanded_cast=False, route_plan=None):
     import bpy
     from create_deformable_character_blender import material
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -295,8 +295,10 @@ def save_layout(location, cast, target, detail=False, lighting=None, garden=None
         from story_wall_rack_blender import build_rack
         build_rack(scene,col,GROUP,wall_rack,wall_rack_sha,box)
     if route_step:
-        from story_quest_route_blender import mount
+        from story_quest_route_blender import mount,mount_passages
         mount(col,GROUP,route_step,route_index,route_sha,cast,staging,route_player,expanded=expanded_cast)
+        if route_plan and route_plan["surum"]==4:
+            mount_passages(col,GROUP,location["id"],route_plan,route_sha)
     positions={}
     if staging:
         from story_staging_blender import authored_shot
@@ -485,7 +487,7 @@ def main(argv):
     steps={step["mekan"]:(i,step) for i,step in enumerate(route["adimlar"])} if route else {}
     if route:
         manifest["local_quest_route"]=route_record(route,route_sha)
-        if route["surum"]==3:
+        if route["surum"]>=3:
             # Keep the exact approved input, not a reconstruction of its JSON.
             with (root/V3_APPROVED_SOURCE).open("xb") as writer:
                 writer.write(route_raw)
@@ -539,7 +541,7 @@ def main(argv):
                             lighting=cfg.sahne_isigi, garden=custom,staging=authored_staging,staging_sha=staging_sha,
                             staging_ordinal=order if montage else None,practical=authored_lamps,practical_sha=practical_sha,bench=authored_bench,bench_sha=bench_sha,wall_rack=authored_rack,wall_rack_sha=wall_rack_sha,
                             route_step=route_step,route_index=route_index,route_sha=route_sha,
-                            route_player=route.get("oyuncu") if route else None,expanded_cast=expanded_cast)
+                            route_player=route.get("oyuncu") if route else None,expanded_cast=expanded_cast,route_plan=route)
         row = {**location, "cast_ids": [x["id"] for x in cast], "files": record(root, stem)}
         if authored_rack:row["local_wall_rack_plan"]={"sha256":wall_rack_sha,"plan":authored_rack}
         if authored_bench:row["local_bench_plan"]={"sha256":bench_sha,"plan":authored_bench}

@@ -7,6 +7,7 @@ const Lights = preload("res://practical_lights.gd")
 const Bench = preload("res://workbench.gd")
 const Rack = preload("res://wall_rack.gd")
 const Quest = preload("res://quest_route.gd")
+const Gates = preload("res://quest_passages.gd")
 const QuestReview = preload("res://quest_route_review.gd")
 var quest := QuestReview.new()
 var portrait := PortraitReview.new()
@@ -628,7 +629,11 @@ func open_quest_room(room_id: String) -> Dictionary:
         picker.select(index)
         show_location(index)
         if current_location==index and is_instance_valid(active_room):
-            return Quest.inspect(active_room,row)
+            var route=Quest.inspect(active_room,row)
+            var passage=Gates.inspect(active_room,row)
+            if route.is_empty() or passage.is_empty():return {}
+            route["passages"]=passage["ends"]
+            return route
     return {}
 
 func frame_quest() -> void:

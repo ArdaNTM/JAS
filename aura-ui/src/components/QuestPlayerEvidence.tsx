@@ -76,7 +76,7 @@ function PlayerEvidenceFields({ actor, source, routeReceipt }: Inputs) {
 
   return <div className="story-quest-player-inspection">
     <p>Dosyalar çalıştırılmaz, ekrana model yüklenmez ve ağ üzerinden gönderilmez. Rota onayı değişmez.</p>
-    {routeReceipt && <p>Önce bildirimdeki konuşma ve rota izi karşılaştırılır. Bu, Godot projesinin çalıştığını doğrulamaz.</p>}
+    {routeReceipt && <p>Önce bildirimdeki rota izi ve varsa konuşma ile geçit konumları karşılaştırılır. Bu, Godot projesinin çalıştığını doğrulamaz.</p>}
     <LocalFile title="Oyuncu için paket bildirimi" accept=".json,application/json"
       onFile={file => void pickManifest(file)} />
     {proof && <>

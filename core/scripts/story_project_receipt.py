@@ -23,6 +23,8 @@ MAX_TOTAL = 250_000_000
 DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 ACTOR = re.compile(r"[a-z][a-z0-9-]{0,31}\Z")
 SCENE = re.compile(r"p[0-9]{4}-[a-z][a-z0-9-]{0,31}\Z")
+EXTRA_SUPPORT = (("quest_passages.gd",),
+    ("quest_passages.gd","portrait_light_study.gd","portrait_studio_controls.gd"))
 SUPPORT = (
     "project.godot", "review.tscn", "review.gd", "portrait_review.gd",
     "staging.gd", "practical_lights.gd", "workbench.gd", "wall_rack.gd",
@@ -126,8 +128,19 @@ def inventory(root: Path) -> dict:
     variants=_ids(_rows(metadata.get("locations"),"Mekân dilimleri"),"scene_id",SCENE)
     if actors!=_flatten_digest(provenance,"karakterler") or variants!=_flatten_digest(provenance,"sahneler"):
         raise ValueError("Godot sahnelerinin sırası veya kimliği onaylı kadrodan farklı.")
+    extras=metadata.get("portable_tools",[])
+    if type(extras) is not list or (("portable_tools" in metadata) and tuple(extras) not in EXTRA_SUPPORT):
+        raise ValueError("Godot inceleme araçları tanınan teslim kümesiyle eşleşmiyor.")
+    # Older saved receipts remain valid, but merely deleting the metadata tag
+    # cannot suppress known shipped assets from verification.
+    added=set(extras)
+    for group in EXTRA_SUPPORT:
+        for name in group:
+            item=_safe_asset(root,name)
+            if (item.exists() or item.is_symlink()) and name not in added:
+                raise ValueError("Yeni Godot inceleme dosyası makbuzdan çıkarılamaz.")
     files:dict[str,dict]={}
-    names=[*SUPPORT,*(f"karakterler/{x}.tscn" for x in actors),*(f"mekanlar/{x}.tscn" for x in variants)]
+    names=[*SUPPORT,*extras,*(f"karakterler/{x}.tscn" for x in actors),*(f"mekanlar/{x}.tscn" for x in variants)]
     total=0
     for name in sorted(names):
         digest,size=_hash_file(_safe_asset(root,name))
@@ -135,11 +148,14 @@ def inventory(root: Path) -> dict:
         if total>MAX_TOTAL:
             raise ValueError("Godot teslim bütünlüğü için dosya bütçesi aşıldı.")
         files[name]={"sha256":digest,"bayt":size}
-    return {
-        "surum":1, "profil":"yerel-godot-teslim-1", "proje_sha256":_digest(provenance.get("proje_sha256")),
+    version=2 if extras else 1
+    record={
+        "surum":version, "profil":f"yerel-godot-teslim-{version}", "proje_sha256":_digest(provenance.get("proje_sha256")),
         "dizin_sha256":_digest(provenance.get("dizin_sha256")), "kaynak_kaydi_sha256":provenance_sha,
         "karakter_sayisi":len(actors),"sahne_sayisi":len(variants),"dosyalar":files,
     }
+    if extras:record["ek_kaynaklar"]=extras
+    return record
 
 
 def write_project_receipt(root:Path)->str:

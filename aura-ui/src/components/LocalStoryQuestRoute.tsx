@@ -2,11 +2,12 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { DrawerImageVisibility } from "./drawerImageVisibility";
 import { STORY_LIMIT } from "../spatial/storyCostumeDraft";
 import {
-  amendQuestSteps, blankQuestDialogue, changeQuestRoom, chooseQuestPlayer, CLOSED_QUEST_PREVIEW, eligibleQuestRooms, emptyQuestStep, findQuestPlayer,
+  amendQuestSteps, blankQuestDialogue, changeQuestRoom, chooseQuestGateMode, chooseQuestPlayer, CLOSED_QUEST_PREVIEW, eligibleQuestRooms, emptyQuestStep, findQuestPlayer,
   inspectQuestRoute, makeQuestReceipt, moveQuestStep, questDialoguePreview, questGuideChoices, questPlayerChoices,
   QUEST_DIALOGUE_TEXT, QUEST_LIMIT, QUEST_TEXT, readQuestRoute, readQuestStory,
-  seedQuest, updateQuestStep, type QuestDialogue, type QuestPreview, type QuestPreviewEvent, type QuestReceipt, type QuestRoute, type QuestRoom, type QuestStep, type QuestStory,
+  seedQuest, updateQuestGate, updateQuestStep, type QuestDialogue, type QuestPreview, type QuestPreviewEvent, type QuestReceipt, type QuestRoute, type QuestRoom, type QuestStep, type QuestStory,
 } from "../spatial/storyQuestRoute";
+import QuestGateEditor from "./QuestGateEditor";
 import QuestPlayerEvidence from "./QuestPlayerEvidence";
 import "./localStoryQuestRoute.css";
 
@@ -114,7 +115,7 @@ function QuestEditor({ source }: { source: Source }) {
     const moved = draft.adimlar[slot];
     pendingFocus.current = moved.mekan;
     const room = source.story.rooms.find(row => row.id === moved.mekan);
-    commit(next, `${room?.name ?? "Mekân"} ${slot + dir + 1}. durağa taşındı.`);
+    commit(next, `${room?.name ?? "Mekân"} ${slot + dir + 1}. durağa taşındı.${next.surum === 4 ? " Değişen geçit uçlarını yeniden düzenle." : ""}`);
   }
   function step(redo: boolean) {
     const pick = (redo ? history.redo : history.undo).at(-1);
@@ -168,8 +169,8 @@ function QuestEditor({ source }: { source: Source }) {
           commit(next, actor ? `${actor.name} oynanabilir karakter olarak seçildi.` : "Rota ışık işaretine döndü.");
         } catch (reason) { setNote(issue(reason)); }
       }} />
-    {draft.surum !== 1 && <QuestPlayerEvidence key={`${draft.surum}:${draft.oyuncu}:${draft.surum === 3 ? receipt?.routeHash ?? "" : ""}`}
-      actor={draft.oyuncu} source={source.bytes} routeReceipt={draft.surum === 3 ? receipt ?? undefined : undefined} />}
+    {draft.surum !== 1 && <QuestPlayerEvidence key={`${draft.surum}:${draft.oyuncu}:${draft.surum >= 3 ? receipt?.routeHash ?? "" : ""}`}
+      actor={draft.oyuncu} source={source.bytes} routeReceipt={draft.surum >= 3 ? receipt ?? undefined : undefined} />}
     <fieldset disabled={pending}>
       <legend>Ad ve durak sırası</legend>
       <TextField name="Görev rotasının adı" value={draft.ad} max={QUEST_TEXT.ad}
@@ -227,6 +228,12 @@ function QuestEditor({ source }: { source: Source }) {
         onClick={() => free.length && commit(amendQuestSteps(draft, [...draft.adimlar, emptyQuestStep(free[0].id)]))}>Durak ekle</button>
     </fieldset>
 
+    <QuestGateEditor route={draft} story={source.story} disabled={pending}
+      toggle={enabled => {
+        try { commit(chooseQuestGateMode(draft, enabled)); }
+        catch (reason) { setNote(issue(reason)); }
+      }}
+      edit={(i, side, change) => commit(updateQuestGate(draft, i, side, change))} />
     <QuestWalk route={draft} rooms={source.story.rooms} position={preview} disabled={!!error}
       onTurn={event => setPreview(prior => questDialoguePreview(prior, event, draft))} />
     <Pick label="Yerel görev rotasını aç" onFile={file => void load(file)} />
@@ -259,7 +266,7 @@ function QuestPlayerCard({ route, story, disabled, onSelect }: {
     <div className="story-quest-player-grid">
       <label className="aura-stage-field">Oynanabilir karakter
         <select value={selected?.id ?? ""} onChange={event => onSelect(event.currentTarget.value || null)}>
-          <option value="" disabled={route.surum === 3}>Işık işareti</option>
+          <option value="" disabled={route.surum >= 3}>Işık işareti</option>
           {story.rooms.map(room => <optgroup key={room.id} label={room.name}>
             {players.filter(player => player.homeId === room.id).map(player => <option
               key={player.id} value={player.id} disabled={player.guide}>{player.name}{player.guide ? " (rehber)" : ""}</option>)}
@@ -342,6 +349,7 @@ function QuestWalk({ route, rooms, position, disabled, onTurn }: {
   const clueButton = useRef<HTMLButtonElement>(null);
   const answerButton = useRef<HTMLButtonElement>(null);
   const nextButton = useRef<HTMLButtonElement>(null);
+  const gateButton = useRef<HTMLButtonElement>(null);
   const restartButton = useRef<HTMLButtonElement>(null);
   function turn(event: Turn) {
     requested.current = true;
@@ -352,13 +360,15 @@ function QuestWalk({ route, rooms, position, disabled, onTurn }: {
     requested.current = false;
     const target = position.phase === "off" ? openButton
       : position.phase === "inspect" ? (answerButton.current ? answerButton : clueButton)
-      : position.phase === "retry" ? answerButton : position.phase === "clue" ? nextButton : restartButton;
+      : position.phase === "retry" ? answerButton : position.phase === "clue" ? (gateButton.current ? gateButton : nextButton)
+      : position.phase === "gate" ? nextButton : restartButton;
     target.current?.focus();
   }, [position]);
   const current = route.adimlar[position.index];
   const room = current && rooms.find(row => row.id === current.mekan);
   const player = route.surum !== 1 ? findQuestPlayer(rooms, route.oyuncu) : null;
   const dialogue = current?.sohbet;
+  const gate = route.surum === 4 ? route.gecitler[position.index] : undefined;
   return <fieldset className="story-quest-walk">
     <legend>Durak sırası önizlemesi</legend>
     <p>Bu bir metin önizlemesi. Üç boyutlu hareket, onaylı Godot projesinde yapılır.</p>
@@ -376,7 +386,7 @@ function QuestWalk({ route, rooms, position, disabled, onTurn }: {
             <p><strong>{room.name}</strong> · {current.hedef}</p>
             {player && <p data-quest="current-player">Oyuncu: {player.name}</p>}
             {current.karakter && <p>Karakter: {room.actors.find(actor => actor.id === current.karakter)?.name}</p>}
-            {dialogue && position.phase !== "clue" && <fieldset className="story-quest-dialogue-choices">
+            {dialogue && (position.phase === "inspect" || position.phase === "retry") && <fieldset className="story-quest-dialogue-choices">
               <legend>{dialogue.soru}</legend>
               {position.phase === "retry" && <p role="status">Bu cevap ipucunu açmadı. Yeniden dene.</p>}
               {dialogue.secenekler.map((option, i) => <button key={i} type="button" className="astral-pill"
@@ -386,8 +396,14 @@ function QuestWalk({ route, rooms, position, disabled, onTurn }: {
               {dialogue && <p data-quest="guide-reply"><strong>Rehber:</strong> {dialogue.yanit}</p>}
               <p data-quest="clue"><strong>İpucu:</strong> {current.ipucu}</p>
             </>}
-            {!dialogue && <button type="button" className="astral-pill" ref={clueButton} disabled={position.phase === "clue"} onClick={() => turn("clue")}>İpucunu incele</button>}
-            <button type="button" className="astral-pill" ref={nextButton} disabled={position.phase !== "clue"} onClick={() => turn("next")}>
+            {!dialogue && <button type="button" className="astral-pill" ref={clueButton} disabled={position.phase !== "inspect"} onClick={() => turn("clue")}>İpucunu incele</button>}
+            {gate && position.phase === "clue" && <button type="button" className="astral-pill" ref={gateButton}
+              onClick={() => turn("gate")}>Çıkış işaretini incele</button>}
+            {gate && position.phase === "gate" && <p role="status" data-quest="gate-preview">
+              {gate.cikis.ad} → {gate.varis.ad}. Yürüyüşü ve geçişi Godot’ta ayrıca dene.
+            </p>}
+            <button type="button" className="astral-pill" ref={nextButton}
+              disabled={gate ? position.phase !== "gate" : position.phase !== "clue"} onClick={() => turn("next")}>
               {position.index === route.adimlar.length - 1 ? "Önizlemeyi tamamla" : "Sonraki durağa geç"}
             </button>
           </>}

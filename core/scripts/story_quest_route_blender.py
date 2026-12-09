@@ -16,3 +16,18 @@ def mount(scene_collection,root,step,index,sha,cast,staging,player=None,*,expand
     if step.get("sohbet") is not None:marker["aura_route_dialogue"]=True
     scene_collection.objects.link(marker)
     return marker
+
+
+def mount_passages(scene_collection,root,room,plan,sha):
+    import bpy
+    from story_quest_passage_plan import coordinates,ends,extras_for
+
+    for key,role,endpoint in ends(plan,room):
+        marker=bpy.data.objects.new(f"Geçit · {endpoint['ad']}",None)
+        marker.empty_display_type="ARROWS"
+        marker.empty_display_size=.34
+        marker.location=coordinates(endpoint)
+        marker.parent=root
+        for field,value in extras_for(key,role,endpoint,sha).items():
+            marker[field]=value
+        scene_collection.objects.link(marker)

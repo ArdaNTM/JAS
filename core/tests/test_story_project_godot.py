@@ -176,3 +176,29 @@ def test_receipt_rejects_tamper_missing_files_and_links(tmp_path,monkeypatch,cha
         meta.write_bytes(encode(rows))
     with pytest.raises((ValueError,FileNotFoundError)):
         verify_project_receipt(root,approved)
+
+
+@pytest.mark.parametrize("names",[
+    ["quest_passages.gd"],
+    ["quest_passages.gd","portrait_light_study.gd","portrait_studio_controls.gd"],
+])
+def test_versioned_runtime_tools_are_bound_and_portable(tmp_path,monkeypatch,names):
+    root=_output(tmp_path,monkeypatch)
+    meta=root/"aura-story.json"
+    original=meta.read_bytes()
+    model=json.loads(original)
+    model["portable_tools"]=names
+    meta.write_bytes(encode(model))
+    for name in names:
+        (root/name).write_bytes(b"approved local runtime source")
+    approval=write_project_receipt(root)
+    verified=verify_project_receipt(root,approval)
+    assert verified["surum"]==2 and verified["ek_kaynaklar"]==names
+    assert all(name in verified["dosyalar"] for name in names)
+    meta.write_bytes(original)
+    with pytest.raises(ValueError,match="makbuzdan çıkarılamaz"):
+        verify_project_receipt(root,approval)
+    meta.write_bytes(encode(model))
+    (root/names[0]).unlink()
+    with pytest.raises(OSError):
+        verify_project_receipt(root,approval)

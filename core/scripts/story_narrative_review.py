@@ -363,13 +363,13 @@ def _bake(raw,review,expected,output,executable,*, detailed_environments=False, 
     from story_quest_route_plan import V3_APPROVED_SOURCE,read_route,route_record
     if manifest.get("local_quest_route")!=route_record(route,route_sha):
         raise ValueError("Üretilen görev rotası onaylı oda sırasıyla veya kaynak iziyle eşleşmiyor.")
-    if route is not None and route["surum"]==3:
+    if route is not None and route["surum"]>=3:
         file=target/V3_APPROVED_SOURCE
         if file.is_symlink():
             raise ValueError("Paketin onaylı konuşma kaynağı normal bir dosya olmalı.")
         checked_route,checked_raw,_=read_route(file,review["locations"],review["characters"],approved_sha=route_sha)
         if checked_route!=route or checked_raw!=route_raw:
-            raise ValueError("Paketin konuşma kaynağı onaylı dosyayla eşleşmiyor.")
+            raise ValueError("Paketin görev rotası kaynağı onaylı dosyayla eşleşmiyor.")
     if portrait is not None:
         approved={item["karakter"]:{"sha256":portrait_sha,"plan":item} for item in portrait["portreler"]}
         actual={row["id"]:row["local_portrait_plan"] for row in manifest["characters"] if "local_portrait_plan" in row}
@@ -497,6 +497,10 @@ def main():
             if args.gorev_rotasi_plani:
                 from story_quest_route_plan import read_route
                 route_summary,_,route_sha=read_route(args.gorev_rotasi_plani,checked["locations"],checked["characters"])
+                if route_summary["surum"]==4:
+                    from story_quest_route_plan import check_route_positions
+                    check_route_positions(route_summary,checked["characters"],staging_summary,
+                                          expanded=len(checked["characters"])>LEGACY_CAST_SIZE)
             print(json.dumps(checked,ensure_ascii=False,indent=2))
             if route_summary:
                 print(json.dumps(route_summary,ensure_ascii=False,indent=2))

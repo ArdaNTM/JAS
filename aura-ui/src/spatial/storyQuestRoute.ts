@@ -16,11 +16,17 @@ export type QuestStep = Readonly<{
   mekan: string; hedef: string; ipucu: string; karakter: string | null; sohbet?: QuestDialogue | null;
 }>;
 type QuestRouteContent = Readonly<{ ad: string; adimlar: readonly QuestStep[] }>;
-export type QuestRoute = QuestRouteContent & (Readonly<{ surum: 1 }> | Readonly<{ surum: 2 | 3; oyuncu: string }>);
+export const QUEST_GATE_BOUNDS = { width: 198, minDepth: 110, maxDepth: 210, label: 64 } as const;
+export type QuestGateEndpoint = Readonly<{ mekan: string; ad: string; x_cm: number; derinlik_cm: number }>;
+export type QuestGate = Readonly<{ kimlik: string; cikis: QuestGateEndpoint; varis: QuestGateEndpoint }>;
+export type QuestRoute = QuestRouteContent & (
+  Readonly<{ surum: 1 }> | Readonly<{ surum: 2 | 3; oyuncu: string }>
+  | Readonly<{ surum: 4; oyuncu: string; gecitler: readonly QuestGate[] }>
+);
 
 export type QuestPlayer = QuestActor & Readonly<{ homeId: string; homeName: string }>;
 export type QuestReceipt = Readonly<{ bytes: Uint8Array<ArrayBuffer>; routeHash: string; storyHash: string }>;
-export type QuestPreview = Readonly<{ index: number; phase: "off" | "inspect" | "retry" | "clue" | "done" }>;
+export type QuestPreview = Readonly<{ index: number; phase: "off" | "inspect" | "retry" | "clue" | "gate" | "done" }>;
 
 function record(value: unknown, fields: readonly string[], label: string): Item {
   if (!value || typeof value !== "object" || Array.isArray(value)
@@ -51,8 +57,10 @@ export function readQuestStory(bytes: ArrayBuffer): QuestStory {
 export function inspectQuestRoute(value: unknown, source: QuestStory): QuestRoute {
   const version = value && typeof value === "object" && Object.hasOwn(value, "surum")
     ? (value as Item).surum : undefined;
-  if (version !== 1 && version !== 2 && version !== 3) throw Error("Görev rotası sürümü 1, 2 veya 3 olmalı.");
-  const route = record(value, version === 1 ? ["surum", "ad", "adimlar"] : ["surum", "ad", "oyuncu", "adimlar"], "Görev rotası");
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4) throw Error("Görev rotası sürümü 1, 2, 3 veya 4 olmalı.");
+  const shape = version === 1 ? ["surum", "ad", "adimlar"] : ["surum", "ad", "oyuncu", "adimlar"];
+  if (version === 4) shape.push("gecitler");
+  const route = record(value, shape, "Görev rotası");
   const ad = text(route.ad, QUEST_TEXT.ad, "Rota adı");
   if (!Array.isArray(route.adimlar) || route.adimlar.length < 2 || route.adimlar.length > 3) {
     throw Error("Rotaya iki veya üç mekân ekle.");
@@ -61,7 +69,7 @@ export function inspectQuestRoute(value: unknown, source: QuestStory): QuestRout
   const adimlar = Array.from(route.adimlar).map((value, i): QuestStep => {
     const label = `${i + 1}. durak`;
     const fields = ["mekan", "hedef", "ipucu", "karakter"];
-    if (version === 3) fields.push("sohbet");
+    if (version >= 3) fields.push("sohbet");
     const step = record(value, fields, label);
     const room = source.rooms.find(row => row.id === step.mekan);
     if (!room) throw Error(`${label}: seçilen öyküde bu mekân yok.`);
@@ -74,7 +82,7 @@ export function inspectQuestRoute(value: unknown, source: QuestStory): QuestRout
       hedef: text(step.hedef, QUEST_TEXT.hedef, `${label} hedefi`),
       ipucu: text(step.ipucu, QUEST_TEXT.ipucu, `${label} ipucu`),
       karakter: actor?.id ?? null,
-      ...(version === 3 ? { sohbet: inspectQuestDialogue(step.sohbet, Boolean(actor), label) } : {}),
+      ...(version >= 3 ? { sohbet: inspectQuestDialogue(step.sohbet, Boolean(actor), label) } : {}),
     };
   });
   if (version === 1) return { surum: 1, ad, adimlar };
@@ -82,7 +90,114 @@ export function inspectQuestRoute(value: unknown, source: QuestStory): QuestRout
   if (!playable) throw Error("Oyuncu, bu öyküde var olan bir karakter olmalı.");
   if (adimlar.some(step => step.karakter === playable.id)) throw Error("Oyuncu aynı rotada rehber olamaz.");
   if (version === 3 && !adimlar.some(step => step.sohbet)) throw Error("Sürüm 3 rotasına en az bir rehber konuşması ekle.");
+  if (version === 4) return { surum: 4, ad, oyuncu: playable.id, adimlar, gecitler: inspectQuestGates(route.gecitler, adimlar) };
   return { surum: version, ad, oyuncu: playable.id, adimlar };
+}
+
+const GATE_ID = /^[a-z][a-z0-9-]{0,23}(?![\s\S])/u;
+
+function point(value: unknown, lo: number, hi: number, label: string) {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < lo || value > hi) {
+    throw Error(`${label}: ${lo} ile ${hi} arası tam santimetre yaz.`);
+  }
+  return value;
+}
+
+function readEndpoint(value: unknown, room: string, label: string): QuestGateEndpoint {
+  const end = record(value, ["mekan", "ad", "x_cm", "derinlik_cm"], label);
+  if (end.mekan !== room) throw Error(`${label}: bu uç onaylı durak sırasındaki doğru mekâna bağlı olmalı.`);
+  const { width, minDepth, maxDepth } = QUEST_GATE_BOUNDS;
+  return { mekan: room, ad: text(end.ad, QUEST_GATE_BOUNDS.label, label),
+    x_cm: point(end.x_cm, -width, width, `${label} yatay konumu`),
+    derinlik_cm: point(end.derinlik_cm, minDepth, maxDepth, `${label} derinliği`) };
+}
+
+export function inspectQuestGates(value: unknown, steps: readonly QuestStep[]): readonly QuestGate[] {
+  if (!Array.isArray(value) || value.length !== steps.length - 1) {
+    throw Error("Ardışık her durak çifti için ayrı bir geçit tanımla.");
+  }
+  const seen = new Set<string>();
+  const gates = value.map((entry, index) => {
+    const label = `${index+1}. geçit`;
+    const item = record(entry, ["kimlik", "cikis", "varis"], label);
+    if (typeof item.kimlik !== "string" || !GATE_ID.test(item.kimlik) || seen.has(item.kimlik)) {
+      throw Error(`${label}: farklı ve geçerli bir geçit kimliği gerekli.`);
+    }
+    const gate: QuestGate = { kimlik: item.kimlik,
+      cikis: readEndpoint(item.cikis, steps[index].mekan, `${label} çıkış işareti`),
+      varis: readEndpoint(item.varis, steps[index+1].mekan, `${label} varış işareti`) };
+    const readable = (name:string)=>name.normalize("NFC").toLocaleLowerCase("tr-TR");
+    if (readable(gate.cikis.ad) === readable(gate.varis.ad)) {
+      throw Error(`${label}: çıkış ve varış işaretine farklı ad ver.`);
+    }
+    seen.add(gate.kimlik);
+    return gate;
+  });
+  for (const [i, gate] of gates.entries()) {
+    const next = gates[i+1];
+    if (next && questGateDistance(gate.varis, next.cikis) < 85) {
+      throw Error(`${i+2}. durakta varış ile yeni çıkış arasında en az 85 cm bırak.`);
+    }
+  }
+  return gates;
+}
+
+export function questGateDistance(left: QuestGateEndpoint, right: QuestGateEndpoint): number {
+  return Math.hypot(left.x_cm-right.x_cm,left.derinlik_cm-right.derinlik_cm);
+}
+
+export function previewStockClue(story: QuestStory, step: QuestStep): Pick<QuestGateEndpoint,"x_cm"|"derinlik_cm"> | null {
+  if (!step.karakter) return { x_cm:36, derinlik_cm:162 };
+  const room = story.rooms.find(x=>x.id===step.mekan);
+  if (!room) return null;
+  const index = room.actors.findIndex(actor=>actor.id===step.karakter);
+  if (index < 0) return null;
+  const expanded = story.rooms.reduce((size,x)=>size+x.actors.length,0)>10 && room.actors.length>4;
+  const x = expanded ? (index%5-2)*90 : index*90-135;
+  const depth = expanded ? [125,208,42,-41,-124][Math.floor(index/5)] : 130;
+  if (depth === undefined) return null;
+  // Same default placement as the native stock scene, not an authored
+  // mise-en-scène. Native production remains authoritative.
+  return {x_cm:Math.max(-209,Math.min(209,x)),derinlik_cm:Math.min(216,Math.max(134,depth+34))};
+}
+
+const newEnd = (room: string): QuestGateEndpoint => ({ mekan: room, ad: "", x_cm: NaN, derinlik_cm: NaN });
+
+function retainedGates(old: readonly QuestGate[], steps: readonly QuestStep[]): readonly QuestGate[] {
+  // Keep exactly the authored ordered room pair. Reordering never guesses
+  // a reversed connection or copies coordinates into another room.
+  const used = new Set(old.map(x => x.kimlik));
+  return steps.slice(0, -1).map((from, i) => {
+    const next = steps[i+1];
+    const found = old.find(x => x.cikis.mekan === from.mekan && x.varis.mekan === next.mekan);
+    if (found) return found;
+    let id = i+1;
+    while (used.has(`gecit-${id}`)) id++;
+    used.add(`gecit-${id}`);
+    return { kimlik: `gecit-${id}`, cikis: newEnd(from.mekan), varis: newEnd(next.mekan) };
+  });
+}
+
+export function chooseQuestGateMode(route: QuestRoute, enabled: boolean): QuestRoute {
+  if (enabled) {
+    if (route.surum === 4) return route;
+    if (route.surum === 1) throw Error("Yürünebilir geçitleri düzenlemeden önce oyuncuyu seç.");
+    return { ...route, surum: 4, adimlar: route.adimlar.map(step=>({...step,sohbet:step.sohbet ?? null})),
+      gecitler: retainedGates([],route.adimlar) };
+  }
+  if (route.surum !== 4) return route;
+  return amendQuestSteps({ surum: 2, oyuncu: route.oyuncu, ad: route.ad, adimlar: route.adimlar }, route.adimlar);
+}
+
+export function updateQuestGate(route: QuestRoute, index: number, side: "cikis" | "varis",
+    patch: Partial<Pick<QuestGateEndpoint,"ad"|"x_cm"|"derinlik_cm">>): QuestRoute {
+  if (route.surum !== 4 || !Number.isSafeInteger(index) || !route.gecitler[index]) return route;
+  const old = route.gecitler[index];
+  // Room and edge identifiers are governed by the adjacent route steps.
+  const start = old[side];
+  const change = { mekan:start.mekan, ad:patch.ad ?? start.ad, x_cm:patch.x_cm ?? start.x_cm,
+    derinlik_cm:patch.derinlik_cm ?? start.derinlik_cm };
+  return { ...route, gecitler:route.gecitler.map((item, i)=>i===index ? {...old,[side]:change} : item) };
 }
 
 function inspectQuestDialogue(value: unknown, hasGuide: boolean, label: string): QuestDialogue | null {
@@ -111,6 +226,8 @@ function stripQuestDialogue(step: QuestStep): QuestStep {
 
 export function amendQuestSteps(route: QuestRoute, steps: readonly QuestStep[]): QuestRoute {
   if (route.surum === 1) return { ...route, adimlar: steps.map(stripQuestDialogue) };
+  if (route.surum === 4) return { ...route, adimlar: steps.map(step=>({...step,sohbet:step.karakter ? step.sohbet ?? null : null})),
+    gecitler:retainedGates(route.gecitler,steps) };
   if (steps.some(step => step.karakter && step.sohbet)) {
     return { ...route, surum: 3, adimlar: steps.map(step => ({
       ...step, sohbet: step.karakter ? step.sohbet ?? null : null,
@@ -129,7 +246,7 @@ export function updateQuestStep(route: QuestRoute, slot: number, patch: Partial<
   }));
 }
 
-export type QuestPreviewEvent = "open" | "clue" | "next" | "close" | "answer-first" | "answer-second";
+export type QuestPreviewEvent = "open" | "clue" | "next" | "close" | "answer-first" | "answer-second" | "gate";
 export function questDialoguePreview(
   prior: QuestPreview, event: QuestPreviewEvent, route: QuestRoute,
 ): QuestPreview {
@@ -139,6 +256,13 @@ export function questDialoguePreview(
     return { index: prior.index, phase: (event === "answer-first" ? 0 : 1) === dialogue.dogru ? "clue" : "retry" };
   }
   if (event === "clue" && dialogue) return prior;
+  if (event === "gate") {
+    return route.surum === 4 && prior.phase === "clue" && route.gecitler[prior.index]
+      ? { index: prior.index, phase: "gate" } : prior;
+  }
+  if (route.surum === 4 && event === "next") {
+    if (route.gecitler[prior.index]) return prior.phase === "gate" ? { index: prior.index+1, phase: "inspect" } : prior;
+  }
   return questPreviewTurn(prior, event, route.adimlar.length);
 }
 
@@ -174,12 +298,14 @@ export function questPlayerChoices(route: QuestRoute, source: QuestStory): reado
 
 export function chooseQuestPlayer(route: QuestRoute, source: QuestStory, id: string | null): QuestRoute {
   if (id === null) {
+    if (route.surum === 4) throw Error("Işık işaretine dönmeden önce yürünebilir geçitleri kapat.");
     if (route.surum === 3) throw Error("Işık işaretine dönmeden önce rehber konuşmalarını kaldır.");
     return route.surum === 1 ? route : { surum: 1, ad: route.ad, adimlar: route.adimlar };
   }
   if (route.surum !== 1 && route.oyuncu === id) return route;
   if (!findQuestPlayer(source.rooms, id)) throw Error("Oyuncu, bu öyküde var olan bir karakter olmalı.");
   if (route.adimlar.some(step => step.karakter === id)) throw Error("Oyuncu aynı rotada rehber olamaz.");
+  if (route.surum === 4) return { ...route, oyuncu: id };
   return { surum: route.surum === 3 ? 3 : 2, ad: route.ad, oyuncu: id, adimlar: route.adimlar };
 }
 
@@ -196,7 +322,7 @@ export function moveQuestStep(route: QuestRoute, slot: number, direction: -1 | 1
   if (!Number.isInteger(slot) || slot < 0 || slot >= route.adimlar.length || target < 0 || target >= route.adimlar.length) return route;
   const adimlar = [...route.adimlar];
   [adimlar[slot], adimlar[target]] = [adimlar[target], adimlar[slot]];
-  return { ...route, adimlar };
+  return route.surum === 4 ? amendQuestSteps(route, adimlar) : { ...route, adimlar };
 }
 
 export const CLOSED_QUEST_PREVIEW: QuestPreview = Object.freeze({ index: 0, phase: "off" });
