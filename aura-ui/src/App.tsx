@@ -1521,10 +1521,14 @@ export default function App() {
   });
   const quietHome = mainView === "hud" && !hologramTarget && !composerOpen;
   const coreHealthy = isHealthyStatus(coreStatus);
-  const crestOwnsNotice = crestOwnsActivityNotice(mainView === "hud" && !hologramTarget,
-    activity.label, astralPresence(crestSession, coreHealthy, fullDuplex.waitingForWake).label);
   const capture = astralCapturePresentation({duplex:fullDuplex,dictation:voice.state,continuous:continuousVoice});
-  const captureStop = capture && <AstralCaptureStop active={capture.active} status={capture.status} label={capture.label} onStop={() => {
+  const preparingCapture = capture?.active === false;
+  const hasCrest = mainView === "hud" && !hologramTarget;
+  const crestMode = astralPresence(crestSession, coreHealthy, fullDuplex.waitingForWake, preparingCapture);
+  const crestOwnsNotice = crestOwnsActivityNotice(hasCrest, activity.label, crestMode.label);
+  const crestAnnouncesPreparation = hasCrest && !drawer && crestMode.mode === "arming";
+  const captureStop = capture && <AstralCaptureStop active={capture.active} status={capture.status} label={capture.label}
+    announce={!crestAnnouncesPreparation} onStop={() => {
     for (const source of capture.ready) {
       if (source.id === "duplex") void fullDuplex.stop();
       else if (source.id === "continuous") continuousVoice.stop();
@@ -1581,6 +1585,8 @@ export default function App() {
           {!hologramTarget && <AstralCore state={crestSession} amplitude={crestSession === "speaking" ? audioEnergy : Math.max(micEnergy, voice.amplitude)} docked={false}
             coreOnline={isHealthyStatus(coreStatus)}
             waitingForWake={fullDuplex.waitingForWake}
+            preparingCapture={preparingCapture}
+            silencePreparationNotice={Boolean(drawer)}
             onFocusComposer={openComposerFrom}
             onOpenVoice={opener => showDrawer("voice", opener)} />}
           {hologramTarget && <div className="astral-projection">
@@ -1796,7 +1802,8 @@ export default function App() {
         {continuousVoice.active && continuousVoice.skipPiece && <div className="astral-chips">
           <ContinuousRecognitionSkip className="astral-pill" voice={continuousVoice} />
         </div>}
-        {continuousVoice.starting && <p className="astral-status" role="status">Yerel dinleme hazırlanıyor. İstersen iptal edebilirsin.</p>}
+        {continuousVoice.starting && !(quietHome && preparingCapture) && <p className="astral-status" role="status"
+          aria-live={preparingCapture ? "off" : undefined}>Yerel dinleme hazırlanıyor. İstersen iptal edebilirsin.</p>}
         {continuousVoice.problem && <p className="astral-status" role="status">{continuousVoice.problem}</p>}
         {visibleLampFinish && <LampSurfaceReview plan={visibleLampFinish} onApply={applyReviewedLampFinish}
           onCancel={plan => { if (pendingLampFinish.current === plan) clearLampFinish(); }} />}
@@ -1819,9 +1826,11 @@ export default function App() {
         )}
         {voice.state === "transcribing" && <button type="button" className="astral-pill"
           onClick={voice.cancelTranscription}>Ses metni beklemeyi iptal et</button>}
-        {voice.message && <div role={voice.state === "error" ? "alert" : "status"} className="astral-status">{voice.message}</div>}
+        {voice.message && !(quietHome && preparingCapture && voice.state === "starting") &&
+          <div role={voice.state === "error" ? "alert" : "status"} className="astral-status"
+            aria-live={preparingCapture && voice.state === "starting" ? "off" : undefined}>{voice.message}</div>}
         <div className="astral-status" data-voice-session-status
-          hidden={quietHome && activity.mode === "standby" && !continuousVoice.active && !micCapturing}>
+          hidden={quietHome && activity.mode === "standby" && (preparingCapture || (!continuousVoice.active && !micCapturing))}>
           {visibleSessionState === "listening" && fullDuplex.waitingForWake
             ? astralSignals.wake.label : sessionStateLabel(visibleSessionState)} · {eventsConnected ? "GÜVENLİ OLAY BAĞLANTISI" : taskState}{continuousVoice.active ? " · " + continuousVoice.message : ""}</div>
       </footer>

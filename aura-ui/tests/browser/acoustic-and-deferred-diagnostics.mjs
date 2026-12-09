@@ -31,6 +31,7 @@ try {
   const acknowledge = release();
   const precommitStarted = release(), precommitProceed = release(), precommitCommitted = release();
   const precommitAcknowledge = release();
+  const nativeReplyComputed = release(), nativeReplyDelivery = release(), nativeReplacementSent = release();
   let silent = false;
   let quietFrames = Promise.resolve();
   try {
@@ -96,6 +97,16 @@ try {
           await precommitAcknowledge.promise;
           return route.fulfill({ response });
         }
+        if (starts.length === 3) {
+          const response = await route.fetch();
+          assert.equal(response.status(), 409);
+          const failure = await response.json();
+          assert.match(failure.detail, /hazırlığı iptal edildi/iu);
+          nativeReplyComputed.resolve();
+          await nativeReplyDelivery.promise;
+          return route.fulfill({ response });
+        }
+        if (starts.length === 4) nativeReplacementSent.resolve();
       }
       if (method === "DELETE" && pathname.startsWith(endpoint.sessions + "/")) {
         retirements.push(decodeURIComponent(pathname.slice(endpoint.sessions.length + 1)));
@@ -200,16 +211,42 @@ try {
     assert.equal((await status()).state, "idle");
     assert.equal((await device()).captures, 0);
 
+    const testControl = async name => {
+      const result = await page.request.post(new URL("/api/browser-test/" + name, origin).href);
+      assert.equal(result.status(), 200);
+    };
+    await testControl("hold-recognizer-setup");
     await start.click();
+    await cancel.waitFor();
+    // The real Core has received the POST and owns its native preparation
+    // mutex, yet it has not started an acoustic session.
+    const nativeDeadline = Date.now() + 4000;
+    while (!(await status()).recognizer_setup_entered) {
+      assert.ok(Date.now() < nativeDeadline, "Core never entered the controlled setup");
+      await pause(25);
+    }
+    assert.equal((await status()).state, "idle");
+    const nativeCancel = page.waitForResponse(item => item.request().method() === "DELETE"
+      && new URL(item.url()).pathname === endpoint.sessions + "/" + starts[2]);
+    await cancel.click();
+    assert.equal((await nativeCancel).status(), 200, "exact accepted pending setup can retire before commit");
+    assert.equal((await device()).captures, 0);
+    await start.click();
+    await nativeReplacementSent.promise;
+    assert.equal((await status()).state, "idle");
+    assert.equal((await device()).captures, 0);
+    await testControl("release-recognizer-setup");
+    await nativeReplyComputed.promise;
     await stop.waitFor();
     await page.waitForFunction(() => window.__voice.frames.length === 1);
-    const activeId = starts[2];
+    const activeId = starts[3];
     assert.notEqual(activeId, starts[0]);
     assert.equal((await status()).state, "listening");
     assert.deepEqual((await device()).stoppedTracks, [0]);
-    assert.deepEqual(retirements, [starts[0], starts[1], starts[1]],
-      "a new active session never waits for the delivered/retired first acknowledgment");
+    assert.deepEqual(retirements, [starts[0], starts[1], starts[1], starts[2]],
+      "replacement started while both retired responses were still withheld");
     acknowledge.resolve();
+    nativeReplyDelivery.resolve();
     assert.deepEqual(reads, ["readiness"], "authoritative start must not read health again");
     await model.press("Enter");
     await loading.waitFor();
@@ -272,9 +309,9 @@ try {
     await readReport.waitFor();
     assert.equal(pcm.length, count, "stale worklet delivery after explicit stop cannot send audio");
     assert.ok(pcm.length >= 2 && pcm.every(item => item.session_id === activeId));
-    assert.deepEqual(retirements, [starts[0], starts[1], starts[1], starts[2]]);
-    assert.equal(starts.length, 3);
-    assert.equal(confirmations, 3);
+    assert.deepEqual(retirements, [starts[0], starts[1], starts[1], starts[2], starts[3]]);
+    assert.equal(starts.length, 4);
+    assert.equal(confirmations, 4);
     assert.deepEqual(assets, ["comparison", "model"]);
     assert.deepEqual(reads, ["readiness", "diagnostics"]);
     assert.equal(responses.length, 1, "only the explicit synthetic utterance reached inference");
@@ -282,12 +319,13 @@ try {
     assert.deepEqual(outside, []);
     assert.deepEqual(errors, []);
     assert.deepEqual(writes, []);
-    console.log(`PASS ${width}: actual Core handled early retirement before and after commit; only current explicit start opened capture and stayed stoppable.`);
+    console.log(`PASS ${width}: actual Core retired before network admission, during native setup, and after commit; only current explicit start captured.`);
   } finally {
     silent = false;
     firstAcknowledged.resolve();
     precommitProceed.resolve();
     precommitAcknowledge.resolve();
+    nativeReplyDelivery.resolve();
     comparisonJs.resolve();
     modelJs.resolve();
     reportRead.resolve();

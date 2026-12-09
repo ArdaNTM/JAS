@@ -452,6 +452,13 @@ class SpeechPlaybackSuperseded(RuntimeError):
     """Another accepted turn took ownership before this turn reached TTS."""
 
 
+@dataclass(slots=True)
+class PendingAcousticStart:
+    session_id: str
+    principal_id: str
+    retired: bool = False
+
+
 class FullDuplexSessionManager:
     """Single-session speech state machine with interruptible TTS playback."""
 
@@ -486,6 +493,37 @@ class FullDuplexSessionManager:
         self._acoustic_pcm_batch = False
         self._speech_request_id: str | None = None
         self._scoped_cuts = ScopedSpeechCutLedger()
+        # At most one live admission plus one explicitly retired attempt that
+        # may still be unwinding local catalog or recognizer work.
+        self._pending_acoustic_starts: dict[str, PendingAcousticStart] = {}
+
+    def begin_acoustic_start(self, session_id: str, principal_id: str) -> PendingAcousticStart:
+        pending = self._pending_acoustic_starts
+        if not session_id.strip() or not principal_id:
+            raise ValueError("Ses oturumu için geçerli bir kimlik gerekir.")
+        if (session_id in pending or len(pending) >= 2
+                or any(not item.retired for item in pending.values())):
+            raise RuntimeError("Önceki yerel ses hazırlığı hâlâ bekliyor.")
+        attempt = PendingAcousticStart(session_id, principal_id)
+        pending[session_id] = attempt
+        return attempt
+
+    def retire_pending_acoustic_start(self, session_id: str, principal_id: str) -> bool:
+        attempt = self._pending_acoustic_starts.get(session_id)
+        if attempt is None or attempt.principal_id != principal_id:
+            return False
+        # No wildcard or tombstone. Only an authenticated admitted ID can
+        # retire its own preparation; actual native work keeps its lock.
+        attempt.retired = True
+        return True
+
+    def end_acoustic_start(self, attempt: PendingAcousticStart) -> None:
+        if self._pending_acoustic_starts.get(attempt.session_id) is attempt:
+            del self._pending_acoustic_starts[attempt.session_id]
+
+    def _require_current_acoustic_start(self, session_id: str, attempt: PendingAcousticStart) -> None:
+        if self._pending_acoustic_starts.get(session_id) is not attempt or attempt.retired:
+            raise RuntimeError("Yerel ses hazırlığı iptal edildi; mikrofon açılmadı.")
 
     def supports_scoped_cut(self, session_id: str) -> bool:
         return self.permits_pcm_batch(session_id) and callable(getattr(self._player, "stop_request", None))
@@ -495,12 +533,17 @@ class FullDuplexSessionManager:
                     and self._session_id == session_id and self._state != "idle")
 
     async def start(self, session_id: str, *, fresh_only: bool = False,
-                    acoustic_pcm_batch: bool = False) -> SpeechSnapshot:
+                    acoustic_pcm_batch: bool = False,
+                    acoustic_attempt: PendingAcousticStart | None = None) -> SpeechSnapshot:
+        if acoustic_attempt is not None and not acoustic_pcm_batch:
+            raise ValueError("Ön hazırlık yalnızca açıkça onaylanan akustik oturum içindir.")
         if acoustic_pcm_batch and not fresh_only:
             raise ValueError("Akustik paket aktarımı yeni ve onaylı oturum gerektirir.")
         if not session_id.strip():
             raise ValueError("session_id is required")
         async with self._lock:
+            if acoustic_attempt is not None:
+                self._require_current_acoustic_start(session_id, acoustic_attempt)
             if self._closing or (self._state != "idle" and (fresh_only or self._session_id != session_id)):
                 raise RuntimeError("A speech session is already active")
             prepare = getattr(self._recognizer, "prepare", None)
@@ -511,6 +554,11 @@ class FullDuplexSessionManager:
                     await asyncio.wait_for(prepare(), timeout=20)
                 except (TimeoutError, RuntimeError, OSError, ValueError, ImportError) as exc:
                     raise RuntimeError("Yerel akışlı ses tanıma hazırlanamadı; mikrofon açılmadı.") from exc
+            # Same event loop and no yield between this check and state
+            # commit: an exact precommit DELETE always wins here or finds the
+            # ordinary committed session in the HTTP lifecycle.
+            if acoustic_attempt is not None:
+                self._require_current_acoustic_start(session_id, acoustic_attempt)
             if self._state == "idle":
                 self._pcm_epoch += 1
                 self._speech_request_id = None

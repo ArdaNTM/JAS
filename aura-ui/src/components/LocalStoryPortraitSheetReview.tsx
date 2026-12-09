@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import LocalStoryPortraitDepthReview from "./LocalStoryPortraitDepthReview";
 import LocalStoryPortraitMaterialReview from "./LocalStoryPortraitMaterialReview";
+import LocalStoryPortraitMouthReview from "./LocalStoryPortraitMouthReview";
 import {
   comparePortraitSheetEditions, inspectPortraitSharedCalibration, inspectPortraitSheet, inspectPortraitSheetPng, SHEET_MANIFEST, SHEET_PAIR_MANIFEST,
   type CalibrationProof, type PortraitSheetEditionPair,
@@ -169,6 +170,8 @@ function PortraitSheetEditionAngle({ pair }: { pair: PortraitSheetEditionPair })
     {calibration && <LocalStoryPortraitDepthReview key={"depth:"+calibration.manifestSha256} pair={pair}
       calibration={calibration} angle={angle} onAngle={setAngle} />}
     {calibration && <LocalStoryPortraitMaterialReview key={"material:"+calibration.manifestSha256} pair={pair}
+      calibration={calibration} />}
+    {calibration && <LocalStoryPortraitMouthReview key={"mouth:"+calibration.manifestSha256} pair={pair}
       calibration={calibration} />}
     <p>İki tarafta seçili açı aynıdır. Dosya adları eşit olsa da her PNG yalnız kendi tesliminin iziyle denetlenir. Açı değişirse iki eski kare kaldırılır.</p>
     <PortraitEditionFrame key={frame.id} frame={frame} before={pair.before} after={pair.after} />

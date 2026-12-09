@@ -156,7 +156,7 @@ test("optional calibration receipt is bound independently to both ordered editio
   const emit=(shape=doc)=>Buffer.from(JSON.stringify(shape)+"\n");
   const manifest=emit(), file=named(manifest,api.SHEET_PAIR_MANIFEST);
   const inspect=(bytes,pin=sha(bytes))=>api.inspectPortraitSharedCalibration(named(bytes,api.SHEET_PAIR_MANIFEST),pin,pair);
-  assert.deepEqual(await inspect(manifest),{manifestSha256:sha(manifest)});
+  assert.deepEqual(await inspect(manifest),{manifestSha256:sha(manifest),targetUm:JSON.parse(manifest).kadraj.hedef_um});
   await assert.rejects(inspect(manifest,"0".repeat(64)),/not aldığın izle/);
   await assert.rejects(inspect(manifest,""),/64 karakterlik izi/);
   await assert.rejects(api.inspectPortraitSharedCalibration(named(manifest,"portre-inceleme.html"),sha(manifest),pair),

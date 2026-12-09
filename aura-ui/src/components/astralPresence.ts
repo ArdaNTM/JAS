@@ -2,10 +2,11 @@ import type { VoiceSessionState } from "../voice/sessionState";
 
 import { astralSignals, type AstralSignalMode } from "./astralSignals.ts";
 
-export function astralPresence(state: VoiceSessionState, coreOnline: boolean, waitingForWake: boolean) {
+export function astralPresence(state: VoiceSessionState, coreOnline: boolean, waitingForWake: boolean, preparingCapture = false) {
   // A local capture path may be open even when the Core is unreachable.
   // Never claim capture stopped; present Core connectivity independently.
-  const mode: AstralSignalMode = state === "idle" && !coreOnline ? "offline"
+  const mode: AstralSignalMode = state === "idle" && preparingCapture ? "arming"
+    : state === "idle" && !coreOnline ? "offline"
     : state === "listening" && waitingForWake ? "wake" : state;
   return {
     mode,

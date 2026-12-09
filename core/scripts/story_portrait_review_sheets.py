@@ -338,6 +338,7 @@ def main():
     from story_portrait_review_sheets_depth import add_commands as add_depth, run_command as run_depth
     from story_portrait_review_sheets_material import add_commands as add_material, run_command as run_material
     from story_portrait_review_sheets_mouth import add_commands as add_mouth, run_command as run_mouth
+    from story_portrait_review_sheets_mouth_rgb import add_commands as add_rgb, run_command as run_rgb
     from story_portrait_review_sheets_pair import add_commands, run_command
     from story_portrait_review_sheets_silhouette import add_commands as add_silhouette, run_command as run_silhouette
 
@@ -360,8 +361,12 @@ def main():
     add_depth(cmds)
     add_material(cmds)
     add_mouth(cmds)
+    add_rgb(cmds)
     args=parser.parse_args()
     try:
+        if args.action.startswith("agiz-goruntu-"):
+            run_rgb(args)
+            return
         if args.action.startswith("agiz-"):
             run_mouth(args)
             return

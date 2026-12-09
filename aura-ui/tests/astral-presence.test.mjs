@@ -31,10 +31,10 @@ test("a disconnect does not misrepresent capture, safety gating or errors", () =
 
 test("every localized guide signal uses the same label and glyph as the actual crest", async () => {
   const { astralSignals, astralSignalPaths } = await import("../src/components/astralSignals.ts");
-  assert.equal(Object.keys(astralSignals).length, 9);
+  assert.equal(Object.keys(astralSignals).length, 10);
   for (const [mode, signal] of Object.entries(astralSignals)) {
-    const actual = astralPresence(mode === "offline" ? "idle" : mode === "wake" ? "listening" : mode,
-      mode !== "offline", mode === "wake");
+    const actual = astralPresence(mode === "offline" || mode === "arming" ? "idle" : mode === "wake" ? "listening" : mode,
+      mode !== "offline", mode === "wake", mode === "arming");
     assert.equal(actual.label, signal.label);
     assert.ok(astralSignalPaths[signal.mark]);
     assert.ok(signal.description.length > 10);
@@ -63,4 +63,15 @@ test("accepted replay projects output only and never masks a more important live
   assert.deepEqual(astralPresence(crestSessionWithReplay("idle",true),false,false), {
     mode:"speaking",label:"Konuşuyor",detail:"Çekirdek çevrimdışı",staticOrbit:false,liveOrbit:true,
   });
+});
+
+
+test("pending microphone presents a non-listening static mark without overriding real work",()=>{
+  assert.equal(astralPresence("idle",true,false,true).label,"Mikrofon hazırlanıyor");
+  assert.deepEqual(astralPresence("idle",false,false,true),{
+    mode:"arming",label:"Mikrofon hazırlanıyor",detail:"Çekirdek çevrimdışı",staticOrbit:true,liveOrbit:false,
+  });
+  for (const state of ["listening","speaking","processing","awaiting_approval","responding","error"]) {
+    assert.equal(astralPresence(state,true,false,true).mode,state);
+  }
 });

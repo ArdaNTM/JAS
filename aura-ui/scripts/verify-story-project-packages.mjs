@@ -18,6 +18,8 @@ const passageOutput = process.env.AURA_PROJECT_PASSAGE_EVIDENCE;
 const passageHashes=[];
 const routeOutput = process.env.AURA_PROJECT_ROUTE_EVIDENCE;
 const routeHashes=[];
+const observationOutput=process.env.AURA_PROJECT_OBSERVATION_EVIDENCE;
+const observationHashes=[];
 const sha = value => createHash("sha256").update(value).digest("hex");
 const file = (name, buffer) => ({ name, buffer, mimeType: "application/json" });
 const source = await readFile(join(folder, "proje-kaynagi-onayli.json"));
@@ -173,6 +175,127 @@ async function inspectRouteAuthoring(page,width,editor) {
   assert.equal(await download.count(),0);
   await editor.getByRole("button",{name:"Rota taslağını kapat",exact:true}).click();
   console.log(`PASS ${width}: exact explicit package route ${digest}`);
+}
+
+async function inspectObservationAuthoring(page,width,editor) {
+  assert.ok(files.length>=3, "Use three native reviewed scene slices.");
+  const first=plan.characters[0];
+  const mid=JSON.parse(files[1].buffer).locations[0].id;
+  const last=JSON.parse(files[2].buffer).locations[0].id;
+  await editor.getByRole("button",{name:"Gözlem rotasını tasarla",exact:true}).click();
+  const panel=editor.getByRole("region",{name:"Gözlem rotası taslağı",exact:true});
+  const heading=panel.getByRole("heading",{name:"Gözlem rotası · Sürüm 4",exact:true});
+  await heading.waitFor();
+  assert.equal(await heading.evaluate(node=>document.activeElement===node),true);
+  assert.equal(await panel.getByRole("region",{name:"1. mekân gözlemleri",exact:true}).count(),0);
+  const field=(i,end,label)=>panel.getByLabel(i+". geçit · "+end+" "+label,{exact:true});
+  async function place(i,end,pack,room,name,x,z){
+    await field(i,end,"paketi").selectOption(String(pack));
+    await field(i,end,"mekân dilimi").selectOption(room);
+    await field(i,end,"işareti adı").fill(name);
+    await field(i,end,"yatay konumu").fill(String(x));
+    await field(i,end,"derinliği").fill(String(z));
+  }
+  await place(1,"Çıkış",1,first.location,"Avludan çıkış",165,190);
+  await place(1,"Varış",2,mid,"İkinci avluya giriş",-165,188);
+  await place(2,"Çıkış",2,mid,"İkinci avludan çıkış",171,191);
+  await place(2,"Varış",3,last,"Üçüncü avluya giriş",-171,186);
+  const player=panel.getByLabel("Rotanın ilk çıkışındaki oyuncu",{exact:true});
+  await player.selectOption(first.id);
+  const allowActor=panel.getByRole("checkbox",{name:"Seçili oyuncunun yalnız bu rota boyunca taşınmasına izin ver",exact:true});
+  const allowObservations=panel.getByRole("checkbox",{name:"Bu gözlemlerin yalnız onaylı dilimlere, gösterilen sırayla eklenmesine izin ver",exact:true});
+  const review=panel.getByRole("button",{name:"Gözlem rotasını incele",exact:true});
+  const result=panel.getByRole("region",{name:"İncelenen gözlem rotası",exact:true});
+  const download=panel.getByRole("button",{name:"İncelenen gözlem rotasını indir",exact:true});
+  const observation=(room,index,name)=>panel.getByLabel(room+". mekân · "+index+". gözlem "+name,{exact:true});
+  const local=(batch,room,excluded)=>
+    JSON.parse(files[batch-1].buffer).characters.find(actor=>actor.location===room&&actor.id!==excluded)?.id;
+  const data=[
+    [
+      {ad:"Kenar notu",metin:"Defterin kenarındaki iki çizgiyi not et.",x_cm:-75,derinlik_cm:145,karakter:local(1,first.location,first.id),tur:"defter"},
+      {ad:"Okuma merceği",metin:"İnce çizginin dıştaki ölçü olduğunu gözle.",x_cm:75,derinlik_cm:145,karakter:null,tur:"mercek"},
+    ],
+    [
+      {ad:"Renk izleri",metin:"Üç numunenin rengi aynı yönde.",x_cm:-75,derinlik_cm:145,karakter:local(2,mid,""),tur:"numune"},
+      {ad:"Yedek defter",metin:"İkinci sayfada avluya ait iki ölçü var.",x_cm:0,derinlik_cm:145,karakter:null,tur:"defter"},
+      {ad:"Tezgâh merceği",metin:"Son işaret merceğin altında belirgin.",x_cm:75,derinlik_cm:145,karakter:null,tur:"mercek"},
+    ],
+    [{ad:"Son örnek",metin:"Gözlem güvenli yerde sona eriyor.",x_cm:0,derinlik_cm:145,karakter:null,tur:"numune"}],
+  ];
+  for (const [i,rows] of data.entries()){
+    const stage=i+1;
+    for (const [j,draft] of rows.entries()){
+      const order=j+1;
+      if(j>0) await panel.getByRole("button",{name:stage+". mekâna gözlem ekle",exact:true}).click();
+      await observation(stage,order,"adı").fill(draft.ad);
+      await observation(stage,order,"metni").fill(draft.metin);
+      await observation(stage,order,"nesnesi").selectOption(draft.tur);
+      await observation(stage,order,"yatay konumu").fill(String(draft.x_cm));
+      await observation(stage,order,"derinliği").fill(String(draft.derinlik_cm));
+      if(draft.karakter)await observation(stage,order,"ile ilişkili kişi").selectOption(draft.karakter);
+    }
+  }
+  assert.equal(await observation(1,1,"ile ilişkili kişi").locator("option").evaluateAll(
+    (options,id)=>options.some(option=>option.value===id),first.id),false);
+  assert.equal(await panel.getByRole("button",{name:"2. mekâna gözlem ekle",exact:true}).isDisabled(),true);
+  assert.equal(await panel.getByRole("button",{name:"3. mekân · 1. gözlem çıkar",exact:true}).isDisabled(),true);
+  await allowActor.check();
+  await review.click();
+  await panel.getByRole("alert").getByText(/açıkça onayla/u).waitFor();
+  await observation(2,2,"yatay konumu").fill("-6");
+  await allowObservations.check();
+  await review.click();
+  await panel.getByRole("alert").getByText(/en az 70 cm/u).waitFor();
+  assert.equal(await download.count(),0);
+  await observation(2,2,"yatay konumu").fill("0");
+  assert.equal(await allowObservations.isChecked(),false);
+  await observation(2,1,"yatay konumu").fill("-160");
+  await allowObservations.check();
+  await review.click();
+  await panel.getByRole("alert").getByText(/en az 80 cm/u).waitFor();
+  await observation(2,1,"yatay konumu").fill("-75");
+  const reorder=panel.getByRole("button",{name:"1. mekân · 2. gözlem önceye taşı",exact:true});
+  await reorder.click();
+  assert.equal(await observation(1,1,"adı").inputValue(),data[0][1].ad);
+  await reorder.click();
+  assert.equal(await observation(1,1,"adı").inputValue(),data[0][0].ad);
+  await allowObservations.check();
+  await review.press("Enter");
+  await result.waitFor();
+  assert.equal(await result.evaluate(node=>node===document.activeElement),true);
+  assert.equal(await result.evaluate(node=>node.scrollWidth>node.clientWidth+2),false);
+  assert.match(await result.getByRole("list",{name:"Onaylanan sıralı mekân gözlemleri"}).textContent(),/Kenar notu[\s\S]*Yedek defter[\s\S]*Son örnek/u);
+  await observation(3,1,"metni").fill("Daha önce onaylanmamış ek metin");
+  assert.equal(await download.count(),0);
+  assert.equal(await allowObservations.isChecked(),false);
+  await observation(3,1,"metni").fill(data[2][0].metin);
+  await allowObservations.check();
+  await review.click();
+  await result.waitFor();
+  const [saved]=await Promise.all([page.waitForEvent("download"),download.click()]);
+  assert.equal(saved.suggestedFilename(),"aura-gozlem-rotasi.json");
+  const raw=await readFile(await saved.path());
+  const digest=sha(raw);
+  assert.equal(digest,await result.locator("[data-story-route-digest]").textContent());
+  assert.deepEqual(JSON.parse(raw),{
+    surum:4,calisma_sha256:sha(studio.receipt),oyuncu:{paket:1,kimlik:first.id,tasima:true},baglantilar:[
+      {kimlik:"rota-gecidi-1",cikis:{paket:1,mekan:first.location,ad:"Avludan çıkış",x_cm:165,derinlik_cm:190},
+        varis:{paket:2,mekan:mid,ad:"İkinci avluya giriş",x_cm:-165,derinlik_cm:188}},
+      {kimlik:"rota-gecidi-2",cikis:{paket:2,mekan:mid,ad:"İkinci avludan çıkış",x_cm:171,derinlik_cm:191},
+        varis:{paket:3,mekan:last,ad:"Üçüncü avluya giriş",x_cm:-171,derinlik_cm:186}},
+    ],ipuclari:data.map((gozlemler,i)=>({paket:i+1,mekan:[first.location,mid,last][i],gozlemler})),
+  });
+  assert.equal(raw.at(-1),10);
+  await mkdir(observationOutput,{recursive:true});
+  await writeFile(join(observationOutput,`gozlem-${width}.json`),raw);
+  observationHashes.push(digest);
+  await editor.getByRole("button",{name:"Gözlem rotasını kapat",exact:true}).click();
+  await result.waitFor({state:"detached"});
+  await editor.getByRole("button",{name:"Gözlem rotasını tasarla",exact:true}).click();
+  assert.equal(await field(1,"Çıkış","paketi").inputValue(),"");
+  assert.equal(await download.count(),0);
+  await editor.getByRole("button",{name:"Gözlem rotasını kapat",exact:true}).click();
+  console.log(`PASS ${width}: exact explicit package observations ${digest}`);
 }
 
 try {
@@ -331,6 +454,7 @@ try {
             console.log(`PASS ${width}: exact explicit package passage ${digest}`);
           }
           if(routeOutput) await inspectRouteAuthoring(page,width,editor);
+          if(observationOutput) await inspectObservationAuthoring(page,width,editor);
           if (saved.surum===2) {
             for (const alteration of ["missing","unknown"]) {
               const stale=structuredClone(saved);
@@ -395,5 +519,9 @@ try {
   if(routeOutput) {
     assert.equal(routeHashes.length,2);
     assert.equal(routeHashes[0],routeHashes[1]);
+  }
+  if(observationOutput) {
+    assert.equal(observationHashes.length,2);
+    assert.equal(observationHashes[0],observationHashes[1]);
   }
 } finally { await browser.close(); }

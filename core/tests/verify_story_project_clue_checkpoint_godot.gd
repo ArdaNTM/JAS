@@ -35,29 +35,37 @@ func approach(scene: Node3D,target: Vector3) -> void:
             if absf(now-goal)<.10:break
         await press(control,false)
 
-func collect_exact(scene: Node3D,index: int) -> bool:
+func collect_exact(scene: Node3D,index: int,target: int=-1) -> bool:
     if scene.stage!=index or not scene.needs_story_clue() or scene.story_label.visible:return false
-    var marker:Node3D=scene.story_marker
-    var clue:Dictionary=scene.story_clues[index]
-    await approach(scene,marker.global_position)
-    if not scene.near_story_clue() or scene.story_label.visible:return false
-    await tap(KEY_E)
-    return (scene.stage==index and scene.story_collected and scene.story_label.visible
-        and not marker.visible and clue["metin"] in scene.story_label.text)
+    var observations:Array=scene.room_observations(index)
+    var limit:=observations.size() if target<0 else target
+    for j in limit:
+        var marker:Node3D=scene.story_marker
+        var clue:Dictionary=observations[j]
+        if scene.observed_count!=j:return false
+        var previous:String=scene.story_label.text
+        await approach(scene,marker.global_position)
+        if not scene.near_story_clue() or previous!=scene.story_label.text:return false
+        await tap(KEY_E)
+        if (scene.stage!=index or scene.observed_count!=j+1 or not scene.story_label.visible
+            or not clue["metin"] in scene.story_label.text):return false
+    return scene.observed_count==limit and scene.story_collected==(limit==observations.size())
 
 func save_middle(scene: Node3D) -> bool:
     scene.start_button.pressed.emit()
     if not await collect_exact(scene,0):return false
     await approach(scene,scene.gate.global_position)
     await tap(KEY_E)
-    if not await collect_exact(scene,1):return false
+    if not await collect_exact(scene,1,1):return false
+    if not scene.story_tracks.is_empty() and (scene.story_collected or scene.room_observations(1).size()<2):
+        return false
     scene.save_button.pressed.emit()
     return scene.read_checkpoint(scene.checkpoint_scope,scene.route.size())==1
 
 func reopen_middle(scene: Node3D) -> bool:
     if scene.stage!=-1 or not scene.resume_button.visible:return false
     scene.resume_button.pressed.emit()
-    if (scene.stage!=1 or not scene.needs_story_clue() or scene.story_collected
+    if (scene.stage!=1 or not scene.needs_story_clue() or scene.story_collected or scene.observed_count!=0
         or scene.story_label.visible or scene.actor.scene_file_path!="res://karakterler/"+scene.data["oyuncu"]["kimlik"]+".tscn"):
         return false
     var person:Node3D=scene.actor
@@ -77,7 +85,9 @@ func reopen_middle(scene: Node3D) -> bool:
         or not scene.needs_story_clue() or scene.story_label.visible or "tamamlandı" in scene.note.text):
         return false
     if not await collect_exact(scene,2):return false
-    if "3/3 ipucu" not in scene.note.text or scene.action.visible:return false
+    var total:=0
+    for i in scene.rooms.size():total+=scene.room_observations(i).size()
+    if "%d/%d" % [total,total] not in scene.note.text or scene.action.visible:return false
     await tap(KEY_ESCAPE)
     if scene.stage!=-1 or is_instance_valid(scene.story_marker):return false
     scene.delete_button.pressed.emit()
@@ -96,7 +106,7 @@ func verify() -> void:
     if not scene.approval_pending or not scene.start_button.disabled or is_instance_valid(scene.story_marker):
         fail("Doğrulamadan önce hiçbir ipucu veya oynanabilir sahne açılmamalı.");return
     var approved:bool=await scene.approval_finished
-    if not approved or scene.story_clues.size()!=3 or scene.stage!=-1 or is_instance_valid(scene.story_marker):
+    if not approved or not scene.story_enabled() or scene.rooms.size()!=3 or scene.stage!=-1 or is_instance_valid(scene.story_marker):
         fail("Tam onaylı V3 ipuçları başlamadan oluşmamalı.");return
     var passed:bool=await save_middle(scene) if mode[0]=="save" else mode[0]=="resume" and await reopen_middle(scene)
     scene.queue_free()

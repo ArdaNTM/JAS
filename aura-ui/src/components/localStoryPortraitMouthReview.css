@@ -1,0 +1,60 @@
+.story-portrait-mouth,
+.story-mouth-controls {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.story-mouth-controls {
+  display: grid;
+  gap: .55rem;
+}
+
+.story-mouth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.story-portrait-mouth button[aria-disabled="true"] {
+  opacity: .65;
+  cursor: wait;
+}
+
+.story-mouth-figures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .65rem;
+}
+
+.story-mouth-figures figure {
+  border: 1px solid currentColor;
+  margin: 0;
+  min-inline-size: 0;
+  padding: .5rem;
+}
+
+.story-mouth-figures img {
+  display: block;
+  inline-size: min(100%, 224px);
+  block-size: auto;
+}
+
+.story-mouth-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.story-mouth-table :is(caption, th, td) {
+  padding: .35rem;
+  text-align: start;
+  vertical-align: top;
+}
+
+.story-mouth-table :is(th, td) {
+  border-block-end: 1px solid currentColor;
+}
+
+@media (max-width: 440px) {
+  .story-mouth-figures { grid-template-columns: 1fr; }
+}

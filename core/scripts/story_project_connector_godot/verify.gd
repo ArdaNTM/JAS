@@ -35,17 +35,49 @@ func approach(scene: Node3D,target: Vector3) -> void:
         await press(control,false)
 
 func collect_story(scene: Node3D,index: int) -> bool:
-    var marker:Node3D=scene.story_marker
-    var exact:Dictionary=scene.story_clues[index]
-    if (not scene.needs_story_clue() or scene.story_label.visible or not is_instance_valid(marker)
-        or not marker.visible or marker.get_child_count()!=2
-        or not marker.global_position.is_equal_approx(scene.point(exact))):
-        return false
-    await approach(scene,marker.global_position)
-    if not scene.near_story_clue() or scene.action.disabled or scene.story_label.visible:return false
-    await tap(KEY_E)
-    return (scene.stage==index and scene.story_collected and not marker.visible
-        and scene.story_label.visible and exact["metin"] in scene.story_label.text)
+    var observations:Array=scene.room_observations(index)
+    var multiple:bool=not scene.story_tracks.is_empty()
+    if not scene.needs_story_clue() or scene.story_label.visible or observations.is_empty():return false
+    if multiple:
+        if scene.story_props.size()!=observations.size():return false
+        for n in observations.size():
+            var prop:Node3D=scene.story_props[n]
+            var opt:Dictionary=observations[n]
+            if (not is_instance_valid(prop) or not prop.visible or prop.get_child_count()!=7
+                or prop.get_meta("aura_observation_shape")!=opt["tur"]
+                or not prop.global_position.is_equal_approx(scene.point(opt))):
+                return false
+            var child:MeshInstance3D=prop.get_child(3)
+            if ((opt["tur"]=="defter" and not child.mesh is BoxMesh)
+                or (opt["tur"]=="mercek" and not child.mesh is TorusMesh)
+                or (opt["tur"]=="numune" and not child.mesh is SphereMesh)):
+                return false
+        if observations.size()>1:
+            var locked:Node3D=scene.story_props[-1]
+            await approach(scene,locked.global_position)
+            await tap(KEY_E)
+            if (scene.observed_count!=0 or scene.story_label.visible
+                or locked.get_meta("aura_observation_state")!="locked"):
+                return false
+    for j in observations.size():
+        var marker:Node3D=scene.story_marker
+        var exact:Dictionary=observations[j]
+        if (scene.observed_count!=j or not is_instance_valid(marker) or not marker.visible
+            or not marker.global_position.is_equal_approx(scene.point(exact))):
+            return false
+        if not multiple and marker.get_child_count()!=2:return false
+        var prior:String=scene.story_label.text
+        await approach(scene,marker.global_position)
+        if not scene.near_story_clue() or scene.action.disabled or scene.story_label.text!=prior:return false
+        await tap(KEY_E)
+        if (scene.stage!=index or scene.observed_count!=j+1 or not scene.story_label.visible
+            or not exact["metin"] in scene.story_label.text):
+            return false
+        if (multiple and marker.get_meta("aura_observation_state")!="read") or (not multiple and marker.visible):
+            return false
+        if j+1<observations.size() and (scene.near_gate() or not scene.needs_story_clue()):
+            return false
+    return scene.story_collected
 
 func verify() -> void:
     var file:=load("res://review.tscn") as PackedScene
@@ -86,7 +118,7 @@ func verify() -> void:
     for i in edges.size():
         var previous:Node3D=scene.room
         var edge:Dictionary=edges[i]
-        if scene.story_clues.is_empty():
+        if not scene.story_enabled():
             await tap(KEY_E)
             if scene.stage!=i or scene.room!=previous or not scene.action.disabled:
                 fail("Uzak E veya varış işareti sonraki odayı atlamamalı.");return
@@ -125,7 +157,7 @@ func verify() -> void:
             or scene.arrival_gate==scene.gate or not scene.action.disabled):
             fail("Ara mekânda yalnız ayrı onaylı çıkış ilerletebilmeli.");return
     var last:Node3D=scene.room
-    if not scene.story_clues.is_empty():
+    if scene.story_enabled():
         if not await collect_story(scene,edges.size()):
             fail("Son mekânın ayrıca yerel ve onaylı ipucu olmalı.");return
         if not "Öykü rotası tamamlandı" in scene.note.text or scene.action.visible:
@@ -140,7 +172,9 @@ func verify() -> void:
     if scene.stage!=0 or scene.room.scene_file_path!="res://mekanlar/"+edges[0]["cikis"]["scene"]+".tscn":
         fail("Baştan inceleme ilk onaylı dilime dönmeli.");return
     print("AURA_GODOT_OK: %d farklı özgün paket dilimi, %d onaylı eşik, aynı gerçek iskelet, ok/E eşiği ve tam varış." % [scene.rooms.size(),edges.size()])
-    if not scene.story_clues.is_empty():
-        print("AURA_PROJECT_STORY_CLUES_OK: ",scene.story_clues.size()," ayrı onaylı ipucu, gerçek ok/E, önce ipucu sonra eşik.")
+    if scene.story_enabled():
+        var count:=0
+        for index in scene.rooms.size():count+=scene.room_observations(index).size()
+        print("AURA_PROJECT_STORY_CLUES_OK: ",count," ayrı onaylı gözlem, gerçek ok/E, önce gözlem sonra eşik.")
     scene.free()
     quit()

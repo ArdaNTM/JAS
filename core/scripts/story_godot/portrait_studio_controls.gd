@@ -18,6 +18,7 @@ var actor: Node3D
 var face: MeshInstance3D
 var surface_target: MeshInstance3D
 var ears: Dictionary={}
+var _clean_frame:=false
 var surface_label:=Label.new()
 var views := OptionButton.new()
 var profiles := OptionButton.new()
@@ -111,6 +112,7 @@ func open_study(selected: Node3D, portrait: MeshInstance3D) -> void:
     refresh()
 
 func close_study() -> void:
+    set_clean_frame(false)
     if is_instance_valid(rig):
         rig.detach()
     rig=null
@@ -124,6 +126,16 @@ func close_study() -> void:
     views.select(0)
     surface.select(0)
     reset_lighting()
+
+func camera_layer(candidate:Node3D) -> int:
+    return rig.camera_layer(candidate) if is_instance_valid(rig) else 0
+
+func set_clean_frame(enabled:bool) -> void:
+    if _clean_frame==enabled:return
+    _clean_frame=enabled
+    profiles.set_item_text(0,"Dengeli portre ışığı" if enabled else "Sahnenin ışığı")
+    compare.text="Dengeli ışıkla karşılaştır" if enabled else "Sahne ışığıyla karşılaştır"
+    refresh()
 
 func reset_lighting() -> void:
     profiles.select(0)
@@ -146,9 +158,11 @@ func refresh() -> void:
         return
     if not examining:
         compare.set_pressed_no_signal(false)
-        note.text="Odanın var olan ışığı gösteriliyor. Bir portre ışığı seçebilirsin."
+        note.text=("Yüz, saç ve boyun ayrıldı; oda ve takılı ekipman bu kadraj dışında. Dengeli portre ışığı."
+            if _clean_frame else "Odanın var olan ışığı gösteriliyor. Bir portre ışığı seçebilirsin.")
     elif compare.button_pressed:
-        note.text="Karşılaştırma: sahnenin var olan ışığı. Mimikler ve kamera korunuyor."
+        note.text=("Karşılaştırma: dengeli portre ışığı. Mimikler ve kamera korunuyor."
+            if _clean_frame else "Karşılaştırma: sahnenin var olan ışığı. Mimikler ve kamera korunuyor.")
     else:
         note.text="Geçici portre ışığı seçili portreye uygulanır. Oda ve karakter dosyaları değişmez."
     rig.configure(profiles.selected,intensity.value,compare.button_pressed)

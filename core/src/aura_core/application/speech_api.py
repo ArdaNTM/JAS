@@ -110,19 +110,27 @@ async def start_session(
         raise HTTPException(status_code=409, detail="Explicit confirmation is required to activate microphone processing")
     if body.acoustic_chat and not _voice_readiness(request)["local_acoustic_conversation_available"]:
         raise HTTPException(status_code=409, detail="Yerel Türkçe akustik sohbet hazır değil; mikrofon açılmadı.")
-    profile = getattr(request.app.state, "live_voice_model_profile", None)
-    if body.acoustic_chat and profile is not None and not await profile.verify_installed():
-        raise HTTPException(status_code=409, detail={
-            "code": "live_voice_model_unverified",
-            "message": "Onaylı yerel sohbet modeli doğrulanamadı; mikrofon açılmadı.",
-        })
+    manager = _manager(request)
+    attempt = None
     try:
-        manager = _manager(request)
-        snapshot = await manager.start(
-            body.session_id, fresh_only=True, acoustic_pcm_batch=True,
-        ) if body.acoustic_chat else await manager.start(body.session_id)
+        if body.acoustic_chat:
+            attempt = manager.begin_acoustic_start(body.session_id, principal_id)
+            profile = getattr(request.app.state, "live_voice_model_profile", None)
+            if profile is not None and not await profile.verify_installed():
+                raise HTTPException(status_code=409, detail={
+                    "code": "live_voice_model_unverified",
+                    "message": "Onaylı yerel sohbet modeli doğrulanamadı; mikrofon açılmadı.",
+                })
+            snapshot = await manager.start(
+                body.session_id, fresh_only=True, acoustic_pcm_batch=True, acoustic_attempt=attempt,
+            )
+        else:
+            snapshot = await manager.start(body.session_id)
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    finally:
+        if attempt is not None:
+            manager.end_acoustic_start(attempt)
     warmup = getattr(request.app.state, "live_voice_warmup", None)
     turns = getattr(request.app.state, "live_voice_turns", None)
     if body.acoustic_chat and warmup is not None and (turns is None or not turns.occupied):
@@ -454,6 +462,8 @@ async def close_session(
     _require_local(request)
     manager = _manager(request)
     if manager.snapshot().session_id != session_id:
+        if manager.retire_pending_acoustic_start(session_id, principal_id):
+            return {"session_id": session_id, "state": "idle"}
         raise HTTPException(status_code=404, detail="Speech session not found")
     gate = getattr(request.app.state, "assistant_stream_gate", None)
     warmup = getattr(request.app.state, "live_voice_warmup", None)
