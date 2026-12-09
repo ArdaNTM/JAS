@@ -43,3 +43,52 @@
   object-fit: contain;
   transform-origin: 0 0;
 }
+
+.character-angle-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+
+.character-angle-switch button {
+  min-block-size: 2.75rem;
+  white-space: normal;
+}
+
+.character-angle-switch button[aria-pressed=true] {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+  font-weight: 700;
+}
+
+.character-angle-switch button:focus-visible {
+  outline-offset: 3px;
+}
+
+.character-angle-gesture-tip { margin-block: 0; }
+
+.character-angle-viewport[data-enlarged=true] {
+  touch-action: pinch-zoom;
+  cursor: grab;
+}
+
+.character-angle-viewport[data-dragging=true] { cursor: grabbing; }
+
+.character-angle-viewport img {
+  pointer-events: none;
+  user-select: none;
+}
+
+.character-revision-frame {
+  inline-size: min(100%, 34rem);
+  margin: 0;
+}
+
+.character-revision-identities {
+  margin-block: .4rem;
+}
+
+.character-revision-identities dd {
+  margin-inline-start: .5rem;
+  overflow-wrap: anywhere;
+}

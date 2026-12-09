@@ -34,6 +34,15 @@ if(angle&&anglePng) {
   assert.equal(values.teslim_sha256,pin(manifest));
   assert.equal(values.uc_ceyrek.sha256,pin(anglePng));
 }
+const revisionDir=process.env.AURA_NATIVE_CHARACTER_REVISION;
+const [laterDoc,laterPng]=revisionDir?await Promise.all([manifestName,"karakter.png"].map(leaf=>readFile(join(revisionDir,leaf)))):[null,null];
+if(laterDoc&&laterPng){
+  const revision=JSON.parse(laterDoc);
+  assert.equal(revision.karakter,doc.karakter);
+  assert.equal(revision.oyku_sha256,doc.oyku_sha256);
+  assert.equal(revision.dosyalar.goruntu.sha256,pin(laterPng));
+  assert.notEqual(pin(laterPng),pin(png));
+}
 assert.equal(doc.oyku_sha256,pin(story));
 const delivery=["karakter.blend","karakter.glb","karakter.png"].map(name=>resolve(dir,name));
 for(const [role,file] of [["blend",delivery[0]],["glb",delivery[1]],["goruntu",delivery[2]]])
@@ -54,7 +63,7 @@ try {
   const tampered=Buffer.from(glb);tampered[tampered.length-1]^=1;
   await writeFile(altered,tampered);
   for(const width of [390,1280]){
-    const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:"block",hasTouch:width===390,
+    const context=await browser.newContext({viewport:{width,height:width===390?640:900},serviceWorkers:"block",hasTouch:width===390,
       forcedColors:width===390?"active":"none",reducedMotion:"reduce"});
     try {
       const page=await context.newPage(), writes=[],external=[],errors=[];
@@ -183,6 +192,14 @@ try {
         await angleVerify.press("Enter");
         await agree.waitFor();
         const imgs=compare.getByRole("img");
+        const switcher=compare.getByRole("group",{name:"Açıya hızlı geç",exact:true});
+        const fastFront=switcher.getByRole("button",{name:"Ön açı",exact:true});
+        const fastQuarter=switcher.getByRole("button",{name:"Üç çeyrek açı",exact:true});
+        const fastBoth=switcher.getByRole("button",{name:"İki açı",exact:true});
+        // The studio drawer is narrower than the screen even at 1280.
+        assert.equal(await fastFront.getAttribute("aria-pressed"),"true");
+        assert.equal(await imgs.count(),1);
+        await fastBoth.press("Enter");
         const frames=await imgs.evaluateAll(items=>Promise.all(items.map(async item=>{
           await item.decode();
           return [item.src,item.naturalWidth,item.naturalHeight,item.alt];
@@ -208,6 +225,57 @@ try {
         await compare.getByRole("button",{name:"İki görüntüyü ortala",exact:true}).press("Enter");
         assert.deepEqual(await transform(),["scale(2) translate(-25%, -25%)","scale(2) translate(-25%, -25%)"]);
         assert.ok(await compare.evaluate(node=>node.scrollWidth<=node.clientWidth+2));
+        // A/B button is in the image stage: focus and crop survive both keyboard
+        // and touch changes. Test fitted touch preserves browser scroll policy.
+        assert.equal(await fastBoth.getAttribute("aria-pressed"),"true");
+        await fastQuarter.press("Enter");
+        assert.equal(await fastQuarter.evaluate(node=>node===document.activeElement),true);
+        assert.equal(await fastQuarter.getAttribute("aria-pressed"),"true");
+        assert.equal(await fastBoth.getAttribute("aria-pressed"),"false");
+        assert.deepEqual(await transform(),["scale(2) translate(-25%, -25%)"]);
+        const viewport=compare.locator(".character-angle-viewport");
+        await viewport.scrollIntoViewIfNeeded();
+        const box=await viewport.boundingBox();
+        assert.ok(box);
+        const firstPoint=[box.x+box.width*.50,box.y+box.height*.50];
+        const lastPoint=[box.x+box.width*.33,box.y+box.height*.59];
+        if(width===390){
+          assert.match(await viewport.evaluate(node=>getComputedStyle(node).touchAction),/pinch-zoom/u);
+          const input=await context.newCDPSession(page);
+          async function touch(type,[x,y]=firstPoint){
+            await input.send("Input.dispatchTouchEvent",{type,touchPoints:type==="touchEnd"||type==="touchCancel"?[]:[{x,y,id:1}]});
+          }
+          await touch("touchStart");await touch("touchMove",lastPoint);await touch("touchEnd");
+          await input.detach();
+        }else{
+          await page.mouse.move(...firstPoint);await page.mouse.down();await page.mouse.move(...lastPoint,{steps:4});
+          await page.mouse.up();
+        }
+        await page.waitForFunction(()=>document.querySelector(".character-angle-viewport img")?.style.transform!=="scale(2) translate(-25%, -25%)");
+        assert.equal(await viewport.getAttribute("data-dragging"),null);
+        const moved=await transform();
+        await fastFront.press("Enter");
+        assert.equal(await fastFront.getAttribute("aria-pressed"),"true");
+        assert.equal(await fastFront.evaluate(node=>node===document.activeElement),true);
+        assert.deepEqual(await transform(),moved);
+        const visibleImage=await viewport.boundingBox();
+        assert.ok(visibleImage&&visibleImage.y+Math.min(visibleImage.height/2,80)<(width===390?640:900));
+        await fastBoth.press("Enter");
+        assert.deepEqual(await transform(),[...moved,...moved]);
+        await compare.getByRole("combobox",{name:"İki açının yakınlaştırması",exact:true}).selectOption("1");
+        assert.equal(await viewport.first().evaluate(node=>getComputedStyle(node).touchAction),"auto");
+        assert.deepEqual(await transform(),["scale(1) translate(0%, 0%)","scale(1) translate(0%, 0%)"]);
+        if(width===1280){
+          await fastFront.press("Enter");
+          const paneBox=await viewport.boundingBox();
+          assert.ok(paneBox&&paneBox.width>100);
+          await viewport.dblclick({position:{x:Math.floor(paneBox.width*.25),y:Math.floor(paneBox.height*.56)}});
+          const zoomAtClick=await transform();
+          assert.equal(zoomAtClick.length,1);
+          assert.match(zoomAtClick[0],/^scale\(2\) translate\(-1[0-5]\.?.*%, -2[5-9]\.?.*%\)$/u);
+          await fastQuarter.press("Enter");
+          assert.deepEqual(await transform(),zoomAtClick);
+        }
 
         await page.evaluate(name=>{window.__character.delayed=name;window.__character.resume=null;},secondName);
         await anglePicker.setInputFiles(resolve(dir,secondName));
@@ -226,6 +294,109 @@ try {
         assert.equal(await page.evaluate(()=>window.__character.made.length),retired);
         assert.equal(await compare.count(),0);
         console.log(`PASS ${width}: exact native ${doc.karakter} front/quarter files, scoped match, synchronized crop and scoped cleanup.`);
+      }
+
+      if(laterDoc&&laterPng){
+        const scope=panel.getByRole("region",{name:"Tek karakterin görsel sürümleri",exact:true});
+        const toggle=scope.getByRole("button",{name:"Görsel düzeltmeyi kıyasla",exact:true});
+        const done=scope.getByRole("button",{name:"Görsel sürüm kıyaslamasını kapat",exact:true});
+        const picker=scope.getByLabel("Sonraki teslimin yerel bildirimi",{exact:true});
+        const pinBox=scope.getByLabel("Sonraki bildirimin kayıtlı izi",{exact:true});
+        const inspect=scope.getByRole("button",{name:"Sonraki bildirimi karşılaştır",exact:true});
+        const choose=scope.getByLabel("Sonraki teslimin yerel PNG’si",{exact:true});
+        const load=scope.getByRole("button",{name:"Sonraki PNG’yi doğrula",exact:true});
+        const stage=scope.getByRole("region",{name:"Önceki ve sonraki yerel görsel",exact:true});
+        assert.equal(await picker.count(),0);
+        await toggle.press("Enter");
+        assert.ok(await picker.evaluate(node=>document.activeElement===node));
+        await scope.getByText(/yalnız sonraki PNG doğrulanır/u).waitFor();
+        const manifestCheck=async(value,digest=pin(value))=>{
+          await picker.setInputFiles(json(manifestName,value));
+          await pinBox.fill(digest);
+          await inspect.press("Enter");
+        };
+        const apparent=value=>Buffer.from(JSON.stringify(value));
+        const sourceDoc=JSON.parse(laterDoc);
+        for(const [raw,digest,why] of [
+          [laterDoc,"a".repeat(64),/tam izi/],
+          [manifest,pin(manifest),/temel teslimle aynı/],
+          [apparent({...sourceDoc,karakter:"ayri-karakter"}),undefined,/karakter ve öyküyle/],
+          [apparent({...sourceDoc,oyku_sha256:"6".repeat(64)}),undefined,/karakter ve öyküyle/],
+          [apparent({...sourceDoc,dosyalar:{...sourceDoc.dosyalar,goruntu:{...sourceDoc.dosyalar.goruntu,genislik:421}}}),
+            undefined,/görüntü ölçüleri eşit/],
+          [apparent({...sourceDoc,dosyalar:{...sourceDoc.dosyalar,goruntu:doc.dosyalar.goruntu}}),undefined,/temel PNG’yi tekrar/],
+        ]){
+          await manifestCheck(raw,digest);
+          await scope.getByRole("alert").getByText(why).waitFor();
+          assert.equal(await choose.count(),0);
+          assert.equal(await stage.count(),0);
+        }
+        const samePixels=identicalPixelsDifferentPng(png);
+        const duplicateBytes=apparent({...sourceDoc,dosyalar:{...sourceDoc.dosyalar,goruntu:{
+          ...doc.dosyalar.goruntu,sha256:pin(samePixels),bayt:samePixels.length,
+        }}});
+        await manifestCheck(duplicateBytes);
+        await choose.setInputFiles({name:"karakter.png",buffer:samePixels,mimeType:"image/png"});
+        await load.press("Enter");
+        await scope.getByRole("alert").getByText(/iki sürümün pikselleri aynı/u).waitFor();
+        assert.equal(await stage.count(),0);
+
+        await manifestCheck(laterDoc);
+        // Existing browser files are positively signed by the selected private
+        // manifest only; selecting the old PNG under the new receipt cannot
+        // appear to be a revision.
+        await choose.setInputFiles(delivery[2]);
+        await load.press("Enter");
+        await scope.getByRole("alert").getByText(/tam izi|bayt/u).waitFor();
+        const preReads=await page.evaluate(()=>window.__character.reads.length);
+        await choose.setInputFiles(resolve(revisionDir,"karakter.png"));
+        await load.press("Enter");
+        await stage.getByRole("status").getByText(/pikselleri farklı/u).waitFor();
+        assert.deepEqual(await page.evaluate(start=>window.__character.reads.slice(start),preReads),["karakter.png"]);
+        const img=stage.getByRole("img");
+        const bounds=()=>img.evaluate(async node=>{
+          await node.decode();
+          const rect=node.closest("figure").getBoundingClientRect();
+          return [node.src,node.naturalWidth,node.naturalHeight,rect.x,rect.y,rect.width,rect.height,node.style.transform];
+        });
+        const before=await bounds();
+        assert.deepEqual(before.slice(1,3),[doc.dosyalar.goruntu.genislik,doc.dosyalar.goruntu.yukseklik]);
+        const zoom=stage.getByRole("combobox",{name:"Sürüm karşılaştırma yakınlaştırması",exact:true});
+        await zoom.selectOption("3");
+        await stage.getByRole("slider",{name:"Sürüm kıyaslamasında yatay konum",exact:true}).press("End");
+        const later=stage.getByRole("button",{name:"Sonraki",exact:true});
+        const earlier=stage.getByRole("button",{name:"Önceki",exact:true});
+        const focusAndCrop=await bounds();
+        await later.press("Enter");
+        const after=await bounds();
+        assert.equal(await later.getAttribute("aria-pressed"),"true");
+        assert.ok(await later.evaluate(node=>node===document.activeElement));
+        assert.equal(await earlier.getAttribute("aria-pressed"),"false");
+        assert.notEqual(after[0],before[0]);
+        // Keyboard focusing the button can scroll the overall page. The
+        // frame itself never changes size, position within its group or crop.
+        assert.deepEqual(after.slice(1,4),focusAndCrop.slice(1,4));
+        assert.deepEqual(after.slice(5),focusAndCrop.slice(5));
+        assert.equal(await img.count(),1);
+        await earlier.press("Enter");
+        assert.equal(await img.getAttribute("src"),before[0]);
+        assert.equal(await earlier.getAttribute("aria-pressed"),"true");
+
+        // A read already in flight must not introduce a late preview after close.
+        await page.evaluate(()=>{window.__character.delayed="karakter.png";window.__character.resume=null;});
+        await choose.setInputFiles(resolve(revisionDir,"karakter.png"));
+        await page.waitForFunction(urls=>urls.every(src=>window.__character.retired.includes(src)),[before[0],after[0]]);
+        await load.press("Enter");
+        await page.waitForFunction(()=>window.__character.resume!==null);
+        const beforeClose=await page.evaluate(()=>window.__character.made.length);
+        assert.equal(await load.getAttribute("aria-disabled"),"true");
+        await done.press("Enter");
+        assert.ok(await toggle.evaluate(node=>node===document.activeElement));
+        await page.evaluate(()=>window.__character.resume());
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        assert.equal(await stage.count(),0);
+        assert.equal(await page.evaluate(()=>window.__character.made.length),beforeClose);
+        console.log(`PASS ${width}: real same-actor revision switch in a stable frame; exact pins, distinct PNG, no replacement or upload.`);
       }
 
       await page.evaluate(()=>{window.__character.delayed="karakter.blend";window.__character.resume=null;});

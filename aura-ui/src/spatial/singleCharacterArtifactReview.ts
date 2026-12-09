@@ -271,3 +271,46 @@ export function characterAngleWindow(zoom:CharacterAngleZoom,position:number){
   const travel=100*(1-1/zoom);
   return {scale:zoom,translate:-travel*center/100};
 }
+
+export type CharacterStillRevision=Readonly<{
+  baseline:string; candidate:string; shot:Blob; width:number; height:number;
+}>;
+
+/** An independently pinned later delivery for the same selected actor and story.
+ * This only verifies a selected second still, not its new model or its authorship.
+ */
+export async function inspectCharacterStillRevisionReceipt(
+  file:LocalFile,pin:string,primary:CharacterArtifactReceipt,proof:CharacterArtifactReview,active:()=>boolean,
+):Promise<CharacterArtifactReceipt>{
+  if(proof.manifest!==primary.sha||proof.width!==primary.goruntu.width||proof.height!==primary.goruntu.height){
+    throw Error("Önce karşılaştırmanın temel teslimini yeniden doğrula.");
+  }
+  const candidate=await inspectCharacterArtifactReceipt(file,pin,primary.actor,primary.storySha,active);
+  if(candidate.sha===primary.sha)throw Error("Sonraki bildirim temel teslimle aynı.");
+  if(candidate.goruntu.hash===primary.goruntu.hash)throw Error("Sonraki bildirim temel PNG’yi tekrar gösteriyor.");
+  if(candidate.goruntu.width!==proof.width||candidate.goruntu.height!==proof.height){
+    throw Error("İki sürümün görüntü ölçüleri eşit olmalı.");
+  }
+  current(active);
+  return candidate;
+}
+
+export async function inspectCharacterStillRevision(
+  file:LocalFile,candidate:CharacterArtifactReceipt,primary:CharacterArtifactReceipt,proof:CharacterArtifactReview,
+  active:()=>boolean,
+):Promise<CharacterStillRevision>{
+  const {name,hash,width,height,size}=candidate.goruntu;
+  if(proof.manifest!==primary.sha||primary.actor!==candidate.actor||primary.storySha!==candidate.storySha||
+    proof.width!==width||proof.height!==height||candidate.sha===primary.sha||hash===primary.goruntu.hash){
+    throw Error("Görsel düzeltme bu temel karakter teslimiyle eşleşmiyor.");
+  }
+  const bytes=await source(file,size,name,hash,active);
+  inspectCharacterPngContainer(bytes,width,height);
+  const shot=new Blob([bytes],{type:"image/png"});
+  const before=await stillPixels(proof.shot,width,height,active),after=await stillPixels(shot,width,height,active);
+  if(before.every((value,index)=>value===after[index])){
+    throw Error("Dosya izleri farklı, ancak iki sürümün pikselleri aynı.");
+  }
+  current(active);
+  return {baseline:primary.sha,candidate:candidate.sha,shot,width,height};
+}
