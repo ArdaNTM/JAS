@@ -17,7 +17,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
   await installSyntheticAcousticCapture(context, { realEventStream: true, realWavDecode: true });
   const page = await context.newPage();
-  const errors = [], external = [], requestText = [];
+  const errors = [], external = [], requestText = [], speechRequests = [];
   page.setDefaultTimeout(7500);
   page.on("pageerror", error => errors.push(error.message));
   page.on("dialog", dialog => { assert.match(dialog.message(), /Kulaklıkla kullan/); void dialog.accept(); });
@@ -25,6 +25,7 @@ try {
     const url = new URL(route.request().url());
     if (url.origin !== origin.origin) { external.push(url.origin); return route.abort(); }
     assert.equal(await route.request().headerValue("authorization"), null, "Core bearer never enters the browser");
+    if (url.pathname === "/api/speech/sessions/speak") speechRequests.push(route.request().postDataJSON());
     if (url.pathname === "/api/assistant/respond/stream") {
       assert.equal(await route.request().headerValue("x-aura-voice-terminal"), "1");
       requestText.push(route.request().postDataJSON().message);
@@ -217,10 +218,78 @@ try {
   assert.deepEqual(requestText, ["Önce bekleyen örnek.", "Şimdi diğer örnek.",
     "Geçersiz modelle yanıt verme.", "Düzelince yeniden yanıtla."]);
 
+  keepFixtureQuiet();
+  await pause(475);
+  await stopFixtureSilence();
+  await addressed(.9);
+  keepFixtureQuiet();
+  await wait(async () => (await observation()).paragraph_partial_sent, "fragmented paragraph was not submitted by Core");
+  await pause(50);
+  assert.equal((await observation()).speech.length, 4, "single newline and incomplete CRLF cannot start speech");
+  const releaseBoundary = await page.request.post(new URL("/api/browser-test/release-bare-paragraph-boundary", origin).href);
+  assert.equal(releaseBoundary.status(), 200);
+  await wait(async () => (await observation()).speech.at(-1) === "Hayır",
+    "model-generated complete negative response must not wait on remaining explanation");
+  await page.waitForFunction(() => window.__voice.sources === 5);
+  assert.equal((await observation()).paragraph_tail_released, false);
+  assert.equal((await page.request.post(new URL("/api/browser-test/release-bare-paragraph-tail", origin).href)).status(), 200);
+  await page.evaluate(() => window.__voice.outputs.at(-1).onended());
+  await page.waitForFunction(() => window.__voice.sources === 6);
+  await page.evaluate(() => window.__voice.outputs.at(-1).onended());
+  assert.deepEqual((await observation()).speech.slice(-2), ["Hayır", "Bu koşulda farklı çalışır."]);
+  await stopFixtureSilence();
+
+  keepFixtureQuiet();
+  await pause(475);
+  await stopFixtureSilence();
+  await addressed(.975);
+  keepFixtureQuiet();
+  await wait(async () => (await observation()).atomic_body_sent, "complete short answer never reached the actual ASGI writer");
+  await wait(async () => (await observation()).speech.at(-1) === "Misket",
+    "already committed short answer must not require a separate writer turn");
+  await page.waitForFunction(() => window.__voice.sources === 7);
+  const packet = await observation();
+  assert.equal(packet.atomic_has_terminal, true);
+  assert.equal(packet.atomic_writer_released, false);
+  assert.equal((await page.request.post(new URL("/api/browser-test/release-atomic-writer", origin).href)).status(), 200);
+  await page.evaluate(() => window.__voice.outputs.at(-1).onended());
+  await stopFixtureSilence();
+
+  keepFixtureQuiet();
+  await pause(475);
+  await stopFixtureSilence();
+  await addressed(.99);
+  keepFixtureQuiet();
+  const silentWarning = page.getByText("Gelen ses parçası tamamen sessizdi ve oynatılmadı.", { exact: true });
+  await silentWarning.waitFor();
+  await wait(async () => (await observation()).silent_ack_waiting, "silent clip ACK was never held");
+  const warnings = await observation();
+  assert.equal(warnings.silent_ack_released, false);
+  assert.equal(await page.evaluate(() => window.__voice.sources), 7, "digital-zero does not become guessed speech");
+  const failedRequest = speechRequests.find(row => row.text === "İlk ses boş.");
+  assert.ok(failedRequest);
+  // There is no physical echo, but observe the exact production quiet fence.
+  await pause(475);
+  await stopFixtureSilence();
+  await addressed(.999);
+  keepFixtureQuiet();
+  await wait(async () => (await observation()).recovery_context_valid,
+    "a fresh addressed turn must proceed before the unavailable old ACK");
+  await page.waitForFunction(() => window.__voice.sources === 8);
+  assert.deepEqual(await page.evaluate(() => window.__voice.ttsAborts), [failedRequest.speech_request_id]);
+  assert.equal((await observation()).silent_ack_released, false);
+  assert.notEqual(speechRequests.at(-1).speech_request_id, failedRequest.speech_request_id);
+  assert.equal(speechRequests.at(-1).text, "Yeni yanıt sağlam.");
+  assert.equal((await page.request.post(new URL("/api/browser-test/release-silent-ack", origin).href)).status(), 200);
+  await pause(80);
+  assert.equal(await page.evaluate(() => window.__voice.stoppedSources), 0, "late old ACK cannot stop new playback");
+  await page.evaluate(() => window.__voice.outputs.at(-1).onended());
+  await stopFixtureSilence();
+
   const diag = await (await page.request.get(new URL("/api/speech/live-diagnostics", origin).href)).json();
   assert.equal(diag.turns.outcomes.disconnected, 1);
   assert.equal(diag.turns.outcomes.model_unverified, 1);
-  assert.equal(diag.turns.model_catalog_check.accepted.samples, 3);
+  assert.equal(diag.turns.model_catalog_check.accepted.samples, 7);
   assert.equal(diag.turns.model_catalog_check.refused.samples, 1);
   assert.ok(!JSON.stringify(diag).includes("yalniz-sentetik"));
   assert.deepEqual(errors, []);
@@ -234,7 +303,7 @@ try {
   const accepted = page.getByText("Onaylı model kimliğini yerelde doğrulama", { exact: true });
   const denied = page.getByText("Model kimliği doğrulanamadığında geçen süre", { exact: true });
   await accepted.waitFor();
-  assert.match(await accepted.evaluate(node => node.nextElementSibling.textContent), /3 ölçüm/);
+  assert.match(await accepted.evaluate(node => node.nextElementSibling.textContent), /7 ölçüm/);
   assert.match(await denied.evaluate(node => node.nextElementSibling.textContent), /1 ölçüm/);
   await disclosures.click();
   await accepted.waitFor({ state: "detached" }); // Native details toggle is delivered asynchronously.

@@ -120,7 +120,8 @@ export function useFullDuplexAura(
   const speechRequests = useRef(createSpeechRequestTracker());
   const locallyAppliedInterrupts = useRef(createSpeechRequestTracker());
   const delivery = useRef(createReplyAudioDelivery());
-  const speechSchedules = useRef(new Map<string, { announce: (evidence: FirstReplyScheduleEvidence) => void; acousticReplyScope?: string; firstAcousticClip?: boolean }>());
+  const speechSchedules = useRef(new Map<string, { announce: (evidence: FirstReplyScheduleEvidence) => void; rejectBeforeStart?: () => void;
+    acousticReplyScope?: string; firstAcousticClip?: boolean }>());
   const scopedCutSession = useRef<string | null>(null);
   const latestSpeechRequest = useRef<string | null>(null);
   const playingSpeechRequest = useRef<string | null>(null);
@@ -234,9 +235,18 @@ export function useFullDuplexAura(
       return false;
     }
     let signalScheduled: (() => void) | undefined;
+    let rejectBeforeStart: (() => void) | undefined;
     let advanced = false;
-    const scheduling = earlyAdvance ? new Promise<boolean>(resolve => {
+    const clipFailure = earlyAdvance ? new AbortController() : undefined;
+    const scheduling = clipFailure ? new Promise<boolean>(resolve => {
       signalScheduled = () => { advanced = true; resolve(true); };
+      rejectBeforeStart = () => {
+        if (advanced || clipFailure.signal.aborted) return;
+        // A matched voice event has proven this clip cannot play. Don't
+        // tie the current conversation to its potentially delayed ACK.
+        resolve(false);
+        clipFailure.abort(new Error("Yerel yanıt sesi oynatılamadı."));
+      };
     }) : undefined;
     if (onScheduled || signalScheduled || (earlyAdvance && acousticReplyScope)) {
       // Keep exactly the playback eligibility scope and bounded ticket budget.
@@ -250,6 +260,7 @@ export function useFullDuplexAura(
           onScheduled?.(evidence);
           signalScheduled?.();
         },
+        rejectBeforeStart,
         acousticReplyScope: earlyAdvance ? acousticReplyScope : undefined,
         firstAcousticClip: earlyAdvance && Boolean(onScheduled && acousticReplyScope),
       });
@@ -280,7 +291,7 @@ export function useFullDuplexAura(
           }, signal);
           onDispatch?.();
           return dispatch;
-        }, revoke);
+        }, revoke, clipFailure?.signal);
         if (result?.speech_request_id !== requestId || (earlyAdvance && result.session_id !== id)) {
           revoke();
           delivery.current.settle(requestId, isCurrent() ? "unavailable" : "interrupted");
@@ -292,7 +303,7 @@ export function useFullDuplexAura(
       } catch (error) {
         revoke();
         delivery.current.settle(requestId, isCurrent() ? "unavailable" : "interrupted");
-        if (!isCurrent() || advanced) return false;
+        if (!isCurrent() || advanced || clipFailure?.signal.aborted) return false;
         throw error;
       }
       if (!isCurrent()) return false;
@@ -418,6 +429,7 @@ export function useFullDuplexAura(
             setMessage("Ses sırası dolu. Bu bölümün sesi atlandı; yanıt metni açık kalır.");
             delivery.current.settle(requestId, "unavailable");
             replyContextClaims.current.retire(requestId, "unavailable");
+            measurement?.rejectBeforeStart?.();
             return;
           }
           audio = decodeBase64(encoded, mimeType);
@@ -426,6 +438,7 @@ export function useFullDuplexAura(
           setMessage("Bir yanıtın ses verisi okunamadı. Yanıt metni açık kalır.");
           delivery.current.settle(requestId, "unavailable");
           replyContextClaims.current.retire(requestId, "unavailable");
+          measurement?.rejectBeforeStart?.();
           if (!speakingRef.current) {
             setBrowserAudioScheduling(null);
             setDeliveryAudioPreparationMs(null);
@@ -490,6 +503,7 @@ export function useFullDuplexAura(
           if (!isCurrent()) return;
           delivery.current.settle(requestId, "unavailable");
           replyContextClaims.current.retire(requestId, "unavailable");
+          measurement?.rejectBeforeStart?.();
           if (playingSpeechRequest.current === requestId) playingSpeechRequest.current = null;
           acousticEchoUntil.current = performance.now() + 450;
           speakingRef.current = false;

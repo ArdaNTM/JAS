@@ -189,7 +189,7 @@ export default function AuraJarvisBridge({
             replyTiming?.delta(delta);
             onDelta?.(delta, replyIdentity);
             reserveEarlySpeech(reply);
-          }, abort.signal, history, true, nativeVoice);
+          }, abort.signal, history, true, nativeVoice, Boolean(replyProbe?.acousticCapture));
           reachedLimit = nativeVoice && terminal?.finish_reason === "length";
         } else {
           const result = await respondAsAssistant(directive.trim(), researchOutput, history, abort.signal);

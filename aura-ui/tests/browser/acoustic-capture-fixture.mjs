@@ -2,7 +2,7 @@
 export async function installSyntheticAcousticCapture(context, { simulateLateBatch = false, holdOutputResume = false, realEventStream = false, realWavDecode = false, offlineTimeline = "" } = {}) {
   await context.addInitScript(({ simulateLateBatch = false, holdOutputResume = false, realEventStream = false, realWavDecode = false, offlineTimeline = "" }) => {
     window.__voice = {
-      captures: 0, closed: 0, outputContexts: 0, outputResumes: 0, outputCloses: 0, outputDecodes: 0, aborts: [], events: [], frames: [], tracks: [], sources: 0, stoppedSources: 0, outputs: [],
+      captures: 0, closed: 0, outputContexts: 0, outputResumes: 0, outputCloses: 0, outputDecodes: 0, aborts: [], events: [], frames: [], tracks: [], sources: 0, stoppedSources: 0, outputs: [], ttsAborts: [],
     };
     const stats = window.__voice;
     class FixtureEventSource {
@@ -119,6 +119,10 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
     } });
     const nativeFetch = window.fetch.bind(window);
     window.fetch = (input, init) => {
+      if (String(input).endsWith("/api/speech/sessions/speak")) {
+        const { speech_request_id } = JSON.parse(init.body);
+        init.signal?.addEventListener("abort", () => stats.ttsAborts.push(speech_request_id), { once: true });
+      }
       if (String(input).endsWith("/api/assistant/respond/stream")) {
         const { message } = JSON.parse(init.body);
         init.signal?.addEventListener("abort", () => stats.aborts.push(message), { once: true });

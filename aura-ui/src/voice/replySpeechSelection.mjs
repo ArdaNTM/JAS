@@ -81,9 +81,19 @@ function splitNormalizedSpeech(rest, limit) {
 
 /** A stable plain Turkish sentence can be voiced while the stream is still open.
  * Leave formatted/ambiguous prefixes for the complete-text speech renderer. */
-export function firstStreamSpeech(raw, allowBriefAnswer = false, allowAcousticStrong = false) {
+export function firstStreamSpeech(raw, allowBriefAnswer = false, allowAcousticPrefix = false) {
   const beginning = raw.slice(0, 330);
-  if (allowAcousticStrong && beginning.trimStart().startsWith("**")) {
+  if (allowAcousticPrefix && allowBriefAnswer) {
+    // A real blank paragraph, including both halves of any CRLF, seals only
+    // the already-approved standalone yes/no words. A wrapped line or
+    // incomplete prefix must still wait. Speak the exact emitted spelling.
+    const short = /^(?:[ \t]*\r?\n){0,4} {0,3}([\p{L}]+)[ \t]*\r?\n[ \t]*\r?\n/u.exec(beginning);
+    const word = short?.[1].toLocaleLowerCase("tr-TR");
+    if (short && (word === "evet" || word === "hayır")) {
+      return { text: short[1], consumed: short[0].length };
+    }
+  }
+  if (allowAcousticPrefix && beginning.trimStart().startsWith("**")) {
     // One explicitly closed, plain sentence at the start of an authorized
     // acoustic reply. Don't treat arbitrary Markdown as stable speech.
     // Native thought removal may leave a blank paragraph before the

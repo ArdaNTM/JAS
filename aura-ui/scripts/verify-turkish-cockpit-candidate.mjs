@@ -1,0 +1,236 @@
+/**
+ * Reproducible, isolated AURA desktop/mobile software acceptance. The suite
+ * runs the exact checked-out UI and real Core/HTTP/SSE with a synthetic
+ * recognizer/model and Chromium's native offline renderer (no devices).
+ */
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { constants } from "node:fs";
+import { access, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+
+const app=fileURLToPath(new URL("../",import.meta.url));
+const root=resolve(app,"..");
+const LOOPBACK="127.0.0.1";
+const MAX_CAPTURE=320_000;
+const ownTest="tests/browser/";
+const ownScripts="scripts/";
+const checks = [
+  { id:"yanit-zinciri", path:ownTest+"verified-voice-core.mjs", expects:/PASS Chromium → Vite → Core/,
+    fact:"Yerel Core, model uç zamanlaması ve ilk güvenli sesin tutulmaması." },
+  { id:"dijital-ses", path:ownTest+"acoustic-targeted-interrupt.mjs", args:["--lead-in-only"], expects:/PASS acoustic cut synchronously revokes/,
+    fact:"Sanal ses örnekleri, ilk sessizlik ve sonraki doğal durak." },
+  { id:"onay-sirasi", path:ownTest+"acoustic-targeted-interrupt.mjs", args:["--ack-handoff-only"], expects:/PASS/,
+    fact:"Geciken doğrulama, ses sırası ve kapsamlı iptal." },
+  { id:"amblem-hareketi", path:ownScripts+"verify-astral-motion-visible-start.mjs", expects:/PASS.*(?:390|1280)/i,
+    fact:"Amblem hareketi ve görünür iptal/manuel adım; gerçek mikrofon açılmaz." },
+  { id:"gorsel-yedek", path:ownScripts+"verify-astral-demo-canvas-fallback.mjs", expects:/PASS.*(?:390|1280)/i,
+    fact:"Çizim donanımı kullanılamadığında yerel SVG ve geri dönülebilir görünüm." },
+];
+
+function outputPath(value) {
+  if(typeof value!=="string"||!value||!isAbsolute(value))throw Error("Çıktı için mutlak, yeni bir klasör seç.");
+  const output=resolve(value);
+  const local=relative(root,output);
+  if(!local.startsWith("..")&&!isAbsolute(local))throw Error("Kanıtlar kaynak deposunun dışında yazılmalı.");
+  return output;
+}
+
+async function fixtureFile(value, label, execute=false) {
+  if(typeof value!=="string"||!value||!isAbsolute(value))throw Error(label+" için mevcut yerel dosya yolunu ver.");
+  const file=await realpath(value);
+  if(!(await stat(file)).isFile())throw Error(label+" normal yerel dosya olmalı.");
+  await access(file,execute?constants.X_OK:constants.R_OK);
+  return execute ? resolve(value) : file;
+}
+
+function diagnostic(raw,secret) {
+  return raw.replaceAll(secret,"[yerel-deneme-anahtari]").replace(/\x1b\[[0-9;]*m/g,"");
+}
+
+function safeBase(temp) {
+  const parent=process.env;
+  const keys=["PATH","PATHEXT","SYSTEMROOT","SystemRoot","WINDIR","LANG","LC_ALL",
+    "LD_LIBRARY_PATH","DYLD_LIBRARY_PATH","LIBGL_DRIVERS_PATH","TERM"];
+  const env=Object.fromEntries(keys.flatMap(key=>parent[key]===undefined?[]:[[key,parent[key]]]));
+  return {...env, HOME:temp, USERPROFILE:temp, TMPDIR:temp, TEMP:temp, TMP:temp,
+    XDG_DATA_HOME:join(temp,"data"),XDG_CONFIG_HOME:join(temp,"config"),XDG_CACHE_HOME:join(temp,"cache"),
+    AURA_EVOLUTION_ROOT:join(temp,"evolution"),NO_PROXY:LOOPBACK,no_proxy:LOOPBACK,
+    PYTHONNOUSERSITE:"1",PYTHONDONTWRITEBYTECODE:"1",PYTHONIOENCODING:"utf-8"};
+}
+
+function processLog(command,args,cwd,env) {
+  const child=spawn(command,args,{cwd,env,stdio:["ignore","pipe","pipe"],windowsHide:true,detached:process.platform!=="win32"});
+  let content="",hitLimit=false;
+  const lines=new Set();
+  function record(data) {
+    if(hitLimit)return;
+    const value=data.toString("utf8");
+    if(content.length+value.length>MAX_CAPTURE){
+      content+="\n[yerel deneme günlüğü sınırlandırıldı]\n";
+      hitLimit=true;
+    }else content+=value;
+    for(const listener of lines)listener(content);
+  }
+  child.stdout.on("data",record);
+  child.stderr.on("data",record);
+  const finished=new Promise((resolve,reject)=>{
+    child.once("error",reject);
+    child.once("close",(code,signal)=>resolve({code,signal}));
+  });
+  // Detached POSIX children include Chromium's short-lived renderer helpers.
+  function signal(kind){
+    if(child.exitCode!==null||child.signalCode!==null||!child.pid)return;
+    try{
+      if(process.platform==="win32")child.kill(kind);
+      else process.kill(-child.pid,kind);
+    }catch(error){if(error.code!=="ESRCH")throw error;}
+  }
+  async function stop(){
+    signal("SIGTERM");
+    await Promise.race([finished.catch(()=>{}),new Promise(resolve=>setTimeout(resolve,1500).unref())]);
+    signal("SIGKILL");
+    await finished.catch(()=>{});
+  }
+  async function readiness(regex,waitMs) {
+    let timer,listener;
+    try{
+      return await Promise.race([
+        new Promise(resolve=>{
+          listener=buffer=>{const match=buffer.match(regex);if(match)resolve(match);};
+          lines.add(listener);listener(content);
+        }),
+        finished.then(()=>{throw Error("Yerel deneme süreci hazır olmadan kapandı.");}),
+        new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Yerel sürecin açılışı beklenen sürede tamamlanmadı.")),waitMs);}),
+      ]);
+    } finally {clearTimeout(timer);lines.delete(listener);}
+  }
+  return {finished,stop,readiness,get content(){return content;}};
+}
+
+function port(value) {
+  const converted=typeof value==="string"&&/^\d{4,5}$/u.test(value)?Number(value):value;
+  if(!Number.isSafeInteger(converted)||converted<1024||converted>65535)throw Error("Deneme yalnız özel yerel bağlantı noktası kullanır.");
+  return converted;
+}
+
+async function currentLock() {
+  const raw=await readFile(join(root,"release-manifest.final.json"),"utf8");
+  if(raw.length>4_000_000)throw Error("Sürüm kaydı boyutu beklenenden büyük.");
+  const value=JSON.parse(raw);
+  if(typeof value.release_digest!=="string"||!/^sha256:[a-f0-9]{64}$/u.test(value.release_digest)){
+    throw Error("Tam AURA sürüm izi geçersiz.");
+  }
+  return value.release_digest;
+}
+
+async function main() {
+  const {values}=parseArgs({options:{
+    python:{type:"string"},chromium:{type:"string"},playwright:{type:"string"},
+    cikti:{type:"string"},yardim:{type:"boolean"},
+  },strict:true,allowPositionals:false});
+  if(values.yardim){
+    console.log("node scripts/verify-turkish-cockpit-candidate.mjs --python MUTLAK --chromium MUTLAK --playwright MUTLAK --cikti YENI_MUTLAK");
+    console.log("Her denemede kaynak izleri kontrol edilir ve arayüz yeni dizinde derlenir. Fiziksel mikrofon, hoparlör veya gerçek model kullanılmaz.");
+    return;
+  }
+  const output=outputPath(values.cikti);
+  const [python,chromium,playwright,candidate]=await Promise.all([
+    fixtureFile(values.python,"Kurulu Python",true),
+    fixtureFile(values.chromium,"Kurulu Chromium",true),
+    fixtureFile(values.playwright,"Kurulu Playwright modülü"),
+    currentLock(),
+  ]);
+  const outputParent=await realpath(dirname(output));
+  if(resolve(outputParent,output.split(/[\\/]/u).at(-1))!==output)throw Error("Kanıt klasörü bağlantı üzerinden yazılamaz.");
+  await mkdir(output,{mode:0o700});
+  const temp=await mkdtemp(join(tmpdir(),"aura-cockpit-fixture-"));
+  const secret="synthetic-browser-"+randomBytes(24).toString("hex");
+  const env=safeBase(temp);
+  for(const key of ["XDG_DATA_HOME","XDG_CONFIG_HOME","XDG_CACHE_HOME","AURA_EVOLUTION_ROOT"]){
+    await mkdir(env[key],{mode:0o700});
+  }
+  const report={surum:1,aday_izi:candidate,sinif:"yerel-sentetik-yazilim",
+    sinir:"Süreler deneme çalıştırmasına aittir; fiziksel ses veya 12 GB sunucu gecikmesi ölçülmedi.",denetimler:[]};
+  let core,frontend,active;
+  async function logged({id,command,args,cwd,variables,expects,fact,timeout=90_000}) {
+    const start=performance.now();
+    active=processLog(command,args,cwd,variables);
+    let timer,result;
+    try{
+      result=await Promise.race([active.finished,new Promise(resolve=>{
+        timer=setTimeout(()=>resolve({code:null,signal:"SINIR"}),timeout);
+      })]);
+    }finally{clearTimeout(timer);}
+    await active.stop();
+    const captured=diagnostic(active.content,secret);
+    active=undefined;
+    const passed=result.code===0&&(!expects||expects.test(captured));
+    const filename=id+".log";
+    await writeFile(join(output,filename),captured,{flag:"wx",mode:0o600});
+    report.denetimler.push({kimlik:id,durum:passed?"gecti":"basarisiz",deneme_ms:Math.round(performance.now()-start),
+      not:fact,gunluk:filename});
+    if(!passed)throw Error("Yerel doğrulama durdu: "+id);
+  }
+  async function verifyLock(id) {
+    await logged({id,command:python,args:["-B",join(root,"core/scripts/verify_final_lock.py")],cwd:root,variables:env,
+      expects:/AURA FINAL RELEASE LOCK: PASS/,fact:"Bu kaynak dosyaları kayıtlı sürümle eşleşiyor."});
+    if(await currentLock()!==candidate)throw Error("Deneme sırasında kullanılan sürüm izi değişti.");
+  }
+  try{
+    await verifyLock("kaynak-baslangic");
+    for(const [name,config] of [["tipler-arayuz","tsconfig.app.json"],["tipler-yerel-sunucu","tsconfig.node.json"]]){
+      await logged({id:name,command:process.execPath,args:[join(app,"node_modules/typescript/bin/tsc"),"-p",config,"--pretty","false"],
+        cwd:app,variables:env,fact:"Seçili kaynaklar yeniden tip denetiminden geçti."});
+    }
+    const testDist=join(temp,"native-ui-dist");
+    const viteBuild=[
+      "import {build} from 'vite';",
+      "await build({build:{outDir:process.env.AURA_REVIEW_BUILD_DIR,emptyOutDir:true}});",
+      "process.stdout.write('AURA_PREVIEW_BUILD_OK\\n');",
+    ].join("\n");
+    await logged({id:"derleme",command:process.execPath,args:["--input-type=module","-e",viteBuild],cwd:app,
+      variables:{...env,AURA_REVIEW_BUILD_DIR:testDist},expects:/AURA_PREVIEW_BUILD_OK/,
+      fact:"Önceki dist kullanılmadı; seçili kaynaklardan yalıtılmış yeni arayüz."});
+    const protectedEnv={...env,AURA_API_BEARER_TOKEN:secret,PYTHONPATH:[join(root,"core/src"),join(root,"core/scripts")].join(process.platform==="win32"?";":":")};
+    core=processLog(python,["-B",join(app,ownTest,"fixtures/live_voice_core.py")],root,protectedEnv);
+    const bound=port((await core.readiness(/^\{"core_port":\s*(\d{1,5})\}$/m,12000))[1]);
+    const preview=join(app,"node_modules/vite/bin/vite.js");
+    const viteLauncher=[
+      "import {preview} from 'vite';",
+      "const s=await preview({build:{outDir:process.env.AURA_REVIEW_BUILD_DIR},preview:{host:'127.0.0.1',port:0,strictPort:true}});",
+      "process.stdout.write(JSON.stringify({port:s.httpServer.address().port})+'\\n');",
+    ].join("\n");
+    await access(preview,constants.R_OK);
+    frontend=processLog(process.execPath,["--input-type=module","-e",viteLauncher],app,
+      {...protectedEnv,AURA_CORE_PORT:String(bound),AURA_REVIEW_BUILD_DIR:testDist});
+    const frontPort=port((await frontend.readiness(/^\{"port":(\d{1,5})\}$/m,12000))[1]);
+    if(bound===frontPort)throw Error("Arayüz ve çekirdek aynı soketi kullanamaz.");
+    const url="http://"+LOOPBACK+":"+frontPort+"/";
+    const browserEnv={...env,AURA_TEST_BROWSER_URL:url,AURA_PREVIEW_URL:url,AURA_TEST_PYTHON:python,
+      AURA_TEST_PLAYWRIGHT:playwright,AURA_BROWSER_MODULE:pathToFileURL(playwright).href,
+      AURA_TEST_CHROMIUM:chromium,AURA_BROWSER_EXECUTABLE:chromium};
+    for(const entry of checks){
+      await logged({...entry,command:process.execPath,args:[join(app,entry.path),...(entry.args??[])],
+        cwd:app,variables:browserEnv});
+    }
+    await verifyLock("kaynak-bitis");
+    console.log("AURA_COCKPIT_SOFTWARE_OK: "+report.denetimler.length+" yalıtılmış yazılım denetimi");
+  }finally{
+    await Promise.allSettled([active?.stop(),frontend?.stop(),core?.stop()]);
+    for(const [name,staged] of [["vite.log",frontend],["core.log",core]]){
+      if(staged)await writeFile(join(output,name),diagnostic(staged.content,secret),{flag:"wx",mode:0o600});
+    }
+    await writeFile(join(output,"deneme-makbuzu.json"),JSON.stringify(report,null,2)+"\n",{flag:"wx",mode:0o600});
+    await rm(temp,{recursive:true,force:true});
+  }
+}
+
+export { diagnostic, outputPath, fixtureFile, safeBase, processLog, port };
+
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
+  main().catch(error=>{console.error(error.message);process.exitCode=2;});
+}

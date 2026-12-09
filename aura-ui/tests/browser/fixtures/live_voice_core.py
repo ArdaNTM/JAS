@@ -37,6 +37,15 @@ _DRIFT = "Geçersiz modelle yanıt verme."
 _RETRY = "Düzelince yeniden yanıtla."
 _RETRY_FIRST = "Memnuniyetle yardımcı olurum."
 _RETRY_TAIL = "İkinci açıklamayı da birlikte gözden geçirebiliriz."
+_PARAGRAPH = "Önce kısa bir yanıt ver."
+_PARAGRAPH_TAIL = "Bu koşulda farklı çalışır."
+_ATOMIC = "Adı neydi?"
+_SILENT_TURN = "Boş ilk sesi sına."
+_SILENT_TEXT = "İlk ses boş."
+_RECOVERY_TURN = "Yeni bir soru soruyorum."
+_RECOVERY_TEXT = "Yeni yanıt sağlam."
+
+
 
 
 
@@ -50,6 +59,20 @@ class Observation:
         self.release_formatted_tail = asyncio.Event()
         self.release_explanation_audio = asyncio.Event()
         self.retry_sent_terminal = False
+        self.paragraph_partial_sent = asyncio.Event()
+        self.release_paragraph_boundary = asyncio.Event()
+        self.release_paragraph_tail = asyncio.Event()
+        self.atomic_record_offered = False
+        self.atomic_body_sent = False
+        self.atomic_has_terminal = False
+        self.release_atomic_writer = asyncio.Event()
+        self.silent_clip_generated = False
+        self.silent_ack_waiting = False
+        self.release_silent_ack = asyncio.Event()
+        self.recovery_context_valid = False
+
+
+
 
     def snapshot(self):
         return {
@@ -62,6 +85,17 @@ class Observation:
             "formatted_tail_released": self.release_formatted_tail.is_set(),
             "explanation_audio_released": self.release_explanation_audio.is_set(),
             "retry_sent_terminal": self.retry_sent_terminal,
+            "paragraph_partial_sent": self.paragraph_partial_sent.is_set(),
+            "paragraph_tail_released": self.release_paragraph_tail.is_set(),
+            "atomic_body_sent": self.atomic_body_sent,
+            "atomic_has_terminal": self.atomic_has_terminal,
+            "atomic_writer_released": self.release_atomic_writer.is_set(),
+            "silent_ack_waiting": self.silent_ack_waiting,
+            "silent_ack_released": self.release_silent_ack.is_set(),
+            "recovery_context_valid": self.recovery_context_valid,
+
+
+
             "speech": self.synthesized,
         }
 
@@ -85,7 +119,11 @@ def daemon(evidence: Observation) -> FastAPI:
         request_body = await request.json()
         assert request_body["model"] == MODEL and request_body["think"] is False
         turn = request_body["messages"][-1]
-        assert turn["role"] == "user" and turn["content"] in (_FIRST, _NEXT, _RETRY)
+        assert turn["role"] == "user" and turn["content"] in (_FIRST, _NEXT, _RETRY, _PARAGRAPH, _ATOMIC, _SILENT_TURN, _RECOVERY_TURN)
+        if turn["content"] == _RECOVERY_TURN:
+            evidence.recovery_context_valid = all(
+                prior["content"] not in (_SILENT_TURN, _SILENT_TEXT) for prior in request_body["messages"][:-1]
+            )
         evidence.generated.append(request.client.port)
         evidence.generated_after_check.append(len(evidence.catalog))
 
@@ -96,6 +134,23 @@ def daemon(evidence: Observation) -> FastAPI:
                     await asyncio.Event().wait()  # No eventual EOF to rescue the client.
                 finally:
                     evidence.old_provider_closed.set()
+            elif turn["content"] in (_SILENT_TURN, _RECOVERY_TURN):
+                text = _SILENT_TEXT if turn["content"] == _SILENT_TURN else _RECOVERY_TEXT
+                yield (json.dumps({"message":{"content":text},"done":True,"done_reason":"stop"}) + "\n").encode()
+            elif turn["content"] == _ATOMIC:
+                evidence.atomic_record_offered = True
+                # One already complete provider row, not two packets and
+                # not an incomplete unpunctuated streaming reply.
+                yield b'{"message":{"content":"Misket"},"done":true,"done_reason":"stop"}\n'
+            elif turn["content"] == _PARAGRAPH:
+                for part in ("Ha", "yır\r", "\n", "\r"):
+                    yield (json.dumps({"message":{"content":part}}) + "\n").encode()
+                evidence.paragraph_partial_sent.set()
+                await asyncio.wait_for(evidence.release_paragraph_boundary.wait(), 2)
+                yield b'{"message":{"content":"\\n"}}\n'
+                await asyncio.wait_for(evidence.release_paragraph_tail.wait(), 2)
+                yield (json.dumps({"message":{"content":_PARAGRAPH_TAIL}}) + "\n").encode()
+                yield b'{"done":true, "done_reason":"stop"}\n'
             elif turn["content"] == _RETRY:
                 # The leading italic marks remain deliberately unsafe while
                 # text is open; this exercises the completed-reply path only.
@@ -135,7 +190,8 @@ class SyntheticRecognition:
         self.armed.discard(session_id)
         return {"wake_detected": False, "listening": False,
                 "transcript": _FIRST if first < .2 else _NEXT if first < .4
-                else _DRIFT if first < .6 else _RETRY}
+                else _DRIFT if first < .6 else _RETRY if first < .8 else _PARAGRAPH if first < .95
+                else _ATOMIC if first < .98 else _SILENT_TURN if first < .995 else _RECOVERY_TURN}
 
     async def close_session(self, session_id):
         self.armed.discard(session_id)
@@ -147,6 +203,8 @@ class SyntheticSynthesis:
 
     async def synthesize(self, text, *, session_id):
         self.evidence.synthesized.append(text)
+        if text == _SILENT_TEXT:
+            self.evidence.silent_clip_generated = True
         if _RETRY_TAIL in text:
             # A complete explanation is intentionally not ready until the
             # browser confirms the shorter, independent clip was scheduled.
@@ -157,7 +215,7 @@ class SyntheticSynthesis:
             # Distinct first-waveform lead-in proves the reply diagnostic
             # never takes its offset from the subsequently playing segment.
             lead = bytes(2 * 2205) if text == "Evet." else b""
-            stream.writeframes(lead + struct.pack("<h", 300) * 1024)
+            stream.writeframes(lead + struct.pack("<h", 0 if text == _SILENT_TEXT else 300) * 1024)
         return {"audio_base64": base64.b64encode(output.getvalue()).decode("ascii"),
                 "mime_type": "audio/wav"}
 
@@ -174,6 +232,36 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
                      backend_config=BackendConfig(endpoint=provider))
     app.include_router(event_router)
     app.include_router(speech_router)
+    # Control this one ASGI boundary after delivery: with the first output
+    # row already sent, the endpoint cannot iterate its generator for a
+    # second write until the test observes the browser's first clip.
+    class HoldFixtureWrites:
+        def __init__(self, app):
+            self.app = app
+
+        async def __call__(self, scope, receive, send):
+            async def wrapped_send(message):
+                if (scope.get("path") == "/api/speech/sessions/speak" and evidence.silent_clip_generated
+                    and not evidence.silent_ack_waiting and message["type"] == "http.response.start"):
+                    # TTS produced a canonical all-zero WAV and published it
+                    # over real SSE. The original ACK remains held even while
+                    # a genuinely new exact speech request can proceed.
+                    evidence.silent_ack_waiting = True
+                    await asyncio.wait_for(evidence.release_silent_ack.wait(), 6)
+
+                await send(message)
+                body = message.get("body", b"")
+                if (evidence.atomic_record_offered and not evidence.atomic_body_sent and b"Misket" in body
+                    and scope.get("path") == "/api/assistant/respond/stream"
+                    and message["type"] == "http.response.body"):
+                    evidence.atomic_body_sent = True
+                    evidence.atomic_has_terminal = b'"voice_terminal": 1' in body
+                    await asyncio.wait_for(evidence.release_atomic_writer.wait(), 2)
+
+            await self.app(scope, receive, wrapped_send)
+
+    app.add_middleware(HoldFixtureWrites)
+
     app.state.http_bearer_token = token
     app.state.http_principal_id = "local_owner"
     app.state.tts_startup_available = True
@@ -208,6 +296,34 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
         assert principal == "local_owner"
         assert _RETRY_FIRST in evidence.synthesized and not evidence.release_explanation_audio.is_set()
         evidence.release_explanation_audio.set()
+        return {"released": True}
+
+    @app.post("/api/browser-test/release-bare-paragraph-boundary")
+    async def release_bare_paragraph(principal=Depends(authenticated_principal)):
+        assert principal == "local_owner"
+        assert evidence.paragraph_partial_sent.is_set() and "Hayır" not in evidence.synthesized
+        evidence.release_paragraph_boundary.set()
+        return {"released": True}
+
+    @app.post("/api/browser-test/release-bare-paragraph-tail")
+    async def release_bare_paragraph_tail(principal=Depends(authenticated_principal)):
+        assert principal == "local_owner"
+        assert evidence.synthesized[-1] == "Hayır" and not evidence.release_paragraph_tail.is_set()
+        evidence.release_paragraph_tail.set()
+        return {"released": True}
+
+    @app.post("/api/browser-test/release-atomic-writer")
+    async def release_atomic_writer(principal=Depends(authenticated_principal)):
+        assert principal == "local_owner"
+        assert evidence.atomic_body_sent and evidence.synthesized[-1] == "Misket"
+        evidence.release_atomic_writer.set()
+        return {"released": True}
+
+    @app.post("/api/browser-test/release-silent-ack")
+    async def release_silent_ack(principal=Depends(authenticated_principal)):
+        assert principal == "local_owner"
+        assert evidence.silent_ack_waiting and evidence.recovery_context_valid
+        evidence.release_silent_ack.set()
         return {"released": True}
 
     return app
