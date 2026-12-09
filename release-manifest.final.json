@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T19:53:16.795392+00:00",
-  "git_commit": "27401c260859865b9ede8f3e77ee1f94e4144506",
+  "generated_at": "2026-12-09T20:14:31.683118+00:00",
+  "git_commit": "05d01cd9043a810d6b6be98bd1c244700b1932fe",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:c64a5e8b8238aab2d6c68d32a2b296ab518c359eba8b7499b9170d5352f8d46f",
-  "file_count": 1131,
+  "release_digest": "sha256:094f70b7b6586c292f57f0f4277f238f6c30091ee33c54855a70358c3722cb5e",
+  "file_count": 1139,
   "files": [
     {
       "path": ".gitattributes",
@@ -102,11 +102,11 @@
     },
     {
       "path": "aura-ui/scripts/verify-story-project-packages.mjs",
-      "sha256": "5353d92f58d6999ee4758cd2dafac27cb3b8ecb47c0473a8405f77e9390d8d9e"
+      "sha256": "214c6ea5c1d0b04110cdc2becb4af5287b2c2a257566dc67a64a4999bee1c308"
     },
     {
       "path": "aura-ui/scripts/verify-story-role-proposal.mjs",
-      "sha256": "ea182beb29ccb7cbf2150ba8b18fcb392981264d5dcbed3ed5cf1b120500899b"
+      "sha256": "73f9f35dbb2da1e952eb1446435d245e482c510e4f42da09d65bd2566d7b38fa"
     },
     {
       "path": "aura-ui/scripts/verify-turkish-cockpit-candidate.mjs",
@@ -809,6 +809,14 @@
       "sha256": "91e83b6d1ae5f0faee6a078e828e77177ba81b3da15283c7e56a009e53115b27"
     },
     {
+      "path": "aura-ui/src/components/LocalStoryClueCorrection.tsx",
+      "sha256": "f9bbbdcb4d8af63203afa29484815cf786249704440fe1fe9334f12231e443e2"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryClueProgress.tsx",
+      "sha256": "91a6e8eb58d3f16cedd98824bc7561886d7eca02b695f0e94af1ac5bf7c44394"
+    },
+    {
       "path": "aura-ui/src/components/localStoryCostumeAuthoring.css",
       "sha256": "ed401c2381eec6256e20dec078cf9544dd8857a2e6796c2d57c88db36b6f4be2"
     },
@@ -970,7 +978,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryProjectPassage.tsx",
-      "sha256": "c742ca6940359146b5076438251a1ab714294b690a1b45bad3ccd5a62234988c"
+      "sha256": "9cd0fb5b7caa15e42a6e4f00656310d7673436c1e3aa1ff7914887c588ae33ec"
     },
     {
       "path": "aura-ui/src/components/LocalStoryProjectReview.tsx",
@@ -994,7 +1002,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryRoleRouteCorrectionNote.tsx",
-      "sha256": "f8406b892efbc4b84b39e1ed08157240c3faa0553c1ebbb988188226a086d6a8"
+      "sha256": "b38ae1d050cea4bc8738c92a20b90461529d3b1891fe98be442cedf8d28975b9"
     },
     {
       "path": "aura-ui/src/components/LocalStoryRoleSceneEditor.tsx",
@@ -1749,8 +1757,12 @@
       "sha256": "d62d0ac345df09f2efee4f6f6bbaa9775d871a75328c3374e41a95fe0aa0d9ed"
     },
     {
+      "path": "aura-ui/src/spatial/storyProjectClueRoute.ts",
+      "sha256": "77613da1646c5d6dbaa8bda77d0319f8da34e8a7fccb4fe87647f0b44935b056"
+    },
+    {
       "path": "aura-ui/src/spatial/storyProjectDiamondImport.ts",
-      "sha256": "2717115917c3be71ede438875cc549ce66aeedf119ac24e0e5a4da52175b6731"
+      "sha256": "4789a9876b4052137b7560d689f6d85f3281f21b9417ef5fea21feb5b1e61f53"
     },
     {
       "path": "aura-ui/src/spatial/storyProjectPackages.ts",
@@ -1773,8 +1785,16 @@
       "sha256": "1f12cf241eaba74edc407dcd01177c335c54ddbcca4a824fcbeb6fdefd215476"
     },
     {
+      "path": "aura-ui/src/spatial/storyRoleClueCorrection.ts",
+      "sha256": "5007a88042797e93288c890f5bd4d703fcc3942e573b1b4a9ae27dbe9424c150"
+    },
+    {
+      "path": "aura-ui/src/spatial/storyRoleClueProgress.ts",
+      "sha256": "294b325cfdc4b314d9e11aa53d780fe86fe5935c8ae201b80dc8f5e8ed02705e"
+    },
+    {
       "path": "aura-ui/src/spatial/storyRoleRouteAudit.ts",
-      "sha256": "cd0e974555ad0553e66b3954dac4544978fdacaa7d655a21972bfe0a3117288a"
+      "sha256": "586f176d9329df67972bd81c34c9f209a181d27724365bd10afba0ebfe3b6396"
     },
     {
       "path": "aura-ui/src/spatial/storyRoleRouteCorrection.ts",
@@ -1782,7 +1802,7 @@
     },
     {
       "path": "aura-ui/src/spatial/storyRoleRouteCorrectionProgress.ts",
-      "sha256": "4d081719417e9cb8f1bf6c31ece9ff3869486be5e51c9f058ed67ff57e25b1d3"
+      "sha256": "9f99a8afff9e167171125e59a231d84a363123be3f539bf4bb4e8397170fd31d"
     },
     {
       "path": "aura-ui/src/spatial/storyRoleSceneImpact.ts",
@@ -2045,6 +2065,10 @@
       "sha256": "61aabef6e79b896e18c58634c4efa86fa53a9dd1edf153dc8f73dd08fa44160b"
     },
     {
+      "path": "aura-ui/tests/story-role-clue-correction.test.mjs",
+      "sha256": "d14353b1ef6cadc2919fae253f4c2152c5a7fcf5d41129fb4bf7f6097a145262"
+    },
+    {
       "path": "aura-ui/tests/story-role-route-audit.test.mjs",
       "sha256": "25ac94da4ecd87f9a1cc06c34fa731c405f81d7acd9602fe5462f48bf292d251"
     },
@@ -2206,7 +2230,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "1a7401ac0122f186ebf09ff258c8c7517d0632e1bd64294ebdfa9439274a1a42"
+      "sha256": "dfeea6f3494eb2be4a87b5b76ff6ae9c5068b747ef152b8aa84822fa84aafef6"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -4397,8 +4421,16 @@
       "sha256": "ca684047115c24abf086d475e7d87099691dc7b763715ed3925e7d05ab799b93"
     },
     {
+      "path": "core/tests/verify_story_project_clue_checkpoint_godot.gd",
+      "sha256": "b75efda182e21d1d89e6b96d7877353277df3309b5bcec634aae1281a54c9cc2"
+    },
+    {
       "path": "core/tests/verify_story_project_roundtrip.py",
       "sha256": "df5bd7a29a92bc16c330cd6136b9f3aa648b78188c036f11b5533fef449ce8a9"
+    },
+    {
+      "path": "core/tests/verify_story_revision_clue_correction.py",
+      "sha256": "07d77c5bdd856de75fddcab21991bbbf2eb710f4a9c0740a1ac03ed741c3d7c9"
     },
     {
       "path": "core/tests/verify_story_revision_route_audit.py",

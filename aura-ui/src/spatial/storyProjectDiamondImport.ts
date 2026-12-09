@@ -8,10 +8,13 @@ import {
   type PassageSide, type ProjectRouteDraft,
 } from "./storyProjectPassage";
 
+import { CLUE_ROUTE_BYTES, inspectProjectClueRoute } from "./storyProjectClueRoute";
+
 type Row = Record<string, unknown>;
-export type EditableProjectRouteVersion = 2 | 4 | 5 | 6 | 7;
+export type EditableProjectRouteVersion = 2 | 3 | 4 | 5 | 6 | 7;
 export const PROJECT_ROUTE_IMPORT_BYTES = Object.freeze({
   2: PROJECT_ROUTE_LIMITS.bytes,
+  3: CLUE_ROUTE_BYTES,
   4: PROJECT_OBSERVATION_LIMITS.bytes,
   5: PROJECT_DECISION_LIMITS.bytes,
   6: PROJECT_DECISION_LIMITS.bytes,
@@ -99,7 +102,7 @@ function sameJson(left: unknown, right: unknown): boolean {
 export function readProjectRouteDraft(bytes: ArrayBuffer, proof: CheckedStoryProject, workspaceSha: string,
   version: EditableProjectRouteVersion): ReopenedProjectRoute {
   const sourceKeys = ["surum", "calisma_sha256", "oyuncu", "baglantilar"];
-  if (version >= 4) sourceKeys.push("ipuclari");
+  if (version >= 3) sourceKeys.push("ipuclari");
   if (version === 7) sourceKeys.push("yol");
   const source = row(decodeBoundedLocalStoryObject(bytes, PROJECT_ROUTE_IMPORT_BYTES[version]), sourceKeys, "Paket rotası");
   if (source.surum !== version || source.calisma_sha256 !== workspaceSha) {
@@ -117,6 +120,15 @@ export function readProjectRouteDraft(bytes: ArrayBuffer, proof: CheckedStoryPro
   const stations = new Map<string, ObservationDraft[]>();
   const statuses = new Map<string, DecisionDraft>();
   const choices = new Map<string, BranchDraft>();
+  if (version===3) {
+    for(const value of list(source.ipuclari, edges.length+1, edges.length+1,"Mekân ipuçları")) {
+      const rowClue=row(value,["paket","mekan","ad","metin","x_cm","derinlik_cm","karakter"],"Mekân ipucu");
+      const id=integer(rowClue.paket)+":"+text(rowClue.mekan);
+      if(stations.has(id))throw Error("Aynı mekân için birden fazla ipucu yazılmış.");
+      stations.set(id,[{...observation({ad:rowClue.ad,metin:rowClue.metin,x_cm:rowClue.x_cm,
+        derinlik_cm:rowClue.derinlik_cm,karakter:rowClue.karakter,tur:"defter"}),style:""}]);
+    }
+  }
   if (version >= 4) {
     const roomCount = version === 7 ? 4 : edges.length + 1;
     const groupKeys = version === 4 ? ["paket", "mekan", "gozlemler"] : ["paket", "mekan", "gozlemler", "karar"];
@@ -133,6 +145,8 @@ export function readProjectRouteDraft(bytes: ArrayBuffer, proof: CheckedStoryPro
   const decisions = Object.fromEntries(statuses);
   const branches = Object.fromEntries(choices);
   const checked = version === 2 ? inspectProjectRoute(proof, workspaceSha, draft)
+    : version === 3 ? inspectProjectClueRoute(proof,workspaceSha,draft,
+      Object.fromEntries([...stations].map(([key,parts])=>[key,parts[0]])),true)
     : version === 4 ? inspectProjectObservations(proof, workspaceSha, draft, observations, true)
     : version === 5 ? inspectProjectDecisions(proof, workspaceSha, draft, observations, true, decisions, true)
     : version === 6 ? inspectProjectBranches(proof, workspaceSha, draft, observations, true, branches, true)

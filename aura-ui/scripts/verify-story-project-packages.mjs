@@ -18,6 +18,8 @@ const passageOutput = process.env.AURA_PROJECT_PASSAGE_EVIDENCE;
 const passageHashes=[];
 const correctionOutput=process.env.AURA_PROJECT_CORRECTION_EVIDENCE;
 const correctionHashes=[];
+const clueCorrectionOutput=process.env.AURA_PROJECT_CLUE_EVIDENCE;
+const clueCorrectionHashes=[];
 const routeOutput = process.env.AURA_PROJECT_ROUTE_EVIDENCE;
 const routeHashes=[];
 const observationOutput=process.env.AURA_PROJECT_OBSERVATION_EVIDENCE;
@@ -77,6 +79,173 @@ async function reopenLinearRoute(page,panel,width,raw,download,review,result,per
   assert.notEqual(sha(edited),sha(raw));
   await writeFile(join(where,`${basename}-duzenlenen-${width}.json`),edited);
   console.log(`PASS ${width}: reopen V${expected.surum}, preserved original bytes; edited and freshly approved ${sha(edited)}`);
+}
+
+async function inspectClueCorrection(page,width,editor) {
+  const raw=await readFile(process.env.AURA_PROJECT_CLUE_NOTE);
+  const old=JSON.parse(raw);
+  assert.equal(old.sonraki_kadro_sha256,sha(source));
+  assert.equal(old.sonraki_teslim_sha256,sha(studio.receipt));
+  await editor.getByRole("button",{name:"İpuçlu rota düzeltmesini aç",exact:true}).click();
+  const region=editor.getByRole("region",{name:"İpuçlu rota düzeltmesi",exact:true});
+  const input=region.getByLabel("Yerel ipuçlu rota notu",{exact:true});
+  const key=region.getByLabel("Saklanan ipuçlu rota notu izi",{exact:true});
+  const load=region.getByRole("button",{name:"İpuçlu notu aç",exact:true});
+  const route=region.getByRole("region",{name:"İpuçlu rota taslağı",exact:true});
+  const download=region.getByRole("button",{name:"İncelenen ipuçlu rotayı indir",exact:true});
+  const from = (leg,part)=>route.getByRole("group",{name:`${leg}. geçit · ${part}`,exact:true});
+  const field=(part,label)=>part.getByLabel(label,{exact:true});
+  assert.equal(await load.isDisabled(),true);
+  await input.setInputFiles(file("ipt-not.json",raw));
+  await key.fill("0".repeat(64));
+  await load.click();
+  await region.getByRole("alert").getByText(/kesin iz ile eşleşmiyor/u).waitFor();
+  assert.equal(await route.count(),0);
+  const foreign=Buffer.from(JSON.stringify({...old,sonraki_teslim_sha256:"d".repeat(64)}));
+  await input.setInputFiles(file("yanlis-teslim.json",foreign));
+  await key.fill(sha(foreign));await load.click();
+  await region.getByRole("alert").getByText(/aynı doğrulanmış yeni teslimde/u).waitFor();
+  await input.setInputFiles(file("ipt-not.json",raw));
+  await key.fill(sha(raw));await load.click();
+  const heading=region.getByRole("heading",{name:"İpuçlu not açık; yeni tüm seçimler boş",exact:true});
+  await heading.waitFor();
+  await route.waitFor();
+  const player=route.getByLabel("Rotanın ilk çıkışındaki oyuncu",{exact:true});
+  const portable=route.getByRole("checkbox",{name:"Seçili oyuncunun yalnız bu rota boyunca taşınmasına izin ver",exact:true});
+  const cluesPermit=route.getByRole("checkbox",{name:"Yeni ipuçlarının yalnız bu dilimlere, gösterilen sırayla eklenmesine izin ver",exact:true});
+  const legs=[1,2].map(leg=>route.getByRole("checkbox",{name:`${leg}. yeni geçidi öncekiyle karşılaştırdım`,exact:true}));
+  const review=route.getByRole("button",{name:"İpuçlu rotayı incele",exact:true});
+  assert.equal(await player.inputValue(),"");
+  for(const toggle of [portable,cluesPermit,...legs]) assert.equal(await toggle.isChecked(),false);
+  for(const [leg,part,pack,room,name,x,z] of [
+    [1,"Çıkış","1","giris","Çatı girişi çıkışı","168","189"],
+    [1,"Varış","2","giris","İkinci çatı dilimi varışı","-172","191"],
+    [2,"Çıkış","2","giris","İkinci çatının çıkışı","174","190"],
+    [2,"Varış","1","atolye","Atölye defteri varışı","-174","187"],
+  ]) {
+    const group=from(leg,part),label=`${leg}. geçit · ${part}`;
+    assert.equal(await field(group,label+" paketi").inputValue(),"");
+    assert.equal(await field(group,label+" işareti adı").inputValue(),"");
+    await field(group,label+" paketi").selectOption(pack);
+    await field(group,label+" mekân dilimi").selectOption(room);
+    await field(group,label+" işareti adı").fill(name);
+    await field(group,label+" yatay konumu").fill(x);
+    await field(group,label+" derinliği").fill(z);
+  }
+  await route.getByText("Başka bir mekân dilimi seçildi.",{exact:false}).first().waitFor();
+  await player.selectOption("rol-1");
+  for(const [i,resident] of [[1,"rol-2"],[2,""],[3,"rol-3"]]) {
+    const reference=route.getByRole("region",{name:`${i}. önceki ipucu`,exact:true});
+    await reference.getByText(`Eski defterin ${i}. işaretini hatırla.`,{exact:true}).waitFor();
+    assert.equal(await reference.locator("input").count(),0);
+    const label=`${i}. mekân ipucu`;
+    assert.equal(await field(route,label+" adı").inputValue(),"");
+    assert.equal(await field(route,label+" metni").inputValue(),"");
+    assert.equal(await field(route,label+" ile ilişkili kişi").inputValue(),"");
+    await field(route,label+" adı").fill(`Yeni gözlem ${i}`);
+    await field(route,label+" metni").fill(`Yeni çizimdeki ${i}. ölçümü not et.`);
+    await field(route,label+" yatay konumu").fill("0");
+    await field(route,label+" derinliği").fill("145");
+    await field(route,label+" ile ilişkili kişi").selectOption(resident);
+    assert.equal(await reference.evaluate(node=>node.scrollWidth>node.clientWidth+2),false);
+  }
+  const scratch=route.getByRole("region",{name:"Yarım ipuçlu rotayı sakla veya aç",exact:true});
+  {
+    const save=scratch.getByRole("button",{name:"Yarım ipuçlu rotayı indir",exact:true});
+    await field(route,"2. mekân ipucu metni").fill("");
+    const [downloaded]=await Promise.all([page.waitForEvent("download"),save.click()]);
+    assert.equal(downloaded.suggestedFilename(),"aura-ipuclu-rota-yarim-taslagi.json");
+    const bytes=await readFile(await downloaded.path());
+    const partial=JSON.parse(bytes);
+    assert.equal(partial.not_sha256,sha(raw));
+    assert.equal(partial.taslak_ipuclari[1].metin,"");
+    assert.equal(Object.keys(partial).includes("baglantilar"),false);
+    assert.equal(Object.hasOwn(partial,"tasima"),false);
+    const input=scratch.getByLabel("Yerel yarım ipuçlu rota dosyası",{exact:true});
+    await field(route,"2. mekân ipucu metni").fill("Bu açık değişiklik yabancı dosyayla kaybolmaz.");
+    const wrong=Buffer.from(JSON.stringify({...partial,not_sha256:"f".repeat(64)}));
+    await input.setInputFiles(file("yabanci.json",wrong));
+    await scratch.getByRole("alert").getByText(/açık düzeltme notuna/u).waitFor();
+    assert.equal(await field(route,"2. mekân ipucu metni").inputValue(),"Bu açık değişiklik yabancı dosyayla kaybolmaz.");
+    await input.setInputFiles(file("taslak.json",bytes));
+    await scratch.getByRole("status").getByText(/Yarım rota açıldı/u).waitFor();
+    assert.equal(await field(route,"2. mekân ipucu metni").inputValue(),"");
+    await page.evaluate(()=>{
+      const read=File.prototype.arrayBuffer;
+      window.auraReleaseClueTest=null;
+      window.auraOriginalClueReader=Object.getOwnPropertyDescriptor(File.prototype,"arrayBuffer");
+      File.prototype.arrayBuffer=function(){
+        if(this.name!=="yavas-taslak.json")return read.call(this);
+        return new Promise(resolve=>{window.auraReleaseClueTest=()=>resolve(read.call(this));});
+      };
+    });
+    try {
+      await input.setInputFiles(file("yavas-taslak.json",bytes));
+      await scratch.getByRole("status").getByText("Yarım rota okunuyor…",{exact:true}).waitFor();
+      await field(route,"2. mekân ipucu metni").fill("Daha yeni düzenleme geciken dosyadan önce gelir.");
+      await page.evaluate(()=>window.auraReleaseClueTest());
+      await scratch.getByRole("status").getByText(/açık taslak korundu/u).waitFor();
+      assert.equal(await field(route,"2. mekân ipucu metni").inputValue(),"Daha yeni düzenleme geciken dosyadan önce gelir.");
+    } finally { await page.evaluate(()=>{
+      const descriptor=window.auraOriginalClueReader;
+      if(descriptor)Object.defineProperty(File.prototype,"arrayBuffer",descriptor);
+      else delete File.prototype.arrayBuffer;
+      delete window.auraOriginalClueReader;
+      delete window.auraReleaseClueTest;
+    }); }
+    await field(route,"2. mekân ipucu metni").fill("Yeni çizimdeki 2. ölçümü not et.");
+    await mkdir(clueCorrectionOutput,{recursive:true});
+    await writeFile(join(clueCorrectionOutput,`yarim-ipuclu-rota-${width}.json`),bytes,{flag:"wx"});
+  }
+  await review.click();
+  await route.getByRole("alert").getByText(/geçidi öncekiyle karşılaştırıp ayrı işaretle/u).waitFor();
+  for(const leg of legs) await leg.check();
+  await portable.check();
+  await review.click();
+  await route.getByRole("alert").getByText(/ayrıca onayla/u).waitFor();
+  await cluesPermit.check();
+  await review.click();
+  await download.waitFor();
+  const [first]=await Promise.all([page.waitForEvent("download"),download.click()]);
+  assert.equal(first.suggestedFilename(),"aura-ipuclu-paket-rotasi.json");
+  const bytes=await readFile(await first.path());
+  assert.equal(JSON.parse(bytes).surum,3);
+  assert.equal(JSON.parse(bytes).calisma_sha256,sha(studio.receipt));
+  assert.equal(await route.locator("[data-story-route-digest]").textContent(),sha(bytes));
+  for(const pair of [["Eski rota",process.env.AURA_PROJECT_CLUE_OLD],["Geçerli yeni rota",null]]) {
+    const toOpen=pair[1]?await readFile(pair[1]):bytes;
+    await route.getByLabel("Önceden indirilen rota taslağını aç",{exact:true}).setInputFiles(file("yeniden.json",toOpen));
+    assert.equal(await download.count(),0);
+    for(const toggle of [portable,cluesPermit,...legs]) assert.equal(await toggle.isChecked(),false);
+    if(pair[1])await route.getByRole("alert").getByText(/açık Godot teslimine ait/u).waitFor();
+    else await route.getByRole("status").getByText(/Rota taslağı yeniden açıldı/u).waitFor();
+    assert.equal(await field(route,"1. mekân ipucu adı").inputValue(),"Yeni gözlem 1");
+  }
+  await field(route,"2. mekân ipucu derinliği").fill("146");
+  await route.getByRole("button",{name:"Rota değişikliğini geri al",exact:true}).click();
+  assert.equal(await field(route,"2. mekân ipucu derinliği").inputValue(),"145");
+  for(const leg of legs) await leg.check();
+  await portable.check();await cluesPermit.check();await review.click();
+  const [again]=await Promise.all([page.waitForEvent("download"),download.click()]);
+  const checked=await readFile(await again.path());
+  assert.deepEqual(checked,bytes);
+  await mkdir(clueCorrectionOutput,{recursive:true});
+  await writeFile(join(clueCorrectionOutput,`duzeltilmis-ipuclu-rota-${width}.json`),checked,{flag:"wx"});
+  clueCorrectionHashes.push(sha(checked));
+  // The independent V3 author mode can reopen this exact reviewed new source,
+  // but does not silently activate it or change version / previous workspace.
+  const standalone=editor.getByRole("button",{name:"İpuçlu rotayı tasarla",exact:true});
+  await standalone.click();
+  const free=editor.getByRole("region",{name:"İpuçlu rota taslağı",exact:true});
+  const freeDownload=free.getByRole("button",{name:"İncelenen ipuçlu rotayı indir",exact:true});
+  assert.equal(await freeDownload.count(),0);
+  assert.equal(await free.getByLabel("Rotanın ilk çıkışındaki oyuncu",{exact:true}).inputValue(),"");
+  await free.getByLabel("Önceden indirilen rota taslağını aç",{exact:true}).setInputFiles(file("yeni-ipuclari.json",bytes));
+  await free.getByRole("status").getByText(/Rota taslağı yeniden açıldı/u).waitFor();
+  assert.equal(await free.getByRole("checkbox",{name:/bu rota boyunca taşınmasına/u}).isChecked(),false);
+  assert.equal(await free.getByRole("checkbox",{name:/Yeni ipuçlarının/u}).isChecked(),false);
+  assert.equal(await freeDownload.count(),0);
+  console.log(`PASS ${width}: exact V3 two separately reviewed thresholds, 3 new local clues, no copied permissions: ${sha(checked)}`);
 }
 
 async function inspectCorrectionAuthoring(page,width,editor) {
@@ -958,6 +1127,7 @@ try {
             `${saved.karakter_sayisi} karakter, ${saved.sahne_sayisi} mekân dilimi ve ${Object.keys(saved.dosyalar).length} dosya kaydı eşleşiyor.`).waitFor();
           await delivery.getByText(`--dogrula PROJE --teslim-onayi ${sha(studio.receipt)}`,{ exact:true }).waitFor();
           if(correctionOutput) await inspectCorrectionAuthoring(page,width,editor);
+          if(clueCorrectionOutput) await inspectClueCorrection(page,width,editor);
           if(passageOutput){
             await editor.getByRole("button",{name:"Paket geçidini tasarla",exact:true}).click();
             const check=editor.getByRole("button",{name:"Geçidi incele",exact:true});
@@ -1104,6 +1274,10 @@ try {
   if(correctionOutput) {
     assert.equal(correctionHashes.length,2);
     assert.equal(correctionHashes[0],correctionHashes[1]);
+  }
+  if(clueCorrectionOutput) {
+    assert.equal(clueCorrectionHashes.length,2);
+    assert.equal(clueCorrectionHashes[0],clueCorrectionHashes[1]);
   }
   if(revisionOutput) {
     assert.equal(revisionHashes.length,2);

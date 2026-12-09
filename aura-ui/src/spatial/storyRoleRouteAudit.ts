@@ -1,6 +1,7 @@
 /** Compare an exact previous route with a local native audit; never grant a new route. */
 import { decodeBoundedLocalStoryObject } from "./storyCostumeDraft";
 import { PROJECT_PASSAGE_BOUNDS } from "./storyProjectPassage";
+import { clueText, type CluePoint } from "./storyProjectClueRoute";
 import type { ApprovedRoleReference, RoleStoryReceipt } from "./storyRoleAdoption";
 
 export const ROLE_ROUTE_AUDIT_BYTES=56*1024;
@@ -158,12 +159,19 @@ export async function inspectRoleRouteAudit(file:ArrayBuffer,previousRoute:Array
   }
   const endpoints=edges.flatMap(edge=>[edge.departure,edge.arrival]);
   const actorsExpected:{scene:string,name:string,id:string}[]=[];
+  const priorClues:CluePoint[]=[];
   const recallsExpected:{scene:string,reference:string}[]=[];
   if(route.version>=3) {
     for(const entry of list(route.root.ipuclari,1,7,"Önceki gözlem mekânları")) {
       if(!entry||typeof entry!=="object"||Array.isArray(entry))throw Error("Önceki gözlem kaydı geçersiz.");
       const block=entry as Row;
       const location=scene(block.paket,block.mekan);
+      if(route.version===3) {
+        const original=row(block,["paket","mekan","ad","metin","x_cm","derinlik_cm","karakter"],"Önceki ipucu");
+        const point=readPoint({paket:original.paket,mekan:original.mekan,ad:original.ad,x_cm:original.x_cm,derinlik_cm:original.derinlik_cm});
+        priorClues.push({paket:point.packet as number,mekan:point.room,ad:point.name,x_cm:point.x,derinlik_cm:point.depth,
+          metin:clueText(original.metin,220,"Önceki ipucu"),karakter:original.karakter===null?null:body(original.karakter,old,point.room).id});
+      }
       const points=route.version===3?[block]:list(block.gozlemler,1,3,"Önceki yerel gözlemler");
       for(const value of points) {
         if(!value||typeof value!=="object"||Array.isArray(value))throw Error("Önceki gözlem kaydı geçersiz.");
@@ -197,6 +205,6 @@ export async function inspectRoleRouteAudit(file:ArrayBuffer,previousRoute:Array
   });
   return {digest:expectedSha,routeSha:item.rota_sha256 as string,version:route.version,before,after,edges,
     player:{id:actor.id,name:actor.name,oldScene:start.scene,newScene:next,stayed:player.ilk_dilimde as boolean,
-      inArrival:player.varista_yinelenir as boolean},observations,recalls};
+      inArrival:player.varista_yinelenir as boolean},observations,recalls,priorClues};
 }
 export type RoleRouteAudit=Awaited<ReturnType<typeof inspectRoleRouteAudit>>;
