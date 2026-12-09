@@ -8,7 +8,8 @@ import {
 
 export const ROSTER_NAME="aura-portre-isleri.json";
 export const ROSTER_STORY_NAME="oyku.json";
-const MANIFEST_LIMIT=70_000, STATUS_LIMIT=32_000, ROLE_LIMIT=25;
+export const ROSTER_PROFILE="yerel-portre-isleri-1", ROSTER_ROLE_LIMIT=25;
+const MANIFEST_LIMIT=70_000, STATUS_LIMIT=32_000;
 const hashPattern=/^[a-f0-9]{64}(?![\s\S])/u;
 const wire=new TextEncoder();
 const manifestFields=[
@@ -47,7 +48,7 @@ function exact<T extends string>(input:unknown,keys:readonly T[]):Record<T,unkno
     ||!keys.every(key=>Object.hasOwn(input,key)))throw Error("Dosyada eksik, ek veya tanınmayan alan var.");
   return input as Record<T,unknown>;
 }
-function choice(data:unknown):PortraitProductionChoice {
+export function exactRosterChoice(data:unknown):PortraitProductionChoice {
   if(!Array.isArray(data)||data.length>PORTRAIT_PRODUCTION_OPTIONS.length)throw Error("Üretim ayrıntıları geçersiz.");
   const found=PORTRAIT_PRODUCTION_OPTIONS.filter(value=>data.includes(value));
   if(found.length!==data.length||!found.every((value,index)=>value===data[index])) {
@@ -59,14 +60,14 @@ function cleanId(value:unknown) {
   if(typeof value!=="string"||!validPortraitOutputName(value))throw Error("Karakter, mekân veya çıktı kısa adı geçersiz.");
   return value;
 }
-function digestBytes(bytes:ArrayBuffer):Promise<string> {
+export function digestBytes(bytes:ArrayBuffer):Promise<string> {
   if(!globalThis.crypto?.subtle)throw Error("Dosya izlerini güvenli yerel AURA oturumunda hesapla.");
   return crypto.subtle.digest("SHA-256",bytes).then(value=>[...new Uint8Array(value)].map(i=>i.toString(16).padStart(2,"0")).join(""));
 }
-function stopIfStale(signal:AbortSignal) {
+export function stopIfStale(signal:AbortSignal) {
   if(signal.aborted)throw Error("Bu yerel dosya seçimi bırakıldı.");
 }
-async function localBytes(file:File,max:number,signal:AbortSignal,name?:string) {
+export async function localBytes(file:File,max:number,signal:AbortSignal,name?:string) {
   stopIfStale(signal);
   if(name&&file.name!==name)throw Error("Yerel dosyayı beklenen özgün adıyla seç: "+name);
   if(!Number.isSafeInteger(file.size)||file.size<1||file.size>max)throw Error("Yerel dosya boş veya boyut sınırını aşıyor.");
@@ -104,6 +105,26 @@ function sortedJson(value:unknown,decimalHeight:boolean):string {
   return JSON.stringify(value);
 }
 
+
+// Project from the untouched source bytes: display normalization never changes
+// what the native Gateway hashes or what the review package gives the CLI.
+export function readRosterStory(source:ArrayBuffer) {
+  const validatedStory=readStoryCast(source);
+  const storyRow=exact(decodeBoundedLocalStoryObject(source,STORY_LIMIT),["title","premise","characters","locations"]);
+  const actors=storyRow.characters as Row[], rooms=storyRow.locations as Row[];
+  const heights=decimalHeights(source);
+  const byActor=new Map(validatedStory.characters.map(actor=>[actor.id,actor]));
+
+  async function project(actor:string,room:string) {
+    const actorIndex=actors.findIndex(a=>a.id===actor);
+    const rawActor=actors[actorIndex], rawRoom=rooms.find(r=>r.id===room);
+    if(!rawActor||!rawRoom||rawActor.location!==room)throw Error("İşin öykü görünümü hesaplanamadı.");
+    const single={...storyRow,characters:[rawActor],locations:[rawRoom]};
+    return digestBytes(wire.encode(sortedJson(single,heights[actorIndex])).buffer);
+  }
+  return {story:validatedStory,byActor,project};
+}
+
 export async function inspectRoster(
   document:File, approval:string, story:File, signal:AbortSignal,
 ):Promise<Readonly<{roster:ReviewedRoster; prepare:(role:string,portrait:File,signal:AbortSignal)=>Promise<PortraitProductionSelection>}>> {
@@ -113,7 +134,7 @@ export async function inspectRoster(
   stopIfStale(signal);
   if(observed!==pin)throw Error("İş sırası dosyası beklenen izle eşleşmedi.");
   const row=exact(decodeBoundedLocalStoryObject(marker,MANIFEST_LIMIT),manifestFields);
-  if(row.surum!==1||row.profil!=="yerel-portre-isleri-1"||(row.asama!=="taslak"&&row.asama!=="kalan")) {
+  if(row.surum!==1||row.profil!==ROSTER_PROFILE||(row.asama!=="taslak"&&row.asama!=="kalan")) {
     throw Error("Yerel iş sırası türü veya sürümü desteklenmiyor.");
   }
   const storyDigest=digest(row.oyku_sha256);
@@ -124,16 +145,12 @@ export async function inspectRoster(
   if((kind==="taslak"&&(row.kaynak_taslak_sha256!==null||row.teslim_secimi_sha256!==null))||original===pin) {
     throw Error("Başlangıç ve kalan iş sırası kaynakları birbirine karışmış.");
   }
-  if(!Array.isArray(row.isler)||row.isler.length<1||row.isler.length>ROLE_LIMIT)throw Error("Bu pakette 1–25 özgün iş olmalı.");
+  if(!Array.isArray(row.isler)||row.isler.length<1||row.isler.length>ROSTER_ROLE_LIMIT)throw Error("Bu pakette 1–25 özgün iş olmalı.");
 
   const source=await localBytes(story,STORY_LIMIT,signal,ROSTER_STORY_NAME);
   if(await digestBytes(source)!==storyDigest)throw Error("Öykü dosyası bu iş sırasının tam iziyle eşleşmedi.");
   stopIfStale(signal);
-  const validatedStory=readStoryCast(source);
-  const storyRow=exact(decodeBoundedLocalStoryObject(source,STORY_LIMIT),["title","premise","characters","locations"]);
-  const actors=storyRow.characters as Row[], rooms=storyRow.locations as Row[];
-  const heights=decimalHeights(source);
-  const byActor=new Map(validatedStory.characters.map(actor=>[actor.id,actor]));
+  const {story:validatedStory,byActor,project}=readRosterStory(source);
   const usedJobs=new Set<string>(), usedActors=new Set<string>();
   const roles=await Promise.all(row.isler.map(async raw=>{
     const item=exact(raw,roleFields);
@@ -145,12 +162,8 @@ export async function inspectRoster(
     const filename="portre-"+actor+".json";
     if(item.portre_dosyasi!==filename)throw Error("Bu iş yalnız karakterin özgün portre dosyasını içerebilir.");
     const portrait=digest(item.portre_sha256), projection=digest(item.izdusus_sha256);
-    const options=choice(item.secenekler);
-    const actorIndex=actors.findIndex(a=>a.id===actor);
-    const rawActor=actors[actorIndex], rawRoom=rooms.find(r=>r.id===room);
-    if(!rawActor||!rawRoom)throw Error("İşin öykü görünümü hesaplanamadı.");
-    const single={...storyRow,characters:[rawActor],locations:[rawRoom]};
-    if(await digestBytes(wire.encode(sortedJson(single,heights[actorIndex])).buffer)!==projection) {
+    const options=exactRosterChoice(item.secenekler);
+    if(await project(actor,room)!==projection) {
       throw Error("Tek karakter ve mekânın öykü görünümü iş sırasıyla eşleşmedi.");
     }
     return Object.freeze({actor,name:person.name,room,job,filename,portrait,projection,options});
@@ -194,7 +207,7 @@ export async function inspectRosterReport(
     const candidate=entry[index] as Row|null;
     const completion=candidate?.durum==="dosyalar_eslesti";
     const item=exact(candidate,completion?[...statusFields,...completedFields]:statusFields);
-    const options=choice(item.secenekler);
+    const options=exactRosterChoice(item.secenekler);
     if(item.karakter!==wanted.actor||item.cikti_adi!==wanted.job||options.length!==wanted.options.length||
       !options.every((value,ix)=>value===wanted.options[ix]))throw Error("Teslim raporunda farklı karakter, çıktı veya ayrıntı var.");
     if(item.durum==="teslim_secilmedi")return Object.freeze({actor:wanted.actor,state:"teslim_secilmedi" as const});

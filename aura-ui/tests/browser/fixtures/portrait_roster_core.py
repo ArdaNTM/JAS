@@ -27,6 +27,7 @@ async def run():
     app.state.http_bearer_token = token
     app.state.kernel.state = "running"
     source, authored, work = sources(ROLES[:2])
+    (root / "original-portreler.json").write_bytes(authored)
     raw = encode(work)
     draft = compile_draft(source, authored, raw, sha(raw))
     write_draft(draft, root / "draft")

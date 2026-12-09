@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T20:53:44.671013+00:00",
-  "git_commit": "17c674e38164ffcf9cb07e25ac0b6d1b17efe50c",
+  "generated_at": "2026-12-09T21:11:59.554454+00:00",
+  "git_commit": "438934fb8e29252938b347a352664ca51782f670",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:523a2002270a72c3d30984f4ad259a3fa754a931f8b57b494b38be5e498e23b9",
-  "file_count": 1179,
+  "release_digest": "sha256:cbe3563d6f33e81a696ba90e08b4c0c25c37a0bcafa3c9edfc30a9a965138c5b",
+  "file_count": 1183,
   "files": [
     {
       "path": ".gitattributes",
@@ -114,7 +114,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-story-portrait-roster.mjs",
-      "sha256": "04f397729ac853fd2880835678342ed29c1a6d216456923c8b89428da3236a96"
+      "sha256": "1131ec0dc37996c3b51a3ef1a8376e29bc443f19d2819a29fa8bc1bbc6fc0c56"
     },
     {
       "path": "aura-ui/scripts/verify-story-project-packages.mjs",
@@ -926,7 +926,7 @@
     },
     {
       "path": "aura-ui/src/components/localStoryPortraitAuthoring.css",
-      "sha256": "ea86b45a3d7b9b8a34b019fc252e65cbcfee19b9c66e2e31d10ce4d4410f1123"
+      "sha256": "45becd3f16d80bb220172702d5dee1b05f6161089e6776f23259c76178ea72bd"
     },
     {
       "path": "aura-ui/src/components/LocalStoryPortraitAuthoring.tsx",
@@ -986,7 +986,11 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryPortraitRoster.tsx",
-      "sha256": "10d6a114797e57c21d8a48215b020e5f13805954c96759408a0aca66232bb790"
+      "sha256": "bf4e839ee6cad50ed63b601bd6072d36aef4f0b67b625b32408dbccfb81881c6"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryPortraitRosterAuthoring.tsx",
+      "sha256": "7cceaa267c4173b70cf5dccb76b386d64e65861a462b1c94af2d7f39da766eea"
     },
     {
       "path": "aura-ui/src/components/localStoryPortraitSheetReview.css",
@@ -1786,7 +1790,15 @@
     },
     {
       "path": "aura-ui/src/spatial/storyPortraitRoster.ts",
-      "sha256": "b43aa30c49d9759d293694b18d8995736fe778e6130ef47b408cc8038116bf68"
+      "sha256": "51f9acf18a7f43033a61b8a1112465634931c9a6160b8777a21901eefaa815a5"
+    },
+    {
+      "path": "aura-ui/src/spatial/storyPortraitRosterArchive.ts",
+      "sha256": "12c9cca64759624b2d90f478d9d06d192e3d404df58a34ed194e518bf9f8eeac"
+    },
+    {
+      "path": "aura-ui/src/spatial/storyPortraitRosterAuthoring.ts",
+      "sha256": "4402f24414610c6724c8d44f3b0710cf763a085de4f7fb1575cff4b30bc144a6"
     },
     {
       "path": "aura-ui/src/spatial/storyPortraitSilhouette.ts",
@@ -2110,7 +2122,7 @@
     },
     {
       "path": "aura-ui/tests/browser/fixtures/portrait_roster_core.py",
-      "sha256": "f3af79fe8835495f2008d9bea4090a6a312d6f95a2cf2b22264361a94ede6f2d"
+      "sha256": "62c7c9b74dc6a0c6b3130fa5bacfaee1cd32f9c39c07c9467eb8a3ca2cb6548d"
     },
     {
       "path": "aura-ui/tests/browser/verified-piper-foreground-cockpit.mjs",
@@ -2123,6 +2135,10 @@
     {
       "path": "aura-ui/tests/story-ledger-decor.test.mjs",
       "sha256": "f918e2b2cdf6362f3af710733dab267648c134314d1d41e18e80e55635db717c"
+    },
+    {
+      "path": "aura-ui/tests/story-portrait-roster-authoring.test.mjs",
+      "sha256": "739418bbfc5d1fc5ae130081df3f72406a320e0e96be5232561e27a7a04f2686"
     },
     {
       "path": "aura-ui/tests/story-portrait-roster.test.mjs",
@@ -2306,7 +2322,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "cb6551a7a946cbb230bf51db7f2ca1a20acbc36904d785a0eabb0d7f87301b2e"
+      "sha256": "f550a9ce8b6e635bd7399f4af52dbcd65e76e8ed73919f4146069edd025d606f"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
