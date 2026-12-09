@@ -9,6 +9,8 @@ const browser = await chromium.launch({
   args: runtime?.args.filter(arg => !restricted.has(arg.split("=")[0])) ?? ["--no-sandbox", "--disable-dev-shm-usage", "--mute-audio"],
 });
 
+const enlarged = process.argv.includes("--large-label") || process.argv.includes("--baseline-large-label");
+const baselineLabel = process.argv.includes("--baseline-large-label");
 try {
   const cases = [
     { width:390, height:300, forced:false, compact:true, failedContract:false },
@@ -16,6 +18,7 @@ try {
     { width:390, height:760, forced:false, compact:false, failedContract:false },
     { width:1280, height:800, forced:false, compact:false, failedContract:false },
   ];
+  if (enlarged) cases.splice(1,0,{ width:390, height:300, forced:true, compact:true, failedContract:false });
   for (const { width,height,forced,compact,failedContract } of cases) {
     const page = await browser.newPage({ viewport:{ width,height }, hasTouch:width < 600 });
     const violations = [];
@@ -39,6 +42,10 @@ try {
           ? route.fulfill({ status:503,json:{} }) : route.fulfill({ json:{} });
         return route.fulfill({ status:503,json:{} });
       });
+      if (enlarged) {
+        const cdp=await page.context().newCDPSession(page);
+        await cdp.send("Page.setFontSizes",{fontSizes:{standard:32,fixed:32}});
+      }
       await page.goto(origin.href, { waitUntil:"domcontentloaded" });
       const mode=page.locator(failedContract?'.astral-core[data-presence="error"]':'.astral-core[data-presence="idle"]');
       await mode.waitFor();
@@ -55,12 +62,28 @@ try {
         return { top:rect.top,bottom:rect.bottom,height:rect.height,hit:node.contains(hit),inside:rect.left>=x&&rect.right<=r&&rect.top>=y&&rect.bottom<=b };
       });
       assert.equal(await panel.isVisible(),false);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       const before=await geometry(latch);
       const beforeCrest=await geometry(crest);
       if (process.argv.includes("--baseline-only") && compact) {
         assert.equal(before.inside,false,JSON.stringify(before));
         console.log(`STOCK ${width}×${height}: writing latch clipped, y=${before.top}–${before.bottom}`);
         continue;
+      }
+      if (enlarged) {
+        const badge=mode.locator(".crest-label");
+        const bounds=await geometry(badge);
+        const mast=await geometry(page.locator(".astral-top"));
+        assert.ok(await badge.locator(".crest-status-primary").evaluate(node=>parseFloat(getComputedStyle(node).fontSize)>=25),
+          "native font scale really enlarged the status text");
+        if (baselineLabel && width===390 && height===300) {
+          assert.ok(bounds.top<before.bottom&&bounds.bottom>before.top,"stock badge overlaps the tray latch");
+          console.log(`STOCK ${width}×${height}${forced?" forced":""}: actual 200% badge y=${bounds.top}–${bounds.bottom} overlaps tray y=${before.top}–${before.bottom}`);
+          continue;
+        }
+        assert.ok(bounds.inside&&bounds.bottom<=before.top-2,`true state must be readable above the tray: ${JSON.stringify({ bounds,before })}`);
+        assert.ok(beforeCrest.top>=mast.bottom+2,`the active crest target must clear the mast: ${JSON.stringify({ beforeCrest,mast })}`);
+        assert.match(await badge.ariaSnapshot(),failedContract?/status:.*Hata/:/status:.*Hazır/);
       }
       assert.equal(before.inside,true,JSON.stringify(before));
       assert.equal(before.hit,true);
@@ -91,7 +114,7 @@ try {
       assert.deepEqual(await writer.evaluate(node=>[node.selectionStart,node.selectionEnd]),[8,19]);
       assert.equal(await page.locator(".astral-capture-stop").count(),0);
       assert.deepEqual(violations,[]);
-      console.log(`PASS ${width}×${height}: separate first-view crest and writing latch; native activation, focus and unsent link draft preserved`);
+      console.log(`PASS ${width}×${height}${forced?" forced":""}${enlarged?" text 200%":""}: separate first-view crest and writing latch; native activation, focus and unsent link draft preserved`);
     } finally { await page.close(); }
   }
 } finally { await browser.close(); }

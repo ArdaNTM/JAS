@@ -54,6 +54,17 @@ _GREETING_TAIL = "Dün açık bıraktığımız iki konudan önce hangisine dön
 _LIST = "Sırayla iki adımı söyle."
 _LIST_FIRST = "Önce dosyayı aç."
 _LIST_TAIL = "Sonra taslağı incele."
+_DASH_LIST = "İki kısa madde ver."
+_PLUS_LIST = "İki ayrı öneri ver."
+_DOT_LIST = "İş sırasını noktalarla numaralandır."
+_PAREN_LIST = "İş sırasını parantezle numaralandır."
+_ORDERED_LISTS = {
+    _LIST: ("list", "*", "*", _LIST_FIRST, _LIST_TAIL),
+    _DASH_LIST: ("dash-list", "-", "-", "Önce kâğıdı katla.", "Ardından kenarları hizala."),
+    _PLUS_LIST: ("plus-list", "+", "+", "Artı işaretli aracı seç.", "Sonra önizlemeyi aç."),
+    _DOT_LIST: ("dot-list", "1.", "2.", "Birinci parçayı işaretle.", "İkinci parçayı incele."),
+    _PAREN_LIST: ("paren-list", "1)", "2)", "Önce çizgiyi belirle.", "Sonra ölçüyü kaydet."),
+}
 _INLINE_EMPHASIS = "Kaç seçeneğimiz var?"
 _INLINE_EMPHASIS_FIRST = "Bugün iki seçeneğimiz var."
 _INLINE_EMPHASIS_TAIL = "İkisini de kısaca açıklayabilirim."
@@ -62,7 +73,7 @@ _TYPED_FIRST = "Yazılı ilk bölüm."
 _TYPED_LAST = " İkinci bölüm de geldi."
 _STANDALONE_TURNS = {
     _INLINE_EMPHASIS: (_INLINE_EMPHASIS_FIRST, _INLINE_EMPHASIS_TAIL),
-    _LIST: (_LIST_FIRST, _LIST_TAIL),
+    **{prompt: entry[3:] for prompt, entry in _ORDERED_LISTS.items()},
     _UNCERTAINTY: (_UNCERTAINTY_FIRST, _UNCERTAINTY_TAIL),
     _GREETING: (_GREETING_FIRST, _GREETING_TAIL),
 }
@@ -356,8 +367,11 @@ def daemon(evidence: Observation) -> FastAPI:
                 state = evidence.standalone[turn["content"]]
                 # No case has a complete, stable first boundary yet.
                 kind = turn["content"]
-                if kind == _LIST:
-                    parts, boundary, remaining = ("* " + first, "\r", "\n", "*"), " " + tail[0], tail[1:]
+                if kind in _ORDERED_LISTS:
+                    _, marker, peer, _, _ = _ORDERED_LISTS[kind]
+                    raw_item = first if marker == "*" else "**" + first + "**"
+                    parts = (marker + " " + raw_item, "\r", "\n", *peer, " ")
+                    boundary, remaining = tail[0], tail[1:]
                 elif kind == _INLINE_EMPHASIS:
                     evidence.private_delta_entered.set()
                     await asyncio.wait_for(evidence.private_delta_release.wait(), 2)
@@ -432,7 +446,9 @@ class SyntheticRecognition:
         return {"wake_detected": False, "listening": False,
                 "transcript": _FIRST if first < .2 else _NEXT if first < .4
                 else _DRIFT if first < .6 else _RETRY if first < .8 else _PARAGRAPH if first < .91
-                else _UNCERTAINTY if first < .95 else _LIST if first < .953
+                else _UNCERTAINTY if first < .95 else _DASH_LIST if first < .9505
+                else _PLUS_LIST if first < .951 else _DOT_LIST if first < .9515
+                else _PAREN_LIST if first < .952 else _LIST if first < .953
                 else _INLINE_EMPHASIS if first < .954 else _GREETING if first < .96
                 else _REPLAY_SOURCE if first < .965 else _REPLAY_FOLLOW if first < .97
                 else _ATOMIC if first < .98 else _SILENT_TURN if first < .995 else _RECOVERY_TURN if first < 1.01
@@ -719,7 +735,10 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
     @app.post("/api/browser-test/standalone/{selector}/{stage}")
     async def release_standalone(selector: str, stage: str, principal=Depends(authenticated_principal)):
         assert principal == "local_owner"
-        message = {"uncertainty": _UNCERTAINTY, "greeting": _GREETING, "list": _LIST, "inline-emphasis": _INLINE_EMPHASIS}[selector]
+        message = {
+            "uncertainty": _UNCERTAINTY, "greeting": _GREETING, "inline-emphasis": _INLINE_EMPHASIS,
+            **{entry[0]: prompt for prompt, entry in _ORDERED_LISTS.items()},
+        }[selector]
         first, _ = _STANDALONE_TURNS[message]
         state = evidence.standalone[message]
         if stage == "boundary":

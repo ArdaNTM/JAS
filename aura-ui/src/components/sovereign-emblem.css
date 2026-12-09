@@ -359,3 +359,20 @@
   padding:4px;
   min-height:0;
 }
+
+/* A narrow split-view can report landscape without fitting the side rail.
+   Keep the larger-text status in the crest's own vertical lane, not under
+   the independent tray latch. Only the metal face compresses on touch; the
+   crest remains a single target with its usual caption and focus outline. */
+@media (max-width:469px) and (max-height:400px) and (orientation:landscape) {
+  .astral-dashboard[data-quiet-home=true][data-scene-open=false]:not(:has(.astral-top .astral-capture-anchor)) .astral-core:not(.astral-docked) {
+    top:min(52%, calc(100% - var(--crest-stage-status-reserve, 0px)));
+    transition-property:transform,left;
+  }
+}
+@media (max-width:469px) and (max-height:400px) and (orientation:landscape) and (hover:none) {
+  .astral-dashboard[data-quiet-home=true][data-scene-open=false]:not(:has(.astral-top .astral-capture-anchor)) .astral-nucleus {
+    --crest-face-size:clamp(78px, 60cqw, 106px);
+    --crest-caption-clearance:max(27px, calc(.928125rem + 5px));
+  }
+}

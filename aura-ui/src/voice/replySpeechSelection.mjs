@@ -95,21 +95,32 @@ function completedStandaloneParagraph(beginning) {
   return { text: match[2], consumed: match[0].length };
 }
 
-/** Asterisk bullets need a raw structural witness that ordinary prose does not.
- * A complete peer opener disambiguates the first line from lazily wrapped text
- * or unfinished emphasis, without consuming any part of the second item. */
-function completedAsteriskItem(beginning, allowBriefAnswer) {
-  const match = /^(?:[ \t]*\r?\n){0,4}( {0,3})\* {1,3}(\S[^\r\n]{0,299})\r?\n/u.exec(beginning);
+/** A balanced strong list item can speak before the following item finishes.
+ * A same-indent peer witnesses a real list rather than a wrapped line. For
+ * numbered lists require 1→2 with the same delimiter; decimals and stray
+ * ordinals are not authority. Never consume any of the peer. */
+function completedListItem(beginning, allowBriefAnswer) {
+  const match = /^(?:[ \t]*\r?\n){0,4}( {0,3})([*+-]|1[.)]) {1,3}(\S[^\r\n]{0,299})\r?\n/u.exec(beginning);
   if (!match) return null;
+  const [, indent, marker, raw] = match;
   const peer = beginning.slice(match[0].length);
-  if (!peer.startsWith(match[1]) || !/^\* {1,3}[\p{L}\p{N}]/u.test(peer.slice(match[1].length))) return null;
+  const next = marker.length === 2 ? "2" + marker[1] : marker;
+  if (!peer.startsWith(indent + next)) return null;
+  const peerBody = peer.slice(indent.length + next.length);
+  const itemSource = raw.trimEnd();
+  const strong = /^\*\*([^*\r\n]+)\*\*$/u.exec(itemSource);
+  // Keep the existing plain asterisk path. Other plain list forms are
+  // already handled by plain speech selection; don't alter that behavior.
+  if (marker === "*" ? Boolean(strong) : !strong) return null;
+  if (!(strong ? /^ {1,3}(?:\*\*)?[\p{L}\p{N}]/u : /^ {1,3}[\p{L}\p{N}]/u).test(peerBody)) return null;
 
-  const item = match[2].trimEnd();
+  const item = strong?.[1] ?? itemSource;
   // Recognize a single already-complete sentence only. The original spelling
   // (not a cleaned link, markup or abbreviation) must be the spoken copy.
-  if (/["«»“”()]/u.test(item) || /[’']$/u.test(item)) return null;
+  if (item.trim() !== item || /["«»“”()]/u.test(item) || /[’']$/u.test(item)) return null;
   const projected = firstStreamSpeech(item + " ", allowBriefAnswer);
-  if (!projected || projected.text !== item || projected.consumed !== item.length + 1) return null;
+  if (!projected || projected.text !== item || projected.consumed !== item.length + 1
+      || normalizeSpeechText(match[0]) !== item) return null;
   return { text: item, consumed: match[0].length };
 }
 
@@ -146,7 +157,7 @@ function completedInlineEmphasis(beginning, allowBriefAnswer) {
 
 
 function completedStructuredAcousticPrefix(beginning) {
-  return completedStandaloneParagraph(beginning) ?? completedAsteriskItem(beginning, true)
+  return completedStandaloneParagraph(beginning) ?? completedListItem(beginning, true)
     ?? completedInlineEmphasis(beginning, true);
 }
 

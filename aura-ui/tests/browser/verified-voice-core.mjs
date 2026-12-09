@@ -535,6 +535,14 @@ try {
       tail: "Bunu mevcut bağlamdan çıkaramam." },
     { name: "list", sample: .952, request: "Sırayla iki adımı söyle.", first: "Önce dosyayı aç.",
       tail: "Sonra taslağı incele." },
+    { name: "dash-list", sample: .95025, request: "İki kısa madde ver.", first: "Önce kâğıdı katla.",
+      tail: "Ardından kenarları hizala." },
+    { name: "plus-list", sample: .95075, request: "İki ayrı öneri ver.", first: "Artı işaretli aracı seç.",
+      tail: "Sonra önizlemeyi aç." },
+    { name: "dot-list", sample: .95125, request: "İş sırasını noktalarla numaralandır.", first: "Birinci parçayı işaretle.",
+      tail: "İkinci parçayı incele." },
+    { name: "paren-list", sample: .95175, request: "İş sırasını parantezle numaralandır.", first: "Önce çizgiyi belirle.",
+      tail: "Sonra ölçüyü kaydet." },
     { name: "inline-emphasis", sample: .9535, request: "Kaç seçeneğimiz var?", first: "Bugün iki seçeneğimiz var.",
       tail: "İkisini de kısaca açıklayabilirim." },
     { name: "greeting", sample: .955, request: "Bugün selamlaşalım.", first: "Günaydın",
@@ -572,7 +580,7 @@ try {
     }
     assert.equal(await release("boundary"), 200);
     await wait(async () => (await observation()).speech.at(-1) === fixture.first,
-      "a verified standalone answer must reach synthesis before any model tail");
+      `a verified ${fixture.name} answer must reach synthesis before any model tail`);
     await page.waitForFunction(count => window.__voice.sources === count, sourceCount + 1);
     assert.equal((await evidence()).tail_released, false);
     assert.equal(await release("tail"), 200);
@@ -598,9 +606,9 @@ try {
     return current.requests > beforeReplay.requests || current.speech.length > beforeReplay.speech.length;
   }, "addressed polite replay did not reach either local path");
   assert.equal((await observation()).requests, beforeReplay.requests, "polite explicit replay must not call Ollama");
-  await page.waitForFunction(() => window.__voice.sources === 22);
+  await page.waitForFunction(() => window.__voice.sources === 30);
   await page.evaluate(() => window.__voice.outputs.at(-1).onended());
-  await page.waitForFunction(() => window.__voice.sources === 23);
+  await page.waitForFunction(() => window.__voice.sources === 31);
   assert.deepEqual((await observation()).speech.slice(beforeReplay.speech.length), beforeReplay.speech.slice(-2));
   assert.equal((await observation()).requests, beforeReplay.requests);
   assert.deepEqual(requestText, beforeBrowserReplay, "the native replay did not call any assistant endpoint");
@@ -613,7 +621,7 @@ try {
   const diag = await (await page.request.get(new URL("/api/speech/live-diagnostics", origin).href)).json();
   assert.equal(diag.turns.outcomes.disconnected, 4);
   assert.equal(diag.turns.outcomes.model_unverified, 1);
-  assert.equal(diag.turns.model_catalog_check.accepted.samples, 21);
+  assert.equal(diag.turns.model_catalog_check.accepted.samples, 25);
   assert.equal(diag.turns.model_catalog_check.refused.samples, 1);
   assert.ok(!JSON.stringify(diag).includes("yalniz-sentetik"));
   assert.deepEqual(errors, []);
@@ -635,7 +643,7 @@ try {
   keepFixtureQuiet();
   await wait(async () => (await observation()).speech.at(-1) === "Tekrarlayabileceğim tamamlanmış bir sesli yanıt yok.",
     "new session must use the no-completed-answer notice instead of the prior answer");
-  await page.waitForFunction(() => window.__voice.sources === 24);
+  await page.waitForFunction(() => window.__voice.sources === 32);
   assert.equal((await observation()).requests, nextSessionBefore.requests);
   assert.equal((await observation()).speech.length, nextSessionBefore.speech.length + 1);
   assert.notEqual(speechRequests.at(-1).session_id, speechRequests.at(-2).session_id);
@@ -673,7 +681,7 @@ try {
   const accepted = page.getByText("Onaylı model kimliğini yerelde doğrulama", { exact: true });
   const denied = page.getByText("Model kimliği doğrulanamadığında geçen süre", { exact: true });
   await accepted.waitFor();
-  assert.match(await accepted.evaluate(node => node.nextElementSibling.textContent), /21 ölçüm/);
+  assert.match(await accepted.evaluate(node => node.nextElementSibling.textContent), /25 ölçüm/);
   assert.match(await denied.evaluate(node => node.nextElementSibling.textContent), /1 ölçüm/);
   await disclosures.click();
   await accepted.waitFor({ state: "detached" }); // Native details toggle is delivered asynchronously.
