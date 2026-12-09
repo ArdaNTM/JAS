@@ -183,8 +183,16 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
             if face_craft:p=ear_hair_clearance(p,ears)
             ring.append(metre(*p))
         hair_rows.append(ring)
+    fitted=None
+    if face_craft:
+        from character_hair_attachment import PROFILE as HAIR_ATTACHMENT, TAG as HAIR_ATTACHMENT_TAG, Surface, fit_outer_rows
+        actual_skin=Surface(face.data)
+        hair_rows=fit_outer_rows(hair_rows,height,actual_skin)
     hair_obj = make_mesh("Saç · şekillendirilmiş katman", *hair_shell(hair_rows,height), collection, rig, hair, part="hair")
     hair_obj["aura_hair_style"] = cut
+    if face_craft:
+        fitted=(Surface(hair_obj.data),actual_skin)
+        hair_obj[HAIR_ATTACHMENT_TAG]=rig[HAIR_ATTACHMENT_TAG]=HAIR_ATTACHMENT
     if craft:
         root=tuple(hair.diffuse_color)
         tones=[]
@@ -195,11 +203,13 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
             shader.inputs["Metallic"].default_value=0.
             shader.inputs["Roughness"].default_value=rough
             tones.append(sample)
-        for zone,tone,points,faces,count in haircraft(hair_rows,height,craft):
+        for zone,tone,points,faces,count in haircraft(hair_rows,height,craft,fitted=fitted):
             tuft=make_mesh(f"Saç tutamları · {zone} · {tone+1}",points,faces,collection,rig,tones[tone],part="hair-lock")
             tuft["aura_haircraft_zone"]=zone
             tuft["aura_haircraft_tone"]=tone
             tuft["aura_haircraft_count"]=count
+            if face_craft:
+                tuft[HAIR_ATTACHMENT_TAG]=HAIR_ATTACHMENT
         rig["aura_haircraft_texture"]=craft["sac_dokusu"]
         rig["aura_haircraft_part"]=craft["sac_ayrimi"]
         rig["aura_haircraft_volume"]=craft["sac_hacmi"]

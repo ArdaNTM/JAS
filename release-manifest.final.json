@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T03:51:23.118896+00:00",
-  "git_commit": "a26dcb53e50095a9b30ec7028158cf627eab62aa",
+  "generated_at": "2026-12-09T04:15:53.242968+00:00",
+  "git_commit": "f32cc276c7afcb1572a1f2fe2a43d9ea678c3e1a",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:3f587fc24d709c055376baea5da4d7fb123f51dcb338a9af84b8b7e44605e273",
-  "file_count": 1020,
+  "release_digest": "sha256:ef7a2664b7dc16f230e4018b555e3fa335fcf66791bb73f26cb28796181bf105",
+  "file_count": 1021,
   "files": [
     {
       "path": ".gitattributes",
@@ -1873,8 +1873,12 @@
       "sha256": "38162d321afd6ff7903c054e351c93e8609e9c8a8ddcd396c33f3de7174dc57d"
     },
     {
+      "path": "core/scripts/character_hair_attachment.py",
+      "sha256": "13b4684f7d78dd786e4cecf5ded3025ec291681f2ac1e70d11207d9de56edac1"
+    },
+    {
       "path": "core/scripts/character_haircraft_blender.py",
-      "sha256": "f9a765f60e10d0c175fa1b0910b8733a73bd1a8af9708807def9202b0eb8d9e1"
+      "sha256": "785270136b71f79cbdf73b6aea17ed4c9670d5e82e8ee6d74ba4bbf6cff5c93f"
     },
     {
       "path": "core/scripts/character_hands_blender.py",
@@ -1886,7 +1890,7 @@
     },
     {
       "path": "core/scripts/character_portrait_blender.py",
-      "sha256": "3a816c0ab3511809d81f3f45d7cdcb51367b682674584ced05ceda813244d903"
+      "sha256": "c6e0476245b1b7798fa7c75bb0a13f07a06aba108dbcdbb3985ee37906137a30"
     },
     {
       "path": "core/scripts/character_trouser_blender.py",
@@ -1914,7 +1918,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "17bddee9475a17fd41449c53b44a5c16d1b6c9d75e3d6b43c9cf211c334e06d4"
+      "sha256": "6c0e8e952709b6cfc163110e8b9bc912e8b28cfb4fd608a4958128215eb29967"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
