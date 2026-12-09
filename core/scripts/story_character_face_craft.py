@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 import struct
 
+from character_face_detail_blender import NOSE_FIELD, NOSE_PROFILE, nose_region
 from story_character_gaze import require, vec3
 from story_character_lids import morph_points
 
@@ -34,9 +35,10 @@ def color_at(x,y,z,base):
     nose=front*gaussian(x,.010)*gaussian(z+.007,.012)
     chin=front*gaussian(z+.053,.016)
     forehead=front*gaussian(z-.045,.027)
-    offset=(.078*cheek+.044*nose-.019*vault+.033*forehead,
-            -.037*cheek-.021*nose-.027*vault-.017*chin+.026*forehead,
-            -.004*cheek-.010*nose+.013*vault-.009*chin+.015*forehead)
+    recess=front*nose_region(x,z)
+    offset=(.078*cheek+.044*nose-.019*vault+.033*forehead-.037*recess,
+            -.037*cheek-.021*nose-.027*vault-.017*chin+.026*forehead-.028*recess,
+            -.004*cheek-.010*nose+.013*vault-.009*chin+.015*forehead-.016*recess)
     return tuple(max(.015,min(.91,a+b)) for a,b in zip(base[:3],offset,strict=True))+(1.,)
 
 
@@ -83,7 +85,7 @@ def add_face_craft(obj, rig, height, face_origin, skin):
 
 
 def has_face_craft(doc):
-    return any(ATTR in node.get("extras",{}) for node in doc.get("nodes",[])) or any(
+    return any(set((ATTR,NOSE_FIELD)).intersection(node.get("extras",{})) for node in doc.get("nodes",[])) or any(
         name in TARGETS for mesh in doc.get("meshes",[]) for name in mesh.get("extras",{}).get("targetNames",[]))
 
 
@@ -117,6 +119,27 @@ def embedded_colors(doc,data,index,count):
     return values
 
 
+def nose_samples(points):
+    """Portable front-depth measurements of the same lower-nose ring."""
+    min_z,max_z=min(p[1] for p in points),max(p[1] for p in points)
+    height=(max_z-min_z)/.149
+    # The outer cap defines height reliably even if the body rig is regrouped.
+    z=min_z+height*(.073-.0205)
+    ring=[(x/height,depth/height) for x,vertical,depth in points
+          if abs(vertical-z)<.00015*height and depth/height>.023 and abs(x)/height<.028]
+    result=[]
+    for sign in (-1,1):
+        region=[(sign*x,depth) for x,depth in ring if sign*x>=-.00001]
+        values=[]
+        for target in (0.,.0089,.0159):
+            nearest=min(region,key=lambda p:abs(p[0]-target),default=None)
+            require(nearest is not None and abs(nearest[0]-target)<=.0046,
+                    "Burun ucu, girintisi veya kanat kesiti eksik.")
+            values.append(nearest[1])
+        result.append(tuple(values))
+    return result
+
+
 def inspect_face_craft(doc,data,nodes,rig,declared):
     part=[node for node in nodes if node.get("extras",{}).get(ATTR) is not None and node.get("mesh") is not None]
     tags=[node.get("extras",{}).get(ATTR) for node in nodes if ATTR in node.get("extras",{})]
@@ -148,6 +171,15 @@ def inspect_face_craft(doc,data,nodes,rig,declared):
     require(all(math.isfinite(v) for p in points for v in p) and .11<=head_height<=.37,
             "Yüz ölçüsü sonlu ve yerel karakter ölçüleri içinde olmalı.")
     scale=head_height/.22946
+    noses=[node for node in nodes if NOSE_FIELD in node.get("extras",{})]
+    if noses:
+        require(noses==[selected] and selected["extras"][NOSE_FIELD]==NOSE_PROFILE and count>=1000,
+                "Burun ayrıntısı yalnız sıklaştırılmış seçili yüz ağına bağlı olmalı.")
+        samples=nose_samples(points)
+        require(all(center-hollow>.007 and wing-hollow>.001 for center,hollow,wing in samples),
+                "İki burun girintisi gerçek yerel profil geometrisinde korunmadı.")
+        require(max(abs(l-r) for l,r in zip(samples[0],samples[1],strict=True))<.00015,
+                "Burun kesitlerinin sağ/sol dengesi korunmadı.")
     colors=embedded_colors(doc,data,attributes.get("COLOR_0"),count)
     require(len(set(tuple(round(v,3) for v in c) for c in colors))>=30 and
             max(c[0] for c in colors)-min(c[0] for c in colors)>.035,

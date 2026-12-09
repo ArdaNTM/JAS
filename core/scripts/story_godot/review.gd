@@ -38,6 +38,7 @@ var current_cut := ""
 var focus := Vector3.ZERO
 var radius := 8.0
 var yaw := -0.5
+var portrait_rise := .11
 var active_room: Node3D
 var status := Label.new()
 var picker := OptionButton.new()
@@ -207,6 +208,7 @@ func controls():
     layout.add_child(quest)
     quest.configure(self,data.get("quest_route",{}))
     portrait.close_up_changed.connect(frame_portrait)
+    portrait.studio_frame_requested.connect(studio_portrait_frame)
 
 func make_button(row: HBoxContainer, text: String, on_press: Callable) -> Button:
     var button := Button.new()
@@ -370,6 +372,7 @@ func select_cast(index: int):
         status.text = "%s · Karakteri düzenlemek için kendi Godot sahnesini aç." % cast_picker.get_item_text(index)
 
 func frame_portrait(enabled: bool) -> void:
+    portrait_rise=.11
     if active_room==null:
         return
     var actor: Node3D=cast_nodes.get(focused_character,active_room)
@@ -385,6 +388,30 @@ func frame_portrait(enabled: bool) -> void:
         focus=envelope.get_center() if envelope.has_volume() else actor.global_position
         radius=maxf(1.8,envelope.size.length()*1.27)
         yaw=-.48
+    aim_camera()
+
+func studio_portrait_frame(heading: float, incline: float, framing: String) -> void:
+    if (active_room==null or not portrait.close_up or focused_character.is_empty()
+        or not is_finite(heading) or not is_finite(incline)):
+        return
+    var pose_actor: Node3D=cast_nodes.get(focused_character)
+    if not is_instance_valid(pose_actor):
+        return
+    var face_bounds: AABB=portrait.frame_box()
+    if not face_bounds.has_volume():
+        return
+    var forward:=pose_actor.global_basis.z
+    if not forward.is_finite() or Vector2(forward.x,forward.z).length() < .0001:
+        return
+    var head_on:=atan2(forward.x,forward.z)
+    yaw=head_on+deg_to_rad(clampf(heading,-80.,80.))
+    portrait_rise=tan(deg_to_rad(clampf(incline,-12.,20.)))
+    var focal_point:=face_bounds.get_center()
+    var eye_line:=framing=="goz"
+    focus=focal_point + Vector3(0.,face_bounds.size.y*(.19 if eye_line else .04),0.)
+    # Full-face framing keeps the target on screen; the close eye crop remains
+    # within the same selected actor and the ordinary camera operator range.
+    radius=clampf(face_bounds.size.length()*(1.12 if eye_line else 1.62),.26,.68)
     aim_camera()
 
 func show_staged_view() -> void:
@@ -496,7 +523,7 @@ func aim_camera():
         close_cuts()
     camera.fov=43.0
     radius = clampf(radius, .26 if portrait.close_up else 1.4, 125.0)
-    var rise:=.11 if portrait.close_up else .54
+    var rise:=portrait_rise if portrait.close_up else .54
     var offset := Vector3(sin(yaw) * radius, radius * rise, cos(yaw) * radius)
     camera.look_at_from_position(focus + offset, focus)
 

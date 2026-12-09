@@ -83,7 +83,8 @@ def portrait_traits(asset_id):
 def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None, recipe_sha=None, dialogue=False, iris_craft=False, eye_gaze=False, brow_expression=False, lid_expression=False, face_craft=False):
     from create_deformable_character_blender import material
 
-    from character_face_detail_blender import Details, fitted_front, hair_shell, linked_neck
+    from character_face_detail_blender import (Details, fitted_front, hair_shell, linked_neck,
+        NOSE_FIELD, NOSE_PROFILE, nose_delta, nose_rings)
     if recipe:
         from story_portrait_plan import FACES, HAIR, linear
         profile=FACES[recipe["yuz"]]
@@ -118,7 +119,7 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
         return (x*height, y*height, (z+z0)*height)
 
     rows = []
-    for z, rx, ry in HEAD_RINGS:
+    for z, rx, ry in (nose_rings(HEAD_RINGS) if face_craft else HEAD_RINGS):
         lower = gauss(z+.055, .026)
         row = []
         for t in angles:
@@ -129,6 +130,8 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
             eye = gauss(abs(x)-eye_spacing, .017) * gauss(z-.009, .013) * front**4
             nose = gauss(x, .014) * gauss(z+.004, .022) * front**7
             y += -cheeks*cheek + .006*eye - (.025 + .006 * bridge_trait)*nose
+            if face_craft:
+                y+=nose_delta(x,z,front,bridge_trait)
             row.append(metre(x, y, z))
         rows.append(row)
     points, faces = loft(rows)
@@ -145,6 +148,7 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
     if face_craft:
         from story_character_face_craft import add_face_craft
         add_face_craft(face,rig,height,z0,skin)
+        face[NOSE_FIELD]=NOSE_PROFILE
 
     # Hair starts with a swept forehead/back hairline, then closed upper loft rings.
     craft=recipe if recipe and "sac_dokusu" in recipe else None
