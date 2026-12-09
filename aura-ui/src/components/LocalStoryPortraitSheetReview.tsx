@@ -1,9 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   comparePortraitSheetEditions, inspectPortraitSharedCalibration, inspectPortraitSheet, inspectPortraitSheetPng, SHEET_MANIFEST, SHEET_PAIR_MANIFEST,
-  type PortraitSheetEditionPair,
+  type CalibrationProof, type PortraitSheetEditionPair,
   type PortraitSheetView, type PortraitSheetViewId, type ReadOnlyPortraitSheet,
 } from "../spatial/storyPortraitReviewSheets";
+import {
+  centerPortraitDetail, DETAIL_STOPS, FULL_PORTRAIT_DETAIL, pointPortraitDetail, projectPortraitDetail,
+  stepPortraitDetail, zoomPortraitDetail, type DetailDirection,
+} from "../spatial/storyPortraitDetail";
+import {
+  inspectPortraitSilhouettePng, inspectPortraitSilhouetteReport, PORTRAIT_SILHOUETTE_MANIFEST, SILHOUETTE_LEGEND,
+  type PortraitSilhouettePart, type PortraitSilhouetteReport,
+} from "../spatial/storyPortraitSilhouette";
 import "./localStoryPortraitSheetReview.css";
 
 type StoryScope = Readonly<{ source: ArrayBuffer; actor: string }>;
@@ -140,10 +148,11 @@ function PortraitSheetEditions(scope: StoryScope) {
 
 function PortraitSheetEditionAngle({ pair }: { pair: PortraitSheetEditionPair }) {
   const [angle, setAngle] = useState<PortraitSheetViewId>("on");
+  const [calibration,setCalibration] = useState<CalibrationProof|null>(null);
   const frame = pair.angles.find(item => item.id === angle)!;
   return <section className="story-portrait-sheet-edition-proof" aria-label="Aynı açıda önce ve sonra">
     <p role="status">İki farklı üretim aynı öykü ve karakter için doğrulandı.</p>
-    <PortraitCalibrationPicker pair={pair} />
+    <PortraitCalibrationPicker pair={pair} onProof={setCalibration} />
     <label>Ortak karşılaştırma açısı
       <select aria-label="Ortak karşılaştırma açısı" value={angle} onChange={event => {
         const picked = pair.angles.find(item => item.id === event.currentTarget.value);
@@ -152,13 +161,17 @@ function PortraitSheetEditionAngle({ pair }: { pair: PortraitSheetEditionPair })
         {pair.angles.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
       </select>
     </label>
+    {calibration && <PortraitSilhouettePicker key={calibration.manifestSha256} pair={pair}
+      calibration={calibration} angle={angle}/>}
     <p>İki tarafta seçili açı aynıdır. Dosya adları eşit olsa da her PNG yalnız kendi tesliminin iziyle denetlenir. Açı değişirse iki eski kare kaldırılır.</p>
     <PortraitEditionFrame key={frame.id} frame={frame} before={pair.before} after={pair.after} />
     <p>Karşılaştırma dosya eşleşmesini gösterir; portre kalitesini veya motorun çalıştığını onaylamaz.</p>
   </section>;
 }
 
-function PortraitCalibrationPicker({ pair }: { pair: PortraitSheetEditionPair }) {
+function PortraitCalibrationPicker({ pair, onProof }: {
+  pair: PortraitSheetEditionPair; onProof: (proof: CalibrationProof|null) => void;
+}) {
   const [file,setFile] = useState<File|null>(null);
   const [expected,setExpected] = useState("");
   const [checked,setChecked] = useState(false);
@@ -168,6 +181,7 @@ function PortraitCalibrationPicker({ pair }: { pair: PortraitSheetEditionPair })
 
   function invalidate() {
     generation.current++;
+    onProof(null);
     setChecked(false);
     setError("");
     setBusy(false);
@@ -180,8 +194,11 @@ function PortraitCalibrationPicker({ pair }: { pair: PortraitSheetEditionPair })
     const ticket=generation.current;
     setBusy(true);
     try {
-      await inspectPortraitSharedCalibration(file,expected,pair);
-      if (ticket===generation.current) setChecked(true);
+      const proof=await inspectPortraitSharedCalibration(file,expected,pair);
+      if (ticket===generation.current) {
+        setChecked(true);
+        onProof(proof);
+      }
     } catch (reason) {
       if (ticket===generation.current) setError(reason instanceof Error ? reason.message : "Ortak kadraj makbuzu okunamadı.");
     } finally { if (ticket===generation.current) setBusy(false); }
@@ -210,6 +227,97 @@ function PortraitCalibrationPicker({ pair }: { pair: PortraitSheetEditionPair })
         onClick={() => void review()}>Ortak kadraj izini denetle</button>
       {busy && <p role="status">Ortak kadraj izleri karşılaştırılıyor…</p>}
       {error && <p role="alert">{error}</p>}
+    </details>
+  </section>;
+}
+
+function PortraitSilhouettePicker({ pair, calibration, angle }: {
+  pair: PortraitSheetEditionPair; calibration: CalibrationProof; angle: PortraitSheetViewId;
+}) {
+  const [opened,setOpened]=useState(false);
+  const [file,setFile]=useState<File|null>(null);
+  const [expected,setExpected]=useState("");
+  const [proof,setProof]=useState<PortraitSilhouetteReport|null>(null);
+  const [error,setError]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [part,setPart]=useState<PortraitSilhouettePart>("bas");
+  const generation=useRef(0);
+
+  function invalidate() {
+    generation.current++;
+    setProof(null);
+    setError("");
+    setBusy(false);
+  }
+  useEffect(() => () => { generation.current++; }, []);
+
+  async function review() {
+    if (!file) return;
+    invalidate();
+    const ticket=generation.current;
+    setBusy(true);
+    try {
+      const match=await inspectPortraitSilhouetteReport(file,expected,pair,calibration);
+      if (ticket===generation.current) setProof(match);
+    } catch (reason) {
+      if (ticket===generation.current) setError(reason instanceof Error ? reason.message : "Silüet raporu okunamadı.");
+    } finally { if (ticket===generation.current) setBusy(false); }
+  }
+
+  const view=proof?.views.find(entry=>entry.id===angle);
+  const region=view?.[part];
+  const countText=(count: number)=>cropNumber.format(count);
+
+  return <section className="story-portrait-calibration story-portrait-silhouette" aria-label="Ortak kadrajda silüet farkı">
+    {proof && <p role="status">Silüet raporu ortak kadraj ve iki üretimle eşleşiyor.</p>}
+    <details open={opened} onToggle={event=>setOpened(event.currentTarget.open)}>
+      <summary>Silüet farkı raporunu aç (isteğe bağlı)</summary>
+      <p>Önce ve sonra baş veya yüz ağının kapladığı alanı karşılaştır. Bu yerel PNG maskesi malzemeyi, ışığı veya gizlenen yüzeyleri ölçmez.</p>
+      <p>Yerel aracın verdiği <code>{PORTRAIT_SILHOUETTE_MANIFEST}</code> dosyasını seç. Kaydettiğin silüet raporu izini ayrı gir.</p>
+      <label className="aura-stage-field">Yerel silüet raporu
+        <input type="file" accept=".json,application/json" aria-label="Yerel silüet raporu"
+          onChange={event=>{
+            invalidate();
+            setFile(event.currentTarget.files?.[0]??null);
+            event.currentTarget.value="";
+          }}/>
+      </label>
+      {file&&<p className="story-portrait-sheet-file">{file.name}</p>}
+      <label className="aura-stage-field">Silüet raporu için kayıtlı iz
+        <input type="text" maxLength={70} value={expected} autoComplete="off" spellCheck={false}
+          onChange={event=>{invalidate();setExpected(event.currentTarget.value);}} />
+      </label>
+      <button className="astral-pill" type="button" disabled={!file||!expected.trim()||busy}
+        onClick={()=>void review()}>Silüet raporu izini denetle</button>
+      {busy&&<p role="status">Silüet raporu dosya izleri karşılaştırılıyor…</p>}
+      {error&&<p role="alert">{error}</p>}
+      {opened&&region&&<section aria-label="Seçili açının silüet farkı" className="story-portrait-silhouette-measurement">
+        <h6>{region.artifact.label}</h6>
+        <label>Silüet ölçüm bölgesi
+          <select aria-label="Silüet ölçüm bölgesi" value={part} onChange={event=>{
+            const value=event.currentTarget.value;
+            if(value==="bas"||value==="yuz")setPart(value);
+          }}>
+            <option value="bas">Baş: yüz ve çevresindeki ağlar</option>
+            <option value="yuz">Yüz ağı: saçla örtülse de ayrı ölçüm</option>
+          </select>
+        </label>
+        <dl className="story-portrait-silhouette-counts">
+          {SILHOUETTE_LEGEND.map(([id,label,color])=><div key={id}>
+            <dt><span aria-hidden="true" style={{backgroundColor:color}} />{label}</dt>
+            <dd>{countText(region[id])} piksel</dd>
+          </div>)}
+        </dl>
+        <details>
+          <summary>Piksel sınır kutuları</summary>
+          <p>320 × 320 karenin sol üstünden ölçülür. Sıra: sol, üst, sağ, alt.</p>
+          <dl><dt>Önce</dt><dd><code>{region.before.join(", ")}</code></dd>
+            <dt>Sonra</dt><dd><code>{region.after.join(", ")}</code></dd></dl>
+        </details>
+        <p>Maske eklenirse dosya izi, renk sınıfları, piksel sayısı ve sınırlar denetlenir. AURA karakter ağını yeniden çizmez.</p>
+        <SheetPng key={angle+part} name="Silüet farkı" view={region.artifact}
+          verify={file=>inspectPortraitSilhouettePng(file,region)} />
+      </section>}
     </details>
   </section>;
 }
@@ -263,24 +371,28 @@ function PortraitEditionFrame({ frame, before, after }: {
 const wipeStops = [0, 25, 50, 75, 100] as const;
 type WipeStop = typeof wipeStops[number];
 
+const cropKeys: Readonly<Record<string, DetailDirection>> = {
+  ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down",
+};
+const cropButtons = [
+  ["left","Sola"],["right","Sağa"],["up","Yukarı"],["down","Aşağı"],
+] as const;
+const cropNumber = new Intl.NumberFormat("tr-TR",{maximumFractionDigits:1});
+
 function PortraitWipe({ beforeUrl, afterUrl, label }: { beforeUrl: string; afterUrl: string; label: string }) {
   const [percent, setPercent] = useState<WipeStop>(50);
+  const [detail, setDetail] = useState(FULL_PORTRAIT_DETAIL);
   const range = useRef<HTMLInputElement>(null);
+  const instructions = useId();
   useEffect(() => { range.current?.focus(); }, []);
   const distribution = `Yüzde ${percent} önce, yüzde ${100 - percent} sonra`;
+  const detailProjection = projectPortraitDetail(detail);
+  const { crop, layout, xPercent, yPercent, viewPercent } = detailProjection;
+  const zoomed = detailProjection.source.scale !== "whole";
+  const position = `Merkez: soldan %${cropNumber.format(xPercent)}, üstten %${cropNumber.format(yPercent)}. Kaynak karenin yaklaşık %${viewPercent} genişliği görünür.`;
   return <section className="story-portrait-wipe" aria-label="Tek çerçevede portre farkı">
     <h6>{label}</h6>
     <p>Sol taraf önceki kare, sağ taraf sonraki kare. Tek çerçevede ayrımı kaydır; iki dosya da değiştirilmez.</p>
-    <figure>
-      <div className="story-portrait-wipe-pixels" data-portrait-wipe-pixels>
-        <img src={afterUrl} width={320} height={320} alt="" aria-hidden="true" />
-        <img src={beforeUrl} width={320} height={320} alt="" aria-hidden="true" data-portrait-wipe-before
-          style={{ clipPath: `inset(0 ${100 - percent}% 0 0)` }} />
-        {percent > 0 && percent < 100 && <div className="story-portrait-wipe-divider"
-          style={{ insetInlineStart: `${percent}%` }} aria-hidden="true" />}
-      </div>
-      <figcaption>{distribution}.</figcaption>
-    </figure>
     <label>Önce karesinin görünen yüzdesi
       <input type="range" min={0} max={100} step={25} ref={range} value={percent}
         aria-valuetext={distribution} onChange={event => {
@@ -295,6 +407,69 @@ function PortraitWipe({ beforeUrl, afterUrl, label }: { beforeUrl: string; after
         </button>
       )}
     </div>
+    <label>İki kareyi birlikte yakınlaştır
+      <select aria-label="İki kareyi birlikte yakınlaştır" value={detail.scale}
+        onChange={event => {
+          const value=event.currentTarget.value;
+          setDetail(current=>zoomPortraitDetail(current,value));
+        }}>
+        {DETAIL_STOPS.map(stop=><option key={stop.id} value={stop.id}>{stop.label}</option>)}
+      </select>
+    </label>
+    <figure>
+      <div className="story-portrait-wipe-pixels" data-portrait-wipe-pixels dir="ltr">
+        <div className="story-portrait-wipe-layer">
+          <img src={afterUrl} width={320} height={320} alt="" aria-hidden="true" style={layout} />
+        </div>
+        <div className="story-portrait-wipe-layer" data-portrait-wipe-reveal style={{ clipPath: `inset(0 ${100 - percent}% 0 0)` }}>
+          <img src={beforeUrl} width={320} height={320} alt="" aria-hidden="true" data-portrait-wipe-before style={layout} />
+        </div>
+        {percent > 0 && percent < 100 && <div className="story-portrait-wipe-divider"
+          style={{ insetInlineStart: `${percent}%` }} aria-hidden="true" />}
+        {zoomed && <button className="story-portrait-wipe-pan" type="button" aria-label="Yakınlaştırılan alanı kare üzerinde taşı"
+          aria-describedby={instructions} onClick={event=>{
+            // Keyboard activation has no selected point; arrow keys below move deliberately.
+            if (!event.detail) return;
+            const bounds=event.currentTarget.getBoundingClientRect();
+            if (bounds.width<=0 || bounds.height<=0) return;
+            const x=(event.clientX-bounds.left)/bounds.width;
+            const y=(event.clientY-bounds.top)/bounds.height;
+            setDetail(current=>pointPortraitDetail(current,x,y));
+          }}
+          onKeyDown={event=>{
+            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            if (event.key==="Home") {
+              event.preventDefault();
+              setDetail(centerPortraitDetail);
+            } else if (Object.hasOwn(cropKeys,event.key)) {
+              const direction=cropKeys[event.key];
+              event.preventDefault();
+              setDetail(current=>stepPortraitDetail(current,direction));
+            }
+          }}/>}
+      </div>
+      <figcaption>{distribution}.</figcaption>
+    </figure>
+    {zoomed && <div className="story-portrait-wipe-detail" aria-label="Kare ayrıntı konumu">
+      <p id={instructions}>Yeni merkezi kareye dokunarak seç veya kareye odaklanıp ok tuşlarını kullan. Home merkeze döner.</p>
+      <div className="story-portrait-wipe-detail-position">
+        <svg viewBox="0 0 100 100" width="56" height="56" aria-hidden="true">
+          <rect x="1" y="1" width="98" height="98" fill="none" stroke="currentColor" strokeDasharray="4 3" strokeWidth="2"/>
+          <rect x={crop.left} y={crop.top} width={crop.width} height={crop.height} data-portrait-wipe-minimap
+            fill="none" stroke="currentColor" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+        </svg>
+        <p role="status" data-portrait-wipe-position>{position}</p>
+      </div>
+      <div className="story-portrait-wipe-shortcuts" role="group" aria-label="Yakın ayrıntıyı taşı">
+        {cropButtons.map(([direction,name])=><button type="button" className="astral-pill" key={direction}
+          aria-label={`Kare merkezini ${name.toLocaleLowerCase("tr-TR")} taşı`}
+          onClick={()=>setDetail(current=>stepPortraitDetail(current,direction))}>
+          {name}
+        </button>)}
+        <button type="button" className="astral-pill" onClick={()=>setDetail(centerPortraitDetail)}>Ortala</button>
+      </div>
+      <p>İki PNG aynı görüntü bölgesiyle büyütülür. Bu, ek ayrıntı üretmez veya hizalamayı ölçmez.</p>
+    </div>}
   </section>;
 }
 
@@ -344,8 +519,8 @@ function SheetSide({ side, view, blocked, onPick, options }: {
   </fieldset>;
 }
 
-function SheetPng({ name, view, onReady }: {
-  name: string; view: PortraitSheetView; onReady?: (url: string) => void;
+function SheetPng({ name, view, onReady, verify }: {
+  name: string; view: PortraitSheetView; onReady?: (url: string) => void; verify?: (file: File)=>Promise<Blob>;
 }) {
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
@@ -370,7 +545,7 @@ function SheetPng({ name, view, onReady }: {
     setUrl("");
     if (!file) return;
     try {
-      const picture = await inspectPortraitSheetPng(file, view);
+      const picture = await (verify ? verify(file) : inspectPortraitSheetPng(file, view));
       if (ticket !== live.current.generation) return;
       const verifiedUrl = URL.createObjectURL(picture);
       live.current.url = verifiedUrl;
