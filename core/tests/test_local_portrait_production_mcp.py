@@ -846,3 +846,80 @@ def test_receipt_io_does_not_block_status_or_dispatch_and_stops_admitting_reads_
             assert again.status_code==200 and observed==["read","read"]
             assert len(list(output.iterdir()))==1
     asyncio.run(probe())
+
+
+def _recipe_tree(root):
+    root.mkdir()
+    (root/"portrait_production_worker.py").write_text("import stage_renderer\n")
+    (root/"stage_renderer.py").write_text("def stage():\n    from native_detail import map_face\n")
+    (root/"native_detail.py").write_text("import stage_renderer\ndef map_face(): return 1\n")
+    return root
+
+
+def test_recipe_identity_follows_nested_imports_without_running_them(tmp_path):
+    from aura_core.providers.portrait_recipe_source import portrait_recipe_source_identity
+
+    a=_recipe_tree(tmp_path/"a")
+    b=_recipe_tree(tmp_path/"b")
+    first=portrait_recipe_source_identity(a,production._read_regular)
+    assert first==portrait_recipe_source_identity(b,production._read_regular)
+    (b/"unused_camera.py").write_text("raise RuntimeError('not part of this recipe')\n")
+    assert first==portrait_recipe_source_identity(b,production._read_regular)
+    (b/"native_detail.py").write_text("import stage_renderer\nraise RuntimeError('never execute on check')\n")
+    assert first!=portrait_recipe_source_identity(b,production._read_regular)
+
+
+@pytest.mark.parametrize("damage", ["link","syntax","relative","unsupported-local-package","too-large"])
+def test_recipe_source_rejects_bad_dependency_without_importing(tmp_path, damage):
+    from aura_core.providers.portrait_recipe_source import RecipeSourceChanged, portrait_recipe_source_identity
+
+    files=_recipe_tree(tmp_path/"files")
+    local=files/"native_detail.py"
+    if damage=="link":
+        outside=tmp_path/"unselected.py"
+        outside.write_text("raise RuntimeError('not part of this recipe')")
+        local.unlink()
+        local.symlink_to(outside)
+    elif damage=="syntax":
+        local.write_text("if:\n")
+    elif damage=="relative":
+        local.write_text("from . import unused\n")
+    elif damage=="unsupported-local-package":
+        pkg=files/"native_detail"
+        pkg.mkdir()
+        (pkg/"__init__.py").write_text("raise RuntimeError('never read this package')")
+    else:
+        local.write_bytes(b"#"*512_001)
+    with pytest.raises((RecipeSourceChanged,PortraitUnavailable,OSError)):
+        portrait_recipe_source_identity(files,production._read_regular)
+
+
+@pytest.mark.parametrize("when",["before","during"])
+def test_review_does_not_authorize_an_edited_native_recipe_helper(tmp_path,monkeypatch,when):
+    out,worker,provider,store=_setup(tmp_path,AuthorizationDecision.REQUIRE_APPROVAL)
+    configured=_recipe_tree(tmp_path/"source-recipe")
+    monkeypatch.setattr(provider,"_trusted_code_root",configured)
+    monkeypatch.setattr(provider,"_trusted_code_sha",provider._checked_recipe_source())
+    worker=GovernedPortraitProduction(worker._gateway,authenticated_principal="local-session",
+                                      destination=provider.destination())
+    helper=configured/"native_detail.py"
+    worker_bytes=provider._script.read_bytes()
+    bakes=[]
+    async def bake(scratch,stage,plan,preview):
+        bakes.append(plan.actor)
+        _fake_result(stage,plan,preview)
+        if when=="during":
+            helper.write_text("def map_face(): return 3\n")
+    monkeypatch.setattr(provider,"_execute",bake)
+    async def scenario():
+        selected=_source()
+        token=await _approve(worker,store,selected)
+        if when=="before":
+            helper.write_text("def map_face(): return 2\n")
+        result=await worker.run(selected,approval_id=token)
+        assert result.state=="reddedildi" and "tarifinin kaynakları değişti" in result.message
+        assert provider._script.read_bytes()==worker_bytes
+        assert not list(out.iterdir())
+        assert bakes==(["jale"] if when=="during" else [])
+        assert store.get(token).status is ApprovalStatus.CONSUMED
+    asyncio.run(scenario())

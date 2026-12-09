@@ -272,6 +272,48 @@ func bind_lip_pigment(node: Node3D, face_craft: bool, authored_dialogue: bool) -
         item.set_surface_override_material(0,paints[item])
     return true
 
+func bind_brow_pigment(node: Node3D, face_craft: bool, brow_expression: bool) -> bool:
+    # Preserve old brow material in archived or single-scope sources.
+    # Completed validation of both real surfaces precedes either override.
+    var sides:Dictionary={}
+    var paints:Dictionary={}
+    for child in all_nodes(node):
+        var extras:Dictionary=child.get_meta("extras",{})
+        if not extras.has("aura_brow_contour"):continue
+        var side:=str(extras.get("aura_face_side",""))
+        if (not face_craft or not brow_expression or not child is MeshInstance3D or side not in ["L","R"]
+            or sides.has(side) or extras.get("aura_brow_contour")!="yerlesik-kas-lifi-1"
+            or extras.get("aura_brow_expression")!="kas-kavis-1" or extras.get("aura_portrait_part")!="brow"):
+            return false
+        var piece:=child as MeshInstance3D
+        if not piece.skin or not piece.mesh or piece.mesh.get_surface_count()!=1 or piece.get_blend_shape_count()!=3:
+            return false
+        var material:=piece.mesh.surface_get_material(0) as StandardMaterial3D
+        if not material or absf(material.roughness-.74)>.005 or material.metallic>.002:
+            return false
+        var arrays:=piece.mesh.surface_get_arrays(0)
+        var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+        var raw=arrays[Mesh.ARRAY_COLOR]
+        if raw==null or vertices.size()<518 or vertices.size()>780 or raw.size()!=vertices.size():return false
+        var colors:PackedColorArray=raw
+        var tones:Dictionary={}
+        for color:Color in colors:
+            if not Vector4(color.r,color.g,color.b,color.a).is_finite() or absf(color.a-1.)>.005:
+                return false
+            if minf(color.r,minf(color.g,color.b))<0. or maxf(color.r,maxf(color.g,color.b))>1.:
+                return false
+            tones[color]=true
+        if tones.size()<16:return false
+        var paint:=material.duplicate() as StandardMaterial3D
+        if paint==null:return false
+        paint.vertex_color_use_as_albedo=true
+        paints[piece]=paint
+        sides[side]=true
+    if not sides.is_empty() and sides.size()!=2:return false
+    for piece:MeshInstance3D in paints:
+        piece.set_surface_override_material(0,paints[piece])
+    return true
+
 func bind_neck_pigment(node: Node3D, approved: bool) -> bool:
     var marked:MeshInstance3D
     for child in all_nodes(node):
@@ -404,6 +446,8 @@ func inspect_character(node: Node3D, row: Dictionary) -> Dictionary:
     if not inspect_face_craft(node,row.get("face_craft","")=="ten-mimik-1"):
         return {}
     if not bind_lip_pigment(node,row.get("face_craft","")=="ten-mimik-1",not row.get("dialogue",{}).is_empty()):
+        return {}
+    if not bind_brow_pigment(node,row.get("face_craft","")=="ten-mimik-1",row.get("brow_expression",false)):
         return {}
     if not bind_neck_pigment(node,row.get("face_craft","")=="ten-mimik-1"):
         return {}

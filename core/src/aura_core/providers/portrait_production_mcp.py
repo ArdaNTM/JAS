@@ -31,6 +31,7 @@ from aura_core.mcp.dispatch_context import current_dispatch
 from aura_core.mcp.gateway import MCPGateway, MCPGatewayRequest
 from aura_core.mcp.mcp_provider import MCPTool
 from aura_core.mcp.provider import ProviderDefinition, ProviderRegistry
+from aura_core.providers.portrait_recipe_source import RecipeSourceChanged, portrait_recipe_source_identity
 
 CAPABILITY = "creative.portrait.local.produce"
 OPERATION = CAPABILITY
@@ -322,6 +323,8 @@ class LocalPortraitProductionMCP:
         self._script = Path(__file__).resolve().parents[3] / "scripts" / "portrait_production_worker.py"
         _path_kind(self._script, directory=False)
         self._script_sha = _digest(_read_regular(self._script, MAX_MANIFEST))
+        self._trusted_code_root = self._script.parent
+        self._trusted_code_sha = self._checked_recipe_source()
         self._timeout = timeout
         self._slot = asyncio.Lock()
         self._receipt_slot = asyncio.Lock()
@@ -331,7 +334,7 @@ class LocalPortraitProductionMCP:
         # context binds a prior approval to the configured destination/version.
         return _digest(json.dumps([str(self._workspace), self._workspace_identity,
                                   str(self._blender), self._binary_identity,
-                                  self._script_sha, RECIPE]).encode("utf-8"))
+                                  self._script_sha, self._trusted_code_sha, RECIPE]).encode("utf-8"))
 
     async def list_tools(self) -> tuple[MCPTool, ...]:
         fields = {"actor": 48, "job": 48, "destination": 64, "story_sha256": 64,
@@ -365,11 +368,20 @@ class LocalPortraitProductionMCP:
             except OSError:
                 raise PortraitUnavailable("Yerel üretim tamamlanmadı; çıktı yayımlanmadı.") from None
 
+    def _checked_recipe_source(self) -> str:
+        try:
+            _path_kind(self._trusted_code_root, directory=True)
+            return portrait_recipe_source_identity(self._trusted_code_root, _read_regular)
+        except (OSError, RecipeSourceChanged):
+            raise PortraitRejected("Yerel üretim tarifinin kaynakları değişti veya doğrulanamadı.") from None
+
     def _check_config(self) -> None:
         if (_private_directory(self._workspace) != self._workspace_identity
                 or _executable(self._blender) != self._binary_identity
                 or _digest(_read_regular(self._script, MAX_MANIFEST)) != self._script_sha):
             raise PortraitRejected("Seçilen konum ya da çalıştırıcı değişti; yeniden inceleme gerekli.")
+        if self._checked_recipe_source() != self._trusted_code_sha:
+            raise PortraitRejected("Yerel üretim tarifinin kaynakları değişti; yeniden inceleme gerekli.")
 
     async def _execute(self, scratch: Path, stage: Path, selected: PortraitSelection, preview: bytes) -> None:
         story = scratch / "oyku.json"
@@ -484,7 +496,7 @@ class LocalPortraitProductionMCP:
             os.close(workspace_fd)
 
     async def _production(self, selected: PortraitSelection, principal: str) -> dict:
-        self._check_config()
+        await asyncio.to_thread(self._check_config)
         preview = _preview_source(selected)
         # The destination name is an approval-bound leaf, never an arbitrary path.
         dest = self._workspace / selected.job
@@ -500,7 +512,7 @@ class LocalPortraitProductionMCP:
                 stage = scratch / "paket"
                 await self._execute(scratch, stage, selected, preview)
                 proof = _receipt(stage, selected, self.destination(), preview)
-                self._check_config()
+                await asyncio.to_thread(self._check_config)
                 with (stage / _RECEIPT_NAME).open("xb") as stream:
                     stream.write(json.dumps(proof, ensure_ascii=False, sort_keys=True,
                                             separators=(",", ":")).encode("utf-8"))
