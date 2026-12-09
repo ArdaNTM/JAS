@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import LocalStoryRoleSceneEditor from "./LocalStoryRoleSceneEditor";
 import {
   PROPOSAL_BYTES, ADOPTED_STORY_BYTES, ROLE_REVIEW_LIMIT, requestedRoleCount, readLocalRoleProposal, prepareRoleReference,
   inspectRoleStory, type ApprovedRoleReference, type RoleSuggestion, type RoleStoryReceipt,
@@ -19,6 +20,8 @@ export default function LocalStoryRoleReview({ sourceHash, sourceText }: { sourc
   const [checkMessage, setCheckMessage] = useState("");
   const [checkError, setCheckError] = useState("");
   const [working, setWorking] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const openEditor = useRef<HTMLButtonElement>(null);
 
   function dropDownload() {
     if (downloadUrl.current) URL.revokeObjectURL(downloadUrl.current);
@@ -40,6 +43,7 @@ export default function LocalStoryRoleReview({ sourceHash, sourceText }: { sourc
     setWorking(false);
     setReference(null);
     setDraft(null);
+    setEditing(false);
     setCheckMessage("");
     setCheckError("");
   }
@@ -97,6 +101,7 @@ export default function LocalStoryRoleReview({ sourceHash, sourceText }: { sourc
     setWorking(false);
     dropDownload();
     setDraft(null);
+    setEditing(false);
     setCheckMessage("");
     setCheckError("");
     if (!file) return;
@@ -188,10 +193,21 @@ export default function LocalStoryRoleReview({ sourceHash, sourceText }: { sourc
         <p>{draft.premise}</p>
         <p>{draft.locations.length} mekân · {draft.kind === "proje" ? "Ayrı paketlere bölünecek proje taslağı" : "Tek yerel üretim paketi"}</p>
         <dl className="aura-stage-receipt"><dt>Kadro taslağı izi (SHA-256)</dt><dd><code>{draft.sha}</code></dd></dl>
-        <button className="astral-pill" type="button" onClick={() => showFile(draft.bytes, "incelenen-kadro-taslagi.json")}>
-          Eşleşen kadro taslağını indir
-        </button>
-        <p>Dosyayı indirmek Blender üretimini başlatmaz. Ayrı yerel üretim onayı gerekir.</p>
+        {editing ? <LocalStoryRoleSceneEditor key={draft.sha} original={draft} reference={reference}
+          download={showFile} close={() => {
+            dropDownload();
+            setEditing(false);
+            requestAnimationFrame(() => openEditor.current?.focus());
+          }} /> : <>
+          <button className="astral-pill" type="button" onClick={() => showFile(draft.bytes, "incelenen-kadro-taslagi.json")}>
+            Eşleşen kadro taslağını indir
+          </button>
+          <button className="astral-pill" type="button" ref={openEditor} onClick={() => {
+            dropDownload();
+            setEditing(true);
+          }}>Kadro ve mekânları düzenle</button>
+          <p>Dosyayı indirmek Blender üretimini başlatmaz. Ayrı yerel üretim onayı gerekir.</p>
+        </>}
       </>}
     </fieldset>}
     {checkMessage && <p role="status">{checkMessage}</p>}
