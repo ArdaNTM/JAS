@@ -2,18 +2,20 @@ import {useContext,useEffect,useRef,useState} from "react";
 import {DrawerImageVisibility} from "./drawerImageVisibility";
 import {readCostumeStory,STORY_LIMIT,type CostumeStory} from "../spatial/storyCostumeDraft";
 import {
-  BROW_NAMES,FACE_NAMES,HAIR_NAMES,LOCK_COUNTS,PART_NAMES,PORTRAIT_LIMIT,TEXTURE_NAMES,VOLUMES,
-  decodePortraitPlan,fillMissingPortraits,eligibleDetailedIrisActors,eligiblePortraitActors,irisTooLight,makePortraitReceipt,migratePortraits,seedPortrait,type PortraitPlan,type PortraitRow,
+  BROW_NAMES,FACE_NAMES,HAIR_NAMES,LOCK_COUNTS,PART_NAMES,PORTRAIT_LIMIT,PORTRAIT_OPTIONS_LIMIT,TEXTURE_NAMES,VOLUMES,
+  decodePortraitPlan,decodePortraitOptionsDraft,fillMissingPortraits,eligibleDetailedIrisActors,eligibleFaceCraftActors,eligiblePortraitActors,irisTooLight,makePortraitReceipt,migratePortraits,seedPortrait,type PortraitPlan,type PortraitRow,type PortraitOptionSelection,
 } from "../spatial/storyPortraitDraft";
 import { PortraitBrowSketch } from "./PortraitBrowSketch";
 import LocalStoryPortraitSheetReview from "./LocalStoryPortraitSheetReview";
+import PortraitFaceCraftRoster from "./PortraitFaceCraftRoster";
 import { PortraitLidSketch } from "./PortraitLidSketch";
 import "./localStoryPortraitAuthoring.css";
 
 const empty=():PortraitPlan=>({surum:2,portreler:[]});
-type StudioDraft=Readonly<{plan:PortraitPlan;irisActors:readonly string[];gazeActors:readonly string[];browActors:readonly string[];lidActors:readonly string[]}>;
+type StudioDraft=Readonly<{plan:PortraitPlan}>&PortraitOptionSelection;
 type History={current:StudioDraft;undo:StudioDraft[];redo:StudioDraft[]};
-const fresh=():History=>({current:{plan:empty(),irisActors:[],gazeActors:[],browActors:[],lidActors:[]},undo:[],redo:[]});
+const noOptions=():PortraitOptionSelection=>({irisActors:[],gazeActors:[],browActors:[],lidActors:[],faceActors:[]});
+const fresh=():History=>({current:{plan:empty(),...noOptions()},undo:[],redo:[]});
 type Receipt=Awaited<ReturnType<typeof makePortraitReceipt>>;
 const message=(error:unknown)=>error instanceof Error?error.message:"Yerel portre dosyası açılamadı.";
 
@@ -41,7 +43,8 @@ function PortraitStudio(){
   const [fillReview,setFillReview]=useState(false);
   const [receipt,setReceipt]=useState<Receipt|null>(null);
   const source=useRef<ArrayBuffer|null>(null), request=useRef(0), objectURL=useRef("");
-  const {plan:current,irisActors,gazeActors,browActors,lidActors}=state.current;
+  const {plan:current,irisActors,gazeActors,browActors,lidActors,faceActors}=state.current;
+  const choices={irisActors,gazeActors,browActors,lidActors,faceActors};
   const map=new Map(current.portreler.map(row=>[row.karakter,row]));
   const person=story?.cast.find(row=>row.id===actor);
   const selected=map.get(actor);
@@ -49,18 +52,19 @@ function PortraitStudio(){
   function clean(){if(objectURL.current)URL.revokeObjectURL(objectURL.current);objectURL.current="";}
   function invalidate(){clean();setReceipt(null);setBusy(false);setStatus("");setUpgrade(false);setFillReview(false);return ++request.current;}
   useEffect(()=>()=>{request.current++;clean();},[]);
-  function commit(value:PortraitPlan,choices={irisActors,gazeActors,browActors,lidActors}){
+  function commit(value:PortraitPlan,chosen:PortraitOptionSelection=choices){
     invalidate();
-    setState(old=>({current:{plan:value,irisActors:eligibleDetailedIrisActors(value,choices.irisActors),
-      gazeActors:eligiblePortraitActors(value,choices.gazeActors),
-      browActors:eligiblePortraitActors(value,choices.browActors),
-      lidActors:eligiblePortraitActors(value,choices.lidActors)},undo:[...old.undo.slice(-19),old.current],redo:[]}));
+    setState(old=>({current:{plan:value,irisActors:eligibleDetailedIrisActors(value,chosen.irisActors),
+      gazeActors:eligiblePortraitActors(value,chosen.gazeActors),
+      browActors:eligiblePortraitActors(value,chosen.browActors),
+      lidActors:eligiblePortraitActors(value,chosen.lidActors),
+      faceActors:eligibleFaceCraftActors(value,chosen.faceActors)},undo:[...old.undo.slice(-19),old.current],redo:[]}));
   }
   function toggleNativeFeature(kind:"gazeActors"|"irisActors"|"browActors"|"lidActors",checked:boolean){
     if(!selected||(kind==="irisActors"&&current.surum!==2))return;
     const id=selected.karakter,previous=state.current[kind];
     const chosen=checked?[...new Set([...previous,id])]:previous.filter(value=>value!==id);
-    commit(current,{irisActors,gazeActors,browActors,lidActors,[kind]:chosen});
+    commit(current,{...choices,[kind]:chosen});
   }
   function change(patch:Partial<PortraitRow>){
     if(selected)commit({...current,portreler:current.portreler.map(row=>row===selected?{...row,...patch}:row)});
@@ -96,7 +100,7 @@ function PortraitStudio(){
     try{
       const draft=decodePortraitPlan(await fileBytes(file,PORTRAIT_LIMIT),story);
       if(ticket!==request.current)return;
-      commit(draft,{irisActors:[],gazeActors:[],browActors:[],lidActors:[]});setActor(draft.portreler[0].karakter);setStatus("Portre taslağı açıldı. İndirmeden önce tekrar incele.");
+      commit(draft,noOptions());setActor(draft.portreler[0].karakter);setStatus("Portre taslağı açıldı. İndirmeden önce tekrar incele.");
     }catch(error){if(ticket===request.current)setStatus(message(error));}
     finally{if(ticket===request.current)setBusy(false);}
   }
@@ -104,11 +108,24 @@ function PortraitStudio(){
     if(!story||!source.current)return;
     const ticket=invalidate();setBusy(true);
     try{
-      const next=await makePortraitReceipt(current,story,source.current,irisActors,gazeActors,browActors,lidActors);
+      const next=await makePortraitReceipt(current,story,source.current,irisActors,gazeActors,browActors,lidActors,faceActors);
       if(ticket!==request.current)return;
       setReceipt(next);setStatus(next.optionsSha
         ? "Plan ve ayrı üretim seçenekleri hazır. İndirme, Blender üretimi için onay değildir."
         : "İki dosya izi hazır. İndirme, Blender üretimi için onay değildir.");
+    }catch(error){if(ticket===request.current)setStatus(message(error));}
+    finally{if(ticket===request.current)setBusy(false);}
+  }
+  async function openOptions(file:File){
+    const original=receipt;
+    if(!original||!story)return;
+    const ticket=++request.current;
+    setBusy(true);setStatus("");
+    try{
+      const draft=decodePortraitOptionsDraft(await fileBytes(file,PORTRAIT_OPTIONS_LIMIT),current,original);
+      if(ticket!==request.current)return;
+      commit(current,draft);
+      setStatus("Üretim seçenekleri taslağa açıldı. Yeni dosya izini almadan önce yeniden incele.");
     }catch(error){if(ticket===request.current)setStatus(message(error));}
     finally{if(ticket===request.current)setBusy(false);}
   }
@@ -210,6 +227,8 @@ function PortraitStudio(){
           <button type="button" className="astral-pill" onClick={()=>setUpgrade(false)}>Vazgeç</button>
         </div>}
       </div>}
+      <PortraitFaceCraftRoster key={story.title} plan={current} story={story} selected={faceActors}
+        focused={actor} change={next=>commit(current,{...choices,faceActors:next})} disabled={busy}/>
       <div className="aura-portrait-review">
         <h5>Üretim dosyasını incele</h5>
         {!!current.portreler.length&&<ul>{story.cast.flatMap(item=>{
@@ -218,18 +237,19 @@ function PortraitStudio(){
             row.sac_dokusu&&row.sac_ayrimi?` · ${TEXTURE_NAMES[row.sac_dokusu]}, ${PART_NAMES[row.sac_ayrimi].toLowerCase()} ayrım, ${row.sac_hacmi} hacim, ${LOCK_COUNTS[row.sac_dokusu]} tutam`:""
           }{irisActors.includes(item.id)?" · Ayrıntılı iris":""}{gazeActors.includes(item.id)?" · Düzenlenebilir yatay bakış":""}{
             browActors.includes(item.id)?" · Düzenlenebilir kaş mimikleri":""
-          }{lidActors.includes(item.id)?" · Düzenlenebilir göz açıklığı":""}</li>]:[];
+          }{lidActors.includes(item.id)?" · Düzenlenebilir göz açıklığı":""}{faceActors.includes(item.id)?" · Yüz işçiliği":""}</li>]:[];
         })}</ul>}
         <div className="aura-portrait-actions">
           <button className="astral-pill" type="button" disabled={!state.undo.length||busy} onClick={()=>recall(true)}>Geri al</button>
           <button className="astral-pill" type="button" disabled={!state.redo.length||busy} onClick={()=>recall(false)}>Yinele</button>
           <button className="astral-pill" type="button" disabled={!current.portreler.length||busy} onClick={()=>void review()}>Portre planını incele</button>
-          <button className="astral-pill" type="button" disabled={!receipt} onClick={()=>save("plan")}>İncelenen portre planını indir</button>
+          <button className="astral-pill" type="button" disabled={!receipt||busy} onClick={()=>save("plan")}>İncelenen portre planını indir</button>
+          <Pick caption="Yerel üretim seçeneklerini taslağa aç" action={openOptions} disabled={!receipt||busy}/>
         </div>
         <p role="status">{busy?"Yerel portre inceleniyor…":status}</p>
         {receipt&&<dl className="aura-portrait-digests"><dt>Öykü izi (SHA-256)</dt><dd data-portrait="story">{receipt.storySha}</dd>
           <dt>Portre izi (SHA-256)</dt><dd data-portrait="plan">{receipt.planSha}</dd></dl>}
-        {receipt&&(receipt.irisOptions||receipt.gazeOptions||receipt.browOptions||receipt.lidOptions)&&<div className="aura-portrait-native-options">
+        {receipt&&(receipt.irisOptions||receipt.gazeOptions||receipt.browOptions||receipt.lidOptions||receipt.faceOptions.length>0)&&<div className="aura-portrait-native-options">
           {receipt.irisOptions&&<label>Yerel üretim için iris seçenekleri
             <textarea readOnly value={receipt.irisOptions} rows={2}/>
           </label>}
@@ -242,10 +262,12 @@ function PortraitStudio(){
           {receipt.lidOptions&&<label>Yerel üretim için göz açıklığı seçenekleri
             <textarea readOnly value={receipt.lidOptions} rows={2}/>
           </label>}
+          {receipt.faceOptions.length>0&&<p>Yüz işçiliği için Sürüm 3 seçenek dosyasını ve aşağıdaki onay izini birlikte kullan.
+            Bu seçimler yalnız listedeki karakterleri kapsar.</p>}
           {receipt.optionsSha&&<>
             <dl className="aura-portrait-digests"><dt>Üretim seçenekleri izi (SHA-256)</dt>
               <dd data-portrait="options">{receipt.optionsSha}</dd></dl>
-            <button type="button" className="astral-pill" onClick={()=>save("options")}>Üretim seçeneklerini ayrı indir</button>
+            <button type="button" className="astral-pill" disabled={busy} onClick={()=>save("options")}>Üretim seçeneklerini ayrı indir</button>
           </>}
           <p>Bu seçimler portre JSON’una yazılmaz. Yerel üretimde seçenek dosyasını ve ayrı onay izini ya da yukarıdaki tek tek seçenekleri kullan. Buradan üretim başlamaz.</p>
         </div>}

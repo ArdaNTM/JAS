@@ -190,6 +190,22 @@ def read_package(folder):
                 "Geniş karakter kaynağı ayrı bir büyük listeyle kullanılmalı.")
     result = {"title": display(meta.get("title")), "manifest_sha256": hashlib.sha256(source).hexdigest(),
               "characters": [], "locations": []}
+    from story_portrait_options import (FACE_OPTIONS_SOURCE, FACE_PORTRAIT_SOURCE, FACE_REVIEW_RECORD,
+        MAX_BYTES as MAX_FACE_OPTIONS, check_face_review)
+    from story_portrait_plan import MAX_BYTES as MAX_PORTRAIT
+    reviewed_faces=None
+    if FACE_REVIEW_RECORD in meta:
+        try:
+            proof=check_face_review(meta,read_bounded(folder/FACE_OPTIONS_SOURCE,MAX_FACE_OPTIONS),
+                                    read_bounded(folder/FACE_PORTRAIT_SOURCE,MAX_PORTRAIT))
+        except (ValueError,TypeError,KeyError,RecursionError) as error:
+            fail("Yüz işçiliği onaylı kaynakla doğrulanamadı: "+str(error))
+        reviewed_faces=set(proof["yuz_isciligi"])
+        result["face_craft_review"]=proof
+    else:
+        require(not any((folder/name).exists() or (folder/name).is_symlink()
+                        for name in (FACE_OPTIONS_SOURCE,FACE_PORTRAIT_SOURCE)),
+                "Yüz işçiliği kaynakları ayrı Sürüm 3 makbuzu olmadan açılamaz.")
     from story_staging_plan import check_montage,montage_record
     raw_montage=meta.get("local_staging_montage")
     ordinal_by_id={}
@@ -243,7 +259,7 @@ def read_package(folder):
             require(reviewed==route,"Rehber konuşması bildirimde onaylı kaynak metinden farklı.")
         route_rooms={step["mekan"]:(index,step) for index,step in enumerate(route["adimlar"])}
         result["quest_route"]=route_meta
-    id_face_craft=None
+    checked_faces=set()
     bytes_read = 0
     payloads = {}
     for kind, entries in groups.items():
@@ -372,15 +388,16 @@ def read_package(folder):
                     require(not has_lid_expression(doc), "Seçilmemiş karaktere göz açıklığı eklenmiş.")
                 from story_character_face_craft import has_face_craft, inspect_face_craft
                 if "local_face_craft" in row:
-                    require("haircraft" in checked and id_face_craft is None,
-                            "Yüz işçiliği yalnız onaylı bir v2 portreye uygulanabilir.")
+                    require("haircraft" in checked and
+                            (not checked_faces if reviewed_faces is None else asset_id in reviewed_faces),
+                            "Yüz işçiliği yalnız ayrı seçilmiş onaylı v2 portrelere uygulanabilir.")
                     from story_dialogue_glb import chunks
                     try:
                         _, face_binary = chunks(raw)
                         checked["face_craft"] = inspect_face_craft(doc, face_binary, nodes, rigs[0], row["local_face_craft"])
                     except (ValueError,TypeError,KeyError,IndexError) as error:
-                        fail("Yüz işçiliği doğrulanamadı: "+str(error))
-                    id_face_craft=asset_id
+                        fail(f"Yüz işçiliği doğrulanamadı: {asset_id} · {error}")
+                    checked_faces.add(asset_id)
                 else:
                     require(not has_face_craft(doc),"Seçilmemiş karaktere yüz işçiliği eklenmiş.")
                 checked.update(bones=bones, clips=clips)
@@ -481,6 +498,8 @@ def read_package(folder):
                     require(not carries_route(nodes) and not carries_passages(doc),"Onaysız görev ipucu veya geçit işareti taşınamaz.")
                 checked.update(name=display(row.get("label")), cast=cast, textured=bool(doc.get("images")))
                 result["locations"].append(checked)
+    require(reviewed_faces is None or checked_faces==reviewed_faces,
+            "Her onaylı yüz işçiliği gerçek düzenlenebilir varlıkta doğrulanmalı.")
     for record in result["locations"]:
         require(set(record["cast"]) == {item["id"] for item in result["characters"]
                                        if item["location"] == record["id"]},
