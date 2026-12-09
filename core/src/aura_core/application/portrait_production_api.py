@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from aura_core.mcp.gateway import MCPGateway
 from aura_core.providers.portrait_production_mcp import (
     LocalPortraitProductionMCP, PORTRAIT_LIMIT, STORY_LIMIT, GovernedPortraitProduction,
-    PortraitRejected, PortraitSelection, PortraitUnavailable, _decode,
+    PortraitRejected, PortraitSelection, PortraitUnavailable, _decode, _valid_options,
 )
 from aura_core.security.http_auth import authenticated_principal
 
@@ -65,7 +65,7 @@ async def _body(request: Request, *, returning: bool) -> dict:
     try:
         obj = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
         keys = _INPUTS | ({"onay_kimligi"} if returning else set())
-        if type(obj) is not dict or set(obj) != keys:
+        if type(obj) is not dict or set(obj) not in (keys, keys | {"secenekler"}):
             raise ValueError
         if returning and (type(obj["onay_kimligi"]) is not str
                           or not 1 <= len(obj["onay_kimligi"]) <= 64
@@ -92,6 +92,7 @@ async def _submit(
             _decode(body["oyku"], STORY_LIMIT, body["oyku_izi"]),
             _decode(body["portre"], PORTRAIT_LIMIT, body["portre_izi"]),
             body["oyku_izi"], body["portre_izi"], body["karakter"], body["cikti_adi"],
+            _valid_options(body["secenekler"], array=True) if "secenekler" in body else None,
         )
         worker = GovernedPortraitProduction(gateway, authenticated_principal=principal,
                                             destination=provider.destination())
@@ -136,6 +137,7 @@ async def _submit(
         payload["inceleme"] = {
             "karakter": selection.actor, "cikti_adi": selection.job,
             "oyku_izi": selection.story_sha256, "portre_izi": selection.portrait_sha256,
+            **({"secenekler": list(selection.options)} if selection.options is not None else {}),
         }
     if result.receipt is not None:
         payload["makbuz"] = result.receipt

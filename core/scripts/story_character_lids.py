@@ -5,6 +5,7 @@ import math
 import struct
 
 from story_character_gaze import require, vec3
+from character_blink_craft import PROFILE as BLINK_SEAL, TAG as BLINK_TAG, ROLES as BLINK_ROLES
 
 LID_PROFILE="goz-acikligi-1"
 LID_TARGETS=("Göz kısma", "Gözü geniş açma")
@@ -46,7 +47,7 @@ def aperture_motion(u,z,low,high,role,target):
 
 
 def has_lid_expression(doc):
-    return any("aura_lid_expression" in n.get("extras",{}) for n in doc.get("nodes",[])) or any(
+    return any({"aura_lid_expression",BLINK_TAG}.intersection(n.get("extras",{})) for n in doc.get("nodes",[])) or any(
         name in LID_TARGETS for mesh in doc.get("meshes",[]) for name in mesh.get("extras",{}).get("targetNames",[]))
 
 
@@ -90,6 +91,55 @@ def morph_points(doc,data,index,count):
         points[i]=value
         previous=i
     return points
+
+
+def seam(doc,data,node):
+    primitive=doc["meshes"][node["mesh"]]["primitives"][0]
+    base=primitive["attributes"]["POSITION"]
+    count=doc["accessors"][base]["count"]
+    initial=list(vec3(doc,data,base,count))
+    motion=list(morph_points(doc,data,primitive["targets"][0]["POSITION"],count))
+    role=node["extras"]["aura_lid_role"]
+    require(all(math.isfinite(v) for p in initial for v in p) and
+            all(math.isfinite(dx) and abs(dx)<.000003 and abs(dy)<.023 and
+                -.000003<=dz<.011 for dx,dy,dz in motion),
+            "Kırpma kapağı özgün göz genişliğini veya güvenli hareket aralığını aştı.")
+    by_column={}
+    for (x,y,z),(_,dy,dz) in zip(initial,motion,strict=True):
+        by_column.setdefault(round(x,6),[]).append((y,z,dy,dz))
+    use_min=role in {"upper","lash"}
+    return {col:min(values,key=lambda v:(v[0] if use_min else -v[0],-v[1]))
+            for col,values in by_column.items()}
+
+
+def inspect_blink_seal(doc,data,nodes,rig,relevant):
+    tagged=[node for node in nodes if BLINK_TAG in node.get("extras",{})]
+    if not tagged:return
+    tags={(node.get("extras",{}).get("aura_face_side"),node.get("extras",{}).get("aura_lid_role")):
+          node for node in tagged}
+    require(rig.get("aura_face_craft")=="ten-mimik-1" and len(tagged)==len(tags)==6 and
+            all(node in relevant and node["extras"].get(BLINK_TAG)==BLINK_SEAL for node in tagged) and
+            set(tags)=={(side,role) for side in "LR" for role in BLINK_ROLES},
+            "Kırpma çizgisi yalnız çifte onaylı sağ/sol kapak ve kirpiğe bağlı olmalı.")
+    for side in "LR":
+        upper,lower,lash=(seam(doc,data,tags[(side,role)]) for role in BLINK_ROLES)
+        require(len(upper)==len(lower)==25 and len(lash)==21 and upper.keys()==lower.keys()
+                and lash.keys()<=upper.keys(),"İki kapak ve kirpik aynı göz kesitine yerleşmeli.")
+        active=0
+        for col in sorted(upper)[2:-2]:
+            uh,ud,uy,uz=upper[col]
+            lh,ld,ly,lz=lower[col]
+            bh,bd,by,bz=lash[col]
+            gap=uh-lh
+            require(gap>.002 and uy<0.<ly and uz>0 and lz>0 and bz>0,
+                    "Gerçek kırpma ağları iki yandan kapanmalı.")
+            ey,fy=uh+uy,lh+ly
+            require(-.0010<ey-fy<.00003 and abs(ud+uz-(ld+lz))<.00008,
+                    "Üst ve alt kapak göz önünde aynı fiziksel çizgide birleşmeli.")
+            require(abs(bh+by-ey)<.00034 and .0<bd+bz-(ud+uz)<.00065,
+                    "Kirpik çizgisi hareketlenen üst kapaktan kopmamalı.")
+            active+=1
+        require(active==21,"Kırpma çizgisinde tam kapak kapsaması yok.")
 
 
 def inspect_lids(doc,binary,nodes,rig,declared):
@@ -136,4 +186,5 @@ def inspect_lids(doc,binary,nodes,rig,declared):
                 require(max(ys)>.0017 and min(ys)>-.000003,"Göz kapağı gereken yöne açılmıyor.")
             else:
                 require(min(ys)<-.0017 and max(ys)<.000003,"Göz kapağı gereken yöne kısılmıyor.")
+    inspect_blink_seal(doc,binary,nodes,rig,relevant)
     return True

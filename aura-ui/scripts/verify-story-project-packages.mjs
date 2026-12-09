@@ -26,6 +26,8 @@ const branchOutput=process.env.AURA_PROJECT_BRANCH_EVIDENCE;
 const branchHashes=[];
 const diamondOutput=process.env.AURA_PROJECT_DIAMOND_EVIDENCE;
 const diamondHashes=[];
+const revisionOutput=process.env.AURA_PROJECT_REVISION_EVIDENCE;
+const revisionHashes=[];
 const sha = value => createHash("sha256").update(value).digest("hex");
 const file = (name, buffer) => ({ name, buffer, mimeType: "application/json" });
 const source = await readFile(join(folder, "proje-kaynagi-onayli.json"));
@@ -213,6 +215,68 @@ async function inspectRouteAuthoring(page,width,editor) {
   assert.equal(await download.count(),0);
   await editor.getByRole("button",{name:"Rota taslağını kapat",exact:true}).click();
   console.log(`PASS ${width}: exact explicit package route ${digest}`);
+}
+
+async function inspectRouteHistory({page,panel,width,review,result,download,raw,lastRoom,alternateRoom,lastObservation,middleFirst,middleSecond}) {
+  const undoes=panel.getByRole("button",{name:"Rota değişikliğini geri al",exact:true});
+  const redoes=panel.getByRole("button",{name:"Rota değişikliğini yinele",exact:true});
+  const permits=await panel.getByRole("checkbox").all();
+  const original=JSON.parse(raw);
+  const oldRoom=original.baglantilar.at(-1).varis.mekan;
+  const oldObservation=original.ipuclari.at(-1).gozlemler[0].ad;
+  const checkReviewRevoked=async()=>{
+    assert.equal(await download.count(),0);
+    for(const consent of permits) assert.equal(await consent.isChecked(),false);
+  };
+  assert.equal(await redoes.isDisabled(),true);
+  await lastRoom.selectOption(alternateRoom);
+  assert.notEqual(await lastObservation.inputValue(),oldObservation);
+  await undoes.click();
+  await panel.getByRole("status").filter({hasText:"geri alındı"}).waitFor();
+  assert.equal(await lastRoom.inputValue(),oldRoom);
+  assert.equal(await lastObservation.inputValue(),oldObservation);
+  await checkReviewRevoked();
+  await redoes.click();
+  assert.equal(await lastRoom.inputValue(),alternateRoom);
+  assert.notEqual(await lastObservation.inputValue(),oldObservation);
+  await undoes.click();
+
+  await panel.getByRole("button",{name:"Rota taslağını temizle",exact:true}).click();
+  assert.equal(await lastRoom.inputValue(),"");
+  await undoes.click();
+  assert.equal(await lastObservation.inputValue(),oldObservation);
+  await checkReviewRevoked();
+  for(const consent of permits) await consent.check();
+  await review.click();
+  await result.waitFor();
+  const [restored]=await Promise.all([page.waitForEvent("download"),download.click()]);
+  assert.deepEqual(await readFile(await restored.path()),raw);
+
+  const first=await middleFirst.inputValue(),second=await middleSecond.inputValue();
+  const order=panel.getByRole("button",{name:"2. mekân · 2. gözlem önceye taşı",exact:true});
+  await order.click();
+  assert.equal(await redoes.isDisabled(),true);
+  assert.equal(await middleFirst.inputValue(),second);
+  await undoes.click();
+  assert.equal(await middleFirst.inputValue(),first);
+  await checkReviewRevoked();
+  await redoes.click();
+  assert.equal(await middleFirst.inputValue(),second);
+  assert.equal(await middleSecond.inputValue(),first);
+  await checkReviewRevoked();
+  for(const consent of permits) await consent.check();
+  await review.click();
+  await result.waitFor();
+  const [revised]=await Promise.all([page.waitForEvent("download"),download.click()]);
+  const edited=await readFile(await revised.path());
+  const reordered=original.ipuclari[1].gozlemler;
+  [reordered[0],reordered[1]]=[reordered[1],reordered[0]];
+  assert.deepEqual(JSON.parse(edited),original);
+  assert.notEqual(sha(edited),sha(raw));
+  revisionHashes.push(sha(edited));
+  await mkdir(revisionOutput,{recursive:true});
+  await writeFile(join(revisionOutput,`rotayi-yinele-${width}.json`),edited);
+  console.log(`PASS ${width}: real three-room undo/redo restored pruned story and removed approvals; reordered receipt ${sha(edited)}`);
 }
 
 async function inspectObservationAuthoring(page,width,editor,withDecisions=false,withBranches=false) {
@@ -435,6 +499,14 @@ async function inspectObservationAuthoring(page,width,editor,withDecisions=false
   await mkdir(where,{recursive:true});
   await writeFile(join(where,`${withBranches?"sonuc":withDecisions?"karar":"gozlem"}-${width}.json`),raw);
   (withBranches?branchHashes:withDecisions?decisionHashes:observationHashes).push(digest);
+  if(withBranches&&revisionOutput) {
+    const alternateRoom=JSON.parse(files[2].buffer).locations.find(room=>room.id!==last).id;
+    await inspectRouteHistory({page,panel,width,review,result,download,raw,
+      lastRoom:field(2,"Varış","mekân dilimi"),alternateRoom,lastObservation:observation(3,1,"adı"),
+      middleFirst:observation(2,1,"adı"),middleSecond:observation(2,2,"adı")});
+    // Return to the exact baseline before testing the existing load path.
+    await panel.getByRole("button",{name:"Rota değişikliğini geri al",exact:true}).click();
+  }
   await reopenLinearRoute(page,panel,width,raw,download,review,result,
     await panel.getByRole("checkbox").all(),field(2,"Varış","işareti adı"),where,
     withBranches?"sonuc":withDecisions?"karar":"gozlem");
@@ -854,5 +926,9 @@ try {
   if(diamondOutput) {
     assert.equal(diamondHashes.length,2);
     assert.equal(diamondHashes[0],diamondHashes[1]);
+  }
+  if(revisionOutput) {
+    assert.equal(revisionHashes.length,2);
+    assert.equal(revisionHashes[0],revisionHashes[1]);
   }
 } finally { await browser.close(); }

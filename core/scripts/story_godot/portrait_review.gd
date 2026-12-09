@@ -32,6 +32,24 @@ var brow_bindings: Dictionary = {}
 var lid_row := VBoxContainer.new()
 var lid_sliders: Dictionary = {}
 var lid_bindings: Dictionary = {}
+const BLINK_STAMP := "birlesen-kirpik-cizgisi-1"
+const BLINK_PARTS := ["upper","lower","lash"]
+const EYE_CONTROLS := ["left_eye","right_eye"]
+const BLINK_SECONDS := [.38,1.20]
+var blink_row := HFlowContainer.new()
+var blink_side := OptionButton.new()
+var blink_rate := OptionButton.new()
+var blink_start := Button.new()
+var blink_cancel := Button.new()
+var blink_note := Label.new()
+var blink_active := false
+var blink_elapsed := 0.
+var _blink_duration := 0.
+var _blink_actor_id := 0
+var _blink_seal := false
+var _blink_saved: Dictionary = {}
+var _blink_channels: Array[String] = []
+
 var brow_readouts: Dictionary = {}
 var brow_compare := Button.new()
 var brow_reset := Button.new()
@@ -173,11 +191,142 @@ func _ready() -> void:
         slider.value_changed.connect(apply_lid.bind(side))
         row.add_child(slider)
         lid_sliders[side]=slider
+    build_blink_preview()
     var actions := HBoxContainer.new()
     detail.add_child(actions)
     preset(actions,"Hafif gülümseme",{"smile":.42})
     preset(actions,"Sol göz kırpma",{"left_eye":1.,"brows":.33})
     preset(actions,"Sıfırla",{})
+
+func build_blink_preview() -> void:
+    set_process(false)
+    detail.add_child(blink_row)
+    blink_side.accessibility_name = "Önizlenecek göz"
+    blink_rate.accessibility_name = "Göz kırpma hızı"
+    for label in ["İki göz","Yalnız sol","Yalnız sağ"]:
+        blink_side.add_item(label)
+    for label in ["Normal kırpma","Yavaş inceleme"]:
+        blink_rate.add_item(label)
+    blink_side.tooltip_text = "Taraflar karakterin soluna ve sağına göredir."
+    blink_rate.tooltip_text = "Yavaş hız, kapakların temasını incelemek içindir."
+    blink_start.text = "Göz kırpmayı oynat"
+    blink_start.tooltip_text = "Seçili portreyi bir kez hareket ettir, ardından mevcut ifadeye dön."
+    blink_start.pressed.connect(start_blink_preview)
+    blink_cancel.text = "Kırpmayı durdur"
+    blink_cancel.pressed.connect(stop_blink_preview.bind(true))
+    for control in [blink_side,blink_rate,blink_start,blink_cancel]:
+        control.custom_minimum_size.y=34.
+        blink_row.add_child(control)
+    blink_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    detail.add_child(blink_note)
+    refresh_blink_controls()
+
+func has_fitted_lids() -> bool:
+    # The portable importer separately checks provenance/geometry. Do not
+    # infer availability from the presence of generic blink controls.
+    for side in ["L","R"]:
+        var selected: Array = lid_bindings.get(side,[])
+        if selected.size()!=4:
+            return false
+        var trusted: Dictionary = {}
+        var seen_sclera:=false
+        for node in selected:
+            if not is_instance_valid(node):
+                return false
+            var extra: Variant = node.get_meta("extras",{})
+            if not extra is Dictionary:
+                return false
+            var role: String = extra.get("aura_lid_role","")
+            if role in BLINK_PARTS:
+                if trusted.has(role) or extra.get("aura_blink_seal")!=BLINK_STAMP:
+                    return false
+                trusted[role]=true
+            elif role=="sclera" and not seen_sclera and not extra.has("aura_blink_seal"):
+                seen_sclera=true
+            else:
+                return false
+        if not seen_sclera or trusted.size()!=BLINK_PARTS.size():
+            return false
+    return true
+
+func refresh_blink_controls() -> void:
+    var can_preview := _blink_seal and close_up and is_instance_valid(review_actor)
+    blink_row.visible = can_preview
+    blink_note.visible = can_preview
+    blink_start.disabled = not can_preview or blink_active
+    blink_cancel.disabled = not blink_active
+    blink_side.disabled = blink_active
+    blink_rate.disabled = blink_active
+    if can_preview:
+        blink_note.text = ("Sadece seçili göz hareket ediyor; durdurunca mevcut ifadeye dönülür."
+            if blink_active else "Bir defalık yerel önizleme. Göz, bakış ve sahne ayarların kalıcı olarak değiştirilmez.")
+
+func start_blink_preview() -> void:
+    if blink_start.disabled or blink_active or not _blink_seal or not close_up or not is_instance_valid(review_actor):
+        return
+    if blink_side.selected not in [0,1,2] or blink_rate.selected not in [0,1]:
+        return
+    var had_focus := blink_start.has_focus()
+    _blink_channels.clear()
+    if blink_side.selected!=2: _blink_channels.append("left_eye")
+    if blink_side.selected!=1: _blink_channels.append("right_eye")
+    _blink_saved.clear()
+    for channel in _blink_channels:
+        var slider := sliders[channel] as HSlider
+        _blink_saved[channel]=[slider.value,slider.editable]
+        slider.editable=false
+    _blink_actor_id=review_actor.get_instance_id()
+    _blink_duration=BLINK_SECONDS[blink_rate.selected]
+    blink_elapsed=0.
+    blink_active=true
+    refresh_blink_controls()
+    if had_focus: blink_cancel.grab_focus()
+    set_process(true)
+
+func _process(delta: float) -> void:
+    if not blink_active:
+        set_process(false)
+        return
+    if not is_instance_valid(review_actor) or review_actor.get_instance_id()!=_blink_actor_id or not close_up:
+        stop_blink_preview(false)
+        return
+    if not is_finite(delta) or delta<0.:
+        stop_blink_preview(true)
+        return
+    blink_elapsed+=delta
+    var progress:=clampf(blink_elapsed/_blink_duration,0.,1.)
+    if progress>=1.:
+        stop_blink_preview(true)
+        return
+    var weight:=smoothstep(0.,.40,progress)*(1.-smoothstep(.53,1.,progress))
+    for channel in _blink_channels:
+        var slider:=sliders[channel] as HSlider
+        var value:=lerpf(float(_blink_saved[channel][0]),1.,weight)
+        slider.set_value_no_signal(value)
+        apply(slider.value,channel)
+
+func stop_blink_preview(restore_pose:bool=false, keep_focus:bool=true) -> void:
+    if not blink_active:
+        return
+    var had_focus:=blink_cancel.has_focus()
+    var same_actor:=is_instance_valid(review_actor) and review_actor.get_instance_id()==_blink_actor_id
+    set_process(false)
+    blink_active=false
+    for channel in _blink_saved:
+        var slider:=sliders[channel] as HSlider
+        var initial:Array=_blink_saved[channel]
+        if restore_pose and same_actor and close_up:
+            slider.set_value_no_signal(initial[0])
+            apply(slider.value,channel)
+        slider.editable=initial[1]
+    _blink_channels.clear()
+    _blink_saved.clear()
+    _blink_actor_id=0
+    refresh_blink_controls()
+    if keep_focus and had_focus and can_focus_blink_start(): blink_start.grab_focus()
+
+func can_focus_blink_start() -> bool:
+    return blink_start.is_visible_in_tree() and not blink_start.disabled
 
 func preset(row: HBoxContainer, title: String, channels: Dictionary) -> void:
     var button := Button.new()
@@ -249,9 +398,14 @@ func bind_actor(candidate: Node3D) -> void:
         lid_bindings.clear()
     trigger.disabled=false
     review_actor=candidate
+    _blink_seal=has_fitted_lids()
+    refresh_blink_controls()
     caption.text="Geçici önizleme; karakter dosyaları değişmez."
 
 func release() -> void:
+    stop_blink_preview(true,false)
+    _blink_seal=false
+    refresh_blink_controls()
     if close_up:
         toggle_close_up(false)
     studio.close_study()
@@ -273,6 +427,7 @@ func release() -> void:
 func toggle_close_up(enabled: bool) -> void:
     if (enabled and trigger.disabled) or enabled==close_up:
         return
+    if not enabled: stop_blink_preview(true,false)
     close_up=enabled
     trigger.text="Portreden çık" if close_up else "Portreye yaklaş"
     detail.visible=close_up
@@ -282,6 +437,7 @@ func toggle_close_up(enabled: bool) -> void:
         studio.close_study()
         set_mix({})
     update_brow_review()
+    refresh_blink_controls()
     close_up_changed.emit(close_up)
 
 func apply(value: float, id: String) -> void:
@@ -406,6 +562,7 @@ func reset_face_craft() -> void:
         apply_face_craft(0.,index)
 
 func set_mix(channels: Dictionary) -> void:
+    stop_blink_preview(true,false)
     studio.restore_mouth_pose()
     reset_face_craft()
     for side in lid_sliders:

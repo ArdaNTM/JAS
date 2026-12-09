@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { CheckedStoryProject } from "../spatial/storyProjectPackages";
+import {
+  newStoryRouteHistory, projectRouteContent, PROJECT_REVISION_LIMIT, recordStoryRouteRevision,
+  stepStoryRouteRevision, type StoryRouteHistory, type StoryRouteRevisionContent,
+} from "../spatial/storyProjectRevision";
 import { PROJECT_ROUTE_IMPORT_BYTES, readProjectRouteDraft } from "../spatial/storyProjectDiamondImport";
 import {
   editPassage, emptyProjectPassage, inspectProjectPassage, integerWithin, makePassageReceipt, passageActors,
@@ -8,12 +12,12 @@ import {
   blankObservation, inspectProjectObservations, makeObservationReceipt, observationRooms, pruneObservations,
   OBSERVATION_STYLES, PROJECT_OBSERVATION_FILE, PROJECT_OBSERVATION_LIMITS,
   blankDecision, inspectProjectDecisions, makeDecisionReceipt, PROJECT_DECISION_FILE, PROJECT_DECISION_LIMITS,
-  type DecisionDraft, type DecisionGroups, type ProjectDecision, type ProjectDecisionReceipt,
+  type DecisionDraft, type ProjectDecision, type ProjectDecisionReceipt,
   blankBranch, inspectProjectBranches, makeBranchReceipt, PROJECT_BRANCH_FILE,
-  type BranchDraft, type BranchGroups, type ProjectBranch, type ProjectBranchReceipt,
+  type BranchDraft, type ProjectBranch, type ProjectBranchReceipt,
   diamondRooms, emptyProjectDiamond, inspectProjectDiamond, makeDiamondReceipt, PROJECT_DIAMOND_FILE,
   DIAMOND_EDGE_ROLES, type ProjectDiamondReceipt,
-  type ObservationDraft, type ObservationGroups, type ObservationRoom, type ProjectObservationReceipt,
+  type ObservationDraft, type ObservationRoom, type ProjectObservationReceipt,
   type PassageReceipt, type PassageSide, type ProjectPassageDraft, type ProjectRouteDraft, type ProjectRouteReceipt,
 } from "../spatial/storyProjectPassage";
 
@@ -373,12 +377,14 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
   Props&{withObservations?:boolean;withDecisions?:boolean;withBranches?:boolean;withDiamond?:boolean},
 ) {
   const emptyDraft=withDiamond?emptyProjectDiamond:emptyProjectRoute;
-  const [draft,setDraft]=useState<ProjectRouteDraft>(emptyDraft);
+  const [history,setHistory]=useState(()=>newStoryRouteHistory(projectRouteContent(emptyDraft())));
+  const exactHistory=useRef(history);
+  const [portable,setPortable]=useState(false);
+  const [historyNotice,setHistoryNotice]=useState("");
+  const draft:ProjectRouteDraft={...history.current.content.draft,portable};
+  const {observations:groups,decisions,branches}=history.current.content;
   const [accepted,setAccepted]=useState<ProjectRouteReceipt|ProjectObservationReceipt|ProjectDecisionReceipt|
     ProjectBranchReceipt|ProjectDiamondReceipt|null>(null);
-  const [groups,setGroups]=useState<ObservationGroups>({});
-  const [decisions,setDecisions]=useState<DecisionGroups>({});
-  const [branches,setBranches]=useState<BranchGroups>({});
   const [observationPermit,setObservationPermit]=useState(false);
   const [decisionPermit,setDecisionPermit]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -409,49 +415,77 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
     setBusy(false);
     setError("");
   }
-  function update(patch:(old:ProjectRouteDraft)=>ProjectRouteDraft) {
+  function applyHistory(next:StoryRouteHistory) {
+    exactHistory.current=next;
+    setHistory(next);
+  }
+  function record(action:string, content:StoryRouteRevisionContent) {
+    const next=recordStoryRouteRevision(exactHistory.current,action,content);
+    if(next===exactHistory.current)return;
+    applyHistory(next);
+    setHistoryNotice("");
+  }
+  function revokeAll() {
+    setPortable(false);
+    setObservationPermit(false);
+    setDecisionPermit(false);
+  }
+  function moveHistory(direction:"back"|"forward") {
+    const old=exactHistory.current;
+    const next=stepStoryRouteRevision(old,direction);
+    if(next===old)return;
     invalidateReceipt();
-    const next=patch(draft);
-    if(withObservations) {
-      setObservationPermit(false);
-      setGroups(old=>pruneObservations(old,proof,next));
-    }
+    revokeAll();
+    applyHistory(next);
+    setImportNotice("");
+    setHistoryNotice((direction==="back"?old.current.action+" geri alındı.":next.current.action+" yeniden uygulandı.")
+      +" Gerekli izinleri yeniden ver.");
+  }
+  function update(patch:(old:ProjectRouteDraft)=>ProjectRouteDraft,action="Rota alanı değişikliği") {
+    invalidateReceipt();
+    const before=exactHistory.current.current.content;
+    const next=patch({...before.draft,portable});
+    setPortable(next.portable);
+    if(withObservations)setObservationPermit(false);
     if(withDecisions||withBranches)setDecisionPermit(false);
-    if(withDecisions)setDecisions(old=>pruneObservations(old,proof,next));
-    if(withBranches)setBranches(old=>pruneObservations(old,proof,next));
-    setDraft(next);
+    record(action,projectRouteContent(next,
+      withObservations?pruneObservations(before.observations,proof,next):before.observations,
+      withDecisions?pruneObservations(before.decisions,proof,next):before.decisions,
+      withBranches?pruneObservations(before.branches,proof,next):before.branches));
   }
   function updateObservations(room:ObservationRoom,change:(old:readonly ObservationDraft[])=>readonly ObservationDraft[]) {
     invalidateReceipt();
     setObservationPermit(false);
     if(withDecisions||withBranches)setDecisionPermit(false);
-    setGroups(old=>({...old,[room.key]:change(old[room.key]??[blankObservation()])}));
+    const before=exactHistory.current.current.content;
+    record("Mekân gözlemi değişikliği",{...before,observations:{...before.observations,
+      [room.key]:change(before.observations[room.key]??[blankObservation()])}});
   }
   function updateDecision(room:ObservationRoom,field:keyof DecisionDraft,value:string) {
     invalidateReceipt();
     setDecisionPermit(false);
-    setDecisions(old=>({...old,[room.key]:{...(old[room.key]??blankDecision()),[field]:value}}));
+    const before=exactHistory.current.current.content;
+    record("Mekân kararı değişikliği",{...before,decisions:{...before.decisions,
+      [room.key]:{...(before.decisions[room.key]??blankDecision()),[field]:value}}});
   }
   function updateBranch(room:ObservationRoom,field:keyof BranchDraft,value:string) {
     invalidateReceipt();
     setDecisionPermit(false);
-    setBranches(old=>{
-      const prior=old[room.key]??blankBranch();
-      const next={...prior,[field]:value};
-      if(field==="recall"&&prior.recall!==value) {
-        next.firstRecall="";
-        next.secondRecall="";
-      }
-      return {...old,[room.key]:next};
-    });
+    const before=exactHistory.current.current.content;
+    const prior=before.branches[room.key]??blankBranch();
+    const next={...prior,[field]:value};
+    if(field==="recall"&&prior.recall!==value) {
+      next.firstRecall="";
+      next.secondRecall="";
+    }
+    record("Mekân sonucu değişikliği",{...before,branches:{...before.branches,[room.key]:next}});
   }
   async function reopenRoute(file:File|undefined) {
     if (!file) return;
     invalidateReceipt();
     const ticket=revision.current;
-    setObservationPermit(false);
-    setDecisionPermit(false);
-    setDraft(old=>({...old,portable:false}));
+    revokeAll();
+    setHistoryNotice("");
     setImportNotice("");
     if (file.size<1 || file.size>PROJECT_ROUTE_IMPORT_BYTES[version]) {
       setError(`Rota dosyası boş veya ${PROJECT_ROUTE_IMPORT_BYTES[version]/1024} KiB sınırının dışında.`);
@@ -463,10 +497,8 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
       if(revision.current!==ticket)return;
       if(bytes.byteLength!==file.size)throw Error("Rota dosyasının boyutu okunurken değişti.");
       const reopened=readProjectRouteDraft(bytes,proof,workspaceSha,version);
-      setDraft(reopened.draft);
-      setGroups(reopened.observations);
-      setDecisions(reopened.decisions);
-      setBranches(reopened.branches);
+      record("Rota dosyasının açılması",projectRouteContent(
+        reopened.draft,reopened.observations,reopened.decisions,reopened.branches));
       setImportNotice((withDiamond?"Ayrım taslağı":"Rota taslağı")+" yeniden açıldı. "+
         (version>=5?"Oyuncu, gözlem ve seçim izinlerini yeniden ver."
           :version===4?"Oyuncu ve gözlem izinlerini yeniden ver.":"Oyuncuyu taşıma iznini yeniden ver."));
@@ -498,6 +530,17 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
     (field,value)=>update(old=>editRouteEdge(old,index,{side,field,value}));
   return <section className="story-passage-editor" aria-label={designTitle+" taslağı"}>
     <h6 tabIndex={-1} ref={heading}>{designTitle} · Sürüm {version}</h6>
+    <div className="story-passage-editor" aria-label="Rota düzenleme geçmişi" role="group">
+      <div className="story-passage-actions">
+        <button className="astral-pill" type="button" disabled={!history.past.length}
+          onClick={()=>moveHistory("back")}>Rota değişikliğini geri al</button>
+        <button className="astral-pill" type="button" disabled={!history.future.length}
+          onClick={()=>moveHistory("forward")}>Rota değişikliğini yinele</button>
+      </div>
+      <p>Bu taslak açıkken en çok {PROJECT_REVISION_LIMIT} değişikliği geri alabilirsin.
+        İnceleme ve izinler geri yüklenmez.</p>
+      {historyNotice&&<p role="status">{historyNotice}</p>}
+    </div>
     <div className="story-passage-editor">
       <label className="aura-stage-field">{withDiamond?"Önceden indirilen ayrım taslağını aç":"Önceden indirilen rota taslağını aç"}
         <input type="file" accept=".json,application/json" onChange={event=>{
@@ -557,7 +600,10 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
     <label className="story-passage-permit">
       <input type="checkbox" checked={draft.portable} disabled={!picked||!selected} onChange={event=>{
         const portable=event.currentTarget.checked;
-        update(old=>({...old,portable}));
+        invalidateReceipt();
+        setObservationPermit(false);
+        setDecisionPermit(false);
+        setPortable(portable);
       }} /> Seçili oyuncunun yalnız bu rota boyunca taşınmasına izin ver
     </label>
     {withObservations&&<>
@@ -597,7 +643,7 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
     <div className="story-passage-actions">
       <button className="astral-pill" disabled={busy} type="button" onClick={()=>void review()}>
         {busy?"Rota izi hesaplanıyor…":withDiamond?"Ayrım rotasını incele":withBranches?"Sonuç rotasını incele":withDecisions?"Karar rotasını incele":withObservations?"Gözlem rotasını incele":"Rotayı incele"}</button>
-      <button className="astral-pill" type="button" onClick={()=>update(emptyDraft)}>Rota taslağını temizle</button>
+      <button className="astral-pill" type="button" onClick={()=>update(emptyDraft,"Rota taslağını temizleme")}>Rota taslağını temizle</button>
     </div>
     {error&&<p role="alert">{error}</p>}
     {accepted&&<section aria-label={withDiamond?"İncelenen ayrım rotası":withBranches?"İncelenen sonuç rotası":withDecisions?"İncelenen karar rotası":withObservations?"İncelenen gözlem rotası":"İncelenen paket rotası"}

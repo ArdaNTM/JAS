@@ -199,7 +199,9 @@ for (const [width, height, absence, touch] of [[1280, 800, "throw", false], [390
     await page.emulateMedia({ forcedColors:"active", colorScheme:"light", reducedMotion:"reduce" });
     await vector.waitFor();
     assert.equal(await canvas.evaluate(node => getComputedStyle(node).visibility), "hidden");
-    assert.equal(await play.getAttribute("aria-disabled"), "true");
+    // CSS fallback and the React matchMedia subscriber commit independently.
+    // Wait for the accessibility state the user will actually operate.
+    await play.and(page.locator('[aria-disabled="true"]')).waitFor();
     await exampleSeal(hidden.frozenMode);
     const staticGate=exampleFace.locator('[data-aperture="wake"] .crest-aperture-line');
     assert.equal(await staticGate.evaluate(line=>getComputedStyle(line).animationName),"none");

@@ -50,6 +50,23 @@ HEX = re.compile(r"[0-9a-f]{64}")
 ASSET = re.compile(r"[a-z0-9][a-z0-9._-]{0,95}")
 _RECEIPT_NAME = "uretim-makbuzu.json"
 _RECEIPT_SEAL = ".aura-uretim-onay-izi"
+_OPTION_PROFILES = {
+    "iris": ("local_iris_detail", "radial-pigment-1"),
+    "bakis": ("local_eye_gaze", "yatay-bakis-1"),
+    "kas": ("local_brow_expression", "kas-kavis-1"),
+    "goz-acikligi": ("local_lid_expression", "goz-acikligi-1"),
+    "yuz": ("local_face_craft", "ten-mimik-1"),
+}
+PRODUCTION_OPTIONS = tuple(_OPTION_PROFILES)
+
+
+def _valid_options(value: object, *, array: bool) -> tuple[str, ...]:
+    if (type(value) is not (list if array else tuple) or len(value) > len(PRODUCTION_OPTIONS)
+            or any(type(entry) is not str or entry not in _OPTION_PROFILES for entry in value)
+            or tuple(value) != tuple(key for key in PRODUCTION_OPTIONS if key in value)):
+        raise PortraitRejected("Üretim seçenekleri yalnız beklenen sıradaki özgün seçimleri içermeli.")
+    return tuple(value)
+
 _returning_review: ContextVar[tuple[str, str] | None] = ContextVar("portrait_returning_review", default=None)
 
 _FORBIDDEN_DOS = {"con", "aux", "prn", "nul", *(f"com{i}" for i in range(1, 10)),
@@ -170,20 +187,31 @@ class PortraitSelection:
     portrait_sha256: str
     actor: str
     job: str
+    options: tuple[str, ...] | None = None
 
     def __post_init__(self) -> None:
         _verified(self.story, STORY_LIMIT, self.story_sha256)
         _verified(self.portrait, PORTRAIT_LIMIT, self.portrait_sha256)
         _id(self.actor, "Karakter kimliği geçersiz.")
         _id(self.job, "Yerel çıktı adı geçersiz.")
+        if self.options is not None:
+            _valid_options(self.options, array=False)
 
-    def _arguments(self, destination: str) -> dict[str, str]:
-        return {
+    def effective_options(self) -> tuple[str, ...]:
+        # Omitted is the older full recipe, while an explicit empty tuple
+        # deliberately requests base geometry and no optional craft.
+        return PRODUCTION_OPTIONS if self.options is None else self.options
+
+    def _arguments(self, destination: str) -> dict[str, object]:
+        arguments: dict[str, object] = {
             "story_base64": base64.b64encode(self.story).decode("ascii"),
             "portrait_base64": base64.b64encode(self.portrait).decode("ascii"),
             "story_sha256": self.story_sha256, "portrait_sha256": self.portrait_sha256,
             "actor": self.actor, "job": self.job, "destination": destination, "recipe": RECIPE,
         }
+        if self.options is not None:
+            arguments["options"] = list(self.options)
+        return arguments
 
     @classmethod
     def _from_arguments(cls, args: dict) -> PortraitSelection:
@@ -191,6 +219,7 @@ class PortraitSelection:
             _decode(args["story_base64"], STORY_LIMIT, args["story_sha256"]),
             _decode(args["portrait_base64"], PORTRAIT_LIMIT, args["portrait_sha256"]),
             args["story_sha256"], args["portrait_sha256"], args["actor"], args["job"],
+            _valid_options(args["options"], array=True) if "options" in args else None,
         )
 
 
@@ -258,9 +287,14 @@ def _receipt(folder: Path, selected: PortraitSelection, destination: str, previe
         proof = owners[0]["local_portrait_plan"] if len(owners) == 1 else {}
         if (len(owners) != 1 or owners[0]["id"] != selected.actor
                 or proof.get("sha256") != selected.portrait_sha256
-                or proof["plan"]["karakter"] != selected.actor
-                or owners[0].get("local_face_craft") != "ten-mimik-1"):
+                or proof["plan"]["karakter"] != selected.actor):
             raise ValueError
+        active_options = selected.effective_options()
+        for option, (field, profile) in _OPTION_PROFILES.items():
+            output_row = owners[0]
+            if ((option in active_options and output_row.get(field) != profile)
+                    or (option not in active_options and field in output_row)):
+                raise ValueError
         actor_files = None
         for prefix, rows in (("karakter", characters), ("mekan", locations)):
             for row in rows:
@@ -302,6 +336,7 @@ def _receipt(folder: Path, selected: PortraitSelection, destination: str, previe
         "story_sha256": selected.story_sha256, "portrait_sha256": selected.portrait_sha256,
         "preview_sha256": preview_sha, "manifest_sha256": hashes["manifest.json"], "files": hashes,
         "portrait_files": list(actor_files),
+        **({"options": list(selected.options)} if selected.options is not None else {}),
     }
 
 
@@ -343,6 +378,10 @@ class LocalPortraitProductionMCP:
         props = {key: {"type": "string", "minLength": 1, "maxLength": limit}
                  for key, limit in fields.items()}
         props["recipe"]["enum"] = [RECIPE]
+        props["options"] = {
+            "type": "array", "maxItems": len(PRODUCTION_OPTIONS),
+            "items": {"type": "string", "enum": list(PRODUCTION_OPTIONS)},
+        }
         return (MCPTool(TOOL, "İncelenen tek özgün portreyi seçilen yerel konuma üret.",
                         {"type": "object", "properties": props, "required": list(fields),
                          "additionalProperties": False}),)
@@ -352,10 +391,11 @@ class LocalPortraitProductionMCP:
         if (grant is None or grant.capability_id != CAPABILITY or grant.tool_name != TOOL
                 or grant.risk_level != "high" or grant.approval_consumed is not True or name != TOOL):
             raise PermissionError("Yerel portre üretimi için tek kullanımlık AURA onayı gerekli.")
-        if type(arguments) is not dict or set(arguments) != {
+        needed = {
             "story_sha256", "portrait_sha256", "story_base64", "portrait_base64",
             "actor", "job", "destination", "recipe",
-        }:
+        }
+        if type(arguments) is not dict or set(arguments) not in (needed, needed | {"options"}):
             raise PortraitRejected("Portre isteği desteklenmeyen alan içeriyor.")
         if arguments["recipe"] != RECIPE or _stamp(arguments["destination"]) != self.destination():
             raise PortraitRejected("Üretim ayarı veya seçilen çıktı konumu değişti.")
@@ -399,6 +439,8 @@ class LocalPortraitProductionMCP:
             "--portre-izi", selected.portrait_sha256, "--karakter", selected.actor,
             "--blender", str(self._blender), "--cikti", str(stage),
         )
+        if selected.options is not None:
+            argv += ("--secenekler", ",".join(selected.options))
         # Shield starting the child so cancellation cannot lose its process ID.
         launch = asyncio.create_task(asyncio.create_subprocess_exec(
             *argv, cwd=scratch, env=env, start_new_session=True,
@@ -636,6 +678,8 @@ class GovernedPortraitProduction:
                 or result.get("story_sha256") != selected.story_sha256
                 or result.get("portrait_sha256") != selected.portrait_sha256
                 or result.get("actor") != selected.actor or result.get("job") != selected.job
-                or result.get("destination") != self._destination):
+                or result.get("destination") != self._destination
+                or ("options" in result) != (selected.options is not None)
+                or (selected.options is not None and result.get("options") != list(selected.options))):
             return PortraitOutcome("tamamlanmadi", "Üretim makbuzu doğrulanamadı.")
         return PortraitOutcome("hazir", "Düzenlenebilir yerel portre paketi hazır.", receipt=result)
