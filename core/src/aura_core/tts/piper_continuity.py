@@ -10,6 +10,7 @@ from mcp.shared.exceptions import MCPError
 
 PIPER_CONTINUITY_URI = "aura://local-piper/continuity-v1"
 CONTRACT = "aura-piper-continuity-v1"
+_IDLE_READ_TIMEOUT_SECONDS = .45
 
 
 class PiperContinuityState(StrEnum):
@@ -53,7 +54,7 @@ class PiperContinuityReader:
         reason = "verification_failed"
         if self._connection.is_connected:
             try:
-                async with asyncio.timeout(.45):
+                async with asyncio.timeout(_IDLE_READ_TIMEOUT_SECONDS):
                     result = await self._connection.read_resource_if_idle(PIPER_CONTINUITY_URI)
                 if result is not None:
                     return decode_piper_resource(result)

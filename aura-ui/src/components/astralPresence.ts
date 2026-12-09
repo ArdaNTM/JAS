@@ -1,4 +1,5 @@
 import type { VoiceSessionState } from "../voice/sessionState";
+import type { AcousticStopReason } from "../voice/useFullDuplexAura";
 
 import { astralSignals, type AstralSignalMode } from "./astralSignals.ts";
 
@@ -12,10 +13,11 @@ export function astralCoreConnection(health: { status: string } | null | undefin
   return ["ok", "healthy", "ready", "running"].includes(status) ? "online" : "offline";
 }
 
-export function astralPresence(state: VoiceSessionState, connection: AstralCoreConnection, waitingForWake: boolean, preparingCapture = false, recognizingVoice = false) {
+export function astralPresence(state: VoiceSessionState, connection: AstralCoreConnection, waitingForWake: boolean, preparingCapture = false, recognizingVoice = false, acousticStopped = false) {
   // A local capture path may be open even when the Core is unreachable.
   // Never claim capture stopped; present Core connectivity independently.
   const mode: AstralSignalMode = state === "idle" && preparingCapture ? "arming"
+    : state === "idle" && acousticStopped ? "acoustic_stopped"
     : state === "idle" && connection !== "online" ? connection
     : state === "listening" && recognizingVoice ? "recognizing"
     : state === "listening" && waitingForWake ? "wake" : state;
@@ -26,6 +28,18 @@ export function astralPresence(state: VoiceSessionState, connection: AstralCoreC
     staticOrbit: mode !== "listening" && mode !== "speaking" && mode !== "processing" && mode !== "responding",
     liveOrbit: mode === "listening" || mode === "speaking",
   };
+}
+
+const acousticStopLabels = {
+  "audio-link": "Ses bağlantısı kesildi",
+  "input-path": "Mikrofon akışı kesildi",
+  "output-disabled": "Yanıt sesi kapatıldı",
+} as const satisfies Record<AcousticStopReason, string>;
+
+export type AstralAcousticStopNotice = Readonly<{ reason: AcousticStopReason; label: string }>;
+
+export function astralAcousticStopNotice(reason: AcousticStopReason | null, hasCapture: boolean): AstralAcousticStopNotice | undefined {
+  return reason && !hasCapture ? { reason, label: acousticStopLabels[reason] } : undefined;
 }
 
 const outputNotices = {

@@ -10,6 +10,9 @@ import os
 import signal
 import socket
 import struct
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import wave
 
@@ -634,6 +637,61 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
     return app
 
 
+async def piper_priority_fixture(app, evidence: Observation, stack: AsyncExitStack) -> None:
+    """Optional real authorized stdio provider for a single owned browser test."""
+    from mcp.client.stdio import StdioServerParameters
+    from aura_core.mcp.connection import MCPConnection
+    from aura_core.tts import piper_continuity
+    root = Path(__file__).resolve().parents[4]
+    fixture = root / "core/tests/fixtures"
+    sys.path.insert(0, str(fixture))
+    from piper_fixture_gateway import fixture_gateway
+
+    # Extend ONLY this process's observational ceiling so the causal test
+    # cannot pass because the diagnostic timed out. Production remains .45s.
+    piper_continuity._IDLE_READ_TIMEOUT_SECONDS = 8.0
+    workspace = Path(stack.enter_context(TemporaryDirectory(prefix="aura-piper-priority-")))
+    release, reads, listed = (workspace / name for name in ("release", "reads", "listed"))
+    trace = workspace / "worker-trace"
+    release.touch()
+    connection = MCPConnection(read_timeout_seconds=12, cancel_active_calls=True)
+    await connection.connect_stdio(StdioServerParameters(
+        command=sys.executable, args=["-u", str(fixture / "piper_worker_substitute.py"), "mcp",
+                                      str(workspace / "unused-block")],
+        env={"PYTHONPATH": str(root / "core/src"), "PYTHONDONTWRITEBYTECODE": "1",
+             "PIPER_STANDIN_CONTINUITY": "1", "PIPER_STANDIN_RECOVER_WARM": "1", "PIPER_STANDIN_BOOT": "1",
+             "PIPER_STANDIN_PREPARE_LOG": str(trace), "PIPER_STANDIN_RESOURCE_READ_MARKER": str(reads),
+             "PIPER_STANDIN_RESOURCE_READ_GATE": str(release), "PIPER_STANDIN_LIST_MARKER": str(listed)},
+    ))
+    stack.push_async_callback(connection.close)
+    registry, _, authorized = fixture_gateway(connection)
+    app.state.kernel = SimpleNamespace(provider_registry=registry)
+
+    class FixtureGatewaySynthesis:
+        async def synthesize(self, text, *, session_id):
+            audio = await authorized.synthesize(text, session_id=session_id)
+            evidence.synthesized.append(text)
+            return audio
+
+    app.state.speech_session_manager._synthesizer = FixtureGatewaySynthesis()
+
+    @app.get("/api/browser-test/piper-priority")
+    async def observe_piper_priority(principal=Depends(authenticated_principal)):
+        assert principal == "local_owner"
+        return {"hold": not release.exists(), "reads": len(reads.read_text().splitlines()) if reads.exists() else 0,
+                "listings": len(listed.read_text().splitlines()) if listed.exists() else 0,
+                "worker_events": [json.loads(row)["kind"] for row in trace.read_text().splitlines()]}
+
+    @app.post("/api/browser-test/piper-priority/{action}")
+    async def piper_gate(action: str, principal=Depends(authenticated_principal)):
+        assert principal == "local_owner" and action in {"arm", "release"}
+        if action == "arm":
+            release.unlink(missing_ok=False)
+        else:
+            release.touch()
+        return {"held": not release.exists()}
+
+
 async def run():
     token = os.environ["AURA_API_BEARER_TOKEN"]
     assert token.startswith("synthetic-browser-") and len(token) >= 32
@@ -646,6 +704,8 @@ async def run():
         provider = "http://127.0.0.1:" + str(upstream.getsockname()[1])
         os.environ["AURA_CORE_PORT"] = str(downstream.getsockname()[1])
         voice_app = core(provider, evidence, token)
+        if os.getenv("AURA_BROWSER_TEST_PIPER_PRIORITY") == "1":
+            await piper_priority_fixture(voice_app, evidence, stack)
         bridge = voice_app.state.voice_fixture_bridge
         await bridge.start()
         stack.push_async_callback(bridge.stop)

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { astralCoreConnection, astralPresence, astralVoiceOutputNotice, crestOwnsActivityNotice, crestSessionWithReplay } from "../src/components/astralPresence.ts";
+import { astralAcousticStopNotice, astralCoreConnection, astralPresence, astralVoiceOutputNotice, crestOwnsActivityNotice, crestSessionWithReplay } from "../src/components/astralPresence.ts";
 
 test("idle makes no readiness claim when the Core is offline", () => {
   assert.equal(astralPresence("idle", "online", false).label, "Hazır");
@@ -31,11 +31,11 @@ test("a disconnect does not misrepresent capture, safety gating or errors", () =
 
 test("every localized guide signal uses the same label and glyph as the actual crest", async () => {
   const { astralSignals, astralSignalPaths } = await import("../src/components/astralSignals.ts");
-  assert.equal(Object.keys(astralSignals).length, 13);
+  assert.equal(Object.keys(astralSignals).length, 14);
   for (const [mode, signal] of Object.entries(astralSignals)) {
     const connection = ["checking", "offline", "limited"].includes(mode) ? mode : "online";
-    const actual = astralPresence(connection !== "online" || mode === "arming" ? "idle" : mode === "wake" || mode === "recognizing" ? "listening" : mode,
-      connection, mode === "wake", mode === "arming", mode === "recognizing");
+    const actual = astralPresence(connection !== "online" || mode === "arming" || mode === "acoustic_stopped" ? "idle" : mode === "wake" || mode === "recognizing" ? "listening" : mode,
+      connection, mode === "wake", mode === "arming", mode === "recognizing", mode === "acoustic_stopped");
     assert.equal(actual.label, signal.label);
     assert.ok(astralSignalPaths[signal.mark]);
     assert.ok(signal.description.length > 10);
@@ -143,4 +143,19 @@ test("final local transcription is not live input or model work and cannot mask 
     assert.equal(astralPresence(state,"online",true,false,true).mode,state);
   }
   assert.equal(astralPresence("listening","limited",true,false,true).detail,"Çekirdek sınırlı çalışıyor");
+});
+
+test("an acoustic exit belongs only to a released session and does not mask other active states", () => {
+  for (const [reason,label] of [["audio-link","Ses bağlantısı kesildi"],["input-path","Mikrofon akışı kesildi"],["output-disabled","Yanıt sesi kapatıldı"]]) {
+    assert.deepEqual(astralAcousticStopNotice(reason,false), { reason,label });
+    assert.equal(astralAcousticStopNotice(reason,true), undefined);
+  }
+  assert.equal(astralAcousticStopNotice(null,false), undefined);
+  assert.deepEqual(astralPresence("idle","offline",false,false,false,true), {
+    mode:"acoustic_stopped",label:"Akustik sohbet durdu",detail:"Çekirdek çevrimdışı",staticOrbit:true,liveOrbit:false,
+  });
+  assert.equal(astralPresence("idle","online",false,true,false,true).mode,"arming");
+  for (const state of ["listening","speaking","processing","awaiting_approval","responding","error"]) {
+    assert.equal(astralPresence(state,"online",false,false,false,true).mode,state);
+  }
 });

@@ -14,7 +14,7 @@ import { astralCapturePresentation } from "./components/astralCapturePresentatio
 import { astralActivity } from "./spatial/astralActivity";
 import { astralSignals } from "./components/astralSignals";
 import { cutWithAstralFocus } from "./components/astralVoiceCutFocus";
-import { astralCoreConnection, astralPresence, astralVoiceOutputNotice, crestOwnsActivityNotice, crestSessionWithReplay } from "./components/astralPresence";
+import { astralAcousticStopNotice, astralCoreConnection, astralPresence, astralVoiceOutputNotice, crestOwnsActivityNotice, crestSessionWithReplay } from "./components/astralPresence";
 import SystemDrawer, { type DrawerSection } from "./components/SystemDrawer";
 import "./astral-hud.css";
 import DynamicHologram3D from "./components/DeferredHologram3D";
@@ -1553,10 +1553,11 @@ export default function App() {
   const capture = astralCapturePresentation({duplex:fullDuplex,dictation:voice.state,continuous:continuousVoice});
   const preparingCapture = capture?.active === false;
   const hasCrest = mainView === "hud" && !hologramTarget;
+  const acousticStop = astralAcousticStopNotice(fullDuplex.acousticStopReason, Boolean(capture));
   const voiceOutput = astralVoiceOutputNotice({
     active: fullDuplex.active, enabled: speechEnabled, eventConnected: fullDuplex.eventConnected,
   });
-  const crestMode = astralPresence(crestSession, coreConnection, fullDuplex.waitingForWake, preparingCapture, recognizingVoice);
+  const crestMode = astralPresence(crestSession, coreConnection, fullDuplex.waitingForWake, preparingCapture, recognizingVoice, !!acousticStop);
   const crestOwnsNotice = crestOwnsActivityNotice(hasCrest, activity.label, crestMode.label);
   const quietRecognition = quietHome && crestOwnsNotice && crestMode.mode === "recognizing";
   const crestAnnouncesPreparation = hasCrest && !drawer && crestMode.mode === "arming";
@@ -1580,6 +1581,9 @@ export default function App() {
             <span className="astral-activity-badge" data-mode={activity.mode} role="status" aria-live={crestOwnsNotice ? "off" : "polite"}>
               {activity.label}
               {!hasCrest && voiceOutput && <span className="astral-activity-output" data-astral-voice-output={voiceOutput.mode}> · {voiceOutput.label}</span>}
+              {!hasCrest && acousticStop && <span className="astral-activity-output" data-astral-acoustic-ended={acousticStop.reason}>
+                {" · "}{astralSignals.acoustic_stopped.label}: {acousticStop.label}
+              </span>}
             </span>}
         </div>
         <div className="astral-actions">
@@ -1624,6 +1628,8 @@ export default function App() {
           {!hologramTarget && <AstralCore state={crestSession} amplitude={crestSession === "speaking" ? audioEnergy : Math.max(micEnergy, voice.amplitude)} docked={false}
             coreConnection={coreConnection}
             voiceOutput={voiceOutput}
+            acousticStop={acousticStop}
+            onDismissAcousticStop={fullDuplex.dismissAcousticStopReason}
             waitingForWake={fullDuplex.waitingForWake}
             recognizingVoice={recognizingVoice}
             preparingCapture={preparingCapture}
