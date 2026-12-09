@@ -432,10 +432,33 @@ try {
   await page.evaluate(() => window.__voice.outputs.at(-1).onended());
   await stopFixtureSilence();
 
+  keepFixtureQuiet();
+  await pause(475);
+  await stopFixtureSilence();
+  await addressed(.94);
+  keepFixtureQuiet();
+  await wait(async () => (await observation()).uncertainty_partial_sent,
+    "the first real Turkish answer did not reach its incomplete paragraph");
+  await pause(130);
+  assert.equal(await page.evaluate(() => window.__voice.sources), 13,
+    "bold closing plus only one complete line break is not authority to speak");
+  assert.ok(!(await observation()).speech.includes("Bilmiyorum"));
+  assert.equal((await page.request.post(new URL("/api/browser-test/release-uncertainty-boundary", origin).href)).status(), 200);
+  await wait(async () => (await observation()).speech.at(-1) === "Bilmiyorum",
+    "closed stand-alone statement of uncertainty waits incorrectly on model tail");
+  await page.waitForFunction(() => window.__voice.sources === 14);
+  assert.equal((await observation()).uncertainty_tail_released, false);
+  assert.equal((await page.request.post(new URL("/api/browser-test/release-uncertainty-tail", origin).href)).status(), 200);
+  await page.evaluate(() => window.__voice.outputs.at(-1).onended());
+  await page.waitForFunction(() => window.__voice.sources === 15);
+  assert.deepEqual((await observation()).speech.slice(-2), ["Bilmiyorum", "Bunu mevcut bağlamdan çıkaramam."]);
+  await page.evaluate(() => window.__voice.outputs.at(-1).onended());
+  await stopFixtureSilence();
+
   const diag = await (await page.request.get(new URL("/api/speech/live-diagnostics", origin).href)).json();
   assert.equal(diag.turns.outcomes.disconnected, 4);
   assert.equal(diag.turns.outcomes.model_unverified, 1);
-  assert.equal(diag.turns.model_catalog_check.accepted.samples, 16);
+  assert.equal(diag.turns.model_catalog_check.accepted.samples, 17);
   assert.equal(diag.turns.model_catalog_check.refused.samples, 1);
   assert.ok(!JSON.stringify(diag).includes("yalniz-sentetik"));
   assert.deepEqual(errors, []);
@@ -449,7 +472,7 @@ try {
   const accepted = page.getByText("Onaylı model kimliğini yerelde doğrulama", { exact: true });
   const denied = page.getByText("Model kimliği doğrulanamadığında geçen süre", { exact: true });
   await accepted.waitFor();
-  assert.match(await accepted.evaluate(node => node.nextElementSibling.textContent), /16 ölçüm/);
+  assert.match(await accepted.evaluate(node => node.nextElementSibling.textContent), /17 ölçüm/);
   assert.match(await denied.evaluate(node => node.nextElementSibling.textContent), /1 ölçüm/);
   await disclosures.click();
   await accepted.waitFor({ state: "detached" }); // Native details toggle is delivered asynchronously.

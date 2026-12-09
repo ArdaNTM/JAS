@@ -21,3 +21,18 @@ neden okunamadığı gösterilir.
 - Tarayıcının oynatmayı kabul etmesi, ilk yanıtı gerçekten duyduğun an değildir.
   Bir saniye hedefini doğrulamak için gerçek mikrofon, hoparlör ve kullanıcı
   koşullarında uçtan uca deneme gerekir.
+
+## Tek tek yanıtlardan tekrar grubuna
+
+Aynı ekrandaki **Tekrarlı ses denemelerini incele** bölümünde her grup için
+2–20 yerel dosya seç. Soğuk ve sıcak etiketlerini sen verirsin. Karşılaştırma
+ancak aynı sessizlik eşiği ve aynı paket aktarım dayanağıyla yapılır. Gruptaki
+aynı temel süreler başka bir gözlem sayılmaz; iki grupta da bulunursa ortanca
+farkları gösterilmez. İsteğe bağlı bir aşama bazı denemelerde ölçülmediyse o
+aşamanın kapsamı belirtilir ve gruplar arası farkı hesaplanmaz.
+
+Her aşama için ortanca ve gözlenen aralığı görürsün. Bir aşamada 20 ölçüm
+varsa gözlemsel P95 de görünür; bu sayı fiziksel gecikme sözünü doğrulamaz.
+Temel aşamaların hangisinin en uzun olduğuna her deneme için ayrı bakılır.
+Birbirinin üstüne binen süreler bu sayıma katılmaz. **Tekrar özetini indir**
+yalnız toplu sayıları kaydeder, dosya adlarını veya tek tek girdileri içermez.

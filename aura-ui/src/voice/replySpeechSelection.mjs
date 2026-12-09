@@ -79,19 +79,30 @@ function splitNormalizedSpeech(rest, limit) {
 }
 
 
+// These are complete standalone utterances, not guesses about how an
+// open clause will end. Preserve the words and spelling picked by the model.
+const ACOUSTIC_STANDALONE_PARAGRAPHS = new Set([
+  "evet", "hayır", "bilmiyorum", "emin değilim", "hazırım", "anladım",
+]);
+
+function completedStandaloneParagraph(beginning) {
+  const match = /^(?:[ \t]*\r?\n){0,4} {0,3}(\*\*)?([\p{L}]+(?: [\p{L}]+)?)(\*\*)?[ \t]*\r?\n[ \t]*\r?\n/u.exec(beginning);
+  if (!match || match[1] !== match[3] || !ACOUSTIC_STANDALONE_PARAGRAPHS.has(match[2].toLocaleLowerCase("tr-TR"))) {
+    return null;
+  }
+  return { text: match[2], consumed: match[0].length };
+}
+
 /** A stable plain Turkish sentence can be voiced while the stream is still open.
  * Leave formatted/ambiguous prefixes for the complete-text speech renderer. */
 export function firstStreamSpeech(raw, allowBriefAnswer = false, allowAcousticPrefix = false) {
   const beginning = raw.slice(0, 330);
   if (allowAcousticPrefix && allowBriefAnswer) {
-    // A real blank paragraph, including both halves of any CRLF, seals only
-    // the already-approved standalone yes/no words. A wrapped line or
-    // incomplete prefix must still wait. Speak the exact emitted spelling.
-    const short = /^(?:[ \t]*\r?\n){0,4} {0,3}([\p{L}]+)[ \t]*\r?\n[ \t]*\r?\n/u.exec(beginning);
-    const word = short?.[1].toLocaleLowerCase("tr-TR");
-    if (short && (word === "evet" || word === "hayır")) {
-      return { text: short[1], consumed: short[0].length };
-    }
+    // A real blank paragraph, including both halves of any CRLF, seals a
+    // short explicit utterance. Nothing opens on a single wrapped line or
+    // unfinished emphasis. No punctuation is injected to the speech copy.
+    const short = completedStandaloneParagraph(beginning);
+    if (short) return short;
   }
   if (allowAcousticPrefix && beginning.trimStart().startsWith("**")) {
     // One explicitly closed, plain sentence at the start of an authorized
