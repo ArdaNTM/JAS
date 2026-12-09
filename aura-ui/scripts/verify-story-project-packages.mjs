@@ -16,6 +16,8 @@ const browser = await chromium.launch({
 });
 const passageOutput = process.env.AURA_PROJECT_PASSAGE_EVIDENCE;
 const passageHashes=[];
+const correctionOutput=process.env.AURA_PROJECT_CORRECTION_EVIDENCE;
+const correctionHashes=[];
 const routeOutput = process.env.AURA_PROJECT_ROUTE_EVIDENCE;
 const routeHashes=[];
 const observationOutput=process.env.AURA_PROJECT_OBSERVATION_EVIDENCE;
@@ -75,6 +77,177 @@ async function reopenLinearRoute(page,panel,width,raw,download,review,result,per
   assert.notEqual(sha(edited),sha(raw));
   await writeFile(join(where,`${basename}-duzenlenen-${width}.json`),edited);
   console.log(`PASS ${width}: reopen V${expected.surum}, preserved original bytes; edited and freshly approved ${sha(edited)}`);
+}
+
+async function inspectCorrectionAuthoring(page,width,editor) {
+  const raw=await readFile(process.env.AURA_PROJECT_CORRECTION_NOTE);
+  const old=JSON.parse(raw);
+  assert.equal(old.sonraki_kadro_sha256,sha(source));
+  assert.equal(old.sonraki_teslim_sha256,sha(studio.receipt));
+  const open=editor.getByRole("button",{name:"Önceki geçit düzeltmesini aç",exact:true});
+  await open.click();
+  const region=editor.getByRole("region",{name:"Önceki geçidin yeni teslimde düzeltilmesi",exact:true});
+  const input=region.getByLabel("Yerel geçit düzeltme notu",{exact:true});
+  const key=region.getByLabel("Önceden kaydedilen düzeltme notu izi",{exact:true});
+  const load=region.getByRole("button",{name:"Notu yeni teslimde aç",exact:true});
+  const note=region.getByRole("region",{name:"Önceki eşikler ve yeni dilim seçimi",exact:true});
+  const download=region.getByRole("button",{name:"İncelenen geçidi indir",exact:true});
+  assert.equal(await load.isDisabled(),true);
+  await input.setInputFiles(file("aura-rota-duzeltme-notu.json",raw));
+  assert.equal(await load.isDisabled(),true);
+  await key.fill("f".repeat(64));
+  await load.click();
+  await region.getByRole("alert").getByText(/seçilen iz ile eşleşmiyor/u).waitFor();
+  assert.equal(await note.count(),0);
+  const wrong=Buffer.from(JSON.stringify({...old,sonraki_teslim_sha256:"d".repeat(64)}));
+  await input.setInputFiles(file("yanlis-teslim.json",wrong));
+  await key.fill(sha(wrong));
+  await load.click();
+  await region.getByRole("alert").getByText(/açık yeni Godot teslimi ve kadro dizinine ait değil/u).waitFor();
+  assert.equal(await note.count(),0);
+  await input.setInputFiles(file("aura-rota-duzeltme-notu.json",raw));
+  await key.fill(sha(raw));
+  await load.click();
+  await note.waitFor();
+  const loaded=region.getByRole("heading",{name:"Düzeltme notu açık; yeni geçit taslağı boş",exact:true});
+  assert.equal(await loaded.evaluate(node=>node===document.activeElement),true);
+  const actor=region.getByLabel("Çıkış diliminin oyuncusu",{exact:true});
+  const permit=region.getByRole("checkbox",{name:"Seçili karakterin yalnız bu varış dilimine taşınmasına izin ver",exact:true});
+  const comparison=region.getByRole("checkbox",{name:"Yeni eşik adlarını ve konumlarını önceki işaretlerle karşılaştırdım",exact:true});
+  const field=(side,name)=>region.getByLabel(side+" "+name,{exact:true});
+  for(const side of ["Çıkış","Varış"]) {
+    for(const entry of ["paketi","işareti adı","yatay konumu","derinliği"]) {
+      assert.equal(await field(side,entry).inputValue(),"");
+    }
+  }
+  assert.equal(await actor.isDisabled(),true);
+  assert.equal(await permit.isChecked(),false);
+  assert.equal(await download.count(),0);
+  await note.getByRole("button",{name:"Oyuncunun doğrulanan yeni çıkışını seç",exact:true}).click();
+  assert.equal(await field("Çıkış","paketi").inputValue(),"1");
+  assert.equal(await field("Çıkış","mekân dilimi").inputValue(),"giris");
+  assert.equal(await actor.inputValue(),"rol-1");
+  assert.equal(await field("Çıkış","yatay konumu").inputValue(),"");
+  const arrival=note.getByLabel("İncelenecek yeni varış dilimi",{exact:true});
+  assert.equal(await arrival.locator('option[value="p0001-giris"]').evaluate(option=>option.disabled),true);
+  await arrival.selectOption("p0002-giris");
+  await note.getByRole("button",{name:"Seçili yeni varış dilimini kullan",exact:true}).click();
+  assert.equal(await field("Varış","paketi").inputValue(),"2");
+  assert.equal(await field("Varış","mekân dilimi").inputValue(),"giris");
+  assert.equal(await field("Varış","yatay konumu").inputValue(),"");
+  assert.equal(await permit.isChecked(),false);
+  const check=region.getByRole("button",{name:"Geçidi incele",exact:true});
+  await check.click();
+  await region.getByRole("alert").waitFor();
+  assert.equal(await download.count(),0);
+  const planned=[["Çıkış","Düzeltilmiş çıkış",168,189],["Varış","Düzeltilmiş varış",-172,191]];
+  await field("Çıkış","işareti adı").fill(planned[0][1]);
+  await field("Çıkış","yatay konumu").fill("168");
+  const saveDraft=region.getByRole("button",{name:"Yarım geçit taslağını kaydet",exact:true});
+  const [progress]=await Promise.all([page.waitForEvent("download"),saveDraft.click()]);
+  assert.equal(progress.suggestedFilename(),"aura-gecit-duzeltme-taslagi.json");
+  const partial=await readFile(await progress.path());
+  const carried=JSON.parse(partial);
+  assert.equal(carried.not_sha256,sha(raw));
+  assert.equal(carried.cikis.x,"168");
+  assert.equal(carried.cikis.derinlik,"");
+  assert.equal(carried.varis.ad,"");
+  assert.equal(Object.hasOwn(carried,"tasima"),false);
+  assert.equal(Object.hasOwn(carried,"baglantilar"),false);
+  await editor.getByRole("button",{name:"Geçit düzeltmesini kapat",exact:true}).click();
+  await open.click();
+  await input.setInputFiles(file("aura-rota-duzeltme-notu.json",raw));
+  await key.fill(sha(raw));
+  await load.click();
+  await note.waitFor();
+  assert.equal(await field("Çıkış","yatay konumu").inputValue(),"");
+  const reopen=region.getByLabel("Yarım kalan yeni geçit dosyası",{exact:true});
+  await reopen.setInputFiles(file("aura-gecit-duzeltme-taslagi.json",partial));
+  await region.getByRole("status").getByText(/Yarım taslak açıldı/u).waitFor();
+  assert.equal(await actor.inputValue(),"rol-1");
+  assert.equal(await field("Çıkış","yatay konumu").inputValue(),"168");
+  assert.equal(await field("Çıkış","derinliği").inputValue(),"");
+  assert.equal(await permit.isChecked(),false);
+  const stale=Buffer.from(JSON.stringify({...carried,not_sha256:"d".repeat(64)}));
+  await reopen.setInputFiles(file("eski-yarim-taslak.json",stale));
+  await region.getByRole("alert").getByText(/açık düzeltme notuna ve yeni Godot teslimine ait değil/u).waitFor();
+  assert.equal(await field("Çıkış","yatay konumu").inputValue(),"168");
+  assert.equal(await download.count(),0);
+  // A slow read from the same authorized note still cannot overwrite a
+  // newer explicit edit, and its old checkbox state cannot become review.
+  await page.evaluate(()=>{
+    const read=File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer=function(){
+      if(this.name!=="geciken-yarim-gecit.json")return read.call(this);
+      const item=this;
+      return new Promise(resolve=>{
+        window.__finishCorrectionRead=async()=>{
+          const bytes=await read.call(item);
+          File.prototype.arrayBuffer=read;
+          resolve(bytes);
+          await new Promise(ready=>requestAnimationFrame(()=>requestAnimationFrame(ready)));
+        };
+      });
+    };
+  });
+  await reopen.setInputFiles(file("geciken-yarim-gecit.json",partial));
+  await page.waitForFunction(()=>typeof window.__finishCorrectionRead==="function");
+  await field("Çıkış","yatay konumu").fill("170");
+  await field("Çıkış","derinliği").fill("189");
+  await page.evaluate(()=>window.__finishCorrectionRead());
+  assert.equal(await field("Çıkış","yatay konumu").inputValue(),"170");
+  assert.equal(await field("Çıkış","derinliği").inputValue(),"189");
+  assert.equal(await comparison.isChecked(),false);
+  assert.equal(await permit.isChecked(),false);
+  assert.equal(await download.count(),0);
+  assert.equal(await region.getByRole("status").filter({hasText:"Yarım taslak açıldı"}).count(),0);
+  for(const [side,title,x,depth] of planned) {
+    await field(side,"işareti adı").fill(title);
+    await field(side,"yatay konumu").fill(String(x));
+    await field(side,"derinliği").fill(String(depth));
+  }
+  await check.click();
+  await region.getByRole("alert").getByText(/konumlarını önce karşılaştır/u).waitFor();
+  assert.equal(await permit.isDisabled(),true);
+  assert.equal(await download.count(),0);
+  const oldNew=region.getByRole("region",{name:"Yeni eşik konumlarının karşılaştırması",exact:true});
+  const originPair=oldNew.getByRole("region",{name:"Çıkışın önceki ve yeni konumu",exact:true});
+  const arrivalPair=oldNew.getByRole("region",{name:"Varışın önceki ve yeni konumu",exact:true});
+  await originPair.getByText("Yeni işaret başka bir mekânda.",{exact:true}).waitFor();
+  await originPair.getByText(/Düzeltilmiş çıkış.*168 \/ 189 cm/u).waitFor();
+  await arrivalPair.getByText("Mekân dilimi kimliği aynı; teslim farklı.",{exact:true}).waitFor();
+  assert.equal(await comparison.isEnabled(),true);
+  await comparison.check();
+  await check.click();
+  await region.getByRole("alert").getByText(/açıkça izin/u).waitFor();
+  assert.equal(await download.count(),0);
+  await permit.check();
+  await check.click();
+  const verified=region.getByRole("region",{name:"İncelenen paket geçidi",exact:true});
+  await verified.waitFor();
+  const [picked]=await Promise.all([page.waitForEvent("download"),download.click()]);
+  const rawPlan=await readFile(await picked.path());
+  const revised=JSON.parse(rawPlan);
+  assert.equal(revised.calisma_sha256,old.sonraki_teslim_sha256);
+  assert.deepEqual(revised.oyuncu,{paket:1,kimlik:"rol-1",tasima:true});
+  const [piece]=revised.baglantilar;
+  assert.deepEqual(piece.cikis,{paket:1,mekan:"giris",ad:"Düzeltilmiş çıkış",x_cm:168,derinlik_cm:189});
+  assert.deepEqual(piece.varis,{paket:2,mekan:"giris",ad:"Düzeltilmiş varış",x_cm:-172,derinlik_cm:191});
+  assert.notEqual(sha(rawPlan),old.onceki_rota_sha256);
+  assert.notEqual(sha(rawPlan),sha(raw));
+  assert.equal(await verified.locator("[data-story-passage-digest]").textContent(),sha(rawPlan));
+  await mkdir(correctionOutput,{recursive:true});
+  await writeFile(join(correctionOutput,`duzeltilmis-gecit-${width}.json`),rawPlan);
+  await writeFile(join(correctionOutput,`yarim-gecit-${width}.json`),partial);
+  correctionHashes.push(sha(rawPlan));
+  await field("Varış","yatay konumu").fill("-171");
+  assert.equal(await permit.isChecked(),false);
+  assert.equal(await comparison.isChecked(),false);
+  assert.equal(await download.count(),0);
+  await key.fill("e".repeat(64));
+  assert.equal(await note.count(),0);
+  await editor.getByRole("button",{name:"Geçit düzeltmesini kapat",exact:true}).click();
+  console.log(`PASS ${width}: revised exact note → explicit new placement and corrected route ${sha(rawPlan)}`);
 }
 
 async function inspectRouteAuthoring(page,width,editor) {
@@ -784,6 +957,7 @@ try {
           await delivery.getByRole("status").getByText(
             `${saved.karakter_sayisi} karakter, ${saved.sahne_sayisi} mekân dilimi ve ${Object.keys(saved.dosyalar).length} dosya kaydı eşleşiyor.`).waitFor();
           await delivery.getByText(`--dogrula PROJE --teslim-onayi ${sha(studio.receipt)}`,{ exact:true }).waitFor();
+          if(correctionOutput) await inspectCorrectionAuthoring(page,width,editor);
           if(passageOutput){
             await editor.getByRole("button",{name:"Paket geçidini tasarla",exact:true}).click();
             const check=editor.getByRole("button",{name:"Geçidi incele",exact:true});
@@ -926,6 +1100,10 @@ try {
   if(diamondOutput) {
     assert.equal(diamondHashes.length,2);
     assert.equal(diamondHashes[0],diamondHashes[1]);
+  }
+  if(correctionOutput) {
+    assert.equal(correctionHashes.length,2);
+    assert.equal(correctionHashes[0],correctionHashes[1]);
   }
   if(revisionOutput) {
     assert.equal(revisionHashes.length,2);

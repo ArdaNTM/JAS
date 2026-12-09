@@ -406,6 +406,31 @@ try {
         await results.getByText(/Yeni rota, konum, zeminin yürünebilirliği veya çalıştırma onayı verilmedi/u).waitFor();
         for(const box of [out,target])assert.equal(await box.evaluate(node=>node.scrollWidth>node.clientWidth+2),false);
         assert.equal(await pane.getByRole("button",{name:/indir|başlat/i}).count(),0);
+        if(process.env.AURA_ROLE_ROUTE_CORRECTION_NOTE) {
+          const note=pane.getByRole("region",{name:"Yeni geçit için düzeltme notu",exact:true});
+          const prepare=note.getByRole("button",{name:"Yeni geçit için düzeltme notu hazırla",exact:true});
+          const saveNote=note.getByRole("button",{name:"Geçit düzeltme notunu indir",exact:true});
+          assert.equal(await saveNote.count(),0);
+          await prepare.click();
+          const focus=note.getByRole("heading",{name:"Düzeltme notu hazır, üretim onayı değil",exact:true});
+          await focus.waitFor();
+          assert.equal(await focus.evaluate(node=>document.activeElement===node),true);
+          const [asset]=await Promise.all([page.waitForEvent("download"),saveNote.click()]);
+          assert.equal(asset.suggestedFilename(),"aura-rota-duzeltme-notu.json");
+          const bytes=await readFile(await asset.path());
+          const noteBody=JSON.parse(bytes);
+          assert.equal(noteBody.onceki_rota_sha256,sha(oldRoute));
+          assert.equal(noteBody.rapor_sha256,sha(rawReport));
+          assert.equal(noteBody.sonraki_teslim_sha256,report.sonraki.teslim_sha256);
+          assert.equal(noteBody.sonraki_kadro_sha256,sha(changedDraft));
+          assert.equal(noteBody.yeni_oyuncu_dilimi,"p0001-giris");
+          assert.equal(noteBody.onceki_gecit.cikis.sahne,"p0001-atolye");
+          assert.equal(Object.hasOwn(noteBody,"baglantilar"),false);
+          assert.equal(Object.hasOwn(noteBody,"oyuncu"),false);
+          assert.equal(await note.locator("[data-story-correction-digest]").textContent(),sha(bytes));
+          await writeFile(join(evidenceFolder,`duzeltme-notu-${width}.json`),bytes,{flag:"wx"});
+          console.log(`PASS ${width}: exact audit-only correction note ${sha(bytes)}, no route content inherited`);
+        }
         scopedResults.push(pane);
         console.log(`PASS ${width}: exact prior/revised native route impact ${sha(rawReport)}; old approval untouched`);
       }
