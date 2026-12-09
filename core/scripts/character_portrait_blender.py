@@ -254,7 +254,11 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
         obj["aura_face_side"]=side
         return obj
     details=Details(part_mesh,anatomy_sphere,metre,fitted_front(rows,height,z0),material,skin,hair,profile,traits,recipe,dialogue,asset_id if iris_craft else None,eye_gaze,brow_expression,lid_expression)
-    details.add(breadth,eye_spacing,ears,ear_craft=face_craft)
+    brow_front=None
+    if face_craft and brow_expression:
+        from character_brow_craft import native_forehead
+        brow_front=native_forehead(face,height,z0)
+    details.add(breadth,eye_spacing,ears,ear_craft=face_craft,brow_front=brow_front)
     if face_craft:
         from character_ear_craft import PROFILE, TAG
         rig[TAG]=PROFILE

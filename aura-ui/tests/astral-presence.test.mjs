@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { astralCoreConnection, astralPresence, crestOwnsActivityNotice, crestSessionWithReplay } from "../src/components/astralPresence.ts";
+import { astralCoreConnection, astralPresence, astralVoiceOutputNotice, crestOwnsActivityNotice, crestSessionWithReplay } from "../src/components/astralPresence.ts";
 
 test("idle makes no readiness claim when the Core is offline", () => {
   assert.equal(astralPresence("idle", "online", false).label, "Hazır");
@@ -118,4 +118,16 @@ test("limited Core is a static first-class state and never overrides physical ca
     assert.equal(actual.mode,mode);
     assert.equal(actual.detail,label);
   }
+});
+
+test("voice output notice is scoped to an active session and distinguishes muted from transport loss", () => {
+  for (const enabled of [false, true]) {
+    for (const eventConnected of [false, true]) {
+      assert.equal(astralVoiceOutputNotice({ active:false, enabled, eventConnected }), undefined);
+      const note = astralVoiceOutputNotice({ active:true, enabled, eventConnected });
+      assert.equal(note?.mode, !enabled ? "muted" : eventConnected ? undefined : "unavailable");
+    }
+  }
+  assert.equal(astralVoiceOutputNotice({ active:true, enabled:false, eventConnected:false }).label, "Yanıt sesi kapalı");
+  assert.equal(astralVoiceOutputNotice({ active:true, enabled:true, eventConnected:false }).label, "Sesli yanıt bağlantısı kesildi");
 });

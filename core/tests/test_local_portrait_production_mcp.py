@@ -624,6 +624,11 @@ def test_existing_composed_http_gateway_native_delivery_and_explicit_reviewer(tm
             assert (output/"jale-portre"/"karakter-jale.blend").is_file()
             assert (output/"jale-portre"/"karakter-jale.glb").is_file()
             assert store.get(token).status is ApprovalStatus.CONSUMED
+            previous = store.get(token)
+            recorded = await client.post(_API+"/makbuz", json=dict(inputs,onay_kimligi=token))
+            assert recorded.status_code == 200 and recorded.json()["makbuz"] == completed.json()["makbuz"]
+            assert recorded.headers["cache-control"] == "no-store" and str(tmp_path) not in recorded.text
+            assert store.get(token) == previous
             replay = await client.post(_API+"/uret", json=dict(inputs,onay_kimligi=token))
             assert replay.status_code == 403
             unserved = await client.get(_API+"/jale-portre/karakter-jale.glb")
@@ -693,3 +698,228 @@ def test_exact_status_expiration_is_read_only_without_a_native_job(tmp_path):
             assert store.get(token)==stored and not list(output.iterdir())
 
     asyncio.run(probe())
+
+
+@pytest.mark.parametrize("damage", ["none", "asset", "manifest", "receipt", "seal", "missing-seal",
+                                    "link", "extra", "package-link", "different-name"])
+def test_consumed_approval_recovers_only_exact_published_unchanged_output(tmp_path, monkeypatch, damage):
+    import httpx
+
+    output, app, store = _http_system(tmp_path, decision=AuthorizationDecision.REQUIRE_APPROVAL)
+    configured = app.state.local_portrait_production
+    invoked = 0
+
+    async def fixed_renderer(scratch, stage, plan, preview):
+        nonlocal invoked
+        invoked += 1
+        _fake_result(stage, plan, preview)
+
+    monkeypatch.setattr(configured, "_execute", fixed_renderer)
+
+    async def probe():
+        transport=httpx.ASGITransport(app=app,client=("127.0.0.1",49152))
+        async with httpx.AsyncClient(base_url="http://127.0.0.1:8000",transport=transport,headers=_HEADERS) as client:
+            pristine=_wire()
+            async def begin():
+                result = await client.post(_API+"/incele",json=pristine)
+                assert result.status_code==202
+                token=result.json()["onay_kimligi"]
+                return token, {**pristine,"onay_kimligi":token}
+            def approve(token):
+                return store.decide(token,expected_version=store.get(token).version,
+                                    approver_id="independent-test-check",decision=ApprovalStatus.APPROVED)
+
+            token, exact = await begin()
+            assert (await client.post(_API+"/makbuz",json=exact)).status_code==404
+            approve(token)
+            assert (await client.post(_API+"/makbuz",json=exact)).status_code==404
+            assert invoked==0 and not list(output.iterdir())
+            result=await client.post(_API+"/uret",json=exact)
+            assert result.status_code==200, result.text
+            # The POST result can be lost when a tab closes. Readback must
+            # work with a newly constructed Core worker, not a memory cache.
+            if damage=="none":
+                replacement=LocalPortraitProductionMCP(workspace=output,blender=configured._blender)
+                app.state.local_portrait_production=replacement
+            saved=store.get(token)
+            package=output/pristine["cikti_adi"]
+            asset=package/"karakter-jale.glb"
+            seal=package/".aura-uretim-onay-izi"
+            if damage=="asset":
+                asset.write_bytes(b"old")
+            elif damage=="manifest":
+                manifest=package/"manifest.json"
+                manifest.write_bytes(manifest.read_bytes()+b" ")
+            elif damage=="receipt":
+                receipt=package/"uretim-makbuzu.json"
+                receipt.write_bytes(b'{"new":true}')
+            elif damage=="seal":
+                seal.write_bytes(b"9"*64)
+            elif damage=="missing-seal":
+                seal.unlink()
+            elif damage=="link":
+                asset.unlink()
+                asset.symlink_to(STORY.resolve())
+            elif damage=="extra":
+                (package/"unexpected.glb").write_bytes(b"extra")
+            elif damage=="package-link":
+                moved=output/"moved"
+                package.rename(moved)
+                package.symlink_to(moved, target_is_directory=True)
+            elif damage=="different-name":
+                package.rename(output/"other-name")
+
+            first=await client.post(_API+"/makbuz",json=exact)
+            if damage=="none":
+                assert first.status_code==200, first.text
+                assert first.json()["makbuz"]==result.json()["makbuz"]
+                assert first.headers["cache-control"]=="no-store" and str(tmp_path) not in first.text
+                assert "aura-uretim-onay-izi" not in first.text and token not in first.text
+                app.state.local_portrait_production=configured
+                token2, candidate=await begin()
+                approve(token2)
+                duplicate=await client.post(_API+"/uret",json=candidate)
+                assert duplicate.status_code==403 and store.get(token2).status is ApprovalStatus.CONSUMED
+                assert (await client.post(_API+"/makbuz",json=candidate)).status_code==404
+                assert (await client.post(_API+"/makbuz",json=exact)).status_code==200
+                assert (await client.post(_API+"/makbuz",json={**exact,"cikti_adi":"other-name"})).status_code==404
+                assert (await client.post(_API+"/makbuz",json=exact,headers={"Origin":"http://else.invalid"})).status_code==403
+                app.state.http_principal_id="different-local"
+                assert (await client.post(_API+"/makbuz",json=exact)).status_code==404
+            else:
+                assert first.status_code in {404,409}, first.text
+                assert "makbuz" not in first.json() and str(tmp_path) not in first.text
+            assert invoked==1 and store.get(token)==saved
+
+    asyncio.run(probe())
+
+
+def test_receipt_io_does_not_block_status_or_dispatch_and_stops_admitting_reads_on_disconnect(tmp_path, monkeypatch):
+    import threading
+    import httpx
+
+    output, app, store = _http_system(tmp_path, decision=AuthorizationDecision.REQUIRE_APPROVAL)
+    configured = app.state.local_portrait_production
+    entered=threading.Event()
+    release=threading.Event()
+    observed=[]
+    original=configured._read_completed_receipt
+    async def fixed_renderer(scratch, stage, plan, preview):
+        _fake_result(stage, plan, preview)
+
+    def hold(*args):
+        observed.append("read")
+        entered.set()
+        if not release.wait(5):
+            raise RuntimeError("local verification test did not release disk fixture")
+        return original(*args)
+
+    monkeypatch.setattr(configured, "_execute", fixed_renderer)
+    monkeypatch.setattr(configured, "_read_completed_receipt", hold)
+
+    async def probe():
+        transport=httpx.ASGITransport(app=app,client=("127.0.0.1",49152))
+        async with httpx.AsyncClient(base_url="http://127.0.0.1:8000",transport=transport,headers=_HEADERS) as client:
+            pristine=_wire()
+            approval=await client.post(_API+"/incele",json=pristine)
+            token=approval.json()["onay_kimligi"]
+            exact={**pristine,"onay_kimligi":token}
+            store.decide(token,expected_version=store.get(token).version,
+                         approver_id="independent-test-check",decision=ApprovalStatus.APPROVED)
+            assert (await client.post(_API+"/uret",json=exact)).status_code==200
+            attempt=asyncio.create_task(client.post(_API+"/makbuz",json=exact))
+            try:
+                assert await asyncio.to_thread(entered.wait, 2)
+                attempt.cancel()
+                await asyncio.sleep(.02)
+                assert not attempt.done(), "verify the on-disk read is still the sole admitted read"
+                immediate=await asyncio.wait_for(client.post(_API+"/makbuz",json=exact),1)
+                assert immediate.status_code==409 and immediate.headers["cache-control"]=="no-store"
+                observed_status=await asyncio.wait_for(client.post(_API+"/durum",json=exact),1)
+                assert observed_status.status_code==200 and observed_status.json()=={"durum":"kullanildi"}
+                assert observed==["read"]
+            finally:
+                release.set()
+                with pytest.raises(asyncio.CancelledError):
+                    await attempt
+            again=await client.post(_API+"/makbuz",json=exact)
+            assert again.status_code==200 and observed==["read","read"]
+            assert len(list(output.iterdir()))==1
+    asyncio.run(probe())
+
+
+def _recipe_tree(root):
+    root.mkdir()
+    (root/"portrait_production_worker.py").write_text("import stage_renderer\n")
+    (root/"stage_renderer.py").write_text("def stage():\n    from native_detail import map_face\n")
+    (root/"native_detail.py").write_text("import stage_renderer\ndef map_face(): return 1\n")
+    return root
+
+
+def test_recipe_identity_follows_nested_imports_without_running_them(tmp_path):
+    from aura_core.providers.portrait_recipe_source import portrait_recipe_source_identity
+
+    a=_recipe_tree(tmp_path/"a")
+    b=_recipe_tree(tmp_path/"b")
+    first=portrait_recipe_source_identity(a,production._read_regular)
+    assert first==portrait_recipe_source_identity(b,production._read_regular)
+    (b/"unused_camera.py").write_text("raise RuntimeError('not part of this recipe')\n")
+    assert first==portrait_recipe_source_identity(b,production._read_regular)
+    (b/"native_detail.py").write_text("import stage_renderer\nraise RuntimeError('never execute on check')\n")
+    assert first!=portrait_recipe_source_identity(b,production._read_regular)
+
+
+@pytest.mark.parametrize("damage", ["link","syntax","relative","unsupported-local-package","too-large"])
+def test_recipe_source_rejects_bad_dependency_without_importing(tmp_path, damage):
+    from aura_core.providers.portrait_recipe_source import RecipeSourceChanged, portrait_recipe_source_identity
+
+    files=_recipe_tree(tmp_path/"files")
+    local=files/"native_detail.py"
+    if damage=="link":
+        outside=tmp_path/"unselected.py"
+        outside.write_text("raise RuntimeError('not part of this recipe')")
+        local.unlink()
+        local.symlink_to(outside)
+    elif damage=="syntax":
+        local.write_text("if:\n")
+    elif damage=="relative":
+        local.write_text("from . import unused\n")
+    elif damage=="unsupported-local-package":
+        pkg=files/"native_detail"
+        pkg.mkdir()
+        (pkg/"__init__.py").write_text("raise RuntimeError('never read this package')")
+    else:
+        local.write_bytes(b"#"*512_001)
+    with pytest.raises((RecipeSourceChanged,PortraitUnavailable,OSError)):
+        portrait_recipe_source_identity(files,production._read_regular)
+
+
+@pytest.mark.parametrize("when",["before","during"])
+def test_review_does_not_authorize_an_edited_native_recipe_helper(tmp_path,monkeypatch,when):
+    out,worker,provider,store=_setup(tmp_path,AuthorizationDecision.REQUIRE_APPROVAL)
+    configured=_recipe_tree(tmp_path/"source-recipe")
+    monkeypatch.setattr(provider,"_trusted_code_root",configured)
+    monkeypatch.setattr(provider,"_trusted_code_sha",provider._checked_recipe_source())
+    worker=GovernedPortraitProduction(worker._gateway,authenticated_principal="local-session",
+                                      destination=provider.destination())
+    helper=configured/"native_detail.py"
+    worker_bytes=provider._script.read_bytes()
+    bakes=[]
+    async def bake(scratch,stage,plan,preview):
+        bakes.append(plan.actor)
+        _fake_result(stage,plan,preview)
+        if when=="during":
+            helper.write_text("def map_face(): return 3\n")
+    monkeypatch.setattr(provider,"_execute",bake)
+    async def scenario():
+        selected=_source()
+        token=await _approve(worker,store,selected)
+        if when=="before":
+            helper.write_text("def map_face(): return 2\n")
+        result=await worker.run(selected,approval_id=token)
+        assert result.state=="reddedildi" and "tarifinin kaynakları değişti" in result.message
+        assert provider._script.read_bytes()==worker_bytes
+        assert not list(out.iterdir())
+        assert bakes==(["jale"] if when=="during" else [])
+        assert store.get(token).status is ApprovalStatus.CONSUMED
+    asyncio.run(scenario())

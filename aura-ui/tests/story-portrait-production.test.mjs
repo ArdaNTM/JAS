@@ -125,3 +125,98 @@ test("an interrupted or unavailable local transport gives a Turkish warning and 
   control.abort();
   await assert.rejects(api.readPortraitProductionReview(review,control.signal),/yerel istek bırakıldı/u);
 });
+
+test("receipt recovery is an explicit readback on the reviewed request, never a new production",async t=>{
+  const {api,select}=await setup(t);
+  const choice=await select();
+  const review=api.attachPortraitReview(choice,"spent-fixture");
+  const names=[`karakter-${choice.actor}.blend`,`karakter-${choice.actor}.glb`];
+  const files=Object.fromEntries([...names,`mekan-${choice.room}.blend`,`mekan-${choice.room}.glb`,"manifest.json"].map(name=>[name,"1".repeat(64)]));
+  const makbuz={recipe:"portre-atolyesi-ten-mimik-v2",actor:choice.actor,job:choice.job,destination:"2".repeat(64),
+    story_sha256:choice.storySha,portrait_sha256:choice.portraitSha,preview_sha256:"3".repeat(64),
+    manifest_sha256:files["manifest.json"],files,portrait_files:names};
+  const calls=[];
+  let next=response({durum:"hazir",mesaj:"",makbuz});
+  mockFetch(t,async(path,args)=>{
+    assert.equal(path,"/api/creative/local-portrait/makbuz");
+    assert.equal(args.method,"POST");
+    assert.equal(args.mode,"same-origin");
+    assert.equal(args.redirect,"error");
+    assert.equal(args.cache,"no-store");
+    const received=JSON.parse(args.body);
+    assert.deepEqual(received,{...choice.body,onay_kimligi:review.approval});
+    calls.push(path);
+    return next;
+  });
+  const read=()=>api.readCompletedPortraitProduction(review,new AbortController().signal);
+  assert.deepEqual(Object.fromEntries((await read()).files),files);
+  next=response({durum:"hazir",mesaj:"",makbuz:{...makbuz,job:"different-job"}});
+  await assert.rejects(read(),/onaylı seçimle eşleşmiyor/u);
+  for(const unavailable of [404,409]){
+    next=response({},unavailable);
+    await assert.rejects(read(),/doğrulanmış bir yerel makbuz yok. Yeni bir üretim başlatılmadı./u);
+  }
+  assert.equal(calls.length,4);
+});
+
+test("owner-selected exported copies are measured locally and partial selection cannot pass the full package",async t=>{
+  const {api}=await setup(t);
+  const a=new File(["actual character mesh"],"karakter-jale.glb");
+  const b=new File(["actual manifest"],"manifest.json");
+  const c=new File(["actual environment source"],"mekan-oda.blend");
+  const expected=new Map(await Promise.all([a,b,c].map(async file=>[file.name,sha(await file.arrayBuffer())])));
+  const proof={files:expected};
+  mockFetch(t,async()=>assert.fail("local copy verifier must not fetch"));
+  const signal=new AbortController().signal;
+  assert.deepEqual(await api.compareSelectedPortraitCopies(proof,[c,a,b],signal),[
+    {name:a.name,state:"aynı"},{name:b.name,state:"aynı"},{name:c.name,state:"aynı"},
+  ]);
+  assert.deepEqual(await api.compareSelectedPortraitCopies(proof,[new File(["wrong manifest"],b.name),a],signal),[
+    {name:a.name,state:"aynı"},{name:b.name,state:"farklı"},{name:c.name,state:"seçilmedi"},
+  ]);
+});
+
+test("unknown, duplicate, empty, oversized and over-total selections do not open even valid preceding files",async t=>{
+  const {api}=await setup(t);
+  const names=["karakter-1.glb","karakter-1.blend","mekan-1.glb","mekan-1.blend","manifest.json"];
+  const proof={files:new Map(names.map(name=>[name,"1".repeat(64)]))};
+  const signal=new AbortController().signal;
+  let reads=0;
+  const file=(name,size=4)=>({name,size,arrayBuffer:async()=>{reads++;return new ArrayBuffer(size);}});
+  const valid=file(names[0]);
+  for (const [copies,message] of [
+    [[],/birini veya birkaçını/u],
+    [[valid,file("different.glb")],/birer kez seç/u],
+    [[valid,file(valid.name)],/birer kez seç/u],
+    [[valid,file(names[1],0)],/boş veya/u],
+    [[valid,file(names[4],64001)],/boş veya/u],
+    [[valid,file(names[1],48000001)],/boş veya/u],
+    [[file(names[0],48000000),file(names[1],48000000),file(names[2],24000001)],/birlikte boyut/u],
+  ]) {
+    await assert.rejects(api.compareSelectedPortraitCopies(proof,copies,signal),message);
+  }
+  assert.equal(reads,0);
+});
+
+test("copy hashes stop after a newer or cleared file selection, and file read errors stay in Turkish",async t=>{
+  const {api}=await setup(t);
+  const proof={files:new Map([["manifest.json","1".repeat(64)],["karakter-jale.glb","2".repeat(64)]])};
+  let unlock;
+  const first=new Promise(resolve=>{unlock=resolve;});
+  let otherReads=0;
+  const abort=new AbortController();
+  const choice=api.compareSelectedPortraitCopies(proof,[
+    {name:"manifest.json",size:4,arrayBuffer:()=>first},
+    {name:"karakter-jale.glb",size:4,arrayBuffer:async()=>{otherReads++;return new ArrayBuffer(4);}},
+  ],abort.signal);
+  abort.abort();
+  unlock(new ArrayBuffer(4));
+  await assert.rejects(choice,/seçimi bırakıldı/u);
+  assert.equal(otherReads,0);
+  await assert.rejects(api.compareSelectedPortraitCopies(proof,[
+    {name:"manifest.json",size:4,arrayBuffer:async()=>{throw new Error("/private/path denied");}},
+  ],new AbortController().signal),/^Error: Seçilen yerel dosya okunamadı\.$/u);
+  await assert.rejects(api.compareSelectedPortraitCopies(proof,[
+    {name:"manifest.json",size:4,arrayBuffer:async()=>new ArrayBuffer(3)},
+  ],new AbortController().signal),/okuma sırasında değişti/u);
+});

@@ -27,6 +27,22 @@ export function astralPresence(state: VoiceSessionState, connection: AstralCoreC
   };
 }
 
+const outputNotices = {
+  muted: { mode: "muted", label: "Yanıt sesi kapalı" },
+  unavailable: { mode: "unavailable", label: "Sesli yanıt bağlantısı kesildi" },
+} as const;
+
+export type AstralVoiceOutputNotice = typeof outputNotices[keyof typeof outputNotices];
+
+/** Output availability is independent of a live microphone and Core health. */
+export function astralVoiceOutputNotice({ active, enabled, eventConnected }: {
+  active: boolean; enabled: boolean; eventConnected: boolean;
+}): AstralVoiceOutputNotice | undefined {
+  if (!active) return undefined;
+  if (!enabled) return outputNotices.muted;
+  return eventConnected ? undefined : outputNotices.unavailable;
+}
+
 /** Local replay is an output-only presentation, not a new conversation state.
  * It must never mask pending approval, work, capture or a real error. */
 export function crestSessionWithReplay(state:VoiceSessionState, replayAccepted:boolean):VoiceSessionState {

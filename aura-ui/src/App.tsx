@@ -13,7 +13,7 @@ import { restoreAstralDisclosureFocus } from "./components/astralDisclosureFocus
 import { astralCapturePresentation } from "./components/astralCapturePresentation";
 import { astralActivity } from "./spatial/astralActivity";
 import { astralSignals } from "./components/astralSignals";
-import { astralCoreConnection, astralPresence, crestOwnsActivityNotice, crestSessionWithReplay } from "./components/astralPresence";
+import { astralCoreConnection, astralPresence, astralVoiceOutputNotice, crestOwnsActivityNotice, crestSessionWithReplay } from "./components/astralPresence";
 import SystemDrawer, { type DrawerSection } from "./components/SystemDrawer";
 import "./astral-hud.css";
 import DynamicHologram3D from "./components/DeferredHologram3D";
@@ -1524,6 +1524,9 @@ export default function App() {
   const capture = astralCapturePresentation({duplex:fullDuplex,dictation:voice.state,continuous:continuousVoice});
   const preparingCapture = capture?.active === false;
   const hasCrest = mainView === "hud" && !hologramTarget;
+  const voiceOutput = astralVoiceOutputNotice({
+    active: fullDuplex.active, enabled: speechEnabled, eventConnected: fullDuplex.eventConnected,
+  });
   const crestMode = astralPresence(crestSession, coreConnection, fullDuplex.waitingForWake, preparingCapture);
   const crestOwnsNotice = crestOwnsActivityNotice(hasCrest, activity.label, crestMode.label);
   const crestAnnouncesPreparation = hasCrest && !drawer && crestMode.mode === "arming";
@@ -1544,7 +1547,10 @@ export default function App() {
         <div className="astral-brand" data-connection={coreConnection}>
           <i aria-hidden="true" /><b>AURA</b><small>{coreConnection === "checking" ? "Bağlantı kontrolü" : coreConnection === "online" ? "Bağlı" : coreConnection === "limited" ? "Çekirdek sınırlı" : astralSignals.offline.label}</small>
           {(!quietHome || activity.mode !== "standby") &&
-            <span className="astral-activity-badge" data-mode={activity.mode} role="status" aria-live={crestOwnsNotice ? "off" : "polite"}>{activity.label}</span>}
+            <span className="astral-activity-badge" data-mode={activity.mode} role="status" aria-live={crestOwnsNotice ? "off" : "polite"}>
+              {activity.label}
+              {!hasCrest && voiceOutput && <span className="astral-activity-output" data-astral-voice-output={voiceOutput.mode}> · {voiceOutput.label}</span>}
+            </span>}
         </div>
         <div className="astral-actions">
           {llmOffline && <span className="astral-degraded" role="status">Yerel dil modeli kullanılamıyor</span>}
@@ -1584,6 +1590,7 @@ export default function App() {
         <main className={"astral-stage" + (hologramTarget ? " astral-stage-projection" : "")}>
           {!hologramTarget && <AstralCore state={crestSession} amplitude={crestSession === "speaking" ? audioEnergy : Math.max(micEnergy, voice.amplitude)} docked={false}
             coreConnection={coreConnection}
+            voiceOutput={voiceOutput}
             waitingForWake={fullDuplex.waitingForWake}
             preparingCapture={preparingCapture}
             silencePreparationNotice={Boolean(drawer)}

@@ -14,7 +14,7 @@ import threading
 import time as clock
 from dataclasses import dataclass, field
 from datetime import datetime, time
-from typing import Any, Callable, Mapping, Protocol
+from typing import Any, Callable, Coroutine, Mapping, Protocol
 from uuid import uuid4
 
 from aura_core.application.voice_event_wake import CorrelatedVoiceEvent, wake_idle_voice_bridge
@@ -523,6 +523,10 @@ class FullDuplexSessionManager:
         pending = self._pending_acoustic_starts
         if not session_id.strip() or not principal_id:
             raise ValueError("Ses oturumu için geçerli bir kimlik gerekir.")
+        # Avoid an upstream catalog request when no fresh session can be
+        # admitted. The commit still checks ownership under its lock.
+        if self._closing or self._state != "idle":
+            raise RuntimeError("Başka bir yerel ses oturumu açık veya kapanıyor.")
         if (session_id in pending or len(pending) >= 2
                 or any(not item.retired for item in pending.values())):
             raise RuntimeError("Önceki yerel ses hazırlığı hâlâ bekliyor.")
@@ -803,6 +807,29 @@ class FullDuplexSessionManager:
                 raise RuntimeError("PCM speech session ended during recognition")
             return self._publish_pcm_result(result, end=end, elapsed_ms=(clock.perf_counter() - started) * 1_000)
 
+    async def _finish_owned_acoustic_cleanup(self, cleanup: Coroutine[Any, Any, None]) -> None:
+        # A to_thread recognizer cannot cancel an already-running native
+        # reset. Keep the owner fence until the exact cleanup settles, not
+        # just until the requesting HTTP task loses its waiter.
+        worker = asyncio.create_task(cleanup)
+        interrupted = False
+        while not worker.done():
+            try:
+                await asyncio.shield(worker)
+            except asyncio.CancelledError:
+                if worker.cancelled():
+                    raise
+                interrupted = True
+            except Exception:
+                # The worker is done; propagate the original failure below
+                # unless the caller had already been cancelled.
+                break
+        if interrupted:
+            if not worker.cancelled():
+                worker.exception()
+            raise asyncio.CancelledError
+        worker.result()
+
     async def discard_pcm(self, session_id: str) -> None:
         """Drop a possibly echoed acoustic turn without ending microphone consent."""
         retire = getattr(self._recognizer, "close_session", None)
@@ -811,13 +838,15 @@ class FullDuplexSessionManager:
             async with self._lock:
                 if not self._pcm_current(session_id, epoch) or not callable(retire):
                     raise RuntimeError("Acoustic turn is no longer active")
+                # Once the exact discard is admitted the old text must not
+                # remain visible, even if its HTTP waiter then goes away.
+                self._transcript = ""
             # Preserve native PCM ordering, but let exact playback cuts and
             # lifecycle retirement proceed while the recognizer resets.
-            await retire(session_id)
+            await self._finish_owned_acoustic_cleanup(retire(session_id))
             async with self._lock:
                 if not self._pcm_current(session_id, epoch):
                     raise RuntimeError("Acoustic turn is no longer active")
-                self._transcript = ""
 
     def _revoke_reservation(self) -> None:
         # Called only under _lock; queued waiters wake promptly without
@@ -1006,24 +1035,32 @@ class FullDuplexSessionManager:
             ordered_pcm_close = self._acoustic_pcm_batch
             self._acoustic_pcm_batch = False
             sid = self._session_id
-        try:
-            await self.interrupt(reason="session_closed", keep_listening=False)
-            if sid is not None and hasattr(self._recognizer, "close_session"):
-                # One retired acoustic frame may finish, but cannot recreate
-                # recognition state after this ordered close.
-                if ordered_pcm_close:
-                    async with self._pcm_lock:
+        async def retire_session() -> None:
+            try:
+                await self.interrupt(reason="session_closed", keep_listening=False)
+                if sid is not None and hasattr(self._recognizer, "close_session"):
+                    # One retired acoustic frame may finish, but cannot
+                    # recreate recognition state after this ordered close.
+                    if ordered_pcm_close:
+                        async with self._pcm_lock:
+                            await self._recognizer.close_session(sid)
+                    else:
                         await self._recognizer.close_session(sid)
-                else:
-                    await self._recognizer.close_session(sid)
-        finally:
-            async with self._lock:
-                self._state = "idle"
-                self._session_id = None
-                self._speech_request_id = None
-                self._scoped_cuts.clear()
-                self._transcript = ""
-                self._closing = False
+            finally:
+                async with self._lock:
+                    self._state = "idle"
+                    self._session_id = None
+                    self._speech_request_id = None
+                    self._scoped_cuts.clear()
+                    self._transcript = ""
+                    self._closing = False
+
+        if ordered_pcm_close:
+            # Own stop, recognizer reset and state release as a unit. A
+            # cancelled waiter cannot admit a replacement with stale wake.
+            await self._finish_owned_acoustic_cleanup(retire_session())
+        else:
+            await retire_session()
         return True
 
     def snapshot(self) -> SpeechSnapshot:

@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from "react";
+import LocalPortraitCopyCheck from "./LocalPortraitCopyCheck";
 import {
-  attachPortraitReview,makePortraitProductionSelection,readPortraitProductionReview,requestPortraitProductionReview,
+  attachPortraitReview,readCompletedPortraitProduction,makePortraitProductionSelection,readPortraitProductionReview,requestPortraitProductionReview,
   runApprovedPortraitProduction,validPortraitApprovalId,validPortraitOutputName,
   type ExactPortraitApprovalStatus,type PortraitProductionProof,type PortraitProductionReview,type PortraitProductionSelection,
 } from "../spatial/storyPortraitProduction";
@@ -33,6 +34,7 @@ function ProductionEditor({source,plan,storySha,planSha,actor,label}:Props){
   const [priorId,setPriorId]=useState("");
   const [approvalState,setApprovalState]=useState<ExactPortraitApprovalStatus|null>(null);
   const [proof,setProof]=useState<PortraitProductionProof|null>(null);
+  const [restoredProof,setRestoredProof]=useState(false);
   const [intent,setIntent]=useState(false);
   const revision=useRef(0);
   const ongoing=useRef<AbortController|null>(null);
@@ -42,7 +44,7 @@ function ProductionEditor({source,plan,storySha,planSha,actor,label}:Props){
     revision.current++;
     ongoing.current?.abort();
     ongoing.current=null;
-    setBusy("");setError("");setSelection(null);setReview(null);setPriorId("");setApprovalState(null);setProof(null);setIntent(false);
+    setBusy("");setError("");setSelection(null);setReview(null);setPriorId("");setApprovalState(null);setProof(null);setRestoredProof(false);setIntent(false);
   }
 
   useEffect(()=>()=>{revision.current++;ongoing.current?.abort();},[]);
@@ -59,18 +61,21 @@ function ProductionEditor({source,plan,storySha,planSha,actor,label}:Props){
     finally{if(version===revision.current)setBusy("");}
   }
 
-  async function act(phase:"review"|"reattach"|"status"|"produce"){
+  async function act(phase:"review"|"reattach"|"status"|"produce"|"receipt"){
     const input=selection, approved=review;
     if(!input||busy||proof||((phase==="review"||phase==="reattach")&&review)
-      ||(phase==="reattach"&&!validPortraitApprovalId(priorId))||(phase==="status"&&!approved)||(phase==="produce"&&(!approved||!intent||approvalState!=="onayli")))return;
+      ||(phase==="reattach"&&!validPortraitApprovalId(priorId))||(phase==="status"&&!approved)
+      ||(phase==="receipt"&&(!approved||approvalState!=="kullanildi"))
+      ||(phase==="produce"&&(!approved||!intent||approvalState!=="onayli")))return;
     ongoing.current?.abort();
     const controller=new AbortController();
     ongoing.current=controller;
     const version=++revision.current;
     setError("");
-    setBusy(phase==="review"?"Yerel inceleme isteniyor…":(phase==="status"||phase==="reattach")?"Bu kesin yerel onay kontrol ediliyor…":"Yerel paketi üretmeye çalışıyor…");
+    setBusy(phase==="review"?"Yerel inceleme isteniyor…":(phase==="status"||phase==="reattach")?"Bu kesin yerel onay kontrol ediliyor…"
+      :phase==="receipt"?"Yayımlanmış yerel paket yeniden doğrulanıyor…":"Yerel paketi üretmeye çalışıyor…");
     setIntent(false);
-    if(phase!=="review")setApprovalState(null);
+    if(phase!=="review"&&phase!=="receipt")setApprovalState(null);
     try{
       if(phase==="review"){
         const received=await requestPortraitProductionReview(input,controller.signal);
@@ -86,7 +91,10 @@ function ProductionEditor({source,plan,storySha,planSha,actor,label}:Props){
       }else if(phase==="status"&&approved){
         const current=await readPortraitProductionReview(approved,controller.signal);
         if(version===revision.current)setApprovalState(current);
-      }else if(approved){
+      }else if(phase==="receipt"&&approved){
+        const completed=await readCompletedPortraitProduction(approved,controller.signal);
+        if(version===revision.current){setRestoredProof(true);setProof(completed);}
+      }else if(phase==="produce"&&approved){
         const completed=await runApprovedPortraitProduction(approved,controller.signal);
         if(version===revision.current)setProof(completed);
       }
@@ -138,16 +146,20 @@ function ProductionEditor({source,plan,storySha,planSha,actor,label}:Props){
         </label>
         <button type="button" className="astral-pill" disabled={Boolean(busy)||!intent||approvalState!=="onayli"}
           onClick={()=>void act("produce")}>Onaylı yerel üretimi dene</button>
-        <p>Üretim başladıktan sonra ekranı kapatmak işi durdurmayabilir. Bir sonuç görünmüyorsa tekrar denemeden önce yerel çıktı konumunu kontrol et.</p>
+        {approvalState==="kullanildi"&&<button type="button" className="astral-pill" disabled={Boolean(busy)}
+          onClick={()=>void act("receipt")}>Var olan yerel makbuzu doğrula</button>}
+        <p>Üretim başladıktan sonra ekranı kapatmak işi durdurmayabilir. Yanıt kaybolduysa aynı incelemeyi bağla ve makbuzu doğrula; üretim tekrar başlatılmaz.</p>
       </>}
       <button type="button" className="astral-pill" disabled={Boolean(busy)}
         onClick={invalidate}>Bu ekrandaki üretim seçimini bırak</button>
     </section>}
     {proof&&<section ref={digestPanel} tabIndex={-1} aria-label="Doğrulanan yerel üretim makbuzu">
       <h6>Düzenlenebilir yerel paket hazır</h6>
-      <p>Yetkili çalışanın ayarladığı yerel dizinde {job} adlı yeni paket oluşturuldu. Varlıklar tarayıcıdan sunulmaz.</p>
+      <p>{restoredProof?`${job} adlı mevcut yerel paket tekrar doğrulandı; yeni üretim yapılmadı.`
+        :`Yetkili çalışanın ayarladığı yerel dizinde ${job} adlı yeni paket oluşturuldu.`} Varlıklar tarayıcıdan sunulmaz.</p>
       <dl className="aura-stage-receipt"><dt>Paket bildirimi izi</dt><dd><code>{proof.manifest}</code></dd></dl>
       <ul>{[...proof.files.keys()].map(name=><li key={name}><code>{name}</code></li>)}</ul>
+      <LocalPortraitCopyCheck key={proof.manifest} proof={proof}/>
     </section>}
     {busy&&<p role="status">{busy}</p>}
     {error&&<p role="alert">{error}</p>}
