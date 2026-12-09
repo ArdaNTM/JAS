@@ -6,6 +6,8 @@ import type { CheckedStoryProject } from "./storyProjectPackages";
 export const PROJECT_PASSAGE_FILE = "aura-paket-gecidi.json";
 export const PROJECT_ROUTE_FILE = "aura-paket-rotasi.json";
 export const PROJECT_OBSERVATION_FILE = "aura-gozlem-rotasi.json";
+export const PROJECT_DECISION_FILE = "aura-karar-rotasi.json";
+export const PROJECT_DECISION_LIMITS=Object.freeze({question:140,option:100,reply:220,bytes:32768});
 export const PROJECT_OBSERVATION_LIMITS = Object.freeze({
   stations: 3, separationCm: 70, gateCm: 80, titleChars: 64, clueChars: 220, bytes: 24576,
 });
@@ -65,6 +67,19 @@ export type ProjectObservationReview = Readonly<{
 }>;
 export type ProjectObservationReceipt = Readonly<{
   byteView: Uint8Array<ArrayBuffer>; sha256: string; verified: ProjectObservationReview;
+}>;
+
+export type DecisionDraft = Readonly<{question:string;first:string;second:string;right:string;retry:string;accept:string}>;
+export type DecisionGroups = Readonly<Record<string,DecisionDraft>>;
+export type ProjectDecision = Readonly<{
+  soru:string;secenekler:readonly [string,string];dogru:0|1;yanlis_yanit:string;dogru_yanit:string;
+}>;
+export type ProjectDecisionPlan = Omit<ProjectObservationPlan,"surum"|"ipuclari"> & Readonly<{
+  surum:5; ipuclari:readonly (ProjectObservationGroup & Readonly<{karar:ProjectDecision}>)[];
+}>;
+export type ProjectDecisionReview = Omit<ProjectObservationReview,"plan"> & Readonly<{plan:ProjectDecisionPlan}>;
+export type ProjectDecisionReceipt = Readonly<{
+  byteView:Uint8Array<ArrayBuffer>;sha256:string;verified:ProjectDecisionReview;
 }>;
 
 
@@ -158,7 +173,7 @@ export function inspectProjectPassage(proof: CheckedStoryProject,workspaceSha:st
   };
 }
 
-async function sealReview<T extends { plan: ProjectPassagePlan|ProjectRoutePlan|ProjectObservationPlan }>(
+async function sealReview<T extends { plan: ProjectPassagePlan|ProjectRoutePlan|ProjectObservationPlan|ProjectDecisionPlan }>(
   verified:T, missingCrypto:string, tooManyBytes?:{ limit:number; error:string },
 ):Promise<Readonly<{ byteView: Uint8Array<ArrayBuffer>; sha256: string; verified:T }>> {
   if(!globalThis.crypto?.subtle)throw Error(missingCrypto);
@@ -298,7 +313,9 @@ export function observationRooms(proof:CheckedStoryProject,draft:ProjectRouteDra
   return rooms;
 }
 
-export function pruneObservations(groups:ObservationGroups,proof:CheckedStoryProject,next:ProjectRouteDraft): ObservationGroups {
+export function pruneObservations<T>(
+  groups:Readonly<Record<string,T>>,proof:CheckedStoryProject,next:ProjectRouteDraft,
+):Readonly<Record<string,T>> {
   const keys=new Set<string>();
   for (const edge of next.edges) {
     for (const side of [edge.exit,edge.arrival]) {
@@ -361,4 +378,38 @@ export function inspectProjectObservations(
 export function makeObservationReceipt(verified:ProjectObservationReview):Promise<ProjectObservationReceipt> {
   return sealReview(verified,"Gözlem izi için güvenli bir yerel AURA oturumu gerekli.",
     {limit:PROJECT_OBSERVATION_LIMITS.bytes,error:"Gözlem rotası 24 KiB sınırını aştı."});
+}
+
+export function blankDecision():DecisionDraft {
+  return {question:"",first:"",second:"",right:"",retry:"",accept:""};
+}
+
+export function inspectProjectDecisions(proof:CheckedStoryProject,workspaceSha:string,draft:ProjectRouteDraft,
+  observations:ObservationGroups, observationsApproved:boolean, decisions:DecisionGroups, decisionsApproved:boolean,
+):ProjectDecisionReview {
+  const inspected=inspectProjectObservations(proof,workspaceSha,draft,observations,observationsApproved);
+  const {question,option,reply}=PROJECT_DECISION_LIMITS;
+  const evaluated=inspected.plan.ipuclari.map((group,index)=>{
+    const room=inspected.rooms[index];
+    const current=decisions[room.key]??blankDecision();
+    const prefix=room.label+" · karar";
+    const prompt=visibleText(current.question,question,prefix+" sorusu");
+    const first=visibleText(current.first,option,prefix+" birinci seçeneği");
+    const second=visibleText(current.second,option,prefix+" ikinci seçeneği");
+    if (nativeNameKey(first)===nativeNameKey(second)) throw Error(`${prefix}: iki seçenek birbirinden farklı olmalı.`);
+    if (current.right!=="0"&&current.right!=="1") throw Error(`${prefix}: dayanaklı seçeneği açıkça işaretle.`);
+    const retry=visibleText(current.retry,reply,prefix+" tekrar yanıtı");
+    const accept=visibleText(current.accept,reply,prefix+" dayanaklı yanıtı");
+    if (nativeNameKey(retry)===nativeNameKey(accept)) throw Error(`${prefix}: karar ve tekrar yanıtları birbirinden farklı olmalı.`);
+    const decision:ProjectDecision={soru:prompt,secenekler:[first,second],dogru:current.right==="0"?0:1,
+      yanlis_yanit:retry,dogru_yanit:accept};
+    return {...group,karar:decision};
+  });
+  if (!decisionsApproved) throw Error("Bu kararlara ve iki yanıtına yerel dosya için açıkça izin ver.");
+  return {...inspected,plan:{...inspected.plan,surum:5,ipuclari:evaluated}};
+}
+
+export function makeDecisionReceipt(verified:ProjectDecisionReview):Promise<ProjectDecisionReceipt> {
+  return sealReview(verified,"Karar izi için güvenli bir yerel AURA oturumu gerekli.",
+    {limit:PROJECT_DECISION_LIMITS.bytes,error:"Karar rotası 32 KiB sınırını aştı."});
 }

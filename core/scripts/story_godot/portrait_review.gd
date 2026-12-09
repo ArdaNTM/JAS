@@ -406,6 +406,7 @@ func reset_face_craft() -> void:
         apply_face_craft(0.,index)
 
 func set_mix(channels: Dictionary) -> void:
+    studio.restore_mouth_pose()
     reset_face_craft()
     for side in lid_sliders:
         lid_sliders[side].set_value_no_signal(0.)
