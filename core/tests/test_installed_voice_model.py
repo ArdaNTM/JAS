@@ -369,3 +369,109 @@ def test_client_disconnect_retires_held_reviewed_stream_before_next_turn(monkeyp
             assert [name for name, *_ in service.hit] == ["catalog", "chat", "catalog", "chat"]
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("completion", ["warm_retires", "retirement_window_elapsed", "admission_timeout"])
+def test_contended_voice_admission_can_queue_while_old_warm_socket_retires(monkeypatch, completion):
+    from aura_core.application.assistant_stream_capacity import AssistantStreamCapacity
+    from aura_core.application.live_voice_turn import LiveVoiceLimits, LiveVoiceTurnGovernor
+    from aura_core.application.live_voice_warmup import LiveVoiceWarmup
+
+    env_profile(monkeypatch)
+    requested = asyncio.Event()
+    entered = asyncio.Event()
+
+    class ObservedCapacity(AssistantStreamCapacity):
+        async def acquire(self, *, voice):
+            if voice:
+                requested.set()
+            permit = await super().acquire(voice=voice)
+            if voice:
+                entered.set()
+            return permit
+
+    async def scenario():
+        service = LocalStockProtocol()
+        warm_active = asyncio.Event()
+        warm_cancelled = asyncio.Event()
+        release_warm = asyncio.Event()
+        repeated_cancel = asyncio.Event()
+        warmed_task = None
+
+        async def hold_warm_retirement():
+            nonlocal warmed_task
+            warmed_task = asyncio.current_task()
+            warm_active.set()
+            try:
+                await asyncio.Future()
+            finally:
+                warm_cancelled.set()
+                try:
+                    await release_warm.wait()
+                except asyncio.CancelledError:
+                    repeated_cancel.set()
+                    raise
+
+        async with AsyncExitStack() as stack:
+            provider = await stack.enter_async_context(_serve(service.api))
+            app = create_api(RuntimeConfig(runtime="ollama", model=_DEFAULT),
+                             backend_config=BackendConfig(endpoint=provider))
+            app.state.http_bearer_token = _HEADER["Authorization"].split()[-1]
+            app.state.http_principal_id = "local_owner"
+            app.state.assistant_stream_gate = capacity = ObservedCapacity()
+            app.state.live_voice_warmup = warmer = LiveVoiceWarmup(hold_warm_retirement)
+            if completion == "admission_timeout":
+                app.state.live_voice_turns = LiveVoiceTurnGovernor(LiveVoiceLimits(admission_seconds=.2))
+            # Exercise the actual two-slot queue regardless of traffic timing.
+            first = await capacity.acquire(voice=False)
+            second = await capacity.acquire(voice=False)
+            endpoint = await stack.enter_async_context(_serve(app))
+            async with httpx.AsyncClient(base_url=endpoint, headers=_HEADER, trust_env=False, timeout=3) as client:
+                warmer.start("verified-acoustic")
+                await asyncio.wait_for(warm_active.wait(), 1)
+                response = asyncio.create_task(request_turn(client, live_voice=True))
+                try:
+                    await asyncio.wait_for(warm_cancelled.wait(), 1)
+                    # Enqueueing reaches the held gate before the cancelled
+                    # warm task can resume, independent of clock speed.
+                    assert requested.is_set()
+                    assert not entered.is_set() and service.hit == []
+                    assert warmed_task in warmer._retiring
+                    if completion == "admission_timeout":
+                        assert await response == [{"error": "live_voice_busy"}]
+                        assert not entered.is_set() and service.hit == []
+                        assert warmed_task in warmer._retiring and not repeated_cancel.is_set()
+                        second.release()
+                        next_response = asyncio.create_task(request_turn(client, live_voice=True))
+                        await asyncio.wait_for(entered.wait(), 1)
+                        assert service.hit == [] and not next_response.done()
+                        release_warm.set()
+                        verified = await next_response
+                    else:
+                        second.release()
+                        await asyncio.wait_for(entered.wait(), 1)
+                        assert service.hit == [] and not response.done()
+                        if completion == "warm_retires":
+                            release_warm.set()
+                        verified = await response
+                    assert not repeated_cancel.is_set()
+                    if completion == "retirement_window_elapsed":
+                        assert warmed_task in warmer._retiring and not warmed_task.done()
+                    release_warm.set()
+                    async with asyncio.timeout(1):
+                        while warmed_task in warmer._retiring:
+                            await asyncio.sleep(.005)
+                    assert warmed_task.cancelled()
+                    assert verified[0]["delta"] == "Hazirim."
+                    assert verified[-1]["model"] == _ALTERNATE
+                    assert service.hit[0] == ("catalog",)
+                    assert service.hit[1][1] == _ALTERNATE
+                    assert len(service.hit) == 2
+                    assert service.connections[0][1] == service.connections[1][1]
+                finally:
+                    first.release()
+                    second.release()
+                    release_warm.set()
+                    await asyncio.gather(response, return_exceptions=True)
+
+    asyncio.run(scenario())

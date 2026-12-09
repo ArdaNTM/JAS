@@ -133,8 +133,9 @@
 .crest-motion-demo-frame[data-presence="listening"] { --crest-accent:#94f4f2; }
 .crest-motion-demo-frame[data-presence="processing"] { --crest-accent:#ffd29b; }
 .crest-motion-demo-frame[data-presence="speaking"] { --crest-accent:#b9ffcf; }
-/* Only the example canvas advances. A live ancestor can never give its motion to sample SVG. */
-.astral-core .crest-motion-demo-frame .sovereign-emblem * { animation:none; }
+/* Sample-only orbital motion is independent of the live emblem.
+   Static SVG detail cannot inherit animation from the live ancestor. */
+.astral-core .crest-motion-demo-frame .sovereign-emblem :not(.crest-sheen) { animation:none; }
 .astral-core .crest-motion-demo-frame .crest-track { display:none; }
 .crest-motion-demo-details { display:grid; gap:3px; }
 .astral-nucleus .crest-motion-demo-details span,.crest-motion-demo-details p,

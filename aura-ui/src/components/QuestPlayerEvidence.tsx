@@ -4,7 +4,9 @@ import {
   type QuestPlayerInspection, type QuestPlayerProof,
 } from "../spatial/questPlayerAsset";
 
-type Inputs = Readonly<{ actor: string; source: ArrayBuffer }>;
+import type { QuestReceipt } from "../spatial/storyQuestRoute";
+
+type Inputs = Readonly<{ actor: string; source: ArrayBuffer; routeReceipt?: QuestReceipt }>;
 const message = (error: unknown) => error instanceof Error ? error.message : "Oyuncu dosyası incelenemedi.";
 
 export default function QuestPlayerEvidence(props: Inputs) {
@@ -19,7 +21,7 @@ export default function QuestPlayerEvidence(props: Inputs) {
   </section>;
 }
 
-function PlayerEvidenceFields({ actor, source }: Inputs) {
+function PlayerEvidenceFields({ actor, source, routeReceipt }: Inputs) {
   const [proof, setProof] = useState<QuestPlayerProof | null>(null);
   const [observed, setObserved] = useState<QuestPlayerInspection | null>(null);
   const [busy, setBusy] = useState<"manifest" | "glb" | null>(null);
@@ -50,7 +52,7 @@ function PlayerEvidenceFields({ actor, source }: Inputs) {
       }
       const bytes = await file.arrayBuffer();
       scope.signal.throwIfAborted();
-      const linked = await readQuestPlayerProof(bytes, source, actor, scope.signal);
+      const linked = await readQuestPlayerProof(bytes, source, actor, scope.signal, routeReceipt);
       if (active.current === scope) setProof(linked);
     } catch (reason) { if (active.current === scope) setIssue(message(reason)); }
     finally { finish(scope); }
@@ -74,10 +76,12 @@ function PlayerEvidenceFields({ actor, source }: Inputs) {
 
   return <div className="story-quest-player-inspection">
     <p>Dosyalar çalıştırılmaz, ekrana model yüklenmez ve ağ üzerinden gönderilmez. Rota onayı değişmez.</p>
+    {routeReceipt && <p>Önce bildirimdeki konuşma ve rota izi karşılaştırılır. Bu, Godot projesinin çalıştığını doğrulamaz.</p>}
     <LocalFile title="Oyuncu için paket bildirimi" accept=".json,application/json"
       onFile={file => void pickManifest(file)} />
     {proof && <>
       <p role="status">Bildirim bu öykü ve oyuncuya bağlı: <code>{proof.asset.name}</code>.</p>
+      {proof.matchedRoute && <p data-quest="verified-dialogue" role="status">Rehber konuşması ve rota izi bildirime uyuyor: <code>{proof.matchedRoute}</code>.</p>}
       <LocalFile title="Seçili oyuncunun GLB dosyası" accept=".glb,model/gltf-binary"
         onFile={file => void pickModel(file)} />
     </>}

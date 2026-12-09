@@ -172,9 +172,16 @@
   20%, 72% { opacity:.64; }
   100% { opacity:0; transform:translateX(138px); }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .astral-core[data-crest-rest=false]:is([data-presence=processing],[data-presence=responding]) .crest-sheen {
-    animation:crest-material-entry .9s ease-out 1;
+@media (prefers-reduced-motion: no-preference) and (forced-colors:none) {
+  :is(.astral-core[data-crest-rest=false][data-crest-motion=focus],.crest-motion-demo-frame[data-demo-material=focus]) {
+    --crest-material-entry-time:.64s;
+  }
+  /* The same brief metal reflection belongs to a real work phase or an
+     explicitly playing local study, never to the workshop's live ancestor. */
+  .astral-core[data-crest-rest=false]:not([data-appearance=clear]):is([data-presence=processing],[data-presence=responding])
+    > .astral-nucleus > :is(.crest-toggle,.sovereign-emblem) .crest-sheen,
+  .astral-core .crest-motion-demo-frame[data-demo-material]:not([data-appearance=clear])[data-presence=processing] .crest-sheen {
+    animation:crest-material-entry var(--crest-material-entry-time,.9s) ease-out 1;
   }
 }
 .astral-nucleus .crest-label {

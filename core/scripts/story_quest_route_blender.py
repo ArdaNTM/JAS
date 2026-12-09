@@ -13,5 +13,6 @@ def mount(scene_collection,root,step,index,sha,cast,staging,player=None):
     marker["aura_route_actor"]=step["karakter"] or ""
     marker["aura_route_source"]=sha
     if player is not None:marker["aura_route_player"]=player
+    if step.get("sohbet") is not None:marker["aura_route_dialogue"]=True
     scene_collection.objects.link(marker)
     return marker

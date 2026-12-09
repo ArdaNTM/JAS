@@ -24,7 +24,9 @@
 .crest-review-pair [data-presence=speaking] { --crest-accent:#b9ffcf; }
 .crest-review-pair [data-presence=awaiting_approval] { --crest-accent:#ffcc7c; }
 .crest-review-pair :is([data-presence=offline],[data-presence=error]) { --crest-accent:#bdadad; }
-.astral-core svg[data-crest-sample] * { animation:none !important; }
+/* Only the explicitly playing workshop may light its existing metal facet.
+   Other sample detail and all comparison cards remain static. */
+.astral-core svg[data-crest-sample] :not(.crest-sheen) { animation:none !important; }
 .astral-core svg[data-crest-sample] .crest-track,.astral-core svg[data-crest-sample] .crest-seal > path { display:none; }
 .astral-core svg[data-crest-sample=rest] .crest-seal > path.crest-seal-rest,
 .astral-core svg[data-crest-sample=wake] .crest-seal > path.crest-seal-wake,

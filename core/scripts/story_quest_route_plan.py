@@ -11,8 +11,9 @@ import unicodedata
 from story_staging_plan import coordinate_match, need, object_keys, portable_xyz
 
 MAX_BYTES=8192
+V3_APPROVED_SOURCE="gorev-rotasi-onayli.json"
 SHA=re.compile(r"[a-f0-9]{64}\Z")
-ROUTE_FIELDS={"aura_route_source","aura_route_step","aura_route_actor","aura_route_player"}
+ROUTE_FIELDS={"aura_route_source","aura_route_step","aura_route_actor","aura_route_player","aura_route_dialogue"}
 X_MIN=-2.25
 X_MAX=2.25
 DEPTH_MIN=1.02
@@ -35,24 +36,46 @@ def text(value,max_length,label):
     return value.strip()
 
 
+def option_key(value):
+    return unicodedata.normalize("NFC",value).translate(str.maketrans({"I":"ı","İ":"i"})).lower()
+
+
+def check_dialogue(value, actor):
+    if value is None:
+        return None
+    need(actor is not None, "Sohbet adımı için bu mekânda bir görev rehberi seçilmeli.")
+    object_keys(value,{"soru","secenekler","dogru","yanit"},"Rehber sohbeti")
+    options=value["secenekler"]
+    need(type(options) is list and len(options)==2,"Rehber sohbeti tam iki seçenek içermeli.")
+    choices=[text(option,100,"Sohbet seçeneği") for option in options]
+    need(option_key(choices[0])!=option_key(choices[1]),"Sohbet seçenekleri birbirinden farklı olmalı.")
+    correct=value["dogru"]
+    need(type(correct) is int and correct in (0,1),"Doğru seçenek 0 veya 1 olmalı.")
+    return {"soru":text(value["soru"],140,"Rehberin sorusu"),"secenekler":choices,
+            "dogru":correct,"yanit":text(value["yanit"],200,"Rehberin yanıtı")}
+
+
 def check_route(job,locations,characters):
-    need(type(job) is dict and type(job.get("surum")) is int and job["surum"] in (1,2),
-         "Görev rotası sürümü 1 veya 2 olmalı.")
+    need(type(job) is dict and type(job.get("surum")) is int and job["surum"] in (1,2,3),
+         "Görev rotası sürümü 1, 2 veya 3 olmalı.")
     keys={"surum","ad","adimlar"}
-    if job["surum"]==2:keys.add("oyuncu")
+    if job["surum"]>=2:keys.add("oyuncu")
     object_keys(job,keys,"Görev rotası")
     title=text(job["ad"],64,"Rota adı")
     locs={row["id"] for row in locations}
     cast={row["id"]:row["location"] for row in characters}
     playable=job.get("oyuncu")
-    if job["surum"]==2:
+    if job["surum"]>=2:
         need(type(playable) is str and playable in cast,"Oynanabilir kişi öykünün mevcut bir karakteri olmalı.")
     steps=job["adimlar"]
     need(type(steps) is list and 2<=len(steps)<=3,"Görev rotası iki veya üç mekân içermeli.")
     seen=set()
     out=[]
+    step_keys={"mekan","hedef","ipucu","karakter"}
+    has_dialogue=job["surum"]==3
+    if has_dialogue:step_keys.add("sohbet")
     for step in steps:
-        object_keys(step,{"mekan","hedef","ipucu","karakter"},"Görev adımı")
+        object_keys(step,step_keys,"Görev adımı")
         room=step["mekan"]
         key=step["karakter"]
         need(type(room) is str and room in locs and room not in seen,
@@ -63,17 +86,17 @@ def check_route(job,locations,characters):
         seen.add(room)
         out.append({"mekan":room,"hedef":text(step["hedef"],140,"Hedef"),
                     "ipucu":text(step["ipucu"],200,"İpucu"),"karakter":key})
+        if has_dialogue:out[-1]["sohbet"]=check_dialogue(step["sohbet"],key)
+    if has_dialogue:
+        need(any(row["sohbet"] is not None for row in out),"Rotada en az bir rehber sohbeti olmalı.")
     plan={"surum":job["surum"],"ad":title,"adimlar":out}
     if playable is not None:plan["oyuncu"]=playable
     return plan
 
 
-def read_route(path,locations,characters,*,approved_sha=None):
+def route_from_bytes(raw,locations,characters,*,approved_sha=None):
     if approved_sha is not None:
         need(type(approved_sha) is str and SHA.fullmatch(approved_sha),"Görev rotası onay izi geçersiz.")
-    need(stat.S_ISREG(path.stat().st_mode),"Görev rotası normal bir dosya olmalı.")
-    with path.open("rb") as reader:
-        raw=reader.read(MAX_BYTES+1)
     need(1<=len(raw)<=MAX_BYTES,"Görev rotası planı boş veya 8 KiB sınırını aşıyor.")
     digest=hashlib.sha256(raw).hexdigest()
     if approved_sha is not None:
@@ -83,6 +106,13 @@ def read_route(path,locations,characters,*,approved_sha=None):
     except (UnicodeError,RecursionError):
         raise ValueError("Görev rotası UTF-8 JSON biçiminde olmalı.") from None
     return check_route(job,locations,characters),raw,digest
+
+
+def read_route(path,locations,characters,*,approved_sha=None):
+    need(stat.S_ISREG(path.stat().st_mode),"Görev rotası normal bir dosya olmalı.")
+    with path.open("rb") as reader:
+        raw=reader.read(MAX_BYTES+1)
+    return route_from_bytes(raw,locations,characters,approved_sha=approved_sha)
 
 
 def marker_position(step,cast_ids,staging=None):
@@ -123,13 +153,16 @@ def verify_route_marker(doc,row,step,index,sha,cast_ids,staging=None,player=None
     origin=portable_xyz(marker_position(step,cast_ids,staging))
     traits={"aura_route_step":index,"aura_route_actor":step["karakter"] or "","aura_route_source":sha}
     if player is not None:traits["aura_route_player"]=player
+    if step.get("sohbet") is not None:traits["aura_route_dialogue"]=True
     need(mark in group.get("children",[]) and
          all(mark not in n.get("children",[]) for j,n in enumerate(nodes) if j!=root) and
          not {"matrix","rotation","scale","mesh","skin","children","camera","extensions"}.intersection(node) and
          coordinate_match(node.get("translation"),origin) and
          extra==traits and
-         type(extra["aura_route_step"]) is int,
+         type(extra["aura_route_step"]) is int and
+         ("aura_route_dialogue" not in traits or extra["aura_route_dialogue"] is True),
          "GLB ipucu işareti onaylı konum, sıra veya kaynakla eşleşmiyor.")
     marker={"index":index,"character":step["karakter"] or "","sha256":sha,"origin":origin}
     if player is not None:marker["player"]=player
+    if step.get("sohbet") is not None:marker["dialogue"]=True
     return marker

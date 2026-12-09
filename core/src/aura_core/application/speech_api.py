@@ -451,12 +451,17 @@ async def close_session(
     if manager.snapshot().session_id != session_id:
         raise HTTPException(status_code=404, detail="Speech session not found")
     gate = getattr(request.app.state, "assistant_stream_gate", None)
+    warmup = getattr(request.app.state, "live_voice_warmup", None)
+    cancelled_warm = warmup.cancel_nowait(session_id) if warmup is not None else None
     try:
-        warmup = getattr(request.app.state, "live_voice_warmup", None)
-        if warmup is not None:
-            await warmup.cancel(session_id)
+        # Optional model preparation must not hold microphone and playback
+        # open while its socket is closing. This task retires capture first.
         await manager.close()
     finally:
         if isinstance(gate, AssistantStreamCapacity) and not manager.permits_pcm_batch(session_id):
             gate.clear_acoustic(session_id)
+        if cancelled_warm is not None:
+            # Join only the detached old task, not a warm request started
+            # after an authorized same-ID reopen.
+            await warmup.wait_for_cancelled(cancelled_warm)
     return {"session_id": session_id, "state": "idle"}

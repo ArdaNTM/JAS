@@ -178,7 +178,8 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
   }
 
   return <section className="crest-motion-demo" aria-label="Örnek amblem hareketi">
-    <div className="crest-motion-demo-frame" data-appearance={appearance} data-presence={step.mode}>
+    <div className="crest-motion-demo-frame" data-appearance={appearance} data-presence={step.mode}
+      data-demo-material={previewing && !blockAutoplay && profile !== "still" ? profile : undefined}>
       <canvas ref={drawing} width={1} height={1} aria-hidden="true" />
       <AstralContrastDial shape={shape} mode={step.mode} />
       <SovereignEmblem shape={shape} sample={step.mode} />
