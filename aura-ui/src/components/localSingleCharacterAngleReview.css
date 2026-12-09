@@ -1,0 +1,45 @@
+.character-angle-review,
+.character-angle-grid {
+  display: grid;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  gap: .55rem;
+}
+
+.character-angle-review > button { justify-self: start; }
+
+.character-angle-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  align-items: end;
+}
+
+.character-angle-options .aura-stage-field { min-inline-size: min(100%, 8rem); }
+.character-angle-options :is(input, select) { max-inline-size: 100%; }
+
+.character-angle-review button[aria-disabled=true] {
+  opacity: .65;
+  cursor: wait;
+}
+
+.character-angle-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%, 18rem),1fr)); }
+
+.character-angle-grid figure {
+  margin: 0;
+  inline-size: min(100%, 34rem);
+}
+
+.character-angle-viewport {
+  overflow: hidden;
+  border: 1px solid currentColor;
+  background: #141d26;
+}
+
+.character-angle-viewport img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+  transform-origin: 0 0;
+}

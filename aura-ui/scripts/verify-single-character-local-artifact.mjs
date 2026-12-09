@@ -5,6 +5,7 @@ import {mkdir,mkdtemp,readFile,rm,writeFile} from "node:fs/promises";
 import {join,resolve} from "node:path";
 import {tmpdir} from "node:os";
 import {pathToFileURL} from "node:url";
+import {pngChunk} from "../tests/fixtures/portrait-docket-png.mjs";
 const origin=new URL(process.env.AURA_PREVIEW_URL);
 assert.equal(origin.protocol,"http:");assert.equal(origin.hostname,"127.0.0.1");
 const dir=process.env.AURA_NATIVE_SINGLE_CHARACTER;assert.ok(dir);
@@ -12,6 +13,27 @@ const read=name=>readFile(join(dir,name));
 const manifestName="aura-karakter-yerel-inceleme.json";
 const [manifest,story,png,glb]=await Promise.all([manifestName,"oyku.json","karakter.png","karakter.glb"].map(read));
 const doc=JSON.parse(manifest),pin=bytes=>createHash("sha256").update(bytes).digest("hex");
+const angleName="aura-karakter-aci-inceleme.json", secondName="uc-ceyrek.png";
+const angleSource=process.env.AURA_NATIVE_CHARACTER_ANGLE_RECEIPT;
+const angle=angleSource?await readFile(angleSource):null;
+const anglePng=angle?await read(secondName):null;
+function identicalPixelsDifferentPng(raw){
+  const keep=[raw.subarray(0,8)];
+  let resolution=false;
+  for(let offset=8;offset<raw.length;){
+    const end=offset+12+raw.readUInt32BE(offset),type=raw.toString("ascii",offset+4,offset+8);
+    if(type==="pHYs")resolution=true;
+    else keep.push(raw.subarray(offset,end));
+    offset=end;
+  }
+  if(!resolution)keep.splice(2,0,pngChunk("pHYs",Buffer.from([0,0,14,196,0,0,14,196,1])));
+  return Buffer.concat(keep);
+}
+if(angle&&anglePng) {
+  const values=JSON.parse(angle);
+  assert.equal(values.teslim_sha256,pin(manifest));
+  assert.equal(values.uc_ceyrek.sha256,pin(anglePng));
+}
 assert.equal(doc.oyku_sha256,pin(story));
 const delivery=["karakter.blend","karakter.glb","karakter.png"].map(name=>resolve(dir,name));
 for(const [role,file] of [["blend",delivery[0]],["glb",delivery[1]],["goruntu",delivery[2]]])
@@ -120,6 +142,91 @@ try {
       assert.ok(Math.abs(displayed[3]/displayed[4]-displayed[1]/displayed[2])<.025);
       await output.getByText(/PNG’nin bu modelden üretildiğini/u).waitFor();
       assert.ok(await panel.evaluate(node=>node.scrollWidth<=node.clientWidth+2));
+
+      if(angle&&anglePng){
+        const scope=panel.getByRole("region",{name:"Tek karakterin iki açısı",exact:true});
+        const angleOpen=scope.getByRole("button",{name:"Ön ve üç çeyrek açıyı karşılaştır",exact:true});
+        const angleClose=scope.getByRole("button",{name:"İki açı incelemesini kapat",exact:true});
+        const angleInput=scope.getByLabel("Yerel ikinci açı bildirimi",{exact:true});
+        const anglePin=scope.getByLabel("İkinci açı bildiriminin kayıtlı izi",{exact:true});
+        const angleApprove=scope.getByRole("button",{name:"İkinci açı bildirimini karşılaştır",exact:true});
+        const anglePicker=scope.getByLabel("Yerel üç çeyrek PNG",{exact:true});
+        const angleVerify=scope.getByRole("button",{name:"Üç çeyrek görüntüyü karşılaştır",exact:true});
+        const compare=scope.getByRole("region",{name:"Aynı teslimde iki yerel açı",exact:true});
+        const agree=compare.getByRole("status").getByText(/PNG izleri eşleşti; pikseller birebir aynı değil/u);
+        const confirmAngle=async(doc,digest=pin(doc))=>{
+          await angleInput.setInputFiles(json(angleName,doc));await anglePin.fill(digest);await angleApprove.press("Enter");
+        };
+        assert.equal(await angleInput.count(),0);
+        if(width===390)await angleOpen.tap();else await angleOpen.press("Enter");
+        assert.equal(await angleInput.evaluate(node=>document.activeElement===node),true);
+        await scope.getByText(/kamera açısını, eş kadrajı/u).waitFor();
+        await confirmAngle(angle,"0".repeat(64));
+        await scope.getByRole("alert").getByText(/tam izi bildirimle eşleşmiyor/u).waitFor();
+        await confirmAngle(Buffer.from(JSON.stringify({...JSON.parse(angle),teslim_sha256:"6".repeat(64)})));
+        await scope.getByRole("alert").getByText(/karakter, öykü ve teslimle eşleşmiyor/u).waitFor();
+        const redundant=identicalPixelsDifferentPng(png),same=JSON.parse(angle);
+        assert.notEqual(pin(redundant),pin(png));
+        Object.assign(same.uc_ceyrek,{bayt:redundant.length,sha256:pin(redundant)});
+        await confirmAngle(Buffer.from(JSON.stringify(same)));
+        await anglePicker.setInputFiles({name:secondName,buffer:redundant,mimeType:"image/png"});
+        await angleVerify.press("Enter");
+        await scope.getByRole("alert").getByText(/iki açının pikselleri aynı/u).waitFor();
+        assert.equal(await compare.count(),0);
+        await confirmAngle(angle);
+        const broken=Buffer.from(anglePng);broken[broken.length-1]^=1;
+        await anglePicker.setInputFiles({name:secondName,buffer:broken,mimeType:"image/png"});
+        await angleVerify.press("Enter");
+        await scope.getByRole("alert").getByText(/tam izi bildirimle eşleşmiyor/u).waitFor();
+        assert.equal(await compare.count(),0);
+        await anglePicker.setInputFiles(resolve(dir,secondName));
+        await angleVerify.press("Enter");
+        await agree.waitFor();
+        const imgs=compare.getByRole("img");
+        const frames=await imgs.evaluateAll(items=>Promise.all(items.map(async item=>{
+          await item.decode();
+          return [item.src,item.naturalWidth,item.naturalHeight,item.alt];
+        })));
+        assert.equal(frames.length,2);
+        for(const [src,w,h] of frames) {
+          assert.match(src,/^blob:/u);
+          assert.deepEqual([w,h],[doc.dosyalar.goruntu.genislik,doc.dosyalar.goruntu.yukseklik]);
+        }
+        assert.match(frames[0][3],/ · Ön · /u);assert.match(frames[1][3],/ · Üç çeyrek · /u);
+        await compare.getByRole("combobox",{name:"İki açının yakınlaştırması",exact:true}).selectOption("2");
+        const pan=compare.getByRole("slider",{name:"Görüntü içi yatay konum",exact:true});
+        await pan.press("Home");
+        const transform=()=>imgs.evaluateAll(items=>items.map(item=>item.style.transform));
+        assert.deepEqual(await transform(),["scale(2) translate(0%, -25%)","scale(2) translate(0%, -25%)"]);
+        await pan.press("End");
+        assert.deepEqual(await transform(),["scale(2) translate(-50%, -25%)","scale(2) translate(-50%, -25%)"]);
+        const pane=compare.getByRole("combobox",{name:"Görüntülenen açı",exact:true});
+        await pane.selectOption("quarter");
+        assert.deepEqual(await transform(),["scale(2) translate(-50%, -25%)"]);
+        assert.equal(await imgs.getAttribute("src"),frames[1][0]);
+        await pane.selectOption("both");
+        await compare.getByRole("button",{name:"İki görüntüyü ortala",exact:true}).press("Enter");
+        assert.deepEqual(await transform(),["scale(2) translate(-25%, -25%)","scale(2) translate(-25%, -25%)"]);
+        assert.ok(await compare.evaluate(node=>node.scrollWidth<=node.clientWidth+2));
+
+        await page.evaluate(name=>{window.__character.delayed=name;window.__character.resume=null;},secondName);
+        await anglePicker.setInputFiles(resolve(dir,secondName));
+        await page.waitForFunction(urls=>urls.every(src=>window.__character.retired.includes(src)),frames.map(frame=>frame[0]));
+        await angleVerify.press("Enter");
+        await page.waitForFunction(()=>window.__character.resume!==null);
+        const oldReads=await page.evaluate(()=>window.__character.reads.length);
+        assert.equal(await angleVerify.evaluate(node=>document.activeElement===node),true);
+        await page.keyboard.press("Enter");
+        assert.equal(await page.evaluate(()=>window.__character.reads.length),oldReads);
+        await angleClose.press("Enter");
+        assert.equal(await angleOpen.evaluate(node=>document.activeElement===node),true);
+        const retired=await page.evaluate(()=>window.__character.made.length);
+        await page.evaluate(()=>window.__character.resume());
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        assert.equal(await page.evaluate(()=>window.__character.made.length),retired);
+        assert.equal(await compare.count(),0);
+        console.log(`PASS ${width}: exact native ${doc.karakter} front/quarter files, scoped match, synchronized crop and scoped cleanup.`);
+      }
 
       await page.evaluate(()=>{window.__character.delayed="karakter.blend";window.__character.resume=null;});
       await assets.setInputFiles(delivery);

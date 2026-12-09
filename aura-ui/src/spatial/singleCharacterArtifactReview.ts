@@ -201,3 +201,73 @@ export async function inspectCharacterArtifacts(
   }finally{image.close();}
   return {manifest:receipt.sha,shot,width:receipt.goruntu.width,height:receipt.goruntu.height,blenderVersion};
 }
+
+export const CHARACTER_ANGLE_REVIEW_FILE="aura-karakter-aci-inceleme.json";
+export const CHARACTER_SECOND_ANGLE_FILE="uc-ceyrek.png";
+const ANGLE_PROFILE="tek-karakter-iki-aci-1";
+export type CharacterAngleReceipt=Readonly<{manifest:string;delivery:string;asset:Still}>;
+export type CharacterAngleReview=Readonly<{shot:Blob;width:number;height:number}>;
+
+export async function inspectCharacterAngleReceipt(
+  file:LocalFile,pin:string,primary:CharacterArtifactReceipt,proof:CharacterArtifactReview,active:()=>boolean,
+):Promise<CharacterAngleReceipt>{
+  const manifest=marker(pin.trim());
+  if(proof.manifest!==primary.sha||proof.width!==primary.goruntu.width||proof.height!==primary.goruntu.height) {
+    throw Error("Önce bu yerel karakter teslimini karşılaştır.");
+  }
+  const bytes=await source(file,bounded(file.size,1,MANIFEST_MAX),CHARACTER_ANGLE_REVIEW_FILE,manifest,active);
+  const doc=row(decodeBoundedLocalStoryObject(bytes,MANIFEST_MAX),
+    ["surum","profil","karakter","oyku_sha256","teslim_sha256","uc_ceyrek"],"Yerel açı bildirimi");
+  if(doc.surum!==1||doc.profil!==ANGLE_PROFILE||doc.karakter!==primary.actor||
+    marker(doc.oyku_sha256)!==primary.storySha||marker(doc.teslim_sha256)!==primary.sha) {
+    throw Error("Açı bildirimi karşılaştırılan karakter, öykü ve teslimle eşleşmiyor.");
+  }
+  const image=row(doc.uc_ceyrek,["dosya","bayt","sha256","genislik","yukseklik"],"İkinci görüntü");
+  if(image.dosya!==CHARACTER_SECOND_ANGLE_FILE)throw Error("Yalnız sabit adlı üç çeyrek PNG seçilebilir.");
+  const width=bounded(image.genislik,1,DIMENSION_MAX),height=bounded(image.yukseklik,1,DIMENSION_MAX);
+  if(width!==proof.width||height!==proof.height)throw Error("İki açının piksel ölçüleri aynı olmalı.");
+  const hash=marker(image.sha256);
+  if(hash===primary.goruntu.hash)throw Error("İki açı aynı görüntü dosyası olamaz.");
+  return {manifest,delivery:primary.sha,asset:{name:CHARACTER_SECOND_ANGLE_FILE,hash,
+    size:bounded(image.bayt,16,CAPS.goruntu),width,height}};
+}
+
+async function stillPixels(blob:Blob,width:number,height:number,active:()=>boolean){
+  current(active);
+  if(typeof createImageBitmap!=="function"||typeof OffscreenCanvas!=="function") {
+    throw Error("Yerel tarayıcı iki durağan görüntünün piksellerini karşılaştıramıyor.");
+  }
+  const image=await createImageBitmap(blob,{colorSpaceConversion:"none",premultiplyAlpha:"none",imageOrientation:"none"});
+  try {
+    current(active);
+    if(image.width!==width||image.height!==height)throw Error("Açılan görüntünün boyutu bildirimle eşleşmiyor.");
+    const canvas=new OffscreenCanvas(width,height).getContext("2d",{willReadFrequently:true});
+    if(!canvas)throw Error("Yerel görüntünün pikselleri okunamadı.");
+    canvas.drawImage(image,0,0);
+    return canvas.getImageData(0,0,width,height).data;
+  }finally{image.close();}
+}
+
+export async function inspectCharacterSecondAngle(
+  file:LocalFile,receipt:CharacterAngleReceipt,primary:CharacterArtifactReview,active:()=>boolean,
+):Promise<CharacterAngleReview>{
+  const {name,size,hash,width,height}=receipt.asset;
+  if(primary.manifest!==receipt.delivery||primary.width!==width||primary.height!==height) {
+    throw Error("İkinci açı bu yerel teslimle eşleşmiyor.");
+  }
+  const bytes=await source(file,size,name,hash,active);
+  inspectCharacterPngContainer(bytes,width,height);
+  const shot=new Blob([bytes],{type:"image/png"});
+  const before=await stillPixels(primary.shot,width,height,active),after=await stillPixels(shot,width,height,active);
+  if(before.every((value,index)=>value===after[index]))throw Error("PNG dosyaları farklı olsa da iki açının pikselleri aynı.");
+  current(active);
+  return {shot,width,height};
+}
+
+export type CharacterAngleZoom=1|2|3;
+export function characterAngleWindow(zoom:CharacterAngleZoom,position:number){
+  const center=Number.isFinite(position)?Math.max(0,Math.min(100,position)):50;
+  if(zoom===1)return {scale:1,translate:0};
+  const travel=100*(1-1/zoom);
+  return {scale:zoom,translate:-travel*center/100};
+}
