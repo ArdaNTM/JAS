@@ -51,3 +51,13 @@ test("the header renders one release control only while capture is active or sta
   assert.match(stop, /observer\?\.observe\(element\)[\s\S]*observer\?\.disconnect\(\)/);
   assert.doesNotMatch(stop, /getUserMedia|\.start\(/);
 });
+
+test("the header repeats the exact final ASR label only in its appropriate phase", () => {
+  const recognition = { session:"listening", recognizingVoice:true };
+  assert.equal(view(recognition), "recognizing");
+  assert.equal(view({...recognition,waitingForWake:true}), "recognizing");
+  assert.equal(view({...recognition,task:"thinking"}), "planning");
+  assert.equal(view({...recognition,session:"awaiting_approval"}), "review");
+  assert.equal(view({...recognition,session:"speaking"}), "speaking");
+  assert.equal(view({...recognition,session:"processing"}), "answering");
+});

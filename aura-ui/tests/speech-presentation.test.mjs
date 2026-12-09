@@ -126,7 +126,7 @@ test("committed acoustic reply can synthesize one safe initial sentence without 
 
 test("only fully closed, exact standalone Turkish voice paragraphs unblock the independently meaningful first clip", async () => {
   const { firstStreamSpeech } = await import("../src/voice/replySpeechSelection.mjs");
-  for (const word of ["Evet", "EVET", "Hayır", "HAYIR", "Bilmiyorum", "BİLMİYORUM", "Emin değilim", "Hazırım", "Anladım"]) {
+  for (const word of ["Evet", "EVET", "Hayır", "HAYIR", "Bilmiyorum", "BİLMİYORUM", "Emin değilim", "Hazırım", "Anladım", "Merhaba", "Selam", "GÜNAYDIN", "İyi akşamlar", "İYİ GECELER", "Teşekkür ederim", "Rica ederim"]) {
     for (const boundary of ["\n\n", "\r\n\r\n", "\n \t\r\n"]) {
       for (const wrapper of ["", "**"]) {
         const first = wrapper + word + wrapper + boundary;
@@ -146,8 +146,31 @@ test("only fully closed, exact standalone Turkish voice paragraphs unblock the i
     "Bilmiyorum**\n\n", "*Bilmiyorum*\n\n", "***Bilmiyorum***\n\n", "Bilmiyorum\n ama",
     "Emin\ndeğilim\n\n", "Emin değilim ki\n\n", "Emin  değilim\n\n", "Kesinlikle\n\n",
     "Belki\n\n", "Bilmiyorum mu\n\n", "Bilmiyorum saniye\n\n", "    **Bilmiyorum**\n\n",
-    "\t**Hayır**\n\n", "# Bilmiyorum\n\n", "> Bilmiyorum\n\n", "`Bilmiyorum`\n\n"]) {
+    "\t**Hayır**\n\n", "# Bilmiyorum\n\n", "> Bilmiyorum\n\n", "`Bilmiyorum`\n\n", "Merhaba sana\n\n", "Günaydın\r\n\r", "**İyi geceler*\n\n",
+    "İyi  akşamlar\n\n", "Rica etmem\n\n", "Selamlar\n\n", "Merhaba 😊\n\n",
+    "> Selam\n\n", "  - Günaydın\n\n", "    İyi geceler\n\n"]) {
     assert.equal(firstStreamSpeech(raw, true, true), null, raw);
   }
   assert.equal(firstStreamSpeech("  \n\n  HAYIR\n\n", true, true)?.text, "HAYIR");
+});
+
+test("terminal acoustic greetings split only with the same proved raw paragraph boundary", async () => {
+  const { completedAcousticSpeech, firstStreamSpeech, speechChunks } = await import("../src/voice/replySpeechSelection.mjs");
+  const continuation = "Dün açık bıraktığımız iki konudan önce hangisine dönelim?";
+  for (const rawFirst of ["Merhaba\n\n", "**GÜNAYDIN**\r\n\r\n", "  İyi geceler\n \t\n", "\r\nRica ederim\r\n\r\n"]) {
+    const raw = rawFirst + continuation;
+    const projected = firstStreamSpeech(raw, true, true);
+    assert.ok(projected);
+    assert.deepEqual(completedAcousticSpeech(raw), [projected.text, continuation]);
+    assert.deepEqual(completedAcousticSpeech(raw + " 😊"), [projected.text, continuation]);
+    assert.deepEqual(completedAcousticSpeech(rawFirst), [projected.text]);
+  }
+  for (const raw of ["Merhaba\n", "**Günaydın**\r\n\r", "    Merhaba\n\n", "> Günaydın\n\n",
+    "*Selam*\n\n", "Selam herkese\n\n", "Teşekkür  ederim\n\n", "Selam\n\n".padStart(333, " ")]) {
+    const full = raw + continuation;
+    assert.equal(firstStreamSpeech(full, true, true), null, full);
+    assert.deepEqual(completedAcousticSpeech(full), speechChunks(full, 420), full);
+  }
+  const oversizedFirst = "Teşekkür ederim\n\n" + continuation;
+  assert.deepEqual(completedAcousticSpeech(oversizedFirst, 8), speechChunks(oversizedFirst, 8));
 });

@@ -196,3 +196,25 @@ test("projection cache is transient across a rendered commit or retired voice se
   fence.clearAdmissionPreviews();
   assert.equal(fence.contextText({ ...assistant, id:"other", conversationReplyId:"other" }),"");
 });
+
+test("completed playback claims export exact clips, not model text and never a capped prefix for replay", () => {
+  for (const [parts, replayable] of [
+    [["Günaydın", "Sana kısa bir örnek verebilirim."], true],
+    [[...Array(10).fill("a".repeat(400))], false],
+    [[...Array(13).fill("Kısa.")], false],
+    [["a".repeat(421)], false],
+    [[" Sondaki boşluk ayrı. "], false],
+  ]) {
+    const accepted = [];
+    const scope = observeLiveReplyContext((spoken, clips) => accepted.push({ spoken, clips }), assert.fail);
+    const claims = parts.map(segment => scope.reserve(segment));
+    scope.completeText();
+    for (const claim of claims.slice(1).reverse()) claim("ended");
+    assert.deepEqual(accepted, []);
+    claims[0]("ended");
+    assert.equal(accepted.length, 1);
+    assert.deepEqual(accepted[0].clips, replayable ? parts : null);
+    assert.ok(accepted[0].spoken.length <= 4000);
+    if (replayable) assert.ok(Object.isFrozen(accepted[0].clips));
+  }
+});

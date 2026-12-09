@@ -176,6 +176,128 @@ try {
         await writeFile(join(evidenceFolder, `roller-${width}.json`), approvedRoles, flag);
         await writeFile(join(evidenceFolder, `kaynak-${width}.txt`), data, flag);
       }
+      await rolePanel.getByRole("button", { name: "Kadro ve mekânları düzenle", exact: true }).click();
+      const scenes = rolePanel.getByRole("region", { name: "Kadro ve mekân düzenleme", exact: true });
+      const heading = scenes.getByRole("heading", { name: "Kadro ve mekân düzenleme", exact: true });
+      await heading.waitFor();
+      assert.equal(await heading.evaluate(item=>item===document.activeElement),true);
+      const reviewEdit = scenes.getByRole("button",{name:"Düzenlenen kadroyu incele",exact:true});
+      const downloadEdit = scenes.getByRole("button",{name:"Düzenlenen kadro kaynağını indir",exact:true});
+      const editableActor = scenes.getByLabel("Düzenlenecek karakter",{exact:true});
+      const editableRoom = scenes.getByLabel("Düzenlenecek mekân",{exact:true});
+      const actorName = scenes.getByLabel("Karakterin yeni adı",{exact:true});
+      const actorRoom = scenes.getByLabel("Karakterin mekânı",{exact:true});
+      const roomName = scenes.getByLabel("Mekânın yeni adı",{exact:true});
+      const roomLayout = scenes.getByLabel("Mekânın 3B düzeni",{exact:true});
+      const hook = scenes.getByLabel("Mekânda geçen olay",{exact:true});
+      assert.equal(await accepted.count(),0);
+      await reviewEdit.click();
+      await scenes.getByRole("alert").getByText(/bir karakteri veya mekânı değiştir/u).waitFor();
+      await actorName.fill(candidate.characters[1].name);
+      await reviewEdit.click();
+      await scenes.getByRole("alert").getByText(/birbirinden farklı|yinelenen karakter adı/u).waitFor();
+      assert.equal(await downloadEdit.count(),0);
+      await actorName.fill("Nisan Gecegözcüsü");
+      await actorRoom.selectOption("giris");
+      await editableActor.selectOption(roles.at(-1).kimlik);
+      await actorName.fill("Bora Işıkçizgisi");
+      await editableRoom.selectOption("giris");
+      await roomName.fill("Saat çatısı");
+      await roomLayout.selectOption("roof");
+      await hook.fill("Çatıda saatin sesini dinlerler.");
+      const impact = scenes.getByRole("region",{name:"Kadro ve mekân değişikliklerinin etkisi",exact:true});
+      await impact.getByText("2 mekân etkileniyor · 1 karakter taşınıyor · 1 3B düzen değişiyor.",{exact:true}).waitFor();
+      await impact.getByText("3B düzen: Giriş → Çatı",{exact:true}).waitFor();
+      await impact.getByText("Gelen: Nisan Gecegözcüsü ← Bakım atölyesi",{exact:true}).waitFor();
+      const saveRevision=scenes.getByRole("button",{name:"Düzenleme taslağını kaydet",exact:true});
+      const [copyRevisionDraft]=await Promise.all([page.waitForEvent("download"),saveRevision.click()]);
+      const portableDraft=await readFile(await copyRevisionDraft.path());
+      assert.equal(copyRevisionDraft.suggestedFilename(),"aura-kadro-duzenlemesi.json");
+      assert.deepEqual(JSON.parse(portableDraft),{
+        surum:1,kaynak_kadro_sha256:sha(draftData),rol_sha256:sha(approvedRoles),
+        karakterler:[
+          {kimlik:"rol-1",ad:"Nisan Gecegözcüsü",mekan:"giris"},
+          {kimlik:roles.at(-1).kimlik,ad:"Bora Işıkçizgisi",mekan:"giris"},
+        ],
+        mekanlar:[{kimlik:"giris",ad:"Saat çatısı",duzen:"roof",olay:"Çatıda saatin sesini dinlerler."}],
+      });
+      await scenes.getByRole("button",{name:"Düzenlemeyi kapat",exact:true}).click();
+      await scenes.waitFor({state:"detached"});
+      await rolePanel.getByRole("button",{name:"Kadro ve mekânları düzenle",exact:true}).click();
+      await impact.getByText("0 mekân etkileniyor · 0 karakter taşınıyor · 0 3B düzen değişiyor.",{exact:true}).waitFor();
+      const draftInput=scenes.getByLabel("Yerel kadro düzenlemesi dosyası",{exact:true});
+      await draftInput.setInputFiles(file({...JSON.parse(portableDraft),kaynak_kadro_sha256:"0".repeat(64)}));
+      await scenes.getByRole("alert").getByText(/açık kadro ve incelenen rollerle eşleşmiyor/u).waitFor();
+      assert.equal(await downloadEdit.count(),0);
+      await draftInput.setInputFiles({name:"aura-kadro-duzenlemesi.json",buffer:portableDraft,mimeType:"application/json"});
+      await scenes.getByRole("status").getByText(/Düzenleme taslağı açıldı/u).waitFor();
+      await impact.getByText("3B düzen: Giriş → Çatı",{exact:true}).waitFor();
+      assert.equal(await downloadEdit.count(),0);
+      await impact.getByRole("button",{name:"Nisan Gecegözcüsü · rol-1 karakterini düzenle",exact:true}).last().click();
+      assert.equal(await editableActor.inputValue(),"rol-1");
+      assert.equal(await editableActor.evaluate(item=>item===document.activeElement),true);
+      const originalEntryCount=candidate.characters.filter(actor=>actor.location==="giris").length;
+      const originalWorkCount=rolesCount-originalEntryCount;
+      await scenes.getByText(`Kaynaktaki mekâna dönerse Saat çatısı: ${originalEntryCount+1} → ${originalEntryCount}, Bakım atölyesi: ${originalWorkCount-1} → ${originalWorkCount} karakter.`,{exact:true}).waitFor();
+      await scenes.getByRole("button",{name:"Karakterin mekânı · Kaynaktaki değere dön",exact:true}).click();
+      assert.equal(await actorRoom.inputValue(),"atolye");
+      assert.equal(await actorRoom.evaluate(item=>item===document.activeElement),true);
+      assert.equal(await actorName.inputValue(),"Nisan Gecegözcüsü");
+      await impact.getByText("3B düzen: Giriş → Çatı",{exact:true}).waitFor();
+      await impact.getByText("2 mekân etkileniyor · 0 karakter taşınıyor · 1 3B düzen değişiyor.",{exact:true}).waitFor();
+      await actorRoom.selectOption("giris");
+      await impact.getByRole("button",{name:"Saat çatısı · giris mekânını düzenle",exact:true}).click();
+      assert.equal(await editableRoom.inputValue(),"giris");
+      assert.equal(await editableRoom.evaluate(item=>item===document.activeElement),true);
+      await reviewEdit.click();
+      const editedResult=scenes.getByRole("region",{name:"İncelenen yeni kadro kaynağı",exact:true});
+      await editedResult.waitFor();
+      const truncated = portableDraft.subarray(0, portableDraft.length - 4);
+      await draftInput.setInputFiles({name:"eksik-taslak.json",buffer:truncated,mimeType:"application/json"});
+      await scenes.getByRole("alert").waitFor();
+      assert.equal(await downloadEdit.count(),0);
+      assert.equal(await actorName.inputValue(),"Nisan Gecegözcüsü");
+      assert.equal(await actorRoom.inputValue(),"giris");
+      assert.equal(await roomName.inputValue(),"Saat çatısı");
+      assert.equal(await hook.inputValue(),"Çatıda saatin sesini dinlerler.");
+      await impact.getByText("3B düzen: Giriş → Çatı",{exact:true}).waitFor();
+      await reviewEdit.click();
+      await editedResult.waitFor();
+      await scenes.getByRole("button",{name:"3B düzen · Kaynaktaki değere dön",exact:true}).click();
+      assert.equal(await roomLayout.inputValue(),"entry");
+      assert.equal(await roomLayout.evaluate(item=>item===document.activeElement),true);
+      assert.equal(await roomName.inputValue(),"Saat çatısı");
+      assert.equal(await hook.inputValue(),"Çatıda saatin sesini dinlerler.");
+      assert.equal(await actorRoom.inputValue(),"giris");
+      assert.equal(await downloadEdit.count(),0);
+      await roomLayout.selectOption("roof");
+      await reviewEdit.click();
+      await editedResult.waitFor();
+      assert.equal(await editedResult.evaluate(item=>item===document.activeElement),true);
+      const [copyRevision]=await Promise.all([page.waitForEvent("download"),downloadEdit.click()]);
+      const changedDraft=await readFile(await copyRevision.path());
+      assert.equal(copyRevision.suggestedFilename(),"duzenlenen-kadro-kaynagi.json");
+      assert.notEqual(sha(changedDraft),sha(draftData));
+      const planned=structuredClone(candidate);
+      Object.assign(planned.characters[0],{name:"Nisan Gecegözcüsü",location:"giris"});
+      Object.assign(planned.characters.at(-1),{name:"Bora Işıkçizgisi"});
+      Object.assign(planned.locations[1],{label:"Saat çatısı",kind:"roof",hook:"Çatıda saatin sesini dinlerler."});
+      assert.deepEqual(JSON.parse(changedDraft),planned);
+      assert.equal(await editedResult.getByText(sha(changedDraft),{exact:true}).count(),1);
+      assert.equal(await editedResult.getByText(sha(approvedRoles),{exact:true}).count(),1);
+      if (evidenceFolder) {
+        await writeFile(join(evidenceFolder,`duzenlenen-kadro-${width}.json`),changedDraft,{flag:"wx"});
+        await writeFile(join(evidenceFolder,`kadroyu-surdur-${width}.json`),portableDraft,{flag:"wx"});
+        if (!useExact) {
+          await writeFile(join(evidenceFolder,`kadro-${width}.json`),downloaded,{flag:"wx"});
+          await writeFile(join(evidenceFolder,`roller-${width}.json`),approvedRoles,{flag:"wx"});
+          await writeFile(join(evidenceFolder,`kaynak-${width}.txt`),data,{flag:"wx"});
+        }
+      }
+      console.log(`PASS ${width}: exact ${rolesCount}-actor revision ${sha(changedDraft)}, moves actor, renames last role, changes entry to roof`);
+      await scenes.getByRole("button",{name:"Düzenlemeyi kapat",exact:true}).click();
+      await scenes.waitFor({state:"detached"});
+      await page.waitForFunction(()=>document.activeElement?.textContent==="Kadro ve mekânları düzenle");
       const changed = structuredClone(candidate);
       changed.characters[1].role = "Başka görev";
       await adoptInput.setInputFiles(file(changed));

@@ -83,6 +83,8 @@ function splitNormalizedSpeech(rest, limit) {
 // open clause will end. Preserve the words and spelling picked by the model.
 const ACOUSTIC_STANDALONE_PARAGRAPHS = new Set([
   "evet", "hayır", "bilmiyorum", "emin değilim", "hazırım", "anladım",
+  "merhaba", "selam", "günaydın", "iyi akşamlar", "iyi geceler",
+  "teşekkür ederim", "rica ederim",
 ]);
 
 function completedStandaloneParagraph(beginning) {
@@ -147,6 +149,13 @@ export function firstStreamSpeech(raw, allowBriefAnswer = false, allowAcousticPr
  * No general Markdown splitting and no change to the already-normalized text. */
 export function completedAcousticSpeech(raw, max = 420) {
   const limit = speechChunkLimit(max);
+  // A tiny reply can arrive in the same message as its terminal marker.
+  // Inspect the original paragraph before normalization removes that boundary.
+  // Use exactly the live rule (including indentation and Markdown guards).
+  const standalone = completedStandaloneParagraph(raw.slice(0, 330));
+  if (standalone && standalone.text.length <= limit) {
+    return [standalone.text, ...splitNormalizedSpeech(normalizeSpeechText(raw.slice(standalone.consumed)), limit)];
+  }
   const normalized = normalizeSpeechText(raw);
   const first = firstStreamSpeech(normalized, true);
   if (!first || first.consumed >= normalized.length || first.text.length > limit

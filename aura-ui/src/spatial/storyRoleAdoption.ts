@@ -189,3 +189,46 @@ export async function inspectRoleStory(buffer: ArrayBuffer, reference: ApprovedR
     bytes: snapshot,
   };
 }
+
+export type RoleCastSceneDraft = Readonly<{
+  actors: Readonly<Record<string, Readonly<Pick<StoryCast["characters"][number], "name" | "location">>>>;
+  rooms: Readonly<Record<string, Readonly<Pick<StoryCast["locations"][number], "label" | "kind" | "hook">>>>;
+}>;
+
+export function beginRoleCastSceneEdit(receipt: RoleStoryReceipt): RoleCastSceneDraft {
+  return {
+    actors: Object.fromEntries(receipt.characters.map(({ id, name, location }) => [id, { name, location }])),
+    rooms: Object.fromEntries(receipt.locations.map(({ id, label, kind, hook }) => [id, { label, kind, hook }])),
+  };
+}
+
+function exactEditKeys(open: string[], baseline: readonly { id: string }[]) {
+  return open.length === baseline.length && baseline.every(item => open.includes(item.id));
+}
+
+/** The editor can revise only display and staging fields. Order and stable role/scene
+ * anchors come from the original exact bytes, never editable form state. */
+export async function inspectRoleCastSceneEdit(original: RoleStoryReceipt, reference: ApprovedRoleReference,
+  edit: RoleCastSceneDraft): Promise<RoleStoryReceipt> {
+  const prior = await inspectRoleStory(original.bytes, reference);
+  if (prior.sha !== original.sha || prior.roleSha !== original.roleSha) throw Error("Açılan kadro kaynağı değişti.");
+  if (!exactEditKeys(Object.keys(edit.actors), prior.characters) || !exactEditKeys(Object.keys(edit.rooms), prior.locations)) {
+    throw Error("Bu düzenlemede incelenen karakter veya mekân kimlikleri eklenemez ve çıkarılamaz.");
+  }
+  const locations = prior.locations.map(originalRoom => {
+    const { label, kind, hook } = edit.rooms[originalRoom.id];
+    return { ...originalRoom, label, kind, hook };
+  });
+  const characters = prior.characters.map(originalActor => {
+    const { name, location } = edit.actors[originalActor.id];
+    return { ...originalActor, name, location };
+  });
+  const story = { title: prior.title, premise: prior.premise, locations, characters };
+  const output = new TextEncoder().encode(JSON.stringify(prior.kind === "proje" ? { surum: 1, ...story } : story) + "\n");
+  // Reuse project-size, duplicate name, occupancy, shape, and exact role validation.
+  const checked = await inspectRoleStory(output.buffer, reference);
+  if (JSON.stringify(beginRoleCastSceneEdit(checked)) === JSON.stringify(beginRoleCastSceneEdit(prior))) {
+    throw Error("Yeni kaynak hazırlamak için bir karakteri veya mekânı değiştir.");
+  }
+  return checked;
+}

@@ -236,7 +236,11 @@ export function useFullDuplexAura(
       speechRequests.current.revoke(requestId);
       return false;
     }
-    const earlyAdvance = acousticCapture.current && scopedCutSession.current === id && Boolean(onPlaybackOutcome);
+    // Scoped transport authority and model-history eligibility are separate.
+    // A user-addressed replay supplies the exact current acoustic reply
+    // scope, but it doesn't claim or retain a new conversational turn.
+    const earlyAdvance = acousticCapture.current && scopedCutSession.current === id
+      && Boolean(onPlaybackOutcome || acousticReplyScope);
     if (onPlaybackOutcome && !replyContextClaims.current.add(requestId, onPlaybackOutcome, earlyAdvance)) {
       speechRequests.current.revoke(requestId);
       delivery.current.settle(requestId, "unavailable");

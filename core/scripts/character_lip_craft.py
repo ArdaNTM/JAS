@@ -166,9 +166,11 @@ def paint(item, profile, direction, skin, previous):
     item.data.materials[0]=finish
 
 
-def create(details):
+def create(details,*,smile_surface=None):
     from character_face_detail_blender import grid_shell
     from character_dialogue_blender import fitted_lip_targets
+
+    from character_smile_attachment import PROFILE as SMILE_PROFILE, TAG as SMILE_TAG
 
     profile=MouthProfile.from_traits(details.traits)
 
@@ -178,12 +180,16 @@ def create(details):
         gain=abs(u)**1.48
         # Both surfaces and the occluding seam share the same corner motion.
         # Maintain the mouth line's soft center instead of raising it as a block.
-        return (x*(1.+.034*gain),y-.00176*gain,z+.0060*gain*(1.+.075*u))
+        lift=.0060*gain*(1.+.075*u)
+        if smile_surface is not None:
+            return smile_surface.follow(point,x*.034*gain,lift)
+        return (x*(1.+.034*gain),y-.00176*gain,z+lift)
 
     def build(label,part,material,rows,thickness):
         geometry=grid_shell(rows,thickness)
         obj=details.mesh(label,geometry,material,part,morph=("Gülümseme",smile))
         obj[TAG]=PROFILE
+        if smile_surface is not None:obj[SMILE_TAG]=SMILE_PROFILE
         if details.dialogue:
             fitted_lip_targets(obj,geometry[0],details.unit,details.front,profile.outline,columns=COLUMNS)
         return obj
@@ -196,6 +202,7 @@ def create(details):
         paint(lip,profile,direction,tuple(details.skin.diffuse_color),material)
     if details.dialogue:
         from character_oral_craft import create as oral
-        oral(details,profile,smile)
+        chamber=oral(details,profile,smile)
+        if smile_surface is not None:chamber[SMILE_TAG]=SMILE_PROFILE
     else:
         build("Ağız ayırımı","lip-seam",details.lip_seam,profile.chamber_rows(details.front),.00060)

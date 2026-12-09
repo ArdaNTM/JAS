@@ -12,11 +12,12 @@ export function astralCoreConnection(health: { status: string } | null | undefin
   return ["ok", "healthy", "ready", "running"].includes(status) ? "online" : "offline";
 }
 
-export function astralPresence(state: VoiceSessionState, connection: AstralCoreConnection, waitingForWake: boolean, preparingCapture = false) {
+export function astralPresence(state: VoiceSessionState, connection: AstralCoreConnection, waitingForWake: boolean, preparingCapture = false, recognizingVoice = false) {
   // A local capture path may be open even when the Core is unreachable.
   // Never claim capture stopped; present Core connectivity independently.
   const mode: AstralSignalMode = state === "idle" && preparingCapture ? "arming"
     : state === "idle" && connection !== "online" ? connection
+    : state === "listening" && recognizingVoice ? "recognizing"
     : state === "listening" && waitingForWake ? "wake" : state;
   return {
     mode,
