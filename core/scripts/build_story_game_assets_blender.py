@@ -25,6 +25,39 @@ CHAR_KEYS = {"id","name","role","location","prop","height","shoulders","arms","p
 LOCATION_KEYS = {"id","label","kind","hook"}
 
 
+STORY_PLAN_BYTES = 32_768
+LEGACY_CAST_SIZE = 10
+CAST_PACKAGE_BUDGET = 25
+STORY_LOCATION_BUDGET = 3
+APPROVED_CAST_SOURCE = "oyku-kaynagi-onayli.json"
+
+
+def cast_anchor(index, count, expanded=False):
+    """Stable editable indicators on the common floor, not collision or crowd AI."""
+    if not expanded or count <= 4:
+        return (index * .9 - 1.35, -1.3, .12)
+    # Front two rows remain in view of the existing task corridor.
+    depth = (-1.25, -2.08, -.42, .41, 1.24)[index // 5]
+    return (round((index % 5 - 2) * .90, 3), depth, .12)
+
+
+def require_story_roster(plan, manifest):
+    """Verify every approved base field and order; optional native fields may coexist."""
+    for k in ("title", "premise"):
+        if manifest.get(k) != plan[k]:
+            raise ValueError("Paket başlığı veya konusu onaylı öyküyle eşleşmiyor.")
+    for group in ("characters", "locations"):
+        rows=manifest.get(group)
+        expected=plan[group]
+        if (type(rows) is not list or len(rows) != len(expected)
+            or any(type(row) is not dict or any(row.get(k)!=v for k,v in spec.items())
+                   for row,spec in zip(rows,expected))):
+            raise ValueError("Paket, onaylanan öykünün bütün karakter ve mekânlarını aynı sırada içermeli.")
+    for loc in manifest["locations"]:
+        if loc.get("cast_ids") != [actor["id"] for actor in plan["characters"] if actor["location"]==loc["id"]]:
+            raise ValueError("Mekân oyuncuları onaylanan sıra ve kimliklerle eşleşmiyor.")
+
+
 def fields(value, keys):
     if type(value) is not dict or set(value) != keys:
         raise ValueError(f"Beklenen alanlar: {', '.join(sorted(keys))}")
@@ -67,15 +100,15 @@ def bound_number(x, low, high):
 
 
 def parse_story(raw: bytes) -> dict[str, Any]:
-    if not 1 <= len(raw) <= 32_768:
+    if not 1 <= len(raw) <= STORY_PLAN_BYTES:
         raise ValueError("Öykü paketi 32 KiB sınırını aşıyor veya boş.")
     story = fields(json.loads(raw.decode("utf-8"), object_pairs_hook=strict_pairs),
                    {"title", "premise", "characters", "locations"})
     out = {"title": bound_text(story["title"], 80), "premise": bound_text(story["premise"], 480),
            "locations": [], "characters": []}
-    if type(story["characters"]) is not list or not 1 <= len(story["characters"]) <= 10:
-        raise ValueError("Bir pakette en fazla 10 karakter üretilebilir.")
-    if type(story["locations"]) is not list or not 1 <= len(story["locations"]) <= 3:
+    if type(story["characters"]) is not list or not 1 <= len(story["characters"]) <= CAST_PACKAGE_BUDGET:
+        raise ValueError(f"Yerel üretim paketi başına 1–{CAST_PACKAGE_BUDGET} karakter desteklenir; liste kısaltılmadı.")
+    if type(story["locations"]) is not list or not 1 <= len(story["locations"]) <= STORY_LOCATION_BUDGET:
         raise ValueError("Bir pakette en fazla 3 mekân üretilebilir.")
     location_ids: set[str] = set()
     for candidate in story["locations"]:
@@ -226,7 +259,7 @@ ENVIRONMENT = {
 }
 
 
-def save_layout(location, cast, target, detail=False, lighting=None, garden=None, staging=None, staging_sha=None, staging_ordinal=None, practical=None, practical_sha=None, bench=None, bench_sha=None, wall_rack=None, wall_rack_sha=None, route_step=None, route_index=None, route_sha=None, route_player=None):
+def save_layout(location, cast, target, detail=False, lighting=None, garden=None, staging=None, staging_sha=None, staging_ordinal=None, practical=None, practical_sha=None, bench=None, bench_sha=None, wall_rack=None, wall_rack_sha=None, route_step=None, route_index=None, route_sha=None, route_player=None, expanded_cast=False):
     import bpy
     from create_deformable_character_blender import material
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -263,7 +296,7 @@ def save_layout(location, cast, target, detail=False, lighting=None, garden=None
         build_rack(scene,col,GROUP,wall_rack,wall_rack_sha,box)
     if route_step:
         from story_quest_route_blender import mount
-        mount(col,GROUP,route_step,route_index,route_sha,cast,staging,route_player)
+        mount(col,GROUP,route_step,route_index,route_sha,cast,staging,route_player,expanded=expanded_cast)
     positions={}
     if staging:
         from story_staging_blender import authored_shot
@@ -280,7 +313,7 @@ def save_layout(location, cast, target, detail=False, lighting=None, garden=None
             x.rotation_euler.z=math.radians(spot["yon"])
             x["aura_actor_facing"]=spot["yon"]
         else:
-            x.location = (index * .9 - 1.35, -1.3, .12)
+            x.location = cast_anchor(index,len(cast),expanded_cast)
         x["aura_character_id"] = person["id"]
         x.parent = GROUP
         col.objects.link(x)
@@ -348,8 +381,9 @@ def main(argv):
     if cfg.sahne_isigi and not cfg.ayrintili_mekan:
         parser.error("--sahne-isigi için --ayrintili-mekan da gerekli.")
     with cfg.brief.open("rb") as source:
-        raw = source.read(32_769)
+        raw = source.read(STORY_PLAN_BYTES+1)
     plan = parse_story(raw)
+    expanded_cast=len(plan["characters"])>LEGACY_CAST_SIZE
     garden = None
     garden_sha = None
     if cfg.bahce_plani or cfg.bahce_onayi is not None:
@@ -410,7 +444,7 @@ def main(argv):
         practical,_,practical_sha=read_lights(cfg.isik_plani,plan["locations"],approved_sha=cfg.isik_onayi)
         cast=[a for a in plan["characters"] if a["location"]==practical["mekan"]]
         local_stage=next((room for room in staged_rooms(staging) if room["mekan"]==practical["mekan"]),None)
-        placement(practical,cast,local_stage)
+        placement(practical,cast,local_stage,expanded=expanded_cast)
     bench=bench_sha=None
     if cfg.tezgah_plani or cfg.tezgah_onayi is not None:
         if not (cfg.tezgah_plani and cfg.tezgah_onayi):
@@ -431,6 +465,8 @@ def main(argv):
         from story_quest_route_plan import read_route
         route,route_raw,route_sha=read_route(cfg.gorev_rotasi_plani,plan["locations"],plan["characters"],
                                      approved_sha=cfg.gorev_rotasi_onayi)
+    from story_quest_route_plan import check_route_positions
+    check_route_positions(route,plan["characters"],staging,expanded=expanded_cast)
     root = cfg.output.resolve()
     root.mkdir(exist_ok=False)
     manifest = {
@@ -438,6 +474,10 @@ def main(argv):
         "mode": "parametric-game-blockout", "organic_generation": False, "external_upload": False,
         "characters": [], "locations": [],
     }
+    if expanded_cast:
+        manifest["local_cast_profile"]="roster-25-v1"
+        with (root/APPROVED_CAST_SOURCE).open("xb") as writer:
+            writer.write(raw)
     from story_quest_route_plan import V3_APPROVED_SOURCE,route_record
     steps={step["mekan"]:(i,step) for i,step in enumerate(route["adimlar"])} if route else {}
     if route:
@@ -495,7 +535,7 @@ def main(argv):
                             lighting=cfg.sahne_isigi, garden=custom,staging=authored_staging,staging_sha=staging_sha,
                             staging_ordinal=order if montage else None,practical=authored_lamps,practical_sha=practical_sha,bench=authored_bench,bench_sha=bench_sha,wall_rack=authored_rack,wall_rack_sha=wall_rack_sha,
                             route_step=route_step,route_index=route_index,route_sha=route_sha,
-                            route_player=route.get("oyuncu") if route else None)
+                            route_player=route.get("oyuncu") if route else None,expanded_cast=expanded_cast)
         row = {**location, "cast_ids": [x["id"] for x in cast], "files": record(root, stem)}
         if authored_rack:row["local_wall_rack_plan"]={"sha256":wall_rack_sha,"plan":authored_rack}
         if authored_bench:row["local_bench_plan"]={"sha256":bench_sha,"plan":authored_bench}

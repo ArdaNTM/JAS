@@ -1,7 +1,7 @@
-import { decodeBoundedLocalStoryObject, STORY_LIMIT } from "./storyCostumeDraft";
+import { decodeBoundedLocalStoryObject, STORY_CAST_BATCH, STORY_LIMIT } from "./storyCostumeDraft";
 
 export const STORY_BRIEF_LIMIT = 8192;
-export const STORY_CAST_SIZE = 10;
+export const LEGACY_STORY_CAST_SIZE = 10;
 const ID = /^[a-z][a-z0-9-]{0,31}(?![\s\S])/;
 const UNSAFE_INLINE = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
 const LANG = "tr-TR";
@@ -32,7 +32,7 @@ export type CastActor = Readonly<{
   arms: number; palette: keyof typeof STORY_PALETTES; prop: keyof typeof STORY_PROPS;
 }>;
 export type StoryCast = Readonly<{ title: string; premise: string; locations: readonly CastRoom[]; characters: readonly CastActor[] }>;
-export type BriefReceipt = Readonly<{ bytes: Uint8Array<ArrayBuffer>; text: string; sourceHash: string }>;
+export type BriefReceipt = Readonly<{ bytes: Uint8Array<ArrayBuffer>; text: string; sourceHash: string; count: number }>;
 export type CastReceipt = Readonly<{ bytes: Uint8Array<ArrayBuffer>; projectHash: string }>;
 type Obj = Record<string, unknown>;
 type Size = keyof typeof STORY_ACTOR_DIMENSIONS;
@@ -81,7 +81,7 @@ export function inspectStoryCast(value: unknown): StoryCast {
   const premise = inline(data.premise, "premise", "Öykünün konusu");
   const roomIds = new Set<string>();
   const roomNames = new Set<string>();
-  const locations = list(data.locations, 2, 3, "On karakterli öyküde iki veya üç mekân olmalı.").map((candidate, i): CastRoom => {
+  const locations = list(data.locations, 1, 3, "Bu yerel öykü paketinde bir ile üç mekân olmalı.").map((candidate, i): CastRoom => {
     const label = `${i + 1}. mekân`;
     const item = row(candidate, ["id", "label", "kind", "hook"], label);
     const id = identifier(item.id, label);
@@ -97,7 +97,7 @@ export function inspectStoryCast(value: unknown): StoryCast {
   const actorNames = new Set<string>();
   const actorGoals = new Set<string>();
   const occupied = new Set<string>();
-  const characters = list(data.characters, STORY_CAST_SIZE, STORY_CAST_SIZE, "Bu dosya on karakterli bir oyun öyküsü olmalı.")
+  const characters = list(data.characters, 1, STORY_CAST_BATCH, `Bu üretim paketinde 1–${STORY_CAST_BATCH} karakter olmalı. Daha geniş kadroyu ayrı üretim paketlerine böl; hiçbir karakter kırpılmaz.`)
     .map((candidate, i): CastActor => {
       const label = `${i + 1}. karakter`;
       const item = row(candidate, ["id", "name", "role", "location", "goal", "height", "shoulders", "arms", "palette", "prop"], label);
@@ -177,9 +177,17 @@ async function sha256(bytes: Uint8Array<ArrayBuffer>) {
   return Array.from(digest, part => part.toString(16).padStart(2, "0")).join("");
 }
 
-export async function makeBriefReceipt(brief: string): Promise<BriefReceipt> {
+export function parseStoryCastCount(value: string) {
+  if (!/^[1-9][0-9]?$/u.test(value) || Number(value) > STORY_CAST_BATCH) {
+    throw Error(`Bu üretim paketi için 1–${STORY_CAST_BATCH} arasında bir karakter sayısı yaz.`);
+  }
+  return Number(value);
+}
+
+export async function makeBriefReceipt(brief: string, count = LEGACY_STORY_CAST_SIZE): Promise<BriefReceipt> {
+  const size = parseStoryCastCount(String(count));
   const { bytes, text } = makeStoryBrief(brief);
-  return { bytes, text, sourceHash: await sha256(bytes) };
+  return { bytes, text, sourceHash: await sha256(bytes), count: size };
 }
 
 export async function makeCastReceipt(story: StoryCast): Promise<CastReceipt> {

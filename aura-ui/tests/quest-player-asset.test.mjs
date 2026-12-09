@@ -145,3 +145,37 @@ test("package manifest needs the reviewed V3 conversation as well as a matching 
   abort.abort();
   await assert.rejects(api.readQuestPlayerProof(add(), story, "jale", abort.signal, receipt), /abort/i);
 });
+
+test("the last approved actor in a 25-person source stays selectable and must belong to the same native package", async t => {
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: "custom" });
+  t.after(() => server.close());
+  const api = await server.ssrLoadModule("/src/spatial/questPlayerAsset.ts");
+  const source = JSON.parse(await readFile(fixture, "utf8"));
+  for (let i = 11; i <= 25; i++) {
+    const id = `inceleme-${i}`;
+    source.characters.push({ ...source.characters[i % 10], id, name: `Öykü kişisi ${i}`, goal: `Fener ${i} için yardım ister.` });
+  }
+  const raw = bytes(source);
+  const binding = source.characters.at(-1);
+  const selected = smallAsset();
+  Object.assign(selected.nodes[0].extras, { aura_story_id: binding.id, aura_location_id: binding.location });
+  const asset = glb(selected);
+  const filename = `karakter-${binding.id}.glb`;
+  const manifest = {
+    mode: "parametric-game-blockout", organic_generation: false, external_upload: false,
+    brief_sha256: sha(raw), local_cast_profile: "roster-25-v1",
+    characters: source.characters.map(person => ({
+      id: person.id, location: person.location,
+      files: { glb: { file: `karakter-${person.id}.glb`, bytes: asset.byteLength, sha256: sha(asset) } },
+    })),
+  };
+  const proof = await api.readQuestPlayerProof(bytes(manifest), raw, binding.id, live());
+  assert.equal(proof.asset.name, filename);
+  assert.equal(proof.home, binding.location);
+  assert.equal((await api.inspectQuestPlayerModel(proof, { name: filename, size: asset.byteLength, arrayBuffer: async () => asset }, live())).joints, 1);
+  const { local_cast_profile, ...missing } = manifest;
+  await assert.rejects(api.readQuestPlayerProof(bytes(missing), raw, binding.id, live()), /Geniş kadro/);
+  const replaced = [...manifest.characters.slice(0, -1), { ...manifest.characters.at(-1), location: "yanlis" }];
+  await assert.rejects(api.readQuestPlayerProof(bytes({ ...manifest, characters: replaced }), raw, binding.id, live()), /tek bir bağlı kaydı/);
+  await assert.rejects(api.readQuestPlayerProof(bytes({ ...manifest, characters: manifest.characters.slice(0, -1) }), raw, binding.id, live()), /tek bir bağlı kaydı/);
+});

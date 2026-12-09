@@ -1,5 +1,5 @@
-import { decodeBoundedLocalStoryObject } from "./storyCostumeDraft";
-import { matchesGlbStoryBinding, STORY_ASSET_LIMIT, STORY_MANIFEST_LIMIT, type StoryAsset } from "./localStoryPackage";
+import { decodeBoundedLocalStoryObject, STORY_CAST_BATCH } from "./storyCostumeDraft";
+import { LARGE_STORY_PROFILE, matchesGlbStoryBinding, STORY_ASSET_LIMIT, STORY_MANIFEST_LIMIT, type StoryAsset } from "./localStoryPackage";
 import { findQuestPlayer, inspectQuestRoute, readQuestRoute, readQuestStory, type QuestReceipt } from "./storyQuestRoute";
 
 export const QUEST_PLAYER_MODEL_LIMIT = STORY_ASSET_LIMIT;
@@ -68,7 +68,10 @@ export async function readQuestPlayerProof(
       if (expected.surum !== 3 || expected.oyuncu !== actor.id || JSON.stringify(packed) !== JSON.stringify(expected)) throw rejected();
     } catch { throw rejected(); }
   }
-  const actors = list(root.characters, 10).map(row);
+  const actors = list(root.characters, STORY_CAST_BATCH).map(row);
+  if (actors.length > 10 ? root.local_cast_profile !== LARGE_STORY_PROFILE : Object.hasOwn(root, "local_cast_profile")) {
+    throw Error("Geniş kadro için doğrulanabilir yerel paket biçimi gerekli.");
+  }
   const hits = actors.filter(item => item.id === actor.id);
   if (hits.length !== 1 || hits[0].location !== actor.homeId) {
     throw Error("Paket bildiriminde bu oyuncunun tek bir bağlı kaydı bulunmalı.");

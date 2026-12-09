@@ -115,7 +115,7 @@ def read_route(path,locations,characters,*,approved_sha=None):
     return route_from_bytes(raw,locations,characters,approved_sha=approved_sha)
 
 
-def marker_position(step,cast_ids,staging=None):
+def marker_position(step,cast_ids,staging=None,*,expanded=False):
     actor=step["karakter"]
     if actor is None:
         return (.36,-1.62,TARGET_HEIGHT)
@@ -125,9 +125,25 @@ def marker_position(step,cast_ids,staging=None):
         x=authored["x_cm"]/100.
         y=authored["y_cm"]/100.
     else:
-        x=cast_ids.index(actor)*.9-1.35
-        y=-1.3
+        from build_story_game_assets_blender import cast_anchor
+        x,y,_=cast_anchor(cast_ids.index(actor),len(cast_ids),expanded)
+    if expanded:
+        reach_x=min(X_MAX-.16,max(X_MIN+.16,x))
+        reach_y=-max(DEPTH_MIN+.32,min(DEPTH_MAX-.06,-y+.34))
+        need((x-reach_x)**2+(y-reach_y)**2<=.52**2,
+             "Bu rehber görev koridoruna uzak. Öndeki bir oyuncuyu seç veya uygun bir mizansen kullan.")
+
     return (min(X_MAX-.16,max(X_MIN+.16,x)), -max(DEPTH_MIN+.32,min(DEPTH_MAX-.06,-y+.34)),TARGET_HEIGHT)
+
+
+def check_route_positions(plan,characters,staging=None,*,expanded=False):
+    if not plan or not expanded:
+        return
+    from story_staging_plan import staged_rooms
+    places={s["mekan"]:s for s in staged_rooms(staging)}
+    for step in plan["adimlar"]:
+        actor_ids=[actor["id"] for actor in characters if actor["location"]==step["mekan"]]
+        marker_position(step,actor_ids,places.get(step["mekan"]),expanded=True)
 
 
 def route_record(plan,sha):
@@ -138,7 +154,7 @@ def carries_route(nodes):
     return any(ROUTE_FIELDS.intersection(node.get("extras",{})) for node in nodes)
 
 
-def verify_route_marker(doc,row,step,index,sha,cast_ids,staging=None,player=None):
+def verify_route_marker(doc,row,step,index,sha,cast_ids,staging=None,player=None,*,expanded=False):
     nodes=doc["nodes"]
     roots=[i for i,n in enumerate(nodes) if n.get("extras",{}).get("aura_location_id")==row["id"]]
     need(len(roots)==1,"Görev işaretinin mekân kökü geçersiz.")
@@ -150,7 +166,7 @@ def verify_route_marker(doc,row,step,index,sha,cast_ids,staging=None,player=None
     need(len(marks)==1,"Her görev mekânı tek bir onaylı ipucu işareti taşımalı.")
     mark,node=marks[0]
     extra=node.get("extras",{})
-    origin=portable_xyz(marker_position(step,cast_ids,staging))
+    origin=portable_xyz(marker_position(step,cast_ids,staging,expanded=expanded))
     traits={"aura_route_step":index,"aura_route_actor":step["karakter"] or "","aura_route_source":sha}
     if player is not None:traits["aura_route_player"]=player
     if step.get("sohbet") is not None:traits["aura_route_dialogue"]=True

@@ -80,11 +80,13 @@ def read_lights(path,locations,*,approved_sha=None):
     return check_lights(job,locations),raw,digest
 
 
-def placement(plan,cast,stage=None):
+def placement(plan,cast,stage=None,*,expanded=False):
     if stage:
         markers=[(a["x_cm"],a["y_cm"]) for a in stage["oyuncular"]]
     else:
-        markers=[(90*i-135,-130) for i in range(len(cast))]
+        from build_story_game_assets_blender import cast_anchor
+        markers=[(round(x*100),round(y*100)) for x,y,_ in
+                 (cast_anchor(i,len(cast),expanded) for i in range(len(cast)))]
     for light in plan["lambalar"]:
         x,y=light["x_cm"],light["y_cm"]
         need(all((x-u)**2+(y-v)**2>=60**2 for u,v in markers),"Lamba ile oyuncu işareti arasında en az 60 cm bırak.")

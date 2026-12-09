@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { DrawerImageVisibility } from "./drawerImageVisibility";
 import {
-  inspectStoryAssets, readStoryPackage, STORY_MANIFEST_LIMIT, STORY_PICK_LIMIT,
+  inspectLargeStorySource, inspectStoryAssets, readStoryPackage, STORY_MANIFEST_LIMIT, STORY_PICK_LIMIT,
   type StoryAsset, type StoryAssetReview, type StoryAssetState, type StoryPackage,
 } from "../spatial/localStoryPackage";
 
@@ -53,7 +53,7 @@ export default function LocalStoryPackageReview({ blocked = false }: { blocked?:
     forget();
     if (!visible || blocked || !active) return;
     if (file.name.toLowerCase() !== "manifest.json" || file.size > STORY_MANIFEST_LIMIT) {
-      setError("En fazla 48 KiB boyutunda bir manifest.json seç.");
+      setError("En fazla 64.000 bayt boyutunda bir manifest.json seç.");
       return;
     }
     const controller = new AbortController();
@@ -148,6 +148,7 @@ export default function LocalStoryPackageReview({ blocked = false }: { blocked?:
         <p className="text-sm text-slate-300">{manifest.premise}</p>
         <p className="text-sm text-slate-400">{manifest.characters.length} karakter · {manifest.locations.length} mekân · {manifest.assets.length} dosya</p>
         <p className="text-xs text-slate-400">Bu kontrol, dosya özetlerini ve GLB içindeki öykü bağlantılarını karşılaştırır. Dosyaları çalıştırmaz veya kimin ürettiğini doğrulamaz.</p>
+        {manifest.profile && <LargeStorySourceReview key={manifest.briefHash} manifest={manifest} />}
         <label className="block text-sm">Karşılaştırılacak GLB ve Blender dosyaları
           <input type="file" multiple accept=".glb,.blend" disabled={working} className="mt-2 block max-w-full" onChange={event => {
             const files = Array.from(event.currentTarget.files ?? []);
@@ -155,7 +156,7 @@ export default function LocalStoryPackageReview({ blocked = false }: { blocked?:
             setPicked(files.length <= STORY_PICK_LIMIT ? files : []);
             setReview([]);
             setReportReady(false);
-            setError(files.length <= STORY_PICK_LIMIT ? "" : "En fazla 48 dosya seç.");
+            setError(files.length <= STORY_PICK_LIMIT ? "" : `Bir incelemede en fazla ${STORY_PICK_LIMIT} dosya seç.`);
           }} />
         </label>
         <button type="button" className="astral-pill" disabled={!picked.length || working} onClick={() => void verify()}>Seçili dosyaları yerelde doğrula</button>
@@ -188,5 +189,51 @@ export default function LocalStoryPackageReview({ blocked = false }: { blocked?:
         </details>
       </>}
     </>}
+  </section>;
+}
+
+
+function LargeStorySourceReview({ manifest }: { manifest: StoryPackage }) {
+  const request = useRef<AbortController | null>(null);
+  const [checked, setChecked] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => () => { request.current?.abort(); request.current = null; }, []);
+  async function pick(file: File) {
+    request.current?.abort();
+    const scope = new AbortController();
+    request.current = scope;
+    setBusy(true);
+    setChecked("");
+    setNote("");
+    try {
+      const result = await inspectLargeStorySource(manifest, file, scope.signal);
+      if (request.current === scope) setChecked(result);
+    } catch (reason) {
+      if (request.current === scope) setNote(reason instanceof Error ? reason.message : "Paket kaynağı okunamadı.");
+    } finally { if (request.current === scope) { request.current = null; setBusy(false); } }
+  }
+  function stop() {
+    request.current?.abort();
+    request.current = null;
+    setBusy(false);
+    setChecked("");
+    setNote("");
+  }
+  return <section aria-label="Geniş kadronun yerel kaynağı" className="space-y-2 rounded border border-cyan-900 p-3">
+    <p className="text-xs text-slate-400">Kaynak dosyası ayrı kontrol edilir. Bu kontrol üretim onayı vermez.</p>
+    <label className="block text-sm">Geniş kadronun onaylı kaynak dosyası
+      <input type="file" accept=".json,application/json" className="mt-2 block max-w-full" onChange={event => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = "";
+        if (file) void pick(file);
+      }} />
+    </label>
+    {busy && <>
+      <p role="status">Yerel kaynak izi karşılaştırılıyor…</p>
+      <button className="astral-pill" type="button" onClick={stop}>Kaynak denetimini iptal et</button>
+    </>}
+    {note && <p role="alert">{note}</p>}
+    {checked && <p role="status">Kadro sırası ve mekânlar onaylı kaynakla eşleşti. <code>{checked}</code></p>}
   </section>;
 }
