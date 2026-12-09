@@ -50,7 +50,7 @@ function distinct(values:string[],label:string) {
 function nativeDelivery(value:unknown,source:RoleStoryReceipt) {
   const given=row(value,["kadro_sha256","teslim_sha256","dizin_sha256","karakter_sayisi","sahne_sayisi"],"Godot teslim bilgisi");
   if(given.kadro_sha256!==source.sha||given.karakter_sayisi!==source.characters.length)throw Error("Teslim açık kadro kaynağına ait değil.");
-  return {receipt:word(given.teslim_sha256,digest,"Teslim izi"),index:word(given.dizin_sha256,digest,"Dizin izi"),
+  return {source:source.sha,receipt:word(given.teslim_sha256,digest,"Teslim izi"),index:word(given.dizin_sha256,digest,"Dizin izi"),
     scenes:count(given.sahne_sayisi,source.locations.length,source.characters.length,"Sahne sayısı")};
 }
 function body(value:unknown,source:RoleStoryReceipt,room:string|null) {

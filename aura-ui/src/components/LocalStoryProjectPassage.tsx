@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { CheckedStoryProject } from "../spatial/storyProjectPackages";
+import LocalStoryProjectCorrectionInput from "./LocalStoryProjectCorrectionInput";
+import LocalStoryPassageCorrectionProgress from "./LocalStoryPassageCorrectionProgress";
+import LocalStoryPassageCorrectionCompare from "./LocalStoryPassageCorrectionCompare";
+import { chooseCorrectedArrival, chooseCorrectedDeparture, type RoleRouteCorrection } from "../spatial/storyRoleRouteCorrection";
 import {
   newStoryRouteHistory, projectRouteContent, PROJECT_REVISION_LIMIT, recordStoryRouteRevision,
   stepStoryRouteRevision, type StoryRouteHistory, type StoryRouteRevisionContent,
@@ -26,11 +30,15 @@ const sides = {exit:"Çıkış",arrival:"Varış"} as const;
 const { xMin,xMax,depthMin,depthMax }=PROJECT_PASSAGE_BOUNDS;
 
 export default function LocalStoryProjectPassage({proof,workspaceSha}:Props) {
-  const [mode,setMode]=useState<"passage"|"route"|"observations"|"decisions"|"branches"|"diamond"|null>(null);
+  const [mode,setMode]=useState<"correction"|"passage"|"route"|"observations"|"decisions"|"branches"|"diamond"|null>(null);
   return <section className="story-project-passage" aria-label="Paketler arası geçit taslağı">
     <h5>Paketler arası geçit</h5>
     <p>Asıl Godot teslim izi eşleşti. Tek geçit, sıralı rota veya seyri yerel gözlemlerle ilerleyen bir rota hazırlayabilirsin.</p>
     <div className="story-passage-actions">
+      <button className="astral-pill" type="button" aria-expanded={mode==="correction"}
+        onClick={()=>setMode(mode==="correction"?null:"correction")}>
+        {mode==="correction"?"Geçit düzeltmesini kapat":"Önceki geçit düzeltmesini aç"}
+      </button>
       <button className="astral-pill" type="button" aria-expanded={mode==="passage"} onClick={()=>setMode(mode==="passage"?null:"passage")}>
         {mode==="passage"?"Geçit taslağını kapat":"Paket geçidini tasarla"}
       </button>
@@ -55,6 +63,9 @@ export default function LocalStoryProjectPassage({proof,workspaceSha}:Props) {
       </button>
     </div>
     {mode&&<p>Bu taslağı kapatmak veya diğer tasarıma geçmek, taslağı ve dosya onayını bırakır.</p>}
+    {mode==="correction"&&<LocalStoryProjectCorrectionInput proof={proof} workspaceSha={workspaceSha}>
+      {correction=><PassageEditor key={correction.digest} proof={proof} workspaceSha={workspaceSha} correction={correction} />}
+    </LocalStoryProjectCorrectionInput>}
     {mode==="passage"&&<PassageEditor proof={proof} workspaceSha={workspaceSha} />}
     {mode==="route"&&<RouteEditor key="route" proof={proof} workspaceSha={workspaceSha} />}
     {mode==="observations"&&<RouteEditor key={workspaceSha} proof={proof} workspaceSha={workspaceSha} withObservations />}
@@ -141,7 +152,9 @@ function save(receipt:Pick<PassageReceipt,"byteView">,filename=PROJECT_PASSAGE_F
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
-function PassageEditor({proof,workspaceSha}:Props) {
+function PassageEditor({proof,workspaceSha,correction}:Props&{correction?:RoleRouteCorrection}) {
+  const [target,setTarget]=useState("");
+  const [compared,setCompared]=useState(false);
   const [draft,setDraft]=useState<ProjectPassageDraft>(emptyProjectPassage);
   const [accepted,setAccepted]=useState<PassageReceipt|null>(null);
   const [busy,setBusy]=useState(false);
@@ -153,8 +166,9 @@ function PassageEditor({proof,workspaceSha}:Props) {
   useEffect(()=>()=>{revision.current++;},[]);
   useEffect(()=>{if(accepted)recorded.current?.focus();},[accepted]);
 
-  function update(patch:(old:ProjectPassageDraft)=>ProjectPassageDraft) {
+  function update(patch:(old:ProjectPassageDraft)=>ProjectPassageDraft,keepComparison=false) {
     revision.current++;
+    if(!keepComparison)setCompared(false);
     setDraft(patch);
     setAccepted(null);
     setBusy(false);
@@ -166,6 +180,7 @@ function PassageEditor({proof,workspaceSha}:Props) {
     setError("");
     setAccepted(null);
     try {
+      if(correction&&!compared)throw Error("Yeni eşik adlarını ve konumlarını önce karşılaştır.");
       const sealed=await makePassageReceipt(inspectProjectPassage(proof,workspaceSha,draft));
       if(revision.current===current)setAccepted(sealed);
     } catch (reason) {
@@ -176,6 +191,35 @@ function PassageEditor({proof,workspaceSha}:Props) {
   return <div className="story-passage-editor">
     <p>Kaynak paketler ve asıl Godot projesi değişmez. Geçidi denemek için ayrı bir yerel kopya oluşturulur.</p>
     <p>Her iki dilimdeki eşikleri kendin adlandır ve konumlandır. Aynı adlı mekânlar otomatik olarak birleşmez.</p>
+    {correction&&<LocalStoryPassageCorrectionProgress draft={draft} reference={correction} proof={proof}
+      begin={()=>{update(old=>({...old,portable:false}));return revision.current;}}
+      stillEditing={ticket=>revision.current===ticket} replace={value=>{setTarget("");update(()=>value);}} />}
+    {correction&&<section aria-label="Önceki eşikler ve yeni dilim seçimi">
+      <h6>Önceki eşikler ve yeni dilim seçimi</h6>
+      <p>Önceki değerler yalnız karşılaştırma içindir. Bir dilim düğmesini kullanmak o tarafın yeni
+        işaret adı ve koordinatlarını boşaltır; yeni taşımaya izin vermez.</p>
+      <ul>
+        <li>Çıkış: {correction.departure.name} · <code>{correction.departure.scene.id}</code>
+          {" "}({correction.departure.x} / {correction.departure.depth} cm)</li>
+        <li>Varış: {correction.arrival.name} · <code>{correction.arrival.scene.id}</code>
+          {" "}({correction.arrival.x} / {correction.arrival.depth} cm)</li>
+      </ul>
+      <p>Yeni başlangıç: {correction.actor.name} (<code>{correction.actor.id}</code>) · <code>{correction.actor.start.id}</code></p>
+      <button className="astral-pill" type="button" onClick={()=>{
+        setTarget("");update(old=>chooseCorrectedDeparture(old,correction));
+      }}>Oyuncunun doğrulanan yeni çıkışını seç</button>
+      <label className="aura-stage-field">İncelenecek yeni varış dilimi
+        <select aria-label="İncelenecek yeni varış dilimi" value={target} onChange={event=>setTarget(event.currentTarget.value)}>
+          <option value="">Yeni varış dilimi seç</option>
+          {correction.targets.map(site=><option key={site.id} value={site.id}
+            disabled={draft.exit.package===String(site.packet)}>{site.label} · {site.id}</option>)}
+        </select>
+      </label>
+      <button className="astral-pill" type="button" disabled={!draft.exit.package||!target||
+        correction.targets.some(site=>site.id===target&&String(site.packet)===draft.exit.package)}
+        onClick={()=>update(old=>chooseCorrectedArrival(old,correction,target))}>Seçili yeni varış dilimini kullan</button>
+      <p>İstersen aşağıdaki paket ve mekân listelerinden farklı bir çıkış veya varışı da açıkça seçebilirsin.</p>
+    </section>}
     <div className="story-passage-ends">
       <SideFields name="exit" side={draft.exit} otherPackage="" proof={proof} changed={change("exit")} />
       <SideFields name="arrival" side={draft.arrival} otherPackage={draft.exit.package} proof={proof} changed={change("arrival")} />
@@ -189,10 +233,12 @@ function PassageEditor({proof,workspaceSha}:Props) {
         {actors.map(person=><option key={person.id} value={person.id}>{person.name} · {person.role}</option>)}
       </select>
     </label>
+    {correction&&<LocalStoryPassageCorrectionCompare draft={draft} reference={correction} proof={proof}
+      reviewed={compared} change={checked=>{update(old=>({...old,portable:false}),true);setCompared(checked);}} />}
     <label className="story-passage-permit">
-      <input type="checkbox" checked={draft.portable} disabled={!picked||!draft.arrival.room} onChange={event=>{
+      <input type="checkbox" checked={draft.portable} disabled={!picked||!draft.arrival.room||(!!correction&&!compared)} onChange={event=>{
         const portable=event.currentTarget.checked;
-        update(old=>({...old,portable}));
+        update(old=>({...old,portable}),true);
       }} /> Seçili karakterin yalnız bu varış dilimine taşınmasına izin ver
     </label>
     <div className="story-passage-actions">

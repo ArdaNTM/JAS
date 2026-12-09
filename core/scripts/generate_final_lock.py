@@ -248,6 +248,9 @@ def files_to_hash() -> list[Path]:
         ROOT / "aura-ui" / "src",
         # Protect the offline study fixture and exact route proof, not generated studios.
         ROOT / "aura-ui" / "scripts" / "verify-story-role-proposal.mjs",
+        ROOT / "aura-ui" / "scripts" / "verify-story-project-packages.mjs",
+        ROOT / "aura-ui" / "tests" / "story-role-route-correction.test.mjs",
+        ROOT / "core" / "tests" / "verify_story_revision_route_correction.py",
         ROOT / "aura-ui" / "tests" / "story-role-route-audit.test.mjs",
         ROOT / "core" / "tests" / "test_story_role_route_audit.py",
         ROOT / "core" / "tests" / "verify_story_revision_route_fixtures.py",

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { STORY_LAYOUTS } from "../spatial/storyCastDraft";
+import LocalStoryRoleRouteCorrectionNote from "./LocalStoryRoleRouteCorrectionNote";
 import type { ApprovedRoleReference, RoleStoryReceipt } from "../spatial/storyRoleAdoption";
 import {
   inspectRoleRouteAudit, ROLE_OLD_ROUTE_BYTES, ROLE_ROUTE_AUDIT_BYTES, ROLE_ROUTE_FINDINGS, type RoleRouteAudit,
@@ -152,6 +153,7 @@ export default function LocalStoryRoleRouteAudit({previous,next,roles}:{
         </dl>
       </details>
       <p>Rapor hazır. Yeni rota, konum, zeminin yürünebilirliği veya çalıştırma onayı verilmedi.</p>
+      <LocalStoryRoleRouteCorrectionNote key={result.digest+":" + next.sha} audit={result} revisedSource={next.sha} />
     </section>}
   </section>;
 }
