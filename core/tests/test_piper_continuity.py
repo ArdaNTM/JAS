@@ -15,9 +15,7 @@ from mcp.shared.exceptions import MCPError
 from aura_core.application.full_duplex_session import FullDuplexSessionManager
 from aura_core.application.speech_api import router
 from aura_core.mcp.connection import MCPConnection
-from aura_core.mcp.provider import ProviderDefinition, ProviderRegistry
-from aura_core.kernel.services import ServiceCategory, ServiceDefinition, ServiceRegistry
-from aura_core.tts.provider_bootstrap import BundledAntaliaProvider
+from fixtures.piper_fixture_gateway import fixture_gateway
 from test_live_voice_warmup import _serve
 from test_piper_recover_warm import FIXTURE, cancel, read_trace, reaped, stage
 
@@ -28,7 +26,7 @@ SESSION = {"session_id": "test", "confirmed": True}
 
 
 @asynccontextmanager
-async def local_fixture(tmp_path, **options):
+async def local_fixture(tmp_path, *, with_gateway=False, **options):
     events, reads = tmp_path / "events", tmp_path / "reads"
     conn = MCPConnection(read_timeout_seconds=6, cancel_active_calls=True)
     env = {"PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"), "PYTHONDONTWRITEBYTECODE": "1",
@@ -50,14 +48,11 @@ async def local_fixture(tmp_path, **options):
     app.include_router(router)
     app.state.http_bearer_token = "t" * 40
     app.state.http_principal_id = "local_owner"
-    services = ServiceRegistry()
-    registry = ProviderRegistry(services)
-    service = services.register(ServiceDefinition(name="fixture-antalia", version="1", provider="mcp",
-                                                 category=ServiceCategory.MCP), object())
-    registry.register(ProviderDefinition(provider_id="tts.piper", name="fixture-antalia", version="1",
-                                         service_id=service.service_id), BundledAntaliaProvider(conn))
+    registry, permissions, gateway_speaker = fixture_gateway(conn)
     app.state.kernel = SimpleNamespace(provider_registry=registry)
-    app.state.speech_session_manager = FullDuplexSessionManager(recognizer=object(), synthesizer=Voice(), player=Player())
+    app.state.fixture_tts_permissions = permissions
+    speaker = gateway_speaker if with_gateway else Voice()
+    app.state.speech_session_manager = FullDuplexSessionManager(recognizer=object(), synthesizer=speaker, player=Player())
     try:
         async with _serve(app) as base, httpx.AsyncClient(base_url=base, trust_env=False, timeout=4) as http:
             yield app, http, conn, events, reads, played

@@ -1,9 +1,13 @@
 """Project-owned no-audio substitute for the packaged Piper process boundary."""
 import asyncio
+import base64
+import io
 import json
 import os
 import sys
 import time
+import struct
+import wave
 from pathlib import Path
 
 
@@ -21,6 +25,10 @@ def work():
 
     recovery = bool(path and Path(path).exists())
     trace("spawn")
+    if os.getenv("PIPER_STANDIN_BOOT") == "1":
+        from aura_core.tts.piper_worker import PIPER_BOOT_SIGNAL
+        if sys.stdin.buffer.readline(len(PIPER_BOOT_SIGNAL) + 1) != PIPER_BOOT_SIGNAL:
+            return
     if recovery and (delay := os.getenv("PIPER_STANDIN_DELAY_RECOVERY_SECONDS")):
         time.sleep(float(delay))
     trace("ready")
@@ -31,7 +39,14 @@ def work():
         if text == "Bekle":
             Path(sys.argv[2]).write_text(str(pid), encoding="utf-8")
             time.sleep(60)
-        reply({"audio_base64": "YQ==", "mime_type": "audio/wav", "pid": pid})
+        # A tiny deterministic nonzero PCM waveform, not recorded speech
+        # and not a model. Actual browser decoding/playback can verify it.
+        output = io.BytesIO()
+        with wave.open(output, "wb") as stream:
+            stream.setparams((1, 2, 22050, 0, "NONE", "not compressed"))
+            stream.writeframes(struct.pack("<h", 300) * 1024)
+        reply({"audio_base64": base64.b64encode(output.getvalue()).decode("ascii"),
+               "mime_type": "audio/wav", "pid": pid})
 
 
 async def serve():
@@ -46,7 +61,8 @@ async def serve():
         piper_worker._RECOVERY_TIMEOUT_SECONDS = float(limit)
 
     worker = PiperWorker((sys.executable, "-u", __file__, "worker", sys.argv[2]),
-                         recover_warm_after_cut=os.getenv("PIPER_STANDIN_RECOVER_WARM") == "1")
+                         recover_warm_after_cut=os.getenv("PIPER_STANDIN_RECOVER_WARM") == "1",
+                         activate_on_handle=os.getenv("PIPER_STANDIN_BOOT") == "1")
 
     if gate := os.getenv("PIPER_STANDIN_RECOVERY_REAP_GATE"):
         actual_dispose = worker._dispose
@@ -75,12 +91,22 @@ async def serve():
         return CallToolResult(content=[], structuredContent=result)
 
     async def tools(ctx, params):
-        return ListToolsResult(tools=[Tool(name="synthesize", inputSchema={"type": "object"})])
+        if marker := os.getenv("PIPER_STANDIN_LIST_MARKER"):
+            with Path(marker).open("a", encoding="utf-8") as file:
+                file.write("list\n")
+        schema = {"type": "object"}
+        if os.getenv("PIPER_STANDIN_STRICT_SCHEMA") == "1":
+            schema.update(properties={"text": {"type": "string", "maxLength": 5}}, required=["text"],
+                          additionalProperties=False)
+        return ListToolsResult(tools=[Tool(name="synthesize", inputSchema=schema)])
 
     async def resource(_ctx, params):
         if marker := os.getenv("PIPER_STANDIN_RESOURCE_READ_MARKER"):
             with Path(marker).open("a", encoding="utf-8") as file:
                 file.write("read"+chr(10))
+        if gate := os.getenv("PIPER_STANDIN_RESOURCE_READ_GATE"):
+            while not Path(gate).exists():
+                await asyncio.sleep(.005)
         if delay := os.getenv("PIPER_STANDIN_RESOURCE_READ_DELAY"):
             await asyncio.sleep(float(delay))
         state, recovery = worker.continuity_snapshot()

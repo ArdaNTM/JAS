@@ -95,7 +95,7 @@ try {
       const specimens = [
         ["idle","Hazır","rest"],["checking","Çekirdek bağlantısı kontrol ediliyor","checking"],["arming","Mikrofon hazırlanıyor","arming"],["wake","Uyandırma sözü bekleniyor","wake"],["listening","Dinliyor","listen"],
         ["processing","İşliyor","work"],["responding","Yanıt hazırlıyor","work"],["speaking","Konuşuyor","speak"],
-        ["awaiting_approval","Onay bekliyor","review"],["offline","Çekirdek çevrimdışı","offline"],["error","Hata","offline"],["limited","Çekirdek sınırlı çalışıyor","limited"],["recognizing","Sesi metne çeviriyor","recognizing"],
+        ["awaiting_approval","Onay bekliyor","review"],["offline","Çekirdek çevrimdışı","offline"],["error","Hata","offline"],["limited","Çekirdek sınırlı çalışıyor","limited"],["recognizing","Sesi metne çeviriyor","recognizing"],["acoustic_stopped","Akustik sohbet durdu","acoustic-stop"],
       ];
       assert.deepEqual(await sample.getByRole("option").allTextContents(),specimens.map(([,label])=>label));
       assert.equal(await sample.inputValue(),"idle");

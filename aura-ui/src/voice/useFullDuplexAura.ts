@@ -39,6 +39,8 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 // Match EventBusAudioPlayer’s existing encoded delivery limit.
 const MAX_REPLY_AUDIO_BASE64_CHARS = 16_000_000;
 const MAX_QUEUED_REPLY_AUDIO_BASE64_CHARS = 24_000_000;
+export type AcousticStopReason = "audio-link" | "input-path" | "output-disabled";
+
 const MAX_QUEUED_REPLY_AUDIO_PARTS = 12;
 class LocalVoiceStartError extends Error {}
 
@@ -138,6 +140,8 @@ export function useFullDuplexAura(
   const amplitudeRef = useRef(0);
   const [speaking, setSpeaking] = useState(false);
   const [eventConnected, setEventConnected] = useState(false);
+  const [acousticStopReason, setAcousticStopReason] = useState<AcousticStopReason | null>(null);
+  const dismissAcousticStopReason = useCallback(() => setAcousticStopReason(null), []);
   const voiceEventsReady = useRef(false);
   const [message, setMessage] = useState("Karşılıklı sesli sohbet hazır. Başlatmak için onay ver.");
   const [transcript, setTranscript] = useState("");
@@ -387,7 +391,7 @@ export function useFullDuplexAura(
   const setOutputEnabled = useCallback((enabled: boolean) => {
     if (outputGate.current.setEnabled(enabled) && !enabled) {
       if (acousticCapture.current || acousticOpening.current) {
-        void stopCurrentRef.current();
+        void stopCurrentRef.current("output-disabled");
         setMessage("Yanıt sesi kapandı; akustik sohbet durduruldu.");
       } else void interrupt(false);
     }
@@ -424,7 +428,7 @@ export function useFullDuplexAura(
       voiceEventsReady.current = false;
       setEventConnected(false);
       if (acousticCapture.current || acousticOpening.current) {
-        void stopCurrentRef.current();
+        void stopCurrentRef.current("audio-link");
         setMessage("Ses bağlantısı kesildi; akustik sohbet durduruldu.");
         return;
       }
@@ -609,7 +613,7 @@ export function useFullDuplexAura(
     };
   }, [stopPlayer]);
 
-  const stopCurrentRef = useRef<() => Promise<void>>(async () => {});
+  const stopCurrentRef = useRef<(reason?: AcousticStopReason) => Promise<void>>(async () => {});
   const start = useCallback(async (wakeMode: false | "sherpa" | "transcript" = false, autoConversation = false, confirmedHeadset = false, acousticConversation = false) => {
     if (sessionIdRef.current || startingRef.current) return;
     let createdSessionId: string | null = null;
@@ -655,6 +659,7 @@ export function useFullDuplexAura(
     const isStarting = () => startingRef.current === attempt;
     startingRef.current = attempt;
     acousticOpening.current = acousticConversation;
+    setAcousticStopReason(null);
     setStarting(true);
     try {
       if (acousticConversation && (!voiceEventsReady.current || !outputGate.current.enabled())) {
@@ -833,7 +838,7 @@ export function useFullDuplexAura(
           if (!currentCapture()) return;
           pcmRetired = true;
           // stop() retires the identity and releases tracks before any await.
-          void stopCurrentRef.current();
+          void stopCurrentRef.current("input-path");
           setMessage(message);
         };
         const microphone = acousticConversation ? microphoneTrack : undefined;
@@ -1248,7 +1253,8 @@ export function useFullDuplexAura(
     }
   }, [interrupt, retireOrderedPlayback]);
 
-  const stop = useCallback(async () => {
+  const stop = useCallback(async (reason?: AcousticStopReason) => {
+    const hadAcousticSession = acousticCapture.current && sessionIdRef.current !== null;
     const opening = startingRef.current;
     acousticOpening.current = false;
     acousticCapture.current = false;
@@ -1308,6 +1314,9 @@ export function useFullDuplexAura(
     setBusy(false);
     processingRef.current = false;
     speechStartedAtRef.current = null;
+    // Describe only a session whose local resources were actually released.
+    // The optional reason never changes what is stopped or sent to Core.
+    setAcousticStopReason(hadAcousticSession ? reason ?? null : null);
     setMessage("Ses oturumu kapandı. Mikrofon bırakıldı.");
     onSpeechStateRef.current?.("idle");
     // Native driver cleanup cannot delay Core's exact-session retirement.
@@ -1451,6 +1460,7 @@ export function useFullDuplexAura(
 
   return {
     active, busy, conversationActive, starting, eventConnected, message, notices, sessionId, speaking, amplitudeRef, wakeDetected, transcriptWakeActive, operationalNotice,
+    acousticStopReason, dismissAcousticStopReason,
     // Both consented wake providers share the same visible standby state.
     waitingForWake: active && !wakeDetected && (transcriptWakeActive || pcmModeRef.current),
     transcript, captureTiming, browserAudioScheduling, deliveryAudioPreparationMs, vision, start, startAcousticConversation: () => start("sherpa", false, false, true), stop, speak, speakNotice, describeScreen, interrupt, interruptAndListen, setOutputEnabled,

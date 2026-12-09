@@ -22,12 +22,13 @@ import { astralWorkspaceInsets, keepAstralWorkspaceFocus } from "./astralWorkspa
 import { astralAppearanceName, astralAppearanceSession, DEFAULT_ASTRAL_APPEARANCE, type AstralAppearanceId } from "./astralAppearance";
 import AstralSignalMark from "./AstralSignalMark";
 import { astralMotionName, astralWorkMotion, DEFAULT_ASTRAL_MOTION, resolveAstralMotion, type AstralMotionId } from "./astralMotion";
-import { astralPresence, type AstralCoreConnection, type AstralVoiceOutputNotice } from "./astralPresence";
+import { astralPresence, type AstralAcousticStopNotice, type AstralCoreConnection, type AstralVoiceOutputNotice } from "./astralPresence";
 import "./sovereign-emblem.css";
 
 type Props = {
   state: VoiceSessionState; amplitude: number; docked: boolean;
   coreConnection: AstralCoreConnection; voiceOutput?: AstralVoiceOutputNotice; waitingForWake: boolean; recognizingVoice?: boolean; preparingCapture?: boolean; silencePreparationNotice?: boolean;
+  acousticStop?: AstralAcousticStopNotice; onDismissAcousticStop?: () => void;
   onFocusComposer: (opener: HTMLButtonElement | null) => void; onOpenVoice: (opener: HTMLButtonElement | null) => void;
 };
 const subscribeVisibility = (listener: () => void) => {
@@ -40,8 +41,8 @@ const SYSTEM_COLORS = "(forced-colors: active)";
 const useClientLayoutEffect = typeof document === "undefined" ? useEffect : useLayoutEffect;
 const clamp = (n: number) => Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
 
-export default function AstralCore({ state, amplitude, docked, coreConnection, voiceOutput, waitingForWake, recognizingVoice, preparingCapture, silencePreparationNotice, onFocusComposer, onOpenVoice }: Props) {
-  const presence = astralPresence(state, coreConnection, waitingForWake, preparingCapture, recognizingVoice);
+export default function AstralCore({ state, amplitude, docked, coreConnection, voiceOutput, acousticStop, onDismissAcousticStop, waitingForWake, recognizingVoice, preparingCapture, silencePreparationNotice, onFocusComposer, onOpenVoice }: Props) {
+  const presence = astralPresence(state, coreConnection, waitingForWake, preparingCapture, recognizingVoice, !!acousticStop);
   const hidden = useSyncExternalStore(subscribeVisibility, isHidden, () => false);
   const [surface, setSurface] = useState<"closed" | "links" | "guide" | "appearance">("closed");
   const linksOpen = surface !== "closed";
@@ -481,6 +482,9 @@ export default function AstralCore({ state, amplitude, docked, coreConnection, v
             <span className="crest-status-primary">{presence.label}</span>
             {presence.detail && <span className="crest-status-detail">{presence.detail}</span>}
             {voiceOutput && <span className="crest-status-detail" data-astral-voice-output={voiceOutput.mode}>{voiceOutput.label}</span>}
+            {acousticStop && <span className="crest-status-detail" data-astral-acoustic-ended={acousticStop.reason}>
+              {presence.mode === "acoustic_stopped" ? acousticStop.label : "Akustik sohbet durdu: " + acousticStop.label}
+            </span>}
           </span>
         </div>
         {!docked && <p className="crest-appearance-notice" role="status">{appearanceNotice}</p>}
@@ -496,6 +500,8 @@ export default function AstralCore({ state, amplitude, docked, coreConnection, v
             setSurface("closed");
             onOpenVoice(toggle.current);
           }}>Ses ayarlarını aç</button>
+          {acousticStop && onDismissAcousticStop && <button type="button" className="astral-pill"
+            onClick={() => { onDismissAcousticStop(); closeLinks(); }}>Ses durumu bildirimini kapat</button>}
           <AstralCalmControl fixed={calmSetting === "always"} systemReduced={osReducesMotion} forcedColors={systemColors} selectedMotion={motion} />
           <button ref={guideButton} type="button" className="astral-pill" onClick={() => setSurface("guide")}>
             Amblem durumlarını göster

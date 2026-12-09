@@ -1,6 +1,6 @@
 import type { VoiceSessionState } from "../voice/sessionState";
 
-export type AstralSignalMode = VoiceSessionState | "offline" | "wake" | "arming" | "checking" | "limited" | "recognizing";
+export type AstralSignalMode = VoiceSessionState | "offline" | "wake" | "arming" | "checking" | "limited" | "recognizing" | "acoustic_stopped";
 export const astralSignals = {
   idle: { label: "Hazır", mark: "rest", description: "AURA yeni bir istek bekliyor." },
   checking: { label: "Çekirdek bağlantısı kontrol ediliyor", mark: "checking", description: "İlk bağlantı kontrolü henüz sonuçlanmadı. Mikrofonun durumu bu işaretten anlaşılmaz." },
@@ -15,6 +15,7 @@ export const astralSignals = {
   error: { label: "Hata", mark: "offline", description: "Bir işlem tamamlanamadı. Görünen uyarıyı kontrol et." },
   limited: { label: "Çekirdek sınırlı çalışıyor", mark: "limited", description: "Çekirdeğe ulaşıldı ancak bazı hizmetleri kullanılamıyor. Mikrofonun durumu ayrı gösterilir." },
   recognizing: { label: "Sesi metne çeviriyor", mark: "recognizing", description: "AURA biten kaydı yerelde metne çeviriyor. Mikrofon açık kalır, ancak bu işlem bitene kadar yeni bir kayıt alınmaz." },
+  acoustic_stopped: { label: "Akustik sohbet durdu", mark: "acoustic-stop", description: "Bu akustik oturumun mikrofonu bırakıldı. Aynı oturum yeniden başlamaz; ses ayarlarından yeni bir oturum başlatabilirsin." },
 } as const satisfies Record<AstralSignalMode, {label: string; mark: string; description: string}>;
 
 export const astralSignalPaths = {
@@ -26,6 +27,7 @@ export const astralSignalPaths = {
   work: "M75 130h2m2 0h2m2 0h2",
   speak: "M76 131v-4h2l3-3v10l-3-3Zm8-4q3 2 0 4",
   review: "M76 129v-2a4 4 0 0 1 8 0v2m-9 0h10v5H75Z",
+  "acoustic-stop": "M76 126h8v6h-8Zm-2 0v6m12-6v6",
   recognizing: "M74 126h4m-4 3h7m-7 3h4m5-6v6",
   limited: "M74 129h4m4-3h4m-4 6h4",
   offline: "m77 126 6 6m0-6-6 6",

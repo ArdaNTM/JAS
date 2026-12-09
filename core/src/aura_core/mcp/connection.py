@@ -183,12 +183,22 @@ class MCPConnection:
         if (self._session is None or self._owner is None
                 or self._owner.done() or self._close_result is not None):
             raise RuntimeError("MCP connection is not initialized")
-        if operation == "call_tool" and self._idle_resource is not None:
-            self._idle_resource.cancel()  # A real call always takes precedence.
+        if operation in {"list_tools", "call_tool"}:
+            # Authorized Gateway calls discover the live schema before
+            # invoking the tool. A best-effort resource check must yield
+            # before that prerequisite, not just at the final invocation.
+            self._retire_optional_resource()
         answer = asyncio.get_running_loop().create_future()
         assert self._requests is not None
         self._requests.put_nowait((operation, arguments, kwargs, answer))
         return await answer
+
+    def _retire_optional_resource(self) -> None:
+        # Only read_resource_if_idle on an already-open, explicitly
+        # cancellable connection can create this request's own ticket.
+        # The owner task still runs and retires the normal MCP RPC.
+        if self._idle_resource is not None:
+            self._idle_resource.cancel()
 
     async def read_resource_if_idle(self, uri: str) -> Any | None:
         """Best-effort observation on an already-open cancellable transport."""
@@ -236,6 +246,7 @@ class MCPConnection:
                 owner.cancel()
             else:
                 assert self._requests is not None
+                self._retire_optional_resource()
                 self._requests.put_nowait(("__close__", (), {}, None))
         try:
             await asyncio.shield(self._close_result)
