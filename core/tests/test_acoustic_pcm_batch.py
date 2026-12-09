@@ -279,7 +279,14 @@ def test_confirmed_single_pcm_matches_batch_validation_and_refreshes_exact_acous
         async with _serve(app) as base, httpx.AsyncClient(
                 base_url=base, trust_env=False, timeout=3) as client:
             assert (await open_session(client)).json()["pcm_batch_max"] == 3
+            # Startup ACK alone must leave written work unthrottled.
             first_writer = await gate.acquire(voice=False)
+            already_in_flight = await asyncio.wait_for(gate.acquire(voice=False), 1)
+            packet_started = await client.post(URL + "/pcm", headers=HEADERS, json={
+                "session_id": "test", "confirmed": True, **frame(.125),
+            })
+            assert packet_started.status_code == 200 and not already_in_flight._released
+            already_in_flight.release()
             second_writer = asyncio.create_task(gate.acquire(voice=False))
             try:
                 # Continuously valid 100 ms single frame requests do not need
@@ -294,7 +301,7 @@ def test_confirmed_single_pcm_matches_batch_validation_and_refreshes_exact_acous
                 assert not second_writer.done()
                 voice = await asyncio.wait_for(gate.acquire(voice=True), .2)
                 voice.release()
-                assert len(provider.seen) == 6
+                assert len(provider.seen) == 7
 
                 # Bad, foreign and unconfirmed packets never sustain the
                 # owner's reservation. Unconfirmed valid single frames
@@ -308,7 +315,7 @@ def test_confirmed_single_pcm_matches_batch_validation_and_refreshes_exact_acous
                 assert (await client.post(URL + "/pcm", headers=HEADERS, json={
                     "session_id": "old", "confirmed": True, **frame(.125),
                 })).status_code == 404
-                assert len(provider.seen) == 6
+                assert len(provider.seen) == 7
                 for _ in range(6):
                     assert (await client.post(URL + "/pcm", headers=HEADERS, json={
                         "session_id": "test", **frame(.125),

@@ -4,18 +4,19 @@ import { astralCalmSession } from "./astralCalmSession";
 import AstralCalmControl from "./AstralCalmControl";
 import AstralCrestReview, { INITIAL_CREST_COMPARISON, type CrestComparison } from "./AstralCrestReview";
 import { DEFAULT_CREST_SHAPE, type CrestShape } from "./astralCrestDesign";
-import { astralMotionOptions, DEFAULT_ASTRAL_MOTION, resolveAstralMotion, type AstralMotionId } from "./astralMotion";
+import { astralDisplayedMotion, astralMotionOptions, DEFAULT_ASTRAL_MOTION, resolveAstralMotion, type AstralMotionId } from "./astralMotion";
 import AstralSurfaceStudy from "./AstralSurfaceStudy";
 import {
   astralAppearances, DEFAULT_ASTRAL_APPEARANCE, type AstralAppearanceId,
 } from "./astralAppearance";
 import "./astral-appearance.css";
 
-export default function AstralAppearancePanel({ selected, shape, motion, systemReduced, sessionFixed, onApply, onBack, backRef }: {
+export default function AstralAppearancePanel({ selected, shape, motion, systemReduced, forcedColors, sessionFixed, onApply, onBack, backRef }: {
   selected: AstralAppearanceId;
   motion: AstralMotionId;
   shape: CrestShape;
   systemReduced: boolean;
+  forcedColors: boolean;
   sessionFixed: boolean;
   onApply: (appearance: AstralAppearanceId, motion: AstralMotionId, shape: CrestShape) => void;
   onBack: () => void;
@@ -31,6 +32,8 @@ export default function AstralAppearancePanel({ selected, shape, motion, systemR
   const [comparison, setComparison] = useState<CrestComparison>(INITIAL_CREST_COMPARISON);
   const [section, setSection] = useState<"surface" | "motion" | "shape">("surface");
   const effective = resolveAstralMotion(motionPreview, systemReduced, sessionFixed);
+  const fixed = calmSetting === "always";
+  const displayed = astralDisplayedMotion(motion, { systemReduced, forcedColors, fixed });
   const changed = selected !== preview || motion !== motionPreview || shape !== shapePreview;
   const isDefault = preview === DEFAULT_ASTRAL_APPEARANCE && motionPreview === DEFAULT_ASTRAL_MOTION && shapePreview === DEFAULT_CREST_SHAPE;
   return <section className="crest-appearance" aria-labelledby={identity + "-heading"}>
@@ -64,19 +67,23 @@ export default function AstralAppearancePanel({ selected, shape, motion, systemR
     <AstralSurfaceStudy applied={selected} staged={preview} shape={shapePreview} sample={comparison.sample}
       onSample={sample=>setComparison(previous=>({...previous,sample}))} />
     </> : section === "shape" ? <AstralCrestReview applied={{shape,appearance:selected}} draft={{shape:shapePreview,appearance:preview}} onShape={setShapePreview} comparison={comparison} onComparison={setComparison} /> : <>
-      <fieldset className="crest-profile-list">
+      <p className="crest-appearance-help crest-motion-current" id={identity + "-motion-current"}>
+        Gerçek amblem: {displayed.label}.{displayed.reasons && " " + displayed.reasons}
+      </p>
+      <fieldset className="crest-profile-list" aria-describedby={identity + "-motion-current"}>
         <legend>Hareket biçimi</legend>
         {astralMotionOptions.map(option => (
           <label key={option.id} className="crest-profile-option" data-chosen={motionPreview === option.id}>
             <input type="radio" name={identity + "-motion"} value={option.id}
               checked={motionPreview === option.id} onChange={() => setMotionPreview(option.id)}
               aria-labelledby={identity + "-" + option.id + "-label"}
-              aria-describedby={identity + "-" + option.id} />
+              aria-describedby={identity + "-" + option.id + (displayed.id === option.id || motion === option.id ? " " + identity + "-" + option.id + "-state" : "")} />
             <span>
               <strong id={identity + "-" + option.id + "-label"}>{option.label}</strong>
               <small id={identity + "-" + option.id}>{option.description}</small>
             </span>
-            {motion === option.id && <span className="crest-profile-applied" aria-label="Uygulanan hareket">Etkin</span>}
+            {displayed.id === option.id && <span className="crest-profile-applied" id={identity + "-" + option.id + "-state"}>Etkin</span>}
+            {displayed.differs && motion === option.id && <span className="crest-profile-applied" id={identity + "-" + option.id + "-state"}>Seçim</span>}
           </label>
         ))}
       </fieldset>
@@ -87,7 +94,7 @@ export default function AstralAppearancePanel({ selected, shape, motion, systemR
       <details className="crest-session-motion">
       <summary>Bu sekmenin hareket ayarı</summary>
       <p>Bu ayar hemen etkili olur ama sayfa yenilenince sıfırlanır. Taslak görünümünü, mikrofonu, sesi veya 3B kontrollerini değiştirmez.</p>
-      <AstralCalmControl fixed={calmSetting === "always"} systemReduced={systemReduced} selectedMotion={motion} />
+      <AstralCalmControl fixed={fixed} systemReduced={systemReduced} forcedColors={forcedColors} selectedMotion={motion} />
       </details>
     </>}
     <div className="crest-profile-actions">

@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import socket
+from base64 import b64encode
 from contextlib import AsyncExitStack, asynccontextmanager
 
 import httpx
@@ -35,6 +36,19 @@ async def _serve(app):
         finally:
             server.should_exit = True
             await asyncio.wait_for(run, 4)
+
+
+class QuietSyntheticRecognizer:
+    async def consume_pcm(self, samples, *, session_id, end):
+        assert samples == bytes(6400) and not end
+        return {"wake_detected": False, "listening": False}
+
+
+async def confirmed_quiet_packet(client, session_id, *, headers=None):
+    return await client.post("/api/speech/sessions/pcm", headers=headers, json={
+        "session_id":session_id,"confirmed":True,"end":False,
+        "pcm_base64":b64encode(bytes(6400)).decode(),
+    })
 
 
 def test_warmup_uses_consent_first_and_only_local_configured_model(monkeypatch):
@@ -72,7 +86,7 @@ def test_warmup_uses_consent_first_and_only_local_configured_model(monkeypatch):
             config = RuntimeConfig(runtime="ollama", model="ollama/validated-tr")
             app = create_api(config, backend_config=BackendConfig(endpoint=provider))
             app.include_router(speech_api.router)
-            manager = FullDuplexSessionManager(recognizer=object(), synthesizer=object(), player=object())
+            manager = FullDuplexSessionManager(recognizer=QuietSyntheticRecognizer(), synthesizer=object(), player=object())
             app.state.speech_session_manager = manager
             app.state.http_bearer_token = "t" * 40
             app.state.http_principal_id = "local_owner"
@@ -92,6 +106,7 @@ def test_warmup_uses_consent_first_and_only_local_configured_model(monkeypatch):
                 assert (await client.post(path, headers=headers, json={
                     **selected, "confirmed": True,
                 })).json()["acoustic_chat"] is True
+                assert (await confirmed_quiet_packet(client, "session-1", headers=headers)).status_code == 200
                 assert await asyncio.wait_for(warm_starts.get(), 1) == 1
                 assert seen[0] == {
                     "model": "validated-tr", "messages": [], "stream": False, "keep_alive": "5m",
@@ -104,6 +119,7 @@ def test_warmup_uses_consent_first_and_only_local_configured_model(monkeypatch):
                 assert (await client.post(path, headers=headers, json={
                     **selected, "session_id": "session-2", "confirmed": True,
                 })).status_code == 200
+                assert (await confirmed_quiet_packet(client, "session-2", headers=headers)).status_code == 200
                 assert await asyncio.wait_for(warm_starts.get(), 1) == 2
                 stream = "/api/assistant/respond/stream"
                 body = {"conversation_only": True, "message": "Gizli yerel örnek"}
@@ -197,6 +213,8 @@ def test_closing_capture_is_not_delayed_by_optional_warmup_retirement(monkeypatc
         ) as client:
             # The first warm request is active and only the owner can close it.
             assert (await client.post(path, json=selected)).status_code == 200
+            assert gate._acoustic_session is None
+            assert (await client.post(f"{path}/pcm", json=pcm)).status_code == 200
             await asyncio.wait_for(first_start.wait(), 1)
             closer = asyncio.create_task(client.delete(f"{path}/{session}"))
             try:
@@ -204,7 +222,7 @@ def test_closing_capture_is_not_delayed_by_optional_warmup_retirement(monkeypatc
                 # A warm helper blocked on local socket cleanup must not delay
                 # capture epoch retirement, renderer stop, or decoder close.
                 late = await client.post(f"{path}/pcm", json=pcm)
-                assert late.status_code == 409 and decoded == []
+                assert late.status_code == 409 and decoded == [(session, False)]
                 assert close_entered.is_set() and stops == [session]
                 assert (await client.post(path, json=selected)).status_code == 409
                 release_close.set()
@@ -216,13 +234,15 @@ def test_closing_capture_is_not_delayed_by_optional_warmup_retirement(monkeypatc
                 # warm cleanup runs, neither the cleanup nor its callback can
                 # cancel the new warm task or clear the acoustic admission.
                 assert (await client.post(path, json=selected)).status_code == 200
+                assert not second_start.is_set() and gate._acoustic_session is None
+                assert (await client.post(f"{path}/pcm", json=pcm)).status_code == 200
                 await asyncio.wait_for(second_start.wait(), 1)
                 release_first_warmup.set()
                 assert (await closer).status_code == 200
                 assert warmup.public_snapshot() == "pending"
                 assert manager.permits_pcm_batch(session)
                 assert (await client.post(f"{path}/pcm", json=pcm)).status_code == 200
-                assert decoded == [(session, False)]
+                assert decoded == [(session, False)] * 3
                 assert gate._acoustic_session == session
             finally:
                 release_close.set()

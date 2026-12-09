@@ -6,11 +6,16 @@ const runtime = process.env.AURA_TEST_CHROMIUM_MODULE ? (await import(process.en
 const executablePath = process.env.AURA_BROWSER_EXECUTABLE || await runtime?.executablePath();
 
 for (const [width, height, touch] of [[568, 320, false], [390, 760, true]]) {
-  const browser = await chromium.launch({ executablePath, args: runtime?.args });
+  const restricted = new Set(["--disable-web-security", "--disable-site-isolation-trials", "--allow-running-insecure-content", "--single-process"]);
+  const browser = await chromium.launch({ executablePath, args: runtime?.args.filter(arg => !restricted.has(arg.split("=")[0])) });
   try {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch:touch });
     const violations = [];
-    await page.emulateMedia({ reducedMotion:"no-preference", forcedColors:touch ? "none" : "active" });
+    const forcedColors = touch ? "none" : "active";
+    const unpinnedDescription = motion => forcedColors === "active"
+      ? "Uygulanan hareket: Sabit. Sistem renklerinde halka sabit çizilir. Görünüm seçimi: " + motion + "."
+      : "Uygulanan hareket: " + motion + ".";
+    await page.emulateMedia({ reducedMotion:"no-preference", forcedColors });
     page.on("pageerror", error => violations.push(error.message));
     await page.addInitScript(() => {
       navigator.mediaDevices.getUserMedia = () => { throw Error("Unexpected native device request"); };
@@ -52,7 +57,7 @@ for (const [width, height, touch] of [[568, 320, false], [390, 760, true]]) {
     await act(crest);
     assert.equal(await override.count(), 1);
     assert.equal(await override.getAttribute("aria-pressed"), "false");
-    assert.equal(await detail(), "Uygulanan hareket: Akış.");
+    assert.equal(await detail(), unpinnedDescription("Akış"));
     await act(override);
     await mode("still");
     assert.equal(await override.getAttribute("aria-pressed"), "true");
@@ -66,16 +71,16 @@ for (const [width, height, touch] of [[568, 320, false], [390, 760, true]]) {
     const actualOverride = panel.getByRole("button", { name:controlName, exact:true });
     assert.equal(await actualOverride.getAttribute("aria-pressed"), "true", "shortcut and editor reflect the same override");
     assert.equal(await override.count(), 1, "opening a subsection does not introduce another tabbable override");
-    assert.match(await detail(), /Uygulanan hareket seçimi: Akış/);
+    assert.match(await detail(), /Uygulanan hareket: Sabit.*Görünüm seçimi: Akış/);
     await key(actualOverride);
     await mode("flow");
     assert.equal(await focused(actualOverride), true, "unfixing leaves focus on the same button");
     assert.equal(await focus.isChecked(), true, "the unsaved draft remains visually selected");
-    assert.equal(await detail(), "Uygulanan hareket: Akış.");
+    assert.equal(await detail(), unpinnedDescription("Akış"));
 
-    await page.emulateMedia({ reducedMotion:"reduce", forcedColors:touch ? "none" : "active" });
+    await page.emulateMedia({ reducedMotion:"reduce", forcedColors });
     await mode("still");
-    assert.match(await detail(), /^Sistem ayarı hareketi azaltıyor/);
+    assert.match(await detail(), /^Uygulanan hareket: Sabit\. Sistem ayarı hareketi azaltıyor/);
     assert.equal(await actualOverride.getAttribute("aria-pressed"), "false", "OS override is not the independent tab setting");
     await key(actualOverride);
     assert.equal(await focused(actualOverride), true);
@@ -89,12 +94,12 @@ for (const [width, height, touch] of [[568, 320, false], [390, 760, true]]) {
     assert.equal(await focused(panel.getByRole("button", { name:"Varsayılanı seç", exact:true })), true,
       "next keyboard step moves forward, not back to the summary or page");
 
-    await page.emulateMedia({ reducedMotion:"no-preference", forcedColors:touch ? "none" : "active" });
+    await page.emulateMedia({ reducedMotion:"no-preference", forcedColors });
     await mode("flow");
     await act(panel.getByRole("button", { name:"Görünümü uygula", exact:true }));
     await mode("focus");
     assert.equal(await panel.isVisible(), false);
-    assert.equal(await detail(), "Uygulanan hareket: Odak.");
+    assert.equal(await detail(), unpinnedDescription("Odak"));
     await act(override);
     await mode("still");
     assert.match(await detail(), /Bu sekmede hareket sabitlendi.*Odak/);

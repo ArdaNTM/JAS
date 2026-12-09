@@ -18,6 +18,7 @@ from fastapi.responses import StreamingResponse
 import uvicorn
 
 from aura_core.application import api as application_api
+from aura_core.application import installed_voice_model
 from aura_core.application.api import create_api
 from aura_core.application.event_bridge import EventBusLiveBridge
 from aura_core.application.full_duplex_session import EventBusAudioPlayer, FullDuplexSessionManager
@@ -69,6 +70,12 @@ _CUT_TURNS = {_REMOTE_CUT_TURN: ("synthesis", _REMOTE_CUT_TEXT),
 class Observation:
     def __init__(self) -> None:
         self.catalog = []
+        self.capture_warm_started = 0
+        self.capture_warm_stopped = asyncio.Event()
+        self.pending_catalog_hold = False
+        self.pending_catalog_entered = asyncio.Event()
+        self.pending_catalog_disconnected = asyncio.Event()
+        self.pending_catalog_release = asyncio.Event()
         self.generated = []
         self.generated_after_check = []
         self.synthesized = []
@@ -110,6 +117,11 @@ class Observation:
 
     def snapshot(self):
         return {
+            "capture_warm_started": self.capture_warm_started,
+            "capture_warm_stopped": self.capture_warm_stopped.is_set(),
+            "test_catalog_entered": self.pending_catalog_entered.is_set(),
+            "test_catalog_disconnected": self.pending_catalog_disconnected.is_set(),
+            "test_catalog_released": self.pending_catalog_release.is_set(),
             "catalog_connection_count": len(set(self.catalog)),
             "catalog_checks": len(self.catalog),
             "reused": [port == self.catalog[index - 1] for port, index in
@@ -156,6 +168,19 @@ def daemon(evidence: Observation) -> FastAPI:
     async def tags(request: Request):
         assert request.headers.get("authorization") is None
         evidence.catalog.append(request.client.port)
+        if evidence.pending_catalog_hold:
+            evidence.pending_catalog_hold = False
+
+            async def hold():
+                try:
+                    evidence.pending_catalog_entered.set()
+                    yield b'{"models":'
+                    await evidence.pending_catalog_release.wait()
+                    yield b"[]}"
+                finally:
+                    evidence.pending_catalog_disconnected.set()
+
+            return StreamingResponse(hold(), media_type="application/json")
         # A local installed tag is replaced once. Never infer with it or
         # believe the previous verify result still applies.
         drift = os.getenv("AURA_BROWSER_TEST_STABLE_CATALOG") != "1" and len(evidence.catalog) == 4
@@ -167,7 +192,15 @@ def daemon(evidence: Observation) -> FastAPI:
     async def chat(request: Request):
         assert request.headers.get("authorization") is None
         request_body = await request.json()
-        assert request_body["model"] == MODEL and request_body["think"] is False
+        assert request_body["model"] == MODEL
+        if request_body["messages"] == [] and os.getenv("AURA_BROWSER_TEST_CAPTURE_WARM") == "1":
+            assert request_body["stream"] is False and "think" not in request_body
+            evidence.capture_warm_started += 1
+            while (await request.receive())["type"] != "http.disconnect":
+                pass
+            evidence.capture_warm_stopped.set()
+            return {"done": True, "done_reason": "load"}
+        assert request_body["think"] is False
         turn = request_body["messages"][-1]
         assert turn["role"] == "user" and turn["content"] in (_FIRST, _NEXT, _RETRY, _PARAGRAPH, _UNCERTAINTY, _ATOMIC, _SILENT_TURN, _RECOVERY_TURN, _REPLACE_TURN, _RETAIN_TURN, _STALLED_CLIENT_TURN, *_CUT_TURNS)
         if turn["content"] == _RECOVERY_TURN:
@@ -344,7 +377,8 @@ class SyntheticSynthesis:
 def core(provider: str, evidence: Observation, token: str) -> FastAPI:
     os.environ.update({
         "AURA_LIVE_VOICE_LOCAL_MODEL": MODEL, "AURA_LIVE_VOICE_LOCAL_MODEL_SHA256": DIGEST,
-        "AURA_LIVE_VOICE_PREWARM": "0", "AURA_TTS_PROVIDER": "piper",
+        "AURA_LIVE_VOICE_PREWARM": "1" if os.getenv("AURA_BROWSER_TEST_CAPTURE_WARM") == "1" else "0",
+        "AURA_TTS_PROVIDER": "piper",
         "AURA_PIPER_VOICE_PROFILE": "antalia", "AURA_TURKISH_ACOUSTIC_CHAT_ENABLED": "1",
         "AURA_CHAT_MEMORY_ENABLED": "0", "AURA_LIVE_VOICE_RESERVE_STREAM_SLOT": "1",
     })
@@ -425,6 +459,17 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
         recognizer=SyntheticRecognition(evidence), synthesizer=SyntheticSynthesis(evidence), player=EventBusAudioPlayer(bus),
     )
     abandoned_tab_test = os.getenv("AURA_BROWSER_TEST_ABANDONED_TAB") == "1"
+    catalog_cancel_test = os.getenv("AURA_BROWSER_TEST_CATALOG_CANCEL") == "1"
+    if catalog_cancel_test:
+        # Keep the actual client/HTTP lifecycle, but make the deadline exceed
+        # the proof window so natural exhaustion cannot count as cancellation.
+        installed_voice_model._CHECK_SECONDS = 12.0
+
+        @app.post("/api/browser-test/hold-start-catalog")
+        async def hold_catalog(principal=Depends(authenticated_principal)):
+            assert principal == "local_owner" and not evidence.pending_catalog_entered.is_set()
+            evidence.pending_catalog_hold = True
+            return {"held": True}
     if abandoned_tab_test:
         # Keep production code and its expiry order but compress fake test
         # time. This cannot configure a real AURA process or provider.
@@ -436,8 +481,12 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
     async def observe(principal=Depends(authenticated_principal)):
         assert principal == "local_owner"
         snapshot = app.state.speech_session_manager.snapshot()
-        return {**evidence.snapshot(), "state": snapshot.state,
-                **({"session_id": snapshot.session_id} if abandoned_tab_test else {})}
+        state = {"state": snapshot.state}
+        if abandoned_tab_test or os.getenv("AURA_BROWSER_TEST_CAPTURE_WARM") == "1":
+            state["session_id"] = snapshot.session_id
+        if os.getenv("AURA_BROWSER_TEST_CAPTURE_WARM") == "1":
+            state["confirmed_headroom"] = app.state.assistant_stream_gate._acoustic_session
+        return {**evidence.snapshot(), **state}
 
     @app.post("/api/browser-test/hold-recognizer-setup")
     async def hold_recognizer_setup(principal=Depends(authenticated_principal)):

@@ -401,7 +401,11 @@ export default function App() {
     openComposer();
     if (!composerOpen && opener) composerOpenerRef.current = opener;
   }
-  function closeComposer() {
+  function closeComposer(latch?: HTMLButtonElement) {
+    // When the persistent latch itself closes the panel, it remains the
+    // actionable control. Escape or the interior close button still return
+    // to the opener that launched the writing surface.
+    if (latch) composerOpenerRef.current = latch;
     composerFocusRequested.current = false;
     composerReturnFocusRequested.current = true;
     setComposerOpen(false);
@@ -1740,7 +1744,7 @@ export default function App() {
         <div className="astral-composer-toggle-row">
           <button ref={composerToggleRef} type="button" className="astral-pill astral-composer-toggle"
             aria-expanded={composerOpen} aria-controls="aura-text-panel"
-            onClick={composerOpen ? closeComposer : openComposer}>
+            onClick={event => composerOpen ? closeComposer(event.currentTarget) : openComposer()}>
             <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m3 10 5-5 5 5" /></svg>
             {composerOpen ? "Yazı panelini gizle" : "Yazı panelini aç"}
           </button>
@@ -1754,7 +1758,7 @@ export default function App() {
           }}>
           <div className="astral-text-panel-heading">
             <h2>Yazı paneli</h2>
-            <button type="button" ref={composerCloseRef} className="astral-pill" onClick={closeComposer}>Yazıyı gizle</button>
+            <button type="button" ref={composerCloseRef} className="astral-pill" onClick={() => closeComposer()}>Yazıyı gizle</button>
           </div>
         <div className="astral-chips" role="group" aria-label="AURA ile ne yapmak istiyorsun?">
           <button type="button" className="astral-pill" aria-pressed={composerMode === "chat"}
