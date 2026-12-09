@@ -417,7 +417,7 @@ def read_package(folder):
                     index,step=route_rooms[asset_id]
                     try:
                         checked["quest_marker"]=verify_route_marker(doc,row,step,index,route_meta["sha256"],cast,
-                                                                      checked.get("stage",{}).get("plan"))
+                                                                      checked.get("stage",{}).get("plan"),route.get("oyuncu"))
                     except (ValueError,TypeError,KeyError,IndexError) as error:
                         fail("Görev ipucu doğrulanamadı: "+str(error))
                 else:
@@ -469,7 +469,7 @@ def export(package, output, engine):
         (project / "incoming").mkdir()
         for name, raw in binary.items():
             (project / "incoming" / name).write_bytes(raw)
-        for file in ("project.godot", "build_scenes.gd", "verify_scenes.gd", "review.gd", "review.tscn", "portrait_review.gd", "staging.gd", "practical_lights.gd", "workbench.gd", "wall_rack.gd", "quest_route.gd", "quest_route_review.gd"):
+        for file in ("project.godot", "build_scenes.gd", "verify_scenes.gd", "review.gd", "review.tscn", "portrait_review.gd", "staging.gd", "practical_lights.gd", "workbench.gd", "wall_rack.gd", "quest_route.gd", "quest_route_review.gd", "quest_actor.gd"):
             shutil.copyfile(SUPPORT / file, project / file)
         write_json(project / "aura-story.json", result)
         run_godot(engine, ["res://build_scenes.gd"], project, temp_dir / "profile")

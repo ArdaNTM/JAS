@@ -15,6 +15,7 @@ const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 const story = await readFile(new URL("../../core/tests/fixtures/son-seferin-isigi.json", import.meta.url));
 const file = (name, buffer) => ({ name, buffer, mimeType: "application/json" });
 const evidence = process.env.AURA_EVIDENCE_DIR;
+const realPackage = process.env.AURA_QUEST_MODEL_PACKAGE;
 const proofs = [];
 
 const expected = {
@@ -142,6 +143,106 @@ try {
     await review.click();
     await hash.waitFor();
     assert.equal(await hash.textContent(), originalHash);
+    const player = panel.getByRole("combobox", { name: "Oynanabilir karakter", exact: true });
+    const badge = panel.locator("[data-quest=player]");
+    assert.equal(await badge.textContent(), "Işık işareti");
+    assert.equal(await player.locator('option[value="duru"]').evaluate(el => el.disabled), true, "the route guide cannot play her own clue");
+    assert.equal(await player.locator('option[value="jale"]').evaluate(el => el.disabled), false);
+    await player.selectOption("jale");
+    assert.equal(await save.isDisabled(), true, "choosing a playable actor retires the V1 approval");
+    await panel.getByText("Jale Tan oynanabilir karakter olarak seçildi.", { exact: true }).waitFor();
+    assert.equal(await badge.textContent(), "Jale Tan");
+    assert.equal(await firstActor.locator('option[value="jale"]').count(), 0, "chosen player is not also a guide");
+    assert.equal(await firstActor.inputValue(), "duru", "choosing a different player preserves the authored guide");
+    assert.ok((await panel.locator(".story-quest-player-summary").textContent()).includes(await firstRoom.locator("option:checked").textContent()));
+    await review.click();
+    await hash.waitFor();
+    const actorHash = await hash.textContent();
+    assert.notEqual(actorHash, originalHash);
+    const withPlayer = await download(page, save);
+    const v2 = { surum: 2, ad: expected.ad, oyuncu: "jale", adimlar: expected.adimlar };
+    assert.deepEqual(JSON.parse(withPlayer), v2);
+    assert.equal(sha(withPlayer), actorHash);
+
+    await panel.getByRole("button", { name: "Rotayı önizle", exact: true }).click();
+    assert.equal(await panel.locator("[data-quest=current-player]").textContent(), "Oyuncu: Jale Tan");
+    await panel.getByText("Karakter: Duru Akça", { exact: true }).waitFor();
+    await clue.press("Enter");
+    await next.press("Enter");
+    assert.equal(await panel.locator("[data-quest=current-player]").textContent(), "Oyuncu: Jale Tan");
+    assert.equal(await panel.getByText("Karakter: Duru Akça", { exact: true }).count(), 0);
+    assert.equal(await hash.textContent(), actorHash, "preview never writes to the approved plan");
+    await player.selectOption("");
+    assert.equal(await player.inputValue(), "");
+    assert.equal(await clue.count(), 0, "changing player closes the obsolete preview");
+    assert.equal(await save.isDisabled(), true);
+    assert.equal(await firstActor.locator('option[value="jale"]').count(), 1);
+    await review.click();
+    await hash.waitFor();
+    assert.equal(await hash.textContent(), originalHash, "returning to V1 keeps the original signature");
+    assert.deepEqual(await download(page, save), full);
+    await undo.click();
+    assert.equal(await player.inputValue(), "jale");
+    assert.equal(await save.isDisabled(), true);
+    await redo.click();
+    assert.equal(await player.inputValue(), "");
+    await load.setInputFiles(file("oyuncu.json", withPlayer));
+    await panel.getByText("Yerel rota açıldı. Önizleme başlangıç konumunda.", { exact: true }).waitFor();
+    assert.equal(await player.inputValue(), "jale");
+    await load.setInputFiles(file("cakisan.json", Buffer.from(JSON.stringify({ ...v2, oyuncu: "duru" }))));
+    await panel.getByText("Oyuncu aynı rotada rehber olamaz.", { exact: true }).waitFor();
+    assert.equal(await player.inputValue(), "jale", "invalid V2 import leaves the last valid choice intact");
+    assert.equal(await save.isDisabled(), true);
+    await review.click();
+    await hash.waitFor();
+    assert.equal(await hash.textContent(), actorHash);
+    if (realPackage) {
+      // The verification reads a real Blender export, never a fake browser mesh.
+      const packageBytes = await readFile(join(realPackage, "manifest.json"));
+      const modelBytes = await readFile(join(realPackage, "karakter-jale.glb"));
+      const meta = JSON.parse(packageBytes);
+      const proofBox = panel.getByRole("region", { name: "Oyuncu dosyası denetimi", exact: true });
+      const expectedModel = proofBox.getByLabel("Seçili oyuncunun GLB dosyası");
+      const fileEntry = proofBox.getByLabel("Oyuncu için paket bildirimi");
+      const verified = proofBox.locator("[data-quest=verified-model]");
+      const glb = (name, buffer) => ({ name, buffer, mimeType: "model/gltf-binary" });
+      await proofBox.getByRole("button", { name: "Oyuncu dosyasını denetle", exact: true }).click();
+      assert.equal(await expectedModel.count(), 0, "a GLB cannot be attached before linking its package");
+      const mislinked = Buffer.from(JSON.stringify({ ...meta, brief_sha256: "0".repeat(64) }));
+      await fileEntry.setInputFiles(file("manifest.json", mislinked));
+      await proofBox.getByText("Paket bildirimi seçilen öykü dosyasının iziyle eşleşmiyor.", { exact: true }).waitFor();
+      assert.equal(await expectedModel.count(), 0);
+      assert.equal(await hash.textContent(), actorHash, "file audit cannot act on the route approval");
+      await fileEntry.setInputFiles(file("manifest.json", packageBytes));
+      await expectedModel.waitFor();
+      await expectedModel.setInputFiles(glb("karakter-duru.glb", modelBytes));
+      await proofBox.getByText("Oyuncu için karakter-jale.glb dosyasını seç.", { exact: true }).waitFor();
+      await expectedModel.setInputFiles(glb("karakter-jale.glb", modelBytes));
+      await verified.waitFor();
+      assert.equal(await verified.locator("code").textContent(), sha(modelBytes));
+      const observed = await verified.locator("dd").allTextContents();
+      assert.equal(observed[0], "karakter-jale.glb");
+      assert.ok(Number(observed[2]) > 10, "actual authored actor has a nontrivial skeleton");
+      assert.ok(Number(observed[3]) >= 1);
+      const channels = observed.slice(4).map(text => Number(text.split(" ")[0]));
+      assert.equal(channels.length, 2);
+      assert.ok(channels.every(count => count > 0), "idle and walk must animate bound joints");
+      const damaged = Buffer.from(modelBytes);
+      damaged[damaged.length - 1] ^= 0x7;
+      await expectedModel.setInputFiles(glb("karakter-jale.glb", damaged));
+      await proofBox.getByText("Oyuncu dosyasının izi bildirimle eşleşmiyor.", { exact: true }).waitFor();
+      assert.equal(await verified.count(), 0);
+      await expectedModel.setInputFiles(glb("karakter-jale.glb", modelBytes));
+      await verified.waitFor();
+      await player.selectOption("");
+      assert.equal(await proofBox.count(), 0, "changing to marker closes the linked evidence panel");
+      await undo.click();
+      assert.equal(await player.inputValue(), "jale");
+      assert.equal(await verified.count(), 0, "an older verification is never restored through undo");
+      await proofBox.getByRole("button", { name: "Oyuncu dosyasını denetle", exact: true }).click();
+      assert.equal(await expectedModel.count(), 0);
+      proofs.push({ width, actorEvidence: sha(modelBytes), joints: Number(observed[2]), channels });
+    }
     const bounds = await panel.evaluate(el => ({ width: el.clientWidth, content: el.scrollWidth }));
     assert.ok(bounds.content <= bounds.width + 2, JSON.stringify(bounds));
 
@@ -153,12 +254,21 @@ try {
       await mkdir(evidence, { recursive: true });
       await writeFile(join(evidence, `rota-${width}.json`), full);
       await writeFile(join(evidence, `rota-iki-${width}.json`), short);
+      await writeFile(join(evidence, `rota-oyuncu-${width}.json`), withPlayer);
     }
-    proofs.push({ width, storyHash: sha(story), routeHash: sha(full), shortHash: sha(short) });
+    proofs.push({ width, storyHash: sha(story), routeHash: sha(full), shortHash: sha(short), actorHash: sha(withPlayer) });
     await page.close();
   }
-  assert.equal(proofs[0].routeHash, proofs[1].routeHash);
-  assert.equal(proofs[0].shortHash, proofs[1].shortHash);
+  const recipes = proofs.filter(row => row.routeHash);
+  assert.equal(recipes.length, 2);
+  assert.equal(recipes[0].routeHash, recipes[1].routeHash);
+  assert.equal(recipes[0].shortHash, recipes[1].shortHash);
+  assert.equal(recipes[0].actorHash, recipes[1].actorHash);
+  if (realPackage) {
+    const models = proofs.filter(row => row.actorEvidence);
+    assert.equal(models.length, 2);
+    assert.equal(models[0].actorEvidence, models[1].actorEvidence);
+  }
   console.log(JSON.stringify(proofs));
 } finally {
   await browser.close();

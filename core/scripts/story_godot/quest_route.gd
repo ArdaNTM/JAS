@@ -12,13 +12,14 @@ static func inspect(root: Node3D,row: Dictionary) -> Dictionary:
     var marker:Node3D
     for node in Staging.below(root):
         var extras:Dictionary=node.get_meta("extras",{})
-        if not extras.has("aura_route_step") and not extras.has("aura_route_source") and not extras.has("aura_route_actor"):
+        if not extras.has("aura_route_step") and not extras.has("aura_route_source") and not extras.has("aura_route_actor") and not extras.has("aura_route_player"):
             continue
         if marker!=null or not node is Node3D or info.is_empty():
             return {}
         if (int(extras.get("aura_route_step",-1))!=int(info["index"])
             or extras.get("aura_route_source")!=info["sha256"]
-            or extras.get("aura_route_actor")!=info["character"]):
+            or extras.get("aura_route_actor")!=info["character"]
+            or extras.get("aura_route_player")!=info.get("player")):
             return {}
         marker=node
     if info.is_empty():
@@ -30,7 +31,9 @@ static func inspect(root: Node3D,row: Dictionary) -> Dictionary:
     if (not marker.position.is_equal_approx(offset) or not marker.basis.is_equal_approx(Basis.IDENTITY)
         or offset.x<X_MIN or offset.x>X_MAX or offset.z<DEPTH_MIN or offset.z>DEPTH_MAX):
         return {}
-    return {"marker":marker,"index":int(info["index"])}
+    var result={"marker":marker,"index":int(info["index"])}
+    if info.has("player"):result["player"]=info["player"]
+    return result
 
 static func spawn(marker: Vector3) -> Vector3:
     return Vector3(-2.10 if marker.x>=0. else 2.10,.225,2.13)
