@@ -34,7 +34,7 @@ const adopted = {
     { id: "giris", label: "Giriş kapısı", kind: "entry", hook: "Kayıt defteri burada açılır." },
   ],
   characters: roles.map((role, i) => ({
-    id: role.kimlik, name: `Görevli ${i+1}`, location: i < 27 && (!useExact || i !== 1) ? "atolye" : "giris", prop: "tabletlite",
+    id: role.kimlik, name: `Görevli ${i+1}`, location: i < 27 && (!(useExact||process.env.AURA_ROLE_CLUE_SCENARIO==="1") || i !== 1) ? "atolye" : "giris", prop: "tabletlite",
     palette: "mavi", height: 1.65, shoulders: .22, arms: .32,
   })),
 };
@@ -394,10 +394,12 @@ try {
         const header=results.getByRole("heading",{name:"Önceki rotanın doğrulanan bulguları",exact:true});
         await header.waitFor();
         assert.equal(await header.evaluate(node=>document.activeElement===node),true);
-        await results.getByText("1 geçit · Sürüm 1 · Kesin kaynaklar eşleşti.",{exact:true}).waitFor();
-        await results.getByText("Oyuncu artık önceki başlangıç diliminde değil.",{exact:true}).waitFor();
-        const out=results.getByRole("region",{name:"Önceki çıkış işareti",exact:true});
-        const target=results.getByRole("region",{name:"Önceki varış işareti",exact:true});
+        const clueScenario=JSON.parse(oldRoute).surum===3;
+        await results.getByText(clueScenario?"2 geçit · Sürüm 3 · Kesin kaynaklar eşleşti.":"1 geçit · Sürüm 1 · Kesin kaynaklar eşleşti.",{exact:true}).waitFor();
+        await results.getByText(/Oyuncu artık önceki başlangıç diliminde değil./u).waitFor();
+        if(clueScenario)await results.getByText(/Önceki bir varışta aynı oyuncu zaten yer alıyor/u).waitFor();
+        const out=results.getByRole("region",{name:"Önceki çıkış işareti",exact:true}).first();
+        const target=results.getByRole("region",{name:"Önceki varış işareti",exact:true}).first();
         await out.locator("p").filter({hasText:"Önceki kesin dilim:"}).getByText("p0001-atolye",{exact:true}).waitFor();
         await out.getByText("Mekân diliminin kadrosu değişti",{exact:true}).waitFor();
         await target.locator("p").filter({hasText:"Önceki kesin dilim:"}).getByText("p0002-giris",{exact:true}).waitFor();
@@ -407,16 +409,17 @@ try {
         for(const box of [out,target])assert.equal(await box.evaluate(node=>node.scrollWidth>node.clientWidth+2),false);
         assert.equal(await pane.getByRole("button",{name:/indir|başlat/i}).count(),0);
         if(process.env.AURA_ROLE_ROUTE_CORRECTION_NOTE) {
-          const note=pane.getByRole("region",{name:"Yeni geçit için düzeltme notu",exact:true});
-          const prepare=note.getByRole("button",{name:"Yeni geçit için düzeltme notu hazırla",exact:true});
-          const saveNote=note.getByRole("button",{name:"Geçit düzeltme notunu indir",exact:true});
+          const correctionTitle=clueScenario?"Yeni ipuçlu rota için düzeltme notu":"Yeni geçit için düzeltme notu";
+          const note=pane.getByRole("region",{name:correctionTitle,exact:true});
+          const prepare=note.getByRole("button",{name:correctionTitle+" hazırla",exact:true});
+          const saveNote=note.getByRole("button",{name:clueScenario?"İpuçlu rota düzeltme notunu indir":"Geçit düzeltme notunu indir",exact:true});
           assert.equal(await saveNote.count(),0);
           await prepare.click();
           const focus=note.getByRole("heading",{name:"Düzeltme notu hazır, üretim onayı değil",exact:true});
           await focus.waitFor();
           assert.equal(await focus.evaluate(node=>document.activeElement===node),true);
           const [asset]=await Promise.all([page.waitForEvent("download"),saveNote.click()]);
-          assert.equal(asset.suggestedFilename(),"aura-rota-duzeltme-notu.json");
+          assert.equal(asset.suggestedFilename(),clueScenario?"aura-ipuclu-rota-duzeltme-notu.json":"aura-rota-duzeltme-notu.json");
           const bytes=await readFile(await asset.path());
           const noteBody=JSON.parse(bytes);
           assert.equal(noteBody.onceki_rota_sha256,sha(oldRoute));
@@ -424,11 +427,19 @@ try {
           assert.equal(noteBody.sonraki_teslim_sha256,report.sonraki.teslim_sha256);
           assert.equal(noteBody.sonraki_kadro_sha256,sha(changedDraft));
           assert.equal(noteBody.yeni_oyuncu_dilimi,"p0001-giris");
-          assert.equal(noteBody.onceki_gecit.cikis.sahne,"p0001-atolye");
+          if(clueScenario) {
+            assert.deepEqual(noteBody.onceki_gecitler,JSON.parse(oldRoute).baglantilar);
+            assert.deepEqual(noteBody.onceki_ipuclari,JSON.parse(oldRoute).ipuclari);
+            assert.equal(noteBody.oyuncu,"rol-1");
+            assert.equal(noteBody.sonraki_dizin_sha256,report.sonraki.dizin_sha256);
+          } else {
+            assert.equal(noteBody.onceki_gecit.cikis.sahne,"p0001-atolye");
+            assert.equal(Object.hasOwn(noteBody,"oyuncu"),false);
+          }
           assert.equal(Object.hasOwn(noteBody,"baglantilar"),false);
-          assert.equal(Object.hasOwn(noteBody,"oyuncu"),false);
+          assert.equal(Object.hasOwn(noteBody,"tasima"),false);
           assert.equal(await note.locator("[data-story-correction-digest]").textContent(),sha(bytes));
-          await writeFile(join(evidenceFolder,`duzeltme-notu-${width}.json`),bytes,{flag:"wx"});
+          await writeFile(join(evidenceFolder,`${clueScenario?"ipuclu-":""}duzeltme-notu-${width}.json`),bytes,{flag:"wx"});
           console.log(`PASS ${width}: exact audit-only correction note ${sha(bytes)}, no route content inherited`);
         }
         scopedResults.push(pane);

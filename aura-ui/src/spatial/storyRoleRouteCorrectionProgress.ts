@@ -28,7 +28,7 @@ function position(value:unknown,min:number,max:number,title:string) {
   if(clean!==""&&integerWithin(clean,min,max)===undefined)throw Error(title+": geçerli bir tam santimetre gir.");
   return clean;
 }
-function readSide(raw:unknown,proof:CheckedStoryProject):PassageSide {
+export function readCorrectionDraftSide(raw:unknown,proof:CheckedStoryProject,labelLimit=54):PassageSide {
   const point=row(raw,["paket","mekan","ad","x","derinlik"],"Yeni işaret taslağı");
   const packet=text(point.paket,4,"Taslak paketi");
   const room=text(point.mekan,32,"Taslak mekânı");
@@ -38,10 +38,10 @@ function readSide(raw:unknown,proof:CheckedStoryProject):PassageSide {
     throw Error("Yarım taslaktaki mekân açık yeni teslimin seçili paketine ait değil.");
   }
   const {xMin,xMax,depthMin,depthMax}=PROJECT_PASSAGE_BOUNDS;
-  return {package:packet,room,name:text(point.ad,54,"Yeni işaret adı"),
+  return {package:packet,room,name:text(point.ad,labelLimit,"Yeni işaret adı"),
     x:position(point.x,xMin,xMax,"Yatay konum"),depth:position(point.derinlik,depthMin,depthMax,"Derinlik")};
 }
-function writeSide(value:PassageSide) {
+export function writeCorrectionDraftSide(value:PassageSide) {
   return {paket:value.package,mekan:value.room,ad:value.name,x:value.x,derinlik:value.depth};
 }
 
@@ -51,7 +51,7 @@ export function readRoleCorrectionProgress(bytes:ArrayBuffer,reference:RoleRoute
   if(raw.surum!==1||raw.profil!==PROFILE||raw.not_sha256!==reference.digest||raw.teslim_sha256!==reference.workspace) {
     throw Error("Taslak açık düzeltme notuna ve yeni Godot teslimine ait değil.");
   }
-  const exit=readSide(raw.cikis,proof),arrival=readSide(raw.varis,proof);
+  const exit=readCorrectionDraftSide(raw.cikis,proof),arrival=readCorrectionDraftSide(raw.varis,proof);
   if(exit.package&&arrival.package&&exit.package===arrival.package)throw Error("Yeni çıkış ve varış ayrı paketlerde olmalı.");
   const actor=text(raw.karakter,32,"Taslak oyuncusu");
   if(actor!==""&&(!ID.test(actor)||!passageActors(proof,exit).some(person=>person.id===actor))) {
@@ -63,7 +63,7 @@ export function readRoleCorrectionProgress(bytes:ArrayBuffer,reference:RoleRoute
 export function writeRoleCorrectionProgress(draft:ProjectPassageDraft,reference:RoleRouteCorrection,proof:CheckedStoryProject) {
   const raw=new TextEncoder().encode(JSON.stringify({
     surum:1,profil:PROFILE,not_sha256:reference.digest,teslim_sha256:reference.workspace,
-    cikis:writeSide(draft.exit),varis:writeSide(draft.arrival),karakter:draft.actor,
+    cikis:writeCorrectionDraftSide(draft.exit),varis:writeCorrectionDraftSide(draft.arrival),karakter:draft.actor,
   })+"\n");
   readRoleCorrectionProgress(raw.buffer,reference,proof);
   return raw.buffer;
