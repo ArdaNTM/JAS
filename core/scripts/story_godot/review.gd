@@ -440,8 +440,11 @@ func studio_portrait_frame(heading: float, incline: float, framing: String) -> v
     var pose_actor: Node3D=cast_nodes.get(focused_character)
     if not is_instance_valid(pose_actor):
         return
-    var face_bounds: AABB=portrait.frame_box()
-    if not face_bounds.has_volume():
+    var mesh:MeshInstance3D=portrait.studio.framing_mesh(framing)
+    if not is_instance_valid(mesh) or not pose_actor.is_ancestor_of(mesh):
+        return
+    var face_bounds: AABB=mesh.global_transform * mesh.get_aabb()
+    if not face_bounds.has_volume() or not face_bounds.get_center().is_finite():
         return
     var forward:=pose_actor.global_basis.z
     if not forward.is_finite() or Vector2(forward.x,forward.z).length() < .0001:
@@ -450,12 +453,17 @@ func studio_portrait_frame(heading: float, incline: float, framing: String) -> v
     yaw=head_on+deg_to_rad(clampf(heading,-80.,80.))
     portrait_rise=tan(deg_to_rad(clampf(incline,-12.,20.)))
     var focal_point:=face_bounds.get_center()
+    var ear_close:=framing in ["kulak-sol","kulak-sag"]
     var eye_line:=framing=="goz"
-    focus=focal_point + Vector3(0.,face_bounds.size.y*(.19 if eye_line else .04),0.)
+    focus=focal_point + Vector3(0.,face_bounds.size.y*(0. if ear_close else (.19 if eye_line else .04)),0.)
     # Full-face framing keeps the target on screen; the close eye crop remains
     # within the same selected actor and the ordinary camera operator range.
-    radius=clampf(face_bounds.size.length()*(1.12 if eye_line else 1.62),.26,.68)
+    radius=.28 if ear_close else clampf(face_bounds.size.length()*(1.12 if eye_line else 1.62),.26,.68)
     aim_camera()
+    if ear_close:
+        # Keep the whole helix/lobe within an independently bounded true crop,
+        # without moving the actor, resizing geometry, or widening other modes.
+        camera.fov=clampf(rad_to_deg(2.*atan(face_bounds.size.length()*.75/radius)),14.,32.)
 
 func show_staged_view() -> void:
     var sequence: Array=staged_view.get("shots",[])

@@ -2,6 +2,7 @@ extends VBoxContainer
 ## Selected-actor camera and lighting controls, independent of stored geometry.
 signal frame_requested(heading: float, incline: float, framing: String)
 const LightStudy = preload("res://portrait_light_study.gd")
+const BASE_VIEW_COUNT:=6
 const VIEWS := [
     ["Önden",0.,7.,"yuz"],
     ["Sol üç çeyrek",-36.,6.,"yuz"],
@@ -9,10 +10,15 @@ const VIEWS := [
     ["Sol profil",-76.,5.,"yuz"],
     ["Sağ profil",76.,5.,"yuz"],
     ["Göz hizası",0.,0.,"goz"],
+    ["Sol kulak · yakın",-79.,3.,"kulak-sol"],
+    ["Sağ kulak · yakın",79.,3.,"kulak-sag"],
 ]
 var rig: Variant = null
 var actor: Node3D
 var face: MeshInstance3D
+var surface_target: MeshInstance3D
+var ears: Dictionary={}
+var surface_label:=Label.new()
 var views := OptionButton.new()
 var profiles := OptionButton.new()
 var surface := OptionButton.new()
@@ -30,9 +36,9 @@ func _ready() -> void:
     var framing := HFlowContainer.new()
     add_child(framing)
     _label(framing,"Kamera açısı")
-    for mode in VIEWS:
-        views.add_item(mode[0])
-    views.tooltip_text="Yalnız seçili yüzü farklı açılardan incele."
+    for index in BASE_VIEW_COUNT:
+        views.add_item(VIEWS[index][0])
+    views.tooltip_text="Yalnız seçili portreyi onaylı yüzeylerinden incele."
     views.fit_to_longest_item=false
     views.item_selected.connect(request_frame)
     views.custom_minimum_size.x=125.
@@ -60,12 +66,13 @@ func _ready() -> void:
     lighting.add_child(percentage)
     var inspecting := HFlowContainer.new()
     add_child(inspecting)
-    _label(inspecting,"Yüz yüzeyi")
+    surface_label.text="Yüz yüzeyi"
+    inspecting.add_child(surface_label)
     for mode in ["Onaylı malzeme","Nötr form","Işıksız ten rengi"]:
         surface.add_item(mode)
     surface.fit_to_longest_item=false
     surface.custom_minimum_size.x=125.
-    surface.tooltip_text="Yalnız seçili yüzün malzeme ve formunu karşılaştır."
+    surface.tooltip_text="Yalnız kadrajı seçili yüzeyin malzeme ve formunu karşılaştır."
     surface.item_selected.connect(request_surface)
     inspecting.add_child(surface)
     var actions := HFlowContainer.new()
@@ -94,6 +101,8 @@ func open_study(selected: Node3D, portrait: MeshInstance3D) -> void:
         return
     actor=selected
     face=portrait
+    surface_target=face
+    scan_ears()
     visible=true
     rig=LightStudy.new()
     if not rig.bind(actor,face):
@@ -107,6 +116,10 @@ func close_study() -> void:
     rig=null
     actor=null
     face=null
+    surface_target=null
+    ears.clear()
+    update_ear_options()
+    surface_label.text="Yüz yüzeyi"
     visible=false
     views.select(0)
     surface.select(0)
@@ -137,7 +150,7 @@ func refresh() -> void:
     elif compare.button_pressed:
         note.text="Karşılaştırma: sahnenin var olan ışığı. Mimikler ve kamera korunuyor."
     else:
-        note.text="Geçici portre ışığı yalnız bu yüzü aydınlatır. Oda ve karakter dosyaları değişmez."
+        note.text="Geçici portre ışığı seçili portreye uygulanır. Oda ve karakter dosyaları değişmez."
     rig.configure(profiles.selected,intensity.value,compare.button_pressed)
 
 func request_surface(mode:int) -> void:
@@ -146,14 +159,58 @@ func request_surface(mode:int) -> void:
         note.text="Bu aktörün doğrulanmış ten malzemesi bu görünümde açılamıyor."
         return
     if mode==2:
-        note.text="Işıksız ten rengi gösteriliyor. Form, mimik ve bağlar korunuyor."
+        note.text="Seçili yüzeyin ışık almayan ten rengi gösteriliyor. Form, mimik ve bağlar korunuyor."
     elif mode==1:
         note.text="Nötr yüzey altında hacim ve kontur karşılaştırılıyor. Asıl malzeme dosyada kalır."
     else:
         refresh()
 
+func scan_ears() -> void:
+    ears.clear()
+    if is_instance_valid(actor):
+        for candidate in actor.find_children("*","MeshInstance3D",true,false):
+            var mesh:=candidate as MeshInstance3D
+            var extra=mesh.get_meta("extras",{})
+            if not extra is Dictionary or extra.get("aura_ear_sculpt")!="kulak-kikirdak-1" or extra.get("aura_portrait_part")!="ear":
+                continue
+            var side:String=extra.get("aura_face_side","")
+            if side not in ["L","R"] or ears.has(side) or not mesh.get_aabb().has_volume():
+                ears.clear()
+                break
+            ears[side]=mesh
+    if ears.size()!=2:
+        ears.clear()
+    update_ear_options()
+
+func update_ear_options() -> void:
+    # Preserve the exact historic six-view list on archived or nonselected
+    # actors. Nothing looks like a broken or permission-requesting option.
+    while views.item_count>BASE_VIEW_COUNT:
+        views.remove_item(views.item_count-1)
+    if views.item_count==BASE_VIEW_COUNT and ears.has("L") and ears.has("R"):
+        for i in range(BASE_VIEW_COUNT,VIEWS.size()):
+            views.add_item(VIEWS[i][0])
+
+func framing_mesh(framing:String) -> MeshInstance3D:
+    if framing=="kulak-sol":
+        return ears.get("L")
+    if framing=="kulak-sag":
+        return ears.get("R")
+    return face if framing in ["yuz","goz"] else null
+
 func request_frame(index: int) -> void:
-    if not visible or not is_instance_valid(actor) or index<0 or index>=VIEWS.size():
+    if not visible or not is_instance_valid(actor) or index<0 or index>=views.item_count:
         return
     var shot:Array=VIEWS[index]
+    var target:=framing_mesh(shot[3])
+    if not is_instance_valid(target):
+        return
+    var close_profile:bool=shot[3] in ["kulak-sol","kulak-sag"]
+    surface_target=target
+    surface_label.text="Sol kulak yüzeyi" if shot[3]=="kulak-sol" else ("Sağ kulak yüzeyi" if close_profile else "Yüz yüzeyi")
+    if is_instance_valid(rig):
+        if not rig.focus_mesh(target,close_profile):
+            return
+        surface.select(rig.state()["yüzey"])
+        refresh()
     frame_requested.emit(shot[1],shot[2],shot[3])
