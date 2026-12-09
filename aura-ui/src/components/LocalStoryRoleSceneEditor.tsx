@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import LocalStoryRoleSceneWitness from "./LocalStoryRoleSceneWitness";
 import { STORY_CAST_TEXT_LIMITS, STORY_LAYOUTS } from "../spatial/storyCastDraft";
 import {
   beginRoleCastSceneEdit, inspectRoleCastSceneEdit,
@@ -240,6 +241,8 @@ export default function LocalStoryRoleSceneEditor({ original, reference, downloa
       </dl>
       <button className="astral-pill" type="button"
         onClick={() => download(ready.bytes, "duzenlenen-kadro-kaynagi.json")}>Düzenlenen kadro kaynağını indir</button>
+      {original.kind==="proje"&&ready.kind==="proje"&&
+        <LocalStoryRoleSceneWitness key={original.sha+ready.sha+reference.roleSha} previous={original} next={ready} roles={reference} actorId={actorId} />}
     </section>}
   </section>;
 }

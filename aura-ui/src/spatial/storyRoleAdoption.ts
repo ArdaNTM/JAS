@@ -223,12 +223,17 @@ export async function inspectRoleCastSceneEdit(original: RoleStoryReceipt, refer
     const { name, location } = edit.actors[originalActor.id];
     return { ...originalActor, name, location };
   });
-  const story = { title: prior.title, premise: prior.premise, locations, characters };
-  const output = new TextEncoder().encode(JSON.stringify(prior.kind === "proje" ? { surum: 1, ...story } : story) + "\n");
+  const encode = (story:StoryCast) =>
+    new TextEncoder().encode(JSON.stringify(prior.kind === "proje" ? {surum:1,...story} : story) + "\n");
+  const output=encode({title:prior.title,premise:prior.premise,locations,characters});
   // Reuse project-size, duplicate name, occupancy, shape, and exact role validation.
   const checked = await inspectRoleStory(output.buffer, reference);
   if (JSON.stringify(beginRoleCastSceneEdit(checked)) === JSON.stringify(beginRoleCastSceneEdit(prior))) {
     throw Error("Yeni kaynak hazırlamak için bir karakteri veya mekânı değiştir.");
   }
-  return checked;
+  // Draft controls may contain boundary spaces; native package sealing requires
+  // the exact visible normalized fields. Hash the bytes that will actually open.
+  const canonical=encode({title:checked.title,premise:checked.premise,locations:checked.locations,characters:checked.characters});
+  if (new TextDecoder().decode(output) === new TextDecoder().decode(canonical))return checked;
+  return inspectRoleStory(canonical.buffer,reference);
 }

@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T10:20:10.782602+00:00",
-  "git_commit": "d046dcbba6015236a1689abb545cec36ca884649",
+  "generated_at": "2026-12-09T10:44:54.535896+00:00",
+  "git_commit": "ea7749a94a9bce57150e8ac4eb01f65c6943f783",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:901feed708a1564000db82b12c44f60cb0d45ec5a4b2925c48427d7632f8ccfc",
-  "file_count": 1097,
+  "release_digest": "sha256:aaba1c9860f0cc5434142e6932f2eddbed9d44f7f9227d42cde737d742b7d836",
+  "file_count": 1100,
   "files": [
     {
       "path": ".gitattributes",
@@ -958,7 +958,11 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryRoleSceneEditor.tsx",
-      "sha256": "b5479f18fd73f4171d5728c1ce3804a58661cb56424d6af91972fc6e4b3fb55c"
+      "sha256": "fbe954e89c23c722a679b9777fb4698b6edf7519eb78a3a24dced562e9bbead4"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryRoleSceneWitness.tsx",
+      "sha256": "df81df6887b9878ecd144ddd235726fde2e22d7de2f9377f379fc2082278bac1"
     },
     {
       "path": "aura-ui/src/components/localStoryStaging.css",
@@ -1726,7 +1730,7 @@
     },
     {
       "path": "aura-ui/src/spatial/storyRoleAdoption.ts",
-      "sha256": "8e6fc48b56e556622978c714d4147c29c91937cbd3ecc50c334b251ca132e947"
+      "sha256": "1f12cf241eaba74edc407dcd01177c335c54ddbcca4a824fcbeb6fdefd215476"
     },
     {
       "path": "aura-ui/src/spatial/storyRoleSceneImpact.ts",
@@ -1739,6 +1743,10 @@
     {
       "path": "aura-ui/src/spatial/storyRoleSceneRevision.ts",
       "sha256": "2e413fe5ee924d3d69b45bcc6ec4afdb6b18f539597bf12cb62f7802ae88e5c1"
+    },
+    {
+      "path": "aura-ui/src/spatial/storyRoleSceneWitness.ts",
+      "sha256": "1d581f9f84d18b9c86aedc396b9e08879ff6adb3af2d8625aec0bf6feef2d481"
     },
     {
       "path": "aura-ui/src/spatial/storyStagingDraft.ts",
@@ -2118,7 +2126,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "1aa5a99a71eb26df5bf9cb00ac1b0e80a96023f2a609e462264323958675f935"
+      "sha256": "af02e944121bc2ca65db74aa7ad146d4c4c741e451610099a66bfae579f78eb2"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2551,6 +2559,10 @@
     {
       "path": "core/scripts/story_role_proposal.py",
       "sha256": "4f2b46045c276e5fe102c80c862d031ce2dd580bb1aea06e25cf8d6e9cecbb42"
+    },
+    {
+      "path": "core/scripts/story_role_scene_witness.py",
+      "sha256": "96e2661d254a967325038ef4f76214c2a9405220b5df782dbcf93ad62c4cf816"
     },
     {
       "path": "core/scripts/story_smile_attachment.py",
