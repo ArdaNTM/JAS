@@ -30,7 +30,7 @@ const deferred = () => {
 const accepted = body => ({ ok: true, json: async () => ({ speech_request_id: body.speech_request_id }) });
 export const flush = () => new Promise(resolve => setImmediate(resolve));
 
-export function mountVoice({ clock = performance, captureClock, BlobType = Blob, sherpa = false, localConversation = false, acousticConversation = false, acousticAcknowledged = true, echoCancellation = false, location = "http://127.0.0.1:5195", onTranscript = () => assert.fail("unexpected recognition"), openAddressedComposer } = {}) {
+export function mountVoice({ clock = performance, captureClock, BlobType = Blob, sherpa = false, localConversation = false, acousticConversation = false, acousticAcknowledged = true, acousticStartReady, echoCancellation = false, location = "http://127.0.0.1:5195", onTranscript = () => assert.fail("unexpected recognition"), openAddressedComposer } = {}) {
   let hookIndex = 0, stream, micStarts = 0, micStops = 0, captureCloses = 0, cancels = 0, pendingPost, pendingReadiness, pendingStartPost, pendingMedia, pendingWorklet, pendingRecognition, pendingPcm, pendingOutput, pendingCaptureClose;
   let nextId = 0, committed = false, callback, rms = 0;
   const capturedStreams = [], recorderStreams = [], recorders = [], worklets = [], gains = [];
@@ -126,7 +126,8 @@ export function mountVoice({ clock = performance, captureClock, BlobType = Blob,
       await wait.promise;
     }
     if (path === "/api/speech/sessions" && body?.acoustic_chat) {
-      return { ok: true, json: async () => ({ session_id: body.session_id, acoustic_chat: acousticAcknowledged }) };
+      return { ok: true, json: async () => ({ session_id: body.session_id, acoustic_chat: acousticAcknowledged,
+        ...(acousticStartReady === undefined ? {} : { acoustic_start_ready: acousticStartReady, state: "listening", pcm_batch_max: 3 }) }) };
     }
     if (path.endsWith("/pcm") && body?.discard) {
       return { ok: true, json: async () => ({ session_id: body.session_id, discarded: true }) };

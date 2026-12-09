@@ -191,18 +191,23 @@ export function inspectPortraitDepthValues(data: ArrayBuffer, rgba?: Uint8Clampe
 }
 
 export async function inspectPortraitDepthFiles(
-  png: DepthFile, binary: DepthFile, view: PortraitDepthView,
+  png: DepthFile, binary: DepthFile, view: PortraitDepthView, active: () => boolean = () => true,
 ): Promise<VerifiedPortraitDepth> {
+  const requireActive = () => { if (!active()) throw Error("Derinlik denetimi durduruldu."); };
+  requireActive();
   const data = await pinnedBytes(binary, view.data);
+  requireActive();
   if (!equalCounts(inspectPortraitDepthValues(data), view.counts)) {
     throw Error("Derinlik tablosunun piksel sayımı veya ölçüleri onaylı raporla eşleşmiyor.");
   }
   const blob = await inspectPortraitSheetPng(png, view.image);
+  requireActive();
   if (typeof createImageBitmap !== "function" || typeof OffscreenCanvas !== "function") {
     throw Error("Bu yerel tarayıcı derinlik PNG piksellerini doğrulayamıyor.");
   }
   const image = await createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none", imageOrientation: "none" });
   try {
+    requireActive();
     if (image.width !== DEPTH_SIDE || image.height !== DEPTH_SIDE) throw Error("Derinlik PNG çözünürlüğü yanlış.");
     const context = new OffscreenCanvas(DEPTH_SIDE, DEPTH_SIDE).getContext("2d", { willReadFrequently: true });
     if (!context) throw Error("Derinlik PNG pikselleri açılamadı.");
@@ -213,4 +218,53 @@ export async function inspectPortraitDepthFiles(
   return { blob, sample: (x, y) => classify(grid.getInt16(2 * (
     integer(y, 0, DEPTH_SIDE - 1) * DEPTH_SIDE + integer(x, 0, DEPTH_SIDE - 1)
   ), true)) };
+}
+
+export const DEPTH_SELECTION_LIMIT = 24;
+export type CheckedDepthPair =
+  | { kind: "verified"; proof: VerifiedPortraitDepth }
+  | { kind: "empty" | "incomplete" | "duplicate" | "invalid" };
+export type PortraitDepthBatch = Readonly<{
+  angles: ReadonlyMap<PortraitDepthView["id"], CheckedDepthPair>;
+  ignored: number;
+  selected: number;
+}>;
+
+/**
+ * An angle is atomic: file names must match both exact receipt rows; duplicates and incomplete
+ * pairs are never read. Keep at most six verified pairs and never create object URLs here.
+ */
+export async function inspectPortraitDepthBatch(
+  files: readonly DepthFile[], report: PortraitDepthReport, active: () => boolean,
+  verify = inspectPortraitDepthFiles,
+): Promise<PortraitDepthBatch> {
+  if (files.length > DEPTH_SELECTION_LIMIT) throw Error(`Bir seferde en fazla ${DEPTH_SELECTION_LIMIT} dosya seç.`);
+  const allowed = new Set(report.views.flatMap(({ image, data }) => [image.fileName, data.fileName]));
+  const chosen = new Map<string, DepthFile | null>();
+  let ignored = 0;
+  let selected = 0;
+  for (const file of files) {
+    if (!allowed.has(file.name)) { ignored++; continue; }
+    selected++;
+    chosen.set(file.name, chosen.has(file.name) ? null : file);
+  }
+  const angles = new Map<PortraitDepthView["id"], CheckedDepthPair>();
+  for (const view of report.views) {
+    if (!active()) break;
+    const image = chosen.get(view.image.fileName), data = chosen.get(view.data.fileName);
+    if (image === null || data === null) angles.set(view.id, { kind: "duplicate" });
+    else if (!image && !data) angles.set(view.id, { kind: "empty" });
+    else if (!image || !data) angles.set(view.id, { kind: "incomplete" });
+    else {
+      try {
+        const proof = await verify(image, data, view, active);
+        if (!active()) break;
+        angles.set(view.id, { kind: "verified", proof });
+      } catch {
+        if (!active()) break;
+        angles.set(view.id, { kind: "invalid" });
+      }
+    }
+  }
+  return { angles, selected, ignored };
 }

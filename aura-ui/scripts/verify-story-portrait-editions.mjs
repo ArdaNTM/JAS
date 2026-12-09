@@ -213,7 +213,8 @@ async function paintedSplit(stage, comparison) {
 
 try {
   for(const {width,forcedColors} of scopes){
-    const page=await browser.newPage({viewport:{width,height:900},forcedColors,hasTouch:width===390});
+    const page=await browser.newPage({viewport:{width,height:900},forcedColors,hasTouch:width===390,
+      reducedMotion:width===390?"reduce":"no-preference"});
     const errors=[],external=[],posts=[];
     page.setDefaultTimeout(7500);
     page.on("pageerror",error=>errors.push(error.message));
@@ -610,10 +611,81 @@ try {
         assert.equal(await checkFiles.isDisabled(),true);
         await check();
         await plot.waitFor();
+        const manualDepth=await plot.getAttribute("src");
+        const batches=panel.getByRole("region",{name:"Derinlik dosyalarını birlikte denetle",exact:true});
+        const multi=batches.getByLabel("Yerel derinlik dosyaları",{exact:true});
+        const reset=batches.getByRole("button",{name:"Derinlik dosyası seçimini temizle",exact:true});
+        const files=await Promise.all(report.gorunumler.flatMap(item=>[
+          [item.goruntu.dosya,file],[item.veri.dosya,dataFile],
+        ]).map(async ([name,make])=>make(name,await readFile(join(depthPath,name)))));
+        const outcome=(n)=>batches.getByRole("status").getByText(new RegExp(`^${n}/6 açı doğrulandı\.`));
+        const first=files[1], second=files[2], third=files[4], fourth=files[6];
+        const damaged=Buffer.from(first.buffer);
+        damaged[0]^=1;
+        const readStart=await page.evaluate(()=>window.__beforeAfter.reads.length);
+        await multi.setInputFiles([
+          ...files.filter(item=>item!==first&&item!==second),dataFile(first.name,damaged),third,fourth,
+          dataFile("bu-dosyayi-okuma.i16",Buffer.from("do not read")),
+        ]);
+        await outcome(2).waitFor();
+        await page.waitForFunction(url=>window.__beforeAfter.retired.includes(url),manualDepth);
+        assert.equal(await map.count(),0);
+        const summary=batches.getByText("Derinlik dosyalarının açıya göre durumu",{exact:true});
+        await summary.click();
+        const statuses=batches.getByRole("listitem");
+        await statuses.nth(0).getByText("Raporla eşleşmedi",{exact:true}).waitFor();
+        await statuses.nth(1).getByText("PNG veya örnek tablosu eksik",{exact:true}).waitFor();
+        await statuses.nth(2).getByText("Aynı isim birden çok kez seçildi",{exact:true}).waitFor();
+        await statuses.nth(3).getByText("Aynı isim birden çok kez seçildi",{exact:true}).waitFor();
+        await statuses.nth(4).getByText("İki dosya doğrulandı",{exact:true}).waitFor();
+        assert.deepEqual(await page.evaluate(offset=>window.__beforeAfter.reads.slice(offset),readStart),
+          [first.name,files[9].name,files[8].name,files[11].name,files[10].name]);
+        await multi.setInputFiles(files);
+        await outcome(6).waitFor();
+        await plot.waitFor();
+        await summary.click();
+        const remembered=await plot.getAttribute("src");
+        const strip=batches.getByRole("button",{name:"Yüz derinliği · Sol profil",exact:true});
+        await strip.press("Enter");
+        assert.equal(await strip.getAttribute("aria-current"),"true");
+        assert.equal(await shared.inputValue(),"sol-profil");
+        assert.equal(await strip.evaluate(button=>document.activeElement===button),true);
+        await page.waitForFunction(url=>window.__beforeAfter.retired.includes(url),remembered);
+        await plot.waitFor();
+        const profiledDepth=await plot.getAttribute("src");
+        assert.notEqual(profiledDepth,remembered);
+        assert.equal(await panel.locator("img").count(),1);
+        assert.equal(await batches.evaluate(node=>node.scrollWidth<=node.clientWidth+2),true);
+        const observedRatio=new Intl.NumberFormat("tr-TR",{style:"percent",maximumFractionDigits:1})
+          .format(report.gorunumler[3].yaklasan/report.gorunumler[3].ortak);
+        await statuses.nth(3).getByText(new RegExp(`^Yaklaşan ${observedRatio}`)).waitFor();
+        await reset.press("Enter");
+        assert.equal(await multi.evaluate(picker=>document.activeElement===picker),true);
+        await page.waitForFunction(url=>window.__beforeAfter.retired.includes(url),profiledDepth);
+        await shared.selectOption("on");
+        await page.evaluate(()=>{window.__beforeAfter.continue=null;window.__beforeAfter.delayed="01-derinlik.i16";});
+        await multi.setInputFiles(files);
+        await page.waitForFunction(()=>window.__beforeAfter.continue!==null);
+        const blockedRead=await page.evaluate(()=>window.__beforeAfter.reads.length);
+        await shared.selectOption("sol-profil");
+        await batches.getByText("Açı değişti; bekleyen dosya denetimi durduruldu.",{exact:true}).waitFor();
+        await page.evaluate(()=>window.__beforeAfter.continue());
+        await shared.selectOption("on");
+        await check();
+        await plot.waitFor();
+        assert.equal(await page.evaluate(()=>window.__beforeAfter.reads.length),blockedRead+2);
+        assert.equal(await outcome(6).count(),0);
         const depthScope=await plot.getAttribute("src");
+        await page.evaluate(()=>{window.__beforeAfter.continue=null;window.__beforeAfter.delayed="01-derinlik.i16";});
+        await multi.setInputFiles(files);
+        await page.waitForFunction(()=>window.__beforeAfter.continue!==null);
+        const pendingPair=await page.evaluate(()=>window.__beforeAfter.reads.length);
         await rigSha.fill("");
         await panel.waitFor({state:"detached"});
+        await page.evaluate(()=>window.__beforeAfter.continue());
         await page.waitForFunction(url=>window.__beforeAfter.retired.includes(url),depthScope);
+        assert.equal(await page.evaluate(()=>window.__beforeAfter.reads.length),pendingPair);
+        console.log("PASS six native PNG/table pairs in one selection, real angle navigation and stale read fencing",width);
         await rigInput.setInputFiles(file(calibrationName,calibration));
         await rigSha.fill(sha(calibration));
         await rigVerify.press("Enter");

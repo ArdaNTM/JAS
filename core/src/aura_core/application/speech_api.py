@@ -127,13 +127,18 @@ async def start_session(
     turns = getattr(request.app.state, "live_voice_turns", None)
     if body.acoustic_chat and warmup is not None and (turns is None or not turns.occupied):
         warmup.start(snapshot.session_id)
+    acoustic_ready = body.acoustic_chat and manager.permits_pcm_batch(snapshot.session_id)
     gate = getattr(request.app.state, "assistant_stream_gate", None)
-    if body.acoustic_chat and isinstance(gate, AssistantStreamCapacity) and manager.permits_pcm_batch(snapshot.session_id):
+    if acoustic_ready and isinstance(gate, AssistantStreamCapacity):
         gate.reserve_for_acoustic(snapshot.session_id)
     supports_cut = getattr(manager, "supports_scoped_cut", None)
+    # This version acknowledges the checked Turkish startup gates above:
+    # configured local speech, fresh reviewed model when configured, and the
+    # actual decoder prepared by this exact session. It carries no model or
+    # runtime metadata and is not reusable as a later inference proof.
     return {"session_id": snapshot.session_id, "state": snapshot.state,
             **({"acoustic_chat": True} if body.acoustic_chat else {}),
-            **({"pcm_batch_max": 3} if body.acoustic_chat and manager.permits_pcm_batch(body.session_id) else {}),
+            **({"acoustic_start_ready": 1, "pcm_batch_max": 3} if acoustic_ready else {}),
             **({"targeted_interrupt": True} if body.acoustic_chat and callable(supports_cut)
                and supports_cut(snapshot.session_id) else {})}
 

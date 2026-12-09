@@ -19,15 +19,11 @@ export default function LiveVoiceDiagnostics() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "read" | "failed">("idle");
 
-  useEffect(() => () => request.current?.abort(), []);
-
-  function dismiss() {
-    // Don't retain or silently refresh diagnostics after the owner closes it.
-    request.current?.abort();
-    request.current = null;
-    setSnapshot(null);
-    setStatus("idle");
-  }
+  useEffect(()=>()=>{
+    const pending=request.current;
+    request.current=null;
+    pending?.abort();
+  },[]);
 
   async function read() {
     request.current?.abort();
@@ -49,9 +45,7 @@ export default function LiveVoiceDiagnostics() {
 
   const turns = snapshot?.turns;
   const piper = snapshot?.piper_continuity;
-  return <details className="mt-3 rounded border border-cyan-950 p-3 text-xs"
-    onToggle={event => { if (!event.currentTarget.open) dismiss(); }}>
-    <summary className="cursor-pointer">Yerel sohbet modeli ölçümleri</summary>
+  return <>
     <p>Bu kontrol mikrofonu veya modeli başlatmaz. Ölçümler yalnızca Core belleğindedir.</p>
     <button className="astral-pill" type="button" disabled={status === "loading"}
       onClick={() => void read()}>{status === "loading" ? "Okunuyor…" : "Ölçümleri oku"}</button>
@@ -90,5 +84,5 @@ export default function LiveVoiceDiagnostics() {
           Ses tanıma, anlamlı ilk cümle, hoparlör ve toplam konuşma gecikmesi burada ölçülmez.</p>
       </> : <p>Bu kurulumda izlenen yerel sohbet yolu yok.</p>}
     </div>}
-  </details>;
+  </>;
 }

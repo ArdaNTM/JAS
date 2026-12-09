@@ -35,6 +35,9 @@ const checks = [
     fact:"Yerel tarayıcı yakınlaştırmasında yalnız gerçekten görünür amblem çizilir." },
   { id:"gorunur-ortam", path:ownScripts+"verify-astral-ambient-visibility.mjs", expects:/PASS 390.*off-window timelines froze/,
     fact:"Yerel tarayıcı yakınlaştırmasında yalnız görülebilecek atmosfer katmanları hareket eder." },
+  { id:"istege-bagli-tanilama", path:ownScripts+"verify-astral-deferred-voice-diagnostics.mjs",
+    expects:/PASS 390: quiet-home defers local voice diagnostics/,
+    fact:"İsteğe bağlı ses tanılaması yalnız açık seçimde yüklenir; mikrofon kullanılmaz." },
   { id:"gorsel-yedek", path:ownScripts+"verify-astral-demo-canvas-fallback.mjs", expects:/PASS.*(?:390|1280)/i,
     fact:"Çizim donanımı kullanılamadığında yerel SVG ve geri dönülebilir görünüm." },
 ];

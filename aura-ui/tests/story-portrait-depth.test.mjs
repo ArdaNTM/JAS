@@ -94,3 +94,55 @@ test("signed LE samples enforce pixel classifications, low median, maxima, commo
   view.setInt16(0,-32768,true);
   assert.throws(()=>depth.inspectPortraitDepthValues(bytes),/yeterli ortak/);
 });
+
+test("batch reads exact PNG/table pairs in report order and isolates corrupt, duplicate, or incomplete angles",async t=>{
+  const {depth,approve,makeReport}=await boot(t);
+  const proof=await approve(makeReport());
+  const file=name=>({name,size:1,arrayBuffer:()=>assert.fail("only a complete pair reaches verifier")});
+  const all=proof.views.flatMap(v=>[file(v.image.fileName),file(v.data.fileName)]);
+  const selected=[all[8],all[9],all[5],all[4],all[3],all[2],all[1],all[0],all[9],all[7],
+    file("derinlik-inceleme.html"),file("recovered-log.i16")];
+  const checked=[];
+  const verified={blob:new Blob(),sample:()=>({kind:"none"})};
+  const result=await depth.inspectPortraitDepthBatch(selected,proof,()=>true,async (png,data,view)=>{
+    checked.push(view.id);
+    assert.deepEqual([png.name,data.name],[view.image.fileName,view.data.fileName]);
+    if(view.id==="sol-uc-ceyrek") throw Error("not approved");
+    return verified;
+  });
+  assert.deepEqual(checked,["on","sol-uc-ceyrek","sag-uc-ceyrek"]);
+  assert.equal(result.ignored,2);
+  assert.equal(result.selected,10);
+  assert.deepEqual([...result.angles.values()].map(item=>item.kind),[
+    "verified","invalid","verified","incomplete","duplicate","empty",
+  ]);
+  assert.equal(result.angles.get("on").proof,verified);
+  await assert.rejects(depth.inspectPortraitDepthBatch(Array(25).fill(all[0]),proof,()=>true),/24 dosya/);
+});
+
+test("cancelled depth work neither starts the next pair nor publishes the stale first proof",async t=>{
+  const {depth,approve,makeReport}=await boot(t);
+  const proof=await approve(makeReport());
+  const verified={blob:new Blob(),sample:()=>({kind:"none"})};
+  const file=name=>({name,size:1,arrayBuffer:()=>assert.fail("batch uses only the verification adapter")});
+  let alive=true;
+  const calls=[];
+  const out=await depth.inspectPortraitDepthBatch(proof.views.flatMap(v=>[file(v.image.fileName),file(v.data.fileName)]),
+    proof,()=>alive,async (_png,_table,view,active)=>{
+      calls.push(view.id);
+      assert.equal(active(),true);
+      alive=false;
+      assert.equal(active(),false);
+      return verified;
+    });
+  assert.deepEqual(calls,["on"]);
+  assert.equal(out.angles.size,0);
+
+  const first=proof.views[0];
+  const binary=new ArrayBuffer(204800);
+  const png={name:first.image.fileName,size:first.image.bytes,arrayBuffer:()=>assert.fail("cancel forbids reading PNG")};
+  alive=true;
+  const pinned={...first,data:{...first.data,sha256:sha(Buffer.from(binary))}};
+  const late={name:first.data.fileName,size:binary.byteLength,arrayBuffer:async()=>{alive=false;return binary;}};
+  await assert.rejects(depth.inspectPortraitDepthFiles(png,late,pinned,()=>alive),/denetimi durduruldu/);
+});
