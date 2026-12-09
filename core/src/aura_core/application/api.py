@@ -2109,6 +2109,36 @@ def create_api(
             completed = False
             release_slot = None
             reviewed_http = None
+            terminal_retirement: asyncio.Task[None] | None = None
+
+            async def retire_provider() -> None:
+                nonlocal release_slot
+                try:
+                    if async_iterator is not None:
+                        # Keep the gate until socket cleanup finishes. Never
+                        # call aclose() concurrently with a live anext().
+                        with move_on_after(1.0, shield=True):
+                            if pending is not None:
+                                pending.cancel()
+                                await asyncio.gather(pending, return_exceptions=True)
+                            await async_iterator.aclose()
+                    elif iterator is not None:
+                        # Preserve the old sync route's gate lifetime.
+                        if release_slot is not None:
+                            release_slot()
+                            release_slot = None
+                        await asyncio.to_thread(iterator.close)
+                finally:
+                    try:
+                        if reviewed_http is not None:
+                            with move_on_after(.5, shield=True):
+                                await reviewed_http.aclose()
+                    finally:
+                        if release_slot is not None:
+                            release_slot()
+                        if turn is not None:
+                            governor.retire(turn)
+
             try:
                 if governor is not None:
                     turn = await governor.offer()
@@ -2206,6 +2236,13 @@ def create_api(
                             "model": prepared.model,
                             **({"voice_terminal": 1} if turn is not None and committed_voice_terminal else {}),
                         }) + "\n"
+                        if atomic:
+                            # The native result is committed. A stalled client
+                            # writer must not keep this completed inference
+                            # active or delay its successor. Preserve the gate
+                            # until exact socket cleanup, in parallel with the
+                            # ready output (without delaying the first clip).
+                            terminal_retirement = asyncio.create_task(retire_provider())
                         # Two ordinary NDJSON rows, one ASGI write. A complete
                         # provider event never needs a second downstream turn.
                         yield (delta_line if atomic else "") + terminal_line
@@ -2246,31 +2283,13 @@ def create_api(
                     "request_id": request_id,
                 }, ensure_ascii=False) + "\n"
             finally:
-                try:
-                    if async_iterator is not None:
-                        # Keep the gate until socket cleanup finishes. Never
-                        # call aclose() concurrently with a live anext().
-                        with move_on_after(1.0, shield=True):
-                            if pending is not None:
-                                pending.cancel()
-                                await asyncio.gather(pending, return_exceptions=True)
-                            await async_iterator.aclose()
-                    elif iterator is not None:
-                        # Preserve the old sync route's gate lifetime.
-                        if release_slot is not None:
-                            release_slot()
-                            release_slot = None
-                        await asyncio.to_thread(iterator.close)
-                finally:
-                    try:
-                        if reviewed_http is not None:
-                            with move_on_after(.5, shield=True):
-                                await reviewed_http.aclose()
-                    finally:
-                        if release_slot is not None:
-                            release_slot()
-                        if turn is not None:
-                            governor.retire(turn)
+                if terminal_retirement is not None:
+                    # The generator owns the prestarted cleanup through
+                    # disconnect. Never start a second close concurrently.
+                    with move_on_after(1.7, shield=True):
+                        await asyncio.shield(terminal_retirement)
+                else:
+                    await retire_provider()
 
         response_type = _RetiringVoiceResponse if request.live_voice else StreamingResponse
         return response_type(
