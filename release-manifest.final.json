@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T21:54:29.588762+00:00",
-  "git_commit": "5ced9b8ad7882c0956195f71ab43b14ff859e2a2",
+  "generated_at": "2026-12-09T22:11:15.286727+00:00",
+  "git_commit": "d45483abbe0e90cb8e2220463617b25f7e859dc3",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:21f4f4e8e5afb57cbb51639628778d1847b4a64f654c3293e8f0c3696393c2ae",
-  "file_count": 1217,
+  "release_digest": "sha256:75c38f006d31e4a3c3ccdc7a028e2d21edd0a42073914513aad1ccecd325f9bb",
+  "file_count": 1227,
   "files": [
     {
       "path": ".gitattributes",
@@ -145,8 +145,20 @@
       "sha256": "63c99fe3a27f260f9de001c2065f55739007bcc747077585db8bd1f9d168e108"
     },
     {
+      "path": "aura-ui/scripts/verify-story-role-handoff.mjs",
+      "sha256": "398f92d0becc7af7fb3a2d60ed5c4fce92369d7af227fd3fc8cdd9e48082a51c"
+    },
+    {
+      "path": "aura-ui/scripts/verify-story-role-proposal-revision.mjs",
+      "sha256": "737332e869d3c2cbcc71102c8e2fecc07929ec18a551aa633434cf486244f976"
+    },
+    {
       "path": "aura-ui/scripts/verify-story-role-proposal.mjs",
-      "sha256": "418508e5946052cd449b0d6c13548917d33119c7dd055ed250aa400323bb3497"
+      "sha256": "5f01091f769648f1c37bc1dc7f4a949ee02d9492931cc9c11447151223b6bc4c"
+    },
+    {
+      "path": "aura-ui/scripts/verify-story-single-role.mjs",
+      "sha256": "d2aa66e78e1a1de79210390c122fca67b5c3be8566edbd27e198eefba0a2234d"
     },
     {
       "path": "aura-ui/scripts/verify-turkish-cockpit-candidate.mjs",
@@ -1065,8 +1077,16 @@
       "sha256": "bce8620ac6a7828eabbc205397e5dc2548be64584aea3949fbc3d25a16b70889"
     },
     {
+      "path": "aura-ui/src/components/LocalStoryRoleHandoff.tsx",
+      "sha256": "2f8a339be451397e80108a707aa33c7a1ff17264b462da19edba7b8941132d23"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryRoleProposalEditor.tsx",
+      "sha256": "a5cd276c902d2815049f8d5788e66e9cb0fee015342e3e73fd7c296bee76cbac"
+    },
+    {
       "path": "aura-ui/src/components/LocalStoryRoleReview.tsx",
-      "sha256": "72cf04c0f81b57192072d5c76ccc5c2cba347239374a8e7e5730dcb1700b10bb"
+      "sha256": "ca25538b8bbd69b503019d290e73939b77150ed1294bccca0178e5e47a483682"
     },
     {
       "path": "aura-ui/src/components/LocalStoryRoleRouteAudit.tsx",
@@ -1901,6 +1921,14 @@
       "sha256": "4c55f3a15dc67d33f4f5456ae77214088cc0693ae7036bb5695c59adb2e527f2"
     },
     {
+      "path": "aura-ui/src/spatial/storyRoleHandoff.ts",
+      "sha256": "5448d75227efa474cda36fa1ce1472ed7222d89daeae8edea1a9f8d0751f4468"
+    },
+    {
+      "path": "aura-ui/src/spatial/storyRoleProposalRevision.ts",
+      "sha256": "a55878db2f5ed180c08d32a8d1f0b6cee5d8f165ea708dc7305d08fa4f35eebc"
+    },
+    {
       "path": "aura-ui/src/spatial/storyRoleRouteAudit.ts",
       "sha256": "f069bed26d5b095f0c0a2901f88c08a8f96076a27cc056bb57745bd3f5acb22b"
     },
@@ -2394,7 +2422,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "c1b9655d087e354691df8d35dddc9cc5162d4fc4ad5ed61b487819ff4b11e203"
+      "sha256": "6a99dba4e14ef7a31aee390f2ec043aeef571b1a226f252d80eefb05e66adc4f"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2658,7 +2686,7 @@
     },
     {
       "path": "core/scripts/story_narrative_ollama.py",
-      "sha256": "af73213ac3d09b572188844009e9483c2d23ddd17f9c48838e82397b356c2c8e"
+      "sha256": "2d8698b1caddb40cc0e4da97221694075bb43b326145d6b24c27784b4c415bee"
     },
     {
       "path": "core/scripts/story_narrative_review.py",
@@ -2855,6 +2883,10 @@
     {
       "path": "core/scripts/story_role_adoption.py",
       "sha256": "e658fff5f73ba75e47f43ea76f4827545fbab4c2a05c4708b106a0ff85ce2b98"
+    },
+    {
+      "path": "core/scripts/story_role_handoff.py",
+      "sha256": "22e983b9f4407d4df35c28735b19c90ad6339cec0acd8b538311f5ba4f78cc4a"
     },
     {
       "path": "core/scripts/story_role_proposal.py",
@@ -4641,6 +4673,10 @@
       "sha256": "7c97a94d20816db06af08ab71685c20eb601e7313d59869dc0cff071ac42f8de"
     },
     {
+      "path": "core/tests/test_story_role_handoff.py",
+      "sha256": "f261e8dd249458982f02b3b7095bc898dc4903cc9a7064ba45f2b5b937bc734e"
+    },
+    {
       "path": "core/tests/test_story_role_route_audit.py",
       "sha256": "6bfb0a6adc4c51f1e2eccf9b6617b81596a9aee23d4093bf15a31e63337e197d"
     },
@@ -4739,6 +4775,10 @@
     {
       "path": "core/tests/verify_story_revision_route_fixtures.py",
       "sha256": "1f53b571ea14862a12813faece68f4e5ee367902124e89af74ca9b4358d03001"
+    },
+    {
+      "path": "core/tests/verify_story_role_handoff_native.py",
+      "sha256": "7ad2b3c1da409d12b927a723148343897999ec84115bf5379178eb719f952b03"
     },
     {
       "path": "core/tests/verify_story_role_scene_witness.py",

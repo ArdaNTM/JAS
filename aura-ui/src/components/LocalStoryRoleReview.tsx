@@ -1,3 +1,6 @@
+import LocalStoryRoleProposalEditor from "./LocalStoryRoleProposalEditor";
+import LocalStoryRoleHandoff from "./LocalStoryRoleHandoff";
+import { adoptionHandoff, proposeHandoff } from "../spatial/storyRoleHandoff";
 import { useEffect, useRef, useState } from "react";
 import LocalStoryRoleSceneEditor from "./LocalStoryRoleSceneEditor";
 import {
@@ -21,6 +24,9 @@ export default function LocalStoryRoleReview({ sourceHash, sourceText }: { sourc
   const [checkError, setCheckError] = useState("");
   const [working, setWorking] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [editingRoles,setEditingRoles]=useState(false);
+  const proposalEditor=useRef<HTMLButtonElement>(null);
+  const selection=useRef<HTMLButtonElement>(null);
   const openEditor = useRef<HTMLButtonElement>(null);
 
   function dropDownload() {
@@ -54,6 +60,7 @@ export default function LocalStoryRoleReview({ sourceHash, sourceText }: { sourc
     setError("");
     setSelected(null);
     setNotice("");
+    setEditingRoles(false);
   }
 
   useEffect(() => () => { revision.current++; dropDownload(); }, []);
@@ -77,6 +84,16 @@ export default function LocalStoryRoleReview({ sourceHash, sourceText }: { sourc
       if (ticket !== revision.current) return;
       setError(reason instanceof Error ? reason.message : "Rol önerisi bu cihazda okunamadı.");
     }
+  }
+
+  function useRevised(bytes:ArrayBuffer) {
+    if(count===null)return;
+    const revised=readLocalRoleProposal(bytes,sourceHash,count);
+    resetProposal();
+    input.current=bytes.slice(0);
+    setSelected(revised);
+    setNotice(`${revised.roles.length} düzenlenen rol yeniden incelenebilir. Henüz hiçbir rol onaylanmadı.`);
+    requestAnimationFrame(()=>selection.current?.focus());
   }
 
   async function approveSelection() {
@@ -147,6 +164,7 @@ export default function LocalStoryRoleReview({ sourceHash, sourceText }: { sourc
     {count !== null && <p>Yerel öykü yardımcısında başlangıç dosyasını <code>--oyku</code> ile ver.
       <code data-role-plan-flag>{count === undefined ? " --rol-onerisi" : ` --rol-sayisi ${count}`}</code> ve yukarıdaki <code>--kaynak-onayi</code> izini kullan.
       <code> --plan</code> ile yazdırdığın öneri dosyasını burada aç.</p>}
+    {count!==null&&<LocalStoryRoleHandoff key={sourceHash+":"+String(count)} plan={proposeHandoff(sourceHash,count)} download={showFile}/>}
     <p>Bu aşama rol önerir; karakter, sahne veya 3B dosyası üretmez.</p>
     <label className="aura-stage-field">Yerel rol önerisi dosyası
       <input type="file" accept=".json,application/json" disabled={count === null} onChange={event => {
@@ -166,8 +184,19 @@ export default function LocalStoryRoleReview({ sourceHash, sourceText }: { sourc
           <div>Gerekçe: {gerekce}</div>
         </li>)}
       </ol>
-      <button className="astral-pill" type="button" disabled={working || Boolean(reference)}
-        onClick={() => void approveSelection()}>Rolleri kadro taslağı için seç</button>
+      {editingRoles&&input.current? <LocalStoryRoleProposalEditor selected={selected} original={input.current}
+        source={sourceHash} requested={count??undefined} download={showFile} apply={useRevised} close={()=>{
+          dropDownload();
+          setEditingRoles(false);
+          requestAnimationFrame(()=>proposalEditor.current?.focus());
+        }}/>:<>
+        <button className="astral-pill" type="button" ref={proposalEditor} onClick={()=>{
+          resetReference();
+          setEditingRoles(true);
+        }}>Önerilen rolleri düzenle</button>
+        <button className="astral-pill" type="button" ref={selection} disabled={working || Boolean(reference)}
+          onClick={() => void approveSelection()}>Rolleri kadro taslağı için seç</button>
+      </>}
     </>}
     {reference && <fieldset>
       <legend>İncelenen rollerden kadro taslağı</legend>
@@ -180,6 +209,7 @@ export default function LocalStoryRoleReview({ sourceHash, sourceText }: { sourc
       <button className="astral-pill" type="button" onClick={() => showFile(reference.bytes, "incelenen-roller.json")}>
         İncelenen rol dosyasını indir
       </button>
+      <LocalStoryRoleHandoff key={reference.roleSha} plan={adoptionHandoff(reference)} download={showFile}/>
       <button className="astral-pill" type="button" onClick={resetReference}>Rol seçimini kaldır</button>
       <label className="aura-stage-field">Rollerden hazırlanan yerel kadro dosyası
         <input type="file" accept=".json,application/json" onChange={event => {

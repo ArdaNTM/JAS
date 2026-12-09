@@ -269,15 +269,38 @@ def main():
     count_mode.add_argument("--rol-sayisi",type=int,
         help=f"Tam bu sayıda farklı rol öner (inceleme dosyası başına 1–{ROLE_REVIEW_LIMIT}).")
     count_mode.add_argument("--rol-plani",type=Path,help="Ayrıca onaylanan rol listesini yerel öykü taslağına yerleştir.")
+    count_mode.add_argument("--islem-belgesi",type=Path,help="AURA'da incelenmiş yerel rol işlemi JSON dosyası.")
+    parser.add_argument("--islem-onayi",help="İşlem belgesinin tam SHA-256 onay izi.")
+    parser.add_argument("--rol-dosyasi",type=Path,help="Yalnız kadro taslağı işleminde daha önce incelenen roller.")
     parser.add_argument("--rol-plani-onayi",help="İncelenen rol dosyasının tam SHA-256 onay izi.")
     parser.add_argument("--kaynak-onayi", help="Öykü veya rol taslağı için kaynak dosyanın tam SHA-256 onay izi.")
     args = parser.parse_args()
     try:
+        if bool(args.islem_belgesi)!=(args.islem_onayi is not None):
+            raise ValueError("--islem-belgesi ile --islem-onayi birlikte gerekli.")
+        if args.islem_belgesi and (args.kaynak_onayi is not None or args.rol_plani_onayi is not None):
+            raise ValueError("İşlem belgesi ayrı bir kaynak/rol onayı bayrağıyla değiştirilemez.")
+        if args.rol_dosyasi is not None and not args.islem_belgesi:
+            raise ValueError("--rol-dosyasi yalnız --islem-belgesi ile kullanılabilir.")
         if bool(args.rol_plani) != (args.rol_plani_onayi is not None):
             raise ValueError("--rol-plani ile --rol-plani-onayi birlikte gerekli.")
         if args.plan.exists() or args.plan.is_symlink() or not args.plan.parent.is_dir():
             raise ValueError("Üst klasör bulunmalı ve taslak dosyası henüz oluşturulmamış olmalı.")
-        if args.rol_plani:
+        adoption=bool(args.rol_plani)
+        proposal_run=bool(args.rol_onerisi or args.rol_sayisi is not None)
+        if args.islem_belgesi:
+            from story_role_handoff import resolve_handoff
+            from story_role_adoption import write_new_file
+            job,raw,roles_raw=resolve_handoff(args.islem_belgesi,args.islem_onayi,args.oyku,args.rol_dosyasi,INPUT_LIMIT)
+            adoption=job.operation=="kadro-taslagi"
+            proposal_run=not adoption
+            if adoption:
+                (output,multi),summarized=adopt_roles(raw,roles_raw,args.model,args.port,approved=job.source_sha,
+                                                     roles_approved=job.roles_sha)
+            else:
+                output=propose_roles(raw,args.model,args.port,approved=job.source_sha,requested=job.count)
+            write_new_file(args.plan,output)
+        elif args.rol_plani:
             from story_cast_project import regular
             from story_role_adoption import write_new_file
             from story_role_proposal import PROPOSAL_BYTES, read_source
@@ -294,12 +317,14 @@ def main():
             with args.oyku.open("rb") as source:
                 raw = source.read(INPUT_LIMIT + 1)
             output=draft(raw, args.model, args.port, expand=args.on_karakter, count=args.karakter_sayisi, approved=args.kaynak_onayi)
-        if not args.rol_plani:
+        if not args.rol_plani and not args.islem_belgesi:
             with args.plan.open("xb") as writer:
                 writer.write(output)
     except (ValueError, OSError) as exc:
         parser.exit(1, f"Öykü taslağı oluşturulamadı: {exc}\n")
-    if args.rol_plani:
+    if args.islem_belgesi:
+        print(f"Yerel işlem onay izi: {args.islem_onayi}")
+    if adoption:
         print(f"Öykü kaynak onay izi: {hashlib.sha256(raw).hexdigest()}")
         print(f"Yerleştirilen rol planı onay izi: {hashlib.sha256(roles_raw).hexdigest()}")
         print(f"Düzenlenebilir taslak onay izi: {hashlib.sha256(output).hexdigest()}")
@@ -307,7 +332,7 @@ def main():
         if summarized:print("Öykü öncülü uzun kaynağın düzenlenebilir öneri özetidir.")
         print("3B üretim yapılmadı; taslağı inceleyip ayrı olarak onayla.")
         return
-    if args.rol_onerisi or args.rol_sayisi is not None:
+    if proposal_run:
         print(f"Rol önerisi kaynak onay izi: {hashlib.sha256(raw).hexdigest()}")
         print(f"Rol önerisi inceleme izi: {hashlib.sha256(output).hexdigest()}")
         print("Bu bir kadro önerisidir; karakter, mekân veya 3B dosyası üretilmedi.")
