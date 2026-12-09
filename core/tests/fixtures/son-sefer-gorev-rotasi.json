@@ -1,0 +1,9 @@
+{
+  "surum": 1,
+  "ad": "Son işaretlerin izi",
+  "adimlar": [
+    {"mekan": "avlu", "hedef": "Duru ile ilk kaydı karşılaştır.", "ipucu": "Panodaki üç kısa çizgi atölyedeki ilk ölçümü gösteriyor.", "karakter": "duru"},
+    {"mekan": "atolye", "hedef": "Atölyedeki çizimleri incele.", "ipucu": "Eski defterdeki sıra terası gösteriyor.", "karakter": null},
+    {"mekan": "cati", "hedef": "Çatıdaki ışığa doğru ilerle.", "ipucu": "Kayıt, gözlem noktasında sona eriyor.", "karakter": null}
+  ]
+}

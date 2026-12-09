@@ -226,7 +226,7 @@ ENVIRONMENT = {
 }
 
 
-def save_layout(location, cast, target, detail=False, lighting=None, garden=None, staging=None, staging_sha=None, staging_ordinal=None, practical=None, practical_sha=None, bench=None, bench_sha=None, wall_rack=None, wall_rack_sha=None):
+def save_layout(location, cast, target, detail=False, lighting=None, garden=None, staging=None, staging_sha=None, staging_ordinal=None, practical=None, practical_sha=None, bench=None, bench_sha=None, wall_rack=None, wall_rack_sha=None, route_step=None, route_index=None, route_sha=None):
     import bpy
     from create_deformable_character_blender import material
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -261,6 +261,9 @@ def save_layout(location, cast, target, detail=False, lighting=None, garden=None
     if wall_rack:
         from story_wall_rack_blender import build_rack
         build_rack(scene,col,GROUP,wall_rack,wall_rack_sha,box)
+    if route_step:
+        from story_quest_route_blender import mount
+        mount(col,GROUP,route_step,route_index,route_sha,cast,staging)
     positions={}
     if staging:
         from story_staging_blender import authored_shot
@@ -339,6 +342,8 @@ def main(argv):
     parser.add_argument("--tezgah-onayi",help="Tezgâh planının SHA-256 onay izi.")
     parser.add_argument("--duvar-rafi-plani",type=Path,help="İncelenen yerel modüler duvar rafı.")
     parser.add_argument("--duvar-rafi-onayi",help="Duvar rafı planının SHA-256 onay izi.")
+    parser.add_argument("--gorev-rotasi-plani",type=Path,help="İncelenen çevrimdışı görev rotası.")
+    parser.add_argument("--gorev-rotasi-onayi",help="Görev rotasının SHA-256 onay izi.")
     cfg = parser.parse_args(argv)
     if cfg.sahne_isigi and not cfg.ayrintili_mekan:
         parser.error("--sahne-isigi için --ayrintili-mekan da gerekli.")
@@ -419,6 +424,13 @@ def main(argv):
             parser.error("--duvar-rafi-plani ve --duvar-rafi-onayi birlikte gerekli.")
         from story_wall_rack_plan import read_rack
         wall_rack,_,wall_rack_sha=read_rack(cfg.duvar_rafi_plani,plan["locations"],approved_sha=cfg.duvar_rafi_onayi)
+    route=route_sha=None
+    if cfg.gorev_rotasi_plani or cfg.gorev_rotasi_onayi is not None:
+        if not (cfg.gorev_rotasi_plani and cfg.gorev_rotasi_onayi):
+            parser.error("--gorev-rotasi-plani ve --gorev-rotasi-onayi birlikte gerekli.")
+        from story_quest_route_plan import read_route
+        route,_,route_sha=read_route(cfg.gorev_rotasi_plani,plan["locations"],plan["characters"],
+                                     approved_sha=cfg.gorev_rotasi_onayi)
     root = cfg.output.resolve()
     root.mkdir(exist_ok=False)
     manifest = {
@@ -426,6 +438,9 @@ def main(argv):
         "mode": "parametric-game-blockout", "organic_generation": False, "external_upload": False,
         "characters": [], "locations": [],
     }
+    from story_quest_route_plan import route_record
+    steps={step["mekan"]:(i,step) for i,step in enumerate(route["adimlar"])} if route else {}
+    if route:manifest["local_quest_route"]=route_record(route,route_sha)
     from story_staging_plan import montage_record, staged_rooms
     staged_by_room={item["mekan"]:(order,item) for order,item in enumerate(staged_rooms(staging))}
     if montage:=montage_record(staging,staging_sha):manifest["local_staging_montage"]=montage
@@ -470,9 +485,11 @@ def main(argv):
         authored_lamps=practical if practical and practical["mekan"]==location["id"] else None
         authored_bench=bench if bench and bench["mekan"]==location["id"] else None
         authored_rack=wall_rack if wall_rack and wall_rack["mekan"]==location["id"] else None
+        route_index,route_step=steps.get(location["id"],(None,None))
         shots = save_layout(location, cast, root / stem, detail=cfg.ayrintili_mekan,
                             lighting=cfg.sahne_isigi, garden=custom,staging=authored_staging,staging_sha=staging_sha,
-                            staging_ordinal=order if montage else None,practical=authored_lamps,practical_sha=practical_sha,bench=authored_bench,bench_sha=bench_sha,wall_rack=authored_rack,wall_rack_sha=wall_rack_sha)
+                            staging_ordinal=order if montage else None,practical=authored_lamps,practical_sha=practical_sha,bench=authored_bench,bench_sha=bench_sha,wall_rack=authored_rack,wall_rack_sha=wall_rack_sha,
+                            route_step=route_step,route_index=route_index,route_sha=route_sha)
         row = {**location, "cast_ids": [x["id"] for x in cast], "files": record(root, stem)}
         if authored_rack:row["local_wall_rack_plan"]={"sha256":wall_rack_sha,"plan":authored_rack}
         if authored_bench:row["local_bench_plan"]={"sha256":bench_sha,"plan":authored_bench}

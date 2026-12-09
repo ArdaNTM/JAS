@@ -124,7 +124,7 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
          garden_file=None, garden_sha=None, motion_file=None, motion_sha=None,
          costume_file=None,costume_sha=None,portrait_file=None,portrait_sha=None,
          dialogue_file=None,dialogue_sha=None,iris_actors=(),gaze_actors=(),brow_actors=(),lid_actors=(),
-         portrait_options_file=None,portrait_options_sha=None,staging_file=None,staging_sha=None,practical_file=None,practical_sha=None,bench_file=None,bench_sha=None,wall_rack_file=None,wall_rack_sha=None):
+         portrait_options_file=None,portrait_options_sha=None,staging_file=None,staging_sha=None,practical_file=None,practical_sha=None,bench_file=None,bench_sha=None,wall_rack_file=None,wall_rack_sha=None,route_file=None,route_sha=None):
     raw = read_bounded(plan_file)
     review = parse_story(raw)
     if not re.fullmatch(r"[0-9a-f]{64}", expected) or digest(raw) != expected:
@@ -210,6 +210,12 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
             raise ValueError("--duvar-rafi-plani ve --duvar-rafi-onayi birlikte gerekli.")
         from story_wall_rack_plan import read_rack
         wall_rack,wall_rack_raw,_=read_rack(wall_rack_file,review["locations"],approved_sha=wall_rack_sha)
+    route=route_raw=None
+    if route_file or route_sha is not None:
+        if not (route_file and route_sha):
+            raise ValueError("--gorev-rotasi-plani ve --gorev-rotasi-onayi birlikte gerekli.")
+        from story_quest_route_plan import read_route
+        route,route_raw,_=read_route(route_file,review["locations"],review["characters"],approved_sha=route_sha)
     blender = shutil.which(executable)
     if not blender:
         raise ValueError("Yerel Blender bulunamadı. Blender 4.x kurulumu gerekiyor.")
@@ -271,6 +277,10 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
             wall_snapshot=Path(work)/"duvar-rafi-onayli.json"
             wall_snapshot.write_bytes(wall_rack_raw)
             command.extend(["--duvar-rafi-plani",str(wall_snapshot),"--duvar-rafi-onayi",wall_rack_sha])
+        if route_raw is not None:
+            snapshot=Path(work)/"gorev-rotasi-onayli.json"
+            snapshot.write_bytes(route_raw)
+            command.extend(["--gorev-rotasi-plani",str(snapshot),"--gorev-rotasi-onayi",route_sha])
         subprocess.run(command, check=True, timeout=420 if environment_lighting else 220)
     manifest = json.loads((target / "manifest.json").read_bytes())
     if manifest["brief_sha256"] != expected:
@@ -320,6 +330,9 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
     expected_wall={wall_rack["mekan"]:{"sha256":wall_rack_sha,"plan":wall_rack}} if wall_rack else {}
     if found_wall!=expected_wall:
         raise ValueError("Üretilen duvar rafı onaylı oda ve kaynak iziyle eşleşmiyor.")
+    from story_quest_route_plan import route_record
+    if manifest.get("local_quest_route")!=route_record(route,route_sha):
+        raise ValueError("Üretilen görev rotası onaylı oda sırasıyla veya kaynak iziyle eşleşmiyor.")
     if portrait is not None:
         approved={item["karakter"]:{"sha256":portrait_sha,"plan":item} for item in portrait["portreler"]}
         actual={row["id"]:row["local_portrait_plan"] for row in manifest["characters"] if "local_portrait_plan" in row}
@@ -345,6 +358,7 @@ def main():
     review.add_argument("--isik-plani",type=Path)
     review.add_argument("--tezgah-plani",type=Path)
     review.add_argument("--duvar-rafi-plani",type=Path)
+    review.add_argument("--gorev-rotasi-plani",type=Path)
     build = commands.add_parser("uret", help="Sadece belirtilen onay izine sahip planı Blender'da üret.")
     build.add_argument("--plan", type=Path, required=True)
     build.add_argument("--onay", required=True)
@@ -374,6 +388,8 @@ def main():
     build.add_argument("--tezgah-onayi",help="Tezgâh planının SHA-256 onay izi.")
     build.add_argument("--duvar-rafi-plani",type=Path,help="İncelenen yerel modüler duvar rafı.")
     build.add_argument("--duvar-rafi-onayi",help="Duvar rafı planının SHA-256 onay izi.")
+    build.add_argument("--gorev-rotasi-plani",type=Path,help="İncelenen çevrimdışı görev rotası.")
+    build.add_argument("--gorev-rotasi-onayi",help="Görev rotasının SHA-256 onay izi.")
     build.add_argument("--ayrintili-mekan", action="store_true", help="Yerel dokular ve ayrıntı geometrisi ekle.")
     from story_environment_lighting import PROFILES
     build.add_argument("--sahne-isigi", choices=PROFILES, help="İki yerel inceleme karesi için ışık düzeni.")
@@ -435,7 +451,14 @@ def main():
             if args.duvar_rafi_plani:
                 from story_wall_rack_plan import read_rack
                 wall_summary,_,wall_sha=read_rack(args.duvar_rafi_plani,checked["locations"])
+            route_summary=None
+            if args.gorev_rotasi_plani:
+                from story_quest_route_plan import read_route
+                route_summary,_,route_sha=read_route(args.gorev_rotasi_plani,checked["locations"],checked["characters"])
             print(json.dumps(checked,ensure_ascii=False,indent=2))
+            if route_summary:
+                print(json.dumps(route_summary,ensure_ascii=False,indent=2))
+                print(f"Görev rotası onay izi: {route_sha}")
             if wall_summary:
                 print(json.dumps(wall_summary,ensure_ascii=False,indent=2))
                 print(f"Duvar rafı onay izi: {wall_sha}")
@@ -478,7 +501,7 @@ def main():
                  portrait_options_file=args.portre_secenekleri,portrait_options_sha=args.portre_secenek_onayi,
                  staging_file=args.mizansen_plani,staging_sha=args.mizansen_onayi,
                  practical_file=args.isik_plani,practical_sha=args.isik_onayi,bench_file=args.tezgah_plani,bench_sha=args.tezgah_onayi,wall_rack_file=args.duvar_rafi_plani,
-                 wall_rack_sha=args.duvar_rafi_onayi)
+                 wall_rack_sha=args.duvar_rafi_onayi,route_file=args.gorev_rotasi_plani,route_sha=args.gorev_rotasi_onayi)
             print("Onaylı 3B öykü paketi hazır.")
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Öykü işlemi tamamlanamadı: {error}\n")

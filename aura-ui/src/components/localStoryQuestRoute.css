@@ -1,0 +1,94 @@
+.story-quest-card,
+.story-quest-studio,
+.story-quest-studio fieldset,
+.story-quest-stops > li,
+.story-quest-preview,
+.story-quest-studio .aura-stage-field {
+  min-inline-size: 0;
+}
+
+.story-quest-studio {
+  display: grid;
+  gap: .75rem;
+  margin-block-start: .8rem;
+}
+
+.story-quest-studio input,
+.story-quest-studio select,
+.story-quest-studio textarea {
+  inline-size: 100%;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+}
+
+.story-quest-studio textarea { resize: vertical; }
+
+.story-quest-studio button {
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.story-quest-stops, .story-quest-timeline {
+  display: grid;
+  list-style: none;
+  padding: 0;
+  gap: .55rem;
+  margin: .55rem 0;
+}
+
+.story-quest-stops > li, .story-quest-preview {
+  display: grid;
+  gap: .5rem;
+  padding: .6rem;
+  border: 1px solid var(--astral-border, #4a6374);
+  border-radius: .65rem;
+  overflow-wrap: anywhere;
+}
+
+.story-quest-stops > li > strong {
+  margin-block-end: .1rem;
+}
+
+.story-quest-timeline {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+
+.story-quest-timeline > li {
+  min-inline-size: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .35rem;
+  border-block-end: 1px solid var(--astral-border, #4a6374);
+  padding: .3rem;
+  overflow-wrap: anywhere;
+}
+
+.story-quest-timeline > li[aria-current="step"] {
+  outline: 1px solid currentColor;
+  border-radius: .4rem;
+}
+
+.story-quest-timeline span {
+  font-size: .85rem;
+}
+
+.story-quest-preview {
+  margin-block-end: .6rem;
+}
+
+.story-quest-preview > p {
+  margin: 0;
+}
+
+.story-quest-preview button {
+  justify-self: start;
+}
+
+@media (forced-colors: active) {
+  .story-quest-timeline > li[aria-current="step"] {
+    outline: 2px solid Highlight;
+  }
+}

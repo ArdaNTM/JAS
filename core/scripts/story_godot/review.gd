@@ -6,6 +6,9 @@ const Staging = preload("res://staging.gd")
 const Lights = preload("res://practical_lights.gd")
 const Bench = preload("res://workbench.gd")
 const Rack = preload("res://wall_rack.gd")
+const Quest = preload("res://quest_route.gd")
+const QuestReview = preload("res://quest_route_review.gd")
+var quest := QuestReview.new()
 var portrait := PortraitReview.new()
 
 var room_anchor := Node3D.new()
@@ -201,6 +204,8 @@ func controls():
     transport.add_child(time_label)
     layout.add_child(status)
     layout.add_child(portrait)
+    layout.add_child(quest)
+    quest.configure(self,data.get("quest_route",{}))
     portrait.close_up_changed.connect(frame_portrait)
 
 func make_button(row: HBoxContainer, text: String, on_press: Callable) -> Button:
@@ -220,6 +225,7 @@ func walk(start: Node) -> Array[Node]:
     return items
 
 func show_location(index: int):
+    if quest.is_active() and not quest.entering:quest.cancel()
     var info: Dictionary = data["locations"][index]
     var packed := load("res://mekanlar/" + info["id"] + ".tscn") as PackedScene
     if packed == null:
@@ -485,6 +491,7 @@ func close_cuts() -> void:
     cut_play.text="Kesmeleri oynat"
 
 func aim_camera():
+    if quest.is_active() and not quest.entering:quest.cancel()
     if not montage_switch:
         close_cuts()
     camera.fov=43.0
@@ -560,6 +567,7 @@ func toggle_playback():
     playback_button.text = "Sürdür" if paused else "Duraklat"
 
 func _process(_delta: float):
+    quest.tick(_delta)
     advance_cuts(_delta)
     if active_players.is_empty() or paused:
         return
@@ -570,3 +578,23 @@ func _process(_delta: float):
     refresh_time(progress)
     if not first.is_playing():
         playback_button.text = "Yeniden oynat"
+
+func open_quest_room(room_id: String) -> Dictionary:
+    for index in data["locations"].size():
+        var row:Dictionary=data["locations"][index]
+        if row["id"]!=room_id:continue
+        picker.select(index)
+        show_location(index)
+        if current_location==index and is_instance_valid(active_room):
+            return Quest.inspect(active_room,row)
+    return {}
+
+func frame_quest() -> void:
+    close_cuts()
+    var selected:=Vector3(0.,.15,1.62)
+    camera.fov=52.
+    camera.look_at_from_position(Vector3(0.,5.18,5.37),selected)
+
+func _input(event: InputEvent) -> void:
+    if event is InputEventKey and quest.route_input(event):
+        get_viewport().set_input_as_handled()

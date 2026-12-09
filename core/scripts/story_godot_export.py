@@ -204,6 +204,20 @@ def read_package(folder):
         require({row["id"] for row in groups["location"] if "local_staging_plan" in row}==set(ordinal_by_id),
                 "Kurgu dışında onaysız mizansen bulunamaz.")
         result["montage"]=raw_montage
+    from story_quest_route_plan import check_route,carries_route,verify_route_marker
+    route_meta=meta.get("local_quest_route")
+    route_rooms={}
+    if "local_quest_route" in meta:
+        require(type(route_meta) is dict and set(route_meta)=={"sha256","plan"} and
+                type(route_meta["sha256"]) is str and DIGEST.fullmatch(route_meta["sha256"]),
+                "Görev rotası kaynak izi geçersiz.")
+        try:
+            route=check_route(route_meta["plan"],groups["location"],groups["character"])
+        except (ValueError,TypeError,KeyError,IndexError) as error:
+            fail("Görev rotası doğrulanamadı: "+str(error))
+        require(route==route_meta["plan"],"Görev rotası kaynak planın tam alanlarını taşımıyor.")
+        route_rooms={step["mekan"]:(index,step) for index,step in enumerate(route["adimlar"])}
+        result["quest_route"]=route_meta
     bytes_read = 0
     payloads = {}
     for kind, entries in groups.items():
@@ -399,6 +413,15 @@ def read_package(folder):
                     checked["wall_storage"]={"sha256":rack["sha256"],**portable}
                 else:
                     require(not carries_rack(doc),"Onaysız duvar rafı işareti taşınamaz.")
+                if asset_id in route_rooms:
+                    index,step=route_rooms[asset_id]
+                    try:
+                        checked["quest_marker"]=verify_route_marker(doc,row,step,index,route_meta["sha256"],cast,
+                                                                      checked.get("stage",{}).get("plan"))
+                    except (ValueError,TypeError,KeyError,IndexError) as error:
+                        fail("Görev ipucu doğrulanamadı: "+str(error))
+                else:
+                    require(not carries_route(nodes),"Onaysız görev ipucu işareti taşınamaz.")
                 checked.update(name=display(row.get("label")), cast=cast, textured=bool(doc.get("images")))
                 result["locations"].append(checked)
     for record in result["locations"]:
@@ -446,7 +469,7 @@ def export(package, output, engine):
         (project / "incoming").mkdir()
         for name, raw in binary.items():
             (project / "incoming" / name).write_bytes(raw)
-        for file in ("project.godot", "build_scenes.gd", "verify_scenes.gd", "review.gd", "review.tscn", "portrait_review.gd", "staging.gd", "practical_lights.gd", "workbench.gd", "wall_rack.gd"):
+        for file in ("project.godot", "build_scenes.gd", "verify_scenes.gd", "review.gd", "review.tscn", "portrait_review.gd", "staging.gd", "practical_lights.gd", "workbench.gd", "wall_rack.gd", "quest_route.gd", "quest_route_review.gd"):
             shutil.copyfile(SUPPORT / file, project / file)
         write_json(project / "aura-story.json", result)
         run_godot(engine, ["res://build_scenes.gd"], project, temp_dir / "profile")
