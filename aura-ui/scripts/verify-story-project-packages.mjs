@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { inspectDiamondCorrection } from "./verify-story-diamond-correction.mjs";
 const origin = new URL(process.env.AURA_PREVIEW_URL || "http://127.0.0.1:4173");
 if (origin.protocol !== "http:" || origin.hostname !== "127.0.0.1") throw Error("Run only on the local build.");
 const folder = process.env.AURA_REVIEWED_STORY_PROJECT;
@@ -30,6 +31,7 @@ const branchOutput=process.env.AURA_PROJECT_BRANCH_EVIDENCE;
 const branchHashes=[];
 const diamondOutput=process.env.AURA_PROJECT_DIAMOND_EVIDENCE;
 const diamondHashes=[];
+const diamondCorrectionHashes=[];
 const revisionOutput=process.env.AURA_PROJECT_REVISION_EVIDENCE;
 const revisionHashes=[];
 const sha = value => createHash("sha256").update(value).digest("hex");
@@ -1190,6 +1192,8 @@ try {
           if(decisionOutput) await inspectObservationAuthoring(page,width,editor,true);
           if(branchOutput) await inspectObservationAuthoring(page,width,editor,false,true);
           if(diamondOutput) await inspectDiamondAuthoring(page,width,editor);
+          if(process.env.AURA_PROJECT_DIAMOND_CORRECTION_EVIDENCE)
+            diamondCorrectionHashes.push(await inspectDiamondCorrection(page,width,editor,source,studio));
           if (saved.surum===2) {
             for (const alteration of ["missing","unknown"]) {
               const stale=structuredClone(saved);
@@ -1278,6 +1282,10 @@ try {
   if(clueCorrectionOutput) {
     assert.equal(clueCorrectionHashes.length,2);
     assert.equal(clueCorrectionHashes[0],clueCorrectionHashes[1]);
+  }
+  if(process.env.AURA_PROJECT_DIAMOND_CORRECTION_EVIDENCE) {
+    assert.equal(diamondCorrectionHashes.length,2);
+    assert.equal(diamondCorrectionHashes[0],diamondCorrectionHashes[1]);
   }
   if(revisionOutput) {
     assert.equal(revisionHashes.length,2);

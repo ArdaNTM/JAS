@@ -25,6 +25,9 @@ import {
   type PassageReceipt, type PassageSide, type ProjectPassageDraft, type ProjectRouteDraft, type ProjectRouteReceipt,
 } from "../spatial/storyProjectPassage";
 
+import LocalStoryDiamondCorrection, { DiamondAlignment,PriorDiamondStop } from "./LocalStoryDiamondCorrection";
+import { retireChangedDiamondAnchors } from "../spatial/storyRoleDiamondProgress";
+import type { DiamondCorrection } from "../spatial/storyRoleDiamondCorrection";
 import LocalStoryClueProgress from "./LocalStoryClueProgress";
 import LocalStoryClueCorrection, { PriorCluePoint } from "./LocalStoryClueCorrection";
 import type { ClueCorrection } from "../spatial/storyRoleClueCorrection";
@@ -35,7 +38,7 @@ const sides = {exit:"Çıkış",arrival:"Varış"} as const;
 const { xMin,xMax,depthMin,depthMax }=PROJECT_PASSAGE_BOUNDS;
 
 export default function LocalStoryProjectPassage({proof,workspaceSha}:Props) {
-  const [mode,setMode]=useState<"correction"|"clue-correction"|"clues"|"passage"|"route"|"observations"|"decisions"|"branches"|"diamond"|null>(null);
+  const [mode,setMode]=useState<"correction"|"clue-correction"|"diamond-correction"|"clues"|"passage"|"route"|"observations"|"decisions"|"branches"|"diamond"|null>(null);
   return <section className="story-project-passage" aria-label="Paketler arası geçit taslağı">
     <h5>Paketler arası geçit</h5>
     <p>Asıl Godot teslim izi eşleşti. Tek geçit, sıralı rota veya seyri yerel gözlemlerle ilerleyen bir rota hazırlayabilirsin.</p>
@@ -47,6 +50,10 @@ export default function LocalStoryProjectPassage({proof,workspaceSha}:Props) {
       <button className="astral-pill" type="button" aria-expanded={mode==="clue-correction"}
         onClick={()=>setMode(mode==="clue-correction"?null:"clue-correction")}>
         {mode==="clue-correction"?"İpuçlu rota düzeltmesini kapat":"İpuçlu rota düzeltmesini aç"}
+      </button>
+      <button className="astral-pill" type="button" aria-expanded={mode==="diamond-correction"}
+        onClick={()=>setMode(mode==="diamond-correction"?null:"diamond-correction")}>
+        {mode==="diamond-correction"?"Ayrım düzeltmesini kapat":"Ayrım düzeltmesini aç"}
       </button>
       <button className="astral-pill" type="button" aria-expanded={mode==="clues"}
         onClick={()=>setMode(mode==="clues"?null:"clues")}>
@@ -82,6 +89,10 @@ export default function LocalStoryProjectPassage({proof,workspaceSha}:Props) {
     {mode==="clue-correction"&&<LocalStoryClueCorrection proof={proof} workspaceSha={workspaceSha}>
       {note=><RouteEditor key={note.digest} proof={proof} workspaceSha={workspaceSha} withObservations withClues correctionNote={note} />}
     </LocalStoryClueCorrection>}
+    {mode==="diamond-correction"&&<LocalStoryDiamondCorrection proof={proof} workspaceSha={workspaceSha}>
+      {note=><RouteEditor key={note.digest} proof={proof} workspaceSha={workspaceSha} withObservations withBranches
+        withDiamond correctionNote={note} />}
+    </LocalStoryDiamondCorrection>}
     {mode==="clues"&&<RouteEditor key={workspaceSha+"-ipuclari"} proof={proof} workspaceSha={workspaceSha} withObservations withClues />}
     {mode==="passage"&&<PassageEditor proof={proof} workspaceSha={workspaceSha} />}
     {mode==="route"&&<RouteEditor key="route" proof={proof} workspaceSha={workspaceSha} />}
@@ -437,8 +448,11 @@ function BranchReview({choice}:{choice:ProjectBranch}) {
 }
 
 function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=false,withBranches=false,withDiamond=false,withClues=false,correctionNote}:
-  Props&{withObservations?:boolean;withDecisions?:boolean;withBranches?:boolean;withDiamond?:boolean;withClues?:boolean;correctionNote?:ClueCorrection},
+  Props&{withObservations?:boolean;withDecisions?:boolean;withBranches?:boolean;withDiamond?:boolean;withClues?:boolean;correctionNote?:ClueCorrection|DiamondCorrection},
 ) {
+  const diamondNote=correctionNote&&"stops" in correctionNote?correctionNote:null;
+  const clueNote=correctionNote&&"clues" in correctionNote?correctionNote:null;
+  const [alignment,setAlignment]=useState(false);
   const emptyDraft=()=>{
     if(withDiamond)return emptyProjectDiamond();
     const base=emptyProjectRoute();
@@ -499,6 +513,7 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
     setObservationPermit(false);
     setDecisionPermit(false);
     setReviewedLegs(new Set());
+    setAlignment(false);
   }
   function moveHistory(direction:"back"|"forward") {
     const old=exactHistory.current;
@@ -515,19 +530,23 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
     invalidateReceipt();
     const before=exactHistory.current.current.content;
     const next=patch({...before.draft,portable});
-    setPortable(withClues?false:next.portable);
+    setPortable(withClues||diamondNote?false:next.portable);
+    if(diamondNote)setAlignment(false);
     if(correctionNote)setReviewedLegs(new Set());
     if(withObservations)setObservationPermit(false);
     if(withDecisions||withBranches)setDecisionPermit(false);
+    const retained=withBranches?pruneObservations(before.branches,proof,next):before.branches;
+    const anchors=diamondNote?retireChangedDiamondAnchors(retained,next):{branches:retained,retired:0};
     record(action,projectRouteContent(next,
       withObservations?pruneObservations(before.observations,proof,next):before.observations,
-      withDecisions?pruneObservations(before.decisions,proof,next):before.decisions,
-      withBranches?pruneObservations(before.branches,proof,next):before.branches));
+      withDecisions?pruneObservations(before.decisions,proof,next):before.decisions,anchors.branches));
+    if(anchors.retired)setHistoryNotice(`${anchors.retired} önceki ortak dayanak kaldırıldı; yeni dayanağı ayrı seç.`);
   }
   function updateObservations(room:ObservationRoom,change:(old:readonly ObservationDraft[])=>readonly ObservationDraft[]) {
     invalidateReceipt();
     setObservationPermit(false);
-    if(withClues)setPortable(false);
+    if(withClues||diamondNote)setPortable(false);
+    if(diamondNote)setAlignment(false);
     if(withDecisions||withBranches)setDecisionPermit(false);
     const before=exactHistory.current.current.content;
     record("Mekân gözlemi değişikliği",{...before,observations:{...before.observations,
@@ -542,6 +561,7 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
   }
   function updateBranch(room:ObservationRoom,field:keyof BranchDraft,value:string) {
     invalidateReceipt();
+    if(diamondNote){setAlignment(false);setPortable(false);setObservationPermit(false);}
     setDecisionPermit(false);
     const before=exactHistory.current.current.content;
     const prior=before.branches[room.key]??blankBranch();
@@ -587,6 +607,7 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
     setError("");
     setAccepted(null);
     try {
+      if(diamondNote&&!alignment)throw Error("İki yeni karar dalını ve birleşimini karşılaştırdığını işaretle.");
       if(correctionNote&&draft.edges.length!==reviewedLegs.size)throw Error("Her yeni geçidi öncekiyle karşılaştırıp ayrı işaretle.");
       const sealed=withClues?await makeClueRouteReceipt(inspectProjectClueRoute(proof,workspaceSha,draft,
         Object.fromEntries(Object.entries(groups).flatMap(([key,rows])=>rows[0]?[[key,rows[0]]]:[])),observationPermit)):
@@ -631,7 +652,11 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
         taslağın yerini alır. Oyunun ortasındaki kayıt veya önceden verilen izinler yüklenmez.</p>
       {importNotice&&<p role="status">{importNotice}</p>}
     </div>
-    {correctionNote&&<LocalStoryClueProgress reference={correctionNote} proof={proof} draft={draft} groups={groups}
+    {diamondNote&&<LocalStoryClueProgress reference={diamondNote} proof={proof} draft={draft} groups={groups} branches={branches}
+      epoch={()=>revision.current} revoke={()=>{invalidateReceipt();revokeAll();}}
+      restore={opened=>record("Yarım ayrımı açma",projectRouteContent(opened.draft,opened.observations,
+        undefined,"branches" in opened?opened.branches:undefined))} />}
+    {clueNote&&<LocalStoryClueProgress reference={clueNote} proof={proof} draft={draft} groups={groups}
       epoch={()=>revision.current} revoke={()=>{invalidateReceipt();revokeAll();}}
       restore={opened=>record("Yarım ipuçlu rotayı açma",projectRouteContent(opened.draft,opened.observations))} />}
     {withObservations&&!withClues&&<p>Bu ekran 3B oyunu çalıştırmaz. Yerel Godot rotasında ilk mekândan sona kadar
@@ -672,7 +697,7 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
               [edge.exit,edge.arrival].some(side=>integerWithin(side.x,xMin,xMax)===undefined||
                 integerWithin(side.depth,depthMin,depthMax)===undefined)}
             onChange={event=>{
-              invalidateReceipt();setPortable(false);setObservationPermit(false);
+              invalidateReceipt();setPortable(false);setObservationPermit(false);setDecisionPermit(false);
               const next=new Set(reviewedLegs);if(event.currentTarget.checked)next.add(index);else next.delete(index);
               setReviewedLegs(next);
             }} /> {index+1}. yeni geçidi öncekiyle karşılaştırdım
@@ -711,11 +736,12 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
       {!rooms.length&&<p>{withDiamond?"Gözlemler için önce ayrımı, iki dalı ve birleşimi tam olarak eşleştir."
         :"Gözlemler için önce birbirini izleyen tam mekân dilimlerini seç."}</p>}
       {rooms.map((room,i)=><section key={room.key}>
-        {correctionNote&&<section aria-label={`${i+1}. önceki ipucu`}>
+        {diamondNote&&<PriorDiamondStop old={diamondNote.stops[i]} site={room} index={i} />}
+        {clueNote&&<section aria-label={`${i+1}. önceki ipucu`}>
           <h6>Önceki ipucu · Salt okunur</h6>
-          <PriorCluePoint old={correctionNote.clues[i]} site={room.side} />
-          <p>{correctionNote.clues[i].metin}</p>
-          {correctionNote.clues[i].karakter&&<p>Önceki kişi: <code>{correctionNote.clues[i].karakter}</code></p>}
+          <PriorCluePoint old={clueNote.clues[i]} site={room.side} />
+          <p>{clueNote.clues[i].metin}</p>
+          {clueNote.clues[i].karakter&&<p>Önceki kişi: <code>{clueNote.clues[i].karakter}</code></p>}
         </section>}
         <ObservationFields oneClue={withClues} proof={proof} room={room} stage={i+1} player={draft.actor}
           rows={groups[room.key]??[blankObservation()]} update={change=>updateObservations(room,change)} />
@@ -732,6 +758,9 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
         }} /> {withClues?"Yeni ipuçlarının yalnız bu dilimlere, gösterilen sırayla eklenmesine izin ver":"Bu gözlemlerin yalnız onaylı dilimlere, gösterilen sırayla eklenmesine izin ver"}
       </label>
     </>}
+    {diamondNote&&<DiamondAlignment note={diamondNote} draft={draft} rooms={rooms}
+      choices={rooms[0]?branches[rooms[0].key]:undefined} confirmed={alignment}
+      change={next=>{invalidateReceipt();setAlignment(next);setPortable(false);setObservationPermit(false);setDecisionPermit(false);}} />}
     {withDecisions&&<label className="story-passage-permit">
       <input type="checkbox" checked={decisionPermit} disabled={!rooms.length} onChange={event=>{
         invalidateReceipt();
