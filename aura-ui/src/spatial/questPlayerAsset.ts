@@ -1,6 +1,6 @@
 import { decodeBoundedLocalStoryObject } from "./storyCostumeDraft";
 import { matchesGlbStoryBinding, STORY_ASSET_LIMIT, STORY_MANIFEST_LIMIT, type StoryAsset } from "./localStoryPackage";
-import { findQuestPlayer, readQuestStory } from "./storyQuestRoute";
+import { findQuestPlayer, inspectQuestRoute, readQuestRoute, readQuestStory, type QuestReceipt } from "./storyQuestRoute";
 
 export const QUEST_PLAYER_MODEL_LIMIT = STORY_ASSET_LIMIT;
 export const QUEST_PLAYER_MANIFEST_LIMIT = STORY_MANIFEST_LIMIT;
@@ -12,6 +12,7 @@ export type QuestPlayerProof = Readonly<{
   actor: string;
   home: string;
   asset: StoryAsset;
+  matchedRoute?: string;
 }>;
 export type QuestPlayerInspection = Readonly<{
   name: string;
@@ -39,9 +40,10 @@ async function sha256(bytes: ArrayBuffer) {
 
 /** Link just the approved player's asset, without opening other package files. */
 export async function readQuestPlayerProof(
-  manifest: ArrayBuffer, source: ArrayBuffer, actorId: string, signal: AbortSignal,
+  manifest: ArrayBuffer, source: ArrayBuffer, actorId: string, signal: AbortSignal, receipt?: QuestReceipt,
 ): Promise<QuestPlayerProof> {
-  const actor = findQuestPlayer(readQuestStory(source).rooms, actorId);
+  const story = readQuestStory(source);
+  const actor = findQuestPlayer(story.rooms, actorId);
   if (!actor) throw Error("Oyuncu seçilen öyküde bulunamadı.");
   const root = decodeBoundedLocalStoryObject(manifest, QUEST_PLAYER_MANIFEST_LIMIT);
   if (root.mode !== "parametric-game-blockout" || root.organic_generation !== false || root.external_upload !== false) {
@@ -51,6 +53,21 @@ export async function readQuestPlayerProof(
   const sourceHash = await sha256(source);
   signal.throwIfAborted();
   if (root.brief_sha256 !== sourceHash) throw Error("Paket bildirimi seçilen öykü dosyasının iziyle eşleşmiyor.");
+  if (receipt) {
+    const route = root.local_quest_route;
+    const rejected = () => Error("Paket bildirimi incelenen rehber konuşması ve rota iziyle eşleşmiyor.");
+    if (!route || typeof route !== "object" || Array.isArray(route)) throw rejected();
+    const meta = route as Row;
+    if (Object.keys(meta).length !== 2 || !Object.hasOwn(meta, "plan") || meta.sha256 !== receipt.routeHash
+      || receipt.storyHash !== sourceHash || !SHA.test(receipt.routeHash)) throw rejected();
+    // A package can copy a SHA into the manifest without carrying that
+    // dialogue. Compare its validated, normalized plan as well.
+    try {
+      const expected = readQuestRoute(receipt.bytes.buffer, story);
+      const packed = inspectQuestRoute(meta.plan, story);
+      if (expected.surum !== 3 || expected.oyuncu !== actor.id || JSON.stringify(packed) !== JSON.stringify(expected)) throw rejected();
+    } catch { throw rejected(); }
+  }
   const actors = list(root.characters, 10).map(row);
   const hits = actors.filter(item => item.id === actor.id);
   if (hits.length !== 1 || hits[0].location !== actor.homeId) {
@@ -63,7 +80,7 @@ export async function readQuestPlayerProof(
     throw Error("Paket bildirimindeki oyuncu GLB kaydı geçersiz.");
   }
   return {
-    sourceHash, actor: actor.id, home: actor.homeId,
+    sourceHash, actor: actor.id, home: actor.homeId, ...(receipt ? { matchedRoute: receipt.routeHash } : {}),
     asset: { name: expected, kind: "glb", bytes: record.bytes, sha256: record.sha256,
       binding: { type: "character", id: actor.id, location: actor.homeId } },
   };

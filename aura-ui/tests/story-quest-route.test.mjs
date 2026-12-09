@@ -111,3 +111,91 @@ test("quest order, known story membership and clue progression survive independe
   assert.equal(turn(current, "next", 1), api.CLOSED_QUEST_PREVIEW);
   assert.equal((await api.makeQuestReceipt(original, source)).routeHash, receipt.routeHash, "preview never writes route state");
 });
+
+test("authored guide choices bind exact source, never leak a clue from the wrong answer and preserve legacy bytes", async t => {
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: "custom" });
+  t.after(() => server.close());
+  const api = await server.ssrLoadModule("/src/spatial/storyQuestRoute.ts");
+  const source = new Uint8Array(await readFile(fixture)).buffer;
+  const story = api.readQuestStory(source);
+  const old = {
+    surum: 2, ad: "Yönünü bul", oyuncu: "jale", adimlar: [
+      { mekan: "avlu", hedef: "Duru’ya uğra.", ipucu: "Açık mavi işarete bak.", karakter: "duru" },
+      { mekan: "atolye", hedef: "Notu teslim et.", ipucu: "Zarfı kapat.", karakter: null },
+    ],
+  };
+  const draft = { soru: "  Hangi işaret eksik?  ", secenekler: [" Yeşil ", " Mavi "], dogru: 1, yanit: "  Kaydı masaya bırak. " };
+  const accepted = { soru: "Hangi işaret eksik?", secenekler: ["Yeşil", "Mavi"], dogru: 1, yanit: "Kaydı masaya bırak." };
+  const v3 = api.updateQuestStep(old, 0, { sohbet: draft });
+  const expected = { ...old, surum: 3, adimlar: [{ ...old.adimlar[0], sohbet: accepted }, { ...old.adimlar[1], sohbet: null }] };
+  assert.deepEqual(api.readQuestRoute(file(v3), story), expected);
+  const first = await api.makeQuestReceipt(v3, source);
+  assert.equal(first.routeHash, sha(first.bytes));
+  assert.equal(first.storyHash, sha(source));
+  assert.equal(new TextDecoder().decode(first.bytes), JSON.stringify(expected, null, 2) + "\n");
+  const alternateSource = new TextEncoder().encode(new TextDecoder().decode(source) + " ").buffer;
+  const second = await api.makeQuestReceipt(v3, alternateSource);
+  assert.equal(second.routeHash, first.routeHash);
+  assert.notEqual(second.storyHash, first.storyHash);
+  assert.notEqual((await api.makeQuestReceipt(api.updateQuestStep(v3, 0, { sohbet: { ...accepted, dogru: 0 } }), source)).routeHash, first.routeHash);
+  assert.deepEqual(api.chooseQuestPlayer(v3, story, "ipek").adimlar, v3.adimlar);
+  assert.throws(() => api.chooseQuestPlayer(v3, story, null), /önce rehber konuşmalarını kaldır/);
+  assert.throws(() => api.chooseQuestPlayer(v3, story, "duru"), /aynı rotada rehber/);
+
+  const strip = api.updateQuestStep(v3, 0, { sohbet: null });
+  assert.deepEqual(strip, old);
+  assert.deepEqual(await api.makeQuestReceipt(strip, source), await api.makeQuestReceipt(old, source));
+  assert.equal(api.updateQuestStep(v3, 0, { karakter: null }).surum, 2);
+  assert.equal(api.updateQuestStep(v3, 0, { karakter: "other" }).adimlar[0].sohbet, undefined);
+  const reverse = api.moveQuestStep(v3, 0, 1);
+  assert.equal(reverse.adimlar[1].sohbet, draft);
+  const extended = api.amendQuestSteps(v3, [...v3.adimlar, api.emptyQuestStep("cati")]);
+  assert.equal(extended.adimlar[2].sohbet, null);
+  const imported = api.inspectQuestRoute(expected, story);
+  assert.deepEqual(api.amendQuestSteps(imported, imported.adimlar.slice(1)), { ...old, adimlar: old.adimlar.slice(1) });
+  assert.deepEqual(api.amendQuestSteps(old, [{ ...old.adimlar[0], karakter: null, sohbet: draft }, old.adimlar[1]]),
+    { ...old, adimlar: [{ ...old.adimlar[0], karakter: null }, old.adimlar[1]] });
+
+  const withDialogue = sohbet => ({ ...expected, adimlar: [{ ...expected.adimlar[0], sohbet }, expected.adimlar[1]] });
+  for (const [invalid, detail] of [
+    [withDialogue({ ...accepted, soru: "" }), /sorusu/],
+    [withDialogue({ ...accepted, soru: "A".repeat(141) }), /sorusu/],
+    [withDialogue({ ...accepted, yanit: "a\u202Eb" }), /rehber yanıtı/],
+    [withDialogue({ ...accepted, secenekler: ["çok uzun".repeat(30), "Mavi"] }), /birinci cevap/],
+    [withDialogue({ ...accepted, secenekler: ["Yok"] }), /iki cevap seçeneği ekle/],
+    [withDialogue({ ...accepted, secenekler: ["Mavi", "  MAVİ "] }), /farklı/],
+    [withDialogue({ ...accepted, secenekler: ["ışık", "IŞIK"] }), /farklı/],
+    [withDialogue({ ...accepted, secenekler: ["Yeşil", "Yes\u0327il"] }), /farklı/],
+    [withDialogue({ ...accepted, dogru: true }), /doğru cevabı seç/],
+    [withDialogue({ ...accepted, dogru: "1" }), /doğru cevabı seç/],
+    [withDialogue({ ...accepted, dogru: 2 }), /doğru cevabı seç/],
+    [withDialogue({ ...accepted, betik: "next()" }), /eksik alan/],
+    [withDialogue(null), /en az bir rehber/],
+    [{ ...expected, surum: 2 }, /eksik alan/],
+    [{ ...expected, adimlar: [{ ...expected.adimlar[0], karakter: null }, expected.adimlar[1]] }, /rehber seç/],
+    [{ ...expected, adimlar: [expected.adimlar[0], old.adimlar[1]] }, /eksik alan/],
+  ]) assert.throws(() => api.readQuestRoute(file(invalid), story), detail);
+  const injected = JSON.stringify(expected).replace('"dogru":1','"dogru":1,"d\\u006fgru":0');
+  assert.throws(() => api.readQuestRoute(file(injected), story), /yinelenen/);
+  assert.equal(api.readQuestRoute(file(withDialogue({ ...accepted, secenekler: ["  Sıcak ", "Sicat"] })), story).adimlar[0].sohbet.secenekler[0], "Sıcak");
+
+  const turn = (state, event) => api.questDialoguePreview(state, event, expected);
+  assert.equal(turn(api.CLOSED_QUEST_PREVIEW, "answer-second"), api.CLOSED_QUEST_PREVIEW);
+  const start = turn(api.CLOSED_QUEST_PREVIEW, "open");
+  assert.equal(turn(start, "next"), start);
+  assert.equal(turn(start, "clue"), start);
+  const wrong = turn(start, "answer-first");
+  assert.deepEqual(wrong, { phase: "retry", index: 0 });
+  assert.equal(turn(wrong, "next"), wrong);
+  assert.equal(turn(wrong, "clue"), wrong);
+  const right = turn(wrong, "answer-second");
+  assert.deepEqual(right, { phase: "clue", index: 0 });
+  assert.equal(turn(right, "answer-first"), right);
+  const secondStop = turn(right, "next");
+  assert.deepEqual(secondStop, { phase: "inspect", index: 1 });
+  assert.equal(turn(secondStop, "answer-second"), secondStop);
+  assert.deepEqual(turn(turn(secondStop, "clue"), "next"), { phase: "done", index: 1 });
+  assert.equal(turn(wrong, "close"), api.CLOSED_QUEST_PREVIEW);
+  assert.deepEqual(turn(right, "open"), start);
+  assert.equal((await api.makeQuestReceipt(expected, source)).routeHash, first.routeHash);
+});

@@ -424,12 +424,12 @@ def main(argv):
             parser.error("--duvar-rafi-plani ve --duvar-rafi-onayi birlikte gerekli.")
         from story_wall_rack_plan import read_rack
         wall_rack,_,wall_rack_sha=read_rack(cfg.duvar_rafi_plani,plan["locations"],approved_sha=cfg.duvar_rafi_onayi)
-    route=route_sha=None
+    route=route_raw=route_sha=None
     if cfg.gorev_rotasi_plani or cfg.gorev_rotasi_onayi is not None:
         if not (cfg.gorev_rotasi_plani and cfg.gorev_rotasi_onayi):
             parser.error("--gorev-rotasi-plani ve --gorev-rotasi-onayi birlikte gerekli.")
         from story_quest_route_plan import read_route
-        route,_,route_sha=read_route(cfg.gorev_rotasi_plani,plan["locations"],plan["characters"],
+        route,route_raw,route_sha=read_route(cfg.gorev_rotasi_plani,plan["locations"],plan["characters"],
                                      approved_sha=cfg.gorev_rotasi_onayi)
     root = cfg.output.resolve()
     root.mkdir(exist_ok=False)
@@ -438,9 +438,14 @@ def main(argv):
         "mode": "parametric-game-blockout", "organic_generation": False, "external_upload": False,
         "characters": [], "locations": [],
     }
-    from story_quest_route_plan import route_record
+    from story_quest_route_plan import V3_APPROVED_SOURCE,route_record
     steps={step["mekan"]:(i,step) for i,step in enumerate(route["adimlar"])} if route else {}
-    if route:manifest["local_quest_route"]=route_record(route,route_sha)
+    if route:
+        manifest["local_quest_route"]=route_record(route,route_sha)
+        if route["surum"]==3:
+            # Keep the exact approved input, not a reconstruction of its JSON.
+            with (root/V3_APPROVED_SOURCE).open("xb") as writer:
+                writer.write(route_raw)
     from story_staging_plan import montage_record, staged_rooms
     staged_by_room={item["mekan"]:(order,item) for order,item in enumerate(staged_rooms(staging))}
     if montage:=montage_record(staging,staging_sha):manifest["local_staging_montage"]=montage

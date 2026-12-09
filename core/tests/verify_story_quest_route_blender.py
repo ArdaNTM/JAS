@@ -43,6 +43,7 @@ def verify(folder):
             assert (marker.matrix_world.translation-expected).length<.000003
             assert marker.parent["aura_location_id"]==row["id"]
             assert marker.get("aura_route_player")==avatar
+            assert marker.get("aura_route_dialogue")== (True if step.get("sohbet") is not None else None)
             if step["karakter"]:
                 actor=next(o for o in scene.objects if o.get("aura_character_id")==step["karakter"])
                 # Ordinary rooted poses keep the clue near the selected actor,

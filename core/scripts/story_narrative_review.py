@@ -330,9 +330,16 @@ def bake(plan_file, expected, output, executable, *, detailed_environments=False
     expected_wall={wall_rack["mekan"]:{"sha256":wall_rack_sha,"plan":wall_rack}} if wall_rack else {}
     if found_wall!=expected_wall:
         raise ValueError("Üretilen duvar rafı onaylı oda ve kaynak iziyle eşleşmiyor.")
-    from story_quest_route_plan import route_record
+    from story_quest_route_plan import V3_APPROVED_SOURCE,read_route,route_record
     if manifest.get("local_quest_route")!=route_record(route,route_sha):
         raise ValueError("Üretilen görev rotası onaylı oda sırasıyla veya kaynak iziyle eşleşmiyor.")
+    if route is not None and route["surum"]==3:
+        file=target/V3_APPROVED_SOURCE
+        if file.is_symlink():
+            raise ValueError("Paketin onaylı konuşma kaynağı normal bir dosya olmalı.")
+        checked_route,checked_raw,_=read_route(file,review["locations"],review["characters"],approved_sha=route_sha)
+        if checked_route!=route or checked_raw!=route_raw:
+            raise ValueError("Paketin konuşma kaynağı onaylı dosyayla eşleşmiyor.")
     if portrait is not None:
         approved={item["karakter"]:{"sha256":portrait_sha,"plan":item} for item in portrait["portreler"]}
         actual={row["id"]:row["local_portrait_plan"] for row in manifest["characters"] if "local_portrait_plan" in row}

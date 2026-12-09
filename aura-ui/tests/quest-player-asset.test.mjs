@@ -103,3 +103,45 @@ test("quest player audit links the exact original story and GLB; only real bound
     arrayBuffer: async () => { cut.abort(); return rawModel; },
   }), cut.signal), { name: "AbortError" });
 });
+
+test("package manifest needs the reviewed V3 conversation as well as a matching declared route hash", async t => {
+  const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: "custom" });
+  t.after(() => server.close());
+  const api = await server.ssrLoadModule("/src/spatial/questPlayerAsset.ts");
+  const routeApi = await server.ssrLoadModule("/src/spatial/storyQuestRoute.ts");
+  const story = new Uint8Array(await readFile(fixture)).buffer;
+  const plan = {
+    surum: 3, ad: "İlk kapı", oyuncu: "jale", adimlar: [
+      { mekan: "avlu", hedef: "Duru’ya uğra.", ipucu: "Mavi halkayı bul.", karakter: "duru",
+        sohbet: { soru: "Hangisi eksik?", secenekler: ["Kırmızı", "Mavi"], dogru: 1, yanit: "İşaret burada." } },
+      { mekan: "atolye", hedef: "Notu teslim et.", ipucu: "Zarfı kapat.", karakter: null, sohbet: null },
+    ],
+  };
+  const receipt = await routeApi.makeQuestReceipt(plan, story);
+  const localModel = glb(smallAsset());
+  const meta = {
+    mode: "parametric-game-blockout", organic_generation: false, external_upload: false, brief_sha256: sha(story),
+    characters: [{ id: "jale", location: "avlu", files: {
+      glb: { file: "karakter-jale.glb", bytes: localModel.byteLength, sha256: sha(localModel) },
+    } }],
+  };
+  const add = (record = { sha256: receipt.routeHash, plan }) => bytes({ ...meta, local_quest_route: record });
+  const a = await api.readQuestPlayerProof(add(), story, "jale", live(), receipt);
+  assert.equal(a.matchedRoute, receipt.routeHash);
+  assert.equal((await api.readQuestPlayerProof(add(), story, "jale", live())).matchedRoute, undefined);
+  const pattern = /konuşması ve rota iziyle eşleşmiyor/;
+  await assert.rejects(api.readQuestPlayerProof(bytes(meta), story, "jale", live(), receipt), pattern);
+  await assert.rejects(api.readQuestPlayerProof(add(null), story, "jale", live(), receipt), pattern);
+  await assert.rejects(api.readQuestPlayerProof(add({ plan, sha256: receipt.routeHash, extra: true }), story, "jale", live(), receipt), pattern);
+  await assert.rejects(api.readQuestPlayerProof(add({ plan, sha256: "0".repeat(64) }), story, "jale", live(), receipt), pattern);
+  const first = plan.adimlar[0];
+  const edit = { ...plan, adimlar: [{ ...first, sohbet: { ...first.sohbet, dogru: 0 } }, plan.adimlar[1]] };
+  await assert.rejects(api.readQuestPlayerProof(add({ plan: edit, sha256: receipt.routeHash }), story, "jale", live(), receipt), pattern);
+  await assert.rejects(api.readQuestPlayerProof(add({ plan: { ...plan, oyuncu: "duru" }, sha256: receipt.routeHash }), story, "jale", live(), receipt), pattern);
+  const previous = { ...plan, surum: 2, adimlar: plan.adimlar.map(({ sohbet, ...step }) => step) };
+  await assert.rejects(api.readQuestPlayerProof(add({ plan: previous, sha256: receipt.routeHash }), story, "jale", live(), receipt), pattern);
+  await assert.rejects(api.readQuestPlayerProof(add(), story, "jale", live(), { ...receipt, storyHash: "a".repeat(64) }), pattern);
+  const abort = new AbortController();
+  abort.abort();
+  await assert.rejects(api.readQuestPlayerProof(add(), story, "jale", abort.signal, receipt), /abort/i);
+});
