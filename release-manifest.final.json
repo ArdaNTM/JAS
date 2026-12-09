@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T20:23:56.549141+00:00",
-  "git_commit": "ff97ef9f7a54bd093d09302fc78a803bb31579b5",
+  "generated_at": "2026-12-09T20:45:54.414249+00:00",
+  "git_commit": "6eab44cc0b96bc85ba7f9507d34ddde75f6efefe",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:0427086cc2039f1b1d68d512cd51a674f6d2e4dce1fceb47e53062d4883c0313",
-  "file_count": 1156,
+  "release_digest": "sha256:b5903ea10b1b52b9086932d9f76e42d971b0603e32187cbf4848d43f807622ad",
+  "file_count": 1167,
   "files": [
     {
       "path": ".gitattributes",
@@ -105,12 +105,16 @@
       "sha256": "859b9cb46b574fa267009ab87035088ee30f6823896fa64e881d1bc2d86b4e73"
     },
     {
+      "path": "aura-ui/scripts/verify-story-ledger-decor.mjs",
+      "sha256": "00a289e31825fc47a845e633a258a6e83673f3ce8b74c734c4d796f27e38785c"
+    },
+    {
       "path": "aura-ui/scripts/verify-story-portrait-roster.mjs",
       "sha256": "2959736c7f972d3ff276d38aa49084f6fbb7c6c048c40abd3e0192047bf77ff7"
     },
     {
       "path": "aura-ui/scripts/verify-story-project-packages.mjs",
-      "sha256": "42fa4e1bf6fe6a858fbea231d87aad71b420f67ef2e5efd64ee15a97ee1eecd2"
+      "sha256": "db97106c51a7f12f59d7ab51eda04561605c361239e0ab090f1707d4e0832d65"
     },
     {
       "path": "aura-ui/scripts/verify-story-role-proposal.mjs",
@@ -857,6 +861,10 @@
       "sha256": "9e4ccfa36b31f9befe3384fda1e90cab5d79058e1bea3bd7dee64dba56fce9ed"
     },
     {
+      "path": "aura-ui/src/components/LocalStoryLedgerDecor.tsx",
+      "sha256": "472bac0c86409ce920bd45247a5d0aa5e182bba00c616166646b7444a2bc7002"
+    },
+    {
       "path": "aura-ui/src/components/localStoryLevelAuthoring.css",
       "sha256": "83fff49e934265807a37530f4e67f5ed6784ba179474f30c7d7229d351113863"
     },
@@ -994,7 +1002,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryProjectPassage.tsx",
-      "sha256": "9b87cd7d28bf05f406f5ad17d17156fb540d9fa9978258c622a9b76c8462a283"
+      "sha256": "9f5a38220794e3f632b69e94213f5747e592bcc53c5e98d63e029ca8a87a8761"
     },
     {
       "path": "aura-ui/src/components/LocalStoryProjectReview.tsx",
@@ -1781,6 +1789,10 @@
       "sha256": "4789a9876b4052137b7560d689f6d85f3281f21b9417ef5fea21feb5b1e61f53"
     },
     {
+      "path": "aura-ui/src/spatial/storyProjectLedgerDecor.ts",
+      "sha256": "70996cb54a0d1f83c4f4ad32f1145795607696fba30a5a402d198116ad8dd406"
+    },
+    {
       "path": "aura-ui/src/spatial/storyProjectPackages.ts",
       "sha256": "300a701dd76c1adc3aebf72fa3135992873a0afb412a469417fafb077b344475"
     },
@@ -2093,6 +2105,10 @@
       "sha256": "61aabef6e79b896e18c58634c4efa86fa53a9dd1edf153dc8f73dd08fa44160b"
     },
     {
+      "path": "aura-ui/tests/story-ledger-decor.test.mjs",
+      "sha256": "f918e2b2cdf6362f3af710733dab267648c134314d1d41e18e80e55635db717c"
+    },
+    {
       "path": "aura-ui/tests/story-role-clue-correction.test.mjs",
       "sha256": "d14353b1ef6cadc2919fae253f4c2152c5a7fcf5d41129fb4bf7f6097a145262"
     },
@@ -2266,7 +2282,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "7bf0bb04be289aa6cbba8dc7e75b46d234299c758a4abea71eb6d11fe11316de"
+      "sha256": "f581eaeb4c7117ad696ba796a7bf9751ff43b27b2ed5dcf4a8253d792c2ad311"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2533,6 +2549,18 @@
       "sha256": "6ba272cf718f9ad5f5ae7c9f4fcc49ee1f640b45234fb9ab5cf7375028455095"
     },
     {
+      "path": "core/scripts/story_observation_installation.py",
+      "sha256": "0a0639c07b3185dd679b35533c8a18bc1a62c744cd44df693b3e437d89623be2"
+    },
+    {
+      "path": "core/scripts/story_observation_installation_blender.py",
+      "sha256": "bec37468ac75eb5a08d55bc7249ce908bfd86bbab23b46fa99e8cbeae85713a2"
+    },
+    {
+      "path": "core/scripts/story_observation_installation_import.gd",
+      "sha256": "fb54f2736346aae770e034b8364820504cdfc57b5ca169b912bc1bb7bc5ee9b1"
+    },
+    {
       "path": "core/scripts/story_portrait_options.py",
       "sha256": "914a63d548affd6ce06664d111bbbf458b16083ca863cb9dff11b85c23ed16d6"
     },
@@ -2666,7 +2694,7 @@
     },
     {
       "path": "core/scripts/story_project_connector.py",
-      "sha256": "f9253f2dd7c723b4a0366f414844ec6229edcd62d21d56d1fb6516087601fb8d"
+      "sha256": "07afd0fd6904f89fe08097631a67bb310ce390a74906791c46a01f2852f299c5"
     },
     {
       "path": "core/scripts/story_project_connector_godot/project.godot",
@@ -2674,7 +2702,7 @@
     },
     {
       "path": "core/scripts/story_project_connector_godot/review.gd",
-      "sha256": "0d74f9335a701411062642b438bdce1649b541b83e6828a8908845a66006c4a4"
+      "sha256": "e51602a6f036d6695dad81bccf66005b47cc42de57b2a10b1adbb8d1877d8659"
     },
     {
       "path": "core/scripts/story_project_connector_godot/review.tscn",
@@ -2682,7 +2710,7 @@
     },
     {
       "path": "core/scripts/story_project_connector_godot/verify.gd",
-      "sha256": "6eb3cd59ed55db455e9d315803919e68e2ea6c57fbc061b62f911613ad222081"
+      "sha256": "07f1e3e9d74bec058cc3be1d1bbd6de61f09c030250db394f56081e84b8d6279"
     },
     {
       "path": "core/scripts/story_project_godot.py",
@@ -4449,6 +4477,10 @@
       "sha256": "def485f9d5ef3dcacdfb622ab8632441d3e42ca4806d7de529c01fe39989ae3d"
     },
     {
+      "path": "core/tests/test_story_observation_installation.py",
+      "sha256": "a951c0783b8097bd84cdc4a5533684cdf98918101cd7037c1253d43fd4f26271"
+    },
+    {
       "path": "core/tests/test_story_portrait_roster_review.py",
       "sha256": "7c97a94d20816db06af08ab71685c20eb601e7313d59869dc0cff071ac42f8de"
     },
@@ -4471,6 +4503,18 @@
     {
       "path": "core/tests/test_voice_transcription_api.py",
       "sha256": "606f157eaf95bf71b9fe5a13c664790fd1b34173223a198fc4b4e24a14fccf38"
+    },
+    {
+      "path": "core/tests/verify_story_observation_installation.py",
+      "sha256": "9c1e1a7c565188e34ddafd79856d7f578e9ec375ed7b4a27ddb7ef255ac3da33"
+    },
+    {
+      "path": "core/tests/verify_story_observation_installation_blender.py",
+      "sha256": "b91f449962daf1831cc9bd7e14815dd3b6fb28efcf3962a48e62cc0564e49469"
+    },
+    {
+      "path": "core/tests/verify_story_observation_installation_godot.gd",
+      "sha256": "a2b514ffa1c012551166551acd310dec8ef4cc9274937f2cbf67fbb559503953"
     },
     {
       "path": "core/tests/verify_story_project_chain.py",
