@@ -4,6 +4,26 @@ import LiveVoiceDiagnostics from "./components/LiveVoiceDiagnostics";
 import LocalTtsBenchmark from "./components/LocalTtsBenchmark";
 import type { useFullDuplexAura } from "./voice/useFullDuplexAura";
 import type { ConversationReplyTiming } from "./voice/conversationReplyTiming";
+import { acousticTimingReceipt, downloadAcousticTimingReceipt } from "./voice/acousticTimingReceipt";
+
+function AcousticTimingReceiptButton({ timing }: { timing: ConversationReplyTiming }) {
+  const [failedTiming, setFailedTiming] = useState<ConversationReplyTiming | null>(null);
+  const receipt = acousticTimingReceipt(timing);
+  if (!receipt) return null;
+  return <div className="mt-2">
+    <button type="button" className="astral-pill" onClick={() => {
+      try {
+        downloadAcousticTimingReceipt(receipt);
+        setFailedTiming(null);
+      } catch {
+        setFailedTiming(timing);
+      }
+    }}>Yerel ses ölçümünü indir</button>
+    <p>Dosyada yalnızca süreler bulunur. Ses, konuşma metni ve oturum kimliği bulunmaz.</p>
+    {failedTiming === timing && <p role="status">Yerel ses ölçümü indirilemedi.</p>}
+  </div>;
+}
+
 
 type FullDuplexController = ReturnType<typeof useFullDuplexAura>;
 
@@ -179,6 +199,20 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
               {replyTiming.acoustic.transcriptToBrowserScheduleMs !== null && <>
                 <dt>Tanınan metinden ilk sesin tarayıcıya verilmesine</dt><dd>{Math.round(replyTiming.acoustic.transcriptToBrowserScheduleMs)} ms</dd>
               </>}
+              {replyTiming.acoustic.qualifiedFirstPlayback && <>
+                <dt>İlk ses isteğinden ilk ses paketinin tarayıcıya gelişine</dt>
+                <dd>{Math.round(replyTiming.acoustic.qualifiedFirstPlayback.requestToEventMs)} ms</dd>
+                <dt>İlk ses paketinden tarayıcının oynatmayı kabul etmesine</dt>
+                <dd>{Math.round(replyTiming.acoustic.qualifiedFirstPlayback.eventToScheduleMs)} ms</dd>
+                {replyTiming.acoustic.qualifiedFirstPlayback.signalOffsetMs !== undefined && <>
+                  <dt>İlk ses dosyasındaki belirgin sinyalin başlangıcı (yaklaşık)</dt>
+                  <dd>{Math.round(replyTiming.acoustic.qualifiedFirstPlayback.signalOffsetMs)} ms</dd>
+                </>}
+                {replyTiming.acoustic.qualifiedFirstPlayback.plannedLeadMs !== undefined && <>
+                  <dt>İlk planlanan ses başlangıcına kalan süre (ses saati)</dt>
+                  <dd>{Math.round(replyTiming.acoustic.qualifiedFirstPlayback.plannedLeadMs)} ms</dd>
+                </>}
+              </>}
               {replyTiming.acoustic.estimatedTailToScheduleMs !== null && <>
                 <dt>{replyTiming.acoustic.workletDeliveryMs === undefined
                   ? "Son sesli bloktan oynatma sırasına (ses paketi aktarımı hariç)"
@@ -196,6 +230,8 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
               <dt>İlk seslendirme isteği ile yerel sunucu yanıtı arası</dt><dd>{Math.round(replyTiming.firstSpeechResponseMs - replyTiming.firstSpeechDispatchMs)} ms</dd>
             </>}
           </dl>
+          {replyTiming.acoustic?.qualifiedFirstPlayback && <p>İlk ses paketi ayrımı, yerel sunucu ses isteğini doğrulayıp yanıtın parçaları tarayıcıda doğal olarak sona erdiğinde gösterilir.</p>}
+          <AcousticTimingReceiptButton timing={replyTiming} />
           <p>Bu değerler yalnızca bu oturumda görünür. İlk sesin duyulduğu anı ölçmez. Son sesli blok, 100 ms’lik ses paketlerinden belirlenir. Bu süre mikrofon ve hoparlör donanımını ölçmez.</p>
         </details>
       )}

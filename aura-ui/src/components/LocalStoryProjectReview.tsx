@@ -1,3 +1,4 @@
+import LocalStoryProjectExport from "./LocalStoryProjectExport";
 import { useEffect, useRef, useState } from "react";
 import { inspectStoryProjectFiles, reopenVerifiedBatch, type CheckedStoryProject } from "../spatial/storyProjectPackages";
 
@@ -116,6 +117,7 @@ export default function LocalStoryProjectReview() {
       <dl className="aura-stage-receipt"><dt>Seçilen paketin izi (SHA-256)</dt><dd><code>{selected.sha}</code></dd></dl>
       <p>Her paket Blender’da ayrıca onaylanır. Doğrulamak veya indirmek üretim onayı değildir.</p>
       <button className="astral-pill" type="button" onClick={() => void download()}>İncelenen proje paketini indir</button>
+      <LocalStoryProjectExport proof={proof} />
     </>}
   </section>;
 }

@@ -1,58 +1,52 @@
 import { useEffect, useRef, useState } from "react";
-import { decodeBoundedLocalStoryObject } from "../spatial/storyCostumeDraft";
+import {
+  PROPOSAL_BYTES, ADOPTED_STORY_BYTES, readLocalRoleProposal, prepareRoleReference,
+  inspectRoleStory, type ApprovedRoleReference, type RoleSuggestion, type RoleStoryReceipt,
+} from "../spatial/storyRoleAdoption";
 
-const PROPOSAL_BYTES = 96_000;
-const LIMIT = 60;
-const KEY = /^[a-z][a-z0-9-]{0,31}(?![\s\S])/u;
-const DENIED = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}<>{}`]|(?:^|\b)(?:https?:\/\/|res:\/\/|file:|data:|www\.|[a-z]:[\\/])|(?:^|[\s(])[\\/][\w.~/-]|\.\.[\\/]/iu;
-type Role = Record<"kimlik" | "rol" | "amac" | "gerekce", string>;
-
-function validate(value: unknown, fields: string[]) {
-  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== fields.length
-    || fields.some(key => !Object.hasOwn(value, key))) throw Error("Rol önerisinin alanları eksik veya beklenenden farklı.");
-  return value as Record<string, unknown>;
-}
-function plain(value: unknown, max: number) {
-  if (typeof value !== "string" || value !== value.trim() || Array.from(value).length > max || !value || DENIED.test(value)) {
-    throw Error("Rol önerisi bağlantısız ve görünür Türkçe düz metin olmalı.");
-  }
-  return value;
-}
-const normalize = (value: string) => value.normalize("NFKC").toLocaleLowerCase("tr-TR").replace(/\s+/gu, " ");
-export function readLocalRoleProposal(buffer: ArrayBuffer, brief: string) {
-  const idea = validate(decodeBoundedLocalStoryObject(buffer, PROPOSAL_BYTES),
-    ["surum", "kaynak_sha256", "onerilen_sayi", "gerekce", "roller"]);
-  if (idea.surum !== 1 || idea.kaynak_sha256 !== brief) {
-    throw Error("Bu rol önerisi seçili öykü başlangıcına ait değil.");
-  }
-  if (!Array.isArray(idea.roller) || idea.roller.length < 1 || idea.roller.length > LIMIT
-    || idea.onerilen_sayi !== idea.roller.length) throw Error("Önerilen sayı tam rol listesiyle eşleşmiyor.");
-  const seen = new Map<string, Set<string>>(["kimlik", "rol", "amac", "gerekce"].map(key => [key, new Set<string>()]));
-  const roles: Role[] = idea.roller.map(value => {
-    const row = validate(value, ["kimlik", "rol", "amac", "gerekce"]);
-    if (typeof row.kimlik !== "string" || !KEY.test(row.kimlik)) throw Error("Rol kimliği geçersiz.");
-    const role = { kimlik: row.kimlik, rol: plain(row.rol, 80), amac: plain(row.amac, 160), gerekce: plain(row.gerekce, 200) };
-    for (const [key, text] of Object.entries(role)) {
-      const expected = normalize(text);
-      const existing = seen.get(key)!;
-      if (existing.has(expected)) throw Error("Yinelenen rol, amaç veya gerekçe var.");
-      existing.add(expected);
-    }
-    return role;
-  });
-  return { rationale: plain(idea.gerekce, 480), roles };
-}
-
-export default function LocalStoryRoleReview({ sourceHash }: { sourceHash: string }) {
-  const [selected, setSelected] = useState<ReturnType<typeof readLocalRoleProposal> | null>(null);
+export default function LocalStoryRoleReview({ sourceHash, sourceText }: { sourceHash: string; sourceText: string }) {
+  const [selected, setSelected] = useState<RoleSuggestion | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const revision = useRef(0);
+  const downloadUrl = useRef("");
+  const input = useRef<ArrayBuffer | null>(null);
+  const [reference, setReference] = useState<ApprovedRoleReference | null>(null);
+  const [draft, setDraft] = useState<RoleStoryReceipt | null>(null);
+  const [checkMessage, setCheckMessage] = useState("");
+  const [checkError, setCheckError] = useState("");
+  const [working, setWorking] = useState(false);
 
-  useEffect(() => () => { revision.current++; }, []);
+  function dropDownload() {
+    if (downloadUrl.current) URL.revokeObjectURL(downloadUrl.current);
+    downloadUrl.current = "";
+  }
+
+  function showFile(bytes: ArrayBuffer, name: string) {
+    dropDownload();
+    downloadUrl.current = URL.createObjectURL(new Blob([bytes], { type: "application/json" }));
+    const anchor = document.createElement("a");
+    anchor.href = downloadUrl.current;
+    anchor.download = name;
+    anchor.click();
+  }
+
+  function resetReference() {
+    revision.current++;
+    dropDownload();
+    setWorking(false);
+    setReference(null);
+    setDraft(null);
+    setCheckMessage("");
+    setCheckError("");
+  }
+
+  useEffect(() => () => { revision.current++; dropDownload(); }, []);
 
   async function pick(file: File | undefined) {
-    const ticket = ++revision.current;
+    resetReference();
+    const ticket = revision.current;
+    input.current = null;
     setError("");
     setSelected(null);
     setNotice("");
@@ -62,14 +56,56 @@ export default function LocalStoryRoleReview({ sourceHash }: { sourceHash: strin
       return;
     }
     try {
-      const result = readLocalRoleProposal(await file.arrayBuffer(), sourceHash);
+      const bytes = await file.arrayBuffer();
+      const result = readLocalRoleProposal(bytes, sourceHash);
       if (ticket !== revision.current) return;
+      input.current = bytes;
       setSelected(result);
       setNotice(`${result.roles.length} rol önerisi incelenebilir. Henüz hiçbir rol onaylanmadı.`);
     } catch (reason) {
       if (ticket !== revision.current) return;
       setError(reason instanceof Error ? reason.message : "Rol önerisi bu cihazda okunamadı.");
     }
+  }
+
+  async function approveSelection() {
+    if (!input.current) return;
+    const captured = input.current;
+    resetReference();
+    const ticket = revision.current;
+    setWorking(true);
+    try {
+      const next = await prepareRoleReference(captured, sourceHash, sourceText);
+      if (ticket !== revision.current) return;
+      setReference(next);
+      setCheckMessage("Rol dosyası taslak hazırlamak için seçildi. Henüz 3B üretim onayı verilmedi.");
+    } catch (reason) {
+      if (ticket === revision.current) setCheckError(reason instanceof Error ? reason.message : "Rol izi hazırlanamadı.");
+    } finally { if (ticket === revision.current) setWorking(false); }
+  }
+
+  async function verifyDraft(file: File | undefined) {
+    if (!reference) return;
+    const ticket = ++revision.current;
+    setWorking(false);
+    dropDownload();
+    setDraft(null);
+    setCheckMessage("");
+    setCheckError("");
+    if (!file) return;
+    if (!file.size || file.size > ADOPTED_STORY_BYTES) {
+      setCheckError("Kadro taslağı boş veya inceleme sınırının dışında.");
+      return;
+    }
+    setWorking(true);
+    try {
+      const checked = await inspectRoleStory(await file.arrayBuffer(), reference);
+      if (ticket !== revision.current) return;
+      setDraft(checked);
+      setCheckMessage(`${checked.characters.length} karakter incelenen rol sırası, görev ve amaçla eşleşti.`);
+    } catch (reason) {
+      if (ticket === revision.current) setCheckError(reason instanceof Error ? reason.message : "Kadro taslağı okunamadı.");
+    } finally { if (ticket === revision.current) setWorking(false); }
   }
 
   return <section aria-label="Öyküye göre rol önerisi">
@@ -96,6 +132,40 @@ export default function LocalStoryRoleReview({ sourceHash }: { sourceHash: strin
           <div>Gerekçe: {gerekce}</div>
         </li>)}
       </ol>
+      <button className="astral-pill" type="button" disabled={working || Boolean(reference)}
+        onClick={() => void approveSelection()}>Rolleri kadro taslağı için seç</button>
     </>}
+    {reference && <fieldset>
+      <legend>İncelenen rollerden kadro taslağı</legend>
+      <dl className="aura-stage-receipt">
+        <dt>Rol dosyası izi (SHA-256)</dt><dd><code>{reference.roleSha}</code></dd>
+        <dt>Öykü başlangıcı izi (SHA-256)</dt><dd><code>{reference.sourceSha}</code></dd>
+      </dl>
+      <p>Yerel öykü yardımcısına <code>--oyku</code> ve <code>--kaynak-onayi</code> yanında
+        <code> --rol-plani</code> ile bu rol dosyasını, <code>--rol-plani-onayi</code> ile rol izini ver.</p>
+      <button className="astral-pill" type="button" onClick={() => showFile(reference.bytes, "incelenen-roller.json")}>
+        İncelenen rol dosyasını indir
+      </button>
+      <button className="astral-pill" type="button" onClick={resetReference}>Rol seçimini kaldır</button>
+      <label className="aura-stage-field">Rollerden hazırlanan yerel kadro dosyası
+        <input type="file" accept=".json,application/json" onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          void verifyDraft(file);
+        }} />
+      </label>
+      {draft && <>
+        <h5>{draft.title}</h5>
+        <p>{draft.premise}</p>
+        <p>{draft.locations.length} mekân · {draft.kind === "proje" ? "Ayrı paketlere bölünecek proje taslağı" : "Tek yerel üretim paketi"}</p>
+        <dl className="aura-stage-receipt"><dt>Kadro taslağı izi (SHA-256)</dt><dd><code>{draft.sha}</code></dd></dl>
+        <button className="astral-pill" type="button" onClick={() => showFile(draft.bytes, "incelenen-kadro-taslagi.json")}>
+          Eşleşen kadro taslağını indir
+        </button>
+        <p>Dosyayı indirmek Blender üretimini başlatmaz. Ayrı yerel üretim onayı gerekir.</p>
+      </>}
+    </fieldset>}
+    {checkMessage && <p role="status">{checkMessage}</p>}
+    {checkError && <p role="alert">{checkError}</p>}
   </section>;
 }

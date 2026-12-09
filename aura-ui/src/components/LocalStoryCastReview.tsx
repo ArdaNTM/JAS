@@ -198,7 +198,7 @@ function CastStudio() {
         <dl className="aura-stage-receipt"><dt>Kurgu başlangıcının izi (SHA-256)</dt>
           <dd><code data-cast="brief">{briefReceipt.sourceHash}</code></dd></dl>
         {suggestRoles ? <Suspense fallback={<p role="status">Yerel rol incelemesi açılıyor…</p>}>
-          <LocalStoryRoleReview key={briefReceipt.sourceHash} sourceHash={briefReceipt.sourceHash} />
+          <LocalStoryRoleReview key={briefReceipt.sourceHash} sourceHash={briefReceipt.sourceHash} sourceText={briefReceipt.text} />
         </Suspense> : <p>Yerel öykü yardımcısına <code>--oyku</code> ile bu dosyayı,
           <code data-cast="count-flag"> {briefReceipt.count === LEGACY_STORY_CAST_SIZE ? "--on-karakter" : `--karakter-sayisi ${briefReceipt.count}`}</code>
           {", "}<code>--kaynak-onayi</code> ile bu izi ver. Yerel modeli sen seçersin.</p>}

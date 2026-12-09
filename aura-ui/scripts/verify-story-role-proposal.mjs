@@ -24,6 +24,17 @@ const roles = Array.from({ length: 30 }, (_, i) => ({
   gerekce: `${i + 1}. odadan gelen tutarsız haber bu rolü gerektirir.`,
 }));
 const model = { onerilen_sayi: 30, gerekce: "Otuz ayrı kayıt bölümünü farklı sorumlular karşılaştırıyor.", roller: roles };
+const adopted = {
+  title: "Kent saatinin kayıtları", premise: story,
+  locations: [
+    { id: "atolye", label: "Bakım atölyesi", kind: "workshop", hook: "Durmuş haneyi incelerler." },
+    { id: "giris", label: "Giriş kapısı", kind: "entry", hook: "Kayıt defteri burada açılır." },
+  ],
+  characters: roles.map((role, i) => ({
+    id: role.kimlik, name: `Görevli ${i+1}`, location: i < 27 ? "atolye" : "giris", prop: "tabletlite",
+    palette: "mavi", height: 1.65, shoulders: .22, arms: .32,
+  })),
+};
 const events = [];
 const api = createServer(async (req, res) => {
   const data = [];
@@ -34,8 +45,9 @@ const api = createServer(async (req, res) => {
   if (req.url === "/api/status") return res.end(JSON.stringify({ cloud: { disabled: true } }));
   if (req.url === "/api/show") return res.end(JSON.stringify({ capabilities: ["completion"] }));
   if (req.url !== "/api/chat") { res.statusCode = 404; return res.end("{}"); }
+  const answer = payload?.format?.properties?.characters ? adopted : model;
   return res.end(JSON.stringify({ model: "test-roles:local", done: true, done_reason: "stop",
-    message: { role: "assistant", content: JSON.stringify(model) } }));
+    message: { role: "assistant", content: JSON.stringify(answer) } }));
 });
 await new Promise(resolve => api.listen(0, "127.0.0.1", resolve));
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -100,6 +112,42 @@ try {
       const list = rolePanel.getByRole("list", { name: "Bütün önerilen roller" });
       assert.equal(await list.getByRole("listitem").count(), 30);
       await list.getByText(roles.at(-1).rol, { exact: true }).waitFor();
+      const chosen = rolePanel.getByRole("button", { name: "Rolleri kadro taslağı için seç", exact: true });
+      const adoptInput = rolePanel.getByLabel("Rollerden hazırlanan yerel kadro dosyası", { exact: true });
+      const roleDownload = rolePanel.getByRole("button", { name: "İncelenen rol dosyasını indir" });
+      const accepted = rolePanel.getByRole("button", { name: "Eşleşen kadro taslağını indir" });
+      assert.equal(await adoptInput.count(), 0);
+      await chosen.click();
+      await rolePanel.getByText(sha(raw), { exact: true }).waitFor();
+      const [copyRoles] = await Promise.all([page.waitForEvent("download"), roleDownload.click()]);
+      const approvedRoles = await readFile(await copyRoles.path());
+      assert.deepEqual(approvedRoles, raw);
+      const approved = join(scratch, `approved-${width}.json`);
+      const draftPath = join(scratch, `draft-${width}.json`);
+      await writeFile(approved, approvedRoles, { flag: "wx" });
+      const before = events.length;
+      await promisify(execFile)(process.env.AURA_TEST_PYTHON || "python",
+        ["-B", join(repo, "core/scripts/story_narrative_ollama.py"), "--oyku", source, "--plan", draftPath,
+          "--model", "test-roles:local", "--port", String(api.address().port),
+          "--rol-plani", approved, "--rol-plani-onayi", sha(approvedRoles), "--kaynak-onayi", sha(data)], { timeout: 10_000 });
+      assert.deepEqual(events.slice(before).map(x => x.path), ["/api/status", "/api/show", "/api/chat"]);
+      const draftData = await readFile(draftPath);
+      const candidate = JSON.parse(draftData);
+      assert.equal(candidate.surum, 1);
+      assert.deepEqual(candidate.characters.map(x => [x.id,x.role,x.goal]), roles.map(x => [x.kimlik,x.rol,x.amac]));
+      await adoptInput.setInputFiles({ name: "taslak.json", buffer: draftData, mimeType: "application/json" });
+      await rolePanel.getByText("30 karakter incelenen rol sırası, görev ve amaçla eşleşti.").waitFor();
+      const [downloadDraft] = await Promise.all([page.waitForEvent("download"), accepted.click()]);
+      assert.deepEqual(await readFile(await downloadDraft.path()), draftData);
+      const changed = structuredClone(candidate);
+      changed.characters[1].role = "Başka görev";
+      await adoptInput.setInputFiles(file(changed));
+      await rolePanel.getByRole("alert").getByText("Karakter sırası, rolü veya amacı incelenen dosyadan farklı.").waitFor();
+      assert.equal(await accepted.count(), 0);
+      await adoptInput.setInputFiles(file({ ...candidate, premise: "Farklı kent." }));
+      await rolePanel.getByRole("alert").getByText("Kadro taslağı incelenen kısa öykü konusunu değiştirmiş.").waitFor();
+      await rolePanel.getByRole("button", { name: "Rol seçimini kaldır" }).click();
+      assert.equal(await adoptInput.count(), 0);
       await proposed.setInputFiles(file({ ...value, onerilen_sayi: 31 }));
       await rolePanel.getByRole("alert").getByText("Önerilen sayı tam rol listesiyle eşleşmiyor.").waitFor();
       assert.equal(await list.count(), 0);
@@ -111,7 +159,7 @@ try {
       await suggest.uncheck();
       assert.equal(await count.inputValue(), "10");
       assert.deepEqual(violations, []);
-      console.log(`PASS ${width}: exact brief + TCP/CLI review-only proposal returned all 30 roles, stale and incomplete inputs rejected.`);
+      console.log(`PASS ${width}: exact brief → local role proposal → separately reviewed draft, all 30 roles kept. No implicit Blender or upload.`);
     } finally { await page.close(); }
   }
   assert.ok((await readdir(scratch)).every(name => /\.(json|txt)$/.test(name)));

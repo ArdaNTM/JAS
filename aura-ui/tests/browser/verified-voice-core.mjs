@@ -1,6 +1,8 @@
 /** Production browser proxy + actual Core/NDJSON/SSE, with synthetic adapters only. */
 import assert from "node:assert/strict";
-import { pathToFileURL } from "node:url";
+import { execFileSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { pathToFileURL, fileURLToPath } from "node:url";
 import { installSyntheticAcousticCapture } from "./acoustic-capture-fixture.mjs";
 
 const origin = new URL(process.env.AURA_TEST_BROWSER_URL);
@@ -58,6 +60,35 @@ try {
   await page.getByRole("button", { name: "Ayarlar ve araçlar", exact: true }).click();
   await page.getByRole("button", { name: "Sesli sohbet", exact: true }).click();
   await page.getByRole("button", { name: "Yerel ses hazırlığını kontrol et", exact: true }).click();
+  const receiptButton = page.getByRole("button", { name: "Yerel ses ölçümünü indir", exact: true });
+  const receiptPaths = [];
+  async function localReceipt() {
+    const saved = page.waitForEvent("download");
+    await receiptButton.click();
+    const item = await saved;
+    assert.equal(item.suggestedFilename(), "aura-ses-olcum.json");
+    const path = await item.path();
+    receiptPaths.push(path);
+    const content = await readFile(path, "utf8");
+    assert.ok(content.length < 4096);
+    assert.ok(!/(yalniz-sentetik|Yarim kalan|Evet|Yeni yanit|Peki|127\.0\.0\.1|https?:|Bearer|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-)/iu.test(content));
+    const result = JSON.parse(content);
+    assert.deepEqual(Object.keys(result), [
+      "bicim", "birim", "kapsam", "cihaz_olcumu", "son_sesli_blok_tahmini_aktarimi_iceriyor", "asamalar", "ayri_olcum",
+    ]);
+    assert.equal(result.bicim, "aura.yerel-akustik-olcum.v1");
+    assert.equal(result.birim, "ms");
+    assert.equal(result.cihaz_olcumu, false);
+    assert.deepEqual(Object.keys(result.ayri_olcum), ["ilk_istekten_sunucu_dogrulamasina"]);
+    assert.ok(Object.values(result.asamalar).every(item => typeof item === "number" && Number.isFinite(item) && item >= 0));
+    const stages = result.asamalar;
+    assert.ok(Math.abs(stages.son_sesli_bloktan_oynatma_kabulune_tahmin - (
+      stages.sessizlik_esigi + (stages.son_paketin_tarayıcıya_aktarımı ?? 0)
+      + stages.son_paketten_taninan_metne + stages.taninan_metinden_oynatma_kabulune
+    )) <= .002, "ack is reported separately, not added to the total");
+    return result;
+  }
+
   const start = page.getByRole("button", { name: "Hey AURA ile Türkçe sohbet başlat", exact: true });
   await start.waitFor();
   assert.equal(await page.evaluate(() => window.__voice.captures), 0);
@@ -75,12 +106,27 @@ try {
   const first = await observation();
   assert.deepEqual(first.speech, ["Evet."]);
   assert.equal(first.formatted_tail_released, false, "first clip must schedule before any remaining model text or terminal");
+  const replyTimes = page.getByText("Son sesli sohbet yanıtının süreleri", { exact: true });
+  await replyTimes.click();
+  const firstSignal = page.getByText("İlk ses dosyasındaki belirgin sinyalin başlangıcı (yaklaşık)", { exact: true });
+  assert.equal(await firstSignal.count(), 0, "a scheduled but unqualified clip is not a successful diagnosis");
+  assert.equal(await receiptButton.count(), 0, "playback which has not ended cannot be exported");
   const release = await page.request.post(new URL("/api/browser-test/release-formatted-tail", origin).href);
   assert.equal(release.status(), 200);
   assert.deepEqual(await release.json(), { released: true });
   await page.evaluate(() => window.__voice.outputs.at(-1).onended());
   await page.waitForFunction(() => window.__voice.sources === 2);
   await page.evaluate(() => window.__voice.outputs.at(-1).onended());
+  await firstSignal.waitFor();
+  assert.match(await firstSignal.evaluate(node => node.nextElementSibling.textContent), /^100 ms$/u);
+  const eventWait = page.getByText("İlk ses isteğinden ilk ses paketinin tarayıcıya gelişine", { exact: true });
+  const eventSchedule = page.getByText("İlk ses paketinden tarayıcının oynatmayı kabul etmesine", { exact: true });
+  assert.match(await eventWait.evaluate(node => node.nextElementSibling.textContent), /^\d+ ms$/u);
+  assert.match(await eventSchedule.evaluate(node => node.nextElementSibling.textContent), /^\d+ ms$/u);
+  const firstReceipt = await localReceipt();
+  const estimatedFirstOffset = 10 * Math.round(22050 / 100) * 1000 / 22050; // 10 ms PCM scan windows.
+  assert.ok(Math.abs(firstReceipt.asamalar.ilk_dosyada_belirgin_sinyalin_konumu - estimatedFirstOffset) < .001);
+
 
   const sample = await observation();
   assert.deepEqual(sample.reused, [true, true]);
@@ -99,9 +145,23 @@ try {
   assert.equal(refused.requests, 2);
   assert.equal(await page.evaluate(() => window.__voice.sources), 2);
   assert.equal(refused.state, "listening");
+  await receiptButton.waitFor({ state: "detached" });
   await addressed(.65);
   await page.waitForFunction(() => window.__voice.sources === 3);
   await page.evaluate(() => window.__voice.outputs.at(-1).onended());
+  const nextTimes = page.getByText("Son sesli sohbet yanıtının süreleri", { exact: true });
+  await nextTimes.waitFor();
+  if (!await nextTimes.evaluate(node => node.parentElement.open)) await nextTimes.click();
+  const nextReceipt = await localReceipt();
+  assert.equal(nextReceipt.asamalar.ilk_dosyada_belirgin_sinyalin_konumu, 0);
+  assert.equal(nextReceipt.asamalar.sessizlik_esigi, firstReceipt.asamalar.sessizlik_esigi);
+  assert.notDeepEqual(nextReceipt.asamalar, firstReceipt.asamalar);
+  const compare = fileURLToPath(new URL("../../../core/scripts/compare_local_acoustic_receipts.py",import.meta.url));
+  const evidence = execFileSync(process.env.AURA_TEST_PYTHON,[compare,"--temel",receiptPaths[0],"--aday",receiptPaths[1]],
+    {encoding:"utf8",timeout:10_000});
+  assert.match(evidence,/100,227 → 0 ms \(−100,227 ms\)/u);
+  assert.match(evidence,/toplama eklenmedi/u);
+  assert.match(evidence,/Gerçek hoparlör başlangıcı/u);
   const recovered = await observation();
   assert.deepEqual(recovered.reused, [true, true, true]);
   assert.equal(recovered.catalog_checks, 5);

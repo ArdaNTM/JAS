@@ -5,12 +5,15 @@ import asyncio
 import json
 from collections.abc import AsyncGenerator, AsyncIterator
 from datetime import UTC, datetime
+from time import monotonic_ns
 
 from anyio import CancelScope
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 
 from aura_core.application.live_events import LiveEventBroker, LiveEventSubscription
+from aura_core.application.voice_event_wake import CorrelatedVoiceEvent
+from aura_core.kernel.events import KernelEvent
 from aura_core.security.local_only import require_local_http_request
 
 
@@ -77,10 +80,28 @@ async def ui_event_stream(request: Request) -> StreamingResponse:
             yield "event: error\ndata: {\"error\":\"event_stream_unavailable\"}\n\n"
         return StreamingResponse(unavailable(), media_type="text/event-stream", status_code=503)
 
+    connected_order = monotonic_ns()
     connected_at = datetime.now(UTC)
-    # EventSource onopen can fire on headers. Attach before returning the
-    # ASGI response, not after the first body/connected comment is pulled.
-    event_iterator = broker.subscribe_live(lambda name: name in _UI_EVENT_ALLOWLIST or name in _OPERATIONAL_WARNING_CODES)
+
+    def after_connection(event: KernelEvent) -> bool:
+        # Only the stock correlated voice publisher can carry this process-
+        # local ordering proof. Wall time remains visible as display data;
+        # it cannot lose fresh audio or revive an old queued voice frame.
+        if (isinstance(event, CorrelatedVoiceEvent)
+                and event.event_type in ("SpeechAudioReady", "SpeechAudioStop")
+                and event.source_component == "aura.audio_player"):
+            return event.published_order_ns > connected_order
+        timestamp = event.timestamp
+        if timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=UTC)
+        return timestamp >= connected_at
+
+    # Attach before returning the ASGI response (headers may notify the
+    # browser); discard stale Kernel backlog before it takes queue capacity.
+    event_iterator = broker.subscribe_live(
+        lambda name: name in _UI_EVENT_ALLOWLIST or name in _OPERATIONAL_WARNING_CODES,
+        accepts_event=after_connection,
+    )
 
     async def stream() -> AsyncGenerator[str, None]:
         pending_event: asyncio.Task[dict[str, object]] | None = None
@@ -112,14 +133,6 @@ async def ui_event_stream(request: Request) -> StreamingResponse:
                     break
                 projected = project_ui_event(event)
                 if projected is None:
-                    continue
-                try:
-                    event_time = datetime.fromisoformat(str(event.get("timestamp", "")))
-                    if event_time.tzinfo is None:
-                        event_time = event_time.replace(tzinfo=UTC)
-                    if event_time < connected_at:
-                        continue
-                except ValueError:
                     continue
                 payload = json.dumps(projected, ensure_ascii=False, separators=(",", ":"))
                 # Pull no second large packet while the transport sends this one.

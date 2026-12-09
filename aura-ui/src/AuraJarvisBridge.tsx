@@ -6,7 +6,7 @@ import { acceptsReplacementVoiceTurn, REPLACE_WAITING_VOICE_TURN } from "./voice
 import { observeReplyAudioBatch, type ReplyAudioListener } from "./voice/replyAudioDelivery";
 import { observeLiveReplyContext, type ReplyPlaybackCallback, type IncompleteVoiceReason } from "./voice/replyContextClaims";
 import { OrderedAudioPlayback } from "./voice/orderedAudioPlayback";
-import { observeConversationReply, type ConversationReplyProbe, type ConversationReplyTiming } from "./voice/conversationReplyTiming";
+import { observeConversationReply, type ConversationReplyProbe, type ConversationReplyTiming, type FirstReplyScheduleEvidence } from "./voice/conversationReplyTiming";
 
 import { firstStreamSpeech } from "./voice/earlyReplySpeech";
 import { finishVoiceAtLimit } from "./voice/replySpeechSelection.mjs";
@@ -21,7 +21,7 @@ type AuraJarvisBridgeProps = {
   requestId?: number;
   replyIdentity?: string | null;
   onStatus?: (status: ReplyStatus, errorMessage?: string, degraded?: boolean, owner?: string | null) => void;
-  speakThroughSession?: (text: string, onDispatch?: () => void, expectedSessionId?: string, onScheduled?: () => void, onDelivery?: ReplyAudioListener, onPlaybackOutcome?: ReplyPlaybackCallback, onAcknowledged?: () => void, acousticReplyScope?: string) => Promise<boolean>;
+  speakThroughSession?: (text: string, onDispatch?: () => void, expectedSessionId?: string, onScheduled?: (evidence?: FirstReplyScheduleEvidence) => void, onDelivery?: ReplyAudioListener, onPlaybackOutcome?: ReplyPlaybackCallback, onAcknowledged?: () => void, acousticReplyScope?: string) => Promise<boolean>;
   stopSessionSpeech?: (expectedSessionId?: string) => Promise<void>;
   replyProbe?: ConversationReplyProbe;
   onReplyTiming?: (probe: ConversationReplyProbe, timing: ConversationReplyTiming | null) => void;
@@ -81,7 +81,13 @@ export default function AuraJarvisBridge({
       playback.cancel();
     };
     const voiceContext = conversationOnly && replyProbe && onVoiceIncomplete && onVoiceContextReady
-      ? observeLiveReplyContext(spoken => onVoiceContextReady(replyProbe, spoken), reason => onVoiceIncomplete(replyProbe, reason))
+      ? observeLiveReplyContext(spoken => {
+        replyTiming?.qualifyPlayback();
+        onVoiceContextReady(replyProbe, spoken);
+      }, reason => {
+        replyTiming?.rejectPlayback();
+        onVoiceIncomplete(replyProbe, reason);
+      })
       : undefined;
     const bargeIn = (event: Event) => {
       const session = (event as CustomEvent<{ sessionId?: string | null }>).detail?.sessionId;
@@ -125,8 +131,8 @@ export default function AuraJarvisBridge({
         try {
           const accepted = await speakThroughSession(segment, () => {
             if (speechEnabled()) replyTiming?.dispatch();
-          }, replyProbe?.sessionId ?? speechSessionId ?? undefined, replyProbe?.acousticCapture
-            ? () => { if (speechEnabled()) replyTiming?.browserScheduled(); } : undefined, mark, playbackOutcome,
+          }, replyProbe?.sessionId ?? speechSessionId ?? undefined, firstSegment && replyProbe?.acousticCapture
+            ? evidence => { if (speechEnabled()) replyTiming?.browserScheduled(evidence); } : undefined, mark, playbackOutcome,
           firstSegment ? () => { if (speechEnabled()) replyTiming?.confirmSpeech(); } : undefined,
           replyProbe?.acousticCapture ? replyProbe.replyId : undefined);
           if (!speechEnabled()) { mark("interrupted"); playbackOutcome?.("cut"); return; }

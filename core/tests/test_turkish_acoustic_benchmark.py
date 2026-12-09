@@ -504,6 +504,9 @@ def test_exact_selector_preserves_short_final_and_defers_ambiguous_open_stream_p
         assert select("```gizli\nEvet.", done=True) == ""
     with exact_browser_selector(native_live_brief=True, acoustic_strong=True) as acoustic:
         assert acoustic("**Yanıt hazır.** ") == "Yanıt hazır."
+        assert acoustic("\n\n**Yanıt hazır.**\r\n") == "Yanıt hazır."
+        assert acoustic("\n\n**Yanıt hazır.**\r") == ""
+        assert acoustic("\n    **Yanıt hazır.**\r\n") == ""
         assert acoustic("**Evet.** ") == "Evet."
         assert acoustic("**Evet.**") == ""
         assert acoustic("**Yanıt hazır. İkinci cümle.** ") == ""

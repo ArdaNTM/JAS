@@ -79,6 +79,45 @@ def fitted_front(rows,height,origin):
     return sample
 
 
+NOSE_PROFILE="oyulmus-burun-1"
+NOSE_FIELD="aura_nose_detail"
+NOSE_SLICES=(-.0235,-.0205,-.0175,-.0115)
+
+
+def nose_rings(base):
+    """Add editable cross-sections around the lower nose, not duplicate surfaces."""
+    rows=list(base)
+    for z in NOSE_SLICES:
+        left,right=next((x,y) for x,y in zip(base,base[1:]) if x[0]<z<y[0])
+        t=(z-left[0])/(right[0]-left[0])
+        rows.append((z,lerp(left[1],right[1],t),lerp(left[2],right[2],t)))
+    return sorted(rows)
+
+
+def nose_region(x,z):
+    return math.exp(-((abs(x)-.0077)/.0041)**2-((z+.0205)/.0041)**2)
+
+
+def nose_delta(x,z,front,bridge_trait):
+    """Shape the root, tip, lower wings, paired hollows and soft columella.
+
+    Local Blender -Y is forward. Recesses return positive depth and remain in
+    the existing watertight skinned face, with no overlapping nostril decals.
+    """
+    if abs(x)>=.028 or z<=-.030 or z>=.040 or front<=0.:
+        return 0.
+    # Compact boundary taper: all neighbouring lip/lid seams retain the
+    # original surface, and the profile stays smooth at the edited edges.
+    fade=min(1.,(.028-abs(x))/.006,(z+.030)/.005,(.040-z)/.008)
+    falloff=front**5*fade*fade*(3.-2.*fade)
+    ridge=-.0032*math.exp(-(x/.010)**2-((z-.012)/.019)**2)
+    tip=-(.0063+.0012*bridge_trait)*math.exp(-(x/.010)**2-((z+.008)/.0080)**2)
+    wings=-.0084*math.exp(-((abs(x)-.0159)/.0046)**2-((z+.0164)/.0064)**2)
+    hollows=.0174*nose_region(x,z)
+    septum=-.0021*math.exp(-(x/.0039)**2-((z+.0214)/.0046)**2)
+    return (ridge+tip+wings+hollows+septum)*falloff
+
+
 def iris_disc(x,y,z,rx,rz,rise=.0010):
     theta=[math.tau*i/24 for i in range(24)]
     rings=[[(x+rx*f*math.cos(t),y+depth,z+rz*f*math.sin(t)) for t in theta]

@@ -115,7 +115,13 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     const guideHead = surface === "guide" ? panel.querySelector(".crest-guide-heading") : null;
     const guideReader = surface === "guide" ? panel.querySelector(".crest-guide-reader") : null;
     let lastWorkspaceGeometry = "";
+    let lastShortcutGeometry = "";
     let lastGuideGeometry = "";
+    const revealShortcutFocus = () => {
+      // A geometry change must not leave the keyboard's next action clipped.
+      // Touch focus alone never pulls the scrollport back after a reading swipe.
+      if (document.activeElement?.matches(":focus-visible")) keepAstralWorkspaceFocus(panel);
+    };
     const position = () => {
       const triggerBounds = trigger.getBoundingClientRect();
       const frame = container.getBoundingClientRect();
@@ -139,6 +145,14 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
       });
       panel.style.setProperty("--crest-panel-top", bounds.top + "px");
       panel.style.setProperty("--crest-panel-max", bounds.maxHeight + "px");
+      if (surface === "links") {
+        const { width, height, top } = panel.getBoundingClientRect();
+        const geometry = [width, height, top, panel.scrollHeight].join(":");
+        if (geometry !== lastShortcutGeometry) {
+          lastShortcutGeometry = geometry;
+          revealShortcutFocus();
+        }
+      }
       if (workspaceHead && workspaceFoot) {
         const panelWidth = panel.getBoundingClientRect().width;
         const height = Math.min(bounds.maxHeight,panel.getBoundingClientRect().height);
@@ -175,12 +189,16 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     // A Core connection change can add a second, truthful status line without
     // changing the viewport. Keep the existing disclosure clear of that
     // changing anchor as well as of the real touch/keyboard trigger.
-    const measured = [label.current, trigger, workspaceHead, workspaceFoot, workspaceHead?.parentElement, guideHead, guideReader].filter(
+    const shortcuts = surface === "links" ? Array.from(panel.children) : [];
+    const measured = [label.current, trigger, workspaceHead, workspaceFoot, workspaceHead?.parentElement, guideHead, guideReader, ...shortcuts].filter(
       (element): element is Element => !!element,
     );
     const metricsObserver = measured.length && typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
     for (const element of measured) metricsObserver?.observe(element);
-    const focus = () => { if (workspaceHead) keepAstralWorkspaceFocus(panel); };
+    const focus = () => {
+      if (workspaceHead) keepAstralWorkspaceFocus(panel);
+      else if (surface === "links") revealShortcutFocus();
+    };
     panel.addEventListener("focusin",focus);
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
