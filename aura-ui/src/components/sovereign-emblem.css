@@ -35,10 +35,38 @@
 #root .astral-nucleus .crest-toggle:not(:disabled):hover { transform:translateX(-50%); }
 .astral-nucleus > .crest-toggle > .sovereign-emblem { margin-inline:auto; }
 .crest-crystal { fill:var(--crest-accent); }
+/* Cut enamel around the crystal: horizontal standby/live reception, vertical
+   speech. It is not a meter and remains intelligible in a held/static frame. */
+.crest-aperture-stage { display:none; }
+.crest-aperture-seat { stroke:var(--crest-crease,#192d3a); stroke-width:2.7px; }
+.crest-aperture-line { stroke:var(--crest-accent); stroke-width:1.55px; }
+[data-aperture=wake] .crest-aperture-line { opacity:.66; }
+.astral-core[data-presence=wake] > .astral-nucleus > :is(.crest-toggle,.sovereign-emblem) [data-aperture=wake],
+.astral-core[data-presence=listening] > .astral-nucleus > :is(.crest-toggle,.sovereign-emblem) [data-aperture=listening],
+.astral-core[data-presence=speaking] > .astral-nucleus > :is(.crest-toggle,.sovereign-emblem) [data-aperture=speaking],
+.sovereign-emblem[data-crest-sample=wake] [data-aperture=wake],
+.sovereign-emblem[data-crest-sample=listen] [data-aperture=listening],
+.sovereign-emblem[data-crest-sample=speak] [data-aperture=speaking] { display:inline; }
+@keyframes crest-aperture-entry {
+  from { opacity:.52; stroke-dasharray:20 100; }
+  to { opacity:1; stroke-dasharray:100 0; }
+}
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  .astral-core[data-crest-rest=false][data-presence=listening] > .astral-nucleus > :is(.crest-toggle,.sovereign-emblem) [data-aperture=listening] .crest-aperture-line,
+  .astral-core[data-crest-rest=false][data-presence=speaking] > .astral-nucleus > :is(.crest-toggle,.sovereign-emblem) [data-aperture=speaking] .crest-aperture-line,
+  .astral-core .crest-motion-demo-frame[data-demo-material][data-presence=listening] [data-aperture=listening] .crest-aperture-line,
+  .astral-core .crest-motion-demo-frame[data-demo-material][data-presence=speaking] [data-aperture=speaking] .crest-aperture-line {
+    animation:crest-aperture-entry .24s ease-out 1;
+  }
+}
+@media (forced-colors:active) {
+  .crest-voice-aperture { forced-color-adjust:none; }
+  .crest-aperture-seat { stroke:Canvas; }
+  .crest-aperture-line { stroke:CanvasText; opacity:1; }
+  [data-aperture=wake] .crest-aperture-line { opacity:1; }
+}
 .crest-track { stroke:var(--crest-accent); stroke-width:1.75; stroke-dasharray:15 85; opacity:.5; }
 .astral-core[data-presence=processing] .crest-track, .astral-core[data-presence=responding] .crest-track { animation:crest-travel 2.8s linear infinite; }
-.astral-core[data-presence=listening] .crest-crystal { animation:crest-breathe 2.3s ease-in-out infinite; }
-.astral-core[data-presence=speaking] .crest-crystal { animation:crest-breathe .8s ease-out 1; }
 .astral-nucleus .crest-links {
   position:absolute; top:calc(50% + 74px); pointer-events:auto; width:min(240px,calc(100vw - 32px));
   display:grid; gap:5px; background:#061523; padding:8px; border:1px solid #456677;
@@ -50,7 +78,6 @@
 }
 .astral-core[data-crest-rest=true] .sovereign-emblem * { animation:none; }
 @keyframes crest-travel { to { stroke-dashoffset:-100; } }
-@keyframes crest-breathe { 50% { opacity:.58; } }
 @media (prefers-reduced-motion: reduce) {
   .astral-core { transition:none; }
   .astral-core .sovereign-emblem * { animation:none; }
@@ -268,7 +295,6 @@
   > .astral-nucleus > :is(.crest-toggle,.sovereign-emblem) .crest-track {
   animation:crest-focus-settle .64s cubic-bezier(.14,.62,.27,1) 1 forwards;
 }
-.astral-core[data-crest-motion=focus][data-presence=listening] .crest-crystal { animation:none; }
 
 .astral-contrast-dial, .crest-contrast-face { display:none; }
 .astral-contrast-dial {

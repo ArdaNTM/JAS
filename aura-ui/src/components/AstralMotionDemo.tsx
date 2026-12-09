@@ -58,10 +58,10 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
       if (!width) return false;
       const { mode } = astralMotionDemoSteps[stepIndex];
       const clock = astralWorkMotion(profile, mode, elapsed).clock;
-      drawAstralDial(context, { width, mode, elapsed:clock, stationary:still, energy:0, spectrum:null, shape });
+      drawAstralDial(context, { width, mode, elapsed:clock, stationary:still, energy:0, spectrum:null, shape, appearance });
       return true;
     });
-  }, [profile,shape]);
+  }, [profile,shape,appearance]);
 
   const repaint = useRef(paint);
   repaint.current = paint;

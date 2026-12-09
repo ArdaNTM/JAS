@@ -144,7 +144,7 @@ def bake(plan_file,expected,output,executable,**options):
 def _bake(raw,review,expected,output,executable,*, detailed_environments=False, environment_lighting=None,
          garden_file=None, garden_sha=None, motion_file=None, motion_sha=None,
          costume_file=None,costume_sha=None,portrait_file=None,portrait_sha=None,
-         dialogue_file=None,dialogue_sha=None,iris_actors=(),gaze_actors=(),brow_actors=(),lid_actors=(),
+         dialogue_file=None,dialogue_sha=None,iris_actors=(),gaze_actors=(),brow_actors=(),lid_actors=(),face_actors=(),
          portrait_options_file=None,portrait_options_sha=None,staging_file=None,staging_sha=None,practical_file=None,practical_sha=None,bench_file=None,bench_sha=None,wall_rack_file=None,wall_rack_sha=None,route_file=None,route_sha=None):
     garden_raw = None
     if garden_file or garden_sha is not None:
@@ -184,6 +184,8 @@ def _bake(raw,review,expected,output,executable,*, detailed_environments=False, 
         gaze_actors=selections["yatay_bakis"]
         brow_actors=selections["kas_mimigi"]
         lid_actors=selections.get("goz_ifadesi", ())
+    from story_character_face_craft import PROFILE as FACE_PROFILE, selected_face
+    crafted_face=selected_face(face_actors,{row["karakter"]:row for row in (portrait or {}).get("portreler",[])})
     dialogue=dialogue_raw=None
     if dialogue_file or dialogue_sha is not None:
         if not (dialogue_file and dialogue_sha):
@@ -279,6 +281,7 @@ def _bake(raw,review,expected,output,executable,*, detailed_environments=False, 
         for actor in iris_actors:command.extend(["--ayrintili-iris",actor])
         for actor in sorted(chosen_gaze):command.extend(["--bakis",actor])
         for actor in sorted(chosen_brows):command.extend(["--kas-mimigi",actor])
+        if crafted_face:command.extend(["--yuz-isciligi",crafted_face])
         for actor in sorted(chosen_lids):command.extend(["--goz-ifadesi",actor])
         if staging_raw is not None:
             staging_snapshot=Path(work)/"mizansen-onayli.json"
@@ -334,6 +337,10 @@ def _bake(raw,review,expected,output,executable,*, detailed_environments=False, 
         raise ValueError("Üretilen kaş mimikleri seçili karakterlerle eşleşmiyor.")
     if {r["id"]:r["local_lid_expression"] for r in manifest["characters"] if "local_lid_expression" in r}!={actor:LID_PROFILE for actor in chosen_lids}:
         raise ValueError("Üretilen göz açıklıkları seçili karakterlerle eşleşmiyor.")
+    if {r["id"]:r["local_face_craft"] for r in manifest["characters"] if "local_face_craft" in r}!=(
+        {crafted_face:FACE_PROFILE} if crafted_face else {}
+    ):
+        raise ValueError("Ten ve yüz mimikleri onaylı seçili karakterle eşleşmiyor.")
     found_staging={row["id"]:row["local_staging_plan"] for row in manifest.get("locations",[]) if "local_staging_plan" in row}
     from story_staging_plan import montage_record,staged_rooms
     expected_staging={plan["mekan"]:{"sha256":staging_sha,"plan":plan} for plan in staged_rooms(staging)}
@@ -382,6 +389,7 @@ def main():
     review.add_argument("--hareket-plani", type=Path)
     review.add_argument("--kiyafet-plani",type=Path)
     review.add_argument("--portre-plani",type=Path)
+    review.add_argument("--yuz-isciligi",action="append",default=[])
     review.add_argument("--portre-secenekleri",type=Path)
     review.add_argument("--diyalog-plani",type=Path)
     review.add_argument("--mizansen-plani",type=Path)
@@ -404,6 +412,7 @@ def main():
     build.add_argument("--portre-onayi")
     build.add_argument("--portre-secenekleri",type=Path)
     build.add_argument("--portre-secenek-onayi")
+    build.add_argument("--yuz-isciligi",action="append",default=[],help="Ten ve yüz mimikleri için onaylı tek v2 portre kimliği.")
     build.add_argument("--diyalog-plani",type=Path)
     build.add_argument("--diyalog-onayi")
     build.add_argument("--ayrintili-iris",action="append",default=[],help="Ayrıntılı iris üretilecek özgün karakter kimliği.")
@@ -449,6 +458,9 @@ def main():
             if args.portre_plani:
                 from story_portrait_plan import read_portraits
                 portrait_summary,_,portrait_sha=read_portraits(args.portre_plani,checked["characters"])
+            from story_character_face_craft import selected_face
+            crafted_face=selected_face(args.yuz_isciligi,{row["karakter"]:row for row in (portrait_summary or {}).get("portreler",[])})
+            if crafted_face:print("Yüz işçiliği: "+crafted_face+" · bölgesel ten, yanak kaldırma ve çene gerilimi.")
             portrait_options_summary=None
             if args.portre_secenekleri:
                 if not portrait_summary:
@@ -527,7 +539,7 @@ def main():
                  costume_file=args.kiyafet_plani,costume_sha=args.kiyafet_onayi,
                  portrait_file=args.portre_plani,portrait_sha=args.portre_onayi,
                  dialogue_file=args.diyalog_plani,dialogue_sha=args.diyalog_onayi,iris_actors=args.ayrintili_iris,
-                 gaze_actors=args.bakis,brow_actors=args.kas_mimigi,lid_actors=args.goz_ifadesi,
+                 gaze_actors=args.bakis,brow_actors=args.kas_mimigi,lid_actors=args.goz_ifadesi,face_actors=args.yuz_isciligi,
                  portrait_options_file=args.portre_secenekleri,portrait_options_sha=args.portre_secenek_onayi,
                  staging_file=args.mizansen_plani,staging_sha=args.mizansen_onayi,
                  practical_file=args.isik_plani,practical_sha=args.isik_onayi,bench_file=args.tezgah_plani,bench_sha=args.tezgah_onayi,wall_rack_file=args.duvar_rafi_plani,

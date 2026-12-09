@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T01:58:14.239960+00:00",
-  "git_commit": "8fd22dd14a8eaf5aacc976a6eb62dfe38e6e26b3",
+  "generated_at": "2026-12-09T02:18:44.417379+00:00",
+  "git_commit": "b005a3b97dcab63d474044ead42c3bd72780fedb",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:0400988af4f420255861b487a0abddc637bce993def92ed81276285d45dd4248",
-  "file_count": 977,
+  "release_digest": "sha256:504d0dc1fb8af18b5fe783795a4c04c6c57d8159ed33705e2d53c3db3e82135d",
+  "file_count": 986,
   "files": [
     {
       "path": ".gitattributes",
@@ -162,7 +162,7 @@
     },
     {
       "path": "aura-ui/src/AuraJarvisBridge.tsx",
-      "sha256": "356234a1c6d38e3ec68fca55cedbcdea688aa776e414f6997486f3be0bccb16d"
+      "sha256": "9f57b20aeda47fbcb716fe8b12c35cc6bd6c08632b8d764750499acc03e56984"
     },
     {
       "path": "aura-ui/src/automation/diskWarning.ts",
@@ -214,7 +214,7 @@
     },
     {
       "path": "aura-ui/src/components/astral-appearance.css",
-      "sha256": "ac204ed185a51b951f84b5c6af143be453eeeeb3dddb28031adcdbc3967ae804"
+      "sha256": "993c22b59ab64a217388e7d1b4c7b75c0345755bc82c47a6ec223a813ba389f9"
     },
     {
       "path": "aura-ui/src/components/astral-calm-session.css",
@@ -226,7 +226,7 @@
     },
     {
       "path": "aura-ui/src/components/astral-crest-review.css",
-      "sha256": "5a260237c2c42fcbe4eb633c252284d3d4286010944ead8fbc3231fc8f639686"
+      "sha256": "ebd8d45a012f6580ba6d18b91d45893c0b9c34c9f21867f6dbca8cd4e3973f66"
     },
     {
       "path": "aura-ui/src/components/astral-home-shell.css",
@@ -282,7 +282,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralCore.tsx",
-      "sha256": "4f607071eb9164ceec75a6c6372b284b9e7f7053011afe1d7cbded0c2eb8e92c"
+      "sha256": "3a37f2e2869f3e6b5d15c8e2962533c5c244abdf99dc437b822da2950dff4c6f"
     },
     {
       "path": "aura-ui/src/components/astralCrestDesign.ts",
@@ -302,7 +302,11 @@
     },
     {
       "path": "aura-ui/src/components/astralDialCanvas.ts",
-      "sha256": "4dc17b1e2d2bec9b97c554fbd351c727e0670e7d430eef5acca30b5b04ceab69"
+      "sha256": "b1af389c965e625eb352ba6a05c424865c81b87907adfec75b7c929a998bba42"
+    },
+    {
+      "path": "aura-ui/src/components/astralDialMaterials.ts",
+      "sha256": "ffd64a57eb70a88b830e34f6a25f4bdfeb9f35beefe9ac4f20949e7eea879682"
     },
     {
       "path": "aura-ui/src/components/astralDisclosureFocus.ts",
@@ -342,11 +346,11 @@
     },
     {
       "path": "aura-ui/src/components/astralMotion.ts",
-      "sha256": "02b8686302e55bd21f7635cc65ec0dacf850726813ce26168d73dd9489f067d9"
+      "sha256": "24ad207d2976bde7015d4eb0957d1edff9d8ebb88b28636cfe0b1e38bdecf3f3"
     },
     {
       "path": "aura-ui/src/components/AstralMotionDemo.tsx",
-      "sha256": "106cedf6daaf5edfa75935d5f0efc109cdc12fe9c71bcb05cbd9a0ff47a78a60"
+      "sha256": "e3a9d05f49a770898263a61ca1bfc865430cd77883ce8bd88edaa0cb7af7b0b6"
     },
     {
       "path": "aura-ui/src/components/astralPresence.ts",
@@ -367,6 +371,10 @@
     {
       "path": "aura-ui/src/components/astralSignals.ts",
       "sha256": "df5b3e63797fc8d79be577dbb187b607a340ea5e02177ff24155af1e374421e3"
+    },
+    {
+      "path": "aura-ui/src/components/AstralVoiceAperture.tsx",
+      "sha256": "72a361b79f7c12ae39a4c3c36a826753362f127927e1708f25725aaf665f0c82"
     },
     {
       "path": "aura-ui/src/components/astralWorkspaceVisibility.ts",
@@ -726,11 +734,11 @@
     },
     {
       "path": "aura-ui/src/components/localStoryCastReview.css",
-      "sha256": "609bbbad70d609df93a5c9ee9f91138cf358fa2d244dd912349a9c379b1a5840"
+      "sha256": "49f4586f7a137c7452ac39424829f1a06b343412cbdfceff4419c07f1a4364cc"
     },
     {
       "path": "aura-ui/src/components/LocalStoryCastReview.tsx",
-      "sha256": "7d22098de7c9dd6a39b8249339975405bb718a408044124210e640217d9c993b"
+      "sha256": "0b6947761308f07bd0dd1a320576128deeb48e6e77e0ac6c83d8b255f28c5ecc"
     },
     {
       "path": "aura-ui/src/components/localStoryCostumeAuthoring.css",
@@ -811,6 +819,10 @@
     {
       "path": "aura-ui/src/components/LocalStoryPortraitAuthoring.tsx",
       "sha256": "ca122b324e2664b8de320e0b8e10e48bd3527352babed52c2fe062d13c1621ed"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryProjectReview.tsx",
+      "sha256": "e9913dd8ad2acc5853000aefa55652a65d0ad71202e1eeb1e3593a58168a262e"
     },
     {
       "path": "aura-ui/src/components/localStoryQuestRoute.css",
@@ -966,11 +978,11 @@
     },
     {
       "path": "aura-ui/src/components/sovereign-emblem.css",
-      "sha256": "d3d0281e09e2c2409751c5d44401ae59080790da69289ac55b6bd740f3332cea"
+      "sha256": "5dfa1119876748ef0b96be75929db99d03d8fe6f280570bc4fac0f6a912453ac"
     },
     {
       "path": "aura-ui/src/components/SovereignEmblem.tsx",
-      "sha256": "00dcf43e2d4024ccd6171473855a829ed2fe9379f96e6510545c48be451327f4"
+      "sha256": "d7a9c8469382809d9984a56d3bfc875d3340ed58843212afe8c26dc37e13da51"
     },
     {
       "path": "aura-ui/src/components/SpeechReplayRetryOptions.tsx",
@@ -1509,6 +1521,10 @@
       "sha256": "6fd30253094dbb4d022ecee74122e4f06bbf5a2a8a936e3e8b93a63ee9ba0b1f"
     },
     {
+      "path": "aura-ui/src/spatial/storyProjectPackages.ts",
+      "sha256": "073a3a2b2240923ebb9a0846cce61ab6d19ce5c99ad22a50813a9f6ab666e42c"
+    },
+    {
       "path": "aura-ui/src/spatial/storyQuestRoute.ts",
       "sha256": "c3a879f16751fd823d23477f5869d8b5558552902e21eb7474e8a050c765ca52"
     },
@@ -1646,11 +1662,11 @@
     },
     {
       "path": "aura-ui/src/voice/replySpeechSelection.d.mts",
-      "sha256": "b0b8f83df74203bb73ea8a5db6efe2415450947f5353a10bb1dcc59773dcdd58"
+      "sha256": "42c2c9ec98888daf85054a079d69c10909744f364e02be6de5a6c48451331180"
     },
     {
       "path": "aura-ui/src/voice/replySpeechSelection.mjs",
-      "sha256": "6e5454d81c65e2a27a227eabca81e4b6210ffe8a37e4073a2a653b0c7c252a2d"
+      "sha256": "1fb04f5716f8b8e2c98927c4617f90d31822ddc615467e0f0a0d2ae4743d6fad"
     },
     {
       "path": "aura-ui/src/voice/reviewedWordEdits.ts",
@@ -1766,11 +1782,11 @@
     },
     {
       "path": "core/scripts/benchmark_turkish_acoustic.py",
-      "sha256": "3caae3db56521ed69193ed17aedeea968e663a0723fe0d3f19a7f65f8dc69a6f"
+      "sha256": "5ccda9f4a71930722c478a3033ed7a7639d6a58d6f2c73b06d46d2045456118c"
     },
     {
       "path": "core/scripts/build_story_game_assets_blender.py",
-      "sha256": "2fde50a1a3e1792dfcb9e1cc268b60056555413db6e266a8c12dc868d17fd6d3"
+      "sha256": "ac0279bd50091e0e7e6045f8b99d0e3137c3109e8a74add2fd1b12ec3ba2cb23"
     },
     {
       "path": "core/scripts/character_costume_blender.py",
@@ -1802,7 +1818,7 @@
     },
     {
       "path": "core/scripts/character_portrait_blender.py",
-      "sha256": "4244663295696c0cb9b032584707ea5794d52ae29609f828ecfa30401e31ba09"
+      "sha256": "749f4fdf73ff705d2f7328320ebaed653285d34e4e1e8d28499dbc43551c1777"
     },
     {
       "path": "core/scripts/character_trouser_blender.py",
@@ -1814,7 +1830,7 @@
     },
     {
       "path": "core/scripts/create_deformable_character_blender.py",
-      "sha256": "3167f0b6d417e52f5c32b61430ca2089a37a200c6b52bff587fa218d241e8320"
+      "sha256": "9b8aaf764647711d581364db72127cef7bfc27132f99f5bfc36fd376786df757"
     },
     {
       "path": "core/scripts/enroll_local_owner.py",
@@ -1826,7 +1842,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "9fccafe12168b6da8180b3469776f5f9ddfe888420f1a75e43357061ae80c864"
+      "sha256": "69f54dbd7140d349d7e612b2cbf8ec3fda4f8b5fae6d2178c36079d7e6412eb4"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -1869,6 +1885,10 @@
       "sha256": "bc949ec15f3e4941a1a8b802cd38eb1f5b276a861e9b849475e0743c1c2119ae"
     },
     {
+      "path": "core/scripts/portrait_production_worker.py",
+      "sha256": "6a4b61d0addd410957741cef8e441b7b492a64dd429801dc5174811feae133ab"
+    },
+    {
       "path": "core/scripts/preflight_osworld_f26.py",
       "sha256": "f74a760e193a0f0681ce44504d298ba797d95c9c8a08fd5c1c5d7d46524d66ae"
     },
@@ -1905,8 +1925,16 @@
       "sha256": "3652baa15d3e1bb50fa563985c77e47e1e1dca36c41ea1bfc33fdc29ebfaad36"
     },
     {
+      "path": "core/scripts/story_cast_project.py",
+      "sha256": "3fe98534da4a59e8497c45d8be2c2ab4f4cc6ed41f7bb38ae49e312b54d6b0c9"
+    },
+    {
       "path": "core/scripts/story_character_brows.py",
       "sha256": "8689b767459c3f177d3db9d949ecbc5c3eaa6ca614c750bf9685f8d3fa776ba0"
+    },
+    {
+      "path": "core/scripts/story_character_face_craft.py",
+      "sha256": "781e8361718b54f1a8c83524e43ace26de0759469df520757fc7acd0c8d98e4a"
     },
     {
       "path": "core/scripts/story_character_gaze.py",
@@ -1950,11 +1978,11 @@
     },
     {
       "path": "core/scripts/story_godot/build_scenes.gd",
-      "sha256": "a10494995a42425188a32e2469f0fcb6d2cb013349528a525b16f6dd2a85a8c2"
+      "sha256": "bd1c54b62a60b1138730fec469aac5ff21daf53f657fa97f90bd65f9dd18f993"
     },
     {
       "path": "core/scripts/story_godot/portrait_review.gd",
-      "sha256": "4009a4efa660d4f35562324228330b2fd3f127a9f3cda0ea3c911155196d9921"
+      "sha256": "9af598727198760037ee6995473214ab5c9a0b4ed4126c4a6b26f7ac32c14f0a"
     },
     {
       "path": "core/scripts/story_godot/practical_lights.gd",
@@ -1990,7 +2018,7 @@
     },
     {
       "path": "core/scripts/story_godot/verify_scenes.gd",
-      "sha256": "aa85b59ccb1a6e0363a6de68a308467ed24c142c92e580a7d39dbe810314ee3e"
+      "sha256": "26d6e7cbe7604b6ea441d9c46dc340189beabf62d76424893aba7d6bcd2fb927"
     },
     {
       "path": "core/scripts/story_godot/wall_rack.gd",
@@ -2002,7 +2030,7 @@
     },
     {
       "path": "core/scripts/story_godot_export.py",
-      "sha256": "95628db0bebc8ec892caf197471cd3c68065afb90bb6cb7d908cbc806b9b4d57"
+      "sha256": "d4d85ab677c8acf952d9550d940a788944b80d1f14c646352e26e4ca281481e7"
     },
     {
       "path": "core/scripts/story_level_blender.py",
@@ -2062,7 +2090,7 @@
     },
     {
       "path": "core/scripts/story_narrative_review.py",
-      "sha256": "4597a38d5580ef5f9028caaadca0b57fedd68158ffee3ee6753fce01b884c8bb"
+      "sha256": "f4b128217b4f2eec8dffa2c2673adb17a884818da2d01b1ec9a08d072f267f2e"
     },
     {
       "path": "core/scripts/story_portrait_options.py",
@@ -2230,7 +2258,7 @@
     },
     {
       "path": "core/src/aura_core/application/composition.py",
-      "sha256": "0e013608a9af84b5c916bb4ac85117424b62eda2309e4df7c47d0380d79981a7"
+      "sha256": "cb640bc3fc2ddc8d882251359cfa860591bd65c9fad13c82afbadfbedbd9a1cf"
     },
     {
       "path": "core/src/aura_core/application/context_aware_stt.py",
@@ -2294,7 +2322,7 @@
     },
     {
       "path": "core/src/aura_core/application/full_duplex_session.py",
-      "sha256": "8393b944fa527c3adac0d4aaefbb6cf21a1f907deeff6f0160fb65d0849797a6"
+      "sha256": "eaef395bf1934d4103116a1b8aa17f3164e0cc4765bf056e299a625ea70aca38"
     },
     {
       "path": "core/src/aura_core/application/goal_planning.py",
@@ -2443,6 +2471,10 @@
     {
       "path": "core/src/aura_core/application/physics_simulation.py",
       "sha256": "6e398e73d4cc93e8e17fd9af9feb8fcc9ed3b98bc8e11dff84b58c09778c7a36"
+    },
+    {
+      "path": "core/src/aura_core/application/portrait_production_api.py",
+      "sha256": "eb89588102d3c12cae2ce84be648b39d403fd289b947bc73d2f4910939c10df4"
     },
     {
       "path": "core/src/aura_core/application/postgresql_episodic_memory.py",
@@ -3457,6 +3489,10 @@
       "sha256": "e91215d066f4ef5e1b46eaae2e1b59380b9ed91cb0f052c1df8496e9f9b4ea40"
     },
     {
+      "path": "core/src/aura_core/providers/portrait_production_mcp.py",
+      "sha256": "d917915b7f5eb8a0b64628804c5e129a1ccefdd9806dd66e1585a883c3293d26"
+    },
+    {
       "path": "core/src/aura_core/providers/speaker_embedding.py",
       "sha256": "a898122699b9f1b77281532ef7fd357368853261dd9029b0634fdb7deb6ebc28"
     },
@@ -3790,7 +3826,7 @@
     },
     {
       "path": "core/tests/test_turkish_acoustic_benchmark.py",
-      "sha256": "392f64f9a4f96428feed1899ef058a372d2bef32a12d0794b7721751e4064342"
+      "sha256": "9907b5d92064d60e6de865471fd8234bf38543889a1a7fd83502ba204d820528"
     },
     {
       "path": "core/tests/test_voice_event_wake.py",

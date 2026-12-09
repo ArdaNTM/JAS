@@ -5,7 +5,7 @@ const origin = new URL(process.env.AURA_PREVIEW_URL || "http://127.0.0.1:4173");
 if (origin.protocol !== "http:" || origin.hostname !== "127.0.0.1") throw Error("Use a loopback production preview.");
 const runtime = process.env.AURA_TEST_CHROMIUM_MODULE ? (await import(process.env.AURA_TEST_CHROMIUM_MODULE)).default : null;
 const browser = await chromium.launch({
-  executablePath: process.env.AURA_BROWSER_EXECUTABLE || await runtime?.executablePath(), args: runtime?.args, headless: true,
+  executablePath: process.env.AURA_BROWSER_EXECUTABLE || await runtime?.executablePath(), args: runtime?.args.filter(arg => !["--disable-web-security","--disable-site-isolation-trials","--allow-running-insecure-content","--single-process"].includes(arg.split("=")[0])), headless: true,
 });
 const width = process.argv[2] === "568" ? 568 : process.argv[2] === "390" ? 390 : 1280;
 const height = width === 568 ? 320 : width === 390 ? 760 : 800;
@@ -89,6 +89,14 @@ try {
 
   await page.goto(origin.href, { waitUntil: "domcontentloaded" });
   const crest = page.locator(".astral-core"), label = crest.locator(".crest-label");
+  const face = crest.locator(".crest-toggle > .sovereign-emblem");
+  const liveAperture = () => face.locator("[data-aperture]").evaluateAll(nodes =>
+    nodes.filter(node=>getComputedStyle(node).display!=="none").map(node=>{
+      const line=node.querySelector(".crest-aperture-line");
+      const css=getComputedStyle(line);
+      return [node.dataset.aperture,css.animationName,css.animationIterationCount];
+    }));
+
   const header = page.locator(".astral-activity-badge");
   const footer = page.locator("[data-voice-session-status]");
   const stopFromHome = page.getByRole("button", { name: "Mikrofonu kapat", exact: true });
@@ -143,6 +151,7 @@ try {
   assert.equal(await label.locator("svg").getAttribute("data-signal-mark"), "wake");
   assert.equal(await page.locator("#aura-text-panel").isVisible(), false);
   assert.equal(await crest.locator(".crest-crystal").evaluate(el => getComputedStyle(el).animationName), "none");
+  assert.deepEqual(await liveAperture(),[["wake","none","1"]],"wake standby shows a quiet optical mark, not a live meter");
   if (width === 568) {
     const cdp = await page.context().newCDPSession(page);
     const stopFits = () => page.evaluate(() => {
@@ -206,6 +215,10 @@ try {
   assert.equal(await header.getAttribute("data-mode"), "listening");
   assert.match(await footer.innerText(), /DİNLİYOR/);
   assert.equal(await label.locator("svg").getAttribute("data-signal-mark"), "listen");
+  assert.deepEqual(await liveAperture(),[["listening","crest-aperture-entry","1"]],
+    "confirmed listening is the only active aperture and its material entry is finite");
+  assert.equal(await face.locator(".crest-crystal").evaluate(node=>getComputedStyle(node).animationName),"none",
+    "silent reception never loops an idle fake pulse");
   await page.waitForTimeout(90);
   const silenceStart = await page.evaluate(() => window.crestPaints);
   await page.waitForTimeout(240);

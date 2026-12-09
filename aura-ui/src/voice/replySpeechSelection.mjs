@@ -75,8 +75,21 @@ export function speechChunks(raw, max = 700) {
 
 /** A stable plain Turkish sentence can be voiced while the stream is still open.
  * Leave formatted/ambiguous prefixes for the complete-text speech renderer. */
-export function firstStreamSpeech(raw, allowBriefAnswer = false) {
+export function firstStreamSpeech(raw, allowBriefAnswer = false, allowAcousticStrong = false) {
   const beginning = raw.slice(0, 330);
+  if (allowAcousticStrong && beginning.trimStart().startsWith("**")) {
+    // One explicitly closed, plain sentence at the start of an authorized
+    // acoustic reply. Don't treat arbitrary Markdown as stable speech.
+    const strong = /^[ \t]*\*\*([^*\r\n]{1,300})\*\*[ \t]+/u.exec(beginning);
+    if (!strong) return null;
+    const wrapped = strong[1];
+    if (wrapped.trim() !== wrapped) return null;
+    const projected = firstStreamSpeech(wrapped + " ", allowBriefAnswer);
+    if (!projected || projected.consumed !== wrapped.length + 1) return null;
+    // The spoken copy has no emphasis characters; tell the caller where
+    // the original raw content actually ends to avoid duplicating its tail.
+    return { text: projected.text, consumed: strong[0].length };
+  }
   for (const match of beginning.matchAll(/[.!?…][”’"'»)]*\s+/gu)) {
     const mark = match.index;
     const candidate = beginning.slice(0, mark + match[0].trimEnd().length).trim();

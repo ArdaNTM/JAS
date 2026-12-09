@@ -742,10 +742,18 @@ class FullDuplexSessionManager:
         async def playback() -> None:
             started = clock.perf_counter()
             audio = await self._synthesizer.synthesize(text, session_id=session_id)
-            self._latency_metrics.record("tts_first_audio", (clock.perf_counter() - started) * 1000)
+            ready_ms = (clock.perf_counter() - started) * 1000
             async with self._lock:
-                if generation != self._generation or self._state != "speaking":
+                superseded = (generation != self._generation or self._state != "speaking"
+                              or self._session_id != session_id)
+                if expected_session_id is not None and (superseded or self._closing):
+                    # An interrupted provider can still produce a value
+                    # during retirement. A negotiated ACK must not imply
+                    # that this never-published waveform can arrive.
+                    raise SpeechPlaybackSuperseded("Speech playback was superseded")
+                if superseded:
                     return
+                self._latency_metrics.record("tts_first_audio", ready_ms)
             if speech_request_id is None:
                 await self._player.play(audio, session_id=session_id)
             else:

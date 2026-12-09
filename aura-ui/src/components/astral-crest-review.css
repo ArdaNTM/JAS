@@ -26,7 +26,7 @@
 .crest-review-pair :is([data-presence=offline],[data-presence=error]) { --crest-accent:#bdadad; }
 /* Only the explicitly playing workshop may light its existing metal facet.
    Other sample detail and all comparison cards remain static. */
-.astral-core svg[data-crest-sample] :not(.crest-sheen) { animation:none !important; }
+.astral-core svg[data-crest-sample] :not(.crest-sheen,.crest-aperture-line) { animation:none !important; }
 .astral-core svg[data-crest-sample] .crest-track,.astral-core svg[data-crest-sample] .crest-seal > path { display:none; }
 .astral-core svg[data-crest-sample=rest] .crest-seal > path.crest-seal-rest,
 .astral-core svg[data-crest-sample=wake] .crest-seal > path.crest-seal-wake,

@@ -1,7 +1,8 @@
 /** Device-free subprocess exposing the exact browser selection code over local stdio. */
 import { firstStreamSpeech, speechChunks } from "../../aura-ui/src/voice/replySpeechSelection.mjs";
 
-const nativeLive = process.argv[2] === "--native-live-brief";
+const nativeLive = process.argv.includes("--native-live-brief");
+const acousticStrong = process.argv.includes("--native-acoustic-strong");
 const MAX_LINE = 288_256; // up to 24k codepoints escaped; sent only by local benchmark
 function out(value) {
   process.stdout.write(JSON.stringify(value) + "\n");
@@ -20,7 +21,7 @@ for await (const chunk of process.stdin) {
     if (typeof text !== "string" || text.length > 48_000 || typeof done !== "boolean") {
       throw new Error("Invalid local speech selector input");
     }
-    const selected = done ? (speechChunks(text, 420)[0] ?? "") : (firstStreamSpeech(text, nativeLive)?.text ?? "");
+    const selected = done ? (speechChunks(text, 420)[0] ?? "") : (firstStreamSpeech(text, nativeLive, acousticStrong)?.text ?? "");
     out({ selected });
   }
 }

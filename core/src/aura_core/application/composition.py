@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 from fastapi import FastAPI
 from starlette.routing import WebSocketRoute
@@ -49,6 +50,8 @@ def create_composed_app(
     gateway=None,
     approval_store=None,
     storage_mode=None,
+    local_portrait_workspace: Path | None = None,
+    local_portrait_blender: Path | None = None,
 ) -> FastAPI:
     """
     Canonical AURA HTTP composition root.
@@ -87,6 +90,20 @@ def create_composed_app(
         )
         app.state.ocr_provider_configured = True
     app.state.approval_store = approval_store
+    if local_portrait_workspace is not None or local_portrait_blender is not None:
+        if (not isinstance(local_portrait_workspace, Path) or not isinstance(local_portrait_blender, Path)
+                or kernel is None or not isinstance(gateway, MCPGateway) or approval_store is None):
+            raise ValueError("Yerel portre üretimi için seçilmiş klasör, Blender ve mevcut onay geçidi gerekli.")
+        from aura_core.application.portrait_production_api import router as portrait_router
+        from aura_core.providers.portrait_production_mcp import register_local_portrait_production
+        # Opt-in only: normal core/preview startup never mounts this endpoint
+        # or registers this provider. No policy or reviewer is created here.
+        app.state.local_portrait_production = register_local_portrait_production(
+            services=kernel.service_registry, providers=kernel.provider_registry,
+            capabilities=kernel.capability_registry, workspace=local_portrait_workspace,
+            blender=local_portrait_blender,
+        )
+        app.include_router(portrait_router)
     app.state.hud_trusted_sessions = TrustedScreenReadSessions()
     app.state.self_adaptation = SelfAdaptationEngine()
     app.state.initiative_engine = InitiativeEngine()

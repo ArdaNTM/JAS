@@ -160,7 +160,8 @@ export default function AuraJarvisBridge({
       const earlyLimit = liveSessionReply ? 3 : 1;
       function reserveEarlySpeech(reply: string) {
         while (earlySegments < earlyLimit && speechEnabled()) {
-          const initial = firstStreamSpeech(reply.slice(consumed), liveSessionReply && earlySegments === 0);
+          const initial = firstStreamSpeech(reply.slice(consumed), liveSessionReply && earlySegments === 0,
+            liveSessionReply && earlySegments === 0 && Boolean(replyProbe?.acousticCapture));
           if (!initial) break;
           consumed += initial.consumed;
           earlySegments++;

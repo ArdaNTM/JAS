@@ -159,7 +159,7 @@
 .crest-motion-demo-frame[data-presence="speaking"] { --crest-accent:#b9ffcf; }
 /* Sample-only orbital motion is independent of the live emblem.
    Static SVG detail cannot inherit animation from the live ancestor. */
-.astral-core .crest-motion-demo-frame .sovereign-emblem :not(.crest-sheen) { animation:none; }
+.astral-core .crest-motion-demo-frame .sovereign-emblem :not(.crest-sheen,.crest-aperture-line) { animation:none; }
 .astral-core .crest-motion-demo-frame .crest-track { display:none; }
 .crest-motion-demo-details { display:grid; gap:3px; }
 .astral-nucleus .crest-motion-demo-details span,.crest-motion-demo-details p,
