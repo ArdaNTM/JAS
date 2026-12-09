@@ -104,7 +104,7 @@ try {
     assert.equal(await core.getAttribute("data-appearance"),"astral","preview is not apply");
     assert.equal(await rimColor(previewArt),"rgb(164, 140, 100)");
     const sample = preview.getByRole("combobox",{name:"Örnek durum",exact:true});
-    assert.equal(await sample.getByRole("option").count(),11);
+    assert.equal(await sample.getByRole("option").count(),12);
     assert.ok(await contrast(sample) >= 4.5);
     await page.keyboard.press("Escape");
     await assertReturned();

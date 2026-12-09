@@ -807,12 +807,17 @@ class FullDuplexSessionManager:
         """Drop a possibly echoed acoustic turn without ending microphone consent."""
         retire = getattr(self._recognizer, "close_session", None)
         epoch = self._pcm_epoch
-        async with self._pcm_lock, self._lock:
-            if (self._closing or self._session_id != session_id or self._state == "idle"
-                    or self._pcm_epoch != epoch or not callable(retire)):
-                raise RuntimeError("Acoustic turn is no longer active")
+        async with self._pcm_lock:
+            async with self._lock:
+                if not self._pcm_current(session_id, epoch) or not callable(retire):
+                    raise RuntimeError("Acoustic turn is no longer active")
+            # Preserve native PCM ordering, but let exact playback cuts and
+            # lifecycle retirement proceed while the recognizer resets.
             await retire(session_id)
-            self._transcript = ""
+            async with self._lock:
+                if not self._pcm_current(session_id, epoch):
+                    raise RuntimeError("Acoustic turn is no longer active")
+                self._transcript = ""
 
     def _revoke_reservation(self) -> None:
         # Called only under _lock; queued waiters wake promptly without

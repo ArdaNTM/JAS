@@ -13,7 +13,7 @@ import { restoreAstralDisclosureFocus } from "./components/astralDisclosureFocus
 import { astralCapturePresentation } from "./components/astralCapturePresentation";
 import { astralActivity } from "./spatial/astralActivity";
 import { astralSignals } from "./components/astralSignals";
-import { astralPresence, crestOwnsActivityNotice, crestSessionWithReplay } from "./components/astralPresence";
+import { astralCoreConnection, astralPresence, crestOwnsActivityNotice, crestSessionWithReplay } from "./components/astralPresence";
 import SystemDrawer, { type DrawerSection } from "./components/SystemDrawer";
 import "./astral-hud.css";
 import DynamicHologram3D from "./components/DeferredHologram3D";
@@ -662,17 +662,21 @@ export default function App() {
   useEffect(() => {
     let mounted = true;
 
+    let issuedProbe = 0;
+    let latestObservation = 0;
     const refresh = async () => {
+      const probe = ++issuedProbe;
+      let observation: HealthResponse | null = null;
       try {
-        const result = await getHealth();
-
-        if (mounted) {
-          setHealth(result);
-        }
+        observation = await getHealth();
       } catch {
-        if (mounted) {
-          setHealth(null);
-        }
+        // This probe did not establish Core health.
+      }
+      // A newer response can arrive while a previous request is still in
+      // flight. The older observation cannot undo what was learned later.
+      if (mounted && probe > latestObservation) {
+        latestObservation = probe;
+        setHealth(observation);
       }
     };
 
@@ -1348,9 +1352,6 @@ export default function App() {
     setCommand("");
   }
 
-  const coreStatus =
-    health?.status ?? "offline";
-
   const gatewayStatus =
     health?.components?.gateway?.status ??
     "unknown";
@@ -1365,11 +1366,6 @@ export default function App() {
     health?.components?.event_bus?.status ?? "unknown";
   const learningStatus =
     health?.components?.learning?.status ?? "unknown";
-
-  const isHealthyStatus = (status: string | undefined) =>
-    ["ok", "healthy", "ready", "running"].includes(
-      (status ?? "").toLowerCase()
-    );
 
   const latestReply = [...visibleChatHistory].reverse().find(turn => turn.role === "assistant");
   const stackedVoiceSource = useRef<ReviewedTranscript | null>(null);
@@ -1524,14 +1520,11 @@ export default function App() {
     operationError: Boolean(error),
   });
   const quietHome = mainView === "hud" && !hologramTarget && !composerOpen;
-  // An unanswered first probe is not a disconnect. Subsequent refreshes
-  // retain the last observation until an actual response or failure.
-  const coreConnected = health === undefined ? undefined : isHealthyStatus(coreStatus);
-  const coreConnection = coreConnected === undefined ? "checking" : coreConnected ? "online" : "offline";
+  const coreConnection = astralCoreConnection(health);
   const capture = astralCapturePresentation({duplex:fullDuplex,dictation:voice.state,continuous:continuousVoice});
   const preparingCapture = capture?.active === false;
   const hasCrest = mainView === "hud" && !hologramTarget;
-  const crestMode = astralPresence(crestSession, coreConnected, fullDuplex.waitingForWake, preparingCapture);
+  const crestMode = astralPresence(crestSession, coreConnection, fullDuplex.waitingForWake, preparingCapture);
   const crestOwnsNotice = crestOwnsActivityNotice(hasCrest, activity.label, crestMode.label);
   const crestAnnouncesPreparation = hasCrest && !drawer && crestMode.mode === "arming";
   const captureStop = capture && <AstralCaptureStop active={capture.active} status={capture.status} label={capture.label}
@@ -1549,7 +1542,7 @@ export default function App() {
       <AstralAtmosphere paused={ambientPaused} />
       <header className="astral-top">
         <div className="astral-brand" data-connection={coreConnection}>
-          <i aria-hidden="true" /><b>AURA</b><small>{coreConnected === undefined ? "Bağlantı kontrolü" : coreConnected ? "Bağlı" : astralSignals.offline.label}</small>
+          <i aria-hidden="true" /><b>AURA</b><small>{coreConnection === "checking" ? "Bağlantı kontrolü" : coreConnection === "online" ? "Bağlı" : coreConnection === "limited" ? "Çekirdek sınırlı" : astralSignals.offline.label}</small>
           {(!quietHome || activity.mode !== "standby") &&
             <span className="astral-activity-badge" data-mode={activity.mode} role="status" aria-live={crestOwnsNotice ? "off" : "polite"}>{activity.label}</span>}
         </div>
@@ -1590,7 +1583,7 @@ export default function App() {
       {mainView === "capabilities" ? <CapabilityAndToolCenter headingRef={capabilityHeading} onInsertDirective={prepareTaskDraft} /> :
         <main className={"astral-stage" + (hologramTarget ? " astral-stage-projection" : "")}>
           {!hologramTarget && <AstralCore state={crestSession} amplitude={crestSession === "speaking" ? audioEnergy : Math.max(micEnergy, voice.amplitude)} docked={false}
-            coreOnline={coreConnected}
+            coreConnection={coreConnection}
             waitingForWake={fullDuplex.waitingForWake}
             preparingCapture={preparingCapture}
             silencePreparationNotice={Boolean(drawer)}

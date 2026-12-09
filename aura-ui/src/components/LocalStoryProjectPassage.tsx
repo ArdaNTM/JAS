@@ -510,7 +510,8 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
       hangi fiziksel nesnelerin hangi sırayla inceleneceğini yazıp ayrı bir dosya hazırlarsın.</p>}
     {withDiamond?<p>Dört ayrı mekân seç: ortak ayrım, iki farklı dal ve ortak birleşim. İlk iki geçit,
       ayrım mekânındaki birinci ve ikinci seçime bağlı. Son iki geçit kendi dalından aynı birleşime gider.
-      Aynı mekândaki iki işaret en az {stagingCm} cm ayrı olmalı. Bu sürüm şu an ara kayıt oluşturmaz.</p>:<>
+      Aynı mekândaki iki işaret en az {stagingCm} cm ayrı olmalı. Godot’ta seçilen dalın veya
+      ortak birleşimin onaylı varışını bu cihaza kaydedebilirsin. Devam ederken o mekânın gözlemleri baştan başlar.</p>:<>
       <p>{minEdges}–{maxEdges} tek yönlü geçit seç. Her geçidin iki dilimini, işaret adını ve konumunu kendin gir.
         Aynı adlı mekânlar birleşmez; sonraki çıkış tam önceki varış diliminde olmalı.</p>
       <p>Ara dilimdeki varış ve sonraki çıkış işaretleri en az {stagingCm} cm ayrı olmalı.

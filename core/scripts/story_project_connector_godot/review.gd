@@ -11,6 +11,7 @@ const MOVE={
 const RADIUS:=.30
 const CHECKPOINT_LIMIT:=96
 const CHECKPOINT_FORMAT:="aura-paket-gecidi-v1:"
+const DIAMOND_CHECKPOINT_FORMAT:="aura-paket-ayrim-v1:"
 const BRANCH_CHECKPOINT_FORMAT:="aura-paket-karar-v1:"
 var data:Dictionary={}
 var rooms:Array[PackedScene]=[]
@@ -128,7 +129,7 @@ func _ready() -> void:
         story_label.hide()
     if int(data["surum"]) in [5,6,7]:
         setup_story_decisions(stack)
-    if int(data["surum"]) in [2,3,4,5,6]:
+    if int(data["surum"]) in [2,3,4,5,6,7]:
         checkpoint_scope=route_checkpoint_scope(data["calisma_sha256"],expected_sha)
         if not checkpoint_scope.is_empty():
             setup_checkpoint(stack)
@@ -337,6 +338,37 @@ static func read_branch_checkpoint(scope: String,edge_count: int) -> Dictionary:
     if branch_checkpoint_text(scope,index,choices).to_utf8_buffer()!=bytes:return {}
     return {"index":index,"choices":choices}
 
+# The alternate room and rejoin entry are derived from the root choice, not saved.
+static func diamond_inbound_edge(index: int,choices: Array) -> int:
+    if index<1 or index>3 or choices.size()!=(2 if index==3 else 1):return -1
+    for bit in choices:
+        if not bit is int or bit not in [0,1]:return -1
+    var first:int=choices[0]
+    if index==3:return first+2
+    return first if index==first+1 else -1
+
+static func diamond_checkpoint_text(scope: String,index: int,choices: Array) -> String:
+    if not sha256_hex(scope) or diamond_inbound_edge(index,choices)<0:return ""
+    var symbols:=""
+    for bit in choices:symbols+=str(bit)
+    return DIAMOND_CHECKPOINT_FORMAT+scope+":"+str(index)+":"+symbols+"\n"
+
+static func read_diamond_checkpoint(scope: String) -> Dictionary:
+    if not checkpoint_exists(scope):return {}
+    var file:=FileAccess.open("user://"+checkpoint_leaf(scope),FileAccess.READ)
+    if file==null or file.get_length()>CHECKPOINT_LIMIT:return {}
+    var bytes:=file.get_buffer(CHECKPOINT_LIMIT+1)
+    # This topology has just six possible completed-choice histories. Exact byte equality
+    # excludes ambiguous, cross-profile, partial and additional fields.
+    for saved in [[1,[0]],[2,[1]],[3,[0,0]],[3,[0,1]],[3,[1,0]],[3,[1,1]]]:
+        if bytes==diamond_checkpoint_text(scope,saved[0],saved[1]).to_utf8_buffer():
+            return {"index":saved[0],"choices":saved[1]}
+    return {}
+
+func checkpoint_inbound_edge(index: int,choices: Array) -> int:
+    if uses_diamond():return diamond_inbound_edge(index,choices)
+    return index-1 if index>0 and index<=route.size() else -1
+
 static func write_checkpoint(scope: String,index: int,edge_count: int) -> bool:
     if edge_count<2 or edge_count>6 or index<1 or index>edge_count:return false
     return write_checkpoint_record(scope,checkpoint_text(scope,index))
@@ -365,19 +397,23 @@ static func erase_checkpoint(scope: String) -> bool:
     return directory!=null and not directory.is_link(leaf) and directory.remove(leaf)==OK
 
 func can_checkpoint() -> bool:
-    return (not checkpoint_scope.is_empty() and stage>0 and stage<=route.size()
+    var inbound:=checkpoint_inbound_edge(stage,decision_trail)
+    return (not checkpoint_scope.is_empty() and inbound>=0
         and is_instance_valid(actor) and is_instance_valid(room) and is_instance_valid(arrival_gate)
-        and room.scene_file_path=="res://mekanlar/"+route[stage-1]["varis"]["scene"]+".tscn"
-        and arrival_gate.global_position.is_equal_approx(point(route[stage-1]["varis"])))
+        and room.scene_file_path=="res://mekanlar/"+route[inbound]["varis"]["scene"]+".tscn"
+        and arrival_gate.global_position.is_equal_approx(point(route[inbound]["varis"])))
 
 func current_checkpoint() -> Dictionary:
+    if uses_diamond():return read_diamond_checkpoint(checkpoint_scope)
     if uses_branch_story():return read_branch_checkpoint(checkpoint_scope,route.size())
     return {"index":read_checkpoint(checkpoint_scope,route.size()),"choices":[]}
 
 func refresh_checkpoint() -> void:
     if checkpoint_scope.is_empty():return
     var exists:=stage<0 and checkpoint_exists(checkpoint_scope)
-    var index:int=current_checkpoint().get("index",-1) if exists else -1
+    var saved:=current_checkpoint() if exists else {}
+    var index:int=saved.get("index",-1)
+    var inbound:=checkpoint_inbound_edge(index,saved.get("choices",[]))
     resume_button.visible=exists
     resume_button.disabled=index<0
     delete_button.visible=exists
@@ -385,14 +421,20 @@ func refresh_checkpoint() -> void:
     checkpoint_summary.visible=exists
     checkpoint_message.visible=not checkpoint_message.text.is_empty()
     if exists:
-        checkpoint_summary.text=("Yerel kayıt · %d/%d. mekân · %s" % [
-            index+1,rooms.size(),route[index-1]["varis"]["ad"]] if index>0 else
-            "Bu rotanın kaydı okunamıyor. Silebilir veya baştan inceleyebilirsin.")
+        checkpoint_summary.text="Bu rotanın kaydı okunamıyor. Silebilir veya baştan inceleyebilirsin."
+        if inbound>=0:
+            var arrival:String=route[inbound]["varis"]["ad"]
+            checkpoint_summary.text=("Yerel kayıt · %s · %s" % [
+                "Birleşim" if index==3 else "Seçilen dal",arrival] if uses_diamond()
+                else "Yerel kayıt · %d/%d. mekân · %s" % [index+1,rooms.size(),arrival])
 
 func save_checkpoint() -> void:
     if not can_checkpoint():return
     var saved:=false
-    if uses_branch_story():
+    if uses_diamond():
+        var record:=diamond_checkpoint_text(checkpoint_scope,stage,decision_trail)
+        saved=not record.is_empty() and write_checkpoint_record(checkpoint_scope,record)
+    elif uses_branch_story():
         var record:=branch_checkpoint_text(checkpoint_scope,stage,decision_trail)
         saved=not record.is_empty() and write_checkpoint_record(checkpoint_scope,record)
     else:
@@ -789,8 +831,9 @@ func start() -> void:
 func mount_stage(index: int,previous_choices: Array=[]) -> bool:
     var expected_rooms:=4 if uses_diamond() else route.size()+1
     if route.is_empty() or rooms.size()!=expected_rooms or index<0 or index>=rooms.size():return false
-    if uses_diamond() and index!=0:return false
-    if uses_branch_story() and index>0 and branch_checkpoint_text(checkpoint_scope,index,previous_choices).is_empty():
+    var inbound:=checkpoint_inbound_edge(index,previous_choices)
+    if index>0 and inbound<0:return false
+    if not uses_diamond() and uses_branch_story() and index>0 and branch_checkpoint_text(checkpoint_scope,index,previous_choices).is_empty():
         return false
     var first:=rooms[0].instantiate() as Node3D
     var roster:=resident_in(first)
@@ -841,7 +884,7 @@ func mount_stage(index: int,previous_choices: Array=[]) -> bool:
         actor.global_position=Vector3(spawn_x,actor.global_position.y,2.13)
         if not uses_diamond():gate=place_gate(route[0]["cikis"],Color("#edb670"))
     else:
-        mount_arrival(route[index-1]["varis"])
+        mount_arrival(route[inbound]["varis"])
     mount_story_clue()
     start_button.text="Baştan incele"
     start_button.release_focus()

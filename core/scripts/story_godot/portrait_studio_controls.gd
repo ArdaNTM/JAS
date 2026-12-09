@@ -13,8 +13,12 @@ const VIEWS := [
     ["Sol kulak · yakın",-79.,3.,"kulak-sol"],
     ["Sağ kulak · yakın",79.,3.,"kulak-sag"],
     ["Ağız · yakından",0.,3.,"agiz"],
+    ["Boyun · önden",0.,-4.,"boyun"],
+    ["Boyun · üç çeyrek",-34.,-4.,"boyun"],
 ]
 const MOUTH_FRAME:=8
+const NECK_FRAME:=9
+const NECK_RELIEF:="boyun-gecisi-1"
 const MOUTH_PARTS:=["lip-upper","lip-lower","lip-seam"]
 const MOUTH_SHAPES:=["Gülümseme","A · Açık","E · Geniş","İ · Dar","O · Yuvarlak","U · Büzük","M · Dudak kapanışı"]
 var rig: Variant = null
@@ -22,6 +26,7 @@ var actor: Node3D
 var face: MeshInstance3D
 var surface_target: MeshInstance3D
 var ears: Dictionary={}
+var neck:MeshInstance3D
 var _clean_frame:=false
 var surface_label:=Label.new()
 var views := OptionButton.new()
@@ -122,6 +127,7 @@ func open_study(selected: Node3D, portrait: MeshInstance3D) -> void:
     surface_target=face
     scan_ears()
     scan_mouth()
+    scan_neck()
     refresh_views()
     visible=true
     rig=LightStudy.new()
@@ -141,6 +147,7 @@ func close_study() -> void:
     face=null
     surface_target=null
     ears.clear()
+    neck=null
     _mouth_parts.clear()
     _mouth_framed=false
     refresh_views()
@@ -230,6 +237,9 @@ func refresh_views() -> void:
             views.add_item(VIEWS[i][0],i)
     if _mouth_parts.size()==3:
         views.add_item(VIEWS[MOUTH_FRAME][0],MOUTH_FRAME)
+    if is_instance_valid(neck):
+        for i in range(NECK_FRAME,VIEWS.size()):
+            views.add_item(VIEWS[i][0],i)
 
 func build_mouth_controls() -> void:
     var panel:=VBoxContainer.new()
@@ -393,6 +403,33 @@ func mouth_bounds(candidate:Node3D) -> AABB:
         envelope=envelope.merge(area) if envelope.has_volume() else area
     return envelope
 
+func scan_neck() -> void:
+    neck=null
+    if not is_instance_valid(actor):return
+    for part in actor.find_children("*","MeshInstance3D",true,false):
+        var mesh:=part as MeshInstance3D
+        var info:Dictionary=mesh.get_meta("extras",{})
+        if info.get("aura_neck_relief")!=NECK_RELIEF:continue
+        if neck!=null or info.get("aura_portrait_part")!="neck" or not mesh.skin or not mesh.mesh:
+            neck=null
+            return
+        neck=mesh
+
+
+func neck_bounds(candidate:Node3D) -> AABB:
+    if candidate!=actor or not is_instance_valid(neck) or not candidate.is_ancestor_of(neck):
+        return AABB()
+    # Slice out the unchanged collar/contact rings; frame the actual front
+    # sculpted neck, not the whole torso or the back of the cylinder.
+    var area:=neck.get_aabb()
+    if not area.has_volume() or not area.size.is_finite() or not area.get_center().is_finite():
+        return AABB()
+    if area.size.y<.09 or area.size.y>.32:
+        return AABB()
+    var feature:=AABB(area.position+area.size*Vector3(.28,.29,.54),area.size*Vector3(.44,.55,.47))
+    return neck.global_transform*feature
+
+
 func framing_mesh(framing:String) -> MeshInstance3D:
     if framing=="kulak-sol":
         return ears.get("L")
@@ -400,6 +437,8 @@ func framing_mesh(framing:String) -> MeshInstance3D:
         return ears.get("R")
     if framing=="agiz":
         return _mouth_parts.get("lip-seam")
+    if framing=="boyun":
+        return neck
     return face if framing in ["yuz","goz"] else null
 
 func request_frame(index: int) -> void:
@@ -417,10 +456,10 @@ func request_frame(index: int) -> void:
         restore_mouth_pose()
     _mouth_framed=mouth
     refresh_mouth_controls()
-    var close_profile:bool=shot[3] in ["kulak-sol","kulak-sag","agiz"]
+    var close_profile:bool=shot[3] in ["kulak-sol","kulak-sag","agiz","boyun"]
     surface_target=target
     surface_label.text=({"kulak-sol":"Sol kulak yüzeyi","kulak-sag":"Sağ kulak yüzeyi",
-        "agiz":"Ağız içi yüzeyi"}).get(shot[3],"Yüz yüzeyi")
+        "agiz":"Ağız içi yüzeyi","boyun":"Boyun yüzeyi"}).get(shot[3],"Yüz yüzeyi")
     if is_instance_valid(rig):
         if not rig.focus_mesh(target,close_profile):
             return

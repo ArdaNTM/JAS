@@ -418,6 +418,7 @@ async function inspectDiamondAuthoring(page,width,editor) {
   const [east,west]=JSON.parse(files[1].buffer).locations.map(room=>room.id);
   const joinRoom=JSON.parse(files[2].buffer).locations[0].id;
   await editor.getByRole("button",{name:"Ayrım rotasını tasarla",exact:true}).click();
+  await editor.getByText(/Devam ederken o mekânın gözlemleri baştan başlar/u).waitFor({state:"visible"});
   const panel=editor.getByRole("region",{name:"Ayrım rotası taslağı",exact:true});
   const heading=panel.getByRole("heading",{name:"Ayrım rotası · Sürüm 7",exact:true});
   await heading.waitFor();

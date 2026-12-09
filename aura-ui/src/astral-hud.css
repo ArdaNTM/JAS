@@ -36,6 +36,7 @@
 .astral-brand b { letter-spacing:.16em; color:#f0fdff; font-size:clamp(16px,1.4vw,21px); font-weight:600; }
 .astral-brand small { font:12px/1.5 "Segoe UI",sans-serif; color:#b0c9d8; border-left:1px solid #397081; padding-left:13px; }
 .astral-brand i { display:inline-block; width:9px; height:9px; border-radius:50%; background:#34d6ab; box-shadow:0 0 14px #10b981; animation:astral-breathe 3s ease-in-out infinite; }
+.astral-brand[data-connection=limited] i { background:#f7d38b; border-radius:2px; box-shadow:none; animation:none; }
 .astral-brand[data-connection=offline] i { background:#efaa3e; box-shadow:none; animation:none; }
 .astral-brand[data-connection=checking] i { background:transparent; border:1px solid currentColor; box-shadow:none; animation:none; }
 .astral-actions { display:flex; gap:10px; flex-wrap:wrap; }

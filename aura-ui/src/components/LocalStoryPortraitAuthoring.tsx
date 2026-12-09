@@ -8,8 +8,10 @@ import {
 import { PortraitBrowSketch } from "./PortraitBrowSketch";
 import LocalStoryPortraitSheetReview from "./LocalStoryPortraitSheetReview";
 import LocalStoryPortraitMouthDocket from "./LocalStoryPortraitMouthDocket";
+import LocalStoryPortraitMouthFollowup from "./LocalStoryPortraitMouthFollowup";
 import PortraitFaceCraftRoster from "./PortraitFaceCraftRoster";
 import { PortraitLidSketch } from "./PortraitLidSketch";
+import LocalStoryPortraitProduction from "./LocalStoryPortraitProduction";
 import "./localStoryPortraitAuthoring.css";
 
 const empty=():PortraitPlan=>({surum:2,portreler:[]});
@@ -145,6 +147,7 @@ function PortraitStudio(){
       <Pick caption="Portre taslağı aç" action={openPortraits} disabled={!story||busy}/>
     </div>
     <LocalStoryPortraitMouthDocket />
+    <LocalStoryPortraitMouthFollowup />
     {!story?<p role="status">{busy?"Yerel öykü inceleniyor…":status||"Henüz öykü seçilmedi."}</p>:<>
       <h4>{story.title}</h4>
       <p>{current.portreler.length}/{story.cast.length} portre · {current.surum===1?"Sürüm 1, temel portre":"Sürüm 2, ayrıntılı saç"}</p>
@@ -251,6 +254,9 @@ function PortraitStudio(){
         <p role="status">{busy?"Yerel portre inceleniyor…":status}</p>
         {receipt&&<dl className="aura-portrait-digests"><dt>Öykü izi (SHA-256)</dt><dd data-portrait="story">{receipt.storySha}</dd>
           <dt>Portre izi (SHA-256)</dt><dd data-portrait="plan">{receipt.planSha}</dd></dl>}
+        {receipt&&source.current&&selected&&person&&current.surum===2&&<LocalStoryPortraitProduction
+          key={receipt.storySha+":"+receipt.planSha+":"+actor} source={source.current} plan={receipt.bytes.buffer}
+          storySha={receipt.storySha} planSha={receipt.planSha} actor={actor} label={person.name}/>}
         {receipt&&(receipt.irisOptions||receipt.gazeOptions||receipt.browOptions||receipt.lidOptions||receipt.faceOptions.length>0)&&<div className="aura-portrait-native-options">
           {receipt.irisOptions&&<label>Yerel üretim için iris seçenekleri
             <textarea readOnly value={receipt.irisOptions} rows={2}/>

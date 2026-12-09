@@ -24,10 +24,17 @@ def region(box):
 
 
 def stable_png(rows, width, height):
-    """Fixed RGB/filter-0/stored DEFLATE layout; no version-sensitive zlib encoder."""
-    single.check(0 < width <= W - 2 * RING and 0 < height <= H - 2 * RING and
-                 len(rows) == height and all(len(row) == width * 3 for row in rows),
+    """Fixed RGB/filter-0/stored DEFLATE layout for an approved small crop."""
+    single.check(0 < width <= W - 2 * RING and 0 < height <= H - 2 * RING,
                  "Kesitin kanonik RGB satırları sabit ölçülerde olmalı.")
+    return stored_rgb(rows, width, height)
+
+
+def stored_rgb(rows, width, height):
+    """Lossless byte-identical encoding for bounded crop or follow-up review boards."""
+    single.check(type(width) is int and type(height) is int and 0 < width <= 224 and 0 < height <= 340 and
+                 len(rows) == height and all(type(row) is bytes and len(row) == width * 3 for row in rows),
+                 "Yerel kanonik RGB levhası sabit boyuta uymuyor.")
     payload = b"".join(b"\x00" + row for row in rows)
     # RFC 1950 wrapper around RFC 1951 stored blocks, with fixed chunking.
     # This preserves exact bytes across operating systems and zlib encoders;
