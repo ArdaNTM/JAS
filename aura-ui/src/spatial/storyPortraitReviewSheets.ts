@@ -2,6 +2,7 @@ import { decodeBoundedLocalStoryObject, readCostumeStory, STORY_LIMIT } from "./
 
 /** Closed format produced by the separately approved local Blender review CLI. */
 export const SHEET_MANIFEST = "aura-portre-inceleme.json";
+export const SHEET_PAIR_MANIFEST = "aura-portre-cifti.json";
 export const SHEET_MANIFEST_LIMIT = 32_768;
 export const SHEET_PNG_LIMIT = 8_000_000;
 export const SHEET_VIEWS = [
@@ -21,6 +22,33 @@ export type ReadOnlyPortraitSheet = Readonly<{
   actor: string; manifestSha256: string; storySha256: string; assetManifestSha256: string; blendSha256: string; glbSha256: string;
   views: readonly PortraitSheetView[]; contact: PortraitSheetFile;
 }>;
+export type PortraitSheetEditionPair = Readonly<{
+  before: ReadOnlyPortraitSheet; after: ReadOnlyPortraitSheet;
+  angles: readonly Readonly<{ id: PortraitSheetViewId; label: string; before: PortraitSheetView; after: PortraitSheetView }>[];
+}>;
+
+export function comparePortraitSheetEditions(
+  before: ReadOnlyPortraitSheet, after: ReadOnlyPortraitSheet,
+): PortraitSheetEditionPair {
+  if (before.actor !== after.actor || before.storySha256 !== after.storySha256) {
+    throw Error("Önce ve sonra aynı seçili karaktere ve aynı öyküye ait olmalı.");
+  }
+  if (before.manifestSha256 === after.manifestSha256 ||
+      before.assetManifestSha256 === after.assetManifestSha256 ||
+      before.blendSha256 === after.blendSha256 || before.glbSha256 === after.glbSha256) {
+    throw Error("Önce ve sonra için aynı üretimin kopyasını değil, iki ayrı portre üretimini seç.");
+  }
+  const angles = SHEET_VIEWS.map(([id, name, label], index) => {
+    const original = before.views[index], next = after.views[index];
+    if (!original || !next || original.id !== id || next.id !== id || original.fileName !== name
+      || next.fileName !== name || original.width !== next.width || original.height !== next.height) {
+      throw Error("İki teslimde aynı sabit açı, dosya adı ve çözünürlük bulunmalı.");
+    }
+    return { id, label, before: original, after: next };
+  });
+  return { before, after, angles };
+}
+
 type LocalFile = Pick<File, "name" | "size" | "arrayBuffer">;
 const SHA = /^[a-f0-9]{64}(?![\s\S])/u;
 const ID = /^[a-z][a-z0-9-]{0,31}(?![\s\S])/u;
@@ -107,6 +135,89 @@ export async function inspectPortraitSheet(
   }
   hash(index.sha256); // The HTML file is never accepted, read, or displayed by the browser.
   return { actor, manifestSha256, storySha256, assetManifestSha256, blendSha256, glbSha256, views, contact };
+}
+
+type CalibrationProof = Readonly<{ manifestSha256: string }>;
+
+// Quantized native metadata is only checked for closed shape, integer bounds,
+// order and exact approval binding. The browser does not reconstruct cameras,
+// calculate geometry or claim it independently verified the Blender render.
+const MAX_CALIBRATION_TARGET_UM = 3_000_000;
+const MAX_CALIBRATION_LAMP_UM = 5_000_000;
+const MAX_CALIBRATION_MATRIX_Q = 6_000_000;
+const MAX_CALIBRATION_LIGHT_Q = 300_000_000;
+
+function vector(value: unknown, length: number, ceiling: number, label: string) {
+  if (!Array.isArray(value) || value.length !== length ||
+    value.some(cell => typeof cell !== "number" || !Number.isSafeInteger(cell) || Math.abs(cell)>ceiling)) {
+    throw Error(`${label}: ölçü tam sayı sınırına veya beklenen boyuta uymuyor.`);
+  }
+  return value as number[];
+}
+
+function boundPositive(value: unknown, ceiling: number, label: string, minimum=1) {
+  if (!safeSize(value,ceiling,minimum)) throw Error(`${label}: değer pozitif tam sayı sınırında olmalı.`);
+}
+
+function verifyCalibrationEdition(value: unknown, reference: ReadOnlyPortraitSheet, label: string) {
+  const part=exact(value,["makbuz_sha256","bildirim_sha256","glb_sha256"],`${label} kadraj kaynağı`);
+  if (hash(part.makbuz_sha256)!==reference.manifestSha256 ||
+      hash(part.bildirim_sha256)!==reference.assetManifestSha256 ||
+      hash(part.glb_sha256)!==reference.glbSha256) {
+    throw Error(`${label} kadraj kaynağı seçilen ve ayrı doğrulanan teslimle eşleşmiyor.`);
+  }
+}
+
+function inspectCalibrationProfile(value: unknown) {
+  const frame=exact(value,["hedef_um","olcek_um","kameralar"],"Ortak kadraj");
+  const target=vector(frame.hedef_um,3,MAX_CALIBRATION_TARGET_UM,"Kadraj hedefi");
+  if (Math.abs(target[0])>=170_000 || target[2]<=630_000 || target[2]>=2_490_000) {
+    throw Error("Kadraj hedefi yerel portre sınırının dışında.");
+  }
+  boundPositive(frame.olcek_um,990_000,"Kadraj ölçeği",140_000);
+  if (!Array.isArray(frame.kameralar) || frame.kameralar.length!==SHEET_VIEWS.length) {
+    throw Error("Ortak kadrajda altı sabit kamera kaydı olmalı.");
+  }
+  for(const [index,entry] of frame.kameralar.entries()) {
+    const camera=exact(entry,["kimlik","matris_q","isiklar"],"Kadraj kamerası");
+    if (camera.kimlik!==SHEET_VIEWS[index][0]) throw Error("Kadraj kamera kimliği veya sırası değişmiş.");
+    const matrix=vector(camera.matris_q,16,MAX_CALIBRATION_MATRIX_Q,"Kamera matrisi");
+    if (matrix[12]!==0 || matrix[13]!==0 || matrix[14]!==0 || matrix[15]!==1_000_000) {
+      throw Error("Kamera matrisi sabit dönüşüm biçimine uymuyor.");
+    }
+    if (!Array.isArray(camera.isiklar) || camera.isiklar.length!==3) {
+      throw Error("Her kadraj kamerasında üç ışık kaydı olmalı.");
+    }
+    for(const entry of camera.isiklar) {
+      const light=exact(entry,["konum_um","guc_q","boyut_um"],"Kadraj ışığı");
+      vector(light.konum_um,3,MAX_CALIBRATION_LAMP_UM,"Işık konumu");
+      boundPositive(light.guc_q,MAX_CALIBRATION_LIGHT_Q,"Işık gücü");
+      boundPositive(light.boyut_um,2_000_000,"Işık boyutu");
+    }
+  }
+}
+
+export async function inspectPortraitSharedCalibration(
+  manifest: LocalFile, expectedSha256: string, pair: PortraitSheetEditionPair,
+): Promise<CalibrationProof> {
+  const approved=expectedSha256.trim();
+  if (!SHA.test(approved)) throw Error("Yerel ortak kadraj aracından not aldığın 64 karakterlik izi gir.");
+  const bytes=await readFile(manifest,SHEET_PAIR_MANIFEST,SHEET_MANIFEST_LIMIT);
+  const manifestSha256=await digest(bytes);
+  if (manifestSha256!==approved) throw Error("Seçilen ortak kadraj makbuzu not aldığın izle eşleşmiyor.");
+  const record=exact(decodeBoundedLocalStoryObject(bytes,SHEET_MANIFEST_LIMIT),
+    ["surum","profil","karakter","oyku_sha256","once","sonra","kadraj"],"Ortak kadraj makbuzu");
+  if (record.surum!==1 || record.profil!=="ortak-kadraj-portre-1") {
+    throw Error("Ortak kadraj makbuzu biçimi desteklenmiyor.");
+  }
+  if (record.karakter!==pair.before.actor || hash(record.oyku_sha256)!==pair.before.storySha256 ||
+      record.karakter!==pair.after.actor || record.oyku_sha256!==pair.after.storySha256) {
+    throw Error("Ortak kadraj makbuzu iki seçili teslimdeki öykü ve karakterle eşleşmiyor.");
+  }
+  verifyCalibrationEdition(record.once,pair.before,"Önce");
+  verifyCalibrationEdition(record.sonra,pair.after,"Sonra");
+  inspectCalibrationProfile(record.kadraj);
+  return { manifestSha256 };
 }
 
 /** Inspect a bounded still PNG container; the browser decodes pixels only after hash approval. */
