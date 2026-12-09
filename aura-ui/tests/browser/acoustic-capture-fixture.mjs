@@ -66,7 +66,11 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
           // Browser WAV decoding only. The offline graph is never rendered or
           // connected to a physical destination, even by the fixture.
           const decode = new OfflineAudioContext(1, 16_000, 16_000);
-          return await decode.decodeAudioData(data);
+          const hold = stats.holdNextDecode;
+          stats.holdNextDecode = null;
+          const decoded = await decode.decodeAudioData(data);
+          if (hold) await new Promise(resolve => { stats.releaseHeldDecode = resolve; });
+          return decoded;
         }
         return { duration: 20, fixture: new Uint8Array(data)[0] };
       }

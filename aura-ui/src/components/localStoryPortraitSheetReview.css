@@ -80,3 +80,145 @@
     border-color: ButtonText;
   }
 }
+
+.story-portrait-sheet-mode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem .8rem;
+  padding: .6rem;
+  margin: 0;
+  min-inline-size: 0;
+  border: 1px solid var(--astral-border, #55747a);
+  border-radius: .55rem;
+}
+
+.story-portrait-sheet-mode label {
+  display: flex;
+  align-items: flex-start;
+  gap: .35rem;
+}
+
+.story-portrait-sheet-mode input {
+  flex: none;
+  margin-block-start: .2em;
+}
+
+.story-portrait-sheet-edition-proof {
+  display: grid;
+  gap: .55rem;
+  margin-block-start: .7rem;
+  padding-block-start: .5rem;
+  min-inline-size: 0;
+  border-block-start: 1px solid var(--astral-border, #55747a);
+}
+
+.story-portrait-sheet-edition-proof details {
+  overflow-wrap: anywhere;
+}
+
+.story-portrait-sheet-edition-proof summary {
+  cursor: pointer;
+}
+
+@media (forced-colors: active) {
+  .story-portrait-sheet-mode,
+  .story-portrait-sheet-edition-proof {
+    border-color: ButtonText;
+  }
+}
+
+.story-portrait-wipe {
+  display: grid;
+  gap: .55rem;
+  padding: .65rem;
+  min-inline-size: 0;
+  border: 1px solid var(--astral-border, #55747a);
+  border-radius: .55rem;
+}
+
+.story-portrait-wipe h6,
+.story-portrait-wipe p,
+.story-portrait-wipe figure {
+  margin: 0;
+}
+
+.story-portrait-wipe figure {
+  display: grid;
+  justify-items: center;
+  gap: .45rem;
+}
+
+.story-portrait-wipe-pixels {
+  position: relative;
+  inline-size: min(100%, 320px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--astral-border, #55747a);
+  border-radius: .35rem;
+}
+
+.story-portrait-wipe-pixels img {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+
+.story-portrait-wipe-divider {
+  position: absolute;
+  inset-block: 0;
+  border-inline-start: .2rem solid #f3fbfc;
+  box-shadow: .1rem 0 0 #141922;
+  pointer-events: none;
+}
+
+.story-portrait-wipe input[type="range"] {
+  inline-size: 100%;
+  min-block-size: 2rem;
+  margin: 0;
+}
+
+.story-portrait-wipe-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+
+.story-portrait-wipe-shortcuts button[aria-pressed="true"] {
+  outline: 2px solid currentColor;
+  outline-offset: -.15rem;
+}
+
+@media (forced-colors: active) {
+  .story-portrait-wipe,
+  .story-portrait-wipe-pixels,
+  .story-portrait-wipe-divider {
+    border-color: CanvasText;
+  }
+
+  .story-portrait-wipe-shortcuts button[aria-pressed="true"] {
+    outline-color: Highlight;
+  }
+}
+
+.story-portrait-calibration {
+  min-inline-size: 0;
+  padding: .55rem;
+  border: 1px solid var(--astral-border, #55747a);
+  border-radius: .55rem;
+}
+
+.story-portrait-calibration details {
+  overflow-wrap: anywhere;
+}
+
+.story-portrait-calibration summary {
+  cursor: pointer;
+}
+
+@media (forced-colors: active) {
+  .story-portrait-calibration {
+    border-color: ButtonText;
+  }
+}

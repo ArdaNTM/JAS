@@ -183,8 +183,36 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
             if face_craft:p=ear_hair_clearance(p,ears)
             ring.append(metre(*p))
         hair_rows.append(ring)
+    attached=False
+    styled_locks=None
+    if face_craft:
+        from character_hair_attachment import (
+            APPLIED, PRESERVED, GEOMETRY_LIMIT, REASON, PROFILE as HAIR_ATTACHMENT, STATUS, TAG as HAIR_ATTACHMENT_TAG,
+            HairAttachmentLimit, Surface, fit_outer_rows,
+        )
+        actual_skin=Surface(face.data)
+        try:
+            candidate=fit_outer_rows(hair_rows,height,actual_skin)
+            # Finish all fit validation on a temporary actual Blender mesh:
+            # do not commit a partly fitted cap if any strand cannot seat.
+            sampled=bpy.data.meshes.new("Geçici saç yerleşimi")
+            try:
+                points,faces=hair_shell(candidate,height)
+                sampled.from_pydata(points,[],faces)
+                sampled.update()
+                styled_locks=haircraft(candidate,height,craft,fitted=(Surface(sampled),actual_skin))
+            finally:
+                bpy.data.meshes.remove(sampled)
+            hair_rows=candidate
+            attached=True
+        except HairAttachmentLimit as reason:
+            rig[REASON]=GEOMETRY_LIMIT
+            print(f"Saç yerleşimi ({asset_id}): Onaylı kaynak saç korundu. {reason}")
+        rig[STATUS]=APPLIED if attached else PRESERVED
     hair_obj = make_mesh("Saç · şekillendirilmiş katman", *hair_shell(hair_rows,height), collection, rig, hair, part="hair")
     hair_obj["aura_hair_style"] = cut
+    if attached:
+        hair_obj[HAIR_ATTACHMENT_TAG]=rig[HAIR_ATTACHMENT_TAG]=HAIR_ATTACHMENT
     if craft:
         root=tuple(hair.diffuse_color)
         tones=[]
@@ -195,11 +223,14 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
             shader.inputs["Metallic"].default_value=0.
             shader.inputs["Roughness"].default_value=rough
             tones.append(sample)
-        for zone,tone,points,faces,count in haircraft(hair_rows,height,craft):
+        if styled_locks is None:styled_locks=haircraft(hair_rows,height,craft)
+        for zone,tone,points,faces,count in styled_locks:
             tuft=make_mesh(f"Saç tutamları · {zone} · {tone+1}",points,faces,collection,rig,tones[tone],part="hair-lock")
             tuft["aura_haircraft_zone"]=zone
             tuft["aura_haircraft_tone"]=tone
             tuft["aura_haircraft_count"]=count
+            if attached:
+                tuft[HAIR_ATTACHMENT_TAG]=HAIR_ATTACHMENT
         rig["aura_haircraft_texture"]=craft["sac_dokusu"]
         rig["aura_haircraft_part"]=craft["sac_ayrimi"]
         rig["aura_haircraft_volume"]=craft["sac_hacmi"]

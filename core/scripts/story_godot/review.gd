@@ -413,6 +413,10 @@ func select_cast(index: int):
         status.text = "%s · %d karakter" % [picker.get_item_text(picker.selected), cast_nodes.size()]
     else:
         status.text = "%s · Karakteri düzenlemek için kendi Godot sahnesini aç." % cast_picker.get_item_text(index)
+        for record:Dictionary in data["characters"]:
+            if record.get("id")==focused_character and record.get("hair_attachment",{}).get("durum")=="kaynak-korundu":
+                status.text += " Saç biçimi korundu; yeni yerleşim geometri sınırını aştı."
+                break
 
 func frame_portrait(enabled: bool) -> void:
     portrait_rise=.11

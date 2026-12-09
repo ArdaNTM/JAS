@@ -172,20 +172,31 @@ def _bake(raw,review,expected,output,executable,*, detailed_environments=False, 
             raise ValueError("--portre-plani ve --portre-onayi birlikte gerekli.")
         from story_portrait_plan import read_portraits
         portrait,portrait_raw,_=read_portraits(portrait_file,review["characters"],approved_sha=portrait_sha)
+    from story_portrait_options import (FACE_OPTIONS_SOURCE, FACE_PORTRAIT_SOURCE, FACE_REVIEW_RECORD,
+        check_face_review, face_review_record, read_portrait_options_source)
+    selections=multi_options_raw=None
     if portrait_options_file is not None or portrait_options_sha is not None:
         if not (portrait_options_file and portrait_options_sha and portrait):
             raise ValueError("Portre seçenekleri için onaylı portre planı, seçenek dosyası ve ayrı onay izi gerekli.")
         if iris_actors or gaze_actors or brow_actors or lid_actors:
             raise ValueError("Seçenek dosyası ile tek tek iris, bakış, kaş ve göz açıklığı bayraklarını birlikte kullanma.")
-        from story_portrait_options import read_portrait_options
-        selections,_=read_portrait_options(portrait_options_file,portrait,story_sha=expected,
+        selections,options_raw,_=read_portrait_options_source(portrait_options_file,portrait,story_sha=expected,
             portrait_sha=portrait_sha,approved_sha=portrait_options_sha)
+        if selections["surum"]==3:
+            if face_actors:
+                raise ValueError("Sürüm 3 yüz işçiliği ile tek karakter bayrağını birlikte kullanma.")
+            multi_options_raw=options_raw
         iris_actors=selections["ayrintili_iris"]
         gaze_actors=selections["yatay_bakis"]
         brow_actors=selections["kas_mimigi"]
         lid_actors=selections.get("goz_ifadesi", ())
-    from story_character_face_craft import PROFILE as FACE_PROFILE, selected_face
-    crafted_face=selected_face(face_actors,{row["karakter"]:row for row in (portrait or {}).get("portreler",[])})
+    from story_character_face_craft import PROFILE as FACE_PROFILE, selected_face, selected_faces
+    authored_faces={row["karakter"]:row for row in (portrait or {}).get("portreler",[])}
+    if multi_options_raw is not None:
+        crafted_faces=selected_faces(selections["yuz_isciligi"],authored_faces)
+    else:
+        single=selected_face(face_actors,authored_faces)
+        crafted_faces=(single,) if single else ()
     dialogue=dialogue_raw=None
     if dialogue_file or dialogue_sha is not None:
         if not (dialogue_file and dialogue_sha):
@@ -278,11 +289,16 @@ def _bake(raw,review,expected,output,executable,*, detailed_environments=False, 
             dialogue_snapshot=Path(work)/"diyalog-onayli.json"
             dialogue_snapshot.write_bytes(dialogue_raw)
             command.extend(["--diyalog-plani",str(dialogue_snapshot),"--diyalog-onayi",dialogue_sha])
-        for actor in iris_actors:command.extend(["--ayrintili-iris",actor])
-        for actor in sorted(chosen_gaze):command.extend(["--bakis",actor])
-        for actor in sorted(chosen_brows):command.extend(["--kas-mimigi",actor])
-        if crafted_face:command.extend(["--yuz-isciligi",crafted_face])
-        for actor in sorted(chosen_lids):command.extend(["--goz-ifadesi",actor])
+        if multi_options_raw is not None:
+            options_snapshot=Path(work)/FACE_OPTIONS_SOURCE
+            options_snapshot.write_bytes(multi_options_raw)
+            command.extend(["--portre-secenekleri",str(options_snapshot),"--portre-secenek-onayi",portrait_options_sha])
+        else:
+            for actor in iris_actors:command.extend(["--ayrintili-iris",actor])
+            for actor in sorted(chosen_gaze):command.extend(["--bakis",actor])
+            for actor in sorted(chosen_brows):command.extend(["--kas-mimigi",actor])
+            if crafted_faces:command.extend(["--yuz-isciligi",crafted_faces[0]])
+            for actor in sorted(chosen_lids):command.extend(["--goz-ifadesi",actor])
         if staging_raw is not None:
             staging_snapshot=Path(work)/"mizansen-onayli.json"
             staging_snapshot.write_bytes(staging_raw)
@@ -337,10 +353,16 @@ def _bake(raw,review,expected,output,executable,*, detailed_environments=False, 
         raise ValueError("Üretilen kaş mimikleri seçili karakterlerle eşleşmiyor.")
     if {r["id"]:r["local_lid_expression"] for r in manifest["characters"] if "local_lid_expression" in r}!={actor:LID_PROFILE for actor in chosen_lids}:
         raise ValueError("Üretilen göz açıklıkları seçili karakterlerle eşleşmiyor.")
-    if {r["id"]:r["local_face_craft"] for r in manifest["characters"] if "local_face_craft" in r}!=(
-        {crafted_face:FACE_PROFILE} if crafted_face else {}
-    ):
-        raise ValueError("Ten ve yüz mimikleri onaylı seçili karakterle eşleşmiyor.")
+    if {r["id"]:r["local_face_craft"] for r in manifest["characters"] if "local_face_craft" in r}!={
+        actor:FACE_PROFILE for actor in crafted_faces
+    }:
+        raise ValueError("Ten ve yüz mimikleri onaylı seçili karakterlerle eşleşmiyor.")
+    if multi_options_raw is not None:
+        if (manifest.get(FACE_REVIEW_RECORD)!=face_review_record(selections,portrait_options_sha)
+            or read_bounded(target/FACE_OPTIONS_SOURCE)!=multi_options_raw
+            or read_bounded(target/FACE_PORTRAIT_SOURCE)!=portrait_raw):
+            raise ValueError("Yüz işçiliğinin ayrı onaylı seçenek ve portre dosyaları korunmadı.")
+        check_face_review(manifest,multi_options_raw,portrait_raw)
     found_staging={row["id"]:row["local_staging_plan"] for row in manifest.get("locations",[]) if "local_staging_plan" in row}
     from story_staging_plan import montage_record,staged_rooms
     expected_staging={plan["mekan"]:{"sha256":staging_sha,"plan":plan} for plan in staged_rooms(staging)}
@@ -375,6 +397,10 @@ def _bake(raw,review,expected,output,executable,*, detailed_environments=False, 
         actual={row["id"]:row["local_portrait_plan"] for row in manifest["characters"] if "local_portrait_plan" in row}
         if actual!=approved:
             raise ValueError("Üretilen portrelerin kimliği veya kaynak izi onaylı planla eşleşmiyor.")
+        from story_hair_attachment_receipt import FALLBACK
+        for row in manifest["characters"]:
+            if row.get("local_hair_attachment",{}).get("durum")=="kaynak-korundu":
+                print(f"{row['id']} · {FALLBACK}")
 
 
 def main():
@@ -468,6 +494,8 @@ def main():
                 from story_portrait_options import read_portrait_options
                 portrait_options_summary,portrait_options_sha=read_portrait_options(args.portre_secenekleri,
                     portrait_summary,story_sha=digest(raw),portrait_sha=portrait_sha)
+                if portrait_options_summary["surum"]==3 and args.yuz_isciligi:
+                    raise ValueError("Sürüm 3 yüz işçiliği ile tek karakter bayrağını birlikte kullanma.")
             dialogue_summary=None
             if args.diyalog_plani:
                 from story_dialogue_plan import read_dialogue

@@ -197,7 +197,7 @@ def select(package: Path, actor: str, approved: str, story_file: Path|None=None)
                     (manifest_path,story_path,*paths))
 
 
-def render_review(portable: Path,actor: str,output:Path, executable:str,profile:Path):
+def blender_run(arguments,executable:str,profile:Path,timeout:int,marker:bytes):
     env={**os.environ,"BLENDER_USER_CONFIG":str(profile),"BLENDER_USER_SCRIPTS":str(profile),
          "BLENDER_USER_DATAFILES":str(profile),"PYTHONNOUSERSITE":"1"}
     for key in ("PYTHONPATH","PYTHONHOME"):
@@ -205,18 +205,22 @@ def render_review(portable: Path,actor: str,output:Path, executable:str,profile:
     log=profile/"blender.log"
     command=[executable,"-b","-t","2","--factory-startup","--disable-autoexec","--python-exit-code","1",
              "--python",str(Path(__file__).with_name("story_portrait_review_sheets_blender.py")),
-             "--",str(portable),actor,str(output)]
+             "--",*arguments]
     try:
         with log.open("xb") as captured:
             done=subprocess.run(command,stdin=subprocess.DEVNULL,stdout=captured,stderr=subprocess.STDOUT,
-                                cwd=profile,env=env,timeout=150,check=False)
+                                cwd=profile,env=env,timeout=timeout,check=False)
     except subprocess.TimeoutExpired as error:
         raise ValueError("Blender incelemesi süre sınırını aştı; hiçbir çıktı teslim edilmedi.") from error
     with log.open("rb") as reader:
         reader.seek(max(0,log.stat().st_size-8192))
         tail=reader.read()
-    check(done.returncode==0 and b"AURA_PORTRE_KARELERI_OK" in tail,
+    check(done.returncode==0 and marker in tail,
           "Blender yerel portre karelerini üretmedi; giriş ve kurulu Blender sürümünü doğrula.")
+
+
+def render_review(portable: Path,actor: str,output:Path,executable:str,profile:Path):
+    blender_run((str(portable),actor,str(output)),executable,profile,150,b"AURA_PORTRE_KARELERI_OK")
 
 
 def render_index(label: str) -> bytes:
@@ -264,15 +268,39 @@ def encode(value:dict) -> bytes:
     return (json.dumps(value,ensure_ascii=False,separators=(",",":"))+"\n").encode()
 
 
-def publish(selection:Selected,target:Path,executable:str) -> str:
+def prepare_output(selections,target:Path):
     absolute=target.absolute()
     parent=known_dir(absolute.parent).resolve()
     absolute=parent/absolute.name
     check(not absolute.exists() and not absolute.is_symlink(),
           "Çıktı yeni bir klasör olmalı; mevcut dosyanın üzerine yazılmaz.")
-    check(not parent.is_relative_to(selection.paths[0].parent.resolve()),
+    check(all(not parent.is_relative_to(entry.paths[0].parent.resolve()) for entry in selections),
           "Çıktı kaynak paketin dışında olmalı.")
-    with tempfile.TemporaryDirectory(prefix=".aura-portre-inceleme-",dir=parent) as isolated:
+    return absolute
+
+
+def assert_source_preserved(selection):
+    for path,limit,expected in zip(selection.paths,(MAX_MANIFEST,STORY_PLAN_BYTES,MAX_BLEND,MAX_GLB),
+                                    (selection.manifest,selection.story,selection.blend,selection.glb),strict=True):
+        check(sha(regular(path,limit))==expected,"Kaynak dosyalardan biri çalışma sırasında değişti.")
+
+
+def finish_pack(selection: Selected,output: Path, *, label: str|None=None) -> str:
+    check({item.name for item in output.iterdir()}=={x[1] for x in VIEWS},
+          "Blender beklenen altı sabit portre karesinden farklı çıktı verdi.")
+    photos=[image_file(output/name,WIDTH,HEIGHT,identity) for identity,name,_,_ in VIEWS]
+    (output/SHEET).write_bytes(assemble([rows for _,rows,_ in photos]))
+    (output/INDEX).write_bytes(render_index(selection.label if label is None else f"{selection.label} · {label}"))
+    frames,sheet,index=entries(output,check_sheet=False)
+    final={"surum":1,"profil":PROFILE,"kaynak":selection.provenance,"kareler":frames,"levha":sheet,"indeks":index}
+    receipt=encode(final)
+    (output/RECEIPT).write_bytes(receipt)
+    return sha(receipt)
+
+
+def publish(selection:Selected,target:Path,executable:str) -> str:
+    absolute=prepare_output((selection,),target)
+    with tempfile.TemporaryDirectory(prefix=".aura-portre-inceleme-",dir=absolute.parent) as isolated:
         staging=Path(isolated)
         profile=staging/"blender-profili"
         profile.mkdir()
@@ -281,20 +309,10 @@ def publish(selection:Selected,target:Path,executable:str) -> str:
         glb=staging/"portre.glb"
         glb.write_bytes(selection.portable)
         render_review(glb,selection.actor,output,executable,profile)
-        check({item.name for item in output.iterdir()}=={x[1] for x in VIEWS},
-              "Blender beklenen altı sabit portre karesinden farklı çıktı verdi.")
-        photos=[image_file(output/name,WIDTH,HEIGHT,identity) for identity,name,_,_ in VIEWS]
-        (output/SHEET).write_bytes(assemble([rows for _,rows,_ in photos]))
-        (output/INDEX).write_bytes(render_index(selection.label))
-        frames,sheet,index=entries(output,check_sheet=False)
-        final={"surum":1,"profil":PROFILE,"kaynak":selection.provenance,"kareler":frames,"levha":sheet,"indeks":index}
-        receipt=encode(final)
-        (output/RECEIPT).write_bytes(receipt)
-        for path,limit,expected in zip(selection.paths,(MAX_MANIFEST,STORY_PLAN_BYTES,MAX_BLEND,MAX_GLB),
-                                        (selection.manifest,selection.story,selection.blend,selection.glb),strict=True):
-            check(sha(regular(path,limit))==expected,"Kaynak dosyalardan biri çalışma sırasında değişti.")
+        digest=finish_pack(selection,output)
+        assert_source_preserved(selection)
         _new_output(output,absolute)
-    return sha(receipt)
+    return digest
 
 
 def verify_receipt(folder:Path,approval:str) -> dict:
@@ -317,7 +335,9 @@ def verify_receipt(folder:Path,approval:str) -> dict:
 
 
 def main():
-    parser=argparse.ArgumentParser(description="Onaylı tek AURA portresini yerelde farklı açılardan incele.")
+    from story_portrait_review_sheets_pair import add_commands, run_command
+
+    parser=argparse.ArgumentParser(description="Onaylı AURA portrelerini yerelde farklı açılardan incele.")
     cmds=parser.add_subparsers(dest="action",required=True)
     for name in ("goster","uret"):
         command=cmds.add_parser(name)
@@ -331,8 +351,12 @@ def main():
     command=cmds.add_parser("dogrula")
     command.add_argument("--inceleme",type=Path,required=True)
     command.add_argument("--makbuz-onayi",required=True)
+    add_commands(cmds)
     args=parser.parse_args()
     try:
+        if args.action.startswith("cift-"):
+            run_command(args)
+            return
         if args.action=="dogrula":
             verify_receipt(args.inceleme,args.makbuz_onayi)
             print("Altı AURA portre karesi ve levha Blender açılmadan doğrulandı.")

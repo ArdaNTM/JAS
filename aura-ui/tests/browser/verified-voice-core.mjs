@@ -1,5 +1,6 @@
 /** Production browser proxy + actual Core/NDJSON/SSE, with synthetic adapters only. */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL, fileURLToPath } from "node:url";
@@ -263,8 +264,11 @@ try {
   const silentWarning = page.getByText("Gelen ses parçası tamamen sessizdi ve oynatılmadı.", { exact: true });
   await silentWarning.waitFor();
   await wait(async () => (await observation()).silent_ack_waiting, "silent clip ACK was never held");
+  await wait(async () => (await observation()).silent_provider_closed,
+    "a matched invalid first clip must retire the native text stream without model EOF");
   const warnings = await observation();
   assert.equal(warnings.silent_ack_released, false);
+  await page.getByText("İlk yanıt sesi oynatılamadı.", { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => window.__voice.sources), 7, "digital-zero does not become guessed speech");
   const failedRequest = speechRequests.find(row => row.text === "İlk ses boş.");
   assert.ok(failedRequest);
@@ -286,10 +290,121 @@ try {
   await page.evaluate(() => window.__voice.outputs.at(-1).onended());
   await stopFixtureSilence();
 
+  const retiredClips = [failedRequest.speech_request_id];
+  for (const [index, stage, sample, Turkish] of [
+    [0, "synthesis", 1.02, "Bu ilk klip bekliyor."],
+    [1, "decode", 1.06, "Bu ses verisi hazırlanıyor."],
+  ]) {
+    keepFixtureQuiet();
+    await pause(475);
+    await stopFixtureSilence();
+    if (stage === "decode") await page.evaluate(() => { window.__voice.holdNextDecode = true; });
+    await addressed(sample);
+    keepFixtureQuiet();
+    await wait(async () => (await observation()).cut[stage].synthesis_started, "old true addressed output never started");
+    if (stage === "decode") {
+      await page.waitForFunction(() => typeof window.__voice.releaseHeldDecode === "function");
+      assert.equal((await observation()).cut.decode.ack_waiting, true, "decoded ready arrived before HTTP ACK");
+    }
+    const remoteCut = speechRequests.at(-1);
+    assert.equal(remoteCut.text, Turkish);
+    const cut = async target => {
+      const response = await page.request.post(new URL("/api/speech/sessions/interrupt", origin).href, {data: {
+        session_id: remoteCut.session_id, confirmed: true, target_speech_request_id: target,
+        interrupt_request_id: randomUUID(),
+      }});
+      assert.equal(response.status(), 200);
+      return response.json();
+    };
+    assert.equal((await cut(randomUUID())).applied, false, "an unrelated cut may not retire this turn");
+    assert.equal((await observation()).cut[stage].provider_closed, false);
+    assert.equal((await cut(remoteCut.speech_request_id)).applied, true);
+    await wait(async () => (await observation()).cut[stage].ack_waiting, "the cancelled old TTS ACK wasn't held");
+    await wait(async () => (await observation()).cut[stage].provider_closed,
+      stage + ": exact nonlocal-ui cut must stop the active original inference without old HTTP ACK or model EOF");
+    assert.equal((await observation()).cut[stage].ack_released, false);
+    assert.equal(await page.evaluate(() => window.__voice.sources), 8 + index, "pre-start cut can never schedule its target");
+    await stopFixtureSilence();
+    await addressed(.999);
+    keepFixtureQuiet();
+    await page.waitForFunction(expected => window.__voice.sources === expected, 9 + index);
+    assert.equal((await observation()).recovery_context_valid, true);
+    assert.equal((await cut(remoteCut.speech_request_id)).applied, false, "the stale target has no authority over the successor");
+    assert.equal((await page.request.post(new URL("/api/browser-test/release-cut-ack/" + stage, origin).href)).status(), 200);
+    if (stage === "decode") await page.evaluate(() => window.__voice.releaseHeldDecode());
+    await pause(80);
+    assert.equal(await page.evaluate(() => window.__voice.stoppedSources), 0);
+    retiredClips.push(remoteCut.speech_request_id);
+    assert.deepEqual(await page.evaluate(() => window.__voice.ttsAborts), retiredClips);
+    await page.evaluate(() => window.__voice.outputs.at(-1).onended());
+    await stopFixtureSilence();
+  }
+
+  keepFixtureQuiet();
+  await pause(475);
+  await stopFixtureSilence();
+  await addressed(1.10);
+  keepFixtureQuiet();
+  await wait(async () => (await observation()).replacement_synthesis_started,
+    "actual first TTS request must be pending with complete model text");
+  const pendingFirst = speechRequests.at(-1);
+  assert.equal(pendingFirst.text, "Önce bunu söyleyeceğim.");
+  assert.equal(await page.evaluate(() => window.__voice.sources), 10);
+  const oldRequests = (await observation()).requests;
+  await pause(250); // Ambient samples do not acquire a new spoken turn.
+  assert.equal((await observation()).requests, oldRequests);
+  assert.equal((await observation()).replacement_synthesis_ended, false);
+  await stopFixtureSilence();
+  await addressed(.999);
+  keepFixtureQuiet();
+  await wait(async () => (await observation()).requests === oldRequests + 1,
+    "fresh verified wake should replace the still-inaudible earlier turn without old HTTP ACK");
+  await wait(async () => (await observation()).replacement_synthesis_ended,
+    "original TTS client and Core operation must be retired");
+  await page.waitForFunction(() => window.__voice.sources === 11);
+  const afterReplacement = await observation();
+  assert.equal(afterReplacement.recovery_context_valid, true);
+  assert.ok(!afterReplacement.speech.includes("Bu ikinci cümleyi söylemeyeceğim."));
+  assert.equal(speechRequests.at(-1).text, "Yeni yanıt sağlam.");
+  assert.equal(speechRequests.at(-1).session_id, pendingFirst.session_id);
+  assert.notEqual(speechRequests.at(-1).speech_request_id, pendingFirst.speech_request_id);
+  retiredClips.push(pendingFirst.speech_request_id);
+  assert.deepEqual(await page.evaluate(() => window.__voice.ttsAborts), retiredClips);
+  assert.equal(await page.evaluate(() => window.__voice.stoppedSources), 0);
+  await page.evaluate(() => window.__voice.outputs.at(-1).onended());
+  await stopFixtureSilence();
+
+  keepFixtureQuiet();
+  await pause(475);
+  await stopFixtureSilence();
+  await page.evaluate(() => {
+    window.__voice.releaseHeldDecode = null;
+    window.__voice.holdNextDecode = true;
+  });
+  const retainedAck = page.waitForResponse(response => response.url().endsWith("/api/speech/sessions/speak")
+    && response.request().postDataJSON().text === "İlk ses onaylandı.");
+  await addressed(1.20);
+  keepFixtureQuiet();
+  assert.equal((await retainedAck).status(), 200);
+  await (await retainedAck).finished();
+  await page.waitForFunction(() => typeof window.__voice.releaseHeldDecode === "function");
+  const ackedRequestCount = (await observation()).requests;
+  assert.equal(await page.evaluate(() => window.__voice.sources), 11);
+  await stopFixtureSilence();
+  await addressed(.999);
+  keepFixtureQuiet();
+  await page.getByText("Önceki yanıt tamamlanmadı; bu sözler gönderilmedi.", { exact: true }).waitFor();
+  assert.equal((await observation()).requests, ackedRequestCount, "a real ACK seals the first audio authority");
+  assert.deepEqual(await page.evaluate(() => window.__voice.ttsAborts), retiredClips);
+  await page.evaluate(() => window.__voice.releaseHeldDecode());
+  await page.waitForFunction(() => window.__voice.sources === 12);
+  await page.evaluate(() => window.__voice.outputs.at(-1).onended());
+  await stopFixtureSilence();
+
   const diag = await (await page.request.get(new URL("/api/speech/live-diagnostics", origin).href)).json();
-  assert.equal(diag.turns.outcomes.disconnected, 1);
+  assert.equal(diag.turns.outcomes.disconnected, 4);
   assert.equal(diag.turns.outcomes.model_unverified, 1);
-  assert.equal(diag.turns.model_catalog_check.accepted.samples, 7);
+  assert.equal(diag.turns.model_catalog_check.accepted.samples, 14);
   assert.equal(diag.turns.model_catalog_check.refused.samples, 1);
   assert.ok(!JSON.stringify(diag).includes("yalniz-sentetik"));
   assert.deepEqual(errors, []);
@@ -303,7 +418,7 @@ try {
   const accepted = page.getByText("Onaylı model kimliğini yerelde doğrulama", { exact: true });
   const denied = page.getByText("Model kimliği doğrulanamadığında geçen süre", { exact: true });
   await accepted.waitFor();
-  assert.match(await accepted.evaluate(node => node.nextElementSibling.textContent), /7 ölçüm/);
+  assert.match(await accepted.evaluate(node => node.nextElementSibling.textContent), /14 ölçüm/);
   assert.match(await denied.evaluate(node => node.nextElementSibling.textContent), /1 ölçüm/);
   await disclosures.click();
   await accepted.waitFor({ state: "detached" }); // Native details toggle is delivered asynchronously.

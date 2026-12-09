@@ -233,6 +233,8 @@ def save_character(asset, target, *, wardrobe, footwear, articulated_hands=False
         from story_dialogue_glb import native_dialogue
         glb=target.with_suffix(".glb")
         glb.write_bytes(native_dialogue(glb.read_bytes(),dialogue))
+    from story_hair_attachment_receipt import hair_fit_receipt
+    return hair_fit_receipt(rig) if face_craft else None
 
 
 
@@ -368,6 +370,8 @@ def main(argv):
     parser.add_argument("--ayrintili-iris",action="append",default=[],help="Ayrıntılı iris üretilecek özgün karakter kimliği.")
     parser.add_argument("--bakis",action="append",default=[],help="Düzenlenebilir bakış hedefleri eklenecek özgün karakter kimliği.")
     parser.add_argument("--kas-mimigi",action="append",default=[],help="Bağımsız kaş mimikleri eklenecek özgün karakter kimliği.")
+    parser.add_argument("--portre-secenekleri",type=Path,help="Ayrıca onaylanan Sürüm 3 yüz işçiliği makbuzu.")
+    parser.add_argument("--portre-secenek-onayi",help="Portre seçenek dosyasının tam SHA-256 izi.")
     parser.add_argument("--yuz-isciligi",action="append",default=[],help="Ten ve yüz mimikleri için onaylı tek v2 portre kimliği.")
     parser.add_argument("--goz-ifadesi",action="append",default=[],help="Bağımsız göz açıklığı eklenecek özgün karakter kimliği.")
     parser.add_argument("--mizansen-plani",type=Path,help="İncelenen yerel oyuncu yerleşimi ve kamera planı.")
@@ -409,15 +413,35 @@ def main(argv):
         job,_,costume_sha=read_costume(cfg.kiyafet_plani,plan["characters"],approved_sha=cfg.kiyafet_onayi)
         costumes={item["karakter"]:item for item in job["kiyafetler"]}
     identities={}
-    identity_sha=None
+    identity_job=identity_raw=identity_sha=None
     if cfg.portre_plani or cfg.portre_onayi is not None:
         if not (cfg.portre_plani and cfg.portre_onayi):
             parser.error("--portre-plani ve --portre-onayi birlikte gerekli.")
         from story_portrait_plan import read_portraits
-        job,_,identity_sha=read_portraits(cfg.portre_plani,plan["characters"],approved_sha=cfg.portre_onayi)
-        identities={item["karakter"]:item for item in job["portreler"]}
-    from story_character_face_craft import PROFILE as FACE_PROFILE, selected_face
-    crafted_face=selected_face(cfg.yuz_isciligi,identities)
+        identity_job,identity_raw,identity_sha=read_portraits(cfg.portre_plani,plan["characters"],approved_sha=cfg.portre_onayi)
+        identities={item["karakter"]:item for item in identity_job["portreler"]}
+    from story_character_face_craft import PROFILE as FACE_PROFILE, selected_face, selected_faces
+    from story_portrait_options import (FACE_OPTIONS_SOURCE, FACE_PORTRAIT_SOURCE, FACE_REVIEW_RECORD,
+        face_review_record, read_portrait_options_source)
+    options=options_raw=options_sha=None
+    if cfg.portre_secenekleri or cfg.portre_secenek_onayi is not None:
+        if not (cfg.portre_secenekleri and cfg.portre_secenek_onayi and identity_job):
+            parser.error("Yüz işçiliği grubunda portre planı, seçenek dosyası ve ayrı onay izleri birlikte gerekli.")
+        if cfg.ayrintili_iris or cfg.bakis or cfg.kas_mimigi or cfg.goz_ifadesi or cfg.yuz_isciligi:
+            parser.error("Ayrı onaylı yüz işçiliği seçimi ile tek tek bayrakları birlikte kullanma.")
+        options,options_raw,options_sha=read_portrait_options_source(
+            cfg.portre_secenekleri,identity_job,story_sha=hashlib.sha256(raw).hexdigest(),
+            portrait_sha=identity_sha,approved_sha=cfg.portre_secenek_onayi)
+        if options["surum"]!=3:
+            parser.error("Blender'a ayrı yüz işçiliği makbuzu yalnız Sürüm 3 ile aktarılır.")
+        cfg.ayrintili_iris=options["ayrintili_iris"]
+        cfg.bakis=options["yatay_bakis"]
+        cfg.kas_mimigi=options["kas_mimigi"]
+        cfg.goz_ifadesi=options["goz_ifadesi"]
+        crafted_faces=selected_faces(options["yuz_isciligi"],identities)
+    else:
+        single=selected_face(cfg.yuz_isciligi,identities)
+        crafted_faces=(single,) if single else ()
     dialogue=dialogue_sha=None
     if cfg.diyalog_plani or cfg.diyalog_onayi is not None:
         if not (cfg.diyalog_plani and cfg.diyalog_onayi):
@@ -479,6 +503,11 @@ def main(argv):
         "mode": "parametric-game-blockout", "organic_generation": False, "external_upload": False,
         "characters": [], "locations": [],
     }
+    if options is not None:
+        manifest[FACE_REVIEW_RECORD]=face_review_record(options,options_sha)
+        for name,value in ((FACE_OPTIONS_SOURCE,options_raw),(FACE_PORTRAIT_SOURCE,identity_raw)):
+            with (root/name).open("xb") as writer:
+                writer.write(value)
     if expanded_cast:
         manifest["local_cast_profile"]="roster-25-v1"
         with (root/APPROVED_CAST_SOURCE).open("xb") as writer:
@@ -505,15 +534,16 @@ def main(argv):
         footwear = BY_WARDROBE[wardrobe]
         custom_motion = motion if motion and motion["karakter"]==asset["id"] else None
         local_dialogue=dialogue if dialogue and dialogue["karakter"]==asset["id"] else None
-        save_character(asset, root / stem, wardrobe=wardrobe, footwear=footwear, articulated_hands=cfg.articulated_hands,
+        hair_attachment=save_character(asset, root / stem, wardrobe=wardrobe, footwear=footwear, articulated_hands=cfg.articulated_hands,
                        motion=custom_motion, motion_sha=motion_sha if custom_motion else None,
                        costume=costume,costume_sha=costume_sha if costume else None,
                        identity=identity,identity_sha=identity_sha if identity else None,
                        dialogue=local_dialogue,dialogue_sha=dialogue_sha if local_dialogue else None,iris_craft=asset["id"] in iris_actors,
                        eye_gaze=asset["id"] in gaze_actors,
                        brow_expression=asset["id"] in brow_actors,
-                       lid_expression=asset["id"] in lid_actors,face_craft=asset["id"]==crafted_face)
+                       lid_expression=asset["id"] in lid_actors,face_craft=asset["id"] in crafted_faces)
         row = {**asset, "wardrobe": wardrobe, "footwear": footwear, "files": record(root, stem)}
+        if hair_attachment is not None:row["local_hair_attachment"]=hair_attachment
         if custom_motion:
             row["local_motion_plan"] = {"sha256": motion_sha, "plan": custom_motion}
         if costume:
@@ -525,7 +555,7 @@ def main(argv):
         if asset["id"] in iris_actors:row["local_iris_detail"]="radial-pigment-1"
         if asset["id"] in gaze_actors:row["local_eye_gaze"]=GAZE_PROFILE
         if asset["id"] in brow_actors:row["local_brow_expression"]=BROW_PROFILE
-        if asset["id"]==crafted_face:row["local_face_craft"]=FACE_PROFILE
+        if asset["id"] in crafted_faces:row["local_face_craft"]=FACE_PROFILE
         if asset["id"] in lid_actors:row["local_lid_expression"]=LID_PROFILE
         manifest["characters"].append(row)
     for location in plan["locations"]:

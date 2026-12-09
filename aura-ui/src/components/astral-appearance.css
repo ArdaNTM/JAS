@@ -2,6 +2,25 @@
  * AURA’s two alternatives keep the same monogram and state shapes. Only local
  * paint tokens vary: the input/session state, dial motion and captions don't.
  */
+/* A staged Astral surface must use the face's own fallback tones even
+   when a different finish is inherited from the live emblem. */
+[data-appearance="astral"] {
+  --crest-rim-one:initial; --crest-rim-two:initial; --crest-rim-three:initial;
+  --crest-rim-four:initial; --crest-rim-five:initial;
+  --crest-well-one:initial; --crest-well-two:initial; --crest-well-three:initial;
+  --crest-metal-one:initial; --crest-metal-two:initial; --crest-metal-three:initial;
+  --crest-metal-four:initial; --crest-metal-five:initial;
+  --crest-metal-edge:initial; --crest-crease:initial;
+  --crest-fastener:initial; --crest-texture:initial;
+  --crest-label-back:initial; --crest-label-edge:initial;
+}
+/* Reset shape decorations at each independent palette boundary. A Net
+   live emblem must not hide material cuts on a staged Astral/Gece face. */
+[data-appearance] {
+  --crest-detail-display:inline; --crest-crystal-stroke:none; --crest-crystal-width:1;
+  --crest-seal-line:1.45; --crest-horizon-wing-width:.9; --crest-horizon-wing-alpha:.78;
+  --crest-horizon-rim-width:3.3; --crest-horizon-segment:initial;
+}
 [data-appearance="oled"] {
   --crest-rim-one:#a48c64; --crest-rim-two:#382e24; --crest-rim-three:#130f0a;
   --crest-rim-four:#7f6d54; --crest-rim-five:#241d16;
@@ -20,10 +39,14 @@
   --crest-metal-four:#effcff; --crest-metal-five:#effcff;
   --crest-metal-edge:#fff; --crest-crease:#06101a;
   --crest-fastener:#06101a; --crest-label-back:#030b13; --crest-label-edge:#d9faff;
+  --crest-detail-display:none; --crest-crystal-stroke:#030b13; --crest-crystal-width:.9;
+  --crest-seal-line:2; --crest-horizon-wing-width:1.55; --crest-horizon-wing-alpha:1;
+  --crest-horizon-rim-width:3.75; --crest-horizon-segment:#d9faff;
 }
-[data-appearance="clear"] .crest-material-detail { display:none; }
-[data-appearance="clear"] .crest-crystal { stroke:#030b13; stroke-width:.9; }
-[data-appearance="clear"] .crest-seal { stroke-width:2; }
+.crest-material-detail { display:var(--crest-detail-display,inline); }
+.crest-crystal { stroke:var(--crest-crystal-stroke,none); stroke-width:var(--crest-crystal-width,1); }
+.sovereign-emblem .crest-seal { stroke-width:var(--crest-seal-line,1.45); }
+@media (forced-colors:active) { .sovereign-emblem .crest-seal { stroke-width:1.45; } }
 
 .astral-core .crest-label {
   background:var(--crest-label-back,#05121c);
@@ -81,13 +104,31 @@
 }
 
 .astral-nucleus .crest-appearance .crest-profile-applied { color:#a0f4e3; font-weight:600; font-size:var(--crest-workshop-small,.6875rem); letter-spacing:normal; }
+/* The control and comparison are one reading section. Under magnification
+   grid tracks stack without shrinking the percentage-scaled Turkish text. */
 .crest-preview {
-  display:grid; grid-template-columns:minmax(64px,134px) minmax(0,1fr); align-items:center; gap:10px;
-  background:var(--crest-label-back,#05121c); border:1px solid var(--crest-label-edge,#536a7b);
-  border-radius:10px; padding:8px; margin:0;
+  display:grid; gap:9px; min-inline-size:0;
+  background:#061523; border:1px solid #456677;
+  border-radius:10px; padding:8px;
+}
+.crest-surface-studies {
+  display:grid; gap:7px; grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));
+}
+.crest-surface-studies:focus-visible { outline:2px solid #e5fcff; outline-offset:2px; border-radius:9px; }
+.crest-surface-card {
+  display:grid; align-content:start; justify-items:center; gap:4px; padding:5px;
+  min-inline-size:0; margin:0; border:1px solid var(--crest-label-edge,#536a7b);
+  border-radius:9px; background:var(--crest-label-back,#05121c);
+}
+.crest-surface-studies[data-compares=false] .crest-surface-card { inline-size:min(100%,180px); justify-self:center; }
+.crest-surface-studies[data-compares=true] .crest-surface-card[data-surface-study=draft] { border-style:dashed; }
+.crest-surface-caption { display:grid; gap:2px; text-align:center; }
+.astral-nucleus .crest-surface-caption > span {
+  color:#bcd3de; font-size:var(--crest-workshop-small,.6875rem); letter-spacing:normal;
 }
 .crest-preview-plate {
   position:relative; isolation:isolate; display:grid; place-items:center; aspect-ratio:1;
+  inline-size:min(100%,134px);
 }
 .crest-preview-plate > [data-dial-study] { display:block; z-index:-1; }
 .crest-preview-plate > .sovereign-emblem { width:67%; }
@@ -106,9 +147,16 @@
 .crest-preview .crest-seal-rest { display:inline; }
 .crest-preview .crest-track { display:none; }
 .crest-preview-description { display:grid; min-width:0; gap:4px; }
+.crest-preview-description h3 { margin:0; font-size:.875rem; }
+.crest-preview-description .crest-workshop-sample { inline-size:min(100%,22rem); }
+.crest-preview-note { margin:0; color:#bcd3de; font-size:var(--crest-workshop-small,.6875rem); }
+.crest-preview-forced { display:none; }
 .astral-nucleus .crest-appearance .crest-preview-description > span { color:#bcd3de; font-size:var(--crest-workshop-small,.6875rem); letter-spacing:normal; }
 @media (forced-colors:active) {
-  .crest-appearance,.crest-preview,.crest-profile-option { color:CanvasText; background:Canvas; border-color:CanvasText; }
+  .crest-appearance,.crest-preview,.crest-profile-option,.crest-surface-card { color:CanvasText; background:Canvas; border-color:CanvasText; }
+  .crest-preview-forced { display:block; }
+  .crest-surface-studies:focus-visible { outline-color:Highlight; }
+  .astral-nucleus .crest-surface-caption > span,.crest-preview-note { color:CanvasText; }
   .crest-appearance-heading,.crest-profile-actions { background:Canvas; }
   .crest-profile-option[data-chosen=true] { border-color:Highlight; }
   .crest-profile-option:focus-within { outline-color:Highlight; }
@@ -194,8 +242,8 @@
    At larger system/browser text sizes, prioritize readable labels and allow
    the instrument preview and its explanation to stack instead of shrink. */
 @container crest-workspace (max-width: 13rem) {
-  .crest-preview,.crest-motion-demo { grid-template-columns:minmax(0,1fr); }
-  .crest-preview-plate { inline-size:min(100%,134px); justify-self:center; }
+  .crest-motion-demo { grid-template-columns:minmax(0,1fr); }
+  .crest-surface-studies { grid-template-columns:minmax(0,1fr); }
   .crest-motion-demo-instrument { inline-size:min(100%,134px); justify-self:center; }
   .crest-motion-demo-frame { inline-size:min(100%,76px); justify-self:center; }
   .crest-profile-option { grid-template-columns:18px minmax(0,1fr); }

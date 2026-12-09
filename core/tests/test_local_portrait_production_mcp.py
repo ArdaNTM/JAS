@@ -439,7 +439,9 @@ def _executing(pid):
         # A dead descendant can be momentarily orphaned in a container whose
         # PID 1 has not reaped it yet; that zombie cannot execute or touch files.
         return path.read_text().rsplit(")", 1)[1].split()[0] != "Z"
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):
+        # Linux can reap the exited task after open but before read(/proc/stat).
+        # ENOENT and ESRCH both mean that original task no longer executes.
         return False
 
 

@@ -50,3 +50,36 @@ python -B core/scripts/story_portrait_review_sheets.py dogrula --inceleme YENI_K
   Uygulama ağ bağlantısı, bulut, aygıt, model kurulumu veya izin istemez.
 - Makbuz eşleşmesi dosyanın değiştirilmediğini gösterir; portre kalitesini
   otomatik olarak onaylamaz. Düzenlemeyi asıl projedeki .blend üzerinde yap.
+
+## Üretimden önce birden çok yüze ayrıntı seç
+
+Öykü portre atölyesinde **Ayrıntılı yüz işçiliği** listesini aç. Burada
+yalnız Sürüm 2 planına gerçekten eklenen portreler görünür. İstersen ad,
+rol veya mekânla ara. Toplu değişiklik önce etkilediği adları gösterir;
+onayladığında yalnız bu adlar taslağa eklenir veya çıkarılır. Aramayı
+değiştirmek bekleyen toplu seçimi iptal eder. Daha büyük kadrolarda aynı
+işlemi ayrı inceleme paketleri için yap; bir pakette en çok 25 özgün
+karakter var diye toplam kadron kısaltılmaz.
+
+Önce **Portre planını incele** ve ardından portre planı ile **Sürüm 3
+üretim seçeneklerini** ayrı ayrı indir. Üç izi, öykü, portre ve üretim
+seçenekleri için kaydet. Bu dosyaları indirmek Blender’ı başlatmaz ve
+AURA’ya farklı karakterleri kendiliğinden üretme izni vermez.
+
+```text
+python -B core/scripts/story_narrative_review.py goster --plan OYKU.json --portre-plani PORTRE.json --portre-secenekleri SECENEK.json
+```
+
+Listelenen kişi ve izler doğruysa, aynı dosyaları ve üç tam onay izini
+yerel üretimde birlikte kullan:
+
+```text
+python -B core/scripts/story_narrative_review.py uret --plan OYKU.json --onay OYKU_SHA256 --portre-plani PORTRE.json --portre-onayi PORTRE_SHA256 --portre-secenekleri SECENEK.json --portre-secenek-onayi SECENEK_SHA256 --cikti YENI_PAKET
+```
+
+Sürüm 3'ü aynı çağrıda eski tek kişilik `--yuz-isciligi` bayrağı ile
+birleştirme. Bir seçeneği daha sonra değiştirmek için önce aynı yerel
+öyküyü ve portre planını aç, portreyi incele ve **Yerel üretim
+seçeneklerini taslağa aç**. Dosyanın izleri farklı bir planı gösteriyorsa
+seçimler yüklenmez. Gerçek görsel sonuca Godot ve çalışma kareleriyle bak;
+makbuzun eşleşmesi tek başına görsel kabul değildir.

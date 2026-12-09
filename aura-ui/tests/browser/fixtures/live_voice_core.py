@@ -44,6 +44,17 @@ _SILENT_TURN = "Boş ilk sesi sına."
 _SILENT_TEXT = "İlk ses boş."
 _RECOVERY_TURN = "Yeni bir soru soruyorum."
 _RECOVERY_TEXT = "Yeni yanıt sağlam."
+_REMOTE_CUT_TURN = "İlk klibi uzaktan kes."
+_REMOTE_CUT_TEXT = "Bu ilk klip bekliyor."
+_DECODE_CUT_TURN = "Çözülmekte olan klibi kes."
+_DECODE_CUT_TEXT = "Bu ses verisi hazırlanıyor."
+_REPLACE_TURN = "Bitmiş metni seslendirmeyi dene."
+_REPLACE_FIRST = "Önce bunu söyleyeceğim."
+_REPLACE_TAIL = "Bu ikinci cümleyi söylemeyeceğim."
+_RETAIN_TURN = "Onaylanan ilk sesi tamamla."
+_RETAIN_TEXT = "İlk ses onaylandı."
+_CUT_TURNS = {_REMOTE_CUT_TURN: ("synthesis", _REMOTE_CUT_TEXT),
+              _DECODE_CUT_TURN: ("decode", _DECODE_CUT_TEXT)}
 
 
 
@@ -68,8 +79,16 @@ class Observation:
         self.release_atomic_writer = asyncio.Event()
         self.silent_clip_generated = False
         self.silent_ack_waiting = False
+        self.silent_provider_closed = asyncio.Event()
         self.release_silent_ack = asyncio.Event()
         self.recovery_context_valid = False
+        self.replacement_synthesis_started = asyncio.Event()
+        self.replacement_synthesis_ended = asyncio.Event()
+        self.cut = {
+            stage: SimpleNamespace(provider_closed=asyncio.Event(), synthesis_started=asyncio.Event(),
+                                   hold_ack=asyncio.Event(), ack_waiting=False, release_ack=asyncio.Event())
+            for stage in ("synthesis", "decode")
+        }
 
 
 
@@ -91,8 +110,16 @@ class Observation:
             "atomic_has_terminal": self.atomic_has_terminal,
             "atomic_writer_released": self.release_atomic_writer.is_set(),
             "silent_ack_waiting": self.silent_ack_waiting,
+            "silent_provider_closed": self.silent_provider_closed.is_set(),
             "silent_ack_released": self.release_silent_ack.is_set(),
             "recovery_context_valid": self.recovery_context_valid,
+            "replacement_synthesis_started": self.replacement_synthesis_started.is_set(),
+            "replacement_synthesis_ended": self.replacement_synthesis_ended.is_set(),
+            "cut": {stage: {"provider_closed": state.provider_closed.is_set(),
+                             "synthesis_started": state.synthesis_started.is_set(),
+                             "ack_waiting": state.ack_waiting,
+                             "ack_released": state.release_ack.is_set()}
+                    for stage, state in self.cut.items()},
 
 
 
@@ -119,10 +146,14 @@ def daemon(evidence: Observation) -> FastAPI:
         request_body = await request.json()
         assert request_body["model"] == MODEL and request_body["think"] is False
         turn = request_body["messages"][-1]
-        assert turn["role"] == "user" and turn["content"] in (_FIRST, _NEXT, _RETRY, _PARAGRAPH, _ATOMIC, _SILENT_TURN, _RECOVERY_TURN)
+        assert turn["role"] == "user" and turn["content"] in (_FIRST, _NEXT, _RETRY, _PARAGRAPH, _ATOMIC, _SILENT_TURN, _RECOVERY_TURN, _REPLACE_TURN, _RETAIN_TURN, *_CUT_TURNS)
         if turn["content"] == _RECOVERY_TURN:
+            excluded = (_SILENT_TURN, _SILENT_TEXT, *_CUT_TURNS, _REMOTE_CUT_TEXT,
+                        _DECODE_CUT_TEXT, _REPLACE_TURN, _REPLACE_FIRST, _REPLACE_TAIL)
             evidence.recovery_context_valid = all(
-                prior["content"] not in (_SILENT_TURN, _SILENT_TEXT) for prior in request_body["messages"][:-1]
+                marker not in prior["content"]
+                for prior in request_body["messages"][:-1]
+                for marker in excluded
             )
         evidence.generated.append(request.client.port)
         evidence.generated_after_check.append(len(evidence.catalog))
@@ -134,9 +165,26 @@ def daemon(evidence: Observation) -> FastAPI:
                     await asyncio.Event().wait()  # No eventual EOF to rescue the client.
                 finally:
                     evidence.old_provider_closed.set()
-            elif turn["content"] in (_SILENT_TURN, _RECOVERY_TURN):
-                text = _SILENT_TEXT if turn["content"] == _SILENT_TURN else _RECOVERY_TEXT
+            elif turn["content"] == _SILENT_TURN:
+                try:
+                    yield (json.dumps({"message":{"content":_SILENT_TEXT + " "}}) + "\n").encode()
+                    await asyncio.Event().wait()  # No model EOF, even after the first clip is rejected.
+                finally:
+                    evidence.silent_provider_closed.set()
+            elif turn["content"] in _CUT_TURNS:
+                stage, text = _CUT_TURNS[turn["content"]]
+                try:
+                    yield (json.dumps({"message":{"content":text + " "}}) + "\n").encode()
+                    await asyncio.Event().wait()  # No eventual EOF to rescue an unpropagated cut.
+                finally:
+                    evidence.cut[stage].provider_closed.set()
+            elif turn["content"] == _REPLACE_TURN:
+                text = _REPLACE_FIRST + " " + _REPLACE_TAIL
                 yield (json.dumps({"message":{"content":text},"done":True,"done_reason":"stop"}) + "\n").encode()
+            elif turn["content"] == _RETAIN_TURN:
+                yield (json.dumps({"message":{"content":_RETAIN_TEXT},"done":True,"done_reason":"stop"}) + "\n").encode()
+            elif turn["content"] == _RECOVERY_TURN:
+                yield (json.dumps({"message":{"content":_RECOVERY_TEXT},"done":True,"done_reason":"stop"}) + "\n").encode()
             elif turn["content"] == _ATOMIC:
                 evidence.atomic_record_offered = True
                 # One already complete provider row, not two packets and
@@ -191,7 +239,9 @@ class SyntheticRecognition:
         return {"wake_detected": False, "listening": False,
                 "transcript": _FIRST if first < .2 else _NEXT if first < .4
                 else _DRIFT if first < .6 else _RETRY if first < .8 else _PARAGRAPH if first < .95
-                else _ATOMIC if first < .98 else _SILENT_TURN if first < .995 else _RECOVERY_TURN}
+                else _ATOMIC if first < .98 else _SILENT_TURN if first < .995 else _RECOVERY_TURN if first < 1.01
+                else _REMOTE_CUT_TURN if first < 1.04 else _DECODE_CUT_TURN if first < 1.08
+                else _REPLACE_TURN if first < 1.15 else _RETAIN_TURN}
 
     async def close_session(self, session_id):
         self.armed.discard(session_id)
@@ -205,6 +255,27 @@ class SyntheticSynthesis:
         self.evidence.synthesized.append(text)
         if text == _SILENT_TEXT:
             self.evidence.silent_clip_generated = True
+        if text == _REMOTE_CUT_TEXT:
+            scope = self.evidence.cut["synthesis"]
+            scope.synthesis_started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                scope.hold_ack.set()
+        if text == _DECODE_CUT_TEXT:
+            scope = self.evidence.cut["decode"]
+            scope.synthesis_started.set()
+            scope.hold_ack.set()
+        if text == _REPLACE_FIRST:
+            self.evidence.replacement_synthesis_started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                # A provider may produce a late valid waveform while it
+                # drains. Core and UI must both reject the retired scope.
+                pass
+            finally:
+                self.evidence.replacement_synthesis_ended.set()
         if _RETRY_TAIL in text:
             # A complete explanation is intentionally not ready until the
             # browser confirms the shorter, independent clip was scheduled.
@@ -248,6 +319,15 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
                     # a genuinely new exact speech request can proceed.
                     evidence.silent_ack_waiting = True
                     await asyncio.wait_for(evidence.release_silent_ack.wait(), 6)
+
+                if scope.get("path") == "/api/speech/sessions/speak" and message["type"] == "http.response.start":
+                    for stage, status in (("synthesis", 409), ("decode", 200)):
+                        cut = evidence.cut[stage]
+                        if cut.hold_ack.is_set() and not cut.ack_waiting:
+                            assert message["status"] == status
+                            cut.ack_waiting = True
+                            await asyncio.wait_for(cut.release_ack.wait(), 6)
+                            break
 
                 await send(message)
                 body = message.get("body", b"")
@@ -324,6 +404,14 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
         assert principal == "local_owner"
         assert evidence.silent_ack_waiting and evidence.recovery_context_valid
         evidence.release_silent_ack.set()
+        return {"released": True}
+
+    @app.post("/api/browser-test/release-cut-ack/{stage}")
+    async def release_cut_ack(stage: str, principal=Depends(authenticated_principal)):
+        assert principal == "local_owner" and stage in evidence.cut
+        cut = evidence.cut[stage]
+        assert cut.ack_waiting and evidence.recovery_context_valid
+        cut.release_ack.set()
         return {"released": True}
 
     return app

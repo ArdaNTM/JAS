@@ -1,4 +1,7 @@
 export type ReplyAudioDelivery = "scheduled" | "unavailable" | "interrupted";
+export type ReplyBeforeStartOutcome = Exclude<ReplyAudioDelivery, "scheduled">;
+/** Synchronous, exact authority to retire one part only while it is unplayed. */
+export type PendingVoiceClipRetirement = () => boolean;
 export type ReplyAudioListener = (outcome: ReplyAudioDelivery) => void;
 
 type Timer = ReturnType<typeof setTimeout>;

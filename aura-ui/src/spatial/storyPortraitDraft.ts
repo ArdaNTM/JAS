@@ -107,31 +107,100 @@ export function lidNativeOptions(plan:PortraitPlan, chosen:readonly string[]):st
     "Göz açıklığı için bu öyküde düzenlenmiş farklı portreler seç.");
 }
 
+export function eligibleFaceCraftActors(plan:PortraitPlan,chosen:readonly string[]):string[] {
+  return plan.surum===2?eligiblePortraitActors(plan,chosen):[];
+}
+
+export function validatedFaceCraftActors(plan:PortraitPlan,chosen:readonly string[]):string[] {
+  const valid=eligibleFaceCraftActors(plan,chosen);
+  if(valid.length!==chosen.length||new Set(chosen).size!==chosen.length){
+    throw Error("Yüz işçiliği için düzenlenmiş, farklı Sürüm 2 portreleri seç.");
+  }
+  return valid;
+}
+
+export type PortraitOptionSelection=Readonly<{
+  irisActors:readonly string[];gazeActors:readonly string[];browActors:readonly string[];
+  lidActors:readonly string[];faceActors:readonly string[];
+}>;
+
+type PortraitSource=Readonly<{storySha:string;planSha:string}>;
+const SOURCE_HASH=/^[a-f0-9]{64}(?![\s\S])/u;
+const COMMON_OPTIONS=["surum","oyku_sha256","portre_sha256","ayrintili_iris","yatay_bakis","kas_mimigi"];
+const keysByOptionsVersion={
+  1:COMMON_OPTIONS,
+  2:[...COMMON_OPTIONS,"goz_ifadesi"],
+  3:[...COMMON_OPTIONS,"goz_ifadesi","yuz_isciligi"],
+} as const;
+
+/** Import choices back into a draft without treating the file as authority.
+ * The current review must already identify the exact portrait and story
+ * bytes; importing clears its display receipt, even if the choices match.
+ */
+export function decodePortraitOptionsDraft(bytes:ArrayBuffer,plan:PortraitPlan,source:PortraitSource):PortraitOptionSelection {
+  const input=row(decodeBoundedLocalStoryObject(bytes,PORTRAIT_OPTIONS_LIMIT));
+  const version=input.surum;
+  if((version!==1&&version!==2&&version!==3)||!exact(input,[...keysByOptionsVersion[version]])){
+    throw Error("Portre seçeneklerinde geçerli Sürüm 1, 2 veya 3 alanlarını kullan.");
+  }
+  if(!SOURCE_HASH.test(source.storySha)||!SOURCE_HASH.test(source.planSha)||
+    input.oyku_sha256!==source.storySha||input.portre_sha256!==source.planSha){
+    throw Error("Seçenekler bu öykü ve incelenen portre planına ait değil.");
+  }
+  function chosen(key:string,check:(draft:PortraitPlan,ids:readonly string[])=>unknown,required:boolean):string[]{
+    if(!Object.hasOwn(input,key)){
+      if(!required)return [];
+      throw Error("Bir portre seçenek grubu eksik.");
+    }
+    const ids=input[key];
+    if(!Array.isArray(ids)||ids.length>plan.portreler.length||ids.some(id=>typeof id!=="string")){
+      throw Error("Seçeneklere yalnız yerel portre kimliklerini ekle.");
+    }
+    check(plan,ids);
+    return eligiblePortraitActors(plan,ids);
+  }
+  const picked={
+    irisActors:chosen("ayrintili_iris",detailedIrisNativeOptions,true),
+    gazeActors:chosen("yatay_bakis",gazeNativeOptions,true),
+    browActors:chosen("kas_mimigi",browNativeOptions,true),
+    lidActors:chosen("goz_ifadesi",lidNativeOptions,version>=2),
+    faceActors:chosen("yuz_isciligi",validatedFaceCraftActors,version===3),
+  };
+  if((version===2&&!picked.lidActors.length)||(version===3&&!picked.faceActors.length)
+    ||!Object.values(picked).some(values=>values.length)){
+    throw Error("Bu seçenek sürümünde gerekli karakter seçimi boş olamaz.");
+  }
+  return picked;
+}
+
 /** Rendering options travel separately from the unchanged, approved portrait JSON. */
 export async function makePortraitReceipt(draft:PortraitPlan,story:CostumeStory,origin:ArrayBuffer,
-  irisActors:readonly string[]=[],gazeActors:readonly string[]=[],browActors:readonly string[]=[],lidActors:readonly string[]=[]){
+  irisActors:readonly string[]=[],gazeActors:readonly string[]=[],browActors:readonly string[]=[],lidActors:readonly string[]=[],
+  faceActors:readonly string[]=[]){
   if(!globalThis.crypto?.subtle)throw Error("Portre izini güvenli bir AURA oturumunda hesapla.");
   const validated=validatePortraitPlan(draft,story);
   const irisOptions=detailedIrisNativeOptions(validated,irisActors);
   const gazeOptions=gazeNativeOptions(validated,gazeActors);
   const browOptions=browNativeOptions(validated,browActors);
   const lidOptions=lidNativeOptions(validated,lidActors);
+  const faceOptions=validatedFaceCraftActors(validated,faceActors);
   const bytes=new TextEncoder().encode(JSON.stringify(validated,null,2)+"\n");
   if(bytes.length>PORTRAIT_LIMIT)throw incompatible();
   const sha=async(raw:BufferSource)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",raw)),
     n=>n.toString(16).padStart(2,"0")).join("");
   const [storySha,planSha]=await Promise.all([sha(origin),sha(bytes)]);
-  const options = irisOptions||gazeOptions||browOptions||lidOptions ? {
-    surum:lidOptions?2:1, oyku_sha256:storySha, portre_sha256:planSha,
+  const options = irisOptions||gazeOptions||browOptions||lidOptions||faceOptions.length ? {
+    surum:faceOptions.length?3:lidOptions?2:1, oyku_sha256:storySha, portre_sha256:planSha,
     ayrintili_iris:eligibleDetailedIrisActors(validated,irisActors),
     yatay_bakis:eligiblePortraitActors(validated,gazeActors),
     kas_mimigi:eligiblePortraitActors(validated,browActors),
-    ...(lidOptions?{goz_ifadesi:eligiblePortraitActors(validated,lidActors)}:{}),
+    ...(lidOptions||faceOptions.length?{goz_ifadesi:eligiblePortraitActors(validated,lidActors)}:{}),
+    ...(faceOptions.length?{yuz_isciligi:faceOptions}:{}),
   } : null;
   const optionsBytes = options ? new TextEncoder().encode(JSON.stringify(options,null,2)+"\n") : null;
   if(optionsBytes&&optionsBytes.length>PORTRAIT_OPTIONS_LIMIT)throw Error("Yerel portre seçenekleri dosya sınırını aşıyor.");
   const optionsSha = optionsBytes ? await sha(optionsBytes) : null;
-  return {bytes,storySha,planSha,irisOptions,gazeOptions,browOptions,lidOptions,optionsBytes,optionsSha};
+  return {bytes,storySha,planSha,irisOptions,gazeOptions,browOptions,lidOptions,faceOptions,optionsBytes,optionsSha};
 }
 
 export const START_HAIR:Haircraft={sac_dokusu:"duz",sac_ayrimi:"orta",sac_hacmi:105};

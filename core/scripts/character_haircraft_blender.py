@@ -82,7 +82,7 @@ def guides(recipe):
         yield i,zone,theta,depth,tip,swing,wave,turns
 
 
-def haircraft(rows,height,recipe):
+def haircraft(rows,height,recipe,*,fitted=None):
     parts={(zone,i):[[],[],0] for zone in ZONES for i in (0,1,2)}
     skull=(0.,0.,sum(p[2] for p in rows[0])/len(rows[0])+.029*height)
     texture=recipe["sac_dokusu"]
@@ -101,19 +101,31 @@ def haircraft(rows,height,recipe):
             scalp=scalp_point(rows,a,f)
             normal=unit(sub(scalp,skull))
             lift=height*(.00017+.00116*math.sin(math.pi*t)**.66+.00019*(i%3))
-            lead=add(scalp,mul(normal,lift))
+            lead=scalp if fitted is not None else add(scalp,mul(normal,lift))
             samples.append((lead,normal,t))
-        rings=[]
-        for j,(center,normal,t) in enumerate(samples):
-            tangent=unit(sub(samples[min(j+1,segments-1)][0],samples[max(j-1,0)][0]))
-            lateral=unit(cross(normal,tangent))
-            outward=unit(cross(tangent,lateral))
-            envelope=.29+.71*math.sin(math.pi*t)**.64
-            taper=envelope*(1.-.53*t**2)
-            diameter=height*(.0031+.00030*(i%4))*taper*amount
-            thickness=height*(.00101+.00016*(i%3))*taper*amount
-            rings.append([add(center,add(mul(lateral,diameter*math.cos(phase)),mul(outward,thickness*math.sin(phase))))
-                          for phase in (math.tau*k/8 for k in range(8))])
+        if fitted is not None:
+            from character_hair_attachment import attached_rings
+            scales=[]
+            for _,_,t in samples:
+                envelope=.29+.71*math.sin(math.pi*t)**.64
+                taper=envelope*(1.-.53*t**2)
+                scales.append((height*(.0031+.00030*(i%4))*taper*amount,
+                               height*(.00101+.00016*(i%3))*taper*amount))
+            # The prior scaffold's floating center is not an anchor. Pass
+            # its real cap samples and preserve approved path and silhouette.
+            rings=attached_rings(*fitted,[(sample,normal,t) for sample,normal,t in samples],scales,height)
+        else:
+            rings=[]
+            for j,(center,normal,t) in enumerate(samples):
+                tangent=unit(sub(samples[min(j+1,segments-1)][0],samples[max(j-1,0)][0]))
+                lateral=unit(cross(normal,tangent))
+                outward=unit(cross(tangent,lateral))
+                envelope=.29+.71*math.sin(math.pi*t)**.64
+                taper=envelope*(1.-.53*t**2)
+                diameter=height*(.0031+.00030*(i%4))*taper*amount
+                thickness=height*(.00101+.00016*(i%3))*taper*amount
+                rings.append([add(center,add(mul(lateral,diameter*math.cos(phase)),mul(outward,thickness*math.sin(phase))))
+                              for phase in (math.tau*k/8 for k in range(8))])
         points,faces=loft_shell(rings)
         tone=(0 if i%6==0 else 2 if i%5==0 else 1)
         destination=parts[zone,tone]
