@@ -380,7 +380,7 @@ def _bake(raw,review,expected,output,executable,*, detailed_environments=False, 
         raise ValueError("Üretilen öykü kurgusu, onaylı oda sırasıyla eşleşmiyor.")
     if found_staging!=expected_staging:
         raise ValueError("Üretilen mizansen, onaylanan oda ve kaynak iziyle eşleşmiyor.")
-    found_trim={row["id"]:row[TRIM_META] for row in manifest["locations"] if TRIM_META in row}
+    found_trim={row["id"]:row[TRIM_META] for row in manifest.get("locations",[]) if TRIM_META in row}
     expected_trim={trim["mekan"]:{"sha256":trim_sha,"plan":trim}} if trim else {}
     if found_trim!=expected_trim or trim and read_bounded(target/TRIM_SOURCE)!=trim_raw:
         raise ValueError("Üretilen kaplama onaylı oda veya kaynakla eşleşmiyor.")

@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T21:45:13.482816+00:00",
-  "git_commit": "5ced9b8ad7882c0956195f71ab43b14ff859e2a2",
+  "generated_at": "2026-12-09T21:53:52.439351+00:00",
+  "git_commit": "3008ea18d04e237a80c8b6e8eccaa7aee32809e0",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:e28adba993f14c0b52d790431a597e7e8546d25fccb0ee499c37a2942159e2ed",
+  "release_digest": "sha256:45b4a84a84ff4ef8d848dc6effaafb59e33d63864e4b0124e610826360398d52",
   "file_count": 1212,
   "files": [
     {
@@ -2642,7 +2642,7 @@
     },
     {
       "path": "core/scripts/story_narrative_review.py",
-      "sha256": "4a3b3a59942fed38e5939e915c9a1bd0b705bf5ed6b71b3fda44e9d1b0dbc3ed"
+      "sha256": "5ba3ec4bb1e0fd272b466636907d7f31c6327e9184eda7d5ca15515327a60c86"
     },
     {
       "path": "core/scripts/story_observation_installation.py",
