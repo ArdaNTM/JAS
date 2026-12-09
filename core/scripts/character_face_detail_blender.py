@@ -155,14 +155,17 @@ def hair_shell(rows,height):
     return outward(outer+inner,faces)
 
 
-def linked_neck(height, skin, create):
-    rows=(
+NECK_ROWS=(
         (.753,.078,.050,.003,(.97,.03,0.)),(.765,.067,.046,.004,(.94,.06,0.)),
         (.779,.050,.040,.005,(.82,.18,0.)),(.795,.037,.036,.004,(.56,.44,0.)),
         (.811,.031,.033,.003,(.25,.75,0.)),(.827,.028,.030,.001,(.08,.88,.04)),
         (.840,.028,.029,.000,(0.,.84,.16)),(.852,.031,.031,.000,(0.,.55,.45)),
         (.861,.032,.033,.001,(0.,.25,.75)),(.869,.028,.030,.003,(0.,.12,.88)),
-    )
+)
+
+
+def linked_neck(height, skin, create, *, craft_traits=None):
+    rows=NECK_ROWS
     rings=[]
     for z,rx,ry,shift,_ in rows:
         layer=[]
@@ -173,6 +176,9 @@ def linked_neck(height, skin, create):
             shoulder=.012*c*c if z<.776 else 0.
             layer.append((rx*c*height,(ry*s+shift-throat)*height,(z-shoulder)*height))
         rings.append(layer)
+    if craft_traits is not None:
+        from character_neck_craft import paint_neck, relief
+        rings,forms=relief(rings,height,craft_traits)
     points,faces=loft_shell(rings,(0,0,.751*height),(0,.003*height,.868*height))
     neck=create("Boyun · boğaz ve omuz geçişi",points,faces,skin,"neck")
     head=neck.vertex_groups.get("bas")
@@ -184,6 +190,8 @@ def linked_neck(height, skin, create):
     for group,lower,upper in zip(groups,rows[0][-1],rows[-1][-1],strict=True):
         if lower:group.add([len(points)-2],lower,"REPLACE")
         if upper:group.add([len(points)-1],upper,"REPLACE")
+    if craft_traits is not None:
+        paint_neck(neck,skin,forms)
     return neck
 
 

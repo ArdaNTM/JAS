@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T08:18:56.102869+00:00",
-  "git_commit": "6d127b9af533f6d4bc85d759b355736ddcbf436e",
+  "generated_at": "2026-12-09T08:46:24.711404+00:00",
+  "git_commit": "42aa5a28933836d9ec73017aa2e90dd39fad9902",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:d83718a679e1dc5168984c7549f291dde6b24141be1b187f7e103ed4ce9b319b",
-  "file_count": 1076,
+  "release_digest": "sha256:95715e94ce297902032ffbd4c12a6b8845641122cd65d47c20c93203b846f859",
+  "file_count": 1082,
   "files": [
     {
       "path": ".gitattributes",
@@ -858,7 +858,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryPortraitAuthoring.tsx",
-      "sha256": "70136e2b9e7e4a1d073e449bb7c3754fadda73adaafe6a8cd398c12def38b152"
+      "sha256": "f6da84c3b132ffb0fef65a70a9d05f3b510f2d4ab77f84bc1a4072ebfba30542"
     },
     {
       "path": "aura-ui/src/components/LocalStoryPortraitDepthReview.tsx",
@@ -878,7 +878,15 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryPortraitMouthDocket.tsx",
-      "sha256": "5aca679adab6844f7f781f4ee0940c37cfda0341b7a5d298f256857ca0598e11"
+      "sha256": "2d6018ab4450d9cb9b20a2efcadc73b4d45432318d872cea9a2166c93f6a628e"
+    },
+    {
+      "path": "aura-ui/src/components/localStoryPortraitMouthFollowup.css",
+      "sha256": "0615ea3ef5101d46d137d497f6daf6589106153994553375e73555abbbdeaff0"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryPortraitMouthFollowup.tsx",
+      "sha256": "c4b39c39b7a799e1eaeab12c4ef1db50f833bceb02d8ab9c13fae6e0cbab04ba"
     },
     {
       "path": "aura-ui/src/components/LocalStoryPortraitMouthMarks.tsx",
@@ -1657,6 +1665,10 @@
       "sha256": "8b519445ab412467caf55bc5cdb54a7ab847fce9e6c21378e0516768afb81448"
     },
     {
+      "path": "aura-ui/src/spatial/storyPortraitMouthFollowup.ts",
+      "sha256": "a5f1511b85cbe3572225b8908dfc2c3f2c6a39eb82ffd2acdd714075fa1cdb10"
+    },
+    {
       "path": "aura-ui/src/spatial/storyPortraitMouthMarks.ts",
       "sha256": "085615d5bfd669a5f1fccff2d884f056e75469a674760b3ee35068a34e186ebe"
     },
@@ -1982,7 +1994,7 @@
     },
     {
       "path": "core/scripts/character_face_detail_blender.py",
-      "sha256": "da5fd9b8e142815d14454f482d40d529bcace6323c8d7a8836fa333f6be0f7fe"
+      "sha256": "a4c9ee17c1087689275a16a0205328f6e1ab80cc7889e1da8a7ce9d4be9c4f48"
     },
     {
       "path": "core/scripts/character_footwear_blender.py",
@@ -2017,12 +2029,16 @@
       "sha256": "39c0d7b447364f9b54843c2ae7b787e049ac9b614f264f002f61d118714a57a7"
     },
     {
+      "path": "core/scripts/character_neck_craft.py",
+      "sha256": "55ac7eb8c43bbc99573c59efec9b3188f85667c95688c80d2121d82c8f840506"
+    },
+    {
       "path": "core/scripts/character_oral_craft.py",
       "sha256": "6efb3b14c5efca6e01c487242c8c00ede6770d977c12d2988eabf3da14071c60"
     },
     {
       "path": "core/scripts/character_portrait_blender.py",
-      "sha256": "a644c78493f3c68b714bc15e7858f1c59d83e73430f959e62c6810077295d218"
+      "sha256": "cf833a3d3dea1b0b5ed75c5df285313024175cec300f3bc7bdd457950df1aa0c"
     },
     {
       "path": "core/scripts/character_trouser_blender.py",
@@ -2050,7 +2066,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "93edda8030262694e8d11c55b56f6e73ae9684dd53c8c9fc938c1569f9cbdb78"
+      "sha256": "f9c40057454515c88480143cf67f0dc8fdde5e62acf2782293011aaaadc0ba73"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2142,7 +2158,7 @@
     },
     {
       "path": "core/scripts/story_character_face_craft.py",
-      "sha256": "dac53c73aef42915866672d1d3ed34112db05affa4294dd2bfdf599a851676c5"
+      "sha256": "36df8302ffad3bddcce5bf3585335f890a97b7787f132ef90d4fc6968a310b8a"
     },
     {
       "path": "core/scripts/story_character_gaze.py",
@@ -2186,7 +2202,7 @@
     },
     {
       "path": "core/scripts/story_godot/build_scenes.gd",
-      "sha256": "82cf322982c466aab500e4629940417d1cc8771807c4ae12bbbfa7416444de6b"
+      "sha256": "2d80a3875e705384cf4b9b786e1073bfe502fedd642106de26d1b61b9b02ca90"
     },
     {
       "path": "core/scripts/story_godot/portrait_light_study.gd",
@@ -2198,7 +2214,7 @@
     },
     {
       "path": "core/scripts/story_godot/portrait_studio_controls.gd",
-      "sha256": "bc1f3f2ae7f50ebf7fab4dc89564abca26fde6323195f4c6e4291629b9bb1d57"
+      "sha256": "ff40eb09693d2729a0c7c4dcf4a3b53f1e74a4c9580e78c05e023a3365fb64c2"
     },
     {
       "path": "core/scripts/story_godot/practical_lights.gd",
@@ -2226,7 +2242,7 @@
     },
     {
       "path": "core/scripts/story_godot/review.gd",
-      "sha256": "6d7161fba2f180244b643a36f2cfff8e5849726ba682bbb12d766cb5c532485b"
+      "sha256": "3b25b161c9097a1cdc1f1774fd20505b7d0818c71298428b671f99aa0cf9e65e"
     },
     {
       "path": "core/scripts/story_godot/review.tscn",
@@ -2326,7 +2342,7 @@
     },
     {
       "path": "core/scripts/story_portrait_review_sheets.py",
-      "sha256": "1cf94ff3e8bd799426cea92289db0f84d3ec0d718a06c26283374c6b7cc35e43"
+      "sha256": "5e42338180d136633859512b1e851616723545aec5757f8281a845668d2582ea"
     },
     {
       "path": "core/scripts/story_portrait_review_sheets_blender.py",
@@ -2370,11 +2386,19 @@
     },
     {
       "path": "core/scripts/story_portrait_review_sheets_mouth_excerpt_pixels.py",
-      "sha256": "84c7e0b95ad3c7b777d7fd167f95aa238018c87fb0cc56e7c65de87ae9910d98"
+      "sha256": "13506b28838d2ad93ed501aad90055d2aa1ecc7d97300a57b00ab4343bfa0e72"
     },
     {
       "path": "core/scripts/story_portrait_review_sheets_mouth_followup.py",
       "sha256": "d038a72b441872e0f8543b81f893561fd1b6d4526b335d05887832e30687b6e0"
+    },
+    {
+      "path": "core/scripts/story_portrait_review_sheets_mouth_followup_board.py",
+      "sha256": "4241c2fad138a76a53a0cab0a703e2f0dd35e79fbf155c3fa0a49f45fe2cb5f5"
+    },
+    {
+      "path": "core/scripts/story_portrait_review_sheets_mouth_followup_board_pixels.py",
+      "sha256": "684acc70468d75421e5cdcd9479885dbef1107af03efeabfc026ccb750092913"
     },
     {
       "path": "core/scripts/story_portrait_review_sheets_mouth_followup_pixels.py",

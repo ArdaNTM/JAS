@@ -514,6 +514,7 @@ func refit_portrait_detail_for_viewport() -> void:
     var actor:=cast_nodes.get(focused_character) as Node3D
     if not is_instance_valid(actor):return
     var envelope:=portrait_eye_bounds(actor) if portrait_detail_frame=="goz" else portrait.studio.mouth_bounds(actor)
+    if portrait_detail_frame=="boyun":envelope=portrait.studio.neck_bounds(actor)
     if not envelope.has_volume():return
     aim_camera()
     fit_portrait_detail_lens(envelope)
@@ -566,12 +567,14 @@ func studio_portrait_frame(heading: float, incline: float, framing: String) -> v
     var mouth:=framing=="agiz"
     var detail_box:=portrait_eye_bounds(pose_actor) if eye_line else AABB()
     if mouth:detail_box=portrait.studio.mouth_bounds(pose_actor)
-    if mouth and not detail_box.has_volume():return
+    var neck:=framing=="boyun"
+    if neck:detail_box=portrait.studio.neck_bounds(pose_actor)
+    if (mouth or neck) and not detail_box.has_volume():return
     portrait_detail_frame=framing if detail_box.has_volume() else ""
     focus=focal_point + Vector3(0.,face_bounds.size.y*(0. if ear_close else (.19 if eye_line else .04)),0.)
-    if detail_box.has_volume():focus=detail_box.get_center()+Vector3(0.,.002 if mouth else .006,0.)
+    if detail_box.has_volume():focus=detail_box.get_center()+Vector3(0.,0. if neck else (.002 if mouth else .006),0.)
     # Mouth and eye use real bounded geometry without modifying head pose.
-    radius=.28 if ear_close else clampf(face_bounds.size.length()*(1.12 if eye_line or mouth else 1.62),.26,.68)
+    radius=.28 if ear_close else clampf(face_bounds.size.length()*(1.12 if eye_line or mouth or neck else 1.62),.26,.68)
     aim_camera()
     if detail_box.has_volume():fit_portrait_detail_lens(detail_box)
     if ear_close:

@@ -8,7 +8,7 @@ import { MOUTH_MARK_TOPICS } from "../spatial/storyPortraitMouthMarks";
 import type { MouthPixel } from "../spatial/storyPortraitMouthRgb";
 import "./localStoryPortraitMouthDocket.css";
 
-function useDocketRead<T>() {
+export function useDocketRead<T>() {
   const [result,setResult]=useState<T|null>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -48,17 +48,20 @@ export default function LocalStoryPortraitMouthDocket() {
   </section>;
 }
 
-function DocketReader({id,onClose}:{id:string;onClose:()=>void}) {
+type BoardReady=Readonly<{docket:MouthDocket;boards:readonly VerifiedMouthDocketCard[]}>;
+export function DocketReader({id,onClose,onBoardReady}:{
+  id:string;onClose?:()=>void;onBoardReady?:(ready:BoardReady|null)=>void;
+}) {
   const [file,setFile]=useState<File|null>(null);
   const [pin,setPin]=useState("");
   const picker=useRef<HTMLInputElement>(null);
   const {result:docket,busy,error,reset,run}=useDocketRead<MouthDocket>();
-  useLayoutEffect(()=>{picker.current?.focus();},[]);
+  useLayoutEffect(()=>{if(!onBoardReady)picker.current?.focus();},[onBoardReady]);
   return <div id={id} className="story-mouth-docket-fields">
     <p>Bu inceleme için öykü, Blender modeli veya asıl portre kareleri gerekmez. Sana ayrıca iletilen makbuz izini kullan:
       doğrulama seçilen küçük örneklerle sınırlıdır, örneklerin asıl Blender karelerinden çıkarıldığını kanıtlamaz.</p>
     <div className="story-mouth-docket-actions">
-      <button className="astral-pill" type="button" onClick={onClose}>Taşınabilir işaret incelemesini kapat</button>
+      {onClose&&<button className="astral-pill" type="button" onClick={onClose}>Taşınabilir işaret incelemesini kapat</button>}
       {(file||pin)&&<button className="astral-pill" type="button" onClick={()=>{
         reset();setFile(null);setPin("");picker.current?.focus();
       }}>Taşınabilir makbuzu temizle</button>}
@@ -80,15 +83,20 @@ function DocketReader({id,onClose}:{id:string;onClose:()=>void}) {
     </button>
     {busy&&<p role="status">Makbuz ve işaret konumları denetleniyor…</p>}
     {error&&<p role="alert">{error}</p>}
-    {docket&&<DocketBoards key={docket.manifestSha256} docket={docket}/>}
+    {docket&&<DocketBoards key={docket.manifestSha256} docket={docket} onBoardReady={onBoardReady}/>}
   </div>;
 }
 
-function DocketBoards({docket}:{docket:MouthDocket}) {
+function DocketBoards({docket,onBoardReady}:{docket:MouthDocket;onBoardReady?:(ready:BoardReady|null)=>void}) {
   const [files,setFiles]=useState<File[]>([]);
   const [inputError,setInputError]=useState("");
   const picker=useRef<HTMLInputElement>(null);
   const {result,busy,error,reset,run}=useDocketRead<readonly VerifiedMouthDocketCard[]>();
+  useLayoutEffect(()=>{
+    if(!onBoardReady||!result)return;
+    onBoardReady({docket,boards:result});
+    return ()=>onBoardReady(null);
+  },[docket,onBoardReady,result]);
   let chosen:ReturnType<typeof selectMouthDocketCards>|null=null;
   let invalid=inputError;
   if(!invalid) {
@@ -139,7 +147,8 @@ function DocketBoards({docket}:{docket:MouthDocket}) {
     </div>
     {busy&&<p role="status">PNG izleri, merkez kanalları ve 81 piksellik çevreler denetleniyor…</p>}
     {error&&<p role="alert">{error}</p>}
-    {result&&<DocketComparison cards={result}/>}
+    {result&&(onBoardReady?<p role="status">Bu adayın yerel PNG’leri makbuzdan yeniden sayıldı.</p>:
+      <DocketComparison cards={result}/>)}
   </div>;
 }
 
