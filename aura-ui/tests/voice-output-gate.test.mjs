@@ -24,7 +24,7 @@ test("HUD mute precedes UI repaint; the full-duplex gate runs before decoding an
   const app = read("../src/App.tsx");
   assert.match(app, /fullDuplex\.setOutputEnabled\(enabled\);\s*if \(!enabled\) window\.dispatchEvent\(new Event\("aura:voice-mute"\)\);\s*setSpeechEnabled\(enabled\)/);
   assert.match(app, /aria-label="Yanıt sesi"/);
-  assert.match(hook, /setEnabled\(enabled\) && !enabled\) \{\s*if \(acousticCapture\.current \|\| acousticOpening\.current\) \{[\s\S]*?stopCurrentRef\.current\(\)[\s\S]*?else void interrupt\(false\)/);
+  assert.match(hook, /setEnabled\(enabled\) && !enabled\) \{\s*if \(acousticCapture\.current \|\| acousticOpening\.current\) \{[\s\S]*?stopCurrentRef\.current\("output-disabled"\)[\s\S]*?else void interrupt\(false\)/);
   assert.match(hook, /outputGate\.current\.dispatch\(\)\) return false;[\s\S]*?postJson<[^>]*>\("\/api\/speech\/sessions\/speak"/);
   assert.match(hook, /!outputGate\.current\.acceptsAudio\(\)\) return;[\s\S]*?decodeBase64\(encoded, mimeType\)/);
   assert.match(hook, /epoch !== playbackEpoch\.current \|\| !outputGate\.current\.enabled\(\)\) return;\s*if \(reply\.degraded\)/);
