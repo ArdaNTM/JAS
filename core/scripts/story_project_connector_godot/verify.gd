@@ -34,6 +34,27 @@ func approach(scene: Node3D,target: Vector3) -> void:
             if absf(now-goal)<.10:break
         await press(control,false)
 
+func verify_ledger_pose(prop: Node3D,opened: bool,anchor: Vector3=Vector3.ZERO) -> bool:
+    # Validate that the lid truly hinges above the still-mounted pages, rather
+    # than accepting an observation-state string or merely toggling visibility.
+    var lid:=prop.find_child("DefterKapagi",true,false) as Node3D
+    var pages:=prop.find_child("GorunenDefterSayfalari",true,false) as Node3D
+    var cover:=prop.find_child("UstKapak",true,false) as MeshInstance3D
+    if not is_instance_valid(cover):
+        for piece in lid.get_children() if is_instance_valid(lid) else []:
+            if piece is MeshInstance3D and piece.name.begins_with("UstKapak"):
+                cover=piece
+                break
+    if (not is_instance_valid(lid) or not is_instance_valid(pages) or not is_instance_valid(cover)
+        or not cover.mesh is ArrayMesh or not lid.is_ancestor_of(cover) or lid.is_ancestor_of(pages)
+        or not pages.visible or not cover.visible or prop.get_meta("aura_ledger_opened",null)!=opened):
+        return false
+    var expected:float=deg_to_rad(float(prop.get_meta("aura_ledger_angle")))
+    if opened:
+        return (absf(lid.rotation.z-expected)<.001 and cover.global_position.y>pages.global_position.y+.065
+            and pages.global_position.is_equal_approx(anchor))
+    return lid.rotation.is_zero_approx() and cover.global_position.y>pages.global_position.y
+
 func collect_story(scene: Node3D,index: int) -> bool:
     var observations:Array=scene.room_observations(index)
     var multiple:bool=not scene.story_tracks.is_empty()
@@ -43,15 +64,19 @@ func collect_story(scene: Node3D,index: int) -> bool:
         for n in observations.size():
             var prop:Node3D=scene.story_props[n]
             var opt:Dictionary=observations[n]
-            if (not is_instance_valid(prop) or not prop.visible or prop.get_child_count()!=7
+            if (not is_instance_valid(prop) or not prop.visible
                 or prop.get_meta("aura_observation_shape")!=opt["tur"]
                 or not prop.global_position.is_equal_approx(scene.point(opt))):
                 return false
-            var child:MeshInstance3D=prop.get_child(3)
-            if ((opt["tur"]=="defter" and not child.mesh is BoxMesh)
-                or (opt["tur"]=="mercek" and not child.mesh is TorusMesh)
-                or (opt["tur"]=="numune" and not child.mesh is SphereMesh)):
-                return false
+            if prop.has_meta("aura_ledger_angle"):
+                if opt["tur"]!="defter" or not verify_ledger_pose(prop,false):return false
+            else:
+                if prop.get_child_count()!=7:return false
+                var child:=prop.get_child(3) as MeshInstance3D
+                if (child==null or (opt["tur"]=="defter" and not child.mesh is BoxMesh)
+                    or (opt["tur"]=="mercek" and not child.mesh is TorusMesh)
+                    or (opt["tur"]=="numune" and not child.mesh is SphereMesh)):
+                    return false
         if observations.size()>1:
             var locked:Node3D=scene.story_props[-1]
             await approach(scene,locked.global_position)
@@ -67,6 +92,8 @@ func collect_story(scene: Node3D,index: int) -> bool:
             return false
         if not multiple and marker.get_child_count()!=2:return false
         var prior:String=scene.story_label.text
+        var pages:=marker.find_child("GorunenDefterSayfalari",true,false) as Node3D
+        var anchor:=pages.global_position if is_instance_valid(pages) else Vector3.ZERO
         await approach(scene,marker.global_position)
         if not scene.near_story_clue() or scene.action.disabled or scene.story_label.text!=prior:return false
         await tap(KEY_E)
@@ -75,6 +102,10 @@ func collect_story(scene: Node3D,index: int) -> bool:
             return false
         if (multiple and marker.get_meta("aura_observation_state")!="read") or (not multiple and marker.visible):
             return false
+        if marker.has_meta("aura_ledger_angle"):
+            await create_timer(.30).timeout
+            if not verify_ledger_pose(marker,true,anchor):return false
+            print("AURA_GOZLEM_MENTESE_OK: ",exact["ad"]," · ",marker.get_meta("aura_ledger_angle"))
         if j+1<observations.size() and (scene.near_gate() or not scene.needs_story_clue()):
             return false
     return scene.story_collected

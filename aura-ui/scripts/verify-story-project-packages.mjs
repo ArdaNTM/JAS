@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { inspectDiamondCorrection } from "./verify-story-diamond-correction.mjs";
+import { inspectLedgerAuthoring } from "./verify-story-ledger-decor.mjs";
 const origin = new URL(process.env.AURA_PREVIEW_URL || "http://127.0.0.1:4173");
 if (origin.protocol !== "http:" || origin.hostname !== "127.0.0.1") throw Error("Run only on the local build.");
 const folder = process.env.AURA_REVIEWED_STORY_PROJECT;
@@ -32,6 +33,9 @@ const branchHashes=[];
 const diamondOutput=process.env.AURA_PROJECT_DIAMOND_EVIDENCE;
 const diamondHashes=[];
 const diamondCorrectionHashes=[];
+const ledgerOutput=process.env.AURA_PROJECT_LEDGER_EVIDENCE;
+const ledgerHashes=[];
+
 const revisionOutput=process.env.AURA_PROJECT_REVISION_EVIDENCE;
 const revisionHashes=[];
 const sha = value => createHash("sha256").update(value).digest("hex");
@@ -1128,6 +1132,8 @@ try {
           await delivery.getByRole("status").getByText(
             `${saved.karakter_sayisi} karakter, ${saved.sahne_sayisi} mekân dilimi ve ${Object.keys(saved.dosyalar).length} dosya kaydı eşleşiyor.`).waitFor();
           await delivery.getByText(`--dogrula PROJE --teslim-onayi ${sha(studio.receipt)}`,{ exact:true }).waitFor();
+          if(ledgerOutput) ledgerHashes.push(await inspectLedgerAuthoring(page,width,editor,studio,
+            process.env.AURA_PROJECT_LEDGER_ROUTE,ledgerOutput));
           if(correctionOutput) await inspectCorrectionAuthoring(page,width,editor);
           if(clueCorrectionOutput) await inspectClueCorrection(page,width,editor);
           if(passageOutput){
@@ -1286,6 +1292,10 @@ try {
   if(process.env.AURA_PROJECT_DIAMOND_CORRECTION_EVIDENCE) {
     assert.equal(diamondCorrectionHashes.length,2);
     assert.equal(diamondCorrectionHashes[0],diamondCorrectionHashes[1]);
+  }
+  if(ledgerOutput) {
+    assert.equal(ledgerHashes.length,2);
+    assert.equal(ledgerHashes[0],ledgerHashes[1]);
   }
   if(revisionOutput) {
     assert.equal(revisionHashes.length,2);

@@ -130,7 +130,10 @@ func _ready() -> void:
     if int(data["surum"]) in [5,6,7]:
         setup_story_decisions(stack)
     if int(data["surum"]) in [2,3,4,5,6,7]:
-        checkpoint_scope=route_checkpoint_scope(data["calisma_sha256"],expected_sha)
+        var checkpoint_route:=expected_sha
+        if not ledger_decor.is_empty():
+            checkpoint_route=(expected_sha+":"+str(data["defter_dekoru"]["onay_sha256"])).sha256_text()
+        checkpoint_scope=route_checkpoint_scope(data["calisma_sha256"],checkpoint_route)
         if not checkpoint_scope.is_empty():
             setup_checkpoint(stack)
             refresh_checkpoint()
@@ -492,6 +495,216 @@ func blocked() -> void:
         checkpoint_summary.hide()
         checkpoint_message.hide()
 
+const DECOR_APPROVAL_PATH="res://gozlem-dekoru-onayli.json"
+const DECOR_RECEIPT_PATH="res://gozlem-dekoru-inceleme.json"
+var ledger_decor:Dictionary={}
+
+func valid_decor_sha(value: Variant) -> bool:
+    if not value is String or value.length()!=64:return false
+    for symbol in value:
+        if symbol not in "0123456789abcdef":return false
+    return true
+
+func bounded_local_json(path: String,maximum: int) -> Variant:
+    var file:=FileAccess.open(path,FileAccess.READ)
+    if file==null or file.get_length()<1 or file.get_length()>maximum:return null
+    return JSON.parse_string(file.get_as_text())
+
+func ledger_key(pack: int,room: String,ordinal: int) -> String:
+    return "%d:%s:%d" % [pack,room,ordinal]
+
+func ledger_station(pack: int,room: String,ordinal: int) -> Dictionary:
+    for group in story_tracks:
+        if group["paket"]!=pack or group["mekan"]!=room:continue
+        var rows:Array=group["gozlemler"]
+        if ordinal<1 or ordinal>rows.size():return {}
+        if rows[ordinal-1]["tur"]=="defter":return rows[ordinal-1]
+    return {}
+
+func decor_keys(row: Variant,allowed: Array) -> bool:
+    if not row is Dictionary:return false
+    for field in row:
+        if field not in allowed:return false
+    return true
+
+func decor_number(value: Variant,minimum: int,maximum: int) -> bool:
+    return value is float and is_finite(value) and value==floor(value) and value>=minimum and value<=maximum
+
+func ledger_glb_profile(raw: PackedByteArray) -> bool:
+    # Native decoder sees only the one self-contained mesh schema emitted by
+    # our pinned exporter; no script, animation, URI, image or extensions.
+    if (raw.size()<64 or raw.size()>650000 or raw.slice(0,4).get_string_from_ascii()!="glTF"
+        or raw.decode_u32(4)!=2 or raw.decode_u32(8)!=raw.size() or raw.decode_u32(16)!=0x4e4f534a):
+        return false
+    var json_size:=raw.decode_u32(12)
+    if json_size<60 or json_size>110000 or json_size%4!=0 or 28+json_size>=raw.size():return false
+    var embedded:=raw.decode_u32(20+json_size)
+    if embedded%4!=0 or raw.decode_u32(24+json_size)!=0x004e4942 or embedded!=raw.size()-28-json_size:return false
+    var job:Variant=JSON.parse_string(raw.slice(20,20+json_size).get_string_from_utf8())
+    var top:=["asset","scene","scenes","nodes","materials","meshes","accessors","bufferViews","buffers"]
+    if not decor_keys(job,top) or not job.has_all(top) or job["scene"]!=0 or not job["asset"] is Dictionary:
+        return false
+    if job["asset"].get("version")!="2.0":return false
+    var count_limits:={"scenes":[1,1],"nodes":[30,86],"meshes":[25,80],"materials":[3,12],
+                      "accessors":[60,300],"bufferViews":[60,300],"buffers":[1,1]}
+    for field in count_limits:
+        var listing:Variant=job[field]
+        if not listing is Array or listing.size()<count_limits[field][0] or listing.size()>count_limits[field][1]:
+            return false
+    var buffer:Variant=job["buffers"][0]
+    if not decor_keys(buffer,["byteLength"]) or not decor_number(buffer.get("byteLength"),embedded-3,embedded):
+        return false
+    var limit:=int(buffer["byteLength"])
+    var views:Array=job["bufferViews"]
+    for row in views:
+        if (not decor_keys(row,["buffer","byteLength","byteOffset","target"]) or row.get("buffer")!=0
+            or not decor_number(row.get("byteLength"),1,limit)
+            or not decor_number(row.get("byteOffset",0.),0,limit)
+            or row["byteLength"]+row.get("byteOffset",0.)>limit):
+            return false
+    var fields:Array=job["accessors"]
+    for row in fields:
+        if (not decor_keys(row,["bufferView","componentType","count","max","min","type","byteOffset"])
+            or row.get("type") not in ["SCALAR","VEC2","VEC3"] or row.get("componentType") not in [5123.,5125.,5126.]
+            or not decor_number(row.get("count"),1,25000) or not decor_number(row.get("bufferView"),0,views.size()-1)):
+            return false
+        var span:=int(views[int(row["bufferView"])]["byteLength"])
+        var components:int={"SCALAR":1,"VEC2":2,"VEC3":3}[row["type"]]
+        var element:=2 if row["componentType"]==5123 else 4
+        if not decor_number(row.get("byteOffset",0.),0,span) or row.get("byteOffset",0.)+row["count"]*components*element>span:
+            return false
+    var paints:Array=job["materials"]
+    for row in paints:
+        if (not decor_keys(row,["name","doubleSided","pbrMetallicRoughness"])
+            or not decor_keys(row.get("pbrMetallicRoughness"),["baseColorFactor","metallicFactor","roughnessFactor"])):
+            return false
+    var meshes:Array=job["meshes"]
+    for row in meshes:
+        if not decor_keys(row,["name","primitives"]) or not row.get("primitives") is Array or row["primitives"].size()!=1:
+            return false
+        var face:Variant=row["primitives"][0]
+        if (not decor_keys(face,["attributes","indices","material"]) or not face.has_all(["attributes","indices","material"])
+            or not decor_keys(face["attributes"],["POSITION","NORMAL","TEXCOORD_0"]) or not face["attributes"].has("POSITION")
+            or not decor_number(face["indices"],0,fields.size()-1) or not decor_number(face["material"],0,paints.size()-1)):
+            return false
+        for index in face["attributes"].values():
+            if not decor_number(index,0,fields.size()-1):return false
+    var nodes:Array=job["nodes"]
+    for part in nodes:
+        if (not decor_keys(part,["name","mesh","rotation","translation","scale","children"])
+            or (part.has("mesh") and not decor_number(part["mesh"],0,meshes.size()-1))
+            or not part.get("children",[]) is Array or part.get("children",[]).size()>30):
+            return false
+    var common:Variant=job["scenes"][0]
+    if (not decor_keys(common,["name","nodes"]) or not common.get("nodes") is Array or common["nodes"].size()!=1
+        or not decor_number(common["nodes"][0],0,nodes.size()-1)):
+        return false
+    var seen:Dictionary={}
+    var root_index:=int(common["nodes"][0])
+    var queue:Array=[[root_index,0]]
+    while not queue.is_empty():
+        var entry:Array=queue.pop_back()
+        if seen.has(entry[0]) or entry[1]>6:return false
+        seen[entry[0]]=true
+        for child in nodes[entry[0]].get("children",[]):
+            if not decor_number(child,0,nodes.size()-1):return false
+            queue.append([int(child),entry[1]+1])
+    return seen.size()==nodes.size() and nodes[root_index].get("name")=="GozlemDefteri"
+
+func read_ledger_mesh(path: String,expected: String) -> PackedScene:
+    var stream:=FileAccess.open(path,FileAccess.READ)
+    if stream==null or stream.get_length()<64 or stream.get_length()>650000:return null
+    var bytes:=stream.get_buffer(stream.get_length())
+    var check:=HashingContext.new()
+    check.start(HashingContext.HASH_SHA256)
+    check.update(bytes)
+    if check.finish().hex_encode()!=expected or not ledger_glb_profile(bytes):return null
+    var parser:=GLTFDocument.new()
+    var state:=GLTFState.new()
+    if parser.append_from_buffer(bytes,"",state)!=OK:return null
+    var model:=parser.generate_scene(state)
+    if model==null:return null
+    var stack:Array[Node]=[model]
+    while not stack.is_empty():
+        var node:Node=stack.pop_back()
+        if not node is Node3D or node.get_script()!=null:
+            model.free()
+            return null
+        for sub in node.get_children():
+            sub.owner=model
+            stack.push_back(sub)
+    var packed:=PackedScene.new()
+    var ok:=packed.pack(model)==OK
+    model.free()
+    return packed if ok else null
+
+func read_ledger_decor(parsed: Dictionary,receipt: Dictionary) -> bool:
+    ledger_decor={}
+    if not parsed.has("defter_dekoru"):
+        return not FileAccess.file_exists(DECOR_APPROVAL_PATH) and not FileAccess.file_exists(DECOR_RECEIPT_PATH)
+    if story_tracks.is_empty():return false
+    var scope:Variant=parsed.get("defter_dekoru")
+    var approval:Variant=bounded_local_json(DECOR_APPROVAL_PATH,8192)
+    var evidence:Variant=bounded_local_json(DECOR_RECEIPT_PATH,24576)
+    const PROFILE="yerel-acilir-defter-1"
+    if (not scope is Dictionary or scope.size()!=3 or scope.get("profil")!=PROFILE
+        or not valid_decor_sha(scope.get("onay_sha256")) or not valid_decor_sha(scope.get("makbuz_sha256"))
+        or FileAccess.get_sha256(DECOR_APPROVAL_PATH)!=scope["onay_sha256"]
+        or FileAccess.get_sha256(DECOR_RECEIPT_PATH)!=scope["makbuz_sha256"]
+        or not approval is Dictionary or approval.size()!=4 or approval.get("surum")!=1
+        or not evidence is Dictionary or evidence.size()!=6 or evidence.get("surum")!=1
+        or evidence.get("profil")!=PROFILE or evidence.get("onay_sha256")!=scope["onay_sha256"]
+        or approval.get("calisma_sha256")!=receipt.get("calisma_sha256")
+        or evidence.get("calisma_sha256")!=receipt.get("calisma_sha256")
+        or approval.get("rota_sha256")!=expected_sha or evidence.get("rota_sha256")!=expected_sha):
+        return false
+    var planned:Variant=approval.get("defterler")
+    var baked:Variant=evidence.get("defterler")
+    if not planned is Array or not baked is Array or planned.size()<1 or planned.size()>6 or planned.size()!=baked.size():
+        return false
+    var checked:Dictionary={}
+    for i in planned.size():
+        var row:Variant=planned[i]
+        var art:Variant=baked[i]
+        var token:="defter-%02d" % (i+1)
+        if (not row is Dictionary or row.size()!=5 or not row.has_all(["paket","mekan","gozlem","kapak_derece","kaplama"])
+            or not art is Dictionary or art.size()!=12 or art.get("kimlik")!=token
+            or not valid_decor_sha(art.get("sahne_sha256")) or not valid_decor_sha(art.get("blend_sha256"))
+            or not valid_decor_sha(art.get("glb_sha256"))):
+            return false
+        for key in row:
+            if row[key]!=art.get(key):return false
+        var pack:Variant=row["paket"]
+        var room:Variant=row["mekan"]
+        var ordinal:Variant=row["gozlem"]
+        var angle:Variant=row["kapak_derece"]
+        if (not pack is float or pack!=int(pack) or pack<1 or pack>9999 or not room is String
+            or not ordinal is float or ordinal!=int(ordinal) or ordinal<1 or ordinal>3 or not angle is float
+            or angle!=int(angle) or angle<35 or angle>80 or row["kaplama"] not in ["ceviz","mese","petrol"]):
+            return false
+        var station:=ledger_station(int(pack),room,int(ordinal))
+        var id:=ledger_key(int(pack),room,int(ordinal))
+        if (station.is_empty() or checked.has(id) or station.get("ad")!=art.get("ad")
+            or station.get("x_cm")!=art.get("x_cm") or station.get("derinlik_cm")!=art.get("derinlik_cm")):
+            return false
+        var path:="res://dekorlar/"+token+".tscn"
+        var disk:=FileAccess.open(path,FileAccess.READ)
+        if disk==null or disk.get_length()<1 or disk.get_length()>3000000 or FileAccess.get_sha256(path)!=art["sahne_sha256"]:
+            return false
+        # Editable .tscn is integrity-checked, but the live route only
+        # instantiates the immutable bytes it just verified and decoded.
+        var packed:=read_ledger_mesh("res://dekor-kaynaklari/"+token+".glb",art["glb_sha256"])
+        if packed==null:return false
+        var object:=packed.instantiate()
+        var pivot:=object.find_child("DefterKapagi",true,false) as Node3D
+        var pages:=object.find_child("GorunenDefterSayfalari",true,false) as Node3D
+        var safe:=is_instance_valid(pivot) and is_instance_valid(pages) and pivot.rotation.is_zero_approx()
+        object.free()
+        if not safe:return false
+        checked[id]={"scene":packed,"caption":art["ad"],"angle":angle,"finish":row["kaplama"]}
+    ledger_decor=checked
+    return true
+
 func read_approved() -> bool:
     var metadata:=FileAccess.open("res://gecit-inceleme.json",FileAccess.READ)
     var approval:=FileAccess.open("res://gecit-onayli.json",FileAccess.READ)
@@ -529,6 +742,7 @@ func read_approved() -> bool:
             return false
     if version==7:
         if not read_story_diamond(parsed,receipt,reviewed,raw_edges,files,approved_actor):return false
+        if not read_ledger_decor(parsed,receipt):return false
         data=parsed
         route=reviewed
         return true
@@ -563,6 +777,7 @@ func read_approved() -> bool:
         if not check_story_tracks(parsed,receipt,reviewed,files,inspected,version):return false
     elif parsed.has("ipuclari") or receipt.has("ipuclari"):
         return false
+    if not read_ledger_decor(parsed,receipt):return false
     data=parsed
     route=reviewed
     return true
@@ -966,7 +1181,7 @@ func mount_story_clue() -> void:
     story_label.hide()
     if not story_tracks.is_empty():
         for station in room_observations(stage):
-            story_props.append(make_observation(station))
+            story_props.append(make_observation(station,story_props.size()+1))
         update_observations()
         return
     var clue:Dictionary=story_clues[stage]
@@ -1012,43 +1227,55 @@ func observation_box(parent: Node3D,at: Vector3,size: Vector3,palette: Color) ->
     mesh.size=size
     mount_observation_mesh(parent,mesh,at,palette)
 
-func make_observation(station: Dictionary) -> Node3D:
+func make_observation(station: Dictionary,ordinal: int=0) -> Node3D:
     var prop:=Node3D.new()
     prop.name="OnayliGozlemNesnesi"
     prop.set_meta("aura_observation_shape",station["tur"])
     add_child(prop)
     prop.global_position=point(station)
-    var wood:=Color("#4b6873")
-    var ivory:=Color("#e4d7af")
-    observation_box(prop,Vector3(0,.026,0),Vector3(.34,.05,.27),wood)
-    observation_box(prop,Vector3(0,.19,0),Vector3(.10,.30,.11),Color("#274550"))
-    observation_box(prop,Vector3(0,.36,0),Vector3(.29,.048,.22),wood)
-    match station["tur"]:
-        "defter":
-            observation_box(prop,Vector3(0,.405,0),Vector3(.23,.045,.155),Color("#426b91"))
-            observation_box(prop,Vector3(.023,.428,.003),Vector3(.17,.010,.125),ivory)
-            observation_box(prop,Vector3(-.081,.429,0),Vector3(.026,.013,.142),Color("#2b4a65"))
-        "mercek":
-            var rim:=TorusMesh.new()
-            rim.inner_radius=.060
-            rim.outer_radius=.085
-            var ring:=mount_observation_mesh(prop,rim,Vector3(0,.49,0),Color("#c59257"))
-            ring.rotation.x=PI*.5
-            var disc:=CylinderMesh.new()
-            disc.top_radius=.058
-            disc.bottom_radius=.058
-            disc.height=.012
-            var lens:=mount_observation_mesh(prop,disc,Vector3(0,.486,0),Color("#81c5ba"))
-            lens.rotation.x=PI*.5
-            observation_box(prop,Vector3(0,.414,0),Vector3(.038,.085,.044),Color("#9a6947"))
-        "numune":
-            for i in 3:
-                var sample:=SphereMesh.new()
-                sample.radius=.029+i*.009
-                sample.height=.059+i*.013
-                var color:=Color("#a98755") if i==0 else (Color("#699b81") if i==1 else Color("#7299ba"))
-                var chip:=mount_observation_mesh(prop,sample,Vector3(-.071+.073*i,.419,0),color)
-                chip.scale=Vector3(1.,.72,1.04)
+    var room_key:=""
+    if stage>=0 and stage<story_tracks.size():
+        var group:Dictionary=story_tracks[stage]
+        room_key=ledger_key(int(group["paket"]),group["mekan"],ordinal)
+    var decor:Dictionary=ledger_decor.get(room_key,{})
+    if not decor.is_empty():
+        var model:Node3D=decor["scene"].instantiate()
+        prop.add_child(model)
+        prop.set_meta("aura_ledger_angle",decor["angle"])
+        prop.set_meta("aura_ledger_finish",decor["finish"])
+        prop.set_meta("aura_ledger_opened",false)
+    else:
+        var wood:=Color("#4b6873")
+        var ivory:=Color("#e4d7af")
+        observation_box(prop,Vector3(0,.026,0),Vector3(.34,.05,.27),wood)
+        observation_box(prop,Vector3(0,.19,0),Vector3(.10,.30,.11),Color("#274550"))
+        observation_box(prop,Vector3(0,.36,0),Vector3(.29,.048,.22),wood)
+        match station["tur"]:
+            "defter":
+                observation_box(prop,Vector3(0,.405,0),Vector3(.23,.045,.155),Color("#426b91"))
+                observation_box(prop,Vector3(.023,.428,.003),Vector3(.17,.010,.125),ivory)
+                observation_box(prop,Vector3(-.081,.429,0),Vector3(.026,.013,.142),Color("#2b4a65"))
+            "mercek":
+                var rim:=TorusMesh.new()
+                rim.inner_radius=.060
+                rim.outer_radius=.085
+                var ring:=mount_observation_mesh(prop,rim,Vector3(0,.49,0),Color("#c59257"))
+                ring.rotation.x=PI*.5
+                var disc:=CylinderMesh.new()
+                disc.top_radius=.058
+                disc.bottom_radius=.058
+                disc.height=.012
+                var lens:=mount_observation_mesh(prop,disc,Vector3(0,.486,0),Color("#81c5ba"))
+                lens.rotation.x=PI*.5
+                observation_box(prop,Vector3(0,.414,0),Vector3(.038,.085,.044),Color("#9a6947"))
+            "numune":
+                for i in 3:
+                    var sample:=SphereMesh.new()
+                    sample.radius=.029+i*.009
+                    sample.height=.059+i*.013
+                    var color:=Color("#a98755") if i==0 else (Color("#699b81") if i==1 else Color("#7299ba"))
+                    var chip:=mount_observation_mesh(prop,sample,Vector3(-.071+.073*i,.419,0),color)
+                    chip.scale=Vector3(1.,.72,1.04)
     var title:=Label3D.new()
     title.name="GozlemDurumu"
     title.font_size=29
@@ -1058,6 +1285,14 @@ func make_observation(station: Dictionary) -> Node3D:
     title.billboard=BaseMaterial3D.BILLBOARD_ENABLED
     prop.add_child(title)
     return prop
+
+func open_approved_ledger(prop: Node3D) -> void:
+    if not prop.has_meta("aura_ledger_opened") or prop.get_meta("aura_ledger_opened"):return
+    var pivot:=prop.find_child("DefterKapagi",true,false) as Node3D
+    if not is_instance_valid(pivot):return
+    prop.set_meta("aura_ledger_opened",true)
+    var motion:=prop.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+    motion.tween_property(pivot,"rotation:z",deg_to_rad(float(prop.get_meta("aura_ledger_angle"))),.24)
 
 func update_observations() -> void:
     story_marker=null
@@ -1069,6 +1304,7 @@ func update_observations() -> void:
             label.text="%d · İncelendi" % [i+1]
             label.modulate=Color("#b7c4c6")
             prop.set_meta("aura_observation_state","read")
+            open_approved_ledger(prop)
         elif i==observed_count:
             story_marker=prop
             label.text="%d · %s" % [i+1,list[i]["ad"]]
