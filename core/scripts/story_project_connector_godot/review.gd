@@ -18,6 +18,13 @@ var story_clues:Array=[]
 var story_tracks:Array=[]
 var story_props:Array[Node3D]=[]
 var observed_count:=0
+var decision_done:=false
+var decision_panel:VBoxContainer
+var decision_prompt:Label
+var decision_evidence:Label
+var decision_feedback:Label
+var decision_reply:Label
+var decision_buttons:Array[Button]=[]
 var story_marker:Node3D
 var story_collected:=false
 var story_label:Label
@@ -112,12 +119,89 @@ func _ready() -> void:
         story_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
         stack.add_child(story_label)
         story_label.hide()
-    if int(data["surum"]) in [2,3,4]:
+    if int(data["surum"])==5:
+        setup_story_decisions(stack)
+    if int(data["surum"]) in [2,3,4,5]:
         checkpoint_scope=route_checkpoint_scope(data["calisma_sha256"],expected_sha)
         if not checkpoint_scope.is_empty():
             setup_checkpoint(stack)
             refresh_checkpoint()
     approval_finished.emit(true)
+
+func setup_story_decisions(stack: VBoxContainer) -> void:
+    decision_panel=VBoxContainer.new()
+    decision_prompt=Label.new()
+    decision_evidence=Label.new()
+    decision_feedback=Label.new()
+    decision_reply=Label.new()
+    stack.add_child(decision_panel)
+    decision_panel.add_child(decision_prompt)
+    var evidence_view:=ScrollContainer.new()
+    evidence_view.custom_minimum_size.y=108.
+    evidence_view.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+    evidence_view.focus_mode=Control.FOCUS_ALL
+    evidence_view.tooltip_text="Bu mekânda topladığın gözlemler. Ok tuşlarıyla kaydır."
+    decision_panel.add_child(evidence_view)
+    decision_evidence.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+    evidence_view.add_child(decision_evidence)
+    for i in 2:
+        var choice:=Button.new()
+        choice.custom_minimum_size.y=34.
+        choice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+        choice.pressed.connect(choose_story_decision.bind(i))
+        decision_panel.add_child(choice)
+        decision_buttons.append(choice)
+    decision_panel.add_child(decision_feedback)
+    stack.add_child(decision_reply)
+    for label in [decision_prompt,decision_evidence,decision_feedback,decision_reply]:
+        label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    reset_story_decision()
+
+func reset_story_decision() -> void:
+    decision_done=false
+    if not is_instance_valid(decision_panel):return
+    decision_panel.hide()
+    decision_evidence.text=""
+    decision_feedback.text=""
+    decision_reply.text=""
+    decision_reply.hide()
+
+func story_decision() -> Dictionary:
+    if stage<0 or stage>=story_tracks.size():return {}
+    return story_tracks[stage].get("karar",{})
+
+func needs_story_decision() -> bool:
+    return story_collected and not decision_done and not story_decision().is_empty()
+
+func show_story_decision() -> void:
+    if not needs_story_decision():return
+    var choice:=story_decision()
+    decision_prompt.text="Yerel karar · "+choice["soru"]
+    var gathered:=room_observations(stage)
+    var evidence:=PackedStringArray(["Karar dayanakları"])
+    for i in observed_count:
+        evidence.append("%d. %s — %s" % [i+1,gathered[i]["ad"],gathered[i]["metin"]])
+    decision_evidence.text="\n".join(evidence)
+    for i in 2:
+        decision_buttons[i].text=choice["secenekler"][i]
+    held.clear()
+    play("Bekleme")
+    decision_panel.show()
+    decision_buttons[0].grab_focus()
+
+func choose_story_decision(index: int) -> void:
+    if (index<0 or index>=2 or not needs_story_decision() or not decision_panel.visible
+        or observed_count!=room_observations(stage).size()):return
+    var choice:=story_decision()
+    if index!=int(choice["dogru"]):
+        decision_feedback.text=choice["yanlis_yanit"]
+        return
+    decision_done=true
+    decision_panel.hide()
+    decision_reply.text=choice["dogru_yanit"]
+    decision_reply.show()
+    refresh()
+    if action.visible:action.grab_focus()
 
 func setup_checkpoint(stack: VBoxContainer) -> void:
     checkpoint_row=HBoxContainer.new()
@@ -287,15 +371,15 @@ func blocked() -> void:
 func read_approved() -> bool:
     var metadata:=FileAccess.open("res://gecit-inceleme.json",FileAccess.READ)
     var approval:=FileAccess.open("res://gecit-onayli.json",FileAccess.READ)
-    if metadata==null or approval==null or metadata.get_length()>96000 or approval.get_length()>24576:
+    if metadata==null or approval==null or metadata.get_length()>96000 or approval.get_length()>32768:
         return false
     var parsed:Variant=JSON.parse_string(metadata.get_as_text())
     var receipt:Variant=JSON.parse_string(approval.get_as_text())
     if not parsed is Dictionary or not receipt is Dictionary:
         return false
     var version:int=int(receipt.get("surum",0))
-    if (version not in [1,2,3,4] or parsed.get("surum")!=version
-        or approval.get_length()>[0,4096,8192,12288,24576][version]
+    if (version not in [1,2,3,4,5] or parsed.get("surum")!=version
+        or approval.get_length()>[0,4096,8192,12288,24576,32768][version]
         or parsed.get("profil")!=("ayri-paket-gecidi-%d" % version)):
         return false
     expected_sha=parsed.get("baglanti_sha256","")
@@ -346,8 +430,8 @@ func read_approved() -> bool:
     if rooms.size()!=reviewed.size()+1:return false
     if version==3:
         if not check_story_clues(parsed,receipt,reviewed,files,inspected):return false
-    elif version==4:
-        if not check_story_tracks(parsed,receipt,reviewed,files,inspected):return false
+    elif version in [4,5]:
+        if not check_story_tracks(parsed,receipt,reviewed,files,inspected,version==5):return false
     elif parsed.has("ipuclari") or receipt.has("ipuclari"):
         return false
     data=parsed
@@ -367,7 +451,8 @@ func check_story_clues(parsed: Dictionary,receipt: Dictionary,edges: Array,files
     story_clues=derived
     return true
 
-func check_story_tracks(parsed: Dictionary,receipt: Dictionary,edges: Array,files: Dictionary,inspected: Dictionary) -> bool:
+func check_story_tracks(parsed: Dictionary,receipt: Dictionary,edges: Array,files: Dictionary,
+                        inspected: Dictionary,decision: bool) -> bool:
     var derived:Variant=parsed.get("ipuclari")
     var originals:Variant=receipt.get("ipuclari")
     if (not derived is Array or not originals is Array or derived.size()!=originals.size()
@@ -377,8 +462,10 @@ func check_story_tracks(parsed: Dictionary,receipt: Dictionary,edges: Array,file
         if not derived[i] is Dictionary or not originals[i] is Dictionary:return false
         var item:Dictionary=derived[i]
         var raw:Dictionary=originals[i]
-        if (raw.size()!=3 or not raw.has_all(["paket","mekan","gozlemler"])
-            or item.size()!=4 or not item.has_all(["paket","mekan","sahne","gozlemler"])):return false
+        var extra:=1 if decision else 0
+        if (raw.size()!=3+extra or not raw.has_all(["paket","mekan","gozlemler"])
+            or item.size()!=4+extra or not item.has_all(["paket","mekan","sahne","gozlemler"])):return false
+        if decision and not check_story_decision(item.get("karar"),raw.get("karar")):return false
         var room_row:Dictionary=edges[0]["cikis"] if i==0 else edges[i-1]["varis"]
         if (raw["paket"]!=room_row["paket"] or raw["mekan"]!=room_row["mekan"]
             or item["paket"]!=raw["paket"] or item["mekan"]!=raw["mekan"] or item["sahne"]!=room_row["scene"]):
@@ -403,6 +490,29 @@ func check_story_tracks(parsed: Dictionary,receipt: Dictionary,edges: Array,file
             identified.append(where)
     story_tracks=derived
     return true
+
+func check_story_decision(value: Variant,authored: Variant) -> bool:
+    var fields:=["soru","secenekler","dogru","yanlis_yanit","dogru_yanit"]
+    if (not value is Dictionary or not authored is Dictionary or value.size()!=fields.size()
+        or authored.size()!=fields.size() or not value.has_all(fields) or not authored.has_all(fields)):
+        return false
+    for field in ["soru","yanlis_yanit","dogru_yanit"]:
+        var limit:=140 if field=="soru" else 220
+        if (not authored[field] is String or not value[field] is String or value[field].is_empty()
+            or value[field].length()>limit or value[field]!=authored[field].strip_edges()):return false
+    if not value["secenekler"] is Array or not authored["secenekler"] is Array:return false
+    if value["secenekler"].size()!=2 or authored["secenekler"].size()!=2:return false
+    for i in 2:
+        var stored:Variant=value["secenekler"][i]
+        var raw:Variant=authored["secenekler"][i]
+        if (not stored is String or not raw is String or stored.is_empty() or stored.length()>100
+            or stored!=raw.strip_edges()):return false
+    # Godot parses JSON numbers as float. Require a finite integer choice by
+    # equality to 0/1, never a truthy flag, string or optional default.
+    var raw_index:Variant=authored["dogru"]
+    var stored_index:Variant=value["dogru"]
+    return ((raw_index is float or raw_index is int) and (raw_index==0 or raw_index==1)
+        and (stored_index is float or stored_index is int) and stored_index==raw_index)
 
 func check_story_station(item: Dictionary,raw: Dictionary,index: int,edges: Array,files: Dictionary,
                          inspected: Dictionary,player_id: Variant,prop: bool) -> bool:
@@ -574,6 +684,7 @@ func clear_play() -> void:
     actor=null;room=null;gate=null;arrival_gate=null;player=null;skeleton=null;story_marker=null
     story_collected=false
     observed_count=0
+    reset_story_decision()
     if is_instance_valid(story_label):story_label.hide()
     held.clear()
     stage=-1
@@ -632,6 +743,7 @@ func mount_story_clue() -> void:
     wipe_story_props()
     story_collected=false
     observed_count=0
+    reset_story_decision()
     story_label.hide()
     if not story_tracks.is_empty():
         for station in room_observations(stage):
@@ -773,16 +885,17 @@ func collect_story_clue() -> void:
                 break
     story_label.text="%s · %s — %s" % [tag,clue["ad"],clue["metin"]]
     story_label.show()
+    if needs_story_decision():show_story_decision()
     refresh()
 
 func interact() -> void:
     if needs_story_clue():
         collect_story_clue()
-    else:
+    elif not needs_story_decision():
         cross()
 
 func near_gate() -> bool:
-    if (stage<0 or stage>=route.size() or needs_story_clue()
+    if (stage<0 or stage>=route.size() or needs_story_clue() or needs_story_decision()
         or not is_instance_valid(actor) or not is_instance_valid(gate)):return false
     var delta:=actor.global_position-gate.global_position
     return Vector2(delta.x,delta.z).length()<=RADIUS
@@ -791,6 +904,11 @@ func play(clip: String) -> void:
     if is_instance_valid(player) and player.current_animation!=clip:player.play(clip,.10)
 
 func refresh() -> void:
+    if needs_story_decision():
+        action.hide()
+        action.disabled=true
+        note.text="Mekân %d/%d · Tüm gözlemler tamamlandı; yerel kararını seç." % [stage+1,rooms.size()]
+        return
     if needs_story_clue():
         action.visible=true
         action.text="E · Yerel ipucunu incele" if story_tracks.is_empty() else "E · Sıradaki nesneyi incele"
@@ -817,7 +935,7 @@ func refresh() -> void:
         note.text=here
     elif stage==route.size():
         var entry:Dictionary=route[-1]["varis"]
-        if story_enabled() and story_collected:
+        if story_enabled() and story_collected and not needs_story_decision():
             var complete:=story_clues.size()
             for group in story_tracks:complete+=group["gozlemler"].size()
             note.text="Öykü rotası tamamlandı · %d/%d %s. Başka açık geçit yok." % [
@@ -888,6 +1006,9 @@ func _input(event: InputEvent) -> void:
     if code==KEY_E:
         if event.pressed and not event.echo:interact()
     elif MOVE.has(code):
+        if needs_story_decision():
+            # Leave Tab/Enter/Space to the focused native choice button.
+            return
         if event.pressed:held[code]=true
         else:held.erase(code)
     elif code==KEY_ESCAPE and event.pressed:

@@ -30,7 +30,7 @@ const deferred = () => {
 const accepted = body => ({ ok: true, json: async () => ({ speech_request_id: body.speech_request_id }) });
 export const flush = () => new Promise(resolve => setImmediate(resolve));
 
-export function mountVoice({ clock = performance, captureClock, BlobType = Blob, sherpa = false, localConversation = false, acousticConversation = false, acousticAcknowledged = true, acousticStartReady, echoCancellation = false, location = "http://127.0.0.1:5195", onTranscript = () => assert.fail("unexpected recognition"), openAddressedComposer } = {}) {
+export function mountVoice({ clock = performance, captureClock, BlobType = Blob, sherpa = false, localConversation = false, acousticConversation = false, acousticAcknowledged = true, acousticStartReady, echoCancellation = false, trackInitiallyEnded = false, location = "http://127.0.0.1:5195", onTranscript = () => assert.fail("unexpected recognition"), openAddressedComposer } = {}) {
   let hookIndex = 0, stream, micStarts = 0, micStops = 0, captureCloses = 0, cancels = 0, pendingPost, pendingReadiness, pendingStartPost, pendingMedia, pendingWorklet, pendingRecognition, pendingPcm, pendingOutput, pendingCaptureClose;
   let nextId = 0, committed = false, callback, rms = 0;
   const capturedStreams = [], recorderStreams = [], recorders = [], worklets = [], gains = [];
@@ -160,7 +160,12 @@ export function mountVoice({ clock = performance, captureClock, BlobType = Blob,
     micStarts++;
     const wait = pendingMedia; pendingMedia = undefined;
     await wait?.promise;
-    const captured = { getTracks: () => [{ stop() { micStops++; } }], getAudioTracks: () => [{ getSettings: () => ({ echoCancellation }) }] };
+    const track = {
+      readyState: trackInitiallyEnded ? "ended" : "live",
+      stop() { micStops++; this.readyState = "ended"; },
+      getSettings: () => ({ echoCancellation }),
+    };
+    const captured = { getTracks: () => [track], getAudioTracks: () => [track] };
     capturedStreams.push(captured);
     return captured;
   } } };

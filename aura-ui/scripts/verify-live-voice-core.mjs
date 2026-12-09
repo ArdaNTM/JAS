@@ -10,10 +10,13 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 const args = process.argv.slice(2);
-assert.ok(args.length === 0 || args.length === 2 && args[0] === "--deferred-diagnostics" && ["390", "1280"].includes(args[1]),
-  "Usage: verify-live-voice-core.mjs [--deferred-diagnostics <390|1280>]");
+assert.ok(args.length === 0 || args.length === 2 && ["--deferred-diagnostics", "--input-startup", "--input-abandonment"].includes(args[0]) && ["390", "1280"].includes(args[1]),
+  "Usage: verify-live-voice-core.mjs [--deferred-diagnostics|--input-startup|--input-abandonment <390|1280>]");
 const viewport = args[1];
-const browserCase = viewport ? "acoustic-and-deferred-diagnostics.mjs" : "verified-voice-core.mjs";
+const abandonment = args[0] === "--input-abandonment";
+const browserCase = args[0] === "--input-startup" ? "acoustic-input-startup.mjs"
+  : abandonment ? "acoustic-input-abandonment.mjs"
+  : viewport ? "acoustic-and-deferred-diagnostics.mjs" : "verified-voice-core.mjs";
 const ui = fileURLToPath(new URL("../", import.meta.url));
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const inputNames = ["AURA_TEST_PYTHON", "AURA_TEST_PLAYWRIGHT", "AURA_TEST_CHROMIUM"];
@@ -62,7 +65,8 @@ async function availablePort() {
 try {
   const suite = child(input.AURA_TEST_PYTHON, ["-B", resolve(ui, "tests/browser/fixtures/live_voice_core.py")],
     { cwd: scratch, env: { ...shared, PYTHONPATH: resolve(root, "core/src"),
-      ...(viewport ? { AURA_BROWSER_TEST_STABLE_CATALOG: "1" } : {}) }, stdio: ["ignore", "pipe", "inherit"] });
+      ...(viewport ? { AURA_BROWSER_TEST_STABLE_CATALOG: "1" } : {}),
+      ...(abandonment ? { AURA_BROWSER_TEST_ABANDONED_TAB: "1" } : {}) }, stdio: ["ignore", "pipe", "inherit"] });
   const reader = createInterface({ input: suite.process.stdout, crlfDelay: Infinity });
   let readinessDeadline;
   let corePort;

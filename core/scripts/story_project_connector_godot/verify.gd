@@ -79,6 +79,33 @@ func collect_story(scene: Node3D,index: int) -> bool:
             return false
     return scene.story_collected
 
+func resolve_decision(scene: Node3D,index: int) -> bool:
+    var authored:Dictionary=scene.story_decision()
+    if authored.is_empty():return true
+    if (scene.stage!=index or not scene.needs_story_decision() or not scene.decision_panel.visible
+        or scene.decision_done or scene.action.visible or scene.near_gate()
+        or not authored["soru"] in scene.decision_prompt.text or scene.decision_buttons.size()!=2):
+        return false
+    var right:=int(authored["dogru"])
+    var wrong:=1-right
+    for observation in scene.room_observations(index):
+        if not observation["metin"] in scene.decision_evidence.text:return false
+    for i in 2:
+        if scene.decision_buttons[i].text!=authored["secenekler"][i]:return false
+    scene.decision_buttons[wrong].grab_focus()
+    await tap(KEY_SPACE)
+    if (scene.stage!=index or not scene.decision_panel.visible or not scene.needs_story_decision()
+        or scene.decision_done or scene.near_gate() or scene.decision_reply.visible
+        or scene.decision_feedback.text!=authored["yanlis_yanit"]):
+        return false
+    scene.cross()
+    if scene.stage!=index:return false
+    scene.decision_buttons[right].grab_focus()
+    await tap(KEY_SPACE)
+    return (scene.stage==index and scene.decision_done and not scene.decision_panel.visible
+        and not scene.needs_story_decision() and scene.decision_reply.visible
+        and scene.decision_reply.text==authored["dogru_yanit"])
+
 func verify() -> void:
     var file:=load("res://review.tscn") as PackedScene
     if not file:
@@ -123,6 +150,10 @@ func verify() -> void:
             if scene.stage!=i or scene.room!=previous or not scene.action.disabled:
                 fail("Uzak E veya varış işareti sonraki odayı atlamamalı.");return
         else:
+            if not scene.story_decision().is_empty():
+                scene.choose_story_decision(0)
+                if scene.decision_done or scene.decision_panel.visible:
+                    fail("Gözlemden önce karar açılmamalı.");return
             await approach(scene,scene.gate.global_position)
             await tap(KEY_E)
             scene.cross()
@@ -130,6 +161,8 @@ func verify() -> void:
                 fail("İpucu alınmadan doğrudan veya E ile eşik geçilememeli.");return
             if not await collect_story(scene,i):
                 fail("Onaylı fiziksel ipucu ayrı bir E etkileşimiyle açılmalı.");return
+            if not await resolve_decision(scene,i):
+                fail("Yalnız onaylı doğru karar mevcut eşiği açmalı.");return
         var target:Vector3=scene.gate.global_position
         var initial:Vector3=person.global_position
         var logical_key:Key=KEY_RIGHT if target.x>initial.x else KEY_LEFT
@@ -160,6 +193,8 @@ func verify() -> void:
     if scene.story_enabled():
         if not await collect_story(scene,edges.size()):
             fail("Son mekânın ayrıca yerel ve onaylı ipucu olmalı.");return
+        if not await resolve_decision(scene,edges.size()):
+            fail("Son mekân kararı da kaynak dayanağıyla açıkça eşleşmeli.");return
         if not "Öykü rotası tamamlandı" in scene.note.text or scene.action.visible:
             fail("Son ipucu sonrasında yeni bir çıkış olmamalı.");return
     await tap(KEY_E)
@@ -176,5 +211,7 @@ func verify() -> void:
         var count:=0
         for index in scene.rooms.size():count+=scene.room_observations(index).size()
         print("AURA_PROJECT_STORY_CLUES_OK: ",count," ayrı onaylı gözlem, gerçek ok/E, önce gözlem sonra eşik.")
+    if not scene.story_decision().is_empty():
+        print("AURA_PROJECT_STORY_CHOICES_OK: ",scene.rooms.size()," fiziksel gözlem sonrası ayrı açık karar.")
     scene.free()
     quit()

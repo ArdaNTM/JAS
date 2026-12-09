@@ -19,7 +19,8 @@ from story_quest_passage_plan import DEPTH, ID, X
 from story_quest_route_plan import option_key, text
 from story_staging_plan import need, object_keys
 
-PLAN_BYTES=24576
+PLAN_BYTES=32768
+V4_PLAN_BYTES=24576
 V3_PLAN_BYTES=12288
 V2_PLAN_BYTES=8192
 V1_PLAN_BYTES=4096
@@ -28,6 +29,7 @@ MINIMUM_STAGING_CM=60
 CLUE_GATE_CLEARANCE_CM=80
 CLUE_KEYS={"paket","mekan","ad","metin","x_cm","derinlik_cm","karakter"}
 TRACK_KEYS={"paket","mekan","gozlemler"}
+CHOICE_KEYS={"soru","secenekler","dogru","yanlis_yanit","dogru_yanit"}
 STATION_KEYS=(CLUE_KEYS-{"paket","mekan"})|{"tur"}
 PROP_TYPES={"defter","mercek","numune"}
 MIN_STATION_DISTANCE_CM=70
@@ -88,8 +90,8 @@ def inspect_plan(raw:bytes,delivery_sha,metadata,provenance,reports)->dict:
     except (UnicodeError,RecursionError) as error:
         raise ValueError("Bağlantı planı desteklenen UTF-8 JSON biçiminde olmalı.") from error
     version=job.get("surum") if type(job) is dict else None
-    object_keys(job,KEYS|({"ipuclari"} if version in (3,4) else set()),"Paketler arası bağlantı planı")
-    need(type(version) is int and version in (1,2,3,4) and digest_equal(job["calisma_sha256"],delivery_sha),
+    object_keys(job,KEYS|({"ipuclari"} if version in (3,4,5) else set()),"Paketler arası bağlantı planı")
+    need(type(version) is int and version in (1,2,3,4,5) and digest_equal(job["calisma_sha256"],delivery_sha),
          "Bağlantı planı seçilen orijinal Godot teslim makbuzuna ait değil.")
     role=job["oyuncu"]
     object_keys(role,{"paket","kimlik","tasima"},"Taşınabilir oyuncu")
@@ -101,8 +103,8 @@ def inspect_plan(raw:bytes,delivery_sha,metadata,provenance,reports)->dict:
         need(len(raw)<=V1_PLAN_BYTES and type(links) is list and len(links)==1,
              "Sürüm 1 için bir yönlü paket geçidi ve 4 KiB sınırı gerekli.")
     else:
-        need(len(raw)<={2:V2_PLAN_BYTES,3:V3_PLAN_BYTES,4:PLAN_BYTES}[version],
-             "Bağlantı sürümüne göre 8, 12 veya 24 KiB yerel sınırını aşıyor.")
+        limit={2:V2_PLAN_BYTES,3:V3_PLAN_BYTES,4:V4_PLAN_BYTES,5:PLAN_BYTES}[version]
+        need(len(raw)<=limit,f"Bağlantı {limit//1024} KiB yerel sınırını aşıyor.")
         need(type(links) is list and 2<=len(links)<=MAX_LINKS,
              "Bir yerel inceleme zinciri açıkça bağlanan 2–6 yönlü geçit kabul eder.")
     need(digest_equal(reports.get("manifest_sha256"),metadata.get("manifest_sha256")),
@@ -172,8 +174,8 @@ def inspect_plan(raw:bytes,delivery_sha,metadata,provenance,reports)->dict:
     data["baglanti" if version==1 else "baglantilar"]=checked[0] if version==1 else checked
     if version==3:
         data["ipuclari"]=ordered_clues(job["ipuclari"],checked,actor_id,actor_rows)
-    elif version==4:
-        data["ipuclari"]=ordered_tracks(job["ipuclari"],checked,actor_id,actor_rows)
+    elif version in (4,5):
+        data["ipuclari"]=ordered_tracks(job["ipuclari"],checked,actor_id,actor_rows,decision=version==5)
     return data
 
 
@@ -212,10 +214,26 @@ def ordered_clues(value,links,player_id,actors):
     return clues
 
 
-def ordered_tracks(value,links,player_id,actors):
+def review_choice(raw):
+    object_keys(raw,CHOICE_KEYS,"Gözlem kararı")
+    choices=raw["secenekler"]
+    need(type(choices) is list and len(choices)==2,"Gözlem kararında tam iki seçenek olmalı.")
+    answers=[text(choice,100,"Karar seçeneği") for choice in choices]
+    if option_key(answers[0])==option_key(answers[1]):
+        raise ValueError("Gözlem kararı seçenekleri birbirinden farklı olmalı.")
+    right=raw["dogru"]
+    need(type(right) is int and right in (0,1),"Kararın dayanaklı seçeneği açıkça işaretlenmeli.")
+    correct=text(raw["dogru_yanit"],220,"Dayanaklı karar yanıtı")
+    wrong=text(raw["yanlis_yanit"],220,"Yeniden deneme yanıtı")
+    need(option_key(correct)!=option_key(wrong),"Karar ve yeniden deneme yanıtları birbirinden farklı olmalı.")
+    return {"soru":text(raw["soru"],140,"Gözlem kararı sorusu"),"secenekler":answers,
+            "dogru":right,"yanlis_yanit":wrong,"dogru_yanit":correct}
+
+
+def ordered_tracks(value,links,player_id,actors,*,decision=False):
     groups=[]
     for authored,location,gates in route_locations(value,links):
-        object_keys(authored,TRACK_KEYS,"Paket rota gözlemleri")
+        object_keys(authored,TRACK_KEYS|({"karar"} if decision else set()),"Paket rota gözlemleri")
         packet,room=authored["paket"],authored["mekan"]
         need(type(packet) is int and (packet,room)==(location["paket"],location["mekan"]),
              "Gözlem grubu tam onaylı sıradaki mekâna ait olmalı.")
@@ -233,7 +251,10 @@ def ordered_tracks(value,links,player_id,actors):
                          >=MIN_STATION_DISTANCE_CM for other in observed),
                  "Aynı mekândaki gözlem noktaları en az 70 cm ayrı olmalı.")
             observed.append({**current,"tur":shape})
-        groups.append({"paket":packet,"mekan":room,"sahne":location["scene"],"gozlemler":observed})
+        group={"paket":packet,"mekan":room,"sahne":location["scene"],"gozlemler":observed}
+        if decision:
+            group["karar"]=review_choice(authored["karar"])
+        groups.append(group)
     return groups
 
 
@@ -245,7 +266,7 @@ def prepare(root:Path,delivery_sha:str,raw:bytes,onay:str|None=None)->Connection
     plan_sha=sha(raw)
     if onay is not None:
         need(digest_equal(plan_sha,onay),"Bağlantı planı onay izi dosyayla eşleşmiyor.")
-    need(1<=len(raw)<=PLAN_BYTES,"Bağlantı planı 24 KiB sınırını aşıyor.")
+    need(1<=len(raw)<=PLAN_BYTES,"Bağlantı planı 32 KiB sınırını aşıyor.")
     proof=verify_project_receipt(root,delivery_sha)
     files=proof["dosyalar"]
     metadata,provenance,reports=(decode(approved_file(root,files,part))

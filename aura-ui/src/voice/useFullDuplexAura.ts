@@ -742,32 +742,72 @@ export function useFullDuplexAura(
         }
       }
       if (!isStarting()) return;
-      stream = await navigator.mediaDevices.getUserMedia({
+      const requestMicrophone = () => navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       });
-      if (!isStarting()) return;
-      const microphoneTrack = stream.getAudioTracks?.()[0];
+      const createInputContext = () => {
+        // Explicitly require 16 kHz in PCM mode; never mislabel device PCM as 16k.
+        const context = pcmMode ? new AudioContext({ sampleRate: 16000 }) : new AudioContext();
+        openingContext = context;
+        if (pcmMode && context.sampleRate !== 16000) {
+          throw new LocalVoiceStartError("Etkin ses aygıtı 16 kHz mikrofon kaydını desteklemiyor.");
+        }
+        return context;
+      };
+      const registerPcm = (context: AudioContext) => {
+        if (!context.audioWorklet) {
+          throw new LocalVoiceStartError("100 ms’lik PCM akışı için tarayıcıda AudioWorklet desteği gerekiyor.");
+        }
+        return context.audioWorklet.addModule("/aura-pcm-worklet.js").catch(() => {
+          throw new LocalVoiceStartError("Yerel mikrofon işleyicisi yüklenemedi.");
+        });
+      };
+      let parallelInputContext: AudioContext | undefined;
+      let microphone: MediaStream | null;
+      if (acousticConversation) {
+        // The authorized Core POST already confirmed the exact Turkish
+        // session. Register the passive local module while the permission
+        // request is pending, but do not connect any input graph until both.
+        const input = createInputContext();
+        const registration = registerPcm(input);
+        const permission = Promise.resolve().then(() =>
+          isStarting() && openingContext === input ? requestMicrophone() : null,
+        ).then(candidate => {
+          if (!candidate) return null;
+          if (!isStarting() || openingContext !== input) {
+            // The browser can grant a track after cancellation or failure
+            // of the other half. The old attempt must stop its track only.
+            candidate.getTracks().forEach(track => track.stop());
+            return null;
+          }
+          stream = candidate;
+          return candidate;
+        });
+        [microphone] = await Promise.all([permission, registration]);
+        parallelInputContext = input;
+      } else {
+        microphone = stream = await requestMicrophone();
+      }
+      if (!isStarting() || !microphone) return;
+      const microphoneTrack = microphone.getAudioTracks?.()[0];
+      if (acousticConversation && microphoneTrack?.readyState !== "live") {
+        throw new LocalVoiceStartError("Mikrofon bağlantısı kesildi; dinleme başlatılmadı.");
+      }
       const confirmedEchoCancellation = microphoneTrack?.getSettings?.().echoCancellation === true;
       if ((confirmedHeadset || acousticConversation) && !confirmedEchoCancellation) {
         throw new LocalVoiceStartError("Kulaklık modu için tarayıcının yankı engellemeyi doğrulaması gerekir.");
       }
-      // Explicitly require 16 kHz in PCM mode; never mislabel device PCM as 16k.
-      const context = pcmMode ? new AudioContext({ sampleRate: 16000 }) : new AudioContext();
-      openingContext = context;
-      if (pcmMode && context.sampleRate !== 16000) {
-        throw new LocalVoiceStartError("Etkin ses aygıtı 16 kHz mikrofon kaydını desteklemiyor.");
-      }
-      const source = context.createMediaStreamSource(stream);
+      const context = parallelInputContext ?? createInputContext();
+      const source = context.createMediaStreamSource(microphone);
       const analyser = context.createAnalyser();
       analyser.fftSize = 1024;
       source.connect(analyser);
       let activatePcmWatch: (() => void) | undefined;
       if (pcmMode) {
-        if (!context.audioWorklet) {
-          throw new LocalVoiceStartError("100 ms’lik PCM akışı için tarayıcıda AudioWorklet desteği gerekiyor.");
+        if (!acousticConversation) {
+          await registerPcm(context);
+          if (!isStarting()) return;
         }
-        await context.audioWorklet.addModule("/aura-pcm-worklet.js");
-        if (!isStarting()) return;
         const node = new AudioWorkletNode(context, "aura-pcm-processor", { processorOptions: { threshold } });
         const silent = context.createGain();
         silent.gain.value = 0;
@@ -803,7 +843,7 @@ export function useFullDuplexAura(
             if (microphone?.readyState === "ended") { ended(); return; }
             microphone?.addEventListener?.("ended", ended, { once: true });
             watch.begin();
-            // The context is created after provider readiness and permission.
+            // The graph is connected only after provider readiness and permission.
             // If browser autoplay hasn't resumed it, make the attempt, but
             // never wait indefinitely or represent silence as speaking input.
             if (context.state === "suspended") void context.resume?.().catch(() => undefined);
@@ -971,7 +1011,7 @@ export function useFullDuplexAura(
       scopedCutSession.current = acousticConversation && acknowledged.targeted_interrupt === true ? id : null;
       pcmModeRef.current = pcmMode;
       setSessionId(id);
-      const activeStream = stream;
+      const activeStream = microphone;
       streamRef.current = activeStream;
       audioContextRef.current = context;
       analyserRef.current = analyser;

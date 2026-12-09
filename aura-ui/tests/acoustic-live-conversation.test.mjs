@@ -16,7 +16,8 @@ test("actual hook requires independent acoustic readiness and Core acknowledgeme
   for (const [options, expectedCapture] of [
     [{ sherpa: true }, [0, 0, 0]],
     [{ sherpa: true, acousticConversation: true, acousticAcknowledged: false }, [0, 0, 0]],
-    [{ sherpa: true, acousticConversation: true, echoCancellation: false }, [1, 1, 0]],
+    [{ sherpa: true, acousticConversation: true, echoCancellation: false }, [1, 1, 1]],
+    [{ sherpa: true, acousticConversation: true, echoCancellation: true, trackInitiallyEnded: true }, [1, 1, 1]],
   ]) {
     const ui = mountVoice(options);
     try {
@@ -24,6 +25,7 @@ test("actual hook requires independent acoustic readiness and Core acknowledgeme
       await ui.render().startAcousticConversation();
       assert.equal(ui.render().active, false);
       assert.deepEqual(ui.capture(), expectedCapture);
+      assert.equal(ui.worklets.length, 0, "a passive prepared context cannot create a capture graph");
     } finally { ui.dispose(); }
   }
 });

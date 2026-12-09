@@ -27,7 +27,7 @@ import "./sovereign-emblem.css";
 
 type Props = {
   state: VoiceSessionState; amplitude: number; docked: boolean;
-  coreOnline: boolean; waitingForWake: boolean; preparingCapture?: boolean; silencePreparationNotice?: boolean;
+  coreOnline: boolean | undefined; waitingForWake: boolean; preparingCapture?: boolean; silencePreparationNotice?: boolean;
   onFocusComposer: (opener: HTMLButtonElement | null) => void; onOpenVoice: (opener: HTMLButtonElement | null) => void;
 };
 const subscribeVisibility = (listener: () => void) => {

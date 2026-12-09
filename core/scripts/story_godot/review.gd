@@ -19,7 +19,7 @@ var camera := Camera3D.new()
 var world_lighting:Environment
 var viewer_key:DirectionalLight3D
 var portrait_render_scope:Dictionary={}
-var portrait_eye_frame:=false
+var portrait_detail_frame:=""
 var staging_button: Button
 var light_button: Button
 var bench_row := HBoxContainer.new()
@@ -69,7 +69,7 @@ func _ready() -> void:
     add_child(camera)
     camera.fov = 43.0
     camera.current = true
-    get_viewport().size_changed.connect(refit_portrait_eye_for_viewport)
+    get_viewport().size_changed.connect(refit_portrait_detail_for_viewport)
     var ambient := WorldEnvironment.new()
     var ambient_light := Environment.new()
     ambient_light.background_mode = Environment.BG_COLOR
@@ -479,11 +479,10 @@ func portrait_eye_bounds(actor:Node3D) -> AABB:
         eyes[side]=true
     return envelope if eyes.size()==2 else AABB()
 
-func fit_portrait_eye_lens(bounds:AABB) -> void:
+func fit_portrait_detail_lens(bounds:AABB) -> void:
     if not bounds.has_volume():return
-    # Fit the projected eye aperture plus a lid margin from the actual
-    # selected head. Narrow screens need extra setback instead of cutting
-    # the outer lids while the vertical field of view is already wide.
+    # Fit the actual projected portrait detail plus its anatomy margin.
+    # Narrow screens need extra setback instead of cutting far corners.
     var stage:=get_viewport().get_visible_rect().size
     if stage.x<=0. or stage.y<=0.:return
     var aspect:=stage.x/stage.y
@@ -510,16 +509,18 @@ func fit_portrait_eye_lens(bounds:AABB) -> void:
     for p in samples:tangent=maxf(tangent,p.x/(p.y+setback))
     camera.fov=clampf(rad_to_deg(2.*atan(tangent)),22.,65.)
 
-func refit_portrait_eye_for_viewport() -> void:
-    if not portrait_eye_frame or not portrait.close_up:return
+func refit_portrait_detail_for_viewport() -> void:
+    if portrait_detail_frame.is_empty() or not portrait.close_up:return
     var actor:=cast_nodes.get(focused_character) as Node3D
     if not is_instance_valid(actor):return
+    var envelope:=portrait_eye_bounds(actor) if portrait_detail_frame=="goz" else portrait.studio.mouth_bounds(actor)
+    if not envelope.has_volume():return
     aim_camera()
-    fit_portrait_eye_lens(portrait_eye_bounds(actor))
+    fit_portrait_detail_lens(envelope)
 
 func frame_portrait(enabled: bool) -> void:
     portrait_rise=.11
-    portrait_eye_frame=false
+    portrait_detail_frame=""
     if not enabled:restore_portrait_render_scope()
     if active_room==null:
         return
@@ -562,15 +563,17 @@ func studio_portrait_frame(heading: float, incline: float, framing: String) -> v
     var focal_point:=face_bounds.get_center()
     var ear_close:=framing in ["kulak-sol","kulak-sag"]
     var eye_line:=framing=="goz"
-    var fitted_eyes:=portrait_eye_bounds(pose_actor) if eye_line else AABB()
-    portrait_eye_frame=fitted_eyes.has_volume()
+    var mouth:=framing=="agiz"
+    var detail_box:=portrait_eye_bounds(pose_actor) if eye_line else AABB()
+    if mouth:detail_box=portrait.studio.mouth_bounds(pose_actor)
+    if mouth and not detail_box.has_volume():return
+    portrait_detail_frame=framing if detail_box.has_volume() else ""
     focus=focal_point + Vector3(0.,face_bounds.size.y*(0. if ear_close else (.19 if eye_line else .04)),0.)
-    if fitted_eyes.has_volume():focus=fitted_eyes.get_center()+Vector3(0.,.006,0.)
-    # Full-face framing keeps the target on screen; the close eye crop remains
-    # within the same selected actor and the ordinary camera operator range.
-    radius=.28 if ear_close else clampf(face_bounds.size.length()*(1.12 if eye_line else 1.62),.26,.68)
+    if detail_box.has_volume():focus=detail_box.get_center()+Vector3(0.,.002 if mouth else .006,0.)
+    # Mouth and eye use real bounded geometry without modifying head pose.
+    radius=.28 if ear_close else clampf(face_bounds.size.length()*(1.12 if eye_line or mouth else 1.62),.26,.68)
     aim_camera()
-    if fitted_eyes.has_volume():fit_portrait_eye_lens(fitted_eyes)
+    if detail_box.has_volume():fit_portrait_detail_lens(detail_box)
     if ear_close:
         # Keep the whole helix/lobe within an independently bounded true crop,
         # without moving the actor, resizing geometry, or widening other modes.
@@ -690,6 +693,7 @@ func aim_camera():
     camera.look_at_from_position(focus + offset, focus)
 
 func reset_transport():
+    portrait.studio.restore_mouth_pose()
     for player in active_players:
         if is_instance_valid(player):
             if current_clip=="Diyalog":player.seek(0.,true)
@@ -697,6 +701,7 @@ func reset_transport():
     active_players.clear()
     paused = false
     current_clip = ""
+    portrait.studio.set_mouth_busy(false)
     timeline.set_value_no_signal(0.0)
     timeline.editable = false
     time_label.text = "Klip seçilmedi"
@@ -717,6 +722,9 @@ func play_clip(clip: String):
         status.text = "Bu seçimde klip yok."
         return
     current_clip = clip
+    # A running or paused authored dialogue owns these same six channels.
+    # Keep manual preview unavailable until it is no longer selected.
+    portrait.studio.set_mouth_busy(clip=="Diyalog")
     timeline.editable = true
     playback_button.disabled = false
     status.text = "%s · %d karakter" % [clip, active_players.size()]

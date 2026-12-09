@@ -1,10 +1,13 @@
 /** Synthetic PCM and mute-only playback fixtures. Never request native devices. */
-export async function installSyntheticAcousticCapture(context, { simulateLateBatch = false, holdOutputResume = false, realEventStream = false, realWavDecode = false, offlineTimeline = "" } = {}) {
-  await context.addInitScript(({ simulateLateBatch = false, holdOutputResume = false, realEventStream = false, realWavDecode = false, offlineTimeline = "" }) => {
+export async function installSyntheticAcousticCapture(context, { simulateLateBatch = false, holdOutputResume = false, realEventStream = false, realWavDecode = false, offlineTimeline = "", holdCapturePreparation = false } = {}) {
+  await context.addInitScript(({ simulateLateBatch = false, holdOutputResume = false, realEventStream = false, realWavDecode = false, offlineTimeline = "", holdCapturePreparation = false }) => {
     window.__voice = {
       captures: 0, closed: 0, outputContexts: 0, outputResumes: 0, outputCloses: 0, outputDecodes: 0, aborts: [], events: [], frames: [], tracks: [], sources: 0, stoppedSources: 0, outputs: [], ttsAborts: [],
     };
     const stats = window.__voice;
+    if (holdCapturePreparation) {
+      Object.assign(stats, { moduleGates: [], permissionGates: [], loadedInputModules: 0, inputContexts: 0, inputCloses: 0, inputConnections: 0 });
+    }
     class FixtureEventSource {
       constructor() {
         stats.events.push(this);
@@ -44,9 +47,21 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
             this.getOutputTimestamp = () => ({contextTime:this.currentTime, performanceTime:performance.now()});
           }
         }
-        this.audioWorklet = { addModule: async () => {} };
+        this.audioWorklet = { addModule: async url => {
+          if (!holdCapturePreparation || this.fixtureOutput) return;
+          const gate = Promise.withResolvers();
+          stats.moduleGates.push(gate);
+          const actualModule = await fetch(url);
+          if (!actualModule.ok || !(await actualModule.text()).includes("registerProcessor")) throw Error("No local worklet build");
+          stats.loadedInputModules++;
+          return gate.promise;
+        } };
+        if (holdCapturePreparation && !this.fixtureOutput) stats.inputContexts++;
       }
-      createMediaStreamSource() { return { connect() {} }; }
+      createMediaStreamSource() {
+        if (holdCapturePreparation) stats.inputConnections++;
+        return { connect() {} };
+      }
       createAnalyser() { return { connect() {}, disconnect() {}, frequencyBinCount: 512,
         getFloatTimeDomainData(out) { out.fill(0); }, getByteFrequencyData(out) { out.fill(0); } }; }
       createGain() { return { connect() {}, disconnect() {}, gain: { value: 1 } }; }
@@ -94,7 +109,11 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
       }
       addEventListener() {}
       removeEventListener() {}
-      async close() { this.state = "closed"; if (this.fixtureOutput) stats.outputCloses++; }
+      async close() {
+        this.state = "closed";
+        if (this.fixtureOutput) stats.outputCloses++;
+        else if (holdCapturePreparation) stats.inputCloses++;
+      }
     }
     class FixtureNode {
       constructor() {
@@ -109,6 +128,11 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
     if (!realEventStream) Object.defineProperty(window, "EventSource", { value: FixtureEventSource });
     Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => {
       stats.captures++;
+      if (holdCapturePreparation) {
+        const gate = Promise.withResolvers();
+        stats.permissionGates.push(gate);
+        await gate.promise;
+      }
       class FixtureTrack extends EventTarget {
         readyState = "live";
         stops = 0;
@@ -137,5 +161,5 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
       }
       return nativeFetch(input, init);
     };
-  }, { simulateLateBatch, holdOutputResume, realEventStream, realWavDecode, offlineTimeline });
+  }, { simulateLateBatch, holdOutputResume, realEventStream, realWavDecode, offlineTimeline, holdCapturePreparation });
 }
