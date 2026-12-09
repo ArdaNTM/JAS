@@ -24,11 +24,12 @@ const example=Object.freeze({
 const boot=async t=>{
   const server=await createServer({server:{middlewareMode:true,ws:false},appType:"custom"});
   t.after(()=>server.close());
-  const [routes,reopening]=await Promise.all([
+  const [routes,reopening,history]=await Promise.all([
     server.ssrLoadModule("/src/spatial/storyProjectPassage.ts"),
     server.ssrLoadModule("/src/spatial/storyProjectDiamondImport.ts"),
+    server.ssrLoadModule("/src/spatial/storyProjectRevision.ts"),
   ]);
-  return {...routes,...reopening};
+  return {...routes,...reopening,history};
 };
 
 test("only explicit owner delivery digest, exact source slice role, explicit portable grant and one edge seal",async t=>{
@@ -497,4 +498,51 @@ test("every supported linear route reopens as an exact editable draft without tr
     if(version===5) assert.throws(()=>readRaw(change(row=>row.ipuclari[1].karar.dogru=2)),/dayanaklı seçeneği/u);
     if(version===6) assert.throws(()=>readRaw(change(row=>row.ipuclari[1].karar.hatirla.mekan="depo")),/onaylı/u);
   }
+});
+
+test("route revision restores full per-room authored data after a slice was discarded",async t=>{
+  const api=await boot(t);
+  const revision=api.history;
+  const original=revision.projectRouteContent(observationRoute,scopedObservations,decisionGroups,branchGroups);
+  const initial=revision.newStoryRouteHistory(original);
+  const partial={...observationRoute,edges:observationRoute.edges.slice(0,1)};
+  const edited=revision.projectRouteContent(partial,api.pruneObservations(scopedObservations,routeProject,partial),
+    api.pruneObservations(decisionGroups,routeProject,partial),api.pruneObservations(branchGroups,routeProject,partial));
+  const next=revision.recordStoryRouteRevision(initial,"Dilim kaldırıldı",edited);
+  assert.equal(next.current.content.observations["3:avlu"],undefined);
+  assert.equal(next.current.content.decisions["3:avlu"],undefined);
+  assert.equal(next.current.content.branches["3:avlu"],undefined);
+  const restored=revision.stepStoryRouteRevision(next,"back");
+  assert.deepEqual(restored.current.content,original);
+  assert.deepEqual(revision.stepStoryRouteRevision(restored,"forward"),next);
+  const separate=revision.recordStoryRouteRevision(restored,"Yeni oyuncu",
+    {...original,draft:{...original.draft,actor:"farkli"}});
+  assert.equal(separate.future.length,0);
+  assert.deepEqual(separate.current.content.observations,original.observations);
+});
+
+test("revision history is bounded, de-duplicates no-op edits and cannot retain approval or local path",async t=>{
+  const api=await boot(t);
+  const revision=api.history;
+  const original=revision.projectRouteContent(diamondDraft,diamondObservations,{},diamondBranches);
+  const maliciousLookingButBenign={...original,draft:{...original.draft,portable:true},
+    receipt:{sha256:"e".repeat(64)},filename:"local-only.json"};
+  const initial=revision.newStoryRouteHistory(maliciousLookingButBenign);
+  assert.deepEqual(initial.current.content,original);
+  assert.equal(revision.recordStoryRouteRevision(initial,"Sadece izin",maliciousLookingButBenign),initial);
+  let timeline=initial;
+  for(let i=1;i<=53;i++){
+    timeline=revision.recordStoryRouteRevision(timeline,"Düzenleme "+i,
+      {...maliciousLookingButBenign,draft:{...original.draft,actor:"kisi-"+i,portable:true}});
+  }
+  assert.equal(timeline.past.length,revision.PROJECT_REVISION_LIMIT);
+  assert.equal(timeline.current.content.draft.actor,"kisi-53");
+  assert.equal(Object.keys(timeline.current.content).join(","),"draft,observations,decisions,branches");
+  assert.equal(Object.hasOwn(timeline.current.content.draft,"portable"),false);
+  for(let i=0;i<revision.PROJECT_REVISION_LIMIT;i++)timeline=revision.stepStoryRouteRevision(timeline,"back");
+  assert.equal(timeline.current.content.draft.actor,"kisi-13");
+  assert.equal(revision.stepStoryRouteRevision(timeline,"back"),timeline);
+  for(let i=0;i<revision.PROJECT_REVISION_LIMIT;i++)timeline=revision.stepStoryRouteRevision(timeline,"forward");
+  assert.equal(timeline.current.content.draft.actor,"kisi-53");
+  assert.equal(revision.stepStoryRouteRevision(timeline,"forward"),timeline);
 });

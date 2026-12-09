@@ -14,12 +14,38 @@ const browser=await chromium.launch({executablePath:process.env.AURA_BROWSER_EXE
   args:["--no-sandbox","--disable-background-networking","--mute-audio"]});
 const api="/api/creative/local-portrait";
 const file=(name,buffer)=>({name,buffer,mimeType:"application/json"});
+const optionRows=[
+  ["iris","Ayrıntılı iris","local_iris_detail","aura_iris_detail"],
+  ["bakis","Yatay bakış","local_eye_gaze","aura_eye_gaze"],
+  ["kas","Kaş mimikleri","local_brow_expression","aura_brow_expression"],
+  ["goz-acikligi","Göz açıklığı","local_lid_expression","aura_lid_expression"],
+  ["yuz","Yüz işçiliği","local_face_craft","aura_face_craft"],
+];
+const chosenOptions=["iris","kas"];
+const label=option=>optionRows.find(row=>row[0]===option)[1];
+const noOptions=({secenekler:_discarded,...fields})=>fields;
+const showDetails=(panel,key)=>panel.getByText(key,{exact:true}).locator("xpath=following-sibling::dd[1]");
+const exactOptions=(object,key,options)=>{
+  if(options===undefined)assert.equal(Object.hasOwn(object,key),false,"legacy transport omits the option field");
+  else assert.deepEqual(object[key],options,"explicit choices are canonical and bound");
+};
+function realGlb(bytes){
+  assert.equal(bytes.subarray(0,4).toString(),"glTF");
+  assert.equal(bytes.readUInt32LE(4),2);
+  assert.equal(bytes.readUInt32LE(8),bytes.length);
+  const size=bytes.readUInt32LE(12);
+  assert.ok(size>0&&size+20<bytes.length);
+  assert.equal(bytes.subarray(16,20).toString(),"JSON");
+  return JSON.parse(bytes.subarray(20,20+size).toString("utf8"));
+}
 try {
   for(const [index,width] of [390,1280].entries()){
     const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:"block",
       hasTouch:width===390,forcedColors:width===390?"active":"none"});
     const errors=[],outside=[],writes=[];
-    let acknowledgedProduction=null,dropProductionReply=width===390;
+    const options=width===390?undefined:chosenOptions;
+    const configured=options??optionRows.map(row=>row[0]);
+    let acknowledgedProduction=null,browserReceipt=null,echoedSelection=null;
     const page=await context.newPage();
     page.setDefaultTimeout(7500);
     page.on("pageerror",error=>errors.push(error.message));
@@ -27,12 +53,28 @@ try {
       const request=route.request(),url=new URL(request.url());
       if(url.origin!==origin.origin){outside.push(url.hostname);return route.abort();}
       if(!["GET","HEAD"].includes(request.method()))writes.push({path:url.pathname,body:request.postDataJSON()});
-      if(dropProductionReply&&url.pathname===api+"/uret"){
-        dropProductionReply=false;
+      // Collect these bodies from actual Core before delivering them to
+      // Chromium. Focusing the new panel can evict a CDP response body.
+      if(url.pathname===api+"/incele"){
+        return route.fetch({timeout:15_000}).then(async response=>{
+          assert.equal(response.status(),202);
+          echoedSelection=(await response.json()).inceleme;
+          return route.fulfill({response});
+        });
+      }
+      if(url.pathname===api+"/uret"){
         return route.fetch({timeout:60_000}).then(async acknowledged=>{
           assert.equal(acknowledged.status(),200);
           acknowledgedProduction=await acknowledged.json();
-          return route.abort("connectionreset");
+          return width===390?route.abort("connectionreset"):route.fulfill({response:acknowledged});
+        });
+      }
+      if(url.pathname===api+"/makbuz"){
+        // Capture the actual local upstream response before delivery. CDP can
+        // discard the body after the receipt focuses/re-renders the UI.
+        return route.fetch({timeout:60_000}).then(async response=>{
+          if(response.ok())browserReceipt=await response.json();
+          return route.fulfill({response});
         });
       }
       return route.continue();
@@ -67,6 +109,24 @@ try {
     await local.getByRole("button",{name:"İzinli üretim seçimini aç",exact:true}).click();
     const prepare=local.getByRole("button",{name:"Yalnız seçili portreyi üretim için incele",exact:true});
     const short=local.getByLabel(/Yerel çıktı klasörünün kısa adı/u);
+    const explicit=local.getByRole("radio",{name:"Ayrıntıları tek tek seç",exact:true});
+    const legacy=local.getByRole("radio",{name:"Önceki sabit tarifi kullan",exact:true});
+    const feature=key=>local.getByRole("checkbox",{name:label(key),exact:true});
+    const change=local.getByRole("button",{name:"Üretim ayrıntılarını değiştir",exact:true});
+    async function selectOptions(wanted){
+      if(wanted===undefined){
+        await legacy.check();
+        assert.equal(await feature("iris").count(),0);
+        return;
+      }
+      await explicit.check();
+      // Reverse click order to prove that transport preserves the canonical order
+      // rather than the order in which the user chose native features.
+      for(const [key] of [...optionRows].reverse())await feature(key).setChecked(wanted.includes(key));
+      for(const [key] of optionRows)assert.equal(await feature(key).isChecked(),wanted.includes(key));
+    }
+    await selectOptions(options);
+    const request=(endpoint,data)=>context.request.post(new URL(api+endpoint,origin).href,{data});
     const review=local.getByRole("button",{name:"Ayrı yetkili inceleme iste",exact:true});
     const job="jale-portre-"+width;
     await short.fill("../baska-dizin");
@@ -84,12 +144,18 @@ try {
     await review.click();
     const awaiting=local.getByRole("region",{name:"Yerel üretim onay durumu",exact:true});
     await awaiting.waitFor();
+    assert.ok(echoedSelection,"exact reviewed selection was captured at the real response");
+    exactOptions(echoedSelection,"secenekler",options);
     const token=await awaiting.getByText("İnceleme kimliği",{exact:true}).locator("xpath=following-sibling::dd[1]/code").textContent();
     assert.match(token,/^[a-zA-Z0-9-]+$/u);
     assert.equal(writes.length,1);
     assert.equal(writes[0].path,api+"/incele");
     const body=writes[0].body;
-    assert.deepEqual(Object.keys(body).sort(),["cikti_adi","karakter","oyku","oyku_izi","portre","portre_izi"]);
+    assert.deepEqual(Object.keys(body).sort(),
+      ["cikti_adi","karakter","oyku","oyku_izi","portre","portre_izi",...(options===undefined?[]:["secenekler"])]);
+    exactOptions(body,"secenekler",options);
+    assert.deepEqual(echoedSelection,{karakter:body.karakter,cikti_adi:body.cikti_adi,
+      oyku_izi:body.oyku_izi,portre_izi:body.portre_izi,...(options===undefined?{}:{secenekler:options})});
     assert.equal(body.karakter,"jale");
     assert.equal(body.cikti_adi,job);
     assert.deepEqual(Buffer.from(body.oyku,"base64"),story);
@@ -105,6 +171,13 @@ try {
     const execute=local.getByRole("button",{name:"Onaylı yerel üretimi dene",exact:true});
     const check=local.getByRole("button",{name:"Bu incelemenin durumunu kontrol et",exact:true});
     const confirm=local.getByRole("checkbox",{name:"Onaylı bu seçimi yerelde üret",exact:true});
+    const previousKey=local.getByLabel(/Önceki yerel inceleme kimliği/u);
+    const reattach=local.getByRole("button",{name:"Önceki incelemeyi bu kesin seçime bağla",exact:true});
+    const selected={...body,onay_kimligi:token};
+    const changedOptions=options===undefined?[]:["iris","kas","yuz"];
+    for(const invalid of [null,["yuz","iris"],["iris","iris"],["bilinmeyen"]]){
+      assert.equal((await request("/incele",{...body,secenekler:invalid})).status(),422);
+    }
     assert.equal(await execute.isDisabled(),true);
     assert.equal(await confirm.isDisabled(),true);
     await check.click();
@@ -122,14 +195,50 @@ try {
     const decided=await context.request.post(new URL("/api/browser-test/portrait-review-decision",origin).href,{data:{approval:token}});
     assert.equal(decided.status(),200,textIfFailure(await decided.text()));
     assert.equal(await execute.isDisabled(),true);
+    // The same server token is not authorized for omitted/extra/empty/full choices.
+    const distinct=[{...selected,secenekler:changedOptions}, { ...selected,
+      secenekler:optionRows.map(row=>row[0]) }];
+    if(options!==undefined)distinct.push(noOptions(selected),{...selected,secenekler:[]});
+    for(const changed of distinct){
+      assert.equal((await request("/durum",changed)).status(),404);
+      assert.equal((await request("/uret",changed)).status(),403);
+      assert.equal((await request("/makbuz",changed)).status(),404);
+    }
+    assert.deepEqual(await (await request("/durum",selected)).json(),{durum:"onayli"});
+    const unchangedSelection=await observe();
+    assert.deepEqual(unchangedSelection.outputs,previous.outputs);
+    assert.equal(unchangedSelection.blender_starts,previous.blender_starts);
+    const expectedBeforeResume=[api+"/incele",api+"/durum"];
+    if(options!==undefined){
+      await check.click();
+      await awaiting.getByRole("status").getByText("Ayrı yetkili onayı doğrulandı.",{exact:true}).waitFor();
+      expectedBeforeResume.push(api+"/durum");
+      await confirm.check();
+      assert.equal(await execute.isEnabled(),true);
+      assert.equal(await feature("yuz").isDisabled(),true);
+      const beforeEdit=writes.length;
+      await change.click();
+      assert.equal(await awaiting.count(),0);
+      assert.equal(await confirm.count(),0,"intent disappears when the exact checklist is invalidated");
+      assert.equal(await execute.count(),0);
+      assert.equal(await feature("yuz").isEnabled(),true);
+      await feature("yuz").check();
+      assert.equal(writes.length,beforeEdit,"local edit never requests a new approval or starts a job");
+      await prepare.click();
+      await previousKey.fill(token);
+      await reattach.click();
+      await local.getByRole("alert").getByText(/inceleme bulunamadı/u).waitFor();
+      assert.equal(await execute.count(),0);
+      assert.deepEqual(writes.at(-1),{path:api+"/durum",body:{...selected,secenekler:changedOptions}});
+      expectedBeforeResume.push(api+"/durum");
+    }
     // The local approval stays on the server when this editor closes.
     // Reopen with matching files and name, not a second /incele request.
     await local.getByRole("button",{name:"Yerel üretim seçimini kapat",exact:true}).click();
     await local.getByRole("button",{name:"İzinli üretim seçimini aç",exact:true}).click();
+    await selectOptions(options);
     await short.fill(job);
     await prepare.click();
-    const previousKey=local.getByLabel(/Önceki yerel inceleme kimliği/u);
-    const reattach=local.getByRole("button",{name:"Önceki incelemeyi bu kesin seçime bağla",exact:true});
     await previousKey.fill("tam-olmayan-kimlik");
     await reattach.click();
     await local.getByRole("alert").getByText(/inceleme bulunamadı/u).waitFor();
@@ -138,17 +247,15 @@ try {
     await reattach.click();
     await awaiting.getByRole("status").getByText("Ayrı yetkili onayı doğrulandı.",{exact:true}).waitFor();
     assert.equal(await execute.isDisabled(),true);
+    assert.equal(await confirm.isChecked(),false,"restoring a grant never restores a pre-edit intent");
     await confirm.check();
-    const seenResponse=width===1280?page.waitForResponse(response=>new URL(response.url()).pathname===api+"/uret"):null;
     await execute.click();
     const result=local.getByRole("region",{name:"Doğrulanan yerel üretim makbuzu",exact:true});
     const receiptButton=local.getByRole("button",{name:"Var olan yerel makbuzu doğrula",exact:true});
     const digest=result.getByText("Paket bildirimi izi",{exact:true}).locator("xpath=following-sibling::dd[1]/code");
-    if(seenResponse){
-      const response=await seenResponse;
-      assert.equal(response.status(),200);
-      acknowledgedProduction=await response.json();
+    if(width===1280){
       await result.waitFor({timeout:60_000});
+      assert.ok(acknowledgedProduction?.makbuz);
       assert.equal(await result.evaluate(el=>document.activeElement===el),true);
       assert.equal(await digest.textContent(),acknowledgedProduction.makbuz.manifest_sha256);
     }else{
@@ -156,14 +263,13 @@ try {
       assert.equal(await result.count(),0,"the simulated network loss keeps the finished receipt out of the original UI");
     }
     assert.ok(acknowledgedProduction?.makbuz);
+    exactOptions(acknowledgedProduction.makbuz,"options",options);
     const produced=await observe();
     assert.deepEqual(produced.outputs,[...previous.outputs,job].sort());
     assert.equal(produced.blender_starts,previous.blender_starts+1,"real Blender starts exactly once per initial production");
     assert.ok(!produced.pending.includes(token));
-    assert.deepEqual(writes.map(item=>item.path),[api+"/incele",api+"/durum",api+"/durum",api+"/durum",api+"/uret"]);
-    const selected={...body,onay_kimligi:token};
-    assert.deepEqual(writes[4].body,selected);
-    const request=(endpoint,data)=>context.request.post(new URL(api+endpoint,origin).href,{data});
+    assert.deepEqual(writes.map(item=>item.path),[...expectedBeforeResume,api+"/durum",api+"/durum",api+"/uret"]);
+    assert.deepEqual(writes.at(-1).body,selected);
     const replay=await request("/uret",selected);
     assert.equal(replay.status(),403);
     const status=await request("/durum",selected);
@@ -175,6 +281,7 @@ try {
     await page.reload({waitUntil:"domcontentloaded"});
     await openStudio();
     await local.getByRole("button",{name:"İzinli üretim seçimini aç",exact:true}).click();
+    await selectOptions(options);
     await short.fill(job);
     await prepare.click();
     await previousKey.fill(token);
@@ -195,8 +302,14 @@ try {
     assert.equal(await result.getByText("karakter-jale.glb",{exact:true}).count(),1);
     assert.equal(await result.getByText("karakter-jale.blend",{exact:true}).count(),1);
     assert.equal(await digest.textContent(),acknowledgedProduction.makbuz.manifest_sha256);
-    const recoveredBody=await recovered.json();
+    const recoveredBody=browserReceipt;
+    assert.ok(recoveredBody?.makbuz);
     assert.deepEqual(recoveredBody.makbuz,acknowledgedProduction.makbuz);
+    exactOptions(recoveredBody.makbuz,"options",options);
+    const receiptSummary=showDetails(result,"Makbuzdaki üretim ayrıntıları");
+    if(options===undefined)assert.match(await receiptSummary.innerText(),/Önceki sabit üretim tarifi/u);
+    else for(const [key,text] of optionRows)
+      assert.equal((await receiptSummary.innerText()).includes(text),options.includes(key));
     assert.ok(!JSON.stringify(recoveredBody).includes("aura-uretim-onay-izi"));
     assert.deepEqual(writes.slice(sentAtReload),[{path:api+"/durum",body:selected},{path:api+"/makbuz",body:selected}]);
     assert.deepEqual((await observe()).packages,produced.packages,"unchanged bytes, size, inode and mtime of every file, including the binding seal");
@@ -215,6 +328,21 @@ try {
         assert.equal(SHA(bytes),expected[name]);
         return {name,buffer:bytes,mimeType:name.endsWith(".json")?"application/json":"application/octet-stream"};
       }));
+      const fileBytes=key=>files.find(entry=>entry.name===key).buffer;
+      const manifestRaw=fileBytes("manifest.json");
+      assert.equal(SHA(manifestRaw),acknowledgedProduction.makbuz.manifest_sha256);
+      const manifest=JSON.parse(manifestRaw);
+      assert.deepEqual(manifest.characters.map(character=>character.id),["jale"]);
+      assert.equal(manifest.locations.length,1);
+      assert.equal(manifest.external_upload,false);
+      const actor=manifest.characters[0];
+      const glb=realGlb(fileBytes("karakter-jale.glb"));
+      assert.deepEqual(glb.nodes.filter(node=>node.extras?.aura_role==="character-rig")
+        .map(node=>node.extras.aura_story_id),["jale"]);
+      for(const [key,_label,manifestMarker,glbMarker] of optionRows){
+        assert.equal(Object.hasOwn(actor,manifestMarker),configured.includes(key),key+" manifest profile");
+        assert.equal(glb.nodes.some(node=>Object.hasOwn(node.extras??{},glbMarker)),configured.includes(key),key+" real BLENDER geometry marker");
+      }
       const copies=result.getByRole("region",{name:"Yerel paket kopyalarını karşılaştır",exact:true});
       const picker=copies.getByLabel("Makbuzla karşılaştırılacak yerel dosyaları seç",{exact:true});
       const allBefore=writes.length;
@@ -237,6 +365,7 @@ try {
       {...selected,cikti_adi:job+"-other"},
       {...selected,oyku:alterStory.toString("base64"),oyku_izi:SHA(alterStory)},
       {...selected,portre:alternate.toString("base64"),portre_izi:SHA(alternate),karakter:"ipek"},
+      ...distinct,
     ]){
       const rejected=await request("/makbuz",different);
       assert.equal(rejected.status(),404);
@@ -283,7 +412,7 @@ try {
     assert.deepEqual(final.outputs,produced.outputs);
     assert.deepEqual([errors,outside],[[],[]]);
     await context.close();
-    console.log(`PASS ${width}: one real Blender start, ${width===390?"lost reply":"received reply"} → UI reload → exact receipt; wrong scope/duplicate/tamper fenced, bytes/inode/mtime unchanged.`);
+    console.log(`PASS ${width}: ${options===undefined?"legacy all features":"explicit iris + brow only"}, one real Blender start; ${width===390?"lost reply":"choices edit + received reply"} → UI reload → exact receipt and native option markers; wrong choices/scope, duplicate, and tamper fenced.`);
   }
 } finally { await browser.close(); }
 

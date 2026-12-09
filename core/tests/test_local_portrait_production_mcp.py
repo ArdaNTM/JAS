@@ -243,7 +243,9 @@ def _fake_result(stage, selection, preview):
     raw = json.loads(preview)
     row = raw["characters"][0]
     room = raw["locations"][0]
-    row["local_face_craft"] = "ten-mimik-1"
+    for option in selection.effective_options():
+        key, value = production._OPTION_PROFILES[option]
+        row[key] = value
     row["local_portrait_plan"] = {
         "sha256": selection.portrait_sha256,
         "plan": json.loads(selection.portrait)["portreler"][0],
@@ -923,3 +925,147 @@ def test_review_does_not_authorize_an_edited_native_recipe_helper(tmp_path,monke
         assert bakes==(["jale"] if when=="during" else [])
         assert store.get(token).status is ApprovalStatus.CONSUMED
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("submitted",[
+    None, False, 2, {"kas":True}, "kas", ["yuz","kas"], ["kas","kas"],
+    ["iri"], ["iris",[]], [" iris"], ["Bakis"], ["iris","bakis","kas","goz-acikligi","yuz","x"],
+])
+def test_bad_production_option_payload_does_not_create_grants(tmp_path, submitted):
+    import httpx
+
+    output, app, store = _http_system(tmp_path, decision=AuthorizationDecision.REQUIRE_APPROVAL)
+    async def verify():
+        transport=httpx.ASGITransport(app=app,client=("127.0.0.1",49152))
+        async with httpx.AsyncClient(base_url="http://127.0.0.1:8000",transport=transport,headers=_HEADERS) as client:
+            response=await client.post(_API+"/incele",json=_wire(secenekler=submitted))
+            assert response.status_code==422
+            assert "seçenekleri" in response.json()["detail"]
+            assert not store.list_pending() and not list(output.iterdir())
+    asyncio.run(verify())
+
+
+@pytest.mark.parametrize("chosen",[[],["kas"],["bakis","goz-acikligi"],list(production.PRODUCTION_OPTIONS)])
+def test_exact_choices_belong_to_only_the_consumed_selected_portrait_http(tmp_path,monkeypatch,chosen):
+    import httpx
+
+    output, app, store = _http_system(tmp_path, decision=AuthorizationDecision.REQUIRE_APPROVAL)
+    provider=app.state.local_portrait_production
+    invoked=[]
+    async def virtual_recipe(scratch,stage,plan,preview):
+        invoked.append((plan.actor,plan.options))
+        _fake_result(stage,plan,preview)
+    monkeypatch.setattr(provider,"_execute",virtual_recipe)
+
+    async def verify():
+        transport=httpx.ASGITransport(app=app,client=("127.0.0.1",49152))
+        async with httpx.AsyncClient(base_url="http://127.0.0.1:8000",transport=transport,headers=_HEADERS) as client:
+            exact_shape=_wire(secenekler=chosen)
+            initial=await client.post(_API+"/incele",json=exact_shape)
+            assert initial.status_code==202 and initial.json()["inceleme"]["secenekler"]==chosen
+            token=initial.json()["onay_kimligi"]
+            exact={**exact_shape,"onay_kimligi":token}
+            assert (await client.post(_API+"/durum",json=exact)).json()=={"durum":"bekliyor"}
+            store.decide(token,expected_version=store.get(token).version,
+                         approver_id="independent-test-check",decision=ApprovalStatus.APPROVED)
+            altered={**exact,"secenekler":([] if chosen else ["kas"])}
+            legacy={k:v for k,v in exact.items() if k!="secenekler"}
+            for invalid in [altered,legacy]:
+                assert (await client.post(_API+"/durum",json=invalid)).status_code==404
+                assert (await client.post(_API+"/uret",json=invalid)).status_code==403
+            assert store.get(token).status is ApprovalStatus.APPROVED
+            assert not list(output.iterdir()) and invoked==[]
+            assert (await client.post(_API+"/durum",json=exact)).json()=={"durum":"onayli"}
+            result=await client.post(_API+"/uret",json=exact)
+            assert result.status_code==200, result.text
+            proof=result.json()["makbuz"]
+            assert proof["actor"]=="jale" and proof["options"]==chosen
+            root=output/exact["cikti_adi"]
+            manifest=json.loads((root/"manifest.json").read_bytes())
+            assert [row["id"] for row in manifest["characters"]]==["jale"]
+            assert [row["id"] for row in manifest["locations"]]==["avlu"]
+            flags={k for k,(field,value) in production._OPTION_PROFILES.items()
+                   if manifest["characters"][0].get(field)==value}
+            assert flags==set(chosen)
+            before={file.name:_sha(file.read_bytes()) for file in root.iterdir()}
+            saved=await client.post(_API+"/makbuz",json=exact)
+            assert saved.status_code==200 and saved.json()["makbuz"]==proof
+            for invalid in [altered,legacy]:
+                assert (await client.post(_API+"/makbuz",json=invalid)).status_code==404
+            assert invoked==[("jale",tuple(chosen))]
+            assert store.get(token).status is ApprovalStatus.CONSUMED
+            assert before=={file.name:_sha(file.read_bytes()) for file in root.iterdir()}
+    asyncio.run(verify())
+
+
+@pytest.mark.parametrize("rewritten",["add","omit","wrong-version"])
+def test_worker_claim_cannot_add_drop_or_substitute_the_approved_option(tmp_path,monkeypatch,rewritten):
+    output,worker,provider,store=_setup(tmp_path,AuthorizationDecision.REQUIRE_APPROVAL)
+
+    async def disagree(scratch,stage,plan,preview):
+        _fake_result(stage,plan,preview)
+        file=stage/"manifest.json"
+        value=json.loads(file.read_bytes())
+        row=value["characters"][0]
+        if rewritten=="add":
+            row["local_face_craft"]="ten-mimik-1"
+        elif rewritten=="omit":
+            del row["local_brow_expression"]
+        else:
+            row["local_brow_expression"]="kas-yanlis-1"
+        file.write_bytes(_json(value))
+    monkeypatch.setattr(provider,"_execute",disagree)
+
+    async def verify():
+        selected=replace(_source(),options=("kas",))
+        token=await _approve(worker,store,selected)
+        result=await worker.run(selected,approval_id=token)
+        assert result.state=="tamamlanmadi" and result.receipt is None
+        assert not list(output.iterdir())
+        assert store.get(token).status is ApprovalStatus.CONSUMED
+    asyncio.run(verify())
+
+
+def _native_raw_target_names(path):
+    import struct
+
+    raw=path.read_bytes()
+    assert raw[:4]==b"glTF"
+    _, _, total=struct.unpack_from("<4sII",raw)
+    assert total==len(raw)
+    size, tag=struct.unpack_from("<II",raw,12)
+    assert tag==0x4E4F534A
+    doc=json.loads(raw[20:20+size])
+    return {name for mesh in doc["meshes"] for name in mesh.get("extras",{}).get("targetNames",[])}
+
+
+@pytest.mark.skipif(not NATIVE, reason="Actual authorized local Blender binary not installed")
+@pytest.mark.parametrize("chosen",[(),("kas","goz-acikligi"),("iris","bakis","yuz")])
+def test_native_blender_mesh_contains_exactly_the_reviewed_production_choices(tmp_path,chosen):
+    output,worker,provider,store=_setup(tmp_path,AuthorizationDecision.REQUIRE_APPROVAL,binary=Path(NATIVE).resolve())
+
+    async def verify():
+        selected=replace(_source(),options=chosen)
+        token=await _approve(worker,store,selected)
+        proof=(await worker.run(selected,approval_id=token)).receipt
+        assert proof is not None and proof["options"]==list(chosen)
+        assert proof["portrait_files"]==["karakter-jale.blend","karakter-jale.glb"]
+        baked=output/selected.job
+        glb=baked/"karakter-jale.glb"
+        names=_native_raw_target_names(glb)
+        marker_by_option={"bakis":"Bakış sol","kas":"Kaş çatma","goz-acikligi":"Göz kısma","yuz":"Yanak kaldırma"}
+        assert "Göz kapama" in names  # independent legacy basic control
+        for key, name in marker_by_option.items():
+            assert (name in names)==(key in chosen), (key, chosen, sorted(names))
+        manifest=json.loads((baked/"manifest.json").read_bytes())
+        actor=manifest["characters"][0]
+        assert [x["id"] for x in manifest["characters"]]==["jale"]
+        assert [x["id"] for x in manifest["locations"]]==["avlu"]
+        for key,(field,name) in production._OPTION_PROFILES.items():
+            assert (field in actor)==(key in chosen)
+            if key in chosen:
+                assert actor[field]==name
+        assert _sha(glb.read_bytes())==proof["files"][glb.name]
+        recovered=await provider.read_completed_receipt(selected,"local-session",token)
+        assert recovered==proof
+    asyncio.run(verify())

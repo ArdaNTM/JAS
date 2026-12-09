@@ -12,6 +12,7 @@ import LocalStoryPortraitMouthFollowup from "./LocalStoryPortraitMouthFollowup";
 import PortraitFaceCraftRoster from "./PortraitFaceCraftRoster";
 import { PortraitLidSketch } from "./PortraitLidSketch";
 import LocalStoryPortraitProduction from "./LocalStoryPortraitProduction";
+import { authoringPortraitOptions } from "../spatial/storyPortraitProduction";
 import "./localStoryPortraitAuthoring.css";
 
 const empty=():PortraitPlan=>({surum:2,portreler:[]});
@@ -256,7 +257,8 @@ function PortraitStudio(){
           <dt>Portre izi (SHA-256)</dt><dd data-portrait="plan">{receipt.planSha}</dd></dl>}
         {receipt&&source.current&&selected&&person&&current.surum===2&&<LocalStoryPortraitProduction
           key={receipt.storySha+":"+receipt.planSha+":"+actor} source={source.current} plan={receipt.bytes.buffer}
-          storySha={receipt.storySha} planSha={receipt.planSha} actor={actor} label={person.name}/>}
+          storySha={receipt.storySha} planSha={receipt.planSha} actor={actor} label={person.name}
+          initialOptions={authoringPortraitOptions(actor,choices)}/>}
         {receipt&&(receipt.irisOptions||receipt.gazeOptions||receipt.browOptions||receipt.lidOptions||receipt.faceOptions.length>0)&&<div className="aura-portrait-native-options">
           {receipt.irisOptions&&<label>Yerel üretim için iris seçenekleri
             <textarea readOnly value={receipt.irisOptions} rows={2}/>

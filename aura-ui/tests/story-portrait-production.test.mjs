@@ -16,7 +16,7 @@ async function setup(t){
   const design={surum:2,portreler:portraits.portreler.map(row=>({...row,sac_dokusu:"duz",sac_ayrimi:"orta",sac_hacmi:105}))};
   const edition=encode(design);
   const select=(actor="jale",job="test-portre",opts={})=>api.makePortraitProductionSelection(
-    opts.story??story,opts.edition??edition,opts.storySha??sha(story),opts.planSha??sha(edition),actor,job);
+    opts.story??story,opts.edition??edition,opts.storySha??sha(story),opts.planSha??sha(edition),actor,job,opts.options);
   return {api,story,edition,select,design};
 }
 const response=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json"}});
@@ -219,4 +219,112 @@ test("copy hashes stop after a newer or cleared file selection, and file read er
   await assert.rejects(api.compareSelectedPortraitCopies(proof,[
     {name:"manifest.json",size:4,arrayBuffer:async()=>new ArrayBuffer(3)},
   ],new AbortController().signal),/okuma sırasında değişti/u);
+});
+
+test("authored options seed only the selected person; explicit empty and omitted legacy remain distinct immutable requests",async t=>{
+  const {api,select}=await setup(t);
+  const roster={irisActors:["ipek"],gazeActors:["jale"],browActors:["jale","ipek"],
+    lidActors:["ipek"],faceActors:["jale"]};
+  assert.deepEqual(api.authoringPortraitOptions("jale",roster),["bakis","kas","yuz"]);
+  assert.deepEqual(api.authoringPortraitOptions("ipek",roster),["iris","kas","goz-acikligi"]);
+  assert.deepEqual(api.authoringPortraitOptions("arda",roster),[]);
+  assert.equal(Object.isFrozen(api.authoringPortraitOptions("jale",roster)),true);
+  assert.deepEqual(api.PORTRAIT_PRODUCTION_OPTIONS,["iris","bakis","kas","goz-acikligi","yuz"]);
+
+  const legacy=await select(),empty=await select("jale","test-portre",{options:[]});
+  assert.equal(Object.hasOwn(legacy,"options"),false);
+  assert.equal(Object.hasOwn(legacy.body,"secenekler"),false);
+  assert.notDeepEqual(legacy.body,empty.body);
+  assert.deepEqual(empty.body,{...legacy.body,secenekler:[]});
+  assert.deepEqual(empty.options,[]);
+
+  const draft=["kas","yuz"];
+  const pending=select("jale","test-portre",{options:draft});
+  draft.splice(0,draft.length,"iris");
+  const explicit=await pending;
+  assert.deepEqual(explicit.body,{...legacy.body,secenekler:["kas","yuz"]});
+  assert.deepEqual(explicit.options,["kas","yuz"]);
+  assert.ok(Object.isFrozen(explicit.options)&&Object.isFrozen(explicit.body.secenekler));
+  // Original story and selected portrait remain byte-identical; only the option mode is different.
+  assert.equal(explicit.storySha,legacy.storySha);
+  assert.equal(explicit.portraitSha,legacy.portraitSha);
+  assert.equal(JSON.parse(Buffer.from(explicit.body.portre,"base64")).portreler[0].karakter,"jale");
+  for(const options of [
+    ["gaze"],["YUZ"],["goz-açıklığı"],["kas","kas"],["yuz","kas"],Array(6).fill("kas"),
+    [""],[null],[false],[{}],new Array(1),"kas",{},null,
+  ])await assert.rejects(select("jale","test-portre",{options}),/Üretim ayrıntıları/u);
+});
+
+test("explicit review rejects unknown, missing, different or reordered echoes even with matching source hashes",async t=>{
+  const {api,select}=await setup(t);
+  const choice=await select("jale","test-portre",{options:["iris","kas","yuz"]});
+  const signal=new AbortController().signal;
+  const echo={karakter:choice.actor,cikti_adi:choice.job,oyku_izi:choice.storySha,portre_izi:choice.portraitSha};
+  let status={durum:"onay_bekliyor",mesaj:"",onay_kimligi:"fixture-id",inceleme:{...echo,secenekler:["iris","kas","yuz"]}};
+  const calls=[];
+  mockFetch(t,async(path,args)=>{
+    const wire=JSON.parse(args.body);
+    calls.push({path,wire});
+    assert.equal(args.mode,"same-origin");
+    assert.equal(args.cache,"no-store");
+    return response(status,path.endsWith("/incele")?202:200);
+  });
+  const review=await api.requestPortraitProductionReview(choice,signal);
+  assert.equal(review.approval,"fixture-id");
+  assert.deepEqual(calls[0],{path:"/api/creative/local-portrait/incele",wire:choice.body});
+  for(const options of [null,[],["iris","yuz"],["kas","iris","yuz"],["iris","kas","yuz","arbitrary"],["iris","kas","kas"]]){
+    status={...status,inceleme:{...echo,secenekler:options}};
+    await assert.rejects(api.requestPortraitProductionReview(choice,signal),/tam izleriyle eşleşmiyor/u);
+  }
+  status={...status,inceleme:echo};
+  await assert.rejects(api.requestPortraitProductionReview(choice,signal),/tam seçimi/u);
+  const legacy=await select();
+  status={...status,inceleme:{...echo,secenekler:[]}};
+  await assert.rejects(api.requestPortraitProductionReview(legacy,signal),/tam seçimi/u);
+  const empty=await select("jale","test-portre",{options:[]});
+  assert.equal((await api.requestPortraitProductionReview(empty,signal)).approval,"fixture-id");
+  status={durum:"kullanildi"};
+  assert.equal(await api.readPortraitProductionReview(review,signal),"kullanildi");
+  assert.deepEqual(calls.at(-1),{path:"/api/creative/local-portrait/durum",wire:{...choice.body,onay_kimligi:"fixture-id"}});
+});
+
+test("both production and read-only recovery require the identical explicit option list in the request and receipt",async t=>{
+  const {api,select}=await setup(t);
+  const choice=await select("jale","test-portre",{options:["kas","yuz"]});
+  const empty=await select("jale","test-portre",{options:[]});
+  const legacy=await select();
+  const names=[`karakter-${choice.actor}.blend`,`karakter-${choice.actor}.glb`];
+  const files=Object.fromEntries([...names,`mekan-${choice.room}.blend`,`mekan-${choice.room}.glb`,"manifest.json"]
+    .map(name=>[name,"1".repeat(64)]));
+  const makbuz={recipe:"portre-atolyesi-ten-mimik-v2",actor:choice.actor,job:choice.job,destination:"2".repeat(64),
+    story_sha256:choice.storySha,portrait_sha256:choice.portraitSha,preview_sha256:"3".repeat(64),
+    manifest_sha256:files["manifest.json"],files,portrait_files:names};
+  let current={...makbuz,options:choice.options};
+  let requested=[];
+  mockFetch(t,async(path,args)=>{
+    requested.push({path,wire:JSON.parse(args.body)});
+    return response({durum:"hazir",mesaj:"",makbuz:current});
+  });
+  const signal=new AbortController().signal;
+  const read=(selection=choice)=>api.readCompletedPortraitProduction(api.attachPortraitReview(selection,"fixture-id"),signal);
+  const write=(selection=choice)=>api.runApprovedPortraitProduction(api.attachPortraitReview(selection,"fixture-id"),signal);
+  for(const options of [[],["kas"],["yuz","kas"],["kas","kas"],null,["kas","yuz",false]]){
+    current={...makbuz,options};
+    await assert.rejects(read(),/onaylı seçimle eşleşmiyor/u);
+    await assert.rejects(write(),/onaylı seçimle eşleşmiyor/u);
+  }
+  current=makbuz;
+  await assert.rejects(read(),/beklenen biçimde değil/u);
+  await assert.rejects(write(empty),/beklenen biçimde değil/u);
+  assert.equal(Object.hasOwn(await read(legacy),"options"),false);
+  current={...makbuz,options:[]};
+  assert.deepEqual((await write(empty)).options,[]);
+  await assert.rejects(read(legacy),/beklenen biçimde değil/u);
+
+  requested=[];
+  current={...makbuz,options:["kas","yuz"]};
+  assert.deepEqual((await read()).options,["kas","yuz"]);
+  assert.deepEqual((await write()).options,["kas","yuz"]);
+  assert.deepEqual(requested,["makbuz","uret"].map(path=>({path:"/api/creative/local-portrait/"+path,
+    wire:{...choice.body,onay_kimligi:"fixture-id"}})));
 });

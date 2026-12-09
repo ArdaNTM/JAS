@@ -16,6 +16,20 @@ _ACTOR = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
 _DIGEST = re.compile(r"[a-f0-9]{64}")
 
 
+_OPTIONS = ("iris", "bakis", "kas", "goz-acikligi", "yuz")
+
+
+def _options(value: str | None) -> tuple[str, ...]:
+    if value is None:
+        return _OPTIONS  # preserve the old fixed native recipe
+    if not value:
+        return ()
+    result = tuple(value.split(","))
+    if result != tuple(key for key in _OPTIONS if key in result):
+        raise ValueError("Yerel yüz tarifi bilinmeyen veya tekrarlanan seçenek içeriyor.")
+    return result
+
+
 def _approved(path: Path, sha: str, limit: int) -> bytes:
     raw = read_bounded(path, limit)
     if _DIGEST.fullmatch(sha) is None or hashlib.sha256(raw).hexdigest() != sha:
@@ -25,7 +39,7 @@ def _approved(path: Path, sha: str, limit: int) -> bytes:
 
 def run(
     *, story: Path, story_sha: str, portrait: Path, portrait_sha: str,
-    actor: str, blender: Path, target: Path,
+    actor: str, blender: Path, target: Path, options: str | None = None,
 ) -> None:
     if _ACTOR.fullmatch(actor) is None or not blender.is_absolute() or target.exists():
         raise ValueError("Özgün karakter veya üretim konumu geçersiz.")
@@ -38,9 +52,12 @@ def run(
         raise ValueError("Üretim için tam bir adet onaylı özgün yüz planı gerekli.")
     # All arguments are fixed by the reviewed recipe; no shell, user script,
     # environment setting, external photo, general command or add-on is accepted.
-    bake(story, story_sha, target, str(blender), portrait_file=portrait,
-         portrait_sha=portrait_sha, iris_actors=(actor,), gaze_actors=(actor,),
-         brow_actors=(actor,), lid_actors=(actor,), face_actors=(actor,))
+    chosen = _options(options)
+    def selected(name):
+        return (actor,) if name in chosen else ()
+    bake(story, story_sha, target, str(blender), portrait_file=portrait, portrait_sha=portrait_sha,
+         iris_actors=selected("iris"), gaze_actors=selected("bakis"), brow_actors=selected("kas"),
+         lid_actors=selected("goz-acikligi"), face_actors=selected("yuz"))
     package, _ = read_package(target)
     if [row["id"] for row in package["characters"] if row["id"] == actor] != [actor]:
         raise ValueError("Doğrulanan pakette seçilen yüz bulunamadı.")
@@ -55,9 +72,11 @@ def main() -> int:
     parser.add_argument("--karakter", required=True)
     parser.add_argument("--blender", type=Path, required=True)
     parser.add_argument("--cikti", type=Path, required=True)
+    parser.add_argument("--secenekler", help="Yalnız kesin yerel incelemede seçilen yüz seçenekleri.")
     args = parser.parse_args()
     run(story=args.oyku, story_sha=args.oyku_izi, portrait=args.portre,
-        portrait_sha=args.portre_izi, actor=args.karakter, blender=args.blender, target=args.cikti)
+        portrait_sha=args.portre_izi, actor=args.karakter, blender=args.blender, target=args.cikti,
+        options=args.secenekler)
     return 0
 
 
