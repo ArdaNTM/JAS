@@ -1,15 +1,18 @@
 """Render only a proven AURA portrait's self-contained GLB with a clean Blender."""
 from __future__ import annotations
 
+import itertools
 import math
 from pathlib import Path
 import sys
 
 import bpy
+from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from story_portrait_review_sheets import VIEWS
+from story_portrait_review_sheets import VIEWS, encode
+from story_portrait_review_sheets_pair import camera_origin, lights_spec, Q, quantize, shared_crop
 from story_portrait_review_sheets_png import HEIGHT, WIDTH
 
 
@@ -84,17 +87,62 @@ def light_set(scene,target,heading,scale,form=False):
     lamp(scene,"Kenar",edge,target,16.*scale_energy,scale*.86,(.89,.94,1.))
 
 
-def render(glb:Path,actor:str,dest:Path):
+def load(glb:Path):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene=bpy.context.scene
     bpy.ops.import_scene.gltf(filepath=str(glb))
+    return scene
+
+
+def measure_pair_input(glb: Path,actor: str):
+    scene=load(glb)
+    face_center,face_size=face_bounds(scene,actor)
+    rig=next(node for node in scene.objects if node.type=="ARMATURE" and node.get("aura_story_id")==actor)
+    parts={"face","ear","concha","tragus","helix","hair","hair-lock","hairline"}
+    selected=[obj for obj in scene.objects
+              if obj.type=="MESH" and obj.get("aura_portrait_part") in parts
+              and any(modifier.type=="ARMATURE" and modifier.object==rig for modifier in obj.modifiers)]
+    stop(any(node.get("aura_portrait_part")=="hair" for node in selected) and
+         sum(node.get("aura_portrait_part")=="ear" for node in selected)==2,
+         "Ortak kadraj için bağlı saç ve iki kulak bulunmalı.")
+    points=[node.matrix_world@Vector(coord) for node in selected for coord in node.bound_box]
+    stop(all(math.isfinite(x) for pt in points for x in pt),"Ortak kadrajda portre sınırı sonlu değil.")
+    low=[min(point[i] for point in points) for i in range(3)]
+    high=[max(point[i] for point in points) for i in range(3)]
+    extent=[b-a for a,b in zip(low,high,strict=True)]
+    stop(all(face_size[i]*.99<=extent[i]<=face_size[i]*2.7 for i in range(3)) and
+         all(abs((a+b)/2-face_center[i])<.12 for i,(a,b) in enumerate(zip(low,high,strict=True))),
+         "Bağlı baş parçaları ortak portre ölçüsü içinde kalmalı.")
+    root=quantize(x for row in rig.matrix_world for x in row)
+    stop(all(abs(x)<=Q for x in root),"Portre iskeletinin yerel başlangıç matrisi geçersiz.")
+    return (low,high),root
+
+
+def actual_setup(identity: str,scene,camera,lamps,corners):
+    bpy.context.view_layer.update()
+    screen=[world_to_camera_view(scene,camera,Vector(corner)) for corner in corners]
+    stop(all(.05<=p.x<=.95 and .05<=p.y<=.95 and p.z>.04 for p in screen),
+         "İki başın ortak sınırlayıcısı güvenli görüntü alanının dışında.")
+    return {"kimlik":identity,"matris_q":quantize(x for row in camera.matrix_world for x in row),
+            "isiklar":[{"konum_um":quantize(node.matrix_world.translation),
+                        "guc_q":round(node.data.energy*Q),"boyut_um":round(node.data.size*Q)} for node in lamps]}
+
+
+def render(glb:Path,actor:str,dest:Path,*,common=None,corners=()):
+    scene=load(glb)
     target,extents=face_bounds(scene,actor)
-    # Centre the scalp and jaw in a square without scaling the source itself.
-    target.z+=.11*extents.z
-    scale=max(extents)
+    if common is not None:
+        source_target, source_scale=common
+        target=Vector([x/Q for x in source_target])
+        optics=source_scale/Q
+    else:
+        # Keep the existing single-edition crop.
+        target.z+=.11*extents.z
+        scale=max(extents)
+        optics=scale*1.64
     camera_data=bpy.data.cameras.new("Sabit portre kadrajı")
     camera_data.type="ORTHO"
-    camera_data.ortho_scale=scale*1.64
+    camera_data.ortho_scale=optics
     camera_data.clip_start=.03
     camera_data.clip_end=8.
     camera=bpy.data.objects.new("Sabit portre kadrajı",camera_data)
@@ -125,16 +173,52 @@ def render(glb:Path,actor:str,dest:Path):
     scene.render.resolution_percentage=100
     scene.render.use_file_extension=True
 
+    measured=[]
     for identity,filename,_,degrees in VIEWS:
         h=math.radians(degrees)
-        camera.location=target+scale*Vector((math.sin(h)*3.,-math.cos(h)*3.,.13))
-        aim(camera,target)
-        light_set(scene,target,h,scale,identity=="on-bicim")
+        form=identity=="on-bicim"
+        if common is None:
+            camera.location=target+scale*Vector((math.sin(h)*3.,-math.cos(h)*3.,.13))
+            aim(camera,target)
+            light_set(scene,target,h,scale,form)
+        else:
+            camera.location=camera_origin(target,optics,degrees)
+            aim(camera,target)
+            for obj in [obj for obj in scene.objects if obj.type=="LIGHT"]:
+                bpy.data.objects.remove(obj,do_unlink=True)
+            rig=[lamp(scene,name,Vector(pos),target,power,size,color)
+                 for name,(pos,power,size,color) in zip(("Ana ışık","Dolgu","Kenar"),
+                      lights_spec(target,optics,degrees,form),strict=True)]
+            measured.append(actual_setup(identity,scene,camera,rig,corners))
         scene.render.filepath=str(dest/filename)
         bpy.ops.render.render(write_still=True)
-    print("AURA_PORTRE_KARELERI_OK",flush=True)
+    if common is None:
+        print("AURA_PORTRE_KARELERI_OK",flush=True)
+        return None
+    return {"hedef_um":quantize(target),"olcek_um":round(camera_data.ortho_scale*Q),"kameralar":measured}
+
+
+def render_pair(before: Path,after: Path,actor: str,first: Path,last: Path,measurement: Path):
+    beginning,rig_left=measure_pair_input(before,actor)
+    ending,rig_right=measure_pair_input(after,actor)
+    # Spatially offset or rotated editions require new source alignment, not
+    # a silent alignment that could conceal an authored shape change.
+    stop(all(abs(a-b)<=250 for a,b in zip(rig_left,rig_right,strict=True)),
+         "İki portre aynı yerel iskelet duruşuna bağlı değil; hizalama değiştirilmedi.")
+    shared=shared_crop([beginning,ending])
+    corners=[*itertools.product(*zip(*beginning,strict=True)),*itertools.product(*zip(*ending,strict=True))]
+    measured={"once":render(before,actor,first,common=shared,corners=corners),
+              "sonra":render(after,actor,last,common=shared,corners=corners)}
+    with measurement.open("xb") as file:
+        file.write(encode(measured))
+    print("AURA_PORTRE_CIFTI_OK",flush=True)
 
 
 if __name__=="__main__":
-    glb,actor,dest=sys.argv[sys.argv.index("--")+1:]
-    render(Path(glb),actor,Path(dest))
+    args=sys.argv[sys.argv.index("--")+1:]
+    if args[0]=="--cift":
+        _,before,after,actor,first,last,evidence=args
+        render_pair(Path(before),Path(after),actor,Path(first),Path(last),Path(evidence))
+    else:
+        glb,actor,dest=args
+        render(Path(glb),actor,Path(dest))

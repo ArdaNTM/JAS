@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T03:51:23.118896+00:00",
-  "git_commit": "a26dcb53e50095a9b30ec7028158cf627eab62aa",
+  "generated_at": "2026-12-09T04:17:46.974274+00:00",
+  "git_commit": "f32cc276c7afcb1572a1f2fe2a43d9ea678c3e1a",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:3f587fc24d709c055376baea5da4d7fb123f51dcb338a9af84b8b7e44605e273",
-  "file_count": 1020,
+  "release_digest": "sha256:c369218b58c2b8ac5a9873d9ccfe40cb737dd2e1d2df9c2153158af5bcca36be",
+  "file_count": 1021,
   "files": [
     {
       "path": ".gitattributes",
@@ -834,11 +834,11 @@
     },
     {
       "path": "aura-ui/src/components/localStoryPortraitSheetReview.css",
-      "sha256": "710173f5e27c7c50c7838ed899c0feee86639f61d6e4359ed403259479799b6e"
+      "sha256": "45ea718be113db34366a9411741b0de77de60e97bcf7d9b2a15ee58480bdbbbe"
     },
     {
       "path": "aura-ui/src/components/LocalStoryPortraitSheetReview.tsx",
-      "sha256": "17305398a96adff1546c81b3448cd613ed1a25c1954c81c746caef162e247449"
+      "sha256": "2efafcd7465869ff0c88c8bdcce5e4b748953beba62a251ae84b633424a870cd"
     },
     {
       "path": "aura-ui/src/components/LocalStoryProjectDelivery.tsx",
@@ -1566,7 +1566,7 @@
     },
     {
       "path": "aura-ui/src/spatial/storyPortraitReviewSheets.ts",
-      "sha256": "ccb808c04a531943e29251b9b05e76d4dfaa6a4f62063802e1d61144e600273f"
+      "sha256": "a3c248775fa2ff388b46c79f240ef9a0591735999c7e3212bfba7abafa9ca86f"
     },
     {
       "path": "aura-ui/src/spatial/storyProjectPackages.ts",
@@ -1914,7 +1914,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "17bddee9475a17fd41449c53b44a5c16d1b6c9d75e3d6b43c9cf211c334e06d4"
+      "sha256": "dfe411549c924bcdd1b33fd30c453486795560596715cdac085c4e6b2033a76c"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2186,11 +2186,15 @@
     },
     {
       "path": "core/scripts/story_portrait_review_sheets.py",
-      "sha256": "0ca4c8e82fc5866c3227bb81ad5bbbf2138d21bc8a353c97474b32616e1c07f9"
+      "sha256": "6cf8d536ea549d2f0708cbb9f7e80de9f4080d112a56b0b04a98f225d9dfedad"
     },
     {
       "path": "core/scripts/story_portrait_review_sheets_blender.py",
-      "sha256": "fb060824ee6b802e9b1f09b4ff558334a3ba0ef6fd705df7d5482c0712d5f035"
+      "sha256": "7356dc9fca31812ea8d06be78b2e7a7d4942ff54b1fc46a7f36d67bcbf931e41"
+    },
+    {
+      "path": "core/scripts/story_portrait_review_sheets_pair.py",
+      "sha256": "7f294f180f24262f2bde9a9d2f9b0b23f34113f345d75f230731a20860745138"
     },
     {
       "path": "core/scripts/story_portrait_review_sheets_png.py",
