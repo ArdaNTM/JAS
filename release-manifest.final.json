@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T03:43:00.982465+00:00",
-  "git_commit": "a26dcb53e50095a9b30ec7028158cf627eab62aa",
+  "generated_at": "2026-12-09T03:51:22.554136+00:00",
+  "git_commit": "b4b8854f91662179eb2ebafd134b51ccec2ff83f",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:f840faf71ba99fffd9067069e1d89c0fe28ec24a260351485332029d3846ba07",
+  "release_digest": "sha256:741e6f804caab47c6f5ff965c1f0269d069189d38274177f4f602644ece29a9c",
   "file_count": 1011,
   "files": [
     {
@@ -2178,7 +2178,7 @@
     },
     {
       "path": "core/scripts/story_project_connector_godot/review.gd",
-      "sha256": "3da59bda9828ab06322edb36423b2fa430e10913156b46bfe0728d566d11f935"
+      "sha256": "5506810628f9aaf36243a180caa47925e3d6f0c40dd54eb1486117d337da7e59"
     },
     {
       "path": "core/scripts/story_project_connector_godot/review.tscn",

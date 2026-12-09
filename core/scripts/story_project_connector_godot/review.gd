@@ -139,15 +139,16 @@ func supported_floor(root: Node3D,origin: Vector3) -> bool:
     # Validate against actual known template floor geometry in this immutable
     # slice, not its title. This is footprint support, not cached navigation.
     for node in all_nodes(root):
-        if not node is MeshInstance3D or not node.mesh or not str(node.name) in [
+        var floor_mesh := node as MeshInstance3D
+        if not is_instance_valid(floor_mesh) or not floor_mesh.mesh or not str(floor_mesh.name) in [
             "Peron döşemesi","Atölye döşemesi","Çatı döşemesi"]:continue
-        var tf:Transform3D=node.transform
-        var parent:=node.get_parent() as Node3D
+        var tf:Transform3D=floor_mesh.transform
+        var parent:=floor_mesh.get_parent() as Node3D
         while is_instance_valid(parent):
             tf=parent.transform*tf
             if parent==root:break
             parent=parent.get_parent() as Node3D
-        var area:=tf*node.get_aabb()
+        var area: AABB=tf*floor_mesh.get_aabb()
         if (area.size.x>=4. and area.size.z>=3. and area.size.y<=.25
             and origin.x>=area.position.x+.15 and origin.x<=area.end.x-.15
             and origin.z>=area.position.z+.15 and origin.z<=area.end.z-.15
