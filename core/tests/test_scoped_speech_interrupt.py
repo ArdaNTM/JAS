@@ -29,12 +29,18 @@ class LocalVoice:
         self.blocked: dict[str, asyncio.Event] = {}
         self.retired: asyncio.Queue[str] = asyncio.Queue()
         self.release_reap: dict[str, asyncio.Event] = {}
+        self.finish_on_retire: set[str] = set()
 
     async def synthesize(self, text: str, *, session_id: str):
         self.started.put_nowait(text)
         if text in self.blocked:
             try:
                 await self.blocked[text].wait()
+            except asyncio.CancelledError:
+                if text not in self.finish_on_retire:
+                    raise
+                # Emulate a provider returning a completed buffer as its
+                # pending cancellation is observed at the transport edge.
             finally:
                 self.retired.put_nowait(text)
                 if text in self.release_reap:
@@ -414,5 +420,42 @@ def test_tcp_retirement_timeout_and_session_restart_keep_the_same_fence(monkeypa
             assert await asyncio.wait_for(voice.started.get(), 1) == "Dönen yanıt"
             assert events[-1].payload["session_id"] == new_session["session_id"]
             assert events[-1].payload["speech_request_id"] == fresh
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("supersede", ["scoped_cut", "new_reply"])
+def test_tcp_late_retired_provider_value_never_acknowledges_absent_waveform(monkeypatch, supersede):
+    async def scenario():
+        async with composed(monkeypatch) as (client, manager, voice, events, session):
+            old, fresh = str(uuid4()), str(uuid4())
+            old_text, fresh_text = "Kesilen eski yanıt", "Geçerli yeni yanıt"
+            voice.blocked[old_text] = asyncio.Event()
+            reap = voice.release_reap[old_text] = asyncio.Event()
+            voice.finish_on_retire.add(old_text)
+            first = asyncio.create_task(speak(client, session, old, old_text))
+            assert await asyncio.wait_for(voice.started.get(), 1) == old_text
+            if supersede == "scoped_cut":
+                running = asyncio.create_task(cut(client, session, old))
+            else:
+                running = asyncio.create_task(speak(client, session, fresh, fresh_text))
+            try:
+                assert await asyncio.wait_for(voice.retired.get(), 1) == old_text
+                assert not first.done() and voice.started.empty()
+                reap.set()
+                displaced = await first
+                assert displaced.status_code == 409
+                assert "speech_request_id" not in displaced.json()
+                replacement = await running
+                if supersede == "scoped_cut":
+                    assert replacement.status_code == 200 and replacement.json()["applied"] is True
+                    replacement = await speak(client, session, fresh, fresh_text)
+                assert replacement.status_code == 200 and replacement.json()["speech_request_id"] == fresh
+                assert await asyncio.wait_for(voice.started.get(), 1) == fresh_text
+                assert [e.payload["speech_request_id"] for e in events if e.event_type == "SpeechAudioReady"] == [fresh]
+                assert manager.latency_snapshot()["tts_first_audio"]["count"] == 1
+            finally:
+                reap.set()
+                await asyncio.gather(first, running, return_exceptions=True)
 
     asyncio.run(scenario())

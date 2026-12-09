@@ -498,9 +498,16 @@ def test_exact_selector_preserves_short_final_and_defers_ambiguous_open_stream_p
         assert select("Uzman Dr. ") == ""
         assert select("Rakam 1. ") == ""
         assert select("**Başlık. ") == ""
+        assert select("**Yanıt hazır.** ") == ""
         assert select("Yanıt hazır. Sonraki satır") == "Yanıt hazır."
         assert select("✅ Evet. 😊", done=True) == "Evet."
         assert select("```gizli\nEvet.", done=True) == ""
+    with exact_browser_selector(native_live_brief=True, acoustic_strong=True) as acoustic:
+        assert acoustic("**Yanıt hazır.** ") == "Yanıt hazır."
+        assert acoustic("**Evet.** ") == "Evet."
+        assert acoustic("**Evet.**") == ""
+        assert acoustic("**Yanıt hazır. İkinci cümle.** ") == ""
+        assert acoustic("**Bir https://ornek.test adresi.** ") == ""
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Exact browser speech selector requires local Node")

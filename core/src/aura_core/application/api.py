@@ -2115,8 +2115,13 @@ def create_api(
                         async with asyncio.timeout_at(turn.admission_deadline):
                             warmup = getattr(app.state, "live_voice_warmup", None)
                             if warmup is not None:
-                                await warmup.cancel()
+                                warmup.cancel_nowait()
                             release_slot = await take_slot(voice=True)
+                            if warmup is not None:
+                                # Queueing may overlap bounded retirement but
+                                # catalog and inference follow its fence, even
+                                # if a prior turn left the admission queue.
+                                await warmup.wait_for_retiring()
                             if voice_model_profile is not None:
                                 if not voice_model_profile.configured:
                                     raise LiveVoiceTurnError(TurnOutcome.MODEL_UNVERIFIED)

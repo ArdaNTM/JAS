@@ -69,8 +69,13 @@ for (const [width, height, absence, touch] of [[1280, 800, "throw", false], [390
     const exampleFace = frame.locator(".sovereign-emblem");
     const seal = target => target.locator(".crest-seal > path").evaluateAll(paths =>
       paths.filter(path => getComputedStyle(path).display !== "none").map(path => path.getAttribute("class")));
+    const aperture = target => target.locator("[data-aperture]").evaluateAll(nodes =>
+      nodes.filter(node=>getComputedStyle(node).display!=="none").map(node=>node.dataset.aperture));
     async function exampleSeal(mark) {
       assert.deepEqual(await seal(exampleFace),["crest-seal-" + mark]);
+      const voiceGate = { wake:"wake",listen:"listening",speak:"speaking" }[mark];
+      assert.deepEqual(await aperture(exampleFace),voiceGate ? [voiceGate] : []);
+      assert.deepEqual(await aperture(liveFace),[],"the preview never opens an inactive live aperture");
       assert.deepEqual(await seal(liveFace),["crest-seal-rest"],"example state never leaks into the live emblem");
       assert.equal(await exampleFace.getAttribute("aria-hidden"),"true");
       assert.equal(await exampleFace.locator(".crest-track").evaluate(node => getComputedStyle(node).animationName),"none");
@@ -97,10 +102,16 @@ for (const [width, height, absence, touch] of [[1280, 800, "throw", false], [390
     const before = await fixture();
     await frame.evaluate(node => {
       window.demoRaster.states = [node.dataset.presence];
+      window.demoRaster.apertures = {};
       window.demoRaster.delayOnce = window.innerWidth > 900;
       new MutationObserver(() => {
         const fixture = window.demoRaster;
         fixture.states.push(node.dataset.presence);
+        if (node.dataset.presence==="listening" || node.dataset.presence==="speaking") {
+          const line=node.querySelector('[data-aperture="' + node.dataset.presence + '"] .crest-aperture-line');
+          const animation=getComputedStyle(line);
+          fixture.apertures[node.dataset.presence]=[animation.animationName,animation.animationDuration,animation.animationIterationCount];
+        }
         if (fixture.delayOnce && node.dataset.presence === "wake") {
           fixture.delayOnce = false;
           // Real event-loop stall crossing both the wake and listening
@@ -123,11 +134,20 @@ for (const [width, height, absence, touch] of [[1280, 800, "throw", false], [390
     const after = await fixture();
     if (width > 900) assert.equal(after.stalled, true);
     assert.deepEqual([...new Set(after.states)], ["wake", "idle", "listening", "processing", "speaking"]);
+    for (const stage of ["listening","speaking"]) {
+      assert.deepEqual(after.apertures[stage],["crest-aperture-entry","0.24s","1"]);
+    }
     assert.equal(after.acquisition, before.acquisition, "finite vector sequence does not retry each frame");
     assert.equal(after.paints, 0);
     assert.equal(await core.getAttribute("data-presence"), "idle");
     assert.equal(await mode.getAttribute("data-contrast-signal"), "speaking");
     await exampleSeal("speak");
+    const speakingLine = exampleFace.locator('[data-aperture="speaking"] .crest-aperture-line');
+    assert.equal(await speakingLine.evaluate(el=>getComputedStyle(el).animationName),"none",
+      "completed preview holds one real vector pose instead of looping");
+    if (process.env.AURA_CREST_SCREENSHOT_DIR) {
+      await page.screenshot({path: process.env.AURA_CREST_SCREENSHOT_DIR + `/crest-${width}-voice-aperture-hold.png`});
+    }
 
     // Hide during a second explicitly started playback, not after its end.
     await page.evaluate(() => { window.demoRaster.pauseOnWake = true; });
@@ -181,6 +201,9 @@ for (const [width, height, absence, touch] of [[1280, 800, "throw", false], [390
     assert.equal(await canvas.evaluate(node => getComputedStyle(node).visibility), "hidden");
     assert.equal(await play.getAttribute("aria-disabled"), "true");
     await exampleSeal(hidden.frozenMode);
+    const staticGate=exampleFace.locator('[data-aperture="wake"] .crest-aperture-line');
+    assert.equal(await staticGate.evaluate(line=>getComputedStyle(line).animationName),"none");
+    assert.equal(await staticGate.evaluate(line=>getComputedStyle(line).stroke),"rgb(0, 0, 0)");
     assert.equal(await page.locator("#aura-text-panel").isVisible(), false);
     assert.deepEqual(violations, []);
     console.log(`PASS ${width}×${height}: live page survives ${absence} preview, finite SVG steps, hidden restore and same-size batch recover actual pixels`);

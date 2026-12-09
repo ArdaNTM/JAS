@@ -1,4 +1,4 @@
 export function normalizeSpeechText(raw: string): string;
 export function speechChunks(raw: string, max?: number): string[];
-export function firstStreamSpeech(raw: string, allowBriefAnswer?: boolean): { text: string; consumed: number } | null;
+export function firstStreamSpeech(raw: string, allowBriefAnswer?: boolean, allowAcousticStrong?: boolean): { text: string; consumed: number } | null;
 export function finishVoiceAtLimit(raw: string, alreadyReserved?: number): { completePrefix: string; segments: string[] };

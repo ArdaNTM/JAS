@@ -84,6 +84,23 @@ class StubProvider:
                     return
                 yield self.line(done=True)
                 await asyncio.Event().wait()
+            elif mode == "Sürekli düşünce":
+                yield self.line("<think>")
+                while True:
+                    yield self.line("gizli örnek.")
+                    await asyncio.sleep(.035)
+            elif mode in ("Ayrık düşünce", "Bitmeyen düşünce", "Yalnız düşünce"):
+                for part in ("<th", "ink>gizli örnek.", "<THINK>ikinci örnek</t", "hink>"):
+                    yield self.line(part, thinking="ayrı gizli örnek")
+                if mode != "Bitmeyen düşünce":
+                    for part in ("</th", "ink>"):
+                        yield self.line(part)
+                if mode == "Ayrık düşünce":
+                    await self.release.wait()
+                    yield self.line("Evet. Hazırım.")
+                    await asyncio.Event().wait()
+                yield self.line(done=True)
+                return
             elif mode == "Boş bitti":
                 yield self.line(" ")
                 yield self.line(done=True)
@@ -237,6 +254,56 @@ def test_client_disconnect_releases_waiting_or_active_without_history_or_audio(m
 
     asyncio.run(verify())
 
+
+
+
+def test_live_thought_projection_handles_every_split_and_preserves_nonmarkers():
+    from aura_core.runtime.adapter import _LiveVoiceAnswer
+
+    transcript = 'Türkçe <think>örnek <THINK>ikinci örnek</tHInK></think>cevap. <thinker> Şu da doğru: 2 < 3.'
+    expected = 'Türkçe cevap. <thinker> Şu da doğru: 2 < 3.'
+    for split in range(len(transcript) + 1):
+        answer = _LiveVoiceAnswer()
+        parts = (answer.receive(transcript[:split]), answer.receive(transcript[split:]), answer.complete())
+        assert "".join(parts) == expected
+    answer = _LiveVoiceAnswer()
+    assert "".join(answer.receive(part) for part in transcript) + answer.complete() == expected
+    assert answer.receive("sonra <think>") == "sonra "
+    assert answer.receive("gizli" * 1000 + "</thi") == ""
+    assert answer._pending == "</thi"
+    assert answer.receive("nk>artık görünür.") == "artık görünür."
+
+def test_live_thought_tags_never_become_the_first_speakable_delta(monkeypatch):
+    monkeypatch.setenv("AURA_CHAT_MEMORY_ENABLED", "0")
+
+    async def verify():
+        provider = StubProvider()
+        async with AsyncExitStack() as stack:
+            client = await fixture(stack, provider, limits=replace(DEFAULT, first_text_seconds=1))
+            for mode in ("Bitmeyen düşünce", "Yalnız düşünce"):
+                failed = await turn(client, mode)
+                assert [line["error"] for line in failed] == ["invalid_model_stream"]
+                assert await asyncio.wait_for(provider.closed.get(), 1) == mode
+            stalled = await turn(client, "Sürekli düşünce")
+            assert stalled == [{"error": "live_voice_first_text_timeout"}]
+            assert await asyncio.wait_for(provider.closed.get(), 1) == "Sürekli düşünce"
+            outcome = await wait_stats(client, lambda sample: not sample["active"])
+            assert outcome["provider_to_visible_text"]["samples"] == 0
+
+            async with client.stream("POST", STREAM, headers=HEADERS,
+                                     json=request_body("Ayrık düşünce")) as response:
+                # The adapter must not wait for done or source EOF once a
+                # meaningful sentence is available after a split closing tag.
+                provider.release.set()
+                async with asyncio.timeout(1):
+                    assert json.loads(await anext(response.aiter_lines())) == {"delta": "Evet. Hazırım."}
+            assert await asyncio.wait_for(provider.closed.get(), 1) == "Ayrık düşünce"
+            outcome = await wait_stats(client, lambda sample: not sample["active"])
+            assert outcome["provider_to_visible_text"]["samples"] == 1
+            assert outcome["outcomes"]["disconnected"] == 1
+            assert "gizli" not in json.dumps(outcome)
+
+    asyncio.run(verify())
 
 def test_health_requires_local_owner_and_read_does_not_initialize_runtime(monkeypatch):
     monkeypatch.setenv("AURA_LIVE_VOICE_PREWARM", "0")

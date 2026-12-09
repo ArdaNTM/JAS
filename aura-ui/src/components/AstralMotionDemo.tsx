@@ -58,10 +58,10 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
       if (!width) return false;
       const { mode } = astralMotionDemoSteps[stepIndex];
       const clock = astralWorkMotion(profile, mode, elapsed).clock;
-      drawAstralDial(context, { width, mode, elapsed:clock, stationary:still, energy:0, spectrum:null, shape });
+      drawAstralDial(context, { width, mode, elapsed:clock, stationary:still, energy:0, spectrum:null, shape, appearance });
       return true;
     });
-  }, [profile,shape]);
+  }, [profile,shape,appearance]);
 
   const repaint = useRef(paint);
   repaint.current = paint;
@@ -132,9 +132,13 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
   }, [profile, blockAutoplay, cancel, stop]);
 
   function stepBy(direction: -1 | 1) {
+    const next = limitStep(index + direction);
+    // Keep an unavailable boundary focusable but truly inert. In particular
+    // Enter or a touch on "Önceki" may not cancel an active first step.
+    if (next === index) return;
     stop();
     setComplete(false);
-    setIndex(value => limitStep(value + direction));
+    setIndex(next);
   }
 
   function play() {
@@ -178,7 +182,8 @@ export default function AstralMotionDemo({ profile, appearance, shape, blockAuto
   }
 
   return <section className="crest-motion-demo" aria-label="Örnek amblem hareketi">
-    <div className="crest-motion-demo-frame" data-appearance={appearance} data-presence={step.mode}>
+    <div className="crest-motion-demo-frame" data-appearance={appearance} data-presence={step.mode}
+      data-demo-material={previewing && !blockAutoplay && profile !== "still" ? profile : undefined}>
       <canvas ref={drawing} width={1} height={1} aria-hidden="true" />
       <AstralContrastDial shape={shape} mode={step.mode} />
       <SovereignEmblem shape={shape} sample={step.mode} />
