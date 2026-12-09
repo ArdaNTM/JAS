@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 from pathlib import Path
 import sys
@@ -17,6 +18,36 @@ from story_portrait_roster_plan import compile_draft, encode, sha, write_draft
 from test_story_portrait_roster_review import sources, ROLES
 
 
+def large_packages(root):
+    """Two genuine native portable drafts, not 30 simulated Blender calls."""
+    original, portraits, _ = sources()
+    model, plans = json.loads(original), json.loads(portraits)
+    jobs = set()
+    for package, size, base in (("ilk-halka", 25, 0), ("son-halka", 5, 25)):
+        cast = []
+        chosen = []
+        for off in range(size):
+            rank = base + off + 1
+            template = model["characters"][off % len(model["characters"])]
+            person = {**template, "id": f"oyuncu-{rank:02d}", "name": f"Öykü Oyuncusu {rank:02d}",
+                      "location": model["locations"][off % len(model["locations"])]["id"],
+                      "goal": f"{rank:02d}. bağımsız öykü düğümünü doğru yerde çöz."}
+            cast.append(person)
+            chosen.append({"karakter": person["id"], "cikti_adi": f"proje-portre-{rank:02d}",
+                           "secenekler": ["iris", "kas"] if rank == 1 else ["bakis"] if rank == 30 else []})
+        story = encode({**model, "title": f"Son Seferin Işığı · Cilt {base + 1}", "characters": cast})
+        authored = encode({"surum": 2, "portreler": [
+            {**plans["portreler"][off % len(plans["portreler"])], "karakter": person["id"]}
+            for off, person in enumerate(cast)
+        ]})
+        selection = encode({"surum": 1, "oyku_sha256": sha(story), "portreler_sha256": sha(authored), "isler": chosen})
+        draft = compile_draft(story, authored, selection, sha(selection))
+        write_draft(draft, root / package)
+        (root / f"{package}-secim.json").write_bytes(selection)
+        (root / f"{package}-portreler.json").write_bytes(authored)
+        jobs.update(item["cikti_adi"] for item in draft.rows().values())
+    return jobs
+
 async def run():
     token = os.environ["AURA_API_BEARER_TOKEN"]
     assert token.startswith("synthetic-browser-") and len(token) >= 32
@@ -26,12 +57,15 @@ async def run():
     workspace, app, store = _http_system(root, decision=AuthorizationDecision.REQUIRE_APPROVAL, binary=blender)
     app.state.http_bearer_token = token
     app.state.kernel.state = "running"
-    source, authored, work = sources(ROLES[:2])
-    (root / "original-portreler.json").write_bytes(authored)
-    raw = encode(work)
-    draft = compile_draft(source, authored, raw, sha(raw))
-    write_draft(draft, root / "draft")
-    fixture_jobs = {item["cikti_adi"] for item in draft.rows().values()}
+    if os.environ.get("AURA_PORTRE_PROJECT_FIXTURE") == "1":
+        fixture_jobs = large_packages(root)
+    else:
+        source, authored, work = sources(ROLES[:2])
+        (root / "original-portreler.json").write_bytes(authored)
+        raw = encode(work)
+        draft = compile_draft(source, authored, raw, sha(raw))
+        write_draft(draft, root / "draft")
+        fixture_jobs = {item["cikti_adi"] for item in draft.rows().values()}
     spawns = []
 
     def observe(event, args):
