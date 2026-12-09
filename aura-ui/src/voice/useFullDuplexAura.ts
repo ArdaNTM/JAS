@@ -120,7 +120,7 @@ export function useFullDuplexAura(
   const speechRequests = useRef(createSpeechRequestTracker());
   const locallyAppliedInterrupts = useRef(createSpeechRequestTracker());
   const delivery = useRef(createReplyAudioDelivery());
-  const speechSchedules = useRef(new Map<string, { announce: (evidence: FirstReplyScheduleEvidence) => void; acousticReplyScope?: string }>());
+  const speechSchedules = useRef(new Map<string, { announce: (evidence: FirstReplyScheduleEvidence) => void; acousticReplyScope?: string; firstAcousticClip?: boolean }>());
   const scopedCutSession = useRef<string | null>(null);
   const latestSpeechRequest = useRef<string | null>(null);
   const playingSpeechRequest = useRef<string | null>(null);
@@ -251,6 +251,7 @@ export function useFullDuplexAura(
           signalScheduled?.();
         },
         acousticReplyScope: earlyAdvance ? acousticReplyScope : undefined,
+        firstAcousticClip: earlyAdvance && Boolean(onScheduled && acousticReplyScope),
       });
     }
     function revoke() {
@@ -451,6 +452,7 @@ export function useFullDuplexAura(
           measurement?.announce({
             eventAt: receivedAt,
             signalOffsetMs: timing?.estimatedSignalOffsetMs,
+            skippedLeadInMs: timing?.skippedLeadInMs,
             plannedLeadMs: timing?.acousticClock?.handoffRelativeToPlanMs === undefined
               ? timing?.acousticClock?.plannedLeadMs : undefined,
           });
@@ -471,6 +473,7 @@ export function useFullDuplexAura(
           },
           inspectLocalPcm: acousticCapture.current,
           acousticReplyScope: measurement?.acousticReplyScope,
+          firstAcousticClip: measurement?.firstAcousticClip,
           prefetchNextReply: acousticCapture.current || conversationRef.current }).then(() => {
           release();
           if (!isCurrent()) return;

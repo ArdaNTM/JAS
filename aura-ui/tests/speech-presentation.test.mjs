@@ -94,3 +94,32 @@ test("acoustic closed first sentence accepts blank paragraphs but not indented c
     assert.equal(firstStreamSpeech(raw, true, true), null, raw);
   }
 });
+
+test("committed acoustic reply can synthesize one safe initial sentence without changing its speech content", async () => {
+  const { completedAcousticSpeech, firstStreamSpeech } = await import("../src/voice/replySpeechSelection.mjs");
+  const first = "Memnuniyetle yardımcı olurum.";
+  const rest = "İkinci açıklamayı da birlikte gözden geçirebiliriz.";
+  const content = `*${first}* ${rest}`;
+  assert.equal(firstStreamSpeech(content + " ", true, true), null, "inline formatting still waits for commitment");
+  assert.deepEqual(completedAcousticSpeech(content), [first, rest]);
+  assert.deepEqual(speechChunks(content, 420), [`${first} ${rest}`]);
+  assert.deepEqual(completedAcousticSpeech(`_Bitmeden durmayalım._ ${rest}`), ["Bitmeden durmayalım.", rest]);
+  assert.deepEqual(completedAcousticSpeech(`Dr. Ayşe hazır. ${rest}`), ["Dr. Ayşe hazır.", rest]);
+  for (const raw of [
+    `# Yalnızca başlık\n${rest}`,
+    `- Yalnızca liste\n${rest}`,
+    `    *${first}* ${rest}`,
+    `"${first}" diye söylendi. ${rest}`,
+    `"${first} ${rest}"`,
+    `(${first} ${rest})`,
+    `[Yalnızca bağlantıya bak.](https://ornek.test) ${rest}`,
+    `***${first}*** ${rest}`,
+    `Evet...${rest}`,
+    first,
+  ]) assert.deepEqual(completedAcousticSpeech(raw), speechChunks(raw, 420), raw);
+  const long = `*${first}* ${rest.repeat(16)}`;
+  const prepared = completedAcousticSpeech(long);
+  assert.equal(prepared[0], first);
+  assert.equal(prepared.join(" ").replace(/\s/g, ""), normalizeSpeechText(long).replace(/\s/g, ""));
+  assert.ok(prepared.every(part => part.length <= 420));
+});

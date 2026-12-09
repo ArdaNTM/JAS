@@ -1,6 +1,7 @@
 import { useId } from "react";
 import SovereignEmblem from "./SovereignEmblem";
 import AstralSignalMark from "./AstralSignalMark";
+import AstralWorkshopSample from "./AstralWorkshopSample";
 import { astralSignals, type AstralSignalMode } from "./astralSignals";
 import { crestShapes, crestShapeLabel, type CrestShape } from "./astralCrestDesign";
 import { astralAppearanceName, type AstralAppearanceId } from "./astralAppearance";
@@ -29,12 +30,7 @@ export default function AstralCrestReview({applied,draft,onShape,comparison,onCo
       </label>)}
     </fieldset>
     <div className="crest-review-controls">
-      <label>Örnek durum
-        <select value={sample} onChange={event=>{
-          const mode=Object.keys(astralSignals).find(key=>key===event.currentTarget.value) as AstralSignalMode|undefined;
-          if (mode) onComparison({ ...comparison, sample:mode });
-        }}>{Object.entries(astralSignals).map(([key,signal])=><option key={key} value={key}>{signal.label}</option>)}</select>
-      </label>
+      <AstralWorkshopSample value={sample} onChange={sample=>onComparison({...comparison,sample})} />
       <button type="button" className="astral-pill" aria-pressed={compact} onClick={()=>onComparison({ ...comparison, compact:!compact })}>Küçük önizleme</button>
     </div>
     <div className="crest-review-pair" data-compact={compact}>

@@ -25,10 +25,13 @@ export function acousticTimingReceipt(reply: ConversationReplyTiming | null) {
   const pcmRoundTrip = capture.finalPcmSentToTranscriptMs;
   const signalOffset = first.signalOffsetMs;
   const plannedLead = first.plannedLeadMs;
+  const skippedLead = first.skippedLeadInMs;
   if ((worklet !== undefined && (!finiteMs(worklet) || worklet > 5_000))
     || ((frameQueue !== undefined || pcmRoundTrip !== undefined)
         && (!finiteMs(frameQueue) || !finiteMs(pcmRoundTrip) || !close(frameQueue + pcmRoundTrip, capture.finalFrameToTranscriptMs)))
     || (signalOffset !== undefined && (!finiteMs(signalOffset) || signalOffset > 8_000))
+    || (skippedLead !== undefined && (!finiteMs(skippedLead) || skippedLead < 50 || skippedLead > 1_000
+      || !finiteMs(signalOffset) || signalOffset - skippedLead < 39))
     || (plannedLead !== undefined && (!finiteMs(plannedLead) || plannedLead <= 0 || plannedLead > 16))
     || !close(capture.quietTailMs + (worklet ?? 0) + capture.finalFrameToTranscriptMs
       + capture.transcriptToBrowserScheduleMs, capture.estimatedTailToScheduleMs)
@@ -55,6 +58,7 @@ export function acousticTimingReceipt(reply: ConversationReplyTiming | null) {
       taninan_metinden_oynatma_kabulune: rounded(capture.transcriptToBrowserScheduleMs),
       son_sesli_bloktan_oynatma_kabulune_tahmin: rounded(capture.estimatedTailToScheduleMs),
       ...(signalOffset === undefined ? {} : { ilk_dosyada_belirgin_sinyalin_konumu: rounded(signalOffset) }),
+      ...(skippedLead === undefined ? {} : { ilk_dosyada_atlanan_kesin_sessizlik: rounded(skippedLead) }),
       ...(plannedLead === undefined ? {} : { ses_saatinde_planlanan_baslangica_kalan: rounded(plannedLead) }),
     },
     ayri_olcum: {

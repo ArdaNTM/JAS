@@ -22,8 +22,11 @@ const wait = async (probe, label) => {
 async function verify(negotiated, mode="interrupt") {
   const testAudioDelivery = mode === "delivery";
   const testSignal = mode === "pcm-signal";
+  const testExactLead = mode === "lead-in" || mode === "lead-in-quiet";
+  const testQuietPrefix = mode === "lead-in-quiet";
   const testClock = mode.startsWith("clock-");
   const actualClockHandoff = testClock && mode !== "clock-legacy";
+  const testTrimmedBoundary = mode === "clock-trimmed-boundary" || mode === "clock-trim-cut";
   const testRejectQueued = mode === "ack-before-schedule";
   const testHandoff = mode === "ack-handoff" || testRejectQueued;
   const firstAckRelease = Promise.withResolvers();
@@ -73,8 +76,9 @@ async function verify(negotiated, mode="interrupt") {
       base = new URL(`http://127.0.0.1:${proxy.address().port}/`);
     }
     context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
-    await installSyntheticAcousticCapture(context,{holdOutputResume:testWarmOutput || testRejectQueued, realWavDecode:testSignal || testHandoff || testClock,
-      offlineTimeline:testClock ? (actualClockHandoff ? "clocked" : "legacy") : undefined});
+    await installSyntheticAcousticCapture(context,{holdOutputResume:testWarmOutput || testRejectQueued,
+      realWavDecode:testSignal || testHandoff || testClock || testExactLead,
+      offlineTimeline:testClock ? (actualClockHandoff ? "clocked" : "legacy") : testExactLead ? "legacy" : undefined});
     const page = await context.newPage();
     page.setDefaultTimeout(6000);
     const errors = [], pcm = [], speeches = [], cuts = [], responseTurns = [], contexts = [], external = [];
@@ -216,6 +220,26 @@ async function verify(negotiated, mode="interrupt") {
     await page.getByRole("button", { name:"Hey AURA ile Türkçe sohbet başlat", exact:true }).click();
     await page.waitForFunction(() => window.__voice.frames.length === 1);
     const cutButton = page.getByRole("button", { name:"Kes ve dinle", exact:true }).last();
+    if (testExactLead) {
+      // The exact same canonical 250 ms hard-zero prefix + 150 ms signal
+      // reaches the production gateway with and without negotiated scope.
+      await turn("İlk ses boşluğunu sına.");
+      await wait(() => speeches.length === 1, "first voice passage registered");
+      const waveform = makeCanonicalPcmWav(400, frame => testQuietPrefix && frame === 160 ? 1 : frame < 4_000 ? 0 : 1_000);
+      const shouldTrim = negotiated && !testQuietPrefix;
+      await ready(speeches[0], Buffer.from(waveform).toString("base64"));
+      await page.waitForFunction(() => window.__voice.clockStarts.length === 1);
+      const offsets = await page.evaluate(() => window.__voice.clockOffsets);
+      assert.deepEqual(offsets, [shouldTrim ? .2 : 0]);
+      const rendered = await page.evaluate(() => window.__voice.renderTimeline());
+      assert.equal(rendered.firstPositive, shouldTrim ? 800 : 4000, "offline PCM onset, not a physical output clock");
+      assert.equal(rendered.positiveCount, 2400, "preserve all original positive signal samples");
+      assert.deepEqual(errors, []);
+      assert.deepEqual(external, []);
+      console.log(`PASS ${testQuietPrefix ? "one very quiet sample prevents trimming"
+        : negotiated ? "negotiated exact prefix" : "legacy untouched"}: ${rendered.firstPositive * 1000 / rendered.sampleRate} ms OFFLINE waveform lead-in.`);
+      return;
+    }
     if (testPlaybackWake) {
       await turn("İlk yanıtı hazırla.");
       await wait(()=>speeches.length===1,"first response has a speech ticket, but playback has not started yet");
@@ -259,7 +283,12 @@ async function verify(negotiated, mode="interrupt") {
       return;
     }
     if (testClock) {
-      const encoded = polarity => Buffer.from(makeCanonicalPcmWav(300, () => polarity * 1_000)).toString("base64");
+      const encoded = polarity => {
+        const first = polarity > 0;
+        const leadFrames = testTrimmedBoundary ? (first ? 4_000 : 1_600) : 0;
+        return Buffer.from(makeCanonicalPcmWav(testTrimmedBoundary && first ? 400 : 300,
+          frame => frame < leadFrames ? 0 : polarity * 1_000)).toString("base64");
+      };
       await turn("İki bölümlü yanıt.");
       await wait(() => speeches.length === 2, "same live turn has two exact TTS acknowledgments");
       await ready(speeches[0], encoded(1));
@@ -272,14 +301,14 @@ async function verify(negotiated, mode="interrupt") {
         assert.equal(await starts(), 1, "legacy waits for renderer onended even with decoded next buffer");
       }
       const firstAt = await page.evaluate(() => window.__voice.clockStarts[0]);
-      const firstEnd = firstAt + .3;
+      const firstEnd = firstAt + (testTrimmedBoundary ? .2 : .3);
       const stage = page.locator("details").filter({hasText:"Son ses parçasının tarayıcıdaki hazırlık süreleri"});
       if (mode === "clock-handoff") {
         assert.equal(await stage.getByText("Planlanan ses başlangıcına kalan süre (ses saati)", {exact:true}).count(), 1);
         assert.equal(await stage.getByText("16 ms", {exact:true}).count() >= 1, true,
           "first scheduling anchor is reported, not counted as physical sound");
       }
-      if (mode === "clock-cut" || mode === "clock-late-cut") {
+      if (mode === "clock-cut" || mode === "clock-late-cut" || mode === "clock-trim-cut") {
         const late = mode === "clock-late-cut";
         await page.evaluate(time => window.__voice.setOutputClock(time), late ? firstEnd + .06 : firstAt + .1);
         if (late) await targetEvent(speeches[0]);
@@ -309,7 +338,13 @@ async function verify(negotiated, mode="interrupt") {
       assert.ok(rendered.lastPositive >= 0 && rendered.firstNegative > rendered.lastPositive);
       const gapMs = 1_000 * (rendered.firstNegative - rendered.lastPositive - 1) / rendered.sampleRate;
       if (actualClockHandoff) {
-        assert.ok(gapMs <= 1, `expected no offline inter-clip gap, got ${gapMs} ms`);
+        if (testTrimmedBoundary) {
+          assert.deepEqual(await page.evaluate(() => window.__voice.clockOffsets), [.2, 0],
+            "never skip a later sentence's original lead-in");
+          assert.ok(Math.abs(gapMs - 100) <= 1, `expected exactly the original second clip pause, got ${gapMs} ms`);
+        } else {
+          assert.ok(gapMs <= 1, `expected no offline inter-clip gap, got ${gapMs} ms`);
+        }
         assert.equal(await starts(), 2, "adopting the scheduled successor never starts a duplicate");
         const later = stage.getByText("Arayüzün planlanan başlangıca göre devralması", {exact:true});
         await later.waitFor({state:"attached"});
@@ -730,6 +765,12 @@ if (process.argv.includes("--clock-handoff-only")) {
   await verify(true, "ack-handoff");
   await verify(false, "ack-handoff");
   await verify(true, "ack-before-schedule");
+} else if (process.argv.includes("--lead-in-only")) {
+  await verify(false, "lead-in");
+  await verify(true, "lead-in");
+  await verify(true, "lead-in-quiet");
+  await verify(true, "clock-trimmed-boundary");
+  await verify(true, "clock-trim-cut");
 } else if (process.argv.includes("--pcm-signal-only")) {
   await verify(true, "pcm-signal");
 } else if (process.argv.includes("--context-only")) {
