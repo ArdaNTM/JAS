@@ -634,6 +634,67 @@ def test_completed_atomic_provider_cannot_occupy_turn_when_its_terminal_writer_s
     asyncio.run(verify())
 
 
+@pytest.mark.parametrize(("mode", "error", "outcome"), [
+    ("Atomik bozuk bitiş", "invalid_model_stream", "provider_error"),
+    ("Tut", "live_voice_first_text_timeout", "first_text_timeout"),
+])
+@pytest.mark.parametrize("disconnect", [False, True])
+def test_failed_atomic_provider_retires_before_backpressured_error_delivery(
+    monkeypatch, mode, error, outcome, disconnect,
+):
+    from aura_core.application import api
+
+    monkeypatch.setenv("AURA_CHAT_MEMORY_ENABLED", "0")
+
+    async def verify():
+        provider = StubProvider()
+        error_waiting = asyncio.Event()
+        unblock_writer = asyncio.Event()
+        original = api._RetiringVoiceResponse
+        marker = f'"error": "{error}"'.encode()
+
+        class BackpressuredResponse(original):
+            async def stream_response(self, send):
+                async def blocked(result):
+                    if (result["type"] == "http.response.body" and marker in result.get("body", b"")
+                            and not error_waiting.is_set()):
+                        error_waiting.set()
+                        await unblock_writer.wait()
+                    await send(result)
+                await super().stream_response(blocked)
+
+        monkeypatch.setattr(api, "_RetiringVoiceResponse", BackpressuredResponse)
+        headers = dict(HEADERS, **{"X-AURA-Voice-Terminal": "1", "X-AURA-Voice-Terminal-Write": "1"})
+        async with AsyncExitStack() as stack:
+            client = await fixture(stack, provider, limits=replace(DEFAULT, admission_seconds=1))
+            old = await stack.enter_async_context(client.stream(
+                "POST", STREAM, headers=headers, json=request_body(mode),
+            ))
+            try:
+                await asyncio.wait_for(error_waiting.wait(), 2)
+                assert old.status_code == 200 and not old.is_closed
+                # The replacement has to work while the old client is still
+                # connected and has not seen the error, not after disconnect.
+                new = await turn(client, "Yeni ses")
+                assert new[0] == {"delta": "Evet."}
+                assert await asyncio.wait_for(provider.closed.get(), 1) == mode
+                assert not unblock_writer.is_set()
+                if disconnect:
+                    await old.aclose()
+            finally:
+                unblock_writer.set()
+            if not disconnect:
+                old_events = [json.loads(row) async for row in old.aiter_lines()]
+                assert [event.get("error") for event in old_events] == [error]
+            final = await wait_stats(client, lambda data: not data["active"])
+            assert final["outcomes"][outcome] == 1
+            assert final["outcomes"]["complete"] == 1
+            assert final["outcomes"]["disconnected"] == 0
+            assert provider.request_modes == [(mode, False), ("Yeni ses", False)]
+
+    asyncio.run(verify())
+
+
 @pytest.mark.parametrize("disconnect", [False, True])
 def test_atomic_terminal_delivery_and_disconnect_do_not_release_the_native_cleanup_fence(monkeypatch, disconnect):
     from aura_core.application.service import InferenceService

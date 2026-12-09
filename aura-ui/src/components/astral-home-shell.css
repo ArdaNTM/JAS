@@ -45,6 +45,19 @@
   .astral-home-utility section+section { border-color:CanvasText; }
   .astral-home-utility h2,.astral-home-utility p { color:CanvasText; }
   .astral-capture-indicator { color:ButtonText; }
+  /* Paint the only hidden-writer latch with a real system button surface.
+     Leaving a gradient to forced-color backplates can obscure both glyphs
+     on the focus-return paint in a narrow touch window. */
+  #root .astral-dashboard .astral-composer-toggle.astral-pill {
+    forced-color-adjust:none; background:ButtonFace; color:ButtonText; border-color:ButtonText;
+    box-shadow:none; transition:none;
+  }
+  #root .astral-dashboard .astral-composer-toggle.astral-pill:hover:not(:disabled) {
+    border-color:ButtonText; box-shadow:none;
+  }
+  #root .astral-dashboard .astral-composer-toggle.astral-pill:focus-visible {
+    outline-color:Highlight;
+  }
 }
 
 

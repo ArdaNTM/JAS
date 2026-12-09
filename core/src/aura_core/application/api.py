@@ -2141,6 +2141,14 @@ def create_api(
                         if turn is not None:
                             governor.retire(turn)
 
+            def retire_before_terminal_write() -> None:
+                nonlocal terminal_retirement
+                # A negotiated terminal is irrevocable, including an error.
+                # A blocked response writer cannot keep the native lane busy,
+                # but its replacement must still wait for exact socket cleanup.
+                if turn is not None and acoustic_terminal_write and terminal_retirement is None:
+                    terminal_retirement = asyncio.create_task(retire_provider())
+
             try:
                 if governor is not None:
                     turn = await governor.offer()
@@ -2239,12 +2247,7 @@ def create_api(
                             **({"voice_terminal": 1} if turn is not None and committed_voice_terminal else {}),
                         }) + "\n"
                         if atomic:
-                            # The native result is committed. A stalled client
-                            # writer must not keep this completed inference
-                            # active or delay its successor. Preserve the gate
-                            # until exact socket cleanup, in parallel with the
-                            # ready output (without delaying the first clip).
-                            terminal_retirement = asyncio.create_task(retire_provider())
+                            retire_before_terminal_write()
                         # Two ordinary NDJSON rows, one ASGI write. A complete
                         # provider event never needs a second downstream turn.
                         yield (delta_line if atomic else "") + terminal_line
@@ -2258,10 +2261,12 @@ def create_api(
             except LiveVoiceTurnError as exc:
                 if turn is not None:
                     turn.outcome = exc.outcome
+                retire_before_terminal_write()
                 yield json.dumps({"error": f"live_voice_{exc.outcome.value}"}) + "\n"
             except BackendUnavailableError as exc:
                 logger.warning("Assistant inference backend unavailable: %s", exc,
                                extra={"request_id": request_id})
+                retire_before_terminal_write()
                 yield json.dumps({
                     "error": "ollama_unavailable",
                     "message": str(exc),
@@ -2270,6 +2275,7 @@ def create_api(
             except BackendInvalidResponseError:
                 logger.exception("Assistant inference returned invalid stream",
                                  extra={"request_id": request_id})
+                retire_before_terminal_write()
                 yield json.dumps({
                     "error": "invalid_model_stream",
                     "message": "Ollama beklenen formatta yanit vermedi. Model ve sunucu loglarini kontrol edin.",
@@ -2279,6 +2285,7 @@ def create_api(
                 logger.exception(
                     "Assistant inference stream failed", extra={"request_id": request_id}
                 )
+                retire_before_terminal_write()
                 yield json.dumps({
                     "error": "inference_stream_failed",
                     "message": "Yerel model akisi kesildi; Core loglarini kontrol edin.",

@@ -120,6 +120,10 @@ export function mountVoice({ clock = performance, captureClock, BlobType = Blob,
   const request = async (path, init) => {
     const body = init.body && JSON.parse(init.body);
     requests.push({ path, method: init.method, body, signal: init.signal });
+    if (init.method === "DELETE" && path.startsWith("/api/speech/sessions/")) {
+      const sessionId = decodeURIComponent(path.slice("/api/speech/sessions/".length));
+      return { ok: true, status: 200, json: async () => ({ session_id: sessionId, state: "idle" }) };
+    }
     if (path === "/api/speech/sessions" && pendingStartPost) {
       const wait = pendingStartPost;
       pendingStartPost = undefined;

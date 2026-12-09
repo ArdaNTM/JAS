@@ -42,16 +42,22 @@ const MAX_QUEUED_REPLY_AUDIO_BASE64_CHARS = 24_000_000;
 const MAX_QUEUED_REPLY_AUDIO_PARTS = 12;
 class LocalVoiceStartError extends Error {}
 
-async function retireCoreVoiceSession(id: string): Promise<void> {
+async function retireCoreVoiceSession(id: string, exactLocal = false): Promise<boolean> {
   const close = new AbortController();
   const timeout = setTimeout(() => close.abort(), 2500);
   try {
-    await fetch(`${API_BASE}/api/speech/sessions/${encodeURIComponent(id)}`, {
+    const response = await fetch(`${API_BASE}/api/speech/sessions/${encodeURIComponent(id)}`, {
       method: "DELETE", credentials: "same-origin", signal: close.signal,
+      ...(exactLocal ? { mode: "same-origin", redirect: "error", cache: "no-store" } as const : {}),
     });
+    if (!exactLocal) return response.ok;
+    if (response.status !== 200) return false;
+    const retired: { session_id?: unknown; state?: unknown } | null = await response.json();
+    return retired?.session_id === id && retired.state === "idle";
   } catch {
     // Capture and output are already retired locally. A missing Core cannot
     // be allowed to keep either device open.
+    return false;
   } finally { clearTimeout(timeout); }
 }
 
@@ -109,7 +115,8 @@ export function useFullDuplexAura(
   const [wakeDetected, setWakeDetected] = useState(false);
   const [conversationActive, setConversationActive] = useState(false);
   const [starting, setStarting] = useState(false);
-  const startingRef = useRef<{ release: () => void } | null>(null);
+  const startingRef = useRef<{ release: () => void; cancelProvisional: () => void } | null>(null);
+  const openingRetirement = useRef<Promise<boolean> | null>(null);
   const conversationRef = useRef(false);
   const conversationQuietUntil = useRef(0);
   const playbackEpoch = useRef(0);
@@ -609,23 +616,38 @@ export function useFullDuplexAura(
     let stream: MediaStream | null = null;
     let openingContext: AudioContext | null = null;
     let openingOutput: OrderedAudioPlayback | null = null;
+    let earlyRetirement: Promise<boolean> | null = null;
     let coreAcknowledged = false;
-    function closeProvisionalSession() {
-      const id = createdSessionId;
-      createdSessionId = null;
-      if (!id) return;
-      void retireCoreVoiceSession(id);
-    }
-    const attempt = { release() {
-      stream?.getTracks().forEach(track => track.stop());
-      stream = null;
-      void openingContext?.close().catch(() => undefined);
-      openingContext = null;
-      const player = openingOutput;
-      openingOutput = null;
-      void player?.close().catch(() => undefined);
-      if (coreAcknowledged) closeProvisionalSession();
-    } };
+    const attempt = {
+      cancelProvisional() {
+        const id = createdSessionId;
+        if (!id || earlyRetirement) return;
+        if (!acousticConversation) {
+          if (coreAcknowledged) {
+            createdSessionId = null;
+            void retireCoreVoiceSession(id);
+          }
+          return;
+        }
+        // A start may have committed in Core while its answer is still in
+        // transit. Only retire this exact consented provisional session.
+        const retirement = retireCoreVoiceSession(id, true);
+        earlyRetirement = retirement;
+        openingRetirement.current = retirement;
+        void retirement.then(() => {
+          if (openingRetirement.current === retirement) openingRetirement.current = null;
+        });
+      },
+      release() {
+        stream?.getTracks().forEach(track => track.stop());
+        stream = null;
+        void openingContext?.close().catch(() => undefined);
+        openingContext = null;
+        const player = openingOutput;
+        openingOutput = null;
+        void player?.close().catch(() => undefined);
+      },
+    };
     const isStarting = () => startingRef.current === attempt;
     startingRef.current = attempt;
     acousticOpening.current = acousticConversation;
@@ -683,6 +705,12 @@ export function useFullDuplexAura(
       setTranscript("");
       setCaptureTiming(null);
       setTranscriptWakeActive(false);
+      if (acousticConversation && openingRetirement.current) {
+        // Order a replacement after any in-flight exact retirement, not after
+        // the canceled start response. This wait never owns the microphone.
+        await openingRetirement.current;
+        if (!isStarting()) return;
+      }
       const id = crypto.randomUUID();
       createdSessionId = id;
       const acknowledged = await postJson<{
@@ -1158,8 +1186,16 @@ export function useFullDuplexAura(
       }
     } finally {
       attempt.release();
-      // If the request failed after reaching Core, still attempt an exact-id deletion.
-      closeProvisionalSession();
+      const pendingId = createdSessionId;
+      createdSessionId = null;
+      if (pendingId) {
+        // A 404 may mean the early DELETE beat the canceled POST to Core.
+        // Recheck after the original request settles, once, for that id only.
+        const attemptResult = earlyRetirement ?? Promise.resolve(false);
+        void attemptResult.then(retired => {
+          if (!retired) return retireCoreVoiceSession(pendingId, acousticConversation);
+        });
+      }
       if (isStarting()) {
         startingRef.current = null;
         acousticOpening.current = false;
@@ -1175,6 +1211,7 @@ export function useFullDuplexAura(
     if (opening && !sessionIdRef.current) {
       startingRef.current = null;
       opening.release();
+      opening.cancelProvisional();
       setStarting(false);
       setMessage("Ses oturumu başlatma iptal edildi.");
       onSpeechStateRef.current?.("idle");
@@ -1321,6 +1358,7 @@ export function useFullDuplexAura(
     const opening = startingRef.current;
     startingRef.current = null;
     opening?.release();
+    opening?.cancelProvisional();
     // Invalidate all in-flight recognition and recorder events before closing
     // resources, including a synchronous final MediaRecorder event.
     const id = sessionIdRef.current;

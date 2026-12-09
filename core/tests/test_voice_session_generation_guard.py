@@ -227,3 +227,26 @@ def test_cancel_replacement_before_install_restores_only_its_generation():
         assert played == ["yeni"]
 
     asyncio.run(verify())
+
+
+def test_close_with_stale_session_id_preserves_current_listening_and_player():
+    class Recognizer:
+        async def transcribe(self, audio, *, session_id):
+            return "yalnızca geçerli oturum"
+
+    async def scenario():
+        player = Player()
+        manager = _manager(Recognizer(), player)
+        await manager.start("old")
+        assert await manager.close(expected_session_id="old")
+        await manager.start("new")
+        stops = list(player.stop_calls)
+        assert not await manager.close(expected_session_id="old")
+        assert manager.snapshot().session_id == "new"
+        assert manager.snapshot().state == "listening"
+        assert player.stop_calls == stops
+        assert await manager.ingest_audio(b"new") == "yalnızca geçerli oturum"
+        assert await manager.close(expected_session_id="new")
+        assert manager.snapshot().state == "idle"
+
+    asyncio.run(scenario())

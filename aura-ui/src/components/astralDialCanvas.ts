@@ -8,7 +8,7 @@ import { astralDialMaterials } from "./astralDialMaterials.ts";
 const TAU = Math.PI * 2;
 const NORTH = ASTRAL_DIAL_NORTH;
 const ACCENT = {
-  idle: "#94dbe6", wake: "#a1aec4", listening: "#94f4f2", speaking: "#b9ffcf",
+  idle: "#94dbe6", arming: "#f6d29b", wake: "#a1aec4", listening: "#94f4f2", speaking: "#b9ffcf",
   processing: "#ffd29b", responding: "#ffd29b", awaiting_approval: "#ffcc7c",
   offline: "#8290a1", error: "#ffaaa4",
 } satisfies Record<AstralSignalMode, string>;
@@ -88,6 +88,10 @@ export function drawAstralDial(ctx: CanvasRenderingContext2D, frame: DialFrame) 
   const opposed = (angle: number, extent: number) => [[angle, extent], [angle + Math.PI, extent]] as const;
   if (mode === "idle") {
     arcs(r * .865, opposed(NORTH, .16), "#9dc6ce8a", 1.65);
+  } else if (mode === "arming") {
+    // A small fixed double index, not microphone level or fake progress.
+    arcs(r * .865, opposed(NORTH, .13), tone, 1.65);
+    arcs(r * .795, opposed(NORTH, .075), tone + "88", 1.25);
   } else if (mode === "wake") {
     arcs(r * .865, opposed(0, .22), tone + "ab", 1.55);
   } else if (mode === "processing" || mode === "responding") {

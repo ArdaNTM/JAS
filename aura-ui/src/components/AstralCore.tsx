@@ -27,7 +27,7 @@ import "./sovereign-emblem.css";
 
 type Props = {
   state: VoiceSessionState; amplitude: number; docked: boolean;
-  coreOnline: boolean; waitingForWake: boolean;
+  coreOnline: boolean; waitingForWake: boolean; preparingCapture?: boolean; silencePreparationNotice?: boolean;
   onFocusComposer: (opener: HTMLButtonElement | null) => void; onOpenVoice: (opener: HTMLButtonElement | null) => void;
 };
 const subscribeVisibility = (listener: () => void) => {
@@ -39,8 +39,8 @@ const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 const useClientLayoutEffect = typeof document === "undefined" ? useEffect : useLayoutEffect;
 const clamp = (n: number) => Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
 
-export default function AstralCore({ state, amplitude, docked, coreOnline, waitingForWake, onFocusComposer, onOpenVoice }: Props) {
-  const presence = astralPresence(state, coreOnline, waitingForWake);
+export default function AstralCore({ state, amplitude, docked, coreOnline, waitingForWake, preparingCapture, silencePreparationNotice, onFocusComposer, onOpenVoice }: Props) {
+  const presence = astralPresence(state, coreOnline, waitingForWake, preparingCapture);
   const hidden = useSyncExternalStore(subscribeVisibility, isHidden, () => false);
   const [surface, setSurface] = useState<"closed" | "links" | "guide" | "appearance">("closed");
   const linksOpen = surface !== "closed";
@@ -465,7 +465,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
           <span className="crest-hint-full">Yazı, ses ayarları, amblem durumları ve görünüm</span>
           <span className="crest-hint-compact">Kısayolları aç</span>
         </span>}
-        <div ref={label} className="crest-label" role="status" aria-atomic="true">
+        <div ref={label} className="crest-label" role="status" aria-live={silencePreparationNotice && presence.mode==="arming" ? "off" : undefined} aria-atomic="true">
           <AstralSignalMark mode={presence.mode} />
           <span className="crest-status-copy">
             <span className="crest-status-primary">{presence.label}</span>
