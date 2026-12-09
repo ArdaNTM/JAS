@@ -473,33 +473,67 @@ try {
   await page.evaluate(() => window.__voice.outputs.at(-1).onended());
   await stopFixtureSilence();
 
+  for (const [index, fixture] of [
+    { name: "uncertainty", sample: .94, request: "Bunu kesin biliyor musun?", first: "Bilmiyorum",
+      tail: "Bunu mevcut bağlamdan çıkaramam." },
+    { name: "greeting", sample: .955, request: "Bugün selamlaşalım.", first: "Günaydın",
+      tail: "Dün açık bıraktığımız iki konudan önce hangisine dönelim?" },
+  ].entries()) {
+    const sourceCount = 13 + index * 2;
+    const evidence = async () => (await observation()).standalone[fixture.request];
+    const release = async (stage) => (await page.request.post(
+      new URL(`/api/browser-test/standalone/${fixture.name}/${stage}`, origin).href)).status();
+    keepFixtureQuiet();
+    await pause(475);
+    await stopFixtureSilence();
+    await addressed(fixture.sample);
+    keepFixtureQuiet();
+    await wait(async () => (await evidence()).partial_sent, "the native wire did not reach its incomplete paragraph");
+    await pause(130);
+    assert.equal(await page.evaluate(() => window.__voice.sources), sourceCount,
+      "bold closing plus only one complete line break is not authority to speak");
+    assert.ok(!(await observation()).speech.includes(fixture.first));
+    assert.equal(await release("boundary"), 200);
+    await wait(async () => (await observation()).speech.at(-1) === fixture.first,
+      "a verified standalone answer must reach synthesis before any model tail");
+    await page.waitForFunction(count => window.__voice.sources === count, sourceCount + 1);
+    assert.equal((await evidence()).tail_released, false);
+    assert.equal(await release("tail"), 200);
+    await page.evaluate(() => window.__voice.outputs.at(-1).onended());
+    await page.waitForFunction(count => window.__voice.sources === count, sourceCount + 2);
+    assert.deepEqual((await observation()).speech.slice(-2), [fixture.first, fixture.tail]);
+    await page.evaluate(() => window.__voice.outputs.at(-1).onended());
+    await stopFixtureSilence();
+  }
+
+  // At this point both clips of the greeting were naturally ended. Repeating
+  // is a same-session listening action: native local synthesis tickets, no
+  // Ollama dialog and no article/output written to the optional panel.
+  const beforeReplay = await observation();
+  const beforeBrowserReplay = requestText.slice();
   keepFixtureQuiet();
   await pause(475);
   await stopFixtureSilence();
-  await addressed(.94);
+  await addressed(1.22);
   keepFixtureQuiet();
-  await wait(async () => (await observation()).uncertainty_partial_sent,
-    "the first real Turkish answer did not reach its incomplete paragraph");
-  await pause(130);
-  assert.equal(await page.evaluate(() => window.__voice.sources), 13,
-    "bold closing plus only one complete line break is not authority to speak");
-  assert.ok(!(await observation()).speech.includes("Bilmiyorum"));
-  assert.equal((await page.request.post(new URL("/api/browser-test/release-uncertainty-boundary", origin).href)).status(), 200);
-  await wait(async () => (await observation()).speech.at(-1) === "Bilmiyorum",
-    "closed stand-alone statement of uncertainty waits incorrectly on model tail");
-  await page.waitForFunction(() => window.__voice.sources === 14);
-  assert.equal((await observation()).uncertainty_tail_released, false);
-  assert.equal((await page.request.post(new URL("/api/browser-test/release-uncertainty-tail", origin).href)).status(), 200);
+  await wait(async () => (await observation()).speech.at(-1) === "Günaydın"
+    || (await observation()).speech.length === beforeReplay.speech.length + 2, "repeat did not dispatch original greeting");
+  await page.waitForFunction(() => window.__voice.sources === 18);
   await page.evaluate(() => window.__voice.outputs.at(-1).onended());
-  await page.waitForFunction(() => window.__voice.sources === 15);
-  assert.deepEqual((await observation()).speech.slice(-2), ["Bilmiyorum", "Bunu mevcut bağlamdan çıkaramam."]);
+  await page.waitForFunction(() => window.__voice.sources === 19);
+  assert.deepEqual((await observation()).speech.slice(beforeReplay.speech.length), beforeReplay.speech.slice(-2));
+  assert.equal((await observation()).requests, beforeReplay.requests);
+  assert.deepEqual(requestText, beforeBrowserReplay, "the native replay did not call any assistant endpoint");
+  assert.notEqual(speechRequests.at(-2).speech_request_id, speechRequests.at(-1).speech_request_id);
+  assert.equal(speechRequests.at(-2).session_id, speechRequests.at(-1).session_id);
+  assert.ok(!(await page.locator("#aura-text-panel").isVisible()), "replaying speech cannot reveal chat");
   await page.evaluate(() => window.__voice.outputs.at(-1).onended());
   await stopFixtureSilence();
 
   const diag = await (await page.request.get(new URL("/api/speech/live-diagnostics", origin).href)).json();
   assert.equal(diag.turns.outcomes.disconnected, 4);
   assert.equal(diag.turns.outcomes.model_unverified, 1);
-  assert.equal(diag.turns.model_catalog_check.accepted.samples, 17);
+  assert.equal(diag.turns.model_catalog_check.accepted.samples, 18);
   assert.equal(diag.turns.model_catalog_check.refused.samples, 1);
   assert.ok(!JSON.stringify(diag).includes("yalniz-sentetik"));
   assert.deepEqual(errors, []);
@@ -507,6 +541,28 @@ try {
   await page.getByRole("button", { name: "Mikrofonu kapat", exact: true }).last().click();
   await wait(async () => (await observation()).state === "idle", "explicit stop did not close the synthetic Core session");
   assert.equal(await page.evaluate(() => window.__voice.tracks[0].stops), 1);
+  // A new microphone session must not retrieve the old session's words.
+  await start.click();
+  await wait(async () => (await observation()).state === "listening"
+    && await page.evaluate(() => window.__voice.frames.length === 2), "fresh acoustic replay session did not start");
+  // The retired output may still be audible after the user deliberately
+  // stops it. Preserve, and let the existing echo fence expire on this run.
+  keepFixtureQuiet();
+  await pause(475);
+  await stopFixtureSilence();
+  const nextSessionBefore = await observation();
+  await addressed(1.22);
+  keepFixtureQuiet();
+  await wait(async () => (await observation()).speech.at(-1) === "Tekrarlayabileceğim tamamlanmış bir sesli yanıt yok.",
+    "new session must use the no-completed-answer notice instead of the prior answer");
+  await page.waitForFunction(() => window.__voice.sources === 20);
+  assert.equal((await observation()).requests, nextSessionBefore.requests);
+  assert.equal((await observation()).speech.length, nextSessionBefore.speech.length + 1);
+  assert.notEqual(speechRequests.at(-1).session_id, speechRequests.at(-2).session_id);
+  await page.evaluate(() => window.__voice.outputs.at(-1).onended());
+  await stopFixtureSilence();
+  await page.getByRole("button", { name: "Mikrofonu kapat", exact: true }).last().click();
+  await wait(async () => (await observation()).state === "idle", "the fresh replay session was not independently closed");
 
   const capturesAfterValid = await page.evaluate(() => window.__voice.captures);
   const turnsBeforeUnknown = (await observation()).requests;
@@ -537,7 +593,7 @@ try {
   const accepted = page.getByText("Onaylı model kimliğini yerelde doğrulama", { exact: true });
   const denied = page.getByText("Model kimliği doğrulanamadığında geçen süre", { exact: true });
   await accepted.waitFor();
-  assert.match(await accepted.evaluate(node => node.nextElementSibling.textContent), /17 ölçüm/);
+  assert.match(await accepted.evaluate(node => node.nextElementSibling.textContent), /18 ölçüm/);
   assert.match(await denied.evaluate(node => node.nextElementSibling.textContent), /1 ölçüm/);
   await disclosures.click();
   await accepted.waitFor({ state: "detached" }); // Native details toggle is delivered asynchronously.

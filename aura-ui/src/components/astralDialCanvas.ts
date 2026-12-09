@@ -10,7 +10,7 @@ const NORTH = ASTRAL_DIAL_NORTH;
 const ACCENT = {
   idle: "#94dbe6", checking: "#ccd5e5", arming: "#f6d29b", wake: "#a1aec4", listening: "#94f4f2", speaking: "#b9ffcf",
   processing: "#ffd29b", responding: "#ffd29b", awaiting_approval: "#ffcc7c",
-  limited: "#f7d38b", offline: "#8290a1", error: "#ffaaa4",
+  recognizing: "#b9d6f1", limited: "#f7d38b", offline: "#8290a1", error: "#ffaaa4",
 } satisfies Record<AstralSignalMode, string>;
 
 type DialFrame = {
@@ -96,6 +96,10 @@ export function drawAstralDial(ctx: CanvasRenderingContext2D, frame: DialFrame) 
     // A small fixed double index, not microphone level or fake progress.
     arcs(r * .865, opposed(NORTH, .13), tone, 1.65);
     arcs(r * .795, opposed(NORTH, .075), tone + "88", 1.25);
+  } else if (mode === "recognizing") {
+    // A held reading head, not a waveform, simulated input, or progress.
+    arcs(r * .865, opposed(0, .085), tone, 1.65);
+    arcs(r * .812, [...opposed(-.12, .055), ...opposed(.12, .055)], tone + "88", 1.25);
   } else if (mode === "limited") {
     // Uneven fixed notches echo the split availability glyph, not a meter.
     arcs(r * .865, opposed(NORTH - .13, .065), tone, 1.65);

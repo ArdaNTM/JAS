@@ -21,6 +21,12 @@ const ownScripts="scripts/";
 const checks = [
   { id:"yanit-zinciri", path:ownTest+"verified-voice-core.mjs", expects:/PASS Chromium → Vite → Core/,
     fact:"Yerel Core, model uç zamanlaması ve ilk güvenli sesin tutulmaması." },
+  { id:"yaniti-yerelde-yinele", path:ownTest+"verified-acoustic-answer-replay.mjs",
+    expects:/PASS 1280: cut is ineligible; same-session acoustic replay/,
+    fact:"Aynı oturumda biten yanıt yeniden seslenir; kesilen yanıt ve tekrar konuşma belleğine girmez." },
+  { id:"amblem-yerel-ses-cozumu", path:ownScripts+"verify-astral-transcribing.mjs",
+    expects:/PASS 390:/,
+    fact:"Gerçek yazılım ses çözümlemesi beklerken amblem sahte dinleme göstermez; durdurma erişilir." },
   { id:"bekleyen-istemciden-donus", path:ownTest+"verified-voice-delivery-recovery.mjs",
     expects:/PASS 1280: real Core interim HTTP writer timed out/,
     fact:"Sıkışan istemci eski ara yanıtı duyurmaz; yeni gerçek arayüz hitabı kendi yerel sesini sıraya alır." },

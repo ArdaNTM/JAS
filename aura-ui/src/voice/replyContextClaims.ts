@@ -1,4 +1,5 @@
 import type { ChatTurn } from "../components/ChatTranscript";
+import { completeAcousticReplaySegments, MAX_ACOUSTIC_REPLAY_SEGMENTS } from "./acousticAnswerReplay.ts";
 
 export type IncompleteVoiceReason = "cut" | "unavailable";
 export type ReplyPlaybackOutcome = IncompleteVoiceReason | "ended";
@@ -47,9 +48,10 @@ export function createReplyContextClaims() {
 /** A model terminal alone, a Piper ACK and start scheduling cannot qualify a
  * private voice response for later context. Each clip must report natural end. */
 export function observeLiveReplyContext(
-  accept: (spokenText: string) => void, reject: (reason: IncompleteVoiceReason) => void,
+  accept: (spokenText: string, replaySegments: readonly string[] | null) => void, reject: (reason: IncompleteVoiceReason) => void,
 ) {
   const spoken: string[] = [];
+  let replay: string[] | null = [];
   let selectedLength = 0;
   let remaining = 0;
   let textFinished = false;
@@ -57,12 +59,15 @@ export function observeLiveReplyContext(
   function maybeAccept() {
     if (outcome === "pending" && textFinished && spoken.length > 0 && !remaining) {
       outcome = "ready";
-      accept(spoken.join(" ").slice(0, MAX_CONTEXT_MESSAGE_CHARS));
+      accept(spoken.join(" ").slice(0, MAX_CONTEXT_MESSAGE_CHARS),
+        replay === null ? null : completeAcousticReplaySegments(replay));
+      replay = null;
     }
   }
   function abandon(reason: IncompleteVoiceReason) {
     if (outcome !== "pending") return;
     outcome = "retired";
+    replay = null;
     reject(reason);
   }
   return {
@@ -71,6 +76,10 @@ export function observeLiveReplyContext(
       // Store the exact speech selection, not raw model-only Markdown,
       // links or visual cues. Keep a bounded preview in reservation order.
       const slice = text.trim().slice(0, Math.max(0, MAX_CONTEXT_MESSAGE_CHARS - selectedLength));
+      if (replay !== null) {
+        if (slice !== text || replay.length >= MAX_ACOUSTIC_REPLAY_SEGMENTS) replay = null;
+        else replay.push(slice);
+      }
       spoken.push(slice);
       selectedLength += slice.length + 1;
       remaining++;

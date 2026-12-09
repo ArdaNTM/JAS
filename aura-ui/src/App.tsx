@@ -38,6 +38,7 @@ import CapabilityWorkbench from "./components/CapabilityWorkbench";
 import CapabilityAndToolCenter from "./components/CapabilityAndToolCenter";
 import { replaceWaitingVoiceTurn, type WaitingVoiceTurn } from "./voice/replacementVoiceTurn";
 import { createVoiceContextFence, pairedConversationHistory, pruneIncompleteVoicePair, type IncompleteVoiceReason } from "./voice/replyContextClaims";
+import { createAcousticAnswerReplay, isAcousticAnswerReplay, type ScopedAcousticReplay } from "./voice/acousticAnswerReplay";
 import ChatTranscript, { type ChatTurn } from "./components/ChatTranscript";
 import EvolutionReviewPanel from "./components/EvolutionReviewPanel";
 import SemanticIntentReview from "./components/SemanticIntentReview";
@@ -316,6 +317,8 @@ export default function App() {
   const privateReplySessionRef = useRef<string | null>(null);
   const waitingVoiceTurn = useRef<WaitingVoiceTurn | null>(null);
   const voiceContextFence = useRef(createVoiceContextFence());
+  const acousticAnswerReplay = useRef(createAcousticAnswerReplay());
+  const [localAcousticReplay, setLocalAcousticReplay] = useState<ScopedAcousticReplay>();
   useEffect(() => { voiceContextFence.current.releaseRenderedAdmissions(chatHistory); }, [chatHistory]);
   const [assistantHistory, setAssistantHistory] = useState<Array<{role: "user" | "assistant"; content: string}>>([]);
   const activeReplyId = useRef<string | null>(null);
@@ -334,8 +337,12 @@ export default function App() {
     // retain only the complete text, without adding it back to model history.
     setChatHistory(current => pruneIncompleteVoicePair(current, probe.replyId, completePrefix));
   }, []);
-  const handleVoiceContextReady = useCallback((probe: ConversationReplyProbe, spokenText: string) => {
+  const handleVoiceContextReady = useCallback((probe: ConversationReplyProbe, spokenText: string,
+    replaySegments: readonly string[] | null) => {
     if (!voiceContextFence.current.admit(probe.replyId, spokenText)) return;
+    if (probe.acousticCapture && visibleReplyProbeRef.current === probe && activeReplyId.current === probe.replyId) {
+      acousticAnswerReplay.current.complete(probe.sessionId, probe.replyId, replaySegments);
+    }
     setChatHistory(current => current.map(turn => turn.conversationReplyId === probe.replyId
       ? { ...turn, voiceContext: "ready",
           ...(turn.id === probe.replyId ? { voiceContextText: spokenText } : {}) }
@@ -555,6 +562,8 @@ export default function App() {
 
   useEffect(() => {
     const id = fullDuplex.sessionId;
+    acousticAnswerReplay.current.keepOnlySession(id);
+    setLocalAcousticReplay(current => current?.sessionId === id ? current : undefined);
     voiceContextFence.current.clearAdmissionPreviews();
     if (!id) setVoiceReplyNotice(null);
     setChatHistory(turns => {
@@ -1039,6 +1048,12 @@ export default function App() {
     const acousticSessionId = acoustic ? fullDuplex.sessionId : undefined;
     if (acoustic && !acousticSessionId) return false;
     if (!text.trim() || text.length > 4000) return false;
+    const repeat = origin === "live" && acousticSessionId && acousticCapture
+      && fullDuplex.conversationActive && isAcousticAnswerReplay(text);
+    if (repeat && !speechEnabled) {
+      setVoiceReplyNotice("Yanıt sesi kapalı. Son yanıt seslendirilmedi.");
+      return true;
+    }
     const previous = waitingVoiceTurn.current;
     const candidateReplacement = previous && conversationPending.current && acousticCapture
       && previous.sessionId === acousticSessionId && previous.replyId === activeReplyId.current
@@ -1058,13 +1073,22 @@ export default function App() {
     const replyId = makeId();
     const userId = makeId();
     waitingVoiceTurn.current = acousticSessionId && acousticCapture ? { sessionId: acousticSessionId, replyId, userId } : null;
+    if (repeat && acousticSessionId) {
+      setLocalAcousticReplay(acousticAnswerReplay.current.take(acousticSessionId, activeReplyId.current, replyId));
+    } else {
+      acousticAnswerReplay.current.begin(acousticSessionId && acousticCapture ? acousticSessionId : null, replyId);
+      setLocalAcousticReplay(undefined);
+    }
     activeReplyId.current = replyId;
     setReplyMeasurement(null);
     setReplyProbe(origin === "live" && fullDuplex.sessionId
       ? { replyId, sessionId: fullDuplex.sessionId, acceptedAt, ...(acousticCapture ? { acousticCapture } : {}) }
       : undefined);
-    setAssistantHistory(history);
+    setAssistantHistory(repeat ? [] : history);
     setChatHistory(current => {
+      // Replaying is listening again, not a second model exchange. Keep
+      // existing history beyond any superseded in-flight acoustic pair.
+      if (repeat) return replaced ? current.filter(excludeRetired) : current;
       const turns: ChatTurn[] = [...current.filter(excludeRetired),
         { id: userId, role: "user", content: text, conversation: true, conversationReplyId: replyId, ...(origin === "live" ? { voiceContext: "pending" as const } : {}), ...(acousticSessionId ? { acousticSessionId } : {}) },
         { id: replyId, role: "assistant", content: "", source: "Ollama · yerel sohbet", conversation: true, conversationReplyId: replyId, ...(origin === "live" ? { voiceContext: "pending" as const } : {}), ...(acousticSessionId ? { acousticSessionId } : {}) },
@@ -1512,9 +1536,13 @@ export default function App() {
     setAssistantRequestId(current => current + 1);
   }
   const crestSession = crestSessionWithReplay(visibleSessionState, replay.state === "playing");
+  // Only legacy full-duplex exposes an acknowledged final ASR wait. Do not
+  // infer it from acoustic packets, microphone permission, or model work.
+  const recognizingVoice = fullDuplex.active && fullDuplex.busy;
   const activity = astralActivity({
     session: crestSession,
     waitingForWake: fullDuplex.waitingForWake,
+    recognizingVoice,
     task: systemState,
     discoveryRunning: taskState === "GITHUB KEŞFİ",
     sceneVisible: mainView === "hud" && Boolean(hologramTarget),
@@ -1528,8 +1556,9 @@ export default function App() {
   const voiceOutput = astralVoiceOutputNotice({
     active: fullDuplex.active, enabled: speechEnabled, eventConnected: fullDuplex.eventConnected,
   });
-  const crestMode = astralPresence(crestSession, coreConnection, fullDuplex.waitingForWake, preparingCapture);
+  const crestMode = astralPresence(crestSession, coreConnection, fullDuplex.waitingForWake, preparingCapture, recognizingVoice);
   const crestOwnsNotice = crestOwnsActivityNotice(hasCrest, activity.label, crestMode.label);
+  const quietRecognition = quietHome && crestOwnsNotice && crestMode.mode === "recognizing";
   const crestAnnouncesPreparation = hasCrest && !drawer && crestMode.mode === "arming";
   const captureStop = capture && <AstralCaptureStop active={capture.active} status={capture.status} label={capture.label}
     announce={!crestAnnouncesPreparation} onStop={() => {
@@ -1547,7 +1576,7 @@ export default function App() {
       <header className="astral-top">
         <div className="astral-brand" data-connection={coreConnection}>
           <i aria-hidden="true" /><b>AURA</b><small>{coreConnection === "checking" ? "Bağlantı kontrolü" : coreConnection === "online" ? "Bağlı" : coreConnection === "limited" ? "Çekirdek sınırlı" : astralSignals.offline.label}</small>
-          {(!quietHome || activity.mode !== "standby") &&
+          {!quietRecognition && (!quietHome || activity.mode !== "standby") &&
             <span className="astral-activity-badge" data-mode={activity.mode} role="status" aria-live={crestOwnsNotice ? "off" : "polite"}>
               {activity.label}
               {!hasCrest && voiceOutput && <span className="astral-activity-output" data-astral-voice-output={voiceOutput.mode}> · {voiceOutput.label}</span>}
@@ -1596,6 +1625,7 @@ export default function App() {
             coreConnection={coreConnection}
             voiceOutput={voiceOutput}
             waitingForWake={fullDuplex.waitingForWake}
+            recognizingVoice={recognizingVoice}
             preparingCapture={preparingCapture}
             silencePreparationNotice={Boolean(drawer)}
             onFocusComposer={openComposerFrom}
@@ -1841,8 +1871,8 @@ export default function App() {
           <div role={voice.state === "error" ? "alert" : "status"} className="astral-status"
             aria-live={preparingCapture && voice.state === "starting" ? "off" : undefined}>{voice.message}</div>}
         <div className="astral-status" data-voice-session-status
-          hidden={quietHome && activity.mode === "standby" && (preparingCapture || (!continuousVoice.active && !micCapturing))}>
-          {visibleSessionState === "listening" && fullDuplex.waitingForWake
+          hidden={quietRecognition || (quietHome && activity.mode === "standby" && (preparingCapture || (!continuousVoice.active && !micCapturing)))}>
+          {crestMode.mode === "recognizing" ? crestMode.label : visibleSessionState === "listening" && fullDuplex.waitingForWake
             ? astralSignals.wake.label : sessionStateLabel(visibleSessionState)} · {eventsConnected ? "GÜVENLİ OLAY BAĞLANTISI" : taskState}{continuousVoice.active ? " · " + continuousVoice.message : ""}</div>
       </footer>
       <SystemDrawer open={drawer} captureStop={drawer ? captureStop : null} startSection={drawerSection} onClose={closeDrawer} onLeaveImage={dropStackedShelfVoice} sections={{
@@ -1926,6 +1956,6 @@ export default function App() {
         tools: <><StageCControlPanel /><ScheduleDraftPreview reminder={localReminder} /><LocalMailReview /><details><summary>Kurgusal e-posta örneği</summary><LocalReplyPreview /></details><LocalTaskPreview /><DuckingPreview /><LocalModelReadiness /><details><summary>Model yönlendirme örneği</summary><LocalRoutePreview /></details><LocalParallelResearch /><DeviceInventoryPreview /><LocalPluginManifest /><LocalPatchReview /><CapabilityWorkbench /></>,
       }} />
     </div>
-    <AuraJarvisBridge conversationOnly={conversationOnly} directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} replyIdentity={activeReplyId.current} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} stopSessionSpeech={(sessionId) => fullDuplex.interrupt(false, sessionId)} sessionActive={fullDuplex.active} speechSessionId={fullDuplex.sessionId} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} replyProbe={validReplyProbe} onReplyTiming={handleReplyTiming} onVoiceLimit={handleVoiceLimit} onVoiceIncomplete={handleVoiceIncomplete} onVoiceContextReady={handleVoiceContextReady} />
+    <AuraJarvisBridge conversationOnly={conversationOnly} directive={assistantDirective} researchOutput={researchOutput} requestId={assistantRequestId} replyIdentity={activeReplyId.current} onStatus={handleVoiceStatus} speakThroughSession={fullDuplex.speak} stopSessionSpeech={(sessionId) => fullDuplex.interrupt(false, sessionId)} sessionActive={fullDuplex.active} speechSessionId={fullDuplex.sessionId} enableSpeech={speechEnabled} history={assistantHistory} onDelta={handleAssistantDelta} replyProbe={validReplyProbe} onReplyTiming={handleReplyTiming} onVoiceLimit={handleVoiceLimit} onVoiceIncomplete={handleVoiceIncomplete} onVoiceContextReady={handleVoiceContextReady} localAcousticReplay={localAcousticReplay?.replyId === activeReplyId.current ? localAcousticReplay : undefined} />
   </>;
 }
