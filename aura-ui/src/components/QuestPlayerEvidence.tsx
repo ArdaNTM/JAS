@@ -48,7 +48,7 @@ function PlayerEvidenceFields({ actor, source, routeReceipt }: Inputs) {
     setProof(null);
     try {
       if (file.name.toLocaleLowerCase("en-US") !== "manifest.json" || !file.size || file.size > QUEST_PLAYER_MANIFEST_LIMIT) {
-        throw Error("Yerel paketten en fazla 48 KiB boyutta bir manifest.json seç.");
+        throw Error("Yerel paketten en fazla 64.000 bayt boyutunda bir manifest.json seç.");
       }
       const bytes = await file.arrayBuffer();
       scope.signal.throwIfAborted();

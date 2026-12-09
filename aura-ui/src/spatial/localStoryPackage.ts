@@ -1,9 +1,12 @@
-export const STORY_MANIFEST_LIMIT = 48 * 1024;
+import { decodeBoundedLocalStoryObject, STORY_CAST_BATCH, STORY_LIMIT } from "./storyCostumeDraft.ts";
+
+export const LARGE_STORY_PROFILE = "roster-25-v1";
+export const STORY_MANIFEST_LIMIT = 64_000;
 export const STORY_ASSET_LIMIT = 24 * 1024 * 1024;
 export const STORY_BATCH_LIMIT = 128 * 1024 * 1024;
-const MAX_CHARACTERS = 10;
+const MAX_CHARACTERS = STORY_CAST_BATCH;
 const MAX_LOCATIONS = 3;
-export const STORY_PICK_LIMIT = 48;
+export const STORY_PICK_LIMIT = (MAX_CHARACTERS + MAX_LOCATIONS) * 2;
 const ID = /^[a-z][a-z0-9-]{0,35}$/;
 const SHA = /^[a-f0-9]{64}$/;
 const FILE_KEYS = ["blend", "glb"] as const;
@@ -17,7 +20,7 @@ export type StoryAsset = Readonly<{ kind: FileKind; name: string; bytes: number;
 export type StoryCharacter = Readonly<{ id: string; name: string; role: string; location: string; goal: string; files: readonly StoryAsset[] }>;
 export type StoryLocation = Readonly<{ id: string; label: string; description: string; cast: readonly string[]; files: readonly StoryAsset[] }>;
 export type StoryPackage = Readonly<{
-  title: string; premise: string; briefHash: string;
+  title: string; premise: string; briefHash: string; profile: typeof LARGE_STORY_PROFILE | null;
   characters: readonly StoryCharacter[]; locations: readonly StoryLocation[]; assets: readonly StoryAsset[];
 }>;
 export type StoryAssetState =
@@ -64,13 +67,17 @@ function distinct(values: readonly string[]) {
 export function readStoryPackage(bytes: ArrayBuffer): StoryPackage {
   if (!bytes.byteLength || bytes.byteLength > STORY_MANIFEST_LIMIT) fail();
   let decoded: unknown;
-  try { decoded = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); } catch { fail(); }
+  try { decoded = decodeBoundedLocalStoryObject(bytes, STORY_MANIFEST_LIMIT); } catch { fail(); }
   const doc = row(decoded);
-  keys(doc, ["title", "premise", "brief_sha256", "mode", "organic_generation", "external_upload", "characters", "locations"]);
+  keys(doc, ["title", "premise", "brief_sha256", "mode", "organic_generation", "external_upload", "characters", "locations", "articulated_hands", "local_quest_route", "local_staging_montage", "local_cast_profile"]);
   if (doc.mode !== "parametric-game-blockout" || doc.organic_generation !== false || doc.external_upload !== false) fail();
-  const characters = list(doc.characters, 1, MAX_CHARACTERS).map(input => {
+  const roster = list(doc.characters, 1, MAX_CHARACTERS);
+  if (roster.length > 10 ? doc.local_cast_profile !== LARGE_STORY_PROFILE : Object.hasOwn(doc, "local_cast_profile")) fail();
+  const characters = roster.map(input => {
     const value = row(input);
-    keys(value, ["id", "name", "role", "location", "prop", "height", "shoulders", "arms", "palette", "goal", "files"]);
+    keys(value, ["id", "name", "role", "location", "prop", "height", "shoulders", "arms", "palette", "goal", "files", "wardrobe", "footwear",
+      "local_motion_plan", "local_costume_plan", "local_portrait_plan", "local_dialogue_plan", "local_iris_detail",
+      "local_eye_gaze", "local_brow_expression", "local_lid_expression"]);
     const id = token(value.id, ID);
     const location = token(value.location, ID);
     return {
@@ -80,7 +87,8 @@ export function readStoryPackage(bytes: ArrayBuffer): StoryPackage {
   });
   const locations = list(doc.locations, 1, MAX_LOCATIONS).map(input => {
     const value = row(input);
-    keys(value, ["id", "label", "kind", "hook", "cast_ids", "files"]);
+    keys(value, ["id", "label", "kind", "hook", "cast_ids", "files", "local_wall_rack_plan", "local_bench_plan",
+      "local_practical_light_plan", "local_staging_plan", "local_garden_plan", "local_scene_review"]);
     const id = token(value.id, ID);
     const cast = list(value.cast_ids, 1, MAX_CHARACTERS).map(v => token(v, ID));
     distinct(cast);
@@ -98,7 +106,43 @@ export function readStoryPackage(bytes: ArrayBuffer): StoryPackage {
   const assets = [...characters, ...locations].flatMap(a => a.files);
   distinct(assets.map(a => a.name));
   if (assets.reduce((sum, a) => sum + a.bytes, 0) > STORY_BATCH_LIMIT) fail();
-  return { title: text(doc.title, 150), premise: text(doc.premise, 1000), briefHash: token(doc.brief_sha256, SHA), characters, locations, assets };
+  return { title: text(doc.title, 150), premise: text(doc.premise, 1000),
+    briefHash: token(doc.brief_sha256, SHA), profile: roster.length > 10 ? LARGE_STORY_PROFILE : null,
+    characters, locations, assets };
+}
+
+export const LARGE_STORY_SOURCE = "oyku-kaynagi-onayli.json";
+
+/** Match the selected sidecar to the declared story and its production order. */
+export async function inspectLargeStorySource(
+  manifest: StoryPackage, file: Pick<File, "name" | "size" | "arrayBuffer">, signal: AbortSignal,
+) {
+  if (manifest.profile !== LARGE_STORY_PROFILE || file.name !== LARGE_STORY_SOURCE || file.size < 1 || file.size > STORY_LIMIT) {
+    throw Error(`Paketteki en fazla 32 KiB boyutlu ${LARGE_STORY_SOURCE} dosyasını seç.`);
+  }
+  signal.throwIfAborted();
+  const raw = await file.arrayBuffer();
+  signal.throwIfAborted();
+  if (raw.byteLength !== file.size || await digest(raw) !== manifest.briefHash) {
+    throw Error("Öykü kaynağının dosya izi paket bildirimiyle eşleşmiyor.");
+  }
+  signal.throwIfAborted();
+  const source = decodeBoundedLocalStoryObject(raw, STORY_LIMIT);
+  const sameText = (a: unknown, b: string) => typeof a === "string" && a.trim() === b;
+  const agrees = sameText(source.title, manifest.title) && sameText(source.premise, manifest.premise)
+    && Array.isArray(source.characters) && source.characters.length === manifest.characters.length
+    && source.characters.every((value, i) => {
+      const expected = manifest.characters[i], actual = row(value);
+      return actual.id === expected.id && sameText(actual.name, expected.name) && sameText(actual.role, expected.role)
+        && actual.location === expected.location && sameText(actual.goal, expected.goal);
+    })
+    && Array.isArray(source.locations) && source.locations.length === manifest.locations.length
+    && source.locations.every((value, i) => {
+      const actual = row(value), expected = manifest.locations[i];
+      return actual.id === expected.id && sameText(actual.label, expected.label) && sameText(actual.hook, expected.description);
+    });
+  if (!agrees) throw Error("Kaynağın kadro sırası, karakterleri veya mekânları bildirimle eşleşmiyor.");
+  return manifest.briefHash;
 }
 
 async function digest(bytes: ArrayBuffer): Promise<string> {
@@ -155,7 +199,7 @@ export async function inspectStoryAssets(
   signal: AbortSignal,
   onAsset?: (result: StoryAssetReview, finished: number) => void,
 ): Promise<StoryAssetReview[]> {
-  if (picked.length > STORY_PICK_LIMIT) throw new Error("En fazla 48 dosya seç.");
+  if (picked.length > STORY_PICK_LIMIT) throw new Error(`Bir incelemede en fazla ${STORY_PICK_LIMIT} dosya seç.`);
   const byName = new Map<string, File[]>();
   const expected = new Set(manifest.assets.map(a => a.name));
   for (const file of picked) {

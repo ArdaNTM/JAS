@@ -13,7 +13,8 @@ import struct
 import subprocess
 import tempfile
 
-from build_story_game_assets_blender import PROPS
+from build_story_game_assets_blender import (PROPS, APPROVED_CAST_SOURCE, CAST_PACKAGE_BUDGET,
+    LEGACY_CAST_SIZE, STORY_PLAN_BYTES, cast_anchor, parse_story, require_story_roster)
 
 SUPPORT = Path(__file__).with_name("story_godot")
 ID = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
@@ -170,9 +171,22 @@ def read_package(folder):
             and meta.get("external_upload") is False,
             "Bu araç yalnız AURA'nın yerel öykü paketini açar.")
     groups = {"character": meta.get("characters"), "location": meta.get("locations")}
-    require(type(groups["character"]) is list and len(groups["character"]) == 10
+    require(type(groups["character"]) is list and 1 <= len(groups["character"]) <= CAST_PACKAGE_BUDGET
             and type(groups["location"]) is list and 1 <= len(groups["location"]) <= 4,
-            "Öykü paketi on karakter ve bir ile dört mekân içermeli.")
+            "Öykü paketi başına 1–25 karakter ve en çok dört uyumlu mekân beklenir.")
+    expanded=len(groups["character"])>LEGACY_CAST_SIZE
+    if expanded:
+        require(meta.get("local_cast_profile")=="roster-25-v1","Geniş karakter paketi kaynak profili eksik.")
+        raw_approved=read_bounded(folder/APPROVED_CAST_SOURCE,STORY_PLAN_BYTES)
+        require(hashlib.sha256(raw_approved).hexdigest()==meta.get("brief_sha256"),
+                "Geniş karakter paketi öykü kaynak izi eşleşmiyor.")
+        try:
+            require_story_roster(parse_story(raw_approved),meta)
+        except (ValueError,TypeError,KeyError,RecursionError) as error:
+            fail("Geniş karakter paketi onaylı listeyle eşleşmiyor: "+str(error))
+    else:
+        require("local_cast_profile" not in meta and not (folder/APPROVED_CAST_SOURCE).exists(),
+                "Geniş karakter kaynağı ayrı bir büyük listeyle kullanılmalı.")
     result = {"title": display(meta.get("title")), "manifest_sha256": hashlib.sha256(source).hexdigest(),
               "characters": [], "locations": []}
     from story_staging_plan import check_montage,montage_record
@@ -356,7 +370,7 @@ def read_package(folder):
                 result["characters"].append(checked)
             else:
                 ids = row.get("cast_ids")
-                require(type(ids) is list and len(ids) <= 10, "Mekân oyuncu listesi geçersiz.")
+                require(type(ids) is list and len(ids) <= CAST_PACKAGE_BUDGET, "Mekân oyuncu listesi geçersiz.")
                 cast = [string_id(cid) for cid in ids]
                 markers = [x["aura_character_id"] for x in extras if "aura_character_id" in x]
                 require(len(set(cast)) == len(cast) and all(type(m) is str for m in markers)
@@ -378,6 +392,19 @@ def read_package(folder):
                     if asset_id in ordinal_by_id:checked["stage"]["ordinal"]=ordinal_by_id[asset_id]
                 else:
                     require(not carries_stage(nodes),"Onaysız mizansen işareti taşınamaz.")
+                    if expanded:
+                        from story_staging_plan import coordinate_match,portable_xyz
+                        room_root=next(node for node in nodes
+                                       if node.get("extras",{}).get("aura_location_id")==asset_id)
+                        points={node["extras"]["aura_character_id"]:(j,node) for j,node in enumerate(nodes)
+                                if "aura_character_id" in node.get("extras",{})}
+                        for i,cid in enumerate(cast):
+                            j,node=points[cid]
+                            require(j in room_root.get("children",[]) and
+                                    not {"matrix","rotation","scale","mesh","skin","children","camera"}.intersection(node) and
+                                    coordinate_match(node.get("translation"),portable_xyz(cast_anchor(i,len(cast),True))),
+                                    "Geniş kadro başlangıç konumu düzenlenebilir yerleşimle eşleşmiyor.")
+
                 from story_practical_light_plan import carries_lights,check_lights,placement,verify_lights
                 if "local_practical_light_plan" in row:
                     lamps=row["local_practical_light_plan"]
@@ -386,7 +413,7 @@ def read_package(folder):
                             "Lamba kaynak izi geçersiz.")
                     try:
                         plan=check_lights(lamps["plan"],[row])
-                        placement(plan,cast,checked.get("stage",{}).get("plan"))
+                        placement(plan,cast,checked.get("stage",{}).get("plan"),expanded=expanded)
                         portable=verify_lights(doc,row,plan,lamps["sha256"])
                     except (ValueError,TypeError,KeyError,IndexError) as error:
                         fail("Lamba doğrulanamadı: "+str(error))
@@ -426,7 +453,7 @@ def read_package(folder):
                     index,step=route_rooms[asset_id]
                     try:
                         checked["quest_marker"]=verify_route_marker(doc,row,step,index,route_meta["sha256"],cast,
-                                                                      checked.get("stage",{}).get("plan"),route.get("oyuncu"))
+                                                                      checked.get("stage",{}).get("plan"),route.get("oyuncu"),expanded=expanded)
                     except (ValueError,TypeError,KeyError,IndexError) as error:
                         fail("Görev ipucu doğrulanamadı: "+str(error))
                 else:

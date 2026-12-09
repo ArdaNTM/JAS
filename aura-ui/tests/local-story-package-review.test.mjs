@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { inspectStoryAssets, readStoryPackage, STORY_PICK_LIMIT } from "../src/spatial/localStoryPackage.ts";
+import { inspectLargeStorySource, inspectStoryAssets, readStoryPackage, LARGE_STORY_SOURCE, STORY_PICK_LIMIT } from "../src/spatial/localStoryPackage.ts";
 
 const digest = value => createHash("sha256").update(value).digest("hex");
 const blend = Buffer.from("BLENDER-v403-tested-fixture");
@@ -72,7 +72,7 @@ test("broken identity, unbounded fields, traversal, extra actions, and cast repl
     change(x);
     assert.throws(() => parse(x), /geçersiz/);
   }
-  assert.throws(() => readStoryPackage(new Uint8Array(50000).buffer), /geçersiz/);
+  assert.throws(() => readStoryPackage(new Uint8Array(64001).buffer), /geçersiz/);
   assert.throws(() => readStoryPackage(Uint8Array.from([0xff, 0xff]).buffer), /geçersiz/);
 });
 
@@ -124,5 +124,86 @@ test("aborting hides partial conclusions, does not touch the next file or trust 
   }), /abort/i);
   assert.deepEqual(exposed, ["verified"]);
   await assert.rejects(inspectStoryAssets(x,
-    Array.from({length:STORY_PICK_LIMIT + 1}, () => first), new AbortController().signal), /En fazla/);
+    Array.from({length:STORY_PICK_LIMIT + 1}, () => first), new AbortController().signal), /en fazla/);
+});
+
+function extendedManifest(size) {
+  const data = manifest();
+  const [sample, other] = data.locations;
+  for (let i = 3; i <= size; i += 1) {
+    const id = `gezgin-${i}`, location = i % 2 ? sample : other;
+    location.cast_ids.push(id);
+    data.characters.push({
+      ...data.characters[0], id, name: `Gezgin ${i}`, location: location.id,
+      files: Object.fromEntries(["blend", "glb"].map(kind => [kind,
+        { file: `karakter-${id}.${kind}`, bytes: 42, sha256: "a".repeat(64) }])),
+      wardrobe: "saha-ceketi", footwear: "yuruyus-botu",
+    });
+  }
+  if (size > 10) data.local_cast_profile = "roster-25-v1";
+  return data;
+}
+
+test("explicit large roster packages keep all declared characters and scene relationships", () => {
+  for (const size of [20, 25]) {
+    const data = extendedManifest(size);
+    const opened = parse(data);
+    assert.equal(opened.characters.length, size);
+    assert.equal(opened.locations.flatMap(room => room.cast).length, size);
+    assert.equal(opened.assets.length, (size + 2) * 2);
+    assert.equal(opened.characters.at(-1).files[1].name, `karakter-gezgin-${size}.glb`);
+    const { local_cast_profile, ...missing } = data;
+    assert.throws(() => parse(missing));
+    const wrong = structuredClone(data);
+    wrong.locations[0].cast_ids.pop();
+    assert.throws(() => parse(wrong));
+    const repeated = JSON.stringify(data).replace('"local_cast_profile":', '"local_cast_profile":"unknown","\\u006cocal_cast_profile":');
+    assert.throws(() => readStoryPackage(new TextEncoder().encode(repeated).buffer));
+  }
+  assert.throws(() => parse(extendedManifest(26)));
+  assert.throws(() => parse({ ...extendedManifest(10), local_cast_profile: "roster-25-v1" }));
+  assert.equal(parse(extendedManifest(10)).characters.length, 10);
+});
+
+test("large roster sidecar proves raw source and ordered story fields without touching arbitrary files", async () => {
+  const built = extendedManifest(25);
+  const plan = {
+    title: built.title, premise: built.premise,
+    characters: built.characters.map(({ files, ...actor }) => actor),
+    locations: built.locations.map(({ files, cast_ids, ...room }) => room),
+  };
+  const rawUtf8 = data => new TextEncoder().encode(JSON.stringify(data, null, 2) + "\n");
+  const source = rawUtf8(plan);
+  built.brief_sha256 = digest(source);
+  const review = parse(built);
+  const active = () => new AbortController().signal;
+  assert.equal(await inspectLargeStorySource(review, new File([source], LARGE_STORY_SOURCE), active()), built.brief_sha256);
+  const real = { name: LARGE_STORY_SOURCE, size: source.length, arrayBuffer: async () => source.buffer };
+  let dereferenced = false;
+  const attempted = { ...real, name: "different.json", async arrayBuffer() { dereferenced = true; return source.buffer; } };
+  await assert.rejects(inspectLargeStorySource(review, attempted, active()), /Paketteki/);
+  assert.equal(dereferenced, false);
+  await assert.rejects(inspectLargeStorySource(review, { ...real, size: 33_000 }, active()), /32 KiB/);
+  await assert.rejects(inspectLargeStorySource(review, { ...real, size: source.length + 1 }, active()), /dosya izi/);
+  await assert.rejects(inspectLargeStorySource(review, new File([source, " "], LARGE_STORY_SOURCE), active()), /dosya izi/);
+  const retired = new AbortController();
+  retired.abort();
+  await assert.rejects(inspectLargeStorySource(review, real, retired.signal), /abort/i);
+  let deliver;
+  const waiting = new AbortController();
+  const late = inspectLargeStorySource(review, { ...real, arrayBuffer: () => new Promise(resolve => { deliver = resolve; }) }, waiting.signal);
+  waiting.abort();
+  deliver(source.buffer);
+  await assert.rejects(late, /abort/i, "replacement/unmount retires a delayed source read");
+  for (const tamper of [
+    clone => { clone.characters.reverse(); },
+    clone => { clone.characters.at(-1).goal = "Onaysız değişiklik."; },
+    clone => { clone.locations[1].hook = "Farklı işaret."; },
+    clone => { clone.title = "Farklı öykü"; },
+  ]) {
+    const changed = structuredClone(built);
+    tamper(changed);
+    assert.equal(changed.brief_sha256, built.brief_sha256);
+    await assert.rejects(inspectLargeStorySource(parse(changed), real, active()), /kadro sırası/);
+  }
 });
