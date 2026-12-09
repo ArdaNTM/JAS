@@ -221,7 +221,8 @@ def test_bundled_entry_requires_explicit_flag_and_pinned_profile(monkeypatch, fl
     seen = []
     module = load_script()
     class StopAtReadiness:
-        def __init__(self, argv, *, recover_warm_after_cut=False):
+        def __init__(self, argv, *, recover_warm_after_cut=False, activate_on_handle=False):
+            assert activate_on_handle is True
             seen.append((argv, recover_warm_after_cut))
         async def warm(self):
             raise StopBeforeNative

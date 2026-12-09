@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from aura_core.tts.piper_continuity import PIPER_CONTINUITY_URI, serve_piper_resource
-from aura_core.tts.piper_worker import PiperWorker
+from aura_core.tts.piper_worker import PIPER_BOOT_SIGNAL, PiperWorker
 from aura_core.tts.text import clean_for_speech
 from aura_core.tts.turkish_measurements import spell_turkish_currency, spell_turkish_measurements
 
@@ -185,6 +185,11 @@ def _synthesis_worker_main() -> None:
         sys.stdout.buffer.write(json.dumps(row, ensure_ascii=False).encode("utf-8") + b"\n")
         sys.stdout.buffer.flush()
 
+    # Before model file inspection/import/native loading, require the
+    # parent's positive handoff. If the owner exits while the OS handle
+    # is still pending, its pipe closing cannot trigger a model load.
+    if sys.stdin.buffer.readline(len(PIPER_BOOT_SIGNAL) + 1) != PIPER_BOOT_SIGNAL:
+        return
     validate_configuration()
     send({"ready": True})
     while raw := sys.stdin.buffer.readline(64_001):
@@ -206,6 +211,7 @@ async def main() -> None:
     antalia = _voice_profile() == "antalia"
     worker = PiperWorker(
         (sys.executable, "-u", str(Path(__file__).resolve()), "--synthesis-worker"),
+        activate_on_handle=True,
         # Explicit runtime-operator choice, scoped to the existing pinned
         # Turkish female voice. Remains off for other providers/profiles.
         recover_warm_after_cut=(os.getenv("AURA_PIPER_WARM_RECOVERY", "0") == "1"

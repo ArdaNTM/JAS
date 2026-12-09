@@ -295,6 +295,70 @@ try {
         }
       }
       console.log(`PASS ${width}: exact ${rolesCount}-actor revision ${sha(changedDraft)}, moves actor, renames last role, changes entry to roof`);
+      if (process.env.AURA_ROLE_SCENE_WITNESS) {
+        const rawWitness=await readFile(process.env.AURA_ROLE_SCENE_WITNESS);
+        const shown=JSON.parse(rawWitness);
+        assert.equal(shown.onceki.kadro_sha256,sha(draftData));
+        assert.equal(shown.sonraki.kadro_sha256,sha(changedDraft));
+        assert.deepEqual(shown.karakterler.map(actor=>actor.kimlik),["rol-1",roles.at(-1).kimlik]);
+        const pane=scenes.getByRole("region",{name:"Önceki ve yeni Godot sahnesini doğrula",exact:true});
+        const approval=pane.getByLabel("Komuttan kaydedilen tanık izi",{exact:true});
+        const witnessSource=pane.getByLabel("Yerel Godot sahne tanığı",{exact:true});
+        const inspect=pane.getByRole("button",{name:"Godot sahne tanığını karşılaştır",exact:true});
+        const actor=pane.getByLabel("İncelenecek tanık karakteri",{exact:true});
+        const original=pane.getByRole("region",{name:"Önceki Godot sahnesi",exact:true});
+        const current=pane.getByRole("region",{name:"Yeni Godot sahnesi",exact:true});
+        assert.equal(await inspect.isDisabled(),true);
+        await pane.getByText("Yerel komut ve gerekli dosyalar",{exact:true}).click();
+        await pane.getByText(/--onceki-kaynak-onayi /u).waitFor();
+        await witnessSource.setInputFiles({name:"aura-sahne-tanigi.json",buffer:rawWitness,mimeType:"application/json"});
+        assert.equal(await inspect.isDisabled(),true);
+        await approval.fill("f".repeat(64));
+        await inspect.click();
+        await pane.getByRole("alert").getByText(/tanık izi seçilen dosyayla eşleşmiyor/u).waitFor();
+        assert.equal(await actor.count(),0);
+        await approval.fill(sha(rawWitness));
+        await inspect.click();
+        await pane.getByRole("status").getByText("2 seçili karakter iki ayrı kadro ve Godot teslimiyle eşleşti.",{exact:true}).waitFor();
+        assert.equal(await actor.inputValue(),"rol-1");
+        assert.equal(await actor.evaluate(node=>node===document.activeElement),true);
+        await original.getByText("p0001-atolye",{exact:true}).waitFor();
+        await current.getByText("p0001-giris",{exact:true}).waitFor();
+        await current.getByText(/Nisan Gecegözcüsü.*Çatı/u).waitFor();
+        await pane.getByText("Karakter farklı bir mekâna taşındı.",{exact:true}).waitFor();
+        await actor.selectOption(roles.at(-1).kimlik);
+        await current.getByText(/Bora Işıkçizgisi.*Çatı/u).waitFor();
+        await original.getByText(/Giriş kapısı.*Giriş/u).waitFor();
+        assert.equal(await current.evaluate(node=>node.scrollWidth>node.clientWidth+2),false);
+        if(process.env.AURA_ROLE_SCENE_WITNESS_EXTRA) {
+          const second=await readFile(process.env.AURA_ROLE_SCENE_WITNESS_EXTRA);
+          await witnessSource.setInputFiles({name:"ek-sahne-tanigi.json",buffer:second,mimeType:"application/json"});
+          // Pending or denied additional input must not erase the existing proof.
+          await current.getByText(/Bora Işıkçizgisi.*Çatı/u).waitFor();
+          await inspect.click();
+          await pane.getByRole("alert").getByText(/tanık izi seçilen dosyayla eşleşmiyor/u).waitFor();
+          assert.equal(await actor.inputValue(),roles.at(-1).kimlik);
+          await approval.fill(sha(second));
+          await inspect.click();
+          await pane.getByRole("status").getByText("3 seçili karakter iki ayrı kadro ve Godot teslimiyle eşleşti.",{exact:true}).waitFor();
+          assert.deepEqual(await actor.locator("option").evaluateAll(rows=>rows.map(row=>row.value)),["rol-1","rol-2",roles.at(-1).kimlik]);
+          await actor.selectOption("rol-2");
+          await current.getByText(/Görevli 2.*Atölye/u).waitFor();
+          await inspect.click();
+          await pane.getByRole("alert").getByText(/zaten karşılaştırmaya eklendi/u).waitFor();
+          assert.equal(await actor.inputValue(),"rol-2");
+          await pane.getByText("Eklenen tanık dosyaları (2)",{exact:true}).click();
+          await pane.getByRole("button",{name:"2. tanığı çıkar",exact:true}).click();
+          await pane.getByRole("status").getByText("2 seçili karakter iki ayrı kadro ve Godot teslimiyle eşleşti.",{exact:true}).waitFor();
+          assert.equal(await actor.inputValue(),"rol-1");
+          assert.deepEqual(await actor.locator("option").evaluateAll(rows=>rows.map(row=>row.value)),["rol-1",roles.at(-1).kimlik]);
+        }
+        if(evidenceFolder&&process.env.AURA_WITNESS_SCREENSHOT==="1")await page.screenshot({path:join(evidenceFolder,`godot-tanigi-${width}.png`),timeout:30000});
+        await actorName.fill("Taslak değişti");
+        await pane.waitFor({state:"detached"});
+        assert.equal(await downloadEdit.count(),0);
+        console.log(`PASS ${width}: exact actual native witness ${sha(rawWitness)}; stable character selection; revised draft revokes view`);
+      }
       await scenes.getByRole("button",{name:"Düzenlemeyi kapat",exact:true}).click();
       await scenes.waitFor({state:"detached"});
       await page.waitForFunction(()=>document.activeElement?.textContent==="Kadro ve mekânları düzenle");

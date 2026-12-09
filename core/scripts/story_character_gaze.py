@@ -4,6 +4,8 @@ from __future__ import annotations
 import math
 import struct
 
+from character_gaze_craft import PROFILE as CURVED, TAG as CURVE_TAG, TRAVEL, RAIL_INSET, EyeEnvelope
+
 GAZE_PROFILE = "yatay-bakis-1"
 # Anatomical directions: the actor's left is viewer-right when facing camera.
 GAZE_TARGETS = (("Bakış sol", 1), ("Bakış sağ", -1))
@@ -42,6 +44,66 @@ def vec3(doc, data, index, vertices):
     return struct.iter_unpack("<fff", memoryview(data)[begin + offset:begin + offset + vertices * 12])
 
 
+def sclera_inputs(doc,data,nodes,side,distance):
+    from story_smile_attachment import FrontTriangles,indices
+
+    eyes=[node for node in nodes if node.get("extras",{}).get("aura_portrait_part")=="eye"
+          and node.get("extras",{}).get("aura_face_side")==side]
+    require(len(eyes)==1 and eyes[0].get("skin")==0,"Bakış için tarafın gerçek göz akı bağlı olmalı.")
+    index=eyes[0].get("mesh")
+    require(type(index) is int and 0<=index<len(doc["meshes"]),"Göz akı yerel ağı eksik.")
+    materials=doc["meshes"][index].get("primitives",[])
+    require(len(materials)==1 and materials[0].get("mode",4)==4,"Göz akı tek yerel üçgen yüzey olmalı.")
+    surface=materials[0]
+    position=surface["attributes"]["POSITION"]
+    require(type(position) is int and 0<=position<len(doc["accessors"]),"Göz akı noktaları eksik.")
+    count=doc["accessors"][position]["count"]
+    require(type(count) is int and 250<=count<=400,"Göz akı dizi bütçesi dışında.")
+    points=list(vec3(doc,data,position,count))
+    require(all(math.isfinite(v) and abs(v)<=5. for p in points for v in p),"Göz akı noktaları sonlu olmalı.")
+    tris=indices(doc,data,surface.get("indices"),count)
+    envelope=EyeEnvelope.from_points(((x,y) for x,y,_ in points),inset=RAIL_INSET*distance/TRAVEL)
+    return FrontTriangles(points,tris),envelope
+
+
+def inspect_curvature(doc,data,nodes,eye_nodes,rig,distance):
+    tagged=[node for node in nodes if CURVE_TAG in node.get("extras",{})]
+    if not tagged:return
+    require(rig.get("aura_face_craft")=="ten-mimik-1" and tagged==eye_nodes and
+            all(node["extras"].get(CURVE_TAG)==CURVED for node in tagged),
+            "Kavisli bakış yalnız çifte onaylı sekiz göz parçasına bağlı olmalı.")
+    for side in "LR":
+        plane,envelope=sclera_inputs(doc,data,nodes,side,distance)
+        for node in tagged:
+            if node["extras"]["aura_face_side"]!=side:continue
+            primitive=doc["meshes"][node["mesh"]]["primitives"][0]
+            base=primitive["attributes"]["POSITION"]
+            count=doc["accessors"][base]["count"]
+            require(type(count) is int and 100<=count<=1900,"Yerel bakış biçimi nokta bütçesi dışında.")
+            points=list(vec3(doc,data,base,count))
+            for target in primitive["targets"][1:]:
+                motion=list(vec3(doc,data,target["POSITION"],count))
+                visible_difference=[]
+                local_error=[]
+                for i in range(0,count,max(1,count//46)):
+                    x,y,z=points[i]
+                    dx,dy,dz=motion[i]
+                    require(all(math.isfinite(v) and abs(v)<=5. for v in (x,y,z,dx,dy,dz)),
+                            "Kavisli bakış yerel sonlu kesitte olmalı.")
+                    xx=x+dx
+                    before=plane.at(x,envelope.within(x,y))
+                    after=plane.at(xx,envelope.within(xx,y))
+                    local_error.append(abs(dz-(after-before)))
+                    visible_difference.append(abs(dz))
+                # A tiny pupil/highlight near the optical center legitimately
+                # moves less in depth than the full iris skirt. The geometric
+                # residual is independently bounded for every piece.
+                floor=.00004 if node["extras"]["aura_portrait_part"] in {"eye-glint","pupil"} else .00015
+                require(len(local_error)>=42 and max(local_error)<.000055 and max(visible_difference)>floor,
+                        f"{side}/{node['extras']['aura_portrait_part']}: Gerçek yerel bakış göz akı derinliğini takip etmedi "
+                        f"(temas farkı {max(local_error):.7f}, hareket {max(visible_difference):.7f}).")
+
+
 def inspect_gaze(doc, data, nodes, rig, declared):
     eye_nodes = [node for node in nodes if "aura_eye_gaze" in node.get("extras", {}) and node.get("skin") is not None]
     tags = {(node["extras"].get("aura_face_side"), node["extras"].get("aura_portrait_part")) for node in eye_nodes}
@@ -62,6 +124,7 @@ def inspect_gaze(doc, data, nodes, rig, declared):
                 require(actor_node.get("mesh") not in expected_meshes,
                         "Bakış hedefleri onaysız klip ağırlıklarıyla sürülemez.")
     distance = None
+    curved=any(CURVE_TAG in node.get("extras",{}) for node in nodes)
     for node in eye_nodes:
         require(node["extras"].get("aura_eye_gaze") == GAZE_PROFILE and node.get("skin") == 0,
                 "Bakış yüzeyi portre iskeletine bağlı değil.")
@@ -83,15 +146,16 @@ def inspect_gaze(doc, data, nodes, rig, declared):
             for x, y, z in vec3(doc, data, target.get("POSITION"), count):
                 require(math.isfinite(x) and .003 <= x * sign <= .009
                         and math.isfinite(y) and abs(y) <= .000003
-                        and math.isfinite(z) and abs(z) <= .000003,
+                        and math.isfinite(z) and abs(z) <= (.014 if curved else .000003),
                         "Bakış yer değiştirmesi sınır dışında.")
                 if distance is None:
                     distance = abs(x)
                 require(abs(abs(x) - distance) <= .000003, "İki göz aynı anda aynı yönde hareket etmeli.")
+    if curved:inspect_curvature(doc,data,nodes,eye_nodes,rig,distance)
     return True
 
 
 def has_gaze(doc):
-    return any("aura_eye_gaze" in node.get("extras", {}) for node in doc.get("nodes", [])) or any(
+    return any({"aura_eye_gaze",CURVE_TAG}.intersection(node.get("extras", {})) for node in doc.get("nodes", [])) or any(
         item in ("Bakış sol", "Bakış sağ") for mesh in doc.get("meshes", [])
         for item in mesh.get("extras", {}).get("targetNames", []))

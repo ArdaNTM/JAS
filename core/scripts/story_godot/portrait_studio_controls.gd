@@ -16,9 +16,12 @@ const VIEWS := [
     ["Ağız · yakından",0.,3.,"agiz"],
     ["Boyun · önden",0.,-4.,"boyun"],
     ["Boyun · üç çeyrek",-34.,-4.,"boyun"],
+    ["Gözler · sol üç çeyrek",-34.,1.,"goz"],
+    ["Gözler · sağ üç çeyrek",34.,1.,"goz"],
 ]
 const MOUTH_FRAME:=8
 const NECK_FRAME:=9
+const CURVED_EYE_FRAME:=11
 const NECK_RELIEF:="boyun-gecisi-1"
 const MOUTH_PARTS:=["lip-upper","lip-lower","lip-seam"]
 const MOUTH_SHAPES:=["Gülümseme","A · Açık","E · Geniş","İ · Dar","O · Yuvarlak","U · Büzük","M · Dudak kapanışı"]
@@ -58,6 +61,7 @@ var _mouth_parts:Dictionary={}
 var _mouth_saved:Dictionary={}
 var _mouth_busy:=false
 var _mouth_framed:=false
+var _curved_eye_views:=false
 var smile_speech_row:=HFlowContainer.new()
 var smile_speech_picker:=OptionButton.new()
 var smile_speech_clear:=Button.new()
@@ -134,13 +138,14 @@ func _label(row: Control,name: String) -> void:
     node.text=name
     row.add_child(node)
 
-func open_study(selected: Node3D, portrait: MeshInstance3D) -> void:
+func open_study(selected: Node3D, portrait: MeshInstance3D, curved_eye_views:bool=false) -> void:
     close_study()
     if not is_instance_valid(selected) or not is_instance_valid(portrait):
         return
     actor=selected
     face=portrait
     surface_target=face
+    _curved_eye_views=curved_eye_views
     scan_ears()
     scan_mouth()
     scan_neck()
@@ -166,6 +171,7 @@ func close_study() -> void:
     neck=null
     _mouth_parts.clear()
     _mouth_framed=false
+    _curved_eye_views=false
     refresh_views()
     refresh_mouth_controls()
     surface_label.text="Yüz yüzeyi"
@@ -254,7 +260,10 @@ func refresh_views() -> void:
     if _mouth_parts.size()==3:
         views.add_item(VIEWS[MOUTH_FRAME][0],MOUTH_FRAME)
     if is_instance_valid(neck):
-        for i in range(NECK_FRAME,VIEWS.size()):
+        for i in range(NECK_FRAME,CURVED_EYE_FRAME):
+            views.add_item(VIEWS[i][0],i)
+    if _curved_eye_views:
+        for i in range(CURVED_EYE_FRAME,VIEWS.size()):
             views.add_item(VIEWS[i][0],i)
 
 func build_mouth_controls() -> void:

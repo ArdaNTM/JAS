@@ -196,7 +196,7 @@ def linked_neck(height, skin, create, *, craft_traits=None):
 
 
 class Details:
-    def __init__(self, build, sphere, unit, front, material, skin, hair, tone, traits, recipe=None, dialogue=False, iris_craft_id=None, eye_gaze=False, brow_expression=False, lid_expression=False):
+    def __init__(self, build, sphere, unit, front, material, skin, hair, tone, traits, recipe=None, dialogue=False, iris_craft_id=None, eye_gaze=False, brow_expression=False, lid_expression=False, normalizer=None):
         self.build,self.sphere,self.unit,self.front=build,sphere,unit,front
         self.skin,self.tone,self.traits,self.recipe=skin,tone,traits,recipe
         self.dialogue=dialogue
@@ -204,6 +204,7 @@ class Details:
         self.eye_gaze=eye_gaze
         self.brow_expression=brow_expression
         self.lid_expression=lid_expression
+        self.normalizer=normalizer
         clay=tuple(skin.diffuse_color);strand=tuple(hair.diffuse_color)
         def shade(label,color,rough):
             item=material(label,color)
@@ -229,7 +230,7 @@ class Details:
         self.lip_seam=shade("Dudak ayırımı",(.056,.016,.018,1.),.83)
         self.concha=shade("Kulak · kıkırdak",mix(clay,(.37,.11,.074,1.),.26),.77)
 
-    def mesh(self,name,geometry,mat,part,side=None,morph=None):
+    def mesh(self,name,geometry,mat,part,side=None,morph=None,*,gaze_fit=None):
         points,faces=geometry
         item=self.build(name,[self.unit(*p) for p in points],faces,mat,part)
         if side:item["aura_face_side"]=side
@@ -241,10 +242,14 @@ class Details:
         if self.eye_gaze and part in ("iris-edge","iris","pupil","eye-glint"):
             from story_character_gaze import GAZE_PROFILE, GAZE_TARGETS
             item["aura_eye_gaze"]=GAZE_PROFILE
+            if gaze_fit is not None:
+                from character_gaze_craft import PROFILE, TAG
+                item[TAG]=PROFILE
             for title, direction in GAZE_TARGETS:
                 layer=item.shape_key_add(name=title)
                 for i,(x,y,z) in enumerate(points):
-                    layer.data[i].co=self.unit(x+.0032*direction,y,z)
+                    p=(x+.0032*direction,y,z) if gaze_fit is None else gaze_fit.position((x,y,z),direction)
+                    layer.data[i].co=self.unit(*p)
         return item
 
     def eyes(self, side, sign, center, width, *, lid_craft=False):
@@ -284,6 +289,10 @@ class Details:
         surface=grid_shell(face,.0011)
         sclera=self.mesh("Göz akı."+side,surface,self.eye,"eye",side,("Göz kapama",blink))
         expression(sclera,surface,"sclera")
+        gaze_fit=None
+        if lid_craft and self.eye_gaze:
+            from character_gaze_craft import native_gaze
+            gaze_fit=native_gaze(sclera,self.normalizer)
         for upper in (True,False):
             direction=1 if upper else -1
             near=1. if upper else 0.
@@ -335,13 +344,13 @@ class Details:
                 from character_iris_detail_blender import iris_mesh,paint_iris
                 verts,faces,colors=iris_mesh((x,y+dy,z),r*.94*relative,r*relative,.0010,
                                             self.iris_craft_id,side,self.iris_pigment)
-                disc=self.mesh(name+"."+side,(verts,faces),surface,kind,side,("Göz kapama",blink))
+                disc=self.mesh(name+"."+side,(verts,faces),surface,kind,side,("Göz kapama",blink),gaze_fit=gaze_fit)
                 paint_iris(disc,colors)
             else:
-                self.mesh(name+"."+side,iris_disc(x,y+dy,z,r*.94*relative,r*relative),surface,kind,side,("Göz kapama",blink))
+                self.mesh(name+"."+side,iris_disc(x,y+dy,z,r*.94*relative,r*relative),surface,kind,side,("Göz kapama",blink),gaze_fit=gaze_fit)
         reflection=(.00049,.00043,.00018) if self.iris_craft_id else (.00078,.00071,.00028)
         self.mesh("Göz ışığı."+side,iris_disc(x-.00115,y-.00199,z+.0012,*reflection),
-                  self.glint,"eye-glint",side,("Göz kapama",blink))
+                  self.glint,"eye-glint",side,("Göz kapama",blink),gaze_fit=gaze_fit)
 
     def eyebrows(self,side,sign,x0,width,*,sculpt_front=None):
         apex={"oval":.0038,"köşeli":.0020,"ince":.0044}[self.tone]+.0008*self.traits[2]
