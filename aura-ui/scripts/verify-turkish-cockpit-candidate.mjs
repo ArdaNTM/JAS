@@ -38,6 +38,9 @@ const checks = [
   { id:"istege-bagli-tanilama", path:ownScripts+"verify-astral-deferred-voice-diagnostics.mjs",
     expects:/PASS 390: quiet-home defers local voice diagnostics/,
     fact:"İsteğe bağlı ses tanılaması yalnız açık seçimde yüklenir; mikrofon kullanılmaz." },
+  { id:"yeniden-seslendirme", path:ownScripts+"verify-astral-replay-presence.mjs",
+    expects:/PASS 390: accepted native replay phase=speaking/,
+    fact:"Amblem yalnız kabul edilen ses çalınca konuşma durumuna geçer; mikrofon açılmaz." },
   { id:"gorsel-yedek", path:ownScripts+"verify-astral-demo-canvas-fallback.mjs", expects:/PASS.*(?:390|1280)/i,
     fact:"Çizim donanımı kullanılamadığında yerel SVG ve geri dönülebilir görünüm." },
 ];

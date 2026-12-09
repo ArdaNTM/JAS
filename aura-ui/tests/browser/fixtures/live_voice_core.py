@@ -153,7 +153,8 @@ def daemon(evidence: Observation) -> FastAPI:
         evidence.catalog.append(request.client.port)
         # A local installed tag is replaced once. Never infer with it or
         # believe the previous verify result still applies.
-        digest = "ae" * 32 if len(evidence.catalog) == 4 else DIGEST
+        drift = os.getenv("AURA_BROWSER_TEST_STABLE_CATALOG") != "1" and len(evidence.catalog) == 4
+        digest = "ae" * 32 if drift else DIGEST
         return {"models": [{"name": MODEL, "model": MODEL, "size": 20_000, "digest": digest,
                             "details": {"format": "gguf"}}]}
 

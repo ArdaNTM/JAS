@@ -61,7 +61,8 @@ async function availablePort() {
 
 try {
   const suite = child(input.AURA_TEST_PYTHON, ["-B", resolve(ui, "tests/browser/fixtures/live_voice_core.py")],
-    { cwd: scratch, env: { ...shared, PYTHONPATH: resolve(root, "core/src") }, stdio: ["ignore", "pipe", "inherit"] });
+    { cwd: scratch, env: { ...shared, PYTHONPATH: resolve(root, "core/src"),
+      ...(viewport ? { AURA_BROWSER_TEST_STABLE_CATALOG: "1" } : {}) }, stdio: ["ignore", "pipe", "inherit"] });
   const reader = createInterface({ input: suite.process.stdout, crlfDelay: Infinity });
   let readinessDeadline;
   let corePort;

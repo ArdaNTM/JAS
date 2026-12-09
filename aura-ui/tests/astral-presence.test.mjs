@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { astralPresence, crestOwnsActivityNotice } from "../src/components/astralPresence.ts";
+import { astralPresence, crestOwnsActivityNotice, crestSessionWithReplay } from "../src/components/astralPresence.ts";
 
 test("idle makes no readiness claim when the Core is offline", () => {
   assert.equal(astralPresence("idle", true, false).label, "Hazır");
@@ -51,4 +51,16 @@ test("an identical crest label alone owns the live voice notice; unique activity
     assert.equal(crestOwnsActivityNotice(true,"Görev durumu izleniyor",signal.label),false);
   }
   assert.equal(crestOwnsActivityNotice(true,"İşlem hatası",astralPresence("idle",false,false).label),false);
+});
+
+
+test("accepted replay projects output only and never masks a more important live state", () => {
+  assert.equal(crestSessionWithReplay("idle",false),"idle");
+  assert.equal(crestSessionWithReplay("idle",true),"speaking");
+  for (const state of ["listening","processing","responding","awaiting_approval","speaking","error"]) {
+    assert.equal(crestSessionWithReplay(state,true),state);
+  }
+  assert.deepEqual(astralPresence(crestSessionWithReplay("idle",true),false,false), {
+    mode:"speaking",label:"Konuşuyor",detail:"Çekirdek çevrimdışı",staticOrbit:false,liveOrbit:true,
+  });
 });

@@ -85,6 +85,18 @@ def chain(digest):
     return value
 
 
+def story_chain(digest):
+    value=chain(digest)
+    value["surum"]=3
+    value["ipuclari"]=[{"paket":i,"mekan":"iskele","ad":label,"metin":description,
+                       "x_cm":0,"derinlik_cm":145,"karakter":resident}
+                      for i,(label,description,resident) in enumerate((
+                          ("İlk kayıt","İlk ölçüm doğru.",None),
+                          ("Orta kayıt","Bu çizgi yerel masaya ait.","saha-b"),
+                          ("Son kayıt","Gözlem güvenli yerde sona eriyor.","saha-c")),1)]
+    return value
+
+
 class ConnectorPlanTest(unittest.TestCase):
     def test_explicit_same_room_name_different_exact_slices_and_v1_v2(self):
         for extended in (False,True):
@@ -178,6 +190,42 @@ class ConnectorPlanTest(unittest.TestCase):
         provenance["paketler"][2]["karakterler"]=["saha-a"]
         with self.assertRaisesRegex(ValueError,"varışta yinelenemez"):
             inspect_plan(encode(chain(digest)),digest,metadata,provenance,reports)
+
+    def test_story_clues_follow_exact_source_slices_residents_and_final_room(self):
+        digest="a"*64
+        result=inspect_plan(encode(story_chain(digest)),digest,*triple())
+        self.assertEqual(result["profil"],"ayri-paket-gecidi-3")
+        self.assertEqual([x["sahne"] for x in result["ipuclari"]],
+                         ["p0001-iskele","p0002-iskele","p0003-iskele"])
+        self.assertEqual([x["karakter"] for x in result["ipuclari"]],[None,"saha-b","saha-c"])
+        self.assertEqual(result["ipuclari"][2]["origin"],[0.,.16,1.45])
+
+    def test_story_clues_refuse_wrong_slice_cast_coordinates_and_extra_execution_field(self):
+        digest="a"*64
+        docs=triple()
+        for change in (
+            lambda v:v.update(surum=2),
+            lambda v:v["ipuclari"].pop(),
+            lambda v:v["ipuclari"].reverse(),
+            lambda v:v["ipuclari"].append(v["ipuclari"][0]),
+            lambda v:v["ipuclari"][0].update(karakter="saha-a"),
+            lambda v:v["ipuclari"][1].update(karakter="saha-c"),
+            lambda v:v["ipuclari"][1].update(x_cm=-160),
+            lambda v:v["ipuclari"][1].update(x_cm=160),
+            lambda v:v["ipuclari"][0].update(derinlik_cm=False),
+            lambda v:v["ipuclari"][2].update(metin="x"*221),
+            lambda v:v["ipuclari"][1].update(metin="çizgi\u202e"),
+            lambda v:v["ipuclari"][1].update(komut="özel motor komutu"),
+        ):
+            value=story_chain(digest)
+            change(value)
+            with self.assertRaises(ValueError):inspect_plan(encode(value),digest,*docs)
+        value=story_chain(digest)
+        value["ipuclari"][1].update(x_cm=-85,derinlik_cm=188)
+        self.assertEqual(inspect_plan(encode(value),digest,*docs)["ipuclari"][1]["x_cm"],-85)
+        value["ipuclari"][1]["x_cm"]=-86
+        with self.assertRaisesRegex(ValueError,"80 cm"):
+            inspect_plan(encode(value),digest,*docs)
 
     def test_vetted_allowlist_no_external_code_or_target_path(self):
         room="mekanlar/p0001-iskele.tscn"

@@ -461,7 +461,8 @@ async def close_session(
     try:
         # Optional model preparation must not hold microphone and playback
         # open while its socket is closing. This task retires capture first.
-        await manager.close()
+        if not await manager.close(expected_session_id=session_id):
+            raise HTTPException(status_code=404, detail="Speech session not found")
     finally:
         if isinstance(gate, AssistantStreamCapacity) and not manager.permits_pcm_batch(session_id):
             gate.clear_acoustic(session_id)

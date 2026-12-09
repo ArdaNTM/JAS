@@ -14,6 +14,10 @@ const CHECKPOINT_FORMAT:="aura-paket-gecidi-v1:"
 var data:Dictionary={}
 var rooms:Array[PackedScene]=[]
 var route:Array=[]
+var story_clues:Array=[]
+var story_marker:Node3D
+var story_collected:=false
+var story_label:Label
 var room:Node3D
 var actor:Node3D
 var skeleton:Skeleton3D
@@ -81,7 +85,7 @@ func _ready() -> void:
         b.text=item[0]
         b.pressed.connect(move_once.bind(item[1],.26))
         controls.add_child(b)
-    action.pressed.connect(cross)
+    action.pressed.connect(interact)
     controls.add_child(action)
     controls.visible=false
     note.text="Onaylı rota ve yerel sahneler doğrulanıyor…"
@@ -98,7 +102,13 @@ func _ready() -> void:
         return
     start_button.disabled=false
     note.text="Aynı oyuncuyla %d ayrı mekânı incele. Her geçiş yalnız sıradaki onaylı eşikte açılır." % rooms.size()
-    if data["surum"]==2:
+    if not story_clues.is_empty():
+        note.text+=" Önce mor işaretlerdeki ipuçlarını bul."
+        story_label=Label.new()
+        story_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+        stack.add_child(story_label)
+        story_label.hide()
+    if int(data["surum"]) in [2,3]:
         checkpoint_scope=route_checkpoint_scope(data["calisma_sha256"],expected_sha)
         if not checkpoint_scope.is_empty():
             setup_checkpoint(stack)
@@ -273,14 +283,15 @@ func blocked() -> void:
 func read_approved() -> bool:
     var metadata:=FileAccess.open("res://gecit-inceleme.json",FileAccess.READ)
     var approval:=FileAccess.open("res://gecit-onayli.json",FileAccess.READ)
-    if metadata==null or approval==null or metadata.get_length()>96000 or approval.get_length()>8192:
+    if metadata==null or approval==null or metadata.get_length()>96000 or approval.get_length()>12288:
         return false
     var parsed:Variant=JSON.parse_string(metadata.get_as_text())
     var receipt:Variant=JSON.parse_string(approval.get_as_text())
     if not parsed is Dictionary or not receipt is Dictionary:
         return false
     var version:int=int(receipt.get("surum",0))
-    if (version not in [1,2] or parsed.get("surum")!=version
+    if (version not in [1,2,3] or parsed.get("surum")!=version
+        or approval.get_length()>[0,4096,8192,12288][version]
         or parsed.get("profil")!=("ayri-paket-gecidi-%d" % version)):
         return false
     expected_sha=parsed.get("baglanti_sha256","")
@@ -328,9 +339,56 @@ func read_approved() -> bool:
                 rooms.append(inspected[scene])
             if role=="varis" and edge["cikis"]["paket"]==row["paket"]:return false
     if approved_actor.get("paket")!=reviewed[0]["cikis"]["paket"]:return false
+    if rooms.size()!=reviewed.size()+1:return false
+    if version==3:
+        if not check_story_clues(parsed,receipt,reviewed,files,inspected):return false
+    elif parsed.has("ipuclari") or receipt.has("ipuclari"):
+        return false
     data=parsed
     route=reviewed
-    return rooms.size()==route.size()+1
+    return true
+
+func check_story_clues(parsed: Dictionary,receipt: Dictionary,edges: Array,files: Dictionary,inspected: Dictionary) -> bool:
+    var derived:Variant=parsed.get("ipuclari")
+    var originals:Variant=receipt.get("ipuclari")
+    if (not derived is Array or not originals is Array or derived.size()!=originals.size()
+        or derived.size()!=rooms.size()):return false
+    var player_id:Variant=receipt.get("oyuncu",{}).get("kimlik")
+    for i in derived.size():
+        if not derived[i] is Dictionary or not originals[i] is Dictionary:return false
+        var item:Dictionary=derived[i]
+        var raw:Dictionary=originals[i]
+        if (raw.size()!=7 or not raw.has_all(["paket","mekan","ad","metin","x_cm","derinlik_cm","karakter"])
+            or item.size()!=9 or not item.has_all(["paket","mekan","ad","metin","x_cm","derinlik_cm","karakter","sahne","origin"])
+            or not raw.get("metin") is String or not item.get("metin") is String
+            or not item.get("metin")==raw["metin"].strip_edges() or item["metin"].is_empty()
+            or item["metin"].length()>220 or item.get("karakter")!=raw["karakter"]):return false
+        var part:Dictionary=edges[0]["cikis"] if i==0 else edges[i-1]["varis"]
+        # Reuse the exact approved painted floor check; only extend the
+        # derived clue locally with the same room identifier expected there.
+        var coordinates:=item.duplicate()
+        coordinates["scene"]=item.get("sahne","")
+        if (coordinates["scene"]!=part["scene"] or not check_endpoint(coordinates,raw,files,inspected)
+            or (i>0 and point(item).distance_to(point(edges[i-1]["varis"]))<.7999)
+            or (i<edges.size() and point(item).distance_to(point(edges[i]["cikis"]))<.7999)):
+            return false
+        var resident:Variant=item.get("karakter")
+        if resident!=null and (not resident is String or resident==player_id
+            or not part.get("cast",[]).has(resident)):return false
+        if resident!=null:
+            var sample:=rooms[i].instantiate() as Node3D
+            if sample==null:return false
+            var matches:=0
+            for node in all_nodes(sample):
+                if node is Node3D and node.get_meta("aura_spawned_character","")==resident:
+                    if node.scene_file_path!="res://karakterler/"+resident+".tscn":
+                        sample.free()
+                        return false
+                    matches+=1
+            sample.free()
+            if matches!=1:return false
+    story_clues=derived
+    return true
 
 func check_endpoint(row: Dictionary,raw: Dictionary,files: Dictionary,inspected: Dictionary) -> bool:
     var origin:=point(row)
@@ -450,6 +508,7 @@ func mount_stage(index: int) -> bool:
         gate=place_gate(route[0]["cikis"],Color("#edb670"))
     else:
         mount_arrival(route[index-1]["varis"])
+    mount_story_clue()
     start_button.text="Baştan incele"
     start_button.release_focus()
     controls.visible=true
@@ -459,9 +518,11 @@ func mount_stage(index: int) -> bool:
     return true
 
 func clear_play() -> void:
-    for old in [actor,room,gate,arrival_gate]:
+    for old in [actor,room,gate,arrival_gate,story_marker]:
         if is_instance_valid(old):old.free()
-    actor=null;room=null;gate=null;arrival_gate=null;player=null;skeleton=null
+    actor=null;room=null;gate=null;arrival_gate=null;player=null;skeleton=null;story_marker=null
+    story_collected=false
+    if is_instance_valid(story_label):story_label.hide()
     held.clear()
     stage=-1
 
@@ -496,8 +557,71 @@ func place_gate(row: Dictionary,tone: Color) -> Node3D:
     marker.add_child(title)
     return marker
 
+func needs_story_clue() -> bool:
+    return not story_clues.is_empty() and stage>=0 and stage<story_clues.size() and not story_collected
+
+func mount_story_clue() -> void:
+    if story_clues.is_empty():return
+    if is_instance_valid(story_marker):story_marker.free()
+    story_collected=false
+    var clue:Dictionary=story_clues[stage]
+    story_marker=Node3D.new()
+    story_marker.name="OnayliYerelIpucu"
+    add_child(story_marker)
+    story_marker.global_position=point(clue)
+    var ring:=TorusMesh.new()
+    ring.inner_radius=.13
+    ring.outer_radius=.20
+    var material:=StandardMaterial3D.new()
+    material.albedo_color=Color("#b0a2ff")
+    material.emission_enabled=true
+    material.emission=Color("#b0a2ff")
+    material.emission_energy_multiplier=.45
+    var mesh:=MeshInstance3D.new()
+    mesh.mesh=ring
+    mesh.material_override=material
+    story_marker.add_child(mesh)
+    var title:=Label3D.new()
+    title.text=clue["ad"]
+    title.font_size=32
+    title.pixel_size=.0027
+    title.outline_size=8
+    title.position=Vector3(0,.35,0)
+    title.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+    story_marker.add_child(title)
+    story_label.hide()
+
+func near_story_clue() -> bool:
+    if not needs_story_clue() or not is_instance_valid(story_marker) or not is_instance_valid(actor):return false
+    var delta:=actor.global_position-story_marker.global_position
+    return Vector2(delta.x,delta.z).length()<=RADIUS
+
+func collect_story_clue() -> void:
+    if not near_story_clue():return
+    story_collected=true
+    story_marker.visible=false
+    var clue:Dictionary=story_clues[stage]
+    var credited:Variant=clue["karakter"]
+    var tag:="Yerel ipucu"
+    if credited!=null:
+        for node in all_nodes(room):
+            if node is Node3D and node.get_meta("aura_spawned_character","")==credited:
+                var resident_title:=str(node.get_parent().name).trim_suffix(" başlangıcı")
+                if not resident_title.is_empty():tag+=" · "+resident_title
+                break
+    story_label.text="%s · %s — %s" % [tag,clue["ad"],clue["metin"]]
+    story_label.show()
+    refresh()
+
+func interact() -> void:
+    if needs_story_clue():
+        collect_story_clue()
+    else:
+        cross()
+
 func near_gate() -> bool:
-    if stage<0 or stage>=route.size() or not is_instance_valid(actor) or not is_instance_valid(gate):return false
+    if (stage<0 or stage>=route.size() or needs_story_clue()
+        or not is_instance_valid(actor) or not is_instance_valid(gate)):return false
     var delta:=actor.global_position-gate.global_position
     return Vector2(delta.x,delta.z).length()<=RADIUS
 
@@ -505,6 +629,15 @@ func play(clip: String) -> void:
     if is_instance_valid(player) and player.current_animation!=clip:player.play(clip,.10)
 
 func refresh() -> void:
+    if needs_story_clue():
+        action.visible=true
+        action.text="E · Yerel ipucunu incele"
+        action.disabled=not near_story_clue()
+        var clue:Dictionary=story_clues[stage]
+        note.text="Mekân %d/%d · %s — eşiği açmak için mor işarete yaklaş." % [stage+1,rooms.size(),clue["ad"]]
+        if stage==route.size():note.text="Son mekân · %s — rotayı tamamlamak için mor işarete yaklaş." % clue["ad"]
+        if stage>0:note.text="Varış: %s · %s" % [route[stage-1]["varis"]["ad"],note.text]
+        return
     action.visible=stage>=0 and stage<route.size()
     action.text="E · Onaylı eşikten geç"
     action.disabled=not near_gate()
@@ -517,7 +650,9 @@ func refresh() -> void:
         note.text=here
     elif stage==route.size():
         var entry:Dictionary=route[-1]["varis"]
-        note.text="Paket %d · Varış: %s · Aynı oyuncu. Bu incelemede başka çıkış yok." % [entry["paket"],entry["ad"]]
+        note.text=("Öykü rotası tamamlandı · %d/%d ipucu. Başka açık geçit yok." % [rooms.size(),rooms.size()]
+            if not story_clues.is_empty() and story_collected else
+            "Paket %d · Varış: %s · Aynı oyuncu. Bu incelemede başka çıkış yok." % [entry["paket"],entry["ad"]])
 
 func cross() -> void:
     if not near_gate():return
@@ -534,6 +669,7 @@ func cross() -> void:
     stage+=1
     if is_instance_valid(checkpoint_message):checkpoint_message.text=""
     mount_arrival(entry)
+    mount_story_clue()
     refresh()
     refresh_checkpoint()
 
@@ -579,7 +715,7 @@ func _input(event: InputEvent) -> void:
             get_viewport().set_input_as_handled()
         return
     if code==KEY_E:
-        if event.pressed and not event.echo:cross()
+        if event.pressed and not event.echo:interact()
     elif MOVE.has(code):
         if event.pressed:held[code]=true
         else:held.erase(code)

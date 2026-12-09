@@ -216,7 +216,11 @@ def render_pair(before: Path,after: Path,actor: str,first: Path,last: Path,measu
 
 if __name__=="__main__":
     args=sys.argv[sys.argv.index("--")+1:]
-    if args[0]=="--malzeme":
+    if args[0]=="--agiz":
+        from story_portrait_review_sheets_mouth_blender import mouth_pair
+        _,before,after,actor,proof,dest=args
+        mouth_pair(Path(before),Path(after),actor,Path(proof),Path(dest))
+    elif args[0]=="--malzeme":
         from story_portrait_review_sheets_material_blender import material_pair
         _,before,after,actor,dest=args
         material_pair(Path(before),Path(after),actor,Path(dest))

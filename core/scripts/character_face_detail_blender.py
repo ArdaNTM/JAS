@@ -239,7 +239,7 @@ class Details:
                     layer.data[i].co=self.unit(x+.0032*direction,y,z)
         return item
 
-    def eyes(self, side, sign, center, width):
+    def eyes(self, side, sign, center, width, *, lid_craft=False):
         z0=.011+.002*self.traits[4]
         tilt={"oval":.0023,"köşeli":.0013,"ince":.0033}[self.tone]
         top=.0065*(1.+.14*self.traits[0]);bottom=.0043*(1.+.11*self.traits[1])
@@ -284,6 +284,10 @@ class Details:
                     z+=direction*(.006 if upper else .0045)*(.16+.84*lens)*factor
                     row.append((x,lerp(y-.00052,self.front(x,z)-.00035,factor),z))
                 rows.append(row)
+            if lid_craft:
+                from character_lid_craft import OrbitalRoll, authored_rows, paint
+                roll=OrbitalRoll.from_traits(upper,self.traits,sign)
+                rows=authored_rows(roll,aperture,self.front)
             def fold(p):
                 x,y,z=p
                 u=max(-1.,min(1.,sign*(x-center)/width))
@@ -296,6 +300,8 @@ class Details:
             lid=self.mesh(("Üst" if upper else "Alt")+" göz kapağı."+side,shell,
                           self.lid,"lid",side,("Göz kapama",fold))
             expression(lid,shell,"upper" if upper else "lower")
+            if lid_craft:
+                paint(lid,roll,tuple(self.skin.diffuse_color),self.lid)
             if upper:
                 fine=[[(x,y-.00075,z+delta) for x,y,z in (aperture(u,1.) for u in us[2:-2])]
                       for delta in (.00005,.00056)]
@@ -402,7 +408,7 @@ class Details:
     def add(self,breadth,eye_center,ear_scale,*,ear_craft=False):
         aperture={"oval":.0150,"köşeli":.0147,"ince":.0141}[self.tone]*(1.+.10*self.traits[0])
         for side,sign in (("L",-1),("R",1)):
-            self.eyes(side,sign,sign*eye_center,aperture)
+            self.eyes(side,sign,sign*eye_center,aperture,lid_craft=ear_craft)
             self.eyebrows(side,sign,sign*eye_center,aperture)
             if ear_craft:
                 from character_ear_craft import create

@@ -16,6 +16,12 @@ export function astralPresence(state: VoiceSessionState, coreOnline: boolean, wa
   };
 }
 
+/** Local replay is an output-only presentation, not a new conversation state.
+ * It must never mask pending approval, work, capture or a real error. */
+export function crestSessionWithReplay(state:VoiceSessionState, replayAccepted:boolean):VoiceSessionState {
+  return replayAccepted && state==="idle" ? "speaking" : state;
+}
+
 /** One live-region owner for an identical session notice; never suppress other activity. */
 export function crestOwnsActivityNotice(hasCrest: boolean, activityLabel: string, presenceLabel: string) {
   return hasCrest && activityLabel === presenceLabel;

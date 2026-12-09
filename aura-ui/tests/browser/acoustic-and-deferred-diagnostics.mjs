@@ -27,7 +27,10 @@ try {
   const context = await browser.newContext({ viewport: { width, height: 860 }, serviceWorkers: "block",
     hasTouch: width === 390, forcedColors: width === 390 ? "active" : "none", reducedMotion: "reduce" });
   const firstAcknowledged = release(), comparisonJs = release(), modelJs = release(), reportRead = release();
+  const comparisonRequested = release(), modelRequested = release();
   const acknowledge = release();
+  const precommitStarted = release(), precommitProceed = release(), precommitCommitted = release();
+  const precommitAcknowledge = release();
   let silent = false;
   let quietFrames = Promise.resolve();
   try {
@@ -54,6 +57,7 @@ try {
       for (const [key, matcher] of Object.entries(optional)) {
         if (matcher.test(pathname)) {
           assets.push(key);
+          (key === "comparison" ? comparisonRequested : modelRequested).resolve();
           await (key === "comparison" ? comparisonJs : modelJs).promise;
           return route.continue().catch(() => undefined);
         }
@@ -80,6 +84,16 @@ try {
           assert.equal(data.acoustic_start_ready, 1);
           firstAcknowledged.resolve();
           await acknowledge.promise;
+          return route.fulfill({ response });
+        }
+        if (starts.length === 2) {
+          precommitStarted.resolve();
+          await precommitProceed.promise;
+          const response = await route.fetch();
+          assert.ok(response.ok());
+          assert.equal((await response.json()).session_id, start.session_id);
+          precommitCommitted.resolve();
+          await precommitAcknowledge.promise;
           return route.fulfill({ response });
         }
       }
@@ -141,6 +155,7 @@ try {
     assert.deepEqual(await device(), { captures: 0, frames: 0, sources: 0, stoppedSources: 0, stoppedTracks: [], closedPorts: 0 });
     await comparison.press("Enter");
     await loading.waitFor();
+    await comparisonRequested.promise;
     assert.deepEqual(assets, ["comparison"]);
     assert.equal(await compareFile.count(), 0);
     await comparison.press("Enter");
@@ -154,8 +169,7 @@ try {
     comparisonJs.resolve();
     await comparisonDelivered;
     assert.equal(await compareFile.count(), 0);
-    acknowledge.resolve();
-    assert.equal((await stopPending).status(), 200);
+    assert.equal((await stopPending).status(), 200, "cancel must retire the reserved session before its start acknowledgment arrives");
     assert.equal((await status()).state, "idle");
     assert.equal((await device()).captures, 0, "late approved response must never open canceled capture");
     await comparison.press("Enter");
@@ -167,14 +181,39 @@ try {
     assert.deepEqual(pcm, []);
 
     await start.click();
+    await precommitStarted.promise;
+    await cancel.waitFor();
+    const beforeCore = page.waitForResponse(item => item.request().method() === "DELETE"
+      && new URL(item.url()).pathname === endpoint.sessions + "/" + starts[1]);
+    await cancel.click();
+    assert.equal((await beforeCore).status(), 404, "the first retirement can reach local Core before POST");
+    assert.equal((await status()).state, "idle");
+    assert.equal((await device()).captures, 0);
+    precommitProceed.resolve();
+    await precommitCommitted.promise;
+    assert.equal((await status()).state, "listening");
+    assert.equal((await device()).captures, 0, "precommit race never opens the canceled microphone");
+    const afterCore = page.waitForResponse(item => item.request().method() === "DELETE"
+      && new URL(item.url()).pathname === endpoint.sessions + "/" + starts[1]);
+    precommitAcknowledge.resolve();
+    assert.equal((await afterCore).status(), 200, "late ACK retries a previously missing exact id only");
+    assert.equal((await status()).state, "idle");
+    assert.equal((await device()).captures, 0);
+
+    await start.click();
     await stop.waitFor();
     await page.waitForFunction(() => window.__voice.frames.length === 1);
-    const activeId = starts[1];
+    const activeId = starts[2];
     assert.notEqual(activeId, starts[0]);
     assert.equal((await status()).state, "listening");
+    assert.deepEqual((await device()).stoppedTracks, [0]);
+    assert.deepEqual(retirements, [starts[0], starts[1], starts[1]],
+      "a new active session never waits for the delivered/retired first acknowledgment");
+    acknowledge.resolve();
     assert.deepEqual(reads, ["readiness"], "authoritative start must not read health again");
     await model.press("Enter");
     await loading.waitFor();
+    await modelRequested.promise;
     await frame(.75, false);
     await frame(1.16, true); // Use the fixture's finite real response and normal Core speech path.
     await page.waitForFunction(() => window.__voice.sources === 1);
@@ -233,9 +272,9 @@ try {
     await readReport.waitFor();
     assert.equal(pcm.length, count, "stale worklet delivery after explicit stop cannot send audio");
     assert.ok(pcm.length >= 2 && pcm.every(item => item.session_id === activeId));
-    assert.deepEqual(retirements, starts);
-    assert.equal(starts.length, 2);
-    assert.equal(confirmations, 2);
+    assert.deepEqual(retirements, [starts[0], starts[1], starts[1], starts[2]]);
+    assert.equal(starts.length, 3);
+    assert.equal(confirmations, 3);
     assert.deepEqual(assets, ["comparison", "model"]);
     assert.deepEqual(reads, ["readiness", "diagnostics"]);
     assert.equal(responses.length, 1, "only the explicit synthetic utterance reached inference");
@@ -243,10 +282,12 @@ try {
     assert.deepEqual(outside, []);
     assert.deepEqual(errors, []);
     assert.deepEqual(writes, []);
-    console.log(`PASS ${width}: actual Core acknowledged two explicit starts, one canceled before capture, current track stoppable through deferred diagnostics.`);
+    console.log(`PASS ${width}: actual Core handled early retirement before and after commit; only current explicit start opened capture and stayed stoppable.`);
   } finally {
     silent = false;
     firstAcknowledged.resolve();
+    precommitProceed.resolve();
+    precommitAcknowledge.resolve();
     comparisonJs.resolve();
     modelJs.resolve();
     reportRead.resolve();

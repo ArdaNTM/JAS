@@ -838,10 +838,14 @@ class FullDuplexSessionManager:
                 await asyncio.wait({task}, timeout=self._STOP_REAP_SECONDS)
         return True
 
-    async def close(self) -> None:
+    async def close(self, *, expected_session_id: str | None = None) -> bool:
         async with self._lock:
+            # Protect a replacement even if an old exact DELETE passed the
+            # route snapshot check while waiting for this lifecycle lock.
+            if expected_session_id is not None and self._session_id != expected_session_id:
+                return False
             if self._closing:
-                return
+                return False
             self._closing = True
             self._pcm_epoch += 1
             ordered_pcm_close = self._acoustic_pcm_batch
@@ -865,6 +869,7 @@ class FullDuplexSessionManager:
                 self._scoped_cuts.clear()
                 self._transcript = ""
                 self._closing = False
+        return True
 
     def snapshot(self) -> SpeechSnapshot:
         return SpeechSnapshot(
