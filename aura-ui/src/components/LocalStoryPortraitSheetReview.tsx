@@ -166,7 +166,7 @@ function PortraitSheetEditionAngle({ pair }: { pair: PortraitSheetEditionPair })
     {calibration && <PortraitSilhouettePicker key={"silhouette:"+calibration.manifestSha256} pair={pair}
       calibration={calibration} angle={angle}/>}
     {calibration && <LocalStoryPortraitDepthReview key={"depth:"+calibration.manifestSha256} pair={pair}
-      calibration={calibration} angle={angle} />}
+      calibration={calibration} angle={angle} onAngle={setAngle} />}
     <p>İki tarafta seçili açı aynıdır. Dosya adları eşit olsa da her PNG yalnız kendi tesliminin iziyle denetlenir. Açı değişirse iki eski kare kaldırılır.</p>
     <PortraitEditionFrame key={frame.id} frame={frame} before={pair.before} after={pair.after} />
     <p>Karşılaştırma dosya eşleşmesini gösterir; portre kalitesini veya motorun çalıştığını onaylamaz.</p>

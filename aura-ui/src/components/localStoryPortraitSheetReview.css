@@ -457,3 +457,20 @@
     forced-color-adjust: none;
   }
 }
+
+.story-portrait-depth-batch .story-portrait-depth-angle-directory li {
+  align-items: baseline;
+  justify-content: start;
+  border-block-end: 1px solid currentColor;
+  overflow-wrap: anywhere;
+}
+
+.story-portrait-depth-angle-directory button[aria-current="true"] {
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+}
+
+.story-portrait-depth-angle-directory button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}

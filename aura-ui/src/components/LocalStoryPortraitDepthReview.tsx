@@ -1,18 +1,21 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  DEPTH_COLORS, DEPTH_SIDE, inspectPortraitDepthFiles, inspectPortraitDepthReport, PORTRAIT_DEPTH_REPORT,
-  type PortraitDepthReport, type PortraitDepthSample, type PortraitDepthView, type VerifiedPortraitDepth,
+  DEPTH_COLORS, DEPTH_SELECTION_LIMIT, DEPTH_SIDE, inspectPortraitDepthBatch, inspectPortraitDepthFiles,
+  inspectPortraitDepthReport, PORTRAIT_DEPTH_REPORT,
+  type PortraitDepthBatch, type PortraitDepthReport, type PortraitDepthSample, type PortraitDepthView, type VerifiedPortraitDepth,
 } from "../spatial/storyPortraitDepth";
 import type { CalibrationProof, PortraitSheetEditionPair, PortraitSheetViewId } from "../spatial/storyPortraitReviewSheets";
 
 const count = new Intl.NumberFormat("tr-TR");
+const percent = new Intl.NumberFormat("tr-TR", { style: "percent", maximumFractionDigits: 1 });
 const mm = new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const signedMm = new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" });
 const color = (value: number) => "#" + value.toString(16).padStart(6, "0");
 const cap = (pixel: number) => Math.min(DEPTH_SIDE - 1, Math.max(0, Math.floor(pixel)));
 
-export default function LocalStoryPortraitDepthReview({ pair, calibration, angle }: {
+export default function LocalStoryPortraitDepthReview({ pair, calibration, angle, onAngle }: {
   pair: PortraitSheetEditionPair; calibration: CalibrationProof; angle: PortraitSheetViewId;
+  onAngle: (angle: PortraitSheetViewId) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -67,12 +70,113 @@ export default function LocalStoryPortraitDepthReview({ pair, calibration, angle
         onClick={() => void check()}>Derinlik raporu izini denetle</button>
       {busy && <p role="status">Derinlik raporu ortak kadrajla karşılaştırılıyor…</p>}
       {error && <p role="alert">{error}</p>}
-      {open && view && <PortraitDepthAngle key={view.id} view={view} />}
+      {open && proof && view && <PortraitDepthBatchReview report={proof} view={view} onAngle={onAngle} />}
     </details>
   </section>;
 }
 
-function PortraitDepthAngle({ view }: { view: PortraitDepthView }) {
+const batchLabels = {
+  verified: "İki dosya doğrulandı", invalid: "Raporla eşleşmedi",
+  duplicate: "Aynı isim birden çok kez seçildi", incomplete: "PNG veya örnek tablosu eksik", empty: "Seçilmedi",
+} as const;
+
+function PortraitDepthBatchReview({ report, view, onAngle }: {
+  report: PortraitDepthReport; view: PortraitDepthView; onAngle: (angle: PortraitSheetViewId) => void;
+}) {
+  const [results, setResults] = useState<PortraitDepthBatch | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const generation = useRef(0);
+  const pending = useRef(false);
+  const picker = useRef<HTMLInputElement>(null);
+
+  function cancel() {
+    generation.current++;
+    pending.current = false;
+    setBusy(false);
+  }
+
+  // Keep completed angle results after navigation, but a pending selection cannot cross an angle
+  // switch. Layout cleanup fences obsolete inputs before a later paint or blob creation.
+  useLayoutEffect(() => {
+    if (pending.current) {
+      cancel();
+      setMessage("Açı değişti; bekleyen dosya denetimi durduruldu.");
+    }
+  }, [view.id]);
+  useLayoutEffect(() => () => { generation.current++; }, []);
+
+  function clear() {
+    cancel();
+    setResults(null);
+    setMessage("");
+    setError("");
+  }
+
+  async function check(files: readonly File[]) {
+    clear();
+    if (!files.length) return;
+    const ticket = generation.current;
+    const active = () => ticket === generation.current;
+    pending.current = true;
+    setBusy(true);
+    try {
+      const match = await inspectPortraitDepthBatch(files, report, active);
+      if (active()) setResults(match);
+    } catch (reason) {
+      if (active()) setError(reason instanceof Error ? reason.message : "Derinlik dosyaları birlikte denetlenemedi.");
+    } finally { if (active()) cancel(); }
+  }
+
+  const result = results?.angles.get(view.id);
+  const verified = [...(results?.angles.values() ?? [])].filter(value => value.kind === "verified").length;
+  return <>
+    <section className="story-portrait-mask-batch story-portrait-depth-batch" aria-label="Derinlik dosyalarını birlikte denetle">
+      <h6>Altı açı için derinlik dosyaları</h6>
+      <p>Her açı için kaydedilen PNG ve .i16 örnek tablosunu birlikte seç. Onaylı rapordaki 12 sabit dosya dışında hiçbir dosya okunmaz. En fazla {DEPTH_SELECTION_LIMIT} dosya seçebilirsin.</p>
+      <label className="aura-stage-field">Yerel derinlik dosyaları
+        <input ref={picker} type="file" accept=".png,image/png,.i16,application/octet-stream" multiple aria-label="Yerel derinlik dosyaları"
+          onChange={event => {
+            void check(Array.from(event.currentTarget.files ?? []));
+            event.currentTarget.value = "";
+          }} />
+      </label>
+      {(busy || results || error || message) && <button className="astral-pill" type="button" onClick={() => { clear(); picker.current?.focus(); }}>
+        Derinlik dosyası seçimini temizle
+      </button>}
+      {busy && <p role="status">Açıların PNG ve örnek tabloları sırayla denetleniyor…</p>}
+      {message && <p role="status">{message}</p>}
+      {error && <p role="alert">{error}</p>}
+      {results && <>
+        <p role="status">{verified}/6 açı doğrulandı. {results.ignored > 0 &&
+          `Listede olmayan ${results.ignored} dosya okunmadan atlandı.`}</p>
+        <details>
+          <summary>Derinlik dosyalarının açıya göre durumu</summary>
+          <p>Bir açı seçerek haritasına geçebilirsin. Yüzdeler yalnız o açıda iki yüzde de örnek bulunan pikseller üzerinden hesaplanır; farklı açılardaki pikseller aynı noktalar değildir.</p>
+          <ul className="story-portrait-depth-angle-directory">
+            {report.views.map(item => {
+              const kind = results.angles.get(item.id)?.kind ?? "empty";
+              const near = percent.format(item.counts.yaklasan / item.counts.ortak);
+              const far = percent.format(item.counts.uzaklasan / item.counts.ortak);
+              return <li key={item.id}>
+                <button className="astral-pill" type="button" aria-current={item.id === view.id ? "true" : undefined}
+                  onClick={() => onAngle(item.id)}>{item.image.label}</button>
+                <strong>{batchLabels[kind]}</strong>
+                {kind === "verified" && <span>Yaklaşan {near} · uzaklaşan {far}</span>}
+              </li>;
+            })}
+          </ul>
+        </details>
+      </>}
+    </section>
+    <PortraitDepthAngle key={view.id} view={view} batchProof={result?.kind === "verified" ? result.proof : null} batchBusy={busy} />
+  </>;
+}
+
+function PortraitDepthAngle({ view, batchProof, batchBusy }: {
+  view: PortraitDepthView; batchProof: VerifiedPortraitDepth | null; batchBusy: boolean;
+}) {
   const [png, setPng] = useState<File | null>(null);
   const [data, setData] = useState<File | null>(null);
   const [accepted, setAccepted] = useState<VerifiedPortraitDepth | null>(null);
@@ -80,6 +184,7 @@ function PortraitDepthAngle({ view }: { view: PortraitDepthView }) {
   const [busy, setBusy] = useState(false);
   const generation = useRef(0);
   const stats = view.counts;
+  const visible = batchProof ?? (batchBusy ? null : accepted);
 
   function invalidate() {
     generation.current++;
@@ -87,7 +192,10 @@ function PortraitDepthAngle({ view }: { view: PortraitDepthView }) {
     setError("");
     setBusy(false);
   }
-  useEffect(() => () => { generation.current++; }, []);
+  useLayoutEffect(() => {
+    if (batchBusy || batchProof) { invalidate(); setPng(null); setData(null); }
+  }, [batchBusy, batchProof]);
+  useLayoutEffect(() => () => { generation.current++; }, []);
 
   async function checkFiles() {
     if (!png || !data) return;
@@ -95,7 +203,7 @@ function PortraitDepthAngle({ view }: { view: PortraitDepthView }) {
     setBusy(true);
     const ticket = generation.current;
     try {
-      const report = await inspectPortraitDepthFiles(png, data, view);
+      const report = await inspectPortraitDepthFiles(png, data, view, () => ticket === generation.current);
       if (ticket === generation.current) setAccepted(report);
     } catch (reason) {
       if (ticket === generation.current) setError(reason instanceof Error ? reason.message : "Derinlik dosyaları denetlenemedi.");
@@ -115,11 +223,12 @@ function PortraitDepthAngle({ view }: { view: PortraitDepthView }) {
   ];
   return <section className="story-portrait-silhouette-measurement story-portrait-depth-angle" aria-label="Seçili açının yüz derinliği">
     <h6>{view.image.label}</h6>
-    <p>{accepted ? "Kayıtlı PNG renkleri ve örnek tablosu raporla eşleşiyor." :
+    <p>{visible ? "Kayıtlı PNG renkleri ve örnek tablosu raporla eşleşiyor." :
       "Bu sayılar onaylı rapordan. PNG ve örnek tablosu henüz birlikte denetlenmedi."}</p>
     <dl className="story-portrait-silhouette-counts">
       {rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
     </dl>
+    {!batchBusy && !batchProof && <>
     <label className="aura-stage-field">Derinlik farkı PNG dosyası
       <input type="file" accept=".png,image/png" aria-label="Derinlik farkı PNG dosyası"
         onChange={event => {
@@ -142,7 +251,8 @@ function PortraitDepthAngle({ view }: { view: PortraitDepthView }) {
       onClick={() => void checkFiles()}>Derinlik görüntüsünü ve örnekleri denetle</button>
     {busy && <p role="status">PNG renkleri ve 102.400 örnek denetleniyor…</p>}
     {error && <p role="alert">{error}</p>}
-    {accepted && <PortraitDepthMap accepted={accepted} label={view.image.label} />}
+    </>}
+    {visible && <PortraitDepthMap accepted={visible} label={view.image.label} />}
   </section>;
 }
 
