@@ -86,6 +86,21 @@ func resolve_decision(scene: Node3D,index: int) -> bool:
         or scene.decision_done or scene.action.visible or scene.near_gate()
         or not authored["soru"] in scene.decision_prompt.text or scene.decision_buttons.size()!=2):
         return false
+    if scene.uses_branch_story():
+        var recall:Variant=authored["hatirla"]
+        if recall==null:
+            if scene.decision_memory.visible or not scene.decision_memory.text.is_empty():return false
+        else:
+            var earlier:=int(recall["onceki"])
+            var remembered:int=scene.decision_trail[earlier]
+            if not scene.decision_memory.visible or scene.decision_memory.text!=recall["yanitlar"][remembered]:
+                return false
+        var selected:=(index+int("branch-two" in OS.get_cmdline_user_args()))%2
+        scene.decision_buttons[selected].grab_focus()
+        await tap(KEY_SPACE)
+        return (scene.stage==index and scene.decision_done and scene.decision_selection==selected
+            and not scene.decision_panel.visible and scene.decision_reply.visible
+            and scene.decision_reply.text==authored["sonuclar"][selected])
     var right:=int(authored["dogru"])
     var wrong:=1-right
     for observation in scene.room_observations(index):
@@ -213,5 +228,8 @@ func verify() -> void:
         print("AURA_PROJECT_STORY_CLUES_OK: ",count," ayrı onaylı gözlem, gerçek ok/E, önce gözlem sonra eşik.")
     if not scene.story_decision().is_empty():
         print("AURA_PROJECT_STORY_CHOICES_OK: ",scene.rooms.size()," fiziksel gözlem sonrası ayrı açık karar.")
+    if scene.uses_branch_story():
+        print("AURA_PROJECT_STORY_BRANCH_OK: ", "ikinci dal" if "branch-two" in OS.get_cmdline_user_args() else "birinci dal",
+              " · geçmiş seçime bağlı onaylı oda anlatısı.")
     scene.free()
     quit()

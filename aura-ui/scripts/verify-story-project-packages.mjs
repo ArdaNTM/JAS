@@ -22,6 +22,8 @@ const observationOutput=process.env.AURA_PROJECT_OBSERVATION_EVIDENCE;
 const observationHashes=[];
 const decisionOutput=process.env.AURA_PROJECT_DECISION_EVIDENCE;
 const decisionHashes=[];
+const branchOutput=process.env.AURA_PROJECT_BRANCH_EVIDENCE;
+const branchHashes=[];
 const sha = value => createHash("sha256").update(value).digest("hex");
 const file = (name, buffer) => ({ name, buffer, mimeType: "application/json" });
 const source = await readFile(join(folder, "proje-kaynagi-onayli.json"));
@@ -179,9 +181,9 @@ async function inspectRouteAuthoring(page,width,editor) {
   console.log(`PASS ${width}: exact explicit package route ${digest}`);
 }
 
-async function inspectObservationAuthoring(page,width,editor,withDecisions=false) {
-  const subject=withDecisions?"Karar":"Gözlem";
-  const version=withDecisions?5:4;
+async function inspectObservationAuthoring(page,width,editor,withDecisions=false,withBranches=false) {
+  const subject=withBranches?"Sonuç":withDecisions?"Karar":"Gözlem";
+  const version=withBranches?6:withDecisions?5:4;
   const modeName=subject+" rotasını tasarla";
   const closer=subject+" rotasını kapat";
   const lower=subject.toLocaleLowerCase("tr-TR");
@@ -305,6 +307,41 @@ async function inspectObservationAuthoring(page,width,editor,withDecisions=false
     assert.equal(await download.count(),0);
     await allowDecisions.check();
   }
+  const branch=(room,name)=>panel.getByLabel(room+". mekân sonucu "+name,{exact:true});
+  const allowBranches=panel.getByRole("checkbox",{name:"Seçim sonuçlarını ve gösterilen geçmiş dayanaklarını yerel dosyaya eklemeye izin ver",exact:true});
+  const outcomes=choices.map(({soru,secenekler},i)=>({soru,secenekler,
+    sonuclar:[`${i+1}. mekânın kaydı ilk gözlem yoluyla devam eder.`,`${i+1}. mekânın kaydı ikinci gözlem yoluyla devam eder.`],
+    hatirla:i===0?null:{paket:1,mekan:first.location,yanitlar:[
+      `${i+1}. mekânda ilk defter tercihinin etkisi anılıyor.`,`${i+1}. mekânda ikinci numune tercihinin etkisi anılıyor.`]}}));
+  if(withBranches){
+    assert.equal(await branch(1,"önceki mekânı").isDisabled(),true);
+    assert.deepEqual(await branch(2,"önceki mekânı").locator("option").evaluateAll(options=>options.map(option=>option.value)),
+      ["","1:"+first.location]);
+    assert.deepEqual(await branch(3,"önceki mekânı").locator("option").evaluateAll(options=>options.map(option=>option.value)),
+      ["","1:"+first.location,"2:"+mid]);
+    await review.click();
+    await panel.getByRole("alert").getByText(/sonuç sorusu/u).waitFor();
+    for(const [i,outcome] of outcomes.entries()){
+      const room=i+1;
+      await branch(room,"sorusu").fill(outcome.soru);
+      await branch(room,"birinci seçeneği").fill(outcome.secenekler[0]);
+      await branch(room,"ikinci seçeneği").fill(outcome.secenekler[1]);
+      await branch(room,"birinci sonucu").fill(outcome.sonuclar[0]);
+      await branch(room,"ikinci sonucu").fill(outcome.sonuclar[1]);
+      if(outcome.hatirla){
+        await branch(room,"önceki mekânı").selectOption("1:"+first.location);
+        await branch(room,"önceki birinci seçim anısı").fill(outcome.hatirla.yanitlar[0]);
+        await branch(room,"önceki ikinci seçim anısı").fill(outcome.hatirla.yanitlar[1]);
+      }
+    }
+    await branch(1,"ikinci sonucu").fill(outcomes[0].sonuclar[0]);
+    await review.click();
+    await panel.getByRole("alert").getByText(/iki metin birbirinden farklı/u).waitFor();
+    await branch(1,"ikinci sonucu").fill(outcomes[0].sonuclar[1]);
+    await review.click();
+    await panel.getByRole("alert").getByText(/geçmiş dayanağına.*açıkça izin/u).waitFor();
+    await allowBranches.check();
+  }
   await review.press("Enter");
   await result.waitFor();
   assert.equal(await result.evaluate(node=>node===document.activeElement),true);
@@ -327,10 +364,26 @@ async function inspectObservationAuthoring(page,width,editor,withDecisions=false
     await decision(3,"dayanaklı yanıtı").fill(choices[2].dogru_yanit);
     await allowDecisions.check();
   }
+  if(withBranches){
+    assert.equal(await allowBranches.isChecked(),false);
+    await allowBranches.check();
+    await review.click();
+    await result.waitFor();
+    assert.equal(await result.getByRole("region",{name:"Onaylanan öykü sonucu",exact:true}).count(),3);
+    await branch(3,"önceki mekânı").selectOption("2:"+mid);
+    assert.equal(await branch(3,"önceki birinci seçim anısı").inputValue(),"");
+    assert.equal(await branch(3,"önceki ikinci seçim anısı").inputValue(),"");
+    assert.equal(await allowBranches.isChecked(),false);
+    assert.equal(await download.count(),0);
+    await branch(3,"önceki mekânı").selectOption("1:"+first.location);
+    await branch(3,"önceki birinci seçim anısı").fill(outcomes[2].hatirla.yanitlar[0]);
+    await branch(3,"önceki ikinci seçim anısı").fill(outcomes[2].hatirla.yanitlar[1]);
+    await allowBranches.check();
+  }
   await review.click();
   await result.waitFor();
   const [saved]=await Promise.all([page.waitForEvent("download"),download.click()]);
-  assert.equal(saved.suggestedFilename(),withDecisions?"aura-karar-rotasi.json":"aura-gozlem-rotasi.json");
+  assert.equal(saved.suggestedFilename(),withBranches?"aura-sonuc-rotasi.json":withDecisions?"aura-karar-rotasi.json":"aura-gozlem-rotasi.json");
   const raw=await readFile(await saved.path());
   const digest=sha(raw);
   assert.equal(digest,await result.locator("[data-story-route-digest]").textContent());
@@ -341,20 +394,20 @@ async function inspectObservationAuthoring(page,width,editor,withDecisions=false
       {kimlik:"rota-gecidi-2",cikis:{paket:2,mekan:mid,ad:"İkinci avludan çıkış",x_cm:171,derinlik_cm:191},
         varis:{paket:3,mekan:last,ad:"Üçüncü avluya giriş",x_cm:-171,derinlik_cm:186}},
     ],ipuclari:data.map((gozlemler,i)=>({paket:i+1,mekan:[first.location,mid,last][i],gozlemler,
-      ...(withDecisions?{karar:choices[i]}:{})})),
+      ...(withBranches?{karar:outcomes[i]}:withDecisions?{karar:choices[i]}:{})})),
   });
   assert.equal(raw.at(-1),10);
-  const where=withDecisions?decisionOutput:observationOutput;
+  const where=withBranches?branchOutput:withDecisions?decisionOutput:observationOutput;
   await mkdir(where,{recursive:true});
-  await writeFile(join(where,`${withDecisions?"karar":"gozlem"}-${width}.json`),raw);
-  (withDecisions?decisionHashes:observationHashes).push(digest);
+  await writeFile(join(where,`${withBranches?"sonuc":withDecisions?"karar":"gozlem"}-${width}.json`),raw);
+  (withBranches?branchHashes:withDecisions?decisionHashes:observationHashes).push(digest);
   await editor.getByRole("button",{name:closer,exact:true}).click();
   await result.waitFor({state:"detached"});
   await editor.getByRole("button",{name:modeName,exact:true}).click();
   assert.equal(await field(1,"Çıkış","paketi").inputValue(),"");
   assert.equal(await download.count(),0);
   await editor.getByRole("button",{name:closer,exact:true}).click();
-  console.log(`PASS ${width}: exact explicit package ${withDecisions?"decisions":"observations"} ${digest}`);
+  console.log(`PASS ${width}: exact explicit package ${withBranches?"branches":withDecisions?"decisions":"observations"} ${digest}`);
 }
 
 try {
@@ -515,6 +568,7 @@ try {
           if(routeOutput) await inspectRouteAuthoring(page,width,editor);
           if(observationOutput) await inspectObservationAuthoring(page,width,editor);
           if(decisionOutput) await inspectObservationAuthoring(page,width,editor,true);
+          if(branchOutput) await inspectObservationAuthoring(page,width,editor,false,true);
           if (saved.surum===2) {
             for (const alteration of ["missing","unknown"]) {
               const stale=structuredClone(saved);
@@ -587,5 +641,9 @@ try {
   if(decisionOutput) {
     assert.equal(decisionHashes.length,2);
     assert.equal(decisionHashes[0],decisionHashes[1]);
+  }
+  if(branchOutput) {
+    assert.equal(branchHashes.length,2);
+    assert.equal(branchHashes[0],branchHashes[1]);
   }
 } finally { await browser.close(); }

@@ -31,13 +31,32 @@ SYSTEM=(
 )
 
 
-def bounded_schema():
+def review_count(count:int|None)->int|None:
+    if count is not None and (type(count) is not int or not 1<=count<=ROLE_REVIEW_LIMIT):
+        raise ValueError(f"Bir rol önerisi için 1–{ROLE_REVIEW_LIMIT} arası tam sayı gir. Bu, proje kadrosu sınırı değildir.")
+    return count
+
+
+def requested_system(count:int)->str:
+    review_count(count)
+    # This validated integer comes from the operator, never from content.
+    return SYSTEM.replace(
+        "Bağlı olayları ilerletmek için yeterli en küçük makul kadroyu öner; hazır bir sayı seçme ve aynı işlevi "
+        "birden fazla role kopyalama. Önce sayıyı, sonra neden bu sayının bu öyküye uyduğunu açıkla. ",
+        f"Tam {count} farklı rol öner; sayıyı azaltma ve aynı işlevi birden fazla role kopyalama. "
+        "İstenen bu kadro büyüklüğünü öyküye nasıl yaydığını kısaca açıkla. ",
+    )
+
+
+def bounded_schema(count=None):
+    count=review_count(count)
+    minimum,maximum=(1,ROLE_REVIEW_LIMIT) if count is None else (count,count)
     def text(limit):
         return {"type":"string","minLength":1,"maxLength":limit}
     return {"type":"object","additionalProperties":False,"required":["onerilen_sayi","gerekce","roller"],
-            "properties":{"onerilen_sayi":{"type":"integer","minimum":1,"maximum":ROLE_REVIEW_LIMIT},
+            "properties":{"onerilen_sayi":{"type":"integer","minimum":minimum,"maximum":maximum},
                           "gerekce":text(480),
-                          "roller":{"type":"array","minItems":1,"maxItems":ROLE_REVIEW_LIMIT,
+                          "roller":{"type":"array","minItems":minimum,"maxItems":maximum,
                                     "items":{"type":"object","additionalProperties":False,
                                              "required":["kimlik","rol","amac","gerekce"],
                                              "properties":{"kimlik":{"type":"string","pattern":"^"+ROLE_ID+"$"},
@@ -81,7 +100,8 @@ def plain(value:object,limit:int,label:str)->str:
     return clean
 
 
-def proposal(content:str,digest:str)->bytes:
+def proposal(content:str,digest:str,*,requested:int|None=None)->bytes:
+    requested=review_count(requested)
     try:
         raw=content.encode()
         if not 1<=len(raw)<=PROPOSAL_BYTES:
@@ -96,6 +116,8 @@ def proposal(content:str,digest:str)->bytes:
     if (type(count) is not int or not 1<=count<=ROLE_REVIEW_LIMIT or type(rows) is not list
         or len(rows)!=count):
         raise ValueError("Modelin önerdiği sayı ile tam rol listesi eşleşmiyor; hiçbir rol atlanmadı.")
+    if requested is not None and count!=requested:
+        raise ValueError(f"İstenen {requested} rol ile modelin döndürdüğü {count} rol eşleşmiyor; öneri dosyası oluşturulmadı.")
     rationale=plain(item["gerekce"],480,"Kadro gerekçesi")
     labels={"rol":"Rol","amac":"Rolün amacı","gerekce":"Rolün gerekçesi"}
     output=[]

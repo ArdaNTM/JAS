@@ -30,6 +30,8 @@ CLUE_GATE_CLEARANCE_CM=80
 CLUE_KEYS={"paket","mekan","ad","metin","x_cm","derinlik_cm","karakter"}
 TRACK_KEYS={"paket","mekan","gozlemler"}
 CHOICE_KEYS={"soru","secenekler","dogru","yanlis_yanit","dogru_yanit"}
+BRANCH_KEYS={"soru","secenekler","sonuclar","hatirla"}
+RECALL_KEYS={"paket","mekan","yanitlar"}
 STATION_KEYS=(CLUE_KEYS-{"paket","mekan"})|{"tur"}
 PROP_TYPES={"defter","mercek","numune"}
 MIN_STATION_DISTANCE_CM=70
@@ -90,8 +92,8 @@ def inspect_plan(raw:bytes,delivery_sha,metadata,provenance,reports)->dict:
     except (UnicodeError,RecursionError) as error:
         raise ValueError("Bağlantı planı desteklenen UTF-8 JSON biçiminde olmalı.") from error
     version=job.get("surum") if type(job) is dict else None
-    object_keys(job,KEYS|({"ipuclari"} if version in (3,4,5) else set()),"Paketler arası bağlantı planı")
-    need(type(version) is int and version in (1,2,3,4,5) and digest_equal(job["calisma_sha256"],delivery_sha),
+    object_keys(job,KEYS|({"ipuclari"} if version in (3,4,5,6) else set()),"Paketler arası bağlantı planı")
+    need(type(version) is int and version in (1,2,3,4,5,6) and digest_equal(job["calisma_sha256"],delivery_sha),
          "Bağlantı planı seçilen orijinal Godot teslim makbuzuna ait değil.")
     role=job["oyuncu"]
     object_keys(role,{"paket","kimlik","tasima"},"Taşınabilir oyuncu")
@@ -103,7 +105,7 @@ def inspect_plan(raw:bytes,delivery_sha,metadata,provenance,reports)->dict:
         need(len(raw)<=V1_PLAN_BYTES and type(links) is list and len(links)==1,
              "Sürüm 1 için bir yönlü paket geçidi ve 4 KiB sınırı gerekli.")
     else:
-        limit={2:V2_PLAN_BYTES,3:V3_PLAN_BYTES,4:V4_PLAN_BYTES,5:PLAN_BYTES}[version]
+        limit={2:V2_PLAN_BYTES,3:V3_PLAN_BYTES,4:V4_PLAN_BYTES,5:PLAN_BYTES,6:PLAN_BYTES}[version]
         need(len(raw)<=limit,f"Bağlantı {limit//1024} KiB yerel sınırını aşıyor.")
         need(type(links) is list and 2<=len(links)<=MAX_LINKS,
              "Bir yerel inceleme zinciri açıkça bağlanan 2–6 yönlü geçit kabul eder.")
@@ -174,8 +176,8 @@ def inspect_plan(raw:bytes,delivery_sha,metadata,provenance,reports)->dict:
     data["baglanti" if version==1 else "baglantilar"]=checked[0] if version==1 else checked
     if version==3:
         data["ipuclari"]=ordered_clues(job["ipuclari"],checked,actor_id,actor_rows)
-    elif version in (4,5):
-        data["ipuclari"]=ordered_tracks(job["ipuclari"],checked,actor_id,actor_rows,decision=version==5)
+    elif version in (4,5,6):
+        data["ipuclari"]=ordered_tracks(job["ipuclari"],checked,actor_id,actor_rows,version=version)
     return data
 
 
@@ -230,10 +232,34 @@ def review_choice(raw):
             "dogru":right,"yanlis_yanit":wrong,"dogru_yanit":correct}
 
 
-def ordered_tracks(value,links,player_id,actors,*,decision=False):
+def narrative_pair(raw,maximum,label):
+    need(type(raw) is list and len(raw)==2,f"{label} tam iki onaylı metin içermeli.")
+    result=[text(value,maximum,label) for value in raw]
+    need(option_key(result[0])!=option_key(result[1]),f"{label} birbirinden farklı olmalı.")
+    return result
+
+
+def review_branch(raw,earlier):
+    object_keys(raw,BRANCH_KEYS,"Öykü sonucu")
+    remembered=raw["hatirla"]
+    recall=None
+    if remembered is not None:
+        object_keys(remembered,RECALL_KEYS,"Önceki karar dayanağı")
+        packet,room=remembered["paket"],remembered["mekan"]
+        need(type(packet) is int and type(room) is str and (packet,room) in earlier,
+             "Öykü yalnız daha önceki tam onaylı mekânın kararını hatırlayabilir.")
+        recall={**remembered,"yanitlar":narrative_pair(remembered["yanitlar"],220,"Hatırlanan sonuç"),
+                "onceki":earlier.index((packet,room))}
+    return {"soru":text(raw["soru"],140,"Öykü kararı sorusu"),
+            "secenekler":narrative_pair(raw["secenekler"],100,"Öykü seçeneği"),
+            "sonuclar":narrative_pair(raw["sonuclar"],220,"Öykü sonucu"),"hatirla":recall}
+
+
+def ordered_tracks(value,links,player_id,actors,*,version=4):
     groups=[]
+    earlier=[]
     for authored,location,gates in route_locations(value,links):
-        object_keys(authored,TRACK_KEYS|({"karar"} if decision else set()),"Paket rota gözlemleri")
+        object_keys(authored,TRACK_KEYS|({"karar"} if version in (5,6) else set()),"Paket rota gözlemleri")
         packet,room=authored["paket"],authored["mekan"]
         need(type(packet) is int and (packet,room)==(location["paket"],location["mekan"]),
              "Gözlem grubu tam onaylı sıradaki mekâna ait olmalı.")
@@ -252,9 +278,12 @@ def ordered_tracks(value,links,player_id,actors,*,decision=False):
                  "Aynı mekândaki gözlem noktaları en az 70 cm ayrı olmalı.")
             observed.append({**current,"tur":shape})
         group={"paket":packet,"mekan":room,"sahne":location["scene"],"gozlemler":observed}
-        if decision:
+        if version==5:
             group["karar"]=review_choice(authored["karar"])
+        elif version==6:
+            group["karar"]=review_branch(authored["karar"],earlier)
         groups.append(group)
+        earlier.append((packet,room))
     return groups
 
 

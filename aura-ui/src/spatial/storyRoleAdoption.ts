@@ -3,7 +3,14 @@ import { STORY_CAST_BATCH, STORY_LIMIT } from "./storyCostumeDraft";
 import { decodeBoundedLocalStoryObject } from "../spatial/storyCostumeDraft";
 
 export const PROPOSAL_BYTES = 96_000;
-const LIMIT = 60;
+export const ROLE_REVIEW_LIMIT = 60;
+
+export function requestedRoleCount(value: string) {
+  const clean = value.trim();
+  if (!/^[1-9][0-9]?(?![\s\S])/u.test(clean)) return null;
+  const count = Number(clean);
+  return count <= ROLE_REVIEW_LIMIT ? count : null;
+}
 const KEY = /^[a-z][a-z0-9-]{0,31}(?![\s\S])/u;
 const DENIED = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}<>{}`]|(?:^|\b)(?:https?:\/\/|res:\/\/|file:|data:|www\.|[a-z]:[\\/])|(?:^|[\s(])[\\/][\w.~/-]|\.\.[\\/]/iu;
 export type Role = Record<"kimlik" | "rol" | "amac" | "gerekce", string>;
@@ -20,14 +27,18 @@ function plain(value: unknown, max: number) {
   return value;
 }
 const normalize = (value: string) => value.normalize("NFKC").toLocaleLowerCase("tr-TR").replace(/\s+/gu, " ");
-export function readLocalRoleProposal(buffer: ArrayBuffer, brief: string) {
+export function readLocalRoleProposal(buffer: ArrayBuffer, brief: string, requested?: number) {
   const idea = validate(decodeBoundedLocalStoryObject(buffer, PROPOSAL_BYTES),
     ["surum", "kaynak_sha256", "onerilen_sayi", "gerekce", "roller"]);
   if (idea.surum !== 1 || idea.kaynak_sha256 !== brief) {
     throw Error("Bu rol önerisi seçili öykü başlangıcına ait değil.");
   }
-  if (!Array.isArray(idea.roller) || idea.roller.length < 1 || idea.roller.length > LIMIT
+  if (!Array.isArray(idea.roller) || idea.roller.length < 1 || idea.roller.length > ROLE_REVIEW_LIMIT
     || idea.onerilen_sayi !== idea.roller.length) throw Error("Önerilen sayı tam rol listesiyle eşleşmiyor.");
+  if (requested !== undefined && (!Number.isInteger(requested) || requested < 1
+    || requested > ROLE_REVIEW_LIMIT || idea.roller.length !== requested)) {
+    throw Error(`İstenen ${requested} rol ile dosyadaki ${idea.roller.length} rol eşleşmiyor. Roller seçilmedi.`);
+  }
   const seen = new Map<string, Set<string>>(["kimlik", "rol", "amac", "gerekce"].map(key => [key, new Set<string>()]));
   const roles: Role[] = idea.roller.map(value => {
     const row = validate(value, ["kimlik", "rol", "amac", "gerekce"]);
@@ -53,6 +64,7 @@ export type RoleSuggestion = ReturnType<typeof readLocalRoleProposal>;
 export type ApprovedRoleReference = Readonly<{
   sourceSha: string;
   exactPremise: string;
+  requested?: number;
   roleSha: string;
   proposal: RoleSuggestion;
   bytes: ArrayBuffer;
@@ -75,17 +87,17 @@ async function sha256(bytes: ArrayBuffer) {
   return Array.from(output, byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export async function prepareRoleReference(input: ArrayBuffer, sourceSha: string, exactPremise: string): Promise<ApprovedRoleReference> {
+export async function prepareRoleReference(input: ArrayBuffer, sourceSha: string, exactPremise: string, requested?: number): Promise<ApprovedRoleReference> {
   if (!SHA.test(sourceSha)) throw Error("Önce seçilen öykü başlangıcını incele.");
   // The byte copy, parsed representation and digest all refer to one snapshot.
   const bytes = input.slice(0);
-  const proposal = readLocalRoleProposal(bytes, sourceSha);
+  const proposal = readLocalRoleProposal(bytes, sourceSha, requested);
   for (const role of proposal.roles) {
     if (Array.from(role.rol).length > 74) {
       throw Error("Kadroya aktarmadan önce uzun rol adlarını 74 karaktere indirip yeniden incele.");
     }
   }
-  return { sourceSha, exactPremise, roleSha: await sha256(bytes), proposal, bytes };
+  return { sourceSha, exactPremise, requested, roleSha: await sha256(bytes), proposal, bytes };
 }
 
 function oneId(value: unknown): string {
@@ -108,7 +120,7 @@ function sourceRows(value: unknown, maximum: number) {
  */
 export async function inspectRoleStory(buffer: ArrayBuffer, reference: ApprovedRoleReference): Promise<RoleStoryReceipt> {
   const snapshot = buffer.slice(0);
-  const proposal = readLocalRoleProposal(reference.bytes, reference.sourceSha);
+  const proposal = readLocalRoleProposal(reference.bytes, reference.sourceSha, reference.requested);
   if (await sha256(reference.bytes) !== reference.roleSha) throw Error("İncelenen rol dosyası değişti.");
   const decoded = decodeBoundedLocalStoryObject(snapshot, ADOPTED_STORY_BYTES);
   const project = Object.hasOwn(decoded, "surum");
@@ -117,7 +129,7 @@ export async function inspectRoleStory(buffer: ArrayBuffer, reference: ApprovedR
     throw Error("Kadro taslağı desteklenen yerel biçimde değil.");
   }
   if (source.premise !== reference.exactPremise) throw Error("Kadro taslağı incelenen kısa öykü konusunu değiştirmiş.");
-  const people = sourceRows(source.characters, project ? LIMIT : STORY_CAST_BATCH);
+  const people = sourceRows(source.characters, project ? ROLE_REVIEW_LIMIT : STORY_CAST_BATCH);
   const sites = sourceRows(source.locations, Math.min(people.length, people.length > STORY_CAST_BATCH ? MAX_STAGED_ROOMS : 3));
   if (people.length !== proposal.roles.length) throw Error("Yerel taslaktaki karakter sayısı incelenen rollerle eşleşmiyor.");
   const headers = { title: source.title, premise: source.premise };
