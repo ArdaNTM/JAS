@@ -1802,7 +1802,8 @@ export default function App() {
         {continuousVoice.active && continuousVoice.skipPiece && <div className="astral-chips">
           <ContinuousRecognitionSkip className="astral-pill" voice={continuousVoice} />
         </div>}
-        {continuousVoice.starting && <p className="astral-status" role="status">Yerel dinleme hazırlanıyor. İstersen iptal edebilirsin.</p>}
+        {continuousVoice.starting && !(quietHome && preparingCapture) && <p className="astral-status" role="status"
+          aria-live={preparingCapture ? "off" : undefined}>Yerel dinleme hazırlanıyor. İstersen iptal edebilirsin.</p>}
         {continuousVoice.problem && <p className="astral-status" role="status">{continuousVoice.problem}</p>}
         {visibleLampFinish && <LampSurfaceReview plan={visibleLampFinish} onApply={applyReviewedLampFinish}
           onCancel={plan => { if (pendingLampFinish.current === plan) clearLampFinish(); }} />}
@@ -1825,9 +1826,11 @@ export default function App() {
         )}
         {voice.state === "transcribing" && <button type="button" className="astral-pill"
           onClick={voice.cancelTranscription}>Ses metni beklemeyi iptal et</button>}
-        {voice.message && <div role={voice.state === "error" ? "alert" : "status"} className="astral-status">{voice.message}</div>}
+        {voice.message && !(quietHome && preparingCapture && voice.state === "starting") &&
+          <div role={voice.state === "error" ? "alert" : "status"} className="astral-status"
+            aria-live={preparingCapture && voice.state === "starting" ? "off" : undefined}>{voice.message}</div>}
         <div className="astral-status" data-voice-session-status
-          hidden={quietHome && activity.mode === "standby" && !continuousVoice.active && !micCapturing}>
+          hidden={quietHome && activity.mode === "standby" && (preparingCapture || (!continuousVoice.active && !micCapturing))}>
           {visibleSessionState === "listening" && fullDuplex.waitingForWake
             ? astralSignals.wake.label : sessionStateLabel(visibleSessionState)} · {eventsConnected ? "GÜVENLİ OLAY BAĞLANTISI" : taskState}{continuousVoice.active ? " · " + continuousVoice.message : ""}</div>
       </footer>

@@ -33,12 +33,15 @@ try {
         navigator.mediaDevices.getDisplayMedia=()=>{throw Error("Unexpected native display request");};
         navigator.mediaDevices.getUserMedia=()=>{
           window.testCapture.requests++;
-          return new Promise(resolve=>window.testCapture.waiting.push(()=>{
-            const stream=source.createMediaStreamDestination().stream;
-            const track=stream.getAudioTracks()[0], stop=track.stop.bind(track);
-            track.stop=()=>{if (track.readyState==="live") window.testCapture.releases++; stop();};
-            resolve(stream);
-          }));
+          return new Promise((resolve,reject)=>{
+            window.testCapture.deny=()=>reject(new DOMException("Test permission denied.", "NotAllowedError"));
+            window.testCapture.waiting.push(()=>{
+              const stream=source.createMediaStreamDestination().stream;
+              const track=stream.getAudioTracks()[0], stop=track.stop.bind(track);
+              track.stop=()=>{if (track.readyState==="live") window.testCapture.releases++; stop();};
+              resolve(stream);
+            });
+          });
         };
         class MemoryRecorder extends EventTarget {
           static isTypeSupported(type){return type.startsWith("audio/webm");}
@@ -83,12 +86,25 @@ try {
           animations:crest.getAnimations({subtree:true}).length,
         };
       });
+      const footPreparation=label=>page.getByText(
+        label==="Mikrofon"?"Mikrofon hazırlanıyor. İstersen iptal edebilirsin.":"Yerel dinleme hazırlanıyor. İstersen iptal edebilirsin.",
+        {exact:true},
+      );
       async function start(label){
         await activate(button("Yazı panelini aç"));
         await activate(starts.getByRole("button",{name:label,exact:true}));
         await microphone.waitFor();
+        if (!baseline) {
+          const note=footPreparation(label);
+          await note.waitFor();
+          assert.equal(await note.getAttribute("aria-live"),"off","an expanded writer can show extra text but not announce preparation again");
+        }
         await activate(button("Yazı panelini gizle"));
         await writer.waitFor({state:"hidden"});
+        if (!baseline) {
+          assert.equal(await footPreparation(label).count(),0,"the quiet writer does not show redundant instructions");
+          assert.equal(await page.locator("[data-voice-session-status]").isVisible(),false,"a closed writer cannot advertise Enter while awaiting permission");
+        }
       }
       await mode("idle");
       assert.deepEqual(await sensors(),[0,0],"the ready screen has not requested devices");
@@ -147,6 +163,13 @@ try {
       await activate(microphone.getByRole("button",{name:"Dinlemeyi kapat",exact:true}));
       await mode("idle");
       await page.waitForFunction(()=>window.testCapture.releases===2);
+      await start("Mikrofon");
+      await page.evaluate(()=>window.testCapture.deny());
+      await mode("error");
+      const alert=page.getByRole("alert").filter({hasText:/mikrofon/i});
+      await alert.waitFor();
+      assert.notEqual(await alert.getAttribute("aria-live"),"off","real permission errors are never hidden or silenced");
+      assert.equal(await microphone.count(),0,"there is no pending cancel button once failure is known");
       assert.equal(await writer.isVisible(),false);
       assert.deepEqual(wrong,[]);
       console.log(`PASS ${width}: real delayed permission is distinct, one live notice in the correct layer, late cleanup and active listening unchanged`);
