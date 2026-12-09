@@ -1,0 +1,63 @@
+import {useEffect,useRef,useState} from "react";
+import {compareSelectedPortraitCopies,type PortraitCopyResult,type PortraitProductionProof} from "../spatial/storyPortraitProduction";
+
+const labels={aynı:"Makbuzla aynı","farklı":"Makbuzdan farklı","seçilmedi":"Seçilmedi"};
+
+export default function LocalPortraitCopyCheck({proof}:{proof:PortraitProductionProof}) {
+  const input=useRef<HTMLInputElement|null>(null);
+  const current=useRef<AbortController|null>(null);
+  const [results,setResults]=useState<readonly PortraitCopyResult[]|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+
+  function forget(){
+    current.current?.abort();
+    current.current=null;
+    setResults(null);
+    setError("");
+    setBusy(false);
+    if(input.current)input.current.value="";
+  }
+  useEffect(()=>()=>{current.current?.abort();current.current=null;},[]);
+
+  async function check(copies:File[]){
+    forget();
+    const ticket=new AbortController();
+    current.current=ticket;
+    setBusy(true);
+    try {
+      const observed=await compareSelectedPortraitCopies(proof,copies,ticket.signal);
+      if (current.current===ticket) setResults(observed);
+    } catch (reason) {
+      if (current.current===ticket) setError(reason instanceof Error?reason.message:"Seçilen yerel dosyalar okunamadı.");
+    } finally {
+      if (current.current===ticket) { current.current=null;setBusy(false); }
+    }
+  }
+
+  const matched=results?.filter(item=>item.state==="aynı").length??0;
+  const changed=results?.filter(item=>item.state==="farklı").length??0;
+  const missing=results?.filter(item=>item.state==="seçilmedi").length??0;
+  return <section aria-label="Yerel paket kopyalarını karşılaştır">
+    <h6>Yerel dosyaları makbuzla karşılaştır</h6>
+    <p>Yalnız seçtiğin dosyaların baytları bu tarayıcıda karşılaştırılır. Dosya yüklenmez, üretim başlamaz.</p>
+    <input ref={input} hidden type="file" multiple accept=".blend,.glb,.json"
+      aria-label="Makbuzla karşılaştırılacak yerel dosyaları seç" onChange={event=>{
+        const copies=Array.from(event.currentTarget.files??[]);
+        event.currentTarget.value="";
+        if(copies.length)void check(copies);
+      }}/>
+    <div className="aura-portrait-actions">
+      <button type="button" className="astral-pill" onClick={()=>input.current?.click()}>
+        Makbuzdaki dosyalardan seç
+      </button>
+      {(busy||results||error)&&<button type="button" className="astral-pill" onClick={forget}>Dosya seçimini temizle</button>}
+    </div>
+    <p role="status">{busy?"Seçilen yerel dosya izleri hesaplanıyor…":results
+      ? (!changed&&!missing?"Makbuzdaki bütün dosyalar bayt düzeyinde aynı."
+        :`${matched} aynı, ${changed} farklı, ${missing} seçilmedi. Bütün paket eşleşmiş sayılmaz.`) : ""}</p>
+    {error&&<p role="alert">{error}</p>}
+    {results&&<dl className="aura-stage-receipt">{results.map(entry=>
+      <div key={entry.name}><dt><code>{entry.name}</code></dt><dd>{labels[entry.state]}</dd></div>)}</dl>}
+  </section>;
+}

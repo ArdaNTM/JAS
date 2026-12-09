@@ -5,6 +5,7 @@ import asyncio
 import base64
 import binascii
 import ctypes
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import errno
@@ -46,6 +47,10 @@ MAX_MANIFEST = 64_000
 JOB = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
 HEX = re.compile(r"[0-9a-f]{64}")
 ASSET = re.compile(r"[a-z0-9][a-z0-9._-]{0,95}")
+_RECEIPT_NAME = "uretim-makbuzu.json"
+_RECEIPT_SEAL = ".aura-uretim-onay-izi"
+_returning_review: ContextVar[tuple[str, str] | None] = ContextVar("portrait_returning_review", default=None)
+
 _FORBIDDEN_DOS = {"con", "aux", "prn", "nul", *(f"com{i}" for i in range(1, 10)),
                   *(f"lpt{i}" for i in range(1, 10))}
 
@@ -142,8 +147,8 @@ def _rename_to_new(dir_fd: int, source: str, dest: str) -> None:
         raise PortraitUnavailable("Yeni çıktı güvenli biçimde taşınamadı.")
 
 
-def _read_regular(path: Path, limit: int) -> bytes:
-    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+def _read_regular(path: Path | str, limit: int, *, dir_fd: int | None = None) -> bytes:
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=dir_fd)
     with os.fdopen(fd, "rb") as stream:
         observed = os.fstat(stream.fileno())
         if not stat.S_ISREG(observed.st_mode) or observed.st_nlink != 1 or observed.st_size > limit:
@@ -221,18 +226,32 @@ def _preview_source(selected: PortraitSelection) -> bytes:
         raise PortraitRejected("Seçilen özgün karakter ve mekân öyküde doğrulanamadı.") from None
 
 
-def _receipt(folder: Path, selected: PortraitSelection, destination: str, preview_sha: str) -> dict:
-    if folder.is_symlink() or not folder.is_dir():
-        raise PortraitUnavailable("Üretim paketi oluşturulmadı.")
+def _approval_seal(principal: str, approval_id: str, proof: dict) -> bytes:
+    # Local assurance binding, not a signature or substitute for Gateway auth.
+    # Including the entire receipt precludes attributing changed assets to it.
+    raw = json.dumps([principal, approval_id, proof], sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return _digest(raw).encode("ascii")
+
+
+def _receipt(folder: Path, selected: PortraitSelection, destination: str, preview: bytes, *,
+             directory_fd: int | None = None) -> dict:
+    if directory_fd is None:
+        if folder.is_symlink() or not folder.is_dir():
+            raise PortraitUnavailable("Üretim paketi oluşturulmadı.")
+    def read(name: str, limit: int) -> bytes:
+        return (_read_regular(folder / name, limit) if directory_fd is None
+                else _read_regular(name, limit, dir_fd=directory_fd))
     expected = {}
-    raw = _read_regular(folder / "manifest.json", MAX_MANIFEST)
+    preview_sha = _digest(preview)
+    room = json.loads(preview)["locations"][0]["id"]
+    raw = read("manifest.json", MAX_MANIFEST)
     try:
         manifest = json.loads(raw)
         characters = manifest["characters"]
         locations = manifest["locations"]
         if (manifest["brief_sha256"] != preview_sha or manifest["external_upload"] is not False
                 or type(characters) is not list or len(characters) != 1
-                or type(locations) is not list or len(locations) != 1):
+                or type(locations) is not list or len(locations) != 1 or locations[0]["id"] != room):
             raise ValueError
         owners = [row for row in characters if "local_portrait_plan" in row]
         proof = owners[0]["local_portrait_plan"] if len(owners) == 1 else {}
@@ -260,12 +279,14 @@ def _receipt(folder: Path, selected: PortraitSelection, destination: str, previe
         raise PortraitUnavailable("Üretilen dosyalar seçilen öykü ve portreyle eşleşmedi.") from None
     expected["manifest.json"] = (_digest(raw), len(raw))
     count, size, hashes = 0, 0, {}
-    with os.scandir(folder) as entries:
+    with os.scandir(folder if directory_fd is None else directory_fd) as entries:
         for entry in entries:
+            if directory_fd is not None and entry.name in (_RECEIPT_NAME, _RECEIPT_SEAL):
+                continue
             count += 1
             if count > MAX_FILES or not ASSET.fullmatch(entry.name) or entry.name not in expected:
                 raise PortraitUnavailable("Pakette onaysız bir dosya bulundu.")
-            data = raw if entry.name == "manifest.json" else _read_regular(Path(entry.path), MAX_ASSET_BYTES)
+            data = raw if entry.name == "manifest.json" else read(entry.name, MAX_ASSET_BYTES)
             size += len(data)
             if size > MAX_JOB_BYTES:
                 raise PortraitUnavailable("Üretim paketi boyut sınırını aştı.")
@@ -303,6 +324,7 @@ class LocalPortraitProductionMCP:
         self._script_sha = _digest(_read_regular(self._script, MAX_MANIFEST))
         self._timeout = timeout
         self._slot = asyncio.Lock()
+        self._receipt_slot = asyncio.Lock()
 
     def destination(self) -> str:
         # Keep the absolute path out of telemetry and return receipts. This
@@ -339,7 +361,7 @@ class LocalPortraitProductionMCP:
             raise PortraitUnavailable("Bir portre üretiliyor. Yeni işlem için yeniden onay iste.")
         async with self._slot:
             try:
-                return await self._production(selected)
+                return await self._production(selected, grant.principal_id)
             except OSError:
                 raise PortraitUnavailable("Yerel üretim tamamlanmadı; çıktı yayımlanmadı.") from None
 
@@ -405,7 +427,63 @@ class LocalPortraitProductionMCP:
                 raise asyncio.CancelledError from None
             raise PortraitUnavailable("Portre üretimi zaman sınırında durduruldu.") from None
 
-    async def _production(self, selected: PortraitSelection) -> dict:
+    async def read_completed_receipt(self, selected: PortraitSelection, principal: str, approval_id: str) -> dict | None:
+        """Read and revalidate a published package; never call Blender or a tool."""
+        if self._receipt_slot.locked():
+            raise PortraitUnavailable("Başka bir yerel makbuz doğrulanıyor.")
+        async with self._receipt_slot:
+            task = asyncio.create_task(asyncio.to_thread(self._read_completed_receipt, selected, principal, approval_id))
+            cancelled = False
+            # A disconnected browser cannot enqueue unbounded overlapping disk reads.
+            while not task.done():
+                try:
+                    await asyncio.shield(task)
+                except asyncio.CancelledError:
+                    cancelled = True
+                except (OSError, ValueError, RuntimeError):
+                    break
+            if cancelled:
+                if not task.cancelled():
+                    task.exception()
+                raise asyncio.CancelledError
+            return task.result()
+
+    def _read_completed_receipt(self, selected: PortraitSelection, principal: str, approval_id: str) -> dict | None:
+        self._check_config()
+        preview = _preview_source(selected)
+        workspace_fd = os.open(self._workspace, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            ws_state = os.fstat(workspace_fd)
+            if (ws_state.st_dev, ws_state.st_ino) != self._workspace_identity:
+                raise PortraitRejected("Çıktı klasörü değişti.")
+            try:
+                package = os.open(selected.job, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=workspace_fd)
+            except FileNotFoundError:
+                return None
+            try:
+                # Read only files in this already-open directory, not a path
+                # that another local process might rename during verification.
+                try:
+                    seal = _read_regular(_RECEIPT_SEAL, 64, dir_fd=package)
+                    stored = json.loads(_read_regular(_RECEIPT_NAME, MAX_MANIFEST, dir_fd=package))
+                except (FileNotFoundError, UnicodeError, ValueError, RecursionError):
+                    return None  # older, incomplete, or invalidated output
+                if type(stored) is not dict or not hmac.compare_digest(seal, _approval_seal(principal, approval_id, stored)):
+                    return None
+                if stored != _receipt(self._workspace / selected.job, selected, self.destination(), preview, directory_fd=package):
+                    return None
+                same_name = os.stat(selected.job, dir_fd=workspace_fd, follow_symlinks=False)
+                opened = os.fstat(package)
+                if (same_name.st_dev, same_name.st_ino) != (opened.st_dev, opened.st_ino):
+                    return None
+                self._check_config()
+                return stored
+            finally:
+                os.close(package)
+        finally:
+            os.close(workspace_fd)
+
+    async def _production(self, selected: PortraitSelection, principal: str) -> dict:
         self._check_config()
         preview = _preview_source(selected)
         # The destination name is an approval-bound leaf, never an arbitrary path.
@@ -421,11 +499,18 @@ class LocalPortraitProductionMCP:
                 scratch = Path(work)
                 stage = scratch / "paket"
                 await self._execute(scratch, stage, selected, preview)
-                proof = _receipt(stage, selected, self.destination(), _digest(preview))
+                proof = _receipt(stage, selected, self.destination(), preview)
                 self._check_config()
-                with (stage / "uretim-makbuzu.json").open("xb") as stream:
+                with (stage / _RECEIPT_NAME).open("xb") as stream:
                     stream.write(json.dumps(proof, ensure_ascii=False, sort_keys=True,
                                             separators=(",", ":")).encode("utf-8"))
+                review = _returning_review.get()
+                # Only a consumed local Gateway dispatch entered this method.
+                # Write the opaque binding before the atomic publish, with no
+                # receipt for a request which was merely queued or approved.
+                if review is not None and review[0] == principal:
+                    with (stage / _RECEIPT_SEAL).open("xb") as stream:
+                        stream.write(_approval_seal(*review, proof))
                 _rename_to_new(workspace_fd, f"{scratch.name}/paket", selected.job)
         finally:
             os.close(workspace_fd)
@@ -514,6 +599,7 @@ class GovernedPortraitProduction:
 
     async def run(self, selected: PortraitSelection, *, approval_id: str | None = None) -> PortraitOutcome:
         request = self._request(selected, approval_id)
+        marker = _returning_review.set((self._principal, approval_id) if approval_id else None)
         try:
             reply = await self._gateway.invoke(request)
         except PermissionError:
@@ -524,6 +610,8 @@ class GovernedPortraitProduction:
             return PortraitOutcome("tamamlanmadi", str(error))
         except (OSError, KeyError, LookupError):
             return PortraitOutcome("tamamlanmadi", "Yerel portre üreticisi şu an kullanılamıyor.")
+        finally:
+            _returning_review.reset(marker)
         if reply.decision is AuthorizationDecision.REQUIRE_APPROVAL:
             if approval_id is None and reply.approval_id is not None:
                 return PortraitOutcome("onay_bekliyor", "Seçilen kaynakları ve yerel çıktıyı doğrula.",

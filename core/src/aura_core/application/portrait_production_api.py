@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from aura_core.mcp.gateway import MCPGateway
 from aura_core.providers.portrait_production_mcp import (
     LocalPortraitProductionMCP, PORTRAIT_LIMIT, STORY_LIMIT, GovernedPortraitProduction,
-    PortraitRejected, PortraitSelection, _decode,
+    PortraitRejected, PortraitSelection, PortraitUnavailable, _decode,
 )
 from aura_core.security.http_auth import authenticated_principal
 
@@ -78,7 +78,7 @@ async def _body(request: Request, *, returning: bool) -> dict:
 
 
 async def _submit(
-    request: Request, response: Response, principal: str, *, returning: bool, checking: bool = False,
+    request: Request, response: Response, principal: str, *, returning: bool, checking: bool = False, receipt: bool = False,
 ) -> dict:
     if not _local_ingress(request):
         raise HTTPException(403, "Portre üretimi yalnız bu cihazdan kullanılabilir.")
@@ -109,7 +109,17 @@ async def _submit(
             if status is None:
                 raise HTTPException(404, "Bu kesin yerel seçim için inceleme bulunamadı.")
             response.headers["Cache-Control"] = "no-store"
-            return {"durum": status}
+            if not receipt:
+                return {"durum": status}
+            if status != "kullanildi":
+                raise HTTPException(404, "Bu kesin yerel seçim için doğrulanmış makbuz yok.")
+            try:
+                proof = await provider.read_completed_receipt(selection, principal, body["onay_kimligi"])
+            except (OSError, ValueError, PortraitUnavailable):
+                raise HTTPException(409, "Yerel üretim paketi tekrar doğrulanamadı.") from None
+            if proof is None:
+                raise HTTPException(404, "Bu kesin yerel seçim için doğrulanmış makbuz yok.")
+            return {"durum": "hazir", "mesaj": "Yerel paket tekrar doğrulandı.", "makbuz": proof}
         result = await worker.run(selection, approval_id=body.get("onay_kimligi"))
     except PortraitRejected as error:
         raise HTTPException(422, str(error)) from None
@@ -152,3 +162,17 @@ async def read_portrait_approval_status(
     # Body carries the existing exact selection to avoid exposing generic
     # approvals by ID. Checking never invokes a provider nor consumes a grant.
     return await _submit(request, response, principal, returning=True, checking=True)
+
+
+@router.post("/makbuz")
+async def read_portrait_production_receipt(
+    request: Request, response: Response, principal: str = Depends(authenticated_principal),
+) -> dict:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return await _submit(request, response, principal, returning=True, checking=True, receipt=True)
+    except HTTPException as error:
+        # Remembered approval state and receipt misses are not reusable
+        # across later app configuration, policy or user changes.
+        error.headers = {**(error.headers or {}), "Cache-Control":"no-store"}
+        raise

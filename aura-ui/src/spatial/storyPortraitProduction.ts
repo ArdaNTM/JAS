@@ -79,7 +79,7 @@ export async function makePortraitProductionSelection(
   })});
 }
 
-async function guardedPost(path:"incele"|"durum"|"uret",body:object,signal:AbortSignal) {
+async function guardedPost(path:"incele"|"durum"|"uret"|"makbuz",body:object,signal:AbortSignal) {
   let response:Response;
   try {
     response=await fetch(BASE+"/"+path,{method:"POST",headers:{ "Content-Type":"application/json","Accept":"application/json" },
@@ -90,6 +90,8 @@ async function guardedPost(path:"incele"|"durum"|"uret",body:object,signal:Abort
   if (response.status===401 || response.status===403) throw Error(path==="incele"
     ? "Bu yerel oturum inceleme isteği açmaya yetkili değil."
     : "Ayrı onay bekliyor, kullanılmış veya bu seçime ait değil. Üretim doğrulanmadı.");
+  if (path==="makbuz" && (response.status===404 || response.status===409))
+    throw Error("Bu kesin seçim için doğrulanmış bir yerel makbuz yok. Yeni bir üretim başlatılmadı.");
   if (response.status===404 && path==="durum") throw Error("Bu kesin yerel seçim için inceleme bulunamadı.");
   if (response.status===404 || response.status===503) throw Error("Yerel üretici kullanılamıyor ya da üretim tamamlanmadı.");
   if (response.status!==(path==="incele"?202:200)
@@ -140,9 +142,17 @@ export async function readPortraitProductionReview(review:PortraitProductionRevi
   }
 }
 
-export async function runApprovedPortraitProduction(review:PortraitProductionReview,signal:AbortSignal):Promise<PortraitProductionProof> {
+export function runApprovedPortraitProduction(review:PortraitProductionReview,signal:AbortSignal):Promise<PortraitProductionProof> {
+  return checkedProof("uret",review,signal);
+}
+
+export function readCompletedPortraitProduction(review:PortraitProductionReview,signal:AbortSignal):Promise<PortraitProductionProof> {
+  return checkedProof("makbuz",review,signal);
+}
+
+async function checkedProof(path:"uret"|"makbuz",review:PortraitProductionReview,signal:AbortSignal):Promise<PortraitProductionProof> {
   const {selection,approval}=review;
-  const received=record(await guardedPost("uret",{...selection.body,onay_kimligi:approval},signal),
+  const received=record(await guardedPost(path,{...selection.body,onay_kimligi:approval},signal),
     ["durum","mesaj","makbuz"],"Yerel üretim makbuzu alınamadı.");
   const proof=record(received.makbuz,["recipe","actor","job","destination","story_sha256","portrait_sha256",
     "preview_sha256","manifest_sha256","files","portrait_files"],"Yerel üretim makbuzu beklenen biçimde değil.");
@@ -160,4 +170,51 @@ export async function runApprovedPortraitProduction(review:PortraitProductionRev
     throw Error("Üretim makbuzu bu karakter, bağlı mekân veya onaylı seçimle eşleşmiyor.");
   }
   return {manifest:proof.manifest_sha256,preview:proof.preview_sha256,files:new Map(owned.map(key=>[key,files[key] as string]))};
+}
+
+export type PortraitCopyResult=Readonly<{name:string;state:"aynı"|"farklı"|"seçilmedi"}>;
+const COPY_ASSET_MAX=48_000_000;
+const COPY_MANIFEST_MAX=64_000;
+const COPY_TOTAL_MAX=120_000_000;
+
+export async function compareSelectedPortraitCopies(
+  proof:PortraitProductionProof, copies:readonly File[], signal:AbortSignal,
+):Promise<readonly PortraitCopyResult[]> {
+  // Validate the entire selection before opening even the first file.
+  if (!copies.length || copies.length>proof.files.size) throw Error("Makbuzdaki dosyalardan birini veya birkaçını seç.");
+  const byName=new Map<string,File>();
+  let total=0;
+  for (const copy of copies) {
+    if (!proof.files.has(copy.name) || byName.has(copy.name)) throw Error("Yalnız makbuzdaki özgün dosya adlarını birer kez seç.");
+    const limit=copy.name==="manifest.json"?COPY_MANIFEST_MAX:COPY_ASSET_MAX;
+    if (!Number.isSafeInteger(copy.size) || copy.size<1 || copy.size>limit) {
+      throw Error("Seçilen dosyalardan biri boş veya yerel karşılaştırma sınırını aşıyor.");
+    }
+    total+=copy.size;
+    if (total>COPY_TOTAL_MAX) throw Error("Seçili dosyalar birlikte boyut sınırını aşıyor.");
+    byName.set(copy.name,copy);
+  }
+  function ensureCurrent() {
+    if (signal.aborted) throw Error("Bu dosya seçimi bırakıldı.");
+  }
+  ensureCurrent();
+  const result:PortraitCopyResult[]=[];
+  // Hash separately and sequentially: the browser need not hold a whole
+  // production package in memory and never sends bytes off this page.
+  for (const [name,expected] of proof.files) {
+    const file=byName.get(name);
+    if (!file) {
+      result.push({name,state:"seçilmedi"});
+      continue;
+    }
+    let bytes:ArrayBuffer;
+    try { bytes=await file.arrayBuffer(); }
+    catch { throw Error("Seçilen yerel dosya okunamadı."); }
+    ensureCurrent();
+    if (bytes.byteLength!==file.size) throw Error("Seçilen yerel dosya okuma sırasında değişti.");
+    const observed=await hash(bytes);
+    ensureCurrent();
+    result.push({name,state:observed===expected?"aynı":"farklı"});
+  }
+  return result;
 }

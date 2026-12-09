@@ -461,3 +461,40 @@ test("reopening refuses mismatched delivery, invented mapping, identity, invisib
   assert.throws(()=>read(altered(data=>data.ipuclari[0].karar.beklenmeyen=true)),/beklenmeyen alan/);
   assert.throws(()=>read(new ArrayBuffer(32769)),/sınır/);
 });
+
+test("every supported linear route reopens as an exact editable draft without transporting consent",async t=>{
+  const api=await boot(t);
+  const variants=[
+    [2,api.makeRouteReceipt,(draft)=>api.inspectProjectRoute(routeProject,approved,draft)],
+    [4,api.makeObservationReceipt,(draft,groups)=>api.inspectProjectObservations(routeProject,approved,draft,groups,true)],
+    [5,api.makeDecisionReceipt,(draft,groups,decisions)=>api.inspectProjectDecisions(routeProject,approved,draft,groups,true,decisions,true)],
+    [6,api.makeBranchReceipt,(draft,groups,_,branches)=>api.inspectProjectBranches(routeProject,approved,draft,groups,true,branches,true)],
+  ];
+  for (const [version,seal,inspect] of variants) {
+    const original=inspect(observationRoute,scopedObservations,decisionGroups,branchGroups);
+    const sealed=await seal(original);
+    const read=api.readProjectRouteDraft(sealed.byteView.buffer,routeProject,approved,version);
+    assert.deepEqual(read.draft,{...observationRoute,portable:false});
+    assert.throws(()=>inspect(read.draft,read.observations,read.decisions,read.branches),/izin/u);
+    const onceAgain=await seal(inspect({...read.draft,portable:true},read.observations,read.decisions,read.branches));
+    assert.deepEqual(onceAgain.byteView,sealed.byteView);
+    assert.equal(onceAgain.sha256,sealed.sha256);
+
+    const change=(edit)=>{
+      const copy=structuredClone(original.plan);
+      edit(copy);
+      return new TextEncoder().encode(JSON.stringify(copy)).buffer;
+    };
+    const readRaw=(bytes)=>api.readProjectRouteDraft(bytes,routeProject,approved,version);
+    assert.throws(()=>readRaw(change(row=>row.calisma_sha256="b".repeat(64))),/açık Godot teslimine ait/);
+    assert.throws(()=>readRaw(change(row=>row.surum=3)),/sürüm/);
+    assert.throws(()=>readRaw(change(row=>row.oyuncu.tasima=false)),/kesin oyuncu/);
+    assert.throws(()=>readRaw(change(row=>row.baglantilar[0].kimlik="baska-ad")),/kesin oyuncu/);
+    assert.throws(()=>readRaw(new ArrayBuffer(api.PROJECT_ROUTE_IMPORT_BYTES[version]+1)),/sınır/);
+    const text=JSON.stringify(original.plan).replace('"surum":','"surum":3,"surum":');
+    assert.throws(()=>readRaw(new TextEncoder().encode(text).buffer),/yinelen|tekrar|benzersiz/i);
+    if(version>=4) assert.throws(()=>readRaw(change(row=>row.ipuclari.reverse())),/kesin oyuncu/);
+    if(version===5) assert.throws(()=>readRaw(change(row=>row.ipuclari[1].karar.dogru=2)),/dayanaklı seçeneği/u);
+    if(version===6) assert.throws(()=>readRaw(change(row=>row.ipuclari[1].karar.hatirla.mekan="depo")),/onaylı/u);
+  }
+});
