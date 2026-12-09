@@ -369,16 +369,34 @@ class Details:
                     lashes[BLINK_TAG]=BLINK_PROFILE
         x,y,z=aperture(.06*self.traits[4],.49)
         r=.00435*(1.+.10*self.traits[2])
+        pupil_fit=None
+        iris_fit=None
         for kind,name,relative,surface,dy in (("iris-edge","İris çevresi",1.,self.edge,-.00126),
             ("iris","İris",.82,self.iris,-.00146),("pupil","Göz bebeği",.46,self.pupil,-.00165)):
             if kind=="iris" and self.iris_craft_id:
-                from character_iris_detail_blender import iris_mesh,paint_iris
+                from character_iris_detail_blender import iris_mesh,paint_iris,RADII,SLICES
                 verts,faces,colors=iris_mesh((x,y+dy,z),r*.94*relative,r*relative,.0010,
                                             self.iris_craft_id,side,self.iris_pigment)
+                if iris_fit is not None:
+                    verts=iris_fit.apply(verts,SLICES,RADII)
                 disc=self.mesh(name+"."+side,(verts,faces),surface,kind,side,("Göz kapama",blink),gaze_fit=gaze_fit)
                 paint_iris(disc,colors)
+                if iris_fit is not None:
+                    from character_pupil_craft import native_pupil,IRIS_TAG,IRIS_PROFILE
+                    pupil_fit=native_pupil(disc,self.normalizer)
+                    disc[IRIS_TAG]=IRIS_PROFILE
+            elif kind=="pupil" and pupil_fit is not None:
+                from character_pupil_craft import PROFILE, TAG
+                verts,faces=iris_disc(x,y+dy,z,r*.94*relative,r*relative)
+                disc=self.mesh(name+"."+side,(pupil_fit.apply(verts),faces),surface,kind,side,
+                               ("Göz kapama",blink),gaze_fit=gaze_fit)
+                disc[TAG]=PROFILE
             else:
-                self.mesh(name+"."+side,iris_disc(x,y+dy,z,r*.94*relative,r*relative),surface,kind,side,("Göz kapama",blink),gaze_fit=gaze_fit)
+                disc=self.mesh(name+"."+side,iris_disc(x,y+dy,z,r*.94*relative,r*relative),surface,kind,side,
+                               ("Göz kapama",blink),gaze_fit=gaze_fit)
+                if kind=="iris-edge" and lid_craft and self.iris_craft_id:
+                    from character_pupil_craft import IrisRingFit,native_front
+                    iris_fit=IrisRingFit(native_front(disc,self.normalizer))
         reflection=(.00049,.00043,.00018) if self.iris_craft_id else (.00078,.00071,.00028)
         self.mesh("Göz ışığı."+side,iris_disc(x-.00115,y-.00199,z+.0012,*reflection),
                   self.glint,"eye-glint",side,("Göz kapama",blink),gaze_fit=gaze_fit)
