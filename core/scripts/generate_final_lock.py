@@ -37,7 +37,7 @@ REQUIRED_LOCAL_STORY_SOURCES = tuple(
         "character_haircraft_blender.py", "character_hair_attachment.py", "story_hair_attachment_receipt.py",
         "character_ear_craft.py", "character_ear_evidence.py", "character_lip_craft.py",
         "character_oral_craft.py",
-        "character_lid_craft.py",
+        "character_lid_craft.py", "character_lid_attachment.py",
         "character_lower_face_craft.py",
         "character_neck_craft.py",
         "character_brow_craft.py", "character_blink_craft.py",
