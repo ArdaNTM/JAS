@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { canRestoreCaptureFocus } from "./astralCaptureReturnFocus.ts";
 
 /** One persistent button for keyboard and touch, mounted only during a live/starting session. */
-export default function AstralCaptureStop({ active, onStop, label, status }: { active: boolean; onStop: () => void; label: string; status: string }) {
+export default function AstralCaptureStop({ active, onStop, label, status, announce = true }: { active: boolean; onStop: () => void; label: string; status: string; announce?: boolean }) {
   const identity = useId();
   const anchor = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -76,7 +76,7 @@ export default function AstralCaptureStop({ active, onStop, label, status }: { a
     <button ref={button} type="button" className="astral-pill astral-capture-stop" aria-label={label} aria-describedby={identity}
       onFocus={event => { previous.current = event.relatedTarget instanceof HTMLElement ? event.relatedTarget : null; }}
       onClick={stop}>
-      <span id={identity} className="astral-capture-indicator" role="status">{status}</span><span>{label}</span>
+      <span id={identity} className="astral-capture-indicator" role="status" aria-live={announce ? undefined : "off"}>{status}</span><span>{label}</span>
     </button>
   </span>;
 }

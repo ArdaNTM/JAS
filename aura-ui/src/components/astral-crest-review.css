@@ -18,6 +18,7 @@
 .astral-nucleus .crest-review-pair .crest-review-status { min-height:31px; display:flex; align-items:center; gap:4px; color:var(--crest-accent,#94dbe6); }
 .crest-review-status svg { width:13px; height:13px; }
 :is(.crest-review-pair > figure,.crest-preview-plate)[data-presence=idle] { --crest-accent:#94dbe6; }
+:is(.crest-review-pair > figure,.crest-preview-plate)[data-presence=arming] { --crest-accent:#f6d29b; }
 :is(.crest-review-pair > figure,.crest-preview-plate)[data-presence=wake] { --crest-accent:#a1aec4; }
 :is(.crest-review-pair > figure,.crest-preview-plate)[data-presence=listening] { --crest-accent:#94f4f2; }
 :is(.crest-review-pair > figure,.crest-preview-plate):is([data-presence=processing],[data-presence=responding]) { --crest-accent:#ffd29b; }
@@ -30,6 +31,7 @@
 .astral-core svg[data-crest-sample] :not(.crest-sheen,.crest-aperture-line) { animation:none !important; }
 .astral-core svg[data-crest-sample] .crest-track,.astral-core svg[data-crest-sample] .crest-seal > path { display:none; }
 .astral-core svg[data-crest-sample=rest] .crest-seal > path.crest-seal-rest,
+.astral-core svg[data-crest-sample=arming] .crest-seal > path.crest-seal-arming,
 .astral-core svg[data-crest-sample=wake] .crest-seal > path.crest-seal-wake,
 .astral-core svg[data-crest-sample=listen] .crest-seal > path.crest-seal-listen,
 .astral-core svg[data-crest-sample=work] .crest-seal > path.crest-seal-work,

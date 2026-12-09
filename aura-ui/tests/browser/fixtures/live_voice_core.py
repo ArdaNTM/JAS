@@ -73,6 +73,9 @@ class Observation:
         self.generated_after_check = []
         self.synthesized = []
         self.old_provider_closed = asyncio.Event()
+        self.hold_next_recognizer_setup = False
+        self.recognizer_setup_entered = asyncio.Event()
+        self.recognizer_setup_release = asyncio.Event()
         self.release_formatted_tail = asyncio.Event()
         self.release_explanation_audio = asyncio.Event()
         self.retry_sent_terminal = False
@@ -113,6 +116,8 @@ class Observation:
                        zip(self.generated, self.generated_after_check, strict=True)],
             "requests": len(self.generated),
             "retired": self.old_provider_closed.is_set(),
+            "recognizer_setup_entered": self.recognizer_setup_entered.is_set(),
+            "recognizer_setup_released": self.recognizer_setup_release.is_set(),
             "formatted_tail_released": self.release_formatted_tail.is_set(),
             "explanation_audio_released": self.release_explanation_audio.is_set(),
             "retry_sent_terminal": self.retry_sent_terminal,
@@ -153,7 +158,8 @@ def daemon(evidence: Observation) -> FastAPI:
         evidence.catalog.append(request.client.port)
         # A local installed tag is replaced once. Never infer with it or
         # believe the previous verify result still applies.
-        digest = "ae" * 32 if len(evidence.catalog) == 4 else DIGEST
+        drift = os.getenv("AURA_BROWSER_TEST_STABLE_CATALOG") != "1" and len(evidence.catalog) == 4
+        digest = "ae" * 32 if drift else DIGEST
         return {"models": [{"name": MODEL, "model": MODEL, "size": 20_000, "digest": digest,
                             "details": {"format": "gguf"}}]}
 
@@ -258,8 +264,16 @@ def daemon(evidence: Observation) -> FastAPI:
 
 
 class SyntheticRecognition:
-    def __init__(self):
+    def __init__(self, evidence):
         self.armed = set()
+        self.evidence = evidence
+
+    async def prepare(self):
+        if not self.evidence.hold_next_recognizer_setup:
+            return
+        self.evidence.hold_next_recognizer_setup = False
+        self.evidence.recognizer_setup_entered.set()
+        await asyncio.wait_for(self.evidence.recognizer_setup_release.wait(), 10)
 
     async def consume_pcm(self, payload, *, session_id, end=False):
         first, = struct.unpack_from("<f", payload)
@@ -408,13 +422,25 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
     # deliberately exaggerated idle interval. No speed claim derives from it.
     app.state.voice_fixture_bridge = EventBusLiveBridge(bus, broker, interval_seconds=15.0)
     app.state.speech_session_manager = FullDuplexSessionManager(
-        recognizer=SyntheticRecognition(), synthesizer=SyntheticSynthesis(evidence), player=EventBusAudioPlayer(bus),
+        recognizer=SyntheticRecognition(evidence), synthesizer=SyntheticSynthesis(evidence), player=EventBusAudioPlayer(bus),
     )
     # Restricted to this loopback test process and the synthetic evidence only.
     @app.get("/api/browser-test/observation")
     async def observe(principal=Depends(authenticated_principal)):
         assert principal == "local_owner"
         return {**evidence.snapshot(), "state": app.state.speech_session_manager.snapshot().state}
+
+    @app.post("/api/browser-test/hold-recognizer-setup")
+    async def hold_recognizer_setup(principal=Depends(authenticated_principal)):
+        assert principal == "local_owner" and not evidence.recognizer_setup_entered.is_set()
+        evidence.hold_next_recognizer_setup = True
+        return {"held": True}
+
+    @app.post("/api/browser-test/release-recognizer-setup")
+    async def release_recognizer_setup(principal=Depends(authenticated_principal)):
+        assert principal == "local_owner" and evidence.recognizer_setup_entered.is_set()
+        evidence.recognizer_setup_release.set()
+        return {"released": True}
 
     @app.post("/api/browser-test/release-formatted-tail")
     async def release_formatted_tail(principal=Depends(authenticated_principal)):

@@ -71,7 +71,7 @@ try {
       });
 
       await dial.waitFor();
-      assert.equal(await sample.getByRole("option").count(),9);
+      assert.equal(await sample.getByRole("option").count(),10);
       assert.deepEqual(await geometry(dial),await geometry(liveDial),"same machining as live Zırh");
       const finishes = [];
       for (const [label,id] of [["Astral","astral"],["Gece","oled"],["Net","clear"]]) {
@@ -94,7 +94,7 @@ try {
       assert.ok(parseFloat(finishes[2].rails[1][1]) > parseFloat(finishes[0].rails[1][1]), "Net etches a visibly stronger rail");
 
       const specimens = [
-        ["idle","Hazır","rest"],["wake","Uyandırma sözü bekleniyor","wake"],["listening","Dinliyor","listen"],
+        ["idle","Hazır","rest"],["arming","Mikrofon hazırlanıyor","arming"],["wake","Uyandırma sözü bekleniyor","wake"],["listening","Dinliyor","listen"],
         ["processing","İşliyor","work"],["responding","Yanıt hazırlıyor","work"],["speaking","Konuşuyor","speak"],
         ["awaiting_approval","Onay bekliyor","review"],["offline","Çekirdek çevrimdışı","offline"],["error","Hata","offline"],
       ];
@@ -115,13 +115,13 @@ try {
         return outer.getAttribute("d");
       }
       for (const [mode,,mark] of specimens) glyphs.add(await chooseSpecimen(mode,mark));
-      assert.equal(glyphs.size,9,"the orbit conveys all nine states even without using colors");
+      assert.equal(glyphs.size,10,"the orbit conveys all ten states even without using colors");
 
       await sample.focus();
       await page.keyboard.press("Home");
       await page.keyboard.press("ArrowDown");
-      assert.equal(await sample.inputValue(),"wake","a native keyboard change also changes the specimen");
-      assert.equal(await plate.getAttribute("data-presence"),"wake");
+      assert.equal(await sample.inputValue(),"arming","a native keyboard change also changes the specimen");
+      assert.equal(await plate.getAttribute("data-presence"),"arming");
       await chooseSpecimen("awaiting_approval","review");
       await activate(button("Biçim"));
       const comparison = workshop.getByRole("combobox", { name:"Örnek durum",exact:true });
@@ -160,7 +160,7 @@ try {
       assert.equal(await core.getByRole("status").first().innerText(),liveLabel);
       assert.equal(await page.locator("#aura-text-panel").isVisible(),false);
       assert.deepEqual(wrong,[]);
-      console.log(`PASS ${width}: three material palettes, all nine shared active-state specimens, separate static preview and actual state`);
+      console.log(`PASS ${width}: three material palettes, all ten shared active-state specimens, separate static preview and actual state`);
     } finally { await page.close(); }
   }
 } finally { await browser.close(); }

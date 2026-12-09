@@ -13,7 +13,7 @@ import { restoreAstralDisclosureFocus } from "./components/astralDisclosureFocus
 import { astralCapturePresentation } from "./components/astralCapturePresentation";
 import { astralActivity } from "./spatial/astralActivity";
 import { astralSignals } from "./components/astralSignals";
-import { astralPresence, crestOwnsActivityNotice } from "./components/astralPresence";
+import { astralPresence, crestOwnsActivityNotice, crestSessionWithReplay } from "./components/astralPresence";
 import SystemDrawer, { type DrawerSection } from "./components/SystemDrawer";
 import "./astral-hud.css";
 import DynamicHologram3D from "./components/DeferredHologram3D";
@@ -1510,8 +1510,9 @@ export default function App() {
     setAssistantDirective(text);
     setAssistantRequestId(current => current + 1);
   }
+  const crestSession = crestSessionWithReplay(visibleSessionState, replay.state === "playing");
   const activity = astralActivity({
-    session: visibleSessionState,
+    session: crestSession,
     waitingForWake: fullDuplex.waitingForWake,
     task: systemState,
     discoveryRunning: taskState === "GITHUB KEŞFİ",
@@ -1520,10 +1521,14 @@ export default function App() {
   });
   const quietHome = mainView === "hud" && !hologramTarget && !composerOpen;
   const coreHealthy = isHealthyStatus(coreStatus);
-  const crestOwnsNotice = crestOwnsActivityNotice(mainView === "hud" && !hologramTarget,
-    activity.label, astralPresence(visibleSessionState, coreHealthy, fullDuplex.waitingForWake).label);
   const capture = astralCapturePresentation({duplex:fullDuplex,dictation:voice.state,continuous:continuousVoice});
-  const captureStop = capture && <AstralCaptureStop active={capture.active} status={capture.status} label={capture.label} onStop={() => {
+  const preparingCapture = capture?.active === false;
+  const hasCrest = mainView === "hud" && !hologramTarget;
+  const crestMode = astralPresence(crestSession, coreHealthy, fullDuplex.waitingForWake, preparingCapture);
+  const crestOwnsNotice = crestOwnsActivityNotice(hasCrest, activity.label, crestMode.label);
+  const crestAnnouncesPreparation = hasCrest && !drawer && crestMode.mode === "arming";
+  const captureStop = capture && <AstralCaptureStop active={capture.active} status={capture.status} label={capture.label}
+    announce={!crestAnnouncesPreparation} onStop={() => {
     for (const source of capture.ready) {
       if (source.id === "duplex") void fullDuplex.stop();
       else if (source.id === "continuous") continuousVoice.stop();
@@ -1577,9 +1582,11 @@ export default function App() {
       </header>
       {mainView === "capabilities" ? <CapabilityAndToolCenter headingRef={capabilityHeading} onInsertDirective={prepareTaskDraft} /> :
         <main className={"astral-stage" + (hologramTarget ? " astral-stage-projection" : "")}>
-          {!hologramTarget && <AstralCore state={visibleSessionState} amplitude={visibleSessionState === "speaking" ? audioEnergy : Math.max(micEnergy, voice.amplitude)} docked={false}
+          {!hologramTarget && <AstralCore state={crestSession} amplitude={crestSession === "speaking" ? audioEnergy : Math.max(micEnergy, voice.amplitude)} docked={false}
             coreOnline={isHealthyStatus(coreStatus)}
             waitingForWake={fullDuplex.waitingForWake}
+            preparingCapture={preparingCapture}
+            silencePreparationNotice={Boolean(drawer)}
             onFocusComposer={openComposerFrom}
             onOpenVoice={opener => showDrawer("voice", opener)} />}
           {hologramTarget && <div className="astral-projection">
