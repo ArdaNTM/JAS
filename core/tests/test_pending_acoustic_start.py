@@ -314,3 +314,100 @@ def test_disconnected_tcp_starter_cannot_publish_or_keep_next_tab_closed(monkeyp
                     await socket.wait_closed()
 
     asyncio.run(check())
+
+
+@pytest.mark.parametrize("retirement", ["owner-delete", "socket-disconnect"])
+def test_retired_stock_catalog_connections_close_before_next_start(monkeypatch, retirement):
+    """Retirement releases both the Core admission and the real upstream GET."""
+    import json
+    from urllib.parse import urlsplit
+
+    from fastapi import FastAPI
+    from fastapi.responses import StreamingResponse
+    from aura_core.application import installed_voice_model
+    from test_installed_voice_model import configured, model_row
+
+    # Distinguish cancellation from the stock short catalog deadline:
+    # without explicit retirement the real upstream stays open for this check.
+    monkeypatch.setattr(installed_voice_model, "_CHECK_SECONDS", 3.0)
+
+    async def check():
+        app = make_app(monkeypatch, Recognizer())
+        upstream = FastAPI()
+        entered = [asyncio.Event(), asyncio.Event()]
+        disconnected = [asyncio.Event(), asyncio.Event()]
+        release = asyncio.Event()
+        calls = []
+
+        @upstream.get("/api/tags")
+        async def catalog():
+            index = len(calls)
+            calls.append(index)
+            if index >= 2:
+                return {"models": [model_row()]}
+
+            async def hold():
+                try:
+                    # Prove the old response transport is closed while an
+                    # incomplete catalog could not have validated anything.
+                    entered[index].set()
+                    yield b'{"models":'
+                    await release.wait()
+                    yield b"[]}"
+                finally:
+                    disconnected[index].set()
+
+            return StreamingResponse(hold(), media_type="application/json")
+
+        manager = app.state.speech_session_manager
+        app.state.live_voice_warmup = warmer = TracedWarmup()
+        async with _serve(upstream) as model_base, _serve(app) as base, httpx.AsyncClient(
+            base_url=base, trust_env=False, timeout=4,
+        ) as client:
+            app.state.live_voice_model_profile = configured(model_base)
+            endpoint = urlsplit(base)
+            try:
+                for index in range(2):
+                    name = f"old-{index}"
+                    if retirement == "owner-delete":
+                        previous = asyncio.create_task(open_voice(client, name))
+                        try:
+                            await asyncio.wait_for(entered[index].wait(), 1)
+                            stopped = await client.delete(URL + "/" + name, headers=HEADERS)
+                            assert stopped.status_code == 200
+                            await asyncio.wait_for(disconnected[index].wait(), 1)
+                            assert (await previous).status_code == 409
+                        finally:
+                            if not previous.done():
+                                release.set()
+                            await previous
+                    else:
+                        _, sender = await asyncio.open_connection(endpoint.hostname, endpoint.port)
+                        try:
+                            data = json.dumps({
+                                "session_id": name, "confirmed": True, "acoustic_chat": True,
+                            }).encode()
+                            header = HEADERS["Authorization"]
+                            sender.write((
+                                f"POST {URL} HTTP/1.1\r\nHost: {endpoint.netloc}\r\n"
+                                f"Authorization: {header}\r\nContent-Type: application/json\r\n"
+                                f"Content-Length: {len(data)}\r\n\r\n"
+                            ).encode() + data)
+                            await sender.drain()
+                            await asyncio.wait_for(entered[index].wait(), 1)
+                        finally:
+                            sender.close()
+                            await sender.wait_closed()
+                        await asyncio.wait_for(disconnected[index].wait(), 1)
+
+                assert not release.is_set()
+                assert manager.snapshot().state == "idle"
+                replacement = await open_voice(client, "verified-next")
+                assert replacement.status_code == 200 and replacement.json()["acoustic_start_ready"] == 1
+                assert calls == [0, 1, 2]
+                assert warmer.started == ["verified-next"]
+                assert (await client.delete(URL + "/verified-next", headers=HEADERS)).status_code == 200
+            finally:
+                release.set()
+
+    asyncio.run(check())

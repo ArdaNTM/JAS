@@ -12,7 +12,7 @@ import logging
 import os
 import threading
 import time as clock
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, time
 from typing import Any, Callable, Mapping, Protocol
 from uuid import uuid4
@@ -456,7 +456,11 @@ class SpeechPlaybackSuperseded(RuntimeError):
 class PendingAcousticStart:
     session_id: str
     principal_id: str
-    retired: bool = False
+    retirement: asyncio.Event = field(default_factory=asyncio.Event, init=False, repr=False)
+
+    @property
+    def retired(self) -> bool:
+        return self.retirement.is_set()
 
 
 @dataclass(slots=True)
@@ -537,7 +541,7 @@ class FullDuplexSessionManager:
         if self._pending_acoustic_starts.get(attempt.session_id) is not attempt:
             return False
         # Do not cancel native work: the decoder can still own its mutex.
-        attempt.retired = True
+        attempt.retirement.set()
         return True
 
     def end_acoustic_start(self, attempt: PendingAcousticStart) -> None:

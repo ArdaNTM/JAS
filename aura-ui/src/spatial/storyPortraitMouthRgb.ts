@@ -20,8 +20,54 @@ type RgbMeasures=Readonly<Record<typeof MAPS[number],Readonly<Record<typeof REGI
 export type RgbPose=Readonly<{
   id:MouthPose["id"]; label:string; board:PortraitSheetFile; frameFiles:readonly PortraitSheetFile[]; counts:RgbMeasures;
 }>;
-export type RgbProof=Readonly<{poses:readonly RgbPose[]; regions:RgbRegions}>;
-export type VerifiedRgbAtlas=Readonly<{blob:Blob; counts:RgbMeasures}>;
+export type RgbProof=Readonly<{
+  manifestSha256:string; actor:string; poses:readonly RgbPose[]; regions:RgbRegions;
+}>;
+export type MouthPixel = readonly [x:number, y:number];
+export type MouthPixelChannels = readonly [red:number, green:number, blue:number];
+export type MouthPixelZone = "focus" | "ring" | "outside";
+export type MouthRgbPane = "all" | "before" | "after" | "raw" | "relative";
+export type MouthPixelEvidence = Readonly<{
+  pixel:MouthPixel; focusPixel:MouthPixel|null; zone:MouthPixelZone;
+  before:MouthPixelChannels; after:MouthPixelChannels;
+  neutralBefore:MouthPixelChannels; neutralAfter:MouthPixelChannels;
+  delta:MouthPixelChannels; baseline:MouthPixelChannels; relative:MouthPixelChannels;
+  rawPeak:number; relativePeak:number;
+}>;
+export type VerifiedRgbAtlas=Readonly<{
+  blob:Blob; counts:RgbMeasures; probe:ReturnType<typeof createMouthRgbProbe>;
+}>;
+
+export const MOUTH_RGB_PANE_OFFSETS:Readonly<Record<Exclude<MouthRgbPane,"all">,MouthPixel>>={
+  before:[0,0],after:[RGB_ATLAS_ORIGIN[0],0],raw:[0,RGB_ATLAS_ORIGIN[1]],relative:RGB_ATLAS_ORIGIN,
+};
+
+function validPixel(x:number,y:number) {
+  return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&x<W&&y>=0&&y<H;
+}
+
+export function projectMouthRgbPointer(pane:MouthRgbPane,relativeX:number,relativeY:number):MouthPixel|null {
+  if(!Number.isFinite(relativeX)||!Number.isFinite(relativeY)||
+    relativeX<0||relativeX>=1||relativeY<0||relativeY>=1) return null;
+  let x=Math.floor(relativeX*(pane==="all"?RGB_ATLAS_WIDTH:W));
+  let y=Math.floor(relativeY*(pane==="all"?RGB_ATLAS_HEIGHT:H));
+  if(pane==="all") {
+    if(x>=RGB_ATLAS_ORIGIN[0]) x-=RGB_ATLAS_ORIGIN[0];
+    if(y>=RGB_ATLAS_ORIGIN[1]) y-=RGB_ATLAS_ORIGIN[1];
+  }
+  return validPixel(x,y)?[x,y]:null;
+}
+
+const PROBE_DIRECTIONS:ReadonlyMap<string,MouthPixel>=new Map([
+  ["ArrowLeft",[-1,0]],["ArrowRight",[1,0]],["ArrowUp",[0,-1]],["ArrowDown",[0,1]],
+]);
+export function moveMouthRgbProbe(pixel:MouthPixel,direction:string,step=1):MouthPixel|null {
+  const offset=PROBE_DIRECTIONS.get(direction);
+  if(!offset||!validPixel(...pixel)||!(step===1||step===8))return null;
+  return [Math.max(0,Math.min(W-1,pixel[0]+offset[0]*step)),
+    Math.max(0,Math.min(H-1,pixel[1]+offset[1]*step))];
+}
+
 
 function object(value:unknown,keys:readonly string[],label:string):Record<string,unknown> {
   if(!value||typeof value!=="object"||Array.isArray(value)||Object.keys(value).length!==keys.length||
@@ -155,7 +201,7 @@ export async function inspectMouthRgbProof(file:LocalFile,expected:string,mouth:
       board:{fileName,bytes:integer(asset.bayt,57,MAX_ATLAS),sha256:sha(asset.sha256),
         width:RGB_ATLAS_WIDTH,height:RGB_ATLAS_HEIGHT}};
   });
-  return {poses,regions};
+  return {manifestSha256:seen,actor:pair.before.actor,poses,regions};
 }
 
 function requireSize(rgba:Uint8ClampedArray,w:number,h:number) {
@@ -228,6 +274,56 @@ export function recountMouthRgbAtlas(neutralBefore:Uint8ClampedArray,neutralAfte
     relative:{focus:tally(bins.relative.focus),ring:tally(bins.relative.ring)}};
 }
 
+/** The probe closes over already verified source PNG pixels, never the displayed heatmap or its outline paint. */
+function createMouthRgbProbe(
+  neutralBeforePixels:Uint8ClampedArray, neutralAfterPixels:Uint8ClampedArray,
+  beforePixels:Uint8ClampedArray, afterPixels:Uint8ClampedArray, regions:RgbRegions,
+) {
+  const channelOffsets=[0,1,2] as const;
+  const [left,top,right,bottom]=regions.focus;
+  const focusCenter:MouthPixel=[Math.floor((left+right-1)/2),Math.floor((top+bottom-1)/2)];
+  const maxima=new Map<string,MouthPixel>();
+  function zone(x:number,y:number):MouthPixelZone {
+    return inside(x,y,regions.focus)?"focus":inside(x,y,regions.outer)?"ring":"outside";
+  }
+  function at([x,y]:MouthPixel):MouthPixelEvidence|null {
+    if(!validPixel(x,y))return null;
+    const index=(y*W+x)*4;
+    const channels=(pixels:Uint8ClampedArray):MouthPixelChannels=>[pixels[index],pixels[index+1],pixels[index+2]];
+    const each=(fn:(channel:number)=>number):MouthPixelChannels=>[fn(0),fn(1),fn(2)];
+    const neutralBefore=channels(neutralBeforePixels), neutralAfter=channels(neutralAfterPixels);
+    const before=channels(beforePixels),after=channels(afterPixels);
+    const delta=each(channel=>after[channel]-before[channel]);
+    const baseline=each(channel=>neutralAfter[channel]-neutralBefore[channel]);
+    const relative=each(channel=>delta[channel]-baseline[channel]);
+    const region=zone(x,y);
+    return {pixel:[x,y],focusPixel:region==="focus"?[x-left,y-top]:null,zone:region,before,after,neutralBefore,neutralAfter,
+      delta,baseline,relative,rawPeak:Math.max(...delta.map(Math.abs)),relativePeak:Math.max(...relative.map(Math.abs))};
+  }
+  function strongest(kind:typeof MAPS[number],region:typeof REGIONS[number]):MouthPixel {
+    const key=kind+":"+region,cached=maxima.get(key);
+    if(cached)return [...cached];
+    const [x0,y0,x1,y1]=region==="focus"?regions.focus:regions.outer;
+    let peak=-1, result=focusCenter;
+    for(let y=y0;y<y1;y++) for(let x=x0;x<x1;x++) {
+      if(zone(x,y)!==region) continue;
+      const offset=(y*W+x)*4;
+      let value=0;
+      for(const channel of channelOffsets) {
+        const i=offset+channel;
+        const raw=afterPixels[i]-beforePixels[i];
+        const baseline=kind==="relative"?neutralAfterPixels[i]-neutralBeforePixels[i]:0;
+        value=Math.max(value,Math.abs(raw-baseline));
+      }
+      // Exact tie rule: first top-to-bottom, then left-to-right.
+      if(value>peak){peak=value;result=[x,y];}
+    }
+    maxima.set(key,result);
+    return [...result];
+  }
+  return {at, strongest, center:():MouthPixel=>[...focusCenter]};
+}
+
 function sameCounts(a:RgbMeasures,b:RgbMeasures) {
   const fields=["pixels","over","peak","p95","meanMilli"] as const;
   return MAPS.every(kind=>REGIONS.every(zone=>fields.every(field=>a[kind][zone][field]===b[kind][zone][field])));
@@ -280,8 +376,8 @@ export async function inspectMouthRgbAtlas(files:readonly LocalFile[],pose:RgbPo
   }
   const [neutralBefore,neutralAfter,a,b,c]=pictures;
   if(!board||!a||!neutralAfter||(pose.id!=="dinlen"&&(!b||!c))) throw Error("Görüntü levhasının kaynak takımı tamamlanmadı.");
-  const counts=pose.id==="dinlen"?recountMouthRgbAtlas(neutralBefore,neutralAfter,neutralBefore,neutralAfter,a,regions):
-    recountMouthRgbAtlas(neutralBefore,neutralAfter,a,b,c,regions);
+  const [before,after,atlasPixels]=pose.id==="dinlen"?[neutralBefore,neutralAfter,a]:[a,b,c];
+  const counts=recountMouthRgbAtlas(neutralBefore,neutralAfter,before,after,atlasPixels,regions);
   if(!sameCounts(counts,pose.counts)) throw Error("Görüntü raporundaki sayımlar kaynak karelerle eşleşmiyor.");
-  return {blob:board,counts};
+  return {blob:board,counts,probe:createMouthRgbProbe(neutralBefore,neutralAfter,before,after,regions)};
 }

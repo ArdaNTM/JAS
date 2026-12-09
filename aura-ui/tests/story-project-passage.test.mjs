@@ -339,3 +339,42 @@ test("V5 refuses missing independent approval, implicit or duplicate choices, sa
   const exact=inspect();
   await assert.rejects(api.makeDecisionReceipt({...exact,plan:{...exact.plan,padding:"a".repeat(32768)}}),/32 KiB/);
 });
+
+const branchGroups=Object.fromEntries(["1:avlu","2:avlu","3:avlu"].map((key,i)=>[key,{
+  question:`${i+1}. mekânda hangi yolu seçersin?`,first:"Yerel defter",second:"İncelenen numune",
+  firstResult:"Yerel defter dayanak oluyor.",secondResult:"İncelenen numune dayanak oluyor.",
+  recall:i===0?"":"1:avlu",firstRecall:"Önce defteri seçtin.",secondRecall:"Önce numuneyi seçtin.",
+}]));
+
+test("V6 branches are author-approved and remember the exact earlier packet variant without rerouting",async t=>{
+  const api=await boot(t);
+  const review=api.inspectProjectBranches(routeProject,approved,observationRoute,scopedObservations,true,branchGroups,true);
+  const earlier=api.inspectProjectObservations(routeProject,approved,observationRoute,scopedObservations,true);
+  assert.equal(review.plan.surum,6);
+  assert.deepEqual(review.plan.baglantilar,earlier.plan.baglantilar);
+  assert.deepEqual(review.plan.ipuclari.map(({karar:_,...row})=>row),earlier.plan.ipuclari);
+  assert.equal(review.plan.ipuclari[0].karar.hatirla,null);
+  assert.deepEqual(review.plan.ipuclari[1].karar.hatirla,{paket:1,mekan:"avlu",yanitlar:["Önce defteri seçtin.","Önce numuneyi seçtin."]});
+  const sealed=await api.makeBranchReceipt(review);
+  assert.equal(new TextDecoder().decode(sealed.byteView),JSON.stringify(review.plan)+"\n");
+  assert.equal(sealed.sha256,createHash("sha256").update(sealed.byteView).digest("hex"));
+  const changed=api.inspectProjectBranches(routeProject,approved,observationRoute,scopedObservations,true,
+    {...branchGroups,"3:avlu":{...branchGroups["3:avlu"],recall:"2:avlu"}},true);
+  assert.notEqual((await api.makeBranchReceipt(changed)).sha256,sealed.sha256);
+});
+
+test("V6 refuses missing independent approval, present/future variants and identical consequence pairs",async t=>{
+  const api=await boot(t);
+  const inspect=(groups=branchGroups,consent=true)=>api.inspectProjectBranches(
+    routeProject,approved,observationRoute,scopedObservations,true,groups,consent);
+  const changes=patch=>({...branchGroups,"2:avlu":{...branchGroups["2:avlu"],...patch}});
+  assert.throws(()=>inspect(branchGroups,false),/geçmiş dayanağına.*açıkça izin/);
+  assert.throws(()=>inspect(changes({recall:"2:avlu"})),/daha önceki tam onaylı/);
+  assert.throws(()=>inspect(changes({recall:"3:avlu"})),/daha önceki tam onaylı/);
+  assert.throws(()=>inspect(changes({recall:"1:depo"})),/daha önceki tam onaylı/);
+  assert.throws(()=>inspect(changes({firstRecall:"ışık",secondRecall:"IŞIK"})),/birbirinden farklı/);
+  assert.throws(()=>inspect(changes({secondResult:branchGroups["2:avlu"].firstResult})),/birbirinden farklı/);
+  assert.throws(()=>inspect(changes({firstResult:"ş".repeat(221)})),/1–220/);
+  const exact=inspect();
+  await assert.rejects(api.makeBranchReceipt({...exact,plan:{...exact.plan,padding:"a".repeat(32768)}}),/32 KiB/);
+});

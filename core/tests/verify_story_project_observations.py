@@ -53,17 +53,32 @@ def decision_plan(workspace: Path) -> dict:
     return route
 
 
-def verify(workspace: Path, output: Path, godot: str, selected: Path|None=None,decisions=False) -> None:
+def branch_plan(workspace: Path) -> dict:
+    route=decision_plan(workspace)
+    route["surum"]=6
+    for i,group in enumerate(route["ipuclari"]):
+        earlier=route["ipuclari"][0]
+        basic=group.pop("karar")
+        group["karar"]={"soru":basic["soru"],"secenekler":basic["secenekler"],
+            "sonuclar":[f"{i+1}. mekânın kaydı ilk gözlem yoluyla devam eder.",
+                        f"{i+1}. mekânın kaydı ikinci gözlem yoluyla devam eder."],
+            "hatirla":None if i==0 else {"paket":earlier["paket"],"mekan":earlier["mekan"],
+                "yanitlar":[f"{i+1}. mekânda ilk defter tercihinin etkisi anılıyor.",
+                            f"{i+1}. mekânda ikinci numune tercihinin etkisi anılıyor."]}}
+    return route
+
+
+def verify(workspace: Path, output: Path, godot: str, selected: Path|None=None,decisions=False,branches=False) -> None:
     initial=inventory(workspace)
     source_sha=_sha(workspace/RECEIPT_NAME)
     command=[sys.executable,"-B",str(SCRIPTS/"story_project_connector.py"),"uret",
              "--calisma",str(workspace),"--teslim-onayi",source_sha,"--godot",godot]
-    plan=decision_plan(workspace) if decisions else observations_plan(workspace)
+    plan=branch_plan(workspace) if branches else decision_plan(workspace) if decisions else observations_plan(workspace)
     source=output/"gözlemler.json"
     if selected is not None:
         source=selected
         approved=json.loads(source.read_bytes())
-        assert approved["surum"]==(5 if decisions else 4) and approved["calisma_sha256"]==source_sha
+        assert approved["surum"]==(6 if branches else 5 if decisions else 4) and approved["calisma_sha256"]==source_sha
         assert [len(g["gozlemler"]) for g in approved["ipuclari"]]==[2,3,1]
     else:
         source.write_bytes(encode(plan))
@@ -85,8 +100,12 @@ def verify(workspace: Path, output: Path, godot: str, selected: Path|None=None,d
             assert result.returncode==code and proof in prose and "SCRIPT ERROR:" not in prose,prose
 
         run(exported,"res://verify.gd",[],"rota",0,"AURA_PROJECT_STORY_CLUES_OK: 6")
-        if decisions:
+        if decisions or branches:
             assert "AURA_PROJECT_STORY_CHOICES_OK: 3" in (output/"rota.log").read_text(encoding="utf-8")
+        if branches:
+            assert "AURA_PROJECT_STORY_BRANCH_OK: birinci dal" in (output/"rota.log").read_text(encoding="utf-8")
+            run(exported,"res://verify.gd",["--","branch-two"],"rota-ikinci-dal",0,
+                "AURA_PROJECT_STORY_BRANCH_OK: ikinci dal")
         recovery=str(CORE/"tests/verify_story_project_clue_checkpoint_godot.gd")
         for mode in ("save","resume"):
             run(exported,recovery,["--",mode],mode,0,f"AURA_PROJECT_STORY_RESUME_OK: {mode}")
@@ -102,6 +121,12 @@ def verify(workspace: Path, output: Path, godot: str, selected: Path|None=None,d
                 ("doğru",lambda data:data["ipuclari"][1]["karar"].update(
                     dogru=1-data["ipuclari"][1]["karar"]["dogru"])),
                 ("yanıt",lambda data:data["ipuclari"][1]["karar"].update(dogru_yanit="Onaylanmamış yanıt")),
+            ])
+        if branches:
+            edits.extend([
+                ("sonuç",lambda data:data["ipuclari"][1]["karar"]["sonuclar"].reverse()),
+                ("anı",lambda data:data["ipuclari"][1]["karar"]["hatirla"].update(onceki=2)),
+                ("dayanak",lambda data:data["ipuclari"][1]["karar"]["hatirla"].update(paket=3)),
             ])
         for name,edit in edits:
             altered=output/("ret-"+name)
@@ -123,6 +148,7 @@ def main() -> None:
     cli.add_argument("--calisma",type=Path)
     cli.add_argument("--plan",type=Path,help="Aynı örneğin tarayıcıdan seçilen kesin baytları.")
     cli.add_argument("--kararlar",action="store_true",help="Sürüm 5 kararlarını doğrula.")
+    cli.add_argument("--dallar",action="store_true",help="Sürüm 6 öykü dallarını doğrula.")
     cli.add_argument("--godot",default="godot")
     args=cli.parse_args()
     args.cikti.mkdir(mode=0o700,exist_ok=False)
@@ -131,7 +157,7 @@ def main() -> None:
         fresh.mkdir(mode=0o700)
         build_workspace(fresh)
         args.calisma=fresh/"studio"
-    verify(args.calisma.absolute(),args.cikti.absolute(),args.godot,args.plan,args.kararlar)
+    verify(args.calisma.absolute(),args.cikti.absolute(),args.godot,args.plan,args.kararlar,args.dallar)
 
 
 if __name__=="__main__":

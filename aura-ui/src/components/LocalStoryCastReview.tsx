@@ -174,7 +174,7 @@ function CastStudio() {
         <input type="checkbox" checked={suggestRoles} onChange={event => {
           retireBrief();
           setSuggestRoles(event.currentTarget.checked);
-        }} /> Kadro sayısını AURA önersin
+        }} /> Önce öyküye göre rolleri incele
       </label>
       {!suggestRoles && <>
       <label className="aura-stage-field">Bu paketteki karakter sayısı

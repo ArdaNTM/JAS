@@ -36,7 +36,10 @@ var mouth_row:=HFlowContainer.new()
 var mouth_picker:=OptionButton.new()
 var mouth_strength:=HSlider.new()
 var mouth_clear:=Button.new()
+var mouth_compare:=Button.new()
 var mouth_note:=Label.new()
+var _mouth_comparison:MouthComparison
+var _mouth_comparison_host:=VBoxContainer.new()
 var _mouth_parts:Dictionary={}
 var _mouth_saved:Dictionary={}
 var _mouth_busy:=false
@@ -128,6 +131,7 @@ func open_study(selected: Node3D, portrait: MeshInstance3D) -> void:
     refresh()
 
 func close_study() -> void:
+    close_mouth_comparison()
     restore_mouth_pose()
     set_clean_frame(false)
     if is_instance_valid(rig):
@@ -186,6 +190,7 @@ func refresh() -> void:
     else:
         note.text="Geçici portre ışığı seçili portreye uygulanır. Oda ve karakter dosyaları değişmez."
     rig.configure(profiles.selected,intensity.value,compare.button_pressed)
+    refresh_mouth_comparison()
 
 func request_surface(mode:int) -> void:
     if not is_instance_valid(rig) or not rig.set_surface(mode):
@@ -252,6 +257,12 @@ func build_mouth_controls() -> void:
     mouth_clear.text="Biçimi geri al"
     mouth_clear.pressed.connect(restore_mouth_pose)
     mouth_row.add_child(mouth_clear)
+    mouth_compare.text="Yüz yüze karşılaştır"
+    mouth_compare.tooltip_text="Nötr ağız ve seçili ağız biçimini aynı açı ve ışıkta yan yana göster."
+    mouth_compare.toggle_mode=true
+    mouth_compare.toggled.connect(toggle_mouth_comparison)
+    mouth_row.add_child(mouth_compare)
+    panel.add_child(_mouth_comparison_host)
     mouth_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     panel.add_child(mouth_note)
     refresh_mouth_controls()
@@ -286,11 +297,14 @@ func refresh_mouth_controls() -> void:
     mouth_picker.disabled=not avail or _mouth_busy
     mouth_strength.editable=avail and not _mouth_busy and not _mouth_saved.is_empty()
     mouth_clear.disabled=not avail or _mouth_busy or _mouth_saved.is_empty()
+    mouth_compare.disabled=not avail or _mouth_busy or not _clean_frame
     mouth_note.text=("Diyalog zaman çizelgesi ağız biçimini yönetiyor."
         if _mouth_busy else "Yalnız görünüm değişir. Geri al, önceki biçimi aynen döndürür.")
 
 func set_mouth_busy(busy:bool) -> void:
-    if busy:restore_mouth_pose()
+    if busy:
+        close_mouth_comparison()
+        restore_mouth_pose()
     _mouth_busy=busy
     refresh_mouth_controls()
 
@@ -304,6 +318,7 @@ func restore_mouth_pose() -> void:
     if mouth_picker.item_count>0:mouth_picker.select(0)
     mouth_strength.set_value_no_signal(1.)
     refresh_mouth_controls()
+    refresh_mouth_comparison()
 
 func request_mouth_shape(index:int) -> void:
     if _mouth_busy or not _mouth_framed or _mouth_parts.size()!=3 or index<0 or index>=mouth_picker.item_count:
@@ -336,6 +351,34 @@ func request_mouth_shape(index:int) -> void:
         for i in range(1,MOUTH_SHAPES.size()):
             mesh.set_blend_shape_value(i,lerpf(binding[1][i-1],1. if i==which-1 else 0.,mix))
     refresh_mouth_controls()
+    refresh_mouth_comparison()
+
+func close_mouth_comparison() -> void:
+    mouth_compare.set_pressed_no_signal(false)
+    if is_instance_valid(_mouth_comparison):
+        _mouth_comparison.retire()
+    _mouth_comparison=null
+
+func refresh_mouth_comparison() -> void:
+    if is_instance_valid(_mouth_comparison) and not _mouth_comparison.sync():
+        close_mouth_comparison()
+
+func toggle_mouth_comparison(enabled:bool) -> void:
+    if not enabled:
+        close_mouth_comparison()
+        return
+    if not _mouth_framed or _mouth_busy or not _clean_frame or _mouth_parts.size()!=3:
+        close_mouth_comparison()
+        return
+    var camera:=get_viewport().get_camera_3d()
+    if not is_instance_valid(camera) or not is_instance_valid(actor):
+        close_mouth_comparison()
+        return
+    _mouth_comparison=MouthComparison.new()
+    _mouth_comparison_host.add_child(_mouth_comparison)
+    if not _mouth_comparison.mount(actor,camera,_mouth_parts):
+        close_mouth_comparison()
+        mouth_note.text="Bu portrede eş kadraj karşılaştırması açılamadı. Geçerli biçim değişmedi."
 
 func mouth_bounds(candidate:Node3D) -> AABB:
     if candidate!=actor or _mouth_parts.size()!=3:return AABB()
@@ -369,7 +412,9 @@ func request_frame(index: int) -> void:
     if not is_instance_valid(target):
         return
     var mouth:bool=shot[3]=="agiz"
-    if not mouth:restore_mouth_pose()
+    if not mouth:
+        close_mouth_comparison()
+        restore_mouth_pose()
     _mouth_framed=mouth
     refresh_mouth_controls()
     var close_profile:bool=shot[3] in ["kulak-sol","kulak-sag","agiz"]
@@ -382,3 +427,245 @@ func request_frame(index: int) -> void:
         surface.select(rig.state()["yüzey"])
         refresh()
     frame_requested.emit(shot[1],shot[2],shot[3])
+    refresh_mouth_comparison()
+
+
+class MouthComparison extends HBoxContainer:
+    # Live artist review only. Two bounded, isolated, offscreen renders
+    # sharing read-only materials and the real skeleton/mesh geometry.
+    const CROP:=Vector2i(320,200)
+    const MAX_NODES:=190
+    const MAX_BONES:=132
+    const MAX_MESHES:=108
+    const PORTRAIT_LAYER:=1 << 19
+    var source_actor:WeakRef
+    var source_camera:WeakRef
+    var source_skeleton:WeakRef
+    var source_key:WeakRef
+    var source_meshes:Dictionary={}
+    var mouth_paths:Dictionary={}
+    var source_lamps:Dictionary={}
+    var panes:Array[Dictionary]=[]
+    var last_camera:=Transform3D.IDENTITY
+    var last_actor:=Transform3D.IDENTITY
+    var last_fov:=0.
+    var last_projection:=-1
+    var last_shapes:PackedFloat32Array=[]
+    var last_bones:PackedFloat32Array=[]
+    var watch_elapsed:=0.
+    var gone:=false
+
+    func walk_local(root_node:Node)->Array[Node]:
+        var visits:Array[Node]=[root_node]
+        var cursor:=0
+        while cursor<visits.size():
+            visits.append_array(visits[cursor].get_children())
+            cursor+=1
+            if visits.size()>MAX_NODES:return []
+        return visits
+
+    func mount(actor_in:Node3D,camera_in:Camera3D,parts:Dictionary)->bool:
+        if (actor_in==null or camera_in==null or parts.size()!=3
+            or camera_in.cull_mask!=PORTRAIT_LAYER or camera_in.environment==null):
+            return false
+        var members:=walk_local(actor_in)
+        if members.is_empty():return false
+        var skeletons:Array[Skeleton3D]=[]
+        for node:Node in members:
+            if node is Skeleton3D:skeletons.append(node)
+            if node is MeshInstance3D:
+                var mesh:=node as MeshInstance3D
+                if (mesh.layers & PORTRAIT_LAYER)!=0:
+                    if mesh.mesh==null or mesh.get_blend_shape_count()>16:return false
+                    source_meshes[actor_in.get_path_to(mesh)]=weakref(mesh)
+            if node is OmniLight3D:
+                var lamp:=node as OmniLight3D
+                if lamp.light_cull_mask==PORTRAIT_LAYER:
+                    source_lamps[actor_in.get_path_to(lamp)]=weakref(lamp)
+        if (skeletons.size()!=1 or skeletons[0].get_bone_count()<10 or skeletons[0].get_bone_count()>MAX_BONES
+            or source_meshes.size()<10 or source_meshes.size()>MAX_MESHES or source_lamps.size()>3):
+            return false
+        for label:String in parts:
+            var mesh:MeshInstance3D=parts[label]
+            var path:=actor_in.get_path_to(mesh)
+            if not source_meshes.has(path) or mesh.get_blend_shape_count()!=7 or mesh.skin==null:
+                return false
+            mouth_paths[path]=true
+        for node:Node in camera_in.get_parent().get_children():
+            if node is DirectionalLight3D:
+                source_key=weakref(node)
+                break
+        if source_key==null:return false
+        source_actor=weakref(actor_in)
+        source_camera=weakref(camera_in)
+        source_skeleton=weakref(skeletons[0])
+        for title:String in ["A · Nötr ağız","B · Geçerli ağız"]:
+            var pane:=build_pane(title,actor_in,camera_in.environment,actor_in.get_path_to(skeletons[0]))
+            if pane.is_empty():return false
+            panes.append(pane)
+        return sync()
+
+    func build_pane(title:String,actor_in:Node3D,lighting:Environment,bone_path:NodePath)->Dictionary:
+        var column:=VBoxContainer.new()
+        column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+        add_child(column)
+        var label:=Label.new()
+        label.text=title
+        label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+        column.add_child(label)
+        var target:=SubViewport.new()
+        target.name=title
+        target.own_world_3d=true
+        target.size=CROP
+        target.render_target_update_mode=SubViewport.UPDATE_DISABLED
+        target.physics_object_picking=false
+        target.gui_disable_input=true
+        column.add_child(target)
+        var display:=TextureRect.new()
+        display.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+        display.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+        display.custom_minimum_size=Vector2(94.,92.)
+        display.mouse_filter=Control.MOUSE_FILTER_IGNORE
+        display.texture=target.get_texture()
+        column.add_child(display)
+        # No script, signal, group, instance callbacks or transaction paths.
+        # The duplicated actor is inert from before _enter_tree onward.
+        var copied:=actor_in.duplicate(0) as Node3D
+        if copied==null:return {}
+        copied.process_mode=Node.PROCESS_MODE_DISABLED
+        var duplicate_nodes:=walk_local(copied)
+        if duplicate_nodes.is_empty() or duplicate_nodes.any(func(node):return node.get_script()!=null):
+            copied.free()
+            return {}
+        target.add_child(copied)
+        var rig:=copied.get_node_or_null(bone_path) as Skeleton3D
+        if rig==null:return {}
+        var orbit:=Camera3D.new()
+        orbit.environment=lighting.duplicate() as Environment
+        orbit.cull_mask=PORTRAIT_LAYER
+        target.add_child(orbit)
+        orbit.current=true
+        var light:=DirectionalLight3D.new()
+        light.layers=PORTRAIT_LAYER
+        light.light_cull_mask=PORTRAIT_LAYER
+        light.shadow_enabled=false
+        target.add_child(light)
+        var geometry:Dictionary={}
+        for path:NodePath in source_meshes:
+            var other:=copied.get_node_or_null(path) as MeshInstance3D
+            var source:MeshInstance3D=source_meshes[path].get_ref()
+            if other==null or source==null or other.mesh!=source.mesh or other.skin!=source.skin:
+                return {}
+            geometry[path]=other
+        var lamps:Dictionary={}
+        for path:NodePath in source_lamps:
+            var lamp:=copied.get_node_or_null(path) as OmniLight3D
+            if lamp==null:return {}
+            lamps[path]=lamp
+        return {"viewport":target,"root":copied,"camera":orbit,"key":light,"rig":rig,
+            "geometry":geometry,"lamps":lamps}
+
+    func sync() -> bool:
+        if gone or panes.size()!=2:return false
+        var actor_in:Node3D=source_actor.get_ref()
+        var camera_in:Camera3D=source_camera.get_ref()
+        var original_rig:Skeleton3D=source_skeleton.get_ref()
+        var key:DirectionalLight3D=source_key.get_ref()
+        if (actor_in==null or camera_in==null or original_rig==null or key==null
+            or camera_in.cull_mask!=PORTRAIT_LAYER):
+            return false
+        for i in panes.size():
+            var pane:Dictionary=panes[i]
+            var copied:Node3D=pane["root"]
+            copied.global_transform=actor_in.global_transform
+            var orbit:Camera3D=pane["camera"]
+            orbit.projection=camera_in.projection
+            orbit.keep_aspect=camera_in.keep_aspect
+            orbit.fov=camera_in.fov
+            orbit.size=camera_in.size
+            orbit.near=camera_in.near
+            orbit.far=camera_in.far
+            orbit.global_transform=camera_in.global_transform
+            var light:DirectionalLight3D=pane["key"]
+            light.global_transform=key.global_transform
+            light.light_color=key.light_color
+            light.light_energy=key.light_energy
+            light.visible=key.visible
+            var rig:Skeleton3D=pane["rig"]
+            for bone in original_rig.get_bone_count():
+                rig.set_bone_pose_position(bone,original_rig.get_bone_pose_position(bone))
+                rig.set_bone_pose_rotation(bone,original_rig.get_bone_pose_rotation(bone))
+                rig.set_bone_pose_scale(bone,original_rig.get_bone_pose_scale(bone))
+            for path:NodePath in source_meshes:
+                var src:MeshInstance3D=source_meshes[path].get_ref()
+                if src==null:return false
+                var dst:MeshInstance3D=pane["geometry"][path]
+                dst.material_override=src.material_override
+                dst.visible=src.visible
+                for index in src.get_blend_shape_count():
+                    var weight:float=src.get_blend_shape_value(index)
+                    if not is_finite(weight):return false
+                    # A is neutral only for the six mouth shapes. Keep
+                    # all unrelated face, lid, gaze and smile fields intact.
+                    dst.set_blend_shape_value(index,0. if i==0 and index>0 and mouth_paths.has(path) else weight)
+            for path:NodePath in source_lamps:
+                var src:OmniLight3D=source_lamps[path].get_ref()
+                if src==null:return false
+                var dst:OmniLight3D=pane["lamps"][path]
+                dst.visible=src.visible
+                dst.position=src.position
+                dst.light_color=src.light_color
+                dst.light_energy=src.light_energy
+                dst.omni_range=src.omni_range
+            pane["viewport"].render_target_update_mode=SubViewport.UPDATE_ONCE
+        last_camera=camera_in.global_transform
+        last_actor=actor_in.global_transform
+        last_fov=camera_in.fov
+        last_projection=camera_in.projection
+        last_shapes=observe_shape_channels()
+        last_bones=observe_bone_poses(original_rig)
+        return true
+
+    func observe_shape_channels()->PackedFloat32Array:
+        var values:PackedFloat32Array=[]
+        for path:NodePath in source_meshes:
+            var mesh:MeshInstance3D=source_meshes[path].get_ref()
+            if mesh==null:continue
+            for index in mesh.get_blend_shape_count():
+                values.append(mesh.get_blend_shape_value(index))
+        return values
+
+    func observe_bone_poses(rig:Skeleton3D)->PackedFloat32Array:
+        var values:PackedFloat32Array=[]
+        for i in rig.get_bone_count():
+            var p:=rig.get_bone_pose_position(i)
+            var q:=rig.get_bone_pose_rotation(i)
+            var scale:=rig.get_bone_pose_scale(i)
+            values.append_array(PackedFloat32Array([p.x,p.y,p.z,q.x,q.y,q.z,q.w,scale.x,scale.y,scale.z]))
+        return values
+
+    func _process(delta:float)->void:
+        if gone or panes.size()!=2:return
+        var camera_in:Camera3D=source_camera.get_ref()
+        var actor_in:Node3D=source_actor.get_ref()
+        if camera_in==null or actor_in==null:return
+        if (camera_in.global_transform!=last_camera or actor_in.global_transform!=last_actor
+            or camera_in.fov!=last_fov or camera_in.projection!=last_projection):
+            sync()
+            return
+        # The pane itself is on demand. Poll only while open, and render
+        # neither viewport if independent face controls have not changed.
+        watch_elapsed+=delta
+        if watch_elapsed<.125:return
+        watch_elapsed=0.
+        var rig:Skeleton3D=source_skeleton.get_ref()
+        if not is_instance_valid(rig):return
+        if observe_shape_channels()!=last_shapes or observe_bone_poses(rig)!=last_bones:sync()
+
+    func retire() -> void:
+        gone=true
+        set_process(false)
+        for pane:Dictionary in panes:
+            pane["viewport"].render_target_update_mode=SubViewport.UPDATE_DISABLED
+        if get_parent()!=null:get_parent().remove_child(self)
+        queue_free()

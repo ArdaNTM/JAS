@@ -54,13 +54,30 @@ try {
       forcedColors:width===390?"active":"none",reducedMotion:"reduce"});
     try {
       page.setDefaultTimeout(7500);
-      const outside=[],writes=[],errors=[];
+      const outside=[],writes=[],errors=[],downloads=[];
       page.on("pageerror",error=>errors.push(error.message));
+      page.on("download",download=>downloads.push(download));
       await page.addInitScript(()=>{
-        const stats=window.__rgb={made:[],retired:[],delayed:"",resume:null,reads:[]};
+        const stats=window.__rgb={made:[],retired:[],delayed:"",resume:null,reads:[],holdExport:false,resumeExport:null,
+          jsonMade:[],jsonRetired:[]};
         const make=URL.createObjectURL.bind(URL), revoke=URL.revokeObjectURL.bind(URL), read=File.prototype.arrayBuffer;
-        URL.createObjectURL=blob=>{const url=make(blob);if(blob.type==="image/png")stats.made.push(url);return url;};
-        URL.revokeObjectURL=url=>{if(stats.made.includes(url))stats.retired.push(url);revoke(url);};
+        URL.createObjectURL=blob=>{
+          const url=make(blob);
+          if(blob.type==="image/png")stats.made.push(url);
+          if(blob.type==="application/json")stats.jsonMade.push(url);
+          return url;
+        };
+        URL.revokeObjectURL=url=>{
+          if(stats.made.includes(url))stats.retired.push(url);
+          if(stats.jsonMade.includes(url))stats.jsonRetired.push(url);
+          revoke(url);
+        };
+        const digest=crypto.subtle.digest.bind(crypto.subtle);
+        crypto.subtle.digest=(algorithm,bytes)=>{
+          if(!stats.holdExport||!new TextDecoder().decode(bytes).includes('"isaretler":'))return digest(algorithm,bytes);
+          stats.holdExport=false;
+          return new Promise(resolve=>{stats.resumeExport=()=>resolve(digest(algorithm,bytes));});
+        };
         File.prototype.arrayBuffer=function(){
           stats.reads.push(this.name);
           if(this.name!==stats.delayed)return read.call(this);
@@ -106,6 +123,34 @@ try {
       const image=atlas.getByRole("img");
       const counts=atlas.getByRole("region",{name:"Yeniden sayılan görüntü farkları",exact:true});
       const countRow=counts.getByRole("row",{name:/^Farkı en az 8 olan piksel/});
+      const probeHit=atlas.getByRole("button",{name:"Levha üzerinde piksel incele",exact:true});
+      const markList=panel.getByRole("region",{name:"Yerel ağız inceleme işaretleri",exact:true});
+      const markButton=atlas.getByRole("button",{name:"Bu pikseli işaretle",exact:true});
+      const markTopic=atlas.getByRole("combobox",{name:"İnceleme konusu",exact:true});
+      const saveMarks=markList.getByRole("button",{name:"İşaret seçim JSON’unu indir",exact:true});
+      const probe=atlas.getByRole("region",{name:"Seçili kaynak piksel",exact:true});
+      const probeStatus=probe.getByRole("status");
+      const markers=atlas.locator("[data-mouth-probe-marker]");
+      const selector=atlas.getByRole("combobox",{name:"Görüntü levhası paneli",exact:true});
+      const seekRaw=atlas.getByRole("button",{name:"En güçlü ham farka git",exact:true});
+      const seekRelative=atlas.getByRole("button",{name:"En güçlü nötr farkına git",exact:true});
+      const seekZone=atlas.getByRole("combobox",{name:"Piksel arama alanı",exact:true});
+      const clickAtlas=async(position)=>{
+        const options={position};
+        if(width===390)await probeHit.tap(options);else await probeHit.click(options);
+      };
+      const cells=async(name)=>probe.getByRole("row",{name:new RegExp("^"+name)}).getByRole("cell").allTextContents();
+      const boundsFor=async()=>probeHit.evaluate(node=>{
+        const {width,height}=node.getBoundingClientRect();return {width,height};
+      });
+      const coordinate=async()=> (await probeStatus.textContent()).match(/Piksel \((\d+), (\d+)\)/u).slice(1).map(Number);
+      const sourceX=atlas.getByRole("textbox",{name:"Kaynak X",exact:true});
+      const sourceY=atlas.getByRole("textbox",{name:"Kaynak Y",exact:true});
+      async function pointAt(x,y) {
+        await sourceX.fill(String(x));await sourceY.fill(String(y));await sourceY.press("Enter");
+      }
+
+
       const verifyStatus=atlas.getByRole("status").getByText("Levhayı ve sayımları onaylı kaynak karelerden doğruladım.",{exact:true});
       const mouthPin=mouth.getByLabel("Ağız biçimi raporu için kayıtlı iz",{exact:true});
       const audit=async(bytes,pin=sha(bytes))=>{
@@ -209,22 +254,54 @@ try {
       const poseA=await readyImage();
       await assertCounts(sculpt,"a","odak");
       assert.deepEqual(await page.evaluate(offset=>window.__rgb.reads.slice(offset),originalReads),five.map(f=>f.name));
-      const selector=atlas.getByRole("combobox",{name:"Görüntü levhası paneli",exact:true});
+      assert.equal(await probe.count(),0,"read-only review opens without an active measurement");
+      await probeHit.press("Enter");
+      const [x0,y0]=await coordinate();
+      assert.equal(await markers.count(),4);
+      await probeHit.press("ArrowRight");
+      await probeHit.press("Shift+ArrowUp");
+      assert.deepEqual(await coordinate(),[x0+1,y0-8]);
+      const firstMarker=await markers.first().evaluate(node=>({x:Number.parseFloat(node.style.left),y:Number.parseFloat(node.style.top)}));
+      assert.ok(Math.abs(firstMarker.x-(x0+1.5)*100/456)<.01&&Math.abs(firstMarker.y-(y0-7.5)*100/352)<.01);
+      await probeHit.press("Home");
+      assert.deepEqual(await coordinate(),[x0,y0]);
+      const full=await boundsFor();
+      await clickAtlas({x:full.width*228/456,y:full.height*70/352});
+      assert.deepEqual(await coordinate(),[x0,y0],"the middle seam is not sampled");
+      await seekRaw.press("Enter");
+      assert.equal(await probeHit.evaluate(button=>document.activeElement===button),true);
+      const rawPeak=sculpt.rgb.bicimler[1].ham.odak.tepe;
+      assert.match(await probeStatus.textContent(),new RegExp("Ağız odağı.*Ham fark: "+rawPeak+" ·"));
+      await seekZone.selectOption("ring");
+      await seekRelative.press("Enter");
+      const ringPeak=sculpt.rgb.bicimler[1].notre_gore.cevre.tepe;
+      assert.match(await probeStatus.textContent(),new RegExp("Çevre bileziği.*Nötre göre fark: "+ringPeak+" kanal"));
+      const sameCoordinate=await coordinate();
       await selector.selectOption("relative");
+      assert.equal(await markers.count(),1);
+      assert.deepEqual(await coordinate(),sameCoordinate);
+      assert.equal(await markers.first().getAttribute("data-mouth-probe-marker"),"relative");
       assert.equal(await image.getAttribute("src"),poseA,"individual panel uses the same verified atlas");
       const cropBounds=await image.evaluate(node=>{
         const frame=node.parentElement.getBoundingClientRect(), atlas=node.getBoundingClientRect();
         return [atlas.width/frame.width,(atlas.left-frame.left)/frame.width,(atlas.top-frame.top)/frame.height];
       });
       assert.ok(Math.abs(cropBounds[0]-456/224)<.015&&Math.abs(cropBounds[1]+232/224)<.015&&
-        Math.abs(cropBounds[2]+180/172)<.015);
+        Math.abs(cropBounds[2]+180/172)<.015, JSON.stringify(cropBounds));
       await atlas.getByRole("combobox",{name:"Görüntü sayım bölgesi",exact:true}).selectOption("ring");
       await assertCounts(sculpt,"a","cevre");
       assert.ok(await atlas.evaluate(node=>node.scrollWidth<=node.clientWidth+2));
 
+      await probeHit.press("Escape");
+      assert.equal(await probe.count(),0);
+      assert.equal(await markers.count(),0);
+      const relativePane=await boundsFor();
+      await clickAtlas({x:relativePane.width*.01,y:relativePane.height*.01});
+      assert.match(await probeStatus.textContent(),/Ölçüm dışında.*Sayım alanına dahil değil/u);
       const clear=atlas.getByRole("button",{name:"Görüntü dosyası seçimini temizle",exact:true});
       await clear.press("Enter");
       await waitRevoked(poseA);
+      assert.equal(await probe.count(),0);
       assert.equal(await files.evaluate(input=>document.activeElement===input),true);
       await page.evaluate(()=>{window.__rgb.delayed="once-dinlen.png";window.__rgb.resume=null;});
       await files.setInputFiles(five);
@@ -280,7 +357,98 @@ try {
         await check.press("Enter");
         await readyImage();
         await assertCounts(lipColor,"a","odak");
-        console.log(`PASS ${width}: pronounced RGB change with identical signed lips confirms pigment can remain after neutral subtraction.`);
+        await pose.selectOption("e");
+        await files.setInputFiles(await pngSet(lipColor,"e"));
+        await check.press("Enter");
+        const eImage=await readyImage();
+        const x=atlas.getByRole("textbox",{name:"Kaynak X",exact:true});
+        const y=atlas.getByRole("textbox",{name:"Kaynak Y",exact:true});
+        await x.fill("224");
+        await y.fill("87");
+        await y.press("Enter");
+        await atlas.getByRole("alert").getByText("X için 0–223, Y için 0–171 arasında tam sayı gir.",{exact:true}).waitFor();
+        assert.equal(await probe.count(),0);
+        await x.fill("68");
+        await y.press("Enter");
+        assert.equal(await probeHit.evaluate(button=>document.activeElement===button),true);
+        // Source PNG control independently read by the native fixture producer:
+        // same neutral pixels, different selected E colors, identical signed XYZ deformation data.
+        assert.deepEqual(await coordinate(),[68,87]);
+        assert.deepEqual(await cells("Önce · seçili biçim"),["210","173","151"]);
+        assert.deepEqual(await cells("Sonra · seçili biçim"),["183","64","78"]);
+        assert.deepEqual(await cells("Önce · nötr"),["219","194","174"]);
+        assert.deepEqual(await cells("Sonra · nötr"),["219","194","174"]);
+        assert.deepEqual(await cells("Ham kanal değişimi"),["−27","−109","−73"]);
+        assert.deepEqual(await cells("Nötre göre kanal değişimi"),["−27","−109","−73"]);
+        assert.match(await probeStatus.textContent(),/Ham fark: 109 · Nötre göre fark: 109/u);
+        assert.equal(await saveMarks.count(),0);
+        const [left,top]=lipColor.rgb.bolgeler.odak;
+        assert.deepEqual([68-left,87-top],[25,33]);
+        await probe.getByText("Odak kutusundaki konum: (25, 33).",{exact:true}).waitFor();
+        await selector.selectOption("before");
+        assert.deepEqual(await coordinate(),[68,87]);
+        assert.equal(await image.getAttribute("src"),eImage);
+        assert.equal(await markers.count(),1);
+        assert.equal(await probe.evaluate(node=>node.scrollWidth<=node.clientWidth+2),true);
+        await pointAt(left,top);
+        await atlas.getByText("İşaretin 9 × 9 piksel çevresi ağız odağının içinde kalmalı.",{exact:true}).waitFor();
+        assert.equal(await markButton.getAttribute("aria-disabled"),"true");
+        await markButton.press("Enter");
+        assert.equal(await saveMarks.count(),0);
+        await pointAt(68,87);
+        await markTopic.selectOption("malzeme");
+        await markButton.press("Enter");
+        assert.equal(await markButton.evaluate(node=>document.activeElement===node),true);
+        assert.equal(await markButton.getAttribute("aria-disabled"),"true");
+        await markButton.press("Enter");
+        assert.equal(await markList.getByRole("listitem").count(),1);
+        await markList.getByText("Odak konumu: (25, 33).",{exact:true}).waitFor();
+        await pose.selectOption("a");
+        await files.setInputFiles(await pngSet(lipColor,"a"));
+        await check.press("Enter");
+        await readyImage();
+        await pointAt(68,87);
+        await markTopic.selectOption("kapanis");
+        await markButton.press("Enter");
+        for(let dx=1;dx<=4;dx++){
+          await pointAt(68+dx,87);
+          await markButton.press("Enter");
+        }
+        assert.equal(await markList.getByRole("listitem").count(),6);
+        await pointAt(75,87);
+        await atlas.getByText(/Altı işarete ulaştın/).waitFor();
+        assert.equal(await markButton.getAttribute("aria-disabled"),"true");
+        for(let index=6;index>=3;index--){
+          await markList.getByRole("button",{name:`İşaret ${index} kaldır`,exact:true}).press("Enter");
+          assert.equal(await markList.getByRole("heading").evaluate(node=>document.activeElement===node),true);
+        }
+        const undownloaded=await page.evaluate(()=>window.__rgb.jsonMade.length);
+        assert.equal(undownloaded,0,"building a mark list cannot create a downloadable file yet");
+        const savedPromise=page.waitForEvent("download");
+        await saveMarks.press("Enter");
+        const saved=await savedPromise;
+        assert.equal(saved.suggestedFilename(),"agiz-isaret-secimi.json");
+        if(process.env.AURA_NATIVE_RGB_MARKS_OUT){
+          await saved.saveAs(join(process.env.AURA_NATIVE_RGB_MARKS_OUT,`bj-browser-marks-${width}.json`));
+        }
+        const exact=(await readFile(await saved.path()));
+        assert.deepEqual(JSON.parse(exact),{surum:1,karakter:lipColor.pins.karakter,rgb_sha256:sha(lipColor.report),isaretler:[
+          {bicim:"e",konu:"malzeme",konum:[25,33]},{bicim:"a",konu:"kapanis",konum:[25,33]},
+        ]});
+        await markList.getByText(sha(exact),{exact:true}).waitFor();
+        await page.waitForFunction(()=>window.__rgb.jsonMade.length===1&&window.__rgb.jsonRetired.length===1);
+        await page.evaluate(()=>{window.__rgb.holdExport=true;});
+        await saveMarks.press("Enter");
+        await page.waitForFunction(()=>window.__rgb.resumeExport!==null);
+        assert.equal(await saveMarks.evaluate(button=>document.activeElement===button),true);
+        await disclosure.evaluate(node=>{node.click();node.click();});
+        await markList.getByText(/0 \/ 6 işaret seçildi/).waitFor();
+        await page.evaluate(()=>window.__rgb.resumeExport());
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        assert.equal(downloads.length,1,"a digest that outlives its approved scope cannot dispatch a second download");
+        assert.equal(await page.evaluate(()=>window.__rgb.jsonMade.length),1);
+        console.log(`PASS ${width}: two-pose owner JSON exactly matches bounded native marks, no early or stale download.`);
+        console.log(`PASS ${width}: exact E source pixel RGB 210/173/151→183/64/78 has 109-code relative difference and identical signed morphs.`);
       }
       assert.deepEqual(outside,[]);
       assert.deepEqual(writes,[]);

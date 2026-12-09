@@ -21,6 +21,7 @@ from aura_core.application.assistant_stream_capacity import AssistantStreamCapac
 from aura_core.application.full_duplex_session import (
     FullDuplexSessionManager, PendingAcousticStart, SpeechSnapshot, ScopedCutCapacity, SpeechPlaybackSuperseded, SpeechRequestAlreadyCut,
 )
+from aura_core.application.installed_voice_model import InstalledVoiceModel
 from aura_core.security.http_auth import authenticated_principal
 from aura_core.tts.offline_voice import OfflineVoiceConfig
 from aura_core.tts.provider_bootstrap import BundledAntaliaProvider
@@ -109,6 +110,38 @@ async def _watch_acoustic_start_disconnect(
     manager.retire_acoustic_attempt(attempt)
 
 
+async def _verify_start_catalog(profile: Any, attempt: PendingAcousticStart) -> bool:
+    def require_pending() -> None:
+        if attempt.retired:
+            raise RuntimeError("Yerel ses hazırlığı iptal edildi; mikrofon açılmadı.")
+
+    require_pending()
+    # Only the stock, bounded HTTP GET is known to be safe to cancel. Native
+    # decoder preparation and any injected provider keep their own lifecycle.
+    if type(profile) is not InstalledVoiceModel:
+        verified = await profile.verify_installed()
+        require_pending()
+        return verified
+
+    async def verify() -> bool:
+        require_pending()
+        return await profile.verify_installed()
+
+    catalog = asyncio.create_task(verify())
+    retired = asyncio.create_task(attempt.retirement.wait())
+    try:
+        await asyncio.wait((catalog, retired), return_when=asyncio.FIRST_COMPLETED)
+        require_pending()
+        return catalog.result()
+    finally:
+        # Even if the first response byte was read, close this exact request
+        # and reap both tasks before releasing its bounded admission slot.
+        for task in (catalog, retired):
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(catalog, retired, return_exceptions=True)
+
+
 @router.post("/sessions")
 async def start_session(
     body: StartSessionRequest,
@@ -131,7 +164,7 @@ async def start_session(
             # when catalog and decoder are cached and return synchronously.
             await asyncio.sleep(0)
             profile = getattr(request.app.state, "live_voice_model_profile", None)
-            if profile is not None and not await profile.verify_installed():
+            if profile is not None and not await _verify_start_catalog(profile, attempt):
                 raise HTTPException(status_code=409, detail={
                     "code": "live_voice_model_unverified",
                     "message": "Onaylı yerel sohbet modeli doğrulanamadı; mikrofon açılmadı.",

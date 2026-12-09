@@ -18,6 +18,7 @@ from fastapi.responses import StreamingResponse
 import uvicorn
 
 from aura_core.application import api as application_api
+from aura_core.application import installed_voice_model
 from aura_core.application.api import create_api
 from aura_core.application.event_bridge import EventBusLiveBridge
 from aura_core.application.full_duplex_session import EventBusAudioPlayer, FullDuplexSessionManager
@@ -69,6 +70,10 @@ _CUT_TURNS = {_REMOTE_CUT_TURN: ("synthesis", _REMOTE_CUT_TEXT),
 class Observation:
     def __init__(self) -> None:
         self.catalog = []
+        self.pending_catalog_hold = False
+        self.pending_catalog_entered = asyncio.Event()
+        self.pending_catalog_disconnected = asyncio.Event()
+        self.pending_catalog_release = asyncio.Event()
         self.generated = []
         self.generated_after_check = []
         self.synthesized = []
@@ -110,6 +115,9 @@ class Observation:
 
     def snapshot(self):
         return {
+            "test_catalog_entered": self.pending_catalog_entered.is_set(),
+            "test_catalog_disconnected": self.pending_catalog_disconnected.is_set(),
+            "test_catalog_released": self.pending_catalog_release.is_set(),
             "catalog_connection_count": len(set(self.catalog)),
             "catalog_checks": len(self.catalog),
             "reused": [port == self.catalog[index - 1] for port, index in
@@ -156,6 +164,19 @@ def daemon(evidence: Observation) -> FastAPI:
     async def tags(request: Request):
         assert request.headers.get("authorization") is None
         evidence.catalog.append(request.client.port)
+        if evidence.pending_catalog_hold:
+            evidence.pending_catalog_hold = False
+
+            async def hold():
+                try:
+                    evidence.pending_catalog_entered.set()
+                    yield b'{"models":'
+                    await evidence.pending_catalog_release.wait()
+                    yield b"[]}"
+                finally:
+                    evidence.pending_catalog_disconnected.set()
+
+            return StreamingResponse(hold(), media_type="application/json")
         # A local installed tag is replaced once. Never infer with it or
         # believe the previous verify result still applies.
         drift = os.getenv("AURA_BROWSER_TEST_STABLE_CATALOG") != "1" and len(evidence.catalog) == 4
@@ -425,6 +446,17 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
         recognizer=SyntheticRecognition(evidence), synthesizer=SyntheticSynthesis(evidence), player=EventBusAudioPlayer(bus),
     )
     abandoned_tab_test = os.getenv("AURA_BROWSER_TEST_ABANDONED_TAB") == "1"
+    catalog_cancel_test = os.getenv("AURA_BROWSER_TEST_CATALOG_CANCEL") == "1"
+    if catalog_cancel_test:
+        # Keep the actual client/HTTP lifecycle, but make the deadline exceed
+        # the proof window so natural exhaustion cannot count as cancellation.
+        installed_voice_model._CHECK_SECONDS = 12.0
+
+        @app.post("/api/browser-test/hold-start-catalog")
+        async def hold_catalog(principal=Depends(authenticated_principal)):
+            assert principal == "local_owner" and not evidence.pending_catalog_entered.is_set()
+            evidence.pending_catalog_hold = True
+            return {"held": True}
     if abandoned_tab_test:
         # Keep production code and its expiry order but compress fake test
         # time. This cannot configure a real AURA process or provider.

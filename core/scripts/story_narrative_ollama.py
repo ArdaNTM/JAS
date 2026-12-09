@@ -184,14 +184,18 @@ def ask_local_model(model,port,canonical,schema,system,options):
     return message["content"]
 
 
-def propose_roles(raw,model,port,*,approved):
-    from story_role_proposal import SYSTEM, bounded_schema, proposal, source_approval
+def propose_roles(raw,model,port,*,approved,requested=None):
+    from story_role_proposal import SYSTEM, bounded_schema, proposal, requested_system, review_count, source_approval
+    requested=review_count(requested)
     validate_connection(model,port)
     narrative=valid_story(raw)
     approved_digest=source_approval(raw,approved)
-    content=ask_local_model(model,port,narrative,bounded_schema(),SYSTEM,
-                            {"temperature":0,"num_ctx":16384,"num_predict":9200})
-    return proposal(content,approved_digest)
+    options={"temperature":0,"num_ctx":16384,"num_predict":9200}
+    if requested is not None and requested>CAST_PACKAGE_BUDGET:
+        options={"temperature":0,"num_ctx":24576,"num_predict":12500}
+    content=ask_local_model(model,port,narrative,bounded_schema(requested),
+                            SYSTEM if requested is None else requested_system(requested),options)
+    return proposal(content,approved_digest,requested=requested)
 
 
 def adopt_roles(raw,roles_raw,model,port,*,approved,roles_approved):
@@ -222,7 +226,7 @@ def draft(raw, model, port, *, expand=False, count=None, approved=None):
         raise ValueError(f"Yerel taslak paketi başına 1–{CAST_PACKAGE_BUDGET} karakter seçilebilir.")
     requested = LEGACY_CAST_SIZE if expand else count
     if approved is not None and requested is None:
-        raise ValueError("--kaynak-onayi yalnız --on-karakter, --karakter-sayisi veya --rol-onerisi ile kullanılır.")
+        raise ValueError("--kaynak-onayi yalnız --on-karakter, --karakter-sayisi, --rol-onerisi veya --rol-sayisi ile kullanılır.")
     canonical = expansion_source(raw,narrative,approved,requested) if requested is not None else narrative
     schema = expansion_schema(canonical,requested) if requested is not None else SCHEMA
     system = EXPANSION_SYSTEM if expand else MODEL_SYSTEM
@@ -262,9 +266,11 @@ def main():
     from story_role_proposal import ROLE_REVIEW_LIMIT
     count_mode.add_argument("--rol-onerisi",action="store_true",
         help=f"Sayı belirtilmediğinde dosya başına 1–{ROLE_REVIEW_LIMIT} rol öner. Bu, proje kadrosu sınırı değildir.")
+    count_mode.add_argument("--rol-sayisi",type=int,
+        help=f"Tam bu sayıda farklı rol öner (inceleme dosyası başına 1–{ROLE_REVIEW_LIMIT}).")
     count_mode.add_argument("--rol-plani",type=Path,help="Ayrıca onaylanan rol listesini yerel öykü taslağına yerleştir.")
     parser.add_argument("--rol-plani-onayi",help="İncelenen rol dosyasının tam SHA-256 onay izi.")
-    parser.add_argument("--kaynak-onayi", help="Kurmaca genişletme modu için kaynak dosyanın tam SHA-256 onay izi.")
+    parser.add_argument("--kaynak-onayi", help="Öykü veya rol taslağı için kaynak dosyanın tam SHA-256 onay izi.")
     args = parser.parse_args()
     try:
         if bool(args.rol_plani) != (args.rol_plani_onayi is not None):
@@ -280,10 +286,10 @@ def main():
             (output,multi),summarized=adopt_roles(raw,roles_raw,args.model,args.port,approved=args.kaynak_onayi,
                                                 roles_approved=args.rol_plani_onayi)
             write_new_file(args.plan,output)
-        elif args.rol_onerisi:
+        elif args.rol_onerisi or args.rol_sayisi is not None:
             from story_role_proposal import read_source
             raw=read_source(args.oyku,INPUT_LIMIT)
-            output=propose_roles(raw,args.model,args.port,approved=args.kaynak_onayi)
+            output=propose_roles(raw,args.model,args.port,approved=args.kaynak_onayi,requested=args.rol_sayisi)
         else:
             with args.oyku.open("rb") as source:
                 raw = source.read(INPUT_LIMIT + 1)
@@ -301,7 +307,7 @@ def main():
         if summarized:print("Öykü öncülü uzun kaynağın düzenlenebilir öneri özetidir.")
         print("3B üretim yapılmadı; taslağı inceleyip ayrı olarak onayla.")
         return
-    if args.rol_onerisi:
+    if args.rol_onerisi or args.rol_sayisi is not None:
         print(f"Rol önerisi kaynak onay izi: {hashlib.sha256(raw).hexdigest()}")
         print(f"Rol önerisi inceleme izi: {hashlib.sha256(output).hexdigest()}")
         print("Bu bir kadro önerisidir; karakter, mekân veya 3B dosyası üretilmedi.")
