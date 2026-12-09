@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from build_story_game_assets_blender import CAST_PACKAGE_BUDGET
 from story_costume_plan import COLOR, ID, SHA, decode, linear
 
-MAX_BYTES=8192
+MAX_BYTES=16_384
 FACES={"oval":"oval","koseli":"köşeli","ince":"ince"}
 HAIR={"yana-taranmis":"yan","duz-kisa":"kısa","katli":"katlı"}
 BROWS=("dogal","duz","kemerli")
@@ -18,7 +19,7 @@ HAIR_VOLUMES={85,95,105,115,125}
 
 def parse_portraits(raw, characters):
     if not 1<=len(raw)<=MAX_BYTES:
-        raise ValueError("Portre planı boş veya 8 KiB sınırını aşıyor.")
+        raise ValueError("Portre planı boş veya 16 KiB sınırını aşıyor.")
     try:
         job=decode(raw)
     except ValueError as exc:
@@ -26,9 +27,9 @@ def parse_portraits(raw, characters):
     if type(job) is not dict or set(job)!={"surum","portreler"} or type(job["surum"]) is not int or job["surum"] not in (1,2):
         raise ValueError("Portre planı sürüm 1 veya 2 olmalı.")
     rows=job["portreler"]
-    if type(rows) is not list or not 1<=len(rows)<=10:
-        raise ValueError("1–10 özgün karakter portresi düzenlenebilir.")
     cast={r["id"] for r in characters}
+    if type(rows) is not list or not 1<=len(rows)<=min(len(cast),CAST_PACKAGE_BUDGET):
+        raise ValueError("Bu paketteki her özgün karakter için en çok bir portre düzenlenebilir.")
     seen=set()
     for part in rows:
         authored=job["surum"]==2

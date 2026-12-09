@@ -3,9 +3,10 @@ import {DrawerImageVisibility} from "./drawerImageVisibility";
 import {readCostumeStory,STORY_LIMIT,type CostumeStory} from "../spatial/storyCostumeDraft";
 import {
   BROW_NAMES,FACE_NAMES,HAIR_NAMES,LOCK_COUNTS,PART_NAMES,PORTRAIT_LIMIT,TEXTURE_NAMES,VOLUMES,
-  decodePortraitPlan,eligibleDetailedIrisActors,eligiblePortraitActors,irisTooLight,makePortraitReceipt,migratePortraits,seedPortrait,type PortraitPlan,type PortraitRow,
+  decodePortraitPlan,fillMissingPortraits,eligibleDetailedIrisActors,eligiblePortraitActors,irisTooLight,makePortraitReceipt,migratePortraits,seedPortrait,type PortraitPlan,type PortraitRow,
 } from "../spatial/storyPortraitDraft";
 import { PortraitBrowSketch } from "./PortraitBrowSketch";
+import LocalStoryPortraitSheetReview from "./LocalStoryPortraitSheetReview";
 import { PortraitLidSketch } from "./PortraitLidSketch";
 import "./localStoryPortraitAuthoring.css";
 
@@ -37,14 +38,16 @@ function PortraitStudio(){
   const [busy,setBusy]=useState(false);
   const [status,setStatus]=useState("");
   const [upgrade,setUpgrade]=useState(false);
+  const [fillReview,setFillReview]=useState(false);
   const [receipt,setReceipt]=useState<Receipt|null>(null);
   const source=useRef<ArrayBuffer|null>(null), request=useRef(0), objectURL=useRef("");
   const {plan:current,irisActors,gazeActors,browActors,lidActors}=state.current;
   const map=new Map(current.portreler.map(row=>[row.karakter,row]));
   const person=story?.cast.find(row=>row.id===actor);
   const selected=map.get(actor);
+  const missing=story?.cast.filter(candidate=>!map.has(candidate.id))??[];
   function clean(){if(objectURL.current)URL.revokeObjectURL(objectURL.current);objectURL.current="";}
-  function invalidate(){clean();setReceipt(null);setBusy(false);setStatus("");setUpgrade(false);return ++request.current;}
+  function invalidate(){clean();setReceipt(null);setBusy(false);setStatus("");setUpgrade(false);setFillReview(false);return ++request.current;}
   useEffect(()=>()=>{request.current++;clean();},[]);
   function commit(value:PortraitPlan,choices={irisActors,gazeActors,browActors,lidActors}){
     invalidate();
@@ -126,6 +129,26 @@ function PortraitStudio(){
     {!story?<p role="status">{busy?"Yerel öykü inceleniyor…":status||"Henüz öykü seçilmedi."}</p>:<>
       <h4>{story.title}</h4>
       <p>{current.portreler.length}/{story.cast.length} portre · {current.surum===1?"Sürüm 1, temel portre":"Sürüm 2, ayrıntılı saç"}</p>
+      {missing.length>0&&<section aria-label="Eksik portre taslakları" className="aura-portrait-batch">
+        <p>Bu yerel pakette {missing.length} portre taslağı eksik. Daha büyük kadroları ayrı inceleme paketleriyle tamamlayabilirsin.</p>
+        <button type="button" className="astral-pill" disabled={busy} aria-expanded={fillReview}
+          onClick={()=>setFillReview(!fillReview)}>Eksik portreleri gözden geçir</button>
+        {fillReview&&<div>
+          <p>Yalnız aşağıdaki özgün karakterler için farklı başlangıç taslakları yazılır. Var olan yüz/saç seçimleri ve üretim izinleri aynı kalır.</p>
+          <ul aria-label="Bu paketteki eksik portreler">
+            {missing.map(person=><li key={person.id}>{person.name} · {person.location}</li>)}
+          </ul>
+          <div className="aura-portrait-actions">
+            <button type="button" className="astral-pill" disabled={busy} onClick={()=>{
+              const count=missing.length;
+              try {commit(fillMissingPortraits(current,story));setStatus(count+" yeni taslak eklendi. Henüz model üretilmedi.");}
+              catch(reason){setStatus(message(reason));}
+            }}>Yalnız eksik portreleri taslağa ekle</button>
+            <button type="button" className="astral-pill" onClick={()=>setFillReview(false)}>Portre eklemekten vazgeç</button>
+          </div>
+        </div>}
+      </section>}
+
       <label>Öykü karakteri <select aria-label="Öykü karakteri" value={actor} onChange={event=>setActor(event.target.value)} disabled={busy}>
         {story.cast.map(item=><option key={item.id} value={item.id}>{item.name}{map.has(item.id)?" · Düzenlendi":""}</option>)}
       </select></label>
@@ -178,6 +201,7 @@ function PortraitStudio(){
               portreler:current.portreler.filter(row=>row.karakter!==actor)})}>Bu portreyi taslaktan kaldır</button>
           </>}
       </section>}
+      {person&&source.current&&<LocalStoryPortraitSheetReview key={actor} actor={actor} source={source.current}/>}
       {current.surum===1&&<div className="aura-portrait-actions">
         <button type="button" className="astral-pill" disabled={busy} onClick={()=>setUpgrade(!upgrade)}>Ayrıntılı saç planına geçir</button>
         {upgrade&&<div role="group" aria-label="Sürüm geçişi onayı">

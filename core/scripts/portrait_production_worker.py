@@ -10,7 +10,7 @@ import sys
 from build_story_game_assets_blender import parse_story
 from story_godot_export import read_bounded, read_package
 from story_narrative_review import bake
-from story_portrait_plan import parse_portraits
+from story_portrait_plan import MAX_BYTES as PORTRAIT_BYTES, parse_portraits
 
 _ACTOR = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
 _DIGEST = re.compile(r"[a-f0-9]{64}")
@@ -33,7 +33,7 @@ def run(
     authored = parse_story(raw_story)
     if len(authored["characters"]) != 1:
         raise ValueError("Üretim görünümü yalnızca seçilen karakteri içermeli.")
-    authored_portrait = parse_portraits(_approved(portrait, portrait_sha, 8192), authored["characters"])
+    authored_portrait = parse_portraits(_approved(portrait, portrait_sha, PORTRAIT_BYTES), authored["characters"])
     if authored_portrait["surum"] != 2 or [row["karakter"] for row in authored_portrait["portreler"]] != [actor]:
         raise ValueError("Üretim için tam bir adet onaylı özgün yüz planı gerekli.")
     # All arguments are fixed by the reviewed recipe; no shell, user script,

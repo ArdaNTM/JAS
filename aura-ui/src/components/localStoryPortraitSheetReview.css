@@ -1,0 +1,82 @@
+.story-portrait-sheet {
+  display: grid;
+  gap: .55rem;
+  padding: .8rem 0;
+  min-inline-size: 0;
+  border-block-start: 1px solid var(--astral-border, #55747a);
+}
+
+.story-portrait-sheet button {
+  justify-self: start;
+  max-inline-size: 100%;
+  white-space: normal;
+}
+
+.story-portrait-sheet-fields,
+.story-portrait-sheet-compare,
+.story-portrait-sheet-side {
+  display: grid;
+  gap: .6rem;
+  min-inline-size: 0;
+}
+
+.story-portrait-sheet-fields input,
+.story-portrait-sheet-side input,
+.story-portrait-sheet-side select {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  box-sizing: border-box;
+}
+
+.story-portrait-sheet-file,
+.story-portrait-sheet-provenance dd,
+.story-portrait-sheet-side p,
+.story-portrait-sheet-side figcaption {
+  overflow-wrap: anywhere;
+}
+
+.story-portrait-sheet-provenance dt {
+  font-weight: 650;
+}
+
+.story-portrait-sheet-provenance dd {
+  margin: .15rem 0 .45rem;
+}
+
+.story-portrait-sheet-compare {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: start;
+}
+
+.story-portrait-sheet-side {
+  padding: .6rem;
+  margin: 0;
+  border: 1px solid var(--astral-border, #55747a);
+  border-radius: .55rem;
+  align-content: start;
+}
+
+.story-portrait-sheet-side figure {
+  margin: 0;
+}
+
+.story-portrait-sheet-side img {
+  display: block;
+  inline-size: min(100%, 320px);
+  block-size: auto;
+  margin-inline: auto;
+  border: 1px solid var(--astral-border, #55747a);
+  border-radius: .35rem;
+}
+
+.story-portrait-sheet-side figcaption {
+  margin-block-start: .35rem;
+}
+
+@media (forced-colors: active) {
+  .story-portrait-sheet,
+  .story-portrait-sheet-side,
+  .story-portrait-sheet-side img {
+    border-color: ButtonText;
+  }
+}

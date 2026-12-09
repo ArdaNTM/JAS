@@ -1,4 +1,4 @@
-import {COLOR,decodeBoundedLocalStoryObject,type CostumeActor,type CostumeStory} from "./storyCostumeDraft";
+import {COLOR,STORY_CAST_BATCH,decodeBoundedLocalStoryObject,type CostumeActor,type CostumeStory} from "./storyCostumeDraft";
 
 export const FACE_NAMES={oval:"Oval",koseli:"Köşeli",ince:"İnce"} as const;
 export const HAIR_NAMES={"yana-taranmis":"Yana taranmış","duz-kisa":"Düz kısa",katli:"Katlı"} as const;
@@ -7,7 +7,8 @@ export const TEXTURE_NAMES={duz:"Düz",dalgali:"Dalgalı",kivircik:"Kıvırcık"
 export const PART_NAMES={orta:"Orta",sol:"Sol",sag:"Sağ"} as const;
 export const VOLUMES=[85,95,105,115,125] as const;
 export const LOCK_COUNTS={duz:32,dalgali:40,kivircik:48} as const;
-export const PORTRAIT_LIMIT=8192;
+export const PORTRAIT_LIMIT=16_384;
+export const PORTRAIT_OPTIONS_LIMIT=8192;
 
 export type Portrait=Readonly<{
   karakter:string;yuz:keyof typeof FACE_NAMES;sac:keyof typeof HAIR_NAMES;kas:keyof typeof BROW_NAMES;
@@ -39,7 +40,7 @@ export function irisTooLight(value:string){
 export function validatePortraitPlan(data:unknown,story:CostumeStory):PortraitPlan{
   const doc=row(data);
   if(!exact(doc,["surum","portreler"])||(doc.surum!==1&&doc.surum!==2)||!Array.isArray(doc.portreler)||
-     doc.portreler.length<1||doc.portreler.length>10)throw incompatible();
+     doc.portreler.length<1||doc.portreler.length>Math.min(story.cast.length,STORY_CAST_BATCH))throw incompatible();
   const version=doc.surum;
   const keys=version===2?[...BASE,...DETAIL]:BASE;
   const allowed=new Set(story.cast.map(actor=>actor.id)), observed=new Map<string,PortraitRow>();
@@ -128,6 +129,7 @@ export async function makePortraitReceipt(draft:PortraitPlan,story:CostumeStory,
     ...(lidOptions?{goz_ifadesi:eligiblePortraitActors(validated,lidActors)}:{}),
   } : null;
   const optionsBytes = options ? new TextEncoder().encode(JSON.stringify(options,null,2)+"\n") : null;
+  if(optionsBytes&&optionsBytes.length>PORTRAIT_OPTIONS_LIMIT)throw Error("Yerel portre seçenekleri dosya sınırını aşıyor.");
   const optionsSha = optionsBytes ? await sha(optionsBytes) : null;
   return {bytes,storySha,planSha,irisOptions,gazeOptions,browOptions,lidOptions,optionsBytes,optionsSha};
 }
@@ -142,4 +144,53 @@ export function seedPortrait(actor:CostumeActor,version:1|2):PortraitRow{
 export function migratePortraits(draft:PortraitPlan):PortraitPlan{
   if(draft.surum===2)return draft;
   return {surum:2,portreler:draft.portreler.map(part=>({...part,...START_HAIR}))};
+}
+
+const DRAFT_FACES=["oval","koseli","ince"] as const;
+const DRAFT_HAIR=["duz-kisa","katli","yana-taranmis"] as const;
+const DRAFT_BROWS=["dogal","duz","kemerli"] as const;
+const DRAFT_TONES = [
+  ["#30231D","#55706A"],["#473024","#6B573D"],["#2B2527","#42576B"],["#574238","#70533E"],
+  ["#5A382F","#5C6D54"],["#383640","#365768"],["#664C3E","#77664F"],["#3B2924","#4D695E"],
+] as const;
+const DRAFT_TEXTURES=["duz","dalgali","kivircik"] as const;
+const DRAFT_PARTS=["orta","sol","sag"] as const;
+
+/** Stable draft choices for original fictional IDs, independent of names,
+ * professions, locales and position in the package. Existing art is never
+ * regenerated or inferred from the source story's people.
+ */
+function portraitDraftSeed(id:string,channel:number):number {
+  let bits=(0x811c9dc5 ^ Math.imul(channel,0x9e3779b9))>>>0;
+  for(let i=0;i<id.length;i++)bits=Math.imul(bits^id.charCodeAt(i),0x01000193);
+  bits=Math.imul(bits^(bits>>>16),0x7feb352d);
+  bits=Math.imul(bits^(bits>>>15),0x846ca68b);
+  return (bits^(bits>>>16))>>>0;
+}
+
+function variedBatchPortrait(actor:CostumeActor,version:1|2):PortraitRow {
+  const tones=DRAFT_TONES[portraitDraftSeed(actor.id,4)%DRAFT_TONES.length];
+  const base={
+    karakter:actor.id,
+    yuz:DRAFT_FACES[portraitDraftSeed(actor.id,1)%DRAFT_FACES.length],
+    sac:DRAFT_HAIR[portraitDraftSeed(actor.id,2)%DRAFT_HAIR.length],
+    kas:DRAFT_BROWS[portraitDraftSeed(actor.id,3)%DRAFT_BROWS.length],
+    sac_rengi:tones[0],iris_rengi:tones[1],
+  };
+  if(version===1)return base;
+  return {...base,
+    sac_dokusu:DRAFT_TEXTURES[portraitDraftSeed(actor.id,5)%DRAFT_TEXTURES.length],
+    sac_ayrimi:DRAFT_PARTS[portraitDraftSeed(actor.id,6)%DRAFT_PARTS.length],
+    sac_hacmi:VOLUMES[portraitDraftSeed(actor.id,7)%VOLUMES.length],
+  };
+}
+
+/** Fill only the missing rows of the explicit local batch. A historic plan
+ * stays historic until the separate migration control is used. */
+export function fillMissingPortraits(plan:PortraitPlan,story:CostumeStory):PortraitPlan {
+  const current=plan.portreler.length?validatePortraitPlan(plan,story):plan;
+  const custom=new Map(current.portreler.map(row=>[row.karakter,row]));
+  if(custom.size===story.cast.length)return plan;
+  return validatePortraitPlan({surum:current.surum,
+    portreler:story.cast.map(actor=>custom.get(actor.id)??variedBatchPortrait(actor,current.surum))},story);
 }
