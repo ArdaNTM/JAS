@@ -1,5 +1,5 @@
 extends Node3D
-## Only the two exact approved scene slices and the original source player.
+## Exact approved scene slices and one continuous original source player.
 const MOVE={
     KEY_LEFT:Vector2(-1,0),KEY_A:Vector2(-1,0),
     KEY_RIGHT:Vector2(1,0),KEY_D:Vector2(1,0),
@@ -9,11 +9,13 @@ const MOVE={
 const RADIUS:=.30
 var data:Dictionary={}
 var rooms:Array[PackedScene]=[]
+var route:Array=[]
 var room:Node3D
 var actor:Node3D
 var skeleton:Skeleton3D
 var player:AnimationPlayer
 var gate:Node3D
+var arrival_gate:Node3D
 var camera:=Camera3D.new()
 var held:Dictionary={}
 var stage:=-1
@@ -69,7 +71,7 @@ func _ready() -> void:
     if not read_approved():
         blocked()
         return
-    note.text="Seçilen aynı oyuncuyla iki ayrı mekânı incele. Geçiş yalnız adlandırılmış yerel eşikte açılır."
+    note.text="Aynı oyuncuyla %d ayrı mekânı incele. Her geçiş yalnız sıradaki onaylı eşikte açılır." % rooms.size()
 
 func blocked() -> void:
     start_button.disabled=true
@@ -78,20 +80,31 @@ func blocked() -> void:
     controls.visible=false
 
 func read_approved() -> bool:
-    var parsed:Variant=JSON.parse_string(FileAccess.get_file_as_string("res://gecit-inceleme.json"))
-    var receipt:Variant=JSON.parse_string(FileAccess.get_file_as_string("res://gecit-onayli.json"))
-    if not parsed is Dictionary or not receipt is Dictionary or parsed.get("profil")!="ayri-paket-gecidi-1":
+    var metadata:=FileAccess.open("res://gecit-inceleme.json",FileAccess.READ)
+    var approval:=FileAccess.open("res://gecit-onayli.json",FileAccess.READ)
+    if metadata==null or approval==null or metadata.get_length()>96000 or approval.get_length()>8192:
         return false
-    data=parsed
+    var parsed:Variant=JSON.parse_string(metadata.get_as_text())
+    var receipt:Variant=JSON.parse_string(approval.get_as_text())
+    if not parsed is Dictionary or not receipt is Dictionary:
+        return false
+    var version:int=int(receipt.get("surum",0))
+    if (version not in [1,2] or parsed.get("surum")!=version
+        or parsed.get("profil")!=("ayri-paket-gecidi-%d" % version)):
+        return false
     expected_sha=parsed.get("baglanti_sha256","")
     if (expected_sha.length()!=64 or FileAccess.get_sha256("res://gecit-onayli.json")!=expected_sha
-        or parsed.get("calisma_sha256")!=receipt.get("calisma_sha256") or int(receipt.get("surum",0))!=1):
+        or parsed.get("calisma_sha256")!=receipt.get("calisma_sha256")):
         return false
     var raw_edges: Array=receipt.get("baglantilar",[])
-    var edge:Dictionary=data.get("baglanti",{})
+    var reviewed:Array=[parsed.get("baglanti",{})] if version==1 else parsed.get("baglantilar",[])
     var approved_actor:Dictionary=receipt.get("oyuncu",{})
-    if (raw_edges.size()!=1 or edge.get("kimlik")!=raw_edges[0].get("kimlik") or approved_actor.get("tasima")!=true
-        or data.get("oyuncu",{}).get("kimlik")!=approved_actor.get("kimlik")):
+    var derived_actor:Dictionary=parsed.get("oyuncu",{})
+    if (raw_edges.size()!=reviewed.size() or raw_edges.size()<(1 if version==1 else 2)
+        or raw_edges.size()>(1 if version==1 else 6) or approved_actor.get("tasima")!=true
+        or derived_actor.get("kimlik")!=approved_actor.get("kimlik")
+        or derived_actor.get("paket")!=approved_actor.get("paket")
+        or derived_actor.get("tasima")!=true):
         return false
     var files:Dictionary=parsed.get("paket_dosyalar",{})
     if files.is_empty():return false
@@ -100,28 +113,55 @@ func read_approved() -> bool:
     for key in files:
         if safe.search(key)==null or FileAccess.get_sha256("res://"+key)!=files[key].get("sha256"):
             return false
-    for role in ["cikis","varis"]:
-        var row:Dictionary=edge.get(role,{})
-        var raw:Dictionary=raw_edges[0].get(role,{})
-        var origin:=point(row)
-        if (row.get("paket")!=raw.get("paket") or row.get("mekan")!=raw.get("mekan")
-            or row.get("ad")!=str(raw.get("ad","")).strip_edges()
-            or not is_equal_approx(origin.x,float(raw.get("x_cm",10000))/100.)
-            or not is_equal_approx(origin.z,float(raw.get("derinlik_cm",10000))/100.)):
-            return false
-        var scene_id: String=row.get("scene","")
-        if scene_id!=("p%04d-%s" % [int(raw["paket"]),raw["mekan"]]):return false
-        var path:="mekanlar/"+scene_id+".tscn"
-        if not files.has(path):return false
+    var inspected:Dictionary={}
+    var seen_edges:Dictionary={}
+    var visited_slices:Dictionary={}
+    for i in raw_edges.size():
+        var edge:Dictionary=reviewed[i]
+        var raw_edge:Dictionary=raw_edges[i]
+        var id:Variant=raw_edge.get("kimlik")
+        if id==null or edge.get("kimlik")!=id or seen_edges.has(id):return false
+        seen_edges[id]=true
+        for role in ["cikis","varis"]:
+            var row:Dictionary=edge.get(role,{})
+            var raw:Dictionary=raw_edge.get(role,{})
+            if not check_endpoint(row,raw,files,inspected):
+                return false
+            var scene:String=row["scene"]
+            if role=="cikis" and i>0:
+                var previous:Dictionary=reviewed[i-1]["varis"]
+                if scene!=previous["scene"] or point(previous).distance_to(point(row))<.5999:return false
+            else:
+                if visited_slices.has(scene):return false
+                visited_slices[scene]=true
+                rooms.append(inspected[scene])
+            if role=="varis" and edge["cikis"]["paket"]==row["paket"]:return false
+    if approved_actor.get("paket")!=reviewed[0]["cikis"]["paket"]:return false
+    data=parsed
+    route=reviewed
+    return rooms.size()==route.size()+1
+
+func check_endpoint(row: Dictionary,raw: Dictionary,files: Dictionary,inspected: Dictionary) -> bool:
+    var origin:=point(row)
+    if (not origin.is_finite() or not is_equal_approx(origin.y,.16)
+        or row.get("paket")!=raw.get("paket") or row.get("mekan")!=raw.get("mekan")
+        or row.get("ad")!=str(raw.get("ad","")).strip_edges()
+        or not is_equal_approx(origin.x,float(raw.get("x_cm",10000))/100.)
+        or not is_equal_approx(origin.z,float(raw.get("derinlik_cm",10000))/100.)):
+        return false
+    var scene_id: String=row.get("scene","")
+    if scene_id!=("p%04d-%s" % [int(raw["paket"]),raw["mekan"]]):return false
+    var path:="mekanlar/"+scene_id+".tscn"
+    if not files.has(path):return false
+    if not inspected.has(scene_id):
         var packed:=load("res://"+path) as PackedScene
         if not packed:return false
-        var sample:=packed.instantiate() as Node3D
-        if not sample:return false
-        var on_ground:=supported_floor(sample,origin)
-        sample.free()
-        if not on_ground:return false
-        rooms.append(packed)
-    return rooms.size()==2
+        inspected[scene_id]=packed
+    var sample:=inspected[scene_id].instantiate() as Node3D
+    if not sample:return false
+    var on_ground:=supported_floor(sample,origin)
+    sample.free()
+    return on_ground
 
 func point(row: Dictionary) -> Vector3:
     var v:Array=row.get("origin",[])
@@ -164,7 +204,7 @@ func resident_in(source: Node3D) -> Array[Node3D]:
     return out
 
 func start() -> void:
-    if rooms.size()!=2:return
+    if route.is_empty() or rooms.size()!=route.size()+1:return
     var first:=rooms[0].instantiate() as Node3D
     var roster:=resident_in(first)
     if roster.size()!=1:
@@ -195,10 +235,10 @@ func start() -> void:
     actor.reparent(self,true)
     skeleton=candidate_skeleton
     player=candidate_player
-    var exit_origin:=point(data["baglanti"]["cikis"])
+    var exit_origin:=point(route[0]["cikis"])
     actor.global_position=Vector3(-2.10 if exit_origin.x>=0. else 2.10,actor.global_position.y,2.13)
     stage=0
-    place_gate(data["baglanti"]["cikis"],Color("#edb670"))
+    gate=place_gate(route[0]["cikis"],Color("#edb670"))
     start_button.text="Baştan incele"
     start_button.release_focus()
     controls.visible=true
@@ -206,18 +246,17 @@ func start() -> void:
     refresh()
 
 func clear_play() -> void:
-    for old in [actor,room,gate]:
+    for old in [actor,room,gate,arrival_gate]:
         if is_instance_valid(old):old.free()
-    actor=null;room=null;gate=null;player=null;skeleton=null
+    actor=null;room=null;gate=null;arrival_gate=null;player=null;skeleton=null
     held.clear()
     stage=-1
 
-func place_gate(row: Dictionary,tone: Color) -> void:
-    if is_instance_valid(gate):gate.free()
-    gate=Node3D.new()
-    gate.name="OnayliEsik"
-    add_child(gate)
-    gate.global_position=point(row)
+func place_gate(row: Dictionary,tone: Color) -> Node3D:
+    var marker:=Node3D.new()
+    marker.name="OnayliEsik"
+    add_child(marker)
+    marker.global_position=point(row)
     for piece in [[Vector3(-.25,.25,0),Vector3(.034,.49,.038)],
                   [Vector3(.25,.25,0),Vector3(.034,.49,.038)],
                   [Vector3(0,.50,0),Vector3(.53,.034,.038)],
@@ -233,7 +272,7 @@ func place_gate(row: Dictionary,tone: Color) -> void:
         material.emission=tone
         material.emission_energy_multiplier=.24
         mesh.material_override=material
-        gate.add_child(mesh)
+        marker.add_child(mesh)
     var title:=Label3D.new()
     title.text=row["ad"]
     title.font_size=32
@@ -241,10 +280,11 @@ func place_gate(row: Dictionary,tone: Color) -> void:
     title.outline_size=8
     title.position=Vector3(0,.63,0)
     title.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-    gate.add_child(title)
+    marker.add_child(title)
+    return marker
 
 func near_gate() -> bool:
-    if stage!=0 or not is_instance_valid(actor) or not is_instance_valid(gate):return false
+    if stage<0 or stage>=route.size() or not is_instance_valid(actor) or not is_instance_valid(gate):return false
     var delta:=actor.global_position-gate.global_position
     return Vector2(delta.x,delta.z).length()<=RADIUS
 
@@ -252,34 +292,43 @@ func play(clip: String) -> void:
     if is_instance_valid(player) and player.current_animation!=clip:player.play(clip,.10)
 
 func refresh() -> void:
-    action.visible=stage==0
+    action.visible=stage>=0 and stage<route.size()
     action.text="E · Onaylı eşikten geç"
     action.disabled=not near_gate()
-    if stage==0:
-        var exit:Dictionary=data["baglanti"]["cikis"]
+    if action.visible:
+        var exit:Dictionary=route[stage]["cikis"]
         var delta:=actor.global_position-gate.global_position
-        note.text="Paket %d · %s · %.1f m — ok tuşlarıyla yaklaş." % [exit["paket"],exit["ad"],Vector2(delta.x,delta.z).length()]
-    elif stage==1:
-        var entry:Dictionary=data["baglanti"]["varis"]
+        var here:="Paket %d · %s · %.1f m — ok tuşlarıyla yaklaş." % [exit["paket"],exit["ad"],Vector2(delta.x,delta.z).length()]
+        if stage>0:
+            here="Varış: %s · Sıradaki eşik %d/%d — %s" % [route[stage-1]["varis"]["ad"],stage+1,route.size(),here]
+        note.text=here
+    elif stage==route.size():
+        var entry:Dictionary=route[-1]["varis"]
         note.text="Paket %d · Varış: %s · Aynı oyuncu. Bu incelemede başka çıkış yok." % [entry["paket"],entry["ad"]]
 
 func cross() -> void:
     if not near_gate():return
-    var destination:=rooms[1].instantiate() as Node3D
+    var destination:=rooms[stage+1].instantiate() as Node3D
     if not is_instance_valid(destination) or not resident_in(destination).is_empty():
         if is_instance_valid(destination):destination.free()
+        clear_play()
         blocked()
         return
     room.free()
     room=destination
     add_child(room)
-    var entry:Dictionary=data["baglanti"]["varis"]
+    var entry:Dictionary=route[stage]["varis"]
     var target:=point(entry)
     actor.global_position=Vector3(target.x,actor.global_position.y,target.z)
     held.clear()
     play("Bekleme")
-    stage=1
-    place_gate(entry,Color("#5bcabb"))
+    stage+=1
+    if is_instance_valid(gate):gate.free()
+    if is_instance_valid(arrival_gate):arrival_gate.free()
+    gate=null
+    arrival_gate=place_gate(entry,Color("#5bcabb"))
+    if stage<route.size():
+        gate=place_gate(route[stage]["cikis"],Color("#edb670"))
     refresh()
 
 func move_once(direction: Vector2,step: float) -> void:

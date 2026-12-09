@@ -103,3 +103,131 @@ test("changing either placement retires approval and changing slices clears inap
   assert.equal(move.portable,false);
   assert.equal(api.editPassage(example,{side:"exit",field:"x",value:"165"}),example);
 });
+
+const routeProject = {
+  ...renderer,
+  batches:[
+    ...renderer.batches,
+    {number:3,story:{locations:[{id:"avlu",label:"Ortak avlu"},{id:"meydan",label:"Meydan"}],
+      characters:[{id:"ali",location:"avlu",name:"Ali"},{id:"inci",location:"meydan",name:"İnci"}]}},
+  ],
+};
+const routeEdge2={
+  exit:{package:"2",room:"avlu",name:"Ara avlu çıkışı",x:"-105",depth:"188"},
+  arrival:{package:"3",room:"avlu",name:"Son avluya giriş",x:"165",depth:"180"},
+};
+const routeExample={edges:[{exit:example.exit,arrival:example.arrival},routeEdge2],actor:"ipek",portable:true};
+
+function editedRoute(index, side, edit) {
+  return {...routeExample,edges:routeExample.edges.map((edge,slot)=>
+    slot===index?{...edge,[side]:{...edge[side],...edit}}:edge)};
+}
+
+test("V2 preserves canonical V1 and emits exact portable native JSON after explicit two-edge review",async t=>{
+  const api=await boot(t);
+  const review=api.inspectProjectRoute(routeProject,approved,routeExample);
+  const v1=api.inspectProjectPassage(routeProject,approved,example);
+  assert.deepEqual(Object.keys(review.plan),Object.keys(v1.plan));
+  assert.deepEqual(review.plan,{
+    surum:2,calisma_sha256:approved,oyuncu:{paket:1,kimlik:"ipek",tasima:true},
+    baglantilar:[
+      {...v1.plan.baglantilar[0],kimlik:"rota-gecidi-1"},
+      {kimlik:"rota-gecidi-2",cikis:{paket:2,mekan:"avlu",ad:"Ara avlu çıkışı",x_cm:-105,derinlik_cm:188},
+        varis:{paket:3,mekan:"avlu",ad:"Son avluya giriş",x_cm:165,derinlik_cm:180}},
+    ],
+  });
+  assert.deepEqual(review.edges,[
+    {sourceLabel:"Ortak avlu · Paket 1",destinationLabel:"Ortak avlu · Paket 2"},
+    {sourceLabel:"Ortak avlu · Paket 2",destinationLabel:"Ortak avlu · Paket 3",stagingDistance:60},
+  ]);
+  assert.equal(review.actorLabel,"İpek");
+  assert.equal(v1.plan.surum,1);
+  assert.equal(v1.plan.baglantilar[0].kimlik,"paket-gecidi");
+  const receipt=await api.makeRouteReceipt(review);
+  assert.equal(new TextDecoder().decode(receipt.byteView),JSON.stringify(review.plan)+"\n");
+  assert.equal(receipt.sha256,createHash("sha256").update(receipt.byteView).digest("hex"));
+  assert.equal((await api.makeRouteReceipt(review)).sha256,receipt.sha256);
+  const changed=api.inspectProjectRoute(routeProject,approved,editedRoute(1,"arrival",{name:"Son avluya dönüş"}));
+  assert.notEqual((await api.makeRouteReceipt(changed)).sha256,receipt.sha256);
+  assert.notEqual((await api.makeRouteReceipt(api.inspectProjectRoute(routeProject,"d".repeat(64),routeExample))).sha256,receipt.sha256);
+  await assert.rejects(api.makeRouteReceipt({...review,plan:{...review.plan,padding:"x".repeat(8192)}}),/8 KiB/);
+});
+
+test("V2 rejects nonconsecutive variants, loops, repeated endpoint labels, invalid bounds and duplicate resident actors",async t=>{
+  const api=await boot(t);
+  function rejects(draft,reason,proof=routeProject){assert.throws(()=>api.inspectProjectRoute(proof,approved,draft),reason);}
+  rejects(editedRoute(1,"exit",{room:"teras"}),/aynı paket ve mekân/);
+  rejects(editedRoute(1,"exit",{package:"1"}),/aynı paket ve mekân/); // identical original room ID ≠ same variant
+  rejects(editedRoute(1,"arrival",{package:"1",room:"avlu"}),/geri dönemez/);
+  rejects(editedRoute(1,"arrival",{package:"2",room:"teras"}),/iki ayrı/);
+  rejects(editedRoute(1,"exit",{x:"-106"}),/en az 60 cm/);
+  rejects(editedRoute(1,"exit",{x:"198",depth:"211"}),/tam sayı/);
+  rejects(editedRoute(1,"exit",{name:"BATI ÇIKIŞI"}),/benzersiz/);
+  rejects(editedRoute(1,"exit",{name:"DOĞU VARIŞI"}),/benzersiz/);
+  for(const name of ["", "x".repeat(65), "Ön\nArka","A\u202EB"]) {
+    rejects(editedRoute(1,"arrival",{name}),/1–64 görünür/);
+  }
+  assert.equal(api.inspectProjectRoute(routeProject,approved,editedRoute(1,"arrival",{name:"a".repeat(64)})).plan.baglantilar[1].varis.ad.length,64);
+  rejects({...routeExample,edges:routeExample.edges.slice(0,1)},/2–6/);
+  rejects({...routeExample,edges:Array.from({length:7},()=>routeEdge2)},/2–6/);
+  rejects({...routeExample,actor:"ali"},/İlk çıkış/);
+  rejects({...routeExample,portable:false},/açıkça izin/);
+  const duplicate={...routeProject,batches:routeProject.batches.map(batch=>batch.number===3
+    ? {...batch,story:{...batch.story,characters:[...batch.story.characters,{id:"ipek",location:"avlu",name:"İpek"}]}}
+    : batch)};
+  rejects(routeExample,/zaten bulunuyor/,duplicate);
+  assert.throws(()=>api.inspectProjectRoute(routeProject,"",routeExample),/Godot teslim izini/);
+});
+
+test("V2 draft edits and length changes invalidate grants without reusing downstream placements",async t=>{
+  const api=await boot(t);
+  const blank=api.emptyProjectRoute();
+  assert.ok(blank.edges.every(edge=>Object.values(edge.exit).every(part=>part==="")&&Object.values(edge.arrival).every(part=>part==="")));
+  assert.equal(blank.edges.length,2);
+  assert.notEqual(blank.edges[0].exit,blank.edges[1].exit);
+  assert.equal(blank.portable,false);
+  assert.equal(api.changeRouteLength(blank,"remove-last"),blank);
+  assert.equal(api.editRouteEdge(routeExample,1,{side:"exit",field:"name",value:"Ara avlu çıkışı"}),routeExample);
+  assert.equal(api.editRouteEdge(routeExample,9,{side:"exit",field:"name",value:"Geçersiz"}),routeExample);
+  let resized=routeExample;
+  for(let size=3;size<=6;size++){
+    resized=api.changeRouteLength({...resized,portable:true},"append");
+    assert.equal(resized.edges.length,size);
+    assert.deepEqual(resized.edges.at(-1),blank.edges[0]);
+    assert.equal(resized.portable,false);
+  }
+  assert.equal(api.changeRouteLength(resized,"append"),resized);
+  assert.equal(api.changeRouteLength({...resized,portable:true},"remove-last").portable,false);
+  const altered=api.editRouteEdge(routeExample,0,{side:"arrival",field:"room",value:"teras"});
+  assert.equal(altered.portable,false);
+  assert.equal(altered.actor,"ipek");
+  assert.equal(altered.edges[0].arrival.name,"");
+  assert.equal(altered.edges[0].arrival.depth,"");
+  assert.equal(altered.edges[1],routeExample.edges[1],"no silent subsequent reconnect or overwrite");
+  assert.throws(()=>api.inspectProjectRoute(routeProject,approved,altered),/adı 1–64/);
+  const moved=api.editRouteEdge(routeExample,0,{side:"exit",field:"room",value:"depo"});
+  assert.equal(moved.actor,"");
+  assert.equal(moved.portable,false);
+  assert.equal(api.pickRouteActor(routeExample,"ipek"),routeExample);
+  assert.equal(api.pickRouteActor(routeExample,"su").portable,false);
+});
+
+test("authored six-step chain can traverse different rooms without revisiting any exact variant",async t=>{
+  const api=await boot(t);
+  const proof={...renderer,batches:[1,2].map(number=>({
+    number,story:{
+      locations:["a","b","c","d"].map(id=>({id,label:"Aynı görünen oda"})),
+      characters:number===1?[{id:"ipek",location:"a",name:"İpek"}]:[],
+    },
+  }))};
+  const stops=[[1,"a"],[2,"a"],[1,"b"],[2,"b"],[1,"c"],[2,"c"],[1,"d"]];
+  const edges=stops.slice(0,6).map(([out,from],index)=>({
+    exit:{package:String(out),room:from,name:`Çıkış ${index+1}`,x:"-125",depth:"180"},
+    arrival:{package:String(stops[index+1][0]),room:stops[index+1][1],name:`Varış ${index+1}`,x:"125",depth:"180"},
+  }));
+  const review=api.inspectProjectRoute(proof,approved,{actor:"ipek",edges,portable:true});
+  assert.equal(review.plan.baglantilar.length,6);
+  assert.equal(review.plan.baglantilar[5].varis.mekan,"d");
+  assert.deepEqual(review.edges.slice(1).map(edge=>edge.stagingDistance),[250,250,250,250,250]);
+  assert.ok((await api.makeRouteReceipt(review)).byteView.byteLength<=8192);
+});

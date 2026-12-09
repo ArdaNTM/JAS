@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T04:43:40.985041+00:00",
-  "git_commit": "f0e4f33968f3927d36afe66c3e34d1da3ed7c97d",
+  "generated_at": "2026-12-09T05:14:07.262560+00:00",
+  "git_commit": "a6e9db10f799f44b004ddff4fe99af5b4572fa0b",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:fa12713e20405dad845abfc2ea59db28b3c43ae767ee34f870048930708714a2",
+  "release_digest": "sha256:2dc334987761f8a0f993ad0de6d8b06b847da717842c589beb8d10ae7697b19e",
   "file_count": 1034,
   "files": [
     {
@@ -866,7 +866,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryProjectPassage.tsx",
-      "sha256": "a706ca65b926cd5b35888de25cd704fc47b5754378073a0d614df1c71bb93650"
+      "sha256": "428fb70c181ff2a7a305c0bd04d8ac3793d50b10ba0578eba5bca16cc94f3170"
     },
     {
       "path": "aura-ui/src/components/LocalStoryProjectReview.tsx",
@@ -1602,7 +1602,7 @@
     },
     {
       "path": "aura-ui/src/spatial/storyProjectPassage.ts",
-      "sha256": "b104b4b38414d718ec77a749e5e6abddd64ccbb2e77467ea9da6d45cdf4fa9da"
+      "sha256": "7fa37b7bb7e44e5d5136ec46e34719bd86ab7f15693b9861da959b00a2cddcac"
     },
     {
       "path": "aura-ui/src/spatial/storyQuestRoute.ts",
@@ -2262,7 +2262,7 @@
     },
     {
       "path": "core/scripts/story_project_connector.py",
-      "sha256": "95c10da2eb6db89eeaebcba675a7e3dfe0d7e9e4eb462b221a2da09c2d345963"
+      "sha256": "74e2584ebaab17d5472c39b99d9ac96044b4ed5818009c6fb580203b15041e18"
     },
     {
       "path": "core/scripts/story_project_connector_godot/project.godot",
@@ -2270,7 +2270,7 @@
     },
     {
       "path": "core/scripts/story_project_connector_godot/review.gd",
-      "sha256": "5506810628f9aaf36243a180caa47925e3d6f0c40dd54eb1486117d337da7e59"
+      "sha256": "c6935bdd1192aba40c10c8ffac9226faf731ee4d946f5613e707535d299d0fad"
     },
     {
       "path": "core/scripts/story_project_connector_godot/review.tscn",
@@ -2278,7 +2278,7 @@
     },
     {
       "path": "core/scripts/story_project_connector_godot/verify.gd",
-      "sha256": "72c76202f9dd1be46a02748d7c42f58e335d96b202e5ee62dd237025916741b5"
+      "sha256": "dd718877e3c55a3889fb3a2a0f844aa5f135fd189ebe74afb0c4f73be3fcc387"
     },
     {
       "path": "core/scripts/story_project_godot.py",
