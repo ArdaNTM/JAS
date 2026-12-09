@@ -261,7 +261,7 @@ ENVIRONMENT = {
 }
 
 
-def save_layout(location, cast, target, detail=False, lighting=None, garden=None, staging=None, staging_sha=None, staging_ordinal=None, practical=None, practical_sha=None, bench=None, bench_sha=None, wall_rack=None, wall_rack_sha=None, route_step=None, route_index=None, route_sha=None, route_player=None, expanded_cast=False, route_plan=None):
+def save_layout(location, cast, target, detail=False, lighting=None, garden=None, staging=None, staging_sha=None, staging_ordinal=None, practical=None, practical_sha=None, bench=None, bench_sha=None, wall_rack=None, wall_rack_sha=None, route_step=None, route_index=None, route_sha=None, route_player=None, expanded_cast=False, route_plan=None, trim=None, trim_sha=None):
     import bpy
     from create_deformable_character_blender import material
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -296,6 +296,9 @@ def save_layout(location, cast, target, detail=False, lighting=None, garden=None
     if wall_rack:
         from story_wall_rack_blender import build_rack
         build_rack(scene,col,GROUP,wall_rack,wall_rack_sha,box)
+    if trim:
+        from story_station_trim_blender import build_trim
+        build_trim(scene,col,GROUP,trim,trim_sha)
     if route_step:
         from story_quest_route_blender import mount,mount_passages
         mount(col,GROUP,route_step,route_index,route_sha,cast,staging,route_player,expanded=expanded_cast)
@@ -354,6 +357,8 @@ def main(argv):
     parser.add_argument("--brief", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--articulated-hands", "--eklemli-eller", action="store_true", help="Karakterlere parmak iskeleti ve kavrama klibi ekle")
+    parser.add_argument("--peron-kaplama-plani",type=Path)
+    parser.add_argument("--peron-kaplama-onayi")
     parser.add_argument("--ayrintili-mekan", action="store_true", help="Yerel dokular ve ayrıntı geometrisi ekle.")
     from story_environment_lighting import PROFILES
     parser.add_argument("--sahne-isigi", choices=PROFILES, help="Ayrıntılı mekânda ışık varyantı ve iki inceleme karesi üret.")
@@ -487,6 +492,12 @@ def main(argv):
             parser.error("--duvar-rafi-plani ve --duvar-rafi-onayi birlikte gerekli.")
         from story_wall_rack_plan import read_rack
         wall_rack,_,wall_rack_sha=read_rack(cfg.duvar_rafi_plani,plan["locations"],approved_sha=cfg.duvar_rafi_onayi)
+    trim=trim_raw=trim_sha=None
+    from story_station_trim_plan import read_trim, SOURCE as TRIM_SOURCE, META as TRIM_META
+    if cfg.peron_kaplama_plani or cfg.peron_kaplama_onayi is not None:
+        if not (cfg.peron_kaplama_plani and cfg.peron_kaplama_onayi and cfg.ayrintili_mekan):
+            parser.error('Kaplama için ayrıntılı mekân ve iki kaplama bayrağı gerekli.')
+        trim,trim_raw,trim_sha=read_trim(cfg.peron_kaplama_plani,plan['locations'],hashlib.sha256(raw).hexdigest(),cfg.peron_kaplama_onayi)
     route=route_raw=route_sha=None
     if cfg.gorev_rotasi_plani or cfg.gorev_rotasi_onayi is not None:
         if not (cfg.gorev_rotasi_plani and cfg.gorev_rotasi_onayi):
@@ -498,6 +509,8 @@ def main(argv):
     check_route_positions(route,plan["characters"],staging,expanded=expanded_cast)
     root = cfg.output.resolve()
     root.mkdir(exist_ok=False)
+    if trim is not None:
+        (root/TRIM_SOURCE).write_bytes(trim_raw)
     manifest = {
         "title": plan["title"], "premise": plan["premise"], "brief_sha256": hashlib.sha256(raw).hexdigest(),
         "mode": "parametric-game-blockout", "organic_generation": False, "external_upload": False,
@@ -566,13 +579,15 @@ def main(argv):
         authored_lamps=practical if practical and practical["mekan"]==location["id"] else None
         authored_bench=bench if bench and bench["mekan"]==location["id"] else None
         authored_rack=wall_rack if wall_rack and wall_rack["mekan"]==location["id"] else None
+        authored_trim=trim if trim and trim["mekan"]==location["id"] else None
         route_index,route_step=steps.get(location["id"],(None,None))
         shots = save_layout(location, cast, root / stem, detail=cfg.ayrintili_mekan,
                             lighting=cfg.sahne_isigi, garden=custom,staging=authored_staging,staging_sha=staging_sha,
                             staging_ordinal=order if montage else None,practical=authored_lamps,practical_sha=practical_sha,bench=authored_bench,bench_sha=bench_sha,wall_rack=authored_rack,wall_rack_sha=wall_rack_sha,
                             route_step=route_step,route_index=route_index,route_sha=route_sha,
-                            route_player=route.get("oyuncu") if route else None,expanded_cast=expanded_cast,route_plan=route)
+                            route_player=route.get("oyuncu") if route else None,expanded_cast=expanded_cast,route_plan=route,trim=authored_trim,trim_sha=trim_sha)
         row = {**location, "cast_ids": [x["id"] for x in cast], "files": record(root, stem)}
+        if authored_trim:row[TRIM_META]={"sha256":trim_sha,"plan":authored_trim}
         if authored_rack:row["local_wall_rack_plan"]={"sha256":wall_rack_sha,"plan":authored_rack}
         if authored_bench:row["local_bench_plan"]={"sha256":bench_sha,"plan":authored_bench}
         if authored_lamps:row["local_practical_light_plan"]={"sha256":practical_sha,"plan":authored_lamps}
