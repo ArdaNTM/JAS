@@ -1,6 +1,9 @@
+import { useId, type CSSProperties } from "react";
 import type { CrestShape } from "./astralCrestDesign";
 import type { AstralSignalMode } from "./astralSignals";
-import { ASTRAL_DIAL_SIZE, astralDialRailOrder, astralSvgCardinals, astralSvgRail } from "./astralDialGeometry";
+import { astralDialMaterials } from "./astralDialMaterials";
+import type { AstralAppearanceId } from "./astralAppearance";
+import { ASTRAL_DIAL_RADIUS, ASTRAL_DIAL_SIZE, astralDialRailOrder, astralSvgCardinals, astralSvgRail } from "./astralDialGeometry";
 
 /**
  * Fixed, geometrically distinct versions of the normal orbit signals. This
@@ -18,17 +21,33 @@ export const astralContrastSignals = {
   error: "M76 11L84 19M84 11L76 19M76 141L84 149M84 141L76 149",
 } satisfies Record<AstralSignalMode, string>;
 
-export default function AstralContrastDial({ shape, mode }: { shape: CrestShape; mode: AstralSignalMode }) {
+export default function AstralContrastDial({ shape, mode, study }: {
+  shape: CrestShape; mode: AstralSignalMode; study?: AstralAppearanceId;
+}) {
+  const gradient = useId();
+  const material = study === undefined ? undefined : astralDialMaterials[study];
   const center=ASTRAL_DIAL_SIZE/2;
-  return <svg className="astral-contrast-dial" viewBox={`0 0 ${ASTRAL_DIAL_SIZE} ${ASTRAL_DIAL_SIZE}`} aria-hidden="true" focusable="false">
+  return <svg className="astral-contrast-dial" data-dial-study={study} viewBox={`0 0 ${ASTRAL_DIAL_SIZE} ${ASTRAL_DIAL_SIZE}`} aria-hidden="true" focusable="false">
+    {material && <>
+      <defs><radialGradient id={gradient} gradientUnits="userSpaceOnUse" cx={center} cy={center}
+        r={ASTRAL_DIAL_SIZE * ASTRAL_DIAL_RADIUS * 1.16}>
+        {material.glow.map((color, index)=><stop key={index} offset={[0,.55,1][index]} stopColor={color} />)}
+      </radialGradient></defs>
+      <rect className="crest-study-glow" width={ASTRAL_DIAL_SIZE} height={ASTRAL_DIAL_SIZE} fill={`url(#${gradient})`} />
+    </>}
     <g className="astral-contrast-rail">
-      {astralDialRailOrder.map(rail=>{
+      {astralDialRailOrder.map((rail,index)=>{
         const outline=astralSvgRail(shape,rail);
+        const ink = material ? {
+          "--crest-study-ink": material.rails[index],
+          "--crest-study-weight": material.weights[index],
+        } as CSSProperties : undefined;
         return outline.centered
-          ? <circle key={rail} data-dial-rail={rail} cx={center} cy={center} r={outline.radius} />
-          : <path key={rail} data-dial-rail={rail} d={outline.path} />;
+          ? <circle key={rail} data-dial-rail={rail} style={ink} cx={center} cy={center} r={outline.radius} />
+          : <path key={rail} data-dial-rail={rail} style={ink} d={outline.path} />;
       })}
-      <path className="astral-contrast-cardinals" d={astralSvgCardinals()} />
+      <path className="astral-contrast-cardinals" d={astralSvgCardinals()}
+        style={material ? { "--crest-study-ink":material.fittings[0] } as CSSProperties : undefined} />
     </g>
     <path className="astral-contrast-signal" data-contrast-signal={mode} d={astralContrastSignals[mode]} />
   </svg>;

@@ -102,9 +102,9 @@ try {
     assert.equal(await preview.getAttribute("data-appearance"),"oled");
     assert.equal(await core.getAttribute("data-appearance"),"astral","preview is not apply");
     assert.equal(await rimColor(previewArt),"rgb(164, 140, 100)");
-    const marks = preview.getByRole("list",{name:"Örnek amblem işaretleri"}).getByRole("listitem");
-    assert.equal(await marks.count(),4);
-    for (const mark of await marks.all()) assert.ok(await contrast(mark) >= 4.5);
+    const sample = preview.getByRole("combobox",{name:"Örnek durum",exact:true});
+    assert.equal(await sample.getByRole("option").count(),9);
+    assert.ok(await contrast(sample) >= 4.5);
     await page.keyboard.press("Escape");
     await assertReturned();
     await open();

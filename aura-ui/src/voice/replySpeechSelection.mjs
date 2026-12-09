@@ -53,9 +53,15 @@ function sentenceBoundary(rest, max) {
 
 /** Keep all voiced text while respecting the existing bounded TTS requests. */
 export function speechChunks(raw, max = 700) {
-  const limit = Number.isSafeInteger(max) && max >= 2 ? max : 700;
+  return splitNormalizedSpeech(normalizeSpeechText(raw), speechChunkLimit(max));
+}
+
+function speechChunkLimit(max) {
+  return Number.isSafeInteger(max) && max >= 2 ? max : 700;
+}
+
+function splitNormalizedSpeech(rest, limit) {
   const result = [];
-  let rest = normalizeSpeechText(raw);
   while (rest.length > limit) {
     const boundary = sentenceBoundary(rest, limit);
     let length = boundary > 0 ? boundary : rest.lastIndexOf(" ", limit);
@@ -112,6 +118,31 @@ export function firstStreamSpeech(raw, allowBriefAnswer = false, allowAcousticSt
     return { text, consumed: mark + match[0].length };
   }
   return null;
+}
+
+
+/** A committed acoustic reply can synthesize one verified first sentence
+ * separately instead of making Piper finish its explanation in the same WAV.
+ * No general Markdown splitting and no change to the already-normalized text. */
+export function completedAcousticSpeech(raw, max = 420) {
+  const limit = speechChunkLimit(max);
+  const normalized = normalizeSpeechText(raw);
+  const first = firstStreamSpeech(normalized, true);
+  if (!first || first.consumed >= normalized.length || first.text.length > limit
+    || /["«»“”()]/u.test(first.text) || /[’']$/u.test(first.text)
+    || normalized.slice(0, first.consumed).trim() !== first.text) {
+    return splitNormalizedSpeech(normalized, limit);
+  }
+
+  // The actual raw answer must contain that same complete punctuated first
+  // sentence, optionally wrapped once in ordinary inline emphasis. Do not
+  // mistake a normalized heading, fenced source, link, or indented code for it.
+  const source = raw.replace(/^(?:[ \t]*\r?\n){0,4} {0,3}/u, "");
+  const spelled = [first.text, `*${first.text}*`, `_${first.text}_`, `**${first.text}**`, `__${first.text}__`];
+  if (!spelled.some(prefix => source.startsWith(prefix) && /^[ \t\r\n]/u.test(source.slice(prefix.length)))) {
+    return splitNormalizedSpeech(normalized, limit);
+  }
+  return [first.text, ...splitNormalizedSpeech(normalized.slice(first.consumed), limit)];
 }
 
 

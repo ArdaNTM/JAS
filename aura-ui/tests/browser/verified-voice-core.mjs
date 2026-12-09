@@ -12,9 +12,10 @@ const { chromium } = await import(pathToFileURL(process.env.AURA_TEST_PLAYWRIGHT
 const browser = await chromium.launch({ executablePath: process.env.AURA_TEST_CHROMIUM, headless: true,
   args: ["--no-sandbox", "--disable-background-networking", "--mute-audio"] });
 const pause = delay => new Promise(resolve => setTimeout(resolve, delay));
+let stopFixtureSilence = async () => {};
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
-  await installSyntheticAcousticCapture(context, { realEventStream: true });
+  await installSyntheticAcousticCapture(context, { realEventStream: true, realWavDecode: true });
   const page = await context.newPage();
   const errors = [], external = [], requestText = [];
   page.setDefaultTimeout(7500);
@@ -54,6 +55,19 @@ try {
   async function addressed(sample) {
     await frame(.75, false);
     await frame(sample, true);
+  }
+  function keepFixtureQuiet() {
+    // Actual capture continuously supplies frames during file/UI checks.
+    // Keep that behavior without lengthening or bypassing the watchdog.
+    const complete = Promise.withResolvers();
+    const quiet = (async () => {
+      while (await Promise.race([pause(240).then(() => true), complete.promise])) await frame(0, false);
+    })();
+    quiet.catch(() => {});
+    stopFixtureSilence = async () => {
+      complete.resolve(false);
+      await quiet;
+    };
   }
 
   await page.goto(origin.href, { waitUntil: "domcontentloaded" });
@@ -100,6 +114,7 @@ try {
   assert.equal(await page.evaluate(() => window.__voice.sources), 0);
 
   await addressed(.3);
+  keepFixtureQuiet();
   await wait(async () => (await observation()).retired, "aborting real browser NDJSON never retired the held Ollama socket");
   await wait(async () => (await observation()).requests === 2, "replacement did not reach provider without waiting for old EOF");
   await page.waitForFunction(() => window.__voice.sources === 1);
@@ -126,6 +141,7 @@ try {
   const firstReceipt = await localReceipt();
   const estimatedFirstOffset = 10 * Math.round(22050 / 100) * 1000 / 22050; // 10 ms PCM scan windows.
   assert.ok(Math.abs(firstReceipt.asamalar.ilk_dosyada_belirgin_sinyalin_konumu - estimatedFirstOffset) < .001);
+  assert.equal(firstReceipt.asamalar.ilk_dosyada_atlanan_kesin_sessizlik, 50);
 
 
   const sample = await observation();
@@ -137,6 +153,7 @@ try {
   assert.deepEqual(await page.evaluate(() => window.__voice.aborts.slice(0, 1)), ["Önce bekleyen örnek."]);
   assert.equal(await page.locator("#aura-text-panel").isVisible(), false);
   await pause(475);
+  await stopFixtureSilence();
   await addressed(.5);
   await wait(async () => (await observation()).catalog_checks === 4, "replacement tag not checked before generation");
   // An old keep-alive connection is not old authorization. A divergent digest
@@ -147,13 +164,27 @@ try {
   assert.equal(refused.state, "listening");
   await receiptButton.waitFor({ state: "detached" });
   await addressed(.65);
+  keepFixtureQuiet();
+  await wait(async () => (await observation()).speech.length >= 3, "committed reply did not reach local synthesis");
+  assert.equal((await observation()).speech[2], "Memnuniyetle yardımcı olurum.",
+    "first Piper request must not wait for the already-completed explanation");
   await page.waitForFunction(() => window.__voice.sources === 3);
+  const completedPrefix = await observation();
+  assert.equal(completedPrefix.retry_sent_terminal, true);
+  assert.equal(completedPrefix.explanation_audio_released, false);
+  assert.equal(completedPrefix.speech[2], "Memnuniyetle yardımcı olurum.");
+  const releaseAudio = await page.request.post(new URL("/api/browser-test/release-explanation-audio", origin).href);
+  assert.equal(releaseAudio.status(), 200);
+  assert.deepEqual(await releaseAudio.json(), { released: true });
+  await page.evaluate(() => window.__voice.outputs.at(-1).onended());
+  await page.waitForFunction(() => window.__voice.sources === 4);
   await page.evaluate(() => window.__voice.outputs.at(-1).onended());
   const nextTimes = page.getByText("Son sesli sohbet yanıtının süreleri", { exact: true });
   await nextTimes.waitFor();
   if (!await nextTimes.evaluate(node => node.parentElement.open)) await nextTimes.click();
   const nextReceipt = await localReceipt();
   assert.equal(nextReceipt.asamalar.ilk_dosyada_belirgin_sinyalin_konumu, 0);
+  assert.equal("ilk_dosyada_atlanan_kesin_sessizlik" in nextReceipt.asamalar, false);
   assert.equal(nextReceipt.asamalar.sessizlik_esigi, firstReceipt.asamalar.sessizlik_esigi);
   assert.notDeepEqual(nextReceipt.asamalar, firstReceipt.asamalar);
   const compare = fileURLToPath(new URL("../../../core/scripts/compare_local_acoustic_receipts.py",import.meta.url));
@@ -161,12 +192,28 @@ try {
     {encoding:"utf8",timeout:10_000});
   assert.match(evidence,/100,227 → 0 ms \(−100,227 ms\)/u);
   assert.match(evidence,/toplama eklenmedi/u);
+  assert.match(evidence,/Kesin dijital sessizlik atlama ayrı bir yazılım ölçümüdür; toplama eklenmedi/u);
+  assert.match(evidence,/isteğe bağlı aşamalar karşılaştırılmadı/u);
+  assert.doesNotMatch(evidence,/kesin dijital sessizlik: 50 → 0/u);
+
   assert.match(evidence,/Gerçek hoparlör başlangıcı/u);
+  const repeatSummary = execFileSync(process.env.AURA_TEST_PYTHON,[compare,"--sicak",...receiptPaths],
+    {encoding:"utf8",timeout:10_000});
+  assert.match(repeatSummary,/Sıcak etiketli grup: 2 makbuz/u);
+  assert.match(repeatSummary,/etiketlerini kullanıcı belirler/u);
+  assert.match(repeatSummary,/atlanan kesin dijital sessizlik: 1\/2 ölçüm/u);
+  assert.match(repeatSummary,/dağılımın üst ucu doğrulanmadı/u);
+  assert.doesNotMatch(repeatSummary,/gözlemsel P95/u);
+  for (const fullPath of receiptPaths) assert.ok(!repeatSummary.includes(fullPath));
+
+  await stopFixtureSilence();
   const recovered = await observation();
   assert.deepEqual(recovered.reused, [true, true, true]);
   assert.equal(recovered.catalog_checks, 5);
   assert.equal(recovered.catalog_connection_count, 5);
-  assert.deepEqual(recovered.speech, ["Evet.", "Yeni yanit hazir.", "Peki."]);
+  assert.deepEqual(recovered.speech, [
+    "Evet.", "Yeni yanit hazir.", "Memnuniyetle yardımcı olurum.", "İkinci açıklamayı da birlikte gözden geçirebiliriz.",
+  ]);
   assert.deepEqual(requestText, ["Önce bekleyen örnek.", "Şimdi diğer örnek.",
     "Geçersiz modelle yanıt verme.", "Düzelince yeniden yanıtla."]);
 
@@ -194,5 +241,6 @@ try {
   assert.deepEqual(errors, []);
   console.log("PASS Chromium → Vite → Core → local model: per-turn catalog/socket, old stream retired, changed model refused, local SSE recovered through the real idle Kernel bridge.");
 } finally {
+  await stopFixtureSilence().catch(() => {});
   await browser.close();
 }

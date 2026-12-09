@@ -208,6 +208,10 @@ export default function FullDuplexPanel({ voice, goal, replayActive = false, con
                   <dt>İlk ses dosyasındaki belirgin sinyalin başlangıcı (yaklaşık)</dt>
                   <dd>{Math.round(replyTiming.acoustic.qualifiedFirstPlayback.signalOffsetMs)} ms</dd>
                 </>}
+                {replyTiming.acoustic.qualifiedFirstPlayback.skippedLeadInMs !== undefined && <>
+                  <dt>İlk dosyanın başında atlanan kesin dijital sessizlik</dt>
+                  <dd>{Math.round(replyTiming.acoustic.qualifiedFirstPlayback.skippedLeadInMs)} ms</dd>
+                </>}
                 {replyTiming.acoustic.qualifiedFirstPlayback.plannedLeadMs !== undefined && <>
                   <dt>İlk planlanan ses başlangıcına kalan süre (ses saati)</dt>
                   <dd>{Math.round(replyTiming.acoustic.qualifiedFirstPlayback.plannedLeadMs)} ms</dd>

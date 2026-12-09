@@ -24,15 +24,20 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
           this.offline = new OfflineAudioContext(1, 16_000 * 2, 16_000);
           stats.setOutputClock = seconds => { this.currentTime = seconds; };
           stats.clockStarts = [];
+          stats.clockOffsets = [];
           stats.renderTimeline = async () => {
             const rendered = await this.offline.startRendering();
             const data = rendered.getChannelData(0);
-            let lastPositive = -1, firstNegative = -1;
+            let lastPositive = -1, firstNegative = -1, firstPositive = -1, positiveCount = 0;
             for (let frame=0; frame<data.length; frame++) {
-              if (firstNegative < 0 && data[frame] > .002) lastPositive = frame;
+              if (data[frame] > .002) {
+                if (firstPositive < 0) firstPositive = frame;
+                positiveCount++;
+                if (firstNegative < 0) lastPositive = frame;
+              }
               if (firstNegative < 0 && data[frame] < -.002) firstNegative = frame;
             }
-            return { lastPositive, firstNegative, sampleRate:rendered.sampleRate };
+            return { lastPositive, firstNegative, firstPositive, positiveCount, sampleRate:rendered.sampleRate };
           };
           if (offlineTimeline === "clocked") {
             this.baseLatency = .004;
@@ -69,7 +74,7 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
         const owner = this;
         const native = owner.offline?.createBufferSource();
         return { connect() {}, disconnect() {}, playbackRate: { value: 1 },
-          start(at) {
+          start(at, offset = 0) {
             stats.sources++; stats.outputs.push(this); stats.lastSyntheticSource = this.buffer.fixture;
             if (native) {
               native.buffer = this.buffer;
@@ -77,7 +82,8 @@ export async function installSyntheticAcousticCapture(context, { simulateLateBat
               native.connect(owner.offline.destination);
               const when = at ?? owner.currentTime;
               stats.clockStarts.push(when);
-              native.start(when);
+              stats.clockOffsets.push(offset);
+              native.start(when, offset);
             }
           },
           stop() { stats.stoppedSources++; if (native) native.stop(owner.currentTime); } };

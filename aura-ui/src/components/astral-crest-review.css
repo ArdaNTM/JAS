@@ -1,11 +1,11 @@
 .crest-design-review { display:grid; gap:7px; min-width:0; }
 .crest-design-review h3,.crest-design-review p { margin:0 4px; }
-.crest-design-review h3 { font:600 14px/1.35 "Segoe UI",sans-serif; color:#e7f8ff; }
-.crest-design-review p { font:11px/1.45 "Segoe UI",sans-serif; color:#bcd3de; }
+.crest-design-review h3 { font:600 .875rem/1.35 "Segoe UI",sans-serif; color:#e7f8ff; }
+.crest-design-review p { font:.6875rem/1.45 "Segoe UI",sans-serif; color:#bcd3de; }
 .crest-review-controls { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); align-items:end; gap:6px; }
-.crest-review-controls label { display:grid; gap:4px; min-width:0; font:600 11px/1.4 "Segoe UI",sans-serif; }
-.crest-review-controls select { width:100%; min-height:44px; background:#0b2836; border:1px solid #536a7b; color:#e7f8ff; border-radius:7px; font:600 11px/1.3 "Segoe UI",sans-serif; }
-.crest-review-controls select:focus-visible { outline:2px solid #e5fcff; outline-offset:1px; }
+.crest-workshop-sample { display:grid; gap:4px; min-width:0; font:600 .6875rem/1.4 "Segoe UI",sans-serif; }
+.crest-workshop-sample select { width:100%; min-height:44px; background:#0b2836; border:1px solid #536a7b; color:#e7f8ff; border-radius:7px; font:600 .6875rem/1.3 "Segoe UI",sans-serif; }
+.crest-workshop-sample select:focus-visible { outline:2px solid #e5fcff; outline-offset:1px; }
 .crest-review-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
 .crest-review-pair figure { display:grid; align-content:start; min-width:0; margin:0; padding:6px; border:1px solid var(--crest-label-edge,#536a7b); border-radius:9px; background:var(--crest-label-back,#05121c); color:#e7f8ff; }
 .crest-review-pair figure[data-review=draft] { border-color:#a1e5ef; }
@@ -14,16 +14,17 @@
 .crest-review-pair[data-compact=true] .crest-review-plate { min-height:64px; }
 .crest-review-pair[data-compact=true] .sovereign-emblem { width:min(100%,52px); }
 .crest-review-pair figcaption { display:grid; gap:4px; border-top:1px solid #456677; padding-top:5px; }
-.astral-nucleus .crest-review-pair figcaption span { font:500 11px/1.38 "Segoe UI",sans-serif; letter-spacing:normal; color:#bcd3de; }
+.astral-nucleus .crest-review-pair figcaption span { font:500 .6875rem/1.38 "Segoe UI",sans-serif; letter-spacing:normal; color:#bcd3de; }
 .astral-nucleus .crest-review-pair .crest-review-status { min-height:31px; display:flex; align-items:center; gap:4px; color:var(--crest-accent,#94dbe6); }
 .crest-review-status svg { width:13px; height:13px; }
-.crest-review-pair [data-presence=idle] { --crest-accent:#94dbe6; }
-.crest-review-pair [data-presence=wake] { --crest-accent:#a1aec4; }
-.crest-review-pair [data-presence=listening] { --crest-accent:#94f4f2; }
-.crest-review-pair :is([data-presence=processing],[data-presence=responding]) { --crest-accent:#ffd29b; }
-.crest-review-pair [data-presence=speaking] { --crest-accent:#b9ffcf; }
-.crest-review-pair [data-presence=awaiting_approval] { --crest-accent:#ffcc7c; }
-.crest-review-pair :is([data-presence=offline],[data-presence=error]) { --crest-accent:#bdadad; }
+:is(.crest-review-pair > figure,.crest-preview-plate)[data-presence=idle] { --crest-accent:#94dbe6; }
+:is(.crest-review-pair > figure,.crest-preview-plate)[data-presence=wake] { --crest-accent:#a1aec4; }
+:is(.crest-review-pair > figure,.crest-preview-plate)[data-presence=listening] { --crest-accent:#94f4f2; }
+:is(.crest-review-pair > figure,.crest-preview-plate):is([data-presence=processing],[data-presence=responding]) { --crest-accent:#ffd29b; }
+:is(.crest-review-pair > figure,.crest-preview-plate)[data-presence=speaking] { --crest-accent:#b9ffcf; }
+:is(.crest-review-pair > figure,.crest-preview-plate)[data-presence=awaiting_approval] { --crest-accent:#ffcc7c; }
+:is(.crest-review-pair > figure,.crest-preview-plate)[data-presence=offline] { --crest-accent:#b9c5d2; }
+:is(.crest-review-pair > figure,.crest-preview-plate)[data-presence=error] { --crest-accent:#ffb2ac; }
 /* Only the explicitly playing workshop may light its existing metal facet.
    Other sample detail and all comparison cards remain static. */
 .astral-core svg[data-crest-sample] :not(.crest-sheen,.crest-aperture-line) { animation:none !important; }
@@ -41,7 +42,7 @@
 [data-appearance=clear] .crest-horizon-segment { stroke:#d9faff; }
 @media (forced-colors:active) {
   .crest-design-review :is(h3,p),.astral-nucleus .crest-review-pair :is(figcaption span,.crest-review-status) { color:CanvasText; }
-  .crest-review-pair figure,.crest-review-controls select { color:CanvasText; background:Canvas; border-color:CanvasText; }
+  .crest-review-pair figure,.crest-workshop-sample select { color:CanvasText; background:Canvas; border-color:CanvasText; }
   .crest-review-pair figure[data-review=draft] { border-color:Highlight; }
   .crest-review-plate { background:Canvas; }
   .crest-horizon-well { fill:Canvas; }
@@ -87,8 +88,8 @@
 }
 /* Native selects size to their longest option unless their grid track and
    box both explicitly allow shrink. This matters at 3× magnification. */
-.crest-review-controls label { grid-template-columns:minmax(0,1fr); }
-.crest-review-controls select { box-sizing:border-box; inline-size:100%; max-inline-size:100%; min-inline-size:0; }
+.crest-workshop-sample { grid-template-columns:minmax(0,1fr); }
+.crest-workshop-sample select { box-sizing:border-box; inline-size:100%; max-inline-size:100%; min-inline-size:0; }
 @container crest-review (max-width: 210px) {
   #root .astral-dashboard .crest-review-controls .astral-pill { min-width:0; white-space:normal; overflow-wrap:anywhere; }
 }
@@ -96,8 +97,15 @@
    and footer at magnification; a long Turkish label cannot inflate the grid. */
 .crest-appearance { container:crest-workspace / inline-size; grid-template-columns:minmax(0,1fr); min-inline-size:0; }
 @container crest-workspace (max-width: 215px) {
-  .crest-appearance-sections { grid-template-columns:repeat(auto-fit,minmax(min(62px,100%),1fr)); }
   #root .astral-dashboard .crest-appearance :is(.crest-appearance-heading,.crest-profile-actions,.crest-appearance-sections) .astral-pill {
     max-inline-size:100%; min-inline-size:0; white-space:normal; overflow-wrap:anywhere;
   }
+}
+
+@container crest-review (max-width: 13rem) {
+  .crest-review-pair,.crest-review-pair figure,.crest-review-controls { grid-template-columns:minmax(0,1fr); }
+  .crest-review-pair figcaption { border-inline-start:0; border-top:1px solid #456677; padding:5px 0 0; }
+}
+@media (forced-colors:active) {
+  .crest-review-pair figcaption { border-color:CanvasText; }
 }

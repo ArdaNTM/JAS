@@ -6,14 +6,12 @@ import AstralCrestReview, { INITIAL_CREST_COMPARISON, type CrestComparison } fro
 import { DEFAULT_CREST_SHAPE, type CrestShape } from "./astralCrestDesign";
 import { astralMotionOptions, DEFAULT_ASTRAL_MOTION, resolveAstralMotion, type AstralMotionId } from "./astralMotion";
 import SovereignEmblem from "./SovereignEmblem";
-import AstralSignalMark from "./AstralSignalMark";
-import { astralSignals } from "./astralSignals";
+import AstralContrastDial from "./AstralContrastDial";
+import AstralWorkshopSample from "./AstralWorkshopSample";
 import {
   astralAppearanceName, astralAppearances, DEFAULT_ASTRAL_APPEARANCE, type AstralAppearanceId,
 } from "./astralAppearance";
 import "./astral-appearance.css";
-
-const demoModes = ["wake", "listening", "speaking", "offline"] as const;
 
 export default function AstralAppearancePanel({ selected, shape, motion, systemReduced, sessionFixed, onApply, onBack, backRef }: {
   selected: AstralAppearanceId;
@@ -66,18 +64,14 @@ export default function AstralAppearancePanel({ selected, shape, motion, systemR
       ))}
     </fieldset>
     <figure data-appearance={preview} className="crest-preview">
-      <div className="crest-preview-plate" data-presence="idle">
-        <SovereignEmblem shape={shapePreview} sample="idle" />
+      <div className="crest-preview-plate" data-presence={comparison.sample}>
+        <AstralContrastDial shape={shapePreview} mode={comparison.sample} study={preview} />
+        <SovereignEmblem shape={shapePreview} sample={comparison.sample} />
       </div>
       <figcaption className="crest-preview-description">
         <strong>Önizleme: {astralAppearanceName(preview)}</strong>
-        <span>Örnek işaretler, canlı mikrofon durumu değil.</span>
-        <ul className="crest-preview-signals" aria-label="Örnek amblem işaretleri">
-          {demoModes.map(mode => <li key={mode} data-presence={mode} className="crest-preview-signal">
-            <AstralSignalMark mode={mode} />
-            <span>{astralSignals[mode].label}</span>
-          </li>)}
-        </ul>
+        <span>Amblem ve halkalar birlikte gösterilir. Örnek durum AURA’yı veya mikrofonu değiştirmez.</span>
+        <AstralWorkshopSample value={comparison.sample} onChange={sample=>setComparison(previous=>({...previous,sample}))} />
       </figcaption>
     </figure>
     </> : section === "shape" ? <AstralCrestReview applied={{shape,appearance:selected}} draft={{shape:shapePreview,appearance:preview}} onShape={setShapePreview} comparison={comparison} onComparison={setComparison} /> : <>
