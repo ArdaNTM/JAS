@@ -80,13 +80,25 @@ def ring_radii(points):
     return radii
 
 
-def add_face_craft(obj, rig, height, face_origin, skin):
+def add_face_craft(obj, rig, height, face_origin, skin, *, skin_work=None):
+    if skin_work is not None and (len(skin_work[1])!=len(obj.data.vertices)
+                                  or len(skin_work[2])!=len(obj.data.vertices)):
+        raise ValueError("Yanak tonu, yüz ve özgün ifade çapaları birlikte olmalı.")
+    reference=skin_work[2] if skin_work is not None else tuple(tuple(v.co) for v in obj.data.vertices)
     paint=obj.data.color_attributes.new(name=LAYER,type="FLOAT_COLOR",domain="POINT")
     obj.data.color_attributes.active_color=paint
     source=skin.diffuse_color
     for v in obj.data.vertices:
-        x,y,z=v.co
-        paint.data[v.index].color=color_at(x/height,y/height,z/height-face_origin,source)
+        x,y,z=reference[v.index]
+        tint=color_at(x/height,y/height,z/height-face_origin,source)
+        if skin_work is not None:
+            profile,forms,_=skin_work
+            form=forms[v.index]
+            if form.affects():tint=profile.shade(tint,form)
+        paint.data[v.index].color=tint
+    if skin_work is not None:
+        from character_lower_face_craft import PROFILE as LOWER_FACE, TAG as LOWER_TAG
+        obj[LOWER_TAG]=LOWER_FACE
     # Copy the authored scalar settings to a material unique to this edited face.
     material=skin.copy()
     material.name="Yüz · elle düzenlenebilir ten tonu"
@@ -99,7 +111,7 @@ def add_face_craft(obj, rig, height, face_origin, skin):
     vertex.layer_name=LAYER
     vertex.label="Yanak / göz çevresi / alın"
     material.node_tree.links.new(vertex.outputs["Color"],shader.inputs["Base Color"])
-    points=[(v.co.x/height,v.co.y/height,v.co.z/height-face_origin) for v in obj.data.vertices]
+    points=[(x/height,y/height,z/height-face_origin) for x,y,z in reference]
     widths=ring_radii(points)
     for target in TARGETS:
         key=obj.shape_key_add(name=target,from_mix=False)

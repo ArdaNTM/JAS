@@ -135,10 +135,21 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
             row.append(metre(x, y, z))
         rows.append(row)
     points, faces = loft(rows)
+    face_anchors=points
+    skin_work=None
+    if face_craft:
+        from character_lower_face_craft import sculpt
+        # The established face rows remain the exact fitting reference for
+        # the authored mouth, lids and independent ears. These shallow bands
+        # stay outside their physical regions on the editable skin itself.
+        points,profile_data,form_samples=sculpt(points,height,z0,traits)
+        # Blender stores mesh coordinates as float32. Match the exact
+        # historical pigment/expression inputs outside the local edit.
+        skin_work=(profile_data,form_samples,tuple(tuple(Vector(p)) for p in face_anchors))
     face = make_mesh("Yüz · çene, yanak ve burun", points, faces, collection, rig, skin, part="face")
     face.shape_key_add(name="Temel")
     smile = face.shape_key_add(name="Gülümseme")
-    for idx, (x, y, z) in enumerate(points):
+    for idx, (x, y, z) in enumerate(face_anchors):
         u, v, w = x/height, y/height, z/height-z0
         if v < -.029 and abs(u) < .045 and abs(w+.032) < .029:
             influence = gauss(abs(u)-.022, .012) * gauss(w+.032, .014)
@@ -147,7 +158,7 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
 
     if face_craft:
         from story_character_face_craft import add_face_craft
-        add_face_craft(face,rig,height,z0,skin)
+        add_face_craft(face,rig,height,z0,skin,skin_work=skin_work)
         face[NOSE_FIELD]=NOSE_PROFILE
 
     # Hair starts with a swept forehead/back hairline, then closed upper loft rings.
