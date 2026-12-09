@@ -231,3 +231,69 @@ test("authored six-step chain can traverse different rooms without revisiting an
   assert.deepEqual(review.edges.slice(1).map(edge=>edge.stagingDistance),[250,250,250,250,250]);
   assert.ok((await api.makeRouteReceipt(review)).byteView.byteLength<=8192);
 });
+
+const observationRoute=editedRoute(1,"exit",{x:"171",depth:"191"});
+const row=(name,style,x,resident="")=>({name,style,x,depth:"145",resident,clue:name+" için iki ölçümü incele."});
+const scopedObservations={
+  "1:avlu":[row("Defter","defter","-75"),row("İlk mercek","mercek","75")],
+  "2:avlu":[row("Örnek taşlar","numune","-75","berk"),row("Orta defter","defter","0"),row("Optik çizgi","mercek","75")],
+  "3:avlu":[row("Son numune","numune","0")],
+};
+const changeObs=(group,index,patch)=>Object.fromEntries(Object.entries(scopedObservations).map(([key,value])=>
+  [key,key===group?value.map((item,slot)=>slot===index?{...item,...patch}:item):value]));
+
+test("V4 independently approves exact room-specific ranked observations without altering old route formats",async t=>{
+  const api=await boot(t);
+  const review=api.inspectProjectObservations(routeProject,approved,observationRoute,scopedObservations,true);
+  const earlier=api.inspectProjectRoute(routeProject,approved,observationRoute);
+  assert.deepEqual(review.plan.baglantilar,earlier.plan.baglantilar);
+  assert.deepEqual(review.plan.oyuncu,earlier.plan.oyuncu);
+  assert.deepEqual(Object.keys(review.plan),["surum","calisma_sha256","oyuncu","baglantilar","ipuclari"]);
+  assert.equal(earlier.plan.surum,2);
+  assert.equal(review.plan.surum,4);
+  assert.deepEqual(review.rooms.map(room=>room.key),["1:avlu","2:avlu","3:avlu"]);
+  assert.deepEqual(review.plan.ipuclari.map(g=>g.gozlemler.length),[2,3,1]);
+  assert.deepEqual(review.plan.ipuclari[1].gozlemler[0],{
+    ad:"Örnek taşlar",metin:"Örnek taşlar için iki ölçümü incele.",
+    x_cm:-75,derinlik_cm:145,karakter:"berk",tur:"numune",
+  });
+  assert.equal(review.plan.ipuclari[0].gozlemler[0].karakter,null);
+  const sealed=await api.makeObservationReceipt(review);
+  assert.equal(new TextDecoder().decode(sealed.byteView),JSON.stringify(review.plan)+"\n");
+  assert.equal(sealed.sha256,createHash("sha256").update(sealed.byteView).digest("hex"));
+  const reordered={...scopedObservations,"1:avlu":[...scopedObservations["1:avlu"]].reverse()};
+  assert.notEqual((await api.makeObservationReceipt(api.inspectProjectObservations(
+    routeProject,approved,observationRoute,reordered,true))).sha256,sealed.sha256);
+});
+
+test("V4 refuses wrong approval, references, protected shape or placement, and excessive payload",async t=>{
+  const api=await boot(t);
+  const inspect=(groups=scopedObservations,consent=true)=>api.inspectProjectObservations(
+    routeProject,approved,observationRoute,groups,consent);
+  assert.throws(()=>inspect(scopedObservations,false),/açıkça onayla/);
+  assert.throws(()=>inspect({...scopedObservations,"3:avlu":[]}),/tek|1–3/);
+  assert.throws(()=>inspect(changeObs("1:avlu",0,{resident:"ipek"})),/başka gerçek/);
+  assert.throws(()=>inspect(changeObs("2:avlu",0,{resident:"su"})),/bu dilimdeki/);
+  assert.throws(()=>inspect(changeObs("2:avlu",1,{style:"__proto__"})),/nesne türü/);
+  assert.throws(()=>inspect(changeObs("2:avlu",1,{clue:"a\u202Eb"})),/görünür/);
+  assert.throws(()=>inspect(changeObs("2:avlu",1,{clue:"ş".repeat(221)})),/1–220/);
+  assert.throws(()=>inspect(changeObs("2:avlu",0,{x:"-86",depth:"188"})),/80 cm/);
+  assert.doesNotThrow(()=>inspect(changeObs("2:avlu",0,{x:"-85",depth:"188"})));
+  assert.throws(()=>inspect(changeObs("2:avlu",1,{x:"-6"})),/70 cm/);
+  assert.doesNotThrow(()=>inspect(changeObs("2:avlu",1,{x:"-5"})));
+  assert.throws(()=>inspect(changeObs("2:avlu",0,{depth:"211"})),/tam santimetre/);
+  const valid=inspect();
+  await assert.rejects(api.makeObservationReceipt({...valid,plan:{...valid.plan,padding:"a".repeat(24576)}}),/24 KiB/);
+});
+
+test("V4 drafts never move to a similarly named room while unrelated verified slice work survives",async t=>{
+  const api=await boot(t);
+  const split=api.editRouteEdge(observationRoute,0,{side:"exit",field:"room",value:"depo"});
+  assert.equal(api.observationRooms(routeProject,split)[0].key,"1:depo");
+  const kept=api.pruneObservations(scopedObservations,routeProject,split);
+  assert.deepEqual(Object.keys(kept),["2:avlu","3:avlu"]);
+  assert.equal(kept["1:depo"],undefined);
+  const broken=api.editRouteEdge(observationRoute,1,{side:"exit",field:"room",value:"teras"});
+  assert.deepEqual(api.observationRooms(routeProject,broken),[]);
+  assert.deepEqual(api.pruneObservations(scopedObservations,routeProject,broken),scopedObservations);
+});

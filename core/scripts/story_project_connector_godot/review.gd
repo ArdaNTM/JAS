@@ -15,6 +15,9 @@ var data:Dictionary={}
 var rooms:Array[PackedScene]=[]
 var route:Array=[]
 var story_clues:Array=[]
+var story_tracks:Array=[]
+var story_props:Array[Node3D]=[]
+var observed_count:=0
 var story_marker:Node3D
 var story_collected:=false
 var story_label:Label
@@ -102,13 +105,14 @@ func _ready() -> void:
         return
     start_button.disabled=false
     note.text="Aynı oyuncuyla %d ayrı mekânı incele. Her geçiş yalnız sıradaki onaylı eşikte açılır." % rooms.size()
-    if not story_clues.is_empty():
-        note.text+=" Önce mor işaretlerdeki ipuçlarını bul."
+    if story_enabled():
+        note.text+=(" Önce her mekândaki nesneleri sırayla incele." if not story_tracks.is_empty()
+            else " Önce mor işaretlerdeki ipuçlarını bul.")
         story_label=Label.new()
         story_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
         stack.add_child(story_label)
         story_label.hide()
-    if int(data["surum"]) in [2,3]:
+    if int(data["surum"]) in [2,3,4]:
         checkpoint_scope=route_checkpoint_scope(data["calisma_sha256"],expected_sha)
         if not checkpoint_scope.is_empty():
             setup_checkpoint(stack)
@@ -283,15 +287,15 @@ func blocked() -> void:
 func read_approved() -> bool:
     var metadata:=FileAccess.open("res://gecit-inceleme.json",FileAccess.READ)
     var approval:=FileAccess.open("res://gecit-onayli.json",FileAccess.READ)
-    if metadata==null or approval==null or metadata.get_length()>96000 or approval.get_length()>12288:
+    if metadata==null or approval==null or metadata.get_length()>96000 or approval.get_length()>24576:
         return false
     var parsed:Variant=JSON.parse_string(metadata.get_as_text())
     var receipt:Variant=JSON.parse_string(approval.get_as_text())
     if not parsed is Dictionary or not receipt is Dictionary:
         return false
     var version:int=int(receipt.get("surum",0))
-    if (version not in [1,2,3] or parsed.get("surum")!=version
-        or approval.get_length()>[0,4096,8192,12288][version]
+    if (version not in [1,2,3,4] or parsed.get("surum")!=version
+        or approval.get_length()>[0,4096,8192,12288,24576][version]
         or parsed.get("profil")!=("ayri-paket-gecidi-%d" % version)):
         return false
     expected_sha=parsed.get("baglanti_sha256","")
@@ -342,6 +346,8 @@ func read_approved() -> bool:
     if rooms.size()!=reviewed.size()+1:return false
     if version==3:
         if not check_story_clues(parsed,receipt,reviewed,files,inspected):return false
+    elif version==4:
+        if not check_story_tracks(parsed,receipt,reviewed,files,inspected):return false
     elif parsed.has("ipuclari") or receipt.has("ipuclari"):
         return false
     data=parsed
@@ -356,38 +362,82 @@ func check_story_clues(parsed: Dictionary,receipt: Dictionary,edges: Array,files
     var player_id:Variant=receipt.get("oyuncu",{}).get("kimlik")
     for i in derived.size():
         if not derived[i] is Dictionary or not originals[i] is Dictionary:return false
+        if not check_story_station(derived[i],originals[i],i,edges,files,inspected,player_id,false):
+            return false
+    story_clues=derived
+    return true
+
+func check_story_tracks(parsed: Dictionary,receipt: Dictionary,edges: Array,files: Dictionary,inspected: Dictionary) -> bool:
+    var derived:Variant=parsed.get("ipuclari")
+    var originals:Variant=receipt.get("ipuclari")
+    if (not derived is Array or not originals is Array or derived.size()!=originals.size()
+        or derived.size()!=rooms.size()):return false
+    var player_id:Variant=receipt.get("oyuncu",{}).get("kimlik")
+    for i in derived.size():
+        if not derived[i] is Dictionary or not originals[i] is Dictionary:return false
         var item:Dictionary=derived[i]
         var raw:Dictionary=originals[i]
-        if (raw.size()!=7 or not raw.has_all(["paket","mekan","ad","metin","x_cm","derinlik_cm","karakter"])
-            or item.size()!=9 or not item.has_all(["paket","mekan","ad","metin","x_cm","derinlik_cm","karakter","sahne","origin"])
-            or not raw.get("metin") is String or not item.get("metin") is String
-            or not item.get("metin")==raw["metin"].strip_edges() or item["metin"].is_empty()
-            or item["metin"].length()>220 or item.get("karakter")!=raw["karakter"]):return false
-        var part:Dictionary=edges[0]["cikis"] if i==0 else edges[i-1]["varis"]
-        # Reuse the exact approved painted floor check; only extend the
-        # derived clue locally with the same room identifier expected there.
-        var coordinates:=item.duplicate()
-        coordinates["scene"]=item.get("sahne","")
-        if (coordinates["scene"]!=part["scene"] or not check_endpoint(coordinates,raw,files,inspected)
-            or (i>0 and point(item).distance_to(point(edges[i-1]["varis"]))<.7999)
-            or (i<edges.size() and point(item).distance_to(point(edges[i]["cikis"]))<.7999)):
+        if (raw.size()!=3 or not raw.has_all(["paket","mekan","gozlemler"])
+            or item.size()!=4 or not item.has_all(["paket","mekan","sahne","gozlemler"])):return false
+        var room_row:Dictionary=edges[0]["cikis"] if i==0 else edges[i-1]["varis"]
+        if (raw["paket"]!=room_row["paket"] or raw["mekan"]!=room_row["mekan"]
+            or item["paket"]!=raw["paket"] or item["mekan"]!=raw["mekan"] or item["sahne"]!=room_row["scene"]):
             return false
-        var resident:Variant=item.get("karakter")
-        if resident!=null and (not resident is String or resident==player_id
-            or not part.get("cast",[]).has(resident)):return false
-        if resident!=null:
-            var sample:=rooms[i].instantiate() as Node3D
-            if sample==null:return false
-            var matches:=0
-            for node in all_nodes(sample):
-                if node is Node3D and node.get_meta("aura_spawned_character","")==resident:
-                    if node.scene_file_path!="res://karakterler/"+resident+".tscn":
-                        sample.free()
-                        return false
-                    matches+=1
-            sample.free()
-            if matches!=1:return false
-    story_clues=derived
+        var stations:Variant=item["gozlemler"]
+        var chosen:Variant=raw["gozlemler"]
+        if (not stations is Array or not chosen is Array or stations.size()!=chosen.size()
+            or stations.size()<1 or stations.size()>3):return false
+        var identified:Array[Vector3]=[]
+        for j in stations.size():
+            if not stations[j] is Dictionary or not chosen[j] is Dictionary or chosen[j].size()!=6:
+                return false
+            if chosen[j].has("paket") or chosen[j].has("mekan"):return false
+            var authored:Dictionary=chosen[j].duplicate()
+            authored["paket"]=raw["paket"]
+            authored["mekan"]=raw["mekan"]
+            if not check_story_station(stations[j],authored,i,edges,files,inspected,player_id,true):
+                return false
+            var where:=point(stations[j])
+            for index in identified:
+                if where.distance_to(index)<.6999:return false
+            identified.append(where)
+    story_tracks=derived
+    return true
+
+func check_story_station(item: Dictionary,raw: Dictionary,index: int,edges: Array,files: Dictionary,
+                         inspected: Dictionary,player_id: Variant,prop: bool) -> bool:
+    var extra:=1 if prop else 0
+    if (raw.size()!=7+extra or not raw.has_all(["paket","mekan","ad","metin","x_cm","derinlik_cm","karakter"])
+        or item.size()!=9+extra or not item.has_all(["paket","mekan","ad","metin","x_cm","derinlik_cm","karakter","sahne","origin"])
+        or not raw.get("metin") is String or not item.get("metin") is String
+        or not item.get("metin")==raw["metin"].strip_edges() or item["metin"].is_empty()
+        or item["metin"].length()>220 or item.get("karakter")!=raw["karakter"]):return false
+    if prop and (raw.get("tur") not in ["defter","mercek","numune"] or item.get("tur")!=raw["tur"]):
+        return false
+    var part:Dictionary=edges[0]["cikis"] if index==0 else edges[index-1]["varis"]
+    # Reuse the exact approved painted floor check; only extend the derived
+    # station locally with the same room identifier expected there.
+    var coordinates:=item.duplicate()
+    coordinates["scene"]=item.get("sahne","")
+    if (coordinates["scene"]!=part["scene"] or not check_endpoint(coordinates,raw,files,inspected)
+        or (index>0 and point(item).distance_to(point(edges[index-1]["varis"]))<.7999)
+        or (index<edges.size() and point(item).distance_to(point(edges[index]["cikis"]))<.7999)):
+        return false
+    var resident:Variant=item.get("karakter")
+    if resident!=null and (not resident is String or resident==player_id
+        or not part.get("cast",[]).has(resident)):return false
+    if resident!=null:
+        var sample:=rooms[index].instantiate() as Node3D
+        if sample==null:return false
+        var matches:=0
+        for node in all_nodes(sample):
+            if node is Node3D and node.get_meta("aura_spawned_character","")==resident:
+                if node.scene_file_path!="res://karakterler/"+resident+".tscn":
+                    sample.free()
+                    return false
+                matches+=1
+        sample.free()
+        if matches!=1:return false
     return true
 
 func check_endpoint(row: Dictionary,raw: Dictionary,files: Dictionary,inspected: Dictionary) -> bool:
@@ -518,10 +568,12 @@ func mount_stage(index: int) -> bool:
     return true
 
 func clear_play() -> void:
-    for old in [actor,room,gate,arrival_gate,story_marker]:
+    wipe_story_props()
+    for old in [actor,room,gate,arrival_gate]:
         if is_instance_valid(old):old.free()
     actor=null;room=null;gate=null;arrival_gate=null;player=null;skeleton=null;story_marker=null
     story_collected=false
+    observed_count=0
     if is_instance_valid(story_label):story_label.hide()
     held.clear()
     stage=-1
@@ -557,13 +609,35 @@ func place_gate(row: Dictionary,tone: Color) -> Node3D:
     marker.add_child(title)
     return marker
 
+func story_enabled() -> bool:
+    return not story_clues.is_empty() or not story_tracks.is_empty()
+
+func room_observations(index: int) -> Array:
+    if index<0 or index>=rooms.size():return []
+    if not story_tracks.is_empty():return story_tracks[index]["gozlemler"]
+    return [story_clues[index]] if not story_clues.is_empty() else []
+
 func needs_story_clue() -> bool:
-    return not story_clues.is_empty() and stage>=0 and stage<story_clues.size() and not story_collected
+    return story_enabled() and stage>=0 and stage<rooms.size() and not story_collected
+
+func wipe_story_props() -> void:
+    for prop in story_props:
+        if is_instance_valid(prop):prop.free()
+    story_props.clear()
+    if is_instance_valid(story_marker):story_marker.free()
+    story_marker=null
 
 func mount_story_clue() -> void:
-    if story_clues.is_empty():return
-    if is_instance_valid(story_marker):story_marker.free()
+    if not story_enabled():return
+    wipe_story_props()
     story_collected=false
+    observed_count=0
+    story_label.hide()
+    if not story_tracks.is_empty():
+        for station in room_observations(stage):
+            story_props.append(make_observation(station))
+        update_observations()
+        return
     var clue:Dictionary=story_clues[stage]
     story_marker=Node3D.new()
     story_marker.name="OnayliYerelIpucu"
@@ -591,6 +665,89 @@ func mount_story_clue() -> void:
     story_marker.add_child(title)
     story_label.hide()
 
+func mount_observation_mesh(parent: Node3D,mesh: PrimitiveMesh,at: Vector3,palette: Color) -> MeshInstance3D:
+    var material:=StandardMaterial3D.new()
+    material.albedo_color=palette
+    material.roughness=.70
+    var component:=MeshInstance3D.new()
+    component.mesh=mesh
+    component.material_override=material
+    parent.add_child(component)
+    component.position=at
+    return component
+
+func observation_box(parent: Node3D,at: Vector3,size: Vector3,palette: Color) -> void:
+    var mesh:=BoxMesh.new()
+    mesh.size=size
+    mount_observation_mesh(parent,mesh,at,palette)
+
+func make_observation(station: Dictionary) -> Node3D:
+    var prop:=Node3D.new()
+    prop.name="OnayliGozlemNesnesi"
+    prop.set_meta("aura_observation_shape",station["tur"])
+    add_child(prop)
+    prop.global_position=point(station)
+    var wood:=Color("#4b6873")
+    var ivory:=Color("#e4d7af")
+    observation_box(prop,Vector3(0,.026,0),Vector3(.34,.05,.27),wood)
+    observation_box(prop,Vector3(0,.19,0),Vector3(.10,.30,.11),Color("#274550"))
+    observation_box(prop,Vector3(0,.36,0),Vector3(.29,.048,.22),wood)
+    match station["tur"]:
+        "defter":
+            observation_box(prop,Vector3(0,.405,0),Vector3(.23,.045,.155),Color("#426b91"))
+            observation_box(prop,Vector3(.023,.428,.003),Vector3(.17,.010,.125),ivory)
+            observation_box(prop,Vector3(-.081,.429,0),Vector3(.026,.013,.142),Color("#2b4a65"))
+        "mercek":
+            var rim:=TorusMesh.new()
+            rim.inner_radius=.060
+            rim.outer_radius=.085
+            var ring:=mount_observation_mesh(prop,rim,Vector3(0,.49,0),Color("#c59257"))
+            ring.rotation.x=PI*.5
+            var disc:=CylinderMesh.new()
+            disc.top_radius=.058
+            disc.bottom_radius=.058
+            disc.height=.012
+            var lens:=mount_observation_mesh(prop,disc,Vector3(0,.486,0),Color("#81c5ba"))
+            lens.rotation.x=PI*.5
+            observation_box(prop,Vector3(0,.414,0),Vector3(.038,.085,.044),Color("#9a6947"))
+        "numune":
+            for i in 3:
+                var sample:=SphereMesh.new()
+                sample.radius=.029+i*.009
+                sample.height=.059+i*.013
+                var color:=Color("#a98755") if i==0 else (Color("#699b81") if i==1 else Color("#7299ba"))
+                var chip:=mount_observation_mesh(prop,sample,Vector3(-.071+.073*i,.419,0),color)
+                chip.scale=Vector3(1.,.72,1.04)
+    var title:=Label3D.new()
+    title.name="GozlemDurumu"
+    title.font_size=29
+    title.pixel_size=.0027
+    title.outline_size=8
+    title.position=Vector3(0,.67,0)
+    title.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+    prop.add_child(title)
+    return prop
+
+func update_observations() -> void:
+    story_marker=null
+    var list:=room_observations(stage)
+    for i in story_props.size():
+        var prop:=story_props[i]
+        var label:=prop.get_node("GozlemDurumu") as Label3D
+        if i<observed_count:
+            label.text="%d · İncelendi" % [i+1]
+            label.modulate=Color("#b7c4c6")
+            prop.set_meta("aura_observation_state","read")
+        elif i==observed_count:
+            story_marker=prop
+            label.text="%d · %s" % [i+1,list[i]["ad"]]
+            label.modulate=Color("#c6b8ff")
+            prop.set_meta("aura_observation_state","current")
+        else:
+            label.text="%d · Sırada" % [i+1]
+            label.modulate=Color("#929fa7")
+            prop.set_meta("aura_observation_state","locked")
+
 func near_story_clue() -> bool:
     if not needs_story_clue() or not is_instance_valid(story_marker) or not is_instance_valid(actor):return false
     var delta:=actor.global_position-story_marker.global_position
@@ -598,9 +755,14 @@ func near_story_clue() -> bool:
 
 func collect_story_clue() -> void:
     if not near_story_clue():return
-    story_collected=true
-    story_marker.visible=false
-    var clue:Dictionary=story_clues[stage]
+    var observations:=room_observations(stage)
+    var clue:Dictionary=observations[observed_count]
+    observed_count+=1
+    story_collected=observed_count==observations.size()
+    if story_tracks.is_empty():
+        story_marker.visible=false
+    else:
+        update_observations()
     var credited:Variant=clue["karakter"]
     var tag:="Yerel ipucu"
     if credited!=null:
@@ -631,11 +793,16 @@ func play(clip: String) -> void:
 func refresh() -> void:
     if needs_story_clue():
         action.visible=true
-        action.text="E · Yerel ipucunu incele"
+        action.text="E · Yerel ipucunu incele" if story_tracks.is_empty() else "E · Sıradaki nesneyi incele"
         action.disabled=not near_story_clue()
-        var clue:Dictionary=story_clues[stage]
-        note.text="Mekân %d/%d · %s — eşiği açmak için mor işarete yaklaş." % [stage+1,rooms.size(),clue["ad"]]
-        if stage==route.size():note.text="Son mekân · %s — rotayı tamamlamak için mor işarete yaklaş." % clue["ad"]
+        var observations:=room_observations(stage)
+        var clue:Dictionary=observations[observed_count]
+        if story_tracks.is_empty():
+            note.text="Mekân %d/%d · %s — eşiği açmak için mor işarete yaklaş." % [stage+1,rooms.size(),clue["ad"]]
+            if stage==route.size():note.text="Son mekân · %s — rotayı tamamlamak için mor işarete yaklaş." % clue["ad"]
+        else:
+            note.text="Mekân %d/%d · Gözlem %d/%d — %s" % [
+                stage+1,rooms.size(),observed_count+1,observations.size(),clue["ad"]]
         if stage>0:note.text="Varış: %s · %s" % [route[stage-1]["varis"]["ad"],note.text]
         return
     action.visible=stage>=0 and stage<route.size()
@@ -650,9 +817,13 @@ func refresh() -> void:
         note.text=here
     elif stage==route.size():
         var entry:Dictionary=route[-1]["varis"]
-        note.text=("Öykü rotası tamamlandı · %d/%d ipucu. Başka açık geçit yok." % [rooms.size(),rooms.size()]
-            if not story_clues.is_empty() and story_collected else
-            "Paket %d · Varış: %s · Aynı oyuncu. Bu incelemede başka çıkış yok." % [entry["paket"],entry["ad"]])
+        if story_enabled() and story_collected:
+            var complete:=story_clues.size()
+            for group in story_tracks:complete+=group["gozlemler"].size()
+            note.text="Öykü rotası tamamlandı · %d/%d %s. Başka açık geçit yok." % [
+                complete,complete,"ipucu" if story_tracks.is_empty() else "gözlem"]
+        else:
+            note.text="Paket %d · Varış: %s · Aynı oyuncu. Bu incelemede başka çıkış yok." % [entry["paket"],entry["ad"]]
 
 func cross() -> void:
     if not near_gate():return
