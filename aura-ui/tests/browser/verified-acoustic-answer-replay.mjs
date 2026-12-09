@@ -51,6 +51,10 @@ try {
               const body = await response.json();
               assert.equal(response.status(), 200);
               assert.equal(body.session_id, clips.at(-1).session_id);
+              // Hold before returning the bad ACK until the exact SSE audio
+              // is in the real decoder. If ACK wins before decoding starts,
+              // the unresolved *fixture* hold could belong to the next turn.
+              await page.waitForFunction(() => typeof window.__voice.releaseHeldDecode === "function");
               wrongAcknowledgedSession = true;
               return route.fulfill({ response, json: { ...body, session_id: "fixture-wrong-session" } });
             }
@@ -181,12 +185,18 @@ try {
       // Deliver native Core audio but hold its real decoder; a different
       // acknowledged session cannot let this replay start or queue its tail.
       mismatchNextAck = true;
-      await page.evaluate(() => { window.__voice.holdNextDecode = true; });
+      await page.evaluate(() => {
+        window.__voice.releaseHeldDecode = null;
+        window.__voice.holdNextDecode = true;
+      });
       const beforeMismatch = await observe();
       await addressed(1.22);
       await wait(async () => wrongAcknowledgedSession, "replay didn't exercise the exact native acknowledgement");
       await page.getByText("Önceki sesli yanıt tekrar oynatılamadı.", { exact: true }).first().waitFor();
-      await page.evaluate(() => window.__voice.releaseHeldDecode?.());
+      await page.evaluate(() => {
+        window.__voice.releaseHeldDecode();
+        window.__voice.releaseHeldDecode = null;
+      });
       assert.equal(await page.evaluate(() => window.__voice.sources), 6, "wrong scoped ACK must not start native output");
       assert.deepEqual((await observe()).speech.slice(beforeMismatch.speech.length), [initial]);
       assert.equal(generated.length, 2);
