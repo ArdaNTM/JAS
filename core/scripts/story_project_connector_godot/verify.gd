@@ -55,6 +55,28 @@ func verify_ledger_pose(prop: Node3D,opened: bool,anchor: Vector3=Vector3.ZERO) 
             and pages.global_position.is_equal_approx(anchor))
     return lid.rotation.is_zero_approx() and cover.global_position.y>pages.global_position.y
 
+func light_pose(scene: Node3D) -> Dictionary:
+    var readings:Dictionary={}
+    if not is_instance_valid(scene.visit_light_rig):return readings
+    var lamps:Node=scene.visit_light_rig.get_node("AURA_Isik_Duzeni")
+    for lamp in lamps.get_children():
+        if not lamp is OmniLight3D or not lamp.visible:return {}
+        readings[lamp.name]={"position":lamp.global_position,"range":lamp.omni_range,
+            "color":lamp.light_color,"energy":lamp.light_energy,"instance":lamp.get_instance_id()}
+    return readings
+
+func verify_light_transition(scene: Node3D,first: Dictionary,elapsed: bool) -> bool:
+    var sampled:=light_pose(scene)
+    if first.size()!=sampled.size() or sampled.size()!=scene.visit_light_targets.size():return false
+    for name in first:
+        if not sampled.has(name):return false
+        var item:Dictionary=sampled[name]
+        if (item["instance"]!=first[name]["instance"] or not item["position"].is_equal_approx(first[name]["position"])
+            or not is_equal_approx(item["range"],first[name]["range"])):return false
+        var goal:Dictionary=scene.visit_light_targets[name] if elapsed else {"renk":first[name]["color"],"guc":first[name]["energy"]}
+        if not item["color"].is_equal_approx(goal["renk"]) or not is_equal_approx(item["energy"],goal["guc"]):return false
+    return true
+
 func collect_story(scene: Node3D,index: int) -> bool:
     var observations:Array=scene.room_observations(index)
     var multiple:bool=not scene.story_tracks.is_empty()
@@ -84,6 +106,10 @@ func collect_story(scene: Node3D,index: int) -> bool:
             if (scene.observed_count!=0 or scene.story_label.visible
                 or locked.get_meta("aura_observation_state")!="locked"):
                 return false
+    var light_before:=light_pose(scene)
+    if is_instance_valid(scene.visit_light_rig):
+        if light_before.is_empty() or scene.visit_light_changed or not verify_light_transition(scene,light_before,false):
+            return false
     for j in observations.size():
         var marker:Node3D=scene.story_marker
         var exact:Dictionary=observations[j]
@@ -106,6 +132,13 @@ func collect_story(scene: Node3D,index: int) -> bool:
             await create_timer(.30).timeout
             if not verify_ledger_pose(marker,true,anchor):return false
             print("AURA_GOZLEM_MENTESE_OK: ",exact["ad"]," · ",marker.get_meta("aura_ledger_angle"))
+        if not light_before.is_empty():
+            var should_change:bool=j+1>=scene.visit_light_trigger
+            if scene.visit_light_changed!=should_change:return false
+            if j+1==scene.visit_light_trigger:await create_timer(.68).timeout
+            if not verify_light_transition(scene,light_before,should_change):return false
+            if j+1==scene.visit_light_trigger:
+                print("AURA_MEKAN_ISIGI_DEGISTI: ",exact["ad"]," · ",light_before.size()," gerçek yerel ışık")
         if j+1<observations.size() and (scene.near_gate() or not scene.needs_story_clue()):
             return false
     return scene.story_collected

@@ -29,8 +29,12 @@ export const validLedgerRouteStamp = (input:string)=>exactSha(input.trim());
 const hashBytes=async(input:BufferSource)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",input)),
   value=>value.toString(16).padStart(2,"0")).join("");
 
-export async function inspectLedgerRoute(raw:ArrayBuffer, proof:CheckedStoryProject,
-  workspaceSha:string, approvedRouteSha:string):Promise<LedgerBasis> {
+export type ReviewedRoomObservations = Omit<LedgerBasis,"slots"> & Readonly<{
+  slots:readonly (LedgerSlot & Readonly<{kind:string}>)[];
+}>;
+
+export async function inspectReviewedRoomObservations(raw:ArrayBuffer, proof:CheckedStoryProject,
+  workspaceSha:string, approvedRouteSha:string):Promise<ReviewedRoomObservations> {
   if(raw.byteLength<1||raw.byteLength>LEDGER_ROUTE_BYTES)throw Error("Rota dosyası boş veya boyut sınırını aşıyor.");
   const claimed=approvedRouteSha.trim();
   if (!exactSha(workspaceSha)||!exactSha(claimed)) throw Error("Tam Godot teslim ve rota izleri gerekli.");
@@ -40,21 +44,27 @@ export async function inspectLedgerRoute(raw:ArrayBuffer, proof:CheckedStoryProj
   if (digest!==claimed) throw Error("Rota dosyası sakladığın kesin izle eşleşmiyor.");
   const version=decodeBoundedLocalStoryObject(snapshot,LEDGER_ROUTE_BYTES).surum;
   if (version!==4&&version!==5&&version!==6&&version!==7) {
-    throw Error("Açılır defter için sürüm 4, 5, 6 veya 7 gözlem rotası seç.");
+    throw Error("Sahne düzenlemek için sürüm 4, 5, 6 veya 7 gözlem rotası seç.");
   }
   const route=readProjectRouteDraft(snapshot,proof,workspaceSha,version);
-  const slots:LedgerSlot[]=[];
+  const slots:Array<LedgerSlot & {kind:string}>=[];
   for (const [location,observations] of Object.entries(route.observations)) {
     const [pack,room]=location.split(":");
     const number=Number(pack);
     const place=proof.batches.find(batch=>batch.number===number)?.story.locations.find(item=>item.id===room)?.label;
-    if (!place) throw Error("Defterin gözlem mekânı açık Godot tesliminde doğrulanamadı.");
+    if (!place) throw Error("Gözlem mekânı açık Godot tesliminde doğrulanamadı.");
     observations.forEach((observation,index)=>{
-      if(observation.style==="defter")slots.push({key:location+":"+(index+1),paket:number,mekan:room,
+      slots.push({kind:observation.style,key:location+":"+(index+1),paket:number,mekan:room,
         gozlem:index+1,name:observation.name,place,x:observation.x,depth:observation.depth});
     });
   }
   return {sha:digest,workspace:workspaceSha,version,slots};
+}
+
+export async function inspectLedgerRoute(raw:ArrayBuffer, proof:CheckedStoryProject,
+  workspaceSha:string, approvedRouteSha:string):Promise<LedgerBasis> {
+  const basis=await inspectReviewedRoomObservations(raw,proof,workspaceSha,approvedRouteSha);
+  return {...basis,slots:basis.slots.filter(slot=>slot.kind==="defter").map(({kind:_kind,...slot})=>slot)};
 }
 
 export async function exportLedgerDecor(basis:LedgerBasis, choices:readonly LedgerChoice[]):Promise<LedgerReceipt> {

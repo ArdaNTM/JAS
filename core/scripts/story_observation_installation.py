@@ -174,7 +174,7 @@ def validate_ledger_glb(binary:bytes)->dict:
     return job
 
 
-def run_tool(cmd:list[str],isolated:Path,timeout:int):
+def run_tool(cmd:list[str],isolated:Path,timeout:int,*,label="Yerel defter"):
     isolated.mkdir(parents=True,exist_ok=True)
     env={"PATH":str(Path(cmd[0]).parent)+":/usr/bin:/bin","HOME":str(isolated),
          "XDG_DATA_HOME":str(isolated/"data"),"XDG_CONFIG_HOME":str(isolated/"config"),
@@ -189,9 +189,9 @@ def run_tool(cmd:list[str],isolated:Path,timeout:int):
     try:
         output=subprocess.run(cmd,capture_output=True,encoding="utf-8",errors="replace",env=env,timeout=timeout)
     except subprocess.TimeoutExpired as error:
-        raise ValueError("Yerel defter işleme süresi doldu; yarım proje hazırlanmadı.") from error
+        raise ValueError(f"{label} işleme süresi doldu; yarım proje hazırlanmadı.") from error
     need(output.returncode==0 and "SCRIPT ERROR:" not in output.stderr,
-         f"Yerel defter işlenemedi: {(output.stdout+output.stderr)[-1800:]}")
+         f"{label} işlenemedi: {(output.stdout+output.stderr)[-1800:]}")
     return output.stdout
 
 def materialize_ledgers(selection:LedgerSelection,project:Path,sandbox:Path,godot:str,blender_executable:str):
