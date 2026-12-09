@@ -184,6 +184,7 @@ def files_to_hash() -> list[Path]:
         ROOT / "aura-ui" / "tests" / "acoustic-endpoint-evidence.test.mjs",
         ROOT / "aura-ui" / "tests" / "helpers" / "acoustic-endpoint-evidence-fixtures.mjs",
         ROOT / "aura-ui" / "tests" / "browser" / "acoustic-native-endpoint.mjs",
+        ROOT / "aura-ui" / "scripts" / "verify-story-portrait-roster-project.mjs",
         ROOT / "aura-ui" / "tests" / "browser" / "acoustic-capture-fixture.mjs",
         ROOT / "aura-ui" / "tests" / "browser" / "fixtures" / "live_voice_core.py",
         ROOT / "core" / "tests" / "fixtures" / "piper_fixture_gateway.py",

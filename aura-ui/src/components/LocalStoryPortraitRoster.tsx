@@ -8,6 +8,9 @@ import {PORTRAIT_PRODUCTION_OPTION_LABELS,type PortraitProductionProof,type Port
 import {ReviewedRosterPortraitProduction} from "./LocalStoryPortraitProduction";
 import LocalStoryPortraitRosterAuthoring,{type SessionRoster} from "./LocalStoryPortraitRosterAuthoring";
 
+import LocalStoryPortraitRosterProject from "./LocalStoryPortraitRosterProject";
+import type {ProjectLaunch} from "../spatial/storyPortraitRosterProject";
+
 type Verified=Awaited<ReturnType<typeof inspectRoster>>;
 type Work=Readonly<{role:RosterRole;selection:PortraitProductionSelection}>;
 const failure=(reason:unknown)=>reason instanceof Error?reason.message:"Seçilen yerel dosya incelenemedi.";
@@ -24,21 +27,33 @@ export default function LocalStoryPortraitRoster() {
 }
 
 function RosterWorkspace(){
-  const [mode,setMode]=useState<"read"|"write">("read");
+  const [mode,setMode]=useState<"read"|"write"|"project">("read");
   const [session,setSession]=useState<SessionRoster|null>(null);
   const reviewReturn=useRef<HTMLButtonElement>(null);
+  const projectReturn=useRef<HTMLButtonElement>(null);
+  const [project,setProject]=useState<ProjectLaunch|null>(null);
   function closeReview(){
     setSession(null);
     requestAnimationFrame(()=>reviewReturn.current?.focus());
   }
   return <div>
-    {!session&&<div className="aura-portrait-actions">
+    {!session&&!project&&<div className="aura-portrait-actions">
       <button className="astral-pill" type="button" aria-pressed={mode==="read"}
         onClick={()=>setMode("read")}>Var olan iş sırasını aç</button>
       <button className="astral-pill" type="button" aria-pressed={mode==="write"} ref={reviewReturn}
         onClick={()=>setMode("write")}>Yeni iş sırası hazırla</button>
+      <button className="astral-pill" type="button" aria-pressed={mode==="project"} ref={projectReturn}
+        onClick={()=>setMode("project")}>Birden çok portre paketiyle çalış</button>
     </div>}
-    {mode==="read"?<RosterEditor/>:<>
+    {mode==="read"?<RosterEditor/>:mode==="project"?<>
+      <LocalStoryPortraitRosterProject hidden={Boolean(project)} onLaunch={setProject}/>
+      {project&&<section aria-label="Ciltten açılan tek portre paketi">
+        <p><strong>{project.id}</strong> · Açık iş sırası: {project.openedCount}/{project.originalCount} rol.
+          Bu sayılar teslim veya onay durumu değildir.</p>
+        <ReviewedRosterPanel verified={project.verified} clear={()=>{setProject(null);requestAnimationFrame(()=>projectReturn.current?.focus());}}
+          clearCaption="Proje paketleri listesine dön"/>
+      </section>}
+    </>:<>
       {/* While reviewing, keep only the current authored snapshot alive
           locally; its controller owns revocation when leaving the author. */}
       <div hidden={Boolean(session)}>
