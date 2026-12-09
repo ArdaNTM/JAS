@@ -332,29 +332,37 @@ class Details:
         self.mesh("Göz ışığı."+side,iris_disc(x-.00115,y-.00199,z+.0012,*reflection),
                   self.glint,"eye-glint",side,("Göz kapama",blink))
 
-    def eyebrows(self,side,sign,x0,width):
+    def eyebrows(self,side,sign,x0,width,*,sculpt_front=None):
         apex={"oval":.0038,"köşeli":.0020,"ince":.0044}[self.tone]+.0008*self.traits[2]
         slope={"oval":.0012,"köşeli":-.0013,"ince":.0022}[self.tone]
         level={"dogal":1.,"duz":.38,"kemerli":1.38}[self.recipe["kas"]] if self.recipe else 1.
-        rows=[]
-        for fraction in (0.,.37,.68,1.):
-            row=[]
-            for i in range(19):
-                t=i/18;u=2*t-1
-                x=x0+sign*width*1.14*u
-                thick=.0037*(.27+.73*math.sin(math.pi*t)**.52)*(1.+.15*self.traits[6])
-                z=.0245+level*apex*math.sin(math.pi*t*.95)+slope*u+thick*(fraction-.5)
-                row.append((x,self.front(x,z)-.00080-.00066*math.sin(math.pi*fraction),z))
-            rows.append(row)
-        points,faces=grid_shell(rows,.0009)
-        brow=self.mesh("Kaş."+side,(points,faces),self.brow,"brow",side,("Kaş kaldır",lambda p:(p[0],p[1]-.0008,p[2]+.0048)))
+        if sculpt_front is not None and self.brow_expression:
+            from character_brow_craft import Brow, paint, raise_attached
+            profile=Brow(x0,width*1.14,sign,level*apex,slope,self.traits)
+            points,faces,fields=profile.geometry(sculpt_front)
+            brow=self.mesh("Kaş."+side,(points,faces),self.brow,"brow",side,
+                           ("Kaş kaldır",lambda p:raise_attached(p,sculpt_front)))
+            paint(brow,self.brow,self.skin,fields)
+        else:
+            rows=[]
+            for fraction in (0.,.37,.68,1.):
+                row=[]
+                for i in range(19):
+                    t=i/18;u=2*t-1
+                    x=x0+sign*width*1.14*u
+                    thick=.0037*(.27+.73*math.sin(math.pi*t)**.52)*(1.+.15*self.traits[6])
+                    z=.0245+level*apex*math.sin(math.pi*t*.95)+slope*u+thick*(fraction-.5)
+                    row.append((x,self.front(x,z)-.00080-.00066*math.sin(math.pi*fraction),z))
+                rows.append(row)
+            points,faces=grid_shell(rows,.0009)
+            brow=self.mesh("Kaş."+side,(points,faces),self.brow,"brow",side,("Kaş kaldır",lambda p:(p[0],p[1]-.0008,p[2]+.0048)))
         if self.brow_expression:
             from story_character_brows import BROW_PROFILE, BROW_TARGETS, brow_point
             brow["aura_brow_expression"]=BROW_PROFILE
             for title in BROW_TARGETS:
                 shape=brow.shape_key_add(name=title)
                 for i,point in enumerate(points):
-                    shape.data[i].co=self.unit(*brow_point(point,x0,width*1.14,sign,title,self.front))
+                    shape.data[i].co=self.unit(*brow_point(point,x0,width*1.14,sign,title,sculpt_front or self.front))
 
     def lips(self):
         half=.0185*(1.+.10*self.traits[3])
@@ -413,11 +421,11 @@ class Details:
                           for t in (math.tau*j/8 for j in range(8))])
         self.mesh("Kulak kıvrımı."+side,loft_shell(rings,centerline[0],centerline[-1]),self.skin,"helix",side)
 
-    def add(self,breadth,eye_center,ear_scale,*,ear_craft=False):
+    def add(self,breadth,eye_center,ear_scale,*,ear_craft=False,brow_front=None):
         aperture={"oval":.0150,"köşeli":.0147,"ince":.0141}[self.tone]*(1.+.10*self.traits[0])
         for side,sign in (("L",-1),("R",1)):
             self.eyes(side,sign,sign*eye_center,aperture,lid_craft=ear_craft)
-            self.eyebrows(side,sign,sign*eye_center,aperture)
+            self.eyebrows(side,sign,sign*eye_center,aperture,sculpt_front=brow_front)
             if ear_craft:
                 from character_ear_craft import create
                 create(self,side,sign,.058*breadth,ear_scale)

@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T09:12:45.144492+00:00",
-  "git_commit": "56d22cbfca6a1b01b6cbd863a86c1a660c1805f2",
+  "generated_at": "2026-12-09T09:17:16.744473+00:00",
+  "git_commit": "503ab1ff781bbe24a482c2284c36274f99ce41da",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:b22c24c44c2f2817967dc5e9b2abca40ee001c729ff54a6d5d60f33a58315cef",
-  "file_count": 1085,
+  "release_digest": "sha256:4a48495f399fdf7ee141d944d632860d2e85d4e96ffb22f90cd2e5e6763475c4",
+  "file_count": 1086,
   "files": [
     {
       "path": ".gitattributes",
@@ -2006,7 +2006,7 @@
     },
     {
       "path": "core/scripts/character_face_detail_blender.py",
-      "sha256": "a4c9ee17c1087689275a16a0205328f6e1ab80cc7889e1da8a7ce9d4be9c4f48"
+      "sha256": "ea184ebf36cd2730333072992249c4bedaddb585ae64dffaa5fa677ba1aee115"
     },
     {
       "path": "core/scripts/character_footwear_blender.py",
@@ -2050,7 +2050,7 @@
     },
     {
       "path": "core/scripts/character_portrait_blender.py",
-      "sha256": "cf833a3d3dea1b0b5ed75c5df285313024175cec300f3bc7bdd457950df1aa0c"
+      "sha256": "2797e358a6539d87d76f3de1bd132b10934e716b8fd592886f0a5fcc9919d83b"
     },
     {
       "path": "core/scripts/character_trouser_blender.py",
@@ -2166,7 +2166,7 @@
     },
     {
       "path": "core/scripts/story_character_brows.py",
-      "sha256": "8689b767459c3f177d3db9d949ecbc5c3eaa6ca614c750bf9685f8d3fa776ba0"
+      "sha256": "725e9a8559e61b58ee35f9c5a62881715568e80510070e7a42c2939e52d0f242"
     },
     {
       "path": "core/scripts/story_character_face_craft.py",
@@ -2214,7 +2214,7 @@
     },
     {
       "path": "core/scripts/story_godot/build_scenes.gd",
-      "sha256": "2d80a3875e705384cf4b9b786e1073bfe502fedd642106de26d1b61b9b02ca90"
+      "sha256": "3147b8298db825741db3e8ddfd9681ca8610206f96b0e529ede1bd21b3621e7f"
     },
     {
       "path": "core/scripts/story_godot/portrait_light_study.gd",
@@ -3886,7 +3886,11 @@
     },
     {
       "path": "core/src/aura_core/providers/portrait_production_mcp.py",
-      "sha256": "55acab56ecbd0bf40223d3cbb135536e86d42d16482272f10fe2273220c8f625"
+      "sha256": "2d4b5d7c24d7f31bf7e62f41bc9612003c90205bf5127dec686e441c5a3e129a"
+    },
+    {
+      "path": "core/src/aura_core/providers/portrait_recipe_source.py",
+      "sha256": "b57bde701bfac017d9afbcd0b50c744c207098dba2edccc1b5a2a2ddfad4215a"
     },
     {
       "path": "core/src/aura_core/providers/speaker_embedding.py",
