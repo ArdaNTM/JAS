@@ -95,7 +95,7 @@ func is_scene_mesh(node: Node, room: Node) -> bool:
     return true
 
 func verify_location(row: Dictionary) -> bool:
-    var room := load_scene("res://mekanlar/" + row["id"] + ".tscn")
+    var room := load_scene("res://mekanlar/" + row.get("scene_id",row["id"]) + ".tscn")
     if room == null:
         return false
     var seen: Dictionary = {}
@@ -138,7 +138,7 @@ func verify_review(input: Dictionary) -> bool:
             scene.picker.select(i)
             scene.picker.item_selected.emit(i)
             var room: Node = scene.active_room
-            if room == null or room.scene_file_path != "res://mekanlar/" + input["locations"][i]["id"] + ".tscn":
+            if room == null or room.scene_file_path != "res://mekanlar/" + input["locations"][i].get("scene_id",input["locations"][i]["id"]) + ".tscn":
                 valid = false
                 break
             var clip_button: Button = null

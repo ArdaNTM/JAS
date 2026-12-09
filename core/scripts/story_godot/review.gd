@@ -42,6 +42,7 @@ var active_room: Node3D
 var status := Label.new()
 var picker := OptionButton.new()
 var cast_picker := OptionButton.new()
+var project_cast_picker: OptionButton
 var timeline := HSlider.new()
 var time_label := Label.new()
 var playback_button := Button.new()
@@ -121,6 +122,8 @@ func controls():
     light_button.visible=false
     montage_button=make_button(navigation,"Öykü kurgusunu göster",show_montage)
     montage_button.visible=data.has("montage")
+    if data.has("reviewed_project"):
+        add_project_cast(layout)
     layout.add_child(cut_row)
     cut_row.visible=false
     cut_play.text="Kesmeleri oynat"
@@ -224,10 +227,49 @@ func walk(start: Node) -> Array[Node]:
         index += 1
     return items
 
+func add_project_cast(layout: VBoxContainer) -> void:
+    var row := HBoxContainer.new()
+    var label := Label.new()
+    label.text = "Proje kadrosu"
+    label.tooltip_text = "Diğer paketlerdeki karakterleri de doğrudan aç."
+    row.add_child(label)
+    project_cast_picker = OptionButton.new()
+    project_cast_picker.tooltip_text = "İncelenen proje genelinde bir karakter seç"
+    project_cast_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    project_cast_picker.fit_to_longest_item = false
+    project_cast_picker.add_item("Karakter seç")
+    for item in data["characters"]:
+        project_cast_picker.add_item(item["name"])
+        project_cast_picker.set_item_metadata(project_cast_picker.item_count-1,item["id"])
+    project_cast_picker.item_selected.connect(show_project_actor)
+    row.add_child(project_cast_picker)
+    layout.add_child(row)
+
+func show_project_actor(index: int) -> void:
+    if project_cast_picker == null or index < 1 or index >= project_cast_picker.item_count:
+        return
+    var actor: String = str(project_cast_picker.get_item_metadata(index))
+    for room_index in int(data["locations"].size()):
+        var room: Dictionary = data["locations"][room_index]
+        if actor in room["cast"]:
+            if current_location != room_index or not is_instance_valid(active_room):
+                show_location(room_index)
+            if current_location != room_index or not cast_nodes.has(actor):
+                status.text = "Seçilen karakterin mekânı açılamadı."
+                return
+            picker.select(room_index)
+            for item in range(1,cast_picker.item_count):
+                if str(cast_picker.get_item_metadata(item)) == actor:
+                    cast_picker.select(item)
+                    select_cast(item)
+                    return
+            return
+    status.text = "Seçilen karakterin proje kaydı bulunamadı."
+
 func show_location(index: int):
     if quest.is_active() and not quest.entering:quest.cancel()
     var info: Dictionary = data["locations"][index]
-    var packed := load("res://mekanlar/" + info["id"] + ".tscn") as PackedScene
+    var packed := load("res://mekanlar/" + info.get("scene_id",info["id"]) + ".tscn") as PackedScene
     if packed == null:
         status.text = "Mekân açılamadı."
         return

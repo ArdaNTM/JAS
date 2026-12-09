@@ -197,3 +197,164 @@ export async function reopenVerifiedBatch(batch: CheckedProjectBatch): Promise<A
   if (await digest(input) !== batch.sha) throw Error("Paket artık incelenen dosyayla eşleşmiyor.");
   return input;
 }
+
+const NATIVE_MANIFEST_BYTES = 64_000;
+const GLB_BYTES = 16_000_000;
+export type CheckedProjectManifest = Readonly<{
+  batch: number;
+  manifestSha: string;
+  sourceSha: string;
+  actors: number;
+  rooms: number;
+  assetBytes: number;
+}>;
+
+function manifestObject(value: unknown): RecordValue {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw Error("Üretim bildirimi beklenen yerel biçimde değil.");
+  }
+  return value as RecordValue;
+}
+
+export async function inspectProjectManifest(
+  file: ProjectReviewFile, expected: CheckedProjectBatch,
+): Promise<CheckedProjectManifest> {
+  const snapshot = await bytes(file, NATIVE_MANIFEST_BYTES);
+  const manifest = decodeBoundedLocalStoryObject(snapshot, NATIVE_MANIFEST_BYTES);
+  if (manifest.mode !== "parametric-game-blockout" || manifest.external_upload !== false
+    || manifest.brief_sha256 !== expected.sha || manifest.title !== expected.story.title
+    || manifest.premise !== expected.story.premise) {
+    throw Error("Bu üretim bildirimi seçilen onaylı paketten gelmiyor.");
+  }
+  if (Object.hasOwn(manifest, "local_quest_route") || Object.hasOwn(manifest, "local_staging_montage")) {
+    throw Error("Özel rota veya kurgu içeren paket kendi Godot projesinde açılmalı.");
+  }
+  const people = list(manifest.characters, "Üretilen karakterler");
+  const rooms = list(manifest.locations, "Üretilen mekânlar");
+  if (people.length !== expected.story.characters.length || rooms.length !== expected.story.locations.length) {
+    throw Error("Üretim, incelenen tam karakter veya mekân sayısıyla eşleşmiyor.");
+  }
+  let assetBytes = 0;
+  function geometry(value: unknown, leaf: string) {
+    const files = manifestObject(value);
+    const glb = row(files.glb, ["file", "bytes", "sha256"], "GLB bildirimi");
+    if (glb.file !== leaf || typeof glb.bytes !== "number" || !Number.isSafeInteger(glb.bytes)
+      || glb.bytes < 1 || glb.bytes > GLB_BYTES) throw Error("Bildirilen GLB adı veya boyutu eşleşmiyor.");
+    hash(glb.sha256);
+    assetBytes += glb.bytes;
+  }
+  for (const [i, source] of expected.story.characters.entries()) {
+    const actual = manifestObject(people[i]);
+    if (actorFields.some(key => actual[key] !== source[key as keyof typeof source])) {
+      throw Error("Üretilen karakterin sırası, rolü veya malzeme seçimi paketten farklı.");
+    }
+    geometry(actual.files,`karakter-${source.id}.glb`);
+  }
+  for (const [i, source] of expected.story.locations.entries()) {
+    const actual = manifestObject(rooms[i]);
+    if (roomFields.some(key => actual[key] !== source[key as keyof typeof source])
+      || !ordered(actual.cast_ids, expected.story.characters.filter(actor => actor.location === source.id).map(actor => actor.id))) {
+      throw Error("Üretilen mekân veya içindeki oyuncular onaylı paketten farklı.");
+    }
+    geometry(actual.files,`mekan-${source.id}.glb`);
+  }
+  return { batch: expected.number, manifestSha: await digest(snapshot), sourceSha: expected.sha,
+    actors: people.length, rooms: rooms.length, assetBytes };
+}
+
+export function projectExportSelection(
+  project: CheckedStoryProject, selections: ReadonlyMap<number, CheckedProjectManifest>,
+) {
+  const all = project.batches.map(batch => selections.get(batch.number));
+  if (all.some((item, i) => !item || item.batch !== project.batches[i].number
+      || item.sourceSha !== project.batches[i].sha || !SHA.test(item.manifestSha))) return null;
+  const ready = all as CheckedProjectManifest[];
+  if (new Set(ready.map(item => item.manifestSha)).size !== ready.length) {
+    throw Error("Aynı üretim bildirimi iki farklı pakette kullanılamaz.");
+  }
+  const size = ready.reduce((total, item) => total + item.assetBytes, 0);
+  if (size > 192_000_000) throw Error("Birleşik yerel Godot inceleme boyutu sınırı aşıldı. Hiçbir varlık kırpılmadı.");
+  return ready.map(item => `${item.batch}:${item.manifestSha}`);
+}
+
+const GODOT_RECEIPT_BYTES = 600_000;
+const GODOT_FILES = [
+  "project.godot", "review.tscn", "review.gd", "portrait_review.gd",
+  "staging.gd", "practical_lights.gd", "workbench.gd", "wall_rack.gd",
+  "quest_route.gd", "quest_route_review.gd", "quest_actor.gd", "aura-story.json",
+  "godot-aktarim.json", "aura-proje-aktarim-kaynagi.json",
+] as const;
+
+export async function inspectStudioDelivery(
+  provenanceFile: ProjectReviewFile, receiptFile: ProjectReviewFile,
+  proof: CheckedStoryProject, selections: ReadonlyMap<number, CheckedProjectManifest>,
+) {
+  const given = projectExportSelection(proof,selections);
+  if (!given) throw Error("Teslimi incelemek için önce tüm üretim izlerini seç.");
+  const [basisRaw, receiptRaw] = await Promise.all([
+    bytes(provenanceFile,GODOT_RECEIPT_BYTES), bytes(receiptFile,GODOT_RECEIPT_BYTES),
+  ]);
+  const basis = row(decodeBoundedLocalStoryObject(basisRaw,GODOT_RECEIPT_BYTES),
+    ["surum","profil","proje_sha256","dizin_sha256","paketler","mekan_dayanaklari","sahneler_ayri"],"Godot aktarım dayanağı");
+  const receipt = row(decodeBoundedLocalStoryObject(receiptRaw,GODOT_RECEIPT_BYTES),
+    ["surum","profil","proje_sha256","dizin_sha256","kaynak_kaydi_sha256","karakter_sayisi","sahne_sayisi","dosyalar"],"Godot teslim makbuzu");
+  if (basis.surum !== 1 || basis.profil !== "yerel-kadro-birlesik-inceleme-1" || basis.sahneler_ayri !== true
+    || receipt.surum !== 1 || receipt.profil !== "yerel-godot-teslim-1"
+    || basis.proje_sha256 !== proof.sourceSha || basis.dizin_sha256 !== proof.indexSha
+    || receipt.proje_sha256 !== proof.sourceSha || receipt.dizin_sha256 !== proof.indexSha) {
+    throw Error("Teslim dosyaları seçili proje ve kadro diziniyle eşleşmiyor.");
+  }
+  const packages = list(basis.paketler,"Godot üretim kaynakları");
+  if (packages.length !== given.length) throw Error("Godot tesliminde onaylı üretim paketlerinin tümü bulunmuyor.");
+  // Provenance is a closed JSON graph of strings, booleans and integers only,
+  // so compact UTF-8 JS encoding here matches the Python native writer.
+  const sceneMap = new Map<string,{ actors: string[]; packages: number[] }>();
+  const scenes: string[] = [];
+  const actors: string[] = [];
+  for (const [i, batch] of proof.batches.entries()) {
+    const item = row(packages[i],["sira","plan_sha256","paket_sha256","karakterler","sahneler"],"Godot üretim kaynağı");
+    const names = batch.story.characters.map(actor=>actor.id);
+    const variants = batch.story.locations.map(room=>`p${String(batch.number).padStart(4,"0")}-${room.id}`);
+    if (item.sira !== batch.number || item.plan_sha256 !== batch.sha
+      || `${batch.number}:${item.paket_sha256}` !== given[i]
+      || !ordered(item.karakterler,names) || !ordered(item.sahneler,variants)) {
+      throw Error("Godot tesliminin üretim paketleri seçilen dosya izleriyle eşleşmiyor.");
+    }
+    actors.push(...names);
+    scenes.push(...variants);
+    for (const room of batch.story.locations) {
+      const current = sceneMap.get(room.id) ?? { actors: [], packages: [] };
+      current.packages.push(batch.number);
+      current.actors.push(...batch.story.characters.filter(actor=>actor.location===room.id).map(actor=>actor.id));
+      sceneMap.set(room.id,current);
+    }
+  }
+  const anchors = list(basis.mekan_dayanaklari,"Ortak mekân dayanakları");
+  if (anchors.length !== sceneMap.size) throw Error("Projedeki ortak mekân dayanakları eksik.");
+  const seen = new Set<string>();
+  for (const entry of anchors) {
+    const anchor = row(entry,["kimlik","dayanak_sha256","karakterler","paketler"],"Ortak mekân dayanağı");
+    const id = typeof anchor.kimlik === "string" ? anchor.kimlik : "";
+    const expected = sceneMap.get(id);
+    if (!expected || seen.has(id) || !ordered(anchor.karakterler,expected.actors)
+      || !ordered(anchor.paketler,expected.packages)) throw Error("Ortak mekân dayanağındaki oyuncular veya paketler değişmiş.");
+    hash(anchor.dayanak_sha256);
+    seen.add(id);
+  }
+  const basisCanonical = encoder.encode(JSON.stringify(basis)+"\n");
+  if (receipt.kaynak_kaydi_sha256 !== await digest(basisCanonical)) {
+    throw Error("Teslim makbuzu aynı Godot aktarım dayanağına ait değil.");
+  }
+  const keys = [...GODOT_FILES,...actors.map(name=>`karakterler/${name}.tscn`),...scenes.map(name=>`mekanlar/${name}.tscn`)];
+  const files = row(receipt.dosyalar,keys,"Godot teslim dosyaları");
+  if (receipt.karakter_sayisi !== actors.length || receipt.sahne_sayisi !== scenes.length) {
+    throw Error("Teslim makbuzundaki karakter veya sahne sayısı farklı.");
+  }
+  for (const key of keys) {
+    const delivered = row(files[key],["sha256","bayt"],"Teslim dosyası izi");
+    hash(delivered.sha256);
+    if (typeof delivered.bayt !== "number" || !Number.isSafeInteger(delivered.bayt)
+      || delivered.bayt < 1 || delivered.bayt > 24_000_000) throw Error("Teslim dosya boyutu geçersiz.");
+  }
+  return { receiptSha: await digest(receiptRaw), actors: actors.length, scenes: scenes.length, files: keys.length };
+}

@@ -23,6 +23,15 @@ const files = await Promise.all((await readdir(folder)).filter(name => /^kadro-\
 const plan = JSON.parse(source);
 const expected = JSON.parse(index);
 assert.ok(plan.characters.length > 25 && files.length > 1, "Use a genuinely split native project.");
+const nativeRoot = process.env.AURA_REVIEWED_NATIVE_PROJECT;
+const manifests = nativeRoot
+  ? await Promise.all(files.map((_, i) => readFile(join(nativeRoot, `meshes-${i+1}`, "manifest.json"))))
+  : null;
+const studioRoot = process.env.AURA_REVIEWED_NATIVE_STUDIO;
+const studio = studioRoot ? {
+  basis: await readFile(join(studioRoot,"aura-proje-aktarim-kaynagi.json")),
+  receipt: await readFile(join(studioRoot,"aura-proje-dosyalari.json")),
+} : null;
 try {
   for (const width of [390, 1280]) {
     const page = await browser.newPage({ viewport: { width, height: 900 }, acceptDownloads: true,
@@ -77,10 +86,66 @@ try {
       const [copy] = await Promise.all([page.waitForEvent("download"), download.click()]);
       assert.equal(copy.suggestedFilename(), last.dosya);
       assert.equal(sha(await readFile(await copy.path())), last.sha256);
+      if (manifests) {
+        const assembly = panel.getByRole("region", { name: "Tek Godot projesi için üretim bildirimi" });
+        const packageChoice = assembly.getByRole("combobox", { name: "Godot için üretim paketi" });
+        const productionFile = assembly.getByLabel("Seçilen paketin üretim bildirimi");
+        const reveal = assembly.getByRole("button", { name: "Godot aktarım girdilerini göster" });
+        assert.equal(await reveal.isDisabled(), true);
+        await productionFile.setInputFiles(file("manifest.json", manifests.at(-1)));
+        await assembly.getByRole("alert").getByText("Bu üretim bildirimi seçilen onaylı paketten gelmiyor.").waitFor();
+        for (const [i,payload] of manifests.entries()) {
+          await packageChoice.selectOption(String(i));
+          await productionFile.setInputFiles(file("manifest.json",payload));
+          await assembly.getByText(`${i+1}. paket: üretim bildirimi önizlemeyle eşleşiyor.`).waitFor();
+        }
+        await reveal.click();
+        const choices = assembly.getByRole("list", { name: "Godot’a verilecek üretim izleri" });
+        assert.equal(await choices.getByRole("listitem").count(), manifests.length);
+        for (const [i,payload] of manifests.entries()) {
+          await choices.getByText(`--paket ${i+1}:${sha(payload)}=KLASÖR`,{ exact: true }).waitFor();
+        }
+        if (studio) {
+          const delivery = assembly.getByRole("region", { name: "Godot teslim makbuzunu incele" });
+          const basis = delivery.getByLabel("Godot aktarım dayanağı", { exact: true });
+          const receipt = delivery.getByLabel("Godot teslim makbuzu", { exact: true });
+          const approved = delivery.getByLabel("Aktarımdan kaydettiğin teslim izi (isteğe bağlı)");
+          const compare = delivery.getByRole("button", { name:"Godot makbuzu ile dayanağı karşılaştır" });
+          assert.equal(await compare.isDisabled(), true);
+          await basis.setInputFiles(file("aura-proje-aktarim-kaynagi.json",studio.basis));
+          await receipt.setInputFiles(file("aura-proje-dosyalari.json",studio.receipt));
+          await approved.fill("0".repeat(64));
+          await compare.click();
+          await delivery.getByRole("alert").getByText("Godot’un verdiği teslim izi seçilen makbuzla eşleşmiyor.").waitFor();
+          await approved.fill(sha(studio.receipt));
+          await compare.click();
+          const saved = JSON.parse(studio.receipt);
+          await delivery.getByRole("status").getByText(
+            `${saved.karakter_sayisi} karakter, ${saved.sahne_sayisi} mekân dilimi ve ${Object.keys(saved.dosyalar).length} dosya kaydı eşleşiyor.`).waitFor();
+          await delivery.getByText(`--dogrula PROJE --teslim-onayi ${sha(studio.receipt)}`,{ exact:true }).waitFor();
+          const invalid = JSON.parse(studio.basis);
+          invalid.paketler[0].sahneler[0] = "p0099-olmayan";
+          await basis.setInputFiles(file("aura-proje-aktarim-kaynagi.json",Buffer.from(JSON.stringify(invalid))));
+          await compare.click();
+          await delivery.getByRole("alert").getByText("Godot tesliminin üretim paketleri seçilen dosya izleriyle eşleşmiyor.").waitFor();
+          assert.equal(await delivery.getByRole("status").count(),0);
+        }
+        const changed = JSON.parse(manifests.at(-1));
+        changed.characters[0].role = "İncelenmeyen rol";
+        await productionFile.setInputFiles(file("manifest.json", Buffer.from(JSON.stringify(changed))));
+        await assembly.getByRole("alert").getByText("Üretilen karakterin sırası, rolü veya malzeme seçimi paketten farklı.").waitFor();
+        assert.equal(await reveal.isDisabled(), true);
+        assert.equal(await choices.count(), 0);
+        await productionFile.setInputFiles(file("manifest.json", manifests.at(-1)));
+        await assembly.getByText(`${manifests.length}. paket: üretim bildirimi önizlemeyle eşleşiyor.`).waitFor();
+        await reveal.click();
+        await choices.waitFor();
+      }
       const forged = structuredClone(expected);
       forged.karakterler[0].varlik_sha256 = forged.karakterler[1].varlik_sha256;
       await catalog.setInputFiles(file("kadro-dizini.json", Buffer.from(JSON.stringify(forged))));
       assert.equal(await download.count(), 0);
+      assert.equal(await panel.getByRole("region", {name:"Tek Godot projesi için üretim bildirimi"}).count(),0);
       await verify.click();
       await panel.getByRole("alert").getByText("Proje kadrosunda kayıp, tekrar, farklı rol veya onaysız sıra var.").waitFor();
       assert.equal(await download.count(), 0);

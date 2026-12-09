@@ -506,10 +506,9 @@ def write_json(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def export(package, output, engine):
+def export_verified(result, binary, output, engine, *, provenance=None):
     require(not output.exists() and not output.is_symlink() and output.parent.is_dir(),
             "Çıktı yeni bir klasör olmalı; mevcut projeye yazılmaz.")
-    result, binary = read_package(package)
     output_path = output.absolute()
     # Temporary project and engine profile are both isolated; only the checked project is delivered.
     with tempfile.TemporaryDirectory(prefix=".aura-godot-", dir=output_path.parent) as temp:
@@ -522,6 +521,8 @@ def export(package, output, engine):
         for file in ("project.godot", "build_scenes.gd", "verify_scenes.gd", "review.gd", "review.tscn", "portrait_review.gd", "staging.gd", "practical_lights.gd", "workbench.gd", "wall_rack.gd", "quest_route.gd", "quest_route_review.gd", "quest_actor.gd"):
             shutil.copyfile(SUPPORT / file, project / file)
         write_json(project / "aura-story.json", result)
+        if provenance is not None:
+            write_json(project / "aura-proje-aktarim-kaynagi.json", provenance)
         run_godot(engine, ["res://build_scenes.gd"], project, temp_dir / "profile")
         # A fresh process must load the packed scenes without the source GLBs or builder code.
         shutil.rmtree(project / "incoming")
@@ -530,8 +531,19 @@ def export(package, output, engine):
         (project / "verify_scenes.gd").unlink()
         # A second existence check avoids replacement on normal caller races.
         require(not output_path.exists() and not output_path.is_symlink(), "Godot çıktı yolu artık dolu.")
-        project.rename(output_path)
+        if provenance is not None:
+            from story_cast_project import _new_output
+            from story_project_receipt import write_project_receipt
+            write_project_receipt(project)
+            _new_output(project,output_path)
+        else:
+            project.rename(output_path)
     return output_path
+
+
+def export(package, output, engine):
+    result, binary = read_package(package)
+    return export_verified(result, binary, output, engine)
 
 
 def main():
