@@ -167,6 +167,7 @@ def files_to_hash() -> list[Path]:
         ROOT / "core" / "tests" / "test_full_duplex_session.py",
         ROOT / "core" / "tests" / "test_turkish_acoustic_benchmark.py",
         ROOT / "core" / "tests" / "test_voice_event_wake.py",
+        ROOT / "core" / "tests" / "test_voice_capture_maintenance.py",
         # Protect the authenticated browser audio-order proof and stand-ins.
         ROOT / "aura-ui" / "scripts" / "verify-turkish-cockpit-candidate.mjs",
         ROOT / "aura-ui" / "tests" / "browser" / "verified-piper-foreground-cockpit.mjs",

@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 
 import { AuraApiError, respondAsAssistant, streamAssistantResponse, synthesizeLocalSpeech } from "./api/client";
 import { isLiveVoiceFailure } from "./voice/liveVoiceStatus";
-import { acceptsReplacementVoiceTurn, REPLACE_WAITING_VOICE_TURN } from "./voice/replacementVoiceTurn";
+import { acceptsReplacementVoiceTurn, createSilentVoiceRetirement, REPLACE_WAITING_VOICE_TURN } from "./voice/replacementVoiceTurn";
 import { observeReplyAudioBatch, type ReplyAudioListener, type ReplyBeforeStartOutcome, type PendingVoiceClipRetirement } from "./voice/replyAudioDelivery";
 import { observeLiveReplyContext, type ReplyPlaybackCallback, type IncompleteVoiceReason } from "./voice/replyContextClaims";
 import { OrderedAudioPlayback } from "./voice/orderedAudioPlayback";
@@ -75,7 +75,7 @@ export default function AuraJarvisBridge({
       ? observeConversationReply(replyProbe.acceptedAt, () => performance.now(), timing => onReplyTiming(replyProbe, timing), replyProbe.acousticCapture)
       : null;
     let speechDispatched = false;
-    let retireUnplayedFirst: PendingVoiceClipRetirement | undefined;
+    const silentRetirement = createSilentVoiceRetirement();
     let finished = false;
     const cancelTurn = () => {
       cancelled = true;
@@ -106,12 +106,13 @@ export default function AuraJarvisBridge({
     const replaceWhileWaiting = (event: Event) => {
       // Only a real acoustic reply carrying both the capture context and
       // exact session/reply credentials is replaceable here. Once the first
-      // synthesis POST has started, require its own negotiated proof that it
-      // still has not been acknowledged or scheduled.
+      // synthesis POST has started, require negotiated proof that *every*
+      // issued clip is still unscheduled. An HTTP ACK can release siblings
+      // without saying anything about whether the browser played the first.
       if (!acceptsReplacementVoiceTurn(event,
         sessionActive && conversationOnly && replyProbe?.acousticCapture ? replyProbe : undefined,
-        { cancelled, speechDispatched: speechDispatched && !retireUnplayedFirst, finished })) return;
-      if (speechDispatched && (!speechEnabled() || !retireUnplayedFirst?.())) return;
+        { cancelled, speechDispatched: speechDispatched && !silentRetirement.hasClips(), finished })) return;
+      if (speechDispatched && (!speechEnabled() || !silentRetirement.retire())) return;
       event.preventDefault();
       voiceContext?.abandon("cut");
       cancelTurn();
@@ -159,7 +160,7 @@ export default function AuraJarvisBridge({
               abort.abort();
             }
           } : undefined,
-          firstSegment && replyProbe?.acousticCapture ? retire => { retireUnplayedFirst = retire; } : undefined);
+          replyProbe?.acousticCapture ? silentRetirement.add : undefined);
           if (!speechEnabled()) { mark("interrupted"); playbackOutcome?.("cut"); return; }
           if (!accepted) throw new Error("Ses oturumu bu yanıtı oynatamadı.");
         } catch (error) {

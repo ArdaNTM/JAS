@@ -308,14 +308,26 @@ export function useFullDuplexAura(
     const generation = playbackEpoch.current;
     const isCurrent = () => sessionIdRef.current === id && playbackEpoch.current === generation;
     if (earlyAdvance && acousticReplyScope && registerPendingRetirement) {
-      registerPendingRetirement(() => {
-        // Capability belongs to this single acoustic reply/clip, not to
-        // the whole speaker or even another clip in the same session.
-        if (!isCurrent() || !voiceEventsReady.current || !outputGate.current.enabled()
-            || acknowledged || advanced || revoked || clipFailure?.signal.aborted) return false;
-        delivery.current.settle(requestId, "interrupted");
-        replyContextClaims.current.retire(requestId, "cut");
-        return cancelUnplayed?.("interrupted") ?? false;
+      registerPendingRetirement({
+        canRetire: () => isCurrent() && voiceEventsReady.current && outputGate.current.enabled()
+          && !advanced && !revoked && !clipFailure?.signal.aborted,
+        retire(cutServer) {
+          // Revoke event, decode and context rights before the new acoustic
+          // final can start. Do not cut playback belonging to another scope.
+          delivery.current.settle(requestId, "interrupted");
+          replyContextClaims.current.retire(requestId, "cut");
+          cancelUnplayed?.("interrupted");
+          revoke();
+          if (!cutServer) return;
+          const token = globalThis.crypto?.randomUUID?.();
+          const locallyApplied = token && locallyAppliedInterrupts.current.add(token, performance.now());
+          void postJson("/api/speech/sessions/interrupt", {
+            session_id: id,
+            confirmed: true,
+            target_speech_request_id: requestId,
+            ...(locallyApplied ? { interrupt_request_id: token } : {}),
+          }).catch(() => undefined);
+        },
       });
     }
     const acknowledgement = (async () => {
@@ -345,7 +357,7 @@ export function useFullDuplexAura(
         if (!isCurrent() || advanced || clipFailure?.signal.aborted) return false;
         throw error;
       }
-      if (!isCurrent()) return false;
+      if (!isCurrent() || revoked) return false;
       acknowledged = true;
       delivery.current.acknowledge(requestId, revoke);
       replyContextClaims.current.acknowledge(requestId);

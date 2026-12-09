@@ -75,6 +75,7 @@ _REPLACE_FIRST = "Önce bunu söyleyeceğim."
 _REPLACE_TAIL = "Bu ikinci cümleyi söylemeyeceğim."
 _RETAIN_TURN = "Onaylanan ilk sesi tamamla."
 _RETAIN_TEXT = "İlk ses onaylandı."
+_RETAIN_TAIL = "İkinci ses de sırada."
 _STALLED_CLIENT_TURN = "Yalıtılmış bekleyen istemci."
 _STALLED_CLIENT_TEXT = "Teras"
 _STALLED_INTERIM_TURN = "Yalıtılmış ara metin istemcisi."
@@ -236,6 +237,7 @@ def daemon(evidence: Observation) -> FastAPI:
         if turn["content"] == _RECOVERY_TURN:
             excluded = (_SILENT_TURN, _SILENT_TEXT, *_CUT_TURNS, _REMOTE_CUT_TEXT,
                         _DECODE_CUT_TEXT, _REPLACE_TURN, _REPLACE_FIRST, _REPLACE_TAIL,
+                        _RETAIN_TURN, _RETAIN_TEXT, _RETAIN_TAIL,
                         _STALLED_CLIENT_TURN, _STALLED_CLIENT_TEXT, _STALLED_INTERIM_TURN, _STALLED_INTERIM_TEXT)
             evidence.recovery_context_valid = all(
                 marker not in prior["content"]
@@ -269,7 +271,7 @@ def daemon(evidence: Observation) -> FastAPI:
                 text = _REPLACE_FIRST + " " + _REPLACE_TAIL
                 yield (json.dumps({"message":{"content":text},"done":True,"done_reason":"stop"}) + "\n").encode()
             elif turn["content"] == _RETAIN_TURN:
-                yield (json.dumps({"message":{"content":_RETAIN_TEXT},"done":True,"done_reason":"stop"}) + "\n").encode()
+                yield (json.dumps({"message":{"content":f"{_RETAIN_TEXT} {_RETAIN_TAIL}"},"done":True,"done_reason":"stop"}) + "\n").encode()
             elif turn["content"] == _RECOVERY_TURN:
                 yield (json.dumps({"message":{"content":_RECOVERY_TEXT},"done":True,"done_reason":"stop"}) + "\n").encode()
             elif turn["content"] == _STALLED_CLIENT_TURN:

@@ -13,12 +13,23 @@
 .astral-home-utility-toggle svg { width:16px; height:16px; flex:none; stroke:currentColor; stroke-width:1.45; fill:none; }
 #root .astral-dashboard .astral-home-utility-toggle { min-height:44px; }
 .astral-utility-links.astral-home-utility {
-  position:absolute; inset-inline-start:var(--tool-left,0px); inset-block-start:calc(100% + 6px); z-index:4;
+  position:absolute; inset-inline-start:var(--tool-left,0px); inset-block-start:var(--tool-top,calc(100% + 6px)); z-index:4;
   display:grid; gap:6px; width:var(--tool-width,min(270px,calc(100vw - 28px))); max-width:none;
   max-height:var(--tool-height,calc(60dvh - 45px)); overflow:auto; overscroll-behavior:contain;
   margin:0; padding:8px; border:1px solid #456677; border-radius:11px; background:#061523; box-shadow:0 12px 30px #01060eaa;
 }
 .astral-utility-links.astral-home-utility[hidden] { display:none; }
+.astral-home-utility .astral-utility-close { display:none; }
+.astral-home-utility[data-utility-placement=overlay] .astral-utility-close {
+  display:block; min-inline-size:44px; margin-inline-start:auto;
+}
+
+/* Keep the first real button above the fold at magnification. Explanations
+   remain in reading order for assistive technology and in the full drawer. */
+.astral-home-utility[data-utility-placement=overlay] section :is(h2,p) {
+  position:absolute; inline-size:1px; block-size:1px; overflow:hidden;
+  clip-path:inset(50%); white-space:nowrap; margin:0;
+}
 .astral-home-utility section { display:grid; gap:4px; min-width:0; }
 .astral-home-utility section+section { border-top:1px solid #456677; padding-top:6px; }
 .astral-home-utility h2 { font:600 12px/1.35 "Segoe UI",sans-serif; color:#d5e6ee; margin:0 5px 1px; }
