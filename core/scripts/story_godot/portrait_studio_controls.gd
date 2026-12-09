@@ -1,6 +1,7 @@
 extends VBoxContainer
 ## Selected-actor camera and lighting controls, independent of stored geometry.
 signal frame_requested(heading: float, incline: float, framing: String)
+signal smile_preview_requested(value: float)
 const LightStudy = preload("res://portrait_light_study.gd")
 const BASE_VIEW_COUNT:=6
 const VIEWS := [
@@ -21,6 +22,14 @@ const NECK_FRAME:=9
 const NECK_RELIEF:="boyun-gecisi-1"
 const MOUTH_PARTS:=["lip-upper","lip-lower","lip-seam"]
 const MOUTH_SHAPES:=["Gülümseme","A · Açık","E · Geniş","İ · Dar","O · Yuvarlak","U · Büzük","M · Dudak kapanışı"]
+const SMILE_ATTACHMENT:="yuzle-birlikte-gulumseme-1"
+const SMILE_SPEECH_PRESETS:=[
+    ["Birleşik mimik seç",0,0.,0.],
+    ["Gülümseme + A",1,.57,.68],
+    ["Gülümseme + E",2,.57,.68],
+    ["Gülümseme + O",4,.57,.68],
+    ["Gülümseme + M",6,.57,.68],
+]
 var rig: Variant = null
 var actor: Node3D
 var face: MeshInstance3D
@@ -49,6 +58,12 @@ var _mouth_parts:Dictionary={}
 var _mouth_saved:Dictionary={}
 var _mouth_busy:=false
 var _mouth_framed:=false
+var smile_speech_row:=HFlowContainer.new()
+var smile_speech_picker:=OptionButton.new()
+var smile_speech_clear:=Button.new()
+var smile_speech_note:=Label.new()
+var _smile_slider:HSlider
+var _smile_mix:Dictionary={}
 
 func _ready() -> void:
     visible=false
@@ -66,6 +81,7 @@ func _ready() -> void:
     views.custom_minimum_size.x=125.
     framing.add_child(views)
     build_mouth_controls()
+    build_smile_speech_controls()
     var lighting := HFlowContainer.new()
     add_child(lighting)
     _label(lighting,"Aydınlatma")
@@ -277,6 +293,121 @@ func build_mouth_controls() -> void:
     panel.add_child(mouth_note)
     refresh_mouth_controls()
 
+func build_smile_speech_controls() -> void:
+    var holder:=VBoxContainer.new()
+    add_child(holder)
+    holder.add_child(smile_speech_row)
+    _label(smile_speech_row,"Gülümseme ve konuşma")
+    for i:int in SMILE_SPEECH_PRESETS.size():
+        smile_speech_picker.add_item(SMILE_SPEECH_PRESETS[i][0],i)
+    smile_speech_picker.accessibility_name="Gülümseme ve konuşma örneği"
+    smile_speech_picker.tooltip_text="Gerçek gülümseme ile tek bir ağız biçimini aynı anda geçici incele."
+    smile_speech_picker.fit_to_longest_item=false
+    smile_speech_picker.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+    smile_speech_picker.item_selected.connect(request_smile_speech)
+    smile_speech_row.add_child(smile_speech_picker)
+    smile_speech_clear.text="Önceki ifadeye dön"
+    smile_speech_clear.tooltip_text="Gülümsemeyi ve daha önce seçtiğin ağız biçimini aynen geri yükle."
+    smile_speech_clear.pressed.connect(func():restore_smile_speech(true))
+    smile_speech_row.add_child(smile_speech_clear)
+    smile_speech_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    holder.add_child(smile_speech_note)
+    refresh_smile_speech_controls()
+
+func attach_smile_slider(control:HSlider) -> void:
+    if is_instance_valid(_smile_slider):
+        restore_smile_speech(false)
+    _smile_slider=control
+    refresh_smile_speech_controls()
+
+func can_preview_smile() -> bool:
+    if not _mouth_framed or _mouth_busy or not is_instance_valid(_smile_slider) or not is_instance_valid(actor):
+        return false
+    if not is_instance_valid(face) or not actor.is_ancestor_of(face) or face.get_blend_shape_count()<1:
+        return false
+    if face.mesh.get_blend_shape_name(0)!="Gülümseme" or face.get_meta("extras",{}).get("aura_face_craft")!="ten-mimik-1":
+        return false
+    if _mouth_parts.size()!=3:return false
+    for part:String in MOUTH_PARTS:
+        var mesh:MeshInstance3D=_mouth_parts.get(part)
+        if not is_instance_valid(mesh) or not actor.is_ancestor_of(mesh) or mesh.get_blend_shape_count()!=7:
+            return false
+        if mesh.get_meta("extras",{}).get("aura_smile_attachment")!=SMILE_ATTACHMENT:
+            return false
+    return true
+
+func refresh_smile_speech_controls() -> void:
+    var available:=can_preview_smile()
+    smile_speech_row.visible=available
+    smile_speech_note.visible=available
+    smile_speech_picker.disabled=not available
+    smile_speech_clear.disabled=_smile_mix.is_empty()
+    smile_speech_note.text="Kayıt değişmez; gülümseme ve ses biçimi yalnız görünümde birlikte hareket eder."
+    if not _smile_mix.is_empty():
+        smile_speech_note.text="Geçici örnek: gülümseme %57, seçilen ağız biçimi %68. Göz ve diğer mimikler değişmez."
+
+func mesh_weights(mesh:MeshInstance3D,count:int) -> PackedFloat32Array:
+    var result:=PackedFloat32Array()
+    for i in count:
+        var value:=mesh.get_blend_shape_value(i)
+        if not is_finite(value):return PackedFloat32Array()
+        result.append(value)
+    return result
+
+func request_smile_speech(index:int) -> void:
+    if not can_preview_smile() or index<0 or index>=smile_speech_picker.item_count:
+        return
+    var which:=smile_speech_picker.get_item_id(index)
+    if which==0:
+        restore_smile_speech(false)
+        return
+    if which<1 or which>=SMILE_SPEECH_PRESETS.size():return
+    if _smile_mix.is_empty():
+        var stored:Dictionary={}
+        var base_face:=mesh_weights(face,1)
+        if base_face.size()!=1 or not is_finite(_smile_slider.value):return
+        for label:String in MOUTH_PARTS:
+            var mesh:MeshInstance3D=_mouth_parts[label]
+            var base:=mesh_weights(mesh,7)
+            if base.size()!=7:return
+            stored[label]=[weakref(mesh),base]
+        _smile_mix={"actor":weakref(actor),"face":weakref(face),"head":base_face[0],
+            "slider":_smile_slider.value,"editable":_smile_slider.editable,"mouth":stored}
+        close_mouth_comparison()
+        _smile_slider.editable=false
+    var preset:Array=SMILE_SPEECH_PRESETS[which]
+    _smile_slider.set_value_no_signal(preset[2])
+    smile_preview_requested.emit(_smile_slider.value)
+    for label:String in MOUTH_PARTS:
+        var mesh:MeshInstance3D=_mouth_parts[label]
+        for j in range(1,7):
+            mesh.set_blend_shape_value(j,preset[3] if j==int(preset[1]) else 0.)
+    smile_speech_picker.select(index)
+    refresh_mouth_controls()
+
+func restore_smile_speech(refocus:bool=false) -> void:
+    if _smile_mix.is_empty():return
+    var stored:=_smile_mix
+    _smile_mix={}
+    var same_actor:bool=is_instance_valid(actor) and stored["actor"].get_ref()==actor
+    if is_instance_valid(_smile_slider):
+        _smile_slider.editable=stored["editable"]
+        if same_actor:
+            _smile_slider.set_value_no_signal(stored["slider"])
+            smile_preview_requested.emit(_smile_slider.value)
+    if same_actor:
+        var previous:=stored["face"].get_ref() as MeshInstance3D
+        if is_instance_valid(previous) and actor.is_ancestor_of(previous):
+            previous.set_blend_shape_value(0,stored["head"])
+        for binding:Array in stored["mouth"].values():
+            var mesh:=binding[0].get_ref() as MeshInstance3D
+            if not is_instance_valid(mesh) or not actor.is_ancestor_of(mesh):continue
+            for i in binding[1].size():mesh.set_blend_shape_value(i,binding[1][i])
+    smile_speech_picker.select(0)
+    refresh_mouth_controls()
+    if refocus and smile_speech_picker.is_visible_in_tree() and not smile_speech_picker.disabled:
+        smile_speech_picker.grab_focus()
+
 func scan_mouth() -> void:
     _mouth_parts.clear()
     if not is_instance_valid(actor):return
@@ -304,10 +435,12 @@ func refresh_mouth_controls() -> void:
     var avail:bool=_mouth_framed and _mouth_parts.size()==3
     mouth_row.visible=avail
     mouth_note.visible=avail
-    mouth_picker.disabled=not avail or _mouth_busy
-    mouth_strength.editable=avail and not _mouth_busy and not _mouth_saved.is_empty()
-    mouth_clear.disabled=not avail or _mouth_busy or _mouth_saved.is_empty()
-    mouth_compare.disabled=not avail or _mouth_busy or not _clean_frame
+    var mixed:=not _smile_mix.is_empty()
+    mouth_picker.disabled=not avail or _mouth_busy or mixed
+    mouth_strength.editable=avail and not _mouth_busy and not mixed and not _mouth_saved.is_empty()
+    mouth_clear.disabled=not avail or _mouth_busy or mixed or _mouth_saved.is_empty()
+    mouth_compare.disabled=not avail or _mouth_busy or mixed or not _clean_frame
+    refresh_smile_speech_controls()
     mouth_note.text=("Diyalog zaman çizelgesi ağız biçimini yönetiyor."
         if _mouth_busy else "Yalnız görünüm değişir. Geri al, önceki biçimi aynen döndürür.")
 
@@ -319,6 +452,7 @@ func set_mouth_busy(busy:bool) -> void:
     refresh_mouth_controls()
 
 func restore_mouth_pose() -> void:
+    restore_smile_speech(false)
     for binding:Array in _mouth_saved.values():
         var mesh:MeshInstance3D=binding[0].get_ref()
         if not is_instance_valid(mesh):continue
@@ -331,7 +465,7 @@ func restore_mouth_pose() -> void:
     refresh_mouth_comparison()
 
 func request_mouth_shape(index:int) -> void:
-    if _mouth_busy or not _mouth_framed or _mouth_parts.size()!=3 or index<0 or index>=mouth_picker.item_count:
+    if _mouth_busy or not _smile_mix.is_empty() or not _mouth_framed or _mouth_parts.size()!=3 or index<0 or index>=mouth_picker.item_count:
         return
     var which:int=mouth_picker.get_item_id(index)
     if which==0:
@@ -377,7 +511,7 @@ func toggle_mouth_comparison(enabled:bool) -> void:
     if not enabled:
         close_mouth_comparison()
         return
-    if not _mouth_framed or _mouth_busy or not _clean_frame or _mouth_parts.size()!=3:
+    if not _mouth_framed or _mouth_busy or not _smile_mix.is_empty() or not _clean_frame or _mouth_parts.size()!=3:
         close_mouth_comparison()
         return
     var camera:=get_viewport().get_camera_3d()

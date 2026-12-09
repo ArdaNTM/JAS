@@ -101,6 +101,8 @@ func _ready() -> void:
             slider.value_changed.connect(apply.bind(channel[0]))
             row.add_child(slider)
             sliders[channel[0]] = slider
+    studio.attach_smile_slider(sliders["smile"])
+    studio.smile_preview_requested.connect(apply.bind("smile"))
     detail.add_child(craft_row)
     craft_row.visible=false
     for index in FACE_CRAFT.size():

@@ -5,6 +5,8 @@ import math
 import struct
 
 from character_neck_craft import PROFILE as NECK_PROFILE, TAG as NECK_TAG, ROUGHNESS as NECK_ROUGHNESS, MAX_OFFSET as NECK_LIMIT
+from character_smile_attachment import TAG as SMILE_TAG
+from story_smile_attachment import inspect_smile_attachment
 from character_face_detail_blender import NECK_ROWS
 
 from character_face_detail_blender import NOSE_FIELD, NOSE_PROFILE, nose_region
@@ -125,7 +127,7 @@ def add_face_craft(obj, rig, height, face_origin, skin, *, skin_work=None):
 
 
 def has_face_craft(doc):
-    return any(set((ATTR,NOSE_FIELD,EAR_TAG,EAR_ANCHORS,NECK_TAG)).intersection(node.get("extras",{})) for node in doc.get("nodes",[])) or any(
+    return any(set((ATTR,NOSE_FIELD,EAR_TAG,EAR_ANCHORS,NECK_TAG,SMILE_TAG)).intersection(node.get("extras",{})) for node in doc.get("nodes",[])) or any(
         name in TARGETS for mesh in doc.get("meshes",[]) for name in mesh.get("extras",{}).get("targetNames",[]))
 
 
@@ -320,4 +322,5 @@ def inspect_face_craft(doc,data,nodes,rig,declared):
                         nodes[ch["target"]["node"]].get("mesh")==key for ch in animation["channels"]),
                 "Yüz işçiliği hedefi kendiliğinden oynatılmaz.")
     inspect_neck_craft(doc,data,nodes,height)
+    inspect_smile_attachment(doc,data,nodes,rig,surface,count)
     return PROFILE
