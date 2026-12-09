@@ -340,6 +340,7 @@ def main():
     from story_portrait_review_sheets_mouth import add_commands as add_mouth, run_command as run_mouth
     from story_portrait_review_sheets_mouth_rgb import add_commands as add_rgb, run_command as run_rgb
     from story_portrait_review_sheets_mouth_excerpt import add_commands as add_excerpt, run_command as run_excerpt
+    from story_portrait_review_sheets_mouth_marks import add_commands as add_marks, run_command as run_marks
     from story_portrait_review_sheets_pair import add_commands, run_command
     from story_portrait_review_sheets_silhouette import add_commands as add_silhouette, run_command as run_silhouette
 
@@ -364,8 +365,12 @@ def main():
     add_mouth(cmds)
     add_rgb(cmds)
     add_excerpt(cmds)
+    add_marks(cmds)
     args=parser.parse_args()
     try:
+        if args.action.startswith("agiz-isaret-"):
+            run_marks(args)
+            return
         if args.action.startswith("agiz-kesit-"):
             run_excerpt(args)
             return

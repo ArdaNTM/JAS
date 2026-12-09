@@ -121,3 +121,69 @@ test("file selection fails closed on duplicates and missing exact local sources 
   assert.throws(()=>rgb.selectMouthRgbFiles(Array(17).fill(local("diger.png")),pose),/16 dosya/);
   await assert.rejects(rgb.inspectMouthRgbAtlas(selected,pose,proof.regions,()=>true),/tümü gerekli/);
 });
+
+test("every mouth atlas pane maps the same source pixel, while seams and outside clicks never probe",async t=>{
+  const {rgb}=await boot(t);
+  const x=68,y=87;
+  for(const [name,[ox,oy]] of Object.entries(rgb.MOUTH_RGB_PANE_OFFSETS)) {
+    assert.deepEqual(rgb.projectMouthRgbPointer("all",(x+ox+.5)/456,(y+oy+.5)/352),[x,y]);
+    assert.deepEqual(rgb.projectMouthRgbPointer(name,(x+.5)/224,(y+.5)/172),[x,y]);
+  }
+  for(const seam of [224,225,230,231]){
+    assert.equal(rgb.projectMouthRgbPointer("all",(seam+.5)/456,80/352),null);
+    assert.equal(rgb.projectMouthRgbPointer("all",(seam+.5)/456,280/352),null);
+  }
+  for(const seam of [172,173,178,179]){
+    assert.equal(rgb.projectMouthRgbPointer("all",80/456,(seam+.5)/352),null);
+    assert.equal(rgb.projectMouthRgbPointer("all",280/456,(seam+.5)/352),null);
+  }
+  for(const bad of [NaN,Infinity,-.1,1,1.1]){
+    assert.equal(rgb.projectMouthRgbPointer("before",bad,.5),null);
+    assert.equal(rgb.projectMouthRgbPointer("all",.5,bad),null);
+  }
+  assert.deepEqual(rgb.projectMouthRgbPointer("all",455.5/456,351.5/352),[223,171]);
+  assert.deepEqual(rgb.projectMouthRgbPointer("all",223.5/456,171.5/352),[223,171]);
+  assert.deepEqual(rgb.projectMouthRgbPointer("all",232.5/456,180.5/352),[0,0]);
+});
+
+test("keyboard probe step stays on bounded frame coordinates and rejects unrelated keys",async t=>{
+  const {rgb}=await boot(t);
+  assert.deepEqual(rgb.moveMouthRgbProbe([100,100],"ArrowUp"),[100,99]);
+  assert.deepEqual(rgb.moveMouthRgbProbe([100,100],"ArrowDown",8),[100,108]);
+  assert.deepEqual(rgb.moveMouthRgbProbe([7,3],"ArrowLeft",8),[0,3]);
+  assert.deepEqual(rgb.moveMouthRgbProbe([222,170],"ArrowRight",8),[223,170]);
+  assert.deepEqual(rgb.moveMouthRgbProbe([223,171],"ArrowDown"),[223,171]);
+  assert.deepEqual(rgb.moveMouthRgbProbe([0,5],"ArrowUp",8),[0,0]);
+  for(const [where,key,step] of [
+    [[224,2],"ArrowLeft",1],[[1.5,2],"ArrowRight",1],[[2,172],"ArrowUp",1],[[2,1],"ArrowDown",2],
+    [[2,1],"Space",1],[[2,1],"__proto__",1],[[2,1],"PageUp",8]
+  ]) assert.equal(rgb.moveMouthRgbProbe(where,key,step),null);
+});
+
+test("owner mark JSON contains only exact approved actor/receipt and bounded categorized focus-local picks",async t=>{
+  const {approve,makeReport}=await boot(t);
+  const proof=await approve(makeReport());
+  const server=await createServer({server:{middlewareMode:true,ws:false},appType:"custom"});
+  t.after(()=>server.close());
+  const marks=await server.ssrLoadModule("/src/spatial/storyPortraitMouthMarks.ts");
+  const e={pose:"e",topic:"malzeme",pixel:[25,33]};
+  const a={pose:"a",topic:"kapanis",pixel:[25,33]};
+  const exact=marks.encodeMouthMarks(proof,[e,a]);
+  assert.deepEqual(JSON.parse(exact),{
+    surum:1,karakter:"ipek",rgb_sha256:proof.manifestSha256,
+    isaretler:[{bicim:"e",konu:"malzeme",konum:[25,33]},{bicim:"a",konu:"kapanis",konum:[25,33]}],
+  });
+  assert.equal(sha(emit(makeReport())),proof.manifestSha256);
+  assert.throws(()=>marks.encodeMouthMarks(proof,[]),/bir ila altı/);
+  assert.throws(()=>marks.encodeMouthMarks(proof,Array(7).fill(e)),/bir ila altı/);
+  assert.throws(()=>marks.encodeMouthMarks(proof,[e,{...e,topic:"genel"}]),/ikinci kez/);
+  for(const candidate of [
+    {...e,pose:"o"},{...e,topic:"yorum"},{...e,pixel:[NaN,33]},{...e,pixel:[25.5,33]},
+    {...e,pixel:[3,33]},{...e,pixel:[128,33]},{...e,pixel:[25,3]},{...e,pixel:[25,96]},
+  ]) assert.throws(()=>marks.encodeMouthMarks(proof,[candidate]),/odak kutusunda/);
+  for (const point of [[4,4],[127,95]])assert.equal(marks.acceptsMouthMarkPosition(proof.regions.focus,point),true);
+  assert.throws(()=>marks.encodeMouthMarks({...proof,manifestSha256:"bad"},[e]),/Onaylı görüntü/);
+  assert.equal(marks.canAddMouthMark([e],{...e,topic:"genel"}),"duplicate");
+  assert.equal(marks.canAddMouthMark([e],a),"ok");
+  assert.equal(marks.canAddMouthMark(Array(6).fill(e),a),"limit");
+});
