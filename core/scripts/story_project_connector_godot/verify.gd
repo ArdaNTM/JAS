@@ -42,52 +42,64 @@ func verify() -> void:
     root.add_child(scene)
     await process_frame
     scene.set_process(false)
-    if not scene.has_method("start") or scene.rooms.size()!=2 or scene.stage!=-1 or scene.start_button.disabled:
-        fail("Tam iki onaylı oda, açık başlatma beklemeli.");return
+    if not scene.has_method("start") or scene.stage!=-1 or scene.start_button.disabled:
+        fail("Somut onaylı oda, açık başlatma beklemeli.");return
+    var edges:Array=scene.route
+    if edges.is_empty() or scene.rooms.size()!=edges.size()+1:
+        fail("Onaylı geçit ve tam taşınabilir oda sırası uyuşmuyor.");return
     scene.start_button.pressed.emit()
-    var links:Dictionary=scene.data["baglanti"]
     var first:Node3D=scene.room
     var person:Node3D=scene.actor
     var bones:Skeleton3D=scene.skeleton
     var animator:AnimationPlayer=scene.player
-    if (scene.stage!=0 or not first or first.scene_file_path!="res://mekanlar/"+links["cikis"]["scene"]+".tscn"
+    if (scene.stage!=0 or not first or first.scene_file_path!="res://mekanlar/"+edges[0]["cikis"]["scene"]+".tscn"
         or not person or not bones or not animator or bones.get_bone_count()<16
         or person.scene_file_path!="res://karakterler/"+scene.data["oyuncu"]["kimlik"]+".tscn"
         or not scene.resident_in(first).is_empty() or scene.gate.get_child_count()!=5):
         fail("İlk gerçek mekân, tek orijinal oynanabilir kişi veya görünür eşik eksik.");return
-    await tap(KEY_E)
-    if scene.stage!=0 or scene.room!=first or not scene.action.disabled:
-        fail("Uzak E herhangi bir oda değiştirmemeli.");return
-    var target:Vector3=scene.gate.global_position
-    var initial:Vector3=person.global_position
-    var logical_key:Key=KEY_RIGHT if target.x>initial.x else KEY_LEFT
-    await press(logical_key,true)
-    scene._process(.10)
-    if person.global_position.distance_to(initial)<.12 or animator.current_animation!="Adım":
-        fail("Gerçek tuş hareketi rig yürüyüşünü sürmeli.");return
-    await press(logical_key,false)
-    await approach(scene,target)
-    if not scene.near_gate() or scene.action.disabled:
-        fail("Yürüyerek onaylı eşik açılamadı.");return
-    await tap(KEY_E)
-    if (scene.stage!=1 or is_instance_valid(first) or scene.actor!=person or scene.skeleton!=bones or scene.player!=animator
-        or scene.room.scene_file_path!="res://mekanlar/"+links["varis"]["scene"]+".tscn"
-        or not scene.resident_in(scene.room).is_empty() or not scene.note.text.contains(links["varis"]["ad"])):
-        fail("Tek yönlü geçiş tam onaylı ikinci oda ve aynı gerçek oyuncuyla sonuçlanmalı.");return
-    var expected:Vector3=scene.point(links["varis"])
-    var final:Vector3=person.global_position
-    if not is_equal_approx(final.x,expected.x) or not is_equal_approx(final.z,expected.z) or not is_equal_approx(final.y,initial.y):
-        fail("Oyuncu varsayılan veya çıkarılan konuma değil tam kayıtlı varışa gelmeli.");return
+    var initial_floor:=person.global_position.y
+    for i in edges.size():
+        var previous:Node3D=scene.room
+        var edge:Dictionary=edges[i]
+        await tap(KEY_E)
+        if scene.stage!=i or scene.room!=previous or not scene.action.disabled:
+            fail("Uzak E veya varış işareti sonraki odayı atlamamalı.");return
+        var target:Vector3=scene.gate.global_position
+        var initial:Vector3=person.global_position
+        var logical_key:Key=KEY_RIGHT if target.x>initial.x else KEY_LEFT
+        await press(logical_key,true)
+        scene._process(.10)
+        if person.global_position.distance_to(initial)<.12 or animator.current_animation!="Adım":
+            fail("Gerçek tuş hareketi rig yürüyüşünü sürmeli.");return
+        await press(logical_key,false)
+        await approach(scene,target)
+        if not scene.near_gate() or scene.action.disabled:
+            fail("Yürüyerek onaylı eşik açılamadı.");return
+        await tap(KEY_E)
+        if (scene.stage!=i+1 or is_instance_valid(previous) or scene.actor!=person or scene.skeleton!=bones or scene.player!=animator
+            or scene.room.scene_file_path!="res://mekanlar/"+edge["varis"]["scene"]+".tscn"
+            or not scene.resident_in(scene.room).is_empty() or not scene.note.text.contains(edge["varis"]["ad"])):
+            fail("Geçiş tam onaylı sıradaki oda ve aynı gerçek oyuncuyla sonuçlanmalı.");return
+        var expected:Vector3=scene.point(edge["varis"])
+        var final:Vector3=person.global_position
+        if (not is_equal_approx(final.x,expected.x) or not is_equal_approx(final.z,expected.z)
+            or not is_equal_approx(final.y,initial_floor) or not is_instance_valid(scene.arrival_gate)
+            or not scene.arrival_gate.global_position.is_equal_approx(expected)):
+            fail("Oyuncu varsayılan veya çıkarılan konuma değil tam kayıtlı varışa gelmeli.");return
+        if i+1<edges.size() and (not is_instance_valid(scene.gate)
+            or not scene.gate.global_position.is_equal_approx(scene.point(edges[i+1]["cikis"]))
+            or scene.arrival_gate==scene.gate or not scene.action.disabled):
+            fail("Ara mekânda yalnız ayrı onaylı çıkış ilerletebilmeli.");return
     var last:Node3D=scene.room
     await tap(KEY_E)
-    if scene.stage!=1 or scene.room!=last or scene.action.visible:
-        fail("Varıştan başka geçiş tahmin edilmemeli.");return
+    if scene.stage!=edges.size() or scene.room!=last or scene.action.visible:
+        fail("Son varıştan başka geçiş tahmin edilmemeli.");return
     await tap(KEY_ESCAPE)
-    if scene.stage!=-1 or is_instance_valid(person) or is_instance_valid(last):
+    if scene.stage!=-1 or is_instance_valid(person) or is_instance_valid(last) or is_instance_valid(scene.arrival_gate):
         fail("Escape yalnız geçici önizlemeyi kapatmalı.");return
     scene.start_button.pressed.emit()
-    if scene.stage!=0 or scene.room.scene_file_path!="res://mekanlar/"+links["cikis"]["scene"]+".tscn":
+    if scene.stage!=0 or scene.room.scene_file_path!="res://mekanlar/"+edges[0]["cikis"]["scene"]+".tscn":
         fail("Baştan inceleme ilk onaylı dilime dönmeli.");return
-    print("AURA_GODOT_OK: iki farklı özgün paket dilimi, aynı gerçek iskelet, ok/E eşiği ve tam varış.")
+    print("AURA_GODOT_OK: %d farklı özgün paket dilimi, %d onaylı eşik, aynı gerçek iskelet, ok/E eşiği ve tam varış." % [scene.rooms.size(),edges.size()])
     scene.free()
     quit()
