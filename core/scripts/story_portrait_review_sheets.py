@@ -335,6 +335,7 @@ def verify_receipt(folder:Path,approval:str) -> dict:
 
 
 def main():
+    from story_portrait_review_sheets_depth import add_commands as add_depth, run_command as run_depth
     from story_portrait_review_sheets_pair import add_commands, run_command
     from story_portrait_review_sheets_silhouette import add_commands as add_silhouette, run_command as run_silhouette
 
@@ -354,8 +355,12 @@ def main():
     command.add_argument("--makbuz-onayi",required=True)
     add_commands(cmds)
     add_silhouette(cmds)
+    add_depth(cmds)
     args=parser.parse_args()
     try:
+        if args.action.startswith("derinlik-"):
+            run_depth(args)
+            return
         if args.action.startswith("siluet-"):
             run_silhouette(args)
             return

@@ -346,3 +346,114 @@
 @media (forced-colors: active) {
   .story-portrait-silhouette-measurement { border-color: ButtonText; }
 }
+
+.story-portrait-mask-batch {
+  display: grid;
+  gap: .55rem;
+  padding: .8rem;
+  border: 1px solid currentColor;
+  border-radius: .6rem;
+  min-inline-size: 0;
+}
+
+.story-portrait-mask-batch ul {
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: .25rem;
+}
+
+.story-portrait-mask-batch li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .7rem;
+  justify-content: space-between;
+  padding: .3rem .45rem;
+}
+
+.story-portrait-mask-batch li[aria-current="true"] {
+  outline: 1px solid currentColor;
+}
+
+.story-portrait-batch-mask {
+  margin-inline: 0;
+}
+
+.story-portrait-batch-mask img {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+}
+
+.story-portrait-depth-map {
+  margin: .6rem 0 0;
+  display: grid;
+  gap: .55rem;
+  justify-items: start;
+  min-inline-size: 0;
+}
+
+#root .story-portrait-depth-map .story-portrait-depth-sample {
+  display: block;
+  position: relative;
+  box-sizing: content-box;
+  width: min(320px, 100%);
+  border: 0;
+  padding: 0;
+  margin: 0;
+  border-radius: 0;
+  background: none;
+  transition: none;
+}
+
+#root .story-portrait-depth-map .story-portrait-depth-sample:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.story-portrait-depth-map img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  image-rendering: pixelated;
+}
+
+.story-portrait-depth-point {
+  position: absolute;
+  inline-size: 11px;
+  block-size: 11px;
+  box-sizing: border-box;
+  transform: translate(-50%, -50%);
+  border: 1px solid white;
+  outline: 1px solid black;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.story-portrait-depth-legend {
+  display: flex;
+  padding: 0;
+  margin: 0;
+  flex-wrap: wrap;
+  gap: .3rem .8rem;
+  list-style: none;
+}
+
+.story-portrait-depth-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+}
+
+.story-portrait-depth-legend span {
+  inline-size: .75rem;
+  block-size: .75rem;
+  border: 1px solid currentColor;
+  forced-color-adjust: none;
+}
+
+@media (forced-colors: active) {
+  .story-portrait-depth-point {
+    forced-color-adjust: none;
+  }
+}

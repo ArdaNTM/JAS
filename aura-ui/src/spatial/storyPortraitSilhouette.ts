@@ -193,3 +193,52 @@ export async function inspectPortraitSilhouettePng(file: LocalFile, region: Port
   } finally { image.close(); }
   return blob;
 }
+
+export const PORTRAIT_MASK_SELECTION_LIMIT = 24;
+export type CheckedPortraitMask =
+  | { kind: "verified"; blob: Blob }
+  | { kind: "duplicate" | "invalid" };
+export type PortraitMaskBatch = Readonly<{
+  masks: ReadonlyMap<string, CheckedPortraitMask>;
+  skipped: number;
+}>;
+
+/** Check only exact report-listed names, once each, in report order. */
+export async function inspectPortraitMaskBatch(
+  files: readonly LocalFile[],
+  report: PortraitSilhouetteReport,
+  active: () => boolean = () => true,
+  verify: (file: LocalFile, region: PortraitSilhouetteRegion) => Promise<Blob> = inspectPortraitSilhouettePng,
+): Promise<PortraitMaskBatch> {
+  if (files.length > PORTRAIT_MASK_SELECTION_LIMIT) {
+    throw Error(`Bir seferde en fazla ${PORTRAIT_MASK_SELECTION_LIMIT} dosya seç.`);
+  }
+  const slots = report.views.flatMap(({ bas, yuz }) => [bas, yuz]);
+  const names = new Set(slots.map(slot => slot.artifact.fileName));
+  const selected = new Map<string, LocalFile | null>();
+  let skipped = 0;
+  for (const file of files) {
+    if (!names.has(file.name)) {
+      skipped++;
+    } else {
+      selected.set(file.name, selected.has(file.name) ? null : file);
+    }
+  }
+  const masks = new Map<string, CheckedPortraitMask>();
+  for (const region of slots) {
+    if (!active()) break;
+    const name = region.artifact.fileName;
+    const file = selected.get(name);
+    if (file === undefined) continue;
+    if (file === null) {
+      masks.set(name, { kind: "duplicate" });
+      continue;
+    }
+    try {
+      masks.set(name, { kind: "verified", blob: await verify(file, region) });
+    } catch {
+      masks.set(name, { kind: "invalid" });
+    }
+  }
+  return { masks, skipped };
+}

@@ -47,6 +47,17 @@ if (silhouette) {
   assert.equal(report.sonra_glb_sha256,editions.after.meta.kaynak.glb_sha256);
 }
 
+const depthPath=process.env.AURA_PORTRAIT_DEPTH_FIXTURE;
+const depthName="aura-portre-derinlik.json";
+const depthRaw=depthPath?await readFile(join(depthPath,depthName)):null;
+if (depthRaw) {
+  assert.ok(calibration);
+  const report=JSON.parse(depthRaw);
+  assert.equal(report.cift_sha256,sha(calibration));
+  assert.equal(report.once_glb_sha256,editions.before.meta.kaynak.glb_sha256);
+  assert.equal(report.sonra_glb_sha256,editions.after.meta.kaynak.glb_sha256);
+}
+
 
 const file=(name,buffer)=>({name,buffer,mimeType:name.endsWith(".png")?"image/png":"application/json"});
 const dimensions=()=>Array.from(document.querySelectorAll(".story-portrait-sheet-compare img"))
@@ -207,7 +218,7 @@ try {
     page.setDefaultTimeout(7500);
     page.on("pageerror",error=>errors.push(error.message));
     await page.addInitScript(()=>{
-      const stats=window.__beforeAfter={made:[],retired:[],delayed:"",continue:null};
+      const stats=window.__beforeAfter={made:[],retired:[],reads:[],delayed:"",continue:null};
       const make=URL.createObjectURL.bind(URL), clear=URL.revokeObjectURL.bind(URL);
       const read=File.prototype.arrayBuffer;
       URL.createObjectURL=blob=>{
@@ -220,6 +231,7 @@ try {
         return clear(url);
       };
       File.prototype.arrayBuffer=function(){
+        stats.reads.push(this.name);
         if(this.name!==stats.delayed)return read.call(this);
         stats.delayed="";
         return new Promise(resolve=>{stats.continue=()=>resolve(read.call(this));});
@@ -417,7 +429,71 @@ try {
           await profileMask.waitFor();
           const profileCounts=JSON.parse(silhouette).gorunumler[3].bas;
           await shapeMeasure.getByText(digits.format(profileCounts.cikarilan)+" piksel",{exact:true}).waitFor();
+          const manualProfile=await profileMask.getAttribute("src");
+          const selection=shape.getByRole("region",{name:"Silüet maskelerini birlikte denetle"});
+          const batchInput=selection.getByLabel("Yerel silüet maskeleri",{exact:true});
+          const listed=JSON.parse(silhouette).gorunumler.flatMap(item=>[item.bas.dosya,item.yuz.dosya]);
+          const all=await Promise.all(listed.map(async name=>file(name,await readFile(join(silhouettePath,name)))));
+          const [realFront, realFrontFace]=all;
+          const bad=Buffer.from(realFront.buffer);
+          bad[bad.length-1]^=1;
+          const readOffset=await page.evaluate(()=>window.__beforeAfter.reads.length);
+          await batchInput.setInputFiles([
+            ...all.filter(item=>item.name!==realFront.name),realFrontFace,file(realFront.name,bad),
+            file("dosyada-olmayan.png",Buffer.from("do not read")),
+          ]);
+          await selection.getByRole("status").getByText(/10\/12 maske doğrulandı/).waitFor();
+          await selection.getByText("Açı ve bölgeye göre dosya durumu",{exact:true}).click();
+          const slots=selection.getByRole("listitem");
+          assert.equal(await slots.count(),12);
+          await slots.filter({hasText:"Baş silüeti · Önden · ten ve ışık"}).getByText("Raporla eşleşmedi",{exact:true}).waitFor();
+          await slots.filter({hasText:"Yüz ağı silüeti · Önden · ten ve ışık"}).getByText("Birden çok kopya, okunmadı",{exact:true}).waitFor();
+          await selection.getByText(/Listede olmayan 1 dosya okunmadan atlandı/).waitFor();
+          assert.deepEqual(await page.evaluate(offset=>window.__beforeAfter.reads.slice(offset),readOffset),
+            listed.filter(name=>name!==realFrontFace.name));
+          await page.waitForFunction(url=>window.__beforeAfter.retired.includes(url),manualProfile);
+          await profileMask.waitFor();
+          const checkedProfile=await profileMask.getAttribute("src");
+          await shared.selectOption("on");
+          await page.waitForFunction(url=>window.__beforeAfter.retired.includes(url),checkedProfile);
+          assert.equal(await mask.count(),0);
+          await batchInput.setInputFiles(all);
+          await selection.getByRole("status").getByText("12/12 maske doğrulandı.",{exact:true}).waitFor();
+          await mask.waitFor();
+          const frontBatch=await mask.getAttribute("src");
+          await kind.selectOption("yuz");
+          await face.waitFor();
+          assert.equal(await face.evaluate(async node=>{await node.decode();return node.naturalWidth;}),320);
+          await page.waitForFunction(url=>window.__beforeAfter.retired.includes(url),frontBatch);
+          await shared.selectOption("sol-profil");
+          await kind.selectOption("bas");
+          await profileMask.waitFor();
+          assert.equal(await shapeMeasure.locator("img").count(),1);
+          await selection.getByRole("button",{name:"Maske seçimini temizle",exact:true}).press("Enter");
+          await profileMask.waitFor({state:"detached"});
+          assert.equal(await shapePng.isVisible(),true);
+          await batchInput.setInputFiles(all);
+          await selection.getByRole("status").getByText("12/12 maske doğrulandı.",{exact:true}).waitFor();
+          await profileMask.waitFor();
+          const profilesBatch=await profileMask.getAttribute("src");
+          await disclose.press("Enter");
+          await page.waitForFunction(url=>window.__beforeAfter.retired.includes(url),profilesBatch);
+          await disclose.press("Enter");
+          assert.equal(await profileMask.count(),0);
+          assert.equal(await selection.getByRole("status").count(),0);
+          await page.evaluate(()=>{window.__beforeAfter.delayed="01-bas.png";window.__beforeAfter.continue=null;});
+          await batchInput.setInputFiles(all);
+          await page.waitForFunction(()=>window.__beforeAfter.continue!==null);
+          await selection.getByRole("button",{name:"Maske seçimini temizle",exact:true}).press("Enter");
+          const cancellations=await page.evaluate(()=>{window.__beforeAfter.continue();return window.__beforeAfter.reads.length;});
+          // Let the already-started digest/decoder settle; none of the next 11 files may be read.
+          await page.waitForFunction(()=>!document.querySelector(".story-portrait-mask-batch [role=status]"));
+          assert.equal(await profileMask.count(),0);
+          await stageMask("bas","04-bas.png");
+          await profileMask.waitFor();
+          assert.equal(await page.evaluate(()=>window.__beforeAfter.reads.length),cancellations+1);
           const profiled=await profileMask.getAttribute("src");
+          console.log("PASS selected 12 genuine silhouette PNGs once; switched angles/regions, rejected tampered/duplicate, retired scope",width);
           // Editing the underlying calibration tears down the entire optional scope.
           await rigSha.fill("");
           assert.equal(await shape.count(),0);
@@ -435,6 +511,119 @@ try {
           await page.waitForFunction(dimensions);
           for(const [i,label] of ["Önce","Sonra"].entries())frontUrls[i]=await img(label,"Önden · ten ve ışık").getAttribute("src");
         }
+      }
+      if (depthRaw) {
+        const panel=compare.getByRole("region",{name:"Ortak kadrajda yüz derinliği",exact:true});
+        const disclosure=panel.getByText("Yüz derinliği raporunu aç (isteğe bağlı)",{exact:true});
+        await disclosure.click();
+        const depthReceipt=panel.getByLabel("Yerel yüz derinliği raporu",{exact:true});
+        const depthPin=panel.getByLabel("Derinlik raporu için kayıtlı iz",{exact:true});
+        const auditDepth=async (bytes,digest=sha(bytes))=>{
+          await depthReceipt.setInputFiles(file(depthName,bytes));
+          await depthPin.fill(digest);
+          await panel.getByRole("button",{name:"Derinlik raporu izini denetle",exact:true}).press("Enter");
+        };
+        const acceptedDepth=panel.getByRole("status").getByText("Derinlik raporu ortak kadraj ve iki üretimle eşleşiyor.",{exact:true});
+        const guard=ordered=>panel.getByRole("alert").getByText(ordered,{exact:true});
+        const report=JSON.parse(depthRaw);
+        const original=report.gorunumler[0];
+        await auditDepth(depthRaw,"0".repeat(64));
+        await guard("Derinlik dosyasının izi onaylı makbuzla eşleşmiyor.").waitFor();
+        const unbound=JSON.parse(depthRaw); unbound.once_glb_sha256=unbound.sonra_glb_sha256;
+        await auditDepth(Buffer.from(JSON.stringify(unbound)));
+        await guard("Derinlik raporu onaylı ortak kadraj ve iki üretimle eşleşmiyor.").waitFor();
+        const pngInput=panel.getByLabel("Derinlik farkı PNG dosyası",{exact:true});
+        const dataInput=panel.getByLabel("İşaretli derinlik örnek tablosu",{exact:true});
+        const checkFiles=panel.getByRole("button",{name:"Derinlik görüntüsünü ve örnekleri denetle",exact:true});
+        const [frontPng,frontData,secondaryPng]=await Promise.all([original.goruntu.dosya,original.veri.dosya,
+          report.gorunumler[3].goruntu.dosya].map(name=>readFile(join(depthPath,name))));
+        const dataFile=(name,buffer)=>({name,buffer,mimeType:"application/octet-stream"});
+        const check=async (image=frontPng,data=frontData)=>{
+          await pngInput.setInputFiles(file(original.goruntu.dosya,image));
+          await dataInput.setInputFiles(dataFile(original.veri.dosya,data));
+          await checkFiles.press("Enter");
+        };
+        const forgedImage=JSON.parse(depthRaw);
+        for(const viewIndex of [0,5]){
+          forgedImage.gorunumler[viewIndex].goruntu.sha256=sha(secondaryPng);
+          forgedImage.gorunumler[viewIndex].goruntu.bayt=secondaryPng.length;
+        }
+        await auditDepth(Buffer.from(JSON.stringify(forgedImage)));
+        await acceptedDepth.waitFor();
+        await check(secondaryPng);
+        await guard("Derinlik PNG renkleri işaretli örnek tablosuyla eşleşmiyor.").waitFor();
+        await auditDepth(depthRaw);
+        await acceptedDepth.waitFor();
+        const corrupt=Buffer.from(frontData);corrupt[0]^=1;
+        await check(frontPng,corrupt);
+        await guard("Derinlik dosyasının izi onaylı makbuzla eşleşmiyor.").waitFor();
+        await check();
+        const map=panel.getByRole("button",{name:"Derinlik haritasında piksel seç",exact:true});
+        const plot=map.getByRole("img");
+        await plot.waitFor();
+        assert.equal(await plot.evaluate(async node=>{await node.decode();return node.naturalWidth;}),320);
+        const reading=panel.locator("output");
+        const prefix=(x,y)=>new RegExp(`^${x}, ${y} ·`);
+        assert.match(await reading.textContent(),prefix(160,160));
+        await map.press("ArrowRight");
+        assert.match(await reading.textContent(),prefix(161,160));
+        await map.press("Shift+ArrowUp");
+        assert.match(await reading.textContent(),prefix(161,152));
+        await map.press("Home");
+        assert.match(await reading.textContent(),prefix(160,160));
+        const signed=(x,y)=>frontData.readInt16LE(2*(y*320+x));
+        const firstNear=Array.from({length:102400},(_,i)=>i).find(i=>{
+          const x=i%320,y=Math.floor(i/320);
+          if(x<1||x>=319||y<1||y>=319) return false;
+          return [-1,0,1].every(dy=>[-1,0,1].every(dx=>{
+            const value=signed(x+dx,y+dy);
+            return value>=3&&value<=3200;
+          }));
+        });
+        assert.ok(firstNear!==undefined,"Native fixture must contain an unobstructed near sample.");
+        const target={x:firstNear%320,y:Math.floor(firstNear/320)};
+        const bounds=await map.boundingBox();
+        if (width===390) await map.tap({position:{x:(target.x+.5)*bounds.width/320,y:(target.y+.5)*bounds.height/320}});
+        else await map.click({position:{x:(target.x+.5)*bounds.width/320,y:(target.y+.5)*bounds.height/320}});
+        // A compressed map can round a touch coordinate to the adjacent source pixel.
+        // Require an exact report value at the pixel the real input selected, not an arbitrary label.
+        const observed=await reading.textContent();
+        const match=/^(\d+), (\d+) · (.+)$/u.exec(observed);
+        assert.ok(match);
+        const x=Number(match[1]),y=Number(match[2]);
+        assert.ok(Math.abs(x-target.x)<=1&&Math.abs(y-target.y)<=1);
+        const actual=new Intl.NumberFormat("tr-TR",{minimumFractionDigits:1,maximumFractionDigits:1}).format(signed(x,y)/10);
+        assert.equal(match[3],actual+" mm kameraya yakın.");
+        const oldDepth=await plot.getAttribute("src");
+        await disclosure.press("Enter");
+        await page.waitForFunction(url=>window.__beforeAfter.retired.includes(url),oldDepth);
+        await disclosure.press("Enter");
+        assert.equal(await map.count(),0);
+        assert.equal(await checkFiles.isDisabled(),true);
+        await check();
+        await plot.waitFor();
+        const previousDepth=await plot.getAttribute("src");
+        await shared.selectOption("sol-profil");
+        await page.waitForFunction(url=>window.__beforeAfter.retired.includes(url),previousDepth);
+        assert.equal(await map.count(),0);
+        await shared.selectOption("on");
+        assert.equal(await checkFiles.isDisabled(),true);
+        await check();
+        await plot.waitFor();
+        const depthScope=await plot.getAttribute("src");
+        await rigSha.fill("");
+        await panel.waitFor({state:"detached"});
+        await page.waitForFunction(url=>window.__beforeAfter.retired.includes(url),depthScope);
+        await rigInput.setInputFiles(file(calibrationName,calibration));
+        await rigSha.fill(sha(calibration));
+        await rigVerify.press("Enter");
+        await rigAccepted.waitFor();
+        await png("Önce").setInputFiles(file(front,editions.before.first));
+        await png("Sonra").setInputFiles(file(front,editions.after.first));
+        await page.waitForFunction(dimensions);
+        for(const [i,label] of ["Önce","Sonra"].entries())frontUrls[i]=await img(label,"Önden · ten ve ışık").getAttribute("src");
+        console.log("PASS genuine native depth: binary, per-pixel PNG, probe touch/keyboard and scope retirement",width,
+          {near:original.yaklasan,far:original.uzaklasan});
       }
       await openWipe.click();
       await wipe.waitFor();
