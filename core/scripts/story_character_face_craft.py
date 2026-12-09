@@ -4,6 +4,9 @@ from __future__ import annotations
 import math
 import struct
 
+from character_neck_craft import PROFILE as NECK_PROFILE, TAG as NECK_TAG, ROUGHNESS as NECK_ROUGHNESS, MAX_OFFSET as NECK_LIMIT
+from character_face_detail_blender import NECK_ROWS
+
 from character_face_detail_blender import NOSE_FIELD, NOSE_PROFILE, nose_region
 from character_ear_craft import ANCHORS as EAR_ANCHORS, TAG as EAR_TAG
 from character_ear_evidence import inspect_ear_pair
@@ -122,7 +125,7 @@ def add_face_craft(obj, rig, height, face_origin, skin, *, skin_work=None):
 
 
 def has_face_craft(doc):
-    return any(set((ATTR,NOSE_FIELD,EAR_TAG,EAR_ANCHORS)).intersection(node.get("extras",{})) for node in doc.get("nodes",[])) or any(
+    return any(set((ATTR,NOSE_FIELD,EAR_TAG,EAR_ANCHORS,NECK_TAG)).intersection(node.get("extras",{})) for node in doc.get("nodes",[])) or any(
         name in TARGETS for mesh in doc.get("meshes",[]) for name in mesh.get("extras",{}).get("targetNames",[]))
 
 
@@ -175,6 +178,72 @@ def nose_samples(points):
             values.append(nearest[1])
         result.append(tuple(values))
     return result
+
+
+def inspect_neck_craft(doc,data,nodes,height):
+    # Missing tag remains valid for independently pinned archived sources.
+    tagged=[node for node in nodes if NECK_TAG in node.get("extras",{})]
+    if not tagged:
+        return
+    require(len(tagged)==1,"Boyun işçiliği tek bir düzenlenebilir yüzeye bağlı olmalı.")
+    neck=tagged[0]
+    key=neck.get("mesh")
+    require(neck["extras"].get(NECK_TAG)==NECK_PROFILE and neck["extras"].get("aura_portrait_part")=="neck"
+            and neck.get("skin")==0 and type(key) is int and 0<=key<len(doc["meshes"]),
+            "Boyun işçiliğinin kaynak ağı veya iskeleti geçersiz.")
+    surfaces=doc["meshes"][key].get("primitives",[])
+    require(len(surfaces)==1 and surfaces[0].get("mode",4)==4 and not surfaces[0].get("targets"),
+            "Boyun tek bağlı üçgen yüzey olmalı; ek hareket kanalı olamaz.")
+    surface=surfaces[0]
+    attrs=surface["attributes"]
+    pos=attrs.get("POSITION")
+    require(type(pos) is int and 0<=pos<len(doc["accessors"]) and
+            {"JOINTS_0","WEIGHTS_0"}<=set(attrs), "Boyun konumu veya kemik bağlantısı eksik.")
+    count=doc["accessors"][pos]["count"]
+    require(type(count) is int and 322<=count<=550,"Düzenlenebilir boyun noktaları bütçe dışında.")
+    points=list(vec3(doc,data,pos,count))
+    pigment=embedded_colors(doc,data,attrs.get("COLOR_0"),count)
+    require(len({tuple(round(v,3) for v in rgb) for rgb in pigment})>=14,
+            "Boyun teni gerçek yerel çeşitlilik taşımıyor.")
+    key=surface.get("material")
+    require(type(key) is int and 0<=key<len(doc["materials"]),"Boyun malzemesi eksik.")
+    pbr=doc["materials"][key].get("pbrMetallicRoughness",{})
+    require(pbr.get("metallicFactor")==0 and abs(pbr.get("roughnessFactor",-1)-NECK_ROUGHNESS)<.00001
+            and "baseColorTexture" not in pbr,"Boyun yerel pigment/PBR bağlantısı değişmiş.")
+    # GLB uses +X,+Z,-Y. Verify the true relief against the unchanged contact-ring loft.
+    reference={}
+    for ring,(z,rx,ry,shift,_) in enumerate(NECK_ROWS):
+        for i in range(32):
+            a=math.tau*i/32
+            s,c=math.sin(a),math.cos(a)
+            throat=.0017*math.exp(-((z-.815)/.018)**2)*max(0.,-s)**6
+            shoulder=.012*c*c if z<.776 else 0.
+            ref=round(rx*c,5),round(z-shoulder,5),i>=16
+            reference.setdefault(ref,[]).append((ring,-ry*s-shift+throat))
+    contact=0
+    raised=set()
+    concave=set()
+    for px,vertical,depth in points:
+        x,z,d=px/height,vertical/height,depth/height
+        require(all(math.isfinite(v) for v in (x,z,d)),"Boyun konumu sonlu olmalı.")
+        if abs(x)<.0001 and (abs(z-.751)<.0001 or abs(z-.868)<.0001):
+            continue
+        options=reference.get((round(x,5),round(z,5),d>0),[])
+        if not options:
+            # At the two unsculpted lateral seams the Y shift puts both
+            # half rings behind zero. Identity is still fixed by X and Z.
+            options=reference.get((round(x,5),round(z,5),d<=0),[])
+        require(bool(options),"Boyun özgün X/Z temas düzenini korumalı.")
+        ring,base=min(options,key=lambda row:abs(row[1]-d))
+        delta=d-base
+        require(abs(delta)<NECK_LIMIT+.00003,"Boyun kabartması düzenleme sınırını aştı.")
+        if ring not in range(3,8) or base<=.011:
+            require(abs(delta)<.000035,"Boyun temas halkaları veya arka yüzey değişti.")
+            contact+=1
+        if delta>.00055 and abs(x)>.004:raised.add(-1 if x<0 else 1)
+        if delta<-.00036:concave.add(round(z,5))
+    require(contact>=220 and raised=={-1,1} and len(concave)>=2,
+            "Boyunda iki gerçek kas hattı ve bağımsız geçiş girintileri gerekli.")
 
 
 def inspect_face_craft(doc,data,nodes,rig,declared):
@@ -250,4 +319,5 @@ def inspect_face_craft(doc,data,nodes,rig,declared):
         require(not any(ch.get("target",{}).get("path")=="weights" and
                         nodes[ch["target"]["node"]].get("mesh")==key for ch in animation["channels"]),
                 "Yüz işçiliği hedefi kendiliğinden oynatılmaz.")
+    inspect_neck_craft(doc,data,nodes,height)
     return PROFILE

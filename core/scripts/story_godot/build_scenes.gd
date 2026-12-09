@@ -272,6 +272,38 @@ func bind_lip_pigment(node: Node3D, face_craft: bool, authored_dialogue: bool) -
         item.set_surface_override_material(0,paints[item])
     return true
 
+func bind_neck_pigment(node: Node3D, approved: bool) -> bool:
+    var marked:MeshInstance3D
+    for child in all_nodes(node):
+        var extras:Dictionary=child.get_meta("extras",{})
+        if not extras.has("aura_neck_relief"):continue
+        if marked!=null or not approved or not child is MeshInstance3D: return false
+        if extras.get("aura_neck_relief")!="boyun-gecisi-1" or extras.get("aura_portrait_part")!="neck":return false
+        marked=child as MeshInstance3D
+    if marked==null:return true
+    if not marked.skin or not marked.mesh or marked.mesh.get_surface_count()!=1 or marked.get_blend_shape_count()!=0:
+        return false
+    var material:=marked.mesh.surface_get_material(0) as StandardMaterial3D
+    if not material or absf(material.roughness-.65)>.005 or material.metallic>.002:return false
+    var arrays:=marked.mesh.surface_get_arrays(0)
+    var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+    var raw=arrays[Mesh.ARRAY_COLOR]
+    if raw==null or vertices.size()<322 or vertices.size()>550 or raw.size()!=vertices.size():return false
+    var colors:PackedColorArray=raw
+    var palette:Dictionary={}
+    for color:Color in colors:
+        if not Vector4(color.r,color.g,color.b,color.a).is_finite() or absf(color.a-1.)>.005:
+            return false
+        if minf(color.r,minf(color.g,color.b))<0. or maxf(color.r,maxf(color.g,color.b))>1.:
+            return false
+        palette[color]=true
+    if palette.size()<14:return false
+    var paint:=material.duplicate() as StandardMaterial3D
+    if not paint:return false
+    paint.vertex_color_use_as_albedo=true
+    marked.set_surface_override_material(0,paint)
+    return true
+
 func bind_lid_pigment(node: Node3D, face_craft: bool, expression: bool) -> bool:
     # Preserve untagged and archived characters. A new complete pair only
     # enables actual imported opaque pigments on its four fitted eyelids.
@@ -372,6 +404,8 @@ func inspect_character(node: Node3D, row: Dictionary) -> Dictionary:
     if not inspect_face_craft(node,row.get("face_craft","")=="ten-mimik-1"):
         return {}
     if not bind_lip_pigment(node,row.get("face_craft","")=="ten-mimik-1",not row.get("dialogue",{}).is_empty()):
+        return {}
+    if not bind_neck_pigment(node,row.get("face_craft","")=="ten-mimik-1"):
         return {}
     if not bind_lid_pigment(node,row.get("face_craft","")=="ten-mimik-1",row.get("lid_expression",false)):
         return {}

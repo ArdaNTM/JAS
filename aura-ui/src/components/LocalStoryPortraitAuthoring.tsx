@@ -8,6 +8,7 @@ import {
 import { PortraitBrowSketch } from "./PortraitBrowSketch";
 import LocalStoryPortraitSheetReview from "./LocalStoryPortraitSheetReview";
 import LocalStoryPortraitMouthDocket from "./LocalStoryPortraitMouthDocket";
+import LocalStoryPortraitMouthFollowup from "./LocalStoryPortraitMouthFollowup";
 import PortraitFaceCraftRoster from "./PortraitFaceCraftRoster";
 import { PortraitLidSketch } from "./PortraitLidSketch";
 import "./localStoryPortraitAuthoring.css";
@@ -145,6 +146,7 @@ function PortraitStudio(){
       <Pick caption="Portre taslağı aç" action={openPortraits} disabled={!story||busy}/>
     </div>
     <LocalStoryPortraitMouthDocket />
+    <LocalStoryPortraitMouthFollowup />
     {!story?<p role="status">{busy?"Yerel öykü inceleniyor…":status||"Henüz öykü seçilmedi."}</p>:<>
       <h4>{story.title}</h4>
       <p>{current.portreler.length}/{story.cast.length} portre · {current.surum===1?"Sürüm 1, temel portre":"Sürüm 2, ayrıntılı saç"}</p>

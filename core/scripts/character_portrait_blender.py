@@ -258,7 +258,7 @@ def add_portrait(collection, rig, height, profile, *, asset_id=None, recipe=None
     if face_craft:
         from character_ear_craft import PROFILE, TAG
         rig[TAG]=PROFILE
-    linked_neck(height,skin,part_mesh)
+    linked_neck(height,skin,part_mesh,craft_traits=traits if face_craft else None)
     rig["aura_portrait_topology"]="fitted-face-2"
     if iris_craft:rig["aura_iris_detail"]="radial-pigment-1"
     if eye_gaze:

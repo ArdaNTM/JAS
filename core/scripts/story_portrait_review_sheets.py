@@ -342,6 +342,7 @@ def main():
     from story_portrait_review_sheets_mouth_excerpt import add_commands as add_excerpt, run_command as run_excerpt
     from story_portrait_review_sheets_mouth_marks import add_commands as add_marks, run_command as run_marks
     from story_portrait_review_sheets_mouth_followup import add_commands as add_followup, run_command as run_followup
+    from story_portrait_review_sheets_mouth_followup_board import add_commands as add_followboard, run_command as run_followboard
     from story_portrait_review_sheets_pair import add_commands, run_command
     from story_portrait_review_sheets_silhouette import add_commands as add_silhouette, run_command as run_silhouette
 
@@ -368,8 +369,12 @@ def main():
     add_excerpt(cmds)
     add_marks(cmds)
     add_followup(cmds)
+    add_followboard(cmds)
     args=parser.parse_args()
     try:
+        if args.action.startswith("agiz-izlem-levha-"):
+            run_followboard(args)
+            return
         if args.action.startswith("agiz-izlem-"):
             run_followup(args)
             return
