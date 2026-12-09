@@ -133,6 +133,8 @@ func _ready() -> void:
         var checkpoint_route:=expected_sha
         if not ledger_decor.is_empty():
             checkpoint_route=(expected_sha+":"+str(data["defter_dekoru"]["onay_sha256"])).sha256_text()
+        if not room_light_plans.is_empty():
+            checkpoint_route=(checkpoint_route+":isik:"+str(data["sahne_isigi"]["onay_sha256"])).sha256_text()
         checkpoint_scope=route_checkpoint_scope(data["calisma_sha256"],checkpoint_route)
         if not checkpoint_scope.is_empty():
             setup_checkpoint(stack)
@@ -705,6 +707,249 @@ func read_ledger_decor(parsed: Dictionary,receipt: Dictionary) -> bool:
     ledger_decor=checked
     return true
 
+const LIGHT_APPROVAL="res://sahne-isigi-onayli.json"
+const LIGHT_RECEIPT="res://sahne-isigi-inceleme.json"
+const PUNCTUAL_LIGHT="KHR_lights_punctual"
+const LIGHT_SCALE=2500.
+var room_light_plans:Dictionary={}
+var visit_light_rig:Node3D
+var visit_light_targets:Dictionary={}
+var visit_light_trigger:=0
+var visit_light_changed:=false
+
+static func exact_light_fields(raw: Variant,keys: Array) -> bool:
+    return raw is Dictionary and raw.size()==keys.size() and raw.has_all(keys)
+
+static func light_array(value: Variant,count: int) -> bool:
+    return value is Array and value.size()==count
+
+static func light_color_code(raw: Variant) -> bool:
+    if not raw is String or raw.length()!=7 or raw[0]!="#" or raw=="#000000":return false
+    for glyph in raw.substr(1):
+        if glyph not in "0123456789abcdef":return false
+    return true
+
+static func light_scalar_close(raw: Variant,wanted: float,epsilon: float=.0001) -> bool:
+    return raw is float and is_finite(raw) and absf(raw-wanted)<=epsilon
+
+static func light_vector_close(raw: Variant,wanted: Array) -> bool:
+    if not light_array(raw,wanted.size()):return false
+    for i in wanted.size():
+        if not light_scalar_close(raw[i],float(wanted[i])):return false
+    return true
+
+static func valid_light_glb(bytes: PackedByteArray,targets: Array,phase: String) -> bool:
+    # Single JSON chunk with zero geometry, buffers, external resources or
+    # scripts. This then uses the engine's normal KHR light import in memory.
+    if (bytes.size()<36 or bytes.size()>16384 or bytes.slice(0,4).get_string_from_ascii()!="glTF"
+        or bytes.decode_u32(4)!=2 or bytes.decode_u32(8)!=bytes.size()
+        or bytes.decode_u32(16)!=0x4e4f534a):return false
+    var json_size:=bytes.decode_u32(12)
+    if json_size%4!=0 or json_size+20!=bytes.size():return false
+    var object:Variant=JSON.parse_string(bytes.slice(20).get_string_from_utf8())
+    if (not exact_light_fields(object,["asset","extensionsUsed","extensionsRequired","extensions","scene","scenes","nodes"])
+        or not exact_light_fields(object["asset"],["generator","version"]) or object["asset"]["version"]!="2.0"
+        or object["extensionsUsed"]!=[PUNCTUAL_LIGHT] or object["extensionsRequired"]!=[PUNCTUAL_LIGHT]
+        or not exact_light_fields(object["extensions"],[PUNCTUAL_LIGHT]) or object["scene"]!=0
+        or not light_array(object["scenes"],1) or not light_array(object["nodes"],targets.size()+1)):
+        return false
+    var body:Variant=object["extensions"][PUNCTUAL_LIGHT]
+    var overview:Variant=object["scenes"][0]
+    var last:Variant=object["nodes"][-1]
+    if (not exact_light_fields(body,["lights"]) or not light_array(body["lights"],targets.size())
+        or not exact_light_fields(overview,["name","nodes"]) or not light_array(overview["nodes"],1)
+        or overview["nodes"][0]!=targets.size() or not exact_light_fields(last,["children","name"])
+        or last["name"]!="AURA_Isik_Duzeni" or not light_array(last["children"],targets.size())):
+        return false
+    # Blender emits its object names in a reproducible alphabetical order;
+    # the approved plan keeps the user's chosen order and exact IDs.
+    var ordered:=targets.duplicate()
+    ordered.sort_custom(func(left,right):return left["id"]<right["id"])
+    for i in ordered.size():
+        var node:Variant=object["nodes"][i]
+        var lamp:Variant=body["lights"][i]
+        var target:Dictionary=ordered[i]
+        var authored:Dictionary=target[phase]
+        var tint:=Color.html(authored["renk"]).srgb_to_linear()
+        var watts:=float(authored["guc"])
+        if (last["children"][i]!=i or not exact_light_fields(node,["name","extensions","translation","rotation"])
+            or not exact_light_fields(lamp,["name","type","color","intensity","range"])
+            or not exact_light_fields(node["extensions"],[PUNCTUAL_LIGHT])
+            or not exact_light_fields(node["extensions"][PUNCTUAL_LIGHT],["light"])
+            or node["extensions"][PUNCTUAL_LIGHT]["light"]!=i or lamp["type"]!="point"
+            or node["name"]!=target["id"] or lamp["name"]!=target["id"]
+            or not light_scalar_close(lamp["intensity"],watts*683./(4.*PI),.015)
+            or not light_scalar_close(lamp["range"],float(target["menzil_cm"])/100.)
+            or not light_vector_close(lamp["color"],[tint.r,tint.g,tint.b])
+            or not light_vector_close(node["rotation"],[-.70710678,0.,0.,.70710678])
+            or not light_vector_close(node["translation"],[float(target["x_cm"])/100.,
+                float(target["yukseklik_cm"])/100.,float(target["derinlik_cm"])/100.])):
+            return false
+    return true
+
+static func unpack_story_lighting(raw: PackedByteArray,targets: Array,phase: String) -> PackedScene:
+    if not valid_light_glb(raw,targets,phase):return null
+    var loader:=GLTFDocument.new()
+    var state:=GLTFState.new()
+    # For a no-BIN GLB, pass its exact verified JSON chunk to the native
+    # importer. This keeps closed light input and avoids an EOF BIN probe.
+    if loader.append_from_buffer(raw.slice(20),"",state)!=OK:return null
+    var root:=loader.generate_scene(state)
+    if not root is Node3D:
+        if is_instance_valid(root):root.free()
+        return null
+    var children:Array[Node]=root.get_children()
+    if children.size()!=1 or not children[0] is Node3D or children[0].name!="AURA_Isik_Duzeni":
+        root.free()
+        return null
+    var rig:Node3D=children[0]
+    if rig.get_child_count()!=targets.size() or not rig.transform.is_equal_approx(Transform3D.IDENTITY):
+        root.free()
+        return null
+    for target in targets:
+        var lamp:=rig.get_node_or_null(NodePath(target["id"])) as OmniLight3D
+        var position:=Vector3(float(target["x_cm"]),float(target["yukseklik_cm"]),float(target["derinlik_cm"]))/100.
+        var color:=Color.html(target[phase]["renk"])
+        var physical_cd:=float(target[phase]["guc"])*683./(4.*PI)
+        if (lamp==null or lamp.get_child_count()!=0 or lamp.get_script()!=null
+            or not lamp.position.is_equal_approx(position) or absf(lamp.light_energy-physical_cd)>.02
+            or absf(lamp.omni_range-float(target["menzil_cm"])/100.)>.001
+            or absf(lamp.light_color.r-color.r)>.007 or absf(lamp.light_color.g-color.g)>.007
+            or absf(lamp.light_color.b-color.b)>.007):
+            root.free()
+            return null
+        # The portable project uses gl_compatibility, not a physical renderer.
+        # Keep the authored ratio, with a bounded normalized energy transfer.
+        lamp.light_energy/=LIGHT_SCALE
+        lamp.shadow_enabled=false
+        lamp.owner=root
+    rig.owner=root
+    var packed:=PackedScene.new()
+    var allowed:=packed.pack(root)==OK
+    root.free()
+    return packed if allowed else null
+
+func read_story_lighting(parsed: Dictionary,receipt: Dictionary) -> bool:
+    room_light_plans={}
+    if not parsed.has("sahne_isigi"):
+        return not FileAccess.file_exists(LIGHT_APPROVAL) and not FileAccess.file_exists(LIGHT_RECEIPT)
+    if story_tracks.is_empty():return false
+    var seal:Variant=parsed.get("sahne_isigi")
+    var approval:Variant=bounded_local_json(LIGHT_APPROVAL,8192)
+    var evidence:Variant=bounded_local_json(LIGHT_RECEIPT,24000)
+    const PROFILE="yerel-mekan-isigi-1"
+    if (not exact_light_fields(seal,["profil","onay_sha256","makbuz_sha256"]) or seal["profil"]!=PROFILE
+        or not valid_decor_sha(seal["onay_sha256"]) or not valid_decor_sha(seal["makbuz_sha256"])
+        or FileAccess.get_sha256(LIGHT_APPROVAL)!=seal["onay_sha256"] or FileAccess.get_sha256(LIGHT_RECEIPT)!=seal["makbuz_sha256"]
+        or not exact_light_fields(approval,["surum","calisma_sha256","rota_sha256","mekanlar"]) or approval["surum"]!=1
+        or not exact_light_fields(evidence,["surum","profil","onay_sha256","calisma_sha256","rota_sha256","mekanlar"])
+        or evidence["surum"]!=1 or evidence["profil"]!=PROFILE or evidence["onay_sha256"]!=seal["onay_sha256"]
+        or approval["calisma_sha256"]!=receipt["calisma_sha256"] or evidence["calisma_sha256"]!=receipt["calisma_sha256"]
+        or approval["rota_sha256"]!=expected_sha or evidence["rota_sha256"]!=expected_sha
+        or not approval["mekanlar"] is Array or approval["mekanlar"].size()<1 or approval["mekanlar"].size()>3
+        or not light_array(evidence["mekanlar"],approval["mekanlar"].size())):
+        return false
+    var validated:Dictionary={}
+    var id:=RegEx.new()
+    id.compile("^[a-z][a-z0-9-]{0,19}$")
+    for j in approval["mekanlar"].size():
+        var choose:Variant=approval["mekanlar"][j]
+        var made:Variant=evidence["mekanlar"][j]
+        var token:="isik-%02d" % (j+1)
+        if (not exact_light_fields(choose,["paket","mekan","gozlem","isiklar"])
+            or not exact_light_fields(made,["paket","mekan","gozlem","isiklar","kimlik","tetik_adi","blend_sha256","dosyalar"])
+            or made["kimlik"]!=token or not valid_decor_sha(made["blend_sha256"]) or not decor_number(choose["paket"],1,9999)
+            or not choose["mekan"] is String or not decor_number(choose["gozlem"],1,3)
+            or not choose["isiklar"] is Array or choose["isiklar"].size()<1 or choose["isiklar"].size()>2):
+            return false
+        for key in ["paket","mekan","gozlem","isiklar"]:
+            if choose[key]!=made[key]:return false
+        var group:Dictionary={}
+        for candidate in story_tracks:
+            if candidate["paket"]==choose["paket"] and candidate["mekan"]==choose["mekan"]:
+                group=candidate
+                break
+        var index:=int(choose["gozlem"])
+        if (group.is_empty() or validated.has(group.get("sahne")) or group["gozlemler"].size()<index
+            or group["gozlemler"][index-1]["ad"]!=made["tetik_adi"]):
+            return false
+        var tags:Dictionary={}
+        var prior:=Vector2.ZERO
+        for lamp in choose["isiklar"]:
+            if (not exact_light_fields(lamp,["id","x_cm","derinlik_cm","yukseklik_cm","menzil_cm","once","sonra"])
+                or not lamp["id"] is String or id.search(lamp["id"])==null or tags.has(lamp["id"])
+                or not decor_number(lamp["x_cm"],-198,198) or not decor_number(lamp["derinlik_cm"],110,250)
+                or not decor_number(lamp["yukseklik_cm"],170,245) or not decor_number(lamp["menzil_cm"],160,500)):
+                return false
+            var point:=Vector2(lamp["x_cm"],lamp["derinlik_cm"])
+            if not tags.is_empty() and prior.distance_to(point)<60.:return false
+            prior=point
+            tags[lamp["id"]]=true
+            for phase in ["once","sonra"]:
+                if (not exact_light_fields(lamp[phase],["renk","guc"]) or not light_color_code(lamp[phase]["renk"])
+                    or not decor_number(lamp[phase]["guc"],12,180)):
+                    return false
+            if lamp["once"]==lamp["sonra"]:return false
+        var profiles:Dictionary={}
+        if not exact_light_fields(made["dosyalar"],["once","sonra"]):return false
+        for phase in ["once","sonra"]:
+            var entry:Variant=made["dosyalar"][phase]
+            if (not exact_light_fields(entry,["glb_sha256","tscn_sha256"]) or not valid_decor_sha(entry["glb_sha256"])
+                or not valid_decor_sha(entry["tscn_sha256"])):
+                return false
+            var name:=token+"-"+str(phase)
+            var scene_path:="res://isiklar/"+name+".tscn"
+            var editor:=FileAccess.open(scene_path,FileAccess.READ)
+            if (editor==null or editor.get_length()<1 or editor.get_length()>50000
+                or FileAccess.get_sha256(scene_path)!=entry["tscn_sha256"]):
+                return false
+            var glb:=FileAccess.open("res://isik-kaynaklari/"+name+".glb",FileAccess.READ)
+            if glb==null or glb.get_length()<36 or glb.get_length()>16384:return false
+            var bytes:=glb.get_buffer(glb.get_length())
+            var digest:=HashingContext.new()
+            digest.start(HashingContext.HASH_SHA256)
+            digest.update(bytes)
+            if digest.finish().hex_encode()!=entry["glb_sha256"]:return false
+            var converted:=unpack_story_lighting(bytes,choose["isiklar"],phase)
+            if converted==null:return false
+            profiles[phase]=converted
+        validated[group["sahne"]]={"index":index,"profiles":profiles}
+    room_light_plans=validated
+    return true
+
+func clear_visit_lighting() -> void:
+    if is_instance_valid(visit_light_rig):visit_light_rig.free()
+    visit_light_rig=null
+    visit_light_targets.clear()
+    visit_light_trigger=0
+    visit_light_changed=false
+
+func mount_visit_lighting() -> void:
+    clear_visit_lighting()
+    if stage<0 or stage>=story_tracks.size() or not is_instance_valid(room):return
+    var snapshot:Dictionary=room_light_plans.get(story_tracks[stage]["sahne"],{})
+    if snapshot.is_empty():return
+    visit_light_trigger=snapshot["index"]
+    visit_light_rig=snapshot["profiles"]["once"].instantiate()
+    visit_light_rig.name="OnayliMekanIsiklari"
+    room.add_child(visit_light_rig)
+    var target:Node3D=snapshot["profiles"]["sonra"].instantiate()
+    for lamp in target.get_node("AURA_Isik_Duzeni").get_children():
+        visit_light_targets[lamp.name]={"renk":lamp.light_color,"guc":lamp.light_energy}
+    target.free()
+
+func update_visit_lighting() -> void:
+    if (visit_light_changed or not is_instance_valid(visit_light_rig)
+        or observed_count!=visit_light_trigger or visit_light_trigger<1):
+        return
+    visit_light_changed=true
+    var rig:=visit_light_rig.get_node("AURA_Isik_Duzeni")
+    var fade:=visit_light_rig.create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+    for label in visit_light_targets:
+        var lamp:=rig.get_node(NodePath(label)) as OmniLight3D
+        fade.tween_property(lamp,"light_color",visit_light_targets[label]["renk"],.6)
+        fade.tween_property(lamp,"light_energy",visit_light_targets[label]["guc"],.6)
+
 func read_approved() -> bool:
     var metadata:=FileAccess.open("res://gecit-inceleme.json",FileAccess.READ)
     var approval:=FileAccess.open("res://gecit-onayli.json",FileAccess.READ)
@@ -742,7 +987,7 @@ func read_approved() -> bool:
             return false
     if version==7:
         if not read_story_diamond(parsed,receipt,reviewed,raw_edges,files,approved_actor):return false
-        if not read_ledger_decor(parsed,receipt):return false
+        if not read_ledger_decor(parsed,receipt) or not read_story_lighting(parsed,receipt):return false
         data=parsed
         route=reviewed
         return true
@@ -777,7 +1022,7 @@ func read_approved() -> bool:
         if not check_story_tracks(parsed,receipt,reviewed,files,inspected,version):return false
     elif parsed.has("ipuclari") or receipt.has("ipuclari"):
         return false
-    if not read_ledger_decor(parsed,receipt):return false
+    if not read_ledger_decor(parsed,receipt) or not read_story_lighting(parsed,receipt):return false
     data=parsed
     route=reviewed
     return true
@@ -1110,6 +1355,7 @@ func mount_stage(index: int,previous_choices: Array=[]) -> bool:
     return true
 
 func clear_play() -> void:
+    clear_visit_lighting()
     wipe_story_props()
     for old in [actor,room,gate,arrival_gate]:
         if is_instance_valid(old):old.free()
@@ -1173,6 +1419,7 @@ func wipe_story_props() -> void:
     story_marker=null
 
 func mount_story_clue() -> void:
+    mount_visit_lighting()
     if not story_enabled():return
     wipe_story_props()
     story_collected=false
@@ -1325,6 +1572,7 @@ func collect_story_clue() -> void:
     var observations:=room_observations(stage)
     var clue:Dictionary=observations[observed_count]
     observed_count+=1
+    update_visit_lighting()
     story_collected=observed_count==observations.size()
     if story_tracks.is_empty():
         story_marker.visible=false

@@ -397,7 +397,7 @@ def vetted_scene(raw:bytes,relative:str,names:set[str])->None:
     need(ext_paths==expected,"Mekânın gerçek yerel karakter bağımlılıkları onaylanan dilim kadrosuyla eşleşmiyor.")
 
 
-def export(root:Path,selection:Connection,target:Path,engine:str,*,decor=None,blender_executable="blender")->Path:
+def export(root:Path,selection:Connection,target:Path,engine:str,*,decor=None,lighting=None,blender_executable="blender")->Path:
     target=target.absolute()
     need(not target.exists() and not target.is_symlink() and target.parent.is_dir(),
          "Çıktı yeni bir klasör olmalı; kaynak teslim değiştirilmez.")
@@ -421,6 +421,9 @@ def export(root:Path,selection:Connection,target:Path,engine:str,*,decor=None,bl
         if decor is not None:
             from story_observation_installation import materialize_ledgers
             metadata["defter_dekoru"]=materialize_ledgers(decor,project,sandbox,engine,blender_executable)
+        if lighting is not None:
+            from story_route_lighting import materialize_lighting
+            metadata["sahne_isigi"]=materialize_lighting(lighting,project,sandbox,engine,blender_executable)
         (project/"gecit-inceleme.json").write_bytes(encode(metadata))
         run_godot(engine,["res://verify.gd"],project,sandbox/"isolated")
         need(not target.exists() and not target.is_symlink(),"Mevcut klasörün üzerine yazılmaz.")
@@ -437,11 +440,13 @@ def main():
         mode.add_argument("--teslim-onayi",required=True)
         mode.add_argument("--plan",type=Path,required=True)
         mode.add_argument("--defter-dekoru",type=Path,help="Seçili defter gözlemlerinin ayrı yerel dekor planı.")
+        mode.add_argument("--sahne-isigi",type=Path,help="Seçili gözlemlerle değişen ayrı yerel sahne ışığı.")
         if action=="uret":
             mode.add_argument("--onay",required=True)
             mode.add_argument("--cikti",type=Path,required=True)
             mode.add_argument("--godot",default="godot")
             mode.add_argument("--dekor-onayi",help="Defter dekoru dosyasının ayrı SHA-256 onayı.")
+            mode.add_argument("--isik-onayi",help="Sahne ışığı dosyasının ayrı SHA-256 onayı.")
             mode.add_argument("--blender",default="blender")
     args=parser.parse_args()
     try:
@@ -455,17 +460,29 @@ def main():
             decor=inspect_installations(regular(args.defter_dekoru,DECOR_LIMIT),selection.data,selection.plan_sha,decor_approval)
         else:
             need(decor_approval is None,"Onay izi verilirse ayrı defter dekoru dosyası da seçilmeli.")
+        lighting=None
+        light_approval=getattr(args,"isik_onayi",None)
+        if args.sahne_isigi is not None:
+            from story_route_lighting import PLAN_BYTES as LIGHT_LIMIT, inspect_lighting
+            need(args.action=="goster" or light_approval is not None,"Sahne ışığı için ayrı onay izi gerekli.")
+            lighting=inspect_lighting(regular(args.sahne_isigi,LIGHT_LIMIT),selection.data,selection.plan_sha,light_approval)
+        else:
+            need(light_approval is None,"Onay izi verilirse ayrı sahne ışığı dosyası da seçilmeli.")
         print(f"Bağlantı planı onay izi: {selection.plan_sha}")
         if decor is not None:
             print(f"Defter dekoru onay izi: {decor.digest}")
             if args.action=="goster":print(encode({"defterler":decor.slots}).decode().strip())
+        if lighting is not None:
+            print(f"Sahne ışığı onay izi: {lighting.digest}")
+            if args.action=="goster":print(encode({"mekanlar":lighting.rooms}).decode().strip())
         if args.action=="goster":
             print(encode(selection.data).decode().strip())
         else:
             engine=shutil.which(args.godot)
             need(engine,"Kurulu yerel Godot bulunamadı; kurulum yapılmadı.")
-            location=(export(args.calisma,selection,args.cikti,engine) if decor is None else
-                      export(args.calisma,selection,args.cikti,engine,decor=decor,blender_executable=args.blender))
+            location=(export(args.calisma,selection,args.cikti,engine) if decor is None and lighting is None else
+                      export(args.calisma,selection,args.cikti,engine,decor=decor,lighting=lighting,
+                             blender_executable=args.blender))
             print(f"Ayrı geçit incelemesi doğrulandı: {location / 'project.godot'}")
         print("Orijinal paketler değiştirilmedi; başka sahneler bağlanmadı.")
     except (OSError,ValueError,TypeError,KeyError,RecursionError) as error:
