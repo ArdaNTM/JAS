@@ -13,6 +13,7 @@ import LocalGlbPreview from "./LocalGlbPreview";
 import LocalSkinnedCharacterPreview from "./LocalSkinnedCharacterPreview";
 import LocalStoryPackageReview from "./LocalStoryPackageReview";
 import LocalStoryCastReview from "./LocalStoryCastReview";
+import LocalStoryQuestRoute from "./LocalStoryQuestRoute";
 import LocalGardenAuthoring from "./LocalGardenAuthoring";
 import LocalStoryMotionAuthoring from "./LocalStoryMotionAuthoring";
 import LocalStoryDialogueAuthoring from "./LocalStoryDialogueAuthoring";
@@ -56,6 +57,7 @@ export default function LocalImageStudio({ shelfVoiceInput, onShelfVoiceInputUse
     <LocalGlbPreview blocked={plan.blocked} />
     <LocalSkinnedCharacterPreview blocked={plan.blocked} />
     <LocalStoryCastReview blocked={plan.blocked} />
+    <LocalStoryQuestRoute blocked={plan.blocked} />
     <LocalStoryPackageReview blocked={plan.blocked} />
     <LocalGardenAuthoring blocked={plan.blocked} />
     <LocalStoryMotionAuthoring blocked={plan.blocked} />
