@@ -10,6 +10,7 @@ import { STORY_CAST_BATCH, STORY_LIMIT } from "../spatial/storyCostumeDraft";
 import "./localStoryCastReview.css";
 
 const LocalStoryProjectReview = lazy(() => import("./LocalStoryProjectReview"));
+const LocalStoryRoleReview = lazy(() => import("./LocalStoryRoleReview"));
 const panelTitle = "Öykü ve karakter kadrosu";
 const measures = Object.entries(STORY_ACTOR_DIMENSIONS) as [keyof typeof STORY_ACTOR_DIMENSIONS, typeof STORY_ACTOR_DIMENSIONS[keyof typeof STORY_ACTOR_DIMENSIONS]][];
 const length = STORY_CAST_TEXT_LIMITS;
@@ -53,6 +54,7 @@ function saveLocal(name: string, data: Uint8Array<ArrayBuffer>, mime: string, pr
 
 function CastStudio() {
   const [brief, setBrief] = useState("");
+  const [suggestRoles, setSuggestRoles] = useState(false);
   const [countText, setCountText] = useState(String(LEGACY_STORY_CAST_SIZE));
   const [briefReceipt, setBriefReceipt] = useState<BriefReceipt | null>(null);
   const [briefNote, setBriefNote] = useState("");
@@ -75,8 +77,10 @@ function CastStudio() {
   try { seed = makeStoryBrief(brief); } catch (reason) { if (brief) seedError = describe(reason); }
   let selectedCount: number | null = null;
   let countError = "";
-  try { selectedCount = parseStoryCastCount(countText); } catch (reason) { countError = describe(reason); }
-  const mismatchedCast = Boolean(briefReceipt && draft && draft.original.characters.length !== briefReceipt.count);
+  if (!suggestRoles) {
+    try { selectedCount = parseStoryCastCount(countText); } catch (reason) { countError = describe(reason); }
+  }
+  const mismatchedCast = Boolean(!suggestRoles && briefReceipt && draft && draft.original.characters.length !== briefReceipt.count);
   let validation = "";
   if (current) {
     try { inspectStoryCast(current); } catch (reason) { validation = describe(reason); }
@@ -113,11 +117,11 @@ function CastStudio() {
     invalidate();
   }
   async function reviewBrief() {
-    if (selectedCount === null) return;
+    if (!suggestRoles && selectedCount === null) return;
     const ticket = ++briefRequest.current;
     setBriefNote("Başlangıç metninin izi hesaplanıyor…");
     try {
-      const prepared = await makeBriefReceipt(brief, selectedCount);
+      const prepared = await makeBriefReceipt(brief, selectedCount ?? LEGACY_STORY_CAST_SIZE);
       if (ticket !== briefRequest.current) return;
       setBriefReceipt(prepared);
       setBriefNote("Metin hazır. Yerel model kendiliğinden açılmaz.");
@@ -166,6 +170,13 @@ function CastStudio() {
             setBrief(event.currentTarget.value);
           }} />
       </label>
+      <label>
+        <input type="checkbox" checked={suggestRoles} onChange={event => {
+          retireBrief();
+          setSuggestRoles(event.currentTarget.checked);
+        }} /> Kadro sayısını AURA önersin
+      </label>
+      {!suggestRoles && <>
       <label className="aura-stage-field">Bu paketteki karakter sayısı
         <input type="text" inputMode="numeric" maxLength={3} value={countText}
           aria-invalid={Boolean(countError)} aria-describedby="aura-cast-batch-note"
@@ -173,11 +184,12 @@ function CastStudio() {
       </label>
       <p id="aura-cast-batch-note">Yerel üretim bu pakette 1–{STORY_CAST_BATCH} karakter işler. Bu, bütün oyunun kadro sınırı değil.</p>
       {countError && <p role="alert">{countError}</p>}
+      </>}
       <p className="story-cast-hint">Gerçek kişi bilgisi yerine özgün kurgu kullan. Bu alan kendi başına model çağırmaz.</p>
       <p>{seed ? Array.from(seed.text).length : 0} / {length.premise} karakter · {seed ? seed.bytes.byteLength : 0} / {STORY_BRIEF_LIMIT} bayt</p>
       {seedError && <p role="alert">{seedError}</p>}
       <div className="aura-stage-actions">
-        <button className="astral-pill" type="button" disabled={!seed || selectedCount === null} onClick={() => void reviewBrief()}>Başlangıç metninin izini hesapla</button>
+        <button className="astral-pill" type="button" disabled={!seed || (!suggestRoles && selectedCount === null)} onClick={() => void reviewBrief()}>Başlangıç metninin izini hesapla</button>
         <button className="astral-pill" type="button" disabled={!briefReceipt}
           onClick={() => briefReceipt && saveLocal("oyku-baslangici.txt", briefReceipt.bytes, "text/plain;charset=utf-8", briefUrl)}>Kurgu başlangıcını indir</button>
       </div>
@@ -185,9 +197,11 @@ function CastStudio() {
       {briefReceipt && <>
         <dl className="aura-stage-receipt"><dt>Kurgu başlangıcının izi (SHA-256)</dt>
           <dd><code data-cast="brief">{briefReceipt.sourceHash}</code></dd></dl>
-        <p>Yerel öykü yardımcısına <code>--oyku</code> ile bu dosyayı,
+        {suggestRoles ? <Suspense fallback={<p role="status">Yerel rol incelemesi açılıyor…</p>}>
+          <LocalStoryRoleReview key={briefReceipt.sourceHash} sourceHash={briefReceipt.sourceHash} />
+        </Suspense> : <p>Yerel öykü yardımcısına <code>--oyku</code> ile bu dosyayı,
           <code data-cast="count-flag"> {briefReceipt.count === LEGACY_STORY_CAST_SIZE ? "--on-karakter" : `--karakter-sayisi ${briefReceipt.count}`}</code>
-          {", "}<code>--kaynak-onayi</code> ile bu izi ver. Yerel modeli sen seçersin.</p>
+          {", "}<code>--kaynak-onayi</code> ile bu izi ver. Yerel modeli sen seçersin.</p>}
       </>}
     </fieldset>
     <fieldset>

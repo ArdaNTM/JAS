@@ -155,29 +155,14 @@ def valid_story(raw):
     return narrative
 
 
-def draft(raw, model, port, *, expand=False, count=None, approved=None):
-    if not MODEL_NAME.fullmatch(model) or REMOTE_MARKER.search(model):
+def validate_connection(model,port):
+    if type(model) is not str or not MODEL_NAME.fullmatch(model) or REMOTE_MARKER.search(model):
         raise ValueError("Kurulu yerel modeli ad:etiket olarak yaz; uzak model seçilemez.")
-    if not 1 <= port <= 65535:
+    if type(port) is not int or not 1<=port<=65535:
         raise ValueError("Ollama yerel bağlantı noktası geçersiz.")
-    narrative = valid_story(raw)
-    if expand and count is not None:
-        raise ValueError("--on-karakter ile --karakter-sayisi birlikte kullanılamaz.")
-    if count is not None and (type(count) is not int or not 1<=count<=CAST_PACKAGE_BUDGET):
-        raise ValueError(f"Yerel taslak paketi başına 1–{CAST_PACKAGE_BUDGET} karakter seçilebilir.")
-    requested = LEGACY_CAST_SIZE if expand else count
-    if approved is not None and requested is None:
-        raise ValueError("--kaynak-onayi yalnız --on-karakter veya --karakter-sayisi ile kullanılır.")
-    canonical = expansion_source(raw,narrative,approved,requested) if requested is not None else narrative
-    schema = expansion_schema(canonical,requested) if requested is not None else SCHEMA
-    system = EXPANSION_SYSTEM if expand else MODEL_SYSTEM
-    if count is not None:
-        system = EXPANSION_SYSTEM.replace("tam on farklı",f"tam {count} farklı").replace(
-            "İki veya üç özgün, birbirine olayla bağlı mekân kullan.",
-            f"{min(2,count)} ile {min(3,count)} arasında özgün, olayla bağlı mekân kullan.")
-    options = {"temperature": 0, "num_ctx": 12288, "num_predict": 4200}
-    if requested is not None and requested>LEGACY_CAST_SIZE:
-        options.update(num_ctx=16384,num_predict=9600)
+
+
+def ask_local_model(model,port,canonical,schema,system,options):
     status = request(port, "/api/status")
     if type(status.get("cloud")) is not dict or status["cloud"].get("disabled") is not True:
         raise ValueError("Ollama bulut özellikleri kapalı değil veya doğrulanamadı. Öykü gönderilmedi.")
@@ -196,8 +181,42 @@ def draft(raw, model, port, *, expand=False, count=None, approved=None):
             or type(message) is not dict or message.get("role") != "assistant" or message.get("tool_calls")
             or type(message.get("content")) is not str):
         raise ValueError("Ollama tamamlanmış bir yerel öykü taslağı döndürmedi.")
+    return message["content"]
+
+
+def propose_roles(raw,model,port,*,approved):
+    from story_role_proposal import SYSTEM, bounded_schema, proposal, source_approval
+    validate_connection(model,port)
+    narrative=valid_story(raw)
+    approved_digest=source_approval(raw,approved)
+    content=ask_local_model(model,port,narrative,bounded_schema(),SYSTEM,
+                            {"temperature":0,"num_ctx":16384,"num_predict":9200})
+    return proposal(content,approved_digest)
+
+
+def draft(raw, model, port, *, expand=False, count=None, approved=None):
+    validate_connection(model,port)
+    narrative = valid_story(raw)
+    if expand and count is not None:
+        raise ValueError("--on-karakter ile --karakter-sayisi birlikte kullanılamaz.")
+    if count is not None and (type(count) is not int or not 1<=count<=CAST_PACKAGE_BUDGET):
+        raise ValueError(f"Yerel taslak paketi başına 1–{CAST_PACKAGE_BUDGET} karakter seçilebilir.")
+    requested = LEGACY_CAST_SIZE if expand else count
+    if approved is not None and requested is None:
+        raise ValueError("--kaynak-onayi yalnız --on-karakter, --karakter-sayisi veya --rol-onerisi ile kullanılır.")
+    canonical = expansion_source(raw,narrative,approved,requested) if requested is not None else narrative
+    schema = expansion_schema(canonical,requested) if requested is not None else SCHEMA
+    system = EXPANSION_SYSTEM if expand else MODEL_SYSTEM
+    if count is not None:
+        system = EXPANSION_SYSTEM.replace("tam on farklı",f"tam {count} farklı").replace(
+            "İki veya üç özgün, birbirine olayla bağlı mekân kullan.",
+            f"{min(2,count)} ile {min(3,count)} arasında özgün, olayla bağlı mekân kullan.")
+    options = {"temperature": 0, "num_ctx": 12288, "num_predict": 4200}
+    if requested is not None and requested>LEGACY_CAST_SIZE:
+        options.update(num_ctx=16384,num_predict=9600)
+    content=ask_local_model(model,port,canonical,schema,system,options)
     try:
-        plan = parse_story(message["content"].encode())
+        plan = parse_story(content.encode())
     except (ValueError, KeyError, TypeError, RecursionError, OverflowError):
         raise ValueError("Model yanıtı geçerli bir öykü planı değil; dosya oluşturulmadı.") from None
     if requested is not None:
@@ -221,18 +240,31 @@ def main():
     count_mode=parser.add_mutually_exclusive_group()
     count_mode.add_argument("--on-karakter", action="store_true", help="Onaylı kısa kurmaca öncülünü tam on karaktere genişletir.")
     count_mode.add_argument("--karakter-sayisi", type=int, help="İncelenecek yerel taslakta istenen kesin karakter sayısı (paket başına 1–25).")
+    from story_role_proposal import ROLE_REVIEW_LIMIT
+    count_mode.add_argument("--rol-onerisi",action="store_true",
+        help=f"Sayı belirtilmediğinde dosya başına 1–{ROLE_REVIEW_LIMIT} rol öner. Bu, proje kadrosu sınırı değildir.")
     parser.add_argument("--kaynak-onayi", help="Kurmaca genişletme modu için kaynak dosyanın tam SHA-256 onay izi.")
     args = parser.parse_args()
     try:
         if args.plan.exists() or args.plan.is_symlink() or not args.plan.parent.is_dir():
             raise ValueError("Üst klasör bulunmalı ve taslak dosyası henüz oluşturulmamış olmalı.")
-        with args.oyku.open("rb") as source:
-            raw = source.read(INPUT_LIMIT + 1)
-        output = draft(raw, args.model, args.port, expand=args.on_karakter, count=args.karakter_sayisi, approved=args.kaynak_onayi)
+        if args.rol_onerisi:
+            from story_role_proposal import read_source
+            raw=read_source(args.oyku,INPUT_LIMIT)
+            output=propose_roles(raw,args.model,args.port,approved=args.kaynak_onayi)
+        else:
+            with args.oyku.open("rb") as source:
+                raw = source.read(INPUT_LIMIT + 1)
+            output=draft(raw, args.model, args.port, expand=args.on_karakter, count=args.karakter_sayisi, approved=args.kaynak_onayi)
         with args.plan.open("xb") as writer:
             writer.write(output)
     except (ValueError, OSError) as exc:
         parser.exit(1, f"Öykü taslağı oluşturulamadı: {exc}\n")
+    if args.rol_onerisi:
+        print(f"Rol önerisi kaynak onay izi: {hashlib.sha256(raw).hexdigest()}")
+        print(f"Rol önerisi inceleme izi: {hashlib.sha256(output).hexdigest()}")
+        print("Bu bir kadro önerisidir; karakter, mekân veya 3B dosyası üretilmedi.")
+        return
     if args.on_karakter or args.karakter_sayisi is not None:
         print(f"Kurmaca kaynak onay izi: {hashlib.sha256(raw).hexdigest()}")
         print(f"Kurmaca taslak onay izi: {hashlib.sha256(output).hexdigest()}")

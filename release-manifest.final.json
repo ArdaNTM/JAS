@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T02:18:44.417379+00:00",
-  "git_commit": "b005a3b97dcab63d474044ead42c3bd72780fedb",
+  "generated_at": "2026-12-09T02:23:20.785670+00:00",
+  "git_commit": "01ab0f05c0264214f7ae1e45549c74aefe1eacbd",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:504d0dc1fb8af18b5fe783795a4c04c6c57d8159ed33705e2d53c3db3e82135d",
-  "file_count": 986,
+  "release_digest": "sha256:9f04114e518bf5f59ecdb2f5d60e7e2fdd522c3d22a2326447b002aad1824518",
+  "file_count": 988,
   "files": [
     {
       "path": ".gitattributes",
@@ -738,7 +738,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryCastReview.tsx",
-      "sha256": "0b6947761308f07bd0dd1a320576128deeb48e6e77e0ac6c83d8b255f28c5ecc"
+      "sha256": "91377866e5541b143263efd24b5822e641c9431c522b6c59496105246e6280ea"
     },
     {
       "path": "aura-ui/src/components/localStoryCostumeAuthoring.css",
@@ -831,6 +831,10 @@
     {
       "path": "aura-ui/src/components/LocalStoryQuestRoute.tsx",
       "sha256": "c149323ab4974527bfa0b6461ac5d6d5090265197563bb4c781e034755076317"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryRoleReview.tsx",
+      "sha256": "de802e5f96c09fac2858e483e4b2df37c133ac5b8b8f946ee2e541cfd260b4ef"
     },
     {
       "path": "aura-ui/src/components/localStoryStaging.css",
@@ -1842,7 +1846,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "69f54dbd7140d349d7e612b2cbf8ec3fda4f8b5fae6d2178c36079d7e6412eb4"
+      "sha256": "69b6f2342598149ee97983f5776bdff7fed60c51793fa5baf25c5af3e69ec2c5"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2086,7 +2090,7 @@
     },
     {
       "path": "core/scripts/story_narrative_ollama.py",
-      "sha256": "820e93f92524a7dba13b3cd145a03d7b0f9df9a5b87275c9b2773abb1636f4fe"
+      "sha256": "8ff69299173cc3bab04376a8d73a863ae2e61b12d254352d5f201dd85feb6547"
     },
     {
       "path": "core/scripts/story_narrative_review.py",
@@ -2115,6 +2119,10 @@
     {
       "path": "core/scripts/story_quest_route_plan.py",
       "sha256": "5fd56a70f450908d18fbec41e4ed523e83f2c503719b6ce2c0d609da5e8acbe4"
+    },
+    {
+      "path": "core/scripts/story_role_proposal.py",
+      "sha256": "9f07475114cc7181380c3de955070f35728c880f0573e2052d16a8fb03054729"
     },
     {
       "path": "core/scripts/story_staging_blender.py",
