@@ -99,3 +99,104 @@
   gap: .55rem;
   overflow-wrap: anywhere;
 }
+
+.story-project-passage {
+  margin-block-start: 1rem;
+  padding-block-start: .7rem;
+  border-block-start: 1px solid var(--astral-border, #4a6374);
+}
+
+.story-passage-editor,
+.story-passage-ends,
+.story-passage-coordinate {
+  display: grid;
+  gap: .55rem;
+  min-inline-size: 0;
+}
+
+.story-passage-ends {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+}
+
+.story-passage-coordinate {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+}
+
+.story-passage-end {
+  display: grid;
+  min-inline-size: 0;
+  gap: .45rem;
+  padding: .55rem;
+  border: 1px solid var(--astral-border, #4a6374);
+  border-radius: .55rem;
+}
+
+.story-passage-end legend {
+  padding-inline: .35rem;
+  font-weight: 650;
+}
+
+.story-passage-sketch {
+  margin: 0;
+  color: var(--astral-text, currentColor);
+}
+
+.story-passage-sketch svg {
+  display: block;
+  inline-size: 100%;
+  max-block-size: 6rem;
+}
+
+.story-passage-sketch figcaption,
+.story-passage-coordinate small {
+  font-size: .82em;
+  overflow-wrap: anywhere;
+}
+
+.story-passage-permit {
+  display: flex;
+  align-items: flex-start;
+  gap: .45rem;
+}
+
+.story-passage-permit input {
+  flex: 0 0 auto;
+  margin-block-start: .2em;
+}
+
+.story-passage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.story-passage-receipt {
+  overflow-wrap: anywhere;
+  padding: .65rem;
+  border: 1px solid var(--astral-border, #4a6374);
+  border-radius: .5rem;
+}
+
+.story-passage-receipt:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+@media (forced-colors: active) {
+  .story-passage-end,
+  .story-passage-receipt {
+    border-color: ButtonText;
+  }
+
+  .story-passage-receipt:focus-visible {
+    outline-color: Highlight;
+  }
+}
+
+.story-passage-cli dt {
+  margin-block-start: .45rem;
+}
+
+.story-passage-cli dd {
+  margin-inline-start: .6rem;
+}

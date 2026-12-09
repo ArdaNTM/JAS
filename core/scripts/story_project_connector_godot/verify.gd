@@ -1,0 +1,93 @@
+extends SceneTree
+# Original packed scenes and real InputEvents, not a configured metadata-only test.
+func _initialize() -> void:
+    verify.call_deferred()
+
+func fail(reason: String) -> void:
+    printerr("AURA paket geçidi: ",reason)
+    quit(3)
+
+func tap(key: Key) -> void:
+    await press(key,true)
+    await press(key,false)
+
+func press(key: Key,down: bool) -> void:
+    var event:=InputEventKey.new()
+    event.keycode=key
+    event.physical_keycode=key
+    event.pressed=down
+    Input.parse_input_event(event)
+    Input.flush_buffered_events()
+    await process_frame
+
+func approach(scene: Node3D,target: Vector3) -> void:
+    for axis in [0,2]:
+        var goal:float=target[axis]
+        var pos:float=scene.actor.global_position[axis]
+        if absf(goal-pos)<.12:continue
+        var control:Key=KEY_RIGHT if axis==0 else KEY_DOWN
+        if goal<pos:control=KEY_LEFT if axis==0 else KEY_UP
+        await press(control,true)
+        for t in 36:
+            scene._process(.10)
+            var now:float=scene.actor.global_position[axis]
+            if absf(now-goal)<.10:break
+        await press(control,false)
+
+func verify() -> void:
+    var file:=load("res://review.tscn") as PackedScene
+    if not file:
+        fail("Paketli geçit incelemesi eksik.");return
+    var scene:=file.instantiate() as Node3D
+    root.add_child(scene)
+    await process_frame
+    scene.set_process(false)
+    if not scene.has_method("start") or scene.rooms.size()!=2 or scene.stage!=-1 or scene.start_button.disabled:
+        fail("Tam iki onaylı oda, açık başlatma beklemeli.");return
+    scene.start_button.pressed.emit()
+    var links:Dictionary=scene.data["baglanti"]
+    var first:Node3D=scene.room
+    var person:Node3D=scene.actor
+    var bones:Skeleton3D=scene.skeleton
+    var animator:AnimationPlayer=scene.player
+    if (scene.stage!=0 or not first or first.scene_file_path!="res://mekanlar/"+links["cikis"]["scene"]+".tscn"
+        or not person or not bones or not animator or bones.get_bone_count()<16
+        or person.scene_file_path!="res://karakterler/"+scene.data["oyuncu"]["kimlik"]+".tscn"
+        or not scene.resident_in(first).is_empty() or scene.gate.get_child_count()!=5):
+        fail("İlk gerçek mekân, tek orijinal oynanabilir kişi veya görünür eşik eksik.");return
+    await tap(KEY_E)
+    if scene.stage!=0 or scene.room!=first or not scene.action.disabled:
+        fail("Uzak E herhangi bir oda değiştirmemeli.");return
+    var target:Vector3=scene.gate.global_position
+    var initial:Vector3=person.global_position
+    var logical_key:Key=KEY_RIGHT if target.x>initial.x else KEY_LEFT
+    await press(logical_key,true)
+    scene._process(.10)
+    if person.global_position.distance_to(initial)<.12 or animator.current_animation!="Adım":
+        fail("Gerçek tuş hareketi rig yürüyüşünü sürmeli.");return
+    await press(logical_key,false)
+    await approach(scene,target)
+    if not scene.near_gate() or scene.action.disabled:
+        fail("Yürüyerek onaylı eşik açılamadı.");return
+    await tap(KEY_E)
+    if (scene.stage!=1 or is_instance_valid(first) or scene.actor!=person or scene.skeleton!=bones or scene.player!=animator
+        or scene.room.scene_file_path!="res://mekanlar/"+links["varis"]["scene"]+".tscn"
+        or not scene.resident_in(scene.room).is_empty() or not scene.note.text.contains(links["varis"]["ad"])):
+        fail("Tek yönlü geçiş tam onaylı ikinci oda ve aynı gerçek oyuncuyla sonuçlanmalı.");return
+    var expected:Vector3=scene.point(links["varis"])
+    var final:Vector3=person.global_position
+    if not is_equal_approx(final.x,expected.x) or not is_equal_approx(final.z,expected.z) or not is_equal_approx(final.y,initial.y):
+        fail("Oyuncu varsayılan veya çıkarılan konuma değil tam kayıtlı varışa gelmeli.");return
+    var last:Node3D=scene.room
+    await tap(KEY_E)
+    if scene.stage!=1 or scene.room!=last or scene.action.visible:
+        fail("Varıştan başka geçiş tahmin edilmemeli.");return
+    await tap(KEY_ESCAPE)
+    if scene.stage!=-1 or is_instance_valid(person) or is_instance_valid(last):
+        fail("Escape yalnız geçici önizlemeyi kapatmalı.");return
+    scene.start_button.pressed.emit()
+    if scene.stage!=0 or scene.room.scene_file_path!="res://mekanlar/"+links["cikis"]["scene"]+".tscn":
+        fail("Baştan inceleme ilk onaylı dilime dönmeli.");return
+    print("AURA_GODOT_OK: iki farklı özgün paket dilimi, aynı gerçek iskelet, ok/E eşiği ve tam varış.")
+    scene.free()
+    quit()
