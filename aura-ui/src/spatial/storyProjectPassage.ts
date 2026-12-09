@@ -8,6 +8,8 @@ export const PROJECT_ROUTE_FILE = "aura-paket-rotasi.json";
 export const PROJECT_OBSERVATION_FILE = "aura-gozlem-rotasi.json";
 export const PROJECT_DECISION_FILE = "aura-karar-rotasi.json";
 export const PROJECT_BRANCH_FILE = "aura-sonuc-rotasi.json";
+export const PROJECT_DIAMOND_FILE = "aura-ayrim-rotasi.json";
+export const DIAMOND_EDGE_ROLES=Object.freeze(["İlk dalın ayrımı","İkinci dalın ayrımı","İlk dalın birleşimi","İkinci dalın birleşimi"]);
 export const PROJECT_DECISION_LIMITS=Object.freeze({question:140,option:100,reply:220,bytes:32768});
 export const PROJECT_OBSERVATION_LIMITS = Object.freeze({
   stations: 3, separationCm: 70, gateCm: 80, titleChars: 64, clueChars: 220, bytes: 24576,
@@ -94,6 +96,14 @@ export type ProjectBranchPlan=Omit<ProjectObservationPlan,"surum"|"ipuclari"> & 
 export type ProjectBranchReview=Omit<ProjectObservationReview,"plan"> & Readonly<{plan:ProjectBranchPlan}>;
 export type ProjectBranchReceipt=Readonly<{
   byteView:Uint8Array<ArrayBuffer>;sha256:string;verified:ProjectBranchReview;
+}>;
+
+export type ProjectDiamondPlan=Omit<ProjectBranchPlan,"surum"> & Readonly<{
+  surum:7;yol:Readonly<{secimler:readonly [string,string];donusler:readonly [string,string]}>;
+}>;
+export type ProjectDiamondReview=Omit<ProjectBranchReview,"plan"> & Readonly<{plan:ProjectDiamondPlan}>;
+export type ProjectDiamondReceipt=Readonly<{
+  byteView:Uint8Array<ArrayBuffer>;sha256:string;verified:ProjectDiamondReview;
 }>;
 
 
@@ -187,7 +197,7 @@ export function inspectProjectPassage(proof: CheckedStoryProject,workspaceSha:st
   };
 }
 
-async function sealReview<T extends { plan: ProjectPassagePlan|ProjectRoutePlan|ProjectObservationPlan|ProjectDecisionPlan|ProjectBranchPlan }>(
+async function sealReview<T extends { plan: ProjectPassagePlan|ProjectRoutePlan|ProjectObservationPlan|ProjectDecisionPlan|ProjectBranchPlan|ProjectDiamondPlan }>(
   verified:T, missingCrypto:string, tooManyBytes?:{ limit:number; error:string },
 ):Promise<Readonly<{ byteView: Uint8Array<ArrayBuffer>; sha256: string; verified:T }>> {
   if(!globalThis.crypto?.subtle)throw Error(missingCrypto);
@@ -209,6 +219,10 @@ function blankEdge(): ProjectRouteEdge { return {exit:blankSide(),arrival:blankS
 
 export function emptyProjectRoute(): ProjectRouteDraft {
   return {edges:[blankEdge(),blankEdge()],actor:"",portable:false};
+}
+
+export function emptyProjectDiamond():ProjectRouteDraft {
+  return {...emptyProjectRoute(),edges:[blankEdge(),blankEdge(),blankEdge(),blankEdge()]};
 }
 
 export function changeRouteLength(draft:ProjectRouteDraft, change:"append"|"remove-last"):ProjectRouteDraft {
@@ -327,6 +341,20 @@ export function observationRooms(proof:CheckedStoryProject,draft:ProjectRouteDra
   return rooms;
 }
 
+export function diamondRooms(proof:CheckedStoryProject,draft:ProjectRouteDraft):readonly ObservationRoom[] {
+  if (draft.edges.length!==4) return [];
+  const [a,b,c,d]=draft.edges;
+  const same=(left:PassageSide,right:PassageSide)=>left.package===right.package&&left.room===right.room;
+  if (!same(a.exit,b.exit)||!same(a.arrival,c.exit)||!same(b.arrival,d.exit)||!same(c.arrival,d.arrival)) return [];
+  const rooms:ObservationRoom[]=[];
+  for (const side of [a.exit,a.arrival,b.arrival,c.arrival]) {
+    const room=passageBatch(proof,side.package)?.story.locations.find(candidate=>candidate.id===side.room);
+    if (!room) return [];
+    rooms.push({key:side.package+":"+side.room,side,label:`${room.label} · Paket ${side.package} · ${side.room}`});
+  }
+  return new Set(rooms.map(room=>room.key)).size===4?rooms:[];
+}
+
 export function pruneObservations<T>(
   groups:Readonly<Record<string,T>>,proof:CheckedStoryProject,next:ProjectRouteDraft,
 ):Readonly<Record<string,T>> {
@@ -354,15 +382,24 @@ export function inspectProjectObservations(
   const route=inspectProjectRoute(proof,workspaceSha,draft);
   const rooms=observationRooms(proof,draft);
   const links=route.plan.baglantilar;
-  const {stations,separationCm,gateCm,titleChars,clueChars}=PROJECT_OBSERVATION_LIMITS;
   if (rooms.length!==links.length+1) throw Error("Gözlem odaları sıra ile asıl rota dilimleri olmalı.");
+  const gates=rooms.map((_,index)=>[links[index-1]?.varis, links[index]?.cikis].filter(part=>part!==undefined));
+  const approvedGroups=compileObservations(proof,rooms,gates,route.plan.oyuncu.kimlik,groups,approved);
+  return {actorLabel:route.actorLabel,edges:route.edges,rooms,plan:{surum:4,
+    calisma_sha256:workspaceSha,oyuncu:route.plan.oyuncu,baglantilar:links,ipuclari:approvedGroups}};
+}
+
+function compileObservations(proof:CheckedStoryProject,rooms:readonly ObservationRoom[],
+  boundaries:readonly (readonly PassageEndpoint[])[],player:string,groups:ObservationGroups,approved:boolean,
+):readonly ProjectObservationGroup[] {
+  const {stations,separationCm,gateCm,titleChars,clueChars}=PROJECT_OBSERVATION_LIMITS;
   const approvedGroups=rooms.map((room,index)=>{
     const rows=groups[room.key] ?? [];
     if (!Array.isArray(rows) || rows.length<1 || rows.length>stations) {
       throw Error(`${room.label}: sırayla 1–${stations} yerel gözlem ekle.`);
     }
-    const gates=[links[index-1]?.varis, links[index]?.cikis].filter(part=>part!==undefined);
-    const residents=passageActors(proof,room.side).filter(actor=>actor.id!==route.plan.oyuncu.kimlik);
+    const gates=boundaries[index];
+    const residents=passageActors(proof,room.side).filter(actor=>actor.id!==player);
     const observations:ProjectObservation[]=[];
     for (const [i,row] of rows.entries()) {
       const prefix=`${room.label} · Gözlem ${i+1}`;
@@ -385,8 +422,7 @@ export function inspectProjectObservations(
     return {paket:Number(room.side.package),mekan:room.side.room,gozlemler:observations};
   });
   if (!approved) throw Error("Yerel dosyaya bu gözlemlerin eklenmesini açıkça onayla.");
-  return {actorLabel:route.actorLabel,edges:route.edges,rooms,plan:{surum:4,
-    calisma_sha256:workspaceSha,oyuncu:route.plan.oyuncu,baglantilar:links,ipuclari:approvedGroups}};
+  return approvedGroups;
 }
 
 export function makeObservationReceipt(verified:ProjectObservationReview):Promise<ProjectObservationReceipt> {
@@ -442,25 +478,62 @@ export function inspectProjectBranches(proof:CheckedStoryProject,workspaceSha:st
   observations:ObservationGroups,observationsApproved:boolean,branches:BranchGroups,branchesApproved:boolean,
 ):ProjectBranchReview {
   const inspected=inspectProjectObservations(proof,workspaceSha,draft,observations,observationsApproved);
+  const compiled=compileBranches(inspected.plan.ipuclari,inspected.rooms,branches,branchesApproved);
+  return {...inspected,plan:{...inspected.plan,surum:6,ipuclari:compiled}};
+}
+
+function compileBranches(groups:readonly ProjectObservationGroup[],rooms:readonly ObservationRoom[],
+  branches:BranchGroups,approved:boolean,diamond=false,
+):readonly (ProjectObservationGroup & Readonly<{karar:ProjectBranch}>)[] {
   const {question,option,reply}=PROJECT_DECISION_LIMITS;
-  const compiled=inspected.plan.ipuclari.map((group,index)=>{
-    const room=inspected.rooms[index];
+  const compiled=groups.map((group,index)=>{
+    const room=rooms[index];
     const branch=branches[room.key]??blankBranch();
     const prefix=room.label+" · sonuç";
     const prompt=visibleText(branch.question,question,prefix+" sorusu");
     const choices=narrativePair(branch.first,branch.second,option,prefix+" seçenekleri");
     const outcomes=narrativePair(branch.firstResult,branch.secondResult,reply,prefix+" yanıtları");
-    const earlier=branch.recall?inspected.rooms.slice(0,index).find(prior=>prior.key===branch.recall):undefined;
+    const earlier=branch.recall?rooms.slice(0,diamond?Math.min(index,1):index).find(prior=>prior.key===branch.recall):undefined;
     if (branch.recall&&!earlier) throw Error(`${prefix}: yalnız daha önceki tam onaylı mekânın kararını hatırlayabilirsin.`);
     const recall=earlier?{paket:Number(earlier.side.package),mekan:earlier.side.room,
       yanitlar:narrativePair(branch.firstRecall,branch.secondRecall,reply,prefix+" geçmiş sonuçları")}:null;
     return {...group,karar:{soru:prompt,secenekler:choices,sonuclar:outcomes,hatirla:recall}};
   });
-  if (!branchesApproved) throw Error("Bu seçimlerin sonuçlarına ve seçilen geçmiş dayanağına yerel dosya için açıkça izin ver.");
-  return {...inspected,plan:{...inspected.plan,surum:6,ipuclari:compiled}};
+  if (!approved) throw Error("Bu seçimlerin sonuçlarına ve seçilen geçmiş dayanağına yerel dosya için açıkça izin ver.");
+  return compiled;
 }
 
 export function makeBranchReceipt(verified:ProjectBranchReview):Promise<ProjectBranchReceipt> {
   return sealReview(verified,"Sonuç izi için güvenli bir yerel AURA oturumu gerekli.",
     {limit:PROJECT_DECISION_LIMITS.bytes,error:"Sonuç rotası 32 KiB sınırını aştı."});
+}
+
+export function inspectProjectDiamond(proof:CheckedStoryProject,workspaceSha:string,draft:ProjectRouteDraft,
+  observations:ObservationGroups,observationsApproved:boolean,branches:BranchGroups,branchesApproved:boolean,
+):ProjectDiamondReview {
+  const rooms=diamondRooms(proof,draft);
+  if (rooms.length!==4) throw Error("Dört geçit aynı ayrım, iki farklı dal ve aynı birleşimden oluşmalı.");
+  const first=inspectProjectRoute(proof,workspaceSha,{...draft,edges:[draft.edges[0],draft.edges[2]]});
+  const second=inspectProjectRoute(proof,workspaceSha,{...draft,edges:[draft.edges[1],draft.edges[3]]});
+  const [a,b,c,d]=[first.plan.baglantilar[0],second.plan.baglantilar[0],
+                   first.plan.baglantilar[1],second.plan.baglantilar[1]];
+  const names=[a,b,c,d].flatMap(edge=>[nativeNameKey(edge.cikis.ad),nativeNameKey(edge.varis.ad)]);
+  if (new Set(names).size!==names.length) throw Error("Dört geçidin sekiz işaret adı birbirinden farklı olmalı.");
+  const boundaries=[[a.cikis,b.cikis],[a.varis,c.cikis],[b.varis,d.cikis],[c.varis,d.varis]];
+  for (const [i,[one,two]] of boundaries.entries()) {
+    if(boundaryDistance(one,two)<PROJECT_ROUTE_LIMITS.stagingCm){
+      throw Error(`${rooms[i].label}: iki onaylı işaret en az ${PROJECT_ROUTE_LIMITS.stagingCm} cm ayrı olmalı.`);
+    }
+  }
+  const clues=compileObservations(proof,rooms,boundaries,first.plan.oyuncu.kimlik,observations,observationsApproved);
+  const compiled=compileBranches(clues,rooms,branches,branchesApproved,true);
+  const links=[a,b,c,d].map((edge,index)=>({...edge,kimlik:`ayrim-gecidi-${index+1}`}));
+  return {actorLabel:first.actorLabel,edges:[first.edges[0],second.edges[0],first.edges[1],second.edges[1]],rooms,
+    plan:{surum:7,calisma_sha256:workspaceSha,oyuncu:first.plan.oyuncu,baglantilar:links,ipuclari:compiled,
+      yol:{secimler:[links[0].kimlik,links[1].kimlik],donusler:[links[2].kimlik,links[3].kimlik]}}};
+}
+
+export function makeDiamondReceipt(verified:ProjectDiamondReview):Promise<ProjectDiamondReceipt> {
+  return sealReview(verified,"Ayrım izi için güvenli bir yerel AURA oturumu gerekli.",
+    {limit:PROJECT_DECISION_LIMITS.bytes,error:"Ayrım rotası 32 KiB sınırını aştı."});
 }

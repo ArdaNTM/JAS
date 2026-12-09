@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T07:45:58.235232+00:00",
-  "git_commit": "49228b41b53aea5f82cdf2f7fbdea2dc79bf80a0",
+  "generated_at": "2026-12-09T08:18:14.546842+00:00",
+  "git_commit": "6d127b9af533f6d4bc85d759b355736ddcbf436e",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:7c9de3e6ffec3beac87a2746a4c2d3fcf234d7580a780643368aa3908afdcc5d",
-  "file_count": 1069,
+  "release_digest": "sha256:81dbcdc02964c99b10255abdd82eb44e7e9955e1865e02ea4ac5e52e406882da",
+  "file_count": 1070,
   "files": [
     {
       "path": ".gitattributes",
@@ -910,7 +910,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryProjectPassage.tsx",
-      "sha256": "36d35783cc7fa486bf431dba0a907eb4db601141de0dca0b33382c2f537a8250"
+      "sha256": "794618c4abffa9ae23609bb0c8b87748fcadc90a9cf1acac91e702272d6a4a94"
     },
     {
       "path": "aura-ui/src/components/LocalStoryProjectReview.tsx",
@@ -1661,12 +1661,16 @@
       "sha256": "d62d0ac345df09f2efee4f6f6bbaa9775d871a75328c3374e41a95fe0aa0d9ed"
     },
     {
+      "path": "aura-ui/src/spatial/storyProjectDiamondImport.ts",
+      "sha256": "63a972d89c0d9d95f958c2483c98e6be60ab37e6812a4c569938148e190adee6"
+    },
+    {
       "path": "aura-ui/src/spatial/storyProjectPackages.ts",
       "sha256": "300a701dd76c1adc3aebf72fa3135992873a0afb412a469417fafb077b344475"
     },
     {
       "path": "aura-ui/src/spatial/storyProjectPassage.ts",
-      "sha256": "db4ffd6977d9c321b08206133a031b2e1d4e217fc6fb6eddf5310b6169345c4f"
+      "sha256": "267fd718776d1b4e24203823c4b55c134acb643a3257a1104c7c7334d8873b40"
     },
     {
       "path": "aura-ui/src/spatial/storyQuestRoute.ts",
@@ -2402,7 +2406,7 @@
     },
     {
       "path": "core/scripts/story_project_connector.py",
-      "sha256": "898231c49781fbded008fcf2734a518ac75c213e3e5aeb7d0f9a8402a47d6a7e"
+      "sha256": "f9253f2dd7c723b4a0366f414844ec6229edcd62d21d56d1fb6516087601fb8d"
     },
     {
       "path": "core/scripts/story_project_connector_godot/project.godot",
@@ -2410,7 +2414,7 @@
     },
     {
       "path": "core/scripts/story_project_connector_godot/review.gd",
-      "sha256": "7f3d744bc0b4378ec5de1865c3523bdcba6c0ff87e753f83e1efc3238f1bd3fc"
+      "sha256": "4f7e21255925600f063dbccafff6fc83db6487547fb305d3bdeb269371ad7d50"
     },
     {
       "path": "core/scripts/story_project_connector_godot/review.tscn",
@@ -2418,7 +2422,7 @@
     },
     {
       "path": "core/scripts/story_project_connector_godot/verify.gd",
-      "sha256": "0e3812f49566075d97d5f46fa26f1da16d9e7c28d045b7d3e9b373de54c90f92"
+      "sha256": "d1ab1447bc44518e6c566540294dff936a312ac9899f0af31611ac7efc97bbb8"
     },
     {
       "path": "core/scripts/story_project_godot.py",
