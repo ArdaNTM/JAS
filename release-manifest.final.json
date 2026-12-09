@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T04:43:40.985041+00:00",
-  "git_commit": "f0e4f33968f3927d36afe66c3e34d1da3ed7c97d",
+  "generated_at": "2026-12-09T05:14:55.280162+00:00",
+  "git_commit": "a6e9db10f799f44b004ddff4fe99af5b4572fa0b",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:fa12713e20405dad845abfc2ea59db28b3c43ae767ee34f870048930708714a2",
-  "file_count": 1034,
+  "release_digest": "sha256:9ce7793e87387b8a9bba19117fb10c0f986dc84d0a501c93ea985c710ed29492",
+  "file_count": 1035,
   "files": [
     {
       "path": ".gitattributes",
@@ -1886,7 +1886,7 @@
     },
     {
       "path": "core/scripts/character_dialogue_blender.py",
-      "sha256": "e1824acca625a4a7ce06aa54986131e7c984d1fb47e4a417aecb2e59acfe98e6"
+      "sha256": "3b2c43bb5c07c646c00e46c8f9f3851bda3095ffaa29dfe37403c39f3846b4e2"
     },
     {
       "path": "core/scripts/character_ear_craft.py",
@@ -1898,7 +1898,7 @@
     },
     {
       "path": "core/scripts/character_face_detail_blender.py",
-      "sha256": "44061ad6e581d6dad4139641809d55122d94e6a969f9d26d9a5bd477c659e41e"
+      "sha256": "daf1b97e645f29d15151e06d00d798e1460c8b3bbc42e5720f5f79bc1f72ddb4"
     },
     {
       "path": "core/scripts/character_footwear_blender.py",
@@ -1919,6 +1919,10 @@
     {
       "path": "core/scripts/character_iris_detail_blender.py",
       "sha256": "00a4eddbb70e79186774332b39f0bdbf39d40202a7c84a121bab0686f64f7ce9"
+    },
+    {
+      "path": "core/scripts/character_lip_craft.py",
+      "sha256": "32051ec6e7b81ad05c54c726eb7518bd3e919b5268c3fcc18600c6cf64960883"
     },
     {
       "path": "core/scripts/character_portrait_blender.py",
@@ -1950,7 +1954,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "a50a88defe2a2b1ac3e700b0a3aed71247597293783521c967042290da5c8810"
+      "sha256": "fb32bf771dde660792f1d1ca8200220404b4abf0900f31f124a76a5d36bdd4af"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2086,7 +2090,7 @@
     },
     {
       "path": "core/scripts/story_godot/build_scenes.gd",
-      "sha256": "c9504f0dda55f870186295c7a1eb5594d58e04c4f6d3905b31adb2703efb55eb"
+      "sha256": "6c05b0ab0acfd9f8fb7f303b86927069cc58a5575e65548e194f141dda0e58d5"
     },
     {
       "path": "core/scripts/story_godot/portrait_light_study.gd",
