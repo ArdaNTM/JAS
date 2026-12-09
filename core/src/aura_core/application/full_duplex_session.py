@@ -17,7 +17,7 @@ from datetime import datetime, time
 from typing import Any, Callable, Mapping, Protocol
 from uuid import uuid4
 
-from aura_core.application.voice_event_wake import wake_idle_voice_bridge
+from aura_core.application.voice_event_wake import CorrelatedVoiceEvent, wake_idle_voice_bridge
 from aura_core.kernel.events import EventBus, KernelEvent
 from aura_core.mcp.gateway import MCPGateway, MCPGatewayRequest
 from aura_core.kernel.permissions import AuthorizationDecision, RiskLevel
@@ -312,7 +312,8 @@ class EventBusAudioPlayer:
             raise ValueError("Synthesized audio exceeds configured delivery limit")
         # Validate before emitting; the browser remains responsible for playback.
         base64.b64decode(encoded, validate=True)
-        self._events.publish(KernelEvent(
+        event_class = CorrelatedVoiceEvent if speech_request_id is not None else KernelEvent
+        self._events.publish(event_class(
             event_type="SpeechAudioReady", source_component="aura.audio_player",
             correlation_id=session_id,
             payload={"session_id": session_id, "mime_type": payload.get("mime_type", "audio/wav"),
@@ -322,7 +323,8 @@ class EventBusAudioPlayer:
             wake_idle_voice_bridge(self._events)
 
     async def stop(self, *, session_id: str, interrupt_request_id: str | None = None) -> None:
-        self._events.publish(KernelEvent(
+        event_class = CorrelatedVoiceEvent if interrupt_request_id is not None else KernelEvent
+        self._events.publish(event_class(
             event_type="SpeechAudioStop", source_component="aura.audio_player",
             correlation_id=session_id, payload={"session_id": session_id,
                 **({"interrupt_request_id": interrupt_request_id} if interrupt_request_id is not None else {})},
@@ -334,7 +336,7 @@ class EventBusAudioPlayer:
     async def stop_request(
         self, *, session_id: str, speech_request_id: str, interrupt_request_id: str | None = None,
     ) -> None:
-        self._events.publish(KernelEvent(
+        self._events.publish(CorrelatedVoiceEvent(
             event_type="SpeechAudioStop", source_component="aura.audio_player",
             correlation_id=session_id,
             payload={"session_id": session_id, "target_speech_request_id": speech_request_id,

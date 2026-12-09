@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as support from "../src/voice/localOneWayRecordingSupport.ts";
 import * as captureGate from "../src/voice/oneWayCaptureGate.ts";
+import * as acousticReceipt from "../src/voice/acousticTimingReceipt.ts";
 import * as timing from "../src/voice/singleTranscriptTiming.ts";
 import * as jobs from "../src/voice/singleTranscriptJob.ts";
 import * as turns from "../src/voice/localVoiceTurnAcceptance.ts";
@@ -198,6 +199,7 @@ test("production full-duplex review and chat buttons both respect one-way audio 
     "react/jsx-runtime": { jsx, jsxs: jsx }, react: { useState: initial => [initial, () => {}], useEffect: effect => effect() },
     "./api/client": {}, "./components/LocalTtsBenchmark": { default() {} },
     "./components/LiveVoiceDiagnostics": { default() {} },
+    "./voice/acousticTimingReceipt": acousticReceipt,
   }).default;
   const starts = [];
   const voice = { eventConnected: true, active: false, starting: false, notices: [], start(...args) { starts.push(args); } };

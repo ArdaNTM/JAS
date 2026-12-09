@@ -1,5 +1,6 @@
 import type { CrestShape } from "./astralCrestDesign";
 import type { AstralSignalMode } from "./astralSignals";
+import { ASTRAL_DIAL_SIZE, astralDialRailOrder, astralSvgCardinals, astralSvgRail } from "./astralDialGeometry";
 
 /**
  * Fixed, geometrically distinct versions of the normal orbit signals. This
@@ -18,15 +19,16 @@ export const astralContrastSignals = {
 } satisfies Record<AstralSignalMode, string>;
 
 export default function AstralContrastDial({ shape, mode }: { shape: CrestShape; mode: AstralSignalMode }) {
-  return <svg className="astral-contrast-dial" viewBox="0 0 160 160" aria-hidden="true" focusable="false">
+  const center=ASTRAL_DIAL_SIZE/2;
+  return <svg className="astral-contrast-dial" viewBox={`0 0 ${ASTRAL_DIAL_SIZE} ${ASTRAL_DIAL_SIZE}`} aria-hidden="true" focusable="false">
     <g className="astral-contrast-rail">
-      {shape === "armor" ? <>
-        <circle cx="80" cy="80" r="52" />
-        <path d="M37 33A64 64 0 0 1 58 20M102 20A64 64 0 0 1 123 33M37 127A64 64 0 0 0 58 140M102 140A64 64 0 0 0 123 127" />
-      </> : <>
-        <path d="M131 76A52 52 0 1 1 104 34M126 102L118 115M109 121L101 127" />
-        <path d="M132 45A63 63 0 0 1 139 60M32 40A63 63 0 0 1 59 21M35 126A63 63 0 0 0 57 139" />
-      </>}
+      {astralDialRailOrder.map(rail=>{
+        const outline=astralSvgRail(shape,rail);
+        return outline.centered
+          ? <circle key={rail} data-dial-rail={rail} cx={center} cy={center} r={outline.radius} />
+          : <path key={rail} data-dial-rail={rail} d={outline.path} />;
+      })}
+      <path className="astral-contrast-cardinals" d={astralSvgCardinals()} />
     </g>
     <path className="astral-contrast-signal" data-contrast-signal={mode} d={astralContrastSignals[mode]} />
   </svg>;

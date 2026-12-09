@@ -72,3 +72,25 @@ test("acoustic first answer reads only one explicitly closed plain bold sentence
   }
   assert.equal(firstStreamSpeech("**Hazır mısın?** ", true, true)?.text, "Hazır mısın?");
 });
+
+
+test("acoustic closed first sentence accepts blank paragraphs but not indented code", async () => {
+  const { firstStreamSpeech } = await import("../src/voice/replySpeechSelection.mjs");
+  const sentence = "**Kısa yanıt hazır.**";
+  for (const [prefix, separator] of [
+    ["", "\n"], ["\n\n", " "], ["\r\n \t\n  ", "\r\n"], ["", "\r\n"],
+  ]) {
+    const raw = prefix + sentence + separator + "Devamı burada.";
+    const selected = firstStreamSpeech(raw, true, true);
+    assert.deepEqual(selected, { text: "Kısa yanıt hazır.", consumed: prefix.length + sentence.length + separator.length });
+    assert.equal(raw.slice(selected.consumed), "Devamı burada.");
+    assert.equal(firstStreamSpeech(raw, true), null, "standard presentation still falls back");
+    assert.equal(firstStreamSpeech(prefix + sentence + "\r", true, true), null, "do not consume a split CRLF");
+  }
+  for (const raw of [
+    `    ${sentence} `, `\t${sentence} `, `\n    ${sentence}\n`, `başlık\n${sentence}\n`,
+    "\n**İlk satır.\nİkinci satır.**\n", "\n**Yarım\n",
+  ]) {
+    assert.equal(firstStreamSpeech(raw, true, true), null, raw);
+  }
+});

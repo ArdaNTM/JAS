@@ -1,4 +1,4 @@
-import { measuredWorkletMessageAge, type AcousticReplyCapture } from "./conversationReplyTiming";
+import { measuredWorkletMessageAge, type AcousticReplyCapture, type FirstReplyScheduleEvidence } from "./conversationReplyTiming";
 import { createHeadsetConversationInterlock, headsetEndSilenceMs, isHeadsetLoopback, readHeadsetAddressedTurn } from "./headsetConversation";
 import { awaitLocalReplyAcknowledgement } from "./localReplyDispatch";
 import { createReplyAudioDelivery, type ReplyAudioListener } from "./replyAudioDelivery";
@@ -120,7 +120,7 @@ export function useFullDuplexAura(
   const speechRequests = useRef(createSpeechRequestTracker());
   const locallyAppliedInterrupts = useRef(createSpeechRequestTracker());
   const delivery = useRef(createReplyAudioDelivery());
-  const speechSchedules = useRef(new Map<string, { announce: () => void; acousticReplyScope?: string }>());
+  const speechSchedules = useRef(new Map<string, { announce: (evidence: FirstReplyScheduleEvidence) => void; acousticReplyScope?: string }>());
   const scopedCutSession = useRef<string | null>(null);
   const latestSpeechRequest = useRef<string | null>(null);
   const playingSpeechRequest = useRef<string | null>(null);
@@ -209,7 +209,7 @@ export function useFullDuplexAura(
   }, []);
 
   const speak = useCallback(async (
-    text: string, onDispatch?: () => void, expectedSessionId?: string, onScheduled?: () => void,
+    text: string, onDispatch?: () => void, expectedSessionId?: string, onScheduled?: (evidence?: FirstReplyScheduleEvidence) => void,
     onDelivery?: ReplyAudioListener, onPlaybackOutcome?: ReplyPlaybackCallback, onAcknowledged?: () => void,
     acousticReplyScope?: string,
   ): Promise<boolean> => {
@@ -246,8 +246,8 @@ export function useFullDuplexAura(
         if (oldest) callbacks.delete(oldest);
       }
       callbacks.set(requestId, {
-        announce() {
-          onScheduled?.();
+        announce(evidence) {
+          onScheduled?.(evidence);
           signalScheduled?.();
         },
         acousticReplyScope: earlyAdvance ? acousticReplyScope : undefined,
@@ -448,7 +448,12 @@ export function useFullDuplexAura(
         void playback.enqueue(audio, timing => {
           if (!isCurrent()) return;
           setBrowserAudioScheduling(timing);
-          measurement?.announce();
+          measurement?.announce({
+            eventAt: receivedAt,
+            signalOffsetMs: timing?.estimatedSignalOffsetMs,
+            plannedLeadMs: timing?.acousticClock?.handoffRelativeToPlanMs === undefined
+              ? timing?.acousticClock?.plannedLeadMs : undefined,
+          });
           delivery.current.settle(requestId, "scheduled");
           setDeliveryAudioPreparationMs(timing && Number.isFinite(deliveryPreparation) && deliveryPreparation >= 0
             ? deliveryPreparation : null);

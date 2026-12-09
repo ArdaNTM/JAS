@@ -95,7 +95,9 @@ def daemon(evidence: Observation) -> FastAPI:
             else:
                 # No terminal or following text until the driver observes
                 # the qualified first clip scheduled in the real browser.
-                for part in ('**Ev', 'et.**', ' '):
+                # Some native templates leave a blank paragraph after a
+                # hidden thought block and send the closing newline alone.
+                for part in ("<th", "ink>gizli örnek</think>", "\n\n", "**Ev", "et.**", "\r", "\n"):
                     yield (json.dumps({"message":{"content":part}}) + "\n").encode()
                 await asyncio.wait_for(evidence.release_formatted_tail.wait(), 2)
                 yield b'{"message":{"content":"Yeni yanit hazir."}}\n'
@@ -135,7 +137,10 @@ class SyntheticSynthesis:
         output = io.BytesIO()
         with wave.open(output, "wb") as stream:
             stream.setparams((1, 2, 22050, 0, "NONE", "not compressed"))
-            stream.writeframes(struct.pack("<h", 300) * 512)
+            # Distinct first-waveform lead-in proves the reply diagnostic
+            # never takes its offset from the subsequently playing segment.
+            lead = bytes(2 * 2205) if text == "Evet." else b""
+            stream.writeframes(lead + struct.pack("<h", 300) * 1024)
         return {"audio_base64": base64.b64encode(output.getvalue()).decode("ascii"),
                 "mime_type": "audio/wav"}
 

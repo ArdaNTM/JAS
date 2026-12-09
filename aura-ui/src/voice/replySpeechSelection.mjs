@@ -80,7 +80,10 @@ export function firstStreamSpeech(raw, allowBriefAnswer = false, allowAcousticSt
   if (allowAcousticStrong && beginning.trimStart().startsWith("**")) {
     // One explicitly closed, plain sentence at the start of an authorized
     // acoustic reply. Don't treat arbitrary Markdown as stable speech.
-    const strong = /^[ \t]*\*\*([^*\r\n]{1,300})\*\*[ \t]+/u.exec(beginning);
+    // Native thought removal may leave a blank paragraph before the
+    // answer. Blank lines and a complete LF/CRLF are delimiters, never part
+    // of the spoken sentence. Four spaces or a tab before content are code.
+    const strong = /^(?:[ \t]*\r?\n){0,4} {0,3}\*\*([^*\r\n]{1,300})\*\*(?:[ \t]+|\r?\n)/u.exec(beginning);
     if (!strong) return null;
     const wrapped = strong[1];
     if (wrapped.trim() !== wrapped) return null;
