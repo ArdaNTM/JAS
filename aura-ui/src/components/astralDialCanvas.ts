@@ -1,11 +1,11 @@
 import type { AstralSignalMode } from "./astralSignals";
 import { horizonDial, type CrestShape } from "./astralCrestDesign.ts";
 import { ASTRAL_BAND_FLOOR } from "./astralLiveBands.ts";
+import type { AstralAppearanceId } from "./astralAppearance.ts";
+import { astralDialMaterials } from "./astralDialMaterials.ts";
 
 const TAU = Math.PI * 2;
 const NORTH = -Math.PI / 2;
-const STEEL = "#6b9ba8";
-const BRASS = "#ce9e66";
 const ACCENT = {
   idle: "#94dbe6", wake: "#a1aec4", listening: "#94f4f2", speaking: "#b9ffcf",
   processing: "#ffd29b", responding: "#ffd29b", awaiting_approval: "#ffcc7c",
@@ -20,6 +20,7 @@ type DialFrame = {
   energy: number;
   spectrum: Float32Array | null;
   shape?: CrestShape;
+  appearance?: AstralAppearanceId;
 };
 
 /** A dial is decorative. Motion and spectrum only communicate states established elsewhere. */
@@ -28,6 +29,7 @@ export function drawAstralDial(ctx: CanvasRenderingContext2D, frame: DialFrame) 
   const horizon = shape === "horizon";
   const r = width * .41;
   const tone = ACCENT[mode];
+  const material = astralDialMaterials[frame.appearance ?? "astral"];
   const clock = stationary ? 0 : elapsed;
   const arcs = (radius: number, marks: ReadonlyArray<readonly [number, number]>, stroke: string, thickness = 1) => {
     ctx.strokeStyle = stroke;
@@ -55,21 +57,21 @@ export function drawAstralDial(ctx: CanvasRenderingContext2D, frame: DialFrame) 
   ctx.save();
   ctx.translate(width / 2, width / 2);
   const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.16);
-  glow.addColorStop(0, "#102e40eb");
-  glow.addColorStop(.55, "#0b283c80");
-  glow.addColorStop(1, "#06162200");
+  glow.addColorStop(0, material.glow[0]);
+  glow.addColorStop(.55, material.glow[1]);
+  glow.addColorStop(1, material.glow[2]);
   ctx.fillStyle = glow;
   ctx.fillRect(-r * 1.16, -r * 1.16, r * 2.32, r * 2.32);
 
   // The perimeter reads as an instrument frame, never a second emblem.
   ctx.lineCap = "round";
-  arcs(r, horizon ? horizonDial.rim : [[0, Math.PI]], "#54788c57", .65);
-  arcs(r * .865, horizon ? horizonDial.rail : [[0, Math.PI]], "#779aa763", .8);
-  ctx.strokeStyle = BRASS;
+  arcs(r, horizon ? horizonDial.rim : [[0, Math.PI]], material.rails[0], material.weights[0]);
+  arcs(r * .865, horizon ? horizonDial.rail : [[0, Math.PI]], material.rails[1], material.weights[1]);
+  ctx.strokeStyle = material.fittings[0];
   ctx.globalAlpha = mode === "offline" ? .26 : .69;
   ctx.lineWidth = 1.25;
   bearings(.91, 1.025, 4, NORTH);
-  ctx.strokeStyle = STEEL;
+  ctx.strokeStyle = material.fittings[1];
   ctx.globalAlpha = .52;
   ctx.lineWidth = .8;
   if (!horizon) bearings(.955, .997, 8, NORTH + TAU / 16);
@@ -77,8 +79,8 @@ export function drawAstralDial(ctx: CanvasRenderingContext2D, frame: DialFrame) 
 
   // Interior clearance keeps the metal monogram legible on a compact screen.
   const scale = 1 + (!stationary && spectrum ? energy * .035 : 0);
-  arcs(r * .57 * scale, horizon ? horizonDial.interior : [[0, Math.PI]], "#74a7b151", 1.05);
-  arcs(r * .615 * scale, horizon ? horizonDial.shoulders : [[NORTH, .47], [NORTH + Math.PI, .47]], "#83aeb755", .78);
+  arcs(r * .57 * scale, horizon ? horizonDial.interior : [[0, Math.PI]], material.rails[2], material.weights[2]);
+  arcs(r * .615 * scale, horizon ? horizonDial.shoulders : [[NORTH, .47], [NORTH + Math.PI, .47]], material.rails[3], material.weights[3]);
   const opposed = (angle: number, extent: number) => [[angle, extent], [angle + Math.PI, extent]] as const;
   if (mode === "idle") {
     arcs(r * .865, opposed(NORTH, .16), "#9dc6ce8a", 1.65);

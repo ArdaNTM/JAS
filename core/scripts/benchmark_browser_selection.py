@@ -21,15 +21,20 @@ class BrowserSelectionError(Exception):
 
 
 @contextmanager
-def exact_browser_selector(*, native_live_brief: bool = False):
+def exact_browser_selector(*, native_live_brief: bool = False, acoustic_strong: bool = False):
     node = shutil.which("node")
     if node is None:
         raise BrowserSelectionError("Kesin tarayıcı seçimi için yerel Node.js gerekli; hiçbir ses isteği gönderilmedi.")
     script = Path(__file__).with_name("benchmark_voice_selector.mjs").resolve()
     env = {key: os.environ[key] for key in ("SYSTEMROOT", "SystemRoot") if key in os.environ}
     try:
+        arguments = [node, str(script)]
+        if native_live_brief:
+            arguments.append("--native-live-brief")
+        if acoustic_strong:
+            arguments.append("--native-acoustic-strong")
         process = subprocess.Popen(
-            [node, str(script), *(["--native-live-brief"] if native_live_brief else [])], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            arguments, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, env=env, shell=False,
         )
     except OSError as exc:

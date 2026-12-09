@@ -224,10 +224,10 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
   const [osReducesMotion, setOsReducesMotion] = useState(() => typeof window !== "undefined" && window.matchMedia(REDUCED_MOTION).matches);
   const calm = wantsStaticAstralCore(calmSetting, osReducesMotion);
   const effectiveMotion = resolveAstralMotion(motion, osReducesMotion, calm);
-  const input = useRef({ amplitude, presence, shape, motion: effectiveMotion });
-  input.current = { amplitude, presence, shape, motion: effectiveMotion };
+  const input = useRef({ amplitude, presence, shape, appearance, motion: effectiveMotion });
+  input.current = { amplitude, presence, shape, appearance, motion: effectiveMotion };
   useEffect(() => { repaintForState.current(); }, [presence.mode, effectiveMotion]);
-  useEffect(() => { invalidateFrame.current(); }, [shape]);
+  useEffect(() => { invalidateFrame.current(); }, [shape, appearance]);
   useEffect(() => {
     const preference = window.matchMedia(REDUCED_MOTION);
     const sync = () => setOsReducesMotion(preference.matches);
@@ -309,7 +309,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
           energy += (target - energy) * (1 - Math.exp(-dt * (target > energy ? 20 : 6)));
         }
         const clock = astralWorkMotion(input.current.motion, presence.mode, motionElapsed()).clock;
-        drawAstralDial(ctx, { width, mode:presence.mode, elapsed:clock, stationary:staticAudio, energy, spectrum, shape:input.current.shape });
+        drawAstralDial(ctx, { width, mode:presence.mode, elapsed:clock, stationary:staticAudio, energy, spectrum, shape:input.current.shape, appearance:input.current.appearance });
         return true;
       });
       if (!painted) { previous = 0; energy = 0; retireBands(); }

@@ -513,7 +513,7 @@ def run(client, repeats: int, *, pace: bool = True, live_reply: bool = False, se
     if stage_profile and not live_reply:
         raise BenchmarkError("Aşama dağılımı için --live-reply gerekir.")
     if live_reply and select is None:
-        with exact_browser_selector(native_live_brief=True) as shared_select:
+        with exact_browser_selector(native_live_brief=True, acoustic_strong=True) as shared_select:
             return run(client, repeats, pace=pace, live_reply=True, select=shared_select,
                        owner_clip_paths=owner_clip_paths, stage_profile=stage_profile)
     _require_profile(client, live_reply=live_reply)

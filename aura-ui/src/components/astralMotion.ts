@@ -33,10 +33,10 @@ export function astralWorkMotion(profile: AstralMotionId, mode: AstralSignalMode
 
 export const astralMotionDemoSteps = [
   { mode: "idle", duration: 450, tip: "İşaret sabit; AURA bir görev yürütmüyor." },
-  { mode: "wake", duration: 850, tip: "Yatay işaret uyanma sözünün beklendiğini gösterir." },
-  { mode: "listening", duration: 800, tip: "Karşılıklı yan halkalar dinleme durumunu ayırır." },
-  { mode: "processing", duration: 1400, tip: "Sıcak tonlu halka yanıtın hazırlandığını gösterir; ilerleme yüzdesi değildir." },
-  { mode: "speaking", duration: 1000, tip: "Dikey yeşil işaret sesli yanıtı gösterir." },
+  { mode: "wake", duration: 850, tip: "İki yandaki kısa işaretler uyandırma sözünün beklendiğini gösterir." },
+  { mode: "listening", duration: 800, tip: "İki yandaki kavisler etkin dinlemeyi gösterir." },
+  { mode: "processing", duration: 1400, tip: "Karşılıklı yaylar yanıtın hazırlandığını gösterir; ilerleme yüzdesi değildir." },
+  { mode: "speaking", duration: 1000, tip: "Üst ve alt işaretler sesli yanıtı gösterir." },
 ] as const satisfies readonly { mode: AstralSignalMode; duration: number; tip: string }[];
 
 export const ASTRAL_DEMO_DURATION = astralMotionDemoSteps.reduce((sum, step) => sum + step.duration, 0);

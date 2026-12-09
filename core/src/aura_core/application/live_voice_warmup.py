@@ -21,9 +21,12 @@ class WarmupState(StrEnum):
 
 
 class LiveVoiceWarmup:
+    _RETIREMENT_SECONDS = 0.5
+
     def __init__(self, warm: Callable[[], Awaitable[None]]) -> None:
         self._warm = warm
         self._current: tuple[str, asyncio.Task] | None = None
+        self._retiring: dict[asyncio.Task, float] = {}
         self._state = WarmupState.NOT_REQUESTED
         self._ack_at: float | None = None
 
@@ -43,6 +46,7 @@ class LiveVoiceWarmup:
             await self._warm()
 
     def _clear_exact(self, task: asyncio.Task) -> None:
+        self._retiring.pop(task, None)
         # Always observe an exception; warming is optional and user-free.
         error = task.exception() if not task.cancelled() else None
         if self._current is None or self._current[1] is not task:
@@ -62,15 +66,43 @@ class LiveVoiceWarmup:
             return WarmupState.NOT_REQUESTED
         return self._state
 
-    async def cancel(self, session_id: str | None = None) -> None:
+    def cancel_nowait(self, session_id: str | None = None) -> asyncio.Task | None:
+        """Detach this exact warm job so local session close can proceed."""
         if self._current is None or (session_id is not None and self._current[0] != session_id):
-            return
+            return None
         _, task = self._current
         self._current = None
         self._state = WarmupState.PREEMPTED
+        # Own scoped cleanup even if its requesting turn never acquires the
+        # shared slot (or its client disconnects). The callback observes its
+        # exception and clears only this retired job.
+        self._retiring[task] = asyncio.get_running_loop().time() + self._RETIREMENT_SECONDS
         task.cancel()
-        with move_on_after(0.5, shield=True):
-            await asyncio.gather(task, return_exceptions=True)
+        return task
+
+    async def _wait_until_retired(self, deadlines: dict[asyncio.Task, float]) -> None:
+        loop = asyncio.get_running_loop()
+        while deadlines:
+            now = loop.time()
+            deadlines = {task: end for task, end in deadlines.items() if not task.done() and end > now}
+            if deadlines:
+                remaining = min(deadlines.values()) - now
+                # Timeout or waiter cancellation must not cancel the exact
+                # already-cancelled worker again during its socket cleanup.
+                await asyncio.wait(set(deadlines), timeout=remaining, return_when=asyncio.FIRST_COMPLETED)
+
+    async def wait_for_cancelled(self, task: asyncio.Task | None) -> None:
+        if task is not None and (deadline := self._retiring.get(task)) is not None:
+            await self._wait_until_retired({task: deadline})
+
+    async def wait_for_retiring(self) -> None:
+        # A previous admission may have left its fence before getting a
+        # slot. Observe all known cancelled jobs without extending deadlines
+        # or letting new warm work join the wait midway.
+        await self._wait_until_retired(dict(self._retiring))
+
+    async def cancel(self, session_id: str | None = None) -> None:
+        await self.wait_for_cancelled(self.cancel_nowait(session_id))
 
 
 async def warm_local_ollama(

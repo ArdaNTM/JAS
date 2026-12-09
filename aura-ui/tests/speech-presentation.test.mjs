@@ -40,3 +40,35 @@ test("actual bridge and replay share the helper only for synthesis, leaving visi
   assert.match(replay, /speechReplayPlan\(raw, segment, scope\)/);
   assert.match(read("../src/voice/speechReplaySegments.ts"), /from "\.\/speechPresentation\.ts"/);
 });
+
+test("acoustic first answer reads only one explicitly closed plain bold sentence", async () => {
+  const { firstStreamSpeech } = await import("../src/voice/replySpeechSelection.mjs");
+  const raw = "  **Yardımcı olabilirim.**  Sonraki cümle.";
+  const selected = firstStreamSpeech(raw, true, true);
+  assert.equal(selected?.text, "Yardımcı olabilirim.");
+  assert.equal(raw.slice(selected?.consumed), "Sonraki cümle.");
+  assert.equal(firstStreamSpeech(raw, true), null, "review and ordinary speech are unchanged");
+  assert.deepEqual(firstStreamSpeech("**Evet.** ", true, true), { text: "Evet.", consumed: 10 });
+  assert.equal(firstStreamSpeech("**Evet.** ", false, true), null, "existing brief-answer gate still applies");
+
+  for (const unsafe of [
+    "**Yardımcı olabilirim.",
+    "**Yardımcı olabilirim.**",
+    "**Yardımcı olabilirim.*** ",
+    "** Yardımcı olabilirim.** ",
+    "**Yardımcı olabilirim. ** ",
+    "**Yardımcı olabilirim.**ve daha fazlası",
+    "**Yardımcı olabilirim. İki cümle var.** ",
+    "**Çıkış noktası Dr.** ",
+    "**Sonuç 3.** ",
+    "**Bu https://ornek.test adresi.** ",
+    "**[Belgeyi oku.](https://ornek.test)** ",
+    "**Bu satırda `kod` var.** ",
+    "**Bu satırda _başka biçim_ var.** ",
+    "**Bu satırda <etiket> var.** ",
+    "**Birinci satır\nikinci satır.** ",
+  ]) {
+    assert.equal(firstStreamSpeech(unsafe, true, true), null, unsafe);
+  }
+  assert.equal(firstStreamSpeech("**Hazır mısın?** ", true, true)?.text, "Hazır mısın?");
+});

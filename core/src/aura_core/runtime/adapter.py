@@ -1,6 +1,7 @@
 ﻿from contextlib import aclosing
 from typing import Any
 import os
+import re
 
 from httpx import AsyncClient
 
@@ -19,6 +20,60 @@ from aura_core.runtime.transport import JsonTransport
 # Different Ollama runner settings can otherwise discard the warmed context.
 REVIEWED_VOICE_CONTEXT_TOKENS = 4096
 REVIEWED_VOICE_KEEP_ALIVE = "5m"
+
+
+
+_THOUGHT_OPEN = "<think>"
+_THOUGHT_CLOSE = "</think>"
+_THOUGHT_MARKER = re.compile(r"</?think>", re.IGNORECASE | re.ASCII)
+
+
+class _LiveVoiceAnswer:
+    """Project explicit inline thought markers out of the private voice route.
+
+    Some Ollama chat templates emit reasoning markers in content rather than
+    using the separate thinking field. Only a potential marker suffix is held
+    across deltas; the contents of the hidden span are never accumulated.
+    """
+
+    def __init__(self) -> None:
+        self._depth = 0
+        self._pending = ""
+
+    def receive(self, fragment: str) -> str:
+        value = self._pending + fragment
+        at = 0
+        visible = []
+        for marker in _THOUGHT_MARKER.finditer(value):
+            if self._depth == 0:
+                visible.append(value[at:marker.start()])
+            if marker.group()[1] != "/":
+                self._depth += 1
+            elif self._depth:
+                self._depth -= 1
+            else:
+                visible.append(marker.group())
+            at = marker.end()
+
+        # Keep at most seven chars; never wait for a token while a visible
+        # prefix is already available. ASCII marker matching must not alter
+        # Turkish case or normalization in the surrounding answer.
+        end = len(value)
+        for size in range(min(end - at, len(_THOUGHT_CLOSE) - 1), 0, -1):
+            suffix = value[-size:].lower()
+            if _THOUGHT_OPEN.startswith(suffix) or _THOUGHT_CLOSE.startswith(suffix):
+                end -= size
+                break
+        self._pending = value[end:]
+        if self._depth == 0:
+            visible.append(value[at:end])
+        return "".join(visible)
+
+    def complete(self) -> str:
+        if self._depth:
+            raise BackendInvalidResponseError("Live voice provider did not close its thought marker")
+        tail, self._pending = self._pending, ""
+        return tail
 
 
 def normalize_ollama_model(model: str) -> str:
@@ -176,14 +231,19 @@ class AdapterBackend(InferenceBackend):
             timeout=self._config.timeout,
             **({"client": client} if client is not None else {}),
         )
+        answer = _LiveVoiceAnswer()
         async with aclosing(stream):
             async for event in stream:
                 for visible in self._visible_stream_events(event):
                     if visible.get("done") is True:
+                        if tail := answer.complete():
+                            yield {"delta": tail}
                         timing = OllamaStageTiming.from_terminal(event)
                         if timing != OllamaStageTiming(None, None, None):
                             visible["_ollama_stage_timing"] = timing
-                    yield visible
+                        yield visible
+                    elif fragment := answer.receive(visible["delta"]):
+                        yield {"delta": fragment}
                 if event.get("done") is True:
                     return
         raise BackendInvalidResponseError("Inference stream ended before completion")

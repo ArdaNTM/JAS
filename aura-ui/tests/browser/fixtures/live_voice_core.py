@@ -44,7 +44,7 @@ class Observation:
         self.generated_after_check = []
         self.synthesized = []
         self.old_provider_closed = asyncio.Event()
-        self.first_audio_prepared = asyncio.Event()
+        self.release_formatted_tail = asyncio.Event()
 
     def snapshot(self):
         return {
@@ -54,6 +54,7 @@ class Observation:
                        zip(self.generated, self.generated_after_check, strict=True)],
             "requests": len(self.generated),
             "retired": self.old_provider_closed.is_set(),
+            "formatted_tail_released": self.release_formatted_tail.is_set(),
             "speech": self.synthesized,
         }
 
@@ -92,8 +93,11 @@ def daemon(evidence: Observation) -> FastAPI:
                 yield b'{"message":{"content":"Peki."}}\n'
                 yield b'{"done":true, "done_reason":"stop"}\n'
             else:
-                yield b'{"message":{"content":"Evet. "}}\n'
-                await asyncio.wait_for(evidence.first_audio_prepared.wait(), 2)
+                # No terminal or following text until the driver observes
+                # the qualified first clip scheduled in the real browser.
+                for part in ('**Ev', 'et.**', ' '):
+                    yield (json.dumps({"message":{"content":part}}) + "\n").encode()
+                await asyncio.wait_for(evidence.release_formatted_tail.wait(), 2)
                 yield b'{"message":{"content":"Yeni yanit hazir."}}\n'
                 yield b'{"done":true, "done_reason":"stop"}\n'
 
@@ -128,8 +132,6 @@ class SyntheticSynthesis:
 
     async def synthesize(self, text, *, session_id):
         self.evidence.synthesized.append(text)
-        if text == "Evet.":
-            self.evidence.first_audio_prepared.set()
         output = io.BytesIO()
         with wave.open(output, "wb") as stream:
             stream.setparams((1, 2, 22050, 0, "NONE", "not compressed"))
@@ -171,6 +173,13 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
     async def observe(principal=Depends(authenticated_principal)):
         assert principal == "local_owner"
         return {**evidence.snapshot(), "state": app.state.speech_session_manager.snapshot().state}
+
+    @app.post("/api/browser-test/release-formatted-tail")
+    async def release_formatted_tail(principal=Depends(authenticated_principal)):
+        assert principal == "local_owner"
+        assert evidence.synthesized == ["Evet."] and not evidence.release_formatted_tail.is_set()
+        evidence.release_formatted_tail.set()
+        return {"released": True}
 
     return app
 

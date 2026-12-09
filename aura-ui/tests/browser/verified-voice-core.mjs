@@ -72,6 +72,12 @@ try {
   await wait(async () => (await observation()).retired, "aborting real browser NDJSON never retired the held Ollama socket");
   await wait(async () => (await observation()).requests === 2, "replacement did not reach provider without waiting for old EOF");
   await page.waitForFunction(() => window.__voice.sources === 1);
+  const first = await observation();
+  assert.deepEqual(first.speech, ["Evet."]);
+  assert.equal(first.formatted_tail_released, false, "first clip must schedule before any remaining model text or terminal");
+  const release = await page.request.post(new URL("/api/browser-test/release-formatted-tail", origin).href);
+  assert.equal(release.status(), 200);
+  assert.deepEqual(await release.json(), { released: true });
   await page.evaluate(() => window.__voice.outputs.at(-1).onended());
   await page.waitForFunction(() => window.__voice.sources === 2);
   await page.evaluate(() => window.__voice.outputs.at(-1).onended());
