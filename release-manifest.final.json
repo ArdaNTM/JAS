@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T20:23:56.549141+00:00",
-  "git_commit": "ff97ef9f7a54bd093d09302fc78a803bb31579b5",
+  "generated_at": "2026-12-09T20:54:58.802693+00:00",
+  "git_commit": "3851a61a3b2c6bfdf98fab15ae3173f3f140b61a",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:0427086cc2039f1b1d68d512cd51a674f6d2e4dce1fceb47e53062d4883c0313",
-  "file_count": 1156,
+  "release_digest": "sha256:c2f6b01703e2f0ee8eb64e9515af3535981da68886d3ff9f9c6a18ae433b90d6",
+  "file_count": 1163,
   "files": [
     {
       "path": ".gitattributes",
@@ -2178,7 +2178,7 @@
     },
     {
       "path": "core/scripts/character_face_detail_blender.py",
-      "sha256": "597d022bd1369008fc370d6060662fba06e657dbb04937265e5a0a793ae63d9c"
+      "sha256": "6b2e1ecfe3bb2bbd6e3c65609db87035aa627b8331f2d1ef5b23fae80df4509d"
     },
     {
       "path": "core/scripts/character_footwear_blender.py",
@@ -2237,6 +2237,10 @@
       "sha256": "4fc7a0057c7d2ad6259f2267bc5150bd72ee42d8fe61d3f59acc5c3272a1b988"
     },
     {
+      "path": "core/scripts/character_pupil_craft.py",
+      "sha256": "b2bfc10089694c5264ebb240da2982bfb65028c1a45e375030363203f4a9bd0d"
+    },
+    {
       "path": "core/scripts/character_smile_attachment.py",
       "sha256": "6d93b41293136ca55c852c565d97e2aa81951e17075eeea5175bde37aad5d7a4"
     },
@@ -2266,7 +2270,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "7bf0bb04be289aa6cbba8dc7e75b46d234299c758a4abea71eb6d11fe11316de"
+      "sha256": "20087b8392a203141a320fc7f53fa864cdbdb8b5eef16a94d014c1c966c3f8f3"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2466,7 +2470,7 @@
     },
     {
       "path": "core/scripts/story_godot_export.py",
-      "sha256": "2afd4cb48570ab3d00ac05c397bf9fae2eb6eea19d44d0577d41318d0b9ef97f"
+      "sha256": "4b94f0c6084f5d26b523df06e492e3077d2d860625acc75930342f3258f3ba13"
     },
     {
       "path": "core/scripts/story_hair_attachment_receipt.py",
@@ -2691,6 +2695,10 @@
     {
       "path": "core/scripts/story_project_receipt.py",
       "sha256": "fa3cdd53e311825a16320096befc799204c3197a7a793e7a05b8f00bd61ceed2"
+    },
+    {
+      "path": "core/scripts/story_pupil_craft.py",
+      "sha256": "64a776e2b8892f2aa92818692abba4889cfc3aa10a7388cf684f9778a70a3cec"
     },
     {
       "path": "core/scripts/story_quest_passage_plan.py",
@@ -4337,6 +4345,10 @@
       "sha256": "d2baff40a29623b20a250ef2d95fa7cfab9477592998c30054d48179bc32871e"
     },
     {
+      "path": "core/tests/render_story_pupil_craft_blender.py",
+      "sha256": "a6d352c57b8e0e30c42fab4f6b5e034d2fae6189f1f792db945b17ec7d5fb75e"
+    },
+    {
       "path": "core/tests/test_astral_hud_contract.py",
       "sha256": "51d6213d9072a065e3be12a999c110f592f7e128a19c90bc7ca353d63c6a6bfc"
     },
@@ -4391,6 +4403,10 @@
     {
       "path": "core/tests/test_audit_broker_vm_executor.py",
       "sha256": "d92079ad752c6b8be34b4362db4621a627fb1083ba0340ae652c391bf9ce220d"
+    },
+    {
+      "path": "core/tests/test_character_pupil_craft.py",
+      "sha256": "44d3862ca885670a3704ca128b71fd8ea81214194a2d42ba4d5469fdbfb63ab2"
     },
     {
       "path": "core/tests/test_evolution_multi_provider_stability.py",
@@ -4483,6 +4499,18 @@
     {
       "path": "core/tests/verify_story_project_roundtrip.py",
       "sha256": "df5bd7a29a92bc16c330cd6136b9f3aa648b78188c036f11b5533fef449ce8a9"
+    },
+    {
+      "path": "core/tests/verify_story_pupil_craft_blender.py",
+      "sha256": "11c5bbdfc6aef9ac38fde9cd77a44d0afb16f97d66784dc1d4b92f168b229c3e"
+    },
+    {
+      "path": "core/tests/verify_story_pupil_craft_godot.gd",
+      "sha256": "f4eafbd51d753b0962d0bc6cea030e4822ebe2325aa8026260a0c6874b1a7714"
+    },
+    {
+      "path": "core/tests/verify_story_pupil_craft_pixels.py",
+      "sha256": "3564fe40795e02c629099507aa16f4abc2fa99ec2d0520a4ac0efe5a0131e5b9"
     },
     {
       "path": "core/tests/verify_story_revision_clue_correction.py",
