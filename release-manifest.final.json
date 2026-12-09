@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T04:23:27.056990+00:00",
-  "git_commit": "f32cc276c7afcb1572a1f2fe2a43d9ea678c3e1a",
+  "generated_at": "2026-12-09T04:43:26.039948+00:00",
+  "git_commit": "f0e4f33968f3927d36afe66c3e34d1da3ed7c97d",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ce9db9b0bd54d2758e1e52731517a6bc0b69e1f4965717768fc85172c6b5b9a7",
+  "release_digest": "sha256:732cc87c272a1abc8d735d6c93e939c9684f416a4c837b92ac8fbc18adecf425",
   "file_count": 1026,
   "files": [
     {
@@ -1886,11 +1886,11 @@
     },
     {
       "path": "core/scripts/character_hair_attachment.py",
-      "sha256": "ef73b27d13c6cf87e97aa272bc789e63183f44133eeb640dac4cddd7310187b9"
+      "sha256": "00a4cfb0328250665d032bac2cd896917d3a3ba015df58d651073abda545fa30"
     },
     {
       "path": "core/scripts/character_haircraft_blender.py",
-      "sha256": "785270136b71f79cbdf73b6aea17ed4c9670d5e82e8ee6d74ba4bbf6cff5c93f"
+      "sha256": "331af06a10c97f9366a250482ed9c51102aa37f216f87ea56cea875727a5d749"
     },
     {
       "path": "core/scripts/character_hands_blender.py",
@@ -1902,7 +1902,7 @@
     },
     {
       "path": "core/scripts/character_portrait_blender.py",
-      "sha256": "9cf6b7c98da127e30eaab572ef7d323b33c74b3c2f6dfec198c533d4891acf4e"
+      "sha256": "e6cec409b1475b91e501e3da36cae663cb097952968c5ffcab13a5e68bad3fd0"
     },
     {
       "path": "core/scripts/character_trouser_blender.py",
@@ -2098,11 +2098,11 @@
     },
     {
       "path": "core/scripts/story_godot/quest_route.gd",
-      "sha256": "1c8a1c11cd64fe22d89b262e53fa160af4cee21215729d590771496c60efc812"
+      "sha256": "701b249c31f4eee8b329e096105ee92723e71d432c6b2f266a57c7fa8626321c"
     },
     {
       "path": "core/scripts/story_godot/quest_route_review.gd",
-      "sha256": "18ba0ea1bc40ab7c410636d1763aa59d0737e70c61237ce1852afa05c292294e"
+      "sha256": "bb3a23e7e5f4014b352283eea28847d7ce55c775247381c34958f641f4a33d2a"
     },
     {
       "path": "core/scripts/story_godot/review.gd",

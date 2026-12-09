@@ -42,7 +42,7 @@ class Measurement:
 
 class Surface:
     """Bounded local BVH from the same Blender mesh that is packaged."""
-    def __init__(self, mesh):
+    def __init__(self, mesh, *, exterior_vertices=None):
         from mathutils.bvhtree import BVHTree
         from mathutils import Vector
 
@@ -54,13 +54,22 @@ class Surface:
             raise ValueError("Portre yüzeyi yerel saç yerleşim bütçesi dışında.")
         self._tree=BVHTree.FromPolygons(points,triangles,all_triangles=True)
         self._vector=Vector
+        self._exterior=None
+        if exterior_vertices is not None:
+            if type(exterior_vertices) is not int or len(points)!=2*exterior_vertices:
+                raise ValueError("Saç yüzeyinin iç ve dış bölgeleri eşleşmiyor.")
+            outer=[face for face in triangles if max(face)<exterior_vertices]
+            if len(outer) < exterior_vertices:
+                raise ValueError("Saç örtüsünün dış üçgenleri bulunamadı.")
+            self._exterior=BVHTree.FromPolygons(points[:exterior_vertices],outer,all_triangles=True)
 
     def vector(self, point):
         return self._vector(point)
 
-    def closest(self, point) -> Measurement:
+    def closest(self, point, *, exterior=False) -> Measurement:
         target=self._vector(point)
-        surface,normal, _, distance=self._tree.find_nearest(target)
+        tree=self._exterior if exterior and self._exterior is not None else self._tree
+        surface,normal, _, distance=tree.find_nearest(target)
         if surface is None or normal is None or distance is None or not math.isfinite(distance):
             raise ValueError("Saç yüzeyinin yerel kesiti ölçülemedi.")
         return Measurement(surface,normal,(target-surface).dot(normal))
@@ -227,13 +236,79 @@ def _placement(section,surface,skin,normal,height,*,anchor:bool,along):
 
 
 
-def attached_rings(surface:Surface,skin:Surface,samples,sections,height):
+def _centroid(points):
+    return sum(points,points[0]*0.)/len(points)
+
+
+def _neighborhood(surface,skin,center,normal,lateral,previous,following,width,thickness,height,*,end,index):
+    """Retry only a failed section on a nearby *real outer* facet.
+
+    A short feather turn at a rim may be tangent to the only currently
+    sampled facet. We re-anchor on a neighboring exterior triangle, not on
+    the skirt or the skin, and still run the original interior/relief gates.
+    Bound tangential displacement and maintain forward centerline ordering.
+    """
+    base_guide=following-previous
+    if base_guide.length_squared<1.e-10:
+        return None
+    fore=base_guide.normalized()
+    gap=(following-center).length if index==0 else (center-previous).length if end else min(
+        (following-center).length,(center-previous).length)
+    forward_budget=min(gap*(.76 if end else .48),height*.0026)
+    if forward_budget<.00012*height:
+        return None
+    limit=height*(.0038 if end else .0032)
+    if index==0:
+        along_offsets=(0.,.26,.53,.78)
+    elif end:
+        along_offsets=(0.,-.26,-.53,-.78)
+    else:
+        along_offsets=(0.,.31,-.31,.59,-.59)
+    for lateral_scale in (0.,.36,-.36,.68,-.68,1.,-1.):
+        lateral_offset=height*lateral_scale*.0019
+        for fore_scale in along_offsets:
+            candidate=surface.closest(center+fore*(fore_scale*forward_budget)+lateral*lateral_offset,exterior=True)
+            at=candidate.point
+            if (at-center).length>limit or (at-center).dot(fore)>forward_budget or (center-at).dot(fore)>forward_budget:
+                continue
+            if candidate.normal.dot(normal)<-.30 and not end:
+                # A body section cannot double back across a folded cap edge.
+                continue
+            axis=fore-candidate.normal*fore.dot(candidate.normal)
+            if axis.length_squared<1.e-10:
+                continue
+            cross=candidate.normal.cross(axis).normalized()
+            if cross.dot(lateral)<0:
+                cross=-cross
+            toward=(following-at if index==0 else previous-at).normalized()
+            for factor in (1.,.80,.65,.52):
+                ring=_cross_section((at,candidate.normal,cross),width,thickness,factor)
+                placed=_placement(ring,surface,skin,candidate.normal,height,anchor=end,along=toward)
+                if placed is None:
+                    continue
+                actual=_centroid(placed)
+                if ((actual-center).length>limit or abs((actual-center).dot(fore))>forward_budget or
+                    (index>0 and (actual-previous).dot(fore)<=.00006*height) or
+                    (not (end and index>0) and (following-actual).dot(fore)<=.00006*height)):
+                    continue
+                return placed
+    return None
+
+
+@dataclass(frozen=True)
+class AttachmentPath:
+    rings:list
+    recovered:bool
+
+
+def _assemble_rings(surface:Surface,skin:Surface,samples,sections,height):
     """Tube rings supported on their actual cap; preserve path/phase and count."""
     points=[surface.closest(sample[0]) for sample in samples]
     if len(points)!=len(sections) or not 8<=len(points)<=24:
         raise ValueError("Saç kılavuzu kesit sayısı geçersiz.")
     result=[]
     previous=None
+    reseated=False
     for i,(current,(width,thickness)) in enumerate(zip(points,sections,strict=True)):
         center,normal=current.point,current.normal
         a=points[max(0,i-1)].point
@@ -256,5 +331,135 @@ def attached_rings(surface:Surface,skin:Surface,samples,sections,height):
                 result.append([tuple(x) for x in placement])
                 break
         else:
-            raise HairAttachmentLimit(f"Saç tutamının {i+1}. kesiti yerel örtüye güvenilir biçimde oturmadı.")
-    return result
+            shifted=_neighborhood(surface,skin,center,normal,lateral,a,b,width,thickness,height,end=end,index=i)
+            if shifted is None:
+                reason=f"Saç tutamının {i+1}. kesiti yerel örtüye güvenilir biçimde oturmadı."
+                if end and i>0:
+                    raise _UnseatedTip(reason)
+                raise HairAttachmentLimit(reason)
+            result.append([tuple(x) for x in shifted])
+            reseated=True
+    return AttachmentPath(result,reseated)
+
+class _UnseatedTip(HairAttachmentLimit):
+    """The ordinary tube has a suitable body but its tapered end floats."""
+
+
+def _trim_taper(surface:Surface,samples,height:float):
+    """Resample the same final guide arc, not a shortcut across the skull.
+
+    Keep the total and ordered stations. Only the six tail-side guide
+    intervals can be shortened, when their real ending cannot be seated.
+    """
+    prefix=len(samples)-7
+    if prefix<1:
+        return
+    line=[surface.vector(row[0]) for row in samples[prefix:]]
+    distances=[0.]
+    for a,b in zip(line,line[1:]):
+        step=(b-a).length
+        if not math.isfinite(step) or step<.00007*height:
+            return
+        distances.append(distances[-1]+step)
+    original=distances[-1]
+    for trim in (.0010,.0018,.0027,.0034,.0042,.0048):
+        removal=height*trim
+        if removal>.42*original:
+            break
+        factor=(original-removal)/original
+        shortened=list(samples[:prefix])
+        for item,position in enumerate(distances):
+            target=position*factor
+            edge=next((i for i in range(len(distances)-1) if distances[i]<=target<distances[i+1]),None)
+            if edge is None:
+                break
+            alpha=(target-distances[edge])/(distances[edge+1]-distances[edge])
+            pose=line[edge].lerp(line[edge+1],alpha)
+            shortened.append((tuple(pose),*samples[prefix+item][1:]))
+        if len(shortened)==len(samples):
+            yield shortened
+
+
+def attachment_path(surface:Surface,skin:Surface,samples,sections,height) -> AttachmentPath:
+    """Seat the normal guide first; retire any tail edit that cannot prove contact."""
+    try:
+        return _assemble_rings(surface,skin,samples,sections,height)
+    except _UnseatedTip as original:
+        for shortened in _trim_taper(surface,samples,height):
+            try:
+                accepted=_assemble_rings(surface,skin,shortened,sections,height)
+                return AttachmentPath(accepted.rings,True)
+            except HairAttachmentLimit:
+                # The shortened path is never committed partially.
+                continue
+        raise original
+
+
+def attached_rings(surface:Surface,skin:Surface,samples,sections,height):
+    return attachment_path(surface,skin,samples,sections,height).rings
+
+
+def _segment_hits(first,other):
+    from mathutils.geometry import intersect_ray_tri
+
+    for a,b in zip(first,first[1:]+first[:1]):
+        path=b-a
+        if path.length<1.e-7:
+            continue
+        direction=path.normalized()
+        hit=intersect_ray_tri(*other,direction,a,True)
+        if hit is not None and 1.e-7<(hit-a).dot(direction)<path.length-1.e-7:
+            yield hit
+
+
+def visible_overlap(mesh,rings_count,cap,skin,height,*,triangles=None):
+    """Count witnessed crossings of separated tube sections above both surfaces.
+
+    Overlapping axis-aligned boxes, connected neighbors, and intentional
+    hidden contacts inside the cap are not counted as visible fold artifacts.
+    Triangles from a caller's native mesh allow an independent check.
+    """
+    from mathutils.bvhtree import BVHTree
+
+    points,faces=mesh
+    if len(points)!=rings_count*RING_SECTIONS:
+        raise ValueError("Saç kesitleri görünür kırışma eşiğiyle eşleşmiyor.")
+    points=[cap.vector(row) for row in points]
+    if triangles is None:
+        triangles=[(face[0],face[i],face[i+1]) for face in faces for i in range(1,len(face)-1)]
+    tree=BVHTree.FromPolygons(points,triangles,all_triangles=True)
+    station=[sum(i//RING_SECTIONS for i in tri)/3. for tri in triangles]
+    count=0
+    for a,b in tree.overlap(tree):
+        if a>=b or abs(station[a]-station[b])<=1.1 or set(triangles[a]).intersection(triangles[b]):
+            continue
+        first=[points[i] for i in triangles[a]]
+        other=[points[i] for i in triangles[b]]
+        hits=(*_segment_hits(first,other),*_segment_hits(other,first))
+        if any(cap.signed(q)>height*.00016 and skin.signed(q)>height*.000025 for q in hits):
+            count+=1
+    return count
+
+
+def refine_recovered_tube(surface,skin,samples,sections,height,ordinary,form):
+    """Prefer a cleaner narrow cross-section only with proven equal contact.
+
+    This refinement is explicitly applied only to a haircut whose prior route
+    needed recovery. The original compatible 20 hairstyles are untouched.
+    """
+    best=ordinary
+    baseline=visible_overlap(form(best.rings),len(best.rings),surface,skin,height)
+    if baseline==0:
+        return best
+    for lateral_scale in (.89,.79,.69):
+        narrow=[(width*lateral_scale,thickness) for width,thickness in sections]
+        try:
+            candidate=attachment_path(surface,skin,samples,narrow,height)
+        except HairAttachmentLimit:
+            continue
+        crossing=visible_overlap(form(candidate.rings),len(candidate.rings),surface,skin,height)
+        if crossing<baseline:
+            best,baseline=candidate,crossing
+            if crossing==0:
+                break
+    return best
