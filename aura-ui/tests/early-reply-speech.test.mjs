@@ -7,6 +7,7 @@ import { finishVoiceAtLimit } from "../src/voice/replySpeechSelection.mjs";
 import * as statuses from "../src/voice/liveVoiceStatus.ts";
 import * as replacement from "../src/voice/replacementVoiceTurn.ts";
 import { observeLiveReplyContext } from "../src/voice/replyContextClaims.ts";
+import { acceptsScopedAcousticReplay } from "../src/voice/acousticAnswerReplay.ts";
 import { observeReplyAudioBatch } from "../src/voice/replyAudioDelivery.ts";
 import { observeConversationReply } from "../src/voice/conversationReplyTiming.ts";
 
@@ -30,6 +31,7 @@ function mount(api, streamSpeech, presentation, win, props, recorder) {
     "./voice/conversationReplyTiming": { observeConversationReply },
     "./voice/replyAudioDelivery": { observeReplyAudioBatch },
     "./voice/replyContextClaims": { observeLiveReplyContext },
+    "./voice/acousticAnswerReplay": { acceptsScopedAcousticReplay },
     "./voice/orderedAudioPlayback": {
       OrderedAudioPlayback: class {
         async enqueue(_audio, scheduled, _rate, options) {
@@ -345,6 +347,58 @@ test("bridge retires open inference only for its confirmed first acoustic clip b
     assert.equal(seen.at(-1)[0], expected, mode);
     if (mode === "confirmed") assert.deepEqual(seen.at(-1), ["error", "İlk yanıt sesi oynatılamadı.", false, "reply-1"]);
     assert.deepEqual(stopped, [], mode + " must not issue an unscoped session stop");
+    cleanup();
+  }
+});
+
+
+test("local acoustic reread uses only ordered native audio, and never opens inference for a stale or cut replay", async () => {
+  for (const mode of ["success", "wrong reply", "wrong session", "no capture", "inactive", "muted", "cut", "bad audio"]) {
+    const win = mockWindow();
+    const recorder = [], statuses = [], spoken = [];
+    const forbidden = () => assert.fail(`unexpected model, text or metric in ${mode}`);
+    const scope = { sessionId: mode === "wrong session" ? "other" : "local",
+      replyId: mode === "wrong reply" ? "other" : "repeat",
+      segments: ["Günaydın", "Devam edebiliriz."] };
+    let releaseFirst;
+    const cleanup = mount({
+      AuraApiError: class extends Error {}, streamAssistantResponse: forbidden, respondAsAssistant: forbidden, synthesizeLocalSpeech: forbidden,
+    }, {}, {}, win, {
+      directive: "Hey AURA, son yanıtını tekrar et", requestId: 1, conversationOnly: true, replyIdentity: "repeat",
+      sessionActive: mode !== "inactive", speechSessionId: "local", enableSpeech: mode !== "muted",
+      replyProbe: { replyId: "repeat", sessionId: "local", acceptedAt: 0,
+        ...(mode === "no capture" ? {} : { acousticCapture: { quietTailMs: 500 } }) },
+      localAcousticReplay: scope, onReplyTiming: forbidden, onDelta: forbidden, onVoiceContextReady: forbidden,
+      onVoiceIncomplete: forbidden, onVoiceLimit: forbidden,
+      onStatus: (status, _message, _degraded, id) => {
+        assert.equal(id, "repeat");
+        statuses.push(status);
+      },
+      speakThroughSession: (text, _dispatch, session, _schedule, delivery, playback, ack, acousticReplyScope) => {
+        assert.equal(session, "local");
+        assert.equal(acousticReplyScope, "repeat");
+        assert.equal(playback, undefined, "a repeat cannot insert or replace a normal history pair");
+        spoken.push(text);
+        if (spoken.length > 1) { delivery("scheduled"); return Promise.resolve(true); }
+        return new Promise(resolve => {
+          releaseFirst = () => {
+            if (mode !== "bad audio") { delivery("scheduled"); ack(); }
+            resolve(mode !== "bad audio");
+          };
+        });
+      },
+    }, recorder);
+    await flush();
+    if (["success", "cut", "bad audio"].includes(mode)) {
+      assert.deepEqual(spoken, ["Günaydın"], "serial synthesis while first clip is outstanding");
+      if (mode === "cut") win.dispatchEvent(new Event("aura:voice-barge-in"));
+      releaseFirst();
+      await flush();
+    }
+    const expected = mode === "success" ? ["Günaydın", "Devam edebiliriz."]
+      : ["cut", "bad audio"].includes(mode) ? ["Günaydın"] : [];
+    assert.deepEqual(spoken, expected, mode);
+    assert.deepEqual(statuses, ["processing", mode === "success" ? "ready" : mode === "cut" ? "interrupted" : "error"], mode);
     cleanup();
   }
 });

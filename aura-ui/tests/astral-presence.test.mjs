@@ -31,11 +31,11 @@ test("a disconnect does not misrepresent capture, safety gating or errors", () =
 
 test("every localized guide signal uses the same label and glyph as the actual crest", async () => {
   const { astralSignals, astralSignalPaths } = await import("../src/components/astralSignals.ts");
-  assert.equal(Object.keys(astralSignals).length, 12);
+  assert.equal(Object.keys(astralSignals).length, 13);
   for (const [mode, signal] of Object.entries(astralSignals)) {
     const connection = ["checking", "offline", "limited"].includes(mode) ? mode : "online";
-    const actual = astralPresence(connection !== "online" || mode === "arming" ? "idle" : mode === "wake" ? "listening" : mode,
-      connection, mode === "wake", mode === "arming");
+    const actual = astralPresence(connection !== "online" || mode === "arming" ? "idle" : mode === "wake" || mode === "recognizing" ? "listening" : mode,
+      connection, mode === "wake", mode === "arming", mode === "recognizing");
     assert.equal(actual.label, signal.label);
     assert.ok(astralSignalPaths[signal.mark]);
     assert.ok(signal.description.length > 10);
@@ -130,4 +130,17 @@ test("voice output notice is scoped to an active session and distinguishes muted
   }
   assert.equal(astralVoiceOutputNotice({ active:true, enabled:false, eventConnected:false }).label, "Yanıt sesi kapalı");
   assert.equal(astralVoiceOutputNotice({ active:true, enabled:true, eventConnected:false }).label, "Sesli yanıt bağlantısı kesildi");
+});
+
+test("final local transcription is not live input or model work and cannot mask either voice or safety", () => {
+  for (const waiting of [false, true]) {
+    const view = astralPresence("listening", "online", waiting, false, true);
+    assert.deepEqual(view, {
+      mode:"recognizing",label:"Sesi metne çeviriyor",detail:undefined,staticOrbit:true,liveOrbit:false,
+    });
+  }
+  for (const state of ["idle","processing","responding","speaking","awaiting_approval","error"]) {
+    assert.equal(astralPresence(state,"online",true,false,true).mode,state);
+  }
+  assert.equal(astralPresence("listening","limited",true,false,true).detail,"Çekirdek sınırlı çalışıyor");
 });
