@@ -17,6 +17,7 @@ import AstralAppearancePanel from "./AstralAppearancePanel";
 import AstralCalmControl from "./AstralCalmControl";
 import { restoreAstralDisclosureFocus } from "./astralDisclosureFocus";
 import { crestShapeLabel, DEFAULT_CREST_SHAPE, type CrestShape } from "./astralCrestDesign";
+import { intersectsAstralViewport } from "./astralOrbitViewport";
 import { astralWorkspaceInsets, keepAstralWorkspaceFocus } from "./astralWorkspaceVisibility";
 import { astralAppearanceName, astralAppearanceSession, DEFAULT_ASTRAL_APPEARANCE, type AstralAppearanceId } from "./astralAppearance";
 import AstralSignalMark from "./AstralSignalMark";
@@ -264,6 +265,7 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     const forcedColors = window.matchMedia("(forced-colors: active)");
     const liveBands = createAstralLiveBands();
     let bandExpiry: number | undefined;
+    let layoutVisible = true;
     let orbitVisible = true;
     let retryFrame = () => {};
     const renderer = createAstralCanvasRenderer({
@@ -360,15 +362,33 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
       renderer.contextRestored();
       visibilityChanged();
     };
-    // Observe the canvas, not the controls: an open guide may extend beyond the artwork.
+    // Observe the actual artwork, not the open controls. IntersectionObserver
+    // tracks layout clipping; visualViewport additionally clips a pinch/pan
+    // or an on-screen keyboard without changing the layout.
+    const visual = window.visualViewport;
+    const syncOrbitVisibility = () => {
+      const intersects = layoutVisible && (!visual || intersectsAstralViewport(element.getBoundingClientRect(), visual));
+      if (intersects === orbitVisible) return;
+      orbitVisible = intersects;
+      setOrbitInViewport(intersects);
+      visibilityChanged();
+    };
     const viewportObserver = typeof IntersectionObserver === "undefined" ? undefined
       : new IntersectionObserver(([entry]) => {
-        if (!entry || entry.isIntersecting === orbitVisible) return;
-        orbitVisible = entry.isIntersecting;
-        setOrbitInViewport(orbitVisible);
-        visibilityChanged();
+        if (!entry || entry.isIntersecting === layoutVisible) return;
+        layoutVisible = entry.isIntersecting;
+        syncOrbitVisibility();
       });
+    const resized = () => {
+      syncOrbitVisibility();
+      retryFrame();
+    };
+    const scrolled = () => {
+      // A regular document scroll is already observed by IntersectionObserver.
+      if (visual && visual.scale !== 1) syncOrbitVisibility();
+    };
     viewportObserver?.observe(element);
+    syncOrbitVisibility();
     invalidateFrame.current = frames.invalidate;
     repaintForState.current = () => {
       retireBands(); energy = 0; elapsed = 0; previous = 0;
@@ -379,7 +399,10 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
     element.addEventListener("contextlost", lostContext);
     element.addEventListener("contextrestored", restoredContext);
     document.addEventListener("visibilitychange", visibilityChanged);
-    window.addEventListener("resize", retryFrame, { passive: true });
+    window.addEventListener("resize", resized, { passive: true });
+    window.addEventListener("scroll", scrolled, { passive: true });
+    visual?.addEventListener("resize", syncOrbitVisibility);
+    visual?.addEventListener("scroll", syncOrbitVisibility);
     reduced.addEventListener("change", frames.invalidate);
     forcedColors.addEventListener("change", visibilityChanged);
     const unsubscribe = astralCalmSession.subscribe(frames.invalidate);
@@ -394,7 +417,10 @@ export default function AstralCore({ state, amplitude, docked, coreOnline, waiti
       unsubscribe();
       element.removeEventListener("contextlost", lostContext);
       element.removeEventListener("contextrestored", restoredContext);
-      window.removeEventListener("resize", retryFrame);
+      window.removeEventListener("resize", resized);
+      window.removeEventListener("scroll", scrolled);
+      visual?.removeEventListener("resize", syncOrbitVisibility);
+      visual?.removeEventListener("scroll", syncOrbitVisibility);
       reduced.removeEventListener("change", frames.invalidate);
       forcedColors.removeEventListener("change", visibilityChanged);
       document.removeEventListener("visibilitychange", visibilityChanged);

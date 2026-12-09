@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T04:23:27.056990+00:00",
-  "git_commit": "f32cc276c7afcb1572a1f2fe2a43d9ea678c3e1a",
+  "generated_at": "2026-12-09T04:42:05.493505+00:00",
+  "git_commit": "f0e4f33968f3927d36afe66c3e34d1da3ed7c97d",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:ce9db9b0bd54d2758e1e52731517a6bc0b69e1f4965717768fc85172c6b5b9a7",
-  "file_count": 1026,
+  "release_digest": "sha256:0b7beb9d16fecc29788e2fcaadd1ddbdabbb1c5a6fbdfd4ab83cf763b42cb3ba",
+  "file_count": 1029,
   "files": [
     {
       "path": ".gitattributes",
@@ -282,7 +282,7 @@
     },
     {
       "path": "aura-ui/src/components/AstralCore.tsx",
-      "sha256": "419a35c671a81242228e372d91e8b32d80fc09eb60b47e138c0124042ef2551c"
+      "sha256": "540160acb9770f75614b041d7bc1efe4227e5ac0f12935612728a10c0c43dae7"
     },
     {
       "path": "aura-ui/src/components/astralCrestDesign.ts",
@@ -359,6 +359,10 @@
     {
       "path": "aura-ui/src/components/AstralMotionDemo.tsx",
       "sha256": "383b1b0adf315acddb5559f7ea4cc34170e5cf781ac915c0fabe466954077564"
+    },
+    {
+      "path": "aura-ui/src/components/astralOrbitViewport.ts",
+      "sha256": "0a63ab291510a657a034749c3b4094cbca62ebca6c7278623e72de6080ce3abe"
     },
     {
       "path": "aura-ui/src/components/astralPresence.ts",
@@ -607,6 +611,10 @@
     {
       "path": "aura-ui/src/components/local-motion-pilot.css",
       "sha256": "db9c2f5575040da0d9b13403ef0937886b7da6f05a30158a215708a9482f6851"
+    },
+    {
+      "path": "aura-ui/src/components/LocalAcousticComparison.tsx",
+      "sha256": "3825f615b64724be9b3ed8ccbfaed2c1557495465e123f014206bc99dc5eec3b"
     },
     {
       "path": "aura-ui/src/components/LocalAsteroidPreview.tsx",
@@ -1190,7 +1198,7 @@
     },
     {
       "path": "aura-ui/src/FullDuplexPanel.tsx",
-      "sha256": "5c3b32fecb5f8b61ebbb4e39bf21091112465a4f9cdbfbe0dde814d1a48ac6b2"
+      "sha256": "ab72672bf7048577ca7689a302058487e09d719c1f313494f3f716dc29b388cc"
     },
     {
       "path": "aura-ui/src/hooks/useTaskEvents.ts",
@@ -1675,6 +1683,10 @@
     {
       "path": "aura-ui/src/voice/liveVoiceStatus.ts",
       "sha256": "47c77cfe8f9bedcf3300cf154c60fd3e2c9ef861a9add9a5cbc62c0229ed2d3c"
+    },
+    {
+      "path": "aura-ui/src/voice/localAcousticComparison.ts",
+      "sha256": "b24ec49fc5f8ce0747e457f5684ecd985e7d830db3a3953a9227b62221a43b03"
     },
     {
       "path": "aura-ui/src/voice/localOneWayRecordingSupport.ts",
@@ -2362,7 +2374,7 @@
     },
     {
       "path": "core/src/aura_core/application/api.py",
-      "sha256": "95d03f2af1ff77d50990e5b7982ceddd320df3485aa78cf49fe5033f73e35c95"
+      "sha256": "a6a1792272fc1c85d064e939c4f71e64546c40adb0b0c61647b14ce4ab12112a"
     },
     {
       "path": "core/src/aura_core/application/approval_api.py",

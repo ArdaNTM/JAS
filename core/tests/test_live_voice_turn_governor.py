@@ -87,6 +87,9 @@ class StubProvider:
                 await self.release.wait()
                 yield self.line(done=True)
                 return
+            elif mode == "Atomik terminal, açık soket":
+                yield b'{"message":{"content":"Misket"},"done":true,"done_reason":"stop"}\n'
+                await asyncio.Event().wait()  # No eventual EOF to release an abandoned turn.
             elif mode in ("Açık bağlantı", "Bilinmeyen bitiş"):
                 yield self.line("Evet.")
                 if mode == "Bilinmeyen bitiş":
@@ -578,3 +581,115 @@ def test_failed_asgi_body_send_retires_suspended_producer_on_same_task(spec):
         assert retired.is_set()
 
     asyncio.run(scenario())
+
+
+def test_completed_atomic_provider_cannot_occupy_turn_when_its_terminal_writer_stalls(monkeypatch):
+    from aura_core.application import api
+
+    monkeypatch.setenv("AURA_CHAT_MEMORY_ENABLED", "0")
+
+    async def verify():
+        provider = StubProvider()
+        writer_entered = asyncio.Event()
+        writer_release = asyncio.Event()
+        original = api._RetiringVoiceResponse
+
+        class BackpressuredResponse(original):
+            async def stream_response(self, send):
+                async def blocked(result):
+                    if (result["type"] == "http.response.body" and b'"delta": "Misket"' in result.get("body", b"")
+                          and b'"voice_terminal": 1' in result["body"]):
+                        writer_entered.set()
+                        await writer_release.wait()  # Before delivery: client cannot cancel after reading terminal.
+                    await send(result)
+                await super().stream_response(blocked)
+
+        monkeypatch.setattr(api, "_RetiringVoiceResponse", BackpressuredResponse)
+        headers = dict(HEADERS, **{"X-AURA-Voice-Terminal": "1", "X-AURA-Voice-Terminal-Write": "1"})
+        async with AsyncExitStack() as stack:
+            client = await fixture(stack, provider, limits=replace(DEFAULT, admission_seconds=1))
+            async with client.stream("POST", STREAM, headers=headers,
+                                     json=request_body("Atomik terminal, açık soket")) as old:
+                try:
+                    await asyncio.wait_for(writer_entered.wait(), 2)
+                    assert old.status_code == 200 and not old.is_closed
+                    new = await turn(client, "Yeni ses")
+                    assert new[0] == {"delta": "Evet."}, "previous committed but undelivered terminal held the new turn"
+                    assert await asyncio.wait_for(provider.closed.get(), 1) == "Atomik terminal, açık soket"
+                    assert not writer_release.is_set()
+                finally:
+                    writer_release.set()
+                assert [json.loads(row) async for row in old.aiter_lines()] == [
+                    {"delta": "Misket"},
+                    {"done": True, "finish_reason": "stop", "model": "fixture", "voice_terminal": 1},
+                ]
+            outcome = await wait_stats(client, lambda s: not s["active"])
+            assert outcome["outcomes"]["complete"] == 2 and outcome["outcomes"]["disconnected"] == 0
+
+    asyncio.run(verify())
+
+
+@pytest.mark.parametrize("disconnect", [False, True])
+def test_atomic_terminal_delivery_and_disconnect_do_not_release_the_native_cleanup_fence(monkeypatch, disconnect):
+    from aura_core.application.service import InferenceService
+
+    monkeypatch.setenv("AURA_CHAT_MEMORY_ENABLED", "0")
+
+    async def verify():
+        provider = StubProvider()
+        close_entered = asyncio.Event()
+        close_release = asyncio.Event()
+        original = InferenceService.infer_stream_async
+        first = True
+
+        def protect_first_socket(self, *args, **kwargs):
+            nonlocal first
+            source = original(self, *args, **kwargs)
+            if not first:
+                return source
+            first = False
+
+            async def wrapped():
+                try:
+                    async for row in source:
+                        yield row
+                finally:
+                    try:
+                        close_entered.set()
+                        await close_release.wait()
+                    finally:
+                        await source.aclose()
+
+            return wrapped()
+
+        monkeypatch.setattr(InferenceService, "infer_stream_async", protect_first_socket)
+        headers = dict(HEADERS, **{"X-AURA-Voice-Terminal": "1", "X-AURA-Voice-Terminal-Write": "1"})
+        async with AsyncExitStack() as stack:
+            client = await fixture(stack, provider, limits=replace(DEFAULT, admission_seconds=1))
+            old = await stack.enter_async_context(client.stream(
+                "POST", STREAM, headers=headers, json=request_body("Atomik terminal, açık soket"),
+            ))
+            lines = old.aiter_lines()
+            next_turn = None
+            try:
+                # The exact terminal is delivered even when native retirement
+                # is genuinely in progress and its private socket lives on.
+                assert json.loads(await asyncio.wait_for(anext(lines), .6)) == {"delta": "Misket"}
+                assert json.loads(await asyncio.wait_for(anext(lines), .6))["voice_terminal"] == 1
+                await asyncio.wait_for(close_entered.wait(), .6)
+                if disconnect:
+                    await old.aclose()
+                next_turn = asyncio.create_task(turn(client, "Taze doğrulanmış ses"))
+                evidence = await wait_stats(client, lambda s: s["waiting"])
+                assert evidence["active"] and provider.closed.empty()
+                assert provider.request_modes == [("Atomik terminal, açık soket", False)]
+            finally:
+                close_release.set()
+                if next_turn is not None:
+                    result = await next_turn
+            assert result[0] == {"delta": "Evet."}
+            assert await asyncio.wait_for(provider.closed.get(), 1) == "Atomik terminal, açık soket"
+            evidence = await wait_stats(client, lambda s: not s["active"])
+            assert evidence["outcomes"]["complete"] == 2 and evidence["outcomes"]["disconnected"] == 0
+
+    asyncio.run(verify())

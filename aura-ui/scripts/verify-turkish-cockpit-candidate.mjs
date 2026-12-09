@@ -31,6 +31,8 @@ const checks = [
     fact:"Aynı örnekte iki gerçek yüzey; büyük yazı ve klavye karşılaştırması." },
   { id:"konusma-ve-gorunum", path:ownTest+"acoustic-and-appearance-isolation.mjs", expects:/PASS.*1280.*one live browser session/i,
     fact:"Görünüm taslağı açıkken mevcut ses ve sonraki ayrı hitap kendi oturumunda kalır." },
+  { id:"gorsele-sigan-cizim", path:ownScripts+"verify-astral-visual-viewport-paint.mjs", expects:/PASS 390.*genuinely hidden/,
+    fact:"Yerel tarayıcı yakınlaştırmasında yalnız gerçekten görünür amblem çizilir." },
   { id:"gorsel-yedek", path:ownScripts+"verify-astral-demo-canvas-fallback.mjs", expects:/PASS.*(?:390|1280)/i,
     fact:"Çizim donanımı kullanılamadığında yerel SVG ve geri dönülebilir görünüm." },
 ];
