@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T19:15:02.396624+00:00",
-  "git_commit": "d1dddaebf3f85e1e80265a0b961452ed0fe9f126",
+  "generated_at": "2026-12-09T20:18:57.960565+00:00",
+  "git_commit": "2214ebef460725f0078026dd736a4e287dcc713c",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:db147cebb6c5ba0b1517647664cc26aefb5381f0974cbe8e9477c24bc84ce8e0",
-  "file_count": 1122,
+  "release_digest": "sha256:d2f779d2df4eb7a471389e3a2bc5645bb964a5d102791ef1265e922230a6ece3",
+  "file_count": 1129,
   "files": [
     {
       "path": ".gitattributes",
@@ -99,6 +99,10 @@
     {
       "path": "aura-ui/public/third-party/fonts/space-grotesk-OFL.txt",
       "sha256": "18a4de52385f6b988782639d5d0cc1326e5a8c2de9a7f01d7b20d9aedcc60943"
+    },
+    {
+      "path": "aura-ui/scripts/verify-story-portrait-roster.mjs",
+      "sha256": "2959736c7f972d3ff276d38aa49084f6fbb7c6c048c40abd3e0192047bf77ff7"
     },
     {
       "path": "aura-ui/scripts/verify-story-role-proposal.mjs",
@@ -2009,6 +2013,10 @@
       "sha256": "b80c0687e3eeeb6cee3084cf795a28c44366b82f225ba2cd084f8eb7ac662675"
     },
     {
+      "path": "aura-ui/tests/browser/fixtures/portrait_roster_core.py",
+      "sha256": "f3af79fe8835495f2008d9bea4090a6a312d6f95a2cf2b22264361a94ede6f2d"
+    },
+    {
       "path": "aura-ui/tests/browser/verified-piper-foreground-cockpit.mjs",
       "sha256": "3864940230f8f56e9320571643f19080748f0d85312aa5c46d0f6e9706c85b3e"
     },
@@ -2174,7 +2182,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "ba129722fca30b05c180f0b349541d44baff07899feb8321285ca605f6b7f248"
+      "sha256": "70fdaf699b2e1df99345ee09a62c2e69d0d85f14e9dd912f0b90b38218eb56a2"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2551,6 +2559,18 @@
     {
       "path": "core/scripts/story_portrait_review_sheets_silhouette_mask.py",
       "sha256": "82fee04917a70efa53f3ade9752abb5c7ae27dafb3e8a2104bc1a6bdecc5886a"
+    },
+    {
+      "path": "core/scripts/story_portrait_roster_plan.py",
+      "sha256": "e219ba90124781b4d3538a9b77304b84c7110a94455066a594f04eaff6011128"
+    },
+    {
+      "path": "core/scripts/story_portrait_roster_review.py",
+      "sha256": "21f5f21feeb9709a2dba99e6ad02f433da711cf08bc3a9812bd096280aec4b14"
+    },
+    {
+      "path": "core/scripts/story_portrait_roster_status.py",
+      "sha256": "eabba9e71a85dfc1370e1bbc11abf22f2b30cc7c25f2f20d496360cf574a2378"
     },
     {
       "path": "core/scripts/story_practical_light_blender.py",
@@ -4345,6 +4365,10 @@
       "sha256": "def485f9d5ef3dcacdfb622ab8632441d3e42ca4806d7de529c01fe39989ae3d"
     },
     {
+      "path": "core/tests/test_story_portrait_roster_review.py",
+      "sha256": "7c97a94d20816db06af08ab71685c20eb601e7313d59869dc0cff071ac42f8de"
+    },
+    {
       "path": "core/tests/test_story_role_route_audit.py",
       "sha256": "6bfb0a6adc4c51f1e2eccf9b6617b81596a9aee23d4093bf15a31e63337e197d"
     },
@@ -4439,6 +4463,10 @@
     {
       "path": "docs/aura-f27-operator-acceptance.md",
       "sha256": "25fa266e21f4b4f5b8837c6d26eaedcf6a6ce65c964d465761eb76a3ded50e5b"
+    },
+    {
+      "path": "docs/aura-portre-is-sirasi.md",
+      "sha256": "5e59049cef72ced2501945b77aa0028f6e126f3c08f91ded2ec9201cf6804bf2"
     },
     {
       "path": "release-manifest.f26.json",
