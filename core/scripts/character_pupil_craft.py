@@ -67,7 +67,10 @@ class IrisRingFit:
             radius=0. if i==core else radii[i//slices]
             if not all(map(math.isfinite,(x,y,z,radius))) or not 0.<=radius<=1.:
                 raise ValueError("İrisin özgün pigment kesiti geçerli değil.")
-            gap=.00017-.00005*radius*radius
+            # The sparse limbal ring and dense pigment shells sample the
+            # curved gaze rail on different triangles. Reserve a small
+            # anterior margin only near their shared outer circumference.
+            gap=.00017-.00005*radius*radius+.000045*radius**4
             depth=self.rim_front(x,z)
             new=min(y,depth-gap)
             if not math.isfinite(depth) or y-new>MAX_IRIS_SHIFT:

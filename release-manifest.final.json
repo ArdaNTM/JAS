@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T20:47:25.872218+00:00",
-  "git_commit": "74a23f2a48293bd55e47e8fdc1f36ab0ca9364d9",
+  "generated_at": "2026-12-09T20:54:58.802693+00:00",
+  "git_commit": "3851a61a3b2c6bfdf98fab15ae3173f3f140b61a",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:5015c4a7a56e2ad44dd1701e2485523ff62be957bbc8222930f2f2981042497e",
+  "release_digest": "sha256:c2f6b01703e2f0ee8eb64e9515af3535981da68886d3ff9f9c6a18ae433b90d6",
   "file_count": 1163,
   "files": [
     {
@@ -2238,7 +2238,7 @@
     },
     {
       "path": "core/scripts/character_pupil_craft.py",
-      "sha256": "763c01a1525ec54577188ec97daac9db701f957b22d2e6ecb5ccef2008804ad5"
+      "sha256": "b2bfc10089694c5264ebb240da2982bfb65028c1a45e375030363203f4a9bd0d"
     },
     {
       "path": "core/scripts/character_smile_attachment.py",
@@ -4406,7 +4406,7 @@
     },
     {
       "path": "core/tests/test_character_pupil_craft.py",
-      "sha256": "ed8591b4bef812793e3467d57690188c22326c01b8bbb21d6fc91afebaf1853c"
+      "sha256": "44d3862ca885670a3704ca128b71fd8ea81214194a2d42ba4d5469fdbfb63ab2"
     },
     {
       "path": "core/tests/test_evolution_multi_provider_stability.py",

@@ -63,7 +63,7 @@ class TestAuthoredOptics(unittest.TestCase):
             else:
                 self.assertLessEqual(new[1],old[1])
                 radius=0. if i==1728 else RADII[i//96]
-                self.assertGreaterEqual(ring(new[0],new[2])-new[1]+1.e-9,.00017-.00005*radius*radius)
+                self.assertGreaterEqual(ring(new[0],new[2])-new[1]+1.e-9,.00017-.00005*radius*radius+.000045*radius**4)
                 self.assertLessEqual(old[1]-new[1],MAX_IRIS_SHIFT)
                 if old[1]==new[1]:preserved+=1
                 else:moved+=1
