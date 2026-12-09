@@ -205,6 +205,6 @@ export async function inspectRoleRouteAudit(file:ArrayBuffer,previousRoute:Array
   });
   return {digest:expectedSha,routeSha:item.rota_sha256 as string,version:route.version,before,after,edges,
     player:{id:actor.id,name:actor.name,oldScene:start.scene,newScene:next,stayed:player.ilk_dilimde as boolean,
-      inArrival:player.varista_yinelenir as boolean},observations,recalls,priorClues};
+      inArrival:player.varista_yinelenir as boolean},observations,recalls,priorClues,priorDiamond:route.version===7?route.root.ipuclari:null};
 }
 export type RoleRouteAudit=Awaited<ReturnType<typeof inspectRoleRouteAudit>>;
