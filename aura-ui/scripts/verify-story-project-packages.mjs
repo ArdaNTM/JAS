@@ -44,6 +44,37 @@ const studio = studioRoot ? {
   basis: await readFile(join(studioRoot,"aura-proje-aktarim-kaynagi.json")),
   receipt: await readFile(join(studioRoot,"aura-proje-dosyalari.json")),
 } : null;
+async function reopenLinearRoute(page,panel,width,raw,download,review,result,permits,lastArrival,where,basename) {
+  const opening=panel.getByLabel("Önceden indirilen rota taslağını aç",{exact:true});
+  await opening.setInputFiles({name:`aura-${basename}.json`,buffer:raw,mimeType:"application/json"});
+  await panel.getByRole("status").filter({hasText:"Rota taslağı yeniden açıldı."}).waitFor();
+  assert.equal(await download.count(),0);
+  for(const item of permits) assert.equal(await item.isChecked(),false);
+  assert.equal(await lastArrival.inputValue(),JSON.parse(raw).baglantilar.at(-1).varis.ad);
+  for(const item of permits) await item.check();
+  await review.click();
+  await result.waitFor();
+  const [unmodified]=await Promise.all([page.waitForEvent("download"),download.click()]);
+  assert.deepEqual(await readFile(await unmodified.path()),raw);
+  const updated="Düzenlenen avluya giriş";
+  await lastArrival.fill(updated);
+  assert.equal(await download.count(),0);
+  for(const item of permits) {
+    assert.equal(await item.isChecked(),false);
+    await item.check();
+  }
+  await review.click();
+  await result.waitFor();
+  const [revised]=await Promise.all([page.waitForEvent("download"),download.click()]);
+  const edited=await readFile(await revised.path());
+  const expected=JSON.parse(raw);
+  expected.baglantilar.at(-1).varis.ad=updated;
+  assert.deepEqual(JSON.parse(edited),expected);
+  assert.notEqual(sha(edited),sha(raw));
+  await writeFile(join(where,`${basename}-duzenlenen-${width}.json`),edited);
+  console.log(`PASS ${width}: reopen V${expected.surum}, preserved original bytes; edited and freshly approved ${sha(edited)}`);
+}
+
 async function inspectRouteAuthoring(page,width,editor) {
   assert.ok(files.length>=3, "Use a native checked studio with at least three reviewed batches.");
   const actor=plan.characters[0];
@@ -173,6 +204,7 @@ async function inspectRouteAuthoring(page,width,editor) {
   await mkdir(routeOutput,{recursive:true});
   await writeFile(join(routeOutput,`rota-${width}.json`),raw);
   routeHashes.push(digest);
+  await reopenLinearRoute(page,route,width,raw,download,review,result,[permit],named(2,"Varış"),routeOutput,"rota");
   await editor.getByRole("button",{name:"Rota taslağını kapat",exact:true}).click();
   await result.waitFor({state:"detached"});
   await show.click();
@@ -403,6 +435,9 @@ async function inspectObservationAuthoring(page,width,editor,withDecisions=false
   await mkdir(where,{recursive:true});
   await writeFile(join(where,`${withBranches?"sonuc":withDecisions?"karar":"gozlem"}-${width}.json`),raw);
   (withBranches?branchHashes:withDecisions?decisionHashes:observationHashes).push(digest);
+  await reopenLinearRoute(page,panel,width,raw,download,review,result,
+    await panel.getByRole("checkbox").all(),field(2,"Varış","işareti adı"),where,
+    withBranches?"sonuc":withDecisions?"karar":"gozlem");
   await editor.getByRole("button",{name:closer,exact:true}).click();
   await result.waitFor({state:"detached"});
   await editor.getByRole("button",{name:modeName,exact:true}).click();

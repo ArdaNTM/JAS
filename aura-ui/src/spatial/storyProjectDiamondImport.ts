@@ -1,17 +1,27 @@
-/** Reopen the current editor's V7 output as a draft, never as route permission. */
+/** Reopen editor-authored route output as an editable draft, never as permission. */
 import { decodeBoundedLocalStoryObject } from "./storyCostumeDraft";
 import type { CheckedStoryProject } from "./storyProjectPackages";
 import {
-  inspectProjectDiamond, PROJECT_DECISION_LIMITS,
-  type BranchDraft, type BranchGroups, type ObservationDraft, type ObservationGroups,
+  inspectProjectRoute, inspectProjectObservations, inspectProjectDecisions, inspectProjectBranches,
+  inspectProjectDiamond, PROJECT_DECISION_LIMITS, PROJECT_OBSERVATION_LIMITS, PROJECT_ROUTE_LIMITS,
+  type BranchDraft, type BranchGroups, type DecisionDraft, type DecisionGroups, type ObservationDraft, type ObservationGroups,
   type PassageSide, type ProjectRouteDraft,
 } from "./storyProjectPassage";
 
 type Row = Record<string, unknown>;
-export type ReopenedDiamond = Readonly<{
+export type EditableProjectRouteVersion = 2 | 4 | 5 | 6 | 7;
+export const PROJECT_ROUTE_IMPORT_BYTES = Object.freeze({
+  2: PROJECT_ROUTE_LIMITS.bytes,
+  4: PROJECT_OBSERVATION_LIMITS.bytes,
+  5: PROJECT_DECISION_LIMITS.bytes,
+  6: PROJECT_DECISION_LIMITS.bytes,
+  7: PROJECT_DECISION_LIMITS.bytes,
+});
+export type ReopenedProjectRoute = Readonly<{
   draft: ProjectRouteDraft;
   observations: ObservationGroups;
   branches: BranchGroups;
+  decisions: DecisionGroups;
 }>;
 
 function row(value: unknown, fields: readonly string[], label: string): Row {
@@ -30,17 +40,17 @@ function list(value: unknown, min: number, max: number, label: string): unknown[
 }
 
 function text(value: unknown): string {
-  if (typeof value !== "string") throw Error("Ayrım taslağında düz metin bekleniyor.");
+  if (typeof value !== "string") throw Error("Rota taslağında düz metin bekleniyor.");
   return value;
 }
 
 function integer(value: unknown): string {
-  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw Error("Ayrım taslağında tam sayı bekleniyor.");
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw Error("Rota taslağında tam sayı bekleniyor.");
   return String(value);
 }
 
 function pair(value: unknown): [string, string] {
-  const values = list(value, 2, 2, "Ayrım seçenekleri");
+  const values = list(value, 2, 2, "Rota seçenekleri");
   return [text(values[0]), text(values[1])];
 }
 
@@ -54,6 +64,13 @@ function observation(value: unknown): ObservationDraft {
   const item = row(value, ["ad", "metin", "x_cm", "derinlik_cm", "karakter", "tur"], "Yerel gözlem");
   return { name: text(item.ad), clue: text(item.metin), x: integer(item.x_cm), depth: integer(item.derinlik_cm),
     resident: item.karakter === null ? "" : text(item.karakter), style: text(item.tur) };
+}
+
+function decision(value: unknown): DecisionDraft {
+  const item = row(value, ["soru", "secenekler", "dogru", "yanlis_yanit", "dogru_yanit"], "Mekân kararı");
+  const [first, second] = pair(item.secenekler);
+  return { question: text(item.soru), first, second, right: integer(item.dogru),
+    retry: text(item.yanlis_yanit), accept: text(item.dogru_yanit) };
 }
 
 function branch(value: unknown): BranchDraft {
@@ -79,34 +96,54 @@ function sameJson(left: unknown, right: unknown): boolean {
     && Object.keys(a).every(key => Object.hasOwn(b, key) && sameJson(a[key], b[key]));
 }
 
-export function readProjectDiamondDraft(bytes: ArrayBuffer, proof: CheckedStoryProject, workspaceSha: string): ReopenedDiamond {
-  const source = row(decodeBoundedLocalStoryObject(bytes, PROJECT_DECISION_LIMITS.bytes),
-    ["surum", "calisma_sha256", "oyuncu", "baglantilar", "ipuclari", "yol"], "Ayrım rotası");
-  if (source.surum !== 7 || source.calisma_sha256 !== workspaceSha) {
-    throw Error("Ayrım dosyası sürüm 7 olmalı ve açık Godot teslimine ait olmalı.");
+export function readProjectRouteDraft(bytes: ArrayBuffer, proof: CheckedStoryProject, workspaceSha: string,
+  version: EditableProjectRouteVersion): ReopenedProjectRoute {
+  const sourceKeys = ["surum", "calisma_sha256", "oyuncu", "baglantilar"];
+  if (version >= 4) sourceKeys.push("ipuclari");
+  if (version === 7) sourceKeys.push("yol");
+  const source = row(decodeBoundedLocalStoryObject(bytes, PROJECT_ROUTE_IMPORT_BYTES[version]), sourceKeys, "Paket rotası");
+  if (source.surum !== version || source.calisma_sha256 !== workspaceSha) {
+    throw Error(`Rota dosyası sürüm ${version} olmalı ve açık Godot teslimine ait olmalı.`);
   }
   const actor = row(source.oyuncu, ["paket","kimlik","tasima"], "İlk çıkıştaki oyuncu");
-  row(source.yol, ["secimler", "donusler"], "Ayrım geçitleri");
-  const edges = list(source.baglantilar, 4, 4, "Ayrım geçitleri").map(value => {
-    const link = row(value, ["kimlik", "cikis", "varis"], "Ayrım geçidi");
+  if (version === 7) row(source.yol, ["secimler", "donusler"], "Ayrım geçitleri");
+  const min = version === 7 ? 4 : PROJECT_ROUTE_LIMITS.minEdges;
+  const max = version === 7 ? 4 : PROJECT_ROUTE_LIMITS.maxEdges;
+  const edges = list(source.baglantilar, min, max, "Onaylı geçitler").map(value => {
+    const link = row(value, ["kimlik", "cikis", "varis"], "Paket geçidi");
     return { exit: side(link.cikis), arrival: side(link.varis) };
   });
   const draft: ProjectRouteDraft = { edges, actor: text(actor.kimlik), portable: true };
   const stations = new Map<string, ObservationDraft[]>();
+  const statuses = new Map<string, DecisionDraft>();
   const choices = new Map<string, BranchDraft>();
-  for (const value of list(source.ipuclari, 4, 4, "Ayrım gözlemleri")) {
-    const group = row(value, ["paket", "mekan", "gozlemler", "karar"], "Mekân gözlemleri");
-    const id = integer(group.paket) + ":" + text(group.mekan);
-    if (stations.has(id)) throw Error("Aynı mekân diliminin gözlemleri birden fazla kez yazılmış.");
-    stations.set(id, list(group.gozlemler, 1, 3, "Yerel gözlemler").map(observation));
-    choices.set(id, branch(group.karar));
+  if (version >= 4) {
+    const roomCount = version === 7 ? 4 : edges.length + 1;
+    const groupKeys = version === 4 ? ["paket", "mekan", "gozlemler"] : ["paket", "mekan", "gozlemler", "karar"];
+    for (const value of list(source.ipuclari, roomCount, roomCount, "Mekân gözlemleri")) {
+      const group = row(value, groupKeys, "Mekân gözlemleri");
+      const id = integer(group.paket) + ":" + text(group.mekan);
+      if (stations.has(id)) throw Error("Aynı mekân diliminin gözlemleri birden fazla kez yazılmış.");
+      stations.set(id, list(group.gozlemler, 1, PROJECT_OBSERVATION_LIMITS.stations, "Yerel gözlemler").map(observation));
+      if (version === 5) statuses.set(id, decision(group.karar));
+      if (version >= 6) choices.set(id, branch(group.karar));
+    }
   }
   const observations = Object.fromEntries(stations);
+  const decisions = Object.fromEntries(statuses);
   const branches = Object.fromEntries(choices);
-  const checked = inspectProjectDiamond(proof, workspaceSha, draft, observations, true, branches, true);
-  // No drop/reorder of selected actors, branch identifiers, mapping, notes
-  // or normalized values when restoring a file written by this editor.
-  if (!sameJson(source, checked.plan)) throw Error("Ayrım dosyası bu editörün kesin oyuncu ve geçit bağlantılarını taşımıyor.");
-  // A file can never give authority to transport an actor or a later plan.
-  return { draft: { ...draft, portable: false }, observations, branches };
+  const checked = version === 2 ? inspectProjectRoute(proof, workspaceSha, draft)
+    : version === 4 ? inspectProjectObservations(proof, workspaceSha, draft, observations, true)
+    : version === 5 ? inspectProjectDecisions(proof, workspaceSha, draft, observations, true, decisions, true)
+    : version === 6 ? inspectProjectBranches(proof, workspaceSha, draft, observations, true, branches, true)
+    : inspectProjectDiamond(proof, workspaceSha, draft, observations, true, branches, true);
+  // Compare exact authored values after the same typed validation used at export.
+  // Never silently reorder, canonicalize, drop or upgrade material from another mode.
+  if (!sameJson(source, checked.plan)) throw Error("Rota dosyası bu editörün kesin oyuncu ve geçit bağlantılarını taşımıyor.");
+  return { draft: { ...draft, portable: false }, observations, decisions, branches };
+}
+
+export function readProjectDiamondDraft(bytes: ArrayBuffer, proof: CheckedStoryProject, workspaceSha: string) {
+  const { draft, observations, branches } = readProjectRouteDraft(bytes, proof, workspaceSha, 7);
+  return { draft, observations, branches };
 }

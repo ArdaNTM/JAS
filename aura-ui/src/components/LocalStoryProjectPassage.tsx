@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CheckedStoryProject } from "../spatial/storyProjectPackages";
-import { readProjectDiamondDraft } from "../spatial/storyProjectDiamondImport";
+import { PROJECT_ROUTE_IMPORT_BYTES, readProjectRouteDraft } from "../spatial/storyProjectDiamondImport";
 import {
   editPassage, emptyProjectPassage, inspectProjectPassage, integerWithin, makePassageReceipt, passageActors,
   passageBatch, PROJECT_PASSAGE_BOUNDS, PROJECT_PASSAGE_FILE, PROJECT_ROUTE_FILE, PROJECT_ROUTE_LIMITS,
@@ -393,6 +393,7 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
   const selected=draft.edges.every(edge=>edge.exit.room&&edge.arrival.room);
   const rooms=withDiamond?diamondRooms(proof,draft):withObservations?observationRooms(proof,draft):[];
   const filename=withDiamond?PROJECT_DIAMOND_FILE:withBranches?PROJECT_BRANCH_FILE:withDecisions?PROJECT_DECISION_FILE:withObservations?PROJECT_OBSERVATION_FILE:PROJECT_ROUTE_FILE;
+  const version=withDiamond?7:withBranches?6:withDecisions?5:withObservations?4:2;
   const designTitle=withDiamond?"Ayrım rotası":withBranches?"Sonuç rotası":withDecisions?"Karar rotası":withObservations?"Gözlem rotası":"Sıralı paket rotası";
   const observedReceipt=accepted&&"rooms" in accepted.verified?accepted.verified:null;
   useEffect(()=>{
@@ -444,30 +445,33 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
       return {...old,[room.key]:next};
     });
   }
-  async function reopenDiamond(file:File|undefined) {
-    if (!file || !withDiamond) return;
+  async function reopenRoute(file:File|undefined) {
+    if (!file) return;
     invalidateReceipt();
     const ticket=revision.current;
     setObservationPermit(false);
     setDecisionPermit(false);
     setDraft(old=>({...old,portable:false}));
     setImportNotice("");
-    if (file.size<1 || file.size>PROJECT_DECISION_LIMITS.bytes) {
-      setError("Ayrım dosyası boş veya 32 KiB sınırının dışında.");
+    if (file.size<1 || file.size>PROJECT_ROUTE_IMPORT_BYTES[version]) {
+      setError(`Rota dosyası boş veya ${PROJECT_ROUTE_IMPORT_BYTES[version]/1024} KiB sınırının dışında.`);
       return;
     }
     setBusy(true);
     try {
       const bytes=await file.arrayBuffer();
       if(revision.current!==ticket)return;
-      if(bytes.byteLength!==file.size)throw Error("Ayrım dosyasının boyutu okunurken değişti.");
-      const reopened=readProjectDiamondDraft(bytes,proof,workspaceSha);
+      if(bytes.byteLength!==file.size)throw Error("Rota dosyasının boyutu okunurken değişti.");
+      const reopened=readProjectRouteDraft(bytes,proof,workspaceSha,version);
       setDraft(reopened.draft);
       setGroups(reopened.observations);
+      setDecisions(reopened.decisions);
       setBranches(reopened.branches);
-      setImportNotice("Ayrım taslağı yeniden açıldı. Oyuncu, gözlem ve seçim izinlerini yeniden ver.");
+      setImportNotice((withDiamond?"Ayrım taslağı":"Rota taslağı")+" yeniden açıldı. "+
+        (version>=5?"Oyuncu, gözlem ve seçim izinlerini yeniden ver."
+          :version===4?"Oyuncu ve gözlem izinlerini yeniden ver.":"Oyuncuyu taşıma iznini yeniden ver."));
     } catch (reason) {
-      if(revision.current===ticket)setError(reason instanceof Error?reason.message:"Ayrım taslağı okunamadı.");
+      if(revision.current===ticket)setError(reason instanceof Error?reason.message:"Rota taslağı okunamadı.");
     } finally { if(revision.current===ticket)setBusy(false); }
   }
   async function review() {
@@ -493,19 +497,19 @@ function RouteEditor({proof,workspaceSha,withObservations=false,withDecisions=fa
   const change=(index:number,side:"exit"|"arrival"):Update=>
     (field,value)=>update(old=>editRouteEdge(old,index,{side,field,value}));
   return <section className="story-passage-editor" aria-label={designTitle+" taslağı"}>
-    <h6 tabIndex={-1} ref={heading}>{designTitle} · Sürüm {withDiamond?7:withBranches?6:withDecisions?5:withObservations?4:2}</h6>
-    {withDiamond&&<div className="story-passage-editor">
-      <label className="aura-stage-field">Önceden indirilen ayrım taslağını aç
+    <h6 tabIndex={-1} ref={heading}>{designTitle} · Sürüm {version}</h6>
+    <div className="story-passage-editor">
+      <label className="aura-stage-field">{withDiamond?"Önceden indirilen ayrım taslağını aç":"Önceden indirilen rota taslağını aç"}
         <input type="file" accept=".json,application/json" onChange={event=>{
           const file=event.currentTarget.files?.[0];
           event.currentTarget.value="";
-          void reopenDiamond(file);
+          void reopenRoute(file);
         }} />
       </label>
       <p>Bu editörden indirilen dosya aynı Godot tesliminde düzenlenebilir. Dosya geçerliyse ekrandaki
         taslağın yerini alır. Oyunun ortasındaki kayıt veya önceden verilen izinler yüklenmez.</p>
       {importNotice&&<p role="status">{importNotice}</p>}
-    </div>}
+    </div>
     {withObservations&&<p>Bu ekran 3B oyunu çalıştırmaz. Yerel Godot rotasında ilk mekândan sona kadar
       hangi fiziksel nesnelerin hangi sırayla inceleneceğini yazıp ayrı bir dosya hazırlarsın.</p>}
     {withDiamond?<p>Dört ayrı mekân seç: ortak ayrım, iki farklı dal ve ortak birleşim. İlk iki geçit,

@@ -624,6 +624,11 @@ def test_existing_composed_http_gateway_native_delivery_and_explicit_reviewer(tm
             assert (output/"jale-portre"/"karakter-jale.blend").is_file()
             assert (output/"jale-portre"/"karakter-jale.glb").is_file()
             assert store.get(token).status is ApprovalStatus.CONSUMED
+            previous = store.get(token)
+            recorded = await client.post(_API+"/makbuz", json=dict(inputs,onay_kimligi=token))
+            assert recorded.status_code == 200 and recorded.json()["makbuz"] == completed.json()["makbuz"]
+            assert recorded.headers["cache-control"] == "no-store" and str(tmp_path) not in recorded.text
+            assert store.get(token) == previous
             replay = await client.post(_API+"/uret", json=dict(inputs,onay_kimligi=token))
             assert replay.status_code == 403
             unserved = await client.get(_API+"/jale-portre/karakter-jale.glb")
@@ -692,4 +697,152 @@ def test_exact_status_expiration_is_read_only_without_a_native_job(tmp_path):
             assert result.status_code==200 and result.json()=={"durum":"suresi_doldu"}
             assert store.get(token)==stored and not list(output.iterdir())
 
+    asyncio.run(probe())
+
+
+@pytest.mark.parametrize("damage", ["none", "asset", "manifest", "receipt", "seal", "missing-seal",
+                                    "link", "extra", "package-link", "different-name"])
+def test_consumed_approval_recovers_only_exact_published_unchanged_output(tmp_path, monkeypatch, damage):
+    import httpx
+
+    output, app, store = _http_system(tmp_path, decision=AuthorizationDecision.REQUIRE_APPROVAL)
+    configured = app.state.local_portrait_production
+    invoked = 0
+
+    async def fixed_renderer(scratch, stage, plan, preview):
+        nonlocal invoked
+        invoked += 1
+        _fake_result(stage, plan, preview)
+
+    monkeypatch.setattr(configured, "_execute", fixed_renderer)
+
+    async def probe():
+        transport=httpx.ASGITransport(app=app,client=("127.0.0.1",49152))
+        async with httpx.AsyncClient(base_url="http://127.0.0.1:8000",transport=transport,headers=_HEADERS) as client:
+            pristine=_wire()
+            async def begin():
+                result = await client.post(_API+"/incele",json=pristine)
+                assert result.status_code==202
+                token=result.json()["onay_kimligi"]
+                return token, {**pristine,"onay_kimligi":token}
+            def approve(token):
+                return store.decide(token,expected_version=store.get(token).version,
+                                    approver_id="independent-test-check",decision=ApprovalStatus.APPROVED)
+
+            token, exact = await begin()
+            assert (await client.post(_API+"/makbuz",json=exact)).status_code==404
+            approve(token)
+            assert (await client.post(_API+"/makbuz",json=exact)).status_code==404
+            assert invoked==0 and not list(output.iterdir())
+            result=await client.post(_API+"/uret",json=exact)
+            assert result.status_code==200, result.text
+            # The POST result can be lost when a tab closes. Readback must
+            # work with a newly constructed Core worker, not a memory cache.
+            if damage=="none":
+                replacement=LocalPortraitProductionMCP(workspace=output,blender=configured._blender)
+                app.state.local_portrait_production=replacement
+            saved=store.get(token)
+            package=output/pristine["cikti_adi"]
+            asset=package/"karakter-jale.glb"
+            seal=package/".aura-uretim-onay-izi"
+            if damage=="asset":
+                asset.write_bytes(b"old")
+            elif damage=="manifest":
+                manifest=package/"manifest.json"
+                manifest.write_bytes(manifest.read_bytes()+b" ")
+            elif damage=="receipt":
+                receipt=package/"uretim-makbuzu.json"
+                receipt.write_bytes(b'{"new":true}')
+            elif damage=="seal":
+                seal.write_bytes(b"9"*64)
+            elif damage=="missing-seal":
+                seal.unlink()
+            elif damage=="link":
+                asset.unlink()
+                asset.symlink_to(STORY.resolve())
+            elif damage=="extra":
+                (package/"unexpected.glb").write_bytes(b"extra")
+            elif damage=="package-link":
+                moved=output/"moved"
+                package.rename(moved)
+                package.symlink_to(moved, target_is_directory=True)
+            elif damage=="different-name":
+                package.rename(output/"other-name")
+
+            first=await client.post(_API+"/makbuz",json=exact)
+            if damage=="none":
+                assert first.status_code==200, first.text
+                assert first.json()["makbuz"]==result.json()["makbuz"]
+                assert first.headers["cache-control"]=="no-store" and str(tmp_path) not in first.text
+                assert "aura-uretim-onay-izi" not in first.text and token not in first.text
+                app.state.local_portrait_production=configured
+                token2, candidate=await begin()
+                approve(token2)
+                duplicate=await client.post(_API+"/uret",json=candidate)
+                assert duplicate.status_code==403 and store.get(token2).status is ApprovalStatus.CONSUMED
+                assert (await client.post(_API+"/makbuz",json=candidate)).status_code==404
+                assert (await client.post(_API+"/makbuz",json=exact)).status_code==200
+                assert (await client.post(_API+"/makbuz",json={**exact,"cikti_adi":"other-name"})).status_code==404
+                assert (await client.post(_API+"/makbuz",json=exact,headers={"Origin":"http://else.invalid"})).status_code==403
+                app.state.http_principal_id="different-local"
+                assert (await client.post(_API+"/makbuz",json=exact)).status_code==404
+            else:
+                assert first.status_code in {404,409}, first.text
+                assert "makbuz" not in first.json() and str(tmp_path) not in first.text
+            assert invoked==1 and store.get(token)==saved
+
+    asyncio.run(probe())
+
+
+def test_receipt_io_does_not_block_status_or_dispatch_and_stops_admitting_reads_on_disconnect(tmp_path, monkeypatch):
+    import threading
+    import httpx
+
+    output, app, store = _http_system(tmp_path, decision=AuthorizationDecision.REQUIRE_APPROVAL)
+    configured = app.state.local_portrait_production
+    entered=threading.Event()
+    release=threading.Event()
+    observed=[]
+    original=configured._read_completed_receipt
+    async def fixed_renderer(scratch, stage, plan, preview):
+        _fake_result(stage, plan, preview)
+
+    def hold(*args):
+        observed.append("read")
+        entered.set()
+        if not release.wait(5):
+            raise RuntimeError("local verification test did not release disk fixture")
+        return original(*args)
+
+    monkeypatch.setattr(configured, "_execute", fixed_renderer)
+    monkeypatch.setattr(configured, "_read_completed_receipt", hold)
+
+    async def probe():
+        transport=httpx.ASGITransport(app=app,client=("127.0.0.1",49152))
+        async with httpx.AsyncClient(base_url="http://127.0.0.1:8000",transport=transport,headers=_HEADERS) as client:
+            pristine=_wire()
+            approval=await client.post(_API+"/incele",json=pristine)
+            token=approval.json()["onay_kimligi"]
+            exact={**pristine,"onay_kimligi":token}
+            store.decide(token,expected_version=store.get(token).version,
+                         approver_id="independent-test-check",decision=ApprovalStatus.APPROVED)
+            assert (await client.post(_API+"/uret",json=exact)).status_code==200
+            attempt=asyncio.create_task(client.post(_API+"/makbuz",json=exact))
+            try:
+                assert await asyncio.to_thread(entered.wait, 2)
+                attempt.cancel()
+                await asyncio.sleep(.02)
+                assert not attempt.done(), "verify the on-disk read is still the sole admitted read"
+                immediate=await asyncio.wait_for(client.post(_API+"/makbuz",json=exact),1)
+                assert immediate.status_code==409 and immediate.headers["cache-control"]=="no-store"
+                observed_status=await asyncio.wait_for(client.post(_API+"/durum",json=exact),1)
+                assert observed_status.status_code==200 and observed_status.json()=={"durum":"kullanildi"}
+                assert observed==["read"]
+            finally:
+                release.set()
+                with pytest.raises(asyncio.CancelledError):
+                    await attempt
+            again=await client.post(_API+"/makbuz",json=exact)
+            assert again.status_code==200 and observed==["read","read"]
+            assert len(list(output.iterdir()))==1
     asyncio.run(probe())
