@@ -136,6 +136,39 @@ def branch_chain(digest):
     return source
 
 
+def diamond_docs():
+    data,original,reports=triple()
+    actor={"id":"saha-d","name":"saha-d","location":"teras","sha256":"d"*64}
+    room={"id":"teras","scene_id":"p0002-teras","project_package":2,
+          "project_room_sha256":"d"*64,"sha256":"e"*64,"cast":["saha-d"]}
+    data["characters"].append(actor)
+    data["locations"].append(room)
+    original["mekan_dayanaklari"].append({"kimlik":"teras","dayanak_sha256":"d"*64,
+                                          "karakterler":["saha-d"],"paketler":[2]})
+    original["paketler"][1]["karakterler"].append(actor["id"])
+    original["paketler"][1]["sahneler"].append(room["scene_id"])
+    data["manifest_sha256"]=reports["manifest_sha256"]=sha(encode(original))
+    reports["characters"].append({"id":actor["id"],"source_sha256":actor["sha256"]})
+    reports["locations"].append({"id":room["id"],"scene_id":room["scene_id"],
+                                 "source_sha256":room["sha256"],"cast_count":1})
+    return data,original,reports
+
+
+def diamond_example(digest):
+    source=branch_chain(digest)
+    source["surum"]=7
+    a,b,c,d=(1,"iskele"),(2,"iskele"),(2,"teras"),(3,"iskele")
+    def part(room,x,word):
+        return {"paket":room[0],"mekan":room[1],"ad":word,"x_cm":x,"derinlik_cm":190}
+    source["baglantilar"]=[{"kimlik":key,"cikis":part(fr,x,key+" çıkışı"),"varis":part(to,-x,key+" varışı")}
+        for key,fr,to,x in (("bir",a,b,165),("iki",a,c,-165),("uc",b,d,165),("dort",c,d,-165))]
+    source["yol"]={"secimler":["bir","iki"],"donusler":["uc","dort"]}
+    source["ipuclari"].insert(2,{"paket":2,"mekan":"teras","karar":source["ipuclari"][1]["karar"].copy(),
+        "gozlemler":[{"ad":"Teras işareti","metin":"Teras ölçümü.","tur":"numune",
+                      "karakter":"saha-d","x_cm":0,"derinlik_cm":145}]})
+    return source
+
+
 class ConnectorPlanTest(unittest.TestCase):
     def test_explicit_same_room_name_different_exact_slices_and_v1_v2(self):
         for extended in (False,True):
@@ -368,6 +401,38 @@ class ConnectorPlanTest(unittest.TestCase):
         inspect_plan(encode(branch_chain(digest)).ljust(32768,b" "),digest,*docs)
         with self.assertRaisesRegex(ValueError,"32 KiB"):
             inspect_plan(encode(branch_chain(digest)).ljust(32769,b" "),digest,*docs)
+
+    def test_v7_requires_four_explicit_portals_and_preserves_a_real_alternative(self):
+        digest="a"*64
+        docs=diamond_docs()
+        plan=diamond_example(digest)
+        review=inspect_plan(encode(plan),digest,*docs)
+        self.assertEqual(review["profil"],"ayri-paket-gecidi-7")
+        self.assertEqual([edge["varis"]["scene"] for edge in review["baglantilar"]],
+            ["p0002-iskele","p0002-teras","p0003-iskele","p0003-iskele"])
+        self.assertEqual([room["sahne"] for room in review["ipuclari"]],
+            ["p0001-iskele","p0002-iskele","p0002-teras","p0003-iskele"])
+        plan["baglantilar"].reverse()
+        self.assertEqual(inspect_plan(encode(plan),digest,*docs),review)
+
+    def test_v7_never_infers_missing_duplicate_rejoin_or_recall_of_unvisited_alternate(self):
+        digest="a"*64
+        docs=diamond_docs()
+        for change in (
+            lambda v:v.update(surum=6),
+            lambda v:v["baglantilar"].pop(),
+            lambda v:v["yol"]["secimler"].__setitem__(1,"bir"),
+            lambda v:v["yol"]["donusler"].reverse(),
+            lambda v:v["baglantilar"][1]["varis"].update(mekan="iskele"),
+            lambda v:v["baglantilar"][3]["varis"].update(x_cm=-150),
+            lambda v:v["baglantilar"][1]["cikis"].update(x_cm=106),
+            lambda v:v["ipuclari"][2]["gozlemler"][0].update(x_cm=160),
+            lambda v:v["ipuclari"][3]["karar"]["hatirla"].update(paket=2),
+            lambda v:v["ipuclari"][3]["karar"]["hatirla"].update(paket=2,mekan="teras"),
+        ):
+            value=diamond_example(digest)
+            change(value)
+            with self.assertRaises(ValueError):inspect_plan(encode(value),digest,*docs)
 
     def test_vetted_allowlist_no_external_code_or_target_path(self):
         room="mekanlar/p0001-iskele.tscn"

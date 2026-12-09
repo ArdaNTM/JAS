@@ -15,6 +15,8 @@ const BRANCH_CHECKPOINT_FORMAT:="aura-paket-karar-v1:"
 var data:Dictionary={}
 var rooms:Array[PackedScene]=[]
 var route:Array=[]
+var diamond_layout:Array=[]
+var active_entry:Dictionary={}
 var story_clues:Array=[]
 var story_tracks:Array=[]
 var story_props:Array[Node3D]=[]
@@ -115,7 +117,8 @@ func _ready() -> void:
         approval_finished.emit(false)
         return
     start_button.disabled=false
-    note.text="Aynı oyuncuyla %d ayrı mekânı incele. Her geçiş yalnız sıradaki onaylı eşikte açılır." % rooms.size()
+    note.text=("İki onaylı yoldan birini seç ve ortak mekânda yeniden buluş. Bir oyunda yalnız seçilen dal açılır."
+        if uses_diamond() else "Aynı oyuncuyla %d ayrı mekânı incele. Her geçiş yalnız sıradaki onaylı eşikte açılır." % rooms.size())
     if story_enabled():
         note.text+=(" Önce her mekândaki nesneleri sırayla incele." if not story_tracks.is_empty()
             else " Önce mor işaretlerdeki ipuçlarını bul.")
@@ -123,7 +126,7 @@ func _ready() -> void:
         story_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
         stack.add_child(story_label)
         story_label.hide()
-    if int(data["surum"]) in [5,6]:
+    if int(data["surum"]) in [5,6,7]:
         setup_story_decisions(stack)
     if int(data["surum"]) in [2,3,4,5,6]:
         checkpoint_scope=route_checkpoint_scope(data["calisma_sha256"],expected_sha)
@@ -180,7 +183,18 @@ func story_decision() -> Dictionary:
     return story_tracks[stage].get("karar",{})
 
 func uses_branch_story() -> bool:
-    return int(data.get("surum",0))==6
+    return int(data.get("surum",0)) in [6,7]
+
+func uses_diamond() -> bool:
+    return int(data.get("surum",0))==7
+
+func active_edge() -> Dictionary:
+    if stage<0:return {}
+    if uses_diamond():
+        if stage==0 and decision_selection in [0,1]:return route[decision_selection]
+        if stage in [1,2]:return route[stage+1]
+        return {}
+    return route[stage] if stage<route.size() else {}
 
 func needs_story_decision() -> bool:
     return story_collected and not decision_done and not story_decision().is_empty()
@@ -220,6 +234,10 @@ func choose_story_decision(index: int) -> void:
     decision_panel.hide()
     decision_reply.text=choice["sonuclar"][index] if uses_branch_story() else choice["dogru_yanit"]
     decision_reply.show()
+    if uses_diamond() and stage==0:
+        # Only the portal bound to the exact approved choice becomes active.
+        # Choosing does not mount anything. The player must reach it and use E.
+        gate=place_gate(active_edge()["cikis"],Color("#edb670"))
     refresh()
     if action.visible:action.grab_focus()
 
@@ -442,8 +460,8 @@ func read_approved() -> bool:
     if not parsed is Dictionary or not receipt is Dictionary:
         return false
     var version:int=int(receipt.get("surum",0))
-    if (version not in [1,2,3,4,5,6] or parsed.get("surum")!=version
-        or approval.get_length()>[0,4096,8192,12288,24576,32768,32768][version]
+    if (version not in [1,2,3,4,5,6,7] or parsed.get("surum")!=version
+        or approval.get_length()>[0,4096,8192,12288,24576,32768,32768,32768][version]
         or parsed.get("profil")!=("ayri-paket-gecidi-%d" % version)):
         return false
     expected_sha=parsed.get("baglanti_sha256","")
@@ -467,6 +485,11 @@ func read_approved() -> bool:
     for key in files:
         if safe.search(key)==null or FileAccess.get_sha256("res://"+key)!=files[key].get("sha256"):
             return false
+    if version==7:
+        if not read_story_diamond(parsed,receipt,reviewed,raw_edges,files,approved_actor):return false
+        data=parsed
+        route=reviewed
+        return true
     var inspected:Dictionary={}
     var seen_edges:Dictionary={}
     var visited_slices:Dictionary={}
@@ -502,6 +525,51 @@ func read_approved() -> bool:
     route=reviewed
     return true
 
+func same_room(a: Dictionary,b: Dictionary) -> bool:
+    return a.get("paket")==b.get("paket") and a.get("mekan")==b.get("mekan")
+
+func read_story_diamond(parsed: Dictionary,receipt: Dictionary,reviewed: Array,raw_edges: Array,
+                        files: Dictionary,approved_actor: Dictionary) -> bool:
+    var authorization:Variant=receipt.get("yol")
+    if (not authorization is Dictionary or authorization.size()!=2 or not authorization.has_all(["secimler","donusler"])
+        or parsed.get("yol")!=authorization or not authorization["secimler"] is Array
+        or not authorization["donusler"] is Array or authorization["secimler"].size()!=2
+        or authorization["donusler"].size()!=2 or reviewed.size()!=4 or raw_edges.size()!=4):
+        return false
+    var names:Array=authorization["secimler"]+authorization["donusler"]
+    var source_by_id:Dictionary={}
+    for raw in raw_edges:
+        if not raw is Dictionary or not raw.get("kimlik") is String or source_by_id.has(raw["kimlik"]):return false
+        source_by_id[raw["kimlik"]]=raw
+    var inspected:Dictionary={}
+    var seen:Dictionary={}
+    for i in 4:
+        var item:Variant=reviewed[i]
+        if (not item is Dictionary or not names[i] is String or not source_by_id.has(names[i])
+            or seen.has(names[i]) or item.get("kimlik")!=names[i]):return false
+        seen[names[i]]=true
+        var raw:Dictionary=source_by_id[names[i]]
+        for side in ["cikis","varis"]:
+            if not check_endpoint(item.get(side,{}),raw.get(side,{}),files,inspected):return false
+        if item["cikis"]["paket"]==item["varis"]["paket"]:return false
+    var start:Dictionary=reviewed[0]["cikis"]
+    var first:Dictionary=reviewed[0]["varis"]
+    var second:Dictionary=reviewed[1]["varis"]
+    var join:Dictionary=reviewed[2]["varis"]
+    if (approved_actor.get("paket")!=start["paket"] or not same_room(start,reviewed[1]["cikis"])
+        or not same_room(first,reviewed[2]["cikis"]) or not same_room(second,reviewed[3]["cikis"])
+        or not same_room(join,reviewed[3]["varis"])):
+        return false
+    diamond_layout=[[start,reviewed[1]["cikis"]],[first,reviewed[2]["cikis"]],
+                    [second,reviewed[3]["cikis"]],[join,reviewed[3]["varis"]]]
+    var slices:Dictionary={}
+    for pair in diamond_layout:
+        var scene:String=pair[0]["scene"]
+        if slices.has(scene) or point(pair[0]).distance_to(point(pair[1]))<.5999:return false
+        slices[scene]=true
+        rooms.append(inspected[scene])
+    return check_story_tracks(parsed,receipt,reviewed,files,inspected,7)
+
 func check_story_clues(parsed: Dictionary,receipt: Dictionary,edges: Array,files: Dictionary,inspected: Dictionary) -> bool:
     var derived:Variant=parsed.get("ipuclari")
     var originals:Variant=receipt.get("ipuclari")
@@ -526,12 +594,14 @@ func check_story_tracks(parsed: Dictionary,receipt: Dictionary,edges: Array,file
         if not derived[i] is Dictionary or not originals[i] is Dictionary:return false
         var item:Dictionary=derived[i]
         var raw:Dictionary=originals[i]
-        var extra:=1 if version in [5,6] else 0
+        var extra:=1 if version in [5,6,7] else 0
         if (raw.size()!=3+extra or not raw.has_all(["paket","mekan","gozlemler"])
             or item.size()!=4+extra or not item.has_all(["paket","mekan","sahne","gozlemler"])):return false
         if version==5 and not check_story_decision(item.get("karar"),raw.get("karar")):return false
-        if version==6 and not check_story_branch(item.get("karar"),raw.get("karar"),originals,i):return false
-        var room_row:Dictionary=edges[0]["cikis"] if i==0 else edges[i-1]["varis"]
+        var past:int=mini(i,1) if version==7 else int(i)
+        if version in [6,7] and not check_story_branch(item.get("karar"),raw.get("karar"),originals,past):return false
+        var room_row:Dictionary=diamond_layout[i][0] if not diamond_layout.is_empty() else (
+            edges[0]["cikis"] if i==0 else edges[i-1]["varis"])
         if (raw["paket"]!=room_row["paket"] or raw["mekan"]!=room_row["mekan"]
             or item["paket"]!=raw["paket"] or item["mekan"]!=raw["mekan"] or item["sahne"]!=room_row["scene"]):
             return false
@@ -618,13 +688,17 @@ func check_story_station(item: Dictionary,raw: Dictionary,index: int,edges: Arra
         or item["metin"].length()>220 or item.get("karakter")!=raw["karakter"]):return false
     if prop and (raw.get("tur") not in ["defter","mercek","numune"] or item.get("tur")!=raw["tur"]):
         return false
-    var part:Dictionary=edges[0]["cikis"] if index==0 else edges[index-1]["varis"]
+    var part:Dictionary=diamond_layout[index][0] if not diamond_layout.is_empty() else (
+        edges[0]["cikis"] if index==0 else edges[index-1]["varis"])
     # Reuse the exact approved painted floor check; only extend the derived
     # station locally with the same room identifier expected there.
     var coordinates:=item.duplicate()
     coordinates["scene"]=item.get("sahne","")
-    if (coordinates["scene"]!=part["scene"] or not check_endpoint(coordinates,raw,files,inspected)
-        or (index>0 and point(item).distance_to(point(edges[index-1]["varis"]))<.7999)
+    if coordinates["scene"]!=part["scene"] or not check_endpoint(coordinates,raw,files,inspected):return false
+    if not diamond_layout.is_empty():
+        for gate_row in diamond_layout[index]:
+            if point(item).distance_to(point(gate_row))<.7999:return false
+    elif ((index>0 and point(item).distance_to(point(edges[index-1]["varis"]))<.7999)
         or (index<edges.size() and point(item).distance_to(point(edges[index]["cikis"]))<.7999)):
         return false
     var resident:Variant=item.get("karakter")
@@ -713,7 +787,9 @@ func start() -> void:
     mount_stage(0)
 
 func mount_stage(index: int,previous_choices: Array=[]) -> bool:
-    if route.is_empty() or rooms.size()!=route.size()+1 or index<0 or index>=rooms.size():return false
+    var expected_rooms:=4 if uses_diamond() else route.size()+1
+    if route.is_empty() or rooms.size()!=expected_rooms or index<0 or index>=rooms.size():return false
+    if uses_diamond() and index!=0:return false
     if uses_branch_story() and index>0 and branch_checkpoint_text(checkpoint_scope,index,previous_choices).is_empty():
         return false
     var first:=rooms[0].instantiate() as Node3D
@@ -761,8 +837,9 @@ func mount_stage(index: int,previous_choices: Array=[]) -> bool:
     decision_trail=previous_choices.duplicate()
     if index==0:
         var exit_origin:=point(route[0]["cikis"])
-        actor.global_position=Vector3(-2.10 if exit_origin.x>=0. else 2.10,actor.global_position.y,2.13)
-        gate=place_gate(route[0]["cikis"],Color("#edb670"))
+        var spawn_x:=0. if uses_diamond() else (-2.10 if exit_origin.x>=0. else 2.10)
+        actor.global_position=Vector3(spawn_x,actor.global_position.y,2.13)
+        if not uses_diamond():gate=place_gate(route[0]["cikis"],Color("#edb670"))
     else:
         mount_arrival(route[index-1]["varis"])
     mount_story_clue()
@@ -785,6 +862,7 @@ func clear_play() -> void:
     if is_instance_valid(story_label):story_label.hide()
     held.clear()
     decision_trail.clear()
+    active_entry.clear()
     stage=-1
 
 func place_gate(row: Dictionary,tone: Color) -> Node3D:
@@ -993,7 +1071,7 @@ func interact() -> void:
         cross()
 
 func near_gate() -> bool:
-    if (stage<0 or stage>=route.size() or needs_story_clue() or needs_story_decision()
+    if (active_edge().is_empty() or needs_story_clue() or needs_story_decision()
         or not is_instance_valid(actor) or not is_instance_valid(gate)):return false
     var delta:=actor.global_position-gate.global_position
     return Vector2(delta.x,delta.z).length()<=RADIUS
@@ -1019,23 +1097,29 @@ func refresh() -> void:
         else:
             note.text="Mekân %d/%d · Gözlem %d/%d — %s" % [
                 stage+1,rooms.size(),observed_count+1,observations.size(),clue["ad"]]
-        if stage>0:note.text="Varış: %s · %s" % [route[stage-1]["varis"]["ad"],note.text]
+        if stage>0:note.text="Varış: %s · %s" % [active_entry["ad"],note.text]
         return
-    action.visible=stage>=0 and stage<route.size()
+    action.visible=not active_edge().is_empty()
     action.text="E · Onaylı eşikten geç"
     action.disabled=not near_gate()
     if action.visible:
-        var exit:Dictionary=route[stage]["cikis"]
+        var exit:Dictionary=active_edge()["cikis"]
         var delta:=actor.global_position-gate.global_position
         var here:="Paket %d · %s · %.1f m — ok tuşlarıyla yaklaş." % [exit["paket"],exit["ad"],Vector2(delta.x,delta.z).length()]
         if stage>0:
-            here="Varış: %s · Sıradaki eşik %d/%d — %s" % [route[stage-1]["varis"]["ad"],stage+1,route.size(),here]
+            if uses_diamond():
+                here="Varış: %s · Birleşim eşiği — %s" % [active_entry["ad"],here]
+            else:
+                here="Varış: %s · Sıradaki eşik %d/%d — %s" % [active_entry["ad"],stage+1,route.size(),here]
         note.text=here
-    elif stage==route.size():
-        var entry:Dictionary=route[-1]["varis"]
+    elif stage==rooms.size()-1:
+        var entry:=active_entry
         if story_enabled() and story_collected and not needs_story_decision():
             var complete:=story_clues.size()
-            for group in story_tracks:complete+=group["gozlemler"].size()
+            if uses_diamond():
+                for index in [0,1+int(decision_trail[0]),3]:complete+=room_observations(index).size()
+            else:
+                for group in story_tracks:complete+=group["gozlemler"].size()
             note.text="Öykü rotası tamamlandı · %d/%d %s. Başka açık geçit yok." % [
                 complete,complete,"ipucu" if story_tracks.is_empty() else "gözlem"]
         else:
@@ -1043,8 +1127,13 @@ func refresh() -> void:
 
 func cross() -> void:
     if not near_gate():return
-    if uses_branch_story() and (decision_selection not in [0,1] or decision_trail.size()!=stage):return
-    var destination:=rooms[stage+1].instantiate() as Node3D
+    if uses_branch_story():
+        var visited:=0 if stage==0 else 1
+        if decision_selection not in [0,1] or decision_trail.size()!=(visited if uses_diamond() else stage):return
+    var edge:=active_edge()
+    if room.scene_file_path!="res://mekanlar/"+edge["cikis"]["scene"]+".tscn":return
+    var next_index:=(1+decision_selection if stage==0 else 3) if uses_diamond() else stage+1
+    var destination:=rooms[next_index].instantiate() as Node3D
     if not is_instance_valid(destination) or not resident_in(destination).is_empty():
         if is_instance_valid(destination):destination.free()
         clear_play()
@@ -1053,9 +1142,9 @@ func cross() -> void:
     room.free()
     room=destination
     add_child(room)
-    var entry:Dictionary=route[stage]["varis"]
+    var entry:Dictionary=edge["varis"]
     if uses_branch_story():decision_trail.append(decision_selection)
-    stage+=1
+    stage=next_index
     if is_instance_valid(checkpoint_message):checkpoint_message.text=""
     mount_arrival(entry)
     mount_story_clue()
@@ -1063,6 +1152,7 @@ func cross() -> void:
     refresh_checkpoint()
 
 func mount_arrival(entry: Dictionary) -> void:
+    active_entry=entry.duplicate()
     var target:=point(entry)
     actor.global_position=Vector3(target.x,actor.global_position.y,target.z)
     held.clear()
@@ -1071,8 +1161,8 @@ func mount_arrival(entry: Dictionary) -> void:
     if is_instance_valid(arrival_gate):arrival_gate.free()
     gate=null
     arrival_gate=place_gate(entry,Color("#5bcabb"))
-    if stage<route.size():
-        gate=place_gate(route[stage]["cikis"],Color("#edb670"))
+    if not active_edge().is_empty():
+        gate=place_gate(active_edge()["cikis"],Color("#edb670"))
 
 func move_once(direction: Vector2,step: float) -> void:
     if stage<0 or not is_instance_valid(actor) or not direction.is_finite() or not is_finite(step):return

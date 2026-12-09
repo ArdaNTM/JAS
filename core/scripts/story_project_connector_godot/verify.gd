@@ -121,6 +121,50 @@ func resolve_decision(scene: Node3D,index: int) -> bool:
         and not scene.needs_story_decision() and scene.decision_reply.visible
         and scene.decision_reply.text==authored["dogru_yanit"])
 
+func verify_diamond(scene: Node3D) -> bool:
+    if scene.rooms.size()!=4 or scene.route.size()!=4 or not scene.checkpoint_scope.is_empty():return false
+    scene.start_button.pressed.emit()
+    var actor:Node3D=scene.actor
+    var bones:Skeleton3D=scene.skeleton
+    var animator:AnimationPlayer=scene.player
+    if scene.stage!=0 or not actor or not bones or not animator or is_instance_valid(scene.gate):
+        return false
+    var chosen:=int("branch-two" in OS.get_cmdline_user_args())
+    var alternative:Dictionary=scene.route[1-chosen]
+    var expected_branch:Dictionary=scene.route[chosen]
+    var expected_rejoin:Dictionary=scene.route[chosen+2]
+    var first:Node3D=scene.room
+    if not await collect_story(scene,0) or not await resolve_decision(scene,0):return false
+    if scene.stage!=0 or scene.room!=first or scene.active_edge()["kimlik"]!=expected_branch["kimlik"]:
+        return false
+    await approach(scene,scene.point(alternative["cikis"]))
+    await tap(KEY_E)
+    if scene.stage!=0 or scene.room!=first or scene.near_gate():return false
+    await approach(scene,scene.gate.global_position)
+    await tap(KEY_E)
+    if (scene.stage!=chosen+1 or is_instance_valid(first) or scene.actor!=actor or scene.skeleton!=bones or scene.player!=animator
+        or scene.room.scene_file_path!="res://mekanlar/"+expected_branch["varis"]["scene"]+".tscn"
+        or not scene.arrival_gate.global_position.is_equal_approx(scene.point(expected_branch["varis"]))):
+        return false
+    var branch_room:Node3D=scene.room
+    await approach(scene,scene.gate.global_position)
+    await tap(KEY_E)
+    if scene.stage!=chosen+1 or scene.room!=branch_room or scene.near_gate():return false
+    if not await collect_story(scene,chosen+1) or not await resolve_decision(scene,chosen+1):return false
+    await approach(scene,scene.gate.global_position)
+    await tap(KEY_E)
+    if (scene.stage!=3 or is_instance_valid(branch_room) or scene.actor!=actor or scene.skeleton!=bones or scene.player!=animator
+        or scene.room.scene_file_path!="res://mekanlar/"+expected_rejoin["varis"]["scene"]+".tscn"
+        or not scene.arrival_gate.global_position.is_equal_approx(scene.point(expected_rejoin["varis"]))
+        or is_instance_valid(scene.gate) or scene.decision_trail[0]!=chosen):
+        return false
+    if not await collect_story(scene,3) or not await resolve_decision(scene,3):return false
+    await tap(KEY_E)
+    if scene.stage!=3 or scene.action.visible or not "Öykü rotası tamamlandı" in scene.note.text:return false
+    print("AURA_STORY_DIAMOND_OK: ",chosen," · ",expected_branch["varis"]["scene"]," -> ",expected_rejoin["varis"]["scene"])
+    await tap(KEY_ESCAPE)
+    return scene.stage==-1 and not is_instance_valid(actor) and scene.decision_trail.is_empty()
+
 func verify() -> void:
     var file:=load("res://review.tscn") as PackedScene
     if not file:
@@ -143,6 +187,13 @@ func verify() -> void:
         fail("Somut onaylı oda, açık başlatma beklemeli.");return
     if not scene.has_method("start") or scene.stage!=-1 or scene.start_button.disabled:
         fail("Somut onaylı oda, açık başlatma beklemeli.");return
+    if scene.uses_diamond():
+        if not await verify_diamond(scene):
+            fail("Yalnız seçilen fiziksel dal ve tam onaylı birleşim açılmalı.");return
+        print("AURA_GODOT_OK: iki ayrı onaylı dal seçeneği ve tek birleşim.")
+        scene.queue_free()
+        quit()
+        return
     var edges:Array=scene.route
     if edges.is_empty() or scene.rooms.size()!=edges.size()+1:
         fail("Onaylı geçit ve tam taşınabilir oda sırası uyuşmuyor.");return
