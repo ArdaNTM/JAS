@@ -8,6 +8,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import {handoffPanel,inspectRoleHandoff} from "./verify-story-role-handoff.mjs";
+import {inspectRoleCorrection} from "./verify-story-role-proposal-revision.mjs";
+import {inspectSingleRole} from "./verify-story-single-role.mjs";
 
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 const origin = new URL(process.env.AURA_PREVIEW_URL || "http://127.0.0.1:4173");
@@ -19,8 +22,11 @@ const browser = await chromium.launch({ executablePath: process.env.AURA_BROWSER
 const scratch = await mkdtemp(join(tmpdir(), "aura-role-fixture-"));
 const story = "Kent saati bozuluyor. Bir çırağın ve vardiya ekibinin kayıtları farklı.";
 const evidenceFolder = process.env.AURA_EXACT_ROLE_PROOF;
-const rolesCount = process.env.AURA_TEST_EXACT_ROLES === "1" ? 37 : 30;
-const useExact = rolesCount === 37;
+const single=process.env.AURA_TEST_SINGLE_ROLE==="1";
+const rolesCount = single ? 1 : process.env.AURA_TEST_EXACT_ROLES === "1" ? 37 : 30;
+const useExact = rolesCount !== 30;
+const useHandoff=process.env.AURA_TEST_ROLE_HANDOFF==="1";
+const handoffHashes=[],roleRevisions=[],singleRevisions=[];
 const roles = Array.from({ length: rolesCount }, (_, i) => ({
   kimlik: `rol-${i + 1}`, rol: `${i + 1}. vardiya görevlisi`,
   amac: `${i + 1}. kayıt defterindeki farkı bulmak.`,
@@ -38,6 +44,7 @@ const adopted = {
     palette: "mavi", height: 1.65, shoulders: .22, arms: .32,
   })),
 };
+if(single) adopted.locations.splice(1);
 const events = [];
 const api = createServer(async (req, res) => {
   const data = [];
@@ -118,20 +125,41 @@ try {
       assert.equal(data.toString(), story + "\n");
       const source = join(scratch, `brief-${width}.txt`), output = join(scratch, `role-${width}.json`);
       await writeFile(source, data, { flag: "wx" });
+      const sourceStart=events.length;
+      const proposedReceipt=useHandoff
+        ? await inspectRoleHandoff(page,rolePanel,"rol-oner",data,useExact?rolesCount:null,null,scratch,width):null;
+      assert.equal(events.length,sourceStart);
+      if (proposedReceipt) {
+        const reviewRegion=handoffPanel(rolePanel,"rol-oner");
+        await mode.selectOption(useExact?"auto":"exact");
+        assert.equal(await reviewRegion.locator("[data-story-role-handoff-sha]").count(),0);
+        await mode.selectOption(useExact?"exact":"auto");
+        if(useExact) await wanted.fill(String(rolesCount));
+        const tampered=join(scratch,`altered-proposal-${width}.json`);
+        await writeFile(tampered,Buffer.concat([proposedReceipt.raw,Buffer.from(" ")]),{flag:"wx"});
+        const beforeTamper=events.length;
+        await assert.rejects(promisify(execFile)(process.env.AURA_TEST_PYTHON||"python",
+          ["-B",join(repo,"core/scripts/story_narrative_ollama.py"),"--oyku",source,"--plan",output,
+           "--model","test-roles:local","--port",String(api.address().port),
+           "--islem-belgesi",tampered,"--islem-onayi",proposedReceipt.approval],{timeout:10_000}),
+          /onay izi dosyayla eşleşmiyor/u);
+        assert.equal(events.length,beforeTamper);
+        await assert.rejects(readFile(output),{code:"ENOENT"});
+      }
       const start = events.length;
       await promisify(execFile)(process.env.AURA_TEST_PYTHON || "python",
         ["-B", join(repo, "core/scripts/story_narrative_ollama.py"), "--oyku", source, "--plan", output,
           "--model", "test-roles:local", "--port", String(api.address().port),
-          ...roleFlag.trim().split(" "), "--kaynak-onayi", sha(data)], { timeout: 10_000 });
+          ...(proposedReceipt?proposedReceipt.flags:[...roleFlag.trim().split(" "), "--kaynak-onayi",sha(data)])], { timeout: 10_000 });
       assert.deepEqual(events.slice(start).map(x => x.path), ["/api/status", "/api/show", "/api/chat"]);
       assert.equal(events.at(-1).payload.messages.at(-1).content, story);
       assert.equal(events.at(-1).payload.tools, undefined);
       const roleSchema = events.at(-1).payload.format.properties;
-      assert.deepEqual([roleSchema.roller.minItems, roleSchema.roller.maxItems], useExact ? [37, 37] : [1, 60]);
+      assert.deepEqual([roleSchema.roller.minItems, roleSchema.roller.maxItems], useExact ? [rolesCount,rolesCount] : [1,60]);
       const raw = await readFile(output);
       const value = JSON.parse(raw);
       assert.equal(value.kaynak_sha256, sha(data));
-      if (useExact) {
+      if (useExact&&!single) {
         const fewer = value.roller.slice(0, -1);
         await proposed.setInputFiles(file({ ...value, roller: fewer, onerilen_sayi: fewer.length }));
         await rolePanel.getByRole("alert").getByText("İstenen 37 rol ile dosyadaki 36 rol eşleşmiyor. Roller seçilmedi.").waitFor();
@@ -155,21 +183,42 @@ try {
       const approved = join(scratch, `approved-${width}.json`);
       const draftPath = join(scratch, `draft-${width}.json`);
       await writeFile(approved, approvedRoles, { flag: "wx" });
+      const adoptionReceipt=useHandoff
+        ? await inspectRoleHandoff(page,rolePanel,"kadro-taslagi",data,rolesCount,approvedRoles,scratch,width):null;
+      if (proposedReceipt&&adoptionReceipt) handoffHashes.push([proposedReceipt.approval,adoptionReceipt.approval]);
       const before = events.length;
       await promisify(execFile)(process.env.AURA_TEST_PYTHON || "python",
         ["-B", join(repo, "core/scripts/story_narrative_ollama.py"), "--oyku", source, "--plan", draftPath,
           "--model", "test-roles:local", "--port", String(api.address().port),
-          "--rol-plani", approved, "--rol-plani-onayi", sha(approvedRoles), "--kaynak-onayi", sha(data)], { timeout: 10_000 });
+          ...(adoptionReceipt?[...adoptionReceipt.flags,"--rol-dosyasi",approved]
+            :["--rol-plani",approved,"--rol-plani-onayi",sha(approvedRoles),"--kaynak-onayi",sha(data)])], { timeout: 10_000 });
       assert.deepEqual(events.slice(before).map(x => x.path), ["/api/status", "/api/show", "/api/chat"]);
       const draftData = await readFile(draftPath);
       const candidate = JSON.parse(draftData);
-      assert.equal(candidate.surum, 1);
+      assert.equal(candidate.surum,single?undefined:1);
       assert.deepEqual(candidate.characters.map(x => [x.id,x.role,x.goal]), roles.map(x => [x.kimlik,x.rol,x.amac]));
       await adoptInput.setInputFiles({ name: "taslak.json", buffer: draftData, mimeType: "application/json" });
       await rolePanel.getByText(`${rolesCount} karakter incelenen rol sırası, görev ve amaçla eşleşti.`).waitFor();
       const [downloadDraft] = await Promise.all([page.waitForEvent("download"), accepted.click()]);
       const downloaded = await readFile(await downloadDraft.path());
       assert.deepEqual(downloaded, draftData);
+      if(single) {
+        assert.ok(adoptionReceipt);
+        const invoke=(target,flags)=>promisify(execFile)(process.env.AURA_TEST_PYTHON||"python",
+          ["-B",join(repo,"core/scripts/story_narrative_ollama.py"),"--oyku",source,"--plan",target,
+           "--model","test-roles:local","--port",String(api.address().port),...flags],{timeout:10_000});
+        singleRevisions.push(await inspectSingleRole({page,panel:rolePanel,width,original:approvedRoles,brief:data,scratch,
+           persist:evidenceFolder,originalAdoption:adoptionReceipt,oldDraft:draftData,oldRole:approved,invoke,events}));
+        await brief.fill(story+" Başka kaynak.");
+        await rolePanel.waitFor({state:"detached"});
+        assert.equal(await save.isDisabled(),true);
+        assert.deepEqual(violations,[]);
+        continue;
+      }
+      if(evidenceFolder&&proposedReceipt&&adoptionReceipt){
+        await writeFile(join(evidenceFolder,`rol-istegi-${width}.json`),proposedReceipt.raw,{flag:"wx"});
+        await writeFile(join(evidenceFolder,`kadro-istegi-${width}.json`),adoptionReceipt.raw,{flag:"wx"});
+      }
       if (evidenceFolder && useExact) {
         const flag = { flag: "wx" };
         await writeFile(join(evidenceFolder, `kadro-${width}.json`), downloaded, flag);
@@ -469,6 +518,13 @@ try {
       assert.equal(await accepted.count(), 0);
       await adoptInput.setInputFiles(file({ ...candidate, premise: "Farklı kent." }));
       await rolePanel.getByRole("alert").getByText("Kadro taslağı incelenen kısa öykü konusunu değiştirmiş.").waitFor();
+      if(adoptionReceipt&&useExact) {
+        const invoke=(target,flags)=>promisify(execFile)(process.env.AURA_TEST_PYTHON||"python",
+          ["-B",join(repo,"core/scripts/story_narrative_ollama.py"),"--oyku",source,"--plan",target,
+           "--model","test-roles:local","--port",String(api.address().port),...flags],{timeout:10_000});
+        roleRevisions.push(await inspectRoleCorrection({page,panel:rolePanel,width,original:approvedRoles,brief:data,scratch,
+           persist:evidenceFolder,originalAdoption:adoptionReceipt,oldDraft:draftData,oldRole:approved,invoke,events}));
+      }
       await rolePanel.getByRole("button", { name: "Rol seçimini kaldır" }).click();
       assert.equal(await adoptInput.count(), 0);
       if (useExact) {
@@ -494,6 +550,18 @@ try {
     } finally { await page.close(); }
   }
   assert.ok((await readdir(scratch)).every(name => /\.(json|txt)$/.test(name)));
+  if(useHandoff) {
+    assert.equal(handoffHashes.length,2);
+    assert.deepEqual(handoffHashes[0],handoffHashes[1]);
+    if(single) {
+      assert.equal(singleRevisions.length,2);
+      assert.deepEqual(singleRevisions[0],singleRevisions[1]);
+    } else if(useExact) {
+      assert.equal(roleRevisions.length,2);
+      assert.deepEqual(roleRevisions[0],roleRevisions[1]);
+    }
+    console.log(`EXACT BROWSER HANDOFF ${useExact?rolesCount:"auto"}: ${handoffHashes[0].join(" ")}`);
+  }
 } finally {
   await browser.close();
   api.closeAllConnections();
