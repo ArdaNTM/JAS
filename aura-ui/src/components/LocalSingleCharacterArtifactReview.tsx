@@ -1,5 +1,6 @@
 import {useId,useLayoutEffect,useRef,useState} from "react";
 import LocalSingleCharacterAngleReview from "./LocalSingleCharacterAngleReview";
+import LocalCharacterRevisionReview from "./LocalCharacterRevisionReview";
 import {CHARACTER_REVIEW_FILE,inspectCharacterArtifactReceipt,inspectCharacterArtifacts,
   selectCharacterArtifactFiles,type CharacterArtifactReceipt,type CharacterArtifactReview} from "../spatial/singleCharacterArtifactReview";
 
@@ -98,6 +99,7 @@ function ReviewEditor({actor,label,storySha,id,close}:{
     {proof&&receipt&&<>
       <CharacterStill label={label} proof={proof}/>
       <LocalSingleCharacterAngleReview receipt={receipt} front={proof} label={label}/>
+      <LocalCharacterRevisionReview receipt={receipt} primary={proof} label={label}/>
     </>}
   </div>;
 }

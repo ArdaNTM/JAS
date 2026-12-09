@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T23:10:57.039526+00:00",
-  "git_commit": "8543bc134557a5179ca49217e7d47c4038f59996",
+  "generated_at": "2026-12-09T23:43:13.653772+00:00",
+  "git_commit": "9376bbe6988930d6455cb6830df749e06868faf9",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:f01b52106ce1fa45c0d8b166daf34e804afc501477641e83bfbebb7a39bc79e0",
-  "file_count": 1243,
+  "release_digest": "sha256:ae7effa39cff9d1bf37ef17d0abf67a4334867ca268c610c499cbb88646c99a0",
+  "file_count": 1249,
   "files": [
     {
       "path": ".gitattributes",
@@ -122,7 +122,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-single-character-local-artifact.mjs",
-      "sha256": "f307b62662d5962d1fca0f1d69729f09a57234bf87892236723b48015f41c3e0"
+      "sha256": "d55be8f85646af8a223be13f9028587f28735735c74ea6ab5574d3afe1fb0b92"
     },
     {
       "path": "aura-ui/scripts/verify-story-diamond-correction.mjs",
@@ -733,6 +733,10 @@
       "sha256": "2e6dd823459895dcfe90226ee5077e492d41dc833f3f71132a77317fb43877fd"
     },
     {
+      "path": "aura-ui/src/components/LocalCharacterRevisionReview.tsx",
+      "sha256": "95886c150297002dfedcbbc75ec9f19195b765e0e83a4ae930640bab114fc275"
+    },
+    {
       "path": "aura-ui/src/components/LocalCitationContext.tsx",
       "sha256": "e312a96b3e18966db894e5c2fa56c0a836e97774475066b485c47f7580ff32d0"
     },
@@ -846,15 +850,15 @@
     },
     {
       "path": "aura-ui/src/components/localSingleCharacterAngleReview.css",
-      "sha256": "62e273bf4a62b0afa01a907b0ab864f93fbfb61324c017d69ea1e24656326de1"
+      "sha256": "6183505e0a32e9e936844077233d7188e9cae635cab41104d1184c4782624636"
     },
     {
       "path": "aura-ui/src/components/LocalSingleCharacterAngleReview.tsx",
-      "sha256": "3c1249260b9753c7be90b42a28c9850e58a6b71212571802b6133fd504e86a13"
+      "sha256": "7b404f27275d26aaf527076f3990bb914c848c51f7c5c5f75833765f22b58a0f"
     },
     {
       "path": "aura-ui/src/components/LocalSingleCharacterArtifactReview.tsx",
-      "sha256": "a3b664cbff0fe5fb23c51237eb42dc23e30a3dbaf508ffd1353628abb57dc1a5"
+      "sha256": "9cb782f39f935acdfbbfb8b9cf326d99224dda0e831bd0a9c919b259d8ff76e6"
     },
     {
       "path": "aura-ui/src/components/LocalSkinnedCharacterPreview.tsx",
@@ -1525,6 +1529,10 @@
       "sha256": "f868a5a3359fa3ab79c9441eed3e47122e63008f367d8835444bf6f262186f9a"
     },
     {
+      "path": "aura-ui/src/spatial/characterDetailViewport.ts",
+      "sha256": "66183dee9cdf64f59e2998c1ebd55fd0d5c134f3c74d67ef933204004b930f52"
+    },
+    {
       "path": "aura-ui/src/spatial/checkLocalHandRuntime.ts",
       "sha256": "e1774893a531a7b41e86792cf2808bbc52fe8981035880c24f0ddc57ae579c0f"
     },
@@ -1782,7 +1790,7 @@
     },
     {
       "path": "aura-ui/src/spatial/singleCharacterArtifactReview.ts",
-      "sha256": "21577c4ba2b45be474983f07375f6ac52205cad34755a88c7436e9dc2d0643b6"
+      "sha256": "bdeab9953d1b212d80799a6b335abab2afc579b9ec31a6dcb7d5399c3a9a3ea1"
     },
     {
       "path": "aura-ui/src/spatial/stackedShelfBrief.ts",
@@ -2249,6 +2257,14 @@
       "sha256": "d8accb7a1af4a60e50eb9231203568d9ec3cc42632a478012469c441412bd985"
     },
     {
+      "path": "aura-ui/tests/character-detail-viewport.test.mjs",
+      "sha256": "68c0f32fc9d95c8d85dd6980285f3cb7f66440cfe52de6c67e8101b914364bef"
+    },
+    {
+      "path": "aura-ui/tests/character-still-revision.test.mjs",
+      "sha256": "bdb3b377d7dfc0ec8ee389d314459c684460efbb65174fe462941ecfb6d9dec3"
+    },
+    {
       "path": "aura-ui/tests/helpers/acoustic-endpoint-evidence-fixtures.mjs",
       "sha256": "113fb47685f6730fe9ce579c089dbb91b98894f1e349f4c425cd5d9c45065a96"
     },
@@ -2454,7 +2470,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "60b26fdd86197cda306a8ca6aa9042f47e6e10b775c50317972839f6e3400677"
+      "sha256": "8d40dd5ae09ac2eecaf6b2eb5e985520f43239c86afa9b56e10b740fa92fa6ca"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2527,6 +2543,10 @@
     {
       "path": "core/scripts/start_pinned_egress_proxy.py",
       "sha256": "833c303dc5a037c3058ea3873a3016d048583c34ad702627b5b66a7fefb2e13b"
+    },
+    {
+      "path": "core/scripts/story_actor_hair_revision_evidence.py",
+      "sha256": "c2430145a2b5105b8c276033ce075fbe07763550413d044be865de5933847f84"
     },
     {
       "path": "core/scripts/story_actor_recipe_preflight.py",
@@ -4703,6 +4723,10 @@
     {
       "path": "core/tests/test_startup_responsiveness.py",
       "sha256": "bfbcec9fb5fb836ace66d6f8f91e89df4fd4612dc3d5f06db24752fa6334ca62"
+    },
+    {
+      "path": "core/tests/test_story_actor_hair_revision_evidence.py",
+      "sha256": "730eebcdb9c2e6c9ba992d4b301bac560b8502e291bdc5f7d509c6335a0a307a"
     },
     {
       "path": "core/tests/test_story_actor_recipe_preflight.py",
