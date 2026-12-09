@@ -12,7 +12,7 @@ from character_ear_craft import (
     ANCHORS,BACK,FRONT,REGIONS,SIDES,TAG,Profile,color_at,ear_hair_clearance,
     landmarks,shell,topology,
 )
-from character_ear_evidence import _index_triangles, _on_shell, _sample_bins, _world
+from character_ear_evidence import _index_triangles, _on_shell, _sample_bins, _world, plain_pigment_material
 from story_character_face_craft import has_face_craft
 
 
@@ -21,6 +21,23 @@ def triangulate(faces):
 
 
 class EarGeometryTest(unittest.TestCase):
+    def test_existing_authored_ear_finish_has_exactly_one_opaque_color_source(self):
+        material={"pbrMetallicRoughness":{"metallicFactor":0,"roughnessFactor":.67}}
+        plain_pigment_material(material)
+        pbr=material["pbrMetallicRoughness"]
+        pbr["baseColorFactor"]=[1,1,1,1]
+        plain_pigment_material({**material,"alphaMode":"OPAQUE"})
+        for value in ([1.,.75,1.,1.],[1,1,1,0],[1,1,1,True],[1,1,1],(1,1,1,1)):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError,"ikinci bir temel renk"):
+                plain_pigment_material({"pbrMetallicRoughness":{**pbr,"baseColorFactor":value}})
+        for alpha in ("BLEND","MASK"):
+            with self.subTest(alpha=alpha), self.assertRaisesRegex(ValueError,"opak"):
+                plain_pigment_material({**material,"alphaMode":alpha})
+        for altered in ({"baseColorTexture":{"index":0}},{"roughnessFactor":.49},
+                        {"roughnessFactor":math.nan},{"metallicFactor":.01}):
+            with self.subTest(altered=altered), self.assertRaisesRegex(ValueError,"nokta boyası"):
+                plain_pigment_material({"pbrMetallicRoughness":{**pbr,**altered}})
+
     def profile(self,side=1):
         traits=(0.,-.23,.16,.09,-.13,.37,.45)
         return Profile.from_portrait(.055,1.08,traits,side)

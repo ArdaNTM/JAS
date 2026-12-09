@@ -559,7 +559,7 @@ def export_verified(result, binary, output, engine, *, provenance=None):
         (project / "incoming").mkdir()
         for name, raw in binary.items():
             (project / "incoming" / name).write_bytes(raw)
-        for file in ("project.godot", "build_scenes.gd", "verify_scenes.gd", "review.gd", "review.tscn", "portrait_review.gd", "staging.gd", "practical_lights.gd", "workbench.gd", "wall_rack.gd", "quest_route.gd", "quest_route_review.gd", "quest_actor.gd", *PORTABLE_EXTRA_TOOLS):
+        for file in ("project.godot", "build_scenes.gd", "verify_scenes.gd", "ear_pigment.gd", "review.gd", "review.tscn", "portrait_review.gd", "staging.gd", "practical_lights.gd", "workbench.gd", "wall_rack.gd", "quest_route.gd", "quest_route_review.gd", "quest_actor.gd", *PORTABLE_EXTRA_TOOLS):
             shutil.copyfile(SUPPORT / file, project / file)
         delivered = dict(result, portable_tools=list(PORTABLE_EXTRA_TOOLS)) if provenance is not None else result
         write_json(project / "aura-story.json", delivered)

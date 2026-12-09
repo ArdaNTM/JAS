@@ -353,3 +353,9 @@
   .crest-inlay-edge { display:none; }
   .sovereign-emblem .crest-seal { stroke:CanvasText; }
 }
+
+/* A side lane keeps one complete control row beside the pinned microphone Stop. */
+.astral-core .crest-links[data-crest-disclosure-lane=side] {
+  padding:4px;
+  min-height:0;
+}

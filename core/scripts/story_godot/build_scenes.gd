@@ -449,6 +449,8 @@ func inspect_character(node: Node3D, row: Dictionary) -> Dictionary:
         return {}
     if not bind_brow_pigment(node,row.get("face_craft","")=="ten-mimik-1",row.get("brow_expression",false)):
         return {}
+    if not preload("res://ear_pigment.gd").bind(node,row.get("face_craft","")=="ten-mimik-1"):
+        return {}
     if not bind_neck_pigment(node,row.get("face_craft","")=="ten-mimik-1"):
         return {}
     if not bind_lid_pigment(node,row.get("face_craft","")=="ten-mimik-1",row.get("lid_expression",false)):

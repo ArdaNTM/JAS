@@ -10,7 +10,7 @@ import { observeAstralCanvas } from "./astralCanvasSurface";
 import { createAstralCanvasRenderer } from "./astralCanvasRenderer";
 import { drawAstralDial } from "./astralDialCanvas.ts";
 import { createAstralLiveBands } from "./astralLiveBands.ts";
-import { positionAstralDisclosure, positionAstralInline, reserveAstralPrivacyClearance } from "./astralDisclosurePosition.ts";
+import { positionAstralDisclosure, positionAstralInline, positionAstralPrivacySideLane, reserveAstralPrivacyClearance } from "./astralDisclosurePosition.ts";
 import AstralSignalGuide from "./AstralSignalGuide";
 import { astralGuideReadingInsets } from "./astralGuideReading";
 import AstralAppearancePanel from "./AstralAppearancePanel";
@@ -39,6 +39,8 @@ const isHidden = () => document.hidden;
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 const SYSTEM_COLORS = "(forced-colors: active)";
 const useClientLayoutEffect = typeof document === "undefined" ? useEffect : useLayoutEffect;
+// 44px action + two 9px panel edges + two 8px viewport insets.
+const MIN_PRIVACY_ACTION_LANE = 78;
 const clamp = (n: number) => Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
 
 export default function AstralCore({ state, amplitude, docked, coreConnection, voiceOutput, acousticStop, onDismissAcousticStop, waitingForWake, recognizingVoice, preparingCapture, silencePreparationNotice, onFocusComposer, onOpenVoice }: Props) {
@@ -51,6 +53,7 @@ export default function AstralCore({ state, amplitude, docked, coreConnection, v
   const motion = useSyncExternalStore(astralAppearanceSession.subscribe, astralAppearanceSession.motionSnapshot, () => DEFAULT_ASTRAL_MOTION);
   const shape = useSyncExternalStore(astralAppearanceSession.subscribe, astralAppearanceSession.shapeSnapshot, () => DEFAULT_CREST_SHAPE);
   const [appearanceNotice, setAppearanceNotice] = useState("");
+  const [disclosureBlocked, setDisclosureBlocked] = useState(false);
   const returnTo = useRef<"guide" | "appearance" | null>(null);
   const guideButton = useRef<HTMLButtonElement>(null);
   const appearanceButton = useRef<HTMLButtonElement>(null);
@@ -131,21 +134,45 @@ export default function AstralCore({ state, amplitude, docked, coreConnection, v
       const viewportWidth = viewport?.width ?? window.innerWidth;
       const viewportLeft = viewport?.offsetLeft ?? 0;
       panel.style.setProperty("--crest-panel-inline-max", Math.max(1, viewportWidth - 16) + "px");
-      const left = positionAstralInline((triggerBounds.left + triggerBounds.right) / 2,
-        panel.getBoundingClientRect().width, viewportLeft, viewportWidth);
-      panel.style.setProperty("--crest-panel-left", left - frame.left + "px");
-      const privacy = header?.querySelector('.astral-capture-anchor[data-floating="true"] .astral-capture-stop');
-      const available = reserveAstralPrivacyClearance(panel.getBoundingClientRect(),
-        viewport?.offsetTop ?? 0, viewport?.height ?? window.innerHeight, privacy?.getBoundingClientRect());
-      const bounds = positionAstralDisclosure({
-        containerTop: frame.top,
-        aboveAnchor: triggerBounds.top,
-        belowAnchor: label.current?.getBoundingClientRect().bottom ?? triggerBounds.bottom,
-        viewportTop: available.top,
-        viewportHeight: available.height,
-        naturalHeight: panel.scrollHeight + 2,
-        maxHeight: surface === "appearance" ? 510 : surface === "guide" ? 360 : 320,
-      });
+      const panelWidth = panel.getBoundingClientRect().width;
+      const anchor = (triggerBounds.left + triggerBounds.right) / 2;
+      const left = positionAstralInline(anchor, panelWidth, viewportLeft, viewportWidth);
+      const privacy = header?.querySelector('.astral-capture-anchor[data-floating="true"] .astral-capture-stop')?.getBoundingClientRect();
+      const visualTop = viewport?.offsetTop ?? 0;
+      const visualHeight = viewport?.height ?? window.innerHeight;
+      const available = reserveAstralPrivacyClearance({left, right:left + panelWidth}, visualTop, visualHeight, privacy);
+      const crampedByPrivacy = privacy && available.top > visualTop && available.height < MIN_PRIVACY_ACTION_LANE;
+      const lane = crampedByPrivacy
+        ? positionAstralPrivacySideLane(anchor, panelWidth, {
+            left: viewportLeft, right: viewportLeft + viewportWidth, top: visualTop, bottom: visualTop + visualHeight,
+          }, privacy)
+        : null;
+      if (crampedByPrivacy && !lane) {
+        if (panel.contains(document.activeElement)) restoreAstralDisclosureFocus(trigger);
+        returnTo.current = null;
+        setDisclosureBlocked(true);
+        setSurface("closed");
+        return;
+      }
+      let bounds;
+      if (lane) {
+        panel.dataset.crestDisclosureLane = "side";
+        panel.style.setProperty("--crest-panel-inline-max", lane.width + "px");
+        panel.style.setProperty("--crest-panel-left", lane.left - frame.left + "px");
+        bounds = { top:lane.top - frame.top, maxHeight:lane.height };
+      } else {
+        delete panel.dataset.crestDisclosureLane;
+        panel.style.setProperty("--crest-panel-left", left - frame.left + "px");
+        bounds = positionAstralDisclosure({
+          containerTop: frame.top,
+          aboveAnchor: triggerBounds.top,
+          belowAnchor: label.current?.getBoundingClientRect().bottom ?? triggerBounds.bottom,
+          viewportTop: available.top,
+          viewportHeight: available.height,
+          naturalHeight: panel.scrollHeight + 2,
+          maxHeight: surface === "appearance" ? 510 : surface === "guide" ? 360 : 320,
+        });
+      }
       panel.style.setProperty("--crest-panel-top", bounds.top + "px");
       panel.style.setProperty("--crest-panel-max", bounds.maxHeight + "px");
       if (surface === "links") {
@@ -212,6 +239,7 @@ export default function AstralCore({ state, amplitude, docked, coreConnection, v
       privacyObserver?.disconnect();
       metricsObserver?.disconnect();
       panel.removeEventListener("focusin",focus);
+      delete panel.dataset.crestDisclosureLane;
       delete panel.dataset.workspaceSticky;
       delete panel.dataset.guideSticky;
       panel.style.removeProperty("--crest-guide-inset");
@@ -457,11 +485,11 @@ export default function AstralCore({ state, amplitude, docked, coreConnection, v
       <AstralContrastDial shape={shape} mode={presence.mode} />
       <div className="astral-nucleus">
         {docked ? <SovereignEmblem shape={shape} /> : <button ref={toggle} type="button" className="crest-toggle"
-          aria-label="AURA kısayolları" aria-describedby={linksID + "-hint"} aria-expanded={linksOpen} aria-controls={linksID}
+          aria-label="AURA kısayolları" aria-describedby={linksID + "-hint" + (disclosureBlocked ? " " + linksID + "-zoom" : "")} aria-expanded={linksOpen} aria-controls={linksID}
           onFocus={event => hint.focus(event.currentTarget)} onBlur={hint.blur}
           onPointerEnter={event => hint.hover(event.pointerType, event.clientX, event.clientY)}
           onPointerLeave={event => hint.unhover(event.pointerType, event.clientX, event.clientY)}
-          onClick={() => setSurface(current => current === "closed" ? "links" : "closed")}>
+          onClick={() => { setDisclosureBlocked(false); setSurface(current => current === "closed" ? "links" : "closed"); }}>
           <SovereignEmblem shape={shape} />
           <span className="crest-touch-caption" aria-hidden="true">
             Kısayollar
@@ -487,7 +515,9 @@ export default function AstralCore({ state, amplitude, docked, coreConnection, v
             </span>}
           </span>
         </div>
-        {!docked && <p className="crest-appearance-notice" role="status">{appearanceNotice}</p>}
+        {!docked && <p id={linksID + "-zoom"} className="crest-appearance-notice" role="status">
+          {disclosureBlocked ? "Kısayolları açmak için görünümü küçültüp tekrar dene." : appearanceNotice}
+        </p>}
         {!docked && <div className="crest-links" ref={disclosure} id={linksID} hidden={!linksOpen} role="group" aria-label={surface === "guide" ? "Amblem rehberi" : surface === "appearance" ? "Amblem görünümü ayarları" : "AURA kısayolları"}>
           {surface === "guide" ? <AstralSignalGuide current={presence.mode} detail={presence.detail} onBack={() => returnToLinks("guide")} backRef={focusBackButton} />
           : surface === "appearance" ? <AstralAppearancePanel selected={appearance} shape={shape} motion={motion} systemReduced={osReducesMotion} forcedColors={systemColors} sessionFixed={calm} onApply={applyAppearance} onBack={() => returnToLinks("appearance")} backRef={focusBackButton} />

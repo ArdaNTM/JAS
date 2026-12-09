@@ -5,6 +5,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { inspectDiamondCorrection } from "./verify-story-diamond-correction.mjs";
 import { inspectLedgerAuthoring } from "./verify-story-ledger-decor.mjs";
+import { inspectLightingAuthoring } from "./verify-story-lighting-decor.mjs";
 const origin = new URL(process.env.AURA_PREVIEW_URL || "http://127.0.0.1:4173");
 if (origin.protocol !== "http:" || origin.hostname !== "127.0.0.1") throw Error("Run only on the local build.");
 const folder = process.env.AURA_REVIEWED_STORY_PROJECT;
@@ -35,6 +36,9 @@ const diamondHashes=[];
 const diamondCorrectionHashes=[];
 const ledgerOutput=process.env.AURA_PROJECT_LEDGER_EVIDENCE;
 const ledgerHashes=[];
+const lightingOutput=process.env.AURA_PROJECT_LIGHTING_EVIDENCE;
+const lightingHashes=[];
+
 
 const revisionOutput=process.env.AURA_PROJECT_REVISION_EVIDENCE;
 const revisionHashes=[];
@@ -1132,6 +1136,8 @@ try {
           await delivery.getByRole("status").getByText(
             `${saved.karakter_sayisi} karakter, ${saved.sahne_sayisi} mekân dilimi ve ${Object.keys(saved.dosyalar).length} dosya kaydı eşleşiyor.`).waitFor();
           await delivery.getByText(`--dogrula PROJE --teslim-onayi ${sha(studio.receipt)}`,{ exact:true }).waitFor();
+          if(lightingOutput) lightingHashes.push(await inspectLightingAuthoring(page,width,editor,studio,
+            process.env.AURA_PROJECT_LIGHTING_ROUTE,process.env.AURA_PROJECT_LIGHTING_PLAN,lightingOutput));
           if(ledgerOutput) ledgerHashes.push(await inspectLedgerAuthoring(page,width,editor,studio,
             process.env.AURA_PROJECT_LEDGER_ROUTE,ledgerOutput));
           if(correctionOutput) await inspectCorrectionAuthoring(page,width,editor);
@@ -1292,6 +1298,10 @@ try {
   if(process.env.AURA_PROJECT_DIAMOND_CORRECTION_EVIDENCE) {
     assert.equal(diamondCorrectionHashes.length,2);
     assert.equal(diamondCorrectionHashes[0],diamondCorrectionHashes[1]);
+  }
+  if(lightingOutput) {
+    assert.equal(lightingHashes.length,2);
+    assert.equal(lightingHashes[0],lightingHashes[1]);
   }
   if(ledgerOutput) {
     assert.equal(ledgerHashes.length,2);

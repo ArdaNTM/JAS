@@ -43,3 +43,26 @@ export function positionAstralInline(anchor: number, panelWidth: number, viewpor
   const right = viewportLeft + viewportWidth - edge;
   return Math.max(left, Math.min(anchor - panelWidth / 2, right - panelWidth));
 }
+
+/** Find a full action row beside a pinned Stop when the normal lane is too short. */
+export function positionAstralPrivacySideLane(
+  anchor: number,
+  width: number,
+  viewport: ViewportRect,
+  privacy: ViewportRect,
+) {
+  const edge = 8, separation = 6, minimumWidth = 150, minimumHeight = 54;
+  const top = viewport.top + edge, height = viewport.bottom - top - edge;
+  if (height < minimumHeight) return null;
+  const left = viewport.left + edge, right = viewport.right - edge;
+  const positions = [
+    { start: left, end: Math.min(right, privacy.left - separation) },
+    { start: Math.max(left, privacy.right + separation), end: right },
+  ].flatMap(({ start, end }) => {
+    const fit = Math.min(width, end - start);
+    if (fit < minimumWidth) return [];
+    const panelLeft = Math.min(Math.max(anchor - fit / 2, start), end - fit);
+    return [{ left: panelLeft, top, width: fit, height, distance: Math.abs(panelLeft + fit / 2 - anchor) }];
+  });
+  return positions.sort((a, b) => b.width - a.width || a.distance - b.distance)[0] ?? null;
+}

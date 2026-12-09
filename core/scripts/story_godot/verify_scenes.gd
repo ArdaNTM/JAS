@@ -6,6 +6,7 @@ const Bench = preload("res://workbench.gd")
 const Rack = preload("res://wall_rack.gd")
 const Quest = preload("res://quest_route.gd")
 const Gates = preload("res://quest_passages.gd")
+const EarPigment = preload("res://ear_pigment.gd")
 
 func _initialize() -> void:
     verify.call_deferred()
@@ -49,6 +50,8 @@ func verify_character(row: Dictionary) -> bool:
         valid=(paint!=null and paint.vertex_color_use_as_albedo
                and face.mesh.get_blend_shape_name(1)=="Yanak kaldırma"
                and face.mesh.get_blend_shape_name(2)=="Çene gerilimi")
+    if valid:
+        valid = EarPigment.verify_saved(person,crafted)
     if valid:
         for clip in row["clips"]:
             valid = valid and player.has_animation(clip)

@@ -99,6 +99,27 @@ def _on_shell(reference,grid,tol=.0000031):
     return False
 
 
+def plain_pigment_material(material):
+    """The authored opaque linear palette is the entire diffuse color.
+
+    The default omitted glTF factor and the explicit neutral factor are
+    equivalent. A tinted or image-derived base would multiply the approved
+    palette a second time when the native player enables its vertex field.
+    """
+    require(isinstance(material,dict) and material.get("alphaMode","OPAQUE")=="OPAQUE",
+            "Kulak pigmenti opak yerel PBR yüzeyine bağlı olmalı.")
+    pbr=material.get("pbrMetallicRoughness")
+    require(isinstance(pbr,dict),"Kulak kıkırdak malzemesi eksik.")
+    roughness=pbr.get("roughnessFactor")
+    require(type(roughness) in (int,float) and math.isfinite(roughness) and
+            abs(roughness-.67)<1e-5 and pbr.get("metallicFactor")==0 and
+            "baseColorTexture" not in pbr,"Kulak malzemesi yalnız yerel nokta boyası ve mat yüzey olmalı.")
+    tint=pbr.get("baseColorFactor",[1.,1.,1.,1.])
+    require(type(tint) is list and len(tint)==4 and
+            all(type(value) in (int,float) and value==1. for value in tint),
+            "Kulak nokta boyasına ikinci bir temel renk eklenemez.")
+
+
 def inspect_ear_pair(doc,data,nodes,rig,height,head_width):
     """Treat archival v2 face packages without the newer sculpt as unchanged."""
     from story_character_face_craft import embedded_colors
@@ -155,9 +176,7 @@ def inspect_ear_pair(doc,data,nodes,rig,height,head_width):
                 max(c[0] for c in colors)-min(c[0] for c in colors)>.017,"Kulak yerel nokta pigmenti eksik.")
         material=surface.get("material")
         require(type(material) is int and 0<=material<len(doc["materials"]),"Kulak kıkırdak malzemesi eksik.")
-        pbr=doc["materials"][material].get("pbrMetallicRoughness",{})
-        require(pbr.get("metallicFactor")==0 and abs(pbr.get("roughnessFactor",-1)-.67)<1e-5 and
-                "baseColorTexture" not in pbr,"Kulak malzemesi yalnız yerel nokta boyası ve mat yüzey olmalı.")
+        plain_pigment_material(doc["materials"][material])
         side_modes[side]={"vertices":welded,"triangles":triangles_count,"volume_cm3":volume*1e6,
                           "relief_mm":relief*1000}
     require(set(side_modes)=={"L","R"},"Her iki gerçek kulak kabuğu bulunmalı.")

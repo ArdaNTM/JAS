@@ -28,6 +28,7 @@ import {
 import LocalStoryDiamondCorrection, { DiamondAlignment,PriorDiamondStop } from "./LocalStoryDiamondCorrection";
 import { retireChangedDiamondAnchors } from "../spatial/storyRoleDiamondProgress";
 import type { DiamondCorrection } from "../spatial/storyRoleDiamondCorrection";
+import LocalStoryLightingDecor from "./LocalStoryLightingDecor";
 import LocalStoryLedgerDecor from "./LocalStoryLedgerDecor";
 import LocalStoryClueProgress from "./LocalStoryClueProgress";
 import LocalStoryClueCorrection, { PriorCluePoint } from "./LocalStoryClueCorrection";
@@ -39,7 +40,7 @@ const sides = {exit:"Çıkış",arrival:"Varış"} as const;
 const { xMin,xMax,depthMin,depthMax }=PROJECT_PASSAGE_BOUNDS;
 
 export default function LocalStoryProjectPassage({proof,workspaceSha}:Props) {
-  const [mode,setMode]=useState<"correction"|"clue-correction"|"diamond-correction"|"clues"|"passage"|"route"|"observations"|"decisions"|"branches"|"diamond"|"ledger"|null>(null);
+  const [mode,setMode]=useState<"correction"|"clue-correction"|"diamond-correction"|"clues"|"passage"|"route"|"observations"|"decisions"|"branches"|"diamond"|"ledger"|"lighting"|null>(null);
   return <section className="story-project-passage" aria-label="Paketler arası geçit taslağı">
     <h5>Paketler arası geçit</h5>
     <p>Asıl Godot teslim izi eşleşti. Tek geçit, sıralı rota veya seyri yerel gözlemlerle ilerleyen bir rota hazırlayabilirsin.</p>
@@ -78,6 +79,10 @@ export default function LocalStoryProjectPassage({proof,workspaceSha}:Props) {
         onClick={()=>setMode(mode==="branches"?null:"branches")}>
         {mode==="branches"?"Sonuç rotasını kapat":"Sonuç rotasını tasarla"}
       </button>
+      <button className="astral-pill" type="button" aria-expanded={mode==="lighting"}
+        onClick={()=>setMode(mode==="lighting"?null:"lighting")}>
+        {mode==="lighting"?"Sahne ışığını kapat":"Sahne ışığı taslağını aç"}
+      </button>
       <button className="astral-pill" type="button" aria-expanded={mode==="ledger"}
         onClick={()=>setMode(mode==="ledger"?null:"ledger")}>
         {mode==="ledger"?"Defter dekorunu kapat":"Defter dekorunu aç"}
@@ -88,6 +93,7 @@ export default function LocalStoryProjectPassage({proof,workspaceSha}:Props) {
       </button>
     </div>
     {mode&&<p>Bu taslağı kapatmak veya diğer tasarıma geçmek, taslağı ve dosya onayını bırakır.</p>}
+    {mode==="lighting"&&<LocalStoryLightingDecor key={workspaceSha} proof={proof} workspaceSha={workspaceSha} />}
     {mode==="ledger"&&<LocalStoryLedgerDecor key={workspaceSha} proof={proof} workspaceSha={workspaceSha} />}
     {mode==="correction"&&<LocalStoryProjectCorrectionInput proof={proof} workspaceSha={workspaceSha}>
       {correction=><PassageEditor key={correction.digest} proof={proof} workspaceSha={workspaceSha} correction={correction} />}

@@ -35,6 +35,7 @@ class StubProvider:
         self.started: asyncio.Queue[str] = asyncio.Queue()
         self.closed: asyncio.Queue[str] = asyncio.Queue()
         self.release = asyncio.Event()
+        self.recovery_delay_seconds = 0.0
         self.request_modes = []
 
     async def chat(self, request: Request):
@@ -50,6 +51,8 @@ class StubProvider:
     async def stream(self, mode: str):
         self.started.put_nowait(mode)
         try:
+            if mode == "Sonraki" and self.recovery_delay_seconds:
+                await asyncio.sleep(self.recovery_delay_seconds)
             if mode.startswith("Yazılı") or mode == "Tut":
                 await self.release.wait()
             elif mode == "Düşünce":
@@ -128,10 +131,10 @@ def request_body(text, *, live=True):
     return {"message": text, "conversation_only": True, **({"live_voice": True} if live else {})}
 
 
-async def fixture(stack, provider, *, limits=DEFAULT, writes=None):
+async def fixture(stack, provider, *, limits=DEFAULT, writes=None, governor=None):
     local = await stack.enter_async_context(_serve(provider.api))
     app = create_api(RuntimeConfig(runtime="ollama", model="fixture"), backend_config=BackendConfig(endpoint=local))
-    app.state.live_voice_turns = LiveVoiceTurnGovernor(limits)
+    app.state.live_voice_turns = governor if governor is not None else LiveVoiceTurnGovernor(limits)
     app.state.http_bearer_token = "t" * 40
     app.state.http_principal_id = "local_owner"
     app.include_router(speech_api.router)
@@ -214,8 +217,9 @@ def test_no_thoughts_or_whitespace_can_extend_turn_deadlines_and_provider_socket
     async def verify():
         provider = StubProvider()
         limits = replace(DEFAULT, total_seconds=.85)
+        governor = LiveVoiceTurnGovernor(limits)
         async with AsyncExitStack() as stack:
-            client = await fixture(stack, provider, limits=limits)
+            client = await fixture(stack, provider, governor=governor)
             failed = await turn(client, mode)
             last_error = "invalid_model_stream" if error == "invalid_model_stream" else f"live_voice_{error}"
             assert failed[-1]["error"] == last_error
@@ -227,7 +231,18 @@ def test_no_thoughts_or_whitespace_can_extend_turn_deadlines_and_provider_socket
             assert result["outcomes"][outcome] == 1
             assert result["completed_provider_to_cleanup"]["samples"] == 0
             assert result["provider_to_visible_text"]["samples"] == int(accept_visible)
-            assert (await turn(client, "Sonraki"))[0]["delta"] == "Evet."
+            # The first turn still has its original strict test budgets.
+            # Probe reuse of the very same governor, client and provider
+            # after that turn retires, independent of hosted startup jitter.
+            # Replacing the governor would hide a leaked admission slot.
+            governor.limits = replace(DEFAULT, first_text_seconds=2, total_seconds=3)
+            if mode == "Uzadı":
+                provider.recovery_delay_seconds = limits.first_text_seconds + .07
+            recovered = await turn(client, "Sonraki")
+            assert recovered[0] == {"delta": "Evet."}, recovered
+            assert recovered[-1].get("done") is True, recovered
+            assert await asyncio.wait_for(provider.closed.get(), 1) == "Sonraki"
+            await wait_stats(client, lambda s: not s["active"] and s["outcomes"]["complete"] == 1)
             assert provider.request_modes == [(mode, False), ("Sonraki", False)]
 
     asyncio.run(verify())

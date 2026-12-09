@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { positionAstralDisclosure as position, reserveAstralPrivacyClearance as reserve, positionAstralInline as inline } from "../src/components/astralDisclosurePosition.ts";
+import { positionAstralDisclosure as position, reserveAstralPrivacyClearance as reserve, positionAstralInline as inline, positionAstralPrivacySideLane as sideLane } from "../src/components/astralDisclosurePosition.ts";
 
 const geometry = {
   containerTop: 180, aboveAnchor: 306, belowAnchor: 426,
@@ -40,4 +40,24 @@ test("the guide stays within a visually zoomed or panned viewport", () => {
   assert.equal(inline(284, 340, 0, 379), 31);
   assert.equal(inline(284, 179, 120, 195), 128);
   assert.equal(inline(780, 340, 0, 1280), 610);
+});
+
+test("the crest can reclaim a full action row beside, never over, the real microphone stop", () => {
+  const visual = { left:469, right:810, top:0, bottom:72 };
+  const stop = { left:635, right:802, top:8, bottom:52 };
+  const position = sideLane(640, 240, visual, stop);
+  assert.deepEqual(position, { left:477, top:8, width:152, height:56, distance:87 });
+  assert.equal(position.left + position.width, stop.left - 6);
+  assert.equal(sideLane(640, 240, { ...visual, bottom:68 }, stop), null);
+  assert.equal(sideLane(640, 240, { ...visual, left:480 }, stop), null);
+});
+
+test("a panned viewport can use the lane after a left-pinned control without crossing its edge", () => {
+  const visual = { left:200, right:680, top:320, bottom:444 };
+  const stop = { left:208, right:370, top:328, bottom:372 };
+  const position = sideLane(290, 240, visual, stop);
+  assert.equal(position.left,stop.right+6);
+  assert.equal(position.top,328);
+  assert.equal(position.top + position.height, visual.bottom - 8);
+  assert.equal(position.width,240);
 });

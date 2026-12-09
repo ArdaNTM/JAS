@@ -33,6 +33,9 @@ const checks = [
   { id:"durdurma-yaninda-araclar", path:ownScripts+"verify-astral-quiet-capture.mjs", args:["--privacy-lanes-only"],
     expects:/PASS 1280:.*sole Stop/,
     fact:"Yüksek büyütmede araç, tek mikrofon durdurucusunu örtmeden açılır; dar görünümde durdurma korunur." },
+  { id:"durdurma-yaninda-kisayol", path:ownScripts+"verify-astral-quiet-capture.mjs", args:["--crest-privacy-lanes"],
+    expects:/PASS 1280: native crest side lane.*sole Stop/,
+    fact:"Yüksek büyütmede amblem kısayolu klavyeyle erişilir; tek mikrofon durdurma düğmesi her durumda korunur." },
   { id:"bekleyen-istemciden-donus", path:ownTest+"verified-voice-delivery-recovery.mjs",
     expects:/PASS 1280: real Core interim HTTP writer timed out/,
     fact:"Sıkışan istemci eski ara yanıtı duyurmaz; yeni gerçek arayüz hitabı kendi yerel sesini sıraya alır." },
@@ -288,6 +291,13 @@ async function main() {
         expects:new RegExp("PASS "+width+": authorized Piper audio reached Web Audio"),
         fact:"Yetkili yerel ses, sıradaki HUD işlemi ve isteğe bağlı tanılama bitmeden çalma kuyruğuna girdi.",
       }],{AURA_BROWSER_TEST_PIPER_PRIORITY:"1"},{AURA_TEST_VIEWPORT_WIDTH:String(width)});
+    }
+    for(const width of [390,1280]){
+      await runFixture("akustik-uc-"+width,[{
+        id:"dogal-is-parcasi-"+width,path:ownTest+"acoustic-native-endpoint.mjs",
+        expects:new RegExp("PASS "+width+": exact native Worklet"),
+        fact:"Gerçek yazılım sonlandırıcısı 400 ms duraklamayı korudu, 600 ms ayrılmayı gösterdi; yankı yeni model isteği açmadı.",
+      }],{AURA_BROWSER_TEST_NATIVE_ENDPOINT:"1"},{AURA_TEST_VIEWPORT_WIDTH:String(width)});
     }
     await verifyLock("kaynak-bitis");
     console.log("AURA_COCKPIT_SOFTWARE_OK: "+report.denetimler.length+" yalıtılmış yazılım denetimi");

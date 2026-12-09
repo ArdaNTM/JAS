@@ -4,7 +4,8 @@ if (origin.protocol!=="http:"||origin.hostname!=="127.0.0.1") throw Error("Run o
 const { chromium }=await import(process.env.AURA_BROWSER_MODULE||"playwright-core");
 const runtime=process.env.AURA_TEST_CHROMIUM_MODULE?(await import(process.env.AURA_TEST_CHROMIUM_MODULE)).default:null;
 
-const privacyLanes = process.argv.includes("--privacy-lanes-only") || process.argv.includes("--baseline-privacy-lanes");
+const crestPrivacy = process.argv.includes("--crest-privacy-lanes");
+const privacyLanes = crestPrivacy || process.argv.includes("--privacy-lanes-only") || process.argv.includes("--baseline-privacy-lanes");
 const baselinePrivacy = process.argv.includes("--baseline-privacy-lanes");
 const cases = privacyLanes ? [[2048,290,true],[1920,300,true],[1280,270,true],[390,300,true]]
   : [[1280,800,false],[390,760,true],[320,460,true],[568,320,false]].filter(([value])=>!process.argv[2]||value===Number(process.argv[2]));
@@ -88,13 +89,14 @@ for (const [width,height,touch] of cases) {
       assert.deepEqual(await checks(),[1,0]);
       const cdp=await page.context().newCDPSession(page);
       await cdp.send("Emulation.setPageScaleFactor",{pageScaleFactor:3.75});
-      await utility.focus();
-      await utility.evaluate(node=>node.scrollIntoView({block:"start",inline:"center",behavior:"instant"}));
+      const opener=crestPrivacy?crest:utility;
+      await opener.focus();
+      await opener.evaluate(node=>node.scrollIntoView({block:"start",inline:"center",behavior:"instant"}));
       await page.keyboard.press("Enter");
-      const sample=()=>page.evaluate(()=>{
-        const v=visualViewport, box=document.querySelector(".astral-home-utility");
+      const sample=()=>page.evaluate(crestMode=>{
+        const v=visualViewport, box=document.querySelector(crestMode?".crest-links":".astral-home-utility");
         const stop=document.querySelector(".astral-capture-stop");
-        const action=box.querySelector("section button");
+        const action=box.querySelector(crestMode?".crest-shortcut-first button":"section button");
         const x=v.offsetLeft,y=v.offsetTop,r=x+v.width,b=y+v.height;
         const bounds=element=>element?.getBoundingClientRect();
         const hits=element=>{
@@ -108,16 +110,17 @@ for (const [width,height,touch] of cases) {
           viewport:[x,y,r,b], hidden:box.hidden, scale:v.scale, layout:innerWidth, stopCount:document.querySelectorAll(".astral-capture-stop").length,
           noOverlap:a.right<=m.left || a.left>=m.right || a.bottom<=m.top || a.top>=m.bottom,
           complete:a.left>=x-1&&a.right<=r+1&&a.top>=y-1&&a.bottom<=b+1, canChoose:hits(action), canStop:hits(stop)};
-      });
+      },crestPrivacy);
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       if (width===390) {
         const small=await sample();
         assert.equal(small.hidden,true,"no viable column in the narrow visual viewport");
         assert.equal(small.canStop,true,"no-space fallback cannot obscure Stop");
         if (!baselinePrivacy) {
-          const note=page.locator(".astral-utilities").getByRole("status");
-          assert.equal(await note.textContent(),"Ayarları açmak için görünümü küçültüp tekrar dene.");
-          assert.equal(await utility.getAttribute("aria-describedby"),await note.getAttribute("id"));
+          const note=crestPrivacy?page.locator(".crest-appearance-notice"):page.locator(".astral-utilities").getByRole("status");
+          assert.equal((await note.textContent()).trim(), (crestPrivacy?"Kısayolları":"Ayarları")+" açmak için görünümü küçültüp tekrar dene.");
+          assert.ok((await opener.getAttribute("aria-describedby")).split(" ").includes(await note.getAttribute("id")));
+          assert.equal(await opener.getAttribute("aria-expanded"),"false");
         }
         await stop.focus();
         await page.keyboard.press("Enter");
@@ -141,12 +144,13 @@ for (const [width,height,touch] of cases) {
       assert.ok(placed.height>=54&&placed.width>=150,JSON.stringify(placed));
       assert.ok(placed.complete&&placed.noOverlap&&placed.canChoose,JSON.stringify(placed));
       await page.keyboard.press("Tab");
-      const entry=group.getByRole("button",{name:"Sesli sohbet",exact:true});
+      const entry=crestPrivacy?page.locator(".crest-shortcut-first").getByRole("button",{name:"Yazı alanına git",exact:true}):group.getByRole("button",{name:"Sesli sohbet",exact:true});
       assert.equal(await entry.evaluate(el=>document.activeElement===el),true);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       assert.equal((await sample()).canChoose,true);
       await page.keyboard.press("Escape");
-      await group.waitFor({state:"hidden"});
-      assert.equal(await utility.evaluate(el=>document.activeElement===el),true);
+      await (crestPrivacy?page.locator(".crest-links"):group).waitFor({state:"hidden"});
+      assert.equal(await opener.evaluate(el=>document.activeElement===el),true);
       assert.deepEqual(await checks(),[1,0],"opening or closing the compact tools never starts or stops capture");
       await stop.focus();
       await page.keyboard.press("Enter");
@@ -156,7 +160,7 @@ for (const [width,height,touch] of cases) {
       assert.equal(await text.isVisible(),false);
       assert.deepEqual(external,[]);
       assert.deepEqual(errors,[]);
-      console.log(`PASS ${width}: native side lane fits keyboard action beside sole Stop; no extra track or automatic writer`);
+      console.log(`PASS ${width}: native ${crestPrivacy?"crest":"utility"} side lane fits keyboard action beside sole Stop; no extra track or automatic writer`);
       continue;
     }
     const originalCrest=await crest.boundingBox();
