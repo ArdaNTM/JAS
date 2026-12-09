@@ -298,3 +298,53 @@ test("bridge publishes status and text with its own reply identity, and qualifie
     } finally { cleanup(); }
   }
 });
+
+test("bridge retires open inference only for its confirmed first acoustic clip before mute or cancellation", async () => {
+  for (const mode of ["confirmed", "remote cut", "generic error", "mute", "cut", "ordinary", "late"]) {
+    const win = mockWindow();
+    const seen = [], stopped = [], spoken = [];
+    let signal, finish, confirmFailure;
+    const cleanup = mount({
+      AuraApiError: class extends Error {},
+      streamAssistantResponse(_text, _research, delta, requestSignal) {
+        signal = requestSignal;
+        return new Promise((resolve, reject) => {
+          finish = () => resolve({model: "fixture", finish_reason: "stop"});
+          signal.addEventListener("abort", () => reject(signal.reason), {once: true});
+          delta("Evet. ");
+        });
+      },
+    }, {
+      firstStreamSpeech(reply) { return reply ? {text: reply.trim(), consumed: reply.length} : null; },
+    }, {speechChunks() { return []; }}, win, {
+      directive: "Hazır mısın?", requestId: 1, conversationOnly: true, sessionActive: true,
+      replyIdentity: "reply-1", speechSessionId: "session-1", enableSpeech: true,
+      replyProbe: {acceptedAt: 0, sessionId: "session-1", replyId: "reply-1", acousticCapture: mode !== "ordinary"},
+      speakThroughSession(text, dispatch, id, _scheduled, _delivery, _playback, _ack, scope, failure) {
+        spoken.push(text);
+        dispatch();
+        assert.equal(id, "session-1");
+        assert.equal(scope, mode === "ordinary" ? undefined : "reply-1");
+        confirmFailure = failure;
+        if (mode === "generic error") return Promise.reject(Error("transport unavailable"));
+        if (mode === "late") return Promise.resolve(true);
+        return new Promise(() => {});
+      },
+      onStatus: (...row) => seen.push(row),
+      stopSessionSpeech: async id => { stopped.push(id); },
+    }, []);
+    assert.deepEqual(spoken, ["Evet."]);
+    assert.equal(typeof confirmFailure, mode === "ordinary" ? "undefined" : "function");
+    if (mode === "mute") win.dispatchEvent(new Event("aura:voice-mute"));
+    if (mode === "cut") win.dispatchEvent(new Event("aura:voice-barge-in"));
+    if (mode === "late") { finish(); await flush(); }
+    if (mode !== "generic error") confirmFailure?.(mode === "remote cut" ? "interrupted" : "unavailable");
+    await flush();
+    assert.equal(signal.aborted, ["confirmed", "cut", "remote cut"].includes(mode), mode);
+    const expected = mode === "confirmed" ? "error" : ["cut", "remote cut"].includes(mode) ? "interrupted" : "processing";
+    assert.equal(seen.at(-1)[0], expected, mode);
+    if (mode === "confirmed") assert.deepEqual(seen.at(-1), ["error", "İlk yanıt sesi oynatılamadı.", false, "reply-1"]);
+    assert.deepEqual(stopped, [], mode + " must not issue an unscoped session stop");
+    cleanup();
+  }
+});

@@ -66,7 +66,8 @@ try {
     const apply = workshop.getByRole("button",{name:"Görünümü uygula",exact:true});
     const reset = workshop.getByRole("button",{name:"Varsayılanı seç",exact:true});
     const preview = workshop.locator(".crest-preview");
-    const previewArt = preview.locator(".sovereign-emblem");
+    const draftStudy = preview.locator('[data-surface-study="draft"]');
+    const previewArt = draftStudy.locator(".sovereign-emblem");
     const choose = name => workshop.getByRole("radio",{name,exact:true});
     const textPanel = page.locator("#aura-text-panel");
     const act = locator => touch ? locator.tap() : locator.click();
@@ -92,14 +93,14 @@ try {
     assert.equal(await choose("Astral").isChecked(),true);
     assert.equal(await apply.getAttribute("aria-disabled"),"true");
     assert.equal(await reset.getAttribute("aria-disabled"),"true");
-    assert.equal(await preview.getAttribute("data-appearance"),"astral");
+    assert.equal(await draftStudy.getAttribute("data-appearance"),"astral");
     if (touch) await choose("Gece").check();
     else {
       await choose("Astral").focus();
       await page.keyboard.press("ArrowRight");
     }
     assert.equal(await choose("Gece").isChecked(),true);
-    assert.equal(await preview.getAttribute("data-appearance"),"oled");
+    assert.equal(await draftStudy.getAttribute("data-appearance"),"oled");
     assert.equal(await core.getAttribute("data-appearance"),"astral","preview is not apply");
     assert.equal(await rimColor(previewArt),"rgb(164, 140, 100)");
     const sample = preview.getByRole("combobox",{name:"Örnek durum",exact:true});

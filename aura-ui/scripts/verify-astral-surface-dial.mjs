@@ -47,7 +47,7 @@ try {
       await activate(button("Amblem görünümünü değiştir"));
       const workshop = page.getByRole("region", { name:"Amblem görünümü",exact:true });
       await workshop.waitFor();
-      const plate = workshop.locator(".crest-preview-plate");
+      const plate = workshop.locator('[data-surface-study="draft"] .crest-preview-plate');
       const dial = plate.locator("[data-dial-study]");
       const sample = workshop.getByRole("combobox", { name:"Örnek durum",exact:true });
       const geometry = locator => locator.evaluate(svg => Array.from(svg.querySelectorAll("[data-dial-rail]")).map(path =>
