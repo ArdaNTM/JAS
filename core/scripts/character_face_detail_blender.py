@@ -399,10 +399,14 @@ class Details:
                           for t in (math.tau*j/8 for j in range(8))])
         self.mesh("Kulak kıvrımı."+side,loft_shell(rings,centerline[0],centerline[-1]),self.skin,"helix",side)
 
-    def add(self,breadth,eye_center,ear_scale):
+    def add(self,breadth,eye_center,ear_scale,*,ear_craft=False):
         aperture={"oval":.0150,"köşeli":.0147,"ince":.0141}[self.tone]*(1.+.10*self.traits[0])
         for side,sign in (("L",-1),("R",1)):
             self.eyes(side,sign,sign*eye_center,aperture)
             self.eyebrows(side,sign,sign*eye_center,aperture)
-            self.ears(side,sign,.058*breadth,ear_scale)
+            if ear_craft:
+                from character_ear_craft import create
+                create(self,side,sign,.058*breadth,ear_scale)
+            else:
+                self.ears(side,sign,.058*breadth,ear_scale)
         self.lips()

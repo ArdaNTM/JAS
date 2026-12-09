@@ -116,6 +116,30 @@ func bind(actor: Node3D, face: MeshInstance3D) -> bool:
     refresh()
     return true
 
+func focus_mesh(target: MeshInstance3D, close_profile: bool) -> bool:
+    var actor:=get_parent() as Node3D
+    if not is_instance_valid(target) or not is_instance_valid(actor) or not _selected.has(target.get_instance_id()):
+        return false
+    var bounds:=actor.global_transform.affine_inverse() * (target.global_transform * target.get_aabb())
+    if not bounds.has_volume() or not bounds.get_center().is_finite() or not bounds.size.is_finite():
+        return false
+    if target!=_face:
+        # An inspection mode can follow the framing, but the prior artist
+        # material must be restored before it leaves the previous mesh.
+        var observed:=_surface_mode
+        restore_surface()
+        _face=target
+        _baseline_material=target.material_override
+        if not set_surface(observed):
+            set_surface(0)
+    _face_position=bounds.get_center()
+    var extent:=maxf(bounds.size.x,bounds.size.y)
+    _face_scale=clampf(extent,.055,.16) if close_profile else clampf(extent,.13,.32)
+    for lamp in _sources:
+        lamp.omni_range=_face_scale*5.
+    refresh()
+    return true
+
 func configure(profile:int,strength:float,neutral:bool) -> bool:
     if profile<0 or profile>=PROFILES.size() or not is_finite(strength) or _sources.size()!=3:
         return false
