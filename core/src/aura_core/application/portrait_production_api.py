@@ -78,7 +78,7 @@ async def _body(request: Request, *, returning: bool) -> dict:
 
 
 async def _submit(
-    request: Request, response: Response, principal: str, *, returning: bool,
+    request: Request, response: Response, principal: str, *, returning: bool, checking: bool = False,
 ) -> dict:
     if not _local_ingress(request):
         raise HTTPException(403, "Portre üretimi yalnız bu cihazdan kullanılabilir.")
@@ -95,6 +95,21 @@ async def _submit(
         )
         worker = GovernedPortraitProduction(gateway, authenticated_principal=principal,
                                             destination=provider.destination())
+        if checking:
+            try:
+                status = await worker.review_status(
+                    selection, body["onay_kimligi"],
+                    store=getattr(request.app.state, "approval_store", None),
+                    permissions=getattr(request.app.state, "permission_engine", None),
+                )
+            except PortraitRejected:
+                raise
+            except (OSError, KeyError, ValueError, TypeError, RuntimeError):
+                raise HTTPException(503, "Bu yerel inceleme durumu okunamadı.") from None
+            if status is None:
+                raise HTTPException(404, "Bu kesin yerel seçim için inceleme bulunamadı.")
+            response.headers["Cache-Control"] = "no-store"
+            return {"durum": status}
         result = await worker.run(selection, approval_id=body.get("onay_kimligi"))
     except PortraitRejected as error:
         raise HTTPException(422, str(error)) from None
@@ -129,3 +144,11 @@ async def produce_approved_portrait(
     request: Request, response: Response, principal: str = Depends(authenticated_principal),
 ) -> dict:
     return await _submit(request, response, principal, returning=True)
+
+@router.post("/durum")
+async def read_portrait_approval_status(
+    request: Request, response: Response, principal: str = Depends(authenticated_principal),
+) -> dict:
+    # Body carries the existing exact selection to avoid exposing generic
+    # approvals by ID. Checking never invokes a provider nor consumes a grant.
+    return await _submit(request, response, principal, returning=True, checking=True)

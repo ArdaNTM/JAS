@@ -69,6 +69,38 @@ def verify(workspace: Path, output: Path, godot: str, selected: Path|None=None) 
         run(exported,[],"ilk-dal",0,"AURA_STORY_DIAMOND_OK: 0 · p0002-oda-4 -> p0003-oda-7")
         run(exported,["--","branch-two"],"ikinci-dal",0,"AURA_STORY_DIAMOND_OK: 1 · p0002-oda-5 -> p0003-oda-7")
         assert not any(file.suffix==".save" for file in Path(temp).rglob("*") if file.is_file())
+        for choice in (0,1):
+            branch_args=["branch-two"] if choice else []
+            run(exported,["--",*branch_args,"diamond-save-branch"],f"kaydet-dal-{choice}",0,
+                f"AURA_DIAMOND_SAVED_BRANCH: {choice}")
+            files=list(Path(temp).rglob("aura-paket-gecidi-*.save"))
+            assert len(files)==1
+            saved=files[0]
+            filename=saved.name
+            scope=filename.removeprefix("aura-paket-gecidi-").removesuffix(".save")
+            prefix=f"aura-paket-ayrim-v1:{scope}:"
+            assert saved.read_bytes()==f"{prefix}{choice+1}:{choice}\n".encode()
+            run(exported,["--",*branch_args,"diamond-resume-branch"],f"kayit-dal-{choice}",0,
+                f"AURA_DIAMOND_SAVED_JOIN: {choice}")
+            joined=f"{prefix}3:{choice}1\n".encode()
+            assert saved.read_bytes()==joined
+            run(exported,["--",*branch_args,"diamond-resume-join"],f"kayit-birlesim-{choice}",0,
+                f"AURA_DIAMOND_RESUMED_JOIN: {choice}")
+            assert saved.read_bytes()==joined
+            foreign=saved.with_name("aura-paket-gecidi-"+"f"*64+".save")
+            foreign.write_bytes(b"untouched")
+            for tag,data in (
+                ("yanlis-dal",f"{prefix}{choice+1}:{1-choice}\n".encode()),
+                ("eksik-iz",f"{prefix}3:{choice}\n".encode()),
+                ("ek-alan",joined.rstrip()+b":teleport\n"),
+                ("eski",f"aura-paket-karar-v1:{scope}:3:000\n".encode()),
+                ("farkli-kapsam",joined.replace(scope.encode(),b"d"*64)),
+            ):
+                saved.write_bytes(data)
+                run(exported,["--","diamond-invalid"],f"kayit-ret-{choice}-{tag}",0,
+                    "AURA_DIAMOND_CHECKPOINT_REJECTED")
+                assert not saved.exists() and foreign.read_bytes()==b"untouched"
+            foreign.unlink()
         for name,edit in (
             ("ayrım",lambda data:data["yol"]["secimler"].reverse()),
             ("varış",lambda data:data["baglantilar"][3]["varis"]["origin"].__setitem__(0,0.0)),

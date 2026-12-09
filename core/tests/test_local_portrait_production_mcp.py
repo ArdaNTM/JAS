@@ -630,3 +630,66 @@ def test_existing_composed_http_gateway_native_delivery_and_explicit_reviewer(tm
             assert unserved.status_code == 404
 
     asyncio.run(run())
+
+
+def test_http_reads_only_exact_local_request_and_never_uses_a_grant(tmp_path, monkeypatch):
+    import httpx
+
+    output, app, store = _http_system(tmp_path, decision=AuthorizationDecision.REQUIRE_APPROVAL)
+    configured = app.state.local_portrait_production
+
+    async def forbidden(*args):
+        pytest.fail("Checking the exact approval must never start the producer")
+
+    monkeypatch.setattr(configured, "_execute", forbidden)
+
+    async def probe():
+        transport=httpx.ASGITransport(app=app,client=("127.0.0.1",49152))
+        async with httpx.AsyncClient(base_url="http://127.0.0.1:8000",transport=transport,headers=_HEADERS) as client:
+            pristine=_wire()
+            request=await client.post(_API+"/incele",json=pristine)
+            token=request.json()["onay_kimligi"]
+            version=store.get(token).version
+            exact={**pristine,"onay_kimligi":token}
+            state=await client.post(_API+"/durum",json=exact)
+            assert state.status_code==200 and state.json()=={"durum":"bekliyor"}
+            assert state.headers["cache-control"]=="no-store" and store.get(token).version==version
+            assert len(store.list_pending())==1
+            for mismatch in ({**exact,"onay_kimligi":"unknown"}, {**exact,"cikti_adi":"baska"},
+                             {**exact,"karakter":"mert"}):
+                result=await client.post(_API+"/durum",json=mismatch)
+                assert result.status_code in {404,422} and "bekliyor" not in result.text
+            app.state.http_principal_id="different-local"
+            assert (await client.post(_API+"/durum",json=exact)).status_code==404
+            app.state.http_principal_id="local-session"
+            record=store.decide(token,expected_version=version,approver_id="independent-test-check",
+                                decision=ApprovalStatus.APPROVED)
+            assert (await client.post(_API+"/durum",json=exact)).json()=={"durum":"onayli"}
+            assert (await client.post(_API+"/durum",json=exact)).json()=={"durum":"onayli"}
+            assert store.get(token).status is ApprovalStatus.APPROVED and store.get(token).version==record.version
+            assert not list(output.iterdir())
+            assert (await client.post(_API+"/durum",json=exact,headers={"Origin":"http://example.invalid"})).status_code==403
+
+    asyncio.run(probe())
+
+
+def test_exact_status_expiration_is_read_only_without_a_native_job(tmp_path):
+    import httpx
+    from datetime import datetime, timedelta, timezone
+
+    output, app, store = _http_system(tmp_path, decision=AuthorizationDecision.REQUIRE_APPROVAL)
+    store._clock=lambda: datetime.now(timezone.utc)-timedelta(days=31)
+
+    async def probe():
+        transport=httpx.ASGITransport(app=app,client=("127.0.0.1",49152))
+        async with httpx.AsyncClient(base_url="http://127.0.0.1:8000",transport=transport,headers=_HEADERS) as client:
+            selected=_wire()
+            original=await client.post(_API+"/incele",json=selected)
+            assert original.status_code==202
+            token=original.json()["onay_kimligi"]
+            stored=store.get(token)
+            result=await client.post(_API+"/durum",json={**selected,"onay_kimligi":token})
+            assert result.status_code==200 and result.json()=={"durum":"suresi_doldu"}
+            assert store.get(token)==stored and not list(output.iterdir())
+
+    asyncio.run(probe())
