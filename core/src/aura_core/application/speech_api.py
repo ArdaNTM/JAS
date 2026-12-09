@@ -19,7 +19,8 @@ from starlette.requests import ClientDisconnect
 
 from aura_core.application.assistant_stream_capacity import AssistantStreamCapacity
 from aura_core.application.full_duplex_session import (
-    FullDuplexSessionManager, PendingAcousticStart, SpeechSnapshot, ScopedCutCapacity, SpeechPlaybackSuperseded, SpeechRequestAlreadyCut,
+    AcousticSessionClosing, FullDuplexSessionManager, PendingAcousticStart, SpeechSnapshot,
+    ScopedCutCapacity, SpeechPlaybackSuperseded, SpeechRequestAlreadyCut,
 )
 from aura_core.application.installed_voice_model import InstalledVoiceModel
 from aura_core.application.live_voice_warmup import LiveVoiceWarmup
@@ -179,6 +180,12 @@ async def start_session(
         # Activate optional side effects only after the commit gate. Keep
         # response preparation synchronous after that gate.
         return _publish_start(request, manager, snapshot, acoustic=body.acoustic_chat)
+    except AcousticSessionClosing as exc:
+        # A retry cannot use this as consent; it says only that this start
+        # committed nothing and authorized native cleanup is still in flight.
+        # Keep the older error body accepted by existing local clients.
+        raise HTTPException(status_code=409, detail="Başka bir yerel ses oturumu açık veya kapanıyor.",
+                            headers={"X-AURA-Acoustic-Session": "closing"}) from exc
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     finally:

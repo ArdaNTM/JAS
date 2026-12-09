@@ -61,6 +61,9 @@ const checks = [
     fact:"İsteğe bağlı ses tanılaması yalnız açık seçimde yüklenir; mikrofon kullanılmaz." },
   { id:"yazi-mandali-paleti", path:ownScripts+"verify-astral-writer-palette.mjs", expects:/PASS 390:/,
     fact:"Gizli yazı geçidi sistem karşıtlık renklerinde odak ve görünür işaretini koruyor." },
+  { id:"kisa-pencerede-yazi-mandali", path:ownScripts+"verify-astral-quiet-short-window.mjs",
+    expects:/PASS 568×320: separate first-view crest and writing latch/,
+    fact:"Kısa pencerede yazı oku ilk görünümde; kapatınca odak ve gönderilmemiş bağlantı korunur." },
   { id:"yazi-mandali-odagi", path:ownScripts+"verify-astral-writer-latch-focus.mjs",
     expects:/PASS 390:.*2\.35× keyboard keeps visible focus/,
     fact:"Yazıyı alt okla kapatınca odak aynı düğmede ve taslak yerinde kalır." },
@@ -298,6 +301,16 @@ async function main() {
         expects:new RegExp("PASS "+width+": exact native Worklet"),
         fact:"Gerçek yazılım sonlandırıcısı 400 ms duraklamayı korudu, 600 ms ayrılmayı gösterdi; yankı yeni model isteği açmadı.",
       }],{AURA_BROWSER_TEST_NATIVE_ENDPOINT:"1"},{AURA_TEST_VIEWPORT_WIDTH:String(width)});
+    }
+    for(const width of [390,1280]){
+      await runFixture("akustik-yeniden-acis-"+width,[{
+        id:"turkce-oturum-yeniden-acis-"+width,path:ownTest+"acoustic-active-restart.mjs",
+        expects:new RegExp("PASS "+width+": exact active retirement resumes the explicit restart"),
+        fact:"Önceki oturum kapanırken doğrulanmış yeni seçim bir kez sürer; iptal ve bağlantı kaybı mikrofonu açmaz.",
+      // Like the independent restart runner, own a stable catalog in this
+      // fixture. The separate main fixture still tests refusal after drift.
+      }],{AURA_BROWSER_TEST_ACTIVE_RESTART:"1",AURA_BROWSER_TEST_STABLE_CATALOG:"1"},
+        {AURA_TEST_VIEWPORT_WIDTH:String(width)});
     }
     await verifyLock("kaynak-bitis");
     console.log("AURA_COCKPIT_SOFTWARE_OK: "+report.denetimler.length+" yalıtılmış yazılım denetimi");

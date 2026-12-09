@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T21:16:25.216291+00:00",
-  "git_commit": "f0dcbf65d2cbe9665f547d9493fc652f62c76e4b",
+  "generated_at": "2026-12-09T21:54:29.588762+00:00",
+  "git_commit": "5ced9b8ad7882c0956195f71ab43b14ff859e2a2",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:9720de7f6535576413a87797d0e6e187f6b78da7c0e4b78e3b8e832441c24163",
-  "file_count": 1208,
+  "release_digest": "sha256:21f4f4e8e5afb57cbb51639628778d1847b4a64f654c3293e8f0c3696393c2ae",
+  "file_count": 1217,
   "files": [
     {
       "path": ".gitattributes",
@@ -113,8 +113,12 @@
       "sha256": "bceb6adc5c79da879125a7ea80aca29b5fa0bd4cc7fd50cdf114eea55ccc6a13"
     },
     {
+      "path": "aura-ui/scripts/verify-astral-quiet-short-window.mjs",
+      "sha256": "7d36c54c62af8a1ddf8000a7ee1672df4dcd57288ef849d23488fbede89af5aa"
+    },
+    {
       "path": "aura-ui/scripts/verify-live-voice-core.mjs",
-      "sha256": "e8e947f4afdd3ce9a389bcb6fb160d894ffc07fcc1c3373b1218d1cb0750f43b"
+      "sha256": "3e1292db84709d65f4635c06cf8bcc76001549d937a318a1630c88a58eb8f2c6"
     },
     {
       "path": "aura-ui/scripts/verify-story-diamond-correction.mjs",
@@ -129,12 +133,16 @@
       "sha256": "4fffc4c6092c422c7cb96b57a81e81b64096c34719d4cf850b6d27e08a1361a6"
     },
     {
+      "path": "aura-ui/scripts/verify-story-portrait-roster-project.mjs",
+      "sha256": "94676d6f0ee80c3ba9b0b91289e53b0ff757b96d35fbdf11b0f12272629a0ffd"
+    },
+    {
       "path": "aura-ui/scripts/verify-story-portrait-roster.mjs",
       "sha256": "1131ec0dc37996c3b51a3ef1a8376e29bc443f19d2819a29fa8bc1bbc6fc0c56"
     },
     {
       "path": "aura-ui/scripts/verify-story-project-packages.mjs",
-      "sha256": "ee3e207caf7559c28f2d2f39c4e30417a6b03607a069adb3e5b90ec58bde74e3"
+      "sha256": "63c99fe3a27f260f9de001c2065f55739007bcc747077585db8bd1f9d168e108"
     },
     {
       "path": "aura-ui/scripts/verify-story-role-proposal.mjs",
@@ -142,7 +150,7 @@
     },
     {
       "path": "aura-ui/scripts/verify-turkish-cockpit-candidate.mjs",
-      "sha256": "41173d4bfa1ec6b995d512335acae585ae698950f0bc2bd0d3f3a098db33fe4b"
+      "sha256": "7c1d005f1884797738691a8538a41416e2866d52dd806bda17a5e06f49bc87f1"
     },
     {
       "path": "aura-ui/src/api/client.ts",
@@ -274,7 +282,7 @@
     },
     {
       "path": "aura-ui/src/components/astral-home-shell.css",
-      "sha256": "f9bfcd78ae463a4c92e374681313b27bcd1e75b8d3fdd640c64cd55902d56eed"
+      "sha256": "1601d10c9beab4e5607094ece5e7dcd7d891933e31ba3c3cc62e82a040fc79b1"
     },
     {
       "path": "aura-ui/src/components/astral-stage-inlay.css",
@@ -1010,11 +1018,15 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryPortraitRoster.tsx",
-      "sha256": "bf4e839ee6cad50ed63b601bd6072d36aef4f0b67b625b32408dbccfb81881c6"
+      "sha256": "a3c0b832d1596a7f97937dce8875150fc93e89d9e933d6bf3940c504142e90cd"
     },
     {
       "path": "aura-ui/src/components/LocalStoryPortraitRosterAuthoring.tsx",
       "sha256": "7cceaa267c4173b70cf5dccb76b386d64e65861a462b1c94af2d7f39da766eea"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryPortraitRosterProject.tsx",
+      "sha256": "54b3b1641876b89419a2894931e8242b032a53ebd56c7d638d98085bcc4eef83"
     },
     {
       "path": "aura-ui/src/components/localStoryPortraitSheetReview.css",
@@ -1038,7 +1050,7 @@
     },
     {
       "path": "aura-ui/src/components/LocalStoryProjectPassage.tsx",
-      "sha256": "5af01b09f66e1ca11ba487a8810fd96f940b90f3854340442beebeee319e67fd"
+      "sha256": "a2075d2b2ce42bd325312cbe9a87d5637c0158177d9f3494b24e888cdbba2301"
     },
     {
       "path": "aura-ui/src/components/LocalStoryProjectReview.tsx",
@@ -1079,6 +1091,10 @@
     {
       "path": "aura-ui/src/components/LocalStoryStaging.tsx",
       "sha256": "e24677e6339bff84bfa1bcffeed7cdd0be98d10b5100237bada0a4e62109edad"
+    },
+    {
+      "path": "aura-ui/src/components/LocalStoryStationTrim.tsx",
+      "sha256": "e54a20a20c5240139b11a944bde31892433c806c5c5dbe7e71ad9c5bd73e376d"
     },
     {
       "path": "aura-ui/src/components/localStoryWallRack.css",
@@ -1825,6 +1841,10 @@
       "sha256": "4402f24414610c6724c8d44f3b0710cf763a085de4f7fb1575cff4b30bc144a6"
     },
     {
+      "path": "aura-ui/src/spatial/storyPortraitRosterProject.ts",
+      "sha256": "ac7699891dcc4032b669c96091c4e9cf7d35b0774501c081004da07b8c89ecd1"
+    },
+    {
       "path": "aura-ui/src/spatial/storyPortraitSilhouette.ts",
       "sha256": "d62d0ac345df09f2efee4f6f6bbaa9775d871a75328c3374e41a95fe0aa0d9ed"
     },
@@ -1913,6 +1933,10 @@
       "sha256": "ea5e1bb3971cfc7a27674de29a9ca331a530fe0352edb5729ba9d78f36626781"
     },
     {
+      "path": "aura-ui/src/spatial/storyStationTrim.ts",
+      "sha256": "f5a59ea84023b5c61cb8573f8f5a5ef6a288e7b1adb6a12be8332c31c8eb2ead"
+    },
+    {
       "path": "aura-ui/src/spatial/storyWallRackDraft.ts",
       "sha256": "450b210e4cbb591d60af87a71f03a961085d29641540e900320ac78a746c55f7"
     },
@@ -1946,7 +1970,7 @@
     },
     {
       "path": "aura-ui/src/voice/acousticTimingReceipt.ts",
-      "sha256": "94037db74973093bf46e023e9be36de65e70e1b8aeb7295deea37891e9e3039c"
+      "sha256": "85a8f7443704d1d60e9e2ffe3ba4f48c03111d6f4e90ee88f7c237103fab948b"
     },
     {
       "path": "aura-ui/src/voice/audioSpectrum.ts",
@@ -1994,7 +2018,7 @@
     },
     {
       "path": "aura-ui/src/voice/localAcousticComparison.ts",
-      "sha256": "b24ec49fc5f8ce0747e457f5684ecd985e7d830db3a3953a9227b62221a43b03"
+      "sha256": "c7892c4c2b79ff598d6e87bca0fbf4a1414457dd9b67728ca93e919444aa9d1a"
     },
     {
       "path": "aura-ui/src/voice/localAcousticRepeats.ts",
@@ -2114,7 +2138,7 @@
     },
     {
       "path": "aura-ui/src/voice/useFullDuplexAura.ts",
-      "sha256": "41b1adda7e2d34557e4dd5333b9681cf9e6dbf8a65e1cf754ef170e8835ceee7"
+      "sha256": "a79106a24449ee105e0e28fb59753108644f8df8ee7c9a3d8da0bfb7bdf334ad"
     },
     {
       "path": "aura-ui/src/voice/useSpeechReplay.ts",
@@ -2145,6 +2169,10 @@
       "sha256": "35a7ca20c6c3c10553e1ec6cbc4e9e2265d552666cc70fa9219184d55198c71b"
     },
     {
+      "path": "aura-ui/tests/browser/acoustic-active-restart.mjs",
+      "sha256": "f2fc938971f13ba965387522aa85a6dcb605931b6da6683303b7b34a45f3b518"
+    },
+    {
       "path": "aura-ui/tests/browser/acoustic-capture-fixture.mjs",
       "sha256": "a207f4e93fb263e0f1016e7ccd34ebe190413cee97645865a92747ee4e94c73f"
     },
@@ -2154,11 +2182,11 @@
     },
     {
       "path": "aura-ui/tests/browser/fixtures/live_voice_core.py",
-      "sha256": "5e19a084a6d0c38a668050d597fa15997ba413f8e192babfcfd338d11e33a448"
+      "sha256": "69b58c2c18e79a01cc2f15e42397d8fda522ba61cd6f201198caf1f511e6531b"
     },
     {
       "path": "aura-ui/tests/browser/fixtures/portrait_roster_core.py",
-      "sha256": "62c7c9b74dc6a0c6b3130fa5bacfaee1cd32f9c39c07c9467eb8a3ca2cb6548d"
+      "sha256": "45520b0d1b372cddac2b7d4efe84ad0cc3759ed901edf4b44900b6cb213fcd0f"
     },
     {
       "path": "aura-ui/tests/browser/verified-piper-foreground-cockpit.mjs",
@@ -2246,7 +2274,7 @@
     },
     {
       "path": "core/scripts/build_story_game_assets_blender.py",
-      "sha256": "2113f72b64c42b47996742822d60f42c5d91a30b142865aba0b178e9c5cbcdf8"
+      "sha256": "25ba8855cd240d8bd0ce62ca4b957e20c21eb7642c418841466dde109ef06821"
     },
     {
       "path": "core/scripts/character_blink_craft.py",
@@ -2350,7 +2378,7 @@
     },
     {
       "path": "core/scripts/compare_local_acoustic_receipts.py",
-      "sha256": "0bad08b5686084e06b7f3a43ea20992047b8ca6f722537297cfa35d60234df4d"
+      "sha256": "a23bbc1e0e019b957d5dca1a031cb0c2e2cb5675357636ec9186d85ae2b47455"
     },
     {
       "path": "core/scripts/create_deformable_character_blender.py",
@@ -2366,7 +2394,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "6beeb67b7a038252c8136ab7a3a583d150444dd3c37ad491c773c2d394d080e3"
+      "sha256": "c1b9655d087e354691df8d35dddc9cc5162d4fc4ad5ed61b487819ff4b11e203"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2502,7 +2530,7 @@
     },
     {
       "path": "core/scripts/story_godot/build_scenes.gd",
-      "sha256": "651086d3feb971444e54a3819c3528fdc8e466db7beff11cbc930f38b6025be4"
+      "sha256": "b3fda640b049302371679bbb6e2f21e2714cee1b90df8aea6626a062a09b9f1a"
     },
     {
       "path": "core/scripts/story_godot/ear_pigment.gd",
@@ -2570,7 +2598,7 @@
     },
     {
       "path": "core/scripts/story_godot_export.py",
-      "sha256": "29940adc0e71c324face5ee64a167fbcef78d8b68f31427d8ce1a7b2ae126282"
+      "sha256": "7e22f771c249b50f5e88bb836c9437ba499411b14ef87cd6c2aaf458a7f8757d"
     },
     {
       "path": "core/scripts/story_hair_attachment_receipt.py",
@@ -2634,7 +2662,7 @@
     },
     {
       "path": "core/scripts/story_narrative_review.py",
-      "sha256": "6ba272cf718f9ad5f5ae7c9f4fcc49ee1f640b45234fb9ab5cf7375028455095"
+      "sha256": "5ba3ec4bb1e0fd272b466636907d7f31c6327e9184eda7d5ca15515327a60c86"
     },
     {
       "path": "core/scripts/story_observation_installation.py",
@@ -2865,6 +2893,14 @@
       "sha256": "839f8b3a890394060e64568a7ad063941cdd344c48164eab4a9774299f65bcb2"
     },
     {
+      "path": "core/scripts/story_station_trim_blender.py",
+      "sha256": "882c449a12e4e6e8d73f2a7cc3a6015371e76a0a787cdd63798f6740ecf13913"
+    },
+    {
+      "path": "core/scripts/story_station_trim_plan.py",
+      "sha256": "3fa95340f6dfee560db8b5721e0acf90bf06a1a13d482d86aa631d78cb2fe382"
+    },
+    {
       "path": "core/scripts/story_wall_rack_blender.py",
       "sha256": "809571f9da67224d70dfb993610a18e4dde930c9a84508b7dacf46298bd1c92f"
     },
@@ -3062,7 +3098,7 @@
     },
     {
       "path": "core/src/aura_core/application/full_duplex_session.py",
-      "sha256": "8afb548ec05fd93020b7c9fdabb6110d60539d591603cffc6bd2566075ae45fe"
+      "sha256": "10d7402319c32267686e9a3c945a6b669d55f72b9673f6a796ba526832dfb3e3"
     },
     {
       "path": "core/src/aura_core/application/goal_planning.py",
@@ -3310,7 +3346,7 @@
     },
     {
       "path": "core/src/aura_core/application/speech_api.py",
-      "sha256": "977f3c386f7c2cb31c8c0a620c04869c8996432d7f62f8699c65efb6e12f8351"
+      "sha256": "f7b24979ba133cd53aa5c6298e82fc31a39dc7bf7aebfdb5426273fa31517947"
     },
     {
       "path": "core/src/aura_core/application/stage_c_api.py",

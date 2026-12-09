@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { acousticTimingReceipt } from "../src/voice/acousticTimingReceipt.ts";
-import { ESTIMATE, readLocalAcousticSample } from "../src/voice/localAcousticComparison.ts";
+import { ESTIMATE, TEXT_TO_REQUEST, RECOGNIZED_TO_ACCEPT, readLocalAcousticSample } from "../src/voice/localAcousticComparison.ts";
 import {
   ACOUSTIC_UPPER_TAIL_MIN, LocalRepeatError, localRepeatGroup, localRepeatSideBySide, roundRepeatMicros,
   localAcousticRepeatReport,
@@ -40,6 +40,8 @@ test("two through twenty independently selected software observations use median
   assert.deepEqual(out.stages.get(ESTIMATE), { count: 4, median: 802_000, low: 799_000, high: 809_000 });
   assert.deepEqual(out.stages.get(ACK), { count: 4, median: 113_000, low: 110_000, high: 120_000 });
   assert.deepEqual(out.stages.get(SIGNAL), { count: 4, median: 100_227, low: 100_227, high: 100_227 });
+  assert.deepEqual(out.stages.get(TEXT_TO_REQUEST), { count: 4, median: 25_000, low: 25_000, high: 25_000 });
+  assert.deepEqual(out.stages.get(RECOGNIZED_TO_ACCEPT), { count: 4, median: 27_000, low: 24_000, high: 34_000 });
   reject([], "count");
   reject(fixtures(1), "count");
   reject(fixtures(...Array.from({ length: 21 }, (_, i) => i)), "count");

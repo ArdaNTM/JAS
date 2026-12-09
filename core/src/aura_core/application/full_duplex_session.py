@@ -458,6 +458,10 @@ class SpeechPlaybackSuperseded(RuntimeError):
     """Another accepted turn took ownership before this turn reached TTS."""
 
 
+class AcousticSessionClosing(RuntimeError):
+    """No session committed: the prior native decoder still owns retirement."""
+
+
 @dataclass(slots=True)
 class PendingAcousticStart:
     session_id: str
@@ -532,7 +536,9 @@ class FullDuplexSessionManager:
             raise ValueError("Ses oturumu için geçerli bir kimlik gerekir.")
         # Avoid an upstream catalog request when no fresh session can be
         # admitted. The commit still checks ownership under its lock.
-        if self._closing or self._state != "idle":
+        if self._closing:
+            raise AcousticSessionClosing()
+        if self._state != "idle":
             raise RuntimeError("Başka bir yerel ses oturumu açık veya kapanıyor.")
         if (session_id in pending or len(pending) >= 2
                 or any(not item.retired for item in pending.values())):
@@ -641,6 +647,8 @@ class FullDuplexSessionManager:
         async with self._lock:
             if acoustic_attempt is not None:
                 self._require_current_acoustic_start(session_id, acoustic_attempt)
+            if self._closing and acoustic_attempt is not None:
+                raise AcousticSessionClosing()
             if self._closing or (self._state != "idle" and (fresh_only or self._session_id != session_id)):
                 raise RuntimeError("A speech session is already active")
             prepare = getattr(self._recognizer, "prepare", None)

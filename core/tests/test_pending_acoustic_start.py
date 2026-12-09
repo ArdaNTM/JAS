@@ -571,6 +571,20 @@ def test_busy_live_slot_rejects_redundant_catalog_work_before_admission(monkeypa
                     assert denied.status_code == 409
                     assert len(calls) == before, "no repeated real GET may run"
                     assert denied.json()["detail"] == "Başka bir yerel ses oturumu açık veya kapanıyor."
+                    assert denied.headers.get("x-aura-acoustic-session") == ("closing" if existing == "closing" else None)
+                if existing == "closing":
+                    candidate = {"session_id": "unclaimed", "confirmed": True, "acoustic_chat": True}
+                    missing_auth = await client.post(URL, json=candidate)
+                    unconfirmed = await client.post(URL, headers=HEADERS, json={**candidate, "confirmed": False})
+                    legacy = await client.post(URL, headers=HEADERS, json={**candidate, "acoustic_chat": False})
+                    off_device = httpx.ASGITransport(app=app, client=("198.51.100.10", 49000))
+                    async with httpx.AsyncClient(base_url="http://127.0.0.1", transport=off_device) as other:
+                        remote = await other.post(URL, headers=HEADERS, json=candidate)
+                    assert [row.status_code for row in (missing_auth, unconfirmed, legacy, remote)] == [401, 409, 409, 403]
+                    assert all("x-aura-acoustic-session" not in response.headers for response in (
+                        missing_auth, unconfirmed, legacy, remote,
+                    ))
+                    assert len(calls) == before
                 assert not manager._pending_acoustic_starts
                 assert manager.snapshot().session_id == "already-live"
                 if existing != "closing":

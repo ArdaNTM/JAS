@@ -36,6 +36,8 @@ test("incomplete, limited, unmatched, non-finite and out-of-scope evidence canno
   for (const rejected of [
     null, { ...sample, textLimited: true }, { ...sample, completedTextMs: null },
     { ...sample, firstSpeechResponseMs: 1 }, { ...sample, firstTextMs: Infinity },
+    // The audio-only subtotal fits but the whole exact clock chain does not.
+    { ...sample, firstSpeechDispatchMs: 70 },
     { ...sample, acoustic: { ...acoustic, qualifiedFirstPlayback: undefined } },
     { ...sample, acoustic: { ...acoustic, finalFrameQueueMs: undefined } },
     { ...sample, acoustic: { ...acoustic, estimatedTailToScheduleMs: 33 } },

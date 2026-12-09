@@ -35,7 +35,8 @@ export function acousticTimingReceipt(reply: ConversationReplyTiming | null) {
     || (plannedLead !== undefined && (!finiteMs(plannedLead) || plannedLead <= 0 || plannedLead > 16))
     || !close(capture.quietTailMs + (worklet ?? 0) + capture.finalFrameToTranscriptMs
       + capture.transcriptToBrowserScheduleMs, capture.estimatedTailToScheduleMs)
-    || first.requestToEventMs + first.eventToScheduleMs > capture.transcriptToBrowserScheduleMs + .001) return null;
+    || reply.firstSpeechDispatchMs + first.requestToEventMs + first.eventToScheduleMs
+      > capture.transcriptToBrowserScheduleMs + .001) return null;
 
   return {
     bicim: FORMAT,

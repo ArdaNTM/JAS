@@ -34,6 +34,8 @@ LEAD_IN = "ilk_dosyada_belirgin_sinyalin_konumu"
 SKIPPED_ZERO = "ilk_dosyada_atlanan_kesin_sessizlik"
 AUDIO_CLOCK = "ses_saatinde_planlanan_baslangica_kalan"
 ACK = "ilk_istekten_sunucu_dogrulamasina"
+TEXT_TO_REQUEST = "ilk_metinden_seslendirme_istegine"
+RECOGNIZED_TO_ACCEPT = "taninan_metinden_istem_kabulune"
 REQUIRED = (TAIL, TRANSCRIPT, FIRST_TEXT, REQUEST, EVENT, SCHEDULER, ELAPSED, ESTIMATE)
 OPTIONAL = (WORKLET, QUEUE, PCM, LEAD_IN, AUDIO_CLOCK, SKIPPED_ZERO)
 HEAD = {"bicim","birim","kapsam","cihaz_olcumu","son_sesli_blok_tahmini_aktarimi_iceriyor","asamalar","ayri_olcum"}
@@ -44,7 +46,9 @@ LABELS = {
     TRANSCRIPT:"Son paketten tanınan metne",
     QUEUE:"Son paketin sıra beklemesi",
     PCM:"Son PCM isteğinden tanınan metne",
+    RECOGNIZED_TO_ACCEPT:"Tanınan metinden istem kabulüne (hesaplanan)",
     FIRST_TEXT:"İstem kabulünden ilk yanıt metnine",
+    TEXT_TO_REQUEST:"İlk metinden seslendirme isteğine (hesaplanan)",
     REQUEST:"İstem kabulünden ilk seslendirme isteğine",
     EVENT:"İlk istekten ilk ses paketine",
     SCHEDULER:"İlk ses paketinden tarayıcının oynatma kabulüne",
@@ -54,7 +58,8 @@ LABELS = {
     AUDIO_CLOCK:"Ses saatinde planlanan başlangıca kalan",
     SKIPPED_ZERO:"İlk dosyanın başında yazılımla atlanan kesin dijital sessizlik",
 }
-ORDER = (TAIL,WORKLET,TRANSCRIPT,QUEUE,PCM,FIRST_TEXT,REQUEST,EVENT,SCHEDULER,ELAPSED,ESTIMATE,LEAD_IN,AUDIO_CLOCK,SKIPPED_ZERO)
+ORDER = (TAIL,WORKLET,TRANSCRIPT,QUEUE,PCM,RECOGNIZED_TO_ACCEPT,FIRST_TEXT,TEXT_TO_REQUEST,REQUEST,
+         EVENT,SCHEDULER,ELAPSED,ESTIMATE,LEAD_IN,AUDIO_CLOCK,SKIPPED_ZERO)
 
 
 def fail_constant(_value):
@@ -94,6 +99,8 @@ def receipt(raw: bytes) -> dict:
         raise ValueError("Ölçüm aşamaları eksik veya makbuzda bilinmeyen alan var.")
     steps={name:numeric(time) for name,time in steps.items()}
     ack=numeric(separate[ACK])
+    # Partition only commensurate clocks; do not subtract the overlapping ACK.
+    unassigned=steps[ELAPSED]-steps[REQUEST]-steps[EVENT]-steps[SCHEDULER]
     if (steps[TAIL] not in (500,700)
         or value["son_sesli_blok_tahmini_aktarimi_iceriyor"]!=(WORKLET in steps)
         or steps.get(WORKLET,0)>5000
@@ -103,9 +110,11 @@ def receipt(raw: bytes) -> dict:
         or (SKIPPED_ZERO in steps and (not 50<=steps[SKIPPED_ZERO]<=1_000 or LEAD_IN not in steps
             or steps[LEAD_IN]-steps[SKIPPED_ZERO]<39))
         or steps[FIRST_TEXT]>steps[REQUEST]
-        or steps[EVENT]+steps[SCHEDULER]-steps[ELAPSED]>ROUNDING
+        or unassigned < -ROUNDING
         or abs(steps[TAIL]+steps.get(WORKLET,0)+steps[TRANSCRIPT]+steps[ELAPSED]-steps[ESTIMATE])>ROUNDING):
         raise ValueError("Aşamalar aynı akustik yanıtın toplamı veya sırasıyla uyuşmuyor.")
+    steps[RECOGNIZED_TO_ACCEPT]=max(Decimal(0),unassigned)
+    steps[TEXT_TO_REQUEST]=steps[REQUEST]-steps[FIRST_TEXT]
     return {"asamalar":steps,"ayri_olcum":{ACK:ack}}
 
 

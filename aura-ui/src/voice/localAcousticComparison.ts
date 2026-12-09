@@ -18,16 +18,19 @@ const SIGNAL = "ilk_dosyada_belirgin_sinyalin_konumu";
 const SKIP = "ilk_dosyada_atlanan_kesin_sessizlik";
 const LEAD = "ses_saatinde_planlanan_baslangica_kalan";
 const ACK = "ilk_istekten_sunucu_dogrulamasina";
+export const TEXT_TO_REQUEST = "ilk_metinden_seslendirme_istegine";
+export const RECOGNIZED_TO_ACCEPT = "taninan_metinden_istem_kabulune";
 const required = [QUIET, RECOGNITION, TEXT, REQUEST, EVENT, SCHEDULE, ELAPSED, ESTIMATE] as const;
 const optional = [WORKLET, QUEUE, PCM, SIGNAL, SKIP, LEAD] as const;
 type RequiredStage = (typeof required)[number];
 type OptionalStage = (typeof optional)[number];
-type Stage = RequiredStage | OptionalStage | typeof ACK;
+type DerivedStage = typeof TEXT_TO_REQUEST | typeof RECOGNIZED_TO_ACCEPT;
+type Stage = RequiredStage | OptionalStage | DerivedStage | typeof ACK;
 
 // Store only validated integer microseconds. Export rounding tolerates 3 μs of
 // disagreement when individually rounded components are added back together.
 export type LocalAcousticSample = Readonly<{
-  stages: Readonly<Record<RequiredStage | typeof ACK, number> & Partial<Record<OptionalStage, number>>>;
+  stages: Readonly<Record<RequiredStage | DerivedStage | typeof ACK, number> & Partial<Record<OptionalStage, number>>>;
   transferIncluded: boolean;
 }>;
 export const sections = [
@@ -41,7 +44,9 @@ export const sections = [
   { title: "Aşamaların içindeki beklemeler", rows: [
     [QUEUE, "Son paketin sıra beklemesi"],
     [PCM, "Son PCM isteğinden tanınan metne"],
+    [RECOGNIZED_TO_ACCEPT, "Tanınan metinden istem kabulüne (hesaplanan)"],
     [TEXT, "İstem kabulünden ilk yanıt metnine"],
+    [TEXT_TO_REQUEST, "İlk metinden seslendirme isteğine (hesaplanan)"],
     [REQUEST, "İstem kabulünden ilk seslendirme isteğine"],
     [EVENT, "İlk seslendirme isteğinden ses paketine"],
     [SCHEDULE, "İlk ses paketinden oynatma kabulüne"],
@@ -113,6 +118,9 @@ export function readLocalAcousticSample(raw: Uint8Array): LocalAcousticSample {
   for (const key of optional) if (Object.hasOwn(asamalar, key)) extra[key] = microseconds(asamalar[key]);
   const all = { ...mandatory, ...extra };
   const transferIncluded = all[WORKLET] !== undefined;
+  // Same browser clock: recognition -> acceptance -> voice request ->
+  // correlated audio event -> scheduling. ACK is independent of this chain.
+  const unassigned = all[ELAPSED] - all[REQUEST] - all[EVENT] - all[SCHEDULE];
   if ((all[QUIET] !== 500_000 && all[QUIET] !== 700_000)
     || transferIncluded !== value.son_sesli_blok_tahmini_aktarimi_iceriyor
     || (all[WORKLET] ?? 0) > 5_000_000
@@ -123,11 +131,17 @@ export function readLocalAcousticSample(raw: Uint8Array): LocalAcousticSample {
     || (all[LEAD] !== undefined && (all[LEAD] <= 0 || all[LEAD] > 16_000))
     || (all[SKIP] !== undefined && (all[SKIP] < 50_000 || all[SKIP] > 1_000_000
       || all[SIGNAL] === undefined || all[SIGNAL] - all[SKIP] < 39_000))
-    || all[TEXT] > all[REQUEST] || all[EVENT] + all[SCHEDULE] - all[ELAPSED] > 3
+    || all[TEXT] > all[REQUEST] || unassigned < -3
     || Math.abs(all[QUIET] + (all[WORKLET] ?? 0) + all[RECOGNITION] + all[ELAPSED] - all[ESTIMATE]) > 3) {
     throw new LocalAcousticFileError("stages");
   }
-  return { stages: all, transferIncluded };
+  return {
+    stages: { ...all,
+      [RECOGNIZED_TO_ACCEPT]: Math.max(0, unassigned),
+      [TEXT_TO_REQUEST]: all[REQUEST] - all[TEXT],
+    },
+    transferIncluded,
+  };
 }
 
 export function compareLocalAcousticSamples(before: LocalAcousticSample | null, after: LocalAcousticSample | null) {

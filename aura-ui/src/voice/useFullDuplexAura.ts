@@ -43,6 +43,7 @@ export type AcousticStopReason = "audio-link" | "input-path" | "output-disabled"
 
 const MAX_QUEUED_REPLY_AUDIO_PARTS = 12;
 class LocalVoiceStartError extends Error {}
+class LocalAcousticSessionClosing extends LocalVoiceStartError {}
 
 async function retireCoreVoiceSession(id: string, exactLocal = false): Promise<boolean> {
   const close = new AbortController();
@@ -66,17 +67,21 @@ async function retireCoreVoiceSession(id: string, exactLocal = false): Promise<b
 const VOICE_EVENTS_UNAVAILABLE = "Ses için yerel olay akışına bağlanılamadı. AURA Çekirdeğinin açık ve aynı sürümde olduğunu kontrol et.";
 const VOICE_EVENTS_INTERRUPTED = "Ses bağlantısı kesildi. Bekleyen sesler iptal edildi; mikrofon oturumu açık.";
 
-async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
-  const localPcm = path === "/api/speech/sessions/pcm" || path === "/api/speech/sessions/pcm-batch";
+async function postJson<T>(path: string, body: unknown, signal?: AbortSignal, exactLocal = false): Promise<T> {
+  const localOnly = exactLocal || path === "/api/speech/sessions/pcm" || path === "/api/speech/sessions/pcm-batch";
   const response = await fetch(`${API_BASE}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin",
-    ...(localPcm ? { mode: "same-origin", redirect: "error" } as const : {}),
+    ...(localOnly ? { mode: "same-origin", redirect: "error" } as const : {}),
     body: JSON.stringify(body),
     signal,
   });
   if (!response.ok) {
+    if (exactLocal && path === "/api/speech/sessions" && response.status === 409
+        && response.headers.get("x-aura-acoustic-session") === "closing") {
+      throw new LocalAcousticSessionClosing("Önceki yerel ses oturumu henüz kapanmadı; mikrofon açılmadı.");
+    }
     let detail = `HTTP ${response.status}`;
     try {
       const payload = await response.json() as { detail?: unknown } | null;
@@ -119,6 +124,7 @@ export function useFullDuplexAura(
   const [starting, setStarting] = useState(false);
   const startingRef = useRef<{ release: () => void; cancelProvisional: () => void } | null>(null);
   const openingRetirement = useRef<Promise<boolean> | null>(null);
+  const activeAcousticRetirement = useRef<Promise<boolean> | null>(null);
   const conversationRef = useRef(false);
   const conversationQuietUntil = useRef(0);
   const playbackEpoch = useRef(0);
@@ -734,12 +740,27 @@ export function useFullDuplexAura(
       }
       const id = crypto.randomUUID();
       createdSessionId = id;
-      const acknowledged = await postJson<{
+      const stoppedBeforeThisStart = acousticConversation ? activeAcousticRetirement.current : null;
+      const requestStart = () => postJson<{
         session_id?: string; state?: string; acoustic_chat?: boolean; acoustic_start_ready?: unknown;
         pcm_batch_max?: number; targeted_interrupt?: boolean;
       }>(
         "/api/speech/sessions", { session_id: id, confirmed: true, ...(acousticConversation ? { acoustic_chat: true } : {}) },
+        undefined, acousticConversation,
       );
+      let acknowledged: Awaited<ReturnType<typeof requestStart>>;
+      try { acknowledged = await requestStart(); }
+      catch (error) {
+        if (!(error instanceof LocalAcousticSessionClosing) || !stoppedBeforeThisStart || !isStarting()) throw error;
+        // Don't wait if Core already closed and only the old HTTP receipt
+        // was slow. A retry is only for a proved blocked new start, after
+        // this tab's exact stopped session returned its own idle receipt.
+        setMessage("Önceki yerel ses oturumu kapatılıyor. Mikrofon henüz açılmadı.");
+        const exactIdle = await stoppedBeforeThisStart;
+        if (!isStarting()) return;
+        if (!exactIdle || !voiceEventsReady.current || !outputGate.current.enabled()) throw error;
+        acknowledged = await requestStart(); // At most once, same explicit attempt.
+      }
       coreAcknowledged = true;
       if (acousticConversation && (acknowledged.session_id !== id || acknowledged.acoustic_chat !== true)) {
         throw new LocalVoiceStartError("Yerel çekirdek Türkçe akustik sohbeti doğrulamadı.");
@@ -1334,7 +1355,14 @@ export function useFullDuplexAura(
     // Native driver cleanup cannot delay Core's exact-session retirement.
     // The tracks and all references are already synchronously detached above.
     void retiredContext?.close().catch(() => undefined);
-    if (id) await retireCoreVoiceSession(id);
+    if (id) {
+      const queued = retireCoreVoiceSession(id, hadAcousticSession);
+      if (hadAcousticSession) activeAcousticRetirement.current = queued;
+      try { await queued; }
+      finally {
+        if (activeAcousticRetirement.current === queued) activeAcousticRetirement.current = null;
+      }
+    }
   }, [stopPlayer, retireOrderedPlayback]);
   stopCurrentRef.current = stop;
 

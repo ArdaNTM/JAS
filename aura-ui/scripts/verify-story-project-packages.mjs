@@ -1,3 +1,4 @@
+import {inspectStationTrim} from "./verify-story-station-trim.mjs";
 /** Use the actual authorized native result; never send source or package data to Core. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -36,6 +37,8 @@ const diamondHashes=[];
 const diamondCorrectionHashes=[];
 const ledgerOutput=process.env.AURA_PROJECT_LEDGER_EVIDENCE;
 const ledgerHashes=[];
+const trimOutput=process.env.AURA_PROJECT_STATION_TRIM_EVIDENCE;
+const trimHashes=[];
 const lightingOutput=process.env.AURA_PROJECT_LIGHTING_EVIDENCE;
 const lightingHashes=[];
 
@@ -1136,6 +1139,7 @@ try {
           await delivery.getByRole("status").getByText(
             `${saved.karakter_sayisi} karakter, ${saved.sahne_sayisi} mekân dilimi ve ${Object.keys(saved.dosyalar).length} dosya kaydı eşleşiyor.`).waitFor();
           await delivery.getByText(`--dogrula PROJE --teslim-onayi ${sha(studio.receipt)}`,{ exact:true }).waitFor();
+          if(trimOutput) trimHashes.push(await inspectStationTrim(page,width,editor,files,trimOutput));
           if(lightingOutput) lightingHashes.push(await inspectLightingAuthoring(page,width,editor,studio,
             process.env.AURA_PROJECT_LIGHTING_ROUTE,process.env.AURA_PROJECT_LIGHTING_PLAN,lightingOutput));
           if(ledgerOutput) ledgerHashes.push(await inspectLedgerAuthoring(page,width,editor,studio,
@@ -1298,6 +1302,10 @@ try {
   if(process.env.AURA_PROJECT_DIAMOND_CORRECTION_EVIDENCE) {
     assert.equal(diamondCorrectionHashes.length,2);
     assert.equal(diamondCorrectionHashes[0],diamondCorrectionHashes[1]);
+  }
+  if(trimOutput) {
+    assert.equal(trimHashes.length,2);
+    assert.deepEqual(trimHashes[0],trimHashes[1]);
   }
   if(lightingOutput) {
     assert.equal(lightingHashes.length,2);

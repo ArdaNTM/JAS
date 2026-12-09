@@ -107,6 +107,10 @@ class Observation:
     def __init__(self) -> None:
         self.catalog = []
         self.native_endpoint_enabled = os.getenv("AURA_BROWSER_TEST_NATIVE_ENDPOINT") == "1"
+        self.active_restart = os.getenv("AURA_BROWSER_TEST_ACTIVE_RESTART") == "1"
+        self.hold_active_close = False
+        self.active_close_entered = asyncio.Event()
+        self.active_close_release = asyncio.Event()
         self.endpoint_signals = {"wake": 0, "ambient": 0, "whole": 0, "split": 0, "reset": 0}
         self.capture_warm_started = 0
         self.capture_warm_stopped = asyncio.Event()
@@ -166,6 +170,7 @@ class Observation:
         return {
             "capture_warm_started": self.capture_warm_started,
             **({"native_endpoint": dict(self.endpoint_signals)} if self.native_endpoint_enabled else {}),
+            **({"fixture_close_entered": self.active_close_entered.is_set()} if self.active_restart else {}),
             "capture_warm_stopped": self.capture_warm_stopped.is_set(),
             "test_catalog_entered": self.pending_catalog_entered.is_set(),
             "test_catalog_disconnected": self.pending_catalog_disconnected.is_set(),
@@ -437,6 +442,10 @@ class SyntheticRecognition:
                 else _REPLAY_ALIAS if 1.226 < first < 1.231 else _RETAIN_TURN}
 
     async def close_session(self, session_id):
+        if self.evidence.hold_active_close:
+            self.evidence.hold_active_close = False
+            self.evidence.active_close_entered.set()
+            await asyncio.wait_for(self.evidence.active_close_release.wait(), 6)
         self.armed.discard(session_id)
 
 
@@ -649,6 +658,25 @@ def core(provider: str, evidence: Observation, token: str) -> FastAPI:
         if os.getenv("AURA_BROWSER_TEST_CAPTURE_WARM") == "1":
             state["confirmed_headroom"] = app.state.assistant_stream_gate._acoustic_session
         return {**evidence.snapshot(), **state}
+
+    if evidence.active_restart:
+        @app.post("/api/browser-test/owned-active-close/{action}")
+        async def hold_owned_close(action: str, principal=Depends(authenticated_principal)):
+            assert principal == "local_owner"
+            if action == "hold":
+                assert not evidence.hold_active_close
+                evidence.active_close_entered.clear()
+                evidence.active_close_release.clear()
+                evidence.hold_active_close = True
+            elif action == "drop-link":
+                subscribers = tuple(broker._subscribers)
+                assert subscribers
+                for subscription in subscribers:
+                    subscription.close()
+            else:
+                assert action == "release" and evidence.active_close_entered.is_set()
+                evidence.active_close_release.set()
+            return {"observed": True}
 
     @app.post("/api/browser-test/hold-recognizer-setup")
     async def hold_recognizer_setup(principal=Depends(authenticated_principal)):

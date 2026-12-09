@@ -38,6 +38,21 @@ export async function inspectLocalAcousticImports(page, origin, receiptPaths) {
       const separate = tables.nth(2);
       const signal = separate.getByRole("row", { name: /İlk ses dosyasındaki belirgin sinyalin konumu/u });
       await signal.getByText("−100,227 ms", { exact: true }).waitFor();
+      const partition = tables.nth(1);
+      const values = valid.map(bytes => JSON.parse(bytes.toString("utf8")).asamalar);
+      const toMicros = value => Math.round(value * 1000);
+      const display = value => new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 3 }).format(value / 1000) + " ms";
+      const buckets = [
+        ["Tanınan metinden istem kabulüne (hesaplanan)", values.map(stage => Math.max(0,
+          toMicros(stage.taninan_metinden_oynatma_kabulune) - toMicros(stage.istem_kabulunden_ilk_seslendirme_istegine)
+          - toMicros(stage.ilk_istekten_ilk_ses_paketine) - toMicros(stage.ilk_ses_paketinden_oynatma_kabulune)))],
+        ["İlk metinden seslendirme isteğine (hesaplanan)", values.map(stage =>
+          toMicros(stage.istem_kabulunden_ilk_seslendirme_istegine) - toMicros(stage.istem_kabulunden_ilk_yanit_metnine))],
+      ];
+      for (const [label, expected] of buckets) {
+        const cells = partition.getByRole("row", { name: new RegExp(label.split(" (")[0], "u") }).getByRole("cell");
+        assert.deepEqual((await cells.allTextContents()).slice(0, 2), expected.map(display));
+      }
       assert.equal(await separate.getByRole("row", { name: /kesin dijital sessizlik/u })
         .getByText("Ölçülmedi", { exact: true }).count(), 2);
       assert.equal(await page.getByText(/Hoparlörden ilk sesi, mikrofon/u).isVisible(), true);

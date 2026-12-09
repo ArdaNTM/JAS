@@ -91,3 +91,16 @@
 }
 
 .astral-activity-output { letter-spacing:normal; overflow-wrap:anywhere; }
+
+/* Keep the writing latch on the first quiet viewport in a short idle
+   window. Additional notices extend the page, not displace the latch.
+   Active capture retains its independently verified privacy layout. */
+@media (max-height:400px) {
+  #root .astral-dashboard[data-quiet-home=true][data-scene-open=false]:not(:has(.astral-top .astral-capture-anchor)) .astral-stage {
+    min-height:clamp(154px, calc(100svh - 124px), 250px);
+    padding-block:8px;
+  }
+  .astral-dashboard[data-quiet-home=true][data-scene-open=false]:not(:has(.astral-top .astral-capture-anchor)) .astral-bottom > .astral-composer-toggle-row {
+    order:-2;
+  }
+}

@@ -212,6 +212,15 @@ try {
   assert.match(await eventWait.evaluate(node => node.nextElementSibling.textContent), /^\d+ ms$/u);
   assert.match(await eventSchedule.evaluate(node => node.nextElementSibling.textContent), /^\d+ ms$/u);
   const firstReceipt = await localReceipt();
+  const stages = firstReceipt.asamalar;
+  const textToRequest = stages.istem_kabulunden_ilk_seslendirme_istegine
+    - stages.istem_kabulunden_ilk_yanit_metnine;
+  const comparison = fileURLToPath(new URL("../../../core/scripts/compare_local_acoustic_receipts.py", import.meta.url));
+  const printed = execFileSync(process.env.AURA_TEST_PYTHON, ["-B", comparison, "--temel", receiptPaths.at(-1)], { encoding: "utf8", timeout: 5000 });
+  assert.match(printed, /Tanınan metinden istem kabulüne \(hesaplanan\):/u);
+  const row = printed.match(/İlk metinden seslendirme isteğine \(hesaplanan\): (\d+(?:,\d+)?) ms/u);
+  assert.ok(row);
+  assert.ok(Math.abs(Number(row[1].replace(",", ".")) - textToRequest) < .001);
   const estimatedFirstOffset = 10 * Math.round(22050 / 100) * 1000 / 22050; // 10 ms PCM scan windows.
   assert.ok(Math.abs(firstReceipt.asamalar.ilk_dosyada_belirgin_sinyalin_konumu - estimatedFirstOffset) < .001);
   assert.equal(firstReceipt.asamalar.ilk_dosyada_atlanan_kesin_sessizlik, 50);

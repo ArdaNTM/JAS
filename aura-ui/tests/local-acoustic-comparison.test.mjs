@@ -4,7 +4,7 @@ import test from "node:test";
 import { acousticTimingReceipt } from "../src/voice/acousticTimingReceipt.ts";
 import {
   MAX_ACOUSTIC_RECEIPT_BYTES, LocalAcousticFileError, acousticMs, compareLocalAcousticSamples,
-  readLocalAcousticSample, ESTIMATE, QUIET, WORKLET, RECOGNITION,
+  readLocalAcousticSample, ESTIMATE, QUIET, WORKLET, RECOGNITION, TEXT_TO_REQUEST, RECOGNIZED_TO_ACCEPT,
 } from "../src/voice/localAcousticComparison.ts";
 
 const ACK = "ilk_istekten_sunucu_dogrulamasina";
@@ -31,7 +31,7 @@ function receipt({ quiet = 500, transfer = 40, recognize = 70, elapsed = 189, si
       transcriptToBrowserScheduleMs: elapsed,
       estimatedTailToScheduleMs: quiet + (transfer ?? 0) + recognize + elapsed,
       qualifiedFirstPlayback: {
-        requestToEventMs: 80, eventToScheduleMs: 40, plannedLeadMs: 5, signalOffsetMs: signal,
+        requestToEventMs: Math.min(80, elapsed - 45 - 40), eventToScheduleMs: 40, plannedLeadMs: 5, signalOffsetMs: signal,
       },
     },
   });
@@ -98,7 +98,7 @@ test("contradictory exporter metadata, numbers and nested stage sums cannot qual
   for (const [key, value] of [
     [QUIET, 600], [WORKLET, 5_000.001], [ESTIMATE, 798.996],
     [QUEUE, 5.004], [PCM, 63], [TEXT, 45.001], [REQUEST, 19.999],
-    [EVENT, 149.004], [SCHEDULER, 109.004], [ELAPSED, "189"],
+    [EVENT, 149.004], [SCHEDULER, 109.004], [REQUEST, 90], [ELAPSED, "189"],
     [LEAD, 0], [LEAD, 16.001], [SIGNAL, 8000.001],
     [SKIP, 49.999], [SKIP, 62], [RECOGNITION, 70.0001],
     [RECOGNITION, -0.001], [RECOGNITION, 600_000.001],
@@ -150,4 +150,23 @@ test("bounds comparison to the same silence and capture basis; keeps partial rec
   assert.equal(row(noLead, LEAD).first, 5000);
   assert.equal(row(noLead, LEAD).second, undefined);
   assert.equal(row(noLead, LEAD).difference, undefined);
+});
+
+
+test("disjoint attributed stages close the recognized-text timeline without overlapping ACK or changing receipt bytes", () => {
+  const valid = load(sample);
+  assert.equal(valid.stages[RECOGNIZED_TO_ACCEPT], 24_000);
+  assert.equal(valid.stages[TEXT_TO_REQUEST], 25_000);
+  assert.equal(valid.stages[ELAPSED], valid.stages[RECOGNIZED_TO_ACCEPT] + valid.stages[TEXT]
+    + valid.stages[TEXT_TO_REQUEST] + valid.stages[EVENT] + valid.stages[SCHEDULER]);
+  assert.equal(Object.hasOwn(sample.asamalar, RECOGNIZED_TO_ACCEPT), false);
+  assert.equal(Object.hasOwn(sample.asamalar, TEXT_TO_REQUEST), false);
+  const clipped = structuredClone(sample);
+  clipped.asamalar[REQUEST] = 69.003;
+  assert.equal(load(clipped).stages[RECOGNIZED_TO_ACCEPT], 0);
+  clipped.asamalar[REQUEST] = 69.004;
+  assertRejects(encode(exported(clipped)), "stages");
+  const extraClaim = structuredClone(sample);
+  extraClaim.asamalar[TEXT_TO_REQUEST] = 25;
+  assertRejects(encode(exported(extraClaim)), "stages");
 });
