@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T03:51:23.118896+00:00",
-  "git_commit": "a26dcb53e50095a9b30ec7028158cf627eab62aa",
+  "generated_at": "2026-12-09T04:23:26.493920+00:00",
+  "git_commit": "ace6064d49fcaa96b564246807c006ffb3b018d8",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:3f587fc24d709c055376baea5da4d7fb123f51dcb338a9af84b8b7e44605e273",
-  "file_count": 1020,
+  "release_digest": "sha256:16427409c887b9a99b9241158ee0e0134c669d6e2676ce190e666546caa84204",
+  "file_count": 1022,
   "files": [
     {
       "path": ".gitattributes",
@@ -1846,7 +1846,7 @@
     },
     {
       "path": "core/scripts/build_story_game_assets_blender.py",
-      "sha256": "cb24fe0c3f6396a86335af3d60dc3f793d912f832dbce7bd1b51b0d2dcab3ad2"
+      "sha256": "f2dad23d88ee09e2729a069d71e98a13e96de75af0e868a1bbb8ea7cf4a4a7b4"
     },
     {
       "path": "core/scripts/character_costume_blender.py",
@@ -1873,8 +1873,12 @@
       "sha256": "38162d321afd6ff7903c054e351c93e8609e9c8a8ddcd396c33f3de7174dc57d"
     },
     {
+      "path": "core/scripts/character_hair_attachment.py",
+      "sha256": "ef73b27d13c6cf87e97aa272bc789e63183f44133eeb640dac4cddd7310187b9"
+    },
+    {
       "path": "core/scripts/character_haircraft_blender.py",
-      "sha256": "f9a765f60e10d0c175fa1b0910b8733a73bd1a8af9708807def9202b0eb8d9e1"
+      "sha256": "785270136b71f79cbdf73b6aea17ed4c9670d5e82e8ee6d74ba4bbf6cff5c93f"
     },
     {
       "path": "core/scripts/character_hands_blender.py",
@@ -1886,7 +1890,7 @@
     },
     {
       "path": "core/scripts/character_portrait_blender.py",
-      "sha256": "3a816c0ab3511809d81f3f45d7cdcb51367b682674584ced05ceda813244d903"
+      "sha256": "9cf6b7c98da127e30eaab572ef7d323b33c74b3c2f6dfec198c533d4891acf4e"
     },
     {
       "path": "core/scripts/character_trouser_blender.py",
@@ -1914,7 +1918,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "17bddee9475a17fd41449c53b44a5c16d1b6c9d75e3d6b43c9cf211c334e06d4"
+      "sha256": "d2e2cd1d07ccf8ec314b64a975a797df7eb54cc3bc5ac3cddbf506a6eb556687"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2090,7 +2094,7 @@
     },
     {
       "path": "core/scripts/story_godot/review.gd",
-      "sha256": "52604d17f442a1a0dd89ee772f1e6c011118231b689bf27638c51948526cd57f"
+      "sha256": "184c62b51e0dfcf8ffa2b4534372b7effb1b4b50db3bc4fc9bac7a05ef99e4b9"
     },
     {
       "path": "core/scripts/story_godot/review.tscn",
@@ -2114,7 +2118,11 @@
     },
     {
       "path": "core/scripts/story_godot_export.py",
-      "sha256": "969c5b76b3ee96b9183b497b13f714d1705295a36e9f63ecf25885aa55ee8632"
+      "sha256": "7b84ce048e65af259565ed82bf4770c1b6a64a699f841a2041f4bcddc9ab1d49"
+    },
+    {
+      "path": "core/scripts/story_hair_attachment_receipt.py",
+      "sha256": "c58e633431f88da09c916c55d139d05d92efa9469c4f78135fa5948f3242d666"
     },
     {
       "path": "core/scripts/story_level_blender.py",
@@ -2174,7 +2182,7 @@
     },
     {
       "path": "core/scripts/story_narrative_review.py",
-      "sha256": "6f6f158373da90ba17246603cda94311684de93146f1a1c19bc14ed70e7d9ef3"
+      "sha256": "ed3a6352ab4a1ec251e160171b1240cf871010708d3cc2a25ae98ba7da120aeb"
     },
     {
       "path": "core/scripts/story_portrait_options.py",

@@ -233,6 +233,8 @@ def save_character(asset, target, *, wardrobe, footwear, articulated_hands=False
         from story_dialogue_glb import native_dialogue
         glb=target.with_suffix(".glb")
         glb.write_bytes(native_dialogue(glb.read_bytes(),dialogue))
+    from story_hair_attachment_receipt import hair_fit_receipt
+    return hair_fit_receipt(rig) if face_craft else None
 
 
 
@@ -505,7 +507,7 @@ def main(argv):
         footwear = BY_WARDROBE[wardrobe]
         custom_motion = motion if motion and motion["karakter"]==asset["id"] else None
         local_dialogue=dialogue if dialogue and dialogue["karakter"]==asset["id"] else None
-        save_character(asset, root / stem, wardrobe=wardrobe, footwear=footwear, articulated_hands=cfg.articulated_hands,
+        hair_attachment=save_character(asset, root / stem, wardrobe=wardrobe, footwear=footwear, articulated_hands=cfg.articulated_hands,
                        motion=custom_motion, motion_sha=motion_sha if custom_motion else None,
                        costume=costume,costume_sha=costume_sha if costume else None,
                        identity=identity,identity_sha=identity_sha if identity else None,
@@ -514,6 +516,7 @@ def main(argv):
                        brow_expression=asset["id"] in brow_actors,
                        lid_expression=asset["id"] in lid_actors,face_craft=asset["id"]==crafted_face)
         row = {**asset, "wardrobe": wardrobe, "footwear": footwear, "files": record(root, stem)}
+        if hair_attachment is not None:row["local_hair_attachment"]=hair_attachment
         if custom_motion:
             row["local_motion_plan"] = {"sha256": motion_sha, "plan": custom_motion}
         if costume:
