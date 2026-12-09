@@ -12,6 +12,7 @@ import LocalStoryPortraitMouthFollowup from "./LocalStoryPortraitMouthFollowup";
 import PortraitFaceCraftRoster from "./PortraitFaceCraftRoster";
 import { PortraitLidSketch } from "./PortraitLidSketch";
 import LocalStoryPortraitProduction from "./LocalStoryPortraitProduction";
+import LocalStoryPortraitRoster from "./LocalStoryPortraitRoster";
 import { authoringPortraitOptions } from "../spatial/storyPortraitProduction";
 import "./localStoryPortraitAuthoring.css";
 
@@ -147,6 +148,7 @@ function PortraitStudio(){
       <Pick caption="Portre öyküsü dosyası seç" action={openStory} disabled={busy}/>
       <Pick caption="Portre taslağı aç" action={openPortraits} disabled={!story||busy}/>
     </div>
+    <LocalStoryPortraitRoster />
     <LocalStoryPortraitMouthDocket />
     <LocalStoryPortraitMouthFollowup />
     {!story?<p role="status">{busy?"Yerel öykü inceleniyor…":status||"Henüz öykü seçilmedi."}</p>:<>

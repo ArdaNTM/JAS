@@ -43,10 +43,26 @@ taşımaz. Tam öykü, bilerek, paketteki diğer kurgusal karakterlerin öykü
 bilgilerini de taşır çünkü AURA doğrulamadaki tam kaynak izini kullanır.
 Bu dosyaları gönderme veya yükleme işlemi yoktur.
 
-AURA Portre Atölyesi'nde oyku.json ve o işin portre dosyasını aç.
-Karakteri seç; ayrıntıları tek tek seç kipinde, kısa adla ve
-gösterilen ayrıntılarla yalnız o işi ayrı yetkili onayına gönder.
-Aynı makbuz izleri arayüzle eşleşebilir; bir işin yetkisi öbürüne geçmez.
+AURA'da **Görüntü stüdyosu → Portre Atölyesi → Yerel portre iş
+sırası** yolunu aç. `aura-portre-isleri.json`, hazırlarken not ettiğin
+SHA-256 izi ve aynı paketteki `oyku.json` dosyasını seç. İnceleme
+yalnız tarayıcıda, ağ isteği olmadan gerçekleşir. Bu üç girdi
+eşleşmeden karakter listesi açılmaz.
+
+Listeden tek karakter seç ve yalnız o satırdaki `portre-<karakter>.json`
+dosyasını aç. AURA karakteri, bağlı mekânı, tam öyküyü ve o tek portreyi
+doğrular. Üretim ayrıntıları ve çıktı adı sabittir; değiştirmek için
+iş sırasını yeniden hazırla veya eski tek portre düzenleyicisini
+kullan. İstekte iş sırasının kendisi, başka karakterin portresi, başka
+dizin ya da teslim raporu gönderilmez. Ayrı yetkili inceleme isteği
+sohbetten veya dosya seçiminden kendiliğinden yapılmaz.
+
+Her işin Gateway incelemesi ayrı kalır. Karakter değiştirince önceki
+karakterin ekrandaki yetkisi taşınmaz. Aynı tam seçim için önceki
+inceleme kimliğini elle bağlayabilirsin; bu, yeni bir izin vermez.
+Yerel üretici çalışmaya başladıysa ekrandan çıkmak onu durdurmayabilir.
+Üretim yanıtı kaybolduysa yeni üretim yerine eski kesin incelemenin
+makbuzunu doğrula.
 
 İş sırası başka klasöre taşındığında:
 
@@ -80,6 +96,26 @@ yerel çıktı adı ve ayrıntılarla karşılaştırılır. Gateway'in onay
 durumunu, sahibinin kimliğini veya makbuzun hukuki imzasını kanıtlamaz.
 Tam yetkili makbuz kurtarma yine AURA üzerinden yapılır.
 Hatalı seçilen teslim sessizce yok sayılmaz.
+
+İsteğe bağlı: `durum` çıktısını ayrı bir JSON dosyasına yaz ve
+dosyanın SHA-256 izini sakla. Arayüzde **Yalnız yerel teslim raporu aç**
+ile bu dosyayı ve izini seç. AURA girdinin aynı iş sırasına, karakterlere
+ve ayrıntılara ait olduğunu denetler; geçmiş makbuz ve paket bildirimi
+izlerini gösterir. Tarayıcı bu aşamada üretim dizinini yeniden okumaz
+ve yetkili onay durumunu sorgulamaz. Ayrı bir kalan listenin köken izi,
+ilk listedeki görünmeyen karakterlerin teslim edildiğini tek başına
+kanıtlamaz.
+
+Bu oturumda Gateway üzerinden gerçekten oluşmuş ya da yeniden
+doğrulanmış makbuzlar **Bu oturumdaki teslim seçimi** altında belirir.
+Yalnız denetlemek istediklerini işaretle, dosyayı yerelde hazırla ve
+istersen indir. İnen `portre-teslim-secimi.json`, yukarıdaki CLI teslim
+seçiminin aynısıdır. Arayüzde gösterilen SHA-256 izini `--teslim-onayi`
+olarak kullan. Dosyada yetki kimliği, çalışma alanının konumu, gerçek
+model dosyaları ya da onay bilgisi yoktur. Bir iş sırası için hazırlanan
+teslim dosyasını başka bir iş sırasına kullanma; kalan iş sırasının da
+kendi tam izi vardır. Arayüzü kapatmak, oturumda seçtiğin makbuzları
+unutur; yerel Blender paketini veya yetkili inceleme kaydını silmez.
 
 Kalan işleri aynı dosya ve üretim izleriyle yeni bir dizine almak
 için durum yerine kalan kullan ve --cikti kalan-isler ekle.
