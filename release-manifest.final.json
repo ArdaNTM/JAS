@@ -2,11 +2,11 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T10:48:36.212989+00:00",
-  "git_commit": "3a714a3f513028b7705c96faea125cff04382f42",
+  "generated_at": "2026-12-09T19:14:40.384401+00:00",
+  "git_commit": "dcb549fd02437cd2f2d9574470a75f3c9111f8f3",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:51c822c6b958c4bba493df7fb99f978d479c4b97a9a22ec68a7aea122390573a",
-  "file_count": 1101,
+  "release_digest": "sha256:15a8143af452e7e8275f1a12f5a9446b51b4cdba1dc0874e3c7eb3173b8699a0",
+  "file_count": 1113,
   "files": [
     {
       "path": ".gitattributes",
@@ -99,6 +99,10 @@
     {
       "path": "aura-ui/public/third-party/fonts/space-grotesk-OFL.txt",
       "sha256": "18a4de52385f6b988782639d5d0cc1326e5a8c2de9a7f01d7b20d9aedcc60943"
+    },
+    {
+      "path": "aura-ui/scripts/verify-story-role-proposal.mjs",
+      "sha256": "4b81fe847813ac3dae4cd7099ce9c86165ea922d2331d293a3ef30c2f7e7cbbb"
     },
     {
       "path": "aura-ui/src/api/client.ts",
@@ -957,8 +961,12 @@
       "sha256": "72cf04c0f81b57192072d5c76ccc5c2cba347239374a8e7e5730dcb1700b10bb"
     },
     {
+      "path": "aura-ui/src/components/LocalStoryRoleRouteAudit.tsx",
+      "sha256": "c014be9eaafa057d346c001e73a742ceab08f4fd6c0a8e09f6203c49db5bd16c"
+    },
+    {
       "path": "aura-ui/src/components/LocalStoryRoleSceneEditor.tsx",
-      "sha256": "fbe954e89c23c722a679b9777fb4698b6edf7519eb78a3a24dced562e9bbead4"
+      "sha256": "9069c767ebad5bc9064bf10a5d86b1b8cb84afbe1fc75f2b9b54e82a4e9268f6"
     },
     {
       "path": "aura-ui/src/components/LocalStoryRoleSceneWitness.tsx",
@@ -1733,6 +1741,10 @@
       "sha256": "1f12cf241eaba74edc407dcd01177c335c54ddbcca4a824fcbeb6fdefd215476"
     },
     {
+      "path": "aura-ui/src/spatial/storyRoleRouteAudit.ts",
+      "sha256": "aa53f412887dc8b436da7a68a362a26d1159f7524d33d539acc95b252ff1ec83"
+    },
+    {
       "path": "aura-ui/src/spatial/storyRoleSceneImpact.ts",
       "sha256": "1e84972a9fc36b9c11d8447dad021b5dc79db6558e27c7ad0c24aeaac0bb6d9d"
     },
@@ -1981,6 +1993,10 @@
       "sha256": "61aabef6e79b896e18c58634c4efa86fa53a9dd1edf153dc8f73dd08fa44160b"
     },
     {
+      "path": "aura-ui/tests/story-role-route-audit.test.mjs",
+      "sha256": "25ac94da4ecd87f9a1cc06c34fa731c405f81d7acd9602fe5462f48bf292d251"
+    },
+    {
       "path": "aura-ui/vite.config.ts",
       "sha256": "58976a117c467e54dd2b088b27782399595b0437f6b3e2babc0570b9ca2f4ce6"
     },
@@ -2130,7 +2146,7 @@
     },
     {
       "path": "core/scripts/generate_final_lock.py",
-      "sha256": "01e0d42268880aca39b9a84f6c1e326235d678826d40db3c32191de589178a99"
+      "sha256": "73c6d104dba7385d0ff52752beb6182784ebc1aeb6ded68d36bf7ffc48dc7ae6"
     },
     {
       "path": "core/scripts/hardware_stage_c_acceptance.py",
@@ -2563,6 +2579,10 @@
     {
       "path": "core/scripts/story_role_proposal.py",
       "sha256": "4f2b46045c276e5fe102c80c862d031ce2dd580bb1aea06e25cf8d6e9cecbb42"
+    },
+    {
+      "path": "core/scripts/story_role_route_audit.py",
+      "sha256": "a61af04226781b5d04e58501e73ed0c80bc55e7b7b968ce75b5bcbbca0b6b130"
     },
     {
       "path": "core/scripts/story_role_scene_witness.py",
@@ -4285,6 +4305,14 @@
       "sha256": "bfbcec9fb5fb836ace66d6f8f91e89df4fd4612dc3d5f06db24752fa6334ca62"
     },
     {
+      "path": "core/tests/test_story_cast_project.py",
+      "sha256": "def485f9d5ef3dcacdfb622ab8632441d3e42ca4806d7de529c01fe39989ae3d"
+    },
+    {
+      "path": "core/tests/test_story_role_route_audit.py",
+      "sha256": "6bfb0a6adc4c51f1e2eccf9b6617b81596a9aee23d4093bf15a31e63337e197d"
+    },
+    {
       "path": "core/tests/test_turkish_acoustic_benchmark.py",
       "sha256": "4cfc83127802348d02d10ec8fbc17fdb72d1520d737b5043a148a98ed450a0a8"
     },
@@ -4295,6 +4323,26 @@
     {
       "path": "core/tests/test_voice_transcription_api.py",
       "sha256": "606f157eaf95bf71b9fe5a13c664790fd1b34173223a198fc4b4e24a14fccf38"
+    },
+    {
+      "path": "core/tests/verify_story_project_chain.py",
+      "sha256": "ca684047115c24abf086d475e7d87099691dc7b763715ed3925e7d05ab799b93"
+    },
+    {
+      "path": "core/tests/verify_story_project_roundtrip.py",
+      "sha256": "df5bd7a29a92bc16c330cd6136b9f3aa648b78188c036f11b5533fef449ce8a9"
+    },
+    {
+      "path": "core/tests/verify_story_revision_route_audit.py",
+      "sha256": "77aaf280f1997dccc61df6ff5b54569e394022e342eef03afd70415fae9bd4c9"
+    },
+    {
+      "path": "core/tests/verify_story_revision_route_fixtures.py",
+      "sha256": "1f53b571ea14862a12813faece68f4e5ee367902124e89af74ca9b4358d03001"
+    },
+    {
+      "path": "core/tests/verify_story_role_scene_witness.py",
+      "sha256": "786c5476ee0edb4ddea3bd00b1fed6000cb9f2dcbb1d34e46a23b865e4adc0c8"
     },
     {
       "path": "core/tools/story-garden-editor/editor.js",
