@@ -262,9 +262,14 @@ def test_client_disconnect_releases_waiting_or_active_without_history_or_audio(m
     async def verify():
         provider = StubProvider()
         async with AsyncExitStack() as stack:
-            client = await fixture(stack, provider, limits=replace(DEFAULT, admission_seconds=1))
+            # This case observes disconnect order, not the fast-deadline
+            # behavior covered above. The slow fixture must not expire
+            # while other browser/Blender tests contend for the CPU.
+            client = await fixture(stack, provider, limits=replace(
+                DEFAULT, admission_seconds=6, first_text_seconds=6, total_seconds=10,
+            ))
             async with client.stream("POST", STREAM, headers=HEADERS, json=request_body("Tut")):
-                assert await asyncio.wait_for(provider.started.get(), 1) == "Tut"
+                assert await asyncio.wait_for(provider.started.get(), 3) == "Tut"
                 async with client.stream("POST", STREAM, headers=HEADERS, json=request_body("Bekleyen")):
                     await wait_stats(client, lambda s: s["waiting"])
                 sample = await wait_stats(client, lambda s: not s["waiting"])

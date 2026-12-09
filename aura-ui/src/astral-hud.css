@@ -15,7 +15,7 @@
 .astral-astrolabe { position:absolute; width:min(112vw,1120px); height:auto; top:48%; left:50%; transform:translate(-50%,-50%); color:#5fbeda; opacity:.17; }
 .astral-orbit-outer,.astral-orbit-inner { transform-origin:500px 500px; animation:astral-rotate 100s linear infinite; }
 .astral-orbit-inner { color:#b98c4e; animation-duration:72s; animation-direction:reverse; }
-.astral-particles i { position:absolute; width:3px; height:3px; border-radius:50%; background:#93ecff; box-shadow:0 0 8px #2ce5ff; opacity:.2; animation:astral-drift 16s ease-in-out infinite alternate; }
+.astral-particles i { position:absolute; width:var(--astral-drift-point,3px); height:var(--astral-drift-point,3px); border-radius:50%; background:#93ecff; box-shadow:0 0 8px #2ce5ff; opacity:.2; animation:astral-drift 16s ease-in-out infinite alternate; }
 .astral-particles i:nth-child(3n) { background:#e9bb75; box-shadow:0 0 9px #f4ba52; }
 .astral-corner { position:absolute; width:70px; height:55px; border:1px solid #6be4f44d; }
 .astral-corner:after { content:""; position:absolute; width:34px; height:3px; background:repeating-linear-gradient(90deg,#66dce8aa 0 2px,transparent 2px 6px); }
@@ -24,7 +24,10 @@
 .astral-corner.bottom-left { bottom:11px; left:11px; border-right:0; border-top:0; transform:scaleY(-1); }
 .astral-corner.bottom-right { bottom:11px; right:11px; border-left:0; border-top:0; transform:scale(-1); }
 @keyframes astral-rotate { to { transform:rotate(360deg); } }
-@keyframes astral-drift { from { transform:translate(-10px,20px); opacity:.12; } to { transform:translate(24px,-35px); opacity:.48; } }
+@keyframes astral-drift {
+  from { transform:translate(var(--astral-drift-from-x),var(--astral-drift-from-y)); opacity:.12; }
+  to { transform:translate(var(--astral-drift-to-x),var(--astral-drift-to-y)); opacity:.48; }
+}
 @keyframes astral-breathe { 0%,100% { opacity:.45; } 50% { opacity:.85; } }
 @keyframes astral-reveal { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
 .astral-top { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; z-index:3; }
@@ -213,6 +216,13 @@
 /* Only decorative atmosphere. Preserves its animation phase without overriding OS reduction. */
 .astral-atmosphere[data-paused="true"] :is(.astral-orbit-outer, .astral-orbit-inner, .astral-particles i) {
   animation-play-state: paused;
+}
+
+/* Freeze decorative timelines in place, never reset their phase. */
+.astral-atmosphere[data-astral-document-hidden] :is(.astral-orbit-outer,.astral-orbit-inner,.astral-particles i),
+.astral-astrolabe[data-astral-actually-clipped] :is(.astral-orbit-outer,.astral-orbit-inner),
+.astral-particles i[data-astral-actually-clipped] {
+  animation-play-state:paused;
 }
 
 /* Focus mode is layout-only: keep camera controls mounted and move both side panels under the model. */

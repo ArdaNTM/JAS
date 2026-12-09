@@ -101,9 +101,13 @@ export async function inspectLocalAcousticImports(page, origin, receiptPaths) {
       assert.equal(await after.evaluate(node => node === document.activeElement), true);
       assert.equal(await page.getByText(/16 KiB sınırını aşıyor/u).count(), 0);
 
+      await inspectRepeats(page, panel, selectedFile, valid, width);
       await panel.focus();
       await panel.press("Enter");
       await before.waitFor({ state: "hidden" });
+      // Visibility changes immediately; Chromium dispatches toggle later.
+      // Ensure the old React results really unmounted before reopening.
+      await panel.locator("..").locator("table").first().waitFor({ state: "detached" });
       await panel.press("Enter");
       assert.equal(await tables.count(), 0, "closing the local inspector destroys previous selections");
       await panel.press("Enter");
@@ -116,4 +120,136 @@ export async function inspectLocalAcousticImports(page, origin, receiptPaths) {
   }
   assert.deepEqual(external, []);
   assert.deepEqual(traffic, []);
+}
+
+async function inspectRepeats(page, panel, inputFile, original, width) {
+  const title = page.getByText("Tekrarlı ses denemelerini incele", { exact: true });
+  const reader = title.locator("..");
+  const cold = reader.getByLabel("Soğuk deneme dosyaları", { exact: true });
+  const warm = reader.getByLabel("Sıcak deneme dosyaları", { exact: true });
+  const tables = reader.getByRole("table");
+  const samples = original.map((buffer, index) => inputFile(buffer, "secilen-yerel-" + index + ".json"));
+  const elapsed = "taninan_metinden_oynatma_kabulune";
+  const estimate = "son_sesli_bloktan_oynatma_kabulune_tahmin";
+  const forecast = original.map((bytes, index) => {
+    const edited = JSON.parse(bytes.toString("utf8"));
+    edited.asamalar[elapsed] += 50 + index;
+    edited.asamalar[estimate] += 50 + index;
+    return edited;
+  });
+  const encode = (record, index) => inputFile(Buffer.from(JSON.stringify(record, null, 2) + "\n"),
+    "yerel-sentetik-sicak-" + index + ".json");
+
+  await title.focus();
+  await title.press("Enter");
+  await cold.setInputFiles(samples.slice(0, 1));
+  await reader.getByText(/2 ile 20 arasında/u).waitFor();
+  await cold.setInputFiles(samples);
+  await tables.first().waitFor();
+  await tables.first().getByRole("row", { name: /Son sesli bloktan tarayıcı/u })
+    .getByText("2/2 ölçüm", { exact: true }).waitFor();
+  assert.equal(await reader.getByText("Gözlemsel P95", { exact: true }).count(), 0);
+
+  // The originals really came from two browser exports. Two edited files
+  // are intentionally synthetic contrasts for the presentation contract.
+  await warm.setInputFiles([samples[1], encode(forecast[0], 0)]);
+  await reader.getByText(/İki grupta temel süreleri aynı/u).waitFor();
+  assert.equal(await tables.first().getByRole("columnheader", { name: "Ortanca farkı" }).count(), 0);
+
+  let downloadPausedWhileReading = false;
+  await page.evaluate(() => {
+    const original = File.prototype.arrayBuffer;
+    let release;
+    const wait = new Promise(resolve => { release = resolve; });
+    window.__auraRepeatGate = { original, release, blocked: false, finished: false };
+    File.prototype.arrayBuffer = async function () {
+      if (this.name === "bekleyen-eski-tekrar.json") {
+        window.__auraRepeatGate.blocked = true;
+        await wait;
+        window.__auraRepeatGate.finished = true;
+      }
+      return original.call(this);
+    };
+  });
+  try {
+    await warm.setInputFiles([inputFile(Buffer.from("{}"), "bekleyen-eski-tekrar.json"), samples[1]]);
+    await page.waitForFunction(() => window.__auraRepeatGate.blocked);
+    downloadPausedWhileReading = await reader.getByRole("button", { name: "Tekrar özetini indir", exact: true }).isDisabled();
+    await warm.setInputFiles(forecast.map(encode));
+    await reader.getByText("+50,5 ms", { exact: true }).first().waitFor();
+    await page.evaluate(() => window.__auraRepeatGate.release());
+    await page.waitForFunction(() => window.__auraRepeatGate.finished);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await reader.getByText(/1\. dosya geçerli/u).count(), 0, "a stale rejected group replaced the current group");
+  } finally {
+    await page.evaluate(() => {
+      window.__auraRepeatGate.release();
+      File.prototype.arrayBuffer = window.__auraRepeatGate.original;
+    });
+  }
+  assert.equal(downloadPausedWhileReading, true);
+  const total = tables.first().getByRole("row", { name: /Son sesli bloktan tarayıcı/u });
+  await total.getByText("+50,5 ms", { exact: true }).waitFor();
+  const saved = page.waitForEvent("download");
+  await reader.getByRole("button", { name: "Tekrar özetini indir", exact: true }).click();
+  const file = await saved;
+  assert.equal(file.suggestedFilename(), "aura-ses-tekrar-ozeti.json");
+  const download = await readFile(await file.path(), "utf8");
+  assert.ok(download.length < 8192);
+  assert.doesNotMatch(download, /secilen-yerel|yerel-sentetik-sicak|fingerprint|127\.0\.0|seq_id|Bearer|https?:/u);
+  const summary = JSON.parse(download);
+  assert.equal(summary.cihaz_olcumu, false);
+  assert.equal(summary.karsilastirma, "ortak-dayanak");
+  assert.equal(summary.soguk.sayi, 2);
+  assert.equal(summary.sicak.sayi, 2);
+  assert.equal(summary.ortanca_farklari.find(row => row.asama === estimate).ortanca_farki, 50.5);
+  assert.equal(summary.soguk.asamalar.some(row => "gozlemsel_p95" in row), false);
+  assert.equal(summary.soguk.tekil_en_uzun_asama.asamalar.reduce((n, row) => n + row.gozlem,
+    summary.soguk.tekil_en_uzun_asama.esit_gozlem_sayisi), 2);
+  assert.equal(await reader.getByText(/bir yavaşlığın nedenini kanıtlamaz/u).isVisible(), true);
+
+  assert.equal(await tables.last().getByRole("row", { name: /kesin dijital sessizlik/u })
+    .getByText("Karşılaştırılmadı", { exact: true }).count(), 1);
+  assert.equal(await reader.getByText(/yerel-sentetik-sicak|secilen-yerel/u).count(), 0);
+  assert.ok(await tables.first().evaluate(node => {
+    const { left, right } = node.getBoundingClientRect();
+    return left >= 0 && right <= document.documentElement.clientWidth;
+  }));
+
+  const incompatible = structuredClone(forecast);
+  incompatible[1].asamalar.sessizlik_esigi += 200;
+  incompatible[1].asamalar[estimate] += 200;
+  await warm.setInputFiles(incompatible.map(encode));
+  await reader.getByText(/Grupta sessizlik eşiği veya ses paketi aktarım dayanağı farklı/u).waitFor();
+  assert.equal(await reader.getByText("+50,5 ms", { exact: true }).count(), 0);
+  assert.equal(await cold.isVisible(), true);
+  await warm.setInputFiles([...forecast.map(encode), inputFile(Buffer.from("{}"), "bozuk.json")]);
+  await reader.getByText(/3\. dosya geçerli bir AURA ses ölçümü değil/u).waitFor();
+  assert.equal(await tables.first().getByRole("columnheader", { name: "Ortanca farkı" }).count(), 0);
+
+  // Closing the child keeps the selected two-file parent comparison. The
+  // child results, however, must detach, not simply disappear from a11y.
+  await title.focus();
+  await title.press("Enter");
+  await reader.locator("table").first().waitFor({ state: "detached" });
+  assert.equal(await panel.locator("..").getByRole("table").count(), 3);
+  await title.press("Enter");
+  assert.equal(await tables.count(), 0);
+  await cold.setInputFiles(samples);
+  await tables.first().waitFor();
+  await title.evaluate(element => { element.click(); element.click(); });
+  await reader.locator("table").first().waitFor({ state: "detached" });
+  assert.equal(await title.locator("..").evaluate(details => details.open), true, "rapid re-open restores no prior selections");
+  await cold.setInputFiles(samples);
+  await tables.first().waitFor();
+  await panel.focus();
+  await panel.press("Enter");
+  await panel.locator("..").locator("table").first().waitFor({ state: "detached" });
+  await panel.press("Enter");
+  assert.equal(await title.getAttribute("aria-expanded"), null, "native details has no added aria override");
+  assert.equal(await title.locator("..").evaluate(details => details.open), false);
+  // Restore one parent result so its independent clearing check is useful.
+  await panel.locator("..").getByLabel("Önceki ölçüm", { exact: true }).setInputFiles(samples[0]);
+  await panel.locator("..").getByRole("table").first().waitFor();
+  console.log("PASS selected local repeat receipt groups on " + width + " without a hardware claim");
 }
