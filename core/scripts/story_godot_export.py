@@ -204,7 +204,8 @@ def read_package(folder):
         require({row["id"] for row in groups["location"] if "local_staging_plan" in row}==set(ordinal_by_id),
                 "Kurgu dışında onaysız mizansen bulunamaz.")
         result["montage"]=raw_montage
-    from story_quest_route_plan import check_route,carries_route,verify_route_marker
+    from story_quest_route_plan import (MAX_BYTES as MAX_QUEST_SOURCE,V3_APPROVED_SOURCE,
+                                       check_route,carries_route,route_from_bytes,verify_route_marker)
     route_meta=meta.get("local_quest_route")
     route_rooms={}
     if "local_quest_route" in meta:
@@ -216,6 +217,14 @@ def read_package(folder):
         except (ValueError,TypeError,KeyError,IndexError) as error:
             fail("Görev rotası doğrulanamadı: "+str(error))
         require(route==route_meta["plan"],"Görev rotası kaynak planın tam alanlarını taşımıyor.")
+        if route["surum"]==3:
+            try:
+                raw_route=read_bounded(folder/V3_APPROVED_SOURCE,MAX_QUEST_SOURCE)
+                reviewed,_,_=route_from_bytes(raw_route,groups["location"],groups["character"],
+                                               approved_sha=route_meta["sha256"])
+            except (ValueError,TypeError,KeyError,IndexError) as error:
+                fail("Onaylı rehber konuşması kaynağı doğrulanamadı: "+str(error))
+            require(reviewed==route,"Rehber konuşması bildirimde onaylı kaynak metinden farklı.")
         route_rooms={step["mekan"]:(index,step) for index,step in enumerate(route["adimlar"])}
         result["quest_route"]=route_meta
     bytes_read = 0

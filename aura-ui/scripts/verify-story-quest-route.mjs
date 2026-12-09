@@ -16,6 +16,7 @@ const story = await readFile(new URL("../../core/tests/fixtures/son-seferin-isig
 const file = (name, buffer) => ({ name, buffer, mimeType: "application/json" });
 const evidence = process.env.AURA_EVIDENCE_DIR;
 const realPackage = process.env.AURA_QUEST_MODEL_PACKAGE;
+const dialoguePackage = process.env.AURA_QUEST_DIALOGUE_PACKAGE;
 const proofs = [];
 
 const expected = {
@@ -243,6 +244,114 @@ try {
       assert.equal(await expectedModel.count(), 0);
       proofs.push({ width, actorEvidence: sha(modelBytes), joints: Number(observed[2]), channels });
     }
+    const authored = {
+      soru: "Çizelgede hangi işaret eksik?",
+      secenekler: ["Kırmızı yıldız", "Mavi daire"],
+      dogru: 1,
+      yanit: "Doğru. Atölyedeki çizimleri artık karşılaştırabilirsin.",
+    };
+    const addDialogue = panel.getByRole("button", { name: "1. durak: rehber konuşması ekle", exact: true });
+    const dropDialogue = panel.getByRole("button", { name: "1. durak: rehber konuşmasını kaldır", exact: true });
+    await addDialogue.press("Enter");
+    assert.equal(await save.isDisabled(), true);
+    assert.equal(await review.isDisabled(), true, "an empty conversation is not exportable");
+    const question = panel.getByRole("textbox", { name: "1. durak rehberin sorusu", exact: true });
+    assert.equal(await focused(question), true);
+    await question.fill(authored.soru);
+    await panel.getByRole("textbox", { name: "1. durak cevap 1", exact: true }).fill(authored.secenekler[0]);
+    const secondOption = panel.getByRole("textbox", { name: "1. durak cevap 2", exact: true });
+    await secondOption.fill("KIRMIZI YILDIZ");
+    await panel.getByRole("combobox", { name: "1. durak doğru cevap", exact: true }).selectOption("1");
+    await panel.getByRole("textbox", { name: "1. durak rehberin yanıtı", exact: true }).fill(authored.yanit);
+    assert.equal(await review.isDisabled(), true, "Turkish case variants are not two distinct choices");
+    await secondOption.fill(authored.secenekler[1]);
+    assert.equal(await player.locator('option[value=""]').evaluate(el => el.disabled), true);
+    await review.click();
+    await hash.waitFor();
+    const conversationHash = await hash.textContent();
+    const withDialogue = await download(page, save);
+    const v3 = { ...v2, surum: 3, adimlar: v2.adimlar.map((row, i) => ({ ...row, sohbet: i === 0 ? authored : null })) };
+    assert.deepEqual(JSON.parse(withDialogue), v3);
+    assert.equal(sha(withDialogue), conversationHash);
+    assert.notEqual(conversationHash, actorHash);
+    await panel.getByRole("button", { name: "Rotayı önizle", exact: true }).click();
+    const optionOne = panel.getByRole("button", { name: authored.secenekler[0], exact: true });
+    const optionTwo = panel.getByRole("button", { name: authored.secenekler[1], exact: true });
+    const guideReply = panel.locator("[data-quest=guide-reply]");
+    assert.equal(await focused(optionOne), true);
+    assert.equal(await clueText.count(), 0);
+    assert.equal(await guideReply.count(), 0);
+    assert.equal(await next.isDisabled(), true, "no route advance before an answer");
+    await optionOne.press("Enter");
+    await panel.getByText("Bu cevap ipucunu açmadı. Yeniden dene.", { exact: true }).waitFor();
+    assert.equal(await next.isDisabled(), true);
+    assert.equal(await clueText.count(), 0);
+    assert.equal(await guideReply.count(), 0);
+    await optionTwo.press("Enter");
+    assert.equal(await next.isEnabled(), true);
+    assert.equal(await focused(next), true);
+    assert.ok((await guideReply.textContent()).includes(authored.yanit));
+    assert.ok((await clueText.textContent()).includes(expected.adimlar[0].ipucu));
+    await next.press("Enter");
+    assert.equal(await guideReply.count(), 0, "another stop does not reuse an old guide reply");
+    assert.equal(await focused(clue), true);
+    assert.equal(await hash.textContent(), conversationHash, "route play never reauthorizes persisted bytes");
+    await dropDialogue.press("Enter");
+    assert.equal(await focused(addDialogue), true);
+    assert.equal(await save.isDisabled(), true, "conversation edit invalidates exact receipt");
+    await review.click();
+    await hash.waitFor();
+    assert.equal(await hash.textContent(), actorHash, "removing the only conversation restores byte-identical V2");
+    await undo.click();
+    assert.equal(await question.inputValue(), authored.soru);
+    assert.equal(await save.isDisabled(), true, "undo does not recover the old approval");
+    await firstActor.selectOption("");
+    assert.equal(await question.count(), 0, "changing a guide removes their authored lines");
+    await undo.click();
+    assert.equal(await question.inputValue(), authored.soru);
+    await load.setInputFiles(file("sohbet.json", withDialogue));
+    await panel.getByText("Yerel rota açıldı. Önizleme başlangıç konumunda.", { exact: true }).waitFor();
+    assert.equal(await question.inputValue(), authored.soru);
+    assert.equal(await save.isDisabled(), true);
+    await load.setInputFiles(file("yetkisiz-sohbet.json", Buffer.from(JSON.stringify({
+      ...v3, adimlar: [{ ...v3.adimlar[0], karakter: null }, ...v3.adimlar.slice(1)],
+    }))));
+    await panel.getByText("1. durak: konuşma için bu mekândan bir rehber seç.", { exact: true }).waitFor();
+    assert.equal(await question.inputValue(), authored.soru);
+    assert.equal(await save.isDisabled(), true);
+
+    if (dialoguePackage) {
+      await review.click();
+      await hash.waitFor();
+      const dossier = panel.getByRole("region", { name: "Oyuncu dosyası denetimi", exact: true });
+      await dossier.getByRole("button", { name: "Oyuncu dosyasını denetle", exact: true }).click();
+      const actual = await readFile(join(dialoguePackage, "manifest.json"));
+      const props = JSON.parse(actual);
+      assert.equal(props.local_quest_route.sha256, conversationHash, "production consumed the Chromium bytes");
+      const tampered = structuredClone(props);
+      tampered.local_quest_route.plan.adimlar[0].sohbet.dogru ^= 1;
+      const manifestFile = dossier.getByLabel("Oyuncu için paket bildirimi");
+      const verification = dossier.locator("[data-quest=verified-dialogue]");
+      await manifestFile.setInputFiles(file("manifest.json", Buffer.from(JSON.stringify(tampered))));
+      await dossier.getByText("Paket bildirimi incelenen rehber konuşması ve rota iziyle eşleşmiyor.", { exact: true }).waitFor();
+      assert.equal(await verification.count(), 0, "a copied hash does not verify changed authored words");
+      await manifestFile.setInputFiles(file("manifest.json", actual));
+      await verification.waitFor();
+      assert.equal(await verification.locator("code").textContent(), conversationHash);
+      const actualModel = await readFile(join(dialoguePackage, "karakter-jale.glb"));
+      await dossier.getByLabel("Seçili oyuncunun GLB dosyası").setInputFiles({
+        name: "karakter-jale.glb", buffer: actualModel, mimeType: "model/gltf-binary",
+      });
+      const assetHash = await dossier.locator("[data-quest=verified-model] code").textContent();
+      assert.equal(assetHash, sha(actualModel));
+      await question.fill("Düzenlenen soru eski paket kanıtını kaldırır.");
+      assert.equal(await verification.count(), 0);
+      assert.equal(await save.isDisabled(), true);
+      await undo.click();
+      assert.equal(await question.inputValue(), authored.soru);
+      assert.equal(await verification.count(), 0, "undo does not recover retired package verification");
+      proofs.push({ width, publishedConversation: conversationHash, verifiedActor: assetHash });
+    }
     const bounds = await panel.evaluate(el => ({ width: el.clientWidth, content: el.scrollWidth }));
     assert.ok(bounds.content <= bounds.width + 2, JSON.stringify(bounds));
 
@@ -255,8 +364,9 @@ try {
       await writeFile(join(evidence, `rota-${width}.json`), full);
       await writeFile(join(evidence, `rota-iki-${width}.json`), short);
       await writeFile(join(evidence, `rota-oyuncu-${width}.json`), withPlayer);
+      await writeFile(join(evidence, `rota-sohbet-${width}.json`), withDialogue);
     }
-    proofs.push({ width, storyHash: sha(story), routeHash: sha(full), shortHash: sha(short), actorHash: sha(withPlayer) });
+    proofs.push({ width, storyHash: sha(story), routeHash: sha(full), shortHash: sha(short), actorHash: sha(withPlayer), dialogueHash: sha(withDialogue) });
     await page.close();
   }
   const recipes = proofs.filter(row => row.routeHash);
@@ -264,10 +374,17 @@ try {
   assert.equal(recipes[0].routeHash, recipes[1].routeHash);
   assert.equal(recipes[0].shortHash, recipes[1].shortHash);
   assert.equal(recipes[0].actorHash, recipes[1].actorHash);
+  assert.equal(recipes[0].dialogueHash, recipes[1].dialogueHash);
   if (realPackage) {
     const models = proofs.filter(row => row.actorEvidence);
     assert.equal(models.length, 2);
     assert.equal(models[0].actorEvidence, models[1].actorEvidence);
+  }
+  if (dialoguePackage) {
+    const exact = proofs.filter(row => row.publishedConversation);
+    assert.equal(exact.length, 2);
+    assert.equal(exact[0].publishedConversation, exact[1].publishedConversation);
+    assert.equal(exact[0].verifiedActor, exact[1].verifiedActor);
   }
   console.log(JSON.stringify(proofs));
 } finally {

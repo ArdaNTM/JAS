@@ -12,14 +12,16 @@ static func inspect(root: Node3D,row: Dictionary) -> Dictionary:
     var marker:Node3D
     for node in Staging.below(root):
         var extras:Dictionary=node.get_meta("extras",{})
-        if not extras.has("aura_route_step") and not extras.has("aura_route_source") and not extras.has("aura_route_actor") and not extras.has("aura_route_player"):
+        if not ["aura_route_step","aura_route_source","aura_route_actor","aura_route_player","aura_route_dialogue"].any(
+            func(key: String) -> bool:return extras.has(key)):
             continue
         if marker!=null or not node is Node3D or info.is_empty():
             return {}
         if (int(extras.get("aura_route_step",-1))!=int(info["index"])
             or extras.get("aura_route_source")!=info["sha256"]
             or extras.get("aura_route_actor")!=info["character"]
-            or extras.get("aura_route_player")!=info.get("player")):
+            or extras.get("aura_route_player")!=info.get("player")
+            or extras.get("aura_route_dialogue")!=info.get("dialogue")):
             return {}
         marker=node
     if info.is_empty():
@@ -33,6 +35,7 @@ static func inspect(root: Node3D,row: Dictionary) -> Dictionary:
         return {}
     var result={"marker":marker,"index":int(info["index"])}
     if info.has("player"):result["player"]=info["player"]
+    if info.has("dialogue"):result["dialogue"]=true
     return result
 
 static func spawn(marker: Vector3) -> Vector3:

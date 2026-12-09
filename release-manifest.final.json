@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T00:40:12.513143+00:00",
-  "git_commit": "6804684afc7875d86681a95b4c01dd273e7687dd",
+  "generated_at": "2026-12-09T01:10:17.353646+00:00",
+  "git_commit": "258c2c72e8c03238b8adbfd6afe27befbccc6f32",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:3561714a37533f50b8eaccd6cc73734aeb61b0cfbac1ca00cb952d582206aa4b",
+  "release_digest": "sha256:87f48e48601bd0e2084f8b91b4f2011541ac16f7b65396555e32c367c9f352b5",
   "file_count": 977,
   "files": [
     {
@@ -814,11 +814,11 @@
     },
     {
       "path": "aura-ui/src/components/localStoryQuestRoute.css",
-      "sha256": "2df7f12df7450171ad68f50f6d94a6051d13847f06305a85d6025776e5d3e8a3"
+      "sha256": "41f571dc2acf822292edfe54a13535f800e5f0f011ae0626de1d11683c9e4a02"
     },
     {
       "path": "aura-ui/src/components/LocalStoryQuestRoute.tsx",
-      "sha256": "78acc4f5bbfe534f00ff3778cedbf6807367445002fb9b29143972032d6be3b4"
+      "sha256": "c149323ab4974527bfa0b6461ac5d6d5090265197563bb4c781e034755076317"
     },
     {
       "path": "aura-ui/src/components/localStoryStaging.css",
@@ -906,7 +906,7 @@
     },
     {
       "path": "aura-ui/src/components/QuestPlayerEvidence.tsx",
-      "sha256": "0134db9579bce6a45d6b7bcefc319c34e88c0539c5a1977a0835ebc36a63d972"
+      "sha256": "28202f198856b87779a1f5a1ab0caf20b9899be84483d529374a414b33b5c9de"
     },
     {
       "path": "aura-ui/src/components/reliefWidthEdit.ts",
@@ -1390,7 +1390,7 @@
     },
     {
       "path": "aura-ui/src/spatial/questPlayerAsset.ts",
-      "sha256": "4b1ddb8a822975fc59368a63e6af1d9090760888e949040615642d9a96584619"
+      "sha256": "cd5da957ff961dd7ed283f1abd5d3b29b89acb8c9fc1721b3da721e4e05b6b4f"
     },
     {
       "path": "aura-ui/src/spatial/sceneCameraOcr.ts",
@@ -1510,7 +1510,7 @@
     },
     {
       "path": "aura-ui/src/spatial/storyQuestRoute.ts",
-      "sha256": "ba2291f3a95d18ab7d448d65ed1c1730ca41bec06f8c5f4813dfa6af964d21d8"
+      "sha256": "c3a879f16751fd823d23477f5869d8b5558552902e21eb7474e8a050c765ca52"
     },
     {
       "path": "aura-ui/src/spatial/storyStagingDraft.ts",
@@ -1770,7 +1770,7 @@
     },
     {
       "path": "core/scripts/build_story_game_assets_blender.py",
-      "sha256": "40b0a7b89faec038a92e79325edf8eb97373db6e57d3dc53aa68b87b40ba918d"
+      "sha256": "e3882384a7fcedd9800e44ab53f574d0458ca91f9b36deabe71fa3f913f9a9dc"
     },
     {
       "path": "core/scripts/character_costume_blender.py",
@@ -1970,11 +1970,11 @@
     },
     {
       "path": "core/scripts/story_godot/quest_route.gd",
-      "sha256": "767fdf0933e200e51e600c72f181e95927e50fbe0fdd90e74371afbf6587a5ba"
+      "sha256": "1c8a1c11cd64fe22d89b262e53fa160af4cee21215729d590771496c60efc812"
     },
     {
       "path": "core/scripts/story_godot/quest_route_review.gd",
-      "sha256": "76729734a2834f64bd5fbf65518a8c8ef4042f624334ba1568560ed619909c3c"
+      "sha256": "a69dfc6f5750b8f564e8c1ec5e9b5e1bb6123a76c6f95c10c81194361c0b0bb1"
     },
     {
       "path": "core/scripts/story_godot/review.gd",
@@ -2002,7 +2002,7 @@
     },
     {
       "path": "core/scripts/story_godot_export.py",
-      "sha256": "3f40987f2e6e7a54a333ff5502cec2da337f69fe9c5eb2e289321454e5432c91"
+      "sha256": "e9120df196217f89e8dcfb12e3885af55b87df16e52eb1f528520e4b222626a5"
     },
     {
       "path": "core/scripts/story_level_blender.py",
@@ -2062,7 +2062,7 @@
     },
     {
       "path": "core/scripts/story_narrative_review.py",
-      "sha256": "1ba5ca8cfbe03a1874cf7e9ff7ec558a234dee7690c83d0b25ddcf9c71bbdc4a"
+      "sha256": "93df0176f97a2ea4487ff645cc0f5426d6ae5f97aaef4b05b6484786790e20e3"
     },
     {
       "path": "core/scripts/story_portrait_options.py",
@@ -2082,11 +2082,11 @@
     },
     {
       "path": "core/scripts/story_quest_route_blender.py",
-      "sha256": "6fb81cf6e89feaef5e0d76634cf1e2bb3bf4db9af64ac44c8465206f9362013e"
+      "sha256": "1734dfb6e3031a872a6f83ad5d31667ef5a5cc110cec1f4ae790caa99f5b1eab"
     },
     {
       "path": "core/scripts/story_quest_route_plan.py",
-      "sha256": "4a343dfe4a97389e91f1394f9ad46ae99d948805f9bae86ee032e728f7be0eab"
+      "sha256": "2d8447f28b501d9af2c973b0e18e1ec3277c968da9ff319e2da1be63927c1bf6"
     },
     {
       "path": "core/scripts/story_staging_blender.py",

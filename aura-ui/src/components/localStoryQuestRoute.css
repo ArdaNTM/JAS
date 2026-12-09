@@ -156,3 +156,31 @@
 .story-quest-player-inspection button {
   justify-self: start;
 }
+
+.story-quest-dialogue,
+.story-quest-dialogue-choices {
+  display: grid;
+  gap: .55rem;
+  padding: .6rem;
+  border: 1px solid var(--astral-border, #4a6374);
+  border-inline-start: 2px solid currentColor;
+  border-radius: .65rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.story-quest-dialogue > legend,
+.story-quest-dialogue-choices > legend {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.story-quest-dialogue > p,
+.story-quest-dialogue-choices > p {
+  margin: 0;
+}
+
+.story-quest-dialogue button,
+.story-quest-dialogue-choices button {
+  justify-self: start;
+}

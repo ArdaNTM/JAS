@@ -23,6 +23,12 @@ var play_mount:Dictionary={}
 var tap_pose_time:=0.
 var beacon:MeshInstance3D
 var anchor:Node3D
+var dialogue_guide:Node3D
+var dialogue:Dictionary={}
+var question_label:=Label.new()
+var choice_feedback:=Label.new()
+var choices:=VBoxContainer.new()
+var choice_buttons:Array[Button]=[]
 var intro:=Button.new()
 var restart:=Button.new()
 var exit_button:=Button.new()
@@ -45,6 +51,22 @@ func _ready() -> void:
     add_child(feedback)
     for label in [objective_label,clue_label,feedback]:
         label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    add_child(choices)
+    choices.add_child(question_label)
+    choices.add_child(choice_feedback)
+    for label in [question_label,choice_feedback]:
+        label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+    for index in range(2):
+        var option:=Button.new()
+        option.custom_minimum_size.y=34.
+        option.pressed.connect(answer_choice.bind(index))
+        choices.add_child(option)
+        choice_buttons.append(option)
+    var back:=Button.new()
+    back.text="Sohbeti kapat"
+    back.custom_minimum_size.y=34.
+    back.pressed.connect(close_dialogue)
+    choices.add_child(back)
     add_child(motion_row)
     for move in [["Sol",Vector2(-1,0)],["Sağ",Vector2(1,0)],
                  ["İleri",Vector2(0,-1)],["Geri",Vector2(0,1)]]:
@@ -79,6 +101,7 @@ func refresh() -> void:
     objective_label.visible=state!="idle"
     clue_label.visible=state=="found" or state=="finished"
     feedback.visible=state=="search"
+    choices.visible=state=="dialogue"
     read_button.visible=state=="search"
     next_button.visible=state=="found"
     next_button.text="Rotayı tamamla" if cursor==ordered.size()-1 else "Sonraki mekân"
@@ -92,6 +115,8 @@ func clear_tokens() -> void:
         tokens.free()
     tokens=null
     anchor=null
+    dialogue_guide=null
+    dialogue.clear()
     avatar=null
     beacon=null
     held.clear()
@@ -123,10 +148,20 @@ func open_step(index: int) -> void:
     var found:Dictionary=host.open_quest_room(step["mekan"])
     entering=false
     var target:=found.get("marker") as Node3D
-    if not target or found.get("index")!=index or found.get("player","")!=playable_id:
+    var authored:Variant=step.get("sohbet")
+    if (not target or found.get("index")!=index or found.get("player","")!=playable_id
+        or found.get("dialogue",false)!=(authored!=null)):
         cancel()
         host.status.text="Onaylı görev işareti bu mekânda açılamadı."
         return
+    if authored!=null:
+        dialogue_guide=host.cast_nodes.get(step["karakter"]) as Node3D
+        if not is_instance_valid(dialogue_guide) or not dialogue_guide.is_visible_in_tree():
+            cancel()
+            host.status.text="Onaylı sohbet rehberi bu mekânda açılamadı."
+            return
+        dialogue=authored.duplicate()
+    read_button.text="Rehberle konuş" if authored!=null else "İpucunu incele"
     cursor=index
     state="search"
     anchor=target
@@ -167,7 +202,10 @@ func refresh_distance() -> void:
     if not is_instance_valid(avatar) or not is_instance_valid(anchor):return
     read_button.disabled=not near_marker()
     var distance:=Route.distance_to_clue(avatar.global_position,anchor.global_position)
-    feedback.text="İpucu yakın · E ile incele." if near_marker() else         "Ok tuşlarıyla altın halkaya yaklaş · %.1f m" % distance
+    if near_marker():
+        feedback.text="Rehber yakın · E ile konuş." if not dialogue.is_empty() else "İpucu yakın · E ile incele."
+    else:
+        feedback.text="Ok tuşlarıyla altın halkaya yaklaş · %.1f m" % distance
 
 func nudge(direction: Vector2) -> void:
     if state!="search" or not is_instance_valid(avatar):return
@@ -183,6 +221,8 @@ func route_input(event: InputEventKey) -> bool:
     if code==KEY_ESCAPE and event.pressed and is_active():
         leave()
         return true
+    if state=="dialogue":
+        return code==KEY_E or MOVES.has(code)
     if state!="search":return false
     if code==KEY_E:
         if event.pressed and not event.echo:collect()
@@ -215,12 +255,51 @@ func tick(delta: float) -> void:
 
 func collect() -> void:
     if not near_marker():return
+    if not dialogue.is_empty():
+        if not is_instance_valid(dialogue_guide) or not dialogue_guide.is_visible_in_tree():
+            return
+        state="dialogue"
+        held.clear()
+        tap_pose_time=0.
+        StoryActor.pose(play_mount,"Bekleme")
+        var label: String=StoryActor.record(host.data["characters"],ordered[cursor]["karakter"]).get("name","")
+        question_label.text=label+" · "+dialogue["soru"]
+        choice_feedback.text=""
+        for index in range(2):
+            var option:=choice_buttons[index]
+            # Button text does not allow rich text. Bound displayed width; full text also in tooltip.
+            option.text=dialogue["secenekler"][index]
+            option.tooltip_text=option.text
+            option.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+        refresh()
+        choice_buttons[0].grab_focus()
+        return
+    reveal_clue()
+
+func close_dialogue() -> void:
+    if state!="dialogue":return
+    state="search"
+    refresh_distance()
+    refresh()
+    read_button.grab_focus()
+
+func answer_choice(index: int) -> void:
+    if (state!="dialogue" or index<0 or index>1 or not is_instance_valid(dialogue_guide)
+        or not dialogue_guide.is_visible_in_tree()):
+        return
+    if index!=dialogue["dogru"]:
+        choice_feedback.text="Bu seçenek ipucuyla uyuşmuyor. Diğer seçeneği deneyebilirsin."
+        return
+    reveal_clue(dialogue["yanit"])
+    next_button.grab_focus()
+
+func reveal_clue(reply: String="") -> void:
     state="found"
     held.clear()
     tap_pose_time=0.
     StoryActor.pose(play_mount,"Bekleme")
     visited.append(ordered[cursor]["mekan"])
-    clue_label.text="İpucu: "+ordered[cursor]["ipucu"]
+    clue_label.text=(reply+"\n" if not reply.is_empty() else "")+"İpucu: "+ordered[cursor]["ipucu"]
     if is_instance_valid(beacon):
         beacon.visible=false
     refresh()
