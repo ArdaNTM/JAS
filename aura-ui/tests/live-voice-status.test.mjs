@@ -1,3 +1,4 @@
+import { createSilentVoiceRetirement } from "../src/voice/replacementVoiceTurn.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "vite";
@@ -267,4 +268,28 @@ test("stage receipt exports content-free local delivery evidence, fail-closes on
   assert.equal(localVoiceStageReceipt(readLiveVoiceDiagnostics({...raw,turns:{
     ...raw.turns,outcomes:{stalled:0,total_timeout:0},
   }})),null);
+});
+
+test("an acknowledged clip is not a playback boundary; preflight every exact clip before cutting", ()=>{
+  const retired=[];
+  const silent=createSilentVoiceRetirement();
+  let crossedPlayback=false;
+  silent.add({canRetire:()=>true,retire:cut=>retired.push(["one",cut])});
+  silent.add({canRetire:()=>!crossedPlayback,retire:cut=>retired.push(["two",cut])});
+  crossedPlayback=true;
+  assert.equal(silent.retire(),false);
+  assert.deepEqual(retired,[]);
+  crossedPlayback=false;
+  assert.equal(silent.retire(),true);
+  assert.deepEqual(retired,[["one",false],["two",true]]);
+  assert.equal(silent.retire(),false);
+  silent.add({canRetire:()=>true,retire:()=>assert.fail("old scope reopened")});
+  assert.equal(silent.hasClips(),false);
+});
+
+test("scoped retirement is disabled rather than dropping older proof on overflow", ()=>{
+  const silent=createSilentVoiceRetirement();
+  for(let i=0;i<33;i++) silent.add({canRetire:()=>true,retire:()=>assert.fail("partial coverage")});
+  assert.equal(silent.hasClips(),false);
+  assert.equal(silent.retire(),false);
 });

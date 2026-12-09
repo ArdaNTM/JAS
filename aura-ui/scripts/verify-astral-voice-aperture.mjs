@@ -9,6 +9,7 @@ const runtime = process.env.AURA_TEST_CHROMIUM_MODULE ? (await import(process.en
 const executablePath = process.env.AURA_BROWSER_EXECUTABLE || await runtime?.executablePath();
 const disallowed = new Set(["--disable-web-security","--disable-site-isolation-trials","--allow-running-insecure-content","--single-process"]);
 const browserArgs = runtime?.args.filter(arg => !disallowed.has(arg.split("=")[0]));
+const stockQuiet = process.argv.includes("--baseline-quiet");
 const evidence = process.env.AURA_EVIDENCE_DIR;
 
 // Deterministic generated PCM from this test, never a user's recording.
@@ -101,6 +102,11 @@ for (const [width,height,touch] of [[1280,800,false],[390,760,true]]) {
       assert.ok(prepare[0].width > 60 && prepare[0].height > 10, "model work is legible across the upper casting, not a tiny crystal tint");
       await finishText();
       await liveMode("speaking");
+      const progress = page.locator("[data-voice-session-status]");
+      await progress.waitFor();
+      if (stockQuiet) assert.match(await progress.innerText(), /^YANIT SESLENDİRİLİYOR · (BEKLEMEDE|HAZIR)$/);
+      else assert.equal(await progress.innerText(), "YANIT SESLENDİRİLİYOR",
+        "the explicitly open writer retains voice progress, not a passive task suffix");
       await activate(writer.getByRole("button",{ name:"Yazıyı gizle",exact:true }));
     }
     await localSpeech("Kısa bir yerel istek.");
@@ -112,6 +118,20 @@ for (const [width,height,touch] of [[1280,800,false],[390,760,true]]) {
     assert.deepEqual(projection.map(({name,animation,iterations}) => [name,animation,iterations]), [["speak","crest-stage-settle","1"]]);
     assert.ok(projection[0].height > 70, "true playback has opposing vertical cuts above and below the letter");
     assert.equal(await writer.isVisible(),false);
+    const header = page.locator('.astral-activity-badge[data-mode="speaking"]');
+    const footer = page.locator("[data-voice-session-status]");
+    assert.equal(await header.isVisible(), stockQuiet, "quiet speaking should not show a second headline");
+    assert.equal(await footer.isVisible(), stockQuiet, "quiet speaking should not show a contradictory task footer");
+    if (stockQuiet) assert.match(await footer.innerText(), /YANIT SESLENDİRİLİYOR · BEKLEMEDE/);
+    const accessibility = await page.context().newCDPSession(page);
+    const { nodes } = await accessibility.send("Accessibility.getFullAXTree");
+    const byId = new Map(nodes.map(node => [node.nodeId, node]));
+    const staticText = node => !node ? "" : node.role?.value === "StaticText" ? node.name?.value || ""
+      : (node.childIds || []).map(id => staticText(byId.get(id))).join(" ");
+    assert.equal(nodes.filter(node => !node.ignored && node.role?.value === "status" &&
+      node.properties?.some(prop => prop.name === "live" && prop.value.value === "polite") &&
+      staticText(node).includes("Konuşuyor")).length, 1, "actual Chromium exposes one polite speaking owner");
+    await accessibility.detach();
     await save("live-speech",page);
     await liveMode("idle");
     // Full screenshot capture may outlast a short reply in a loaded browser.

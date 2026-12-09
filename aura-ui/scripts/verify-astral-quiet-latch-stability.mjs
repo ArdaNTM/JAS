@@ -16,7 +16,7 @@ for (const [width,height,touch] of [[1280,800,false],[390,760,true],[320,460,tru
     const page = await browser.newPage({ viewport:{ width,height },hasTouch:touch });
     await page.emulateMedia({ reducedMotion:"reduce",forcedColors:touch?"active":"none" });
     const violations = [];
-    let release, replies = 0;
+    let release, releaseTask, replies = 0;
     page.on("pageerror",error => violations.push(error.message));
     await page.addInitScript(() => {
       navigator.mediaDevices.getUserMedia = () => { throw Error("Unexpected native device request"); };
@@ -34,6 +34,9 @@ for (const [width,height,touch] of [[1280,800,false],[390,760,true],[320,460,tru
             contentType:"application/x-ndjson", body:'{"delta":"Kısa yerel deneme tamamlandı."}\n{"done":true}\n',
           }));
         });
+      }
+      if (url.pathname==="/api/tasks/plan" && request.method()==="POST") {
+        return new Promise(resolve => { releaseTask = () => resolve(route.fulfill({ status:503, json:{} })); });
       }
       if (request.method()!=="GET") violations.push(request.method()+" "+url.pathname);
       return route.fulfill({ status:503,json:{} });
@@ -82,7 +85,7 @@ for (const [width,height,touch] of [[1280,800,false],[390,760,true],[320,460,tru
       await activate(button("Sohbeti gönder"));
       await active.waitFor();
       await activate(button("Yazıyı gizle"));
-      await status.waitFor();
+      await status.waitFor({state:"hidden"});
       assert.equal(await writer.isVisible(),false);
     }
     await activate(latch);
@@ -105,9 +108,9 @@ for (const [width,height,touch] of [[1280,800,false],[390,760,true],[320,460,tru
     await send("İkinci yerel deneme.");
     const working=await geometry();
     assert.deepEqual(working.latch,neutral.latch,"a reply must not move the known writing target");
-    assert.ok(working.status[1]>0);
-    assert.ok(working.status[0]+working.status[1]<=y-4,"live telemetry remains visible above the latch");
-    assert.ok(working.badge[0]+working.badge[1]<=working.status[0],"live crest status is not covered");
+    assert.equal(working.status[1],0,"the quiet writer does not duplicate reply status");
+    assert.ok(working.badge[0]+working.badge[1]<=y-8,"the actual crest status remains visible and clear of the latch");
+    assert.equal(await page.locator('.astral-activity-badge[data-mode="answering"]').isVisible(),false);
     assert.equal(await crestStatus.innerText(),"İşliyor");
     await save("processing");
     assert.equal(await page.evaluate(([px,py])=>document.elementFromPoint(px,py)?.closest("button")?.classList.contains("astral-composer-toggle"),[x+w/2,y+h-6]),true,
@@ -123,6 +126,20 @@ for (const [width,height,touch] of [[1280,800,false],[390,760,true],[320,460,tru
     await writer.waitFor();
     await activate(writer.getByRole("button",{ name:"Görev / 3B",exact:true }));
     assert.equal(await writer.getByRole("textbox",{ name:"AURA görev taslağı",exact:true }).inputValue(),"https://example.invalid/sahne");
+    // A real held task is independent of the voice-only simplification.
+    // Its substantive planning status must still be readable with the writer closed.
+    await writer.getByRole("textbox",{ name:"AURA görev taslağı",exact:true }).fill("Bir yerel not taslağı oluştur.");
+    const planning = page.waitForRequest(request => new URL(request.url()).pathname === "/api/tasks/plan");
+    await activate(writer.getByRole("button",{ name:"Görevi gönder",exact:true }));
+    await planning;
+    await activate(button("Yazıyı gizle"));
+    await writer.waitFor({state:"hidden"});
+    const task = page.locator('.astral-activity-badge[data-mode="planning"]');
+    assert.equal(await task.innerText(),"Görev planlanıyor");
+    assert.match(await status.innerText(), /PLANLANIYOR/);
+    assert.doesNotMatch(await status.innerText(), /BEKLEMEDE/);
+    await releaseTask();
+    await page.getByRole("alert").waitFor();
     assert.equal(replies,2);
     assert.deepEqual(violations,[]);
     console.log(`PASS ${width}×${height}: unchanged latch ${x},${y}; truthful activity, parked hit and saved draft`);

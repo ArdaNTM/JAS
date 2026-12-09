@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { astralActivity } from "../src/spatial/astralActivity.ts";
+import { astralActivity, astralCrestCoversVoiceActivity } from "../src/spatial/astralActivity.ts";
 
 const view = (overrides = {}) => astralActivity({
   session: "idle", task: "idle", discoveryRunning: false, sceneVisible: false, operationError: false, ...overrides,
@@ -60,4 +60,18 @@ test("the header repeats the exact final ASR label only in its appropriate phase
   assert.equal(view({...recognition,session:"awaiting_approval"}), "review");
   assert.equal(view({...recognition,session:"speaking"}), "speaking");
   assert.equal(view({...recognition,session:"processing"}), "answering");
+});
+
+test("only an exact live voice phase replaces duplicate header/footer copy on the quiet home", () => {
+  for (const [activity,phase] of [
+    ["listening","listening"],["wake","wake"],["recognizing","recognizing"],
+    ["answering","processing"],["answering","responding"],["speaking","speaking"],
+  ]) {
+    assert.equal(astralCrestCoversVoiceActivity(activity,phase),true);
+    assert.equal(astralCrestCoversVoiceActivity(activity,"idle"),false);
+  }
+  for (const activity of ["standby","planning","discovery","task","review","engineering","error"]) {
+    assert.equal(astralCrestCoversVoiceActivity(activity,"processing"),false);
+    assert.equal(astralCrestCoversVoiceActivity(activity,"speaking"),false);
+  }
 });

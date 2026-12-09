@@ -144,9 +144,8 @@ try {
   assert.equal(await wakeNotices(),1);
   assert.equal(await page.evaluate(()=>window.syntheticCaptureCount),1,"changing only the view never reacquires capture");
   await accessibility.detach();
-  assert.equal(await header.getAttribute("data-mode"), "wake");
-  assert.match(await header.innerText(), /Uyandırma sözü bekleniyor/);
-  assert.match(await footer.innerText(), /Uyandırma sözü bekleniyor/);
+  assert.equal(await header.isVisible(), false, "quiet home does not duplicate crest wake status");
+  assert.equal(await footer.isVisible(), false, "quiet wake does not show a second label by the writer latch");
   assert.equal(await stopFromHome.isVisible(), true);
   assert.equal(await label.locator("svg").getAttribute("data-signal-mark"), "wake");
   assert.equal(await page.locator("#aura-text-panel").isVisible(), false);
@@ -212,8 +211,9 @@ try {
   assert.equal(await crest.getAttribute("data-presence"), "wake");
   await page.evaluate(() => window.emitSyntheticFrame(false));
   await page.locator('[data-presence="listening"]').waitFor();
-  assert.equal(await header.getAttribute("data-mode"), "listening");
-  assert.match(await footer.innerText(), /DİNLİYOR/);
+  assert.equal(await header.isVisible(), false);
+  assert.equal(await footer.isVisible(), false);
+  assert.equal(await label.locator(".crest-status-primary").innerText(), "Dinliyor");
   assert.equal(await label.locator("svg").getAttribute("data-signal-mark"), "listen");
   assert.deepEqual(await liveAperture(),[["listening","crest-aperture-entry","1"]],
     "confirmed listening is the only active aperture and its material entry is finite");

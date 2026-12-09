@@ -2034,7 +2034,11 @@ def create_api(
                     with move_on_after(.3, shield=True):
                         await client.aclose()
 
-            app.state.live_voice_warmup = LiveVoiceWarmup(guarded_warm=warm_voice_model)
+            app.state.live_voice_warmup = LiveVoiceWarmup(
+                guarded_warm=warm_voice_model,
+                maintain_capture=(voice_model_profile is not None and voice_model_profile.configured
+                                  and os.getenv("AURA_LIVE_VOICE_KEEP_WARM", "0") == "1"),
+            )
 
 
     intent_lock = asyncio.Lock()
@@ -2205,6 +2209,8 @@ def create_api(
                 if turn is not None and acoustic_terminal_write and terminal_retirement is None:
                     terminal_retirement = asyncio.create_task(retire_provider())
 
+            prewarm_scope = None
+            warmup = None
             try:
                 if governor is not None:
                     turn = await governor.offer()
@@ -2213,6 +2219,8 @@ def create_api(
                     try:
                         async with asyncio.timeout_at(turn.admission_deadline):
                             warmup = getattr(app.state, "live_voice_warmup", None)
+                            if isinstance(warmup, LiveVoiceWarmup):
+                                prewarm_scope = warmup.capture_scope()
                             if warmup is not None:
                                 warmup.cancel_nowait()
                             release_slot = await take_slot(voice=True)
@@ -2302,6 +2310,8 @@ def create_api(
                             timing = item.get("_ollama_stage_timing")
                             if isinstance(timing, OllamaStageTiming):
                                 turn.ollama_timing = timing
+                            if isinstance(warmup, LiveVoiceWarmup):
+                                warmup.record_foreground_activity(prewarm_scope)
                         terminal_line = json.dumps({
                             "done": True,
                             "finish_reason": finish_reason,

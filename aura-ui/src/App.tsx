@@ -11,7 +11,7 @@ import AstralAtmosphere from "./components/AstralAtmosphere";
 import AstralHomeUtility from "./components/AstralHomeUtility";
 import { restoreAstralDisclosureFocus } from "./components/astralDisclosureFocus";
 import { astralCapturePresentation } from "./components/astralCapturePresentation";
-import { astralActivity } from "./spatial/astralActivity";
+import { astralActivity, astralCrestCoversVoiceActivity } from "./spatial/astralActivity";
 import { astralSignals } from "./components/astralSignals";
 import { cutWithAstralFocus } from "./components/astralVoiceCutFocus";
 import { astralAcousticStopNotice, astralCoreConnection, astralPresence, astralVoiceOutputNotice, crestOwnsActivityNotice, crestSessionWithReplay } from "./components/astralPresence";
@@ -1559,7 +1559,9 @@ export default function App() {
   });
   const crestMode = astralPresence(crestSession, coreConnection, fullDuplex.waitingForWake, preparingCapture, recognizingVoice, !!acousticStop);
   const crestOwnsNotice = crestOwnsActivityNotice(hasCrest, activity.label, crestMode.label);
-  const quietRecognition = quietHome && crestOwnsNotice && crestMode.mode === "recognizing";
+  const taskActive = systemState !== "idle" || visibleSessionState === "awaiting_approval";
+  const quietVoiceOnly = quietHome && !taskActive && astralCrestCoversVoiceActivity(activity.mode, crestMode.mode);
+  const continuousDetail = continuousVoice.active && continuousVoice.message;
   const crestAnnouncesPreparation = hasCrest && !drawer && crestMode.mode === "arming";
   const captureStop = capture && <AstralCaptureStop active={capture.active} status={capture.status} label={capture.label}
     announce={!crestAnnouncesPreparation} onStop={() => {
@@ -1577,7 +1579,7 @@ export default function App() {
       <header className="astral-top">
         <div className="astral-brand" data-connection={coreConnection}>
           <i aria-hidden="true" /><b>AURA</b><small>{coreConnection === "checking" ? "Bağlantı kontrolü" : coreConnection === "online" ? "Bağlı" : coreConnection === "limited" ? "Çekirdek sınırlı" : astralSignals.offline.label}</small>
-          {!quietRecognition && (!quietHome || activity.mode !== "standby") &&
+          {!quietVoiceOnly && (!quietHome || activity.mode !== "standby") &&
             <span className="astral-activity-badge" data-mode={activity.mode} role="status" aria-live={crestOwnsNotice ? "off" : "polite"}>
               {activity.label}
               {!hasCrest && voiceOutput && <span className="astral-activity-output" data-astral-voice-output={voiceOutput.mode}> · {voiceOutput.label}</span>}
@@ -1877,9 +1879,13 @@ export default function App() {
           <div role={voice.state === "error" ? "alert" : "status"} className="astral-status"
             aria-live={preparingCapture && voice.state === "starting" ? "off" : undefined}>{voice.message}</div>}
         <div className="astral-status" data-voice-session-status
-          hidden={quietRecognition || (quietHome && activity.mode === "standby" && (preparingCapture || (!continuousVoice.active && !micCapturing)))}>
-          {crestMode.mode === "recognizing" ? crestMode.label : visibleSessionState === "listening" && fullDuplex.waitingForWake
-            ? astralSignals.wake.label : sessionStateLabel(visibleSessionState)} · {eventsConnected ? "GÜVENLİ OLAY BAĞLANTISI" : taskState}{continuousVoice.active ? " · " + continuousVoice.message : ""}</div>
+          hidden={quietVoiceOnly && !continuousDetail ||
+            (quietHome && activity.mode === "standby" && (preparingCapture || (!continuousVoice.active && !micCapturing)))}>
+          {!quietVoiceOnly && (crestMode.mode === "recognizing" ? crestMode.label : visibleSessionState === "listening" && fullDuplex.waitingForWake
+            ? astralSignals.wake.label : sessionStateLabel(visibleSessionState))}
+          {taskActive && taskState !== "BEKLEMEDE" && <> · {taskState}{eventsConnected && " · GÜVENLİ OLAY BAĞLANTISI"}</>}
+          {continuousDetail && <>{!quietVoiceOnly && " · "}{continuousDetail}</>}
+        </div>
       </footer>
       <SystemDrawer open={drawer} captureStop={drawer ? captureStop : null} startSection={drawerSection} onClose={closeDrawer} onLeaveImage={dropStackedShelfVoice} sections={{
         system: <section className="astral-card"><h3>CANLI CORE DURUMU</h3>
