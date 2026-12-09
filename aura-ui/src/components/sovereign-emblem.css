@@ -15,6 +15,7 @@
 .astral-core[data-presence=speaking] { --crest-accent:#b9ffcf; }
 .astral-core[data-presence=processing], .astral-core[data-presence=responding] { --crest-accent:#ffd29b; }
 .astral-core[data-presence=awaiting_approval] { --crest-accent:#ffcc7c; }
+.astral-core[data-presence=limited] { --crest-accent:#f7d38b; }
 .astral-core[data-presence=offline] { --crest-accent:#b9c5d2; }
 .astral-core[data-presence=error] { --crest-accent:#ffb2ac; }
 #root .astral-nucleus .crest-toggle {
@@ -109,8 +110,9 @@
 .astral-core:is([data-presence=processing],[data-presence=responding]) .crest-seal-work,
 .astral-core[data-presence=speaking] .crest-seal-speak,
 .astral-core[data-presence=awaiting_approval] .crest-seal-review,
+.astral-core[data-presence=limited] .crest-seal-limited,
 .astral-core:is([data-presence=offline],[data-presence=error]) .crest-seal-offline { display:inline; }
-.astral-core:is([data-presence=idle],[data-presence=checking],[data-presence=arming],[data-presence=wake],[data-presence=offline],[data-presence=error]) .crest-track { opacity:0; }
+.astral-core:is([data-presence=idle],[data-presence=checking],[data-presence=arming],[data-presence=wake],[data-presence=limited],[data-presence=offline],[data-presence=error]) .crest-track { opacity:0; }
 .astral-core[data-presence=responding] .crest-track { stroke-dasharray:8 42; }
 .astral-core[data-presence=processing] .crest-track { stroke-dasharray:19 81; }
 .astral-core[data-presence=awaiting_approval] .crest-track { stroke-dasharray:4 21; opacity:.72; }

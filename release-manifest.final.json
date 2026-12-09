@@ -2,10 +2,10 @@
   "schema": "aura.release-lock.v2",
   "version": "1.0.0-final",
   "status": "production-locked",
-  "generated_at": "2026-12-09T08:18:56.102869+00:00",
-  "git_commit": "6d127b9af533f6d4bc85d759b355736ddcbf436e",
+  "generated_at": "2026-12-09T09:16:31.573365+00:00",
+  "git_commit": "42aa5a28933836d9ec73017aa2e90dd39fad9902",
   "algorithm": "SHA-256",
-  "release_digest": "sha256:d83718a679e1dc5168984c7549f291dde6b24141be1b187f7e103ed4ce9b319b",
+  "release_digest": "sha256:58dbe1889e266d644bb71909f184cb841ee359aa2a055e2e0481e371385bf2d1",
   "file_count": 1076,
   "files": [
     {
@@ -114,7 +114,7 @@
     },
     {
       "path": "aura-ui/src/App.tsx",
-      "sha256": "0be970259fc919c11c737ad1ebe9a5a24387d7f6560a68fd84ffe94fa44418dd"
+      "sha256": "0f1b7d726aff490f716f3625146a2dbae6d1dd56a5b16e24e2d7f671e5208356"
     },
     {
       "path": "aura-ui/src/assets/aura-skinned-character.glb",
@@ -158,7 +158,7 @@
     },
     {
       "path": "aura-ui/src/astral-hud.css",
-      "sha256": "fa7a56d64a38ae30a447a3ba44eb87b3c433b25f9dcbeabf0809f32260107c64"
+      "sha256": "1defc21dfa915c8c9b55cd1c53e5cd4b2871f9b4c1b11134d6b150ce51b66958"
     },
     {
       "path": "aura-ui/src/AuraJarvisBridge.tsx",
@@ -226,11 +226,11 @@
     },
     {
       "path": "aura-ui/src/components/astral-crest-review.css",
-      "sha256": "e58a054186d0b4a5c25ae9c1b1e9515d9c8b25cbf3c2813e5f1dc228be4d7fdd"
+      "sha256": "d07f8337788a400ac5843bd2e16cccd302c42e4851556d70d7ebb268ed515d28"
     },
     {
       "path": "aura-ui/src/components/astral-home-shell.css",
-      "sha256": "9b995756ec09e46555bdd01e361661d916c6eb3c7fc883d39006344c2be0841c"
+      "sha256": "2f59106d61dda0d023d8d6c5a0c2898199c7f7d138e684f5b9e454d1afa6d3cc"
     },
     {
       "path": "aura-ui/src/components/astralAppearance.ts",
@@ -282,11 +282,11 @@
     },
     {
       "path": "aura-ui/src/components/AstralContrastDial.tsx",
-      "sha256": "1a74ccdeb5d3a681faed8e81adef3ec7bf096941750c6a26e351851c07bf0788"
+      "sha256": "1a3b8b6c427b6c238ebed93a300937ab34817ce8f2beea8797c05f2e5dfdd10d"
     },
     {
       "path": "aura-ui/src/components/AstralCore.tsx",
-      "sha256": "f968ec5db1d7c2e53db159c27365f5c6233236c658ea7632a5cbc6c96c1101f7"
+      "sha256": "4a0a4c8cdc9bd7a5a195a8ef8b00985573f54e65ea0a9dcad0bd6e68a15603b9"
     },
     {
       "path": "aura-ui/src/components/astralCrestDesign.ts",
@@ -310,7 +310,7 @@
     },
     {
       "path": "aura-ui/src/components/astralDialCanvas.ts",
-      "sha256": "30778bc7ab92f3b61a802f27284278074dcbfcee0d0fb8f6d5b135628e9c9f42"
+      "sha256": "4adcc0970848b6e283ed53bf186b6c3a7c7a5dac2d214bb96855006b876734d6"
     },
     {
       "path": "aura-ui/src/components/astralDialGeometry.ts",
@@ -370,7 +370,7 @@
     },
     {
       "path": "aura-ui/src/components/astralPresence.ts",
-      "sha256": "5d958c71fe507d4682cb664beedffb5fe8610280772469b3b5c347f598a0b46a"
+      "sha256": "87013aa97693b37194c175e2bcf802a833a667f0fa250fca52fcba213b702932"
     },
     {
       "path": "aura-ui/src/components/AstralSealInlay.tsx",
@@ -386,7 +386,7 @@
     },
     {
       "path": "aura-ui/src/components/astralSignals.ts",
-      "sha256": "3e7462e66db746d0c859308192807a2b293538700fe5df4b90df37e4247c1253"
+      "sha256": "7408c4d5187632c77f48373da5f45959e4b0d63abfe4217ced7b1a1b8852e68f"
     },
     {
       "path": "aura-ui/src/components/astralSurfaceReading.ts",
@@ -1094,7 +1094,7 @@
     },
     {
       "path": "aura-ui/src/components/sovereign-emblem.css",
-      "sha256": "b79935596b7478958dbea0aec4ffbdbea5ef89d2335fa80c54e81ea4f4499d5e"
+      "sha256": "00dbb3f09102d1e9d531c5446f79598aa740e0281da0112a45c442b4951ee730"
     },
     {
       "path": "aura-ui/src/components/SovereignEmblem.tsx",
@@ -2682,7 +2682,7 @@
     },
     {
       "path": "core/src/aura_core/application/full_duplex_session.py",
-      "sha256": "5b37ee24af2b45b60e36ee28262ca11e448aaf752a4e860f4d9a3e2b3b9b80fc"
+      "sha256": "e9c80410169a22c0b7b9ad2e1606e582f1ed024db5975a78788c393ab468ec4b"
     },
     {
       "path": "core/src/aura_core/application/goal_planning.py",

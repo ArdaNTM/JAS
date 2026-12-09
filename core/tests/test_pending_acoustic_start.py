@@ -515,3 +515,76 @@ def test_first_confirmed_packet_does_not_preempt_occupied_live_lane(monkeypatch)
             assert (await client.delete(URL + "/fresh", headers=HEADERS)).status_code == 200
 
     asyncio.run(check())
+
+
+@pytest.mark.parametrize("existing", ["acoustic", "ordinary", "closing"])
+def test_busy_live_slot_rejects_redundant_catalog_work_before_admission(monkeypatch, existing):
+    """Actual local HTTP catalog and speech routes; no microphone or model inference."""
+    from fastapi import FastAPI
+    from test_installed_voice_model import configured, model_row
+
+    class HoldClose(Recognizer):
+        def __init__(self):
+            super().__init__()
+            self.entered = asyncio.Event()
+            self.release = asyncio.Event()
+
+        async def close_session(self, session_id):
+            self.entered.set()
+            await self.release.wait()
+
+    async def check():
+        recognition = HoldClose() if existing == "closing" else Recognizer()
+        app = make_app(monkeypatch, recognition)
+        manager = app.state.speech_session_manager
+        app.state.live_voice_warmup = warmer = TracedWarmup()
+        provider = FastAPI()
+        calls = []
+
+        @provider.get("/api/tags")
+        async def real_catalog():
+            calls.append("tags")
+            return {"models": [model_row()]}
+
+        async with _serve(provider) as endpoint, _serve(app) as base, httpx.AsyncClient(
+            base_url=base, trust_env=False, timeout=4,
+        ) as client:
+            app.state.live_voice_model_profile = configured(endpoint)
+            if existing == "ordinary":
+                active = await client.post(URL, headers=HEADERS, json={
+                    "session_id": "already-live", "confirmed": True, "acoustic_chat": False,
+                })
+                assert active.status_code == 200 and calls == []
+            else:
+                assert (await open_voice(client, "already-live")).status_code == 200
+                assert (await send_quiet_frame(client, "already-live")).status_code == 200
+                assert calls == ["tags"] and warmer.started == ["already-live"]
+            before = len(calls)
+            snapshot = manager.snapshot()
+            closing = None
+            try:
+                if existing == "closing":
+                    closing = asyncio.create_task(client.delete(URL+"/already-live",headers=HEADERS))
+                    await asyncio.wait_for(recognition.entered.wait(), 1)
+                for redundant in ("already-live", "another-tab"):
+                    denied = await asyncio.wait_for(open_voice(client, redundant), 1)
+                    assert denied.status_code == 409
+                    assert len(calls) == before, "no repeated real GET may run"
+                    assert denied.json()["detail"] == "Başka bir yerel ses oturumu açık veya kapanıyor."
+                assert not manager._pending_acoustic_starts
+                assert manager.snapshot().session_id == "already-live"
+                if existing != "closing":
+                    assert manager.snapshot() == snapshot
+            finally:
+                if closing is not None:
+                    recognition.release.set()
+                    assert (await closing).status_code == 200
+                else:
+                    assert (await client.delete(URL+"/already-live",headers=HEADERS)).status_code == 200
+            assert manager.snapshot().state == "idle"
+            assert (await open_voice(client, "another-tab")).status_code == 200
+            assert calls == ["tags"]*(before+1)
+            assert manager.permits_pcm_batch("another-tab")
+            assert (await client.delete(URL+"/another-tab",headers=HEADERS)).status_code == 200
+
+    asyncio.run(check())
