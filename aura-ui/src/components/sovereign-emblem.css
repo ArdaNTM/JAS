@@ -303,6 +303,12 @@
   stroke-linejoin:round; pointer-events:none;
 }
 .astral-contrast-rail > * { stroke-width:1px; vector-effect:non-scaling-stroke; }
+.astral-contrast-rail [data-dial-rail=rim] { opacity:.58; }
+.astral-contrast-rail [data-dial-rail=shoulders] { opacity:.74; }
+.astral-contrast-rail .astral-contrast-cardinals {
+  stroke:var(--crest-fastener,#ce9e66); opacity:.74;
+}
+
 .astral-contrast-signal { stroke:var(--crest-accent); stroke-width:2px; vector-effect:non-scaling-stroke; }
 .astral-core:not([data-crest-canvas-ready=true]) > .astral-contrast-dial { display:block; }
 .astral-core:not([data-crest-canvas-ready=true]) > canvas { visibility:hidden; }
@@ -314,6 +320,8 @@
     display:block; stroke:CanvasText; forced-color-adjust:none;
   }
   .astral-contrast-signal { stroke:CanvasText; }
+  .astral-contrast-rail .astral-contrast-cardinals { stroke:CanvasText; }
+
   .sovereign-emblem .crest-metallurgy { display:none; }
   .sovereign-emblem .crest-contrast-face { display:inline; forced-color-adjust:none; }
   .crest-contrast-well, .crest-contrast-horizon { stroke:CanvasText; stroke-width:2.6px; }

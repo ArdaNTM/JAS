@@ -62,7 +62,7 @@ REQUIRED_LOCAL_STORY_SOURCES = tuple(
 )
 
 
-REQUIRED_LOCAL_VOICE_SOURCES = ("core/scripts/piper_tts_mcp.py",)
+REQUIRED_LOCAL_VOICE_SOURCES = ("core/scripts/piper_tts_mcp.py", "core/scripts/compare_local_acoustic_receipts.py")
 
 
 def required_entry_points(

@@ -6,6 +6,19 @@ export type AcousticReplyCapture = {
   workletDeliveryMs?: number;
 };
 
+export type FirstReplyScheduleEvidence = Readonly<{
+  eventAt: number;
+  signalOffsetMs?: number | null;
+  plannedLeadMs?: number;
+}>;
+
+type FirstReplyPlaybackTiming = Readonly<{
+  requestToEventMs: number;
+  eventToScheduleMs: number;
+  signalOffsetMs?: number;
+  plannedLeadMs?: number;
+}>;
+
 export type AcousticReplyTiming = {
   quietTailMs: 500 | 700;
   finalFrameToTranscriptMs: number;
@@ -14,6 +27,7 @@ export type AcousticReplyTiming = {
   workletDeliveryMs?: number;
   transcriptToBrowserScheduleMs: number | null;
   estimatedTailToScheduleMs: number | null;
+  qualifiedFirstPlayback?: FirstReplyPlaybackTiming;
 };
 
 export type ConversationReplyTiming = {
@@ -81,6 +95,16 @@ export function observeConversationReply(
     ? candidateDelivery : undefined;
   let timing: ConversationReplyTiming | null = null;
   let cancelled = false;
+  let firstClip: FirstReplyPlaybackTiming | undefined;
+  let playbackQualified = false;
+  let playbackRejected = false;
+  const publishQualifiedFirstClip = () => {
+    if (cancelled || !playbackQualified || !firstClip || !timing?.acoustic
+      || timing.firstSpeechResponseMs === null || timing.acoustic.qualifiedFirstPlayback) return;
+    timing = { ...timing, acoustic: { ...timing.acoustic, qualifiedFirstPlayback: firstClip } };
+    firstClip = undefined;
+    publish(timing);
+  };
   const elapsed = () => {
     const value = now();
     return Number.isFinite(value) && Number.isFinite(acceptedAt) && acceptedAt >= 0 && value >= acceptedAt
@@ -123,23 +147,49 @@ export function observeConversationReply(
     },
     confirmSpeech() {
       milestone("firstSpeechResponseMs", timing?.firstSpeechDispatchMs ?? null);
+      publishQualifiedFirstClip();
     },
-    browserScheduled() {
+    qualifyPlayback() {
+      if (playbackRejected) return;
+      playbackQualified = true;
+      publishQualifiedFirstClip();
+    },
+    rejectPlayback() {
+      firstClip = undefined;
+      playbackQualified = false;
+      playbackRejected = true;
+    },
+    browserScheduled(evidence?: FirstReplyScheduleEvidence) {
       if (cancelled || !validCapture || !timing?.acoustic || timing.acoustic.estimatedTailToScheduleMs !== null
         || timing.firstSpeechDispatchMs === null) return;
       const at = now();
-      if (!Number.isFinite(at) || at < acceptedAt + timing.firstSpeechDispatchMs) return;
+      const dispatchedAt = acceptedAt + timing.firstSpeechDispatchMs;
+      if (!Number.isFinite(at) || at < dispatchedAt) return;
+      if (!playbackRejected && evidence && Number.isFinite(evidence.eventAt) && evidence.eventAt >= dispatchedAt
+        && evidence.eventAt <= at) {
+        const { signalOffsetMs, plannedLeadMs } = evidence;
+        firstClip = {
+          requestToEventMs: evidence.eventAt - dispatchedAt,
+          eventToScheduleMs: at - evidence.eventAt,
+          ...(typeof signalOffsetMs === "number" && Number.isFinite(signalOffsetMs)
+            && signalOffsetMs >= 0 && signalOffsetMs <= 8_000 ? { signalOffsetMs } : {}),
+          ...(typeof plannedLeadMs === "number" && Number.isFinite(plannedLeadMs)
+            && plannedLeadMs > 0 && plannedLeadMs <= 16 ? { plannedLeadMs } : {}),
+        };
+      }
       timing = { ...timing, acoustic: {
         ...timing.acoustic,
         transcriptToBrowserScheduleMs: at - validCapture.finalPcmReceivedAt,
         estimatedTailToScheduleMs: validCapture.quietTailMs + (workletDeliveryMs ?? 0) + at - validCapture.endFrameReceivedAt,
       } };
       publish(timing);
+      publishQualifiedFirstClip();
     },
     cancel() {
       if (cancelled) return;
       cancelled = true;
       timing = null;
+      firstClip = undefined;
       publish(null);
     },
   };

@@ -4,10 +4,19 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from dataclasses import dataclass, field
+from time import monotonic_ns
 from typing import NamedTuple
 from weakref import WeakKeyDictionary
 
-from aura_core.kernel.events import EventBus
+from aura_core.kernel.events import EventBus, KernelEvent
+
+
+@dataclass(frozen=True, slots=True)
+class CorrelatedVoiceEvent(KernelEvent):
+    """Ordering proof for local player events, never part of the SSE payload."""
+
+    published_order_ns: int = field(default_factory=monotonic_ns, init=False, repr=False, compare=False)
 
 
 class _IdleBridge(NamedTuple):

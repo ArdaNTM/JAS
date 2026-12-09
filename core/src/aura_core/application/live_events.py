@@ -27,9 +27,11 @@ class LiveEventSubscription:
     def __init__(
         self, detach: Callable[[LiveEventSubscription], None],
         *, accepts: Callable[[str], bool], queue_items: int, voice_chars: int,
+        accepts_event: Callable[[KernelEvent], bool] | None = None,
     ) -> None:
         self._detach = detach
         self._accepts = accepts
+        self._accepts_event = accepts_event
         self._queue: asyncio.Queue[tuple[Event, int] | None] = asyncio.Queue(maxsize=queue_items)
         self._voice_chars = voice_chars
         self._queued_voice_chars = 0
@@ -39,8 +41,9 @@ class LiveEventSubscription:
     def closed(self) -> bool:
         return self._closed
 
-    def offer(self, payload: Event, *, transient: bool, voice_size: int) -> None:
-        if self._closed or not self._accepts(payload["event"]):
+    def offer(self, event: KernelEvent, payload: Event, *, transient: bool, voice_size: int) -> None:
+        if (self._closed or not self._accepts(event.event_type)
+                or (self._accepts_event is not None and not self._accepts_event(event))):
             return
         if self._queue.full() or self._queued_voice_chars + voice_size > self._voice_chars:
             # Dropping an audio piece or a stop would leave this observer with
@@ -109,13 +112,15 @@ class LiveEventBroker:
         if not transient:
             self._history.append(payload)
         for subscriber in tuple(self._subscribers):
-            subscriber.offer(payload, transient=transient, voice_size=voice_size)
+            subscriber.offer(event, payload, transient=transient, voice_size=voice_size)
 
-    def subscribe_live(self, accepts: Callable[[str], bool]) -> LiveEventSubscription:
+    def subscribe_live(
+        self, accepts: Callable[[str], bool], *, accepts_event: Callable[[KernelEvent], bool] | None = None,
+    ) -> LiveEventSubscription:
         """Attach synchronously, before a streaming response can send headers."""
         subscription = LiveEventSubscription(
             self._subscribers.discard, accepts=accepts, queue_items=self._subscriber_items,
-            voice_chars=self._subscriber_audio_chars,
+            voice_chars=self._subscriber_audio_chars, accepts_event=accepts_event,
         )
         self._subscribers.add(subscription)
         return subscription

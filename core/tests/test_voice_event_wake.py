@@ -186,3 +186,61 @@ def test_idle_hint_is_scoped_unregisters_exact_listener_and_does_not_replace_pol
             live.close()
 
     asyncio.run(scenario())
+
+
+def test_real_sse_replies_survive_clock_rollback_without_delivering_preconnection_voice(monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from aura_core.kernel import events as kernel_events
+
+    async def scenario():
+        async with serve_voice(monkeypatch, idle_interval=3.0) as (client, _, bridge, session):
+            old_id = "0f961fd5-a89f-4fdb-89e7-5e3227916aa5"
+            fresh_id = "8692aad2-3700-4aba-8e55-727478efe209"
+            wall = datetime.now(UTC)
+            shifted = wall + timedelta(hours=1)
+
+            class EventWallClock:
+                @staticmethod
+                def now(_zone):
+                    return shifted
+
+            monkeypatch.setattr(kernel_events, "datetime", EventWallClock)
+            # Leave a genuine authenticated ready event in the Kernel queue
+            # before SSE attaches. Its UTC display clock is ahead of the
+            # caller's then-adjusted wall clock, not a way to resurrect it.
+            await bridge.stop()
+            earlier = await client.post("/api/speech/sessions/speak", json={
+                **session, "speech_request_id": old_id, "text": "Yalnızca test.",
+            })
+            assert earlier.status_code == 200 and earlier.json()["speech_request_id"] == old_id
+            # Start dispatch only with a subscriber present, so this is
+            # not just the broker's existing no-replay guarantee.
+            async with client.stream("GET", "/api/events/stream") as stream:
+                assert stream.status_code == 200
+                lines = stream.aiter_lines()
+                assert await anext(lines) == ": connected"
+                shifted = wall - timedelta(hours=1)
+                await bridge.start()
+                fresh = await client.post("/api/speech/sessions/speak", json={
+                    **session, "speech_request_id": fresh_id, "text": "Yalnızca test.",
+                })
+                assert fresh.status_code == 200 and fresh.json()["speech_request_id"] == fresh_id
+                reply = await asyncio.wait_for(json_event(lines), 1.5)
+                assert reply["event"] == "SpeechAudioReady"
+                assert reply["data"]["speech_request_id"] == fresh_id
+                assert reply["data"]["audio_base64"] == "QUJD"
+                assert reply["timestamp"] == shifted.isoformat()
+                assert set(reply) == {"id", "event", "source", "timestamp", "correlation_id", "data", "metadata"}
+                assert reply["metadata"] == {}
+
+                cut = await client.post("/api/speech/sessions/interrupt", json={
+                    **session, "target_speech_request_id": fresh_id,
+                })
+                assert cut.status_code == 200 and cut.json()["applied"] is True
+                stopped = await asyncio.wait_for(json_event(lines), 1.5)
+                assert stopped["event"] == "SpeechAudioStop"
+                assert stopped["data"]["target_speech_request_id"] == fresh_id
+                assert stopped["metadata"] == {}
+
+    asyncio.run(scenario())

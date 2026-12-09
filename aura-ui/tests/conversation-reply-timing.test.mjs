@@ -224,3 +224,46 @@ test("acoustic breakout is an exact partition, invariant across later text/audio
     assert.equal(reported,null);
   }
 });
+
+test("first browser evidence waits for exact audio ACK and accepted playback, regardless of their order", () => {
+  for (const ackFirst of [true, false]) {
+    let now = 1100, latest;
+    const track = observeConversationReply(1000, () => now, sample => latest = sample,
+      { quietTailMs: 500, endFrameReceivedAt: 900, finalPcmReceivedAt: 1000 });
+    track.delta("İlk yanıt.");
+    track.dispatch();
+    now = 1200;
+    track.browserScheduled({ eventAt: 1150, plannedLeadMs: 6, signalOffsetMs: 110 });
+    assert.equal(latest.acoustic.qualifiedFirstPlayback, undefined);
+    // A later clip cannot overwrite the exact first event or its waveform.
+    now = 1300;
+    track.browserScheduled({ eventAt: 1275, signalOffsetMs: 0 });
+    if (ackFirst) track.confirmSpeech();
+    else track.qualifyPlayback();
+    assert.equal(latest.acoustic.qualifiedFirstPlayback, undefined);
+    if (ackFirst) track.qualifyPlayback();
+    else track.confirmSpeech();
+    assert.deepEqual(latest.acoustic.qualifiedFirstPlayback, {
+      requestToEventMs: 50, eventToScheduleMs: 50, signalOffsetMs: 110, plannedLeadMs: 6,
+    });
+    track.cancel();
+    track.qualifyPlayback();
+    assert.equal(latest, null);
+  }
+});
+
+test("rejected, absent and cross-clock first audio evidence never qualifies", () => {
+  for (const mode of ["cut", "malformed clock", "missing"]) {
+    let now = 1100, latest;
+    const track = observeConversationReply(1000, () => now, sample => latest = sample,
+      { quietTailMs: 500, endFrameReceivedAt: 900, finalPcmReceivedAt: 1000 });
+    track.delta("İlk yanıt.");
+    track.dispatch();
+    now = 1200;
+    track.browserScheduled(mode === "missing" ? undefined : { eventAt: mode === "cut" ? 1150 : 1099 });
+    if (mode === "cut") track.rejectPlayback();
+    track.confirmSpeech();
+    track.qualifyPlayback();
+    assert.equal(latest.acoustic.qualifiedFirstPlayback, undefined);
+  }
+});
